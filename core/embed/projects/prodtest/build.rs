@@ -49,6 +49,7 @@ fn main() -> Result<()> {
                 "prodtest_touch.c",
                 "prodtest_tropic.c",
                 "prodtest_unit_test.c",
+                "prodtest_slhdsa.c",
                 "secure_channel.c",
             ],
         );

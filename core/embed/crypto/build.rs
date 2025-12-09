@@ -354,6 +354,9 @@ fn add_sphincsplus(lib: &mut CLibrary, attrs: &CompileAttrs) -> Result<()> {
             "thash_sha2_simple.c",
             "utils.c",
             "wots.c",
+            "merkle.c",
+            "wotsx1.c",
+            "utilsx1.c",
         ],
         Some(attrs),
     );
