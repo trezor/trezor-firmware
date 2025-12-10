@@ -338,6 +338,8 @@ fn add_secp256k1_zkp(lib: &mut CLibrary, _attrs: &CompileAttrs) -> Result<()> {
 
 fn add_sphincsplus(lib: &mut CLibrary, attrs: &CompileAttrs) -> Result<()> {
     lib.add_include(SPHINCSPLUS_PATH);
+    // TEMP - patched sphincsplus params.h includes <sec/xsha256.h>
+    lib.add_include("../sec/hash_processor/inc");
 
     lib.add_define("PARAMS", Some("sphincs-sha2-128s"));
 
