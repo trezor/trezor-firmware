@@ -104,6 +104,8 @@ fn main() -> Result<()> {
 
             if cfg!(feature = "bootloader") || cfg!(feature = "boardloader") {
                 lib.add_flag("-fstack-protector-strong");
+            } else if cfg!(feature = "prodtest") {
+                // TEMP - stack protector disabled in prodtest
             } else {
                 lib.add_flag("-fstack-protector-all");
             }
