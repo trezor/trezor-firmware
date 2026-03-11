@@ -3,7 +3,6 @@ use io::haptic::{play, HapticEffect};
 use sys::time::{Duration, Instant};
 
 use super::super::cshape::{self, UnlockOverlay};
-use super::super::fonts;
 use super::theme::{self, GREY_LIGHT, HOMESCREEN_ICON, ICON_KEY};
 use super::{constant, Loader, LoaderMsg};
 use crate::io::BinaryData;
@@ -28,11 +27,11 @@ use crate::ui::util::animation_disabled;
 const AREA: Rect = constant::screen();
 const AREA_TAP_TO_UNLOCK: Rect =
     Rect::snap(AREA.center(), Offset::uniform(80), Alignment2D::CENTER);
-const TOP_CENTER: Point = AREA.top_center();
 const LABEL_Y: i16 = HEIGHT - 18;
 const LOCKED_Y: i16 = HEIGHT / 2 - 13;
 const TAP_Y: i16 = HEIGHT / 2 + 14;
 const HOLD_Y: i16 = 200;
+const HOLD_SIDE_INSET: i16 = 4;
 const COINJOIN_Y: i16 = 30;
 const LOADER_OFFSET: Offset = Offset::y(-10);
 const LOADER_DELAY: Duration = Duration::from_millis(500);
@@ -500,6 +499,7 @@ pub struct Homescreen {
     bg_image: ImageBuffer<Rgb565Canvas<'static>>,
     hold_to_lock: bool,
     loader: Loader,
+    loader_label: Label<'static>,
     delay: Timer,
     attach_animation: AttachAnimation,
     label_anim: HideLabelAnimation,
@@ -552,6 +552,10 @@ impl Homescreen {
             bg_image: buf,
             hold_to_lock,
             loader: Loader::with_lock_icon().with_durations(LOADER_DURATION, LOADER_DURATION / 3),
+            loader_label: Label::centered(
+                TR::progress__locking_device.into(),
+                theme::TEXT_DEMIBOLD,
+            ),
             delay: Timer::new(),
             attach_animation: AttachAnimation::default(),
             label_anim: HideLabelAnimation::new(label_width.max(label_unlocked_width)),
@@ -571,12 +575,8 @@ impl Homescreen {
     }
 
     fn render_loader<'s>(&'s self, target: &mut impl Renderer<'s>) {
-        TR::progress__locking_device.map_translated(|t| {
-            shape::Text::new(TOP_CENTER + Offset::y(HOLD_Y), t, fonts::FONT_DEMIBOLD)
-                .with_align(Alignment::Center)
-                .with_fg(theme::FG);
-        });
-        self.loader.render(target)
+        self.loader.render(target);
+        self.loader_label.render(target);
     }
 
     fn event_usb(&mut self, ctx: &mut EventCtx, event: Event) {
@@ -630,6 +630,16 @@ impl Component for Homescreen {
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.loader.place(AREA.translate(LOADER_OFFSET));
+        // First line baseline at `HOLD_Y`, longer translations wrap to a second line
+        // below.
+        let font = self.loader_label.font();
+        let label_top = HOLD_Y - (font.text_max_height() - font.text_baseline());
+        self.loader_label.place(AREA.inset(Insets::new(
+            label_top,
+            HOLD_SIDE_INSET,
+            0,
+            HOLD_SIDE_INSET,
+        )));
         let label_device_height = theme::TEXT_DEMIBOLD.text_font.text_height();
         let label_unlocked_height = theme::TEXT_SUB_GREEN_LIME.text_font.text_height();
         let bounds = bounds.inset(Insets::sides(4));
