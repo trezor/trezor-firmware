@@ -1,7 +1,7 @@
 use sys::time::{Duration, Instant};
 
+use super::super::constant;
 use super::super::theme::IMAGE_HOMESCREEN;
-use super::super::{constant, fonts};
 use super::{theme, Loader, LoaderMsg};
 use crate::io::BinaryData;
 use crate::strutil::TString;
@@ -20,11 +20,11 @@ use crate::ui::notification::{Notification, NotificationLevel};
 use crate::ui::shape::{self, Renderer};
 
 const AREA: Rect = constant::screen();
-const TOP_CENTER: Point = AREA.top_center();
 const LABEL_Y: i16 = HEIGHT - 18;
 const LOCKED_Y: i16 = HEIGHT / 2 - 13;
 const TAP_Y: i16 = HEIGHT / 2 + 14;
 const HOLD_Y: i16 = 200;
+const HOLD_SIDE_INSET: i16 = 6;
 const COINJOIN_Y: i16 = 30;
 const LOADER_OFFSET: Offset = Offset::y(-10);
 const LOADER_DELAY: Duration = Duration::from_millis(500);
@@ -47,6 +47,7 @@ pub struct Homescreen {
     image: BinaryData<'static>,
     hold_to_lock: bool,
     loader: Loader,
+    loader_label: Label<'static>,
     pad: Pad,
     paint_notification_only: bool,
     delay: Timer,
@@ -69,6 +70,7 @@ impl Homescreen {
             image: get_homescreen_image(),
             hold_to_lock,
             loader: Loader::with_lock_icon().with_durations(LOADER_DURATION, LOADER_DURATION / 3),
+            loader_label: Label::centered(TR::progress__locking_device.into(), theme::TEXT_NORMAL),
             pad: Pad::with_background(theme::BG),
             paint_notification_only: false,
             delay: Timer::new(),
@@ -97,12 +99,8 @@ impl Homescreen {
     }
 
     fn render_loader<'s>(&'s self, target: &mut impl Renderer<'s>) {
-        TR::progress__locking_device.map_translated(|t| {
-            shape::Text::new(TOP_CENTER + Offset::y(HOLD_Y), t, fonts::FONT_NORMAL)
-                .with_align(Alignment::Center)
-                .with_fg(theme::FG);
-        });
-        self.loader.render(target)
+        self.loader.render(target);
+        self.loader_label.render(target);
     }
 
     pub fn set_paint_notification(&mut self) {
@@ -164,6 +162,16 @@ impl Component for Homescreen {
     fn place(&mut self, bounds: Rect) -> Rect {
         self.pad.place(AREA);
         self.loader.place(AREA.translate(LOADER_OFFSET));
+        // First line baseline at `HOLD_Y`, longer translations wrap to a second line
+        // below.
+        let font = self.loader_label.font();
+        let label_top = HOLD_Y - (font.text_max_height() - font.text_baseline());
+        self.loader_label.place(AREA.inset(Insets::new(
+            label_top,
+            HOLD_SIDE_INSET,
+            0,
+            HOLD_SIDE_INSET,
+        )));
         bounds
     }
 
