@@ -112,7 +112,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [testapp]
+        app: [tron, testapp]
     env:
       APP: ${{ matrix.app }}
     steps:
