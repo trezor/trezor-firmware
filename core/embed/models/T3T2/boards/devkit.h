@@ -248,6 +248,8 @@
 #define NFC_PWR_EN_N_PORT GPIOG
 #define NFC_PWR_EN_N_PIN_CLK_EN __HAL_RCC_GPIOG_CLK_ENABLE
 
+#define NPM2100_I2C_INSTANCE 1
+
 // reserved, replace with real pins when available
 #define HW_REVISION_PUPD GPIO_PULLUP
 #define HW_REVISION_0_PIN GPIO_PIN_6
