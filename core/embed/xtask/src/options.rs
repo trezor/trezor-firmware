@@ -272,10 +272,6 @@ build_options! {
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     map storage_insecure_testing_mode: bool,
 
-    /// Emits memory analysis output (type sizes and stack sizes)
-    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
-    opt emit_memory_analysis: bool,
-
     /// Output cargo timings
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     opt timings: bool,
@@ -287,6 +283,10 @@ build_options! {
     /// Log build script progress (executed commands and timings)
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     opt xbuild_trace: bool,
+
+    /// Redirect `print-type-size` output into this file (if set).
+    #[arg(long, num_args = 0..=1, default_missing_value = "")]
+    opt rust_types_file: String,
 }
 
 impl ResolvedBuildArgs {

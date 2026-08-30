@@ -34,6 +34,10 @@ rustflags = [
     # - https://github.com/japaric/stack-sizes/
     "-Z",
     "emit-stack-sizes",
+    # Print all types' sizes to stdout (prefixed with `print-type-size `).
+    # See https://nnethercote.github.io/perf-book/type-sizes.html#measuring-type-sizes for more details
+    "-Z",
+    "print-type-sizes",
     "-Z",
     "location-detail=line",
 ]
@@ -57,4 +61,8 @@ rustflags = [
     "linker-messages",
     "-Z",
     "emit-stack-sizes",
+    # Print all types' sizes to stdout (prefixed with `print-type-size `).
+    # See https://nnethercote.github.io/perf-book/type-sizes.html#measuring-type-sizes for more details
+    "-Z",
+    "print-type-sizes",
 ]
