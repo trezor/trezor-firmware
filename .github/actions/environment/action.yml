@@ -30,6 +30,10 @@ runs:
       run: |
         mkdir -p ~/.config/nix
         grep --quiet experimental-features ~/.config/nix/nix.conf || echo "experimental-features = nix-command flakes" >> ~/.config/nix/nix.conf
+    - name: Set up cachix
+      uses: cachix/cachix-action@v17
+      with:
+        name: trezor-firmware-test
     # Due to how nix & uv2nix work, the whole repo is copied into /nix/store first. Nix recognizes that it is a git repo
     # and skips .git, but unfortunately submodules get cloned over network, which is very slow. Using path:. instead of
     # just . avoids that at the cost of copying .git directories and untracked files, which will also be very slow in
