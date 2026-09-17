@@ -190,6 +190,13 @@ __attribute__((noreturn)) void reboot_and_wipe(
   bootutils_emu_exit(BOOTUTILS_EMU_EXIT_REBOOT);
 }
 
+__attribute__((noreturn)) void reboot_and_factory_reset(void) {
+  LOG_WARN("reboot (factory reset)");
+
+  bootargs_set(BOOT_COMMAND_FACTORY_RESET, NULL, 0);
+  bootutils_emu_exit(BOOTUTILS_EMU_EXIT_REBOOT);
+}
+
 __attribute__((noreturn)) void reboot_or_halt_after_rsod(void) {
   LOG_WARN("halt after RSOD");
 
