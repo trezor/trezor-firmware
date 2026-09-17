@@ -230,6 +230,10 @@ __attribute__((noreturn)) void reboot_and_wipe(
   reboot_with_args(BOOT_COMMAND_WIPE, info, sizeof(*info));
 }
 
+__attribute__((noreturn)) void reboot_and_factory_reset(void) {
+  reboot_with_args(BOOT_COMMAND_FACTORY_RESET, NULL, 0);
+}
+
 __attribute__((noreturn)) void reboot_or_halt_after_rsod(void) {
 #ifdef RSOD_INFINITE_LOOP
   halt_device();

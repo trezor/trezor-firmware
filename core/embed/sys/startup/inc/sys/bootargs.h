@@ -41,6 +41,9 @@ typedef enum {
   BOOT_COMMAND_SHOW_RSOD = 0x7CD945A0,
   // Wipe the device
   BOOT_COMMAND_WIPE = 0xD965CE36,
+  // Factory reset without asking (as the bootloader menu's): erase the
+  // firmware and all user data, leaving an empty device; no arguments
+  BOOT_COMMAND_FACTORY_RESET = 0xFA541ADC,
   // Reboot the device as if it was powered on
   BOOT_COMMAND_REBOOT = 0xA5C3D4E2,
   // Power of the device

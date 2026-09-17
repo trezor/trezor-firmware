@@ -44,8 +44,10 @@ class BootCommand(IntEnum):
     STOP_AND_WAIT = 0x0FC35A96
     STOP_AND_CONNECT = 0x3B7E1C64
     INSTALL_UPGRADE = 0xFA4A5C8D
+    CONTINUE_UPGRADE = 0x6D2F84B1
     SHOW_RSOD = 0x7CD945A0
     WIPE = 0xD965CE36
+    FACTORY_RESET = 0xFA541ADC
     REBOOT = 0xA5C3D4E2
     POWER_OFF = 0x24EEE8828
 
@@ -253,6 +255,12 @@ class BootArgs:
     @classmethod
     def wipe(cls, info: WipeInfo) -> BootArgs:
         return cls(BootCommand.WIPE, info.to_bytes())
+
+    @classmethod
+    def factory_reset(cls) -> BootArgs:
+        """Factory reset without asking: erase the firmware and all user data,
+        leaving an empty device."""
+        return cls(BootCommand.FACTORY_RESET)
 
     @classmethod
     def show_rsod(cls, pminfo: PostMortem) -> BootArgs:
