@@ -271,6 +271,23 @@ mod tests {
         );
     }
 
+    /// A pq_secure bundle writes bootloader and firmware in ONE OpenOCD run.
+    #[test]
+    fn builds_write_script_for_several_images() {
+        let script = build_write_script(&[
+            (PathBuf::from("/tmp/bootloader.bin"), 0x0C01_E000),
+            (PathBuf::from("/tmp/universal.bin"), 0x0C06_E000),
+        ])
+        .unwrap();
+
+        assert_eq!(
+            script,
+            "init; reset halt; \
+             flash write_image erase {/tmp/bootloader.bin} 0xC01E000; \
+             flash write_image erase {/tmp/universal.bin} 0xC06E000; exit"
+        );
+    }
+
     /// `--file` accepts any path the user types, and openocd parses the `-c`
     /// script as Tcl: unquoted, a space would split the filename into two Tcl
     /// words and `[...]` would be command substitution.
