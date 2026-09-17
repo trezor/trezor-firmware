@@ -42,6 +42,10 @@
 #include <sec/boot_ucb.h>
 #endif
 
+#ifdef PQ_SECURE_BOOT
+#include <sec/boot_header.h>
+#endif
+
 #ifdef USE_PVD
 #include <sys/pvd.h>
 #endif
@@ -124,6 +128,20 @@ void (*volatile firmware_jump_fn)(void) = failed_jump_to_firmware;
 static secbool is_manufacturing_mode(void) {
   unit_properties_init();
 
+#ifdef PQ_SECURE_BOOT
+  // Tree layout: manufacturing mode is the prodtest variant recorded in the
+  // write-protected boot header firmware_type.
+  // FIH: the is_custom test is redundant on purpose -- a second independent
+  // compare of the same value; do not simplify it away.
+  const boot_header_auth_t *bl = boot_header_auth_get(BOOTLOADER_START);
+  const boot_header_unauth_t *unauth =
+      (bl != NULL) ? boot_header_unauth_get(bl) : NULL;
+  if (unauth == NULL ||
+      fw_variant_is_custom(unauth->firmware_type) != secfalse ||
+      unauth->firmware_type != FW_VARIANT_SEC_PRODTEST) {
+    return secfalse;
+  }
+#else
   vendor_header vhdr;
   memset(&vhdr, 0, sizeof(vhdr));
   (void)!read_vendor_header((const uint8_t *)FIRMWARE_START,
@@ -132,6 +150,7 @@ static secbool is_manufacturing_mode(void) {
   if ((vhdr.vtrust & VTRUST_ALLOW_PROVISIONING) != VTRUST_ALLOW_PROVISIONING) {
     return secfalse;
   }
+#endif
 
 #if (defined TREZOR_MODEL_T3T1 || defined TREZOR_MODEL_T3W1)
   // on T3T1 and T3W1, tester needs to run without touch and tamper, so making
@@ -545,6 +564,19 @@ int bootloader_main(void) {
 
     show_wipe_info(&args.wipeinfo);
     reboot_or_halt_after_rsod();
+  }
+
+  if (bootargs_get_command() == BOOT_COMMAND_FACTORY_RESET) {
+#ifdef LAZY_DISPLAY_INIT
+    // Only a failure shows anything.
+    display_init(DISPLAY_RESET_CONTENT);
+#endif
+    // The bootloader menu's factory reset, without asking. No screen: an
+    // empty device is a state, not an event.
+    if (sectrue != factory_reset(NULL, NULL)) {
+      error_shutdown("Factory reset failed");
+    }
+    reboot_device();
   }
 
   ui_screen_boot_stage_1(false);
