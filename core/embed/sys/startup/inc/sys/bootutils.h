@@ -83,6 +83,11 @@ void __attribute__((noreturn)) reboot_with_rsod(
 void __attribute__((noreturn)) reboot_and_wipe(
     const bootutils_wipe_info_t *info);
 
+// Resets the device into a factory reset, as the bootloader menu's but without
+// asking: erases the firmware and all user data, leaving an empty device that
+// boots into the bootloader (end of factory testing). No screen is shown.
+void __attribute__((noreturn)) reboot_and_factory_reset(void);
+
 // Allows the user to read the displayed error message and then
 // reboots the device or waits for power-off.
 //
