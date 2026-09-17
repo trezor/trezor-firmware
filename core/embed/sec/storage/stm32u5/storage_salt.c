@@ -23,15 +23,11 @@
 #include <trezor_model.h>
 #include <trezor_rtl.h>
 
-#include <sec/image.h>
+#include <sec/fwutils.h>
 #include <sec/secret_keys.h>
 #include <sys/flash_otp.h>
 #include <sys/mpu.h>
 #include <sys/rng.h>
-
-#ifdef PQ_SECURE_BOOT
-#include <sec/boot_header.h>
-#endif
 
 #include "../storage_salt.h"
 
@@ -40,24 +36,9 @@
 void storage_salt_get(storage_salt_t* salt) {
   memset(salt, 0, sizeof(*salt));
 
-#ifdef PQ_SECURE_BOOT
-  // Merkle-tree layout: no vendor header. The storage-domain identity is the
-  // firmware_type in the boot header (write-protected from firmware). The
-  // bootloader area is unmapped in the secmon's default MPU mode.
-  mpu_mode_t mpu_mode = mpu_reconfig(MPU_MODE_BOOTLOADER);
-  const boot_header_auth_t* bl = boot_header_auth_get(BOOTLOADER_START);
-  ensure((bl != NULL) * sectrue, "Invalid boot header");
-  const boot_header_unauth_t* unauth = boot_header_unauth_get(bl);
-  ensure((unauth != NULL) * sectrue, "Invalid boot header");
-  uint16_t fw_type = fw_variant_to_fw_type(unauth->firmware_type);
-  mpu_restore(mpu_mode);
-#else
-  vendor_header vhdr = {0};
-  ensure(read_vendor_header((const uint8_t*)FIRMWARE_START,
-                            VENDOR_HEADER_MAX_SIZE, &vhdr),
-         NULL);
-  uint16_t fw_type = vhdr.fw_type;
-#endif
+  // The storage-domain identity.
+  fw_variant_t fw_type = FW_VARIANT_NONE;
+  ensure(firmware_get_type(&fw_type), "Invalid firmware header");
 
   _Static_assert(SECRET_KEY_STORAGE_SALT_SIZE <= sizeof(salt->bytes));
   secbool retval = secret_key_storage_salt(fw_type, salt->bytes);

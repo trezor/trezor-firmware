@@ -65,12 +65,19 @@ ts_t firmware_get_vendor(char* buff, size_t buff_size);
 
 #ifdef SECURE_MODE
 
+#include <sec/fw_variant.h>
+
 /**
- * @brief Invalidates the firmware by erasing the first 1 KiB of the firmware
- * area.
+ * @brief Reads the installed firmware's type, the storage-domain identity.
  *
- * Requires MPU write access to the firmware area.
+ * With pq_secure_boot it comes from the firmware_type the bootloader stored in
+ * the boot header, narrowed by fw_variant_to_fw_type(); otherwise from the
+ * vendor header. Meant for the storage salt only: never grant privileges on
+ * it, use fw_variant_is_official() on the hardened variant instead.
+ *
+ * @param[out] fw_type Receives the firmware type; FW_VARIANT_NONE on failure.
+ * @return sectrue if the header holding the firmware type is valid.
  */
-void firmware_invalidate_header(void);
+secbool firmware_get_type(fw_variant_t* fw_type);
 
 #endif  // SECURE_MODE
