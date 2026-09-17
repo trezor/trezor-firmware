@@ -635,11 +635,28 @@ def reboot_to_bootloader(
     session: Session,
     boot_command: messages.BootCommand = messages.BootCommand.STOP_AND_WAIT,
     firmware_header: bytes | None = None,
+    boot_header_auth: bytes | None = None,
+    boot_header_proof: bytes | None = None,
+    manifest: bytes | None = None,
+    manifest_proof: bytes | None = None,
 ) -> None:
+    """Reboot the device into its bootloader.
+
+    For ``INSTALL_UPGRADE`` pass the release the user confirms, so the bootloader
+    installs it without asking again: ``boot_header_auth``,
+    ``boot_header_proof``, ``manifest`` and ``manifest_proof`` (Merkle-tree
+    layout: the boot header's authenticated part and Merkle proof, the firmware
+    manifest and its Merkle proof) or ``firmware_header`` (CoSi: vendor header +
+    image header).
+    """
     session.call(
         messages.RebootToBootloader(
             boot_command=boot_command,
             firmware_header=firmware_header,
+            boot_header_auth=boot_header_auth,
+            boot_header_proof=boot_header_proof,
+            manifest=manifest,
+            manifest_proof=manifest_proof,
         ),
         expect=messages.Success,
     )
