@@ -52,3 +52,7 @@ UnlockPath.mac                          max_size:32
 UnlockedPathRequest.mac                 max_size:32
 
 RebootToBootloader.firmware_header      type:FT_IGNORE
+RebootToBootloader.boot_header_auth   type:FT_IGNORE
+RebootToBootloader.boot_header_proof  type:FT_IGNORE
+RebootToBootloader.manifest           type:FT_IGNORE
+RebootToBootloader.manifest_proof     type:FT_IGNORE
