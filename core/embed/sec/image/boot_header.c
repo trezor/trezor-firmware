@@ -17,13 +17,17 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+// In a host test build this comes from its shim header.
+#ifndef SEC_IMAGE_SHIMMED
+#include <sec/boot_header.h>
+#endif
+
 #ifdef SECURE_MODE
 
 #include <trezor_model.h>
 #include <trezor_rtl.h>
 
 #include <rtl/sizedefs.h>
-#include <sec/boot_header.h>
 #include <sec/image_hash_conf.h>
 #include <sec/root_keys.h>
 
@@ -107,12 +111,6 @@ secbool boot_header_check_signature(const boot_header_auth_t* hdr,
   }
 
   return sectrue;
-}
-
-static size_t boot_header_merkle_proof_size(
-    const boot_header_merkle_proof_t* proof) {
-  return sizeof(boot_header_merkle_proof_t) +
-         proof->node_count * sizeof(proof->nodes[0]);
 }
 
 static const boot_header_merkle_proof_t* boot_header_get_merkle_proof(
@@ -227,14 +225,23 @@ const boot_header_unauth_t* boot_header_unauth_get(
 void boot_header_calc_merkle_root(const boot_header_auth_t* hdr, uintptr_t code,
                                   merkle_proof_node_t* root) {
   IMAGE_HASH_CTX ctx;
+  uint8_t code_hash[IMAGE_HASH_DIGEST_LENGTH];
+  IMAGE_HASH_INIT(&ctx);
+  IMAGE_HASH_UPDATE(&ctx, (const uint8_t*)code, hdr->code_size);
+  IMAGE_HASH_FINAL(&ctx, code_hash);
+  boot_header_calc_merkle_root_from_hash(hdr, code_hash, root);
+}
+
+void boot_header_calc_merkle_root_from_hash(
+    const boot_header_auth_t* hdr,
+    const uint8_t code_hash[IMAGE_HASH_DIGEST_LENGTH],
+    merkle_proof_node_t* root) {
+  IMAGE_HASH_CTX ctx;
 
   static const uint8_t prefix0[] = {0x00};
   static const uint8_t prefix1[] = {0x01};
 
-  // Hash the bootloader code
-  IMAGE_HASH_INIT(&ctx);
-  IMAGE_HASH_UPDATE(&ctx, (const uint8_t*)code, hdr->code_size);
-  IMAGE_HASH_FINAL(&ctx, root->bytes);
+  memcpy(root->bytes, code_hash, sizeof(root->bytes));
 
   // Hash the authenticated part of the header
   IMAGE_HASH_INIT(&ctx);
@@ -276,3 +283,52 @@ secbool bootloader_area_needs_update(const boot_header_auth_t* hdr,
 }
 
 #endif  // SECURE_MODE
+
+// Size checks for the boot header's auth part and proof, as the update consent
+// cuts them (update_consent.c). Not secure-mode gated: the firmware runs them
+// on the parts the host sends. Built verbatim by the host tests.
+
+secbool boot_header_auth_check_size(const uint8_t* data, size_t len,
+                                    size_t* out_size) {
+  if (data == NULL || out_size == NULL) {
+    return secfalse;
+  }
+  if (len < sizeof(boot_header_auth_t)) {
+    return secfalse;
+  }
+
+  const boot_header_auth_t* hdr = (const boot_header_auth_t*)data;
+  if (hdr->magic != BOOT_HEADER_MAGIC_TRZQ) {
+    return secfalse;
+  }
+  // Same floor boot_header_auth_get enforces.
+  if (hdr->auth_size < sizeof(boot_header_auth_t) || hdr->auth_size > len) {
+    return secfalse;
+  }
+
+  *out_size = hdr->auth_size;
+  return sectrue;
+}
+
+secbool boot_header_proof_check_size(const uint8_t* data, size_t len,
+                                     size_t* out_size) {
+  if (data == NULL || out_size == NULL) {
+    return secfalse;
+  }
+  if (len < sizeof(boot_header_merkle_proof_t)) {
+    return secfalse;
+  }
+
+  const boot_header_merkle_proof_t* proof =
+      (const boot_header_merkle_proof_t*)data;
+  if (proof->node_count > BOOT_HEADER_MERKLE_PROOF_MAXLEN) {
+    return secfalse;
+  }
+  const size_t proof_size = boot_header_merkle_proof_size(proof);
+  if (proof_size > len) {
+    return secfalse;
+  }
+
+  *out_size = proof_size;
+  return sectrue;
+}
