@@ -22,6 +22,12 @@ url = "https://raw.githubusercontent.com/trezor/trezor-firmware/main/supply-chai
 [imports.zcash]
 url = "https://raw.githubusercontent.com/zcash/rust-ecosystem/main/supply-chain/audits.toml"
 
+[policy.bitcoin]
+audit-as-crates-io = true
+
+[policy.miniscript]
+audit-as-crates-io = true
+
 [policy.pareen]
 audit-as-crates-io = true
 

@@ -1,7 +1,53 @@
 
 # cargo-vet audits file
 
-[audits]
+[[audits.base58ck]]
+who = "Roman Zeyde <roman.zeyde@satoshilabs.com>"
+criteria = "safe-to-deploy"
+version = "0.1.1"
+notes = "Reviewed for https://app.notion.com/p/satoshilabs/Rust-dependencies-for-Miniscript-410dc526060680839c6edc28f7256166"
+
+[[audits.bech32]]
+who = "Roman Zeyde <roman.zeyde@satoshilabs.com>"
+criteria = "safe-to-deploy"
+version = "0.11.1"
+notes = "Reviewed for https://app.notion.com/p/satoshilabs/Rust-dependencies-for-Miniscript-410dc526060680839c6edc28f7256166"
+
+[[audits.bitcoin]]
+who = "Roman Zeyde <roman.zeyde@satoshilabs.com>"
+criteria = "safe-to-deploy"
+version = "0.32.11@git:294fa7d71470efef5d4dec28d78b22d4a136f329"
+notes = "Reviewed for https://app.notion.com/p/satoshilabs/Rust-dependencies-for-Miniscript-410dc526060680839c6edc28f7256166, excluded `secp256k1`"
+
+[[audits.bitcoin-io]]
+who = "Roman Zeyde <roman.zeyde@satoshilabs.com>"
+criteria = "safe-to-deploy"
+version = "0.1.1"
+notes = "Reviewed for https://app.notion.com/p/satoshilabs/Rust-dependencies-for-Miniscript-410dc526060680839c6edc28f7256166"
+
+[[audits.bitcoin-units]]
+who = "Roman Zeyde <roman.zeyde@satoshilabs.com>"
+criteria = "safe-to-deploy"
+version = "0.1.4"
+notes = "Reviewed for https://app.notion.com/p/satoshilabs/Rust-dependencies-for-Miniscript-410dc526060680839c6edc28f7256166"
+
+[[audits.bitcoin_hashes]]
+who = "Roman Zeyde <roman.zeyde@satoshilabs.com>"
+criteria = "safe-to-deploy"
+version = "0.14.1"
+notes = "Reviewed for https://app.notion.com/p/satoshilabs/Rust-dependencies-for-Miniscript-410dc526060680839c6edc28f7256166"
+
+[[audits.hex-conservative]]
+who = "Roman Zeyde <roman.zeyde@satoshilabs.com>"
+criteria = "safe-to-deploy"
+version = "0.2.3"
+notes = "Reviewed for https://app.notion.com/p/satoshilabs/Rust-dependencies-for-Miniscript-410dc526060680839c6edc28f7256166"
+
+[[audits.miniscript]]
+who = "Roman Zeyde <roman.zeyde@satoshilabs.com>"
+criteria = "safe-to-deploy"
+version = "13.2.0@git:1704f8bc6cd151a7d3d010d3047c264e81a749bd"
+notes = "Reviewed for https://app.notion.com/p/satoshilabs/Rust-dependencies-for-Miniscript-410dc526060680839c6edc28f7256166, introduced optimizations, excluded `secp256k1`"
 
 [[trusted.regex]]
 criteria = "safe-to-deploy"

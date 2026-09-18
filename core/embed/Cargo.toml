@@ -73,6 +73,7 @@ heapless = { version = "0.9.4", features = ["ufmt"], default-features = false }
 lock_api = { version = "0.4.14", default-features = false }
 log = { version = "0.4.29" }
 minicbor = { version = "1.0.0", default-features = false }
+miniscript = { git = "https://github.com/trezor/rust-miniscript", rev = "1704f8bc6cd151a7d3d010d3047c264e81a749bd", default-features = false, features = [] }  # patched to exclude `secp256k1`
 num-derive = "0.4.2"
 num-traits = { version = "0.2.19", default-features = false, features = ["libm"] }
 pareen = { version = "0.3.3", path = "../../rust/pareen", default-features = false, features = ["libm", "easer"] }
