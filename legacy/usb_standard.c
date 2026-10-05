@@ -105,9 +105,9 @@ static uint16_t build_config_descriptor(usbd_device *usbd_dev,
 			total += count;
 			totallen += iface->bLength;
 			/* Copy extra bytes (function descriptors). */
-			if (iface->extra) {
+			if (iface->extra && iface->extralen > 0) {
 				memcpy(buf, iface->extra,
-				       count = MIN(len, iface->extralen));
+				       count = MIN(len, (uint16_t)iface->extralen));
 				buf += count;
 				len -= count;
 				total += count;
@@ -123,9 +123,9 @@ static uint16_t build_config_descriptor(usbd_device *usbd_dev,
 				total += count;
 				totallen += ep->bLength;
 				/* Copy extra bytes (class specific). */
-				if (ep->extra) {
+				if (ep->extra && ep->extralen > 0) {
 					memcpy(buf, ep->extra,
-					       count = MIN(len, ep->extralen));
+					       count = MIN(len, (uint16_t)ep->extralen));
 					buf += count;
 					len -= count;
 					total += count;
@@ -171,6 +171,12 @@ usb_standard_get_descriptor(usbd_device *usbd_dev,
 		*len = MIN_8bits(*len, usbd_dev->desc->bLength);
 		return USBD_REQ_HANDLED;
 	case USB_DT_CONFIGURATION:
+		/* Check that configuration index is in range. Without this the
+		 * out-of-bounds config[descr_idx] is walked as a descriptor tree,
+		 * reading and returning arbitrary device memory. */
+		if (descr_idx >= usbd_dev->desc->bNumConfigurations) {
+			return USBD_REQ_NOTSUPP;
+		}
 		*buf = usbd_dev->ctrl_buf;
 		*len = build_config_descriptor(usbd_dev, descr_idx, *buf, *len);
 		return USBD_REQ_HANDLED;
