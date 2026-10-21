@@ -621,6 +621,50 @@ WETH_WITHDRAW_CALLDATA = bytes.fromhex(
 WETH_AMOUNT = 0x2386F26FC10000  # 0.01 ETH
 
 
+# ERC-7730 display format with a single `date` field.
+DATE_DISPLAY_FORMAT = definitions.make_eth_display_format(
+    chain_id=1,
+    address=UNISWAP_V3_ROUTER2,
+    func_sig=FUNC_SIG_FAKE,
+    parameter_definitions=[
+        messages.EthereumABIValueInfo(atomic=messages.EthereumABIType.ABI_UINT256)
+    ],
+    field_definitions=[
+        messages.EthereumERC7730FieldInfo(
+            path=messages.EthereumERC7730Path(path=[0]),
+            label="FAKE date",
+            formatter=messages.EthereumERC7730FieldFormatterType.FORMATTER_DATE,
+        )
+    ],
+)
+
+
+@pytest.mark.models("core")
+@pytest.mark.parametrize(
+    "timestamp, shown, not_shown",
+    (
+        (1_792_756_800, "2026-10-23", "1792756800"),
+        # 67562-10-23 is beyond year 9999: shown as a number, not as a date
+        (2_069_909_121_600, "2069909121600", "2026-10-23"),
+    ),
+)
+def test_clear_signing_date(
+    session: Session, timestamp: int, shown: str, not_shown: str
+) -> None:
+    on_page, assert_all_seen = make_label_checker(
+        expected={"FAKE date", shown}, absent={not_shown}
+    )
+    _sign_tx_with_display_format(
+        session,
+        DATE_DISPLAY_FORMAT,
+        sign_tx_params=get_clear_signing_sign_tx_params(
+            FUNC_SIG_FAKE + timestamp.to_bytes(32, "big")
+        ),
+        on_page=on_page,
+    )
+    assert_all_seen()
+
+
 def _get_weth_sign_tx_params(data: bytes, value: int = 0) -> dict:
     return dict(
         n=parse_path("m/44h/60h/0h/0/1"),

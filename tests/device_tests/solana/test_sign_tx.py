@@ -283,6 +283,75 @@ def test_solana_sign_tx_unknown_path(session: Session):
         )
 
 
+@pytest.mark.parametrize(
+    "unix_timestamp, shown, not_shown",
+    (
+        (1_792_756_800, "2026-10-2312:00:00", "1792756800"),
+        # 67562-10-23 is beyond year 9999: shown as a number, not as a date
+        (2_069_909_121_600, "2069909121600", "2026-10-2312:00:00"),
+    ),
+)
+def test_solana_sign_tx_lockup_time(
+    session: Session, unix_timestamp: int, shown: str, not_shown: str
+):
+    # "Initialize Stake Account" from sign_tx.stake_program.json, another lockup
+    signer = "14CCvQzQzHCVgZM3j9soPnXuJXh1RmCfwLVUcdfbZVBS"
+    serialized_tx = _serialize_tx(
+        {
+            "version": None,
+            "header": {
+                "signers": 1,
+                "readonly_signers": 0,
+                "readonly_non_signers": 2,
+            },
+            "accounts": [
+                signer,
+                "ATFXMD5cYiw9yHkvexgx3nf9LNSouEViB5BZBsgwunAv",
+                "Stake11111111111111111111111111111111111111",
+                "SysvarRent111111111111111111111111111111111",
+            ],
+            "blockhash": "2p4rYZAaFfV5Uk5ugdG5KPNty9Uda9B3b4gWB8qnNqak",
+            "instructions": [
+                {
+                    "program_index": 2,
+                    "accounts": {
+                        "uninitialized_stake_account": 1,
+                        "rent_sysvar": 3,
+                    },
+                    "data": {
+                        "instruction_id": 0,
+                        "staker": signer,
+                        "withdrawer": signer,
+                        "unix_timestamp": unix_timestamp,
+                        "epoch": 0,
+                        "custodian": signer,
+                    },
+                }
+            ],
+            "luts": [],
+        }
+    )
+
+    texts: list[str] = []
+    with session.test_ctx as client:
+        IF = InputFlowConfirmAllWarnings(
+            session, on_page=lambda layout: texts.append(layout.text_content())
+        )
+        client.set_input_flow(IF.get())
+        sign_tx(
+            session,
+            address_n=parse_path("m/44'/501'/0'/0'"),
+            serialized_tx=serialized_tx,
+            additional_info=None,
+        )
+
+    # long values wrap across lines
+    text = "".join("".join(texts).split())
+    assert "Lockuptime" in text
+    assert shown in text
+    assert not_shown not in text
+
+
 def _serialize_tx(tx_construct):
     serialized_instructions = []
     for instruction in tx_construct["instructions"]:

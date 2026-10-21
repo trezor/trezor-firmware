@@ -47,6 +47,9 @@ if not utils.BITCOIN_ONLY:
     def _u64(value):
         return StellarSCVal(type=StellarSCValType.SCV_U64, u64=value)
 
+    def _timepoint(value):
+        return StellarSCVal(type=StellarSCValType.SCV_TIMEPOINT, timepoint=value)
+
     def _address(value):
         return StellarSCVal(type=StellarSCValType.SCV_ADDRESS, address=value)
 
@@ -168,6 +171,19 @@ class TestStellarFormatScVal(unittest.TestCase):
         ]
         for value, expected in TESTS:
             self.assertEqual(_format_sc_val(_bytes(value)), expected)
+
+    def test_format_timepoint(self):
+        TESTS = [
+            (0, "1970-01-01 00:00:00"),
+            (1735689600, "2025-01-01 00:00:00"),
+            (253402300799, "9999-12-31 23:59:59"),
+            # out of the date range: shown as a number
+            (253402300800, "253402300800"),
+            (2069909121600, "2069909121600"),
+            (2**64 - 1, "18446744073709551615"),
+        ]
+        for value, expected in TESTS:
+            self.assertEqual(_format_sc_val(_timepoint(value)), expected)
 
     def test_format_string(self):
         TESTS = [

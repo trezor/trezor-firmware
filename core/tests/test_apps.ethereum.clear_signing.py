@@ -879,6 +879,12 @@ class TestEthereumClearSigning(unittest.TestCase):
         )
         self.assertEqual(formatted, "2021-03-18 07:17:04")
 
+        # a timestamp out of the date range is shown as a number
+        formatted, _, _ = await_result(fmt.format(2069909121600, None, None, None))
+        self.assertEqual(formatted, "2069909121600")
+        formatted, _, _ = await_result(fmt.format(2**256 - 1, None, None, None))
+        self.assertEqual(formatted, str(2**256 - 1))
+
         # non-timestamp value is rejected
         with self.assertRaises(InvalidFormatDefinition):
             await_result(fmt.format("not-a-timestamp", None, None, None))
