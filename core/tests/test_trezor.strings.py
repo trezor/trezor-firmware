@@ -239,6 +239,19 @@ class TestStrings(unittest.TestCase):
 
         strings.format_timestamp(1616057224)
 
+    def test_format_timestamp_range(self):
+        self.assertEqual(strings.format_timestamp(253402300799), "9999-12-31 23:59:59")
+        for timestamp in (
+            -1,
+            253402300800,  # 10000-01-01 00:00:00
+            2069909121600,  # 67562-10-23 12:00:00
+            2**63,
+            2**64 - 1,
+            2**256 - 1,
+        ):
+            with self.assertRaises(OverflowError):
+                strings.format_timestamp(timestamp)
+
 
 if __name__ == "__main__":
     unittest.main()

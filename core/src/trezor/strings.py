@@ -1,6 +1,9 @@
 import utime
+from micropython import const
 
 from . import TR
+
+_MAX_TIMESTAMP = const(253_402_300_799)  # 9999-12-31 23:59:59
 
 
 def format_amount(amount: int, decimals: int) -> str:
@@ -139,12 +142,18 @@ def format_timestamp(timestamp: int) -> str:
     """
     Returns human-friendly representation of a unix timestamp (in seconds format).
     Minutes and seconds are always displayed as 2 digits.
+    Raises OverflowError if the timestamp is outside of
+    1970-01-01 00:00:00 .. 9999-12-31 23:59:59.
     Example:
     >>> format_timestamp(0)
     '1970-01-01 00:00:00'
     >>> format_timestamp(1616051824)
     '2021-03-18 07:17:04'
     """
+    # `utime.gmtime1970()` returns wrong dates for negative timestamps and
+    # beyond year 65535, so limit to 4-digit years.
+    if not 0 <= timestamp <= _MAX_TIMESTAMP:
+        raise OverflowError
     d = utime.gmtime1970(timestamp)
     return f"{d[0]}-{d[1]:02d}-{d[2]:02d} {d[3]:02d}:{d[4]:02d}:{d[5]:02d}"
 
