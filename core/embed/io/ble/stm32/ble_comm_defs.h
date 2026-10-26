@@ -86,7 +86,11 @@ typedef struct {
   struct {
     uint8_t whitelist : 1;
     uint8_t user_disconnect : 1;
-    uint8_t reserved : 6;
+    uint8_t console : 1;    // expose the BLE console service: set by builds
+                            // that route it (prodtest, debug), never by
+                            // production firmware
+    uint8_t debuglink : 1;  // expose the BLE debuglink service: debug builds
+    uint8_t reserved : 4;
   } flags;
   uint8_t color;
   uint8_t static_addr;

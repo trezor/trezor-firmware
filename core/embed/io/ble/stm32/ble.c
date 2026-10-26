@@ -143,6 +143,12 @@ static bool ble_send_advertising_on(ble_driver_t *drv, bool whitelist) {
       .cmd_id = INTERNAL_CMD_ADVERTISING_ON,
       .flags.whitelist = whitelist ? 1 : 0,
       .flags.user_disconnect = drv->next_adv_with_disconnect ? 1 : 0,
+  // The auxiliary services follow this build: the nRF registers them
+  // while asked for and drops them otherwise, so a production firmware
+  // never exposes them even from an nRF image that carries them.
+#ifdef USE_BLE_CONSOLE
+      .flags.console = 1,
+#endif
       .flags.reserved = 0,
       .color = props.color,
       .static_addr = drv->static_mac,
