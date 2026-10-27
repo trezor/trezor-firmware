@@ -44,7 +44,7 @@ SECTIONS {
   } >FLASH AT>FLASH
 
   .stack : ALIGN(8) {
-    . += 10K; /* Exactly 10k allocated for stack. Overflow causes MemManage fault (when using MPU). */
+    . += LENGTH(MAIN_STACK); /* Whole MAIN_STACK region. Overflow causes MemManage fault (when using MPU). */
   } >MAIN_STACK
 
   .data : ALIGN(4) {
