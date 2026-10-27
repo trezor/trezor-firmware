@@ -80,6 +80,40 @@ _Static_assert(NORCOW_SECTOR_SIZE == STORAGE_1_MAXSIZE, "norcow misconfigured");
 _Static_assert(NORCOW_SECTOR_SIZE == STORAGE_2_MAXSIZE, "norcow misconfigured");
 _Static_assert(NORCOW_SECTOR_SIZE == SIZE_64K, "norcow misconfigured");
 
+#ifdef KERNEL
+// The kernel CCMRAM is protected by a 64KB region with 8KB subregions.
+// CCM_SUBREGIONS() returns the bitmask of subregions touched by a range.
+#define CCM_SUBREGION_SIZE (SIZE_64K / 8)
+#define CCM_SUBREGION_IDX(addr) \
+  (((addr) - CCMDATARAM_BASE) / CCM_SUBREGION_SIZE)
+#define CCM_SUBREGIONS(start, size)                                       \
+  ((size) == 0 ? 0                                                        \
+               : ((1U << (CCM_SUBREGION_IDX((start) + (size) - 1) + 1)) - \
+                  (1U << CCM_SUBREGION_IDX(start))))
+
+#define KERNEL_CCM_SUBREGIONS                              \
+  (CCM_SUBREGIONS(K_MAIN_STACK_START, K_MAIN_STACK_SIZE) | \
+   CCM_SUBREGIONS(K_MAIN_RAM_START, K_MAIN_RAM_SIZE))
+
+// Memory accessible by unprivileged code must not share a subregion
+// with the kernel, otherwise the kernel memory is either exposed or
+// the unprivileged memory becomes inaccessible.
+_Static_assert((CCM_SUBREGIONS(AUX2_RAM_START, AUX2_RAM_SIZE) &
+                KERNEL_CCM_SUBREGIONS) == 0,
+               "AUX2 overlaps kernel CCMRAM subregions");
+_Static_assert((CCM_SUBREGIONS(K_FB1_RAM_START, K_FB1_RAM_SIZE) &
+                KERNEL_CCM_SUBREGIONS) == 0,
+               "Kernel framebuffer overlaps kernel CCMRAM subregions");
+
+// Boot arguments share a subregion with AUX2 and are protected by
+// region #7 in MPU_MODE_APP instead (see mpu_reconfig()). D001 needs
+// region #7 for the SDRAM and leaves them unprotected.
+_Static_assert(AUX2_RAM_START + AUX2_RAM_SIZE <= BOOTARGS_START,
+               "AUX2 overlaps boot arguments");
+_Static_assert(BOOTARGS_SIZE == 0x100 && BOOTARGS_START % 0x100 == 0,
+               "Boot arguments must match the MPU region #7");
+#endif
+
 static inline void mpu_disable(void) {
   __DMB();
   SCB->SHCSR &= ~SCB_SHCSR_MEMFAULTENA_Msk;
@@ -144,8 +178,8 @@ static void mpu_init_fixed_regions(void) {
   // Subregion:  192KB = 256KB except 2/8 at end
   SET_REGION( 3, SRAM_BASE,             SIZE_256KB, 0xC0, SRAM,       FULL_ACCESS );
   // Kernel CCMRAM (Privileged, Read-Write, Non-Executable)
-  // SubRegion: 8KB at the beginning + 16KB at the end of 64KB CCMRAM
-  SET_REGION( 4, CCMDATARAM_BASE,       SIZE_64KB,  0x3E, SRAM,       PRIV_RW );
+  // SubRegion: kernel stack and kernel RAM (see KERNEL_CCM_SUBREGIONS)
+  SET_REGION( 4, CCMDATARAM_BASE,       SIZE_64KB,  (uint8_t)~KERNEL_CCM_SUBREGIONS, SRAM, PRIV_RW );
   // clang-format on
 #elif defined(TREZOR_PRODTEST)
   // clang-format off
@@ -400,6 +434,13 @@ mpu_mode_t mpu_reconfig(mpu_mode_t mode) {
       SET_REGION( 7, 0x00000000,            SIZE_4GB,  0xBB, SRAM,     FULL_ACCESS );
     break;
 #else
+    case MPU_MODE_APP:
+      // Boot arguments (Privileged, Read-Write, Non-Executable)
+      // (overlaps with unprivileged CCMRAM region)
+      // Peripherals are not mapped, IRQ handlers switch the MPU mode first
+      SET_REGION( 7, BOOTARGS_START,        SIZE_256B, 0x00, SRAM,       PRIV_RW );
+      break;
+
     default:
       // All Peripherals (Privileged, Read-Write, Non-Executable)
       SET_REGION( 7, PERIPH_BASE,           SIZE_1GB,  0x00, PERIPH,     PRIV_RW );
