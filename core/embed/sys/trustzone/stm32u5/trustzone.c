@@ -172,6 +172,49 @@ void tz_set_sram_unsecure(uint32_t start, uint32_t size, bool unsecure) {
   __ISB();
 }
 
+void tz_lock_sram(uint32_t start, uint32_t size) {
+  const size_t superblock_size = TZ_SRAM_LOCK_ALIGNMENT;
+
+  ensure(sectrue * IS_ALIGNED(start, TZ_SRAM_LOCK_ALIGNMENT), "TZ alignment");
+  ensure(sectrue * IS_ALIGNED(size, TZ_SRAM_LOCK_ALIGNMENT), "TZ alignment");
+
+  uint32_t end = start + size;
+
+#ifdef SECMON
+  // Allow using both secure and non-secure SRAM regions
+  if (start >= SRAM1_BASE_NS && end < SRAM1_BASE_S) {
+    start += SRAM1_BASE_S - SRAM1_BASE_NS;
+    end += SRAM1_BASE_S - SRAM1_BASE_NS;
+  }
+#endif
+
+  for (size_t idx = 0; idx < ARRAY_LENGTH(g_sram_regions); idx++) {
+    const sram_region_t* r = &g_sram_regions[idx];
+
+    if (start >= r->end) {
+      continue;
+    }
+
+    if (end <= r->start) {
+      break;
+    }
+
+    // Clip to region bounds
+    uint32_t clipped_start = MAX(start, r->start);
+    uint32_t clipped_end = MIN(end, r->end);
+
+    // Calculate bit offsets
+    uint32_t bit_offset = (clipped_start - r->start) / superblock_size;
+    uint32_t bit_count = (clipped_end - clipped_start) / superblock_size;
+
+    // Set bits corresponding to 16KB superblocks in CFGLOCKR1/CFGLOCKR2.
+    // The lock bits can only be cleared by a reset.
+    set_bit_array(&r->regs->CFGLOCKR1, bit_offset, bit_count, true);
+  }
+
+  __ISB();
+}
+
 typedef struct {
   // Start address of the region
   uint32_t start;
