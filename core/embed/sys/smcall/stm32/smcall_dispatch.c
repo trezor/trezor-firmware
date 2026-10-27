@@ -82,7 +82,7 @@ __attribute((no_stack_protector)) void smcall_handler(uint32_t *args,
 
     case SMCALL_GET_BOARDLOADER_VERSION: {
       boardloader_version_t *version = (boardloader_version_t *)args[0];
-      get_boardloader_version(version);
+      get_boardloader_version__verified(version);
     } break;
 
     case SMCALL_REBOOT_DEVICE: {
