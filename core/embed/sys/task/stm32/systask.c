@@ -1296,6 +1296,9 @@ __attribute__((naked, no_stack_protector)) void DebugMon_Handler(void) {
   );
 }
 
-void Default_IRQHandler(void) { error_shutdown("Unhandled IRQ"); }
+void Default_IRQHandler(void) {
+  mpu_reconfig(MPU_MODE_DEFAULT);
+  error_shutdown("Unhandled IRQ");
+}
 
 #endif  // KERNEL_MODE

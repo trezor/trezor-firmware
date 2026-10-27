@@ -93,13 +93,13 @@
 
 // RAM layout - kernel
 #define K_MAIN_STACK_START 0x10000000
-#define K_MAIN_STACK_SIZE (10 * 1024)
+#define K_MAIN_STACK_SIZE (16 * 1024)
 
-#define K_FB1_RAM_START 0x1000A000
+#define K_FB1_RAM_START 0x10008000
 #define K_FB1_RAM_SIZE (8 * 1024)
 
-#define K_MAIN_RAM_START 0x1000C000
-#define K_MAIN_RAM_SIZE (16 * 1024 - 0x100)
+#define K_MAIN_RAM_START 0x10004000
+#define K_MAIN_RAM_SIZE (16 * 1024)
 
 // RAM layout - common
 #define BOOTARGS_START 0x1000FF00
@@ -111,8 +111,8 @@
 #define AUX1_RAM_START (0x20000400)
 #define AUX1_RAM_SIZE (191 * 1024)
 
-#define AUX2_RAM_START 0x10002800
-#define AUX2_RAM_SIZE (30 * 1024)
+#define AUX2_RAM_START 0x1000A000
+#define AUX2_RAM_SIZE (24 * 1024 - 0x100)
 
 // misc
 #define CODE_ALIGNMENT 0x200
