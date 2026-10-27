@@ -35,6 +35,11 @@ bool boot_image_check__verified(const boot_image_t *image);
 void boot_image_replace__verified(const boot_image_t *image);
 
 // ---------------------------------------------------------------------
+#include <sec/board_capabilities.h>
+
+void get_boardloader_version__verified(boardloader_version_t *version);
+
+// ---------------------------------------------------------------------
 #include <sys/bootutils.h>
 
 void reboot_and_upgrade__verified(const uint8_t hash[32]);
