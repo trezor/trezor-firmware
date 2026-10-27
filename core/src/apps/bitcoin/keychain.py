@@ -89,9 +89,6 @@ PATTERN_SLIP26_T1_FW = "m/10026'/826421588'/2'/0'"
 # SLIP-44 coin type for Bitcoin
 SLIP44_BITCOIN = const(0)
 
-# SLIP-44 coin type for all Testnet coins
-SLIP44_TESTNET = const(1)
-
 
 def _get_patterns_for_script_type(
     coin: coininfo.CoinInfo,
@@ -116,9 +113,7 @@ def _get_patterns_for_script_type(
         and multisig
     ):
         add(PATTERN_BIP48_RAW)
-        if slip44 == SLIP44_BITCOIN or (
-            coin.fork_id is not None and slip44 != SLIP44_TESTNET
-        ):
+        if slip44 == SLIP44_BITCOIN:
             add(PATTERN_BIP45)
         if slip44 == SLIP44_BITCOIN:
             add(PATTERN_GREENADDRESS_A)
@@ -265,9 +260,7 @@ def _get_schemas_for_coin(
     ]
 
     # patterns without coin_type field must be treated as if coin_type == 0
-    if coin.slip44 == SLIP44_BITCOIN or (
-        coin.fork_id is not None and coin.slip44 != SLIP44_TESTNET
-    ):
+    if coin.slip44 == SLIP44_BITCOIN:
         patterns.append(PATTERN_BIP45)
 
     if coin.slip44 == SLIP44_BITCOIN:
@@ -316,20 +309,7 @@ def _get_schemas_for_coin(
 def get_schemas_from_patterns(
     patterns: Iterable[str], coin: coininfo.CoinInfo
 ) -> list[PathSchema]:
-    schemas = [PathSchema.parse(pattern, coin.slip44) for pattern in patterns]
-
-    # Some wallets such as Electron-Cash (BCH) store coins on Bitcoin paths.
-    # We can allow spending these coins from Bitcoin paths if the coin has
-    # implemented strong replay protection via SIGHASH_FORKID. However, we
-    # cannot allow spending any testnet coins from Bitcoin paths, because
-    # otherwise an attacker could trick the user into spending BCH on a Bitcoin
-    # path by signing a seemingly harmless BCH Testnet transaction.
-    if coin.fork_id is not None and coin.slip44 != SLIP44_TESTNET:
-        schemas.extend(
-            PathSchema.parse(pattern, SLIP44_BITCOIN) for pattern in patterns
-        )
-
-    return schemas
+    return [PathSchema.parse(pattern, coin.slip44) for pattern in patterns]
 
 
 def _get_coin_by_name(coin_name: str | None) -> coininfo.CoinInfo:

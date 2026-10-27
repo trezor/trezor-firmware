@@ -100,17 +100,17 @@ class TestAltcoinKeychains(TestCaseWithSeed):
 
         valid_addresses = (
             [H_(44), H_(145), H_(0), 0, 0],
-            # Bitcoin paths should be allowed, as Bcash has strong replay protection
-            [H_(44), H_(0), H_(0), 0, 0],
-            [H_(45), 99, 1, 1000],
             [H_(48), H_(145), H_(0), H_(0), 1, 1000],
-            [H_(48), H_(0), H_(0), H_(0), 1, 1000],
         )
         invalid_addresses = (
             [H_(43), H_(145), H_(0), 0, 0],
             [44, 145, 0, 0, 0],
             [H_(44), H_(145), H_(0)],
             [H_(44), H_(145), H_(0), 0, 0, 0],
+            # Bitcoin paths are not allowed
+            [H_(44), H_(0), H_(0), 0, 0],
+            [H_(45), 99, 1, 1000],
+            [H_(48), H_(0), H_(0), H_(0), 1, 1000],
             # segwit:
             [H_(49), H_(145), H_(0), 0, 10],
             [H_(84), H_(145), H_(0), 0, 10],

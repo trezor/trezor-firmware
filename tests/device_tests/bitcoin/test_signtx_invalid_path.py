@@ -44,8 +44,7 @@ MULTISIG_PREV_HASH, MULTISIG_PREV_TX = forge_prevtx([(MULTISIG_INPUT_ADDRESS, 39
 MULTISIG_PREV_TXES = {MULTISIG_PREV_HASH: MULTISIG_PREV_TX}
 
 
-# Litecoin does not have strong replay protection using SIGHASH_FORKID,
-# spending from Bitcoin path should fail.
+# Litecoin spending from Bitcoin path should fail.
 @pytest.mark.altcoin
 def test_invalid_path_fail(session: Session):
     inp1 = messages.TxInputType(
@@ -69,8 +68,7 @@ def test_invalid_path_fail(session: Session):
     assert exc.value.message.endswith("Forbidden key path")
 
 
-# Litecoin does not have strong replay protection using SIGHASH_FORKID, but
-# spending from Bitcoin path should pass with safety checks set to prompt.
+# Litecoin spending from Bitcoin path should pass with safety checks set to prompt.
 @pytest.mark.altcoin
 def test_invalid_path_prompt(session: Session):
     inp1 = messages.TxInputType(
@@ -185,8 +183,7 @@ def test_invalid_path_multisig_prompt(session: Session):
         btc.sign_tx(session, "Litecoin", [inp1], [out1], prev_txes=MULTISIG_PREV_TXES)
 
 
-# Bcash does have strong replay protection using SIGHASH_FORKID,
-# spending from Bitcoin path should work.
+# Bcash spending from Bitcoin path should fail.
 @pytest.mark.altcoin
 def test_invalid_path_pass_forkid(session: Session):
     inp1 = messages.TxInputType(
@@ -203,12 +200,11 @@ def test_invalid_path_pass_forkid(session: Session):
         script_type=messages.OutputScriptType.PAYTOADDRESS,
     )
 
-    with session.test_ctx as client:
-        if is_core(session):
-            IF = InputFlowConfirmAllWarnings(session)
-            client.set_input_flow(IF.get())
-
+    with pytest.raises(TrezorFailure) as exc:
         btc.sign_tx(session, "Bcash", [inp1], [out1], prev_txes=PREV_TXES)
+
+    assert exc.value.code == messages.FailureType.DataError
+    assert exc.value.message.endswith("Forbidden key path")
 
 
 def test_attack_path_segwit(session: Session):
