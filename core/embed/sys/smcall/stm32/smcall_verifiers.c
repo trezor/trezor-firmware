@@ -89,6 +89,20 @@ access_violation:
 
 // ---------------------------------------------------------------------
 
+void get_boardloader_version__verified(boardloader_version_t *version) {
+  if (!probe_write_access(version, sizeof(*version))) {
+    goto access_violation;
+  }
+
+  get_boardloader_version(version);
+  return;
+
+access_violation:
+  apptask_access_violation();
+}
+
+// ---------------------------------------------------------------------
+
 void reboot_and_upgrade__verified(const uint8_t hash[32]) {
   if (!probe_read_access(hash, 32)) {
     goto access_violation;
