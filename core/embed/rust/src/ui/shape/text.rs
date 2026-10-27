@@ -1,8 +1,15 @@
 use without_alloc::alloc::LocalAllocLeakExt;
 
 use super::{BitmapView, Canvas, DrawingCache, Renderer, Shape, ShapeClone};
-use crate::ui::display::{Color, Font};
+use crate::ui::display::font::CharRepr;
+#[cfg(not(feature = "bootloader"))]
+use crate::ui::display::font::CodePoint;
+use crate::ui::display::{Color, Font, Glyph};
 use crate::ui::geometry::{Alignment, Offset, Point, Rect};
+
+/// Text darker than this is assumed to be drawn on a light background.
+#[cfg(not(feature = "bootloader"))]
+const DARK_TEXT_LUMINANCE: u32 = 16;
 
 /// A shape for text strings rendering.
 pub struct Text<'a> {
@@ -75,6 +82,54 @@ impl<'a> Text<'a> {
             y1: pos.y + descent,
         }
     }
+
+    /// Draws `glyph` with the cursor at the left edge of `r`.
+    fn draw_glyph(
+        &self,
+        canvas: &mut dyn Canvas,
+        r: Rect,
+        max_ascent: i16,
+        glyph: &Glyph,
+        color: Color,
+    ) {
+        let glyph_bitmap = glyph.bitmap();
+        let glyph_view = BitmapView::new(&glyph_bitmap)
+            .with_alpha(self.alpha)
+            .with_fg(color)
+            .with_offset(Offset::new(
+                -glyph.bearing_x,
+                -(max_ascent - glyph.bearing_y),
+            ));
+
+        canvas.blend_bitmap(r, glyph_view);
+    }
+
+    /// Draws `code_point` with the cursor at the left edge of `r`, in black on
+    /// a white box. Near-black text is drawn on a light background, where a
+    /// white box would blend in, so its code points are drawn in white on a
+    /// black box instead.
+    #[cfg(not(feature = "bootloader"))]
+    fn draw_code_point(
+        &self,
+        canvas: &mut dyn Canvas,
+        r: Rect,
+        max_ascent: i16,
+        code_point: &CodePoint,
+    ) {
+        let (box_color, glyph_color) = if self.color.luminance() < DARK_TEXT_LUMINANCE {
+            (Color::black(), Color::white())
+        } else {
+            (Color::white(), Color::black())
+        };
+        let frame = code_point.frame(Point::new(r.x0, self.pos.y));
+        canvas.fill_rect(frame, box_color, self.alpha);
+        let mut x = frame.x0 + code_point.padding();
+        for glyph in code_point.glyphs() {
+            let r = Rect { x0: x, ..r };
+            self.draw_glyph(canvas, r, max_ascent, &glyph, glyph_color);
+            x += glyph.adv;
+        }
+    }
 }
 
 impl<'a> Shape<'_> for Text<'a> {
@@ -100,19 +155,18 @@ impl<'a> Shape<'_> for Text<'a> {
 
                 r.x0 += prev_char.map_or(0, |p| self.font.get_kerning(p, ch).into());
 
-                let glyph = glyph_data.get_glyph(ch);
-                let glyph_bitmap = glyph.bitmap();
-                let glyph_view = BitmapView::new(&glyph_bitmap)
-                    .with_alpha(self.alpha)
-                    .with_fg(self.color)
-                    .with_offset(Offset::new(
-                        -glyph.bearing_x,
-                        -(max_ascent - glyph.bearing_y),
-                    ));
+                let repr = glyph_data.get_char_repr(ch);
+                match &repr {
+                    CharRepr::Glyph(glyph) => {
+                        self.draw_glyph(canvas, r, max_ascent, glyph, self.color);
+                    }
+                    #[cfg(not(feature = "bootloader"))]
+                    CharRepr::CodePoint(code_point) => {
+                        self.draw_code_point(canvas, r, max_ascent, code_point);
+                    }
+                }
 
-                canvas.blend_bitmap(r, glyph_view);
-
-                r.x0 += glyph.adv;
+                r.x0 += repr.adv();
                 prev_char = Some(ch)
             }
         });
