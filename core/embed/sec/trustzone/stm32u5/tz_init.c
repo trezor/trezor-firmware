@@ -443,6 +443,9 @@ void tz_init(void) {
   // Lock GTZC peripheral attributes against further modifications
   GTZC_TZSC1->CR |= GTZC_TZSC_CR_LCK_Msk;
   GTZC_TZSC2->CR |= GTZC_TZSC_CR_LCK_Msk;
+
+  // Lock the secure monitor's SRAM attributes against further modifications
+  tz_lock_sram(SECMON_RAM_START, SECMON_RAM_SIZE);
 }
 
 #endif  // SECMON

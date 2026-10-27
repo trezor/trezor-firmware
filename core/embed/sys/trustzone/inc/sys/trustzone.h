@@ -34,6 +34,14 @@ void tz_set_sram_unpriv(uint32_t start, uint32_t size, bool unpriv);
 // 512B to cover the entire specified range.
 void tz_set_sram_unsecure(uint32_t start, uint32_t size, bool unsecure);
 
+// Alignment required by MCPBB/GTZC for locking SRAM regions (one superblock)
+#define TZ_SRAM_LOCK_ALIGNMENT (16 * 1024)
+
+// Locks the security and privilege configuration of an SRAM address range
+// at the MCPBB/GTZC level until the next reset. The range must be aligned
+// to TZ_SRAM_LOCK_ALIGNMENT.
+void tz_lock_sram(uint32_t start, uint32_t size);
+
 // Alignment required by GTZC for FLASH regions
 #define TZ_FLASH_ALIGNMENT 8192
 
