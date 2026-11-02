@@ -43,6 +43,9 @@ pub mod structs;
 /// allocator, and the app-facing API re-exported below.
 pub mod app_runtime;
 
+#[cfg(feature = "app")]
+pub mod modui;
+
 #[cfg(feature = "test")]
 pub mod mock;
 
