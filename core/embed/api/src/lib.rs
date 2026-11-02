@@ -15,6 +15,8 @@ pub mod crypto_ipc;
 mod high_trust;
 pub mod structs;
 mod syslog;
+#[cfg(test)]
+mod tests_wire_fixtures;
 mod ui;
 mod v1;
 mod wire;

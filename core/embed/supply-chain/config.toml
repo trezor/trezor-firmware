@@ -82,6 +82,10 @@ version = "2.11.0"
 criteria = "safe-to-deploy"
 notes = "forbid-unsafe"
 
+[[exemptions.block-buffer]]
+version = "0.12.2"
+criteria = "safe-to-deploy"
+
 [[exemptions.bstr]]
 version = "1.12.1"
 criteria = "safe-to-deploy"
@@ -130,6 +134,18 @@ criteria = "safe-to-deploy"
 version = "0.6.5"
 criteria = "safe-to-deploy"
 
+[[exemptions.const-oid]]
+version = "0.10.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.crypto-common]]
+version = "0.2.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.digest]]
+version = "0.11.3"
+criteria = "safe-to-deploy"
+
 [[exemptions.easer]]
 version = "0.3.0"
 criteria = "safe-to-deploy"
@@ -164,6 +180,18 @@ criteria = "safe-to-deploy"
 version = "0.9.4"
 criteria = "safe-to-deploy"
 
+[[exemptions.hmac-sha256]]
+version = "1.1.15"
+criteria = "safe-to-deploy"
+
+[[exemptions.hmac-sha512]]
+version = "1.1.13"
+criteria = "safe-to-deploy"
+
+[[exemptions.hybrid-array]]
+version = "0.4.15"
+criteria = "safe-to-deploy"
+
 [[exemptions.indenter]]
 version = "0.3.4"
 criteria = "safe-to-deploy"
@@ -175,6 +203,10 @@ notes = "unsafe-reviewed"
 
 [[exemptions.itoa]]
 version = "1.0.17"
+criteria = "safe-to-deploy"
+
+[[exemptions.keccak]]
+version = "0.2.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.libc]]
@@ -319,6 +351,10 @@ criteria = "safe-to-deploy"
 version = "0.1.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.sha3]]
+version = "0.11.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.spin]]
 version = "0.9.9"
 criteria = "safe-to-deploy"
@@ -398,6 +434,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.trezor-tjpgdec]]
 version = "0.1.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.typenum]]
+version = "1.20.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.ufmt]]
