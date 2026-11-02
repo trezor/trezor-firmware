@@ -114,6 +114,11 @@ pub const TEXT_SMALL_LIGHT: TextStyle =
     TextStyle::new(fonts::FONT_SATOSHI_REGULAR_22, GREY_LIGHT, BG, GREY, GREY)
         .with_line_spacing(-4);
 
+/// A caution row among other facts, in the orange of the caution hints.
+pub const TEXT_SMALL_WARNING: TextStyle =
+    TextStyle::new(fonts::FONT_SATOSHI_REGULAR_22, ORANGE, BG, ORANGE, ORANGE)
+        .with_line_spacing(-4);
+
 /// Makes sure that the displayed text (usually address) will get divided into
 /// smaller chunks.
 pub const TEXT_MONO_ADDRESS_CHUNKS: TextStyle = TEXT_MONO_LIGHT
