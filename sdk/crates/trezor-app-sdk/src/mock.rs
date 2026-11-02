@@ -280,6 +280,8 @@ impl WireV1 for DummyWire {
     }
 }
 
+/// Stub — Core has asked the app to stop: every UI call answers with the stop
+/// signal, as it would once a stop is pending.
 struct DummyUi;
 
 impl UiV1 for DummyUi {
@@ -287,11 +289,11 @@ impl UiV1 for DummyUi {
         &self,
         _request: TrezorUiEnumV1<'a>,
     ) -> ServiceResult<TrezorUiResultV1> {
-        unimplemented!("not exercised by the current test suite")
+        Err(CoreServiceError::StopApplication).into()
     }
 
     extern "C" fn progress_v1<'a>(&self, _progress: ProgressV1<'a>) -> ServiceResult<()> {
-        unimplemented!("not exercised by the current test suite")
+        Err(CoreServiceError::StopApplication).into()
     }
 }
 
