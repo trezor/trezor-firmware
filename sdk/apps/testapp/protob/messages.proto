@@ -35,4 +35,18 @@ enum MessageType {
     MessageType_Data = 27;
     MessageType_Crash = 28;
     MessageType_Failure = 29;
+    MessageType_Review = 30;
+    MessageType_Summary = 31;
+    MessageType_VerifyAddress = 32;
+    MessageType_VerifyPubkey = 33;
+    MessageType_Done = 34;
+    MessageType_StreamData = 35;
+    MessageType_ShowProgress = 36;
+    MessageType_ProgressTick = 37;
+    MessageType_ProgressStep = 38;
+    MessageType_ProgressLabel = 39;
+    MessageType_ProgressReview = 40;
+    MessageType_ProgressNested = 41;
+    MessageType_ProgressEnd = 42;
+    MessageType_UiResult = 43;
 }

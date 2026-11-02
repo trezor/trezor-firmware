@@ -1,9 +1,10 @@
-//! A test-only app that exposes every SDK crypto function to the host.
+//! A test-only app that exposes every SDK crypto function and every modui
+//! endpoint to the host.
 //!
-//! Each wire request names one function and carries its parameters; the app
-//! calls the function and answers with its result, or with the error it
-//! returned. Meant for device tests of the crypto API; dev-signed only, and
-//! it must never ship.
+//! Each wire request names one function or endpoint and carries its
+//! parameters; the app calls it and answers with its result, or with the error
+//! it returned. Meant for device tests; dev-signed only, and it must never
+//! ship.
 
 #![cfg_attr(not(test), no_std)]
 #![cfg_attr(not(test), no_main)]
@@ -18,13 +19,15 @@ use trezor_app_sdk::{
 
 pub(crate) mod alloc_types;
 mod crypto;
+mod layouts;
 pub(crate) mod proto;
 
 use proto::messages::MessageType;
 use proto::testapp::{
     Base58CheckDecode, Base58CheckEncode, Base58Decode, Base58Encode, CheckAddressMac, Crash,
-    EcdsaRecoverPubkey, EcdsaSignDigest, EcdsaUncompressPubkey, EcdsaVerify, EcdsaVerifyDigest,
-    Ed25519Sign, Ed25519Verify, Failure, GetAddressMac, GetPublicNode, Hash, Hmac,
+    Done, EcdsaRecoverPubkey, EcdsaSignDigest, EcdsaUncompressPubkey, EcdsaVerify,
+    EcdsaVerifyDigest, Ed25519Sign, Ed25519Verify, Failure, GetAddressMac, GetPublicNode, Hash,
+    Hmac, Review, ShowProgress, StreamData, Summary, VerifyAddress, VerifyPubkey,
     failure::FailureType,
 };
 
@@ -155,6 +158,55 @@ wire_handler!(
     MessageType::Data,
     crypto::base58check_decode
 );
+wire_handler!(
+    handle_review,
+    ProstCodec,
+    Review,
+    MessageType::UiResult,
+    layouts::review
+);
+wire_handler!(
+    handle_summary,
+    ProstCodec,
+    Summary,
+    MessageType::UiResult,
+    layouts::summary
+);
+wire_handler!(
+    handle_verify_address,
+    ProstCodec,
+    VerifyAddress,
+    MessageType::UiResult,
+    layouts::verify_address
+);
+wire_handler!(
+    handle_verify_pubkey,
+    ProstCodec,
+    VerifyPubkey,
+    MessageType::UiResult,
+    layouts::verify_pubkey
+);
+wire_handler!(
+    handle_done,
+    ProstCodec,
+    Done,
+    MessageType::UiResult,
+    layouts::done
+);
+wire_handler!(
+    handle_show_progress,
+    ProstCodec,
+    ShowProgress,
+    MessageType::UiResult,
+    layouts::show_progress
+);
+wire_handler!(
+    handle_stream_data,
+    ProstCodec,
+    StreamData,
+    MessageType::UiResult,
+    layouts::stream_data
+);
 
 #[trezor_app_sdk::app]
 fn app() -> Result<()> {
@@ -197,6 +249,13 @@ pub fn handle_wire_message(id: i32, data: &[u8]) -> Result<()> {
             let _: Crash = ProstCodec::decode(data).c()?;
             Err(Error::DataError("crash requested"))
         }
+        Ok(MessageType::Review) => handle_review(data),
+        Ok(MessageType::Summary) => handle_summary(data),
+        Ok(MessageType::VerifyAddress) => handle_verify_address(data),
+        Ok(MessageType::VerifyPubkey) => handle_verify_pubkey(data),
+        Ok(MessageType::Done) => handle_done(data),
+        Ok(MessageType::ShowProgress) => handle_show_progress(data),
+        Ok(MessageType::StreamData) => handle_stream_data(data),
         _ => {
             error!("Unexpected message: {:?}", id);
             unexpected_message()
