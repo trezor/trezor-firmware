@@ -48,6 +48,9 @@ pub mod traits;
 pub mod crypto;
 
 #[cfg(feature = "app")]
+pub mod modui;
+
+#[cfg(feature = "app")]
 pub mod log;
 
 #[doc(hidden)]
