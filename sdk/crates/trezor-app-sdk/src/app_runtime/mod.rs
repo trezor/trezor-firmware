@@ -20,7 +20,6 @@ pub mod error;
 pub mod high_trust;
 pub mod log;
 pub(crate) mod print;
-pub mod ui;
 /// Small helpers, such as [`util::Timeout`].
 pub mod util;
 pub(crate) mod wire;

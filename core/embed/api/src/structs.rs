@@ -1,83 +1,31 @@
-//! The UI and progress IPC messages between the app task and Core,
-//! serialized with [`rkyv`].
+//! The IPC messages between the app task and Core, serialized with [`rkyv`].
 //!
-//! They mirror the SDK's `trezor_app_sdk::traits::ui` structs on purpose:
-//! - the SDK structs are the app ABI: they evolve with SDK/ABI versions and
-//!   must stay stable for apps already built;
-//! - these structs are the IPC format: they evolve with the firmware, which
-//!   builds both ends, and apps never see them;
-//! - one shared set would tie the IPC format to the much stabler ABI and put
-//!   `rkyv` back into the SDK; the two sets will drift, which is fine.
+//! The crypto messages are this crate's own types, built on [`StrSlice`] and
+//! [`Slice`] below.
 //!
-//! `crate::ui` converts the SDK structs into these; Core reads them straight
-//! off the archived form (`trezor_lib::ui::api`), so the fields are `pub`.
+//! The UI and progress messages are the SDK's own request types, from
+//! `trezor_app_sdk::traits::ui`, serialized as the app built them: no copy, no
+//! conversion. The SDK keeps them stabby only, since they are the app ABI. How
+//! they look on the wire is decided here instead, by an rkyv remote
+//! definition for each (`…Def`): it names the fields that travel, and
+//! `Archived…` is what Core reads. So the wire is firmware-internal (the
+//! firmware builds both ends) and is free to change without touching the ABI.
+//! A field or kind added to an SDK type travels only once its definition here
+//! names it: until then a field stays behind, and a kind arrives as `Unknown`,
+//! which Core refuses.
+
+use core::marker::PhantomData;
 
 use rkyv::boxed::{ArchivedBox, BoxResolver};
+use rkyv::option::ArchivedOption;
 use rkyv::rancor::Fallible;
 use rkyv::ser::Writer;
+use rkyv::with::{ArchiveWith, SerializeWith};
 use rkyv::{Archive, Deserialize, Place, Serialize, SerializeUnsized};
+use stabby::IStable;
+use trezor_app_sdk::structs as sdk;
+use trezor_app_sdk::traits::ui as app;
 use ufmt::derive::uDebug;
-
-/// A key-value pair with an optional monospace flag, used in UI detail views.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize, Deserialize)]
-pub struct Property<'a> {
-    /// Name of the property.
-    pub key: StrSlice<'a>,
-    /// Value of the property.
-    pub value: StrSlice<'a>,
-    /// Shows the value in a monospace font.
-    pub mono: bool,
-}
-
-impl<'a> Property<'a> {
-    /// A property `key`: `value`, the value in a monospace font if `mono`.
-    pub fn new(key: &'a str, value: &'a str, mono: bool) -> Self {
-        Self {
-            key: key.into(),
-            value: value.into(),
-            mono,
-        }
-    }
-
-    /// A property with its value in a monospace font.
-    pub fn mono(key: &'a str, value: &'a str) -> Self {
-        Self::new(key, value, true)
-    }
-
-    /// A property with its value in the regular font.
-    pub fn plain(key: &'a str, value: &'a str) -> Self {
-        Self::new(key, value, false)
-    }
-}
-
-/// A string with an optional monospace flag, used in UI list views.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize, Deserialize)]
-pub struct StrExt<'a> {
-    /// The text.
-    pub key: StrSlice<'a>,
-    /// Shows the text in a monospace font.
-    pub mono: bool,
-}
-
-impl<'a> StrExt<'a> {
-    /// A text, in a monospace font if `mono`.
-    pub fn new(key: &'a str, mono: bool) -> Self {
-        Self {
-            key: key.into(),
-            mono,
-        }
-    }
-
-    /// A text in a monospace font.
-    pub fn mono(key: &'a str) -> Self {
-        Self::new(key, true)
-    }
-
-    /// A text in the regular font.
-    pub fn plain(key: &'a str) -> Self {
-        Self::new(key, false)
-    }
-}
 
 /// A borrowed string slice wrapper, serialized as a relative pointer via rkyv.
 /// Used instead of `&str` because rkyv cannot serialize `&str` directly.
@@ -226,888 +174,346 @@ where
     }
 }
 
-/// A menu of selectable string items.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct SelectMenu<'a> {
-    /// Entries shown on the screen.
-    pub items: Slice<'a, StrSlice<'a>>,
-    /// Label of the cancel entry, if any.
-    pub cancel: Option<StrSlice<'a>>,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-}
+// ============================================================================
+// UI and progress: how the SDK's request types travel
+// ============================================================================
 
-impl<'a> SelectMenu<'a> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new(items: &'a [StrSlice<'a>], cancel: Option<&'a str>, br_code: i32) -> SelectMenu<'a> {
-        SelectMenu {
-            items: items.into(),
-            cancel: cancel.map(|s| s.into()),
-            br_code,
-        }
+/// Archives an SDK [`sdk::StrSlice`] as rkyv's own `ArchivedBox<str>`, as
+/// [`StrSlice`] does.
+pub struct Str;
+
+impl<'a> ArchiveWith<sdk::StrSlice<'a>> for Str {
+    type Archived = ArchivedBox<str>;
+    type Resolver = BoxResolver;
+
+    fn resolve_with(
+        field: &sdk::StrSlice<'a>,
+        resolver: Self::Resolver,
+        out: Place<Self::Archived>,
+    ) {
+        ArchivedBox::resolve_from_ref(field.as_str(), resolver, out)
     }
 }
 
-/// A trade confirmation screen, shown via the SDK's `ui::confirm_trade`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct ConfirmTrade<'a> {
-    /// Screen title.
-    pub title: StrSlice<'a>,
-    /// Subtitle under the title.
-    pub subtitle: StrSlice<'a>,
-    /// What the user gets.
-    pub buy: StrSlice<'a>,
-    /// What the user gives.
-    pub sell: Option<StrSlice<'a>>,
-    /// The left button returns `Back` instead of cancelling.
-    pub back_button: bool,
-    /// Button request name sent to the host.
-    pub br_name: Option<StrSlice<'a>>,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-}
-
-impl<'a> ConfirmTrade<'a> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new(
-        title: &'a str,
-        subtitle: &'a str,
-        buy: &'a str,
-        sell: Option<&'a str>,
-        back_button: bool,
-        br_name: Option<&'a str>,
-        br_code: i32,
-    ) -> ConfirmTrade<'a> {
-        ConfirmTrade {
-            title: title.into(),
-            subtitle: subtitle.into(),
-            buy: buy.into(),
-            sell: sell.map(|s| s.into()),
-            back_button,
-            br_name: br_name.map(|s| s.into()),
-            br_code,
-        }
+impl<'a, S: Fallible + Writer + ?Sized> SerializeWith<sdk::StrSlice<'a>, S> for Str {
+    fn serialize_with(
+        field: &sdk::StrSlice<'a>,
+        serializer: &mut S,
+    ) -> Result<Self::Resolver, S::Error> {
+        ArchivedBox::serialize_from_ref(field.as_str(), serializer)
     }
 }
 
-/// An action confirmation screen, shown via the SDK's `ui::confirm_action`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct ConfirmAction<'a> {
-    /// Screen title.
-    pub title: StrSlice<'a>,
-    /// The action to confirm.
-    pub action: StrSlice<'a>,
-    /// Description text.
-    pub description: Option<StrSlice<'a>>,
-    /// Subtitle under the title.
-    pub subtitle: Option<StrSlice<'a>>,
-    /// The user confirms by holding the button.
-    pub hold: bool,
-    /// Shows a cancel button.
-    pub cancel: bool,
-    /// Text of the confirm button.
-    pub verb: Option<StrSlice<'a>>,
-    /// Button request name sent to the host.
-    pub br_name: Option<StrSlice<'a>>,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-    /// The menu button returns `Info` to the app instead of opening Core's
-    /// menu.
-    pub external_menu: bool,
-}
+/// Archives an SDK [`sdk::OptStrSlice`] as `Option<ArchivedBox<str>>` would.
+pub struct OptStr;
 
-impl<'a> ConfirmAction<'a> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new(
-        title: &'a str,
-        action: &'a str,
-        description: Option<&'a str>,
-        subtitle: Option<&'a str>,
-        hold: bool,
-        verb: Option<&'a str>,
-        cancel: bool,
-        br_name: Option<&'a str>,
-        br_code: i32,
-        external_menu: bool,
-    ) -> Self {
-        Self {
-            title: title.into(),
-            action: action.into(),
-            description: description.map(|s| s.into()),
-            subtitle: subtitle.map(|s| s.into()),
-            hold,
-            cancel,
-            verb: verb.map(|s| s.into()),
-            br_name: br_name.map(|s| s.into()),
-            br_code,
-            external_menu,
-        }
+impl<'a> ArchiveWith<sdk::OptStrSlice<'a>> for OptStr {
+    type Archived = ArchivedOption<ArchivedBox<str>>;
+    type Resolver = Option<BoxResolver>;
+
+    fn resolve_with(
+        field: &sdk::OptStrSlice<'a>,
+        resolver: Self::Resolver,
+        out: Place<Self::Archived>,
+    ) {
+        field.as_str().map(StrSlice::new).resolve(resolver, out)
     }
 }
 
-/// A transaction summary confirmation screen, shown via the SDK's
-/// `ui::confirm_summary`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct ConfirmSummary<'a> {
-    /// Screen title.
-    pub title: StrSlice<'a>,
-    /// The amount.
-    pub amount: Option<StrSlice<'a>>,
-    /// Label of the amount.
-    pub amount_label: Option<StrSlice<'a>>,
-    /// The fee.
-    pub fee: StrSlice<'a>,
-    /// Label of the fee.
-    pub fee_label: StrSlice<'a>,
-    /// Title of the account information.
-    pub account_title: Option<StrSlice<'a>>,
-    /// Account information as key-value pairs.
-    pub account_items: Option<Slice<'a, Property<'a>>>,
-    /// Title of the extra information.
-    pub extra_title: Option<StrSlice<'a>>,
-    /// Extra information as key-value pairs.
-    pub extra_items: Option<Slice<'a, Property<'a>>>,
-    /// The left button returns `Back` instead of cancelling.
-    pub back_button: bool,
-    /// Button request name sent to the host.
-    pub br_name: Option<StrSlice<'a>>,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-}
-
-impl<'a> ConfirmSummary<'a> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new(
-        title: &'a str,
-        amount: Option<&'a str>,
-        amount_label: Option<&'a str>,
-        fee: &'a str,
-        fee_label: &'a str,
-        account_title: Option<&'a str>,
-        account_items: Option<&'a [Property<'a>]>,
-        extra_title: Option<&'a str>,
-        extra_items: Option<&'a [Property<'a>]>,
-        back_button: bool,
-        br_name: Option<&'a str>,
-        br_code: i32,
-    ) -> Self {
-        Self {
-            title: title.into(),
-            amount: amount.map(|s| s.into()),
-            amount_label: amount_label.map(|s| s.into()),
-            fee: fee.into(),
-            fee_label: fee_label.into(),
-            account_title: account_title.map(|s| s.into()),
-            account_items: account_items.map(|s| s.into()),
-            extra_title: extra_title.map(|s| s.into()),
-            extra_items: extra_items.map(|s| s.into()),
-            back_button,
-            br_name: br_name.map(|s| s.into()),
-            br_code,
-        }
+impl<'a, S: Fallible + Writer + ?Sized> SerializeWith<sdk::OptStrSlice<'a>, S> for OptStr {
+    fn serialize_with(
+        field: &sdk::OptStrSlice<'a>,
+        serializer: &mut S,
+    ) -> Result<Self::Resolver, S::Error> {
+        field.as_str().map(StrSlice::new).serialize(serializer)
     }
 }
 
-/// A value confirmation screen, shown via the SDK's `ui::confirm_value`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct ConfirmValue<'a> {
-    /// Screen title.
-    pub title: StrSlice<'a>,
-    /// The value to confirm.
-    pub value: StrSlice<'a>,
-    /// Description text.
-    pub description: Option<StrSlice<'a>>,
-    /// The value is data, shown in a data font.
-    pub is_data: bool,
-    /// Subtitle under the title.
-    pub subtitle: Option<StrSlice<'a>>,
-    /// Text of the confirm button.
-    pub verb: Option<StrSlice<'a>>,
-    /// Shows an info button in the header.
-    pub info: bool,
-    /// The user confirms by holding the button.
-    pub hold: bool,
-    /// Shows the value in monospace chunks, for easier comparison.
-    pub chunkify: bool,
-    /// Shows a page counter.
-    pub page_counter: bool,
-    /// Shows a cancel button.
-    pub cancel: bool,
-    /// Button request name sent to the host.
-    pub br_name: Option<StrSlice<'a>>,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-    /// The menu button returns `Info` to the app instead of opening Core's
-    /// menu.
-    pub external_menu: bool,
-    /// Footer text, and whether it is bold.
-    pub footer: Option<(StrSlice<'a>, bool)>,
-}
-
-impl<'a> ConfirmValue<'a> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new(
-        title: &'a str,
-        content: &'a str,
-        description: Option<&'a str>,
-        br_name: Option<&'a str>,
-        br_code: i32,
-        is_data: bool,
-        verb: Option<&'a str>,
-        subtitle: Option<&'a str>,
-        info: bool,
-        hold: bool,
-        chunkify: bool,
-        page_counter: bool,
-        cancel: bool,
-        external_menu: bool,
-        footer: Option<(&'a str, bool)>,
-    ) -> Self {
-        Self {
-            title: title.into(),
-            value: content.into(),
-            description: description.map(|s| s.into()),
-            is_data,
-            subtitle: subtitle.map(|s| s.into()),
-            verb: verb.map(|s| s.into()),
-            info,
-            hold,
-            chunkify,
-            page_counter,
-            cancel,
-            br_name: br_name.map(|s| s.into()),
-            br_code,
-            external_menu,
-            footer: footer.map(|(s, b)| (s.into(), b)),
-        }
-    }
-}
-
-/// An intro screen shown before [`ConfirmValue`], via the SDK's
-/// `ui::confirm_value_intro`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct ConfirmValueIntro<'a> {
-    /// Screen title.
-    pub title: StrSlice<'a>,
-    /// The value to confirm.
-    pub value: StrSlice<'a>,
-    /// Subtitle under the title.
-    pub subtitle: Option<StrSlice<'a>>,
-    /// Text of the confirm button.
-    pub verb: Option<StrSlice<'a>>,
-    /// Text of the cancel button.
-    pub verb_cancel: Option<StrSlice<'a>>,
-    /// Text of the button that shows the whole value.
-    pub verb_view_all: Option<StrSlice<'a>>,
-    /// The user confirms by holding the button.
-    pub hold: bool,
-    /// Shows the value in monospace chunks, for easier comparison.
-    pub chunkify: bool,
-    /// Button request name sent to the host.
-    pub br_name: Option<StrSlice<'a>>,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-}
-
-impl<'a> ConfirmValueIntro<'a> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new(
-        title: &'a str,
-        value: &'a str,
-        subtitle: Option<&'a str>,
-        verb: Option<&'a str>,
-        verb_cancel: Option<&'a str>,
-        verb_view_all: Option<&'a str>,
-        hold: bool,
-        chunkify: bool,
-        br_name: Option<&'a str>,
-        br_code: i32,
-    ) -> Self {
-        Self {
-            title: title.into(),
-            value: value.into(),
-            subtitle: subtitle.map(|s| s.into()),
-            verb: verb.map(|s| s.into()),
-            verb_cancel: verb_cancel.map(|s| s.into()),
-            verb_view_all: verb_view_all.map(|s| s.into()),
-            hold,
-            chunkify,
-            br_name: br_name.map(|s| s.into()),
-            br_code,
-        }
-    }
-}
-
-/// A warning screen, shown via the SDK's `ui::show_warning`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct ShowWarning<'a> {
-    /// Screen title.
-    pub title: StrSlice<'a>,
-    /// Body text.
-    pub content: StrSlice<'a>,
-    /// Text of the confirm button.
-    pub verb: StrSlice<'a>,
-    /// Button request name sent to the host.
-    pub br_name: Option<StrSlice<'a>>,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-    /// Lets the user cancel.
-    pub allow_cancel: bool,
-    /// Shows the screen as dangerous.
-    pub danger: bool,
-}
-
-impl<'a> ShowWarning<'a> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new(
-        title: &'a str,
-        content: &'a str,
-        verb: &'a str,
-        br_name: Option<&'a str>,
-        br_code: i32,
-        allow_cancel: bool,
-        danger: bool,
-    ) -> Self {
-        Self {
-            title: title.into(),
-            content: content.into(),
-            verb: verb.into(),
-            br_name: br_name.map(|s| s.into()),
-            br_code,
-            allow_cancel,
-            danger,
-        }
-    }
-}
-
-/// A mismatch warning screen, shown via the SDK's `ui::show_mismatch`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct ShowMismatch<'a> {
-    /// Screen title.
-    pub title: StrSlice<'a>,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-}
-
-impl<'a> ShowMismatch<'a> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new(title: &'a str, br_code: i32) -> Self {
-        Self {
-            title: title.into(),
-            br_code,
-        }
-    }
-}
-
-/// A danger warning screen, shown via the SDK's `ui::show_danger`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct ShowDanger<'a> {
-    /// Screen title.
-    pub title: StrSlice<'a>,
-    /// Body text.
-    pub content: StrSlice<'a>,
-    /// Button request name sent to the host.
-    pub br_name: Option<StrSlice<'a>>,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-    /// Text of the cancel button.
-    pub verb_cancel: Option<StrSlice<'a>>,
-    /// Title of the menu.
-    pub menu_title: Option<StrSlice<'a>>,
-}
-
-impl<'a> ShowDanger<'a> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new(
-        title: &'a str,
-        content: &'a str,
-        br_name: Option<&'a str>,
-        br_code: i32,
-        verb_cancel: Option<&'a str>,
-        menu_title: Option<&'a str>,
-    ) -> Self {
-        Self {
-            title: title.into(),
-            content: content.into(),
-            br_name: br_name.map(|s| s.into()),
-            br_code,
-            verb_cancel: verb_cancel.map(|s| s.into()),
-            menu_title: menu_title.map(|s| s.into()),
-        }
-    }
-}
-
-/// A success screen, shown via the SDK's `ui::show_success`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct ShowSuccess<'a> {
-    /// Screen title.
-    pub title: StrSlice<'a>,
-    /// Body text.
-    pub content: StrSlice<'a>,
-    /// Text of the button.
-    pub button: StrSlice<'a>,
-    /// Closes the screen after this many milliseconds.
-    pub duration_ms: Option<u32>,
-    /// Button request name sent to the host.
-    pub br_name: Option<StrSlice<'a>>,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-}
-
-impl<'a> ShowSuccess<'a> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new(
-        title: &'a str,
-        content: &'a str,
-        button: &'a str,
-        duration_ms: Option<u32>,
-        br_name: Option<&'a str>,
-        br_code: i32,
-    ) -> Self {
-        Self {
-            title: title.into(),
-            content: content.into(),
-            button: button.into(),
-            duration_ms,
-            br_name: br_name.map(|s| s.into()),
-            br_code,
-        }
-    }
-}
-
-/// A number-entry screen, shown via the SDK's `ui::request_number`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct RequestNumber<'a> {
-    /// Screen title.
-    pub title: StrSlice<'a>,
-    /// Body text.
-    pub content: StrSlice<'a>,
-    /// Number shown at first.
-    pub initial: u32,
-    /// Smallest allowed number.
-    pub min: u32,
-    /// Largest allowed number.
-    pub max: u32,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-}
-
-impl<'a> RequestNumber<'a> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new(
-        title: &'a str,
-        content: &'a str,
-        initial: u32,
-        min: u32,
-        max: u32,
-        br_code: i32,
-    ) -> Self {
-        Self {
-            title: title.into(),
-            content: content.into(),
-            initial,
-            min,
-            max,
-            br_code,
-        }
-    }
-}
-
-/// A property-list confirmation screen, shown via the SDK's
-/// `ui::confirm_properties`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct ConfirmProperties<'a> {
-    /// Screen title.
-    pub title: StrSlice<'a>,
-    /// Properties shown as key-value pairs.
-    pub props: Slice<'a, Property<'a>>,
-    /// Subtitle under the title.
-    pub subtitle: Option<StrSlice<'a>>,
-    /// Text of the confirm button.
-    pub verb: Option<StrSlice<'a>>,
-    /// The user confirms by holding the button.
-    pub hold: bool,
-    /// Button request name sent to the host.
-    pub br_name: Option<StrSlice<'a>>,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-    /// The menu button returns `Info` to the app instead of opening Core's
-    /// menu.
-    pub external_menu: bool,
-}
-
-impl<'a> ConfirmProperties<'a> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new(
-        title: &'a str,
-        props: &'a [Property<'a>],
-        subtitle: Option<&'a str>,
-        verb: Option<&'a str>,
-        hold: bool,
-        br_name: Option<&'a str>,
-        br_code: i32,
-        external_menu: bool,
-    ) -> Self {
-        Self {
-            title: title.into(),
-            props: props.into(),
-            subtitle: subtitle.map(|s| s.into()),
-            verb: verb.map(|s| s.into()),
-            hold,
-            br_name: br_name.map(|s| s.into()),
-            br_code,
-            external_menu,
-        }
-    }
-}
-
-/// A property-list display screen (no confirmation), shown via the SDK's
-/// `ui::show_properties`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct ShowProperties<'a> {
-    /// Screen title.
-    pub title: StrSlice<'a>,
-    /// Properties shown as key-value pairs.
-    pub props: Slice<'a, Property<'a>>,
-    /// Subtitle under the title.
-    pub subtitle: Option<StrSlice<'a>>,
-    /// Button request name sent to the host.
-    pub br_name: Option<StrSlice<'a>>,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-}
-
-impl<'a> ShowProperties<'a> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new(
-        title: &'a str,
-        props: &'a [Property<'a>],
-        subtitle: Option<&'a str>,
-        br_name: Option<&'a str>,
-        br_code: i32,
-    ) -> Self {
-        Self {
-            title: title.into(),
-            props: props.into(),
-            subtitle: subtitle.map(|s| s.into()),
-            br_name: br_name.map(|s| s.into()),
-            br_code,
-        }
-    }
-}
-
-/// A public key display screen, shown via the SDK's `ui::show_public_key`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct ShowPublicKey<'a> {
-    /// The public key.
-    pub pubkey: StrSlice<'a>,
-    /// Screen title.
-    pub title: StrSlice<'a>,
-    /// Account name shown with the key.
-    pub account: Option<StrSlice<'a>>,
-    /// Derivation path shown with the key.
-    pub path: Option<StrSlice<'a>>,
-    /// Warning text.
-    pub warning: Option<StrSlice<'a>>,
-    /// Button request name sent to the host.
-    pub br_name: StrSlice<'a>,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-}
-
-impl<'a> ShowPublicKey<'a> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new(
-        pubkey: &'a str,
-        title: &'a str,
-        account: Option<&'a str>,
-        path: Option<&'a str>,
-        warning: Option<&'a str>,
-        br_name: &'a str,
-        br_code: i32,
-    ) -> Self {
-        Self {
-            pubkey: pubkey.into(),
-            title: title.into(),
-            account: account.map(|s| s.into()),
-            path: path.map(|s| s.into()),
-            warning: warning.map(|s| s.into()),
-            br_name: br_name.into(),
-            br_code,
-        }
-    }
-}
-
-/// An info screen with a cancel option, shown via the SDK's
-/// `ui::show_info_with_cancel`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct ShowInfoWithCancel<'a> {
-    /// Screen title.
-    pub title: StrSlice<'a>,
-    /// Entries shown on the screen.
-    pub items: Slice<'a, Property<'a>>,
-    /// Shows the value in monospace chunks, for easier comparison.
-    pub chunkify: bool,
-    /// Button request name sent to the host.
-    pub br_name: Option<StrSlice<'a>>,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-}
-
-impl<'a> ShowInfoWithCancel<'a> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new(
-        title: &'a str,
-        items: &'a [Property<'a>],
-        chunkify: bool,
-        br_name: Option<&'a str>,
-        br_code: i32,
-    ) -> Self {
-        Self {
-            title: title.into(),
-            items: items.into(),
-            chunkify,
-            br_name: br_name.map(|s| s.into()),
-            br_code,
-        }
-    }
-}
-/// A confirmation screen with an extra info button, shown via the SDK's
-/// `ui::confirm_with_info`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct ConfirmWithInfo<'a> {
-    /// Screen title.
-    pub title: StrSlice<'a>,
-    /// Subtitle under the title.
-    pub subtitle: Option<StrSlice<'a>>,
-    /// Entries shown on the screen.
-    pub items: Slice<'a, StrExt<'a>>,
-    /// Text of the confirm button.
-    pub verb: StrSlice<'a>,
-    /// Text of the info button.
-    pub verb_info: Option<StrSlice<'a>>,
-    /// Button request name sent to the host.
-    pub br_name: Option<StrSlice<'a>>,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-}
-
-impl ConfirmWithInfo<'_> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new<'a>(
-        title: &'a str,
-        subtitle: Option<&'a str>,
-        items: &'a [StrExt<'a>],
-        verb: &'a str,
-        verb_info: Option<&'a str>,
-        br_name: Option<&'a str>,
-        br_code: i32,
-    ) -> ConfirmWithInfo<'a> {
-        ConfirmWithInfo {
-            title: title.into(),
-            subtitle: subtitle.map(|s| s.into()),
-            items: items.into(),
-            verb: verb.into(),
-            verb_info: verb_info.map(|s| s.into()),
-            br_name: br_name.map(|s| s.into()),
-            br_code,
-        }
-    }
-}
-
-/// An address display screen, shown via the SDK's `ui::show_address`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub struct ShowAddress<'a> {
-    /// The address.
-    pub address: StrSlice<'a>,
-    /// The address as encoded in the QR code.
-    pub address_qr: StrSlice<'a>,
-    /// Screen title.
-    pub title: Option<StrSlice<'a>>,
-    /// Subtitle under the title.
-    pub subtitle: Option<StrSlice<'a>>,
-    /// Account name shown with the address.
-    pub account: Option<StrSlice<'a>>,
-    /// Derivation path shown with the address.
-    pub path: Option<StrSlice<'a>>,
-    /// Extended public keys of a multisig address.
-    pub xpubs: Slice<'a, Property<'a>>,
-    /// Shows the value in monospace chunks, for easier comparison.
-    pub chunkify: bool,
-    /// Button request code sent to the host.
-    pub br_code: i32,
-    /// The address is case-sensitive.
-    pub case_sensitive: bool,
-}
-
-impl ShowAddress<'_> {
-    /// Creates the request; each argument sets the field of the same name.
-    pub fn new<'a>(
-        address: &'a str,
-        address_qr: &'a str,
-        title: Option<&'a str>,
-        subtitle: Option<&'a str>,
-        account: Option<&'a str>,
-        path: Option<&'a str>,
-        xpubs: &'a [Property<'a>],
-        chunkify: bool,
-        br_code: i32,
-        case_sensitive: bool,
-    ) -> ShowAddress<'a> {
-        ShowAddress {
-            address: address.into(),
-            address_qr: address_qr.into(),
-            title: title.map(|s| s.into()),
-            subtitle: subtitle.map(|s| s.into()),
-            account: account.map(|s| s.into()),
-            path: path.map(|s| s.into()),
-            xpubs: xpubs.into(),
-            chunkify,
-            br_code,
-            case_sensitive,
-        }
-    }
-}
-
-/// All UI screens that can be requested from the app via IPC.
+/// One element of an SDK slice, archived through its remote definition `D`.
 ///
-/// Each variant corresponds to one screen type in the Trezor UI. Built by
-/// `crate::ui`, handled by Core in `trezor_lib::ui::api`.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
-pub enum TrezorUiEnum<'a> {
-    /// A [`SelectMenu`] screen.
-    SelectMenu(SelectMenu<'a>),
-    /// A [`ConfirmTrade`] screen.
-    ConfirmTrade(ConfirmTrade<'a>),
-    /// A [`ConfirmAction`] screen.
-    ConfirmAction(ConfirmAction<'a>),
-    /// A [`ConfirmSummary`] screen.
-    ConfirmSummary(ConfirmSummary<'a>),
-    /// A [`ConfirmValue`] screen.
-    ConfirmValue(ConfirmValue<'a>),
-    /// A [`ConfirmValueIntro`] screen.
-    ConfirmValueIntro(ConfirmValueIntro<'a>),
-    /// A [`ShowWarning`] screen.
-    ShowWarning(ShowWarning<'a>),
-    /// A [`ShowMismatch`] screen.
-    ShowMismatch(ShowMismatch<'a>),
-    /// A [`ShowDanger`] screen.
-    ShowDanger(ShowDanger<'a>),
-    /// A [`ShowSuccess`] screen.
-    ShowSuccess(ShowSuccess<'a>),
-    /// A [`RequestNumber`] screen.
-    RequestNumber(RequestNumber<'a>),
-    /// A [`ConfirmProperties`] screen.
-    ConfirmProperties(ConfirmProperties<'a>),
-    /// A [`ShowProperties`] screen.
-    ShowProperties(ShowProperties<'a>),
-    /// A [`ShowPublicKey`] screen.
-    ShowPublicKey(ShowPublicKey<'a>),
-    /// A [`ShowInfoWithCancel`] screen.
-    ShowInfoWithCancel(ShowInfoWithCancel<'a>),
-    /// A [`ConfirmWithInfo`] screen.
-    ConfirmWithInfo(ConfirmWithInfo<'a>),
-    /// A [`ShowAddress`] screen.
-    ShowAddress(ShowAddress<'a>),
+/// `repr(transparent)` over `T`, so a `&[T]` is also a `&[Via<T, D>]`, and the
+/// slice is serialized in place, without a copy.
+#[repr(transparent)]
+struct Via<T, D>(T, PhantomData<D>);
+
+impl<T, D> Via<T, D> {
+    fn slice(slice: &[T]) -> &[Self] {
+        // SAFETY: `Via<T, D>` is `repr(transparent)` over `T` (`PhantomData`
+        // is zero-sized), so both slices have the same layout and length.
+        unsafe { &*(slice as *const [T] as *const [Self]) }
+    }
 }
 
-/// Result returned by the Core task after a UI interaction.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize, Deserialize)]
-pub enum TrezorUiResult {
-    /// The user confirmed.
+impl<T, D: ArchiveWith<T>> Archive for Via<T, D> {
+    type Archived = D::Archived;
+    type Resolver = D::Resolver;
+
+    fn resolve(&self, resolver: Self::Resolver, out: Place<Self::Archived>) {
+        D::resolve_with(&self.0, resolver, out)
+    }
+}
+
+impl<T, D: SerializeWith<T, S>, S: Fallible + ?Sized> Serialize<S> for Via<T, D> {
+    fn serialize(&self, serializer: &mut S) -> Result<Self::Resolver, S::Error> {
+        D::serialize_with(&self.0, serializer)
+    }
+}
+
+/// Archives an SDK [`sdk::Slice`] as rkyv's own `ArchivedBox<[_]>`, as
+/// [`Slice`] does, each element through its remote definition `D`.
+pub struct SliceOf<D>(PhantomData<D>);
+
+impl<'a, T: IStable, D: ArchiveWith<T>> ArchiveWith<sdk::Slice<'a, T>> for SliceOf<D> {
+    type Archived = ArchivedBox<[D::Archived]>;
+    type Resolver = BoxResolver;
+
+    fn resolve_with(
+        field: &sdk::Slice<'a, T>,
+        resolver: Self::Resolver,
+        out: Place<Self::Archived>,
+    ) {
+        ArchivedBox::resolve_from_ref(Via::<T, D>::slice(field.as_slice()), resolver, out)
+    }
+}
+
+impl<'a, T: IStable, D: ArchiveWith<T>, S: Fallible + Writer + ?Sized>
+    SerializeWith<sdk::Slice<'a, T>, S> for SliceOf<D>
+where
+    [Via<T, D>]: SerializeUnsized<S>,
+{
+    fn serialize_with(
+        field: &sdk::Slice<'a, T>,
+        serializer: &mut S,
+    ) -> Result<Self::Resolver, S::Error> {
+        ArchivedBox::serialize_from_ref(Via::<T, D>::slice(field.as_slice()), serializer)
+    }
+}
+
+// What the app and core share, for core to read through this crate: it has
+// no dependency of its own on the SDK.
+pub use app::{Answer, MAX_MENU_ENTRIES, MAX_STREAMED_FIELDS, TrezorUiResultV1};
+
+/// How an [`app::WireField`] travels. A `TextSource` sends its label and
+/// length; its source points into the app's memory and stays behind, and Core
+/// pulls the text through it while the person pages.
+#[derive(Archive, Serialize)]
+#[rkyv(remote = app::WireField<'a>, archived = ArchivedWireField)]
+pub enum WireFieldDef<'a> {
+    /// See [`app::WireField::Text`].
+    Text {
+        #[rkyv(with = Str)]
+        label: sdk::StrSlice<'a>,
+        #[rkyv(with = Str)]
+        value: sdk::StrSlice<'a>,
+    },
+    /// See [`app::WireField::Amount`].
+    Amount {
+        #[rkyv(with = Str)]
+        label: sdk::StrSlice<'a>,
+        #[rkyv(with = Str)]
+        value: sdk::StrSlice<'a>,
+        #[rkyv(with = Str)]
+        ticker: sdk::StrSlice<'a>,
+    },
+    /// See [`app::WireField::Address`].
+    Address {
+        #[rkyv(with = Str)]
+        label: sdk::StrSlice<'a>,
+        #[rkyv(with = Str)]
+        value: sdk::StrSlice<'a>,
+    },
+    /// See [`app::WireField::TextSource`].
+    TextSource {
+        #[rkyv(with = Str)]
+        label: sdk::StrSlice<'a>,
+        len: u32,
+    },
+    /// See [`app::WireField::Note`].
+    Note {
+        #[rkyv(with = Str)]
+        text: sdk::StrSlice<'a>,
+    },
+    /// See [`app::WireField::Warning`].
+    Warning {
+        #[rkyv(with = Str)]
+        text: sdk::StrSlice<'a>,
+    },
+    /// Any kind this firmware does not know, such as `Reserved`, which no app
+    /// can build. Core refuses it.
+    #[rkyv(other)]
+    Unknown,
+}
+
+/// How an [`app::WireExtra`] travels. Its fields are private to the SDK, so
+/// they are read through its getters.
+#[derive(Archive, Serialize)]
+#[rkyv(remote = app::WireExtra<'a>, archived = ArchivedWireExtra)]
+pub struct WireExtraDef<'a> {
+    /// The menu entry's label.
+    #[rkyv(getter = app::WireExtra::label, with = Str)]
+    pub label: sdk::StrSlice<'a>,
+    /// The facts shown when the entry is picked.
+    #[rkyv(getter = app::WireExtra::fields, with = SliceOf<WireFieldDef<'a>>)]
+    pub fields: sdk::Slice<'a, app::WireField<'a>>,
+}
+
+/// How an [`app::Answer`] travels.
+#[derive(Archive, Serialize)]
+#[rkyv(remote = app::Answer, archived = ArchivedAnswer)]
+pub enum AnswerDef {
+    /// See [`app::Answer::Confirm`].
+    Confirm,
+    /// See [`app::Answer::Strong`].
+    Strong,
+    /// See [`app::Answer::Danger`].
+    Danger,
+    /// See [`app::Answer::Details`].
+    Details,
+}
+
+impl ArchivedAnswer {
+    /// The answer, as the SDK names it.
+    pub fn get(&self) -> app::Answer {
+        match self {
+            Self::Confirm => app::Answer::Confirm,
+            Self::Strong => app::Answer::Strong,
+            Self::Danger => app::Answer::Danger,
+            Self::Details => app::Answer::Details,
+        }
+    }
+}
+
+/// How an [`app::ReviewRequest`] travels.
+#[derive(Archive, Serialize)]
+#[rkyv(remote = app::ReviewRequest<'a>, archived = ArchivedReviewRequest)]
+pub struct ReviewRequestDef<'a> {
+    /// The step's name, relative to the app.
+    #[rkyv(with = Str)]
+    pub step: sdk::StrSlice<'a>,
+    /// The screen title.
+    #[rkyv(with = Str)]
+    pub title: sdk::StrSlice<'a>,
+    /// The facts to read.
+    #[rkyv(with = SliceOf<WireFieldDef<'a>>)]
+    pub fields: sdk::Slice<'a, app::WireField<'a>>,
+    /// The extras the menu offers.
+    #[rkyv(with = SliceOf<WireExtraDef<'a>>)]
+    pub extras: sdk::Slice<'a, app::WireExtra<'a>>,
+    /// How the person answers.
+    #[rkyv(with = AnswerDef)]
+    pub answer: app::Answer,
+}
+
+/// How an [`app::VerifyRequest`] travels.
+#[derive(Archive, Serialize)]
+#[rkyv(remote = app::VerifyRequest<'a>, archived = ArchivedVerifyRequest)]
+pub struct VerifyRequestDef<'a> {
+    /// The step's name, relative to the app.
+    #[rkyv(with = Str)]
+    pub step: sdk::StrSlice<'a>,
+    /// The address or public key.
+    #[rkyv(with = Str)]
+    pub value: sdk::StrSlice<'a>,
+    /// The account it belongs to.
+    #[rkyv(with = OptStr)]
+    pub account: sdk::OptStrSlice<'a>,
+    /// Its derivation path.
+    #[rkyv(with = OptStr)]
+    pub path: sdk::OptStrSlice<'a>,
+}
+
+/// How an [`app::DoneRequest`] travels.
+#[derive(Archive, Serialize)]
+#[rkyv(remote = app::DoneRequest<'a>, archived = ArchivedDoneRequest)]
+pub struct DoneRequestDef<'a> {
+    /// The step's name, relative to the app.
+    #[rkyv(with = Str)]
+    pub step: sdk::StrSlice<'a>,
+    /// What was done.
+    #[rkyv(with = Str)]
+    pub text: sdk::StrSlice<'a>,
+}
+
+/// How an [`app::TrezorUiEnumV1`] travels: the message a UI request sends.
+#[derive(Archive, Serialize)]
+#[rkyv(remote = app::TrezorUiEnumV1<'a>, archived = ArchivedUiRequest)]
+pub enum UiRequestDef<'a> {
+    /// See [`app::TrezorUiEnumV1::Review`].
+    Review(#[rkyv(with = ReviewRequestDef<'a>)] app::ReviewRequest<'a>),
+    /// See [`app::TrezorUiEnumV1::VerifyAddress`].
+    VerifyAddress(#[rkyv(with = VerifyRequestDef<'a>)] app::VerifyRequest<'a>),
+    /// See [`app::TrezorUiEnumV1::VerifyPubkey`].
+    VerifyPubkey(#[rkyv(with = VerifyRequestDef<'a>)] app::VerifyRequest<'a>),
+    /// See [`app::TrezorUiEnumV1::Done`].
+    Done(#[rkyv(with = DoneRequestDef<'a>)] app::DoneRequest<'a>),
+    /// Any request this firmware does not know, such as `Reserved`, which no
+    /// app can build. Core refuses it.
+    #[rkyv(other)]
+    Unknown,
+}
+
+/// How an [`app::TrezorUiResultV1`] travels: Core's decision on a request.
+#[derive(Archive, Serialize)]
+#[rkyv(remote = app::TrezorUiResultV1, archived = ArchivedUiResult)]
+pub enum UiResultDef {
+    /// See [`app::TrezorUiResultV1::Confirmed`].
     Confirmed,
-    /// The user went back.
-    Back,
-    /// The user cancelled.
+    /// See [`app::TrezorUiResultV1::Cancelled`].
     Cancelled,
-    /// The user asked for more information.
-    Info,
-    /// The number the user entered.
-    Integer(u32),
+    /// See [`app::TrezorUiResultV1::ShowDetails`].
+    ShowDetails,
 }
 
-pub use progress::TrezorProgressEnum;
-
-// rkyv derives a resolver whose variant fields carry no docs
-#[allow(missing_docs)]
-mod progress {
-    use super::*;
-
-    /// Progress bar operations that can be requested from the app via IPC.
-    ///
-    /// Built by `crate::ui`, handled by Core in `trezor_lib::ui::api`.
-    #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize, Deserialize)]
-    pub enum TrezorProgressEnum<'a> {
-        /// Show a progress indicator.
-        Init {
-            /// Description text.
-            description: Option<StrSlice<'a>>,
-            /// Title.
-            title: Option<StrSlice<'a>>,
-            /// The progress has no known value; shows an animation instead.
-            indeterminate: bool,
-            /// Shows the indicator as dangerous.
-            danger: bool,
-        },
-        /// Update the progress indicator.
-        Update {
-            /// New description text.
-            description: Option<StrSlice<'a>>,
-            /// Progress, from 0 to 1000.
-            value: u32,
-        },
-        /// Close the progress indicator.
-        End,
-    }
-
-    impl<'a> TrezorProgressEnum<'a> {
-        /// The IPC message id of the request.
-        pub fn id(&self) -> u16 {
-            match self {
-                TrezorProgressEnum::Init { .. } => 0,
-                TrezorProgressEnum::Update { .. } => 1,
-                TrezorProgressEnum::End => 2,
-            }
+impl ArchivedUiResult {
+    /// The decision, as the SDK names it.
+    pub fn get(&self) -> app::TrezorUiResultV1 {
+        match self {
+            Self::Confirmed => app::TrezorUiResultV1::Confirmed,
+            Self::Cancelled => app::TrezorUiResultV1::Cancelled,
+            Self::ShowDetails => app::TrezorUiResultV1::ShowDetails,
         }
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// How an [`app::ProgressV1`] travels: the message a progress update sends.
+#[derive(Archive, Serialize)]
+#[rkyv(remote = app::ProgressV1<'a>, archived = ArchivedProgress)]
+pub struct ProgressDef<'a> {
+    /// What the work is.
+    #[rkyv(with = Str)]
+    pub label: sdk::StrSlice<'a>,
+    /// How much of the work is done.
+    pub done: u32,
+    /// How much work there is; `0` means not known.
+    pub total: u32,
+}
 
-    /// Ensures every variant of TrezorProgressEnum has a unique id()
-    /// and that no variant is accidentally forgotten.
-    #[test]
-    fn progress_ids_are_unique_and_exhaustive() {
-        use TrezorProgressEnum::*;
-        let variants: &[(u16, &str)] = &[
-            (
-                Init {
-                    description: None,
-                    title: None,
-                    indeterminate: false,
-                    danger: false,
-                }
-                .id(),
-                "Init",
-            ),
-            (
-                Update {
-                    description: None,
-                    value: 0,
-                }
-                .id(),
-                "Update",
-            ),
-            (End.id(), "End"),
-        ];
-        // all IDs must be unique
-        let mut seen = std::collections::HashSet::new();
-        for (id, name) in variants {
-            assert!(seen.insert(id), "duplicate id {} for variant {}", id, name);
-        }
-        // total count must match — add new variants here when extending the enum
-        assert_eq!(variants.len(), 3, "new variant added but test not updated");
-    }
+// Message ids on the UI service. A decision is the request's own id; a chunk
+// request has its own so that neither is mistaken for a decision. Each chunk
+// request is answered with the chunk itself, or with the chunk-failed id when
+// the app cannot produce it, so the two alternate until core sends the
+// decision.
+
+/// The id of a request, and of core's decision on it.
+pub const UI_MSG_DECISION: u16 = 0;
+/// The id of core's [`UiChunkRequest`], and of the app's chunk that answers it.
+pub const UI_MSG_CHUNK: u16 = 1;
+/// The id of the app's answer when its source could not produce a chunk.
+pub const UI_MSG_CHUNK_FAILED: u16 = 2;
+
+/// The id of a progress update on the progress service, and of core's reply.
+pub const PROGRESS_MSG: u16 = 0;
+
+/// One chunk of a `TextSource` field, as core asks the app for it.
+///
+/// `field` is the field's flat index: the request's own facts first, then each
+/// extra's facts in order. The app answers with the bytes themselves.
+#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize, Deserialize)]
+pub struct UiChunkRequest {
+    /// The field's flat index.
+    pub field: u16,
+    /// Where the chunk starts.
+    pub offset: u32,
+    /// How many bytes to read.
+    pub len: u32,
 }

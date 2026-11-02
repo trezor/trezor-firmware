@@ -34,6 +34,9 @@
 
 extern crate alloc;
 
+/// The borrowed strings and slices the ABI types are built from.
+pub mod structs;
+
 /// The stable-ABI traits and types shared with Core.
 pub mod traits;
 
@@ -56,7 +59,7 @@ pub use app_runtime::{
     codec::{WireDecode, WireEncode, WireRequest, wire_request},
     crypto,
     error::{self, Error, IntoAppResult, Result, ResultExt, ServiceResultExt},
-    log, ui, util,
+    log, util,
     wire::{wire_call, wire_error, wire_receive, wire_send},
 };
 #[cfg(feature = "app")]

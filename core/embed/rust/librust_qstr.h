@@ -624,7 +624,6 @@ static void _librust_qstrs(void) {
   MP_QSTR_pm_event;
   MP_QSTR_prefill;
   MP_QSTR_prefill_word;
-  MP_QSTR_process_ipc_message;
   MP_QSTR_production_year;
   MP_QSTR_progress__authenticity_check;
   MP_QSTR_progress__done;
@@ -862,7 +861,6 @@ static void _librust_qstrs(void) {
   MP_QSTR_send__you_are_contributing;
   MP_QSTR_send_transport_busy;
   MP_QSTR_serialize_crypto_result;
-  MP_QSTR_serialize_ui_result;
   MP_QSTR_set;
   MP_QSTR_set_brightness;
   MP_QSTR_set_enabled;
