@@ -41,7 +41,7 @@ static mp_obj_t mod_trezorcrypto_bech32_decode(size_t n_args,
     max_bech_len = trezor_obj_get_uint(args[1]);
   }
 
-  if (bech.len > max_bech_len) {
+  if (bech.len > max_bech_len || bech.len != strlen(bech.buf)) {
     mp_raise_ValueError(NULL);
   }
 
