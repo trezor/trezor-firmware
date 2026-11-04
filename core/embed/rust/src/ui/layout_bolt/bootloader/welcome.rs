@@ -47,10 +47,6 @@ impl Component for Welcome {
     }
 
     fn event(&mut self, _ctx: &mut EventCtx, _event: Event) -> Option<Self::Msg> {
-        #[cfg(all(feature = "ble", feature = "button"))]
-        if let Event::Button(_) = _event {
-            return Some(WelcomeMsg::PairingMode);
-        }
         #[cfg(feature = "power_manager")]
         if let Some(Clicked) = self.menu.event(_ctx, _event) {
             return Some(WelcomeMsg::Menu);
