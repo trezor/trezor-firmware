@@ -349,6 +349,11 @@ bool dma2d_rgb565_copy_mono4(const gfx_bitblt_t* params) {
     return false;
   }
 
+  if (params->width == 0) {
+    // Nothing to draw. The column handling below assumes width >= 1.
+    return true;
+  }
+
   const gfx_color16_t* src_gradient = NULL;
 
   gfx_bitblt_t bb_copy = *params;
@@ -492,6 +497,11 @@ bool dma2d_rgb565_blend_mono4(const gfx_bitblt_t* params) {
   if (!gfx_bitblt_check_dst_x(params, 16) ||
       !gfx_bitblt_check_src_x(params, 4)) {
     return false;
+  }
+
+  if (params->width == 0) {
+    // Nothing to draw. The column handling below assumes width >= 1.
+    return true;
   }
 
   dma2d_wait();
@@ -723,6 +733,11 @@ bool dma2d_rgba8888_copy_mono4(const gfx_bitblt_t* params) {
     return false;
   }
 
+  if (params->width == 0) {
+    // Nothing to draw. The column handling below assumes width >= 1.
+    return true;
+  }
+
   const gfx_color32_t* src_gradient = NULL;
   gfx_bitblt_t bb_copy = *params;
   gfx_bitblt_t* bb = &bb_copy;
@@ -865,6 +880,11 @@ bool dma2d_rgba8888_blend_mono4(const gfx_bitblt_t* params) {
   if (!gfx_bitblt_check_dst_x(params, 32) ||
       !gfx_bitblt_check_src_x(params, 4)) {
     return false;
+  }
+
+  if (params->width == 0) {
+    // Nothing to draw. The column handling below assumes width >= 1.
+    return true;
   }
 
   dma2d_wait();
