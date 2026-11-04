@@ -32,8 +32,9 @@
 // Sets unprivileged access to the SAES peripheral.
 void tz_set_saes_unpriv(bool unpriv);
 
-// Sets unprivileged access to the TAMP peripheral.
-void tz_set_tamper_unpriv(bool unpriv);
+// Sets unprivileged read access to the protected TAMP backup registers
+// (the BHK). The rest of TAMP stays privileged.
+void tz_set_tamp_bkpr_unpriv(bool unpriv);
 #endif
 
 // Sets unprivileged access to the GFXMMU peripheral.
