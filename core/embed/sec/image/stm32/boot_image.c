@@ -136,17 +136,33 @@ void boot_image_replace(const boot_image_t *image) {
          IMAGE_HASH_DIGEST_LENGTH);
   uint32_t new_bld_hw_model = new_bld_hdr->hw_model;
   uint8_t new_bld_monotonic = new_bld_hdr->monotonic;
+  uint32_t new_bld_codelen = new_bld_hdr->codelen;
 
-  do {
+  // Stop at the end of the stream. uzlib does not remember that it is done
+  // and would go on decoding whatever follows, so it must not be called again
+  // after UZLIB_DONE. Only the last chunk is then shorter than the buffer.
+  uint32_t code_size = 0;
+  int res = UZLIB_OK;
+  for (;;) {
     uint8_t *p = (uint8_t *)decomp_out + header_offset;
     uint32_t size = decomp.dest - (uint8_t *)decomp_out - header_offset;
     IMAGE_HASH_UPDATE(&ctx, p, size);
+    code_size += size;
     decomp.dest = (uint8_t *)decomp_out;
     header_offset =
         0;  // after the first chunk, we don't need to skip the header anymore
-  } while (uzlib_uncompress(&decomp) >= 0);
+    if (res == UZLIB_DONE) {
+      break;
+    }
+    res = uzlib_uncompress(&decomp);
+    ensure((res >= 0) ? sectrue : secfalse, "Bootloader decompression failed");
+  }
 
   IMAGE_HASH_FINAL(&ctx, new_bld_hash);
+
+  if (code_size != new_bld_codelen) {
+    error_shutdown("Invalid bootloader contents");
+  }
 
   if (0 !=
       memcmp(new_bld_hash, new_bld_hash_expected, IMAGE_HASH_DIGEST_LENGTH)) {
@@ -196,7 +212,10 @@ void boot_image_replace(const boot_image_t *image) {
   ensure((uzlib_uncompress(&decomp) == UZLIB_OK) ? sectrue : secfalse,
          "Bootloader decompression failed");
 
-  do {
+  // Same loop as above; every chunk but the last one is full, so the padding
+  // only ever lands behind the image.
+  res = UZLIB_OK;
+  for (;;) {
     uint32_t *p = decomp_out;
     uint32_t size = decomp.dest - (uint8_t *)decomp_out;
     uint32_t size_padded = FLASH_ALIGN(size);
@@ -205,7 +224,12 @@ void boot_image_replace(const boot_image_t *image) {
            NULL);
     offset += size_padded;
     decomp.dest = (uint8_t *)decomp_out;
-  } while (uzlib_uncompress(&decomp) >= 0);
+    if (res == UZLIB_DONE) {
+      break;
+    }
+    res = uzlib_uncompress(&decomp);
+    ensure((res >= 0) ? sectrue : secfalse, "Bootloader decompression failed");
+  }
 
   if (offset < bl_len) {
     // fill the rest of the bootloader area with 0x00
@@ -215,6 +239,24 @@ void boot_image_replace(const boot_image_t *image) {
   }
 
   ensure(flash_lock_write(), NULL);
+
+  // Verify what actually ended up in flash, not what went through the
+  // decompressor.
+  const image_header *written_bld_hdr =
+      read_image_header(bl_data, BOOTLOADER_IMAGE_MAGIC, BOOTLOADER_MAXSIZE);
+  ensure(written_bld_hdr == (const image_header *)bl_data ? sectrue : secfalse,
+         "Invalid bootloader header");
+  ensure(check_image_model(written_bld_hdr), "Incompatible bootloader found");
+  ensure(check_bootloader_header_sig(written_bld_hdr),
+         "Invalid bootloader signature");
+  ensure((memcmp(&written_bld_hdr->hashes[0], new_bld_hash_expected,
+                 IMAGE_HASH_DIGEST_LENGTH) == 0)
+             ? sectrue
+             : secfalse,
+         "Invalid bootloader contents");
+  ensure(check_image_contents(written_bld_hdr, IMAGE_HEADER_SIZE,
+                              &BOOTLOADER_AREA),
+         "Invalid bootloader contents");
 
   mpu_reconfig(mode);
 }

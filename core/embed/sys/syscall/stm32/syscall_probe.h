@@ -46,6 +46,14 @@ bool probe_read_access(const void *addr, size_t len);
 // regardless of the length.
 bool probe_write_access(void *addr, size_t len);
 
+// Checks if the given memory range lies within the current application
+// task's code areas.
+//
+// Unlike `probe_read_access()`, this accepts only memory the task cannot
+// modify, so the kernel may read it more than once and get the same data.
+// NULL is always rejected.
+bool probe_code_read_access(const void *addr, size_t len);
+
 // Checks if the current application task can execute code at the
 // given address.
 //
