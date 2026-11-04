@@ -49,6 +49,33 @@ class TestCryptoBip340(unittest.TestCase):
             sig = bip340.sign(sk, dig)
             self.assertTrue(bip340.verify(pk, sig, dig))
 
+    def test_sign_verify_with_aux_rand(self):
+        for _ in range(50):
+            sk = bip340.generate_secret()
+            pk = bip340.publickey(sk)
+            dig = random.bytes(32)
+            aux = random.bytes(32)
+            sig = bip340.sign(sk, dig, aux)
+            self.assertTrue(bip340.verify(pk, sig, dig))
+
+        # Passing None matches the default deterministic signing behavior.
+        sk = bip340.generate_secret()
+        dig = random.bytes(32)
+        self.assertEqual(bip340.sign(sk, dig), bip340.sign(sk, dig, None))
+
+        # Different aux_rand values must produce different signatures.
+        sig_a = bip340.sign(sk, dig, b"\x01" * 32)
+        sig_b = bip340.sign(sk, dig, b"\x02" * 32)
+        self.assertNotEqual(sig_a, sig_b)
+
+        # Verify invalid aux_rand lengths raise ValueError.
+        with self.assertRaises(ValueError):
+            bip340.sign(sk, dig, b"")
+        with self.assertRaises(ValueError):
+            bip340.sign(sk, dig, b"too_short")
+        with self.assertRaises(ValueError):
+            bip340.sign(sk, dig, b"too_long" * 5)
+
 
 if __name__ == "__main__":
     unittest.main()
