@@ -10157,6 +10157,49 @@ START_TEST(test_der_reencode_int) {
 }
 END_TEST
 
+START_TEST(test_buffer_bounds) {
+  uint8_t dummy[64] = {0};
+  BUFFER_READER reader = {0};
+  BUFFER_READER dest = {0};
+  buffer_reader_init(&reader, dummy, sizeof(dummy));
+  reader.pos = 10;
+
+  size_t huge_size = SIZE_MAX - 5;
+  ck_assert_int_eq(buffer_read_buffer(&reader, &dest, huge_size), false);
+
+  reader.pos = 65;
+  ck_assert_int_eq(buffer_read_buffer(&reader, &dest, 1), false);
+
+  BUFFER_WRITER writer = {0};
+  buffer_writer_init(&writer, dummy, sizeof(dummy));
+  writer.pos = 10;
+  ck_assert_int_eq(buffer_write_array(&writer, dummy, huge_size), false);
+
+  uint8_t backing[128] = {0};
+  BUFFER_WRITER past_end = {0};
+  buffer_writer_init(&past_end, backing, 64);
+  past_end.pos = 65;
+  ck_assert_int_eq(buffer_write_array(&past_end, dummy, 1), false);
+}
+END_TEST
+
+START_TEST(test_der_read_item_wrapped_length) {
+  // Long-form length octet count of sizeof(size_t), each octet 0xff (SIZE_MAX).
+  uint8_t input[2 + sizeof(size_t)] = {0};
+  input[0] = 0x02;
+  input[1] = 0x80 | sizeof(size_t);
+  for (size_t i = 0; i < sizeof(size_t); ++i) {
+    input[2 + i] = 0xff;
+  }
+
+  BUFFER_READER reader = {0};
+  buffer_reader_init(&reader, input, sizeof(input));
+  DER_ITEM item = {0};
+  ck_assert_int_eq(der_read_item(&reader, &item), false);
+  ck_assert_uint_eq(reader.pos, sizeof(input));
+}
+END_TEST
+
 START_TEST(test_elligator2) {
   static struct {
     const char *input;
@@ -11781,6 +11824,8 @@ Suite *test_suite(void) {
   tc = tcase_create("der");
   tcase_add_test(tc, test_der_length);
   tcase_add_test(tc, test_der_reencode_int);
+  tcase_add_test(tc, test_buffer_bounds);
+  tcase_add_test(tc, test_der_read_item_wrapped_length);
   suite_add_tcase(s, tc);
 
   tc = tcase_create("elligator2");
