@@ -41,7 +41,13 @@ workflow_result_t workflow_auto_update(const fw_check_info_t *fw) {
 
   workflow_result_t res = screen_connect(true, false, &ui_result);
 
-  if (res == WF_OK_UI_ACTION && ui_result == CONNECT_CANCEL) {
+  // Any user decision on this screen ends the update attempt: cancelling,
+  // pressing the button (reported as a pairing request) or declining a host
+  // request (wipe, unlock). The caller treats unexpected results as a glitch
+  // and erases the storage.
+  if (res == WF_CANCELLED ||
+      (res == WF_OK_UI_ACTION &&
+       (ui_result == CONNECT_CANCEL || ui_result == CONNECT_PAIRING_MODE))) {
     bootargs_set(BOOT_COMMAND_NONE, NULL, 0);
     res = WF_OK_REBOOT_SELECTED;
   }
