@@ -138,22 +138,29 @@ def format_duration(seconds: int) -> str:
     return _format_duration(seconds * 1000, units=_TIME_UNITS[:-1])
 
 
-def format_timestamp(timestamp: int) -> str:
+def format_timestamp(timestamp: int, note_sep: str = "\n") -> str:
     """
     Returns human-friendly representation of a unix timestamp (in seconds format).
     Minutes and seconds are always displayed as 2 digits.
-    Raises OverflowError if the timestamp is outside of
-    1970-01-01 00:00:00 .. 9999-12-31 23:59:59.
+    A timestamp outside of 1970-01-01 00:00:00 .. 9999-12-31 23:59:59 is shown
+    as a note and the number with grouped digits, separated by `note_sep`.
     Example:
     >>> format_timestamp(0)
     '1970-01-01 00:00:00'
     >>> format_timestamp(1616051824)
     '2021-03-18 07:17:04'
+    >>> format_timestamp(2069909121600)
+    'After year 9999:\\n2 069 909 121 600'
     """
     # `utime.gmtime1970()` returns wrong dates for negative timestamps and
     # beyond year 65535, so limit to 4-digit years.
     if not 0 <= timestamp <= _MAX_TIMESTAMP:
-        raise OverflowError
+        if timestamp < 0:
+            note = TR.words__before_year_1970
+        else:
+            note = TR.words__after_year_9999
+        sign = "-" if timestamp < 0 else ""
+        return f"{note}{note_sep}{sign}{chunkify_number(abs(timestamp))}"
     d = utime.gmtime1970(timestamp)
     return f"{d[0]}-{d[1]:02d}-{d[2]:02d} {d[3]:02d}:{d[4]:02d}:{d[5]:02d}"
 

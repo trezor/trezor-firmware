@@ -177,10 +177,10 @@ class TestStellarFormatScVal(unittest.TestCase):
             (0, "1970-01-01 00:00:00"),
             (1735689600, "2025-01-01 00:00:00"),
             (253402300799, "9999-12-31 23:59:59"),
-            # out of the date range: shown as a number
-            (253402300800, "253402300800"),
-            (2069909121600, "2069909121600"),
-            (2**64 - 1, "18446744073709551615"),
+            # out of the date range: a note and the number, on one line
+            (253402300800, "After year 9999: 253 402 300 800"),
+            (2069909121600, "After year 9999: 2 069 909 121 600"),
+            (2**64 - 1, "After year 9999: 18 446 744 073 709 551 615"),
         ]
         for value, expected in TESTS:
             self.assertEqual(_format_sc_val(_timepoint(value)), expected)
@@ -216,6 +216,11 @@ class TestStellarFormatScVal(unittest.TestCase):
             ([_vec([_u32(1)])], "[[1]]"),
             # a string element cannot forge additional vec items
             ([_string(b'", "x')], r'["\", \"x"]'),
+            # an out-of-range timepoint stays on one line
+            (
+                [_timepoint(2069909121600), _u32(5)],
+                "[After year 9999: 2 069 909 121 600, 5]",
+            ),
         ]
         for items, expected in TESTS:
             self.assertEqual(_format_sc_val(_vec(items)), expected)
@@ -231,6 +236,11 @@ class TestStellarFormatScVal(unittest.TestCase):
                     _entry(_symbol("k"), _string(b'", "x')),
                 ],
                 r'{"amount": 5, "k": "\", \"x"}',
+            ),
+            # an out-of-range timepoint stays on one line
+            (
+                [_entry(_symbol("deadline"), _timepoint(2**64 - 1))],
+                '{"deadline": After year 9999: 18 446 744 073 709 551 615}',
             ),
         ]
         for entries, expected in TESTS:

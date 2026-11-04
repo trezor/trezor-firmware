@@ -1098,6 +1098,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_words__account;
   MP_QSTR_words__account_deletion;
   MP_QSTR_words__address;
+  MP_QSTR_words__after_year_9999;
   MP_QSTR_words__amount;
   MP_QSTR_words__are_you_sure;
   MP_QSTR_words__arguments;
@@ -1105,6 +1106,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_words__asset;
   MP_QSTR_words__assets;
   MP_QSTR_words__authorization;
+  MP_QSTR_words__before_year_1970;
   MP_QSTR_words__blockhash;
   MP_QSTR_words__bluetooth;
   MP_QSTR_words__cancel_question;

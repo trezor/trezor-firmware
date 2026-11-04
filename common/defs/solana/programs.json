@@ -2625,7 +2625,7 @@
       "format": "format_int"
     },
     "unix_timestamp": {
-      "parse": "read_uint64_le",
+      "parse": "read_int64_le",
       "format": "format_unix_timestamp"
     },
     "lamports": {

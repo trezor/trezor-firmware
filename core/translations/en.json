@@ -2928,6 +2928,7 @@
     "words__account": "Account",
     "words__account_deletion": "Account deletion",
     "words__address": "Address",
+    "words__after_year_9999": "After year 9999:",
     "words__amount": "Amount",
     "words__are_you_sure": "Are you sure?",
     "words__arguments": "Arguments",
@@ -2935,6 +2936,7 @@
     "words__asset": "Asset",
     "words__assets": "Assets",
     "words__authorization": "Authorization",
+    "words__before_year_1970": "Before year 1970:",
     "words__blockhash": "Blockhash",
     "words__bluetooth": {
       "Bolt": "",

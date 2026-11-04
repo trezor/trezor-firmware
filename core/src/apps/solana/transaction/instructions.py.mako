@@ -41,7 +41,7 @@ from typing import TYPE_CHECKING
 
 from trezor.wire import DataError
 
-from apps.common.readers import read_uint32_le, read_uint64_le
+from apps.common.readers import read_int64_le, read_uint32_le, read_uint64_le
 
 from ..types import PropertyTemplate, UIProperty
 from ..format import (

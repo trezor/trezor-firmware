@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from trezor.wire import DataError
 
-from apps.common.readers import read_uint32_le, read_uint64_le
+from apps.common.readers import read_int64_le, read_uint32_le, read_uint64_le
 
 from ..format import (
     format_identity,
@@ -1588,7 +1588,7 @@ def get_instruction(
                     PropertyTemplate(
                         "unix_timestamp",
                         False,
-                        read_uint64_le,
+                        read_int64_le,
                         format_unix_timestamp,
                         (),
                     ),
@@ -1923,7 +1923,7 @@ def get_instruction(
                     PropertyTemplate(
                         "unix_timestamp",
                         True,
-                        read_uint64_le,
+                        read_int64_le,
                         format_unix_timestamp,
                         (),
                     ),
@@ -2307,7 +2307,7 @@ def get_instruction(
                     PropertyTemplate(
                         "unix_timestamp",
                         True,
-                        read_uint64_le,
+                        read_int64_le,
                         format_unix_timestamp,
                         (),
                     ),
