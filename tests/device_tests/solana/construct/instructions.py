@@ -9,6 +9,7 @@ from construct import (
     GreedyBytes,
     GreedyRange,
     Int32ul,
+    Int64sl,
     Int64ul,
     Optional,
     Pass,
@@ -305,7 +306,7 @@ StakeProgram_Initialize = Struct(
         "instruction_id" / Const(0, Int32ul),
         "staker" / PublicKey,
         "withdrawer" / PublicKey,
-        "unix_timestamp" / Int64ul,
+        "unix_timestamp" / Int64sl,
         "epoch" / Int64ul,
         "custodian" / PublicKey,
     ),
@@ -402,7 +403,7 @@ StakeProgram_SetLockup = Struct(
     "data"
     / CompactStruct(
         "instruction_id" / Const(6, Int32ul),
-        "unix_timestamp" / OptionalParameter(Int64ul),
+        "unix_timestamp" / OptionalParameter(Int64sl),
         "epoch" / OptionalParameter(Int64ul),
         "custodian" / OptionalParameter(PublicKey),
     ),
@@ -505,7 +506,7 @@ StakeProgram_SetLockupChecked = Struct(
     "data"
     / CompactStruct(
         "instruction_id" / Const(12, Int32ul),
-        "unix_timestamp" / OptionalParameter(Int64ul),
+        "unix_timestamp" / OptionalParameter(Int64sl),
         "epoch" / OptionalParameter(Int64ul),
     ),
 )

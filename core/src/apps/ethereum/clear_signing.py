@@ -551,10 +551,7 @@ class DateFormatter(FieldFormatter):
             # a sliced word, e.g. `goodUntil.[-4:]`: big-endian seconds
             value = int.from_bytes(value, "big")
         if isinstance(value, int):
-            try:
-                return format_timestamp(value), None, None
-            except OverflowError:
-                return str(value), None, None
+            return format_timestamp(value), None, None
         raise InvalidFormatDefinition
 
 

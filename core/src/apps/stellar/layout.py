@@ -711,10 +711,8 @@ def _format_sc_val_rec(val: StellarSCVal, w: list[str]) -> None:
     elif t == StellarSCValType.SCV_TIMEPOINT:
         if val.timepoint is None:
             raise DataError("Stellar: missing timepoint value")
-        try:
-            return w.append(format_timestamp(val.timepoint))
-        except OverflowError:
-            return w.append(str(val.timepoint))
+        # pass `note_sep=" "` so the nested values in {...} or [...] stay on one line
+        return w.append(format_timestamp(val.timepoint, note_sep=" "))
     elif t == StellarSCValType.SCV_DURATION:
         if val.duration is None:
             raise DataError("Stellar: missing duration value")

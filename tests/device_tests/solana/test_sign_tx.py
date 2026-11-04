@@ -288,7 +288,9 @@ def test_solana_sign_tx_unknown_path(session: Session):
     (
         (1_792_756_800, "2026-10-2312:00:00", "1792756800"),
         # 67562-10-23 is beyond year 9999: shown as a number, not as a date
-        (2_069_909_121_600, "2069909121600", "2026-10-2312:00:00"),
+        (2_069_909_121_600, "Afteryear9999:2069909121600", "2026-10-2312:00:00"),
+        # the lockup time is an i64: before 1970, not a huge unsigned number
+        (-1, "Beforeyear1970:-1", "18446744073709551615"),
     ),
 )
 def test_solana_sign_tx_lockup_time(
