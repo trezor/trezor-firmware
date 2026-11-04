@@ -77,11 +77,6 @@ impl Component for ConnectScreen {
             return Some(ConnectMsg::Cancel);
         }
 
-        #[cfg(all(feature = "ble", feature = "button"))]
-        if let Event::Button(_) = event {
-            return Some(ConnectMsg::PairingMode);
-        }
-
         #[cfg(feature = "power_manager")]
         if let Some(BldHeaderMsg::Menu) = self.header.event(ctx, event) {
             return Some(ConnectMsg::Menu);
