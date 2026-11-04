@@ -72,7 +72,8 @@ workflow_result_t workflow_empty_device(void) {
 #ifdef USE_BLE
     if (res == WF_OK_UI_ACTION && ui_result == WELCOME_PAIRING_MODE) {
       res = workflow_wireless_setup(NULL, &ios);
-      if (res == WF_OK_PAIRING_COMPLETED || res == WF_OK_PAIRING_FAILED) {
+      if (res == WF_OK_PAIRING_COMPLETED || res == WF_OK_PAIRING_FAILED ||
+          res == WF_CANCELLED) {
         res = WF_CANCELLED;
         ui_result = WELCOME_CANCEL;
         continue;
