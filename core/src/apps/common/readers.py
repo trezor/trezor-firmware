@@ -60,3 +60,10 @@ def read_uint32_le(r: BufferReader) -> int:
 def read_uint64_le(r: BufferReader) -> int:
     data = r.read_memoryview(8)
     return int.from_bytes(data, "little")
+
+
+def read_int64_le(r: BufferReader) -> int:
+    value = read_uint64_le(r)
+    if value >= 1 << 63:
+        value -= 1 << 64
+    return value

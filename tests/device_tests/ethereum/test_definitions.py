@@ -645,7 +645,9 @@ DATE_DISPLAY_FORMAT = definitions.make_eth_display_format(
     (
         (1_792_756_800, "2026-10-23", "1792756800"),
         # 67562-10-23 is beyond year 9999: shown as a number, not as a date
-        (2_069_909_121_600, "2069909121600", "2026-10-23"),
+        (2_069_909_121_600, "2 069 909 121 600", "2026-10-23"),
+        # reads as 2026-11-03 16:53:00 unless its digits are grouped
+        (20_261_103_165_300, "20 261 103 165 300", "20261103165300"),
     ),
 )
 def test_clear_signing_date(

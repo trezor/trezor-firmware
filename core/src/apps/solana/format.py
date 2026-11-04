@@ -31,10 +31,7 @@ def format_token_amount(
 
 
 def format_unix_timestamp(value: int) -> str:
-    try:
-        return format_timestamp(value)
-    except OverflowError:
-        return str(value)
+    return format_timestamp(value)
 
 
 def format_int(value: int) -> str:

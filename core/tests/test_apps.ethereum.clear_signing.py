@@ -15,6 +15,7 @@ if not utils.BITCOIN_ONLY:
         EthereumERC7730FieldInfo,
         EthereumERC7730Path,
     )
+    from trezor.strings import chunkify_number
     from trezor.ui.layouts.properties import AboveThreshold
 
     from apps.ethereum import clear_signing_definitions
@@ -879,11 +880,15 @@ class TestEthereumClearSigning(unittest.TestCase):
         )
         self.assertEqual(formatted, "2021-03-18 07:17:04")
 
-        # a timestamp out of the date range is shown as a number
+        # a timestamp out of the date range is shown as a note and the number
         formatted, _, _ = await_result(fmt.format(2069909121600, None, None, None))
-        self.assertEqual(formatted, "2069909121600")
+        self.assertEqual(formatted, "After year 9999:\n2 069 909 121 600")
         formatted, _, _ = await_result(fmt.format(2**256 - 1, None, None, None))
-        self.assertEqual(formatted, str(2**256 - 1))
+        self.assertEqual(formatted, "After year 9999:\n" + chunkify_number(2**256 - 1))
+        formatted, _, _ = await_result(fmt.format(-1, None, None, None))
+        self.assertEqual(formatted, "Before year 1970:\n-1")
+        formatted, _, _ = await_result(fmt.format(-(2**159), None, None, None))
+        self.assertEqual(formatted, "Before year 1970:\n-" + chunkify_number(2**159))
 
         # non-timestamp value is rejected
         with self.assertRaises(InvalidFormatDefinition):

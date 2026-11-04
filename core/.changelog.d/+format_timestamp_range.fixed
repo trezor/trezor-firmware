@@ -1,1 +1,1 @@
-Solana, Ethereum, Stellar: Show timestamps beyond year 9999 as numbers instead of incorrect dates.
+Solana, Ethereum, Stellar: Show a timestamp before year 1970 or after year 9999 as a note with the number instead of an incorrect date.

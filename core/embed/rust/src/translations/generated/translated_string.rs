@@ -1510,6 +1510,8 @@ pub enum TranslatedString {
     language__indonesian = 1323,  // "Indonesian"
     language__portuguese = 1324,  // "Portuguese"
     language__spanish = 1325,  // "Spanish"
+    words__after_year_9999 = 1326,  // "After year 9999:"
+    words__before_year_1970 = 1327,  // "Before year 1970:"
 }
 
 impl TranslatedString {
@@ -2843,6 +2845,8 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "After year 9999:",
+                "Before year 1970:",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -4174,6 +4178,8 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17898,
+                17915,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -5504,6 +5510,8 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "After year 9999:",
+                "Before year 1970:",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -6835,6 +6843,8 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17898,
+                17915,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -8165,6 +8175,8 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "After year 9999:",
+                "Before year 1970:",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -9496,6 +9508,8 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17898,
+                17915,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -10826,6 +10840,8 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "After year 9999:",
+                "Before year 1970:",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -12157,6 +12173,8 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17898,
+                17915,
             ];
 
         } else if #[cfg(feature = "layout_caesar")] {
@@ -13488,6 +13506,8 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "After year 9999:",
+                "Before year 1970:",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -14819,6 +14839,8 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17157,
+                17174,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -16149,6 +16171,8 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "After year 9999:",
+                "Before year 1970:",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -17480,6 +17504,8 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17157,
+                17174,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -18810,6 +18836,8 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "After year 9999:",
+                "Before year 1970:",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -20141,6 +20169,8 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17157,
+                17174,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -21471,6 +21501,8 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "After year 9999:",
+                "Before year 1970:",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -22802,6 +22834,8 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17157,
+                17174,
             ];
 
         } else if #[cfg(feature = "layout_delizia")] {
@@ -24133,6 +24167,8 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "After year 9999:",
+                "Before year 1970:",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -25464,6 +25500,8 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19390,
+                19407,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -26794,6 +26832,8 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "After year 9999:",
+                "Before year 1970:",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -28125,6 +28165,8 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19390,
+                19407,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -29455,6 +29497,8 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "After year 9999:",
+                "Before year 1970:",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -30786,6 +30830,8 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19390,
+                19407,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -32116,6 +32162,8 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "After year 9999:",
+                "Before year 1970:",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -33447,6 +33495,8 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19390,
+                19407,
             ];
 
         } else if #[cfg(feature = "layout_eckhart")] {
@@ -34778,6 +34828,8 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "After year 9999:",
+                "Before year 1970:",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -36109,6 +36161,8 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20489,
+                20506,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -37439,6 +37493,8 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "After year 9999:",
+                "Before year 1970:",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -38770,6 +38826,8 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20489,
+                20506,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -40100,6 +40158,8 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "After year 9999:",
+                "Before year 1970:",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -41431,6 +41491,8 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20489,
+                20506,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -42761,6 +42823,8 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "After year 9999:",
+                "Before year 1970:",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -44092,6 +44156,8 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20489,
+                20506,
             ];
 
         }
@@ -45509,6 +45575,7 @@ impl TranslatedString {
         (Qstr::MP_QSTR_words__account, Self::words__account),
         (Qstr::MP_QSTR_words__account_deletion, Self::words__account_deletion),
         (Qstr::MP_QSTR_words__address, Self::words__address),
+        (Qstr::MP_QSTR_words__after_year_9999, Self::words__after_year_9999),
         (Qstr::MP_QSTR_words__amount, Self::words__amount),
         (Qstr::MP_QSTR_words__are_you_sure, Self::words__are_you_sure),
         (Qstr::MP_QSTR_words__arguments, Self::words__arguments),
@@ -45516,6 +45583,7 @@ impl TranslatedString {
         (Qstr::MP_QSTR_words__asset, Self::words__asset),
         (Qstr::MP_QSTR_words__assets, Self::words__assets),
         (Qstr::MP_QSTR_words__authorization, Self::words__authorization),
+        (Qstr::MP_QSTR_words__before_year_1970, Self::words__before_year_1970),
         (Qstr::MP_QSTR_words__blockhash, Self::words__blockhash),
         (Qstr::MP_QSTR_words__bluetooth, Self::words__bluetooth),
         (Qstr::MP_QSTR_words__cancel_question, Self::words__cancel_question),

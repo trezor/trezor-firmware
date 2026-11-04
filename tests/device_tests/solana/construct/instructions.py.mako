@@ -4,10 +4,10 @@
 <%
 CONSTRUCT_TYPES = {
     "u64": "Int64ul",
-    "i64": "Int64ul",
-    "unix_timestamp": "Int64ul",
+    "i64": "Int64sl",
+    "unix_timestamp": "Int64sl",
     "u32": "Int32ul",
-    "i32": "Int32ul",
+    "i32": "Int32sl",
     "StakeAuthorize": "Int32ul",
     "u8": "Byte",
     "AuthorityType": "Byte",
@@ -48,7 +48,9 @@ from construct import (
     Const,
     GreedyBytes,
     GreedyRange,
+    Int32sl,
     Int32ul,
+    Int64sl,
     Int64ul,
     Optional,
     Pass,

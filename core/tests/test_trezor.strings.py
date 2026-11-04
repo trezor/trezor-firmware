@@ -240,17 +240,27 @@ class TestStrings(unittest.TestCase):
         strings.format_timestamp(1616057224)
 
     def test_format_timestamp_range(self):
-        self.assertEqual(strings.format_timestamp(253402300799), "9999-12-31 23:59:59")
-        for timestamp in (
-            -1,
-            253402300800,  # 10000-01-01 00:00:00
-            2069909121600,  # 67562-10-23 12:00:00
-            2**63,
-            2**64 - 1,
-            2**256 - 1,
-        ):
-            with self.assertRaises(OverflowError):
-                strings.format_timestamp(timestamp)
+        TESTS = [
+            (0, "1970-01-01 00:00:00"),
+            (253402300799, "9999-12-31 23:59:59"),
+            # out of the date range: a note and the number with grouped digits
+            (-1, "Before year 1970:\n-1"),
+            (-123456, "Before year 1970:\n-123 456"),
+            (-(2**63), "Before year 1970:\n-9 223 372 036 854 775 808"),
+            # 10000-01-01 00:00:00
+            (253402300800, "After year 9999:\n253 402 300 800"),
+            # 67562-10-23 12:00:00, `utime.gmtime1970()` would show 2026-10-23
+            (2069909121600, "After year 9999:\n2 069 909 121 600"),
+            (2**64 - 1, "After year 9999:\n18 446 744 073 709 551 615"),
+            (2**256 - 1, "After year 9999:\n" + strings.chunkify_number(2**256 - 1)),
+        ]
+        for timestamp, expected in TESTS:
+            self.assertEqual(strings.format_timestamp(timestamp), expected)
+
+        # a custom separator, as used for Stellar
+        self.assertEqual(
+            strings.format_timestamp(-1, note_sep=" "), "Before year 1970: -1"
+        )
 
 
 if __name__ == "__main__":
