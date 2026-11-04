@@ -1,0 +1,1 @@
+Hardened handling of output lengths returned by the kernel and secure monitor.

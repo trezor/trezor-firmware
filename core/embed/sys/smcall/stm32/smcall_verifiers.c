@@ -178,8 +178,16 @@ optiga_sign_result __wur optiga_sign__verified(
     goto access_violation;
   }
 
-  return optiga_sign(index, digest, digest_size, signature, max_sig_size,
-                     sig_size);
+  // Work on a copy so that the value cannot change while the
+  // implementation uses it.
+  size_t sig_size_copy = 0;
+
+  optiga_sign_result result = optiga_sign(index, digest, digest_size, signature,
+                                          max_sig_size, &sig_size_copy);
+
+  *sig_size = sig_size_copy;
+
+  return result;
 
 access_violation:
   apptask_access_violation();
@@ -428,7 +436,15 @@ secbool storage_get__verified(const uint16_t key, void *val,
     goto access_violation;
   }
 
-  return storage_get(key, val, max_len, len);
+  // Work on a copy so that the value cannot change while the
+  // implementation uses it.
+  uint16_t len_copy = 0;
+
+  secbool result = storage_get(key, val, max_len, &len_copy);
+
+  *len = len_copy;
+
+  return result;
 
 access_violation:
   apptask_access_violation();
@@ -454,7 +470,15 @@ secbool storage_next_counter__verified(const uint16_t key, uint32_t *count) {
     goto access_violation;
   }
 
-  return storage_next_counter(key, count);
+  // Work on a copy so that the value cannot change while the
+  // implementation uses it.
+  uint32_t count_copy = 0;
+
+  secbool result = storage_next_counter(key, &count_copy);
+
+  *count = count_copy;
+
+  return result;
 
 access_violation:
   apptask_access_violation();
@@ -587,7 +611,16 @@ bool tropic_data_read__verified(uint16_t udata_slot, uint8_t *data,
     goto access_violation;
   }
 
-  return tropic_data_read(udata_slot, data, size);
+  // Work on a copy so that the value cannot change while the
+  // implementation uses it.
+  uint16_t size_copy = 0;
+
+  bool result = tropic_data_read(udata_slot, data, &size_copy);
+
+  *size = size_copy;
+
+  return result;
+
 access_violation:
   apptask_access_violation();
   return false;
