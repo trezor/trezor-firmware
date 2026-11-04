@@ -231,6 +231,60 @@ static void tz_configure_display_fb(void) {
 }
 #endif  // SECMON || USE_APPLETS
 
+// Enables access to the TAMP registers, which are in the backup domain.
+static void tz_enable_tamp_access(void) {
+  SET_BIT(PWR->DBPR, PWR_DBPR_DBP);
+  while (HAL_IS_BIT_CLR(PWR->DBPR, PWR_DBPR_DBP));
+
+  __HAL_RCC_RTCAPB_CLK_ENABLE();
+}
+
+// TAMP is not covered by the TZSC, it has its own privilege configuration.
+// Make the tamper configuration, monotonic counter 1 and all backup registers
+// privileged. Unprivileged code can read the protected backup registers only
+// while `tz_set_tamp_bkpr_unpriv(true)` is in effect.
+static void tz_configure_tamp_priv(void) {
+  const uint32_t priv = TAMP_PRIVCFGR_TAMPPRIV | TAMP_PRIVCFGR_CNT1PRIV |
+                        TAMP_PRIVCFGR_BKPRWPRIV | TAMP_PRIVCFGR_BKPWPRIV;
+
+  SET_BIT(TAMP->PRIVCFGR, priv);
+
+  ensure(((TAMP->PRIVCFGR & priv) == priv) * sectrue,
+         "TAMP privilege config failed");
+}
+
+#ifdef SECMON
+// TAMP is not covered by the TZSC, it has its own security configuration.
+//
+// The bootloader makes only the BHK (BKP0-7) secure when it locks it, but
+// the backup registers that follow hold the key slots it caches for the
+// secure monitor, and the tamper configuration belongs to the secure
+// monitor as well. Make the tamper configuration, monotonic counter 1 and
+// all backup registers secure. BHKLOCK is preserved.
+//
+// Without a secure monitor nothing runs in the non-secure state, so this is
+// needed only with one.
+static void tz_configure_tamp_sec(void) {
+  // The RTC/TAMP bus clock control bits may become secure together with
+  // TAMP, so the non-secure kernel can't rely on setting them. Allow the RTC
+  // to wake the device from STOP mode here instead.
+  RCC->APB3SMENR |= RCC_APB3SMENR_RTCAPBSMEN;
+  RCC->SRDAMR |= RCC_SRDAMR_RTCAPBAMEN;
+
+  const uint32_t mask = TAMP_SECCFGR_TAMPSEC | TAMP_SECCFGR_CNT1SEC |
+                        TAMP_SECCFGR_BKPRWSEC | TAMP_SECCFGR_BKPWSEC;
+  const uint32_t value = TAMP_SECCFGR_TAMPSEC | TAMP_SECCFGR_CNT1SEC |
+                         (RTC_BKP_NB << TAMP_SECCFGR_BKPRWSEC_Pos) |
+                         (RTC_BKP_NB << TAMP_SECCFGR_BKPWSEC_Pos);
+
+  MODIFY_REG(TAMP->SECCFGR, mask, value);
+
+  // The cached keys must not be left readable by the non-secure world
+  ensure(((TAMP->SECCFGR & mask) == value) * sectrue,
+         "TAMP security config failed");
+}
+#endif  // SECMON
+
 #ifndef SECMON
 void tz_init(void) {
   tz_configure_arm();
@@ -243,6 +297,9 @@ void tz_init(void) {
   // Make all peripherals secure & privileged
   HAL_GTZC_TZSC_ConfigPeriphAttributes(
       GTZC_PERIPH_ALL, GTZC_TZSC_PERIPH_SEC | GTZC_TZSC_PERIPH_PRIV);
+
+  tz_enable_tamp_access();
+  tz_configure_tamp_priv();
 
 #ifdef USE_APPLETS
   tz_configure_display_fb();
@@ -398,6 +455,10 @@ void tz_init(void) {
   HW_REVISION_3_PORT->SECCFGR |= HW_REVISION_3_PIN;
 #endif
 #endif
+
+  tz_enable_tamp_access();
+  tz_configure_tamp_sec();
+  tz_configure_tamp_priv();
 
 #ifdef USE_TAMPER
   // Set TAMPER interrupt as secure

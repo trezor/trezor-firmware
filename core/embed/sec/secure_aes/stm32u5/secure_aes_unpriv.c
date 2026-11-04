@@ -138,7 +138,7 @@ secbool secure_aes_unpriv_encrypt(const uint8_t *input, size_t size,
 
 #ifdef USE_TRUSTZONE
   tz_set_saes_unpriv(true);
-  tz_set_tamper_unpriv(true);
+  tz_set_tamp_bkpr_unpriv(true);
 #endif  // USE_TRUSTZONE
 
   applet_t *applet = secure_aes_unpriv_applet;
@@ -177,7 +177,7 @@ secbool secure_aes_unpriv_encrypt(const uint8_t *input, size_t size,
 
 #ifdef USE_TRUSTZONE
   tz_set_saes_unpriv(false);
-  tz_set_tamper_unpriv(false);
+  tz_set_tamp_bkpr_unpriv(false);
 #endif  // USE_TRUSTZONE
 
   return retval;
