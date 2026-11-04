@@ -267,7 +267,9 @@ bool boot_image_check__verified(const boot_image_t *image) {
   // the ones the implementation uses.
   boot_image_t image_copy = *image;
 
-  if (!probe_read_access(image_copy.image_ptr, image_copy.image_size)) {
+  // Same rule as in boot_image_replace__verified(): the image must lie in
+  // the caller's code areas.
+  if (!probe_code_read_access(image_copy.image_ptr, image_copy.image_size)) {
     goto access_violation;
   }
 
@@ -287,7 +289,9 @@ void boot_image_replace__verified(const boot_image_t *image) {
   // the ones the implementation uses.
   boot_image_t image_copy = *image;
 
-  if (!probe_read_access(image_copy.image_ptr, image_copy.image_size)) {
+  // The implementation reads the image more than once, so it must lie in
+  // memory the caller cannot change while the call runs.
+  if (!probe_code_read_access(image_copy.image_ptr, image_copy.image_size)) {
     goto access_violation;
   }
 
@@ -1090,7 +1094,9 @@ access_violation:
 #ifdef USE_NRF
 
 bool nrf_update_required__verified(const uint8_t *data, size_t len) {
-  if (!probe_read_access(data, len)) {
+  // The image is embedded in the caller's code areas; accept it only from
+  // there, where the caller cannot change it while the call runs.
+  if (!probe_code_read_access(data, len)) {
     goto access_violation;
   }
 
@@ -1102,7 +1108,9 @@ access_violation:
 }
 
 bool nrf_update__verified(const uint8_t *data, size_t len) {
-  if (!probe_read_access(data, len)) {
+  // The image is embedded in the caller's code areas; accept it only from
+  // there, where the caller cannot change it while the call runs.
+  if (!probe_code_read_access(data, len)) {
     goto access_violation;
   }
 
