@@ -26,6 +26,7 @@
 
 #include <sys/systask.h>
 
+#include "memzero.h"
 #include "smcall_probe.h"
 #include "smcall_verifiers.h"
 
@@ -291,7 +292,14 @@ secbool mcu_attestation_sign__verified(const uint8_t *challenge,
     goto access_violation;
   }
 
-  return mcu_attestation_sign(challenge, challenge_size, signature);
+  // Sign into a local buffer and copy out only the final signature.
+  uint8_t local_sig[MCU_ATTESTATION_SIG_SIZE];
+  secbool ret = mcu_attestation_sign(challenge, challenge_size, local_sig);
+  if (ret == sectrue) {
+    memcpy(signature, local_sig, sizeof(local_sig));
+  }
+  memzero(local_sig, sizeof(local_sig));
+  return ret;
 
 access_violation:
   apptask_access_violation();
