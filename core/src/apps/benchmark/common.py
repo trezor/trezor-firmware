@@ -23,7 +23,7 @@ def format_float(value: float) -> str:
                 magnitude += 1
         return magnitude
 
-    significant_digits = 2
+    significant_digits = 4
     precision_digits = significant_digits - get_magnitude(value) - 1
     rounded_value = round(value, precision_digits)
 
