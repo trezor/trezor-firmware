@@ -4365,6 +4365,15 @@ START_TEST(test_zkp_ecdsa_verify_digest) {
 }
 END_TEST
 
+// Tasks without the shared context (e.g. apps) can verify and recover
+START_TEST(test_zkp_ecdsa_without_shared_context) {
+  zkp_context_destroy();
+  test_ecdsa_recover_pub_from_sig_helper(zkp_ecdsa_recover_pub_from_sig);
+  test_ecdsa_verify_digest_helper(zkp_ecdsa_verify_digest);
+  ck_assert_int_eq(zkp_context_init(), 0);
+}
+END_TEST
+
 #define test_deterministic(KEY, MSG, K)           \
   do {                                            \
     sha256_Raw((uint8_t *)MSG, strlen(MSG), buf); \
@@ -11562,6 +11571,7 @@ Suite *test_suite(void) {
   tcase_add_test(tc, test_zkp_ecdsa_get_public_key65);
   tcase_add_test(tc, test_zkp_ecdsa_recover_pub_from_sig);
   tcase_add_test(tc, test_zkp_ecdsa_verify_digest);
+  tcase_add_test(tc, test_zkp_ecdsa_without_shared_context);
   tcase_add_test(tc, test_zkp_ecdh_multiply);
   tcase_add_test(tc, test_zkp_ecdsa_tweak_pubkey);
 #if USE_RFC6979
