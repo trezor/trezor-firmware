@@ -20,7 +20,7 @@ from trezorlib import btc, messages
 from trezorlib.debuglink import DebugSession as Session
 from trezorlib.tools import H_, parse_path
 
-from ...bip32 import deserialize
+from ...bip32 import deserialize, public_ckd
 from ...common import is_core
 from ...input_flows import InputFlowConfirmAllWarnings
 from ...tx_cache import TxCache
@@ -835,3 +835,134 @@ def test_multisig_mismatch_inputs_single(session: Session):
         hash_link="https://tbtc1.trezor.io/api/tx/d3b2ec2a540363ffbb231c6cf0a311ec84c8404c7ec2819c146dfb90a69c593a",
         tx_hex="01000000000102b5da4da56cabc57097abb376af10e843c3f2c8427c612acfc88baaa39d2d021c0100000000ffffffffb5da4da56cabc57097abb376af10e843c3f2c8427c612acfc88baaa39d2d021c0200000000ffffffff0250c300000000000017a9147a55d61848e77ca266e79a39bfc85c580a6426c987e022020000000000220020733ecfbbe7e47a74dde6c7645b60cdf627e90a585cde7733bc7fdaf9fe30b3740247304402207076385a688713bd380d7e01858254161c11981a0f549098c77ab8afbaec38b40220713854182527e3f32e6910b7a4c5154969039e665bdec0ab4e12e2d3a9543e65012103adc58245cf28406af0ef5cc24b8afba7f1be6c72f279b642d85c48798685f86203004730440220096cf4bff1590e005ff86cf10462b320b9b0eccfc45b8ea4badd276ad9cc536702207502c0dc037f64c58fde74925b4593dcd842d76085538083b6450bf9e73384420147512103505f0d82bbdd251511591b34f36ad5eea37d3220c2b81a1189084431ddb3aa3d2103adc58245cf28406af0ef5cc24b8afba7f1be6c72f279b642d85c48798685f86252ae00000000",
     )
+
+
+def test_multisig_per_node_attack1(session: Session):
+    # m/84'/1'/0' for "alcohol woman abuse ..." seed.
+    node1 = deserialize(
+        "Vpub5kFDCYhiYuAzjk7TBQPNFffbexHF7iAd8AVVgHQKUany7e6NQvthgk86d7DfH57DY2dwBK4PyVTDDaS1r2gjkdyJyUYGoV9qNujGSrW9Dpe"
+    )
+    # m/84'/1'/0' for "all all ... all" seed.
+    node2 = deserialize(
+        "Vpub5jR76XyyhBaQXPSRf3PBeY3gF914d9sf7DWFVhMESEQMCdNv35XiVvp8gZsFXAv222VPHLNnAEXxMPG8DPiSuhAXfEydBf55LTLBGHCDzH2"
+    )
+
+    # Pre-derive cosigner node, and set it chain code to host-controlled value
+    node1 = public_ckd(node1, [0, 0])
+    node1.chain_code = bytes(32)
+
+    multisig_in = messages.MultisigRedeemScriptType(
+        pubkeys=[
+            messages.HDNodePathType(node=node1, address_n=[]),  # cosigner's node
+            messages.HDNodePathType(node=node2, address_n=[0, 0]),  # our node
+        ],
+        signatures=[b"", b""],
+        m=1,
+    )
+
+    multisig_out = messages.MultisigRedeemScriptType(
+        nodes=[node1, node2], address_n=[1, 0], signatures=[b"", b""], m=1
+    )
+
+    inp = messages.TxInputType(
+        address_n=parse_path("m/84h/1h/0h/0/0"),
+        prev_hash=TXHASH_1c022d,
+        prev_index=2,
+        script_type=messages.InputScriptType.SPENDWITNESS,
+        multisig=multisig_in,
+        amount=100_000,
+    )
+    out = messages.TxOutputType(
+        address_n=parse_path("m/84h/1h/0h/1/0"),
+        script_type=messages.OutputScriptType.PAYTOWITNESS,
+        multisig=multisig_out,
+        amount=100_000 - 1_000,
+    )
+
+    with session.test_ctx as client:
+        # the output must be confirmed
+        client.set_expected_responses(
+            [
+                request_input(0),
+                request_output(0),
+                messages.ButtonRequest(code=B.ConfirmOutput),
+                (is_core(session), messages.ButtonRequest(code=B.ConfirmOutput)),
+                messages.ButtonRequest(code=B.SignTx),
+                request_input(0),
+                request_meta(TXHASH_1c022d),
+                request_input(0, TXHASH_1c022d),
+                request_output(0, TXHASH_1c022d),
+                request_output(1, TXHASH_1c022d),
+                request_output(2, TXHASH_1c022d),
+                request_input(0),
+                request_output(0),
+                request_input(0),
+                request_finished(),
+            ]
+        )
+        btc.sign_tx(session, "Testnet", [inp], [out], prev_txes=TX_API_TESTNET)
+
+
+def test_multisig_per_node_attack2(session: Session):
+    # m/84'/1'/0' for "alcohol woman abuse ..." seed.
+    node1 = deserialize(
+        "Vpub5kFDCYhiYuAzjk7TBQPNFffbexHF7iAd8AVVgHQKUany7e6NQvthgk86d7DfH57DY2dwBK4PyVTDDaS1r2gjkdyJyUYGoV9qNujGSrW9Dpe"
+    )
+    # m/84'/1'/0' for "all all ... all" seed.
+    node2 = deserialize(
+        "Vpub5jR76XyyhBaQXPSRf3PBeY3gF914d9sf7DWFVhMESEQMCdNv35XiVvp8gZsFXAv222VPHLNnAEXxMPG8DPiSuhAXfEydBf55LTLBGHCDzH2"
+    )
+
+    # Pre-derive cosigner node, sending the funds to an unrelated address (m/84'/1'/0'/0/1/0).
+    node1 = public_ckd(node1, [0])
+
+    multisig_in = messages.MultisigRedeemScriptType(
+        pubkeys=[
+            messages.HDNodePathType(node=node1, address_n=[0]),  # cosigner's node
+            messages.HDNodePathType(node=node2, address_n=[0, 0]),  # our node
+        ],
+        signatures=[b"", b""],
+        m=1,
+    )
+
+    multisig_out = messages.MultisigRedeemScriptType(
+        nodes=[node1, node2], address_n=[1, 0], signatures=[b"", b""], m=1
+    )
+
+    inp = messages.TxInputType(
+        address_n=parse_path("m/84h/1h/0h/0/0"),
+        prev_hash=TXHASH_1c022d,
+        prev_index=2,
+        script_type=messages.InputScriptType.SPENDWITNESS,
+        multisig=multisig_in,
+        amount=100_000,
+    )
+    out = messages.TxOutputType(
+        address_n=parse_path("m/84h/1h/0h/1/0"),
+        script_type=messages.OutputScriptType.PAYTOWITNESS,
+        multisig=multisig_out,
+        amount=100_000 - 1_000,
+    )
+
+    with session.test_ctx as client:
+        # the output must be confirmed
+        client.set_expected_responses(
+            [
+                request_input(0),
+                request_output(0),
+                messages.ButtonRequest(code=B.ConfirmOutput),
+                (is_core(session), messages.ButtonRequest(code=B.ConfirmOutput)),
+                messages.ButtonRequest(code=B.SignTx),
+                request_input(0),
+                request_meta(TXHASH_1c022d),
+                request_input(0, TXHASH_1c022d),
+                request_output(0, TXHASH_1c022d),
+                request_output(1, TXHASH_1c022d),
+                request_output(2, TXHASH_1c022d),
+                request_input(0),
+                request_output(0),
+                request_input(0),
+                request_finished(),
+            ]
+        )
+        btc.sign_tx(session, "Testnet", [inp], [out], prev_txes=TX_API_TESTNET)

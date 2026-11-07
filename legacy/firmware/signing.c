@@ -964,7 +964,8 @@ void phase2_request_orig_input(void) {
 
 static bool extract_input_multisig_fp(TxInfo *tx_info,
                                       const TxInputType *txinput) {
-  if (txinput->has_multisig && !tx_info->multisig_fp_mismatch) {
+  if (txinput->has_multisig && !tx_info->multisig_fp_mismatch &&
+      multisig_uses_single_path(&txinput->multisig)) {
     uint8_t h[32] = {0};
     if (cryptoMultisigFingerprint(&txinput->multisig, h) == 0) {
       fsm_sendFailure(FailureType_Failure_ProcessError,
@@ -980,7 +981,7 @@ static bool extract_input_multisig_fp(TxInfo *tx_info,
       memcpy(tx_info->multisig_fp, h, 32);
       tx_info->multisig_fp_set = true;
     }
-  } else {  // single signature
+  } else {  // single signature or multipath derivation
     tx_info->multisig_fp_mismatch = true;
   }
 
@@ -1781,9 +1782,10 @@ static bool tx_info_check_input(TxInfo *tx_info, TxInputType *tinput) {
   bool result = true;
 
   if (!tx_info->multisig_fp_mismatch) {
-    // check that this is still multisig
+    // check that this is still the same multisig
     uint8_t h[32] = {0};
     if (!tinput->has_multisig ||
+        !multisig_uses_single_path(&tinput->multisig) ||
         cryptoMultisigFingerprint(&(tinput->multisig), h) == 0 ||
         memcmp(tx_info->multisig_fp, h, 32) != 0) {
       result = false;

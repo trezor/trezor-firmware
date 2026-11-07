@@ -103,14 +103,20 @@ class WalletPathChecker(MatchChecker):
 class MultisigFingerprintChecker(MatchChecker):
     def attribute_from_tx(self, txio: TxInput | TxOutput) -> Any:
         from .. import multisig
+        from ..common import multisig_uses_single_path
 
-        if not txio.multisig:
+        if (redeem := txio.multisig) is None:
             # The fingerprint of a singlesig input or output is defined as an empty byte string.
             # This has two consequences: First, a singlesig output matches if and only if all
             # the added inputs are singlesig. Second, a multisig output does not match if any of
             # the added inputs is singlesig.
             return bytes()
-        return multisig.multisig_fingerprint(txio.multisig)
+
+        if not multisig_uses_single_path(redeem):
+            # Disable multisig change detection if per-node derivation paths are used.
+            return None
+
+        return multisig.multisig_fingerprint(redeem)
 
 
 class ScriptTypeChecker(MatchChecker):
