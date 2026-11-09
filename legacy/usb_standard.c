@@ -269,9 +269,12 @@ usb_standard_set_configuration(usbd_device *usbd_dev,
 	int found_index = -1;
 	const struct usb_config_descriptor *cfg = NULL;
 
-	(void)req;
 	(void)buf;
-	(void)len;
+
+	if (req->bmRequestType != (USB_REQ_TYPE_OUT | USB_REQ_TYPE_DEVICE)) {
+		return USBD_REQ_NOTSUPP;
+	}
+	*len = 0;
 
 	if (req->wValue > 0) {
 		for (i = 0; i < usbd_dev->desc->bNumConfigurations; i++) {
@@ -460,7 +463,11 @@ usb_standard_endpoint_stall(usbd_device *usbd_dev,
 			    uint8_t **buf, uint16_t *len)
 {
 	(void)buf;
-	(void)len;
+
+	if (req->bmRequestType != (USB_REQ_TYPE_OUT | USB_REQ_TYPE_ENDPOINT)) {
+		return USBD_REQ_NOTSUPP;
+	}
+	*len = 0;
 
 	usbd_ep_stall_set(usbd_dev, req->wIndex, 1);
 
@@ -473,7 +480,11 @@ usb_standard_endpoint_unstall(usbd_device *usbd_dev,
 			      uint8_t **buf, uint16_t *len)
 {
 	(void)buf;
-	(void)len;
+
+	if (req->bmRequestType != (USB_REQ_TYPE_OUT | USB_REQ_TYPE_ENDPOINT)) {
+		return USBD_REQ_NOTSUPP;
+	}
+	*len = 0;
 
 	usbd_ep_stall_set(usbd_dev, req->wIndex, 0);
 
