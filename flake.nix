@@ -120,6 +120,7 @@
               libjpeg
               libusb1
               llvmPackages.clang
+              moreutils
               ninja # for nRF build
               openssl
               perl
@@ -135,7 +136,6 @@
               uv
               wget
               zlib
-              moreutils
             ]
             ++ lib.optionals fullDeps [
               #bitcoind # for HWI tests which are currently disabled
@@ -152,6 +152,7 @@
               shellcheck
               crowdin-cli # for translations, pulls in openjdk
               openocd-stm # compiled from source
+              zizmor
               # CI hardware tests:
               uhubctl
               socat
