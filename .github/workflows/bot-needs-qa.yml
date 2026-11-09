@@ -1,18 +1,17 @@
 name: "[Bot] set project status on PR close"
 
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
 
-permissions:
-  contents: read
-  pull-requests: read
-  repository-projects: write
+permissions: {}
 
 jobs:
   set-project-status:
-    # do not run in forks
-    if: startsWith(github.repository, 'trezor/trezor-firmware')
+    # do not run in forks, same-repo PRs only
+    if: >
+      startsWith(github.repository, 'trezor/trezor-firmware') &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -22,6 +21,9 @@ jobs:
         with:
           client-id: ${{ secrets.TREZOR_BOT_CLIENT_ID }}
           private-key: ${{ secrets.TREZOR_BOT_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: read
+          permission-organization-projects: write
 
       - name: Set project status based on merge state and no-QA label
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd  # actions/github-script@v8.0.0
