@@ -60,8 +60,16 @@ VECTORS = (  # curve, path, pubkey
 
 @pytest.mark.parametrize("curve, path, pubkey", VECTORS)
 def test_publickey_curve(session: Session, curve, path, pubkey):
-    resp = btc.get_public_node(session, path, ecdsa_curve_name=curve)
+    resp = btc.get_public_node(
+        session, path, ecdsa_curve_name=curve, show_display=False
+    )
     assert resp.node.public_key.hex() == pubkey
+
+    if curve != "secp256k1":  # display fails for mismatched curves
+        with pytest.raises(TrezorFailure, match="Mismatched curve"):
+            btc.get_public_node(
+                session, path, ecdsa_curve_name=curve, show_display=True
+            )
 
 
 def test_ed25519_public(session: Session):
