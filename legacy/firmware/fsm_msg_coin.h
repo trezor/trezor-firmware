@@ -41,6 +41,12 @@ void fsm_msgGetPublicKey(const GetPublicKey *msg) {
     curve = msg->ecdsa_curve_name;
   }
 
+  if (msg->show_display && strcmp(curve, coin->curve_name) != 0) {
+    fsm_sendFailure(FailureType_Failure_DataError, _("Mismatched curve"));
+    layoutHome();
+    return;
+  }
+
   // XXX note to future developers:
   // If more path restrictions are added here, don't forget to also check
   // EthereumGetPublicKey in particular for whether it's possible to go around
