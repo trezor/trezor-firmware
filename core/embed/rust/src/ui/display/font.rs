@@ -1,4 +1,5 @@
 use core::num::Saturating;
+use core::ops::Range;
 
 #[cfg(feature = "translations")]
 use spin::RwLockReadGuard;
@@ -179,6 +180,11 @@ pub struct GlyphData {
 }
 
 impl GlyphData {
+    /// Code points in the font's own glyph table, from `' '` at
+    /// `glyph_data[0]` (`ASCII` in `gen_font.py`). Glyphs from its end on come
+    /// from the translations blob.
+    const ASCII_GLYPHS: Range<u16> = 0x20..0x7F;
+
     fn new(font: Font) -> Self {
         #[cfg(feature = "translations")]
         let translations_guard = flash::get().ok();
@@ -214,14 +220,14 @@ impl GlyphData {
     fn get_glyph_data(&self, ch: char) -> Option<&[u8]> {
         let codepoint = u16::try_from(ch).ok()?;
 
-        if codepoint >= ' ' as u16 && codepoint < 0x7F {
+        if Self::ASCII_GLYPHS.contains(&codepoint) {
             // ASCII character
-            let offset = codepoint - ' ' as u16;
+            let offset = codepoint - Self::ASCII_GLYPHS.start;
             Some(self.font.glyph_data[offset as usize])
         } else {
             #[cfg(feature = "translations")]
             {
-                if codepoint >= 0x7F {
+                if codepoint >= Self::ASCII_GLYPHS.end {
                     // UTF8 character from embedded blob
                     return self
                         .translations_guard
