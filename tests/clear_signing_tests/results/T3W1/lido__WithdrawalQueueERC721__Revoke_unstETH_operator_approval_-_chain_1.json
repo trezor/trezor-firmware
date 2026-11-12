@@ -1,0 +1,28 @@
+{
+  "test_id": "lido__WithdrawalQueueERC721__Revoke_unstETH_operator_approval_-_chain_1",
+  "entity": "lido",
+  "descriptor": "calldata-WithdrawalQueueERC721",
+  "test_file": "registry/lido/testsv2/calldata-WithdrawalQueueERC721.tests.json",
+  "description": "Revoke unstETH operator approval - chain 1",
+  "to": "0x889edc2edab5f40e902b864ad4d7ade8e412f9b1",
+  "selector": "a22cb465",
+  "status": "blind",
+  "missing": [
+    "intent: Manage ALL unstETH NFTs",
+    "owner: Lido DAO",
+    "label: Operator",
+    "value: 0x2aeD99855FED0259e5774B50a9f589D2BC1E1597",
+    "label: Access",
+    "value: Revoke all"
+  ],
+  "br_names": [
+    "confirm_data",
+    "confirm_output",
+    "confirm_total"
+  ],
+  "pages": [
+    "a22cb4650000000000 000000000000002aed 99855fed0259e5774b 50a9f589d2bc1e1597 000000000000000000 000000000000000",
+    "0x889edC2eDab5f40e 902b864aD4d7AdE8E4 12F9B1",
+    "Amount 0 Wei ETH Maximum fee 0.0008 ETH"
+  ]
+}
