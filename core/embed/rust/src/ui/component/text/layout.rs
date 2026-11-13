@@ -1,3 +1,5 @@
+#[cfg(not(feature = "bootloader"))]
+use crate::ui::display::font::GlyphData;
 use crate::ui::display::toif::Icon;
 use crate::ui::display::{Color, Font, GlyphMetrics};
 use crate::ui::geometry::{Alignment, Alignment2D, Dimensions, Offset, Point, Rect};
@@ -103,7 +105,8 @@ pub struct TextStyle {
     pub page_breaking: PageBreaking,
 
     /// Optionally chunkify all the text with a specified chunk
-    /// size and pixel offset for the next chunk.
+    /// size and pixel offset for the next chunk. Only printable ASCII
+    /// text is chunkified, see `TextLayout::layout_text`.
     pub chunks: Option<Chunks>,
 
     /// Optionally increase the vertical space between text lines
@@ -302,6 +305,21 @@ impl TextLayout {
         let mut remaining_text = text;
         let mut num_lines = 1;
 
+        // Only text made of the font's own ASCII glyphs is chunkified. Chunks
+        // are meant for text such as addresses, where all chars are about
+        // equally wide. Other chars may be drawn as their code points, which
+        // are much wider, so a chunk of them might not fit on any line and the
+        // layout would never get past it. The bootloader draws no code points.
+        #[cfg(not(feature = "bootloader"))]
+        let chunks = self.style.chunks.filter(|_| {
+            text.chars().all(|ch| {
+                u16::try_from(ch)
+                    .is_ok_and(|codepoint| GlyphData::ASCII_GLYPHS.contains(&codepoint))
+            })
+        });
+        #[cfg(feature = "bootloader")]
+        let chunks = self.style.chunks;
+
         // Check if bounding box is high enough for at least one line.
         if cursor.y > self.bottom_y() {
             sink.out_of_bounds();
@@ -320,7 +338,7 @@ impl TextLayout {
             // Move the cursor to the right, always the same distance
             // Special case in chunkifying text - move the cursor so that we
             // start with the second chunk.
-            if let Some(chunk_config) = self.style.chunks {
+            if let Some(chunk_config) = chunks {
                 // Showing the arrow at the last chunk position
                 // Assuming mono-font, so all the letters have the same width
                 let letter_size = self.style.text_font.text_width("a");
@@ -338,7 +356,7 @@ impl TextLayout {
             let mut force_next_page = false;
 
             // Check if we have not reached the maximum number of lines we want to draw.
-            if let Some(max_rows) = self.style.chunks.and_then(|c| c.max_rows) {
+            if let Some(max_rows) = chunks.and_then(|c| c.max_rows) {
                 if num_lines >= max_rows {
                     force_next_page = true;
                 }
@@ -362,10 +380,10 @@ impl TextLayout {
                 self.style.text_font,
                 self.style.line_breaking,
                 line_ending_space,
-                self.style.chunks,
+                chunks,
             );
 
-            if let Some(chunk_config) = self.style.chunks {
+            if let Some(chunk_config) = chunks {
                 // Last chunk on the page should not be rendered, put just ellipsis there
                 // Chunks is last when the next chunk would not fit on the page horizontally or
                 // the span doesn't cover the whole chunk size
@@ -839,6 +857,7 @@ impl Span {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::display::font::tests::FONT;
 
     #[derive(Copy, Clone)]
     pub struct Fixed {
@@ -970,5 +989,38 @@ mod tests {
         assert_eq!(i.next(), Some("Hello"));
         assert_eq!(i.next(), Some("World!"));
         assert_eq!(i.next(), None);
+    }
+
+    /// Collects the text spans reported by the layout.
+    #[derive(Default)]
+    struct Spans(Vec<String>);
+
+    impl LayoutSink for Spans {
+        fn text(&mut self, _cursor: Point, _layout: &TextLayout, text: &str) {
+            self.0.push(text.into());
+        }
+    }
+
+    #[test]
+    fn test_chunks_printable_ascii_only() {
+        let style = TextStyle::new(
+            FONT,
+            Color::white(),
+            Color::black(),
+            Color::white(),
+            Color::white(),
+        )
+        .with_chunks(Chunks::new(4, 0));
+        let layout = TextLayout::new(style).with_bounds(Rect::from_size(Offset::new(1000, 1000)));
+        let spans = |text| {
+            let mut sink = Spans::default();
+            layout.layout_text(text, &mut layout.initial_cursor(), &mut sink);
+            sink.0
+        };
+
+        assert_eq!(spans("abcdefgh"), ["abcd", "efgh"]);
+        // Text with a non-ASCII or a control char is laid out without chunks.
+        assert_eq!(spans("abcdéfgh"), ["abcdéfgh"]);
+        assert_eq!(spans("abcd\u{1}fgh"), ["abcd\u{1}fgh"]);
     }
 }

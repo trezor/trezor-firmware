@@ -183,7 +183,7 @@ impl GlyphData {
     /// Code points in the font's own glyph table, from `' '` at
     /// `glyph_data[0]` (`ASCII` in `gen_font.py`). Glyphs from its end on come
     /// from the translations blob.
-    const ASCII_GLYPHS: Range<u16> = 0x20..0x7F;
+    pub const ASCII_GLYPHS: Range<u16> = 0x20..0x7F;
 
     fn new(font: Font) -> Self {
         #[cfg(feature = "translations")]
@@ -642,7 +642,7 @@ impl GlyphMetrics for Font {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
 
     #[cfg(feature = "ui_font_kerning")]
     mod kerning_table_tests {
@@ -709,13 +709,13 @@ mod tests {
 
     cfg_if::cfg_if! {
         if #[cfg(feature = "layout_bolt")] {
-            use crate::ui::layout_bolt::fonts::FONT_NORMAL as FONT;
+            pub use crate::ui::layout_bolt::fonts::FONT_NORMAL as FONT;
         } else if #[cfg(feature = "layout_caesar")] {
-            use crate::ui::layout_caesar::fonts::FONT_NORMAL as FONT;
+            pub use crate::ui::layout_caesar::fonts::FONT_NORMAL as FONT;
         } else if #[cfg(feature = "layout_delizia")] {
-            use crate::ui::layout_delizia::fonts::FONT_DEMIBOLD as FONT;
+            pub use crate::ui::layout_delizia::fonts::FONT_DEMIBOLD as FONT;
         } else if #[cfg(feature = "layout_eckhart")] {
-            use crate::ui::layout_eckhart::fonts::FONT_SATOSHI_MEDIUM_26 as FONT;
+            pub use crate::ui::layout_eckhart::fonts::FONT_SATOSHI_MEDIUM_26 as FONT;
         } else {
             compile_error!("Non supported layout feature enabled");
         }
