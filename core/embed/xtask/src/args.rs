@@ -2,7 +2,8 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use anyhow::{Result, anyhow};
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::builder::PossibleValuesParser;
+use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
 use serde::Deserialize;
 
 pub use crate::model::Model;
@@ -162,6 +163,8 @@ pub enum Cmd {
     RaConfig(RaConfigArgs),
     /// Run the Trezor App Tool command
     Apps(AppsArgs),
+    /// Regenerate auto-generated files from their sources
+    Gen(GenArgs),
 }
 
 #[derive(Args, Debug, Clone)]
@@ -277,6 +280,21 @@ pub struct CombineArgs {
 #[command(hide = true)] // Should probably go under some kind of misc subcommand.
 pub struct PrintVersionArgs {
     pub project: Project,
+}
+
+#[derive(Args, Debug)]
+pub struct GenArgs {
+    /// Steps to run (default: all)
+    #[arg(value_parser = PossibleValuesParser::new(crate::generate::STEPS.iter().map(|s| s.name)))]
+    pub steps: Vec<String>,
+
+    /// Check the files instead of regenerating them
+    #[arg(long, short = 'c')]
+    pub check: bool,
+
+    /// Show the output of every step, -vv also shows the commands
+    #[arg(long, short = 'v', action = ArgAction::Count)]
+    pub verbose: u8,
 }
 
 #[derive(Args, Debug)]
