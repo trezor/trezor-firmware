@@ -431,7 +431,7 @@ impl CLibrary {
     ///
     /// - `lib`: The name of the external library to add.
     fn add_external_lib(&mut self, lib: &str) {
-        if !self.external_libs.contains(&lib.to_string()) {
+        if !self.external_libs.iter().any(|i| i == lib) {
             self.external_libs.push(lib.to_string());
         }
     }
@@ -458,7 +458,7 @@ impl CLibrary {
     ///
     /// - `lib`: The name of the library to add.
     fn add_lib(&mut self, lib: &str) {
-        if !self.libs.contains(&lib.to_string()) {
+        if !self.libs.iter().any(|i| i == lib) {
             self.libs.push(lib.to_string());
         }
     }
