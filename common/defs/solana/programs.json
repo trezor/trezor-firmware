@@ -326,8 +326,7 @@
           "ui_properties": [
             {
               "account": "new_account",
-              "display_name": "Allocate account",
-              "default_value_to_hide": "signer"
+              "display_name": "Allocate data for account"
             },
             {
               "parameter": "space",
