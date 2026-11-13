@@ -1327,8 +1327,8 @@ def get_instruction(
                     UIProperty(
                         None,
                         "new_account",
-                        "Allocate account",
-                        "signer",
+                        "Allocate data for account",
+                        None,
                     ),
                     UIProperty(
                         "space",
