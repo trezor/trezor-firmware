@@ -9,8 +9,7 @@ Your Pull Request should follow these criteria:
 - Tests must pass on [CI](https://github.com/trezor/trezor-firmware/actions).
 - The code is properly formatted. Use `make style_check` to check the format
   and `make style` to do the required changes.
-- The generated files are up-to-date. Use `make gen` in repository root to make
-  it happen.
+- The generated files are up-to-date. Use `xtask gen` to make it happen.
 - Commits must have concise commit messages, we endorse [Conventional Commits](https://www.conventionalcommits.org).
 - A [changelog entry](changelog.md) must be part of the pull request.
 
