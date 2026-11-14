@@ -174,7 +174,7 @@ pub fn configure_cargo(args: &ResolvedBuildArgs, cmd: &mut process::Command) -> 
         cmd.arg("--verbose");
     }
 
-    if rebuild_std {
+    if rebuild_std || args.miniscript {
         cmd.arg("-Zbuild-std=core,alloc");
     }
 
