@@ -101,12 +101,6 @@ const uint32_t V0_PIN_EMPTY = 1;
 // Maximum number of PIN digits allowed prior to storage version 3.
 #define V0_MAX_PIN_LEN 9
 
-// Maximum length of the wipe code.
-// Some limit should be imposed on the length, because the wipe code takes up
-// storage space proportional to the length, as opposed to the PIN, which takes
-// up constant storage space.
-#define MAX_WIPE_CODE_LEN 50
-
 #if (STORAGE_INSECURE_TESTING_MODE && !PRODUCTION) || STRETCHED_PIN_COUNT > 1
 #define PIN_ITER_COUNT 1
 #else
@@ -379,7 +373,7 @@ static secbool auth_get(uint16_t key, const void **val, uint16_t *len) {
 }
 
 static secbool set_wipe_code(const uint8_t *wipe_code, size_t wipe_code_len) {
-  if (wipe_code_len > MAX_WIPE_CODE_LEN ||
+  if (wipe_code_len > STORAGE_MAX_PIN_LEN ||
       wipe_code_len > UINT16_MAX - WIPE_CODE_SALT_SIZE - WIPE_CODE_TAG_SIZE) {
     return secfalse;
   }
@@ -394,7 +388,7 @@ static secbool set_wipe_code(const uint8_t *wipe_code, size_t wipe_code_len) {
   // The format of the WIPE_CODE_DATA_KEY entry is:
   // wipe code (variable), random salt (8 bytes), authentication tag (8 bytes)
   // NOTE: We allocate extra space for the HMAC result.
-  uint8_t data[(MAX_WIPE_CODE_LEN + WIPE_CODE_SALT_SIZE +
+  uint8_t data[(STORAGE_MAX_PIN_LEN + WIPE_CODE_SALT_SIZE +
                 SHA256_DIGEST_LENGTH)] = {0};
   uint8_t *salt = data + wipe_code_len;
   uint8_t *tag = salt + WIPE_CODE_SALT_SIZE;
@@ -1356,6 +1350,12 @@ storage_unlock_result_t storage_unlock(const uint8_t *pin, size_t pin_len,
     return UNLOCK_NO_PIN;
   }
 
+  // A PIN longer than the limit cannot have been set, so reject it without
+  // using up a PIN attempt.
+  if (pin_len > STORAGE_MAX_PIN_LEN) {
+    return UNLOCK_INCORRECT_PIN;
+  }
+
   mpu_mode_t mpu_mode = mpu_reconfig(MPU_MODE_STORAGE);
 
   ui_progress_init(STORAGE_PIN_OP_VERIFY);
@@ -1701,7 +1701,7 @@ storage_pin_change_result_t storage_change_pin(const uint8_t *newpin,
     return PIN_CHANGE_NOT_INITIALIZED;
   }
 
-  if (newpin == NULL) {
+  if (newpin == NULL || newpin_len > STORAGE_MAX_PIN_LEN) {
     return PIN_CHANGE_WRONG_ARGUMENT;
   }
 
@@ -1772,6 +1772,7 @@ secbool storage_change_wipe_code(const uint8_t *pin, size_t pin_len,
                                  const uint8_t *wipe_code,
                                  size_t wipe_code_len) {
   if (sectrue != initialized || pin == NULL || wipe_code == NULL ||
+      pin_len > STORAGE_MAX_PIN_LEN || wipe_code_len > STORAGE_MAX_PIN_LEN ||
       (pin_len != 0 && pin_len == wipe_code_len &&
        memcmp(pin, wipe_code, pin_len) == 0)) {
     return secfalse;

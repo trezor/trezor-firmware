@@ -171,7 +171,7 @@ def test_change_invalid_current(session: Session):
     _check_pin(session, PIN4)
 
     with session.test_ctx as client, pytest.raises(TrezorFailure):
-        IF = InputFlowWrongPIN(session, PIN60)
+        IF = InputFlowWrongPIN(session, PIN_MAX)
         client.set_input_flow(IF.get())
 
         device.change_pin(session)

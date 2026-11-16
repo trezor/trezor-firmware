@@ -96,7 +96,9 @@ class Storage:
         self.unlocked = False
 
     def unlock(self, pin: str) -> bool:
-        if not self.initialized or not self.check_pin(pin):
+        if not self.initialized or len(pin) > consts.PIN_MAX_LEN:
+            return False
+        if not self.check_pin(pin):
             return False
 
         version = self._decrypt(consts.VERSION_KEY)
@@ -115,6 +117,8 @@ class Storage:
 
     def change_pin(self, newpin: str, oldpin: str | None = None) -> bool:
         if not self.initialized or not self.unlocked:
+            return False
+        if len(newpin) > consts.PIN_MAX_LEN:
             return False
         if oldpin is not None:
             if not self.check_pin(oldpin):

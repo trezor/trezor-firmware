@@ -69,3 +69,21 @@ def test_wipe_after_max_pin(nc_class):
             assert s.get(0x0202) == b"Hello"
 
     assert common.memory_equals(sc, sp)
+
+
+@pytest.mark.parametrize("nc_class", NC_CLASSES)
+def test_pin_max_len(nc_class):
+    max_pin = "1" * consts.PIN_MAX_LEN
+    long_pin = max_pin + "1"
+    sc, sp = common.init(nc_class, unlock=True)
+    for s in (sc, sp):
+        assert not s.change_pin(long_pin)
+        assert s.change_pin(max_pin)
+        assert s.get_pin_rem() == consts.PIN_MAX_TRIES
+
+        # an over-long PIN is rejected without using up a PIN attempt
+        assert not s.unlock(long_pin)
+        assert s.get_pin_rem() == consts.PIN_MAX_TRIES
+        assert s.unlock(max_pin)
+
+    assert common.memory_equals(sc, sp)
