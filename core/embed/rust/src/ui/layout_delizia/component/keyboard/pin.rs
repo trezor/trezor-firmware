@@ -23,7 +23,7 @@ pub enum PinKeyboardMsg {
     Cancelled,
 }
 
-const MAX_LENGTH: usize = 50;
+const MAX_LENGTH: usize = crate::trezorhal::storage::MAX_PIN_LEN;
 const MAX_SHOWN_LEN: usize = 18;
 const DIGIT_COUNT: usize = 10; // 0..10
 
