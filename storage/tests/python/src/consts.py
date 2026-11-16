@@ -33,6 +33,9 @@ PIN_EMPTY = ""
 # Maximum number of failed unlock attempts.
 PIN_MAX_TRIES = 16
 
+# Maximum length of a PIN or wipe code.
+PIN_MAX_LEN = 50
+
 # The total number of iterations to use in PBKDF2.
 PIN_ITER_COUNT = 20000
 
