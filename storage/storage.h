@@ -59,6 +59,9 @@
 extern const uint8_t *PIN_EMPTY;
 #define PIN_EMPTY_LEN 0
 
+// Maximum length of a PIN or wipe code.
+#define STORAGE_MAX_PIN_LEN 50
+
 // Maximum number of failed unlock attempts.
 // NOTE: The PIN counter logic relies on this constant being less than or equal
 // to 16.
