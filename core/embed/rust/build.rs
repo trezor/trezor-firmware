@@ -172,6 +172,7 @@ fn generate_trezorhal_bindings(lib: &mut CLibrary) -> Result<()> {
             .allowlist_var("secfalse")
             // storage
             .allowlist_var("EXTERNAL_SALT_SIZE")
+            .allowlist_var("STORAGE_MAX_PIN_LEN")
             .allowlist_function("storage_setup")
             .allowlist_function("storage_wipe")
             .allowlist_function("storage_is_unlocked")

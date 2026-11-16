@@ -290,7 +290,7 @@ struct PinInput {
 }
 
 impl PinInput {
-    const MAX_LENGTH: usize = 50; // max length of the pin
+    const MAX_LENGTH: usize = crate::trezorhal::storage::MAX_PIN_LEN;
     const MAX_SHOWN_LEN: usize = 19; // max number of icons per line
 
     const TWITCH: i16 = 4;

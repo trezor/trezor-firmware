@@ -35,6 +35,9 @@ pub type PinDelayCallback =
 
 pub type ExternalSalt = [u8; ffi::EXTERNAL_SALT_SIZE as usize];
 
+/// Maximum length of a PIN or wipe code accepted by the storage.
+pub const MAX_PIN_LEN: usize = ffi::STORAGE_MAX_PIN_LEN as usize;
+
 /// Static reference to the currently set PIN callback function.
 static mut PIN_UI_CALLBACK: Option<PinDelayCallback> = None;
 
