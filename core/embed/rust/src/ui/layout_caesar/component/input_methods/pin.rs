@@ -46,7 +46,7 @@ impl PinChoice {
     }
 }
 
-const MAX_PIN_LENGTH: usize = 50;
+const MAX_PIN_LENGTH: usize = crate::trezorhal::storage::MAX_PIN_LEN;
 const EMPTY_PIN_STR: &str = "_";
 
 const CHOICE_LENGTH: usize = 13;

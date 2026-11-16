@@ -54,6 +54,7 @@ pub use homescreen::{check_homescreen_format, Homescreen, HomescreenMsg, Lockscr
 pub use keyboard::bip39::Bip39Input;
 pub use keyboard::mnemonic::{MnemonicInput, MnemonicKeyboard, MnemonicKeyboardMsg};
 pub use keyboard::passphrase::{PassphraseKeyboard, PassphraseKeyboardMsg};
+#[cfg(feature = "storage")]
 pub use keyboard::pin::{PinKeyboard, PinKeyboardMsg};
 pub use keyboard::slip39::Slip39Input;
 pub use keyboard::word_count::{SelectWordCount, SelectWordCountLayout, SelectWordCountMsg};
