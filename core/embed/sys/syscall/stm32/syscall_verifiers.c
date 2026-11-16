@@ -771,7 +771,20 @@ storage_unlock_result_t storage_unlock__verified(const uint8_t *pin,
     goto access_violation;
   }
 
-  return storage_unlock(pin, pin_len, ext_salt);
+  // `storage_unlock()` reads the PIN more than once and calls the progress
+  // callback in between, so it must work on a copy.
+  uint8_t pin_copy[STORAGE_MAX_PIN_LEN];
+  if (pin != NULL) {
+    if (pin_len > sizeof(pin_copy)) {
+      return UNLOCK_INCORRECT_PIN;
+    }
+    memcpy(pin_copy, pin, pin_len);
+    pin = pin_copy;
+  }
+
+  storage_unlock_result_t result = storage_unlock(pin, pin_len, ext_salt);
+  memzero(pin_copy, sizeof(pin_copy));
+  return result;
 
 access_violation:
   apptask_access_violation();
@@ -790,7 +803,21 @@ storage_pin_change_result_t storage_change_pin__verified(
     goto access_violation;
   }
 
-  return storage_change_pin(newpin, newpin_len, new_ext_salt);
+  // `storage_change_pin()` reads the new PIN more than once and calls the
+  // progress callback in between, so it must work on a copy.
+  uint8_t newpin_copy[STORAGE_MAX_PIN_LEN];
+  if (newpin != NULL) {
+    if (newpin_len > sizeof(newpin_copy)) {
+      return PIN_CHANGE_WRONG_ARGUMENT;
+    }
+    memcpy(newpin_copy, newpin, newpin_len);
+    newpin = newpin_copy;
+  }
+
+  storage_pin_change_result_t result =
+      storage_change_pin(newpin, newpin_len, new_ext_salt);
+  memzero(newpin_copy, sizeof(newpin_copy));
+  return result;
 
 access_violation:
   apptask_access_violation();
@@ -829,8 +856,32 @@ secbool storage_change_wipe_code__verified(const uint8_t *pin, size_t pin_len,
     goto access_violation;
   }
 
-  return storage_change_wipe_code(pin, pin_len, ext_salt, wipe_code,
-                                  wipe_code_len);
+  // `storage_change_wipe_code()` reads the PIN and the wipe code more than
+  // once and calls the progress callback in between, so it must work on
+  // copies.
+  uint8_t pin_copy[STORAGE_MAX_PIN_LEN];
+  uint8_t wipe_code_copy[STORAGE_MAX_PIN_LEN];
+  if (pin != NULL) {
+    if (pin_len > sizeof(pin_copy)) {
+      return secfalse;
+    }
+    memcpy(pin_copy, pin, pin_len);
+    pin = pin_copy;
+  }
+  if (wipe_code != NULL) {
+    if (wipe_code_len > sizeof(wipe_code_copy)) {
+      memzero(pin_copy, sizeof(pin_copy));
+      return secfalse;
+    }
+    memcpy(wipe_code_copy, wipe_code, wipe_code_len);
+    wipe_code = wipe_code_copy;
+  }
+
+  secbool result = storage_change_wipe_code(pin, pin_len, ext_salt, wipe_code,
+                                            wipe_code_len);
+  memzero(pin_copy, sizeof(pin_copy));
+  memzero(wipe_code_copy, sizeof(wipe_code_copy));
+  return result;
 
 access_violation:
   apptask_access_violation();
