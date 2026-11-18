@@ -537,6 +537,11 @@ def output_script_multisig(pubkeys: Sequence[AnyBytes], m: int) -> bytearray:
     return w
 
 
+def validate_multisig_parameters(m: int, n: int) -> None:
+    if n < 1 or n > 15 or m < 1 or m > 15 or m > n:
+        raise DataError("Invalid multisig parameters")
+
+
 def write_output_script_multisig(
     w: Writer,
     pubkeys: Sequence[AnyBytes],
@@ -544,8 +549,8 @@ def write_output_script_multisig(
     prefixed: bool = False,
 ) -> None:
     n = len(pubkeys)
-    if n < 1 or n > 15 or m < 1 or m > 15 or m > n:
-        raise DataError("Invalid multisig parameters")
+    validate_multisig_parameters(m, n)
+
     for pubkey in pubkeys:
         if len(pubkey) != 33:
             raise DataError("Invalid multisig parameters")
@@ -571,12 +576,7 @@ def parse_output_script_multisig(script: AnyBytes) -> tuple[list[memoryview], in
         threshold = r.get() - 0x50
         pubkey_count = script[-2] - 0x50
 
-        if (
-            not 1 <= threshold <= 15
-            or not 1 <= pubkey_count <= 15
-            or threshold > pubkey_count
-        ):
-            raise ValueError
+        validate_multisig_parameters(threshold, pubkey_count)
 
         public_keys = []
         for _ in range(pubkey_count):

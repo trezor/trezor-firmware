@@ -86,6 +86,8 @@ const HDNode *cryptoMultisigPubkey(const CoinInfo *coin,
 
 uint32_t cryptoMultisigPubkeyCount(const MultisigRedeemScriptType *multisig);
 
+bool cryptoMultisigParametersValid(uint32_t m, uint32_t n);
+
 int cryptoMultisigPubkeyIndex(const CoinInfo *coin,
                               const MultisigRedeemScriptType *multisig,
                               const uint8_t *pubkey);
