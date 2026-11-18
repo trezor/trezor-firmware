@@ -50,6 +50,7 @@ xpub3 = HDNodeType(
 def get_multisig(
     path: list[int], xpubs: list[HDNodeType], pubkeys_order: MultisigPubkeysOrder
 ) -> MultisigRedeemScriptType:
+    assert len(xpubs) >= 2
     return MultisigRedeemScriptType(
         nodes=xpubs,
         signatures=b"" * len(xpubs),
@@ -147,13 +148,17 @@ class TestChangeDetector(unittest.TestCase):
         # Multisig instead of singlesig
         assert (
             self.d.output_is_change(
-                get_internal_multisig_output([H_(45), 0, 0, 0], [xpub1], PRESERVED)
+                get_internal_multisig_output(
+                    [H_(45), 0, 0, 0], [xpub1, xpub2], PRESERVED
+                )
             )
             is False
         )
         assert (
             self.d.output_is_change(
-                get_internal_multisig_output([H_(45), 0, 0, 0], [xpub1], LEXICOGRAPHIC)
+                get_internal_multisig_output(
+                    [H_(45), 0, 0, 0], [xpub1, xpub2], LEXICOGRAPHIC
+                )
             )
             is False
         )
@@ -179,13 +184,17 @@ class TestChangeDetector(unittest.TestCase):
         # Multisig instead of singlesig
         assert (
             self.d.output_is_change(
-                get_internal_multisig_output([H_(45), 1, 0, 0], [xpub1], PRESERVED)
+                get_internal_multisig_output(
+                    [H_(45), 1, 0, 0], [xpub1, xpub2], PRESERVED
+                )
             )
             is False
         )
         assert (
             self.d.output_is_change(
-                get_internal_multisig_output([H_(45), 1, 0, 0], [xpub1], LEXICOGRAPHIC)
+                get_internal_multisig_output(
+                    [H_(45), 1, 0, 0], [xpub1, xpub2], LEXICOGRAPHIC
+                )
             )
             is False
         )
@@ -598,19 +607,27 @@ class TestChangeDetector(unittest.TestCase):
         assert self.d.output_is_change(get_external_singlesig_output()) is False
 
     def test_mixed_sorted_and_unsorted_multisig_1(self):
-        self.d.add_input(get_multisig_input([H_(45), 0, 0, 0], [xpub1], PRESERVED))
-        self.d.add_input(get_multisig_input([H_(45), 0, 0, 0], [xpub1], LEXICOGRAPHIC))
+        self.d.add_input(
+            get_multisig_input([H_(45), 0, 0, 0], [xpub1, xpub2], PRESERVED)
+        )
+        self.d.add_input(
+            get_multisig_input([H_(45), 0, 0, 0], [xpub1, xpub2], LEXICOGRAPHIC)
+        )
 
         # Same ouputs as inputs
         assert (
             self.d.output_is_change(
-                get_internal_multisig_output([H_(45), 0, 0, 0], [xpub1], PRESERVED)
+                get_internal_multisig_output(
+                    [H_(45), 0, 0, 0], [xpub1, xpub2], PRESERVED
+                )
             )
             is False
         )
         assert (
             self.d.output_is_change(
-                get_internal_multisig_output([H_(45), 0, 0, 0], [xpub1], LEXICOGRAPHIC)
+                get_internal_multisig_output(
+                    [H_(45), 0, 0, 0], [xpub1, xpub2], LEXICOGRAPHIC
+                )
             )
             is False
         )

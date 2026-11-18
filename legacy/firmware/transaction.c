@@ -366,8 +366,7 @@ uint32_t compile_script_multisig(const CoinInfo *coin,
                                  uint8_t *out) {
   const uint32_t m = multisig->m;
   const uint32_t n = cryptoMultisigPubkeyCount(multisig);
-  if (m < 1 || m > 15) return 0;
-  if (n < 1 || n > 15) return 0;
+  if (!cryptoMultisigParametersValid(m, n)) return 0;
 
   uint8_t pubkeys[33 * n];
   if (!cryptoMultisigPubkeys(coin, multisig, pubkeys)) {
@@ -399,8 +398,7 @@ uint32_t compile_script_multisig_hash(const CoinInfo *coin,
                                       uint8_t *hash) {
   const uint32_t m = multisig->m;
   const uint32_t n = cryptoMultisigPubkeyCount(multisig);
-  if (m < 1 || m > 15) return 0;
-  if (n < 1 || n > 15) return 0;
+  if (!cryptoMultisigParametersValid(m, n)) return 0;
 
   // allocate on stack instead of heap
   uint8_t pubkeys[33 * n];

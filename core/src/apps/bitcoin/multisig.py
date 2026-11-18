@@ -16,6 +16,7 @@ def multisig_fingerprint(multisig: MultisigRedeemScriptType) -> bytes:
     from trezor.crypto.hashlib import sha256
     from trezor.utils import HashWriter
 
+    from .scripts import validate_multisig_parameters
     from .writers import write_bytes_fixed, write_uint32
 
     if multisig.nodes:
@@ -24,9 +25,7 @@ def multisig_fingerprint(multisig: MultisigRedeemScriptType) -> bytes:
         pubnodes = [hd.node for hd in multisig.pubkeys]
     m = multisig.m
     n = len(pubnodes)
-
-    if n < 1 or n > 15 or m < 1 or m > 15:
-        raise DataError("Invalid multisig parameters")
+    validate_multisig_parameters(m, n)
 
     for d in pubnodes:
         if len(d.public_key) != 33 or len(d.chain_code) != 32:

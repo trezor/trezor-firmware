@@ -375,6 +375,16 @@ uint32_t cryptoMultisigPubkeyCount(const MultisigRedeemScriptType *multisig) {
                                : multisig->pubkeys_count;
 }
 
+bool cryptoMultisigParametersValid(uint32_t m, uint32_t n) {
+  if (m < 1 || m > MAX_MULTISIG_PUBKEY_COUNT) {
+    return false;
+  }
+  if (n < 1 || n > MAX_MULTISIG_PUBKEY_COUNT) {
+    return false;
+  }
+  return m <= n;
+}
+
 static int comparePubkeysLexicographically(const void *first,
                                            const void *second) {
   return memcmp(first, second, 33);
@@ -443,10 +453,7 @@ int cryptoMultisigFingerprint(const MultisigRedeemScriptType *multisig,
                               uint8_t *hash) {
   static const HDNodeType *pubnodes[MAX_MULTISIG_PUBKEY_COUNT];
   const uint32_t n = cryptoMultisigPubkeyCount(multisig);
-  if (n < 1 || n > MAX_MULTISIG_PUBKEY_COUNT) {
-    return 0;
-  }
-  if (multisig->m < 1 || multisig->m > MAX_MULTISIG_PUBKEY_COUNT) {
+  if (!cryptoMultisigParametersValid(multisig->m, n)) {
     return 0;
   }
   for (uint32_t i = 0; i < n; i++) {
