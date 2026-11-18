@@ -1215,7 +1215,10 @@ async def find_display_format(
 ) -> DisplayFormat | None:
     """Find a display format for calling `func_sig` on the `contract_address`
     contract, trying built-ins, then the definitions provided in the initial
-    request, then a definition request over the wire."""
+    request, then a definition request over the wire.
+
+    An invalid definition (bad signature, unknown enum value, ...) is treated
+    the same as a missing one, so that the transaction can still be blind signed."""
 
     from .clear_signing_definitions import all_display_formats
 
@@ -1224,15 +1227,35 @@ async def find_display_format(
             return display_format
 
     if not nested and msg.definitions and msg.definitions.encoded_display_format:
-        display_format = DisplayFormat.from_encoded(
-            msg.definitions.encoded_display_format
-        )
-        if display_format.matches_call(func_sig, msg.chain_id, contract_address):
+        try:
+            display_format = DisplayFormat.from_encoded(
+                msg.definitions.encoded_display_format
+            )
+        except (DataError, InvalidFormatDefinition) as e:
+            if __debug__:
+                from trezor import log
+
+                log.exception(__name__, e)
+            display_format = None
+        if display_format is not None and display_format.matches_call(
+            func_sig, msg.chain_id, contract_address
+        ):
             return display_format
 
     if msg.supports_definition_request:
-        _, proto = await request_definitions(msg.chain_id, contract_address, func_sig)
-        display_format = DisplayFormat.from_proto(proto) if proto is not None else None
+        try:
+            _, proto = await request_definitions(
+                msg.chain_id, contract_address, func_sig
+            )
+            display_format = (
+                DisplayFormat.from_proto(proto) if proto is not None else None
+            )
+        except (DataError, InvalidFormatDefinition) as e:
+            if __debug__:
+                from trezor import log
+
+                log.exception(__name__, e)
+            display_format = None
         if display_format is not None and display_format.matches_call(
             func_sig, msg.chain_id, contract_address
         ):
