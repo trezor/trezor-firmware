@@ -476,7 +476,7 @@ void layoutConfirmOutput(const CoinInfo *coin, AmountUnit amount_unit,
   strlcat(str_out, " to", sizeof(str_out));
   const char *address = out->address;
   const char *extra_line =
-      (out->address_n_count > 0)
+      (out->address_n_count > 0 && !out->has_multisig)
           ? address_n_str(out->address_n, out->address_n_count, false)
           : 0;
   render_address_dialog(coin, address, _("Confirm sending"), str_out,
