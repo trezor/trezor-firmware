@@ -34,8 +34,8 @@
 #include "util.h"
 
 static uint32_t strength;
-static uint8_t int_entropy[32];
-static uint8_t seed[64];
+static uint8_t CONFIDENTIAL int_entropy[32];
+static uint8_t CONFIDENTIAL seed[64];
 static const char *reset_mnemonic;
 static bool skip_backup = false;
 static bool no_backup = false;
@@ -192,7 +192,7 @@ const uint8_t *reset_get_seed(void) {
   return seed;
 }
 
-static char current_word[10];
+static CONFIDENTIAL char current_word[10];
 
 // separated == true if called as a separate workflow via BackupMessage
 void reset_backup(bool separated, const char *mnemonic) {
@@ -226,6 +226,7 @@ void reset_backup(bool separated, const char *mnemonic) {
       }
       layoutResetWord(current_word, pass, word_pos, mnemonic[i] == 0);
       if (!protectButton(ButtonRequestType_ButtonRequest_ConfirmWord, true)) {
+        memzero(current_word, sizeof(current_word));
         if (!separated) {
           session_clear(true);
         }
@@ -236,6 +237,7 @@ void reset_backup(bool separated, const char *mnemonic) {
       word_pos++;
     }
   }
+  memzero(current_word, sizeof(current_word));
 
   config_setUnfinishedBackup(false);
 

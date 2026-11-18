@@ -56,12 +56,12 @@ static bool enforce_wordlist;
 /* For scrambled recovery Trezor may ask for faked words if
  * seed is short.  This contains the fake word.
  */
-static char fake_word[12];
+static CONFIDENTIAL char fake_word[12];
 
 /* Word position in the seed that we are currently asking for.
  * This is 0 if we ask for a fake word.  Only for scrambled recovery.
  */
-static uint32_t word_pos;
+static CONFIDENTIAL uint32_t word_pos;
 
 /* Scrambled recovery:  How many words has the user already entered.
  * Matrix recovery: How many digits has the user already entered.
@@ -71,11 +71,11 @@ static uint32_t word_index;
 /* Order in which we ask for the words.  It holds that
  * word_order[word_index] == word_pos.  Only for scrambled recovery.
  */
-static char word_order[24];
+static CONFIDENTIAL char word_order[24];
 
 /* The recovered seed.  This is filled during the recovery process.
  */
-static char words[24][12];
+static CONFIDENTIAL char words[24][12];
 
 /* The "pincode" of the current word.  This is basically the "pin"
  * that the user would have entered for the current word if the words
@@ -87,7 +87,7 @@ static uint16_t word_pincode;
 /* The pinmatrix currently displayed on screen.
  * Only for matrix recovery.
  */
-static uint8_t word_matrix[9];
+static CONFIDENTIAL uint8_t word_matrix[9];
 
 /* The words are stored in two tables.
  *
