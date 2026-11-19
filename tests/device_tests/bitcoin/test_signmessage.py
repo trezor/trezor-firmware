@@ -412,6 +412,24 @@ def test_signmessage_pagination_eckhart(session: Session, message: str, is_long:
     _pagination_test(session, message, is_long)
 
 
+@pytest.mark.models("core")
+def test_signmessage_carriage_return(session: Session):
+    # A carriage return is not a line break. It is shown as a char that cannot
+    # be printed and the text around it stays visible. On T3T1, the return in
+    # this message comes at the end of the last but one line of the first page,
+    # where it used to hide the text around it.
+    message = (
+        "Loan agreement\n22 October 2026\nbetween me, Alice,\nand Bob and Carol.\n"
+        "On 1 January 2027\nI will pay Bob 50 \rBTC, and Carol 1 BTC."
+    )
+    btc.sign_message(
+        session,
+        coin_name="Bitcoin",
+        n=parse_path("m/44h/0h/0h/0/0"),
+        message=message,
+    )
+
+
 @pytest.mark.models("t2t1", reason="Tailored to TT fonts and screen size")
 def test_signmessage_pagination_trailing_newline(session: Session):
     message = "THIS\nMUST\nNOT\nBE\nPAGINATED\n"
