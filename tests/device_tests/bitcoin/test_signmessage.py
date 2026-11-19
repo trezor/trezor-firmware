@@ -453,6 +453,23 @@ def test_signmessage_pagination_trailing_newline(session: Session):
         )
 
 
+@pytest.mark.models("core")
+def test_signmessage_codepoints(session: Session):
+    # A char the font cannot print is drawn as its code point, `U+XXXX` with at
+    # least four hex digits. Show code points of one to six significant digits,
+    # in pairs between two printable chars, so that each code point is next to
+    # both a printable char and another code point.
+    codepoints = (0x1, 0x12, 0x103, 0x1004, 0x10005, 0x100006)
+    pairs = zip(codepoints[::2], codepoints[1::2])
+    message = " ".join(f"a{chr(first)}{chr(second)}b" for first, second in pairs)
+    btc.sign_message(
+        session,
+        coin_name="Bitcoin",
+        n=parse_path("m/44h/0h/0h/0/0"),
+        message=message,
+    )
+
+
 def test_signmessage_path_warning(session: Session):
     message = "This is an example of a signed message."
 
