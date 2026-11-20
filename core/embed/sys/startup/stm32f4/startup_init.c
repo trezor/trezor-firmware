@@ -160,8 +160,6 @@ void SystemInit(void) {
   RCC->CR &= ~RCC_CR_HSION;
   // wait until ths HSI is off
   while ((RCC->CR & RCC_CR_HSION) == RCC_CR_HSION);
-  // init the TRNG peripheral
-  rng_init();
   // set CP10 and CP11 to enable full access to the fpu coprocessor; ARMv7-M
   // Architecture Reference Manual section B3.2.20
   SCB->CPACR |= ((3U << 22) | (3U << 20));
@@ -252,9 +250,6 @@ __attribute((no_stack_protector)) void reset_handler(startup_args_t* args) {
   // Clear unused part of stack
   clear_unused_stack();
 
-  // Initialize random number generator
-  rng_init();
-
   // Clear all memory except stack.
   // Keep also bootargs in bootloader and boardloader.
   memregion_t region = MEMREGION_ALL_STARTUP_RAM;
@@ -265,16 +260,26 @@ __attribute((no_stack_protector)) void reset_handler(startup_args_t* args) {
 #endif
 
 #ifdef BOARDLOADER
-  memregion_fill(&region, rng_get());
+  // In boardloader we fill the memory twice (FIH)
+  memregion_fill(&region, 0xFFFFFFFF);
+  __COMPILER_BARRIER();  // FIH
 #endif
   memregion_fill(&region, 0);
 
   // Initialize .bss, .data, ...
   init_linker_sections();
 
+  // Initialize RNG after memory has been initialized.
+  // If the RNG fails, we continue anyway to be able to show RSOD
+  ts_t ignored = rng_init();
+  UNUSED(ignored);
+
   // Initialize stack protector guard value
   extern uint32_t __stack_chk_guard;
-  __stack_chk_guard = rng_get();
+  if (ts_error(rng_get_unchecked(&__stack_chk_guard))) {
+    // Use a fallback value
+    __stack_chk_guard = 0xDEADBEEF;
+  }
 
   // Now everything is perfectly initialized and we can do anything
   // in C code

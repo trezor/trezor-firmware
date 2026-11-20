@@ -79,4 +79,9 @@
 #define SYSLOG_optiga_transport_MAX_LOG_LEVEL SYSLOG_DEFAULT_LOG_LEVEL
 #endif
 
+// RNG module
+#ifndef SYSLOG_rng_MAX_LOG_LEVEL
+#define SYSLOG_rng_MAX_LOG_LEVEL SYSLOG_DEFAULT_LOG_LEVEL
+#endif
+
 // Add more module-specific max log level definitions here...

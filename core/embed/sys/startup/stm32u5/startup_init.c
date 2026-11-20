@@ -349,9 +349,6 @@ __attribute((no_stack_protector)) void reset_handler(startup_args_t* args) {
   clear_unused_stack();
 
 #ifdef SECURE_MODE
-  // Initialize random number generator
-  rng_init();
-
   // Clear all memory except stack.
   // Keep also bootargs in bootloader and boardloader.
   memregion_t region = MEMREGION_ALL_STARTUP_RAM;
@@ -362,7 +359,9 @@ __attribute((no_stack_protector)) void reset_handler(startup_args_t* args) {
 #endif
 
 #ifdef BOARDLOADER
-  memregion_fill(&region, rng_get());
+  // In boardloader we fill the memory twice (FIH)
+  memregion_fill(&region, 0xFFFFFFFF);
+  __COMPILER_BARRIER();  // FIH
 #endif
   memregion_fill(&region, 0);
 #endif  // SECURE_MODE
@@ -372,7 +371,20 @@ __attribute((no_stack_protector)) void reset_handler(startup_args_t* args) {
 
   // Initialize stack protector guard value
   extern uint32_t __stack_chk_guard;
+
+#ifdef SECURE_MODE
+  // Initialize RNG after memory has been initialized.
+  // If the RNG fails, we continue anyway to be able to show RSOD
+  ts_t ignored = rng_init();
+  UNUSED(ignored);
+
+  if (ts_error(rng_get_unchecked(&__stack_chk_guard))) {
+    // Use a fallback value
+    __stack_chk_guard = 0xDEADBEEF;
+  }
+#else
   __stack_chk_guard = rng_get();
+#endif
 
   // Now everything is perfectly initialized and we can do anything
   // in C code
