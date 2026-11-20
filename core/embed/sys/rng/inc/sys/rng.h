@@ -26,8 +26,22 @@
 /**
  * @brief Initializes the hardware random number generator.
  *
+ * @return ts_t TS_OK on success, error code otherwise.
  */
-void rng_init(void);
+ts_t __wur rng_init(void);
+
+/**
+ * @brief Generates a random 32-bit value using the hardware RNG.
+ *
+ * Stores the value in `*value`. Returns `TS_OK` on success or an error code
+ * on failure; it does not call `ensure()` when an error occurs.
+ *
+ * rng_flags are not set by this function.
+ *
+ * @param value Pointer to receive the generated value.
+ * @return `TS_OK` on success, or an error code on failure.
+ */
+ts_t __wur rng_get_unchecked(uint32_t* value);
 
 #endif
 
