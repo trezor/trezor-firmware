@@ -23,6 +23,7 @@ from trezorlib.cardano import (
     parse_optional_bytes,
 )
 from trezorlib.debuglink import DebugSession as Session
+from trezorlib.exceptions import TrezorFailure
 from trezorlib.messages import CardanoAddressType, CardanoDerivationType
 from trezorlib.tools import parse_path
 
@@ -83,6 +84,21 @@ def test_cardano_get_address(session: Session, chunkify: bool, parameters, resul
         chunkify=chunkify,
     )
     assert address == result["expected_address"]
+
+
+def test_cardano_get_address_network_id_overflow(session: Session):
+    # Network id 0x11 would turn the base address (type 0) into a mainnet
+    # address with a script payment part (type 1).
+    with pytest.raises(TrezorFailure, match="Invalid network id"):
+        get_address(
+            session,
+            address_parameters=create_address_parameters(
+                address_type=CardanoAddressType.BASE,
+                address_n=parse_path("m/1852h/1815h/0h/0/0"),
+                address_n_staking=parse_path("m/1852h/1815h/0h/2/0"),
+            ),
+            network_id=0x11,
+        )
 
 
 @parametrize_using_common_fixtures(
