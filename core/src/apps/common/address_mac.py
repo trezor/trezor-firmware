@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from apps.common.keychain import Keychain
     from apps.common.paths import Bip32Path
 
-_ADDRESS_MAC_KEY_PATH = [b"SLIP-0024", b"Address MAC key"]
+_ADDRESS_MAC_KEY_PATH = [b"SLIP-0024", b"Address MAC key", b"1"]
 
 
 def check_address_mac(
@@ -36,7 +36,7 @@ def get_address_mac(
 
     from .writers import write_bytes_unchecked, write_compact_size, write_uint32_le
 
-    # k = Key(m/"SLIP-0024"/"Address MAC key")
+    # k = Key(m/"SLIP-0024"/"Address MAC key"/"1")
     node = keychain.derive_slip21(_ADDRESS_MAC_KEY_PATH)
 
     # mac = HMAC-SHA256(key = k, msg = slip44 || address)
