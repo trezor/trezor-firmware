@@ -334,6 +334,27 @@ class FieldFormatter:
         raise InvalidFormatDefinition
 
 
+class PathOrConst:
+    """An ERC-7730 formatter param, given either as `<param>Path` (walked
+    from the calldata or the container) or as a constant `<param>`. Exactly
+    one of the two is set; an absent param is `None` instead of an instance."""
+
+    def __init__(self, path: Path | None = None, const: AnyValue = None) -> None:
+        if (path is None) == (const is None):
+            raise InvalidFormatDefinition
+        self.path = path
+        self.const = const
+
+    def resolve(self, path_walker: PathWalker) -> AnyValue:
+        if self.path is None:
+            return self.const
+        value = path_walker(self.path)
+        if value is None:
+            # a set param must not silently fall back to its default
+            raise InvalidFormatDefinition
+        return value
+
+
 class AddressNameFormatter(FieldFormatter):
     def __init__(self, lookup_address: bool = False) -> None:
         self.lookup_address = lookup_address
@@ -390,14 +411,12 @@ class AmountFormatter(FieldFormatter):
 class TokenAmountFormatter(FieldFormatter):
     def __init__(
         self,
-        token_path: Path | None = None,
-        const_token_address: bytes | None = None,
+        token: PathOrConst | None = None,
         native_currency_address: list[bytes] | None = None,
         threshold: int | None = None,
         threshold_message: str | None = None,
     ) -> None:
-        self.token_path = token_path
-        self.const_token_address = const_token_address
+        self.token = token
         self.native_currency_address = native_currency_address
         self.threshold = threshold
         self.threshold_message = threshold_message
@@ -419,19 +438,12 @@ class TokenAmountFormatter(FieldFormatter):
         if not isinstance(amount, int):
             raise InvalidFormatDefinition
 
-        token_address: AnyBytes | None
-        if self.const_token_address is not None:
-            # token given as a literal constant address
-            token_address = self.const_token_address
-        elif self.token_path is not None:
-            walked = path_walker(self.token_path)
-            if not isinstance(walked, bytes):
+        token_address: AnyBytes | None = None
+        if self.token is not None:
+            resolved = self.token.resolve(path_walker)
+            if not isinstance(resolved, bytes):
                 raise InvalidFormatDefinition
-            token_address = walked
-        else:
-            # The descriptor does not say which token this is. Per ERC-7730,
-            # show the raw value as an unknown token.
-            token_address = None
+            token_address = resolved
 
         token: EthereumTokenInfo | None
         if token_address is None:
@@ -920,6 +932,17 @@ class FieldDefinition:
                 steps.append((p.slice_start,))  # `token.[-20:]`
             return tuple(steps)
 
+        def param(
+            path: EthereumERC7730Path | None, const: AnyBytes | int | None
+        ) -> PathOrConst | None:
+            """`<param>Path` / `<param>` pair; None if neither is set. A bytes
+            constant is copied."""
+            if path is None and const is None:
+                return None
+            if const is not None and not isinstance(const, int):
+                const = bytes(const)
+            return PathOrConst(decode_path(path) if path is not None else None, const)
+
         path = decode_path(info.path)
         if isinstance(path, str) and (info.if_not_in or info.must_match):
             # Constant path = metadata stuff. No validation required.
@@ -934,12 +957,6 @@ class FieldDefinition:
             formatter = AmountFormatter
         elif fmt_type == FT.FORMATTER_TOKEN_AMOUNT:
             formatter_params = {}
-            if info.token_path is not None:
-                formatter_params["token_path"] = decode_path(info.token_path)
-            if info.const_token_address is not None:
-                formatter_params["const_token_address"] = bytes(
-                    info.const_token_address
-                )
             if info.threshold is not None:
                 formatter_params["threshold"] = int.from_bytes(info.threshold, "big")
             if info.threshold_message is not None:
@@ -948,7 +965,10 @@ class FieldDefinition:
                 formatter_params["native_currency_address"] = [
                     bytes(addr) for addr in info.native_currency_address
                 ]
-            formatter = TokenAmountFormatter(**formatter_params)
+            formatter = TokenAmountFormatter(
+                token=param(info.token_path, info.const_token_address),
+                **formatter_params,
+            )
         elif fmt_type == FT.FORMATTER_UNIT:
             formatter_params = {}
             if info.decimals is not None:
