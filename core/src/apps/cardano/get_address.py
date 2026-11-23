@@ -18,7 +18,11 @@ async def get_address(
     from apps.common.address_mac import get_address_mac
 
     from . import addresses
-    from .helpers.credential import Credential, should_show_credentials
+    from .helpers.credential import (
+        Credential,
+        is_standard_own_address,
+        should_show_credentials,
+    )
     from .helpers.paths import SLIP44_ID
     from .helpers.utils import validate_network_info
     from .layout import show_cardano_address, show_credentials
@@ -37,9 +41,13 @@ async def get_address(
             log.exception(__name__, e)
         raise wire.ProcessError("Deriving address failed")
 
-    mac = get_address_mac(
-        address, SLIP44_ID, address_parameters.address_n, slip21_keychain
-    )
+    # The MAC vouches for the address in payment requests, so it is issued only
+    # for an address that the wallet is known to fully control.
+    mac = None
+    if is_standard_own_address(address_parameters):
+        mac = get_address_mac(
+            address, SLIP44_ID, address_parameters.address_n, slip21_keychain
+        )
     if msg.show_display:
         # _display_address
         if should_show_credentials(address_parameters):
