@@ -330,13 +330,13 @@ class TestAddress(unittest.TestCase):
                 "Bitcoin",
                 [H_(44), H_(0), H_(0), 1, 0],
                 "1DyHzbQUoQEsLxJn6M7fMD8Xdt1XvNiwNE",
-                "158dd8df21894cc1cb01a33736a50884ecd6d5c2bcc2ffd2398f4d147d19c191",
+                "b495c70c73cd4604477a03ed117a3dd1623a30f955e0e3865bad13360fd6330d",
             ),
             (
                 "Testnet",
                 [H_(44), H_(0), H_(0), 1, 0],
                 "mm6kLYbGEL1tGe4ZA8xacfgRPdW1NLjCbZ",
-                "0b1048fcf82a0a08cffc87a8db2e2512e0d1379eb8d15c9adae8672ba2e00be0",
+                "746004a2d75193eab59d4895c2ea7b6cdb0ec78848e6c592b1f99a136778d8ab",
             ),
         )
         seed = bip39.seed(" ".join(["all"] * 12), "")

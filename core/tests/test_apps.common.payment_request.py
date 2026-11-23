@@ -118,7 +118,7 @@ def _get_request_with_coin_purchase_memo() -> PaymentRequest:
 
 def _get_sell_payment_request(include_nonce=b"DEBUG NONCE") -> PaymentRequest:
     text_memo = TextMemo(text="text memo text")
-    mac = "a7594205d318491c7335d460acfebadc3c862b803abfd5a0fcf7ea6082bff1dc"
+    mac = "0cfb588db0b8f01bbe401d414ce0287da042d609bdf3da422f0f072436aac24b"
     refund_memo = RefundMemo(address="ADDRESS", mac=bytes.fromhex(mac))
     debug_signature = (
         "20a71af90876caf75f987c432d7769311e04e0cf23afb31279acdf5563a0154a2"
@@ -136,8 +136,8 @@ def _get_sell_payment_request(include_nonce=b"DEBUG NONCE") -> PaymentRequest:
 
 
 def _get_coin_swap_request(include_nonce=b"DEBUG NONCE") -> PaymentRequest:
-    mac = "08f2e807b9932596dd15831958cb1172ae5bb3c8bc8c6476b089bc045ca4d8b8"
-    mac2 = "1394db3333b67a73b9abb6f5c9afe37c2a5f8fb92aa17baf9c696ec85d2523c1"
+    mac = "4ff30c8212cbb9d045e24e05029af024a9bc0922b912a5da45b2fa8498335739"
+    mac2 = "032d026b62a6231712a3d9ebcb9caa9df38f0d7e359a54c6782a6088172f94e5"
     debug_signature = (
         "20fbd1cb462cedc87de4d42206745fd41cd6618c5d7d24e10d3fd504ae5312658"
         "e4c26c0ee3666380476deff2ac3d1899e86a298d98e249302207ffd14e70a3030"
