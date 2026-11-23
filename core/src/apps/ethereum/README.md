@@ -123,8 +123,8 @@ array of the same length.
 **A subcall on another chain** (chain ID param differing from the current
 call's chain) has its display format looked up on its own chain, and its
 fields formatted with that chain's definitions. A `(Subcall) Network` row
-(or `Chain ID` if the network is unknown) names the chain, and unknown
-tokens are tagged with it. Formatters read the chain of the call they
+names the chain (`Unknown (<chain ID>)` if the network is unknown), and
+unknown tokens are tagged with it. Formatters read the chain of the call they
 display via the `@.chainId` container path, never `msg.chain_id` directly,
 so their `chainId` params and token lookups are relative to the subcall's
 chain.

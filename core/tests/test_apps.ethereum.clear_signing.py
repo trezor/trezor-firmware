@@ -32,6 +32,7 @@ if not utils.BITCOIN_ONLY:
         Atomic,
         BindingContext,
         CalldataFormatter,
+        ChainIdFormatter,
         ClearSigningFailed,
         ContainerPath,
         DateFormatter,
@@ -2269,7 +2270,8 @@ class TestEthereumClearSigning(unittest.TestCase):
         self.assertEqual(len(fields), 3)
         self.assertEqual(_row(fields[0]), ("Subcall to", self.CALLEE_STR))
         self.assertEqual(
-            _row(fields[1]), ("(Subcall) Chain ID", str(self.UNKNOWN_CHAIN_ID))
+            _row(fields[1]),
+            ("(Subcall) Network", f"Unknown ({self.UNKNOWN_CHAIN_ID})"),
         )
         self.assertEqual(_row(fields[2]), ("Wrapped call", blob.hex()))
 
@@ -3527,6 +3529,68 @@ class TestCrossChainToken(unittest.TestCase):
             )
             formatted = self._format(fmt, self.TOKEN).formatted_value
             self.assertEqual(formatted.lower(), "0x" + self.TOKEN.hex())
+
+    # --- chainId formatter ---
+
+    def test_chain_id_formatter_dispatch(self):
+        info = EthereumERC7730FieldInfo(
+            path=EthereumERC7730Path(path=[0]),
+            label="Destination chain",
+            formatter=FT.FORMATTER_CHAIN_ID,
+        )
+        fmt = FieldDefinition.from_proto(info).get_formatter()
+        self.assertIsInstance(fmt, ChainIdFormatter)
+
+        # the format takes no params
+        info.const_chain_id = self.POLYGON
+        with self.assertRaises(InvalidFormatDefinition):
+            FieldDefinition.from_proto(info)
+
+    def test_chain_id_formatter_current_chain(self):
+        # `@.chainId` is named from the transaction's definitions
+        result = self._format(ChainIdFormatter(), self.TX_CHAIN_ID)
+        self.assertEqual(result.formatted_value, "Fake network")
+        self.assertIsNone(result.token)
+        self.assertIsNone(result.token_address)
+        self.assertEqual(self.requests, [])
+
+    def test_chain_id_formatter_other_chain(self):
+        fmt = ChainIdFormatter()
+        msg = self._msg(supports_definition_request=True)
+
+        # built-in network: no request
+        formatted = self._format(fmt, self.POLYGON, msg).formatted_value
+        self.assertEqual(formatted, "Polygon")
+        self.assertEqual(self.requests, [])
+
+        # unknown network, not provided by the host: "Unknown (<chain ID>)"
+        with self._stub_request():
+            formatted = self._format(fmt, self.UNKNOWN_CHAIN_ID, msg).formatted_value
+        self.assertEqual(formatted, f"Unknown ({self.UNKNOWN_CHAIN_ID})")
+        self.assertEqual(self.requests, [(self.UNKNOWN_CHAIN_ID, b"", None)])
+
+        # unknown network, provided by the host
+        with self._stub_request(
+            network=make_eth_network(
+                chain_id=self.UNKNOWN_CHAIN_ID, symbol="FOO", name="Foo chain"
+            )
+        ):
+            formatted = self._format(fmt, self.UNKNOWN_CHAIN_ID, msg).formatted_value
+        self.assertEqual(formatted, "Foo chain")
+
+        # unknown network, host can't be asked
+        formatted = self._format(fmt, self.UNKNOWN_CHAIN_ID).formatted_value
+        self.assertEqual(formatted, f"Unknown ({self.UNKNOWN_CHAIN_ID})")
+
+    def test_chain_id_formatter_invalid(self):
+        fmt = ChainIdFormatter()
+        formatted = self._format(fmt, None).formatted_value
+        self.assertIsNone(formatted)
+
+        # only uint64 > 0 integers
+        for bad in (0, -1, 1 << 64, b"\x01", "1", True):
+            with self.assertRaises(InvalidFormatDefinition):
+                self._format(fmt, bad)
 
 
 if __name__ == "__main__":
