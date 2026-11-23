@@ -23,6 +23,7 @@ if TYPE_CHECKING:
         EthereumABIValueInfo,
         EthereumDisplayFormatInfo,
         EthereumERC7730FieldInfo,
+        EthereumNetworkInfo,
         EthereumTokenInfo,
     )
     from trezor.ui.layouts.properties import AboveThreshold
@@ -309,17 +310,65 @@ class FormattedValue:
         formatted_value: str | AboveThreshold | None,
         token: EthereumTokenInfo | None = None,
         token_address: AnyBytes | None = None,
+        other_chain: str | None = None,
     ) -> None:
         self.formatted_value = formatted_value
         # `UNKNOWN_TOKEN` if the token is not known. None for the native
         # currency, and when the value is not a token amount.
         self.token = token
+        # The address of the token, so only set when there is a token:
+        # `token is None` implies `token_address is None`.
+        assert token is not None or token_address is None
         self.token_address = token_address
+        self.other_chain = other_chain  # None = same chain as transaction
 
     def is_unknown_token(self) -> bool:
         from .tokens import UNKNOWN_TOKEN
 
         return self.token is UNKNOWN_TOKEN
+
+    def text(self) -> str | None:
+        """The value to display. An amount above the threshold is shown as
+        its message."""
+        from trezor.ui.layouts.properties import AboveThreshold
+
+        if isinstance(self.formatted_value, AboveThreshold):
+            return self.formatted_value.message
+        return self.formatted_value
+
+    def to_properties(
+        self, label: str, network: EthereumNetworkInfo
+    ) -> list[StrPropertyType]:
+        """The properties to confirm for this value, as the field `label`:
+        the value itself and the details that a token amount needs to be
+        safely confirmed, ie. the address of an unknown token and the chain of
+        a token on another chain (`network` is the transaction's)."""
+        properties: list[StrPropertyType] = [(label, self.text(), None)]
+
+        # TODO: This extra "unknown token" property can be moved to the menu, when this field is being displayed.
+        # That would need to call `confirm_properties` separately. Also a tiny design issue that the user is not prompted to know that they can know more info about this unknown token.
+        # The spec does ask (rightly so) to warn for unknown tokens. We can consider chaning the colour to yellow for whenever we have an unknown token.
+
+        # Unknown token, show its address
+        if self.is_unknown_token() and self.token_address is not None:
+            properties.append(
+                (
+                    f"{TR.words__address} ({TR.ethereum__unknown_token})",
+                    address_from_bytes(self.token_address, network),
+                    None,
+                )
+            )
+
+        # Token on another chain, show chain name (or id)
+        if self.other_chain is not None:
+            chain_label = TR.words__chain
+            if self.is_unknown_token():
+                chain_label = f"{chain_label} ({TR.ethereum__unknown_token})"
+            elif self.token is not None:
+                chain_label = f"{chain_label} ({self.token.symbol})"
+            properties.append((chain_label, self.other_chain, None))
+
+        return properties
 
 
 class FieldFormatter:
@@ -332,6 +381,13 @@ class FieldFormatter:
     ) -> FormattedValue:
         """Format a field using the current formatter."""
         raise InvalidFormatDefinition
+
+
+def _validate_chain_id(chain_id: AnyValue) -> int:
+    # EthereumDefinitionRequest.chain_id is a uint64
+    if not isinstance(chain_id, int) or not 0 < chain_id < 1 << 64:
+        raise InvalidFormatDefinition
+    return chain_id
 
 
 class PathOrConst:
@@ -353,6 +409,57 @@ class PathOrConst:
             # a set param must not silently fall back to its default
             raise InvalidFormatDefinition
         return value
+
+
+def _resolve_other_chain_id(
+    chain_id: PathOrConst | None, path_walker: PathWalker
+) -> int | None:
+    """Return the chain ID given by the `chainId` / `chainIdPath` params, or
+    None if they are absent or name the chain of the call being displayed
+    (`@.chainId`: the transaction's, or an embedded call's)."""
+    if chain_id is None:
+        return None
+    other = _validate_chain_id(chain_id.resolve(path_walker))
+    return (
+        None
+        if other == _validate_chain_id(path_walker(ContainerPath.ChainId))
+        else other
+    )
+
+
+async def _definitions_for_another_chain(
+    chain_id: int,
+    token_address: bytes | None,
+    supports_definition_request: bool | None,
+) -> Definitions:
+    """Definitions of another chain's network and, if `token_address` is given,
+    of the token at that address. `None` means only the network is needed."""
+
+    from .definitions import Definitions
+    from .networks import UNKNOWN_NETWORK
+    from .tokens import UNKNOWN_TOKEN
+
+    defs = Definitions.from_encoded(None, None, chain_id)
+    request_from_host = defs.network is UNKNOWN_NETWORK or (
+        token_address is not None and defs.get_token(token_address) is UNKNOWN_TOKEN
+    )
+    if request_from_host and supports_definition_request:
+        # `token_address` is a required field of the request, so send an empty
+        # one when only the network is needed
+        received, _ = await request_definitions(chain_id, token_address or b"", None)
+        if received is not None:
+            defs = received
+    return defs
+
+
+def _chain_label(network: EthereumNetworkInfo, chain_id: int) -> str:
+    """Name the chain: the network's name if it is known, otherwise
+    "Unknown (<chain_id>)"."""
+    from .networks import UNKNOWN_NETWORK
+
+    if network is UNKNOWN_NETWORK:
+        return f"{TR.words__unknown} ({chain_id})"
+    return network.name
 
 
 class AddressNameFormatter(FieldFormatter):
@@ -415,11 +522,13 @@ class TokenAmountFormatter(FieldFormatter):
         native_currency_address: list[bytes] | None = None,
         threshold: int | None = None,
         threshold_message: str | None = None,
+        chain_id: PathOrConst | None = None,
     ) -> None:
         self.token = token
         self.native_currency_address = native_currency_address
         self.threshold = threshold
         self.threshold_message = threshold_message
+        self.chain_id = chain_id
 
     async def format(
         self,
@@ -445,17 +554,45 @@ class TokenAmountFormatter(FieldFormatter):
                 raise InvalidFormatDefinition
             token_address = resolved
 
+        other_chain_id = _resolve_other_chain_id(self.chain_id, path_walker)
+        token_defs = defs
+
         token: EthereumTokenInfo | None
         if token_address is None:
             token = UNKNOWN_TOKEN
+            if other_chain_id is not None:
+                # only the network is needed, to name the chain
+                token_defs = await _definitions_for_another_chain(
+                    chain_id=other_chain_id,
+                    token_address=None,
+                    supports_definition_request=msg.supports_definition_request,
+                )
         elif (
-            # Addresses the descriptor declares as the native currency.
-            # Typically zero's (0x000..), or ERC-7528 (0xeeee..) address.
+            # NATIVE CURRENCY CASE
             self.native_currency_address is not None
             and token_address in self.native_currency_address
         ):
             token = None
+            if other_chain_id is not None:
+                from .networks import UNKNOWN_NETWORK
+
+                # the other chain's native currency
+                token_defs = await _definitions_for_another_chain(
+                    chain_id=other_chain_id,
+                    token_address=None,
+                    supports_definition_request=msg.supports_definition_request,
+                )
+                if token_defs.network is UNKNOWN_NETWORK:
+                    # its symbol is unknown: show the raw value instead
+                    token = UNKNOWN_TOKEN
             token_address = None
+        elif other_chain_id is not None:
+            token_defs = await _definitions_for_another_chain(
+                chain_id=other_chain_id,
+                token_address=token_address,
+                supports_definition_request=msg.supports_definition_request,
+            )
+            token = token_defs.get_token(token_address)
         else:
             token = defs.get_token(token_address)
             if token is UNKNOWN_TOKEN:
@@ -469,8 +606,17 @@ class TokenAmountFormatter(FieldFormatter):
         if self.threshold is not None and amount >= self.threshold:
             formatted = AboveThreshold(self.threshold_message or TR.words__unlimited)
         else:
-            formatted = format_ethereum_amount(amount, token, defs.network)
-        return FormattedValue(formatted, token=token, token_address=token_address)
+            formatted = format_ethereum_amount(amount, token, token_defs.network)
+        return FormattedValue(
+            formatted,
+            token=token,
+            token_address=token_address,
+            other_chain=(
+                _chain_label(token_defs.network, other_chain_id)
+                if other_chain_id is not None
+                else None
+            ),
+        )
 
 
 class UnitFormatter(FieldFormatter):
@@ -660,8 +806,6 @@ async def _format_field_value(
     if not isinstance(value, list):
         return await formatter.format(value, msg, defs, path_walker)
 
-    from trezor.ui.layouts.properties import AboveThreshold
-
     lines: list[str] = []
     # The same formatter instance is reused for every element, so a
     # `tokenAmount`'s single `token_path` resolves to the same token on each
@@ -670,13 +814,11 @@ async def _format_field_value(
     result = FormattedValue(None)
     for element in value:
         result = await formatter.format(element, msg, defs, path_walker)
-        formatted_value = result.formatted_value
-        if isinstance(formatted_value, AboveThreshold):
-            formatted_value = formatted_value.message
-        if formatted_value is None:
+        line = result.text()
+        if line is None:
             # Raise if any member returns None.
             raise InvalidFormatDefinition
-        lines.append(formatted_value)
+        lines.append(line)
     result.formatted_value = "\n".join(lines)
     return result
 
@@ -884,7 +1026,7 @@ class ContainerPath:
     From = 1
     Value = 2
     To = 3
-    ChainId = 4  # TODO
+    ChainId = 4
 
 
 class FieldDefinition:
@@ -950,7 +1092,19 @@ class FieldDefinition:
             # https://github.com/trezor/definitions/pull/156
             raise InvalidFormatDefinition
 
+        chain_id = param(info.chain_id_path, info.const_chain_id)
+
         fmt_type = info.formatter
+        if chain_id is not None and (
+            fmt_type
+            not in (
+                FT.FORMATTER_TOKEN_AMOUNT,
+                # TODO: uses tx.chain_id for now
+                FT.FORMATTER_CALLDATA,
+            )
+        ):
+            raise InvalidFormatDefinition
+
         if fmt_type == FT.FORMATTER_ADDRESS_NAME:
             formatter = AddressNameFormatter(info.lookup_address)
         elif fmt_type == FT.FORMATTER_AMOUNT:
@@ -967,6 +1121,7 @@ class FieldDefinition:
                 ]
             formatter = TokenAmountFormatter(
                 token=param(info.token_path, info.const_token_address),
+                chain_id=chain_id,
                 **formatter_params,
             )
         elif fmt_type == FT.FORMATTER_UNIT:
@@ -1090,7 +1245,9 @@ class DisplayFormat:
                 # a literal constant value, not walked from calldata
                 return path
             if isinstance(path, int):  # ContainerPath
-                # standard container paths like @.from, @.value...
+                # standard container (transaction) paths like @.from, @.value...
+                if path == ContainerPath.ChainId:
+                    return msg.chain_id
                 if path == ContainerPath.To:
                     # `@.to` means "the contract this call goes to". For the
                     # outer transaction that is `msg.to`. When parsing a
@@ -1638,8 +1795,6 @@ async def _handle_generic_ui(
     defs: Definitions,
     maximum_fee: str,
 ) -> None:
-    from trezor.ui.layouts.properties import AboveThreshold
-
     from .helpers import bytes_from_address
     from .layout import require_confirm_clear_signing
     from .networks import UNKNOWN_NETWORK
@@ -1650,22 +1805,10 @@ async def _handle_generic_ui(
 
     _, fields = await display_format.parse_calldata(calldata, msg, defs)
 
-    properties_to_confirm = []
+    properties_to_confirm: list[StrPropertyType] = []
 
     for label, value in fields:
-        formatted_value = value.formatted_value
-        if isinstance(formatted_value, AboveThreshold):
-            formatted_value = formatted_value.message
-        properties_to_confirm.append((label, formatted_value, None))
-        # a tokenless amount has no contract address to show
-        if value.is_unknown_token() and value.token_address is not None:
-            properties_to_confirm.append(
-                (
-                    f"{TR.words__address} ({TR.ethereum__unknown_token})",
-                    address_from_bytes(value.token_address, defs.network),
-                    None,
-                )
-            )
+        properties_to_confirm.extend(value.to_properties(label, defs.network))
 
     contract_name = (
         (
