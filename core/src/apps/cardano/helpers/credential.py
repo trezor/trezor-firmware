@@ -218,6 +218,30 @@ def should_show_credentials(
     )
 
 
+def is_standard_own_address(
+    address_parameters: messages.CardanoAddressParametersType,
+) -> bool:
+    """
+    Whether every part of the address is a key of this wallet on a standard path.
+
+    A negative answer does not mean that the address belongs to someone else. The
+    wallet's own address is refused too if it uses an unusual path or a staking
+    part that cannot be checked, such as a pointer.
+    """
+    if not SCHEMA_PAYMENT.match(address_parameters.address_n):
+        return False
+
+    if address_parameters.address_type == CardanoAddressType.BASE:
+        return _do_base_address_credentials_match(
+            address_parameters.address_n, address_parameters.address_n_staking
+        )
+
+    return address_parameters.address_type in (
+        CardanoAddressType.ENTERPRISE,
+        CardanoAddressType.BYRON,
+    )
+
+
 def _do_base_address_credentials_match(
     address_n: list[int],
     address_n_staking: list[int],
