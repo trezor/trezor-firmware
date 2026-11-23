@@ -102,13 +102,18 @@ def validate_stake_credential(
 
 def validate_network_info(network_id: int, protocol_magic: int) -> None:
     """
-    We are only concerned about checking that both network_id and protocol_magic
-    belong to the mainnet or that both belong to a testnet. We don't need to check for
-    consistency between various testnets (at least for now).
+    We check that network_id fits into the address header and that both network_id
+    and protocol_magic belong to the mainnet or that both belong to a testnet. We
+    don't need to check for consistency between various testnets (at least for now).
     """
     from trezor import wire
 
     from . import network_ids, protocol_magics
+
+    # The network id takes up only the lower four bits of the address header.
+    # A larger value would overflow into the address type.
+    if network_id > 0x0F:
+        raise wire.ProcessError("Invalid network id")
 
     is_mainnet_network_id = network_ids.is_mainnet(network_id)
     is_mainnet_protocol_magic = protocol_magics.is_mainnet(protocol_magic)
