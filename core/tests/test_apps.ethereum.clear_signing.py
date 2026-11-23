@@ -33,6 +33,7 @@ if not utils.BITCOIN_ONLY:
         DisplayFormat,
         DurationFormatter,
         DynamicLeaf,
+        EmbeddedContainer,
         EnumFormatter,
         FieldDefinition,
         InvalidFormatDefinition,
@@ -1622,7 +1623,7 @@ class TestEthereumClearSigning(unittest.TestCase):
         returns only that expansion's rows - i.e. exactly what the subcall
         contributes to the confirm screen."""
         display_format = self._outer_format(
-            formatter or CalldataFormatter(callee_path=(0,))
+            formatter or CalldataFormatter(callee=PathOrConst((0,)))
         )
         _, fields = await_result(
             display_format.parse_calldata(
@@ -1654,8 +1655,8 @@ class TestEthereumClearSigning(unittest.TestCase):
         )
         fmt = FieldDefinition.from_proto(info).get_formatter()
         self.assertIsInstance(fmt, CalldataFormatter)
-        self.assertEqual(fmt.callee_path, (0,))
-        self.assertEqual(fmt.selector, self.TRANSFER_SIG)
+        self.assertEqual(fmt.callee.path, (0,))
+        self.assertEqual(fmt.selector.const, self.TRANSFER_SIG)
 
         # callee_path is mandatory
         info = EthereumERC7730FieldInfo(
@@ -1683,7 +1684,7 @@ class TestEthereumClearSigning(unittest.TestCase):
         # inner token must resolve via the *callee* (`@.to` override), not the
         # outer transaction's `to`.
         blob = self._transfer_blob()
-        display_format = self._outer_format(CalldataFormatter(callee_path=(0,)))
+        display_format = self._outer_format(CalldataFormatter(callee=PathOrConst((0,))))
         defs = self._defs()
 
         _, fields = await_result(
@@ -1712,7 +1713,10 @@ class TestEthereumClearSigning(unittest.TestCase):
         # An explicit selector means the blob is args-only (per ERC-7730).
         blob = self._transfer_blob()[4:]  # strip the selector
         fields = self._expand(
-            blob, CalldataFormatter(callee_path=(0,), selector=self.TRANSFER_SIG)
+            blob,
+            CalldataFormatter(
+                callee=PathOrConst((0,)), selector=PathOrConst(const=self.TRANSFER_SIG)
+            ),
         )
 
         self.assertEqual(len(fields), 4)
@@ -1800,7 +1804,9 @@ class TestEthereumClearSigning(unittest.TestCase):
                 DynamicLeaf(parse_bytes),  # data
             ],
             field_definitions=[
-                FieldDefinition((1,), "Inner call", CalldataFormatter(callee_path=(0,)))
+                FieldDefinition(
+                    (1,), "Inner call", CalldataFormatter(callee=PathOrConst((0,)))
+                )
             ],
         )
         middle_blob = b"\x12\x34\x56\x78" + self._outer_calldata(
@@ -1847,7 +1853,8 @@ class TestEthereumClearSigning(unittest.TestCase):
             {(0,): blob, (1,): [self.CALLEE]},
         ]
         for values in cases:
-            fmt = CalldataFormatter(callee_path=(1,))
+            values[ContainerPath.ChainId] = 1
+            fmt = CalldataFormatter(callee=PathOrConst((1,)))
             fd = FieldDefinition((0,), "Wrapped call", fmt)
             with self.assertRaises(InvalidFormatDefinition):
                 await_result(
@@ -1868,23 +1875,19 @@ class TestEthereumClearSigning(unittest.TestCase):
                 field_definitions=[FieldDefinition(path, "Field", RawFormatter)],
             )
 
-        override = self.CALLEE
+        container = EmbeddedContainer(to=self.CALLEE, chain_id=1)
         _, fields = await_result(
             format_for(ContainerPath.To).parse_calldata(
-                memoryview(b""),
-                self._msg(),
-                self._defs(),
-                nested=True,
-                override_callee=override,
+                memoryview(b""), self._msg(), self._defs(), container
             )
         )
-        self.assertEqual(fields[0][1].formatted_value, override.hex())
+        self.assertEqual(fields[0][1].formatted_value, self.CALLEE.hex())
 
         for path in (ContainerPath.From, ContainerPath.Value):
             with self.assertRaises(InvalidFormatDefinition):
                 await_result(
                     format_for(path).parse_calldata(
-                        memoryview(b""), self._msg(), self._defs(), nested=True
+                        memoryview(b""), self._msg(), self._defs(), container
                     )
                 )
 
@@ -1977,7 +1980,7 @@ class TestEthereumClearSigning(unittest.TestCase):
             parameter_definitions=[callee_param, Array(DynamicLeaf(parse_bytes))],
             field_definitions=[
                 FieldDefinition(
-                    (1,), "Wrapped call", CalldataFormatter(callee_path=(0,))
+                    (1,), "Wrapped call", CalldataFormatter(callee=PathOrConst((0,)))
                 )
             ],
         )
@@ -2828,7 +2831,7 @@ class TestCrossChainToken(unittest.TestCase):
         with self.assertRaises(InvalidFormatDefinition):
             FieldDefinition.from_proto(info)
 
-        # calldata: accepted (not used yet), the definition is kept
+        # calldata: the chain of the embedded call
         info = EthereumERC7730FieldInfo(
             path=EthereumERC7730Path(path=[1]),
             label="Wrapped call",
@@ -2838,6 +2841,7 @@ class TestCrossChainToken(unittest.TestCase):
         )
         fmt = FieldDefinition.from_proto(info).get_formatter()
         self.assertIsInstance(fmt, CalldataFormatter)
+        self.assertEqual(fmt.chain_id.const, self.POLYGON)
 
     # --- tokenAmount ---
 
