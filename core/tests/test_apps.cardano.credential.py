@@ -8,7 +8,7 @@ if not utils.BITCOIN_ONLY:
         CardanoBlockchainPointerType,
     )
 
-    from apps.cardano.helpers.credential import Credential
+    from apps.cardano.helpers.credential import Credential, is_standard_own_address
     from apps.common.paths import HARDENED
 
     CERTIFICATE_POINTER = CardanoBlockchainPointerType(
@@ -323,6 +323,77 @@ class TestCardanoCredential(unittest.TestCase):
             stake_credential = Credential.stake_credential(address_parameters)
             self.assertEqual(_get_flags(payment_credential), expected_payment_flags)
             self.assertEqual(_get_flags(stake_credential), expected_stake_flags)
+
+    def test_is_standard_own_address(self):
+        CAT = CardanoAddressType
+        Parameters = CardanoAddressParametersType
+        payment_path = [1852 | HARDENED, 1815 | HARDENED, 0 | HARDENED, 0, 0]
+        staking_path = [1852 | HARDENED, 1815 | HARDENED, 0 | HARDENED, 2, 0]
+        script_hash = bytes(28)
+
+        standard_own = (
+            Parameters(
+                address_type=CAT.BASE,
+                address_n=payment_path,
+                address_n_staking=staking_path,
+            ),
+            Parameters(address_type=CAT.ENTERPRISE, address_n=payment_path),
+            Parameters(
+                address_type=CAT.BYRON,
+                address_n=[44 | HARDENED, 1815 | HARDENED, 0 | HARDENED, 0, 0],
+            ),
+        )
+        not_standard_own = (
+            # payment part is a script
+            Parameters(
+                address_type=CAT.BASE_SCRIPT_KEY,
+                script_payment_hash=script_hash,
+                address_n_staking=staking_path,
+            ),
+            Parameters(
+                address_type=CAT.ENTERPRISE_SCRIPT, script_payment_hash=script_hash
+            ),
+            # staking part is not a key of the wallet
+            Parameters(
+                address_type=CAT.BASE,
+                address_n=payment_path,
+                staking_key_hash=bytes(28),
+            ),
+            Parameters(
+                address_type=CAT.BASE_KEY_SCRIPT,
+                address_n=payment_path,
+                script_staking_hash=script_hash,
+            ),
+            Parameters(
+                address_type=CAT.POINTER,
+                address_n=payment_path,
+                certificate_pointer=CERTIFICATE_POINTER,
+            ),
+            # staking key of another account
+            Parameters(
+                address_type=CAT.BASE,
+                address_n=payment_path,
+                address_n_staking=[
+                    1852 | HARDENED,
+                    1815 | HARDENED,
+                    1 | HARDENED,
+                    2,
+                    0,
+                ],
+            ),
+            # unusual payment path
+            Parameters(
+                address_type=CAT.ENTERPRISE,
+                address_n=[1852 | HARDENED, 1815 | HARDENED, 101 | HARDENED, 0, 0],
+            ),
+            # not a payment address
+            Parameters(address_type=CAT.REWARD, address_n_staking=staking_path),
+        )
+
+        for address_parameters in standard_own:
+            self.assertTrue(is_standard_own_address(address_parameters))
+        for address_parameters in not_standard_own:
+            self.assertFalse(is_standard_own_address(address_parameters))
 
 
 if __name__ == "__main__":
