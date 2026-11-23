@@ -1,8 +1,8 @@
 {
   "current": {
-    "merkle_root": "40a456325dd231f7c8425452eb5a904384dddcd3c3da5139b06af1a90783f0bc",
-    "datetime": "2026-11-27T15:29:01.570985+00:00",
-    "commit": "0174cac467739cee7f0894836804c6e44d4998aa"
+    "merkle_root": "c3fed3cee33ba719eb9ecdacd713f1e0823ec83791a5bbda9fe74fd40d7cf6d6",
+    "datetime": "2026-12-01T12:40:08.662619+00:00",
+    "commit": "6f412c8cfca418d2e8a2d4a2f81cb4ee2df683ae"
   },
   "history": [
     {
