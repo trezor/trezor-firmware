@@ -454,7 +454,7 @@ async def _definitions_for_another_chain(
 
 def _chain_label(network: EthereumNetworkInfo, chain_id: int) -> str:
     """Name the chain: the network's name if it is known, otherwise
-    "Unknown (<chain_id>)"."""
+    "Unknown (<chain_id>)"""
     from .networks import UNKNOWN_NETWORK
 
     if network is UNKNOWN_NETWORK:
@@ -757,6 +757,31 @@ class DurationFormatter(FieldFormatter):
             hours, minutes = divmod(minutes, 60)
             return FormattedValue(f"{hours:02d}:{minutes:02d}:{seconds:02d}")
         raise InvalidFormatDefinition
+
+
+class ChainIdFormatter(FieldFormatter):
+    async def format(
+        self,
+        value: AnyValue,
+        msg: MsgInSignTx,
+        defs: Definitions,
+        path_walker: PathWalker,
+    ) -> FormattedValue:
+        if value is None:
+            return FormattedValue(None)
+        # only (u)int values; rejects bytes slices, bools, 0, > uint64
+        chain_id = _validate_chain_id(value)
+        if chain_id == _validate_chain_id(path_walker(ContainerPath.ChainId)):
+            network = defs.network
+        else:
+            network = (
+                await _definitions_for_another_chain(
+                    chain_id=chain_id,
+                    token_address=None,
+                    supports_definition_request=msg.supports_definition_request,
+                )
+            ).network
+        return FormattedValue(_chain_label(network, chain_id))
 
 
 class CalldataFormatter(RawFormatter):
@@ -1240,6 +1265,8 @@ class FieldDefinition:
             formatter = DateFormatter
         elif fmt_type == FT.FORMATTER_DURATION:
             formatter = DurationFormatter
+        elif fmt_type == FT.FORMATTER_CHAIN_ID:
+            formatter = ChainIdFormatter
         elif fmt_type == FT.FORMATTER_CALLDATA:
             callee = param(info.callee_path, info.const_callee, _ADDRESS_BYTES)
             if callee is None:
@@ -1644,8 +1671,6 @@ async def _expand_one_subcall(
     intent / callee row.
     `index` is the subcall's 1-based position when it comes from an array of
     subcalls, reflected in the label prefix: "(Subcall #<index>)"."""
-    from .networks import UNKNOWN_NETWORK
-
     callee = container.to
     chain_id = container.chain_id
     other_chain = chain_id != current_chain_id
@@ -1674,11 +1699,12 @@ async def _expand_one_subcall(
     def chain_rows() -> list[RenderedField]:
         if not other_chain:
             return []
-        if inner_defs.network is UNKNOWN_NETWORK:
-            row = (TR.ethereum__approve_chain_id, str(chain_id))
-        else:
-            row = (TR.words__network, inner_defs.network.name)
-        return [(f"({subcall}) {row[0]}", FormattedValue(row[1]))]
+        return [
+            (
+                f"({subcall}) {TR.words__network}",
+                FormattedValue(_chain_label(inner_defs.network, chain_id)),
+            )
+        ]
 
     async def raw_rows() -> list[RenderedField]:
         """No subparsing. Show the callee and the raw hex blob."""
