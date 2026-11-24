@@ -1,6 +1,8 @@
 use core::cell::RefCell;
 
 use crypto::noise_xxpsk3::NoiseXXpsk3Ctx;
+#[cfg(feature = "haptic")]
+use io::haptic::HapticEffect;
 
 use super::*;
 use crate::micropython::buffer::{get_buffer, Bytes, StrBuffer};
@@ -363,6 +365,15 @@ pub static mp_module_trezornfc: Module = obj_module! {
 
     /// PIN_UNLOCKED: int
     Qstr::MP_QSTR_PIN_UNLOCKED => Obj::small_int(Instruction::PinUnlocked.code()),
+
+    // These should really go into haptic's micropython binding, if it had one.
+    /// HAPTIC_FOUND: int
+    #[cfg(feature = "haptic")]
+    Qstr::MP_QSTR_HAPTIC_FOUND => Obj::small_int(HapticEffect::NfcFound as u16),
+
+    /// HAPTIC_SUCCESS: int
+    #[cfg(feature = "haptic")]
+    Qstr::MP_QSTR_HAPTIC_SUCCESS => Obj::small_int(HapticEffect::NfcSuccess as u16),
 };
 
 #[cfg(feature = "emulator")]

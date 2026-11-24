@@ -7,6 +7,8 @@ pub enum HapticEffect {
     ButtonPress = ffi::haptic_effect_t_HAPTIC_BUTTON_PRESS as _,
     HoldToConfirm = ffi::haptic_effect_t_HAPTIC_HOLD_TO_CONFIRM as _,
     BootloaderEntry = ffi::haptic_effect_t_HAPTIC_BOOTLOADER_ENTRY as _,
+    NfcFound = ffi::haptic_effect_t_HAPTIC_NFC_FOUND as _,
+    NfcSuccess = ffi::haptic_effect_t_HAPTIC_NFC_SUCCESS as _,
 }
 
 pub fn play(effect: HapticEffect) -> Result<(), Error> {

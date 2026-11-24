@@ -176,6 +176,7 @@ cleanup:
 
 // DRV2624 custom waveform definition
 typedef struct {
+  // 7-bit signed amplitudes: 1..63 drive, 0 and 64..127 (negative) brake
   uint8_t sequence[DRV2624_LIB_MAX_SEQ_LEN];
   uint8_t time[DRV2624_LIB_MAX_SEQ_LEN];
   uint8_t length;
@@ -195,6 +196,26 @@ drv2624_waveform_t sharp_btn_click_effect = {
     .sequence = {45, 63, 55, 120, 15, 100, 8, 90, 3, 0, 0, 0, 0, 0, 0},
     .time = {3, 2, 3, 1, 4, 2, 5, 3, 8, 0, 0, 0, 0, 0, 0},
     .length = 9,
+    .repeat = 0,
+    .linear_ramp = false,
+    .short_timing = true,
+};
+
+// NFC correct tag found: 20ms @ 40 %
+drv2624_waveform_t nfc_found_effect = {
+    .sequence = {25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    .time = {20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    .length = 1,
+    .repeat = 0,
+    .linear_ramp = false,
+    .short_timing = true,
+};
+
+// NFC writing finished: 40ms @ 50 %, 80ms pause, 40ms @ 70 %
+drv2624_waveform_t nfc_done_effect = {
+    .sequence = {32, 0, 44, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    .time = {40, 80, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    .length = 3,
     .repeat = 0,
     .linear_ramp = false,
     .short_timing = true,
@@ -310,6 +331,9 @@ static ts_t drv2624_waveform_configuration(void) {
 
   TSH_CHECK_OK(
       drv2624_register_waveform(wave_list, &sharp_btn_click_effect));  // ID:1
+  TSH_CHECK_OK(
+      drv2624_register_waveform(wave_list, &nfc_found_effect));          // ID:2
+  TSH_CHECK_OK(drv2624_register_waveform(wave_list, &nfc_done_effect));  // ID:3
 
   /** Add more waveforms here ..  */
   // TSH_CHECK_OK(drv2624_register_waveform(wave_list, &waveform2));
@@ -681,6 +705,17 @@ ts_t haptic_play(haptic_effect_t effect) {
       status =
           drv262x_play_rtp(POWER_ON_EFFECT_AMPLITUDE, POWER_ON_EFFECT_DURATION);
       TSH_CHECK_OK(status);
+      break;
+#if defined(HAPTIC_CHIP_DRV2624)
+    case HAPTIC_NFC_FOUND:
+      status = drv2624_play_waveform(2);
+      TSH_CHECK_OK(status);
+      break;
+    case HAPTIC_NFC_SUCCESS:
+      status = drv2624_play_waveform(3);
+      TSH_CHECK_OK(status);
+      break;
+#endif
     default:
       break;
   }
