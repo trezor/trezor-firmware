@@ -201,7 +201,7 @@ message EthereumERC7730Path {
         // exactly one kind per step
         optional uint32 field = 1;  // tuple member or top-level parameter
         optional sint32 index = 2;  // array element, negative = from the end
-        optional bool each = 3;     // `.[]`
+        optional bool each = 3;     // `.[]`. decodes to `None` as a sentinel
         optional sint32 slice_start = 4;
         optional sint32 slice_end = 5;
     }
