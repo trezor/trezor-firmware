@@ -261,7 +261,7 @@ static ts_t drv2624_load_ram(drv2624_waveform_list_t *wave_list) {
                         (addr_pointer) & 0xFF);  // Start address lower byte
     TSH_CHECK_OK(status);
     status = drv262x_set_reg(drv->i2c_bus, DRV2624_RAM_DATA,
-                             ((wav->length * 2) & 0x3F) | (wav->repeat << 6));
+                             ((wav->length * 2) & 0x1F) | (wav->repeat << 5));
     TSH_CHECK_OK(status);
 
     addr_pointer += wav->length * 2;
