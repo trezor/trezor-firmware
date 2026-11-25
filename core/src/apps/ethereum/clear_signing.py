@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     ListValue = list[TupleValue]
     AnyValue = Value | TupleValue | list["AnyValue"]
 
+    # A field or index (int), a slice (tuple), or `.[]` (None).
     PathStep = int | tuple[int] | tuple[int, int] | None
     # A data path (tuple of steps), a container path (int enum), or a literal
     # constant value (str, resolved by the parser — not walked from calldata).
@@ -944,6 +945,24 @@ class EnumFormatter(FieldFormatter):
         return FormattedValue(formatted)
 
 
+def _element_walker(path_walker: PathWalker, index: int, count: int) -> PathWalker:
+    """Path walker for element `index` of a `count`-long array field.
+
+    A `.[]` path (eg. `tokenPath: tokens.[]` next to `amounts.[]`) yields its
+    own element at `index`, and its array must also be `count` long. Any other
+    path is shared by all elements."""
+
+    def walk(path: Path) -> AnyValue:
+        value = path_walker(path)
+        if not (isinstance(path, tuple) and None in path):
+            return value
+        if not isinstance(value, list) or len(value) != count:
+            raise InvalidFormatDefinition
+        return value[index]
+
+    return walk
+
+
 async def _format_field_value(
     formatter: FieldFormatter,
     value: AnyValue,
@@ -960,25 +979,25 @@ async def _format_field_value(
     at an array (amount, address, raw, ...). A non-list value is formatted
     directly.
 
+    No token is returned for an array: an unknown token is flagged only by its
+    raw "Wei UNKN" amount line, without the address and chain rows that
+    `_handle_generic_ui` adds for a single value.
+
     Only flat arrays of formattable leaves are handled."""
     if not isinstance(value, list):
         return await formatter.format(value, msg, defs, path_walker)
 
     lines: list[str] = []
-    # The same formatter instance is reused for every element, so a
-    # `tokenAmount`'s single `token_path` resolves to the same token on each
-    # iteration: the token is shared across the array, so the last element's
-    # result stands for all of them.
-    result = FormattedValue(None)
-    for element in value:
-        result = await formatter.format(element, msg, defs, path_walker)
+    for i, element in enumerate(value):
+        result = await formatter.format(
+            element, msg, defs, _element_walker(path_walker, i, len(value))
+        )
         line = result.text()
         if line is None:
             # Raise if any member returns None.
             raise InvalidFormatDefinition
         lines.append(line)
-    result.formatted_value = "\n".join(lines)
-    return result
+    return FormattedValue("\n".join(lines))
 
 
 # https://eips.ethereum.org/EIPS/eip-7730#context-section
@@ -1232,7 +1251,9 @@ class FieldDefinition:
                 steps = []
                 each_step_count = 0
                 for s in p.steps:
-                    if steps and isinstance(steps[-1], tuple):      # tuple = slice. see below.
+                    if steps and isinstance(
+                        steps[-1], tuple
+                    ):  # tuple = slice. see below.
                         raise InvalidFormatDefinition  # a slice must be last
                     if s.slice_end is not None:
                         # `data.[0:20]` or `takerTraits.[:1]` (start defaults to 0)
@@ -1508,7 +1529,7 @@ class DisplayFormat:
                 elif path == ContainerPath.Value:
                     return int.from_bytes(msg.value, "big")
                 else:
-                    raise InvalidFormatDefinition  # TODO
+                    raise InvalidFormatDefinition
             else:
                 if len(path) == 0:
                     # can't get anywhere by walking an inexisting path!
