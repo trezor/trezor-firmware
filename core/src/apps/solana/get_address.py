@@ -28,15 +28,26 @@ async def get_address(
 
     from .get_public_key import derive_public_key
 
-    public_key = derive_public_key(keychain, msg.address_n)
+    address_n = msg.address_n  # local_cache_attribute
+
+    if msg.show_display:
+        # skip soft-validation for silent calls
+        await paths.validate_path(keychain, address_n)
+
+    public_key = derive_public_key(keychain, address_n)
     address = base58.encode(public_key)
-    mac = get_address_mac(address, SLIP44_ID, msg.address_n, keychain)
+
+    # Attach a MAC only if the path is standard or if the user explicitly
+    # confirms a non-standard path.
+    mac: bytes | None = None
+    if msg.show_display or keychain.is_in_keychain(address_n):
+        mac = get_address_mac(address, SLIP44_ID, address_n, keychain)
 
     if msg.show_display:
         await show_address(
             address,
             subtitle=TR.address__coin_address_template.format("SOL"),
-            path=paths.address_n_to_str(msg.address_n),
+            path=paths.address_n_to_str(address_n),
             chunkify=bool(msg.chunkify),
         )
 

@@ -16,10 +16,11 @@
 
 import pytest
 
-from trezorlib import btc, messages, misc
+from trezorlib import btc, device, messages, misc
 from trezorlib.debuglink import DebugSession as Session
 from trezorlib.debuglink import LayoutContent, LayoutType
 from trezorlib.exceptions import TrezorFailure
+from trezorlib.messages import SafetyCheckLevel
 from trezorlib.solana import get_authenticated_address, sign_tx
 from trezorlib.testing import translations as TR
 from trezorlib.tools import b58decode, parse_path
@@ -223,6 +224,63 @@ def test_solana_sign_tx_skip_details(session: Session, show_details: bool):
         "90093762546ad274def9b20ca6c441564193f2c7213cac704aefc6b7d65ebb31"
         "5415fa7528728279a6688e2c99aa572d5af17b21a15a1d06b94e03df4ce53205"
     )
+
+
+def test_solana_sign_tx_unknown_path(session: Session):
+    UNKNOWN_PATH = parse_path("m/44h/501h/1000h/0h")
+    # an unknown instruction
+    serialized_tx = _serialize_tx(
+        {
+            "version": None,
+            "header": {"signers": 1, "readonly_signers": 0, "readonly_non_signers": 1},
+            "accounts": [
+                "14CCvQzQzHCVgZM3j9soPnXuJXh1RmCfwLVUcdfbZVBS",
+                "AeDJ1BqA7ruBbd6mEcS1QNxFbT8FQbiBVuN9NqK94Taq",
+            ],
+            "blockhash": "2p4rYZAaFfV5Uk5ugdG5KPNty9Uda9B3b4gWB8qnNqak",
+            "instructions": [
+                {"program_index": 1, "accounts": [0], "data": "04deadbeef"}
+            ],
+            "luts": [],
+        }
+    )
+    with session.test_ctx as client:
+        client.set_expected_responses([messages.Failure])
+
+        with pytest.raises(TrezorFailure, match="Forbidden key path"):
+            # account number is too high
+            sign_tx(
+                session,
+                address_n=UNKNOWN_PATH,
+                serialized_tx=serialized_tx,
+                additional_info=None,
+            )
+
+    # disable safety checks
+    device.apply_settings(session, safety_checks=SafetyCheckLevel.PromptTemporarily)
+
+    with session.test_ctx as client:
+        client.set_expected_responses(
+            [
+                messages.ButtonRequest(
+                    code=messages.ButtonRequestType.UnknownDerivationPath
+                ),
+                messages.ButtonRequest(code=messages.ButtonRequestType.Warning),
+                messages.ButtonRequest(code=messages.ButtonRequestType.ConfirmOutput),
+                messages.ButtonRequest(code=messages.ButtonRequestType.Other),
+                messages.ButtonRequest(code=messages.ButtonRequestType.SignTx),
+                messages.SolanaTxSignature,
+            ]
+        )
+        IF = InputFlowConfirmAllWarnings(session)
+        client.set_input_flow(IF.get())
+        # try again with a warning
+        sign_tx(
+            session,
+            address_n=UNKNOWN_PATH,
+            serialized_tx=serialized_tx,
+            additional_info=None,
+        )
 
 
 def _serialize_tx(tx_construct):

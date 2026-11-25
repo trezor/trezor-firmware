@@ -22,9 +22,12 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PublicKey,
 )
 
-from trezorlib import exceptions, solana
+from trezorlib import device, exceptions, messages, solana
 from trezorlib.debuglink import DebugSession as Session
+from trezorlib.messages import SafetyCheckLevel
 from trezorlib.tools import parse_path
+
+from ...input_flows import InputFlowConfirmAllWarnings
 
 pytestmark = [pytest.mark.altcoin, pytest.mark.solana, pytest.mark.models("core")]
 
@@ -105,3 +108,39 @@ def test_invalid_signed(session: Session, signatures: list[bytes]) -> None:
     solana.sign_message(session, ADDRESS_N, offchain_message)
 
     assert not solana.verify_message(session, offchain_message, signatures)
+
+
+def test_unknown_path(session: Session) -> None:
+    UNKNOWN_PATH = parse_path("m/44h/501h/1000h/0h")
+    offchain_message = solana.messages.SolanaOffchainMessageV1(
+        signers=[b"\x00" * ED25519_PUB_SIZE],
+        message="Unknown path!",
+    )
+    with session.test_ctx as client:
+        client.set_expected_responses([messages.Failure])
+
+        with pytest.raises(exceptions.TrezorFailure, match="Forbidden key path"):
+            # account number is too high
+            solana.sign_message(session, UNKNOWN_PATH, offchain_message)
+
+    # disable safety checks
+    device.apply_settings(session, safety_checks=SafetyCheckLevel.PromptTemporarily)
+
+    offchain_message.signers = [
+        solana.get_public_key(session, UNKNOWN_PATH, show_display=False)
+    ]
+    with session.test_ctx as client:
+        client.set_expected_responses(
+            [
+                messages.ButtonRequest(
+                    code=messages.ButtonRequestType.UnknownDerivationPath
+                ),
+                messages.ButtonRequest(code=messages.ButtonRequestType.Other),
+                messages.ButtonRequest(code=messages.ButtonRequestType.Other),
+                messages.SolanaMessageSignature,
+            ]
+        )
+        IF = InputFlowConfirmAllWarnings(session)
+        client.set_input_flow(IF.get())
+        # try again with a warning
+        solana.sign_message(session, UNKNOWN_PATH, offchain_message)
