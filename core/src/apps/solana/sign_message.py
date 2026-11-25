@@ -18,7 +18,7 @@ async def sign_message(
     from trezor.messages import SolanaMessageSignature
     from trezor.wire import DataError
 
-    from apps.common import seed
+    from apps.common import paths, seed
 
     from .layout import confirm_offchain_signverify
     from .offchain_message import serialize_offchain_message
@@ -26,6 +26,7 @@ async def sign_message(
     offchain_message = msg.message
     serialized = serialize_offchain_message(offchain_message)
 
+    await paths.validate_path(keychain, msg.address_n)
     node = keychain.derive(msg.address_n)
     public_key = seed.remove_ed25519_prefix(node.public_key())
 

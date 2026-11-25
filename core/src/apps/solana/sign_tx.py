@@ -32,7 +32,7 @@ async def sign_tx(
         show_continue_in_app,
     )
 
-    from apps.common import seed
+    from apps.common import paths, seed
 
     from .layout import confirm_transaction
     from .predefined_transaction import (
@@ -44,6 +44,7 @@ async def sign_tx(
     address_n = msg.address_n  # local_cache_attribute
     serialized_tx = msg.serialized_tx  # local_cache_attribute
 
+    await paths.validate_path(keychain, address_n)
     node = keychain.derive(address_n)
     signer_public_key = seed.remove_ed25519_prefix(node.public_key())
 
