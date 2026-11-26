@@ -815,7 +815,31 @@ USBD_StatusTypeDef USBD_LL_PrepareReceive(USBD_HandleTypeDef *pdev,
                                           uint8_t  *pbuf,
                                           uint16_t  size)
 {
-  HAL_PCD_EP_Receive(pdev->pData, ep_addr, pbuf, size);
+  PCD_HandleTypeDef *hpcd = pdev->pData;
+  uint8_t ep_num = ep_addr & 0x0F;
+
+  if (!USBD_LL_IsValidEP(pdev, ep_addr))
+  {
+    return USBD_FAIL;
+  }
+
+  USB_OTG_OUTEndpointTypeDef *ep =
+      (USB_OTG_OUTEndpointTypeDef *)((uint32_t)hpcd->Instance +
+                                     USB_OTG_OUT_ENDPOINT_BASE +
+                                     ep_num * USB_OTG_EP_REG_SIZE);
+
+  /* An OUT endpoint stays enabled until the completion of a received
+     packet is popped from the RX FIFO. Re-arming it before that would
+     rewind the buffer pointer and let the core accept another packet, so
+     both would be written one after another into a buffer sized for one. */
+  if (((ep->DOEPCTL & USB_OTG_DOEPCTL_EPENA) != 0U) &&
+      ((ep->DOEPTSIZ & USB_OTG_DOEPTSIZ_PKTCNT) == 0U))
+  {
+    /* A packet was received and is still being processed */
+    return USBD_OK;
+  }
+
+  HAL_PCD_EP_Receive(hpcd, ep_addr, pbuf, size);
   return USBD_OK;
 }
 
