@@ -1,7 +1,5 @@
 # F8 Migration from the miniscript store
 
-Back to the [task index](index.md).
-
 The miniscript release keeps policy approvals and other records only in each Trezor's offline
 store, scoped to a passphrase wallet and an application. A later firmware that carries WARD can
 replicate the same records through the wallet's authenticated tree, so they survive the loss of a
@@ -15,8 +13,7 @@ Migration adds no new path into the tree. Every migrated record becomes an ordin
 built and published the way a queued change is, so it works with or without a WARD Manager. It
 needs no handover of the kind proposed in [MVP to a manager](../mvp_to_final_migration.md),
 because it starts from local records, not from a head. No migration code exists yet, so this page
-is a design. The plan has no subtasks either. The sections below follow the order in which the
-work breaks down.
+is a design. The sections below follow the order in which the work breaks down.
 
 ## Starting state
 

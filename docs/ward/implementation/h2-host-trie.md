@@ -1,7 +1,5 @@
 # H2 Host trie reconstruction
 
-Back to the [task index](index.md).
-
 **Depends on:** [F4 Merkle trie](f4-merkle-trie.md) and
 [H1 wardd and host adapter](h1-wardd-host-adapter.md).
 

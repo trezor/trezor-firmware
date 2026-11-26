@@ -1,7 +1,5 @@
 # F9 Service channel
 
-Back to the [task index](index.md).
-
 On the [wallet channel](../ward-channels.md#wallet-channel), the wallet application relays every
 exchange between the Trezor and wardd. The device can only answer, so every flow is a sequence of
 host requests that the application must drive in the right order. The

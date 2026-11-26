@@ -1,7 +1,5 @@
 # F4 Merkle trie
 
-Back to the [task index](index.md).
-
 The Trezor never stores the wallet's entries. It keeps one 32-byte root per passphrase wallet,
 next to the change counter, and treats everything the host serves as untrusted until it folds to
 that root. The local service keeps the whole tree, computes every hash without any wallet key and
@@ -224,8 +222,8 @@ implementations run the same vectors.
 
 **Responsibility.** Let the user move a value that is proven to be in the wallet's tree into the
 device's offline store, so that no unproven byte reaches flash. The record is either a pinned copy
-for offline display or a pending change to publish again. The plan marks this task as undecided.
-The design below is a proposal, followed by its open questions.
+for offline display or a pending change to publish again. The design below is a proposal,
+followed by its open questions.
 
 **Design.** The flow is verify, then ask, then write.
 

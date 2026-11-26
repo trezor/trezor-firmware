@@ -1,162 +1,147 @@
 # F2 Authenticated entries
 
-Back to the [task index](index.md).
+An entry has two names. The application knows it by its `leaf_identity`: `device_id`, `app_id`
+and an identifier. The host knows it only by its `entry_key`, which the Trezor derives from the
+identity under `K_path`. The entry itself is `leaf_content`, sealed under `K_data` as
+`sealed_content`. The identity is sealed under `K_ident` as `sealed_identity` and stored beside
+the leaf. The layout, keys and sealing follow [entry privacy](../ward_leaf_encryption.md).
 
-An entry has two names. The application knows it by its identity: a namespace, an identifier and
-a device scope. The host knows it only by a 32-byte lookup key that the Trezor derives from the
-identity under a wallet key. The entry's contents are sealed under other wallet keys. Together
-with the [trie](f4-merkle-trie.md), this ensures that a host cannot read an entry, forge one, move
-one to another path or carry one into another wallet without the device detecting it. Entry
-privacy is described in [entry privacy](../ward_leaf_encryption.md).
+The trie itself keeps an entry at its path and current. Authenticating entries without the trie
+would give no rollback resistance.
 
-The trie itself keeps an entry at its path and current. Authenticating entries without the trie,
-as originally planned, would give no rollback resistance. The plan now delivers both together.
-
-F2.1 derives the wallet-scoped keys and the canonical identity that every lookup key comes from.
-F2.2 defines what the sealed parts authenticate and how the device checks them. F2.3 carries the
-resulting records between the device, the wallet application and wardd. It also pins shared test
-vectors, so that the firmware and every host implementation agree byte for byte.
+F2.1 derives the keys and the canonical identity that every `entry_key` comes from. F2.2 defines
+what the sealed parts authenticate and how the device checks them. F2.3 carries the resulting
+records between the device, the wallet application and wardd, and pins shared test vectors.
 
 ## F2.1 Implement record identities and derive entry keys
 
-**Responsibility.** Turn the name an application uses into a canonical identity and a private
-lookup key, and derive every per-wallet key that WARD uses.
+**Responsibility.** Turn the name an application uses into a canonical `leaf_identity` and its
+`entry_key`, and derive the keys WARD uses.
 
-**Design.** All WARD keys are derived with SLIP-21 from the wallet seed, which includes the
-passphrase. Each purpose has its own node under a WARD-specific label:
+**Design.** WARD starts with one global key set, derived with SLIP-21 from the wallet seed, which
+includes the passphrase ([keys](../ward_leaf_encryption.md#keys)):
 
-| Key | Purpose |
+| Key | Lets its holder |
 | --- | --- |
-| Path key | Computes lookup keys. |
-| Identity key | Seals the identity stored beside the tree. |
-| Content key | Seals the entry's type, write counter and value. |
-| Authentication key | Authenticates transitions, retry tokens and queued intents between wallet devices. |
-| Signing key | Its Ed25519 public key is the wallet's public identifier towards the manager. |
-| Local wallet identifier | 16 bytes that name the wallet's state in device storage. It never leaves the device. |
+| `K_path` | Compute the `entry_key` of an identifier it knows |
+| `K_ident` | Read `leaf_identity` |
+| `K_data` | Read `leaf_content` |
 
-Devices with the same seed and passphrase derive the same keys. A different passphrase yields
-unrelated keys. One key set serves all of a wallet's namespaces. A retired derivation label is
-never reused.
+The three keys stay distinct, so each remains a separate capability. Per-application data keys,
+`K_data(app)`, are envisioned; `K_path` stays global. Keys that authorize changes are separate and
+never leave the device ([F3.1](f3-confidential-entries.md#f31-derive-offline-cache-encryption-keys)).
 
-The identity encoding is one byte of device scope (0 for an entry shared by every device of the
-wallet, 1 to 255 for one device's slot), then a length-prefixed namespace of at most 255 bytes,
-then the identifier, which runs to the end. Both the lookup key and the sealed identity are
-computed from this one encoding. The lookup key is HMAC-SHA256 under the path key, over a
-versioned domain label followed by the identity. The entry type is not part of the identity, so
-one identity has exactly one leaf, whether it holds a value or a pointer.
+`leaf_identity` length-prefixes `device_id`, `app_id` and the identifier
+([leaf](../ward_leaf_encryption.md#leaf)). `device_id` is empty for an entry shared by all devices,
+otherwise the one-byte ID the firmware assigns. `app_id` is the domain the WARD service assigns to
+the caller, never a name the caller picks. It is part of `leaf_identity`, so applications get
+separate paths even under the global key set. `entry_key` is HMAC-SHA256 under `K_path` over a
+versioned label followed by `leaf_identity`. `entry_type` is not part of the identity, so one
+identity has exactly one leaf, whether it holds a value or a pointer.
 
-The device always computes the lookup key itself. A request names a namespace and an identifier,
-never a key, so a host cannot aim a read or a write at a slot of its own choosing. Offline records
-are tagged with the local wallet identifier, so records stored under one passphrase are invisible
-under another.
+The device always computes `entry_key` itself. A request names an identifier, never a key, so a
+host cannot aim a read or a write at a slot of its own choosing.
 
-**Invariants.** The encoding is injective: the namespace is length-prefixed and the identifier
-comes last. Without the path key, a lookup key reveals nothing about its identity. A lookup key is
-stable, however, so a host can link repeated lookups of one entry. It can also associate a known
-or guessed identifier with its key by watching a lookup
-([what each party learns](../threat_model.md#what-each-party-learns),
-[access and display](../gaps.md#access-and-display)). The namespace is supplied by the requesting
-application. It separates entries but does not by itself authorize access.
-The [application role](../ward-channels.md#wallet-channel) does that.
+**Invariants.** The encoding is injective and canonical: every field is length-prefixed, and a
+shared entry has exactly one form, the empty `device_id`. Without `K_path`, an `entry_key` reveals
+nothing about its identity. It is stable, so a host can link repeated lookups of one entry, and it
+can associate a known or guessed identifier with its key by watching a lookup
+([what each party learns](../threat_model.md#what-each-party-learns)). `app_id` separates entries;
+the [application role](../ward-channels.md#wallet-channel) decides who may ask.
 
-**Failure handling.** A missing namespace or identifier, an oversized namespace or an
-out-of-range scope is rejected before anything is derived, fetched or shown.
+**Failure handling.** A missing identifier, an oversized `app_id` or identifier, or an out-of-range
+`device_id` is rejected before anything is derived, fetched or shown.
 
-**Verification.** Known-answer vectors from a fixed seed pin the SLIP-21 outputs and lookup keys,
-with and without a device scope. Tests also check the identity layout, show that identifiers may
-contain zero bytes, and show that two passphrases produce disjoint keys and paths.
+**Verification.** Known-answer vectors from a fixed seed pin the SLIP-21 outputs and `entry_key`s,
+with and without a `device_id`. Tests check the identity layout, refuse every non-canonical form,
+accept identifiers with zero bytes, and show that two passphrases produce disjoint keys and paths.
 
-> **Conflict:** [Entry privacy](../ward_leaf_encryption.md#leaf) length-prefixes the device ID,
-> application ID and identifier, with an empty device ID for shared entries. Today's firmware uses a
-> one-byte device ID, with zero for shared entries, and lets the identifier run to the end. The
-> layout feeds the path, so changing it changes every entry's path and the test vectors.
+> **Resolved:** the firmware now uses the identity layout of
+> [entry privacy](../ward_leaf_encryption.md#leaf): length-prefixed fields, with an empty device
+> field for shared entries. Paths and test vectors changed with it.
 
 ## F2.2 Implement identity and content authentication
 
-**Responsibility.** Make every record the host returns either verifiably this wallet's and in the
-right place, or rejected. This holds for a modified record, a misplaced record and a record from
-another wallet.
+**Responsibility.** Make every part the host returns either verifiably this wallet's and at the
+right path, or rejected. This holds for a modified part, a part moved from another leaf and a part
+from another wallet.
 
-**Design.** An entry has two independently sealed parts. Each is AES-256-GCM: a scheme byte, a
-fresh random 12-byte nonce, a 16-byte tag and the ciphertext. The associated data is a one-byte
-domain, which separates content seals from identity seals, followed by the lookup key.
+**Design.** Each part is sealed independently with AES-256-GCM under its own key and domain, with
+`domain || entry_key` as associated data ([sealing](../ward_leaf_encryption.md#sealing)):
 
-- **Sealed content.** It holds the entry type, the 4-byte counter the entry was written at, and
-  the value, all under the content key. The lookup key is part of the associated data, so content
-  moved to another path fails its tag even where no proof is checked, as when re-adding or
-  listing. Under the trusted root, the trie also binds the lookup key to the content's digest.
-- **What the tag adds.** The tag shows only that a holder of the content key sealed the content.
-  A [released application key](f3-confidential-entries.md#f33-release-application-keys-on-demand)
-  can seal too; the trie still rejects such content.
-- **Sealed identity.** It holds the identity under the identity key and sits beside the tree,
-  uncommitted. After opening it, the device recomputes the lookup key from the identity and
-  requires that key to match the one the identity is stored beside. A host can withhold
-  identities, which loses only names. Lookup by a known identifier does not need them. A swapped
-  identity fails the recomputation.
+- **`sealed_content`.** `leaf_content` under `K_data`, domain 0x02: `entry_type`, `C_leaf` (the
+  counter of the transition that wrote the entry) and the value. For a pointer, the value is the
+  target's `leaf_identity`.
+- **`sealed_identity`.** `leaf_identity` under `K_ident`, domain 0x04. It is not in the trie,
+  because `entry_key` already authenticates it. A lookup never needs it; listing and restore do.
+- **`entry_key` in the associated data.** A part moved to another leaf fails its tag. The trie
+  binds content to its path only where a proof is checked, and re-adding, listing with a released
+  key and restoring an export can handle a part outside such a proof.
+- **What the tag adds.** It shows only that a holder of the key sealed the part. A
+  [released application key](f3-confidential-entries.md#f33-release-application-keys-on-demand)
+  can seal too; the trie still rejects such content, because only the device produces the roots it
+  trusts.
 
-The nonce is random, never derived from the leaf. In a lost race two devices seal the same entry
-at the same counter and the host keeps both, so a derived nonce could repeat under different
-plaintexts. The authenticated write counter drives conflict detection
-([competing writers](../ward_transitions.md#competing-writers)). Empty content marks a deletion.
-A stored empty value is still a full ciphertext.
+The device opens `sealed_content` only after its proof verifies against the trusted root
+([lookup](../ward_leaf_encryption.md#lookup)). For listing, it opens `sealed_identity` and checks
+that the identity derives `entry_key`
+([listing and restore](../ward_leaf_encryption.md#listing-and-restore)).
 
-**Invariants.** Records from another wallet fail at the root and again at the tag. Their lookup
-keys also differ, and each wallet keeps its own trusted root. A sealed part is checked for its
-format before it is hashed or opened. Sealing gives no freshness. Freshness comes only from a
-proof against an attested root.
+The nonce is random, never derived from the leaf, because a rollback or a second device can write
+the same `(entry_key, C_leaf)` again. `C_leaf` drives conflict detection
+([competing writers](../ward_transitions.md#competing-writers)). An empty `sealed_content` marks a
+deletion; an empty value is still a full ciphertext.
+
+**Invariants.** Parts from another wallet fail at the root and again at the tag. A sealed part is
+checked for its scheme byte and length before it is hashed or opened. Sealing gives no freshness;
+freshness comes only from a proof against an attested root.
 
 **Failure handling.** A malformed part, an unknown scheme, a tag mismatch or a malformed plaintext
 refuses the operation. Nothing is shown and nothing is returned in part.
 
-**Verification.** A known-answer seal uses a nonce that only tests can inject. Single-bit flips go
-into the scheme, nonce, tag and ciphertext. Further cases present an identity as content, use
-another wallet's keys and compare an empty value with a deletion. Every seal must get a fresh
-nonce. Swapping identities between two leaves must be detected, and changing an identity must
-leave the root unchanged.
+**Verification.** Known-answer seals use a nonce that only tests can inject. Single-bit flips go
+into the scheme, nonce, tag and ciphertext. Further cases open an identity as content, open a part
+at another `entry_key`, use another wallet's keys and compare an empty value with a deletion.
+Every seal gets a fresh nonce.
 
-> **Conflict:** [Entry privacy](../ward_leaf_encryption.md#sealing) binds the path into the
-> associated data and seals identities under domain 0x03. Today's firmware uses the domain byte
-> alone, and domain 0x04 for identities because 0x03 is the value digest's prefix. Today's firmware
-> also never opens a sealed identity.
+> **Resolved:** the firmware now seals with the path in the associated data, and every domain byte
+> is distinct, as [entry privacy](../ward_leaf_encryption.md#sealing) specifies. It still
+> never opens a sealed identity; listing and restore will.
 
 ## F2.3 Add authenticated record messages and test vectors
 
-**Responsibility.** Carry sealed records between the Trezor, the wallet application and wardd
-without trusting any party but the device. Pin byte-exact vectors that the firmware and every
-host implementation share.
+**Responsibility.** Carry sealed parts between the Trezor, the wallet application and wardd
+without trusting any party but the device. Pin byte-exact vectors that the firmware and every host
+implementation share.
 
-**Design.** The exchanges are the same on the
-[wallet and service channels](../ward-channels.md).
+**Design.** The exchanges are the same on the [wallet and service channels](../ward-channels.md).
 
-- **Read.** The device sends the lookup key it derived. The host returns the sealed content, or
+- **Read.** The device sends the `entry_key` it derived. The host returns `sealed_content`, or
   nothing for an absence, with the proof. For an absence it adds the witness's key and digest.
   When the device proves against a running batch root, it also names the leaf it has staged.
-- **Write.** The device returns the lookup key, both sealed parts, the new counter, the
-  wallet-authenticated tag that other devices verify, the public signature for the manager and
-  a wallet-authenticated retry token. A deletion returns both parts empty. A no-op returns no
+- **Write.** The device returns `entry_key`, both sealed parts, the new counter, the
+  wallet-authenticated tag that other devices verify, the public signature for the manager and a
+  wallet-authenticated retry token. A deletion returns both parts empty. A no-op returns no
   authorization, and the host acts on that absence.
-- **Storage.** The host keeps the sealed parts as opaque bytes. It computes digests, rebuilds the
-  tree and serves proofs without any key. Each transition is replicated as one record together
-  with its sealed entries ([data loss in Evolu](../ward-trie.md#recovery-after-data-loss-in-evolu)).
+- **Storage.** The host keeps the sealed parts as opaque bytes. It computes `value_digest` and
+  `leaf_hash`, rebuilds the tree and serves proofs without any key
+  ([leaf](../ward_leaf_encryption.md#leaf)). Each transition is replicated as one record together
+  with its sealed parts ([data loss in Evolu](../ward-trie.md#recovery-after-data-loss-in-evolu)).
   The manager sees counters, roots and the public identifier, never a sealed part.
 
-Encodings use fixed-width big-endian integers and length prefixes of explicit width. They are read
-by a strict reader that refuses short reads and trailing bytes. A change of meaning takes a new
-scheme byte or domain label.
+Encodings use fixed-width big-endian integers and length prefixes of explicit width, read by a
+strict reader that refuses short reads and trailing bytes. A change of meaning takes a new scheme
+byte or domain label.
 
-**Invariants.** The device never accepts a lookup key, a root or a splice point from the host.
-A response of the wrong shape is refused, for example an absence without a witness or content
-where a deletion is expected.
+**Invariants.** The device never accepts an `entry_key`, a root or a splice point from the host. A
+response of the wrong shape is refused, for example an absence without a witness.
 
-**Failure handling.** An interrupted exchange leaves no device state. The host repeats the
-request.
+**Failure handling.** An interrupted exchange leaves no device state. The host repeats the request.
 
-**Verification.** A shared fixture set lists the SLIP-21 outputs for a fixed seed, lookup keys for
+**Verification.** A shared fixture set lists the SLIP-21 outputs for a fixed seed, `entry_key`s for
 sample identities, the identity and content layouts, fixed-nonce seals with their digests, leaf
-hashes, a trie with proofs, canonical geometries and negative cases. Every implementation's
-tests consume the same files. Today only the trie vectors are shared. The key and sealing vectors
-are pinned separately in each suite, and they move into the shared set.
-Emulator tests also send tampered host replies through the full protocol.
+hashes, a trie with proofs, canonical geometries and negative cases. Every implementation's tests
+consume the same files. Emulator tests also send tampered host replies through the full protocol.
 
 > **Conflict:** Only the trie vectors are shared, and only the firmware and the Python reference
 > consume them. Key and sealing vectors are copied into each test suite, and the TypeScript host
@@ -164,11 +149,11 @@ Emulator tests also send tampered host replies through the full protocol.
 
 ## Related
 
-- [Entry privacy](../ward_leaf_encryption.md),
+- [Entry privacy](../ward_leaf_encryption.md): [keys](../ward_leaf_encryption.md#keys),
+  [leaf](../ward_leaf_encryption.md#leaf), [sealing](../ward_leaf_encryption.md#sealing),
   [lookup](../ward_leaf_encryption.md#lookup) and
   [listing and restore](../ward_leaf_encryption.md#listing-and-restore)
 - [The authenticated tree](../ward-trie.md)
 - [Participants and channels](../ward-channels.md)
 - [Competing writers](../ward_transitions.md#competing-writers)
-- [What each party learns](../threat_model.md#what-each-party-learns) and
-  [security gaps](../gaps.md#access-and-display)
+- [What each party learns](../threat_model.md#what-each-party-learns)

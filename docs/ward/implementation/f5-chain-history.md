@@ -1,7 +1,5 @@
 # F5 Chain history verification
 
-Back to the [task index](index.md).
-
 The Trezor stores one head per wallet: a counter, a root and, when a manager vouched for it, the
 manager's signed time. A newer head is adopted only after the device has verified every transition
 between it and the stored head. The host keeps the transitions, the manager attests which head is

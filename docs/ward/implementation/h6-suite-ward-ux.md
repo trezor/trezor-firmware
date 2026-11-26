@@ -1,7 +1,5 @@
 # H6 Suite WARD UX
 
-Back to the [task index](index.md).
-
 **Depends on:** [H5](h5-wardd-online-sync.md), [F3](f3-confidential-entries.md),
 [F7](f7-rollback-batching.md), [S1](s1-suite-backup-ux.md); H6.7 also on [H2](h2-host-trie.md),
 H6.8 also on [F4](f4-merkle-trie.md).

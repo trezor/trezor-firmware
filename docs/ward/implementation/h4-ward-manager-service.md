@@ -1,7 +1,5 @@
 # H4 WARD manager service
 
-Back to the [task index](index.md).
-
 **Depends on:** [H2.4](h2-host-trie.md#h24-match-host-roots-and-proofs-against-firmware)
 
 The WARD Manager orders wallet-authorized changes and attests the head it holds. For each wallet it
@@ -93,12 +91,11 @@ contract test runs the Suite host client against the service.
 **Responsibility.** Durably keep, for each wallet, what the manager needs to enforce ordering and to
 sign attestations: the current head and the step that reached it.
 
-**Plan wording.** The plan says "heads and their transition history". The design keeps only the
-latest step at the manager ([WARD Manager](../ward_manager.md)). History lives with wardd: every
-transition travels through Evolu with its wallet authentication tag, and wardd keeps each signed
-manager record it receives. This subtask therefore persists the latest step. A history table at the
-manager would add no security, because devices verify history through what wardd holds, and it
-would add retention and privacy cost.
+**Scope.** The design keeps only the latest step at the manager ([WARD
+Manager](../ward_manager.md)). History lives with wardd: every transition travels through Evolu with
+its wallet authentication tag, and wardd keeps each signed manager record it receives. This subtask
+therefore persists the latest step. A history table at the manager would add no security, because
+devices verify history through what wardd holds, and it would add retention and privacy cost.
 
 **Design.** One row per wallet, keyed by the 32-byte wallet public identity. The row holds the
 predecessor counter and root and the head counter and root. Enrollment creates the row with the

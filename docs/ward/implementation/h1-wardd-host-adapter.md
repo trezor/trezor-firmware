@@ -1,7 +1,5 @@
 # H1 wardd and host adapter
 
-Back to the [task index](index.md).
-
 **Depends on:** nothing.
 
 wardd, the local service, holds all host-side WARD logic: the replica, the manager client and the
@@ -121,8 +119,8 @@ Wallet functions that do not need WARD continue to work.
 from the pure-Python client to the binding and must pass unchanged.
 
 **Open questions.** Should the pure-Python client stay as a fallback, given the native dependency?
-The adapter forwards WARD messages, so a Jade device must implement WARD. The plan does not say
-whether Jade firmware support is in scope.
+The adapter forwards WARD messages, so a Jade device must implement WARD. Is Jade firmware support
+in scope?
 
 > **Conflict:** The plan binds Python to the Rust adapter. Today's Python client is pure Python with
 > no native dependency. Whether Jade firmware must implement WARD is not stated.
@@ -183,8 +181,8 @@ reopens it. An unreachable wardd disables WARD features, and the wallet keeps wo
 **Verification.** The shared corpus runs through the backend's pipe. An emulator run checks a sync
 and a flush end to end.
 
-**Open questions.** Newer devices need the host's paired channel. The plan does not say whether
-the contributed backend provides it.
+**Open questions.** Newer devices need the host's paired channel. Does the contributed backend
+provide it?
 
 > **Conflict:** The device library Liana uses has no Trezor backend today, so attaching the adapter
 > first needs one.

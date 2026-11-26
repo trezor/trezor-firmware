@@ -1,7 +1,5 @@
 # F6 Firmware freshness and latest counter
 
-Back to the [task index](index.md).
-
 Chain history ([F5](f5-chain-history.md)) proves that a head descends from one the Trezor already
 trusts. It does not prove that the head is current: a host can serve an older, genuine tree. F6
 adds the second half. The device persists a trusted head for each passphrase wallet, and the WARD

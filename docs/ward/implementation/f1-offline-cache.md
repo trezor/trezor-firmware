@@ -1,7 +1,5 @@
 # F1 Offline cache in miniscript
 
-Back to the [task index](index.md).
-
 The offline cache is the part of WARD that works with no host service, no replica and no manager.
 The Trezor keeps a small set of records for each passphrase wallet in its own protected storage.
 In the miniscript release these records hold wallet policy approvals, so a policy the user has

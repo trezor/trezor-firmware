@@ -1,7 +1,5 @@
 # F7 Rollback and batching
 
-Back to the [task index](index.md).
-
 F7 covers every way the Trezor's head moves other than one live write. Changes the user queued
 while offline wait on the device and are later published, one at a time or folded into a single
 batch transition. When histories diverge or go missing, the device can revert to an earlier

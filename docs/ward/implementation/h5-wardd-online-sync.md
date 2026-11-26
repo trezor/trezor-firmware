@@ -1,7 +1,5 @@
 # H5 wardd online sync
 
-Back to the [task index](index.md).
-
 **Depends on:** [H4](h4-ward-manager-service.md), [F6](f6-freshness.md), [H3](h3-history-reconstruction.md)
 
 H5 is the host half of [F5](f5-chain-history.md), [F6](f6-freshness.md) and
@@ -131,14 +129,14 @@ not resubmit it today.
 **Responsibility.** After an interrupted connection, bring the device to the manager's head again,
 without trusting anything from the interrupted attempt.
 
-**Design.** The plan says "resume from the verified anchor". The firmware
-[restarts the walk](f5-chain-history.md#f53-add-bounded-history-transfer-and-interruption-handling)
-instead of resuming from a cursor, and persists nothing until adoption. The host therefore resumes
-the operation, not the stream. The verified starting point that survives is the device's stored
-head. On the host only append-only rows and signed records survive, and both stay valid. A new call
-opens a new round with a new nonce, and the device walks back from the newly attested head. Within
-one session the firmware would accept a restarted walk under the open round. wardd always opens a
-new round; it costs one extra manager exchange.
+**Design.** The firmware [restarts the
+walk](f5-chain-history.md#f53-add-bounded-history-transfer-and-interruption-handling) instead of
+resuming from a cursor, and persists nothing until adoption. The host therefore resumes the
+operation, not the stream. The verified starting point that survives is the device's stored head. On
+the host only append-only rows and signed records survive, and both stay valid. A new call opens a
+new round with a new nonce, and the device walks back from the newly attested head. Within one
+session the firmware would accept a restarted walk under the open round. wardd always opens a new
+round; it costs one extra manager exchange.
 
 | Interrupted during | What survives | How it continues |
 | --- | --- | --- |

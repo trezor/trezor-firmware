@@ -125,8 +125,8 @@ between the design and today's code.
 - [F1.2](f1-offline-cache.md#f12-implement-offline-add-update-delete-and-lookup): Queueing over an unreadable record
 - [F1.3](f1-offline-cache.md#f13-add-listing-and-storage-capacity-handling): Capacity checked after approval
 - [F1.5](f1-offline-cache.md#f15-implement-backup-validation-and-restore): Restore has no replay bound
-- [F2.1](f2-authenticated-entries.md#f21-implement-record-identities-and-derive-entry-keys): Identity layout
-- [F2.2](f2-authenticated-entries.md#f22-implement-identity-and-content-authentication): Associated data and identity domain
+- [F2.1](f2-authenticated-entries.md#f21-implement-record-identities-and-derive-entry-keys): Identity layout (resolved)
+- [F2.2](f2-authenticated-entries.md#f22-implement-identity-and-content-authentication): Associated data and identity domain (resolved)
 - [F2.3](f2-authenticated-entries.md#f23-add-authenticated-record-messages-and-test-vectors): Shared vectors are partial
 - [F3.2](f3-confidential-entries.md#f32-encrypt-and-decrypt-offline-cache-entries): Offline cache is not sealed by WARD
 - [F3.3](f3-confidential-entries.md#f33-release-application-keys-on-demand): Per-application identity key
@@ -164,7 +164,6 @@ between the design and today's code.
 - [H5.7](h5-wardd-online-sync.md#h57-expose-synchronization-status-and-recovery-actions): Behind and ended sessions are internal errors
 - [H6.2](h6-suite-ward-ux.md#h62-request-application-keys): Global key set has no release
 - [H6.5](h6-suite-ward-ux.md#h65-show-synchronization-and-recovery-actions): Suite consumes no WARD outcomes
-- [S1.2](s1-suite-backup-ux.md#s12-build-suite-backup-and-restore-actions): Plaintext export exists today
 
 ## Open items
 

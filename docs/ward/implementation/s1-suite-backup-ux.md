@@ -1,7 +1,5 @@
 # S1 Suite backup UX
 
-Back to the [task index](index.md).
-
 **Depends on:** [F3](f3-confidential-entries.md) (and
 [F3.2](f3-confidential-entries.md#f32-encrypt-and-decrypt-offline-cache-entries) for S1.2).
 
@@ -20,7 +18,7 @@ None of S1 is built. Suite has no policy registration screens and no WARD views.
 export and restore of one named queued change work today, with a plaintext export
 ([F1.4](f1-offline-cache.md#f14-implement-authenticated-queue-backup-export),
 [F1.5](f1-offline-cache.md#f15-implement-backup-validation-and-restore)). The host-facing listing,
-policy approvals, sealed exports and application key release are designs.
+policy approvals and application key release are designs.
 
 Policies, identifiers, values and backup contents are confidential under Suite's rule for account
 data. A policy carries extended public keys and a user-chosen name. None of this may reach
@@ -68,11 +66,10 @@ digest encoding has shared vectors. Where Suite keeps the policies themselves is
 any Trezor of the same wallet. The device is the only judge of whether a backup is genuine.
 
 **Design.** Export starts from the listing. The user selects queued changes and policy approvals.
-For each record, the device shows the value and says that it leaves the device. Under
-[F3.2](f3-confidential-entries.md#f32-encrypt-and-decrypt-offline-cache-entries) the export is
-sealed under the application's cache key, and a queued change or approval keeps its wallet
-authentication. Suite offers backup only once exports are sealed, so it never writes a plaintext
-file. Suite gathers the records into a file that the user saves. Suite keeps no copy and
+For each record, the device shows the value and says that it leaves the device. The export is
+plaintext ([backing up local work](../user_story.md#backing-up-local-work)), and a queued change or
+approval keeps its wallet authentication. Suite says before saving that the file holds the values
+in the clear. Suite gathers the records into a file that the user saves. Suite keeps no copy and
 sends nothing to Suite Sync or any server. Pinned copies are not offered, because they carry no
 write authority and cannot be restored as intents. The replica serves them again
 ([H6.8](h6-suite-ward-ux.md#h68-manually-restore-entries-into-the-offline-queue)).
@@ -100,9 +97,6 @@ record with the same bytes.
 
 **Verification.** Emulator tests round-trip a queued change and an approval, restore under another
 passphrase, flip one byte, fill the store and cut the connection between records.
-
-> **Conflict:** Export is plaintext today. This page offers backup in Suite only once exports are
-> sealed.
 
 ## Related
 

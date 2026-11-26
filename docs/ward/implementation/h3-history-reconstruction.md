@@ -1,7 +1,5 @@
 # H3 History reconstruction
 
-Back to the [task index](index.md).
-
 **Depends on:** [H2 Host trie reconstruction](h2-host-trie.md) and
 [F5 Chain history verification](f5-chain-history.md).
 
