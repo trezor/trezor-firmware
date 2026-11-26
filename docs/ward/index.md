@@ -26,4 +26,4 @@ changes across devices and attests the head it holds.
 
 ## Implementation
 
-- [Firmware implementation plan and tasks](implementation/index.md)
+- [Implementation plan: firmware, host, online services and Suite](implementation/index.md)
