@@ -6,7 +6,7 @@ use stabby::str::Str;
 use stabby::string::String;
 use trezor_app_sdk::traits::crypto::{
     BoxedHasher, CanonicalSig, CryptoError, CryptoV1, Curve, EcdsaCurve, HashingAlgorithm,
-    HmacAlgorithm, XPUB_RAW_LEN,
+    HmacAlgorithm, RecoverableSignature, XPUB_RAW_LEN,
 };
 use trezor_app_sdk::traits::high_trust::XPRV_RAW_LEN;
 use trezor_app_sdk::traits::util::{CoreServiceError, FastResult, ServiceResult, TIMEOUT_MAX};
@@ -214,18 +214,24 @@ impl CryptoV1 for TrezorCryptoV1Impl {
         curve: EcdsaCurve,
         address_n: Slice<'a, u32>,
         digest: &'a [u8; 32],
-        compressed: bool,
         canonical: CanonicalSig,
-    ) -> ServiceResult<[u8; 65], CryptoError> {
+    ) -> ServiceResult<RecoverableSignature, CryptoError> {
         (|| {
             let data = ipc_crypto_call(&TrezorCryptoEnum::EcdsaSignDigest {
                 curve: curve as u8,
                 address_n: address_n.as_slice().into(),
                 digest: *digest,
-                compressed,
                 canonical: canonical as u8,
             })?;
-            expect_array::<65>(&data)
+            // Core answers with the recovery id followed by `r ‖ s`
+            let [recovery_id, signature @ ..] = expect_array::<65>(&data)?;
+            if recovery_id > 3 {
+                return Err(unexpected_response());
+            }
+            Ok(RecoverableSignature {
+                signature,
+                recovery_id,
+            })
         })()
         .into()
     }

@@ -28,8 +28,6 @@ pub enum TrezorCryptoEnum<'a> {
         address_n: Slice<'a, u32>,
         /// The digest to sign.
         digest: [u8; 32],
-        /// Set the recovery header byte for a compressed public key.
-        compressed: bool,
         /// A [`CanonicalSig`](trezor_app_sdk::traits::crypto::CanonicalSig), as
         /// its `u8` value.
         canonical: u8,
@@ -143,7 +141,6 @@ mod tests {
                     curve: 0,
                     address_n: empty_u32.into(),
                     digest: [0u8; 32],
-                    compressed: false,
                     canonical: 0,
                 }
                 .id(),

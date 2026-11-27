@@ -49,7 +49,6 @@ extern "C" fn new_deserialize_crypto_message(
                 curve,
                 address_n,
                 digest,
-                compressed,
                 canonical,
             } => {
                 let digest_obj = Obj::try_from(digest.as_slice())?;
@@ -57,7 +56,6 @@ extern "C" fn new_deserialize_crypto_message(
                     Obj::from(*curve),
                     obj_from_dp_slice(address_n)?,
                     digest_obj,
-                    Obj::from(*compressed),
                     Obj::from(*canonical),
                 )
                     .try_into()?

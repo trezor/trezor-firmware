@@ -101,6 +101,17 @@ pub enum CanonicalSig {
     Ethereum = 1,
 }
 
+/// An ECDSA signature and the recovery id of its public key, for the app to
+/// encode as its protocol needs (e.g. Ethereum's `v`).
+#[stabby::stabby]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct RecoverableSignature {
+    /// `r ‖ s`, 32 bytes each.
+    pub signature: [u8; 64],
+    /// Which of the up to four candidate public keys signed, `0..=3`.
+    pub recovery_id: u8,
+}
+
 #[stabby::stabby(checked)]
 /// Cryptography: key derivation and signing through Core, and local hashing,
 /// verification and encodings.
@@ -133,9 +144,8 @@ pub trait CryptoV1: Send + Sync {
         curve: EcdsaCurve,
         address_n: Slice<'a, u32>,
         digest: &'a [u8; 32],
-        compressed: bool,
         canonical: CanonicalSig,
-    ) -> ServiceResult<[u8; 65], CryptoError>;
+    ) -> ServiceResult<RecoverableSignature, CryptoError>;
 
     /// Signs `message` with the Ed25519 key at `address_n`.
     extern "C" fn ed25519_sign<'a>(

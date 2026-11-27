@@ -22,7 +22,8 @@ use stabby::slice::Slice;
 
 use crate::app_runtime::get_crypto_or_die;
 pub use crate::traits::crypto::{
-    BoxedHasher, CanonicalSig, Curve, EcdsaCurve, HashingAlgorithm, HmacAlgorithm, XPUB_RAW_LEN,
+    BoxedHasher, CanonicalSig, Curve, EcdsaCurve, HashingAlgorithm, HmacAlgorithm,
+    RecoverableSignature, XPUB_RAW_LEN,
 };
 use crate::traits::crypto::{CryptoV1Dyn as _, HasherDynMut};
 use crate::{IntoAppResult, Result, ResultExt};
@@ -126,8 +127,8 @@ pub fn get_public_node(curve: Curve, address_n: &[u32]) -> Result<PublicNode> {
 }
 
 /// Signs a raw 32-byte digest with the ECDSA key at `address_n` on `curve`,
-/// returning the 65-byte recoverable signature. Ed25519 has no digest
-/// signing, see [`ed25519_sign`].
+/// returning `r ‖ s` and the recovery id. Ed25519 has no digest signing, see
+/// [`ed25519_sign`].
 ///
 /// `canonical` constrains a secp256k1 signature further, e.g.
 /// [`CanonicalSig::Ethereum`] for Ethereum transactions and messages. Other
@@ -136,11 +137,10 @@ pub fn ecdsa_sign_digest(
     curve: EcdsaCurve,
     address_n: &[u32],
     digest: &[u8; 32],
-    compressed: bool,
     canonical: CanonicalSig,
-) -> Result<[u8; 65]> {
+) -> Result<RecoverableSignature> {
     get_crypto_or_die()
-        .ecdsa_sign_digest(curve, address_n.into(), digest, compressed, canonical)
+        .ecdsa_sign_digest(curve, address_n.into(), digest, canonical)
         .into_app_result()
         .c()
 }
