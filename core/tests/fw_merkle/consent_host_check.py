@@ -13,10 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 
-from trezorlib.firmware.pq_secure import (  # noqa: E402
-    boot_header_prefix,
-    consent_preamble,
-)
+from trezorlib.firmware.pq_secure import boot_header_prefix  # noqa: E402
 
 
 def main() -> int:
@@ -47,16 +44,12 @@ def main() -> int:
     ck("host prefix is a prefix of the device's header", header.startswith(prefix))
     ck("host prefix excludes the signatures", len(prefix) < len(header))
 
-    got = hashlib.sha256(consent_preamble(header, manifest)).digest()
+    # RebootToBootloader carries the two halves as separate fields; the digest
+    # is over their concatenation.
+    got = hashlib.sha256(prefix + manifest).digest()
     ck("HOST DIGEST == DEVICE DIGEST", got == want)
     if got != want:
         print(f"    device: {want.hex()}\n    host:   {got.hex()}")
-
-    # The preamble put on the wire must be exactly the digest preimage.
-    ck(
-        "preamble == prefix || manifest",
-        consent_preamble(header, manifest) == prefix + manifest,
-    )
 
     print(
         f"\n  {'FAILED' if fails else 'HOST MATCHES DEVICE'} "
