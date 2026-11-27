@@ -71,4 +71,9 @@ pub mod __private {
     pub use ufmt;
 
     pub use crate::app_runtime::print::log;
+
+    /// Whether messages at `level` are compiled in, see [`crate::log`].
+    pub const fn log_enabled(level: crate::traits::syslog::LogLevel) -> bool {
+        crate::app_runtime::log::enabled(level)
+    }
 }
