@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## 1.15.0 [16th December 2026]
+
+### Changed
+- Lowered the maximum auto-lock delay to 149 hours to match the core firmware.  [#8304]
+
+### Removed
+- Remove NEM support.  [#7969]
+- Remove Groestlcoin support.  [#8293]
+- Remove SmartCash support.  [#8295]
+
+### Security
+- Disable multisig change detection for per-node derivation paths.
+- Disallow spending non-BTC coins from Bitcoin derivation paths.
+- Don't display XPUB with mismatched curve.
+- Improved USB request handling.
+
 ## 1.14.3 [18th November 2026]
 
 ### Removed
@@ -712,3 +728,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 [#5942]: https://github.com/trezor/trezor-firmware/pull/5942
 [#6358]: https://github.com/trezor/trezor-firmware/pull/6358
 [#7968]: https://github.com/trezor/trezor-firmware/pull/7968
+[#7969]: https://github.com/trezor/trezor-firmware/pull/7969
+[#8293]: https://github.com/trezor/trezor-firmware/pull/8293
+[#8295]: https://github.com/trezor/trezor-firmware/pull/8295
+[#8304]: https://github.com/trezor/trezor-firmware/pull/8304
