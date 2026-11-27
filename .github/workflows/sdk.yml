@@ -53,7 +53,7 @@ jobs:
       - run: nix-shell --run "cd sdk/crates/trezor-app-tool && cargo fmt --check && cargo clippy --all-targets -- -D warnings && RUSTDOCFLAGS='-D warnings' cargo doc --no-deps"
       - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo fmt --check && cargo clippy --all-targets -- -D warnings && RUSTDOCFLAGS='-D warnings' cargo doc --no-deps"
       - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo fmt --check && cargo clippy --no-default-features && cargo clippy --all-features && cargo doc --no-deps --all-features"
-      - run: nix-shell --run "cd sdk/apps && cargo app-tool fmt --check && cargo app-tool clippy -m t3w1 --lang en"
+      - run: nix-shell --run "uv run bash -c 'cd sdk/apps && cargo app-tool fmt --check && cargo app-tool clippy -m t3w1 --lang en'"
 
   test:
     name: Unit tests
