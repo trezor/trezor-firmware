@@ -9,7 +9,7 @@ from trezor.messages import ExtAppMessage
 from trezor.ui import Shutdown as ui_shutdown
 from trezor.ui.layouts import error_popup, interact_simple
 from trezor.wire import context
-from trezor.wire.errors import DataError, Error
+from trezor.wire.errors import AppError, DataError, Error
 
 from apps.common import paths
 
@@ -128,8 +128,18 @@ async def _start_app(request: ExtAppMessage) -> Session:
     # allocate the schemas in a contiguous block of memory
     schemas = [s.copy() for s in schemas]
 
-    image.run()
-    return Session(image, instance_id, curves, schemas)
+    try:
+        image.run()
+        if not image.is_running():
+            raise RuntimeError("App exited during startup")
+        return Session(image, instance_id, curves, schemas)
+    except Exception as e:
+        # no session yet, so `run()`'s cleanup doesn't cover this
+        if __debug__:
+            log.error(__name__, f"App failed to start: {describe(e)}")
+        image.stop()
+        _ipc_cleanup()
+        raise AppError()
 
 
 async def _poll_message() -> IpcMessage | None:
