@@ -120,6 +120,8 @@ where
     }
 }
 
+/// Writes one log record at `level`, formatted by `callback`; the log macros
+/// expand to this.
 pub fn log(level: LogLevel, callback: impl FnOnce(LocalWriter) -> Result<(), ()>) {
     let callback = FnOnceWrapper::new(callback);
     syslog().log(level, (&callback).into());

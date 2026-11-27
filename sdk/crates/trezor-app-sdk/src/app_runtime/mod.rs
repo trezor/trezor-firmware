@@ -17,8 +17,7 @@ pub mod crypto;
 /// The SDK's [`Error`](error::Error) type and helpers to add context to results.
 pub mod error;
 pub mod log;
-#[doc(hidden)]
-pub mod print;
+pub(crate) mod print;
 pub mod ui;
 /// Small helpers, such as [`util::Timeout`].
 pub mod util;
