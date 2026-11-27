@@ -13,20 +13,16 @@ is behind ([recovery after data loss in Evolu](../ward-trie.md#recovery-after-da
 
 ```mermaid
 flowchart LR
-    Head["WM head<br/>(counter N, root)"]
-    Rows[("Evolu transition records<br/>including dead branches")]
-    Back["H3.1 Walk backward<br/>index records by resulting root,<br/>follow predecessors to an anchor"]
-    Fwd["H3.2 Replay forward<br/>apply each step's changes,<br/>check every intermediate root"]
-    Tree["Tree at N<br/>serves proofs and the chain walk"]
-    Behind["Report: host behind<br/>(no path to N)"]
-
-    Head --> Back
-    Rows --> Back
-    Back -->|"path found"| Fwd
-    Back -->|"cycle or missing record"| Behind
-    Fwd -->|"roots match"| Tree
-    Fwd -->|"a record does not reproduce its root:<br/>leave it out, try another path"| Back
+    Head["WM head N"] --> Back["Walk backward"]
+    Rows[("Evolu records")] --> Back
+    Back --> Fwd["Replay forward"]
+    Fwd --> Tree["Tree at N"]
 ```
+
+- **Walk backward (H3.1):** from N, follow each record's predecessor to an anchor.
+- **Replay forward (H3.2):** apply each step's changes and check every intermediate root.
+- **Edge cases:** a record that does not reproduce its root is left out and another path is tried;
+  a cycle or a missing record means no path reaches N, and the host reports that it is behind.
 
 ## H3.1 Walk backward from the authoritative head
 
