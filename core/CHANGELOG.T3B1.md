@@ -4,6 +4,43 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [2.13.2] (16th December 2026)
+
+### Changed
+- Lowered the maximum auto-lock delay to 149 hours.  [#8304]
+
+### Removed
+- Remove NEM and EOS support.  [#7969]
+- Ethereum: Drop MetaMask EIP-7702 support.  [#8205]
+- Remove Tezos support.  [#8292]
+- Remove Groestlcoin support.  [#8293]
+- Remove SmartCash support.  [#8295]
+
+### Fixed
+- Show the error screen instead of freezing when the firmware crashes inside an interrupt handler.  [#noissue]
+- Fix a crash when a USB host sends unexpected data in the status stage of a control transfer.  [#8166]
+- Fixed a crash on every boot after setting the auto-lock delay to its maximum value.  [#8304]
+- Solana: Accept sysvar accounts loaded from address lookup tables, except in Stake program instructions.  [#8364]
+- Solana, Ethereum, Stellar: Show a timestamp before year 1970 or after year 9999 as a note with the number instead of an incorrect date.
+
+### Security
+- Cardano: Issue the address MAC only for addresses fully controlled by the wallet.
+- Cardano: Reject network IDs that do not fit into the address header.
+- Disable multisig change detection for per-node derivation paths.
+- Disallow spending non-BTC coins from Bitcoin derivation paths.
+- Don't display XPUB with mismatched curve.
+- Fix parts of a text with a carriage return not being displayed.
+- Hardened USB endpoint reception handling.
+- Hardened handling of PINs passed to the kernel and secure monitor.
+- Hardened handling of output lengths returned by the kernel and secure monitor.
+- Hardened input checks in the graphics driver.
+- Hardened the secure monitor's peripheral configuration.
+- SLIP-24: Invalidate address MACs issued by earlier firmware versions.
+- Show the code point of characters that cannot be displayed.
+- Solana: Always show the allocated account in System Program Allocate instructions.
+- Solana: Show a path warning for non-standard derivation paths when safety checks are disabled.
+- Stricter verification of bootloader updates.
+
 ## [2.13.1] (18th November 2026)
 
 ### Added
@@ -165,7 +202,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 - Adding TRON support for TRX and other TRC-20 tokens, smart contracts, and Stake 2.0.  [#5358]
-- ETH: Add support for EIP-7702.  [#6394]
 
 ### Changed
 - Updated libtropic to version 3.0.0.  [#6247]
@@ -196,12 +232,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Security
 - Fixed side-channel vulnerability in BIP-39 mnemonic processing.
 
-## [2.9.6] (internal release)
+## [2.9.6] (10th December 2025)
 
 ### Fixed
 - Fixed Stellar Amount and Bitcoin lock time font.  [#6109]
 
-## [2.9.5] (internal release)
+## [2.9.5] (28th November 2025)
 
 ### Fixed
 - Fixed tamper RSOD not showing.  [#6165]
@@ -221,7 +257,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Removed warning screen for some non-ERC20 contract calls.  [#6032]
 - Removed "More info" menu item from screens that don't have more info.  [#6053]
 
-## [2.9.3] (internal release)
+## [2.9.3] (21st October 2025)
 
 ### Fixed
 - Fix incorrect chunkified address rendering.  [#5882]
@@ -305,7 +341,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 - Cancelling device recovery after aborting from Suite.  [#3503]
 
-## [2.8.8] (internal release)
+## [2.8.8] (19th February 2025)
 
 ### Fixed
 - Fix "PIN attempts exceeded" screen.  [#3324]
@@ -496,6 +532,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 [#7850]: https://github.com/trezor/trezor-firmware/pull/7850
 [#7869]: https://github.com/trezor/trezor-firmware/pull/7869
 [#7968]: https://github.com/trezor/trezor-firmware/pull/7968
+[#7969]: https://github.com/trezor/trezor-firmware/pull/7969
 [#7984]: https://github.com/trezor/trezor-firmware/pull/7984
 [#8055]: https://github.com/trezor/trezor-firmware/pull/8055
 [#8089]: https://github.com/trezor/trezor-firmware/pull/8089
+[#8166]: https://github.com/trezor/trezor-firmware/pull/8166
+[#8205]: https://github.com/trezor/trezor-firmware/pull/8205
+[#8292]: https://github.com/trezor/trezor-firmware/pull/8292
+[#8293]: https://github.com/trezor/trezor-firmware/pull/8293
+[#8295]: https://github.com/trezor/trezor-firmware/pull/8295
+[#8304]: https://github.com/trezor/trezor-firmware/pull/8304
+[#8364]: https://github.com/trezor/trezor-firmware/pull/8364
