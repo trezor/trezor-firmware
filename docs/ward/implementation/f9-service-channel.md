@@ -3,11 +3,11 @@
 On the [wallet channel](../ward-channels.md#wallet-channel), the wallet application relays every
 exchange between the Trezor and wardd. The device can only answer, so every flow is a sequence of
 host requests that the application must drive in the right order. The
-[dedicated service channel](../ward-channels.md#dedicated-service-channel) inverts this for replica
+[dedicated service channel](../ward-channels.md#dedicated-service-channel) inverts this for local store
 traffic. The application still sends user-facing requests on the wallet channel. Inside such a
 request, the device itself asks wardd, on a separate interface, for a leaf, a sync or a
 publication, and continues once it has verified the answer. The application never holds the
-replica.
+local store.
 
 The channel changes the transport and the initiator, not the trust model. Everything wardd returns
 is verified exactly as on the wallet channel: leaves against the trusted root, heads against a
@@ -17,14 +17,14 @@ sections below follow the order a breakdown of the task could take.
 
 ## Configuration and scope
 
-**Responsibility.** Decide per build whether WARD replica traffic uses the service channel, and
+**Responsibility.** Decide per build whether WARD wardd traffic uses the service channel, and
 keep the two configurations from mixing.
 
 **Design.** A build option enables the channel. It adds a second USB interface that only wardd
 claims. On a build without the option, the interface does not exist and every service request is
 refused. On a build with it, the user-facing operations keep their wallet-channel messages, but
-their replica exchanges go to wardd. A write response then carries no leaf. An application that
-kept one would hold a second copy that goes stale, and a replica owner reading an absent body would
+their wardd exchanges go to wardd. A write response then carries no leaf. An application that
+kept one would hold a second copy that goes stale, and a store owner reading an absent body would
 take it as a deletion.
 
 **Scope of F9.** Bind wardd. Carry device-initiated exchanges with bounded resources. Port reads,
@@ -149,7 +149,7 @@ replace wardd.
 **Design.** Operations on entries, sync recovery and queue management run on the wallet channel,
 under the WARD application role
 ([participants and channels](../ward-channels.md#wallet-channel)). The service interface
-carries only the replica exchanges. The application asks to reset the service binding over the
+carries only the wardd exchanges. The application asks to reset the service binding over the
 wallet channel, under the same role, and the user approves on a held confirmation. While this
 wallet has unresolved claims, the reset is refused, because only the service that received those
 changes can settle them. A forced reset gets its own screen that names the count. The reset closes

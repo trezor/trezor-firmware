@@ -1,6 +1,6 @@
 # F1 Offline cache in miniscript
 
-The offline cache is the part of WARD that works with no host service, no replica and no manager.
+The offline cache is the part of WARD that works with no host service, no local store and no manager.
 The Trezor keeps a small set of records for each passphrase wallet in its own protected storage.
 In the miniscript release these records hold wallet policy approvals, so a policy the user has
 registered can be reused later without asking the host for proof. Later releases use the same
@@ -189,7 +189,7 @@ design does not add a replay bound in the miniscript release.
 **Failure handling.** A wrong tag is rejected before any screen, and nothing is written. A declined
 confirmation leaves the existing record as it was. The restore is a single record write, so an
 interruption leaves either the old record or the restored one. Restoring a WARD leaf from the
-replica into the queue is a separate, still open item in
+local store into the queue is a separate, still open item in
 [F4.6](f4-merkle-trie.md#f46-restore-verified-leaves-into-the-offline-queue).
 
 **Verification.** Device tests restore a change and publish it, restore over a queued change and

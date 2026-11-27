@@ -50,7 +50,7 @@ does. Operands are exactly 32 bytes. Two leaves at one path are refused.
 **Failure handling.** A record that does not reproduce its root is left out and counted. Today a
 record that cannot be parsed aborts the whole load
 ([recovery and availability](../gaps.md#recovery-and-availability)); it should be skipped the same
-way. Records are keyed by their transition, so a peer holding the replica credential can overwrite a
+way. Records are keyed by their transition, so a peer holding the WARD store credential can overwrite a
 record's body. The rebuild then drops it, costing availability, never integrity.
 
 **Verification.** The rebuild must reproduce the shared fixtures. The cached tree must equal the
@@ -84,7 +84,7 @@ record per entry, so a path appears at most once in a batch. The scratch copy ne
 stored tree. A host that lacks data cannot produce a false absence, because the witness has to fold
 to the trusted root.
 
-**Failure handling.** If the replica is behind the manager, the host reports it. Today it still
+**Failure handling.** If the host is behind the manager, the host reports it. Today it still
 serves pulls from the highest head it can build. The device refuses those proofs and shows the
 entry as unavailable. Answering "behind" instead is not built yet. A
 [lookup](../ward_leaf_encryption.md#lookup) that follows a pointer pulls twice. Through Connect each
@@ -117,7 +117,7 @@ disagreement between the host's and the device's root before anything is stored.
 the step as one record, then submits it to the manager. Deleting an absent path makes no
 transition. Replicated records replay the same way (H3.2).
 
-Not built yet: reverts, which wardd cannot publish. As a design, a revert record carries no entry
+A revert record carries the target counter and no entry
 changes. The host builds the tree at N + 1 as a copy of its tree at M, whose root the revert names.
 It never needs the tree at N, which may be missing when the revert follows
 [late changes in Evolu](../ward-trie.md#recovery-after-data-loss-in-evolu).
@@ -146,7 +146,7 @@ TypeScript port pins its own vector file, generated from the Python reference, a
 the shared files that [F4.1](f4-merkle-trie.md#f41-implement-canonical-leaf-and-branch-hashing)
 names. The firmware also has an independent rebuilder, transcribed from the specification, for
 differential tests of its root derivation. The development stack shows that an add followed by a
-delete restores the root on the device and on both replicas.
+delete restores the root on the device and on both hosts.
 
 Not built yet: one corpus of seeded operation sequences that every implementation consumes. The
 corpus covers insert, update, delete and batches of up to eight over several key geometries:

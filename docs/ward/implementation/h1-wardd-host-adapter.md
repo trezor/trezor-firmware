@@ -2,7 +2,7 @@
 
 **Depends on:** nothing.
 
-wardd, the local service, holds all host-side WARD logic: the replica, the manager client and the
+wardd, the local service, holds all host-side WARD logic: the local store, the manager client and the
 order of every exchange with the Trezor. On the [wallet channel](../ward-channels.md#wallet-channel)
 the device can only answer, and only the wallet application holds its session. Every exchange
 between the device and wardd therefore crosses the application. The application lends its session
@@ -19,7 +19,7 @@ of scope, but the lifecycle rules of H1.1 apply to it as well.
 
 ## H1.1 Implement wardd request routing and conversation lifecycle
 
-**Responsibility.** Admit clients, select a wallet's replica, run each request locally or as a
+**Responsibility.** Admit clients, select a wallet's local store, run each request locally or as a
 conversation with the device, and pair every device request with exactly one reply.
 
 **Design.** This part is built. wardd listens on loopback and admits only allowed browser
@@ -34,12 +34,12 @@ node. Each request carries a number the client chooses, and comes in one of two 
   ordinary answer, and wardd replies with the next device request. One result or error ends it.
 
 Each connection maps request numbers to the single device request awaiting a reply. Requests for
-one wallet run one at a time, and each starts from a fresh rebuild of the replica.
+one wallet run one at a time, and each starts from a fresh rebuild of the local store.
 
 **Invariants.** At most one device request is outstanding per request. wardd refuses a reply that
 no request awaits and closes the connection when a client reuses an active number. It checks the
 kind of each answer against the step it expects. It stores a write before publishing it, so the
-manager never advances to a head that no replica holds.
+manager never advances to a head that no host holds.
 
 **Failure handling.** A per-reply deadline and a conversation deadline bound a stalled client. On
 expiry, wardd fails the request and closes the connection, so a late reply cannot answer a later
@@ -49,10 +49,10 @@ last head.
 
 **Verification.** A scripted fake device covers sync, flush and refusals. Not built yet: replies
 out of order, duplicate numbers, late replies after expiry and a disconnect at every step. Each
-case must release the wallet and change the replica only by completed appends.
+case must release the wallet and change the local store only by completed appends.
 
 **Open questions.** A client with the pairing token can use a store another client opened without
-presenting the replica credential. Should the token alone grant that access?
+presenting the WARD store credential. Should the token alone grant that access?
 
 ## H1.2 Build the shared Rust forwarding adapter
 
@@ -147,7 +147,7 @@ permission, plus the public-key permission when it fetches the Evolu node.
 
 **Failure handling.** If the module fails to load, the WARD call fails with a clear error, and
 calls outside WARD are unaffected. Connect lets the caller choose the wardd endpoint, so that
-endpoint receives the replica credential and device requests. The allow-list limits what it can
+endpoint receives the WARD store credential and device requests. The allow-list limits what it can
 make the device do.
 
 **Verification.** The existing tests for Connect's forwarding method and client run against the

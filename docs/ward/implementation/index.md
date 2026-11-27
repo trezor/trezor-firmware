@@ -160,7 +160,6 @@ between the design and today's code.
 - [H4.10](h4-ward-manager-service.md#h410-deploy-staging-with-health-metrics-and-limits): Rate limits look like refusals
 - [H5.2](h5-wardd-online-sync.md#h52-persist-candidates-before-wm-publication-and-finalization): Finalization and durability
 - [H5.4](h5-wardd-online-sync.md#h54-resume-device-catch-up-after-disconnection): Resume versus restart
-- [H5.5](h5-wardd-online-sync.md#h55-expose-pending-edit-batch-and-revert-operations): Reverts cannot be published
 - [H5.7](h5-wardd-online-sync.md#h57-expose-synchronization-status-and-recovery-actions): Behind and ended sessions are internal errors
 - [H6.2](h6-suite-ward-ux.md#h62-request-application-keys): Global key set has no release
 - [H6.5](h6-suite-ward-ux.md#h65-show-synchronization-and-recovery-actions): Suite consumes no WARD outcomes

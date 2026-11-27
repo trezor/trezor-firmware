@@ -207,8 +207,7 @@ A head reached across a revert triggers an informational warning on the device.
 **Freshness for reads.** A read is fresh only when this session adopted a manager-attested head and
 has not signed a step since. The indication lives in the session, so every new session starts out
 not fresh. Any other read carries a warning. When the manager's timestamp for the head is known,
-the warning is dated: the read reflects no change since that time, and no revert. Otherwise it is
-undated. Writes require freshness. On the wallet channel the host must sync first. On the
+the warning shows that signed date and explains that later changes and reverts may be missing. Writes require freshness. On the wallet channel the host must sync first. On the
 [service channel](f9-service-channel.md) the device drives one sync itself.
 
 **Without a live manager.** The host can offer a head with a cached attestation
@@ -218,13 +217,10 @@ requires all of the following:
 - The session is not already fresh.
 - The offered head is not below the stored counter.
 - The signature verifies over the stored nonce the host supplies.
-- The signed time is not earlier than the stored head's time, when the stored head has one.
 - The walk lands on the stored head.
 - At the stored counter, the root is the same.
 
-Every head on a branch that a revert removed was attested before that revert. The timestamp floor
-therefore keeps a device that adopted the revert, or anything after it, from ever reading on that
-branch again. By default, the result is a provisional read position for this session only. It is
+The signed date tells the user when the manager vouched for the head. By default, the result is a provisional read position for this session only. It is
 never fresh, and writes still derive from the stored head. A per-wallet option, enabled on a held
 confirmation that names its cost and withdrawn without one, persists the head with its timestamp
 and settles claims. Even then the session is not fresh. In the MVP without a manager, the chain
@@ -259,7 +255,7 @@ trusted head, and leave that head byte-for-byte unchanged when they are refused.
 | At the stored counter, the root must match. | Another tree at the device's own counter, in a single link or a catch-up. A walk that lands on another root is a fork. |
 | A single link starts at the stored head. A walk's first link starts at the attested predecessor. Every link ends at the running counter and root before its tag is checked, and the walk lands exactly on the stored counter. | Orphaned links from writes the manager never accepted, and batch links that jump over the stop. |
 | Each link's wallet tag verifies as a commit or a revert, compared in constant time. | Forged or relabeled history. |
-| A cached attestation is not below the stored counter, verifies, and is not older than the stored head's time. It is refused in a fresh session. | Heads on a branch a revert removed, and walking a device back. |
+| A cached attestation is not below the stored counter, verifies and connects to the stored head. It is refused in a fresh session. | Regressing below the stored head or switching to an unrelated branch. |
 | Claims settle by the verified wallet tags of crossed links, never by counter. | Treating another device's change as this device's write having landed. |
 | On the service channel, the publication attestation names exactly the device's own step under a nonce minted for that publication. | An attestation of another step or of an earlier publication. |
 | On the service channel, a manager head below the device's head fails the sync. | Adoption from a regressed manager. That channel has no roll-forward ([F9](f9-service-channel.md)). |

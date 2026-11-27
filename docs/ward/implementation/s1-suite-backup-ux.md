@@ -3,7 +3,7 @@
 **Depends on:** [F3](f3-confidential-entries.md) (and
 [F3.2](f3-confidential-entries.md#f32-encrypt-and-decrypt-offline-cache-entries) for S1.2).
 
-S1 is the Suite side of the offline cache. It covers two things a user can do before any replica or
+S1 is the Suite side of the offline cache. It covers two things a user can do before any local store or
 manager exists. The user can register wallet policies whose approvals the Trezor keeps. The user
 can also back up local work so that it survives the loss of the device, as described in
 [backing up local work](../user_story.md#backing-up-local-work). Both rest on records in the
@@ -71,7 +71,7 @@ plaintext ([backing up local work](../user_story.md#backing-up-local-work)), and
 approval keeps its wallet authentication. Suite says before saving that the file holds the values
 in the clear. Suite gathers the records into a file that the user saves. Suite keeps no copy and
 sends nothing to Suite Sync or any server. Pinned copies are not offered, because they carry no
-write authority and cannot be restored as intents. The replica serves them again
+write authority and cannot be restored as intents. The local store serves them again
 ([H6.8](h6-suite-ward-ux.md#h68-manually-restore-entries-into-the-offline-queue)).
 
 Restore reads the file and sends one record at a time. The device verifies the authentication

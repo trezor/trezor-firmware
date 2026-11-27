@@ -18,7 +18,7 @@ and sealed.
 ## F4.1 Implement canonical leaf and branch hashing
 
 **Responsibility.** Define one byte-exact hash for every node, so that the Trezor, every host
-implementation and every replica compute the same root from the same entries.
+implementation and every local store compute the same root from the same entries.
 
 **Design.** The tree is a path-compressed binary trie over 256-bit lookup keys, read from the
 most significant bit. Each hash form has its own one-byte domain tag:
@@ -89,7 +89,7 @@ attestation ([what a verified read means](../threat_model.md#what-a-verified-rea
 
 **Failure handling.** A malformed proof is rejected before any hashing. A proof that folds to
 another root refuses the read, and the debug log records only a short prefix of the lookup key.
-The device keeps no state from a failed read. One refusal covers a replica that is behind, one
+The device keeps no state from a failed read. One refusal covers a host missing records, one
 that is partial and one that has lost data, because a host cannot prove its own completeness
 ([recovery after data loss](../ward-trie.md#recovery-after-data-loss-in-evolu)).
 
@@ -177,7 +177,7 @@ adopted. A write that loses a race is resolved
 [with the retry token](../ward_transitions.md#competing-writers).
 
 **Verification.** A differential test compares each derived root with a slow canonical rebuild.
-That rebuild is written from the specification and shares no code with the host replica. The
+That rebuild is written from the specification and shares no code with the host tree. The
 tests cover random keys, keys with long shared prefixes, a ladder in which every level is a
 compressed run, and a mix. Seeded operation sequences make every failure reproducible. Named
 cases cover a first insert, a splice above or below existing branches, an insert into an emptied
@@ -204,7 +204,7 @@ neither exists yet. Deleting a pointer leaves its target intact. Deleting a targ
 pointers, and their next lookup reports absence
 ([pointer lookup](../ward_leaf_encryption.md#lookup)).
 
-**Invariants.** Deletion changes the current tree, not the replica history: the entry can survive
+**Invariants.** Deletion changes the current tree, not the synchronized history: the entry can survive
 on earlier roots ([the authenticated tree](../ward-trie.md)). Deletion also discards the entry's
 last write counter. A later insert can then hide an intervening edit from conflict detection. The
 [security gaps](../gaps.md#publication-and-reads) record this, and deletion is due to be redefined.
@@ -278,7 +278,7 @@ replaced in one storage write. Repeating a completed restore with identical byte
 the user approves it, and that no failure or interruption leaves a partial record.
 
 **Design.** The tests run the real firmware against a scriptable host that serves both genuine and
-tampered material from its own replica. Each case starts and ends with a snapshot of the offline
+tampered material from its own local store. Each case starts and ends with a snapshot of the offline
 store and the stored head, so it can assert what changed.
 
 - **Invalid proofs.** These are the F4.2 and F4.3 failures, applied to the restore path: a proof

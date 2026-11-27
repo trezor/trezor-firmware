@@ -38,10 +38,10 @@ stops with that reason, and the records remain usable as local approvals.
 **Design.** Replication is a per-wallet choice that the user confirms on the device. It is kept
 beside the wallet's other settings. Until the user enables it, the device refuses to publish the
 wallet's queued records, even if a host has caught the wallet up to a head. A host therefore cannot
-move local-only data into the replica by syncing the device. The confirmation shows how many
+move local-only data into the local store by syncing the device. The confirmation shows how many
 records will be published and says that their values will be stored encrypted on the user's hosts.
 
-**Trust boundaries.** Enabling replication changes what each party learns. Hosts with replica
+**Trust boundaries.** Enabling replication changes what each party learns. Hosts with local store
 access learn that the entries exist, their sizes and their history, but not their contents. See
 [what each party learns](../threat_model.md#what-each-party-learns). Passphrase wallets that are
 not unlocked are untouched. Their records migrate only when the user opens that wallet and enables
@@ -103,7 +103,7 @@ unchanged, because reuse reads the record whether it is queued or pinned. The de
 migration mark in a spare bit of the record's flags. It is set when the record settles, whether by
 publication, by a matching value or by the user keeping the published value.
 
-**Invariants.** The mark records that the value now also lives in the replica. The device uses it
+**Invariants.** The mark records that the value now also lives in the local store. The device uses it
 to report when a wallet's migration is complete, and keeps the record for offline use instead of
 treating it as redundant. Later rewrites of the record's flags keep the mark. Today such rewrites
 rebuild the flags from the queued and offered states alone, so this needs a change. A new change

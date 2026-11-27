@@ -8,7 +8,7 @@ H6 is the Suite surface for the replicated WARD. It lists entries, requests appl
 edits entries, reviews pending batches, shows sync state, offers recovery, and restores selected
 entries into the device's offline queue. Each party keeps its role from
 [participants and channels](../ward-channels.md). The Trezor holds the keys and the adopted head,
-verifies every proof and asks the user. wardd keeps the replica, serves proofs and coordinates
+verifies every proof and asks the user. wardd keeps the local store, serves proofs and coordinates
 publication, and Suite treats everything it says as untrusted. The WARD Manager orders changes.
 Suite presents state, collects the user's intent and relays the device's exchanges with wardd on
 the [wallet channel](../ward-channels.md#wallet-channel). On the paired Trezor Host Protocol, Suite
@@ -45,11 +45,11 @@ for each entry and an honest statement of completeness for each group.
 - **Offline store.** The device's listing gives every readable record's application, identifier,
   state and size, never its value
   ([F1.3](f1-offline-cache.md#f13-add-listing-and-storage-capacity-handling)).
-- **Replica, with an application key.** Suite walks every leaf of the verified trie, as in
+- **Local store, with an application key.** Suite walks every leaf of the verified trie, as in
   [listing and restore](../ward_leaf_encryption.md#listing-and-restore). It opens each leaf's
   content, skips leaves of other applications, opens the identity stored beside the leaf and checks
   that it derives the leaf's path. A pointer is shown as a pointer and not followed.
-- **Replica, without a key.** Suite shows only entries it can name, such as its own address
+- **Local store, without a key.** Suite shows only entries it can name, such as its own address
   labels, read one by one through the device.
 
 | State | Meaning |
@@ -81,7 +81,7 @@ application on the device, and keep the key confined to Suite.
 
 **Design.** The user selects an application from the listing and asks for its key. Suite explains
 the consequence before it asks the device. The holder can read that application's entries in the
-replica, including older versions kept in its history, without the Trezor. The release cannot be
+local store, including older versions kept in its history, without the Trezor. The release cannot be
 withdrawn, because the key comes from the seed. The device shows the application on a held screen
 and releases one application's key on approval
 ([F3.3](f3-confidential-entries.md#f33-release-application-keys-on-demand)). Suite offers keys
@@ -97,7 +97,7 @@ the computer. It authorizes nothing: every write, revert and restore still needs
 requests no key under the global key set.
 
 **Trust boundaries.** Before a release, a compromise of Suite exposes only names and values Suite
-has already shown. After it, the compromise exposes the whole application's replica history, now
+has already shown. After it, the compromise exposes the whole application's synchronized history, now
 and in the future. The [threat model](../threat_model.md#what-each-party-learns) must record this.
 
 **Failure handling.** A locked device, a missing role or a declined screen returns no key, and
@@ -164,10 +164,8 @@ warns that a discard does not revoke an authorization a host already holds.
 
 A revert restores an earlier root under a new counter. The user picks a target M below the current
 head N. The device shows both counters and the count of changes after M and asks for a hold
-([F7.4](f7-rollback-batching.md#f74-authorize-reverts-with-monotonic-counters)). wardd cannot yet
-store or submit a revert
-([H5.5](h5-wardd-online-sync.md#h55-expose-pending-edit-batch-and-revert-operations)), so this
-action stays hidden until it can.
+([F7.4](f7-rollback-batching.md#f74-authorize-reverts-with-monotonic-counters)). wardd can list buildable targets and publish a device-approved revert.
+A Suite target picker remains planned.
 
 **Invariants.** A change is shown as landed only after an adoption crossed its own transition.
 Another writer reaching the same counter is not enough.
@@ -186,8 +184,8 @@ blocked, offer the recovery the situation allows, and let the user decide what o
 
 **Design.** The status combines two sources and labels them. The device's verified state is the
 adopted head, whether it came from a live attestation, a cached one with its signed date, or the
-manager-free MVP, and any revert crossed. wardd's view is the replica position, the manager
-position and whether the replica is behind
+manager-free MVP, and any revert crossed. wardd's view is the local head, the manager
+position and whether the host is behind
 ([H5.7](h5-wardd-online-sync.md#h57-expose-synchronization-status-and-recovery-actions)). Suite
 labels it as reported by the local service. Suite syncs once at the start of a WARD session, and
 the user can retry.
@@ -198,22 +196,22 @@ the user can retry.
 | Manager behind the device | [Roll forward](../ward_roll_forward.md), approved on the device. |
 | Manager still behind after roll-forward | Wait for a host that holds the missing records. |
 | Diverged histories | [Rejoin](../ward_roll_forward.md#reverting-and-rejoining), with the discard count on the device. |
-| Replica behind the manager at N | Wait, or [revert to an attested state](../ward_roll_forward.md#reverting-to-an-attested-state) M. |
+| Host behind the manager at N | Wait, or [revert to an attested state](../ward_roll_forward.md#reverting-to-an-attested-state) M. |
 | Late changes on a dead branch | [Re-add](../ward_roll_forward.md#changes-that-arrive-after-a-revert) per entry, then [close the branch](../ward_roll_forward.md#closing-a-dead-branch). |
 
 **Invariants.** Suite never calls the wallet current from wardd's report alone. Waiting is the
-default when the replica is behind, because no host can tell a late change from a lost one
+default when the host is behind, because no host can tell a late change from a lost one
 ([late writers](../gaps.md#recovery-and-availability)). For the revert, Suite repeats the device's
 message: N − M changes made after the signed date leave the current state, and they can be
 re-added if they arrive.
 
 **Failure handling.** A declined recovery releases nothing, and Suite shows the unchanged state. An
-interrupted recovery restarts from a new sync. Today wardd reports a replica that is behind as an
+interrupted recovery restarts from a new sync. Today wardd reports a host missing records as an
 internal error. Suite cannot offer the revert until it gets its own outcome. Revert to an attested
 state, re-adding and closure are proposals. Until they exist, Suite says the late changes must be
 entered again.
 
-**Verification.** Tests stop the manager, restore it, race two writers, and truncate the replica.
+**Verification.** Tests stop the manager, restore it, race two writers, and truncate the local store.
 Each case checks the label and the offered action.
 
 > **Conflict:** Suite has no WARD interface today and does not present sync or recovery outcomes.
@@ -244,7 +242,7 @@ the key, Suite shows names it already knows, and the device reads the leaves its
 
 **Failure handling.** A malformed sealed part, an unknown scheme or an identity that does not
 derive the path marks the leaf invalid and excludes it from restore. Suite explains that the
-replica holds a damaged or foreign entry.
+host holds a damaged or foreign entry.
 
 **Verification.** Tests flip bytes in the scheme, nonce, tag and ciphertext. They also swap two
 leaves' identities and present another application's leaf, which must be skipped and not reported
@@ -263,7 +261,7 @@ from an earlier root needs that root tied to the wallet's history. Only the devi
 this today, so Suite marks such leaves as awaiting device verification.
 
 **Invariants.** Restore stays blocked while the proof fails, the session has no root from the
-device, or wardd reports a replica behind the manager. A root from a cached attestation is
+device, or wardd reports a host behind the manager. A root from a cached attestation is
 allowed, labeled with its signed date. The proof and root are never stored. The device verifies
 the same leaf again ([F4.2](f4-merkle-trie.md#f42-implement-membership-proof-verification)) and is
 the only party whose result counts.
@@ -300,7 +298,7 @@ Suite shows a per-entry outcome: restored, unchanged because the bytes are ident
 refused by the device with its reason, or not stored for lack of room.
 
 **Invariants.** One request restores one entry. Suite never sends a value of its own: the device
-reads the leaf from the replica. A restored pending change carries no write authority beyond the
+reads the leaf from the local store. A restored pending change carries no write authority beyond the
 user's confirmation, and any differing published value later asks the user.
 
 **Failure handling.** A full store is refused before the screen. The device never evicts, so Suite
@@ -319,7 +317,7 @@ selection, and cut the connection between entries.
 accepted, and that no failure path leaks confidential data.
 
 **Design.** Tests drive Suite against the emulator, a wardd with an emulated manager and a
-scriptable replica that can serve tampered material. Unit tests cover the state labels, filters
+scriptable local store that can serve tampered material. Unit tests cover the state labels, filters
 and completeness rules without a device.
 
 | Flow | Cases |
@@ -328,7 +326,7 @@ and completeness rules without a device.
 | Key requests | Approval, decline, cancellation, missing role, locked device, global key set. |
 | Entry management | Add, change, delete, lost race, lost reply, full store. |
 | Pending and batches | Batch of eight, conflicts, discard, revert declined and approved. |
-| Sync and recovery | Manager down, restored or behind, diverged histories, replica behind, late changes. |
+| Sync and recovery | Manager down, restored or behind, diverged histories, host behind, late changes. |
 | Manual restore | Failed decryption, invalid proof, untrusted root, device rejection, full store. |
 | Interrupted sessions | Disconnects and power cuts during key release, publication, batch, recovery and restore. |
 

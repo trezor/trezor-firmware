@@ -25,7 +25,7 @@ it to an anchor, or report that none exists.
 **Design.** This part is built. Which head is authoritative depends on the deployment:
 
 - **Manager build:** the manager's current head.
-- **Manager unreachable:** the newest head on the replica's chain that a kept manager attestation
+- **Manager unreachable:** the newest head on the host’s available history that a kept manager attestation
   vouches for. That is the catch-up target
   ([catching up a second Trezor](../ward_manager.md#catching-up-a-second-trezor)).
 - **Manager-free build:** the highest head whose chain reaches the empty tree at counter zero.
@@ -49,10 +49,10 @@ before indexing. Today a record whose two ends coincide makes the walk loop. Dea
 kept for [rejoin](../ward_roll_forward.md#reverting-and-rejoining) and for
 [re-adding late changes](../ward_roll_forward.md#changes-that-arrive-after-a-revert).
 
-**Failure handling.** If no record ends at the head, or the chain breaks, the replica is behind.
+**Failure handling.** If no record ends at the head, or the chain breaks, the host is behind.
 The host reports that, and a sync fails with that reason. Pulls are still served from the highest
 buildable head, and the device refuses them (H2.2). A record forged by
-a peer holding the replica credential can misdirect the walk; the device refuses it, which costs
+a peer holding the WARD store credential can misdirect the walk; the device refuses it, which costs
 availability only.
 
 **Verification.** Generated histories cover forks, reverts, dead branches, several records ending
@@ -72,6 +72,11 @@ compares the rebuilt root with the record's resulting root. A mismatching record
 rebuild restarts without it, the head falls back to the next one that builds, and the dropped
 count is reported.
 
+**Reverts.** A revert record restores the tree at an earlier head M. Replay continues from the
+  tree at M, so the record carries no changes and the tree at N is never needed (H2.3). Its
+  counter advances by one
+  ([reverting to an attested state](../ward_roll_forward.md#reverting-to-an-attested-state)).
+
 Not built yet:
 
 - **Local checkpoints.** A trusted anchor above zero is a snapshot of a tree that this host itself
@@ -79,10 +84,7 @@ Not built yet:
   recomputes its root from the snapshot's leaves. A root fixes every committed content, but not
   the sealed identities stored beside the leaves. A snapshot from a peer is therefore never an
   anchor.
-- **Reverts.** A revert record restores the tree at an earlier head M. Replay continues from the
-  tree at M, so the record carries no changes and the tree at N is never needed (H2.3). Its
-  counter advances by one
-  ([reverting to an attested state](../ward_roll_forward.md#reverting-to-an-attested-state)).
+
 
 **Invariants.** Replay is deterministic. The tree at the head depends only on the records on its
 chain. Every intermediate root is checked, not only the last one, so a bad record is located

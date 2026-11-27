@@ -10,7 +10,7 @@ state.
 F5.1 defines the authenticated transition record. F5.2 walks a chain of records back from a
 proposed head to the stored head and adopts it. F5.3 moves that history across the wire in bounded
 pieces and keeps the device safe when a walk is cut off. F5.4 covers what happens when the device,
-the replica or the manager was offline. F5.5 tests the walk against missing, reordered and forged
+the local store or the manager was offline. F5.5 tests the walk against missing, reordered and forged
 links. All five follow the wallet's
 [counter rules](../ward_transitions.md#why-commits-count-changes-and-reverts-count-one).
 
@@ -124,7 +124,7 @@ stored head and claims are then compared byte for byte with their earlier values
 
 ## F5.4 Offline sync corner cases
 
-**Responsibility.** Define what the device does when it, the replica or the manager was out of
+**Responsibility.** Define what the device does when it, the local store or the manager was out of
 touch, so that no path moves the stored head without the evidence the deployment requires.
 
 **Design.** Three routes move a head. A live sync adopts a head the manager attested for this
@@ -134,12 +134,11 @@ none. Recovery after a manager restore is covered by [roll-forward](../ward_roll
 
 | Situation | What the device does |
 | --- | --- |
-| Manager unreachable, cached attestation of head N | Verifies the signature over the cached nonce before asking for any record. Refuses a signed time earlier than the stored head's. Walks back exactly to its stored head M. By default N becomes a read position for this session only, shown with the signed date. The stored head stays at M and writes still need a live sync. |
+| Manager unreachable, cached attestation of head N | Verifies the signature over the cached nonce before asking for any record. Walks back exactly to its stored head M. By default N becomes a read position for this session only, shown with the signed date. The stored head stays at M and writes still need a live sync. |
 | Same, with the user's per-wallet persistence option on | Persists N with its signed time but stays offline. A device that missed a revert can advance along the discarded branch and later needs a revert once the manager is back. See [what a verified read means](../threat_model.md#what-a-verified-read-means). |
 | Cached attestation offered during a live session | Refused. A live head already supersedes it. |
-| A stored head without a signed time | Has no time floor, because the head was adopted before times were kept. |
 | MVP without a manager | The chain alone decides and the head is always persisted. This is how the stored head moves at all, including after the device's own writes. A host can still withhold a later change or a competing branch. |
-| Replica behind the manager | The host cannot supply records up to N, so the walk fails and the device stays at M. See [recovery after data loss in Evolu](../ward-trie.md#recovery-after-data-loss-in-evolu). |
+| Host behind the manager | The host cannot supply records up to N, so the walk fails and the device stays at M. See [recovery after data loss in Evolu](../ward-trie.md#recovery-after-data-loss-in-evolu). |
 | Host offers a head below the stored one | Refused before any record is checked. |
 | Manager attests a head below the device's | Not adopted. The device reports that the manager is behind, and [roll-forward](../ward_roll_forward.md#evidence-for-each-step) may follow. |
 | Same counter, different root | Refused as a fork. Only a rejoin can switch branches. |
@@ -149,14 +148,13 @@ none. Recovery after a manager restore is covered by [roll-forward](../ward_roll
 | No free head slot for a new wallet | Adoption fails, and the wallet can be used only from its offline cache. |
 
 **Invariants.** A head caught up to without a live attestation never sets the freshness latch and
-never serves as the base of a write. Any attested adoption drops it. The time floor holds because
-every head on a branch removed by a revert was attested before that revert.
+never serves as the base of a write. Any attested adoption drops it. The signed date is for display.
 
 **Failure handling.** A session-only head disappears at the end of the session. The next live sync
 walks from the stored head again.
 
 **Verification.** Each row is an emulator scenario on both builds, with the manager stopped,
-restored or racing, and the replica truncated.
+restored or racing, and the local history truncated.
 
 > **Conflict:** A live walk checks that its first link starts at the predecessor the manager
 > attested. Catch-up to a cached attestation verifies the signature but does not compare the first
@@ -173,7 +171,7 @@ damages each history and drives the device through the wallet channel and the se
 
 **Coverage.**
 
-- **Missing:** a gap in the middle, a truncated tail, an empty reply and a replica behind the
+- **Missing:** a gap in the middle, a truncated tail, an empty reply and a host behind the
   manager.
 - **Reordered:** records out of order within a reply or across replies, and a record that does not
   end at the requested state.
@@ -181,7 +179,7 @@ damages each history and drives the device through the wallet channel and the se
   another passphrase wallet, and a step of zero or more than eight.
 - **Misplaced:** a first record that does not start at the attested predecessor, a batch that jumps
   over the stored counter, an orphaned record from a lost race, and a fork at the stored counter.
-- **Stale evidence:** a cached attestation below the time floor, an attestation replayed into a
+- **Stale evidence:** an attestation replayed into a
   later round, and an anchor below the stored head.
 - **Excess:** a reply above the record cap.
 

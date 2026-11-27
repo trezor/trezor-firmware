@@ -108,7 +108,7 @@ only. On the paired Trezor Host Protocol, only the host holding the
 [WARD application role](../ward-channels.md#wallet-channel) may ask.
 
 The confirmation is a held screen that names the application. It states that the application will
-be able to read its entries in the replica, now and in the future, and that the release cannot be
+be able to read its entries in the local store, now and in the future, and that the release cannot be
 withdrawn. The key comes from the seed, so revoking it would mean re-keying that application.
 
 **Invariants.** The device never releases `K_path`, a global key, another application's key or any

@@ -148,14 +148,13 @@ the revert, and a later sync adopts it with a warning that changes were discarde
 changes after the target, and asks for a hold. The count is exact unless a revert lies between.
 
 **Demotion consent.** When the manager is behind, N + 1 can be at or below the stored counter.
-Only then does the device record consent for the exact transition and the stored counter it was
+For this case and a jump over missing records, the device records consent for the exact transition and the stored counter it was
 approved from. It is the one exemption from the floor on attested heads and from the one-step
 adoption rule. Any adoption spends it; a later approval replaces it.
 
-**Proposal.**
-[Reverting to an attested state](../ward_roll_forward.md#reverting-to-an-attested-state) replaces
-the walk with a kept, dated manager attestation of M. Today a revert cannot pass a step whose
-record is missing, and wardd cannot publish one.
+**Missing history.** A saved receipt for a buildable target enables
+[reverting to an attested state](../ward_roll_forward.md#reverting-to-an-attested-state).
+The approving device can reconcile the exact accepted revert in the same session.
 
 **Failure handling.** Consent lives only for the session. If the manager accepts a lowering revert
 and the session ends before adoption, the device sees a manager behind its head. No current
@@ -193,14 +192,14 @@ step again for the new session, keeping its kind, and adopts nothing. A partial 
 manager only as far as its records go
 ([what the user approves](../ward_roll_forward.md#what-the-user-approves)).
 
-**Late Evolu data.** Missing changes leave the replica unable to serve the manager's head
+**Late Evolu data.** Missing records leave wardd unable to serve the manager's head
 ([data loss in Evolu](../ward-trie.md#recovery-after-data-loss-in-evolu)). The user may revert to
 an attested state (F7.4). Changes that arrive later sit on a dead branch and are
 [re-added](../ward_roll_forward.md#changes-that-arrive-after-a-revert) as new commits:
 authenticated from the fork point, accounting for all N − M changes, decided per entry by
 comparing values. A wallet-authenticated
 [closure record](../ward_roll_forward.md#closing-a-dead-branch) stops the branch being offered
-again. All three are proposals.
+again. Per-entry review and branch closure are proposals.
 
 **Failure handling.** A declined rejoin leaves the device where it was. A declined roll-forward
 releases no signatures. Other limits are under
@@ -210,7 +209,7 @@ releases no signatures. Other limits are under
 forward in pages with one approval, and refuse a branch off the device's history.
 
 > **Conflict:** Today's rejoin screen says discarded changes cannot be recovered. The design re-adds
-> them later. Reverting to an attested state, re-adding and closing a branch are not built.
+> them later. Re-adding and closing a branch remain proposals.
 
 ## F7.6 Protect recovery against authorization replay
 
@@ -253,7 +252,7 @@ start a roll-forward away from the attested head, and reuse consent after an unr
 **Responsibility.** Show that power loss or disconnection at any point leaves the head, the queued
 changes and the claim journal in a state the next session can continue from.
 
-**Design.** Tests run the device against an emulated manager and replica and cut power or the
+**Design.** Tests run the device against an emulated manager and local store and cut power or the
 connection at each durable write:
 
 | Interrupted at | Expected state after restart |

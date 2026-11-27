@@ -140,8 +140,8 @@ compares the submitted predecessor counter **and root** with the stored head, an
 the step advances by one to eight. It then writes the new row with the old head as predecessor,
 commits, and only then signs the acceptance record
 ([H4.5](#h45-sign-fresh-challenge-bound-head-attestations)). The row lock serializes advances for
-one wallet across all replicas. The development manager serializes in one process instead, which
-does not hold once the Quota Manager's two-replica deployment pattern applies. The prototype already
+one wallet across concurrent manager processes. The development manager serializes in one process instead, which
+does not hold once the Quota Manager's multi-process deployment pattern applies. The prototype already
 locks the row, but compares counters only, expects exactly one step, and needs both roots and the
 batch bound.
 
@@ -259,9 +259,7 @@ signatures.
 
 **Open questions.** Read-only attestation and the head query need no proof. Anyone who knows a ward
 id can poll the counter and root. Rate limits apply
-([H4.10](#h410-deploy-staging-with-health-metrics-and-limits)); requiring a proof is open. A clock
-that steps backwards weakens the timestamp floor devices apply to cached attestations. Detecting
-that without storing a time is also open.
+([H4.10](#h410-deploy-staging-with-health-metrics-and-limits)); requiring a proof is open. Clock changes affect the dates the user sees.
 
 > **Conflict:** The Quota Manager checks and deletes a challenge in two statements, so two
 > concurrent requests can both pass. The manager needs a single-step consume.
@@ -430,10 +428,10 @@ purge sessions and challenges, start, and watch roll-forward rates. wardd coordi
 ([H5.6](h5-wardd-online-sync.md#h56-implement-fork-rejoin-and-recovery-coordination)).
 
 **Stale instances.** A stale instance is one that signs from an old copy: a forgotten clone, a
-lagging replica promoted by mistake, or a second deployment. Protections: only the production
+lagging standby database promoted by mistake, or a second deployment. Protections: only the production
 deployment may use the production key; each signing transaction reads the generation from the
 primary database and compares it with the instance's configuration; registers are never read from
-a replica.
+a standby.
 
 **Invariants.** Every signed head is in the durable register or in an earlier state of it.
 
@@ -445,7 +443,7 @@ A restore drill is part of [H4.11](#h411-run-concurrency-failure-and-restore-acc
 
 > **Conflict:** The development manager keeps sessions in memory, so a restart ends them. A database
 > restore would bring session rows back, which the design forbids. In-process serialization also
-> does not hold across the production replicas.
+> does not hold across the production instances.
 
 ## H4.10 Deploy staging with health metrics and limits
 

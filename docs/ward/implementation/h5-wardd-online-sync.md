@@ -3,15 +3,15 @@
 **Depends on:** [H4](h4-ward-manager-service.md), [F6](f6-freshness.md), [H3](h3-history-reconstruction.md)
 
 H5 is the host half of [F5](f5-chain-history.md), [F6](f6-freshness.md) and
-[F7](f7-rollback-batching.md). The local service, wardd, keeps one replica per passphrase wallet.
-The replica is an append-only set of transition records in Evolu, plus the signed manager records
+[F7](f7-rollback-batching.md). The local service, wardd, keeps one local store per passphrase wallet.
+The local store is an append-only set of transition records in Evolu, plus the signed manager records
 that wardd relayed. On the [wallet channel](../ward-channels.md#wallet-channel), wardd drives the
 Trezor through sync, publication and recovery. The device trusts only its keys and its stored head.
 The host is untrusted transport and storage. The manager is trusted for ordering and freshness only.
 So wardd never decides what the device adopts. It decides what to offer, in which order, and what
 to keep so that the next offer is possible.
 
-The replica holds no mutable current tree. Each record is written once, under an identity derived
+The host holds no mutable current tree. Each record is written once, under an identity derived
 from its transition and wallet authentication tag, and carries every encrypted entry change of its
 step. The tree at a head is rebuilt by walking records back from that head to genesis and replaying
 them forward. Every step is checked against the root its record names. A losing branch stays as
@@ -21,8 +21,8 @@ manager's head and the device's report. wardd serves one operation per wallet at
 
 Built today: sync to the manager's head, catch-up to a kept attestation, storing before publishing,
 keeping the manager's signed records, roll-forward after a manager restore, batch publication,
-rejoin on request, and a status query. Design not yet built: publishing a revert, re-adding late
-changes, closing a dead branch, a distinct report for a replica that is behind, resubmitting a
+rejoin on request, publication of an approved revert, and a status query. Design not yet built: re-adding late
+changes, closing a dead branch, a distinct report for a host missing records, resubmitting a
 stored step, cancelling queued calls, and a multi-host test harness. Each subtask marks which is
 which.
 
@@ -44,13 +44,13 @@ a route from the attested step and the device's counter:
 | Device counter | Route wardd offers |
 | --- | --- |
 | Equal to the attested successor or predecessor | One link: the wallet tag of the step into the head. |
-| Below the predecessor | A chain walk served from the replica, newest first, in pages. |
+| Below the predecessor | A chain walk served from the local store, newest first, in pages. |
 | Above the successor | Manager behind: roll-forward ([H5.6](#h56-implement-fork-rejoin-and-recovery-coordination)). |
 | On another branch | A fork report. Rejoin only when the caller asks. |
 
 wardd also reads the manager's head without a signature to choose which tree to rebuild. That read
 only guides the host. It never reaches the device as evidence. Without a manager, a sync is a
-catch-up to the highest head the replica builds, and the device persists it.
+catch-up to the highest head the host builds, and the device persists it.
 
 **Invariants.** In a live sync the device sees only heads the manager signed in this round. wardd
 never enrolls a wallet above counter zero. The device reports its root only at genesis, so wardd
@@ -59,29 +59,28 @@ never treats a missing root as the empty tree.
 **Failure handling.** The manager client separates "no answer" (network failure, timeout, server
 error) from "answered no" (a failed predecessor check with the manager's counter, or another
 refusal). With no answer, the round ends as manager-unavailable and the device keeps its stored
-head. The caller can then ask for a catch-up. wardd offers the newest state on the replica's line
-for which it holds a verified signed record, and the device applies its
-[time floor](f6-freshness.md#f64-implement-synchronized-head-reconciliation). Without such a
-record the head is offered bare, which a manager build refuses. When the replica cannot build the
-manager's head, the round fails today with an internal error. The design reports it as "replica
+head. The caller can then ask for a catch-up. wardd offers the newest state on the host’s available history
+for which it holds a verified signed record, and the device verifies the history. Without such a
+record the head is offered bare, which a manager build refuses. When the host cannot build the
+manager's head, the round fails today with an internal error. The design reports it as "local store
 behind" ([H5.7](#h57-expose-synchronization-status-and-recovery-actions)).
 
 **Verification.** Tests cover enrollment at genesis, a one-link sync above genesis, a chain walk
-across a batch, an unreachable manager, and catch-up stopping below the replica head.
+across a batch, an unreachable manager, and catch-up stopping below the locally built head.
 
 **Open questions.** Catch-up is a separate call today. An automatic fallback would hide from the
 caller that the result is a session-only read position.
 
 ## H5.2 Persist candidates before WM publication and finalization
 
-**Responsibility.** Never let the manager advance to a head that no replica can serve, and keep
+**Responsibility.** Never let the manager advance to a head that no host can serve, and keep
 what later recovery needs once it does.
 
 **Design.** Publication follows
 [from approval to adoption](../ward_transitions.md#from-approval-to-adoption):
 
-1. Check that the device built on the replica's head. The step must start at the replica's
-   counter. Where the device states its roots, both must match what the replica builds. The
+1. Check that the device built on the locally built head. The step must start at the host's
+   counter. Where the device states its roots, both must match what the host builds. The
    publication signature must verify over exactly this step, under the session wardd opened.
 2. Replay the changes to derive the new root.
 3. Append one record, durable locally, holding the step, the wallet tag, the publication signature
@@ -91,9 +90,9 @@ what later recovery needs once it does.
 6. When the caller relays the device, sync it so that it adopts the step.
 
 There is no "final" flag. A candidate becomes current because the manager's head points at it, and
-the replica is rebuilt at that head on every call. Finalizing means keeping the acceptance record,
+the local tree is rebuilt at that head on every call. Finalizing means keeping the acceptance record,
 which [roll-forward](../ward_roll_forward.md#evidence-for-each-step) needs. wardd keeps one record
-per step. A later one replaces an earlier one, because the time floor wants the latest acceptance.
+per step. A later one replaces an earlier one, to retain the latest signed date for display.
 
 **Invariants.** No submission without a durable local record. Rows are never updated or deleted.
 Two hosts storing one step write the same identity. A batch is stored whole.
@@ -154,7 +153,7 @@ the same manager head.
 **Failure handling.** Each conversation has a per-reply deadline and an overall deadline. On
 expiry, wardd closes the client connection so that a late reply cannot answer a later
 conversation, rejects the pending device calls and releases the wallet. A call queued behind a
-stalled one is not cancelled when its caller leaves. It rebuilds the replica before it finds out.
+stalled one is not cancelled when its caller leaves. It rebuilds the local store before it finds out.
 Cancellation is not built. Rows that arrive between attempts are picked up because every call
 rebuilds.
 
@@ -182,14 +181,9 @@ discarding them are device operations. wardd offers these:
   back the result. wardd stores and submits it, and can sync in the same call.
 - **Lost race.** wardd reports the manager's counter. The caller syncs and repeats the write with
   the device's [retry token](../ward_transitions.md#competing-writers).
-- **Revert (design, partly built).** wardd already serves chain pages with each step's kept
-  manager record, in smaller pages, for the device's current revert walk
-  ([F7.4](f7-rollback-batching.md#f74-authorize-reverts-with-monotonic-counters)). It cannot store
-  or submit the revert. The design stores a revert record with no entry changes. Its tree is the
-  tree on the chain below with the same root, which has the same contents. wardd submits it like a
-  commit. For
-  [reverting to an attested state](../ward_roll_forward.md#reverting-to-an-attested-state), wardd
-  also lists candidate targets: earlier heads on the line with a kept record and a buildable tree.
+- **Revert.** The caller identifies a buildable target by counter and root. wardd verifies its saved
+  manager record, opens a fresh manager session, and asks the Trezor to approve. After approval it
+  appends the revert with its target counter, publishes against the live predecessor and syncs.
 
 **Invariants.** The device chooses and folds the batch. wardd never reorders changes. One record
 holds one transition. A revert removes no rows.
@@ -199,10 +193,7 @@ publication stops it with the manager's counter. A revert that loses the predece
 refused whole, and the user approves again on a new head.
 
 **Verification.** Built: single and batched publication and the cap of eight. The retry token is
-covered by Trezor Connect tests. Revert storage, submission and target listing need tests once
-built.
-
-> **Conflict:** wardd stores every record as a commit and cannot publish or build a revert.
+covered by Trezor Connect tests.
 
 ## H5.6 Implement fork rejoin and recovery coordination
 
@@ -216,7 +207,7 @@ The user decides every discard on the Trezor.
 | Device on another branch | The device refuses the link or walk | [Rejoin](../ward_roll_forward.md#reverting-and-rejoining) at fork point K, on request | Built |
 | Manager restored to M below device at N | The device reports the manager is behind | Roll-forward of M to N with kept records | Built |
 | Records only up to K, M < K < N | First step with no kept record | Partial roll-forward to K | Built |
-| Replica cannot build the manager's head | Rebuild fails at the manager's head | Wait, or revert to an attested state | Detection only |
+| Host cannot build the manager's head | Rebuild fails at the manager's head | Wait, or revert to an attested state | Built |
 | Late rows after that revert | Rows from M to N arrive | Re-add review of the dead branch | Design |
 | Branch already decided | A verified closure record | Nothing | Design |
 
@@ -231,7 +222,7 @@ step again ([F7.5](f7-rollback-batching.md#f75-implement-fork-and-missing-histor
 refusal ends the replay there. The result reports the steps, the counter reached and the manager's
 time of the last step.
 
-**Attested revert (design).** wardd reports N and the newest buildable kept state M. On request it
+**Attested revert.** wardd reports N and the newest buildable kept state M. On request it
 presents M's record with its signed time T. The device authorizes N to N + 1 with M's root, and
 wardd stores and submits it (H5.5).
 
@@ -256,8 +247,8 @@ what the host only observed, and which recovery the user can start or restart.
 
 **Design.** Status has two sources.
 
-- **Host view, no device.** The replica head, the newest state with a kept record, the manager head
-  and whether it answers, whether wardd runs without a manager, whether the replica is behind, and
+- **Host view, no device.** The locally built head, the newest state with a kept record, the manager head
+  and whether it answers, whether wardd runs without a manager, whether the host is behind, and
   how many rows were left out because they do not reproduce their root. This is advisory only. It
   comes from untrusted storage and an unsigned read.
 - **Device-verified outcome.** The route taken, the head adopted, the number of changes a rejoin
@@ -269,8 +260,8 @@ what the host only observed, and which recovery the user can start or restart.
 | Manager unavailable | Catch up to a kept record, or retry later. |
 | Conflict with the manager's counter | Sync, then retry the write with the retry token. |
 | Manager behind after roll-forward | Wait for a host that holds the records. |
-| Fork the replica can name | Rejoin, confirmed on the device. |
-| Replica behind (design) | Wait for Evolu, or revert to an attested state. |
+| Fork the local store can name | Rejoin, confirmed on the device. |
+| Host behind (design) | Wait for Evolu, or revert to an attested state. |
 | Dead branch held (design) | Review the branch for re-adding. |
 | Device refused | Nothing automatic. Report it. |
 
@@ -281,14 +272,14 @@ interruption.
 ([showing an address label](../user_story.md#showing-an-address-label)). Status carries counters
 and roots, never entries.
 
-**Failure handling.** Today a replica that is behind and a manager refusal for an ended session
+**Failure handling.** Today a host missing records and a manager refusal for an ended session
 both surface as internal errors. Both need their own outcome. Suite does not yet present these
 outcomes. Dead-branch, closure and revert status are design.
 
 **Verification.** Tests check the status with the manager down and the outcomes for a fork and for
 a manager behind.
 
-> **Conflict:** A replica that cannot build the manager's head, and a refusal because the session
+> **Conflict:** A local store that cannot build the manager's head, and a refusal because the session
 > ended, both surface as internal errors. While behind, wardd serves entries from an older head,
 > which the device refuses.
 
@@ -298,7 +289,7 @@ a manager behind.
 every device on verified history, and that rerunning the operation converges.
 
 **Design.** Today's tests run wardd with a development manager and simulated devices that share
-one replica. The design adds two wardd instances replicating through an Evolu relay, an emulator
+one local store. The design adds two wardd instances replicating through an Evolu relay, an emulator
 run over Trezor Connect, and fault injection.
 
 | Scenario | State |
@@ -307,11 +298,11 @@ run over Trezor Connect, and fault injection.
 | Fork, then rejoin; rejoin refused unless asked | Built |
 | Manager restore, full and partial roll-forward, branch mismatch | Built |
 | Device result after a later sync ended its session | Built |
-| Manager down: status, catch-up, kept record below the replica head | Built |
+| Manager down: status, catch-up, kept record below the locally built head | Built |
 | Failed append; stalled client past its deadline | Built |
-| Corrupt rows left out; manager and replica survive a restart | Built |
+| Corrupt rows left out; manager and local store survive a restart | Built |
 | Two hosts publish at one counter through a real relay | To build |
-| Writer offline before replication; replica behind; late rows | To build |
+| Writer offline before replication; host behind; late rows | To build |
 | Response lost after acceptance; refusal versus no answer | To build |
 | Host restart between append and submission; resubmission | To build |
 | Cut between roll-forward pages; deadline during approval | To build |
