@@ -22,30 +22,6 @@ use ufmt::derive::uDebug;
 use crate::structs::{OptStrSlice, Slice, StrSlice};
 use crate::traits::util::FastResult;
 
-/// What a fact *is*, which decides how core formats and draws it.
-///
-/// The app chooses the kind by what the value is, never by how it should look.
-/// Each kind has the discriminant of its [`WireField`] variant, which core reads
-/// to tell the facts apart. A new kind goes at the end with a new value, and no
-/// value is ever renumbered or reused.
-#[stabby::stabby]
-#[repr(u8)]
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize, TryFromPrimitive)]
-pub enum FieldKind {
-    /// Words or a number, shown as written.
-    Text = 0,
-    /// A sum formatted by the app, with its ticker kept apart.
-    Amount = 1,
-    /// Something compared character by character: grouped and fixed-width.
-    Address = 2,
-    /// Text the app hands out while core pages it. At most one per review.
-    TextSource = 3,
-    /// A sentence with no label: a question or an explanation.
-    Note = 4,
-    /// A sentence to weigh before confirming; a caution row.
-    Warning = 5,
-}
-
 /// Where a [`WireField::TextSource`] field's text comes from: the app's own
 /// code, which core calls back while the person pages.
 ///
@@ -91,7 +67,8 @@ impl ufmt::uDebug for SourceRef<'_> {
 }
 
 /// One fact in a [`ReviewRequest`] or one of its extras. Each kind carries only
-/// what it needs; its discriminant is its [`FieldKind`].
+/// what it needs, and decides how core formats and draws it: the app chooses
+/// the kind by what the value is, never by how it should look.
 ///
 /// A `TextSource` crosses IPC as its label and length: core pulls the text
 /// itself from `source` in chunks while the person pages.
@@ -99,14 +76,14 @@ impl ufmt::uDebug for SourceRef<'_> {
 #[repr(C, u8)]
 #[derive(uDebug, Copy, Clone, Archive, Serialize)]
 pub enum WireField<'a> {
-    /// See [`FieldKind::Text`].
+    /// Words or a number, shown as written.
     Text {
         /// The name above the value.
         label: StrSlice<'a>,
         /// The value.
         value: StrSlice<'a>,
     } = 0,
-    /// See [`FieldKind::Amount`].
+    /// A sum formatted by the app, with its ticker kept apart.
     Amount {
         /// The name above the value.
         label: StrSlice<'a>,
@@ -115,14 +92,14 @@ pub enum WireField<'a> {
         /// The unit, such as `"TRX"`.
         ticker: StrSlice<'a>,
     } = 1,
-    /// See [`FieldKind::Address`].
+    /// Something compared character by character: grouped and fixed-width.
     Address {
         /// The name above the value.
         label: StrSlice<'a>,
         /// The value.
         value: StrSlice<'a>,
     } = 2,
-    /// See [`FieldKind::TextSource`].
+    /// Text the app hands out while core pages it. At most one per review.
     TextSource {
         /// The name above the value.
         label: StrSlice<'a>,
@@ -132,12 +109,12 @@ pub enum WireField<'a> {
         #[rkyv(with = rkyv::with::Skip)]
         source: SourceRef<'a>,
     } = 3,
-    /// See [`FieldKind::Note`].
+    /// A sentence with no label: a question or an explanation.
     Note {
         /// The sentence.
         text: StrSlice<'a>,
     } = 4,
-    /// See [`FieldKind::Warning`].
+    /// A sentence to weigh before confirming; a caution row.
     Warning {
         /// The sentence.
         text: StrSlice<'a>,
@@ -302,19 +279,6 @@ pub enum TrezorUiEnumV1<'a> {
         /// Unused.
         [usize; 16],
     ) = 255,
-}
-
-// The discriminants by name, for core to tell the requests apart. The ABI test
-// (`abi.rs`) checks them against the enum's own tags.
-impl TrezorUiEnumV1<'_> {
-    /// The discriminant of [`TrezorUiEnumV1::Review`].
-    pub const REVIEW: u16 = 0;
-    /// The discriminant of [`TrezorUiEnumV1::VerifyAddress`].
-    pub const VERIFY_ADDRESS: u16 = 1;
-    /// The discriminant of [`TrezorUiEnumV1::VerifyPubkey`].
-    pub const VERIFY_PUBKEY: u16 = 2;
-    /// The discriminant of [`TrezorUiEnumV1::Done`].
-    pub const DONE: u16 = 3;
 }
 
 /// How the person decided a request. Written by core, read by `modui`; apps
