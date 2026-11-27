@@ -39,9 +39,9 @@ sequenceDiagram
 
 ## F6.1 Implement durable per-wallet trusted heads
 
-For each passphrase wallet, persist the last adopted head (counter, root and, when known, the
-Manager-signed date) as one sealed value keyed by a device-local wallet identifier, so root and
-counter always come from one adoption. A fixed number of slots serves all wallets.
+For each passphrase wallet, persist the last adopted head (counter and root) as one sealed value
+keyed by a device-local wallet identifier, so root and counter always come from one adoption. A
+fixed number of slots serves all wallets.
 
 - The empty tree and "no root" are distinct states. "No root" means "cannot verify": reads are
   refused rather than reported verified, and writes are refused at every counter. Treating it as
