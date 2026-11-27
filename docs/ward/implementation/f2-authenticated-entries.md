@@ -38,7 +38,7 @@ Seal each part with AES-256-GCM ([sealing](../ward_leaf_encryption.md#sealing)):
 - `entry_key` in the AAD stops a part moving to another leaf where no proof is checked
   (re-adding, listing, restore).
 - A tag shows only that a key holder sealed the part; content sealed with a
-  [released key](f3-confidential-entries.md#f33-release-application-keys-on-demand) is still
+  [released key](f3-confidential-entries.md#f33-release-application-keys-on-demand-post-mvp) is still
   refused because only the device produces trusted roots.
 - `C_leaf` (counter of the writing transition) drives
   [conflict detection](../ward_transitions.md#competing-writers).

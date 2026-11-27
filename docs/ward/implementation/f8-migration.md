@@ -78,7 +78,7 @@ any other; the restore screen and conflict check put discarded or superseded val
 
 Apart from the replication setting, migration keeps no progress state: each record is queued,
 offered or migrated, so it can stop and resume anywhere. Offers, lost replies and full stores
-behave as for any queued change ([F7.7](f7-rollback-batching.md#f77-test-interrupted-batches-reverts-and-recovery));
+behave as for any queued change ([F7.1](f7-rollback-batching.md#f71-implement-persistent-pending-edit-management));
 the settle-then-save window is the gap in [publication and reads](../gaps.md#publication-and-reads).
 
 ## Open questions

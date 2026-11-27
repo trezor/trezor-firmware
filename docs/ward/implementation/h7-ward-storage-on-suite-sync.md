@@ -51,13 +51,6 @@ turned away and reconnects with growing delays. The relay does not ask for refus
 so wardd starts a full resynchronization when storage grows after a refusal. No record is deleted
 and no head moves; the user never repeats a write.
 
-## H7.5 Test WARD replication against Suite Sync
-
-Run a local Suite Sync relay with Quota Manager rules (funded owners only, writes refused beyond
-the limit) and two hosts of one wallet through registration, allocation, replication, a second
-device catching up, exhaustion and recovery; then repeat against the real Suite Sync service on
-staging.
-
 ## Related
 
 - [Participants and channels](../ward-channels.md) and [security gaps](../gaps.md#recovery-and-availability)

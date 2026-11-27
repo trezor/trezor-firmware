@@ -82,17 +82,10 @@ different value), and write one record holding only the value. A pending restore
 published above the current head, never a revert
 ([re-adding changes](../ward_roll_forward.md#changes-that-arrive-after-a-revert)).
 
-## F4.7 Test manual queue restore validation and interruption
-
-Drive the firmware with a scriptable host serving genuine and tampered material: invalid proofs,
-tampered or foreign leaves, a moved identity, declined or unauthorized requests
-([wallet channel](../ward-channels.md#wallet-channel)), full store, oversized value, duplicates, and
-power cuts before the proof, after it, after confirmation and after the write.
-
 ## F4.8 Listing of all or filtered entries
 
 The key holder (the device, or a host with a
-[released key](f3-confidential-entries.md#f33-release-application-keys-on-demand)) walks every
+[released key](f3-confidential-entries.md#f33-release-application-keys-on-demand-post-mvp)) walks every
 leaf, opens content, opens and checks the identity, skips other applications and shows pointers
 unfollowed ([listing and restore](../ward_leaf_encryption.md#listing-and-restore)). For a complete
 listing the device streams leaves in key order and rebuilds the root with a per-bit stack; strictly

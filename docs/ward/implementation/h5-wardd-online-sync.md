@@ -128,14 +128,6 @@ persistence, reverts crossed, published and remaining counts. Each outcome names
 re-add), and each action plans again from current state so it can be repeated. Status carries
 counters and roots, never entries, and a host that is behind serves no entries as current.
 
-## H5.8 Test multi-host multi-device and interruption scenarios
-
-Run two wardd instances through an Evolu relay, an emulator over Connect and fault injection
-between steps. Cover the single-host session (sync, publication, batching, catch-up, roll-forward,
-rejoin, attested revert) and the multi-host cases: two hosts publishing at one counter, a writer offline before replication, a lost
-reply after acceptance, a restart between append and submission, cuts in roll-forward, and revert,
-re-add and closure across hosts.
-
 ## Open questions
 
 - Should catch-up be an automatic fallback? It would hide that the result is a session-only read.

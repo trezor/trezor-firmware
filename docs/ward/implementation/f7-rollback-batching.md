@@ -123,20 +123,6 @@ authorization also covers the session nonce and is accepted only in that
 Attestations, consent and roll-forward state never outlive the connection. A backed-up queued change
 has no replay bound; the user confirms the restore.
 
-## F7.7 Test interrupted batches, reverts and recovery
-
-Show that power loss or disconnect at any durable write leaves a state the next session continues
-from, using an emulated WM and local store:
-
-| Interrupted at | Expected after restart |
-| --- | --- |
-| Queueing a change | Old or new record, never a mixture. |
-| Between claim and flag | Unused claim; change still queued. |
-| Filing a batch | Nothing released; changes offered again. |
-| After reply, before submission | May still land; next sync settles by exact transition. |
-| Between settling and saving | Head unchanged; next sync adopts again. |
-| Revert, rejoin, roll-forward | Nothing persisted; restart from a new sync. |
-
 ## Open questions
 
 - A demoting revert accepted by the WM but not adopted in its session cannot be adopted until the

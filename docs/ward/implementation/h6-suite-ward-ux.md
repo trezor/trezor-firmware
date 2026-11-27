@@ -38,7 +38,7 @@ shows as unnamed, one that does not derive its path as invalid; pointers are sho
 ## H6.2 Request application keys
 
 Release one application's key to Suite after the user confirms that application on the device
-([F3.3](f3-confidential-entries.md#f33-release-application-keys-on-demand)). Suite first explains
+([F3.3](f3-confidential-entries.md#f33-release-application-keys-on-demand-post-mvp)). Suite first explains
 that the holder can read the application's entries and history without the Trezor, irrevocably,
 and warns when the application is not Suite's own. The key stays in memory for the session unless
 the user chooses to remember it under Suite's platform credential encryption; it never leaves the
@@ -98,9 +98,10 @@ N − M later changes leave the current state (exact unless a revert lies betwee
 
 Open leaves the user selected, only after H6.7 proved them, with the released key as in
 [listing and restore](../ward_leaf_encryption.md#listing-and-restore): a content that fails to open
-belongs to another application and is skipped; the identity must derive the leaf's path. A leaf
+belongs to another application and is skipped. Names come from the device's listing: the identity
+key never leaves the device. A leaf
 from an earlier root shows that root's counter and is not current. Plaintext stays in memory for
-the session. A malformed part, unknown scheme or mismatched identity marks the leaf invalid and
+the session. A malformed part or unknown scheme marks the leaf invalid and
 excludes it from restore.
 
 ## H6.7 Verify Merkle proofs before manual restore
@@ -121,15 +122,8 @@ sends a value. A restored pending change publishes later as a new change, never 
 per entry: restored, unchanged, declined, refused with reason, or no room. After a broken session
 Suite rereads the listing.
 
-## H6.9 Test Suite WARD user flows
-
-Drive Suite against the emulator, a wardd with an emulated WM and a local store that serves
-tampered material, across listing, key release, editing, batches, recovery, restore and
-disconnects in each.
-
 ## Open questions
 
-- Listing names in Suite also needs each application's identity key; the path key stays global.
 - Should the device refuse keys for applications other than the requester's?
 - Restoring from an earlier root and the base counter of a restored change are open in
   [F4.6](f4-merkle-trie.md#f46-restore-verified-leaves-into-the-offline-queue).

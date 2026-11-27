@@ -24,7 +24,6 @@ service channel follow the miniscript release.
   - [F4.4 Implement insert and update root calculation](f4-merkle-trie.md#f44-implement-insert-and-update-root-calculation)
   - [F4.5 Implement deletion](f4-merkle-trie.md#f45-implement-deletion)
   - [F4.6 Restore verified leaves into the offline queue](f4-merkle-trie.md#f46-restore-verified-leaves-into-the-offline-queue)
-  - [F4.7 Test manual queue restore validation and interruption](f4-merkle-trie.md#f47-test-manual-queue-restore-validation-and-interruption)
   - [F4.8 Listing of all or filtered entries](f4-merkle-trie.md#f48-listing-of-all-or-filtered-entries)
 - **[F2 Authenticated entries](f2-authenticated-entries.md)**
   - [F2.1 Implement record identities and derive entry keys](f2-authenticated-entries.md#f21-implement-record-identities-and-derive-entry-keys)
@@ -33,14 +32,12 @@ service channel follow the miniscript release.
 - **[F3 Confidential entries](f3-confidential-entries.md)**
   - [F3.1 Derive offline cache encryption keys](f3-confidential-entries.md#f31-derive-offline-cache-encryption-keys)
   - [F3.2 Encrypt and decrypt offline cache entries](f3-confidential-entries.md#f32-encrypt-and-decrypt-offline-cache-entries)
-  - [F3.3 Release application keys on demand](f3-confidential-entries.md#f33-release-application-keys-on-demand)
-  - [F3.4 Test encrypted cache persistence and restore](f3-confidential-entries.md#f34-test-encrypted-cache-persistence-and-restore)
+  - [F3.3 Release application keys on demand (post-MVP)](f3-confidential-entries.md#f33-release-application-keys-on-demand-post-mvp)
 - **[F5 Chain history verification](f5-chain-history.md)**
   - [F5.1 Implement authenticated transition records](f5-chain-history.md#f51-implement-authenticated-transition-records)
   - [F5.2 Implement complete chain verification and adoption](f5-chain-history.md#f52-implement-complete-chain-verification-and-adoption)
   - [F5.3 Add bounded history transfer and interruption handling](f5-chain-history.md#f53-add-bounded-history-transfer-and-interruption-handling)
   - [F5.4 Offline sync corner cases](f5-chain-history.md#f54-offline-sync-corner-cases)
-  - [F5.5 Test missing, reordered and forged transitions](f5-chain-history.md#f55-test-missing-reordered-and-forged-transitions)
 - **[F6 Firmware freshness and latest counter](f6-freshness.md)**
   - [F6.1 Implement durable per-wallet trusted heads](f6-freshness.md#f61-implement-durable-per-wallet-trusted-heads)
   - [F6.2 Implement nonce-bound WM attestation verification](f6-freshness.md#f62-implement-nonce-bound-wm-attestation-verification)
@@ -55,7 +52,6 @@ service channel follow the miniscript release.
   - [F7.4 Authorize reverts with monotonic counters](f7-rollback-batching.md#f74-authorize-reverts-with-monotonic-counters)
   - [F7.5 Implement fork and missing-history recovery](f7-rollback-batching.md#f75-implement-fork-and-missing-history-recovery)
   - [F7.6 Protect recovery against authorization replay](f7-rollback-batching.md#f76-protect-recovery-against-authorization-replay)
-  - [F7.7 Test interrupted batches, reverts and recovery](f7-rollback-batching.md#f77-test-interrupted-batches-reverts-and-recovery)
 - **[F8 Migration from the miniscript store](f8-migration.md)**
 - **[F9 Service channel](f9-service-channel.md)**
 
@@ -82,7 +78,6 @@ service channel follow the miniscript release.
   - [H5.5 Expose pending edit batch and revert operations](h5-wardd-online-sync.md#h55-expose-pending-edit-batch-and-revert-operations)
   - [H5.6 Implement fork rejoin and recovery coordination](h5-wardd-online-sync.md#h56-implement-fork-rejoin-and-recovery-coordination)
   - [H5.7 Expose synchronization status and recovery actions](h5-wardd-online-sync.md#h57-expose-synchronization-status-and-recovery-actions)
-  - [H5.8 Test multi-host multi-device and interruption scenarios](h5-wardd-online-sync.md#h58-test-multi-host-multi-device-and-interruption-scenarios)
 
 ## Online services
 
@@ -100,13 +95,11 @@ through the same service's relay.
   - [H4.8 Provision service signing and firmware trust keys](h4-ward-manager-service.md#h48-provision-service-signing-and-firmware-trust-keys)
   - [H4.9 Implement backup restore and stale-instance protection](h4-ward-manager-service.md#h49-implement-backup-restore-and-stale-instance-protection)
   - [H4.10 Deploy staging with health metrics and limits](h4-ward-manager-service.md#h410-deploy-staging-with-health-metrics-and-limits)
-  - [H4.11 Run concurrency failure and restore acceptance tests](h4-ward-manager-service.md#h411-run-concurrency-failure-and-restore-acceptance-tests)
 - **[H7 WARD storage on Suite Sync](h7-ward-storage-on-suite-sync.md)** (depends on H4, H5)
   - [H7.1 Register the WARD owner with the Quota Manager](h7-ward-storage-on-suite-sync.md#h71-register-the-ward-owner-with-the-quota-manager)
   - [H7.2 Allocate and account quota for WARD records](h7-ward-storage-on-suite-sync.md#h72-allocate-and-account-quota-for-ward-records)
   - [H7.3 Configure wardd's relay endpoint and credentials](h7-ward-storage-on-suite-sync.md#h73-configure-wardds-relay-endpoint-and-credentials)
   - [H7.4 Handle quota exhaustion and refusal](h7-ward-storage-on-suite-sync.md#h74-handle-quota-exhaustion-and-refusal)
-  - [H7.5 Test WARD replication against Suite Sync](h7-ward-storage-on-suite-sync.md#h75-test-ward-replication-against-suite-sync)
 
 ## Suite
 
@@ -122,14 +115,13 @@ through the same service's relay.
   - [H6.6 Decrypt selected WARD leaves](h6-suite-ward-ux.md#h66-decrypt-selected-ward-leaves)
   - [H6.7 Verify Merkle proofs before manual restore](h6-suite-ward-ux.md#h67-verify-merkle-proofs-before-manual-restore)
   - [H6.8 Manually restore entries into the offline queue](h6-suite-ward-ux.md#h68-manually-restore-entries-into-the-offline-queue)
-  - [H6.9 Test Suite WARD user flows](h6-suite-ward-ux.md#h69-test-suite-ward-user-flows)
 
 ## Open questions
 
 Undecided design points are listed at the end of each page:
 [architecture](architecture.md#open-questions), [F1](f1-offline-cache.md#open-questions),
-[F3](f3-confidential-entries.md#open-questions), [F4](f4-merkle-trie.md#open-questions),
-[F6](f6-freshness.md#open-questions), [F7](f7-rollback-batching.md#open-questions),
+[F4](f4-merkle-trie.md#open-questions), [F6](f6-freshness.md#open-questions),
+[F7](f7-rollback-batching.md#open-questions),
 [F8](f8-migration.md#open-questions), [F9](f9-service-channel.md#open-questions),
 [H1](h1-wardd-host-adapter.md#open-questions), [H3](h3-history-reconstruction.md#open-questions),
 [H4](h4-ward-manager-service.md#open-questions), [H5](h5-wardd-online-sync.md#open-questions),

@@ -16,8 +16,9 @@ K_x         = SLIP21(seed, ["ward", "K_x"])          for K_x in K_path, K_ident,
 K_data(app) = SLIP21(seed, ["ward", "app", app_id, "K_data"])          envisioned
 ```
 
-`K_path` never leaves the device; `K_ident` and `K_data` never do under the global key set.
-`K_path` stays global because `app_id` already separates paths. A released application key reveals
+`K_path` and `K_ident` never leave the device and stay global: `app_id` already separates paths,
+and the identity names the application, so its key cannot depend on `app_id`
+([keys](../ward_leaf_encryption.md#keys)). `K_data` never leaves under the global key set. A released application key reveals
 nothing about its parent or siblings. Separately derive the change-authorizing keys: the wallet
 authentication key (transitions, queued intents, retry tokens) and the Ed25519 key whose public key
 identifies the wallet to the manager; only that public key is exported. Never reuse a label.
@@ -33,9 +34,9 @@ wallet far below the collision bound.
 Offline cache records are not sealed by WARD: device storage already encrypts them under the PIN,
 and they leave only via confirmed plaintext export with the queued intent's wallet tag
 ([F1.4](f1-offline-cache.md#f14-implement-authenticated-queue-backup-export)). A malformed or
-modified part aborts before any screen; an unreadable record is reported, never silently removed.
+modified part aborts before any screen; an unreadable record is reported.
 
-## F3.3 Release application keys on demand
+## F3.3 Release application keys on demand (post-MVP)
 
 Under per-application keys, release `K_data(app)` for the caller's `app_id` only, after a held
 screen that names the application and says the release is permanent (revoking means re-keying).
@@ -43,19 +44,7 @@ Under the global key set, refuse. On the paired protocol only the host with the
 [WARD application role](../ward-channels.md#wallet-channel) may ask. Never release `K_path`, a
 global key, another application's key or a change-authorizing key. Release is stateless.
 
-The holder lists by walking the verified trie, skipping leaves its key cannot open
-([listing and restore](../ward_leaf_encryption.md#listing-and-restore)). Content it seals itself is
+The holder reads its values by walking the verified trie, skipping leaves its key cannot open
+([listing and restore](../ward_leaf_encryption.md#listing-and-restore)). `K_ident` is never
+released, so names are listed through the device. Content it seals itself is
 still refused by devices.
-
-## F3.4 Test encrypted cache persistence and restore
-
-Test in three layers: shared unit vectors, emulator tests over the wallet channel, device screen
-tests. Cover persistence (restart, passphrase switch, unreadable records), export and restore
-(works on another device of the wallet, fails in another wallet or after any byte changes), leaf
-sealing (distinct seals, identity not openable as content, no decryption before proof) and key
-release (matches the host reference; refusals return nothing).
-
-## Open questions
-
-- Entry privacy defines only `K_data(app)` per application, yet seals identities under
-  `K_ident(app)`. Is `K_ident(app)` derived and released with it, so a holder can also list names?

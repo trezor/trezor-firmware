@@ -192,27 +192,6 @@ instance, then two.
   short challenge expiry; server timeouts below Suite's client timeout. wardd treats a rate limit as
   unavailable, so the device keeps its head and warns.
 
-## H4.11 Run concurrency failure and restore acceptance tests
-
-Drive wardd and the emulator against the service, extending [verifying WARD](../ward_testing.md)
-and [the trust-boundary checks](../ward_adversarial_testing.md).
-
-| Area | Test | Expected |
-| --- | --- | --- |
-| Concurrency | Parallel advances from one head, two instances | One lands; the rest conflict. |
-| Concurrency | Advance races a new session opening | Lands first, or is refused. |
-| Concurrency | Two hosts consume one challenge | One opening succeeds. |
-| Failure | Response lost after commit | Retry lands nothing new. |
-| Failure | Commit fails, database or signer stops | Nothing signed; unavailable or unready. |
-| Restore | Back up at M, advance to N, restore | Device at N rolls the manager forward to N. |
-| Restore | Authorization from before the restore | Refused. |
-| Restore | Wallet enrolled after the backup | Re-enrolls and rolls forward. |
-| Stale instance | Old generation | Unready; signs nothing. |
-| Keys | Debug key in production; debug signature on release firmware | Refused. |
-
-After every test, the head counter never decreased except by restore, every signed head is in the
-durable register, and no device moved without adopting a verified successor.
-
 ## Open questions
 
 - **Check order.** Verify the signature before the predecessor check, so unauthorized callers get

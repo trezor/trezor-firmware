@@ -61,11 +61,3 @@ bound a stalled host.
 | New write session after an unlanded write | The old authorization can no longer land; a read-only attestation leaves it valid. |
 
 A head reached without a live attestation never sets freshness and never bases a write.
-
-## F5.5 Test missing, reordered and forged transitions
-
-Generate valid histories (commits, batches up to eight, reverts, forks, lost races) with the host
-reference and mutate them: gaps, truncation, empty replies, reordering, changed counters or roots,
-relabelled kinds, foreign tags, zero or oversized steps, wrong predecessor, skipped stored counter,
-orphans, forks, replayed attestations, low anchors and oversized replies, over both channels.
-
