@@ -4,6 +4,7 @@ from common import *  # isort:skip
 
 if utils.USE_APP_LOADING:
     from trezor.crypto import bip39
+    from trezor.crypto.curve import nist256p1, secp256k1
     from trezor.wire import context
 
     from apps.common.keychain import Keychain
@@ -116,9 +117,7 @@ class TestCryptoHandle(unittest.TestCase):
         address_n = [SLIP25_PURPOSE, H_(0), H_(0)]
         with self.assertRaises(ValueError):
             await_result(
-                crypto._ecdsa_sign_digest(
-                    session, (0, address_n, b"\x01" * 32, True, 0)
-                )
+                crypto._ecdsa_sign_digest(session, (0, address_n, b"\x01" * 32, 0))
             )
         with self.assertRaises(ValueError):
             await_result(crypto._get_public_node(session, (0, address_n)))
@@ -197,11 +196,51 @@ class TestCryptoHandle(unittest.TestCase):
             with self.assertRaises(ValueError):
                 await_result(
                     crypto._ecdsa_sign_digest(
-                        session, (2, [H_(44), H_(1), H_(0)], b"\x01" * 32, True, 0)
+                        session, (2, [H_(44), H_(1), H_(0)], b"\x01" * 32, 0)
                     )
                 )
         finally:
             crypto._ECDSA_CURVES = ecdsa_curves
+
+    def sign(self, curve_index, canonical, digest):
+        seed = bip39.seed(" ".join(["all"] * 12), "")
+        session = KeychainSession(seed)
+        address_n = [H_(44), H_(1), H_(0)]
+        name = crypto._CURVES[curve_index]
+        node = Keychain(seed, name, [AlwaysMatchingSchema]).derive(address_n)
+        result = await_result(
+            crypto._ecdsa_sign_digest(
+                session, (curve_index, address_n, digest, canonical)
+            )
+        )
+        return result, node.private_key()
+
+    def test_ecdsa_sign_recovery_id(self):
+        # the recovery id, then `r ‖ s`: the id recovers the signing key
+        digest = b"\x01" * 32
+        for index, curve in ((0, secp256k1), (1, nist256p1)):
+            result, private_key = self.sign(index, crypto._CANONICAL_ANY, digest)
+            self.assertEqual(len(result), 65)
+            recovery_id, signature = result[0], result[1:]
+            self.assertTrue(recovery_id < 4)
+            public_key = curve.publickey(private_key, False)
+            self.assertTrue(curve.verify(public_key, signature, digest))
+            recovered = curve.verify_recover(
+                bytes([27 + recovery_id]) + signature, digest
+            )
+            self.assertEqual(recovered, public_key)
+
+    def test_ecdsa_sign_ethereum_recovery_id(self):
+        # Ethereum's `v` is 27 or 28, so the recovery id must fit in one bit
+        for i in range(8):
+            digest = bytes([i + 1]) * 32
+            result, _ = self.sign(0, crypto._CANONICAL_ETHEREUM, digest)
+            self.assertTrue(result[0] in (0, 1))
+
+    def test_ecdsa_sign_canonical_nist256p1(self):
+        # canonical signatures are secp256k1 only
+        with self.assertRaises(ValueError):
+            self.sign(1, crypto._CANONICAL_ETHEREUM, b"\x01" * 32)
 
 
 if __name__ == "__main__":

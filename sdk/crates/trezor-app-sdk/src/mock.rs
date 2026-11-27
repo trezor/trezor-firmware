@@ -25,7 +25,7 @@ use crate::traits::ApiVariant;
 use crate::traits::allocator::{FfiLayout, GlobalAllocatorV1, GlobalAllocatorV1Vtable};
 use crate::traits::crypto::{
     BoxedHasher, CanonicalSig, CryptoError, CryptoV1, CryptoV1Vtable, Curve, EcdsaCurve, Hasher,
-    HashingAlgorithm, HmacAlgorithm, XPUB_RAW_LEN,
+    HashingAlgorithm, HmacAlgorithm, RecoverableSignature, XPUB_RAW_LEN,
 };
 use crate::traits::syslog::{
     LogCallbackDyn as _, LogCallbackRef, LogLevel, LogRecord, SyslogV1, SyslogV1Vtable,
@@ -148,9 +148,8 @@ impl CryptoV1 for DummyCrypto {
         _curve: EcdsaCurve,
         _address_n: Slice<'a, u32>,
         _digest: &'a [u8; 32],
-        _compressed: bool,
         _canonical: CanonicalSig,
-    ) -> ServiceResult<[u8; 65], CryptoError> {
+    ) -> ServiceResult<RecoverableSignature, CryptoError> {
         unimplemented!("not exercised by the current test suite")
     }
 

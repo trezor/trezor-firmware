@@ -136,7 +136,9 @@ async def _random_bytes(session: Session, length: int) -> bytes:
 
 
 async def _ecdsa_sign_digest(session: Session, obj: Any) -> bytes:
-    curve, address_n, digest, compressed, canonical = obj
+    """The recovery id followed by `r ‖ s`; the app encodes them for its
+    protocol."""
+    curve, address_n, digest, canonical = obj
     curve = _curve(curve, _ECDSA_CURVES)
     _check_path(session, address_n)
     keychain = await session.keychain(curve)
@@ -146,20 +148,24 @@ async def _ecdsa_sign_digest(session: Session, obj: Any) -> bytes:
         from trezor.crypto.curve import secp256k1
 
         if canonical == _CANONICAL_ANY:
-            return secp256k1.sign(private_key, digest, compressed)
-        if canonical == _CANONICAL_ETHEREUM:
-            return secp256k1.sign(
-                private_key, digest, compressed, secp256k1.CANONICAL_SIG_ETHEREUM
+            signature = secp256k1.sign(private_key, digest, False)
+        elif canonical == _CANONICAL_ETHEREUM:
+            signature = secp256k1.sign(
+                private_key, digest, False, secp256k1.CANONICAL_SIG_ETHEREUM
             )
-        raise ValueError("Unsupported canonical signature type")
+        else:
+            raise ValueError("Unsupported canonical signature type")
+    elif curve == "nist256p1":
+        if canonical != _CANONICAL_ANY:
+            raise ValueError(f"Canonical signatures are not supported on {curve}")
+        from trezor.crypto.curve import nist256p1
 
-    if curve != "nist256p1":
+        signature = nist256p1.sign(private_key, digest, False)
+    else:
         raise ValueError("Unsupported curve")
-    if canonical != _CANONICAL_ANY:
-        raise ValueError(f"Canonical signatures are not supported on {curve}")
-    from trezor.crypto.curve import nist256p1
 
-    return nist256p1.sign(private_key, digest, compressed)
+    # the header of an uncompressed-key signature is 27 + recovery id
+    return bytes([signature[0] - 27]) + signature[1:]
 
 
 async def _ed25519_sign(session: Session, obj: Any) -> bytes:
