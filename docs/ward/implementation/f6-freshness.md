@@ -18,6 +18,25 @@ Trust boundary and invariants:
 - Writes require a WM-confirmed session. Without a reachable WM the device can only catch up, with
   a warning, to a head named by a kept WM attestation.
 
+```mermaid
+sequenceDiagram
+    participant T as Trezor (stored head M)
+    participant H as Host (wardd)
+    participant W as WARD Manager
+    H->>W: challenge
+    W-->>H: challenge
+    H->>T: start sync (challenge)
+    T->>T: mint a fresh nonce
+    T-->>H: nonce, counter M, session signature
+    H->>W: open session
+    W-->>H: attestation pred → N, bound to the nonce
+    H->>T: attestation and wallet-authorized history from M to N
+    T->>T: verify the WM signature and the nonce
+    T->>T: verify history descends from the exact stored head M
+    T->>T: adopt N, the session is fresh
+    Note over T: without a reachable WM: keep M, or catch up<br/>to a kept attestation with a warning
+```
+
 ## F6.1 Implement durable per-wallet trusted heads
 
 For each passphrase wallet, persist the last adopted head (counter, root and, when known, the

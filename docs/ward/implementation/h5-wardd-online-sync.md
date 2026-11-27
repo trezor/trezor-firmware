@@ -33,6 +33,41 @@ and what to keep so the next offer is possible.
 | Host cannot build the WM head | Wait for Evolu, or a user-approved revert to an attested state |
 | Late rows after a revert | Re-add review and branch closure (design) |
 
+A sync followed by a batch publication. Every arrow to the Trezor passes through the
+[WARD adapter](h1-wardd-host-adapter.md) on the wallet's session.
+
+```mermaid
+sequenceDiagram
+    participant T as Trezor
+    participant D as wardd
+    participant E as Evolu store
+    participant M as WARD Manager
+    Note over T,M: sync
+    D->>M: challenge
+    M-->>D: challenge
+    D->>T: start sync (challenge)
+    T-->>D: fresh nonce, counter, session signature
+    D->>M: open session
+    M-->>D: attestation pred → head (nonce-bound)
+    D->>E: keep the attestation
+    D->>E: rebuild the tree up to the head
+    D->>T: attestation and the link or chain walk from the device's head
+    T->>T: verify signatures and history, adopt the head
+    Note over T,M: publication
+    D->>T: flush
+    loop one to eight queued changes
+        T->>D: proof request against the running root
+        D-->>T: proof
+    end
+    T-->>D: sealed changes, wallet tag, session signature (device stays at its head)
+    D->>D: check predecessor and signature, replay to the new root
+    D->>E: store the transition record
+    D->>M: advance
+    M-->>D: acceptance
+    D->>E: keep the acceptance
+    D->>T: sync again: adopt the new head, settle the queue
+```
+
 ## H5.1 Integrate authoritative WM heads into synchronization
 
 Make the WM head the target of every live sync. Per [sessions](../ward_transitions.md#sessions),

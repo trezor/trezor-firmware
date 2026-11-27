@@ -16,6 +16,27 @@ WARD owner as Suite funds its own and makes missing storage visible.
 - The Quota Manager learns only that the device has a WARD owner and its size
   ([what each party learns](../threat_model.md#what-each-party-learns)).
 
+```mermaid
+flowchart LR
+    subgraph Suite["Trezor Suite"]
+        UI["Suite UI<br/>shows replication status"]
+        SyncClient["Suite Sync client<br/>delegated key"]
+    end
+    wardd["wardd<br/>WARD Evolu owner,<br/>size estimate"]
+    subgraph Service["Suite Sync service"]
+        QM["Quota Manager<br/>device quota → owner storage"]
+        Relay[("Evolu relay<br/>funded owners only")]
+    end
+    Hosts["Other hosts<br/>of the wallet"]
+
+    wardd -->|"1 status: reason, records waiting,<br/>bytes needed"| UI
+    UI --> SyncClient
+    SyncClient -->|"2 signed allocation"| QM
+    QM -.->|"3 admits the owner,<br/>sets its limit"| Relay
+    wardd -->|"4 connect once funded;<br/>resync after growth"| Relay
+    Relay --> Hosts
+```
+
 ## H7.1 Register the WARD owner with the Quota Manager
 
 Reuse Suite's device registration (the device's delegated key signs a single-use challenge); add no

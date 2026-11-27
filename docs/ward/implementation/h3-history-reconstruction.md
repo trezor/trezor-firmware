@@ -11,6 +11,23 @@ state (H3.1), then replays forward from a trusted anchor (H3.2). Record selectio
 device verifies every wallet tag. When the records cannot reach the head, the host reports that it
 is behind ([recovery after data loss in Evolu](../ward-trie.md#recovery-after-data-loss-in-evolu)).
 
+```mermaid
+flowchart LR
+    Head["WM head<br/>(counter N, root)"]
+    Rows[("Evolu transition records<br/>including dead branches")]
+    Back["H3.1 Walk backward<br/>index records by resulting root,<br/>follow predecessors to an anchor"]
+    Fwd["H3.2 Replay forward<br/>apply each step's changes,<br/>check every intermediate root"]
+    Tree["Tree at N<br/>serves proofs and the chain walk"]
+    Behind["Report: host behind<br/>(no path to N)"]
+
+    Head --> Back
+    Rows --> Back
+    Back -->|"path found"| Fwd
+    Back -->|"cycle or missing record"| Behind
+    Fwd -->|"roots match"| Tree
+    Fwd -->|"a record does not reproduce its root:<br/>leave it out, try another path"| Back
+```
+
 ## H3.1 Walk backward from the authoritative head
 
 The authoritative head is the manager's current head; if the manager is unreachable, the newest

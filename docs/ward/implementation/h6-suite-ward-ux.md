@@ -21,6 +21,26 @@ role on the paired Trezor Host Protocol.
 - **Confidentiality.** Identifiers, values, application names, plaintext leaves and keys never
   reach analytics, crash reports, logs or any remote endpoint; errors carry only kind and step.
 
+```mermaid
+flowchart LR
+    subgraph Suite["Trezor Suite"]
+        UI["Suite UI<br/>lists, edits, batches,<br/>sync and recovery status"]
+        Connect["Connect<br/>device session"]
+        Keys["Released K_data(app)<br/>(per-application keys only)"]
+    end
+    Adapter["WARD adapter"]
+    wardd["wardd<br/>advisory host view"]
+    Trezor["Trezor<br/>decides, shows current"]
+
+    UI -->|"intent"| Connect
+    Connect <--> Trezor
+    Connect -->|"lends session"| Adapter
+    Adapter <--> wardd
+    wardd -.->|"status, proofs, records"| UI
+    Trezor -.->|"verified outcome"| UI
+    Keys -.->|"read own values"| UI
+```
+
 ## H6.1 List WARD entries and applications
 
 Show the wallet's entries grouped by application, from the device's offline listing (names, state

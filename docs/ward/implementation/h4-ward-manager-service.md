@@ -39,6 +39,51 @@ wallet-authorized history descending from it ([F6](f6-freshness.md)).
 | Session, per wallet | Device nonce, generation; a new opening replaces it |
 | Generation, per deployment | Integer raised on every restore |
 
+```mermaid
+flowchart LR
+    wardd["wardd"]
+    subgraph SuiteSync["Suite Sync service"]
+        Ingress["Ingress<br/>clearnet and Tor,<br/>rate limits"]
+        WM["WARD Manager<br/>predecessor check,<br/>attestations"]
+        QM["Quota Manager"]
+        Relay[("Evolu relay")]
+        DB[("PostgreSQL primary<br/>registers, challenges,<br/>sessions, generation")]
+        Standby[("Failover standby")]
+        KMS["KMS / HSM<br/>signing key"]
+    end
+    wardd -->|"challenge, enrol, open session,<br/>advance, read attestation"| Ingress
+    Ingress --> WM
+    Ingress --> QM
+    WM <-->|"commit before signing"| DB
+    DB -->|"synchronous replication"| Standby
+    WM -->|"sign"| KMS
+```
+
+The exchanges of one write session. The device signs every wallet statement; wardd only carries
+them.
+
+```mermaid
+sequenceDiagram
+    participant D as wardd (for the Trezor)
+    participant M as WARD Manager
+    D->>M: challenge for ward_id
+    M-->>D: 32-byte challenge (single use, short expiry)
+    opt wallet unknown and at counter 0
+        D->>M: enrol 0 → 0 (wallet signature)
+    end
+    D->>M: open session (challenge, device nonce, wallet signature)
+    M-->>D: attestation of pred → head, bound to the nonce, dated at signing
+    D->>M: advance pred → succ (wallet signature for this session)
+    alt predecessor is the head and the signature is valid
+        M->>M: commit durably, then sign
+        M-->>D: acceptance: attestation of head → succ
+    else stale predecessor
+        M-->>D: conflict, with the current head counter
+    else bad signature, retired session or malformed step
+        M-->>D: refusal
+    end
+```
+
 ## H4.1 Build service routing configuration and health checks
 
 Run the manager as a separate Suite Sync process and deployment on the shared image and server setup

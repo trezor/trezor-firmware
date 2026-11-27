@@ -25,6 +25,45 @@ attached to Jade's host library, Connect and Liana with minimal glue. All bindin
 recorded conversation corpus. The [dedicated service channel](f9-service-channel.md) is out of
 scope, but H1.1's lifecycle rules apply to it.
 
+```mermaid
+flowchart LR
+    subgraph Wallets["Wallet applications (own the device session)"]
+        Connect["Connect<br/>in Suite"]
+        HWI["HWI / Jade host library"]
+        Liana["Liana"]
+    end
+    Adapter["WARD adapter<br/>I/O-free core, one allow-list<br/>Python / TypeScript / Rust bindings"]
+    wardd["wardd<br/>routing, conversations,<br/>store, WM client"]
+    Trezor["Trezor"]
+
+    Connect -->|"lends session"| Adapter
+    HWI -->|"lends session"| Adapter
+    Liana -->|"lends session"| Adapter
+    Adapter <-->|"loopback: token, origin,<br/>version, store credential"| wardd
+    Adapter <-->|"allow-listed WARD messages<br/>on the borrowed session"| Trezor
+```
+
+One conversation, as the adapter carries it. wardd decides every step; the adapter only forwards
+and the wallet keeps PIN, passphrase and button prompts.
+
+```mermaid
+sequenceDiagram
+    participant W as Wallet session
+    participant A as WARD adapter
+    participant D as wardd
+    participant T as Trezor
+    W->>A: sync (borrowed session)
+    A->>D: request #n: sync
+    loop until wardd sends the result
+        D->>A: device request under #n
+        A->>T: forward (allow-listed only)
+        T-->>A: reply or WARD pull
+        A->>D: answer under #n
+    end
+    D-->>A: result or error for #n
+    A-->>W: outcome
+```
+
 ## H1.1 Implement wardd request routing and conversation lifecycle
 
 wardd listens on loopback for allowed origins. A client presents the pairing token and protocol
