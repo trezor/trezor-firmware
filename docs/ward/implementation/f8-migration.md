@@ -2,10 +2,9 @@
 
 The miniscript release keeps policy approvals and other records only in each Trezor's offline
 store, per passphrase wallet and application. Migration replicates them through the wallet's tree
-so they survive device loss and reach the wallet's other devices
-([mini-WARD to MVP](../miniscript_to_mvp.md)): once the user enables replication, the device checks
-each destination against its trusted root, publishes the sealed value, and keeps the record locally
-with a sticky mark.
+so they survive device loss and reach the wallet's other devices: once the user enables
+replication, the device checks each destination against its trusted root, publishes the sealed
+value, and keeps the record locally with a sticky mark.
 
 Migration adds no new path into the tree: each record becomes an ordinary queued change, published
 like any other ([F7](f7-rollback-batching.md)), with or without a WARD Manager.
@@ -88,6 +87,5 @@ the settle-then-save window is the gap in [publication and reads](../gaps.md#pub
 
 ## Related
 
-- [Mini-WARD to MVP](../miniscript_to_mvp.md) and [MVP to a manager](../mvp_to_final_migration.md)
 - [Keeping a contact while offline](../user_story.md#keeping-a-contact-while-offline)
 - [Publication and reads gaps](../gaps.md#publication-and-reads)

@@ -174,4 +174,4 @@ counters and roots, never entries, and a host that is behind serves no entries a
 
 - [Transitions and sessions](../ward_transitions.md), [WARD Manager](../ward_manager.md#catching-up-a-second-trezor)
   and [recovering manager history](../ward_roll_forward.md)
-- [Threat model](../threat_model.md), [security gaps](../gaps.md) and [verifying WARD](../ward_testing.md)
+- [Threat model](../threat_model.md) and [security gaps](../gaps.md)

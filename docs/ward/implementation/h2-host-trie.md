@@ -81,5 +81,3 @@ rebuilt root, and the device must accept or refuse each proof as expected, inclu
 - [Entry privacy](../ward_leaf_encryption.md)
 - [From approval to adoption](../ward_transitions.md#from-approval-to-adoption)
 - [Recovery and availability](../gaps.md#recovery-and-availability)
-- [Verification coverage](../ward_testing.md) and
-  [adversarial checks](../ward_adversarial_testing.md)

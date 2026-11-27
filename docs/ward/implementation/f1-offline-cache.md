@@ -93,4 +93,3 @@ held confirmation. [F8](f8-migration.md) can later publish approvals to WARD.
 ## Related
 
 - [User stories](../user_story.md) and [participants and channels](../ward-channels.md)
-- [Mini-WARD to MVP](../miniscript_to_mvp.md)

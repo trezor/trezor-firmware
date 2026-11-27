@@ -250,4 +250,3 @@ instance, then two.
 - [Catching up a second Trezor](../ward_manager.md#catching-up-a-second-trezor)
 - [Recovering manager history](../ward_roll_forward.md)
 - [Threat model](../threat_model.md) and [security gaps](../gaps.md)
-- [Proposed migration from MVP to a WARD Manager](../mvp_to_final_migration.md)
