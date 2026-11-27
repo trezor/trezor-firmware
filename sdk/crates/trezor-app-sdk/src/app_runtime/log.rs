@@ -60,7 +60,7 @@
 // from other crates. Do not use this macro directly.
 #[doc(hidden)]
 #[macro_export]
-macro_rules! log {
+macro_rules! __log {
     ($level:expr, $($args:tt)*) => {
         #[cfg(any(
             feature = "log_level_error",
@@ -69,10 +69,8 @@ macro_rules! log {
             feature = "log_level_debug",
         ))]
         {
-            $crate::print::log($level, |mut writer| {
-                // `uwrite!` expands to `ufmt::` paths, resolved here so apps
-                // need no `ufmt` dependency of their own
-                use $crate::__ufmt as ufmt;
+            $crate::__private::log($level, |mut writer| {
+                use $crate::__private::ufmt;
                 ufmt::uwrite!(writer, $($args)*)
             });
         }
@@ -115,7 +113,7 @@ macro_rules! error {
             feature = "log_level_debug",
         ))]
         {
-            $crate::log::log!(
+            $crate::__log!(
                 $crate::traits::syslog::LogLevel::Error,
                 $($arg)*
             );
@@ -157,7 +155,7 @@ macro_rules! warn {
             feature = "log_level_debug",
         ))]
         {
-            $crate::log::log!(
+            $crate::__log!(
                 $crate::traits::syslog::LogLevel::Warn,
                 $($arg)*
             );
@@ -199,7 +197,7 @@ macro_rules! info {
             feature = "log_level_debug",
         ))]
         {
-            $crate::log::log!(
+            $crate::__log!(
                 $crate::traits::syslog::LogLevel::Info,
                 $($arg)*
             );
@@ -240,12 +238,10 @@ macro_rules! debug {
             feature = "log_level_debug"
         )]
         {
-            $crate::log::log!(
+            $crate::__log!(
                 $crate::traits::syslog::LogLevel::Debug,
                 $($arg)*
             );
         }
     };
 }
-
-pub use log;

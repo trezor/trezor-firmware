@@ -50,9 +50,6 @@ pub mod mock;
 #[cfg(feature = "app")]
 use app_runtime::wire;
 #[cfg(feature = "app")]
-#[doc(hidden)]
-pub use app_runtime::print;
-#[cfg(feature = "app")]
 pub use app_runtime::{
     app,
     codec::{WireDecode, WireEncode, WireRequest, wire_request},
@@ -63,7 +60,15 @@ pub use app_runtime::{
 };
 #[cfg(feature = "app")]
 pub use traits::wire::FailureKind;
-// for the log macros, see `log!`
+
+/// Not public API: what the exported macros expand to, which has to be
+/// reachable from the app's crate.
 #[cfg(feature = "app")]
 #[doc(hidden)]
-pub use ufmt as __ufmt;
+pub mod __private {
+    // `ufmt::uwrite!` expands to `ufmt::` paths, so apps need no `ufmt`
+    // dependency of their own
+    pub use ufmt;
+
+    pub use crate::app_runtime::print::log;
+}
