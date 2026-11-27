@@ -15,6 +15,13 @@ designs listing over a tree whose keys reveal nothing. The trie treats the looku
 sealed content as opaque inputs. [F2](f2-authenticated-entries.md) defines how they are derived
 and sealed.
 
+**Status.** `jjanku/ward/trie` implements the trie as a Rust crate for both sides: a `no_std`
+verifier that allocates nothing, a prover, a walk, and differential, exhaustive and hostile tests.
+Its roots are byte-identical to the firmware draft's trie and the Python reference. The firmware
+still runs its own MicroPython trie, so the remaining F4.1 to F4.5 work is to adopt the crate in
+firmware, or keep both in step, and to map its single proof blob onto the wire, which carries the
+absence witness as separate fields.
+
 ## F4.1 Implement canonical leaf and branch hashing
 
 **Responsibility.** Define one byte-exact hash for every node, so that the Trezor, every host
@@ -59,6 +66,9 @@ library check the fixtures byte for byte. Any other implementation, such as the 
 replays the same files. Unit tests pin the bit order, positional children and the root of a
 one-leaf tree.
 
+**Status.** Done on `jjanku/ward/trie`: the leaf, branch, empty-tree and value encodings, with a
+one-byte crit bit for 32-byte keys. They are the same bytes as the firmware draft's trie.
+
 ## F4.2 Implement membership proof verification
 
 **Responsibility.** Decide whether a given sealed content sits at a lookup key under a root the
@@ -97,6 +107,9 @@ that is partial and one that has lost data, because a host cannot prove its own 
 relabelled split bit, a short element, non-increasing split bits and an over-long proof all fail.
 The [adversarial checks](../ward_adversarial_testing.md) cover a proof from a different root end
 to end.
+
+**Status.** Done on `jjanku/ward/trie`: a proof held against a trusted root yields an occupied
+entry, and a value the host supplies is accepted only if it hashes to the committed digest.
 
 ## F4.3 Implement non-membership proof verification
 
@@ -138,6 +151,10 @@ lacks therefore surfaces as a refusal, never as a proven absence.
 the boundary shift, relabelled split bits and a witness from another root all fail. A property
 test builds random trees: every absent key receives a host-served proof that verifies, and no
 absence proof is accepted for a present key.
+
+**Status.** Done on `jjanku/ward/trie`: absence is derived from the proof's terminal leaf after
+checking that the path is well formed, is the key's own path and folds to the root. Hostile-proof
+tests cover it.
 
 ## F4.4 Implement insert and update root calculation
 
@@ -183,6 +200,10 @@ compressed run, and a mix. Seeded operation sequences make every failure reprodu
 cases cover a first insert, a splice above or below existing branches, an insert into an emptied
 tree and a witness from another root.
 
+**Status.** Done on `jjanku/ward/trie`: insert and replace advance the root from the proof alone. A
+second change proven against the same root is refused, so a batch needs proofs against each
+intermediate root.
+
 ## F4.5 Implement deletion
 
 **Responsibility.** Derive the root after removing an entry, including the collapse of its parent
@@ -217,6 +238,9 @@ sibling is a branch. The ladder geometry makes almost every sibling a branch, a 
 caused re-parenting bugs. Deleting and then re-inserting identical sealed content restores the
 original root. The tests also show that a delete needs nothing but its own proof, and the host
 implementations run the same vectors.
+
+**Status.** Done on `jjanku/ward/trie`: remove advances the root, including branch collapse and the
+empty tree.
 
 ## F4.6 Restore verified leaves into the offline queue
 
@@ -269,6 +293,8 @@ replaced in one storage write. Repeating a completed restore with identical byte
   confirmation whose interruption leaves a known prefix. On-device selection from snapshots is
   still a proposal.
 
+**Status.** Not addressed on `jjanku/ward/trie`.
+
 > **Conflict:** The plan marks this task as undecided. The host plan calls it F4_7 in its
 > cross-chart milestone, while F4.7 is the test task here.
 
@@ -309,6 +335,9 @@ of the same leaf then behaves as a duplicate.
 the screens, the user's choices and power cuts. Seeded random tampering of proof and leaf bytes
 runs in CI.
 
+**Status.** Not addressed on `jjanku/ward/trie`. Its hostile tests cover malformed proofs, not the
+restore flow.
+
 ## F4.8 Listing of all or filtered entries
 
 **Responsibility.** List the entries of one application, or those matching a filter, and state
@@ -340,6 +369,10 @@ the list incomplete. An interrupted stream keeps no state, so the next listing s
 a leaf, swap identities, mix in another application's leaves under per-application keys and inject
 a leaf from another root. Each case gives an incomplete or invalid result, never a silently short
 list.
+
+**Status.** Partly done on `jjanku/ward/trie`: a walk enumerates every entry under one root in key
+order, so the host cannot hide, repeat or reorder one, with truncated proofs and no allocation.
+Integration on the device, opening contents and identities, filtering and the screens remain.
 
 ## Related
 

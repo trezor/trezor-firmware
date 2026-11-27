@@ -56,6 +56,9 @@ record's body. The rebuild then drops it, costing availability, never integrity.
 **Verification.** The rebuild must reproduce the shared fixtures. The cached tree must equal the
 rebuild after every change. Random insertion orders must give one root.
 
+**Status.** Done on `jjanku/ward/trie` for the trie layer: the prover builds the canonical tree from
+entries. Rebuilding it from WARD records remains wardd's.
+
 > **Conflict:** wardd checks the publication signature only on its own writes, never on records from
 > peers. Records are written as upserts, so a peer can overwrite one, and a record whose start and
 > end are the same state makes the backward walk loop.
@@ -95,6 +98,9 @@ proof is refused. Not built yet: pinning the head for all pulls of one device ca
 absent key in random trees. Batch proofs match the fixtures' running roots. Not built yet: the
 path-ordered stream of every leaf that
 [listing](f4-merkle-trie.md#f48-listing-of-all-or-filtered-entries) needs.
+
+**Status.** Done on `jjanku/ward/trie`: the prover answers present and absent keys with one proof
+format, and serves the proofs a walk needs.
 
 ## H2.3 Apply stored insert, update and delete transitions
 
@@ -136,6 +142,9 @@ offered again.
 **Verification.** The tests cover single writes, batches, the deletion of the last entry and an
 add followed by a delete that restores the earlier root. A result made on another head is refused.
 
+**Status.** Partly done on `jjanku/ward/trie`: the prover applies sets and removals one at a time.
+Replaying records, batches and reverts remains wardd's.
+
 ## H2.4 Match host roots and proofs against firmware
 
 **Responsibility.** Show that every host implementation computes the firmware's roots and that the
@@ -164,6 +173,11 @@ seed reproduces it.
 
 **Verification.** Tampered proofs from the corpus, such as a relabelled split bit or a witness off
 the route, must be refused on the device and by every host checker.
+
+**Status.** Partly done on `jjanku/ward/trie`: differential tests compare the verifier, the
+incremental prover and a rebuild after every change, alongside exhaustive tests over tiny keys,
+hostile proofs and a WebAssembly run. Agreement with the firmware, Python and TypeScript tries is
+not in its tests; a spot check of insert, update and remove gave identical roots.
 
 > **Conflict:** The Rust trie on this branch is an empty stub, and the TypeScript trie is checked
 > against its own vectors rather than the shared fixtures.

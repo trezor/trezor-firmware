@@ -124,6 +124,20 @@ through the same service's relay.
   - [H6.8 Manually restore entries into the offline queue](h6-suite-ward-ux.md#h68-manually-restore-entries-into-the-offline-queue)
   - [H6.9 Test Suite WARD user flows](h6-suite-ward-ux.md#h69-test-suite-ward-user-flows)
 
+## Already addressed on `jjanku/ward/trie`
+
+That branch builds the trie as a Rust crate for the device and the host. Its roots are
+byte-identical to the firmware draft's trie and the Python reference. Each task page states its
+status.
+
+| Task | Status there |
+| --- | --- |
+| [F4.1](f4-merkle-trie.md#f41-implement-canonical-leaf-and-branch-hashing) to [F4.5](f4-merkle-trie.md#f45-implement-deletion) | Done in the crate; the firmware still runs its own trie |
+| [F4.8](f4-merkle-trie.md#f48-listing-of-all-or-filtered-entries) | Partly: the verified walk |
+| [H2.1](h2-host-trie.md#h21-build-the-canonical-host-trie-from-records), [H2.2](h2-host-trie.md#h22-generate-membership-and-non-membership-proofs) | Done for the trie layer |
+| [H2.3](h2-host-trie.md#h23-apply-stored-insert-update-and-delete-transitions), [H2.4](h2-host-trie.md#h24-match-host-roots-and-proofs-against-firmware) | Partly |
+| [H1.4](h1-wardd-host-adapter.md#h14-add-typescript-bindings-and-connect-integration) | Related: the crate runs in WebAssembly |
+
 ## Conflicts
 
 Each conflict is marked in its task section. Some are between the plan and the design, some

@@ -156,6 +156,10 @@ binding. The shared corpus and an end-to-end run with an emulator and wardd comp
 **Open questions.** Does WebAssembly fit Connect's content security policy and bundle budget, or
 should Connect keep a TypeScript client that is checked against the corpus?
 
+**Status.** Related work on `jjanku/ward/trie`: the trie crate builds and passes its tests in
+WebAssembly, so the TypeScript host could use the same prover instead of its own trie. The adapter
+itself is not addressed.
+
 ## H1.5 Connect the adapter to Liana host sessions
 
 **Responsibility.** Attach the shared adapter to Liana's existing device session with minimal
