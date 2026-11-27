@@ -217,7 +217,7 @@ accepts the older head ([accepted limitations](../threat_model.md#accepted-secur
 
 **Restore procedure:** stop all instances, restore, raise the generation, purge sessions and
 challenges, start, and watch roll-forward rates; wardd coordinates devices
-([H5.6](h5-wardd-online-sync.md#h56-implement-fork-rejoin-and-recovery-coordination)). Stale
+([H5.5](h5-wardd-online-sync.md#h55-implement-fork-rejoin-and-recovery-coordination)). Stale
 instances (a forgotten clone, a lagging standby, a second deployment) must not sign: only production
 holds the production key, each signing transaction checks the generation on the primary, and
 registers are never read from a standby.

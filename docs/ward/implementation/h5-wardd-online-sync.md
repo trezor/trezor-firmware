@@ -83,7 +83,7 @@ counter, or refusal). With no answer the device keeps its head and the caller ma
 session unless the user allowed persisting cached heads
 ([what a verified read means](../threat_model.md#what-a-verified-read-means)). Without a WM (MVP),
 sync catches up to the highest buildable head and the device persists it. A host that cannot build
-the WM head reports "host behind" (H5.7).
+the WM head reports "host behind" (H5.6).
 
 ## H5.2 Persist candidates before WM publication and finalization
 
@@ -101,7 +101,7 @@ submission leaves a stored row; the next sync opens a new session. A reply lost 
 settled by the next sync, and a later attestation of the step serves as its record
 ([recovery gaps](../gaps.md#recovery-and-availability)).
 
-## H5.4 Resume device catch-up after disconnection
+## H5.3 Resume device catch-up after disconnection
 
 The device [restarts an interrupted
 walk](f5-chain-history.md#f53-add-bounded-history-transfer-and-interruption-handling) and persists
@@ -115,7 +115,7 @@ On a deadline wardd closes the client connection so a late reply cannot answer a
 conversation, rejects pending device calls and releases the wallet. A queued call whose caller left
 is cancelled.
 
-## H5.5 Expose pending edit batch and revert operations
+## H5.4 Expose pending edit batch and revert operations
 
 Queued edits live on the device ([F7.1](f7-rollback-batching.md#f71-implement-persistent-pending-edit-management)).
 wardd offers:
@@ -134,7 +134,7 @@ The device chooses and folds the batch; wardd never reorders changes. A refused 
 batch before anything is filed; a revert that loses the predecessor check is approved again on the
 new head.
 
-## H5.6 Implement fork rejoin and recovery coordination
+## H5.5 Implement fork rejoin and recovery coordination
 
 The user decides every discard on the Trezor ([F7.5](f7-rollback-batching.md#f75-implement-fork-and-missing-history-recovery)).
 
@@ -153,7 +153,7 @@ The user decides every discard on the Trezor ([F7.5](f7-rollback-batching.md#f75
 A WM signature alone authorizes nothing; a host can still choose among genuine branches after
 repeated restores ([accepted limitations](../threat_model.md#accepted-security-limitations)).
 
-## H5.7 Expose synchronization status and recovery actions
+## H5.6 Expose synchronization status and recovery actions
 
 Report two separate things. The **host view** (advisory): locally built head, newest kept WM record,
 WM head and reachability, manager-free mode, host behind, rows left out. The **device-verified

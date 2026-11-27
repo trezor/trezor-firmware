@@ -74,10 +74,10 @@ service channel follow the miniscript release.
 - **[H5 wardd online sync](h5-wardd-online-sync.md)** (depends on H4, F6, H3)
   - [H5.1 Integrate authoritative WM heads into synchronization](h5-wardd-online-sync.md#h51-integrate-authoritative-wm-heads-into-synchronization)
   - [H5.2 Persist candidates before WM publication and finalization](h5-wardd-online-sync.md#h52-persist-candidates-before-wm-publication-and-finalization)
-  - [H5.4 Resume device catch-up after disconnection](h5-wardd-online-sync.md#h54-resume-device-catch-up-after-disconnection)
-  - [H5.5 Expose pending edit batch and revert operations](h5-wardd-online-sync.md#h55-expose-pending-edit-batch-and-revert-operations)
-  - [H5.6 Implement fork rejoin and recovery coordination](h5-wardd-online-sync.md#h56-implement-fork-rejoin-and-recovery-coordination)
-  - [H5.7 Expose synchronization status and recovery actions](h5-wardd-online-sync.md#h57-expose-synchronization-status-and-recovery-actions)
+  - [H5.3 Resume device catch-up after disconnection](h5-wardd-online-sync.md#h53-resume-device-catch-up-after-disconnection)
+  - [H5.4 Expose pending edit batch and revert operations](h5-wardd-online-sync.md#h54-expose-pending-edit-batch-and-revert-operations)
+  - [H5.5 Implement fork rejoin and recovery coordination](h5-wardd-online-sync.md#h55-implement-fork-rejoin-and-recovery-coordination)
+  - [H5.6 Expose synchronization status and recovery actions](h5-wardd-online-sync.md#h56-expose-synchronization-status-and-recovery-actions)
 
 ## Online services
 
@@ -126,9 +126,3 @@ Undecided design points are listed at the end of each page:
 [H1](h1-wardd-host-adapter.md#open-questions), [H3](h3-history-reconstruction.md#open-questions),
 [H4](h4-ward-manager-service.md#open-questions), [H5](h5-wardd-online-sync.md#open-questions),
 [H6](h6-suite-ward-ux.md#open-questions) and [S1](s1-suite-backup-ux.md#open-questions).
-
-## Gaps in the plan
-
-- H7 is not in the original plan; no other task covers WARD's storage on Suite Sync.
-- F8 and F9 have no subtasks yet.
-- The host plan has no H5.3.

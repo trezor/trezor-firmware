@@ -98,7 +98,7 @@ pending and is offered again.
 
 Show the device-verified state (adopted head; live, cached with signed date, or manager-free; reverts
 crossed) apart from wardd's advisory view
-([H5.7](h5-wardd-online-sync.md#h57-expose-synchronization-status-and-recovery-actions)). Suite
+([H5.6](h5-wardd-online-sync.md#h56-expose-synchronization-status-and-recovery-actions)). Suite
 syncs once per WARD session; the user can retry.
 
 | Situation | Action offered |
