@@ -1,5 +1,5 @@
 //! Talking to the host through Core: receive, send, call and error. The
-//! message encoding on top lives in [`crate::codec`].
+//! message encoding on top lives in [`crate::app_runtime::codec`].
 
 use crate::app_runtime::get_wire_or_die;
 use crate::traits::wire::{FailureKind, WireV1Dyn as _};

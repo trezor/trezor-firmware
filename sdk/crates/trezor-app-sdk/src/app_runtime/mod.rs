@@ -11,6 +11,19 @@ use crate::traits::wire::StaticWireV1;
 /// The global allocator, backed by the heap Core gives the app.
 pub mod allocator;
 
+// the app-facing API, re-exported at the crate root
+pub(crate) mod codec;
+pub mod crypto;
+/// The SDK's [`Error`](error::Error) type and helpers to add context to results.
+pub mod error;
+pub mod log;
+#[doc(hidden)]
+pub mod print;
+pub mod ui;
+/// Small helpers, such as [`util::Timeout`].
+pub mod util;
+pub(crate) mod wire;
+
 static API: spin::Once<&'static TrezorApiV1Struct> = spin::Once::new();
 
 const API_VERSION: u32 = 1;
