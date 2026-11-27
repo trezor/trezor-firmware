@@ -5,7 +5,8 @@
 //! Each model draws them with its own components and styles: the driver never
 //! picks a screen, a font or a button.
 
-use trezor_app_sdk::traits::ui::{FieldKind, MAX_MENU_ENTRIES};
+use num_traits::FromPrimitive;
+use trezor_app_sdk::traits::ui::MAX_MENU_ENTRIES;
 
 use crate::micropython::buffer::StrBuffer;
 use crate::micropython::gc::Gc;
@@ -81,6 +82,28 @@ pub trait ModUI {
     fn done(text: TString<'static>, time_ms: u32) -> Result<Gc<LayoutObj>, Error>;
 }
 
+/// What a fact is, which decides how it is drawn: the number the driver passes
+/// with each fact, and `trezormodui` exports.
+///
+/// Core's own numbering: an app's request names the kind by its `WireField`
+/// variant, and the decoder maps it onto this.
+#[derive(Clone, Copy, PartialEq, Eq, FromPrimitive)]
+#[repr(u8)]
+pub enum FieldKind {
+    /// Words or a number, shown as written.
+    Text,
+    /// A sum and its ticker.
+    Amount,
+    /// Something compared character by character.
+    Address,
+    /// Text the driver pulls from the app while the person pages.
+    TextSource,
+    /// A sentence with no label.
+    Note,
+    /// A sentence to weigh before confirming.
+    Warning,
+}
+
 /// A model's styles for the field kinds, and the spacing of a list of facts.
 pub struct FieldStyles {
     pub label: &'static TextStyle,
@@ -111,9 +134,9 @@ impl FieldStyles {
 /// The facts of one page, as the driver passes them: a list of `(kind,
 /// label, value)`.
 ///
-/// `kind` is a [`FieldKind`] discriminant, read back with `FieldKind::try_from`
-/// so it cannot drift from the wire's; `label` is `str`, or `None` for notes
-/// and warnings; `value` is `str`, a `TextSource` field's chunk included.
+/// `kind` is a [`FieldKind`], read back with `FieldKind::from_u8`; `label` is
+/// `str`, or `None` for notes and warnings; `value` is `str`, a `TextSource`
+/// field's chunk included.
 /// [`Fields::new`] checks every fact, so the screens can trust them.
 #[derive(Clone, Copy)]
 pub struct Fields {
@@ -147,8 +170,8 @@ impl Fields {
     /// The fact at `index`: its kind, its label and its value.
     fn get(&self, index: usize) -> Result<(FieldKind, Obj, Obj), Error> {
         let [kind, label, value]: [Obj; 3] = iter_into_array(self.items.get(index)?)?;
-        let kind = FieldKind::try_from(u8::try_from(kind)?)
-            .map_err(|_| Error::ValueError(c"unknown field kind"))?;
+        let kind = FieldKind::from_u8(u8::try_from(kind)?)
+            .ok_or(Error::ValueError(c"unknown field kind"))?;
         Ok((kind, label, value))
     }
 

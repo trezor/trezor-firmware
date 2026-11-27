@@ -3,17 +3,19 @@
 //!
 //! The screens take the facts as plain Python values and draw them with the
 //! model's [`ModUI`]. The wire half reads an app's request into the same plain
-//! values and encodes core's answers back. Every number the two sides share
-//! comes from `trezor_app_sdk::traits::ui` and is exported here, so Python
-//! keeps no copies of its own.
+//! values and encodes core's answers back. Every number Python needs is
+//! exported here, so it keeps no copies of its own: what the app and core
+//! share (the answers, the limits, the message ids) comes from
+//! `trezor_app_sdk::traits::ui`, and the kinds of fact and request are core's
+//! own, mapped from the app's enums when a request is read.
 
 use rkyv::option::ArchivedOption;
 use rkyv::rancor::Failure;
 use rkyv::Archived;
 use trezor_app_sdk::structs::{Slice, StrSlice};
 use trezor_app_sdk::traits::ui::{
-    Answer, FieldKind, ProgressV1, TrezorUiEnumV1, TrezorUiResultV1, UiChunkRequest, VerifyRequest,
-    WireExtra, WireField, MAX_STREAMED_FIELDS, PROGRESS_MSG, UI_MSG_CHUNK, UI_MSG_CHUNK_FAILED,
+    Answer, ProgressV1, TrezorUiEnumV1, TrezorUiResultV1, UiChunkRequest, VerifyRequest, WireExtra,
+    WireField, MAX_STREAMED_FIELDS, PROGRESS_MSG, UI_MSG_CHUNK, UI_MSG_CHUNK_FAILED,
     UI_MSG_DECISION,
 };
 
@@ -28,7 +30,7 @@ use crate::micropython::tuple::Tuple;
 use crate::micropython::{util, Error, Obj};
 use crate::strutil::TString;
 use crate::ui::layout::obj::LayoutObj;
-use crate::ui::ui_modui::{Fields, ModUI, TEXT_CHUNK_BYTES};
+use crate::ui::ui_modui::{FieldKind, Fields, ModUI, TEXT_CHUNK_BYTES};
 use crate::ui::ModelUI;
 
 /// An optional string argument: `None` when it is missing.
@@ -135,6 +137,13 @@ fn answer(answer: &Archived<Answer>) -> Answer {
     }
 }
 
+// The kinds of request, as the driver reads them: core's own numbers, not the
+// enum's discriminants.
+const REQUEST_REVIEW: u16 = 0;
+const REQUEST_VERIFY_ADDRESS: u16 = 1;
+const REQUEST_VERIFY_PUBKEY: u16 = 2;
+const REQUEST_DONE: u16 = 3;
+
 /// One fact of a request, as `(kind, label, value, ticker)`: `label` is `None`
 /// for notes and warnings, `value` is `str`, or the length of a `TextSource`,
 /// whose text the driver pulls from the app while the person pages, and
@@ -208,7 +217,7 @@ extern "C" fn new_deserialize_ui_message(n_args: usize, args: *const Obj, kwargs
 
         let fields: &[Obj] = match archived {
             Archived::<TrezorUiEnumV1>::Review(m) => &[
-                Obj::small_int(TrezorUiEnumV1::REVIEW),
+                Obj::small_int(REQUEST_REVIEW),
                 Obj::try_from(m.step.as_ref())?,
                 Obj::try_from(m.title.as_ref())?,
                 obj_from_fields(&m.fields)?,
@@ -216,13 +225,13 @@ extern "C" fn new_deserialize_ui_message(n_args: usize, args: *const Obj, kwargs
                 Obj::small_int(answer(&m.answer) as u16),
             ],
             Archived::<TrezorUiEnumV1>::VerifyAddress(m) => {
-                &verify_request(TrezorUiEnumV1::VERIFY_ADDRESS, m)?
+                &verify_request(REQUEST_VERIFY_ADDRESS, m)?
             }
             Archived::<TrezorUiEnumV1>::VerifyPubkey(m) => {
-                &verify_request(TrezorUiEnumV1::VERIFY_PUBKEY, m)?
+                &verify_request(REQUEST_VERIFY_PUBKEY, m)?
             }
             Archived::<TrezorUiEnumV1>::Done(m) => &[
-                Obj::small_int(TrezorUiEnumV1::DONE),
+                Obj::small_int(REQUEST_DONE),
                 Obj::try_from(m.step.as_ref())?,
                 Obj::try_from(m.text.as_ref())?,
             ],
@@ -388,16 +397,16 @@ pub static mp_module_trezormodui: Module = obj_module! {
     Qstr::MP_QSTR_done => obj_fn_kw!(0, new_done).as_obj(),
 
     /// REQUEST_REVIEW: int
-    Qstr::MP_QSTR_REQUEST_REVIEW => Obj::small_int(TrezorUiEnumV1::REVIEW),
+    Qstr::MP_QSTR_REQUEST_REVIEW => Obj::small_int(REQUEST_REVIEW),
 
     /// REQUEST_VERIFY_ADDRESS: int
-    Qstr::MP_QSTR_REQUEST_VERIFY_ADDRESS => Obj::small_int(TrezorUiEnumV1::VERIFY_ADDRESS),
+    Qstr::MP_QSTR_REQUEST_VERIFY_ADDRESS => Obj::small_int(REQUEST_VERIFY_ADDRESS),
 
     /// REQUEST_VERIFY_PUBKEY: int
-    Qstr::MP_QSTR_REQUEST_VERIFY_PUBKEY => Obj::small_int(TrezorUiEnumV1::VERIFY_PUBKEY),
+    Qstr::MP_QSTR_REQUEST_VERIFY_PUBKEY => Obj::small_int(REQUEST_VERIFY_PUBKEY),
 
     /// REQUEST_DONE: int
-    Qstr::MP_QSTR_REQUEST_DONE => Obj::small_int(TrezorUiEnumV1::DONE),
+    Qstr::MP_QSTR_REQUEST_DONE => Obj::small_int(REQUEST_DONE),
 
     /// RESULT_CONFIRMED: int
     Qstr::MP_QSTR_RESULT_CONFIRMED => Obj::small_int(TrezorUiResultV1::Confirmed as u16),
