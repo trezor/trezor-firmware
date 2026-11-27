@@ -1,3 +1,56 @@
+## High-level design
+
+The **WARD Manager** orders wallet-authorized state transitions and attests the latest head per
+wallet. It runs as an independent process inside **Suite Sync**—sharing HTTP hygiene, PostgreSQL,
+health/metrics, and ingress (clearnet and Tor) with the Quota Manager—while implementing the exact
+wire semantics and signed preimages of the reference Python/`wardd` manager (discarding the
+uncommitted Suite Sync prototype protocol).
+
+### Core invariants & trust boundary
+
+- **Ordering & freshness only:** Sees `ward_id` (32-byte SLIP-21 Ed25519 public key), counters,
+  Merkle roots, signatures, and session timing—never entries, entry keys, or wallet authentication
+  tags ([threat model](../threat_model.md#what-each-party-learns)). Full history lives in `wardd`
+  via Evolu; the manager persists **only the latest step**.
+- **Single-state guarantee & `ownerId` rotation:** Wallet state is keyed exclusively by the
+  immutable `ward_id`, completely decoupled from mutable Evolu `ownerId` relay partitions. Rotating
+  `ownerId` neither creates a second register nor resets the counter (`INSERT ... ON CONFLICT DO
+  NOTHING` at genesis). To prevent split-brain relay views, active `ownerId` rotation is committed
+  as a serialized WARD state transition (`N -> N+1`) under the wallet's row lock, and `wardd`
+  carries baseline state plus recent manager attestations into the new `ownerId` so devices preserve
+  chain and [roll-forward](../ward_roll_forward.md) continuity.
+- **Durability before signing:** Transitions commit to the primary database (synchronously
+  replicated to failover standbys) *before* any signature is produced ([H4.9](#h49-implement-backup-restore-and-stale-instance-protection)).
+  Read-only replicas serve aggregate metrics only; unready or stale-generation instances sign
+  nothing ([H4.1](#h41-build-service-routing-configuration-and-health-checks)).
+- **Monotonicity & outcome separation:** Within one database history, `head_counter` strictly
+  increases (`1..8` per advance). Responses strictly separate **Conflict** (stale predecessor;
+  triggers device retry), **Refusal** (invalid auth, retired session, or bad shape), and
+  **Unavailable** (DB error, timeout, or HTTP 429 rate-limit—preserving device heads with a
+  freshness warning) ([H4.3](#h43-prevent-conflicting-head-updates), [H4.10](#h410-deploy-staging-with-health-metrics-and-limits)).
+
+### State & protocol summary
+
+| State / Table | Key | Persisted Fields | Lifecycle & Rules |
+| --- | --- | --- | --- |
+| **Register** ([H4.2](#h42-persist-wallet-heads-and-transition-history)) | `ward_id` | `pred_counter`, `pred_root`, `head_counter`, `head_root` | Enrolled at `0 -> 0` (canonical empty-tree hash). **No timestamps or history rows.** |
+| **Challenges** ([H4.7](#h47-implement-head-nonce-rotation-and-recovery-generations)) | `ward_id` | 32B random challenge, `generation`, short expiry | Single-use; consumed atomically in one statement or under wallet row lock. |
+| **Sessions** ([H4.7](#h47-implement-head-nonce-rotation-and-recovery-generations)) | `ward_id` | `device_nonce`, `generation` | Opening a session replaces prior session, invalidating unlanded writes from other devices. |
+| **Generation** ([H4.9](#h49-implement-backup-restore-and-stale-instance-protection)) | Singleton | Monotonic integer (`generation`) | Matched against instance config on readiness and signing; incremented on DB restore. |
+
+- **Verified wallet statements ([H4.4](#h44-verify-wallet-transition-signatures)):** Strict canonical
+  Ed25519 verification under `ward_id` for (1) **Enrollment** (`0 -> 0`), (2) **Session opening**
+  (`ward_id + challenge + device_nonce`), and (3) **Advance** (commit/revert tag + `pred/succ`
+  counters and roots + active `session_nonce`).
+- **Attestations & retries ([H4.5](#h45-sign-fresh-challenge-bound-head-attestations), [H4.6](#h46-expose-ordered-history-and-idempotent-retries)):**
+  Fixed-width preimages bind `pred -> head` to the caller/session nonce and manager clock time read
+  at signing. Challenges, enrollments, read-attestations, and exact-repeat advances within the same
+  session are idempotent; consumed session-opening proofs are refused.
+- **Keys & recovery ([H4.8](#h48-provision-service-signing-and-firmware-trust-keys), [H4.9](#h49-implement-backup-restore-and-stale-instance-protection)):**
+  Production signing keys live in KMS/HSM (never debug or text seeds; fail-closed startup), with
+  public keys compiled/pinned in firmware and `wardd`. After a database restore, bumping
+  `generation` purges stale sessions so devices at higher counters safely roll the register forward.
+  
 # H4 WARD manager service
 
 **Depends on:** [H2.4](h2-host-trie.md#h24-match-host-roots-and-proofs-against-firmware)
