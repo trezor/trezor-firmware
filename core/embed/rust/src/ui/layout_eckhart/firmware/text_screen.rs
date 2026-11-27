@@ -8,9 +8,10 @@ use crate::ui::component::text::TextStyle;
 use crate::ui::component::{
     Component, Event, EventCtx, FormattedText, Label, Paginate, TextLayout,
 };
+use crate::ui::display::toif::Icon;
 use crate::ui::flow::Swipable;
-use crate::ui::geometry::{Offset, Rect};
-use crate::ui::shape::Renderer;
+use crate::ui::geometry::{Alignment2D, Offset, Rect};
+use crate::ui::shape::{Renderer, ToifImage};
 use crate::ui::util::Pager;
 
 const SUBTITLE_HEIGHT: i16 = 44;
@@ -33,6 +34,7 @@ pub struct TextScreen<T> {
     action_bar: Option<ActionBar>,
     page_limit: Option<u16>,
     background: Option<ScreenBackground>,
+    image: Option<(Point, Icon)>,
 
     // runtime visibility flags
     show_action_bar: bool,
@@ -67,6 +69,8 @@ where
             action_bar: Some(ActionBar::new_paginate_only()),
             page_limit: None,
             background: None,
+            image: None,
+            bounds: Rect::zero(),
             show_action_bar: false,
             show_page_counter: false,
             #[cfg(feature = "ui_debug")]
@@ -74,6 +78,12 @@ where
             #[cfg(feature = "ui_debug")]
             has_flow_menu: false,
         }
+    }
+
+    /// Draw `icon` with its center at `offset` from the center of the bounds.
+    pub fn with_image(mut self, offset: Offset, icon: Icon) -> Self {
+        self.image = Some((offset, icon));
+        self
     }
 
     pub fn with_header(mut self, header: Header) -> Self {
@@ -161,8 +171,9 @@ where
     type Msg = TextScreenMsg;
 
     fn place(&mut self, bounds: Rect) -> Rect {
+        self.bounds = bounds;
         (self.show_action_bar, self.show_page_counter) = place_textscreen(
-            bounds,
+            self.bounds,
             self.header.as_mut(),
             self.subtitle.as_mut(),
             self.hint.as_mut(),
@@ -231,6 +242,13 @@ where
         }
 
         self.content.render(target);
+
+        if let Some((offset, icon)) = self.image {
+            ToifImage::new(self.bounds.center().ofs(offset), icon.toif)
+                .with_align(Alignment2D::CENTER)
+                .with_fg(theme::GREY_LIGHT)
+                .render(target);
+        }
     }
 }
 

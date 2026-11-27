@@ -614,8 +614,10 @@ def show_error(
     description: str = "",
     allow_cancel: bool = True,
     time_ms: int = 0,
+    hint: str | None = None,
 ) -> LayoutContext[UiResult]:
-    """Error modal. No buttons shown when `button` is empty string."""
+    """Error modal. No buttons shown when `button` is empty string.
+    Eckhart only: `hint` is shown above the buttons."""
 
 
 # rust/src/ui/api/firmware_micropython.rs
@@ -728,8 +730,25 @@ def show_info(
     button: tuple[str, bool] | None = None,
     time_ms: int = 0,
     external_menu: bool = False,
+    hint: str | None = None,
+    cancel: bool = False,
 ) -> LayoutContext[UiResult]:
-    """Info screen."""
+    """Info screen.
+    Eckhart only: `hint` is shown above the buttons, with an info icon. `cancel`
+    adds a cancel button (X); without `button`, the confirm button is a checkmark."""
+
+
+# rust/src/ui/api/firmware_micropython.rs
+def show_nfc_tap(
+    *,
+    title: str,
+    description: str,
+    warning: bool = False,
+    highlight: bool = False,
+) -> LayoutContext[UiResult]:
+    """Ask to hold an NFC card to the back of the device. Shows the NFC graphic and
+    the menu button. `warning` makes the title yellow with an info icon (e.g. after
+    a problem with the previous card), `highlight` makes it green. Eckhart only."""
 
 
 # rust/src/ui/api/firmware_micropython.rs
@@ -844,8 +863,12 @@ def show_success(
     description: str = "",
     allow_cancel: bool = False,
     time_ms: int = 0,
+    subtext: str | None = None,
+    muted: bool = False,
 ) -> LayoutContext[UiResult]:
-    """Success modal. No buttons shown when `button` is empty string."""
+    """Success modal. No buttons shown when `button` is empty string.
+    Eckhart only: `subtext` is a smaller paragraph under the description, `muted`
+    makes the title grey."""
 
 
 # rust/src/ui/api/firmware_micropython.rs
