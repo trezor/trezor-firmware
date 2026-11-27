@@ -41,10 +41,6 @@ deadlines bound a stalled client: on expiry, or on a reused active number, wardd
 and closes the connection. A disconnect cancels pending device requests and releases the wallet.
 An unreachable manager is its own error, and the device keeps its head.
 
-**Done when** a scripted fake device passes sync, flush and refusals, and fault tests (out-of-order,
-duplicate and late replies, a disconnect at every step) always release the wallet and change the
-store only by completed appends.
-
 ## H1.2 Build the shared Rust forwarding adapter
 
 Build one I/O-free state machine for the forwarding contract. Given frames from wardd it emits one
@@ -59,9 +55,6 @@ else. Every device request gets exactly one reply; pipe errors return as failure
 fails the call, and the next sync replaces any open round on the device. A version mismatch is
 refused at the handshake.
 
-**Done when** the core replays the corpus and passes an end-to-end run against wardd and the
-emulator.
-
 ## H1.3 Add Python bindings and Jade host integration
 
 Wrap the core in a native Python extension with synchronous operations: open, sync, flush, catch
@@ -72,9 +65,6 @@ build, report WARD unavailable.
 
 For Jade's host library, the glue is one pipe function mapping a message name and body onto Jade's
 RPC through its session, plus open after unlock, sync and flush.
-
-**Done when** the binding replays the corpus and the development stack's scripted session passes
-on it unchanged.
 
 ## H1.4 Add TypeScript bindings and Connect integration
 
@@ -89,9 +79,6 @@ plus the public-key permission to fetch the Evolu node. The caller chooses the w
 then receives the store credential, so the allow-list bounds what a malicious endpoint can make the
 device do. A failed module load fails WARD calls only.
 
-**Done when** Connect's forwarding tests, the corpus and an end-to-end emulator run pass on the
-binding.
-
 ## H1.5 Connect the adapter to Liana host sessions
 
 Contribute a Trezor backend to Liana's Rust hardware-wallet library, then run the adapter natively
@@ -100,9 +87,6 @@ pulls unanswered; a hook routing pulls in ordinary entry calls to the adapter's 
 open on wallet open, sync and flush on Liana's session. Liana keeps the session and every prompt,
 and the adapter never blocks its runtime. A locked or disconnected device fails the request; an
 unreachable wardd disables WARD features only.
-
-**Done when** the corpus runs through the backend's pipe and an emulator run completes sync and
-flush.
 
 ## Open questions
 

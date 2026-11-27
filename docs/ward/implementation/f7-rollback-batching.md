@@ -34,9 +34,6 @@ or the user discards them
 - A change restored from a [backup](../user_story.md#backing-up-local-work) has no base, so any
   differing published value is a conflict.
 
-**Done when** records and claims round-trip, stay wallet-scoped, survive restart, and a full store
-refuses new records but accepts a replacement that fits.
-
 ## F7.2 Prepare and validate batch transitions
 
 Turn queued changes into one transition the WM can accept. Publication needs a head adopted in this
@@ -53,9 +50,6 @@ further publication needs a new sync, or the host asks for a batch on the wallet
   whose published value already matches settles at once as a pinned copy.
 - Validate everything, check journal room, file all claims, then release the reply. Any failure
   leaves nothing filed or flagged.
-
-**Done when** several changes publish as one transition, the cap of eight and byte budget hold, a
-bad proof aborts the batch, and a host tree model reproduces the root.
 
 ## F7.3 Implement batch confirmation and cancellation
 
@@ -74,9 +68,6 @@ further screen unless there is a conflict.
 Known gaps: deletion and revert can hide an intervening edit from the conflict check
 ([publication gaps](../gaps.md#publication-and-reads)).
 
-**Done when** tests settle a batch by its exact transition, refuse settlement by a competing state
-at the same counter, re-offer a lost batch, and cover each conflict choice.
-
 ## F7.4 Authorize reverts with monotonic counters
 
 Restore an earlier verified root M: with the WM at N, the revert goes N → N + 1 carrying M's root,
@@ -94,9 +85,6 @@ under a revert domain tag. The WM counter stays strictly increasing.
 - **Demotion.** If the WM is behind the device, N + 1 can be at or below the stored counter. Consent
   for that exact transition, from the current stored counter, is the only exemption from the floor.
   It is session-only and spent by any adoption.
-
-**Done when** tests revert the last write, refuse a wrong target root or missing WM record, and
-revert from a regressed WM.
 
 ## F7.5 Implement fork and missing-history recovery
 
@@ -117,9 +105,6 @@ stored head until the way forward is verified and any loss approved.
   [re-added](../ward_roll_forward.md#changes-that-arrive-after-a-revert) and the branch
   [closed](../ward_roll_forward.md#closing-a-dead-branch); both are proposals.
 
-**Done when** tests rejoin across a batch, refuse a fork point that is not the latest, roll forward
-in pages with one approval, and refuse a branch off the device's history.
-
 ## F7.6 Protect recovery against authorization replay
 
 Every authorization must move the wallet only from the state it was made for to the state the user
@@ -138,9 +123,6 @@ authorization also covers the session nonce and is accepted only in that
 Attestations, consent and roll-forward state never outlive the connection. A backed-up queued change
 has no replay bound; the user confirms the restore.
 
-**Done when** adversarial tests land only the first of two approved demotions, forge a retry token,
-start roll-forward away from the attested head, and reuse consent after an unrelated adoption.
-
 ## F7.7 Test interrupted batches, reverts and recovery
 
 Show that power loss or disconnect at any durable write leaves a state the next session continues
@@ -154,9 +136,6 @@ from, using an emulated WM and local store:
 | After reply, before submission | May still land; next sync settles by exact transition. |
 | Between settling and saving | Head unchanged; next sync adopts again. |
 | Revert, rejoin, roll-forward | Nothing persisted; restart from a new sync. |
-
-**Done when** each row is injected and checked, and each interrupted batch, revert or roll-forward
-repeated matches an uninterrupted run ([verifying WARD](../ward_testing.md)).
 
 ## Open questions
 

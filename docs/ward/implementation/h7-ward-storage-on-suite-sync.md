@@ -25,9 +25,6 @@ identifier. The Quota Manager needs no
 WARD-specific change: the first signed allocation (H7.2) registers the owner. One owner per wallet,
 so all its devices fund the same one. A device not registered with Suite Sync is reported as such.
 
-**Done when** a fresh wallet's first allocation registers its owner, a second device finds it
-funded, and a host without a genuine device cannot allocate.
-
 ## H7.2 Allocate and account quota for WARD records
 
 Records only grow: late records, dead branches and kept manager records all stay
@@ -37,16 +34,12 @@ signed allocation Suite uses for its own owner. Policy: fixed increments, alloca
 remainder drops below a reserve, and never take the last part of the device's quota, which stays
 for Suite's own data. A refusal for lack of device quota is shown with the storage used.
 
-**Done when** a full owner gets an increment and records written meanwhile replicate afterwards.
-
 ## H7.3 Configure wardd's relay endpoint and credentials
 
 Select relay and Quota Manager together from the environments Suite uses (local, staging,
 production). The owner's keys never go to the Quota Manager. A permissive development relay is an
 explicit separate choice; production never falls back to it. An unreachable relay reports "not
 replicating".
-
-**Done when** wardd registers and replicates against staging and reports a stopped relay.
 
 ## H7.4 Handle quota exhaustion and refusal
 
@@ -58,17 +51,12 @@ turned away and reconnects with growing delays. The relay does not ask for refus
 so wardd starts a full resynchronization when storage grows after a refusal. No record is deleted
 and no head moves; the user never repeats a write.
 
-**Done when** a refused owner, a full owner and a stopped relay report the right reason and count,
-and every record arrives once storage returns.
-
 ## H7.5 Test WARD replication against Suite Sync
 
 Run a local Suite Sync relay with Quota Manager rules (funded owners only, writes refused beyond
 the limit) and two hosts of one wallet through registration, allocation, replication, a second
 device catching up, exhaustion and recovery; then repeat against the real Suite Sync service on
 staging.
-
-**Done when** the scenario passes in both setups.
 
 ## Related
 

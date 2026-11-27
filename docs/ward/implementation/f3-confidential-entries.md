@@ -22,9 +22,6 @@ nothing about its parent or siblings. Separately derive the change-authorizing k
 authentication key (transitions, queued intents, retry tokens) and the Ed25519 key whose public key
 identifies the wallet to the manager; only that public key is exported. Never reuse a label.
 
-**Done when** known-answer vectors fix every derivation and match the host reference; a locked
-device derives nothing.
-
 ## F3.2 Encrypt and decrypt offline cache entries
 
 Implement the tree seal ([sealing](../ward_leaf_encryption.md#sealing)):
@@ -38,9 +35,6 @@ and they leave only via confirmed plaintext export with the queued intent's wall
 ([F1.4](f1-offline-cache.md#f14-implement-authenticated-queue-backup-export)). A malformed or
 modified part aborts before any screen; an unreadable record is reported, never silently removed.
 
-**Done when** fixed-nonce vectors pass and every tamper (region flip, domain swap, other
-`entry_key`, other wallet) fails.
-
 ## F3.3 Release application keys on demand
 
 Under per-application keys, release `K_data(app)` for the caller's `app_id` only, after a held
@@ -53,9 +47,6 @@ The holder lists by walking the verified trie, skipping leaves its key cannot op
 ([listing and restore](../ward_leaf_encryption.md#listing-and-restore)). Content it seals itself is
 still refused by devices.
 
-**Done when** approval, global-set refusal, missing role and declined screen behave as specified,
-and a released key opens only its own application's leaves.
-
 ## F3.4 Test encrypted cache persistence and restore
 
 Test in three layers: shared unit vectors, emulator tests over the wallet channel, device screen
@@ -63,9 +54,6 @@ tests. Cover persistence (restart, passphrase switch, unreadable records), expor
 (works on another device of the wallet, fails in another wallet or after any byte changes), leaf
 sealing (distinct seals, identity not openable as content, no decryption before proof) and key
 release (matches the host reference; refusals return nothing).
-
-**Done when** no path returns plaintext from failed data and every rejected restore or release
-leaves stored state unchanged; results feed the [adversarial checks](../ward_adversarial_testing.md).
 
 ## Open questions
 

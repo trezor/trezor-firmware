@@ -1,8 +1,8 @@
 # WARD implementation plan
 
 Read the [architecture](architecture.md) first. The work is split into firmware, host,
-online-service and Suite tasks. Each task page opens with its design, then describes each subtask
-and when it is done. Host and Suite tasks name the tasks they depend on.
+online-service and Suite tasks. Each task page opens with its design, then describes each subtask.
+Host and Suite tasks name the tasks they depend on.
 
 ## Firmware
 

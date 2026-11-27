@@ -36,9 +36,6 @@ counter always come from one adoption. A fixed number of slots serves all wallet
 - With all slots taken, adoption is refused and the wallet works offline. Heads are never evicted,
   since that would reset another wallet's floor.
 
-**Done when** tests cover slot reuse, a full table, two passphrases on one seed, and reads proving
-against the same root after restart.
-
 ## F6.2 Implement nonce-bound WM attestation verification
 
 Decide whether a statement is the WM's attestation of one transition, for this wallet, answering
@@ -62,9 +59,6 @@ the challenge this device just issued.
   (catch-up, recovery), never freshness.
 - Any malformed or unverifiable input fails the request with nothing persisted.
 
-**Done when** shared vectors pass on device, host and mock WM, and negative tests refuse archived
-attestations, other wallets, other rounds, zero signatures and malformed genesis.
-
 ## F6.3 Sign wallet-authorized transitions for the WM
 
 Let the WM accept a write only from a seed holder, in the current write session, on its current
@@ -86,10 +80,6 @@ so they always name the same step:
 - **Freshness.** Signing clears the session's freshness and persists nothing; the outcome is learned
   on the next sync ([from approval to adoption](../ward_transitions.md#from-approval-to-adoption)).
   A lost race uses the [retry token](../ward_transitions.md#competing-writers).
-
-**Done when** vectors cover both authenticators and the session statement, the WM refuses a
-replaced session, wrong predecessor, repeat and late enrollment, and the device refuses to sign
-without an attested session.
 
 ## F6.4 Implement synchronized head reconciliation
 
@@ -123,9 +113,6 @@ session-only read position, never fresh. A per-wallet option, enabled and withdr
 with a held confirmation, persists it and settles claims; the session still is not fresh. In the
 MVP without a WM the chain alone decides and the head is persisted.
 
-**Done when** tests cover catch-up M < N, a fork at the same counter, a wrong-predecessor link,
-demotion consent, warning text with and without a date, the persistence option, and the MVP.
-
 ## F6.5 Reject stale counters, roots and attestations
 
 Keep stale state, replayed attestations and orphaned links from moving the head. Every refusal
@@ -147,10 +134,6 @@ Accepted limits ([threat model](../threat_model.md#accepted-security-limitations
 can repeat a head, a host can withhold accepted changes, and a device without a stored head accepts
 any genuine head.
 
-**Done when** a hostile host with a mock WM that signs arbitrary values gets one negative test per
-row, each asserting an unchanged stored head and date and a non-fresh session
-([checking the trust boundaries](../ward_adversarial_testing.md)).
-
 ## F6.6 Verify atomic updates and power-loss recovery
 
 Show that an interruption never mixes root and counter from different heads, lowers the floor, or
@@ -170,9 +153,6 @@ persistence setting and host pins. Session state is never persisted. Required or
 After restart: root and counter belong to one adoption; the counter is not lower unless an approved
 demotion completed; every offered record has a claim; after a sync each queued change has landed
 once or is offerable again.
-
-**Done when** fault injection at each storage write of adoption, offer, batch, persisted catch-up
-and setting change, then restart and live sync, confirms these invariants.
 
 ## Open questions
 

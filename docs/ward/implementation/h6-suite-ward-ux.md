@@ -35,9 +35,6 @@ A walked group is complete only if its rebuilt root equals the root the device r
 session ([F4.8](f4-merkle-trie.md#f48-listing-of-all-or-filtered-entries)). A missing identity
 shows as unnamed, one that does not derive its path as invalid; pointers are shown, not followed.
 
-**Done when** omitted, duplicated, reordered, swapped and foreign leaves each yield the right label
-and completeness.
-
 ## H6.2 Request application keys
 
 Release one application's key to Suite after the user confirms that application on the device
@@ -49,9 +46,6 @@ computer and authorizes nothing. A compromised Suite after release exposes the a
 history; the [threat model](../threat_model.md#what-each-party-learns) must record this. A locked
 device, missing role or declined screen returns no key, and Suite names which.
 
-**Done when** approval, decline, cancellation, missing role and the global key set behave as
-described and no key byte appears in any log or report.
-
 ## H6.3 Manage WARD entries
 
 Show an entry's details and the head it was proven against, and let the user add, change or delete
@@ -61,9 +55,6 @@ the edit is queued on the device ([F1.2](f1-offline-cache.md#f12-implement-offli
 A deletion leaves any pinned copy, and Suite says so. On a lost race Suite relays the retry
 ([competing writers](../ward_transitions.md#competing-writers)); a lost reply shows the edit as
 unknown until the next sync. Full store, oversized value and missing role get distinct messages.
-
-**Done when** tests cover add, change and delete with approval and decline, each retry outcome and
-a lost reply.
 
 ## H6.4 Review pending edits and batches
 
@@ -82,9 +73,6 @@ List what waits on the device and let the user:
 
 A change is landed only when an adoption crossed its own transition. An interrupted batch stays
 pending and is offered again.
-
-**Done when** tests publish a batch of eight, stop on a conflict, discard an offered change, and
-decline and approve a revert.
 
 ## H6.5 Show synchronization and recovery actions
 
@@ -106,9 +94,6 @@ Waiting is the default because no host can tell a late change from a lost one
 ([late writers](../gaps.md#recovery-and-availability)). Before a revert Suite repeats that the
 N − M later changes leave the current state (exact unless a revert lies between).
 
-**Done when** stopping, restoring and lagging the WM, racing writers and truncating the local store
-each show the right label and action.
-
 ## H6.6 Decrypt selected WARD leaves
 
 Open leaves the user selected, only after H6.7 proved them, with the released key as in
@@ -117,8 +102,6 @@ belongs to another application and is skipped; the identity must derive the leaf
 from an earlier root shows that root's counter and is not current. Plaintext stays in memory for
 the session. A malformed part, unknown scheme or mismatched identity marks the leaf invalid and
 excludes it from restore.
-
-**Done when** byte flips and swapped identities are invalid and a foreign leaf is skipped silently.
 
 ## H6.7 Verify Merkle proofs before manual restore
 
@@ -129,9 +112,6 @@ the proof fails, no device root exists, or the host is behind. Proofs are never 
 check saves time; the device's ([F4.2](f4-merkle-trie.md#f42-implement-membership-proof-verification))
 is the one that counts.
 
-**Done when** the tampering cases of [F4.7](f4-merkle-trie.md#f47-test-manual-queue-restore-validation-and-interruption)
-fail in Suite with the device's reason.
-
 ## H6.8 Manually restore entries into the offline queue
 
 Restore entries that passed H6.6 and H6.7 as pinned copies or pending changes, one request per
@@ -141,17 +121,11 @@ sends a value. A restored pending change publishes later as a new change, never 
 per entry: restored, unchanged, declined, refused with reason, or no room. After a broken session
 Suite rereads the listing.
 
-**Done when** pinned and pending restores, a full store, a mid-selection decline and a cut between
-entries behave as described.
-
 ## H6.9 Test Suite WARD user flows
 
 Drive Suite against the emulator, a wardd with an emulated WM and a local store that serves
 tampered material, across listing, key release, editing, batches, recovery, restore and
 disconnects in each.
-
-**Done when** Suite's view matches the device's listing after every rejected case, and no captured
-analytics, crash report or log contains a test identifier, value, application name or key byte.
 
 ## Open questions
 

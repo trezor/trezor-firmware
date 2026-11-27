@@ -31,9 +31,6 @@ walk strictly descends. Keep dead branches for [rejoin](../ward_roll_forward.md#
 and [late changes](../ward_roll_forward.md#changes-that-arrive-after-a-revert). A broken chain makes
 the sync fail as "behind"; a forged record only costs availability.
 
-**Done when** generated histories (forks, reverts, dead branches, several records per state,
-malformed steps, missing middle or tail) give the expected chain or "behind".
-
 ## H3.2 Replay selected history and check intermediate roots
 
 Replay the chain forward from its anchor, applying each record
@@ -47,11 +44,6 @@ leave the user to wait or [revert to an attested state](../ward_roll_forward.md#
 **Local checkpoints.** The host may save a verified tree it replayed itself as an anchor above
 zero. Checkpoints are written whole, never replicated, and their root is recomputed before use. A
 peer's snapshot is never an anchor: a root does not cover the sealed identities beside the leaves.
-
-**Done when** each replayed head equals the manager-attested root, proofs from it verify on the
-emulator after adoption
-([F5.5](f5-chain-history.md#f55-test-missing-reordered-and-forged-transitions)), and corrupted,
-reordered or duplicated records yield the expected head and dropped count.
 
 ## Open questions
 

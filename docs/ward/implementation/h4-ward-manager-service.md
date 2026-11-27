@@ -55,9 +55,6 @@ and the generation matches the database
 ([H4.9](#h49-implement-backup-restore-and-stale-instance-protection)); a failed save makes it
 unready. Registers live only on the primary. A database outage returns "unavailable".
 
-**Done when** bad-key configurations refuse to start, probes cover database loss, and a contract
-test runs Suite's manager client against the service.
-
 ## H4.2 Persist wallet heads and transition history
 
 Keep one register row per wallet, keyed by the 32-byte ward id: predecessor and head counters and
@@ -71,9 +68,6 @@ security. Challenges and sessions live apart and must not survive a restore
 only. A row changes only by enrollment or an accepted advance, both ends atomically; the head
 counter never decreases within one database history. A failed write rolls back and signs nothing.
 
-**Done when** migrations run on empty and populated databases, genesis, the empty tree and a batch
-step round-trip, and the register schema has no time column.
-
 ## H4.3 Prevent conflicting head updates
 
 Process an advance in one transaction: lock the wallet's row, verify the signature under the
@@ -85,9 +79,6 @@ across all instances. A conflict names the head counter; wardd treats it as a lo
 device's [retry token](../ward_transitions.md#competing-writers). Enrollment creates a row only if
 none exists, repeats succeed without change, and it never replaces a register above genesis. A
 lock timeout is retried once, then reported as unavailable.
-
-**Done when** parallel successors of one head over two instances land exactly one and conflict the
-rest, and a same-counter step with a different predecessor root is refused.
 
 ## H4.4 Verify wallet transition signatures
 
@@ -105,10 +96,6 @@ tag is never accepted. Refusals name the cause without echoing secrets. The mana
 wallet tags, so it may accept a step other devices cannot verify
 ([chain evidence](../gaps.md#publication-and-reads), accepted).
 
-**Done when** shared vectors with firmware and Suite pass, and wrong tag, other ward id, swapped
-ends, retired session, MVP tag, zero signature, enrollment above zero and an oversized revert are
-refused.
-
 ## H4.5 Sign fresh challenge-bound head attestations
 
 Sign the fixed-width, versioned preimage of
@@ -122,9 +109,6 @@ Sign only what the register holds, read in the transaction that locked or commit
 host-supplied values, and nothing for a wallet without a row. Freshness is the device's judgment:
 it accepts only its open round's nonce. A signer error after commit fails the request; the host
 learns the outcome on the next sync.
-
-**Done when** vectors are bit-identical with firmware and Suite, an archived attestation fails a
-live sync, and release firmware rejects debug-key signatures.
 
 ## H4.6 Expose ordered history and idempotent retries
 
@@ -148,9 +132,6 @@ attestation of N serves as the record for M → N with a later date
 wallet tag, never by counter
 ([F7.3](f7-rollback-batching.md#f73-implement-batch-confirmation-and-cancellation)).
 
-**Done when** a retry after a dropped response gives one advance and a valid record, after another
-advance a conflict, and after a new session a refusal.
-
 ## H4.7 Implement head nonce rotation and recovery generations
 
 There is no head nonce. A write session opens when the Trezor signs the manager's single-use
@@ -163,10 +144,6 @@ does not. A session can carry several transitions, as roll-forward does; a devic
 **Recovery generation.** Kept in deployment configuration and the database, and stamped on
 challenge and session rows. A restore raises it; older rows are refused and purged; an instance with
 a mismatched generation is unready. It is never signed.
-
-**Done when** proof reuse is refused, a write from a retired session is refused with the head
-unchanged ([trust boundaries](../ward_adversarial_testing.md)), and a restored backup refuses the
-authorizations of a session open at backup time.
 
 ## H4.8 Provision service signing and firmware trust keys
 
@@ -181,9 +158,6 @@ authorizations of a session open at backup time.
 - **Rotation.** Firmware carries the current and next key, so the service can switch once devices
   update. A leaked key acts as a compromised manager for every wallet; revocation needs a firmware
   release.
-
-**Done when** the debug key pair matches on both sides, production refuses the debug key, and
-staging signatures verify on debug firmware only.
 
 ## H4.9 Implement backup restore and stale-instance protection
 
@@ -203,10 +177,6 @@ instances (a forgotten clone, a lagging standby, a second deployment) must not s
 holds the production key, each signing transaction checks the generation on the primary, and
 registers are never read from a standby.
 
-**Done when** fault injection at each commit point and a failover with an unreplicated commit
-produce no signed head missing from the register, and the restore drill
-([H4.11](#h411-run-concurrency-failure-and-restore-acceptance-tests)) passes.
-
 ## H4.10 Deploy staging with health metrics and limits
 
 Deploy a staging overlay mirroring production (own database and staging key), first with one
@@ -221,9 +191,6 @@ instance, then two.
 - **Limits.** Body and field limits on every request; rate limits per address and per ward id;
   short challenge expiry; server timeouts below Suite's client timeout. wardd treats a rate limit as
   unavailable, so the device keeps its head and warns.
-
-**Done when** a staging smoke test (debug firmware on the emulator, wardd) completes enroll, sync,
-publish, a lost race and roll-forward, and each alert has fired once.
 
 ## H4.11 Run concurrency failure and restore acceptance tests
 
@@ -245,8 +212,6 @@ and [the trust-boundary checks](../ward_adversarial_testing.md).
 
 After every test, the head counter never decreased except by restore, every signed head is in the
 durable register, and no device moved without adopting a verified successor.
-
-**Done when** every row passes on two instances and the restore drill passes in staging.
 
 ## Open questions
 

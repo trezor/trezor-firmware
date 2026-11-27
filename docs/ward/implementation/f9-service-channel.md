@@ -58,11 +58,6 @@ publication and queue flush over the channel; recovery routes; reset from the wa
   ([competing writers](../ward_transitions.md#competing-writers)). Queued changes flush one per
   publication.
 
-**Done when** an emulator with a scripted wardd gives the same outcomes as the wallet channel for
-reads, writes, sync and flush; an adversarial wardd (unsolicited messages, wrong types, oversized
-frames, slow fragments, silence) fails each operation closed without disturbing a wallet workflow;
-and a power cut mid-publication is settled by the next sync.
-
 ## Pinning and reset from the wallet channel
 
 The application requests a reset of the service binding over the wallet channel, under the WARD
@@ -71,8 +66,6 @@ claims the reset is refused, since only the service that received those changes 
 forced reset has its own screen naming the count. Reset closes any open service link, drops the
 binding and any pin, and clears freshness, so the next wardd proves freshness anew. Nothing stored
 is discarded.
-
-**Done when** reset works with and without unresolved claims and another wardd can then bind.
 
 ## Open questions
 

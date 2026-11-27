@@ -81,10 +81,6 @@ offered or migrated, so it can stop and resume anywhere. Offers, lost replies an
 behave as for any queued change ([F7.7](f7-rollback-batching.md#f77-test-interrupted-batches-reverts-and-recovery));
 the settle-then-save window is the gap in [publication and reads](../gaps.md#publication-and-reads).
 
-**Done when** miniscript-release fixtures for several passphrase wallets survive the upgrade byte
-for byte with backups verifying, nothing publishes before opt-in, the three destination outcomes,
-lost races and power cuts behave as above, and the mark survives flag rewrites.
-
 ## Open questions
 
 - The proposal names the sticky flag in one line. Is "set when the record settles" the intended

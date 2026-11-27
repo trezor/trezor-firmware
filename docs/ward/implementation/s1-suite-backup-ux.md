@@ -22,9 +22,6 @@ shows free room; anything not read this session is "not checked". Approvals live
 until restored (S1.2) or [migrated](f8-migration.md). Suite never edits approvals; removal needs a
 hold on the device, which never evicts.
 
-**Done when** emulator tests cover register, re-register, name collision, full store, decline,
-passphrase switch and a one-byte difference.
-
 ## S1.2 Build Suite backup and restore actions
 
 Export selected queued changes and approvals: the device shows each value and says it leaves the
@@ -40,9 +37,6 @@ base counter, so a differing published value later asks the user
 that a backup can revive a discarded or published change
 ([F7.6](f7-rollback-batching.md#f76-protect-recovery-against-authorization-replay)), and rereads the
 listing after an interruption.
-
-**Done when** emulator tests round-trip a change and an approval, refuse another passphrase and a
-flipped byte, fill the store and cut the connection between records.
 
 ## Open questions
 

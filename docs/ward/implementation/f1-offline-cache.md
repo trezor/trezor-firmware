@@ -25,9 +25,6 @@ Use one canonical encoder and a header that stays fixed across format versions, 
 newer record can still be found and erased. Lookups match version, wallet and full name. A read
 returns valid, missing or unreadable, never missing for an unreadable record.
 
-**Done when** records survive a restart byte for byte, wallets cannot see each other's records, and
-an unknown-version record is found by slot but never by name.
-
 ## F1.2 Implement offline add, update, delete and lookup
 
 - **Queue a change:** check size, record the base, show the new value beside any value it
@@ -46,9 +43,6 @@ transports the device asks before revealing a stored value
 ([wallet channel](../ward-channels.md#wallet-channel)). A local erase is not a WARD deletion and
 vice versa. Queueing over an unreadable record is refused until the user erases it.
 
-**Done when** device tests cover each screen, held confirmations, power-cycle persistence, refusal
-to pin unsynced or from a forged proof, and that discarding leaves a pinned copy alone.
-
 ## F1.3 Add listing and storage capacity handling
 
 A value may hold up to 1 KiB (a BIP-388 policy fits) and a record has its own cap. The pool has a
@@ -58,9 +52,6 @@ answers "erase an entry first", and a replacement pays only the size difference.
 Add a host-facing listing of the active wallet's records: type, namespace, identifier, state and
 value size (never the value), plus the count of unreadable records and the room left. It follows
 the same host checks as a read. Digest-named records do not appear. The room left is pool-wide.
-
-**Done when** tests fill the pool by slots and by bytes, a full store refuses and keeps every
-record, replacements fit only when the difference fits, and the listing omits values.
 
 ## F1.4 Implement authenticated queue backup export
 
@@ -72,9 +63,6 @@ The tag proves only that this wallet once queued these bytes: no counter, no bas
 Plaintext is the accepted exception in [what each party learns](../threat_model.md#what-each-party-learns).
 An unreadable record fails the export.
 
-**Done when** a queued change round-trips, a pinned copy exports untagged, and shared vectors pin
-the tagged bytes for host tools and [F8](f8-migration.md).
-
 ## F1.5 Implement backup validation and restore
 
 Verify the tag in constant time before any screen, so no field can be altered or moved to another
@@ -83,9 +71,6 @@ comes from a backup and is not applied. A restored change is queued with no base
 any different published value is a [conflict](../user_story.md#keeping-a-contact-while-offline)
 for the user, and an equal value settles it without a write. Only the confirmation and the conflict
 check limit replay.
-
-**Done when** restores over nothing, a queued change and a pinned copy publish correctly, and any
-altered field or another passphrase is refused before a screen.
 
 ## F1.6 Connect policy registration and offline reuse
 
@@ -99,9 +84,6 @@ screen (the operation's own confirmations remain); anything else leads back to r
 host proof or network is needed. A host cannot create an approval; a restore brings one back only
 with this wallet's tag over the policy type and a confirmation showing the policy. Removal needs a
 held confirmation. [F8](f8-migration.md) can later publish approvals to WARD.
-
-**Done when** a registered policy is reused after a power cycle, a one-byte difference is refused,
-passphrases are isolated, an approval restores from backup, and a full store refuses registration.
 
 ## Open questions
 

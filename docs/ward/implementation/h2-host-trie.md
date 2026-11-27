@@ -29,9 +29,6 @@ signature verifies under the wallet's public identifier, for replicated records 
 Appending never replaces a stored record. A record that fails these checks or cannot be parsed is
 skipped and counted, never aborting the load.
 
-**Done when** the rebuild reproduces the shared fixtures, matches the cached tree after every change,
-and gives one root for any insertion order.
-
 ## H2.2 Generate membership and non-membership proofs
 
 Serve evidence for [F4.2](f4-merkle-trie.md#f42-implement-membership-proof-verification) and
@@ -48,9 +45,6 @@ as a pointer [lookup](../ward_leaf_encryption.md#lookup), use one pinned head. W
 copy with the staged changes applied, so each proof matches the device's running root. Listing
 ([F4.8](f4-merkle-trie.md#f48-listing-of-all-or-filtered-entries)) needs a path-ordered stream of
 leaves with proofs.
-
-**Done when** every served proof verifies under the host's checker for all present and absent keys
-in random trees, and batch proofs match the fixtures' running roots.
 
 ## H2.3 Apply stored insert, update and delete transitions
 
@@ -72,9 +66,6 @@ request. A manager conflict goes to the [retry path](../ward_transitions.md#comp
 crash between append and submission leaves a headless record; the device stays at M and offers its
 queued change again.
 
-**Done when** single writes, batches, deleting the last entry, add-then-delete and reverts give the
-expected roots, and a result made on another head is refused.
-
 ## H2.4 Match host roots and proofs against firmware
 
 Build one corpus of seeded operation sequences (insert, update, delete, batches of up to eight) over
@@ -84,9 +75,6 @@ it and check its hash. Firmware, the Rust trie and every host replay it, and non
 vectors. A device run drives the emulator through wardd: the adopted root must equal the host's
 rebuilt root, and the device must accept or refuse each proof as expected, including tampered ones
 (relabelled split bit, witness off the route).
-
-**Done when** every implementation passes the corpus in CI, and a mismatch fails the build naming
-the first step, geometry and seed.
 
 ## Related
 

@@ -27,9 +27,6 @@ chosen by the caller. `entry_type` lives in `leaf_content`, so one identity has 
 or oversized fields are refused before anything is derived. An `entry_key` is stable, so a host
 can link lookups ([what each party learns](../threat_model.md#what-each-party-learns)).
 
-**Done when** fixed-seed vectors pin the keys and `entry_key`s (with and without `device_id`),
-non-canonical encodings are refused, and two passphrases give disjoint keys and paths.
-
 ## F2.2 Implement identity and content authentication
 
 Seal each part with AES-256-GCM ([sealing](../ward_leaf_encryption.md#sealing)):
@@ -51,9 +48,6 @@ verifies ([lookup](../ward_leaf_encryption.md#lookup)); for listing, check that 
 derives `entry_key` ([listing and restore](../ward_leaf_encryption.md#listing-and-restore)). Any
 malformed part or tag failure refuses the whole operation and is never reported as absence.
 
-**Done when** fixed-nonce vectors (nonce injectable only in tests) match and bit flips, swapped
-domains, another `entry_key` or another wallet's keys all fail.
-
 ## F2.3 Add authenticated record messages and test vectors
 
 Define the exchanges, identical on the [wallet and service channels](../ward-channels.md):
@@ -73,5 +67,3 @@ never accepts an `entry_key`, root or splice point from a host and refuses a rep
 shape. One shared fixture set (keys, `entry_key`s, layouts, fixed-nonce seals, leaf hashes, a trie
 with proofs, negative cases) is consumed by every implementation.
 
-**Done when** all implementations pass the shared fixtures and emulator tests reject tampered host
-replies end to end.

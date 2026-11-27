@@ -20,8 +20,6 @@ it) ([sessions](../ward_transitions.md#sessions)). Verifiers try both kinds in c
 Signing does not adopt: the device stays at the old head and clears freshness. Authorizing a revert
 ends the write session; a new sync is required before anything else is authorized.
 
-**Done when** shared vectors fix the bytes and both authenticators.
-
 ## F5.2 Implement complete chain verification and adoption
 
 From the anchor (with a WM, the transition attested in this round, bound to the device's nonce),
@@ -37,8 +35,6 @@ Adopt in order: settle queued changes against crossed tags, persist head and tim
 drop any session-only head, close the round. A cut between settling and persisting is a known gap
 ([settle, then save](../gaps.md#publication-and-reads)).
 
-**Done when** walks of one or many records, batches and reverts adopt.
-
 ## F5.3 Add bounded history transfer and interruption handling
 
 Each request names the exact state the next record must end at; replies may carry several records,
@@ -47,8 +43,6 @@ tags matching open claims, so memory is constant. Nothing persists until the wal
 round lives in the session, so a disconnect or power loss discards it, and a new sync replaces the
 round and nonce. An interrupted walk restarts, never resumes from a saved cursor. Reply deadlines
 bound a stalled host.
-
-**Done when** walks cut after every exchange leave head and claims byte-identical.
 
 ## F5.4 Offline sync corner cases
 
@@ -68,8 +62,6 @@ bound a stalled host.
 
 A head reached without a live attestation never sets freshness and never bases a write.
 
-**Done when** each row is an emulator scenario on the WM and MVP builds.
-
 ## F5.5 Test missing, reordered and forged transitions
 
 Generate valid histories (commits, batches up to eight, reverts, forks, lost races) with the host
@@ -77,5 +69,3 @@ reference and mutate them: gaps, truncation, empty replies, reordering, changed 
 relabelled kinds, foreign tags, zero or oversized steps, wrong predecessor, skipped stored counter,
 orphans, forks, replayed attestations, low anchors and oversized replies, over both channels.
 
-**Done when** every refusal leaves counter, root, time, cache and claims byte-identical with no
-freshness set, and every acceptance matches the generator's revert count and settled claims.

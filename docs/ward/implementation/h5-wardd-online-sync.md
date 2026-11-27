@@ -50,9 +50,6 @@ session unless the user allowed persisting cached heads
 sync catches up to the highest buildable head and the device persists it. A host that cannot build
 the WM head reports "host behind" (H5.7).
 
-**Done when** tests cover genesis enrollment, a one-link sync, a chain walk across a batch, an
-unreachable WM and catch-up below the locally built head.
-
 ## H5.2 Persist candidates before WM publication and finalization
 
 Never let the WM advance to a head no host can serve
@@ -69,9 +66,6 @@ submission leaves a stored row; the next sync opens a new session. A reply lost 
 settled by the next sync, and a later attestation of the step serves as its record
 ([recovery gaps](../gaps.md#recovery-and-availability)).
 
-**Done when** a failed append publishes nothing and results built on an old head, another root or an
-ended session are refused.
-
 ## H5.4 Resume device catch-up after disconnection
 
 The device [restarts an interrupted
@@ -85,9 +79,6 @@ or offered again.
 On a deadline wardd closes the client connection so a late reply cannot answer a later
 conversation, rejects pending device calls and releases the wallet. A queued call whose caller left
 is cancelled.
-
-**Done when** rerunning any interrupted operation reaches the uninterrupted result, and a stalled
-client does not block another client's publication.
 
 ## H5.5 Expose pending edit batch and revert operations
 
@@ -108,9 +99,6 @@ The device chooses and folds the batch; wardd never reorders changes. A refused 
 batch before anything is filed; a revert that loses the predecessor check is approved again on the
 new head.
 
-**Done when** tests publish single changes and a batch of eight, settle each retry outcome and adopt
-an approved revert.
-
 ## H5.6 Implement fork rejoin and recovery coordination
 
 The user decides every discard on the Trezor ([F7.5](f7-rollback-batching.md#f75-implement-fork-and-missing-history-recovery)).
@@ -130,9 +118,6 @@ The user decides every discard on the Trezor ([F7.5](f7-rollback-batching.md#f75
 A WM signature alone authorizes nothing; a host can still choose among genuine branches after
 repeated restores ([accepted limitations](../threat_model.md#accepted-security-limitations)).
 
-**Done when** tests cover rejoin across a batch, full and partial roll-forward, a branch off the
-replayed chain and forged WM records.
-
 ## H5.7 Expose synchronization status and recovery actions
 
 Report two separate things. The **host view** (advisory): locally built head, newest kept WM record,
@@ -143,8 +128,6 @@ persistence, reverts crossed, published and remaining counts. Each outcome names
 re-add), and each action plans again from current state so it can be repeated. Status carries
 counters and roots, never entries, and a host that is behind serves no entries as current.
 
-**Done when** WM down, host behind, session ended, fork and WM behind each produce their own outcome.
-
 ## H5.8 Test multi-host multi-device and interruption scenarios
 
 Run two wardd instances through an Evolu relay, an emulator over Connect and fault injection
@@ -152,10 +135,6 @@ between steps. Cover the single-host session (sync, publication, batching, catch
 rejoin, attested revert) and the multi-host cases: two hosts publishing at one counter, a writer offline before replication, a lost
 reply after acceptance, a restart between append and submission, cuts in roll-forward, and revert,
 re-add and closure across hosts.
-
-**Done when** the WM never names a head the submitting host had not stored, device heads move only
-by verified adoption, no row is deleted, and every rerun converges. Undetectable cases are checked
-against the [accepted limitations](../threat_model.md#accepted-security-limitations).
 
 ## Open questions
 
