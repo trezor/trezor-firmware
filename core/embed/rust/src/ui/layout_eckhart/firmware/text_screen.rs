@@ -8,9 +8,10 @@ use crate::ui::component::text::TextStyle;
 use crate::ui::component::{
     Component, Event, EventCtx, FormattedText, Label, Paginate, TextLayout,
 };
+use crate::ui::display::toif::Icon;
 use crate::ui::flow::Swipable;
-use crate::ui::geometry::{Offset, Rect};
-use crate::ui::shape::Renderer;
+use crate::ui::geometry::{Alignment2D, Offset, Point, Rect};
+use crate::ui::shape::{Renderer, ToifImage};
 use crate::ui::util::Pager;
 
 const SUBTITLE_HEIGHT: i16 = 44;
@@ -33,6 +34,9 @@ pub struct TextScreen<T> {
     action_bar: Option<ActionBar>,
     page_limit: Option<u16>,
     background: Option<ScreenBackground>,
+    /// proto: optional illustration drawn on top, top-left at an absolute
+    /// screen position (e.g. the NFC graphic of the Keep Card screens)
+    image: Option<(Point, Icon)>,
 
     // runtime visibility flags
     show_action_bar: bool,
@@ -67,6 +71,7 @@ where
             action_bar: Some(ActionBar::new_paginate_only()),
             page_limit: None,
             background: None,
+            image: None,
             show_action_bar: false,
             show_page_counter: false,
             #[cfg(feature = "ui_debug")]
@@ -74,6 +79,13 @@ where
             #[cfg(feature = "ui_debug")]
             has_flow_menu: false,
         }
+    }
+
+    /// proto: draw `icon` (grayscale TOIF, in GREY_LIGHT) with its top-left
+    /// corner at `top_left` (absolute screen coordinates).
+    pub fn with_image(mut self, top_left: Point, icon: Icon) -> Self {
+        self.image = Some((top_left, icon));
+        self
     }
 
     pub fn with_header(mut self, header: Header) -> Self {
@@ -231,6 +243,13 @@ where
         }
 
         self.content.render(target);
+
+        if let Some((top_left, icon)) = self.image {
+            ToifImage::new(top_left, icon.toif)
+                .with_align(Alignment2D::TOP_LEFT)
+                .with_fg(theme::GREY_LIGHT)
+                .render(target);
+        }
     }
 }
 

@@ -177,6 +177,14 @@ pub const fn label_title_warning() -> TextStyle {
     label_title(YELLOW)
 }
 
+pub const fn label_title_muted() -> TextStyle {
+    label_title(GREY)
+}
+
+pub const fn label_title_green() -> TextStyle {
+    label_title(GREEN_LIME)
+}
+
 // Button styles
 pub const fn button_default() -> ButtonStyleSheet {
     ButtonStyleSheet {

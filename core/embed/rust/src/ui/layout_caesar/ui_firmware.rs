@@ -884,6 +884,7 @@ impl FirmwareUI for UICaesar {
         _description: TString<'static>,
         _allow_cancel: bool,
         _time_ms: u32,
+        _hint: Option<TString<'static>>,
     ) -> Result<Gc<LayoutObj>, Error> {
         Err::<Gc<LayoutObj>, Error>(Error::NotImplementedError)
     }
@@ -978,6 +979,8 @@ impl FirmwareUI for UICaesar {
         _button: Option<(TString<'static>, bool)>,
         time_ms: u32,
         external_menu: bool, // TODO: will eventually replace the internal menu
+        _hint: Option<TString<'static>>,
+        _cancel: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
         if external_menu {
             return Err(Error::NotImplementedError);
@@ -996,6 +999,15 @@ impl FirmwareUI for UICaesar {
             LayoutObj::new((timeout, content.map(|_| None)))?
         };
         Ok(obj)
+    }
+
+    fn show_nfc_tap(
+        _title: TString<'static>,
+        _description: TString<'static>,
+        _warning: bool,
+        _highlight: bool,
+    ) -> Result<Gc<LayoutObj>, Error> {
+        Err::<Gc<LayoutObj>, Error>(Error::NotImplementedError)
     }
 
     fn show_info_with_cancel(
@@ -1152,6 +1164,8 @@ impl FirmwareUI for UICaesar {
         _description: TString<'static>,
         _allow_cancel: bool,
         _time_ms: u32,
+        _subtext: Option<TString<'static>>,
+        _muted: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
         Err::<Gc<LayoutObj>, Error>(Error::NotImplementedError)
     }
