@@ -14,8 +14,9 @@
 //!              disable on stable toolchains to fall back to stable-compatible
 //!              implementations.
 //!
-//! Without `app`, only `structs` (shared API types) are available — suitable
-//! for the core app which only needs to work with the API structs.
+//! Without `app`, only `structs` and `traits` (shared API types) are available —
+//! suitable for the core app which only needs to work with the API types. The
+//! app-facing API lives in [`app_runtime`] and is re-exported at the crate root.
 
 #![cfg_attr(not(feature = "test"), no_std)]
 #![allow(internal_features)]
@@ -31,56 +32,38 @@
 
 extern crate alloc;
 
-#[cfg(feature = "app")]
-/// The SDK's [`Error`] type and helpers to add context to results.
-pub mod error;
 // Always available: shared API structs used by both core app and extapps
 pub mod structs;
-
-#[cfg(feature = "app")]
-/// The app runtime: the entry point, access to Core's API and the heap allocator.
-pub mod app_runtime;
 
 /// The stable-ABI traits and types shared with Core.
 pub mod traits;
 
 #[cfg(feature = "app")]
-pub mod crypto;
-
-#[cfg(feature = "app")]
-pub mod ui;
-
-#[cfg(feature = "app")]
-pub mod log;
-
-#[doc(hidden)]
-#[cfg(feature = "app")]
-pub mod print;
-
-#[cfg(feature = "app")]
-/// Small helpers, such as [`util::Timeout`].
-pub mod util;
-
-#[cfg(feature = "app")]
-mod wire;
-
-#[cfg(feature = "app")]
-mod codec;
+/// The app runtime: the entry point, access to Core's API and the heap
+/// allocator, and the app-facing API re-exported below.
+pub mod app_runtime;
 
 #[cfg(feature = "test")]
 pub mod mock;
 
+// crate-internal path of the private wire module
 #[cfg(feature = "app")]
-pub use app_runtime::app;
+use app_runtime::wire;
 #[cfg(feature = "app")]
-pub use codec::{WireDecode, WireEncode, WireRequest, wire_request};
+#[doc(hidden)]
+pub use app_runtime::print;
 #[cfg(feature = "app")]
-pub use error::{Error, IntoAppResult, Result, ResultExt, ServiceResultExt};
+pub use app_runtime::{
+    app,
+    codec::{WireDecode, WireEncode, WireRequest, wire_request},
+    crypto,
+    error::{self, Error, IntoAppResult, Result, ResultExt, ServiceResultExt},
+    log, ui, util,
+    wire::{wire_call, wire_error, wire_receive, wire_send},
+};
 #[cfg(feature = "app")]
 pub use traits::wire::FailureKind;
 // for the log macros, see `log!`
 #[cfg(feature = "app")]
 #[doc(hidden)]
 pub use ufmt as __ufmt;
-#[cfg(feature = "app")]
-pub use wire::{wire_call, wire_error, wire_receive, wire_send};
