@@ -192,7 +192,7 @@ def main() -> None:
     # Preamble = the image's manifest region [manifest || proof struct].
     manifest = bundle.firmware.manifest_bytes
     proof = bundle.firmware.proof
-    module_headers = bundle.firmware.manifest_region
+    firmware_manifest_region = bundle.firmware.manifest_region
     names = [getattr(m.module_type, "name", str(m.module_type)).lower() for m in mods]
     # Detected only to annotate output; there is no host flag for custom.
     is_custom = bundle.firmware.manifest.is_custom
@@ -227,9 +227,9 @@ def main() -> None:
             "before confirm and before any code is streamed"
         )
     elif tamper == "fw-sig":
-        m = bytearray(module_headers)
+        m = bytearray(firmware_manifest_region)
         m[64] ^= 0xFF  # a manifest byte -> variant leaf no longer folds to root
-        module_headers = bytes(m)
+        firmware_manifest_region = bytes(m)
         print("TEST[fw-sig]: flipped a manifest byte (fold != firmware_root)")
     elif tamper == "nrf-copath":
         if not nrf_co_path:
@@ -273,11 +273,11 @@ def main() -> None:
             if e.module_type == pq_secure.ModuleType.APP
         )
         off = hdr_len + app_i * ent_len + 16  # size: after type+flags+addr+chunk_size
-        m = bytearray(module_headers)
+        m = bytearray(firmware_manifest_region)
         orig = int.from_bytes(m[off : off + 4], "little")
         bloated = orig + 0x0040_0000  # +4 MiB, chunk-aligned, past the fw area
         m[off : off + 4] = bloated.to_bytes(4, "little")
-        module_headers = bytes(m)
+        firmware_manifest_region = bytes(m)
         print(
             f"TEST[custom-app-size]: inflated custom app size {orig} -> {bloated} in"
             " the phase-1 manifest (still folds -- size zeroed for custom; device"
@@ -300,10 +300,10 @@ def main() -> None:
             if e.module_type == pq_secure.ModuleType.APP
         )
         off = hdr_len + app_i * ent_len + 16  # size: after type+flags+addr+chunk_size
-        m = bytearray(module_headers)
+        m = bytearray(firmware_manifest_region)
         orig = int.from_bytes(m[off : off + 4], "little")
         m[off : off + 4] = (orig + 1).to_bytes(4, "little")
-        module_headers = bytes(m)
+        firmware_manifest_region = bytes(m)
         print(
             f"TEST[custom-app-unaligned]: custom app size {orig} -> {orig + 1} in the"
             " phase-1 manifest -- still folds and still fits the firmware area, so"
@@ -312,7 +312,7 @@ def main() -> None:
         )
 
     # Consent cases mutate what phase 1 delivers, leaving the preamble genuine.
-    ph1_headers = module_headers
+    ph1_headers = firmware_manifest_region
 
     def _run() -> None:
         nonlocal ph1_headers
@@ -348,7 +348,7 @@ def main() -> None:
             # Describe what is actually sent; tamper cases rewrite `preamble`.
             breakdown = (
                 f"{len(bundle.boot_header_prefix())} B boot header prefix + "
-                f"{len(module_headers)} B manifest region"
+                f"{len(firmware_manifest_region)} B manifest region"
             )
             if tamper == "bad-preamble":
                 preamble = preamble[: len(preamble) // 3]
