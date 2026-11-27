@@ -28,7 +28,7 @@ _TAMPERS = {
     # ph1, CUSTOM only: app size is not authenticated, layout check must reject.
     "custom-app-size": "Invalid firmware manifest",
     "custom-app-unaligned": "Invalid firmware manifest",
-    # ph1: forces the full-bootloader path; preamble rejects before confirm.
+    # ph1: forces the full-bootloader path; FirmwareBegin rejects before confirm.
     "bl-sig": "Invalid boot header signature",
     # ph1: co-processor slot no longer folds to modelRoot (STM half of TRZP binding).
     "nrf-copath": "nRF image not in founder tree",
@@ -36,7 +36,7 @@ _TAMPERS = {
     "no-nrf": "Release carries no co-processor image",
     # Interaction-less consent (FIRMWARE mode): only the consent digest catches these.
     "consent-mismatch": "Firmware mismatch",  # ph1 delivers a sibling variant
-    "bad-preamble": "Invalid firmware header",  # firmware-side: unparsable preamble
+    "bad-offer": "Invalid firmware header",  # firmware-side: truncated manifest region
     "vendor-change": "Different firmware vendor",  # firmware-side: sibling variant
     # ph2 with no ph1 (BOOTLOADER mode): CONTINUE_UPGRADE not armed.
     "bare-phase-2": "must begin with FirmwareBegin",
@@ -223,7 +223,7 @@ def main() -> None:
         boot_header = bytes(b)
         print(
             "TEST[bl-sig]: flipped a boot-header signature byte -- forces the "
-            "full-bootloader path; the preamble must reject at FirmwareBegin, "
+            "full-bootloader path; phase 1 must reject at FirmwareBegin, "
             "before confirm and before any code is streamed"
         )
     elif tamper == "fw-sig":
@@ -311,7 +311,7 @@ def main() -> None:
             " confirm)"
         )
 
-    # Consent cases mutate what phase 1 delivers, leaving the preamble genuine.
+    # Consent cases mutate what phase 1 delivers, leaving the consent offer genuine.
     ph1_headers = firmware_manifest_region
 
     def _run() -> None:
@@ -333,7 +333,7 @@ def main() -> None:
             raise SystemExit("FAIL: bare phase 2 was accepted")
 
         if (
-            tamper in ("consent-mismatch", "bad-preamble", "vendor-change")
+            tamper in ("consent-mismatch", "bad-offer", "vendor-change")
             and session.features.bootloader_mode is True
         ):
             raise SystemExit(
@@ -341,29 +341,32 @@ def main() -> None:
                 "interaction-less consent path, which only runs on the handoff)"
             )
 
-        # Interaction-less handoff: firmware confirms, hashes the preamble into
-        # the consent digest carried by the boot command; phase 1 recomputes it.
+        # Interaction-less handoff: firmware confirms the offer (boot header
+        # prefix + manifest region) and carries its consent digest in the boot
+        # command; phase 1 recomputes it.
         if session.features.bootloader_mode is not True:
-            preamble = bundle.consent_preamble()
-            # Describe what is actually sent; tamper cases rewrite `preamble`.
+            prefix = bundle.boot_header_prefix()
+            manifest_region = bundle.firmware.manifest_region
+            # Describe what is actually sent; tamper cases rewrite the offer.
             breakdown = (
-                f"{len(bundle.boot_header_prefix())} B boot header prefix + "
-                f"{len(firmware_manifest_region)} B manifest region"
+                f"{len(prefix)} B boot header prefix + "
+                f"{len(manifest_region)} B manifest region"
             )
-            if tamper == "bad-preamble":
-                preamble = preamble[: len(preamble) // 3]
-                breakdown = "TRUNCATED mid-header"
+            if tamper == "bad-offer":
+                manifest_region = manifest_region[: len(manifest_region) // 3]
+                breakdown = (
+                    f"{len(prefix)} B boot header prefix + TRUNCATED manifest region"
+                )
                 print(
-                    f"TEST[bad-preamble]: truncated the preamble to {len(preamble)} B"
-                    " -- check_firmware_header must refuse to parse it"
+                    "TEST[bad-offer]: truncated the manifest region to "
+                    f"{len(manifest_region)} B -- check_firmware_update must refuse it"
                 )
             elif tamper == "vendor-change":
                 other = _other_variant(args)
-                other_region = other.firmware.manifest_region
-                preamble = bundle.boot_header_prefix() + other_region
+                manifest_region = other.firmware.manifest_region
                 breakdown = (
-                    f"{len(bundle.boot_header_prefix())} B boot header prefix + "
-                    f"{len(other_region)} B manifest region FROM "
+                    f"{len(prefix)} B boot header prefix + "
+                    f"{len(manifest_region)} B manifest region FROM "
                     f"{other.variant_name}"
                 )
                 print(
@@ -373,12 +376,13 @@ def main() -> None:
                 )
             print(
                 "device is in firmware mode; asking it to confirm the upgrade "
-                f"({len(preamble)} B preamble = {breakdown}) ..."
+                f"({breakdown}) ..."
             )
             device.reboot_to_bootloader(
                 session,
                 boot_command=messages.BootCommand.INSTALL_UPGRADE,
-                firmware_preamble=preamble,
+                boot_header_prefix=prefix,
+                firmware_manifest_region=manifest_region,
             )
             time.sleep(3)
             _client, session = connect(retries=args.reconnect_retries)
