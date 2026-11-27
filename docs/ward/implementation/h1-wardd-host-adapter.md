@@ -1,3 +1,71 @@
+## High-level design
+
+**`wardd`** centralizes all host-side WARD logic—the local Evolu store, WARD Manager client, and
+Trezor exchange sequencing—while external wallet applications retain exclusive ownership of the
+device session. Because the Trezor only answers on the wallet channel, the host application acts as
+an untrusted message-forwarding pipe that lends its active session without interpreting WARD
+semantics. **H1** defines `wardd`'s conversation router and replaces three drifting client
+implementations (Connect, Python, standalone Rust) with a **single shared, I/O-free Rust forwarding
+adapter** bound to Python, TypeScript/WASM, and native Rust wallet hosts.
+
+### Core invariants & session boundary
+
+- **Borrowed session ownership:** The adapter never opens, acquires, or releases a device session;
+  it borrows the caller's session per request ([H1.2](#h12-build-the-shared-rust-forwarding-adapter)).
+  A `sync` and its subsequent `flush` must share the same session because firmware tracks sync
+  state per session. Standard UI prompts (button, PIN, passphrase) stay inside the host's pipe,
+  while WARD pulls return unanswered to `wardd`.
+- **Strict request-reply pairing & serialization:** `wardd` runs one operation per wallet at a time
+  from a freshly rebuilt local store, allowing at most one outstanding device request per
+  client-chosen request number ([H1.1](#h11-implement-wardd-request-routing-and-conversation-lifecycle)).
+  Unexpected replies, wrong reply types, reused active request numbers, or expired per-reply/overall
+  deadlines fail the call and close the socket so late replies never bleed into later conversations.
+- **Unified allow-list & credential isolation:** Only message types on the shared adapter's
+  allow-list (including `catch-up` and `roll-forward`) ever reach the device—closing Connect's
+  current unrestricted forwarding gap and Rust's missing operations ([H1.2](#h12-build-the-shared-rust-forwarding-adapter), [H1.4](#h14-add-typescript-bindings-and-connect-integration)).
+  The Evolu node secret never leaves the host process; `wardd` receives only the derived store
+  credential over loopback (restricted to allowed origins, pairing token, and compatible protocol
+  version).
+- **Graceful non-WARD degradation:** If `wardd` is unreachable or a native/WASM binding is
+  unavailable, WARD features report unavailable while non-WARD wallet operations continue
+  unaffected ([H1.3](#h13-add-python-bindings-and-jade-host-integration), [H1.4](#h14-add-typescript-bindings-and-connect-integration), [H1.5](#h15-connect-the-adapter-to-liana-host-sessions)).
+
+### Architecture & host integration summary
+
+`wardd` serves **local requests** (status, single-entry proof pulls, store-and-publish write
+results) and multi-step **conversations** (`sync`, `catch-up`, `flush`). Around it, the shared
+I/O-free Rust state machine (`wardd frame -> send to device | send to wardd | finish`) drives thin
+language and wallet bindings verified against a single recorded conversation corpus:
+
+| Component / Target | Current State | Target Design & Host Glue |
+| --- | --- | --- |
+| **`wardd` Router** ([H1.1](#h11-implement-wardd-request-routing-and-conversation-lifecycle)) | **Built** (fault tests pending) | Loopback server; checks origin, pairing token, version, and derived store credential; enforces store-before-publish and conversation deadlines. |
+| **Shared Rust Core** ([H1.2](#h12-build-the-shared-rust-forwarding-adapter)) | Standalone async client (omits `catch-up` / `roll-forward`) | **To build:** I/O-free state machine + unified allow-list + optional raw-frame codec; takes host device pipe and socket. |
+| **Python & Jade** ([H1.3](#h13-add-python-bindings-and-jade-host-integration)) | Pure-Python client (no native deps) | **To build:** Native Rust extension (releases GIL while awaiting `wardd`) + single RPC-mapping pipe function in Jade (`open -> sync -> flush`). |
+| **TypeScript & Connect** ([H1.4](#h14-add-typescript-bindings-and-connect-integration)) | Custom TS client (no allow-list; null/empty normalizer) | **To build:** WASM build + platform socket driver for browser/ext/Node/mobile; retains Connect codec normalizer and enforces allow-list + permissions. |
+| **Rust & Liana** ([H1.5](#h15-connect-the-adapter-to-liana-host-sessions)) | Not built (no Trezor backend in Liana's HW lib) | **To build:** Contribute Trezor backend first, then attach native async adapter driver, pull-provider hook, and `open/sync/flush` calls. |
+
+### Implementation deltas & open questions
+
+- **Built vs. remaining:** `wardd` routing ([H1.1](#h11-implement-wardd-request-routing-and-conversation-lifecycle))
+  and bespoke clients in Python, Connect, and Rust exist today, but have drifted in allow-lists and
+  error handling. Remaining work extracts the I/O-free Rust core, builds the shared replay corpus
+  and fault-injection tests (out-of-order/duplicate/late replies, step-by-step disconnects), wraps
+  Python/WASM bindings, and adds Liana's Trezor backend.
+- **Open decisions:**
+  1. **Store access control ([H1.1](#h11-implement-wardd-request-routing-and-conversation-lifecycle)):**
+     Whether holding the pairing token alone should let a second client use an already-opened
+     wallet store without presenting its WARD store credential.
+  2. **Packaging & fallbacks ([H1.3](#h13-add-python-bindings-and-jade-host-integration), [H1.4](#h14-add-typescript-bindings-and-connect-integration)):**
+     Whether to keep the pure-Python client as a zero-dependency fallback and whether WASM fits
+     Connect's CSP and bundle size budget (vs. corpus-verified TypeScript).
+  3. **Hardware & channel prerequisites ([H1.3](#h13-add-python-bindings-and-jade-host-integration), [H1.5](#h15-connect-the-adapter-to-liana-host-sessions)):**
+     Whether Jade firmware WARD support is in scope, and whether the contributed Liana Trezor
+     backend supports the THP paired channel required by newer devices.
+
+
+     
+
 # H1 wardd and host adapter
 
 **Depends on:** nothing.
