@@ -69,7 +69,7 @@ from another wallet.
 **Design.** Each part is sealed independently with AES-256-GCM under its own key and domain, with
 `domain || entry_key` as associated data ([sealing](../ward_leaf_encryption.md#sealing)):
 
-- **`sealed_content`.** `leaf_content` under `K_data`, domain 0x02: `entry_type`, `C_leaf` (the
+- **`sealed_content`.** `leaf_content` under `K_data`, domain 0x05: `entry_type`, `C_leaf` (the
   counter of the transition that wrote the entry) and the value. For a pointer, the value is the
   target's `leaf_identity`.
 - **`sealed_identity`.** `leaf_identity` under `K_ident`, domain 0x04. It is not in the trie,

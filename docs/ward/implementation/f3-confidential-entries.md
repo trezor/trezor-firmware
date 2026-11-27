@@ -64,7 +64,7 @@ that fails authentication.
 **Design.** A sealed part is `0x01 || nonce || tag || ct`: the AES-256-GCM scheme byte, a 12-byte
 random nonce, the 16-byte tag and the ciphertext. The associated data is `domain || entry_key`, so
 neither part opens at another path ([sealing](../ward_leaf_encryption.md#sealing)).
-`sealed_content` is `leaf_content` under `K_data`, domain 0x02, and the tree commits to it.
+`sealed_content` is `leaf_content` under `K_data`, domain 0x05, and the tree commits to it.
 `sealed_identity` is `leaf_identity` under `K_ident`, domain 0x04, stored beside the leaf. Every
 domain and hash prefix byte is distinct; the domain byte is redundant while `K_data` and `K_ident`
 are different keys. An empty
