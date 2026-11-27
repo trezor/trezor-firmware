@@ -187,7 +187,9 @@ between the design and today's code.
 
 ## Open items
 
-- H7 is not in the original plan. It covers WARD's storage on Suite Sync, which no task did.
+- H7 is not in the original plan. It covers WARD's storage on Suite Sync, which no task did. Most
+  of it is built; Suite does not fund the WARD owner yet, and the scenario has not run against the
+  real Suite Sync service.
 - F4.6 is marked as undecided in the plan.
 - F8 and F9 have no subtasks yet.
 - The host plan has no H5.3.

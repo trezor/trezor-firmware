@@ -11,7 +11,12 @@ Nothing registers the WARD owner today, so against production Suite Sync, WARD r
 reach other hosts. Only wardd's development relay accepts any owner.
 
 H7 gives the WARD owner storage on Suite Sync the way Suite already gets it for its own data, and
-makes running out of storage visible instead of silent. None of it is built.
+makes running out of storage visible instead of silent.
+
+**Status.** Built in the Suite repository's `ward-draft` branch: wardd reports replication,
+`ward-core` allocates storage, connect-cli drives the allocation, and the development relay can run
+as Suite Sync does. The Quota Manager needed no change. Suite itself does not fund the WARD owner
+yet; that belongs with [H6](h6-suite-ward-ux.md).
 
 ## H7.1 Register the WARD owner with the Quota Manager
 
@@ -27,6 +32,13 @@ this device has a WARD owner and how much it stores, never entries or keys
 
 **Invariants.** One WARD owner per wallet, so devices of the same wallet allocate to the same
 owner. Registration never moves the stored head and never needs the WARD Manager.
+
+**Status.** Done. The Quota Manager's storage allocation already accepts any owner, so the WARD
+owner is registered by its first allocation, signed with the delegated key as Suite signs its own.
+Connect derives the WARD owner secret from the device's Evolu node; wardd derives the owner from it
+and reports the owner's public identifier in its status. The holder of the delegated key, Suite or
+connect-cli, allocates. A device that is not registered with Suite Sync is reported as such; device
+registration stays Suite's.
 
 **Failure handling.** If the Quota Manager is unreachable, wardd keeps working against its local
 store and reports that records are not replicating. Registration is retried; it is idempotent for
@@ -50,6 +62,12 @@ beside Suite's own data.
 **Invariants.** wardd stores a record locally before it submits the transition to the manager. A
 record the relay refuses is still kept locally and is synchronized once storage allows.
 
+**Status.** Done, with one change of design: wardd never holds the delegated key, so it does not
+allocate itself. It reports how many bytes the owner needs, and the key holder allocates them. The
+policy asks for 64 KiB at a time, again once less than 16 KiB is left, and never takes the last
+64 KiB of the device's quota, which stays for Suite. wardd estimates the stored size from its
+records; against the relay's own count the estimate was within a few percent, and above it.
+
 **Failure handling.** An allocation refused for lack of device quota is reported to the user with
 the storage used; it never discards a record.
 
@@ -66,6 +84,10 @@ sent to the Quota Manager. Development keeps its own relay, which needs no regis
 
 **Invariants.** A wardd configured for production never falls back to a relay that admits any
 owner.
+
+**Status.** Done. `--suite-sync local|dev|prod` selects Suite's relay and Quota Manager together,
+from the same table Suite uses, and cannot be combined with a relay of its own choosing. A
+development relay takes `--relay`, with `--quota-manager` when one funds its owners.
 
 **Failure handling.** An unreachable or misconfigured relay is reported as "not replicating", the
 same outcome as a missing registration.
@@ -88,6 +110,14 @@ other hosts are behind the manager, as after a [late writer](../gaps.md#recovery
 **Invariants.** A quota refusal never deletes or rewrites a record, and never moves any device's
 head.
 
+**Status.** Done. Each status carries the replication state, its reason, the records waiting and
+the bytes needed. A refused synchronization no longer fails a local write: before, Evolu's report
+of the refusal reached the check every write waits on, so a stored record was reported as a failed
+write. After a refusal Evolu does not send the refused records again on its own, so wardd starts a
+full synchronization once the owner's storage grows. Like Suite, wardd connects an owner only after
+the Quota Manager reports storage for it, because the relay turns an unfunded owner away and Evolu
+then retries with a growing delay, up to half a minute.
+
 **Failure handling.** When storage becomes available again, the waiting records synchronize in
 order; nothing needs the user to repeat a write.
 
@@ -105,6 +135,13 @@ second device catching up, quota exhaustion and recovery.
 
 **Verification.** The scenario runs in the same stack as the existing end-to-end session, with the
 Quota Manager's limits set low enough to reach exhaustion quickly.
+
+**Status.** Partly. The development relay runs as Suite Sync does with `--quota-manager-port`: it
+admits only funded owners and refuses writes beyond their storage, and a local stand-in for the
+Quota Manager verifies the signed allocation as the service does. Unit tests run the whole scenario
+in process. An emulator script, `ward-suite-sync.sh` in connect-cli, runs it through the device and
+two wardd hosts. Not yet run: the scenario against the real Suite Sync service, and device
+registration, which the stand-in replaces with a fixed allowance per device.
 
 ## Related
 
