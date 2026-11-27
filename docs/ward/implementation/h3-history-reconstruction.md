@@ -13,10 +13,13 @@ is behind ([recovery after data loss in Evolu](../ward-trie.md#recovery-after-da
 
 ```mermaid
 flowchart LR
-    Head["WM head N"] --> Back["Walk backward"]
-    Rows[("Evolu records")] --> Back
-    Back --> Fwd["Replay forward"]
-    Fwd --> Tree["Tree at N"]
+    Head["WM head N"]
+    Rows[("Evolu records")]
+    subgraph wardd["wardd"]
+        Back["Walk backward"] --> Fwd["Replay forward"] --> Tree["Tree at N"]
+    end
+    Head --> Back
+    Rows --> Back
 ```
 
 - **Walk backward (H3.1):** from N, follow each record's predecessor to an anchor.
