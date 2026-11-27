@@ -1,3 +1,47 @@
+## High-level design
+
+**`wardd`** is the untrusted host-side coordinator (the host half of F5, F6, and F7) that drives
+Trezor devices through synchronization, publication, and recovery against the **WARD Manager (WM)**
+and **Evolu**. Because the device trusts only its keys and stored head—and trusts the WM strictly
+for ordering and freshness—`wardd` never decides what state a device adopts; it reconstructs trees
+from append-only rows, sequences proof offers, and retains WM attestations for recovery.
+
+### Core invariants & storage model
+
+- **Append-only, flag-free store:** Per passphrase wallet, `wardd` keeps immutable Evolu transition
+  records (keyed deterministically by `transition + wallet_auth_tag`, holding all encrypted entry
+  deltas) plus relayed WM signed records. Rows are **never updated, deleted, or marked candidate vs.
+  final**—a step is current solely because the WM head points to it ([H5.2](#h52-persist-candidates-before-wm-publication-and-finalization)).
+- **Stateless rebuild & operation-level resume:** `wardd` holds no mutable tree or stream cursors,
+  serializing one operation per wallet under per-reply and overall deadlines. Every call rebuilds
+  the tree by walking rows from target head to genesis, replaying deltas forward, and checking
+  intermediate roots (skipping corrupt rows; leaving losing branches unwalked). Disconnections
+  discard partial device walks and resume by restarting the operation under a fresh WM nonce round
+  ([H5.4](#h54-resume-device-catch-up-after-disconnection)).
+- **Store-before-publish:** No transition is submitted to the WM before its full batch record (`1..8`
+  changes folded by the device) is durably appended to the local store ([H5.2](#h52-persist-candidates-before-wm-publication-and-finalization), [H5.5](#h55-expose-pending-edit-batch-and-revert-operations)).
+- **Advisory vs. verified boundary:** Unsigned WM head queries and local Evolu views only guide host
+  tree reconstruction and advisory status; `wardd` never marks reads "current" (only the Trezor
+  screen does) and never exposes entries in status ([H5.1](#h51-integrate-authoritative-wm-heads-into-synchronization), [H5.7](#h57-expose-synchronization-status-and-recovery-actions)).
+
+### Protocol routing & recovery summary
+
+Each live sync fetches a single-use WM challenge, collects `(fresh_nonce, device_counter,
+session_open_sig)` from the device (plus root and enrollment signature **only** at `counter == 0`),
+opens the WM write session, stores the nonce-bound WM attestation (`pred -> succ`), and routes:
+
+| Condition / State | Detection | `wardd` Action & Recovery Flow |
+| --- | --- | --- |
+| **At or 1 step behind head** ([H5.1](#h51-integrate-authoritative-wm-heads-into-synchronization)) | `device_counter` in `{pred, succ}` | Offers 1-link `wallet_tag` proof into `succ`. |
+| **Behind head** ([H5.1](#h51-integrate-authoritative-wm-heads-into-synchronization)) | `device_counter < pred` | Serves newest-first paged chain walk from local Evolu rows. |
+| **WM unavailable** ([H5.1](#h51-integrate-authoritative-wm-heads-into-synchronization)) | Network / timeout / 5xx | Preserves device head; caller may run explicit **Catch-up** to newest locally buildable state with a kept WM signature (session-only read). |
+| **Lost write race** ([H5.2](#h52-persist-candidates-before-wm-publication-and-finalization), [H5.5](#h55-expose-pending-edit-batch-and-revert-operations)) | WM returns `Conflict` + counter | Candidate stays as unwalked row; caller syncs and retries with device retry token. |
+| **Device on fork** ([H5.6](#h56-implement-fork-rejoin-and-recovery-coordination)) | Device rejects link/walk | Locates unique off-WM root at `device_counter`, finds fork `K`, and runs **Rejoin** on request. |
+| **WM restored behind device** ([H5.6](#h56-implement-fork-rejoin-and-recovery-coordination)) | `device_counter > succ` | **Roll-forward** (`<= 16` steps/page) using kept WM records chaining through `succ`; stops at `K` if step `K+1` lacks a record (**Partial roll-forward**). |
+| **Host behind WM** ([H5.6](#h56-implement-fork-rejoin-and-recovery-coordination), [H5.7](#h57-expose-synchronization-status-and-recovery-actions)) | Local store lacks rows for WM head `N` | Wait for Evolu replication, or user-approved **Attested revert** (`N -> N+1`) restoring root of newest buildable kept record `M`. |
+| **Late rows after revert** ([H5.6](#h56-implement-fork-rejoin-and-recovery-coordination)) | Rows `M..N` arrive post-revert | *(Design)* Serves dead-branch proofs for selective entry **Re-add** and stores device **Closure record**. |
+
+  
 # H5 wardd online sync
 
 **Depends on:** [H4](h4-ward-manager-service.md), [F6](f6-freshness.md), [H3](h3-history-reconstruction.md)
