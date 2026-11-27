@@ -1,8 +1,8 @@
 # WARD implementation plan
 
-The work is split into firmware, host, online-service and Suite tasks. Each task page explains its
-subtasks in an architecture-design style and links the related design docs. Host and Suite tasks
-name the tasks they depend on.
+Read the [architecture](architecture.md) first. The work is split into firmware, host,
+online-service and Suite tasks. Each task page opens with its design, then describes each subtask
+and when it is done. Host and Suite tasks name the tasks they depend on.
 
 ## Firmware
 
@@ -124,72 +124,19 @@ through the same service's relay.
   - [H6.8 Manually restore entries into the offline queue](h6-suite-ward-ux.md#h68-manually-restore-entries-into-the-offline-queue)
   - [H6.9 Test Suite WARD user flows](h6-suite-ward-ux.md#h69-test-suite-ward-user-flows)
 
-## Already addressed on `jjanku/ward/trie`
+## Open questions
 
-That branch builds the trie as a Rust crate for the device and the host. Its roots are
-byte-identical to the firmware draft's trie and the Python reference. Each task page states its
-status.
+Undecided design points are listed at the end of each page:
+[architecture](architecture.md#open-questions), [F1](f1-offline-cache.md#open-questions),
+[F3](f3-confidential-entries.md#open-questions), [F4](f4-merkle-trie.md#open-questions),
+[F6](f6-freshness.md#open-questions), [F7](f7-rollback-batching.md#open-questions),
+[F8](f8-migration.md#open-questions), [F9](f9-service-channel.md#open-questions),
+[H1](h1-wardd-host-adapter.md#open-questions), [H3](h3-history-reconstruction.md#open-questions),
+[H4](h4-ward-manager-service.md#open-questions), [H5](h5-wardd-online-sync.md#open-questions),
+[H6](h6-suite-ward-ux.md#open-questions) and [S1](s1-suite-backup-ux.md#open-questions).
 
-| Task | Status there |
-| --- | --- |
-| [F4.1](f4-merkle-trie.md#f41-implement-canonical-leaf-and-branch-hashing) to [F4.5](f4-merkle-trie.md#f45-implement-deletion) | Done in the crate; the firmware still runs its own trie |
-| [F4.8](f4-merkle-trie.md#f48-listing-of-all-or-filtered-entries) | Partly: the verified walk |
-| [H2.1](h2-host-trie.md#h21-build-the-canonical-host-trie-from-records), [H2.2](h2-host-trie.md#h22-generate-membership-and-non-membership-proofs) | Done for the trie layer |
-| [H2.3](h2-host-trie.md#h23-apply-stored-insert-update-and-delete-transitions), [H2.4](h2-host-trie.md#h24-match-host-roots-and-proofs-against-firmware) | Partly |
-| [H1.4](h1-wardd-host-adapter.md#h14-add-typescript-bindings-and-connect-integration) | Related: the crate runs in WebAssembly |
+## Gaps in the plan
 
-## Conflicts
-
-Each conflict is marked in its task section. Some are between the plan and the design, some
-between the design and today's code.
-
-- [F1.2](f1-offline-cache.md#f12-implement-offline-add-update-delete-and-lookup): Queueing over an unreadable record
-- [F1.3](f1-offline-cache.md#f13-add-listing-and-storage-capacity-handling): Capacity checked after approval
-- [F1.5](f1-offline-cache.md#f15-implement-backup-validation-and-restore): Restore has no replay bound
-- [F2.1](f2-authenticated-entries.md#f21-implement-record-identities-and-derive-entry-keys): Identity layout (resolved)
-- [F2.2](f2-authenticated-entries.md#f22-implement-identity-and-content-authentication): Associated data and identity domain (resolved)
-- [F2.3](f2-authenticated-entries.md#f23-add-authenticated-record-messages-and-test-vectors): Shared vectors are partial
-- [F3.2](f3-confidential-entries.md#f32-encrypt-and-decrypt-offline-cache-entries): Offline cache is not sealed by WARD
-- [F3.3](f3-confidential-entries.md#f33-release-application-keys-on-demand): Per-application identity key
-- [F4.6](f4-merkle-trie.md#f46-restore-verified-leaves-into-the-offline-queue): Restore is undecided
-- [F5.3](f5-chain-history.md#f53-add-bounded-history-transfer-and-interruption-handling): Resume versus restart
-- [F5.4](f5-chain-history.md#f54-offline-sync-corner-cases): Catch-up does not pin the first link
-- [F5.2](f5-chain-history.md#f52-implement-complete-chain-verification-and-adoption): Settle before save
-- [F6.1](f6-freshness.md#f61-implement-durable-per-wallet-trusted-heads): Counter can go down
-- [F6.4](f6-freshness.md#f64-implement-synchronized-head-reconciliation): Freshness not always cleared
-- [F6.6](f6-freshness.md#f66-verify-atomic-updates-and-power-loss-recovery): Torn head write
-- [F7.3](f7-rollback-batching.md#f73-implement-batch-confirmation-and-cancellation): Batch is not fully all-or-nothing
-- [F7.4](f7-rollback-batching.md#f74-authorize-reverts-with-monotonic-counters): Monotonic counters and lost consent
-- [F7.5](f7-rollback-batching.md#f75-implement-fork-and-missing-history-recovery): Rejoin screen says changes are lost
-- [F7.6](f7-rollback-batching.md#f76-protect-recovery-against-authorization-replay): Two reverts in one round (resolved: a revert ends the session)
-- [Marking](f8-migration.md#marking-migrated-records): Sticky flag is an interpretation
-- [Configuration](f9-service-channel.md#configuration-and-scope): Service channel is deprecated
-- [Pinning](f9-service-channel.md#pinning-and-reset-from-the-wallet-channel): Reset is broken
-- [H1.2](h1-wardd-host-adapter.md#h12-build-the-shared-rust-forwarding-adapter): Clients have drifted
-- [H1.3](h1-wardd-host-adapter.md#h13-add-python-bindings-and-jade-host-integration): Python bindings versus pure Python
-- [H1.5](h1-wardd-host-adapter.md#h15-connect-the-adapter-to-liana-host-sessions): Liana has no Trezor backend
-- [H2.1](h2-host-trie.md#h21-build-the-canonical-host-trie-from-records): Replicated records are not checked
-- [H2.4](h2-host-trie.md#h24-match-host-roots-and-proofs-against-firmware): Hosts do not share one corpus
-- [H3.1](h3-history-reconstruction.md#h31-walk-backward-from-the-authoritative-head): Newest record wins
-- [H4.2](h4-ward-manager-service.md#h42-persist-wallet-heads-and-transition-history): History is kept by wardd
-- [H4.4](h4-ward-manager-service.md#h44-verify-wallet-transition-signatures): Prototype does not verify the wallet
-- [H4.5](h4-ward-manager-service.md#h45-sign-fresh-challenge-bound-head-attestations): Challenge consumed twice
-- [H4.6](h4-ward-manager-service.md#h46-expose-ordered-history-and-idempotent-retries): Ordered history and retries
-- [H4.7](h4-ward-manager-service.md#h47-implement-head-nonce-rotation-and-recovery-generations): Head nonce was removed
-- [H4.8](h4-ward-manager-service.md#h48-provision-service-signing-and-firmware-trust-keys): Debug key is the default
-- [H4.9](h4-ward-manager-service.md#h49-implement-backup-restore-and-stale-instance-protection): Restore brings sessions back
-- [H4.10](h4-ward-manager-service.md#h410-deploy-staging-with-health-metrics-and-limits): Rate limits look like refusals
-- [H5.2](h5-wardd-online-sync.md#h52-persist-candidates-before-wm-publication-and-finalization): Finalization and durability
-- [H5.4](h5-wardd-online-sync.md#h54-resume-device-catch-up-after-disconnection): Resume versus restart
-- [H5.7](h5-wardd-online-sync.md#h57-expose-synchronization-status-and-recovery-actions): Behind and ended sessions are internal errors
-- [H6.2](h6-suite-ward-ux.md#h62-request-application-keys): Global key set has no release
-- [H6.5](h6-suite-ward-ux.md#h65-show-synchronization-and-recovery-actions): Suite consumes no WARD outcomes
-
-## Open items
-
-- H7 is not in the original plan. It covers WARD's storage on Suite Sync, which no task did. Most
-  of it is built; Suite does not fund the WARD owner yet, and the scenario has not run against the
-  real Suite Sync service.
-- F4.6 is marked as undecided in the plan.
+- H7 is not in the original plan; no other task covers WARD's storage on Suite Sync.
 - F8 and F9 have no subtasks yet.
 - The host plan has no H5.3.
