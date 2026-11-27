@@ -1,1 +1,0 @@
-Fixed storage being erased when an interaction-less firmware update was cancelled.
