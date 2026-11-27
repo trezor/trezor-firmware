@@ -13,26 +13,61 @@ authoritative; this page only summarizes them.
 
 ```mermaid
 flowchart LR
-    App["Wallet application<br/>Suite / Connect, HWI, Liana, Jade"]
+    subgraph Suite["Trezor Suite"]
+        UI["Suite UI<br/>WARD views, approvals,<br/>sync and recovery status"]
+        Connect["Connect<br/>device session,<br/>relays WARD exchanges"]
+        SyncClient["Suite Sync client<br/>Evolu, delegated key,<br/>storage allocation"]
+    end
+    Other["Other wallets<br/>HWI, Liana, Jade"]
     Trezor["Trezor<br/>keys, head, offline cache,<br/>proof checks, trusted screen"]
-    wardd["wardd<br/>local service: Evolu store,<br/>trie rebuild, sync and recovery"]
-    Relay[("Evolu relay<br/>on Suite Sync")]
-    WM["WARD Manager<br/>on Suite Sync"]
+    wardd["wardd<br/>local WARD service:<br/>WARD Evolu store, trie rebuild,<br/>sync and recovery"]
+    subgraph Cloud["Suite Sync service"]
+        WM["WARD Manager"]
+        Relay[("Evolu relay")]
+        QM["Quota Manager"]
+    end
 
-    App <-->|"wallet channel"| Trezor
-    App <-->|"loopback, relays WARD exchanges"| wardd
-    wardd <--> Relay
-    wardd <-->|"HTTP"| WM
-    Trezor -.->|"dedicated service channel (optional)"| wardd
+    UI -->|"1 request"| Connect
+    Connect <-->|"2 wallet channel"| Trezor
+    Connect <-->|"3 WARD exchanges (loopback)"| wardd
+    wardd <-->|"4 order and attest"| WM
+    wardd <-->|"5 replicate WARD records"| Relay
+    SyncClient -->|"6 fund the WARD owner"| QM
+    QM -.->|"admits funded owners"| Relay
+    SyncClient -.->|"Suite's own data"| Relay
+    Other <--> Trezor
+    Other <--> wardd
+    Trezor -.->|"service channel (optional)"| wardd
+
+    linkStyle 0,1,2,3,4,5 stroke-width:3px
 ```
 
 | Component | Trust | Role |
 | --- | --- | --- |
 | Trezor | Trusted | Derives keys and `entry_key`s, seals and opens leaves, verifies proofs, history and WM attestations, holds the head, shows every decision on its screen. |
-| Wallet application | Untrusted | Owns the device session (PIN, passphrase) and relays WARD exchanges between the Trezor and wardd. Sees its own requests, values and outcomes. |
-| wardd | Untrusted | Stores sealed leaves, transition records and kept WM attestations in a local Evolu database; rebuilds the trie to serve proofs; coordinates publication, sync and recovery. Never decides what the device adopts. |
-| Evolu relay | Untrusted | Replicates encrypted records between hosts. Storage quota is granted by the Suite Sync Quota Manager. |
+| Suite UI | Untrusted | Starts WARD operations, shows outcomes the device verified, and presents pending edits, synchronization state and recovery choices ([H6](h6-suite-ward-ux.md), [S1](s1-suite-backup-ux.md)). |
+| Connect (in Suite) | Untrusted | Owns the device session (PIN, passphrase, buttons) and relays WARD exchanges between the Trezor and wardd without interpreting them ([H1](h1-wardd-host-adapter.md)). |
+| Suite Sync client (in Suite) | Untrusted | Suite's Evolu client. Holds the device's delegated Suite Sync key, fetches the wallet's Evolu node, from which wardd's WARD owner is derived, and allocates storage for that owner from the device's quota ([H7](h7-ward-storage-on-suite-sync.md)). |
+| Other wallets | Untrusted | HWI, Liana and Jade play Connect's role: they own the device session and relay WARD exchanges to wardd. |
+| wardd | Untrusted | Local service outside Suite, shared by every wallet. Stores sealed leaves, transition records and kept WM attestations in an Evolu store under a WARD owner separate from Suite's data; rebuilds the trie to serve proofs; coordinates publication, sync and recovery. Never decides what the device adopts. |
+| Evolu relay | Untrusted | Replicates encrypted records between hosts. Admits only owners the Quota Manager has funded. |
+| Quota Manager | Untrusted | Grants relay storage from the device's quota on a request signed with the delegated key. Learns that an owner exists and its size, nothing else. |
 | WARD Manager | Ordering and freshness only | Keeps the latest step (predecessor and head) per wallet, accepts one successor per head and signs attestations with its clock. Sees `ward_id`, counters, roots and session timing, never entries or `entry_key`s. |
+
+**The flow through Suite** (bold arrows):
+
+1. The Suite UI asks Connect for a WARD operation: a lookup, a write, a sync or a flush.
+2. Connect carries it to the Trezor over the wallet channel, on the session it already holds.
+3. Each WARD request the Trezor makes (a proof, a history step, a store) goes back through Connect
+   to wardd, and wardd's answer returns the same way. Connect only forwards.
+4. For a sync or a write, wardd obtains the WM's challenge and attestation and submits the
+   wallet-authorized step; the Trezor checks the WM's signature itself.
+5. wardd stores each transition in its Evolu store, which the relay replicates to the wallet's other
+   hosts.
+6. Suite Sync keeps the WARD owner funded at the Quota Manager, so the relay accepts those records.
+
+The Trezor adopts a result only after its own checks, and the Suite UI shows what the device
+reported, never what a host claims.
 
 Participants and channels are defined in [ward-channels.md](../ward-channels.md); what each party
 learns is in [threat_model.md](../threat_model.md).
@@ -120,12 +155,12 @@ See [ward_roll_forward.md](../ward_roll_forward.md) and
 | History, heads and freshness | [F5 Chain history verification](f5-chain-history.md), [F6 Firmware freshness and latest counter](f6-freshness.md) |
 | Pending queue, batches, reverts and recovery | [F7 Rollback and batching](f7-rollback-batching.md) |
 | Dedicated service channel | [F9 Service channel](f9-service-channel.md) |
-| wardd routing and host adapters (Connect, HWI, Liana, Jade) | [H1 wardd and host adapter](h1-wardd-host-adapter.md) |
+| Connect and the other wallets' adapters, wardd routing | [H1 wardd and host adapter](h1-wardd-host-adapter.md) |
 | Host trie and history rebuild | [H2 Host trie reconstruction](h2-host-trie.md), [H3 History reconstruction](h3-history-reconstruction.md) |
 | WARD Manager | [H4 WARD manager service](h4-ward-manager-service.md) |
 | wardd sync, publication and recovery | [H5 wardd online sync](h5-wardd-online-sync.md) |
 | Evolu storage and quota | [H7 WARD storage on Suite Sync](h7-ward-storage-on-suite-sync.md) |
-| Suite | [H6 Suite WARD UX](h6-suite-ward-ux.md), [S1 Suite backup UX](s1-suite-backup-ux.md) |
+| Suite UI and Suite Sync client | [H6 Suite WARD UX](h6-suite-ward-ux.md), [S1 Suite backup UX](s1-suite-backup-ux.md), [H7 WARD storage on Suite Sync](h7-ward-storage-on-suite-sync.md) |
 
 ## Open questions
 
