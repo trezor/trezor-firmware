@@ -86,7 +86,8 @@ service channel follow the miniscript release.
 
 ## Online services
 
-The WARD Manager extends the Quota Manager of the Suite Sync service.
+The WARD Manager extends the Quota Manager of the Suite Sync service, and WARD's records are stored
+through the same service's relay.
 
 - **[H4 WARD manager service](h4-ward-manager-service.md)** (depends on H2.4)
   - [H4.1 Build service routing configuration and health checks](h4-ward-manager-service.md#h41-build-service-routing-configuration-and-health-checks)
@@ -100,6 +101,12 @@ The WARD Manager extends the Quota Manager of the Suite Sync service.
   - [H4.9 Implement backup restore and stale-instance protection](h4-ward-manager-service.md#h49-implement-backup-restore-and-stale-instance-protection)
   - [H4.10 Deploy staging with health metrics and limits](h4-ward-manager-service.md#h410-deploy-staging-with-health-metrics-and-limits)
   - [H4.11 Run concurrency failure and restore acceptance tests](h4-ward-manager-service.md#h411-run-concurrency-failure-and-restore-acceptance-tests)
+- **[H7 WARD storage on Suite Sync](h7-ward-storage-on-suite-sync.md)** (depends on H4, H5)
+  - [H7.1 Register the WARD owner with the Quota Manager](h7-ward-storage-on-suite-sync.md#h71-register-the-ward-owner-with-the-quota-manager)
+  - [H7.2 Allocate and account quota for WARD records](h7-ward-storage-on-suite-sync.md#h72-allocate-and-account-quota-for-ward-records)
+  - [H7.3 Configure wardd's relay endpoint and credentials](h7-ward-storage-on-suite-sync.md#h73-configure-wardds-relay-endpoint-and-credentials)
+  - [H7.4 Handle quota exhaustion and refusal](h7-ward-storage-on-suite-sync.md#h74-handle-quota-exhaustion-and-refusal)
+  - [H7.5 Test WARD replication against Suite Sync](h7-ward-storage-on-suite-sync.md#h75-test-ward-replication-against-suite-sync)
 
 ## Suite
 
@@ -166,6 +173,7 @@ between the design and today's code.
 
 ## Open items
 
+- H7 is not in the original plan. It covers WARD's storage on Suite Sync, which no task did.
 - F4.6 is marked as undecided in the plan.
 - F8 and F9 have no subtasks yet.
 - The host plan has no H5.3.
