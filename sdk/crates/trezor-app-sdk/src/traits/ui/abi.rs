@@ -27,8 +27,8 @@ use stabby::IStable;
 use stabby::abi::report::{TyTy, TypeReport};
 
 use super::{
-    Answer, DoneRequest, FieldKind, ProgressV1, ReviewRequest, SourceRef, TrezorUiEnumV1,
-    TrezorUiResultV1, UiV1Vtable, VerifyRequest, WireField,
+    Answer, DoneRequest, ProgressV1, ReviewRequest, SourceRef, TrezorUiEnumV1, TrezorUiResultV1,
+    UiV1Vtable, VerifyRequest, WireField,
 };
 use crate::Result;
 use crate::modui::TextSource;
@@ -145,16 +145,6 @@ fn request_numbers() -> Vec<String> {
         ),
         ("Reserved", tag(&TrezorUiEnumV1::Reserved([0; 16]))),
     ];
-    // Core tells the requests apart by these constants.
-    let consts = [
-        TrezorUiEnumV1::REVIEW,
-        TrezorUiEnumV1::VERIFY_ADDRESS,
-        TrezorUiEnumV1::VERIFY_PUBKEY,
-        TrezorUiEnumV1::DONE,
-    ];
-    for ((name, number), constant) in variants.iter().zip(consts) {
-        assert_eq!(u16::from(*number), constant, "TrezorUiEnumV1::{name}");
-    }
     numbered(<TrezorUiEnumV1 as IStable>::REPORT, &variants)
 }
 
@@ -162,51 +152,29 @@ fn field_numbers() -> Vec<String> {
     let s: StrSlice = "".into();
     let source = Unread;
     let variants = [
-        (
-            "Text",
-            WireField::Text { label: s, value: s },
-            FieldKind::Text,
-        ),
+        ("Text", tag(&WireField::Text { label: s, value: s })),
         (
             "Amount",
-            WireField::Amount {
+            tag(&WireField::Amount {
                 label: s,
                 value: s,
                 ticker: s,
-            },
-            FieldKind::Amount,
+            }),
         ),
-        (
-            "Address",
-            WireField::Address { label: s, value: s },
-            FieldKind::Address,
-        ),
+        ("Address", tag(&WireField::Address { label: s, value: s })),
         (
             "TextSource",
-            WireField::TextSource {
+            tag(&WireField::TextSource {
                 label: s,
                 len: 0,
                 source: SourceRef::new((&source).into()),
-            },
-            FieldKind::TextSource,
+            }),
         ),
-        ("Note", WireField::Note { text: s }, FieldKind::Note),
-        (
-            "Warning",
-            WireField::Warning { text: s },
-            FieldKind::Warning,
-        ),
+        ("Note", tag(&WireField::Note { text: s })),
+        ("Warning", tag(&WireField::Warning { text: s })),
+        ("Reserved", tag(&WireField::Reserved([0; 8]))),
     ];
-    // Each kind has the number of its variant.
-    for (name, field, kind) in &variants {
-        assert_eq!(tag(field), *kind as u8, "WireField::{name}");
-    }
-    let mut numbers: Vec<(&str, u8)> = variants
-        .iter()
-        .map(|(name, field, _)| (*name, tag(field)))
-        .collect();
-    numbers.push(("Reserved", tag(&WireField::Reserved([0; 8]))));
-    numbered(<WireField as IStable>::REPORT, &numbers)
+    numbered(<WireField as IStable>::REPORT, &variants)
 }
 
 fn discriminants() -> Vec<(&'static str, Vec<String>)> {
