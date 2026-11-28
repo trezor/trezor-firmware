@@ -143,7 +143,10 @@ impl Model {
 
     /// Returns the 4-byte ASCII representation of the model ID.
     pub fn model_id_bytes(self) -> [u8; 4] {
-        self.model_id().as_bytes().try_into().unwrap()
+        match self {
+            Model::T3T1 => *b"T3T1",
+            Model::T3W1 => *b"T3W1",
+        }
     }
 }
 
@@ -472,6 +475,13 @@ mod tests {
         for model in [Model::T3T1, Model::T3W1] {
             let clap_name = model.to_possible_value().unwrap().get_name().to_string();
             assert!(model.model_id().eq_ignore_ascii_case(&clap_name));
+        }
+    }
+
+    #[test]
+    fn model_id_bytes_match_model_id() {
+        for model in [Model::T3T1, Model::T3W1] {
+            assert_eq!(model.model_id_bytes(), model.model_id().as_bytes());
         }
     }
 
