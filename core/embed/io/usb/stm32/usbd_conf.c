@@ -352,6 +352,77 @@ void HAL_PCD_MspDeInit(PCD_HandleTypeDef *hpcd)
 *******************************************************************************/
 
 
+/* Cancels whatever EP0 IN still has queued: data or a status ZLP armed for
+   a control transfer the host has already left. A new SETUP ends every
+   earlier transfer (USB 2.0 5.5.5), and so does a bus reset; anything
+   still queued would go out in the next transfer and leave every later
+   answer one transfer behind. Called from the USB interrupt. */
+static void ep0_in_cancel(PCD_HandleTypeDef *hpcd)
+{
+  USB_OTG_GlobalTypeDef *USBx = hpcd->Instance;
+  uint32_t USBx_BASE = (uint32_t)USBx;
+  uint32_t n;
+  (void)USBx_BASE;  /* some HAL versions address the registers via USBx */
+
+  if ((USBx_INEP(0U)->DIEPCTL & USB_OTG_DIEPCTL_EPENA) != 0U)
+  {
+    /* Disabling an IN endpoint: NAK first, then disable */
+    USBx_INEP(0U)->DIEPCTL |= USB_OTG_DIEPCTL_SNAK;
+    for (n = 0U; n < 100000U; n++)
+    {
+      if ((USBx_INEP(0U)->DIEPINT & USB_OTG_DIEPINT_INEPNE) != 0U)
+      {
+        break;
+      }
+    }
+    USBx_INEP(0U)->DIEPCTL |= USB_OTG_DIEPCTL_EPDIS | USB_OTG_DIEPCTL_SNAK;
+    for (n = 0U; n < 100000U; n++)
+    {
+      if ((USBx_INEP(0U)->DIEPINT & USB_OTG_DIEPINT_EPDISD) != 0U)
+      {
+        break;
+      }
+    }
+  }
+  (void)USB_FlushTxFifo(USBx, 0U);
+
+  /* No completion of the cancelled transfer may count for the new one */
+  USBx_INEP(0U)->DIEPINT = 0xFB7FU;
+  USBx_DEVICE->DIEPEMPMSK &= ~1U;
+  hpcd->IN_ep[0].xfer_len = 0U;
+  hpcd->IN_ep[0].xfer_count = 0U;
+}
+
+/* True if a SETUP packet for EP0 waits at the top of the RX FIFO, i.e. the
+   host has started a new control transfer that is not handled yet.
+   GRXSTSR shows the top entry without popping it. */
+static bool ep0_setup_pending(PCD_HandleTypeDef *hpcd)
+{
+  USB_OTG_GlobalTypeDef *USBx = hpcd->Instance;
+  uint32_t sts;
+
+  if ((USBx->GINTSTS & USB_OTG_GINTSTS_RXFLVL) == 0U)
+  {
+    return false;
+  }
+  sts = USBx->GRXSTSR;
+  return (((sts & USB_OTG_GRXSTSP_PKTSTS) >> 17) == STS_SETUP_UPDT) &&
+         ((sts & USB_OTG_GRXSTSP_EPNUM) == 0U);
+}
+
+/* The core reports a SETUP as done only once the host sends the next
+   token, and it answers an IN token from whatever EP0 IN has armed: data
+   armed for a transfer the host has since abandoned would still go out
+   ahead of the cancel in HAL_PCD_SetupStageCallback. A received SETUP
+   shows in the RX FIFO as soon as it arrives, so cancel there already. */
+static void ep0_in_cancel_on_setup(PCD_HandleTypeDef *hpcd)
+{
+  if (ep0_setup_pending(hpcd))
+  {
+    ep0_in_cancel(hpcd);
+  }
+}
+
 /**
   * @brief  Setup stage callback.
   * @param  hpcd: PCD handle
@@ -359,6 +430,7 @@ void HAL_PCD_MspDeInit(PCD_HandleTypeDef *hpcd)
   */
 void HAL_PCD_SetupStageCallback(PCD_HandleTypeDef *hpcd)
 {
+  ep0_in_cancel(hpcd);
   USBD_LL_SetupStage(hpcd->pData, (uint8_t *)hpcd->Setup);
 }
 
@@ -419,6 +491,8 @@ void HAL_PCD_ResetCallback(PCD_HandleTypeDef *hpcd)
     break;
   }
   USBD_LL_SetSpeed(hpcd->pData, speed);
+
+  ep0_in_cancel(hpcd);
 
   /* Reset Device */
   USBD_LL_Reset(hpcd->pData);
@@ -798,6 +872,14 @@ USBD_StatusTypeDef USBD_LL_Transmit(USBD_HandleTypeDef *pdev,
                                     uint8_t  *pbuf,
                                     uint16_t  size)
 {
+  /* An answer still being prepared when the host started a new control
+     transfer belongs to a transfer that is over: arming it would hand it
+     to the next IN token, ahead of the new request's own answer */
+  if (((ep_addr & 0x7FU) == 0U) && ep0_setup_pending(pdev->pData))
+  {
+    return USBD_OK;
+  }
+
   HAL_PCD_EP_Transmit(pdev->pData, ep_addr, pbuf, size);
   return USBD_OK;
 }
@@ -882,6 +964,7 @@ void OTG_FS_IRQHandler(void) {
     IRQ_LOG_ENTER();
     mpu_mode_t mpu_mode = mpu_reconfig(MPU_MODE_DEFAULT);
     if (pcd_fs_handle.Instance) {
+        ep0_in_cancel_on_setup(&pcd_fs_handle);
         HAL_PCD_IRQHandler(&pcd_fs_handle);
     }
     mpu_restore(mpu_mode);
@@ -893,6 +976,7 @@ void OTG_HS_IRQHandler(void) {
     IRQ_LOG_ENTER();
     mpu_mode_t mpu_mode = mpu_reconfig(MPU_MODE_DEFAULT);
     if (pcd_hs_handle.Instance) {
+        ep0_in_cancel_on_setup(&pcd_hs_handle);
         HAL_PCD_IRQHandler(&pcd_hs_handle);
     }
     mpu_restore(mpu_mode);
