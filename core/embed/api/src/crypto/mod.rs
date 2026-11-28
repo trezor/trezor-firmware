@@ -117,28 +117,8 @@ fn ecdsa_curve(curve: EcdsaCurve) -> crypto::ecdsa::Curve {
     }
 }
 
-/// Compresses an uncompressed (0x04-prefixed, 65-byte) SEC1 public key into
-/// its 33-byte compressed (0x02/0x03-prefixed) form.
-fn compress_pubkey(uncompressed: &crypto::ecdsa::EcdsaPublicKey) -> [u8; 33] {
-    let mut out = [0u8; 33];
-    out[0] = 0x02 | (uncompressed[64] & 1);
-    out[1..].copy_from_slice(&uncompressed[1..33]);
-    out
-}
-
-/// Whether `recovered` (always uncompressed) equals `expected`, which may be
-/// given in either compressed or uncompressed SEC1 form.
-fn pubkey_matches(recovered: &crypto::ecdsa::EcdsaPublicKey, expected: &[u8]) -> bool {
-    match expected.len() {
-        65 => expected == &recovered[..],
-        33 => expected == &compress_pubkey(recovered)[..],
-        _ => false,
-    }
-}
-
-/// Verifies `signature` of `digest` by trying every ECDSA recovery id and
-/// checking whether any recovered pubkey matches `public_key`.
-fn ecdsa_verify_by_recovery(
+/// Verifies `signature` of `digest` against `public_key`.
+fn ecdsa_verify(
     curve: EcdsaCurve,
     public_key: &[u8],
     signature: &[u8],
@@ -151,26 +131,16 @@ fn ecdsa_verify_by_recovery(
         Some(0x04) if public_key.len() == crypto::ecdsa::ECDSA_PUBLIC_KEY_SIZE => {}
         _ => return Err(CryptoError::InvalidEncoding),
     }
-    let curve = ecdsa_curve(curve);
     let signature: &crypto::ecdsa::EcdsaSignature = signature
         .try_into()
         .map_err(|_| CryptoError::InvalidEncoding)?;
     let digest: &crypto::ecdsa::EcdsaDigest = digest
         .try_into()
         .map_err(|_| CryptoError::InvalidEncoding)?;
-
-    for recid in 0..4u8 {
-        if let Ok(recovered) = crypto::ecdsa::verify_recover(
-            curve,
-            signature,
-            crypto::ecdsa::RecId::new(recid),
-            digest,
-        ) && pubkey_matches(&recovered, public_key)
-        {
-            return Ok(());
-        }
-    }
-    Err(CryptoError::InvalidSignature)
+    // not via key recovery: only `verify_digest` rejects a zero digest, whose
+    // signatures can be forged
+    crypto::ecdsa::verify_digest(ecdsa_curve(curve), public_key, signature, digest)
+        .map_err(|_| CryptoError::InvalidSignature)
 }
 
 pub struct TrezorCryptoV1Impl;
@@ -298,7 +268,7 @@ impl CryptoV1 for TrezorCryptoV1Impl {
         signature: Slice<'a, u8>,
         digest: Slice<'a, u8>,
     ) -> FastResult<(), CryptoError> {
-        ecdsa_verify_by_recovery(
+        ecdsa_verify(
             curve,
             public_key.as_slice(),
             signature.as_slice(),
@@ -406,5 +376,161 @@ impl CryptoV1 for TrezorCryptoV1Impl {
             .map(|len| BoxedSlice::from(&buffer[..len]))
             .map_err(|_| CryptoError::InvalidEncoding)
             .into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hex_arr<const N: usize>(s: &str) -> [u8; N] {
+        hex::decode(s).unwrap().try_into().unwrap()
+    }
+
+    #[test]
+    fn zero_digest_forgery_rejected() {
+        // with a zero digest, `r = s = Q.x` verifies for any key `Q`; the
+        // curves' generators as keys
+        let keys = [
+            (
+                EcdsaCurve::Secp256k1,
+                "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+            ),
+            (
+                EcdsaCurve::Nist256p1,
+                "036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+            ),
+        ];
+        for (curve, key) in keys {
+            let key: [u8; 33] = hex_arr(key);
+            let mut signature = [0u8; 64];
+            signature[..32].copy_from_slice(&key[1..]);
+            signature[32..].copy_from_slice(&key[1..]);
+            assert!(matches!(
+                ecdsa_verify(curve, &key, &signature, &[0; 32]),
+                Err(CryptoError::InvalidSignature)
+            ));
+        }
+    }
+
+    struct Vector {
+        curve: EcdsaCurve,
+        // uncompressed SEC1
+        key: [u8; 65],
+        signature: [u8; 64],
+        digest: [u8; 32],
+    }
+
+    // a valid signature on each curve
+    fn vectors() -> [Vector; 2] {
+        [
+            // RFC 6979 A.2.5: P-256, SHA-256, "sample"
+            Vector {
+                curve: EcdsaCurve::Nist256p1,
+                key: hex_arr(
+                    "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+                ),
+                signature: hex_arr(
+                    "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+                ),
+                digest: crypto::sha256::Sha256::digest(b"sample"),
+            },
+            // python-ecdsa's RFC 6979 secp256k1 vector: private key 1,
+            // SHA-256, "Satoshi Nakamoto"
+            Vector {
+                curve: EcdsaCurve::Secp256k1,
+                key: hex_arr(
+                    "0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+                ),
+                signature: hex_arr(
+                    "934b1ea10a4b3c1757e2b0c017d0b6143ce3c9a7e6a4a49860d7a6ab210ee3d8dbbd3162d46e9f9bef7feb87c16dc13b4f6568a87f4e83f728e2443ba586675c",
+                ),
+                digest: crypto::sha256::Sha256::digest(b"Satoshi Nakamoto"),
+            },
+        ]
+    }
+
+    // `EcdsaCurve` is neither `Copy` nor `Clone`
+    fn same(curve: &EcdsaCurve) -> EcdsaCurve {
+        match curve {
+            EcdsaCurve::Secp256k1 => EcdsaCurve::Secp256k1,
+            EcdsaCurve::Nist256p1 => EcdsaCurve::Nist256p1,
+        }
+    }
+
+    fn compressed(key: &[u8; 65]) -> [u8; 33] {
+        let mut out = [0u8; 33];
+        out[0] = 0x02 | (key[64] & 1);
+        out[1..].copy_from_slice(&key[1..33]);
+        out
+    }
+
+    #[test]
+    fn valid_signature_verifies() {
+        for v in vectors() {
+            assert!(ecdsa_verify(same(&v.curve), &v.key, &v.signature, &v.digest).is_ok());
+            let key = compressed(&v.key);
+            assert!(ecdsa_verify(same(&v.curve), &key, &v.signature, &v.digest).is_ok());
+        }
+    }
+
+    #[test]
+    fn invalid_signature_rejected() {
+        for v in vectors() {
+            let mut signature = v.signature;
+            signature[63] ^= 1;
+            let mut digest = v.digest;
+            digest[0] ^= 1;
+            let other = match &v.curve {
+                EcdsaCurve::Secp256k1 => EcdsaCurve::Nist256p1,
+                EcdsaCurve::Nist256p1 => EcdsaCurve::Secp256k1,
+            };
+            for (curve, signature, digest) in [
+                (same(&v.curve), &signature, &v.digest),
+                (same(&v.curve), &v.signature, &digest),
+                // a mapping of one curve to the other would pass the others
+                (other, &v.signature, &v.digest),
+            ] {
+                assert!(matches!(
+                    ecdsa_verify(curve, &v.key, signature, digest),
+                    Err(CryptoError::InvalidSignature)
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn malformed_input_rejected() {
+        let v = &vectors()[0];
+        let compressed = compressed(&v.key);
+        let mut wrong_prefix = v.key;
+        wrong_prefix[0] = 0x05;
+        let mut short_prefix = v.key;
+        short_prefix[0] = 0x02;
+        let keys: [&[u8]; 5] = [
+            &[],
+            &wrong_prefix,
+            // a compressed prefix on an uncompressed key, and vice versa
+            &short_prefix,
+            &[&[0x04][..], &compressed[1..]].concat(),
+            &compressed[..32],
+        ];
+        for key in keys {
+            assert!(matches!(
+                ecdsa_verify(same(&v.curve), key, &v.signature, &v.digest),
+                Err(CryptoError::InvalidEncoding)
+            ));
+        }
+        for (signature, digest) in [
+            (&v.signature[..63], &v.digest[..]),
+            (&[&v.signature[..], &[0][..]].concat()[..], &v.digest[..]),
+            (&v.signature[..], &v.digest[..31]),
+            (&v.signature[..], &[&v.digest[..], &[0][..]].concat()[..]),
+        ] {
+            assert!(matches!(
+                ecdsa_verify(same(&v.curve), &v.key, signature, digest),
+                Err(CryptoError::InvalidEncoding)
+            ));
+        }
     }
 }

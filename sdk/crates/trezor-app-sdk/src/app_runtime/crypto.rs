@@ -186,6 +186,10 @@ pub fn get_address_mac(address_n: &[u32], address: &str, slip44: u32) -> Result<
 
 /// Verifies a 64-byte `r||s` ECDSA `signature` of `digest` against
 /// `public_key` (compressed or uncompressed SEC1).
+///
+/// `digest` must be a hash the app computed from the signed data, never a
+/// value taken from the host: for a digest that is zero modulo the curve
+/// order, anyone can forge a signature for any key.
 pub fn ecdsa_verify_digest(
     curve: EcdsaCurve,
     public_key: &[u8],
