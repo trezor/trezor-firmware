@@ -1288,8 +1288,7 @@ extern "C" fn new_process_ipc_message(n_args: usize, args: *const Obj, kwargs: *
             let slice = archived.as_ref();
             let mut list = List::with_capacity(slice.len())?;
             for item in slice {
-                let obj =
-                    Obj::try_from((Obj::try_from(item.key.as_ref())?, Obj::try_from(item.mono)?))?;
+                let obj = Obj::try_from((Obj::try_from(item.key.as_ref())?, Obj::from(item.mono)))?;
                 list.append(obj)?;
             }
             Ok(list.leak().into())
@@ -1302,7 +1301,7 @@ extern "C" fn new_process_ipc_message(n_args: usize, args: *const Obj, kwargs: *
                 let obj = Obj::try_from((
                     Obj::try_from(item.key.as_ref())?,
                     Obj::try_from(item.value.as_ref())?,
-                    Obj::try_from(item.mono)?,
+                    Obj::from(item.mono),
                 ))?;
                 list.append(obj)?;
             }
@@ -1370,7 +1369,7 @@ extern "C" fn new_process_ipc_message(n_args: usize, args: *const Obj, kwargs: *
         Archived::<TrezorUiEnum>::ShowInfoWithCancel(m) => wrap(
             ModelUI::show_info_with_cancel(
                 tstr(&m.title)?,
-                obj_from_proplist((&m.items).into())?,
+                obj_from_proplist(&m.items)?,
                 false,
                 m.chunkify,
             )?,
@@ -1570,12 +1569,12 @@ extern "C" fn new_process_ipc_message(n_args: usize, args: *const Obj, kwargs: *
         )?,
     };
 
-        Ok((
+        (
             Obj::from(main_layout),
             Obj::try_from(u32::try_from(br_code)?)?,
             br_name,
         )
-            .try_into()?)
+            .try_into()
     };
     unsafe { util::try_with_args_and_kwargs(n_args, args, kwargs, block) }
 }
@@ -1659,8 +1658,8 @@ extern "C" fn new_deserialize_progress_message(
                 (
                     description,
                     title,
-                    Obj::try_from(*indeterminate)?,
-                    Obj::try_from(*danger)?,
+                    Obj::from(*indeterminate),
+                    Obj::from(*danger),
                 )
                     .try_into()?
             }
