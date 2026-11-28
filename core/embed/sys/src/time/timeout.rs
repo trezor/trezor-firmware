@@ -23,6 +23,18 @@ impl Timeout {
         Ok(Self(Duration::from_millis(ms)))
     }
 
+    /// Creates a new timeout from a number of milliseconds, clamped to
+    /// [`MAX_TIMEOUT_MS`].
+    pub const fn saturating_from_millis(ms: u32) -> Self {
+        // `if` instead of `min()`, which is not const
+        let ms = if ms > MAX_TIMEOUT_MS {
+            MAX_TIMEOUT_MS
+        } else {
+            ms
+        };
+        Self(Duration::from_millis(ms))
+    }
+
     /// Creates a new timeout from a number of seconds.
     pub const fn from_secs(secs: u32) -> Result<Self, TimeoutTooLarge> {
         let Some(millis) = secs.checked_mul(1000) else {
@@ -66,5 +78,23 @@ impl From<ShortDuration> for Timeout {
         // can't fail because ShortDuration stores a u16
         // whose max is less than MAX_TIMEOUT_MS
         unwrap!(Self::from_millis(duration.to_millis()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saturating_from_millis_clamps_to_the_limit() {
+        assert_eq!(Timeout::saturating_from_millis(1000).to_millis(), 1000);
+        assert_eq!(
+            Timeout::saturating_from_millis(MAX_TIMEOUT_MS).to_millis(),
+            MAX_TIMEOUT_MS
+        );
+        assert_eq!(
+            Timeout::saturating_from_millis(u32::MAX).to_millis(),
+            MAX_TIMEOUT_MS
+        );
     }
 }
