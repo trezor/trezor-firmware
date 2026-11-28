@@ -23,7 +23,7 @@ use sys::ipc::IpcInbox;
 use sys::sysevent::{self, SysEvents};
 use sys::task::TaskId;
 use sys::time::{Instant, Timeout};
-use trezor_app_sdk::traits::util::{CoreServiceError, Never, ServiceResult, TIMEOUT_MAX};
+use trezor_app_sdk::traits::util::{CoreServiceError, Never, ServiceResult};
 use trezor_app_sdk::traits::wire::{FailureKind, WireMessage, WireV1};
 
 use crate::app_state;
@@ -41,6 +41,8 @@ pub(crate) fn call_failed<E>(reason: &str) -> CoreServiceError<E> {
 /// Re-types a failed call for a service with errors of its own.
 pub(crate) fn service_error<E>(error: CallError) -> CoreServiceError<E> {
     match error {
+        // `Never` can't be constructed outside the SDK, and the SDK never
+        // constructs it
         CoreServiceError::ServiceError(_) => unreachable!(),
         CoreServiceError::ServiceCallFailed => CoreServiceError::ServiceCallFailed,
         CoreServiceError::Timeout => CoreServiceError::Timeout,
@@ -50,13 +52,6 @@ pub(crate) fn service_error<E>(error: CallError) -> CoreServiceError<E> {
 
 const fn coreapp() -> TaskId {
     TaskId::new(RemoteSysTask::CoreApp as u8)
-}
-
-/// Converts an app-provided timeout in milliseconds to a [`Timeout`],
-/// clamping it to the SDK's [`TIMEOUT_MAX`] (which is below the kernel's
-/// limit, so the conversion cannot fail).
-pub(crate) fn timeout(timeout_ms: u32) -> Timeout {
-    unwrap!(Timeout::from_millis(timeout_ms.min(TIMEOUT_MAX)))
 }
 
 /// Identifies the remote system task that sent or will receive an IPC message.
@@ -108,6 +103,7 @@ fn receive_until(timeout: Timeout) -> Option<ReceivedMessage> {
         if let Some(msg) = app_state::get()
             .inbox
             .get()
+            // registered by `coreapp_app_entry` before the app starts
             .expect("ipc not initialized")
             .try_receive_nonblocking()
         {
@@ -174,7 +170,7 @@ pub(crate) fn ipc_call(
     timeout_ms: u32,
 ) -> Result<(u16, BoxedSlice<u8>), CallError> {
     send(service, id, data)?;
-    let msg = receive(service, timeout(timeout_ms))?;
+    let msg = receive(service, Timeout::saturating_from_millis(timeout_ms))?;
     Ok((msg.id, msg.data))
 }
 
@@ -204,6 +200,8 @@ pub(crate) fn register_inbox(ipc_buffer_size: usize) {
     // SAFETY: an all-zero `usize` is a valid `usize`.
     let buffer = unsafe { buffer.assume_init() };
     app_state::get().inbox.call_once(|| {
+        // can't fail: this is the app task's only registration, once per
+        // launch; the app hasn't started, so nothing could handle an error
         unwrap!(
             IpcInbox::new(coreapp(), buffer),
             "IPC inbox already registered"
@@ -215,7 +213,8 @@ pub struct WireV1Impl;
 
 impl WireV1 for WireV1Impl {
     extern "C" fn wire_receive(&self, timeout_ms: u32) -> ServiceResult<WireMessage> {
-        receive(CoreIpcService::Wire.into(), timeout(timeout_ms))
+        let timeout = Timeout::saturating_from_millis(timeout_ms);
+        receive(CoreIpcService::Wire.into(), timeout)
             .map(|msg| WireMessage {
                 id: msg.id,
                 data: msg.data,

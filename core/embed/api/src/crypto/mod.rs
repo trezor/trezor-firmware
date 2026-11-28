@@ -338,6 +338,7 @@ impl CryptoV1 for TrezorCryptoV1Impl {
     extern "C" fn base58_encode<'a>(&self, data: Slice<'a, u8>) -> String {
         let mut buffer = alloc::vec![0u8; crypto::base58::encoded_len_max(data.len())];
         // Can't fail: only a short buffer is an error, `encoded_len_max` never is.
+        // So the API returns a plain `String`, with no error to pass up.
         String::from(unwrap!(crypto::base58::encode_str(
             data.as_slice(),
             &mut buffer
@@ -360,6 +361,7 @@ impl CryptoV1 for TrezorCryptoV1Impl {
             crypto::base58::encoded_len_max(data.len() + crypto::base58::CHECKSUM_LEN);
         let mut buffer = alloc::vec![0u8; encoded_len];
         // Can't fail: only a short buffer is an error, `encoded_len_max` never is.
+        // So the API returns a plain `String`, with no error to pass up.
         String::from(unwrap!(crypto::base58::encode_check_str(
             data.as_slice(),
             &mut buffer
