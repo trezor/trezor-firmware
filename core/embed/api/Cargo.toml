@@ -26,6 +26,16 @@ io.workspace = true
 
 [features]
 
-test = []
+emulator = ["io/emulator"]
+
+test = [
+    "emulator",
+    "io/display_panel_lx250a2401a",
+    "io/kernel_mode",
+    "io/mcu_stm32u5g",
+    "io/secure_mode",
+    "models/model_t3w1",
+    "sec/secret",
+]
 
 default = ["io/ipc", "io/app_loading"]
