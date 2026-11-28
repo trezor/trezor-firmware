@@ -741,8 +741,11 @@ static uint8_t usb_class_setup(USBD_HandleTypeDef *dev,
     usb_iface_t *iface = &drv->ifaces[req->wIndex];
     if (iface->class != NULL && iface->class->Setup != NULL) {
       dev->pUserData = iface->state;
-      iface->class->Setup(dev, req);
+      // The caller sends the status stage of a no-data request only when
+      // the class did not reject it
+      uint8_t ret = iface->class->Setup(dev, req);
       dev->pUserData = NULL;
+      return ret;
     } else {
       wait_random();
       USBD_CtlError(dev, req);
