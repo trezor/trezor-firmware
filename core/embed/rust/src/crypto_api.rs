@@ -123,7 +123,7 @@ extern "C" fn new_serialize_crypto_result(
         } else if obj.is_bytes() {
             // SAFETY: bytes are immutable, `kwargs` keeps `obj` alive for the
             // whole block, and `data` is only borrowed until it is serialized.
-            let data = unwrap!(unsafe { crate::micropython::buffer::get_buffer(obj) });
+            let data = unsafe { crate::micropython::buffer::get_buffer(obj) }?;
             TrezorCryptoResult::Bytes(data.into())
         } else if obj.is_immediate() {
             TrezorCryptoResult::Boolean(bool::try_from(obj)?)
