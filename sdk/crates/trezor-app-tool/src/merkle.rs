@@ -100,6 +100,8 @@ fn pair_up(nodes: Vec<Subtree>, proofs: &mut [Vec<[u8; 32]>]) -> Vec<Subtree> {
     let mut nodes = nodes.into_iter();
     let mut parents = Vec::new();
     while let Some(left) = nodes.next() {
+        // `new` pairs off just enough leaves first to leave a power-of-two
+        // level, so an odd node is a bug in `new`, not an input error
         let right = nodes.next().expect("levels are paired up in full");
         for &leaf in &left.leaves {
             proofs[leaf].push(right.hash);
