@@ -54,7 +54,7 @@ impl TrezorApiV1 for TrezorApiV1Impl {
     }
 
     extern "C" fn sleep(&self, timeout_ms: u32) {
-        sys::sysevent::yield_sleep(crate::wire::timeout(timeout_ms));
+        sys::sysevent::yield_sleep(sys::time::Timeout::saturating_from_millis(timeout_ms));
     }
 
     extern "C" fn get_high_trust(&self) -> StabbyOption<TrezorApiHighTrustV1Ref<'static>> {

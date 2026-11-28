@@ -16,6 +16,8 @@ pub struct ConsumableHasher<T: Zeroize>(Option<T>);
 
 impl<T: Zeroize> ConsumableHasher<T> {
     pub fn borrow_mut(&mut self) -> &mut T {
+        // using a finalized hasher breaks the `Hasher` contract, whose calls
+        // can't return errors; the SDK's `finalize(self)` rules it out
         self.0.as_mut().expect("Hasher has been finalized")
     }
 
