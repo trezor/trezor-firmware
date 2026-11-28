@@ -420,10 +420,8 @@ impl Armv8mBinary {
         let offset = (address as usize)
             .checked_sub(section_va as usize)
             .context("Relocation address precedes its section")?;
-        let word = section_data
-            .get(offset..offset + 4)
+        let instruction = Self::word_at(section_data, offset)
             .context("Relocation address out of section bounds")?;
-        let instruction = u32::from_le_bytes(word.try_into().unwrap());
         let imm = Self::extract_movx_imm(instruction);
 
         // Thumb function symbols carry the interworking bit (bit 0) in the
@@ -448,6 +446,12 @@ impl Armv8mBinary {
         );
 
         Ok(())
+    }
+
+    /// Reads the little-endian word at `offset`, or `None` if it is out of bounds.
+    fn word_at(data: &[u8], offset: usize) -> Option<u32> {
+        let word = data.get(offset..)?.first_chunk()?;
+        Some(u32::from_le_bytes(*word))
     }
 
     /// Extracts the 16-bit immediate from a Thumb-2 MOVW/MOVT instruction word.
@@ -627,5 +631,21 @@ fn format_kb(bytes: usize) -> String {
         format!("{} B", bytes)
     } else {
         format!("{:.1} KB", bytes as f64 / 1024.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn word_at_reads_only_whole_words() {
+        let data = [0x11, 0x22, 0x33, 0x44, 0x55];
+        assert_eq!(Armv8mBinary::word_at(&data, 0), Some(0x4433_2211));
+        assert_eq!(Armv8mBinary::word_at(&data, 1), Some(0x5544_3322));
+        assert_eq!(Armv8mBinary::word_at(&data, 2), None);
+        assert_eq!(Armv8mBinary::word_at(&data, 5), None);
+        // an offset this far out must not overflow
+        assert_eq!(Armv8mBinary::word_at(&data, usize::MAX), None);
     }
 }
