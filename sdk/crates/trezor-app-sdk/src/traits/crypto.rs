@@ -183,6 +183,10 @@ pub trait CryptoV1: Send + Sync {
 
     /// Verifies a 64-byte `r||s` ECDSA `signature` of `digest` against
     /// `public_key`, given in compressed or uncompressed SEC1 form.
+    ///
+    /// `digest` must be a hash the app computed from the signed data, never a
+    /// value taken from the host: for a digest that is zero modulo the curve
+    /// order, anyone can forge a signature for any key.
     extern "C" fn ecdsa_verify_digest<'a>(
         &self,
         curve: EcdsaCurve,
