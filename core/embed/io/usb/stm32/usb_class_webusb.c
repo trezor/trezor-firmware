@@ -246,9 +246,22 @@ static uint8_t usb_webusb_class_data_out(USBD_HandleTypeDef *dev,
 
   if (ep_num == state->ep_out) {
     wait_random();
+    uint32_t len = USBD_LL_GetRxDataSize(dev, ep_num);
+    if (len == 0) {
+      // A zero-length packet carries no report and nobody will read it,
+      // so arm the endpoint for the next packet right away
+      USBD_LL_PrepareReceive(dev, state->ep_out, state->rx_buffer,
+                             state->max_packet_len);
+      return USBD_OK;
+    }
+    // The reader takes full reports only and rejects a short one, which
+    // stops the wire protocol for good. Pad a short packet with zeros.
+    if (len < state->max_packet_len) {
+      memset(&state->rx_buffer[len], 0, state->max_packet_len - len);
+    }
     // Save the report length to indicate we have read something, but don't
     // schedule next reading until user reads this one
-    state->last_read_len = USBD_LL_GetRxDataSize(dev, ep_num);
+    state->last_read_len = state->max_packet_len;
 #ifdef USE_SUSPEND
     wakeup_flags_set(WAKEUP_FLAG_USB);
 #endif

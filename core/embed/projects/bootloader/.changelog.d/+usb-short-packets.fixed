@@ -1,0 +1,1 @@
+Fixed USB communication stopping after a short or empty packet.
