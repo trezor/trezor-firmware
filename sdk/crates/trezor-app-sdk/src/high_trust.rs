@@ -1,0 +1,120 @@
+//! The high-trust crypto API: key material and randomness, for apps signed
+//! into ring 0 or 1 only. Any other app calling it is killed.
+//!
+//! ```rust,ignore
+//! let node = high_trust::get_private_node(Curve::Secp256k1, &address_n)?;
+//! ```
+
+use crate::app_runtime::get_api_or_die;
+use crate::traits::crypto::Curve;
+use crate::traits::high_trust::{HighTrustCryptoV1Dyn as _, XPRV_RAW_LEN};
+use crate::{Error, IntoAppResult, Result, ResultExt};
+
+/// The node at `address_n` on `curve` with its private key. Only for the
+/// app's own paths.
+pub fn get_private_node(curve: Curve, address_n: &[u32]) -> Result<PrivateNode> {
+    let mut raw = get_api_or_die()
+        .high_trust_crypto
+        .get_private_node(curve, address_n.into())
+        .into_app_result()
+        .c()?;
+    let node = PrivateNode::from_raw(&raw);
+    zeroize(&mut raw);
+    node.ok_or(Error::ServiceError)
+}
+
+/// Fills `buffer` with random bytes.
+pub fn fill_random_buffer(buffer: &mut [u8]) {
+    get_api_or_die()
+        .high_trust_crypto
+        .fill_random_buffer(buffer.into());
+}
+
+/// A derived node with its private key; the chain code and the key are zeroed
+/// on drop.
+pub struct PrivateNode {
+    /// Depth in the derivation tree, 0 for the master node.
+    pub depth: u8,
+    /// Fingerprint of the parent node.
+    pub fingerprint: u32,
+    /// Index within the parent; hardened indices have the top bit set.
+    pub child_num: u32,
+    /// Chain code, needed to derive child keys.
+    pub chain_code: [u8; 32],
+    /// The private key.
+    pub private_key: [u8; 32],
+}
+
+impl PrivateNode {
+    /// A node from Core's raw form, `None` if it isn't one.
+    fn from_raw(raw: &[u8; XPRV_RAW_LEN]) -> Option<Self> {
+        let (&[depth], rest) = raw.split_first_chunk::<1>()?;
+        let (fingerprint, rest) = rest.split_first_chunk::<4>()?;
+        let (child_num, rest) = rest.split_first_chunk::<4>()?;
+        let (chain_code, rest) = rest.split_first_chunk::<32>()?;
+        // as in an xprv, the key is 0x00 and the private key
+        let (&[0], private_key) = rest.split_first_chunk::<1>()? else {
+            return None;
+        };
+        Some(Self {
+            depth,
+            fingerprint: u32::from_be_bytes(*fingerprint),
+            child_num: u32::from_be_bytes(*child_num),
+            chain_code: *chain_code,
+            private_key: private_key.try_into().ok()?,
+        })
+    }
+}
+
+impl Drop for PrivateNode {
+    fn drop(&mut self) {
+        zeroize(&mut self.chain_code);
+        zeroize(&mut self.private_key);
+    }
+}
+
+/// Overwrites `bytes` with zeros in a way the compiler can't optimize away.
+fn zeroize(bytes: &mut [u8]) {
+    for byte in bytes.iter_mut() {
+        // SAFETY: `byte` is a valid, aligned `&mut u8`.
+        unsafe { core::ptr::write_volatile(byte, 0) };
+    }
+    core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn raw() -> [u8; XPRV_RAW_LEN] {
+        let mut raw = [0u8; XPRV_RAW_LEN];
+        raw[0] = 3;
+        raw[1..5].copy_from_slice(&0x0102_0304u32.to_be_bytes());
+        raw[5..9].copy_from_slice(&0x8000_002cu32.to_be_bytes());
+        raw[9..41].fill(0xcc);
+        raw[42..].fill(0xaa);
+        raw
+    }
+
+    #[test]
+    fn private_node_layout() {
+        let node = PrivateNode::from_raw(&raw()).unwrap();
+        assert_eq!(node.depth, 3);
+        assert_eq!(node.fingerprint, 0x0102_0304);
+        assert_eq!(node.child_num, 0x8000_002c);
+        assert_eq!(node.chain_code, [0xcc; 32]);
+        assert_eq!(node.private_key, [0xaa; 32]);
+
+        // not a private key
+        let mut public = raw();
+        public[41] = 0x02;
+        assert!(PrivateNode::from_raw(&public).is_none());
+    }
+
+    #[test]
+    fn zeroize_clears() {
+        let mut bytes = [0xaa; 32];
+        zeroize(&mut bytes);
+        assert_eq!(bytes, [0; 32]);
+    }
+}

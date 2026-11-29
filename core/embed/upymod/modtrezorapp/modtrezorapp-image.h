@@ -277,6 +277,22 @@ static mp_obj_t mod_trezorapp_AppImage_ring(mp_obj_t self) {
 static MP_DEFINE_CONST_FUN_OBJ_1(mod_trezorapp_AppImage_ring_obj,
                                  mod_trezorapp_AppImage_ring);
 
+/// def high_trust(self) -> bool:
+///     """
+///     Whether the application is high-trust: its ring lets it use the
+///     high-trust API (private keys of its paths and the RNG).
+///     """
+static mp_obj_t mod_trezorapp_AppImage_high_trust(mp_obj_t self) {
+  mp_obj_AppImage_t *o = MP_OBJ_TO_PTR(self);
+
+  app_image_info_t info;
+  app_image_get_info_or_raise(o->handle, &info);
+
+  return mp_obj_new_bool(app_ring_is_high_trust(info.ring));
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(mod_trezorapp_AppImage_high_trust_obj,
+                                 mod_trezorapp_AppImage_high_trust);
+
 /// def fingerprint(self) -> bytes:
 ///     """
 ///     Return the hash of the application image header.
@@ -516,6 +532,8 @@ static const mp_rom_map_elem_t mod_trezorapp_AppImage_locals_dict_table[] = {
     {MP_ROM_QSTR(MP_QSTR_vendor),
      MP_ROM_PTR(&mod_trezorapp_AppImage_vendor_obj)},
     {MP_ROM_QSTR(MP_QSTR_ring), MP_ROM_PTR(&mod_trezorapp_AppImage_ring_obj)},
+    {MP_ROM_QSTR(MP_QSTR_high_trust),
+     MP_ROM_PTR(&mod_trezorapp_AppImage_high_trust_obj)},
     {MP_ROM_QSTR(MP_QSTR_fingerprint),
      MP_ROM_PTR(&mod_trezorapp_AppImage_fingerprint_obj)},
     {MP_ROM_QSTR(MP_QSTR_write_chunk),

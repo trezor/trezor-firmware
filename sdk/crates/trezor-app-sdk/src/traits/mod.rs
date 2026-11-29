@@ -2,6 +2,7 @@
 pub mod allocator;
 /// Cryptography: key derivation, signing, hashing and encodings.
 pub mod crypto;
+pub mod high_trust;
 /// Logging to Core's system log.
 pub mod syslog;
 /// The root interface that bundles all the others.

@@ -49,6 +49,16 @@ pub enum TrezorCryptoEnum<'a> {
         /// SLIP-44 coin type.
         slip44: u32,
     },
+    /// Derive the node with its private key, see
+    /// `HighTrustCryptoV1::get_private_node`. Core serves it to high-trust
+    /// apps only.
+    GetPrivateNode {
+        /// A [`Curve`](trezor_app_sdk::traits::crypto::Curve), as its `u8`
+        /// value.
+        curve: u8,
+        /// Derivation path.
+        address_n: Slice<'a, u32>,
+    },
     /// Check the MAC of an address.
     CheckAddressMac {
         /// Derivation path of the address.
@@ -71,6 +81,7 @@ impl<'a> TrezorCryptoEnum<'a> {
             Self::Ed25519Sign { .. } => 2,
             Self::GetAddressMac { .. } => 3,
             Self::CheckAddressMac { .. } => 4,
+            Self::GetPrivateNode { .. } => 5,
         }
     }
 }
@@ -152,11 +163,19 @@ mod tests {
                 .id(),
                 "CheckAddressMac",
             ),
+            (
+                GetPrivateNode {
+                    curve: 0,
+                    address_n: empty_u32.into(),
+                }
+                .id(),
+                "GetPrivateNode",
+            ),
         ];
         let mut seen = std::collections::HashSet::new();
         for (id, name) in variants {
             assert!(seen.insert(id), "duplicate id {} for variant {}", id, name);
         }
-        assert_eq!(variants.len(), 5, "new variant added but test not updated");
+        assert_eq!(variants.len(), 6, "new variant added but test not updated");
     }
 }

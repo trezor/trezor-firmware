@@ -113,6 +113,12 @@ class AppImage:
         Return the privilege ring of the application.
         """
 
+    def high_trust(self) -> bool:
+        """
+        Whether the application is high-trust: its ring lets it use the
+        high-trust API (private keys of its paths and the RNG).
+        """
+
     def fingerprint(self) -> bytes:
         """
         Return the hash of the application image header.

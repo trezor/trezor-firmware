@@ -135,6 +135,16 @@ syscall_handler_limited(uint32_t *args, uint32_t syscall, void *applet_ptr) {
       args[0] = systick_ms();
     } break;
 
+    case SYSCALL_RNG_FILL_BUFFER: {
+      if (applet->privileges.rng_access != sectrue) {
+        applet_exit_fatal(applet, "Invalid syscall", __FILE_NAME__, __LINE__);
+        break;
+      }
+      void *buffer = (void *)args[0];
+      size_t buffer_size = (size_t)args[1];
+      rng_fill_buffer__verified(buffer, buffer_size);
+    } break;
+
     case SYSCALL_SYSEVENTS_POLL: {
       const sysevents_t *awaited = (sysevents_t *)args[0];
       sysevents_t *signalled = (sysevents_t *)args[1];

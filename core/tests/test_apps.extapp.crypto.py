@@ -43,6 +43,19 @@ class FakeMessage:
     data = b""
 
 
+class PrivateNodeMessage:
+    message_id = 5  # get_private_node
+    data = b""
+
+
+class FakeImage:
+    def __init__(self, high_trust):
+        self._high_trust = high_trust
+
+    def high_trust(self):
+        return self._high_trust
+
+
 @unittest.skipUnless(utils.USE_APP_LOADING, "built without app loading")
 class TestCryptoHandle(unittest.TestCase):
     def setUp(self):
@@ -90,6 +103,40 @@ class TestCryptoHandle(unittest.TestCase):
             )
         with self.assertRaises(ValueError):
             await_result(crypto._get_public_node(session, (0, address_n)))
+        with self.assertRaises(ValueError):
+            await_result(crypto._get_private_node(session, (0, address_n)))
+
+    def test_private_node_needs_high_trust(self):
+        session = FakeSession()
+        session.image = FakeImage(False)
+        with self.assertRaises(AssertionError):
+            await_result(crypto.handle(session, PrivateNodeMessage()))
+        self.assertEqual(session.sent, [])
+
+        # a high-trust app gets past the check, to the stubbed deserializer
+        session = FakeSession()
+        session.image = FakeImage(True)
+        await_result(crypto.handle(session, PrivateNodeMessage()))
+        self.assertEqual(session.sent, [(SERVICE_CRYPTO, MSG_ID_ERROR, b"")])
+
+    def test_private_node(self):
+        seed = bip39.seed(" ".join(["all"] * 12), "")
+        session = KeychainSession(seed)
+        address_n = [H_(44), H_(60), H_(0), 0, 0]
+        raw = await_result(crypto._get_private_node(session, (0, address_n)))
+        private_key = Keychain(seed, "secp256k1", [AlwaysMatchingSchema]).derive(
+            address_n
+        )
+        # depth, parent fingerprint, child number, chain code, then as in an xprv
+        self.assertEqual(
+            raw,
+            bytes.fromhex(
+                "05161785b400000000"
+                "31781a3a614d466d80e9bb16b5dd55eec981f4ef79b8ecfa29fb9d5954a76a70"
+                "00"
+            )
+            + private_key.private_key(),
+        )
 
     def test_ecdsa_sign_unsupported_curve(self):
         # guards against `_ECDSA_CURVES` growing without a signer for the curve

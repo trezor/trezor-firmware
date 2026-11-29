@@ -28,6 +28,10 @@ _ECDSA_SIGN_DIGEST = 1
 _ED25519_SIGN = 2
 _GET_ADDRESS_MAC = 3
 _CHECK_ADDRESS_MAC = 4
+_GET_PRIVATE_NODE = 5
+
+# operations for high-trust apps only (`AppImage.high_trust()`)
+_HIGH_TRUST_OPERATIONS = (_GET_PRIVATE_NODE,)
 
 # `CanonicalSig` values in the SDK.
 _CANONICAL_ANY = 0
@@ -47,6 +51,9 @@ async def handle(session: Session, msg: IpcMessage) -> None:
     handler = _HANDLERS.get(msg.message_id)
     if handler is None:
         session.die("Unknown crypto operation")
+    if msg.message_id in _HIGH_TRUST_OPERATIONS and not session.image.high_trust():
+        # the SDK only offers them to high-trust apps
+        session.die("High-trust crypto operation from an app that isn't high-trust")
 
     try:
         obj = trezorcrypto_api.deserialize_crypto_message(data=bytes(msg.data))
@@ -97,6 +104,22 @@ async def _get_public_node(session: Session, obj: Any) -> bytes:
         + node.child_num().to_bytes(4, "big")
         + node.chain_code()
         + node.public_key()
+    )
+
+
+async def _get_private_node(session: Session, obj: Any) -> bytes:
+    # like `_get_public_node`, with 0x00 and the private key as in an xprv
+    curve, address_n = obj
+    _check_path(session, address_n)
+    keychain = await session.keychain(_curve(curve))
+    node = keychain.derive(address_n)
+    return (
+        node.depth().to_bytes(1, "big")
+        + node.fingerprint().to_bytes(4, "big")
+        + node.child_num().to_bytes(4, "big")
+        + node.chain_code()
+        + b"\x00"
+        + node.private_key()
     )
 
 
@@ -169,4 +192,5 @@ _HANDLERS: dict[int, CryptoHandler] = {
     _ED25519_SIGN: _ed25519_sign,
     _GET_ADDRESS_MAC: _get_address_mac,
     _CHECK_ADDRESS_MAC: _check_address_mac,
+    _GET_PRIVATE_NODE: _get_private_node,
 }
