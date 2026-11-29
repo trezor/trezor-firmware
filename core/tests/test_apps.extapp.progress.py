@@ -61,10 +61,13 @@ class TestShow(unittest.TestCase):
             self.show(label, done, total)
             self.assertEqual(len(self.built), built + 1, (label, done, total))
 
-        # A screen covered the bar: the same state is drawn anew.
+        # A screen covered the bar: the same state brings back the same bar,
+        # which puts itself on the screen again.
         ui.CURRENT_LAYOUT = None
         self.show("Finalizing", 1, 8)
-        self.assertEqual(len(self.built), 5)
+        self.assertEqual(len(self.built), 4)
+        self.assertIs(ui.CURRENT_LAYOUT, self.built[-1])
+        self.assertEqual(self.built[-1].reports, [(125, "Finalizing")] * 2)
 
         # An unknown total is motion, and past the total the bar is full.
         self.show("Deriving", 0, 0)
