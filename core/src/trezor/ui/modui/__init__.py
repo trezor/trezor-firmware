@@ -53,11 +53,12 @@ def address(label: str, value: str) -> "Field":
 
 
 def text_source(
-    label: str, total: int, read: "Callable[[int, int], Awaitable[bytes]]"
+    label: str, total: int, read: "Callable[[int, int], Awaitable[tuple[str, int]]]"
 ) -> "Field":
     """Long text read while the person pages: `read(offset, length)` returns
-    its UTF-8 bytes, in order, from the start, each range once. `total` is the
-    text's length in bytes."""
+    whole characters from at most `length` bytes at `offset`, and how many bytes
+    they took; it is called in order, from the start, each range once. `total`
+    is the text's length in bytes."""
     return (TEXT_SOURCE, label, pages.Source(total, read))
 
 
