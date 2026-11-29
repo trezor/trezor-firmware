@@ -161,10 +161,10 @@ mocks_check: ## check validity of mock python headers
 	./core/tools/build_mocks --check
 
 sdk_abi: ## record the app UI ABI (sdk/crates/trezor-app-sdk/abi/ui_v1.json); not part of gen, on purpose
-	cd sdk/crates/trezor-app-sdk && TREZOR_ABI_RECORD=1 cargo test --features test --lib traits::ui::abi
+	cd sdk/crates/trezor-app-sdk && TREZOR_ABI_RECORD=1 cargo test --features test --lib traits::ui::tests_abi
 
 sdk_abi_check: ## check the app UI ABI against the recorded one
-	cd sdk/crates/trezor-app-sdk && cargo test --features test --lib traits::ui::abi
+	cd sdk/crates/trezor-app-sdk && cargo test --features test --lib traits::ui::tests_abi
 	flake8 core/mocks/generated
 
 templates: icons ## rebuild coin lists from definitions in common
