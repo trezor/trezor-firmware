@@ -49,7 +49,8 @@ pub struct Field<'a> {
 /// Core reads in order, from offset 0, in contiguous ranges, and asks for each
 /// range once, so a source may hash what it hands out. It stops when the person
 /// reaches the end of the field or refuses it. The bytes are UTF-8; a range may
-/// end inside a character, and core joins it with the next range.
+/// end inside a character, and the firmware completes it from the next range
+/// before core shows it.
 ///
 /// `read` runs inside the review's own call to core, while that call still
 /// waits for the person's decision, and an app has one call to core in flight
