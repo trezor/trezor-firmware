@@ -116,16 +116,19 @@ def _fields(session: Session, fields: list, first: int) -> "list[Field]":
     return result
 
 
-def _pull(session: Session, field: int) -> "Callable[[int, int], Awaitable[bytes]]":
+def _pull(
+    session: Session, field: int
+) -> "Callable[[int, int], Awaitable[tuple[str, int]]]":
     """How the driver reads the text of the app's `text_source` field at `field`.
 
-    Core sends the range it wants and the app answers with exactly those bytes,
-    or says its source could not produce them and the screen stops. The app's
-    text never leaves its memory in full, and the answer doubles as the wait
-    for core's next request or its decision.
+    Core asks for at most `length` bytes at `offset`, and the app answers with
+    whole characters only, or says its source could not produce them and the
+    screen stops. Returns the text and how many bytes it took, which is where
+    the next read starts. The app's text never leaves its memory in full, and
+    the answer doubles as the wait for core's next request or its decision.
     """
 
-    async def pull(offset: int, length: int) -> bytes:
+    async def pull(offset: int, length: int) -> tuple[str, int]:
         session.send(
             SERVICE_UI,
             MSG_CHUNK,
@@ -142,10 +145,15 @@ def _pull(session: Session, field: int) -> "Callable[[int, int], Awaitable[bytes
             raise ActionCancelled
         if msg.message_id != MSG_CHUNK:
             session.die("Unexpected message while pulling text")
-        if len(msg.data) != length:
+        received = len(msg.data)
+        if not 0 < received <= length:
             session.die("Wrong chunk size while pulling text")
+        try:
+            text = msg.data.decode()
+        except UnicodeError:
+            session.die("Text that is not UTF-8 while pulling text")
         # The app's `ipc_call` is still waiting; core's next message - another
         # request, or the decision - is its answer.
-        return bytes(msg.data)
+        return text, received
 
     return pull

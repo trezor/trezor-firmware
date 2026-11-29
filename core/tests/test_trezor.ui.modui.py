@@ -78,15 +78,22 @@ def run(coro):
 
 
 class FakeSource:
-    """A text source that records every range it is asked for."""
+    """A text source that records every range it is asked for, and answers
+    with whole characters only, as the app's side of the firmware does."""
 
     def __init__(self, data: bytes) -> None:
         self.data = data
         self.reads = []
 
-    async def read(self, offset: int, length: int) -> bytes:
+    async def read(self, offset: int, length: int) -> "tuple[str, int]":
         self.reads.append((offset, length))
-        return self.data[offset : offset + length]
+        chunk = self.data[offset : offset + length]
+        for cut in range(4):
+            try:
+                return chunk[: len(chunk) - cut].decode(), len(chunk) - cut
+            except UnicodeError:
+                pass
+        raise AssertionError("the test text is not UTF-8")
 
 
 def text_source(text: str, label: str = "d"):
@@ -158,20 +165,20 @@ if utils.USE_APP_LOADING:
             read_all(pages.Pager([field]))
             self.assertEqual(source.reads, [(0, 768), (768, 768), (1536, 464)])
 
-        def test_a_character_cut_by_a_chunk_goes_to_the_next_page(self):
-            # "é" is two bytes: the first chunk ends between them.
-            text = "x" * 767 + "é" + "y" * 10
-            field, _ = text_source(text)
+        def test_the_next_read_starts_where_the_last_one_ended(self):
+            # "é" is two bytes: the first chunk stops before it.
+            field, source = text_source("x" * 767 + "é" + "y" * 10)
             chunks = read_all(pages.Pager([field]))
             self.assertEqual(chunks, ["x" * 767, "é" + "y" * 10])
+            self.assertEqual(source.reads, [(0, 768), (767, 12)])
 
-        def test_text_that_is_not_utf8_is_refused(self):
-            # Bad bytes inside the text, and a character cut by its end.
-            for data in (b"ab\xff" + b"c" * 800, "é".encode()[:1]):
-                source = FakeSource(data)
-                field = modui.text_source("d", len(data), source.read)
-                with self.assertRaises(ValueError):
-                    read_all(pages.Pager([field]))
+        def test_a_read_that_makes_no_progress_is_refused(self):
+            async def stuck(offset: int, length: int) -> "tuple[str, int]":
+                return "", 0
+
+            field = modui.text_source("d", 8, stuck)
+            with self.assertRaises(ValueError):
+                read_all(pages.Pager([field]))
 
     class TestReview(unittest.TestCase):
         def setUp(self):

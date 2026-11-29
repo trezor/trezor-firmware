@@ -43,13 +43,14 @@ _DONE_TIMEOUT_MS = const(3200)
 class Source:
     """The text of a `text_source` field, read while the person pages.
 
-    `read(offset, length)` returns its UTF-8 bytes. The pager reads in order,
-    from the start, each range once, so a source may hash what it hands out:
-    the text on the screen is then the text that gets signed.
+    `read(offset, length)` returns whole characters from at most `length` bytes
+    at `offset`, and how many bytes they took. The pager reads in order, from
+    the start, each range once, so a source may hash what it hands out: the
+    text on the screen is then the text that gets signed.
     """
 
     def __init__(
-        self, total: int, read: "Callable[[int, int], Awaitable[bytes]]"
+        self, total: int, read: "Callable[[int, int], Awaitable[tuple[str, int]]]"
     ) -> None:
         self.total = total
         self.read = read
@@ -89,15 +90,14 @@ class Pager:
     one chunk per page.
 
     A chunk is read only when its page is drawn, so a refusal between pages
-    reads nothing more. A chunk may end inside a character: its first bytes are
-    kept and shown with the next chunk.
+    reads nothing more. A chunk holds whole characters only, so it may be a few
+    bytes shorter than asked; the next one starts where it ended.
     """
 
     def __init__(self, fields: "Sequence[Field]") -> None:
         self.fields = fields
         self.index = 0
         self.offset = 0
-        self.carry = b""
 
     async def next(self) -> "tuple[list[PageField], bool]":
         """The next page, and whether it is the last."""
@@ -107,33 +107,16 @@ class Pager:
             self.index += 1
             return [(kind, label, value)], self.index >= len(self.fields)
         assert isinstance(value, Source)
-        offset = self.offset
-        length = min(trezormodui.TEXT_CHUNK_BYTES, value.total - offset)
-        chunk = self.carry + (await value.read(offset, length) if length else b"")
-        self.offset = offset + length
+        length = min(trezormodui.TEXT_CHUNK_BYTES, value.total - self.offset)
+        text, used = await value.read(self.offset, length) if length else ("", 0)
+        if length and not 0 < used <= length:
+            raise ValueError  # a read must make progress, within the length
+        self.offset += used
         end = self.offset >= value.total
-        text, self.carry = _decode(chunk, end)
         if end:
             self.index += 1
             self.offset = 0
         return [(kind, label, text)], self.index >= len(self.fields)
-
-
-def _decode(chunk: bytes, end: bool) -> "tuple[str, bytes]":
-    """The text of `chunk`, and the bytes of a character it cuts off at its end.
-
-    A UTF-8 character is at most four bytes, so at most three can be cut off.
-    At the end of the text nothing may be left over. Anything that is not
-    UTF-8 raises `ValueError`.
-    """
-    if end:
-        return chunk.decode(), b""
-    for cut in range(4):
-        try:
-            return chunk[: len(chunk) - cut].decode(), chunk[len(chunk) - cut :]
-        except UnicodeError:
-            pass
-    raise ValueError("text source is not UTF-8")
 
 
 async def paged(
