@@ -69,14 +69,14 @@ def check(
     `ValueError`.
     """
     if not fields:
-        raise ValueError("a review needs a fact")
+        raise ValueError  # a review needs a fact
     offered = [extra for extra in extras if extra.fields]
     if len(offered) > trezormodui.max_extras(answer):
-        raise ValueError("more extras than the menu has room for")
+        raise ValueError  # more extras than the menu has room for
     if _streamed(fields) > trezormodui.MAX_STREAMED_FIELDS:
-        raise ValueError("too many streamed fields")
+        raise ValueError  # too many streamed fields
     if any(_streamed(extra.fields) for extra in offered):
-        raise ValueError("a streamed field cannot be in an extra")
+        raise ValueError  # a streamed field cannot be in an extra
     return offered
 
 

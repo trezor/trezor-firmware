@@ -165,7 +165,7 @@ class Summary:
         extras."""
         facts = [fact for fact in (self._amount, self._fee) if fact is not None]
         if not facts:
-            raise ValueError("a summary needs an amount or a fee")
+            raise ValueError  # a summary needs an amount or a fee
         extras = [
             extra for extra in (self._account, self._fee_info) if extra is not None
         ]
