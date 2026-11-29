@@ -83,7 +83,7 @@ async def _show(session: Session, request: tuple) -> int:
         elif answer == DETAILS:
             return RESULT_SHOW_DETAILS if await review.details() else RESULT_CONFIRMED
         else:
-            raise ValueError(f"Unknown review answer {answer}")
+            raise ValueError  # unknown review answer
         return RESULT_CONFIRMED
 
     if kind == REQUEST_VERIFY_ADDRESS:
@@ -94,7 +94,7 @@ async def _show(session: Session, request: tuple) -> int:
         (text,) = args
         await modui.done(name, text)
     else:
-        raise ValueError(f"Unknown UI request kind {kind}")
+        raise ValueError  # unknown request kind
     return RESULT_CONFIRMED
 
 
