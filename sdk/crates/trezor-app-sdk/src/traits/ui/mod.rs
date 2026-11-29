@@ -9,7 +9,7 @@
 //! method next to the old one, so apps built against `…V1` keep working.
 
 #[cfg(test)]
-mod abi;
+mod tests_abi;
 mod types;
 
 pub use types::*;
