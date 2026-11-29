@@ -21,8 +21,9 @@ use crate::{IntoAppResult, Result};
 /// Each call describes the bar completely; nothing from an earlier call
 /// carries over. For counted work in steps, [`Progress`] keeps the count.
 ///
-/// A screen the app asks for while the bar is up covers it, and the bar comes
-/// back once the person has answered. `Err(Error::Stopped)` when core asked the
+/// Any screen the app asks for while the bar is up takes its place, and the
+/// bar stays away until the next call: call again, with the same values if
+/// nothing moved, to bring it back. `Err(Error::Stopped)` when core asked the
 /// app to stop, `Err(Error::ServiceError)` when the call could not reach core.
 ///
 /// # Example
