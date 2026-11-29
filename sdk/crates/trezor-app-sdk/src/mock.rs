@@ -18,7 +18,7 @@ use mock_sha3::{
     Sha3_512 as Sha3_512_impl,
 };
 use stabby::boxed::{Box, BoxedSlice};
-use stabby::slice::Slice;
+use stabby::slice::{Slice, SliceMut};
 use stabby::str::Str;
 
 use crate::traits::ApiVariant;
@@ -27,6 +27,7 @@ use crate::traits::crypto::{
     BoxedHasher, CanonicalSig, CryptoError, CryptoV1, CryptoV1Vtable, Curve, EcdsaCurve, Hasher,
     HashingAlgorithm, HmacAlgorithm, XPUB_RAW_LEN,
 };
+use crate::traits::high_trust::{HighTrustCryptoV1, HighTrustCryptoV1Vtable, XPRV_RAW_LEN};
 use crate::traits::syslog::{
     LogCallbackDyn as _, LogCallbackRef, LogLevel, LogRecord, SyslogV1, SyslogV1Vtable,
 };
@@ -233,6 +234,22 @@ impl CryptoV1 for DummyCrypto {
     }
 }
 
+struct DummyHighTrustCrypto;
+
+impl HighTrustCryptoV1 for DummyHighTrustCrypto {
+    extern "C" fn get_private_node<'a>(
+        &self,
+        _curve: Curve,
+        _address_n: Slice<'a, u32>,
+    ) -> ServiceResult<[u8; XPRV_RAW_LEN], CryptoError> {
+        unimplemented!("not exercised by the current test suite")
+    }
+
+    extern "C" fn fill_random_buffer<'a>(&self, _buffer: SliceMut<'a, u8>) {
+        unimplemented!("not exercised by the current test suite")
+    }
+}
+
 struct DummySyslog;
 
 impl LogRecord for DummySyslog {
@@ -294,6 +311,7 @@ static DUMMY_API: TrezorApiV1Struct = TrezorApiV1Struct {
     api: stabby::dynref_static!(DummyApi as TrezorApiV1Vtable),
     allocator: stabby::dynref_static!(DummyAllocator as GlobalAllocatorV1Vtable),
     crypto: stabby::dynref_static!(DummyCrypto as CryptoV1Vtable),
+    high_trust_crypto: stabby::dynref_static!(DummyHighTrustCrypto as HighTrustCryptoV1Vtable),
     syslog: stabby::dynref_static!(DummySyslog as SyslogV1Vtable),
     wire: stabby::dynref_static!(DummyWire as WireV1Vtable),
     ui: stabby::dynref_static!(DummyUi as UiV1Vtable),

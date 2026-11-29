@@ -2,6 +2,7 @@ use stabby::str::Str;
 
 use super::allocator::GlobalAllocatorV1Ref;
 use super::crypto::CryptoV1Ref;
+use super::high_trust::HighTrustCryptoV1Ref;
 use super::syslog::SyslogV1Ref;
 use super::ui::UiV1Ref;
 use super::wire::WireV1Ref;
@@ -44,6 +45,8 @@ pub struct TrezorApiV1Struct {
     pub allocator: GlobalAllocatorV1Ref<'static>,
     /// Cryptography.
     pub crypto: CryptoV1Ref<'static>,
+    /// Cryptography for high-trust apps only: key material and the RNG.
+    pub high_trust_crypto: HighTrustCryptoV1Ref<'static>,
     /// Logging.
     pub syslog: SyslogV1Ref<'static>,
     /// Messaging with the host.

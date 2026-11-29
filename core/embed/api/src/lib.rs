@@ -12,6 +12,7 @@ pub mod allocator;
 mod app_state;
 mod crypto;
 pub mod crypto_ipc;
+mod high_trust;
 pub mod structs;
 mod syslog;
 mod ui;
