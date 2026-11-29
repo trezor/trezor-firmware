@@ -1,6 +1,8 @@
+use stabby::option::Option as StabbyOption;
 use stabby::str::Str;
 use trezor_app_sdk::traits::allocator::GlobalAllocatorV1Vtable;
 use trezor_app_sdk::traits::crypto::CryptoV1Vtable;
+use trezor_app_sdk::traits::high_trust::{TrezorApiHighTrustV1Ref, TrezorApiHighTrustV1Vtable};
 use trezor_app_sdk::traits::syslog::SyslogV1Vtable;
 use trezor_app_sdk::traits::trezor_v1::TrezorApiV1Vtable;
 use trezor_app_sdk::traits::ui::UiV1Vtable;
@@ -9,6 +11,7 @@ use trezor_app_sdk::traits::{TrezorApiV1, TrezorApiV1Struct};
 
 use crate::allocator::AppAllocator;
 use crate::crypto::TrezorCryptoV1Impl;
+use crate::high_trust::TrezorApiHighTrustV1Impl;
 use crate::syslog::TrezorSyslogV1Impl;
 use crate::ui::TrezorUiV1Impl;
 use crate::wire::WireV1Impl;
@@ -52,5 +55,17 @@ impl TrezorApiV1 for TrezorApiV1Impl {
 
     extern "C" fn sleep(&self, timeout_ms: u32) {
         sys::sysevent::yield_sleep(crate::wire::timeout(timeout_ms));
+    }
+
+    extern "C" fn get_high_trust(&self) -> StabbyOption<TrezorApiHighTrustV1Ref<'static>> {
+        // the loader sets the flag from the app's signed ring
+        if crate::app_state::get().high_trust {
+            Some(stabby::dynref_static!(
+                TrezorApiHighTrustV1Impl as TrezorApiHighTrustV1Vtable
+            ))
+        } else {
+            None
+        }
+        .into()
     }
 }

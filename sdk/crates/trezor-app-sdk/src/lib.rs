@@ -7,6 +7,8 @@
 //! - `app`: Enables full app runtime (heap allocation, IPC, UI, crypto, etc.)
 //!          Required for extapps / standalone app binaries. Needs a nightly
 //!          toolchain (`extern_item_impls`, for the [`app`] entry point).
+//! - `high_trust`: Enables the `high_trust` module, the API for apps signed into
+//!                 ring 0 or 1 (implies `app`)
 //! - `debug`: Enables debug logging and richer error context
 //! - `test`: Enables std-based testing utilities
 //! - `nightly`: Enables unstable (nightly-only) language/library features
@@ -43,6 +45,8 @@ pub mod app_runtime;
 #[cfg(feature = "test")]
 pub mod mock;
 
+#[cfg(feature = "high_trust")]
+pub use app_runtime::high_trust;
 // crate-internal path of the private wire module
 #[cfg(feature = "app")]
 use app_runtime::wire;

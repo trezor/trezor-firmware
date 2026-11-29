@@ -244,4 +244,6 @@ typedef struct {
   size_t heap_size;
   /** Size of the app's IPC inbox, in bytes */
   size_t ipc_buffer_size;
+  /** The app is high-trust, see `app_ring_is_high_trust()` */
+  bool high_trust;
 } app_args_t;
