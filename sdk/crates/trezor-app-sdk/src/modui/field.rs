@@ -232,6 +232,10 @@ impl<'a> Field<'a> {
     /// Use it for what makes this decision risky, not for ordinary guidance: a
     /// hint is core's to show, not the app's.
     ///
+    /// Put it before the facts it is about. Each fact is a screen of its own,
+    /// and the last one is where the person confirms, so a warning listed last
+    /// arrives only when the decision is already being made.
+    ///
     /// # Example
     ///
     /// ```no_run
