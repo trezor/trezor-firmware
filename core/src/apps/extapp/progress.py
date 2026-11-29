@@ -1,6 +1,5 @@
 from typing import TYPE_CHECKING
 
-from trezor import ui
 from trezor.ui.layouts.progress import progress
 from trezormodui import MSG_PROGRESS, deserialize_progress_message
 
@@ -26,7 +25,9 @@ def show(session: Session, label: str, done: int, total: int) -> None:
     shows full, and a `total` of 0 shows motion without a fill.
 
     Each state the app sends describes the whole bar; only how it is drawn is
-    kept here, never what it means.
+    kept here, never what it means. Nothing draws the bar but this: a screen
+    that covers it stays until the app sends the next state, as with core's
+    own progress.
     """
     layout = session.progress
     if layout is not None and session.progress_state is not None:
@@ -34,16 +35,12 @@ def show(session: Session, label: str, done: int, total: int) -> None:
         # A bar can move forward and keep its label; anything else is drawn
         # anew. Whether a bar is indeterminate is fixed when it is built, and
         # some models do not redraw a label when the value stays the same.
-        if not (
-            ui.CURRENT_LAYOUT is layout
-            and shown_label == label
-            and shown_total == total
-            and shown_done <= done
-        ):
+        if not (shown_label == label and shown_total == total and shown_done <= done):
             layout = None
     if layout is None:
-        # A new layout is not on the screen yet: its first report puts it there.
         layout = progress(description=label, indeterminate=total == 0)
+    # A report puts the layout on the screen when it is not there: new, or
+    # covered by another screen since. A covered bar comes back as it was.
     done = min(done, total)
     layout.report(done * 1000 // total if total else 0, label)
     session.progress = layout
