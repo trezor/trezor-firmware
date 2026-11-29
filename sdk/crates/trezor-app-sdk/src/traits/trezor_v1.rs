@@ -1,7 +1,9 @@
+use stabby::option::Option as StabbyOption;
 use stabby::str::Str;
 
 use super::allocator::GlobalAllocatorV1Ref;
 use super::crypto::CryptoV1Ref;
+use super::high_trust::TrezorApiHighTrustV1Ref;
 use super::syslog::SyslogV1Ref;
 use super::ui::UiV1Ref;
 use super::wire::WireV1Ref;
@@ -28,6 +30,9 @@ pub trait TrezorApiV1: Send + Sync {
 
     /// Sleeps for `timeout_ms` milliseconds.
     extern "C" fn sleep(&self, timeout_ms: u32);
+
+    /// The high-trust API, if Core trusts this app with it.
+    extern "C" fn get_high_trust(&self) -> StabbyOption<TrezorApiHighTrustV1Ref<'static>>;
 }
 
 /// The stabby vtable of [`TrezorApiV1`].

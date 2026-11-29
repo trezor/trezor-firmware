@@ -32,6 +32,8 @@ pub(crate) struct AppState {
     /// Set once Core asked the app to stop. Sticky, so that an app which maps
     /// the error away still can't carry on.
     pub stop_requested: AtomicBool,
+    /// The loader found the app high-trust; it gets the high-trust API.
+    pub high_trust: bool,
 }
 
 impl Drop for AppState {
@@ -48,13 +50,13 @@ impl Drop for AppState {
 
 impl AppState {
     /// Creates the state of an app whose heap is `heap_size` bytes at
-    /// `heap_base`.
+    /// `heap_base`, high-trust if `high_trust`.
     ///
     /// # Safety
     ///
     /// The heap must be valid, unused memory owned by the app for as long as
     /// the returned state is in use.
-    pub unsafe fn new(heap_base: *mut u8, heap_size: usize) -> Self {
+    pub unsafe fn new(heap_base: *mut u8, heap_size: usize, high_trust: bool) -> Self {
         let mut talc = Talc::new(Manual);
         // SAFETY: guaranteed by the caller
         if unsafe { talc.claim(heap_base, heap_size) }.is_none() {
@@ -64,6 +66,7 @@ impl AppState {
             allocator: Mutex::new(talc),
             inbox: Once::new(),
             stop_requested: AtomicBool::new(false),
+            high_trust,
         }
     }
 }

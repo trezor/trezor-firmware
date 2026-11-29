@@ -63,8 +63,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - uses: $/.github/actions/environment
-      # the API apps build against, plus `debug` for `Error::Context`
-      - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo doc --no-deps --features debug"
+      # the API apps build against, plus `debug` for `Error::Context` and `high_trust`
+      - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo doc --no-deps --features debug,high_trust"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         with:
           name: sdk-docs-html
@@ -84,7 +84,7 @@ jobs:
       - uses: $/.github/actions/environment
       - run: nix-shell --run "cd sdk/crates/trezor-app-tool && cargo test"
       - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo test"
-      - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo test --features test"
+      - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo test --features test,high_trust"
 
   deps_check:
     name: Dependency check (audit, vet)
