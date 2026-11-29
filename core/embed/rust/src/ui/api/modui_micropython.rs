@@ -211,9 +211,13 @@ fn verify_request(kind: u16, m: &Archived<VerifyRequest<'_>>) -> Result<[Obj; 5]
 extern "C" fn new_deserialize_ui_message(n_args: usize, args: *const Obj, kwargs: *mut Map) -> Obj {
     let block = |_args: &[Obj], kwargs: &Map| {
         let obj: Obj = kwargs.get(Qstr::MP_QSTR_data)?;
-        let archived =
-            rkyv::access::<Archived<TrezorUiEnumV1>, Failure>(unsafe { get_buffer(obj) }?)
-                .map_err(|_| Error::ValueError(c"Invalid UI message"))?;
+        // SAFETY: the bytes are only read, and only within this block: every
+        // string is copied into a new object before it returns, and no Python
+        // code runs meanwhile that could change them. `obj` is the caller's
+        // argument, so it stays alive while those copies allocate.
+        let data = unsafe { get_buffer(obj) }?;
+        let archived = rkyv::access::<Archived<TrezorUiEnumV1>, Failure>(data)
+            .map_err(|_| Error::ValueError(c"Invalid UI message"))?;
 
         let fields: &[Obj] = match archived {
             Archived::<TrezorUiEnumV1>::Review(m) => &[
@@ -273,7 +277,12 @@ extern "C" fn new_deserialize_progress_message(
 ) -> Obj {
     let block = |_args: &[Obj], kwargs: &Map| {
         let obj: Obj = kwargs.get(Qstr::MP_QSTR_data)?;
-        let progress = rkyv::access::<Archived<ProgressV1>, Failure>(unsafe { get_buffer(obj) }?)
+        // SAFETY: the bytes are only read, and only within this block: every
+        // string is copied into a new object before it returns, and no Python
+        // code runs meanwhile that could change them. `obj` is the caller's
+        // argument, so it stays alive while those copies allocate.
+        let data = unsafe { get_buffer(obj) }?;
+        let progress = rkyv::access::<Archived<ProgressV1>, Failure>(data)
             .map_err(|_| Error::ValueError(c"Invalid progress message"))?;
         Obj::try_from((
             Obj::try_from(progress.label.as_ref())?,
