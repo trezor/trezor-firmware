@@ -22,7 +22,9 @@ def handle(session: Session, msg: IpcMessage) -> None:
 
 def show(session: Session, label: str, done: int, total: int) -> None:
     """Show `done` of `total` under `label` for the app. Past `total` the bar
-    shows full, and a `total` of 0 shows motion without a fill.
+    shows full. A `total` of 0 shows motion without a fill, and `done` moves
+    it along: each step turns it an eighth, as core's own indeterminate
+    progress does.
 
     Each state the app sends describes the whole bar; only how it is drawn is
     kept here, never what it means. Nothing draws the bar but this: a screen
@@ -41,7 +43,11 @@ def show(session: Session, label: str, done: int, total: int) -> None:
         layout = progress(description=label, indeterminate=total == 0)
     # A report puts the layout on the screen when it is not there: new, or
     # covered by another screen since. A covered bar comes back as it was.
-    done = min(done, total)
-    layout.report(done * 1000 // total if total else 0, label)
+    if total:
+        value = min(done, total) * 1000 // total
+    else:
+        # Where the arc sits, not how much is done: like monero's live refresh.
+        value = done * 125 % 1000
+    layout.report(value, label)
     session.progress = layout
     session.progress_state = (label, done, total)
