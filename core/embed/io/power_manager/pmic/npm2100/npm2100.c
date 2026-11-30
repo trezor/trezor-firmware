@@ -254,12 +254,6 @@ static bool npm2100_initialize(i2c_bus_t* bus) {
   return true;
 }
 
-// Initializes the PMIC driver (see `pmic.h`)
-//
-// Opens the I2C bus, creates the timer used for ADC conversion delays,
-// optionally configures the INT line, latches the restart cause and programs
-// the nPM2100 registers to their default values. All acquired resources are
-// released if any of the steps fails.
 bool pmic_init(void) {
   npm2100_driver_t* drv = &g_npm2100_driver;
 
@@ -328,10 +322,6 @@ cleanup:
   return false;
 }
 
-// Deinitializes the PMIC driver (see `pmic.h`)
-//
-// Disables the INT line, releases the I2C bus and the timer and clears the
-// driver state. Can be safely called on a partially initialized driver.
 void pmic_deinit(void) {
   npm2100_driver_t* drv = &g_npm2100_driver;
 
@@ -347,10 +337,6 @@ void pmic_deinit(void) {
   memset(drv, 0, sizeof(npm2100_driver_t));
 }
 
-// Suspends the driver background operations (see `pmic.h`)
-//
-// Only marks the driver as suspending; the FSM finishes the pending operation
-// and enters the suspended state once it becomes idle.
 bool pmic_suspend(void) {
   npm2100_driver_t* drv = &g_npm2100_driver;
 
@@ -366,10 +352,6 @@ bool pmic_suspend(void) {
   return true;
 }
 
-// Resumes the driver background operations (see `pmic.h`)
-//
-// Clears the suspended state and kicks the FSM so that requests deferred
-// during the suspension are processed.
 bool pmic_resume(void) {
   npm2100_driver_t* drv = &g_npm2100_driver;
 
@@ -386,8 +368,6 @@ bool pmic_resume(void) {
   return true;
 }
 
-// Checks whether the driver background operations are suspended
-// (see `pmic.h`)
 bool pmic_is_suspended(void) {
   npm2100_driver_t* drv = &g_npm2100_driver;
 
@@ -404,10 +384,6 @@ bool pmic_is_suspended(void) {
   return is_suspended;
 }
 
-// Requests entering the ship mode (see `pmic.h`)
-//
-// The request is only scheduled here; the FSM writes the SHIP task register
-// once the driver becomes idle and the device powers off shortly after.
 bool pmic_enter_shipmode(void) {
   npm2100_driver_t* drv = &g_npm2100_driver;
 
@@ -423,10 +399,6 @@ bool pmic_enter_shipmode(void) {
   return true;
 }
 
-// Returns the cause of the last restart (see `pmic.h`)
-//
-// Reports the content of the RESET register latched during the driver
-// initialization, before the register was cleared.
 uint8_t pmic_restart_cause(void) {
   npm2100_driver_t* drv = &g_npm2100_driver;
 
@@ -437,12 +409,6 @@ uint8_t pmic_restart_cause(void) {
   return drv->restart_cause;
 }
 
-// Starts the asynchronous measurement (see `pmic.h`)
-//
-// Schedules sequential conversion of the VBAT, VSYS and die temperature
-// channels; the report is passed to the callback once all channels are read
-// out. Only one measurement can be in progress at a time. Passing a NULL
-// callback detaches the pending report instead of starting a new conversion.
 bool pmic_measure(pmic_report_callback_t callback, void* context) {
   npm2100_driver_t* drv = &g_npm2100_driver;
 
@@ -472,7 +438,7 @@ bool pmic_measure(pmic_report_callback_t callback, void* context) {
 }
 
 // Synchronous measurement context structure
-// (used internally within the `npm2100_measure_sync` function)
+// (used internally within the `pmic_measure_sync` function)
 typedef struct {
   // Set when the measurement is done
   volatile bool done;
@@ -488,10 +454,6 @@ static void npm2100_sync_measure_callback(void* context,
   ctx->done = true;
 }
 
-// Synchronous variant of the `pmic_measure` function (see `pmic.h`)
-//
-// Starts the asynchronous measurement and blocks in WFI until it completes.
-// Intended for testing purposes only.
 bool pmic_measure_sync(pmic_report_t* report) {
   npm2100_sync_measure_t measure = {
       .done = false,

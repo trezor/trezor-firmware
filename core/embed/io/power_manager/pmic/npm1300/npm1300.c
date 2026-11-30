@@ -606,7 +606,7 @@ bool pmic_measure(pmic_report_callback_t callback, void* context) {
 }
 
 // Synchronous measurement context structure
-// (used internally within the `npm1300_measure_sync` function)
+// (used internally within the `pmic_measure_sync` function)
 typedef struct {
   // Set when the measurement is done
   volatile bool done;
