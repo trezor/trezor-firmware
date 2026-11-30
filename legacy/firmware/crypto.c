@@ -27,6 +27,7 @@
 #include "base58.h"
 #include "bip32.h"
 #include "coins.h"
+#include "config.h"
 #include "curves.h"
 #include "hmac.h"
 #include "layout.h"
@@ -815,6 +816,17 @@ bool coin_path_check(const CoinInfo *coin, InputScriptType script_type,
 
   // unknown path
   return false;
+}
+
+bool should_check_coin_path(uint32_t address_n_count,
+                            const uint32_t *address_n) {
+  // Whether a path which fails coin_path_check() has to be rejected. A SLIP-25
+  // path is rejected at every safety check level until the user unlocks it. See
+  // docs/common/safety-checks.md.
+  if (address_n_count > 0 && address_n[0] == PATH_SLIP25_PURPOSE) {
+    return true;
+  }
+  return config_getSafetyCheckLevel() == SafetyCheckLevel_Strict;
 }
 
 bool is_multisig_input_script_type(InputScriptType script_type) {
