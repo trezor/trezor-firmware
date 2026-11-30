@@ -46,6 +46,27 @@ runs:
         } >> "$GITHUB_OUTPUT"
         cat "$GITHUB_OUTPUT"
 
+    # MemBrowse takes the PR's parent from pull_request.base.sha in the event
+    # payload: the base branch tip from when the PR was opened. The build is of
+    # GitHub's test merge with the base tip of this run, so once the base moves,
+    # every base commit in between would be reported as the PR's change.
+    # Patching the payload file only affects steps that read it directly (the
+    # uploads below); ${{ github.event }} is loaded at job start.
+    - name: Point MemBrowse at the base the build contains
+      if: github.event_name == 'pull_request'
+      shell: bash
+      run: |
+        # The checkout is shallow, so read the parents from the commit object
+        parents=$(git cat-file -p HEAD | sed -n 's/^parent //p')
+        if [ "$(wc -l <<< "$parents")" -ne 2 ]; then
+          echo "HEAD is not a merge commit, keeping pull_request.base.sha"
+          exit 0
+        fi
+        base=$(head -n 1 <<< "$parents")
+        jq --arg base "$base" '.pull_request.base.sha = $base' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/membrowse-event.json"
+        echo "pull_request.base.sha: $(jq -r .pull_request.base.sha "$GITHUB_EVENT_PATH") -> $base"
+        mv "$RUNNER_TEMP/membrowse-event.json" "$GITHUB_EVENT_PATH"
+
     - name: MemBrowse firmware
       uses: membrowse/membrowse-action@14677ae592be153b43eb7dbe4f542cf0c7d098ed  # membrowse/membrowse-action@v1.2.18
       with:
