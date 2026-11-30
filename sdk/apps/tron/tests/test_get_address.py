@@ -29,18 +29,11 @@ pytestmark = [pytest.mark.altcoin, pytest.mark.tron, pytest.mark.models("core")]
 
 @parametrize_using_common_fixtures("tron/get_address.json")
 def test_get_address(session: Session, parameters, result):
-    address_n = parse_path(parameters["path"])
-    address = tron.get_address(session, address_n, show_display=True)
-    assert address == result["address"]
-
-
-@parametrize_using_common_fixtures("tron/get_address.json")
-def test_get_address_chunkify_details(session: Session, parameters, result):
     with session.test_ctx as client:
         IF = InputFlowShowAddressQRCode(client)
         client.set_input_flow(IF.get())
         address_n = parse_path(parameters["path"])
-        address = tron.get_address(session, address_n, show_display=True, chunkify=True)
+        address = tron.get_address(session, address_n, show_display=True)
         assert address == result["address"]
 
 
