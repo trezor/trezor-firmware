@@ -146,21 +146,23 @@ pub struct Fields {
 impl Fields {
     /// Reads the list, refusing up front what the screens cannot draw: an
     /// unknown kind, a label where the kind has none or none where it has one,
-    /// and a value of the wrong type. A page that got this far draws every
-    /// fact as given.
+    /// and a label or value that is not a string the screens can hold. A page
+    /// that got this far draws every fact as given.
     pub fn new(obj: Obj) -> Result<Self, Error> {
         let fields = Self {
             items: obj.try_into()?,
         };
+        // A string the screens can hold: what `FieldList::at` converts it to.
+        let drawable = |obj: Obj| StrBuffer::try_from(obj).is_ok();
         for index in 0..fields.items.len() {
             let (kind, label, value) = fields.get(index)?;
             let labelled = !matches!(kind, FieldKind::Note | FieldKind::Warning);
             let label_ok = if labelled {
-                label.is_str()
+                drawable(label)
             } else {
                 label == Obj::const_none()
             };
-            if !label_ok || !value.is_str() {
+            if !label_ok || !drawable(value) {
                 return Err(Error::ValueError(c"malformed field"));
             }
         }
