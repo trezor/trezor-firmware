@@ -69,9 +69,12 @@ class TestShow(unittest.TestCase):
         self.assertIs(ui.CURRENT_LAYOUT, self.built[-1])
         self.assertEqual(self.built[-1].reports, [(125, "Finalizing")] * 2)
 
-        # An unknown total is motion, and past the total the bar is full.
+        # An unknown total is motion, which each step moves along; past the
+        # total the bar is full.
         self.show("Deriving", 0, 0)
+        self.show("Deriving", 1, 0)
         self.assertTrue(self.built[-1].indeterminate)
+        self.assertEqual(self.built[-1].reports, [(0, "Deriving"), (125, "Deriving")])
         self.show("Signing", 9, 4)
         self.assertEqual(self.built[-1].reports, [(1000, "Signing")])
 
