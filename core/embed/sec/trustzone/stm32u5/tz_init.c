@@ -240,16 +240,26 @@ static void tz_enable_tamp_access(void) {
 }
 
 // TAMP is not covered by the TZSC, it has its own privilege configuration.
-// Make the tamper configuration, monotonic counter 1 and all backup registers
-// privileged. Unprivileged code can read the protected backup registers only
-// while `tz_set_tamp_bkpr_unpriv(true)` is in effect.
+// Make the tamper configuration, monotonic counter 1 and the zone 2 backup
+// registers (writes) privileged.
+//
+// The zone 1 backup registers (BKPRWPRIV) are left unprivileged on purpose:
+// TAMP_PRIVCFGR is in the backup domain and survives a system reset, and
+// older firmware loads the BHK into the SAES by reading TAMP_BKP0R-7R from
+// unprivileged code. With BKPRWPRIV set those reads are blocked and the
+// older firmware hangs waiting for the SAES key. The BHK itself stays
+// protected by BHKLOCK, which makes BKP0R-7R read as zero to all software.
+//
+// BKPRWPRIV is cleared explicitly, since a previous firmware may have set it.
 static void tz_configure_tamp_priv(void) {
-  const uint32_t priv = TAMP_PRIVCFGR_TAMPPRIV | TAMP_PRIVCFGR_CNT1PRIV |
+  const uint32_t mask = TAMP_PRIVCFGR_TAMPPRIV | TAMP_PRIVCFGR_CNT1PRIV |
                         TAMP_PRIVCFGR_BKPRWPRIV | TAMP_PRIVCFGR_BKPWPRIV;
+  const uint32_t value =
+      TAMP_PRIVCFGR_TAMPPRIV | TAMP_PRIVCFGR_CNT1PRIV | TAMP_PRIVCFGR_BKPWPRIV;
 
-  SET_BIT(TAMP->PRIVCFGR, priv);
+  MODIFY_REG(TAMP->PRIVCFGR, mask, value);
 
-  ensure(((TAMP->PRIVCFGR & priv) == priv) * sectrue,
+  ensure(((TAMP->PRIVCFGR & mask) == value) * sectrue,
          "TAMP privilege config failed");
 }
 
