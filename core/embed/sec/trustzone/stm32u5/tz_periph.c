@@ -46,17 +46,6 @@ void tz_set_saes_unpriv(bool unpriv) {
       unpriv ? GTZC_TZSC_PERIPH_NPRIV : GTZC_TZSC_PERIPH_PRIV);
 }
 
-void tz_set_tamp_bkpr_unpriv(bool unpriv) {
-  // TAMP is not covered by the TZSC, its privilege is configured in
-  // TAMP_PRIVCFGR. Unprivileged code only needs to read the BHK, which is
-  // in the protected backup registers.
-  if (unpriv) {
-    CLEAR_BIT(TAMP->PRIVCFGR, TAMP_PRIVCFGR_BKPRWPRIV);
-  } else {
-    SET_BIT(TAMP->PRIVCFGR, TAMP_PRIVCFGR_BKPRWPRIV);
-  }
-}
-
 #endif  // !SECMON
 
 #if defined STM32U5A9xx || defined STM32U5G9xx
