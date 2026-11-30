@@ -58,7 +58,7 @@ an `Entry`, modelled on the entry API of `HashMap`: `Occupied`, with the value's
 handles `replace` and `remove`, or `Vacant`, with `insert`. Each handle advances the root to
 the one the change produces, computed from the old root and the proof alone. The entry borrows
 the root until then, so a later proof can only be held against the tree as it is after the
-change: of two changes proven against the same root, the second is refused. Nothing is ever
+change: once a change has moved the root, a proof of the old one is refused. Nothing is ever
 derived from an unverified proof, and an insert is only reachable from a vacant entry.
 
 `Root::get(key, proof)` is the same lookup for reading: it returns the occupied entry without
