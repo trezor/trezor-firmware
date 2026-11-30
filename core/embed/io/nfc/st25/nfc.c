@@ -462,9 +462,10 @@ ts_t nfc_stop_discovery(void) {
   st25_driver_t *drv = &g_st25_driver;
   TSH_CHECK(drv->initialized, TS_ENOINIT);
 
-  if (drv->xfer.state == NFC_XFER_PENDING) {
-    nfc_transceive_finish(TS_ENOSTATE);
-  }
+  // The connection state is only updated while the discovery runs, so it
+  // would claim the card from this discovery is still connected during the
+  // next one.
+  nfc_poll_reset();
 
   // In case the NFC state machine is active, deactivate to idle before
   // registering a new card emulation technology.
@@ -475,6 +476,9 @@ ts_t nfc_stop_discovery(void) {
       rfalNfcWorker();
     } while (rfalNfcGetState() != RFAL_NFC_STATE_IDLE);
   }
+
+  // Drop the exchange, if any.
+  memset(&drv->xfer, 0, sizeof(drv->xfer));
 
 cleanup:
   TSH_RETURN;
