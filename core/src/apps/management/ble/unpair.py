@@ -41,6 +41,8 @@ async def unpair(msg: BleUnpair) -> None:
         await ctx.write(Success(message="Erasing..."))
 
     if msg.all:
+        from storage import cache
+
         from apps.thp.credential_manager import invalidate_cred_auth_key
 
         if ble.is_connected():
@@ -51,6 +53,8 @@ async def unpair(msg: BleUnpair) -> None:
         # Otherwise, the device will not ask for THP confirmation after reconnecting.
         invalidate_cred_auth_key()
         ble.erase_bonds()
+        # Clear cache - close all existing channels and sessions
+        cache.clear_all()
     else:
         if msg.addr == ble.connected_addr():
             utils.notify_send(utils.NOTIFY_UNPAIR)
