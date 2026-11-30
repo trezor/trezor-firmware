@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Protocol
 from trezor import utils
 from trezor.ui.layouts.reset import (  # noqa: F401
     show_share_words,
+    show_success_backup,
     slip39_advanced_prompt_group_threshold,
     slip39_advanced_prompt_number_of_groups,
     slip39_prompt_number_of_shares,
@@ -58,11 +59,15 @@ class ShareInfo:
         index: int | None,
         num_of_shares: int | None = None,
         group_index: int | None = None,
+        share_threshold: int | None = None,
+        group_threshold: int | None = None,
     ) -> None:
         self.words = words
         self.index = index
         self.num_of_shares = num_of_shares
         self.group_index = group_index
+        self.share_threshold = share_threshold
+        self.group_threshold = group_threshold
 
 
 if TYPE_CHECKING:
@@ -73,6 +78,9 @@ if TYPE_CHECKING:
 
         async def backup(self, iter_shares: Iterable[ShareInfo]) -> None:
             """Backup all the provided shares."""
+
+        async def show_success(self) -> None:
+            """Show final layout."""
 
 
 async def _share_words_confirmed(share: ShareInfo) -> bool:
@@ -121,12 +129,6 @@ async def _do_confirm_share_words(
     return True
 
 
-async def show_backup_success() -> None:
-    from trezor.ui.layouts.reset import show_success_backup
-
-    await show_success_backup()
-
-
 # Simple setups: BIP39 or SLIP39 1-of-1
 # ===
 
@@ -142,10 +144,17 @@ async def show_and_confirm_single_share(
 
 
 async def slip39_basic_show_and_confirm_shares(
-    handler: BackupHandler, shares: Sequence[str]
+    handler: BackupHandler,
+    shares: Sequence[str],
+    threshold: int,
 ) -> None:
     return await handler.backup(
-        ShareInfo(words=share.split(" "), index=index, num_of_shares=len(shares))
+        ShareInfo(
+            words=share.split(" "),
+            index=index,
+            num_of_shares=len(shares),
+            share_threshold=threshold,
+        )
         for index, share in enumerate(shares)
     )
 
@@ -153,6 +162,8 @@ async def slip39_basic_show_and_confirm_shares(
 async def slip39_advanced_show_and_confirm_shares(
     handler: BackupHandler,
     shares: Sequence[Sequence[str]],
+    thresholds: Sequence[int],
+    group_threshold: int,
 ) -> None:
     return await handler.backup(
         ShareInfo(
@@ -160,6 +171,8 @@ async def slip39_advanced_show_and_confirm_shares(
             index=share_index,
             num_of_shares=len(group),
             group_index=group_index,
+            share_threshold=thresholds[group_index],
+            group_threshold=group_threshold,
         )
         for group_index, group in enumerate(shares)
         for share_index, share in enumerate(group)
@@ -195,6 +208,9 @@ class _DisplayBackup:
             # make the user confirm words from the share
             if await _share_words_confirmed(share):
                 break  # this share is confirmed, go to next one
+
+    async def show_success(self) -> None:
+        await show_success_backup()
 
 
 async def choose_backup_handler(method: BackupMethod | None) -> BackupHandler:
@@ -279,6 +295,9 @@ if utils.USE_K1N1:
                         await raise_if_not_confirmed(layout, br_name="backup_retry")
                     # wait for a new K1N1 tag
                     continue
+
+        async def show_success(self) -> None:
+            await show_success_backup()
 
     async def _write_share(
         ctx: K1N1Context, description: str, button: str, blob: AnyBytes
