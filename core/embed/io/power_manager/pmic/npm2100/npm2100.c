@@ -67,10 +67,6 @@ typedef struct {
   uint8_t npm_status;
 } npm2100_adc_regs_t;
 
-typedef struct {
-  // TODO: add more events if needed
-} npm2100_event_regs_t;
-
 // NPM2100 PMIC driver state
 typedef struct {
   // Set if the PMIC driver is initialized
@@ -106,8 +102,6 @@ typedef struct {
 
   // ADC register (global buffer used for ADC measurements)
   npm2100_adc_regs_t adc_regs;
-  // Event registers (global buffer used for events readout)
-  npm2100_event_regs_t event_regs;
 
   // Enter ship mode
   bool shipmode_requested;
