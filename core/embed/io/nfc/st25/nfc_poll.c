@@ -31,8 +31,7 @@
 
 typedef struct {
   bool last_state;       // connection state already reported to this task
-  bool connected;        // unreported connect edge
-  bool disconnected;     // unreported disconnect edge
+  bool state_changed;    // unreported change of `last_state`
   bool transceive_done;  // unreported transceive done
 } nfc_fsm_t;
 
@@ -49,13 +48,18 @@ static nfc_fsm_t g_nfc_tls[SYSTASK_MAX_TASKS] = {0};
 static const syshandle_vmt_t g_nfc_handle_vmt;
 
 bool nfc_poll_init(void) {
-  nfc_card_connected = false;
+  nfc_poll_reset();
   return syshandle_register(SYSHANDLE_NFC, &g_nfc_handle_vmt, NULL);
 }
 
 void nfc_poll_deinit(void) {
-  nfc_card_connected = false;
+  nfc_poll_reset();
   syshandle_unregister(SYSHANDLE_NFC);
+}
+
+void nfc_poll_reset(void) {
+  nfc_card_connected = false;
+  memset(g_nfc_tls, 0, sizeof(g_nfc_tls));
 }
 
 bool nfc_get_event(nfc_event_t* event) {
@@ -66,19 +70,10 @@ bool nfc_get_event(nfc_event_t* event) {
     fsm->transceive_done = false;
     *event = NFC_EVENT_TRANSCEIVE_DONE;
     return true;
-  } else if (fsm->connected && fsm->disconnected) {
-    fsm->connected = false;
-    fsm->disconnected = false;
-    fsm->last_state = false;
-  } else if (fsm->connected) {
-    fsm->connected = false;
-    fsm->last_state = true;
-    *event = NFC_EVENT_CONNECTED;
-    return true;
-  } else if (fsm->disconnected) {
-    fsm->disconnected = false;
-    fsm->last_state = false;
-    *event = NFC_EVENT_DISCONNECTED;
+  } else if (fsm->state_changed) {
+    fsm->state_changed = false;
+    fsm->last_state = !fsm->last_state;
+    *event = fsm->last_state ? NFC_EVENT_CONNECTED : NFC_EVENT_DISCONNECTED;
     return true;
   }
   *event = NFC_NO_EVENT;
@@ -145,13 +140,10 @@ static bool on_check_read_ready(void* context, systask_id_t task_id,
   if (transceive_done) {
     fsm->transceive_done = true;
   }
-  if (new_state && !(fsm->last_state)) {
-    fsm->connected = true;
+  if (new_state != fsm->last_state) {
+    fsm->state_changed = true;
   }
-  if (!new_state && fsm->last_state) {
-    fsm->disconnected = true;
-  }
-  return fsm->connected || fsm->disconnected || fsm->transceive_done;
+  return fsm->state_changed || fsm->transceive_done;
 }
 
 static const syshandle_vmt_t g_nfc_handle_vmt = {
