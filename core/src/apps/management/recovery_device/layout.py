@@ -30,11 +30,16 @@ if TYPE_CHECKING:
     RemainingSharesInfo = tuple[set[tuple[str, ...]], list[int], int]
 
     class RecoveryHandler(Protocol):
-        @classmethod
-        async def load(cls, recovery_type: RecoveryType) -> "RecoveryHandler": ...
+        """One handler per recovery run, see `choose_handler`."""
 
+        # (Re)load the recovery state from storage, before each share.
+        async def load(self) -> None: ...
         async def show_state(self, is_retry: bool) -> None: ...
         async def request_mnemonic(self) -> str | None: ...
+
+        # The result, shown after the recovery state is cleared.
+        async def show_check_result(self, result: bool, is_slip39: bool) -> None: ...
+        async def show_recovered(self) -> None: ...
 
 
 async def request_mnemonic(
@@ -229,18 +234,12 @@ def _get_remaining_groups_and_shares() -> "RemainingSharesInfo":
 
 
 class _DisplayHandler:
-    def __init__(
-        self,
-        recovery_type: RecoveryType,
-        word_count: int,
-        backup_type: BackupType | None,
-    ) -> None:
+    def __init__(self, recovery_type: RecoveryType) -> None:
         self.recovery_type = recovery_type
-        self.word_count = word_count
-        self.backup_type = backup_type
+        self.word_count = 0
+        self.backup_type: BackupType | None = None
 
-    @classmethod
-    async def load(cls, recovery_type: RecoveryType) -> "RecoveryHandler":
+    async def load(self) -> None:
         from trezor.wire import ActionCancelled
 
         # `slip39_state is None` indicates that we are (re)starting the first recovery step,
@@ -248,17 +247,15 @@ class _DisplayHandler:
         if (slip39_state := load_slip39_state()) is None:
             # If we are starting recovery, ask for word count first...
             try:
-                word_count = await request_word_count(recovery_type)
+                self.word_count = await request_word_count(self.recovery_type)
             except ActionCancelled:
                 raise RecoveryAborted
             # ...and only then show the starting screen with word count.
             # Backup type will be deduced from the first share.
-            backup_type = None
+            self.backup_type = None
         else:
             # SLIP-39 recovery is ongoing (at least one share was entered).
-            word_count, backup_type = slip39_state
-
-        return cls(recovery_type, word_count, backup_type)
+            self.word_count, self.backup_type = slip39_state
 
     async def show_state(self, is_retry: bool) -> None:
         if is_retry and self.backup_type is not None:
@@ -278,10 +275,20 @@ class _DisplayHandler:
             await exc.show_error()
             return None
 
+    async def show_check_result(self, result: bool, is_slip39: bool) -> None:
+        await show_dry_run_result(result, is_slip39)
+
+    async def show_recovered(self) -> None:
+        from trezor.ui.layouts import show_success
+
+        await show_success("success_recovery", TR.recovery__wallet_recovered)
+
 
 if not utils.USE_K1N1:
 
-    async def choose_handler(method: BackupMethod | None) -> type[RecoveryHandler]:
+    async def choose_handler(
+        recovery_type: RecoveryType, method: BackupMethod | None
+    ) -> RecoveryHandler:
 
         if __debug__:
             from trezor.enums import BackupMethod
@@ -291,13 +298,15 @@ if not utils.USE_K1N1:
 
                 log.warning(__name__, "Unsupported backup method: %s", method)
 
-        return _DisplayHandler
+        return _DisplayHandler(recovery_type)
 
 else:
     if TYPE_CHECKING:
         from .recover import Slip39State
 
-    async def choose_handler(method: BackupMethod | None) -> type[RecoveryHandler]:
+    async def choose_handler(
+        recovery_type: RecoveryType, method: BackupMethod | None
+    ) -> RecoveryHandler:
         from trezor.enums import BackupMethod
 
         if method is None:
@@ -306,7 +315,7 @@ else:
             method = await choose_method(TR.recovery__title, TR.backup__type_have)
 
         if method is BackupMethod.K1N1:
-            return _K1N1Handler
+            return _K1N1Handler(recovery_type)
 
         if method not in (None, BackupMethod.Display):
             from trezor import log
@@ -314,7 +323,7 @@ else:
             if __debug__:
                 log.warning(__name__, "Unsupported backup method: %s", method)
 
-        return _DisplayHandler
+        return _DisplayHandler(recovery_type)
 
     class RetryRead(Exception):
         def __init__(self, msg: str) -> None:
@@ -345,19 +354,13 @@ else:
                 raise RetryRead(TR.k1n1__err_damaged)
 
     class _K1N1Handler:
-        def __init__(
-            self,
-            recovery_type: RecoveryType,
-            slip39_state: Slip39State | None,
-        ) -> None:
-            super().__init__()
+        def __init__(self, recovery_type: RecoveryType) -> None:
             self.recovery_type = recovery_type
             # `slip39_state is None` indicates that we are (re)starting the first recovery step.
-            self.slip39_state = slip39_state
+            self.slip39_state: Slip39State | None = None
 
-        @classmethod
-        async def load(cls, recovery_type: RecoveryType) -> "RecoveryHandler":
-            return cls(recovery_type, load_slip39_state())
+        async def load(self) -> None:
+            self.slip39_state = load_slip39_state()
 
         async def show_state(self, is_retry: bool) -> None:
             if is_retry or self.slip39_state is None:
@@ -405,7 +408,7 @@ else:
                 steps = len(share_words)
                 for prefix_len in range(1, 1 + steps):
                     progress_obj.report((1000 * prefix_len) // steps)
-                    check(backup_type, partial_mnemonic=share_words[:prefix_len])
+                    check(backup_type, share_words[:prefix_len])
 
                 return share
             except WordValidityResult as exc:
@@ -414,3 +417,11 @@ else:
                 return None
             finally:
                 progress_obj.stop()
+
+        async def show_check_result(self, result: bool, is_slip39: bool) -> None:
+            await show_dry_run_result(result, is_slip39)
+
+        async def show_recovered(self) -> None:
+            from trezor.ui.layouts import show_success
+
+            await show_success("success_recovery", TR.recovery__wallet_recovered)
