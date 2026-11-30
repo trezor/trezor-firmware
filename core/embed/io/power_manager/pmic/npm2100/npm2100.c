@@ -70,7 +70,6 @@ typedef struct {
   uint8_t adc_vbat_result;
   uint8_t adc_vsys_result;
   uint8_t adc_temp_result;
-  uint8_t npm_status;
 } npm2100_adc_regs_t;
 
 // NPM2100 PMIC driver state
