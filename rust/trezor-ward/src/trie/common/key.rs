@@ -11,17 +11,21 @@ use super::error::Error;
 /// the array's, and [`ByteArray`] is sealed, so there is nothing to declare and nothing to
 /// get wrong.
 ///
+/// The trie identifies a key by its bytes and by nothing else, which is why the trait asks
+/// for no `Eq`: two keys with the same bytes are one key, whatever else their type holds or
+/// compares, and a key read back from a proof is `from_bytes` of those bytes.
+///
 /// A key that needs an encoding, say a `u32` as its big-endian bytes, is not covered: wrap
 /// the array and encode at construction. Should that become common, `as_bytes` can turn into
 /// `fn to_bytes(&self) -> Self::Bytes`, returning by value. Every array and newtype keeps
-/// working, but the trait then has to require that the encoding is injective and agrees with
-/// `Eq`, and that `from_bytes` is total, since the trie identifies a key by its bytes and the
-/// terminal key of a proof comes from the host. Deferred until a caller needs it.
+/// working, but the trait then has to require that the encoding is injective and that
+/// `from_bytes` is total, since the terminal key of a proof comes from the host. Deferred
+/// until a caller needs it.
 ///
 /// Bits are numbered MSB-first: bit 0 is the top bit of byte 0. The tree routes by these
 /// bits. A branch names the position of its crit bit, encoded in as many bytes as the key's
 /// width needs, so a key may be of any width.
-pub trait Key: Copy + Eq {
+pub trait Key: Copy {
     /// The array the key is.
     type Bytes: ByteArray;
 
@@ -61,7 +65,7 @@ pub(crate) const fn key_bits<K: Key>() -> usize {
 /// format. This is the one place that fixes their encoding: big-endian, in the fewest bytes
 /// that hold every position of the key, one for a key of up to 256 bits, two up to 65536,
 /// and so on.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 pub(crate) struct BitPos<K: Key>(
     /// The number's big-endian bytes, so that `as_bytes` can lend their tail as the encoding.
     /// With a `usize` here it would be returned by value, as `[u8; Self::LEN]`, and a length
@@ -118,7 +122,16 @@ impl<K: Key> TryFrom<&[u8]> for BitPos<K> {
     }
 }
 
-// By hand: a derive would order and print positions only for `K: Ord` and `K: Debug`.
+// By hand: a derive would compare, order and print positions only for `K: PartialEq`,
+// `K: Ord` and `K: Debug`.
+
+impl<K: Key> PartialEq for BitPos<K> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl<K: Key> Eq for BitPos<K> {}
 
 impl<K: Key> PartialOrd for BitPos<K> {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
@@ -257,7 +270,8 @@ mod tests {
 
     #[test]
     fn a_newtype_is_a_key() {
-        #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+        // Neither comparable nor printable: a key needs only its bytes.
+        #[derive(Clone, Copy)]
         struct Wrapped([u8; 2]);
         impl Key for Wrapped {
             type Bytes = [u8; 2];

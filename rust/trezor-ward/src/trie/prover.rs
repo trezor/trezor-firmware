@@ -106,10 +106,10 @@ impl<K: Key, V: Hashable<H>, H: HashFn> Tree<K, V, H> {
         let mut tree = Self::new();
         let mut entries: Vec<(K, V)> = entries.into_iter().collect();
         // Stable sort after a reverse: of equal keys, the last in input order comes first, and
-        // `dedup_by_key` keeps the first of each run.
+        // `dedup_by` keeps the first of each run. Equal means the same bytes, as in the sort.
         entries.reverse();
         entries.sort_by(|a, b| a.0.as_bytes().as_ref().cmp(b.0.as_bytes().as_ref()));
-        entries.dedup_by_key(|entry| entry.0);
+        entries.dedup_by(|a, b| a.0.as_bytes() == b.0.as_bytes());
         tree.len = entries.len();
         if !entries.is_empty() {
             tree.top = Some(Self::build(entries));
@@ -149,7 +149,7 @@ impl<K: Key, V: Hashable<H>, H: HashFn> Tree<K, V, H> {
     /// The value stored under `key`.
     pub fn get(&self, key: &K) -> Option<&V> {
         let (terminal_key, value) = self.top.as_ref()?.descend(key, |_| ());
-        (terminal_key == key).then_some(value)
+        (key.as_bytes() == terminal_key.as_bytes()).then_some(value)
     }
 
     /// Stores `value` under `key`, returning the value it replaces.

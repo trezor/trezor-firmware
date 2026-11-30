@@ -340,7 +340,8 @@ impl<K: Key, H: HashFn> Copy for Leaf<K, H> {}
 
 impl<K: Key, H: HashFn> PartialEq for Leaf<K, H> {
     fn eq(&self, other: &Self) -> bool {
-        self.key == other.key && self.value_digest == other.value_digest
+        // Keys compare by their bytes, as everywhere in the trie.
+        self.key.as_bytes() == other.key.as_bytes() && self.value_digest == other.value_digest
     }
 }
 
