@@ -571,7 +571,7 @@ uint8_t pmic_restart_cause(void) {
   npm1300_driver_t* drv = &g_npm1300_driver;
 
   if (!drv->initialized) {
-    return 0;
+    return 0xFF;
   }
 
   return drv->restart_cause;

@@ -403,7 +403,7 @@ uint8_t pmic_restart_cause(void) {
   npm2100_driver_t* drv = &g_npm2100_driver;
 
   if (!drv->initialized) {
-    return 0;
+    return 0xFF;
   }
 
   return drv->restart_cause;
