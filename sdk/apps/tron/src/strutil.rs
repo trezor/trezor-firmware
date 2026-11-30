@@ -27,17 +27,17 @@ impl uWrite for StringWriter {
 macro_rules! uformat {
     (len:$len:expr, $($tt:tt)*) => {
         {
-            use trezor_app_sdk::unwrap;
             let mut s = heapless::String::<$len>::new();
-            unwrap!(ufmt::uwrite!(&mut s, $($tt)*));
+            let Ok(()) = ufmt::uwrite!(&mut s, $($tt)*) else {
+                panic!("uformat: string too long");
+            };
             s
         }
     };
     ($($tt:tt)*) => {
         {
-            use trezor_app_sdk::unwrap;
             let mut s = $crate::strutil::StringWriter::new();
-            unwrap!(ufmt::uwrite!(&mut s, $($tt)*));
+            let Ok(()) = ufmt::uwrite!(&mut s, $($tt)*);
             s.finalize()
         }
     };
