@@ -95,6 +95,41 @@ def xtask(*args: str) -> None:
     run_external("xtask", *args, "--model", MODEL)
 
 
+# STM32U5 registers (secure aliases) for a backup domain reset.
+_RCC_AHB3ENR = 0x5602_0C94  # bit 2: PWREN
+_PWR_DBPR = 0x5602_0828  # bit 0: DBP, enables writes to the backup domain
+_RCC_BDCR = 0x5602_0CF0  # bit 16: BDRST
+_BACKUP_DOMAIN_RESET = (
+    "init; halt; "
+    f"mmw {_RCC_AHB3ENR:#x} 0x4 0; "
+    f"mmw {_PWR_DBPR:#x} 0x1 0; "
+    f"mmw {_RCC_BDCR:#x} 0x10000 0; "
+    f"mmw {_RCC_BDCR:#x} 0 0x10000; "
+    "reset; exit"
+)
+
+
+def reset_backup_domain() -> None:
+    """Reset the backup domain (TAMP, RTC) and then the device.
+
+    Neither `flash-erase` nor a debugger reset clears the backup domain, only a
+    power cycle does. Without this, firmware 2.8.x booted right after a newer
+    firmware sometimes hangs forever waiting for the SAES to load its
+    DHUK^BHK key (SAES_SR: BUSY=1, KEYVALID=0), before USB comes up.
+    """
+    run_external(
+        "openocd",
+        "-f",
+        "interface/stlink.cfg",
+        "-c",
+        "transport select hla_swd",
+        "-f",
+        "target/stm32u5x.cfg",
+        "-c",
+        _BACKUP_DOMAIN_RESET,
+    )
+
+
 def wait_for_device(
     force_wipe: bool = False, timeout: float = DEVICE_TIMEOUT
 ) -> TrezorTestContext:
@@ -202,6 +237,8 @@ def test_firmware_upgrade() -> None:
         xtask("flash", "firmware", "--combined")
     xtask("reset")
     xtask("reset")
+    # Boot with a clean backup domain, as after a power cycle.
+    reset_backup_domain()
 
     # Set up the device with a seed and a PIN.
     test_ctx = wait_for_device(force_wipe=True)
