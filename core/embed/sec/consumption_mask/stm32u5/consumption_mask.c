@@ -18,6 +18,7 @@
  */
 
 #include <trezor_bsp.h>
+#include <trezor_rtl.h>
 
 #include <sys/rng.h>
 
@@ -31,14 +32,27 @@ uint32_t pwm_data[SAMPLES] = {0};
 static DMA_NodeTypeDef Node1;
 static DMA_QListTypeDef Queue;
 
-void consumption_mask_randomize() {
+// Set at the end of consumption_mask_init(). The emergency rescue clears
+// .bss, so there the mask counts as not running and is not randomized.
+static bool g_initialized = false;
+
+static void fill_random_samples(void) {
   for (int i = 0; i < SAMPLES; i++) {
     pwm_data[i] = rng_get() % TIMER_PERIOD;
   }
 }
 
+void consumption_mask_randomize() {
+  if (!g_initialized) {
+    // The mask is not running, nothing to randomize
+    return;
+  }
+
+  fill_random_samples();
+}
+
 void consumption_mask_init(void) {
-  consumption_mask_randomize();
+  fill_random_samples();
 
   __HAL_RCC_GPIOA_CLK_ENABLE();
   GPIO_InitTypeDef GPIO_InitStructure = {0};
@@ -140,6 +154,8 @@ void consumption_mask_init(void) {
   HAL_TIM_PWM_Start(&TIM2_Handle, TIM_CHANNEL_1);
 
   HAL_DMAEx_List_Start(&dma_handle);
+
+  g_initialized = true;
 }
 
 #endif  // KERNEL_MODE
