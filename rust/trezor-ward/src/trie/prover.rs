@@ -18,6 +18,9 @@ enum Node<K: Key, V, H: HashFn> {
     Leaf {
         key: K,
         value: V,
+        /// The value's digest as it was when the leaf was built: what `digest` commits to,
+        /// and what a proof carries.
+        value_digest: H::Output,
         digest: H::Output,
     },
     Branch {
@@ -30,8 +33,14 @@ enum Node<K: Key, V, H: HashFn> {
 
 impl<K: Key, V: Hashable<H>, H: HashFn> Node<K, V, H> {
     fn leaf(key: K, value: V) -> Box<Self> {
-        let digest = leaf_digest::<K, H>(&key, &value.digest());
-        Box::new(Self::Leaf { key, value, digest })
+        let value_digest = value.digest();
+        let digest = leaf_digest::<K, H>(&key, &value_digest);
+        Box::new(Self::Leaf {
+            key,
+            value,
+            value_digest,
+            digest,
+        })
     }
 
     fn branch(crit_bit: BitPos<K>, children: [Box<Self>; 2]) -> Box<Self> {
@@ -49,16 +58,24 @@ impl<K: Key, V: Hashable<H>, H: HashFn> Node<K, V, H> {
         }
     }
 
-    /// The entry a lookup for `key` ends at, reporting one step per branch passed, root-to-leaf.
-    fn descend<'a>(&'a self, key: &K, mut visit: impl FnMut(Step<K, H>)) -> (&'a K, &'a V) {
+    /// The leaf a lookup for `key` ends at, as a proof names it, and the value stored there,
+    /// reporting one step per branch passed, root-to-leaf.
+    fn descend(&self, key: &K, mut visit: impl FnMut(Step<K, H>)) -> (Leaf<K, H>, &V) {
         let mut node = self;
         loop {
             match node {
                 Self::Leaf {
-                    key: terminal_key,
+                    key,
                     value,
+                    value_digest,
                     ..
-                } => return (terminal_key, value),
+                } => {
+                    let leaf = Leaf {
+                        key: *key,
+                        value_digest: *value_digest,
+                    };
+                    return (leaf, value);
+                }
                 Self::Branch {
                     crit_bit, children, ..
                 } => {
@@ -78,6 +95,9 @@ impl<K: Key, V: Hashable<H>, H: HashFn> Node<K, V, H> {
 type Link<K, V, H> = Option<Box<Node<K, V, H>>>;
 
 /// An authenticated crit-bit tree holding the whole map.
+///
+/// A value's digest is taken once, when the value is stored. The root and every proof carry
+/// that digest, whatever the value's `digest` would say later.
 pub struct Tree<K: Key, V, H: HashFn> {
     top: Link<K, V, H>,
     len: usize,
@@ -148,8 +168,8 @@ impl<K: Key, V: Hashable<H>, H: HashFn> Tree<K, V, H> {
 
     /// The value stored under `key`.
     pub fn get(&self, key: &K) -> Option<&V> {
-        let (terminal_key, value) = self.top.as_ref()?.descend(key, |_| ());
-        (key.as_bytes() == terminal_key.as_bytes()).then_some(value)
+        let (terminal, value) = self.top.as_ref()?.descend(key, |_| ());
+        (key.as_bytes() == terminal.key.as_bytes()).then_some(value)
     }
 
     /// Stores `value` under `key`, returning the value it replaces.
@@ -161,8 +181,8 @@ impl<K: Key, V: Hashable<H>, H: HashFn> Tree<K, V, H> {
         };
         // The first bit on which the key differs from the leaf its lookup ends at: where the
         // new branch goes; `None`: the key is present.
-        let (terminal_key, _) = top.descend(&key, |_| ());
-        let c = crit_bit(&key, terminal_key);
+        let (terminal, _) = top.descend(&key, |_| ());
+        let c = crit_bit(&key, &terminal.key);
         let (top, old) = Self::set_at(*top, key, value, c);
         self.top = Some(top);
         if old.is_none() {
@@ -242,11 +262,7 @@ impl<K: Key, V: Hashable<H>, H: HashFn> Tree<K, V, H> {
             return Proof::empty();
         };
         let mut steps = Vec::new();
-        let (terminal_key, value) = top.descend(key, |step| steps.push(step));
-        let leaf = Leaf {
-            key: *terminal_key,
-            value_digest: value.digest(),
-        };
+        let (leaf, _) = top.descend(key, |step| steps.push(step));
         Proof::build(&leaf, steps.into_iter().rev())
             .expect("a lookup path in a canonical tree is well formed")
     }
@@ -406,5 +422,29 @@ mod tests {
         incremental.set([1], val(b"first"));
         incremental.set([1], val(b"last"));
         assert_eq!(tree.root(), incremental.root());
+    }
+
+    #[test]
+    fn a_values_digest_is_taken_once() {
+        /// A value that counts how often its digest is asked for.
+        struct Counted(std::cell::Cell<u32>);
+
+        impl Hashable<Sha256> for Counted {
+            fn digest(&self) -> [u8; 32] {
+                self.0.set(self.0.get() + 1);
+                Sha256::digest(&[b"counted"])
+            }
+        }
+
+        let mut tree = Tree::<Key1, Counted, Sha256>::new();
+        for key in [[1], [2], [3]] {
+            tree.set(key, Counted(Default::default()));
+        }
+        // Proofs, for a present key and an absent one, and a whole walk ask for none.
+        tree.prove(&[1]);
+        tree.prove(&[4]);
+        assert_eq!(tree.walk().count(), 3);
+        let asked: Vec<_> = tree.iter().map(|(_, value)| value.0.get()).collect();
+        assert_eq!(asked, [1, 1, 1]);
     }
 }
