@@ -25,14 +25,16 @@ use std::{format, fs, vec};
 
 use stabby::IStable;
 use stabby::abi::report::{TyTy, TypeReport};
+use stabby::slice::SliceMut;
 
 use super::{
-    Answer, DoneRequest, ProgressV1, ReviewRequest, SourceRef, TrezorUiEnumV1, TrezorUiResultV1,
-    UiV1Vtable, VerifyRequest, WireField,
+    Answer, DoneRequest, ProgressV1, ReviewRequest, Source, SourceRef, TrezorUiEnumV1,
+    TrezorUiResultV1, UiV1, UiV1Vtable, VerifyRequest, WireField,
 };
 use crate::Result;
 use crate::modui::TextSource;
 use crate::structs::{OptStrSlice, Slice, StrSlice};
+use crate::traits::util::{FastResult, ServiceResult};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/abi/ui_v1.json");
 
@@ -107,6 +109,32 @@ fn tag<T>(value: &T) -> u8 {
     // SAFETY: only called on `#[repr(C, u8)]` enums, whose first byte is the
     // tag, and `value` is a live reference.
     unsafe { *(value as *const T).cast::<u8>() }
+}
+
+/// Every vtable slot's exact signature. stabby's report leaves them out (a slot
+/// shows as `&()`), so a changed argument or return type would pass the layout
+/// check. These impls compile only while each signature matches the trait, so
+/// such a change fails to build until it is written here too, where review sees
+/// it.
+struct Pinned;
+
+impl UiV1 for Pinned {
+    extern "C" fn ui_call_v1<'a>(
+        &self,
+        _request: TrezorUiEnumV1<'a>,
+    ) -> ServiceResult<TrezorUiResultV1> {
+        unreachable!()
+    }
+
+    extern "C" fn progress_v1<'a>(&self, _progress: ProgressV1<'a>) -> ServiceResult<()> {
+        unreachable!()
+    }
+}
+
+impl Source for Pinned {
+    extern "C" fn read<'a>(&self, _offset: u32, _buf: SliceMut<'a, u8>) -> FastResult<(), ()> {
+        unreachable!()
+    }
 }
 
 /// A source that is never read; it only has to exist.
