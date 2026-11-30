@@ -21,7 +21,7 @@ MODEL_SE_TAGS = {
 
 
 def prng_stream(tag: str, length: int, seed: int = 0, offset: int = 0) -> bytes:
-    """An emulated secure element's stream (core/embed/sec/rng/unix/rng_mock.c)."""
+    """An emulated secure element's stream (core/embed/sys/rng/unix/rng_mock.c)."""
     out = b""
     counter = offset
     while len(out) < length:
