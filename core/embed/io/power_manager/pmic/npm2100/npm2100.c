@@ -215,11 +215,8 @@ static bool npm2100_initialize(i2c_bus_t* bus) {
 
       // ADC settings
       {NPM2100_ADC_CONFIG, NPM2100_ADC_CONFIG_AVG_16},
-  // GPIO
-#ifdef NPM2100_USE_INTERRUPT_PIN
-      {NPM2100_GPIO_CONFIG1, NPM2100_GPIO_CONFIG_OUTPUT},
-      {NPM2100_GPIO_USAGE1, NPM2100_GPIO_USAGE_INTHI},
-#endif
+      // GPIO
+      // - not used (e.g. INT pin)
       // TIMER
       // - not used
       // Ship mode and Reset button
@@ -270,26 +267,6 @@ bool pmic_init(void) {
     goto cleanup;
   }
 
-#ifdef NPM2100_USE_INTERRUPT_PIN
-  GPIO_InitTypeDef GPIO_InitStructure = {0};
-
-  // INT pin, active low, external pull-up
-  NPM2100_INT_PIN_CLK_ENA();
-  GPIO_InitStructure.Mode = GPIO_MODE_INPUT;
-  GPIO_InitStructure.Pull = GPIO_NOPULL;
-  GPIO_InitStructure.Speed = GPIO_SPEED_FREQ_LOW;
-  GPIO_InitStructure.Pin = NPM2100_INT_PIN;
-  HAL_GPIO_Init(NPM2100_INT_PORT, &GPIO_InitStructure);
-
-  // Setup interrupt line for the NPM2100
-  EXTI_ConfigTypeDef EXTI_Config = {0};
-  EXTI_Config.GPIOSel = NPM2100_EXTI_INTERRUPT_GPIOSEL;
-  EXTI_Config.Line = NPM2100_EXTI_INTERRUPT_LINE;
-  EXTI_Config.Mode = EXTI_MODE_INTERRUPT;
-  EXTI_Config.Trigger = EXTI_TRIGGER_RISING;
-  HAL_EXTI_SetConfigLine(&drv->exti_handle, &EXTI_Config);
-#endif
-
   if (!npm2100_get_reg(drv->i2c_bus, NPM2100_RESET_RESET,
                        &drv->restart_cause)) {
     goto cleanup;
@@ -303,13 +280,6 @@ bool pmic_init(void) {
     goto cleanup;
   }
 
-#ifdef NPM2100_USE_INTERRUPT_PIN
-  // Enable interrupt line
-  NVIC_SetPriority(NPM2100_EXTI_INTERRUPT_NUM, IRQ_PRI_NORMAL);
-  __HAL_GPIO_EXTI_CLEAR_FLAG(NPM2100_INT_PIN);
-  NVIC_EnableIRQ(NPM2100_EXTI_INTERRUPT_NUM);
-#endif
-
   drv->initialized = true;
 
   return true;
@@ -321,11 +291,6 @@ cleanup:
 
 void pmic_deinit(void) {
   npm2100_driver_t* drv = &g_npm2100_driver;
-
-#ifdef NPM2100_USE_INTERRUPT_PIN
-  NVIC_DisableIRQ(NPM2100_EXTI_INTERRUPT_NUM);
-  HAL_EXTI_ClearConfigLine(&drv->exti_handle);
-#endif
 
   i2c_bus_abort(drv->i2c_bus, &drv->pending_i2c_packet);
   i2c_bus_close(drv->i2c_bus);
@@ -706,33 +671,6 @@ static void npm2100_i2c_callback(void* context, i2c_packet_t* packet) {
 
   npm2100_fsm_continue(drv);
 }
-
-#ifdef NPM2100_USE_INTERRUPT_PIN
-// nPM2100 INT line interrupt handler
-//
-// The INT pin is active low and stays asserted until the nPM2100 event
-// registers are cleared, so the handler only schedules the clearing through
-// the FSM and returns.
-void NPM2100_EXTI_INTERRUPT_HANDLER(void) {
-  IRQ_LOG_ENTER();
-  mpu_mode_t mpu_mode = mpu_reconfig(MPU_MODE_DEFAULT);
-  npm2100_driver_t* drv = &g_npm2100_driver;
-
-  // Clear the EXTI line pending bit
-  __HAL_GPIO_EXTI_CLEAR_FLAG(NPM2100_INT_PIN);
-
-  if (!drv->initialized) {
-    mpu_restore(mpu_mode);
-    IRQ_LOG_EXIT();
-    return;
-  }
-
-  drv->clear_events_requested = true;
-  npm2100_fsm_continue(drv);
-  mpu_restore(mpu_mode);
-  IRQ_LOG_EXIT();
-}
-#endif
 
 // npm2100 driver FSM continuation function that decides what to do next
 //
