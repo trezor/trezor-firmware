@@ -466,14 +466,15 @@ async def backup_slip39_custom(
             encrypted_master_secret, group_threshold, groups, extendable
         )
         if len(groups) == 1:
-            await confirm_action(
-                "warning_shamir_backup",
-                TR.reset__title_shamir_backup,
-                description=TR.reset__create_x_of_y_multi_share_backup_template.format(
-                    groups[0][0], groups[0][1]
-                ),
-                verb=TR.buttons__continue,
-            )
+            if handler.CONFIRM_SCHEME:  # Skipped for K1N1
+                await confirm_action(
+                    "warning_shamir_backup",
+                    TR.reset__title_shamir_backup,
+                    description=TR.reset__create_x_of_y_multi_share_backup_template.format(
+                        groups[0][0], groups[0][1]
+                    ),
+                    verb=TR.buttons__continue,
+                )
             await layout.slip39_basic_show_and_confirm_shares(
                 handler, mnemonics[0], groups[0][0]
             )

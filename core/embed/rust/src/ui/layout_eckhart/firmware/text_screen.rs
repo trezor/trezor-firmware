@@ -34,7 +34,8 @@ pub struct TextScreen<T> {
     action_bar: Option<ActionBar>,
     page_limit: Option<u16>,
     background: Option<ScreenBackground>,
-    image: Option<(Point, Icon)>,
+    image: Option<(Offset, Icon)>,
+    bounds: Rect,
 
     // runtime visibility flags
     show_action_bar: bool,

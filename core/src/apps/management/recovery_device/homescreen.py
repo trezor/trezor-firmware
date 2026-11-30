@@ -120,7 +120,10 @@ async def _continue_recovery_process(method: BackupMethod | None) -> Success:
 
     # run recovery process - may raise RecoveryAborted
     handler = await layout.choose_handler(recovery_type, method)
-    secret, backup_type = await _recover_secret(handler)
+    try:
+        secret, backup_type = await _recover_secret(handler)
+    except layout.PartialCheck as exc:
+        return await _finish_partial_check(handler, exc.backup_type)
 
     # finish recovery
     if recovery_type == RecoveryType.DryRun:
@@ -187,6 +190,24 @@ async def _finish_recovery_dry_run(
 
     if result:
         return Success(message="The seed is valid and matches the one in the device")
+    else:
+        raise wire.ProcessError("The seed does not match the one in the device")
+
+
+async def _finish_partial_check(
+    handler: RecoveryHandler, backup_type: BackupType
+) -> Success:
+    # The secret is unknown, but a share from another backup still fails,
+    # like a full check would.
+    # FIXME: share from another backup does not necessarily fail though?
+    result = _check_slip39_params(backup_type)
+
+    storage_recovery.end_progress()
+
+    await handler.show_check_result(result, is_slip39=True, partial=True)
+
+    if result:
+        return Success(message="Backup partially checked")
     else:
         raise wire.ProcessError("The seed does not match the one in the device")
 
