@@ -1,0 +1,1 @@
+Reject a locked SLIP-25 path even when safety checks are disabled.

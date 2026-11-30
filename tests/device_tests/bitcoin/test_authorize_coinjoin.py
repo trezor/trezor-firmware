@@ -894,6 +894,44 @@ def test_get_address(session: Session):
         )
 
 
+@pytest.mark.parametrize(
+    "request_type",
+    ("get_address_show", "get_address", "sign_message", "get_ownership_proof"),
+)
+@pytest.mark.parametrize("path", ("m/10025h/1h/0h/1h/0/0", "m/10025h/1h/0h/1h/1/0"))
+def test_slip25_locked_with_safety_checks_disabled(
+    session: Session, request_type: str, path: str
+):
+    # A SLIP-25 path is rejected at every safety check level until unlocked.
+    device.apply_settings(
+        session, safety_checks=messages.SafetyCheckLevel.PromptTemporarily
+    )
+
+    address_n = parse_path(path)
+    script_type = messages.InputScriptType.SPENDTAPROOT
+    with (
+        session.test_ctx as client,
+        pytest.raises(TrezorFailure, match="Forbidden key path"),
+    ):
+        client.set_expected_responses([messages.Failure])
+        if request_type == "sign_message":
+            btc.sign_message(
+                session, "Testnet", address_n, "message", script_type=script_type
+            )
+        elif request_type == "get_ownership_proof":
+            btc.get_ownership_proof(
+                session, "Testnet", address_n, script_type=script_type
+            )
+        else:
+            btc.get_address(
+                session,
+                "Testnet",
+                address_n,
+                script_type=script_type,
+                show_display=request_type == "get_address_show",
+            )
+
+
 def test_multisession_authorization(client: Client):
     # Authorize CoinJoin with www.example1.com in session 1.
     session1 = client.get_session()

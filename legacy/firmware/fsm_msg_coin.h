@@ -268,7 +268,7 @@ bool fsm_checkCoinPath(const CoinInfo *coin, InputScriptType script_type,
     return true;
   }
 
-  if (config_getSafetyCheckLevel() == SafetyCheckLevel_Strict &&
+  if (should_check_coin_path(address_n_count, address_n) &&
       !coin_path_check(coin, script_type, address_n_count, address_n,
                        has_multisig, unlock, false)) {
     fsm_sendFailure(FailureType_Failure_DataError, _("Forbidden key path"));

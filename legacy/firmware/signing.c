@@ -1169,7 +1169,7 @@ static bool validate_path(InputScriptType script_type,
     // user went through a warning screen before we sign the input.
     if (!coin_path_check(coin, script_type, address_n_count, address_n,
                          has_multisig, unlocked_schema, true)) {
-      if (config_getSafetyCheckLevel() == SafetyCheckLevel_Strict &&
+      if (should_check_coin_path(address_n_count, address_n) &&
           !coin_path_check(coin, script_type, address_n_count, address_n,
                            has_multisig, unlocked_schema, false)) {
         fsm_sendFailure(FailureType_Failure_DataError, _("Forbidden key path"));
@@ -1203,9 +1203,9 @@ static bool input_validate_path(const TxInputType *txi) {
 
 static bool derive_node(InputScriptType script_type, pb_size_t address_n_count,
                         const uint32_t *address_n, bool has_multisig) {
-  if (!coin_path_check(coin, script_type, address_n_count, address_n,
-                       has_multisig, unlocked_schema, false) &&
-      config_getSafetyCheckLevel() == SafetyCheckLevel_Strict) {
+  if (should_check_coin_path(address_n_count, address_n) &&
+      !coin_path_check(coin, script_type, address_n_count, address_n,
+                       has_multisig, unlocked_schema, false)) {
     fsm_sendFailure(FailureType_Failure_DataError, _("Forbidden key path"));
     signing_abort();
     return false;
