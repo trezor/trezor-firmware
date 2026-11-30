@@ -54,7 +54,8 @@ def begin(session: FakeSession) -> dict[str, int]:
     return firmware.firmware_begin(
         t.cast(Session, session),
         boot_header=b"header",
-        firmware_manifest_region=b"manifest",
+        manifest=b"manifest",
+        manifest_proof=b"\x00" * 4,
         code=CODE,
         nrf_image=NRF,
         nrf_co_path=b"\x00" * 32,
