@@ -215,10 +215,13 @@ static bool npm2100_initialize(i2c_bus_t* bus) {
 
       // ADC settings
       {NPM2100_ADC_CONFIG, NPM2100_ADC_CONFIG_AVG_16},
-      // GPIO
-      // - TODO: if needed (e.g. INT output)
+  // GPIO
+#ifdef NPM2100_USE_INTERRUPT_PIN
+      {NPM2100_GPIO_CONFIG1, NPM2100_GPIO_CONFIG_OUTPUT},
+      {NPM2100_GPIO_USAGE1, NPM2100_GPIO_USAGE_INTHI},
+#endif
       // TIMER
-      // - TODO: probably not used (WATCHDOG TIMER?)
+      // - not used
       // Ship mode and Reset button
       // - reset button must be disabled in BUTTON register before configuring
       // this register
@@ -237,11 +240,6 @@ static bool npm2100_initialize(i2c_bus_t* bus) {
       {NPM2100_INTEN_GPIO_CLR, 0x3F},
       {NPM2100_INTEN_BOOST_CLR, 0xFF},
       {NPM2100_INTEN_LDOSW_CLR, 0x03},
-// Enable interrupts we are interested in
-#ifdef NPM2100_USE_INTERRUPT_PIN
-      {NPM2100_INTEN_SYSTEM_SET, NPM2100_EVENT_SYSTEM_DIETWARN},
-      {NPM2100_REQUESTSET, NPM2100_REQUEST_DIETEMPENA},
-#endif
   };
 
   for (size_t i = 0; i < ARRAY_LENGTH(table); i++) {
@@ -288,7 +286,7 @@ bool pmic_init(void) {
   EXTI_Config.GPIOSel = NPM2100_EXTI_INTERRUPT_GPIOSEL;
   EXTI_Config.Line = NPM2100_EXTI_INTERRUPT_LINE;
   EXTI_Config.Mode = EXTI_MODE_INTERRUPT;
-  EXTI_Config.Trigger = EXTI_TRIGGER_FALLING;
+  EXTI_Config.Trigger = EXTI_TRIGGER_RISING;
   HAL_EXTI_SetConfigLine(&drv->exti_handle, &EXTI_Config);
 #endif
 

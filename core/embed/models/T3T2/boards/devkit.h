@@ -223,7 +223,7 @@
 #define NRF_UART_CTS_CLK_EN __HAL_RCC_GPIOG_CLK_ENABLE
 
 #define NPM2100_I2C_INSTANCE 1
-// TODO: uncomment if connected to STM, currently the INT pin is not connected
+// Uncomment if connected to STM, currently no INT source is selected
 // #define NPM2100_USE_INTERRUPT_PIN
 #ifdef NPM2100_USE_INTERRUPT_PIN
 #define NPM2100_INT_PIN GPIO_PIN_12
