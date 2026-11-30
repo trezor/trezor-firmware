@@ -30,7 +30,7 @@ use crate::{
     uformat,
 };
 use prost::Message;
-use trezor_app_sdk::{Error, Result, ResultExt, WireEncode, unwrap, wire_call};
+use trezor_app_sdk::{Error, Result, ResultExt, WireEncode, wire_call};
 use trezor_app_sdk::{
     crypto,
     crypto::{HasherExt as _, HashingAlgorithm},
@@ -368,12 +368,12 @@ fn process_known_trc20_contract(
     fee_limit: u64,
     trx_value: Option<u64>,
 ) -> Result<bool> {
-    let token_info = token_by_address(&contract.contract_address);
-    if token_info.is_none() || contract.data.len() != (SC_ARGUMENT_BYTES * 2 + SC_FUNC_SIG_BYTES) {
+    let Some((token_decimals, token_symbol)) = token_by_address(&contract.contract_address) else {
+        return Ok(false);
+    };
+    if contract.data.len() != (SC_ARGUMENT_BYTES * 2 + SC_FUNC_SIG_BYTES) {
         return Ok(false);
     }
-
-    let (token_decimals, token_symbol) = unwrap!(token_info);
 
     let (func_sig, rest) = contract.data.split_at(SC_FUNC_SIG_BYTES);
     if func_sig != SC_FUNC_SIG_APPROVE && func_sig != SC_FUNC_SIG_TRANSFER {

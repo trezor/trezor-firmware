@@ -9,9 +9,16 @@ pub const COIN: &str = "Tron";
 pub const CURVE: &str = "secp256k1";
 pub const SLIP44_ID: u32 = 195;
 
-/// [`crypto::get_public_key`] on Tron's curve.
+/// The public key at `address_n` on Tron's curve: compressed, or uncompressed
+/// as Tron's addresses hash it.
 pub(crate) fn get_public_key(address_n: &[u32], compressed: bool) -> Result<Vec<u8>> {
-    crypto::get_public_key(crypto::Curve::Secp256k1, address_n, compressed)
+    let node = crypto::get_public_node(crypto::Curve::Secp256k1, address_n)?;
+    if compressed {
+        return Ok(node.public_key.to_vec());
+    }
+    let uncompressed =
+        crypto::ecdsa_uncompress_pubkey(crypto::EcdsaCurve::Secp256k1, &node.public_key)?;
+    Ok(uncompressed.to_vec())
 }
 
 /// [`crypto::ecdsa_sign_digest`] on Tron's curve.
