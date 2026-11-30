@@ -1,5 +1,5 @@
 """
-This script lists names of markdown files (.md extenstion) present in docs/ directory
+This script lists names of markdown files (.md extension) present in docs/ directory
 which are not referenced in SUMMARY.md file which serves as a firmware docu mainpage.
 
 Running the script:
