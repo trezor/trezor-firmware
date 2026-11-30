@@ -34,14 +34,25 @@
 
 __attribute__((section(".buf"))) uint32_t pwm_data[SAMPLES] = {0};
 
-void consumption_mask_randomize() {
+static bool g_initialized = false;
+
+static void fill_random_samples(void) {
   for (int i = 0; i < SAMPLES; i++) {
     pwm_data[i] = rng_get() % TIMER_PERIOD;
   }
 }
 
+void consumption_mask_randomize() {
+  if (!g_initialized) {
+    // The mask is not running, nothing to randomize
+    return;
+  }
+
+  fill_random_samples();
+}
+
 void consumption_mask_init(void) {
-  consumption_mask_randomize();
+  fill_random_samples();
 
   __HAL_RCC_GPIOC_CLK_ENABLE();
   GPIO_InitTypeDef GPIO_InitStructure = {0};
@@ -107,6 +118,8 @@ void consumption_mask_init(void) {
 
   HAL_TIM_Base_Start(&TIM8_Handle);
   HAL_TIM_PWM_Start(&TIM8_Handle, TIM_CHANNEL_1);
+
+  g_initialized = true;
 }
 
 #endif  // KERNEL_MODE

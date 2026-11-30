@@ -25,6 +25,7 @@
 #include <sys/bootutils.h>
 #include <sys/linker_utils.h>
 #include <sys/mpu.h>
+#include <sys/rng.h>
 #include <sys/stack_utils.h>
 #include <sys/syscall_ipc.h>
 #include <sys/systask.h>
@@ -125,6 +126,12 @@ system_emergency_rescue_phase_2(uint32_t arg1, uint32_t arg2) {
 
   // Reinitialize stack protector guard
   __stack_chk_guard = stack_chk_guard;
+
+  // Clearing .bss reset the RNG driver state, so initialize the RNG again
+  // the same way as the startup code does. If it fails, continue anyway
+  // to be able to show the RSOD.
+  ts_t ignored = rng_init();
+  UNUSED(ignored);
 
   // Now we can safely enable interrupts again
   __enable_fault_irq();
