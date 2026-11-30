@@ -4,7 +4,7 @@
   "models": {
     "T3W1": {
       "bootloader": {
-        "code_sha256": "a1b519c52e38121a4186e2f76ca3ce2e86e21a3e8c973f5dcd0e62ae10882f70",
+        "code_sha256": "f67c3b31e26fa495b9a5bb59cc7e1d7df94e1a13b993a4155a7da98b245b5ea7",
         "file": "bootloader.bin",
         "firmware_type": {
           "bare": 3435973836,
@@ -13,15 +13,15 @@
         },
         "founder_pool": "devel",
         "sigmask": 3,
-        "signed_root": "7a433282fe7c5bb8cf3c4d55301ec39e949087bcf3349d2c9603452b574eb7c0"
+        "signed_root": "4ebfad6665e2805ff1bf165dc8fd37bd365e94d1cdd1fba8d0f1f728f210c3a2"
       },
       "coprocessors": [
         {
           "co_path": [
             "f8b54a8f0711b1c52806bc1deabddfa9634387bc40d3b5d49ac2e5485d0292db",
             "a27267894c87895b9e70e584a4ee0d3da0f905e93fff797a7731fc93c3699d3e",
-            "b6bb95cd30aded12e540c4e1868ef03270a8df4bc81dec3bff8f8f9ee60621e2",
-            "f8ffc3c2f440c3669418adc870afa0cc53d32ceb490c3005c36ed5097fbb9506"
+            "61c7587068d4af67be4e4fcdf197b3da96b68d2de9b8fff6ed580fe0be67d10c",
+            "7da246ad81c93a21cf3fa4446011ab13f603e6348605e787411e62a7699f9daa"
           ],
           "file": "trezor-ble-dev.bin",
           "image_hash": "8da3ce38322729b629d46cfc93573fb18dfb0379f8f42e4579a357640c79d836",
@@ -29,10 +29,10 @@
           "index": 0,
           "kind": "nrf",
           "length": 174768,
-          "model_root": "7a433282fe7c5bb8cf3c4d55301ec39e949087bcf3349d2c9603452b574eb7c0"
+          "model_root": "4ebfad6665e2805ff1bf165dc8fd37bd365e94d1cdd1fba8d0f1f728f210c3a2"
         }
       ],
-      "firmware_root": "d22099a2f8c2a6f4a7ee87435063f3d53da523c4f6385a36757855a8e021b1f5",
+      "firmware_root": "0aa913accd422844c74ce0ca4c6dd434a42261b0a93c384aa5d163aa47cf14b7",
       "format": "TRZL",
       "format_version": 1,
       "model": "T3W1",
@@ -40,41 +40,41 @@
         {
           "file": "universal.bin",
           "firmware_type": 1515870810,
-          "leaf": "09691bc44c72fe35c10d82cccf3e7a4e7ff760ee0ec2c0143fb8e868e76eecd1",
+          "leaf": "f2ae46267678d85d309dad09df79fec5e615e4e17d8a16a7657b9a7dc1a7a73c",
           "proof": [
-            "24323bc11c64255fb3fa2a18ce22495c2b054a7716c44abd2aa8fb4f2b32a83b",
-            "399f3d1839ed45c658fe95c5868293f6468149f8de4035f8cfab874c49f64e8a"
+            "a0e6651f4e37e5537899ec52216a8c5831ffe41d439d696cedc525e2cd2dd9cb",
+            "370dab1c3b6316ff3ea982df3e23f14e63bd5d00b395dc2d3d97c5d0e83761cb"
           ],
           "variant": "universal"
         },
         {
           "file": "btc-only.bin",
           "firmware_type": 2779096485,
-          "leaf": "d0f4f2b58956b6a4462952f2c1cc431a2475d8f8f2ea08c9d4ce8da8f23fb3b2",
+          "leaf": "9ec0d4b14b7710ff7bba055a484a8a5178fdddedfbced2c1e070e61c22b0d951",
           "proof": [
-            "3817b0c2a0cb3a74680914fc3437737663859ef0cdef3f93125924e98de66684",
-            "16cb33c22c760f9deaa2945773f326fcf6549a8940443df35ad306d13c79dc33"
+            "4d92717f9714edb82c575888bfedb56f4358b99ec5481a431c4827ad27e375b4",
+            "3fb3e1df6b6ccebb986d0d300f3e0e8df8031899bc05b5332acbfc0f87d293ea"
           ],
           "variant": "btc-only"
         },
         {
-          "authenticity_manifest": "54525a4433333333000000000000000000000000000000000000000000000000000000000000000000000000020000000100000001000000000400000020000000fc0200b4805a2efadbfbd09710d727672e4729daae79caf9bbcbc5bb600dbd4284d99e02000000000000000000030000200000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "authenticity_manifest": "54525a4433333333000000000000000000000000000000000000000000000000000000000000000000000000020000000100000001000000000400000020000000fc0200730fec0c44d83f899f91d9c8cf996114ddc1f3072e14e0bc71afde28ffa4140902000000000000000000030000200000000000000000000000000000000000000000000000000000000000000000000000000000",
           "file": "custom.bin",
           "firmware_type": 858993459,
-          "leaf": "3817b0c2a0cb3a74680914fc3437737663859ef0cdef3f93125924e98de66684",
+          "leaf": "a0e6651f4e37e5537899ec52216a8c5831ffe41d439d696cedc525e2cd2dd9cb",
           "proof": [
-            "d0f4f2b58956b6a4462952f2c1cc431a2475d8f8f2ea08c9d4ce8da8f23fb3b2",
-            "16cb33c22c760f9deaa2945773f326fcf6549a8940443df35ad306d13c79dc33"
+            "f2ae46267678d85d309dad09df79fec5e615e4e17d8a16a7657b9a7dc1a7a73c",
+            "370dab1c3b6316ff3ea982df3e23f14e63bd5d00b395dc2d3d97c5d0e83761cb"
           ],
           "variant": "custom"
         },
         {
           "file": "prodtest.bin",
           "firmware_type": 1717986918,
-          "leaf": "24323bc11c64255fb3fa2a18ce22495c2b054a7716c44abd2aa8fb4f2b32a83b",
+          "leaf": "4d92717f9714edb82c575888bfedb56f4358b99ec5481a431c4827ad27e375b4",
           "proof": [
-            "09691bc44c72fe35c10d82cccf3e7a4e7ff760ee0ec2c0143fb8e868e76eecd1",
-            "399f3d1839ed45c658fe95c5868293f6468149f8de4035f8cfab874c49f64e8a"
+            "9ec0d4b14b7710ff7bba055a484a8a5178fdddedfbced2c1e070e61c22b0d951",
+            "3fb3e1df6b6ccebb986d0d300f3e0e8df8031899bc05b5332acbfc0f87d293ea"
           ],
           "variant": "prodtest"
         }
