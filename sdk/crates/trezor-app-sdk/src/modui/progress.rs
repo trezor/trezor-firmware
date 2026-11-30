@@ -16,7 +16,7 @@ use crate::{IntoAppResult, Result};
 /// - `done` — how much of it is done, in the app's own unit. Past `total` the
 ///   bar shows full.
 /// - `total` — how much work there is, in the same unit. `0` shows motion
-///   without a fill.
+///   without a fill, which each call with a growing `done` moves along.
 ///
 /// Each call describes the bar completely; nothing from an earlier call
 /// carries over. For counted work in steps, [`Progress`] keeps the count.
