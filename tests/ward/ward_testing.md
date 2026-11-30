@@ -10,12 +10,12 @@ WARD Manager are collected in [WARD adversarial testing](ward_adversarial_testin
 
 | Repository | Branch | Worktree (`$FW`, `$SUITE` below) |
 | --- | --- | --- |
-| trezor-firmware | `petrsusil/ward-draft` | `trezor-firmware/.worktrees/ward-draft` |
-| trezor-suite | `petrsusil/ward-draft` | `trezor-suite-petrsusil/.worktrees/ward-draft` |
+| [trezor/trezor-firmware](https://github.com/trezor/trezor-firmware/tree/petrsusil/ward-draft) | `petrsusil/ward-draft` | `trezor-firmware/.worktrees/ward-draft` |
+| [trezor/trezor-suite](https://github.com/trezor/trezor-suite/tree/petrsusil/ward-draft) | `petrsusil/ward-draft` | `trezor-suite/.worktrees/ward-draft` |
 
 ```sh
 export FW=~/GitHub_authdb/trezor-firmware/.worktrees/ward-draft
-export SUITE=~/GitHub_authdb/trezor-suite-petrsusil/.worktrees/ward-draft
+export SUITE=~/GitHub_authdb/trezor-suite/.worktrees/ward-draft
 ```
 
 Once per checkout:

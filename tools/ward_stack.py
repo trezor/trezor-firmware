@@ -88,8 +88,7 @@ def find_suite() -> Path:
     # a worktree sits in <firmware>/.worktrees/<name>; the Suite checkout is beside <firmware>
     workspace = FIRMWARE.parents[2] if FIRMWARE.parent.name == ".worktrees" else FIRMWARE.parent
     for path in (
-        workspace / "trezor-suite-petrsusil/.worktrees/ward-draft",
-        workspace / "trezor-suite-petrsusil",
+        workspace / "trezor-suite/.worktrees/ward-draft",
         workspace / "trezor-suite",
     ):
         if (path / "packages/wardd/src/relayCli.ts").exists():
