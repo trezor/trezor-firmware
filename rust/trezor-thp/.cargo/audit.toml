@@ -1,0 +1,6 @@
+[advisories]
+ignore = [
+    # Remove after trezor-noise-rust-crypto upgrades to x25519-dalek
+    # version 3 and the dependency is updated.
+    "RUSTSEC-2026-0620",
+]
