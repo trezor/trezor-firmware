@@ -91,8 +91,9 @@ impl<K: Key, H: HashFn> TryFrom<&[u8]> for Leaf<K, H> {
 /// The record of one lookup: the leaf it ended at and the path it took, leaf-to-root.
 ///
 /// `B` is the storage of the bytes: `&[u8]` borrowed from a message on the verifier side,
-/// `Vec<u8>` as produced by the prover. [`parse`](Self::parse) is the only way to obtain a
-/// proof from untrusted bytes.
+/// `Vec<u8>` as produced by the prover. It has to return the same bytes every time it is
+/// read, since they are checked only once: [`parse`](Self::parse) is the only way to obtain
+/// a proof from untrusted bytes.
 pub struct Proof<B, K, H> {
     bytes: B,
     /// No `K` or `H` is stored, but they fix the layout the bytes were parsed for.
