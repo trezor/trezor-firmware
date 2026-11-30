@@ -1,5 +1,7 @@
 #![no_std]
 #![cfg_attr(not(target_os = "none"), feature(thread_local))]
+// Every app API function crosses the app ABI boundary
+#![deny(improper_ctypes_definitions)]
 
 use rtl::fatal_error;
 use trezor_app_sdk::traits::{ApiGetter, ApiVariant};

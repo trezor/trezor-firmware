@@ -198,10 +198,10 @@ impl CryptoV1 for DummyCrypto {
         unimplemented!("not exercised by the current test suite")
     }
 
-    extern "C" fn ecdsa_uncompress_pubkey(
+    extern "C" fn ecdsa_uncompress_pubkey<'a>(
         &self,
         _curve: EcdsaCurve,
-        _public_key: [u8; 33],
+        _public_key: &'a [u8; 33],
     ) -> FastResult<[u8; 65], CryptoError> {
         unimplemented!("not exercised by the current test suite")
     }

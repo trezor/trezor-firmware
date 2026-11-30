@@ -290,12 +290,12 @@ impl CryptoV1 for TrezorCryptoV1Impl {
         .into()
     }
 
-    extern "C" fn ecdsa_uncompress_pubkey(
+    extern "C" fn ecdsa_uncompress_pubkey<'a>(
         &self,
         curve: EcdsaCurve,
-        public_key: [u8; 33],
+        public_key: &'a [u8; 33],
     ) -> FastResult<[u8; 65], CryptoError> {
-        crypto::ecdsa::uncompress_pubkey(ecdsa_curve(curve), &public_key)
+        crypto::ecdsa::uncompress_pubkey(ecdsa_curve(curve), public_key)
             .map_err(|_| CryptoError::InvalidPublicKey)
             .into()
     }

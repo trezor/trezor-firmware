@@ -214,7 +214,7 @@ pub fn ecdsa_recover_pubkey(curve: EcdsaCurve, signature: &[u8], digest: &[u8]) 
 /// [`PublicNode::public_key`], into its 65-byte `0x04`-prefixed form.
 pub fn ecdsa_uncompress_pubkey(curve: EcdsaCurve, public_key: &[u8; 33]) -> Result<[u8; 65]> {
     get_crypto_or_die()
-        .ecdsa_uncompress_pubkey(curve, *public_key)
+        .ecdsa_uncompress_pubkey(curve, public_key)
         .into_app_result()
         .c()
 }

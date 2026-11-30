@@ -197,10 +197,10 @@ pub trait CryptoV1: Send + Sync {
 
     /// Uncompresses a 33-byte compressed ECDSA `public_key` into its 65-byte
     /// `0x04`-prefixed form.
-    extern "C" fn ecdsa_uncompress_pubkey(
+    extern "C" fn ecdsa_uncompress_pubkey<'a>(
         &self,
         curve: EcdsaCurve,
-        public_key: [u8; 33],
+        public_key: &'a [u8; 33],
     ) -> FastResult<[u8; 65], CryptoError>;
 
     /// Verifies a 64-byte Ed25519 `signature` of `message` against the
