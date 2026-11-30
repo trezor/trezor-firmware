@@ -265,10 +265,9 @@ class FontConfig:
     notes: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
-        # TOML values are either a list of rows or a table with `bitmap` and metrics
         raw_bitmaps: dict[str, Any] = self.bitmaps
         self.bitmaps = {
-            c: Bitmap(b) if isinstance(b, list) else Bitmap(**b)
+            c: Bitmap(**b)
             for c, b in raw_bitmaps.items()
         }
         if self.font_idx is None and self.font_idx_upper is None:

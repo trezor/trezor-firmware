@@ -116,9 +116,11 @@ notes = [
     "narrower hand-drawn bitmaps of \"_\", \"M\", \"W\", \"m\" and \"w\"",
 ]
 
-[caesar.bitmaps]
-"_" = ["#######"]
-M = [
+[caesar.bitmaps."_"]
+bitmap = ["#######"]
+
+[caesar.bitmaps."M"]
+bitmap = [
     "#...#",
     "##.##",
     "#.#.#",
@@ -127,7 +129,9 @@ M = [
     "#...#",
     "#...#",
 ]
-W = [
+
+[caesar.bitmaps."W"]
+bitmap = [
     "#...#",
     "#...#",
     "#.#.#",
@@ -136,14 +140,18 @@ W = [
     "#.#.#",
     ".#.#.",
 ]
-m = [
+
+[caesar.bitmaps."m"]
+bitmap = [
     "##.#.",
     "#.#.#",
     "#.#.#",
     "#...#",
     "#...#",
 ]
-w = [
+
+[caesar.bitmaps."w"]
+bitmap = [
     "#...#",
     "#...#",
     "#.#.#",
