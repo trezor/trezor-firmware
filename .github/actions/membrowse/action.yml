@@ -46,15 +46,19 @@ runs:
         } >> "$GITHUB_OUTPUT"
         cat "$GITHUB_OUTPUT"
 
-    # MemBrowse takes the PR's parent from pull_request.base.sha in the event
-    # payload: the base branch tip from when the PR was opened. The build is of
-    # GitHub's test merge with the base tip of this run, so once the base moves,
-    # every base commit in between would be reported as the PR's change.
-    # Patching the payload file only affects steps that read it directly (the
-    # uploads below); ${{ github.event }} is loaded at job start.
-    - name: Point MemBrowse at the base the build contains
+    # MemBrowse compares a PR report with pull_request.base.sha: the base branch
+    # tip from when the PR was opened. The build is of GitHub's test merge with
+    # the base tip of this run, so once the base moves, every base commit in
+    # between would be reported as the PR's change. The right base is the merge
+    # commit's first parent. membrowse-action has no input for it and the runner
+    # rewrites the event payload before every step, so the CLI is called
+    # directly with --base-sha.
+    - name: Resolve PR base
+      id: base
       if: github.event_name == 'pull_request'
       shell: bash
+      env:
+        EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       run: |
         # The checkout is shallow, so read the parents from the commit object
         parents=$(git cat-file -p HEAD | sed -n 's/^parent //p')
@@ -63,51 +67,71 @@ runs:
           exit 0
         fi
         base=$(head -n 1 <<< "$parents")
-        jq --arg base "$base" '.pull_request.base.sha = $base' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/membrowse-event.json"
-        echo "pull_request.base.sha: $(jq -r .pull_request.base.sha "$GITHUB_EVENT_PATH") -> $base"
-        mv "$RUNNER_TEMP/membrowse-event.json" "$GITHUB_EVENT_PATH"
+        echo "MemBrowse base: $base (pull_request.base.sha: $EVENT_BASE_SHA)"
+        echo "sha=$base" >> "$GITHUB_OUTPUT"
 
-    - name: MemBrowse firmware
-      uses: membrowse/membrowse-action@14677ae592be153b43eb7dbe4f542cf0c7d098ed  # membrowse/membrowse-action@v1.2.18
-      with:
-        target_name: ${{ inputs.model }}-firmware${{ steps.cfg.outputs.suffix }}
-        elf: ${{ steps.cfg.outputs.artifacts }}/firmware.elf
-        ld: ${{ steps.cfg.outputs.layout_ld }} ${{ steps.cfg.outputs.linker_dir }}/firmware.ld
-        map_file: ${{ steps.cfg.outputs.artifacts }}/firmware.map
+    - name: Install MemBrowse
+      id: install
+      shell: bash
+      run: |
+        # The package membrowse/membrowse-action@v1.2.18 installs and runs
+        venv=$RUNNER_TEMP/membrowse-venv
+        python3 -m venv "$venv"
+        "$venv/bin/pip" install --quiet "membrowse @ git+https://github.com/membrowse/membrowse-action@14677ae592be153b43eb7dbe4f542cf0c7d098ed"
+        echo "python=$venv/bin/python" >> "$GITHUB_OUTPUT"
+
+    - name: MemBrowse upload
+      shell: bash
+      env:
+        PYTHON: ${{ steps.install.outputs.python }}
+        MODEL: ${{ inputs.model }}
+        API_KEY: ${{ inputs.api-key }}
+        BASE_SHA: ${{ steps.base.outputs.sha }}
+        ARTIFACTS: ${{ steps.cfg.outputs.artifacts }}
+        LINKER_DIR: ${{ steps.cfg.outputs.linker_dir }}
+        LAYOUT_LD: ${{ steps.cfg.outputs.layout_ld }}
+        MEMORY_LD: ${{ steps.cfg.outputs.memory_ld }}
+        SUFFIX: ${{ steps.cfg.outputs.suffix }}
+        HAS_KERNEL: ${{ steps.cfg.outputs.has_kernel }}
+        HAS_SECMON: ${{ steps.cfg.outputs.has_secmon }}
+        HAS_BOOTLOADER: ${{ steps.cfg.outputs.has_bootloader }}
+        # Lets the CLI read first-parent ancestry through the REST API, as in membrowse-action
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        base_args=()
+        if [ -n "$BASE_SHA" ]; then
+          base_args=(--base-sha "$BASE_SHA")
+        fi
+
+        # report <target> <project> <memory layout .ld> [extra args]
+        report() {
+          local target=$1 project=$2 layout=$3
+          shift 3
+          echo "::group::$target"
+          local status=0
+          "$PYTHON" -m membrowse report \
+            "$ARTIFACTS/$project.elf" "$layout $LINKER_DIR/$project.ld" \
+            --map-file "$ARTIFACTS/$project.map" \
+            --exclude-alignment \
+            --upload --github \
+            --target-name "$target" \
+            --api-key "$API_KEY" \
+            "${base_args[@]}" "$@" || status=$?
+          echo "::endgroup::"
+          return "$status"
+        }
+
+        # Upload every target even if one fails
+        failed=0
         # The MicroPython heap takes all RAM left in its region; its usage is only known at runtime
-        skip_sections: .heap
-        exclude_alignment: true
-        api_key: ${{ inputs.api-key }}
-
-    - name: MemBrowse kernel
-      if: steps.cfg.outputs.has_kernel == 'true'
-      uses: membrowse/membrowse-action@14677ae592be153b43eb7dbe4f542cf0c7d098ed  # membrowse/membrowse-action@v1.2.18
-      with:
-        target_name: ${{ inputs.model }}-kernel
-        elf: ${{ steps.cfg.outputs.artifacts }}/kernel.elf
-        ld: ${{ steps.cfg.outputs.layout_ld }} ${{ steps.cfg.outputs.linker_dir }}/kernel.ld
-        map_file: ${{ steps.cfg.outputs.artifacts }}/kernel.map
-        exclude_alignment: true
-        api_key: ${{ inputs.api-key }}
-
-    - name: MemBrowse secmon
-      if: steps.cfg.outputs.has_secmon == 'true'
-      uses: membrowse/membrowse-action@14677ae592be153b43eb7dbe4f542cf0c7d098ed  # membrowse/membrowse-action@v1.2.18
-      with:
-        target_name: ${{ inputs.model }}-secmon
-        elf: ${{ steps.cfg.outputs.artifacts }}/secmon.elf
-        ld: ${{ steps.cfg.outputs.layout_ld }} ${{ steps.cfg.outputs.linker_dir }}/secmon.ld
-        map_file: ${{ steps.cfg.outputs.artifacts }}/secmon.map
-        exclude_alignment: true
-        api_key: ${{ inputs.api-key }}
-
-    - name: MemBrowse bootloader
-      if: steps.cfg.outputs.has_bootloader == 'true'
-      uses: membrowse/membrowse-action@14677ae592be153b43eb7dbe4f542cf0c7d098ed  # membrowse/membrowse-action@v1.2.18
-      with:
-        target_name: ${{ inputs.model }}-bootloader
-        elf: ${{ steps.cfg.outputs.artifacts }}/bootloader.elf
-        ld: ${{ steps.cfg.outputs.memory_ld }} ${{ steps.cfg.outputs.linker_dir }}/bootloader.ld
-        map_file: ${{ steps.cfg.outputs.artifacts }}/bootloader.map
-        exclude_alignment: true
-        api_key: ${{ inputs.api-key }}
+        report "$MODEL-firmware$SUFFIX" firmware "$LAYOUT_LD" --skip-section .heap || failed=1
+        if [ "$HAS_KERNEL" = true ]; then
+          report "$MODEL-kernel" kernel "$LAYOUT_LD" || failed=1
+        fi
+        if [ "$HAS_SECMON" = true ]; then
+          report "$MODEL-secmon" secmon "$LAYOUT_LD" || failed=1
+        fi
+        if [ "$HAS_BOOTLOADER" = true ]; then
+          report "$MODEL-bootloader" bootloader "$MEMORY_LD" || failed=1
+        fi
+        exit "$failed"
