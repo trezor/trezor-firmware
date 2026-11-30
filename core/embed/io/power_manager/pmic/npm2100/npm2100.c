@@ -43,6 +43,12 @@
 // Delay inserted between the ADC trigger and the readout [ms]
 #define NPM2100_ADC_READOUT_DELAY 5
 
+// Minimum temperature that counts as valid data
+#define NPM2100_DIE_TEMP_VALID_MIN (-20.0f)
+
+// Minimum temperature that counts as valid data
+#define NPM2100_DIE_TEMP_VALID_MAX (105.0f)
+
 // NPM2100 FSM states
 typedef enum {
   NPM2100_STATE_IDLE = 0,
@@ -481,11 +487,13 @@ static void npm2100_calculate_report(npm2100_driver_t* drv,
   report->vbat = NPM2100_ADC_VBAT_V(r->adc_vbat_result);
   report->battery_disconnected = false;
 
-  // NTC is diconnected.
-  report->ntc_disconnected = true;
-
   // Calculate the die temperature from the die ADC reading.
   report->die_temp = NPM2100_ADC_DIETEMP_C(r->adc_temp_result);
+  report->ntc_temp = report->die_temp;
+
+  // if the temperature is out of valid range, flag the NTC as disconnected
+  report->ntc_disconnected = (report->ntc_temp < NPM2100_DIE_TEMP_VALID_MIN ||
+                              report->ntc_temp > NPM2100_DIE_TEMP_VALID_MAX);
 
   // Calculate the system voltage (VSYS) from the ADC value.
   report->vsys = NPM2100_ADC_VOUT_V(r->adc_vsys_result);
