@@ -62,6 +62,7 @@ from .input_flows_helpers import (
     EthereumFlow,
     PinFlow,
     RecoveryFlow,
+    k1n1_backup_done,
     k1n1_backup_intro,
     k1n1_write_share,
     read_caesar_menu_item,
@@ -2034,11 +2035,8 @@ class InputFlowBip39Backup(InputFlowBase):
             self.mnemonic = yield from get_mnemonic(self.debug)
         elif self.method is messages.BackupMethod.K1N1:
             yield from k1n1_backup_intro(self.debug)
-            self.mnemonic = yield from k1n1_write_share(self.debug)
-            br = yield
-            assert br.name == "success_backup"
-            assert br.code == B.Success
-            self.debug.press_yes()
+            self.mnemonic = yield from k1n1_write_share(self.debug, card_ready=False)
+            yield from k1n1_backup_done(self.debug, 1)
         else:
             raise RuntimeError
 
@@ -2106,12 +2104,8 @@ class InputFlowBip39ResetBackup(InputFlowBase):
             yield from click_through(self.debug, screens=3, code=B.ResetDevice)
             # 4. Backup using K1N1
             yield from k1n1_backup_intro(self.debug)
-            self.mnemonic = yield from k1n1_write_share(self.debug)
-            # 5. Success
-            br = yield
-            assert br.name == "success_backup"
-            assert br.code == B.Success
-            self.debug.press_yes()
+            self.mnemonic = yield from k1n1_write_share(self.debug, card_ready=False)
+            yield from k1n1_backup_done(self.debug, 1)
         else:
             raise RuntimeError
 
@@ -2223,9 +2217,14 @@ def load_N_shares(
         elif method is messages.BackupMethod.K1N1:
             if not mnemonics:
                 yield from k1n1_backup_intro(debug)
-            mnemonics.append((yield from k1n1_write_share(debug)))
+            last = len(mnemonics) == n - 1
+            mnemonics.append((yield from k1n1_write_share(debug, card_ready=not last)))
         else:
             raise RuntimeError
+
+    if method is messages.BackupMethod.K1N1:
+        yield from k1n1_backup_done(debug, n)
+        return mnemonics
 
     yield from swipe_if_necessary(debug, B.Success, "success_backup")
     debug.press_yes()
@@ -2243,6 +2242,9 @@ def load_N_groups(
     if debug.layout_type is LayoutType.Eckhart:
         expected_br_name = "success_recovery"
 
+    # a single group is backed up like a basic backup
+    single_group = len(groups) == 1
+
     for _member_threshold, member_count in groups:
         group_mnemonics: list[str] = []
         for _share in range(member_count):
@@ -2259,10 +2261,17 @@ def load_N_groups(
             elif method is messages.BackupMethod.K1N1:
                 if not mnemonics and not group_mnemonics:
                     yield from k1n1_backup_intro(debug)
-                group_mnemonics.append((yield from k1n1_write_share(debug)))
+                last = single_group and len(group_mnemonics) == member_count - 1
+                group_mnemonics.append(
+                    (yield from k1n1_write_share(debug, card_ready=not last))
+                )
             else:
                 raise RuntimeError
         mnemonics.append(group_mnemonics)
+
+    if method is messages.BackupMethod.K1N1 and single_group:
+        yield from k1n1_backup_done(debug, groups[0][1])
+        return mnemonics
 
     yield from swipe_if_necessary(debug, B.Success, "success_backup")
     debug.press_yes()
@@ -2587,11 +2596,8 @@ class InputFlowSlip39CustomBackup(InputFlowBase):
 
             yield  # Confirm show seeds
             self.debug.press_yes()
-        elif self.backup_method is messages.BackupMethod.K1N1:
-            if self.share_count > 1:
-                assert (yield).name == "warning_shamir_backup"
-                self.debug.press_yes()
-        else:
+        elif self.backup_method is not messages.BackupMethod.K1N1:
+            # K1N1 skips the scheme confirmation, it was chosen in the app
             raise RuntimeError
 
         # Mnemonic phrases
@@ -2613,12 +2619,14 @@ class InputFlowSlip39AdvancedCustomBackup(InputFlowBase):
         self.backup_method = backup_method
 
     def input_flow_common(self) -> BRGeneratorType:
-        # 1. Confirm multi-group backup parameters
-        assert (yield).name in (
-            "warning_shamir_backup",
-            "warning_shamir_advanced_backup",
-        )
-        self.debug.press_yes()
+        # 1. Confirm multi-group backup parameters (K1N1 skips it for a single
+        # group, the scheme was chosen in the app)
+        if len(self.groups) > 1 or self.backup_method is messages.BackupMethod.Display:
+            assert (yield).name in (
+                "warning_shamir_backup",
+                "warning_shamir_advanced_backup",
+            )
+            self.debug.press_yes()
 
         if len(self.groups) > 1:
             # 2. Confirm individual groups thresholds
@@ -3719,7 +3727,7 @@ class InputFlowBip39Recovery(InputFlowBase):
         if self.method is messages.BackupMethod.Display:
             yield from self.REC.setup_bip39_recovery(len(self.mnemonic))
         yield from self.REC.input_mnemonic(self.mnemonic, self.method)
-        yield from self.REC.success_wallet_recovered()
+        yield from self.REC.success_wallet_recovered(self.method)
 
 
 class InputFlowSlip39AdvancedRecoveryDryRun(InputFlowBase):
@@ -3762,7 +3770,7 @@ class InputFlowSlip39AdvancedRecovery(InputFlowBase):
         yield from self.REC.input_all_slip39_shares(
             self.shares, has_groups=True, click_info=self.click_info, method=self.method
         )
-        yield from self.REC.success_wallet_recovered()
+        yield from self.REC.success_wallet_recovered(self.method)
 
 
 class InputFlowSlip39AdvancedRecoveryAbort(InputFlowBase):
@@ -3877,11 +3885,13 @@ class InputFlowSlip39BasicRecoveryDryRun(InputFlowBase):
                 yield from self.REC.setup_repeated_backup_recovery(self.word_count)
             else:
                 yield from self.REC.setup_slip39_recovery(self.word_count)
-        yield from self.REC.input_all_slip39_shares(self.shares, method=self.method)
+        yield from self.REC.input_all_slip39_shares(
+            self.shares, method=self.method, dry_run=not self.unlock_repeated_backup
+        )
         if self.mismatch:
             yield from self.REC.warning_slip39_dryrun_mismatch()
         elif not self.unlock_repeated_backup:
-            yield from self.REC.success_slip39_dryrun_valid()
+            yield from self.REC.success_slip39_dryrun_valid(self.method)
 
 
 class InputFlowSlip39BasicRecovery(InputFlowBase):
@@ -3909,7 +3919,7 @@ class InputFlowSlip39BasicRecovery(InputFlowBase):
             yield from self.REC.setup_slip39_recovery(self.word_count)
 
         yield from self.REC.input_all_slip39_shares(self.shares, method=self.method)
-        yield from self.REC.success_wallet_recovered()
+        yield from self.REC.success_wallet_recovered(self.method)
 
 
 class InputFlowSlip39BasicRecoveryAbortOnNumberOfWords(InputFlowBase):

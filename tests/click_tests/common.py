@@ -97,6 +97,19 @@ def get_char_category(char: str) -> KeyboardCategory:
     return KeyboardCategory.Special
 
 
+def wait_for_text(debug: DebugLink, text: str, timeout: float = 5) -> LayoutContent:
+    """Wait until `text` is in the title or the text content of the screen."""
+    deadline = time.monotonic() + timeout
+    while True:
+        layout = debug.read_layout()
+        content = layout.title() + " " + layout.text_content()
+        if text in content:
+            return layout
+        if time.monotonic() > deadline:
+            raise AssertionError(f"{text!r} not shown: {content!r}")
+        time.sleep(0.1)
+
+
 def go_next(debug: DebugLink) -> LayoutContent:
     if debug.layout_type in (LayoutType.Bolt, LayoutType.Eckhart):
         debug.click(debug.screen_buttons.ok())
