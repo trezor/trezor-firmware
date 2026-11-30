@@ -1,8 +1,9 @@
 /*
  * Cross-validation of the interaction-less upgrade consent digest.
  *
- * Firmware computes it over the boot header prefix received over the wire, the
- * bootloader over the full header in flash; both call boot_header_consent.c and
+ * Firmware computes it over the boot header parts received over the wire
+ * (auth part and Merkle proof, as separate fields), the bootloader over the
+ * full header in flash; both call boot_header_consent.c and
  * must agree. The digest covers the authenticated part and the Merkle proof
  * but stops before the unauthenticated part, so it is invariant under the
  * firmware_type rewrite and signature substitution.
@@ -40,28 +41,27 @@ static uint8_t manifest[300];
 /* Digest as the bootloader computes it: from the full header in flash. */
 static secbool digest_bootloader(const uint8_t *hdr_full,
                                  merkle_proof_node_t *out) {
-  const boot_header_auth_t *a = (const boot_header_auth_t *)hdr_full;
-  size_t extent = 0;
-  if (sectrue != boot_header_prefix_extent(hdr_full, a->header_size, &extent)) {
-    return secfalse;
-  }
-  return boot_header_consent_digest(hdr_full, extent, manifest,
-                                    sizeof(manifest), out);
+  return boot_header_consent_digest_header((const boot_header_auth_t *)hdr_full,
+                                           manifest, sizeof(manifest), out);
 }
 
-/* Digest as firmware computes it: from one prefix||manifest blob off the wire,
- * finding the boundary itself. */
-static secbool digest_firmware(const uint8_t *blob, size_t blob_len,
+/* Digest as firmware computes it: from the auth part and the proof received
+ * as separate fields, each of which must be exactly its own size (as
+ * tree_update_check requires). */
+static secbool digest_firmware(const uint8_t *auth, size_t auth_len,
+                               const uint8_t *proof, size_t proof_len,
                                merkle_proof_node_t *out) {
-  size_t extent = 0;
-  if (sectrue != boot_header_prefix_extent(blob, blob_len, &extent)) {
+  size_t size = 0;
+  if (sectrue != boot_header_auth_check_size(auth, auth_len, &size) ||
+      size != auth_len) {
     return secfalse;
   }
-  if (extent >= blob_len) {
+  if (sectrue != boot_header_proof_check_size(proof, proof_len, &size) ||
+      size != proof_len) {
     return secfalse;
   }
-  return boot_header_consent_digest(blob, extent, blob + extent,
-                                    blob_len - extent, out);
+  return boot_header_consent_digest(auth, auth_len, proof, proof_len, manifest,
+                                    sizeof(manifest), out);
 }
 
 /* Writes `len` bytes to <dir>/<name>. */
@@ -102,26 +102,33 @@ int main(int argc, char **argv) {
   for (size_t i = 0; i < sizeof(manifest); i++)
     manifest[i] = (uint8_t)(i ^ 0x5A);
 
-  printf("== extent ==\n");
-  size_t e_full = 0, e_prefix = 0;
-  ck("prefix_extent on a FULL header",
-     sectrue == boot_header_prefix_extent(hdr, HDRSZ, &e_full));
-  ck("extent == auth_size + proof size", e_full == AUTH + PROOF);
-  ck("prefix_extent on the PREFIX ALONE (what firmware gets)",
-     sectrue == boot_header_prefix_extent(hdr, AUTH + PROOF, &e_prefix));
-  ck("same boundary from either view", e_full == e_prefix);
+  printf("== sizes ==\n");
+  size_t s_full = 0, s_alone = 0;
+  ck("auth size from a FULL header",
+     sectrue == boot_header_auth_check_size(hdr, HDRSZ, &s_full));
+  ck("auth size == auth_size", s_full == AUTH);
+  ck("auth size from the AUTH PART ALONE (what firmware gets)",
+     sectrue == boot_header_auth_check_size(hdr, AUTH, &s_alone));
+  ck("same auth size from either view", s_full == s_alone);
+  ck("proof size inside a FULL header",
+     sectrue ==
+         boot_header_proof_check_size(hdr + AUTH, HDRSZ - AUTH, &s_full));
+  ck("proof size == node_count + nodes", s_full == PROOF);
+  ck("proof size from the PROOF ALONE (what firmware gets)",
+     sectrue == boot_header_proof_check_size(hdr + AUTH, PROOF, &s_alone));
+  ck("same proof size from either view", s_full == s_alone);
 
   printf("== the two sides agree ==\n");
-  size_t blob_len = AUTH + PROOF + sizeof(manifest);
-  uint8_t *blob = malloc(blob_len);
-  if (blob == NULL) return 1;
-  memcpy(blob, hdr, AUTH + PROOF);
-  memcpy(blob + AUTH + PROOF, manifest, sizeof(manifest));
+  uint8_t *auth = malloc(AUTH);
+  uint8_t *proof = malloc(PROOF + 32);
+  if (auth == NULL || proof == NULL) return 1;
+  memcpy(auth, hdr, AUTH);
+  memcpy(proof, hdr + AUTH, PROOF);
 
   merkle_proof_node_t bl = {0}, fw = {0};
   ck("bootloader digest computed", sectrue == digest_bootloader(hdr, &bl));
   ck("firmware digest computed",
-     sectrue == digest_firmware(blob, blob_len, &fw));
+     sectrue == digest_firmware(auth, AUTH, proof, PROOF, &fw));
   ck("DIGESTS IDENTICAL", memcmp(bl.bytes, fw.bytes, 32) == 0);
 
   printf("== invariant under what the bootloader rewrites ==\n");
@@ -177,38 +184,53 @@ int main(int argc, char **argv) {
   printf("== bounds ==\n");
   size_t junk = 0;
   ck("reject: shorter than the auth struct",
-     secfalse == boot_header_prefix_extent(hdr, AUTH - 1, &junk));
-  ck("reject: no room for the proof header",
-     secfalse == boot_header_prefix_extent(hdr, AUTH + 2, &junk));
-  ck("reject: truncated mid-proof",
-     secfalse ==
-         boot_header_prefix_extent(hdr, AUTH + sizeof(*pr) + 32, &junk));
+     secfalse == boot_header_auth_check_size(hdr, AUTH - 1, &junk));
   a->magic = 0xDEADBEEF;
   ck("reject: bad magic",
-     secfalse == boot_header_prefix_extent(hdr, HDRSZ, &junk));
+     secfalse == boot_header_auth_check_size(hdr, HDRSZ, &junk));
   a->magic = BOOT_HEADER_MAGIC_TRZQ;
   a->auth_size = AUTH - 1;
   ck("reject: auth_size below the known struct",
-     secfalse == boot_header_prefix_extent(hdr, HDRSZ, &junk));
-  a->auth_size = HDRSZ + 1;
+     secfalse == boot_header_auth_check_size(hdr, HDRSZ, &junk));
+  a->auth_size = AUTH + 1;
   ck("reject: auth_size past the buffer",
-     secfalse == boot_header_prefix_extent(hdr, HDRSZ, &junk));
+     secfalse == boot_header_auth_check_size(hdr, AUTH, &junk));
   a->auth_size = AUTH;
+  ck("reject: auth NULL out",
+     secfalse == boot_header_auth_check_size(hdr, HDRSZ, NULL));
+  ck("reject: no room for the proof header",
+     secfalse == boot_header_proof_check_size(hdr + AUTH, 2, &junk));
+  ck("reject: truncated mid-proof",
+     secfalse ==
+         boot_header_proof_check_size(hdr + AUTH, sizeof(*pr) + 32, &junk));
   pr->node_count = BOOT_HEADER_MERKLE_PROOF_MAXLEN + 1;
   ck("reject: node_count over the cap",
-     secfalse == boot_header_prefix_extent(hdr, HDRSZ, &junk));
+     secfalse == boot_header_proof_check_size(hdr + AUTH, HDRSZ - AUTH, &junk));
   pr->node_count = NODES;
-  ck("reject: NULL out",
-     secfalse == boot_header_prefix_extent(hdr, HDRSZ, NULL));
+  ck("reject: proof NULL out",
+     secfalse == boot_header_proof_check_size(hdr + AUTH, PROOF, NULL));
   ck("reject: digest with zero-length manifest",
-     secfalse == boot_header_consent_digest(hdr, e_full, manifest, 0, &after));
-  ck("reject: digest with zero-length prefix",
-     secfalse == boot_header_consent_digest(hdr, 0, manifest, sizeof(manifest),
-                                            &after));
+     secfalse == boot_header_consent_digest(hdr, AUTH, hdr + AUTH, PROOF,
+                                            manifest, 0, &after));
+  ck("reject: digest with zero-length auth",
+     secfalse == boot_header_consent_digest(hdr, 0, hdr + AUTH, PROOF, manifest,
+                                            sizeof(manifest), &after));
+  ck("reject: digest with zero-length proof",
+     secfalse == boot_header_consent_digest(hdr, AUTH, hdr + AUTH, 0, manifest,
+                                            sizeof(manifest), &after));
 
-  /* Firmware must reject a blob with nothing after the prefix. */
-  ck("reject: prefix with no manifest following",
-     secfalse == digest_firmware(hdr, AUTH + PROOF, &after));
+  printf("== a part off by its own size is refused (shifted split) ==\n");
+  /* The same bytes split elsewhere would hash identically; each part must be
+   * exactly the size its own structure declares. */
+  ck("reject: auth carrying the first proof bytes",
+     secfalse == digest_firmware(hdr, AUTH + 4, proof, PROOF, &after));
+  ck("reject: auth short of its auth_size",
+     secfalse == digest_firmware(auth, AUTH - 4, proof, PROOF, &after));
+  memset(proof + PROOF, 0x11, 32);
+  ck("reject: proof with a trailing extra node",
+     secfalse == digest_firmware(auth, AUTH, proof, PROOF + 32, &after));
+  ck("reject: proof short a node",
+     secfalse == digest_firmware(auth, AUTH, proof, PROOF - 32, &after));
 
   /* Dump the vector for consent_host_check.py; inputs are back to their
    * original values here (asserted above). */
@@ -223,7 +245,8 @@ int main(int argc, char **argv) {
 
   printf("\n%s (%d failure%s)\n", fails ? "FAILED" : "ALL PASS", fails,
          fails == 1 ? "" : "s");
-  free(blob);
+  free(auth);
+  free(proof);
   free(hdr);
   return fails != 0;
 }

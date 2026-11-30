@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 
-from trezorlib.firmware.pq_secure import boot_header_prefix  # noqa: E402
+from trezorlib.firmware.pq_secure import split_boot_header  # noqa: E402
 
 
 def main() -> int:
@@ -33,20 +33,21 @@ def main() -> int:
         if not ok:
             fails += 1
 
-    prefix = boot_header_prefix(header)
+    auth, proof = split_boot_header(header)
     # The device stops the digest at auth_size + proof, before the unauth part.
     auth_size = int.from_bytes(header[32:36], "little")
     node_count = int.from_bytes(header[auth_size : auth_size + 4], "little")
+    ck("host auth == auth_size bytes", len(auth) == auth_size)
+    ck("host proof == 4 + 32*node_count bytes", len(proof) == 4 + node_count * 32)
     ck(
-        "host boundary == auth_size + 4 + 32*node_count",
-        len(prefix) == auth_size + 4 + node_count * 32,
+        "host parts are the device header's leading bytes",
+        header.startswith(auth + proof),
     )
-    ck("host prefix is a prefix of the device's header", header.startswith(prefix))
-    ck("host prefix excludes the signatures", len(prefix) < len(header))
+    ck("host parts exclude the signatures", len(auth + proof) < len(header))
 
-    # RebootToBootloader carries the two halves as separate fields; the digest
-    # is over their concatenation.
-    got = hashlib.sha256(prefix + manifest).digest()
+    # RebootToBootloader carries the parts as separate fields; the digest is
+    # over their concatenation with the manifest.
+    got = hashlib.sha256(auth + proof + manifest).digest()
     ck("HOST DIGEST == DEVICE DIGEST", got == want)
     if got != want:
         print(f"    device: {want.hex()}\n    host:   {got.hex()}")

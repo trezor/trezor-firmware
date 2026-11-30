@@ -1,8 +1,8 @@
 /*
  * Host cross-validation harness for the firmware Merkle root.
  *
- * Compiles the real sec/image Merkle sources with a host SHA-256 and replays the
- * FWM3 vector from gen_multivariant.py through firmware_verify_manifest,
+ * Compiles the real sec/image Merkle sources with a host SHA-256 and replays
+ * the FWM3 vector from gen_multivariant.py through firmware_verify_manifest,
  * asserting the C computes the same firmware_root as Python and enforces the
  * same accept/reject policy. Build: run.sh (the -include shims.h is required).
  */
@@ -191,8 +191,9 @@ static int run_manifest(const uint8_t *buf) {
     secbool rn =
         firmware_manifest_authentic(nm, noapp_len, NULL, 0, &noapp_leaf);
     int noapp_ok = (rn == sectrue);
-    printf("  no-APP custom manifest: leaf %s\n",
-           noapp_ok ? "matches the signer OK" : "DIFFERS from the signer (bug!)");
+    printf(
+        "  no-APP custom manifest: leaf %s\n",
+        noapp_ok ? "matches the signer OK" : "DIFFERS from the signer (bug!)");
     ok &= noapp_ok;
   }
 
@@ -212,16 +213,16 @@ static int run_manifest(const uint8_t *buf) {
         fw_variant_is_official(custom) == secfalse &&
         fw_variant_is_official(FW_VARIANT_SEC_NONE) == secfalse &&
         fw_variant_is_official(FW_VARIANT_SEC_INVALID) == secfalse &&
-        fw_variant_is_provisioned(univ) == sectrue &&
-        fw_variant_is_provisioned(custom) == sectrue &&
-        fw_variant_is_provisioned(FW_VARIANT_SEC_NONE) == secfalse &&
-        fw_variant_is_provisioned(FW_VARIANT_SEC_INVALID) == secfalse;
+        fw_variant_is_set(univ) == sectrue &&
+        fw_variant_is_set(custom) == sectrue &&
+        fw_variant_is_set(FW_VARIANT_SEC_NONE) == secfalse &&
+        fw_variant_is_set(FW_VARIANT_SEC_INVALID) == secfalse;
 
     const uint32_t smalls[] = {FW_VARIANT_NONE, FW_VARIANT_CUSTOM,
                                FW_VARIANT_UNIVERSAL, FW_VARIANT_BITCOIN_ONLY,
                                FW_VARIANT_PRODTEST};
     for (unsigned i = 0; i < sizeof(smalls) / sizeof(smalls[0]); i++) {
-      h_ok &= fw_variant_is_provisioned(smalls[i]) == secfalse;
+      h_ok &= fw_variant_is_set(smalls[i]) == secfalse;
     }
 
     /* Minimum pairwise Hamming distance over the codeword set, INVALID

@@ -189,10 +189,10 @@ def main() -> None:
     # The device decides header-only vs full bootloader; always offer the code.
     bl_code = bundle.bootloader_code
     mods = bundle.firmware.manifest.entries
-    # Preamble = the image's manifest region [manifest || proof struct].
+    # FirmwareBegin carries the manifest and its proof as separate fields.
     manifest = bundle.firmware.manifest_bytes
     proof = bundle.firmware.proof
-    firmware_manifest_region = bundle.firmware.manifest_region
+    manifest_proof = bundle.firmware.manifest_proof
     names = [getattr(m.module_type, "name", str(m.module_type)).lower() for m in mods]
     # Detected only to annotate output; there is no host flag for custom.
     is_custom = bundle.firmware.manifest.is_custom
@@ -227,9 +227,9 @@ def main() -> None:
             "before confirm and before any code is streamed"
         )
     elif tamper == "fw-sig":
-        m = bytearray(firmware_manifest_region)
+        m = bytearray(manifest)
         m[64] ^= 0xFF  # a manifest byte -> variant leaf no longer folds to root
-        firmware_manifest_region = bytes(m)
+        manifest = bytes(m)
         print("TEST[fw-sig]: flipped a manifest byte (fold != firmware_root)")
     elif tamper == "nrf-copath":
         if not nrf_co_path:
@@ -273,11 +273,11 @@ def main() -> None:
             if e.module_type == pq_secure.ModuleType.APP
         )
         off = hdr_len + app_i * ent_len + 16  # size: after type+flags+addr+chunk_size
-        m = bytearray(firmware_manifest_region)
+        m = bytearray(manifest)
         orig = int.from_bytes(m[off : off + 4], "little")
         bloated = orig + 0x0040_0000  # +4 MiB, chunk-aligned, past the fw area
         m[off : off + 4] = bloated.to_bytes(4, "little")
-        firmware_manifest_region = bytes(m)
+        manifest = bytes(m)
         print(
             f"TEST[custom-app-size]: inflated custom app size {orig} -> {bloated} in"
             " the phase-1 manifest (still folds -- size zeroed for custom; device"
@@ -300,10 +300,10 @@ def main() -> None:
             if e.module_type == pq_secure.ModuleType.APP
         )
         off = hdr_len + app_i * ent_len + 16  # size: after type+flags+addr+chunk_size
-        m = bytearray(firmware_manifest_region)
+        m = bytearray(manifest)
         orig = int.from_bytes(m[off : off + 4], "little")
         m[off : off + 4] = (orig + 1).to_bytes(4, "little")
-        firmware_manifest_region = bytes(m)
+        manifest = bytes(m)
         print(
             f"TEST[custom-app-unaligned]: custom app size {orig} -> {orig + 1} in the"
             " phase-1 manifest -- still folds and still fits the firmware area, so"
@@ -312,10 +312,10 @@ def main() -> None:
         )
 
     # Consent cases mutate what phase 1 delivers, leaving the consent offer genuine.
-    ph1_headers = firmware_manifest_region
+    ph1_manifest, ph1_manifest_proof = manifest, manifest_proof
 
     def _run() -> None:
-        nonlocal ph1_headers
+        nonlocal ph1_manifest, ph1_manifest_proof
         _client, session = connect()
 
         # ph2 without ph1: bypasses the handoff and phase 1 entirely.
@@ -341,33 +341,37 @@ def main() -> None:
                 "interaction-less consent path, which only runs on the handoff)"
             )
 
-        # Interaction-less handoff: firmware confirms the offer (boot header
-        # prefix + manifest region) and carries its consent digest in the boot
-        # command; phase 1 recomputes it.
+        # Interaction-less handoff: firmware confirms the offer (the boot
+        # header's auth part and proof, the manifest and its proof) and carries
+        # its consent digest in the boot command; phase 1 recomputes it.
         if session.features.bootloader_mode is not True:
-            prefix = bundle.boot_header_prefix()
-            manifest_region = bundle.firmware.manifest_region
+            auth = bundle.boot_header_auth()
+            auth_proof = bundle.boot_header_proof()
+            offer_manifest = bundle.firmware.manifest_bytes
+            offer_proof = bundle.firmware.manifest_proof
             # Describe what is actually sent; tamper cases rewrite the offer.
             breakdown = (
-                f"{len(prefix)} B boot header prefix + "
-                f"{len(manifest_region)} B manifest region"
+                f"{len(auth)} + {len(auth_proof)} B boot header auth + proof, "
+                f"{len(offer_manifest)} + {len(offer_proof)} B manifest + proof"
             )
             if tamper == "bad-offer":
-                manifest_region = manifest_region[: len(manifest_region) // 3]
+                offer_manifest = offer_manifest[: len(offer_manifest) // 3]
                 breakdown = (
-                    f"{len(prefix)} B boot header prefix + TRUNCATED manifest region"
+                    f"{len(auth)} + {len(auth_proof)} B boot header auth + proof, "
+                    "TRUNCATED manifest"
                 )
                 print(
-                    "TEST[bad-offer]: truncated the manifest region to "
-                    f"{len(manifest_region)} B -- check_firmware_update must refuse it"
+                    "TEST[bad-offer]: truncated the manifest to "
+                    f"{len(offer_manifest)} B -- check_firmware_update must refuse it"
                 )
             elif tamper == "vendor-change":
                 other = _other_variant(args)
-                manifest_region = other.firmware.manifest_region
+                offer_manifest = other.firmware.manifest_bytes
+                offer_proof = other.firmware.manifest_proof
                 breakdown = (
-                    f"{len(prefix)} B boot header prefix + "
-                    f"{len(manifest_region)} B manifest region FROM "
-                    f"{other.variant_name}"
+                    f"{len(auth)} + {len(auth_proof)} B boot header auth + proof, "
+                    f"{len(offer_manifest)} + {len(offer_proof)} B manifest + proof "
+                    f"FROM {other.variant_name}"
                 )
                 print(
                     "TEST[vendor-change]: asking firmware to confirm "
@@ -381,8 +385,10 @@ def main() -> None:
             device.reboot_to_bootloader(
                 session,
                 boot_command=messages.BootCommand.INSTALL_UPGRADE,
-                boot_header_prefix=prefix,
-                firmware_manifest_region=manifest_region,
+                boot_header_auth=auth,
+                boot_header_proof=auth_proof,
+                manifest=offer_manifest,
+                manifest_proof=offer_proof,
             )
             time.sleep(3)
             _client, session = connect(retries=args.reconnect_retries)
@@ -392,7 +398,8 @@ def main() -> None:
 
             if tamper == "consent-mismatch":
                 other = _other_variant(args)
-                ph1_headers = other.firmware.manifest_region
+                ph1_manifest = other.firmware.manifest_bytes
+                ph1_manifest_proof = other.firmware.manifest_proof
                 print(
                     f"TEST[consent-mismatch]: confirmed {bundle.variant_name}, "
                     f"delivering {other.variant_name}'s manifest to FirmwareBegin "
@@ -404,7 +411,8 @@ def main() -> None:
         served = firmware.firmware_begin(
             session,
             boot_header,
-            ph1_headers,
+            ph1_manifest,
+            ph1_manifest_proof,
             code=bl_code,
             nrf_image=nrf_image,
             nrf_co_path=nrf_co_path,

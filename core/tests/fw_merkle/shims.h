@@ -89,11 +89,13 @@ static inline size_t boot_header_merkle_proof_size(
 #define FW_MODULE_SECMON 1
 #define FW_MODULE_APP 2
 #define FW_MODULE_PRODTEST 3
-#define FW_VARIANT_NONE 0
-#define FW_VARIANT_CUSTOM 1
-#define FW_VARIANT_UNIVERSAL 2
-#define FW_VARIANT_BITCOIN_ONLY 3
-#define FW_VARIANT_PRODTEST 4
+typedef enum {
+  FW_VARIANT_NONE = 0,
+  FW_VARIANT_CUSTOM = 1,
+  FW_VARIANT_UNIVERSAL = 2,
+  FW_VARIANT_BITCOIN_ONLY = 3,
+  FW_VARIANT_PRODTEST = 4,
+} fw_variant_t;
 
 /* Hardened variant codewords carried by the manifest field and the boot
  * header's firmware_type; mirrors FW_VARIANT_SEC_* in sec/boot_header.h. The
@@ -146,19 +148,26 @@ secbool firmware_verify_manifest(const firmware_manifest_t* manifest,
                                  const merkle_proof_node_t* proof,
                                  size_t proof_count,
                                  const merkle_proof_node_t* trusted_root);
-secbool boot_header_prefix_extent(const uint8_t* data, size_t len,
-                                  size_t* out_extent);
-secbool boot_header_consent_digest(const uint8_t* prefix, size_t prefix_len,
+secbool boot_header_auth_check_size(const uint8_t* data, size_t len,
+                                    size_t* out_size);
+secbool boot_header_proof_check_size(const uint8_t* data, size_t len,
+                                     size_t* out_size);
+secbool boot_header_consent_digest(const uint8_t* auth, size_t auth_len,
+                                   const uint8_t* proof, size_t proof_len,
                                    const uint8_t* manifest, size_t manifest_len,
                                    merkle_proof_node_t* out);
+secbool boot_header_consent_digest_header(const boot_header_auth_t* hdr,
+                                          const uint8_t* manifest,
+                                          size_t manifest_len,
+                                          merkle_proof_node_t* out);
 secbool firmware_manifest_authentic(const firmware_manifest_t* manifest,
                                     size_t manifest_len,
                                     const merkle_proof_node_t* proof,
                                     size_t proof_count,
                                     const merkle_proof_node_t* trusted_root);
-uint8_t fw_variant_to_fw_type(fw_variant_sec_t variant);
+fw_variant_t fw_variant_to_fw_type(fw_variant_sec_t variant);
 secbool fw_variant_is_official(fw_variant_sec_t variant);
 secbool fw_variant_is_custom(fw_variant_sec_t variant);
-secbool fw_variant_is_provisioned(fw_variant_sec_t variant);
+secbool fw_variant_is_set(fw_variant_sec_t variant);
 
 #include "firmware_manifest_internal.h"
