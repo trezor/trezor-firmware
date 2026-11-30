@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from typing import Protocol
 
     from trezor.enums import BackupMethod, BackupType, RecoveryType
+    from trezor.ui.layouts.menu import Menu
 
     # RemainingSharesInfo represents the data structure for remaining shares in SLIP-39 recovery:
     # - Set of tuples, each containing 2 or 3 words identifying a group
@@ -30,11 +31,26 @@ if TYPE_CHECKING:
     RemainingSharesInfo = tuple[set[tuple[str, ...]], list[int], int]
 
     class RecoveryHandler(Protocol):
-        @classmethod
-        async def load(cls, recovery_type: RecoveryType) -> "RecoveryHandler": ...
+        """One handler per recovery run, see `choose_handler`."""
 
+        # (Re)load the recovery state from storage, before each share.
+        async def load(self) -> None: ...
         async def show_state(self, is_retry: bool) -> None: ...
         async def request_mnemonic(self) -> str | None: ...
+
+        # The result, shown after the recovery state is cleared. A check is
+        # `partial` if the handler raised `PartialCheck`.
+        async def show_check_result(
+            self, result: bool, is_slip39: bool, partial: bool = False
+        ) -> None: ...
+        async def show_recovered(self) -> None: ...
+
+
+class PartialCheck(Exception):
+    """The backup check was stopped before enough shares were entered."""
+
+    def __init__(self, backup_type: BackupType) -> None:
+        self.backup_type = backup_type
 
 
 async def request_mnemonic(
@@ -229,18 +245,12 @@ def _get_remaining_groups_and_shares() -> "RemainingSharesInfo":
 
 
 class _DisplayHandler:
-    def __init__(
-        self,
-        recovery_type: RecoveryType,
-        word_count: int,
-        backup_type: BackupType | None,
-    ) -> None:
+    def __init__(self, recovery_type: RecoveryType) -> None:
         self.recovery_type = recovery_type
-        self.word_count = word_count
-        self.backup_type = backup_type
+        self.word_count = 0
+        self.backup_type: BackupType | None = None
 
-    @classmethod
-    async def load(cls, recovery_type: RecoveryType) -> "RecoveryHandler":
+    async def load(self) -> None:
         from trezor.wire import ActionCancelled
 
         # `slip39_state is None` indicates that we are (re)starting the first recovery step,
@@ -248,17 +258,15 @@ class _DisplayHandler:
         if (slip39_state := load_slip39_state()) is None:
             # If we are starting recovery, ask for word count first...
             try:
-                word_count = await request_word_count(recovery_type)
+                self.word_count = await request_word_count(self.recovery_type)
             except ActionCancelled:
                 raise RecoveryAborted
             # ...and only then show the starting screen with word count.
             # Backup type will be deduced from the first share.
-            backup_type = None
+            self.backup_type = None
         else:
             # SLIP-39 recovery is ongoing (at least one share was entered).
-            word_count, backup_type = slip39_state
-
-        return cls(recovery_type, word_count, backup_type)
+            self.word_count, self.backup_type = slip39_state
 
     async def show_state(self, is_retry: bool) -> None:
         if is_retry and self.backup_type is not None:
@@ -278,10 +286,22 @@ class _DisplayHandler:
             await exc.show_error()
             return None
 
+    async def show_check_result(
+        self, result: bool, is_slip39: bool, partial: bool = False
+    ) -> None:
+        await show_dry_run_result(result, is_slip39)
+
+    async def show_recovered(self) -> None:
+        from trezor.ui.layouts import show_success
+
+        await show_success("success_recovery", TR.recovery__wallet_recovered)
+
 
 if not utils.USE_K1N1:
 
-    async def choose_handler(method: BackupMethod | None) -> type[RecoveryHandler]:
+    async def choose_handler(
+        recovery_type: RecoveryType, method: BackupMethod | None
+    ) -> RecoveryHandler:
 
         if __debug__:
             from trezor.enums import BackupMethod
@@ -291,22 +311,36 @@ if not utils.USE_K1N1:
 
                 log.warning(__name__, "Unsupported backup method: %s", method)
 
-        return _DisplayHandler
+        return _DisplayHandler(recovery_type)
 
 else:
+    import apps.management.k1n1.context as k1n1
+
     if TYPE_CHECKING:
         from .recover import Slip39State
 
-    async def choose_handler(method: BackupMethod | None) -> type[RecoveryHandler]:
+    def _is_check() -> bool:
+        from trezor.enums import RecoveryType
+
+        return storage_recovery.get_type() == RecoveryType.DryRun
+
+    def _title() -> str:
+        return (
+            TR.reset__check_wallet_backup_title if _is_check() else TR.recovery__title
+        )
+
+    async def choose_handler(
+        recovery_type: RecoveryType, method: BackupMethod | None
+    ) -> RecoveryHandler:
         from trezor.enums import BackupMethod
 
         if method is None:
             from trezor.ui.layouts.recovery import choose_method
 
-            method = await choose_method(TR.recovery__title, TR.backup__type_have)
+            method = await choose_method(_title(), TR.backup__type_have)
 
         if method is BackupMethod.K1N1:
-            return _K1N1Handler
+            return _K1N1Handler()
 
         if method not in (None, BackupMethod.Display):
             from trezor import log
@@ -314,103 +348,271 @@ else:
             if __debug__:
                 log.warning(__name__, "Unsupported backup method: %s", method)
 
-        return _DisplayHandler
+        return _DisplayHandler(recovery_type)
 
     class RetryRead(Exception):
-        def __init__(self, msg: str) -> None:
+        """A card problem that needs a screen before the next card is read."""
+
+        def __init__(self, msg: str, danger: bool = False) -> None:
             self.msg = msg
+            self.danger = danger
 
-    async def _read_share() -> str:
-        import apps.management.k1n1.context as k1n1
+    def _card_menu() -> "Menu":
+        from trezor.ui.layouts.menu import Menu, cancel_leaf
 
-        with k1n1.ctx as ctx:
-            # returns `None` on cancellation or retriable error.
-            await ctx.confirm_connect(
-                title=TR.recovery__title,
-                description=TR.k1n1__hold_next,
-                button=TR.k1n1__footer_next,
-                br_name="backup_read",
-            )
-            # continue K1N1 communication (the tag is connected)
+        cancel_title = (
+            TR.k1n1__cancel_check if _is_check() else TR.recovery__title_cancel_recovery
+        )
+        return Menu(
+            [
+                cancel_leaf(cancel_title, exc=RecoveryAborted),
+            ]
+        )
 
-            # TODO(K1N1): animate during read?
-            if (blob := await ctx.read_share()) is None:
+    async def _read_share(
+        ctx: k1n1.K1N1Context,
+        description: str,
+        slipped: bool,
+        title: str | None = None,
+        highlight: bool = False,
+    ) -> str:
+        if slipped:
+            title = TR.k1n1__card_slipped_title
+            description = TR.k1n1__card_slipped
+            highlight = False
+        await ctx.confirm_connect(
+            title=title or _title(),
+            description=description,
+            br_name="backup_read",
+            warning=slipped,
+            highlight=highlight,
+            menu=_card_menu(),
+        )
+        # continue K1N1 communication (the tag is connected)
+
+        try:
+            ctx.show_progress(title=TR.k1n1__reading)
+            share = await ctx.read_share()
+            if share is None:
                 raise RetryRead(TR.k1n1__err_empty)
+        except ValueError:
+            # MicroPython exceptions take no keyword arguments
+            raise RetryRead(TR.k1n1__err_damaged, True)
 
-            # TODO(K1N1): use protobuf?
-            blob = bytes(blob)
-            try:
-                return blob.decode()
-            except ValueError:
-                raise RetryRead(TR.k1n1__err_damaged)
+        return share
+
+    async def _show_card_problem(msg: str, danger: bool) -> None:
+        import trezorui_api
+        from trezor.ui.layouts.common import raise_if_not_confirmed
+
+        if danger:
+            screen = trezorui_api.show_error(
+                title=TR.words__important,
+                button=TR.buttons__continue,
+                description=msg,
+                allow_cancel=False,
+                hint=TR.k1n1__troubleshooting_recovery,
+            )
+        else:
+            screen = trezorui_api.show_warning(
+                title=TR.words__important,
+                button=TR.buttons__continue,
+                description=msg,
+                allow_cancel=False,
+            )
+        with screen as layout:
+            await raise_if_not_confirmed(layout, br_name="recovery_retry")
+
+    def _scheme_text(threshold: int | None) -> str:
+        if threshold:
+            return TR.k1n1__backup_on_multiple_scheme_template.format(threshold)
+        return TR.k1n1__backup_on_multiple
+
+    async def _confirm_continue_check(threshold: int | None, card_read: bool) -> bool:
+        import trezorui_api
+        from trezor.ui.layouts.common import interact
+
+        description = TR.k1n1__continue_checking
+        if card_read:
+            description = f"{TR.k1n1__card_ok}\n\n{description}"
+
+        with trezorui_api.show_info(
+            title=_title(),
+            description=description,
+            cancel=True,
+            hint=_scheme_text(threshold),
+        ) as layout:
+            result = await interact(layout, "check_continue", raise_on_cancel=None)
+        return result is trezorui_api.CONFIRMED
+
+    def _show_partial_check(threshold: int | None, cards: int) -> None:
+        from trezor import strings
+        from trezor.ui.layouts import show_continue_in_app
+
+        show_continue_in_app(
+            strings.format_plural(
+                TR.k1n1__only_x_cards_checked_template_plural,
+                cards,
+                TR.plurals__x_cards_checked,
+            ),
+            subtext=_scheme_text(threshold),
+            muted=True,
+            time_ms=k1n1.CONTINUE_IN_APP_MS,
+        )
 
     class _K1N1Handler:
-        def __init__(
-            self,
-            recovery_type: RecoveryType,
-            slip39_state: Slip39State | None,
-        ) -> None:
-            super().__init__()
-            self.recovery_type = recovery_type
+        def __init__(self) -> None:
             # `slip39_state is None` indicates that we are (re)starting the first recovery step.
-            self.slip39_state = slip39_state
+            self.slip39_state: Slip39State | None = None
+            # The "multiple cards" information is shown once, after the first card.
+            self.info_shown = False
+            # A card was read in this run (not only before a reboot).
+            self.card_read = False
+            # Cards accepted so far, including those read before a reboot. Kept for
+            # the result, which is shown after the recovery state is cleared.
+            self.cards = 0
+            # Cards needed, if known, kept for the partial check result.
+            self.threshold: int | None = None
 
-        @classmethod
-        async def load(cls, recovery_type: RecoveryType) -> "RecoveryHandler":
-            return cls(recovery_type, load_slip39_state())
+        async def load(self) -> None:
+            self.slip39_state = load_slip39_state()
+            self.cards = sum(
+                len(storage_recovery_shares.fetch_group(i))
+                for i in range(storage_recovery.get_slip39_group_count())
+            )
 
         async def show_state(self, is_retry: bool) -> None:
+            import trezorui_api
+            from trezor.enums import ButtonRequestType
+            from trezor.ui.layouts.common import raise_if_not_confirmed
+
             if is_retry or self.slip39_state is None:
                 # don't show recovery state on retries and before the first share is entered
                 return
-            word_count = self.slip39_state[0]
-            await _request_share_first_screen(word_count, self.recovery_type)
+
+            if self.info_shown:
+                return
+            self.info_shown = True
+
+            if not self.threshold:
+                group_count = storage_recovery.get_slip39_group_count()
+                if group_count == 1:
+                    remaining = storage_recovery.fetch_slip39_remaining_shares()
+                    assert remaining  # stored together with the first share
+                    entered = len(storage_recovery_shares.fetch_group(0))
+                    self.threshold = entered + remaining[0]
+
+            hint = None
+            if self.threshold:
+                hint = TR.k1n1__recovery_requires_x_template.format(self.threshold)
+
+            if _is_check():
+                if not await _confirm_continue_check(self.threshold, self.card_read):
+                    raise PartialCheck(self.slip39_state[1])
+                return
+
+            with trezorui_api.show_info(
+                title=TR.words__title_information,
+                description=TR.k1n1__backup_on_multiple,
+                button=(TR.buttons__continue, True),
+                hint=hint,
+            ) as layout:
+                # Same ButtonRequest as the recovery homepage of the Display method
+                # (sent by its Rust layout), which tests rely on. Keep it when this
+                # screen gets replaced.
+                await raise_if_not_confirmed(
+                    layout, "recovery", ButtonRequestType.RecoveryHomepage
+                )
 
         async def request_mnemonic(self) -> str | None:
             """Return the mnemonic or `None` on cancellation/validation error."""
-            import trezorui_api
-            from trezor.ui.layouts.common import raise_if_not_confirmed
+            from trezor import strings
 
+            title = None
+            highlight = False
+            remaining_shares = storage_recovery.fetch_slip39_remaining_shares()
+            if not remaining_shares:
+                description = TR.k1n1__recovery_start
+            elif _is_check():
+                description = TR.k1n1__check_next
+            else:
+                description = TR.k1n1__recovery_next
+                if len(remaining_shares) == 1:
+                    title = strings.format_plural(
+                        TR.k1n1__x_cards_remaining_template_plural,
+                        remaining_shares[0],
+                        TR.plurals__x_cards_remaining,
+                    )
+                    highlight = True
+
+            slipped = False
             while True:
                 try:
-                    share = await _read_share()
+                    with k1n1.ctx as ctx:
+                        share = await _read_share(
+                            ctx,
+                            description,
+                            slipped,
+                            title=title,
+                            highlight=highlight,
+                        )
                     break
+                except k1n1.CardSlipped:
+                    slipped = True
+                    continue
                 except RetryRead as exc:
-                    with trezorui_api.show_warning(
-                        title=TR.words__important,
-                        button=TR.buttons__continue,
-                        description=exc.msg,
-                        danger=True,
-                    ) as layout:
-                        await raise_if_not_confirmed(layout, br_name="recovery_retry")
+                    slipped = False
+                    await _show_card_problem(exc.msg, exc.danger)
                     # wait for a new K1N1 tag
                     continue
 
-            return await self.check_words(share)
+            self.card_read = True
+            if not await self._check_words(share):
+                return None
+            # There is no `load` after the card that completes the backup. If this
+            # one is rejected or more are needed, `load` counts again.
+            self.cards += 1
+            return share
 
-        async def check_words(self, share: str) -> str | None:
-            from trezor.ui.layouts.progress import progress
-
-            from .word_validity import WordValidityResult, check
+        async def _check_words(self, share: str) -> bool:
+            from . import word_validity
 
             # Can be `None` when checking the first share.
             backup_type = self.slip39_state and self.slip39_state[1]
             share_words = share.split(" ")
 
-            progress_obj = progress(description=TR.k1n1__reading)
-            progress_obj.start()
-
             try:
-                # Re-verify mnemonic prefixes:
-                steps = len(share_words)
-                for prefix_len in range(1, 1 + steps):
-                    progress_obj.report((1000 * prefix_len) // steps)
-                    check(backup_type, partial_mnemonic=share_words[:prefix_len])
-
-                return share
-            except WordValidityResult as exc:
+                word_validity.check(backup_type, share_words, partial=False)
+            except word_validity.WordValidityResult as exc:
                 # if they were invalid or some checks failed we continue and request them again
-                await exc.show_error()
-                return None
-            finally:
-                progress_obj.stop()
+                if isinstance(exc, word_validity.AlreadyAdded):
+                    await _show_card_problem(TR.k1n1__err_already_used, danger=False)
+                else:
+                    await exc.show_error()
+                return False
+            return True
+
+        async def show_check_result(
+            self, result: bool, is_slip39: bool, partial: bool = False
+        ) -> None:
+            if not result:
+                await show_dry_run_result(result, is_slip39)
+                return
+            if partial:
+                _show_partial_check(self.threshold, self.cards)
+                return
+
+            from trezor.ui.layouts import show_continue_in_app
+
+            detail = TR.k1n1__all_cards_ok if self.cards > 1 else TR.k1n1__card_ok
+            show_continue_in_app(
+                f"{TR.k1n1__check_complete}\n\n{detail}",
+                time_ms=k1n1.CONTINUE_IN_APP_MS,
+            )
+
+        async def show_recovered(self) -> None:
+            from trezor.ui.layouts import show_continue_in_app
+
+            show_continue_in_app(
+                TR.recovery__wallet_recovered, time_ms=k1n1.CONTINUE_IN_APP_MS
+            )
