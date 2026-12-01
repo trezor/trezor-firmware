@@ -27,18 +27,18 @@ async def sync(msg: WardSync) -> WardSyncAck:
     from .root import get_counter, get_root
 
     require_initialized()
-    # Every WM route (ingest, reconcile, the chain walk, rejoin, rollback) needs the round opened
-    # here, so refusing it refuses them all.
+    ward_id = await derive_ward_id()
+    counter = await get_counter()
+    # WITHOUT A WM (the MVP) there is no round to open: the ack is only the lookup a host opens
+    # the wallet's store with -- which wallet, and its stored counter. Every WM route (ingest,
+    # reconcile, the chain walk, rejoin, rollback) needs a round opened here, so they all still
+    # refuse; the device moves only by `WardCatchUp`.
     if not has_wm():
-        from trezor.wire import DataError
-
-        raise DataError("WARD: this firmware has no WARD Manager; catch up with WardCatchUp")
+        return WardSyncAck(ward_id=ward_id, counter=counter)
 
     nonce = random.bytes(NONCE_LENGTH)
     sync_round.begin(nonce)
 
-    ward_id = await derive_ward_id()
-    counter = await get_counter()
     root = await get_root()
 
     proof = None

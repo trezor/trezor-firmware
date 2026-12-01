@@ -18,5 +18,6 @@ solana
 stellar
 tron
 ward
+ward_wm
 xfail_if_no_optiga
 zcash
