@@ -1,10 +1,10 @@
 {
   "header": {
     "language": "de-DE",
-    "version": "2.13.0.0"
+    "version": "2.13.3.0"
   },
   "translations": {
-    "address__warning_not_yours": "Dies ist NICHT deine Adresse",
+    "address__warning_not_yours": "Dies ist NICHT deine Adresse.",
     "address_details__account_info": "Konto-Info",
     "address_details__derivation_path": "Ableitungspfad",
     "ethereum__approve_amount_allowance": "Betragslimit",
@@ -18,8 +18,7 @@
     "ethereum__staking_stake": "Stake",
     "ethereum__staking_unstake": "Entstaken",
     "ethereum__title_input_data": "Daten",
-    "ethereum__title_token_contract": "Token-Contract-Adresse",
-    "ethereum__token_contract": "Token-Contract-Adresse",
+    "ethereum__token_contract": "Contract-Adresse",
     "ethereum__unknown_contract_address": "Unbekannte Contract-Adresse.",
     "send__transaction_signed": "Transaktion signiert.",
     "tron__claim_unfrozen_balance": "Freigegebenes Guthaben beanspruchen?",
@@ -42,7 +41,6 @@
     "words__recipient": "Empfänger",
     "words__resource": "Ressource",
     "words__send": "Senden",
-    "words__title_done": "Fertig",
     "words__title_summary": "Zusammenfassung",
     "words__token": "Token",
     "words__unlimited": "Unbegrenzt",

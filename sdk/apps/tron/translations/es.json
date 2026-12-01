@@ -1,11 +1,11 @@
 {
   "header": {
     "language": "es-ES",
-    "version": "2.13.0.0"
+    "version": "2.13.3.0"
   },
   "translations": {
-    "address__warning_not_yours": "Esta NO es tu dirección",
-    "address_details__account_info": "Info. cuenta",
+    "address__warning_not_yours": "Esta NO es tu dirección.",
+    "address_details__account_info": "Información de cuenta",
     "address_details__derivation_path": "Ruta de derivación",
     "ethereum__approve_amount_allowance": "Cantidad autorizada",
     "ethereum__approve_intro": "Revisa los detalles para permitir el gasto de tokens.",
@@ -18,16 +18,15 @@
     "ethereum__staking_stake": "Hacer stake",
     "ethereum__staking_unstake": "Retirar stake",
     "ethereum__title_input_data": "Datos",
-    "ethereum__title_token_contract": "Dirección del contrato del token",
-    "ethereum__token_contract": "Dirección del contrato del token",
+    "ethereum__token_contract": "Dirección del contrato",
     "ethereum__unknown_contract_address": "Dirección de contrato desconocida.",
     "send__transaction_signed": "Transacción firmada.",
-    "tron__claim_unfrozen_balance": "¿Reclamar balance descongelado?",
+    "tron__claim_unfrozen_balance": "¿Reclamar saldo descongelado?",
     "tron__claim_voting_rewards": "¿Reclamar recompensas de voto?",
     "tron__delegate_resource": "Delegar recurso",
     "tron__lock_period": "Periodo de bloqueo",
     "tron__lockperiod_blocks": "Bloques",
-    "tron__lockperiod_time": "Time",
+    "tron__lockperiod_time": "Tiempo",
     "tron__owner_address": "Dirección del propietario",
     "tron__undelegate_resource": "Remover delegación del recurso",
     "words__account": "Cuenta",
@@ -42,7 +41,6 @@
     "words__recipient": "Destinatario",
     "words__resource": "Recurso",
     "words__send": "Enviar",
-    "words__title_done": "Listo",
     "words__title_summary": "Resumen",
     "words__token": "Token",
     "words__unlimited": "Ilimitado",

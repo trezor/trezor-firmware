@@ -1,10 +1,10 @@
 {
   "header": {
     "language": "pt-BR",
-    "version": "2.13.0.0"
+    "version": "2.13.3.0"
   },
   "translations": {
-    "address__warning_not_yours": "Este NÃO é seu endereço",
+    "address__warning_not_yours": "Este NÃO é seu endereço.",
     "address_details__account_info": "Informações da conta",
     "address_details__derivation_path": "Caminho de derivação",
     "ethereum__approve_amount_allowance": "Quantia permitida",
@@ -18,8 +18,7 @@
     "ethereum__staking_stake": "Fazer stake",
     "ethereum__staking_unstake": "Tirar do stake",
     "ethereum__title_input_data": "Dados",
-    "ethereum__title_token_contract": "Endereço do contrato de token",
-    "ethereum__token_contract": "Endereço do contrato de token",
+    "ethereum__token_contract": "Endereço do contrato",
     "ethereum__unknown_contract_address": "Endereço de contrato desconhecido.",
     "send__transaction_signed": "Transação assinada.",
     "tron__claim_unfrozen_balance": "Resgatar saldo descongelado?",
@@ -42,7 +41,6 @@
     "words__recipient": "Destinatário",
     "words__resource": "Recurso",
     "words__send": "Enviar",
-    "words__title_done": "Concluído",
     "words__title_summary": "Resumo",
     "words__token": "Token",
     "words__unlimited": "Ilimitado",
