@@ -23,6 +23,6 @@ if t.TYPE_CHECKING:
     from .client import Session
 
 
-@workflow(capability=messages.Capability.BLE)
+@workflow(capability=messages.Capability.BLE, invalidate_client=True)
 def unpair(session: "Session", all: bool) -> None:
     session.call(messages.BleUnpair(all=all), expect=messages.Success)
