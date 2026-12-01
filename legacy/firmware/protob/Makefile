@@ -27,7 +27,7 @@ SKIPPED_MESSAGES := Cardano DebugMonero Monero Ontology Ripple SdProtect Tron We
 	TelemetryGet Telemetry \
 	ExtAppLoad ExtAppLoaded ExtAppHeaderRequest ExtAppHeaderAck \
 	ExtAppRootPacketRequest ExtAppRootPacketAck ExtAppDataChunkRequest ExtAppDataChunkAck \
-	ExtAppMessage ExtAppResponse Ward
+	ExtAppMessage ExtAppResponse Ward DisplayAddress
 
 ifeq ($(BITCOIN_ONLY), 1)
 SKIPPED_MESSAGES += Ethereum Stellar
