@@ -22,6 +22,11 @@ It needs WARD, so it is refused for bitcoin-only firmware, and it cannot be comb
 [service channel](f9-service-channel.md), which drives syncs through a manager. `has_wm()` is the
 one switch the firmware reads.
 
+Without a manager `WardSync` opens no round: its ack is only the lookup a host opens the wallet's
+store with -- the `ward_id` and the stored counter, with no nonce, session proof or enrolment. So
+`wardd` names the wallet the same way in both builds, and every manager route (ingest, reconcile,
+the chain walk, rejoin, rollback) still refuses, as none has a round to stand on.
+
 ## F11.2 Sign each step for the host
 
 With no manager session there is no session nonce to bind an authorisation to. Every transition
@@ -35,7 +40,7 @@ Signing does not end the session's write position: the next write derives from t
 authorised links back from it and must land exactly on its stored head (genesis included on first
 use), so the head is genuine and descends from what the device holds. No attestation is asked for,
 and the head is always persisted, settling queued changes by the links crossed
-([F10.4](f10-offline-queue.md#f104-settle-queued-changes-on-adoption)). A head below the stored
+([F10.3](f10-offline-queue.md#f103-implement-durable-claim-journal)). A head below the stored
 counter, or another root at the stored counter, is refused before anything is read.
 `WardSetPersistWithoutWm` is refused: it only matters when a manager exists.
 
@@ -67,4 +72,4 @@ These are the gaps the manager closes ([F6](f6-freshness.md), [H4](h4-ward-manag
 
 - [Competing writers](../ward_transitions.md#competing-writers) and
   [participants and channels](../ward-channels.md)
-- [F5 offline sync corner cases](f5-chain-history.md#f54-offline-sync-corner-cases)
+- [F5 offline sync corner cases](f5-chain-history.md#offline-and-transport-corner-cases)
