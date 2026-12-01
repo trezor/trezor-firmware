@@ -46,9 +46,13 @@ sequenceDiagram
 | `SYNCED_FRESH` | Live attestation verified + head `N` adopted | **Fresh reads**; **one** commit/batch/purge (`-> POST_SIGN_STALE`) or **one** revert (`-> UNSYNCED`) |
 | `POST_SIGN_STALE` | Commit/batch/purge signed in `SYNCED_FRESH` | Stale reads (pending write banner); new `start_sync` required before next write |
 | `WM_BEHIND(att)` | Live `att.succ_counter < stored_counter` or `unregistered` (no matching `pending_revert_tag`) | Stale reads; **Roll-forward (`F8.5`)** or **one Demoting Revert (`F8.4`)** (`-> UNSYNCED`) |
-| `WM_FORKED(att)` / `OFFLINE_CAUGHT_UP(head)` | Fork detected (`F4.2`) / explicit cached attestation verified (`F4.4`) | `WM_FORKED`: **Rejoin (`F8.5`)**; `OFFLINE_CAUGHT_UP`: dated non-fresh session reads |
+| `WM_FORKED(att)` / `OFFLINE_CAUGHT_UP(head)` | Fork detected (`F4.2`) / explicit cached attestation verified (F4 notes) | `WM_FORKED`: **Rejoin (`F8.5`)**; `OFFLINE_CAUGHT_UP`: dated non-fresh session reads |
 
 ## F7.1 Implement durable per-wallet trusted heads
+
+The head slot itself -- counter and root -- arrives with chain history
+([F4.2](f4-chain-history.md#f42-verify-the-transition-chain)), where catch-up first adopts a
+head; F7.1 extends that record with the fields below.
 
 Persist `(counter: u32be, root: [u8; 32], optional wm_signed_date: u64be, optional pending_revert_tag: [u8; 32], optional adoption_intent)`
 as one sealed flash record keyed by a device-local wallet ID across a fixed-capacity slot pool:
@@ -58,8 +62,8 @@ as one sealed flash record keyed by a device-local wallet ID across a fixed-capa
   (fail-closed `"cannot verify"` on all verified reads and writes).
 - **Durable `pending_revert_tag`:** Saved into the head slot before releasing **any** `F8.4` revert
   signature, enabling the approving device to adopt its own `N_wm -> N_wm + 1` revert both across
-  missing Evolu tail records ($N_{\text{wm}} > \text{stored\_counter}$, e.g., $8 \to 11$) and across
-  post-disconnect counter demotions ($N_{\text{wm}} + 1 \le \text{stored\_counter}$). Cleared
+  missing Evolu tail records (`N_wm > stored_counter`, e.g., 8 → 11) and across
+  post-disconnect counter demotions (`N_wm + 1 ≤ stored_counter`). Cleared
   atomically upon the next head adoption.
 - **Non-eviction:** Full slot pools never evict another wallet's floor; additional wallets operate
   offline-only.
@@ -68,7 +72,7 @@ as one sealed flash record keyed by a device-local wallet ID across a fixed-capa
 
 - **Shape before signature:** Genesis attestation is `(0, empty) -> (0, empty)`; all other standard
   attestations (`"WARD WM ATTEST v1" || nonce || ward_id || pred || succ || wm_date`) satisfy
-  $1 \le \text{succ\_counter} - \text{pred\_counter} \le 8$. `"WARD WM UNREGISTERED v1"` is valid
+  `1 ≤ succ_counter - pred_counter ≤ 8`. `"WARD WM UNREGISTERED v1"` is valid
   only when the WM holds no register for `ward_id` (`-> WM_BEHIND(unregistered)`).
 - **Keys:** Verify `Ed25519` against the built-in production WM key (debug key allowed on debug
   builds only); reject all-zero keys/signatures. Cached attestations over host-supplied nonces never
@@ -100,30 +104,26 @@ as one sealed flash record keyed by a device-local wallet ID across a fixed-capa
 ## F7.5 Reject stale counters, roots, and attestations
 
 Refuse before mutating flash: mismatched/replayed nonces; unattested adoptions (outside MVP);
-invalid genesis or $\Delta \notin 1..8$ ($\Delta \ne 1$ for `revert`); `att.succ_counter < stored_counter`
+invalid genesis or Δ ∉ 1..8 (Δ ≠ 1 for `revert`); `att.succ_counter < stored_counter`
 or equal-counter root mismatches without matching `pending_revert_tag`; walks overshooting
 `stored_counter`; counter-based claim settlement; and service-channel attestations not matching the
 device's own publication nonce.
 
 ## F7.6 Verify atomic updates and power-loss recovery
 
-Show that an interruption never mixes root and counter from different heads, lowers the floor, or
-strands a queued change.
-
-Persisted: the head (on adoption and persisted catch-up only), one claim per offered change, the
-persistence setting and host pins. Session state is never persisted. Required ordering:
-
-- A claim is written before its record is flagged offered and before anything leaves the device;
-  a batch checks room for all claims first. A cut in between leaves a harmless unused claim.
-- Settlement runs before the head write; a cut between them is the known
-  [settle-then-save gap](../gaps.md#publication-and-reads).
-- A cut during the head write must yield the old head, the new head or a detected storage fault,
-  never a missing slot read as "counter zero, no root".
-- Walks write nothing until complete. An unreadable claim warns first; declining aborts adoption.
-
-After restart: root and counter belong to one adoption; the counter is not lower unless an approved
-demotion completed; every offered record has a claim; after a sync each queued change has landed
-once or is offerable again.
+- **Offer order:** Check batch claim capacity -> write claims (`F6.3`) -> flag records `offered` ->
+  transmit signature.
+- **Two-phase `adoption_intent` commit (closes settle-then-save window):**
+  1. Persist `adoption_intent = (target_head, wm_date, matched_claim_mask, reclaim_superseded, reset_unoffered_bases)`
+     inside the wallet's head slot while keeping `M` intact.
+  2. Idempotently settle matched claims, reclaim superseded claims, and reset `has_verified_base` if
+     flagged (`F8.3`).
+  3. Atomically overwrite the head slot with `N`, `pending_revert_tag = None`, and
+     `adoption_intent = None`. Any boot/sync finding a non-empty `adoption_intent` replays Steps
+     2–3 to completion before opening a new round.
+- **Torn flash writes:** Underlying storage should swap sealed slots atomically; if hardware tears a
+  write, CRC/AEAD verification surfaces an explicit `no_root` storage fault (accepted hardware risk)
+  rather than `(0, empty)`.
 
 ## Related
 

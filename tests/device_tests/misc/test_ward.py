@@ -1243,6 +1243,51 @@ def test_ward_verifies_a_present_entry_against_the_root(session: Session):
 
 
 @pytest.mark.models("core")
+def test_ward_root_survives_a_new_session(session: Session):
+    """A root written in one session is still there in the next.
+
+    This is what persistence buys. Before it, a device that lost its session verified
+    nothing until the next write -- and "nothing is checked" reads exactly like ordinary
+    operation, so it is the failure that hides. The second session performs NO write, so
+    the only root it can be verifying against is the stored one.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"Petr_label")
+
+    # via the test context, not session.client: that returns a bare ThpSession with no
+    # debug plumbing, so the input flows and expected-response checks would not attach
+    fresh = session.test_ctx.get_session()
+    _go_online(fresh, store)
+    _res, rec = _read(fresh, store, lambda p: ward.get_entry(fresh, _APP, b"addr1", p))
+    assert "Petr_label" in rec.text
+
+    # and it is really verifying: a rolled-back leaf is refused in the new session too
+    stale = WardTrie()
+    stale.set(
+        expected_entry_key(_K_PATH, _APP, b"addr1"),
+        store.blobs[expected_entry_key(_K_PATH, _APP, b"addr1")],
+    )
+    res, _rec = _write(
+        session,
+        store,
+        lambda p: ward.set_entry(session, _APP, b"addr1", b"moved_on", p),
+        "ward_set_entry",
+        # `fresh` has been speaking since this session last did; on v1 coming back costs an
+        # Initialize round trip.
+        switched=True,
+    )
+    ward.apply(store, res)
+    _confirm(session, store)
+
+    # Sync first: a session that has not is served from the device's own store, and would
+    # never ask the host for this leaf at all -- so there would be nothing to refuse.
+    another = session.test_ctx.get_session()
+    _go_online(another, store)
+    with pytest.raises(exceptions.TrezorFailure, match="trusted root"):
+        ward.get_entry(another, _APP, b"addr1", ward.store_provider(stale))
+
+
+@pytest.mark.models("core")
 @pytest.mark.setup_client(passphrase=True)
 def test_ward_is_isolated_per_hidden_wallet(test_ctx: TrezorTestContext):
     """Two hidden wallets share a device and share nothing else.
