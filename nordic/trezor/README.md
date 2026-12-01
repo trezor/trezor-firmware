@@ -203,6 +203,10 @@ Other runners: `west flash -r jlink`, or `west flash -r pyocd` for any CMSIS-DAP
 (e.g. a Raspberry Pi Pico with debugprobe firmware; pyOCD comes with the NCS toolchain).
 With the build script: `./scripts/build_sign_flash.sh -b <model> -s -f -r pyocd`.
 
+pyOCD has no nRF54LS05B target yet, so for T3T2 `boards/arm/t3t2_dk/board.cmake` connects
+as `nrf54l` and programs RRAM through `support/pyocd_nrf54ls05b.py`. This is a workaround
+only: once pyOCD supports the nRF54LS05B natively, use its target and remove the script.
+
 
 ### Build MCUBoot bootloader: debug, prod, default
 ```sh
