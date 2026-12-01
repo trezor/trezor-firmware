@@ -113,6 +113,40 @@ def is_online() -> bool:
     return bool(raw) and raw[0] == _ONLINE
 
 
+# --- the provisional head: caught up without the WM -------------------------------------
+#
+# `WardCatchUp`'s result: a head on this wallet's own chain above the stored one that the WM once
+# attested, which reads in THIS SESSION prove against. Never persisted, never "online": only a
+# live WM-attested adoption moves the stored head, and `adopt` drops this.
+# Layout: flag(1B) || counter(4B BE) || root(32B) || timestamp(8B BE), the timestamp the WM signed.
+_PROVISIONAL_LEN = const(1 + 4 + _ROOT_LEN + 8)
+
+
+def set_provisional(counter: int, root: bytes, timestamp: int) -> None:
+    from .codec import u32
+
+    assert len(root) == _ROOT_LEN
+    _set(
+        _cc.APP_WARD_PROVISIONAL,
+        b"\x01" + u32(counter) + root + timestamp.to_bytes(8, "big"),
+    )
+
+
+def provisional() -> "tuple[int, bytes, int] | None":
+    """`(counter, root, timestamp)` this session caught up to without the WM, or None."""
+    from .codec import Reader
+
+    raw = _get(_cc.APP_WARD_PROVISIONAL)
+    if not raw or len(raw) != _PROVISIONAL_LEN or raw[0] != 1:
+        return None
+    r = Reader(raw, 1)
+    return r.uint(4), bytes(r.take(_ROOT_LEN)), r.uint(8)
+
+
+def clear_provisional() -> None:
+    _set(_cc.APP_WARD_PROVISIONAL, bytes(_PROVISIONAL_LEN))
+
+
 # --- the WM's head, as this device last saw it ----------------------------------------
 #
 # `(counter, root, session nonce, timestamp)`, overwritten by every verified attestation whether

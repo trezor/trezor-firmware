@@ -285,7 +285,14 @@ message WardCatchUp {
     required uint32 to_counter = 1;
     optional bytes  to_root    = 2;  // absent: the empty tree
 
+    // THE CACHED ATTESTATION whose `to` end is the head above, field for field as
+    // WardIngestAttestation, plus the round nonce it was signed over.
+    optional bytes  nonce           = 3;  // 32B, the round nonce of the round it answered
+    optional uint32 from_counter    = 4;
+    optional bytes  from_root       = 5;  // absent means the empty tree
     reserved 6, 7;  // were the WM head nonces
+    optional uint64 timestamp       = 8;  // WM's clock, seconds: when the WM reached the head
+    optional bytes  wm_signature    = 9;  // 64B Ed25519
 }
 
 /**
@@ -460,5 +467,47 @@ message WardIngestAttestation {
  */
 message WardIngestAttestationAck {
     optional uint32 counter        = 1;
+}
+
+/**
+ * Request: adopt the attested head, presenting the link that produced it.
+ *
+ * THE HOST NO LONGER SUPPLIES THE ROOT. The WM attests `(counter, root)` in the clear, so the
+ * root arrives inside the signature the round already verified; there is nothing left for the
+ * host to name and nothing to bind it with. Field 1 carried that root and is reserved.
+ *
+ * WHAT THE HOST SUPPLIES INSTEAD is the transition INTO the attested head:
+ * `(counter - 1, from_root) -> (counter, attested root)` with its `auth_commit`. That is what
+ * makes the attestation a statement about this wallet rather than about whatever the WM chose
+ * to sign -- only a holder of K_auth can mint one.
+ *
+ * STILL THE WEAKER OF THE TWO ADOPTION ROUTES. One link proves the step was authorised; it does
+ * not prove the predecessor was on the authoritative line, so a host holding a genuine link from
+ * an abandoned branch satisfies this. WardVerifyChain walks back to a state the device already
+ * holds and rules that out. Prefer it; this is for the one-step case.
+ *
+ * At counter 0 there is no transition to present: the three fields must be absent and the
+ * attested root must be the empty tree.
+ * @start
+ * @next WardReconcileAck
+ * @next Failure
+ */
+message WardReconcile {
+    reserved 1;     // was `root`; the attested root is the WM's, not the host's
+    reserved 2, 3;  // were `from_counter`/`from_root`; the attestation names the step now
+
+    // THE ONLY FIELD LEFT, and the only thing the host contributes to an adoption: a COMMIT or
+    // REVERT authorisation over the transition the WM attested. Both ends come from that
+    // signature, so there is nothing here for a host to choose.
+    optional bytes auth_commit = 4;
+}
+
+/**
+ * Response: the state the device adopted.
+ * @end
+ */
+message WardReconcileAck {
+    optional uint32 counter  = 1;
+    optional bytes  new_root = 2;  // absent if the adopted tree is empty
 }
 

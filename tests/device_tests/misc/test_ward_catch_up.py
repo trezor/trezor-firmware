@@ -50,7 +50,7 @@ def _set(session: Session, store: WardTrie, identifier: bytes, value: bytes) -> 
         ),
     )
     ward.apply(store, result)
-    ward.catch_up(session, store.counter, store.root(), store.links_ending_at)
+    ward.catch_up(session, store.counter, store.root(), None, store.links_ending_at)
 
 
 def _get(session: Session, store: WardTrie, identifier: bytes) -> str:
@@ -77,7 +77,7 @@ def _written(client: Client) -> WardTrie:
     """Three transitions by the first device: addr1, addr2, then addr1 again."""
     store = WardTrie()
     session = client.get_session()
-    ward.catch_up(session, 0, None, store.links_ending_at)
+    ward.catch_up(session, 0, None, None, store.links_ending_at)
     _set(session, store, b"addr1", b"label_one")
     _set(session, store, b"addr2", b"label_two")
     _set(session, store, b"addr1", b"label_three")
@@ -89,7 +89,7 @@ def test_ward_another_device_catches_up_and_reads(client: Client) -> None:
     store = _written(client)
     session = _another_device(client)
 
-    ack = ward.catch_up(session, store.counter, store.root(), store.links_ending_at)
+    ack = ward.catch_up(session, store.counter, store.root(), None, store.links_ending_at)
     assert ack.counter == 3 and ack.persisted
     assert "label_three" in _get(session, store, b"addr1")
     assert "label_two" in _get(session, store, b"addr2")
@@ -101,9 +101,9 @@ def test_ward_another_device_catches_up_and_reads(client: Client) -> None:
 def test_ward_catch_up_at_the_stored_head_is_a_no_op(client: Client) -> None:
     store = _written(client)
     session = client.get_session()
-    assert ward.catch_up(session, 3, store.root(), store.links_ending_at).counter == 3
+    assert ward.catch_up(session, 3, store.root(), None, store.links_ending_at).counter == 3
     with pytest.raises(exceptions.TrezorFailure, match="another tree"):
-        ward.catch_up(session, 3, bytes(32), store.links_ending_at)
+        ward.catch_up(session, 3, bytes(32), None, store.links_ending_at)
 
 
 def test_ward_catch_up_refuses_an_older_head(client: Client) -> None:
@@ -111,7 +111,7 @@ def test_ward_catch_up_refuses_an_older_head(client: Client) -> None:
     older = store.links[0]
     with pytest.raises(exceptions.TrezorFailure, match="older than"):
         ward.catch_up(
-            client.get_session(), older.to_counter, older.to_root, store.links_ending_at
+            client.get_session(), older.to_counter, older.to_root, None, store.links_ending_at
         )
 
 
@@ -125,11 +125,11 @@ def test_ward_catch_up_refuses_a_forged_link(client: Client) -> None:
         return [(fc, fr, tc, tr, bytes(b ^ 1 for b in mac))] + links[1:]
 
     with pytest.raises(exceptions.TrezorFailure, match="not authorised"):
-        ward.catch_up(session, store.counter, store.root(), forged)
+        ward.catch_up(session, store.counter, store.root(), None, forged)
 
 
 def test_ward_catch_up_refuses_a_head_the_host_cannot_reach(client: Client) -> None:
     store = _written(client)
     session = _another_device(client)
     with pytest.raises(exceptions.TrezorFailure, match="cannot continue the chain"):
-        ward.catch_up(session, store.counter, bytes(32), store.links_ending_at)
+        ward.catch_up(session, store.counter, bytes(32), None, store.links_ending_at)

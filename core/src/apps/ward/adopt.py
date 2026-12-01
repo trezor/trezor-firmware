@@ -1,7 +1,8 @@
-"""Moving the stored head, and what every WM route into a new head has in common: verifying the
-WM's attestation against the round, and adopting it.
+"""What every route into a new head has in common: verifying the WM's attestation against the
+round, verifying the link into the attested head, and adopting it.
 
-The route-specific proof (verify_chain's backward walk) stays with each handler.
+The route-specific proof (reconcile's single link, verify_chain's backward walk) stays with each
+handler; `verify_inbound_link` and `adopt` are separate because reconcile checks between them.
 """
 
 from typing import TYPE_CHECKING
@@ -98,6 +99,43 @@ def require_attested_round(what: str) -> "tuple[int, bytes, int, bytes]":
     return attested
 
 
+async def verify_inbound_link(
+    from_counter: int,
+    from_root: "bytes | None",
+    to_counter: int,
+    to_root: "bytes | None",
+    supplied: "bytes | None",
+    subject: str = "attested head",
+) -> bool:
+    """Require that a device of this wallet authorised the attested step; return whether it was
+    a REVERT. The host supplies only the MAC -- every operand comes from the attestation. Proves
+    the wallet took this step, not that it descends from this device's head (`verify_chain` does).
+    Counter 0 has no link, so a supplied one is refused.
+    """
+    from trezor.wire import DataError
+
+    from .attest import EMPTY_ROOT, root_or_empty
+    from .transition import link_kind
+    from .keys import derive_k_auth, derive_ward_id
+
+    if to_counter == 0:
+        if supplied is not None:
+            raise DataError("WARD: counter 0 has no transition into it")
+        if root_or_empty(to_root) != EMPTY_ROOT:
+            raise DataError("WARD: counter 0 must be the empty tree")
+        return False
+
+    if supplied is None:
+        raise DataError("WARD: the link into the " + subject + " is required")
+
+    return link_kind(
+        await derive_k_auth(),
+        await derive_ward_id(),
+        (from_counter, from_root, to_counter, to_root, supplied),
+        "WARD: the link into the " + subject + " is not authorised",
+    )
+
+
 async def adopt(
     counter: int,
     root: bytes | None,
@@ -138,6 +176,8 @@ async def adopt(
 
     sync_round.settle_retry(before, counter, landed_commits or [])
     sync_round.mark_online()
+    # an attested head supersedes any head this session caught up to without the WM
+    sync_round.clear_provisional()
     sync_round.clear()
 
 
@@ -145,11 +185,14 @@ async def persist_caught_up(
     counter: int,
     root: bytes | None,
     landed_commits: list,
+    timestamp: int | None,
 ) -> None:
-    """Move the STORED head to one `catch_up` reached along this wallet's own chain.
+    """Move the STORED head to one `catch_up` reached without a live attestation.
 
-    Settles queued writes first, since the walk crossed their authorisations, then persists the
-    head and carries the session's live retry token across.
+    Only where the deployment or the user allows it (see `catch_up`). Settles queued writes as
+    `adopt` does, since the walk crossed their authorisations, and persists the head with the WM's
+    timestamp for it when there is one. NOT ONLINE: no WM attested it in this session, so reads
+    still carry the freshness warning and writes still need a sync -- unless there is no WM at all.
     """
     from trezor.wire import DataError
 
@@ -159,8 +202,9 @@ async def persist_caught_up(
 
     before = await get_counter()
     await reconcile_pending(counter, root, landed_commits=landed_commits)
-    if not await set_root(root, counter):
+    if not await set_root(root, counter, timestamp):
         raise DataError(
             "WARD: no root slot for this wallet; eight already hold one, so this one can only be used offline"
         )
     sync_round.settle_retry(before, counter, landed_commits)
+    sync_round.clear_provisional()

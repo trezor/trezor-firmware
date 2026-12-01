@@ -338,6 +338,8 @@ trezor_message_impl! {
     WardSyncAck => MessageType_WardSyncAck,
     WardIngestAttestation => MessageType_WardIngestAttestation,
     WardIngestAttestationAck => MessageType_WardIngestAttestationAck,
+    WardReconcile => MessageType_WardReconcile,
+    WardReconcileAck => MessageType_WardReconcileAck,
     WardVerifyChain => MessageType_WardVerifyChain,
     WardVerifyChainAck => MessageType_WardVerifyChainAck,
     WardExportKeys => MessageType_WardExportKeys,

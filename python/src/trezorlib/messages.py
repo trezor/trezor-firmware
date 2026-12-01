@@ -817,6 +817,8 @@ class MessageType(IntEnum):
     WardSyncAck = 2308
     WardIngestAttestation = 2309
     WardIngestAttestationAck = 2310
+    WardReconcile = 2311
+    WardReconcileAck = 2312
     WardVerifyChain = 2313
     WardVerifyChainAck = 2314
     WardExportKeys = 2355
@@ -9583,6 +9585,11 @@ class WardCatchUp(protobuf.MessageType):
     FIELDS = {
         1: protobuf.Field("to_counter", "uint32", repeated=False, required=True),
         2: protobuf.Field("to_root", "bytes", repeated=False, required=False, default=None),
+        3: protobuf.Field("nonce", "bytes", repeated=False, required=False, default=None),
+        4: protobuf.Field("from_counter", "uint32", repeated=False, required=False, default=None),
+        5: protobuf.Field("from_root", "bytes", repeated=False, required=False, default=None),
+        8: protobuf.Field("timestamp", "uint64", repeated=False, required=False, default=None),
+        9: protobuf.Field("wm_signature", "bytes", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -9590,9 +9597,19 @@ class WardCatchUp(protobuf.MessageType):
         *,
         to_counter: int,
         to_root: bytes | None = None,
+        nonce: bytes | None = None,
+        from_counter: int | None = None,
+        from_root: bytes | None = None,
+        timestamp: int | None = None,
+        wm_signature: bytes | None = None,
     ) -> None:
         self.to_counter = to_counter
         self.to_root = to_root
+        self.nonce = nonce
+        self.from_counter = from_counter
+        self.from_root = from_root
+        self.timestamp = timestamp
+        self.wm_signature = wm_signature
 
 
 class WardCatchUpAck(protobuf.MessageType):
@@ -9713,6 +9730,37 @@ class WardIngestAttestationAck(protobuf.MessageType):
         counter: int | None = None,
     ) -> None:
         self.counter = counter
+
+
+class WardReconcile(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2311
+    FIELDS = {
+        4: protobuf.Field("auth_commit", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        auth_commit: bytes | None = None,
+    ) -> None:
+        self.auth_commit = auth_commit
+
+
+class WardReconcileAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2312
+    FIELDS = {
+        1: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
+        2: protobuf.Field("new_root", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        counter: int | None = None,
+        new_root: bytes | None = None,
+    ) -> None:
+        self.counter = counter
+        self.new_root = new_root
 
 
 class WebAuthnListResidentCredentials(protobuf.MessageType):

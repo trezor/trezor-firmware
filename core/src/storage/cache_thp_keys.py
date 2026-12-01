@@ -26,4 +26,5 @@ if utils.USE_THP:
         APP_WARD_SYNC = const(12)
         APP_WARD_ONLINE = const(13)
         APP_WARD_WM_HEAD = const(14)
-        APP_WARD_RETRY = const(15)
+        APP_WARD_PROVISIONAL = const(15)
+        APP_WARD_RETRY = const(16)

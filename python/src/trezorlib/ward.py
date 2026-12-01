@@ -310,6 +310,18 @@ def ingest_attestation(
     return session.call(msg, expect=messages.WardIngestAttestationAck)
 
 
+def reconcile(
+    session: "Session",
+    link: Optional[tuple] = None,
+) -> messages.WardReconcileAck:
+    """Adopt the attested head one step on, by the `auth_commit` of `link` (a 5-tuple; only its
+    last element is sent). `link=None` only at counter 0. Prefer `verify_chain`."""
+    return session.call(
+        messages.WardReconcile(auth_commit=link[4] if link is not None else None),
+        expect=messages.WardReconcileAck,
+    )
+
+
 def verify_chain(
     session: "Session",
     link_source: LinkSource,
@@ -347,18 +359,38 @@ def catch_up(
     session: "Session",
     to_counter: int,
     to_root: Optional[bytes],
+    attestation: Optional[CachedAttestation],
     link_source: LinkSource,
     max_links_per_ack: int = 64,
 ) -> messages.WardCatchUpAck:
-    """Follow the wallet's own chain to `(to_counter, to_root)`, and persist it.
+    """Follow the wallet's own chain to `(to_counter, to_root)` WITHOUT the WM, for this session.
 
-    The device walks back to its stored head along links served from `link_source`, each one
-    authorised by a device of this wallet, and keeps the named head. A head below the stored
-    counter, or one that does not descend from it, is refused.
+    `attestation` is the WM's cached attestation of that head. The device verifies the signature,
+    walks back to its stored head and reads from the named head
+    under a warning dated by the attestation. Nothing is persisted unless the user allowed it for
+    this wallet (`set_persist_without_wm`); `persisted` in the ack says which. A head below the
+    stored counter is refused.
+
+    On a firmware built without a WM (the MVP) `attestation` may be None: the chain alone decides,
+    and the head is always persisted.
     """
     return _chain_walk(
         session,
-        messages.WardCatchUp(to_counter=to_counter, to_root=to_root),
+        messages.WardCatchUp(
+            to_counter=to_counter,
+            to_root=to_root,
+            **(
+                {}
+                if attestation is None
+                else dict(
+                    nonce=attestation.nonce,
+                    from_counter=attestation.from_counter,
+                    from_root=attestation.from_root,
+                    timestamp=attestation.timestamp,
+                    wm_signature=attestation.wm_signature,
+                )
+            ),
+        ),
         link_source,
         max_links_per_ack,
         messages.WardCatchUpAck,

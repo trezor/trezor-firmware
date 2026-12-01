@@ -754,6 +754,8 @@ if TYPE_CHECKING:
         WardSyncAck = 2308
         WardIngestAttestation = 2309
         WardIngestAttestationAck = 2310
+        WardReconcile = 2311
+        WardReconcileAck = 2312
         WardVerifyChain = 2313
         WardVerifyChainAck = 2314
         WardExportKeys = 2355
