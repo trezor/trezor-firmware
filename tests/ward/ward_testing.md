@@ -243,6 +243,25 @@ only after the rollback, already reverted.
 1. device 1 reads late2 as not found: rolled back
 1. device 2 still reads late1, written before the rollback target
 
+**GAP: a device stranded on a rolled-back branch**
+
+A known gap, reproduced ([stranded devices](../../docs/ward/gaps.md#stranded-devices); the firmware side is
+`test_ward_gap_a_rolled_back_device_cannot_adopt_without_its_links`). Device 1 writes #17 while the
+relay refuses records; device 2 writes #18 on top through device 1's wardd, then rolls back to #16
+through its own. Device 1 is left on #17, and no host holds the whole path. The STRANDED steps
+expect the refusals of today; when the gap is closed they fail and say so.
+
+1. the wallet's storage at the relay is used up; device 1 wrote #17 and the WM accepted it; the
+   relay refused device 1's records; device 2's wardd cannot build #17: behind
+1. device 2, through device 1's wardd, wrote #18 on top of #17
+1. device 2 rolled back to #16 through its own wardd: the WM accepted #19
+1. STRANDED: device 1 cannot sync through device 2's wardd (it lacks #16 -> #18)
+1. STRANDED: device 1 cannot rejoin through device 2's wardd (it cannot name a fork point)
+1. STRANDED: device 1 cannot roll back to #16 through device 2's wardd
+1. STRANDED: device 1 cannot sync through its own wardd (it lacks the rollback)
+1. storage added: both replicas build #19
+1. with the records, device 1 adopts #19 across the rollback
+
 The launcher itself is tested without opening windows by `tests/test_ward_stack.py`, listed below.
 
 ## Interactive testing in a shell
@@ -735,7 +754,7 @@ Run the file: `ward_unit_test test_trezor.wire.codec.ward_context.py`
 pytest against a throwaway emulator (`ward_device_test`, see Setup). A test written for another build is reported as skipped, not failed.
 
 
-#### `tests/device_tests/misc/test_ward.py` (191) — connect build (T3T1)
+#### `tests/device_tests/misc/test_ward.py` (205) — connect build (T3T1)
 
 Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
 
@@ -887,6 +906,10 @@ Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_catches_up_further_than_one_ack_can_carry"`
 - **`test_ward_catches_up_across_a_revert_to_a_state_below_its_own_head`** — The walk crosses a DEMOTION, and the state it restores is one from below this device.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_catches_up_across_a_revert_to_a_state_below_its_own_head"`
+- **`test_ward_gap_a_device_at_the_rollback_target_cannot_adopt_it`** — GAP: a device exactly at the state the wallet rolled back to cannot adopt the rollback while the reverted transition is lost: the walk lands on the lost head, and the one reconcile step starts there.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_gap_a_device_at_the_rollback_target_cannot_adopt_it"`
+- **`test_ward_gap_a_rolled_back_device_cannot_adopt_without_its_links`** — GAP: a device stands on a state a rollback removed, and its host lacks the links up to it: sync, rejoin and a rollback to the attested target are all refused; served the links, the sync adopts the head.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_gap_a_rolled_back_device_cannot_adopt_without_its_links"`
 - **`test_ward_verify_chain_brings_a_fresh_session_online`** — Adopting through the chain latches the session online, exactly as reconcile does.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_verify_chain_brings_a_fresh_session_online"`
 - **`test_ward_refuses_a_chain_with_a_gap`** — A jump longer than any batch may carry is refused, however authentic the link.

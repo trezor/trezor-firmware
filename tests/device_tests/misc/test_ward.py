@@ -2723,6 +2723,169 @@ def test_ward_catches_up_across_a_revert_to_a_state_below_its_own_head(session: 
 
 
 @pytest.mark.models("core")
+def test_ward_gap_a_rolled_back_device_cannot_adopt_without_its_links(session: Session):
+    """GAP: a device stands on a state a rollback removed, and its host lacks the links up to it.
+
+    This device wrote #2 (b) on top of #1 (a). Elsewhere, another device wrote #3 on top of #2 and
+    the wallet was then ROLLED BACK to #1: the revert #3 -> #4 carries #1's root. A rollback is
+    what a wallet does when hosts lost history, so the host this device now syncs through holds
+    the history up to #1 and the revert -- but neither this device's own #1 -> #2 nor #2 -> #3.
+
+    EVERY WAY FORWARD WALKS THOSE LINKS, so each is refused:
+    - the ordinary sync (`WardVerifyChain`) walks back from #4 to this device's #2: it needs
+      #2 -> #3;
+    - rejoin (`WardRejoin`) walks both branches back to the fork point: the same links;
+    - a rollback to the attested #1 (`WardRollback` with `attested_target`) checks #1 against
+      this device's own history: it needs #1 -> #2.
+    The device can neither adopt the wallet's head, nor roll back, nor write, until the links
+    turn up; the control at the end shows that, served them, the ordinary sync adopts #4 at once.
+
+    Nothing here is wrong in itself -- each refusal guards a real check -- but together they
+    strand the device for as long as the links stay lost. WHEN THE GAP IS CLOSED (an adoption
+    that leans on the WM's archived acceptance of this device's head instead of the lost links),
+    the refusals below become that path.
+    """
+    store = WardTrie()
+    _seed(session, store, b"a", b"one")
+    target_counter, target_root = store.counter, store.root()
+    into_target = _link_into(store, target_counter)
+    _seed(session, store, b"b", b"two")
+    here_counter, here_root = store.counter, store.root()
+    own_link = _link_into(store, here_counter)
+
+    # elsewhere: one more write on top of this device's head, then the rollback to #1
+    n_counter, n_root = here_counter + 1, _subset(store, []).root()
+    assert n_root != here_root and n_root != target_root
+    write = _link(here_counter, here_root, n_counter, n_root)
+    revert = _revert_link(n_counter, n_root, n_counter + 1, target_root)
+    head_counter = n_counter + 1
+
+    wm = _wm_for(store)
+    wm.force_head(
+        _WARD_ID, head_counter, target_root, _T0 + head_counter, n_counter, n_root
+    )
+
+    # what the host holds: the history up to #1 and the revert, nothing between
+    held = [lnk for lnk in store.links if lnk is not own_link] + [revert]
+
+    def open_round() -> None:
+        ack = _sync_challenge(session, wm)
+        fc, fr, tc, tr, ts, sig = wm.open_session(
+            ack.ward_id, ack.nonce, ack.session_proof
+        )
+        ward.ingest_attestation(session, fc, fr, tc, tr, sig, ts)
+
+    # 1. the ordinary sync: the walk back from #4 stops at #3
+    open_round()
+    with pytest.raises(exceptions.TrezorFailure, match="cannot continue the chain"):
+        ward.verify_chain(session, _serves(held))
+
+    # 2. rejoin at #1, the last state both would share: the same walk
+    open_round()
+    with pytest.raises(exceptions.TrezorFailure, match="cannot continue the chain"):
+        ward.rejoin(session, target_counter, _serves(held))
+
+    # 3. a rollback to the attested #1: checked against this device's own #2, via #1 -> #2
+    receipt = wm.acceptance(_WARD_ID, *into_target[:4])
+    assert receipt is not None
+    evidence = m.WardChainLink(
+        from_counter=into_target[0],
+        from_root=into_target[1],
+        to_counter=into_target[2],
+        to_root=into_target[3],
+        auth_commit=into_target[4],
+        acceptance=receipt,
+    )
+    ack = _sync_challenge(session, wm)
+    fc, fr, tc, tr, ts, sig = wm.open_session(
+        ack.ward_id, ack.nonce, ack.session_proof
+    )
+    with pytest.raises(exceptions.TrezorFailure, match="cannot continue the chain"):
+        with session.test_ctx as ctx:
+            ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+            ward.rollback(
+                session, fc, fr, tc, tr, sig,
+                recovered_counter=target_counter, recovered_root=target_root,
+                timestamp=ts, attested_target=evidence, link_source=_serves(held),
+                acceptance_source=wm.acceptance_source(_WARD_ID),
+            )
+
+    # the device is where it was: nothing above was adopted
+    assert ward.sync(session).counter == here_counter
+
+    # CONTROL: served the lost links, the ordinary sync adopts #4 and says what it discarded
+    open_round()
+    rec = _Recorded()
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(
+            InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
+        )
+        res = ward.verify_chain(session, _serves(held + [own_link, write]))
+    assert res.reverts_crossed == 1
+    assert "discarded" in rec.text
+    assert ward.sync(session).counter == head_counter
+
+
+@pytest.mark.models("core")
+def test_ward_gap_a_device_at_the_rollback_target_cannot_adopt_it(session: Session):
+    """GAP, WIDER THAN IT LOOKS: the device stands exactly ON the state the wallet rolled back to.
+
+    This device holds #1. Elsewhere another device wrote #2, whose records never reached a host,
+    and the wallet was rolled back to #1 because no host could build #2: the revert #2 -> #3
+    carries #1's root -- THIS device's root. Yet the device cannot adopt #3: walking back from
+    #3, the revert lands on #2, and the link into #2 is the very record that was lost. The one
+    step `WardReconcile` takes is a step from #2, not from #1.
+
+    So after an attested rollback over lost records, EVERY device except the one that approved
+    it is stranded until the lost records turn up -- even one whose tree already is the new
+    head's tree. Only the approving device gets through, on the demotion consent it recorded.
+    """
+    store = WardTrie()
+    _seed(session, store, b"a", b"one")
+    here_counter, here_root = store.counter, store.root()
+
+    # elsewhere: #2, lost before any host held it, then the rollback to #1
+    lost_counter, lost_root = here_counter + 1, _subset(store, []).root()
+    assert lost_root != here_root
+    lost = _link(here_counter, here_root, lost_counter, lost_root)
+    revert = _revert_link(lost_counter, lost_root, lost_counter + 1, here_root)
+    head_counter = lost_counter + 1
+
+    wm = _wm_for(store)
+    wm.force_head(
+        _WARD_ID, head_counter, here_root, _T0 + head_counter, lost_counter, lost_root
+    )
+    held = list(store.links) + [revert]
+
+    def open_round() -> None:
+        ack = _sync_challenge(session, wm)
+        fc, fr, tc, tr, ts, sig = wm.open_session(
+            ack.ward_id, ack.nonce, ack.session_proof
+        )
+        ward.ingest_attestation(session, fc, fr, tc, tr, sig, ts)
+
+    # the walk: from #3 the revert lands on #2, and the link into #2 is lost
+    open_round()
+    with pytest.raises(exceptions.TrezorFailure, match="cannot continue the chain"):
+        ward.verify_chain(session, _serves(held))
+
+    # the one step a host can offer instead -- the revert itself -- starts at #2, not here
+    open_round()
+    with pytest.raises(exceptions.TrezorFailure, match="at most one step"):
+        ward.reconcile(session, revert)
+
+    assert ward.sync(session).counter == here_counter
+
+    # CONTROL: with the lost link, the walk adopts #3 -- the same tree, one revert crossed
+    open_round()
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        res = ward.verify_chain(session, _serves(held + [lost]))
+    assert res.reverts_crossed == 1
+    assert ward.sync(session).counter == head_counter
+
+
+@pytest.mark.models("core")
 def test_ward_verify_chain_brings_a_fresh_session_online(session: Session):
     """Adopting through the chain latches the session online, exactly as reconcile does.
 

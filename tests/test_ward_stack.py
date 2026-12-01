@@ -363,6 +363,10 @@ def test_every_adapter_step_is_explained() -> None:
     assert missing == []
 
 
+OPENED = "s1-01-host-1-s-wardd-opened-the-wallet-s-store-for-device-1"
+CAUGHT = "s1-02-device-1-s-sync-with-the-wm-down-fails-host-1-s-wardd-answer"
+
+
 def test_step_logs_cut_the_timeline_at_each_step(tmp_path: Path) -> None:
     from tools.ward_stack_steps import write_step_logs
 
@@ -371,13 +375,20 @@ def test_step_logs_cut_the_timeline_at_each_step(tmp_path: Path) -> None:
         ("adapter", "== WARD stack: one session through wardd"),
         ("wardd", "2026-12-01T16:55:21.343Z [1] #3 openStore ward=a712dc2f9221…"),
         ("wardd", "2026-12-01T16:55:21.400Z [1] #3 openStore ok counter=0 root=-"),
-        ("adapter", "  ok   store opened -- counter=0"),
+        (
+            "adapter",
+            "  ok   host 1's wardd opened the wallet's store for device 1 -- counter=0",
+        ),
         ("adapter", "== WARD stack: the same device with the WM down"),
         ("wardd", "2026-12-01T16:55:49.125Z [1] #24 sync"),
         ("wardd", "2026-12-01T16:55:49.126Z [1] #24   -> WardSync"),
         ("emulator", "12.3 apps.ward.sync INF sync | refused; 1 < 2"),
         ("wardd", "2026-12-01T16:55:49.126Z [1] #24 sync FAILED wm_unavailable: gone"),
-        ("adapter", "  ok   sync without the WM fails -- wm_unavailable: gone"),
+        (
+            "adapter",
+            "  ok   device 1's sync with the WM down fails: host 1's wardd answers wm_unavailable"
+            " -- wm_unavailable: gone",
+        ),
         ("adapter", "== WARD stack: all steps passed"),
     ]
     for role, line in lines:
@@ -387,20 +398,48 @@ def test_step_logs_cut_the_timeline_at_each_step(tmp_path: Path) -> None:
     assert index is not None
     text = index.read_text()
     assert "1 passed, 1 caught" in text
-    opened = (tmp_path / "steps/s1-01-store-opened.md").read_text()
+    opened = (tmp_path / f"steps/{OPENED}.md").read_text()
     # the WM's start-up and wardd's call fall into the first step; columns only for who spoke
     assert "| Time (UTC) | WARD Manager | wardd (host 1) | adapter (Suite/Connect of hosts 1 and 2) |" in opened
     assert "**PASSED**" in opened
     assert "[1] #3 openStore ok counter=0 root=-" in opened  # its own timestamp moved out
-    caught = (tmp_path / "steps/s1-02-sync-without-the-wm-fails.md").read_text()
+    caught = (tmp_path / f"steps/{CAUGHT}.md").read_text()
     assert "**CAUGHT**" in caught and "wardd must refuse the sync" in caught
     assert "- wardd (host 1): `[1] #24 sync FAILED wm_unavailable: gone`" in caught
     assert "| 12.3 apps.ward.sync INF sync \\| refused; 1 &lt; 2 |" in caught  # cell escapes
-    assert "](s1-02-sync-without-the-wm-fails.diagram.md)" in caught
-    diagram = (tmp_path / "steps/s1-02-sync-without-the-wm-fails.diagram.md").read_text()
+    assert f"]({CAUGHT}.diagram.md)" in caught
+    diagram = (tmp_path / f"steps/{CAUGHT}.diagram.md").read_text()
     assert "```mermaid\nsequenceDiagram\n" in diagram
     assert "    H1->>W1: sync" in diagram
     assert "    W1->>T1: WardSync" in diagram
     # Mermaid reads `;` as a statement end and `<` as markup: both become entity codes
     assert "Note over T1: sync | refused#59; 1 #60; 2" in diagram
     assert "    W1--xH1: sync FAILED wm_unavailable: gone" in diagram
+
+
+def test_a_test_jumps_to_its_section_after_unnumbered_preparations(tmp_path: Path) -> None:
+    """`--target` in a later section: the session's first steps, the section's preparations
+    (unnumbered), then the section's steps with the session's numbers."""
+    from tools.ward_stack_steps import read_records, setup, split_steps
+
+    lines = [
+        "== WARD stack: one session through wardd",
+        "  setup ok   host 1's wardd opened the wallet's store for device 1 -- counter=0",
+        "  prep ok   device 1 wrote q0 = queued_0; the WM accepted it and device 1 adopted the"
+        " new head -- counter=1",
+        "  prep ok   the stack takes the WM down",
+        "== WARD stack: the setup continues at step 15",
+        "== WARD stack: the same device with the WM down",
+        "  setup ok   the stack takes the WM down",
+        "  ok   host 1's wardd reports the WM unavailable (wmAvailable=false)",
+    ]
+    for line in lines:
+        combined_log(tmp_path / "full.log", "adapter", line)
+    steps, _ = split_steps(read_records(tmp_path / "full.log"))
+    assert [s.number for s in steps] == [1, 0, 0, 15, 16]
+    tested = steps[-1]
+    assert not tested.setup and tested.section == "the same device with the WM down"
+    listed = "\n".join(setup(tested))
+    assert "- step 1, ok: host 1's wardd opened" in listed
+    assert "- prepared, ok: the stack takes the WM down" in listed
+    assert "- step 15, ok: the stack takes the WM down" in listed
