@@ -105,7 +105,7 @@ head, and define what reads may claim. The host picks a route; the device proves
   same head (nothing moves, the session becomes fresh), exactly one link from the stored head, or
   the exact demotion the user approved.
 - **Chain walk** back from the attested head to the stored head
-  ([F4.2](f4-chain-history.md#f42-implement-complete-chain-verification-and-adoption)), whose first
+  ([F4.2](f4-chain-history.md#f52-implement-complete-chain-verification-and-adoption)), whose first
   link starts at the attested predecessor. Diverged histories need a
   [rejoin](../ward_roll_forward.md#reverting-and-rejoining).
 - **WM behind.** An attested head below the stored counter is not adopted; the round records it,
