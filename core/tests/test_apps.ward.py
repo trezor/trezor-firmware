@@ -1123,6 +1123,218 @@ class TestWardAttestation(unittest.TestCase):
         )
 
 
+class TestWardWmAuthorisation(unittest.TestCase):
+    """The authorisation a WM checks: over ROOTS, the identical bytes `auth_commit` MACs.
+
+    A WM stores `(counter, root)` and checks the predecessor against the `from` end, so signing the
+    root transition means every operand it acts on is inside what it verifies. There used to be a
+    mac layer between the two -- `root_mac` under K_mac, which these operands were -- and its
+    removal is why the tags below are at v2.
+    """
+
+    _K_SIG = b"\x11" * 32
+    _ROOT_A = b"\x55" * 32
+    _ROOT_B = b"\x66" * 32
+    # the round nonce of the device's latest sync, which the WM holds as the session nonce
+    _SESSION = b"\x9c" * 32
+
+    def _ward_id(self):
+        from trezor.crypto.curve import ed25519
+
+        return ed25519.publickey(self._K_SIG)
+
+    def test_a_signature_verifies_against_ward_id_alone(self):
+        """`ward_id` IS the verifying key, so a WM needs nothing but the identifier it keys by."""
+        wid = self._ward_id()
+        sig = TR.wm_sig(
+            self._K_SIG, wid, 41, self._ROOT_A, 42, self._ROOT_B
+        )
+        self.assertTrue(
+            verify_wm_sig(wid, 41, self._ROOT_A, 42, self._ROOT_B, sig)
+        )
+
+    def test_it_binds_both_endpoints(self):
+        """Binding only the destination would let an authorisation be lifted out of its place and
+        replayed after a different predecessor -- exactly what a predecessor check must prevent."""
+        wid = self._ward_id()
+        sig = TR.wm_sig(
+            self._K_SIG, wid, 41, self._ROOT_A, 42, self._ROOT_B
+        )
+
+        # a different predecessor
+        self.assertFalse(
+            verify_wm_sig(wid, 40, self._ROOT_A, 42, self._ROOT_B, sig)
+        )
+        self.assertFalse(
+            verify_wm_sig(wid, 41, self._ROOT_B, 42, self._ROOT_B, sig)
+        )
+        # a different destination
+        self.assertFalse(
+            verify_wm_sig(wid, 41, self._ROOT_A, 43, self._ROOT_B, sig)
+        )
+        self.assertFalse(
+            verify_wm_sig(wid, 41, self._ROOT_A, 42, self._ROOT_A, sig)
+        )
+
+    def test_another_wallet_cannot_use_it(self):
+        wid = self._ward_id()
+        from trezor.crypto.curve import ed25519
+
+        sig = TR.wm_sig(
+            self._K_SIG, wid, 41, self._ROOT_A, 42, self._ROOT_B
+        )
+        other = ed25519.publickey(b"\x22" * 32)
+        self.assertFalse(
+            verify_wm_sig(other, 41, self._ROOT_A, 42, self._ROOT_B, sig)
+        )
+
+    def test_it_is_bound_to_the_session_nonce(self):
+        """An authorisation is good only for the sync it was minted in: the WM checks it against the
+        nonce of the wallet's latest sync, and a new sync ends the session."""
+        wid = self._ward_id()
+        sig = TR.wm_sig(
+            self._K_SIG, wid, 41, self._ROOT_A, 42, self._ROOT_B, TR.TAG_WM_HEAD, self._SESSION
+        )
+        self.assertTrue(
+            verify_wm_sig(wid, 41, self._ROOT_A, 42, self._ROOT_B, sig, session_nonce=self._SESSION)
+        )
+        self.assertFalse(
+            verify_wm_sig(
+                wid, 41, self._ROOT_A, 42, self._ROOT_B, sig, session_nonce=b"\x9d" * 32
+            )
+        )
+        self.assertFalse(verify_wm_sig(wid, 41, self._ROOT_A, 42, self._ROOT_B, sig))
+
+    def test_head_init_cannot_be_replayed_as_an_advance(self):
+        """Its own tag, so the authorisation that opens a wallet's history cannot be re-presented
+        as a step within it."""
+        wid = self._ward_id()
+        init = TR.head_init_sig(self._K_SIG, wid, 0, self._ROOT_A)
+        self.assertTrue(verify_head_init_sig(wid, 0, self._ROOT_A, init))
+        # the same bytes, offered as a 0 -> 0 advance
+        self.assertFalse(
+            verify_wm_sig(wid, 0, self._ROOT_A, 0, self._ROOT_A, init)
+        )
+
+        advance = TR.wm_sig(self._K_SIG, wid, 0, self._ROOT_A, 0, self._ROOT_A)
+        self.assertFalse(verify_head_init_sig(wid, 0, self._ROOT_A, advance))
+
+    def test_the_tag_is_the_only_thing_separating_the_two_authenticators(self):
+        """WHAT CHANGED, AND WHY THIS TEST STILL MATTERS.
+
+        The device and the WM authenticators used to cover different operands -- roots and mac
+        heads -- and this test asserted they could not be confused because of that. They now share
+        a builder, deliberately: the same statement made to two verifiers holding different
+        secrets, differing in one appended field only the WM can supply. So the operand difference
+        is all but gone and the TAG is the whole of the separation at THIS layer, which makes
+        pinning it more important than it was, not less.
+
+        Domain separation still holds where it has to: every tag in the family produces a
+        different preimage, and the length prefix means no tag can be re-split into another
+        however the lengths move.
+        """
+        wid = self._ward_id()
+        commit = TR.transition_preimage(
+            TR.TAG_COMMIT, wid, 41, self._ROOT_A, 42, self._ROOT_B
+        )
+        for other in (TR.TAG_REVERT, TR.TAG_WM_HEAD, TR.TAG_WM_INIT):
+            self.assertNotEqual(
+                commit,
+                TR.transition_preimage(other, wid, 41, self._ROOT_A, 42, self._ROOT_B),
+            )
+
+        # ...and the operands really are identical now, which is the point of the change: an
+        # auth_commit and a wm_sig over the same transition cover the same bytes.
+        self.assertEqual(
+            TR.transition_preimage(
+                TR.TAG_WM_HEAD, wid, 41, self._ROOT_A, 42, self._ROOT_B
+            )[1 + len(TR.TAG_WM_HEAD) :],
+            commit[1 + len(TR.TAG_COMMIT) :],
+        )
+
+    def test_operands_must_be_fixed_width(self):
+        """Same reason as everywhere else in WARD: a short operand lets the preimage be re-split."""
+        wid = self._ward_id()
+        with self.assertRaises(DataError):
+            TR.transition_preimage(TR.TAG_WM_HEAD, wid[:31], 0, self._ROOT_A, 1, self._ROOT_B)
+        with self.assertRaises(DataError):
+            TR.transition_preimage(TR.TAG_WM_HEAD, wid, 0, self._ROOT_A[:31], 1, self._ROOT_B)
+        with self.assertRaises(DataError):
+            TR.transition_preimage(TR.TAG_WM_HEAD, wid, 0, self._ROOT_A, 1, self._ROOT_B + b"\x00")
+
+    def test_known_answer(self):
+        """Fixed vectors, so this agrees with `tests/ward_keys.py` -- which implements the same
+        two preimages independently, over `trezorlib._ed25519` rather than the crypto module. A
+        host that computes these differently would be caught here rather than at the WM, and the
+        oracle deliberately shares no code with this side: agreement by construction proves
+        nothing."""
+        wid = self._ward_id()
+        self.assertEqual(
+            wid,
+            bytes.fromhex(
+                "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"
+            ),
+        )
+        self.assertEqual(
+            TR.transition_preimage(TR.TAG_WM_HEAD, wid, 41, self._ROOT_A, 42, self._ROOT_B),
+            bytes.fromhex(
+                "115741524420574d20434f4d4d4954207635"
+                "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"
+                "00000029" + "55" * 32 + "0000002a" + "66" * 32
+            ),
+        )
+        self.assertEqual(
+            TR.wm_sig(
+                self._K_SIG,
+                wid,
+                41,
+                self._ROOT_A,
+                42,
+                self._ROOT_B,
+                TR.TAG_WM_HEAD,
+                self._SESSION,
+            ),
+            bytes.fromhex(
+                "1827761a1f642c18073b7c49944411a50ea358bfff71131d93ab9bde12a0084d"
+                "9c2fceb4fbcab1457072538f8d7df2ae7fae44f62505cec3515a350be6d71e09"
+            ),
+        )
+        # The INIT preimage is pinned as well as its signature, so a change to the tag fails
+        # with a readable diff rather than an opaque 64-byte mismatch. `0f` is len("WARD WM
+        # INIT v4"); both endpoints are (0, root), there being no predecessor to name.
+        self.assertEqual(
+            TR.transition_preimage(TR.TAG_WM_INIT, wid, 0, self._ROOT_A, 0, self._ROOT_A),
+            bytes.fromhex(
+                "0f5741524420574d20494e4954207634"
+                "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"
+                "00000000" + "55" * 32 + "00000000" + "55" * 32
+            ),
+        )
+        self.assertEqual(
+            TR.head_init_sig(self._K_SIG, wid, 0, self._ROOT_A),
+            bytes.fromhex(
+                "d7702a698f249607637b93a8b3dd83707eb7b5e7291e86be1caad9e55ee0efee"
+                "d385da6aea7c7d6c700b1ded7720196801ad021c8460bef9043e9041dd67f008"
+            ),
+        )
+
+    def test_a_malformed_signature_is_refused_not_raised(self):
+        wid = self._ward_id()
+        self.assertFalse(
+            verify_wm_sig(wid, 0, self._ROOT_A, 1, self._ROOT_B, b"")
+        )
+        self.assertFalse(
+            verify_wm_sig(
+                wid, 0, self._ROOT_A, 1, self._ROOT_B, b"\x00" * 63
+            )
+        )
+        self.assertFalse(
+            verify_wm_sig(
+                wid, 0, self._ROOT_A, 1, self._ROOT_B, b"\x00" * 64
+            )
+        )
+
+
 class TestWardRecordCommit(unittest.TestCase):
     """`offline_store.record_commit`: what an offer claim names a queued record by."""
 
@@ -1169,6 +1381,8 @@ class TestWardRecordCommit(unittest.TestCase):
         match the record it was filed for."""
         self.assertEqual(OS.record_commit(self._rec()), OS.record_commit(self._rec()))
         self.assertEqual(len(OS.record_commit(self._rec())), 32)
+
+
 class TestWardSealedPartIsStrict(unittest.TestCase):
     """`leaf.check_sealed`: a part that is not a well-formed sealing is refused before it is
     hashed or opened, so every implementation commits to the same bytes."""

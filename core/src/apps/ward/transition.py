@@ -186,6 +186,49 @@ def verify_chain_step_back(
     return fc, fr, link_kind(k_auth, ward_id, link)
 
 
+# --- the queued INTENT: a MAC under K_auth so a backed-up queued change can be recognised when it
+# comes back. It binds the identity (a queued change has no path yet), not a counter.
+
+TAG_RETRY = b"WARD RETRY v1"
+
+
+def retry_preimage(
+    ward_id: bytes,
+    base: int,
+    seen: int,
+    entry_key: bytes,
+    entry_type: str,
+    value: "bytes | None",
+) -> bytes:
+    """The bytes a write's retry token covers: the write itself and where it was formed.
+
+    `base` is the counter it was formed on and `seen` the C_leaf of the entry there (0: absent).
+    `value` None is a delete, which has no type. Length-prefixed where a field is variable.
+    """
+    from trezor.wire import DataError
+
+    from .codec import lp, u32
+
+    if len(ward_id) != 32 or len(entry_key) != 32:
+        raise DataError("WARD: retry operands must be 32 bytes")
+    body = TAG_RETRY + ward_id + u32(base) + u32(seen) + entry_key
+    if value is None:
+        return body + b"\x00"
+    return body + b"\x01" + lp(1, entry_type.encode(), "WARD: entry_type too long") + value
+
+
+def retry_mac(k_auth: bytes, *operands) -> bytes:
+    """Authenticate a write so that, if it loses a race, the host can present it again."""
+    return _mac(k_auth, retry_preimage(*operands))
+
+
+def verify_retry_mac(k_auth: bytes, mac: bytes, *operands) -> bool:
+    """Did a device of this wallet form EXACTLY this write, on this base?"""
+    from trezor.utils import consteq
+
+    return consteq(retry_mac(k_auth, *operands), mac)
+
+
 TAG_INTENT = b"WARD INTENT v1"
 
 OP_SET = 1  # queue a value at a path; there is no delete intent yet
@@ -291,6 +334,44 @@ def wm_sig(
         transition_preimage(tag, ward_id, from_counter, from_root, to_counter, to_root)
         + session_nonce,
     )
+
+
+async def authorise(
+    from_counter: int,
+    from_root: bytes | None,
+    to_counter: int,
+    to_root: bytes | None,
+    revert: bool = False,
+) -> "tuple[bytes, bytes]":
+    """`(auth_commit, wm_sig)` for one transition: the device-facing MAC and the WM-facing
+    signature over the same step, the latter bound to this session's nonce. Every minting path
+    goes through here, so the two can never name different transitions.
+
+    A firmware built without a WM (the MVP) has no WM to present it to, so the second element is
+    the step signed for the HOST instead: under TAG_STEP, verifiable with `ward_id` alone. It lets
+    a host refuse a write no device of this wallet made. A revert cannot be minted there (it needs
+    an attested round)."""
+    from trezor import utils
+
+    from . import round as sync_round
+    from .keys import derive_k_auth, derive_k_sig, derive_ward_id
+
+    ward_id = await derive_ward_id()
+    ops = (ward_id, from_counter, from_root, to_counter, to_root)
+    step = auth_commit(await derive_k_auth(), *ops, TAG_REVERT if revert else TAG_COMMIT)
+    if not utils.USE_WARD_WM:
+        return step, wm_sig(await derive_k_sig(), *ops, TAG_STEP)
+    advance = wm_sig(
+        await derive_k_sig(),
+        *ops,
+        TAG_WM_REVERT if revert else TAG_WM_HEAD,
+        sync_round.require_session_nonce(),
+    )
+    # NO LONGER CURRENT. The WM may accept this step at any moment, and the device learns of it
+    # only from the attestation of its next sync. Until then its head may be behind the WM's, so
+    # reads carry the dated warning and the next write needs a sync.
+    sync_round.mark_offline()
+    return step, advance
 
 
 def session_proof(
