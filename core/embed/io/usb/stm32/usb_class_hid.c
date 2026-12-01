@@ -429,6 +429,12 @@ static ssize_t on_read(void *context, void *buffer, size_t buffer_size) {
 
   // Copy maximum possible amount of data
   uint32_t last_read_len = state->last_read_len;
+  if (last_read_len == 0) {
+    // Nothing received (the class was reset since the read event); the OUT
+    // endpoint is armed already, arming it again would restart its transfer
+    retval = 0;
+    goto cleanup;
+  }
   if (buffer_size < last_read_len) {
     retval = 0;  // Not enough data in the read buffer
     goto cleanup;
