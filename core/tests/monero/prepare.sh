@@ -14,6 +14,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CORE_DIR="$(cd "$HERE/../.." && pwd)"
 : "${TREZOR_MONERO_TESTS_PATH:=$CORE_DIR/tests/trezor_monero_tests}"
+# Built by nix (nix develop .#monero) from monero-trezor-tests.nix, nothing to check.
+if [[ "$TREZOR_MONERO_TESTS_PATH" == /nix/store/* ]]; then
+  exit 0
+fi
 INPUTS="$("$HERE/inputs.sh")"
 
 checksum_ok() {

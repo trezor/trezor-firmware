@@ -2,11 +2,14 @@
   fullDeps ? false,
   hardwareTest ? false,
   devTools ? false,
+  moneroTests ? false,
   ...
 }:
 let
   whichShell =
-    if fullDeps then
+    if moneroTests then
+      "monero"
+    else if fullDeps then
       "everything"
     else if devTools || hardwareTest then
       "default"

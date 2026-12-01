@@ -71,11 +71,14 @@
           version = "stm-cubeide-v1.13.0";
           nativeBuildInputs = oldAttrs.nativeBuildInputs ++ [ pkgs.autoreconfHook ];
         });
+        # built from source, not part of fullDeps; see docs/tests/monero-tests.md
+        moneroTrezorTests = pkgs.callPackage ./core/tests/monero/monero-trezor-tests.nix { };
 
         mkShellFromParams =
           {
             fullDeps ? false,
             devTools ? false,
+            moneroTests ? false,
           }:
           with pkgs;
           pkgs.mkShellNoCC ({
@@ -175,10 +178,17 @@
               # silently downloading/reusing its own interpreter and ignoring python3 on PATH.
               UV_PYTHON_PREFERENCE = "only-system";
               UV_PYTHON_DOWNLOADS = "never";
+            }
+            // lib.optionalAttrs moneroTests {
+              TREZOR_MONERO_TESTS_PATH = "${moneroTrezorTests}/bin/trezor_tests";
             };
           });
       in
       {
+        packages = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          monero-trezor-tests = moneroTrezorTests;
+        };
+
         devShells = {
           # Only necessary dependencies for building and running tests in CI.
           minimal = mkShellFromParams { };
@@ -191,6 +201,10 @@
             devTools = true;
             fullDeps = true;
           };
+        }
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          # The minimal shell with the Monero tests binary, built from source.
+          monero = mkShellFromParams { moneroTests = true; };
         };
       }
     );
