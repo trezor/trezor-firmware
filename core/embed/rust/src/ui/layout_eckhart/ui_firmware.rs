@@ -32,7 +32,7 @@ use crate::ui::component::text::TextStyle;
 use crate::ui::component::{BLEHandler, BLEHandlerMode};
 use crate::ui::component::{ComponentExt as _, Empty, FormattedText, Timeout};
 use crate::ui::flow::FlowMsg;
-use crate::ui::geometry::{Alignment, LinearPlacement, Offset};
+use crate::ui::geometry::{Alignment, LinearPlacement, Offset, Point};
 use crate::ui::layout::menu_item_intent::MenuItemIntent;
 use crate::ui::layout::obj::{LayoutMaybeTrace, LayoutObj, RootComponent};
 use crate::ui::layout::util::{
@@ -1056,6 +1056,7 @@ impl FirmwareUI for UIEckhart {
         description: TString<'static>,
         allow_cancel: bool,
         time_ms: u32,
+        hint: Option<TString<'static>>,
     ) -> Result<Gc<LayoutObj>, Error> {
         let content = Paragraphs::new(Paragraph::new(&theme::firmware::TEXT_REGULAR, description))
             .with_placement(LinearPlacement::vertical());
@@ -1072,13 +1073,16 @@ impl FirmwareUI for UIEckhart {
                 _ => ActionBar::new_timeout(button, Duration::from_millis(time_ms)),
             }
         };
-        let screen = TextScreen::new(content)
+        let mut screen = TextScreen::new(content)
             .with_header(
                 Header::new(title)
                     .with_icon(theme::ICON_WARNING, theme::ORANGE)
                     .with_text_style(theme::label_title_danger()),
             )
             .with_action_bar(action_bar);
+        if let Some(hint) = hint {
+            screen = screen.with_hint(Hint::new_instruction(hint, None));
+        }
         let obj = LayoutObj::new(screen)?;
         Ok(obj)
     }
@@ -1242,22 +1246,64 @@ impl FirmwareUI for UIEckhart {
         button: Option<(TString<'static>, bool)>,
         _time_ms: u32,
         external_menu: bool, // TODO: will eventually replace the internal menu
+        hint: Option<TString<'static>>,
+        cancel: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
         let content = Paragraphs::new(Paragraph::new(&theme::TEXT_REGULAR, description))
             .with_placement(LinearPlacement::vertical());
 
-        let button = button.map_or_else(Button::empty, |(text, enabled)| {
-            Button::with_text(text).initially_enabled(enabled)
-        });
+        let button =
+            button.map(|(text, enabled)| Button::with_text(text).initially_enabled(enabled));
+        let action_bar = match (cancel, button) {
+            (true, None) => ActionBar::new_double(
+                Button::with_icon(theme::ICON_CROSS),
+                Button::with_icon(theme::ICON_CHECKMARK),
+            )
+            .with_left_short(false),
+            (true, Some(button)) => {
+                ActionBar::new_double(Button::with_icon(theme::ICON_CROSS), button)
+            }
+            (false, button) => ActionBar::new_single(button.unwrap_or_else(Button::empty)),
+        };
         let header = Header::new(title);
-        let screen = TextScreen::new(content)
+        let mut screen = TextScreen::new(content)
             .with_header(if external_menu {
                 header.with_menu_button()
             } else {
                 header
             })
             .with_external_menu(external_menu)
-            .with_action_bar(ActionBar::new_single(button));
+            .with_action_bar(action_bar);
+        if let Some(hint) = hint {
+            screen = screen.with_hint(Hint::new_instruction(hint, Some(theme::ICON_INFO)));
+        }
+        let obj = LayoutObj::new(screen)?;
+        Ok(obj)
+    }
+
+    fn show_nfc_tap(
+        title: TString<'static>,
+        description: TString<'static>,
+        warning: bool,
+        highlight: bool,
+    ) -> Result<Gc<LayoutObj>, Error> {
+        let content = Paragraphs::new(Paragraph::new(&theme::TEXT_REGULAR, description))
+            .with_placement(LinearPlacement::vertical());
+        let header = if warning {
+            Header::new(title)
+                .with_icon(theme::ICON_INFO, theme::YELLOW)
+                .with_text_style(theme::label_title_warning())
+        } else if highlight {
+            Header::new(title).with_text_style(theme::label_title_green())
+        } else {
+            Header::new(title)
+        };
+        let button = Button::with_text(TR::k1n1__hold_card.into()).initially_enabled(false);
+        let screen = TextScreen::new(content)
+            .with_header(header.with_menu_button())
+            .with_external_menu(true)
+            .with_action_bar(ActionBar::new_single(button))
+            .with_image(Point::new(106, 233), theme::ICON_NFC_TAG);
         let obj = LayoutObj::new(screen)?;
         Ok(obj)
     }
@@ -1517,13 +1563,27 @@ impl FirmwareUI for UIEckhart {
         description: TString<'static>,
         allow_cancel: bool,
         time_ms: u32,
+        subtext: Option<TString<'static>>,
+        muted: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
-        let paragraphs = Paragraph::new(&theme::TEXT_REGULAR, description)
+        let mut paragraphs = ParagraphVecShort::new();
+        paragraphs.add(Paragraph::new(&theme::TEXT_REGULAR, description));
+        if let Some(subtext) = subtext {
+            paragraphs.add(Paragraph::new(&theme::TEXT_MEDIUM, subtext));
+        }
+        let paragraphs = paragraphs
             .into_paragraphs()
-            .with_placement(LinearPlacement::vertical());
-        let header = Header::new(title)
-            .with_icon(theme::ICON_DONE, theme::GREEN_LIGHT)
-            .with_text_style(theme::label_title_confirm());
+            .with_placement(LinearPlacement::vertical())
+            .with_spacing(theme::TEXT_VERTICAL_SPACING);
+        let header = if muted {
+            Header::new(title)
+                .with_icon(theme::ICON_DONE, theme::GREY)
+                .with_text_style(theme::label_title_muted())
+        } else {
+            Header::new(title)
+                .with_icon(theme::ICON_DONE, theme::GREEN_LIGHT)
+                .with_text_style(theme::label_title_confirm())
+        };
         let action_bar = if allow_cancel {
             ActionBar::new_double(
                 Button::with_icon(theme::ICON_CROSS),

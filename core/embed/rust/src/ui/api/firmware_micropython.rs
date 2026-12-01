@@ -867,8 +867,12 @@ extern "C" fn new_show_error(n_args: usize, args: *const Obj, kwargs: *mut Map) 
         let description: TString = kwargs.get_or(Qstr::MP_QSTR_description, "".into())?;
         let allow_cancel: bool = kwargs.get_or(Qstr::MP_QSTR_allow_cancel, true)?;
         let time_ms: u32 = kwargs.get_or(Qstr::MP_QSTR_time_ms, 0)?;
+        let hint: Option<TString> = kwargs
+            .get(Qstr::MP_QSTR_hint)
+            .unwrap_or_else(|_| Obj::const_none())
+            .try_into_option()?;
 
-        let layout = ModelUI::show_error(title, button, description, allow_cancel, time_ms)?;
+        let layout = ModelUI::show_error(title, button, description, allow_cancel, time_ms, hint)?;
         Ok(layout.into())
     };
     unsafe { util::try_with_args_and_kwargs(n_args, args, kwargs, block) }
@@ -1016,6 +1020,19 @@ extern "C" fn new_confirm_thp_pairing(n_args: usize, args: *const Obj, kwargs: *
     unsafe { util::try_with_args_and_kwargs(n_args, args, kwargs, block) }
 }
 
+extern "C" fn new_show_nfc_tap(n_args: usize, args: *const Obj, kwargs: *mut Map) -> Obj {
+    let block = move |_args: &[Obj], kwargs: &Map| {
+        let title: TString = kwargs.get(Qstr::MP_QSTR_title)?.try_into()?;
+        let description: TString = kwargs.get(Qstr::MP_QSTR_description)?.try_into()?;
+        let warning: bool = kwargs.get_or(Qstr::MP_QSTR_warning, false)?;
+        let highlight: bool = kwargs.get_or(Qstr::MP_QSTR_highlight, false)?;
+
+        let obj = ModelUI::show_nfc_tap(title, description, warning, highlight)?;
+        Ok(obj.into())
+    };
+    unsafe { util::try_with_args_and_kwargs(n_args, args, kwargs, block) }
+}
+
 extern "C" fn new_show_info(n_args: usize, args: *const Obj, kwargs: *mut Map) -> Obj {
     let block = move |_args: &[Obj], kwargs: &Map| {
         let title: TString = kwargs.get(Qstr::MP_QSTR_title)?.try_into()?;
@@ -1031,8 +1048,21 @@ extern "C" fn new_show_info(n_args: usize, args: *const Obj, kwargs: *mut Map) -
             .transpose()?;
         let time_ms: u32 = kwargs.get_or(Qstr::MP_QSTR_time_ms, 0)?.try_into()?;
         let external_menu: bool = kwargs.get_or(Qstr::MP_QSTR_external_menu, false)?;
+        let hint: Option<TString> = kwargs
+            .get(Qstr::MP_QSTR_hint)
+            .unwrap_or_else(|_| Obj::const_none())
+            .try_into_option()?;
+        let cancel: bool = kwargs.get_or(Qstr::MP_QSTR_cancel, false)?;
 
-        let obj = ModelUI::show_info(title, description, button, time_ms, external_menu)?;
+        let obj = ModelUI::show_info(
+            title,
+            description,
+            button,
+            time_ms,
+            external_menu,
+            hint,
+            cancel,
+        )?;
         Ok(obj.into())
     };
     unsafe { util::try_with_args_and_kwargs(n_args, args, kwargs, block) }
@@ -1199,8 +1229,21 @@ extern "C" fn new_show_success(n_args: usize, args: *const Obj, kwargs: *mut Map
         let description: TString = kwargs.get_or(Qstr::MP_QSTR_description, TString::empty())?;
         let allow_cancel: bool = kwargs.get_or(Qstr::MP_QSTR_allow_cancel, false)?;
         let time_ms: u32 = kwargs.get_or(Qstr::MP_QSTR_time_ms, 0)?;
+        let subtext: Option<TString> = kwargs
+            .get(Qstr::MP_QSTR_subtext)
+            .unwrap_or_else(|_| Obj::const_none())
+            .try_into_option()?;
+        let muted: bool = kwargs.get_or(Qstr::MP_QSTR_muted, false)?;
 
-        let layout = ModelUI::show_success(title, button, description, allow_cancel, time_ms)?;
+        let layout = ModelUI::show_success(
+            title,
+            button,
+            description,
+            allow_cancel,
+            time_ms,
+            subtext,
+            muted,
+        )?;
         Ok(layout.into())
     };
     unsafe { util::try_with_args_and_kwargs(n_args, args, kwargs, block) }
@@ -2344,8 +2387,10 @@ pub static mp_module_trezorui_api: Module = obj_module! {
     ///     description: str = "",
     ///     allow_cancel: bool = True,
     ///     time_ms: int = 0,
+    ///     hint: str | None = None,
     /// ) -> LayoutContext[UiResult]:
-    ///     """Error modal. No buttons shown when `button` is empty string."""
+    ///     """Error modal. No buttons shown when `button` is empty string.
+    ///     Eckhart only: `hint` is shown above the buttons."""
     Qstr::MP_QSTR_show_error => obj_fn_kw!(0, new_show_error).as_obj(),
 
     /// def show_group_share_success(
@@ -2451,9 +2496,25 @@ pub static mp_module_trezorui_api: Module = obj_module! {
     ///     button: tuple[str, bool] | None = None,
     ///     time_ms: int = 0,
     ///     external_menu: bool = False,
+    ///     hint: str | None = None,
+    ///     cancel: bool = False,
     /// ) -> LayoutContext[UiResult]:
-    ///     """Info screen."""
+    ///     """Info screen.
+    ///     Eckhart only: `hint` is shown above the buttons, with an info icon. `cancel`
+    ///     adds a cancel button (X); without `button`, the confirm button is a checkmark."""
     Qstr::MP_QSTR_show_info => obj_fn_kw!(0, new_show_info).as_obj(),
+
+    /// def show_nfc_tap(
+    ///     *,
+    ///     title: str,
+    ///     description: str,
+    ///     warning: bool = False,
+    ///     highlight: bool = False,
+    /// ) -> LayoutContext[UiResult]:
+    ///     """Ask to hold an NFC card to the back of the device. Shows the NFC graphic and
+    ///     the menu button. `warning` makes the title yellow with an info icon (e.g. after
+    ///     a problem with the previous card), `highlight` makes it green. Eckhart only."""
+    Qstr::MP_QSTR_show_nfc_tap => obj_fn_kw!(0, new_show_nfc_tap).as_obj(),
 
     /// def show_info_with_cancel(
     ///     *,
@@ -2556,8 +2617,12 @@ pub static mp_module_trezorui_api: Module = obj_module! {
     ///     description: str = "",
     ///     allow_cancel: bool = False,
     ///     time_ms: int = 0,
+    ///     subtext: str | None = None,
+    ///     muted: bool = False,
     /// ) -> LayoutContext[UiResult]:
-    ///     """Success modal. No buttons shown when `button` is empty string."""
+    ///     """Success modal. No buttons shown when `button` is empty string.
+    ///     Eckhart only: `subtext` is a smaller paragraph under the description, `muted`
+    ///     makes the title grey."""
     Qstr::MP_QSTR_show_success => obj_fn_kw!(0, new_show_success).as_obj(),
 
     /// def show_warning(

@@ -160,7 +160,7 @@ async def reset_device(msg: ResetDevice) -> Success:
 
         # if we backed up the wallet, show success message
         if perform_backup:
-            await layout.show_backup_success()
+            await handler.show_success()
 
     return Success(message="Initialized")  # TODO: Why "Initialized?"
 
@@ -292,7 +292,9 @@ async def _backup_slip39_basic(
     )
 
     # show and confirm individual shares
-    await layout.slip39_basic_show_and_confirm_shares(handler, mnemonics[0])
+    await layout.slip39_basic_show_and_confirm_shares(
+        handler, mnemonics[0], share_threshold
+    )
 
 
 async def _prompt_slip39_groups(
@@ -441,7 +443,12 @@ async def _backup_slip39_advanced(
     )
 
     # show and confirm individual shares
-    await layout.slip39_advanced_show_and_confirm_shares(handler, mnemonics)
+    await layout.slip39_advanced_show_and_confirm_shares(
+        handler,
+        mnemonics,
+        thresholds=[m for (m, n) in groups],
+        group_threshold=group_threshold,
+    )
 
 
 async def backup_slip39_custom(
@@ -459,15 +466,18 @@ async def backup_slip39_custom(
             encrypted_master_secret, group_threshold, groups, extendable
         )
         if len(groups) == 1:
-            await confirm_action(
-                "warning_shamir_backup",
-                TR.reset__title_shamir_backup,
-                description=TR.reset__create_x_of_y_multi_share_backup_template.format(
-                    groups[0][0], groups[0][1]
-                ),
-                verb=TR.buttons__continue,
+            if handler.CONFIRM_SCHEME:  # Skipped for K1N1
+                await confirm_action(
+                    "warning_shamir_backup",
+                    TR.reset__title_shamir_backup,
+                    description=TR.reset__create_x_of_y_multi_share_backup_template.format(
+                        groups[0][0], groups[0][1]
+                    ),
+                    verb=TR.buttons__continue,
+                )
+            await layout.slip39_basic_show_and_confirm_shares(
+                handler, mnemonics[0], groups[0][0]
             )
-            await layout.slip39_basic_show_and_confirm_shares(handler, mnemonics[0])
         else:
             await confirm_action(
                 "warning_shamir_advanced_backup",
@@ -494,7 +504,12 @@ async def backup_slip39_custom(
                 br_code=BR_CODE_OTHER,
                 verb=TR.buttons__continue,
             )
-            await layout.slip39_advanced_show_and_confirm_shares(handler, mnemonics)
+            await layout.slip39_advanced_show_and_confirm_shares(
+                handler,
+                mnemonics,
+                thresholds=[m for (m, n) in groups],
+                group_threshold=group_threshold,
+            )
 
 
 def _get_slip39_mnemonics(

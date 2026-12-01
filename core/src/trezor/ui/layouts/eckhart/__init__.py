@@ -438,14 +438,28 @@ async def show_success(
         )
 
 
-def show_continue_in_app(content: str) -> None:
-    task = show_success(
-        content=content,
-        button=TR.instructions__continue_in_app,
-        time_ms=3200,
-        br_name=None,
-    )
-    workflow.spawn(task)
+def show_continue_in_app(
+    content: str,
+    subtext: str | None = None,
+    muted: bool = False,
+    time_ms: int = 3200,
+) -> None:
+    """`subtext` is shown below `content` in a smaller font, `muted` greys out the
+    title."""
+
+    async def show() -> None:
+        with trezorui_api.show_success(
+            title=TR.words__title_done,
+            button=TR.instructions__continue_in_app,
+            description=content,
+            allow_cancel=False,
+            time_ms=time_ms,
+            subtext=subtext,
+            muted=muted,
+        ) as layout:
+            await raise_if_not_confirmed(layout, None, ButtonRequestType.Success)
+
+    workflow.spawn(show())
 
 
 async def confirm_payment_request(

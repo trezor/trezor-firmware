@@ -174,7 +174,7 @@
       "Bolt": "",
       "Caesar": "",
       "Delizia": "",
-      "Eckhart": "K1N1 backup"
+      "Eckhart": "K1N1s"
     },
     "backup__type_wordlist": {
       "Bolt": "",
@@ -1033,23 +1033,161 @@
       "Delizia": "",
       "Eckhart": ""
     },
+    "k1n1__all_cards_ok": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "All cards are OK."
+    },
+    "k1n1__all_cards_ready": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "All cards ready."
+    },
+    "k1n1__backup_advanced_not_recommended_template": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "SLIP-39 advanced NFC backup on {0} cards is not recommended."
+    },
+    "k1n1__backup_get_x_cards_template": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Get {0} K1N1s to save the wallet backup on them."
+    },
+    "k1n1__backup_next": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Use next K1N1."
+    },
+    "k1n1__backup_on_multiple": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Your wallet backup is on multiple K1N1s."
+    },
+    "k1n1__backup_on_multiple_scheme_template": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Your wallet backup is on multiple K1N1s, with at least {0} required."
+    },
+    "k1n1__backup_single_not_recommended": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Single-share NFC backup is not recommended."
+    },
+    "k1n1__backup_start": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Start with any K1N1."
+    },
+    "k1n1__cancel_backup": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Cancel backup"
+    },
+    "k1n1__cancel_backup_confirm": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Are you sure you want to cancel the wallet backup?"
+    },
+    "k1n1__cancel_backup_title": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Cancel backup?"
+    },
+    "k1n1__cancel_check": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Cancel check"
+    },
+    "k1n1__card_ok": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "The card is OK."
+    },
+    "k1n1__card_ready": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "K1N1 is ready."
+    },
+    "k1n1__card_slipped": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Put the K1N1 back."
+    },
+    "k1n1__card_slipped_title": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Card slipped"
+    },
+    "k1n1__card_used": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Try another card."
+    },
+    "k1n1__card_used_title": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Card used"
+    },
+    "k1n1__check_complete": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Wallet backup check is complete."
+    },
+    "k1n1__check_next": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Use next K1N1."
+    },
+    "k1n1__continue_checking": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Continue with checking?"
+    },
+    "k1n1__err_already_used": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "The K1N1 has been already used. Try another one."
+    },
     "k1n1__err_damaged": {
       "Bolt": "",
       "Caesar": "",
       "Delizia": "",
-      "Eckhart": "This tag is damaged. Continue to try again or scan the next tag."
+      "Eckhart": "The card is corrupted. Try another one."
     },
     "k1n1__err_empty": {
       "Bolt": "",
       "Caesar": "",
       "Delizia": "",
-      "Eckhart": "This tag is empty. Continue to scan a different tag."
+      "Eckhart": "This K1N1 is empty. Try another one."
     },
     "k1n1__err_nonempty": {
       "Bolt": "",
       "Caesar": "",
       "Delizia": "",
-      "Eckhart": "Non-empty K1N1 tag."
+      "Eckhart": "This K1N1 is not empty."
     },
     "k1n1__footer_first": {
       "Bolt": "",
@@ -1069,6 +1207,12 @@
       "Delizia": "",
       "Eckhart": "Use any remaining tag"
     },
+    "k1n1__hold_card": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Hold card to the back of the Trezor."
+    },
     "k1n1__hold_first": {
       "Bolt": "",
       "Caesar": "",
@@ -1087,17 +1231,95 @@
       "Delizia": "",
       "Eckhart": "Hold the next tag to the back of this Trezor."
     },
+    "k1n1__only_x_cards_checked_template_plural": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Only {count} {plural} successfully checked."
+    },
     "k1n1__reading": {
       "Bolt": "",
       "Caesar": "",
       "Delizia": "",
-      "Eckhart": "Reading tag..."
+      "Eckhart": "Reading K1N1..."
+    },
+    "k1n1__recovery_next": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Tap any unread card to continue."
+    },
+    "k1n1__recovery_requires_x_template": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Recovery requires {0} cards."
+    },
+    "k1n1__recovery_start": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Start with any K1N1."
+    },
+    "k1n1__restart_recovery": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Restart recovery"
+    },
+    "k1n1__single_card_done": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Use the K1N1 at any time to recover the wallet."
+    },
+    "k1n1__title_backup": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Backup wallet"
+    },
+    "k1n1__troubleshooting_backup": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Trezor Card not working?\nVisit trezor.io/troubleshooting"
+    },
+    "k1n1__troubleshooting_recovery": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "K1N1 not working?\nVisit trezor.io/troubleshooting"
+    },
+    "k1n1__use_any_x_of_y_template": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "You can use any {0} of these {1} cards at any time to recover the wallet."
+    },
+    "k1n1__wait": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "Wait"
     },
     "k1n1__writing": {
       "Bolt": "",
       "Caesar": "",
       "Delizia": "",
-      "Eckhart": "Writing to tag..."
+      "Eckhart": "Saving to K1N1..."
+    },
+    "k1n1__x_cards_remaining_template_plural": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "{count} {plural} remaining"
+    },
+    "k1n1__x_of_y_ready_template": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "K1N1 {0} of {1} is ready."
     },
     "language__change_to_template": "Change language to {0}?",
     "language__changed": "Language changed successfully.",
@@ -1414,6 +1636,18 @@
     "plurals__seconds": "second|seconds",
     "plurals__sign_x_actions": "action|actions",
     "plurals__transaction_of_x_operations": "operation|operations",
+    "plurals__x_cards_checked": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "card was|cards were"
+    },
+    "plurals__x_cards_remaining": {
+      "Bolt": "",
+      "Caesar": "",
+      "Delizia": "",
+      "Eckhart": "card|cards"
+    },
     "plurals__x_groups_needed": "group|groups",
     "plurals__x_shares_needed": "share|shares",
     "progress__authenticity_check": "Checking authenticity...",

@@ -84,7 +84,7 @@ async def perform_backup(
     # user _has_ finished the backup because they were able to unlock the repeated
     # backup -- and now they finished another one.)
     storage_device.set_unfinished_backup(False)
-    await layout.show_backup_success()
+    await handler.show_success()
 
 
 async def backup_device(msg: BackupDevice) -> Success:

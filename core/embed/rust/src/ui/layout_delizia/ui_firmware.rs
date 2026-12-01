@@ -869,6 +869,7 @@ impl FirmwareUI for UIDelizia {
         description: TString<'static>,
         allow_cancel: bool,
         _time_ms: u32,
+        _hint: Option<TString<'static>>,
     ) -> Result<Gc<LayoutObj>, Error> {
         let content = Paragraphs::new(Paragraph::new(&theme::TEXT_MAIN_GREY_LIGHT, description));
         let frame = if allow_cancel {
@@ -1009,6 +1010,8 @@ impl FirmwareUI for UIDelizia {
         _button: Option<(TString<'static>, bool)>,
         _time_ms: u32,
         external_menu: bool, // TODO: will eventually replace the internal menu
+        _hint: Option<TString<'static>>,
+        _cancel: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
         if external_menu {
             return Err(Error::NotImplementedError);
@@ -1019,6 +1022,15 @@ impl FirmwareUI for UIDelizia {
                 .with_swipeup_footer(None),
         ))?;
         Ok(obj)
+    }
+
+    fn show_nfc_tap(
+        _title: TString<'static>,
+        _description: TString<'static>,
+        _warning: bool,
+        _highlight: bool,
+    ) -> Result<Gc<LayoutObj>, Error> {
+        Err::<Gc<LayoutObj>, Error>(Error::NotImplementedError)
     }
 
     fn show_info_with_cancel(
@@ -1210,6 +1222,8 @@ impl FirmwareUI for UIDelizia {
         description: TString<'static>,
         _allow_cancel: bool,
         time_ms: u32,
+        _subtext: Option<TString<'static>>,
+        _muted: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
         let instruction = if button.is_empty() {
             TR::instructions__tap_to_continue.into()

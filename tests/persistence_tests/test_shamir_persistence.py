@@ -16,7 +16,7 @@
 
 import pytest
 
-from trezorlib import device, messages
+from trezorlib import debuglink, device, messages
 from trezorlib.debuglink import DebugLink, LayoutType
 from trezorlib.messages import RecoveryStatus
 from trezorlib.testing import translations as TR
@@ -25,6 +25,7 @@ from trezorlib.testing.device_handler import BackgroundDeviceHandler
 from ..click_tests import common, recovery
 from ..common import MNEMONIC_SLIP39_ADVANCED_20, MNEMONIC_SLIP39_BASIC_20_3of6
 from ..emulators import Emulator
+from ..input_flows_helpers import k1n1_handle_read
 from ..upgrade_tests import core_only
 
 
@@ -35,6 +36,14 @@ def _restart(
     return device_handler.debuglink()
 
 
+def _choose_wordlist(debug: DebugLink, k1n1: bool) -> None:
+    """K1N1 builds ask for the backup type whenever a recovery starts or resumes
+    without one."""
+    if k1n1:
+        common.wait_for_text(debug, TR.backup__type_have)
+        debug.click(debug.screen_buttons.word_check_words()[1])
+
+
 @core_only
 def test_abort(core_emulator: Emulator):
     device_handler = BackgroundDeviceHandler(core_emulator.client)
@@ -42,6 +51,7 @@ def test_abort(core_emulator: Emulator):
     features = device_handler.features()
 
     assert features.recovery_status == RecoveryStatus.Nothing
+    k1n1 = messages.Capability.K1N1 in features.capabilities
 
     session = device_handler.client.get_seedless_session()
     device_handler.run_with_provided_session(
@@ -49,6 +59,7 @@ def test_abort(core_emulator: Emulator):
     )
 
     recovery.confirm_recovery(debug)
+    _choose_wordlist(debug, k1n1)
     layout = debug.read_layout()
     assert TR.recovery__num_of_words in layout.text_content()
 
@@ -57,6 +68,7 @@ def test_abort(core_emulator: Emulator):
 
     assert features.recovery_status == RecoveryStatus.Recovery
 
+    _choose_wordlist(debug, k1n1)
     assert TR.recovery__num_of_words in debug.read_layout().text_content()
     # clicking at 24 in word choice
     recovery.select_number_of_words(debug, 24)
@@ -99,6 +111,7 @@ def test_recovery_single_reset(core_emulator: Emulator):
 
     assert features.initialized is False
     assert features.recovery_status == RecoveryStatus.Nothing
+    k1n1 = messages.Capability.K1N1 in features.capabilities
 
     session = device_handler.client.get_seedless_session()
     device_handler.run_with_provided_session(
@@ -106,6 +119,7 @@ def test_recovery_single_reset(core_emulator: Emulator):
     )
 
     recovery.confirm_recovery(debug)
+    _choose_wordlist(debug, k1n1)
 
     recovery.select_number_of_words(debug)
 
@@ -114,6 +128,7 @@ def test_recovery_single_reset(core_emulator: Emulator):
     assert features.recovery_status == RecoveryStatus.Recovery
 
     # we need to enter the number of words again, that's a feature
+    _choose_wordlist(debug, k1n1)
     recovery.select_number_of_words(debug)
     recovery.enter_shares(debug, MNEMONIC_SLIP39_BASIC_20_3of6)
     recovery.finalize(debug)
@@ -245,6 +260,8 @@ def test_recovery_multiple_resets(core_emulator: Emulator):
                 else TR.recovery__you_have_entered
             )
             debug = _restart(device_handler, core_emulator)
+            if idx < len(shares) - 1:
+                _choose_wordlist(debug, k1n1)
 
         assert TR.recovery__wallet_recovered in layout.text_content()
 
@@ -254,6 +271,7 @@ def test_recovery_multiple_resets(core_emulator: Emulator):
 
     assert features.initialized is False
     assert features.recovery_status == RecoveryStatus.Nothing
+    k1n1 = messages.Capability.K1N1 in features.capabilities
 
     # start device and recovery
     session = device_handler.client.get_seedless_session()
@@ -262,6 +280,7 @@ def test_recovery_multiple_resets(core_emulator: Emulator):
     )
 
     recovery.confirm_recovery(debug)
+    _choose_wordlist(debug, k1n1)
 
     # set number of words
     recovery.select_number_of_words(debug)
@@ -272,6 +291,7 @@ def test_recovery_multiple_resets(core_emulator: Emulator):
     assert features.recovery_status == RecoveryStatus.Recovery
 
     # enter the number of words again, that's a feature!
+    _choose_wordlist(debug, k1n1)
     recovery.select_number_of_words(debug)
 
     # enter shares and restart after each one
@@ -282,3 +302,83 @@ def test_recovery_multiple_resets(core_emulator: Emulator):
     features = device_handler.features()
     assert features.initialized is True
     assert features.recovery_status == RecoveryStatus.Nothing
+
+
+@core_only
+def test_k1n1_partial_check_after_restart(core_emulator: Emulator):
+    """The K1N1s read before a restart count in the result of a stopped check."""
+    if messages.Capability.K1N1 not in core_emulator.client.features.capabilities:
+        pytest.skip("K1N1 only")
+
+    device.wipe(core_emulator.client.get_seedless_session())
+    debuglink.load_device(
+        core_emulator.client.get_seedless_session(),
+        mnemonic=MNEMONIC_SLIP39_BASIC_20_3of6,
+        pin="",
+        passphrase_protection=False,
+        label="test",
+    )
+
+    device_handler = BackgroundDeviceHandler(core_emulator.client)
+    debug = device_handler.debuglink()
+    session = device_handler.client.get_seedless_session()
+    device_handler.run_with_provided_session(
+        session,
+        device.recover,
+        type=messages.RecoveryType.DryRun,
+        backup_method=messages.BackupMethod.K1N1,
+    )
+    recovery.confirm_recovery(debug, "reset__check_wallet_backup_title")
+
+    # two of the three needed cards
+    common.wait_for_text(debug, TR.k1n1__recovery_start)
+    k1n1_handle_read(debug, MNEMONIC_SLIP39_BASIC_20_3of6[0].encode())
+    common.wait_for_text(debug, TR.k1n1__continue_checking)
+    debug.press_yes()
+    common.wait_for_text(debug, TR.k1n1__check_next)
+    k1n1_handle_read(debug, MNEMONIC_SLIP39_BASIC_20_3of6[1].encode())
+    # the second card is stored once the next card is asked for
+    common.wait_for_text(debug, TR.k1n1__check_next)
+
+    # Restart without `device_handler`, the new client handles the rest with an
+    # input flow like in device tests.
+    device_handler.kill_task()
+    core_emulator.restart()
+    debug = core_emulator.client.debug
+    assert core_emulator.client.features.recovery_status == RecoveryStatus.Recovery
+
+    # resume from the host (like Suite does) and stop the check
+    done_text = None
+
+    def input_flow():
+        nonlocal done_text
+        assert (yield).name == "check_continue"
+        # resumed, no card was read yet
+        text = debug.read_layout().text_content()
+        assert TR.k1n1__continue_checking in text
+        assert TR.k1n1__card_ok not in text
+        debug.press_no()
+        # The result closes by itself, immediately in test builds (no animations).
+        # Read the layout that comes up after "check_continue".
+        layout = debug.read_layout(wait=True)
+        if TR.k1n1__continue_checking in layout.text_content():
+            layout = debug.wait_layout()
+        assert TR.words__title_done in layout.title()
+        done_text = layout.text_content()
+
+    session = core_emulator.client.get_seedless_session()
+    with session.test_ctx as client:
+        client.set_input_flow(input_flow)
+        device.recover(
+            session,
+            type=messages.RecoveryType.DryRun,
+            backup_method=messages.BackupMethod.K1N1,
+        )
+
+    assert done_text is not None
+    expected = TR.format(
+        "k1n1__only_x_cards_checked_template_plural",
+        count=2,
+        plural=TR.plurals__x_cards_checked.split("|")[-1],
+    )
+    assert expected in done_text

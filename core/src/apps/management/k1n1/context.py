@@ -1,9 +1,10 @@
+import utime
 from micropython import const
 from typing import TYPE_CHECKING
 
 import trezornfc as nfc
-from trezor import io, log, loop, utils
-from trezor.ui import Layout
+from trezor import TR, io, log, loop, utils
+from trezor.ui import Layout, ProgressLayout
 
 from .crypto import get_trezor_static_key_pair
 
@@ -12,40 +13,41 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from typing import Any
 
+    from trezor.ui.layouts.menu import Menu
+    from trezorui_api import LayoutContext, UiResult
     from typing_extensions import Self
-
-    ProgressCallback = Callable[[], None]
 
 
 COMMAND_INTERNAL_ERROR = const(0xF104)
+CONTINUE_IN_APP_MS = const(1500)
+
+
+class CardSlipped(Exception):
+    """The card left the field during the exchange ("Tag disconnected",
+    "Driver error", ...)."""
 
 
 # TODO: not a final encoding
-def _encode_share(val: AnyBytes, length: int = 256) -> bytes:
-    size = len(val)
+def _encode_share(val: str, length: int = 256) -> bytes:
+    blob = val.encode("utf-8")
+    size = len(blob)
     if size > length:
         raise ValueError("Share too long")
-    return bytes(val) + (b"\x00" * (length - size))
+    return blob + (b"\x00" * (length - size))
 
 
-def _decode_share(val: bytes) -> bytes:
-    return val.rstrip(b"\x00")
-
-
-async def progress_task(progress_cb: ProgressCallback | None) -> None:
-    if not progress_cb:
-        return
-    s = loop.sleep(40)
-    while True:
-        await s
-        progress_cb()
+def _decode_share(val: bytes) -> str:
+    return val.rstrip(b"\x00").decode("utf-8")
 
 
 class K1N1Context:
     def __enter__(self) -> Self:
+        self._uid: bytes | None = None
         self.pin: str | None = None
         self.secure_channel = False
         self.conn: nfc.TagConnection | None = None
+        self.progress_obj: ProgressLayout | None = None
+        self.progress_task: loop.spawn | None = None
         log.debug(__name__, "K1N1 exchange start")
         nfc.start_discovery()
         return self
@@ -56,26 +58,30 @@ class K1N1Context:
         if self.conn is not None:
             self.conn.__del__()
             self.conn = None
+        self._uid = None
         self.pin = None
 
-    async def _wait_for_event(
-        self, awaited_event: int, progress_cb: ProgressCallback | None = None
-    ) -> None:
-        nfc = loop.wait(io.NFC_EVENT)
-        pt = loop.spawn(progress_task(progress_cb))
-        try:
-            while True:
-                event = await nfc
-                if __debug__:
-                    log.debug(__name__, "NFC event: %s", event)
-                if event == awaited_event:
-                    return
-        finally:
-            pt.close()
+        if self.progress_task:
+            self.progress_task.close()
+            self.progress_task = None
+        if self.progress_obj:
+            # self.progress_obj.report(1000)
+            self.progress_obj.stop()
+            self.progress_obj = None
 
-    async def _ensure_secure_channel(
-        self, progress_cb: ProgressCallback | None = None
-    ) -> None:
+        if exc_type is None:
+            io.haptic.haptic_play(nfc.HAPTIC_SUCCESS)
+
+    async def _wait_for_event(self, awaited_event: int) -> None:
+        nfc = loop.wait(io.NFC_EVENT)
+        while True:
+            event = await nfc
+            if __debug__:
+                log.debug(__name__, "NFC event: %s", event)
+            if event == awaited_event:
+                return
+
+    async def _ensure_secure_channel(self) -> None:
         assert self.conn is not None
         if self.secure_channel:
             return
@@ -93,33 +99,50 @@ class K1N1Context:
         while not self.conn.setup(
             static_private_key, static_public_key, self.pin, verify_cert
         ):
-            await self._wait_for_event(io.NFC_TRANSCEIVE_DONE, progress_cb)
+            await self._wait_for_event(io.NFC_TRANSCEIVE_DONE)
         self.secure_channel = True
 
     async def _command(
         self,
         ins: int,
         data: AnyBytes | None,
-        progress_cb: ProgressCallback | None = None,
     ) -> bytes | None:
         assert self.conn is not None
-        self.conn.send_command(ins, data)
-        await self._wait_for_event(io.NFC_TRANSCEIVE_DONE, progress_cb)
-        return self.conn.recv_response()
-
-    async def connect(self) -> None:
-        """Wait for K1N1 connection notification."""
-        if not nfc.is_connected():  # do not hang if we missed the event
-            await self._wait_for_event(io.NFC_CONNECTED)
-        self.conn = nfc.connect()
-        log.debug(__name__, "Connected to %s", utils.hexlify_if_bytes(self.conn.uid()))
-
-    async def read_share(
-        self, progress_cb: ProgressCallback | None = None
-    ) -> bytes | None:
-        await self._ensure_secure_channel(progress_cb)
         try:
-            val = await self._command(nfc.READ_SEED, data=None, progress_cb=progress_cb)
+            self.conn.send_command(ins, data)
+            await self._wait_for_event(io.NFC_TRANSCEIVE_DONE)
+            return self.conn.recv_response()
+        except (EOFError, OSError) as e:
+            log.error(__name__, f"Operation {ins} retryable failure")
+            log.exception(__name__, e)
+            raise CardSlipped from e
+
+    async def connect(self, skip_uid: bytes | None = None) -> bytes:
+        """Wait for K1N1 connection notification.
+
+        A card with `skip_uid` (one just rejected as used or corrupted) is ignored
+        until it is taken away, so it is not read again and again."""
+        while True:
+            if not nfc.is_connected():  # do not hang if we missed the event
+                await self._wait_for_event(io.NFC_CONNECTED)
+            self._uid = None
+            if self.conn is not None:
+                self.conn.__del__()
+            self.conn = nfc.connect()
+            log.debug(
+                __name__, "Connected to %s", utils.hexlify_if_bytes(self.conn.uid())
+            )
+            uid = await self.uid()
+            if skip_uid is None or uid != skip_uid:
+                return uid
+            log.debug(__name__, "Same card still connected, waiting for another")
+            if nfc.is_connected():  # do not hang if we missed the event
+                await self._wait_for_event(io.NFC_DISCONNECTED)
+
+    async def read_share(self) -> str | None:
+        await self._ensure_secure_channel()
+        try:
+            val = await self._command(nfc.READ_SEED, data=None)
             if val is not None:
                 return _decode_share(val)
             return None
@@ -129,18 +152,20 @@ class K1N1Context:
                 return None
             raise
 
-    async def write_share(
-        self, value: AnyBytes, progress_cb: ProgressCallback | None = None
-    ) -> None:
-        await self._ensure_secure_channel(progress_cb)
-        value = _encode_share(value)
-        await self._command(nfc.WRITE_SEED, data=value, progress_cb=progress_cb)
+    async def write_share(self, value: str) -> None:
+        await self._ensure_secure_channel()
+        blob = _encode_share(value, 256)
+        await self._command(nfc.WRITE_SEED, data=blob)
 
-    async def uid(self, progress_cb: ProgressCallback | None = None) -> bytes:
+    async def uid(self) -> bytes:
         """Read card UID as bytes."""
-        val = await self._command(nfc.GET_UID, data=None, progress_cb=progress_cb)
+        if self._uid:
+            return self._uid
+
+        val = await self._command(nfc.GET_UID, data=None)
         if val is None or len(val) == 0:
             raise ValueError("Card has no UID")
+        self._uid = val
         return val
 
     async def confirm_connect(
@@ -148,15 +173,22 @@ class K1N1Context:
         *,
         title: str,
         description: str,
-        button: str = "Hold the card to the back of\u00a0the\u00a0Trezor.",
         br_name: str | None,
+        cancel_confirm: (Callable[[], LayoutContext[UiResult]] | None) = None,
+        warning: bool = False,
+        highlight: bool = False,
+        menu: "Menu | None" = None,
         pin: str | None = "",
-    ) -> None:
-        """Show a layout waiting for K1N1 connection, allowing cancellation."""
+        skip_uid: bytes | None = None,
+    ) -> bytes:
+        """Show a layout waiting for K1N1 connection, allowing cancellation.
 
-        from trezor import TR
+        If `cancel_confirm` is given, "Cancel" in the menu shows that layout
+        first and only cancels when it is confirmed.  A custom `menu` is for the recovery
+        screens."""
+
         from trezor.ui.layouts.menu import Menu, cancel_leaf, confirm_with_menu
-        from trezorui_api import show_info
+        from trezorui_api import show_nfc_tap
 
         self.pin = pin
         self_ctx: K1N1Context = self
@@ -167,7 +199,8 @@ class K1N1Context:
                 from trezorui_api import CONFIRMED
 
                 async def _task() -> None:
-                    await self_ctx.connect()  # blocks until K1N1 is connected.
+                    # blocks until K1N1 is connected.
+                    await self_ctx.connect(skip_uid)
                     try:
                         # emitting a message raises Shutdown exception
                         self._emit_message(CONFIRMED)
@@ -177,18 +210,44 @@ class K1N1Context:
                 yield from super().create_tasks()
                 yield _task()
 
-        with show_info(
+        with show_nfc_tap(
             title=title,
             description=description,
-            button=(button, False),
-            external_menu=True,
+            warning=warning,
+            highlight=highlight,
         ) as main:
-            return await confirm_with_menu(
+            await confirm_with_menu(
                 main,
-                Menu([cancel_leaf(TR.buttons__cancel)]),  # TODO: troubleshooting
+                menu or Menu([cancel_leaf(TR.buttons__cancel, confirm=cancel_confirm)]),
                 br_name=br_name,
                 layout_type=_Connect,
             )
+
+        io.haptic.haptic_play(nfc.HAPTIC_FOUND)
+        return await self.uid()
+
+    def show_progress(self, title: str, handshake: bool = True, n_ops: int = 1) -> None:
+        from trezor.ui.layouts.progress import progress
+
+        # upper bound estimate of the duration of N operations in ms
+        duration_ms = int(handshake) * 1800 + (n_ops * 130)
+
+        self.progress_obj = progress(title=title, description=TR.k1n1__wait)
+        self.progress_obj.start()
+        started = utime.ticks_ms()
+
+        async def nfc_progress_task() -> None:
+            s = loop.sleep(40)
+            while True:
+                await s
+                elapsed = utime.ticks_diff(utime.ticks_ms(), started)
+                value = elapsed * 1000 // duration_ms
+                assert self.progress_obj is not None
+                self.progress_obj.report(min(value, 1000), TR.k1n1__wait)
+                if value >= 1000:
+                    break
+
+        self.progress_task = loop.spawn(nfc_progress_task())
 
 
 ctx = K1N1Context()

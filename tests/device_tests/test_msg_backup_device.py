@@ -20,9 +20,11 @@ import pytest
 import shamir_mnemonic as shamir
 
 from trezorlib import device, messages, models
+from trezorlib._internal.k1n1 import SEED_LEN, K1N1Tag, tap_over_debuglink
 from trezorlib.debuglink import DebugSession as Session
 from trezorlib.debuglink import LayoutType
 from trezorlib.exceptions import Cancelled, TrezorFailure
+from trezorlib.testing import translations as TR
 
 from ..common import (
     MNEMONIC12,
@@ -44,6 +46,7 @@ from ..input_flows import (
     normal,
     try_to_cancel,
 )
+from ..input_flows_helpers import k1n1_handle_read, k1n1_handle_write
 
 FLOW_ADAPTERS = [normal, try_to_cancel()]
 
@@ -77,6 +80,42 @@ SLIP39_BASIC_IDS = [
     f"{['no_click_info', 'click_info'][click_info]}_{adapt_flow.__name__}"
     for click_info, adapt_flow in SLIP39_BASIC_PARAMS
 ]
+
+
+@pytest.mark.models("eckhart")
+@pytest.mark.setup_client(needs_backup=True, mnemonic=MNEMONIC12)
+def test_backup_k1n1_card_problems(
+    session: Session, backup_method: messages.BackupMethod
+):
+    # A corrupted card and a card that already holds a share are not written to.
+    if backup_method is not messages.BackupMethod.K1N1:
+        pytest.skip("K1N1 only")
+    debug = session.debug
+    written = None
+
+    def input_flow():
+        nonlocal written
+        assert (yield).name == "backup_nfc_before"
+        debug.press_yes()
+
+        assert (yield).name == "backup_write"
+        tap_over_debuglink(debug, K1N1Tag(seed=b"\xff" * SEED_LEN))
+        assert (yield).name == "backup_retry"
+        assert TR.k1n1__err_damaged in debug.read_layout().text_content()
+        debug.press_yes()
+
+        assert (yield).name == "backup_write"
+        k1n1_handle_read(debug, b"another share")
+        assert (yield).name == "backup_write"
+        assert TR.k1n1__card_used_title in debug.read_layout().title()
+
+        written = k1n1_handle_write(debug).decode()
+
+    with session.test_ctx as client:
+        client.set_input_flow(input_flow)
+        device.backup(session, backup_method=backup_method)
+
+    assert written == MNEMONIC12
 
 
 @pytest.mark.models("core")
