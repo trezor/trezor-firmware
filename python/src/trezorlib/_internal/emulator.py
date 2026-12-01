@@ -498,6 +498,11 @@ class CoreEmulator(Emulator):
         return (self.port + 4, self.port + 5)
 
 
+    def ward_port(self) -> int:
+        """UDP port of the dedicated WARD service interface."""
+        return self.port + 7
+
+
 class LegacyEmulator(Emulator):
     STORAGE_FILENAME = "emulator.img"
 

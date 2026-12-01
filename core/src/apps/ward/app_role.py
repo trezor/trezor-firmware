@@ -103,7 +103,8 @@ def _ward_app_messages() -> "tuple[int, ...]":
     """The messages only the WARD app may send. Built on first use to spare boot RAM.
 
     The list is the policy; a device test fails if a registered WARD message is missing. Excluded:
-    WardResetApp (the escape hatch for a lost app key).
+    WardServiceOpen (the daemon's, pinned separately) and WardResetApp (the escape hatch for a
+    lost app key).
     """
     global _MESSAGES
     if _MESSAGES is None:
@@ -129,6 +130,7 @@ def _ward_app_messages() -> "tuple[int, ...]":
             MT.WardQueueSetEntry,
             MT.WardQueueDeleteEntry,
             MT.WardQueueGetEntry,
+            MT.WardResetService,
             MT.WardExportKeys,
         )
     return _MESSAGES

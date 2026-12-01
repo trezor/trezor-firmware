@@ -57,6 +57,8 @@ replaces the previous one of the same model.
 | --- | --- | --- |
 | Connect build | `xtask_draft build firmware --emulator -m T3T1 -p test --frozen false --ward` | unit tests, most device tests |
 | Stack build | `xtask_draft build firmware --emulator -m T3W1 -p test-live --ward`, or for `--model T3T1` the same with `-m T3T1` (`--ward` compiles in the WARD module, `trezorward`, and the AES-GCM WARD seals leaves with) | the stack |
+| Service build | the same, plus `--enable-ward-service-channel` | `tests/device_tests/ward/test_ward_service_*` |
+| THP service build | `-m T3W1` and `--enable-ward-service-channel --ward-service-thp` | `tests/device_tests/thp/*`, with `EMU=core/build/artifacts/T3W1/firmware-emu` |
 | MVP build (no WM) | the connect build, plus `--ward-without-wm` | tests marked `ward_wm("without")`; every other WARD test skips |
 | Without WARD | any build without `--ward`, as the rest of CI builds the firmware | none: the firmware answers every WARD message as unknown, and every WARD test skips |
 
@@ -76,7 +78,9 @@ cd "$SUITE"
 
 | What | Command | Shell |
 | --- | --- | --- |
+| Firmware unit tests | `ward_unit_test test_apps.ward*.py test_storage.cache_thp_ward_service.py test_trezor.wire.codec.ward_context.py` | firmware |
 | Device tests, connect build (about 18 minutes) | `ward_device_test tests/device_tests/misc/test_ward.py tests/device_tests/misc/test_display_address.py tests/device_tests/ward/test_ward_app_role_v1.py` | firmware |
+| Device tests, service build | `ward_device_test tests/device_tests/ward` | firmware |
 | Device tests, THP | `EMU=core/build/artifacts/T3W1/firmware-emu ward_device_test tests/device_tests/thp -k ward` | firmware |
 | trezorlib, launcher and mock WM | `WARDD_SUITE_DIR=$SUITE pytest python/tests/test_ward_trie.py python/tests/test_ward_relay.py tests/test_ward_stack.py tests/test_ward_wm.py` | firmware |
 | ward-core, wardd | `yarn workspace @trezor/ward-core test:unit --coverage=0` and `yarn workspace @trezor/wardd test:unit --coverage=0` | Suite |
@@ -351,6 +355,7 @@ own emulator, so stop the stack first: they use the default ports.
 | Script | What it covers | Run (from `$FW`, after building the stated emulator) |
 | --- | --- | --- |
 | `ward-wardd.sh` | wardd as the local WARD service on a connect build: sync, queue, flush (single and batched), a second emulator of the same wallet catching up through the Python and Rust bindings | `python3 core/emu.py -q -a -t -s -c bash $SUITE/packages/connect-cli/e2e/ward-wardd.sh` |
+| `ward-queue.sh` | the device's own queue: queue, show, back up, discard, restore; on a service build also the online half against `ward-service-daemon.py` | `python3 core/emu.py -q -a -t -s -c bash $SUITE/packages/connect-cli/e2e/ward-queue.sh` |
 
 Each script's header states which build it needs.
 
@@ -559,6 +564,58 @@ Run the file: `ward_unit_test test_apps.ward.py`
 - **`TestWardWmAuthorisation.test_it_is_bound_to_the_session_nonce`** — An authorisation is good only for the sync it was minted in:
   `ward_unit_test test_apps.ward.py`
 
+#### `core/tests/test_apps.ward.service.py` (12)
+
+Run the file: `ward_unit_test test_apps.ward.service.py`
+
+- **`TestWardServiceBinding.test_nothing_is_bound_to_begin_with`**
+  `ward_unit_test test_apps.ward.service.py`
+- **`TestWardServiceBinding.test_every_field_comes_back`** — The interface number is part of it on purpose: a channel id can be closed and reallocated on a DIFFERENT interface, so the id alone cannot answer "is this still my service?".
+  `ward_unit_test test_apps.ward.service.py`
+- **`TestWardServiceBinding.test_it_can_be_forgotten`**
+  `ward_unit_test test_apps.ward.service.py`
+- **`TestWardServiceBinding.test_a_full_width_channel_id_survives`** — Two bytes, so the top of the range must not be truncated.
+  `ward_unit_test test_apps.ward.service.py`
+- **`TestWardServiceRpc.test_it_asks_the_service_and_returns_the_answer`**
+  `ward_unit_test test_apps.ward.service.py`
+- **`TestWardServiceRpc.test_an_answer_on_another_session_is_refused`** — A reply carrying someone else's session id is not this conversation's reply, and acting on it would mean acting on a message meant for something else.
+  `ward_unit_test test_apps.ward.service.py`
+- **`TestWardServiceRpc.test_an_unexpected_type_is_refused`** — Not interpreted, not ignored: the daemon is the only party on this channel, so a surprise means the conversation has desynchronised.
+  `ward_unit_test test_apps.ward.service.py`
+- **`TestWardServiceRpc.test_no_answer_fails_closed`** — A daemon that stops answering must not hang the workflow the user is waiting on.
+  `ward_unit_test test_apps.ward.service.py`
+- **`TestWardServiceRpc.test_an_unbound_service_is_not_asked`**
+  `ward_unit_test test_apps.ward.service.py`
+- **`TestWardServiceRpc.test_fetch_names_the_head_the_device_holds`** — HEAD-AWARE, which is the whole difference from the connect-mode request.
+  `ward_unit_test test_apps.ward.service.py`
+- **`TestWardServiceRpc.test_fetch_refuses_rather_than_serving_an_unverifiable_proof`** — `WardSyncRequired` is an answer, not a failure -- but it is not a VALUE either, and the direction matters: a read that fell back to anything else would be a way to force an old value onto the screen.
+  `ward_unit_test test_apps.ward.service.py`
+- **`TestWardServiceRpc.test_fetch_syncs_once_and_then_gives_up`** — ONE SYNC AND ONE RETRY.
+  `ward_unit_test test_apps.ward.service.py`
+
+#### `core/tests/test_apps.ward.service_messages.py` (9)
+
+Run the file: `ward_unit_test test_apps.ward.service_messages.py`
+
+- **`TestWardServiceMessages.test_every_service_message_is_reachable_by_wire_id`** — The device resolves a wire id to a class, so a mismatch between the enum and the generated class is what would break decoding -- and nothing else would notice.
+  `ward_unit_test test_apps.ward.service_messages.py`
+- **`TestWardServiceMessages.test_the_open_handshake_round_trips`**
+  `ward_unit_test test_apps.ward.service_messages.py`
+- **`TestWardServiceMessages.test_a_sync_exchange_round_trips`**
+  `ward_unit_test test_apps.ward.service_messages.py`
+- **`TestWardServiceMessages.test_an_empty_chain_is_distinguishable`** — No links is the ordinary "nothing changed" answer, not a malformed one.
+  `ward_unit_test test_apps.ward.service_messages.py`
+- **`TestWardServiceMessages.test_a_fetch_names_the_head_it_asks_about`**
+  `ward_unit_test test_apps.ward.service_messages.py`
+- **`TestWardServiceMessages.test_the_sync_required_answer_round_trips`**
+  `ward_unit_test test_apps.ward.service_messages.py`
+- **`TestWardServiceMessages.test_a_publish_carries_both_authenticators`** — `auth_commit` is for another device of this wallet; `wm_sig` is for the WM.
+  `ward_unit_test test_apps.ward.service_messages.py`
+- **`TestWardServiceMessages.test_a_publish_outcome_round_trips_either_way`**
+  `ward_unit_test test_apps.ward.service_messages.py`
+- **`TestWardServiceMessages.test_the_wallet_host_results_carry_no_leaf`** — The point of these being separate messages: an emptied `WardLeafAck` would be read by the host as a DELETION, so a service build must answer with a different type entirely.
+  `ward_unit_test test_apps.ward.service_messages.py`
+
 #### `core/tests/test_apps.ward.settle.py` (8)
 
 Run the file: `ward_unit_test test_apps.ward.settle.py`
@@ -642,6 +699,56 @@ Run the file: `ward_unit_test test_apps.ward.store.py`
   `ward_unit_test test_apps.ward.store.py`
 - **`TestWardStore.test_freeing_a_record_slot_drops_its_claim`** — A claim that survives always names the entry it was filed for.
   `ward_unit_test test_apps.ward.store.py`
+
+#### `core/tests/test_storage.cache_thp_ward_service.py` (6)
+
+Run the file: `ward_unit_test test_storage.cache_thp_ward_service.py`
+
+- **`TestWardServiceSession.test_it_is_recognisable_and_not_a_wallet_session`**
+  `ward_unit_test test_storage.cache_thp_ward_service.py`
+- **`TestWardServiceSession.test_an_ordinary_session_is_not_mistaken_for_it`**
+  `ward_unit_test test_storage.cache_thp_ward_service.py`
+- **`TestWardServiceSession.test_it_is_reachable_by_pointer_after_the_fact`** — How the service is found: by (channel, session) recovered from a stored pointer, not by whichever channel is currently being served.
+  `ward_unit_test test_storage.cache_thp_ward_service.py`
+- **`TestWardServiceSession.test_only_one_service_session_exists_at_a_time`** — A second open replaces the first rather than accumulating.
+  `ward_unit_test test_storage.cache_thp_ward_service.py`
+- **`TestWardServiceSession.test_it_survives_pressure_that_evicts_wallet_sessions`** — THE POINT OF THE EXEMPTION.
+  `ward_unit_test test_storage.cache_thp_ward_service.py`
+- **`TestWardServiceSessionState.test_the_state_is_distinct`**
+  `ward_unit_test test_storage.cache_thp_ward_service.py`
+
+#### `core/tests/test_trezor.wire.codec.ward_context.py` (14)
+
+Run the file: `ward_unit_test test_trezor.wire.codec.ward_context.py`
+
+- **`TestWardCodecContext.test_unsolicited_traffic_never_reaches_the_shared_buffer`** — The reason there are two sources at all.
+  `ward_unit_test test_trezor.wire.codec.ward_context.py`
+- **`TestWardCodecContext.test_the_tier_is_chosen_when_the_message_arrives_not_when_the_read_starts`** — The race that a flag consulted before the wait could not win.
+  `ward_unit_test test_trezor.wire.codec.ward_context.py`
+- **`TestWardCodecContext.test_a_lease_taken_during_an_rpc_goes_back_after_it`** — `holds_shared`/`release` must follow the POOLED tier, not the active one.
+  `ward_unit_test test_trezor.wire.codec.ward_context.py`
+- **`TestWardCodecContext.test_it_carries_what_a_service_link_is_read_for`** — `apps.ward.service._rpc` logs and tears down through these on EITHER transport.
+  `ward_unit_test test_trezor.wire.codec.ward_context.py`
+- **`TestWardCodecContext.test_the_endpoint_has_no_session`** — `wardd` must not create or activate a protocol-v1 wallet session.
+  `ward_unit_test test_trezor.wire.codec.ward_context.py`
+- **`TestWardCodecReaderSurvives.test_an_unexpected_exception_does_not_stop_the_reader`** — `FirmwareError` and `MemoryError` are not `WireError`, and used to escape.
+  `ward_unit_test test_trezor.wire.codec.ward_context.py`
+- **`TestWardCodecReaderSurvives.test_a_teardown_reaches_a_read_already_in_progress`** — The hole this pair of mechanisms exists to close.
+  `ward_unit_test test_trezor.wire.codec.ward_context.py`
+- **`TestWardCodecExchange.test_the_request_goes_out_and_the_answer_comes_back`**
+  `ward_unit_test test_trezor.wire.codec.ward_context.py`
+- **`TestWardCodecExchange.test_an_exception_in_the_mailbox_is_raised_at_the_caller`** — How a mangled frame fails the operation AT ONCE rather than at its deadline.
+  `ward_unit_test test_trezor.wire.codec.ward_context.py`
+- **`TestWardCodecExchange.test_a_second_question_in_flight_is_refused`** — One stream and no request ids: two questions would make the two answers indistinguishable.
+  `ward_unit_test test_trezor.wire.codec.ward_context.py`
+- **`TestWardCodecExchange.test_the_flag_is_cleared_even_when_the_write_fails`** — Otherwise the reader would keep routing into a mailbox nobody reads, and the interface would never bootstrap again -- a service that is gone with nothing to say so.
+  `ward_unit_test test_trezor.wire.codec.ward_context.py`
+- **`TestWardCodecExchange.test_a_stale_answer_is_dropped_and_its_lease_given_back`** — An answer to a question that already gave up must not become the NEXT question's.
+  `ward_unit_test test_trezor.wire.codec.ward_context.py`
+- **`TestWardCodecExchange.test_tearing_down_frees_the_endpoint_to_be_bound_again`** — No channel closes, and that is the point: the reader keeps reading, so a daemon that restarts announces itself and is heard.
+  `ward_unit_test test_trezor.wire.codec.ward_context.py`
+- **`TestWardCodecExchange.test_without_a_reader_there_is_nothing_to_ask`** — Reachable for real: the reader is torn down and respawned on every MicroPython session restart, so this is a state an operation can meet.
+  `ward_unit_test test_trezor.wire.codec.ward_context.py`
 
 ### Device tests
 
@@ -1071,6 +1178,84 @@ Run the file: `ward_device_test tests/device_tests/ward/test_ward_app_role_v1.py
 - **`test_a_second_connection_is_not_refused`** — No pin means no lock-out, which is a consequence to state rather than a feature to claim.
   `ward_device_test "tests/device_tests/ward/test_ward_app_role_v1.py::test_a_second_connection_is_not_refused"`
 
+#### `tests/device_tests/ward/test_ward_service_bind.py` (7) — service build
+
+Run the file: `ward_device_test tests/device_tests/ward/test_ward_service_bind.py`
+
+- **`test_a_daemon_binds_itself_as_the_service`** — WardServiceOpen with no ThpCreateNewSession before it, and no pre-existing service slot.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_bind.py::test_a_daemon_binds_itself_as_the_service"`
+- **`test_it_is_refused_on_the_wire_interface`** — The interface IS the authorisation boundary.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_bind.py::test_it_is_refused_on_the_wire_interface"`
+- **`test_an_unsupported_protocol_version_is_refused_by_name`** — Refused rather than negotiated down.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_bind.py::test_an_unsupported_protocol_version_is_refused_by_name"`
+- **`test_the_pinned_daemon_rebinds_after_a_restart`** — The case that actually happens: wardd restarts and comes back on a new channel.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_bind.py::test_the_pinned_daemon_rebinds_after_a_restart"`
+- **`test_a_different_daemon_is_refused_once_pinned`** — Pairing is not enough.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_bind.py::test_a_different_daemon_is_refused_once_pinned"`
+- **`test_a_bound_channel_is_not_listening`** — Not "refused" -- NOT EVEN ACKNOWLEDGED.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_bind.py::test_a_bound_channel_is_not_listening"`
+- **`test_an_unbound_channel_accepts_nothing_else_either`** — The interface serves ONE message before binding, not a general THP surface.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_bind.py::test_an_unbound_channel_accepts_nothing_else_either"`
+
+#### `tests/device_tests/ward/test_ward_service_codec.py` (7) — service build, codec service channel
+
+Run the file: `ward_device_test tests/device_tests/ward/test_ward_service_codec.py`
+
+- **`test_a_daemon_that_restarts_while_idle_simply_rebinds`** — No lock-out is possible here, and that is structural rather than fixed.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_codec.py::test_a_daemon_that_restarts_while_idle_simply_rebinds"`
+- **`test_rebinding_the_same_daemon_is_idempotent`** — Repeated announcements are answered, not refused.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_codec.py::test_rebinding_the_same_daemon_is_idempotent"`
+- **`test_an_unbound_endpoint_refuses_everything_but_the_bootstrap`** — The receive boundary, and where it is enforced.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_codec.py::test_an_unbound_endpoint_refuses_everything_but_the_bootstrap"`
+- **`test_a_refusal_does_not_stop_the_endpoint_serving`** — The reader must survive what it refuses.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_codec.py::test_a_refusal_does_not_stop_the_endpoint_serving"`
+- **`test_a_half_sent_message_does_not_take_the_endpoint_with_it`** — A header is a promise of more, and a peer that breaks it must not cost the interface.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_codec.py::test_a_half_sent_message_does_not_take_the_endpoint_with_it"`
+- **`test_the_existing_interfaces_keep_their_ports`** — Wire and debuglink must be where every existing host already expects them.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_codec.py::test_the_existing_interfaces_keep_their_ports"`
+- **`test_service_catches_up_across_multiple_chain_pages`**
+  `ward_device_test "tests/device_tests/ward/test_ward_service_codec.py::test_service_catches_up_across_multiple_chain_pages"`
+
+#### `tests/device_tests/ward/test_ward_service_publish.py` (6) — service build
+
+Run the file: `ward_device_test tests/device_tests/ward/test_ward_service_publish.py`
+
+- **`test_a_write_is_published_and_adopted`** — The whole point, in one exchange: the device writes, the daemon's replica advances, the WM attests the head the device computed, and the device adopts it before answering the host.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_publish.py::test_a_write_is_published_and_adopted"`
+- **`test_an_attestation_for_another_head_is_refused`** — The check that makes this route stronger than reconcile.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_publish.py::test_an_attestation_for_another_head_is_refused"`
+- **`test_a_conflict_is_definitive_and_keeps_the_channel`** — Somebody else wrote first: known not to have landed, so the channel stays up.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_publish.py::test_a_conflict_is_definitive_and_keeps_the_channel"`
+- **`test_a_dropped_publish_ack_is_settled_by_the_next_sync`** — The ambiguous failure, end to end -- and the one where reporting the ack would lie.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_publish.py::test_a_dropped_publish_ack_is_settled_by_the_next_sync"`
+- **`test_a_flush_drains_and_settles_each_change`** — `remaining` is the host's loop condition, so it has to survive the split.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_publish.py::test_a_flush_drains_and_settles_each_change"`
+- **`test_an_idempotent_delete_publishes_nothing`** — No transition, so nothing to publish and nothing to put at risk.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_publish.py::test_an_idempotent_delete_publishes_nothing"`
+
+#### `tests/device_tests/ward/test_ward_service_sync.py` (9) — service build
+
+Run the file: `ward_device_test tests/device_tests/ward/test_ward_service_sync.py`
+
+- **`test_a_genesis_read_syncs_itself`** — An empty tree, a WM that has never seen this wallet, and a read that still works.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_sync.py::test_a_genesis_read_syncs_itself"`
+- **`test_the_read_is_served_by_the_daemon`** — A leaf the wallet channel never sees.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_sync.py::test_the_read_is_served_by_the_daemon"`
+- **`test_without_a_daemon_a_read_fails_closed`** — No binding, so no sync, so no read.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_sync.py::test_without_a_daemon_a_read_fails_closed"`
+- **`test_a_genesis_write_syncs_itself_too`** — The other kind of first operation.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_sync.py::test_a_genesis_write_syncs_itself_too"`
+- **`test_a_second_session_syncs_again`** — Readiness is per session, and has to be: a session begins knowing nothing current.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_sync.py::test_a_second_session_syncs_again"`
+- **`test_another_wallet_is_not_served_from_this_replica`** — A hidden wallet against a daemon that holds a different wallet's replica: refused.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_sync.py::test_another_wallet_is_not_served_from_this_replica"`
+- **`test_a_sync_requirement_buys_exactly_one_retry`** — One sync, one retry, then an error -- counted, not timed.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_sync.py::test_a_sync_requirement_buys_exactly_one_retry"`
+- **`test_a_silent_daemon_fails_closed`** — Bound, but not answering.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_sync.py::test_a_silent_daemon_fails_closed"`
+- **`test_a_torn_down_service_can_come_back`** — What the timeout leaves behind, checked from the far side.
+  `ward_device_test "tests/device_tests/ward/test_ward_service_sync.py::test_a_torn_down_service_can_come_back"`
+
 #### `tests/device_tests/thp/test_ward_app_role.py` (6) — THP wallet protocol (T3W1)
 
 Run the file: `ward_device_test tests/device_tests/thp/test_ward_app_role.py`
@@ -1087,6 +1272,61 @@ Run the file: `ward_device_test tests/device_tests/thp/test_ward_app_role.py`
   `ward_device_test "tests/device_tests/thp/test_ward_app_role.py::test_resetting_an_unclaimed_device_says_so"`
 - **`test_a_refused_confirmation_grants_nothing`** — Declining the screen must leave the role unclaimed, not pin the asker anyway.
   `ward_device_test "tests/device_tests/thp/test_ward_app_role.py::test_a_refused_confirmation_grants_nothing"`
+
+#### `tests/device_tests/thp/test_ward_channel_switching.py` (10) — THP wallet protocol (T3W1), service build
+
+Run the file: `ward_device_test tests/device_tests/thp/test_ward_channel_switching.py`
+
+- **`test_repeated_wallet_ward_wallet_switching`** — Wallet, WARD, wallet, WARD -- a dozen times over, alternating reads and writes.
+  `ward_device_test "tests/device_tests/thp/test_ward_channel_switching.py::test_repeated_wallet_ward_wallet_switching"`
+- **`test_wallet_session_restart_reattaches_service_channel`** — The daemon binds ONCE and stays bound across every session restart the wallet causes.
+  `ward_device_test "tests/device_tests/thp/test_ward_channel_switching.py::test_wallet_session_restart_reattaches_service_channel"`
+- **`test_wallet_preemption_does_not_kill_ward_service`** — A second wallet host preempts the first.
+  `ward_device_test "tests/device_tests/thp/test_ward_channel_switching.py::test_wallet_preemption_does_not_kill_ward_service"`
+- **`test_service_reconnect_does_not_kill_wallet_channel`** — A daemon goes away and comes back.
+  `ward_device_test "tests/device_tests/thp/test_ward_channel_switching.py::test_service_reconnect_does_not_kill_wallet_channel"`
+- **`test_service_timeout_does_not_damage_wallet_channel`** — A silent daemon costs the WARD operation and nothing else.
+  `ward_device_test "tests/device_tests/thp/test_ward_channel_switching.py::test_service_timeout_does_not_damage_wallet_channel"`
+- **`test_malformed_service_reply_does_not_damage_wallet_channel`** — A daemon that answers something else entirely.
+  `ward_device_test "tests/device_tests/thp/test_ward_channel_switching.py::test_malformed_service_reply_does_not_damage_wallet_channel"`
+- **`test_unsolicited_service_message_cannot_enter_wallet_dispatch`** — A bound daemon speaks out of turn.
+  `ward_device_test "tests/device_tests/thp/test_ward_channel_switching.py::test_unsolicited_service_message_cannot_enter_wallet_dispatch"`
+- **`test_service_reset_does_not_restart_or_break_wallet`** — Retiring the binding is a WARD operation, not a device event.
+  `ward_device_test "tests/device_tests/thp/test_ward_channel_switching.py::test_service_reset_does_not_restart_or_break_wallet"`
+- **`test_large_messages_cross_the_seam_in_both_directions`** — A value too big for a channel's own buffer, written and read back, repeatedly.
+  `ward_device_test "tests/device_tests/thp/test_ward_channel_switching.py::test_large_messages_cross_the_seam_in_both_directions"`
+- **`test_the_interfaces_never_borrow_each_others_buffers`** — Daemons come and go; both interfaces can still allocate a channel afterwards.
+  `ward_device_test "tests/device_tests/thp/test_ward_channel_switching.py::test_the_interfaces_never_borrow_each_others_buffers"`
+
+#### `tests/device_tests/thp/test_ward_interface.py` (4) — THP (T3W1); service-thp build for most
+
+Run the file: `ward_device_test tests/device_tests/thp/test_ward_interface.py`
+
+- **`test_the_ward_interface_carries_its_own_channel`** — A channel on the WARD interface, allocated while the wire interface holds one of its own.
+  `ward_device_test "tests/device_tests/thp/test_ward_interface.py::test_the_ward_interface_carries_its_own_channel"`
+- **`test_the_ward_interface_completes_a_handshake`** — It is a full THP interface, not merely a socket that answers.
+  `ward_device_test "tests/device_tests/thp/test_ward_interface.py::test_the_ward_interface_completes_a_handshake"`
+- **`test_it_answers_while_the_wire_interface_holds_a_channel`** — A message arriving here is HANDLED, not merely reassembled.
+  `ward_device_test "tests/device_tests/thp/test_ward_interface.py::test_it_answers_while_the_wire_interface_holds_a_channel"`
+- **`test_the_existing_interfaces_keep_their_ports`** — Wire and debuglink must be where every existing host already expects them.
+  `ward_device_test "tests/device_tests/thp/test_ward_interface.py::test_the_existing_interfaces_keep_their_ports"`
+
+#### `tests/device_tests/thp/test_ward_service_reset.py` (6) — THP (T3W1), service-thp build
+
+Run the file: `ward_device_test tests/device_tests/thp/test_ward_service_reset.py`
+
+- **`test_a_reset_hands_the_role_to_the_next_daemon`** — The whole point: after a reset, a daemon with a DIFFERENT key binds and serves.
+  `ward_device_test "tests/device_tests/thp/test_ward_service_reset.py::test_a_reset_hands_the_role_to_the_next_daemon"`
+- **`test_a_reset_with_no_binding_is_refused`** — Reported rather than treated as success.
+  `ward_device_test "tests/device_tests/thp/test_ward_service_reset.py::test_a_reset_with_no_binding_is_refused"`
+- **`test_an_unresolved_claim_refuses_the_reset`** — Refused, and the refusal is ACTIONABLE: it names how many, so the host knows the fix is to reconnect the current service and drain them rather than to retry.
+  `ward_device_test "tests/device_tests/thp/test_ward_service_reset.py::test_an_unresolved_claim_refuses_the_reset"`
+- **`test_force_resets_and_reports_what_it_abandoned`** — `force` is for the case the refusal cannot help with: the daemon is gone for good.
+  `ward_device_test "tests/device_tests/thp/test_ward_service_reset.py::test_force_resets_and_reports_what_it_abandoned"`
+- **`test_a_reset_is_refused_on_the_service_interface`** — The receive boundary, checked from the far side.
+  `ward_device_test "tests/device_tests/thp/test_ward_service_reset.py::test_a_reset_is_refused_on_the_service_interface"`
+- **`test_a_live_service_is_displaced_by_the_reset`** — Resetting while the bound daemon is STILL THERE -- the branch the other tests never reach.
+  `ward_device_test "tests/device_tests/thp/test_ward_service_reset.py::test_a_live_service_is_displaced_by_the_reset"`
 
 ### trezorlib and launcher tests
 

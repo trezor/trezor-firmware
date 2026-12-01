@@ -428,6 +428,8 @@ enum MessageType {
     MessageType_WardRollbackAck = 2316 [(wire_out) = true];
     MessageType_WardExportKeys = 2355 [(wire_in) = true];
     MessageType_WardExportKeysAck = 2356 [(wire_out) = true];
+    reserved 2317, 2318;  // WardRecoverCounter / Ack -- folded into WardRollback, which now
+                          // builds from the WM's head and so covers a regressed register too
     MessageType_WardPinCachedEntry = 2319 [(wire_in) = true];
     MessageType_WardEraseCachedEntry = 2320 [(wire_in) = true];
     MessageType_WardFlushQueue = 2321 [(wire_in) = true];
@@ -440,6 +442,25 @@ enum MessageType {
     MessageType_WardQueueGetEntry = 2327 [(wire_in) = true];
     MessageType_WardQueueGetAck = 2328 [(wire_out) = true];
     MessageType_WardFlushQueueAck = 2329 [(wire_out) = true];
+
+    // WARD over its own channel. The device is the sole initiator after the service announces
+    // itself, so `wire_out` here means "the device asks" -- the reverse of the usual reading.
+    MessageType_WardServiceOpen = 2330 [(wire_in) = true];
+    MessageType_WardServiceOpenAck = 2331 [(wire_out) = true];
+    MessageType_WardSyncRequest = 2332 [(wire_out) = true];
+    MessageType_WardSyncResponse = 2333 [(wire_in) = true];
+    MessageType_WardServiceFetch = 2334 [(wire_out) = true];
+    MessageType_WardSyncRequired = 2335 [(wire_in) = true];
+    MessageType_WardPublish = 2336 [(wire_out) = true];
+    MessageType_WardPublishAck = 2337 [(wire_in) = true];
+    MessageType_WardPublishConflict = 2338 [(wire_in) = true];
+    MessageType_WardMutationApplied = 2339 [(wire_out) = true];
+    MessageType_WardFlushQueueApplied = 2340 [(wire_out) = true];
+
+    // ...and the exception to the inversion above: this one arrives on the ORDINARY interface, from
+    // the app that operates WARD. The daemon whose key was lost is by definition not there to ask.
+    MessageType_WardResetService = 2341 [(wire_in) = true];
+    MessageType_WardResetServiceAck = 2342 [(wire_out) = true];
 
     // Retiring the pin on the APP side of the same argument. In messages-ward.proto rather than the
     // service file: which app may operate WARD is a question both builds have.

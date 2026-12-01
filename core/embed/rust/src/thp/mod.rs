@@ -34,10 +34,24 @@ type TrezorChannel = Channel<TrezorCrypto>;
 
 type PubKey = [u8; PUBKEY_LEN];
 
-#[cfg(not(any(test, feature = "ble")))]
-const MAX_INTERFACES: usize = 1;
-#[cfg(any(test, feature = "ble"))]
-const MAX_INTERFACES: usize = 2;
+/// One slot per interface this build can actually bring up. `wire` is always there; BLE and the
+/// WARD service channel each add their own.
+///
+/// Derived rather than enumerated because the two options are INDEPENDENT -- neither implies the
+/// other and all four combinations are legal -- so a hand-written ladder of `cfg` arms would need
+/// four of them and would silently under-count the day a third interface appears. `add_interface`
+/// returns "Too many interfaces" past this bound, which is a build-configuration bug rather than
+/// anything a host can provoke.
+///
+/// Tests get the BLE slot unconditionally so multi-interface paths stay exercisable.
+/// The WARD service interface counts only when it is SERVED BY THP. By default it speaks codec
+/// v1 and is never handed to `ThpContext` at all (`wire.setup`), so it needs no interface slot --
+/// and, more to the point, service traffic then cannot reach the channel tables below, which are
+/// shared across interfaces and evicted by a global LRU. That isolation is structural rather than
+/// agreed: there is nothing on that interface for this module to see.
+const MAX_INTERFACES: usize = 1
+    + cfg!(any(test, feature = "ble")) as usize
+    + cfg!(feature = "ward_service_thp") as usize;
 
 // Channel limits, shared across interfaces.
 const MAX_CHANNELS_OPENING: usize = 4;
@@ -479,14 +493,24 @@ impl ThpContext {
     /// - duration between now and the last time a (non-ACK) packet has been
     ///   sent
     /// - phase of the channel, possibly with initial pairing state
-    pub fn channel_info(&self, channel_id: u16) -> Result<(Option<u32>, Phase), Error> {
+    /// - the interface the channel is bound to
+    ///
+    /// The interface is reported because micropython cannot otherwise learn it,
+    /// and it needs to: `packet_out_channel` looks a channel up by id alone and
+    /// writes into a buffer the caller then sends on ITS OWN interface, so a
+    /// channel attached to the wrong `InterfaceContext` would put one host's
+    /// encrypted traffic on another host's wire.
+    pub fn channel_info(&self, channel_id: u16) -> Result<(Option<u32>, Phase, u8), Error> {
         let ChannelEntry {
-            channel, timing, ..
+            channel,
+            timing,
+            iface_num,
+            ..
         } = self.lookup_channel(channel_id)?;
         let last_write_age_ms = timing
             .last_write_age(self.now())
             .map(|duration| duration.to_millis());
-        Ok((last_write_age_ms, channel.phase()))
+        Ok((last_write_age_ms, channel.phase(), *iface_num))
     }
 
     /// Indicate that a pairing+credential phase was successfully finished,

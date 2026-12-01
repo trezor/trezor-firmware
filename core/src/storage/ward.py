@@ -169,6 +169,10 @@ def set_setting(wallet_id: bytes, flag: int, on: bool) -> bool:
     else:
         _SETTINGS.delete(index)
     return True
+
+
+# --- host pins: ONE daemon (service) and ONE app (TOFU), in flash so a reboot cannot dissolve them.
+_SERVICE_HOST_KEY = const(0x10)
 _APP_HOST_KEY = const(0x11)
 
 
@@ -176,6 +180,20 @@ def _pin_set(key: int, host_key: bytes, role: str) -> None:
     if len(host_key) != 32:
         raise ValueError(role + " host key must be 32 bytes")
     common.set(common.APP_WARD_DRAFT, key, host_key)
+
+
+def get_service_host_key() -> bytes | None:
+    """The daemon this device has bound to, or None if none has claimed the role."""
+    return common.get(common.APP_WARD_DRAFT, _SERVICE_HOST_KEY)
+
+
+def set_service_host_key(key: bytes) -> None:
+    _pin_set(_SERVICE_HOST_KEY, key, "service")
+
+
+def clear_service_host_key() -> None:
+    """Retire the daemon pin, so the next daemon to announce itself may claim the role."""
+    common.delete(common.APP_WARD_DRAFT, _SERVICE_HOST_KEY)
 
 
 def get_app_host_key() -> bytes | None:

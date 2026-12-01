@@ -34,6 +34,7 @@ from ...ward_app import ward_app_pinned  # noqa: F401
 pytestmark = [
     pytest.mark.ward,
     pytest.mark.models("core"),
+    pytest.mark.ward_transport("connect"),
 ]
 
 

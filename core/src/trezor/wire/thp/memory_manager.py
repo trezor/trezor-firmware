@@ -1,35 +1,18 @@
-from micropython import const
+"""THP's use of the wire buffers, plus its own app-header framing.
+
+The two-tier buffer machinery itself is transport-neutral and lives in `trezor.wire.buffers` --
+the V1 codec's WARD service interface needs exactly the same thing, and this module cannot be
+imported in a codec build at all, because it reaches for `trezorthp`.
+"""
+
 from struct import pack_into
 from typing import TYPE_CHECKING
 
-from trezor import protobuf, wire
+from trezor import protobuf
 from trezorthp import APP_HEADER_LEN, SEND_BUFFER_OVERHEAD
 
 if TYPE_CHECKING:
     from buffer_types import AnyBuffer
-
-# Reserve 8.5 kB. AuthenticityProof requires about 8500 bytes.
-_PROTOBUF_BUFFER_SIZE = const(8704)
-
-if __debug__:
-    from trezor import log
-
-
-class ThpBuffer:
-    def __init__(self) -> None:
-        self.buf = memoryview(bytearray(_PROTOBUF_BUFFER_SIZE))
-
-    def get(self, length: int) -> memoryview:
-        assert length >= 0
-        if length > len(self.buf):
-            if __debug__:
-                log.warning(
-                    __name__,
-                    "Failed to get a buffer - requested length (%d) is too big.",
-                    length,
-                )
-            raise wire.FirmwareError("Failed to get a sufficiently large buffer")
-        return self.buf[:length]
 
 
 def buffer_size(msg: protobuf.MessageType) -> int:
