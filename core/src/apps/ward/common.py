@@ -6,9 +6,10 @@ if TYPE_CHECKING:
     from trezor.messages import WardLeafAck, WardWriteRetry
     from trezor.ui.layouts import StrPropertyType
 
-# Sealing and the trie stop a host forging a value or moving a leaf between paths, but it can
-# still serve an OLDER tree: the value is authentic, its freshness is not proven. Shown on every
-# read: without a WARD Manager nothing proves that a head is the latest.
+# Sealing and the trie stop a host forging a value or moving a leaf between paths, but against a
+# root this session has not had attested it can still serve an OLDER tree: the value is authentic,
+# its freshness is not proven. Shown unless the WM attested the head in this session -- see
+# `add_freshness`, which names the WM's timestamp for the head instead when it knows one.
 WARNING_UNVERIFIED: "StrPropertyType" = (
     "Warning",
     "Not proven current; may be out of date.",
@@ -70,9 +71,51 @@ def require_key(app_id: str | None, identifier: bytes | None) -> "tuple[str, byt
     return app_id, identifier
 
 
+def is_fresh() -> bool:
+    """Whether the root reads prove against is the WM's head as of this session.
+
+    True only after this session adopted a head the WM attested against a nonce the device minted
+    for it, and the device's root moves only by such an adoption: a proof against it is a proof
+    against the WM's current head, not merely against a head that once was.
+    """
+    from . import round as sync_round
+
+    return sync_round.is_online()
+
+
+def manager_date(timestamp: int) -> str:
+    from trezor.strings import format_timestamp
+
+    # The manager signs uint64 seconds. The calendar formatter has a smaller range.
+    if timestamp > 0x7FFFFFFF + 946684800:
+        return "%d seconds since Unix epoch" % timestamp
+    return format_timestamp(timestamp) + " UTC"
+
+
 async def add_freshness(props: list) -> None:
-    """Append the freshness warning: no read is proven current without a WARD Manager."""
-    props.append(WARNING_UNVERIFIED)
+    """Append the warning unless the WM attested this session's head (`is_fresh`).
+
+    DATED when the WM's timestamp for the head reads prove against is known (`read_timestamp`):
+    the WM held that head then, and nothing since is reflected -- neither a later change, nor a
+    revert that discarded it. A head stored before timestamps were kept gets the undated warning.
+    """
+    if is_fresh():
+        return
+
+    from .root import read_timestamp
+
+    timestamp = await read_timestamp()
+    if timestamp is None:
+        props.append(WARNING_UNVERIFIED)
+    else:
+        props.append(
+            (
+                "Warning",
+                "Manager-signed date: %s. Later changes and reverts may be missing."
+                % manager_date(timestamp),
+                False,
+            )
+        )
 
 
 def has_wm() -> bool:

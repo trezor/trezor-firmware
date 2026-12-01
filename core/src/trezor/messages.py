@@ -7602,12 +7602,22 @@ if TYPE_CHECKING:
     class WardCatchUp(protobuf.MessageType):
         to_counter: "int"
         to_root: "AnyBytes | None"
+        nonce: "AnyBytes | None"
+        from_counter: "int | None"
+        from_root: "AnyBytes | None"
+        timestamp: "int | None"
+        wm_signature: "AnyBytes | None"
 
         def __init__(
             self,
             *,
             to_counter: "int",
             to_root: "AnyBytes | None" = None,
+            nonce: "AnyBytes | None" = None,
+            from_counter: "int | None" = None,
+            from_root: "AnyBytes | None" = None,
+            timestamp: "int | None" = None,
+            wm_signature: "AnyBytes | None" = None,
         ) -> None:
             pass
 
@@ -7721,6 +7731,36 @@ if TYPE_CHECKING:
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["WardIngestAttestationAck"]:
+            return isinstance(msg, cls)
+
+    class WardReconcile(protobuf.MessageType):
+        auth_commit: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            auth_commit: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardReconcile"]:
+            return isinstance(msg, cls)
+
+    class WardReconcileAck(protobuf.MessageType):
+        counter: "int | None"
+        new_root: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            counter: "int | None" = None,
+            new_root: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardReconcileAck"]:
             return isinstance(msg, cls)
 
     class WebAuthnListResidentCredentials(protobuf.MessageType):

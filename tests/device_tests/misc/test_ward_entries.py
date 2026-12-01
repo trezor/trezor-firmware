@@ -57,7 +57,7 @@ def _run(session: Session, call) -> tuple[ward.WardResult, str]:
 
 def _stored(session: Session, store: WardTrie) -> WardTrie:
     """A wallet the device holds a head for: caught up to the host's head, genesis included."""
-    ward.catch_up(session, store.counter, store.root(), store.links_ending_at)
+    ward.catch_up(session, store.counter, store.root(), None, store.links_ending_at)
     return store
 
 
