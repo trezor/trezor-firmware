@@ -111,8 +111,19 @@ macro_rules! build_options {
         impl ResolvedBuildArgs {
             pub fn from_build_args(args: &BuildArgs) -> Result<Self> {
                 let preset_options = presets::resolve(args)?;
-                let o = preset_options
-                    .overlay(args.options.clone());
+                let mut o = preset_options.overlay(args.options.clone());
+
+                // `pyopt = false` is the historical "test/debug emulator" shape, and those
+                // builds need DebugLink unless the caller deliberately disables it.
+                //
+                // A RULE THAT READS TWO OPTIONS HAS NOWHERE ELSE TO LIVE: a presets.toml `when`
+                // filter sees only model, project and emulator
+                // ([`crate::presets::PresetFilter`]), and a project.toml `[build-options]` entry
+                // is a lookup on one option's own value -- neither can say "unless some other
+                // option".
+                if o.pyopt == Some(false) && o.debug_link.is_none() {
+                    o.debug_link = Some(true);
+                }
 
                 Ok(Self {
                     project: args.project,
@@ -484,5 +495,40 @@ mod tests {
     fn rejects_unknown_console_types() {
         let result: Result<OptionsMap, _> = toml::from_str(r#"dbg-console = { uart = ["x"] }"#);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn pyopt_off_enables_debug_link_by_default() {
+        let args = BuildArgs {
+            project: Project::Firmware,
+            model: Model::T3W1,
+            emulator: true,
+            preset: None,
+            options: BuildOptions {
+                pyopt: Some(false),
+                ..BuildOptions::default()
+            },
+        };
+
+        let resolved = ResolvedBuildArgs::from_build_args(&args).unwrap();
+        assert!(resolved.debug_link);
+    }
+
+    #[test]
+    fn explicit_debug_link_false_overrides_pyopt_off_default() {
+        let args = BuildArgs {
+            project: Project::Firmware,
+            model: Model::T3W1,
+            emulator: true,
+            preset: None,
+            options: BuildOptions {
+                pyopt: Some(false),
+                debug_link: Some(false),
+                ..BuildOptions::default()
+            },
+        };
+
+        let resolved = ResolvedBuildArgs::from_build_args(&args).unwrap();
+        assert!(!resolved.debug_link);
     }
 }
