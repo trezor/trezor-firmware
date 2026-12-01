@@ -15,8 +15,7 @@
 # If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.
 
 """WARD client: the device stores no entries and PULLS each one from the host mid-workflow
-(`WardEntryRequest`, answered like `btc.sign_tx`'s `TxRequest`), with a proof against the root it
-trusts.
+(`WardEntryRequest`, answered like `btc.sign_tx`'s `TxRequest`), with a proof once it holds a root.
 
 The store is keyed by the opaque `entry_key`, which only the device can derive, and holds the leaf
 the DEVICE built, verbatim. Writes return that leaf; the caller applies it (`apply`).
@@ -31,7 +30,8 @@ from . import messages
 from .ward_trie import OP_COMMIT, OP_REVERT, Link
 
 if TYPE_CHECKING:
-    from . import protobuf
+    import protobuf
+
     from .client import Session
     from .ward_trie import WardTrie
 
@@ -58,27 +58,54 @@ class Answer(NamedTuple):
 # Answers a device pull, keyed by the opaque path.
 EntryProvider = Callable[[bytes], Answer]
 
+# (to_counter, to_root, limit) -> up to `limit` links ending at that state, NEWEST FIRST.
+# A link is (from_counter, from_root, to_counter, to_root, auth_commit).
+LinkSource = Callable[[int, Optional[bytes], int], list]
+
 
 class WardResult(NamedTuple):
-    """What a WARD call returns: the final response, the path it concerned, and for a write or
-    delete the leaf to store, the device's counter after it and the transition's `auth_commit`."""
+    """What a WARD call returns.
+
+    `leaf` is set for direct writes and deletes. `auth_commit` (for other devices) and `wm_sig`
+    (for the WM) authorise the transition; both are None when no transition happened -- branch on
+    that, not on the counter. `remaining` is set by `flush_queue`; `leaves`/`from_counter` by a
+    batched flush, where `entry_key`/`leaf` are unset.
+    """
 
     response: protobuf.MessageType
     entry_key: bytes
     leaf: Optional[Leaf] = None
     counter: Optional[int] = None
     auth_commit: Optional[bytes] = None
+    wm_sig: Optional[bytes] = None
+    remaining: Optional[int] = None
+    leaves: Optional[list] = None
+    from_counter: Optional[int] = None
 
 
 def _call_answering_pulls(
-    session: "Session", msg: "protobuf.MessageType", provider: EntryProvider
+    session: "Session",
+    msg: "protobuf.MessageType",
+    provider: EntryProvider,
 ) -> WardResult:
     """Drive a WARD workflow, answering every `WardEntryRequest` from `provider`."""
     res = session.call(msg)
     entry_key = b""
+    # A batched flush stages each change it folds; later pulls are proved against the device's
+    # RUNNING root, so they are served from a scratch tree with those leaves applied.
+    staged: list = []
+
     while isinstance(res, messages.WardEntryRequest):
         entry_key = res.entry_key or b""
-        answer = provider(entry_key)
+        if res.staged is not None:
+            staged.append((res.staged.entry_key, res.staged.commit))
+        if staged:
+            with_staged = getattr(provider, "with_staged", None)
+            if with_staged is None:
+                raise RuntimeError("this provider cannot serve a batched flush")
+            answer = with_staged(staged)(entry_key)
+        else:
+            answer = provider(entry_key)
         leaf = answer.leaf or Leaf(None, None)
         res = session.call(
             messages.WardEntryAck(
@@ -88,19 +115,56 @@ def _call_answering_pulls(
                 witness_commit=answer.witness_commit,
             )
         )
+
     if isinstance(res, messages.Success):
         return WardResult(res, entry_key)
-    if not isinstance(res, messages.WardLeafAck):
+    leaf_acks = (messages.WardLeafAck, messages.WardFlushQueueAck)
+    applied = (messages.WardMutationApplied, messages.WardFlushQueueApplied)
+    if not isinstance(res, leaf_acks + applied):
         raise RuntimeError(
             f"unexpected response to {type(msg).__name__}: {type(res).__name__}"
         )
+
+    batch = getattr(res, "leaves", None)
+    # A service build published the mutation itself (`*Applied`): the result must carry NO leaf.
+    # An empty `Leaf` would be read by `apply` as a deletion of the entry just written.
+    carries_leaf = isinstance(res, leaf_acks) and not batch
     return WardResult(
         res,
-        res.entry_key or entry_key,
-        Leaf(res.sealed_identity, res.sealed_content),
+        b"" if batch else (res.entry_key or entry_key),
+        Leaf(res.sealed_identity, res.sealed_content) if carries_leaf else None,
         res.counter,
-        res.auth_commit,
+        getattr(res, "auth_commit", None),
+        getattr(res, "wm_sig", None),
+        getattr(res, "remaining", None),
+        leaves=(
+            [
+                (bl.entry_key, Leaf(bl.sealed_identity, bl.sealed_content))
+                for bl in batch
+            ]
+            if batch
+            else None
+        ),
+        from_counter=res.from_counter if batch else None,
     )
+
+
+def _keyed_pull(
+    session: "Session",
+    cls: type,
+    app_id: str,
+    identifier: bytes,
+    provider: EntryProvider,
+) -> WardResult:
+    """One request naming (app_id, identifier), its pulls answered from `provider`."""
+    return _call_answering_pulls(session, cls(app_id=app_id, identifier=identifier), provider)
+
+
+def _keyed_call(
+    session: "Session", cls: type, app_id: str, identifier: bytes, expect: type
+) -> t.Any:
+    """One request naming (app_id, identifier), with no pulls."""
+    return session.call(cls(app_id=app_id, identifier=identifier), expect=expect)
 
 
 def get_entry(
@@ -118,30 +182,64 @@ def set_entry(
     identifier: bytes,
     value: Optional[bytes],
     provider: EntryProvider,
+    retry: Optional[messages.WardWriteRetry] = None,
 ) -> WardResult:
-    """Create or replace an entry, on confirmation. The device does not store it: store the
-    returned leaf with `apply`. Pass b"" for an empty value; None is refused."""
+    """Create or replace an entry, on confirmation. Needs a synced session.
+
+    The device does not write: store the returned leaf with `apply`. `value=None` is rejected by
+    the device; pass b"" for an empty value.
+
+    `retry`: this same write lost a race. Pass the `retry` of its earlier `WardLeafAck`
+    (`result.response.retry`) after a sync; the device re-signs it silently if the entry is
+    unchanged since, answers a no-op if it already holds this value, and asks otherwise.
+    """
     return _call_answering_pulls(
         session,
-        messages.WardSetEntry(app_id=app_id, identifier=identifier, value=value),
+        messages.WardSetEntry(app_id=app_id, identifier=identifier, value=value, retry=retry),
+        provider,
+    )
+
+
+def set_pointer(
+    session: "Session",
+    app_id: str,
+    identifier: bytes,
+    target_identifier: bytes,
+    provider: EntryProvider,
+    retry: Optional[messages.WardWriteRetry] = None,
+) -> WardResult:
+    """Make an entry point at `target_identifier` in the same `app_id`, on confirmation. Needs a
+    synced session. A read of the pointer returns the target's value. Store the returned leaf with
+    `apply`."""
+    return _call_answering_pulls(
+        session,
+        messages.WardSetPointer(
+            app_id=app_id,
+            identifier=identifier,
+            target_identifier=target_identifier,
+            retry=retry,
+        ),
         provider,
     )
 
 
 def delete_entry(
-    session: "Session", app_id: str, identifier: bytes, provider: EntryProvider
+    session: "Session",
+    app_id: str,
+    identifier: bytes,
+    provider: EntryProvider,
+    retry: Optional[messages.WardWriteRetry] = None,
 ) -> WardResult:
-    """Delete an entry, on confirmation; remove it from the store with `apply`."""
+    """Delete an entry, on confirmation; remove the record with `apply`.
+
+    Idempotent on an absent path (no `auth_commit`, no screen), but the absence must still be
+    proved with a non-membership witness. `retry` as for `set_entry`.
+    """
     return _call_answering_pulls(
         session,
-        messages.WardDeleteEntry(app_id=app_id, identifier=identifier),
+        messages.WardDeleteEntry(app_id=app_id, identifier=identifier, retry=retry),
         provider,
     )
-
-
-# (to_counter, to_root, limit) -> up to `limit` links ending at that state, NEWEST FIRST.
-# A link is (from_counter, from_root, to_counter, to_root, auth_commit).
-LinkSource = Callable[[int, Optional[bytes], int], list]
 
 
 def sync(session: "Session", wm_challenge: bytes | None = None) -> messages.WardSyncAck:
@@ -170,6 +268,26 @@ def ingest_attestation(
     `(0, empty) -> (0, empty)`."""
     msg = messages.WardIngestAttestation(**_fields(locals()))
     return session.call(msg, expect=messages.WardIngestAttestationAck)
+
+
+def verify_chain(
+    session: "Session",
+    link_source: LinkSource,
+    max_links_per_ack: int = 64,
+) -> messages.WardVerifyChainAck:
+    """Adopt the attested head by walking back from it to the device's own head.
+
+    `link_source(to_counter, to_root, limit)` returns contiguous links ending at that state,
+    newest first; returning none ends the walk with a failure.
+    """
+    return _chain_walk(
+        session,
+        messages.WardVerifyChain(),
+        link_source,
+        max_links_per_ack,
+        messages.WardVerifyChainAck,
+        "the chain walk",
+    )
 
 
 # Links with WM attestations are ~250 bytes each; 16 keep a page well inside the 8704-byte buffer.
@@ -218,24 +336,13 @@ def _chain_walk(
     return res
 
 
-def verify_chain(
-    session: "Session",
-    link_source: LinkSource,
-    max_links_per_ack: int = 64,
-) -> messages.WardVerifyChainAck:
-    """Adopt the attested head by walking back from it to the device's own head.
-
-    `link_source(to_counter, to_root, limit)` returns contiguous links ending at that state,
-    newest first; returning none ends the walk with a failure.
-    """
-    return _chain_walk(
-        session,
-        messages.WardVerifyChain(),
-        link_source,
-        max_links_per_ack,
-        messages.WardVerifyChainAck,
-        "the chain walk",
-    )
+def _log(store, *link: object, wm_sig: Optional[bytes]) -> None:  # noqa: ANN001
+    """Record a transition (the `Link` fields), the WM's copy of its authorisation, and the new
+    counter."""
+    entry = Link(*link)
+    store.links.append(entry)
+    store.wm_sigs[entry.to_counter] = wm_sig
+    store.counter = entry.to_counter
 
 
 def catch_up(
@@ -271,7 +378,7 @@ def store_provider(store: "WardTrie") -> EntryProvider:
     def provider(entry_key: bytes) -> Answer:
         if entry_key in store:
             return Answer(
-                leaf=store.blobs[entry_key],  # type: ignore[arg-type]
+                leaf=store.blobs[entry_key],
                 proof=store.membership_proof(entry_key),
             )
         proof, witness_key, witness_commit = store.nonmembership_proof(entry_key)
@@ -279,25 +386,52 @@ def store_provider(store: "WardTrie") -> EntryProvider:
             proof=proof, witness_entry_key=witness_key, witness_commit=witness_commit
         )
 
+    provider.with_staged = lambda staged: store_provider(store.scratch(staged))  # type: ignore[attr-defined]
     return provider
 
 
 def apply(store: "WardTrie", result: WardResult) -> None:
-    """Store a confirmed write or delete exactly as the device built it, and record its transition
-    -- the link another device of the wallet walks back along to reach this head."""
-    if result.leaf is None or result.counter is None or result.auth_commit is None:
-        raise ValueError("this result carries no transition; nothing to apply")
-    if result.counter != store.counter + 1:
-        raise ValueError(
-            "this write moves the wallet to #%d but the store is at #%d"
-            % (result.counter, store.counter)
-        )
-    before_root = store.root()
-    if leaf_is_delete(result.leaf):
-        store.remove(result.entry_key)
+    """Apply a confirmed write, delete or batched flush to the caller's store.
+
+    Raises on a service-build result, which carries no leaf. No `auth_commit` means nothing
+    changed, and the store must not still hold the entry. A batch logs ONE link; a real host
+    applies it in one transaction and publishes to the WM only after it commits.
+    """
+    if result.leaves:
+        if store.counter != result.from_counter:
+            raise ValueError(
+                "this batch starts at counter %s but the store is at %s"
+                % (result.from_counter, store.counter)
+            )
+        writes = result.leaves
+    elif result.leaf is None:
+        raise ValueError("this result carries no leaf; nothing to apply")
+    elif result.auth_commit is None:
+        if result.entry_key in store:
+            raise ValueError(
+                "device reports no change but the store still holds this entry; "
+                "the two disagree about the current state"
+            )
+        if result.counter is not None:
+            store.counter = result.counter
+        return
     else:
-        store.set(result.entry_key, result.leaf)
-    store.record(
-        store.counter, before_root, result.counter, store.root(), result.auth_commit
-    )
-    store.counter = result.counter
+        writes = [(result.entry_key, result.leaf)]
+
+    before_root, before_counter = store.root(), store.counter
+    for entry_key, leaf in writes:
+        if leaf_is_delete(leaf):
+            store.remove(entry_key)
+        else:
+            store.set(entry_key, leaf)
+    if result.counter is not None:
+        _log(
+            store,
+            before_counter,
+            before_root,
+            result.counter,
+            store.root(),
+            result.auth_commit,
+            OP_COMMIT,
+            wm_sig=result.wm_sig,
+        )

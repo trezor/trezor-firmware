@@ -146,21 +146,21 @@ def _find_message_handler_module(msg_type: int) -> str:
         if msg_type == MessageType.TronSignTx:
             return "apps.tron.sign_tx"
 
-        # ward
-        if msg_type == MessageType.WardGetEntry:
-            return "apps.ward.get_entry"
-        if msg_type == MessageType.WardSetEntry:
-            return "apps.ward.set_entry"
-        if msg_type == MessageType.WardDeleteEntry:
-            return "apps.ward.delete_entry"
-        if msg_type == MessageType.WardCatchUp:
-            return "apps.ward.catch_up"
-
         if msg_type == MessageType.SetU2FCounter:
             return "apps.management.set_u2f_counter"
         if msg_type == MessageType.GetNextU2FCounter:
             return "apps.management.get_next_u2f_counter"
 
+        if msg_type == MessageType.WardGetEntry:
+            return "apps.ward.get_entry"
+        if msg_type == MessageType.WardCatchUp:
+            return "apps.ward.catch_up"
+        if msg_type == MessageType.WardSetEntry:
+            return "apps.ward.set_entry"
+        if msg_type == MessageType.WardDeleteEntry:
+            return "apps.ward.delete_entry"
+        if msg_type == MessageType.WardSetPointer:
+            return "apps.ward.set_pointer"
         if msg_type == MessageType.WardSync:
             return "apps.ward.sync"
         if msg_type == MessageType.WardIngestAttestation:
