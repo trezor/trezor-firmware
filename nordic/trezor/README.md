@@ -199,6 +199,10 @@ Flash the compiled application onto the board:
 west flash
 ```
 
+Other runners: `west flash -r jlink`, or `west flash -r pyocd` for any CMSIS-DAP probe
+(e.g. a Raspberry Pi Pico with debugprobe firmware; pyOCD comes with the NCS toolchain).
+With the build script: `./scripts/build_sign_flash.sh -b <model> -s -f -r pyocd`.
+
 
 ### Build MCUBoot bootloader: debug, prod, default
 ```sh
