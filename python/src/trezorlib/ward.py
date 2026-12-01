@@ -15,8 +15,7 @@
 # If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.
 
 """WARD client: the device stores no entries and PULLS each one from the host mid-workflow
-(`WardEntryRequest`, answered like `btc.sign_tx`'s `TxRequest`), with a proof against the root it
-trusts.
+(`WardEntryRequest`, answered like `btc.sign_tx`'s `TxRequest`), with a proof once it holds a root.
 
 The store is keyed by the opaque `entry_key`, which only the device can derive, and holds the leaf
 the DEVICE built, verbatim. Writes return that leaf; the caller applies it (`apply`).
@@ -28,10 +27,11 @@ import typing as t
 from typing import TYPE_CHECKING, Callable, NamedTuple, Optional
 
 from . import messages
-from .ward_trie import OP_COMMIT, OP_REVERT, Link
+from .ward_trie import OP_COMMIT, Link
 
 if TYPE_CHECKING:
-    from . import protobuf
+    import protobuf
+
     from .client import Session
     from .ward_trie import WardTrie
 
@@ -58,20 +58,32 @@ class Answer(NamedTuple):
 # Answers a device pull, keyed by the opaque path.
 EntryProvider = Callable[[bytes], Answer]
 
+# (to_counter, to_root, limit) -> up to `limit` links ending at that state, NEWEST FIRST.
+# A link is (from_counter, from_root, to_counter, to_root, auth_commit).
+LinkSource = Callable[[int, Optional[bytes], int], list]
+
 
 class WardResult(NamedTuple):
-    """What a WARD call returns: the final response, the path it concerned, and for a write or
-    delete the leaf to store, the device's counter after it and the transition's `auth_commit`."""
+    """What a WARD call returns.
+
+    `leaf` is set for writes and deletes. `auth_commit` (for other devices) and `wm_sig` (the step
+    signed for the host) authorise the transition; both are None when no transition happened --
+    branch on that, not on the counter. `remaining` is set by `flush_queue`.
+    """
 
     response: protobuf.MessageType
     entry_key: bytes
     leaf: Optional[Leaf] = None
     counter: Optional[int] = None
     auth_commit: Optional[bytes] = None
+    wm_sig: Optional[bytes] = None
+    remaining: Optional[int] = None
 
 
 def _call_answering_pulls(
-    session: "Session", msg: "protobuf.MessageType", provider: EntryProvider
+    session: "Session",
+    msg: "protobuf.MessageType",
+    provider: EntryProvider,
 ) -> WardResult:
     """Drive a WARD workflow, answering every `WardEntryRequest` from `provider`."""
     res = session.call(msg)
@@ -88,9 +100,10 @@ def _call_answering_pulls(
                 witness_commit=answer.witness_commit,
             )
         )
+
     if isinstance(res, messages.Success):
         return WardResult(res, entry_key)
-    if not isinstance(res, messages.WardLeafAck):
+    if not isinstance(res, (messages.WardLeafAck, messages.WardFlushQueueAck)):
         raise RuntimeError(
             f"unexpected response to {type(msg).__name__}: {type(res).__name__}"
         )
@@ -99,8 +112,21 @@ def _call_answering_pulls(
         res.entry_key or entry_key,
         Leaf(res.sealed_identity, res.sealed_content),
         res.counter,
-        res.auth_commit,
+        getattr(res, "auth_commit", None),
+        getattr(res, "wm_sig", None),
+        getattr(res, "remaining", None),
     )
+
+
+def _keyed_pull(
+    session: "Session",
+    cls: type,
+    app_id: str,
+    identifier: bytes,
+    provider: EntryProvider,
+) -> WardResult:
+    """One request naming (app_id, identifier), its pulls answered from `provider`."""
+    return _call_answering_pulls(session, cls(app_id=app_id, identifier=identifier), provider)
 
 
 def _keyed_call(
@@ -111,12 +137,13 @@ def _keyed_call(
 
 
 def get_entry(
-    session: "Session", app_id: str, identifier: bytes, provider: EntryProvider
+    session: "Session",
+    app_id: str,
+    identifier: bytes,
+    provider: EntryProvider,
 ) -> WardResult:
     """Display the host-held entry for (app_id, identifier). Builds no leaf."""
-    return _call_answering_pulls(
-        session, messages.WardGetEntry(app_id=app_id, identifier=identifier), provider
-    )
+    return _keyed_pull(session, messages.WardGetEntry, app_id, identifier, provider)
 
 
 def set_entry(
@@ -125,34 +152,64 @@ def set_entry(
     identifier: bytes,
     value: Optional[bytes],
     provider: EntryProvider,
+    retry: Optional[messages.WardWriteRetry] = None,
 ) -> WardResult:
-    """Create or replace an entry, on confirmation. The device does not store it: store the
-    returned leaf with `apply`. Pass b"" for an empty value; None is refused."""
+    """Create or replace an entry, on confirmation. Needs a synced session.
+
+    The device does not write: store the returned leaf with `apply`. `value=None` is rejected by
+    the device; pass b"" for an empty value.
+
+    `retry`: this same write lost a race. Pass the `retry` of its earlier `WardLeafAck`
+    (`result.response.retry`) after a sync; the device re-signs it silently if the entry is
+    unchanged since, answers a no-op if it already holds this value, and asks otherwise.
+    """
     return _call_answering_pulls(
         session,
-        messages.WardSetEntry(app_id=app_id, identifier=identifier, value=value),
+        messages.WardSetEntry(app_id=app_id, identifier=identifier, value=value, retry=retry),
+        provider,
+    )
+
+
+def set_pointer(
+    session: "Session",
+    app_id: str,
+    identifier: bytes,
+    target_identifier: bytes,
+    provider: EntryProvider,
+    retry: Optional[messages.WardWriteRetry] = None,
+) -> WardResult:
+    """Make an entry point at `target_identifier` in the same `app_id`, on confirmation. Needs a
+    synced session. A read of the pointer returns the target's value. Store the returned leaf with
+    `apply`."""
+    return _call_answering_pulls(
+        session,
+        messages.WardSetPointer(
+            app_id=app_id,
+            identifier=identifier,
+            target_identifier=target_identifier,
+            retry=retry,
+        ),
         provider,
     )
 
 
 def delete_entry(
-    session: "Session", app_id: str, identifier: bytes, provider: EntryProvider
+    session: "Session",
+    app_id: str,
+    identifier: bytes,
+    provider: EntryProvider,
+    retry: Optional[messages.WardWriteRetry] = None,
 ) -> WardResult:
-    """Delete an entry, on confirmation; remove it from the store with `apply`."""
+    """Delete an entry, on confirmation; remove the record with `apply`.
+
+    Idempotent on an absent path (no `auth_commit`, no screen), but the absence must still be
+    proved with a non-membership witness. `retry` as for `set_entry`.
+    """
     return _call_answering_pulls(
         session,
-        messages.WardDeleteEntry(app_id=app_id, identifier=identifier),
+        messages.WardDeleteEntry(app_id=app_id, identifier=identifier, retry=retry),
         provider,
     )
-
-
-# (to_counter, to_root, limit) -> up to `limit` links ending at that state, NEWEST FIRST.
-# A link is (from_counter, from_root, to_counter, to_root, auth_commit).
-LinkSource = Callable[[int, Optional[bytes], int], list]
-
-
-# Links with WM attestations are ~250 bytes each; 16 keep a page well inside the 8704-byte buffer.
-_ACCEPTANCE_PAGE = 16
 
 
 # --- the offline queue: the device's own store; no pulls, own ack types ---------------------
@@ -225,6 +282,35 @@ def queue_get_entry(
     return _keyed_call(session, messages.WardQueueGetEntry, app_id, identifier, messages.WardQueueGetAck)
 
 
+def sync(session: "Session") -> messages.WardSyncAck:
+    """Which wallet the device is on, and its stored counter: the lookup a host opens the wallet's
+    store with. The counter also tells a caller that lost a write's response whether it landed."""
+    return session.call(messages.WardSync(), expect=messages.WardSyncAck)
+
+
+def catch_up(
+    session: "Session",
+    to_counter: int,
+    to_root: Optional[bytes],
+    link_source: LinkSource,
+    max_links_per_ack: int = 64,
+) -> messages.WardCatchUpAck:
+    """Follow the wallet's own chain to `(to_counter, to_root)`, and persist it.
+
+    The device walks back to its stored head along links served from `link_source`, each one
+    authorised by a device of this wallet, and keeps the named head. A head below the stored
+    counter, or one that does not descend from it, is refused.
+    """
+    return _chain_walk(
+        session,
+        messages.WardCatchUp(to_counter=to_counter, to_root=to_root),
+        link_source,
+        max_links_per_ack,
+        messages.WardCatchUpAck,
+        "the catch-up",
+    )
+
+
 def _chain_walk(
     session: "Session",
     msg: "protobuf.MessageType",
@@ -232,16 +318,12 @@ def _chain_walk(
     max_links_per_ack: int,
     expected: type,
     what: str,
-    acceptance_source: "AcceptanceSource | None" = None,
 ) -> t.Any:
     """Send `msg`, answer the device's `WardChainRequest`s from `link_source`, and return the
-    final response, which must be an `expected`. A request with `with_acceptance` gets each
-    link's archived WM attestation from `acceptance_source`, in smaller pages."""
+    final response, which must be an `expected`."""
     res = session.call(msg)
     while isinstance(res, messages.WardChainRequest):
-        receipts = bool(res.with_acceptance) and acceptance_source is not None
-        limit = min(max_links_per_ack, _ACCEPTANCE_PAGE) if receipts else max_links_per_ack
-        links = link_source(res.to_counter, res.to_root, limit)
+        links = link_source(res.to_counter, res.to_root, max_links_per_ack)
         res = session.call(
             messages.WardChainLinkAck(
                 links=[
@@ -251,11 +333,6 @@ def _chain_walk(
                         to_counter=tc,
                         to_root=tr,
                         auth_commit=ac,
-                        acceptance=(
-                            acceptance_source(fc, fr, tc, tr)
-                            if receipts and acceptance_source is not None
-                            else None
-                        ),
                     )
                     # the operation is host-side bookkeeping, never on the wire
                     for (fc, fr, tc, tr, ac) in (lnk[:5] for lnk in links)
@@ -267,26 +344,13 @@ def _chain_walk(
     return res
 
 
-def catch_up(
-    session: "Session",
-    to_counter: int,
-    to_root: Optional[bytes],
-    link_source: LinkSource,
-    max_links_per_ack: int = 64,
-) -> messages.WardCatchUpAck:
-    """Follow the wallet's own chain to `(to_counter, to_root)` and keep it as the device's head.
-
-    `link_source(to_counter, to_root, limit)` returns contiguous links ending at that state,
-    newest first (`WardTrie.links_ending_at`). The device checks every link's auth_commit and must
-    land exactly on its stored head; a head below it is refused."""
-    return _chain_walk(
-        session,
-        messages.WardCatchUp(to_counter=to_counter, to_root=to_root),
-        link_source,
-        max_links_per_ack,
-        messages.WardCatchUpAck,
-        "the catch-up",
-    )
+def _log(store, *link: object, wm_sig: Optional[bytes]) -> None:  # noqa: ANN001
+    """Record a transition (the `Link` fields), the WM's copy of its authorisation, and the new
+    counter."""
+    entry = Link(*link)
+    store.links.append(entry)
+    store.wm_sigs[entry.to_counter] = wm_sig
+    store.counter = entry.to_counter
 
 
 def leaf_is_delete(leaf: Optional[Leaf]) -> bool:
@@ -300,7 +364,7 @@ def store_provider(store: "WardTrie") -> EntryProvider:
     def provider(entry_key: bytes) -> Answer:
         if entry_key in store:
             return Answer(
-                leaf=store.blobs[entry_key],  # type: ignore[arg-type]
+                leaf=store.blobs[entry_key],
                 proof=store.membership_proof(entry_key),
             )
         proof, witness_key, witness_commit = store.nonmembership_proof(entry_key)
@@ -312,24 +376,41 @@ def store_provider(store: "WardTrie") -> EntryProvider:
 
 
 def apply(store: "WardTrie", result: WardResult) -> None:
-    """Store a confirmed write or delete exactly as the device built it, and record its transition
-    -- the link another device of the wallet walks back along to reach this head."""
-    if result.leaf is None or result.counter is None or result.auth_commit is None:
-        raise ValueError("this result carries no transition; nothing to apply")
-    if result.counter != store.counter + 1:
-        raise ValueError(
-            "this write moves the wallet to #%d but the store is at #%d"
-            % (result.counter, store.counter)
-        )
-    before_root = store.root()
-    if leaf_is_delete(result.leaf):
-        store.remove(result.entry_key)
+    """Apply a confirmed write or delete to the caller's store.
+
+    No `auth_commit` means nothing changed, and the store must not still hold the entry.
+    """
+    if result.leaf is None:
+        raise ValueError("this result carries no leaf; nothing to apply")
+    elif result.auth_commit is None:
+        if result.entry_key in store:
+            raise ValueError(
+                "device reports no change but the store still holds this entry; "
+                "the two disagree about the current state"
+            )
+        if result.counter is not None:
+            store.counter = result.counter
+        return
     else:
-        store.set(result.entry_key, result.leaf)
-    store.record(
-        store.counter, before_root, result.counter, store.root(), result.auth_commit
-    )
-    store.counter = result.counter
+        writes = [(result.entry_key, result.leaf)]
+
+    before_root, before_counter = store.root(), store.counter
+    for entry_key, leaf in writes:
+        if leaf_is_delete(leaf):
+            store.remove(entry_key)
+        else:
+            store.set(entry_key, leaf)
+    if result.counter is not None:
+        _log(
+            store,
+            before_counter,
+            before_root,
+            result.counter,
+            store.root(),
+            result.auth_commit,
+            OP_COMMIT,
+            wm_sig=result.wm_sig,
+        )
 
 
 def erase_cached_entry(
@@ -340,6 +421,27 @@ def erase_cached_entry(
     """Remove the device's local copy of (app_id, identifier), on confirmation. Not a WARD
     deletion; the device derives the path, so a host cannot name an arbitrary record."""
     return _keyed_call(session, messages.WardEraseCachedEntry, app_id, identifier, messages.Success)
+
+
+def flush_queue(
+    session: "Session",
+    provider: EntryProvider,
+    app_id: Optional[str] = None,
+    identifier: Optional[bytes] = None,
+) -> WardResult:
+    """Publish the next queued change (or the named one), re-derived against current state.
+
+    Loop while `remaining` is non-zero; `apply` and publish each result as for a write. Naming an
+    entry is the only way to publish a compact record.
+    """
+    return _call_answering_pulls(
+        session,
+        messages.WardFlushQueue(
+            app_id=app_id,
+            identifier=identifier,
+        ),
+        provider,
+    )
 
 
 def export_keys(session: "Session", app_id: str) -> bytes:

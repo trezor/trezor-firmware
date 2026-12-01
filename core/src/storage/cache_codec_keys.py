@@ -19,3 +19,4 @@ if not utils.USE_THP:
     if not utils.BITCOIN_ONLY:
         APP_COMMON_DERIVE_CARDANO = const(6)
         APP_MONERO_LIVE_REFRESH = const(7)
+        APP_WARD_RETRY = const(8)

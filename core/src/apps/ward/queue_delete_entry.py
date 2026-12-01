@@ -14,7 +14,7 @@ async def queue_delete_entry(msg: WardQueueDeleteEntry) -> WardQueueDeleteAck:
     from trezor.ui.layouts import confirm_properties
 
     from . import offline_store
-    from .entries import display_bytes, entry_props
+    from .common import display_bytes, entry_props
 
     app_id, identifier, key_type, status, entry = await offline_store.lookup(msg)
 

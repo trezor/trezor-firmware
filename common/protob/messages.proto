@@ -416,9 +416,12 @@ enum MessageType {
     MessageType_WardDeleteEntry = 2304 [(wire_in) = true];
     MessageType_WardLeafAck = 2305 [(wire_out) = true];
     reserved 2306;  // was WardDebugSetRoot: the device derives its own root now
+    MessageType_WardSync = 2307 [(wire_in) = true];
+    MessageType_WardSyncAck = 2308 [(wire_out) = true];
     MessageType_WardExportKeys = 2355 [(wire_in) = true];
     MessageType_WardExportKeysAck = 2356 [(wire_out) = true];
     MessageType_WardEraseCachedEntry = 2320 [(wire_in) = true];
+    MessageType_WardFlushQueue = 2321 [(wire_in) = true];
 
     // The offline queue: its own requests, so a request never means two things
     MessageType_WardQueueSetEntry = 2323 [(wire_in) = true];
@@ -427,12 +430,14 @@ enum MessageType {
     MessageType_WardQueueDeleteAck = 2326 [(wire_out) = true];
     MessageType_WardQueueGetEntry = 2327 [(wire_in) = true];
     MessageType_WardQueueGetAck = 2328 [(wire_out) = true];
+    MessageType_WardFlushQueueAck = 2329 [(wire_out) = true];
 
     // The BACKWARD WALK's pull loop. `wire_out` is "the device asks" here, as on the service
     // channel -- catch-up is the one connect flow the device drives, because the anchor has to be
     // established before it knows which link to ask for.
     MessageType_WardChainRequest = 2345 [(wire_out) = true];
     MessageType_WardChainLinkAck = 2346 [(wire_in) = true];
+    MessageType_WardSetPointer = 2349 [(wire_in) = true];
     MessageType_WardCatchUp = 2350 [(wire_in) = true];
     MessageType_WardCatchUpAck = 2351 [(wire_out) = true];
 

@@ -21,7 +21,7 @@ async def queue_get_entry(msg: WardQueueGetEntry) -> WardQueueGetAck:
 
     from . import offline_store
     from .transition import OP_SET, intent_mac
-    from .entries import display_bytes, entry_props
+    from .common import display_bytes, entry_props
     from .keys import derive_k_auth, derive_ward_id
 
     app_id, identifier, _key_type, status, entry = await offline_store.lookup(msg)
