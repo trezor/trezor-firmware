@@ -334,12 +334,19 @@ trezor_message_impl! {
     WardSetEntry => MessageType_WardSetEntry,
     WardDeleteEntry => MessageType_WardDeleteEntry,
     WardLeafAck => MessageType_WardLeafAck,
+    WardExportKeys => MessageType_WardExportKeys,
+    WardExportKeysAck => MessageType_WardExportKeysAck,
+    WardEraseCachedEntry => MessageType_WardEraseCachedEntry,
+    WardQueueSetEntry => MessageType_WardQueueSetEntry,
+    WardQueueSetAck => MessageType_WardQueueSetAck,
+    WardQueueDeleteEntry => MessageType_WardQueueDeleteEntry,
+    WardQueueDeleteAck => MessageType_WardQueueDeleteAck,
+    WardQueueGetEntry => MessageType_WardQueueGetEntry,
+    WardQueueGetAck => MessageType_WardQueueGetAck,
     WardChainRequest => MessageType_WardChainRequest,
     WardChainLinkAck => MessageType_WardChainLinkAck,
     WardCatchUp => MessageType_WardCatchUp,
     WardCatchUpAck => MessageType_WardCatchUpAck,
-    WardExportKeys => MessageType_WardExportKeys,
-    WardExportKeysAck => MessageType_WardExportKeysAck,
 }
 
 #[cfg(feature = "webauthn")]

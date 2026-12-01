@@ -101,6 +101,178 @@ option java_package = "com.satoshilabs.trezor.lib.protobuf";
  */
 
 /**
+ * Request: hold a write on the device until a synced host can publish it -- or RESTORE one that
+ * was held before, from a backup the device itself authenticated.
+ *
+ * TWO SHAPES, told apart by `mac`, and the discriminator is cryptographic rather than declared:
+ *
+ *   mac ABSENT   a fresh intent. The device shows what is being queued -- and, if it already
+ *                holds a copy, what that copy says -- and stores it only after the user confirms.
+ *                The screen must read QUEUED rather than done: a confirmation that looks like
+ *                "applied" when nothing has been applied leaves the user with no reason to think
+ *                anything is outstanding.
+ *
+ *   mac PRESENT  a restore. The fields must be exactly what WardQueueGetAck once exported, and
+ *                the device recomputes the MAC over all of them before showing anything. Material
+ *                that fails to authenticate never reaches a screen: a confirmation for
+ *                unauthenticated bytes teaches the user that the screen means nothing.
+ *
+ * A restore sends only what the host was given. Everything else the MAC covers is derived on the
+ * device, so there is nothing here for a host to steer.
+ *
+ * NO REPLAY BOUND, deliberately and for now: a correctly-MAC'd intent is accepted whenever it
+ * arrives, so a host can re-offer a change the user discarded or one already published. Note that
+ * bounding it will need the record's counter back on the wire -- it used to be here, and dropping
+ * it makes that a wire change rather than a handler change.
+ * @start
+ * @next WardQueueSetAck
+ * @next Failure
+ */
+message WardQueueSetEntry {
+    optional string app_id     = 1;  // domain that owns the entry
+    optional bytes  identifier = 2;  // key within that domain
+    optional bytes  value      = 3;  // the value to queue; empty is allowed, absent is not
+
+    // RESTORE ONLY. The rest of what the MAC covers is DERIVED rather than sent: the device
+    // computes entry_key from (app_id, identifier) as it does for every request, and key_type is
+    // its own constant. A restore therefore cannot be aimed at a path of the host's choosing even
+    // with an otherwise valid blob.
+    optional bytes  mac        = 4;  // 32B intent MAC, exactly as WardQueueGetAck returned it
+
+    // 5 and 6 were counter and key_type. The counter is not accepted from a host: a restored change
+    // comes back at "no counter assigned", which is the honest state -- after a restore nobody
+    // knows whether an earlier publication landed, so the change must be offered again.
+    reserved 5, 6;
+
+    // STORE IT COMPACTLY: keep a hash of the identity instead of the identity itself, which is 40
+    // bytes less flash for a typical address. See WardQueueGetAck for what still comes back.
+    //
+    // THE IDENTITY THEN LIVES WITH THE HOST. A compact record can still be READ -- anyone asking
+    // already names the entry, and the device hashes what they named -- and still be BACKED UP, since
+    // the ack echoes the identity from the request. What the device can no longer do alone is PUBLISH
+    // it: WardFlushQueue has to be told which entry to publish. Best paired with a backup, which is
+    // where a restore already starts.
+    optional bool   compact    = 7;
+}
+
+/**
+ * Response: the change is held on the device. EMPTY, and that is the whole report.
+ *
+ * There is no counter, no mac and no leaf because none of them exists yet, and the message TYPE is
+ * what says the change was queued rather than applied. The keyed path is not here either: the queue
+ * is addressed by (app_id, identifier) end to end, and the path first matters when the change
+ * reaches the tree -- WardFlushQueueAck carries it then.
+ * @end
+ */
+message WardQueueSetAck {
+    reserved 1;  // was entry_key, which no caller of a QUEUE operation ever needs
+}
+
+/**
+ * Request: DISCARD a queued change. Removes it from the device's queue; the WARD entry itself is
+ * untouched, and WardDeleteEntry remains the only way to remove one from the tree.
+ *
+ * PENDING RECORDS ONLY. A pinned read at the same path is reported as `missing` and left alone --
+ * "stop keeping this here" is a different question from "do not publish this", and one
+ * confirmation cannot honestly stand for both. WardEraseCachedEntry is the pinned-copy path.
+ * @start
+ * @next WardQueueDeleteAck
+ * @next Failure
+ */
+message WardQueueDeleteEntry {
+    optional string app_id     = 1;  // domain that owns the entry
+    optional bytes  identifier = 2;  // key within that domain
+}
+
+/**
+ * Response: what happened to the queued change.
+ *
+ * `missing` is reported rather than raised because "there was nothing queued" is an ANSWER, not
+ * a failure -- a host draining its own view of the queue will legitimately ask about a path the
+ * device has already published. No screen is shown in that case either: a hold-to-confirm that
+ * always means "nothing happened" is one that gets approved without being read.
+ * @end
+ */
+message WardQueueDeleteAck {
+    reserved 1;                    // was entry_key; the request already named the entry
+    optional bool  missing   = 2;  // set when no queued change was held at this path
+}
+
+/**
+ * Request: EXPORT what the DEVICE holds for (app_id, identifier), so the host can back it up.
+ *
+ * Serves from the device's own store: a change queued but not yet published, or a copy pinned by
+ * WardPinCachedEntry. It never pulls, so the host is not asked for anything and cannot influence
+ * what comes back.
+ *
+ * BACKUP IS WHY THIS EXISTS. A queued change lives in one device's flash and nowhere else, so a
+ * lost or wiped device loses a change the user confirmed. Exporting it lets the host hold it and
+ * hand it back through WardQueueSetEntry -- and the `mac` below is what makes handing it back safe
+ * to accept.
+ *
+ * ONE RECORD, NAMED. The host must know (app_id, identifier) to ask, so a backup covers only what
+ * the host can name: a change queued by an ON-DEVICE app is not exportable this way, and nothing
+ * reports that gap. Closing it needs an iterator like WardFlushQueue's, which is not built.
+ *
+ * The user confirms the export, because it is the only notice they get that a value the device was
+ * holding for itself is leaving.
+ * @start
+ * @next WardQueueGetAck
+ * @next Failure
+ */
+message WardQueueGetEntry {
+    optional string app_id     = 1;  // domain that owns the entry
+    optional bytes  identifier = 2;  // key within that domain
+}
+
+/**
+ * Response: the record, and -- for a queued change -- the MAC that lets it come back.
+ *
+ * IN THE CLEAR. app_id, identifier and value are returned as stored. This is an exception to the
+ * rule the keyed path buys elsewhere: the host's LEAF store contains no identifiers, but a queue
+ * backup contains both identifier and value, including for a change queued by an on-device app
+ * that the host never saw. Accepted deliberately, so that a backup is something a host can hold,
+ * inspect and restore without holding any device key.
+ *
+ * THE IDENTITY IS ECHOED FROM THE REQUEST when the record is stored COMPACTLY -- such a record keeps
+ * only a hash of it -- and read from the record otherwise. Either way the device has checked that the
+ * two agree, so a backup blob is identical in shape and equally restorable whichever form the record
+ * is in.
+ *
+ * `mac` IS THE POINT. It authenticates (entry_key, op, key_type, app_id, identifier, value) under
+ * K_auth -- see `transition.intent_preimage` -- so a restore can be checked against what this wallet
+ * actually queued rather than trusted because a host says so. Present ONLY for a pending record: a
+ * pinned copy is not an intent, there is nothing to re-queue, and returning a MAC for one would
+ * invite a restore that means nothing.
+ *
+ * A true `mac` does NOT mean the intent should be queued again now -- it carries no freshness. See
+ * the replay note on WardQueueSetEntry.
+ *
+ * A RECORD THAT CANNOT BE READ IS AN ERROR, not a flag and not `missing`. There is no field for it
+ * here on purpose: reporting "nothing kept for this path" for a record that exists but does not
+ * parse invites writing over it while telling the caller it was never there, which is the one
+ * collapse `apps.ward.offline_store` forbids outright. The request fails instead.
+ * @end
+ */
+message WardQueueGetAck {
+    reserved 1;                     // was entry_key; the request already named the entry
+    optional bool   missing   = 2;  // nothing kept for this path; connect to read it
+    optional bool   pending   = 3;  // a queued change -- what this device believes, not what WARD holds
+    // 4, 5 and 6 were unreadable, stale and counter. Unreadable is a Failure now (see above);
+    // staleness and the record's counter are the device's own bookkeeping, and the SCREEN is where
+    // a user is warned that what they are looking at may be behind.
+    reserved 4, 5, 6;
+
+    // The record itself, absent when nothing was found. Hand all of these back UNCHANGED with the
+    // mac to restore the intent; every one of them is MAC'd.
+    optional string key_type   = 7;
+    optional string app_id     = 8;
+    optional bytes  identifier = 9;
+    optional bytes  value      = 10;
+    optional bytes  mac        = 11;  // 32B intent MAC; pending records only
+}
+
+/**
  * One authorised step from one root to the next.
  *
  * `auth_commit` is a MAC under a seed-derived key, so only a device of this wallet could
@@ -180,6 +352,28 @@ message WardEntryAck {
     optional bytes witness_commit    = 6;  // the witness leaf's value_digest
 
     reserved 7, 8, 9, 10, 11;
+}
+
+/**
+ * Request: remove the device's local copy of (app_id, identifier).
+ *
+ * NOT a WARD deletion. This erases only what this device holds; the entry itself is
+ * untouched, and `WardDeleteEntry` remains the way to remove one. Kept separate because the
+ * two answer different questions -- "stop keeping this here" and "this should no longer
+ * exist" -- and one confirmation cannot honestly stand for both.
+ *
+ * This is also the ONLY way a record leaves flash. Nothing evicts, expires, or cleans up:
+ * staleness, supersession and an unreadable format all leave the record in place and require
+ * the user to say so here. The screen shows what is being lost before the hold.
+ *
+ * The device derives entry_key itself; the host cannot name an arbitrary path to erase.
+ * @start
+ * @next Success
+ * @next Failure
+ */
+message WardEraseCachedEntry {
+    optional string app_id     = 1;  // domain that owns the entry
+    optional bytes  identifier = 2;  // key within that domain
 }
 
 /**

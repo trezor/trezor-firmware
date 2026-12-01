@@ -33,7 +33,7 @@ wallet far below the collision bound.
 
 Offline cache records are not sealed by WARD: device storage already encrypts them under the PIN,
 and they leave only via confirmed plaintext export with the queued intent's wallet tag
-([F6.5](f6-offline-queue.md#f105-implement-authenticated-queue-backup-export-and-restore)). A malformed or
+([F6.5](f6-offline-queue.md#f65-implement-authenticated-queue-backup-export-and-restore)). A malformed or
 modified part aborts before any screen; an unreadable record is reported.
 
 ## F5.3 Release application keys on demand (post-MVP)

@@ -35,7 +35,7 @@ Signing does not end the session's write position: the next write derives from t
 authorised links back from it and must land exactly on its stored head (genesis included on first
 use), so the head is genuine and descends from what the device holds. No attestation is asked for,
 and the head is always persisted, settling queued changes by the links crossed
-([F6.4](f6-offline-queue.md#f64-settle-queued-changes-on-adoption)). A head below the stored
+([F6.4](f6-offline-queue.md#f104-settle-queued-changes-on-adoption)). A head below the stored
 counter, or another root at the stored counter, is refused before anything is read.
 `WardSetPersistWithoutWm` is refused: it only matters when a manager exists.
 

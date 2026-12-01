@@ -43,7 +43,7 @@ passphrase wallets and on-device applications:
   `scoped_app_id`, an unrecognized `version`, or failing structural parsing are never returned,
   modified, or deleted by `F1` callers; they count solely toward global pool capacity (`F1.3`).
   *(Compatibility with `v2` queue/migrated records is specified in
-  [F6.1](f6-offline-queue.md#f101-unify-mini-ward-v1-and-ward-queue-v2-record-schemas).)*
+  [F6.1](f6-offline-queue.md#f61-unify-mini-ward-v1-and-ward-queue-v2-record-schemas).)*
 
 ## F1.2 Implement offline add, update, delete, and lookup
 

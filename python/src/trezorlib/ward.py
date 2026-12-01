@@ -103,6 +103,13 @@ def _call_answering_pulls(
     )
 
 
+def _keyed_call(
+    session: "Session", cls: type, app_id: str, identifier: bytes, expect: type
+) -> t.Any:
+    """One request naming (app_id, identifier), with no pulls."""
+    return session.call(cls(app_id=app_id, identifier=identifier), expect=expect)
+
+
 def get_entry(
     session: "Session", app_id: str, identifier: bytes, provider: EntryProvider
 ) -> WardResult:
@@ -146,6 +153,76 @@ LinkSource = Callable[[int, Optional[bytes], int], list]
 
 # Links with WM attestations are ~250 bytes each; 16 keep a page well inside the 8704-byte buffer.
 _ACCEPTANCE_PAGE = 16
+
+
+# --- the offline queue: the device's own store; no pulls, own ack types ---------------------
+
+
+def queue_set_entry(
+    session: "Session",
+    app_id: str,
+    identifier: bytes,
+    value: Optional[bytes],
+    mac: Optional[bytes] = None,
+    compact: bool = False,
+) -> messages.WardQueueSetAck:
+    """HOLD a write on the device until `flush_queue` publishes it.
+
+    With `mac` this restores a `queue_get_entry` export (use `restore_queued_entry`). With
+    `compact` the device keeps only a hash of the identity; publishing it then needs a named flush.
+    """
+    return session.call(
+        messages.WardQueueSetEntry(
+            app_id=app_id,
+            identifier=identifier,
+            value=value,
+            mac=mac,
+            compact=compact or None,
+        ),
+        expect=messages.WardQueueSetAck,
+    )
+
+
+def restore_queued_entry(
+    session: "Session",
+    backup: messages.WardQueueGetAck,
+    compact: bool = False,
+) -> messages.WardQueueSetAck:
+    """Re-queue a `queue_get_entry` backup unchanged. Every field is MAC'd, so only a PENDING
+    record (one with a MAC) can be restored."""
+    if backup.mac is None:
+        raise ValueError(
+            "this backup carries no intent MAC; only a queued (pending) change can be restored"
+        )
+
+    return queue_set_entry(
+        session,
+        backup.app_id or "",
+        backup.identifier or b"",
+        backup.value or b"",
+        mac=backup.mac,
+        compact=compact,
+    )
+
+
+def queue_delete_entry(
+    session: "Session",
+    app_id: str,
+    identifier: bytes,
+) -> messages.WardQueueDeleteAck:
+    """Discard a queued (pending) change, on confirmation. Not a WARD deletion; `missing` is an
+    answer, not a failure."""
+    return _keyed_call(session, messages.WardQueueDeleteEntry, app_id, identifier, messages.WardQueueDeleteAck)
+
+
+def queue_get_entry(
+    session: "Session",
+    app_id: str,
+    identifier: bytes,
+) -> messages.WardQueueGetAck:
+    """Export a queued change or pinned copy for backup; keep the whole ack. A record the device
+    cannot read fails rather than reading as missing."""
+    return _keyed_call(session, messages.WardQueueGetEntry, app_id, identifier, messages.WardQueueGetAck)
 
 
 def _chain_walk(
@@ -253,6 +330,16 @@ def apply(store: "WardTrie", result: WardResult) -> None:
         store.counter, before_root, result.counter, store.root(), result.auth_commit
     )
     store.counter = result.counter
+
+
+def erase_cached_entry(
+    session: "Session",
+    app_id: str,
+    identifier: bytes,
+) -> messages.Success:
+    """Remove the device's local copy of (app_id, identifier), on confirmation. Not a WARD
+    deletion; the device derives the path, so a host cannot name an arbitrary record."""
+    return _keyed_call(session, messages.WardEraseCachedEntry, app_id, identifier, messages.Success)
 
 
 def export_keys(session: "Session", app_id: str) -> bytes:
