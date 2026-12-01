@@ -171,6 +171,8 @@ def _find_message_handler_module(msg_type: int) -> str:
             return "apps.ward.catch_up"
         if msg_type == MessageType.WardSetPersistWithoutWm:
             return "apps.ward.persist_setting"
+        if msg_type == MessageType.WardPinCachedEntry:
+            return "apps.ward.pin_cached_entry"
         if msg_type == MessageType.WardEraseCachedEntry:
             return "apps.ward.erase_cached_entry"
         if msg_type == MessageType.WardQueueSetEntry:
@@ -181,6 +183,10 @@ def _find_message_handler_module(msg_type: int) -> str:
             return "apps.ward.queue_get_entry"
         if msg_type == MessageType.WardExportKeys:
             return "apps.ward.export_keys"
+
+        # display_address -- an on-device consumer of WARD labels, not part of WARD itself
+        if msg_type == MessageType.DisplayAddress:
+            return "apps.display_address.show"
 
         # webauthn
         if msg_type == MessageType.WebAuthnListResidentCredentials:
