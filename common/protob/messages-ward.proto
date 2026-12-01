@@ -70,6 +70,99 @@ option java_package = "com.satoshilabs.trezor.lib.protobuf";
  */
 
 /**
+ * Request: show the WARD entry the HOST holds for (app_id, identifier).
+ * The device pulls the value and displays it; it keeps nothing.
+ * @start
+ * @next Success
+ * @next Failure
+ */
+message WardGetEntry {
+    optional string app_id     = 1;  // domain that owns the entry; namespaces the lookup
+    optional bytes  identifier = 2;  // key within that domain (e.g. an address)
+}
+
+/**
+ * Request: create or replace the WARD entry the HOST holds for (app_id, identifier).
+ *
+ * The device pulls the current value first, so an ADD and an OVERWRITE are different
+ * screens and the user sees the value being replaced. The device returns the leaf it
+ * built (WardLeafAck) and the host stores it.
+ *
+ * REQUIRES A SYNCED SESSION and refuses without one. It used to queue the change silently,
+ * which made one request mean two different things depending on state the host cannot see --
+ * and made "did this apply?" unanswerable from the request alone. Queueing is now asked for by
+ * name: WardQueueSetEntry.
+ * @start
+ * @next WardLeafAck
+ * @next Failure
+ */
+message WardSetEntry {
+    optional string app_id     = 1;  // domain that owns the entry
+    optional bytes  identifier = 2;  // key within that domain
+    optional bytes  value      = 3;  // the new value; empty is allowed, absent is not
+    optional WardWriteRetry retry = 4;  // this same write lost a race; see WardWriteRetry
+}
+
+/**
+ * A write that lost a race, presented again. The device returned it with the write's
+ * WardLeafAck; the host hands it back, after a sync, with the SAME request.
+ *
+ * `mac` = HMAC(K_auth, "WARD RETRY v1" || ward_id || u32(base) || u32(seen) || entry_key
+ *              || 0x00                                 for a delete
+ *              || 0x01 || len8(entry_type) || entry_type || value   otherwise)
+ *
+ * `base` is the counter the write was formed on, `seen` the C_leaf of the entry there (0 when
+ * absent). The device re-signs silently when the entry is unchanged since, answers a no-op when it
+ * already holds this change, and otherwise asks the user which change to keep.
+ */
+message WardWriteRetry {
+    optional uint32 base = 1;
+    optional uint32 seen = 2;
+    optional bytes  mac  = 3;
+}
+
+/**
+ * Request: delete the WARD entry the HOST holds for (app_id, identifier).
+ *
+ * Deliberately a SEPARATE message rather than a `delete` flag on WardSetEntry. A flag
+ * is silently droppable -- a host that rebuilds its params field-by-field and forgets
+ * to forward it turns every delete into a write of the wrong value, which is exactly
+ * the bug this protocol hit before. A distinct message cannot degrade that way.
+ *
+ * The device pulls the entry first so it can show what is being removed, and refuses
+ * if the host reports no such entry -- there is then nothing to confirm.
+ * @start
+ * @next WardLeafAck
+ * @next Failure
+ */
+message WardDeleteEntry {
+    optional string app_id     = 1;  // domain that owns the entry
+    optional bytes  identifier = 2;  // key within that domain
+    optional WardWriteRetry retry = 3;  // this same delete lost a race
+}
+
+/**
+ * Request: make (app_id, identifier) a POINTER to (app_id, target_identifier).
+ *
+ * A pointer's value is the target's leaf_identity; a read follows it one hop against the same
+ * root, so the caller receives the target's value. The target is always in the caller's own
+ * app_id. A separate message, like WardDeleteEntry, so a pointer write cannot degrade into a
+ * value write by a dropped field.
+ *
+ * The device pulls the current entry first and shows what is replaced. The target need not
+ * exist yet: a read of a pointer to an absent target is "not found".
+ * @start
+ * @next WardLeafAck
+ * @next Failure
+ */
+message WardSetPointer {
+    optional string app_id            = 1;  // domain that owns the pointer and its target
+    optional bytes  identifier        = 2;  // the pointer's own key
+    optional bytes  target_identifier = 3;  // the key it points to, in the same domain
+    optional WardWriteRetry retry     = 4;  // this same pointer write lost a race
+}
+
+/**
  * A leaf is TWO independently sealed parts (docs/ward/ward_leaf_encryption.md), each `bytes`:
  *
  *   sealed_content   = seal(K_data,  0x02, leaf_content)    -- in the trie
@@ -86,6 +179,45 @@ option java_package = "com.satoshilabs.trezor.lib.protobuf";
  * An EMPTY sealed_content means DELETED. An entry whose value is empty is a present, non-empty
  * sealing of an empty value -- see WardEntryAck.
  */
+
+/**
+ * Request: host -> device. The leaf the host holds for the path the device just asked
+ * about, exactly as the device once handed it over.
+ *
+ * BOTH FIELDS ABSENT means "no such entry". That is distinct from a leaf whose content
+ * body carries a zero-length value, which is an entry that exists and whose value
+ * happens to be empty.
+ *
+ * UNAUTHENTICATED: nothing here binds the leaf to the device or proves it is current.
+ */
+message WardEntryAck {
+    reserved 1;                            // was a bare `value`; the unit is a leaf now
+    reserved 2, 3;                         // were the framed identity and content parts
+    optional bytes sealed_content = 12;    // absent = no such entry; see the leaf note above
+
+    // Proof that this answer matches the tree the device already trusts. Elements are
+    // 33 bytes each -- u8(split_bit) || sibling(32B) -- in
+    // LEAF-TO-ROOT order.
+    //
+    //   membership     : sealed_content + proof
+    //   non-membership : no sealed_content; proof + witness_entry_key + witness_commit
+    //   empty tree     : nothing at all
+    //
+    // Absence needs a witness because a binary trie has no "absent" node to point at:
+    // the host exhibits the leaf that already occupies the path the requested key would
+    // take. It travels as two hashes, so serving an absence proof reveals nothing about
+    // the witness's own identifier or value.
+    repeated bytes proof             = 4;
+    optional bytes witness_entry_key = 5;
+    optional bytes witness_commit    = 6;  // the witness leaf's value_digest
+
+    // 7-11 were the sibling witness a DELETE had to present: a branch decomposition or a
+    // leaf's (entry_key, commit), so the device could re-derive a re-parented sibling at its
+    // new depth. None of it is needed now that a node's hash does not commit to its depth --
+    // the collapsing sibling promotes unchanged, whatever it is. Reserved rather than reused,
+    // so a stale host cannot have an old field silently reinterpreted.
+    reserved 7, 8, 9, 10, 11;
+}
 
 /**
  * THE OFFLINE QUEUE: three requests, three acks, no shared shapes.
@@ -287,71 +419,6 @@ message WardChainLink {
     optional uint32 to_counter   = 3;
     optional bytes  to_root      = 4;
     optional bytes  auth_commit  = 5;
-    // Required for historical links used by WardRollback, when the request asks for it.
-    optional WardChainAcceptance acceptance = 6;
-}
-
-/** A stored WM attestation of the enclosing link's endpoints. */
-message WardChainAcceptance {
-    optional bytes  nonce           = 1;
-    reserved 2;  // was `from_head_nonce`
-    optional uint64 timestamp       = 3;
-    optional bytes  wm_signature    = 4;
-}
-
-/**
- * Request: show the WARD entry the HOST holds for (app_id, identifier).
- * The device pulls the value and displays it; it keeps nothing.
- * @start
- * @next Success
- * @next Failure
- */
-message WardGetEntry {
-    optional string app_id     = 1;  // domain that owns the entry; namespaces the lookup
-    optional bytes  identifier = 2;  // key within that domain (e.g. an address)
-}
-
-/**
- * Request: create or replace the entry for (app_id, identifier), after the user confirms.
- * @start
- * @next WardLeafAck
- * @next Failure
- */
-message WardSetEntry {
-    optional string app_id     = 1;  // domain that owns the entry
-    optional bytes  identifier = 2;  // key within that domain
-    optional bytes  value      = 3;  // the new value; empty is allowed, absent is not
-}
-
-/**
- * Request: delete the entry for (app_id, identifier), after the user confirms.
- * @start
- * @next WardLeafAck
- * @next Failure
- */
-message WardDeleteEntry {
-    optional string app_id     = 1;  // domain that owns the entry
-    optional bytes  identifier = 2;  // key within that domain
-}
-
-/**
- * Response: host -> device. The leaf at the requested `entry_key`, with its proof against the root
- * the device trusts: a membership proof when present, or a witness leaf proving the absence.
- * @next WardEntryRequest
- * @next WardLeafAck
- * @next Success
- * @next Failure
- */
-message WardEntryAck {
-    reserved 1;                            // was a bare `value`; the unit is a leaf now
-    reserved 2, 3;                         // were the framed identity and content parts
-    optional bytes sealed_content = 12;    // absent = no such entry
-
-    repeated bytes proof             = 4;
-    optional bytes witness_entry_key = 5;
-    optional bytes witness_commit    = 6;  // the witness leaf's value_digest
-
-    reserved 7, 8, 9, 10, 11;
 }
 
 /**
@@ -374,6 +441,44 @@ message WardEntryAck {
 message WardEraseCachedEntry {
     optional string app_id     = 1;  // domain that owns the entry
     optional bytes  identifier = 2;  // key within that domain
+}
+
+/**
+ * Request: publish ONE queued change, sealed.
+ *
+ * Changes made with no synced host are held locally in the clear -- the device's own storage
+ * already encrypts and authenticates them -- and are sealed HERE, on the way out, because
+ * that is where they stop being covered by it.
+ *
+ * A queued intent is an INTENT, not a transition: it was formed with no root to derive
+ * against, so this re-derives it against CURRENT state. The device pulls the entry's present
+ * leaf, proves it against the trusted root, and only then computes the new root and stamps
+ * the next counter.
+ *
+ * One change per request, and the host repeats until `remaining` reads zero. A queued batch
+ * has no transaction to apply under, so this bounds a partial application to a single step
+ * rather than pretending the batch is atomic.
+ *
+ * The change stays queued until a WardReconcile adopts its counter -- the same boundary an
+ * online write commits at. A host that never publishes leaves it queued and re-sendable,
+ * which is the recoverable direction.
+ *
+ * NAME AN ENTRY, OR TAKE THE NEXT ONE. With app_id and identifier this publishes THAT queued change;
+ * without them it takes the next one in the queue, as it always has. Naming one is what makes a
+ * COMPACT record publishable: such a record holds only a hash of its identity, and the device cannot
+ * derive a keyed path from a hash -- so the host, which has the identity in its backup, supplies it.
+ * Asked for the next one when the next one is compact, the device refuses and says so: it cannot tell
+ * the host which identity to send.
+ *
+ * Requires a synced session: with no trusted root there is nothing to derive against.
+ * @start
+ * @next WardFlushQueueAck
+ * @next Failure
+ */
+message WardFlushQueue {
+    optional string app_id     = 1;  // together with identifier: publish THIS queued change
+    optional bytes  identifier = 2;
+
 }
 
 /**

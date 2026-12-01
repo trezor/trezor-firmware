@@ -1,8 +1,9 @@
 """WARD catch-up: another device of the wallet follows the authorised transitions to the head.
 
-The first device writes through a host (`WardTrie`), which records each write's transition. The
-same seed loaded again after a wipe is another device of the wallet, at genesis: it walks the
-host's links back from the head the host names and must land on its own head.
+The first device writes through a host (`WardTrie`), which records each write's transition and
+catches the device up to it. The same seed loaded again after a wipe is another device of the
+wallet, at genesis: it walks the host's links back from the head the host names and must land on
+its own head. Without a WARD Manager the head it reaches is persisted.
 """
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ def _set(session: Session, store: WardTrie, identifier: bytes, value: bytes) -> 
         ),
     )
     ward.apply(store, result)
+    ward.catch_up(session, store.counter, store.root(), store.links_ending_at)
 
 
 def _get(session: Session, store: WardTrie, identifier: bytes) -> str:
@@ -69,6 +71,7 @@ def _written(client: Client) -> WardTrie:
     """Three transitions by the first device: addr1, addr2, then addr1 again."""
     store = WardTrie()
     session = client.get_session()
+    ward.catch_up(session, 0, None, store.links_ending_at)
     _set(session, store, b"addr1", b"label_one")
     _set(session, store, b"addr2", b"label_two")
     _set(session, store, b"addr1", b"label_three")
@@ -81,7 +84,7 @@ def test_ward_another_device_catches_up_and_reads(client: Client) -> None:
     session = _another_device(client)
 
     ack = ward.catch_up(session, store.counter, store.root(), store.links_ending_at)
-    assert ack.counter == 3
+    assert ack.counter == 3 and ack.persisted
     assert "label_three" in _get(session, store, b"addr1")
     assert "label_two" in _get(session, store, b"addr2")
     # its head is the wallet's now: it writes on top of the other device's changes

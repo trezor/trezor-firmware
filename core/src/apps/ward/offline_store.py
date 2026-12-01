@@ -539,7 +539,7 @@ FOREIGN = "Not this entry: a record from newer firmware, which this one cannot r
 
 def existing_value(status: int, entry: "StoredEntry | None") -> "tuple[str, bool] | None":
     """How an existing record shows on a screen: `(text, is_data)`, or None when there is none."""
-    from .entries import display_bytes
+    from .common import display_bytes
 
     if status == VALID and entry is not None:
         return display_bytes(entry.value), True
@@ -553,7 +553,7 @@ async def lookup(
 ) -> tuple:
     """`(app_id, identifier, key_type, status, entry)` for a request naming an entry. The key_type
     is the device's own, so a host cannot aim at another key space."""
-    from .entries import require_key
+    from .common import require_key
     from .keys import ENTRY_TYPE_ADDRESS
 
     app_id, identifier = require_key(msg.app_id, msg.identifier)
