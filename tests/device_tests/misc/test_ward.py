@@ -3392,6 +3392,80 @@ def _foreign_link(from_counter, from_root, to_counter, to_root) -> tuple:
 
 
 @pytest.mark.models("core")
+def test_ward_attack_recovery_replay(session: Session):
+    """RECOVERY REPLAY: the host re-presents a recovery that already happened.
+
+    After a WM restore the user approves a demotion and the device adopts it. The host kept both
+    halves of that recovery -- the WM attestation of the demoted head, and the REVERT's `wm_sig` --
+    and replays them once the wallet has moved on. The attestation is bound to the round nonce the
+    device minted then, so it is single-use. So is the `wm_sig`: it is bound to that round's
+    session, which a second restore ends.
+    """
+    world, base, own = _behind_device(session)
+    ack, _rec = world.rollback(own)
+    link = world.publish_demotion(ack)
+    kept_attestation = world.adopt(link)
+    world.write(b"d", b"after the recovery")
+
+    # the device: an old attestation answers an old round, not this one
+    ward.sync(session)
+    with pytest.raises(exceptions.TrezorFailure, match="verification failed"):
+        ward.ingest_attestation(session, *kept_attestation)
+
+    # the WM: put its register back at the revert's predecessor, as a second restore would --
+    # the REVERT's session ended with it, so its authorisation does not land again
+    world.wm_restores_to(base)
+    with pytest.raises(ValueError, match="no session"):
+        world.wm.advance(
+            _WARD_ID, base[0], base[1], ack.counter, ack.new_root, ack.wm_sig, _T0 + ack.counter
+        )
+
+
+@pytest.mark.models("core")
+def test_ward_attack_fork_and_switch(session: Session):
+    """FORK & SWITCH: the host tries to move the device onto a branch the WM never accepted.
+
+    This device's own write is a genuine transition the WM refused -- another device won the race
+    -- so the host holds an authentic ORPHAN link. It tries to splice it into the catch-up walk,
+    and to reconcile onto it. The walk pins every link's `to` end to a state already established
+    from the WM's head, so the orphan is refused before its MAC is computed.
+    """
+    world = _World(session)
+    world.write(b"a", b"one")
+    world.write(b"b", b"two")
+    base = world.head
+
+    # this device's write, handed to the host but never published: the orphan
+    res, _rec = _write(
+        session,
+        world.store,
+        lambda p: ward.set_entry(session, _APP, b"c", b"orphan", p),
+        "ward_set_entry",
+    )
+    fork = _subset(world.store, [world.key(b"a"), world.key(b"b")])
+    fork.set(res.entry_key, res.leaf)
+    orphan = (base[0], base[1], res.counter, fork.root(), res.auth_commit, "commit")
+
+    # another device wins the race at the same counter, and writes on
+    head = world.other_device_writes(world.tree_of(b"a"), world.tree_of(b"b"))
+    world.sync()
+
+    def switching(to_counter, to_root, limit):
+        # the genuine link into the head, then the ORPHAN where the real link into base+1 goes --
+        # one ack, the way a host would slip it in
+        assert to_counter == head[0]
+        return [world.elsewhere[-1], orphan]
+
+    with pytest.raises(exceptions.TrezorFailure, match="does not end at the running root"):
+        ward.verify_chain(session, switching)
+    with pytest.raises(exceptions.TrezorFailure, match="not authorised"):
+        ward.reconcile(session, orphan)
+
+    # the honest catch-up still works
+    assert world.verify_chain().counter == head[0]
+
+
+@pytest.mark.models("core")
 def test_ward_attack_splicing_unrelated_genuine_transitions(session: Session):
     """SPLICING: stitch a genuine link from elsewhere into the walk, where its ends seem to fit.
 
@@ -3424,6 +3498,65 @@ def test_ward_attack_splicing_unrelated_genuine_transitions(session: Session):
         ward.verify_chain(session, _serves(world.store.links + foreign))
 
     assert world.verify_chain().counter == head[0]
+
+
+@pytest.mark.models("core")
+def test_ward_attack_pending_revert_authorization(session: Session):
+    """A REVERT the user approved but the host never published is a live authorisation -- until
+    the wallet moves. Then the WM's predecessor check refuses it, because its head moved, and the
+    next sync ends the session it was bound to.
+
+    A register put back at the revert's predecessor refuses it too: a restore ends every session,
+    and a later sync opens a session the REVERT is not bound to.
+    """
+    world = _World(session)
+    world.write(b"a", b"one")
+    base = world.head
+    world.write(b"b", b"two")
+    own = world.head
+
+    pending, _rec = world.rollback(base)  # approved and held by the host, never published
+    world.write(b"c", b"the wallet moves on")
+
+    with pytest.raises(MockWM.Conflict):
+        world.wm.advance(
+            _WARD_ID, own[0], own[1], pending.counter, pending.new_root, pending.wm_sig,
+            _T0 + pending.counter,
+        )
+
+    world.wm_restores_to(own)
+    with pytest.raises(ValueError, match="no session"):
+        world.wm.advance(
+            _WARD_ID, own[0], own[1], pending.counter, pending.new_root, pending.wm_sig,
+            _T0 + pending.counter,
+        )
+    world._other_session()  # any later sync
+    with pytest.raises(ValueError, match="not authorised"):
+        world.wm.advance(
+            _WARD_ID, own[0], own[1], pending.counter, pending.new_root, pending.wm_sig,
+            _T0 + pending.counter,
+        )
+
+
+@pytest.mark.models("core")
+def test_ward_attack_multiple_approved_demotions(session: Session):
+    """TWO APPROVED DEMOTIONS: the host cannot land the one the user approved FIRST.
+
+    After a WM restore the user holds to confirm twice, choosing a different target each time.
+    Both REVERTs are genuine and both start from the same WM head. Each was minted in its own
+    sync, and the second sync ended the first's session, so the WM refuses the first. The device's
+    consent also names the LAST approval only. Either way a host cannot pick among the user's
+    approvals.
+    """
+    world, base, own = _behind_device(session)
+    first, _r1 = world.rollback(own)
+    second, _r2 = world.rollback(base)
+    assert first.counter == second.counter and first.new_root != second.new_root
+
+    # the FIRST approval belongs to a session that has ended
+    with pytest.raises(ValueError, match="not authorised"):
+        world.publish_demotion(first)
+    assert world.wm.head(_WARD_ID)[0] < own[0]
 
 
 # --- sessions: an authorisation lives only as long as the sync it was minted in ------------
@@ -3473,6 +3606,59 @@ def test_ward_attack_a_write_from_an_ended_session_is_refused(session: Session):
     with pytest.raises(ValueError, match="not authorised"):
         _publish(wm, held, pending)
     assert wm.head(_WARD_ID)[:2] == (store.counter, store.root())
+
+
+@pytest.mark.models("core")
+def test_ward_attack_another_devices_sync_ends_this_devices_session(session: Session):
+    """THE SAME, WITH ANOTHER DEVICE OF THE WALLET SYNCING IN BETWEEN.
+
+    The WM holds one session per wallet: the latest sync, whoever ran it. This device's pending
+    write is refused, and the change goes through only once the device syncs and mints it again,
+    under the session that is now current.
+    """
+    import os
+
+    store = WardTrie()
+    _seed(session, store, b"a", b"one")
+    wm = _wm_for(store)
+    _go_online(session, store, wm)
+
+    held, pending = _mint_unpublished(session, store, b"b", b"two")
+    nonce = os.urandom(32)
+    wm.open_session(
+        _WARD_ID,
+        nonce,
+        session_proof(derive_k_sig(_SEED), _WARD_ID, wm.challenge(_WARD_ID), nonce),
+    )
+
+    with pytest.raises(ValueError, match="not authorised"):
+        _publish(wm, held, pending)
+
+    # this device syncs and mints the change again, in the session that is now current
+    _go_online(session, store, wm)
+    again, rebuilt = _mint_unpublished(session, store, b"b", b"two")
+    assert again.counter == held.counter
+    _publish(wm, again, rebuilt)
+    assert wm.head(_WARD_ID)[:2] == (again.counter, rebuilt.root())
+
+
+@pytest.mark.models("core")
+def test_ward_a_write_is_bound_to_the_latest_sync(session: Session):
+    """The device binds to the nonce of the LATEST attestation it verified, not an earlier one:
+    after two syncs, the write's `wm_sig` verifies under the second nonce only."""
+    store = WardTrie()
+    _seed(session, store, b"a", b"one")
+    wm = _wm_for(store)
+    _go_online(session, store, wm)
+    first = wm.session(_WARD_ID)
+    _go_online(session, store, wm)
+    second = wm.session(_WARD_ID)
+    assert first != second
+
+    res, pending = _mint_unpublished(session, store, b"b", b"two")
+    ops = (_WARD_ID, store.counter, store.root(), res.counter, pending.root(), res.wm_sig)
+    assert verify_wm_sig(*ops, TAG_WM_HEAD, second)
+    assert not verify_wm_sig(*ops, TAG_WM_HEAD, first)
 
 
 # --- a lost race: the same write presented again ---------------------------------------------
@@ -3685,6 +3871,30 @@ def test_ward_attack_a_forged_retry_is_refused(session: Session):
             ward.set_entry(session, _APP, b"b", value, ward.store_provider(store), retry=retry)
 
 
+@pytest.mark.models("core")
+def test_ward_attack_a_revert_from_an_ended_session_is_refused(session: Session):
+    """A DEMOTION THE USER APPROVED, HELD BACK PAST A NEW SYNC: refused like any other write.
+
+    The REVERT is bound to the round that attested the WM head it extends. A host that keeps it
+    and syncs the wallet again can no longer land it -- a demotion happens in the sync the user
+    confirmed it in, or not at all.
+    """
+    store = WardTrie()
+    _seed(session, store, b"a", b"one")
+    before_root = store.root()
+    _seed(session, store, b"b", b"two")
+    wm = _wm_for(store)
+    _attest(session, wm, store)
+    ack, _rec = _rollback(session, wm, store, before_root, recovered_counter=1)
+
+    ack_sync = _sync_challenge(session, wm)
+    wm.open_session(ack_sync.ward_id, ack_sync.nonce, ack_sync.session_proof)
+
+    with pytest.raises(ValueError, match="not authorised"):
+        _publish_demotion(wm, store, ack, store.counter, store.root())
+    assert wm.head(_WARD_ID)[:2] == (store.counter, store.root())
+
+
 # --- roll-forward: a restored WM, brought back by the device signing again -------------------
 #
 # A restored WM holds an old head and no session. The signatures a host stored are bound to
@@ -3788,6 +3998,17 @@ def test_ward_roll_forward_runs_in_pages_with_one_approval(session: Session):
 
 
 @pytest.mark.models("core")
+def test_ward_attack_roll_forward_needs_a_detected_restore(session: Session):
+    """Not in a round whose attestation did not find the WM behind: a host cannot have the device
+    re-sign history at will."""
+    store, wm, links = _restored_three(session)
+    ack = _sync_challenge(session, wm)
+    fc, fr, tc, tr, ts, sig = wm.open_session(ack.ward_id, ack.nonce, ack.session_proof)
+    with pytest.raises(exceptions.TrezorFailure, match="no restored WM detected"):
+        ward.roll_forward(session, fc, fr, tc, tr, sig, [_fed(wm, links[0])], ts)
+
+
+@pytest.mark.models("core")
 def test_ward_roll_forward_declined_signs_nothing(session: Session):
     """The user can decline: nothing is signed, and the WM stays where it was restored to."""
     _store, wm, links = _restored_three(session)
@@ -3802,6 +4023,85 @@ def test_ward_roll_forward_declined_signs_nothing(session: Session):
         ctx.set_input_flow(decline)
         ward.roll_forward(session, fc, fr, tc, tr, sig, [_fed(wm, lnk) for lnk in links], ts)
     assert wm.head(_WARD_ID)[0] == 1
+
+
+@pytest.mark.models("core")
+def test_ward_roll_forward_signatures_are_bound_to_the_round(session: Session):
+    """The re-signed steps belong to the round they were minted in, like any other authorisation:
+    after another sync they are refused."""
+    _store, wm, links = _restored_three(session)
+    _nonce, res, rec = _roll_forward(session, wm, [_fed(wm, lnk) for lnk in links])
+    ack = _sync_challenge(session, wm)
+    wm.open_session(ack.ward_id, ack.nonce, ack.session_proof)
+    with pytest.raises(ValueError, match="not authorised"):
+        wm.advance(_WARD_ID, *links[0][:4], res.wm_sigs[0], _T0 + links[0][2])
+
+
+@pytest.mark.models("core")
+def test_ward_attack_roll_forward_needs_the_wms_record(session: Session):
+    """A step the WM never recorded as accepted -- a lost race, a write held back -- is not signed
+    again: the device's own auth_commit is not enough."""
+    _store, wm, links = _restored_three(session)
+    with pytest.raises(exceptions.TrezorFailure, match="no WM record"):
+        _roll_forward(session, wm, [_fed(wm, links[0], acceptance=None)])
+
+    # ...nor the WM's record of ANOTHER step, nor one re-dated
+    other = wm.acceptance(_WARD_ID, *links[1][:4])
+    with pytest.raises(exceptions.TrezorFailure, match="no WM record"):
+        _roll_forward(session, wm, [_fed(wm, links[0], acceptance=other)])
+    own = wm.acceptance(_WARD_ID, *links[0][:4])
+    redated = m.WardChainAcceptance(
+        nonce=own.nonce, timestamp=own.timestamp + 1, wm_signature=own.wm_signature
+    )
+    with pytest.raises(exceptions.TrezorFailure, match="no WM record"):
+        _roll_forward(session, wm, [_fed(wm, links[0], acceptance=redated)])
+
+
+@pytest.mark.models("core")
+def test_ward_attack_roll_forward_needs_the_devices_own_mac(session: Session):
+    """The WM's record alone is not enough either: a step the WM signed must also carry an
+    auth_commit this wallet made. A hostile WM cannot sign itself a history."""
+    _store, wm, links = _restored_three(session)
+    fc, fr, tc, tr = links[0][:4]
+    forged = (fc, fr, tc, tr, bytes(32))
+    with pytest.raises(exceptions.TrezorFailure, match="not authorised"):
+        _roll_forward(session, wm, [_fed(wm, forged, wm.acceptance(_WARD_ID, fc, fr, tc, tr))])
+
+
+@pytest.mark.models("core")
+def test_ward_attack_roll_forward_starts_at_the_attested_head(session: Session):
+    """The first step must start at the head the WM attests in this round, and each next one where
+    the previous ended: a host cannot splice in steps from elsewhere."""
+    _store, wm, links = _restored_three(session)
+    with pytest.raises(exceptions.TrezorFailure, match="does not follow"):
+        _roll_forward(session, wm, [_fed(wm, links[1])])
+    with pytest.raises(exceptions.TrezorFailure, match="does not follow"):
+        _roll_forward(session, wm, [_fed(wm, links[0]), _fed(wm, links[0])])
+
+
+@pytest.mark.models("core")
+def test_ward_attack_roll_forward_refuses_a_branch_off_this_devices_history(session: Session):
+    """Genuine steps on another branch -- made by this wallet and accepted by a WM -- that reach
+    this device's counter with another root are not signed again: the device re-authorises only
+    history it is on."""
+    store, wm, links = _restored_three(session)
+    one = links[0][:2]
+    other_two, other_three = b"\x21" * 32, b"\x31" * 32
+    branch = [_link(*one, 2, other_two), _link(2, other_two, store.counter, other_three)]
+    fed = [
+        _fed(
+            wm,
+            lnk,
+            m.WardChainAcceptance(
+                nonce=b"\x55" * 32,
+                timestamp=_T0,
+                wm_signature=wm.sign(_WARD_ID, b"\x55" * 32, *lnk[:4], _T0),
+            ),
+        )
+        for lnk in branch
+    ]
+    with pytest.raises(exceptions.TrezorFailure, match="not on this device's history"):
+        _roll_forward(session, wm, fed)
 
 
 # --- opt-in batching: several queued changes, ONE transition --------------------------------
@@ -4101,6 +4401,55 @@ def test_ward_revert_to_attested_target_with_missing_history(session: Session, w
     assert ack.counter == 4
     link = _publish_demotion(wm, store, ack, 3, live_root)
     _adopt_demotion(session, wm, store, ack, link)
+
+
+@pytest.mark.models("core")
+def test_ward_rollback_ends_the_session(session: Session):
+    """A REVERT ENDS THE SESSION it was approved in.
+
+    The genuine attestation that backed it cannot back a second revert, with another target, in
+    the same round. A new sync is required; the revert itself still lands and is adopted there.
+    """
+    store = WardTrie()
+    key_a = _seed(session, store, b"a", b"one")
+    before_root = store.root()
+    _seed(session, store, b"b", b"two")
+
+    wm = _wm_for(store)
+    _attest(session, wm, store)
+    from_counter, from_root = store.counter, store.root()
+
+    ack_sync = _sync_challenge(session, wm)
+    fc, fr, tc, tr, ts, sig = wm.open_session(
+        ack_sync.ward_id, ack_sync.nonce, ack_sync.session_proof
+    )
+
+    def revert_to(counter: int, root):
+        with session.test_ctx as ctx:
+            ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+            return ward.rollback(
+                session, fc, fr, tc, tr, sig,
+                recovered_counter=counter, link_source=store.links_ending_at,
+                acceptance_source=wm.acceptance_source(_WARD_ID),
+                recovered_root=root, timestamp=ts,
+            )
+
+    ack = revert_to(1, before_root)
+    assert ack.new_root == before_root
+
+    # the round is closed: the same attestation cannot back a second revert
+    with pytest.raises(exceptions.TrezorFailure, match="no sync round"):
+        revert_to(0, None)
+
+    link = _publish_demotion(wm, store, ack, from_counter, from_root)
+    _adopt_demotion(session, wm, store, ack, link)
+
+    rewound = _subset(store, [key_a])
+    rewound.counter = ack.counter
+    _res, rec = _read(
+        session, rewound, lambda p: ward.get_entry(session, _APP, b"b", p)
+    )
+    assert "entry not found" in rec.title
 
 
 @pytest.mark.models("core")
@@ -6077,3 +6426,132 @@ def test_ward_enrolment_then_a_write(session: Session):
         _T0 + res.counter,
     )
     assert wm.head(ack.ward_id)[:2] == (res.counter, store.root())
+
+
+@pytest.mark.models("core")
+def test_ward_demotion_consent_does_not_survive_an_unrelated_adoption(session: Session):
+    """CONSENT IS FOR A DESCENT FROM A PARTICULAR HEAD, not for a destination in the abstract.
+
+    The hold screen counts what is being discarded from the device's own head -- "currently at
+    #N, restoring at #M, discarding K changes" -- so approving it answers a question about K.
+    Let the device move on to #N+j while the authorisation sits unspent and the very same
+    endpoints mean discarding K+j changes; re-using the consent there would be answering a
+    question nobody was asked.
+
+    WHAT REACHES IT. The exemption is what lets an approved demotion past the anti-rollback
+    floor, so it is the floor that has to stop being waived once the device has moved. This is
+    the device's own half of the rule, asserted where it lives.
+
+    Two mechanisms back it: `adopt` spends a pending authorisation on every adoption, and the
+    record pins the head it was approved at. The first is the rule; the second is what keeps it
+    if a future head-moving path ever forgets.
+    """
+    store = WardTrie()
+    key_a = _seed(session, store, b"a", b"one")
+    _seed(session, store, b"z", b"two")
+    wm = _wm_for(store)
+    _attest(session, wm, store)
+    wm_counter, wm_root = store.counter, store.root()
+
+    # The user approves coming back to a tree the host can still serve.
+    serviceable = _subset(store, [key_a])
+    ack, _rec = _rollback(session, wm, store, serviceable.root(), recovered_counter=1)
+    assert ack.counter == wm_counter + 1
+
+    # THE HOST NEVER PUBLISHES IT. Instead it carries the device forward with ordinary writes,
+    # which is entirely unprivileged. Two of them, so the approved destination ends up strictly
+    # below the floor and it is the floor -- not the one-step reconcile rule -- being tested.
+    # Signing the demotion ended the session's freshness, so the host syncs first.
+    _attest(session, wm, store)
+    for name, value in ((b"b", b"two"), (b"c", b"three")):
+        res, _rec = _write(
+            session,
+            store,
+            lambda p, n=name, v=value: ward.set_entry(session, _APP, n, v, p),
+            "ward_set_entry",
+        )
+        ward.apply(store, res)
+        _publish(wm, res, store)
+        _attest(session, wm, store)
+    assert store.counter > ack.counter
+
+    # NOW the approved transition is offered, attested by the genuine WM. Its endpoints are
+    # exactly the ones the user held to confirm; the head they confirmed FROM is two adoptions
+    # in the past, so the exemption is gone and the floor refuses it. A fresh hold is the only
+    # way down.
+    ack_sync = ward.sync(session)
+    sig = wm.sign(
+        ack_sync.ward_id,
+        ack_sync.nonce,
+        wm_counter,
+        wm_root,
+        ack.counter,
+        ack.new_root,
+        _T0 + ack.counter,
+    )
+    _held_at_floor(session, ward.ingest_attestation(
+            session,
+            wm_counter,
+            wm_root,
+            ack.counter,
+            ack.new_root,
+            sig,
+            _T0 + ack.counter,
+        ))
+
+
+@pytest.mark.models("core")
+def test_ward_a_demotion_from_a_regressed_wm_records_the_wm_predecessor(
+    session: Session,
+):
+    """The recorded link must name the head the REVERT was minted over, not the store's.
+
+    A demotion is authorised against the WM's head, because that is what the WM
+    checks the predecessor against. Normally the two agree -- a device only ever adopts what the WM
+    attested -- so a host that read the predecessor off its own store was right by accident.
+    When the WM's register has regressed they differ, and reading the store then writes a row
+    whose `from` end the `auth_commit` does not cover: authentic bytes describing a transition
+    that never happened.
+
+    NOT REPAIRABLE AFTERWARDS. Fixing such a row means re-minting the MAC, which needs K_auth,
+    which the host does not have. It is a permanently unwalkable step in the history, so it has
+    to be recorded correctly the first time.
+
+    Asserted by FOLDING IT: the device is made to verify the chain across the demotion, which is
+    the thing a wrong predecessor makes impossible.
+    """
+    store = WardTrie()
+    key_a = _seed(session, store, b"a", b"one")
+    wm = _wm_for(store)
+    _attest(session, wm, store)
+    wm_counter, wm_root = store.counter, store.root()
+
+    # the device runs ahead of where the WM's register will come back to
+    res, _rec = _write(
+        session,
+        store,
+        lambda p: ward.set_entry(session, _APP, b"b", b"two", p),
+        "ward_set_entry",
+    )
+    ward.apply(store, res)
+    _publish(wm, res, store)
+    _attest(session, wm, store)
+    assert store.counter > wm_counter
+
+    serviceable = _subset(store, [key_a])
+    ack, _rec = _rollback(
+        session, wm, store, serviceable.root(),
+        recovered_counter=wm_counter, wm_counter=wm_counter, wm_root=wm_root,
+    )
+
+    link = _publish_demotion(wm, store, ack, wm_counter, wm_root)
+
+    # THE ROW NAMES THE WM'S HEAD. Reading it off the store would have named the device's, two
+    # counters ahead, and the MAC covers neither that counter nor that root.
+    assert link[0] == wm_counter
+    assert link[1] == wm_root
+    assert link[5] == "revert"
+
+    # ...and the device folds it, which is what an unverifiable predecessor would prevent.
+    _adopt_demotion(session, wm, store, ack, link)
+    assert ward.sync(session).counter == ack.counter
