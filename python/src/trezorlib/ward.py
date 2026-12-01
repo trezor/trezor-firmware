@@ -168,12 +168,13 @@ def _keyed_call(
 
 
 def get_entry(
-    session: "Session", app_id: str, identifier: bytes, provider: EntryProvider
+    session: "Session",
+    app_id: str,
+    identifier: bytes,
+    provider: EntryProvider,
 ) -> WardResult:
     """Display the host-held entry for (app_id, identifier). Builds no leaf."""
-    return _call_answering_pulls(
-        session, messages.WardGetEntry(app_id=app_id, identifier=identifier), provider
-    )
+    return _keyed_pull(session, messages.WardGetEntry, app_id, identifier, provider)
 
 
 def set_entry(
@@ -270,6 +271,18 @@ def ingest_attestation(
     return session.call(msg, expect=messages.WardIngestAttestationAck)
 
 
+def reconcile(
+    session: "Session",
+    link: Optional[tuple] = None,
+) -> messages.WardReconcileAck:
+    """Adopt the attested head one step on, by the `auth_commit` of `link` (a 5-tuple; only its
+    last element is sent). `link=None` only at counter 0. Prefer `verify_chain`."""
+    return session.call(
+        messages.WardReconcile(auth_commit=link[4] if link is not None else None),
+        expect=messages.WardReconcileAck,
+    )
+
+
 def verify_chain(
     session: "Session",
     link_source: LinkSource,
@@ -287,6 +300,62 @@ def verify_chain(
         max_links_per_ack,
         messages.WardVerifyChainAck,
         "the chain walk",
+    )
+
+
+class CachedAttestation(NamedTuple):
+    """A WM attestation kept from an earlier round, with the round nonce it was signed over.
+
+    Its `to` end is the head it vouches for; `catch_up` names that head separately.
+    """
+
+    nonce: bytes
+    from_counter: int
+    from_root: Optional[bytes]
+    timestamp: int
+    wm_signature: bytes
+
+
+def catch_up(
+    session: "Session",
+    to_counter: int,
+    to_root: Optional[bytes],
+    attestation: Optional[CachedAttestation],
+    link_source: LinkSource,
+    max_links_per_ack: int = 64,
+) -> messages.WardCatchUpAck:
+    """Follow the wallet's own chain to `(to_counter, to_root)` WITHOUT the WM, for this session.
+
+    `attestation` is the WM's cached attestation of that head. The device verifies the signature,
+    walks back to its stored head and reads from the named head
+    under a warning dated by the attestation. Nothing is persisted unless the user allowed it for
+    this wallet (`set_persist_without_wm`); `persisted` in the ack says which. A head below the
+    stored counter is refused.
+
+    On a firmware built without a WM (the MVP) `attestation` may be None: the chain alone decides,
+    and the head is always persisted.
+    """
+    return _chain_walk(
+        session,
+        messages.WardCatchUp(
+            to_counter=to_counter,
+            to_root=to_root,
+            **(
+                {}
+                if attestation is None
+                else dict(
+                    nonce=attestation.nonce,
+                    from_counter=attestation.from_counter,
+                    from_root=attestation.from_root,
+                    timestamp=attestation.timestamp,
+                    wm_signature=attestation.wm_signature,
+                )
+            ),
+        ),
+        link_source,
+        max_links_per_ack,
+        messages.WardCatchUpAck,
+        "the catch-up",
     )
 
 
@@ -343,28 +412,6 @@ def _log(store, *link: object, wm_sig: Optional[bytes]) -> None:  # noqa: ANN001
     store.links.append(entry)
     store.wm_sigs[entry.to_counter] = wm_sig
     store.counter = entry.to_counter
-
-
-def catch_up(
-    session: "Session",
-    to_counter: int,
-    to_root: Optional[bytes],
-    link_source: LinkSource,
-    max_links_per_ack: int = 64,
-) -> messages.WardCatchUpAck:
-    """Follow the wallet's own chain to `(to_counter, to_root)` and keep it as the device's head.
-
-    `link_source(to_counter, to_root, limit)` returns contiguous links ending at that state,
-    newest first (`WardTrie.links_ending_at`). The device checks every link's auth_commit and must
-    land exactly on its stored head; a head below it is refused."""
-    return _chain_walk(
-        session,
-        messages.WardCatchUp(to_counter=to_counter, to_root=to_root),
-        link_source,
-        max_links_per_ack,
-        messages.WardCatchUpAck,
-        "the catch-up",
-    )
 
 
 def leaf_is_delete(leaf: Optional[Leaf]) -> bool:
@@ -435,3 +482,11 @@ def apply(store: "WardTrie", result: WardResult) -> None:
             OP_COMMIT,
             wm_sig=result.wm_sig,
         )
+
+
+def set_persist_without_wm(session: "Session", allow: bool) -> messages.Success:
+    """Allow (held to confirm) or stop `catch_up` persisting a cached-attested head for the active
+    wallet while the WM is unreachable. Refused on a firmware built without a WM."""
+    return session.call(
+        messages.WardSetPersistWithoutWm(allow=allow), expect=messages.Success
+    )
