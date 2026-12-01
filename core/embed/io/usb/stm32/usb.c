@@ -388,6 +388,24 @@ usb_event_t usb_get_event(void) {
   return USB_EVENT_NONE;
 }
 
+bool usb_rx_pending(void) {
+  usb_driver_t *drv = &g_usb_driver;
+
+  if (drv->initialized != sectrue) {
+    return false;
+  }
+
+  for (size_t i = 0; i < ARRAY_LENGTH(drv->ifaces); i++) {
+    usb_iface_t *iface = &drv->ifaces[i];
+    if (iface->class != NULL && iface->vmt != NULL &&
+        iface->vmt->check_read_ready != NULL &&
+        iface->vmt->check_read_ready(iface->state, 0, NULL)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void usb_get_state(usb_state_t *state) {
   usb_state_t s = {0};
   s.configured = (usb_configured() == sectrue);
