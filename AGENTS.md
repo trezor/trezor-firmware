@@ -107,9 +107,15 @@ Makefiles if in doubt; this file only captures what is non-obvious.
 - WARD stack (Suite's `wardd`, WARD Manager and Evolu relay with two emulators, as
   `.github/workflows/ward-stack.yml` runs it): `make -C core test_ward_stack [TREZOR_MODEL=T3T1]`
   or `tools/ward_stack_test.py`. It re-executes itself in `nix develop .#ward-stack`, fetches the
-  Suite commit pinned in `tools/ward_stack_suite.json`, builds the emulator and leaves logs,
-  `steps/` and `summary.md` in `build/ward-stack/<MODEL>-<time>/`. Uses fixed ports (pass
-  others after `--`) and needs network access for the Suite fetch and yarn.
+  Suite commit pinned in `tools/ward_stack_suite.json` and builds the emulator. Each step is a test
+  of its own on a fresh stack, after a short setup: the session's first steps, its section's
+  preparations, and the section's steps before it. A new or changed section needs its step count
+  and `enter` recipe in `wm_session` (`tools/ward_stack_adapter.py`); a full session checks the
+  counts. `--jobs` at a time on port
+  blocks from 61000 (above the ephemeral range); `--steps 1-5,38` picks some, `--session wm|mvp`
+  one session (default both: the WM's and the MVP's), `--single-session` runs one session on one
+  stack (quick, fixed ports). Leaves `steps/`, `report/`, `tests/<NN>/` and `summary.md` in
+  `build/ward-stack/<MODEL>-<time>/`. Needs network access for the Suite fetch and yarn.
 - Crypto: `make -C crypto` then e.g. `crypto/tests/test_check`. Storage: `make -C storage/tests build tests_all`.
 - Coverage: `make -C core coverage` (builds a frozen emulator if needed). CI threshold is 85%.
 
