@@ -3046,6 +3046,145 @@ class _World:
         return attestation
 
 
+def _lost_branch(session: Session, sync: bool = True) -> tuple:
+    """Leave this device on a branch the WM has LOST. Returns (world, base, own, head).
+
+    This device writes a, b, c and adopts each, so it stands on (3, R3') -- a head the WM really
+    attested. Then the WM's register is restored from a backup taken at (2, R2), and another device
+    writes on from there: (2,R2) -> (3,X3) -> (4,X4). This device's own branch link stays in the
+    host's log, which is what a rejoin needs to prove it.
+    """
+    world = _World(session)
+    world.write(b"a", b"one")
+    world.write(b"b", b"two")
+    base = world.head
+    world.write(b"c", b"lost")
+    own = world.head
+
+    world.wm_restores_to(base)
+    x3, x4 = world.tree_of(b"a"), world.tree_of(b"b")
+    # the fixture only means something if the branches really differ where they are compared
+    assert x3 != own[1] and x4 != own[1] and x3 != x4
+    head = world.other_device_writes(x3, x4)
+    if sync:
+        world.sync()
+    return world, base, own, head
+
+
+@pytest.mark.models("core")
+def test_ward_a_device_on_a_lost_branch_cannot_catch_up(session: Session):
+    """The gap WardRejoin exists for: the walk reaches this device's counter at another root.
+
+    Refusing is right -- adopting a history that does not continue the one it holds is exactly
+    what the descent check exists to stop -- but on its own it strands the device for good.
+    """
+    world, _base, _own, _head = _lost_branch(session)
+
+    with pytest.raises(exceptions.TrezorFailure, match="does not descend"):
+        ward.verify_chain(session, world.serve())
+
+
+@pytest.mark.models("core")
+def test_ward_rejoin_adopts_the_wm_head_after_the_wm_lost_a_branch(session: Session):
+    """Both branches proved, the loss shown, the WM's head adopted -- and verified against."""
+    world, base, own, head = _lost_branch(session)
+
+    # the host finds the fork point from the links it holds
+    assert world.fork_point(own, head) == base[0]
+
+    ack, rec = world.rejoin(base[0])
+
+    assert ack.counter == head[0]
+    assert ack.new_root == head[1]
+    assert ack.discarded == 1
+    assert ack.reverts_crossed == 0
+    assert "rejoin" in rec.title
+    for shown in ("#%d" % own[0], "#%d" % base[0], "#%d" % head[0], "1change"):
+        assert shown in rec.squashed
+
+    # the adopted tree is the one it verifies against now, and the session is online
+    head_store = _subset(world.store, [world.key(b"b")])
+    head_store.counter = head[0]
+    assert head_store.root() == head[1]
+    _res, read = _read(session, head_store, lambda p: ward.get_entry(session, _APP, b"b", p))
+    assert "two" in read.text
+
+
+@pytest.mark.models("core")
+def test_ward_rejoin_declined_leaves_the_device_where_it_was(session: Session):
+    world, base, own, _head = _lost_branch(session)
+
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(reject_flow(session))
+        with pytest.raises(exceptions.Cancelled):
+            ward.rejoin(session, base[0], world.serve())
+
+    assert ward.sync(session).counter == own[0]
+
+
+@pytest.mark.models("core")
+def test_ward_rejoin_needs_the_devices_own_branch(session: Session):
+    """No proof of this device's branch, no rejoin: that proof is what makes the fork genuine."""
+    world, base, _own, _head = _lost_branch(session)
+
+    own_branch_link = world.store.links[-1]
+    served = [lnk for lnk in world.links() if lnk is not own_branch_link]
+    with pytest.raises(exceptions.TrezorFailure, match="cannot continue the chain"):
+        world.rejoin(base[0], links=served)
+
+
+@pytest.mark.models("core")
+def test_ward_rejoin_refuses_a_fork_point_that_is_not_the_latest(session: Session):
+    """Naming a LOWER counter would inflate the count on screen; the branches must part above it."""
+    world, base, _own, _head = _lost_branch(session)
+
+    with pytest.raises(exceptions.TrezorFailure, match="do not part"):
+        world.rejoin(base[0] - 1)
+
+
+@pytest.mark.models("core")
+def test_ward_rejoin_refuses_a_fork_point_at_or_above_a_head(session: Session):
+    world, _base, own, _head = _lost_branch(session)
+
+    with pytest.raises(exceptions.TrezorFailure, match="below both heads"):
+        world.rejoin(own[0])
+
+
+@pytest.mark.models("core")
+def test_ward_rejoin_refuses_a_device_that_is_not_on_a_fork(session: Session):
+    """A device on the WM's own branch catches up with verify_chain; the branches never part."""
+    world = _World(session)
+    world.write(b"a", b"one")
+    world.write(b"b", b"two")
+    base = world.head
+    world.other_device_writes(world.tree_of(b"a"))
+    world.sync()
+
+    with pytest.raises(exceptions.TrezorFailure, match="do not part"):
+        world.rejoin(base[0] - 1)
+
+
+@pytest.mark.models("core")
+def test_ward_rejoin_needs_an_attested_round(session: Session):
+    """The WM's head comes from this round's attestation, never from the host."""
+    world, base, _own, _head = _lost_branch(session, sync=False)
+
+    with pytest.raises(exceptions.TrezorFailure, match="no attested sync round"):
+        world.rejoin(base[0])
+
+
+@pytest.mark.models("core")
+def test_ward_rejoin_refuses_a_forged_link(session: Session):
+    """Neither branch can be invented: every link needs K_auth, which the host does not hold."""
+    world, base, _own, _head = _lost_branch(session)
+
+    forged = list(world.elsewhere[0])
+    forged[4] = bytes(32)
+    links = world.store.links + [tuple(forged)] + world.elsewhere[1:]
+    with pytest.raises(exceptions.TrezorFailure, match="not authorised"):
+        world.rejoin(base[0], links=links)
+
+
 def _behind_device(session: Session) -> tuple:
     """Leave the WM BEHIND this device. Returns (world, base, own).
 
@@ -3199,6 +3338,37 @@ def test_ward_catches_up_across_another_devices_batch(session: Session):
     # one link, starting at this device's own head -- so reconcile adopts it outright
     world.reconcile()
     assert ward.sync(session).counter == head[0]
+
+
+@pytest.mark.models("core")
+def test_ward_rejoin_across_a_batch_counts_changes_and_refuses_a_point_inside_it(
+    session: Session,
+):
+    """The WM's branch is one batch link 2 -> 5; this device's branch is 2 -> 3 -> 4.
+
+    The fork point is 2 and the discard count is this device's two changes. A fork point of 3 --
+    inside the batch's span, a counter the WM's branch never stood at -- is refused because the
+    walk cannot land there, and the "part above" check compares STATES: the two branches sit at
+    different counters above the fork point, which is still a genuine parting.
+    """
+    world = _World(session)
+    world.write(b"a", b"one")
+    world.write(b"b", b"two")
+    base = world.head
+    world.write(b"c", b"lost")
+    world.write(b"d", b"lost too")
+    own = world.head
+    world.wm_restores_to(base)
+    head = world.other_device_writes_batch(3, world.tree_of(b"a"))
+    world.sync()
+
+    with pytest.raises(exceptions.TrezorFailure, match="does not land on counter"):
+        world.rejoin(base[0] + 1)
+
+    ack, rec = world.rejoin(base[0])
+    assert (ack.counter, ack.new_root) == head
+    assert ack.discarded == own[0] - base[0] == 2
+    assert "2changes" in rec.squashed
 
 
 # --- attack mocks: a hostile host holding GENUINE material -----------------------------------
@@ -3513,6 +3683,125 @@ def test_ward_attack_a_forged_retry_is_refused(session: Session):
     for value, retry in ((b"other", held.response.retry), (b"mine", forged)):
         with pytest.raises(exceptions.TrezorFailure, match="not a write this wallet formed"):
             ward.set_entry(session, _APP, b"b", value, ward.store_provider(store), retry=retry)
+
+
+# --- roll-forward: a restored WM, brought back by the device signing again -------------------
+#
+# A restored WM holds an old head and no session. The signatures a host stored are bound to
+# sessions that are gone, so the host feeds the device the accepted transitions instead, each with
+# the WM's record that it accepted that step. The device DETECTS the restored WM when it ingests
+# the attestation, the user APPROVES, the device checks its own auth_commit AND the WM's record,
+# signs each step again for this round's session, and on the last page SHOWS when the WM last
+# confirmed the last restored change. See docs/ward/ward_roll_forward.md.
+
+
+def _restored_three(session: Session):
+    """Three changes accepted, then the WM restored to counter 1. Returns (store, wm, links 1->3)."""
+    store = WardTrie()
+    for identifier in (b"a", b"b", b"c"):
+        _seed(session, store, identifier, identifier * 2)
+    wm = _wm_for(store)
+    one = next(lnk for lnk in store.links if lnk[2] == 1)
+    wm.restore_backup(_WARD_ID, 1, one[3], _T0 + 1, *_step_into(store, 1, one[3]))
+    return store, wm, [lnk for lnk in store.links if lnk[0] >= 1]
+
+
+def _fed(wm: MockWM, link, acceptance=_DERIVE_LINK) -> m.WardChainLink:
+    """A link as a host feeds it to WardRollForward: with the WM's record of exactly that step."""
+    fc, fr, tc, tr, ac = link[:5]
+    if acceptance is _DERIVE_LINK:
+        acceptance = wm.acceptance(_WARD_ID, fc, fr, tc, tr)
+    return m.WardChainLink(
+        from_counter=fc, from_root=fr, to_counter=tc, to_root=tr, auth_commit=ac,
+        acceptance=acceptance,
+    )
+
+
+def _detect(session: Session, wm: MockWM) -> tuple:
+    """A sync round in which the device ingests the restored WM's attestation and reports it."""
+    ack = _sync_challenge(session, wm)
+    attestation = wm.open_session(ack.ward_id, ack.nonce, ack.session_proof)
+    fc, fr, tc, tr, ts, sig = attestation
+    ingested = ward.ingest_attestation(session, fc, fr, tc, tr, sig, ts)
+    assert ingested.wm_behind and ingested.stored_counter > tc
+    return ack.nonce, attestation
+
+
+def _roll_forward_page(session: Session, attestation: tuple, fed: list, final: bool = True):
+    """One WardRollForward page on the round's attestation, walking its screens."""
+    fc, fr, tc, tr, ts, sig = attestation
+    rec = _Recorded()
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get())
+        res = ward.roll_forward(session, fc, fr, tc, tr, sig, fed, ts, final=final)
+    return res, rec
+
+
+def _roll_forward(session: Session, wm: MockWM, fed: list):
+    """Detect, then one final WardRollForward page: `(round nonce, ack, recorder)`."""
+    nonce, attestation = _detect(session, wm)
+    res, rec = _roll_forward_page(session, attestation, fed)
+    return nonce, res, rec
+
+
+@pytest.mark.models("core")
+def test_ward_roll_forward_brings_a_restored_wm_back(session: Session):
+    """The device signs each accepted step again for the current session; submitted as ordinary
+    advances they return the WM to the head the device holds, and the next sync just reconciles."""
+    store, wm, links = _restored_three(session)
+    _nonce, res, rec = _roll_forward(session, wm, [_fed(wm, lnk) for lnk in links])
+    assert len(res.wm_sigs) == len(links)
+    # the user approved, and was then told when the WM last confirmed the last restored change
+    last = wm.acceptance(_WARD_ID, *links[-1][:4]).timestamp
+    assert res.last_timestamp == last
+    assert "restore ward history" in rec.title
+    assert "ward history restored" in rec.title
+    assert "#%d" % store.counter in rec.squashed
+    assert "lastconfirmed" in rec.squashed.lower() and "UTC" in rec.text
+    for lnk, sig in zip(links, res.wm_sigs):
+        wm.advance(_WARD_ID, *lnk[:4], sig, _T0 + lnk[2])
+    assert wm.head(_WARD_ID)[:2] == (store.counter, store.root())
+    _attest(session, wm, store)
+    assert ward.sync(session).counter == store.counter
+
+
+@pytest.mark.models("core")
+def test_ward_roll_forward_runs_in_pages_with_one_approval(session: Session):
+    """Pages of one round: the user approves once; each later page starts where the WM now
+    stands -- the host advances the WM and has it attest again under the same round nonce."""
+    store, wm, links = _restored_three(session)
+    nonce, attestation = _detect(session, wm)
+    first, rec1 = _roll_forward_page(session, attestation, [_fed(wm, links[0])], final=False)
+    assert "restore ward history" in rec1.title
+    assert "ward history restored" not in rec1.title
+    wm.advance(_WARD_ID, *links[0][:4], first.wm_sigs[0], _T0 + links[0][2])
+
+    # a page that does not start where the roll-forward stands is refused
+    with pytest.raises(exceptions.TrezorFailure, match="not where the roll-forward stands"):
+        _roll_forward_page(session, attestation, [_fed(wm, links[1])])
+
+    second, rec2 = _roll_forward_page(session, wm.attest(_WARD_ID, nonce), [_fed(wm, links[1])])
+    assert "restore ward history" not in rec2.title  # approved once
+    assert "ward history restored" in rec2.title
+    wm.advance(_WARD_ID, *links[1][:4], second.wm_sigs[0], _T0 + links[1][2])
+    assert wm.head(_WARD_ID)[:2] == (store.counter, store.root())
+
+
+@pytest.mark.models("core")
+def test_ward_roll_forward_declined_signs_nothing(session: Session):
+    """The user can decline: nothing is signed, and the WM stays where it was restored to."""
+    _store, wm, links = _restored_three(session)
+    _nonce, attestation = _detect(session, wm)
+    fc, fr, tc, tr, ts, sig = attestation
+
+    def decline():
+        yield
+        session.debug.press_no()
+
+    with pytest.raises(exceptions.Cancelled), session.test_ctx as ctx:
+        ctx.set_input_flow(decline)
+        ward.roll_forward(session, fc, fr, tc, tr, sig, [_fed(wm, lnk) for lnk in links], ts)
+    assert wm.head(_WARD_ID)[0] == 1
 
 
 # --- opt-in batching: several queued changes, ONE transition --------------------------------
@@ -5680,6 +5969,70 @@ def test_ward_a_named_flush_may_hand_over_the_same_change_twice(session: Session
     _go_online(session, store)
     unnamed = ward.flush_queue(session, ward.store_provider(store))
     assert unnamed.entry_key == first.entry_key and unnamed.remaining == 0
+
+
+# --- a WM register that goes back ------------------------------------------------------------
+#
+# Without a head nonce the device cannot tell a restored register from one that never moved: the
+# WM attests a `(counter, root)` step and nothing else. What it still has is the counter floor,
+# which refuses any head below its own. See docs/ward/gaps.md.
+
+
+@pytest.mark.models("core")
+def test_ward_takes_a_wm_restored_onto_its_own_head(session: Session):
+    """A RESTORE ONTO THE DEVICE'S OWN HEAD is invisible to it, and harmless: the attested step is
+    the one it already holds, so it adopts nothing new."""
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"v")
+    wm = _wm_for(store)
+    _attest(session, wm, store)
+
+    counter, root = store.counter, store.root()
+    wm.restore_backup(
+        _WARD_ID,
+        counter,
+        root,
+        _T0 + counter,
+        *_step_into(store, counter, root),
+    )
+    assert wm.head(_WARD_ID)[:2] == (counter, root)
+
+    ack = _sync_challenge(session, wm)
+    fc, fr, tc, tr, ts, sig = wm.open_session(ack.ward_id, ack.nonce, ack.session_proof)
+    ward.ingest_attestation(session, fc, fr, tc, tr, sig, ts)
+    ward.reconcile(session, _link_into(store, counter))
+    assert ward.sync(session).counter == counter
+
+
+@pytest.mark.models("core")
+def test_ward_refuses_a_wm_restored_below_its_head(session: Session):
+    """A RESTORE BELOW THE DEVICE'S HEAD is caught by the counter floor, not by any nonce: the
+    WM's genuine attestation of its restored head names a counter this device has passed."""
+    store = WardTrie()
+    _seed(session, store, b"a", b"one")
+    wm = _wm_for(store)
+    _attest(session, wm, store)
+    base = store.counter, store.root()
+    _seed(session, store, b"b", b"two")
+    _attest(session, wm, store)
+
+    wm.restore_backup(_WARD_ID, *base, _T0 + base[0], *_step_into(store, *base))
+    ack = _sync_challenge(session, wm)
+    fc, fr, tc, tr, ts, sig = wm.open_session(ack.ward_id, ack.nonce, ack.session_proof)
+    assert tc < store.counter
+    _held_at_floor(session, ward.ingest_attestation(session, fc, fr, tc, tr, sig, ts))
+
+
+@pytest.mark.models("core")
+def test_ward_takes_an_unmoved_head(session: Session):
+    """Re-confirming the same head is an ordinary, frequent thing: a host that syncs twice
+    without writing gets the same attestation content back."""
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"v")
+    wm = _wm_for(store)
+    _attest(session, wm, store)
+    _attest(session, wm, store)  # again, nothing moved
+    assert ward.sync(session) is not None
 
 
 @pytest.mark.models("core")
