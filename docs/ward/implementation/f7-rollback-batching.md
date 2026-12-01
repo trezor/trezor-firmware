@@ -88,22 +88,22 @@ device at $M = 8$, WM at $N_{\text{wm}} = 10$), or `WM_BEHIND` ($N_{\text{wm}} <
 
 ## F7.5 Implement fork and missing-history recovery
 
-Recover from a lost branch, a WM that lost history, or changes missing from Evolu, keeping the
-stored head until the way forward is verified and any loss approved.
-
-- **Rejoin** ([reverting and rejoining](../ward_roll_forward.md#reverting-and-rejoining)). The WM is
-  on another branch at or above the device. Both branches must share the root at the named fork
-  point K and differ one step above it. After a hold the device adopts the WM head; changes offered
-  on the lost branch are offered again.
-- **Roll-forward** ([recovering manager history](../ward_roll_forward.md)), only in a round that
-  found the WM behind. Each step continues the previous one with a valid wallet tag and matching WM
-  record and matches the stored head where it reaches it
-  ([evidence](../ward_roll_forward.md#evidence-for-each-step)). One approval covers all pages; the
-  device re-signs each step for the new session, clears freshness and adopts nothing.
-- **Late Evolu data** ([data loss in Evolu](../ward-trie.md#recovery-after-data-loss-in-evolu)).
-  The user may revert to an attested state (F7.4). Later arrivals are
-  [re-added](../ward_roll_forward.md#changes-that-arrive-after-a-revert) and the branch
-  [closed](../ward_roll_forward.md#closing-a-dead-branch); both are proposals.
+- **Rejoin (`WM_FORKED`, fail-closed LCA):** Verify `K_auth` chains on both `N_wm -> K` and
+  `stored_head -> K` down to `(K, root_K)` ($K < \text{stored\_counter}$) where each branch's
+  immediate step out of `(K, root_K)` differs in `(to_counter, to_root)`. Fail closed if
+  `stored_head -> K` records are unavailable. After hold-to-confirm, adopt `N_wm` via `F6.6`,
+  reclaim claims, and reset unoffered `has_verified_base = false`.
+- **Two-pass WM roll-forward (`WM_BEHIND`):**
+  1. *Pass 1 (O(1) RAM):* Stream forward from `N_wm`—or from genesis `(0, SHA-256(0x02))` in
+     `WM_BEHIND(unregistered)`—to `K`, verifying every step's `K_auth` tag + historical WM receipt
+     and computing a rolling `SHA-256` digest. If $K \ge \text{stored\_counter}$, match exact
+     `stored_head`; if $K < \text{stored\_counter}$, stream `K_auth` links `K -> stored_head` to
+     prove `K` lies on this device's branch.
+  2. *Pass 2 (non-persisting):* Show `N_wm` (or explicit `"Manager lost wallet registration;
+     recovering from genesis"` notice), `stored_counter`, `K`, and `K`'s WM date; after one hold,
+     re-stream `start -> K`, verify the rolling digest, emit fresh session `Ed25519` signatures
+     (prefixed by genesis enrollment when `unregistered`), transition to `UNSYNCED`, and **persist
+     nothing** so the device never strands on an unaccepted branch.
 
 ## F7.6 Protect recovery and queue flows against authorization replay
 
