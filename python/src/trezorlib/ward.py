@@ -734,6 +734,12 @@ def set_persist_without_wm(session: "Session", allow: bool) -> messages.Success:
     )
 
 
+def reset_app(session: "Session") -> messages.WardResetAppAck:
+    """Retire the pinned WARD app, on confirmation. Discards nothing; `was_bound` says whether a
+    pin was retired."""
+    return session.call(messages.WardResetApp(), expect=messages.WardResetAppAck)
+
+
 def export_keys(session: "Session", app_id: str) -> bytes:
     """Release `app_id`'s content key, K_data(app), on a held confirmation (F3.3). The release is
     permanent: the holder opens that application's values without the device (`open_released`)."""
