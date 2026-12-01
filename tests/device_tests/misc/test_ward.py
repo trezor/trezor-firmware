@@ -692,6 +692,23 @@ def test_ward_pointer_to_an_absent_target_reads_as_not_found(session: Session):
 
 
 @pytest.mark.models("core")
+def test_ward_pointer_to_a_pointer_is_refused(session: Session):
+    """Only one hop is followed: a chain fails the read rather than being walked."""
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"Petr_label")
+    _point(session, store, b"hop1", b"addr1")
+    _point(session, store, b"hop2", b"hop1")
+
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            reveal_prefix(m.WardGetEntry)
+            + [m.WardEntryRequest, m.WardEntryRequest, m.Failure]
+        )
+        with pytest.raises(exceptions.TrezorFailure, match="another pointer"):
+            ward.get_entry(session, _APP, b"hop2", ward.store_provider(store))
+
+
+@pytest.mark.models("core")
 def test_ward_pointer_cannot_point_at_itself(session: Session):
     store = WardTrie()
     _go_online(session, store)
@@ -715,6 +732,45 @@ def test_ward_overwriting_a_pointer_shows_what_it_pointed_to(session: Session):
     )
     assert "update entry" in rec.title
     assert "->addr1" in rec.squashed
+
+
+@pytest.mark.models("core")
+def test_ward_rejects_a_tampered_leaf(session: Session):
+    """A leaf the host edited is refused.
+
+    Two layers would each catch this and the ROOT gets there first, because a changed
+    ciphertext changes the leaf hash. That makes the tag unreachable on this path, so the
+    seal itself is pinned by the unit tests (`TestWardSealedLeaf`) rather than here; what
+    this asserts is that the device refuses at all.
+    """
+    store = WardTrie()
+    key = _seed(session, store, b"addr1", b"Petr_label")
+
+    sealed = store.blobs[key].content
+    flipped = sealed[:-1] + bytes([sealed[-1] ^ 1])
+    store.set(key, ward.Leaf(store.blobs[key].identity, flipped))
+
+    with pytest.raises(exceptions.TrezorFailure, match="trusted root"):
+        ward.get_entry(session, _APP, b"addr1", ward.store_provider(store))
+
+
+@pytest.mark.models("core")
+def test_ward_rejects_a_leaf_served_from_another_path(session: Session):
+    """The host answers a request for one entry with a different entry's real leaf.
+
+    Every byte is authentic -- this device sealed it -- so neither the keyed path nor the
+    ciphertext is wrong; only its POSITION is. The root catches it here (the leaf is not at
+    that path in the tree), and the AAD binding would too. The keyed path alone could not:
+    the host chooses which stored bytes to hand back.
+    """
+    store = WardTrie()
+    key1 = _seed(session, store, b"addr1", b"one")
+    key2 = _seed(session, store, b"addr2", b"two")
+
+    swapped = WardTrie()
+    swapped.set(key1, store.blobs[key2])
+    with pytest.raises(exceptions.TrezorFailure, match="trusted root"):
+        ward.get_entry(session, _APP, b"addr1", ward.store_provider(swapped))
 
 
 # --- read -------------------------------------------------------------------------
@@ -883,6 +939,16 @@ def test_ward_set_entry_update_names_the_value_it_replaces(session: Session):
     assert list(store.blobs) == [key]
 
 
+@pytest.mark.models("core")
+def test_ward_set_entry_rejects_an_absent_value(session: Session):
+    """An absent value is refused, rather than silently blanking the entry.
+
+    This fails before the pull, so there is no input flow and no screen.
+    """
+    with pytest.raises(exceptions.TrezorFailure, match="value is required"):
+        ward.set_entry(session, _APP, b"addr1", None, lambda _k: ward.Answer())
+
+
 # --- delete -----------------------------------------------------------------------
 
 
@@ -985,6 +1051,48 @@ def test_ward_delete_entry_retry_after_a_lost_response_succeeds(session: Session
 
 
 @pytest.mark.models("core")
+def test_ward_delete_entry_still_refuses_an_unproved_absence(session: Session):
+    """Idempotence rests on the proof, so an unwitnessed denial is still refused.
+
+    Without this, "delete succeeds when the host says the entry is gone" would let a host
+    suppress an entry and have the device agree it never existed.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"present")
+
+    def denies_everything(_entry_key: bytes) -> ward.Answer:
+        return ward.Answer()
+
+    with pytest.raises(exceptions.TrezorFailure, match="witness"):
+        ward.delete_entry(session, _APP, b"addr1", denies_everything)
+
+
+@pytest.mark.models("core")
+def test_ward_apply_refuses_to_drop_a_no_change_result_on_a_live_entry(
+    session: Session,
+):
+    """Host-side guard: "nothing changed" must not be applied over an entry that exists.
+
+    If the device reports no transition while the store still holds the entry, the two
+    disagree about the world. Silently carrying on leaves a row the device believes is
+    gone, and every later proof for it is refused with nothing to say why.
+    """
+    store = WardTrie()
+    key = _seed(session, store, b"addr1", b"present")
+
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            reveal_prefix(m.WardDeleteEntry) + [m.WardEntryRequest, m.WardLeafAck]
+        )
+        res = ward.delete_entry(session, _APP, b"ghost", ward.store_provider(store))
+
+    # pretend the no-change result was for the live entry -- the shape a confused host
+    # would produce
+    with pytest.raises(ValueError, match="disagree about the current state"):
+        ward.apply(store, res._replace(entry_key=key))
+
+
+@pytest.mark.models("core")
 def test_ward_delete_entry_deletes_an_empty_valued_entry(session: Session):
     """An entry whose value is empty still exists, so deleting it must be allowed.
 
@@ -1010,7 +1118,108 @@ def test_ward_delete_entry_deletes_an_empty_valued_entry(session: Session):
 # --- shared validation ------------------------------------------------------------
 
 
+@pytest.mark.models("core")
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(
+            lambda s: ward.get_entry(s, _APP, b"", lambda _k: ward.Answer()), id="get"
+        ),
+        pytest.param(
+            lambda s: ward.set_entry(s, _APP, b"", b"v", lambda _k: ward.Answer()),
+            id="set",
+        ),
+        pytest.param(
+            lambda s: ward.delete_entry(s, _APP, b"", lambda _k: ward.Answer()),
+            id="delete",
+        ),
+        pytest.param(
+            lambda s: ward.get_entry(s, "", b"addr1", lambda _k: ward.Answer()),
+            id="get-no-app",
+        ),
+    ],
+)
+def test_ward_rejects_an_incomplete_key(session: Session, call):
+    """Every request validates (app_id, identifier) before deriving, pulling or showing.
+
+    The wire fields are `optional` on purpose -- a proto2 `required` field a caller
+    forgets to set is an encode-time failure in every binding, which has bitten this
+    protocol before -- so the check has to live in the handler. It fails before any
+    screen, hence no input flow.
+    """
+    with pytest.raises(exceptions.TrezorFailure, match="required"):
+        call(session)
+
+
 # --- proofs against the trusted root ----------------------------------------------
+
+
+@pytest.mark.models("core")
+def test_ward_rejects_a_rolled_back_leaf(session: Session):
+    """The host serves an OLDER version of an entry it really did hold once.
+
+    Every byte is authentic -- this device sealed that leaf, for this very path -- so
+    neither the keyed path nor the AEAD can catch it. Only the root can: the old leaf
+    hashes to a root the device no longer trusts. This is the first time WARD can detect
+    a rollback, and it is the reason a root is worth having at all.
+    """
+    store = WardTrie()
+    key = _seed(session, store, b"addr1", b"old_value")
+    stale_leaf = store.blobs[key]
+
+    # One applied update. The device derives a new root from it, so the leaf above is now
+    # history -- and the store must be kept in step, or the NEXT pull would serve a proof
+    # against a root the device has already moved past.
+    res, _rec = _write(
+        session,
+        store,
+        lambda p: ward.set_entry(session, _APP, b"addr1", b"new_value", p),
+        "ward_set_entry",
+    )
+    ward.apply(store, res)
+    _confirm(session, store)
+
+    rolled_back = WardTrie()
+    rolled_back.set(key, stale_leaf)
+    with pytest.raises(exceptions.TrezorFailure, match="trusted root"):
+        ward.get_entry(session, _APP, b"addr1", ward.store_provider(rolled_back))
+
+
+@pytest.mark.models("core")
+def test_ward_rejects_an_unproved_denial(session: Session):
+    """The host hides an entry by claiming it holds none.
+
+    Suppression is the other half of what a root buys. Without a proof the device would
+    have to take "no such entry" on trust, and a host could bury any entry it disliked.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"present")
+
+    def denies_everything(_entry_key: bytes) -> ward.Answer:
+        return ward.Answer()
+
+    with pytest.raises(exceptions.TrezorFailure, match="witness"):
+        ward.get_entry(session, _APP, b"addr1", denies_everything)
+
+
+@pytest.mark.models("core")
+def test_ward_rejects_a_membership_answer_without_a_proof(session: Session):
+    """A leaf offered with no proof at all is refused once a root is held.
+
+    TWO entries, not one: in a single-leaf tree the root IS the leaf hash, so the empty
+    proof is the correct proof and withholding it proves nothing. This test only means
+    something where a real proof would have had to be non-empty.
+    """
+    store = WardTrie()
+    key = _seed(session, store, b"addr1", b"present")
+    _seed(session, store, b"addr2", b"other")
+    assert len(store.membership_proof(key)) > 0  # the proof being withheld is real
+
+    def no_proof(_entry_key: bytes) -> ward.Answer:
+        return ward.Answer(leaf=store.blobs[key], proof=[])
+
+    with pytest.raises(exceptions.TrezorFailure, match="trusted root"):
+        ward.get_entry(session, _APP, b"addr1", no_proof)
 
 
 @pytest.mark.models("core")
@@ -1283,6 +1492,213 @@ def test_ward_adopts_an_attested_tree_it_never_built(session: Session):
 
 
 @pytest.mark.models("core")
+def test_ward_refuses_an_attestation_from_the_wrong_signer(session: Session):
+    """Only the provisioned WM key counts. Everything else about the message can be
+    perfectly well-formed."""
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"v")
+
+    impostor = MockWM(seed=b"NOT THE WARD MANAGER DEBUG KEY!!")
+    counter = store.counter
+    ack = ward.sync(session)
+    root = store.root()
+    sig = impostor.sign(ack.ward_id, ack.nonce, *_step_into(store, counter, root), counter, root, _T0 + counter)
+
+    with pytest.raises(
+        exceptions.TrezorFailure, match="attestation verification failed"
+    ):
+        ward.ingest_attestation(session, *_step_into(store, counter, root), counter, root, sig, _T0 + counter)
+
+
+@pytest.mark.models("core")
+def test_ward_refuses_an_attestation_bound_to_another_nonce(session: Session):
+    """A stockpiled anchor is useless: the signature is bound to a nonce the device minted
+    for THIS round, which the WM could not have known in advance.
+
+    Without this a host could collect signed anchors while the network was in a state it
+    liked and serve one whenever it suited.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"v")
+    wm = _wm_for(store)
+
+    # an anchor signed against an earlier round's nonce
+    counter = store.counter
+    stale_ack = ward.sync(session)
+    root = store.root()
+    stale_sig = wm.sign(stale_ack.ward_id, stale_ack.nonce, *_step_into(store, counter, root), counter, root, _T0 + counter)
+
+    ward.sync(session)  # a new round, a new nonce
+    with pytest.raises(
+        exceptions.TrezorFailure, match="attestation verification failed"
+    ):
+        ward.ingest_attestation(session, *_step_into(store, counter, root), counter, root, stale_sig, _T0 + counter)
+
+
+@pytest.mark.models("core")
+def test_ward_refuses_a_link_into_a_head_the_wm_did_not_attest(session: Session):
+    """The LINK is what binds the WM's claim to actual contents.
+
+    The attestation here is genuine and current, and it names the real root -- the WM signs
+    `(counter, root)` in the clear now, so there is no root for the host to substitute on the
+    wire. What a host CAN still try is to present the link into a different head, and that is
+    what fails: `auth_commit` needs K_auth, which never leaves the device.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"v")
+    other_key = _seed(session, store, b"addr2", b"w")
+    other = _subset(store, [other_key])  # a different root; reconcile fails on the link
+
+    wm = _wm_for(store)
+    counter = store.counter
+    ack = _sync_challenge(session, wm)
+    # ward_id comes from the DEVICE, being passphrase-dependent. The root is the host's own.
+    root = store.root()
+    wm.force_head(
+        ack.ward_id, counter, root, _T0 + counter, *_step_into(store, counter, root)
+    )
+    _fc, _fr, _c, _m, _t, sig = wm.open_session(
+        ack.ward_id, ack.nonce, ack.session_proof
+    )
+    ward.ingest_attestation(
+        session, *_step_into(store, counter, root), counter, root, sig, _T0 + counter
+    )
+
+    # A LINK AUTHORISED FOR A DIFFERENT DESTINATION. Rewriting the `to_root` of a genuine link
+    # would prove nothing -- `WardReconcile` does not carry that field, so the edit never reaches
+    # the wire and the device recomputes over the attested root regardless. So the oracle mints a
+    # real `auth_commit` ending at `other`, which is the strongest thing a host could hold, and
+    # the device still refuses: what it recomputes is the transition into the head the WM named.
+    bogus = _link(counter - 1, store.root(), counter, other.root())
+    with pytest.raises(exceptions.TrezorFailure, match="is not authorised"):
+        ward.reconcile(session, bogus)
+
+
+@pytest.mark.models("core")
+def test_ward_refuses_an_attested_counter_below_the_floor(session: Session):
+    """Anti-rollback. The floor is what stops a WM replaying an old head and freezing the
+    device there -- and since the WM now attests roots in the clear, it is the ONLY bound left
+    on a WM that lies about which state is current."""
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"v")
+    wm = _wm_for(store)
+
+    # RAISED ONE STEP AT A TIME, because reconcile adopts at most one. It used to accept the
+    # whole jump in a single round, which is exactly the finding that closed: a device cannot be
+    # carried across counters it has no predecessor for. Each step keeps the same root, so only
+    # the counter moves -- all this test needs is a floor well above where it will aim next.
+    for _ in range(5):
+        at = store.counter + 1
+        _attest(
+            session,
+            wm,
+            store,
+            counter=at,
+            link=_link(at - 1, store.root(), at, store.root()),
+        )
+
+    behind = store.counter - 1
+    ack = ward.sync(session)
+    old_root = store.root()
+    sig = wm.sign(ack.ward_id, ack.nonce, *_step_into(store, behind, old_root), behind, old_root, _T0 + behind)
+    _held_at_floor(session, ward.ingest_attestation(session, *_step_into(store, behind, old_root), behind, old_root, sig, _T0 + behind))
+
+
+@pytest.mark.models("core")
+def test_ward_reconcile_refuses_a_multi_step_jump(session: Session):
+    """RECONCILE ADOPTS AT MOST ONE STEP, and names the route that adopts more.
+
+    It used to take any attested counter at or above the stored one while verifying a single
+    transition -- so a device at 10 could be moved to 40 on the strength of one link, with
+    11..39 taken on the WM's word alone. That made the WM an authority on LINEAGE, which it is
+    not: an attestation establishes freshness and ordering, and DESCENT establishes state.
+
+    Everything here is cryptographically genuine -- the attestation verifies, the link verifies,
+    both under the real keys. What is refused is the GAP between them and this device's head.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"v")
+    wm = _wm_for(store)
+
+    target = store.counter + 2
+    root = store.root()
+    ack = ward.sync(session)
+    # A genuine attested step, two counters ahead: contiguous with ITSELF, which is all the
+    # attestation check asks, and disconnected from where this device stands, which is what the
+    # handler now asks as well.
+    sig = wm.sign(
+        ack.ward_id, ack.nonce, target - 1, root, target, root, _T0 + target
+    )
+    ward.ingest_attestation(
+        session, target - 1, root, target, root, sig, _T0 + target
+    )
+
+    with pytest.raises(exceptions.TrezorFailure, match="use WardVerifyChain"):
+        ward.reconcile(session, _link(target - 1, root, target, root))
+
+
+@pytest.mark.models("core")
+def test_ward_reconcile_refuses_a_step_from_elsewhere(session: Session):
+    """ONE STEP IS NOT ENOUGH; it has to be one step FROM HERE.
+
+    The counter advances by exactly one and the link is genuine -- but the predecessor the WM
+    attested is not the head this device holds. Accepting it would mean adopting a state whose
+    parent this device has never been at, which is a one-counter fork rather than a catch-up.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"v")
+    other_key = _seed(session, store, b"addr2", b"w")
+    elsewhere = _subset(store, [other_key])
+    assert elsewhere.root() != store.root()
+
+    wm = _wm_for(store)
+    target = store.counter + 1
+    root = store.root()
+    ack = ward.sync(session)
+    sig = wm.sign(
+        ack.ward_id, ack.nonce, target - 1, elsewhere.root(), target, root, _T0 + target
+    )
+    ward.ingest_attestation(
+        session, target - 1, elsewhere.root(), target, root, sig, _T0 + target
+    )
+
+    with pytest.raises(
+        exceptions.TrezorFailure, match="does not start at this device's head"
+    ):
+        ward.reconcile(
+            session, _link(target - 1, elsewhere.root(), target, root)
+        )
+
+
+@pytest.mark.models("core")
+def test_ward_reconcile_refuses_a_lower_counter_outside_recovery(session: Session):
+    """A DEMOTION NEEDS THE USER, and the round is where that consent is recorded.
+
+    A demotion refuses to run without the user's hold, and records consent for one counter before
+    marking the round. Reaching an attested round any other way and then naming a lower counter
+    must not inherit that exemption -- and cannot, because the exemption lives in the round's
+    state rather than being inferred from the shape of the counters.
+
+    The floor in `ingest` is what refuses it here; this test pins that the two rules together
+    leave no way to lower the head without the screen.
+    """
+    store = WardTrie()
+    _seed(session, store, b"a", b"one")
+    _seed(session, store, b"b", b"two")
+    wm = _wm_for(store)
+
+    behind = store.counter - 1
+    root = store.root()
+    ack = ward.sync(session)
+    sig = wm.sign(
+        ack.ward_id, ack.nonce, behind - 1, root, behind, root, _T0 + behind
+    )
+    _held_at_floor(session, ward.ingest_attestation(
+            session, behind - 1, root, behind, root, sig, _T0 + behind
+        ))
+
+
+@pytest.mark.models("core")
 def test_ward_a_write_authorises_its_advance_to_the_wm(session: Session):
     """CONNECT-MODE WRITES CARRY `wm_sig`, which is what lets a WM refuse an unauthorised advance.
 
@@ -1364,6 +1780,115 @@ def test_ward_a_write_authorises_its_advance_to_the_wm(session: Session):
         TAG_WM_HEAD,
         session_nonce,
     )
+
+
+@pytest.mark.models("core")
+def test_ward_the_wm_refuses_an_unauthorised_advance(session: Session):
+    """The other half of the same property, asserted where it bites: at the WM.
+
+    A host that publishes without the device's signature, or with one minted by another key, is
+    refused. This is the denial of service `wm_sig` closes, demonstrated rather than described.
+    """
+    store = WardTrie()
+    _go_online(session, store)
+    res, _rec = _write(
+        session,
+        store,
+        lambda p: ward.set_entry(session, _APP, b"addr2", b"v", p),
+        "ward_set_entry",
+    )
+    ward.apply(store, res)
+
+    # THE WM MUST ALREADY KNOW THE WALLET, because an advance cannot enrol: a predecessor check
+    # needs a head, and a WM that has never seen this wallet holds none. Enrolment is a sync-path operation. Here a fixture stands in for the history that put this
+    # head there.
+    wm = _wm_for(store)
+    from_counter, from_root = _step_into(store, res.counter, store.root())
+    wm.force_head(
+        _WARD_ID, from_counter, from_root, _T0 + from_counter
+    )
+
+    with pytest.raises(ValueError, match="not authorised"):
+        wm.advance(
+            _WARD_ID,
+            from_counter,
+            from_root,
+            res.counter,
+            store.root(),
+            bytes(64),  # no signature at all
+            _T0 + res.counter,
+        )
+
+    # ...and one from a wallet that is not this one is no better.
+    other = _link(from_counter, from_root, res.counter, store.root())
+    assert other  # the oracle's K_auth MAC, not an Ed25519 signature over this transition
+    with pytest.raises(ValueError, match="not authorised"):
+        wm.advance(
+            _WARD_ID,
+            from_counter,
+            from_root,
+            res.counter,
+            store.root(),
+            other[4] + other[4],  # 64 bytes of the wrong thing
+            _T0 + res.counter,
+        )
+
+
+@pytest.mark.models("core")
+def test_ward_refuses_a_different_state_at_the_same_counter(session: Session):
+    """One counter names one state.
+
+    Roots repeat whenever contents repeat, so a counter is what distinguishes moments. If
+    the WM attests the counter this device already holds, the state it names has to be the
+    state the device already has -- otherwise one of them is wrong, and adopting either
+    silently discards the other.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"v")
+    other_key = _seed(session, store, b"addr9", b"other")
+    wm = _wm_for(store)
+    _attest(session, wm, store)  # the device's real state, at its own counter
+
+    # a DIFFERENT state offered at that same counter
+    divergent = _subset(store, [other_key])
+    counter = store.counter
+
+    ack = ward.sync(session)
+    root = divergent.root()
+    sig = wm.sign(ack.ward_id, ack.nonce, *_step_into(store, counter, root), counter, root, _T0 + counter)
+    ward.ingest_attestation(session, *_step_into(store, counter, root), counter, root, sig, _T0 + counter)
+    # THE LINK IS GENUINE, and minted over EXACTLY the step the attestation names -- the same
+    # `_step_into` both sides use -- so `verify_inbound_link` passes. What refuses this is the
+    # SECOND gate: the device already stands at this counter holding a different root, and one
+    # counter names one state. Both gates are real; this test is about that one.
+    fc, fr = _step_into(store, counter, root)
+    with pytest.raises(
+        exceptions.TrezorFailure, match="attested counter matches but the root differs"
+    ):
+        ward.reconcile(session, _link(fc, fr, counter, root))
+
+
+@pytest.mark.models("core")
+def test_ward_reconcile_needs_an_attestation_first(session: Session):
+    """A root on its own adopts nothing -- otherwise the host could simply announce one."""
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"v")
+
+    ward.sync(session)  # round open, nothing attested
+    with pytest.raises(exceptions.TrezorFailure, match="no attested sync round"):
+        ward.reconcile(session, _link_into(store, store.counter))
+
+
+@pytest.mark.models("core")
+def test_ward_an_attestation_cannot_be_adopted_twice(session: Session):
+    """The round closes on adoption, so a replayed reconcile has nothing to act on."""
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"v")
+    wm = _wm_for(store)
+    _attest(session, wm, store)
+
+    with pytest.raises(exceptions.TrezorFailure, match="no attested sync round"):
+        ward.reconcile(session, _link_into(store, store.counter))
 
 
 # --- writes advance the counter -----------------------------------------------------
@@ -1700,6 +2225,20 @@ def test_ward_persists_a_verified_head_with_an_earlier_date(session: Session):
 
 
 @pytest.mark.models("core")
+def test_ward_catch_up_refuses_a_head_the_wm_never_attested(session: Session):
+    """A LOST RACE, or a head built from authorisations that were never published: every link is
+    genuine, but no WM signature names the head, so the device does not read from it."""
+    store = WardTrie()
+    links, head, target, _base_root = _away(session, store)
+    forged = _cached(store, links, _T0 + target, to=(target, b"\xbb" * 32))
+
+    with pytest.raises(exceptions.TrezorFailure, match="never attested"):
+        ward.catch_up(
+            session.test_ctx.get_session(), target, head.root(), forged, _serves(links)
+        )
+
+
+@pytest.mark.models("core")
 def test_ward_catch_up_accepts_verified_history_with_an_earlier_date(session: Session):
     """A signed date is display metadata, including when the manager clock moves back."""
     store = WardTrie()
@@ -1731,6 +2270,64 @@ def test_ward_catch_up_persists_nothing(session: Session):
     later = session.test_ctx.get_session()
     with pytest.raises(exceptions.TrezorFailure, match="trusted root"):
         ward.get_entry(later, _APP, b"b", ward.store_provider(head))
+
+
+@pytest.mark.models("core")
+def test_ward_catch_up_refuses_a_head_older_than_the_stored_one(session: Session):
+    """Serving a device an older head without the WM is detected before any link is asked."""
+    store = WardTrie()
+    _seed(session, store, b"a", b"one")
+    old_counter, old_root = store.counter, store.root()
+    _seed(session, store, b"b", b"two")
+
+    offline = session.test_ctx.get_session()
+
+    def no_links(*_args):
+        raise AssertionError("the device must refuse before asking for links")
+
+    attested = _cached(store, [(old_counter - 1, None, old_counter, old_root, b"")], _T0)
+    with pytest.raises(exceptions.TrezorFailure, match="older than this device"):
+        ward.catch_up(offline, old_counter, old_root, attested, no_links)
+
+
+@pytest.mark.models("core")
+def test_ward_without_the_wm_a_read_from_an_older_tree_is_refused(session: Session):
+    """The other way to serve an older root: answer a read with a proof from an earlier tree."""
+    store = WardTrie()
+    _seed(session, store, b"a", b"one")
+    older = _subset(store, [expected_entry_key(_K_PATH, _APP, b"a")])
+    older.counter = store.counter
+    _seed(session, store, b"b", b"two")
+
+    offline = session.test_ctx.get_session()
+    with pytest.raises(exceptions.TrezorFailure, match="trusted root"):
+        ward.get_entry(offline, _APP, b"a", ward.store_provider(older))
+
+
+@pytest.mark.models("core")
+def test_ward_catch_up_refuses_a_chain_that_does_not_reach_the_stored_head(session: Session):
+    store = WardTrie()
+    links, head, target, _base_root = _away(session, store)
+    forged = [links[0][:1] + (links[0][1][:-1] + b"\x00",) + links[0][2:], links[1]]
+
+    with pytest.raises(exceptions.TrezorFailure, match="does not descend|chain link"):
+        ward.catch_up(
+            session.test_ctx.get_session(),
+            target,
+            head.root(),
+            _cached(store, links, _T0 + target),
+            _serves(forged),
+        )
+
+
+@pytest.mark.models("core")
+def test_ward_catch_up_is_refused_with_an_attested_head(session: Session):
+    store = WardTrie()
+    links, head, target, _base_root = _away(session, store)
+    with pytest.raises(exceptions.TrezorFailure, match="already has a WM-attested head"):
+        ward.catch_up(
+            session, target, head.root(), _cached(store, links, _T0 + target), _serves(links)
+        )
 
 
 @pytest.mark.models("core")
@@ -1849,6 +2446,126 @@ def test_ward_verify_chain_brings_a_fresh_session_online(session: Session):
     # answer came from the tree the chain adopted.
     _res, rec = _read(fresh, store, lambda p: ward.get_entry(fresh, _APP, b"addr1", p))
     assert "Petr_label" in rec.text
+
+
+@pytest.mark.models("core")
+def test_ward_refuses_a_chain_with_a_gap(session: Session):
+    """A jump longer than any batch may carry is refused, however authentic the link.
+
+    A batch legitimately advances by the changes it carries, up to MAX_BATCH; anything longer is
+    not a transition any device mints, so it is refused before its MAC is computed."""
+    store = WardTrie()
+    k1 = _seed(session, store, b"a", b"one")
+    base_counter, base_root = store.counter, store.root()
+    head = _subset(store, [k1])
+
+    # jumps further than MAX_BATCH counters in one link
+    far = _MAX_BATCH + 1
+    links = [_link(base_counter, base_root, base_counter + far, head.root())]
+
+    wm = _wm_for(store)
+    ack = ward.sync(session)
+    target = base_counter + far
+    root = head.root()
+    # THE ATTESTATION IS CONTIGUOUS, deliberately -- a WM only ever advances its head one counter
+    # at a time, so it would never sign the jump itself, and an attestation that did is refused at
+    # ingest rather than in the walk. Naming `target - 1` puts the gap where this test wants it:
+    # in the LINK, so `verify_chain_step_back` is the thing that refuses it.
+    sig = wm.sign(
+        ack.ward_id, ack.nonce, target - 1, base_root, target, root, _T0 + target
+    )
+    ward.ingest_attestation(
+        session, target - 1, base_root, target, root, sig, _T0 + target
+    )
+
+    with pytest.raises(exceptions.TrezorFailure, match="1 to MAX_BATCH"):
+        ward.verify_chain(session, _serves(links))
+
+
+@pytest.mark.models("core")
+def test_ward_refuses_a_chain_that_does_not_start_at_its_own_head(session: Session):
+    """The baseline is the device's own head, never one the host names."""
+    store = WardTrie()
+    k1 = _seed(session, store, b"a", b"one")
+    _seed(session, store, b"b", b"two")
+    head = _subset(store, [k1])
+    # ...and it must genuinely differ, or the "wrong" baseline is the device's own head
+    # and the chain verifies correctly -- a test that cannot fail for its stated reason
+    assert head.root() != store.root()
+
+    target = store.counter + 1
+    # a link starting from a root this device is not at
+    links = [_link(store.counter, head.root(), target, head.root())]
+
+    wm = _wm_for(store)
+    ack = ward.sync(session)
+    root = head.root()
+    sig = wm.sign(ack.ward_id, ack.nonce, *_step_into(store, target, root, links), target, root, _T0 + target)
+    ward.ingest_attestation(session, *_step_into(store, target, root, links), target, root, sig, _T0 + target)
+
+    with pytest.raises(
+        exceptions.TrezorFailure, match="does not descend from this device's head"
+    ):
+        ward.verify_chain(session, _serves(links))
+
+
+@pytest.mark.models("core")
+def test_ward_refuses_an_unauthorised_link(session: Session):
+    """Without K_auth a link cannot be minted, so the host cannot invent a step."""
+    store = WardTrie()
+    k1 = _seed(session, store, b"a", b"one")
+    base_counter, base_root = store.counter, store.root()
+    head = _subset(store, [k1])
+    target = base_counter + 1
+
+    forged = [(base_counter, base_root, target, head.root(), bytes(32))]
+
+    wm = _wm_for(store)
+    ack = ward.sync(session)
+    root = head.root()
+    # A SYNTHETIC STEP OUT OF THE DEVICE'S HEAD.
+    sig = wm.sign(
+        ack.ward_id, ack.nonce, *_step_into(store, target, root, forged), target, root, _T0 + target
+    )
+    ward.ingest_attestation(
+        session, *_step_into(store, target, root, forged), target, root, sig, _T0 + target
+    )
+
+    # The attestation names the step this forged link claims, so the walk gets as far as the MAC
+    # -- which is the check under test. Naming anything else would refuse it a gate earlier, on
+    # the predecessor, and this test would stop exercising `verify_chain_step_back`.
+    with pytest.raises(exceptions.TrezorFailure, match="not authorised"):
+        ward.verify_chain(session, _serves(forged))
+
+
+@pytest.mark.models("core")
+def test_ward_refuses_a_chain_that_ends_somewhere_else(session: Session):
+    """Descent is not currency. A perfectly authorised chain to a DIFFERENT head than the
+    one attested must still be refused, or the two guarantees would not compose."""
+    store = WardTrie()
+    k1 = _seed(session, store, b"a", b"one")
+    base_counter, base_root = store.counter, store.root()
+    elsewhere = _subset(store, [k1])
+    attested = _subset(store, [])
+    # the whole point is that the chain ends somewhere the attestation did not name
+    assert elsewhere.root() != attested.root()
+
+    links = [_link(base_counter, base_root, base_counter + 1, elsewhere.root())]
+    target = base_counter + 1
+
+    wm = _wm_for(store)
+    ack = ward.sync(session)
+    root = attested.root()  # attests a different root than the walk will reach
+    sig = wm.sign(ack.ward_id, ack.nonce, *_step_into(store, target, root, links), target, root, _T0 + target)
+    ward.ingest_attestation(session, *_step_into(store, target, root, links), target, root, sig, _T0 + target)
+
+    # SERVED UNCONDITIONALLY, not through `_serves`. The anchor is the ATTESTED root now, so an
+    # HONEST host would filter this link out -- it ends somewhere the device never asked about --
+    # and the walk would die on "the host cannot continue the chain" without the firmware's
+    # end-of-link check ever running. A MISBEHAVING host is exactly what that check exists for,
+    # so the source here answers every request with the same wrong link.
+    with pytest.raises(exceptions.TrezorFailure, match="does not end at the running root"):
+        ward.verify_chain(session, lambda _tc, _tr, _limit: links)
 
 
 @pytest.mark.models("core")
@@ -2140,6 +2857,41 @@ def _foreign_link(from_counter, from_root, to_counter, to_root) -> tuple:
     )
 
 
+@pytest.mark.models("core")
+def test_ward_attack_splicing_unrelated_genuine_transitions(session: Session):
+    """SPLICING: stitch a genuine link from elsewhere into the walk, where its ends seem to fit.
+
+    Roots repeat, so a link from much earlier in history can END AT THE SAME ROOT as the state the
+    walk has reached -- here R1, reached at counter 1 by this device and again at counter 3 by
+    another device's set-and-delete. Pinning the COUNTER as well as the root refuses it. A link
+    minted under another wallet's key, for exactly the right step, fails its MAC.
+    """
+    world = _World(session)
+    world.write(b"a", b"one")
+    base = world.head  # (1, R1)
+    rx, r4 = bytes([0x77]) * 32, bytes([0x88]) * 32
+    # another device: set x (1 -> 2), delete x (2 -> 3, back to R1), then one more write
+    head = world.other_device_writes(rx, base[1], r4)
+    world.sync()
+
+    earliest_into_r1 = world.store.links[0]  # (0, empty) -> (1, R1): genuine, and unrelated
+
+    def splicing(to_counter, to_root, limit):
+        # the genuine link into the head, which lands on (3, R1) -- then the link into (1, R1),
+        # whose root fits and whose counter does not
+        assert to_counter == head[0]
+        return [world.elsewhere[-1], earliest_into_r1]
+
+    with pytest.raises(exceptions.TrezorFailure, match="does not end at the running counter"):
+        ward.verify_chain(session, splicing)
+
+    foreign = [_foreign_link(*lnk[:4]) for lnk in world.elsewhere]
+    with pytest.raises(exceptions.TrezorFailure, match="not authorised"):
+        ward.verify_chain(session, _serves(world.store.links + foreign))
+
+    assert world.verify_chain().counter == head[0]
+
+
 # --- sessions: an authorisation lives only as long as the sync it was minted in ------------
 #
 # The device binds every `wm_sig` to the round nonce of its latest sync, and the WM keeps the
@@ -2162,6 +2914,31 @@ def _mint_unpublished(session: Session, store: WardTrie, identifier: bytes, valu
     pending = copy.deepcopy(store)
     ward.apply(pending, res)
     return res, pending
+
+
+@pytest.mark.models("core")
+def test_ward_attack_a_write_from_an_ended_session_is_refused(session: Session):
+    """THE HOST HOLDS A WRITE BACK AND SYNCS THE DEVICE AGAIN: the held write is dead.
+
+    A host that could keep an authorisation and publish it whenever it liked could land a change
+    the user made at a moment of its choosing. The new sync replaced the WM's session nonce, so
+    the WM refuses the held `wm_sig` even though its predecessor is still the head.
+    """
+    store = WardTrie()
+    _seed(session, store, b"a", b"one")
+    wm = _wm_for(store)
+    _go_online(session, store, wm)
+
+    held, pending = _mint_unpublished(session, store, b"b", b"two")
+    assert wm.head(_WARD_ID)[:2] == (store.counter, store.root())  # nothing has moved
+
+    # another sync round: the device mints a fresh nonce, and the WM attests against it
+    ack = _sync_challenge(session, wm)
+    wm.open_session(ack.ward_id, ack.nonce, ack.session_proof)
+
+    with pytest.raises(ValueError, match="not authorised"):
+        _publish(wm, held, pending)
+    assert wm.head(_WARD_ID)[:2] == (store.counter, store.root())
 
 
 # --- a lost race: the same write presented again ---------------------------------------------
@@ -2297,6 +3074,48 @@ def test_ward_lost_race_to_the_same_value_is_a_no_op(session: Session):
 
 
 @pytest.mark.models("core")
+def test_ward_attack_a_landed_write_replayed_after_a_delete_asks_again(
+    session: Session,
+):
+    """A RETRY TOKEN IS NOT A STANDING AUTHORISATION.
+
+    The write landed, then the user deleted the entry. The entry is absent again, exactly as when
+    the token was minted (`seen == 0`), so the MAC alone cannot tell "lost a race" from "landed and
+    was deleted since". The host replays the token: the device must ask, not recreate it silently.
+    """
+    store = WardTrie()
+    _seed(session, store, b"a", b"one")
+    _go_online(session, store)
+    res, _rec = _write(
+        session,
+        store,
+        lambda p: ward.set_entry(session, _APP, b"b", b"mine", p),
+        "ward_set_entry",
+    )
+    token = res.response.retry
+    assert token is not None and token.seen == 0
+    ward.apply(store, res)
+    _confirm(session, store)
+
+    res, _rec = _write(
+        session,
+        store,
+        lambda p: ward.delete_entry(session, _APP, b"b", p),
+        "ward_delete_entry",
+    )
+    ward.apply(store, res)
+    _confirm(session, store)
+
+    from types import SimpleNamespace
+
+    replayed = SimpleNamespace(response=SimpleNamespace(retry=token))
+    _res, rec = _retry(
+        session, store, b"b", b"mine", replayed, screen="ward_write_retry"
+    )
+    assert "confirm your change" in rec.title
+
+
+@pytest.mark.models("core")
 def test_ward_retry_from_another_session_asks_again(session: Session):
     """A token is live only in the session that minted it: elsewhere the user confirms again."""
     store, held = _lost_race(session, (b"b", b"mine"), (b"c", b"theirs"))
@@ -2316,6 +3135,20 @@ def test_ward_retry_is_spent_on_use(session: Session):
     # the re-signed write is held back too; the head has not moved
     _go_online(session, store)
     _retry(session, store, b"b", b"mine", held, screen="ward_write_retry")
+
+
+@pytest.mark.models("core")
+def test_ward_attack_a_forged_retry_is_refused(session: Session):
+    """A host cannot skip the confirmation by inventing a retry: the token is this wallet's MAC
+    over the exact write, so another value or a forged MAC is refused."""
+    store, held = _lost_race(session, (b"b", b"mine"), (b"c", b"theirs"))
+    forged = m.WardWriteRetry(
+        base=held.response.retry.base, seen=held.response.retry.seen, mac=bytes(32)
+    )
+
+    for value, retry in ((b"other", held.response.retry), (b"mine", forged)):
+        with pytest.raises(exceptions.TrezorFailure, match="not a write this wallet formed"):
+            ward.set_entry(session, _APP, b"b", value, ward.store_provider(store), retry=retry)
 
 
 def _publish_demotion(wm: MockWM, store: WardTrie, ack, from_counter: int, from_root) -> tuple:
