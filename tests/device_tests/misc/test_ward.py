@@ -3520,6 +3520,205 @@ def _offline_read(session: Session, identifier: bytes) -> "_Recorded":
 
 
 @pytest.mark.models("core")
+def test_ward_offline_read_serves_the_pinned_value(session: Session):
+    """The motivating case: a host that never syncs is still served.
+
+    A new session starts offline, so the read below happens in exactly the state a
+    WARD-unaware host leaves the device in -- and it is answered from flash, with wording
+    that says so rather than borrowing the verified read's.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"bc1qkeptoffline")
+    _pin(session, store, b"addr1", "ward_pin_cached_entry")
+
+    fresh = session.test_ctx.get_session()
+    rec = _offline_read(fresh, b"addr1")
+
+    assert "offline copy" in rec.title
+    assert "bc1qkeptoffline" in rec.squashed
+
+
+@pytest.mark.models("core")
+def test_ward_pinned_entry_survives_a_power_cycle(session: Session):
+    """Flash, not the session cache. A store that forgot here would serve only the session
+    that wrote it, which is the state this feature exists to leave."""
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"persist_me")
+    _pin(session, store, b"addr1", "ward_pin_cached_entry")
+
+    fresh = session.test_ctx.get_session()
+
+    rec = _offline_read(fresh, b"addr1")
+    assert "persist_me" in rec.squashed
+
+
+@pytest.mark.models("core")
+def test_ward_offline_read_of_an_unpinned_entry_says_so(session: Session):
+    """A miss is reported as a miss -- never as an empty value, and never by pulling."""
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"v")
+
+    fresh = session.test_ctx.get_session()
+    rec = _offline_read(fresh, b"addr1")
+
+    assert "not kept offline" in rec.title
+
+
+@pytest.mark.models("core")
+def test_ward_pin_needs_a_synced_session(session: Session):
+    """An unsynced device keeps NOTHING, even a leaf it could authenticate.
+
+    This used to be allowed, on the AEAD alone: only this wallet's devices can seal a leaf, so a
+    host cannot forge one. But it can REPLAY one. The leaf below is genuine -- sealed by another
+    device of this wallet -- and at counter 0 nothing can say whether it is current. Counter 0 is
+    this device's floor, not the wallet's, so a second device of a wallet with history is in
+    exactly this state, and the host holds every leaf that wallet ever published. Offline records
+    store no counter, so an old value pinned here would read as VALID indefinitely.
+
+    Refused before the device pulls at all, and flash is untouched.
+    """
+    key = expected_entry_key(_K_PATH, _APP, b"addr1")
+    leaf = ward.Leaf(
+        seal_identity(_K_IDENT, key, b"addr1", _APP),
+        seal_content(_K_DATA, key, b"replayed_value"),
+    )
+    pulls = []
+
+    def provider(entry_key: bytes) -> ward.Answer:
+        pulls.append(entry_key)
+        return ward.Answer(leaf=leaf)
+
+    with pytest.raises(exceptions.TrezorFailure, match="sync"):
+        ward.pin_cached_entry(session, _APP, b"addr1", provider)
+    assert pulls == []
+
+    rec = _offline_read(session.test_ctx.get_session(), b"addr1")
+    assert "not kept offline" in rec.title
+
+
+@pytest.mark.models("core")
+def test_ward_pin_rejects_a_forged_leaf(session: Session):
+    """A leaf the wallet never sealed fails its tag, and NOTHING is stored.
+
+    The negative half of the bootstrap argument: "the AEAD is the only check" is only
+    acceptable while the AEAD actually refuses everything a host can make up.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"genuine")
+
+    key = expected_entry_key(_K_PATH, _APP, b"addr1")
+    good = store.blobs[key]
+    # same scheme, nonce and tag; replaced ciphertext
+    forged = good.content[:29] + bytes(len(good.content) - 29)
+
+    def provider(entry_key: bytes) -> ward.Answer:
+        answer = ward.store_provider(store)(entry_key)
+        return ward.Answer(
+            leaf=ward.Leaf(answer.leaf.identity, forged),
+            proof=answer.proof,
+            witness_entry_key=answer.witness_entry_key,
+            witness_commit=answer.witness_commit,
+        )
+
+    with pytest.raises(exceptions.TrezorFailure):
+        ward.pin_cached_entry(session, _APP, b"addr1", provider)
+
+    rec = _offline_read(session.test_ctx.get_session(), b"addr1")
+    assert "not kept offline" in rec.title
+
+
+@pytest.mark.models("core")
+def test_ward_pin_rejects_a_leaf_that_is_not_in_the_trusted_root(session: Session):
+    """Once the device holds a root, membership is required -- authenticity is not enough.
+
+    The leaf here is genuine: the device sealed it, and its tag verifies. It simply is not in
+    the tree the device trusts, which is exactly the shape of a host replaying an old value.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"first")
+    stale = {k: v for k, v in store.blobs.items()}
+    _seed(session, store, b"addr1", b"second")
+
+    def provider(entry_key: bytes) -> ward.Answer:
+        # a real leaf, proved against the tree it belonged to a counter ago
+        old = WardTrie()
+        for k, v in stale.items():
+            old.set(k, v)
+        return ward.store_provider(old)(entry_key)
+
+    with pytest.raises(exceptions.TrezorFailure):
+        ward.pin_cached_entry(session, _APP, b"addr1", provider)
+
+
+@pytest.mark.models("core")
+def test_ward_a_pinned_entry_survives_the_head_moving(session: Session):
+    """Advancing the head leaves a record alone -- it is not rewritten and not removed.
+
+    It used to also change what the record READ as: a stored counter was compared against the
+    trusted one and the screen said "may be out of date". No counter is stored now, so a local copy
+    always reads as unchecked rather than sometimes as stale. Weaker wording, same record: moving the
+    head still never writes to the store, which is what keeps it from acquiring a reason to delete.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"pinned_value")
+    _pin(session, store, b"addr1", "ward_pin_cached_entry")
+
+    _seed(session, store, b"other", b"moves_the_head")
+
+    rec = _offline_read(session.test_ctx.get_session(), b"addr1")
+    assert "pinned_value" in rec.squashed
+    assert "not checked against the host" in rec.text.lower()
+
+
+@pytest.mark.models("core")
+def test_ward_repinning_an_identical_value_neither_asks_nor_writes(session: Session):
+    """Nothing was replaced, so there is nothing to authorise.
+
+    A confirmation on a no-op is worse than no confirmation: it is a hold that always means
+    "nothing happened", which is the kind of screen that gets approved without being read.
+
+    THE REVEAL SCREEN IS NOT AN EXCEPTION TO THAT and is asked anyway on a device with no app role,
+    because it is answered before the device has looked and therefore before it can know this is a
+    no-op. It says something different in any case -- it is about being shown a stored value, not
+    about a change -- and the assertion that matters here survives either way: no
+    `ward_pin_cached_entry`, and no write.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"same_value")
+    _pin(session, store, b"addr1", "ward_pin_cached_entry")
+
+    with session.test_ctx as ctx:
+        # No ButtonRequest of the operation's own -- the device pulls, sees identical bytes, and
+        # stops. Only the reveal screen precedes it, and only where there is no app role.
+        ctx.set_expected_responses(
+            reveal_prefix(m.WardPinCachedEntry) + [m.WardEntryRequest, m.Success]
+        )
+        ward.pin_cached_entry(session, _APP, b"addr1", ward.store_provider(store))
+
+
+@pytest.mark.models("core")
+def test_ward_replacing_a_pinned_value_needs_its_own_confirmation(session: Session):
+    """Replacement destroys the previous copy, so it is confirmed like a deletion.
+
+    The screen must show BOTH values: confirming a replacement without naming what is being
+    lost tells the user nothing they could act on.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"value_one")
+    _pin(session, store, b"addr1", "ward_pin_cached_entry")
+
+    _seed(session, store, b"addr1", b"value_two")
+    _res, rec = _pin(session, store, b"addr1", "ward_replace_cached_entry")
+
+    assert "replace offline copy" in rec.title
+    assert "value_one" in rec.squashed
+    assert "value_two" in rec.squashed
+
+    read = _offline_read(session.test_ctx.get_session(), b"addr1")
+    assert "value_two" in read.squashed
+
+
+@pytest.mark.models("core")
 def test_ward_cancelling_a_replacement_leaves_the_old_copy(session: Session):
     store = WardTrie()
     _seed(session, store, b"addr1", b"keep_this")
@@ -3537,6 +3736,42 @@ def test_ward_cancelling_a_replacement_leaves_the_old_copy(session: Session):
 
 
 @pytest.mark.models("core")
+def test_ward_erase_removes_the_copy_only_after_confirmation(session: Session):
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"erase_me")
+    _pin(session, store, b"addr1", "ward_pin_cached_entry")
+
+    # cancelled: flash untouched
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(reject_flow(session))
+        with pytest.raises(exceptions.Cancelled):
+            ward.erase_cached_entry(session, _APP, b"addr1")
+
+    rec = _offline_read(session.test_ctx.get_session(), b"addr1")
+    assert "erase_me" in rec.squashed
+
+    # confirmed: gone
+    erased = _Recorded()
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            # The offline read above ran on a session of its own, so on v1 this pays to come back.
+            session_switch_prefix()
+            + reveal_prefix(m.WardEraseCachedEntry)
+            + [m.ButtonRequest(name="ward_erase_cached_entry"), m.Success]
+        )
+        ctx.set_input_flow(
+            InputFlowConfirmAllWarnings(session, on_page=erased.on_page).get()
+        )
+        ward.erase_cached_entry(session, _APP, b"addr1")
+
+    assert "remove offline copy" in erased.title
+    assert "erase_me" in erased.squashed  # named what was being lost
+
+    rec = _offline_read(session.test_ctx.get_session(), b"addr1")
+    assert "not kept offline" in rec.title
+
+
+@pytest.mark.models("core")
 def test_ward_erasing_something_not_kept_is_a_silent_no_op(session: Session):
     """No screen, because a hold that always means "nothing happened" trains the user to
     approve without reading -- the same reasoning as the idempotent delete."""
@@ -3546,6 +3781,119 @@ def test_ward_erasing_something_not_kept_is_a_silent_no_op(session: Session):
     with session.test_ctx as ctx:
         ctx.set_expected_responses(reveal_prefix(m.WardEraseCachedEntry) + [m.Success])
         ward.erase_cached_entry(session, _APP, b"addr1")
+
+
+@pytest.mark.models("core")
+def test_ward_deleting_an_entry_leaves_the_offline_copy(session: Session):
+    """Two different questions, and one confirmation cannot stand for both.
+
+    The user held to remove the ENTRY. They were never asked about the copy they deliberately
+    chose to keep on this device, so it stays until they say otherwise.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"still_local")
+    _pin(session, store, b"addr1", "ward_pin_cached_entry")
+
+    res, _rec = _write(
+        session,
+        store,
+        lambda p: ward.delete_entry(session, _APP, b"addr1", p),
+        "ward_delete_entry",
+    )
+    ward.apply(store, res)
+    _confirm(session, store)
+
+    rec = _offline_read(session.test_ctx.get_session(), b"addr1")
+    assert "still_local" in rec.squashed
+
+
+# --- the queue --------------------------------------------------------------------
+
+
+@pytest.mark.models("core")
+def test_ward_offline_write_is_queued_not_applied(session: Session):
+    """With no host to pull from there is no current state, so no root and no counter can be
+    derived. The device holds the intent and SAYS SO -- an ack that looked like a write would
+    make the user's confirmation retroactively untrue.
+
+    It says so by the MESSAGE TYPE: `WardQueueSetAck` carries a path and nothing else, so there
+    is no leaf-shaped answer for a host to store and no flag it can fail to read."""
+    rec = _Recorded()
+
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            reveal_prefix(m.WardQueueSetEntry)
+            + [m.ButtonRequest(name="ward_queue_entry"), m.WardQueueSetAck]
+        )
+        ctx.set_input_flow(
+            InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
+        )
+        ack = ward.queue_set_entry(session, _APP, b"addr1", b"queued_value")
+
+    # An EMPTY ack: the TYPE is what says the change was only held, so there is no field on it to
+    # misread -- not a leaf, not a counter, and not even the path, which nothing needs until the
+    # change reaches the tree.
+    assert not ack.FIELDS
+    assert isinstance(ack, m.WardQueueSetAck)
+    assert "queue" in rec.title
+    assert "not applied yet" in rec.text.lower()
+
+
+@pytest.mark.models("core")
+def test_ward_a_queued_write_outlives_the_session_that_made_it(session: Session):
+    """Flash, not the session cache -- and the session is the thing that would lose it.
+
+    A queue held in RAM would make the confirmation a lie: the user holds, the session drops,
+    the change is gone and nothing said so. A new session is the sharpest available test of
+    that, since it is exactly what clears everything except flash.
+    """
+
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"survives")
+
+    fresh = session.test_ctx.get_session()
+
+    rec = _offline_read(fresh, b"addr1")
+    assert "queued change" in rec.title  # the export screen; still the pending record
+    assert rec.ack.pending is True
+    assert "survives" in rec.squashed
+
+
+@pytest.mark.models("core")
+def test_ward_discarding_a_queued_change_is_confirmed_and_says_what_it_is(
+    session: Session,
+):
+    """Erasing a pending record DISCARDS a change that was never published -- calling that a
+    deletion would suggest WARD ever had it."""
+
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"discard_me")
+
+    rec = _Recorded()
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            reveal_prefix(m.WardEraseCachedEntry)
+            + [m.ButtonRequest(name="ward_erase_cached_entry"), m.Success]
+        )
+        ctx.set_input_flow(
+            InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
+        )
+        ward.erase_cached_entry(session, _APP, b"addr1")
+
+    assert "discard pending change" in rec.title
+    assert "discard_me" in rec.squashed
+    assert "never published" in rec.text.lower()
+
+
+@pytest.mark.models("core")
+def test_ward_delete_requires_a_connection(session: Session):
+    """A queued delete cannot be made safe yet: `EMPTY_PART` is plaintext, so any host can
+    construct a delete leaf for any entry_key, and uploading queued deletes would hand a host
+    the power to delete anything. A write can wait in a queue; a delete cannot."""
+    with pytest.raises(exceptions.TrezorFailure, match="connect"):
+        ward.delete_entry(session, _APP, b"addr1", lambda _k: ward.Answer())
 
 
 @pytest.mark.models("core")
@@ -3576,6 +3924,634 @@ def test_ward_a_signed_write_ends_freshness_until_the_next_sync(session: Session
     _confirm(session, store)
     _r, rec = _read(session, store, lambda p: ward.get_entry(session, _APP, b"a", p))
     assert "unverified entry" not in rec.title and "two" in rec.text
+
+
+@pytest.mark.models("core")
+def test_ward_set_entry_refuses_offline_and_names_the_queue_request(session: Session):
+    """The online write no longer falls back to queueing, and the refusal says what to use.
+
+    The fallback made ONE request mean two different things depending on state the host cannot
+    see: sometimes a leaf came back, sometimes a receipt. A host could not tell from the request
+    it sent whether its change had applied, which is the question the whole protocol exists to
+    answer.
+    """
+    with pytest.raises(exceptions.TrezorFailure, match="WardQueueSetEntry"):
+        ward.set_entry(
+            session, _APP, b"addr1", b"v", lambda _k: ward.Answer()
+        )
+
+
+@pytest.mark.models("core")
+def test_ward_get_entry_refuses_offline_and_names_the_queue_request(session: Session):
+    """Same for a read with NO stored head: nothing to prove against, so it refuses.
+
+    A device that pulled first and used its own copy whenever the pull failed would let a
+    hostile host force an old value onto the screen by answering badly on purpose: fail the
+    proof, get the cache. The local read is a request the host has to ask for by name; with a
+    stored head the read proves against it and warns instead (see
+    `test_ward_get_entry_without_the_wm_proves_against_the_stored_head_and_warns`).
+    """
+    with pytest.raises(exceptions.TrezorFailure, match="WardQueueGetEntry"):
+        ward.get_entry(session, _APP, b"addr1", lambda _k: ward.Answer())
+
+
+@pytest.mark.models("core")
+def test_ward_queue_delete_discards_a_queued_change(session: Session):
+    """The queue delete removes a change that was never published -- and nothing else."""
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"never_published")
+
+    rec = _Recorded()
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            reveal_prefix(m.WardQueueDeleteEntry)
+            + [m.ButtonRequest(name="ward_queue_delete_entry"), m.WardQueueDeleteAck]
+        )
+        ctx.set_input_flow(
+            InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
+        )
+        ack = ward.queue_delete_entry(session, _APP, b"addr1")
+
+    assert ack.missing is None
+    assert "discard queued change" in rec.title
+    assert "never_published" in rec.squashed
+
+    # and it is really gone, which the local read is the only way to see
+    after = _offline_read(session.test_ctx.get_session(), b"addr1")
+    assert "not kept offline" in after.title
+    assert after.ack.missing is True
+
+
+@pytest.mark.models("core")
+def test_ward_queue_delete_of_nothing_is_reported_not_raised(session: Session):
+    """"Nothing was queued" is an ANSWER. A host reconciling its own view of the queue will ask
+    about a change that has already been published, and a Failure would make that ordinary case
+    look like a fault. No screen either: a hold that always means "nothing happened" is one that
+    gets approved without being read."""
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            reveal_prefix(m.WardQueueDeleteEntry) + [m.WardQueueDeleteAck]
+        )
+        ack = ward.queue_delete_entry(session, _APP, b"never_queued")
+
+    assert ack.missing is True
+
+
+@pytest.mark.models("core")
+def test_ward_queue_delete_will_not_touch_a_pinned_copy(session: Session):
+    """A pinned read and a queued write live in the same store and are NOT the same question.
+
+    "Do not publish this change" and "stop keeping this value on the device" cannot share one
+    confirmation, so the queue delete reports a pinned record as missing and leaves it alone.
+    `WardEraseCachedEntry` is the only way a pinned copy goes.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"pinned_value")
+    _pin(session, store, b"addr1", "ward_pin_cached_entry")
+
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            reveal_prefix(m.WardQueueDeleteEntry) + [m.WardQueueDeleteAck]
+        )
+        ack = ward.queue_delete_entry(session, _APP, b"addr1")
+    assert ack.missing is True
+
+    fresh = session.test_ctx.get_session()
+    rec = _offline_read(fresh, b"addr1")
+    assert "offline copy" in rec.title
+    assert "pinned_value" in rec.squashed
+
+
+# --- backing the queue up ------------------------------------------------------------------
+
+
+@pytest.mark.models("core")
+def test_ward_a_queued_change_round_trips_through_a_backup(session: Session):
+    """Export a queued change, lose it, put it back -- and the device can tell it is its own.
+
+    A queued change lives in ONE device's flash. Without this, a wipe loses a change the user
+    confirmed and nothing can bring it back; with it, the host holds a blob it cannot forge.
+    """
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"backed_up")
+
+    backup = _offline_read(session.test_ctx.get_session(), b"addr1").ack
+    assert backup.pending is True
+    assert backup.value == b"backed_up"
+    assert backup.app_id == _APP
+    assert backup.identifier == b"addr1"
+    assert len(backup.mac) == 32
+
+    # lose it
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_delete_entry(session, _APP, b"addr1")
+    assert _offline_read(session.test_ctx.get_session(), b"addr1").ack.missing is True
+
+    # and put it back from the backup alone
+    rec = _Recorded()
+    fresh = session.test_ctx.get_session()
+    with fresh.test_ctx as ctx:
+        ctx.set_expected_responses(
+            reveal_prefix(m.WardQueueSetEntry)
+            + [m.ButtonRequest(name="ward_queue_restore_entry"), m.WardQueueSetAck]
+        )
+        ctx.set_input_flow(
+            InputFlowConfirmAllWarnings(fresh, on_page=rec.on_page).get()
+        )
+        ward.restore_queued_entry(fresh, backup)
+
+    # Nothing is being replaced here -- the change was discarded first -- so the screen restores
+    # rather than replaces. The replacing case is asserted separately below.
+    assert "restore queued change" in rec.title
+    assert "backed_up" in rec.squashed
+
+    after = _offline_read(session.test_ctx.get_session(), b"addr1").ack
+    assert after.pending is True
+    assert after.value == b"backed_up"
+
+
+@pytest.mark.models("core")
+def test_ward_a_restored_change_still_publishes(session: Session):
+    """The restore has to produce a record `flush_queue` can actually derive from, not just one
+    that reads back. A backup that restores into something unpublishable would look correct on
+    screen and lose the change at the only moment it matters."""
+    store = WardTrie()
+
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"from_backup")
+
+    backup = _offline_read(session.test_ctx.get_session(), b"addr1").ack
+
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_delete_entry(session, _APP, b"addr1")
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.restore_queued_entry(session, backup)
+
+    _go_online(session, store)
+    res = ward.flush_queue(session, ward.store_provider(store))
+    assert res.remaining == 0
+    value = _opened(res)[2]
+    assert value == b"from_backup"
+
+
+@pytest.mark.models("core")
+@pytest.mark.parametrize(
+    "corrupt",
+    [
+        pytest.param(lambda b: {"value": b.value + b"!"}, id="value"),
+        pytest.param(lambda b: {"identifier": b"addr2"}, id="identifier"),
+        pytest.param(lambda b: {"app_id": "OTHER"}, id="app_id"),
+        pytest.param(lambda b: {"mac": bytes(32)}, id="mac"),
+    ],
+)
+def test_ward_a_tampered_backup_is_refused_before_any_screen(session: Session, corrupt):
+    """EVERY field the device would write back is inside the MAC.
+
+    A blob travelling in the clear is a blob a host can edit, so a MAC over the path alone would
+    authenticate a path while leaving the value free -- protection that looks like protection. Note
+    the path and the key space are not editable at all: the device derives both and MACs what it
+    derived, so an app_id or identifier edit changes the derived path and fails on that. The
+    refusal happens BEFORE the confirmation, which `set_expected_responses` asserts by expecting no
+    `ward_queue_entry` ButtonRequest: a screen for material that failed to authenticate teaches the
+    user that the screen means nothing.
+
+    A device with no app role asks to reveal first and is still refused after -- see
+    `reveal_prefix`. That screen carries the request's own app_id and identifier and nothing from
+    the backup, so what it endorses is the read, not the material that failed to authenticate.
+    """
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"authentic")
+
+    backup = _offline_read(session.test_ctx.get_session(), b"addr1").ack
+    edited = {
+        "app_id": backup.app_id,
+        "identifier": backup.identifier,
+        "value": backup.value,
+        "mac": backup.mac,
+    }
+    edited.update(corrupt(backup))
+
+    fresh = session.test_ctx.get_session()
+    with fresh.test_ctx as ctx:
+        ctx.set_expected_responses(reveal_prefix(m.WardQueueSetEntry) + [m.Failure])
+        with pytest.raises(exceptions.TrezorFailure, match="authenticated"):
+            ward.queue_set_entry(
+                fresh,
+                edited["app_id"],
+                edited["identifier"],
+                edited["value"],
+                mac=edited["mac"],
+            )
+
+
+@pytest.mark.models("core")
+def test_ward_a_pinned_copy_exports_no_intent_mac(session: Session):
+    """A pinned read is not an intent: WARD already holds that value and there is nothing to
+    re-queue. Returning a MAC for one would invite a restore that means nothing, so the fields come
+    back for the host's records and the MAC does not."""
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"pinned_value")
+    _pin(session, store, b"addr1", "ward_pin_cached_entry")
+
+    backup = _offline_read(session.test_ctx.get_session(), b"addr1").ack
+    assert backup.pending is None
+    assert backup.value == b"pinned_value"
+    assert backup.mac is None
+
+    with pytest.raises(ValueError, match="no intent MAC"):
+        ward.restore_queued_entry(session, backup)
+
+
+@pytest.mark.models("core")
+def test_ward_restoring_over_a_pending_change_names_both(session: Session):
+    """A restore lands on a path that may already hold a later change, and the screen has to say so.
+
+    The record on the device is what the user did LAST; the backup is older material by definition.
+    Replacing one with the other silently is the failure the online write and the fresh queue write
+    both design against -- both name what they replace -- and this is the path where it matters most,
+    because the value arrives from a host rather than from the user.
+
+    Note what the screen does NOT claim: which of the two is newer. No record stores a counter or a
+    time, so it labels them by provenance and leaves the decision where it belongs.
+    """
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"OLD_from_backup")
+
+    backup = _offline_read(session.test_ctx.get_session(), b"addr1").ack
+
+    # the user makes a later change at the same path
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"NEW_on_device")
+
+    rec = _Recorded()
+    fresh = session.test_ctx.get_session()
+    with fresh.test_ctx as ctx:
+        ctx.set_expected_responses(
+            reveal_prefix(m.WardQueueSetEntry)
+            + [m.ButtonRequest(name="ward_queue_restore_entry"), m.WardQueueSetAck]
+        )
+        ctx.set_input_flow(
+            InputFlowConfirmAllWarnings(fresh, on_page=rec.on_page).get()
+        )
+        ward.restore_queued_entry(fresh, backup)
+
+    assert "replace pending change" in rec.title
+    # BOTH values, told apart by where they came from
+    assert "existing pending change" in rec.text.lower()
+    assert "NEW_on_device" in rec.squashed
+    assert "restored pending change" in rec.text.lower()
+    assert "OLD_from_backup" in rec.squashed
+
+    # and the backup is what is queued afterwards
+    after = _offline_read(session.test_ctx.get_session(), b"addr1").ack
+    assert after.value == b"OLD_from_backup"
+
+
+@pytest.mark.models("core")
+def test_ward_restoring_over_a_pinned_copy_says_which_it_is(session: Session):
+    """A pinned copy is not a pending change, and the screen must not call it one.
+
+    The two lead to different conclusions about what is being lost: a pinned copy is a value WARD
+    already holds, so replacing it costs a local read; a pending change is one nobody has published,
+    so replacing it costs the change itself.
+    """
+    store = WardTrie()
+
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"queued_then_backed_up")
+    backup = _offline_read(session.test_ctx.get_session(), b"addr1").ack
+
+    # replace what the device holds with a PINNED copy of a real entry at the same path
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_delete_entry(session, _APP, b"addr1")
+    _seed(session, store, b"addr1", b"pinned_value")
+    _pin(session, store, b"addr1", "ward_pin_cached_entry")
+
+    rec = _Recorded()
+    fresh = session.test_ctx.get_session()
+    with fresh.test_ctx as ctx:
+        ctx.set_input_flow(
+            InputFlowConfirmAllWarnings(fresh, on_page=rec.on_page).get()
+        )
+        ward.restore_queued_entry(fresh, backup)
+
+    assert "replace offline copy" in rec.title
+    assert "existing offline copy" in rec.text.lower()
+    assert "pinned_value" in rec.squashed
+
+
+@pytest.mark.models("core")
+def test_ward_queueing_a_longer_value_over_a_shorter_one(session: Session):
+    """The same (app_id, identifier) again, with a value that no longer fits where the old one did.
+
+    Worth its own test because the record is VARIABLE LENGTH and keyed by identity: the replacement
+    reuses the slot, so a longer value means norcow rewriting the entry rather than patching it in
+    place, and the byte budget sees the difference rather than the whole record. Values were address
+    labels when this store was written; a wallet policy is an order of magnitude bigger, which is the
+    case that never used to be exercised.
+
+    The screen still has to name what is being replaced -- being longer is not a reason to skip that.
+    """
+    short = b"label"
+    # policy-shaped: a descriptor template plus a few keys, well under MAX_VALUE_LEN but far past
+    # what a label ever was
+    long = (
+        b"wsh(sortedmulti(3,"
+        + b",".join(
+            b"[abcd1234/48h/0h/0h/2h]xpub" + bytes(str(i), "ascii") * 60 for i in range(5)
+        )
+        + b"/**))"
+    )
+    assert 400 < len(long) < 1024  # a real 3-of-5, and inside MAX_VALUE_LEN
+
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", short)
+
+    rec = _Recorded()
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            reveal_prefix(m.WardQueueSetEntry)
+            + [m.ButtonRequest(name="ward_queue_entry"), m.WardQueueSetAck]
+        )
+        ctx.set_input_flow(
+            InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
+        )
+        ward.queue_set_entry(session, _APP, b"addr1", long)
+
+    # an update, and it says what it replaces
+    assert "queue update" in rec.title
+    assert short.decode() in rec.squashed
+
+    # ...and the longer value is what the device holds now, whole
+    after = _offline_read(session.test_ctx.get_session(), b"addr1").ack
+    assert after.pending is True
+    assert after.value == long
+
+    # the slot was REUSED, not added to: a second entry still fits, which it would not if the
+    # replacement had consumed a fresh slot's worth of budget on every write
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr2", long)
+    assert _offline_read(session.test_ctx.get_session(), b"addr2").ack.value == long
+
+    # and the first one is untouched by the second
+    assert _offline_read(session.test_ctx.get_session(), b"addr1").ack.value == long
+
+
+@pytest.mark.models("core")
+def test_ward_a_value_past_the_cap_is_refused_and_the_old_one_survives(session: Session):
+    """The other end of the same path: a value too long to store at all.
+
+    A refusal has to leave the record it would have replaced exactly as it was. Failing AFTER
+    clobbering the old value would be the worst outcome available here -- the user would have neither
+    the change they asked for nor the one they had.
+    """
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"keep_me")
+
+    # MAX_VALUE_LEN is 1024; this is one past it, so it is rejected before any screen is shown
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(reveal_prefix(m.WardQueueSetEntry) + [m.Failure])
+        with pytest.raises(exceptions.TrezorFailure, match="too large"):
+            ward.queue_set_entry(session, _APP, b"addr1", b"x" * 1025)
+
+    assert _offline_read(session.test_ctx.get_session(), b"addr1").ack.value == b"keep_me"
+
+
+@pytest.mark.models("core")
+def test_ward_replacing_an_entry_keeps_its_place_in_the_queue(session: Session):
+    """add(1), add(2a), add(3), get(2a), add(2b) with 2b LONGER, set(2a) from the backup.
+
+    WHAT THE SEQUENCE IS ABOUT. A record is variable length, so 2b cannot be patched over 2a -- on
+    the blockwise models `flash_area_write_bytes` only succeeds when the new bytes are IDENTICAL, and
+    on the bitwise ones only when every bit goes 1->0 -- so each rewrite appends a fresh norcow entry
+    and marks the old one deleted. That is the layer below us reorganising itself, and the assertion
+    here is that NONE of it reaches the queue: a record is addressed by its logical slot, so 2 keeps
+    its place between 1 and 3 through both rewrites.
+
+    The order is observable where it matters -- `flush_queue` publishes `next_unsent`, which walks
+    slots in order -- so this checks the ORDER CHANGES ARE PUBLISHED IN, not just what is stored.
+    """
+    store = WardTrie()
+
+    for ident, value in ((b"addr1", b"one"), (b"addr2", b"two_a"), (b"addr3", b"three")):
+        with session.test_ctx as ctx:
+            ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+            ward.queue_set_entry(session, _APP, ident, value)
+
+    # get(2a): the backup is taken while 2a is still what the device holds
+    backup = _offline_read(session.test_ctx.get_session(), b"addr2").ack
+    assert backup.value == b"two_a"
+
+    # add(2b): longer than 2a, so nothing can be written over it in place
+    two_b = b"two_b" + b"x" * 400
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr2", two_b)
+    assert _offline_read(session.test_ctx.get_session(), b"addr2").ack.value == two_b
+
+    # set(2a): the backup goes back, shorter again -- and again not in place
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.restore_queued_entry(session, backup)
+    assert _offline_read(session.test_ctx.get_session(), b"addr2").ack.value == b"two_a"
+
+    # the neighbours never moved and never changed
+    assert _offline_read(session.test_ctx.get_session(), b"addr1").ack.value == b"one"
+    assert _offline_read(session.test_ctx.get_session(), b"addr3").ack.value == b"three"
+
+    # ORDERING: publication order is slot order, and slot order is insertion order. Two rewrites of
+    # the middle record did not push it behind the one added after it.
+    _go_online(session, store)
+    published = []
+    remaining = []
+    for _ in range(3):
+        res = ward.flush_queue(session, ward.store_provider(store))
+        published.append(res.entry_key)
+        remaining.append(res.remaining)
+        # as a host does: store it, have it confirmed, and sync before the next one
+        ward.apply(store, res)
+        _confirm(session, store)
+
+    assert published == [
+        expected_entry_key(_K_PATH, _APP, ident)
+        for ident in (b"addr1", b"addr2", b"addr3")
+    ]
+    assert remaining == [2, 1, 0]
+
+
+# --- the compact record form ---------------------------------------------------------------
+
+
+@pytest.mark.models("core")
+def test_ward_a_compact_record_reads_and_backs_up_like_any_other(session: Session):
+    """`compact` keeps a HASH of the identity instead of the identity, and nothing above notices.
+
+    Every request that touches a record already names the entry, so the device hashes what the caller
+    named and finds the record by that. The screens still say which domain and key they are about --
+    they read them from the REQUEST, which is where the full path gets them too -- and a backup still
+    carries the identity, echoed from the request after the hash has agreed.
+    """
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            reveal_prefix(m.WardQueueSetEntry)
+            + [m.ButtonRequest(name="ward_queue_entry"), m.WardQueueSetAck]
+        )
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"compact_value", compact=True)
+
+    rec = _offline_read(session.test_ctx.get_session(), b"addr1")
+    assert "compact_value" in rec.squashed
+    assert _APP.lower() in rec.text.lower()  # the domain, from the request
+    ack = rec.ack
+    assert ack.pending is True
+    assert ack.app_id == _APP
+    assert ack.identifier == b"addr1"
+    assert ack.value == b"compact_value"
+    assert len(ack.mac) == 32
+
+    # a DIFFERENT identity hashes elsewhere and finds nothing
+    other = _offline_read(session.test_ctx.get_session(), b"addr2")
+    assert other.ack.missing is True
+
+    # the backup restores like any other, and may go back compact
+    fresh = session.test_ctx.get_session()
+    with fresh.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(fresh).get())
+        ward.queue_delete_entry(fresh, _APP, b"addr1")
+    with fresh.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(fresh).get())
+        ward.restore_queued_entry(fresh, ack, compact=True)
+
+    assert (
+        _offline_read(session.test_ctx.get_session(), b"addr1").ack.value
+        == b"compact_value"
+    )
+
+
+@pytest.mark.models("core")
+def test_ward_a_compact_record_is_published_when_it_is_named(session: Session):
+    """A compact record cannot be published by "take the next one" -- and it says so.
+
+    The device holds a hash, and a hash does not become a keyed path -- nor can it say whose record it
+    is, so an unnamed flush cannot even see it. A named one works, which is the whole contract of the
+    compact form: the holder of the backup is the one who knows such a change is outstanding.
+    """
+    store = WardTrie()
+
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"needs_a_name", compact=True)
+
+    _go_online(session, store)
+
+    # UNNAMED, THERE IS NOTHING TO PUBLISH. A compact record is not enumerable -- that is the seven
+    # bytes it saves -- so the queue looks empty to a flush that was not told which entry to take.
+    empty = ward.flush_queue(session, ward.store_provider(store))
+    assert empty.remaining == 0
+    assert empty.entry_key == b""
+
+    res = ward.flush_queue(
+        session, ward.store_provider(store), app_id=_APP, identifier=b"addr1"
+    )
+    assert res.remaining == 0
+    assert res.entry_key == expected_entry_key(_K_PATH, _APP, b"addr1")
+    value = _opened(res)[2]
+    assert value == b"needs_a_name"
+
+
+@pytest.mark.models("core")
+def test_ward_both_record_forms_share_one_store(session: Session):
+    """A full and a compact record of different entries, side by side.
+
+    Both are found by identity, both are counted as pending, and neither shadows the other -- the
+    lookup asks for both names at once, so which form an entry happens to be in never has to be known
+    by anything above the store.
+    """
+    store = WardTrie()
+
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"stored_full")
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr2", b"stored_compact", compact=True)
+
+    assert (
+        _offline_read(session.test_ctx.get_session(), b"addr1").ack.value
+        == b"stored_full"
+    )
+    assert (
+        _offline_read(session.test_ctx.get_session(), b"addr2").ack.value
+        == b"stored_compact"
+    )
+
+    # `remaining` counts what can be published UNPROMPTED, so the compact one is not in it: only its
+    # holder knows it is there, and only a named flush can hand it over.
+    _go_online(session, store)
+    res = ward.flush_queue(session, ward.store_provider(store))
+    assert res.entry_key == expected_entry_key(_K_PATH, _APP, b"addr1")
+    assert res.remaining == 0
+    ward.apply(store, res)
+    _confirm(session, store)
+
+    res = ward.flush_queue(
+        session, ward.store_provider(store), app_id=_APP, identifier=b"addr2"
+    )
+    assert res.entry_key == expected_entry_key(_K_PATH, _APP, b"addr2")
+
+
+@pytest.mark.models("core")
+def test_ward_rewriting_an_entry_compactly_replaces_it(session: Session):
+    """Changing form must take over the slot, not leave the old form behind.
+
+    Two records for one entry under two names would both be findable, and which one a read returned
+    would depend on slot order -- so a value the user replaced could come back later.
+    """
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"was_full")
+
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"now_compact", compact=True)
+
+    assert (
+        _offline_read(session.test_ctx.get_session(), b"addr1").ack.value
+        == b"now_compact"
+    )
+
+    # ...and back to the full form, still one record
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"full_again")
+    assert (
+        _offline_read(session.test_ctx.get_session(), b"addr1").ack.value
+        == b"full_again"
+    )
+
+    # one slot used: nineteen more entries still fit
+    for i in range(19):
+        with session.test_ctx as ctx:
+            ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+            ward.queue_set_entry(session, _APP, b"fill%d" % i, b"v", compact=True)
+    assert (
+        _offline_read(session.test_ctx.get_session(), b"addr1").ack.value
+        == b"full_again"
+    )
 
 
 @pytest.mark.models("core")
