@@ -2383,6 +2383,79 @@ def test_ward_persists_a_verified_head_with_an_earlier_date(session: Session):
     assert ack.persisted
 
 
+# --- the MVP build: no WARD Manager (`--ward-without-wm`) ----------------------------------
+
+
+@pytest.mark.models("core")
+@pytest.mark.ward_wm("without")
+def test_ward_without_a_wm_catches_up_and_writes_on_its_own_chain(session: Session):
+    """THE MVP LOOP: catch up to genesis, write, store the write, catch up to it. Every head is
+    moved by the chain alone and persisted, the write is signed for the HOST (TAG_STEP) so it can
+    refuse one this wallet did not make, and a read is proved but never current."""
+    store = WardTrie()
+    ack = ward.catch_up(session, 0, None, None, store.links_ending_at)
+    assert ack.persisted and ack.counter == 0
+
+    res, _rec = _write(
+        session,
+        store,
+        lambda p: ward.set_entry(session, _APP, b"addr1", b"Petr_label", p),
+        "ward_set_entry",
+    )
+    ward.apply(store, res)
+    link = store.links[-1]
+    assert verify_wm_sig(
+        _WARD_ID, link[0], link[1], link[2], link[3], res.wm_sig, TAG_STEP
+    )
+    # ...and it is not a WM authorisation: the WM's tag does not verify over the same bytes
+    assert not verify_wm_sig(
+        _WARD_ID, link[0], link[1], link[2], link[3], res.wm_sig
+    )
+
+    ack = ward.catch_up(session, store.counter, store.root(), None, store.links_ending_at)
+    assert ack.persisted and ack.counter == store.counter == 1
+
+    later = session.test_ctx.get_session()
+    _res, rec = _read(later, store, lambda p: ward.get_entry(later, _APP, b"addr1", p))
+    assert "Petr_label" in rec.text
+    assert "unverified entry" in rec.title
+    assert "not proven current" in rec.text.lower()
+
+
+@pytest.mark.models("core")
+@pytest.mark.ward_wm("without")
+def test_ward_without_a_wm_refuses_the_wm_routes_and_the_setting(session: Session):
+    with pytest.raises(exceptions.TrezorFailure, match="no WARD Manager"):
+        ward.sync(session)
+    with pytest.raises(exceptions.TrezorFailure, match="no WARD Manager"):
+        ward.set_persist_without_wm(session, True)
+
+
+@pytest.mark.models("core")
+@pytest.mark.ward_wm("without")
+def test_ward_without_a_wm_still_refuses_an_older_head_or_a_foreign_chain(session: Session):
+    """The chain is the only authority here, so its two checks matter more, not less."""
+    store = WardTrie()
+    ward.catch_up(session, 0, None, None, store.links_ending_at)
+    for value in (b"one", b"two"):
+        res, _rec = _write(
+            session,
+            store,
+            lambda p, v=value: ward.set_entry(session, _APP, b"a", v, p),
+            "ward_set_entry",
+        )
+        ward.apply(store, res)
+        older = (store.counter - 1, store.links[-1][1])
+        ward.catch_up(session, store.counter, store.root(), None, store.links_ending_at)
+
+    with pytest.raises(exceptions.TrezorFailure, match="older than this device"):
+        ward.catch_up(session, older[0], older[1], None, store.links_ending_at)
+
+    forged = [_link(store.counter, b"\x00" * 32, store.counter + 1, b"\xbb" * 32)]
+    with pytest.raises(exceptions.TrezorFailure, match="chain link|does not descend"):
+        ward.catch_up(session, store.counter + 1, b"\xbb" * 32, None, _serves(forged))
+
+
 @pytest.mark.models("core")
 def test_ward_catch_up_refuses_a_head_the_wm_never_attested(session: Session):
     """A LOST RACE, or a head built from authorisations that were never published: every link is
