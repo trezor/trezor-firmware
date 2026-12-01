@@ -403,6 +403,29 @@ def test_the_wm_dates_each_attestation_when_it_signs():
     )
 
 
+def test_an_advance_returns_the_wm_signed_acceptance():
+    """The WM's own record of the transition, under the session nonce: what roll-forward takes."""
+    wm = _opened()
+    session = wm.session(WARD_ID)
+    wm.advance(WARD_ID, 1, ROOT_1, 2, ROOT_2, _sig(wm, 1, ROOT_1, 2, ROOT_2), timestamp=1000)
+    fc, fr, tc, tr, ts, sig = wm.last_acceptance
+    assert (fc, fr, tc, tr, ts) == (1, ROOT_1, 2, ROOT_2, 1000)
+    assert wm.acceptance(WARD_ID, 1, ROOT_1, 2, ROOT_2).nonce == session
+    _ed25519.checkvalid(
+        sig,
+        b"WARD ATTEST v1"
+        + bytes([7])
+        + session
+        + WARD_ID
+        + (1).to_bytes(4, "big")
+        + ROOT_1
+        + (2).to_bytes(4, "big")
+        + ROOT_2
+        + (1000).to_bytes(8, "big"),
+        wm.pubkey,
+    )
+
+
 # --- a register that goes back ---------------------------------------------------------------
 #
 # A restored backup, a failover onto a stale replica, a re-enrolment after total loss. The session
@@ -428,6 +451,20 @@ def _re_sign(wm, step, timestamp=1100):
     wm.advance(WARD_ID, *step, _sig(wm, *step), timestamp=timestamp)
 
 
+def test_a_restored_wm_is_rolled_forward_by_steps_signed_again():
+    wm = _opened()
+    records = _history(wm)
+    assert all(record is not None for _step, record in records)
+    assert wm.head(WARD_ID)[:2] == (4, ROOT_1)
+
+    wm.restore_backup(WARD_ID, 1, ROOT_1, 900)
+    assert wm.head(WARD_ID)[:2] == (1, ROOT_1)
+    _open(wm, b"\x77" * 32)  # the device's sync opens the session the replay runs in
+    for step, _record in records:
+        _re_sign(wm, step)
+    assert wm.head(WARD_ID)[:2] == (4, ROOT_1)
+
+
 def test_a_restored_wm_refuses_the_devices_authorisations():
     """The session nonce is volatile, so a restore ends every session: the device signatures a
     host kept are refused, accepted ones and lost races alike -- also after a new sync."""
@@ -440,6 +477,21 @@ def test_a_restored_wm_refuses_the_devices_authorisations():
     _open(wm, b"\x77" * 32)
     with pytest.raises(ValueError, match="not authorised"):
         wm.advance(WARD_ID, 1, ROOT_1, 2, ROOT_2, kept, timestamp=1000)
+
+
+def test_a_lost_race_has_no_record_to_be_signed_again_from():
+    """Two devices mint from the same head; one lands. The loser has a device signature but no WM
+    record, so a device will not sign it again, and its own signature is refused."""
+    wm = _opened()
+    loser = _sig(wm, 1, ROOT_1, 2, ROOT_0)
+    wm.advance(WARD_ID, 1, ROOT_1, 2, ROOT_2, _sig(wm, 1, ROOT_1, 2, ROOT_2), timestamp=1000)
+    wm.restore_backup(WARD_ID, 1, ROOT_1, 900)
+
+    assert wm.acceptance(WARD_ID, 1, ROOT_1, 2, ROOT_0) is None
+    assert wm.acceptance(WARD_ID, 1, ROOT_1, 2, ROOT_2) is not None
+    _open(wm, b"\x77" * 32)
+    with pytest.raises(ValueError, match="not authorised"):
+        wm.advance(WARD_ID, 1, ROOT_1, 2, ROOT_0, loser, timestamp=1000)
 
 
 def test_a_stale_session_named_for_diagnostics_explains_the_refusal():
@@ -456,6 +508,18 @@ def test_a_stale_session_named_for_diagnostics_explains_the_refusal():
         wm.advance(
             WARD_ID, 1, ROOT_1, 2, ROOT_2, bytes(64), timestamp=1000, session=wm.session(WARD_ID)
         )
+
+
+def test_a_restored_wm_can_be_stopped_at_any_prefix():
+    """THE COST that remains: whoever holds the records decides where the replay stops. The WM
+    then attests an older genuine head as current; only devices whose stored counter is already
+    past it refuse it. Accepted gap: see "WM restore and roll-forward" in docs/ward/gaps.md."""
+    wm = _opened()
+    records = _history(wm)
+    wm.restore_backup(WARD_ID, 1, ROOT_1, 900)
+    _open(wm, b"\x77" * 32)
+    _re_sign(wm, records[0][0])
+    assert wm.head(WARD_ID)[:2] == (2, ROOT_2)  # not 4, and nothing on the WM says so
 
 
 def test_a_re_enrolled_wm_refuses_a_kept_first_write():

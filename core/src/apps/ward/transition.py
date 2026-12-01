@@ -29,6 +29,8 @@ TAG_REVERT = b"WARD REVERT v3"
 # happens before any session, so TAG_WM_INIT carries none.
 TAG_WM_HEAD = b"WARD WM COMMIT v5"
 TAG_WM_INIT = b"WARD WM INIT v4"
+# Lets a WM apply policy to demotions; the predecessor check is what stops a replay.
+TAG_WM_REVERT = b"WARD WM REVERT v5"
 # Without a WM (the MVP build): the same step signed for the HOST, so a host can refuse to store
 # a write no device of this wallet made. Its own tag, so it is never a WM authorisation.
 TAG_STEP = b"WARD STEP v2"
@@ -321,8 +323,8 @@ def wm_sig(
     tag: bytes = TAG_WM_HEAD,
     session_nonce: bytes = b"",
 ) -> bytes:
-    """Authorise a head advance to the WM (TAG_WM_HEAD), bound to `session_nonce`. Enrolment
-    (TAG_WM_INIT) and the MVP's host step (TAG_STEP) carry none."""
+    """Authorise a head advance to the WM (TAG_WM_HEAD, or TAG_WM_REVERT for a demotion), bound to
+    `session_nonce`. Enrolment (TAG_WM_INIT) and the MVP's host step (TAG_STEP) carry none."""
     from trezor.crypto.curve import ed25519
 
     if session_nonce and len(session_nonce) != 32:
@@ -339,6 +341,7 @@ async def authorise(
     from_root: bytes | None,
     to_counter: int,
     to_root: bytes | None,
+    revert: bool = False,
 ) -> "tuple[bytes, bytes]":
     """`(auth_commit, wm_sig)` for one transition: the device-facing MAC and the WM-facing
     signature over the same step, the latter bound to this session's nonce. Every minting path
@@ -346,7 +349,8 @@ async def authorise(
 
     A firmware built without a WM (the MVP) has no WM to present it to, so the second element is
     the step signed for the HOST instead: under TAG_STEP, verifiable with `ward_id` alone. It lets
-    a host refuse a write no device of this wallet made."""
+    a host refuse a write no device of this wallet made. A revert cannot be minted there (it needs
+    an attested round)."""
     from trezor import utils
 
     from . import round as sync_round
@@ -354,13 +358,13 @@ async def authorise(
 
     ward_id = await derive_ward_id()
     ops = (ward_id, from_counter, from_root, to_counter, to_root)
-    step = auth_commit(await derive_k_auth(), *ops, TAG_COMMIT)
+    step = auth_commit(await derive_k_auth(), *ops, TAG_REVERT if revert else TAG_COMMIT)
     if not utils.USE_WARD_WM:
         return step, wm_sig(await derive_k_sig(), *ops, TAG_STEP)
     advance = wm_sig(
         await derive_k_sig(),
         *ops,
-        TAG_WM_HEAD,
+        TAG_WM_REVERT if revert else TAG_WM_HEAD,
         sync_round.require_session_nonce(),
     )
     # NO LONGER CURRENT. The WM may accept this step at any moment, and the device learns of it

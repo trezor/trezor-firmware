@@ -1,5 +1,5 @@
 """Per-session sync state, kept in the session cache: the in-flight round, the online latch,
-the WM head last attested, and the live retry token.
+the WM head last attested, and the user-approved demotion.
 
 The session cache is the right lifetime for all four: none may outlive the connection that
 established it, and module globals do not survive the end of a workflow.
@@ -19,6 +19,7 @@ _NONCE_LEN = const(32)
 _ROOT_LEN = const(32)
 # Also declared in `storage/cache_codec.py` and `storage/cache_thp.py`; a mismatch is silent.
 _RECORD_LEN = const(105)
+_DEMOTION_LEN = const(77)
 
 
 def _get(key: int) -> "bytes | None":
@@ -183,6 +184,15 @@ def wm_head() -> "tuple[int, bytes, bytes, int] | None":
     return r.uint(4), bytes(r.take(_ROOT_LEN)), bytes(r.take(_NONCE_LEN)), r.uint(8)
 
 
+def end_session() -> None:
+    """End the write session: forget the WM head this session saw and the nonce it is bound to.
+
+    Nothing more can be authorised until a new sync. A REVERT does this (`rollback`), so one
+    attestation backs at most one demotion and nothing else is minted after it.
+    """
+    _set(_cc.APP_WARD_WM_HEAD, bytes(_WM_HEAD_LEN))
+
+
 def require_session_nonce() -> bytes:
     """The nonce of this session's latest WM attestation, or refuse: the WM accepts an
     authorisation only when it is bound to the nonce of the wallet's latest sync."""
@@ -192,6 +202,59 @@ def require_session_nonce() -> bytes:
     if head is None:
         raise DataError("WARD: no WM session; sync first")
     return head[2]
+
+
+# --- the authorised demotion ----------------------------------------------------------
+#
+# The exact transition the user held to confirm, plus the stored counter they confirmed it FROM:
+# the screen's discard count is relative to that head, so consent does not survive the device
+# moving on. It is the one exemption from `ingest`'s floor and `reconcile`'s one-step rule, and
+# `adopt` spends it on every adoption.
+#
+# Layout: flag(1B) || stored_counter(4B BE) || from_counter(4B BE) || from_root(32B)
+#         || to_counter(4B BE) || to_root(32B), roots in preimage form -- normalised, since
+# callers pass the empty tree as None or EMPTY_ROOT and a raw comparison would never match.
+
+
+def _demotion_record(stored_counter: int, *step: "int | bytes") -> bytes:
+    from .codec import step_bytes, u32
+
+    return b"\x01" + u32(stored_counter) + step_bytes(*step)
+
+
+def authorise_demotion(
+    stored_counter: int,
+    from_counter: int,
+    from_root: "bytes | None",
+    to_counter: int,
+    to_root: "bytes | None",
+) -> None:
+    """Record the exact transition the user approved, and the head they approved it from."""
+    _set(
+        _cc.APP_WARD_DEMOTION,
+        _demotion_record(stored_counter, from_counter, from_root, to_counter, to_root),
+    )
+
+
+def demotion_matches(
+    stored_counter: int,
+    from_counter: int,
+    from_root: "bytes | None",
+    to_counter: int,
+    to_root: "bytes | None",
+) -> bool:
+    """Is this exactly the approved demotion, from the head it was approved at?"""
+    raw = _get(_cc.APP_WARD_DEMOTION)
+    if not raw or raw[0] != 1:
+        return False
+    return raw == _demotion_record(
+        stored_counter, from_counter, from_root, to_counter, to_root
+    )
+
+
+def clear_demotion() -> None:
+    """Spend or drop the approval. A no-op when none is recorded."""
+    _set(_cc.APP_WARD_DEMOTION, bytes(_DEMOTION_LEN))
 
 
 # --- the live retry token -------------------------------------------------------------

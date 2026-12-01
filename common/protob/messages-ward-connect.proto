@@ -249,6 +249,8 @@ message WardChainRequest {
     optional uint32 to_counter = 1;
     optional bytes  to_root    = 2;  // absent means the empty tree
     reserved 3;  // was `to_head_nonce`
+    // WardRollback: attach each link's archived WM attestation (WardChainLink.acceptance).
+    optional bool   with_acceptance = 4;
 }
 
 /**
@@ -539,5 +541,63 @@ message WardReconcile {
 message WardReconcileAck {
     optional uint32 counter  = 1;
     optional bytes  new_root = 2;  // absent if the adopted tree is empty
+}
+
+/**
+ * Request: restore a proven historical state. The device verifies both the WM's live
+ * attestation and the requested target against the wallet's authenticated history.
+ * A WM that is behind this device must still be on its history. The revert advances
+ * the WM's counter by one, and the WM accepts it only from its current head.
+ * @start
+ * @next WardChainRequest
+ * @next WardRollbackAck
+ * @next Failure
+ */
+message WardRollback {
+    // Previously used for a single link into the target. The device now walks the chain.
+    reserved 1, 2, 3, 4, 5;
+
+    // Previously used for an archived target attestation.
+    reserved 6, 7, 8;
+
+    // THE WM'S OWN HEAD, attested against this round's nonce -- the step it most recently took.
+    // The demotion extends it, and it is the pair the WM checks the predecessor against.
+    //
+    // FROM THE WM'S HEAD, NOT THE DEVICE'S, which is what lets this one message cover two
+    // failures. A device only ever adopts what the WM attested, so normally the two heads are the
+    // same and this is an ordinary rollback landing at counter + 1. When the WM's register has
+    // regressed they differ, and building from the WM's is the only thing it will accept -- which
+    // is what WardRecoverCounter used to be for. That message is gone; this is it.
+    optional uint32 from_counter = 9;
+    optional bytes  from_root    = 10;  // absent means the empty tree
+    optional uint32 to_counter   = 11;
+    optional bytes  to_root      = 12;  // absent means the empty tree
+    optional bytes  wm_signature = 13;
+    optional uint64 timestamp    = 14;
+
+    reserved 16, 17;  // were the WM head nonces
+
+    // The historical state to restore. The device must prove this exact pair before
+    // displaying the confirmation. An absent root denotes the empty tree.
+    optional bytes  recovered_root = 15;
+    optional uint32 recovered_counter = 18;  // required by the device, including for genesis
+    // Archived manager receipt and wallet authorization for recovery across missing history.
+    optional WardChainLink attested_target = 19;
+}
+
+/**
+ * Response: the demoted head, and the authorisation for the demotion itself.
+ * @end
+ */
+message WardRollbackAck {
+    optional uint32 counter     = 1;  // the OLD counter plus one -- never reused
+    optional bytes  new_root    = 2;  // absent if the wallet is now empty
+    optional bytes  auth_commit = 3;  // a REVERT link, for the host to record
+    reserved 4;                       // was auth_sig; see WardLeafAck
+    // The WM-facing authorisation for the demotion, under "WARD WM REVERT v3". A revert
+    // advances the head like any write -- forward, carrying an OLDER root -- so without its
+    // own tag the WM cannot tell a demotion from an ordinary advance and cannot apply policy
+    // to one. Same preimage shape as an ordinary wm_sig; only the tag differs.
+    optional bytes  wm_sig      = 5;
 }
 

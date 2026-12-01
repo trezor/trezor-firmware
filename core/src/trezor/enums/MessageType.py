@@ -301,6 +301,8 @@ if not utils.BITCOIN_ONLY:
     WardReconcileAck = 2312
     WardVerifyChain = 2313
     WardVerifyChainAck = 2314
+    WardRollback = 2315
+    WardRollbackAck = 2316
     WardExportKeys = 2355
     WardExportKeysAck = 2356
     WardPinCachedEntry = 2319

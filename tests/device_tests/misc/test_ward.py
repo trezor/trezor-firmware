@@ -2553,6 +2553,101 @@ def test_ward_catches_up_further_than_one_ack_can_carry(session: Session):
 
 
 @pytest.mark.models("core")
+def test_ward_catches_up_across_a_revert_to_a_state_below_its_own_head(session: Session):
+    """The walk crosses a DEMOTION, and the state it restores is one from below this device.
+
+    Another device rolled the wallet back while this one was away. The counter still moved
+    forward -- `rollback` emits (c, head) -> (c+1, an older root) -- so the history is walkable
+    and the backward chain reaches this device's head exactly as it would across ordinary writes.
+    What comes out the far end is a HIGHER counter carrying an OLDER tree: the adopted root here
+    is the one the wallet had before this device's own last write.
+
+    That combination is what makes a revert different from everything else the walk can cross. An
+    ordinary catch-up only ever adds; this one takes away, and what it takes away is a change this
+    device already saw as committed.
+
+    SO THE DEVICE SAYS SO, AND ONLY SAYS SO. `_warn_reached_by_revert` shows a warning after the
+    adoption. Not a confirmation: the demotion already happened, a holder of this wallet's K_auth
+    issued it behind a hold-to-confirm screen, and the WM accepted it. This device is catching up
+    to what the wallet already is, and refusing would not undo anything -- it would only leave the
+    device unable to sync. A prompt answerable one way is an obstacle, not consent.
+
+    DELIBERATELY NOT DONE: re-queuing the discarded changes. A rollback is a deliberate act, and
+    republishing what it discarded is this device overruling another's decision -- with two
+    devices it does not even terminate, since A reverts, B republishes and A reverts again.
+
+    A COUNT IS THE WHOLE ANSWER, decided rather than settled for. Naming the discarded entries
+    would need the counter the restored root originally belonged to, which is not on
+    `WardChainLink` and could only be put there inside `auth_commit`'s preimage -- anything
+    outside the MAC is forgeable. What a user acts on is that the wallet went backwards and by how
+    many steps; the entries themselves are what the next read shows against the restored tree.
+    """
+    store = WardTrie()
+    k1 = _seed(session, store, b"a", b"one")
+    _seed(session, store, b"b", b"two")
+    here_counter, here_root = store.counter, store.root()
+
+    # The state the wallet held BEFORE this device's last write -- a1 alone. This is what the
+    # demotion restores, and it sits below `here_counter`.
+    restored = _subset(store, [k1])
+    assert restored.root() != here_root
+
+    # elsewhere: one ordinary write, then a demotion back past both of them
+    mid = _subset(store, [])
+    links = [
+        _link(here_counter, here_root, here_counter + 1, mid.root()),
+        _revert_link(
+            here_counter + 1, mid.root(), here_counter + 2, restored.root()
+        ),
+    ]
+    target = here_counter + 2
+
+    wm = _wm_for(store)
+    ack = ward.sync(session)
+    root = restored.root()
+    sig = wm.sign(ack.ward_id, ack.nonce, *_step_into(store, target, root, links), target, root, _T0 + target)
+    ward.ingest_attestation(session, *_step_into(store, target, root, links), target, root, sig, _T0 + target)
+
+    # ONE REQUEST: the host serves both predecessors in a single ack, since `_serves` walks the
+    # chain it was given. Then the WARNING, then the ack.
+    rec = _Recorded()
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            [
+                m.WardChainRequest,
+                m.ButtonRequest(name="ward_chain_revert"),
+                m.WardVerifyChainAck,
+            ]
+        )
+        ctx.set_input_flow(
+            InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
+        )
+        res = ward.verify_chain(session, _serves(links))
+
+    # THE SCREEN IS THE POINT. Adoption already happened and cannot be refused -- declining would
+    # not undo the demotion, only leave this device unable to sync -- so this is told, not asked.
+    # What must not happen is silence: a change the user approved is gone.
+    assert "discarded" in rec.text
+    assert "1 change" in rec.text
+    # ...and the same count goes back to the host, for a UI that wants to say it too
+    assert res.reverts_crossed == 1
+
+    # A HIGHER COUNTER CARRYING AN OLDER TREE. Both halves matter: the counter must advance or the
+    # device would be going backwards, and the root must be the old one or nothing was restored.
+    assert res.counter == target
+    assert res.new_root == restored.root()
+    assert res.new_root != here_root
+
+    # the restored tree is what reads verify against now, and the entry that survived the
+    # demotion still opens
+    restored.counter = target
+    _res, rec = _read(
+        session, restored, lambda p: ward.get_entry(session, _APP, b"a", p)
+    )
+    assert "one" in rec.text
+
+
+@pytest.mark.models("core")
 def test_ward_verify_chain_brings_a_fresh_session_online(session: Session):
     """Adopting through the chain latches the session online, exactly as reconcile does.
 
@@ -3014,6 +3109,23 @@ def test_ward_scenario_fast_forward_one_step_needs_no_confirmation(session: Sess
         world.reconcile()
 
     assert ward.sync(session).counter == head[0]
+
+
+@pytest.mark.models("core")
+def test_ward_scenario_wm_behind_to_an_older_tree_discards_its_entries(session: Session):
+    """The same recovery onto an OLDER tree: the entries it lacks are gone, as the screen warned."""
+    world, base, _own = _behind_device(session)
+
+    older = world.tree_of(b"a")
+    ack, rec = world.rollback((base[0], older))
+    assert "2changes" in rec.squashed
+
+    world.adopt_demotion(ack)
+    rewound = _subset(world.store, [world.key(b"a")])
+    rewound.counter = ack.counter
+    assert rewound.root() == older
+    _res, read = _read(session, rewound, lambda p: ward.get_entry(session, _APP, b"c", p))
+    assert "entry not found" in read.title
 
 
 # --- batch links: variable-length steps, and why every walk must land EXACTLY ----------------
@@ -3635,6 +3747,202 @@ def _adopt_demotion(session: Session, wm: MockWM, store: WardTrie, ack, link):
     fc, fr, tc, tr, ts, sig = wm.open_session(_WARD_ID, sync.nonce, sync.session_proof)
     ward.ingest_attestation(session, fc, fr, tc, tr, sig, ts)
     ward.reconcile(session, link)
+
+
+@pytest.mark.models("core")
+def test_ward_rollback_undoes_the_last_write(session: Session):
+    """The wallet returns to the state before its most recent change.
+
+    THE COUNTER STILL GOES FORWARD. Reusing it would let the undone write replay, since its own
+    authorisation names that counter -- and it is also what lets the WM accept the demotion as an
+    ordinary advance, needing no special handling.
+    """
+    store = WardTrie()
+    key_a = _seed(session, store, b"a", b"one")
+    before_root = store.root()
+    _seed(session, store, b"b", b"two")
+
+    wm = _wm_for(store)
+    _attest(session, wm, store)
+    ack, rec = _rollback(session, wm, store, before_root, recovered_counter=1)
+
+    assert ack.counter == store.counter + 1  # forward, though the head moves back
+    assert ack.new_root == before_root
+    assert "revert" in rec.title.lower()
+    assert "restore state from" in rec.text.lower()
+    assert "#1" in rec.squashed
+    assert "1change" in rec.squashed
+
+    from_counter, from_root = store.counter, store.root()
+    link = _publish_demotion(wm, store, ack, from_counter, from_root)
+    _adopt_demotion(session, wm, store, ack, link)
+
+    rewound = _subset(store, [key_a])
+    rewound.counter = ack.counter
+    assert rewound.root() == before_root
+    _res, rec = _read(
+        session, rewound, lambda p: ward.get_entry(session, _APP, b"b", p)
+    )
+    assert "entry not found" in rec.title
+
+
+@pytest.mark.models("core")
+@pytest.mark.parametrize("writer_was_local", [True, False])
+def test_ward_revert_to_attested_target_with_missing_history(session: Session, writer_was_local):
+    store = WardTrie()
+    _seed(session, store, b"a", b"one")
+    target = store.root()
+    wm = _wm_for(store)
+    fc, fr, tc, tr, mac = _link_into(store, 1)[:5]
+    receipt = wm.acceptance(_WARD_ID, fc, fr, tc, tr)
+    assert receipt is not None
+    evidence = m.WardChainLink(
+        from_counter=fc,
+        from_root=fr,
+        to_counter=tc,
+        to_root=tr,
+        auth_commit=mac,
+        acceptance=receipt,
+    )
+    if writer_was_local:
+        _seed(session, store, b"b", b"two")
+        _seed(session, store, b"c", b"three")
+        live_root = store.root()
+    else:
+        # Another writer moved the manager. This Trezor still holds the target at #1.
+        live_root = bytes([3]) * 32
+        wm.force_head(_WARD_ID, 3, live_root, _T0, 2, bytes([2]) * 32)
+
+    def missing(*_):
+        raise AssertionError("the records above the recovery target are missing")
+
+    evidence.auth_commit = bytes(32)
+    with pytest.raises(exceptions.TrezorFailure, match="not authorised"):
+        _rollback(
+            session,
+            wm,
+            store,
+            target,
+            recovered_counter=1,
+            attested_target=evidence,
+            link_source=missing,
+        )
+    evidence.auth_commit = mac
+    ack, rec = _rollback(
+        session,
+        wm,
+        store,
+        target,
+        recovered_counter=1,
+        attested_target=evidence,
+        link_source=missing,
+    )
+    assert "UTC" in rec.text
+    assert ack.new_root == target
+    assert ack.counter == 4
+    link = _publish_demotion(wm, store, ack, 3, live_root)
+    _adopt_demotion(session, wm, store, ack, link)
+
+
+@pytest.mark.models("core")
+def test_ward_rollback_requires_the_root_at_the_requested_counter(session: Session):
+    """Each historical root is tied to its counter before the confirmation."""
+    world = _World(session)
+    world.write(b"a", b"one")
+    first = world.head
+    world.write(b"b", b"two")
+    second = world.head
+    world.write(b"c", b"three")
+
+    with pytest.raises(exceptions.TrezorFailure, match="target does not match"):
+        world.rollback((first[0], second[1]))
+    assert ward.sync(session).counter == world.head[0]
+
+
+@pytest.mark.models("core")
+def test_ward_rollback_needs_wm_acceptance_for_older_links(session: Session):
+    store = WardTrie()
+    _seed(session, store, b"a", b"one")
+    _seed(session, store, b"b", b"two")
+    wm = _wm_for(store)
+
+    with pytest.raises(exceptions.TrezorFailure, match="missing or invalid WM acceptance"):
+        _rollback(session, wm, store, None, recovered_counter=0, include_archive=False)
+
+    ack, _ = _rollback(session, wm, store, None, recovered_counter=0)
+    assert ack.counter == store.counter + 1
+    assert ack.new_root is None
+
+
+@pytest.mark.models("core")
+def test_ward_rollback_count_comes_from_the_attested_counter(session: Session):
+    """The number on the screen is authenticated, which is what makes it worth showing.
+
+    A host that wants a deep demotion approved would like the screen to read "1 change" rather
+    than "3 changes", since the count is the only thing separating an honest recovery from a
+    rewind. The displayed distance is from the device's own head to the exact verified target.
+    """
+    store = WardTrie()
+    key_a = _seed(session, store, b"a", b"one")
+    _seed(session, store, b"b", b"two")
+    _seed(session, store, b"c", b"three")
+    _seed(session, store, b"d", b"four")
+    assert store.counter == 4
+
+    wm = _wm_for(store)
+    _attest(session, wm, store)
+
+    # Recovery restores state #1 and publishes at #2. Three changes followed the target.
+    at_one = _link_into(store, 1)
+    _ack, rec = _rollback(
+        session, wm, store, _subset(store, [key_a]).root(),
+        recovered_counter=1, wm_counter=at_one[2], wm_root=at_one[3],
+    )
+
+    assert "#4" in rec.squashed  # where it is
+    assert "#2" in rec.squashed  # where it is going
+    assert "3changes" in rec.squashed  # and the distance, from authenticated numbers
+
+
+@pytest.mark.models("core")
+def test_ward_rollback_still_requires_a_genuine_attestation(session: Session):
+    """Consent does not replace verification.
+
+    The user's approval covers "go back to this state", not "trust whoever said so": the WM's
+    signature over its own head is checked against this round's nonce exactly as on the ordinary
+    path, and it fails before any screen -- so no input flow here.
+    """
+    store = WardTrie()
+    _seed(session, store, b"a", b"one")
+    wm = _wm_for(store)
+    _attest(session, wm, store)
+    root = store.root()
+
+    impostor = MockWM(seed=b"NOT THE WARD MANAGER DEBUG KEY!!")
+    ack = ward.sync(session)
+    step = _step_into(store, store.counter, root)
+    sig = impostor.sign(
+        ack.ward_id,
+        ack.nonce,
+        *step,
+        store.counter,
+        root,
+        store.timestamp,
+    )
+    with pytest.raises(
+        exceptions.TrezorFailure, match="attestation verification failed"
+    ):
+        ward.rollback(
+            session,
+            *step,
+            store.counter,
+            root,
+            sig,
+            recovered_counter=0,
+            link_source=store.links_ending_at,
+            recovered_root=root,
+            timestamp=store.timestamp,
+        )
 
 
 def _branch_sibling_case(session: Session):
