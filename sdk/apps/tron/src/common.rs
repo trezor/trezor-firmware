@@ -1,7 +1,4 @@
-use crate::{
-    alloc_types::{String, Vec},
-    paths::Bip32Path,
-};
+use crate::{alloc_types::String, paths::Bip32Path};
 use trezor_app_sdk::crypto::{self, CanonicalSig, HasherExt as _, HashingAlgorithm};
 use trezor_app_sdk::{Error, Result, ResultExt};
 
@@ -9,16 +6,10 @@ pub const COIN: &str = "Tron";
 pub const CURVE: &str = "secp256k1";
 pub const SLIP44_ID: u32 = 195;
 
-/// The public key at `address_n` on Tron's curve: compressed, or uncompressed
-/// as Tron's addresses hash it.
-pub(crate) fn get_public_key(address_n: &[u32], compressed: bool) -> Result<Vec<u8>> {
+/// The uncompressed public key at `address_n` on Tron's curve.
+pub(crate) fn get_uncompressed_public_key(address_n: &[u32]) -> Result<[u8; 65]> {
     let node = crypto::get_public_node(crypto::Curve::Secp256k1, address_n)?;
-    if compressed {
-        return Ok(node.public_key.to_vec());
-    }
-    let uncompressed =
-        crypto::ecdsa_uncompress_pubkey(crypto::EcdsaCurve::Secp256k1, &node.public_key)?;
-    Ok(uncompressed.to_vec())
+    crypto::ecdsa_uncompress_pubkey(crypto::EcdsaCurve::Secp256k1, &node.public_key)
 }
 
 /// [`crypto::ecdsa_sign_digest`] on Tron's curve.
@@ -38,7 +29,7 @@ pub(crate) fn ecdsa_sign_digest(
 }
 
 pub(crate) fn get_pubkey_hash(dp: &Bip32Path) -> Result<[u8; 20]> {
-    let public_key = get_public_key(dp.as_slice(), false).c()?;
+    let public_key = get_uncompressed_public_key(dp.as_slice()).c()?;
 
     let mut hasher = crypto::get_hasher(HashingAlgorithm::Keccak256);
     hasher.update(&public_key[1..]);
