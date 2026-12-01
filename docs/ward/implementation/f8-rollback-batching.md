@@ -23,21 +23,15 @@ monotonic reverts to historical roots, branch rejoins, and WARD Manager (WM) rol
 
 ## F8.1 Implement persistent pending edit management
 
-Keep queued changes on the device, apart from the head, until a verified adoption shows they landed
-or the user discards them
-([keeping a contact while offline](../user_story.md#keeping-a-contact-while-offline)).
+Delegate physical slot storage, `v1`/`v2` record encoding, and claim-journal persistence to
+[F6.1–F6.3](f6-offline-queue.md):
 
-- One record per entry of the active wallet: a queued change or a pinned copy, plus an "offered"
-  flag once its authorization went to a host. A queued change holds entry identity, new value and
-  base counter; it needs no proof. A compact form keeps only a keyed hash of the identity and is
-  published only when the host names the entry.
-- A claim journal holds one claim per offer: record slot, claimed counter, released wallet tag and
-  record generation.
-- Fixed capacity, never evicting; a full store or journal refuses the write or offer. Only
-  settlement clears "queued", only a confirmed erase removes a record, and an unreadable record is
-  never treated as absent.
-- A change restored from a [backup](../user_story.md#backing-up-local-work) has no base, so any
-  differing published value is a conflict.
+- Maintain at most one active record (`pinned_copy`, `queued_change`, or `queued_tombstone`) per
+  entry of the unlocked wallet, tracking `base_counter: u32be`, `has_verified_base: bool`,
+  `generation: u32`, and `offered: bool`.
+- Set `has_verified_base = true` only when queued directly from a verified current-head proof or
+  `pinned_copy`; blind offline edits, backup restores (`F6.5`), and historical restores (`F2.6`)
+  set `has_verified_base = false` so any differing online state raises conflict UI.
 
 ## F8.2 Prepare and validate batch transitions
 

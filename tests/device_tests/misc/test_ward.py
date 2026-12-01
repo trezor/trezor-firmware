@@ -4119,6 +4119,35 @@ def test_ward_a_queued_write_outlives_the_session_that_made_it(session: Session)
     assert "survives" in rec.squashed
 
 
+@pytest.mark.models("core")
+def test_ward_flush_publishes_the_queued_change_sealed(session: Session):
+    """Sealing happens on the way OUT, which is the whole reason records sit in flash in the
+    clear: `storage.c` covers them until they leave the device, and not after.
+
+    The change is also RE-DERIVED here. It was formed with no root to derive against, so the
+    flush pulls the path's present leaf, proves it, and only then computes a new root.
+    """
+    store = WardTrie()
+
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"published_value")
+
+    _go_online(session, store)
+
+    res = ward.flush_queue(session, ward.store_provider(store))
+    # A published queued change is an ordinary leaf, reported by the one ack type that also
+    # carries `remaining` -- which a direct write has nothing to count and therefore never has.
+    assert isinstance(res.response, m.WardFlushQueueAck)
+    assert res.counter is not None
+    assert res.auth_commit is not None
+    assert res.remaining == 0
+
+    # the content really is sealed, and opens to what was queued
+    value = _opened(res)[2]
+    assert value == b"published_value"
+
+
 # --- conflicts between changes queued offline ---------------------------------------
 
 
@@ -4164,6 +4193,123 @@ def _flush_conflict(
         ctx.set_input_flow(_resolving(session, rec, keep_new, keep_original))
         res = ward.flush_queue(session, ward.store_provider(store))
     return res, rec
+
+
+@pytest.mark.models("core")
+def test_ward_flush_needs_a_synced_session(session: Session):
+    """With no trusted root there is nothing to derive against and nothing to prove the
+    pulled leaf with. Refusing is the honest answer."""
+    with pytest.raises(exceptions.TrezorFailure, match="sync"):
+        ward.flush_queue(session, lambda _k: ward.Answer())
+
+
+@pytest.mark.models("core")
+def test_ward_a_change_stays_queued_until_the_wm_confirms_it(session: Session):
+    """Handing the leaf to the host is not the change taking effect.
+
+    A host that never publishes leaves the change queued and re-sendable -- fail-closed and
+    recoverable, rather than a silent loss. This is the same boundary an online write commits
+    at, and the reason `reconcile` is where the flag comes off.
+    """
+    store = WardTrie()
+
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"unconfirmed")
+
+    _go_online(session, store)
+    ward.flush_queue(session, ward.store_provider(store))
+    # The host neither stores the leaf nor publishes the counter -- the response was lost, as
+    # far as it is concerned. The next round therefore attests the OLD head, and the device
+    # must conclude its change did not land rather than that it did.
+    _confirm(session, store)
+
+    rec = _offline_read(session.test_ctx.get_session(), b"addr1")
+    assert "queued change" in rec.title
+    assert rec.ack.pending is True
+    assert "unconfirmed" in rec.squashed
+
+
+@pytest.mark.models("core")
+def test_ward_an_offered_change_settles_in_a_later_session(session: Session):
+    """The claim that settles a flush outlives the session that filed it.
+
+    A flush marks the record OFFERED and files a claim saying which change was handed over and
+    at which counter; the adoption that follows settles the two against each other. That claim
+    used to live in the SESSION CACHE, so it was lost on exactly the events recovery depends
+    on -- the channel closing, the cache being evicted, the device losing power. A record left
+    PENDING|OFFERED with no claim is then stranded: both `next_unsent` and `count_unsent` skip
+    an offered record, so `remaining` reports zero, the host's flush loop exits, and nothing
+    ever offers it again. Stored, never sent, and invisible as a problem.
+
+    So the flush and the adoption are deliberately put in DIFFERENT sessions here. Every other
+    flush test reconciles in the same one, which is why none of them noticed.
+    """
+    store = WardTrie()
+
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"landed_later")
+
+    _go_online(session, store)
+    res = ward.flush_queue(session, ward.store_provider(store))
+    ward.apply(store, res)
+    _publish(_wm_for(store), res, store)
+
+    # A NEW SESSION adopts the head the change is in. It shares the device's flash and nothing
+    # of the session that offered the change.
+    later = session.test_ctx.get_session()
+    _confirm(later, store)
+
+    rec = _offline_read(session.test_ctx.get_session(), b"addr1")
+    assert "offline copy" in rec.title
+    assert rec.ack.pending is None or rec.ack.pending is False
+    assert "landed_later" in rec.squashed
+
+
+@pytest.mark.models("core")
+@pytest.mark.setup_client(passphrase=True)
+def test_ward_one_wallet_does_not_settle_anothers_queued_change(
+    test_ctx: TrezorTestContext,
+):
+    """Reconciling one hidden wallet must not touch another wallet's queued records.
+
+    THIS GUARDS AN INVARIANT THE CLAIM JOURNAL PUTS AT RISK RATHER THAN A BUG IT FIXED. While
+    claims lived in the session cache, isolation came for free: each passphrase opens its own
+    session, so one wallet's reconcile simply could not see another's claims. The journal is
+    flash and therefore GLOBAL, so the same isolation now has to be stated -- every claim
+    carries the full 16-byte wallet_id and `reconcile_pending` filters on it.
+
+    Two wallets share one record pool and one counter space, so without that filter a wallet
+    that had advanced further would settle the other's offered change: PENDING cleared on a
+    record whose change that wallet never published, whose value then survives as a supposed
+    "offline copy" of something never written. Beta's counter is pushed past alpha's precisely
+    so a counter comparison alone would say "landed".
+    """
+    alpha = test_ctx.get_session(passphrase="alpha")
+    beta = test_ctx.get_session(passphrase="beta")
+
+    store_a, store_b = WardTrie(), WardTrie()
+
+    # Alpha offers a change and never learns whether it landed.
+    with test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(alpha).get())
+        ward.queue_set_entry(alpha, _APP, b"addr1", b"alphas_change")
+    _go_online(alpha, store_a)
+    ward.flush_queue(alpha, ward.store_provider(store_a))
+
+    # Beta then advances its OWN head well past alpha's counter.
+    for i in range(3):
+        _seed(beta, store_b, b"b%d" % i, b"beta_value")
+    assert store_b.counter > store_a.counter
+
+    # Beta's adoption must leave alpha's record exactly as it was.
+    _confirm(beta, store_b)
+
+    rec = _offline_read(test_ctx.get_session(passphrase="alpha"), b"addr1")
+    assert "queued change" in rec.title
+    assert rec.ack.pending is True
+    assert "alphas_change" in rec.squashed
 
 
 @pytest.mark.models("core")
@@ -4766,6 +4912,35 @@ def test_ward_a_compact_record_is_published_when_it_is_named(session: Session):
 
 
 @pytest.mark.models("core")
+def test_ward_naming_an_entry_publishes_that_one_not_the_first(session: Session):
+    """The named flush is not only for compact records: it picks the entry, whatever form it is in.
+
+    Worth pinning because the unnamed path publishes in slot order, and a host with several queued
+    changes and one backup in hand needs to be able to say which.
+    """
+    store = WardTrie()
+
+    for ident, value in ((b"addr1", b"first"), (b"addr2", b"second")):
+        with session.test_ctx as ctx:
+            ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+            ward.queue_set_entry(session, _APP, ident, value)
+
+    _go_online(session, store)
+
+    res = ward.flush_queue(
+        session, ward.store_provider(store), app_id=_APP, identifier=b"addr2"
+    )
+    assert res.entry_key == expected_entry_key(_K_PATH, _APP, b"addr2")
+    # the other one is still waiting, and is what an unnamed flush takes
+    assert res.remaining == 1
+    ward.apply(store, res)
+    _confirm(session, store)
+    res = ward.flush_queue(session, ward.store_provider(store))
+    assert res.entry_key == expected_entry_key(_K_PATH, _APP, b"addr1")
+    assert res.remaining == 0
+
+
+@pytest.mark.models("core")
 def test_ward_both_record_forms_share_one_store(session: Session):
     """A full and a compact record of different entries, side by side.
 
@@ -4844,6 +5019,40 @@ def test_ward_rewriting_an_entry_compactly_replaces_it(session: Session):
         _offline_read(session.test_ctx.get_session(), b"addr1").ack.value
         == b"full_again"
     )
+
+
+@pytest.mark.models("core")
+def test_ward_a_named_flush_may_hand_over_the_same_change_twice(session: Session):
+    """A change handed over that never landed is handed over again after the next sync.
+
+    Signing a change ends the session's freshness, so every further flush starts with a sync. That
+    sync finds the change not landed and offers it again, so a named flush gets it again, and so does
+    the unnamed loop. Refusing to re-offer would strand it; a re-send costs a round trip.
+    """
+    store = WardTrie()
+
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"offered_twice")
+
+    _go_online(session, store)
+
+    first = ward.flush_queue(
+        session, ward.store_provider(store), app_id=_APP, identifier=b"addr1"
+    )
+    _go_online(session, store)  # it never landed
+    again = ward.flush_queue(
+        session, ward.store_provider(store), app_id=_APP, identifier=b"addr1"
+    )
+
+    assert first.entry_key == again.entry_key
+    value = _opened(again)[2]
+    assert value == b"offered_twice"
+
+    # ...and the unnamed loop offers it again too
+    _go_online(session, store)
+    unnamed = ward.flush_queue(session, ward.store_provider(store))
+    assert unnamed.entry_key == first.entry_key and unnamed.remaining == 0
 
 
 # --- a WM register that goes back ------------------------------------------------------------
