@@ -1,4 +1,5 @@
 This commit does nothing with memory.
+Neither does this commit.
 
 # Trezor Firmware
 
