@@ -32,14 +32,32 @@ head; only a wallet device holding the seed can authorize a valid transition.
 
 ## F5.1 Implement authenticated transition records
 
-A transition covers the wallet's public identifier, the from and to (counter, root), and a commit
-or revert kind; the empty tree uses its fixed constant. The device produces over the same bytes a
-**wallet authentication tag** (HMAC-SHA256, device-only key, the sole authority on state) and a
-**publication signature** (Ed25519, bound to the current WM write session; in the MVP wardd checks
-it) ([sessions](../ward_transitions.md#sessions)). Verifiers try both kinds in constant time.
+Define the canonical fixed-width transition preimage and dual authenticators
+([sessions](../ward_transitions.md#sessions)):
 
-Signing does not adopt: the device stays at the old head and clears freshness. Authorizing a revert
-ends the write session; a new sync is required before anything else is authorized.
+- **Canonical transition payload (`T_body`, 105 bytes):**
+  `kind: u8 || ward_id: [u8; 32] || from_counter: u32be || from_root: [u8; 32] || to_counter: u32be || to_root: [u8; 32]`
+  where `kind` is `0x01` (`commit`) or `0x02` (`revert`), and empty trees use the fixed constant
+  `SHA-256(0x02)`.
+- **Dual authenticators (minted atomically when authorizing a step):**
+  1. **Wallet authentication tag (`HMAC-SHA256`):** Computed under the seed-derived, device-only
+     key `K_auth` over `"WARD TRANSITION TAG v1" || T_body`. Session-independent so every device of
+     the wallet can verify historical chains without knowing ephemeral WM session nonces.
+  2. **Publication signature (`Ed25519`):** Computed under the wallet signing key (`ward_id`) over
+     `"WARD WM STEP v1" || T_body || session_nonce`, binding the step to the active WM write session
+     (`F6.3`). *(In manager-free MVP builds without a WM session, sign under a distinct domain tag
+     `"WARD MVP STEP v1" || T_body` verified locally by `wardd`.)*
+- **Step-size, overflow, & constant-time verification:**
+  - Reject any transition where `to_counter <= from_counter` (preventing `u32` wraparound).
+  - Compute candidate `commit` and `revert` HMAC digests using constant-time comparison
+    (`ct_memcmp`).
+  - Accept a `commit` tag iff $1 \le \text{to\_counter} - \text{from\_counter} \le 8$.
+  - Accept a `revert` tag iff **`to_counter - from_counter == 1`** (rejecting any MVP `revert` tag
+    with $\Delta \ne 1$).
+- **Signing side effects:** Minting authenticators never advances `stored_head` and immediately
+  clears session freshness (`SYNCED_FRESH -> POST_SIGN_STALE`). Authorizing a `revert` persists its
+  `pending_revert_tag` in the wallet head slot (`F6.1`), closes the sync round, and terminates the
+  write session (`-> UNSYNCED`), requiring a fresh sync before any subsequent authorization.
 
 ## F5.2 Implement complete chain verification and adoption
 
