@@ -151,10 +151,6 @@ def delete_entry(
 LinkSource = Callable[[int, Optional[bytes], int], list]
 
 
-# Links with WM attestations are ~250 bytes each; 16 keep a page well inside the 8704-byte buffer.
-_ACCEPTANCE_PAGE = 16
-
-
 # --- the offline queue: the device's own store; no pulls, own ack types ---------------------
 
 
@@ -223,6 +219,38 @@ def queue_get_entry(
     """Export a queued change or pinned copy for backup; keep the whole ack. A record the device
     cannot read fails rather than reading as missing."""
     return _keyed_call(session, messages.WardQueueGetEntry, app_id, identifier, messages.WardQueueGetAck)
+
+
+def sync(session: "Session", wm_challenge: bytes | None = None) -> messages.WardSyncAck:
+    """Open a sync round: the device mints the nonce the WM signs. The ack's `counter` also tells a
+    caller that lost a write's response whether it landed."""
+    return session.call(
+        messages.WardSync(wm_challenge=wm_challenge), expect=messages.WardSyncAck
+    )
+
+
+def _fields(params: dict) -> dict:
+    """A wrapper's own parameters, minus the session, as message fields of the same names."""
+    return {k: v for k, v in params.items() if k != "session"}
+
+
+def ingest_attestation(
+    session: "Session",
+    from_counter: int,
+    from_root: Optional[bytes],
+    to_counter: int,
+    to_root: Optional[bytes],
+    wm_signature: bytes,
+    timestamp: int = 0,
+) -> messages.WardIngestAttestationAck:
+    """Deliver the WM's signed transition into its head for the open round. Genesis is
+    `(0, empty) -> (0, empty)`."""
+    msg = messages.WardIngestAttestation(**_fields(locals()))
+    return session.call(msg, expect=messages.WardIngestAttestationAck)
+
+
+# Links with WM attestations are ~250 bytes each; 16 keep a page well inside the 8704-byte buffer.
+_ACCEPTANCE_PAGE = 16
 
 
 def _chain_walk(

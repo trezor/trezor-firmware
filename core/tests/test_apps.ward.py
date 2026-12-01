@@ -52,8 +52,9 @@ def verify_wm_sig(ward_id, fc, fr, tc, tr, sig, tag=TR.TAG_WM_HEAD, session_nonc
         return False
 
 
-    def open(self, app=None):
-        return await_result(open_ward(WardApp.BITCOIN if app is None else app))
+def verify_head_init_sig(ward_id, counter, root, sig):
+    """What the WM checks before adopting a wallet it has never seen."""
+    return verify_wm_sig(ward_id, counter, root, counter, root, sig, TR.TAG_WM_INIT)
 
 
 # Seed used by the reference implementation's own vectors, so the constants below are
@@ -870,10 +871,256 @@ class TestWardComputeNewRoot(unittest.TestCase):
         self.assertEqual(root_for_write(EMPTY_ROOT), EMPTY_ROOT)
 
 
+class TestWardAttestation(unittest.TestCase):
+    """The WM's freshness signature over (counter, root).
 
+    IT SIGNS THE ROOT ITSELF. There used to be a keyed indirection -- `root_mac` under K_mac --
+    which bounded the WM to REPLAYING a pair this wallet genuinely reached. It is gone, so a
+    malicious WM can now name a root the wallet never held, and nothing in this class refuses
+    that: `TestWardCas` does, by folding an `auth_commit` the WM cannot mint.
 
+    What these tests still pin is the nonce binding, the signer, and the line between the live
+    and archived verification paths -- which is the whole of what an attestation is now for.
+    """
 
+    # The well-known debug WM seed. Its public key is compiled into attest.py.
+    WM_SEED = b"AUTHDB QM DEBUG KEY SEED v1 ...."
+    WARD_ID = bytes(range(32))
+    NONCE = bytes(range(32, 64))
+    ROOT = bytes([7]) * 32
+    # The head this step advanced FROM. The attestation names a transition, so every preimage
+    # below has two ends; this is the one that is not under test.
+    PREV = bytes([6]) * 32
+    # A wall-clock second that is not a round number and not zero: a layout bug that
+    # dropped the field or wrote it at the wrong width would still pass against 0.
+    TIME = 0x0102030405060708
 
+    def _sign(self, message, seed=None):
+        from trezor.crypto.curve import ed25519
+
+        return ed25519.sign(seed or self.WM_SEED, message)
+
+    # THERE IS ONE VERIFICATION PATH NOW. `verify_archived_attestation` took the nonce as DATA
+    # and answered "was this EVER a head", for a chain walk anchored on an archive and for
+    # `rollback` proving its target was once authoritative. Both are gone, so the tests that
+    # pinned the line between the two questions have nothing left to separate -- what remains is
+    # that a signature bound to one round's nonce does not verify against another's, which
+    # `test_every_signed_field_is_bound` already covers.
+
+    def test_an_archived_attestation_cannot_be_re_dated(self):
+        """WHY THE COUNTER SITS BESIDE THE ROOT, stated as the attack it prevents.
+
+        Roots are content-addressed and REPEAT whenever content repeats -- change a label and
+        change it back and the root returns. If a signature committed only to the root, a host
+        holding an old attestation could present it for today's identical shape and the device
+        would take a year-old tree as current: a silent rollback that reads as forward progress.
+
+        Both are in the one signed preimage, so an archived attestation names one MOMENT rather
+        than one shape.
+        """
+        at_41 = A.attestation_preimage(self.WARD_ID, self.NONCE, 40, self.PREV, 41, self.ROOT, self.TIME)
+        at_99 = A.attestation_preimage(self.WARD_ID, self.NONCE, 98, self.PREV, 99, self.ROOT, self.TIME)
+        self.assertNotEqual(at_41, at_99)
+
+    def test_debug_key_matches_its_seed(self):
+        """The compiled debug pubkey really is this seed's, or every test below is vacuous."""
+        from trezor.crypto.curve import ed25519
+
+        self.assertEqual(ed25519.publickey(self.WM_SEED), A._WM_PUBKEY_DEBUG)
+
+    def test_production_key_is_unprovisioned(self):
+        """Shipping with a placeholder is correct: a device that accepted a WM key from
+        whoever offered one would be checking freshness against an adversary's clock."""
+        self.assertEqual(A._WM_PUBKEY, bytes(32))
+
+    def test_the_empty_tree_is_attestable_too(self):
+        """An absent root encodes as EMPTY_ROOT rather than being skipped, so "empty" is still
+        a state the WM can attest at a given counter -- otherwise it could not name one at all,
+        and a wallet with nothing in it could never be synced."""
+        empty5 = A.attestation_preimage(self.WARD_ID, self.NONCE, 4, self.PREV, 5, None, self.TIME)
+        self.assertEqual(
+            empty5,
+            A.attestation_preimage(
+                self.WARD_ID,
+                self.NONCE,
+                4,
+                self.PREV,
+                5,
+                A.EMPTY_ROOT,
+                self.TIME,
+            ),
+        )
+        self.assertNotEqual(
+            empty5,
+            A.attestation_preimage(
+                self.WARD_ID,
+                self.NONCE,
+                5,
+                self.PREV,
+                6,
+                None,
+                self.TIME,
+            ),
+        )
+        self.assertNotEqual(
+            empty5,
+            A.attestation_preimage(
+                self.WARD_ID,
+                self.NONCE,
+                4,
+                self.PREV,
+                5,
+                self.ROOT,
+                self.TIME,
+            ),
+        )
+
+    def test_attestation_preimage_layout(self):
+        """Both ends, in order, at fixed width -- and the version byte that says so."""
+        mac = self.ROOT
+        self.assertEqual(
+            A.attestation_preimage(
+                self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME
+            ),
+            b"WARD ATTEST v1"
+            + bytes([7])
+            + self.NONCE
+            + self.WARD_ID
+            + (4).to_bytes(4, "big")
+            + self.PREV
+            + (5).to_bytes(4, "big")
+            + mac
+            + self.TIME.to_bytes(8, "big"),
+        )
+
+    def test_the_predecessor_is_bound_too(self):
+        """The whole point of naming a step rather than a head: an attestation for the same
+        destination but a different origin is a different statement, so a host cannot pair one
+        with a link that merely ends in the right place."""
+        self.assertNotEqual(
+            A.attestation_preimage(
+                self.WARD_ID, self.NONCE, 4, self.PREV, 5, self.ROOT, self.TIME
+            ),
+            A.attestation_preimage(
+                self.WARD_ID, self.NONCE, 4, bytes([9]) * 32, 5, self.ROOT, self.TIME
+            ),
+        )
+
+    def test_genesis_attests_itself(self):
+        """Counter 0 has no predecessor, so the step is `(0, empty) -> (0, empty)`. It cannot be
+        confused with a real transition: every one of those advances the counter by exactly one,
+        so no genuine step has from == to."""
+        self.assertEqual(
+            A.attestation_preimage(
+                self.WARD_ID,
+                self.NONCE,
+                0,
+                None,
+                0,
+                None,
+                self.TIME,
+            ),
+            A.attestation_preimage(
+                self.WARD_ID,
+                self.NONCE,
+                0,
+                A.EMPTY_ROOT,
+                0,
+                A.EMPTY_ROOT,
+                self.TIME,
+            ),
+        )
+
+    def test_a_genuine_attestation_verifies(self):
+        mac = self.ROOT  # the attested 32 bytes ARE the root now
+        sig = self._sign(
+            A.attestation_preimage(self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME)
+        )
+        self.assertTrue(
+            A.verify_attestation(self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME, sig)
+        )
+
+    def test_every_signed_field_is_bound(self):
+        """Changing anything the signature covers must break it -- notably the nonce, which
+        is what stops a host stockpiling anchors and replaying one later."""
+        mac = self.ROOT  # the attested 32 bytes ARE the root now
+        sig = self._sign(
+            A.attestation_preimage(self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME)
+        )
+
+        self.assertFalse(
+            A.verify_attestation(self.WARD_ID, bytes(32), 4, self.PREV, 5, mac, self.TIME, sig)
+        )
+        self.assertFalse(
+            A.verify_attestation(self.WARD_ID, self.NONCE, 5, self.PREV, 6, mac, self.TIME, sig)
+        )
+        self.assertFalse(
+            A.verify_attestation(self.WARD_ID, self.NONCE, 4, self.PREV, 5, bytes(32), self.TIME, sig)
+        )
+        self.assertFalse(
+            A.verify_attestation(bytes(32), self.NONCE, 4, self.PREV, 5, mac, self.TIME, sig)
+        )
+        self.assertFalse(
+            A.verify_attestation(self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME + 1, sig)
+        )
+
+    def test_another_signer_is_refused(self):
+        mac = self.ROOT  # the attested 32 bytes ARE the root now
+        pre = A.attestation_preimage(self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME)
+        sig = self._sign(pre, seed=b"NOT THE WARD MANAGER DEBUG KEY!!")
+        self.assertFalse(
+            A.verify_attestation(self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME, sig)
+        )
+
+    def test_a_zero_signature_never_verifies(self):
+        """Not paranoia. Against the all-zero placeholder key an all-zero signature is a
+        DEGENERATE acceptance -- R=0, S=0 satisfies [S]B = R + [k]A when A is the identity
+        -- so an unprovisioned device would accept an attestation carrying no signature at
+        all. Both halves are refused: the zero signature, and verifying against the
+        placeholder key.
+        """
+        mac = self.ROOT  # the attested 32 bytes ARE the root now
+        self.assertFalse(
+            A.verify_attestation(self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME, bytes(64))
+        )
+
+    def test_a_malformed_signature_is_refused(self):
+        mac = self.ROOT  # the attested 32 bytes ARE the root now
+        sig = self._sign(
+            A.attestation_preimage(
+                self.WARD_ID,
+                self.NONCE,
+                4,
+                self.PREV,
+                5,
+                mac,
+                self.TIME,
+            )
+        )
+        self.assertFalse(
+            A.verify_attestation(
+                self.WARD_ID,
+                self.NONCE,
+                4,
+                self.PREV,
+                5,
+                mac,
+                self.TIME,
+                sig[:63],
+            )
+        )
+        self.assertFalse(
+            A.verify_attestation(
+                self.WARD_ID,
+                self.NONCE,
+                4,
+                self.PREV,
+                5,
+                mac,
+                self.TIME,
+                sig + b"\x00",
+            )
+        )
 
 
 class TestWardRecordCommit(unittest.TestCase):
@@ -922,8 +1169,6 @@ class TestWardRecordCommit(unittest.TestCase):
         match the record it was filed for."""
         self.assertEqual(OS.record_commit(self._rec()), OS.record_commit(self._rec()))
         self.assertEqual(len(OS.record_commit(self._rec())), 32)
-
-
 class TestWardSealedPartIsStrict(unittest.TestCase):
     """`leaf.check_sealed`: a part that is not a well-formed sealing is refused before it is
     hashed or opened, so every implementation commits to the same bytes."""

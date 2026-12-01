@@ -22,11 +22,10 @@ async def export_keys(msg: WardExportKeys) -> WardExportKeysAck:
     from trezor.ui.layouts import confirm_properties
     from trezor.wire import DataError
 
-    from apps.common.seed import raise_if_not_initialized
-
+    from .common import require_initialized
     from .keys import derive_k_data
 
-    raise_if_not_initialized()
+    require_initialized()
     app_id = msg.app_id
     # the same rule as an entry's app_id (`require_key`): a key for "" or a NUL-split name would
     # be one no entry is ever sealed under, or another application's in disguise

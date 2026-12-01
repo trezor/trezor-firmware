@@ -163,6 +163,10 @@ def _find_message_handler_module(msg_type: int) -> str:
         if msg_type == MessageType.GetNextU2FCounter:
             return "apps.management.get_next_u2f_counter"
 
+        if msg_type == MessageType.WardSync:
+            return "apps.ward.sync"
+        if msg_type == MessageType.WardIngestAttestation:
+            return "apps.ward.ingest"
         if msg_type == MessageType.WardEraseCachedEntry:
             return "apps.ward.erase_cached_entry"
         if msg_type == MessageType.WardQueueSetEntry:
