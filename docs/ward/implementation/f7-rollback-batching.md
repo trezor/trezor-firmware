@@ -35,20 +35,22 @@ Delegate physical slot storage, `v1`/`v2` record encoding, and claim-journal per
 
 ## F7.2 Prepare and validate batch transitions
 
-Turn queued changes into one transition the WM can accept. Publication needs a head adopted in this
-session from a live attestation (the stored head in the MVP); signing clears freshness, so each
-further publication needs a new sync, or the host asks for a batch on the wallet channel.
+In `SYNCED_FRESH` (or against `stored_head` in MVP mode), pack eligible queued records in store
+order into `F -> F + n` ($1 \le n \le 8$) within the single-reply byte budget (sized $\ge 3\text{ KiB}$
+to fit at least one `2.5 KiB` BIP-388 policy record from `F1.3`/`F8` plus proof and AEAD framing):
 
-- Fold up to eight eligible queued changes in store order into one step F → F + n: verify each
-  against the root built so far, derive the next root, seal the value with write counter F + i.
-  Stop before exceeding the one-reply byte budget; always take the first change.
-- One wallet tag and one WM authorization cover the batch; intermediate counters are never heads. A
-  host replaying the changes rebuilds the same root [independently](../ward-trie.md).
-- A change conflicts when its entry was published with a different value after its base. Only the
-  first change may raise the conflict screen; a later conflict ends the batch before it. A change
-  whose published value already matches settles at once as a pinned copy.
-- Validate everything, check journal room, file all claims, then release the reply. Any failure
-  leaves nothing filed or flagged.
+1. Verify `F4.2`/`F4.3` proof against running root $R_i$ ($R_0 = \text{root}_F$).
+2. **No-op:** Matching active values settle to `pinned_copy`, and absent/already-tombstoned targets
+   clear `queued_tombstone`, without incrementing $i$.
+3. **Conflict:** If $R_i$ holds a non-matching state and either `C_leaf > base_counter` or
+   `has_verified_base == false`, raise conflict UI only when $i == 0$; if $i \ge 1$, stop packing
+   before the conflicting item and emit items $1..i$.
+4. **Fold:** Increment $i$ ($1 \le i \le n$), seal with `C_leaf = F + i` (`u32be`), and derive $R_i$
+   (`F4.4`).
+
+If $n == 0$, apply local no-op settlements and stay `SYNCED_FRESH`. For $n \ge 1$, pre-check claim
+capacity, write all $n$ claims (`F10.3`) sharing the batch `K_auth` tag, mark `offered = true`,
+enter `POST_SIGN_STALE`, and emit the `K_auth` tag + WM signature.
 
 ## F7.3 Implement batch confirmation, settlement, and cancellation
 
