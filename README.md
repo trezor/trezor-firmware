@@ -33,3 +33,4 @@ Please do NOT create publicly viewable issues for suspected security vulnerabili
 ## Documentation
 
 See the `docs` folder or visit [docs.trezor.io](https://docs.trezor.io).
+
