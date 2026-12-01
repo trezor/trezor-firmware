@@ -30,6 +30,8 @@ pub struct WardEntryRequest {
     // message fields
     // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardEntryRequest.entry_key)
     pub entry_key: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardEntryRequest.staged)
+    pub staged: ::protobuf::MessageField<WardStagedLeaf>,
     // special fields
     // @@protoc_insertion_point(special_field:hw.trezor.messages.ward.WardEntryRequest.special_fields)
     pub special_fields: ::protobuf::SpecialFields,
@@ -83,12 +85,17 @@ impl WardEntryRequest {
     }
 
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(1);
+        let mut fields = ::std::vec::Vec::with_capacity(2);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "entry_key",
             |m: &WardEntryRequest| { &m.entry_key },
             |m: &mut WardEntryRequest| { &mut m.entry_key },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_message_field_accessor::<_, WardStagedLeaf>(
+            "staged",
+            |m: &WardEntryRequest| { &m.staged },
+            |m: &mut WardEntryRequest| { &mut m.staged },
         ));
         ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<WardEntryRequest>(
             "WardEntryRequest",
@@ -111,6 +118,9 @@ impl ::protobuf::Message for WardEntryRequest {
                 26 => {
                     self.entry_key = ::std::option::Option::Some(is.read_bytes()?);
                 },
+                34 => {
+                    ::protobuf::rt::read_singular_message_into_field(is, &mut self.staged)?;
+                },
                 tag => {
                     ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
                 },
@@ -126,6 +136,10 @@ impl ::protobuf::Message for WardEntryRequest {
         if let Some(v) = self.entry_key.as_ref() {
             my_size += ::protobuf::rt::bytes_size(3, &v);
         }
+        if let Some(v) = self.staged.as_ref() {
+            let len = v.compute_size();
+            my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
+        }
         my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
         self.special_fields.cached_size().set(my_size as u32);
         my_size
@@ -134,6 +148,9 @@ impl ::protobuf::Message for WardEntryRequest {
     fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
         if let Some(v) = self.entry_key.as_ref() {
             os.write_bytes(3, v)?;
+        }
+        if let Some(v) = self.staged.as_ref() {
+            ::protobuf::rt::write_message_field_with_cached_size(4, v, os)?;
         }
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
@@ -153,12 +170,14 @@ impl ::protobuf::Message for WardEntryRequest {
 
     fn clear(&mut self) {
         self.entry_key = ::std::option::Option::None;
+        self.staged.clear();
         self.special_fields.clear();
     }
 
     fn default_instance() -> &'static WardEntryRequest {
         static instance: WardEntryRequest = WardEntryRequest {
             entry_key: ::std::option::Option::None,
+            staged: ::protobuf::MessageField::none(),
             special_fields: ::protobuf::SpecialFields::new(),
         };
         &instance
@@ -179,6 +198,484 @@ impl ::std::fmt::Display for WardEntryRequest {
 }
 
 impl ::protobuf::reflect::ProtobufValue for WardEntryRequest {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.ward.WardStagedLeaf)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct WardStagedLeaf {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardStagedLeaf.entry_key)
+    pub entry_key: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardStagedLeaf.commit)
+    pub commit: ::std::option::Option<::std::vec::Vec<u8>>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.ward.WardStagedLeaf.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a WardStagedLeaf {
+    fn default() -> &'a WardStagedLeaf {
+        <WardStagedLeaf as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl WardStagedLeaf {
+    pub fn new() -> WardStagedLeaf {
+        ::std::default::Default::default()
+    }
+
+    // optional bytes entry_key = 1;
+
+    pub fn entry_key(&self) -> &[u8] {
+        match self.entry_key.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_entry_key(&mut self) {
+        self.entry_key = ::std::option::Option::None;
+    }
+
+    pub fn has_entry_key(&self) -> bool {
+        self.entry_key.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_entry_key(&mut self, v: ::std::vec::Vec<u8>) {
+        self.entry_key = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_entry_key(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.entry_key.is_none() {
+            self.entry_key = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.entry_key.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_entry_key(&mut self) -> ::std::vec::Vec<u8> {
+        self.entry_key.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    // optional bytes commit = 2;
+
+    pub fn commit(&self) -> &[u8] {
+        match self.commit.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_commit(&mut self) {
+        self.commit = ::std::option::Option::None;
+    }
+
+    pub fn has_commit(&self) -> bool {
+        self.commit.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_commit(&mut self, v: ::std::vec::Vec<u8>) {
+        self.commit = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_commit(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.commit.is_none() {
+            self.commit = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.commit.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_commit(&mut self) -> ::std::vec::Vec<u8> {
+        self.commit.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(2);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "entry_key",
+            |m: &WardStagedLeaf| { &m.entry_key },
+            |m: &mut WardStagedLeaf| { &mut m.entry_key },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "commit",
+            |m: &WardStagedLeaf| { &m.commit },
+            |m: &mut WardStagedLeaf| { &mut m.commit },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<WardStagedLeaf>(
+            "WardStagedLeaf",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for WardStagedLeaf {
+    const NAME: &'static str = "WardStagedLeaf";
+
+    fn is_initialized(&self) -> bool {
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                10 => {
+                    self.entry_key = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                18 => {
+                    self.commit = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.entry_key.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(1, &v);
+        }
+        if let Some(v) = self.commit.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(2, &v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.entry_key.as_ref() {
+            os.write_bytes(1, v)?;
+        }
+        if let Some(v) = self.commit.as_ref() {
+            os.write_bytes(2, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> WardStagedLeaf {
+        WardStagedLeaf::new()
+    }
+
+    fn clear(&mut self) {
+        self.entry_key = ::std::option::Option::None;
+        self.commit = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static WardStagedLeaf {
+        static instance: WardStagedLeaf = WardStagedLeaf {
+            entry_key: ::std::option::Option::None,
+            commit: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for WardStagedLeaf {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("WardStagedLeaf").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for WardStagedLeaf {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for WardStagedLeaf {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.ward.WardBatchedLeaf)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct WardBatchedLeaf {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardBatchedLeaf.entry_key)
+    pub entry_key: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardBatchedLeaf.sealed_identity)
+    pub sealed_identity: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardBatchedLeaf.sealed_content)
+    pub sealed_content: ::std::option::Option<::std::vec::Vec<u8>>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.ward.WardBatchedLeaf.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a WardBatchedLeaf {
+    fn default() -> &'a WardBatchedLeaf {
+        <WardBatchedLeaf as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl WardBatchedLeaf {
+    pub fn new() -> WardBatchedLeaf {
+        ::std::default::Default::default()
+    }
+
+    // optional bytes entry_key = 1;
+
+    pub fn entry_key(&self) -> &[u8] {
+        match self.entry_key.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_entry_key(&mut self) {
+        self.entry_key = ::std::option::Option::None;
+    }
+
+    pub fn has_entry_key(&self) -> bool {
+        self.entry_key.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_entry_key(&mut self, v: ::std::vec::Vec<u8>) {
+        self.entry_key = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_entry_key(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.entry_key.is_none() {
+            self.entry_key = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.entry_key.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_entry_key(&mut self) -> ::std::vec::Vec<u8> {
+        self.entry_key.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    // optional bytes sealed_identity = 4;
+
+    pub fn sealed_identity(&self) -> &[u8] {
+        match self.sealed_identity.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_sealed_identity(&mut self) {
+        self.sealed_identity = ::std::option::Option::None;
+    }
+
+    pub fn has_sealed_identity(&self) -> bool {
+        self.sealed_identity.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_sealed_identity(&mut self, v: ::std::vec::Vec<u8>) {
+        self.sealed_identity = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_sealed_identity(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.sealed_identity.is_none() {
+            self.sealed_identity = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.sealed_identity.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_sealed_identity(&mut self) -> ::std::vec::Vec<u8> {
+        self.sealed_identity.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    // optional bytes sealed_content = 5;
+
+    pub fn sealed_content(&self) -> &[u8] {
+        match self.sealed_content.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_sealed_content(&mut self) {
+        self.sealed_content = ::std::option::Option::None;
+    }
+
+    pub fn has_sealed_content(&self) -> bool {
+        self.sealed_content.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_sealed_content(&mut self, v: ::std::vec::Vec<u8>) {
+        self.sealed_content = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_sealed_content(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.sealed_content.is_none() {
+            self.sealed_content = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.sealed_content.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_sealed_content(&mut self) -> ::std::vec::Vec<u8> {
+        self.sealed_content.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(3);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "entry_key",
+            |m: &WardBatchedLeaf| { &m.entry_key },
+            |m: &mut WardBatchedLeaf| { &mut m.entry_key },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "sealed_identity",
+            |m: &WardBatchedLeaf| { &m.sealed_identity },
+            |m: &mut WardBatchedLeaf| { &mut m.sealed_identity },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "sealed_content",
+            |m: &WardBatchedLeaf| { &m.sealed_content },
+            |m: &mut WardBatchedLeaf| { &mut m.sealed_content },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<WardBatchedLeaf>(
+            "WardBatchedLeaf",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for WardBatchedLeaf {
+    const NAME: &'static str = "WardBatchedLeaf";
+
+    fn is_initialized(&self) -> bool {
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                10 => {
+                    self.entry_key = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                34 => {
+                    self.sealed_identity = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                42 => {
+                    self.sealed_content = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.entry_key.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(1, &v);
+        }
+        if let Some(v) = self.sealed_identity.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(4, &v);
+        }
+        if let Some(v) = self.sealed_content.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(5, &v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.entry_key.as_ref() {
+            os.write_bytes(1, v)?;
+        }
+        if let Some(v) = self.sealed_identity.as_ref() {
+            os.write_bytes(4, v)?;
+        }
+        if let Some(v) = self.sealed_content.as_ref() {
+            os.write_bytes(5, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> WardBatchedLeaf {
+        WardBatchedLeaf::new()
+    }
+
+    fn clear(&mut self) {
+        self.entry_key = ::std::option::Option::None;
+        self.sealed_identity = ::std::option::Option::None;
+        self.sealed_content = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static WardBatchedLeaf {
+        static instance: WardBatchedLeaf = WardBatchedLeaf {
+            entry_key: ::std::option::Option::None,
+            sealed_identity: ::std::option::Option::None,
+            sealed_content: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for WardBatchedLeaf {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("WardBatchedLeaf").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for WardBatchedLeaf {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for WardBatchedLeaf {
     type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
 }
 
@@ -638,6 +1135,10 @@ pub struct WardFlushQueueAck {
     pub remaining: ::std::option::Option<u32>,
     // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardFlushQueueAck.wm_sig)
     pub wm_sig: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardFlushQueueAck.from_counter)
+    pub from_counter: ::std::option::Option<u32>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardFlushQueueAck.leaves)
+    pub leaves: ::std::vec::Vec<WardBatchedLeaf>,
     // special fields
     // @@protoc_insertion_point(special_field:hw.trezor.messages.ward.WardFlushQueueAck.special_fields)
     pub special_fields: ::protobuf::SpecialFields,
@@ -872,8 +1373,27 @@ impl WardFlushQueueAck {
         self.wm_sig.take().unwrap_or_else(|| ::std::vec::Vec::new())
     }
 
+    // optional uint32 from_counter = 10;
+
+    pub fn from_counter(&self) -> u32 {
+        self.from_counter.unwrap_or(0)
+    }
+
+    pub fn clear_from_counter(&mut self) {
+        self.from_counter = ::std::option::Option::None;
+    }
+
+    pub fn has_from_counter(&self) -> bool {
+        self.from_counter.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_from_counter(&mut self, v: u32) {
+        self.from_counter = ::std::option::Option::Some(v);
+    }
+
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(7);
+        let mut fields = ::std::vec::Vec::with_capacity(9);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "entry_key",
@@ -910,6 +1430,16 @@ impl WardFlushQueueAck {
             |m: &WardFlushQueueAck| { &m.wm_sig },
             |m: &mut WardFlushQueueAck| { &mut m.wm_sig },
         ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "from_counter",
+            |m: &WardFlushQueueAck| { &m.from_counter },
+            |m: &mut WardFlushQueueAck| { &mut m.from_counter },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_vec_simpler_accessor::<_, _>(
+            "leaves",
+            |m: &WardFlushQueueAck| { &m.leaves },
+            |m: &mut WardFlushQueueAck| { &mut m.leaves },
+        ));
         ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<WardFlushQueueAck>(
             "WardFlushQueueAck",
             fields,
@@ -925,6 +1455,11 @@ impl ::protobuf::Message for WardFlushQueueAck {
         if self.remaining.is_none() {
             return false;
         }
+        for v in &self.leaves {
+            if !v.is_initialized() {
+                return false;
+            }
+        };
         true
     }
 
@@ -951,6 +1486,12 @@ impl ::protobuf::Message for WardFlushQueueAck {
                 },
                 74 => {
                     self.wm_sig = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                80 => {
+                    self.from_counter = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                90 => {
+                    self.leaves.push(is.read_message()?);
                 },
                 tag => {
                     ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
@@ -985,6 +1526,13 @@ impl ::protobuf::Message for WardFlushQueueAck {
         if let Some(v) = self.wm_sig.as_ref() {
             my_size += ::protobuf::rt::bytes_size(9, &v);
         }
+        if let Some(v) = self.from_counter {
+            my_size += ::protobuf::rt::uint32_size(10, v);
+        }
+        for value in &self.leaves {
+            let len = value.compute_size();
+            my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
+        };
         my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
         self.special_fields.cached_size().set(my_size as u32);
         my_size
@@ -1012,6 +1560,12 @@ impl ::protobuf::Message for WardFlushQueueAck {
         if let Some(v) = self.wm_sig.as_ref() {
             os.write_bytes(9, v)?;
         }
+        if let Some(v) = self.from_counter {
+            os.write_uint32(10, v)?;
+        }
+        for v in &self.leaves {
+            ::protobuf::rt::write_message_field_with_cached_size(11, v, os)?;
+        };
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
     }
@@ -1036,6 +1590,8 @@ impl ::protobuf::Message for WardFlushQueueAck {
         self.auth_commit = ::std::option::Option::None;
         self.remaining = ::std::option::Option::None;
         self.wm_sig = ::std::option::Option::None;
+        self.from_counter = ::std::option::Option::None;
+        self.leaves.clear();
         self.special_fields.clear();
     }
 
@@ -1048,6 +1604,8 @@ impl ::protobuf::Message for WardFlushQueueAck {
             auth_commit: ::std::option::Option::None,
             remaining: ::std::option::Option::None,
             wm_sig: ::std::option::Option::None,
+            from_counter: ::std::option::Option::None,
+            leaves: ::std::vec::Vec::new(),
             special_fields: ::protobuf::SpecialFields::new(),
         };
         &instance
@@ -3959,61 +4517,70 @@ impl ::protobuf::reflect::ProtobufValue for WardReconcileAck {
 
 static file_descriptor_proto_data: &'static [u8] = b"\
     \n\x1bmessages-ward-connect.proto\x12\x17hw.trezor.messages.ward\x1a\x13\
-    messages-ward.proto\";\n\x10WardEntryRequest\x12\x1b\n\tentry_key\x18\
-    \x03\x20\x01(\x0cR\x08entryKeyJ\x04\x08\x01\x10\x02J\x04\x08\x02\x10\x03\
-    \"\xaf\x02\n\x0bWardLeafAck\x12\x1b\n\tentry_key\x18\x01\x20\x02(\x0cR\
-    \x08entryKey\x12'\n\x0fsealed_identity\x18\x0b\x20\x01(\x0cR\x0esealedId\
-    entity\x12%\n\x0esealed_content\x18\x0c\x20\x01(\x0cR\rsealedContent\x12\
-    \x18\n\x07counter\x18\x04\x20\x01(\rR\x07counter\x12\x1f\n\x0bauth_commi\
-    t\x18\x06\x20\x01(\x0cR\nauthCommit\x12\x15\n\x06wm_sig\x18\n\x20\x01(\
-    \x0cR\x05wmSig\x12=\n\x05retry\x18\r\x20\x01(\x0b2'.hw.trezor.messages.w\
-    ard.WardWriteRetryR\x05retryJ\x04\x08\x02\x10\x03J\x04\x08\x03\x10\x04J\
-    \x04\x08\x05\x10\x06J\x04\x08\x07\x10\x08J\x04\x08\x08\x10\tJ\x04\x08\t\
-    \x10\n\"\x88\x02\n\x11WardFlushQueueAck\x12\x1b\n\tentry_key\x18\x01\x20\
-    \x01(\x0cR\x08entryKey\x12'\n\x0fsealed_identity\x18\x0c\x20\x01(\x0cR\
-    \x0esealedIdentity\x12%\n\x0esealed_content\x18\r\x20\x01(\x0cR\rsealedC\
-    ontent\x12\x18\n\x07counter\x18\x04\x20\x01(\rR\x07counter\x12\x1f\n\x0b\
-    auth_commit\x18\x06\x20\x01(\x0cR\nauthCommit\x12\x1c\n\tremaining\x18\
-    \x08\x20\x02(\rR\tremaining\x12\x15\n\x06wm_sig\x18\t\x20\x01(\x0cR\x05w\
-    mSigJ\x04\x08\x02\x10\x03J\x04\x08\x03\x10\x04J\x04\x08\x05\x10\x06J\x04\
-    \x08\x07\x10\x08\"A\n\x0fWardVerifyChainJ\x04\x08\x01\x10\x02J\x04\x08\
-    \x02\x10\x03J\x04\x08\x03\x10\x04J\x04\x08\x04\x10\x05J\x04\x08\x05\x10\
-    \x06J\x04\x08\x06\x10\x07J\x04\x08\x07\x10\x08J\x04\x08\x08\x10\t\"P\n\
-    \x10WardChainRequest\x12\x1d\n\nto_counter\x18\x01\x20\x01(\rR\ttoCounte\
-    r\x12\x17\n\x07to_root\x18\x02\x20\x01(\x0cR\x06toRootJ\x04\x08\x03\x10\
-    \x04\"P\n\x10WardChainLinkAck\x12<\n\x05links\x18\x01\x20\x03(\x0b2&.hw.\
-    trezor.messages.ward.WardChainLinkR\x05links\"r\n\x12WardVerifyChainAck\
-    \x12\x18\n\x07counter\x18\x01\x20\x01(\rR\x07counter\x12\x19\n\x08new_ro\
-    ot\x18\x02\x20\x01(\x0cR\x07newRoot\x12'\n\x0freverts_crossed\x18\x03\
-    \x20\x01(\rR\x0erevertsCrossed\"\xe8\x01\n\x0bWardCatchUp\x12\x1d\n\nto_\
-    counter\x18\x01\x20\x02(\rR\ttoCounter\x12\x17\n\x07to_root\x18\x02\x20\
-    \x01(\x0cR\x06toRoot\x12\x14\n\x05nonce\x18\x03\x20\x01(\x0cR\x05nonce\
-    \x12!\n\x0cfrom_counter\x18\x04\x20\x01(\rR\x0bfromCounter\x12\x1b\n\tfr\
-    om_root\x18\x05\x20\x01(\x0cR\x08fromRoot\x12\x1c\n\ttimestamp\x18\x08\
-    \x20\x01(\x04R\ttimestamp\x12!\n\x0cwm_signature\x18\t\x20\x01(\x0cR\x0b\
-    wmSignatureJ\x04\x08\x06\x10\x07J\x04\x08\x07\x10\x08\"q\n\x0eWardCatchU\
-    pAck\x12\x18\n\x07counter\x18\x01\x20\x01(\rR\x07counter\x12'\n\x0frever\
-    ts_crossed\x18\x02\x20\x01(\rR\x0erevertsCrossed\x12\x1c\n\tpersisted\
-    \x18\x03\x20\x01(\x08R\tpersisted\"/\n\x17WardSetPersistWithoutWm\x12\
-    \x14\n\x05allow\x18\x01\x20\x02(\x08R\x05allow\"-\n\x08WardSync\x12!\n\
-    \x0cwm_challenge\x18\x01\x20\x01(\x0cR\x0bwmChallenge\"\xb3\x01\n\x0bWar\
-    dSyncAck\x12#\n\rsession_proof\x18\x06\x20\x01(\x0cR\x0csessionProof\x12\
-    \x14\n\x05nonce\x18\x01\x20\x01(\x0cR\x05nonce\x12\x17\n\x07ward_id\x18\
-    \x02\x20\x01(\x0cR\x06wardId\x12\x18\n\x07counter\x18\x03\x20\x01(\rR\
-    \x07counter\x12\x12\n\x04root\x18\x04\x20\x01(\x0cR\x04root\x12\"\n\rhea\
-    d_init_sig\x18\x05\x20\x01(\x0cR\x0bheadInitSig\"\xe8\x01\n\x15WardInges\
-    tAttestation\x12!\n\x0cwm_signature\x18\x03\x20\x01(\x0cR\x0bwmSignature\
-    \x12\x1c\n\ttimestamp\x18\x04\x20\x01(\x04R\ttimestamp\x12\x1d\n\nto_cou\
-    nter\x18\x05\x20\x01(\rR\ttoCounter\x12\x17\n\x07to_root\x18\x06\x20\x01\
-    (\x0cR\x06toRoot\x12!\n\x0cfrom_counter\x18\x07\x20\x01(\rR\x0bfromCount\
-    er\x12\x1b\n\tfrom_root\x18\x08\x20\x01(\x0cR\x08fromRootJ\x04\x08\x01\
-    \x10\x02J\x04\x08\x02\x10\x03J\x04\x08\t\x10\nJ\x04\x08\n\x10\x0b\"4\n\
-    \x18WardIngestAttestationAck\x12\x18\n\x07counter\x18\x01\x20\x01(\rR\
-    \x07counter\"B\n\rWardReconcile\x12\x1f\n\x0bauth_commit\x18\x04\x20\x01\
-    (\x0cR\nauthCommitJ\x04\x08\x01\x10\x02J\x04\x08\x02\x10\x03J\x04\x08\
-    \x03\x10\x04\"G\n\x10WardReconcileAck\x12\x18\n\x07counter\x18\x01\x20\
-    \x01(\rR\x07counter\x12\x19\n\x08new_root\x18\x02\x20\x01(\x0cR\x07newRo\
-    otB?\n#com.satoshilabs.trezor.lib.protobufB\x18TrezorMessageWardConnect\
+    messages-ward.proto\"|\n\x10WardEntryRequest\x12\x1b\n\tentry_key\x18\
+    \x03\x20\x01(\x0cR\x08entryKey\x12?\n\x06staged\x18\x04\x20\x01(\x0b2'.h\
+    w.trezor.messages.ward.WardStagedLeafR\x06stagedJ\x04\x08\x01\x10\x02J\
+    \x04\x08\x02\x10\x03\"E\n\x0eWardStagedLeaf\x12\x1b\n\tentry_key\x18\x01\
+    \x20\x01(\x0cR\x08entryKey\x12\x16\n\x06commit\x18\x02\x20\x01(\x0cR\x06\
+    commit\"\x8a\x01\n\x0fWardBatchedLeaf\x12\x1b\n\tentry_key\x18\x01\x20\
+    \x01(\x0cR\x08entryKey\x12'\n\x0fsealed_identity\x18\x04\x20\x01(\x0cR\
+    \x0esealedIdentity\x12%\n\x0esealed_content\x18\x05\x20\x01(\x0cR\rseale\
+    dContentJ\x04\x08\x02\x10\x03J\x04\x08\x03\x10\x04\"\xaf\x02\n\x0bWardLe\
+    afAck\x12\x1b\n\tentry_key\x18\x01\x20\x02(\x0cR\x08entryKey\x12'\n\x0fs\
+    ealed_identity\x18\x0b\x20\x01(\x0cR\x0esealedIdentity\x12%\n\x0esealed_\
+    content\x18\x0c\x20\x01(\x0cR\rsealedContent\x12\x18\n\x07counter\x18\
+    \x04\x20\x01(\rR\x07counter\x12\x1f\n\x0bauth_commit\x18\x06\x20\x01(\
+    \x0cR\nauthCommit\x12\x15\n\x06wm_sig\x18\n\x20\x01(\x0cR\x05wmSig\x12=\
+    \n\x05retry\x18\r\x20\x01(\x0b2'.hw.trezor.messages.ward.WardWriteRetryR\
+    \x05retryJ\x04\x08\x02\x10\x03J\x04\x08\x03\x10\x04J\x04\x08\x05\x10\x06\
+    J\x04\x08\x07\x10\x08J\x04\x08\x08\x10\tJ\x04\x08\t\x10\n\"\xed\x02\n\
+    \x11WardFlushQueueAck\x12\x1b\n\tentry_key\x18\x01\x20\x01(\x0cR\x08entr\
+    yKey\x12'\n\x0fsealed_identity\x18\x0c\x20\x01(\x0cR\x0esealedIdentity\
+    \x12%\n\x0esealed_content\x18\r\x20\x01(\x0cR\rsealedContent\x12\x18\n\
+    \x07counter\x18\x04\x20\x01(\rR\x07counter\x12\x1f\n\x0bauth_commit\x18\
+    \x06\x20\x01(\x0cR\nauthCommit\x12\x1c\n\tremaining\x18\x08\x20\x02(\rR\
+    \tremaining\x12\x15\n\x06wm_sig\x18\t\x20\x01(\x0cR\x05wmSig\x12!\n\x0cf\
+    rom_counter\x18\n\x20\x01(\rR\x0bfromCounter\x12@\n\x06leaves\x18\x0b\
+    \x20\x03(\x0b2(.hw.trezor.messages.ward.WardBatchedLeafR\x06leavesJ\x04\
+    \x08\x02\x10\x03J\x04\x08\x03\x10\x04J\x04\x08\x05\x10\x06J\x04\x08\x07\
+    \x10\x08\"A\n\x0fWardVerifyChainJ\x04\x08\x01\x10\x02J\x04\x08\x02\x10\
+    \x03J\x04\x08\x03\x10\x04J\x04\x08\x04\x10\x05J\x04\x08\x05\x10\x06J\x04\
+    \x08\x06\x10\x07J\x04\x08\x07\x10\x08J\x04\x08\x08\x10\t\"P\n\x10WardCha\
+    inRequest\x12\x1d\n\nto_counter\x18\x01\x20\x01(\rR\ttoCounter\x12\x17\n\
+    \x07to_root\x18\x02\x20\x01(\x0cR\x06toRootJ\x04\x08\x03\x10\x04\"P\n\
+    \x10WardChainLinkAck\x12<\n\x05links\x18\x01\x20\x03(\x0b2&.hw.trezor.me\
+    ssages.ward.WardChainLinkR\x05links\"r\n\x12WardVerifyChainAck\x12\x18\n\
+    \x07counter\x18\x01\x20\x01(\rR\x07counter\x12\x19\n\x08new_root\x18\x02\
+    \x20\x01(\x0cR\x07newRoot\x12'\n\x0freverts_crossed\x18\x03\x20\x01(\rR\
+    \x0erevertsCrossed\"\xe8\x01\n\x0bWardCatchUp\x12\x1d\n\nto_counter\x18\
+    \x01\x20\x02(\rR\ttoCounter\x12\x17\n\x07to_root\x18\x02\x20\x01(\x0cR\
+    \x06toRoot\x12\x14\n\x05nonce\x18\x03\x20\x01(\x0cR\x05nonce\x12!\n\x0cf\
+    rom_counter\x18\x04\x20\x01(\rR\x0bfromCounter\x12\x1b\n\tfrom_root\x18\
+    \x05\x20\x01(\x0cR\x08fromRoot\x12\x1c\n\ttimestamp\x18\x08\x20\x01(\x04\
+    R\ttimestamp\x12!\n\x0cwm_signature\x18\t\x20\x01(\x0cR\x0bwmSignatureJ\
+    \x04\x08\x06\x10\x07J\x04\x08\x07\x10\x08\"q\n\x0eWardCatchUpAck\x12\x18\
+    \n\x07counter\x18\x01\x20\x01(\rR\x07counter\x12'\n\x0freverts_crossed\
+    \x18\x02\x20\x01(\rR\x0erevertsCrossed\x12\x1c\n\tpersisted\x18\x03\x20\
+    \x01(\x08R\tpersisted\"/\n\x17WardSetPersistWithoutWm\x12\x14\n\x05allow\
+    \x18\x01\x20\x02(\x08R\x05allow\"-\n\x08WardSync\x12!\n\x0cwm_challenge\
+    \x18\x01\x20\x01(\x0cR\x0bwmChallenge\"\xb3\x01\n\x0bWardSyncAck\x12#\n\
+    \rsession_proof\x18\x06\x20\x01(\x0cR\x0csessionProof\x12\x14\n\x05nonce\
+    \x18\x01\x20\x01(\x0cR\x05nonce\x12\x17\n\x07ward_id\x18\x02\x20\x01(\
+    \x0cR\x06wardId\x12\x18\n\x07counter\x18\x03\x20\x01(\rR\x07counter\x12\
+    \x12\n\x04root\x18\x04\x20\x01(\x0cR\x04root\x12\"\n\rhead_init_sig\x18\
+    \x05\x20\x01(\x0cR\x0bheadInitSig\"\xe8\x01\n\x15WardIngestAttestation\
+    \x12!\n\x0cwm_signature\x18\x03\x20\x01(\x0cR\x0bwmSignature\x12\x1c\n\t\
+    timestamp\x18\x04\x20\x01(\x04R\ttimestamp\x12\x1d\n\nto_counter\x18\x05\
+    \x20\x01(\rR\ttoCounter\x12\x17\n\x07to_root\x18\x06\x20\x01(\x0cR\x06to\
+    Root\x12!\n\x0cfrom_counter\x18\x07\x20\x01(\rR\x0bfromCounter\x12\x1b\n\
+    \tfrom_root\x18\x08\x20\x01(\x0cR\x08fromRootJ\x04\x08\x01\x10\x02J\x04\
+    \x08\x02\x10\x03J\x04\x08\t\x10\nJ\x04\x08\n\x10\x0b\"4\n\x18WardIngestA\
+    ttestationAck\x12\x18\n\x07counter\x18\x01\x20\x01(\rR\x07counter\"B\n\r\
+    WardReconcile\x12\x1f\n\x0bauth_commit\x18\x04\x20\x01(\x0cR\nauthCommit\
+    J\x04\x08\x01\x10\x02J\x04\x08\x02\x10\x03J\x04\x08\x03\x10\x04\"G\n\x10\
+    WardReconcileAck\x12\x18\n\x07counter\x18\x01\x20\x01(\rR\x07counter\x12\
+    \x19\n\x08new_root\x18\x02\x20\x01(\x0cR\x07newRootB?\n#com.satoshilabs.\
+    trezor.lib.protobufB\x18TrezorMessageWardConnect\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file
@@ -4032,8 +4599,10 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
         let generated_file_descriptor = generated_file_descriptor_lazy.get(|| {
             let mut deps = ::std::vec::Vec::with_capacity(1);
             deps.push(super::messages_ward::file_descriptor().clone());
-            let mut messages = ::std::vec::Vec::with_capacity(16);
+            let mut messages = ::std::vec::Vec::with_capacity(18);
             messages.push(WardEntryRequest::generated_message_descriptor_data());
+            messages.push(WardStagedLeaf::generated_message_descriptor_data());
+            messages.push(WardBatchedLeaf::generated_message_descriptor_data());
             messages.push(WardLeafAck::generated_message_descriptor_data());
             messages.push(WardFlushQueueAck::generated_message_descriptor_data());
             messages.push(WardVerifyChain::generated_message_descriptor_data());
