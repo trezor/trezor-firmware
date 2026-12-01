@@ -34,6 +34,12 @@ pub fn resolve_features(args: &ResolvedBuildArgs) -> Result<ResolvedBuildFeature
         }
     }
 
+    // NO WM IS A PROPERTY OF THE WALLET CHANNEL'S WARD. The deprecated service
+    // channel syncs through the WM and nothing else, so a build without one
+    // would serve an interface that can never become ready.
+    if args.ward_without_wm && args.btc_only {
+        bail!("ward_without_wm needs WARD, which is not built in bitcoin-only firmware");
+    }
     let mut features: Vec<String> = vec![args.model.feature_name()];
 
     if args.emulator {
@@ -222,6 +228,22 @@ mod tests {
 
         let error = resolve_features(&args).unwrap_err();
         assert!(error.to_string().contains("production"));
+    }
+
+    #[test]
+    fn rejects_a_bitcoin_only_build_without_a_wm() {
+        // Bitcoin-only firmware has no WARD for the option to change.
+        let args = ResolvedBuildArgs {
+            ward_without_wm: true,
+            btc_only: true,
+            ..ResolvedBuildArgs::default()
+        };
+
+        let error = resolve_features(&args).unwrap_err();
+        assert!(
+            error.to_string().contains("ward_without_wm"),
+            "unexpected error: {error}"
+        );
     }
 
     #[test]

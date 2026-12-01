@@ -312,6 +312,7 @@ if not utils.BITCOIN_ONLY:
     WardSetPointer = 2349
     WardCatchUp = 2350
     WardCatchUpAck = 2351
+    WardSetPersistWithoutWm = 2352
     DisplayAddress = 2322
     ExtAppLoad = 9200
     ExtAppLoaded = 9201

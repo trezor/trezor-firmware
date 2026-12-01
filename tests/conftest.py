@@ -424,6 +424,7 @@ def _prepared_test_ctx(
         pytest.xfail("Optiga is not available on this device.")
 
     _check_protocol(request, _raw_test_ctx)
+    _check_ward_wm(request, _raw_test_ctx)
 
     sd_marker = request.node.get_closest_marker("sd_card")
     if sd_marker and not _raw_test_ctx.sd_card_present:
@@ -531,6 +532,49 @@ def _check_protocol(request: pytest.FixtureRequest, client: TrezorTestContext) -
         pytest.skip(
             f"Test does not support protocol '{client.protocol_version.value}'."
         )
+
+
+_WARD_BUILD: str | None = None  # with / without / absent
+
+
+def _check_ward_wm(request: pytest.FixtureRequest, client: TrezorTestContext) -> None:
+    """Skip a WARD test that does not apply to whether this firmware has a WARD Manager.
+
+    `ward_wm("with")`, `ward_wm("without")`, or both. A WARD test without the marker needs a WM:
+    the MVP build (`--ward-without-wm`) refuses every WM route, so the rest of the suite is
+    inapplicable there rather than failing. A firmware built without WARD (no `--ward`, as the
+    rest of CI builds it) does not know the messages at all: every WARD test is skipped there.
+
+    Probed by `WardSetPersistWithoutWm` on a seedless session, which a firmware without WARD
+    answers as an unknown message, the MVP build refuses for being one before anything else, and a
+    WM build refuses for wanting a seed: no state changes.
+    """
+    if not request.node.get_closest_marker("ward"):
+        return
+    marker = request.node.get_closest_marker("ward_wm")
+    wanted = set(marker.args) if marker else {"with"}
+
+    global _WARD_BUILD
+    if _WARD_BUILD is None:
+        from trezorlib import exceptions as trezor_exceptions
+
+        try:
+            client.get_seedless_session().call(
+                messages.WardSetPersistWithoutWm(allow=False), expect=messages.Success
+            )
+            _WARD_BUILD = "with"
+        except trezor_exceptions.TrezorFailure as e:
+            if e.code == messages.FailureType.UnexpectedMessage:
+                _WARD_BUILD = "absent"
+            elif "no WARD Manager" in (e.message or ""):
+                _WARD_BUILD = "without"
+            else:
+                _WARD_BUILD = "with"
+
+    if _WARD_BUILD == "absent":
+        pytest.skip("Firmware built without WARD.")
+    if _WARD_BUILD not in wanted:
+        pytest.skip(f"Test does not apply to a WARD build {_WARD_BUILD} a WM.")
 
 
 def _is_main_runner(session_or_request: pytest.Session | pytest.FixtureRequest) -> bool:

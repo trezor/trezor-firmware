@@ -114,6 +114,8 @@ app_loading = ["dep:api", "upymod/app_loading", "trezor_lib/app_loading", "io/ip
 backlight = ["io/backlight", "upymod/backlight", "trezor_lib/backlight"]
 backup_ram = ["sec/backup_ram"]
 ble = ["io/ble", "upymod/ble", "trezor_lib/ble", "nrf", "nrf_auth"]
+# WARD for a deployment with no WARD Manager (the MVP); see apps/ward/common.py `has_wm`.
+ward_without_wm = ["upymod/ward_without_wm"]
 boot_ucb = ["sec/boot_ucb", "trezor_lib/boot_ucb"]
 button = ["io/button", "upymod/button", "trezor_lib/button"]
 consumption_mask = ["sec/consumption_mask"]

@@ -318,6 +318,8 @@ UI_LAYOUT: str
 """UI layout identifier (BOLT/CAESAR/DELIZIA/ECKHART)."""
 USE_THP: bool
 """Whether the firmware supports Trezor-Host Protocol (version 2)."""
+USE_WARD_WM: bool
+"""Whether WARD has a WARD Manager. False in the MVP build."""
 NOTIFY_BOOT: int
 """Notification event: boot completed."""
 NOTIFY_UNLOCK: int

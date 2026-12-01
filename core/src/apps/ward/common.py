@@ -1,5 +1,7 @@
 from typing import TYPE_CHECKING
 
+from trezor import utils
+
 if TYPE_CHECKING:
     from trezor.messages import WardLeafAck, WardWriteRetry
     from trezor.ui.layouts import StrPropertyType
@@ -71,6 +73,13 @@ def require_key(app_id: str | None, identifier: bytes | None) -> "tuple[str, byt
 async def add_freshness(props: list) -> None:
     """Append the freshness warning: no read is proven current without a WARD Manager."""
     props.append(WARNING_UNVERIFIED)
+
+
+def has_wm() -> bool:
+    """Whether this firmware is deployed with a WARD Manager. Not in the MVP build
+    (`--ward-without-wm`): a head is then never attested, the stored head is moved by
+    `WardCatchUp` along this wallet's own chain, and writes derive from it."""
+    return utils.USE_WARD_WM
 
 
 async def online() -> bool:
