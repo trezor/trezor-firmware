@@ -1,5 +1,5 @@
 """Moving the stored head, and what every WM route into a new head has in common: verifying the
-WM's attestation against the round.
+WM's attestation against the round, and adopting it.
 
 The route-specific proof (verify_chain's backward walk) stays with each handler.
 """
@@ -96,6 +96,49 @@ def require_attested_round(what: str) -> "tuple[int, bytes, int, bytes]":
     if attested is None:
         raise DataError("no attested sync round to " + what)
     return attested
+
+
+async def adopt(
+    counter: int,
+    root: bytes | None,
+    landed_commits: "list | None" = None,
+) -> None:
+    """Take the head: settle queued writes, persist it, latch online, close the round.
+
+    The order is the contract: settle claims before the head moves past them; refuse if the root
+    was not persisted (a missing root would read as "nothing written" and disable proof checks);
+    only then latch online; finally close the round so the attestation cannot be replayed.
+    `landed_commits` lists the transitions the caller proved it crossed -- see
+    `offline_store.reconcile_pending`; the session's live retry token is carried across them.
+    """
+    from trezor.wire import DataError
+
+    from . import round as sync_round
+    from .attest import same_root
+    from .offline_store import reconcile_pending
+    from .root import get_counter, set_root
+
+    before = await get_counter()
+
+    # Before `set_root`: settlement reads the head being replaced.
+    await reconcile_pending(counter, root, landed_commits=landed_commits)
+
+    # When the WM vouched for this head: the attestation's timestamp, its clock at signing. Every
+    # adoption follows one, so a mismatch is a caller bug; it then stores no timestamp rather than
+    # another head's.
+    timestamp = None
+    seen = sync_round.wm_head()
+    if seen is not None and seen[0] == counter and same_root(seen[1], root):
+        timestamp = seen[3]
+
+    if not await set_root(root, counter, timestamp):
+        raise DataError(
+            "WARD: no root slot for this wallet; eight already hold one, so this one can only be used offline"
+        )
+
+    sync_round.settle_retry(before, counter, landed_commits or [])
+    sync_round.mark_online()
+    sync_round.clear()
 
 
 async def persist_caught_up(

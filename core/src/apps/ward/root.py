@@ -37,7 +37,9 @@ async def get_counter() -> int:
     return ward_store.get_counter(await derive_wallet_id())
 
 
-async def set_root(root: bytes | None, counter: int | None = None) -> bool:
+async def set_root(
+    root: bytes | None, counter: int | None = None, timestamp: int | None = None
+) -> bool:
     """Record an adopted root (None = empty tree); `counter=None` keeps the stored one. False means
     no slot, and the caller MUST fail the adoption: with no stored root leaves go unproven."""
     import storage.ward as ward_store
@@ -48,4 +50,4 @@ async def set_root(root: bytes | None, counter: int | None = None) -> bool:
     wallet_id = await derive_wallet_id()
     if counter is None:
         counter = ward_store.get_counter(wallet_id)
-    return ward_store.set_root(wallet_id, root_or_empty(root), counter)
+    return ward_store.set_root(wallet_id, root_or_empty(root), counter, timestamp)

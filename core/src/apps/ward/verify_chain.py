@@ -7,11 +7,106 @@ if TYPE_CHECKING:
         WardChainLink,
         WardChainLinkAck,
         WardChainRequest,
+        WardVerifyChain,
+        WardVerifyChainAck,
     )
 
 # Sanity bound on a padding host (~77 links fit the 8704-byte buffer); the walk's real bound is
 # the counter distance.
 _MAX_LINKS_PER_ACK = 128
+
+
+async def verify_chain(msg: WardVerifyChain) -> WardVerifyChainAck:
+    """Adopt the attested head by proving this device's head is an ANCESTOR of it.
+
+    The walk runs BACKWARDS from the attested head, so every link's `to` end is pinned by a state
+    already established (ultimately by the WM's signature) and an orphaned link -- one a host kept
+    from a write the WM never accepted -- cannot enter. Links are pulled one ack at a time, so the
+    distance is unbounded; nothing is persisted until the walk completes.
+    """
+    from trezor.messages import WardVerifyChainAck
+    from trezor.wire import DataError
+
+    from .adopt import adopt
+    from .attest import same_root
+    from .common import require_initialized
+    from .keys import derive_k_auth, derive_ward_id
+    from .root import get_counter, get_root
+
+    require_initialized()
+
+    ward_id = await derive_ward_id()
+    k_auth = await derive_k_auth()
+
+    # Anchored on this round's attestation; the host names nothing.
+    anchor_from_counter, anchor_from_root, anchor_counter, anchor_root = attested_step(
+        "verify against"
+    )
+
+    target_counter = await get_counter()
+    target_root = await get_root()
+
+    if anchor_counter < target_counter:
+        raise DataError("WARD: the anchored head is behind this device")
+
+    running_root, crossed, reverts, _above = await walk_back(
+        k_auth,
+        ward_id,
+        anchor_counter,
+        anchor_root,
+        target_counter,
+        expect_from=(anchor_from_counter, anchor_from_root),
+    )
+
+    # Same counter but a different root is a fork.
+    if not same_root(running_root, target_root):
+        raise DataError("WARD: the chain does not descend from this device's head")
+
+    if __debug__:
+        from trezor import log
+
+        log.debug(
+            __name__,
+            "chain: %d links to counter %d, %d of them reverts",
+            len(crossed),
+            anchor_counter,
+            reverts,
+        )
+
+    # Settled by the transitions actually crossed, not by the counter.
+    await adopt(anchor_counter, anchor_root, landed_commits=crossed)
+
+    if reverts:
+        await warn_reached_by_revert(reverts)
+
+    return WardVerifyChainAck(
+        counter=anchor_counter, new_root=anchor_root, reverts_crossed=reverts
+    )
+
+
+async def warn_reached_by_revert(reverts: int) -> None:
+    """Tell the user the head just adopted was reached by discarding changes.
+    Informational, not a gate: the demotion already happened under a hold on another device, and
+    declining would only leave this device unable to sync. Shown once per crossing.
+    """
+    from trezor.ui.layouts import show_warning
+
+    # Content only: `subheader` renders as a button label on delizia.
+    await show_warning(
+        "ward_chain_revert",
+        "Another device discarded %d change(s). This is now the wallet's state."
+        % reverts,
+    )
+
+
+def attested_step(what: str) -> "tuple[int, bytes | None, int, bytes | None]":
+    """This round's attested step `(from_counter, from_root, to_counter, to_root)`, roots in app
+    form (the empty tree as None)."""
+    from .adopt import require_attested_round
+    from .attest import app_root
+
+    from_counter, from_root, counter, root = require_attested_round(what)
+    return from_counter, app_root(from_root), counter, app_root(root)
 
 
 async def walk_back(

@@ -33,10 +33,10 @@ service channel follow the miniscript release.
   - [F5.2 Encrypt and decrypt offline cache entries](f5-confidential-entries.md#f52-encrypt-and-decrypt-offline-cache-entries)
   - [F5.3 Release application keys on demand (post-MVP)](f5-confidential-entries.md#f53-release-application-keys-on-demand-post-mvp)
 - **[F4 Chain history verification](f4-chain-history.md)**
-  - [F4.1 Implement authenticated transition records](f4-chain-history.md#f41-implement-authenticated-transition-records)
-  - [F4.2 Implement complete chain verification and adoption](f4-chain-history.md#f42-implement-complete-chain-verification-and-adoption)
-  - [F4.3 Add bounded history transfer and interruption handling](f4-chain-history.md#f43-add-bounded-history-transfer-and-interruption-handling)
-  - [F4.4 Offline sync corner cases](f4-chain-history.md#f44-offline-and-transport-sync-corner-cases)
+  - [F4.1 Implement authenticated transition records](f4-chain-history.md#f51-implement-authenticated-transition-records)
+  - [F4.2 Implement complete chain verification and adoption](f4-chain-history.md#f52-implement-complete-chain-verification-and-adoption)
+  - [F4.3 Add bounded history transfer and interruption handling](f4-chain-history.md#f53-add-bounded-history-transfer-and-interruption-handling)
+  - [F4.4 Offline sync corner cases](f4-chain-history.md#f54-offline-and-transport-sync-corner-cases)
 - **[F7 Firmware freshness and latest counter](f7-freshness.md)**
   - [F7.1 Implement durable per-wallet trusted heads](f7-freshness.md#f71-implement-durable-per-wallet-trusted-heads)
   - [F7.2 Implement nonce-bound WM attestation verification](f7-freshness.md#f72-implement-nonce-bound-wm-attestation-verification)

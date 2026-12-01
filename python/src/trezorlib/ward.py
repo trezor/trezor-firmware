@@ -310,6 +310,39 @@ def ingest_attestation(
     return session.call(msg, expect=messages.WardIngestAttestationAck)
 
 
+def verify_chain(
+    session: "Session",
+    link_source: LinkSource,
+    max_links_per_ack: int = 64,
+) -> messages.WardVerifyChainAck:
+    """Adopt the attested head by walking back from it to the device's own head.
+
+    `link_source(to_counter, to_root, limit)` returns contiguous links ending at that state,
+    newest first; returning none ends the walk with a failure.
+    """
+    return _chain_walk(
+        session,
+        messages.WardVerifyChain(),
+        link_source,
+        max_links_per_ack,
+        messages.WardVerifyChainAck,
+        "the chain walk",
+    )
+
+
+class CachedAttestation(NamedTuple):
+    """A WM attestation kept from an earlier round, with the round nonce it was signed over.
+
+    Its `to` end is the head it vouches for; `catch_up` names that head separately.
+    """
+
+    nonce: bytes
+    from_counter: int
+    from_root: Optional[bytes]
+    timestamp: int
+    wm_signature: bytes
+
+
 def catch_up(
     session: "Session",
     to_counter: int,

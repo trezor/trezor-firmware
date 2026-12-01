@@ -159,6 +159,8 @@ def _find_message_handler_module(msg_type: int) -> str:
             return "apps.ward.sync"
         if msg_type == MessageType.WardIngestAttestation:
             return "apps.ward.ingest"
+        if msg_type == MessageType.WardVerifyChain:
+            return "apps.ward.verify_chain"
         if msg_type == MessageType.WardCatchUp:
             return "apps.ward.catch_up"
         if msg_type == MessageType.WardExportKeys:

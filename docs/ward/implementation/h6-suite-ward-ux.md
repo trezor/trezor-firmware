@@ -103,7 +103,7 @@ syncs once per WARD session; the user can retry.
 
 | Situation | Action offered |
 | --- | --- |
-| WM unreachable | Catch up to a cached attestation ([F4.4](f4-chain-history.md#f44-offline-and-transport-sync-corner-cases)) |
+| WM unreachable | Catch up to a cached attestation ([F4.4](f4-chain-history.md#f54-offline-and-transport-sync-corner-cases)) |
 | WM behind the device | [Roll forward](../ward_roll_forward.md), or wait for the missing records |
 | Diverged histories | [Rejoin](../ward_roll_forward.md#reverting-and-rejoining) |
 | Host behind the WM | Wait (default), or [revert to an attested state](../ward_roll_forward.md#reverting-to-an-attested-state) |
