@@ -1130,6 +1130,279 @@ class TestWardAttestation(unittest.TestCase):
 
 
 @unittest.skipUnless(utils.USE_WARD, "WARD is not enabled")
+class TestWardCas(unittest.TestCase):
+    """Authorising a transition from one root to the next.
+
+    A MAC rather than a signature: K_auth is seed-derived, so exactly the parties that
+    need to verify a transition -- the other devices of this wallet -- can, and nobody
+    else. See transition.py for when that would need to become a signature.
+    """
+
+    K_AUTH = bytes(range(32))
+    WARD_ID = bytes(range(32, 64))
+    R1 = bytes([1]) * 32
+    R2 = bytes([2]) * 32
+
+    def _link(self, f, fr, t, tr):
+        return (f, fr, t, tr, TR.auth_commit(self.K_AUTH, self.WARD_ID, f, fr, t, tr))
+
+    def test_a_claim_distinguishes_two_candidates_at_one_counter(self):
+        """What the counter-path settlement in `offline_store.reconcile_pending` now rests on.
+
+        Two devices of one wallet both sitting at 41 each build a candidate 42. Settling on
+        `claimed <= adopted` cannot tell them apart, so the loser cleared its own queued change as
+        landed when it reconciled to the winner's head -- silent loss of a change the user
+        approved, from ordinary concurrent use.
+
+        The claim already carries the `auth_commit` of the transition it was filed for, and that
+        names a TO-ROOT. So the question "did MY change produce this head" is answerable without a
+        chain: re-derive the authorisation over (41, our root) -> (42, adopted root) and see
+        whether it reproduces. This pins that it discriminates -- same counters, same from-root,
+        different to-root must not verify -- because if it did not, the new check would be the old
+        one wearing a hash.
+        """
+        mine = TR.auth_commit(self.K_AUTH, self.WARD_ID, 41, self.R1, 42, self.R2)
+        theirs_root = bytes([3]) * 32
+
+        # the winner's head at the same counter does not reproduce my authorisation
+        self.assertFalse(
+            TR.verify_auth_commit(
+                self.K_AUTH, self.WARD_ID, 41, self.R1, 42, theirs_root, mine
+            )
+        )
+        # ...and my own head does
+        self.assertTrue(
+            TR.verify_auth_commit(
+                self.K_AUTH, self.WARD_ID, 41, self.R1, 42, self.R2, mine
+            )
+        )
+        # the from-state is bound too, so a claim filed from a different head cannot be
+        # re-read as one filed from this one
+        self.assertFalse(
+            TR.verify_auth_commit(
+                self.K_AUTH, self.WARD_ID, 41, theirs_root, 42, self.R2, mine
+            )
+        )
+
+    def test_empty_root_sentinel(self):
+        """A root inside a preimage is fixed-width, so the empty tree needs an encoding no
+        real root can take. sha256(0x02), domain-separated from the leaf (0x00), internal (0x01)
+        and value (0x03) tags -- spelled as a literal, so this asserts it really is that hash."""
+        from trezor.crypto.hashlib import sha256
+
+        self.assertEqual(A.EMPTY_ROOT, sha256(b"\x02").digest())
+
+    def test_preimage_names_both_endpoints(self):
+        """Binding only the destination would let a link be lifted out of its place in the
+        history and replayed after a different predecessor -- which is what a chain exists
+        to prevent."""
+        m0, m1 = bytes([7]) * 32, bytes([9]) * 32
+        pre = TR.transition_preimage(TR.TAG_COMMIT, self.WARD_ID, 4, m0, 5, m1)
+        self.assertEqual(
+            pre,
+            bytes([len(TR.TAG_COMMIT)])
+            + TR.TAG_COMMIT
+            + self.WARD_ID
+            + (4).to_bytes(4, "big")
+            + m0
+            + (5).to_bytes(4, "big")
+            + m1,
+        )
+        # The endpoints are ROOTS again, so the empty tree is encoded HERE -- an absent root
+        # becomes the EMPTY_ROOT stand-in rather than being skipped, which is what keeps the
+        # preimage fixed-width when the tree is empty at either end. That normalisation used to
+        # live one layer down, in `root_mac`.
+        self.assertEqual(
+            TR.transition_preimage(TR.TAG_COMMIT, self.WARD_ID, 0, None, 1, m1),
+            TR.transition_preimage(
+                TR.TAG_COMMIT, self.WARD_ID, 0, A.EMPTY_ROOT, 1, m1
+            ),
+        )
+
+    def test_every_field_is_bound(self):
+        mac = TR.auth_commit(self.K_AUTH, self.WARD_ID, 4, self.R1, 5, self.R2)
+        self.assertTrue(
+            TR.verify_auth_commit(
+                self.K_AUTH, self.WARD_ID, 4, self.R1, 5, self.R2, mac
+            )
+        )
+        for args in (
+            (self.K_AUTH, self.WARD_ID, 3, self.R1, 5, self.R2),
+            (self.K_AUTH, self.WARD_ID, 4, self.R2, 5, self.R2),
+            (self.K_AUTH, self.WARD_ID, 4, self.R1, 6, self.R2),
+            (self.K_AUTH, self.WARD_ID, 4, self.R1, 5, self.R1),
+            (self.K_AUTH, bytes(32), 4, self.R1, 5, self.R2),
+            (bytes(32), self.WARD_ID, 4, self.R1, 5, self.R2),
+        ):
+            self.assertFalse(TR.verify_auth_commit(*args, mac))
+
+    def test_a_revert_is_not_a_commit(self):
+        """Same endpoints, different meaning. Sharing a tag would let a rollback be
+        replayed as an ordinary write, or the reverse."""
+        commit = TR.auth_commit(self.K_AUTH, self.WARD_ID, 4, self.R1, 5, self.R2)
+        revert = TR.auth_commit(
+            self.K_AUTH, self.WARD_ID, 4, self.R1, 5, self.R2, TR.TAG_REVERT
+        )
+        self.assertNotEqual(commit, revert)
+        self.assertFalse(
+            TR.verify_auth_commit(
+                self.K_AUTH, self.WARD_ID, 4, self.R1, 5, self.R2, revert
+            )
+        )
+
+    def test_a_genuine_chain_folds_to_its_head(self):
+        counter, root = 0, None
+        for link in (
+            self._link(0, None, 1, self.R1),
+            self._link(1, self.R1, 2, self.R2),
+        ):
+            counter, root, _reverted = TR.verify_chain_step(
+                self.K_AUTH, self.WARD_ID, counter, root, link
+            )
+        self.assertEqual((counter, root), (2, self.R2))
+
+    def test_a_genuine_chain_folds_BACKWARDS_to_its_tail(self):
+        """The direction `verify_chain` actually walks.
+
+        Anchored at the head and stepping back, each link's `to` end is pinned by a state already
+        established -- ultimately by the WM's attestation of the anchor -- rather than its `from`
+        end being pinned and its `to` end left to the host.
+        """
+        counter, root = 2, self.R2
+        for link in (
+            self._link(1, self.R1, 2, self.R2),
+            self._link(0, None, 1, self.R1),
+        ):
+            counter, root, _reverted = TR.verify_chain_step_back(
+                self.K_AUTH, self.WARD_ID, counter, root, link
+            )
+        self.assertEqual((counter, root), (0, None))
+
+    def test_the_backward_chain_refuses_an_ORPHANED_candidate(self):
+        """THE PROPERTY THE BACKWARD WALK EXISTS FOR, and the forward fold does not have.
+
+        A device hands out an `auth_commit` on WardLeafAck before it knows whether the write
+        landed, so a host holds genuine links for transitions the WM never accepted. R1 and R2
+        here are two such candidates for counter 1: both authorised, only one of them history.
+
+        Folding FORWARD from (0, None) either is accepted, because the `to` end is the host's to
+        choose. Walking BACK from the head the WM attested, the orphan is refused on the root
+        check before its MAC is ever computed -- not by a rule that has to be remembered, but
+        because the walk asked for the link ending somewhere else.
+        """
+        orphan = self._link(0, None, 1, self.R2)  # authorised, and never the head
+        real = self._link(0, None, 1, self.R1)  # the branch the WM took
+
+        # forward, the orphan is indistinguishable: both fold cleanly off (0, None)
+        for candidate in (orphan, real):
+            TR.verify_chain_step(
+                self.K_AUTH, self.WARD_ID, 0, None, candidate
+            )
+
+        # backward, anchored at (1, R1), only the real one is admissible
+        counter, root, _r = TR.verify_chain_step_back(
+            self.K_AUTH, self.WARD_ID, 1, self.R1, real
+        )
+        self.assertEqual((counter, root), (0, None))
+        with self.assertRaises(DataError):
+            TR.verify_chain_step_back(
+                self.K_AUTH, self.WARD_ID, 1, self.R1, orphan
+            )
+
+    def test_a_batch_link_folds_in_both_directions(self):
+        """One transition carrying MAX_BATCH changes is a single genuine step, either way."""
+        n = TR.MAX_BATCH
+        link = self._link(0, None, n, self.R2)
+        self.assertEqual(
+            TR.verify_chain_step(self.K_AUTH, self.WARD_ID, 0, None, link)[:2], (n, self.R2)
+        )
+        self.assertEqual(
+            TR.verify_chain_step_back(self.K_AUTH, self.WARD_ID, n, self.R2, link)[:2],
+            (0, None),
+        )
+
+    def test_the_backward_chain_refuses_every_way_of_lying_with_real_links(self):
+        """The mirror of the forward case: authentic links, wrong placement."""
+        # a jump longer than any batch may carry
+        far = TR.MAX_BATCH + 1
+        with self.assertRaises(DataError):
+            TR.verify_chain_step_back(
+                self.K_AUTH,
+                self.WARD_ID,
+                far,
+                self.R2,
+                self._link(0, None, far, self.R2),
+            )
+        # a link ending at another branch's root at the right counter
+        with self.assertRaises(DataError):
+            TR.verify_chain_step_back(
+                self.K_AUTH,
+                self.WARD_ID,
+                2,
+                self.R1,
+                self._link(1, self.R1, 2, self.R2),
+            )
+        # a link ending at a counter the walk is not at
+        with self.assertRaises(DataError):
+            TR.verify_chain_step_back(
+                self.K_AUTH,
+                self.WARD_ID,
+                5,
+                self.R2,
+                self._link(1, self.R1, 2, self.R2),
+            )
+        # and one that was never authorised at all
+        with self.assertRaises(DataError):
+            TR.verify_chain_step_back(
+                self.K_AUTH,
+                self.WARD_ID,
+                1,
+                self.R1,
+                (0, None, 1, self.R1, bytes(32)),
+            )
+
+    def test_the_chain_refuses_every_way_of_lying_with_real_links(self):
+        """Each link here is individually authentic; only its placement is wrong. That is
+        the interesting case -- forged links are the easy half."""
+        # a jump longer than any batch may carry
+        with self.assertRaises(DataError):
+            TR.verify_chain_step(
+                self.K_AUTH,
+                self.WARD_ID,
+                0,
+                None,
+                self._link(0, None, TR.MAX_BATCH + 1, self.R2),
+            )
+        # a link from another branch
+        with self.assertRaises(DataError):
+            TR.verify_chain_step(
+                self.K_AUTH,
+                self.WARD_ID,
+                1,
+                self.R1,
+                self._link(1, self.R2, 2, self.R2),
+            )
+        # a link that starts somewhere the running head is not
+        with self.assertRaises(DataError):
+            TR.verify_chain_step(
+                self.K_AUTH,
+                self.WARD_ID,
+                5,
+                self.R1,
+                self._link(1, self.R1, 2, self.R2),
+            )
+        # and one that was never authorised at all
+        with self.assertRaises(DataError):
+            TR.verify_chain_step(
+                self.K_AUTH,
+                self.WARD_ID,
+                0,
+                None,
+                (0, None, 1, self.R1, bytes(32)),
+            )
+
+
+@unittest.skipUnless(utils.USE_WARD, "WARD is not enabled")
 class TestWardWmAuthorisation(unittest.TestCase):
     """The authorisation a WM checks: over ROOTS, the identical bytes `auth_commit` MACs.
 

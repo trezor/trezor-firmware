@@ -99,24 +99,11 @@ as one sealed flash record keyed by a device-local wallet ID across a fixed-capa
 
 ## F7.5 Reject stale counters, roots, and attestations
 
-Keep stale state, replayed attestations and orphaned links from moving the head. Every refusal
-happens before any persistent write.
-
-| Check | Refuses |
-| --- | --- |
-| A live attestation answers the open round's nonce; a new round discards the old; adoption closes the round. | Archived attestations, earlier rounds, reuse in a second adoption. |
-| Adoption requires an attested round. | Links, walks or rejoins without fresh attestation. |
-| Genesis is the empty tree attesting itself; other steps advance one to eight. | Malformed genesis, zero-length or oversized steps. |
-| An attested head below the stored counter is not adopted, except the exact approved demotion. | A regressed WM or older head. |
-| Equal counters need equal roots. | Another tree at the device's counter. |
-| Links chain exactly from the stored head (one link) or attested predecessor (walk) and land on the stored counter. | Orphaned links and batch links that jump the stop. |
-| Each link's wallet tag verifies as commit or revert, in constant time. | Forged or relabeled history. |
-| Claims settle by verified wallet tags of crossed links, never by counter. | Another device's change counted as this device's write. |
-| Service channel: the publication attestation names the device's own step under that publication's nonce; a WM below the device fails the sync. | Attestations of other steps; adoption from a regressed WM. |
-
-Accepted limits ([threat model](../threat_model.md#accepted-security-limitations)): a restored WM
-can repeat a head, a host can withhold accepted changes, and a device without a stored head accepts
-any genuine head.
+Refuse before mutating flash: mismatched/replayed nonces; unattested adoptions (outside MVP);
+invalid genesis or $\Delta \notin 1..8$ ($\Delta \ne 1$ for `revert`); `att.succ_counter < stored_counter`
+or equal-counter root mismatches without matching `pending_revert_tag`; walks overshooting
+`stored_counter`; counter-based claim settlement; and service-channel attestations not matching the
+device's own publication nonce.
 
 ## F7.6 Verify atomic updates and power-loss recovery
 
