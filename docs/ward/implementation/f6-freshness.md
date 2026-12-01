@@ -50,21 +50,19 @@ sequenceDiagram
 
 ## F6.1 Implement durable per-wallet trusted heads
 
-For each passphrase wallet, persist the last adopted head (counter and root) as one sealed value
-keyed by a device-local wallet identifier, so root and counter always come from one adoption. A
-fixed number of slots serves all wallets.
+Persist `(counter: u32be, root: [u8; 32], optional wm_signed_date: u64be, optional pending_revert_tag: [u8; 32], optional adoption_intent)`
+as one sealed flash record keyed by a device-local wallet ID across a fixed-capacity slot pool:
 
-- The empty tree and "no root" are distinct states. "No root" means "cannot verify": reads are
-  refused rather than reported verified, and writes are refused at every counter. Treating it as
-  empty would let a host replace the whole tree.
-- The head moves only by adoption ([F6.4](#f64-implement-synchronized-head-reconciliation)) or a
-  permitted catch-up. No host message sets it, and signing a write does not move it.
-- The counter is the anti-rollback floor. It may drop only through a revert the user approved while
-  the WM was behind, bound to that exact transition and the stored counter it was approved from
-  ([F7.4](f7-rollback-batching.md#f74-authorize-reverts-with-monotonic-counters)).
-- Sync state (round, freshness, provisional head, approvals) is session-only.
-- With all slots taken, adoption is refused and the wallet works offline. Heads are never evicted,
-  since that would reset another wallet's floor.
+- **Slot states:** Separate **Unallocated** (treated as genesis `(0, SHA-256(0x02))` until first
+  adoption/write), **Initialized empty tree** (`SHA-256(0x02)`), and **Faulted `no_root`**
+  (fail-closed `"cannot verify"` on all verified reads and writes).
+- **Durable `pending_revert_tag`:** Saved into the head slot before releasing **any** `F7.4` revert
+  signature, enabling the approving device to adopt its own `N_wm -> N_wm + 1` revert both across
+  missing Evolu tail records ($N_{\text{wm}} > \text{stored\_counter}$, e.g., $8 \to 11$) and across
+  post-disconnect counter demotions ($N_{\text{wm}} + 1 \le \text{stored\_counter}$). Cleared
+  atomically upon the next head adoption.
+- **Non-eviction:** Full slot pools never evict another wallet's floor; additional wallets operate
+  offline-only.
 
 ## F6.2 Implement nonce-bound WM attestation verification
 

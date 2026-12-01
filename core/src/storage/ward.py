@@ -1,6 +1,6 @@
-"""Persistent WARD state, per hidden wallet (keyed by wallet_id). Disjoint key ranges -- roots
-1..MAX_WALLETS here; later ranges for pins, settings, claims and records -- so no record is read as
-another kind.
+"""Persistent WARD state, per hidden wallet (keyed by wallet_id): root slots, host pins, the
+offline store, claims. Disjoint key ranges -- roots 1..MAX_WALLETS, service pin 0x10, app pin 0x11,
+settings 0x18.., claims 0x20.., records 0x40.. -- so no record is read as another kind.
 
 When full the store REFUSES, never evicts, and only a user-confirmed erase or replacement removes a
 record. Plaintext is fine: `storage.c` seals each value under a PIN-derived key, slot as AAD.
@@ -119,4 +119,43 @@ def set_root(
         + counter.to_bytes(_COUNTER_LEN, "big")
         + (b"" if timestamp is None else timestamp.to_bytes(_TIMESTAMP_LEN, "big")),
     )
+    return True
+
+
+# --- per-wallet settings: wallet_id(16) || flags(1), keys 0x18.. ---------------------------
+# Absent means every flag is off. A user's choice, so only a confirmed request writes one.
+_SETTINGS = _Range(0x18, MAX_WALLETS)
+SETTING_PERSIST_WITHOUT_WM = const(0x01)  # `WardCatchUp` may persist a cached-attested head
+
+
+def get_setting(wallet_id: bytes, flag: int) -> bool:
+    """Whether the user turned `flag` on for this wallet."""
+    _check_wallet_id(wallet_id)
+    for _i, rec in _SETTINGS.items():
+        if rec[:_WALLET_ID_LEN] == wallet_id:
+            return bool(rec[_WALLET_ID_LEN] & flag)
+    return False
+
+
+def set_setting(wallet_id: bytes, flag: int, on: bool) -> bool:
+    """Turn `flag` on or off for this wallet. False if every slot belongs to another wallet; a
+    wallet left with no flag on gives its slot back."""
+    _check_wallet_id(wallet_id)
+    index = None
+    flags = 0
+    for i, rec in _SETTINGS.items():
+        if rec[:_WALLET_ID_LEN] == wallet_id:
+            index, flags = i, rec[_WALLET_ID_LEN]
+            break
+    flags = (flags | flag) if on else (flags & ~flag)
+    if index is None:
+        if not flags:
+            return True
+        index = _SETTINGS.first_free()
+        if index is None:
+            return False
+    if flags:
+        _SETTINGS.set(index, wallet_id + bytes([flags]))
+    else:
+        _SETTINGS.delete(index)
     return True
