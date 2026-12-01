@@ -11,7 +11,10 @@ from trezor.ui.layouts import BR_CODE_OTHER, confirm_action, confirm_properties
 from trezor.wire import ProcessError
 
 from apps.common import backup_types
-from apps.common.lock_manager import with_prolonged_suspend_time
+from apps.common.lock_manager import (
+    reload_settings_from_storage,
+    with_prolonged_suspend_time,
+)
 
 from . import layout
 
@@ -70,6 +73,7 @@ async def reset_device(msg: ResetDevice) -> Success:
 
     # wipe storage to make sure the device is in a clear state (except protocol cache)
     storage.reset(excluded=try_get_ctx_ids())
+    reload_settings_from_storage()
 
     # Check backup type, perform type-specific handling
     if backup_types.is_slip39_backup_type(backup_type):
