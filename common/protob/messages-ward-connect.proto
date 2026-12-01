@@ -59,6 +59,16 @@ message WardStagedLeaf {
 }
 
 /**
+ * One leaf of a batched flush, exactly as a single flush would carry it.
+ */
+message WardBatchedLeaf {
+    optional bytes entry_key       = 1;
+    reserved 2, 3;                       // were the framed identity and content parts
+    optional bytes sealed_identity = 4;
+    optional bytes sealed_content  = 5;
+}
+
+/**
  * Response: device -> host, ending a WardSetEntry or WardDeleteEntry.
  *
  * Carries the leaf the DEVICE built, because the host cannot build one itself once the
@@ -130,6 +140,47 @@ message WardLeafAck {
 
     // To present this write again if it loses a race (WardWriteRetry). Absent on a no-op.
     optional WardWriteRetry retry = 13;
+}
+
+/**
+ * Response: device -> host, ending a WardFlushQueue.
+ *
+ * A published queued change IS an ordinary leaf -- sealed here, re-derived against proven
+ * current state -- so this carries exactly what WardLeafAck carries, plus the one thing only a
+ * drain needs. It is a separate message so that `remaining` cannot appear on an ack for a write
+ * the host made directly, where it would mean nothing.
+ *
+ * With an EMPTY QUEUE only `remaining = 0` is set: there is no leaf and no path, because there
+ * was no change to publish.
+ * @end
+ */
+message WardFlushQueueAck {
+    optional bytes entry_key       = 1;   // absent when the queue was already empty
+    reserved 2, 3;                        // were the framed identity and content parts
+    optional bytes sealed_identity = 12;
+    optional bytes sealed_content  = 13;
+
+    // The state this publication claimed, as on WardLeafAck: the device derived the new root and
+    // stamped the next counter, and the host must publish the pair to the WM.
+    optional uint32 counter = 4;
+    reserved 5;                      // was `mac`; see WardLeafAck
+
+    optional bytes auth_commit = 6;  // authorises this transition; see WardLeafAck.auth_commit
+    reserved 7;                      // was auth_sig; see WardLeafAck
+
+    // How many queued changes remain after this one. The host loops until it reads zero. One
+    // intent per round-trip, so a failure costs one step rather than a batch -- see the
+    // atomicity note in the device's storage/ward.py.
+    required uint32 remaining = 8;
+
+    optional bytes wm_sig = 9;  // for the WM; see WardLeafAck.wm_sig
+
+    // A BATCHED FLUSH (WardFlushQueue.max_batch > 1): every leaf the ONE transition carries, in
+    // the order the device folded them, and the counter it advanced FROM -- `counter` is then
+    // from_counter + len(leaves). The single-leaf fields above stay unset. The host applies all of
+    // them and records ONE link, as one local transaction -- see WardFlushQueue.max_batch.
+    optional uint32          from_counter = 10;
+    repeated WardBatchedLeaf leaves       = 11;
 }
 
 /**
@@ -287,6 +338,49 @@ message WardCatchUpAck {
 }
 
 /**
+ * Request: re-authorise, for this session, transitions the WM accepted before its register went
+ * back (a restored backup, a failover onto a stale replica). Only in a round whose
+ * WardIngestAttestation reported `wm_behind`; the user approves on the first page, and on the
+ * final page the device shows the restored head and when the WM accepted its last change.
+ *
+ * Every wm_sig is bound to the session nonce of the sync it was minted in, and a restore ends
+ * every session, so the signatures a host stored cannot be submitted again. The host feeds the
+ * device the transitions instead, oldest first, starting at the WM head this round attests, each
+ * with the WM's record that it accepted that exact step (WardChainLink.acceptance). The device
+ * checks the live attestation against the open round, each link's auth_commit, each WM record,
+ * and that a link it would sign through its own stored head agrees with it; then it signs each
+ * step again under this round's nonce. The host submits the signatures as ordinary advances and,
+ * before the next page, has the WM attest its advanced head against the same round nonce.
+ * @start
+ * @next WardRollForwardAck
+ * @next Failure
+ */
+message WardRollForward {
+    // THE WM'S LIVE ATTESTATION of its current head, against this round's nonce, field for field
+    // as WardIngestAttestation. Its `to` end is where the first link must start.
+    optional uint32 from_counter = 1;
+    optional bytes  from_root    = 2;  // absent means the empty tree
+    optional uint32 to_counter   = 3;
+    optional bytes  to_root      = 4;  // absent means the empty tree
+    optional uint64 timestamp    = 5;
+    optional bytes  wm_signature = 6;
+
+    repeated WardChainLink links = 7;  // oldest first, each with its WM acceptance record
+
+    // The last page: the device shows the restored head and when the WM accepted its last change.
+    optional bool final = 8;
+}
+
+/**
+ * Response: one wm_sig per link, in order, bound to this round's nonce.
+ * @end
+ */
+message WardRollForwardAck {
+    repeated bytes  wm_sigs        = 1;
+    optional uint64 last_timestamp = 2;  // the WM's acceptance time of this page's last change
+}
+
+/**
  * Request: allow, or stop allowing, WardCatchUp to PERSIST a cached-attested head for the active
  * wallet while the WM is unreachable.
  *
@@ -301,6 +395,43 @@ message WardCatchUpAck {
  */
 message WardSetPersistWithoutWm {
     required bool allow = 1;
+}
+
+/**
+ * Request: rejoin the WM's history after it lost the branch this device stands on.
+ *
+ * FOR A FORK, NOTHING ELSE. A device only adopts WM-attested heads, so if it stands on a state
+ * the WM's current history does not contain, the WM's register was restored below a head it had
+ * attested. WardVerifyChain refuses that -- its walk reaches this device's counter at a different
+ * root -- and without this the device could never sync again.
+ *
+ * The device walks BOTH branches back to `fork_counter`, pulling links exactly as
+ * WardVerifyChain does: the WM's, from this round's attested head, and its own, from its stored
+ * head. Every link is checked under K_auth, the two walks must meet at one root, and they must
+ * DIFFER one step above it -- so the fork point is the latest common state, and the count the
+ * user is shown is the real one. Then it holds for confirmation and adopts the attested head.
+ *
+ * The WM is never trusted about lineage: both branches are proved to be this wallet's own. A WM
+ * head BELOW this device is WardRollback's case, not this one. Run WardIngestAttestation first.
+ * @start
+ * @next WardChainRequest
+ * @next ButtonRequest
+ * @next WardRejoinAck
+ * @next Failure
+ */
+message WardRejoin {
+    optional uint32 fork_counter = 1;  // the last counter both branches share; the host finds it
+}
+
+/**
+ * Response: the head the device adopted, and what it gave up to get there.
+ * @end
+ */
+message WardRejoinAck {
+    optional uint32 counter         = 1;
+    optional bytes  new_root        = 2;  // absent if the adopted tree is empty
+    optional uint32 discarded       = 3;  // this device's changes above the fork point, now gone
+    optional uint32 reverts_crossed = 4;  // demotions on the WM's branch, as in WardVerifyChainAck
 }
 
 /**
@@ -493,3 +624,62 @@ message WardReconcileAck {
     optional uint32 counter  = 1;
     optional bytes  new_root = 2;  // absent if the adopted tree is empty
 }
+
+/**
+ * Request: restore a proven historical state. The device verifies both the WM's live
+ * attestation and the requested target against the wallet's authenticated history.
+ * A WM that is behind this device must still be on its history. The revert advances
+ * the WM's counter by one, and the WM accepts it only from its current head.
+ * @start
+ * @next WardChainRequest
+ * @next WardRollbackAck
+ * @next Failure
+ */
+message WardRollback {
+    // Previously used for a single link into the target. The device now walks the chain.
+    reserved 1, 2, 3, 4, 5;
+
+    // Previously used for an archived target attestation.
+    reserved 6, 7, 8;
+
+    // THE WM'S OWN HEAD, attested against this round's nonce -- the step it most recently took.
+    // The demotion extends it, and it is the pair the WM checks the predecessor against.
+    //
+    // FROM THE WM'S HEAD, NOT THE DEVICE'S, which is what lets this one message cover two
+    // failures. A device only ever adopts what the WM attested, so normally the two heads are the
+    // same and this is an ordinary rollback landing at counter + 1. When the WM's register has
+    // regressed they differ, and building from the WM's is the only thing it will accept -- which
+    // is what WardRecoverCounter used to be for. That message is gone; this is it.
+    optional uint32 from_counter = 9;
+    optional bytes  from_root    = 10;  // absent means the empty tree
+    optional uint32 to_counter   = 11;
+    optional bytes  to_root      = 12;  // absent means the empty tree
+    optional bytes  wm_signature = 13;
+    optional uint64 timestamp    = 14;
+
+    reserved 16, 17;  // were the WM head nonces
+
+    // The historical state to restore. The device must prove this exact pair before
+    // displaying the confirmation. An absent root denotes the empty tree.
+    optional bytes  recovered_root = 15;
+    optional uint32 recovered_counter = 18;  // required by the device, including for genesis
+    // Archived manager receipt and wallet authorization for recovery across missing history.
+    optional WardChainLink attested_target = 19;
+}
+
+/**
+ * Response: the demoted head, and the authorisation for the demotion itself.
+ * @end
+ */
+message WardRollbackAck {
+    optional uint32 counter     = 1;  // the OLD counter plus one -- never reused
+    optional bytes  new_root    = 2;  // absent if the wallet is now empty
+    optional bytes  auth_commit = 3;  // a REVERT link, for the host to record
+    reserved 4;                       // was auth_sig; see WardLeafAck
+    // The WM-facing authorisation for the demotion, under "WARD WM REVERT v3". A revert
+    // advances the head like any write -- forward, carrying an OLDER root -- so without its
+    // own tag the WM cannot tell a demotion from an ordinary advance and cannot apply policy
+    // to one. Same preimage shape as an ordinary wm_sig; only the tag differs.
+    optional bytes  wm_sig      = 5;
+}
+
