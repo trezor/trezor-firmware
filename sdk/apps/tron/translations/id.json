@@ -1,10 +1,10 @@
 {
   "header": {
     "language": "id-ID",
-    "version": "2.13.0.0"
+    "version": "2.13.3.0"
   },
   "translations": {
-    "address__warning_not_yours": "Ini BUKAN alamat Anda",
+    "address__warning_not_yours": "Ini BUKAN alamat Anda.",
     "address_details__account_info": "Info akun",
     "address_details__derivation_path": "Derivation path",
     "ethereum__approve_amount_allowance": "Batas jumlah",
@@ -18,8 +18,7 @@
     "ethereum__staking_stake": "Stake",
     "ethereum__staking_unstake": "Unstake",
     "ethereum__title_input_data": "Data",
-    "ethereum__title_token_contract": "Alamat kontrak token",
-    "ethereum__token_contract": "Alamat kontrak token",
+    "ethereum__token_contract": "Alamat kontrak",
     "ethereum__unknown_contract_address": "Alamat kontrak tidak dikenal.",
     "send__transaction_signed": "Transaksi ditandatangani.",
     "tron__claim_unfrozen_balance": "Klaim saldo yang dicairkan?",
@@ -42,7 +41,6 @@
     "words__recipient": "Penerima",
     "words__resource": "Sumber daya",
     "words__send": "Kirim",
-    "words__title_done": "Selesai",
     "words__title_summary": "Ringkasan",
     "words__token": "Token",
     "words__unlimited": "Tanpa batas",
