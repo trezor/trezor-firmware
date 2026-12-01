@@ -150,6 +150,9 @@ test_rust: ## run rs unit tests
 test_emu_sanity: ## make sure the emulator doesn't crash on startup
 	timeout -v 10 $(EMU) --disable-animation --headless --temporary-profile --command true
 
+test_ward_stack: ## run the WARD stack (Suite's wardd, WM, relay + emulators) as CI does
+	../tools/ward_stack_test.py --model $(TREZOR_MODEL) $(WARD_STACK_TEST_ARGS)
+
 test_emu: ## run selected device tests from python-trezor
 	$(EMU_TEST) $(PYTEST) $(TESTPATH)/device_tests $(TESTOPTS) --lang=$(TEST_LANG)
 
