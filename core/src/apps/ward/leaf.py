@@ -20,6 +20,9 @@ freshness -- only a proof against an attested root does. Vectors in `core/tests/
 # The delete marker: an empty sealed_content.
 EMPTY = b""
 
+# C_leaf: the counter a leaf was committed at (stamped by the committing device).
+C_LEAF_UNUSED = 0
+
 
 def _as_bytes(x: "str | bytes | None") -> bytes:
     if x is None:
@@ -122,3 +125,29 @@ def unpack_identity(pt: bytes) -> "tuple[bytes, bytes, int]":
     if len(pt) != off + id_len:
         raise malformed()
     return bytes(pt[off:]), app_id, device_id
+
+
+# --- leaf_content: entry_type, C_leaf and the value ---
+
+
+def pack_content(entry_type: str, c_leaf: int, value: bytes) -> bytes:
+    """len8(entry_type) || entry_type || C_leaf(4B BE) || value. The value runs to the end;
+    there is no padding."""
+    from trezor.wire import DataError
+
+    et = entry_type.encode()
+    if len(et) > 255:
+        raise DataError("WARD entry_type too long")
+    return bytes([len(et)]) + et + c_leaf.to_bytes(4, "big") + value
+
+
+def unpack_content(pt: bytes) -> "tuple[str, int, bytes]":
+    """Return (entry_type, c_leaf, value). A short buffer raises DataError."""
+    from trezor.wire import DataError
+
+    if len(pt) < 1 or len(pt) < 1 + pt[0] + 4:
+        raise DataError("WARD: malformed leaf content")
+    off = 1 + pt[0]
+    entry_type = bytes(pt[1:off]).decode()
+    c_leaf = int.from_bytes(pt[off : off + 4], "big")
+    return entry_type, c_leaf, bytes(pt[off + 4 :])
