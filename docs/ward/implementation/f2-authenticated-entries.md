@@ -12,7 +12,7 @@ stored beside it ([entry privacy](../ward_leaf_encryption.md)).
 ## F2.1 Implement record identities and derive entry keys
 
 Derive the global SLIP-21 keys `K_path`, `K_ident`, `K_data` from the seed (with passphrase); they
-stay distinct capabilities ([keys](../ward_leaf_encryption.md#keys)). Per-application
+stay distinct capabilities ([keys](../ward_leaf_encryption.md#key-hierarchy-slip-21)). Per-application
 `K_data(app)` is envisioned; `K_path` stays global. Then:
 
 ```
@@ -22,14 +22,14 @@ entry_key     = HMAC-SHA256(K_path, "WARD PATH v1" || leaf_identity)
 ```
 
 An empty `device_id` means an entry shared by all devices
-([device ID](../ward_leaf_encryption.md#device-id)). `app_id` is assigned by the WARD service, never
+([device ID](../ward_leaf_encryption.md#canonical-binary-encodings--tombstones)). `app_id` is assigned by the WARD service, never
 chosen by the caller. `entry_type` lives in `leaf_content`, so one identity has one leaf. Missing
 or oversized fields are refused before anything is derived. An `entry_key` is stable, so a host
 can link lookups ([what each party learns](../threat_model.md#what-each-party-learns)).
 
 ## F2.2 Implement identity and content authentication
 
-Seal each part with AES-256-GCM ([sealing](../ward_leaf_encryption.md#sealing)):
+Seal each part with AES-256-GCM ([sealing](../ward_leaf_encryption.md#aead-sealing--domain-separation)):
 `0x01 || nonce(12) || tag(16) || ct`, random nonce per seal, AAD `domain || entry_key`;
 `sealed_content` under `K_data` with domain 0x05, `sealed_identity` under `K_ident` with 0x04.
 
@@ -44,8 +44,8 @@ Seal each part with AES-256-GCM ([sealing](../ward_leaf_encryption.md#sealing)):
   [conflict detection](../ward_transitions.md#competing-writers).
 
 Check scheme byte and length before hashing or opening. Open `sealed_content` only after its proof
-verifies ([lookup](../ward_leaf_encryption.md#lookup)); for listing, check that the opened identity
-derives `entry_key` ([listing and restore](../ward_leaf_encryption.md#listing-and-restore)). Any
+verifies ([lookup](../ward_leaf_encryption.md#lookup-filtered-listing-and-post-revert-provenance)); for listing, check that the opened identity
+derives `entry_key` ([listing and restore](../ward_leaf_encryption.md#lookup-filtered-listing-and-post-revert-provenance)). Any
 malformed part or tag failure refuses the whole operation and is never reported as absence.
 
 ## F2.3 Add authenticated record messages and test vectors
