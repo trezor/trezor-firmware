@@ -340,16 +340,34 @@ async def authorise(
     to_counter: int,
     to_root: bytes | None,
 ) -> "tuple[bytes, bytes]":
-    """`(auth_commit, wm_sig)` for one transition: the device-facing MAC and the step signed for
-    the host, over the same step. Every minting path goes through here, so the two can never name
-    different transitions. The host stores a step only under a signature that verifies."""
+    """`(auth_commit, wm_sig)` for one transition: the device-facing MAC and the WM-facing
+    signature over the same step, the latter bound to this session's nonce. Every minting path
+    goes through here, so the two can never name different transitions.
+
+    A firmware built without a WM (the MVP) has no WM to present it to, so the second element is
+    the step signed for the HOST instead: under TAG_STEP, verifiable with `ward_id` alone. It lets
+    a host refuse a write no device of this wallet made."""
+    from trezor import utils
+
+    from . import round as sync_round
     from .keys import derive_k_auth, derive_k_sig, derive_ward_id
 
     ward_id = await derive_ward_id()
     ops = (ward_id, from_counter, from_root, to_counter, to_root)
-    return auth_commit(await derive_k_auth(), *ops, TAG_COMMIT), wm_sig(
-        await derive_k_sig(), *ops, TAG_STEP
+    step = auth_commit(await derive_k_auth(), *ops, TAG_COMMIT)
+    if not utils.USE_WARD_WM:
+        return step, wm_sig(await derive_k_sig(), *ops, TAG_STEP)
+    advance = wm_sig(
+        await derive_k_sig(),
+        *ops,
+        TAG_WM_HEAD,
+        sync_round.require_session_nonce(),
     )
+    # NO LONGER CURRENT. The WM may accept this step at any moment, and the device learns of it
+    # only from the attestation of its next sync. Until then its head may be behind the WM's, so
+    # reads carry the dated warning and the next write needs a sync.
+    sync_round.mark_offline()
+    return step, advance
 
 
 def session_proof(

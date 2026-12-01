@@ -76,25 +76,13 @@ as one sealed flash record keyed by a device-local wallet ID across a fixed-capa
 
 ## F7.3 Sign wallet-authorized transitions for the WM
 
-Let the WM accept a write only from a seed holder, in the current write session, on its current
-head. One preimage (kind tag, wallet identity, both heads) gets two authenticators, minted together
-so they always name the same step:
-
-- the **wallet authentication tag** (HMAC under a seed-derived key), which other devices of the
-  wallet use to verify history ([F4](f4-chain-history.md));
-- the **public signature** (Ed25519 under the wallet signing key) over the preimage plus the
-  session nonce, which the WM verifies with the wallet identity alone.
-
-- **Sessions** ([sessions](../ward_transitions.md#sessions)). The device signs the WM's single-use
-  challenge with its own fresh nonce; the WM consumes it and replaces the wallet's previous write
-  session (a read-only attestation leaves it in place). The device signs authorizations only in a
-  session with a verified attestation. The WM accepts a step only if its predecessor equals the WM
-  head, it advances by one to eight, and the signature verifies under the session nonce.
-- **Enrollment** is signed only at counter zero; a later one would let the first device to reach an
-  empty WM pin an older head.
-- **Freshness.** Signing clears the session's freshness and persists nothing; the outcome is learned
-  on the next sync ([from approval to adoption](../ward_transitions.md#from-approval-to-adoption)).
-  A lost race uses the [retry token](../ward_transitions.md#competing-writers).
+- Sign session opening (`"WARD WM SESSION v1" || ward_id || wm_challenge || device_nonce`) and
+  authenticated WM reads (`"WARD WM READ v1" || ward_id || caller_nonce`).
+- Mint `K_auth` HMAC and `"WARD WM STEP v1"` `Ed25519` signatures atomically (`F4.1`).
+- Sign genesis enrollment (`"WARD WM ENROLL v1" || ward_id || SHA-256(0x02)`) automatically at
+  `stored_counter == 0`, or at `stored_counter > 0` solely in `F8.5` `WM_BEHIND(unregistered)`
+  roll-forward after Pass 1 verifies full `0 -> stored_head` history and the user hold-approves the
+  on-screen unregistered-WM notice.
 
 ## F7.4 Implement synchronized head reconciliation
 

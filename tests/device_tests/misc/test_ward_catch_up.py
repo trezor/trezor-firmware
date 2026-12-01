@@ -18,12 +18,12 @@ from trezorlib.ward_trie import WardTrie
 
 from ...input_flows import InputFlowConfirmAllWarnings
 
-# The same routes in both builds until the WARD Manager's arrive.
+# The MVP build's routes: with a WARD Manager, writes need a head the WM attested this session.
 pytestmark = [
     pytest.mark.models("core"),
     pytest.mark.altcoin,
     pytest.mark.ward,
-    pytest.mark.ward_wm("with", "without"),
+    pytest.mark.ward_wm("without"),
 ]
 
 APP = "TEST"
