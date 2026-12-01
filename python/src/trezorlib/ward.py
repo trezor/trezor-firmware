@@ -784,3 +784,16 @@ def open_released(k_data: bytes, entry_key: bytes, sealed_content: bytes) -> Rel
     return Released(
         pt[1:end].decode(), int.from_bytes(pt[end : end + 4], "big"), pt[end + 4 :]
     )
+
+
+def reset_service(
+    session: "Session", force: bool = False
+) -> messages.WardResetServiceAck:
+    """Unbind the WARD service daemon, on confirmation (service builds, ordinary session).
+
+    Refused while queued changes are unresolved unless `force`; `unresolved` reports them.
+    """
+    return session.call(
+        messages.WardResetService(force=force or None),
+        expect=messages.WardResetServiceAck,
+    )

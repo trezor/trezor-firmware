@@ -115,6 +115,8 @@ ui_performance_overlay = []
 universal_fw = []
 usb = []
 ward = ["dep:trezor-ward", "storage"]
+ward_service_channel = []
+ward_service_thp = ["ward_service_channel"]
 
 # --------------------------------------------------------------------------
 # Unit test configuration
