@@ -28,4 +28,5 @@ if utils.USE_THP:
         APP_WARD_DEMOTION = const(14)
         APP_WARD_WM_HEAD = const(15)
         APP_WARD_PROVISIONAL = const(16)
-        APP_WARD_RETRY = const(17)
+        APP_WARD_ROLL_FORWARD = const(17)
+        APP_WARD_RETRY = const(18)

@@ -204,6 +204,43 @@ def require_session_nonce() -> bytes:
     return head[2]
 
 
+# --- roll-forward: a restored WM, detected in this round -------------------------------
+#
+# `ingest` records that the WM attested a head below this device's stored head (DETECTED). The
+# user approves re-signing the WM's accepted history on the first `WardRollForward` page
+# (APPROVED). Every later page of the same round continues from where the previous ended.
+#
+# Layout: state(1B) || round nonce(32B) || cursor counter(4B BE) || cursor root(32B).
+ROLL_FORWARD_DETECTED = const(1)
+ROLL_FORWARD_APPROVED = const(2)
+_ROLL_FORWARD_LEN = const(1 + _NONCE_LEN + 4 + _ROOT_LEN)
+
+
+def set_roll_forward(state: int, nonce: bytes, counter: int, root: bytes) -> None:
+    from .codec import u32
+
+    assert len(nonce) == _NONCE_LEN and len(root) == _ROOT_LEN
+    _set(_cc.APP_WARD_ROLL_FORWARD, bytes([state]) + nonce + u32(counter) + root)
+
+
+def roll_forward() -> "tuple[int, bytes, int, bytes] | None":
+    """`(state, round nonce, cursor counter, cursor root)`, or None."""
+    from .codec import Reader
+
+    raw = _get(_cc.APP_WARD_ROLL_FORWARD)
+    if not raw or len(raw) != _ROLL_FORWARD_LEN or raw[0] not in (
+        ROLL_FORWARD_DETECTED,
+        ROLL_FORWARD_APPROVED,
+    ):
+        return None
+    r = Reader(raw, 1)
+    return raw[0], bytes(r.take(_NONCE_LEN)), r.uint(4), bytes(r.take(_ROOT_LEN))
+
+
+def clear_roll_forward() -> None:
+    _set(_cc.APP_WARD_ROLL_FORWARD, bytes(_ROLL_FORWARD_LEN))
+
+
 # --- the authorised demotion ----------------------------------------------------------
 #
 # The exact transition the user held to confirm, plus the stored counter they confirmed it FROM:

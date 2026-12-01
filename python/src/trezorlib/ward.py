@@ -423,6 +423,27 @@ def catch_up(
     )
 
 
+def rejoin(
+    session: "Session",
+    fork_counter: int,
+    link_source: LinkSource,
+    max_links_per_ack: int = 64,
+) -> messages.WardRejoinAck:
+    """Rejoin the WM's history after it lost the device's branch, on confirmation.
+
+    `fork_counter` is the last shared counter (`WardTrie.fork_point`); `link_source` must serve
+    both branches back to it, so the host must have kept the device's links.
+    """
+    return _chain_walk(
+        session,
+        messages.WardRejoin(fork_counter=fork_counter),
+        link_source,
+        max_links_per_ack,
+        messages.WardRejoinAck,
+        "the rejoin",
+    )
+
+
 # Links with WM attestations are ~250 bytes each; 16 keep a page well inside the 8704-byte buffer.
 _ACCEPTANCE_PAGE = 16
 
@@ -510,6 +531,44 @@ def rollback(
     )
     return _chain_walk(
         session, msg, link_source, 64, messages.WardRollbackAck, "the revert", acceptance_source
+    )
+
+
+def roll_forward(
+    session: "Session",
+    from_counter: int,
+    from_root: Optional[bytes],
+    to_counter: int,
+    to_root: Optional[bytes],
+    wm_signature: bytes,
+    links: "list[messages.WardChainLink]",
+    timestamp: int = 0,
+    final: bool = True,
+) -> messages.WardRollForwardAck:
+    """Have the device sign again, for this round's session, transitions the WM accepted before
+    its register went back.
+
+    The first five operands are the WM's live attestation of its current head, against the open
+    round. `links` run oldest first from that head; each must carry its WM acceptance record
+    (`WardChainLink.acceptance`) and its `auth_commit`. Returns one `wm_sig` per link, to submit to
+    the WM as ordinary advances. At most 16 links per call.
+
+    Only in a round whose `ingest_attestation` reported `wm_behind`. The device asks the user to
+    approve on the first page; `final` marks the last page, on which it shows the restored head and
+    when the WM accepted its last change (also returned as `last_timestamp`).
+    """
+    return session.call(
+        messages.WardRollForward(
+            from_counter=from_counter,
+            from_root=from_root,
+            to_counter=to_counter,
+            to_root=to_root,
+            timestamp=timestamp,
+            wm_signature=wm_signature,
+            links=links,
+            final=final,
+        ),
+        expect=messages.WardRollForwardAck,
     )
 
 

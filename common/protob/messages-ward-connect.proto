@@ -338,6 +338,49 @@ message WardCatchUpAck {
 }
 
 /**
+ * Request: re-authorise, for this session, transitions the WM accepted before its register went
+ * back (a restored backup, a failover onto a stale replica). Only in a round whose
+ * WardIngestAttestation reported `wm_behind`; the user approves on the first page, and on the
+ * final page the device shows the restored head and when the WM accepted its last change.
+ *
+ * Every wm_sig is bound to the session nonce of the sync it was minted in, and a restore ends
+ * every session, so the signatures a host stored cannot be submitted again. The host feeds the
+ * device the transitions instead, oldest first, starting at the WM head this round attests, each
+ * with the WM's record that it accepted that exact step (WardChainLink.acceptance). The device
+ * checks the live attestation against the open round, each link's auth_commit, each WM record,
+ * and that a link it would sign through its own stored head agrees with it; then it signs each
+ * step again under this round's nonce. The host submits the signatures as ordinary advances and,
+ * before the next page, has the WM attest its advanced head against the same round nonce.
+ * @start
+ * @next WardRollForwardAck
+ * @next Failure
+ */
+message WardRollForward {
+    // THE WM'S LIVE ATTESTATION of its current head, against this round's nonce, field for field
+    // as WardIngestAttestation. Its `to` end is where the first link must start.
+    optional uint32 from_counter = 1;
+    optional bytes  from_root    = 2;  // absent means the empty tree
+    optional uint32 to_counter   = 3;
+    optional bytes  to_root      = 4;  // absent means the empty tree
+    optional uint64 timestamp    = 5;
+    optional bytes  wm_signature = 6;
+
+    repeated WardChainLink links = 7;  // oldest first, each with its WM acceptance record
+
+    // The last page: the device shows the restored head and when the WM accepted its last change.
+    optional bool final = 8;
+}
+
+/**
+ * Response: one wm_sig per link, in order, bound to this round's nonce.
+ * @end
+ */
+message WardRollForwardAck {
+    repeated bytes  wm_sigs        = 1;
+    optional uint64 last_timestamp = 2;  // the WM's acceptance time of this page's last change
+}
+
+/**
  * Request: allow, or stop allowing, WardCatchUp to PERSIST a cached-attested head for the active
  * wallet while the WM is unreachable.
  *
@@ -352,6 +395,43 @@ message WardCatchUpAck {
  */
 message WardSetPersistWithoutWm {
     required bool allow = 1;
+}
+
+/**
+ * Request: rejoin the WM's history after it lost the branch this device stands on.
+ *
+ * FOR A FORK, NOTHING ELSE. A device only adopts WM-attested heads, so if it stands on a state
+ * the WM's current history does not contain, the WM's register was restored below a head it had
+ * attested. WardVerifyChain refuses that -- its walk reaches this device's counter at a different
+ * root -- and without this the device could never sync again.
+ *
+ * The device walks BOTH branches back to `fork_counter`, pulling links exactly as
+ * WardVerifyChain does: the WM's, from this round's attested head, and its own, from its stored
+ * head. Every link is checked under K_auth, the two walks must meet at one root, and they must
+ * DIFFER one step above it -- so the fork point is the latest common state, and the count the
+ * user is shown is the real one. Then it holds for confirmation and adopts the attested head.
+ *
+ * The WM is never trusted about lineage: both branches are proved to be this wallet's own. A WM
+ * head BELOW this device is WardRollback's case, not this one. Run WardIngestAttestation first.
+ * @start
+ * @next WardChainRequest
+ * @next ButtonRequest
+ * @next WardRejoinAck
+ * @next Failure
+ */
+message WardRejoin {
+    optional uint32 fork_counter = 1;  // the last counter both branches share; the host finds it
+}
+
+/**
+ * Response: the head the device adopted, and what it gave up to get there.
+ * @end
+ */
+message WardRejoinAck {
+    optional uint32 counter         = 1;
+    optional bytes  new_root        = 2;  // absent if the adopted tree is empty
+    optional uint32 discarded       = 3;  // this device's changes above the fork point, now gone
+    optional uint32 reverts_crossed = 4;  // demotions on the WM's branch, as in WardVerifyChainAck
 }
 
 /**
@@ -499,6 +579,8 @@ message WardIngestAttestation {
  */
 message WardIngestAttestationAck {
     optional uint32 counter        = 1;
+    optional bool   wm_behind      = 2;
+    optional uint32 stored_counter = 3;  // this device's head, with wm_behind
 }
 
 /**

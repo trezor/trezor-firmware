@@ -774,10 +774,14 @@ if TYPE_CHECKING:
         WardFlushQueueAck = 2329
         WardChainRequest = 2345
         WardChainLinkAck = 2346
+        WardRejoin = 2347
+        WardRejoinAck = 2348
         WardSetPointer = 2349
         WardCatchUp = 2350
         WardCatchUpAck = 2351
         WardSetPersistWithoutWm = 2352
+        WardRollForward = 2353
+        WardRollForwardAck = 2354
         DisplayAddress = 2322
         BenchmarkListNames = 9100
         BenchmarkNames = 9101

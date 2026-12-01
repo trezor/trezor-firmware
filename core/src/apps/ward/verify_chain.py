@@ -58,9 +58,11 @@ async def verify_chain(msg: WardVerifyChain) -> WardVerifyChainAck:
         expect_from=(anchor_from_counter, anchor_from_root),
     )
 
-    # Same counter but a different root is a fork.
+    # Same counter but a different root is a fork; a WM that lost history is `WardRejoin`'s case.
     if not same_root(running_root, target_root):
-        raise DataError("WARD: the chain does not descend from this device's head")
+        raise DataError(
+            "WARD: the chain does not descend from this device's head; if the WM lost history, use WardRejoin"
+        )
 
     if __debug__:
         from trezor import log

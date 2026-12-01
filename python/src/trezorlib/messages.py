@@ -837,10 +837,14 @@ class MessageType(IntEnum):
     WardFlushQueueAck = 2329
     WardChainRequest = 2345
     WardChainLinkAck = 2346
+    WardRejoin = 2347
+    WardRejoinAck = 2348
     WardSetPointer = 2349
     WardCatchUp = 2350
     WardCatchUpAck = 2351
     WardSetPersistWithoutWm = 2352
+    WardRollForward = 2353
+    WardRollForwardAck = 2354
     DisplayAddress = 2322
     BenchmarkListNames = 9100
     BenchmarkNames = 9101
@@ -9709,6 +9713,58 @@ class WardCatchUpAck(protobuf.MessageType):
         self.persisted = persisted
 
 
+class WardRollForward(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2353
+    FIELDS = {
+        1: protobuf.Field("from_counter", "uint32", repeated=False, required=False, default=None),
+        2: protobuf.Field("from_root", "bytes", repeated=False, required=False, default=None),
+        3: protobuf.Field("to_counter", "uint32", repeated=False, required=False, default=None),
+        4: protobuf.Field("to_root", "bytes", repeated=False, required=False, default=None),
+        5: protobuf.Field("timestamp", "uint64", repeated=False, required=False, default=None),
+        6: protobuf.Field("wm_signature", "bytes", repeated=False, required=False, default=None),
+        7: protobuf.Field("links", "WardChainLink", repeated=True, required=False, default=None),
+        8: protobuf.Field("final", "bool", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        links: Sequence[WardChainLink] | None = None,
+        from_counter: int | None = None,
+        from_root: bytes | None = None,
+        to_counter: int | None = None,
+        to_root: bytes | None = None,
+        timestamp: int | None = None,
+        wm_signature: bytes | None = None,
+        final: bool | None = None,
+    ) -> None:
+        self.links: Sequence[WardChainLink] = links if links is not None else []
+        self.from_counter = from_counter
+        self.from_root = from_root
+        self.to_counter = to_counter
+        self.to_root = to_root
+        self.timestamp = timestamp
+        self.wm_signature = wm_signature
+        self.final = final
+
+
+class WardRollForwardAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2354
+    FIELDS = {
+        1: protobuf.Field("wm_sigs", "bytes", repeated=True, required=False, default=None),
+        2: protobuf.Field("last_timestamp", "uint64", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        wm_sigs: Sequence[bytes] | None = None,
+        last_timestamp: int | None = None,
+    ) -> None:
+        self.wm_sigs: Sequence[bytes] = wm_sigs if wm_sigs is not None else []
+        self.last_timestamp = last_timestamp
+
+
 class WardSetPersistWithoutWm(protobuf.MessageType):
     MESSAGE_WIRE_TYPE = 2352
     FIELDS = {
@@ -9721,6 +9777,43 @@ class WardSetPersistWithoutWm(protobuf.MessageType):
         allow: bool,
     ) -> None:
         self.allow = allow
+
+
+class WardRejoin(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2347
+    FIELDS = {
+        1: protobuf.Field("fork_counter", "uint32", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        fork_counter: int | None = None,
+    ) -> None:
+        self.fork_counter = fork_counter
+
+
+class WardRejoinAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2348
+    FIELDS = {
+        1: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
+        2: protobuf.Field("new_root", "bytes", repeated=False, required=False, default=None),
+        3: protobuf.Field("discarded", "uint32", repeated=False, required=False, default=None),
+        4: protobuf.Field("reverts_crossed", "uint32", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        counter: int | None = None,
+        new_root: bytes | None = None,
+        discarded: int | None = None,
+        reverts_crossed: int | None = None,
+    ) -> None:
+        self.counter = counter
+        self.new_root = new_root
+        self.discarded = discarded
+        self.reverts_crossed = reverts_crossed
 
 
 class WardSync(protobuf.MessageType):
@@ -9799,14 +9892,20 @@ class WardIngestAttestationAck(protobuf.MessageType):
     MESSAGE_WIRE_TYPE = 2310
     FIELDS = {
         1: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
+        2: protobuf.Field("wm_behind", "bool", repeated=False, required=False, default=None),
+        3: protobuf.Field("stored_counter", "uint32", repeated=False, required=False, default=None),
     }
 
     def __init__(
         self,
         *,
         counter: int | None = None,
+        wm_behind: bool | None = None,
+        stored_counter: int | None = None,
     ) -> None:
         self.counter = counter
+        self.wm_behind = wm_behind
+        self.stored_counter = stored_counter
 
 
 class WardReconcile(protobuf.MessageType):
