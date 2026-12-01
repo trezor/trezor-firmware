@@ -7648,25 +7648,79 @@ if TYPE_CHECKING:
             return isinstance(msg, cls)
 
     class WardSync(protobuf.MessageType):
+        wm_challenge: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            wm_challenge: "AnyBytes | None" = None,
+        ) -> None:
+            pass
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["WardSync"]:
             return isinstance(msg, cls)
 
     class WardSyncAck(protobuf.MessageType):
+        session_proof: "AnyBytes | None"
+        nonce: "AnyBytes | None"
         ward_id: "AnyBytes | None"
         counter: "int | None"
+        root: "AnyBytes | None"
+        head_init_sig: "AnyBytes | None"
 
         def __init__(
             self,
             *,
+            session_proof: "AnyBytes | None" = None,
+            nonce: "AnyBytes | None" = None,
             ward_id: "AnyBytes | None" = None,
             counter: "int | None" = None,
+            root: "AnyBytes | None" = None,
+            head_init_sig: "AnyBytes | None" = None,
         ) -> None:
             pass
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["WardSyncAck"]:
+            return isinstance(msg, cls)
+
+    class WardIngestAttestation(protobuf.MessageType):
+        wm_signature: "AnyBytes | None"
+        timestamp: "int | None"
+        to_counter: "int | None"
+        to_root: "AnyBytes | None"
+        from_counter: "int | None"
+        from_root: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            wm_signature: "AnyBytes | None" = None,
+            timestamp: "int | None" = None,
+            to_counter: "int | None" = None,
+            to_root: "AnyBytes | None" = None,
+            from_counter: "int | None" = None,
+            from_root: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardIngestAttestation"]:
+            return isinstance(msg, cls)
+
+    class WardIngestAttestationAck(protobuf.MessageType):
+        counter: "int | None"
+
+        def __init__(
+            self,
+            *,
+            counter: "int | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardIngestAttestationAck"]:
             return isinstance(msg, cls)
 
     class WebAuthnListResidentCredentials(protobuf.MessageType):

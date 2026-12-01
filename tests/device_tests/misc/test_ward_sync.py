@@ -1,0 +1,111 @@
+"""WARD's sync round with a WARD Manager: the device mints a nonce, the WM attests the step into
+its head over that nonce, and the device checks the signature before anything else may use it.
+
+The WM is `MockWM`, signing with the debug key the firmware accepts on debug builds; the host's
+tree is a local `WardTrie`.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from trezorlib import exceptions, ward
+from trezorlib.debuglink import DebugSession as Session
+from trezorlib.ward_trie import WardTrie
+
+from ...ward_keys import EMPTY_ROOT, verify_head_init_sig
+from ...ward_wm import MockWM
+from .test_ward_entries import _set
+
+pytestmark = [pytest.mark.models("core"), pytest.mark.altcoin, pytest.mark.ward]
+
+
+def _ward_id(session: Session) -> bytes:
+    return ward.sync(session).ward_id
+
+
+def _attestation(session: Session, wm: MockWM) -> tuple:
+    """Open a round and have the WM answer it: enrolment at genesis, a session otherwise."""
+    ward_id = _ward_id(session)
+    if wm.head(ward_id) is None:
+        ack = ward.sync(session)
+        return wm.attest_head(
+            ward_id, ack.nonce, ack.counter, ack.root, ack.head_init_sig
+        )
+    ack = ward.sync(session, wm.challenge(ward_id))
+    return wm.open_session(ward_id, ack.nonce, ack.session_proof)
+
+
+def _ingest(session: Session, attestation: tuple):
+    fc, fr, tc, tr, timestamp, signature = attestation
+    return ward.ingest_attestation(session, fc, fr, tc, tr, signature, timestamp)
+
+
+def test_ward_each_round_has_a_fresh_nonce(session: Session) -> None:
+    """The nonce is the device's, minted per round, so a signed answer cannot be stockpiled."""
+    first, second = ward.sync(session), ward.sync(session)
+    assert len(first.nonce) == len(second.nonce) == 32
+    assert first.nonce != second.nonce
+
+
+def test_ward_genesis_is_enrolled_by_the_device(session: Session) -> None:
+    """At counter 0 the device signs its opening head, the one head a WM may learn from it."""
+    ack = ward.sync(session)
+    assert ack.counter == 0
+    assert verify_head_init_sig(ack.ward_id, 0, ack.root, ack.head_init_sig)
+
+    wm = MockWM()
+    assert _ingest(session, _attestation(session, wm)).counter == 0
+
+
+def test_ward_a_session_is_opened_by_proving_the_wallet(session: Session) -> None:
+    """Once enrolled, the WM opens a session only for a device answering its challenge."""
+    wm = MockWM()
+    _ingest(session, _attestation(session, wm))
+    ward_id = _ward_id(session)
+    ack = ward.sync(session, wm.challenge(ward_id))
+    wm.open_session(ward_id, ack.nonce, ack.session_proof)
+    assert wm.session(ward_id) == ack.nonce
+
+
+def test_ward_refuses_another_signer(session: Session) -> None:
+    wm = MockWM()
+    ward_id = _ward_id(session)
+    ack = ward.sync(session)
+    wm.attest_head(ward_id, ack.nonce, ack.counter, ack.root, ack.head_init_sig)
+    forger = MockWM(seed=b"\x42" * 32)
+    fc, fr, tc, tr = wm.step(ward_id)
+    signature = forger.sign(ward_id, ack.nonce, fc, fr, tc, tr, 0)
+    with pytest.raises(exceptions.TrezorFailure, match="verification failed"):
+        ward.ingest_attestation(session, fc, fr, tc, tr, signature, 0)
+
+
+def test_ward_refuses_an_answer_to_an_earlier_round(session: Session) -> None:
+    """Only the latest nonce may be answered: a new round discards the one before."""
+    wm = MockWM()
+    stale = _attestation(session, wm)
+    ward.sync(session)
+    with pytest.raises(exceptions.TrezorFailure, match="verification failed"):
+        _ingest(session, stale)
+
+
+def test_ward_refuses_a_wm_head_below_its_own(session: Session) -> None:
+    """The stored counter is the floor: a WM whose register went back attests a head the
+    device has already passed, and the round stays unattested."""
+    store = WardTrie()
+    ward.catch_up(session, store.counter, store.root(), store.links_ending_at)
+    _set(session, store, b"addr1", b"one")
+
+    wm = MockWM()
+    wm.force_head(_ward_id(session), 0, EMPTY_ROOT, 0)
+    with pytest.raises(exceptions.TrezorFailure, match="below this device's"):
+        _ingest(session, _attestation(session, wm))
+
+
+@pytest.mark.ward_wm("without")
+def test_ward_without_a_manager_a_sync_opens_no_round(session: Session) -> None:
+    """The MVP's sync is only the lookup; every WM route then has no round to stand on."""
+    ack = ward.sync(session)
+    assert ack.nonce is None and ack.head_init_sig is None
+    with pytest.raises(exceptions.TrezorFailure, match="no sync round"):
+        ward.ingest_attestation(session, 0, None, 0, None, bytes(64), 0)

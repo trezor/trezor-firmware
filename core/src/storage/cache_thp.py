@@ -65,6 +65,9 @@ class SessionThpCache(DataCache):
                 128,  # APP_COMMON_AUTHORIZATION_DATA
                 0,  # APP_COMMON_DERIVE_CARDANO
                 0,  # APP_MONERO_LIVE_REFRESH
+                105,  # APP_WARD_SYNC
+                1,  # APP_WARD_ONLINE
+                77,  # APP_WARD_WM_HEAD
                 69,  # APP_WARD_RETRY
             )
         super().__init__()
