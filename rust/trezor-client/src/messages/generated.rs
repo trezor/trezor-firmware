@@ -336,6 +336,8 @@ trezor_message_impl! {
     WardLeafAck => MessageType_WardLeafAck,
     WardSync => MessageType_WardSync,
     WardSyncAck => MessageType_WardSyncAck,
+    WardIngestAttestation => MessageType_WardIngestAttestation,
+    WardIngestAttestationAck => MessageType_WardIngestAttestationAck,
     WardExportKeys => MessageType_WardExportKeys,
     WardExportKeysAck => MessageType_WardExportKeysAck,
     WardPinCachedEntry => MessageType_WardPinCachedEntry,

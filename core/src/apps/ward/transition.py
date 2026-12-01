@@ -6,9 +6,10 @@
 
 `tag` is TAG_COMMIT for a write and TAG_REVERT for a rollback; an empty tree is EMPTY_ROOT.
 
-A MAC, because exactly the seed holders need to verify it; a host gets the same step signed under
-K_sig (`wm_sig`, under TAG_STEP), which it checks with `ward_id` alone. A chain proves descent,
-not currency.
+A MAC, because exactly the seed holders need to verify it; the WM gets its own authenticator over
+the same bytes plus the session nonce (`wm_sig`). The WM could attest a root the wallet never held;
+descent through K_auth links (`verify_chain`) catches that. A chain proves descent, not currency --
+the WM attestation supplies that.
 """
 
 from micropython import const
@@ -24,8 +25,12 @@ MAX_BATCH = const(8)
 TAG_COMMIT = b"WARD COMMIT v3"
 TAG_REVERT = b"WARD REVERT v3"
 
-# The step signed for the HOST, so a host can refuse to store a write no device of this wallet
-# made. Its own tag, so it is never anything else's authorisation.
+# The WM's own authorisations: `transition_preimage` plus the session nonce (`wm_sig`). Enrolment
+# happens before any session, so TAG_WM_INIT carries none.
+TAG_WM_HEAD = b"WARD WM COMMIT v5"
+TAG_WM_INIT = b"WARD WM INIT v4"
+# Without a WM (the MVP build): the same step signed for the HOST, so a host can refuse to store
+# a write no device of this wallet made. Its own tag, so it is never a WM authorisation.
 TAG_STEP = b"WARD STEP v2"
 
 
@@ -290,8 +295,20 @@ def verify_intent_mac(
     )
 
 
-# --- the step signed for the host: Ed25519 under K_sig (`ward_id` is its public key) over
-# `transition_preimage`, under TAG_STEP. It travels as `wm_sig`.
+# --- the WM's authorisation: Ed25519 under K_sig (`ward_id` is its public key) over
+# `transition_preimage` || session nonce. The session nonce is the round nonce this device picked
+# for its latest sync, which the WM's attestation answered (`round.wm_head`); the WM never picks
+# one. The WM keeps the nonce of the wallet's latest sync, replaces it on the next sync, and
+# accepts an authorisation only when it is bound to that nonce and its predecessor is the WM's
+# head (predecessor check). One session may carry several transitions; every accepted one raises
+# the counter, so an authorisation moves the head at most once.
+#
+# A NEW SYNC ENDS THE SESSION, and with it every authorisation minted in it that has not landed:
+# a lost race, or a write a host held back. The session nonce is volatile and must not come back
+# with a restored backup, so a restored WM does not take them either. What the WM accepted before
+# a restore comes back by ROLL-FORWARD: a host presents the WM's OWN signed record of each
+# transition, which the WM verifies with its own key. See docs/ward/ward_transitions.md and
+# docs/ward/ward_manager.md.
 
 
 def wm_sig(
@@ -301,13 +318,19 @@ def wm_sig(
     from_root: bytes | None,
     to_counter: int,
     to_root: bytes | None,
-    tag: bytes = TAG_STEP,
+    tag: bytes = TAG_WM_HEAD,
+    session_nonce: bytes = b"",
 ) -> bytes:
-    """Sign a step for the host, verifiable with `ward_id` alone."""
+    """Authorise a head advance to the WM (TAG_WM_HEAD), bound to `session_nonce`. Enrolment
+    (TAG_WM_INIT) and the MVP's host step (TAG_STEP) carry none."""
     from trezor.crypto.curve import ed25519
 
+    if session_nonce and len(session_nonce) != 32:
+        raise ValueError
     return ed25519.sign(
-        k_sig, transition_preimage(tag, ward_id, from_counter, from_root, to_counter, to_root)
+        k_sig,
+        transition_preimage(tag, ward_id, from_counter, from_root, to_counter, to_root)
+        + session_nonce,
     )
 
 
@@ -325,5 +348,25 @@ async def authorise(
     ward_id = await derive_ward_id()
     ops = (ward_id, from_counter, from_root, to_counter, to_root)
     return auth_commit(await derive_k_auth(), *ops, TAG_COMMIT), wm_sig(
-        await derive_k_sig(), *ops
+        await derive_k_sig(), *ops, TAG_STEP
     )
+
+
+def session_proof(
+    k_sig: bytes, ward_id: bytes, challenge: bytes, nonce: bytes
+) -> bytes:
+    from trezor.crypto.curve import ed25519
+    from trezor.wire import DataError
+
+    if len(challenge) != 32 or len(nonce) != 32:
+        raise DataError("WARD: invalid session challenge or nonce")
+    return ed25519.sign(k_sig, b"WARD SESSION OPEN v1" + ward_id + challenge + nonce)
+
+
+def head_init_sig(
+    k_sig: bytes, ward_id: bytes, counter: int, root: bytes | None
+) -> bytes:
+    """Authorise the FIRST head a WM holds for this wallet: a self-transition under TAG_WM_INIT.
+    It proves a genuine state, not the latest, so it is valid only at counter 0. It is not
+    secret: a WM whose register was wiped can be enrolled again with it."""
+    return wm_sig(k_sig, ward_id, counter, root, counter, root, TAG_WM_INIT)

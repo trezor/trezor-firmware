@@ -2284,6 +2284,9 @@ impl ::protobuf::reflect::ProtobufValue for WardSetPersistWithoutWm {
 // @@protoc_insertion_point(message:hw.trezor.messages.ward.WardSync)
 #[derive(PartialEq,Clone,Default,Debug)]
 pub struct WardSync {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardSync.wm_challenge)
+    pub wm_challenge: ::std::option::Option<::std::vec::Vec<u8>>,
     // special fields
     // @@protoc_insertion_point(special_field:hw.trezor.messages.ward.WardSync.special_fields)
     pub special_fields: ::protobuf::SpecialFields,
@@ -2300,9 +2303,50 @@ impl WardSync {
         ::std::default::Default::default()
     }
 
+    // optional bytes wm_challenge = 1;
+
+    pub fn wm_challenge(&self) -> &[u8] {
+        match self.wm_challenge.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_wm_challenge(&mut self) {
+        self.wm_challenge = ::std::option::Option::None;
+    }
+
+    pub fn has_wm_challenge(&self) -> bool {
+        self.wm_challenge.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_wm_challenge(&mut self, v: ::std::vec::Vec<u8>) {
+        self.wm_challenge = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_wm_challenge(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.wm_challenge.is_none() {
+            self.wm_challenge = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.wm_challenge.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_wm_challenge(&mut self) -> ::std::vec::Vec<u8> {
+        self.wm_challenge.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(0);
+        let mut fields = ::std::vec::Vec::with_capacity(1);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "wm_challenge",
+            |m: &WardSync| { &m.wm_challenge },
+            |m: &mut WardSync| { &mut m.wm_challenge },
+        ));
         ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<WardSync>(
             "WardSync",
             fields,
@@ -2321,6 +2365,9 @@ impl ::protobuf::Message for WardSync {
     fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
         while let Some(tag) = is.read_raw_tag_or_eof()? {
             match tag {
+                10 => {
+                    self.wm_challenge = ::std::option::Option::Some(is.read_bytes()?);
+                },
                 tag => {
                     ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
                 },
@@ -2333,12 +2380,18 @@ impl ::protobuf::Message for WardSync {
     #[allow(unused_variables)]
     fn compute_size(&self) -> u64 {
         let mut my_size = 0;
+        if let Some(v) = self.wm_challenge.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(1, &v);
+        }
         my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
         self.special_fields.cached_size().set(my_size as u32);
         my_size
     }
 
     fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.wm_challenge.as_ref() {
+            os.write_bytes(1, v)?;
+        }
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
     }
@@ -2356,11 +2409,13 @@ impl ::protobuf::Message for WardSync {
     }
 
     fn clear(&mut self) {
+        self.wm_challenge = ::std::option::Option::None;
         self.special_fields.clear();
     }
 
     fn default_instance() -> &'static WardSync {
         static instance: WardSync = WardSync {
+            wm_challenge: ::std::option::Option::None,
             special_fields: ::protobuf::SpecialFields::new(),
         };
         &instance
@@ -2388,10 +2443,18 @@ impl ::protobuf::reflect::ProtobufValue for WardSync {
 #[derive(PartialEq,Clone,Default,Debug)]
 pub struct WardSyncAck {
     // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardSyncAck.session_proof)
+    pub session_proof: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardSyncAck.nonce)
+    pub nonce: ::std::option::Option<::std::vec::Vec<u8>>,
     // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardSyncAck.ward_id)
     pub ward_id: ::std::option::Option<::std::vec::Vec<u8>>,
     // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardSyncAck.counter)
     pub counter: ::std::option::Option<u32>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardSyncAck.root)
+    pub root: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardSyncAck.head_init_sig)
+    pub head_init_sig: ::std::option::Option<::std::vec::Vec<u8>>,
     // special fields
     // @@protoc_insertion_point(special_field:hw.trezor.messages.ward.WardSyncAck.special_fields)
     pub special_fields: ::protobuf::SpecialFields,
@@ -2406,6 +2469,78 @@ impl<'a> ::std::default::Default for &'a WardSyncAck {
 impl WardSyncAck {
     pub fn new() -> WardSyncAck {
         ::std::default::Default::default()
+    }
+
+    // optional bytes session_proof = 6;
+
+    pub fn session_proof(&self) -> &[u8] {
+        match self.session_proof.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_session_proof(&mut self) {
+        self.session_proof = ::std::option::Option::None;
+    }
+
+    pub fn has_session_proof(&self) -> bool {
+        self.session_proof.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_session_proof(&mut self, v: ::std::vec::Vec<u8>) {
+        self.session_proof = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_session_proof(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.session_proof.is_none() {
+            self.session_proof = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.session_proof.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_session_proof(&mut self) -> ::std::vec::Vec<u8> {
+        self.session_proof.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    // optional bytes nonce = 1;
+
+    pub fn nonce(&self) -> &[u8] {
+        match self.nonce.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_nonce(&mut self) {
+        self.nonce = ::std::option::Option::None;
+    }
+
+    pub fn has_nonce(&self) -> bool {
+        self.nonce.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_nonce(&mut self, v: ::std::vec::Vec<u8>) {
+        self.nonce = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_nonce(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.nonce.is_none() {
+            self.nonce = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.nonce.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_nonce(&mut self) -> ::std::vec::Vec<u8> {
+        self.nonce.take().unwrap_or_else(|| ::std::vec::Vec::new())
     }
 
     // optional bytes ward_id = 2;
@@ -2463,9 +2598,91 @@ impl WardSyncAck {
         self.counter = ::std::option::Option::Some(v);
     }
 
+    // optional bytes root = 4;
+
+    pub fn root(&self) -> &[u8] {
+        match self.root.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_root(&mut self) {
+        self.root = ::std::option::Option::None;
+    }
+
+    pub fn has_root(&self) -> bool {
+        self.root.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_root(&mut self, v: ::std::vec::Vec<u8>) {
+        self.root = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_root(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.root.is_none() {
+            self.root = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.root.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_root(&mut self) -> ::std::vec::Vec<u8> {
+        self.root.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    // optional bytes head_init_sig = 5;
+
+    pub fn head_init_sig(&self) -> &[u8] {
+        match self.head_init_sig.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_head_init_sig(&mut self) {
+        self.head_init_sig = ::std::option::Option::None;
+    }
+
+    pub fn has_head_init_sig(&self) -> bool {
+        self.head_init_sig.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_head_init_sig(&mut self, v: ::std::vec::Vec<u8>) {
+        self.head_init_sig = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_head_init_sig(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.head_init_sig.is_none() {
+            self.head_init_sig = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.head_init_sig.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_head_init_sig(&mut self) -> ::std::vec::Vec<u8> {
+        self.head_init_sig.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(2);
+        let mut fields = ::std::vec::Vec::with_capacity(6);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "session_proof",
+            |m: &WardSyncAck| { &m.session_proof },
+            |m: &mut WardSyncAck| { &mut m.session_proof },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "nonce",
+            |m: &WardSyncAck| { &m.nonce },
+            |m: &mut WardSyncAck| { &mut m.nonce },
+        ));
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "ward_id",
             |m: &WardSyncAck| { &m.ward_id },
@@ -2475,6 +2692,16 @@ impl WardSyncAck {
             "counter",
             |m: &WardSyncAck| { &m.counter },
             |m: &mut WardSyncAck| { &mut m.counter },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "root",
+            |m: &WardSyncAck| { &m.root },
+            |m: &mut WardSyncAck| { &mut m.root },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "head_init_sig",
+            |m: &WardSyncAck| { &m.head_init_sig },
+            |m: &mut WardSyncAck| { &mut m.head_init_sig },
         ));
         ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<WardSyncAck>(
             "WardSyncAck",
@@ -2494,11 +2721,23 @@ impl ::protobuf::Message for WardSyncAck {
     fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
         while let Some(tag) = is.read_raw_tag_or_eof()? {
             match tag {
+                50 => {
+                    self.session_proof = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                10 => {
+                    self.nonce = ::std::option::Option::Some(is.read_bytes()?);
+                },
                 18 => {
                     self.ward_id = ::std::option::Option::Some(is.read_bytes()?);
                 },
                 24 => {
                     self.counter = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                34 => {
+                    self.root = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                42 => {
+                    self.head_init_sig = ::std::option::Option::Some(is.read_bytes()?);
                 },
                 tag => {
                     ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
@@ -2512,11 +2751,23 @@ impl ::protobuf::Message for WardSyncAck {
     #[allow(unused_variables)]
     fn compute_size(&self) -> u64 {
         let mut my_size = 0;
+        if let Some(v) = self.session_proof.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(6, &v);
+        }
+        if let Some(v) = self.nonce.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(1, &v);
+        }
         if let Some(v) = self.ward_id.as_ref() {
             my_size += ::protobuf::rt::bytes_size(2, &v);
         }
         if let Some(v) = self.counter {
             my_size += ::protobuf::rt::uint32_size(3, v);
+        }
+        if let Some(v) = self.root.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(4, &v);
+        }
+        if let Some(v) = self.head_init_sig.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(5, &v);
         }
         my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
         self.special_fields.cached_size().set(my_size as u32);
@@ -2524,11 +2775,23 @@ impl ::protobuf::Message for WardSyncAck {
     }
 
     fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.session_proof.as_ref() {
+            os.write_bytes(6, v)?;
+        }
+        if let Some(v) = self.nonce.as_ref() {
+            os.write_bytes(1, v)?;
+        }
         if let Some(v) = self.ward_id.as_ref() {
             os.write_bytes(2, v)?;
         }
         if let Some(v) = self.counter {
             os.write_uint32(3, v)?;
+        }
+        if let Some(v) = self.root.as_ref() {
+            os.write_bytes(4, v)?;
+        }
+        if let Some(v) = self.head_init_sig.as_ref() {
+            os.write_bytes(5, v)?;
         }
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
@@ -2547,15 +2810,23 @@ impl ::protobuf::Message for WardSyncAck {
     }
 
     fn clear(&mut self) {
+        self.session_proof = ::std::option::Option::None;
+        self.nonce = ::std::option::Option::None;
         self.ward_id = ::std::option::Option::None;
         self.counter = ::std::option::Option::None;
+        self.root = ::std::option::Option::None;
+        self.head_init_sig = ::std::option::Option::None;
         self.special_fields.clear();
     }
 
     fn default_instance() -> &'static WardSyncAck {
         static instance: WardSyncAck = WardSyncAck {
+            session_proof: ::std::option::Option::None,
+            nonce: ::std::option::Option::None,
             ward_id: ::std::option::Option::None,
             counter: ::std::option::Option::None,
+            root: ::std::option::Option::None,
+            head_init_sig: ::std::option::Option::None,
             special_fields: ::protobuf::SpecialFields::new(),
         };
         &instance
@@ -2576,6 +2847,524 @@ impl ::std::fmt::Display for WardSyncAck {
 }
 
 impl ::protobuf::reflect::ProtobufValue for WardSyncAck {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.ward.WardIngestAttestation)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct WardIngestAttestation {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardIngestAttestation.wm_signature)
+    pub wm_signature: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardIngestAttestation.timestamp)
+    pub timestamp: ::std::option::Option<u64>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardIngestAttestation.to_counter)
+    pub to_counter: ::std::option::Option<u32>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardIngestAttestation.to_root)
+    pub to_root: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardIngestAttestation.from_counter)
+    pub from_counter: ::std::option::Option<u32>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardIngestAttestation.from_root)
+    pub from_root: ::std::option::Option<::std::vec::Vec<u8>>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.ward.WardIngestAttestation.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a WardIngestAttestation {
+    fn default() -> &'a WardIngestAttestation {
+        <WardIngestAttestation as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl WardIngestAttestation {
+    pub fn new() -> WardIngestAttestation {
+        ::std::default::Default::default()
+    }
+
+    // optional bytes wm_signature = 3;
+
+    pub fn wm_signature(&self) -> &[u8] {
+        match self.wm_signature.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_wm_signature(&mut self) {
+        self.wm_signature = ::std::option::Option::None;
+    }
+
+    pub fn has_wm_signature(&self) -> bool {
+        self.wm_signature.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_wm_signature(&mut self, v: ::std::vec::Vec<u8>) {
+        self.wm_signature = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_wm_signature(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.wm_signature.is_none() {
+            self.wm_signature = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.wm_signature.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_wm_signature(&mut self) -> ::std::vec::Vec<u8> {
+        self.wm_signature.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    // optional uint64 timestamp = 4;
+
+    pub fn timestamp(&self) -> u64 {
+        self.timestamp.unwrap_or(0)
+    }
+
+    pub fn clear_timestamp(&mut self) {
+        self.timestamp = ::std::option::Option::None;
+    }
+
+    pub fn has_timestamp(&self) -> bool {
+        self.timestamp.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_timestamp(&mut self, v: u64) {
+        self.timestamp = ::std::option::Option::Some(v);
+    }
+
+    // optional uint32 to_counter = 5;
+
+    pub fn to_counter(&self) -> u32 {
+        self.to_counter.unwrap_or(0)
+    }
+
+    pub fn clear_to_counter(&mut self) {
+        self.to_counter = ::std::option::Option::None;
+    }
+
+    pub fn has_to_counter(&self) -> bool {
+        self.to_counter.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_to_counter(&mut self, v: u32) {
+        self.to_counter = ::std::option::Option::Some(v);
+    }
+
+    // optional bytes to_root = 6;
+
+    pub fn to_root(&self) -> &[u8] {
+        match self.to_root.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_to_root(&mut self) {
+        self.to_root = ::std::option::Option::None;
+    }
+
+    pub fn has_to_root(&self) -> bool {
+        self.to_root.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_to_root(&mut self, v: ::std::vec::Vec<u8>) {
+        self.to_root = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_to_root(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.to_root.is_none() {
+            self.to_root = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.to_root.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_to_root(&mut self) -> ::std::vec::Vec<u8> {
+        self.to_root.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    // optional uint32 from_counter = 7;
+
+    pub fn from_counter(&self) -> u32 {
+        self.from_counter.unwrap_or(0)
+    }
+
+    pub fn clear_from_counter(&mut self) {
+        self.from_counter = ::std::option::Option::None;
+    }
+
+    pub fn has_from_counter(&self) -> bool {
+        self.from_counter.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_from_counter(&mut self, v: u32) {
+        self.from_counter = ::std::option::Option::Some(v);
+    }
+
+    // optional bytes from_root = 8;
+
+    pub fn from_root(&self) -> &[u8] {
+        match self.from_root.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_from_root(&mut self) {
+        self.from_root = ::std::option::Option::None;
+    }
+
+    pub fn has_from_root(&self) -> bool {
+        self.from_root.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_from_root(&mut self, v: ::std::vec::Vec<u8>) {
+        self.from_root = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_from_root(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.from_root.is_none() {
+            self.from_root = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.from_root.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_from_root(&mut self) -> ::std::vec::Vec<u8> {
+        self.from_root.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(6);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "wm_signature",
+            |m: &WardIngestAttestation| { &m.wm_signature },
+            |m: &mut WardIngestAttestation| { &mut m.wm_signature },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "timestamp",
+            |m: &WardIngestAttestation| { &m.timestamp },
+            |m: &mut WardIngestAttestation| { &mut m.timestamp },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "to_counter",
+            |m: &WardIngestAttestation| { &m.to_counter },
+            |m: &mut WardIngestAttestation| { &mut m.to_counter },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "to_root",
+            |m: &WardIngestAttestation| { &m.to_root },
+            |m: &mut WardIngestAttestation| { &mut m.to_root },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "from_counter",
+            |m: &WardIngestAttestation| { &m.from_counter },
+            |m: &mut WardIngestAttestation| { &mut m.from_counter },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "from_root",
+            |m: &WardIngestAttestation| { &m.from_root },
+            |m: &mut WardIngestAttestation| { &mut m.from_root },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<WardIngestAttestation>(
+            "WardIngestAttestation",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for WardIngestAttestation {
+    const NAME: &'static str = "WardIngestAttestation";
+
+    fn is_initialized(&self) -> bool {
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                26 => {
+                    self.wm_signature = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                32 => {
+                    self.timestamp = ::std::option::Option::Some(is.read_uint64()?);
+                },
+                40 => {
+                    self.to_counter = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                50 => {
+                    self.to_root = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                56 => {
+                    self.from_counter = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                66 => {
+                    self.from_root = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.wm_signature.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(3, &v);
+        }
+        if let Some(v) = self.timestamp {
+            my_size += ::protobuf::rt::uint64_size(4, v);
+        }
+        if let Some(v) = self.to_counter {
+            my_size += ::protobuf::rt::uint32_size(5, v);
+        }
+        if let Some(v) = self.to_root.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(6, &v);
+        }
+        if let Some(v) = self.from_counter {
+            my_size += ::protobuf::rt::uint32_size(7, v);
+        }
+        if let Some(v) = self.from_root.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(8, &v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.wm_signature.as_ref() {
+            os.write_bytes(3, v)?;
+        }
+        if let Some(v) = self.timestamp {
+            os.write_uint64(4, v)?;
+        }
+        if let Some(v) = self.to_counter {
+            os.write_uint32(5, v)?;
+        }
+        if let Some(v) = self.to_root.as_ref() {
+            os.write_bytes(6, v)?;
+        }
+        if let Some(v) = self.from_counter {
+            os.write_uint32(7, v)?;
+        }
+        if let Some(v) = self.from_root.as_ref() {
+            os.write_bytes(8, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> WardIngestAttestation {
+        WardIngestAttestation::new()
+    }
+
+    fn clear(&mut self) {
+        self.wm_signature = ::std::option::Option::None;
+        self.timestamp = ::std::option::Option::None;
+        self.to_counter = ::std::option::Option::None;
+        self.to_root = ::std::option::Option::None;
+        self.from_counter = ::std::option::Option::None;
+        self.from_root = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static WardIngestAttestation {
+        static instance: WardIngestAttestation = WardIngestAttestation {
+            wm_signature: ::std::option::Option::None,
+            timestamp: ::std::option::Option::None,
+            to_counter: ::std::option::Option::None,
+            to_root: ::std::option::Option::None,
+            from_counter: ::std::option::Option::None,
+            from_root: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for WardIngestAttestation {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("WardIngestAttestation").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for WardIngestAttestation {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for WardIngestAttestation {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.ward.WardIngestAttestationAck)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct WardIngestAttestationAck {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardIngestAttestationAck.counter)
+    pub counter: ::std::option::Option<u32>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.ward.WardIngestAttestationAck.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a WardIngestAttestationAck {
+    fn default() -> &'a WardIngestAttestationAck {
+        <WardIngestAttestationAck as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl WardIngestAttestationAck {
+    pub fn new() -> WardIngestAttestationAck {
+        ::std::default::Default::default()
+    }
+
+    // optional uint32 counter = 1;
+
+    pub fn counter(&self) -> u32 {
+        self.counter.unwrap_or(0)
+    }
+
+    pub fn clear_counter(&mut self) {
+        self.counter = ::std::option::Option::None;
+    }
+
+    pub fn has_counter(&self) -> bool {
+        self.counter.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_counter(&mut self, v: u32) {
+        self.counter = ::std::option::Option::Some(v);
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(1);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "counter",
+            |m: &WardIngestAttestationAck| { &m.counter },
+            |m: &mut WardIngestAttestationAck| { &mut m.counter },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<WardIngestAttestationAck>(
+            "WardIngestAttestationAck",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for WardIngestAttestationAck {
+    const NAME: &'static str = "WardIngestAttestationAck";
+
+    fn is_initialized(&self) -> bool {
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                8 => {
+                    self.counter = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.counter {
+            my_size += ::protobuf::rt::uint32_size(1, v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.counter {
+            os.write_uint32(1, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> WardIngestAttestationAck {
+        WardIngestAttestationAck::new()
+    }
+
+    fn clear(&mut self) {
+        self.counter = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static WardIngestAttestationAck {
+        static instance: WardIngestAttestationAck = WardIngestAttestationAck {
+            counter: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for WardIngestAttestationAck {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("WardIngestAttestationAck").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for WardIngestAttestationAck {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for WardIngestAttestationAck {
     type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
 }
 
@@ -2613,10 +3402,22 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     tchUpAck\x12\x18\n\x07counter\x18\x01\x20\x01(\rR\x07counter\x12'\n\x0fr\
     everts_crossed\x18\x02\x20\x01(\rR\x0erevertsCrossed\x12\x1c\n\tpersiste\
     d\x18\x03\x20\x01(\x08R\tpersisted\"/\n\x17WardSetPersistWithoutWm\x12\
-    \x14\n\x05allow\x18\x01\x20\x02(\x08R\x05allow\"\n\n\x08WardSync\"@\n\
-    \x0bWardSyncAck\x12\x17\n\x07ward_id\x18\x02\x20\x01(\x0cR\x06wardId\x12\
-    \x18\n\x07counter\x18\x03\x20\x01(\rR\x07counterB?\n#com.satoshilabs.tre\
-    zor.lib.protobufB\x18TrezorMessageWardConnect\
+    \x14\n\x05allow\x18\x01\x20\x02(\x08R\x05allow\"-\n\x08WardSync\x12!\n\
+    \x0cwm_challenge\x18\x01\x20\x01(\x0cR\x0bwmChallenge\"\xb3\x01\n\x0bWar\
+    dSyncAck\x12#\n\rsession_proof\x18\x06\x20\x01(\x0cR\x0csessionProof\x12\
+    \x14\n\x05nonce\x18\x01\x20\x01(\x0cR\x05nonce\x12\x17\n\x07ward_id\x18\
+    \x02\x20\x01(\x0cR\x06wardId\x12\x18\n\x07counter\x18\x03\x20\x01(\rR\
+    \x07counter\x12\x12\n\x04root\x18\x04\x20\x01(\x0cR\x04root\x12\"\n\rhea\
+    d_init_sig\x18\x05\x20\x01(\x0cR\x0bheadInitSig\"\xe8\x01\n\x15WardInges\
+    tAttestation\x12!\n\x0cwm_signature\x18\x03\x20\x01(\x0cR\x0bwmSignature\
+    \x12\x1c\n\ttimestamp\x18\x04\x20\x01(\x04R\ttimestamp\x12\x1d\n\nto_cou\
+    nter\x18\x05\x20\x01(\rR\ttoCounter\x12\x17\n\x07to_root\x18\x06\x20\x01\
+    (\x0cR\x06toRoot\x12!\n\x0cfrom_counter\x18\x07\x20\x01(\rR\x0bfromCount\
+    er\x12\x1b\n\tfrom_root\x18\x08\x20\x01(\x0cR\x08fromRootJ\x04\x08\x01\
+    \x10\x02J\x04\x08\x02\x10\x03J\x04\x08\t\x10\nJ\x04\x08\n\x10\x0b\"4\n\
+    \x18WardIngestAttestationAck\x12\x18\n\x07counter\x18\x01\x20\x01(\rR\
+    \x07counterB?\n#com.satoshilabs.trezor.lib.protobufB\x18TrezorMessageWar\
+    dConnect\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file
@@ -2635,7 +3436,7 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
         let generated_file_descriptor = generated_file_descriptor_lazy.get(|| {
             let mut deps = ::std::vec::Vec::with_capacity(1);
             deps.push(super::messages_ward::file_descriptor().clone());
-            let mut messages = ::std::vec::Vec::with_capacity(12);
+            let mut messages = ::std::vec::Vec::with_capacity(14);
             messages.push(WardEntryRequest::generated_message_descriptor_data());
             messages.push(WardLeafAck::generated_message_descriptor_data());
             messages.push(WardFlushQueueAck::generated_message_descriptor_data());
@@ -2648,6 +3449,8 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
             messages.push(WardSetPersistWithoutWm::generated_message_descriptor_data());
             messages.push(WardSync::generated_message_descriptor_data());
             messages.push(WardSyncAck::generated_message_descriptor_data());
+            messages.push(WardIngestAttestation::generated_message_descriptor_data());
+            messages.push(WardIngestAttestationAck::generated_message_descriptor_data());
             let mut enums = ::std::vec::Vec::with_capacity(0);
             ::protobuf::reflect::GeneratedFileDescriptor::new_generated(
                 file_descriptor_proto(),

@@ -815,6 +815,8 @@ class MessageType(IntEnum):
     WardLeafAck = 2305
     WardSync = 2307
     WardSyncAck = 2308
+    WardIngestAttestation = 2309
+    WardIngestAttestationAck = 2310
     WardExportKeys = 2355
     WardExportKeysAck = 2356
     WardPinCachedEntry = 2319
@@ -9627,22 +9629,87 @@ class WardSetPersistWithoutWm(protobuf.MessageType):
 
 class WardSync(protobuf.MessageType):
     MESSAGE_WIRE_TYPE = 2307
-
-
-class WardSyncAck(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = 2308
     FIELDS = {
-        2: protobuf.Field("ward_id", "bytes", repeated=False, required=False, default=None),
-        3: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
+        1: protobuf.Field("wm_challenge", "bytes", repeated=False, required=False, default=None),
     }
 
     def __init__(
         self,
         *,
+        wm_challenge: bytes | None = None,
+    ) -> None:
+        self.wm_challenge = wm_challenge
+
+
+class WardSyncAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2308
+    FIELDS = {
+        6: protobuf.Field("session_proof", "bytes", repeated=False, required=False, default=None),
+        1: protobuf.Field("nonce", "bytes", repeated=False, required=False, default=None),
+        2: protobuf.Field("ward_id", "bytes", repeated=False, required=False, default=None),
+        3: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
+        4: protobuf.Field("root", "bytes", repeated=False, required=False, default=None),
+        5: protobuf.Field("head_init_sig", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        session_proof: bytes | None = None,
+        nonce: bytes | None = None,
         ward_id: bytes | None = None,
         counter: int | None = None,
+        root: bytes | None = None,
+        head_init_sig: bytes | None = None,
     ) -> None:
+        self.session_proof = session_proof
+        self.nonce = nonce
         self.ward_id = ward_id
+        self.counter = counter
+        self.root = root
+        self.head_init_sig = head_init_sig
+
+
+class WardIngestAttestation(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2309
+    FIELDS = {
+        3: protobuf.Field("wm_signature", "bytes", repeated=False, required=False, default=None),
+        4: protobuf.Field("timestamp", "uint64", repeated=False, required=False, default=None),
+        5: protobuf.Field("to_counter", "uint32", repeated=False, required=False, default=None),
+        6: protobuf.Field("to_root", "bytes", repeated=False, required=False, default=None),
+        7: protobuf.Field("from_counter", "uint32", repeated=False, required=False, default=None),
+        8: protobuf.Field("from_root", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        wm_signature: bytes | None = None,
+        timestamp: int | None = None,
+        to_counter: int | None = None,
+        to_root: bytes | None = None,
+        from_counter: int | None = None,
+        from_root: bytes | None = None,
+    ) -> None:
+        self.wm_signature = wm_signature
+        self.timestamp = timestamp
+        self.to_counter = to_counter
+        self.to_root = to_root
+        self.from_counter = from_counter
+        self.from_root = from_root
+
+
+class WardIngestAttestationAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2310
+    FIELDS = {
+        1: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        counter: int | None = None,
+    ) -> None:
         self.counter = counter
 
 

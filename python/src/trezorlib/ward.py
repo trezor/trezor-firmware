@@ -282,10 +282,32 @@ def queue_get_entry(
     return _keyed_call(session, messages.WardQueueGetEntry, app_id, identifier, messages.WardQueueGetAck)
 
 
-def sync(session: "Session") -> messages.WardSyncAck:
-    """Which wallet the device is on, and its stored counter: the lookup a host opens the wallet's
-    store with. The counter also tells a caller that lost a write's response whether it landed."""
-    return session.call(messages.WardSync(), expect=messages.WardSyncAck)
+def sync(session: "Session", wm_challenge: bytes | None = None) -> messages.WardSyncAck:
+    """Open a sync round: the device mints the nonce the WM signs. The ack's `counter` also tells a
+    caller that lost a write's response whether it landed."""
+    return session.call(
+        messages.WardSync(wm_challenge=wm_challenge), expect=messages.WardSyncAck
+    )
+
+
+def _fields(params: dict) -> dict:
+    """A wrapper's own parameters, minus the session, as message fields of the same names."""
+    return {k: v for k, v in params.items() if k != "session"}
+
+
+def ingest_attestation(
+    session: "Session",
+    from_counter: int,
+    from_root: Optional[bytes],
+    to_counter: int,
+    to_root: Optional[bytes],
+    wm_signature: bytes,
+    timestamp: int = 0,
+) -> messages.WardIngestAttestationAck:
+    """Deliver the WM's signed transition into its head for the open round. Genesis is
+    `(0, empty) -> (0, empty)`."""
+    msg = messages.WardIngestAttestation(**_fields(locals()))
+    return session.call(msg, expect=messages.WardIngestAttestationAck)
 
 
 def catch_up(

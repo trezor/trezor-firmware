@@ -752,6 +752,8 @@ if TYPE_CHECKING:
         WardLeafAck = 2305
         WardSync = 2307
         WardSyncAck = 2308
+        WardIngestAttestation = 2309
+        WardIngestAttestationAck = 2310
         WardExportKeys = 2355
         WardExportKeysAck = 2356
         WardPinCachedEntry = 2319

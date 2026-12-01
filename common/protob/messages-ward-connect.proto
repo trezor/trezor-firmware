@@ -345,6 +345,7 @@ message WardSetPersistWithoutWm {
  * @next Failure
  */
 message WardSync {
+    optional bytes wm_challenge = 1;  // 32B; omit for wallet discovery
 }
 
 /**
@@ -352,6 +353,8 @@ message WardSync {
  * @end
  */
 message WardSyncAck {
+    optional bytes session_proof = 6;  // device signature over wallet, WM challenge and fresh nonce
+    optional bytes nonce   = 1;  // 32B, minted now; the WM attestation must echo it
     optional bytes ward_id = 2;  // 32B opaque wallet handle; the host forwards it to the WM
 
     // The device's current head counter -- how a host discovers that a write it never saw
@@ -363,5 +366,99 @@ message WardSyncAck {
     // has made -- never what any of them were.
     optional uint32 counter = 3;
 
+    // THE OPENING HEAD, AND ITS AUTHORISATION -- how a connect host ENROLS a wallet with a WM
+    // that has never seen it. NOT a way to re-seed a WM that lost its register; see below.
+    //
+    // A predecessor check needs something to compare against, and a WM with no record of this
+    // wallet has nothing. The first head therefore has to come from the device and be
+    // authenticated, or it is a value anyone who knows `ward_id` could set -- which is the same
+    // denial of service `wm_sig` closes for ordinary advances.
+    //
+    // ENROLMENT IS GENESIS ONLY. `head_init_sig` proves the head it names was a genuine state of
+    // this wallet; it does not prove that head is the LATEST one, and nothing one device holds
+    // could. Two devices at counters 40 and 57 both hold authentic signatures over their own
+    // heads, so a WM enrolling at an arbitrary counter would let whichever reached it first pin
+    // the head there and have the other refused against older state. At counter 0 there is
+    // nothing to choose between. The device enforces the same rule when the attestation comes
+    // back: only counter 0 may attest itself.
+    //
+    // `head_init_sig` is Ed25519 under K_sig over the SELF-TRANSITION (counter, root) ->
+    // (counter, root) under b"WARD WM INIT v2". Its own tag, so it can never be replayed as an
+    // advance. SENT ALWAYS, not only when the device believes the WM is new: the device cannot
+    // know the WM's state, and guessing "it knows us" strands a wallet that nothing can open.
+    // The WM ignores it once it holds a head, so the cost is one signature per round.
+    //
+    // `root` is not secret on this transport -- a connect host holds the whole tree already.
+    optional bytes root          = 4;  // absent means the empty tree
+    optional bytes head_init_sig = 5;  // 64B Ed25519
+}
+
+/**
+ * Request: deliver the WM's attestation of the current (counter, root).
+ *
+ * The device verifies an Ed25519 signature over
+ *
+ *   b"WARD ATTEST v1" || version(1B=7) || nonce || ward_id
+ *                   || from_counter(4B BE) || from_root || to_counter(4B BE) || to_root
+ *                   || timestamp(8B BE)
+ *
+ * under the provisioned WM key, requires the nonce to be this round's, and requires BOTH
+ * counter >= the device's stored counter AND timestamp >= t_last - epsilon. It then
+ * records the attested pair for the round -- adopting nothing yet, because the root has
+ * not been seen.
+ *
+ * The timestamp catches what the counter alone cannot: an operator who restored the WM
+ * from a backup, or whose clock jumped, typically regresses both together, and a forking
+ * WM would have to keep time monotone per device on every branch. It does NOT constrain a
+ * hostile WM, which simply lies about the time. The device has no clock and needs none --
+ * this is a stored-value comparison, the same cost as the counter check.
+ *
+ * IT NAMES THE STEP, not the head alone -- the same statement `auth_commit` MACs. A bare state
+ * left the PREDECESSOR for the host to choose among any links it held ending at the attested
+ * head, and two can coexist because a write and a revert may land on the same root at the same
+ * counter. Nothing was forgeable that way, but the device credited the wrong transition when
+ * settling queued writes. Naming the step removes the choice.
+ *
+ * The roots are in the clear. There used to be a keyed indirection -- HMAC(K_mac, ...) -- which
+ * kept the WM blind and bounded it to replaying states this wallet genuinely reached. Both are
+ * gone: a malicious WM can name a transition the wallet never took, and what refuses it is the
+ * link or the chain folded against this attestation afterwards, never the attestation itself.
+ * @start
+ * @next WardIngestAttestationAck
+ * @next Failure
+ */
+message WardIngestAttestation {
+    // 1 and 2 were `counter` and `root`, naming the head alone. Both ends travel now, under the
+    // from/to naming the rest of this file uses for a transition. Reserved rather than widened in
+    // place, so a stale host cannot have `counter` read as one end of a step it never meant.
+    reserved 1, 2;
+
+    optional bytes  wm_signature = 3;  // 64B Ed25519 over the preimage above
+    optional uint64 timestamp    = 4;  // WM's clock, seconds; signed, never compared
+
+    optional uint32 to_counter   = 5;  // the head the WM claims is current...
+    optional bytes  to_root      = 6;  // ...absent means the empty tree
+    optional uint32 from_counter = 7;  // the head it advanced from; to_counter - 1
+    optional bytes  from_root    = 8;  // absent means the empty tree
+
+    // 9 and 10 were the WM head nonces. A transition is identified by its (counter, root) ends:
+    // every step the WM accepts raises the counter, so they repeat only if the WM's register goes
+    // back. See docs/ward/gaps.md.
+    reserved 9, 10;
+
+    // GENESIS ATTESTS ITSELF: at counter 0 nothing produced the head, so the two ends are equal
+    // and the empty tree stands on both. No real step has from == to, so the two cannot be
+    // confused -- see apps/ward/attest.attestation_preimage.
+}
+
+/**
+ * Response: the attested counter.
+ *
+ * `wm_behind`: the WM attested a head below this device's stored head -- its register went back.
+ * Nothing was attested for adoption; the host may continue the round with WardRollForward.
+ * @end
+ */
+message WardIngestAttestationAck {
+    optional uint32 counter        = 1;
 }
 
