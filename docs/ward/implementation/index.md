@@ -52,11 +52,11 @@ service channel follow the miniscript release.
   - [F8.5 Implement fork and missing-history recovery](f8-rollback-batching.md#f85-implement-fork-and-missing-history-recovery)
   - [F8.6 Protect recovery against authorization replay](f8-rollback-batching.md#f86-protect-recovery-and-queue-flows-against-authorization-replay)
 - **[F6 Offline queue](f6-offline-queue.md)**
-  - [F6.1 Unify Mini WARD (`v1`) and WARD queue (`v2`) record schemas](f6-offline-queue.md#f101-unify-mini-ward-v1-and-ward-queue-v2-record-schemas)
-  - [F6.2 Architectural options: `v1 -> v2` lazy upgrade, `migrated` bit, and `2.5 KiB` sizing](f6-offline-queue.md#f102-architectural-options-v1---v2-lazy-upgrade-migrated-bit-and-25-kib-sizing)
-  - [F6.3 Implement durable claim journal](f6-offline-queue.md#f103-implement-durable-claim-journal)
-  - [F6.4 Support verified leaf pinning and pending restores](f6-offline-queue.md#f104-support-verified-leaf-pinning-and-pending-restores)
-  - [F6.5 Implement authenticated queue backup export and restore](f6-offline-queue.md#f105-implement-authenticated-queue-backup-export-and-restore)
+  - [F6.1 Unify Mini WARD (`v1`) and WARD queue (`v2`) record schemas](f6-offline-queue.md#f61-unify-mini-ward-v1-and-ward-queue-v2-record-schemas)
+  - [F6.2 Architectural options: `v1 -> v2` lazy upgrade, `migrated` bit, and `2.5 KiB` sizing](f6-offline-queue.md#f62-architectural-options-v1---v2-lazy-upgrade-migrated-bit-and-25-kib-sizing)
+  - [F6.3 Implement durable claim journal](f6-offline-queue.md#f63-implement-durable-claim-journal)
+  - [F6.4 Support verified leaf pinning and pending restores](f6-offline-queue.md#f64-support-verified-leaf-pinning-and-pending-restores)
+  - [F6.5 Implement authenticated queue backup export and restore](f6-offline-queue.md#f65-implement-authenticated-queue-backup-export-and-restore)
 - **[F9 No-Manager deployment (MVP)](f9-no-manager-mvp.md)**
   - [F9.1 Build option and gating](f9-no-manager-mvp.md#f91-build-option-and-gating)
   - [F9.2 Sign each step for the host](f9-no-manager-mvp.md#f92-sign-each-step-for-the-host)

@@ -160,3 +160,71 @@ def verify_chain_step_back(
     if not 1 <= running_counter - fc <= MAX_BATCH:
         raise DataError("WARD: chain link must step the counter back by 1 to MAX_BATCH")
     return fc, fr, link_kind(k_auth, ward_id, link)
+
+
+TAG_INTENT = b"WARD INTENT v1"
+
+OP_SET = 1  # queue a value at a path; there is no delete intent yet
+
+
+def intent_preimage(
+    ward_id: bytes,
+    op: int,
+    key_type: str,
+    app_id: str,
+    identifier: bytes,
+    value: bytes,
+) -> bytes:
+    """The bytes a queued intent is authenticated over: wallet, op, identity AND value.
+
+    Length-prefixed fields. A wire contract, deliberately separate from the flash encoding
+    in `offline_store.encode_record`.
+    """
+    from trezor.wire import DataError
+
+    from .codec import lp
+
+    if len(ward_id) != 32:
+        raise DataError("WARD: intent operands must be 32 bytes")
+    names = "WARD: key_type or app_id too long to authenticate"
+    sizes = "WARD: identifier or value too long to authenticate"
+    return (
+        TAG_INTENT
+        + ward_id
+        + bytes([op])
+        + lp(1, key_type.encode(), names)
+        + lp(1, app_id.encode(), names)
+        + lp(2, identifier, sizes)
+        + lp(2, value, sizes)
+    )
+
+
+def intent_mac(
+    k_auth: bytes,
+    ward_id: bytes,
+    op: int,
+    key_type: str,
+    app_id: str,
+    identifier: bytes,
+    value: bytes,
+) -> bytes:
+    """Authenticate a queued intent. Only a device holding the seed can produce this."""
+    return _mac(k_auth, intent_preimage(ward_id, op, key_type, app_id, identifier, value))
+
+
+def verify_intent_mac(
+    k_auth: bytes,
+    ward_id: bytes,
+    op: int,
+    key_type: str,
+    app_id: str,
+    identifier: bytes,
+    value: bytes,
+    mac: bytes,
+) -> bool:
+    """Did a device of this wallet queue EXACTLY this intent? (Not: should it be queued again.)"""
+    from trezor.utils import consteq
+
+    return consteq(
+        intent_mac(k_auth, ward_id, op, key_type, app_id, identifier, value), mac
+    )

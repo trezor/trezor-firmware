@@ -26,13 +26,13 @@ hold on the device, which never evicts.
 ## S1.2 Build Suite backup and restore actions
 
 Export selected queued changes and approvals: the device shows each value and says it leaves the
-device ([F6.5](f6-offline-queue.md#f105-implement-authenticated-queue-backup-export-and-restore)). The file is
+device ([F6.5](f6-offline-queue.md#f65-implement-authenticated-queue-backup-export-and-restore)). The file is
 plaintext with wallet authentication; Suite says so, keeps no copy and uploads nothing. Pinned
 copies are not exported.
 
 Restore sends one record at a time; the device checks authentication before any screen, names what
 it replaces and says the change is not applied
-([F6.5](f6-offline-queue.md#f105-implement-authenticated-queue-backup-export-and-restore)). A restored change has no
+([F6.5](f6-offline-queue.md#f65-implement-authenticated-queue-backup-export-and-restore)). A restored change has no
 base counter, so a differing published value later asks the user
 ([keeping a contact while offline](../user_story.md#keeping-a-contact-while-offline)). Suite warns
 that a backup can revive a discarded or published change
