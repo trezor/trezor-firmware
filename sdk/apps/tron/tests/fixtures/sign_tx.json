@@ -16,7 +16,7 @@
           "timestamp": 1752562572000
         },
         "contract": {
-          "_message_type": "TransferContract",
+          "_message_type": "TronTransferContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "to_address": "4141f82674a30ae1328745d08afe2d1a0a24195283",
           "amount": 18123456
@@ -63,7 +63,7 @@
           "timestamp": 1752562572000
         },
         "contract": {
-          "_message_type": "TransferContract",
+          "_message_type": "TronTransferContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "to_address": "4141f82674a30ae1328745d08afe2d1a0a24195283",
           "amount": 18123456
@@ -109,7 +109,7 @@
           "timestamp": 1752571244333
         },
         "contract": {
-          "_message_type": "TransferContract",
+          "_message_type": "TronTransferContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "to_address": "4141f82674a30ae1328745d08afe2d1a0a24195283",
           "amount": 9223372036854775807
@@ -133,7 +133,7 @@
           "data": "68656c6c6f20776f726c6421"
         },
         "contract": {
-          "_message_type": "TransferContract",
+          "_message_type": "TronTransferContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "to_address": "4141f82674a30ae1328745d08afe2d1a0a24195283",
           "amount": 18123456
@@ -181,7 +181,7 @@
           "data": "deaddeaddeaddeaddeaddeaddeaddeaddead"
         },
         "contract": {
-          "_message_type": "TransferContract",
+          "_message_type": "TronTransferContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "to_address": "4141f82674a30ae1328745d08afe2d1a0a24195283",
           "amount": 18123456
@@ -229,7 +229,7 @@
           "data": "deade7fb3e7e39d4c650449e8d80c2731c4cc7fe0c7888a189a6eb1ead3621729a3ae8578299b2a1a35edf5ce3d9ae732cc4f202a34304900156ab37a78917609ae58dae01cb4de5ed98ff79a56e7f0e41f6042d3a734ae3b438209294a8a1899ddd4dee47c1cc86a0b2bf7d57d8457dfeed5fc2a24cd553c08a831f10a02ce5fb776d287e71e6a1a899ae966a0928f01ce6d3c4b0ee5151872c6dd80fefbfb79cff1949bfb5aba76b624e4c58eadf6c8ad97680e34d50807dc628dce44b39f3f405d5da406eb109cabdfc8c782be22f39c2e8814946e69977781fd66c691416b2785f41b508db37e819257751ee97794a57d7a8db5fb4b2cfce6031b76874922010"
         },
         "contract": {
-          "_message_type": "TransferContract",
+          "_message_type": "TronTransferContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "to_address": "4141f82674a30ae1328745d08afe2d1a0a24195283",
           "amount": 18123456
@@ -277,7 +277,7 @@
           "timestamp": 1766453046721
         },
         "contract": {
-          "_message_type": "TriggerSmartContract",
+          "_message_type": "TronTriggerSmartContract",
           "data": "a9059cbb000000000000000000000000d093f24888ab06073a4bdffbb8107db1ea9dc0a000000000000000000000000000000000000000000000000000000000013bb450",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "contract_address": "4142a1e39aefa49290f2b3f9ed688d7cecf86cd6e0"
@@ -325,7 +325,7 @@
           "timestamp": 1787645784622
         },
         "contract": {
-          "_message_type": "TriggerSmartContract",
+          "_message_type": "TronTriggerSmartContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "contract_address": "4142a1e39aefa49290f2b3f9ed688d7cecf86cd6e0",
           "call_value": 1234567,
@@ -375,7 +375,7 @@
           "timestamp": 1787645794097
         },
         "contract": {
-          "_message_type": "TriggerSmartContract",
+          "_message_type": "TronTriggerSmartContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "contract_address": "4142a1e39aefa49290f2b3f9ed688d7cecf86cd6e0",
           "call_value": 9876543,
@@ -425,7 +425,7 @@
           "timestamp": 1787645802577
         },
         "contract": {
-          "_message_type": "TriggerSmartContract",
+          "_message_type": "TronTriggerSmartContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "contract_address": "4142a1e39aefa49290f2b3f9ed688d7cecf86cd6e0",
           "call_value": 123456789,
@@ -474,7 +474,7 @@
           "timestamp": 1770551679000
         },
         "contract": {
-          "_message_type": "FreezeBalanceV2Contract",
+          "_message_type": "TronFreezeBalanceV2Contract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "balance": 50000000,
           "resource": "ENERGY"
@@ -520,7 +520,7 @@
           "timestamp": 1770551523000
         },
         "contract": {
-          "_message_type": "FreezeBalanceV2Contract",
+          "_message_type": "TronFreezeBalanceV2Contract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "balance": 9223372036854740
         },
@@ -564,7 +564,7 @@
           "timestamp": 1771417053000
         },
         "contract": {
-          "_message_type": "UnfreezeBalanceV2Contract",
+          "_message_type": "TronUnfreezeBalanceV2Contract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "balance": 10000000,
           "resource": "ENERGY"
@@ -610,7 +610,7 @@
           "timestamp": 1771436565000
         },
         "contract": {
-          "_message_type": "UnfreezeBalanceV2Contract",
+          "_message_type": "TronUnfreezeBalanceV2Contract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "balance": 10000000
         },
@@ -654,7 +654,7 @@
           "timestamp": 1771438614000
         },
         "contract": {
-          "_message_type": "WithdrawUnfreeze",
+          "_message_type": "TronWithdrawUnfreeze",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58"
         },
         "raw_data_hex": "0a02f55c2208e53dfa7c9386629740d0bfad90c7335a5a083812560a3b747970652e676f6f676c65617069732e636f6d2f70726f746f636f6c2e5769746864726177457870697265556e667265657a65436f6e747261637412170a1541f2cd810c48c401d392ead3c6e1e1cb9f57750a5870f0cbe08fc733",
@@ -696,7 +696,7 @@
           "timestamp": 1771438614000
         },
         "contract": {
-          "_message_type": "WithdrawUnfreeze",
+          "_message_type": "TronWithdrawUnfreeze",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58"
         },
         "raw_data_hex": "0a02f55c2208e53dfa7c9386629740d0bfad90c7335a5a083812560a3b747970652e676f6f676c65617069732e636f6d2f70726f746f636f6c2e5769746864726177457870697265556e667265657a65436f6e747261637412170a1541f2cd810c48c401d392ead3c6e1e1cb9f57750a5870f0cbe08fc733",
@@ -738,7 +738,7 @@
           "timestamp": 1781335620000
         },
         "contract": {
-          "_message_type": "WithdrawBalance",
+          "_message_type": "TronWithdrawBalance",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58"
         },
         "raw_data_hex": "0a02cb1c2208bda32dda749273264080e7ceffeb335a53080d124f0a34747970652e676f6f676c65617069732e636f6d2f70726f746f636f6c2e576974686472617742616c616e6365436f6e747261637412170a1541f2cd810c48c401d392ead3c6e1e1cb9f57750a5870a0f381ffeb33",
@@ -780,7 +780,7 @@
           "timestamp": 1781335620000
         },
         "contract": {
-          "_message_type": "WithdrawBalance",
+          "_message_type": "TronWithdrawBalance",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58"
         },
         "raw_data_hex": "0a02cb1c2208bda32dda749273264080e7ceffeb335a53080d124f0a34747970652e676f6f676c65617069732e636f6d2f70726f746f636f6c2e576974686472617742616c616e6365436f6e747261637412170a1541f2cd810c48c401d392ead3c6e1e1cb9f57750a5870a0f381ffeb33",
@@ -823,7 +823,7 @@
           "timestamp": 1766519576813
         },
         "contract": {
-          "_message_type": "TriggerSmartContract",
+          "_message_type": "TronTriggerSmartContract",
           "data": "a9059cbb000000000000000000000000d093f24888ab06073a4bdffbb8107db1ea9dc0a0000000000000000000000000000000000000000000000001158e460913d00000",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "contract_address": "41d4a4b0bc1d69cdeb238e8604ead1b03ac0ed7c76"
@@ -870,7 +870,7 @@
           "timestamp": 1766521878167
         },
         "contract": {
-          "_message_type": "TriggerSmartContract",
+          "_message_type": "TronTriggerSmartContract",
           "data": "a9059cbb000000000000000000000000d093f24888ab06073a4bdffbb8107db1ea9dc0a0000000000000000000000000000000000000000000000001158e460913d00000",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "contract_address": "41d4a4b0bc1d69cdeb238e8604ead1b03ac0ed7c76"
@@ -917,7 +917,7 @@
           "timestamp": 1770837350109
         },
         "contract": {
-          "_message_type": "TriggerSmartContract",
+          "_message_type": "TronTriggerSmartContract",
           "data": "095ea7b3000000000000000000000000f2cd810c48c401d392ead3c6e1e1cb9f57750a580000000000000000000000000000000000000000000000000000000000000000",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "contract_address": "4142a1e39aefa49290f2b3f9ed688d7cecf86cd6e0"
@@ -965,7 +965,7 @@
           "timestamp": 1770865445048
         },
         "contract": {
-          "_message_type": "TriggerSmartContract",
+          "_message_type": "TronTriggerSmartContract",
           "data": "095ea7b3000000000000000000000000f2cd810c48c401d392ead3c6e1e1cb9f57750a580000000000000000000000000000000000000000000000000000001029c12300",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "contract_address": "4142a1e39aefa49290f2b3f9ed688d7cecf86cd6e0"
@@ -1013,7 +1013,7 @@
           "timestamp": 1770865103125
         },
         "contract": {
-          "_message_type": "TriggerSmartContract",
+          "_message_type": "TronTriggerSmartContract",
           "data": "095ea7b3000000000000000000000000f2cd810c48c401d392ead3c6e1e1cb9f57750a58ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "contract_address": "4142a1e39aefa49290f2b3f9ed688d7cecf86cd6e0"
@@ -1060,7 +1060,7 @@
           "timestamp": 1772102187000
         },
         "contract": {
-          "_message_type": "VoteWitnessContract",
+          "_message_type": "TronVoteWitnessContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "votes": [
             {
@@ -1178,7 +1178,7 @@
           "timestamp": 1772457639000
         },
         "contract": {
-          "_message_type": "VoteWitnessContract",
+          "_message_type": "TronVoteWitnessContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "votes": [
             {
@@ -1256,7 +1256,7 @@
           "timestamp": 1772459280000
         },
         "contract": {
-          "_message_type": "VoteWitnessContract",
+          "_message_type": "TronVoteWitnessContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "votes": [
             {
@@ -1382,7 +1382,7 @@
           "timestamp": 1772103651000
         },
         "contract": {
-          "_message_type": "VoteWitnessContract",
+          "_message_type": "TronVoteWitnessContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "votes": [
             {
@@ -1436,7 +1436,7 @@
           "timestamp": 1781257984314
         },
         "contract": {
-          "_message_type": "DelegateResourceContract",
+          "_message_type": "TronDelegateResourceContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "resource": "ENERGY",
           "balance": 1000000,
@@ -1488,7 +1488,7 @@
           "timestamp": 1781249563856
         },
         "contract": {
-          "_message_type": "DelegateResourceContract",
+          "_message_type": "TronDelegateResourceContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "resource": "ENERGY",
           "balance": 1000000,
@@ -1538,7 +1538,7 @@
           "timestamp": 1781249588466
         },
         "contract": {
-          "_message_type": "DelegateResourceContract",
+          "_message_type": "TronDelegateResourceContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "resource": "ENERGY",
           "balance": 1000000,
@@ -1586,7 +1586,7 @@
           "timestamp": 1781168350883
         },
         "contract": {
-          "_message_type": "DelegateResourceContract",
+          "_message_type": "TronDelegateResourceContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "balance": 1000000,
           "receiver_address": "41f59b1e8c74ed1a925eef999c9f6f2dac11c11a9f"
@@ -1632,7 +1632,7 @@
           "timestamp": 1781295243256
         },
         "contract": {
-          "_message_type": "DelegateResourceContract",
+          "_message_type": "TronDelegateResourceContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "resource": "ENERGY",
           "balance": 1000000,
@@ -1684,7 +1684,7 @@
           "timestamp": 1781168410623
         },
         "contract": {
-          "_message_type": "UnDelegateResourceContract",
+          "_message_type": "TronUnDelegateResourceContract",
           "owner_address": "41f2cd810c48c401d392ead3c6e1e1cb9f57750a58",
           "balance": 1000000,
           "receiver_address": "41f59b1e8c74ed1a925eef999c9f6f2dac11c11a9f"
