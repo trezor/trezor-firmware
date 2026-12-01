@@ -1,7 +1,24 @@
+# This file is part of the Trezor project.
+#
+# Copyright (C) SatoshiLabs and contributors
+#
+# This library is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Lesser General Public License version 3
+# as published by the Free Software Foundation.
+#
+# This library is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Lesser General Public License for more details.
+#
+# You should have received a copy of the License along with this library.
+# If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.
+
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import typing as t
@@ -22,27 +39,30 @@ from trezorlib.debuglink import TrezorTestContext as Client
 UI_TESTS_DIR = Path(__file__).resolve().parent
 SCREENS_DIR = UI_TESTS_DIR / "screens"
 IMAGES_DIR = SCREENS_DIR / "all_images"
-FIXTURES_FILE = UI_TESTS_DIR / "fixtures.json"
+# Test classes that keep their own fixtures (tests/clear_signing_tests) point
+# TREZOR_UI_FIXTURES at their file, so tests/ui_tests/fixtures.json is untouched.
+FIXTURES_FILE = Path(
+    os.environ.get("TREZOR_UI_FIXTURES") or UI_TESTS_DIR / "fixtures.json"
+)
 
 # fixtures.json are structured as follows:
 # {
 #   "model": {
-#       "model_language-test_name": "hash",
+#     "group": {
+#       "test_name": "hash",
 #       ...
-#   },
-#   ...
-# }
-# IOW, FixturesType = dict[<model>, dict[<fixtures_name>, <hash>]]
-FixturesType = t.NewType("FixturesType", dict[str, dict[str, str]])
+#  }}}...
+# IOW, FixturesType = dict[<model>, dict[<group>, dict[<test_name>, <hash>]]]
+FixturesType = t.NewType("FixturesType", "dict[str, dict[str, dict[str, str]]]")
 
 FIXTURES: FixturesType = FixturesType({})
-_FIXTURE_KEY_RE = re.compile(r"^(?P<model>[^_]+)_(?P<language>[^-]+)-(?P<name>.+)$")
 
 
 def get_current_fixtures() -> FixturesType:
     global FIXTURES
     if not FIXTURES and FIXTURES_FILE.exists():
         FIXTURES = FixturesType(json.loads(FIXTURES_FILE.read_text()))
+
     return FIXTURES
 
 
@@ -50,33 +70,39 @@ def prepare_fixtures(
     results: t.Iterable[TestResult],
     remove_missing: bool = False,
 ) -> tuple[FixturesType, set[TestCase]]:
-    """Prepare contents of fixtures.json."""
-    grouped_tests: dict[str, dict[str, str]] = {}
+    """Prepare contents of fixtures.json"""
+    # set up brand new contents
+    grouped_tests: dict[tuple[str, str, str], dict[str, str]] = {}
     for result in results:
-        model_map = grouped_tests.setdefault(result.test.model, {})
-        model_map[result.test.fixtures_name] = result.actual_hash
+        idx = result.test.model, result.test.group, result.test.language
+        group = grouped_tests.setdefault(idx, {})
+        group[result.test.fixtures_name] = result.actual_hash
 
     missing_tests: set[TestCase] = set()
 
+    # merge with previous fixtures
     fixtures = deepcopy(get_current_fixtures())
-    for model, new_content in grouped_tests.items():
-        current_content = fixtures.setdefault(model, {})
-
+    for (model, group, language), new_content in grouped_tests.items():
+        # for every model/group, update the data with the new content
+        current_content = fixtures.setdefault(model, {}).setdefault(group, {})
         if remove_missing:
-            tested_languages = {
-                TestCase.get_language_from_fixture_name(name)
-                for name in new_content.keys()
-            }
-
+            # Need to preserve all the languages except the current one
+            diff_languages: dict[str, str] = {}
             for key in list(current_content.keys()):
-                lang = TestCase.get_language_from_fixture_name(key)
-                if lang in tested_languages and key not in new_content:
-                    missing_tests.add(TestCase.from_fixtures(key))
-                    del current_content[key]
+                if TestCase.get_language_from_fixture_name(key) != language:
+                    diff_languages[key] = current_content.pop(key)
+
+            new_tests = set(new_content.keys())
+            old_tests = set(current_content.keys())
+            missing_tests |= {
+                TestCase.from_fixtures(test, group) for test in old_tests - new_tests
+            }
+            current_content.clear()
+            current_content.update(diff_languages)
 
         current_content.update(new_content)
 
-    return FixturesType(fixtures), missing_tests
+    return fixtures, missing_tests
 
 
 def write_fixtures_only_new_results(
@@ -84,10 +110,11 @@ def write_fixtures_only_new_results(
     dest: Path,
 ) -> None:
     """Generate new results file with only the tests that were actually run."""
-    content: dict[str, dict[str, str]] = {}
+    content: dict[str, dict[str, dict[str, str]]] = {}
     for res in results:
         model = content.setdefault(res.test.model, {})
-        model[res.test.fixtures_name] = res.actual_hash
+        group = model.setdefault(res.test.group, {})
+        group[res.test.fixtures_name] = res.actual_hash
     dest.write_text(json.dumps(content, indent=0, sort_keys=True) + "\n")
 
 
@@ -105,6 +132,7 @@ def write_fixtures_complete(
 
 def _rename_records(screen_path: Path) -> None:
     IMAGES_DIR.mkdir(exist_ok=True)
+    # rename screenshots
     for index, record in enumerate(sorted(screen_path.iterdir())):
         record.replace(screen_path / f"{index:08}.png")
 
@@ -134,38 +162,51 @@ def _get_bytes_from_png(png_file: Path) -> bytes:
     return Image.open(str(png_file)).tobytes()
 
 
-def _hash_files(path: Path) -> str:
+def hash_files(path: Path) -> str:
     files = path.iterdir()
     hasher = hashlib.sha256()
     for file in sorted(files):
         hasher.update(_get_bytes_from_png(file))
+
     return hasher.digest().hex()
 
 
 def get_last_call_test_result(request: pytest.FixtureRequest) -> bool | None:
+    # if test did not finish, e.g. interrupted by Ctrl+C, the pytest_runtest_makereport
+    # did not create the attribute we need
     if not hasattr(request.node, "rep_call"):
         return None
+
     return request.node.rep_call.passed  # type: ignore
 
 
-def _get_test_name(node_id: str) -> str:
+MAX_PATH_LENGTH = 128
+
+
+def _get_test_name_and_group(node_id: str) -> tuple[str, str]:
     test_path, func_id = node_id.split("::", maxsplit=1)
     assert test_path.endswith(".py")
 
-    _tests, *path_in_group = test_path.split("/")
+    # tests / test_sign_tx.py; all of the app's tests are device tests
+    _tests, *path_in_tests = test_path.split("/")
+    group_name = "device_tests"
 
+    # remove ::TestClass:: if present because it is usually the same as the test file name
     func_id = re.sub(r"::.*?::", "-", func_id)
 
-    test_path_prefix = "-".join(path_in_group)
+    test_path_prefix = "-".join(path_in_tests)
     new_name = f"{test_path_prefix}::{func_id}"
     new_name = new_name.replace("/", "-")
-
-    if len(new_name) <= 100:
-        return new_name
+    # Test item name is usually function name, but when parametrization is used,
+    # parameters are also part of the name. Some functions have very long parameter
+    # names (tx hashes etc) that run out of maximum allowable filename length, so
+    # we limit the name to first MAX_PATH_LENGTH chars. This is not a problem with txhashes.
+    if len(new_name) <= MAX_PATH_LENGTH:
+        return new_name, group_name
 
     differentiator = hashlib.sha256(new_name.encode()).hexdigest()
-    shortened_name = new_name[:91] + "-" + differentiator[:8]
-    return shortened_name
+    shortened_name = new_name[: MAX_PATH_LENGTH - 9] + "-" + differentiator[:8]
+    return shortened_name, group_name
 
 
 def get_screen_path(test_case: TestCase) -> Path | None:
@@ -189,7 +230,19 @@ def screens_diff(
     diff = SequenceMatcher(
         None, expected_hashes, actual_hashes, autojunk=False
     ).get_opcodes()
+    # Example diff result:
+    # [('equal', 0, 1, 0, 1), ('replace', 1, 2, 1, 3), ('equal', 2, 6, 3, 7)]
+    # For situation when:
+    # - first screen is the same for both
+    # - second screen has changes and there is new third screen
+    # - rest is the same
     for _tag, i1, i2, j1, j2 in diff:
+        # tag is one of "replace", "delete", "equal", "insert"
+        # i1, i2 and j1, j2 are slice indexes for expected/actual respectively
+        # The output of get_opcodes is an ordered sequence of instructions
+        # for converting expected to actual. By taking the subslices and zipping
+        # together, we get the equal subsequences aligned and Nones at deletion
+        # or insertion points.
         expected_slice = expected_hashes[i1:i2]
         actual_slice = actual_hashes[j1:j2]
         yield from zip_longest(expected_slice, actual_slice, fillvalue=None)
@@ -198,46 +251,39 @@ def screens_diff(
 @dataclass(frozen=True)
 class TestCase:
     model: str
-    language: str
+    group: str
     name: str
+    language: str
 
     @classmethod
     def build(cls, client: Client, request: pytest.FixtureRequest) -> Self:
-        name = _get_test_name(request.node.nodeid)
+        name, group = _get_test_name_and_group(request.node.nodeid)
         full_language = client.features.language
         assert full_language
         language = full_language[:2]
         return cls(
             model=client.model.internal_name,
             name=name,
+            group=group,
             language=language,
         )
 
     @staticmethod
     def get_language_from_fixture_name(fixture_name: str) -> str:
-        m = _FIXTURE_KEY_RE.match(fixture_name)
-        if m is None:
-            raise ValueError(f"Invalid fixture key: {fixture_name}")
-        return m.group("language")
+        return fixture_name.split("_")[1]
 
     @property
     def id(self) -> str:
-        return f"{self.model}_{self.language}-{self.name}"
+        return f"{self.model}_{self.language}-{self.group}-{self.name}"
 
     @property
     def fixtures_name(self) -> str:
-        return self.id
+        return f"{self.model}_{self.language}_{self.name}"
 
     @classmethod
-    def from_fixtures(cls, fixtures_name: str) -> Self:
-        m = _FIXTURE_KEY_RE.match(fixtures_name)
-        if m is None:
-            raise ValueError(f"Invalid fixture key: {fixtures_name}")
-        return cls(
-            model=m.group("model"),
-            language=m.group("language"),
-            name=m.group("name"),
-        )
+    def from_fixtures(cls, fixtures_name: str, group: str) -> Self:
+        model, lang, name = fixtures_name.split("_", maxsplit=2)
+        return cls(model=model, group=group, name=name, language=lang)
 
     @property
     def dir(self) -> Path:
@@ -269,7 +315,7 @@ class TestCase:
         result = TestResult(
             test=self,
             passed=get_last_call_test_result(request),
-            actual_hash=_hash_files(self.actual_dir),
+            actual_hash=hash_files(self.actual_dir),
             images=self.actual_screens[1],
         )
         result.save_metadata()
@@ -292,6 +338,7 @@ class TestResult:
             self.expected_hash = (
                 get_current_fixtures()
                 .get(self.test.model, {})
+                .get(self.test.group, {})
                 .get(self.test.fixtures_name)
             )
 
@@ -310,6 +357,7 @@ class TestResult:
         metadata = json.loads((testdir / "metadata.json").read_text())
         test = TestCase(
             model=metadata["test"]["model"],
+            group=metadata["test"]["group"],
             name=metadata["test"]["name"],
             language=metadata["test"]["language"],
         )
@@ -350,4 +398,5 @@ class TestResult:
         if not expected_hashes:
             warnings.warn("No recorded screens found, is this a new test?")
         _, actual_hashes = self.test.actual_screens
+
         return screens_diff(expected_hashes, actual_hashes)

@@ -1,3 +1,19 @@
+# This file is part of the Trezor project.
+#
+# Copyright (C) SatoshiLabs and contributors
+#
+# This library is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Lesser General Public License version 3
+# as published by the Free Software Foundation.
+#
+# This library is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Lesser General Public License for more details.
+#
+# You should have received a copy of the License along with this library.
+# If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.
+
 import shutil
 from pathlib import Path
 from typing import Any
@@ -68,43 +84,46 @@ def get_diff(
         if models and model not in models:
             continue
 
-        master_tests = master.get(model, {})
-        current_tests = current.get(model, {})
+        master_groups = master.get(model, {})
+        current_groups = current.get(model, {})
+        for group in master_groups.keys() | current_groups.keys():
+            master_tests = master_groups.get(group, {})
+            current_tests = current_groups.get(group, {})
 
-        def testkey(test: str) -> TestCase:
-            return TestCase.from_fixtures(test)
+            def testkey(test: str) -> TestCase:
+                return TestCase.from_fixtures(test, group)
 
-        # removed items
-        removed_here = {
-            testkey(test): master_tests[test]
-            for test in (master_tests.keys() - current_tests.keys())
-        }
-        # added items
-        added_here = {
-            testkey(test): current_tests[test]
-            for test in (current_tests.keys() - master_tests.keys())
-        }
-        # create the diff from items in both branches
-        diff_here = {}
-        for master_test, master_hash in master_tests.items():
-            key = testkey(master_test)
-            if key in removed_here:
-                continue
-            if current_tests.get(master_test) == master_hash:
-                continue
-            diff_here[key] = (
-                master_tests[master_test],
-                current_tests[master_test],
-            )
+            # removed items
+            removed_here = {
+                testkey(test): master_tests[test]
+                for test in (master_tests.keys() - current_tests.keys())
+            }
+            # added items
+            added_here = {
+                testkey(test): current_tests[test]
+                for test in (current_tests.keys() - master_tests.keys())
+            }
+            # create the diff from items in both branches
+            diff_here = {}
+            for master_test, master_hash in master_tests.items():
+                key = testkey(master_test)
+                if key in removed_here:
+                    continue
+                if current_tests.get(master_test) == master_hash:
+                    continue
+                diff_here[key] = (
+                    master_tests[master_test],
+                    current_tests[master_test],
+                )
 
-        removed.update(removed_here)
-        added.update(added_here)
-        diff.update(diff_here)
-        if print_to_console:
-            print(f"{model}")
-            print(f"  removed: {len(removed_here)}")
-            print(f"  added: {len(added_here)}")
-            print(f"  diff: {len(diff_here)}")
+            removed.update(removed_here)
+            added.update(added_here)
+            diff.update(diff_here)
+            if print_to_console:
+                print(f"{model} {group}")
+                print(f"  removed: {len(removed_here)}")
+                print(f"  added: {len(added_here)}")
+                print(f"  diff: {len(diff_here)}")
 
     return removed, added, diff
 
@@ -134,19 +153,21 @@ def document(
 
 def _preprocess_master_compat(master_fixtures: dict[str, Any]) -> FixturesType:
     new_fixtures = {}
-    for model, tests_by_model in master_fixtures.items():
+    for model, groups_by_model in master_fixtures.items():
         if model not in LEGACY_MODEL_NAMES:
-            new_fixtures[model] = tests_by_model
+            new_fixtures[model] = groups_by_model
             continue
 
-        # replace model name for legacy models
-        new_model = LEGACY_MODEL_NAMES.get(model)
-        new_tests_by_model = new_fixtures.setdefault(new_model, {})
-        for key, val in tests_by_model.items():
-            case = TestCase.from_fixtures(key)
-            # in individual testcases, replace model name prefix
-            new_case = case.replace(model=new_model)
-            new_tests_by_model[new_case.fixtures_name] = val
+        # (a) replace model group name
+        model = LEGACY_MODEL_NAMES.get(model)
+        new_groups_by_model = new_fixtures.setdefault(model, {})
+        for group, tests_by_group in groups_by_model.items():
+            new_tests_by_group = new_groups_by_model.setdefault(group, {})
+            for key, val in tests_by_group.items():
+                case = TestCase.from_fixtures(key, group)
+                # (b) in individual testcases, replace model name prefix
+                new_case = case.replace(model=model)
+                new_tests_by_group[new_case.fixtures_name] = val
 
     return FixturesType(new_fixtures)
 

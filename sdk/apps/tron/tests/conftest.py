@@ -38,6 +38,8 @@ from trezorlib.transport import enumerate_devices, get_transport
 from trezorlib.transport.ble import BleTransport
 
 from . import ui_tests
+from .extapp_session import ExtAppSession
+from .generated import messages as app_messages
 
 if t.TYPE_CHECKING:
     from _pytest.config import Config
@@ -101,6 +103,14 @@ def _find_test_ctx(interact: bool) -> TrezorTestContext:
 
 class ModelsFilter:
     MODEL_SHORTCUTS = {
+        "core": models.CORE_MODELS,
+        "legacy": models.LEGACY_MODELS,
+        "t1": {models.T1B1},
+        "t2": {models.T2T1},
+        "tt": {models.T2T1},
+        "safe": {models.T2B1, models.T3T1, models.T3B1, models.T3W1},
+        "safe3": {models.T2B1, models.T3B1},
+        "safe5": {models.T3T1},
         "delizia": {models.T3T1},
         "eckhart": {models.T3W1},
     }
@@ -228,16 +238,6 @@ def setup_params(request: pytest.FixtureRequest) -> SetupParams:
 
 
 @pytest.fixture(scope="function")
-def instance_id(
-    setup_params: SetupParams, _prepared_test_ctx: TrezorTestContext, session: Session
-) -> int:
-    """Returns instance_id of the modular app loaded in `session`."""
-    if setup_params.extapp_instance_id is None:
-        raise RuntimeError("Modular app was not loaded during test setup")
-    return setup_params.extapp_instance_id
-
-
-@pytest.fixture(scope="function")
 def _prepared_test_ctx(
     request: pytest.FixtureRequest,
     _raw_test_ctx: TrezorTestContext,
@@ -333,11 +333,16 @@ def session(
         derive_cardano=derive_cardano, passphrase=setup_params.passphrase_value()
     )
     setup_params.load_app(session)
+    assert setup_params.extapp_instance_id is not None
 
     if setup_params.pin:
         session.lock()
+    # the built-in app's tests call `trezorlib.tron`, which the app answers
+    app_session = ExtAppSession(
+        session, setup_params.extapp_instance_id, app_messages.MessageType
+    )
     with ui_tests.screen_recording(_prepared_test_ctx, request):
-        yield session
+        yield t.cast("Session", app_session)
     # Calling session.end() is not needed since the device gets wiped later anyway.
 
 
@@ -458,6 +463,9 @@ def pytest_configure(config: "Config") -> None:
         "markers",
         'setup_client(mnemonic="all all all...", pin=None, passphrase=False, uninitialized=False): configure the client instance',
     )
+    # used by the built-in app's tests
+    config.addinivalue_line("markers", "altcoin: altcoin test")
+    config.addinivalue_line("markers", "tron: Tron test")
 
     # enable debug if `-v` flag is passed (use multiple times for higher verbosity)
     verbosity = config.getoption("verbose")
@@ -477,6 +485,19 @@ def pytest_configure(config: "Config") -> None:
         return idval_orig(self, val)
 
     IdMaker._idval_from_value = idval_from_value
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Expected differences from the built-in app, whose tests run unchanged."""
+    for item in items:
+        if item.nodeid.endswith("tests/test_get_address.py::test_invalid_path"):
+            item.add_marker(
+                pytest.mark.xfail(
+                    strict=True,
+                    raises=AssertionError,
+                    reason="the SDK reports a forbidden path as a generic service error",
+                )
+            )
 
 
 def pytest_runtest_setup(item: pytest.Item) -> None:

@@ -1,3 +1,19 @@
+# This file is part of the Trezor project.
+#
+# Copyright (C) SatoshiLabs and contributors
+#
+# This library is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Lesser General Public License version 3
+# as published by the Free Software Foundation.
+#
+# This library is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Lesser General Public License for more details.
+#
+# You should have received a copy of the License along with this library.
+# If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.
+
 from __future__ import annotations
 
 import urllib.error
@@ -9,7 +25,7 @@ from typing import Any
 import requests
 
 RECORDS_WEBSITE = "https://data.trezor.io/dev/firmware/ui_tests/"
-MASTER_WEBSITE = "https://raw.githubusercontent.com/trezor/trezor-firmware/master/"
+FIXTURES_MASTER = "https://raw.githubusercontent.com/trezor/trezor-firmware/master/tests/ui_tests/fixtures.json"
 FIXTURES_CURRENT = Path(__file__).resolve().parent.parent / "fixtures.json"
 
 
@@ -27,22 +43,7 @@ def fetch_recorded(hash: str, path: Path) -> None:
     Path(dest).unlink()
 
 
-class MasterFixturesMissing(Exception):
-    """Master has no fixtures for this app yet."""
-
-
-def fixtures_master_url() -> str:
-    """URL of this app's fixtures.json on master."""
-    for root in FIXTURES_CURRENT.parents:
-        if (root / ".git").exists():
-            return MASTER_WEBSITE + FIXTURES_CURRENT.relative_to(root).as_posix()
-    raise RuntimeError(f"{FIXTURES_CURRENT} is not in a git checkout")
-
-
 def fetch_fixtures_master() -> dict[str, Any]:
-    url = fixtures_master_url()
-    r = requests.get(url)
-    if r.status_code == 404:
-        raise MasterFixturesMissing(url)
+    r = requests.get(FIXTURES_MASTER)
     r.raise_for_status()
     return r.json()

@@ -1,9 +1,8 @@
 """
-The input flows the Tron device tests drive, per model.
+The input flows the Tron device tests drive.
 
-On Delizia, signing follows core's own `tests/input_flows.py`, and the address
-follows the testapp's `test_showcase.py`, which drives the same library verify
-screen. Tron builds only for Delizia (T3T1) and Eckhart (T3W1).
+Tron builds only for Eckhart (T3W1): the flows drive the screens of the app UI
+library, modui.
 """
 
 from __future__ import annotations
@@ -17,15 +16,6 @@ from trezorlib.testing import translations as TR
 from trezorlib.testing.common import BRGeneratorType
 
 
-def _is_hi_prio(text: str) -> bool:
-    """A high-priority warning: its way forward sits in the menu, not the button."""
-    needles = (
-        TR.buttons__cancel_and_exit,
-        TR.buttons__cancel_sign,
-    )
-    return any(needle.lower() in text.lower() for needle in needles)
-
-
 class InputFlowBase:
     def __init__(self, client: Client | DebugSession):
         if isinstance(client, Session):
@@ -35,46 +25,15 @@ class InputFlowBase:
         self.layout_type = client.layout_type
 
     def get(self) -> Callable[[], BRGeneratorType]:
-        if self.layout_type is LayoutType.Delizia:
-            return self.input_flow_delizia
-        if self.layout_type is LayoutType.Eckhart:
-            return self.input_flow_eckhart
-        raise ValueError(f"No input flow for {self.layout_type}")
+        assert self.layout_type is LayoutType.Eckhart
+        return self.input_flow
 
-    def input_flow_delizia(self) -> BRGeneratorType:
-        raise NotImplementedError
-
-    def input_flow_eckhart(self) -> BRGeneratorType:
+    def input_flow(self) -> BRGeneratorType:
         raise NotImplementedError
 
 
 class InputFlowShowAddressQRCode(InputFlowBase):
-    def input_flow_delizia(self) -> BRGeneratorType:
-        yield
-        self.debug.click(self.debug.screen_buttons.menu())
-        self.debug.synchronize_at("VerticalMenu")
-        # menu
-        self.debug.button_actions.navigate_to_menu_item(0)
-        self.debug.synchronize_at("Qr")
-        # qr code
-        self.debug.click(self.debug.screen_buttons.menu())
-        # menu
-        self.debug.button_actions.navigate_to_menu_item(1)
-        # account info
-        self.debug.click(self.debug.screen_buttons.menu())
-        # menu: close it
-        self.debug.click(self.debug.screen_buttons.menu())
-
-        layout = self.debug.read_layout()
-        while "PromptScreen" not in layout.all_components():
-            self.debug.swipe_up()
-            layout = self.debug.read_layout()
-        # tap to confirm
-        self.debug.click(self.debug.screen_buttons.tap_to_confirm())
-        # "confirmed": continue to the app
-        self.debug.press_yes()
-
-    def input_flow_eckhart(self) -> BRGeneratorType:
+    def input_flow(self) -> BRGeneratorType:
         yield
         self.debug.click(self.debug.screen_buttons.menu())
         self.debug.synchronize_at("VerticalMenu")
@@ -99,30 +58,7 @@ class InputFlowShowAddressQRCode(InputFlowBase):
 
 
 class InputFlowConfirmAllWarnings(InputFlowBase):
-    def input_flow_delizia(self) -> BRGeneratorType:
-        br = yield
-        while True:
-            # Paginating (going as further as possible) and pressing Yes
-            if br.pages is not None:
-                for _ in range(br.pages - 1):
-                    self.client.ui.visit_menu_items()
-                    self.debug.swipe_up()
-
-            layout = self.client.ui.visit_menu_items()
-
-            if _is_hi_prio(layout.footer()):
-                self.debug.click(self.debug.screen_buttons.menu())
-                self.debug.synchronize_at("VerticalMenu")
-                self.debug.button_actions.navigate_to_menu_item(1)
-            elif "PromptScreen" in layout.all_components():
-                self.debug.press_yes()
-            elif "SwipeContent" in layout.all_components():
-                self.debug.swipe_up()
-            else:
-                self.debug.press_yes()
-            br = yield
-
-    def input_flow_eckhart(self) -> BRGeneratorType:
+    def input_flow(self) -> BRGeneratorType:
         br = yield
         while True:
             # Paginating (going as further as possible) and pressing Yes
@@ -133,7 +69,13 @@ class InputFlowConfirmAllWarnings(InputFlowBase):
 
             layout = self.client.ui.visit_menu_items()
 
-            if _is_hi_prio(layout.action_bar()):
+            text = layout.action_bar().lower()
+            # hi priority warning
+            hi_prio = (
+                TR.buttons__cancel_and_exit,
+                TR.buttons__cancel_sign,
+            )
+            if any(needle.lower() in text for needle in hi_prio):
                 self.debug.click(self.debug.screen_buttons.menu())
                 self.debug.synchronize_at("VerticalMenu")
                 self.debug.button_actions.navigate_to_menu_item(1)
