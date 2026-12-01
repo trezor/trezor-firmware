@@ -71,21 +71,20 @@ enter `POST_SIGN_STALE`, and emit the `K_auth` tag + WM signature.
 
 ## F7.4 Authorize reverts with monotonic counters
 
-Restore an earlier verified root M: with the WM at N, the revert goes N → N + 1 carrying M's root,
-under a revert domain tag. The WM counter stays strictly increasing.
+Permitted in `SYNCED_FRESH`, `ROUND_ATTESTED` (when Evolu lacks tail records up to `N_wm`, e.g.,
+device at $M = 8$, WM at $N_{\text{wm}} = 10$), or `WM_BEHIND` ($N_{\text{wm}} < \text{stored\_counter}$):
 
-- Verify the target by a walk back from the attested WM head to M (every step except the one the
-  live attestation pins backed by a WM record), or by a saved attestation of the target with its
-  wallet authorization ([reverting to an attested state](../ward_roll_forward.md#reverting-to-an-attested-state)).
-  The device's own head must lie on that history.
-- The screen shows device, WM and target counters, the number of discarded changes and, where
-  known, the Manager-signed date; approval needs a hold.
-- Authorizing a revert ends the write session: the round closes and the session's WM head is
-  forgotten. The host submits the revert and a new sync adopts it with a warning
-  ([sessions](../ward_transitions.md#sessions)).
-- **Demotion.** If the WM is behind the device, N + 1 can be at or below the stored counter. Consent
-  for that exact transition, from the current stored counter, is the only exemption from the floor.
-  It is session-only and spent by any adoption.
+- **Target verification ($M < N_{\text{wm}}$):**
+  1. **Walk:** Backwards `F5.2` `K_auth` walk from live `N_wm` to `(M, root_M)` (passing exact
+     `stored_head` if $M \le \text{stored\_counter} \le N_{\text{wm}}$; needs no intermediate WM
+     receipts).
+  2. **Attested target:** Verify cached WM receipt for `(M, root_M)` (`F6.2`) plus `M`'s `K_auth`
+     tag (for $M > 0$). Walk `M -> stored_head` if $M \ge \text{stored\_counter}$; warn of
+     unwalkable discarded local progress if $M < \text{stored\_counter}$.
+- **Durable `pending_revert_tag` & session closure:** Show `stored_counter`, `N_wm`, `M`,
+  `N_wm + 1`, and `M`'s Manager-signed date; require hold-to-confirm. Persist `pending_revert_tag`
+  in the head slot (`F6.1`) before releasing `N_wm -> N_wm + 1` (`root_M`), close the round
+  (`-> UNSYNCED`), and adopt `(N_wm + 1, root_M)` directly on the follow-up sync (e.g., $8 \to 11$).
 
 ## F7.5 Implement fork and missing-history recovery
 

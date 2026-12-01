@@ -432,6 +432,12 @@ def catch_up(
 # Links with WM attestations are ~250 bytes each; 16 keep a page well inside the 8704-byte buffer.
 _ACCEPTANCE_PAGE = 16
 
+# `(from_counter, from_root, to_counter, to_root)` -> the WM's archived attestation of that step.
+AcceptanceSource = t.Callable[
+    [int, Optional[bytes], int, Optional[bytes]],
+    Optional[messages.WardChainAcceptance],
+]
+
 
 def _chain_walk(
     session: "Session",
@@ -475,6 +481,44 @@ def _chain_walk(
     return res
 
 
+def rollback(
+    session: "Session",
+    from_counter: int,
+    from_root: Optional[bytes],
+    to_counter: int,
+    to_root: Optional[bytes],
+    wm_signature: bytes,
+    *,
+    recovered_counter: int,
+    link_source: LinkSource,
+    acceptance_source: "AcceptanceSource | None" = None,
+    recovered_root: Optional[bytes] = None,
+    timestamp: int = 0,
+    attested_target: Optional[messages.WardChainLink] = None,
+) -> messages.WardRollbackAck:
+    """Mint a REVERT to a verified historical head, on confirmation.
+
+    The operands are the WM's own head, attested this round. Nothing is adopted: publish the
+    REVERT to the WM, sync, and record it with `apply_rollback`.
+    `acceptance_source` supplies each historical link's archived WM attestation. The live
+    attestation already proves the newest step when the WM is the anchor.
+    """
+    msg = messages.WardRollback(
+        from_counter=from_counter,
+        from_root=from_root,
+        to_counter=to_counter,
+        to_root=to_root,
+        wm_signature=wm_signature,
+        recovered_counter=recovered_counter,
+        recovered_root=recovered_root,
+        timestamp=timestamp,
+        attested_target=attested_target,
+    )
+    return _chain_walk(
+        session, msg, link_source, 64, messages.WardRollbackAck, "the revert", acceptance_source
+    )
+
+
 def _log(store, *link: object, wm_sig: Optional[bytes]) -> None:  # noqa: ANN001
     """Record a transition (the `Link` fields), the WM's copy of its authorisation, and the new
     counter."""
@@ -482,6 +526,29 @@ def _log(store, *link: object, wm_sig: Optional[bytes]) -> None:  # noqa: ANN001
     store.links.append(entry)
     store.wm_sigs[entry.to_counter] = wm_sig
     store.counter = entry.to_counter
+
+
+def apply_rollback(
+    store: "WardTrie",
+    ack: messages.WardRollbackAck,
+    from_counter: int,
+    from_root: Optional[bytes],
+) -> None:
+    """Record a demotion as a REVERT link; restoring the leaves is the caller's business.
+
+    Pass the same `(from_counter, from_root)` given to `rollback` -- the WM's head, which the
+    `auth_commit` covers, not the store's.
+    """
+    _log(
+        store,
+        from_counter,
+        from_root,
+        ack.counter,
+        ack.new_root or None,
+        ack.auth_commit,
+        OP_REVERT,
+        wm_sig=ack.wm_sig,
+    )
 
 
 def leaf_is_delete(leaf: Optional[Leaf]) -> bool:
