@@ -50,11 +50,11 @@ Verify inclusion of an encrypted entry against a trusted root before opening its
 ([lookup](../ward_leaf_encryption.md#lookup-filtered-listing-and-post-revert-provenance)).
 
 - **Proof layout & validation:** A proof is a leaf-to-root array of
-  `(split_bit: u8, sibling_hash: [u8; 32])` elements ($0..256$ elements). Before decrypting:
+  `(split_bit: u8, sibling_hash: [u8; 32])` elements (0..256 elements). Before decrypting:
   1. Validate `sealed_content` framing (`0x01` scheme byte, 12 B nonce, 16 B tag) and byte bounds.
   2. Verify `split_bit` values **strictly decrease** along the leaf-to-root array
-     ($\text{proof}[0].\text{split\_bit} > \text{proof}[1].\text{split\_bit} > \dots > \text{proof}[k-1].\text{split\_bit}$,
-     each in $0..255$, inherently capping length at 256 elements).
+     (`proof[0].split_bit > proof[1].split_bit > … > proof[k-1].split_bit`,
+     each in 0..255, inherently capping length at 256 elements).
   3. Derive `entry_key` internally on the device, compute the leaf hash (`F2.1`), fold upward
      placing the running hash on `left` (`0`) or `right` (`1`) according to `entry_key[split_bit]`,
      and compare against the trusted root in constant time. Decrypt only upon an exact match.
@@ -85,7 +85,7 @@ data**.
   collisions).
 - **Verification rules:** Accept absence iff:
   1. `witness_key != target_key`,
-  2. `proof` is well-formed per `F2.2` ($0..255$ elements; $0$ elements valid for a single-leaf
+  2. `proof` is well-formed per `F2.2` (0..255 elements; 0 elements valid for a single-leaf
      trie),
   3. `target_key[b] == witness_key[b]` at every `split_bit b` in `proof`, and
   4. `Leaf(witness_key, witness_value_digest)` folds via `proof` to the trusted root.
@@ -103,12 +103,12 @@ the durable head (for an unallocated wallet slot at counter `0`, initialize the 
 - **Update (membership proven via `F2.2`, including overwriting an active value or a tombstone):**
   Fold `Leaf(new_key, new_digest)` upward along the identical `proof` path.
 - **Insert into non-empty trie (absence proven via `F2.3` witness):**
-  1. Compute `splice_bit = first_diff_bit(new_key, witness_key)` ($0..255$).
-  2. Fold all lower witness proof elements with $\text{split\_bit} > \text{splice\_bit}$ (deeper
+  1. Compute `splice_bit = first_diff_bit(new_key, witness_key)` (0..255).
+  2. Fold all lower witness proof elements with `split_bit > splice_bit` (deeper
      toward the witness leaf) into a single witness subtree hash.
   3. Join `Leaf(new_key, new_digest)` and that witness subtree into a new branch at `splice_bit`,
      ordered by `new_key[splice_bit]`.
-  4. Fold all remaining upper witness proof elements ($\text{split\_bit} < \text{splice\_bit}$)
+  4. Fold all remaining upper witness proof elements (`split_bit < splice_bit`)
      upward to obtain the successor root.
 - **Transition lifecycle:** All edits (including queued tombstone deletes) enter the unified
   offline queue ([F6](f6-offline-queue.md), [F8.1](f8-rollback-batching.md)) and are sealed with
@@ -122,7 +122,15 @@ the durable head (for an unallocated wallet slot at counter `0`, initialize the 
 ## F2.5 Implement two-stage deletion (tombstone and full purge)
 
 Support conflict-safe logical deletion alongside explicit trie-node removal so intervening edits
-remain visible to `C_leaf` conflict checks (`F8.2`) until intentionally purged:
+remain visible to `C_leaf` conflict checks (`F8.2`) until intentionally purged.
+
+**MVP1: one-step delete.** Before the offline queue exists (it comes with MVP2, `F6`), a delete
+removes the leaf through its proof in one step, without a tombstone, as `WardDeleteEntry` does
+today. No queued edit can exist yet whose conflict a lost `C_leaf` would hide. From MVP2 deletes
+follow the two stages below; the purge's condition without the WARD Manager, in place of
+`SYNCED_FRESH`, is open.
+
+The two stages:
 
 1. **Stage 1 — Tombstone delete (logical delete, offline-queueable):**
    - Replaces an active entry with a sealed `leaf_content` carrying `entry_type = "tombstone"`,
@@ -145,13 +153,33 @@ remain visible to `C_leaf` conflict checks (`F8.2`) until intentionally purged:
 
 ## F2.6 Restore verified leaves into the offline queue
 
-Move a proven value into the offline store as a pinned copy or a pending change, so no unproven
-byte reaches flash. Derive `entry_key` from the identity (or check an opened `sealed_identity`
-derives it), verify and open the leaf (a pointer resolves against the same root), check capacity,
-then show identity, value, record kind, root freshness and any replaced record (a hold to replace a
-different value), and write one record holding only the value. A pending restore is a new intent
-published above the current head, never a revert
-([re-adding changes](../ward_roll_forward.md#changes-that-arrive-after-a-revert)).
+Import a trie-verified entry into the unified offline queue ([F6](f6-offline-queue.md),
+[F8.1](f8-rollback-batching.md)) as either a **pinned copy** or a **pending change**, ensuring no
+unproven byte reaches flash
+([re-adding changes](../ward_roll_forward.md#changes-that-arrive-after-a-revert)):
+
+- **Current vs. historical root provenance:**
+  - **Current head restore:** Verify `F2.2` directly against `stored_head` (or session-only
+    caught-up head).
+  - **Historical root restore:** Authenticate `(M_hist, root_hist)` first via an `F4.2` chain walk
+    from `stored_head` or a verified cached WM attestation receipt (`F7.2`) plus its `K_auth`
+    transition tag.
+- **Entry verification & pointer safety:** Derive `entry_key` from the supplied plaintext identity
+  (or decrypt `sealed_identity` and verify it derives `entry_key`), verify `F2.2` membership and
+  open `sealed_content` (refusing `"tombstone"` leaves as value restores), and check `F6` slot
+  capacity. If the leaf is a `"pointer"`, resolve its single-hop same-application target against the
+  **same** root for a `pinned_copy`, and refuse importing a followed target as a literal
+  `queued_change` under the pointer's identity unless the user explicitly confirms replacing the
+  pointer with a direct value.
+- **Individual per-entry user approval & persistence:** Every restored entry is individually
+  confirmed on the Trezor screen showing entry identity, plaintext value, target record kind, root
+  provenance (freshness status, historical counter `M_hist`, and the **historical Manager-signed
+  attestation date** when restoring from a historical root), and any existing local value being
+  replaced (hold-to-confirm on differing values). Persist a compact value-only record (`base_counter
+  = stored_counter, has_verified_base = true` when restored from `stored_head`; `has_verified_base =
+  false` when restored from an earlier historical root so any differing current value triggers
+  conflict review on publish). Pending restores always publish as new forward writes above the
+  current head, never as reverts.
 
 ## F2.8 Listing of all or filtered entries
 

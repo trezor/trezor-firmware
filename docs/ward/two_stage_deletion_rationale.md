@@ -24,7 +24,7 @@ Trezor firmware evaluates write conflicts in constant O(1) memory without replay
 
 Because a Stage 1 tombstone is an ordinary `sealed_content` ciphertext (`0x05` AEAD domain, `entry_key` bound in AAD), logical deletion requires zero special-case wire framing or trie-proof machinery during everyday operation:
 
-- **Air-gapped offline deletion:** Users can delete labels, contacts, or policy approvals while offline (`queued_tombstone` in [F6.1](implementation/f6-offline-queue.md#f101-unify-mini-ward-v1-and-ward-queue-v2-record-schemas)), and local `APP_WARD` lookups immediately reflect the pending deletion.
+- **Air-gapped offline deletion:** Users can delete labels, contacts, or policy approvals while offline (`queued_tombstone` in [F6.1](implementation/f6-offline-queue.md#f61-unify-mini-ward-v1-and-ward-queue-v2-record-schemas)), and local `APP_WARD` lookups immediately reflect the pending deletion.
 - **Homogeneous batch folding:** `F8.2` packs 1 ≤ n ≤ 8 mixed inserts, updates, and tombstone deletes into one atomic `F -> F + n` transition using only `F2.4` leaf-insert/update math.
 - **Uniform Evolu transition rows (`H2` / `H5`):** Every replicated commit record carries a homogeneous list of `(entry_key, sealed_content)` leaf writes; `wardd` never needs a hybrid commit schema interleaving ciphertexts with unencrypted structural key-removal instructions.
 
