@@ -1740,6 +1740,8 @@ pub struct WardChainRequest {
     pub to_counter: ::std::option::Option<u32>,
     // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardChainRequest.to_root)
     pub to_root: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardChainRequest.with_acceptance)
+    pub with_acceptance: ::std::option::Option<bool>,
     // special fields
     // @@protoc_insertion_point(special_field:hw.trezor.messages.ward.WardChainRequest.special_fields)
     pub special_fields: ::protobuf::SpecialFields,
@@ -1811,8 +1813,27 @@ impl WardChainRequest {
         self.to_root.take().unwrap_or_else(|| ::std::vec::Vec::new())
     }
 
+    // optional bool with_acceptance = 4;
+
+    pub fn with_acceptance(&self) -> bool {
+        self.with_acceptance.unwrap_or(false)
+    }
+
+    pub fn clear_with_acceptance(&mut self) {
+        self.with_acceptance = ::std::option::Option::None;
+    }
+
+    pub fn has_with_acceptance(&self) -> bool {
+        self.with_acceptance.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_with_acceptance(&mut self, v: bool) {
+        self.with_acceptance = ::std::option::Option::Some(v);
+    }
+
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(2);
+        let mut fields = ::std::vec::Vec::with_capacity(3);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "to_counter",
@@ -1823,6 +1844,11 @@ impl WardChainRequest {
             "to_root",
             |m: &WardChainRequest| { &m.to_root },
             |m: &mut WardChainRequest| { &mut m.to_root },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "with_acceptance",
+            |m: &WardChainRequest| { &m.with_acceptance },
+            |m: &mut WardChainRequest| { &mut m.with_acceptance },
         ));
         ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<WardChainRequest>(
             "WardChainRequest",
@@ -1848,6 +1874,9 @@ impl ::protobuf::Message for WardChainRequest {
                 18 => {
                     self.to_root = ::std::option::Option::Some(is.read_bytes()?);
                 },
+                32 => {
+                    self.with_acceptance = ::std::option::Option::Some(is.read_bool()?);
+                },
                 tag => {
                     ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
                 },
@@ -1866,6 +1895,9 @@ impl ::protobuf::Message for WardChainRequest {
         if let Some(v) = self.to_root.as_ref() {
             my_size += ::protobuf::rt::bytes_size(2, &v);
         }
+        if let Some(v) = self.with_acceptance {
+            my_size += 1 + 1;
+        }
         my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
         self.special_fields.cached_size().set(my_size as u32);
         my_size
@@ -1877,6 +1909,9 @@ impl ::protobuf::Message for WardChainRequest {
         }
         if let Some(v) = self.to_root.as_ref() {
             os.write_bytes(2, v)?;
+        }
+        if let Some(v) = self.with_acceptance {
+            os.write_bool(4, v)?;
         }
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
@@ -1897,6 +1932,7 @@ impl ::protobuf::Message for WardChainRequest {
     fn clear(&mut self) {
         self.to_counter = ::std::option::Option::None;
         self.to_root = ::std::option::Option::None;
+        self.with_acceptance = ::std::option::Option::None;
         self.special_fields.clear();
     }
 
@@ -1904,6 +1940,7 @@ impl ::protobuf::Message for WardChainRequest {
         static instance: WardChainRequest = WardChainRequest {
             to_counter: ::std::option::Option::None,
             to_root: ::std::option::Option::None,
+            with_acceptance: ::std::option::Option::None,
             special_fields: ::protobuf::SpecialFields::new(),
         };
         &instance
@@ -4515,6 +4552,796 @@ impl ::protobuf::reflect::ProtobufValue for WardReconcileAck {
     type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
 }
 
+// @@protoc_insertion_point(message:hw.trezor.messages.ward.WardRollback)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct WardRollback {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardRollback.from_counter)
+    pub from_counter: ::std::option::Option<u32>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardRollback.from_root)
+    pub from_root: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardRollback.to_counter)
+    pub to_counter: ::std::option::Option<u32>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardRollback.to_root)
+    pub to_root: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardRollback.wm_signature)
+    pub wm_signature: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardRollback.timestamp)
+    pub timestamp: ::std::option::Option<u64>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardRollback.recovered_root)
+    pub recovered_root: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardRollback.recovered_counter)
+    pub recovered_counter: ::std::option::Option<u32>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardRollback.attested_target)
+    pub attested_target: ::protobuf::MessageField<super::messages_ward::WardChainLink>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.ward.WardRollback.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a WardRollback {
+    fn default() -> &'a WardRollback {
+        <WardRollback as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl WardRollback {
+    pub fn new() -> WardRollback {
+        ::std::default::Default::default()
+    }
+
+    // optional uint32 from_counter = 9;
+
+    pub fn from_counter(&self) -> u32 {
+        self.from_counter.unwrap_or(0)
+    }
+
+    pub fn clear_from_counter(&mut self) {
+        self.from_counter = ::std::option::Option::None;
+    }
+
+    pub fn has_from_counter(&self) -> bool {
+        self.from_counter.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_from_counter(&mut self, v: u32) {
+        self.from_counter = ::std::option::Option::Some(v);
+    }
+
+    // optional bytes from_root = 10;
+
+    pub fn from_root(&self) -> &[u8] {
+        match self.from_root.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_from_root(&mut self) {
+        self.from_root = ::std::option::Option::None;
+    }
+
+    pub fn has_from_root(&self) -> bool {
+        self.from_root.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_from_root(&mut self, v: ::std::vec::Vec<u8>) {
+        self.from_root = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_from_root(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.from_root.is_none() {
+            self.from_root = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.from_root.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_from_root(&mut self) -> ::std::vec::Vec<u8> {
+        self.from_root.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    // optional uint32 to_counter = 11;
+
+    pub fn to_counter(&self) -> u32 {
+        self.to_counter.unwrap_or(0)
+    }
+
+    pub fn clear_to_counter(&mut self) {
+        self.to_counter = ::std::option::Option::None;
+    }
+
+    pub fn has_to_counter(&self) -> bool {
+        self.to_counter.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_to_counter(&mut self, v: u32) {
+        self.to_counter = ::std::option::Option::Some(v);
+    }
+
+    // optional bytes to_root = 12;
+
+    pub fn to_root(&self) -> &[u8] {
+        match self.to_root.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_to_root(&mut self) {
+        self.to_root = ::std::option::Option::None;
+    }
+
+    pub fn has_to_root(&self) -> bool {
+        self.to_root.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_to_root(&mut self, v: ::std::vec::Vec<u8>) {
+        self.to_root = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_to_root(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.to_root.is_none() {
+            self.to_root = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.to_root.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_to_root(&mut self) -> ::std::vec::Vec<u8> {
+        self.to_root.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    // optional bytes wm_signature = 13;
+
+    pub fn wm_signature(&self) -> &[u8] {
+        match self.wm_signature.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_wm_signature(&mut self) {
+        self.wm_signature = ::std::option::Option::None;
+    }
+
+    pub fn has_wm_signature(&self) -> bool {
+        self.wm_signature.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_wm_signature(&mut self, v: ::std::vec::Vec<u8>) {
+        self.wm_signature = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_wm_signature(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.wm_signature.is_none() {
+            self.wm_signature = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.wm_signature.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_wm_signature(&mut self) -> ::std::vec::Vec<u8> {
+        self.wm_signature.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    // optional uint64 timestamp = 14;
+
+    pub fn timestamp(&self) -> u64 {
+        self.timestamp.unwrap_or(0)
+    }
+
+    pub fn clear_timestamp(&mut self) {
+        self.timestamp = ::std::option::Option::None;
+    }
+
+    pub fn has_timestamp(&self) -> bool {
+        self.timestamp.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_timestamp(&mut self, v: u64) {
+        self.timestamp = ::std::option::Option::Some(v);
+    }
+
+    // optional bytes recovered_root = 15;
+
+    pub fn recovered_root(&self) -> &[u8] {
+        match self.recovered_root.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_recovered_root(&mut self) {
+        self.recovered_root = ::std::option::Option::None;
+    }
+
+    pub fn has_recovered_root(&self) -> bool {
+        self.recovered_root.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_recovered_root(&mut self, v: ::std::vec::Vec<u8>) {
+        self.recovered_root = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_recovered_root(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.recovered_root.is_none() {
+            self.recovered_root = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.recovered_root.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_recovered_root(&mut self) -> ::std::vec::Vec<u8> {
+        self.recovered_root.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    // optional uint32 recovered_counter = 18;
+
+    pub fn recovered_counter(&self) -> u32 {
+        self.recovered_counter.unwrap_or(0)
+    }
+
+    pub fn clear_recovered_counter(&mut self) {
+        self.recovered_counter = ::std::option::Option::None;
+    }
+
+    pub fn has_recovered_counter(&self) -> bool {
+        self.recovered_counter.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_recovered_counter(&mut self, v: u32) {
+        self.recovered_counter = ::std::option::Option::Some(v);
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(9);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "from_counter",
+            |m: &WardRollback| { &m.from_counter },
+            |m: &mut WardRollback| { &mut m.from_counter },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "from_root",
+            |m: &WardRollback| { &m.from_root },
+            |m: &mut WardRollback| { &mut m.from_root },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "to_counter",
+            |m: &WardRollback| { &m.to_counter },
+            |m: &mut WardRollback| { &mut m.to_counter },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "to_root",
+            |m: &WardRollback| { &m.to_root },
+            |m: &mut WardRollback| { &mut m.to_root },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "wm_signature",
+            |m: &WardRollback| { &m.wm_signature },
+            |m: &mut WardRollback| { &mut m.wm_signature },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "timestamp",
+            |m: &WardRollback| { &m.timestamp },
+            |m: &mut WardRollback| { &mut m.timestamp },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "recovered_root",
+            |m: &WardRollback| { &m.recovered_root },
+            |m: &mut WardRollback| { &mut m.recovered_root },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "recovered_counter",
+            |m: &WardRollback| { &m.recovered_counter },
+            |m: &mut WardRollback| { &mut m.recovered_counter },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_message_field_accessor::<_, super::messages_ward::WardChainLink>(
+            "attested_target",
+            |m: &WardRollback| { &m.attested_target },
+            |m: &mut WardRollback| { &mut m.attested_target },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<WardRollback>(
+            "WardRollback",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for WardRollback {
+    const NAME: &'static str = "WardRollback";
+
+    fn is_initialized(&self) -> bool {
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                72 => {
+                    self.from_counter = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                82 => {
+                    self.from_root = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                88 => {
+                    self.to_counter = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                98 => {
+                    self.to_root = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                106 => {
+                    self.wm_signature = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                112 => {
+                    self.timestamp = ::std::option::Option::Some(is.read_uint64()?);
+                },
+                122 => {
+                    self.recovered_root = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                144 => {
+                    self.recovered_counter = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                154 => {
+                    ::protobuf::rt::read_singular_message_into_field(is, &mut self.attested_target)?;
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.from_counter {
+            my_size += ::protobuf::rt::uint32_size(9, v);
+        }
+        if let Some(v) = self.from_root.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(10, &v);
+        }
+        if let Some(v) = self.to_counter {
+            my_size += ::protobuf::rt::uint32_size(11, v);
+        }
+        if let Some(v) = self.to_root.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(12, &v);
+        }
+        if let Some(v) = self.wm_signature.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(13, &v);
+        }
+        if let Some(v) = self.timestamp {
+            my_size += ::protobuf::rt::uint64_size(14, v);
+        }
+        if let Some(v) = self.recovered_root.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(15, &v);
+        }
+        if let Some(v) = self.recovered_counter {
+            my_size += ::protobuf::rt::uint32_size(18, v);
+        }
+        if let Some(v) = self.attested_target.as_ref() {
+            let len = v.compute_size();
+            my_size += 2 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.from_counter {
+            os.write_uint32(9, v)?;
+        }
+        if let Some(v) = self.from_root.as_ref() {
+            os.write_bytes(10, v)?;
+        }
+        if let Some(v) = self.to_counter {
+            os.write_uint32(11, v)?;
+        }
+        if let Some(v) = self.to_root.as_ref() {
+            os.write_bytes(12, v)?;
+        }
+        if let Some(v) = self.wm_signature.as_ref() {
+            os.write_bytes(13, v)?;
+        }
+        if let Some(v) = self.timestamp {
+            os.write_uint64(14, v)?;
+        }
+        if let Some(v) = self.recovered_root.as_ref() {
+            os.write_bytes(15, v)?;
+        }
+        if let Some(v) = self.recovered_counter {
+            os.write_uint32(18, v)?;
+        }
+        if let Some(v) = self.attested_target.as_ref() {
+            ::protobuf::rt::write_message_field_with_cached_size(19, v, os)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> WardRollback {
+        WardRollback::new()
+    }
+
+    fn clear(&mut self) {
+        self.from_counter = ::std::option::Option::None;
+        self.from_root = ::std::option::Option::None;
+        self.to_counter = ::std::option::Option::None;
+        self.to_root = ::std::option::Option::None;
+        self.wm_signature = ::std::option::Option::None;
+        self.timestamp = ::std::option::Option::None;
+        self.recovered_root = ::std::option::Option::None;
+        self.recovered_counter = ::std::option::Option::None;
+        self.attested_target.clear();
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static WardRollback {
+        static instance: WardRollback = WardRollback {
+            from_counter: ::std::option::Option::None,
+            from_root: ::std::option::Option::None,
+            to_counter: ::std::option::Option::None,
+            to_root: ::std::option::Option::None,
+            wm_signature: ::std::option::Option::None,
+            timestamp: ::std::option::Option::None,
+            recovered_root: ::std::option::Option::None,
+            recovered_counter: ::std::option::Option::None,
+            attested_target: ::protobuf::MessageField::none(),
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for WardRollback {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("WardRollback").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for WardRollback {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for WardRollback {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.ward.WardRollbackAck)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct WardRollbackAck {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardRollbackAck.counter)
+    pub counter: ::std::option::Option<u32>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardRollbackAck.new_root)
+    pub new_root: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardRollbackAck.auth_commit)
+    pub auth_commit: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardRollbackAck.wm_sig)
+    pub wm_sig: ::std::option::Option<::std::vec::Vec<u8>>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.ward.WardRollbackAck.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a WardRollbackAck {
+    fn default() -> &'a WardRollbackAck {
+        <WardRollbackAck as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl WardRollbackAck {
+    pub fn new() -> WardRollbackAck {
+        ::std::default::Default::default()
+    }
+
+    // optional uint32 counter = 1;
+
+    pub fn counter(&self) -> u32 {
+        self.counter.unwrap_or(0)
+    }
+
+    pub fn clear_counter(&mut self) {
+        self.counter = ::std::option::Option::None;
+    }
+
+    pub fn has_counter(&self) -> bool {
+        self.counter.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_counter(&mut self, v: u32) {
+        self.counter = ::std::option::Option::Some(v);
+    }
+
+    // optional bytes new_root = 2;
+
+    pub fn new_root(&self) -> &[u8] {
+        match self.new_root.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_new_root(&mut self) {
+        self.new_root = ::std::option::Option::None;
+    }
+
+    pub fn has_new_root(&self) -> bool {
+        self.new_root.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_new_root(&mut self, v: ::std::vec::Vec<u8>) {
+        self.new_root = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_new_root(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.new_root.is_none() {
+            self.new_root = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.new_root.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_new_root(&mut self) -> ::std::vec::Vec<u8> {
+        self.new_root.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    // optional bytes auth_commit = 3;
+
+    pub fn auth_commit(&self) -> &[u8] {
+        match self.auth_commit.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_auth_commit(&mut self) {
+        self.auth_commit = ::std::option::Option::None;
+    }
+
+    pub fn has_auth_commit(&self) -> bool {
+        self.auth_commit.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_auth_commit(&mut self, v: ::std::vec::Vec<u8>) {
+        self.auth_commit = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_auth_commit(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.auth_commit.is_none() {
+            self.auth_commit = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.auth_commit.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_auth_commit(&mut self) -> ::std::vec::Vec<u8> {
+        self.auth_commit.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    // optional bytes wm_sig = 5;
+
+    pub fn wm_sig(&self) -> &[u8] {
+        match self.wm_sig.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_wm_sig(&mut self) {
+        self.wm_sig = ::std::option::Option::None;
+    }
+
+    pub fn has_wm_sig(&self) -> bool {
+        self.wm_sig.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_wm_sig(&mut self, v: ::std::vec::Vec<u8>) {
+        self.wm_sig = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_wm_sig(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.wm_sig.is_none() {
+            self.wm_sig = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.wm_sig.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_wm_sig(&mut self) -> ::std::vec::Vec<u8> {
+        self.wm_sig.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(4);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "counter",
+            |m: &WardRollbackAck| { &m.counter },
+            |m: &mut WardRollbackAck| { &mut m.counter },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "new_root",
+            |m: &WardRollbackAck| { &m.new_root },
+            |m: &mut WardRollbackAck| { &mut m.new_root },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "auth_commit",
+            |m: &WardRollbackAck| { &m.auth_commit },
+            |m: &mut WardRollbackAck| { &mut m.auth_commit },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "wm_sig",
+            |m: &WardRollbackAck| { &m.wm_sig },
+            |m: &mut WardRollbackAck| { &mut m.wm_sig },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<WardRollbackAck>(
+            "WardRollbackAck",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for WardRollbackAck {
+    const NAME: &'static str = "WardRollbackAck";
+
+    fn is_initialized(&self) -> bool {
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                8 => {
+                    self.counter = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                18 => {
+                    self.new_root = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                26 => {
+                    self.auth_commit = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                42 => {
+                    self.wm_sig = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.counter {
+            my_size += ::protobuf::rt::uint32_size(1, v);
+        }
+        if let Some(v) = self.new_root.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(2, &v);
+        }
+        if let Some(v) = self.auth_commit.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(3, &v);
+        }
+        if let Some(v) = self.wm_sig.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(5, &v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.counter {
+            os.write_uint32(1, v)?;
+        }
+        if let Some(v) = self.new_root.as_ref() {
+            os.write_bytes(2, v)?;
+        }
+        if let Some(v) = self.auth_commit.as_ref() {
+            os.write_bytes(3, v)?;
+        }
+        if let Some(v) = self.wm_sig.as_ref() {
+            os.write_bytes(5, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> WardRollbackAck {
+        WardRollbackAck::new()
+    }
+
+    fn clear(&mut self) {
+        self.counter = ::std::option::Option::None;
+        self.new_root = ::std::option::Option::None;
+        self.auth_commit = ::std::option::Option::None;
+        self.wm_sig = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static WardRollbackAck {
+        static instance: WardRollbackAck = WardRollbackAck {
+            counter: ::std::option::Option::None,
+            new_root: ::std::option::Option::None,
+            auth_commit: ::std::option::Option::None,
+            wm_sig: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for WardRollbackAck {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("WardRollbackAck").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for WardRollbackAck {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for WardRollbackAck {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
 static file_descriptor_proto_data: &'static [u8] = b"\
     \n\x1bmessages-ward-connect.proto\x12\x17hw.trezor.messages.ward\x1a\x13\
     messages-ward.proto\"|\n\x10WardEntryRequest\x12\x1b\n\tentry_key\x18\
@@ -4545,42 +5372,58 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     \x08\x02\x10\x03J\x04\x08\x03\x10\x04J\x04\x08\x05\x10\x06J\x04\x08\x07\
     \x10\x08\"A\n\x0fWardVerifyChainJ\x04\x08\x01\x10\x02J\x04\x08\x02\x10\
     \x03J\x04\x08\x03\x10\x04J\x04\x08\x04\x10\x05J\x04\x08\x05\x10\x06J\x04\
-    \x08\x06\x10\x07J\x04\x08\x07\x10\x08J\x04\x08\x08\x10\t\"P\n\x10WardCha\
+    \x08\x06\x10\x07J\x04\x08\x07\x10\x08J\x04\x08\x08\x10\t\"y\n\x10WardCha\
     inRequest\x12\x1d\n\nto_counter\x18\x01\x20\x01(\rR\ttoCounter\x12\x17\n\
-    \x07to_root\x18\x02\x20\x01(\x0cR\x06toRootJ\x04\x08\x03\x10\x04\"P\n\
-    \x10WardChainLinkAck\x12<\n\x05links\x18\x01\x20\x03(\x0b2&.hw.trezor.me\
-    ssages.ward.WardChainLinkR\x05links\"r\n\x12WardVerifyChainAck\x12\x18\n\
-    \x07counter\x18\x01\x20\x01(\rR\x07counter\x12\x19\n\x08new_root\x18\x02\
-    \x20\x01(\x0cR\x07newRoot\x12'\n\x0freverts_crossed\x18\x03\x20\x01(\rR\
-    \x0erevertsCrossed\"\xe8\x01\n\x0bWardCatchUp\x12\x1d\n\nto_counter\x18\
-    \x01\x20\x02(\rR\ttoCounter\x12\x17\n\x07to_root\x18\x02\x20\x01(\x0cR\
-    \x06toRoot\x12\x14\n\x05nonce\x18\x03\x20\x01(\x0cR\x05nonce\x12!\n\x0cf\
-    rom_counter\x18\x04\x20\x01(\rR\x0bfromCounter\x12\x1b\n\tfrom_root\x18\
-    \x05\x20\x01(\x0cR\x08fromRoot\x12\x1c\n\ttimestamp\x18\x08\x20\x01(\x04\
-    R\ttimestamp\x12!\n\x0cwm_signature\x18\t\x20\x01(\x0cR\x0bwmSignatureJ\
-    \x04\x08\x06\x10\x07J\x04\x08\x07\x10\x08\"q\n\x0eWardCatchUpAck\x12\x18\
-    \n\x07counter\x18\x01\x20\x01(\rR\x07counter\x12'\n\x0freverts_crossed\
-    \x18\x02\x20\x01(\rR\x0erevertsCrossed\x12\x1c\n\tpersisted\x18\x03\x20\
-    \x01(\x08R\tpersisted\"/\n\x17WardSetPersistWithoutWm\x12\x14\n\x05allow\
-    \x18\x01\x20\x02(\x08R\x05allow\"-\n\x08WardSync\x12!\n\x0cwm_challenge\
-    \x18\x01\x20\x01(\x0cR\x0bwmChallenge\"\xb3\x01\n\x0bWardSyncAck\x12#\n\
-    \rsession_proof\x18\x06\x20\x01(\x0cR\x0csessionProof\x12\x14\n\x05nonce\
-    \x18\x01\x20\x01(\x0cR\x05nonce\x12\x17\n\x07ward_id\x18\x02\x20\x01(\
-    \x0cR\x06wardId\x12\x18\n\x07counter\x18\x03\x20\x01(\rR\x07counter\x12\
-    \x12\n\x04root\x18\x04\x20\x01(\x0cR\x04root\x12\"\n\rhead_init_sig\x18\
-    \x05\x20\x01(\x0cR\x0bheadInitSig\"\xe8\x01\n\x15WardIngestAttestation\
-    \x12!\n\x0cwm_signature\x18\x03\x20\x01(\x0cR\x0bwmSignature\x12\x1c\n\t\
-    timestamp\x18\x04\x20\x01(\x04R\ttimestamp\x12\x1d\n\nto_counter\x18\x05\
-    \x20\x01(\rR\ttoCounter\x12\x17\n\x07to_root\x18\x06\x20\x01(\x0cR\x06to\
-    Root\x12!\n\x0cfrom_counter\x18\x07\x20\x01(\rR\x0bfromCounter\x12\x1b\n\
-    \tfrom_root\x18\x08\x20\x01(\x0cR\x08fromRootJ\x04\x08\x01\x10\x02J\x04\
-    \x08\x02\x10\x03J\x04\x08\t\x10\nJ\x04\x08\n\x10\x0b\"4\n\x18WardIngestA\
-    ttestationAck\x12\x18\n\x07counter\x18\x01\x20\x01(\rR\x07counter\"B\n\r\
-    WardReconcile\x12\x1f\n\x0bauth_commit\x18\x04\x20\x01(\x0cR\nauthCommit\
-    J\x04\x08\x01\x10\x02J\x04\x08\x02\x10\x03J\x04\x08\x03\x10\x04\"G\n\x10\
-    WardReconcileAck\x12\x18\n\x07counter\x18\x01\x20\x01(\rR\x07counter\x12\
-    \x19\n\x08new_root\x18\x02\x20\x01(\x0cR\x07newRootB?\n#com.satoshilabs.\
-    trezor.lib.protobufB\x18TrezorMessageWardConnect\
+    \x07to_root\x18\x02\x20\x01(\x0cR\x06toRoot\x12'\n\x0fwith_acceptance\
+    \x18\x04\x20\x01(\x08R\x0ewithAcceptanceJ\x04\x08\x03\x10\x04\"P\n\x10Wa\
+    rdChainLinkAck\x12<\n\x05links\x18\x01\x20\x03(\x0b2&.hw.trezor.messages\
+    .ward.WardChainLinkR\x05links\"r\n\x12WardVerifyChainAck\x12\x18\n\x07co\
+    unter\x18\x01\x20\x01(\rR\x07counter\x12\x19\n\x08new_root\x18\x02\x20\
+    \x01(\x0cR\x07newRoot\x12'\n\x0freverts_crossed\x18\x03\x20\x01(\rR\x0er\
+    evertsCrossed\"\xe8\x01\n\x0bWardCatchUp\x12\x1d\n\nto_counter\x18\x01\
+    \x20\x02(\rR\ttoCounter\x12\x17\n\x07to_root\x18\x02\x20\x01(\x0cR\x06to\
+    Root\x12\x14\n\x05nonce\x18\x03\x20\x01(\x0cR\x05nonce\x12!\n\x0cfrom_co\
+    unter\x18\x04\x20\x01(\rR\x0bfromCounter\x12\x1b\n\tfrom_root\x18\x05\
+    \x20\x01(\x0cR\x08fromRoot\x12\x1c\n\ttimestamp\x18\x08\x20\x01(\x04R\tt\
+    imestamp\x12!\n\x0cwm_signature\x18\t\x20\x01(\x0cR\x0bwmSignatureJ\x04\
+    \x08\x06\x10\x07J\x04\x08\x07\x10\x08\"q\n\x0eWardCatchUpAck\x12\x18\n\
+    \x07counter\x18\x01\x20\x01(\rR\x07counter\x12'\n\x0freverts_crossed\x18\
+    \x02\x20\x01(\rR\x0erevertsCrossed\x12\x1c\n\tpersisted\x18\x03\x20\x01(\
+    \x08R\tpersisted\"/\n\x17WardSetPersistWithoutWm\x12\x14\n\x05allow\x18\
+    \x01\x20\x02(\x08R\x05allow\"-\n\x08WardSync\x12!\n\x0cwm_challenge\x18\
+    \x01\x20\x01(\x0cR\x0bwmChallenge\"\xb3\x01\n\x0bWardSyncAck\x12#\n\rses\
+    sion_proof\x18\x06\x20\x01(\x0cR\x0csessionProof\x12\x14\n\x05nonce\x18\
+    \x01\x20\x01(\x0cR\x05nonce\x12\x17\n\x07ward_id\x18\x02\x20\x01(\x0cR\
+    \x06wardId\x12\x18\n\x07counter\x18\x03\x20\x01(\rR\x07counter\x12\x12\n\
+    \x04root\x18\x04\x20\x01(\x0cR\x04root\x12\"\n\rhead_init_sig\x18\x05\
+    \x20\x01(\x0cR\x0bheadInitSig\"\xe8\x01\n\x15WardIngestAttestation\x12!\
+    \n\x0cwm_signature\x18\x03\x20\x01(\x0cR\x0bwmSignature\x12\x1c\n\ttimes\
+    tamp\x18\x04\x20\x01(\x04R\ttimestamp\x12\x1d\n\nto_counter\x18\x05\x20\
+    \x01(\rR\ttoCounter\x12\x17\n\x07to_root\x18\x06\x20\x01(\x0cR\x06toRoot\
+    \x12!\n\x0cfrom_counter\x18\x07\x20\x01(\rR\x0bfromCounter\x12\x1b\n\tfr\
+    om_root\x18\x08\x20\x01(\x0cR\x08fromRootJ\x04\x08\x01\x10\x02J\x04\x08\
+    \x02\x10\x03J\x04\x08\t\x10\nJ\x04\x08\n\x10\x0b\"4\n\x18WardIngestAttes\
+    tationAck\x12\x18\n\x07counter\x18\x01\x20\x01(\rR\x07counter\"B\n\rWard\
+    Reconcile\x12\x1f\n\x0bauth_commit\x18\x04\x20\x01(\x0cR\nauthCommitJ\
+    \x04\x08\x01\x10\x02J\x04\x08\x02\x10\x03J\x04\x08\x03\x10\x04\"G\n\x10W\
+    ardReconcileAck\x12\x18\n\x07counter\x18\x01\x20\x01(\rR\x07counter\x12\
+    \x19\n\x08new_root\x18\x02\x20\x01(\x0cR\x07newRoot\"\xa8\x03\n\x0cWardR\
+    ollback\x12!\n\x0cfrom_counter\x18\t\x20\x01(\rR\x0bfromCounter\x12\x1b\
+    \n\tfrom_root\x18\n\x20\x01(\x0cR\x08fromRoot\x12\x1d\n\nto_counter\x18\
+    \x0b\x20\x01(\rR\ttoCounter\x12\x17\n\x07to_root\x18\x0c\x20\x01(\x0cR\
+    \x06toRoot\x12!\n\x0cwm_signature\x18\r\x20\x01(\x0cR\x0bwmSignature\x12\
+    \x1c\n\ttimestamp\x18\x0e\x20\x01(\x04R\ttimestamp\x12%\n\x0erecovered_r\
+    oot\x18\x0f\x20\x01(\x0cR\rrecoveredRoot\x12+\n\x11recovered_counter\x18\
+    \x12\x20\x01(\rR\x10recoveredCounter\x12O\n\x0fattested_target\x18\x13\
+    \x20\x01(\x0b2&.hw.trezor.messages.ward.WardChainLinkR\x0eattestedTarget\
+    J\x04\x08\x01\x10\x02J\x04\x08\x02\x10\x03J\x04\x08\x03\x10\x04J\x04\x08\
+    \x04\x10\x05J\x04\x08\x05\x10\x06J\x04\x08\x06\x10\x07J\x04\x08\x07\x10\
+    \x08J\x04\x08\x08\x10\tJ\x04\x08\x10\x10\x11J\x04\x08\x11\x10\x12\"\x84\
+    \x01\n\x0fWardRollbackAck\x12\x18\n\x07counter\x18\x01\x20\x01(\rR\x07co\
+    unter\x12\x19\n\x08new_root\x18\x02\x20\x01(\x0cR\x07newRoot\x12\x1f\n\
+    \x0bauth_commit\x18\x03\x20\x01(\x0cR\nauthCommit\x12\x15\n\x06wm_sig\
+    \x18\x05\x20\x01(\x0cR\x05wmSigJ\x04\x08\x04\x10\x05B?\n#com.satoshilabs\
+    .trezor.lib.protobufB\x18TrezorMessageWardConnect\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file
@@ -4599,7 +5442,7 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
         let generated_file_descriptor = generated_file_descriptor_lazy.get(|| {
             let mut deps = ::std::vec::Vec::with_capacity(1);
             deps.push(super::messages_ward::file_descriptor().clone());
-            let mut messages = ::std::vec::Vec::with_capacity(18);
+            let mut messages = ::std::vec::Vec::with_capacity(20);
             messages.push(WardEntryRequest::generated_message_descriptor_data());
             messages.push(WardStagedLeaf::generated_message_descriptor_data());
             messages.push(WardBatchedLeaf::generated_message_descriptor_data());
@@ -4618,6 +5461,8 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
             messages.push(WardIngestAttestationAck::generated_message_descriptor_data());
             messages.push(WardReconcile::generated_message_descriptor_data());
             messages.push(WardReconcileAck::generated_message_descriptor_data());
+            messages.push(WardRollback::generated_message_descriptor_data());
+            messages.push(WardRollbackAck::generated_message_descriptor_data());
             let mut enums = ::std::vec::Vec::with_capacity(0);
             ::protobuf::reflect::GeneratedFileDescriptor::new_generated(
                 file_descriptor_proto(),

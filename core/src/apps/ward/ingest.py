@@ -8,10 +8,10 @@ async def ingest(msg: WardIngestAttestation) -> WardIngestAttestationAck:
     """Verify the WM's attestation of the transition that reached the current head.
 
     Establishes freshness only and adopts nothing: the WM signs roots in the clear, so only a
-    chain folded later (`verify_chain`) ties the head to this wallet.
+    link or chain folded later (`reconcile`, `verify_chain`) ties the head to this wallet.
 
     A HEAD BELOW THIS DEVICE'S is refused: the stored counter is the anti-rollback floor. The
-    round stays unattested, so nothing can be adopted from it.
+    one exemption is the exact demotion the user approved (`WardRollback`).
     """
     from trezor import log
     from trezor.messages import WardIngestAttestationAck
@@ -26,10 +26,12 @@ async def ingest(msg: WardIngestAttestation) -> WardIngestAttestationAck:
 
     from_counter, from_root, counter, root = await verify_attested(msg)
 
-    # Anti-rollback floor: the WM's register went back (a restored backup, a failover onto a stale
-    # replica), or the attestation is replayed from an older round of another device.
+    # Anti-rollback floor. The one exemption is the exact demotion the user approved, from the
+    # head they approved it at (`round.demotion_matches`).
     stored = await get_counter()
-    if counter < stored:
+    if counter < stored and not sync_round.demotion_matches(
+        stored, from_counter, from_root, counter, root
+    ):
         log.info(
             __name__,
             "freshness: WM signature over #%d -> #%d and this round's nonce verified;"

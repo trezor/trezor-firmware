@@ -8,7 +8,7 @@ handler; `verify_inbound_link` and `adopt` are separate because reconcile checks
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from trezor.messages import WardIngestAttestation
+    from trezor.messages import WardIngestAttestation, WardRollback
 
 
 async def verify_round_attestation(
@@ -74,7 +74,7 @@ async def verify_round_attestation(
 
 
 async def verify_attested(
-    msg: "WardIngestAttestation",
+    msg: "WardIngestAttestation | WardRollback",
 ) -> "tuple[int, bytes, int, bytes]":
     """`verify_round_attestation` over a message carrying the attestation's fields by name."""
     return await verify_round_attestation(
@@ -140,6 +140,8 @@ async def adopt(
     counter: int,
     root: bytes | None,
     landed_commits: "list | None" = None,
+    *,
+    complete_evidence: bool = True,
 ) -> None:
     """Take the head: settle queued writes, persist it, latch online, close the round.
 
@@ -147,7 +149,9 @@ async def adopt(
     was not persisted (a missing root would read as "nothing written" and disable proof checks);
     only then latch online; finally close the round so the attestation cannot be replayed.
     `landed_commits` lists the transitions the caller proved it crossed -- see
-    `offline_store.reconcile_pending`; the session's live retry token is carried across them.
+    `offline_store.reconcile_pending`. `complete_evidence` is False when that list is not every
+    link out of the stored head (a filtered walk, or a rejoin that walked another branch); the
+    session's live retry token is then dropped rather than carried across.
     """
     from trezor.wire import DataError
 
@@ -174,10 +178,15 @@ async def adopt(
             "WARD: no root slot for this wallet; eight already hold one, so this one can only be used offline"
         )
 
-    sync_round.settle_retry(before, counter, landed_commits or [])
+    sync_round.settle_retry(
+        before, counter, (landed_commits or []) if complete_evidence else None
+    )
     sync_round.mark_online()
     # an attested head supersedes any head this session caught up to without the WM
     sync_round.clear_provisional()
+
+    # Any adoption spends a pending demotion consent: it was given for a descent from the old head.
+    sync_round.clear_demotion()
     sync_round.clear()
 
 

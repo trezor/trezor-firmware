@@ -821,6 +821,8 @@ class MessageType(IntEnum):
     WardReconcileAck = 2312
     WardVerifyChain = 2313
     WardVerifyChainAck = 2314
+    WardRollback = 2315
+    WardRollbackAck = 2316
     WardExportKeys = 2355
     WardExportKeysAck = 2356
     WardPinCachedEntry = 2319
@@ -9350,6 +9352,7 @@ class WardChainLink(protobuf.MessageType):
         3: protobuf.Field("to_counter", "uint32", repeated=False, required=False, default=None),
         4: protobuf.Field("to_root", "bytes", repeated=False, required=False, default=None),
         5: protobuf.Field("auth_commit", "bytes", repeated=False, required=False, default=None),
+        6: protobuf.Field("acceptance", "WardChainAcceptance", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -9360,12 +9363,34 @@ class WardChainLink(protobuf.MessageType):
         to_counter: int | None = None,
         to_root: bytes | None = None,
         auth_commit: bytes | None = None,
+        acceptance: WardChainAcceptance | None = None,
     ) -> None:
         self.from_counter = from_counter
         self.from_root = from_root
         self.to_counter = to_counter
         self.to_root = to_root
         self.auth_commit = auth_commit
+        self.acceptance = acceptance
+
+
+class WardChainAcceptance(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("nonce", "bytes", repeated=False, required=False, default=None),
+        3: protobuf.Field("timestamp", "uint64", repeated=False, required=False, default=None),
+        4: protobuf.Field("wm_signature", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        nonce: bytes | None = None,
+        timestamp: int | None = None,
+        wm_signature: bytes | None = None,
+    ) -> None:
+        self.nonce = nonce
+        self.timestamp = timestamp
+        self.wm_signature = wm_signature
 
 
 class WardPinCachedEntry(protobuf.MessageType):
@@ -9583,6 +9608,7 @@ class WardChainRequest(protobuf.MessageType):
     FIELDS = {
         1: protobuf.Field("to_counter", "uint32", repeated=False, required=False, default=None),
         2: protobuf.Field("to_root", "bytes", repeated=False, required=False, default=None),
+        4: protobuf.Field("with_acceptance", "bool", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -9590,9 +9616,11 @@ class WardChainRequest(protobuf.MessageType):
         *,
         to_counter: int | None = None,
         to_root: bytes | None = None,
+        with_acceptance: bool | None = None,
     ) -> None:
         self.to_counter = to_counter
         self.to_root = to_root
+        self.with_acceptance = with_acceptance
 
 
 class WardChainLinkAck(protobuf.MessageType):
@@ -9810,6 +9838,67 @@ class WardReconcileAck(protobuf.MessageType):
     ) -> None:
         self.counter = counter
         self.new_root = new_root
+
+
+class WardRollback(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2315
+    FIELDS = {
+        9: protobuf.Field("from_counter", "uint32", repeated=False, required=False, default=None),
+        10: protobuf.Field("from_root", "bytes", repeated=False, required=False, default=None),
+        11: protobuf.Field("to_counter", "uint32", repeated=False, required=False, default=None),
+        12: protobuf.Field("to_root", "bytes", repeated=False, required=False, default=None),
+        13: protobuf.Field("wm_signature", "bytes", repeated=False, required=False, default=None),
+        14: protobuf.Field("timestamp", "uint64", repeated=False, required=False, default=None),
+        15: protobuf.Field("recovered_root", "bytes", repeated=False, required=False, default=None),
+        18: protobuf.Field("recovered_counter", "uint32", repeated=False, required=False, default=None),
+        19: protobuf.Field("attested_target", "WardChainLink", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        from_counter: int | None = None,
+        from_root: bytes | None = None,
+        to_counter: int | None = None,
+        to_root: bytes | None = None,
+        wm_signature: bytes | None = None,
+        timestamp: int | None = None,
+        recovered_root: bytes | None = None,
+        recovered_counter: int | None = None,
+        attested_target: WardChainLink | None = None,
+    ) -> None:
+        self.from_counter = from_counter
+        self.from_root = from_root
+        self.to_counter = to_counter
+        self.to_root = to_root
+        self.wm_signature = wm_signature
+        self.timestamp = timestamp
+        self.recovered_root = recovered_root
+        self.recovered_counter = recovered_counter
+        self.attested_target = attested_target
+
+
+class WardRollbackAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2316
+    FIELDS = {
+        1: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
+        2: protobuf.Field("new_root", "bytes", repeated=False, required=False, default=None),
+        3: protobuf.Field("auth_commit", "bytes", repeated=False, required=False, default=None),
+        5: protobuf.Field("wm_sig", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        counter: int | None = None,
+        new_root: bytes | None = None,
+        auth_commit: bytes | None = None,
+        wm_sig: bytes | None = None,
+    ) -> None:
+        self.counter = counter
+        self.new_root = new_root
+        self.auth_commit = auth_commit
+        self.wm_sig = wm_sig
 
 
 class WebAuthnListResidentCredentials(protobuf.MessageType):

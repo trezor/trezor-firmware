@@ -424,6 +424,8 @@ enum MessageType {
     MessageType_WardReconcileAck = 2312 [(wire_out) = true];
     MessageType_WardVerifyChain = 2313 [(wire_in) = true];
     MessageType_WardVerifyChainAck = 2314 [(wire_out) = true];
+    MessageType_WardRollback = 2315 [(wire_in) = true];
+    MessageType_WardRollbackAck = 2316 [(wire_out) = true];
     MessageType_WardExportKeys = 2355 [(wire_in) = true];
     MessageType_WardExportKeysAck = 2356 [(wire_out) = true];
     MessageType_WardPinCachedEntry = 2319 [(wire_in) = true];
