@@ -2970,6 +2970,53 @@ def test_ward_scenario_fast_forward_across_a_gap(session: Session):
     assert (ack.counter, ack.new_root) == head
 
 
+# --- batch links: variable-length steps, and why every walk must land EXACTLY ----------------
+
+
+@pytest.mark.models("core")
+def test_ward_a_batch_link_cannot_jump_over_the_devices_head(session: Session):
+    """SKIP-OVER SPLICING, the attack a variable-length step makes possible, refused.
+
+    Roots are content-addressed and repeat: set x then delete x returns to the tree before it. So
+    this device stands at (3, R3) with R3 == R1. A genuine batch link (1, R1) -> (5, R5) exists --
+    another device published it after the WM was restored to (1, R1). Walking back from the
+    attested head, that one link steps from 5 straight to 1, OVER counter 3, and arrives at a root
+    equal to this device's own. A walk that compared only the root would adopt a history that
+    never passed through this device's real head; landing exactly on counter 3 is what refuses it.
+    """
+    world = _World(session)
+    world.write(b"a", b"one")
+    base = world.head
+    world.write(b"x", b"transient")
+    world.delete(b"x")
+    own = world.head
+    assert own[0] == base[0] + 2 and own[1] == base[1]  # the precondition: the root repeats
+
+    world.wm_restores_to(base)
+    world.other_device_writes_batch(4, bytes([0x55]) * 32)
+    world.sync()
+
+    with pytest.raises(exceptions.TrezorFailure, match="does not land on counter"):
+        world.verify_chain()
+    # and reconcile does not take it either: the step does not start at this device's head
+    with pytest.raises(exceptions.TrezorFailure, match="use WardVerifyChain"):
+        ward.reconcile(session, world.elsewhere[-1])
+
+
+@pytest.mark.models("core")
+def test_ward_catches_up_across_another_devices_batch(session: Session):
+    """A batch of n changes is ONE authorised transition: one link, the counter moved by n."""
+    world = _World(session)
+    world.write(b"a", b"one")
+    world.write(b"b", b"two")
+    head = world.other_device_writes_batch(3, world.tree_of(b"a"))
+    world.sync()
+
+    # one link, starting at this device's own head -- so reconcile adopts it outright
+    world.reconcile()
+    assert ward.sync(session).counter == head[0]
+
+
 # --- attack mocks: a hostile host holding GENUINE material -----------------------------------
 #
 # Every attack below uses only what a real host legitimately ends up holding -- attestations it was
@@ -3282,6 +3329,111 @@ def test_ward_attack_a_forged_retry_is_refused(session: Session):
     for value, retry in ((b"other", held.response.retry), (b"mine", forged)):
         with pytest.raises(exceptions.TrezorFailure, match="not a write this wallet formed"):
             ward.set_entry(session, _APP, b"b", value, ward.store_provider(store), retry=retry)
+
+
+# --- opt-in batching: several queued changes, ONE transition --------------------------------
+
+
+def _queue(session: Session, *identifiers: bytes) -> None:
+    """Queue one change per identifier, value b"v-" + identifier, confirming each."""
+    for identifier in identifiers:
+        with session.test_ctx as ctx:
+            ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+            ward.queue_set_entry(session, _APP, identifier, b"v-" + identifier)
+
+
+@pytest.mark.models("core")
+def test_ward_batched_flush_publishes_one_transition_for_several_changes(session: Session):
+    """Three queued changes, one flush: one link F -> F+3, one authorisation, three leaves.
+
+    Each leaf is stamped with its own counter, so the counter still counts changes; and one
+    adopted link settles all three claims, so every record becomes an offline copy.
+    """
+    store = WardTrie()
+    _queue(session, b"q1", b"q2", b"q3")
+    _go_online(session, store)
+    start = store.counter
+
+    res = ward.flush_queue(session, ward.store_provider(store), max_batch=8)
+
+    assert [k for k, _leaf in res.leaves] == [
+        expected_entry_key(_K_PATH, _APP, i) for i in (b"q1", b"q2", b"q3")
+    ]
+    assert (res.from_counter, res.counter, res.remaining) == (start, start + 3, 0)
+    stamps = [
+        unpack_content(open_content(_K_DATA, k, leaf.content))[1]
+        for k, leaf in res.leaves
+    ]
+    assert stamps == [start + 1, start + 2, start + 3]
+
+    ward.apply(store, res)
+    assert len(store.links) == 1 and store.links[0][:3] == (start, None, start + 3)
+    _publish(_wm_for(store), res, store)
+    _confirm(session, store)
+
+    for identifier in (b"q1", b"q2", b"q3"):
+        rec = _offline_read(session.test_ctx.get_session(), identifier)
+        assert "offline copy" in rec.title
+
+
+@pytest.mark.models("core")
+def test_ward_a_batch_that_loses_the_race_stays_queued_whole(session: Session):
+    """All or nothing at the WM too: another device wins, the batch is refused as one, and every
+    change in it is offered again -- rebuilt on the new head."""
+    world = _World(session)
+    _queue(session, b"q1", b"q2", b"q3")
+    world.write(b"a", b"one")
+    start = world.head[0]
+
+    lost = ward.flush_queue(session, ward.store_provider(world.store), max_batch=8)
+    assert len(lost.leaves) == 3
+
+    # another device publishes first; ours can no longer pass the predecessor check
+    world.other_device_writes(world.tree_of(b"a"))
+    with pytest.raises(MockWM.Conflict):
+        world.wm.advance(
+            _WARD_ID, start, world.head[1], lost.counter, bytes(32), lost.wm_sig, _T0
+        )
+    world.sync()
+    world.reconcile()  # adopting the winner settles all three claims as NOT landed
+
+    again = ward.flush_queue(session, ward.store_provider(world.store), max_batch=8)
+    assert len(again.leaves) == 3
+    assert (again.from_counter, again.counter) == (start + 1, start + 4)
+
+
+@pytest.mark.models("core")
+def test_ward_a_batch_is_capped_at_max_batch(session: Session):
+    store = WardTrie()
+    _queue(session, *[b"q%d" % i for i in range(10)])
+    _go_online(session, store)
+
+    res = ward.flush_queue(session, ward.store_provider(store), max_batch=20)
+    assert len(res.leaves) == _MAX_BATCH
+    assert res.remaining == 10 - _MAX_BATCH
+
+
+@pytest.mark.models("core")
+def test_ward_a_batch_with_one_bad_proof_files_nothing(session: Session):
+    """The second change's proof is wrong: the whole batch aborts, and nothing is offered."""
+    store = WardTrie()
+    _queue(session, b"q1", b"q2", b"q3")
+    _go_online(session, store)
+    honest = ward.store_provider(store)
+
+    class Lying:
+        def __call__(self, entry_key: bytes) -> ward.Answer:
+            return honest(entry_key)
+
+        def with_staged(self, staged: list):
+            return lambda _entry_key: ward.Answer()  # "absent", with no witness
+
+    with pytest.raises(exceptions.TrezorFailure, match="without a witness"):
+        ward.flush_queue(session, Lying(), max_batch=8)
+
+    # nothing was filed or flagged: the same three are still there to publish
+    res = ward.flush_queue(session, honest, max_batch=8)
+    assert len(res.leaves) == 3
 
 
 def _publish_demotion(wm: MockWM, store: WardTrie, ack, from_counter: int, from_root) -> tuple:

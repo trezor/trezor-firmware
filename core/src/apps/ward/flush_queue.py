@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
 
+from micropython import const
 from trezor import utils
 
 if TYPE_CHECKING:
@@ -47,6 +48,19 @@ def _derive(
         witness_entry_key=witness_entry_key,
         witness_commit=witness_commit,
     )
+
+
+async def _in_conflict(entry: StoredEntry, entry_key: bytes, old_leaf: bytes) -> bool:
+    """Whether `_publish_or_settle` would ask the user about this change (equal values do not)."""
+    from .keys import derive_k_data
+    from .leaf import open_content
+
+    entry_type, c_leaf, theirs = open_content(
+        await derive_k_data(entry.app_id), entry_key, old_leaf
+    )
+    if entry.base is not None and c_leaf <= entry.base:
+        return False
+    return not (entry_type == entry.key_type and theirs == entry.value)
 
 
 async def _publish_or_settle(
@@ -163,7 +177,7 @@ async def _publish_or_settle(
 async def flush_queue(
     msg: WardFlushQueue,
 ) -> "WardFlushQueueAck | WardFlushQueueApplied":
-    """WardFlushQueue handler: publish one queued change.
+    """WardFlushQueue handler: publish ONE queued change (or, opted in, a batch).
 
     A queued change is an intent formed with no host, so it is RE-DERIVED here against current,
     proven state and sealed on the way out. No screen: the user confirmed when queueing. The record
@@ -183,7 +197,13 @@ async def flush_queue(
     if not await online():
         raise DataError("WARD: sync before publishing queued changes")
 
+    # batching: opt-in, unnamed drain only, connect builds only
+    max_batch = msg.max_batch or 1
     named = msg.app_id is not None and msg.identifier is not None
+    if max_batch > 1 and not named and not utils.USE_WARD_SERVICE_CHANNEL:
+        from .transition import MAX_BATCH
+
+        return await _flush_batch(min(max_batch, MAX_BATCH))
 
     def nothing_published(
         remaining: int,
@@ -266,4 +286,114 @@ async def flush_queue(
         auth_commit=step,
         wm_sig=advance,
         remaining=remaining,
+    )
+
+
+# The most a batch's leaves may occupy in one WardFlushQueueAck (wire buffer 8704 bytes).
+_BATCH_BYTES = const(7000)
+
+
+async def _flush_batch(limit: int) -> "WardFlushQueueAck":
+    """Fold up to `limit` queued changes into ONE transition (F, R_F) -> (F + n, R_T).
+
+    Change i is proved against R_{i-1}, the root this device built so far; the previous change is
+    STAGED for the host only so it can serve that proof. All or nothing: any failure raises before
+    a claim is filed or a flag flipped, and room for every claim is checked first.
+    """
+    from storage import ward as ward_store
+    from trezor.messages import WardBatchedLeaf, WardFlushQueueAck
+    from trezor.wire import DataError
+
+    from . import offline_store
+    from .transition import authorise
+    from .common import pull_leaf
+    from .keys import derive_wallet_id, entry_key_for
+    from .leaf import value_digest
+    from .root import get_counter, get_root, root_for_write
+
+    queued = [
+        e
+        for e in await offline_store.list_entries()
+        if e.pending and not e.offered and not e.compact
+    ][:limit]
+    if not queued:
+        return WardFlushQueueAck(remaining=0)
+
+    from_counter = await get_counter()
+    from_root = await get_root()
+    running = root_for_write(from_root)
+
+    folded = []  # (entry, entry_key, key_type, parts)
+    used = 0
+    staged = None
+    for entry in queued:
+        key_type = entry.key_type
+        entry_key = await entry_key_for(entry.app_id, entry.identifier)
+        _value, old_leaf, material = await pull_leaf(
+            entry_key, entry.app_id, root=running, staged=staged
+        )
+        if (
+            folded
+            and old_leaf is not None
+            and await _in_conflict(entry, entry_key, old_leaf)
+        ):
+            break  # resolved at the head of the next flush, never in the middle of a batch
+        if not await _publish_or_settle(
+            entry, key_type, entry.app_id, entry.identifier, old_leaf
+        ):
+            continue
+        parts = await _seal(
+            entry_key,
+            key_type,
+            entry.app_id,
+            entry.identifier,
+            entry.value,
+            from_counter + len(folded) + 1,
+        )
+        size = len(parts[0]) + len(parts[1]) + 64
+        if folded and used + size > _BATCH_BYTES:
+            break  # waits for the next flush, still queued
+        running = _derive(entry_key, old_leaf, parts, material, running)
+        folded.append((entry, entry_key, key_type, parts))
+        used += size
+        staged = (entry_key, value_digest(parts[1]))
+
+    if not folded:
+        return WardFlushQueueAck(remaining=await offline_store.count_unsent())
+
+    to_counter = from_counter + len(folded)
+    step, advance = await authorise(from_counter, from_root, to_counter, running)
+
+    if not ward_store.claims_fit(
+        await derive_wallet_id(), [e[0].slot for e in folded]
+    ):
+        raise DataError("WARD: cannot record this batch; settle the pending changes first")
+    # every claim names the batch's one authorisation, so one adopted link settles them all
+    for entry, *_rest in folded:
+        await offline_store.mark_offered(entry, to_counter, step)
+
+    from trezor import log
+
+    log.info(
+        __name__,
+        "flush: publishing %d change(s) as #%d -> #%d",
+        len(folded),
+        from_counter,
+        to_counter,
+    )
+
+    return WardFlushQueueAck(
+        counter=to_counter,
+        from_counter=from_counter,
+        auth_commit=step,
+        wm_sig=advance,
+        remaining=await offline_store.count_unsent(),
+        leaves=[
+            WardBatchedLeaf(
+                entry_key=entry_key,
+                sealed_identity=parts[0],
+                sealed_content=parts[1],
+            )
+            for _entry, entry_key, key_type, parts in folded
+        ],
     )
