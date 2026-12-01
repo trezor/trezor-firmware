@@ -580,18 +580,21 @@ def flush_queue(
     provider: EntryProvider,
     app_id: Optional[str] = None,
     identifier: Optional[bytes] = None,
+    max_batch: int = 1,
 ) -> WardResult:
     """Publish the next queued change (or the named one), re-derived against current state.
 
     Loop while `remaining` is non-zero; `apply` and publish each result as for a write. Naming an
-    entry is the only way to publish a compact record.
-    A service build answers `WardFlushQueueApplied` with no leaf.
+    entry is the only way to publish a COMPACT record. `max_batch > 1` folds up to that many into
+    ONE transition -- only if the caller can store all its leaves and link in one transaction, and
+    the provider offers `with_staged`. A service build answers `WardFlushQueueApplied` with no leaf.
     """
     return _call_answering_pulls(
         session,
         messages.WardFlushQueue(
             app_id=app_id,
             identifier=identifier,
+            max_batch=max_batch if max_batch > 1 else None,
         ),
         provider,
     )
