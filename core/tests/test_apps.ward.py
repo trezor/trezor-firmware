@@ -16,7 +16,9 @@ from apps.ward.leaf import (
     is_delete,
     leaf_hash,
     leaf_hash_of,
+    pack_content,
     pack_identity,
+    unpack_content,
     unpack_identity,
     value_digest,
 )
@@ -202,12 +204,19 @@ class TestWardLeaf(unittest.TestCase):
 
     def test_pack_layouts(self):
         self.assertEqual(
+            pack_content("address", 5, b"data_alice"),
+            b"\x07address\x00\x00\x00\x05data_alice",
+        )
+        self.assertEqual(
             pack_identity(b"alice", "bitcoin", 7), b"\x01\x07\x07bitcoin\x00\x05alice"
         )
         # an entry shared by all devices has an EMPTY device field, not a zero byte
         self.assertEqual(pack_identity(b"a", "b"), b"\x00\x01b\x00\x01a")
         self.assertEqual(unpack_identity(pack_identity(b"a", "b", 9)), (b"a", b"b", 9))
         self.assertEqual(unpack_identity(pack_identity(b"a", "b")), (b"a", b"b", 0))
+        self.assertEqual(
+            unpack_content(pack_content("pointer", 3, b"")), ("pointer", 3, b"")
+        )
 
     def test_non_canonical_identity_is_refused(self):
         for bad in (
