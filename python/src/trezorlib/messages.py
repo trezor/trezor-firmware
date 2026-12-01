@@ -817,6 +817,8 @@ class MessageType(IntEnum):
     WardSyncAck = 2308
     WardIngestAttestation = 2309
     WardIngestAttestationAck = 2310
+    WardVerifyChain = 2313
+    WardVerifyChainAck = 2314
     WardExportKeys = 2355
     WardExportKeysAck = 2356
     WardPinCachedEntry = 2319
@@ -9522,7 +9524,7 @@ class WardFlushQueueAck(protobuf.MessageType):
 
 
 class WardVerifyChain(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2313
 
 
 class WardChainRequest(protobuf.MessageType):
@@ -9557,7 +9559,7 @@ class WardChainLinkAck(protobuf.MessageType):
 
 
 class WardVerifyChainAck(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2314
     FIELDS = {
         1: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
         2: protobuf.Field("new_root", "bytes", repeated=False, required=False, default=None),

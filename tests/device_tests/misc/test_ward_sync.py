@@ -1,5 +1,7 @@
 """WARD's sync round with a WARD Manager: the device mints a nonce, the WM attests the step into
 its head over that nonce, and the device checks the signature before anything else may use it.
+It adopts the attested head only once a walk back from it, along links a device of this wallet
+authorised, lands on the head it holds.
 
 The WM is `MockWM`, signing with the debug key the firmware accepts on debug builds; the host's
 tree is a local `WardTrie`.
@@ -15,7 +17,7 @@ from trezorlib.ward_trie import WardTrie
 
 from ...ward_keys import EMPTY_ROOT, verify_head_init_sig
 from ...ward_wm import MockWM
-from .test_ward_entries import _set
+from .test_ward_entries import APP, _get, _run, _set
 
 pytestmark = [pytest.mark.models("core"), pytest.mark.altcoin, pytest.mark.ward]
 
@@ -109,3 +111,82 @@ def test_ward_without_a_manager_a_sync_opens_no_round(session: Session) -> None:
     assert ack.nonce is None and ack.head_init_sig is None
     with pytest.raises(exceptions.TrezorFailure, match="no sync round"):
         ward.ingest_attestation(session, 0, None, 0, None, bytes(64), 0)
+
+
+def _adopt(session: Session, wm: MockWM, store: WardTrie):
+    _ingest(session, _attestation(session, wm))
+    return ward.verify_chain(session, store.links_ending_at)
+
+
+def _write(session: Session, store: WardTrie, identifier: bytes, value: bytes) -> None:
+    result, _shown = _run(
+        session,
+        lambda: ward.set_entry(
+            session, APP, identifier, value, ward.store_provider(store)
+        ),
+    )
+    ward.apply(store, result)
+
+
+def _wm_takes_the_host_head(
+    wm: MockWM, ward_id: bytes, store: WardTrie, now: int
+) -> None:
+    """The WM accepting the host's newest step. Writes are signed for the WM from F7.3; until
+    then the test tells it."""
+    fc, fr, tc, tr = store.links[-1][:4]
+    wm.force_head(ward_id, tc, tr or EMPTY_ROOT, now, fc, fr or EMPTY_ROOT)
+
+
+def test_ward_adopts_the_genesis_head(session: Session) -> None:
+    """Enrolment and adoption at counter 0 give the device a head to write against."""
+    store = WardTrie()
+    assert _adopt(session, MockWM(), store).counter == 0
+    _write(session, store, b"addr1", b"one")
+    assert store.counter == 1
+
+
+def test_ward_adopts_the_attested_head_by_walking_back(session: Session) -> None:
+    store, wm = WardTrie(), MockWM()
+    _adopt(session, wm, store)
+    ward_id = _ward_id(session)
+
+    _write(session, store, b"addr1", b"one")
+    _wm_takes_the_host_head(wm, ward_id, store, 100)
+    assert _adopt(session, wm, store).counter == 1
+
+    _write(session, store, b"addr2", b"two")
+    _wm_takes_the_host_head(wm, ward_id, store, 200)
+    ack = _adopt(session, wm, store)
+    assert ack.counter == 2 and not ack.reverts_crossed
+    assert ward.sync(session).counter == 2
+    assert "two" in _get(session, store, b"addr2")
+
+
+def test_ward_refuses_a_head_no_device_of_the_wallet_reached(session: Session) -> None:
+    """The WM signs roots in the clear and could name one the wallet never held: with no link
+    into it the walk cannot start, and the stored head stays."""
+    store, wm = WardTrie(), MockWM()
+    _adopt(session, wm, store)
+    wm.force_head(_ward_id(session), 1, b"\x77" * 32, 100, 0, EMPTY_ROOT)
+    with pytest.raises(exceptions.TrezorFailure, match="cannot continue the chain"):
+        _adopt(session, wm, store)
+    assert ward.sync(session).counter == 0
+
+
+def test_ward_refuses_a_walk_from_another_predecessor(session: Session) -> None:
+    """The first link must begin where the attested step begins."""
+    store, wm = WardTrie(), MockWM()
+    _adopt(session, wm, store)
+    _write(session, store, b"addr1", b"one")
+    fc, _fr, tc, tr = store.links[-1][:4]
+    wm.force_head(_ward_id(session), tc, tr, 100, fc, b"\x55" * 32)
+    with pytest.raises(exceptions.TrezorFailure, match="attested predecessor"):
+        _adopt(session, wm, store)
+
+
+@pytest.mark.ward_wm("with", "without")
+def test_ward_adoption_needs_an_attested_round(session: Session) -> None:
+    """Without one -- no round, or one the WM has not answered -- there is nothing to adopt."""
+    ward.sync(session)
+    with pytest.raises(exceptions.TrezorFailure, match="no attested sync round"):
+        ward.verify_chain(session, WardTrie().links_ending_at)

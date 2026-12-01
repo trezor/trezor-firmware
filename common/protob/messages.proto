@@ -420,6 +420,8 @@ enum MessageType {
     MessageType_WardSyncAck = 2308 [(wire_out) = true];
     MessageType_WardIngestAttestation = 2309 [(wire_in) = true];
     MessageType_WardIngestAttestationAck = 2310 [(wire_out) = true];
+    MessageType_WardVerifyChain = 2313 [(wire_in) = true];
+    MessageType_WardVerifyChainAck = 2314 [(wire_out) = true];
     MessageType_WardExportKeys = 2355 [(wire_in) = true];
     MessageType_WardExportKeysAck = 2356 [(wire_out) = true];
     MessageType_WardPinCachedEntry = 2319 [(wire_in) = true];
