@@ -161,6 +161,8 @@ def _find_message_handler_module(msg_type: int) -> str:
         if msg_type == MessageType.GetNextU2FCounter:
             return "apps.management.get_next_u2f_counter"
 
+        if msg_type == MessageType.WardVerifyChain:
+            return "apps.ward.verify_chain"
         # webauthn
         if msg_type == MessageType.WebAuthnListResidentCredentials:
             return "apps.webauthn.list_resident_credentials"
