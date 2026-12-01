@@ -1,18 +1,20 @@
 """WARD key derivation and the keyed path (entry_key).
 
     K_path    = SLIP21(seed, [b"ward", b"K_path"]).key()
+    K_ident   = SLIP21(seed, [b"ward", b"K_ident"]).key()    -- seals leaf_identity
+    K_data(app) = SLIP21(seed, [b"ward", b"app", app_id, b"K_data"]).key()  -- seals leaf_content
     entry_key = HMAC-SHA256(K_path, "WARD PATH v1" || leaf_identity)   -- see leaf.py
-    K_auth    = SLIP21(seed, [b"ward", b"K_auth"]).key()     -- MACs the wallet's transitions
     K_sig     = SLIP21(seed, [b"ward", b"K_sig"]).key()      -- Ed25519 secret
     ward_id   = ed25519.publickey(K_sig)                     -- the WM-facing handle
 
-K_path is global: app_id is part of leaf_identity, so it already separates the paths.
-The entry type is in the leaf content, not in the path or the keys: one identity has one leaf,
+K_path and K_ident are global; the content key is per application, so releasing one application's
+key (F3.3) opens that application's values and nothing else (docs/ward/ward_leaf_encryption.md).
+The entry type is in the sealed content, not in the path or the keys: one identity has one leaf,
 whatever it holds.
 
 Byte-identical to the reference implementation; its vectors in `core/tests/test_apps.ward.py`
 pin the layout. All keys are passphrase-dependent, so each hidden wallet has its own space.
-The retired path [b"ward", b"K_mac"] must never be reused.
+The retired paths [b"ward", b"K_mac"] and the global [b"ward", b"K_data"] must never be reused.
 """
 
 from typing import Sequence
@@ -51,7 +53,8 @@ async def _derive_slip21(path: "Sequence[bytes]") -> bytes:
 
 
 # wallet_id: keys local storage, never sent. K_auth: the device-to-device MAC key over transitions,
-# the sole authority on state. K_sig complements it for the WM.
+# the sole authority on state. K_sig complements it for the WM. K_ident / K_data seal the two leaf
+# parts.
 async def derive_k_path() -> bytes:
     return await _derive_slip21([b"ward", b"K_path"])
 
@@ -72,6 +75,17 @@ async def derive_ward_id() -> bytes:
 
 async def derive_k_auth() -> bytes:
     return await _derive_slip21([b"ward", b"K_auth"])
+
+
+async def derive_k_ident() -> bytes:
+    return await _derive_slip21([b"ward", b"K_ident"])
+
+
+async def derive_k_data(app_id: str) -> bytes:
+    """The application's content key, K_data(app). A child of its own label under "app", so a
+    released one reveals nothing about the seed, the global keys or another application's key.
+    app_id is a protobuf string, already checked non-empty and NUL-free (`require_key`)."""
+    return await _derive_slip21([b"ward", b"app", app_id.encode(), b"K_data"])
 
 
 def _scope(app_id: str | bytes | None, key_type: str, device_id: int) -> bytes:

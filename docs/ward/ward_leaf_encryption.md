@@ -1,160 +1,91 @@
-# Entry privacy
+# Entry Privacy and Leaf Encryption (`F2` / `F3`)
 
-Devices with the same seed and passphrase derive the same paths and keys, so every Trezor of the
-wallet can find and open its entries.
+## Architectural Overview
 
-| Part | Purpose |
+All Trezor devices initialized with the same BIP-39 seed and passphrase deterministically derive
+identical SLIP-21 paths and encryption keys, enabling seamless multi-device lookup, verification,
+and decryption while keeping `wardd` and Evolu relays blind to plaintext identifiers and values.
+
+| Component | Cryptographic Role |
 | --- | --- |
-| Path | A keyed digest of the identity. wardd serves the entry without learning the identity. |
-| Content | The sealed entry type, write counter and value. The trie commits to it at the path. |
-| Identity | The device, application and identifier, sealed beside the trie. A lookup does not need it. |
+| **Path (`entry_key`)** | 32-byte keyed HMAC of `leaf_identity`; `wardd` serves trie proofs without learning the plaintext identifier. |
+| **Sealed Content** | `AES-256-GCM` ciphertext of `entry_type`, `C_leaf: u32be`, and `value` committed inside the Merkle leaf. |
+| **Sealed Identity** | `AES-256-GCM` ciphertext of `(device_id, app_id, identifier)` stored alongside the trie solely for listing and restore. |
 
-A WARD leaf sits at a keyed path, `entry_key`, and holds only `sealed_content`. The identity that
-derived `entry_key` is encrypted as `sealed_identity`, and it is stored only in the database. Both
-are sealed with AES-256-GCM.
+## Key Hierarchy (SLIP-21)
 
-## Keys
+MVP deploys one **global capability-separated key set** (`K_path`, `K_ident`, `K_data`), with
+post-MVP support for per-application `K_data(app)` release (`WARDExportKeys` after on-device user
+approval for `app_id`):
 
-It is envisioned that each application can have its own data key. However, we should start with a
-single global key set only.
-
-```
-global:          K_x         = SLIP21(seed, ["ward", "K_x"])
+```text
+global:          K_x         = SLIP21(seed, ["ward", "K_x"])   for K_x in {K_path, K_ident, K_data}
 per application: K_data(app) = SLIP21(seed, ["ward", "app", app_id, "K_data"])
-
-for K_x in K_path, K_ident, K_data
 ```
 
-A "single global key" means one global set of the three keys. They stay distinct, so each remains
-a separate capability.
+- `K_path` and `K_ident` remain global even under per-application `K_data(app)` because a reader
+  must open `sealed_identity` to learn which `app_id` owns a leaf during enumeration, and `app_id`
+  inside `leaf_identity` already isolates `entry_key` namespaces across applications.
+- **TODO (Normative Key-Derivation Table & Test Vectors):** Document the exact SLIP-21 path labels
+  and shared cross-language test vectors (`rust/trezor-ward` and `wardd`) for:
+  1. `K_auth` (`HMAC-SHA256` wallet transition authentication key in `F5.1`),
+  2. `ward_id` (`SLIP-21` -> `Ed25519` wallet signing keypair in `F5.1` / `F6.3` / `H4.4`),
+  3. `wallet_id_prefix` (8-byte local storage scoping prefix in `F1.1` / `F10.1`), and
+  4. Queue backup AEAD key (`F10.5`).
 
-The `app_id` is the domain the WARD service assigns to the caller. It is part of `leaf_identity`,
-so applications get separate paths even under the global key set.
+## Canonical Binary Encodings & Tombstones
 
-`K_path` and `K_ident` stay global even with per-application data keys. The identity is what names
-the application, so its key cannot depend on `app_id`: a reader would have to know the `app_id`
-before opening the identity that carries it. `entry_key` is derived from the whole identity under
-the global `K_path` for the same reason.
+All multi-byte integers use **unsigned big-endian** byte order (`u16be`, `u32be`):
 
-| Key | Lets its holder |
-| --- | --- |
-| `K_path` | Compute the `entry_key` of an identifier it knows |
-| `K_data` | Read `leaf_content` |
-| `K_ident` | Read `leaf_identity` |
+```text
+leaf_identity = len8(device_id) || device_id || len8(app_id) || app_id || len16be(identifier) || identifier
+leaf_content  = len8(entry_type) || entry_type || C_leaf:u32be || value
 
-With per-application keys, `WARDExportKeys` releases one application's key after the user confirms
-that application on the device.
-
-## Device ID
-
-`device_id` is empty for an entry shared by all devices. Otherwise it is the ID of the device the
-entry belongs to, as the firmware assigns it.
-
-## Leaf
-
-```
-leaf (in the trie)
-├── entry_key           32 B, the trie path in the clear
-└── sealed_content      leaf_content sealed under K_data(app), domain 0x05
-      entry_type        how to read the value: address, pointer, ...
-      C_leaf            counter of the transition that wrote the entry
-      value             the entry; for a pointer, the target's leaf_identity
-
-stored beside the leaf
-└── sealed_identity     leaf_identity sealed under K_ident, domain 0x04
-      device_id         empty, or the ID of the device the entry belongs to
-      app_id            the caller's domain
-      identifier        how the application looks up the entry (an xpub or an address)
-```
-
-```
-leaf_identity = len8(device_id) || device_id || len8(app_id) || app_id
-                || len16(identifier) || identifier
-leaf_content  = len8(entry_type) || entry_type || C_leaf:u32 || value
 entry_key     = HMAC-SHA256(K_path, "WARD PATH v1" || leaf_identity)
-value_digest  = SHA256(0x03 || sealed_content)
-leaf_hash     = SHA256(0x00 || entry_key || value_digest)
+value_digest  = SHA-256(0x03 || sealed_content)
+leaf_hash     = SHA-256(0x00 || entry_key || value_digest)
 ```
 
-- **`leaf_identity`:** it is not in the trie, because `entry_key` already authenticates it. It is
-  kept only for listing and restore.
-- **`entry_type`:** it marks an entry as a pointer (symlink) or a plain value. The WARD service
-  follows a pointer automatically during a lookup, so the caller receives the target's value.
-- **`value_digest`:** it covers sealed bytes only, so a host can compute it and serve proofs for
-  leaves it cannot open.
-- **`leaf_hash`:** both operands are exactly 32 bytes. Otherwise a host could pass a membership
-  proof off as a non-membership proof.
+- **`device_id`:** Empty (`len8 = 0`) for wallet-wide shared entries; firmware-assigned device ID
+  for device-specific metadata.
+- **`entry_type` values:**
+  - Plain application types (e.g., `"address"`, `"policy"`): `value` holds type-specific payload.
+  - `"pointer"`: `value` encodes target `leaf_identity` (resolved at most 1 hop within the same
+    `app_id` against the identical root).
+  - **`"tombstone"` (`F4.5` Stage 1 logical delete):** `value` MUST be empty (`0` bytes), while
+    `C_leaf: u32be` records the deleting transition's counter so `F7.2` conflict checks detect
+    intervening deletions. Physically removed only via `F4.5` Stage 2 full purge.
 
-## Sealing
+## AEAD Sealing & Domain Separation
 
-Each part is sealed independently with AES-256-GCM, under its own key and domain:
+```text
+seal(K, domain, pt) = 0x01 || nonce:12B || tag:16B || ciphertext
+                      where nonce = 12 CSPRNG bytes (fresh per seal)
+                            aad   = domain:u8 || entry_key:32B
 
+sealed_content  = seal(K_data(app), 0x05, leaf_content)
+sealed_identity = seal(K_ident,     0x04, leaf_identity)
 ```
-seal(K, domain, pt) = 0x01 || nonce || tag || ct
-                      with nonce = 12 random bytes, fresh for every seal
-                           aad   = domain || entry_key
 
-sealed_content  = seal(K_data(app),  0x05, leaf_content)
-sealed_identity = seal(K_ident,      0x04, leaf_identity)
-```
+- **Fresh random nonces:** Never derive nonces deterministically from `(entry_key, C_leaf)` because
+  reverts (`F7.4`) and competing devices can reuse `(entry_key, C_leaf)` with different plaintexts.
+- **Path-bound AAD (`domain || entry_key`):** Prevents cut-and-paste substitution of ciphertexts
+  across entries even outside trie proofs (listing, backup restore, post-MVP dead-branch re-add).
+  Domain bytes (`0x00` leaf, `0x01` branch, `0x02` empty, `0x03` value digest, `0x04` identity,
+  `0x05` content) are disjoint.
 
-- **Random nonce:** the nonce is never derived from the leaf, because a rollback or a second device
-  can write the same `(entry_key, C_leaf)` again.
-- **AAD:** `entry_key` binds each sealed part to its path, so a part moved to another leaf fails
-  its tag. The trie binds content to its path only where a proof is checked. Re-adding, listing
-  with a released key and restoring an export can handle a part outside such a proof, and the tag
-  then still refuses a part taken from another entry. For `sealed_identity`, the tag also lets a
-  holder of `K_ident` check that an identity belongs to its path without `K_path`. The domain byte is
-  redundant while `K_data` and `K_ident` are different keys.
-- **Domains:** every domain and hash prefix byte is distinct. The trie's tags follow
-  `rust/trezor-ward`: `0x00` leaf hash, `0x01` branch, `0x02` empty tree, `0x03` value digest. The
-  seals take the next ones: `0x04` identity, `0x05` content.
-- **Scheme byte:** the first byte is the scheme. `0x01`, AES-256-GCM, is the only one.
+## Lookup, Filtered Listing, and Post-Revert Provenance
 
-## Reading
-
-### Lookup
-
-1. Derive `entry_key` and get a proof against the authenticated root.
-2. Open `sealed_content` with `K_data(app)`. A tag failure is an error.
-3. If `entry_type` is `pointer`, the WARD service derives the target's `entry_key` from the
-   `leaf_identity` in the value and looks it up against the same root, without the caller asking.
-    - The target's `app_id` must be the caller's.
-    - A longer chain or a cycle fails the lookup.
-    - A target proven absent is "not found".
-
-A lookup never needs `sealed_identity`.
-
-### Listing and restore
-
-The key holder walks every leaf of the verified trie, taking each leaf's `entry_key` from its path:
-
-1. Open `sealed_content` with `K_data(app)`. The trie commits to the sealed content, so this step
-   decides whose leaf it is.
-    - Under the global key set, a tag failure is an error.
-    - Under per-application keys, a tag failure means another application's leaf: skip it.
-2. Listing: request and open `sealed_identity` stored beside the leaf with the global `K_ident`.
-   Verify that `HMAC(leaf_identity) = entry_key`. `K_ident` never leaves the device, so an
-   application holding only its released `K_data(app)` reads its values but not their identities;
-   names are listed through the device.
-3. Skip the leaf if its `app_id` is not the caller's.
-4. A pointer is shown as a pointer and not followed.
-
-### Re-adding after a revert
-
-Changes that reach a host after a revert sit on a dead branch from M to N, and the user can
-[re-add](ward_roll_forward.md#changes-that-arrive-after-a-revert) them. A content tag shows only
-that a holder of `K_data(app)` sealed the value. Re-adding also needs the wallet authentication
-tags of the dead branch's transitions, which chain its roots back to the fork point M:
-
-- **Origin:** they prove a late value was written by the wallet on top of M, even if an
-  application's data key has been released.
-- **Position:** they place each value on the branch, so a host cannot offer an older value of an
-  entry that changed again before N. The `entry_key` in the AAD already stops a value of one entry
-  from being shown as another's; it cannot tell an older value of the same entry from the latest.
-- **Completeness:** they let the Trezor check that the branch accounts for all N − M changes.
-- **Revival:** a rejoin or a roll-forward after a manager restore can land on the branch again.
-
-These tags are kept until the branch is [closed](ward_roll_forward.md#closing-a-dead-branch). The
-revert's own tag is on the current history and is always kept: every later walk must tell the
-revert from a commit.
+- **Lookup (`F4.2`):** Verify proof against trusted root -> open `sealed_content` (`"tombstone"`
+  returns deleted/not-found; `"pointer"` resolves target once within matching `app_id`, rejecting
+  chains/cycles). Never fetches `sealed_identity`.
+- **Listing & Cross-App Isolation (`F4.8`):** Walk leaves in ascending `entry_key` order (`F4.8`),
+  including `"tombstone"` leaves in root reconstruction while hiding them from active output.
+  - **Planned application-filtered listing:** Under global `K_data`, `sealed_content` opens for all
+    apps. Firmware MUST decrypt `sealed_identity` (`K_ident`), verify
+    `HMAC-SHA256(K_path, "WARD PATH v1" || leaf_identity) == entry_key`, and **strictly skip** any
+    leaf with missing, corrupted, HMAC-mismatched, or non-matching `app_id` identity—never exposing
+    `"unnamed"` values across application boundaries.
+- **Post-revert dead-branch re-add (Post-MVP):** Relies on `K_auth` transition tags chaining `M..N`
+  to prove wallet origin, latest entry position, and completeness (N - M changes) alongside AEAD
+  tags.
