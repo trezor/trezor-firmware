@@ -8,7 +8,7 @@ handler; `verify_inbound_link` and `adopt` are separate because reconcile checks
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from trezor.messages import WardIngestAttestation, WardRollback
+    from trezor.messages import WardIngestAttestation, WardRollback, WardRollForward
 
 
 async def verify_round_attestation(
@@ -74,7 +74,7 @@ async def verify_round_attestation(
 
 
 async def verify_attested(
-    msg: "WardIngestAttestation | WardRollback",
+    msg: "WardIngestAttestation | WardRollback | WardRollForward",
 ) -> "tuple[int, bytes, int, bytes]":
     """`verify_round_attestation` over a message carrying the attestation's fields by name."""
     return await verify_round_attestation(

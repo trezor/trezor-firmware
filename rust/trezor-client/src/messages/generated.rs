@@ -358,10 +358,14 @@ trezor_message_impl! {
     WardFlushQueueAck => MessageType_WardFlushQueueAck,
     WardChainRequest => MessageType_WardChainRequest,
     WardChainLinkAck => MessageType_WardChainLinkAck,
+    WardRejoin => MessageType_WardRejoin,
+    WardRejoinAck => MessageType_WardRejoinAck,
     WardSetPointer => MessageType_WardSetPointer,
     WardCatchUp => MessageType_WardCatchUp,
     WardCatchUpAck => MessageType_WardCatchUpAck,
     WardSetPersistWithoutWm => MessageType_WardSetPersistWithoutWm,
+    WardRollForward => MessageType_WardRollForward,
+    WardRollForwardAck => MessageType_WardRollForwardAck,
     DisplayAddress => MessageType_DisplayAddress,
 }
 

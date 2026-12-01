@@ -635,6 +635,10 @@ pub enum MessageType {
     MessageType_WardChainRequest = 2345,
     // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_WardChainLinkAck)
     MessageType_WardChainLinkAck = 2346,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_WardRejoin)
+    MessageType_WardRejoin = 2347,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_WardRejoinAck)
+    MessageType_WardRejoinAck = 2348,
     // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_WardSetPointer)
     MessageType_WardSetPointer = 2349,
     // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_WardCatchUp)
@@ -643,6 +647,10 @@ pub enum MessageType {
     MessageType_WardCatchUpAck = 2351,
     // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_WardSetPersistWithoutWm)
     MessageType_WardSetPersistWithoutWm = 2352,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_WardRollForward)
+    MessageType_WardRollForward = 2353,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_WardRollForwardAck)
+    MessageType_WardRollForwardAck = 2354,
     // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_DisplayAddress)
     MessageType_DisplayAddress = 2322,
     // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_BenchmarkListNames)
@@ -992,10 +1000,14 @@ impl ::protobuf::Enum for MessageType {
             2329 => ::std::option::Option::Some(MessageType::MessageType_WardFlushQueueAck),
             2345 => ::std::option::Option::Some(MessageType::MessageType_WardChainRequest),
             2346 => ::std::option::Option::Some(MessageType::MessageType_WardChainLinkAck),
+            2347 => ::std::option::Option::Some(MessageType::MessageType_WardRejoin),
+            2348 => ::std::option::Option::Some(MessageType::MessageType_WardRejoinAck),
             2349 => ::std::option::Option::Some(MessageType::MessageType_WardSetPointer),
             2350 => ::std::option::Option::Some(MessageType::MessageType_WardCatchUp),
             2351 => ::std::option::Option::Some(MessageType::MessageType_WardCatchUpAck),
             2352 => ::std::option::Option::Some(MessageType::MessageType_WardSetPersistWithoutWm),
+            2353 => ::std::option::Option::Some(MessageType::MessageType_WardRollForward),
+            2354 => ::std::option::Option::Some(MessageType::MessageType_WardRollForwardAck),
             2322 => ::std::option::Option::Some(MessageType::MessageType_DisplayAddress),
             9100 => ::std::option::Option::Some(MessageType::MessageType_BenchmarkListNames),
             9101 => ::std::option::Option::Some(MessageType::MessageType_BenchmarkNames),
@@ -1323,10 +1335,14 @@ impl ::protobuf::Enum for MessageType {
             "MessageType_WardFlushQueueAck" => ::std::option::Option::Some(MessageType::MessageType_WardFlushQueueAck),
             "MessageType_WardChainRequest" => ::std::option::Option::Some(MessageType::MessageType_WardChainRequest),
             "MessageType_WardChainLinkAck" => ::std::option::Option::Some(MessageType::MessageType_WardChainLinkAck),
+            "MessageType_WardRejoin" => ::std::option::Option::Some(MessageType::MessageType_WardRejoin),
+            "MessageType_WardRejoinAck" => ::std::option::Option::Some(MessageType::MessageType_WardRejoinAck),
             "MessageType_WardSetPointer" => ::std::option::Option::Some(MessageType::MessageType_WardSetPointer),
             "MessageType_WardCatchUp" => ::std::option::Option::Some(MessageType::MessageType_WardCatchUp),
             "MessageType_WardCatchUpAck" => ::std::option::Option::Some(MessageType::MessageType_WardCatchUpAck),
             "MessageType_WardSetPersistWithoutWm" => ::std::option::Option::Some(MessageType::MessageType_WardSetPersistWithoutWm),
+            "MessageType_WardRollForward" => ::std::option::Option::Some(MessageType::MessageType_WardRollForward),
+            "MessageType_WardRollForwardAck" => ::std::option::Option::Some(MessageType::MessageType_WardRollForwardAck),
             "MessageType_DisplayAddress" => ::std::option::Option::Some(MessageType::MessageType_DisplayAddress),
             "MessageType_BenchmarkListNames" => ::std::option::Option::Some(MessageType::MessageType_BenchmarkListNames),
             "MessageType_BenchmarkNames" => ::std::option::Option::Some(MessageType::MessageType_BenchmarkNames),
@@ -1653,10 +1669,14 @@ impl ::protobuf::Enum for MessageType {
         MessageType::MessageType_WardFlushQueueAck,
         MessageType::MessageType_WardChainRequest,
         MessageType::MessageType_WardChainLinkAck,
+        MessageType::MessageType_WardRejoin,
+        MessageType::MessageType_WardRejoinAck,
         MessageType::MessageType_WardSetPointer,
         MessageType::MessageType_WardCatchUp,
         MessageType::MessageType_WardCatchUpAck,
         MessageType::MessageType_WardSetPersistWithoutWm,
+        MessageType::MessageType_WardRollForward,
+        MessageType::MessageType_WardRollForwardAck,
         MessageType::MessageType_DisplayAddress,
         MessageType::MessageType_BenchmarkListNames,
         MessageType::MessageType_BenchmarkNames,
@@ -1989,27 +2009,31 @@ impl ::protobuf::EnumFull for MessageType {
             MessageType::MessageType_WardFlushQueueAck => 301,
             MessageType::MessageType_WardChainRequest => 302,
             MessageType::MessageType_WardChainLinkAck => 303,
-            MessageType::MessageType_WardSetPointer => 304,
-            MessageType::MessageType_WardCatchUp => 305,
-            MessageType::MessageType_WardCatchUpAck => 306,
-            MessageType::MessageType_WardSetPersistWithoutWm => 307,
-            MessageType::MessageType_DisplayAddress => 308,
-            MessageType::MessageType_BenchmarkListNames => 309,
-            MessageType::MessageType_BenchmarkNames => 310,
-            MessageType::MessageType_BenchmarkRun => 311,
-            MessageType::MessageType_BenchmarkResult => 312,
-            MessageType::MessageType_TelemetryGet => 313,
-            MessageType::MessageType_Telemetry => 314,
-            MessageType::MessageType_ExtAppLoad => 315,
-            MessageType::MessageType_ExtAppLoaded => 316,
-            MessageType::MessageType_ExtAppHeaderRequest => 317,
-            MessageType::MessageType_ExtAppHeaderAck => 318,
-            MessageType::MessageType_ExtAppRootPacketRequest => 319,
-            MessageType::MessageType_ExtAppRootPacketAck => 320,
-            MessageType::MessageType_ExtAppDataChunkRequest => 321,
-            MessageType::MessageType_ExtAppDataChunkAck => 322,
-            MessageType::MessageType_ExtAppMessage => 323,
-            MessageType::MessageType_ExtAppResponse => 324,
+            MessageType::MessageType_WardRejoin => 304,
+            MessageType::MessageType_WardRejoinAck => 305,
+            MessageType::MessageType_WardSetPointer => 306,
+            MessageType::MessageType_WardCatchUp => 307,
+            MessageType::MessageType_WardCatchUpAck => 308,
+            MessageType::MessageType_WardSetPersistWithoutWm => 309,
+            MessageType::MessageType_WardRollForward => 310,
+            MessageType::MessageType_WardRollForwardAck => 311,
+            MessageType::MessageType_DisplayAddress => 312,
+            MessageType::MessageType_BenchmarkListNames => 313,
+            MessageType::MessageType_BenchmarkNames => 314,
+            MessageType::MessageType_BenchmarkRun => 315,
+            MessageType::MessageType_BenchmarkResult => 316,
+            MessageType::MessageType_TelemetryGet => 317,
+            MessageType::MessageType_Telemetry => 318,
+            MessageType::MessageType_ExtAppLoad => 319,
+            MessageType::MessageType_ExtAppLoaded => 320,
+            MessageType::MessageType_ExtAppHeaderRequest => 321,
+            MessageType::MessageType_ExtAppHeaderAck => 322,
+            MessageType::MessageType_ExtAppRootPacketRequest => 323,
+            MessageType::MessageType_ExtAppRootPacketAck => 324,
+            MessageType::MessageType_ExtAppDataChunkRequest => 325,
+            MessageType::MessageType_ExtAppDataChunkAck => 326,
+            MessageType::MessageType_ExtAppMessage => 327,
+            MessageType::MessageType_ExtAppResponse => 328,
         };
         Self::enum_descriptor().value_by_index(index)
     }
@@ -2028,7 +2052,7 @@ impl MessageType {
 }
 
 static file_descriptor_proto_data: &'static [u8] = b"\
-    \n\x0emessages.proto\x12\x12hw.trezor.messages\x1a\roptions.proto*\x83s\
+    \n\x0emessages.proto\x12\x12hw.trezor.messages\x1a\roptions.proto*\x9ft\
     \n\x0bMessageType\x12(\n\x16MessageType_Initialize\x10\0\x1a\x0c\xb0\xb5\
     \x18\x01\x80\xa6\x1d\x01\x90\xb5\x18\x01\x12\x1e\n\x10MessageType_Ping\
     \x10\x01\x1a\x08\x80\xa6\x1d\x01\x90\xb5\x18\x01\x12%\n\x13MessageType_S\
@@ -2378,40 +2402,45 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     \x18\x01\x12(\n\x1dMessageType_WardFlushQueueAck\x10\x99\x12\x1a\x04\x98\
     \xb5\x18\x01\x12'\n\x1cMessageType_WardChainRequest\x10\xa9\x12\x1a\x04\
     \x98\xb5\x18\x01\x12'\n\x1cMessageType_WardChainLinkAck\x10\xaa\x12\x1a\
-    \x04\x90\xb5\x18\x01\x12%\n\x1aMessageType_WardSetPointer\x10\xad\x12\
+    \x04\x90\xb5\x18\x01\x12!\n\x16MessageType_WardRejoin\x10\xab\x12\x1a\
+    \x04\x90\xb5\x18\x01\x12$\n\x19MessageType_WardRejoinAck\x10\xac\x12\x1a\
+    \x04\x98\xb5\x18\x01\x12%\n\x1aMessageType_WardSetPointer\x10\xad\x12\
     \x1a\x04\x90\xb5\x18\x01\x12\"\n\x17MessageType_WardCatchUp\x10\xae\x12\
     \x1a\x04\x90\xb5\x18\x01\x12%\n\x1aMessageType_WardCatchUpAck\x10\xaf\
     \x12\x1a\x04\x98\xb5\x18\x01\x12.\n#MessageType_WardSetPersistWithoutWm\
-    \x10\xb0\x12\x1a\x04\x90\xb5\x18\x01\x12%\n\x1aMessageType_DisplayAddres\
-    s\x10\x92\x12\x1a\x04\x90\xb5\x18\x01\x12)\n\x1eMessageType_BenchmarkLis\
-    tNames\x10\x8cG\x1a\x04\x80\xa6\x1d\x01\x12%\n\x1aMessageType_BenchmarkN\
-    ames\x10\x8dG\x1a\x04\x80\xa6\x1d\x01\x12#\n\x18MessageType_BenchmarkRun\
-    \x10\x8eG\x1a\x04\x80\xa6\x1d\x01\x12&\n\x1bMessageType_BenchmarkResult\
-    \x10\x8fG\x1a\x04\x80\xa6\x1d\x01\x12'\n\x18MessageType_TelemetryGet\x10\
-    \xcc\x08\x1a\x08\x80\xa6\x1d\x01\x90\xb5\x18\x01\x12$\n\x15MessageType_T\
-    elemetry\x10\xcd\x08\x1a\x08\x80\xa6\x1d\x01\x98\xb5\x18\x01\x12!\n\x16M\
-    essageType_ExtAppLoad\x10\xf0G\x1a\x04\x90\xb5\x18\x01\x12#\n\x18Message\
-    Type_ExtAppLoaded\x10\xf1G\x1a\x04\x98\xb5\x18\x01\x12*\n\x1fMessageType\
-    _ExtAppHeaderRequest\x10\xf2G\x1a\x04\x98\xb5\x18\x01\x12&\n\x1bMessageT\
-    ype_ExtAppHeaderAck\x10\xf3G\x1a\x04\x90\xb5\x18\x01\x12.\n#MessageType_\
-    ExtAppRootPacketRequest\x10\xf4G\x1a\x04\x98\xb5\x18\x01\x12*\n\x1fMessa\
-    geType_ExtAppRootPacketAck\x10\xf5G\x1a\x04\x90\xb5\x18\x01\x12-\n\"Mess\
-    ageType_ExtAppDataChunkRequest\x10\xf6G\x1a\x04\x98\xb5\x18\x01\x12)\n\
-    \x1eMessageType_ExtAppDataChunkAck\x10\xf7G\x1a\x04\x90\xb5\x18\x01\x12$\
-    \n\x19MessageType_ExtAppMessage\x10\xf8G\x1a\x04\x90\xb5\x18\x01\x12%\n\
-    \x1aMessageType_ExtAppResponse\x10\xf9G\x1a\x04\x98\xb5\x18\x01\x1a\x08\
-    \xc8\xf3\x18\x01\xd0\xf3\x18\x01\"\x04\x08Z\x10\\\"\x04\x08M\x10N\"\x04\
-    \x08G\x10J\"\x06\x08\xd9\x03\x10\xda\x03\"\x04\x08C\x10F\"\x04\x08K\x10L\
-    \"\x04\x08r\x10z\"\x05\x08{\x10\x95\x01\"\x06\x08\x96\x01\x10\x9b\x01\"\
-    \x06\x08\xdb\x01\x10\xdb\x01\"\x06\x08\xe0\x01\x10\xe0\x01\"\x06\x08\xe2\
-    \x01\x10\xe2\x01\"\x06\x08\xe3\x01\x10\xe3\x01\"\x06\x08\xe4\x01\x10\xe4\
-    \x01\"\x06\x08\xe5\x01\x10\xe5\x01\"\x06\x08\xe7\x01\x10\xe7\x01\"\x06\
-    \x08\xe8\x01\x10\xe8\x01\"\x06\x08\xe9\x01\x10\xe9\x01\"\x06\x08\xea\x01\
-    \x10\xea\x01\"\x06\x08\xec\x01\x10\xec\x01\"\x06\x08\xed\x01\x10\xed\x01\
-    \"\x06\x08\xac\x02\x10\xb0\x02\"\x06\x08\xb5\x02\x10\xb8\x02\"\x06\x08\
-    \xd8\x04\x10\xdd\x04\"\x06\x08\xbc\x05\x10\xc5\x05\"\x06\x08\xe9\x07\x10\
-    \xf7\x07\"\x06\x08\xfa\x07\x10\xcb\x08\"\x06\x08\x82\x12\x10\x82\x12B8\n\
-    #com.satoshilabs.trezor.lib.protobufB\rTrezorMessage\x80\xa6\x1d\x01\
+    \x10\xb0\x12\x1a\x04\x90\xb5\x18\x01\x12&\n\x1bMessageType_WardRollForwa\
+    rd\x10\xb1\x12\x1a\x04\x90\xb5\x18\x01\x12)\n\x1eMessageType_WardRollFor\
+    wardAck\x10\xb2\x12\x1a\x04\x98\xb5\x18\x01\x12%\n\x1aMessageType_Displa\
+    yAddress\x10\x92\x12\x1a\x04\x90\xb5\x18\x01\x12)\n\x1eMessageType_Bench\
+    markListNames\x10\x8cG\x1a\x04\x80\xa6\x1d\x01\x12%\n\x1aMessageType_Ben\
+    chmarkNames\x10\x8dG\x1a\x04\x80\xa6\x1d\x01\x12#\n\x18MessageType_Bench\
+    markRun\x10\x8eG\x1a\x04\x80\xa6\x1d\x01\x12&\n\x1bMessageType_Benchmark\
+    Result\x10\x8fG\x1a\x04\x80\xa6\x1d\x01\x12'\n\x18MessageType_TelemetryG\
+    et\x10\xcc\x08\x1a\x08\x80\xa6\x1d\x01\x90\xb5\x18\x01\x12$\n\x15Message\
+    Type_Telemetry\x10\xcd\x08\x1a\x08\x80\xa6\x1d\x01\x98\xb5\x18\x01\x12!\
+    \n\x16MessageType_ExtAppLoad\x10\xf0G\x1a\x04\x90\xb5\x18\x01\x12#\n\x18\
+    MessageType_ExtAppLoaded\x10\xf1G\x1a\x04\x98\xb5\x18\x01\x12*\n\x1fMess\
+    ageType_ExtAppHeaderRequest\x10\xf2G\x1a\x04\x98\xb5\x18\x01\x12&\n\x1bM\
+    essageType_ExtAppHeaderAck\x10\xf3G\x1a\x04\x90\xb5\x18\x01\x12.\n#Messa\
+    geType_ExtAppRootPacketRequest\x10\xf4G\x1a\x04\x98\xb5\x18\x01\x12*\n\
+    \x1fMessageType_ExtAppRootPacketAck\x10\xf5G\x1a\x04\x90\xb5\x18\x01\x12\
+    -\n\"MessageType_ExtAppDataChunkRequest\x10\xf6G\x1a\x04\x98\xb5\x18\x01\
+    \x12)\n\x1eMessageType_ExtAppDataChunkAck\x10\xf7G\x1a\x04\x90\xb5\x18\
+    \x01\x12$\n\x19MessageType_ExtAppMessage\x10\xf8G\x1a\x04\x90\xb5\x18\
+    \x01\x12%\n\x1aMessageType_ExtAppResponse\x10\xf9G\x1a\x04\x98\xb5\x18\
+    \x01\x1a\x08\xc8\xf3\x18\x01\xd0\xf3\x18\x01\"\x04\x08Z\x10\\\"\x04\x08M\
+    \x10N\"\x04\x08G\x10J\"\x06\x08\xd9\x03\x10\xda\x03\"\x04\x08C\x10F\"\
+    \x04\x08K\x10L\"\x04\x08r\x10z\"\x05\x08{\x10\x95\x01\"\x06\x08\x96\x01\
+    \x10\x9b\x01\"\x06\x08\xdb\x01\x10\xdb\x01\"\x06\x08\xe0\x01\x10\xe0\x01\
+    \"\x06\x08\xe2\x01\x10\xe2\x01\"\x06\x08\xe3\x01\x10\xe3\x01\"\x06\x08\
+    \xe4\x01\x10\xe4\x01\"\x06\x08\xe5\x01\x10\xe5\x01\"\x06\x08\xe7\x01\x10\
+    \xe7\x01\"\x06\x08\xe8\x01\x10\xe8\x01\"\x06\x08\xe9\x01\x10\xe9\x01\"\
+    \x06\x08\xea\x01\x10\xea\x01\"\x06\x08\xec\x01\x10\xec\x01\"\x06\x08\xed\
+    \x01\x10\xed\x01\"\x06\x08\xac\x02\x10\xb0\x02\"\x06\x08\xb5\x02\x10\xb8\
+    \x02\"\x06\x08\xd8\x04\x10\xdd\x04\"\x06\x08\xbc\x05\x10\xc5\x05\"\x06\
+    \x08\xe9\x07\x10\xf7\x07\"\x06\x08\xfa\x07\x10\xcb\x08\"\x06\x08\x82\x12\
+    \x10\x82\x12B8\n#com.satoshilabs.trezor.lib.protobufB\rTrezorMessage\x80\
+    \xa6\x1d\x01\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file

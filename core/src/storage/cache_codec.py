@@ -61,6 +61,7 @@ class SessionCache(DataCache):
                 77,  # APP_WARD_DEMOTION
                 77,  # APP_WARD_WM_HEAD
                 45,  # APP_WARD_PROVISIONAL
+                69,  # APP_WARD_ROLL_FORWARD
                 69,  # APP_WARD_RETRY
             )
         self.last_usage = 0

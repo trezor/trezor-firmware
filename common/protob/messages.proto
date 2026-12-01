@@ -446,10 +446,14 @@ enum MessageType {
     // established before it knows which link to ask for.
     MessageType_WardChainRequest = 2345 [(wire_out) = true];
     MessageType_WardChainLinkAck = 2346 [(wire_in) = true];
+    MessageType_WardRejoin = 2347 [(wire_in) = true];
+    MessageType_WardRejoinAck = 2348 [(wire_out) = true];
     MessageType_WardSetPointer = 2349 [(wire_in) = true];
     MessageType_WardCatchUp = 2350 [(wire_in) = true];
     MessageType_WardCatchUpAck = 2351 [(wire_out) = true];
     MessageType_WardSetPersistWithoutWm = 2352 [(wire_in) = true];
+    MessageType_WardRollForward = 2353 [(wire_in) = true];
+    MessageType_WardRollForwardAck = 2354 [(wire_out) = true];
 
     // Display address (an on-device consumer of WARD labels)
     MessageType_DisplayAddress = 2322 [(wire_in) = true];
