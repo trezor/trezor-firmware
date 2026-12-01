@@ -103,7 +103,8 @@ def mark_offline() -> None:
     """Drop the latch once the device signs a step the WM may accept.
 
     From that moment the device's head may be behind the WM's, and it learns otherwise only from
-    the attestation of its next sync; `adopt` sets the latch again.
+    the attestation of its next sync; `adopt` sets the latch again. A service build also drops it
+    before handing a mutation to its daemon.
     """
     _set(_cc.APP_WARD_ONLINE, bytes(1))
 
@@ -152,7 +153,8 @@ def clear_provisional() -> None:
 #
 # `(counter, root, session nonce, timestamp)`, overwritten by every verified attestation whether
 # or not it is then adopted. The write session is the device nonce from its authenticated sync.
-# The WM keeps the nonce of the wallet's latest sync and accepts only authorisations bound to it, so a new sync by any
+# A read-only service publication attestation preserves that nonce. The WM keeps the nonce of
+# the wallet's latest sync and accepts only authorisations bound to it, so a new sync by any
 # device of the wallet ends the session.
 #
 # Layout: flag(1B) || counter(4B BE) || root(32B, preimage form) || nonce(32B)

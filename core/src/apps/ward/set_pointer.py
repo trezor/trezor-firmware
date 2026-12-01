@@ -1,10 +1,10 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from trezor.messages import WardLeafAck, WardSetPointer
+    from trezor.messages import WardLeafAck, WardMutationApplied, WardSetPointer
 
 
-async def set_pointer(msg: WardSetPointer) -> WardLeafAck:
+async def set_pointer(msg: WardSetPointer) -> "WardLeafAck | WardMutationApplied":
     """WardSetPointer handler: confirm making an entry point at another, then build its leaf.
 
     The value is the target's leaf_identity, always in the caller's own app_id, so a read follows
