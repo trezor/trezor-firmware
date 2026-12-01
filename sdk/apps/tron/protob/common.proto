@@ -36,6 +36,7 @@ message Failure {
         InvalidProtocol = 17;
         reserved 18;
         InProgress = 19;
+        AppError = 20;
         FirmwareError = 99;
     }
 }

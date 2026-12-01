@@ -1,11 +1,11 @@
 use crate::{
     common::{COIN, SLIP44_ID, get_encoded_address, get_pubkey_hash},
     paths::{Bip32Path, PATTERNS_ADDRESS},
-    proto::tron::{Address, GetAddress},
+    proto::tron::{TronAddress, TronGetAddress},
 };
 use trezor_app_sdk::{Result, ResultExt, crypto, modui};
 
-pub(crate) fn get_address(msg: GetAddress) -> Result<Address> {
+pub(crate) fn get_address(msg: TronGetAddress) -> Result<TronAddress> {
     let dp: Bip32Path = Bip32Path::from_slice(&msg.address_n);
 
     let mut address_bytes = [0u8; 21];
@@ -24,7 +24,7 @@ pub(crate) fn get_address(msg: GetAddress) -> Result<Address> {
         modui::verify_address("address", &address, Some(&account_name), Some(&path)).c()?;
     }
 
-    let res = Address {
+    let res = TronAddress {
         address,
         mac: Some(mac.to_vec()),
     };

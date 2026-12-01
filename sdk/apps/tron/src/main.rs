@@ -33,7 +33,7 @@ mod strutil;
 use proto::common::{Failure, failure::FailureType};
 use proto::{
     messages::MessageType,
-    tron::{GetAddress, SignTx},
+    tron::{TronGetAddress, TronSignTx},
 };
 
 pub(crate) fn wire_request<Req, Resp>(req: &Req, id: MessageType) -> Result<Resp>
@@ -67,15 +67,15 @@ impl<T: Message> WireEncode<T> for ProstCodec {
 wire_handler!(
     handle_get_address,
     ProstCodec,
-    GetAddress,
-    MessageType::Address,
+    TronGetAddress,
+    MessageType::TronAddress,
     get_address::get_address
 );
 wire_handler!(
     handle_sign_tx,
     ProstCodec,
-    SignTx,
-    MessageType::Signature,
+    TronSignTx,
+    MessageType::TronSignature,
     sign_tx::sign_tx
 );
 
@@ -102,8 +102,8 @@ fn unexpected_message() -> Result<()> {
 /// Returns: serialized protobuf response
 pub fn handle_wire_message(id: i32, data: &[u8]) -> Result<()> {
     match id.try_into() {
-        Ok(MessageType::GetAddress) => handle_get_address(data),
-        Ok(MessageType::SignTx) => handle_sign_tx(data),
+        Ok(MessageType::TronGetAddress) => handle_get_address(data),
+        Ok(MessageType::TronSignTx) => handle_sign_tx(data),
         _ => {
             error!("Unexpected message: {:?}", id);
             unexpected_message()
