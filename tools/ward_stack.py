@@ -45,6 +45,7 @@ the adapter does exactly that in its last steps.
 from __future__ import annotations
 
 import argparse
+import collections
 import fcntl
 import json
 import os
@@ -87,6 +88,8 @@ _BUILD = {
     "T3W1": "xtask build firmware --emulator -m T3W1 -p test-live --ward",
     "T3T1": "xtask build firmware --emulator -m T3T1 -p test-live --ward",
 }
+# The MVP: WARD with no WARD Manager at all (`--mvp`), whose catch-up moves the stored head.
+_BUILD_MVP = {model: f"{build} --ward-without-wm" for model, build in _BUILD.items()}
 
 
 def find_python() -> Path:
@@ -198,8 +201,11 @@ def command(config: dict[str, Any], role: str, config_path: Path) -> tuple[list[
             str(root / "token"),
             "--relay",
             f"ws://127.0.0.1:{config['relay_port']}",
-            "--wm",
-            f"http://127.0.0.1:{config['wm_port']}",
+            *(
+                ["--without-wm"]
+                if config.get("mvp")
+                else ["--wm", f"http://127.0.0.1:{config['wm_port']}"]
+            ),
             # wardd starts replicating once the QM holds storage for the owner, and after a quota
             # refusal re-sends the waiting records once it holds more
             "--quota-manager",
@@ -248,10 +254,15 @@ def copy_log(
     combined: Path | None = None,
     source: str = "component",
     keep: "re.Pattern[str] | None" = None,
+    tail: "collections.deque[str] | None" = None,
 ) -> None:
+    """Copy a component's output to its log (and the timeline); `keep` filters what is kept,
+    and `tail` holds its last lines unfiltered, for when it stops unexpectedly."""
     assert process.stdout is not None
     with path.open("a") as logfile:
         for line in process.stdout:
+            if tail is not None:
+                tail.append(line.rstrip("\n"))
             if keep is not None and not keep.search(line):
                 continue
             logfile.write(line)
@@ -307,9 +318,11 @@ def component(config_path: Path, role: str) -> int:
         second = "second" in _PREREQUISITES[role]
         if second:
             print("Idle until the adapter starts the second device (with the WM down).", flush=True)
+        # the MVP stack has no WM: nothing waits for one
+        needed = [p for p in _PREREQUISITES[role] if not (config.get("mvp") and p == "wm")]
         wait_for(
             config,
-            lambda: all((root / f"{name}.ready").exists() for name in _PREREQUISITES[role]),
+            lambda: all((root / f"{name}.ready").exists() for name in needed),
             timeout=0 if second else None,
         )
         args, directory = command(config, role, config_path)
@@ -324,6 +337,7 @@ def component(config_path: Path, role: str) -> int:
                 text=True,
                 start_new_session=True,
             )
+            tail: collections.deque[str] = collections.deque(maxlen=40)
             output = threading.Thread(
                 target=copy_log,
                 args=(
@@ -335,6 +349,7 @@ def component(config_path: Path, role: str) -> int:
                     None
                     if role not in ("emulator", "emulator2") or config.get("emulator_full_log")
                     else _EMULATOR_KEEP,
+                    tail,
                 ),
                 daemon=True,
             )
@@ -376,7 +391,12 @@ def component(config_path: Path, role: str) -> int:
             result = process.wait()
             output.join(timeout=2)
             if role != "adapter":
-                raise RuntimeError(f"{role} stopped unexpectedly (status {result})")
+                # a filtered log drops the reason: say what it printed last, unfiltered
+                last = "\n".join(tail)
+                raise RuntimeError(
+                    f"{role} stopped unexpectedly (status {result})"
+                    + (f"; its last output:\n{last}" if last else "")
+                )
             (root / "adapter.done").write_text(str(result))
             if config.get("step_logs"):
                 write_step_logs(root)
@@ -551,6 +571,19 @@ def main() -> int:
         help="Log every relay sync exchange and SQL statement (very verbose)",
     )
     parser.add_argument(
+        "--target",
+        type=int,
+        default=0,
+        metavar="N",
+        help="Test only step N, on this fresh stack, after a short setup: what its section stands on",
+    )
+    parser.add_argument(
+        "--mvp",
+        action="store_true",
+        help="The MVP: no WARD Manager, the wardds `--without-wm`, an emulator built"
+        " `--ward-without-wm`; the adapter runs its MVP session",
+    )
+    parser.add_argument(
         "--once", action="store_true", help="Stop all components after one passing session"
     )
     display = parser.add_mutually_exclusive_group()
@@ -642,6 +675,8 @@ def main() -> int:
         "TREZOR_FIRMWARE": str(FIRMWARE),
         "PYTHONPATH": str(FIRMWARE / "python/src"),
         "WARD_CONFIRM_DELAY": str(args.confirm_delay),
+        "WARD_STACK_TARGET": str(args.target or ""),
+        "WARD_STACK_MVP": "1" if args.mvp else "",
         "WARD_RELAY_PORT": str(args.relay_port),
         "WARD_RELAY_URL": f"ws://127.0.0.1:{args.relay_port}",
         "WARD_QM_PORT": str(args.qm_port),
@@ -696,6 +731,8 @@ def main() -> int:
     processes = []
     try:
         for role, title in ROLES.items():
+            if args.mvp and role == "wm":
+                continue  # the MVP has no WARD Manager
             runtime = shlex.join(
                 [str(python), str(SCRIPT), "--component", role, "--config", str(config_path)]
             )

@@ -1,10 +1,10 @@
 name: WARD stack
 
 # The whole WARD stack -- Suite's wardd, WARD Manager and Evolu relay, two emulators and the
-# adapter -- through one session, then offline conflicts and a WARD Manager restore. The job runs
-# the same command a developer does (`tools/ward_stack_test.py`, or `make -C core
-# test_ward_stack`): the toolchain, the Suite commit and the build all come from this repository,
-# and everything the run produced is uploaded as an artifact.
+# adapter -- one test per step: each step is checked on a fresh stack, after the steps before it
+# ran as its setup. The job runs the same command a developer does (`tools/ward_stack_test.py`,
+# or `make -C core test_ward_stack`): the toolchain, the Suite commit and the build all come from
+# this repository, and everything the run produced is uploaded as an artifact.
 
 on:
   pull_request:
@@ -40,7 +40,7 @@ jobs:
   stack:
     name: WARD stack (${{ matrix.model }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -48,6 +48,8 @@ jobs:
         model: [T3W1, T3T1]
     env:
       SUITE_REF: ${{ inputs.suite-ref }}
+      # tests at once, each on its own stack: two emulators at most, on a 4-core runner
+      WARD_STACK_JOBS: 3
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # actions/checkout@v6.0.2
         with:
