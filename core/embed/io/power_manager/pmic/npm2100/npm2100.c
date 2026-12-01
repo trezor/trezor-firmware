@@ -563,6 +563,25 @@ static void _npm2100_i2c_submit(npm2100_driver_t* drv, const i2c_op_t* ops,
   }
 }
 
+/**
+ * @brief Returns the ADC channel following `channel` in the measurement
+ * @param channel The current ADC channel
+ * @return The next ADC channel in the sequence
+ */
+static npm2100_adc_channel_id_t npm2100_next_adc_channel(
+    npm2100_adc_channel_id_t channel) {
+  switch (channel) {
+    case NPM2100_ADC_CHANNEL_VBAT:
+      return NPM2100_ADC_CHANNEL_VSYS;
+    case NPM2100_ADC_CHANNEL_VSYS:
+      return NPM2100_ADC_CHANNEL_DIETEMP;
+    case NPM2100_NO_CHANNEL_SELECTED:
+    case NPM2100_ADC_CHANNEL_DIETEMP:
+    default:
+      return NPM2100_ADC_CHANNEL_VBAT;
+  }
+}
+
 // npm2100 driver timer callback invoked when `drv->timer` expires.
 //
 // This function is called in the irq context.
@@ -626,6 +645,8 @@ static void npm2100_i2c_callback(void* context, i2c_packet_t* packet) {
 
     case NPM2100_STATE_ADC_TRIGGER:
       drv->adc_trigger_requested = false;
+      // Advance to the triggered channel only after a successful trigger
+      drv->adc_channel_id = npm2100_next_adc_channel(drv->adc_channel_id);
 
       systimer_set(drv->timer, NPM2100_ADC_READOUT_DELAY);
       drv->state = NPM2100_STATE_ADC_WAIT;
@@ -703,20 +724,18 @@ static void npm2100_fsm_continue(npm2100_driver_t* drv) {
 
     drv->state = NPM2100_STATE_ADC_READOUT;
   } else if (drv->adc_trigger_requested) {
-    // Trigger ADC VBAT conversion
-    switch (drv->adc_channel_id) {
-      case NPM2100_NO_CHANNEL_SELECTED:
-      case NPM2100_ADC_CHANNEL_DIETEMP:
+    // Trigger conversion of the next ADC channel. `drv->adc_channel_id`
+    // is advanced in the I2C callback only if the trigger succeeds, so a
+    // failed trigger is retried on the same channel.
+    switch (npm2100_next_adc_channel(drv->adc_channel_id)) {
+      case NPM2100_ADC_CHANNEL_VBAT:
       default:
-        drv->adc_channel_id = NPM2100_ADC_CHANNEL_VBAT;
         npm2100_i2c_submit(drv, npm2100_ops_vbat_adc_trigger);
         break;
-      case NPM2100_ADC_CHANNEL_VBAT:
-        drv->adc_channel_id = NPM2100_ADC_CHANNEL_VSYS;
+      case NPM2100_ADC_CHANNEL_VSYS:
         npm2100_i2c_submit(drv, npm2100_ops_vsys_adc_trigger);
         break;
-      case NPM2100_ADC_CHANNEL_VSYS:
-        drv->adc_channel_id = NPM2100_ADC_CHANNEL_DIETEMP;
+      case NPM2100_ADC_CHANNEL_DIETEMP:
         npm2100_i2c_submit(drv, npm2100_ops_temp_adc_trigger);
         break;
     }
