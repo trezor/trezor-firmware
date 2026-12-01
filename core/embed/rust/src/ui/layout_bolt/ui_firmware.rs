@@ -2,12 +2,14 @@ use core::cmp::Ordering;
 
 #[cfg(feature = "universal_fw")]
 use super::component::FidoConfirm;
+#[cfg(feature = "backlight")]
+use super::component::SetBrightnessDialog;
 use super::component::{
     check_homescreen_format, AddressDetails, Bip39Input, Button, ButtonMsg, ButtonPage,
     ButtonStyleSheet, CancelConfirmMsg, CancelInfoConfirmMsg, CoinJoinProgress, Dialog, Frame,
     FrameMsg, Homescreen, IconDialog, Lockscreen, MnemonicKeyboard, NumberInputDialog,
     NumberInputDialogMsg, PassphraseKeyboard, PinKeyboard, Progress, SelectMenu, SelectWordCount,
-    SelectWordCountLayout, SetBrightnessDialog, ShareWords, SimplePage, Slip39Input,
+    SelectWordCountLayout, ShareWords, SimplePage, Slip39Input,
 };
 use super::{fonts, theme, UIBolt};
 use crate::io::BinaryData;
@@ -16,6 +18,7 @@ use crate::micropython::gc::Gc;
 use crate::micropython::iter::IterBuf;
 use crate::micropython::list::List;
 use crate::micropython::{util, Error, Obj};
+#[cfg(feature = "backlight")]
 use crate::storage;
 use crate::strutil::TString;
 use crate::translations::TR;
@@ -763,6 +766,7 @@ impl FirmwareUI for UIBolt {
         Ok(layout)
     }
 
+    #[cfg(feature = "backlight")]
     fn set_brightness(current_brightness: Option<u8>) -> Result<impl LayoutMaybeTrace, Error> {
         let current = match current_brightness {
             Some(value) => {
@@ -780,6 +784,11 @@ impl FirmwareUI for UIBolt {
         ));
 
         Ok(layout)
+    }
+
+    #[cfg(not(feature = "backlight"))]
+    fn set_brightness(_current_brightness: Option<u8>) -> Result<impl LayoutMaybeTrace, Error> {
+        Err::<RootComponent<Empty, ModelUI>, Error>(Error::NotImplementedError)
     }
 
     fn show_address_details(

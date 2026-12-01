@@ -1,12 +1,14 @@
 use core::convert::TryInto;
 
+#[cfg(feature = "backlight")]
+use super::component::SetBrightnessDialog;
 use super::component::{
     AddressDetails, BackConfirmMsg, ButtonPage, CancelConfirmMsg, CancelInfoConfirmMsg,
     CoinJoinProgress, Dialog, DialogMsg, FidoConfirm, FidoMsg, Frame, FrameMsg, Homescreen,
     HomescreenMsg, IconDialog, Lockscreen, MnemonicInput, MnemonicKeyboard, MnemonicKeyboardMsg,
     NumberInputDialog, NumberInputDialogMsg, PassphraseKeyboard, PassphraseKeyboardMsg,
     PinKeyboard, PinKeyboardMsg, Progress, SelectMenu, SelectMenuMsg, SelectWordCountMsg,
-    SelectWordMsg, SetBrightnessDialog, SimplePage,
+    SelectWordMsg, SimplePage,
 };
 use crate::micropython::{Error, Obj};
 use crate::strutil::TString;
@@ -223,6 +225,7 @@ where
     }
 }
 
+#[cfg(feature = "backlight")]
 impl ComponentMsgObj for SetBrightnessDialog {
     fn msg_try_into_obj(&self, msg: Self::Msg) -> Result<Obj, Error> {
         match msg {
