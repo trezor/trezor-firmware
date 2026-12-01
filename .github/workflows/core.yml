@@ -739,7 +739,8 @@ jobs:
   core_monero_test:
     name: Monero test (${{ matrix.model }}, ${{ matrix.asan }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # includes building trezor_tests from source
+    timeout-minutes: 30
     needs:
       - param
       - core_emu
@@ -764,7 +765,9 @@ jobs:
       - uses: $/.github/actions/environment
         with:
           nix-dev-shell: everything
-      - run: $UV_RUN make -C core test_emu_monero
+      - name: Build trezor_tests
+        run: nix build --print-build-logs --no-link .#monero-trezor-tests
+      - run: nix develop .#everything --command uv run make -C core test_emu_monero
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         with:
           name: core-test-monero-${{ matrix.model }}-${{ matrix.asan }}

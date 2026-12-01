@@ -18,8 +18,7 @@ Makefiles if in doubt; this file only captures what is non-obvious.
   source .venv/bin/activate
   ```
   For a one-off command without an interactive shell: `nix-shell --run "uv run <command>"` (this is what CI does).
-- Extra deps: `nix-shell --arg fullDeps true` (upgrade/monero tests: bitcoind, old emulators),
-  `--arg devTools true` (OpenOCD, gdb, arm-gcc), `--arg pythonTest true` (Python interpreters for `tox`).
+- Extra deps: `nix-shell --arg fullDeps true` (monero tests).
 
 ## Builds (core)
 
@@ -95,8 +94,8 @@ Makefiles if in doubt; this file only captures what is non-obvious.
     `diff/`); `./tests/show_results.py` opens the report.
 - Click tests: `make -C core test_emu_click[_ui]`. Persistence tests (spawn their own emulators):
   `make -C core test_emu_persistence[_ui]`. Prodtest: `make -C core build_prodtest_emu test_emu_prodtest`.
-- Upgrade tests: `nix-shell --arg fullDeps true`, `tests/download_emulators.sh <model>`, then
-  `make -C core test_emu_upgrade` (limit with `TREZOR_UPGRADE_TEST=T2T1,T3W1`).
+- Upgrade tests: `tests/download_emulators.sh <model>`, then `make -C core test_emu_upgrade`
+  (limit with `TREZOR_UPGRADE_TEST=T2T1,T3W1`).
 - Python client: `make -C python test` (quick, current interpreter); full matrix as CI:
   `nix-shell --arg pythonTest true --run "unset LD_LIBRARY_PATH && cd python && uv run tox"`.
 - Rust: `make -C core test_rust` (embedded crates), `make -C core clippy`, `make -C rust check` (standalone crates).

@@ -3,7 +3,7 @@
 1. As always, use `nix-shell` + `uv` environment:
 
 ```sh
-nix-shell --arg fullDeps true
+nix-shell
 uv sync
 source .venv/bin/activate
 ```
@@ -46,5 +46,5 @@ For local core builds, the suite detects the model from the build tree; if it ca
 
 ## Troubleshooting
 
-- Emulators from before 2026/05 are built using SDL2 library, and the library is required to for the emulators to run. This library is provided in nix-shell only with `--arg fullDeps true`.
+- Emulators from before 2026/05 are built using SDL2 library, and the library is required to for the emulators to run. This library is provided in nix-shell.
 - On some systems, it is necessary to set env variable `SDL_VIDEODRIVER=x11` for the old emulators to run.
