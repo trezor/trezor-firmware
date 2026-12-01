@@ -24,6 +24,7 @@ import typing as t
 from typing import TYPE_CHECKING, Callable, Optional
 
 from . import messages
+from .ward_trie import OP_COMMIT, OP_REVERT, Link
 
 if TYPE_CHECKING:
     from . import protobuf
@@ -35,6 +36,10 @@ if TYPE_CHECKING:
 LinkSource = Callable[[int, Optional[bytes], int], list]
 
 
+# Links with WM attestations are ~250 bytes each; 16 keep a page well inside the 8704-byte buffer.
+_ACCEPTANCE_PAGE = 16
+
+
 def _chain_walk(
     session: "Session",
     msg: "protobuf.MessageType",
@@ -42,12 +47,16 @@ def _chain_walk(
     max_links_per_ack: int,
     expected: type,
     what: str,
+    acceptance_source: "AcceptanceSource | None" = None,
 ) -> t.Any:
     """Send `msg`, answer the device's `WardChainRequest`s from `link_source`, and return the
-    final response, which must be an `expected`."""
+    final response, which must be an `expected`. A request with `with_acceptance` gets each
+    link's archived WM attestation from `acceptance_source`, in smaller pages."""
     res = session.call(msg)
     while isinstance(res, messages.WardChainRequest):
-        links = link_source(res.to_counter, res.to_root, max_links_per_ack)
+        receipts = bool(res.with_acceptance) and acceptance_source is not None
+        limit = min(max_links_per_ack, _ACCEPTANCE_PAGE) if receipts else max_links_per_ack
+        links = link_source(res.to_counter, res.to_root, limit)
         res = session.call(
             messages.WardChainLinkAck(
                 links=[
@@ -57,7 +66,13 @@ def _chain_walk(
                         to_counter=tc,
                         to_root=tr,
                         auth_commit=ac,
+                        acceptance=(
+                            acceptance_source(fc, fr, tc, tr)
+                            if receipts and acceptance_source is not None
+                            else None
+                        ),
                     )
+                    # the operation is host-side bookkeeping, never on the wire
                     for (fc, fr, tc, tr, ac) in (lnk[:5] for lnk in links)
                 ]
             )

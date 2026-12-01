@@ -8,7 +8,148 @@ option java_package = "com.satoshilabs.trezor.lib.protobuf";
 import "messages-ward.proto";
 
 /*
- * WARD over the ordinary connection: the device pulls entries from the host it is talking to.
+ * WARD OVER THE ORDINARY CONNECTION.
+ *
+ * These messages exist only in a firmware that serves WARD over the same channel the WARD app is
+ * already talking on -- so on this build the app owns the replica as well as invoking the
+ * operations. They are the ones a WARD service channel replaces rather than reuses:
+ *
+ *   the device-initiated pull (WardEntryRequest) and the leaf-bearing acks a mutation returns,
+ *   which a service build answers with its own request/response pair instead;
+ *
+ *   the three-message sync round and the two head-recovery requests, which a service build folds
+ *   into device-initiated RPCs -- so a host cannot move the trusted head on a build where the
+ *   service owns the replica.
+ *
+ * Shared types live in `messages-ward.proto`.
+ */
+
+/**
+ * Request: adopt the attested head by proving the device's OWN head is an ANCESTOR of it.
+ *
+ * Runs after WardIngestAttestation, in place of WardReconcile, and it is the one connect
+ * flow the DEVICE drives: it anchors at the attested head and then pulls predecessors with
+ * WardChainRequest until it arrives at the head it already holds.
+ *
+ * WHY BACKWARD, AND NOT FORWARD FROM THE DEVICE'S HEAD. Folding forward, the endpoint is
+ * wherever the host walks the device, and only a terminal check catches a wrong one -- so an
+ * intermediate reached along the way is proved by DESCENT alone, and descent cannot tell one
+ * branch from another. Every device hands out an `auth_commit` on WardLeafAck before knowing
+ * whether the write landed (see WardLeafAck), so a merely retentive host holds genuine links
+ * for transitions the WM never accepted, and a forward fold will walk onto one.
+ *
+ * Anchoring at the attested head inverts that. Every state the walk reaches is an ANCESTOR of
+ * a head the WM vouched for, so it cannot be on a fork BY CONSTRUCTION rather than by a rule:
+ * each request names the `to` end it wants, and a link that ends anywhere else is refused
+ * before its MAC is even checked.
+ *
+ * It also removes the ceiling that made staged batching necessary. Links no longer travel as
+ * one unchunked repeated field, so the 8704-byte buffer bounds a single WardChainLinkAck
+ * rather than the catch-up distance, and a device arbitrarily far behind catches up in one
+ * workflow with nothing persisted until it completes.
+ *
+ * Descent is not currency: the WM attestation supplies that. See the anchor fields below.
+ * @start
+ * @next WardChainRequest
+ * @next WardVerifyChainAck
+ * @next Failure
+ */
+message WardVerifyChain {
+    reserved 1;  // was `repeated WardChainLink links`; the device pulls them one ack at a time
+
+    // 2-8 were the ARCHIVED ANCHOR: nonce, timestamp, wm_signature, head_root, anchor_counter,
+    // anchor_from_counter, anchor_from_root. A walk could anchor on an attestation the host had
+    // KEPT from when an earlier head was current, adopting without claiming currency.
+    //
+    // REMOVED, because it raised the persisted counter with no freshness and no consent. After a
+    // user-confirmed demotion lowered the head from 57 to 10, a host still holding the
+    // archived attestation for 57 and the links up to it walked the device straight back -- the
+    // device persists the counter before it decides about latching, so the recovery was undone
+    // silently and the wallet stranded again. It also no longer bought anything: it existed for
+    // staged catch-up, from when links travelled as one repeated field and the buffer bounded the
+    // catch-up DISTANCE, and the backward pull removed that ceiling. Nothing tested it.
+    //
+    // The archived attestation still exists where it answers its own question -- WardRollback,
+    // where the counter moves FORWARD and the user holds to confirm.
+    reserved 2, 3, 4, 5, 6, 7, 8;
+
+    // NO FIELDS AT ALL. The anchor is this round's attestation, which the device already holds:
+    // the WM names both ends of the step in the clear, so there is nothing for a host to supply
+    // and nothing for it to choose. Run WardIngestAttestation first.
+}
+
+/**
+ * Response: the device asks for the link that ENDS at a state it has already established.
+ *
+ * Sent repeatedly during WardVerifyChain, walking backwards, until the device reaches its own
+ * head. The pair it names is not a hint the host may improve on: a returned link whose `to` end
+ * differs is refused, which is what keeps an orphaned branch out of the walk.
+ * @next WardChainLinkAck
+ */
+message WardChainRequest {
+    optional uint32 to_counter = 1;
+    optional bytes  to_root    = 2;  // absent means the empty tree
+    reserved 3;  // was `to_head_nonce`
+    // WardRollback: attach each link's archived WM attestation (WardChainLink.acceptance).
+    optional bool   with_acceptance = 4;
+}
+
+/**
+ * Request: the predecessors the device asked for, NEWEST FIRST.
+ *
+ * More than one may be sent -- each link's `to` end must match the `from` end of the one before
+ * it, so a full ack is a contiguous run walking backwards from the requested state. Sending as
+ * many as fit is the fast path; sending one is always correct. An empty ack ends the walk with a
+ * failure, which is the honest answer when the host does not hold the range.
+ * @next WardChainRequest
+ * @next WardVerifyChainAck
+ * @next Failure
+ */
+message WardChainLinkAck {
+    repeated WardChainLink links = 1;
+}
+
+/**
+ * Response: the head the device adopted.
+ * @end
+ */
+message WardVerifyChainAck {
+    optional uint32 counter  = 1;
+    optional bytes  new_root = 2;  // absent if the adopted tree is empty
+
+    // How many of the transitions crossed were DEMOTIONS -- steps carrying an older root, issued
+    // by another device's rollback. The device already warns on screen; this is the same fact for
+    // a host that wants to say it in its own UI, and for a build with no screen at all.
+    //
+    // A COUNT IS THE WHOLE ANSWER, not a first approximation of one. Naming which entries were
+    // discarded would need the counter the restored root originally belonged to, and that is not
+    // on WardChainLink -- putting it there means binding it into auth_commit's preimage, since
+    // anything outside the MAC is forgeable. Decided as not worth it: what a user or a host has
+    // to act on is that the wallet went backwards and by how many steps, which this carries.
+    optional uint32 reverts_crossed = 3;
+}
+
+/**
+ * The SYNC ROUND: how a device learns which tree is current.
+ *
+ *   WardSync              device mints a nonce for this round
+ *   WardIngestAttestation host delivers the WM's signed (counter, root); device checks it
+ *   WardReconcile         host presents the link into that head; device folds it and adopts
+ *
+ * Three messages rather than one because the nonce must be minted BEFORE the host talks
+ * to the WM -- that is what stops a host stockpiling signed anchors and replaying an old
+ * one. The WM must sign a value it could not have known in advance.
+ *
+ * WHAT THE WM IS AND IS NOT TRUSTED FOR. It is the authority on FRESHNESS and ORDERING: which of
+ * this wallet's states is current. It is not an authority on state at all -- it signs roots in
+ * the clear, so nothing in its signature stops it naming a root this wallet never held. What
+ * stops that mattering is that every adoption also folds an `auth_commit`, which needs K_auth,
+ * which the WM does not have: WardReconcile folds the one link into the attested head,
+ * WardVerifyChain walks the whole way back to a state the device already holds. The counter
+ * floor bounds it further, refusing anything below what this device has accepted.
+ *
+ * It used to be bounded more tightly -- it attested a MAC it could not compute, so it could only
+ * ever replay real history. That key is gone; descent replaces it.
  */
 
 /**
@@ -21,9 +162,8 @@ message WardEntryRequest {
 }
 
 /**
- * Response: device -> host. The leaf a write built, for the host to store verbatim at `entry_key`,
- * and the transition it makes: the device has adopted the root and counter it produces, and
- * `auth_commit` authorises it (F4.1), so the host keeps it as the link into the new head.
+ * Response: device -> host. The leaf a write built, for the host to store verbatim at `entry_key`.
+ * The device has adopted the root and counter this write produces.
  * @end
  */
 message WardLeafAck {
@@ -33,10 +173,6 @@ message WardLeafAck {
     optional bytes sealed_content  = 12;  // empty = the entry was deleted
 
     optional uint32 counter = 4;          // the device's head counter after this write
-
-    reserved 5;
-
-    optional bytes auth_commit = 6;       // HMAC(K_auth, TAG_COMMIT, ward_id, from -> to)
 }
 
 /**
@@ -55,27 +191,6 @@ message WardLeafAck {
 message WardCatchUp {
     required uint32 to_counter = 1;
     optional bytes  to_root    = 2;  // absent = the empty tree
-}
-
-/**
- * Response: device -> host. The links ending at `(to_counter, to_root)`, newest first; answered by
- * WardChainLinkAck.
- * @next WardChainLinkAck
- */
-message WardChainRequest {
-    optional uint32 to_counter = 1;
-    optional bytes  to_root    = 2;
-}
-
-/**
- * Request: host -> device. Contiguous links ending at the requested state, newest first; none
- * when the host cannot continue the chain.
- * @next WardChainRequest
- * @next WardCatchUpAck
- * @next Failure
- */
-message WardChainLinkAck {
-    repeated WardChainLink links = 1;
 }
 
 /**

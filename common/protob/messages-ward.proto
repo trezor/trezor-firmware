@@ -8,18 +8,124 @@ option java_package = "com.satoshilabs.trezor.lib.protobuf";
 /**
  * WARD: SEALED LEAF, PULL-ONLY, KEYED PATH.
  *
- * The device stores no entries. When it needs one it PULLS it from the host mid-workflow: it emits
- * WardEntryRequest naming the entry by its keyed path (`entry_key`), and the host answers with
- * WardEntryAck -- the leaf's sealed content and the proof that ties it to the root the device
- * trusts. Nothing is opened before its proof verifies. A write returns the leaf the DEVICE built
- * (WardLeafAck); the host stores it verbatim and serves it back.
+ * The device stores no entries. When it needs one it PULLS it from the host
+ * mid-workflow: it emits WardEntryRequest naming what it wants, the host answers
+ * WardEntryAck, and the device displays the value.
+ *
+ * What it names is an opaque 32-byte keyed path (see WardEntryRequest), never the
+ * identifier. The host's store is therefore keyed by HMAC output, so persisted host
+ * state -- and any backup or sync derived from it -- contains no identifiers.
+ *
+ * The requests below still carry app_id and identifier, because the host has to say
+ * which entry it wants operated on and the device needs both to derive the path. So
+ * this does NOT hide from the host what the host itself just asked about; the win is
+ * over the host's STORAGE. Hiding the request too arrives when the caller is an
+ * on-device app rather than the host.
+ *
+ * Reads (WardGetEntry) and writes (WardSetEntry, WardDeleteEntry) both hang off that
+ * one pull. On a write the device pulls the CURRENT value first, so it can show the
+ * user what is about to be replaced or removed rather than only what is arriving.
+ *
+ * The stored unit is a two-part LEAF (sealed_identity + sealed_content), which the DEVICE
+ * builds and returns (WardLeafAck); the host stores it verbatim and applies the change
+ * to its own store. The device still keeps nothing of its own.
+ *
+ * Both leaf parts are SEALED under device-only keys, so the host cannot forge or read a leaf.
+ * The trie binds sealed_content to its path; entry_key binds the identity.
+ *
+ * It can still return an OLDER sealed leaf for a path, or claim it holds none at all.
+ * Neither is detectable without a proof against an attested root, so what reaches a
+ * screen is authentic but not proven current, and the screens say exactly that. The
+ * warning is narrower than it was before sealing, not gone.
+ *
+ * REQUEST fields are `optional` deliberately. A proto2 `required` field that a caller forgets
+ * to set is an encode-time failure in every binding, which has bitten this protocol before;
+ * the handler validates instead.
+ *
+ * The exception is `entry_key` on the acks, which is `required`. The argument above is about
+ * fields a HOST fills in; entry_key is filled in by the DEVICE, which derives it and always
+ * has it. It is also the only way a host can learn the path a leaf belongs at -- an ack
+ * without it is unusable, so a decode failure is the honest outcome rather than a record
+ * stored under nothing.
+ *
+ * THE OFFLINE QUEUE HAS ITS OWN REQUESTS. WardQueueSetEntry / WardQueueDeleteEntry /
+ * WardQueueGetEntry, each with its own ack. They are not modes of the messages above: a
+ * request whose meaning depends on whether the session happens to be synced is one a host
+ * cannot reason about, and it made "did my change apply?" a question about hidden state. The
+ * online requests now REFUSE when there is no synced session and say which message to use.
+ *
+ * THE QUEUE IS BACKUPABLE, and that is what its get/set pair is really for. A queued change lives
+ * in one device's flash and nowhere else, so WardQueueGetEntry exports it WITH A MAC over
+ * everything the device would need to write it back, and WardQueueSetEntry accepts it again only
+ * if that MAC verifies. The blob is plaintext -- a backup a host can hold and inspect -- so the
+ * MAC is what stands between "a change this wallet queued" and "bytes a host made up".
  */
 
 /*
- * SPLIT ACROSS FILES, because WARD's transport is chosen at BUILD TIME. This file holds the leaf
- * types and the requests the WARD app sends; `messages-ward-connect.proto` holds the messages that
- * exist when WARD is served over the ordinary connection.
+ * SPLIT ACROSS FILES, because WARD's transport is chosen at BUILD TIME: a firmware serves WARD
+ * either over the ordinary connection or over a channel of its own, never both. This file holds
+ * what both forms use -- the leaf types, the requests the WARD app sends, and the device's own
+ * offline queue. `messages-ward-connect.proto` holds the messages that exist only when WARD is
+ * served over the ordinary connection.
  */
+
+/**
+ * A leaf is TWO independently sealed parts (docs/ward/ward_leaf_encryption.md), each `bytes`:
+ *
+ *   sealed_content   = seal(K_data,  0x02, leaf_content)    -- in the trie
+ *   sealed_identity  = seal(K_ident, 0x04, leaf_identity)   -- stored BESIDE the leaf
+ *   seal(K, d, pt)   = 0x01 || nonce(12B) || tag(16B) || AES-256-GCM(K, nonce, aad=d, pt)
+ *
+ * The trie commits to sealed_content only: leaf = sha256(0x00 || entry_key ||
+ * sha256(0x03 || sealed_content)). The identity is not committed, because entry_key already
+ * authenticates it; a lookup never needs it.
+ *
+ * THE DEVICE PRODUCES THE LEAF and the host stores it verbatim -- it holds neither K_ident nor
+ * K_data, so it cannot produce a part at all.
+ *
+ * An EMPTY sealed_content means DELETED. An entry whose value is empty is a present, non-empty
+ * sealing of an empty value -- see WardEntryAck.
+ */
+
+/**
+ * THE OFFLINE QUEUE: three requests, three acks, no shared shapes.
+ *
+ * Everything below operates on the DEVICE'S OWN STORE and never on the trie. Nothing here
+ * derives a root, stamps a counter or produces a leaf -- it cannot, because with no synced host
+ * the device can neither pull the current value nor prove what state the tree is in. That is
+ * exactly why these are separate messages rather than modes of WardSetEntry / WardDeleteEntry /
+ * WardGetEntry: the answers have nothing in common with a leaf, and a host that could confuse
+ * the two would store an entry made of nothing.
+ *
+ * A queued write reaches the tree later, sealed and re-derived, through WardFlushQueue.
+ */
+
+/**
+ * One authorised step from one root to the next.
+ *
+ * `auth_commit` is a MAC under a seed-derived key, so only a device of this wallet could
+ * have produced it -- and only such a device can check it. The host holds these without
+ * being able to forge or read them.
+ *
+ * Absent roots mean the empty tree.
+ */
+message WardChainLink {
+    optional uint32 from_counter = 1;
+    optional bytes  from_root    = 2;
+    optional uint32 to_counter   = 3;
+    optional bytes  to_root      = 4;
+    optional bytes  auth_commit  = 5;
+    // Required for historical links used by WardRollback, when the request asks for it.
+    optional WardChainAcceptance acceptance = 6;
+}
+
+/** A stored WM attestation of the enclosing link's endpoints. */
+message WardChainAcceptance {
+    optional bytes  nonce           = 1;
+    reserved 2;  // was `from_head_nonce`
+    optional uint64 timestamp       = 3;
+    optional bytes  wm_signature    = 4;
+}
 
 /**
  * Request: show the WARD entry the HOST holds for (app_id, identifier).
@@ -74,17 +180,4 @@ message WardEntryAck {
     optional bytes witness_commit    = 6;  // the witness leaf's value_digest
 
     reserved 7, 8, 9, 10, 11;
-}
-
-/**
- * One transition of the wallet's history: `(from_counter, from_root) -> (to_counter, to_root)`
- * and its `auth_commit`, the HMAC under K_auth a device of the wallet made when it formed it.
- * A host holds them; only a device of the wallet can make or check one.
- */
-message WardChainLink {
-    optional uint32 from_counter = 1;
-    optional bytes  from_root    = 2;  // absent = the empty tree
-    optional uint32 to_counter   = 3;
-    optional bytes  to_root      = 4;  // absent = the empty tree
-    optional bytes  auth_commit  = 5;
 }

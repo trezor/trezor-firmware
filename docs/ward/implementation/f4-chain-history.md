@@ -76,12 +76,17 @@ drop any session-only head, close the round. A cut between settling and persisti
 
 ## F4.3 Add bounded history transfer and interruption handling
 
-Each request names the exact state the next record must end at; replies may carry several records,
-newest first, up to a fixed cap. The device keeps only the running state, revert count and crossed
-tags matching open claims, so memory is constant. Nothing persists until the walk completes; the
-round lives in the session, so a disconnect or power loss discards it, and a new sync replaces the
-round and nonce. An interrupted walk restarts, never resumes from a saved cursor. Reply deadlines
-bound a stalled host.
+Bound memory usage and host stalls across arbitrarily long chains:
+
+- **Chunked pull framing:** Each device request names the exact `cursor = (counter: u32be, root)`
+  the next record must end at; host replies may bundle multiple contiguous transitions ordered
+  newest-first up to a fixed record/byte cap.
+- **Constant O(1) RAM:** Retain only `cursor`, `revert_count: u32`, and a compact bitmask of open
+  local claim slots matched so far.
+- **Volatile round lifecycle & timeouts:** Keep walk state strictly in volatile session memory
+  bound to the active sync round. Disconnect, power loss, opening a new sync round, or exceeding
+  per-request monotonic elapsed-time deadlines discards the walk with nothing persisted. Interrupted
+  walks always restart cleanly from a new sync anchor, never from a saved cursor.
 
 ## F4.4 Offline and transport sync corner cases
 
