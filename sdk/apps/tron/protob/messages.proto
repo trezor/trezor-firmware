@@ -9,19 +9,19 @@ package hw.trezor.messages;
  * Mapping between Trezor wire identifier (uint) and a protobuf message
  */
 enum MessageType {
-    MessageType_GetAddress = 0;
-    MessageType_Address = 1;
-    MessageType_SignTx = 2;
-    MessageType_Signature = 3;
-    MessageType_ContractRequest = 4;
-    MessageType_TransferContract = 5;
-    MessageType_TriggerSmartContract = 6;
-    MessageType_FreezeBalanceV2Contract = 7;
-    MessageType_UnfreezeBalanceV2Contract = 8;
-    MessageType_WithdrawUnfreeze = 9;
-    MessageType_VoteWitnessContract = 10;
-    MessageType_WithdrawBalance = 11;
-    MessageType_DelegateResourceContract = 12;
-    MessageType_UnDelegateResourceContract = 13;
+    MessageType_TronGetAddress = 0;
+    MessageType_TronAddress = 1;
+    MessageType_TronSignTx = 2;
+    MessageType_TronSignature = 3;
+    MessageType_TronContractRequest = 4;
+    MessageType_TronTransferContract = 5;
+    MessageType_TronTriggerSmartContract = 6;
+    MessageType_TronFreezeBalanceV2Contract = 7;
+    MessageType_TronUnfreezeBalanceV2Contract = 8;
+    MessageType_TronWithdrawUnfreeze = 9;
+    MessageType_TronVoteWitnessContract = 10;
+    MessageType_TronWithdrawBalance = 11;
+    MessageType_TronDelegateResourceContract = 12;
+    MessageType_TronUnDelegateResourceContract = 13;
     MessageType_Failure = 14;
 }

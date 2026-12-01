@@ -12,15 +12,15 @@ if TYPE_CHECKING:
     from trezorlib.tools import Address
 
     TronMessageType = (
-        tron_messages.TransferContract
-        | tron_messages.TriggerSmartContract
-        | tron_messages.FreezeBalanceV2Contract
-        | tron_messages.UnfreezeBalanceV2Contract
-        | tron_messages.WithdrawUnfreeze
-        | tron_messages.WithdrawBalance
-        | tron_messages.VoteWitnessContract
-        | tron_messages.DelegateResourceContract
-        | tron_messages.UnDelegateResourceContract
+        tron_messages.TronTransferContract
+        | tron_messages.TronTriggerSmartContract
+        | tron_messages.TronFreezeBalanceV2Contract
+        | tron_messages.TronUnfreezeBalanceV2Contract
+        | tron_messages.TronWithdrawUnfreeze
+        | tron_messages.TronWithdrawBalance
+        | tron_messages.TronVoteWitnessContract
+        | tron_messages.TronDelegateResourceContract
+        | tron_messages.TronUnDelegateResourceContract
     )
 
 
@@ -93,9 +93,9 @@ DEFAULT_BIP32_PATH = "m/44h/195h/0h/0/0"
 
 def from_raw_data(
     raw_data: bytes,
-) -> tuple[tron_messages.SignTx, "TronMessageType"]:
-    raw_tx = load_message(io.BytesIO(raw_data), tron_messages.RawTransaction)
-    tx = tron_messages.SignTx(
+) -> tuple[tron_messages.TronSignTx, "TronMessageType"]:
+    raw_tx = load_message(io.BytesIO(raw_data), tron_messages.TronRawTransaction)
+    tx = tron_messages.TronSignTx(
         ref_block_bytes=raw_tx.ref_block_bytes,
         ref_block_hash=raw_tx.ref_block_hash,
         expiration=raw_tx.expiration,
@@ -110,77 +110,80 @@ def from_raw_data(
     contract_type = raw_tx.contract[0].type
     parameter_value = raw_tx.contract[0].parameter.value
 
-    if contract_type == tron_messages.RawContractType.TransferContract:
+    if contract_type == tron_messages.TronRawContractType.TransferContract:
         raw_contract = load_message(
             io.BytesIO(parameter_value),
-            tron_messages.TransferContract,
+            tron_messages.TronTransferContract,
         )
-        contract = tron_messages.TransferContract(
+        contract = tron_messages.TronTransferContract(
             to_address=raw_contract.to_address,
             owner_address=raw_contract.owner_address,
             amount=raw_contract.amount,
         )
-    elif contract_type == tron_messages.RawContractType.TriggerSmartContract:
+    elif contract_type == tron_messages.TronRawContractType.TriggerSmartContract:
         raw_contract = load_message(
             io.BytesIO(parameter_value),
-            tron_messages.TriggerSmartContract,
+            tron_messages.TronTriggerSmartContract,
         )
-        contract = tron_messages.TriggerSmartContract(
+        contract = tron_messages.TronTriggerSmartContract(
             owner_address=raw_contract.owner_address,
             contract_address=raw_contract.contract_address,
             data=raw_contract.data,
             call_value=raw_contract.call_value,
         )
-    elif contract_type == tron_messages.RawContractType.FreezeBalanceV2Contract:
+    elif contract_type == tron_messages.TronRawContractType.FreezeBalanceV2Contract:
         raw_contract = load_message(
             io.BytesIO(parameter_value),
-            tron_messages.FreezeBalanceV2Contract,
+            tron_messages.TronFreezeBalanceV2Contract,
         )
-        contract = tron_messages.FreezeBalanceV2Contract(
+        contract = tron_messages.TronFreezeBalanceV2Contract(
             owner_address=raw_contract.owner_address,
             balance=raw_contract.balance,
             resource=raw_contract.resource,
         )
-    elif contract_type == tron_messages.RawContractType.UnfreezeBalanceV2Contract:
+    elif contract_type == tron_messages.TronRawContractType.UnfreezeBalanceV2Contract:
         raw_contract = load_message(
             io.BytesIO(parameter_value),
-            tron_messages.UnfreezeBalanceV2Contract,
+            tron_messages.TronUnfreezeBalanceV2Contract,
         )
-        contract = tron_messages.UnfreezeBalanceV2Contract(
+        contract = tron_messages.TronUnfreezeBalanceV2Contract(
             owner_address=raw_contract.owner_address,
             balance=raw_contract.balance,
             resource=raw_contract.resource,
         )
-    elif contract_type == tron_messages.RawContractType.WithdrawExpireUnfreezeContract:
+    elif (
+        contract_type
+        == tron_messages.TronRawContractType.WithdrawExpireUnfreezeContract
+    ):
         raw_contract = load_message(
             io.BytesIO(parameter_value),
-            tron_messages.WithdrawUnfreeze,
+            tron_messages.TronWithdrawUnfreeze,
         )
-        contract = tron_messages.WithdrawUnfreeze(
+        contract = tron_messages.TronWithdrawUnfreeze(
             owner_address=raw_contract.owner_address,
         )
-    elif contract_type == tron_messages.RawContractType.WithdrawBalanceContract:
+    elif contract_type == tron_messages.TronRawContractType.WithdrawBalanceContract:
         raw_contract = load_message(
             io.BytesIO(parameter_value),
-            tron_messages.WithdrawBalance,
+            tron_messages.TronWithdrawBalance,
         )
-        contract = tron_messages.WithdrawBalance(
+        contract = tron_messages.TronWithdrawBalance(
             owner_address=raw_contract.owner_address,
         )
-    elif contract_type == tron_messages.RawContractType.VoteWitnessContract:
+    elif contract_type == tron_messages.TronRawContractType.VoteWitnessContract:
         raw_contract = load_message(
             io.BytesIO(parameter_value),
-            tron_messages.VoteWitnessContract,
+            tron_messages.TronVoteWitnessContract,
         )
-        contract = tron_messages.VoteWitnessContract(
+        contract = tron_messages.TronVoteWitnessContract(
             owner_address=raw_contract.owner_address, votes=raw_contract.votes
         )
-    elif contract_type == tron_messages.RawContractType.DelegateResourceContract:
+    elif contract_type == tron_messages.TronRawContractType.DelegateResourceContract:
         raw_contract = load_message(
             io.BytesIO(parameter_value),
-            tron_messages.DelegateResourceContract,
+            tron_messages.TronDelegateResourceContract,
         )
-        contract = tron_messages.DelegateResourceContract(
+        contract = tron_messages.TronDelegateResourceContract(
             owner_address=raw_contract.owner_address,
             receiver_address=raw_contract.receiver_address,
             balance=raw_contract.balance,
@@ -188,12 +191,12 @@ def from_raw_data(
             lock_period=raw_contract.lock_period,
             lock=raw_contract.lock,
         )
-    elif contract_type == tron_messages.RawContractType.UnDelegateResourceContract:
+    elif contract_type == tron_messages.TronRawContractType.UnDelegateResourceContract:
         raw_contract = load_message(
             io.BytesIO(parameter_value),
-            tron_messages.UnDelegateResourceContract,
+            tron_messages.TronUnDelegateResourceContract,
         )
-        contract = tron_messages.UnDelegateResourceContract(
+        contract = tron_messages.TronUnDelegateResourceContract(
             owner_address=raw_contract.owner_address,
             receiver_address=raw_contract.receiver_address,
             balance=raw_contract.balance,
@@ -218,32 +221,32 @@ def get_authenticated_address(
     address_n: "Address",
     show_display: bool = False,
     chunkify: bool = False,
-) -> tron_messages.Address:
+) -> tron_messages.TronAddress:
     return call_ext(
         session,
         instance_id,
-        msg_data=tron_messages.GetAddress(
+        msg_data=tron_messages.TronGetAddress(
             address_n=address_n, show_display=show_display, chunkify=chunkify
         ),
-        expect=[tron_messages.Address],
+        expect=[tron_messages.TronAddress],
     )
 
 
 def sign_tx(
     session: "Session",
     instance_id: int,
-    tx: tron_messages.SignTx,
+    tx: tron_messages.TronSignTx,
     contract: "TronMessageType",
     address_n: "Address",
     chunkify: bool = False,
-) -> tron_messages.Signature:
+) -> tron_messages.TronSignature:
     tx.address_n = address_n
     tx.chunkify = chunkify
 
     print("Tron: calling sign_tx with tx:", tx)
 
     resp = call_ext(
-        session, instance_id, msg_data=tx, expect=[tron_messages.ContractRequest]
+        session, instance_id, msg_data=tx, expect=[tron_messages.TronContractRequest]
     )
 
     print("Tron: got contract request:", resp)
@@ -253,7 +256,7 @@ def sign_tx(
         session,
         instance_id,
         msg_data=contract,
-        expect=[tron_messages.Signature],
+        expect=[tron_messages.TronSignature],
     )
     print("Tron: got signature:", resp)
     return resp
