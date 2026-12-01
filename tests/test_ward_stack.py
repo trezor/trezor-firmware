@@ -43,15 +43,11 @@ def launch_args(tmp_path: Path) -> tuple[list[str], dict[str, str]]:
     (relay.parent / "wmCli.ts").touch()
     for _ in range(100):
         relay_port = 30000 + secrets.randbelow(20000)
-        wardd_port = 30000 + secrets.randbelow(20000)
         wm_port = 30000 + secrets.randbelow(20000)
-        wardd2_port = 30000 + secrets.randbelow(20000)
         qm_port = 30000 + secrets.randbelow(20000)
         emulator = 30008 + 16 * secrets.randbelow(1500)
         try:
-            reserve_ports(
-                relay_port, wardd_port, emulator, wm_port, wardd2_port, emulator + 8, qm=qm_port
-            )
+            reserve_ports(relay_port, emulator, wm_port, emulator + 8, qm=qm_port)
         except (OSError, ValueError):
             continue
         break
@@ -60,10 +56,8 @@ def launch_args(tmp_path: Path) -> tuple[list[str], dict[str, str]]:
     env = {
         **os.environ,
         "WARD_RELAY_PORT": str(relay_port),
-        "WARDD_PORT": str(wardd_port),
         "WARD_WM_PORT": str(wm_port),
         "WARD_QM_PORT": str(qm_port),
-        "WARDD2_PORT": str(wardd2_port),
         "TREZOR_UDP_PORT": str(emulator),
         "TREZOR_UDP_PORT2": str(emulator + 8),
     }
@@ -90,13 +84,15 @@ def test_propagates_ports_to_every_nix_shell(launch_args) -> None:
     try:
         exported = json.loads((root / "config.json").read_text())["environment"]
         assert exported["WARD_RELAY_URL"] == f"ws://127.0.0.1:{env['WARD_RELAY_PORT']}"
-        assert exported["WARDD_URL"] == f"ws://127.0.0.1:{env['WARDD_PORT']}"
+        # wardd listens on a unix socket in a directory only this user can enter
+        assert exported["WARDD_SOCKET"].endswith("/wardd.sock")
+        assert os.stat(os.path.dirname(exported["WARDD_SOCKET"])).st_mode & 0o077 == 0
         assert exported["WARD_WM_URL"] == f"http://127.0.0.1:{env['WARD_WM_PORT']}"
         assert exported["WARD_STACK_RUN_DIR"] == str(root)
         assert exported["TREZOR_PATH"] == f"udp:127.0.0.1:{env['TREZOR_UDP_PORT']}"
         for role in ROLES:
             body = (root / f"{role}.sh").read_text()
-            assert f"export WARDD_PORT={env['WARDD_PORT']}" in body
+            assert f"export WARDD_SOCKET={exported['WARDD_SOCKET']}" in body
             assert f"export TREZOR_UDP_PORT={env['TREZOR_UDP_PORT']}" in body
         assert stdout.count("nix-shell ") == len(ROLES)
         assert not (root / "stop").exists()
@@ -165,7 +161,7 @@ def test_the_second_device_has_its_own_wardd_and_emulator_and_waits_for_the_adap
     try:
         config = json.loads((root / "config.json").read_text())
         wardd2, _ = command(config, "wardd2", root / "config.json")
-        assert wardd2[wardd2.index("--port") + 1] == env["WARDD2_PORT"]
+        assert wardd2[wardd2.index("--socket") + 1] == config["environment"]["WARDD2_SOCKET"]
         assert wardd2[wardd2.index("--data-dir") + 1] == str(root / "wardd2")
         assert wardd2[wardd2.index("--relay") + 1] == f"ws://127.0.0.1:{env['WARD_RELAY_PORT']}"
         # only the second device's wardd plays the hostile host
@@ -179,7 +175,7 @@ def test_the_second_device_has_its_own_wardd_and_emulator_and_waits_for_the_adap
         # the firmware's WARD lines are the point of the emulator terminals
         assert "-q" not in emulator2
         exported = config["environment"]
-        assert exported["WARDD2_URL"] == f"ws://127.0.0.1:{env['WARDD2_PORT']}"
+        assert exported["WARDD2_SOCKET"] != exported["WARDD_SOCKET"]
     finally:
         shutil.rmtree(root)
 
@@ -216,9 +212,9 @@ def test_wm_down_is_requested_by_a_file_in_the_run_directory(tmp_path: Path) -> 
     assert not wm_down_requested(tmp_path)
 
 
-def test_rejects_one_port_for_the_wm_and_wardd(launch_args) -> None:
+def test_rejects_one_port_for_the_wm_and_the_quota_manager(launch_args) -> None:
     args, env = launch_args
-    env["WARD_WM_PORT"] = env["WARDD_PORT"]
+    env["WARD_WM_PORT"] = env["WARD_QM_PORT"]
     result = subprocess.run(args, env=env, capture_output=True, text=True)
     assert result.returncode == 2
     assert "distinct" in result.stderr
@@ -308,9 +304,9 @@ def test_rejects_the_default_device_port(launch_args) -> None:
     assert "30001" in result.stderr
 
 
-def test_rejects_one_port_for_relay_and_wardd(launch_args) -> None:
+def test_rejects_one_port_for_relay_and_the_wm(launch_args) -> None:
     args, env = launch_args
-    env["WARD_RELAY_PORT"] = env["WARDD_PORT"]
+    env["WARD_RELAY_PORT"] = env["WARD_WM_PORT"]
     result = subprocess.run(args, env=env, capture_output=True, text=True)
     assert result.returncode == 2
     assert "distinct" in result.stderr
@@ -363,6 +359,10 @@ def test_every_adapter_step_is_explained() -> None:
     assert missing == []
 
 
+OPENED = "s1-01-host-1-s-wardd-opened-the-wallet-s-store-for-device-1"
+CAUGHT = "s1-02-device-1-s-sync-with-the-wm-down-fails-host-1-s-wardd-answer"
+
+
 def test_step_logs_cut_the_timeline_at_each_step(tmp_path: Path) -> None:
     from tools.ward_stack_steps import write_step_logs
 
@@ -371,13 +371,20 @@ def test_step_logs_cut_the_timeline_at_each_step(tmp_path: Path) -> None:
         ("adapter", "== WARD stack: one session through wardd"),
         ("wardd", "2026-12-01T16:55:21.343Z [1] #3 openStore ward=a712dc2f9221…"),
         ("wardd", "2026-12-01T16:55:21.400Z [1] #3 openStore ok counter=0 root=-"),
-        ("adapter", "  ok   store opened -- counter=0"),
+        (
+            "adapter",
+            "  ok   host 1's wardd opened the wallet's store for device 1 -- counter=0",
+        ),
         ("adapter", "== WARD stack: the same device with the WM down"),
         ("wardd", "2026-12-01T16:55:49.125Z [1] #24 sync"),
         ("wardd", "2026-12-01T16:55:49.126Z [1] #24   -> WardSync"),
         ("emulator", "12.3 apps.ward.sync INF sync | refused; 1 < 2"),
         ("wardd", "2026-12-01T16:55:49.126Z [1] #24 sync FAILED wm_unavailable: gone"),
-        ("adapter", "  ok   sync without the WM fails -- wm_unavailable: gone"),
+        (
+            "adapter",
+            "  ok   device 1's sync with the WM down fails: host 1's wardd answers wm_unavailable"
+            " -- wm_unavailable: gone",
+        ),
         ("adapter", "== WARD stack: all steps passed"),
     ]
     for role, line in lines:
@@ -387,20 +394,48 @@ def test_step_logs_cut_the_timeline_at_each_step(tmp_path: Path) -> None:
     assert index is not None
     text = index.read_text()
     assert "1 passed, 1 caught" in text
-    opened = (tmp_path / "steps/s1-01-store-opened.md").read_text()
+    opened = (tmp_path / f"steps/{OPENED}.md").read_text()
     # the WM's start-up and wardd's call fall into the first step; columns only for who spoke
     assert "| Time (UTC) | WARD Manager | wardd (host 1) | adapter (Suite/Connect of hosts 1 and 2) |" in opened
     assert "**PASSED**" in opened
     assert "[1] #3 openStore ok counter=0 root=-" in opened  # its own timestamp moved out
-    caught = (tmp_path / "steps/s1-02-sync-without-the-wm-fails.md").read_text()
+    caught = (tmp_path / f"steps/{CAUGHT}.md").read_text()
     assert "**CAUGHT**" in caught and "wardd must refuse the sync" in caught
     assert "- wardd (host 1): `[1] #24 sync FAILED wm_unavailable: gone`" in caught
     assert "| 12.3 apps.ward.sync INF sync \\| refused; 1 &lt; 2 |" in caught  # cell escapes
-    assert "](s1-02-sync-without-the-wm-fails.diagram.md)" in caught
-    diagram = (tmp_path / "steps/s1-02-sync-without-the-wm-fails.diagram.md").read_text()
+    assert f"]({CAUGHT}.diagram.md)" in caught
+    diagram = (tmp_path / f"steps/{CAUGHT}.diagram.md").read_text()
     assert "```mermaid\nsequenceDiagram\n" in diagram
     assert "    H1->>W1: sync" in diagram
     assert "    W1->>T1: WardSync" in diagram
     # Mermaid reads `;` as a statement end and `<` as markup: both become entity codes
     assert "Note over T1: sync | refused#59; 1 #60; 2" in diagram
     assert "    W1--xH1: sync FAILED wm_unavailable: gone" in diagram
+
+
+def test_a_test_jumps_to_its_section_after_unnumbered_preparations(tmp_path: Path) -> None:
+    """`--target` in a later section: the session's first steps, the section's preparations
+    (unnumbered), then the section's steps with the session's numbers."""
+    from tools.ward_stack_steps import read_records, setup, split_steps
+
+    lines = [
+        "== WARD stack: one session through wardd",
+        "  setup ok   host 1's wardd opened the wallet's store for device 1 -- counter=0",
+        "  prep ok   device 1 wrote q0 = queued_0; the WM accepted it and device 1 adopted the"
+        " new head -- counter=1",
+        "  prep ok   the stack takes the WM down",
+        "== WARD stack: the setup continues at step 15",
+        "== WARD stack: the same device with the WM down",
+        "  setup ok   the stack takes the WM down",
+        "  ok   host 1's wardd reports the WM unavailable (wmAvailable=false)",
+    ]
+    for line in lines:
+        combined_log(tmp_path / "full.log", "adapter", line)
+    steps, _ = split_steps(read_records(tmp_path / "full.log"))
+    assert [s.number for s in steps] == [1, 0, 0, 15, 16]
+    tested = steps[-1]
+    assert not tested.setup and tested.section == "the same device with the WM down"
+    listed = "\n".join(setup(tested))
+    assert "- step 1, ok: host 1's wardd opened" in listed
+    assert "- prepared, ok: the stack takes the WM down" in listed
+    assert "- step 15, ok: the stack takes the WM down" in listed

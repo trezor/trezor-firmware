@@ -6,16 +6,19 @@ mitigations.
 
 ## 1. Access, IPC, and On-Device Display
 
-- **Local `wardd` loopback IPC access (MVP boundary):** Inside Trezor Suite, Connect invokes `wardd`
-  in-process, while `wardd` exposes a local loopback socket for external HWI-based wallets via the
-  [WARD adapter](implementation/h1-wardd-host-adapter.md). Any local process able to reach the user's loopback
-  socket and Supply a known `ward_id` could query encrypted Evolu metadata or initiate unapproved
-  sync attempts, though every plaintext disclosure, key release, revert, and write remains gated by
-  the Trezor screen and active device session.
-- **On-device disclosure before host authentication:** Standalone address display can request a
-  label outside the WARD application role, and on transports lacking cryptographic host identity a
-  queue conflict prompt (`F8.3`) may display an existing value on the Trezor screen before the user
-  approves revealing metadata to that host.
+- **Local `wardd` socket access (MVP boundary):** Inside Trezor Suite, Connect invokes `wardd`
+  in-process, while `wardd` exposes a unix domain socket for external HWI-based wallets via the
+  [WARD adapter](implementation/h1-wardd-host-adapter.md). The socket sits in a directory only
+  the user can enter (a named pipe on Windows), so web pages and other users cannot reach it. A
+  process of the same user that holds the pairing token and a known `ward_id` could still query
+  encrypted Evolu metadata or initiate unapproved sync attempts, though every plaintext
+  disclosure, key release, revert, and write remains gated by the Trezor screen and active device
+  session.
+- **On-device disclosure without host authentication (Accepted):** Standalone address display can
+  request a label outside the WARD application role, and on transports lacking cryptographic host
+  identity any connected application can make the device display a stored entry, or a queue
+  conflict prompt (`F8.3`) with an existing value, on the Trezor screen. The value stays on the
+  device's screen and never reaches the host.
 - **Confidentiality at rest vs. in motion (Accepted):** Because hosts relay lookup requests to
   `wardd`, an observing host can correlate a requested identifier with its `entry_key` access
   pattern. WARD guarantees entry confidentiality **at rest** in Evolu/relays, not oblivious access
@@ -36,7 +39,7 @@ mitigations.
     or rejoin resets `has_verified_base = false` on unoffered queued edits (`F4.2`, `F8.3`), forcing
     value-level conflict checks even when `C_leaf` moved backwards.
   - *Revert banner:* `F4.2` distinguishes `"Revert applied"` (approving device) from `"History
-    crossed R revert(s)"` (accurate revert count $R$).
+    crossed R revert(s)"` (accurate revert count R).
 - **Settle-then-save power-cut window — RESOLVED in `F7.6`:** Two-phase `adoption_intent` persisted
   inside the wallet's head slot replays interrupted claim settlements idempotently on next boot/sync
   before opening a new round.
@@ -51,9 +54,34 @@ mitigations.
 - **Missing payload data & receipt dates (Accepted):** Roll-forward (`F8.5`) re-authorizes steps
   from transition headers/receipts even if Evolu leaf ciphertexts were lost, and re-signed receipts
   carry the WM's latest confirmation timestamp (`H4.6`).
+- **Stranded secondary devices across lost Evolu records (accepted for the MVP):**
+  - **Approving device — SOLVED (`F7.4`, `F8.4`):** A device at M = 8 facing live WM head
+    `N_wm = 10` with missing Evolu links 9..10 enters `ROUND_ATTESTED`, authorizes WM
+    step 10 → 11 carrying `root_8` (transitioning wallet state 8 → 11), records durable
+    `pending_revert_tag`, and adopts `(11, root_8)` directly on the next sync. `wardd` (`H5`) also
+    reports explicit `missing_records` status rather than sending doomed single-step reconciles.
+  - **Secondary devices — Accepted MVP Gap (bridge walk & `Force-Rejoin` Post-MVP):** Because the
+    MVP `T_body` wire format records `from_head = (10, root_10) -> to_head = (11, root_8)` (Δ = 1
+    on WM), **other Trezors** of the wallet (at ≤ 8, or on the discarded 9..10 branch, or on a
+    lost pre-rejoin local branch) do not hold Trezor A's `pending_revert_tag` and still hit missing
+    Evolu links 9..10 when walking backwards from 11.
+  - **Planned Post-MVP Fixes:** (1) **Bridge walk (`F4.1`):** Bind `target_counter: M`
+    into `TAG_REVERT` so secondary devices at ≤ M step directly `(11, root_8) → (8, root_8)`
+    verified by M's cached WM receipt + `K_auth` link; (2) **Consent-based Force-Rejoin (`F8.5`):**
+    Allow devices stranded *above* M (9..10) or on lost local branches to adopt a live-attested,
+    genesis-verified WM head after held confirmation.
+
+- **Lost unsynced tail in the MVP (Accepted MVP Gap, `F8.4`):** The MVP implements no reverts:
+  `F8.4` belongs to WARD3, and its simplified manual tail reset is optional in the MVP and left out
+  by default. If the host dies before Evolu uploaded transitions M+1..N that the Trezor already
+  adopted (`M_evolu < N_trezor`), the Trezor's head stays at N while every other host can rebuild
+  only M. Syncs and writes fail until the original host returns; the entries of the lost tail are
+  gone either way. The optional simplified `F8.4` (MVP Scenario 3) closes it with a held, local
+  reset to M at counter N + 1; otherwise it stays open until WARD3.
+
 ## 4. Emulator Tooling
 
-- **UDP service-channel port bound:** Use emulator base ports $\le 65528$ until the launcher
+- **UDP service-channel port bound:** Use emulator base ports ≤ 65528 until the launcher
   validates `base_port + 7 <= 65535`.
 
 ## 5. WARD Manager Service

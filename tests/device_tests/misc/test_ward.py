@@ -57,7 +57,6 @@ from ...input_flows import InputFlowConfirmAllWarnings
 # `tests/ward_app.py`.
 from ...ward_app import (  # noqa: F401  -- ward_app_pinned is an autouse fixture
     reject_flow,
-    reveal_prefix,
     session_switch_prefix,
     ward_app_pinned,
 )
@@ -163,29 +162,18 @@ class _Recorded:
         return "".join("".join(self._texts).split())
 
 
-def _expected(br_name: str, final=m.Success, reveals: type | None = None) -> list:
+def _expected(br_name: str, final=m.Success) -> list:
     """The full PULL round: the device asks for the entry, we answer, then it confirms.
 
     Pinning the sequence is what proves the pull happened at the protocol level; the
     screen assertions only prove what was rendered. A read ends in Success; a write or
     delete ends in WardLeafAck, because the host needs the leaf the device built.
-
-    A device with no app role asks before it reveals, and that screen comes FIRST -- the check runs
-    in the wire filter, so it is answered before the handler pulls anything. See `reveal_prefix`.
     """
-    return reveal_prefix(reveals) + [
+    return [
         m.WardEntryRequest,
         m.ButtonRequest(name=br_name),
         final,
     ]
-
-
-# The request behind each write screen, for its v1 reveal prefix.
-_WRITE_MSG = {
-    "ward_set_entry": m.WardSetEntry,
-    "ward_delete_entry": m.WardDeleteEntry,
-    "ward_set_pointer": m.WardSetPointer,
-}
 
 
 def _write(
@@ -200,7 +188,7 @@ def _write(
     with session.test_ctx as ctx:
         ctx.set_expected_responses(
             (session_switch_prefix() if switched else [])
-            + _expected(br_name, m.WardLeafAck, reveals=_WRITE_MSG.get(br_name))
+            + _expected(br_name, m.WardLeafAck)
         )
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
@@ -213,7 +201,7 @@ def _read(session: Session, store: WardTrie, call) -> tuple:
     """Run a read, walking its screen, and return (result, recorder)."""
     rec = _Recorded()
     with session.test_ctx as ctx:
-        ctx.set_expected_responses(_expected("ward_get_entry", reveals=m.WardGetEntry))
+        ctx.set_expected_responses(_expected("ward_get_entry"))
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
         )
@@ -370,7 +358,7 @@ def test_ward_pull_names_only_the_opaque_key(session: Session):
 
     rec = _Recorded()
     with session.test_ctx as ctx:
-        ctx.set_expected_responses(_expected("ward_get_entry", reveals=m.WardGetEntry))
+        ctx.set_expected_responses(_expected("ward_get_entry"))
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
         )
@@ -735,8 +723,7 @@ def test_ward_read_follows_a_pointer_one_hop(session: Session):
     rec = _Recorded()
     with session.test_ctx as ctx:
         ctx.set_expected_responses(
-            reveal_prefix(m.WardGetEntry)
-            + [
+            [
                 m.WardEntryRequest,
                 m.WardEntryRequest,
                 m.ButtonRequest(name="ward_get_entry"),
@@ -764,8 +751,7 @@ def test_ward_pointer_to_an_absent_target_reads_as_not_found(session: Session):
     rec = _Recorded()
     with session.test_ctx as ctx:
         ctx.set_expected_responses(
-            reveal_prefix(m.WardGetEntry)
-            + [
+            [
                 m.WardEntryRequest,
                 m.WardEntryRequest,
                 m.ButtonRequest(name="ward_get_entry"),
@@ -788,10 +774,7 @@ def test_ward_pointer_to_a_pointer_is_refused(session: Session):
     _point(session, store, b"hop2", b"hop1")
 
     with session.test_ctx as ctx:
-        ctx.set_expected_responses(
-            reveal_prefix(m.WardGetEntry)
-            + [m.WardEntryRequest, m.WardEntryRequest, m.Failure]
-        )
+        ctx.set_expected_responses([m.WardEntryRequest, m.WardEntryRequest, m.Failure])
         with pytest.raises(exceptions.TrezorFailure, match="another pointer"):
             ward.get_entry(session, _APP, b"hop2", ward.store_provider(store))
 
@@ -1084,9 +1067,7 @@ def test_ward_delete_entry_is_idempotent_on_a_proved_absence(session: Session):
     before = store.counter
 
     with session.test_ctx as ctx:
-        ctx.set_expected_responses(
-            reveal_prefix(m.WardDeleteEntry) + [m.WardEntryRequest, m.WardLeafAck]
-        )
+        ctx.set_expected_responses([m.WardEntryRequest, m.WardLeafAck])
         res = ward.delete_entry(session, _APP, b"ghost", ward.store_provider(store))
 
     # the same empty leaf a real delete returns, so a host applies both the same way
@@ -1169,9 +1150,7 @@ def test_ward_apply_refuses_to_drop_a_no_change_result_on_a_live_entry(
     key = _seed(session, store, b"addr1", b"present")
 
     with session.test_ctx as ctx:
-        ctx.set_expected_responses(
-            reveal_prefix(m.WardDeleteEntry) + [m.WardEntryRequest, m.WardLeafAck]
-        )
+        ctx.set_expected_responses([m.WardEntryRequest, m.WardLeafAck])
         res = ward.delete_entry(session, _APP, b"ghost", ward.store_provider(store))
 
     # pretend the no-change result was for the live entry -- the shape a confused host
@@ -2723,6 +2702,169 @@ def test_ward_catches_up_across_a_revert_to_a_state_below_its_own_head(session: 
 
 
 @pytest.mark.models("core")
+def test_ward_gap_a_rolled_back_device_cannot_adopt_without_its_links(session: Session):
+    """GAP: a device stands on a state a rollback removed, and its host lacks the links up to it.
+
+    This device wrote #2 (b) on top of #1 (a). Elsewhere, another device wrote #3 on top of #2 and
+    the wallet was then ROLLED BACK to #1: the revert #3 -> #4 carries #1's root. A rollback is
+    what a wallet does when hosts lost history, so the host this device now syncs through holds
+    the history up to #1 and the revert -- but neither this device's own #1 -> #2 nor #2 -> #3.
+
+    EVERY WAY FORWARD WALKS THOSE LINKS, so each is refused:
+    - the ordinary sync (`WardVerifyChain`) walks back from #4 to this device's #2: it needs
+      #2 -> #3;
+    - rejoin (`WardRejoin`) walks both branches back to the fork point: the same links;
+    - a rollback to the attested #1 (`WardRollback` with `attested_target`) checks #1 against
+      this device's own history: it needs #1 -> #2.
+    The device can neither adopt the wallet's head, nor roll back, nor write, until the links
+    turn up; the control at the end shows that, served them, the ordinary sync adopts #4 at once.
+
+    Nothing here is wrong in itself -- each refusal guards a real check -- but together they
+    strand the device for as long as the links stay lost. WHEN THE GAP IS CLOSED (an adoption
+    that leans on the WM's archived acceptance of this device's head instead of the lost links),
+    the refusals below become that path.
+    """
+    store = WardTrie()
+    _seed(session, store, b"a", b"one")
+    target_counter, target_root = store.counter, store.root()
+    into_target = _link_into(store, target_counter)
+    _seed(session, store, b"b", b"two")
+    here_counter, here_root = store.counter, store.root()
+    own_link = _link_into(store, here_counter)
+
+    # elsewhere: one more write on top of this device's head, then the rollback to #1
+    n_counter, n_root = here_counter + 1, _subset(store, []).root()
+    assert n_root != here_root and n_root != target_root
+    write = _link(here_counter, here_root, n_counter, n_root)
+    revert = _revert_link(n_counter, n_root, n_counter + 1, target_root)
+    head_counter = n_counter + 1
+
+    wm = _wm_for(store)
+    wm.force_head(
+        _WARD_ID, head_counter, target_root, _T0 + head_counter, n_counter, n_root
+    )
+
+    # what the host holds: the history up to #1 and the revert, nothing between
+    held = [lnk for lnk in store.links if lnk is not own_link] + [revert]
+
+    def open_round() -> None:
+        ack = _sync_challenge(session, wm)
+        fc, fr, tc, tr, ts, sig = wm.open_session(
+            ack.ward_id, ack.nonce, ack.session_proof
+        )
+        ward.ingest_attestation(session, fc, fr, tc, tr, sig, ts)
+
+    # 1. the ordinary sync: the walk back from #4 stops at #3
+    open_round()
+    with pytest.raises(exceptions.TrezorFailure, match="cannot continue the chain"):
+        ward.verify_chain(session, _serves(held))
+
+    # 2. rejoin at #1, the last state both would share: the same walk
+    open_round()
+    with pytest.raises(exceptions.TrezorFailure, match="cannot continue the chain"):
+        ward.rejoin(session, target_counter, _serves(held))
+
+    # 3. a rollback to the attested #1: checked against this device's own #2, via #1 -> #2
+    receipt = wm.acceptance(_WARD_ID, *into_target[:4])
+    assert receipt is not None
+    evidence = m.WardChainLink(
+        from_counter=into_target[0],
+        from_root=into_target[1],
+        to_counter=into_target[2],
+        to_root=into_target[3],
+        auth_commit=into_target[4],
+        acceptance=receipt,
+    )
+    ack = _sync_challenge(session, wm)
+    fc, fr, tc, tr, ts, sig = wm.open_session(
+        ack.ward_id, ack.nonce, ack.session_proof
+    )
+    with pytest.raises(exceptions.TrezorFailure, match="cannot continue the chain"):
+        with session.test_ctx as ctx:
+            ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+            ward.rollback(
+                session, fc, fr, tc, tr, sig,
+                recovered_counter=target_counter, recovered_root=target_root,
+                timestamp=ts, attested_target=evidence, link_source=_serves(held),
+                acceptance_source=wm.acceptance_source(_WARD_ID),
+            )
+
+    # the device is where it was: nothing above was adopted
+    assert ward.sync(session).counter == here_counter
+
+    # CONTROL: served the lost links, the ordinary sync adopts #4 and says what it discarded
+    open_round()
+    rec = _Recorded()
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(
+            InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
+        )
+        res = ward.verify_chain(session, _serves(held + [own_link, write]))
+    assert res.reverts_crossed == 1
+    assert "discarded" in rec.text
+    assert ward.sync(session).counter == head_counter
+
+
+@pytest.mark.models("core")
+def test_ward_gap_a_device_at_the_rollback_target_cannot_adopt_it(session: Session):
+    """GAP, WIDER THAN IT LOOKS: the device stands exactly ON the state the wallet rolled back to.
+
+    This device holds #1. Elsewhere another device wrote #2, whose records never reached a host,
+    and the wallet was rolled back to #1 because no host could build #2: the revert #2 -> #3
+    carries #1's root -- THIS device's root. Yet the device cannot adopt #3: walking back from
+    #3, the revert lands on #2, and the link into #2 is the very record that was lost. The one
+    step `WardReconcile` takes is a step from #2, not from #1.
+
+    So after an attested rollback over lost records, EVERY device except the one that approved
+    it is stranded until the lost records turn up -- even one whose tree already is the new
+    head's tree. Only the approving device gets through, on the demotion consent it recorded.
+    """
+    store = WardTrie()
+    _seed(session, store, b"a", b"one")
+    here_counter, here_root = store.counter, store.root()
+
+    # elsewhere: #2, lost before any host held it, then the rollback to #1
+    lost_counter, lost_root = here_counter + 1, _subset(store, []).root()
+    assert lost_root != here_root
+    lost = _link(here_counter, here_root, lost_counter, lost_root)
+    revert = _revert_link(lost_counter, lost_root, lost_counter + 1, here_root)
+    head_counter = lost_counter + 1
+
+    wm = _wm_for(store)
+    wm.force_head(
+        _WARD_ID, head_counter, here_root, _T0 + head_counter, lost_counter, lost_root
+    )
+    held = list(store.links) + [revert]
+
+    def open_round() -> None:
+        ack = _sync_challenge(session, wm)
+        fc, fr, tc, tr, ts, sig = wm.open_session(
+            ack.ward_id, ack.nonce, ack.session_proof
+        )
+        ward.ingest_attestation(session, fc, fr, tc, tr, sig, ts)
+
+    # the walk: from #3 the revert lands on #2, and the link into #2 is lost
+    open_round()
+    with pytest.raises(exceptions.TrezorFailure, match="cannot continue the chain"):
+        ward.verify_chain(session, _serves(held))
+
+    # the one step a host can offer instead -- the revert itself -- starts at #2, not here
+    open_round()
+    with pytest.raises(exceptions.TrezorFailure, match="at most one step"):
+        ward.reconcile(session, revert)
+
+    assert ward.sync(session).counter == here_counter
+
+    # CONTROL: with the lost link, the walk adopts #3 -- the same tree, one revert crossed
+    open_round()
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        res = ward.verify_chain(session, _serves(held + [lost]))
+    assert res.reverts_crossed == 1
+    assert ward.sync(session).counter == head_counter
+
+
+@pytest.mark.models("core")
 def test_ward_verify_chain_brings_a_fresh_session_online(session: Session):
     """Adopting through the chain latches the session online, exactly as reconcile does.
 
@@ -3772,8 +3914,7 @@ def _retry(session: Session, store: WardTrie, identifier: bytes, value: bytes, h
     rec = _Recorded()
     with session.test_ctx as ctx:
         ctx.set_expected_responses(
-            reveal_prefix(m.WardSetEntry)
-            + [m.WardEntryRequest]
+            [m.WardEntryRequest]
             + ([m.ButtonRequest(name=screen)] if screen else [])
             + [m.WardLeafAck]
         )
@@ -3840,9 +3981,7 @@ def test_ward_lost_race_on_the_same_entry_declined_keeps_theirs(session: Session
 
     def decline():
         br = yield
-        while br.name != "ward_write_conflict":  # the v1 reveal screen comes first
-            debug.press_yes()
-            br = yield
+        assert br.name == "ward_write_conflict"
         for _ in range((br.pages or 1) - 1):
             debug.swipe_up()
         debug.press_no()
@@ -4947,7 +5086,7 @@ def _pin(session: Session, store: WardTrie, identifier: bytes, br_name: str) -> 
     """Pin an entry, walking its screen. Returns (result, recorder)."""
     rec = _Recorded()
     with session.test_ctx as ctx:
-        ctx.set_expected_responses(_expected(br_name, reveals=m.WardPinCachedEntry))
+        ctx.set_expected_responses(_expected(br_name))
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
         )
@@ -4970,8 +5109,7 @@ def _offline_read(session: Session, identifier: bytes) -> "_Recorded":
 
     with session.test_ctx as ctx:
         ctx.set_expected_responses(
-            reveal_prefix(m.WardQueueGetEntry)
-            + [m.ButtonRequest(name="ward_queue_get_entry"), m.WardQueueGetAck]
+            [m.ButtonRequest(name="ward_queue_get_entry"), m.WardQueueGetAck]
         )
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
@@ -5137,23 +5275,14 @@ def test_ward_repinning_an_identical_value_neither_asks_nor_writes(session: Sess
 
     A confirmation on a no-op is worse than no confirmation: it is a hold that always means
     "nothing happened", which is the kind of screen that gets approved without being read.
-
-    THE REVEAL SCREEN IS NOT AN EXCEPTION TO THAT and is asked anyway on a device with no app role,
-    because it is answered before the device has looked and therefore before it can know this is a
-    no-op. It says something different in any case -- it is about being shown a stored value, not
-    about a change -- and the assertion that matters here survives either way: no
-    `ward_pin_cached_entry`, and no write.
     """
     store = WardTrie()
     _seed(session, store, b"addr1", b"same_value")
     _pin(session, store, b"addr1", "ward_pin_cached_entry")
 
     with session.test_ctx as ctx:
-        # No ButtonRequest of the operation's own -- the device pulls, sees identical bytes, and
-        # stops. Only the reveal screen precedes it, and only where there is no app role.
-        ctx.set_expected_responses(
-            reveal_prefix(m.WardPinCachedEntry) + [m.WardEntryRequest, m.Success]
-        )
+        # No ButtonRequest at all -- the device pulls, sees identical bytes, and stops.
+        ctx.set_expected_responses([m.WardEntryRequest, m.Success])
         ward.pin_cached_entry(session, _APP, b"addr1", ward.store_provider(store))
 
 
@@ -5217,7 +5346,6 @@ def test_ward_erase_removes_the_copy_only_after_confirmation(session: Session):
         ctx.set_expected_responses(
             # The offline read above ran on a session of its own, so on v1 this pays to come back.
             session_switch_prefix()
-            + reveal_prefix(m.WardEraseCachedEntry)
             + [m.ButtonRequest(name="ward_erase_cached_entry"), m.Success]
         )
         ctx.set_input_flow(
@@ -5240,7 +5368,7 @@ def test_ward_erasing_something_not_kept_is_a_silent_no_op(session: Session):
     _seed(session, store, b"addr1", b"v")
 
     with session.test_ctx as ctx:
-        ctx.set_expected_responses(reveal_prefix(m.WardEraseCachedEntry) + [m.Success])
+        ctx.set_expected_responses([m.Success])
         ward.erase_cached_entry(session, _APP, b"addr1")
 
 
@@ -5283,8 +5411,7 @@ def test_ward_offline_write_is_queued_not_applied(session: Session):
 
     with session.test_ctx as ctx:
         ctx.set_expected_responses(
-            reveal_prefix(m.WardQueueSetEntry)
-            + [m.ButtonRequest(name="ward_queue_entry"), m.WardQueueSetAck]
+            [m.ButtonRequest(name="ward_queue_entry"), m.WardQueueSetAck]
         )
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
@@ -5650,8 +5777,7 @@ def test_ward_discarding_a_queued_change_is_confirmed_and_says_what_it_is(
     rec = _Recorded()
     with session.test_ctx as ctx:
         ctx.set_expected_responses(
-            reveal_prefix(m.WardEraseCachedEntry)
-            + [m.ButtonRequest(name="ward_erase_cached_entry"), m.Success]
+            [m.ButtonRequest(name="ward_erase_cached_entry"), m.Success]
         )
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
@@ -5741,8 +5867,7 @@ def test_ward_queue_delete_discards_a_queued_change(session: Session):
     rec = _Recorded()
     with session.test_ctx as ctx:
         ctx.set_expected_responses(
-            reveal_prefix(m.WardQueueDeleteEntry)
-            + [m.ButtonRequest(name="ward_queue_delete_entry"), m.WardQueueDeleteAck]
+            [m.ButtonRequest(name="ward_queue_delete_entry"), m.WardQueueDeleteAck]
         )
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
@@ -5766,9 +5891,7 @@ def test_ward_queue_delete_of_nothing_is_reported_not_raised(session: Session):
     look like a fault. No screen either: a hold that always means "nothing happened" is one that
     gets approved without being read."""
     with session.test_ctx as ctx:
-        ctx.set_expected_responses(
-            reveal_prefix(m.WardQueueDeleteEntry) + [m.WardQueueDeleteAck]
-        )
+        ctx.set_expected_responses([m.WardQueueDeleteAck])
         ack = ward.queue_delete_entry(session, _APP, b"never_queued")
 
     assert ack.missing is True
@@ -5787,9 +5910,7 @@ def test_ward_queue_delete_will_not_touch_a_pinned_copy(session: Session):
     _pin(session, store, b"addr1", "ward_pin_cached_entry")
 
     with session.test_ctx as ctx:
-        ctx.set_expected_responses(
-            reveal_prefix(m.WardQueueDeleteEntry) + [m.WardQueueDeleteAck]
-        )
+        ctx.set_expected_responses([m.WardQueueDeleteAck])
         ack = ward.queue_delete_entry(session, _APP, b"addr1")
     assert ack.missing is True
 
@@ -5831,8 +5952,7 @@ def test_ward_a_queued_change_round_trips_through_a_backup(session: Session):
     fresh = session.test_ctx.get_session()
     with fresh.test_ctx as ctx:
         ctx.set_expected_responses(
-            reveal_prefix(m.WardQueueSetEntry)
-            + [m.ButtonRequest(name="ward_queue_restore_entry"), m.WardQueueSetAck]
+            [m.ButtonRequest(name="ward_queue_restore_entry"), m.WardQueueSetAck]
         )
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(fresh, on_page=rec.on_page).get()
@@ -5896,10 +6016,6 @@ def test_ward_a_tampered_backup_is_refused_before_any_screen(session: Session, c
     refusal happens BEFORE the confirmation, which `set_expected_responses` asserts by expecting no
     `ward_queue_entry` ButtonRequest: a screen for material that failed to authenticate teaches the
     user that the screen means nothing.
-
-    A device with no app role asks to reveal first and is still refused after -- see
-    `reveal_prefix`. That screen carries the request's own app_id and identifier and nothing from
-    the backup, so what it endorses is the read, not the material that failed to authenticate.
     """
     with session.test_ctx as ctx:
         ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
@@ -5916,7 +6032,7 @@ def test_ward_a_tampered_backup_is_refused_before_any_screen(session: Session, c
 
     fresh = session.test_ctx.get_session()
     with fresh.test_ctx as ctx:
-        ctx.set_expected_responses(reveal_prefix(m.WardQueueSetEntry) + [m.Failure])
+        ctx.set_expected_responses([m.Failure])
         with pytest.raises(exceptions.TrezorFailure, match="authenticated"):
             ward.queue_set_entry(
                 fresh,
@@ -5972,8 +6088,7 @@ def test_ward_restoring_over_a_pending_change_names_both(session: Session):
     fresh = session.test_ctx.get_session()
     with fresh.test_ctx as ctx:
         ctx.set_expected_responses(
-            reveal_prefix(m.WardQueueSetEntry)
-            + [m.ButtonRequest(name="ward_queue_restore_entry"), m.WardQueueSetAck]
+            [m.ButtonRequest(name="ward_queue_restore_entry"), m.WardQueueSetAck]
         )
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(fresh, on_page=rec.on_page).get()
@@ -6058,8 +6173,7 @@ def test_ward_queueing_a_longer_value_over_a_shorter_one(session: Session):
     rec = _Recorded()
     with session.test_ctx as ctx:
         ctx.set_expected_responses(
-            reveal_prefix(m.WardQueueSetEntry)
-            + [m.ButtonRequest(name="ward_queue_entry"), m.WardQueueSetAck]
+            [m.ButtonRequest(name="ward_queue_entry"), m.WardQueueSetAck]
         )
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
@@ -6100,7 +6214,7 @@ def test_ward_a_value_past_the_cap_is_refused_and_the_old_one_survives(session: 
 
     # MAX_VALUE_LEN is 1024; this is one past it, so it is rejected before any screen is shown
     with session.test_ctx as ctx:
-        ctx.set_expected_responses(reveal_prefix(m.WardQueueSetEntry) + [m.Failure])
+        ctx.set_expected_responses([m.Failure])
         with pytest.raises(exceptions.TrezorFailure, match="too large"):
             ward.queue_set_entry(session, _APP, b"addr1", b"x" * 1025)
 
@@ -6183,8 +6297,7 @@ def test_ward_a_compact_record_reads_and_backs_up_like_any_other(session: Sessio
     """
     with session.test_ctx as ctx:
         ctx.set_expected_responses(
-            reveal_prefix(m.WardQueueSetEntry)
-            + [m.ButtonRequest(name="ward_queue_entry"), m.WardQueueSetAck]
+            [m.ButtonRequest(name="ward_queue_entry"), m.WardQueueSetAck]
         )
         ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
         ward.queue_set_entry(session, _APP, b"addr1", b"compact_value", compact=True)
