@@ -1,10 +1,10 @@
 {
   "header": {
     "language": "cs-CZ",
-    "version": "2.13.0.0"
+    "version": "2.13.3.0"
   },
   "translations": {
-    "address__warning_not_yours": "To NENÍ vaše adresa",
+    "address__warning_not_yours": "To NENÍ vaše adresa.",
     "address_details__account_info": "Informace o účtu",
     "address_details__derivation_path": "Derivační cesta",
     "ethereum__approve_amount_allowance": "Limit částky",
@@ -18,8 +18,7 @@
     "ethereum__staking_stake": "Stakovat",
     "ethereum__staking_unstake": "Zrušit staking",
     "ethereum__title_input_data": "Data",
-    "ethereum__title_token_contract": "Adresa kontraktu tokenu",
-    "ethereum__token_contract": "Adresa kontraktu tokenu",
+    "ethereum__token_contract": "Adresa kontraktu",
     "ethereum__unknown_contract_address": "Neznámá adresa kontraktu.",
     "send__transaction_signed": "Transakce podepsána.",
     "tron__claim_unfrozen_balance": "Vybrat rozmrazený zůstatek?",
@@ -42,7 +41,6 @@
     "words__recipient": "Příjemce",
     "words__resource": "Zdroj",
     "words__send": "Odeslat",
-    "words__title_done": "Hotovo",
     "words__title_summary": "Souhrn",
     "words__token": "Token",
     "words__unlimited": "Bez limitu",
