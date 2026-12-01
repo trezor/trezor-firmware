@@ -153,8 +153,6 @@ def _find_message_handler_module(msg_type: int) -> str:
 
         if msg_type == MessageType.WardGetEntry:
             return "apps.ward.get_entry"
-        if msg_type == MessageType.WardCatchUp:
-            return "apps.ward.catch_up"
         if msg_type == MessageType.WardSetEntry:
             return "apps.ward.set_entry"
         if msg_type == MessageType.WardDeleteEntry:
@@ -165,8 +163,14 @@ def _find_message_handler_module(msg_type: int) -> str:
             return "apps.ward.sync"
         if msg_type == MessageType.WardIngestAttestation:
             return "apps.ward.ingest"
+        if msg_type == MessageType.WardReconcile:
+            return "apps.ward.reconcile"
         if msg_type == MessageType.WardVerifyChain:
             return "apps.ward.verify_chain"
+        if msg_type == MessageType.WardCatchUp:
+            return "apps.ward.catch_up"
+        if msg_type == MessageType.WardSetPersistWithoutWm:
+            return "apps.ward.persist_setting"
         if msg_type == MessageType.WardEraseCachedEntry:
             return "apps.ward.erase_cached_entry"
         if msg_type == MessageType.WardQueueSetEntry:

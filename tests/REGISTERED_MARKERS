@@ -17,5 +17,6 @@ slow
 solana
 stellar
 tron
+ward
 xfail_if_no_optiga
 zcash

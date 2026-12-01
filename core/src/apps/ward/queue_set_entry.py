@@ -17,7 +17,7 @@ async def queue_set_entry(msg: WardQueueSetEntry) -> WardQueueSetAck:
     from trezor.wire import DataError
 
     from . import offline_store
-    from .entries import display_bytes, entry_props, require_key
+    from .common import display_bytes, entry_props, require_key
     from .keys import ENTRY_TYPE_ADDRESS
 
     app_id, identifier = require_key(msg.app_id, msg.identifier)
@@ -98,7 +98,7 @@ async def _restore(
 
     from . import offline_store
     from .transition import OP_SET, verify_intent_mac
-    from .entries import display_bytes, entry_props
+    from .common import display_bytes, entry_props
     from .keys import derive_k_auth, derive_ward_id
 
     if not verify_intent_mac(
