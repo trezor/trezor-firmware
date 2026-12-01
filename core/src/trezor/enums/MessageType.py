@@ -325,6 +325,8 @@ if not utils.BITCOIN_ONLY:
     WardSetPersistWithoutWm = 2352
     WardRollForward = 2353
     WardRollForwardAck = 2354
+    WardResetApp = 2343
+    WardResetAppAck = 2344
     DisplayAddress = 2322
     ExtAppLoad = 9200
     ExtAppLoaded = 9201

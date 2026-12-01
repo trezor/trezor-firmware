@@ -173,6 +173,10 @@ def _find_message_handler_module(msg_type: int) -> str:
             return "apps.ward.catch_up"
         if msg_type == MessageType.WardExportKeys:
             return "apps.ward.export_keys"
+        if msg_type == MessageType.WardResetApp:
+            # Registered for both builds, and deliberately NOT covered by the WARD app filter: it is
+            # the way back from a pinned app that can no longer ask. See `apps.ward.reset_app`.
+            return "apps.ward.reset_app"
         if msg_type == MessageType.WardSetPersistWithoutWm:
             return "apps.ward.persist_setting"
         if msg_type == MessageType.WardPinCachedEntry:
