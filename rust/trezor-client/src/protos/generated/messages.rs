@@ -651,6 +651,10 @@ pub enum MessageType {
     MessageType_WardRollForward = 2353,
     // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_WardRollForwardAck)
     MessageType_WardRollForwardAck = 2354,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_WardResetApp)
+    MessageType_WardResetApp = 2343,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_WardResetAppAck)
+    MessageType_WardResetAppAck = 2344,
     // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_DisplayAddress)
     MessageType_DisplayAddress = 2322,
     // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_BenchmarkListNames)
@@ -1008,6 +1012,8 @@ impl ::protobuf::Enum for MessageType {
             2352 => ::std::option::Option::Some(MessageType::MessageType_WardSetPersistWithoutWm),
             2353 => ::std::option::Option::Some(MessageType::MessageType_WardRollForward),
             2354 => ::std::option::Option::Some(MessageType::MessageType_WardRollForwardAck),
+            2343 => ::std::option::Option::Some(MessageType::MessageType_WardResetApp),
+            2344 => ::std::option::Option::Some(MessageType::MessageType_WardResetAppAck),
             2322 => ::std::option::Option::Some(MessageType::MessageType_DisplayAddress),
             9100 => ::std::option::Option::Some(MessageType::MessageType_BenchmarkListNames),
             9101 => ::std::option::Option::Some(MessageType::MessageType_BenchmarkNames),
@@ -1343,6 +1349,8 @@ impl ::protobuf::Enum for MessageType {
             "MessageType_WardSetPersistWithoutWm" => ::std::option::Option::Some(MessageType::MessageType_WardSetPersistWithoutWm),
             "MessageType_WardRollForward" => ::std::option::Option::Some(MessageType::MessageType_WardRollForward),
             "MessageType_WardRollForwardAck" => ::std::option::Option::Some(MessageType::MessageType_WardRollForwardAck),
+            "MessageType_WardResetApp" => ::std::option::Option::Some(MessageType::MessageType_WardResetApp),
+            "MessageType_WardResetAppAck" => ::std::option::Option::Some(MessageType::MessageType_WardResetAppAck),
             "MessageType_DisplayAddress" => ::std::option::Option::Some(MessageType::MessageType_DisplayAddress),
             "MessageType_BenchmarkListNames" => ::std::option::Option::Some(MessageType::MessageType_BenchmarkListNames),
             "MessageType_BenchmarkNames" => ::std::option::Option::Some(MessageType::MessageType_BenchmarkNames),
@@ -1677,6 +1685,8 @@ impl ::protobuf::Enum for MessageType {
         MessageType::MessageType_WardSetPersistWithoutWm,
         MessageType::MessageType_WardRollForward,
         MessageType::MessageType_WardRollForwardAck,
+        MessageType::MessageType_WardResetApp,
+        MessageType::MessageType_WardResetAppAck,
         MessageType::MessageType_DisplayAddress,
         MessageType::MessageType_BenchmarkListNames,
         MessageType::MessageType_BenchmarkNames,
@@ -2017,23 +2027,25 @@ impl ::protobuf::EnumFull for MessageType {
             MessageType::MessageType_WardSetPersistWithoutWm => 309,
             MessageType::MessageType_WardRollForward => 310,
             MessageType::MessageType_WardRollForwardAck => 311,
-            MessageType::MessageType_DisplayAddress => 312,
-            MessageType::MessageType_BenchmarkListNames => 313,
-            MessageType::MessageType_BenchmarkNames => 314,
-            MessageType::MessageType_BenchmarkRun => 315,
-            MessageType::MessageType_BenchmarkResult => 316,
-            MessageType::MessageType_TelemetryGet => 317,
-            MessageType::MessageType_Telemetry => 318,
-            MessageType::MessageType_ExtAppLoad => 319,
-            MessageType::MessageType_ExtAppLoaded => 320,
-            MessageType::MessageType_ExtAppHeaderRequest => 321,
-            MessageType::MessageType_ExtAppHeaderAck => 322,
-            MessageType::MessageType_ExtAppRootPacketRequest => 323,
-            MessageType::MessageType_ExtAppRootPacketAck => 324,
-            MessageType::MessageType_ExtAppDataChunkRequest => 325,
-            MessageType::MessageType_ExtAppDataChunkAck => 326,
-            MessageType::MessageType_ExtAppMessage => 327,
-            MessageType::MessageType_ExtAppResponse => 328,
+            MessageType::MessageType_WardResetApp => 312,
+            MessageType::MessageType_WardResetAppAck => 313,
+            MessageType::MessageType_DisplayAddress => 314,
+            MessageType::MessageType_BenchmarkListNames => 315,
+            MessageType::MessageType_BenchmarkNames => 316,
+            MessageType::MessageType_BenchmarkRun => 317,
+            MessageType::MessageType_BenchmarkResult => 318,
+            MessageType::MessageType_TelemetryGet => 319,
+            MessageType::MessageType_Telemetry => 320,
+            MessageType::MessageType_ExtAppLoad => 321,
+            MessageType::MessageType_ExtAppLoaded => 322,
+            MessageType::MessageType_ExtAppHeaderRequest => 323,
+            MessageType::MessageType_ExtAppHeaderAck => 324,
+            MessageType::MessageType_ExtAppRootPacketRequest => 325,
+            MessageType::MessageType_ExtAppRootPacketAck => 326,
+            MessageType::MessageType_ExtAppDataChunkRequest => 327,
+            MessageType::MessageType_ExtAppDataChunkAck => 328,
+            MessageType::MessageType_ExtAppMessage => 329,
+            MessageType::MessageType_ExtAppResponse => 330,
         };
         Self::enum_descriptor().value_by_index(index)
     }
@@ -2052,7 +2064,7 @@ impl MessageType {
 }
 
 static file_descriptor_proto_data: &'static [u8] = b"\
-    \n\x0emessages.proto\x12\x12hw.trezor.messages\x1a\roptions.proto*\x9ft\
+    \n\x0emessages.proto\x12\x12hw.trezor.messages\x1a\roptions.proto*\xect\
     \n\x0bMessageType\x12(\n\x16MessageType_Initialize\x10\0\x1a\x0c\xb0\xb5\
     \x18\x01\x80\xa6\x1d\x01\x90\xb5\x18\x01\x12\x1e\n\x10MessageType_Ping\
     \x10\x01\x1a\x08\x80\xa6\x1d\x01\x90\xb5\x18\x01\x12%\n\x13MessageType_S\
@@ -2410,14 +2422,16 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     \x12\x1a\x04\x98\xb5\x18\x01\x12.\n#MessageType_WardSetPersistWithoutWm\
     \x10\xb0\x12\x1a\x04\x90\xb5\x18\x01\x12&\n\x1bMessageType_WardRollForwa\
     rd\x10\xb1\x12\x1a\x04\x90\xb5\x18\x01\x12)\n\x1eMessageType_WardRollFor\
-    wardAck\x10\xb2\x12\x1a\x04\x98\xb5\x18\x01\x12%\n\x1aMessageType_Displa\
-    yAddress\x10\x92\x12\x1a\x04\x90\xb5\x18\x01\x12)\n\x1eMessageType_Bench\
-    markListNames\x10\x8cG\x1a\x04\x80\xa6\x1d\x01\x12%\n\x1aMessageType_Ben\
-    chmarkNames\x10\x8dG\x1a\x04\x80\xa6\x1d\x01\x12#\n\x18MessageType_Bench\
-    markRun\x10\x8eG\x1a\x04\x80\xa6\x1d\x01\x12&\n\x1bMessageType_Benchmark\
-    Result\x10\x8fG\x1a\x04\x80\xa6\x1d\x01\x12'\n\x18MessageType_TelemetryG\
-    et\x10\xcc\x08\x1a\x08\x80\xa6\x1d\x01\x90\xb5\x18\x01\x12$\n\x15Message\
-    Type_Telemetry\x10\xcd\x08\x1a\x08\x80\xa6\x1d\x01\x98\xb5\x18\x01\x12!\
+    wardAck\x10\xb2\x12\x1a\x04\x98\xb5\x18\x01\x12#\n\x18MessageType_WardRe\
+    setApp\x10\xa7\x12\x1a\x04\x90\xb5\x18\x01\x12&\n\x1bMessageType_WardRes\
+    etAppAck\x10\xa8\x12\x1a\x04\x98\xb5\x18\x01\x12%\n\x1aMessageType_Displ\
+    ayAddress\x10\x92\x12\x1a\x04\x90\xb5\x18\x01\x12)\n\x1eMessageType_Benc\
+    hmarkListNames\x10\x8cG\x1a\x04\x80\xa6\x1d\x01\x12%\n\x1aMessageType_Be\
+    nchmarkNames\x10\x8dG\x1a\x04\x80\xa6\x1d\x01\x12#\n\x18MessageType_Benc\
+    hmarkRun\x10\x8eG\x1a\x04\x80\xa6\x1d\x01\x12&\n\x1bMessageType_Benchmar\
+    kResult\x10\x8fG\x1a\x04\x80\xa6\x1d\x01\x12'\n\x18MessageType_Telemetry\
+    Get\x10\xcc\x08\x1a\x08\x80\xa6\x1d\x01\x90\xb5\x18\x01\x12$\n\x15Messag\
+    eType_Telemetry\x10\xcd\x08\x1a\x08\x80\xa6\x1d\x01\x98\xb5\x18\x01\x12!\
     \n\x16MessageType_ExtAppLoad\x10\xf0G\x1a\x04\x90\xb5\x18\x01\x12#\n\x18\
     MessageType_ExtAppLoaded\x10\xf1G\x1a\x04\x98\xb5\x18\x01\x12*\n\x1fMess\
     ageType_ExtAppHeaderRequest\x10\xf2G\x1a\x04\x98\xb5\x18\x01\x12&\n\x1bM\

@@ -169,6 +169,27 @@ def set_setting(wallet_id: bytes, flag: int, on: bool) -> bool:
     else:
         _SETTINGS.delete(index)
     return True
+_APP_HOST_KEY = const(0x11)
+
+
+def _pin_set(key: int, host_key: bytes, role: str) -> None:
+    if len(host_key) != 32:
+        raise ValueError(role + " host key must be 32 bytes")
+    common.set(common.APP_WARD_DRAFT, key, host_key)
+
+
+def get_app_host_key() -> bytes | None:
+    """The app this device has bound to for WARD, or None if none has claimed the role."""
+    return common.get(common.APP_WARD_DRAFT, _APP_HOST_KEY)
+
+
+def set_app_host_key(key: bytes) -> None:
+    _pin_set(_APP_HOST_KEY, key, "app")
+
+
+def clear_app_host_key() -> None:
+    """Retire the app pin, so the next app to make a WARD request may claim the role."""
+    common.delete(common.APP_WARD_DRAFT, _APP_HOST_KEY)
 
 
 # --- the offline store: cached reads and pending writes, one pool across wallets, bounded by slots

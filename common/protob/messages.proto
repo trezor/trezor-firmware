@@ -441,6 +441,8 @@ enum MessageType {
     MessageType_WardQueueGetAck = 2328 [(wire_out) = true];
     MessageType_WardFlushQueueAck = 2329 [(wire_out) = true];
 
+    // Retiring the pin on the APP side of the same argument. In messages-ward.proto rather than the
+    // service file: which app may operate WARD is a question both builds have.
     // The BACKWARD WALK's pull loop. `wire_out` is "the device asks" here, as on the service
     // channel -- catch-up is the one connect flow the device drives, because the anchor has to be
     // established before it knows which link to ask for.
@@ -454,6 +456,9 @@ enum MessageType {
     MessageType_WardSetPersistWithoutWm = 2352 [(wire_in) = true];
     MessageType_WardRollForward = 2353 [(wire_in) = true];
     MessageType_WardRollForwardAck = 2354 [(wire_out) = true];
+
+    MessageType_WardResetApp = 2343 [(wire_in) = true];
+    MessageType_WardResetAppAck = 2344 [(wire_out) = true];
 
     // Display address (an on-device consumer of WARD labels)
     MessageType_DisplayAddress = 2322 [(wire_in) = true];

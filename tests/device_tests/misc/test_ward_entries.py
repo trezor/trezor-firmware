@@ -21,6 +21,9 @@ from trezorlib.debuglink import LayoutContent
 from trezorlib.ward_trie import WardTrie
 
 from ...input_flows import InputFlowConfirmAllWarnings
+from ...ward_app import (  # noqa: F401  -- ward_app_pinned is an autouse fixture
+    ward_app_pinned,
+)
 
 # The MVP build's routes: with a WARD Manager, writes need a head the WM attested this session.
 pytestmark = [
