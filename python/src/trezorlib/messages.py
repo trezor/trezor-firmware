@@ -825,6 +825,42 @@ class MessageType(IntEnum):
     WardRollbackAck = 2316
     WardExportKeys = 2355
     WardExportKeysAck = 2356
+    WardPinCachedEntry = 2319
+    WardEraseCachedEntry = 2320
+    WardFlushQueue = 2321
+    WardQueueSetEntry = 2323
+    WardQueueSetAck = 2324
+    WardQueueDeleteEntry = 2325
+    WardQueueDeleteAck = 2326
+    WardQueueGetEntry = 2327
+    WardQueueGetAck = 2328
+    WardFlushQueueAck = 2329
+    WardServiceOpen = 2330
+    WardServiceOpenAck = 2331
+    WardSyncRequest = 2332
+    WardSyncResponse = 2333
+    WardServiceFetch = 2334
+    WardSyncRequired = 2335
+    WardPublish = 2336
+    WardPublishAck = 2337
+    WardPublishConflict = 2338
+    WardMutationApplied = 2339
+    WardFlushQueueApplied = 2340
+    WardResetService = 2341
+    WardResetServiceAck = 2342
+    WardChainRequest = 2345
+    WardChainLinkAck = 2346
+    WardRejoin = 2347
+    WardRejoinAck = 2348
+    WardSetPointer = 2349
+    WardCatchUp = 2350
+    WardCatchUpAck = 2351
+    WardSetPersistWithoutWm = 2352
+    WardRollForward = 2353
+    WardRollForwardAck = 2354
+    WardResetApp = 2343
+    WardResetAppAck = 2344
+    DisplayAddress = 2322
     BenchmarkListNames = 9100
     BenchmarkNames = 9101
     BenchmarkRun = 9102
@@ -5070,7 +5106,7 @@ class EthereumERC7730PathStep(protobuf.MessageType):
 
 
 class DisplayAddress(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2322
     FIELDS = {
         1: protobuf.Field("address", "string", repeated=False, required=False, default=None),
         2: protobuf.Field("title", "string", repeated=False, required=False, default=None),
@@ -9172,7 +9208,7 @@ class WardDeleteEntry(protobuf.MessageType):
 
 
 class WardSetPointer(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2349
     FIELDS = {
         1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
         2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
@@ -9218,7 +9254,7 @@ class WardEntryAck(protobuf.MessageType):
 
 
 class WardQueueSetEntry(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2323
     FIELDS = {
         1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
         2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
@@ -9244,11 +9280,11 @@ class WardQueueSetEntry(protobuf.MessageType):
 
 
 class WardQueueSetAck(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2324
 
 
 class WardQueueDeleteEntry(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2325
     FIELDS = {
         1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
         2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
@@ -9265,7 +9301,7 @@ class WardQueueDeleteEntry(protobuf.MessageType):
 
 
 class WardQueueDeleteAck(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2326
     FIELDS = {
         2: protobuf.Field("missing", "bool", repeated=False, required=False, default=None),
     }
@@ -9279,7 +9315,7 @@ class WardQueueDeleteAck(protobuf.MessageType):
 
 
 class WardQueueGetEntry(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2327
     FIELDS = {
         1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
         2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
@@ -9296,7 +9332,7 @@ class WardQueueGetEntry(protobuf.MessageType):
 
 
 class WardQueueGetAck(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2328
     FIELDS = {
         2: protobuf.Field("missing", "bool", repeated=False, required=False, default=None),
         3: protobuf.Field("pending", "bool", repeated=False, required=False, default=None),
@@ -9377,7 +9413,7 @@ class WardChainAcceptance(protobuf.MessageType):
 
 
 class WardPinCachedEntry(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2319
     FIELDS = {
         1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
         2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
@@ -9394,7 +9430,7 @@ class WardPinCachedEntry(protobuf.MessageType):
 
 
 class WardEraseCachedEntry(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2320
     FIELDS = {
         1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
         2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
@@ -9411,7 +9447,7 @@ class WardEraseCachedEntry(protobuf.MessageType):
 
 
 class WardFlushQueue(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2321
     FIELDS = {
         1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
         2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
@@ -9431,11 +9467,11 @@ class WardFlushQueue(protobuf.MessageType):
 
 
 class WardResetApp(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2343
 
 
 class WardResetAppAck(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2344
     FIELDS = {
         1: protobuf.Field("was_bound", "bool", repeated=False, required=False, default=None),
     }
@@ -9563,7 +9599,7 @@ class WardLeafAck(protobuf.MessageType):
 
 
 class WardFlushQueueAck(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2329
     FIELDS = {
         1: protobuf.Field("entry_key", "bytes", repeated=False, required=False, default=None),
         12: protobuf.Field("sealed_identity", "bytes", repeated=False, required=False, default=None),
@@ -9605,7 +9641,7 @@ class WardVerifyChain(protobuf.MessageType):
 
 
 class WardChainRequest(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2345
     FIELDS = {
         1: protobuf.Field("to_counter", "uint32", repeated=False, required=False, default=None),
         2: protobuf.Field("to_root", "bytes", repeated=False, required=False, default=None),
@@ -9625,7 +9661,7 @@ class WardChainRequest(protobuf.MessageType):
 
 
 class WardChainLinkAck(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2346
     FIELDS = {
         1: protobuf.Field("links", "WardChainLink", repeated=True, required=False, default=None),
     }
@@ -9659,7 +9695,7 @@ class WardVerifyChainAck(protobuf.MessageType):
 
 
 class WardCatchUp(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2350
     FIELDS = {
         1: protobuf.Field("to_counter", "uint32", repeated=False, required=True),
         2: protobuf.Field("to_root", "bytes", repeated=False, required=False, default=None),
@@ -9691,7 +9727,7 @@ class WardCatchUp(protobuf.MessageType):
 
 
 class WardCatchUpAck(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2351
     FIELDS = {
         1: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
         2: protobuf.Field("reverts_crossed", "uint32", repeated=False, required=False, default=None),
@@ -9711,7 +9747,7 @@ class WardCatchUpAck(protobuf.MessageType):
 
 
 class WardRollForward(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2353
     FIELDS = {
         1: protobuf.Field("from_counter", "uint32", repeated=False, required=False, default=None),
         2: protobuf.Field("from_root", "bytes", repeated=False, required=False, default=None),
@@ -9746,7 +9782,7 @@ class WardRollForward(protobuf.MessageType):
 
 
 class WardRollForwardAck(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2354
     FIELDS = {
         1: protobuf.Field("wm_sigs", "bytes", repeated=True, required=False, default=None),
         2: protobuf.Field("last_timestamp", "uint64", repeated=False, required=False, default=None),
@@ -9763,7 +9799,7 @@ class WardRollForwardAck(protobuf.MessageType):
 
 
 class WardSetPersistWithoutWm(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2352
     FIELDS = {
         1: protobuf.Field("allow", "bool", repeated=False, required=True),
     }
@@ -9777,7 +9813,7 @@ class WardSetPersistWithoutWm(protobuf.MessageType):
 
 
 class WardRejoin(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2347
     FIELDS = {
         1: protobuf.Field("fork_counter", "uint32", repeated=False, required=False, default=None),
     }
@@ -9791,7 +9827,7 @@ class WardRejoin(protobuf.MessageType):
 
 
 class WardRejoinAck(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = None
+    MESSAGE_WIRE_TYPE = 2348
     FIELDS = {
         1: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
         2: protobuf.Field("new_root", "bytes", repeated=False, required=False, default=None),
@@ -9995,6 +10031,252 @@ class WardRollbackAck(protobuf.MessageType):
         self.new_root = new_root
         self.auth_commit = auth_commit
         self.wm_sig = wm_sig
+
+
+class WardServiceOpen(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2330
+    FIELDS = {
+        1: protobuf.Field("protocol_version", "uint32", repeated=False, required=False, default=None),
+        2: protobuf.Field("renew_binding", "bool", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        protocol_version: int | None = None,
+        renew_binding: bool | None = None,
+    ) -> None:
+        self.protocol_version = protocol_version
+        self.renew_binding = renew_binding
+
+
+class WardServiceOpenAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2331
+
+
+class WardSyncRequest(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2332
+    FIELDS = {
+        7: protobuf.Field("challenge_only", "bool", repeated=False, required=False, default=None),
+        8: protobuf.Field("session_proof", "bytes", repeated=False, required=False, default=None),
+        1: protobuf.Field("nonce", "bytes", repeated=False, required=False, default=None),
+        2: protobuf.Field("ward_id", "bytes", repeated=False, required=False, default=None),
+        3: protobuf.Field("current_counter", "uint32", repeated=False, required=False, default=None),
+        4: protobuf.Field("current_root", "bytes", repeated=False, required=False, default=None),
+        6: protobuf.Field("head_init_sig", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        challenge_only: bool | None = None,
+        session_proof: bytes | None = None,
+        nonce: bytes | None = None,
+        ward_id: bytes | None = None,
+        current_counter: int | None = None,
+        current_root: bytes | None = None,
+        head_init_sig: bytes | None = None,
+    ) -> None:
+        self.challenge_only = challenge_only
+        self.session_proof = session_proof
+        self.nonce = nonce
+        self.ward_id = ward_id
+        self.current_counter = current_counter
+        self.current_root = current_root
+        self.head_init_sig = head_init_sig
+
+
+class WardSyncResponse(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2333
+    FIELDS = {
+        12: protobuf.Field("wm_challenge", "bytes", repeated=False, required=False, default=None),
+        3: protobuf.Field("timestamp", "uint64", repeated=False, required=False, default=None),
+        4: protobuf.Field("wm_signature", "bytes", repeated=False, required=False, default=None),
+        5: protobuf.Field("links", "WardChainLink", repeated=True, required=False, default=None),
+        6: protobuf.Field("to_counter", "uint32", repeated=False, required=False, default=None),
+        7: protobuf.Field("to_root", "bytes", repeated=False, required=False, default=None),
+        8: protobuf.Field("from_counter", "uint32", repeated=False, required=False, default=None),
+        9: protobuf.Field("from_root", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        links: Sequence[WardChainLink] | None = None,
+        wm_challenge: bytes | None = None,
+        timestamp: int | None = None,
+        wm_signature: bytes | None = None,
+        to_counter: int | None = None,
+        to_root: bytes | None = None,
+        from_counter: int | None = None,
+        from_root: bytes | None = None,
+    ) -> None:
+        self.links: Sequence[WardChainLink] = links if links is not None else []
+        self.wm_challenge = wm_challenge
+        self.timestamp = timestamp
+        self.wm_signature = wm_signature
+        self.to_counter = to_counter
+        self.to_root = to_root
+        self.from_counter = from_counter
+        self.from_root = from_root
+
+
+class WardServiceFetch(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2334
+    FIELDS = {
+        1: protobuf.Field("entry_key", "bytes", repeated=False, required=False, default=None),
+        2: protobuf.Field("current_counter", "uint32", repeated=False, required=False, default=None),
+        3: protobuf.Field("current_root", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        entry_key: bytes | None = None,
+        current_counter: int | None = None,
+        current_root: bytes | None = None,
+    ) -> None:
+        self.entry_key = entry_key
+        self.current_counter = current_counter
+        self.current_root = current_root
+
+
+class WardSyncRequired(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2335
+
+
+class WardPublish(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2336
+    FIELDS = {
+        1: protobuf.Field("entry_key", "bytes", repeated=False, required=False, default=None),
+        11: protobuf.Field("sealed_identity", "bytes", repeated=False, required=False, default=None),
+        12: protobuf.Field("sealed_content", "bytes", repeated=False, required=False, default=None),
+        4: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
+        6: protobuf.Field("auth_commit", "bytes", repeated=False, required=False, default=None),
+        7: protobuf.Field("wm_sig", "bytes", repeated=False, required=False, default=None),
+        8: protobuf.Field("nonce", "bytes", repeated=False, required=False, default=None),
+        9: protobuf.Field("from_root", "bytes", repeated=False, required=False, default=None),
+        10: protobuf.Field("new_root", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        entry_key: bytes | None = None,
+        sealed_identity: bytes | None = None,
+        sealed_content: bytes | None = None,
+        counter: int | None = None,
+        auth_commit: bytes | None = None,
+        wm_sig: bytes | None = None,
+        nonce: bytes | None = None,
+        from_root: bytes | None = None,
+        new_root: bytes | None = None,
+    ) -> None:
+        self.entry_key = entry_key
+        self.sealed_identity = sealed_identity
+        self.sealed_content = sealed_content
+        self.counter = counter
+        self.auth_commit = auth_commit
+        self.wm_sig = wm_sig
+        self.nonce = nonce
+        self.from_root = from_root
+        self.new_root = new_root
+
+
+class WardPublishAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2337
+    FIELDS = {
+        3: protobuf.Field("timestamp", "uint64", repeated=False, required=False, default=None),
+        4: protobuf.Field("wm_signature", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        timestamp: int | None = None,
+        wm_signature: bytes | None = None,
+    ) -> None:
+        self.timestamp = timestamp
+        self.wm_signature = wm_signature
+
+
+class WardPublishConflict(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2338
+    FIELDS = {
+        1: protobuf.Field("head_counter", "uint32", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        head_counter: int | None = None,
+    ) -> None:
+        self.head_counter = head_counter
+
+
+class WardMutationApplied(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2339
+    FIELDS = {
+        1: protobuf.Field("entry_key", "bytes", repeated=False, required=False, default=None),
+        2: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        entry_key: bytes | None = None,
+        counter: int | None = None,
+    ) -> None:
+        self.entry_key = entry_key
+        self.counter = counter
+
+
+class WardFlushQueueApplied(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2340
+    FIELDS = {
+        1: protobuf.Field("entry_key", "bytes", repeated=False, required=False, default=None),
+        2: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
+        3: protobuf.Field("remaining", "uint32", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        entry_key: bytes | None = None,
+        counter: int | None = None,
+        remaining: int | None = None,
+    ) -> None:
+        self.entry_key = entry_key
+        self.counter = counter
+        self.remaining = remaining
+
+
+class WardResetService(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2341
+    FIELDS = {
+        1: protobuf.Field("force", "bool", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        force: bool | None = None,
+    ) -> None:
+        self.force = force
+
+
+class WardResetServiceAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2342
+    FIELDS = {
+        1: protobuf.Field("unresolved", "uint32", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        unresolved: int | None = None,
+    ) -> None:
+        self.unresolved = unresolved
 
 
 class WebAuthnListResidentCredentials(protobuf.MessageType):
