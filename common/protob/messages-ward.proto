@@ -476,6 +476,57 @@ message WardEraseCachedEntry {
 }
 
 /**
+ * Request: publish ONE queued change, sealed.
+ *
+ * Changes made with no synced host are held locally in the clear -- the device's own storage
+ * already encrypts and authenticates them -- and are sealed HERE, on the way out, because
+ * that is where they stop being covered by it.
+ *
+ * A queued intent is an INTENT, not a transition: it was formed with no root to derive
+ * against, so this re-derives it against CURRENT state. The device pulls the entry's present
+ * leaf, proves it against the trusted root, and only then computes the new root and stamps
+ * the next counter.
+ *
+ * One change per request, and the host repeats until `remaining` reads zero. A queued batch
+ * has no transaction to apply under, so this bounds a partial application to a single step
+ * rather than pretending the batch is atomic.
+ *
+ * The change stays queued until a WardReconcile adopts its counter -- the same boundary an
+ * online write commits at. A host that never publishes leaves it queued and re-sendable,
+ * which is the recoverable direction.
+ *
+ * NAME AN ENTRY, OR TAKE THE NEXT ONE. With app_id and identifier this publishes THAT queued change;
+ * without them it takes the next one in the queue, as it always has. Naming one is what makes a
+ * COMPACT record publishable: such a record holds only a hash of its identity, and the device cannot
+ * derive a keyed path from a hash -- so the host, which has the identity in its backup, supplies it.
+ * Asked for the next one when the next one is compact, the device refuses and says so: it cannot tell
+ * the host which identity to send.
+ *
+ * Requires a synced session: with no trusted root there is nothing to derive against.
+ * @start
+ * @next WardFlushQueueAck
+ * @next Failure
+ */
+message WardFlushQueue {
+    optional string app_id     = 1;  // together with identifier: publish THIS queued change
+    optional bytes  identifier = 2;
+
+    // OPT-IN BATCHING: fold up to this many queued changes into ONE transition, (F, R_F) ->
+    // (F + n, R_T), with one auth_commit and one wm_sig -- one WM round trip instead of n. Absent
+    // or 1 is today's one change per request. Capped at the device's MAX_BATCH (8), and ignored
+    // when a change is NAMED, and on a service build, which publishes one change per WardPublish.
+    //
+    // THE HOST'S OBLIGATION, and the reason this is opt-in. A batch is one unit of consistency:
+    // a replica holding only some of its leaves cannot rebuild R_T and cannot serve at that head,
+    // and if a leaf is lost for good the only way back is a WardRollback to F, discarding all n.
+    // A host may ask for more than 1 only if it (a) stores all n leaves and the one batch link in
+    // a SINGLE local transaction, (b) publishes to the WM only after that transaction commits, and
+    // (c) tags each row with the batch's to_counter, so a replay never reconstructs an
+    // intermediate state F+1 .. F+n-1 that was never attested.
+    optional uint32 max_batch = 3;
+}
+
+/**
  * Request: release one application's content key, K_data(app), to the host (F5.3).
  *
  * The holder can open every value that application stores -- in the host's replica, at the relay,
