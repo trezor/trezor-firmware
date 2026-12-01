@@ -171,6 +171,8 @@ def _find_message_handler_module(msg_type: int) -> str:
             return "apps.ward.catch_up"
         if msg_type == MessageType.WardSetPersistWithoutWm:
             return "apps.ward.persist_setting"
+        if msg_type == MessageType.WardRollback:
+            return "apps.ward.rollback"
         if msg_type == MessageType.WardPinCachedEntry:
             return "apps.ward.pin_cached_entry"
         if msg_type == MessageType.WardEraseCachedEntry:
