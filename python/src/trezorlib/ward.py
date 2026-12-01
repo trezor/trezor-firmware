@@ -575,6 +575,28 @@ def erase_cached_entry(
     return _keyed_call(session, messages.WardEraseCachedEntry, app_id, identifier, messages.Success)
 
 
+def flush_queue(
+    session: "Session",
+    provider: EntryProvider,
+    app_id: Optional[str] = None,
+    identifier: Optional[bytes] = None,
+) -> WardResult:
+    """Publish the next queued change (or the named one), re-derived against current state.
+
+    Loop while `remaining` is non-zero; `apply` and publish each result as for a write. Naming an
+    entry is the only way to publish a compact record.
+    A service build answers `WardFlushQueueApplied` with no leaf.
+    """
+    return _call_answering_pulls(
+        session,
+        messages.WardFlushQueue(
+            app_id=app_id,
+            identifier=identifier,
+        ),
+        provider,
+    )
+
+
 def set_persist_without_wm(session: "Session", allow: bool) -> messages.Success:
     """Allow (held to confirm) or stop `catch_up` persisting a cached-attested head for the active
     wallet while the WM is unreachable. Refused on a firmware built without a WM."""
