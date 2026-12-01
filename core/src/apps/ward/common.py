@@ -83,11 +83,19 @@ def has_wm() -> bool:
 
 
 async def online() -> bool:
-    """Whether there is a stored head to write on: the host catches the device up first
-    (`WardCatchUp`, persisted), genesis included."""
-    from .root import get_root
+    """Whether a WM attestation has been bound to a held tree in THIS session.
 
-    return await get_root() is not None
+    WITHOUT A WM (the MVP) nothing is ever attested, so this means "there is a stored head to
+    write on": the host catches the device up (`WardCatchUp`, persisted) first, genesis included.
+    """
+    from . import round as sync_round
+
+    if not has_wm():
+        from .root import get_root
+
+        return await get_root() is not None
+
+    return sync_round.is_online()
 
 
 async def online_or_offline() -> bool:
@@ -235,8 +243,9 @@ async def commit_change(
     `(counter - 1, from_root) -> (counter, new_root)` and hand it on. Called after the screen.
 
     The leaf is stamped with the counter it lands at (C_leaf). The device DERIVES its new root
-    rather than being told one. NOT COMMITTED HERE: the head moves only when the host has stored
-    the step and catches the device up to it (`WardCatchUp`). Returns the leaf and its
+    rather than being told one. NOT COMMITTED HERE: the head moves only when a WM attestation
+    names this transition and the device re-verifies it, or, without a WM, when the host has
+    stored the step and catches the device up to it (`WardCatchUp`). Returns the leaf and its
     authorisations; a replica owner reads an empty sealed_content as a deletion.
     """
     from .transition import authorise
