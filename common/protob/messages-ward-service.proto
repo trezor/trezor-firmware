@@ -1,0 +1,295 @@
+syntax = "proto2";
+package hw.trezor.messages.ward;
+
+// Sugar for easier handling in Java
+option java_outer_classname = "TrezorMessageWardService";
+option java_package = "com.satoshilabs.trezor.lib.protobuf";
+
+import "messages-ward.proto";
+
+/*
+ * WARD OVER ITS OWN CHANNEL: the device asks, the service answers.
+ *
+ * These messages exist only in a firmware that serves WARD over a dedicated interface, talking to
+ * a daemon that owns the WARD replica. Shared types live in `messages-ward.proto`; the messages
+ * this set replaces live in `messages-ward-connect.proto`.
+ *
+ * THE DEVICE IS THE SOLE INITIATOR HERE, and that is the whole shape of this file. After the
+ * service announces itself once with WardServiceOpen, every exchange below is opened by the
+ * DEVICE and answered by the service -- there is no host-initiated request left on this channel.
+ *
+ * That is not a stylistic choice. The channel carries one message stream and has no request ids,
+ * so if both ends could open an exchange, a response could not be told apart from an unrelated
+ * incoming request: the device would read whichever arrived first and could only distinguish them
+ * by type. Making one end the initiator removes the ambiguity instead of papering over it, and it
+ * is why no request id appears anywhere below.
+ *
+ * It also means the service must hold its interface and keep reading continuously. It cannot
+ * connect only when it expects to be asked, because the asking starts on the device.
+ *
+ * WHAT REPLACES WHAT:
+ *
+ *   WardEntryRequest        -> WardServiceFetch, which names the head the device is asking
+ *                              ABOUT, so the service can say "you are behind" instead of
+ *                              serving a proof that cannot verify.
+ *   WardSync + WardIngest-  -> WardSyncRequest / WardSyncResponse for the attestation, then
+ *   Attestation + Reconcile    WardChainRequest / WardChainLinkAck for any missing history.
+ *   WardLeafAck             -> WardPublish hands the mutation to the service, and
+ *                              WardMutationApplied tells the WARD APP it happened. The app on a
+ *                              service build is NOT given the leaf: it does not own the replica,
+ *                              and a copy it kept would be stale from the next write on.
+ *
+ * THE APP, NOT THE WALLET, and that is the boundary this channel exists to draw. The party that
+ * invokes WardGetEntry / WardSetEntry is the application the user is using WARD through; a wallet
+ * may be connected at the same time on the ordinary interface, is not part of this protocol, and
+ * proxies none of it. See `docs/ward/ward-channels.md`.
+ */
+
+/**
+ * Request: host -> device, once, on the WARD interface. Announces that this channel is the WARD
+ * service.
+ *
+ * The LAST host-initiated application message on this channel: everything afterwards is opened by
+ * the device. Pairing authenticates the host's static key, but says nothing about what role the
+ * channel plays, which is what this establishes.
+ *
+ * Deliberately NOT preceded by ThpCreateNewSession. That derives and stores a wallet seed, and the
+ * service must not have one -- it is a transport peer, and every derivation a WARD operation needs
+ * happens in the workflow that calls the service, where the right hidden-wallet context already
+ * exists.
+ * @start
+ * @next WardServiceOpenAck
+ * @next Failure
+ */
+message WardServiceOpen {
+    optional uint32 protocol_version = 1;  // service protocol this daemon speaks
+    optional bool renew_binding = 2;  // codec only; idle renewal, no reply
+}
+
+/**
+ * Response: the service is bound. It is not yet usable for anything: readiness comes from a sync,
+ * which the device performs when a WARD operation first needs it.
+ * @end
+ */
+message WardServiceOpenAck {
+}
+
+/**
+ * Response: device -> service. Asks for the current head, and says which one the device holds.
+ *
+ * The nonce is minted HERE, before the service talks to the WM, and that ordering is the entire
+ * freshness argument: the WM must sign a value it could not have known in advance, so a stockpiled
+ * anchor cannot be replayed. It survives only as a local variable for the length of this exchange
+ * -- unlike the connect-mode round, whose nonce had to be kept in the session cache because three
+ * separate host requests had to agree on it.
+ *
+ * current_counter and current_root name the device's own head. The device walks backward from
+ * the attested step and must reach this exact pair.
+ *
+ * head_init_sig matters only when the WM may not know this wallet yet: a predecessor check needs
+ * something to compare against, and a WM that has never seen this wallet has nothing. The opening
+ * head is `(current_counter, current_root)` above -- the WM holds roots, so there is nothing to
+ * derive -- and this authorises it, or a wallet's first head is whatever the first speaker claims.
+ * Ignored once the WM has a head.
+ */
+message WardSyncRequest {
+    optional bool challenge_only = 7;  // request the WM challenge before opening a write session
+    optional bytes session_proof = 8;
+    optional bytes  nonce           = 1;  // 32B, minted by the device for this exchange
+    optional bytes  ward_id         = 2;  // 32B, the wallet the question is about
+    optional uint32 current_counter = 3;  // the head the device holds...
+    optional bytes  current_root    = 4;  // ...absent root means the empty tree
+
+    // 5 was `current_mac`: HMAC(K_mac, ...) over the pair above, back when the WM stored macs
+    // rather than roots. K_mac is gone; the opening head is `current_counter, current_root`.
+    reserved 5;
+
+    // Only for a wallet the WM has never seen. See above. Ed25519 under K_sig over the
+    // self-transition (counter, root) -> (counter, root) under b"WARD WM INIT v2".
+    optional bytes  head_init_sig   = 6;
+}
+
+/**
+ * Request: service -> device. The WM's attested step. In service protocol v2 the device
+ * proves descent with separate WardChainRequest / WardChainLinkAck exchanges, each carrying
+ * up to 64 links in newest-first order. It adopts after reaching its exact stored head.
+ */
+message WardSyncResponse {
+    optional bytes wm_challenge = 12;  // only in response to challenge_only
+    reserved 1, 2;  // were `counter` and `root`; the attestation names a STEP now
+
+    optional uint64 timestamp    = 3;
+    optional bytes  wm_signature = 4;  // over the nonce from the request, so it cannot be replayed
+
+    repeated WardChainLink links = 5;  // legacy service v1 only; unused in v2
+
+    // The transition the WM attests. The first link of the first page must name both ends.
+    optional uint32 to_counter   = 6;
+    optional bytes  to_root      = 7;  // absent means the empty tree
+    optional uint32 from_counter = 8;
+    optional bytes  from_root    = 9;  // absent means the empty tree
+
+    reserved 10, 11;  // were the WM head nonces
+}
+
+/**
+ * Response: device -> service. Asks for one entry, and says which head the device is asking about.
+ *
+ * NAMING THE HEAD IS THE POINT, and it is what WardEntryRequest could not do. A proof is only
+ * meaningful against the root it was built for, so a service that has moved on cannot answer this
+ * usefully -- it can only produce a proof the device will reject. Told which head the device
+ * holds, it answers WardSyncRequired instead, and the device syncs and asks again.
+ *
+ * Both fields, not just the counter: several roots can share a counter across a fork, so the
+ * counter alone does not identify a state.
+ */
+message WardServiceFetch {
+    optional bytes  entry_key       = 1;  // 32B keyed path, as WardEntryRequest
+    optional uint32 current_counter = 2;
+    optional bytes  current_root    = 3;  // absent means the empty tree
+}
+
+/**
+ * Request: service -> device, in place of WardEntryAck. "Your head is not mine; sync first."
+ *
+ * UNAUTHENTICATED ON PURPOSE, and safely so: the only thing a service gains by lying here is to
+ * make the device perform a sync it did not need. That sync is itself authenticated, so a false
+ * claim cannot move the head or change what a proof means -- it costs a round trip. Refusing to
+ * answer at all would achieve the same, so there is nothing to protect.
+ */
+message WardSyncRequired {
+}
+
+/**
+ * Response: device -> service. A mutation the device has derived and sealed, for the service to
+ * store and publish.
+ *
+ * THE DEVICE HAS NOT ADOPTED IT YET. The head moves only once the WM attests this exact counter
+ * and root, which is what WardPublishAck carries back -- so a publication that is lost leaves the
+ * device where it was rather than ahead of the service.
+ *
+ * wm_sig is what lets the WM require that only a holder of this wallet's K_sig may advance its
+ * head. It covers EXACTLY the bytes auth_commit MACs -- the root transition -- so the two roots
+ * the WM checks the predecessor against and attests are both inside what it verifies, and a host
+ * cannot pair a genuine signature with operands of its own. auth_commit remains the authenticator
+ * another DEVICE of this wallet checks, and the only proof that a state is real.
+ */
+message WardPublish {
+    optional bytes  entry_key   = 1;
+    reserved 2, 3;                     // were the framed identity and content parts
+    optional bytes  sealed_identity = 11;
+    optional bytes  sealed_content  = 12;
+    optional uint32 counter     = 4;   // the counter this transition reaches
+
+    // 5 was `mac`, the K_mac commitment to the state reached. The WM holds roots now, and the
+    // two below are what it checks the predecessor against and attests.
+    reserved 5;
+
+    optional bytes  auth_commit = 6;   // for another device of this wallet
+    optional bytes  wm_sig      = 7;   // for the WM: the same transition, bound to the session nonce
+    optional bytes  nonce       = 8;   // 32B, so the attestation that comes back is for THIS write
+
+    // The two ends of the transition, because the WM verifies `wm_sig` over them and
+    // checks the predecessor against `from_root`. Absent means the empty tree.
+    optional bytes  from_root   = 9;
+    optional bytes  new_root    = 10;
+}
+
+/**
+ * Request: service -> device. The WM attested the published head.
+ *
+ * Checked against what the device just sent, not merely verified: the counter and root must be
+ * the ones this device computed. That is stronger than connect-mode reconcile, which folds a
+ * single host-supplied link -- here the device derived the root itself and compares directly.
+ */
+message WardPublishAck {
+    // 1 and 2 were `counter` and `root`. The device reconstructs the attested transition from
+    // what it just published -- both ends are its own -- and verifies the signature against
+    // that, so a head named here would be a value the check merely echoed.
+    reserved 1, 2;
+
+    optional uint64 timestamp    = 3;
+    optional bytes  wm_signature = 4;  // over the nonce from WardPublish
+
+    reserved 5, 6;  // were the WM head nonces
+}
+
+/**
+ * Request: service -> device. The publication definitely did not happen: the WM's head was not the
+ * one this transition was built on, so somebody else wrote first.
+ *
+ * DISTINCT FROM A TIMEOUT, and that distinction is worth a message. A conflict is a fact -- the
+ * write is known not to have landed -- so the queued change can be re-offered at once and the
+ * channel stays up. An ambiguous failure is the opposite: the write may have landed, so the
+ * channel is torn down and the outcome is settled by the next sync instead.
+ */
+message WardPublishConflict {
+    optional uint32 head_counter = 1;  // where the WM actually is, for the service's own logs
+}
+
+/**
+ * Response: device -> the WARD app, in place of WardLeafAck on a service build.
+ *
+ * CARRIES NO LEAF, deliberately. On a service build the app does not own the replica, so a leaf it
+ * kept would be a second copy going stale from the next write onwards -- and an app that stored it
+ * would gradually diverge from the service without either side noticing. A separate message rather
+ * than a WardLeafAck with the fields left out, because a replica owner's `apply` reads an absent
+ * content body as a DELETION: an emptied ack would not merely be unhelpful, it would erase the
+ * entry.
+ * @end
+ */
+message WardMutationApplied {
+    optional bytes  entry_key = 1;
+    optional uint32 counter   = 2;
+}
+
+/**
+ * Response: device -> the WARD app, in place of WardFlushQueueAck on a service build.
+ *
+ * Keeps `remaining`, which is not decoration: the caller drains the queue by flushing while this is
+ * non-zero, so dropping it would strand every queued change after the first.
+ * @end
+ */
+message WardFlushQueueApplied {
+    optional bytes  entry_key = 1;
+    optional uint32 counter   = 2;
+    optional uint32 remaining = 3;  // queued changes still waiting, excluding this one
+}
+
+/**
+ * Request: the WARD app -> device, on the ordinary interface. Unbind the WARD service, so that
+ * another daemon may claim the role.
+ *
+ * THE ONE MESSAGE HERE THAT IS NOT PART OF THE INVERTED CONVERSATION, and it has to be: the daemon
+ * whose key was lost is the party that cannot ask. Every other message in this file crosses the
+ * service channel; this one cannot, because the reason for sending it is that nothing can bind that
+ * channel any more.
+ *
+ * AN OWNERSHIP MIGRATION, NOT A CREDENTIAL RESET. Losing K_ward is not repaired by connecting a
+ * different daemon -- the new one correctly fails the pin check -- so the only way forward is to
+ * retire the pin, and that hands the role to whoever binds next. Hence a hold-to-confirm on the
+ * device and nothing weaker: the request is authenticated only as "some paired host", which is the
+ * granularity pinning exists to improve on.
+ *
+ * REFUSED WHILE A CLAIM IS UNRESOLVED, unless `force`. A claim is a queued change that was handed
+ * over and whose fate is not yet known, and only the service that received it can settle it -- a
+ * fresh daemon serves a wallet at genesis and cannot produce the history the answer is in. So the
+ * ordinary path is to recover those changes with the current service first; `force` says the user
+ * accepts that they may be lost, and gets a screen naming how many.
+ */
+message WardResetService {
+    // Reset even though claims are unresolved. The device warns, naming the count, and holds.
+    optional bool force = 1;
+}
+
+/**
+ * Response: device -> the WARD app. The pin is retired; the next daemon to announce itself binds.
+ *
+ * `unresolved` is what was outstanding at the moment of the reset, and is reported rather than
+ * cleared: nothing in WARD discards a record except the user saying so, so those changes stay
+ * queued and re-offerable. It is zero unless `force` was used.
+ * @end
+ */
+message WardResetServiceAck {
+    optional uint32 unresolved = 1;
+}
