@@ -338,6 +338,7 @@ trezor_message_impl! {
     WardSyncAck => MessageType_WardSyncAck,
     WardExportKeys => MessageType_WardExportKeys,
     WardExportKeysAck => MessageType_WardExportKeysAck,
+    WardPinCachedEntry => MessageType_WardPinCachedEntry,
     WardEraseCachedEntry => MessageType_WardEraseCachedEntry,
     WardFlushQueue => MessageType_WardFlushQueue,
     WardQueueSetEntry => MessageType_WardQueueSetEntry,
@@ -352,6 +353,7 @@ trezor_message_impl! {
     WardSetPointer => MessageType_WardSetPointer,
     WardCatchUp => MessageType_WardCatchUp,
     WardCatchUpAck => MessageType_WardCatchUpAck,
+    DisplayAddress => MessageType_DisplayAddress,
 }
 
 #[cfg(feature = "webauthn")]

@@ -297,6 +297,7 @@ if not utils.BITCOIN_ONLY:
     WardSyncAck = 2308
     WardExportKeys = 2355
     WardExportKeysAck = 2356
+    WardPinCachedEntry = 2319
     WardEraseCachedEntry = 2320
     WardFlushQueue = 2321
     WardQueueSetEntry = 2323
@@ -311,6 +312,7 @@ if not utils.BITCOIN_ONLY:
     WardSetPointer = 2349
     WardCatchUp = 2350
     WardCatchUpAck = 2351
+    DisplayAddress = 2322
     ExtAppLoad = 9200
     ExtAppLoaded = 9201
     ExtAppHeaderRequest = 9202
