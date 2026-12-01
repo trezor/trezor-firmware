@@ -66,9 +66,10 @@ LinkSource = Callable[[int, Optional[bytes], int], list]
 class WardResult(NamedTuple):
     """What a WARD call returns.
 
-    `leaf` is set for writes and deletes. `auth_commit` (for other devices) and `wm_sig` (the step
-    signed for the host) authorise the transition; both are None when no transition happened --
-    branch on that, not on the counter. `remaining` is set by `flush_queue`.
+    `leaf` is set for direct writes and deletes. `auth_commit` (for other devices) and `wm_sig`
+    (for the WM) authorise the transition; both are None when no transition happened -- branch on
+    that, not on the counter. `remaining` is set by `flush_queue`; `leaves`/`from_counter` by a
+    batched flush, where `entry_key`/`leaf` are unset.
     """
 
     response: protobuf.MessageType
@@ -78,6 +79,8 @@ class WardResult(NamedTuple):
     auth_commit: Optional[bytes] = None
     wm_sig: Optional[bytes] = None
     remaining: Optional[int] = None
+    leaves: Optional[list] = None
+    from_counter: Optional[int] = None
 
 
 def _call_answering_pulls(
@@ -88,9 +91,21 @@ def _call_answering_pulls(
     """Drive a WARD workflow, answering every `WardEntryRequest` from `provider`."""
     res = session.call(msg)
     entry_key = b""
+    # A batched flush stages each change it folds; later pulls are proved against the device's
+    # RUNNING root, so they are served from a scratch tree with those leaves applied.
+    staged: list = []
+
     while isinstance(res, messages.WardEntryRequest):
         entry_key = res.entry_key or b""
-        answer = provider(entry_key)
+        if res.staged is not None:
+            staged.append((res.staged.entry_key, res.staged.commit))
+        if staged:
+            with_staged = getattr(provider, "with_staged", None)
+            if with_staged is None:
+                raise RuntimeError("this provider cannot serve a batched flush")
+            answer = with_staged(staged)(entry_key)
+        else:
+            answer = provider(entry_key)
         leaf = answer.leaf or Leaf(None, None)
         res = session.call(
             messages.WardEntryAck(
@@ -107,14 +122,24 @@ def _call_answering_pulls(
         raise RuntimeError(
             f"unexpected response to {type(msg).__name__}: {type(res).__name__}"
         )
+    batch = getattr(res, "leaves", None)
     return WardResult(
         res,
-        res.entry_key or entry_key,
-        Leaf(res.sealed_identity, res.sealed_content),
+        b"" if batch else (res.entry_key or entry_key),
+        None if batch else Leaf(res.sealed_identity, res.sealed_content),
         res.counter,
         getattr(res, "auth_commit", None),
         getattr(res, "wm_sig", None),
         getattr(res, "remaining", None),
+        leaves=(
+            [
+                (bl.entry_key, Leaf(bl.sealed_identity, bl.sealed_content))
+                for bl in batch
+            ]
+            if batch
+            else None
+        ),
+        from_counter=res.from_counter if batch else None,
     )
 
 
@@ -459,15 +484,25 @@ def store_provider(store: "WardTrie") -> EntryProvider:
             proof=proof, witness_entry_key=witness_key, witness_commit=witness_commit
         )
 
+    provider.with_staged = lambda staged: store_provider(store.scratch(staged))  # type: ignore[attr-defined]
     return provider
 
 
 def apply(store: "WardTrie", result: WardResult) -> None:
-    """Apply a confirmed write or delete to the caller's store.
+    """Apply a confirmed write, delete or batched flush to the caller's store.
 
-    No `auth_commit` means nothing changed, and the store must not still hold the entry.
+    No `auth_commit` means nothing changed, and the store must not still hold the entry. A batch
+    logs ONE link; a real host applies it in one transaction and publishes to the WM only after it
+    commits.
     """
-    if result.leaf is None:
+    if result.leaves:
+        if store.counter != result.from_counter:
+            raise ValueError(
+                "this batch starts at counter %s but the store is at %s"
+                % (result.from_counter, store.counter)
+            )
+        writes = result.leaves
+    elif result.leaf is None:
         raise ValueError("this result carries no leaf; nothing to apply")
     elif result.auth_commit is None:
         if result.entry_key in store:
@@ -526,17 +561,21 @@ def flush_queue(
     provider: EntryProvider,
     app_id: Optional[str] = None,
     identifier: Optional[bytes] = None,
+    max_batch: int = 1,
 ) -> WardResult:
     """Publish the next queued change (or the named one), re-derived against current state.
 
     Loop while `remaining` is non-zero; `apply` and publish each result as for a write. Naming an
-    entry is the only way to publish a compact record.
+    entry is the only way to publish a COMPACT record. `max_batch > 1` folds up to that many into
+    ONE transition -- only if the caller can store all its leaves and link in one transaction, and
+    the provider offers `with_staged`.
     """
     return _call_answering_pulls(
         session,
         messages.WardFlushQueue(
             app_id=app_id,
             identifier=identifier,
+            max_batch=max_batch if max_batch > 1 else None,
         ),
         provider,
     )

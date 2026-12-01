@@ -166,13 +166,14 @@ async def pull_leaf(
     entry_key: bytes,
     app_id: str,
     root: "bytes | None" = None,
+    staged: "tuple | None" = None,
 ) -> tuple:
     """Ask the backend for its leaf at `entry_key`, verify it against the trusted root, open it.
 
     Returns `(content, old_leaf, (proof, witness_entry_key, witness_commit))`: `content` is the
     opened `(entry_type, value)` and `old_leaf` the sealed_content, both None when nothing is
-    there. A pointer is returned as it is; `read_entry` follows it. `root` is given only to prove
-    against a root other than the stored one (a pointer's second hop).
+    there. A pointer is returned as it is; `read_entry` follows it. `root`/`staged` are given only
+    to prove against a root other than the stored one (a batched flush, a pointer's second hop).
     """
     from trezor.wire import DataError
 
@@ -182,10 +183,13 @@ async def pull_leaf(
     from .root import get_counter
     from .trie import verify_membership, verify_nonmembership
 
-    from trezor.messages import WardEntryAck, WardEntryRequest
+    from trezor.messages import WardEntryAck, WardEntryRequest, WardStagedLeaf
     from trezor.wire import context
 
-    ack = await context.call(WardEntryRequest(entry_key=entry_key), expected_type=WardEntryAck)
+    request = WardEntryRequest(entry_key=entry_key)
+    if staged is not None:
+        request.staged = WardStagedLeaf(entry_key=staged[0], commit=staged[1])
+    ack = await context.call(request, expected_type=WardEntryAck)
 
     sealed = ack.sealed_content
     present = not is_delete(sealed)
