@@ -17,8 +17,12 @@ if utils.USE_WARD:
         is_delete,
         leaf_hash,
         leaf_hash_of,
+        open_content,
+        open_identity,
         pack_content,
         pack_identity,
+        seal_content,
+        seal_identity,
         unpack_content,
         unpack_identity,
         value_digest,
@@ -102,6 +106,52 @@ class TestWardKeys(unittest.TestCase):
                 "9f0e735dcfd702a6db339f59d2bca670c9810ccf8300987a3b9502fdfc8448f4"
             ),
         )
+
+        # K_ident is global; the content key is per application, K_data(app)
+        K_IDENT = bytes.fromhex(
+            "308afbfccfbadb30d40cf6bdb2aeee95f893327583bceb9c8e2ffa1533e41b32"
+        )
+        K_DATA_BITCOIN = bytes.fromhex(
+            "2b9a556a5f1eda6f606ca9826a90a216aacce2f1e12531a6f8b578bb2185038a"
+        )
+        K_DATA_TEST = bytes.fromhex(
+            "086cdbc23df2e6853659692e9cb872ae46bcfab7f565ee9a398d27b1e22228fb"
+        )
+        self.assertEqual(slip21_key(SEED, [b"ward", b"K_ident"]), K_IDENT)
+        self.assertEqual(
+            slip21_key(SEED, [b"ward", b"app", b"bitcoin", b"K_data"]), K_DATA_BITCOIN
+        )
+        self.assertEqual(
+            slip21_key(SEED, [b"ward", b"app", b"TEST", b"K_data"]), K_DATA_TEST
+        )
+
+    def test_content_key_is_per_application(self):
+        """`keys.derive_k_data` derives K_data(app) under its own label, never the retired
+        global [b"ward", b"K_data"]: a released application key opens that application only."""
+        from apps.ward import keys
+
+        derived = []
+
+        async def fake(path):
+            derived.append(list(path))
+            return slip21_key(SEED, path)
+
+        real = keys._derive_slip21
+        keys._derive_slip21 = fake
+        try:
+            bitcoin = await_result(keys.derive_k_data("bitcoin"))
+            other = await_result(keys.derive_k_data("TEST"))
+        finally:
+            keys._derive_slip21 = real
+        self.assertEqual(
+            derived,
+            [
+                [b"ward", b"app", b"bitcoin", b"K_data"],
+                [b"ward", b"app", b"TEST", b"K_data"],
+            ],
+        )
+        self.assertNotEqual(bitcoin, other)
+        self.assertNotEqual(bitcoin, slip21_key(SEED, [b"ward", b"K_data"]))
 
     def test_scope_layout(self):
         """The offline store's record name (not the trie path):
@@ -206,6 +256,28 @@ class TestWardLeaf(unittest.TestCase):
         "3b04c4ad233d9a6f47"
     )
 
+    def test_known_answer(self):
+        self.assertEqual(
+            seal_content(self.K_DATA, self.EK, "address", 5, b"data_alice", b"Z" * 12),
+            self.SEALED_CONTENT,
+        )
+        self.assertEqual(
+            seal_identity(self.K_IDENT, self.EK, b"alice", "bitcoin", 7, b"Y" * 12),
+            self.SEALED_IDENTITY,
+        )
+        self.assertEqual(
+            open_content(self.K_DATA, self.EK, self.SEALED_CONTENT),
+            ("address", 5, b"data_alice"),
+        )
+        self.assertEqual(
+            open_identity(self.K_IDENT, self.EK, self.SEALED_IDENTITY),
+            (b"alice", b"bitcoin", 7),
+        )
+        self.assertEqual(
+            value_digest(self.SEALED_CONTENT),
+            sha256(b"\x03" + self.SEALED_CONTENT).digest(),
+        )
+
     def test_pack_layouts(self):
         self.assertEqual(
             pack_content("address", 5, b"data_alice"),
@@ -245,6 +317,45 @@ class TestWardLeaf(unittest.TestCase):
         for args in ((b"x", "a" * 256, 0), (b"x", "a", 256), (b"x" * 0x10000, "a", 0)):
             with self.assertRaises(DataError):
                 pack_identity(*args)
+
+    def test_parts_are_bound_to_key_domain_path_and_bytes(self):
+        content = seal_content(self.K_DATA, self.EK, "address", 1, b"v")
+        identity = seal_identity(self.K_IDENT, self.EK, b"id", "bitcoin")
+        self.assertEqual(
+            open_identity(self.K_IDENT, self.EK, identity), (b"id", b"bitcoin", 0)
+        )
+        for opener in (
+            lambda: open_content(self.K_IDENT, self.EK, content),  # wrong key
+            lambda: open_identity(self.K_DATA, self.EK, identity),
+            lambda: L.open_sealed(
+                self.K_DATA, L.DOMAIN_IDENTITY, self.EK, content
+            ),  # wrong domain
+            lambda: open_content(self.K_DATA, self.OTHER_EK, content),  # another path
+            lambda: open_identity(self.K_IDENT, self.OTHER_EK, identity),
+            lambda: open_content(
+                self.K_DATA, self.EK, content[:-1] + bytes([content[-1] ^ 1])
+            ),
+            lambda: open_content(self.K_DATA, self.EK, content[:28]),  # short
+            lambda: open_content(
+                self.K_DATA, self.EK, b"\x02" + content[1:]
+            ),  # unknown scheme
+            lambda: open_content(self.K_DATA, self.EK[:31], content),  # no full path
+        ):
+            with self.assertRaises(DataError):
+                opener()
+
+    def test_empty_value_is_not_a_delete(self):
+        """b"" is a present value: its sealing is non-empty. Only EMPTY deletes."""
+        sealed = seal_content(self.K_DATA, self.EK, "address", 7, b"")
+        self.assertEqual(len(sealed), 1 + 12 + 16 + 1 + 7 + 4)
+        self.assertFalse(is_delete(sealed))
+        self.assertTrue(is_delete(EMPTY))
+        self.assertEqual(open_content(self.K_DATA, self.EK, sealed), ("address", 7, b""))
+
+    def test_fresh_nonce_per_write(self):
+        a = seal_content(self.K_DATA, self.EK, "address", 1, b"v")
+        b = seal_content(self.K_DATA, self.EK, "address", 1, b"v")
+        self.assertNotEqual(a, b)
 
     def test_only_the_sealed_content_is_committed(self):
         key = bytes([7]) * 32
@@ -769,6 +880,13 @@ class TestWardComputeNewRoot(unittest.TestCase):
 class TestWardSealedPartIsStrict(unittest.TestCase):
     """`leaf.check_sealed`: a part that is not a well-formed sealing is refused before it is
     hashed or opened, so every implementation commits to the same bytes."""
+
+    def test_short_or_unknown_scheme_is_refused(self):
+        good = b"\x01" + bytes(28)
+        L.check_sealed(good)
+        for bad in (good[:-1], b"\x02" + good[1:], b"\x00" + good[1:]):
+            with self.assertRaises(DataError):
+                L.check_sealed(bad)
 
     def test_an_empty_part_is_a_delete(self):
         self.assertTrue(is_delete(EMPTY))

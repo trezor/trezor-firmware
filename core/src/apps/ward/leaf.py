@@ -1,21 +1,41 @@
-"""The WARD leaf: an identity, a content, and the digest the trie commits to
+"""The WARD leaf: two independently sealed parts, and the digest the trie commits to
 (docs/ward/ward_leaf_encryption.md).
 
     leaf_identity   = len8(device_id) || device_id || len8(app_id) || app_id
                       || len16(identifier) || identifier
     leaf_content    = len8(entry_type) || entry_type || C_leaf(4B BE) || value
-    value_digest    = sha256(0x03 || stored_content)
+    seal(K, d, ek, pt) = 0x01 || nonce(12B) || tag(16B)
+                         || AES-256-GCM(K, nonce, aad = d || ek, pt)
+    sealed_content  = seal(K_data,  0x05, entry_key, leaf_content)
+    sealed_identity = seal(K_ident, 0x04, entry_key, leaf_identity)
+    value_digest    = sha256(0x03 || sealed_content)
     leaf            = sha256(0x00 || entry_key || value_digest)
 
-The trie's tags follow rust/trezor-ward: 0x00 leaf, 0x01 branch, 0x02 empty tree, 0x03 value
-digest. Every domain and hash prefix byte is distinct.
+The entry_key in the AAD binds each part to its path: a part moved to another leaf fails its tag,
+even where no trie proof is checked. Every domain and hash prefix byte is distinct. The trie's
+tags follow rust/trezor-ward: 0x00 leaf, 0x01 branch, 0x02 empty tree, 0x03 value digest. The
+seals take the next ones: 0x04 identity, 0x05 content.
 
-Only the stored content is in the trie. The identity is stored beside the leaf: the path already
-authenticates it, so the trie does not commit to it. An EMPTY stored content is a delete.
+Only `sealed_content` is in the trie. `sealed_identity` is stored beside the leaf: the path
+already authenticates the identity, so the trie does not commit to it. An EMPTY
+sealed_content is a delete; a sealed value, even b"", is never empty.
 
-The digest is keyless, so a host with no keys can still serve proofs. Authentication gives no
-freshness -- only a proof against an attested root does. Vectors in `core/tests/test_apps.ward.py`.
+The parts are sealed under device-only keys, so the host can neither read nor forge them.
+Sealing gives no freshness -- only a proof against an attested root does. The digest is
+keyless, so a host with no keys can still serve proofs. Vectors in
+`core/tests/test_apps.ward.py`.
 """
+
+from micropython import const
+
+SCHEME_AESGCM = const(0x01)  # the first byte of a sealed part; the only scheme
+DOMAIN_CONTENT = const(0x05)  # AAD of sealed_content; above the trie's tags 0x00-0x03
+DOMAIN_IDENTITY = const(0x04)  # AAD of sealed_identity; distinct from every other domain byte
+_ENTRY_KEY_LEN = const(32)
+
+_NONCE_LEN = const(12)
+_TAG_LEN = const(16)
+_SEALED_MIN = const(1 + _NONCE_LEN + _TAG_LEN)
 
 # The delete marker: an empty sealed_content.
 EMPTY = b""
@@ -62,6 +82,61 @@ def leaf_hash_of(entry_key: bytes, digest: bytes) -> bytes:
 
 def leaf_hash(entry_key: bytes, sealed_content: bytes) -> bytes:
     return leaf_hash_of(entry_key, value_digest(sealed_content))
+
+
+# --- sealing (AES-256-GCM, 12-byte random nonce, domain || entry_key as AAD) ---
+
+
+def _aad(domain: int, entry_key: bytes) -> bytes:
+    from trezor.wire import DataError
+
+    if len(entry_key) != _ENTRY_KEY_LEN:
+        raise DataError("WARD: a sealed part needs its 32-byte entry_key")
+    return bytes([domain]) + entry_key
+
+
+def seal(
+    key: bytes, domain: int, entry_key: bytes, pt: bytes, nonce: "bytes | None" = None
+) -> bytes:
+    """0x01 || nonce || tag || ct, bound to `entry_key`. The nonce is fresh-random per seal --
+    never derived from the leaf: in a lost race two devices seal the same entry at the same
+    counter, and the host keeps both seals. `nonce` is for known-answer tests ONLY."""
+    from trezor.crypto import aesgcm_encrypt, random
+
+    aad = _aad(domain, entry_key)
+    nonce = nonce or random.bytes(_NONCE_LEN)
+    cipher = aesgcm_encrypt(key, nonce)
+    cipher.auth(aad)
+    ct = cipher.encrypt(pt)
+    return bytes([SCHEME_AESGCM]) + nonce + cipher.finish() + ct
+
+
+def open_sealed(key: bytes, domain: int, entry_key: bytes, sealed: bytes) -> bytes:
+    """A sealed part's plaintext. An unknown scheme, a short part, or a tag mismatch -- including
+    a part sealed for another entry_key -- raises."""
+    from trezor.crypto import AuthenticationError, aesgcm_decrypt
+    from trezor.wire import DataError
+
+    aad = _aad(domain, entry_key)
+    check_sealed(sealed)
+    nonce = sealed[1 : 1 + _NONCE_LEN]
+    tag = sealed[1 + _NONCE_LEN : _SEALED_MIN]
+    cipher = aesgcm_decrypt(key, nonce)
+    cipher.auth(aad)
+    pt = cipher.decrypt(sealed[_SEALED_MIN:])
+    try:
+        cipher.finish(tag)
+    except AuthenticationError:
+        raise DataError("WARD: leaf tag mismatch")
+    return pt
+
+
+def check_sealed(sealed: bytes) -> None:
+    """Refuse a part that is not a well-formed sealing, before it is hashed or opened."""
+    from trezor.wire import DataError
+
+    if len(sealed) < _SEALED_MIN or sealed[0] != SCHEME_AESGCM:
+        raise DataError("WARD: malformed sealed leaf part")
 
 
 # --- leaf_identity: the whole entry_key preimage ---
@@ -127,6 +202,30 @@ def unpack_identity(pt: bytes) -> "tuple[bytes, bytes, int]":
     return bytes(pt[off:]), app_id, device_id
 
 
+def seal_identity(
+    k_ident: bytes,
+    entry_key: bytes,
+    identifier: bytes,
+    app_id: "str | bytes",
+    device_id: int = 0,
+    nonce: "bytes | None" = None,
+) -> bytes:
+    return seal(
+        k_ident,
+        DOMAIN_IDENTITY,
+        entry_key,
+        pack_identity(identifier, app_id, device_id),
+        nonce,
+    )
+
+
+def open_identity(
+    k_ident: bytes, entry_key: bytes, sealed_identity: bytes
+) -> "tuple[bytes, bytes, int]":
+    """Return (identifier, app_id, device_id) from the sealed_identity stored at `entry_key`."""
+    return unpack_identity(open_sealed(k_ident, DOMAIN_IDENTITY, entry_key, sealed_identity))
+
+
 # --- leaf_content: entry_type, C_leaf and the value ---
 
 
@@ -151,3 +250,25 @@ def unpack_content(pt: bytes) -> "tuple[str, int, bytes]":
     entry_type = bytes(pt[1:off]).decode()
     c_leaf = int.from_bytes(pt[off : off + 4], "big")
     return entry_type, c_leaf, bytes(pt[off + 4 :])
+
+
+def seal_content(
+    k_data: bytes,
+    entry_key: bytes,
+    entry_type: str,
+    c_leaf: int,
+    value: bytes,
+    nonce: "bytes | None" = None,
+) -> bytes:
+    """Seal a present value, including b'', for the leaf at `entry_key`. Deletion is EMPTY,
+    chosen by the caller."""
+    return seal(
+        k_data, DOMAIN_CONTENT, entry_key, pack_content(entry_type, c_leaf, value), nonce
+    )
+
+
+def open_content(
+    k_data: bytes, entry_key: bytes, sealed_content: bytes
+) -> "tuple[str, int, bytes]":
+    """Return (entry_type, c_leaf, value) from the sealed_content stored at `entry_key`."""
+    return unpack_content(open_sealed(k_data, DOMAIN_CONTENT, entry_key, sealed_content))
