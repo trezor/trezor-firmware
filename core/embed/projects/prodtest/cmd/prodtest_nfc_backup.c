@@ -835,7 +835,9 @@ static ts_t nfc_backup_handshake(cli_t *cli) {
   TSH_DECLARE;
   ts_t status = TS_OK;
 
-  // Clear the initiator structure
+  // Start from a plaintext channel: a previous session (if any) does not
+  // survive a card reset, so the SELECT below must not be encrypted.
+  handshake_completed = false;
   memzero(&intr, sizeof(intr));
 
   if (cli != NULL) {

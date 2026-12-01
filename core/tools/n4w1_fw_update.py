@@ -6,12 +6,21 @@ prodtest is switched into NFC transparent mode (`nfc-backup-transparent-mode`)
 and the firmware update APDUs are tunnelled to the card using the
 `transceive <hex>` command.
 
+The card only accepts the firmware update commands in an authenticated secure
+session, so every (re)connection to the card first performs:
+
+    a. `noise`           - SELECT applet, RF PSK exchange and Noise XXpsk3
+                           handshake; following `transceive` APDUs are encrypted
+    b. AUTHENTICATE      - PIN authentication
+
+Update procedure:
+
     1. START             - card reports which bank (0/1) will be written
     2. SET FINGERPRINT   - fingerprint + proof of the firmware for that bank
     3. VERIFY SIGNATURE  - every signature from the package, sent in blocks
     4. WRITE CHUNK       - firmware payload, chunk by chunk, each with its hash
     5. FINISH            - card verifies the written image
-    6. card reset
+    6. card reset, new secure session (a + b)
     7. CONFIRM           - card confirms the new firmware after the trial run
 """
 
@@ -27,8 +36,11 @@ import click
 import serial
 
 # ---------------------------------------------------------------------------
-# Firmware update APDU definitions 
+# APDU definitions
 # ---------------------------------------------------------------------------
+
+CLA_API = 0x80
+INS_AUTHENTICATE = 0x04
 
 CLA_FW_UPDATE = 0x80
 
@@ -42,7 +54,11 @@ INS_FW_UPDATE_CONFIRM = 0x16
 
 SW_OK = 0x9000
 
-# Size of the header (type, id, offset LE16) prepended to every signature block
+# PIN is padded to this length with 0xFF
+PIN_MAX_LEN = 32
+PIN_PADDING = 0xFF
+
+# Size of the header (id, rfu, offset LE16) prepended to every signature block
 SIGNATURE_BLOCK_HEADER_SIZE = 4
 
 # Written firmware chunks have to be aligned to this size
@@ -55,6 +71,10 @@ SUPPORTED_PACKAGE_VERSION = 1
 
 # Aborts the running prodtest command (ASCII ETX)
 CTRL_C = b"\x03"
+
+# Upper bound for a single card response. The last signature block makes the
+# card verify the SLH-DSA signature before it answers, which takes a while.
+TRANSCEIVE_TIMEOUT = 120
 
 
 class FwUpdateError(Exception):
@@ -78,7 +98,6 @@ class FirmwareImage:
 
 @dataclass
 class Signature:
-    type: int
     id: int
     data: bytes
 
@@ -122,7 +141,6 @@ class FirmwarePackage:
 
         signatures = [
             Signature(
-                type=sig["type"],
                 id=sig["id"],
                 data=bytes.fromhex(sig["signature"]),
             )
@@ -133,7 +151,7 @@ class FirmwarePackage:
 
 
 # ---------------------------------------------------------------------------
-# APDU encoding 
+# APDU encoding
 # ---------------------------------------------------------------------------
 
 
@@ -208,9 +226,13 @@ class TransparentMode:
         click.echo("Waiting for NFC card...")
         self._wait_for_line("NFC card connected.")
 
+    def noise(self) -> None:
+        """Establish the secure channel; later APDUs are encrypted by prodtest."""
+        self._expect_ok("noise", timeout=TRANSCEIVE_TIMEOUT)
+
     def transceive(self, apdu: bytes) -> tuple[bytes, int]:
         """Send an APDU to the card, return (response data, status word)."""
-        resp = self._command(f"transceive {apdu.hex()}")
+        resp = self._command(f"transceive {apdu.hex()}", timeout=TRANSCEIVE_TIMEOUT)
 
         try:
             raw = bytes.fromhex(resp)
@@ -228,19 +250,19 @@ class TransparentMode:
         click.echo(f"> {line}")
         self.ser.write((line + "\r\n").encode())
 
-    def _read_line(self) -> str:
-        raw = self.ser.readline()
-        if not raw:
-            raise FwUpdateError("Timeout waiting for prodtest response")
-        return raw.decode(errors="ignore").strip()
-
-    def _command(self, line: str) -> str:
+    def _command(self, line: str, timeout: float = 2) -> str:
         """Send a command and return its response, skipping trace lines."""
         self.ser.reset_input_buffer()
         self._send_line(line)
 
+        deadline = time.monotonic() + timeout
         while True:
-            resp = self._read_line()
+            raw = self.ser.readline()
+            if not raw:
+                if time.monotonic() >= deadline:
+                    raise FwUpdateError(f"Timeout waiting for response to '{line}'")
+                continue
+            resp = raw.decode(errors="ignore").strip()
             if not resp:
                 continue  # empty line
             if resp.startswith("#"):
@@ -250,8 +272,8 @@ class TransparentMode:
             click.echo(f"< {resp}")
             return resp
 
-    def _expect_ok(self, line: str) -> None:
-        resp = self._command(line)
+    def _expect_ok(self, line: str, timeout: float = 2) -> None:
+        resp = self._command(line, timeout)
         if resp != "OK":
             raise FwUpdateError(f"Command '{line}' failed: {resp}")
 
@@ -268,22 +290,41 @@ class TransparentMode:
 
 
 # ---------------------------------------------------------------------------
-# Firmware update protocol 
+# Firmware update protocol
 # ---------------------------------------------------------------------------
 
 
+def pad_pin(pin: str) -> bytes:
+    if len(pin) > PIN_MAX_LEN or not all(c in "0123456789" for c in pin):
+        raise FwUpdateError(f"PIN must contain up to {PIN_MAX_LEN} digits")
+    return pin.encode().ljust(PIN_MAX_LEN, bytes([PIN_PADDING]))
+
+
 class CardFwUpdater:
-    def __init__(self, tm: TransparentMode) -> None:
+    def __init__(self, tm: TransparentMode, pin: str) -> None:
         self.tm = tm
+        self.pin = pin
 
     def _command(
-        self, name: str, ins: int, data: bytes = b"", le: int = 0
+        self,
+        name: str,
+        ins: int,
+        data: bytes = b"",
+        le: int = 0,
+        cla: int = CLA_FW_UPDATE,
     ) -> bytes:
-        apdu = build_apdu(CLA_FW_UPDATE, ins, data=data, le=le)
+        apdu = build_apdu(cla, ins, data=data, le=le)
         resp_data, sw = self.tm.transceive(apdu)
         if sw != SW_OK:
             raise FwUpdateError(f"{name} failed with status 0x{sw:04X}")
         return resp_data
+
+    def open_session(self) -> None:
+        """Secure channel + PIN authentication; both are lost on card reset."""
+        click.echo("Establishing secure channel...")
+        self.tm.noise()
+        click.echo("Authenticating with PIN...")
+        self._command("Authenticate", INS_AUTHENTICATE, pad_pin(self.pin), cla=CLA_API)
 
     def start(self) -> int:
         """Start the update and return the bank number to be written."""
@@ -300,7 +341,8 @@ class CardFwUpdater:
     def verify_signature(self, sig: Signature, block_size: int) -> None:
         """Upload one signature split into blocks of `block_size` bytes."""
         for offset in range(0, len(sig.data), block_size):
-            header = bytes([sig.type, sig.id]) + offset.to_bytes(2, "little")
+            # id, rfu (must be 0), offset LE16
+            header = bytes([sig.id, 0]) + offset.to_bytes(2, "little")
             block = sig.data[offset : offset + block_size]
             self._command(
                 "Verify signature", INS_FW_UPDATE_VERIFY_SIGNATURE, header + block
@@ -348,12 +390,13 @@ def upload_firmware(updater: CardFwUpdater, package: FirmwarePackage) -> None:
     updater.finish()
 
 
-def update_card(tm: TransparentMode, package: FirmwarePackage) -> None:
+def update_card(tm: TransparentMode, package: FirmwarePackage, pin: str) -> None:
     """Run the whole update procedure in transparent mode."""
-    updater = CardFwUpdater(tm)
+    updater = CardFwUpdater(tm, pin)
 
     tm.on()
     tm.wait_for_card()
+    updater.open_session()
 
     tic = time.time()
     try:
@@ -367,14 +410,16 @@ def update_card(tm: TransparentMode, package: FirmwarePackage) -> None:
         raise
     click.echo(f"Upload took {time.time() - tic:.2f} seconds")
 
-    # Reboot the card into the new firmware and confirm it
+    # Reboot the card into the new firmware and confirm it. The secure session
+    # does not survive the reset, so it has to be established again.
     tm.reset()
+    updater.open_session()
     click.echo("Confirming update...")
     updater.confirm()
     click.echo("Firmware update completed successfully.")
 
 
-def run(port: str, package_path: Path) -> None:
+def run(port: str, package_path: Path, pin: str) -> None:
     package = FirmwarePackage.load(package_path)
     click.echo(
         f"Loaded {package_path} (version {package.version}, "
@@ -391,7 +436,7 @@ def run(port: str, package_path: Path) -> None:
 
         tm.enter()
         try:
-            update_card(tm, package)
+            update_card(tm, package, pin)
         finally:
             # Always return prodtest to the normal CLI (also turns NFC off)
             tm.exit()
@@ -404,14 +449,21 @@ def run(port: str, package_path: Path) -> None:
     metavar="<signed-app.json>",
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
 )
-def main(port: str, package: Path) -> None:
+@click.option(
+    "--pin",
+    default="",
+    show_default="empty = default card PIN",
+    help="Card PIN (up to 32 digits).",
+)
+def main(port: str, package: Path, pin: str) -> None:
     """
     <serial-port> e.g. /dev/ttyUSB0 or COM3
 
     <signed-app.json> signed firmware package containing both banks
     """
     try:
-        run(port, package)
+        pad_pin(pin)  # validate before touching the device
+        run(port, package, pin)
     except FwUpdateError as e:
         click.echo(f"Error: {e}", err=True)
         sys.exit(1)
