@@ -1,0 +1,134 @@
+# F4 Authenticated Merkle Trie
+
+## Architectural Overview
+
+Trezor firmware maintains zero entry payloads in the authenticated tree, persisting only a single
+32-byte Merkle root alongside the wallet's `u32be` counter. The untrusted local service (`wardd`)
+stores the encrypted trie, computes keyless structural hashes, and serves inclusion and
+non-inclusion proofs ([the authenticated tree](../ward-trie.md)). Firmware verifies proofs to
+authenticate entry presence or absence and deterministically derives successor roots for every
+authorized mutation, never accepting candidate roots from a host.
+
+### Core Invariants
+
+- **Order-independent canonicality:** A trie root is uniquely determined by the set of
+  `(entry_key, value_digest)` pairs, independent of insertion order. Because every accepted root
+  descends via device-verified transitions from the empty-tree constant, all trusted roots are
+  structurally canonical.
+- **Proof before decryption or mutation:** Ciphertext is never decrypted (`AES-256-GCM`) and state
+  transitions are never signed until the proof folds exactly to the trusted root.
+- **Spatial authenticity without liveness:** Trie proofs attest membership or absence within a
+  specific root, never whether that root is current
+  ([what a verified read means](../threat_model.md#what-a-verified-read-means)).
+
+---
+
+## F4.1 Implement canonical leaf and branch hashing
+
+A path-compressed binary trie over 256-bit `entry_key`s, most significant bit first
+([leaf](../ward_leaf_encryption.md#leaf)):
+
+| Node | Hash |
+| --- | --- |
+| Value digest | `SHA-256(0x03 ‖ sealed_content)` |
+| Leaf | `SHA-256(0x00 ‖ entry_key ‖ value_digest)`, both exactly 32 bytes |
+| Branch | `SHA-256(0x01 ‖ split_bit ‖ left ‖ right)`, split bit in one byte |
+| Empty tree | `SHA-256(0x02)` |
+
+Children are positional; a one-entry root is its leaf hash; every branch splits at the first bit
+where its keys diverge. A branch hashes its split bit, not its depth, so moved subtrees keep their
+hash and relabelling changes every hash above. Wrong-width operands abort as malformed.
+
+## F4.2 Implement membership proof verification
+
+The proof is a leaf-to-root list of (one-byte split bit, 32-byte sibling). Check the sealed part's
+scheme and length; check that split bits strictly increase from the root down and stay below 256
+(capping the proof at 256 elements); hash the leaf from the device's own `entry_key`; fold by the
+key's bit at each split; compare with the trusted root; only then decrypt.
+
+Reads prove against the stored head or a session-only
+[caught-up](../ward_manager.md#catching-up-a-second-trezor) position; writes against the stored
+head; a pointer's target against the same root ([lookup](../ward_leaf_encryption.md#lookup)). A
+missing root at a non-zero counter means "cannot verify". A failure keeps no state and also covers
+a host with missing data ([data loss in Evolu](../ward-trie.md#recovery-after-data-loss-in-evolu)).
+
+## F4.3 Implement non-membership proof verification
+
+Proven absence, a stored empty value and an unavailable entry are distinct results. The host
+supplies a witness key, its `value_digest` and its membership proof. Accept absence only if all
+three are 32 bytes, the witness key differs from the target, the proof is well formed, the target's
+bit equals the witness's at every split bit, and the witness folds to the trusted root. An empty
+tree needs no witness; a non-empty tree without one is refused.
+
+Fixed widths prevent a boundary shift (a "witness" of target key plus one digest byte would hash to
+the target's own leaf). Soundness rests on canonical roots, which one route cannot check.
+
+## F4.4 Implement insert and update root calculation
+
+Starting from the F4.2/F4.3 read against the stored head:
+
+- **Update:** fold the new leaf along the same proof.
+- **Insert:** derive the splice bit (first differing bit of new and witness key), fold the witness
+  elements below it into one subtree, join it with the new leaf there, fold the rest.
+- **First insert:** the leaf hash, only if the trusted root is the empty constant.
+
+`C_leaf` is the counter of the writing transition. The device authorizes (M, old root) to
+(N, new root) without moving its head; adoption comes on a later sync
+([from approval to adoption](../ward_transitions.md#from-approval-to-adoption)). In a batch each
+entry proves against the previous edit's root. A failed proof aborts before the screen; a lost race
+uses the [retry token](../ward_transitions.md#competing-writers).
+
+## F4.5 Implement two-stage deletion (tombstone and full purge)
+
+Prove the leaf, then remove it: an empty proof yields the empty constant (never "no root");
+otherwise the lowest sibling replaces the collapsed parent unchanged and the rest folds up.
+Deleting an absent entry is a no-op with no authorization. Deletion needs a live session. Pointers
+and targets are deleted independently. Earlier roots still contain the entry.
+
+## F4.6 Restore verified leaves into the offline queue
+
+Move a proven value into the offline store as a pinned copy or a pending change, so no unproven
+byte reaches flash. Derive `entry_key` from the identity (or check an opened `sealed_identity`
+derives it), verify and open the leaf (a pointer resolves against the same root), check capacity,
+then show identity, value, record kind, root freshness and any replaced record (a hold to replace a
+different value), and write one record holding only the value. A pending restore is a new intent
+published above the current head, never a revert
+([re-adding changes](../ward_roll_forward.md#changes-that-arrive-after-a-revert)).
+
+## F4.8 Listing of all or filtered entries
+
+*(Note: `F4.7` is reserved/unassigned to preserve cross-document task numbering.)*
+
+Enable full wallet enumeration and planned application-filtered enumeration by an authorized key
+holder—either Trezor firmware directly or a host holding a
+[released application key](f3-confidential-entries.md#f33-release-application-keys-on-demand-post-mvp)
+([listing and restore](../ward_leaf_encryption.md#lookup-filtered-listing-and-post-revert-provenance)).
+
+- **Streaming root reconstruction:** Stream all trie leaves (including `"tombstone"` leaves so the
+  Merkle root reconstructs identically) in strictly ascending lexicographical `entry_key` order,
+  rebuilding the root incrementally via a bounded per-bit stack. Mark a listing **complete** iff
+  keys strictly increase throughout and the reconstructed root matches the trusted root; mark all
+  truncated, out-of-order, or root-mismatched streams **incomplete**.
+- **Unfiltered vs. application-filtered security isolation:**
+  1. Decrypt `sealed_content` (`K_data` or `K_data(app)`), hiding `"tombstone"` leaves by default
+     (unless inspecting tombstones eligible for `F4.5` Stage 2 purge) and displaying `"pointer"`
+     entries unfollowed.
+  2. Decrypt `sealed_identity` (`K_ident`) and verify
+     `HMAC-SHA256(K_path, "WARD PATH v1" || leaf_identity) == entry_key`.
+  3. **Application-filtered listing (planned):** Because MVP uses a global `K_data` key across
+     applications (`sealed_content` does not bind `app_id`), **strictly skip** any leaf whose
+     `sealed_identity` is missing, fails AEAD verification, fails the `entry_key` HMAC check, or has
+     `leaf_identity.app_id != requested_app_id`. Never emit `"unnamed"` or `"invalid"` entries in an
+     application-filtered listing or export, preventing a malicious host from stripping
+     `sealed_identity` to leak another application's plaintext value.
+  4. **Unfiltered wallet-wide inspection (device screen only):** Missing identities render as
+     `unnamed` and HMAC-mismatched identities as `invalid`. Firmware renders listings exclusively on
+     the Trezor screen unless the user explicitly confirms plaintext export to the host.
+
+## Related
+
+- [The authenticated tree](../ward-trie.md) and
+  [entry privacy & leaf encryption](../ward_leaf_encryption.md)
+- [Chain history verification](f5-chain-history.md),
+  [rollback and batching](f7-rollback-batching.md), and
+  [unified offline queue](f10-offline-queue.md)

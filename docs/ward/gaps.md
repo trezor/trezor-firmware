@@ -1,0 +1,68 @@
+# WARD Security Gaps and Residual Limitations
+
+Complementing the [threat model](threat_model.md#accepted-security-limitations), this document
+tracks resolved architectural hazards alongside accepted MVP limitations and planned post-MVP
+mitigations.
+
+## 1. Access, IPC, and On-Device Display
+
+- **Local `wardd` loopback IPC access (MVP boundary):** Inside Trezor Suite, Connect invokes `wardd`
+  in-process, while `wardd` exposes a local loopback socket for external HWI-based wallets via the
+  [WARD adapter](implementation/h1-wardd-host-adapter.md). Any local process able to reach the user's loopback
+  socket and Supply a known `ward_id` could query encrypted Evolu metadata or initiate unapproved
+  sync attempts, though every plaintext disclosure, key release, revert, and write remains gated by
+  the Trezor screen and active device session.
+- **On-device disclosure before host authentication:** Standalone address display can request a
+  label outside the WARD application role, and on transports lacking cryptographic host identity a
+  queue conflict prompt (`F7.3`) may display an existing value on the Trezor screen before the user
+  approves revealing metadata to that host.
+- **Confidentiality at rest vs. in motion (Accepted):** Because hosts relay lookup requests to
+  `wardd`, an observing host can correlate a requested identifier with its `entry_key` access
+  pattern. WARD guarantees entry confidentiality **at rest** in Evolu/relays, not oblivious access
+  in motion. Application-filtered listings (`F4.8`) skip stripped/invalid `sealed_identity` leaves
+  to prevent cross-app value leaks under the MVP global `K_data` key.
+
+## 2. Publication, Queue Conflict, and Crash Consistency
+
+- **Unverified `K_auth` on WM (`Chain evidence` — Accepted):** The WM verifies `ward_id`'s
+  `Ed25519` signature (`H4.4`) and cannot verify seed-private `K_auth` HMAC tags. Faulty firmware
+  emitting a valid `Ed25519` signature alongside a corrupted `K_auth` tag could advance the WM to a
+  step other Trezors refuse to walk.
+- **Deletion & revert conflict masking — RESOLVED in `F4.5`, `F5.2`, `F7.3`:**
+  - *Deletions:* Stage 1 deletions write `"tombstone"` leaves (`F4.5`) preserving `C_leaf: u32be`
+    (only explicit Stage 2 tombstone purges remove trie nodes).
+  - *Reverts:* Adopting across any revert (with `to_root != prior_stored_root` or `revert_count > 0`)
+    or rejoin resets `has_verified_base = false` on unoffered queued edits (`F5.2`, `F7.3`), forcing
+    value-level conflict checks even when `C_leaf` moved backwards.
+  - *Revert banner:* `F5.2` distinguishes `"Revert applied"` (approving device) from `"History
+    crossed R revert(s)"` (accurate revert count $R$).
+- **Settle-then-save power-cut window — RESOLVED in `F6.6`:** Two-phase `adoption_intent` persisted
+  inside the wallet's head slot replays interrupted claim settlements idempotently on next boot/sync
+  before opening a new round.
+- **Asynchronous Evolu replication & interrupted rows (Accepted MVP Gap, `H5`):** Because Evolu
+  replicates asynchronously and auto-resubmitting interrupted steps without a fresh device sync is
+  not viable in MVP, a writer host going offline between `WM advance` and relay sync leaves other
+  hosts behind until the writer reconnects or the user executes an attested revert (`F7.4`).
+  Server-side relay/WM coordination is noted for future exploration.
+
+## 3. Recovery, Availability, and Stranded Devices
+
+- **Missing payload data & receipt dates (Accepted):** Roll-forward (`F7.5`) re-authorizes steps
+  from transition headers/receipts even if Evolu leaf ciphertexts were lost, and re-signed receipts
+  carry the WM's latest confirmation timestamp (`H4.6`).
+## 4. Emulator Tooling
+
+- **UDP service-channel port bound:** Use emulator base ports $\le 65528$ until the launcher
+  validates `base_port + 7 <= 65535`.
+
+## 5. WARD Manager Service
+
+- **Suite Sync's WARD Manager does not match the protocol (`H4`):** `trezor-suite-sync`
+  (`src/wardManager`, at `495c02b`) serves `POST /ward/attest` and `POST /ward/commit`, while `wardd`
+  and the [specification](ward_manager.md#http-api) use `/v1/wards/{ward}/challenge`, `enrol`,
+  `open`, `attest` and `advance`. Its protocol predates the current firmware: it keeps a counter
+  and a root MAC per wallet (`ward_state`), signs attestation version 1 over them and
+  `"WARD FINAL v1"` candidates, and has no challenges, sessions or predecessor step, so the
+  firmware (attestation version 7) rejects its signatures. It signs with an Ed25519 seed from
+  `WARD_MANAGER_SIGNING_SEED`, which defaults to the debug seed; there is no KMS. Until it is
+  rebuilt on the specification, `wardd` works only with the development manager (`wmCli`).
