@@ -9,6 +9,7 @@ inputs:
     options:
       - "minimal"
       - "ward"
+      - "ward-stack"
       - "ward-msrv"
       - "default"
       - "everything"

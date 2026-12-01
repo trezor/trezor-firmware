@@ -91,6 +91,7 @@
           {
             fullDeps ? false,
             devTools ? false,
+            wardStack ? false,
           }:
           with pkgs;
           pkgs.mkShellNoCC ({
@@ -136,6 +137,13 @@
               wget
               zlib
               moreutils
+            ]
+            ++ lib.optionals wardStack [
+              # wardd, the WARD Manager and the Evolu relay of the WARD stack test
+              # (`tools/ward_stack_test.py`), which run from a Trezor Suite checkout;
+              # corepack provides the yarn version that checkout pins
+              nodejs_24
+              corepack_24
             ]
             ++ lib.optionals fullDeps [
               #bitcoind # for HWI tests which are currently disabled
@@ -191,6 +199,11 @@
               UV_PYTHON_PREFERENCE = "only-system";
               UV_PYTHON_DOWNLOADS = "never";
             }
+            // (lib.optionalAttrs wardStack) {
+              # how `tools/ward_stack_test.py` knows it already runs in this shell
+              TREZOR_WARD_STACK_SHELL = 1;
+              COREPACK_ENABLE_DOWNLOAD_PROMPT = 0;
+            }
             // (lib.optionalAttrs (fullDeps && !isDarwin)) {
               # ~250MiB binary
               TREZOR_MONERO_TESTS_PATH = moneroTestsPatched;
@@ -204,6 +217,9 @@
 
           # Includes various development and testing tools.
           default = mkShellFromParams { devTools = true; };
+
+          # The minimal shell with Node.js, for the WARD stack test (`tools/ward_stack_test.py`).
+          ward-stack = mkShellFromParams { wardStack = true; };
 
           # The default shell with additional large or slow to build dependencies.
           everything = mkShellFromParams {
