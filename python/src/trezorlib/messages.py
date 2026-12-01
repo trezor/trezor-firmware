@@ -9430,6 +9430,24 @@ class WardFlushQueue(protobuf.MessageType):
         self.max_batch = max_batch
 
 
+class WardResetApp(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+
+
+class WardResetAppAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("was_bound", "bool", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        was_bound: bool | None = None,
+    ) -> None:
+        self.was_bound = was_bound
+
+
 class WardExportKeys(protobuf.MessageType):
     MESSAGE_WIRE_TYPE = 2355
     FIELDS = {
