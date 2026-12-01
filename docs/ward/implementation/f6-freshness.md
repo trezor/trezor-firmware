@@ -66,26 +66,13 @@ as one sealed flash record keyed by a device-local wallet ID across a fixed-capa
 
 ## F6.2 Implement nonce-bound WM attestation verification
 
-Decide whether a statement is the WM's attestation of one transition, for this wallet, answering
-the challenge this device just issued.
-
-- Opening a sync round mints a fresh random nonce kept in the session and discards any unfinished
-  round, so only the latest nonce can be answered and stockpiled attestations cannot be replayed.
-  Opening a round clears the session's freshness. The reply reports the device's counter, plus the
-  root and enrollment signature at counter zero only.
-- The attestation signs, under a domain and version, the device nonce, the wallet's public
-  identity, the predecessor and successor heads, and the WM's signing time. Naming the predecessor
-  lets the device pin the exact link. The identity binds it to one wallet.
-- Check the shape before the signature: counter zero must be the genesis self-transition; any
-  other step advances by one to eight
-  ([counter rules](../ward_transitions.md#why-commits-count-changes-and-reverts-count-one)).
-- The WM public key is built into firmware; a test key is accepted only on debug builds. An
-  all-zero key or signature is always refused.
-- A verified attestation is recorded in the session even if adoption is refused. Its date is not
-  checked against a clock; nonce and counter provide replay protection.
-- Checked against a host-supplied stored nonce, an attestation proves only historical acceptance
-  (catch-up, recovery), never freshness.
-- Any malformed or unverifiable input fails the request with nothing persisted.
+- **Shape before signature:** Genesis attestation is `(0, empty) -> (0, empty)`; all other standard
+  attestations (`"WARD WM ATTEST v1" || nonce || ward_id || pred || succ || wm_date`) satisfy
+  $1 \le \text{succ\_counter} - \text{pred\_counter} \le 8$. `"WARD WM UNREGISTERED v1"` is valid
+  only when the WM holds no register for `ward_id` (`-> WM_BEHIND(unregistered)`).
+- **Keys:** Verify `Ed25519` against the built-in production WM key (debug key allowed on debug
+  builds only); reject all-zero keys/signatures. Cached attestations over host-supplied nonces never
+  set freshness.
 
 ## F6.3 Sign wallet-authorized transitions for the WM
 

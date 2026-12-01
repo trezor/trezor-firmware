@@ -41,6 +41,13 @@ class SessionCache(DataCache):
                 96,  # APP_CARDANO_ICARUS_SECRET
                 96,  # APP_CARDANO_ICARUS_TREZOR_SECRET
                 0,  # APP_MONERO_LIVE_REFRESH
+                105,  # APP_WARD_SYNC
+                1,  # APP_WARD_ONLINE
+                77,  # APP_WARD_DEMOTION
+                77,  # APP_WARD_WM_HEAD
+                45,  # APP_WARD_PROVISIONAL
+                69,  # APP_WARD_ROLL_FORWARD
+                69,  # APP_WARD_RETRY
             )
         self.last_usage = 0
         super().__init__()
