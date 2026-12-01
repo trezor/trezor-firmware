@@ -794,7 +794,7 @@ MP_NOINLINE int main_(int argc, char **argv) {
 }
 
 #if USE_IPC
-uint32_t ipc_buffer[IPC_COREAPP_BUFFER_SIZE / sizeof(uint32_t)];
+size_t ipc_buffer[IPC_COREAPP_BUFFER_SIZE / sizeof(size_t)];
 #endif
 
 int coreapp_emu(int argc, char **argv) {
