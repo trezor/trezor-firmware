@@ -54,20 +54,20 @@ enter `POST_SIGN_STALE`, and emit the `K_auth` tag + WM signature.
 
 ## F7.3 Implement batch confirmation, settlement, and cancellation
 
-Decide each queued change's fate. The user confirms a change when queueing it; publication shows no
-further screen unless there is a conflict.
-
-- Before saving an adopted head, settle every claim: landed only if its wallet tag is among the
-  transitions verified on the way. Landed changes become pinned copies; others are offered again on
-  the new head. A batch that lost a race fails the WM predecessor check whole and returns whole.
-- A claim settles only a record of the same generation. If a newer value was queued after the offer
-  and the old claim landed, the newer change's base moves up to the claimed counter.
-- On conflict: publish the queued value, keep the published one, or defer (stops the flush).
-- Discarding needs a held confirmation and erases the record and its claim. It cannot revoke an
-  authorization a host already holds; if that lands, the next sync shows it.
-
-Known gaps: deletion and revert can hide an intervening edit from the conflict check
-([publication gaps](../gaps.md#publication-and-reads)).
+- **Adoption settlement (`F6.6` `adoption_intent`):**
+  1. Matched `wallet_tag` claims with `claim.generation == record.generation` convert
+     `queued_change -> pinned_copy` (or erase a landed `queued_tombstone`) and free the claim; if a
+     newer local generation exists, update `base_counter = claimed_write_counter`, set
+     `has_verified_base = true`, and free the old claim.
+  2. When adopting in a live WM write session, reclaim all uncrossed claims (`offered = false`, free
+     claim slot) so displaced writes/batches re-evaluate cleanly against the new head.
+  3. Whenever an adoption crosses a revert (`revert_count > 0` or `pending_revert_tag` with
+     `to_root != prior_stored_root`) or completes a `Rejoin`, clear `has_verified_base = false` on
+     all unoffered queued records so restored older `C_leaf` counters cannot mask conflicts.
+- **Conflict UI:** **Publish Queued**, **Keep Published** (save online value as `pinned_copy` or
+  erase if online is a tombstone), or **Defer**.
+- **Discard:** Hold-to-confirm erases the local record and claim (in-flight host signatures cannot
+  be revoked if their session is still current).
 
 ## F7.4 Authorize reverts with monotonic counters
 
