@@ -45,6 +45,7 @@ the adapter does exactly that in its last steps.
 from __future__ import annotations
 
 import argparse
+import collections
 import fcntl
 import json
 import os
@@ -87,6 +88,8 @@ _BUILD = {
     "T3W1": "xtask build firmware --emulator -m T3W1 -p test-live --ward",
     "T3T1": "xtask build firmware --emulator -m T3T1 -p test-live --ward",
 }
+# The MVP: WARD with no WARD Manager at all (`--mvp`), whose catch-up moves the stored head.
+_BUILD_MVP = {model: f"{build} --ward-without-wm" for model, build in _BUILD.items()}
 
 
 def find_python() -> Path:
@@ -155,6 +158,14 @@ def listening(port: int) -> bool:
         return True
 
 
+def listening_on(path: str) -> bool:
+    """wardd listens on a unix domain socket."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.settimeout(1)
+        sock.connect(path)
+        return True
+
+
 def command(config: dict[str, Any], role: str, config_path: Path) -> tuple[list[str], Path]:
     python = config["python"]
     root = Path(config["run_dir"])
@@ -190,16 +201,19 @@ def command(config: dict[str, Any], role: str, config_path: Path) -> tuple[list[
             "--import",
             "tsx",
             "src/cli.ts",
-            "--port",
-            str(config[f"{role}_port"]),
+            "--socket",
+            str(config[f"{role}_socket"]),
             "--data-dir",
             str(root / role),
             "--token-file",
             str(root / "token"),
             "--relay",
             f"ws://127.0.0.1:{config['relay_port']}",
-            "--wm",
-            f"http://127.0.0.1:{config['wm_port']}",
+            *(
+                ["--without-wm"]
+                if config.get("mvp")
+                else ["--wm", f"http://127.0.0.1:{config['wm_port']}"]
+            ),
             # wardd starts replicating once the QM holds storage for the owner, and after a quota
             # refusal re-sends the waiting records once it holds more
             "--quota-manager",
@@ -248,10 +262,15 @@ def copy_log(
     combined: Path | None = None,
     source: str = "component",
     keep: "re.Pattern[str] | None" = None,
+    tail: "collections.deque[str] | None" = None,
 ) -> None:
+    """Copy a component's output to its log (and the timeline); `keep` filters what is kept,
+    and `tail` holds its last lines unfiltered, for when it stops unexpectedly."""
     assert process.stdout is not None
     with path.open("a") as logfile:
         for line in process.stdout:
+            if tail is not None:
+                tail.append(line.rstrip("\n"))
             if keep is not None and not keep.search(line):
                 continue
             logfile.write(line)
@@ -307,9 +326,11 @@ def component(config_path: Path, role: str) -> int:
         second = "second" in _PREREQUISITES[role]
         if second:
             print("Idle until the adapter starts the second device (with the WM down).", flush=True)
+        # the MVP stack has no WM: nothing waits for one
+        needed = [p for p in _PREREQUISITES[role] if not (config.get("mvp") and p == "wm")]
         wait_for(
             config,
-            lambda: all((root / f"{name}.ready").exists() for name in _PREREQUISITES[role]),
+            lambda: all((root / f"{name}.ready").exists() for name in needed),
             timeout=0 if second else None,
         )
         args, directory = command(config, role, config_path)
@@ -324,6 +345,7 @@ def component(config_path: Path, role: str) -> int:
                 text=True,
                 start_new_session=True,
             )
+            tail: collections.deque[str] = collections.deque(maxlen=40)
             output = threading.Thread(
                 target=copy_log,
                 args=(
@@ -335,6 +357,7 @@ def component(config_path: Path, role: str) -> int:
                     None
                     if role not in ("emulator", "emulator2") or config.get("emulator_full_log")
                     else _EMULATOR_KEEP,
+                    tail,
                 ),
                 daemon=True,
             )
@@ -350,7 +373,7 @@ def component(config_path: Path, role: str) -> int:
                 if sys.stdin.isatty():
                     print("Enter stops the WARD Manager (and starts it again).", flush=True)
             elif role in ("wardd", "wardd2"):
-                wait_for(config, lambda: listening(config[f"{role}_port"]), process)
+                wait_for(config, lambda: listening_on(config[f"{role}_socket"]), process)
                 (root / f"{role}.ready").touch()
             while process.poll() is None and not stopped(config):
                 if role == "wm" and wm_down_requested(root):
@@ -376,7 +399,12 @@ def component(config_path: Path, role: str) -> int:
             result = process.wait()
             output.join(timeout=2)
             if role != "adapter":
-                raise RuntimeError(f"{role} stopped unexpectedly (status {result})")
+                # a filtered log drops the reason: say what it printed last, unfiltered
+                last = "\n".join(tail)
+                raise RuntimeError(
+                    f"{role} stopped unexpectedly (status {result})"
+                    + (f"; its last output:\n{last}" if last else "")
+                )
             (root / "adapter.done").write_text(str(result))
             if config.get("step_logs"):
                 write_step_logs(root)
@@ -445,19 +473,18 @@ def write_step_logs(root: Path) -> Path | None:
 
 def reserve_ports(
     relay: int,
-    wardd: int,
     emulator: int,
     wm: int | None = None,
-    wardd2: int | None = None,
     emulator2: int | None = None,
     qm: int | None = None,
 ) -> None:
-    """Refuse ports that are taken, out of range, or the default emulator block."""
-    tcp = [relay, wardd] + [p for p in (wm, wardd2, qm) if p is not None]
+    """Refuse ports that are taken, out of range, or the default emulator block. (wardd listens
+    on a unix socket, not a port.)"""
+    tcp = [relay] + [p for p in (wm, qm) if p is not None]
     if not all(1 <= port <= 65535 for port in tcp):
         raise ValueError("TCP ports must be between 1 and 65535")
     if len(set(tcp)) != len(tcp):
-        raise ValueError("the relay, its Quota Manager, the WM and each wardd need distinct ports")
+        raise ValueError("the relay, its Quota Manager and the WM need distinct ports")
     emulators = [emulator] + ([] if emulator2 is None else [emulator2])
     if not all(30000 < port <= 65536 - 8 for port in emulators):
         raise ValueError("TREZOR_UDP_PORT must be between 30001 and 65528")
@@ -502,10 +529,6 @@ def main() -> int:
         default=os.environ.get("WARD_QM_PORT", "21341"),
         help="The relay's development Quota Manager",
     )
-    parser.add_argument("--wardd-port", type=int, default=os.environ.get("WARDD_PORT", "21329"))
-    parser.add_argument(
-        "--wardd2-port", type=int, default=os.environ.get("WARDD2_PORT", "21331")
-    )
     parser.add_argument(
         "--emulator-port", type=int, default=os.environ.get("TREZOR_UDP_PORT", "37744")
     )
@@ -549,6 +572,19 @@ def main() -> int:
         "--relay-debug",
         action="store_true",
         help="Log every relay sync exchange and SQL statement (very verbose)",
+    )
+    parser.add_argument(
+        "--target",
+        type=int,
+        default=0,
+        metavar="N",
+        help="Test only step N, on this fresh stack, after a short setup: what its section stands on",
+    )
+    parser.add_argument(
+        "--mvp",
+        action="store_true",
+        help="The MVP: no WARD Manager, the wardds `--without-wm`, an emulator built"
+        " `--ward-without-wm`; the adapter runs its MVP session",
     )
     parser.add_argument(
         "--once", action="store_true", help="Stop all components after one passing session"
@@ -618,10 +654,8 @@ def main() -> int:
     try:
         reserve_ports(
             args.relay_port,
-            args.wardd_port,
             args.emulator_port,
             args.wm_port,
-            args.wardd2_port,
             args.emulator2_port,
             qm=args.qm_port,
         )
@@ -638,10 +672,20 @@ def main() -> int:
         root = args.run_dir.resolve()
     else:
         root = Path(tempfile.mkdtemp(prefix="ward-stack-"))
+    # wardd's unix sockets, in a directory only this user can enter; a unix socket path is short
+    # (about 100 bytes), so a deep run directory gets its sockets elsewhere
+    sockets = root / "sockets"
+    if len(str(sockets / "wardd2.sock")) < 100:
+        sockets.mkdir(mode=0o700, exist_ok=True)
+        sockets.chmod(0o700)
+    else:
+        sockets = Path(tempfile.mkdtemp(prefix="ward-sock-"))
     environment = {
         "TREZOR_FIRMWARE": str(FIRMWARE),
         "PYTHONPATH": str(FIRMWARE / "python/src"),
         "WARD_CONFIRM_DELAY": str(args.confirm_delay),
+        "WARD_STACK_TARGET": str(args.target or ""),
+        "WARD_STACK_MVP": "1" if args.mvp else "",
         "WARD_RELAY_PORT": str(args.relay_port),
         "WARD_RELAY_URL": f"ws://127.0.0.1:{args.relay_port}",
         "WARD_QM_PORT": str(args.qm_port),
@@ -649,13 +693,11 @@ def main() -> int:
         "WARD_WM_PORT": str(args.wm_port),
         "WARD_WM_URL": f"http://127.0.0.1:{args.wm_port}",
         "WARD_STACK_RUN_DIR": str(root),
-        "WARDD_PORT": str(args.wardd_port),
-        "WARDD_URL": f"ws://127.0.0.1:{args.wardd_port}",
+        "WARDD_SOCKET": str(sockets / "wardd.sock"),
         "WARD_TOKEN_FILE": str(root / "token"),
         "TREZOR_UDP_PORT": str(args.emulator_port),
         "TREZOR_PATH": f"udp:127.0.0.1:{args.emulator_port}",
-        "WARDD2_PORT": str(args.wardd2_port),
-        "WARDD2_URL": f"ws://127.0.0.1:{args.wardd2_port}",
+        "WARDD2_SOCKET": str(sockets / "wardd2.sock"),
         "TREZOR_UDP_PORT2": str(args.emulator2_port),
         "WARDD_SUITE_DIR": str(args.suite.resolve()),
     }
@@ -665,6 +707,8 @@ def main() -> int:
         "suite": str(args.suite.resolve()),
         "emulator_executable": str(args.emulator_executable.resolve()),
         "run_dir": str(root),
+        "wardd_socket": environment["WARDD_SOCKET"],
+        "wardd2_socket": environment["WARDD2_SOCKET"],
         "environment": environment,
     }
     config_path = root / "config.json"
@@ -681,9 +725,8 @@ def main() -> int:
     print(
         f"Run directory: {root}\n"
         f"Ports: relay={args.relay_port}, quota manager={args.qm_port}, wm={args.wm_port},"
-        f" wardd={args.wardd_port},"
-        f" device={args.emulator_port}, wardd2={args.wardd2_port},"
-        f" device2={args.emulator2_port}\n"
+        f" device={args.emulator_port}, device2={args.emulator2_port}\n"
+        f"wardd sockets: {sockets}\n"
         f"Logs: {', '.join(f'{role}.log' for role in ROLES)}"
         + (", full.log" if timeline(vars(args)) else "")
         + (", steps/index.md (one log per step)" if args.step_logs else ""),
@@ -696,6 +739,8 @@ def main() -> int:
     processes = []
     try:
         for role, title in ROLES.items():
+            if args.mvp and role == "wm":
+                continue  # the MVP has no WARD Manager
             runtime = shlex.join(
                 [str(python), str(SCRIPT), "--component", role, "--config", str(config_path)]
             )

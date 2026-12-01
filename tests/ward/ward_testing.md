@@ -240,6 +240,25 @@ only after the rollback, already reverted.
 1. device 1 reads late2 as not found: rolled back
 1. device 2 still reads late1, written before the rollback target
 
+**GAP: a device stranded on a rolled-back branch**
+
+A known gap, reproduced ([stranded devices](../../docs/ward/gaps.md#stranded-devices); the firmware side is
+`test_ward_gap_a_rolled_back_device_cannot_adopt_without_its_links`). Device 1 writes #17 while the
+relay refuses records; device 2 writes #18 on top through device 1's wardd, then rolls back to #16
+through its own. Device 1 is left on #17, and no host holds the whole path. The STRANDED steps
+expect the refusals of today; when the gap is closed they fail and say so.
+
+1. the wallet's storage at the relay is used up; device 1 wrote #17 and the WM accepted it; the
+   relay refused device 1's records; device 2's wardd cannot build #17: behind
+1. device 2, through device 1's wardd, wrote #18 on top of #17
+1. device 2 rolled back to #16 through its own wardd: the WM accepted #19
+1. STRANDED: device 1 cannot sync through device 2's wardd (it lacks #16 -> #18)
+1. STRANDED: device 1 cannot rejoin through device 2's wardd (it cannot name a fork point)
+1. STRANDED: device 1 cannot roll back to #16 through device 2's wardd
+1. STRANDED: device 1 cannot sync through its own wardd (it lacks the rollback)
+1. storage added: both replicas build #19
+1. with the records, device 1 adopts #19 across the rollback
+
 The launcher itself is tested without opening windows by `tests/test_ward_stack.py`, listed below.
 
 ## Interactive testing in a shell
@@ -331,7 +350,7 @@ own emulator, so stop the stack first: they use the default ports.
 
 | Script | What it covers | Run (from `$FW`, after building the stated emulator) |
 | --- | --- | --- |
-| `ward-wardd.sh` | wardd as the local WARD service on a connect build: sync, queue, flush (single and batched), a second emulator of the same wallet catching up through the Python and Rust bindings, the Java binding reading the same store | `python3 core/emu.py -q -a -t -s -c bash $SUITE/packages/connect-cli/e2e/ward-wardd.sh` |
+| `ward-wardd.sh` | wardd as the local WARD service on a connect build: sync, queue, flush (single and batched), a second emulator of the same wallet catching up through the Python and Rust bindings | `python3 core/emu.py -q -a -t -s -c bash $SUITE/packages/connect-cli/e2e/ward-wardd.sh` |
 
 Each script's header states which build it needs.
 
@@ -629,7 +648,7 @@ Run the file: `ward_unit_test test_apps.ward.store.py`
 pytest against a throwaway emulator (`ward_device_test`, see Setup). A test written for another build is reported as skipped, not failed.
 
 
-#### `tests/device_tests/misc/test_ward.py` (191) — connect build (T3T1)
+#### `tests/device_tests/misc/test_ward.py` (205) — connect build (T3T1)
 
 Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
 
@@ -781,6 +800,10 @@ Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_catches_up_further_than_one_ack_can_carry"`
 - **`test_ward_catches_up_across_a_revert_to_a_state_below_its_own_head`** — The walk crosses a DEMOTION, and the state it restores is one from below this device.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_catches_up_across_a_revert_to_a_state_below_its_own_head"`
+- **`test_ward_gap_a_device_at_the_rollback_target_cannot_adopt_it`** — GAP: a device exactly at the state the wallet rolled back to cannot adopt the rollback while the reverted transition is lost: the walk lands on the lost head, and the one reconcile step starts there.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_gap_a_device_at_the_rollback_target_cannot_adopt_it"`
+- **`test_ward_gap_a_rolled_back_device_cannot_adopt_without_its_links`** — GAP: a device stands on a state a rollback removed, and its host lacks the links up to it: sync, rejoin and a rollback to the attested target are all refused; served the links, the sync adopts the head.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_gap_a_rolled_back_device_cannot_adopt_without_its_links"`
 - **`test_ward_verify_chain_brings_a_fresh_session_online`** — Adopting through the chain latches the session online, exactly as reconcile does.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_verify_chain_brings_a_fresh_session_online"`
 - **`test_ward_refuses_a_chain_with_a_gap`** — A jump longer than any batch may carry is refused, however authentic the link.
@@ -1117,8 +1140,8 @@ Run the file: `pytest python/tests/test_ward_trie.py`
 
 Run the file: `pytest python/tests/test_ward_relay.py`
 
-- **`test_hello_sends_the_token_and_no_origin`**
-  `pytest "python/tests/test_ward_relay.py::test_hello_sends_the_token_and_no_origin"`
+- **`test_the_handshake_never_sends_the_token`**
+  `pytest "python/tests/test_ward_relay.py::test_the_handshake_never_sends_the_token"`
 - **`test_a_wrong_token_is_refused_with_its_code`**
   `pytest "python/tests/test_ward_relay.py::test_a_wrong_token_is_refused_with_its_code"`
 - **`test_open_store_sends_only_the_ward_owner_secret`**
@@ -1131,16 +1154,16 @@ Run the file: `pytest python/tests/test_ward_relay.py`
   `pytest "python/tests/test_ward_relay.py::test_a_device_that_raises_is_answered_as_a_failure"`
 - **`test_a_message_outside_the_sync_conversation_never_reaches_the_device`**
   `pytest "python/tests/test_ward_relay.py::test_a_message_outside_the_sync_conversation_never_reaches_the_device"`
-- **`test_an_oversized_or_masked_frame_is_refused`**
-  `pytest "python/tests/test_ward_relay.py::test_an_oversized_or_masked_frame_is_refused"`
+- **`test_an_endless_line_is_refused`**
+  `pytest "python/tests/test_ward_relay.py::test_an_endless_line_is_refused"`
+- **`test_a_line_that_is_not_json_is_refused`**
+  `pytest "python/tests/test_ward_relay.py::test_a_line_that_is_not_json_is_refused"`
 - **`test_large_frames_and_error_codes`**
   `pytest "python/tests/test_ward_relay.py::test_large_frames_and_error_codes"`
 - **`test_session_device_maps_names_to_messages_and_back`**
   `pytest "python/tests/test_ward_relay.py::test_session_device_maps_names_to_messages_and_back"`
 - **`test_the_provider_converts_wardds_answer_and_sends_the_staged_set`**
   `pytest "python/tests/test_ward_relay.py::test_the_provider_converts_wardds_answer_and_sends_the_staged_set"`
-- **`test_websocket_refuses_a_non_ws_url`**
-  `pytest "python/tests/test_ward_relay.py::test_websocket_refuses_a_non_ws_url"`
 - **`test_against_wardd_sync_flush_status`**
   `pytest "python/tests/test_ward_relay.py::test_against_wardd_sync_flush_status"`
 
@@ -1466,14 +1489,16 @@ The replica leaves out a stored row that does not reproduce its own root, and re
 - **`characterizes predecessor lookup work during a linear replica rebuild`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t 'characterizes predecessor lookup work during a linear replica rebuild'`
 
-#### `packages/wardd/src/__tests__/server.test.ts` (10)
+#### `packages/wardd/src/__tests__/server.test.ts` (11)
 
 Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts`
 
-- **`refuses a page from an origin not on the allow-list`**
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'refuses a page from an origin not on the allow-list'`
-- **`admits an allowed origin, and a client that sends none`**
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'admits an allowed origin, and a client that sends none'`
+- **`listens on a socket only its user can use`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'listens on a socket only its user can use'`
+- **`refuses a socket in a directory others can enter`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'refuses a socket in a directory others can enter'`
+- **`refuses to take over a live socket, and clears a stale one`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'refuses to take over a live socket, and clears a stale one'`
 - **`refuses everything before hello, and closes on a wrong token`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'refuses everything before hello, and closes on a wrong token'`
 - **`refuses another major version`**
