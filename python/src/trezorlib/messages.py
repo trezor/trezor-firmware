@@ -832,6 +832,7 @@ class MessageType(IntEnum):
     WardSetPointer = 2349
     WardCatchUp = 2350
     WardCatchUpAck = 2351
+    WardSetPersistWithoutWm = 2352
     DisplayAddress = 2322
     BenchmarkListNames = 9100
     BenchmarkNames = 9101
@@ -9608,6 +9609,20 @@ class WardCatchUpAck(protobuf.MessageType):
         self.counter = counter
         self.reverts_crossed = reverts_crossed
         self.persisted = persisted
+
+
+class WardSetPersistWithoutWm(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2352
+    FIELDS = {
+        1: protobuf.Field("allow", "bool", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        allow: bool,
+    ) -> None:
+        self.allow = allow
 
 
 class WardSync(protobuf.MessageType):

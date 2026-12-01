@@ -18,7 +18,13 @@ from trezorlib.ward_trie import WardTrie
 
 from ...input_flows import InputFlowConfirmAllWarnings
 
-pytestmark = [pytest.mark.models("core"), pytest.mark.altcoin]
+# The same routes in both builds until the WARD Manager's arrive.
+pytestmark = [
+    pytest.mark.models("core"),
+    pytest.mark.altcoin,
+    pytest.mark.ward,
+    pytest.mark.ward_wm("with", "without"),
+]
 
 APP = "TEST"
 MNEMONIC = " ".join(["all"] * 12)

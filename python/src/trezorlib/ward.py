@@ -455,6 +455,14 @@ def flush_queue(
     )
 
 
+def set_persist_without_wm(session: "Session", allow: bool) -> messages.Success:
+    """Allow (held to confirm) or stop `catch_up` persisting a cached-attested head for the active
+    wallet while the WM is unreachable. Refused on a firmware built without a WM."""
+    return session.call(
+        messages.WardSetPersistWithoutWm(allow=allow), expect=messages.Success
+    )
+
+
 def export_keys(session: "Session", app_id: str) -> bytes:
     """Release `app_id`'s content key, K_data(app), on a held confirmation (F5.3). The release is
     permanent: the holder opens that application's values without the device (`open_released`)."""

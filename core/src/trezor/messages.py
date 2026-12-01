@@ -7633,6 +7633,20 @@ if TYPE_CHECKING:
         def is_type_of(cls, msg: Any) -> TypeGuard["WardCatchUpAck"]:
             return isinstance(msg, cls)
 
+    class WardSetPersistWithoutWm(protobuf.MessageType):
+        allow: "bool"
+
+        def __init__(
+            self,
+            *,
+            allow: "bool",
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardSetPersistWithoutWm"]:
+            return isinstance(msg, cls)
+
     class WardSync(protobuf.MessageType):
 
         @classmethod

@@ -299,6 +299,23 @@ message WardCatchUpAck {
 }
 
 /**
+ * Request: allow, or stop allowing, WardCatchUp to PERSIST a cached-attested head for the active
+ * wallet while the WM is unreachable.
+ *
+ * Allowing it is the user's decision and is held to confirm: a device that persists can be walked
+ * up a branch a revert removed, if it missed that revert, and then needs a WardRollback once the
+ * WM is back. Stopping needs no confirmation. Refused on a firmware built without a WM, which
+ * always persists.
+ *
+ * @start
+ * @next Success
+ * @next Failure
+ */
+message WardSetPersistWithoutWm {
+    required bool allow = 1;
+}
+
+/**
  * The SYNC ROUND: how a device learns which tree is current.
  *
  *   WardSync              device mints a nonce for this round

@@ -353,6 +353,7 @@ trezor_message_impl! {
     WardSetPointer => MessageType_WardSetPointer,
     WardCatchUp => MessageType_WardCatchUp,
     WardCatchUpAck => MessageType_WardCatchUpAck,
+    WardSetPersistWithoutWm => MessageType_WardSetPersistWithoutWm,
     DisplayAddress => MessageType_DisplayAddress,
 }
 

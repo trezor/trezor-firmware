@@ -15,13 +15,20 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from trezorlib import display_address, exceptions, ward
+from trezorlib import messages as m
 from trezorlib.debuglink import DebugSession as Session
 from trezorlib.debuglink import LayoutContent
 from trezorlib.ward_trie import WardTrie
 
 from ...input_flows import InputFlowConfirmAllWarnings
 
-pytestmark = [pytest.mark.models("core"), pytest.mark.altcoin]
+# The same routes in both builds until the WARD Manager's arrive.
+pytestmark = [
+    pytest.mark.models("core"),
+    pytest.mark.altcoin,
+    pytest.mark.ward,
+    pytest.mark.ward_wm("with", "without"),
+]
 
 APP = "TEST"
 
@@ -278,3 +285,28 @@ def test_ward_display_address_without_a_stored_head_uses_the_device_store(
     )
     shown = _show(session, refuse)
     assert "alice-savings" in shown and "notpublishedyet" in shown.lower()
+
+
+@pytest.mark.ward_wm("without")
+def test_ward_persisting_without_a_manager_is_not_a_setting(session: Session) -> None:
+    """Without a WARD Manager catch-up always persists, so there is nothing to allow."""
+    with pytest.raises(exceptions.TrezorFailure, match="no WARD Manager"):
+        ward.set_persist_without_wm(session, True)
+
+
+@pytest.mark.ward_wm("with")
+def test_ward_persisting_without_the_manager_is_held_to_allow(session: Session) -> None:
+    """Allowing names its cost on a held screen; withdrawing only makes the device stricter, so it
+    asks nothing."""
+    screens = _Screens()
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            [m.ButtonRequest(name="ward_persist_without_wm"), m.Success]
+        )
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session, screens.on_page).get())
+        ward.set_persist_without_wm(session, True)
+    assert "keepstatewithoutwm" in screens.text.lower()
+
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses([m.Success])
+        ward.set_persist_without_wm(session, False)
