@@ -104,6 +104,12 @@ Makefiles if in doubt; this file only captures what is non-obvious.
   directory in its own shells: `nix develop .#ward --command <step>` (pinned nightly, embedded and WebAssembly
   targets, `cargo-hack`, `cargo-llvm-cov`, `wasmtime`) or `nix develop .#ward-msrv --command <step>` (its
   `rust-version`).
+- WARD stack (Suite's `wardd`, WARD Manager and Evolu relay with two emulators, as
+  `.github/workflows/ward-stack.yml` runs it): `make -C core test_ward_stack [TREZOR_MODEL=T3T1]`
+  or `tools/ward_stack_test.py`. It re-executes itself in `nix develop .#ward-stack`, fetches the
+  Suite commit pinned in `tools/ward_stack_suite.json`, builds the emulator and leaves logs,
+  `steps/` and `summary.md` in `build/ward-stack/<MODEL>-<time>/`. Uses fixed ports (pass
+  others after `--`) and needs network access for the Suite fetch and yarn.
 - Crypto: `make -C crypto` then e.g. `crypto/tests/test_check`. Storage: `make -C storage/tests build tests_all`.
 - Coverage: `make -C core coverage` (builds a frozen emulator if needed). CI threshold is 85%.
 
