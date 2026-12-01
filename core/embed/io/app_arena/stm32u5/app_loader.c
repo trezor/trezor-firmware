@@ -543,6 +543,7 @@ ts_t app_loader_prepare_applet(const app_header_t* header, void* code,
       .heap_ptr = (void*)map.heap_p_addr,
       .heap_size = map.heap_size,
       .ipc_buffer_size = header->ipc_buffer_size,
+      .high_trust = high_trust,
   };
   void* args_copy = systask_push_data(&applet->task, &args, sizeof(args));
   TSH_CHECK(args_copy != NULL, TS_ENOMEM);

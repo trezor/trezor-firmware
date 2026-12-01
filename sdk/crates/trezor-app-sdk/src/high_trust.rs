@@ -1,33 +1,45 @@
-//! The high-trust crypto API: key material and randomness, for apps signed
-//! into ring 0 or 1 only. Any other app calling it is killed.
+//! The high-trust API: key material and randomness, which Core hands only to
+//! apps signed into ring 0 or 1.
 //!
 //! ```rust,ignore
-//! let node = high_trust::get_private_node(Curve::Secp256k1, &address_n)?;
+//! let high_trust = high_trust::get().ok_or(Error::DataError("not a high-trust app"))?;
+//! let node = high_trust.get_private_node(Curve::Secp256k1, &address_n)?;
 //! ```
 
 use crate::app_runtime::get_api_or_die;
 use crate::traits::crypto::Curve;
-use crate::traits::high_trust::{HighTrustCryptoV1Dyn as _, XPRV_RAW_LEN};
+use crate::traits::high_trust::{
+    TrezorApiHighTrustV1Dyn as _, TrezorApiHighTrustV1Ref, XPRV_RAW_LEN,
+};
+use crate::traits::trezor_v1::TrezorApiV1Dyn as _;
 use crate::{Error, IntoAppResult, Result, ResultExt};
 
-/// The node at `address_n` on `curve` with its private key. Only for the
-/// app's own paths.
-pub fn get_private_node(curve: Curve, address_n: &[u32]) -> Result<PrivateNode> {
-    let mut raw = get_api_or_die()
-        .high_trust_crypto
-        .get_private_node(curve, address_n.into())
-        .into_app_result()
-        .c()?;
-    let node = PrivateNode::from_raw(&raw);
-    zeroize(&mut raw);
-    node.ok_or(Error::ServiceError)
+/// The high-trust API of this app, see [`get`].
+pub struct HighTrust(TrezorApiHighTrustV1Ref<'static>);
+
+/// The high-trust API, if Core trusts this app with it.
+pub fn get() -> Option<HighTrust> {
+    Option::from(get_api_or_die().api.get_high_trust()).map(HighTrust)
 }
 
-/// Fills `buffer` with random bytes.
-pub fn fill_random_buffer(buffer: &mut [u8]) {
-    get_api_or_die()
-        .high_trust_crypto
-        .fill_random_buffer(buffer.into());
+impl HighTrust {
+    /// The node at `address_n` on `curve` with its private key. Only for the
+    /// app's own paths.
+    pub fn get_private_node(&self, curve: Curve, address_n: &[u32]) -> Result<PrivateNode> {
+        let mut raw = self
+            .0
+            .get_private_node(curve, address_n.into())
+            .into_app_result()
+            .c()?;
+        let node = PrivateNode::from_raw(&raw);
+        zeroize(&mut raw);
+        node.ok_or(Error::ServiceError)
+    }
+
+    /// Fills `buffer` with random bytes.
+    pub fn fill_random_buffer(&self, buffer: &mut [u8]) {
+        self.0.fill_random_buffer(buffer.into());
+    }
 }
 
 /// A derived node with its private key; the chain code and the key are zeroed
@@ -116,5 +128,11 @@ mod tests {
         let mut bytes = [0xaa; 32];
         zeroize(&mut bytes);
         assert_eq!(bytes, [0; 32]);
+    }
+
+    #[test]
+    fn mock_app_is_not_high_trust() {
+        crate::mock::sdk_init();
+        assert!(get().is_none());
     }
 }

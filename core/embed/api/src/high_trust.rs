@@ -1,17 +1,18 @@
-//! Implements [`trezor_app_sdk::traits::high_trust`]'s `HighTrustCryptoV1`,
-//! which `crate::v1` hands to every app.
+//! Implements [`trezor_app_sdk::traits::high_trust`]'s `TrezorApiHighTrustV1`,
+//! which `crate::v1` hands to high-trust apps only.
 //!
-//! The checks are elsewhere: Core serves private nodes only to high-trust
-//! apps, and the kernel lets only them use the RNG; both kill any other app.
+//! An app can call these functions without it, so the checks that matter
+//! are elsewhere: Core serves private nodes only to high-trust apps, and the
+//! kernel lets only them use the RNG.
 
 use stabby::slice::{Slice, SliceMut};
 use trezor_app_sdk::traits::crypto::{CryptoError, Curve};
-use trezor_app_sdk::traits::high_trust::{HighTrustCryptoV1, XPRV_RAW_LEN};
+use trezor_app_sdk::traits::high_trust::{TrezorApiHighTrustV1, XPRV_RAW_LEN};
 use trezor_app_sdk::traits::util::ServiceResult;
 
-pub struct TrezorHighTrustCryptoV1Impl;
+pub struct TrezorApiHighTrustV1Impl;
 
-impl HighTrustCryptoV1 for TrezorHighTrustCryptoV1Impl {
+impl TrezorApiHighTrustV1 for TrezorApiHighTrustV1Impl {
     extern "C" fn get_private_node<'a>(
         &self,
         curve: Curve,

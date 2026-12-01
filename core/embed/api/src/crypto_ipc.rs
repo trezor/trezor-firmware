@@ -51,7 +51,7 @@ pub enum TrezorCryptoEnum<'a> {
         slip44: u32,
     },
     /// Derive the node with its private key, see
-    /// `HighTrustCryptoV1::get_private_node`. Core serves it to high-trust
+    /// `TrezorApiHighTrustV1::get_private_node`. Core serves it to high-trust
     /// apps only.
     GetPrivateNode {
         /// A [`Curve`](trezor_app_sdk::traits::crypto::Curve), as its `u8`
