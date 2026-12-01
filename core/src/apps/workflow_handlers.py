@@ -165,6 +165,8 @@ def _find_message_handler_module(msg_type: int) -> str:
             return "apps.ward.sync"
         if msg_type == MessageType.WardIngestAttestation:
             return "apps.ward.ingest"
+        if msg_type == MessageType.WardVerifyChain:
+            return "apps.ward.verify_chain"
         # webauthn
         if msg_type == MessageType.WebAuthnListResidentCredentials:
             return "apps.webauthn.list_resident_credentials"
