@@ -1208,6 +1208,8 @@ impl<'a> MpyBuilder<'a> {
         }
 
         files.add(src, "apps/ward/*.py")?;
+        files.add(src, "apps/display_address/*.py")?;
+
         if cfg!(feature = "benchmark") {
             files.add(src, "apps/benchmark/*.py")?;
         }

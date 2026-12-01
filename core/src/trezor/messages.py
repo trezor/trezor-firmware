@@ -3551,6 +3551,30 @@ if TYPE_CHECKING:
         def is_type_of(cls, msg: Any) -> TypeGuard["EthereumERC7730PathStep"]:
             return isinstance(msg, cls)
 
+    class DisplayAddress(protobuf.MessageType):
+        address: "str | None"
+        title: "str | None"
+        subtitle: "str | None"
+        case_sensitive: "bool"
+        chunkify: "bool | None"
+        app_id: "str | None"
+
+        def __init__(
+            self,
+            *,
+            address: "str | None" = None,
+            title: "str | None" = None,
+            subtitle: "str | None" = None,
+            case_sensitive: "bool | None" = None,
+            chunkify: "bool | None" = None,
+            app_id: "str | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["DisplayAddress"]:
+            return isinstance(msg, cls)
+
     class EthereumGetPublicKey(protobuf.MessageType):
         address_n: "list[int]"
         show_display: "bool | None"
@@ -7377,6 +7401,22 @@ if TYPE_CHECKING:
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["WardChainLink"]:
+            return isinstance(msg, cls)
+
+    class WardPinCachedEntry(protobuf.MessageType):
+        app_id: "str | None"
+        identifier: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            app_id: "str | None" = None,
+            identifier: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardPinCachedEntry"]:
             return isinstance(msg, cls)
 
     class WardEraseCachedEntry(protobuf.MessageType):

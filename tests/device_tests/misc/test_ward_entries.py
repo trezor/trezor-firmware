@@ -14,7 +14,7 @@ import typing as t
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from trezorlib import exceptions, ward
+from trezorlib import display_address, exceptions, ward
 from trezorlib.debuglink import DebugSession as Session
 from trezorlib.debuglink import LayoutContent
 from trezorlib.ward_trie import WardTrie
@@ -224,3 +224,57 @@ def test_ward_requires_app_id_and_identifier(session: Session) -> None:
         ward.set_entry(session, "", b"addr1", b"v", ward.store_provider(store))
     with pytest.raises(exceptions.TrezorFailure, match="required"):
         ward.get_entry(session, APP, b"", ward.store_provider(store))
+
+
+def test_ward_pin_keeps_a_verified_copy_on_the_device(session: Session) -> None:
+    """A pin keeps the entry as proved against the stored head, so it reads offline later."""
+    store = _stored(session, WardTrie())
+    _set(session, store, b"addr1", b"label_one")
+    _run(
+        session,
+        lambda: ward.pin_cached_entry(
+            session, APP, b"addr1", ward.store_provider(store)
+        ),
+    )
+    kept = ward.queue_get_entry(session, APP, b"addr1")
+    assert not kept.missing and not kept.pending
+    assert kept.value == b"label_one"
+
+
+ADDRESS = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
+
+
+def _show(session: Session, provider) -> str:
+    _result, shown = _run(
+        session,
+        lambda: display_address.show_address(
+            session, ADDRESS, app_id=APP, provider=provider
+        ),
+    )
+    return shown
+
+
+def test_ward_display_address_shows_a_proven_label(session: Session) -> None:
+    """Pulled and proved against the stored head -- and said to be NOT checked as current,
+    since without a WARD Manager nothing proves the head is the latest."""
+    store = _stored(session, WardTrie())
+    _set(session, store, ADDRESS.encode(), b"alice-savings")
+    shown = _show(session, ward.store_provider(store))
+    assert "alice-savings" in shown and "notcheckedascurrent" in shown.lower()
+
+
+def test_ward_display_address_without_a_stored_head_uses_the_device_store(
+    session: Session,
+) -> None:
+    """With no stored head there is nothing to prove against, so nothing is pulled: a queued
+    label comes from the device's own store, and says it is not published yet."""
+
+    def refuse(_entry_key: bytes) -> ward.Answer:
+        raise AssertionError("a device with no stored head must not pull")
+
+    _run(
+        session,
+        lambda: ward.queue_set_entry(session, APP, ADDRESS.encode(), b"alice-savings"),
+    )
+    shown = _show(session, refuse)
+    assert "alice-savings" in shown and "notpublishedyet" in shown.lower()

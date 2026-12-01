@@ -413,6 +413,17 @@ def apply(store: "WardTrie", result: WardResult) -> None:
         )
 
 
+def pin_cached_entry(
+    session: "Session",
+    app_id: str,
+    identifier: bytes,
+    provider: EntryProvider,
+) -> WardResult:
+    """Keep a verified copy of (app_id, identifier) on the device, on confirmation. Needs a synced
+    session; fails if the device store is full (it never evicts)."""
+    return _keyed_pull(session, messages.WardPinCachedEntry, app_id, identifier, provider)
+
+
 def erase_cached_entry(
     session: "Session",
     app_id: str,

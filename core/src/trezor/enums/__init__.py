@@ -754,6 +754,7 @@ if TYPE_CHECKING:
         WardSyncAck = 2308
         WardExportKeys = 2355
         WardExportKeysAck = 2356
+        WardPinCachedEntry = 2319
         WardEraseCachedEntry = 2320
         WardFlushQueue = 2321
         WardQueueSetEntry = 2323
@@ -768,6 +769,7 @@ if TYPE_CHECKING:
         WardSetPointer = 2349
         WardCatchUp = 2350
         WardCatchUpAck = 2351
+        DisplayAddress = 2322
         BenchmarkListNames = 9100
         BenchmarkNames = 9101
         BenchmarkRun = 9102

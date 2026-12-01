@@ -420,6 +420,7 @@ enum MessageType {
     MessageType_WardSyncAck = 2308 [(wire_out) = true];
     MessageType_WardExportKeys = 2355 [(wire_in) = true];
     MessageType_WardExportKeysAck = 2356 [(wire_out) = true];
+    MessageType_WardPinCachedEntry = 2319 [(wire_in) = true];
     MessageType_WardEraseCachedEntry = 2320 [(wire_in) = true];
     MessageType_WardFlushQueue = 2321 [(wire_in) = true];
 
@@ -440,6 +441,9 @@ enum MessageType {
     MessageType_WardSetPointer = 2349 [(wire_in) = true];
     MessageType_WardCatchUp = 2350 [(wire_in) = true];
     MessageType_WardCatchUpAck = 2351 [(wire_out) = true];
+
+    // Display address (an on-device consumer of WARD labels)
+    MessageType_DisplayAddress = 2322 [(wire_in) = true];
 
     // Benchmark
     MessageType_BenchmarkListNames = 9100 [(bitcoin_only) = true];

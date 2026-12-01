@@ -161,6 +161,8 @@ def _find_message_handler_module(msg_type: int) -> str:
             return "apps.ward.catch_up"
         if msg_type == MessageType.WardExportKeys:
             return "apps.ward.export_keys"
+        if msg_type == MessageType.WardPinCachedEntry:
+            return "apps.ward.pin_cached_entry"
 
         if msg_type == MessageType.SetU2FCounter:
             return "apps.management.set_u2f_counter"
@@ -177,6 +179,10 @@ def _find_message_handler_module(msg_type: int) -> str:
             return "apps.ward.queue_get_entry"
         if msg_type == MessageType.WardFlushQueue:
             return "apps.ward.flush_queue"
+
+        # display_address -- an on-device consumer of WARD labels, not part of WARD itself
+        if msg_type == MessageType.DisplayAddress:
+            return "apps.display_address.show"
 
         # webauthn
         if msg_type == MessageType.WebAuthnListResidentCredentials:
@@ -268,10 +274,13 @@ def find_registered_handler(msg_type: int) -> Handler | None:
         modname = _find_message_handler_module(msg_type)
         from trezor import utils
 
-        # WARD is in the firmware only when built with it (`--ward`, `USE_WARD`):
-        # elsewhere its handlers would fail to import `trezorward`, so the messages are
-        # as unknown as on Bitcoin-only
-        if not utils.USE_WARD and modname.startswith("apps.ward."):
+        # WARD -- and DisplayAddress, which reads its labels -- is in the firmware only
+        # when built with it (`--ward`, `USE_WARD`): elsewhere the handlers would fail to
+        # import `trezorward`, so the messages are as unknown as on Bitcoin-only
+        if not utils.USE_WARD and (
+            modname.startswith("apps.ward.")
+            or modname.startswith("apps.display_address.")
+        ):
             return None
         handler_name = modname[modname.rfind(".") + 1 :]
         module = __import__(modname, None, None, (handler_name,), 0)

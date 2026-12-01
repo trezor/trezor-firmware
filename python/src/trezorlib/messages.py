@@ -817,6 +817,7 @@ class MessageType(IntEnum):
     WardSyncAck = 2308
     WardExportKeys = 2355
     WardExportKeysAck = 2356
+    WardPinCachedEntry = 2319
     WardEraseCachedEntry = 2320
     WardFlushQueue = 2321
     WardQueueSetEntry = 2323
@@ -831,6 +832,7 @@ class MessageType(IntEnum):
     WardSetPointer = 2349
     WardCatchUp = 2350
     WardCatchUpAck = 2351
+    DisplayAddress = 2322
     BenchmarkListNames = 9100
     BenchmarkNames = 9101
     BenchmarkRun = 9102
@@ -5073,6 +5075,35 @@ class EthereumERC7730PathStep(protobuf.MessageType):
         self.each = each
         self.slice_start = slice_start
         self.slice_end = slice_end
+
+
+class DisplayAddress(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2322
+    FIELDS = {
+        1: protobuf.Field("address", "string", repeated=False, required=False, default=None),
+        2: protobuf.Field("title", "string", repeated=False, required=False, default=None),
+        3: protobuf.Field("subtitle", "string", repeated=False, required=False, default=None),
+        4: protobuf.Field("case_sensitive", "bool", repeated=False, required=False, default=True),
+        5: protobuf.Field("chunkify", "bool", repeated=False, required=False, default=None),
+        6: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        address: str | None = None,
+        title: str | None = None,
+        subtitle: str | None = None,
+        case_sensitive: bool | None = True,
+        chunkify: bool | None = None,
+        app_id: str | None = None,
+    ) -> None:
+        self.address = address
+        self.title = title
+        self.subtitle = subtitle
+        self.case_sensitive = case_sensitive
+        self.chunkify = chunkify
+        self.app_id = app_id
 
 
 class EthereumGetPublicKey(protobuf.MessageType):
@@ -9328,6 +9359,23 @@ class WardChainLink(protobuf.MessageType):
         self.to_counter = to_counter
         self.to_root = to_root
         self.auth_commit = auth_commit
+
+
+class WardPinCachedEntry(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2319
+    FIELDS = {
+        1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
+        2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        app_id: str | None = None,
+        identifier: bytes | None = None,
+    ) -> None:
+        self.app_id = app_id
+        self.identifier = identifier
 
 
 class WardEraseCachedEntry(protobuf.MessageType):
