@@ -30,9 +30,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # actions/checkout@v6.0.2
-      - uses: ./.github/actions/environment
+      - uses: $/.github/actions/environment
         with:
-          nix-dev-shell: ward
+          nix-dev-shell: ward  # uses rust/trezor-ward/flake.nix due to defaults.run.working-directory
           pre-download: "false"
       # They enable every feature: the crate's dev-dependency on itself turns them on.
       - name: Tests
@@ -83,9 +83,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # actions/checkout@v6.0.2
-      - uses: ./.github/actions/environment
+      - uses: $/.github/actions/environment
         with:
-          nix-dev-shell: ward-msrv
+          nix-dev-shell: ward-msrv  # uses rust/trezor-ward/flake.nix due to defaults.run.working-directory
           pre-download: "false"
       - name: Tests
         run: $NIX_RUN cargo test

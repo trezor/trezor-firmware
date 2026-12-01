@@ -51,6 +51,7 @@
             done
           '';
         # NOTE: don't forget to update Minimum Supported Rust Version in docs/core/build/emulator.md
+        # NOTE: don't forget to update trezor-ward/flake.lock: nix flake update --flake ./rust/trezor-ward
         rustProfiles = pkgs.rust-bin.nightly."2026-03-16";
         rustNightly = rustProfiles.minimal.override {
           targets = [
@@ -208,10 +209,9 @@
             devTools = true;
             fullDeps = true;
           };
-        }
-        # The shells of the trezor-ward crate, `ward` and `ward-msrv`, defined next to it.
-        // import ./rust/trezor-ward/shells.nix {
-          inherit pkgs;
+        };
+
+        passthru = {
           rust = rustProfiles;
         };
       }
