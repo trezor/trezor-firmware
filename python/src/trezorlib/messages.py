@@ -5061,6 +5061,35 @@ class EthereumERC7730PathStep(protobuf.MessageType):
         self.slice_end = slice_end
 
 
+class DisplayAddress(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("address", "string", repeated=False, required=False, default=None),
+        2: protobuf.Field("title", "string", repeated=False, required=False, default=None),
+        3: protobuf.Field("subtitle", "string", repeated=False, required=False, default=None),
+        4: protobuf.Field("case_sensitive", "bool", repeated=False, required=False, default=True),
+        5: protobuf.Field("chunkify", "bool", repeated=False, required=False, default=None),
+        6: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        address: str | None = None,
+        title: str | None = None,
+        subtitle: str | None = None,
+        case_sensitive: bool | None = True,
+        chunkify: bool | None = None,
+        app_id: str | None = None,
+    ) -> None:
+        self.address = address
+        self.title = title
+        self.subtitle = subtitle
+        self.case_sensitive = case_sensitive
+        self.chunkify = chunkify
+        self.app_id = app_id
+
+
 class EthereumGetPublicKey(protobuf.MessageType):
     MESSAGE_WIRE_TYPE = 450
     FIELDS = {
@@ -9180,6 +9209,116 @@ class WardEntryAck(protobuf.MessageType):
         self.witness_commit = witness_commit
 
 
+class WardQueueSetEntry(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
+        2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
+        3: protobuf.Field("value", "bytes", repeated=False, required=False, default=None),
+        4: protobuf.Field("mac", "bytes", repeated=False, required=False, default=None),
+        7: protobuf.Field("compact", "bool", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        app_id: str | None = None,
+        identifier: bytes | None = None,
+        value: bytes | None = None,
+        mac: bytes | None = None,
+        compact: bool | None = None,
+    ) -> None:
+        self.app_id = app_id
+        self.identifier = identifier
+        self.value = value
+        self.mac = mac
+        self.compact = compact
+
+
+class WardQueueSetAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+
+
+class WardQueueDeleteEntry(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
+        2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        app_id: str | None = None,
+        identifier: bytes | None = None,
+    ) -> None:
+        self.app_id = app_id
+        self.identifier = identifier
+
+
+class WardQueueDeleteAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        2: protobuf.Field("missing", "bool", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        missing: bool | None = None,
+    ) -> None:
+        self.missing = missing
+
+
+class WardQueueGetEntry(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
+        2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        app_id: str | None = None,
+        identifier: bytes | None = None,
+    ) -> None:
+        self.app_id = app_id
+        self.identifier = identifier
+
+
+class WardQueueGetAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        2: protobuf.Field("missing", "bool", repeated=False, required=False, default=None),
+        3: protobuf.Field("pending", "bool", repeated=False, required=False, default=None),
+        7: protobuf.Field("key_type", "string", repeated=False, required=False, default=None),
+        8: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
+        9: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
+        10: protobuf.Field("value", "bytes", repeated=False, required=False, default=None),
+        11: protobuf.Field("mac", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        missing: bool | None = None,
+        pending: bool | None = None,
+        key_type: str | None = None,
+        app_id: str | None = None,
+        identifier: bytes | None = None,
+        value: bytes | None = None,
+        mac: bytes | None = None,
+    ) -> None:
+        self.missing = missing
+        self.pending = pending
+        self.key_type = key_type
+        self.app_id = app_id
+        self.identifier = identifier
+        self.value = value
+        self.mac = mac
+
+
 class WardChainLink(protobuf.MessageType):
     MESSAGE_WIRE_TYPE = None
     FIELDS = {
@@ -9227,6 +9366,40 @@ class WardChainAcceptance(protobuf.MessageType):
         self.nonce = nonce
         self.timestamp = timestamp
         self.wm_signature = wm_signature
+
+
+class WardPinCachedEntry(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
+        2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        app_id: str | None = None,
+        identifier: bytes | None = None,
+    ) -> None:
+        self.app_id = app_id
+        self.identifier = identifier
+
+
+class WardEraseCachedEntry(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
+        2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        app_id: str | None = None,
+        identifier: bytes | None = None,
+    ) -> None:
+        self.app_id = app_id
+        self.identifier = identifier
 
 
 class WardEntryRequest(protobuf.MessageType):

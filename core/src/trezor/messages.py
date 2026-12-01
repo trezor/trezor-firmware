@@ -3551,6 +3551,30 @@ if TYPE_CHECKING:
         def is_type_of(cls, msg: Any) -> TypeGuard["EthereumERC7730PathStep"]:
             return isinstance(msg, cls)
 
+    class DisplayAddress(protobuf.MessageType):
+        address: "str | None"
+        title: "str | None"
+        subtitle: "str | None"
+        case_sensitive: "bool"
+        chunkify: "bool | None"
+        app_id: "str | None"
+
+        def __init__(
+            self,
+            *,
+            address: "str | None" = None,
+            title: "str | None" = None,
+            subtitle: "str | None" = None,
+            case_sensitive: "bool | None" = None,
+            chunkify: "bool | None" = None,
+            app_id: "str | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["DisplayAddress"]:
+            return isinstance(msg, cls)
+
     class EthereumGetPublicKey(protobuf.MessageType):
         address_n: "list[int]"
         show_display: "bool | None"
@@ -7257,6 +7281,106 @@ if TYPE_CHECKING:
         def is_type_of(cls, msg: Any) -> TypeGuard["WardEntryAck"]:
             return isinstance(msg, cls)
 
+    class WardQueueSetEntry(protobuf.MessageType):
+        app_id: "str | None"
+        identifier: "AnyBytes | None"
+        value: "AnyBytes | None"
+        mac: "AnyBytes | None"
+        compact: "bool | None"
+
+        def __init__(
+            self,
+            *,
+            app_id: "str | None" = None,
+            identifier: "AnyBytes | None" = None,
+            value: "AnyBytes | None" = None,
+            mac: "AnyBytes | None" = None,
+            compact: "bool | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardQueueSetEntry"]:
+            return isinstance(msg, cls)
+
+    class WardQueueSetAck(protobuf.MessageType):
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardQueueSetAck"]:
+            return isinstance(msg, cls)
+
+    class WardQueueDeleteEntry(protobuf.MessageType):
+        app_id: "str | None"
+        identifier: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            app_id: "str | None" = None,
+            identifier: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardQueueDeleteEntry"]:
+            return isinstance(msg, cls)
+
+    class WardQueueDeleteAck(protobuf.MessageType):
+        missing: "bool | None"
+
+        def __init__(
+            self,
+            *,
+            missing: "bool | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardQueueDeleteAck"]:
+            return isinstance(msg, cls)
+
+    class WardQueueGetEntry(protobuf.MessageType):
+        app_id: "str | None"
+        identifier: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            app_id: "str | None" = None,
+            identifier: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardQueueGetEntry"]:
+            return isinstance(msg, cls)
+
+    class WardQueueGetAck(protobuf.MessageType):
+        missing: "bool | None"
+        pending: "bool | None"
+        key_type: "str | None"
+        app_id: "str | None"
+        identifier: "AnyBytes | None"
+        value: "AnyBytes | None"
+        mac: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            missing: "bool | None" = None,
+            pending: "bool | None" = None,
+            key_type: "str | None" = None,
+            app_id: "str | None" = None,
+            identifier: "AnyBytes | None" = None,
+            value: "AnyBytes | None" = None,
+            mac: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardQueueGetAck"]:
+            return isinstance(msg, cls)
+
     class WardChainLink(protobuf.MessageType):
         from_counter: "int | None"
         from_root: "AnyBytes | None"
@@ -7297,6 +7421,38 @@ if TYPE_CHECKING:
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["WardChainAcceptance"]:
+            return isinstance(msg, cls)
+
+    class WardPinCachedEntry(protobuf.MessageType):
+        app_id: "str | None"
+        identifier: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            app_id: "str | None" = None,
+            identifier: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardPinCachedEntry"]:
+            return isinstance(msg, cls)
+
+    class WardEraseCachedEntry(protobuf.MessageType):
+        app_id: "str | None"
+        identifier: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            app_id: "str | None" = None,
+            identifier: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardEraseCachedEntry"]:
             return isinstance(msg, cls)
 
     class WardEntryRequest(protobuf.MessageType):
