@@ -33,7 +33,7 @@ from .input_flows import InputFlowConfirmAllWarnings
 @parametrize_using_common_fixtures("sign_tx.json")
 def test_sign_tx(session: Session, instance_id: int, parameters: dict, result: dict):
     address_n = parse_path(parameters["address_n"])
-    tx = protobuf.dict_to_proto(tron_messages.SignTx, parameters["tx"])
+    tx = protobuf.dict_to_proto(tron_messages.TronSignTx, parameters["tx"])
     contract = make_contract(parameters["contract"])
 
     parsed_tx, parsed_contract = tron_ext.from_raw_data(
@@ -148,6 +148,6 @@ def build_from_fixture(name: str):
     entry = next(t for t in fixtures["tests"] if t.get("name") == name)
     params = entry["parameters"]
     address_n = parse_path(params["address_n"])
-    tx = protobuf.dict_to_proto(tron_messages.SignTx, params["tx"])
+    tx = protobuf.dict_to_proto(tron_messages.TronSignTx, params["tx"])
     contract = make_contract(params["contract"])
     return tx, contract, address_n

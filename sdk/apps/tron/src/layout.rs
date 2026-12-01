@@ -5,7 +5,7 @@ use crate::{
         SUN, TRX, chunkify_number, format_blocks_as_time, format_energy_amount,
         format_token_amount, format_trx_amount,
     },
-    proto::tron::{ResourceCode, TransferContract, TriggerSmartContract},
+    proto::tron::{TronResourceCode, TronTransferContract, TronTriggerSmartContract},
     strutil::hex_encode,
     uformat,
 };
@@ -55,7 +55,7 @@ pub fn confirm_freeze_operations(
 }
 
 fn resource_name(resource: i32) -> &'static str {
-    if resource == ResourceCode::Energy as i32 {
+    if resource == TronResourceCode::Energy as i32 {
         "Energy"
     } else {
         "Bandwidth"
@@ -148,7 +148,7 @@ pub fn confirm_claim(
 }
 
 pub fn confirm_trx_transfer(
-    contract: &TransferContract,
+    contract: &TronTransferContract,
     account_details: (Option<&str>, &str),
 ) -> Result<()> {
     confirm_tron_send(
@@ -318,7 +318,7 @@ fn confirm_ethereum_unknown_contract_warning() -> Result<()> {
 }
 
 pub fn confirm_unknown_smart_contract(
-    contract: &TriggerSmartContract,
+    contract: &TronTriggerSmartContract,
     fee_limit: u64,
     trx_value: Option<u64>,
 ) -> Result<()> {

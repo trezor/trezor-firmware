@@ -17,13 +17,14 @@ use crate::{
     proto::{
         messages::MessageType,
         tron::{
-            ContractRequest, DelegateResourceContract, FreezeBalanceV2Contract, RawTransaction,
-            ResourceCode, SignTx, Signature, TransferContract, TriggerSmartContract,
-            UnDelegateResourceContract, UnfreezeBalanceV2Contract, VoteWitnessContract,
-            WithdrawBalance, WithdrawUnfreeze,
-            raw_transaction::{
-                RawContract,
-                raw_contract::{RawContractType, RawParameter},
+            TronContractRequest, TronDelegateResourceContract, TronFreezeBalanceV2Contract,
+            TronRawTransaction, TronResourceCode, TronSignTx, TronSignature, TronTransferContract,
+            TronTriggerSmartContract, TronUnDelegateResourceContract,
+            TronUnfreezeBalanceV2Contract, TronVoteWitnessContract, TronWithdrawBalance,
+            TronWithdrawUnfreeze,
+            tron_raw_transaction::{
+                TronRawContract,
+                tron_raw_contract::{TronRawContractType, TronRawParameter},
             },
         },
     },
@@ -54,7 +55,7 @@ const MAX_LOCK_PERIOD_BLOCKS: u64 = 365 * 24 * 60 * 20;
 // 3 days. TRON's default lock period when lock is true but period unspecified.
 const DEFAULT_LOCK_PERIOD_BLOCKS: u64 = 86400;
 
-pub fn sign_tx(msg: SignTx) -> Result<Signature> {
+pub fn sign_tx(msg: TronSignTx) -> Result<TronSignature> {
     let dp = Bip32Path::from_slice(&msg.address_n);
 
     validate_tx_fields(&msg).c()?;
@@ -77,7 +78,7 @@ pub fn sign_tx(msg: SignTx) -> Result<Signature> {
     )
     .c()?;
 
-    let raw_tx = RawTransaction {
+    let raw_tx = TronRawTransaction {
         ref_block_bytes: msg.ref_block_bytes,
         ref_block_hash: msg.ref_block_hash,
         expiration: msg.expiration,
@@ -108,10 +109,10 @@ pub fn sign_tx(msg: SignTx) -> Result<Signature> {
     // The last screen of the flow; it offers no way back out.
     modui::done("signed", tr!("send__transaction_signed"));
 
-    Ok(Signature { signature })
+    Ok(TronSignature { signature })
 }
 
-fn validate_tx_fields(msg: &SignTx) -> Result<()> {
+fn validate_tx_fields(msg: &TronSignTx) -> Result<()> {
     const _MAX_DATA_LENGTH: usize = 256;
     const _MAX_FEE_LIMIT: u64 = 15_000_000_000; // TRON: Maximum Fee limit in SUN.
 
@@ -137,15 +138,15 @@ fn validate_tx_fields(msg: &SignTx) -> Result<()> {
 }
 
 fn process_contract(
-    contract_type: RawContractType,
+    contract_type: TronRawContractType,
     contract_bytes: Vec<u8>,
     fee_limit: u64,
     account_details: (Option<&str>, &str),
     signer_address: &str,
-) -> Result<RawContract> {
+) -> Result<TronRawContract> {
     let value = match contract_type {
-        RawContractType::TransferContract => {
-            let c = TransferContract::decode(contract_bytes.as_slice())
+        TronRawContractType::TransferContract => {
+            let c = TronTransferContract::decode(contract_bytes.as_slice())
                 .map_err(|_| Error::DataError("Tron: failed to decode TransferContract"))
                 .c()?;
             if c.amount > INT64_MAX {
@@ -154,16 +155,16 @@ fn process_contract(
             confirm_trx_transfer(&c, account_details)?;
             contract_bytes
         }
-        RawContractType::TriggerSmartContract => {
-            let c = TriggerSmartContract::decode(contract_bytes.as_slice())
+        TronRawContractType::TriggerSmartContract => {
+            let c = TronTriggerSmartContract::decode(contract_bytes.as_slice())
                 .map_err(|_| Error::DataError("Tron: failed to decode TriggerSmartContract"))
                 .c()?;
             process_smart_contract(&c, fee_limit)?;
             contract_bytes
         }
 
-        RawContractType::FreezeBalanceV2Contract => {
-            let mut c = FreezeBalanceV2Contract::decode(contract_bytes.as_slice())
+        TronRawContractType::FreezeBalanceV2Contract => {
+            let mut c = TronFreezeBalanceV2Contract::decode(contract_bytes.as_slice())
                 .map_err(|_| Error::DataError("Tron: failed to decode FreezeBalanceV2Contract"))
                 .c()?;
 
@@ -178,14 +179,14 @@ fn process_contract(
             // TRON protocol uses proto3, which omits fields with default values from
             // serialization. Since BANDWIDTH=0 is the default, we must set resource=None
             // to match proto3 encoding and produce the correct transaction hash.
-            if c.resource() == ResourceCode::Bandwidth {
+            if c.resource() == TronResourceCode::Bandwidth {
                 c.resource = None;
             }
-            FreezeBalanceV2Contract::encode_to_vec(&c)
+            TronFreezeBalanceV2Contract::encode_to_vec(&c)
         }
 
-        RawContractType::UnfreezeBalanceV2Contract => {
-            let mut c = UnfreezeBalanceV2Contract::decode(contract_bytes.as_slice())
+        TronRawContractType::UnfreezeBalanceV2Contract => {
+            let mut c = TronUnfreezeBalanceV2Contract::decode(contract_bytes.as_slice())
                 .map_err(|_| Error::DataError("Tron: failed to decode UnfreezeBalanceV2Contract"))
                 .c()?;
 
@@ -199,14 +200,14 @@ fn process_contract(
             // TRON protocol uses proto3, which omits fields with default values from
             // serialization. Since BANDWIDTH=0 is the default, we must set resource=None
             // to match proto3 encoding and produce the correct transaction hash.
-            if c.resource() == ResourceCode::Bandwidth {
+            if c.resource() == TronResourceCode::Bandwidth {
                 c.resource = None;
             }
-            UnfreezeBalanceV2Contract::encode_to_vec(&c)
+            TronUnfreezeBalanceV2Contract::encode_to_vec(&c)
         }
 
-        RawContractType::WithdrawExpireUnfreezeContract => {
-            let c = WithdrawUnfreeze::decode(contract_bytes.as_slice())
+        TronRawContractType::WithdrawExpireUnfreezeContract => {
+            let c = TronWithdrawUnfreeze::decode(contract_bytes.as_slice())
                 .map_err(|_| Error::DataError("Tron: failed to decode WithdrawUnfreeze"))
                 .c()?;
             let owner_address = get_encoded_address(&c.owner_address).c()?;
@@ -225,8 +226,8 @@ fn process_contract(
             contract_bytes
         }
 
-        RawContractType::WithdrawBalanceContract => {
-            let c = WithdrawBalance::decode(contract_bytes.as_slice())
+        TronRawContractType::WithdrawBalanceContract => {
+            let c = TronWithdrawBalance::decode(contract_bytes.as_slice())
                 .map_err(|_| Error::DataError("Tron: failed to decode WithdrawBalance"))
                 .c()?;
             let owner_address = get_encoded_address(&c.owner_address).c()?;
@@ -244,8 +245,8 @@ fn process_contract(
             contract_bytes
         }
 
-        RawContractType::DelegateResourceContract => {
-            let mut c = DelegateResourceContract::decode(contract_bytes.as_slice())
+        TronRawContractType::DelegateResourceContract => {
+            let mut c = TronDelegateResourceContract::decode(contract_bytes.as_slice())
                 .map_err(|_| Error::DataError("Tron: failed to decode DelegateResourceContract"))
                 .c()?;
 
@@ -283,32 +284,32 @@ fn process_contract(
             .c()?;
 
             // Match proto3 encoding: omit fields that equal their default values
-            if c.resource() == ResourceCode::Bandwidth {
+            if c.resource() == TronResourceCode::Bandwidth {
                 c.resource = None;
             }
             c.lock = if lock { Some(true) } else { None };
             if !lock {
                 c.lock_period = None;
             }
-            DelegateResourceContract::encode_to_vec(&c)
+            TronDelegateResourceContract::encode_to_vec(&c)
         }
 
-        RawContractType::UnDelegateResourceContract => {
-            let mut c = UnDelegateResourceContract::decode(contract_bytes.as_slice())
+        TronRawContractType::UnDelegateResourceContract => {
+            let mut c = TronUnDelegateResourceContract::decode(contract_bytes.as_slice())
                 .map_err(|_| Error::DataError("Tron: failed to decode UnDelegateResourceContract"))
                 .c()?;
 
             confirm_undelegate_resource(&c.receiver_address, c.balance, c.resource().into()).c()?;
 
             // Match proto3 encoding: omit fields that equal their default values
-            if c.resource() == ResourceCode::Bandwidth {
+            if c.resource() == TronResourceCode::Bandwidth {
                 c.resource = None;
             }
-            UnDelegateResourceContract::encode_to_vec(&c)
+            TronUnDelegateResourceContract::encode_to_vec(&c)
         }
 
-        RawContractType::VoteWitnessContract => {
-            let c = VoteWitnessContract::decode(contract_bytes.as_slice())
+        TronRawContractType::VoteWitnessContract => {
+            let c = TronVoteWitnessContract::decode(contract_bytes.as_slice())
                 .map_err(|_| Error::DataError("Tron: failed to decode VoteWitnessContract"))
                 .c()?;
             if c.votes.len() > 9 {
@@ -319,36 +320,46 @@ fn process_contract(
         }
     };
 
-    Ok(RawContract {
+    Ok(TronRawContract {
         r#type: contract_type as i32,
-        parameter: RawParameter {
+        parameter: TronRawParameter {
             type_url: uformat!("{}{}", TYPE_URL_TEMPLATE, contract_type.as_str_name()),
             value,
         },
     })
 }
 
-pub(crate) fn request_contract() -> Result<(RawContractType, Vec<u8>)> {
-    let req_bytes = ProstCodec::encode(&ContractRequest {});
-    let (id, data) = wire_call(MessageType::ContractRequest as u16, &req_bytes).c()?;
+pub(crate) fn request_contract() -> Result<(TronRawContractType, Vec<u8>)> {
+    let req_bytes = ProstCodec::encode(&TronContractRequest {});
+    let (id, data) = wire_call(MessageType::TronContractRequest as u16, &req_bytes).c()?;
 
     let contract_type = match (id as i32).try_into() {
-        Ok(MessageType::TransferContract) => RawContractType::TransferContract,
-        Ok(MessageType::VoteWitnessContract) => RawContractType::VoteWitnessContract,
-        Ok(MessageType::TriggerSmartContract) => RawContractType::TriggerSmartContract,
-        Ok(MessageType::FreezeBalanceV2Contract) => RawContractType::FreezeBalanceV2Contract,
-        Ok(MessageType::UnfreezeBalanceV2Contract) => RawContractType::UnfreezeBalanceV2Contract,
-        Ok(MessageType::WithdrawUnfreeze) => RawContractType::WithdrawExpireUnfreezeContract,
-        Ok(MessageType::WithdrawBalance) => RawContractType::WithdrawBalanceContract,
-        Ok(MessageType::DelegateResourceContract) => RawContractType::DelegateResourceContract,
-        Ok(MessageType::UnDelegateResourceContract) => RawContractType::UnDelegateResourceContract,
+        Ok(MessageType::TronTransferContract) => TronRawContractType::TransferContract,
+        Ok(MessageType::TronVoteWitnessContract) => TronRawContractType::VoteWitnessContract,
+        Ok(MessageType::TronTriggerSmartContract) => TronRawContractType::TriggerSmartContract,
+        Ok(MessageType::TronFreezeBalanceV2Contract) => {
+            TronRawContractType::FreezeBalanceV2Contract
+        }
+        Ok(MessageType::TronUnfreezeBalanceV2Contract) => {
+            TronRawContractType::UnfreezeBalanceV2Contract
+        }
+        Ok(MessageType::TronWithdrawUnfreeze) => {
+            TronRawContractType::WithdrawExpireUnfreezeContract
+        }
+        Ok(MessageType::TronWithdrawBalance) => TronRawContractType::WithdrawBalanceContract,
+        Ok(MessageType::TronDelegateResourceContract) => {
+            TronRawContractType::DelegateResourceContract
+        }
+        Ok(MessageType::TronUnDelegateResourceContract) => {
+            TronRawContractType::UnDelegateResourceContract
+        }
         _ => return Err(Error::InvalidMessage),
     };
 
     Ok((contract_type, data.as_ref().to_vec()))
 }
 
-fn process_smart_contract(contract: &TriggerSmartContract, fee_limit: u64) -> Result<()> {
+fn process_smart_contract(contract: &TronTriggerSmartContract, fee_limit: u64) -> Result<()> {
     let mut trx_value = None;
     if let Some(call_value) = contract.call_value.filter(|&value| value != 0) {
         if call_value > INT64_MAX {
@@ -364,7 +375,7 @@ fn process_smart_contract(contract: &TriggerSmartContract, fee_limit: u64) -> Re
 
 /// Returns false when the contract is unrecoginsed. i.e. not (Transfer and known TRC-20)
 fn process_known_trc20_contract(
-    contract: &TriggerSmartContract,
+    contract: &TronTriggerSmartContract,
     fee_limit: u64,
     trx_value: Option<u64>,
 ) -> Result<bool> {
@@ -412,7 +423,7 @@ fn process_known_trc20_contract(
     Ok(true)
 }
 
-fn confirm_votes(contract: &VoteWitnessContract) -> Result<()> {
+fn confirm_votes(contract: &TronVoteWitnessContract) -> Result<()> {
     let mut addresses = Vec::with_capacity(contract.votes.len());
     let mut counts = Vec::with_capacity(contract.votes.len());
     for vote in &contract.votes {
