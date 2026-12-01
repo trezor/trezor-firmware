@@ -1207,6 +1207,7 @@ impl<'a> MpyBuilder<'a> {
             files.remove(src, "apps/evolu/sign_registration_request.py");
         }
 
+        files.add(src, "apps/ward/*.py")?;
         if cfg!(feature = "benchmark") {
             files.add(src, "apps/benchmark/*.py")?;
         }
