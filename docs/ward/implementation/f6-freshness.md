@@ -86,35 +86,16 @@ as one sealed flash record keyed by a device-local wallet ID across a fixed-capa
 
 ## F6.4 Implement synchronized head reconciliation
 
-Turn a verified attestation into an adopted head only when wallet history connects it to the stored
-head, and define what reads may claim. The host picks a route; the device proves it:
-
-- **One link.** Operands come from the attestation; the host adds only the wallet tag. Accepted:
-  same head (nothing moves, the session becomes fresh), exactly one link from the stored head, or
-  the exact demotion the user approved.
-- **Chain walk** back from the attested head to the stored head
-  ([F5.2](f5-chain-history.md#f52-implement-complete-chain-verification-and-adoption)), whose first
-  link starts at the attested predecessor. Diverged histories need a
-  [rejoin](../ward_roll_forward.md#reverting-and-rejoining).
-- **WM behind.** An attested head below the stored counter is not adopted; the round records it,
-  enabling roll-forward.
-
-Adoption order: settle claims by the transitions crossed, persist the head (with the date only if
-the attestation names it), mark the session fresh, spend any demotion approval, close the round. A
-head reached across a revert shows a warning.
-
-**Read freshness.** A read is fresh only if this session adopted a WM-attested head and has not
-signed since. Other reads carry a warning that, when a date is known, shows the Manager-signed date
-and says later changes and reverts may be missing. Writes need freshness: on the wallet channel the
-host syncs first; on the [service channel](f9-service-channel.md) the device drives one sync.
-
-**Without a live WM** ([catching up a second Trezor](../ward_manager.md#catching-up-a-second-trezor)),
-the host offers a head with a cached attestation. The device requires a non-fresh session, an
-offered counter not below the stored one, a valid signature over the host-supplied stored nonce, a
-walk that lands on the stored head, and an equal root at equal counters. By default the result is a
-session-only read position, never fresh. A per-wallet option, enabled and withdrawn on the device
-with a held confirmation, persists it and settles claims; the session still is not fresh. In the
-MVP without a WM the chain alone decides and the head is persisted.
+- **Zero-link (`att.succ == stored_head`):** Needs no `K_auth` tag; updates `wm_signed_date`,
+  reclaims superseded claims, enters `SYNCED_FRESH`.
+- **Direct `pending_revert_tag` or One-link (`att.pred == stored_head`):** Verifies the single
+  `K_auth` tag over `att.pred -> att.succ`.
+- **Multi-link walk (`att.succ_counter > stored_counter`):** Enters `ROUND_ATTESTED(att)` and walks
+  `F5.2` to `stored_head`. Missing Evolu links leave the session in `ROUND_ATTESTED(att)` at
+  `stored_head` so `F7.4` Attested Revert remains available; diverged roots enter `WM_FORKED`.
+- **Offline catch-up:** Explicit caller request only (`H5.1`), requiring non-fresh state,
+  `offered_counter >= stored_counter`, valid cached WM signature, and `F5.2` walk. Session-only by
+  default; persisted (still non-fresh) only if the per-wallet held-confirmation toggle is active.
 
 ## F6.5 Reject stale counters, roots, and attestations
 
