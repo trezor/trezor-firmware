@@ -21,11 +21,10 @@ from apps.ward.leaf import (
     value_digest,
 )
 from apps.ward.root import root_for_write
+from ward_trie_model import addr_bit, internal_hash
+
 from apps.ward.trie import (
-    addr_bit,
     compute_new_root,
-    internal_hash,
-    reconstruct,
     validate_proof_shape,
     verify_membership,
     verify_nonmembership,
@@ -242,8 +241,513 @@ class TestWardLeaf(unittest.TestCase):
         )
 
 
+class TestWardTrie(unittest.TestCase):
+    """The trie verifier, pinned against vectors that trezorlib, the firmware reference
+    and @trezor/ward all agree on.
+
+    They come from a fixed four-leaf tree; only the leaf whose path starts with bit 0 is
+    alone on that side, so its membership proof is a single element. The same element is
+    the absence proof for any other key starting with 0, since a lookup for one lands on
+    that leaf.
+
+    Conformance vectors carry more weight for a trie than usual: a verifier cannot detect
+    a non-canonical tree from one path (see the module docstring), so agreement between
+    implementations is what keeps everyone building the same shape.
+    """
+
+    # The shared four-leaf vectors of `common/tests/fixtures/ward/trie.json` on the
+    # service-channel branch (tools/ward_vectors.py), which `rust/trezor-ward` also folds.
+    ROOT = bytes.fromhex(
+        "6c2ec0a1be361cf8e8afcc1822b087bd8b9888a70821a1f62dd2546e9f382526"
+    )
+    MEMBER = bytes.fromhex(
+        "be2974546978e3739e6d6da85c4be9f334ce32df2b9fd4b6ff1b55c0d57e9d44"
+    )
+    MEMBER_CONTENT = bytes.fromhex(
+        "0131313131313131313131313141414141414141414141414141414141636970686572746578742d31"
+    )
+    MEMBER_PROOF = [
+        bytes.fromhex(
+            "0184355da313cb77a710c6f53429e8573c59c1394260e80fcabc7019b5fc7eda63"
+        ),
+        bytes.fromhex(
+            "007a271d3b377de23bfd6cd7d07923eb57514b44357a92535609890f60109785a6"
+        ),
+    ]
+    ABSENT = bytes.fromhex(
+        "ffa63583dfa6706b87d284b86b0d693a161e4840aad2c5cf6b5d27c3b9621f7d"
+    )
+    WITNESS = bytes.fromhex(
+        "d9ef8196557c9da69806fb5d777f4e5ad6d5c18593039e0ff62f9fdf003b0198"
+    )
+    WITNESS_COMMIT = bytes.fromhex(
+        "e655f0c657f295b8b6cc120741675218f512aee8bd7e2e868cea2de3387215a4"
+    )
+    PROOF = [
+        bytes.fromhex(
+            "04a7757969f25dee0994042284b80c92ae39d8045607a483b71c51155f3b104d6b"
+        ),
+        bytes.fromhex(
+            "010761c463fa1be75daeb38784a70aebdc51defee3ff879f83d42611b0b007a43b"
+        ),
+        bytes.fromhex(
+            "007a271d3b377de23bfd6cd7d07923eb57514b44357a92535609890f60109785a6"
+        ),
+    ]
+    # A one-leaf tree for the sealed-content checks: its root is the leaf itself.
+    SOLO_KEY = bytes([0x5A]) * 32
+    SOLO_CONTENT = b"\x01" + bytes(28) + b"ciphertext"
+
+    def test_bit_order_is_msb_first(self):
+        """bit 0 is the TOP bit of byte 0. Getting this backwards would still produce a
+        self-consistent trie that disagrees with every other implementation."""
+        key = bytes.fromhex("80" + "00" * 31)
+        self.assertEqual([addr_bit(key, i) for i in range(3)], [1, 0, 0])
+        key = bytes.fromhex("01" + "00" * 31)
+        self.assertEqual(addr_bit(key, 7), 1)
+        self.assertEqual(addr_bit(key, 0), 0)
+        # bit 8 is the top bit of byte 1
+        self.assertEqual(addr_bit(bytes.fromhex("00" + "80" + "00" * 30), 8), 1)
+
+    def test_frozen_membership_proof(self):
+        """The sealed content, the proof and the root, byte-for-byte across implementations."""
+        self.assertEqual(len(self.MEMBER_PROOF[0]), 33)
+        self.assertTrue(
+            verify_membership(
+                self.MEMBER, self.MEMBER_CONTENT, self.MEMBER_PROOF, self.ROOT
+            )
+        )
+        root = leaf_hash(self.SOLO_KEY, self.SOLO_CONTENT)
+        self.assertTrue(verify_membership(self.SOLO_KEY, self.SOLO_CONTENT, [], root))
+
+    def test_frozen_nonmembership_proof(self):
+        """Absence is proved by the leaf that occupies the absent key's path."""
+        self.assertTrue(
+            verify_nonmembership(
+                self.ABSENT, self.WITNESS, self.WITNESS_COMMIT, self.PROOF, self.ROOT
+            )
+        )
+
+    def test_membership_against_a_wrong_root_fails(self):
+        self.assertFalse(
+            verify_membership(self.SOLO_KEY, self.SOLO_CONTENT, [], bytes(32))
+        )
+
+    def test_membership_of_a_mutated_leaf_fails(self):
+        """Any edit to the sealed content changes the commitment, hence the leaf and root;
+        so does moving it to another path."""
+        root = leaf_hash(self.SOLO_KEY, self.SOLO_CONTENT)
+        self.assertFalse(
+            verify_membership(self.SOLO_KEY, self.SOLO_CONTENT + b"x", [], root)
+        )
+        self.assertFalse(
+            verify_membership(bytes([0x5B]) * 32, self.SOLO_CONTENT, [], root)
+        )
+
+    def test_witness_equal_to_target_proves_nothing(self):
+        """Otherwise a membership proof would double as a proof of absence."""
+        self.assertFalse(
+            verify_nonmembership(
+                self.WITNESS, self.WITNESS, self.WITNESS_COMMIT, self.PROOF, self.ROOT
+            )
+        )
+
+    def test_false_absence_by_boundary_shift_is_rejected(self):
+        """A PRESENT key proved absent, using its own membership proof. Length checks stop it.
+
+        The leaf preimage concatenates entry_key and commit with nothing marking the
+        boundary, so (K, C) and (K || C[0], C[1:]) hash identically -- no attack on SHA-256
+        involved. A non-membership witness is host-supplied, and the other two checks do not
+        help: the shifted key DIFFERS from the target, and routing reads bits 0..255, i.e.
+        the first 32 bytes, so it agrees at every branch bit.
+
+        The consequence was a soundness break, not an inconvenience: a host could hide any
+        present entry on every read, and a delete of it would report the idempotent success
+        reserved for a proved absence.
+        """
+        shifted_key = self.WITNESS + self.WITNESS_COMMIT[:1]
+        shifted_commit = self.WITNESS_COMMIT[1:]
+        self.assertTrue(shifted_key != self.WITNESS)
+        self.assertEqual(
+            shifted_key + shifted_commit, self.WITNESS + self.WITNESS_COMMIT
+        )
+
+        # the primitive refuses to hash operands of the wrong width at all
+        with self.assertRaises(DataError):
+            leaf_hash_of(shifted_key, shifted_commit)
+
+        # ...and the witness is refused before the comparisons that would have passed.
+        # A malformed operand RAISES rather than reading as a failed claim: returning
+        # False here surfaced as "absence does not match the trusted root", which blames
+        # the host's tree for what is a malformed message.
+        with self.assertRaises(DataError):
+            verify_nonmembership(
+                self.WITNESS, shifted_key, shifted_commit, self.PROOF, self.ROOT
+            )
+
+    def test_preimage_operands_are_fixed_width(self):
+        """The same ambiguity, in every other preimage that concatenates opaque bytes.
+
+        Only the leaf one was exploitable -- the others are reachable but blocked by range
+        checks further on, or by a signature the host cannot forge. Pinning the widths at the
+        primitive means none of them depends on that accident holding.
+        """
+        short, long = bytes(31), bytes(33)
+        ok = bytes(32)
+        for bad in (short, long):
+            with self.assertRaises(DataError):
+                TR.transition_preimage(TR.TAG_COMMIT, bad, 1, ok, 2, ok)
+            with self.assertRaises(DataError):
+                TR.transition_preimage(TR.TAG_COMMIT, ok, 1, bad, 2, ok)
+            with self.assertRaises(DataError):
+                A.attestation_preimage(bytes(32), bytes(32), 0, ok, 1, bad, 0)
+
+        # and a shifted (from_mac, to_counter, to_mac) can no longer reproduce a genuine
+        # authorisation, which it could byte-for-byte before
+        wid, fm, tm = bytes(range(32)), bytes([7]) * 32, bytes([9]) * 32
+        genuine = TR.transition_preimage(TR.TAG_COMMIT, wid, 2, fm, 3, tm)
+        with self.assertRaises(DataError):
+            TR.transition_preimage(
+                TR.TAG_COMMIT,
+                wid,
+                2,
+                fm + (3).to_bytes(4, "big")[:1],
+                int.from_bytes((3).to_bytes(4, "big")[1:] + tm[:1], "big"),
+                tm[1:],
+            )
+        self.assertEqual(len(genuine), 1 + len(TR.TAG_COMMIT) + 32 + 4 + 32 + 4 + 32)
+
+    def test_relabelled_split_bit_is_rejected(self):
+        """THE malleability attack, and the reason split_bit is inside the node hash.
+
+        The sibling hash is untouched and the chain would still fold to the same value
+        under the old format, where the bit index was unauthenticated metadata. A host
+        that could relabel hops could manufacture a witness relationship and prove a
+        PRESENT key absent.
+        """
+        # the leaf-most step branches on bit 4; relabel it 5, still a well-shaped path
+        relabelled = [bytes([5]) + self.PROOF[0][1:]] + self.PROOF[1:]
+        try:
+            self.assertFalse(
+                verify_nonmembership(
+                    self.ABSENT, self.WITNESS, self.WITNESS_COMMIT, relabelled, self.ROOT
+                )
+            )
+        except DataError:
+            pass  # rejected by the shape check before any hashing -- also correct
+
+    def test_proof_shape_is_enforced(self):
+        """A proof must describe a real root-to-leaf path before anything is hashed."""
+        good = self.PROOF[0]
+        for bad in (good[:32], good + b"\x00"):  # wrong element length either way
+            with self.assertRaises(DataError):
+                validate_proof_shape([bad])
+
+        # Split bits must strictly increase from the root DOWN, and a proof is ordered
+        # leaf-to-root -- so a well-formed one has them DECREASING in list order. Getting
+        # that backwards writes a test that asserts nothing, which is what happened here
+        # while the skiplen arithmetic was doing the rejecting instead.
+        with self.assertRaises(DataError):
+            validate_proof_shape([bytes([2]) + good[1:], bytes([5]) + good[1:]])
+
+        # ...and the same two, the right way round, are accepted
+        self.assertEqual(
+            len(
+                validate_proof_shape(
+                    [bytes([5]) + good[1:], bytes([2]) + good[1:]]
+                )
+            ),
+            2,
+        )
+
+    def test_proof_length_is_bounded_by_the_key_space(self):
+        """No cap is needed: split_bit is one byte and strictly increases, so a valid proof
+        cannot exceed 256 elements however many the host sends."""
+        full = [bytes([b]) + bytes(32) for b in range(255, -1, -1)]
+        self.assertEqual(len(validate_proof_shape(full)), 256)
+        with self.assertRaises(DataError):
+            validate_proof_shape(full + [bytes([0]) + bytes(32)])
 
 
+class TestWardComputeNewRoot(unittest.TestCase):
+    """The device deriving the root that replaces the current one.
+
+    Every case here is checked against the root a canonical REBUILD would produce, which
+    is the property that matters: a device whose root drifts from the canonical one still
+    verifies its own proofs happily, and only diverges when some other party rebuilds the
+    tree -- at which point the whole entry set is unreachable. A test that merely asserted
+    "some root came back" would not have caught either bug below.
+    """
+
+    def _key(self, bits):
+        """A 32-byte path beginning with `bits`, padded with zeros."""
+        out = bytearray(32)
+        for i, b in enumerate(bits):
+            if b:
+                out[i // 8] |= 1 << (7 - (i % 8))
+        return bytes(out)
+
+    def _leaf(self, tag):
+        """A sealed_content-shaped leaf; never opened, so only distinctness matters."""
+        return b"\x01" + bytes(28) + tag
+
+    def _commit(self, tag):
+        return value_digest(self._leaf(tag))
+
+    def _lh(self, key, tag):
+        return leaf_hash_of(key, self._commit(tag))
+
+    @staticmethod
+    def _elem(split_bit, sibling):
+        return bytes([split_bit]) + sibling
+
+    def test_first_insert_needs_an_empty_device(self):
+        """With no proof and no witness the device's own record is the only authority."""
+        k = self._key([0])
+        self.assertEqual(
+            compute_new_root(k, None, self._leaf(b"a"), [], EMPTY_ROOT),
+            self._lh(k, b"a"),
+        )
+        # ...and the same call is refused once the device holds a root
+        with self.assertRaises(DataError):
+            compute_new_root(k, None, self._leaf(b"a"), [], bytes(32))
+
+    def test_update_must_prove_the_current_leaf(self):
+        """A host cannot swap a value without first proving what is there now."""
+        a, b = self._key([0]), self._key([1])
+        la, lb = self._lh(a, b"a"), self._lh(b, b"b")
+        root = internal_hash(0, la, lb)
+        proof = [self._elem(0, lb)]
+
+        self.assertEqual(
+            compute_new_root(a, self._leaf(b"a"), self._leaf(b"a2"), proof, root),
+            internal_hash(0, self._lh(a, b"a2"), lb),
+        )
+        with self.assertRaises(DataError):
+            compute_new_root(a, self._leaf(b"WRONG"), self._leaf(b"a2"), proof, root)
+
+    def test_delete_promotes_the_sibling_unchanged(self):
+        """The collapsing sibling takes the branch's place with its hash untouched.
+
+        This needed a witness for the sibling's KIND until a node's hash stopped committing
+        to its depth: a branch's hash went stale the instant it moved, a leaf's did not, and
+        the device could not tell them apart from the proof alone. Now neither moves.
+        """
+        a, b = self._key([0]), self._key([1])
+        la, lb = self._lh(a, b"a"), self._lh(b, b"b")
+        root = internal_hash(0, la, lb)
+        proof = [self._elem(0, lb)]
+        # one leaf left, and a single-leaf tree's root IS that leaf hash
+        self.assertEqual(compute_new_root(a, self._leaf(b"a"), None, proof, root), lb)
+
+    def test_emptying_the_tree_yields_a_root_that_says_so(self):
+        """Deleting the last entry gives EMPTY_ROOT, never None.
+
+        "The tree is empty" and "this device has no root and therefore checks nothing" used
+        to be the same value, so deleting a one-entry wallet's only entry silently turned
+        verification off -- reachable by ordinary use, from a state the user has every
+        reason to believe is protected.
+        """
+        a = self._key([0])
+        root = self._lh(a, b"a")
+        got = compute_new_root(a, self._leaf(b"a"), None, [], root)
+        self.assertEqual(got, EMPTY_ROOT)
+        self.assertTrue(got is not None)
+
+    def test_an_emptied_tree_accepts_a_first_insert_again(self):
+        """...and EMPTY_ROOT still counts as empty where that matters.
+
+        Otherwise the fix above would trade a security hole for a dead wallet: there is no
+        leaf to witness, so an insert here has to take the no-proof path exactly as it does
+        on a device that has never written.
+        """
+        k = self._key([0, 1])
+        self.assertEqual(
+            compute_new_root(k, None, self._leaf(b"fresh"), [], EMPTY_ROOT),
+            self._lh(k, b"fresh"),
+        )
+
+    def test_an_empty_tree_holds_nothing_to_replace(self):
+        """An update or a delete against an empty tree is refused, not silently derived."""
+        k = self._key([0])
+        with self.assertRaises(DataError):
+            compute_new_root(k, self._leaf(b"a"), self._leaf(b"b"), [], EMPTY_ROOT)
+        with self.assertRaises(DataError):
+            compute_new_root(k, self._leaf(b"a"), None, [], EMPTY_ROOT)
+
+    def test_delete_promotes_a_branch_sibling_unchanged(self):
+        """THE case this module used to get wrong, twice.
+
+        Deleting `a` collapses the root branch, so the b/c branch moves up a level. Its hash
+        used to commit to a depth measured from its old parent, so promoting it unchanged
+        -- the obvious way to write this -- produced a root no rebuild agreed with, and the
+        fix was to have it arrive decomposed so the device could re-derive it. With depth out
+        of the preimage the obvious way is the correct one.
+        """
+        a = self._key([0])
+        b = self._key([1, 0, 0, 0, 0, 0])
+        c = self._key([1, 0, 0, 0, 0, 1])
+        la, lb, lc = self._lh(a, b"a"), self._lh(b, b"b"), self._lh(c, b"c")
+
+        bc = internal_hash(5, lb, lc)  # b and c first differ at bit 5
+        root = internal_hash(0, la, bc)
+        proof = [self._elem(0, bc)]
+
+        # afterwards b/c IS the root, with the same hash it had one level down
+        got = compute_new_root(a, self._leaf(b"a"), None, proof, root)
+        self.assertEqual(got, bc)
+
+    def test_insert_above_an_existing_branch(self):
+        """The second bug: the new key parts from its witness inside a COMPRESSED run.
+
+        Path compression only compares the bits the tree branches on, so two keys can
+        agree at every one of them and still diverge above an existing branch -- the
+        ordinary case for a random key, not a corner one. The new node is spliced in
+        there and the branch below is re-parented, which the device can fix itself since
+        that node is on the path it is folding.
+        """
+        b = self._key([0, 0, 0, 0, 0, 0])
+        c = self._key([0, 0, 0, 0, 0, 1])
+        a = self._key([0, 0, 1])  # agrees with b at bit 0, parts at bit 2
+        lb, lc, la = self._lh(b, b"b"), self._lh(c, b"c"), self._lh(a, b"a")
+
+        root = internal_hash(5, lb, lc)  # two leaves: the b/c branch is the root
+        proof = [self._elem(5, lc)]  # witness is b
+
+        got = compute_new_root(
+            a,
+            None,
+            self._leaf(b"a"),
+            proof,
+            root,
+            witness_entry_key=b,
+            witness_commit=self._commit(b"b"),
+        )
+        # canonical: root branches at bit 2, and the b/c branch hangs below UNCHANGED --
+        # it used to need its skiplen restated for the depth it had just moved to
+        self.assertEqual(got, internal_hash(2, internal_hash(5, lb, lc), la))
+
+    def test_insert_below_the_witness_path(self):
+        """The simpler case: the keys part deeper than every existing branch."""
+        b = self._key([0])
+        c = self._key([1])
+        a = self._key([0, 1])  # agrees with b at bit 0, parts at bit 1
+        lb, lc, la = self._lh(b, b"b"), self._lh(c, b"c"), self._lh(a, b"a")
+
+        root = internal_hash(0, lb, lc)
+        proof = [self._elem(0, lc)]
+        got = compute_new_root(
+            a,
+            None,
+            self._leaf(b"a"),
+            proof,
+            root,
+            witness_entry_key=b,
+            witness_commit=self._commit(b"b"),
+        )
+        self.assertEqual(got, internal_hash(0, internal_hash(1, lb, la), lc))
+
+    def test_membership_requires_a_full_width_key(self):
+        for key in (bytes(31), bytes(33)):
+            with self.assertRaises(DataError):
+                verify_membership(key, b"value", [], EMPTY_ROOT)
+
+    def test_insert_refuses_a_wrong_width_witness(self):
+        """A DataError, not an IndexError: the read path that would have caught it first is
+        skipped on a fresh device and an emptied tree, so insert checks for itself."""
+        a, b, c = self._key([0, 1]), self._key([0]), self._key([1])
+        root = internal_hash(0, self._lh(b, b"b"), self._lh(c, b"c"))
+        proof = [self._elem(0, self._lh(c, b"c"))]
+        for w_key, w_commit in (
+            (b[:31], self._commit(b"b")),
+            (b + b"\x00", self._commit(b"b")),
+            (b, self._commit(b"b")[:31]),
+        ):
+            with self.assertRaises(DataError):
+                compute_new_root(
+                    a,
+                    None,
+                    self._leaf(b"a"),
+                    proof,
+                    root,
+                    witness_entry_key=w_key,
+                    witness_commit=w_commit,
+                )
+
+    def test_insert_witness_must_prove_absence_against_the_device_root(self):
+        """Each failed claim raises, through the same check the read path uses."""
+        a, b, c = self._key([0, 1]), self._key([0]), self._key([1])
+        lb, lc = self._lh(b, b"b"), self._lh(c, b"c")
+        root = internal_hash(0, lb, lc)
+        good = [self._elem(0, lc)]
+
+        def insert(proof, stored_root, w_key=b, w_commit=None):
+            return compute_new_root(
+                a,
+                None,
+                self._leaf(b"a"),
+                proof,
+                stored_root,
+                witness_entry_key=w_key,
+                witness_commit=w_commit or self._commit(b"b"),
+            )
+
+        # the honest call succeeds, so each refusal below is about the one thing changed
+        insert(good, root)
+        for bad in (
+            lambda: insert(good, bytes(32)),  # not the device's root
+            lambda: insert(good, None),  # unsettled root: refused before anything else
+            lambda: insert(good, root, w_key=a, w_commit=self._commit(b"a")),  # itself
+            lambda: insert(good, root, w_key=c, w_commit=self._commit(b"c")),  # off-path
+            lambda: insert(good, root, w_commit=self._commit(b"x")),  # wrong commit
+        ):
+            with self.assertRaises(DataError):
+                bad()
+        # and a non-empty tree never accepts a witness-less insert, proof or not
+        with self.assertRaises(DataError):
+            compute_new_root(a, None, self._leaf(b"a"), good, root)
+
+    def test_an_unsettled_root_is_refused_not_read_as_empty(self):
+        """None is "cannot verify", and `root_for_write` refuses it before the trie is reached.
+
+        Read as empty -- as it once was -- None authorised a witness-less first insert, so a
+        device without a trusted root would let the host replace the tree.
+        Every operation refuses it, including the one that would have succeeded.
+        """
+        k, b = self._key([0]), self._key([1])
+        lk, lb = self._lh(k, b"k"), self._lh(b, b"b")
+        proof = [self._elem(0, lb)]
+        for call in (
+            lambda: compute_new_root(k, None, self._leaf(b"k"), [], None),
+            lambda: compute_new_root(
+                k,
+                None,
+                self._leaf(b"k"),
+                proof,
+                None,
+                witness_entry_key=b,
+                witness_commit=self._commit(b"b"),
+            ),
+            lambda: compute_new_root(k, self._leaf(b"k"), None, proof, None),
+            lambda: compute_new_root(
+                k, self._leaf(b"k"), self._leaf(b"k2"), proof, None
+            ),
+        ):
+            with self.assertRaises(DataError):
+                call()
+        # the same first insert succeeds against the EMPTY_ROOT an adoption stores
+        self.assertEqual(
+            compute_new_root(k, None, self._leaf(b"k"), [], EMPTY_ROOT), lk
+        )
+
+    def test_root_for_write_never_reads_none_as_empty(self):
+        """Not even at counter 0: that is this device's floor, and a second device of a wallet
+        with history starts there too. A writer is online, so it holds a real root."""
+        with self.assertRaises(DataError):
+            root_for_write(None)
+        r = bytes(range(32))
+        self.assertEqual(root_for_write(r), r)
+        self.assertEqual(root_for_write(EMPTY_ROOT), EMPTY_ROOT)
 
 
 
