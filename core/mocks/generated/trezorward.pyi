@@ -55,3 +55,12 @@ def trie_set(root: AnyBytes, key: AnyBytes, proof: AnyBytes, commit: AnyBytes, p
     must be, else an insertion, which `key` must be absent for. Raise
     ValueError if the proof is refused or `key` is not as required.
     """
+
+
+# rust/src/ward/micropython.rs
+def trie_remove(root: AnyBytes, key: AnyBytes, proof: AnyBytes) -> bytes:
+    """
+    Return the root after removing `key`, which `proof` must show present
+    under `root`; the empty root if it was the last entry. Raise ValueError
+    otherwise.
+    """
