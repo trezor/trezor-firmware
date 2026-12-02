@@ -1,11 +1,8 @@
-//! Stable-ABI mirror of `structs.rs`'s UI/progress argument structs.
+//! The UI part of the app ABI: the [`UiV1`] trait and its argument structs.
 //!
-//! `structs.rs` is the wire IDL shared byte-for-byte with Core's Rust+Python
-//! side and isn't itself ABI-stable (`rkyv`-only, not `#[stabby::stabby]`).
-//! These mirror types exist purely so the `UiV1` trait can cross the stable
-//! ABI boundary; `core/embed/api`'s implementation converts a mirror value
-//! into the matching `structs.rs` enum internally before sending it over the
-//! wire.
+//! The structs cross the ABI boundary as they are, so their layout is part of
+//! the ABI and changes only with a new ABI version. Core converts them into
+//! its own internal format, which isn't part of this crate.
 //!
 //! Optional string fields are `StabbyOption<Slice<u8>>` (raw bytes), not
 //! `StabbyOption<Str>` — `Str` doesn't propagate niche/determinant info
@@ -86,7 +83,7 @@ pub struct SelectMenu<'a> {
     pub br_code: i32,
 }
 
-/// Stable-ABI form of [`crate::structs::ConfirmTrade`].
+/// Arguments of [`UiV1::confirm_trade`].
 #[stabby::stabby]
 #[derive(Clone)]
 pub struct ConfirmTrade<'a> {
@@ -106,7 +103,7 @@ pub struct ConfirmTrade<'a> {
     pub br_code: i32,
 }
 
-/// Stable-ABI form of [`crate::structs::ConfirmAction`].
+/// Arguments of [`UiV1::confirm_action`].
 #[stabby::stabby]
 #[derive(Clone)]
 pub struct ConfirmAction<'a> {
@@ -132,7 +129,7 @@ pub struct ConfirmAction<'a> {
     pub external_menu: bool,
 }
 
-/// Stable-ABI form of [`crate::structs::ConfirmSummary`].
+/// Arguments of [`UiV1::confirm_summary`].
 #[stabby::stabby]
 #[derive(Clone)]
 pub struct ConfirmSummary<'a> {
@@ -162,11 +159,10 @@ pub struct ConfirmSummary<'a> {
     pub br_code: i32,
 }
 
-/// Fields mirror [`crate::structs::ConfirmValue`] except `footer`, which is
-/// flattened into `footer_text`/`footer_bold` since stabby has no tuples;
-/// [`Self::new`] still takes the same `Option<(&str, bool)>` shape as the
-/// wire-format constructor, since a plain (non-ABI-crossing) parameter can
-/// be a tuple.
+/// Arguments of [`UiV1::confirm_value`].
+///
+/// The footer is split into `footer_text` and `footer_bold`, since stabby has
+/// no tuples; [`Self::new`] takes it as one `Option<(&str, bool)>`.
 #[stabby::stabby]
 #[derive(Clone)]
 pub struct ConfirmValue<'a> {
@@ -204,7 +200,7 @@ pub struct ConfirmValue<'a> {
     pub footer_bold: bool,
 }
 
-/// Stable-ABI form of [`crate::structs::ConfirmValueIntro`].
+/// Arguments of [`UiV1::confirm_value_intro`].
 #[stabby::stabby]
 #[derive(Clone)]
 pub struct ConfirmValueIntro<'a> {
@@ -230,7 +226,7 @@ pub struct ConfirmValueIntro<'a> {
     pub br_code: i32,
 }
 
-/// Stable-ABI form of [`crate::structs::ShowWarning`].
+/// Arguments of [`UiV1::show_warning`].
 #[stabby::stabby]
 #[derive(Clone)]
 pub struct ShowWarning<'a> {
@@ -250,7 +246,7 @@ pub struct ShowWarning<'a> {
     pub danger: bool,
 }
 
-/// Stable-ABI form of [`crate::structs::ShowMismatch`].
+/// Arguments of [`UiV1::show_mismatch`].
 #[stabby::stabby]
 #[derive(Clone)]
 pub struct ShowMismatch<'a> {
@@ -260,7 +256,7 @@ pub struct ShowMismatch<'a> {
     pub br_code: i32,
 }
 
-/// Stable-ABI form of [`crate::structs::ShowDanger`].
+/// Arguments of [`UiV1::show_danger`].
 #[stabby::stabby]
 #[derive(Clone)]
 pub struct ShowDanger<'a> {
@@ -278,7 +274,7 @@ pub struct ShowDanger<'a> {
     pub menu_title: StabbyOption<Slice<'a, u8>>,
 }
 
-/// Stable-ABI form of [`crate::structs::ShowSuccess`].
+/// Arguments of [`UiV1::show_success`].
 #[stabby::stabby]
 #[derive(Clone)]
 pub struct ShowSuccess<'a> {
@@ -296,7 +292,7 @@ pub struct ShowSuccess<'a> {
     pub br_code: i32,
 }
 
-/// Stable-ABI form of [`crate::structs::RequestNumber`].
+/// Arguments of [`UiV1::request_number`].
 #[stabby::stabby]
 #[derive(Clone)]
 pub struct RequestNumber<'a> {
@@ -314,7 +310,7 @@ pub struct RequestNumber<'a> {
     pub br_code: i32,
 }
 
-/// Stable-ABI form of [`crate::structs::ConfirmProperties`].
+/// Arguments of [`UiV1::confirm_properties`].
 #[stabby::stabby]
 #[derive(Clone)]
 pub struct ConfirmProperties<'a> {
@@ -336,7 +332,7 @@ pub struct ConfirmProperties<'a> {
     pub external_menu: bool,
 }
 
-/// Stable-ABI form of [`crate::structs::ShowProperties`].
+/// Arguments of [`UiV1::show_properties`].
 #[stabby::stabby]
 #[derive(Clone)]
 pub struct ShowProperties<'a> {
@@ -352,7 +348,7 @@ pub struct ShowProperties<'a> {
     pub br_code: i32,
 }
 
-/// Stable-ABI form of [`crate::structs::ShowPublicKey`].
+/// Arguments of [`UiV1::show_public_key`].
 #[stabby::stabby]
 #[derive(Clone)]
 pub struct ShowPublicKey<'a> {
@@ -372,7 +368,7 @@ pub struct ShowPublicKey<'a> {
     pub br_code: i32,
 }
 
-/// Stable-ABI form of [`crate::structs::ShowInfoWithCancel`].
+/// Arguments of [`UiV1::show_info_with_cancel`].
 #[stabby::stabby]
 #[derive(Clone)]
 pub struct ShowInfoWithCancel<'a> {
@@ -388,7 +384,7 @@ pub struct ShowInfoWithCancel<'a> {
     pub br_code: i32,
 }
 
-/// Stable-ABI form of [`crate::structs::ConfirmWithInfo`].
+/// Arguments of [`UiV1::confirm_with_info`].
 #[stabby::stabby]
 #[derive(Clone)]
 pub struct ConfirmWithInfo<'a> {
@@ -408,7 +404,7 @@ pub struct ConfirmWithInfo<'a> {
     pub br_code: i32,
 }
 
-/// Stable-ABI form of [`crate::structs::ShowAddress`].
+/// Arguments of [`UiV1::show_address`].
 #[stabby::stabby]
 #[derive(Clone)]
 pub struct ShowAddress<'a> {

@@ -168,7 +168,7 @@ The wire functions at the crate root are:
 | `log` | The `error!`, `warn!`, `info!` and `debug!` macros |
 | `error` | The `Error` and `Result` types, and `ResultExt` for call-site context |
 | `util` | Small helpers, such as `Timeout` and `systick_ms` |
-| `structs`, `traits` | The types and interfaces shared with Core |
+| `traits` | The ABI shared with Core |
 | `mock` | Mock implementations of Core's services (`test` feature) |
 
 ## Logging
@@ -192,7 +192,7 @@ output is compiled out.
 
 | Feature | Effect |
 | ------- | ------ |
-| `app` (default) | Everything an app needs. Without it, only `structs` and `traits` are available, for code that shares the ABI types with apps |
+| `app` (default) | Everything an app needs. Without it, only `traits` is available, for code that shares the ABI with apps |
 | `nightly` (default) | Nightly-only language features used by the panic and abort machinery |
 | `log_level_error` / `_warn` / `_info` / `_debug` | Compile in log output up to that level |
 | `debug` | Error context chains via `ResultExt` and file/line panic messages, at the cost of binary size |
