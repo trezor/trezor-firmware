@@ -17,14 +17,17 @@ const API_VERSION: u32 = 1;
 
 /// The app's entry point, implemented by the app as
 /// `#[trezor_app_sdk::app] fn app() -> Result<()>`.
-#[cfg(not(feature = "test"))]
+///
+/// The `test` feature implements it already, so an app leaves its own out
+/// when it enables `test`, e.g. with `#[cfg(not(feature = "test"))]`.
 #[eii]
 pub fn app() -> crate::error::Result<()>;
 
-/// Under `test`, a default so unit tests and doctests link without an app.
-#[cfg(feature = "test")]
-#[eii]
-pub fn app() -> crate::error::Result<()> {
+/// The `test` feature's implementation, so unit tests and doctests link
+/// without an app.
+#[cfg(any(test, doctest, feature = "test"))]
+#[app]
+fn app_test_impl() -> crate::error::Result<()> {
     panic!("App item called from test suite")
 }
 
