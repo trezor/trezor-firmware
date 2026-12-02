@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # actions/checkout@v6.0.2
         with:
           persist-credentials: false
-      - uses: membrowse/membrowse-action/comment-action@e96401eefb1c32f1f9aff0fcd18c73288c081808  # membrowse/membrowse-action@v1.3.3
+      - uses: membrowse/membrowse-action/comment-action@59509749a28825f13451c466c23383d269f23c96  # v1.4.0
         with:
           api_key: ${{ secrets.MEMBROWSE_API_KEY }}
           commit: ${{ github.event.workflow_run.head_sha }}
