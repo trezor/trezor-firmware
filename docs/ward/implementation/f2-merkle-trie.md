@@ -72,14 +72,25 @@ Verify inclusion of an encrypted entry against a trusted root before opening its
 
 ## F2.3 Implement non-membership proof verification
 
-Proven absence, a stored empty value and an unavailable entry are distinct results. The host
-supplies a witness key, its `value_digest` and its membership proof. Accept absence only if all
-three are 32 bytes, the witness key differs from the target, the proof is well formed, the target's
-bit equals the witness's at every split bit, and the witness folds to the trusted root. An empty
-tree needs no witness; a non-empty tree without one is refused.
+Authenticate key absence while preserving strict semantic distinction between **proven trie
+absence**, a **tombstone leaf (`F2.5`)**, a **present empty value**, and **unavailable/unverifiable
+data**.
 
-Fixed widths prevent a boundary shift (a "witness" of target key plus one digest byte would hash to
-the target's own leaf). Soundness rests on canonical roots, which one route cannot check.
+- **Empty trie:** Proven absent immediately without a witness iff the trusted root equals the empty
+  constant `SHA-256(0x02)`.
+- **Non-empty trie:** Require a host-supplied witness tuple
+  `(witness_key: [u8; 32], witness_value_digest: [u8; 32], proof)`. Refuse absence if a non-empty
+  trie omits a witness or if any of the three fixed-width 32-byte fields (`target_key`,
+  `witness_key`, `witness_value_digest`) deviates from 32 bytes (preventing byte-boundary shift
+  collisions).
+- **Verification rules:** Accept absence iff:
+  1. `witness_key != target_key`,
+  2. `proof` is well-formed per `F2.2` ($0..255$ elements; $0$ elements valid for a single-leaf
+     trie),
+  3. `target_key[b] == witness_key[b]` at every `split_bit b` in `proof`, and
+  4. `Leaf(witness_key, witness_value_digest)` folds via `proof` to the trusted root.
+- **Canonicality assumption:** Soundness rests on canonical roots, guaranteed inductively because
+  every trusted root was derived by a wallet device starting from `SHA-256(0x02)`.
 
 ## F2.4 Implement insert and update root calculation
 
