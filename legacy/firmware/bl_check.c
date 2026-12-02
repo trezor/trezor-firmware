@@ -21,6 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "bl_data.h"
+#include "buttons.h"
 #include "gettext.h"
 #include "layout.h"
 #include "memory.h"
@@ -237,6 +238,23 @@ static int known_bootloader(int r, const uint8_t *hash) {
 }
 #endif
 
+#if PRODUCTION || BOOTLOADER_QA
+// Wait until the confirm button is pressed and released. A press that started
+// before the screen was shown does not count. The button GPIOs were set up by
+// the bootloader.
+static void wait_for_confirm(void) {
+  while ((buttonRead() & BTN_PIN_YES) == 0) {
+    delay(100000);
+  }
+  // Record the released state, so that the next release is a new press.
+  buttonUpdate();
+  do {
+    delay(100000);
+    buttonUpdate();
+  } while (!button.YesUp);
+}
+#endif
+
 /**
  * If bootloader is older and known, replace with newer bootloader.
  * If bootloader is unknown, halt with error message.
@@ -267,6 +285,14 @@ void check_and_replace_bootloader(bool shutdown_on_replace) {
   // ENABLE THIS AT YOUR OWN RISK
   // ATTEMPTING TO OVERWRITE BOOTLOADER WITH UNSIGNED FIRMWARE MAY BRICK
   // YOUR DEVICE.
+
+  // Let the user check the cable before the boot sectors are erased. A device
+  // that loses power while they are erased is bricked.
+  layoutDialog(&bmp_icon_warning, NULL, _("Update"), NULL,
+               _("Bootloader update"), _("required."),
+               _("Make sure your cable"), _("is securely connected"),
+               _("before continuing."), NULL);
+  wait_for_confirm();
 
   layoutDialog(&bmp_icon_warning, NULL, NULL, NULL, _("Updating bootloader"),
                NULL, NULL, _("DO NOT UNPLUG"), _("YOUR TREZOR!"), NULL);
