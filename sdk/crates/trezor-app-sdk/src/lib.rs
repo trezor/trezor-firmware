@@ -14,9 +14,9 @@
 //!              disable on stable toolchains to fall back to stable-compatible
 //!              implementations.
 //!
-//! Without `app`, only `structs` and `traits` (shared API types) are available —
-//! suitable for the core app which only needs to work with the API types. The
-//! app-facing API lives in [`app_runtime`] and is re-exported at the crate root.
+//! Without `app`, only `traits` (the ABI shared with Core) is available —
+//! what Core's side of the API needs. The app-facing API lives in
+//! [`app_runtime`] and is re-exported at the crate root.
 
 #![cfg_attr(not(feature = "test"), no_std)]
 #![allow(internal_features)]
@@ -31,9 +31,6 @@
 #![warn(missing_docs)]
 
 extern crate alloc;
-
-// Always available: shared API structs used by both core app and extapps
-pub mod structs;
 
 /// The stable-ABI traits and types shared with Core.
 pub mod traits;

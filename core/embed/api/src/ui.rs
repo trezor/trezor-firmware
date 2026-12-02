@@ -1,15 +1,12 @@
 //! Implements [`trezor_app_sdk::traits::ui`]'s `UiV1` on top of
 //! [`crate::wire::ipc_call`]. Each method converts its stabby-safe mirror
-//! argument into the matching `trezor_app_sdk::structs` (wire-format) enum
+//! argument into the matching [`crate::structs`] (wire-format) enum
 //! variant, sends it to Core's UI/progress service, and converts the
 //! response back.
 
 use rkyv::rancor::Failure;
 use stabby::option::Option as StabbyOption;
 use stabby::slice::Slice;
-use trezor_app_sdk::structs::{
-    self, TrezorProgressEnum, TrezorUiEnum, TrezorUiResult as WireTrezorUiResult,
-};
 use trezor_app_sdk::traits::ui::{
     ConfirmAction, ConfirmProperties, ConfirmSummary, ConfirmTrade, ConfirmValue,
     ConfirmValueIntro, ConfirmWithInfo, Property, RequestNumber, SelectMenu, ShowAddress,
@@ -18,6 +15,9 @@ use trezor_app_sdk::traits::ui::{
 };
 use trezor_app_sdk::traits::util::{ServiceResult, TIMEOUT_MAX};
 
+use crate::structs::{
+    self, TrezorProgressEnum, TrezorUiEnum, TrezorUiResult as WireTrezorUiResult,
+};
 use crate::wire::{CallError, CoreIpcService, call_failed, ipc_call, to_bytes};
 
 fn opt_str(bytes: StabbyOption<Slice<'_, u8>>) -> Option<structs::StrSlice<'_>> {

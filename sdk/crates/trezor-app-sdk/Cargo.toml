@@ -14,7 +14,6 @@ sdk-version = "0.1.0"
 crate-type = ["rlib"]
 
 [dependencies]
-rkyv = { version = "0.8", default-features = false }
 ufmt = "0.2.0"
 spin = "0.10.0"
 cty = "0.2.2"
@@ -37,7 +36,7 @@ log_level_debug = []
 
 debug = []
 
-app = ["rkyv/alloc", "rkyv/bytecheck"]
+app = []
 app_runtime = []
 
 # Enables use of unstable (nightly-only) language/library features

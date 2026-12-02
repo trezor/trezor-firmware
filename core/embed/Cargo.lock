@@ -1372,7 +1372,6 @@ version = "0.1.0"
 dependencies = [
  "cty",
  "num_enum",
- "rkyv",
  "spin 0.10.1",
  "stabby",
  "ufmt",
@@ -1432,7 +1431,6 @@ dependencies = [
  "spin 0.9.9",
  "static-alloc",
  "sys",
- "trezor-app-sdk",
  "trezor-thp",
  "trezor-tjpgdec",
  "trezor-ward",

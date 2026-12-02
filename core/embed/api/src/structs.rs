@@ -1,13 +1,16 @@
-//! Low-level IPC message types for the Trezor UI, Crypto, and Progress interfaces.
+//! The UI and progress IPC messages between the app task and Core,
+//! serialized with [`rkyv`].
 //!
-//! These types are serialized via [`rkyv`] and sent over IPC between the app
-//! and the Core firmware task.
+//! They mirror the SDK's `trezor_app_sdk::traits::ui` structs on purpose:
+//! - the SDK structs are the app ABI: they evolve with SDK/ABI versions and
+//!   must stay stable for apps already built;
+//! - these structs are the IPC format: they evolve with the firmware, which
+//!   builds both ends, and apps never see them;
+//! - one shared set would tie the IPC format to the much stabler ABI and put
+//!   `rkyv` back into the SDK; the two sets will drift, which is fine.
 //!
-//! **Prefer the higher-level `ui`/`crypto`/`progress` modules and each type's
-//! `new()` constructor over building these directly.** Fields are `pub`
-//! despite that, because Core reads them straight off the archived (rkyv)
-//! form with no wrapper API of its own — that's the one legitimate reader
-//! these fields need to stay public for.
+//! `crate::ui` converts the SDK structs into these; Core reads them straight
+//! off the archived form (`trezor_lib::ui::api`), so the fields are `pub`.
 
 use rkyv::boxed::{ArchivedBox, BoxResolver};
 use rkyv::rancor::Fallible;
@@ -245,7 +248,7 @@ impl<'a> SelectMenu<'a> {
     }
 }
 
-/// A trade confirmation screen, shown via [`crate::ui::confirm_trade`].
+/// A trade confirmation screen, shown via the SDK's `ui::confirm_trade`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub struct ConfirmTrade<'a> {
     /// Screen title.
@@ -287,7 +290,7 @@ impl<'a> ConfirmTrade<'a> {
     }
 }
 
-/// An action confirmation screen, shown via [`crate::ui::confirm_action`].
+/// An action confirmation screen, shown via the SDK's `ui::confirm_action`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub struct ConfirmAction<'a> {
     /// Screen title.
@@ -308,7 +311,8 @@ pub struct ConfirmAction<'a> {
     pub br_name: Option<StrSlice<'a>>,
     /// Button request code sent to the host.
     pub br_code: i32,
-    /// The menu button returns `Info` to the app instead of opening Core's menu.
+    /// The menu button returns `Info` to the app instead of opening Core's
+    /// menu.
     pub external_menu: bool,
 }
 
@@ -341,7 +345,8 @@ impl<'a> ConfirmAction<'a> {
     }
 }
 
-/// A transaction summary confirmation screen, shown via [`crate::ui::confirm_summary`].
+/// A transaction summary confirmation screen, shown via the SDK's
+/// `ui::confirm_summary`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub struct ConfirmSummary<'a> {
     /// Screen title.
@@ -403,7 +408,7 @@ impl<'a> ConfirmSummary<'a> {
     }
 }
 
-/// A value confirmation screen, shown via [`crate::ui::confirm_value`].
+/// A value confirmation screen, shown via the SDK's `ui::confirm_value`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub struct ConfirmValue<'a> {
     /// Screen title.
@@ -432,7 +437,8 @@ pub struct ConfirmValue<'a> {
     pub br_name: Option<StrSlice<'a>>,
     /// Button request code sent to the host.
     pub br_code: i32,
-    /// The menu button returns `Info` to the app instead of opening Core's menu.
+    /// The menu button returns `Info` to the app instead of opening Core's
+    /// menu.
     pub external_menu: bool,
     /// Footer text, and whether it is bold.
     pub footer: Option<(StrSlice<'a>, bool)>,
@@ -477,7 +483,8 @@ impl<'a> ConfirmValue<'a> {
     }
 }
 
-/// An intro screen shown before [`ConfirmValue`], via [`crate::ui::confirm_value_intro`].
+/// An intro screen shown before [`ConfirmValue`], via the SDK's
+/// `ui::confirm_value_intro`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub struct ConfirmValueIntro<'a> {
     /// Screen title.
@@ -531,7 +538,7 @@ impl<'a> ConfirmValueIntro<'a> {
     }
 }
 
-/// A warning screen, shown via [`crate::ui::show_warning`].
+/// A warning screen, shown via the SDK's `ui::show_warning`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub struct ShowWarning<'a> {
     /// Screen title.
@@ -573,7 +580,7 @@ impl<'a> ShowWarning<'a> {
     }
 }
 
-/// A mismatch warning screen, shown via [`crate::ui::show_mismatch`].
+/// A mismatch warning screen, shown via the SDK's `ui::show_mismatch`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub struct ShowMismatch<'a> {
     /// Screen title.
@@ -592,7 +599,7 @@ impl<'a> ShowMismatch<'a> {
     }
 }
 
-/// A danger warning screen, shown via [`crate::ui::show_danger`].
+/// A danger warning screen, shown via the SDK's `ui::show_danger`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub struct ShowDanger<'a> {
     /// Screen title.
@@ -630,7 +637,7 @@ impl<'a> ShowDanger<'a> {
     }
 }
 
-/// A success screen, shown via [`crate::ui::show_success`].
+/// A success screen, shown via the SDK's `ui::show_success`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub struct ShowSuccess<'a> {
     /// Screen title.
@@ -668,7 +675,7 @@ impl<'a> ShowSuccess<'a> {
     }
 }
 
-/// A number-entry screen, shown via [`crate::ui::request_number`].
+/// A number-entry screen, shown via the SDK's `ui::request_number`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub struct RequestNumber<'a> {
     /// Screen title.
@@ -706,7 +713,8 @@ impl<'a> RequestNumber<'a> {
     }
 }
 
-/// A property-list confirmation screen, shown via [`crate::ui::confirm_properties`].
+/// A property-list confirmation screen, shown via the SDK's
+/// `ui::confirm_properties`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub struct ConfirmProperties<'a> {
     /// Screen title.
@@ -723,7 +731,8 @@ pub struct ConfirmProperties<'a> {
     pub br_name: Option<StrSlice<'a>>,
     /// Button request code sent to the host.
     pub br_code: i32,
-    /// The menu button returns `Info` to the app instead of opening Core's menu.
+    /// The menu button returns `Info` to the app instead of opening Core's
+    /// menu.
     pub external_menu: bool,
 }
 
@@ -752,7 +761,8 @@ impl<'a> ConfirmProperties<'a> {
     }
 }
 
-/// A property-list display screen (no confirmation), shown via [`crate::ui::show_properties`].
+/// A property-list display screen (no confirmation), shown via the SDK's
+/// `ui::show_properties`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub struct ShowProperties<'a> {
     /// Screen title.
@@ -786,7 +796,7 @@ impl<'a> ShowProperties<'a> {
     }
 }
 
-/// A public key display screen, shown via [`crate::ui::show_public_key`].
+/// A public key display screen, shown via the SDK's `ui::show_public_key`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub struct ShowPublicKey<'a> {
     /// The public key.
@@ -828,7 +838,8 @@ impl<'a> ShowPublicKey<'a> {
     }
 }
 
-/// An info screen with a cancel option, shown via [`crate::ui::show_info_with_cancel`].
+/// An info screen with a cancel option, shown via the SDK's
+/// `ui::show_info_with_cancel`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub struct ShowInfoWithCancel<'a> {
     /// Screen title.
@@ -861,7 +872,8 @@ impl<'a> ShowInfoWithCancel<'a> {
         }
     }
 }
-/// A confirmation screen with an extra info button, shown via [`crate::ui::confirm_with_info`].
+/// A confirmation screen with an extra info button, shown via the SDK's
+/// `ui::confirm_with_info`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub struct ConfirmWithInfo<'a> {
     /// Screen title.
@@ -903,7 +915,7 @@ impl ConfirmWithInfo<'_> {
     }
 }
 
-/// An address display screen, shown via [`crate::ui::show_address`].
+/// An address display screen, shown via the SDK's `ui::show_address`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub struct ShowAddress<'a> {
     /// The address.
@@ -959,8 +971,8 @@ impl ShowAddress<'_> {
 
 /// All UI screens that can be requested from the app via IPC.
 ///
-/// Each variant corresponds to one screen type in the Trezor UI. Constructed
-/// by the higher-level `ui` module — do not construct variants directly.
+/// Each variant corresponds to one screen type in the Trezor UI. Built by
+/// `crate::ui`, handled by Core in `trezor_lib::ui::api`.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
 pub enum TrezorUiEnum<'a> {
     /// A [`SelectMenu`] screen.
@@ -1023,7 +1035,7 @@ mod progress {
 
     /// Progress bar operations that can be requested from the app via IPC.
     ///
-    /// Constructed by the higher-level `progress` module — do not construct variants directly.
+    /// Built by `crate::ui`, handled by Core in `trezor_lib::ui::api`.
     #[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize, Deserialize)]
     pub enum TrezorProgressEnum<'a> {
         /// Show a progress indicator.

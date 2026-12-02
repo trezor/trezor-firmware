@@ -1,8 +1,9 @@
 //! The crypto service's IPC messages between the app task and Core.
 
 use rkyv::{Archive, Deserialize, Serialize};
-use trezor_app_sdk::structs::{Slice, StrSlice};
 use ufmt::derive::uDebug;
+
+use crate::structs::{Slice, StrSlice};
 
 /// All crypto operations that can be requested from the app via IPC.
 ///
