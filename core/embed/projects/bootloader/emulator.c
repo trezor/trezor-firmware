@@ -9,6 +9,7 @@
 #include <SDL3/SDL.h>
 
 #include <io/display.h>
+#include <sec/image_hash_conf.h>
 #include <sec/monoctr.h>
 #include <sys/bootargs.h>
 #include <sys/bootutils.h>
@@ -114,11 +115,9 @@ bool load_firmware(const char *filename, uint8_t *hash) {
     return false;
   }
 
-  // hash it into boot_args
-  BLAKE2S_CTX ctx;
-  blake2s_Init(&ctx, BLAKE2S_DIGEST_LENGTH);
-  blake2s_Update(&ctx, buffer, vhdr.hdrlen + hdr->hdrlen);
-  blake2s_Final(&ctx, hash, BLAKE2S_DIGEST_LENGTH);
+  // hash it into boot_args, as the bootloader checks it, see
+  // fw_on_headers() in wf_firmware_update.c
+  IMAGE_HASH_CALC(buffer, vhdr.hdrlen + hdr->hdrlen, hash);
 
   return true;
 }
@@ -286,7 +285,7 @@ int main(int argc, char **argv) {
         }
       } break;
       case 'f': {
-        uint8_t hash[BLAKE2S_DIGEST_LENGTH];
+        uint8_t hash[IMAGE_HASH_DIGEST_LENGTH];
         if (!load_firmware(optarg, hash)) {
           exit(BOOTUTILS_EMU_EXIT_USAGE);
         }
