@@ -371,6 +371,12 @@ async def show_path_warning(path: Bip32Path) -> None:
     await confirm_path_warning(address_n_to_str(path))
 
 
+def requires_unlock(path: Bip32Path) -> bool:
+    """Whether the path is rejected at every safety check level until the user
+    unlocks it. See docs/common/safety-checks.md."""
+    return bool(path) and path[0] == SLIP25_PURPOSE
+
+
 def is_xpub_export_restricted(path: Bip32Path) -> bool:
     if path:
         purpose = unharden(path[0])
