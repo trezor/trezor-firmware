@@ -28,7 +28,7 @@ pub enum Error {
     Stopped,
     #[cfg(feature = "debug")]
     /// Another error with the source location where it was propagated, see
-    /// [`ResultExt::c`].
+    /// [`ResultExt::c`]. Only with the `debug` feature.
     Context {
         /// Source file of the location.
         file: &'static str,
