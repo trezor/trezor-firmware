@@ -52,6 +52,24 @@ jobs:
       - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo fmt --check && cargo clippy --all-targets -- -D warnings && RUSTDOCFLAGS='-D warnings' cargo doc --no-deps"
       - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo fmt --check && cargo clippy --no-default-features && cargo clippy --all-features && cargo doc --no-deps --all-features"
 
+  docs:
+    name: Docs build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # actions/checkout@v6.0.2
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/environment
+      # the API apps build against, plus `debug` for `Error::Context`
+      - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo doc --no-deps --features debug"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # actions/upload-artifact@v7.0.0
+        with:
+          name: sdk-docs-html
+          path: sdk/crates/trezor-app-sdk/target/doc
+          retention-days: 7
+          if-no-files-found: error
+
   test:
     name: Unit tests
     runs-on: ubuntu-latest
