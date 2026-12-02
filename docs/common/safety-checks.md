@@ -49,7 +49,7 @@ path.
 
 A path which the user has to unlock before use, such as a SLIP-25 path, is not
 a non-standard path. Trezor rejects it at every safety check level until the
-user unlocks it.
+user unlocks it, see `requires_unlock()`.
 
 ### Returning without displaying
 

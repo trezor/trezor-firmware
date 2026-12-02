@@ -96,19 +96,16 @@ class Keychain:
         del self.seed
 
     def verify_path(self, path: paths.Bip32Path) -> None:
-        # When safety checks are disabled, this function accepts any path except a
-        # locked SLIP-25 path without showing a warning. A handler which signs, derives a change address or
-        # displays an address or a public key has to show the warning itself,
-        # usually by calling paths.validate_path().
+        # When safety checks are disabled, this function accepts any path except
+        # a locked one without showing a warning. A handler which signs, derives
+        # a change address or displays an address or a public key has to show
+        # the warning itself, usually by calling paths.validate_path().
         if "ed25519" in self.curve and not paths.path_is_hardened(path):
             raise DataError("Non-hardened paths unsupported on Ed25519")
 
-        if not safety_checks.is_strict():
-            # A SLIP-25 path is rejected at every safety check level until the
-            # user unlocks it, which adds it to the schemas. See
-            # docs/common/safety-checks.md.
-            if not path or path[0] != paths.SLIP25_PURPOSE:
-                return
+        # Unlocking a path adds it to the schemas.
+        if not safety_checks.is_strict() and not paths.requires_unlock(path):
+            return
 
         if self.is_in_keychain(path):
             return
