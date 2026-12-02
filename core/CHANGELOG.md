@@ -6,13 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [2.13.2] (16th December 2026)
 
+### Added
+- Ethereum: Clear signing THORChain (incl. Swapkit swaps in Trezor Suite), ENS, CoW Swap, and many other dApps.
+
 ### Changed
 - Lowered the maximum auto-lock delay to 149 hours.  [#8304]
 - [T2T1,T3T1,T3W1] Show an eye icon in the passphrase input as a hint that holding it reveals the passphrase.  [#8311]
 
 ### Removed
 - Remove NEM and EOS support.  [#7969]
-- Ethereum: Drop MetaMask EIP-7702 support.  [#8205]
+- Ethereum: MetaMask delegation contract removed from the EIP-7702 allowlist (experimental feature).  [#8205]
 - Remove Tezos support.  [#8292]
 - Remove Groestlcoin support.  [#8293]
 - Remove SmartCash support.  [#8295]
