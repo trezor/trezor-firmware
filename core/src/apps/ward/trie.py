@@ -34,3 +34,21 @@ def verify_membership(
         return trie_lookup(expected_root, entry_key, packed) == digest
     except ValueError:
         return False
+
+
+def verify_nonmembership(
+    entry_key: bytes,
+    witness_entry_key: bytes,
+    witness_commit: bytes,
+    proof: "list[bytes]",
+    expected_root: bytes,
+) -> bool:
+    if len(entry_key) != 32:
+        raise DataError("WARD: entry key must be 32 bytes")
+    packed = _proof(witness_entry_key, witness_commit, proof)
+    if expected_root is None:
+        return False
+    try:
+        return trie_lookup(expected_root, entry_key, packed) is None
+    except ValueError:
+        return False
