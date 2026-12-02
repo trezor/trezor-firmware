@@ -45,3 +45,13 @@ def trie_lookup(root: AnyBytes, key: AnyBytes, proof: AnyBytes) -> bytes | None:
     return the value digest stored under `key`, or None if `key` is absent.
     Raise ValueError if the proof is refused.
     """
+
+
+# rust/src/ward/micropython.rs
+def trie_set(root: AnyBytes, key: AnyBytes, proof: AnyBytes, commit: AnyBytes, present: bool) -> bytes:
+    """
+    Return the root after storing the value digest `commit` under `key`, held
+    against `root` by `proof`: a replacement if `present`, which `key` then
+    must be, else an insertion, which `key` must be absent for. Raise
+    ValueError if the proof is refused or `key` is not as required.
+    """

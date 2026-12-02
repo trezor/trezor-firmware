@@ -98,6 +98,27 @@ extern "C" fn ward_trie_lookup(root: Obj, key: Obj, proof: Obj) -> Obj {
     unsafe { util::try_or_raise(block) }
 }
 
+extern "C" fn ward_trie_set(n_args: usize, args: *const Obj) -> Obj {
+    let block = |args: &[Obj], _kwargs: &Map| {
+        // Read before any buffer is borrowed: it may run Python code.
+        let present: bool = args[4].try_into()?;
+        // SAFETY: references are discarded at the end of this block.
+        let (root, key, proof, commit) = unsafe {
+            (
+                digest(args[0])?,
+                digest(args[1])?,
+                get_buffer(args[2])?,
+                digest(args[3])?,
+            )
+        };
+        trie::set(root, key, proof, commit, present)
+            .map_err(trie_error)?
+            .as_slice()
+            .try_into()
+    };
+    unsafe { util::try_with_args_and_kwargs(n_args, args, &Map::EMPTY, block) }
+}
+
 #[no_mangle]
 #[rustfmt::skip]
 pub static mp_module_trezorward: Module = obj_module! {
@@ -144,4 +165,13 @@ pub static mp_module_trezorward: Module = obj_module! {
     ///     Raise ValueError if the proof is refused.
     ///     """
     Qstr::MP_QSTR_trie_lookup => obj_fn_3!(ward_trie_lookup).as_obj(),
+
+    /// def trie_set(root: AnyBytes, key: AnyBytes, proof: AnyBytes, commit: AnyBytes, present: bool) -> bytes:
+    ///     """
+    ///     Return the root after storing the value digest `commit` under `key`, held
+    ///     against `root` by `proof`: a replacement if `present`, which `key` then
+    ///     must be, else an insertion, which `key` must be absent for. Raise
+    ///     ValueError if the proof is refused or `key` is not as required.
+    ///     """
+    Qstr::MP_QSTR_trie_set => obj_fn_var!(5, 5, ward_trie_set).as_obj(),
 };

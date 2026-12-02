@@ -52,3 +52,38 @@ def verify_nonmembership(
         return trie_lookup(expected_root, entry_key, packed) is None
     except ValueError:
         return False
+
+
+def compute_new_root(
+    entry_key: bytes,
+    old_leaf: "bytes | None",
+    new_leaf: "bytes | None",
+    proof: "list[bytes]",
+    stored_root: bytes,
+    witness_entry_key: bytes | None = None,
+    witness_commit: bytes | None = None,
+) -> bytes:
+    from trezorward import trie_set
+
+    if stored_root is None:
+        raise DataError("WARD: no trusted root")
+    if len(entry_key) != 32:
+        raise DataError("WARD: entry key must be 32 bytes")
+    if old_leaf is not None:
+        packed = _proof(entry_key, value_digest(old_leaf), proof)
+    elif new_leaf is None:
+        raise DataError("WARD: nothing to write")
+    elif witness_entry_key is None and witness_commit is None and not proof:
+        packed = b""
+    elif witness_entry_key is not None and witness_commit is not None:
+        packed = _proof(witness_entry_key, witness_commit, proof)
+    else:
+        raise DataError("WARD: incomplete absence proof")
+    try:
+        if new_leaf is None:
+            raise DataError("WARD: expected a new value")
+        return trie_set(
+            stored_root, entry_key, packed, value_digest(new_leaf), old_leaf is not None
+        )
+    except ValueError:
+        raise DataError("WARD: proof does not authorize the edit")
