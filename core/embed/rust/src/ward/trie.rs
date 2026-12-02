@@ -1,7 +1,7 @@
 //! WARD verifier using the firmware SHA-256 implementation.
 
 use crypto::sha256::{Sha256 as Sha256Hasher, Sha256Ctx};
-use trezor_ward::trie::HashFn;
+use trezor_ward::trie::{Error, HashFn, Proof, Root};
 
 pub enum Sha256 {}
 
@@ -19,3 +19,11 @@ impl HashFn for Sha256 {
 }
 
 pub type Digest = [u8; 32];
+
+pub type Key = [u8; 32];
+
+pub fn lookup(root: &Digest, key: &Key, proof: &[u8]) -> Result<Option<Digest>, Error> {
+    let proof = Proof::parse(proof)?;
+    let root = Root::<Sha256>::trusted(*root);
+    Ok(root.get(key, &proof)?.map(|entry| *entry.digest()))
+}

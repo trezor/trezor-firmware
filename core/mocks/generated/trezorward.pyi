@@ -36,3 +36,12 @@ def delete(wallet_id: AnyBytes, app: AnyBytes, key: AnyBytes) -> bool:
     Delete the record stored under `key` for the given wallet and app.
     Return whether a record was deleted.
     """
+
+
+# rust/src/ward/micropython.rs
+def trie_lookup(root: AnyBytes, key: AnyBytes, proof: AnyBytes) -> bytes | None:
+    """
+    Hold `proof` against the trusted `root` as the lookup path of `key` and
+    return the value digest stored under `key`, or None if `key` is absent.
+    Raise ValueError if the proof is refused.
+    """
