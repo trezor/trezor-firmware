@@ -25,19 +25,24 @@ authorized mutation, never accepting candidate roots from a host.
 
 ## F4.1 Implement canonical leaf and branch hashing
 
-A path-compressed binary trie over 256-bit `entry_key`s, most significant bit first
-([leaf](../ward_leaf_encryption.md#leaf)):
+Implement domain-separated `SHA-256` hashing for a path-compressed binary crit-bit trie indexed by
+256-bit `entry_key` values ([leaf](../ward_leaf_encryption.md#canonical-binary-encodings--tombstones)). Bit indexing is MSB-first:
+`bit 0` is the most significant bit of `entry_key[0]`, `bit 255` is the least significant bit of
+`entry_key[31]`, bit value `0` routes `left`, and bit value `1` routes `right`.
 
-| Node | Hash |
-| --- | --- |
-| Value digest | `SHA-256(0x03 ‖ sealed_content)` |
-| Leaf | `SHA-256(0x00 ‖ entry_key ‖ value_digest)`, both exactly 32 bytes |
-| Branch | `SHA-256(0x01 ‖ split_bit ‖ left ‖ right)`, split bit in one byte |
-| Empty tree | `SHA-256(0x02)` |
+| Node Type | Canonical Preimage & Digest | Width & Structural Rules |
+| --- | --- | --- |
+| **Value digest** | `SHA-256(0x03 \|\| sealed_content)` | Variable-length authenticated ciphertext |
+| **Leaf** | `SHA-256(0x00 \|\| entry_key \|\| value_digest)` | `entry_key` = 32 B, `value_digest` = 32 B |
+| **Branch** | `SHA-256(0x01 \|\| split_bit \|\| left \|\| right)` | `split_bit` = 1 B (`0..255`), `left` = 32 B, `right` = 32 B |
+| **Empty tree** | `SHA-256(0x02)` | Fixed 32 B empty-trie constant |
 
-Children are positional; a one-entry root is its leaf hash; every branch splits at the first bit
-where its keys diverge. A branch hashes its split bit, not its depth, so moved subtrees keep their
-hash and relabelling changes every hash above. Wrong-width operands abort as malformed.
+- **Structural canonicality:** Children are positional. A single-entry trie's root is its leaf hash.
+  Every branch splits at the lowest bit index (`0..255`) where its left and right key sets diverge.
+  Hashing `split_bit` rather than tree depth preserves subtree hashes when subtrees move and
+  invalidates every ancestor hash under path relabeling.
+- **Validation:** Abort immediately as malformed if any fixed-width operand deviates from its
+  required byte length.
 
 ## F4.2 Implement membership proof verification
 
