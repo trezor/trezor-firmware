@@ -1,5 +1,6 @@
 use super::error::WARD_EXCEPTION_TYPE;
 use super::store::{Buffer, Scope, Store};
+use super::trie::{self, Digest};
 use crate::micropython::buffer::get_buffer;
 use crate::micropython::macros::{obj_fn_3, obj_fn_var, obj_module};
 use crate::micropython::map::Map;
@@ -64,6 +65,39 @@ extern "C" fn ward_delete(wallet_id: Obj, app: Obj, key: Obj) -> Obj {
     unsafe { util::try_or_raise(block) }
 }
 
+fn trie_error(error: trezor_ward::trie::Error) -> Error {
+    use trezor_ward::trie::Error as E;
+    Error::ValueError(match error {
+        E::Length => c"WARD trie: malformed proof",
+        E::Shape => c"WARD trie: proof split bits out of order",
+        E::OffPath => c"WARD trie: proof is not the key's path",
+        E::RootMismatch => c"WARD trie: proof does not match the root",
+        E::ValueMismatch => c"WARD trie: value does not match the proof",
+        E::OutOfOrder => c"WARD trie: entry out of order",
+    })
+}
+
+/// A 32-byte digest or key.
+///
+/// SAFETY: the reference must be discarded before the object can be modified.
+unsafe fn digest<'a>(obj: Obj) -> Result<&'a Digest, Error> {
+    unsafe { get_buffer(obj) }?
+        .try_into()
+        .map_err(|_| Error::ValueError(c"WARD trie: expected 32 bytes"))
+}
+
+extern "C" fn ward_trie_lookup(root: Obj, key: Obj, proof: Obj) -> Obj {
+    let block = || {
+        // SAFETY: references are discarded at the end of this block.
+        let (root, key, proof) = unsafe { (digest(root)?, digest(key)?, get_buffer(proof)?) };
+        match trie::lookup(root, key, proof).map_err(trie_error)? {
+            Some(commit) => commit.as_slice().try_into(),
+            None => Ok(Obj::const_none()),
+        }
+    };
+    unsafe { util::try_or_raise(block) }
+}
+
 #[no_mangle]
 #[rustfmt::skip]
 pub static mp_module_trezorward: Module = obj_module! {
@@ -102,4 +136,12 @@ pub static mp_module_trezorward: Module = obj_module! {
     ///     Return whether a record was deleted.
     ///     """
     Qstr::MP_QSTR_delete => obj_fn_3!(ward_delete).as_obj(),
+
+    /// def trie_lookup(root: AnyBytes, key: AnyBytes, proof: AnyBytes) -> bytes | None:
+    ///     """
+    ///     Hold `proof` against the trusted `root` as the lookup path of `key` and
+    ///     return the value digest stored under `key`, or None if `key` is absent.
+    ///     Raise ValueError if the proof is refused.
+    ///     """
+    Qstr::MP_QSTR_trie_lookup => obj_fn_3!(ward_trie_lookup).as_obj(),
 };
