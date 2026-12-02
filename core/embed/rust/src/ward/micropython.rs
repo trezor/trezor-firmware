@@ -119,6 +119,18 @@ extern "C" fn ward_trie_set(n_args: usize, args: *const Obj) -> Obj {
     unsafe { util::try_with_args_and_kwargs(n_args, args, &Map::EMPTY, block) }
 }
 
+extern "C" fn ward_trie_remove(root: Obj, key: Obj, proof: Obj) -> Obj {
+    let block = || {
+        // SAFETY: references are discarded at the end of this block.
+        let (root, key, proof) = unsafe { (digest(root)?, digest(key)?, get_buffer(proof)?) };
+        trie::remove(root, key, proof)
+            .map_err(trie_error)?
+            .as_slice()
+            .try_into()
+    };
+    unsafe { util::try_or_raise(block) }
+}
+
 #[no_mangle]
 #[rustfmt::skip]
 pub static mp_module_trezorward: Module = obj_module! {
@@ -174,4 +186,12 @@ pub static mp_module_trezorward: Module = obj_module! {
     ///     ValueError if the proof is refused or `key` is not as required.
     ///     """
     Qstr::MP_QSTR_trie_set => obj_fn_var!(5, 5, ward_trie_set).as_obj(),
+
+    /// def trie_remove(root: AnyBytes, key: AnyBytes, proof: AnyBytes) -> bytes:
+    ///     """
+    ///     Return the root after removing `key`, which `proof` must show present
+    ///     under `root`; the empty root if it was the last entry. Raise ValueError
+    ///     otherwise.
+    ///     """
+    Qstr::MP_QSTR_trie_remove => obj_fn_3!(ward_trie_remove).as_obj(),
 };

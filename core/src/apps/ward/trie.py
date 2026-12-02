@@ -63,7 +63,7 @@ def compute_new_root(
     witness_entry_key: bytes | None = None,
     witness_commit: bytes | None = None,
 ) -> bytes:
-    from trezorward import trie_set
+    from trezorward import trie_remove, trie_set
 
     if stored_root is None:
         raise DataError("WARD: no trusted root")
@@ -81,7 +81,7 @@ def compute_new_root(
         raise DataError("WARD: incomplete absence proof")
     try:
         if new_leaf is None:
-            raise DataError("WARD: expected a new value")
+            return trie_remove(stored_root, entry_key, packed)
         return trie_set(
             stored_root, entry_key, packed, value_digest(new_leaf), old_leaf is not None
         )
