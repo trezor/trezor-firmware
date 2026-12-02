@@ -25,6 +25,8 @@
     feature(lang_items)
 )]
 #![cfg_attr(feature = "app", feature(extern_item_impls))]
+// newer nightlies mark `extern_item_impls` incomplete; `app` is built on it
+#![cfg_attr(feature = "app", allow(incomplete_features))]
 #![warn(missing_docs)]
 
 extern crate alloc;
