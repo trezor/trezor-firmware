@@ -109,7 +109,7 @@ where
             // Handle the internal invalidation event here, so components don't have to. We
             // still pass it inside, so the event propagates correctly to all components in
             // the sub-tree.
-            if matches!(event, Event::RequestPaint | Event::Attach(_)) {
+            if matches!(event, Event::RequestPaint) {
                 ctx.request_paint();
             }
             c.event(ctx, event)
