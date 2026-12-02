@@ -4182,7 +4182,7 @@ static void test_ecdsa_recover_pub_from_sig_helper(int (
   memcpy(
       digest,
       fromhex(
-          "0000000000000000000000000000000000000000000000000000000000000000"),
+          "0000000000000000000000000000000000000000000000000000000000000001"),
       32);
   // r = 7:  No point P with P.x = 7,  but P.x = (order + 7) exists
   res = ecdsa_recover_pub_from_sig_fn(
@@ -4195,8 +4195,8 @@ static void test_ecdsa_recover_pub_from_sig_helper(int (
   ck_assert_mem_eq(
       pubkey,
       fromhex(
-          "044d81bb47a31ffc6cf1f780ecb1e201ec47214b651650867c07f13ad06e12a1b040"
-          "de78f8dbda700f4d3cd7ee21b3651a74c7661809699d2be7ea0992b0d39797"),
+          "04f4f7f9536af0cd77fecea16cf0b93c6ad1071ee101c8ee337c187706fc4f12d19a"
+          "7c4efc51e8cc07353092c2ee6e943cbc04af1253b3fdd09599e434bc7ce06d"),
       65);
   res = ecdsa_recover_pub_from_sig_fn(
       curve, pubkey,
@@ -4208,8 +4208,8 @@ static void test_ecdsa_recover_pub_from_sig_helper(int (
   ck_assert_mem_eq(
       pubkey,
       fromhex(
-          "044d81bb47a31ffc6cf1f780ecb1e201ec47214b651650867c07f13ad06e12a1b0bf"
-          "21870724258ff0b2c32811de4c9ae58b3899e7f69662d41815f66c4f2c6498"),
+          "041176b8d494155ed170bfb2120a8f0ec25aca7c658080fe7926cc8dedd1068f432e"
+          "4f3d5a305a49727ea60d8c4625d6b3842e18655a188c50ff9a15309e40932d"),
       65);
   res = ecdsa_recover_pub_from_sig_fn(
       curve, pubkey,
@@ -4217,6 +4217,20 @@ static void test_ecdsa_recover_pub_from_sig_helper(int (
           "00000000000000000000000000000000000000000000000000000000000000070123"
           "456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
       digest, 0);
+  ck_assert_int_eq(res, 1);
+
+  // all-zero digest is rejected
+  memcpy(
+      digest,
+      fromhex(
+          "0000000000000000000000000000000000000000000000000000000000000000"),
+      32);
+  res = ecdsa_recover_pub_from_sig_fn(
+      curve, pubkey,
+      fromhex(
+          "00000000000000000000000000000000000000000000000000000000000000070123"
+          "456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+      digest, 2);
   ck_assert_int_eq(res, 1);
 
   memcpy(
