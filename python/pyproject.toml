@@ -32,6 +32,7 @@ dependencies = [
     "cryptography>=47",
     "noiseprotocol>=0.3.1,<0.4.0",
     "platformdirs>=4.4.0",
+    "wasmtime>=39,<51",
     "keyring>=25.7.0",
 ]
 
