@@ -1,0 +1,50 @@
+# The bootloader's subset of common/protob/messages-management.proto.
+#
+# Everything is skipped, then the messages the bootloader handles are
+# allowed back, each with the fields it uses. Anything added to the
+# common definitions stays out of the bootloader until listed here.
+
+*  skip_message:true
+
+Initialize  skip_message:false
+Initialize.*  type:FT_IGNORE
+
+GetFeatures  skip_message:false
+
+Features  skip_message:false
+Features.*  type:FT_IGNORE
+Features.vendor  type:FT_DEFAULT max_size:33
+Features.major_version  type:FT_DEFAULT
+Features.minor_version  type:FT_DEFAULT
+Features.patch_version  type:FT_DEFAULT
+Features.build_version  type:FT_DEFAULT
+Features.bootloader_mode  type:FT_DEFAULT
+Features.device_id  type:FT_DEFAULT max_size:25
+Features.language  type:FT_DEFAULT max_size:17
+Features.label  type:FT_DEFAULT max_size:33
+Features.initialized  type:FT_DEFAULT
+Features.revision  type:FT_DEFAULT max_size:20
+Features.firmware_present  type:FT_DEFAULT
+Features.model  type:FT_DEFAULT max_size:17
+Features.fw_major  type:FT_DEFAULT
+Features.fw_minor  type:FT_DEFAULT
+Features.fw_patch  type:FT_DEFAULT
+Features.fw_build  type:FT_DEFAULT
+Features.fw_vendor  type:FT_DEFAULT max_size:256
+Features.internal_model  type:FT_DEFAULT max_size:17
+Features.unit_color  type:FT_DEFAULT
+Features.unit_btconly  type:FT_DEFAULT
+Features.bootloader_locked  type:FT_DEFAULT
+Features.unit_packaging  type:FT_DEFAULT
+Features.soc  type:FT_DEFAULT
+Features.firmware_corrupted  type:FT_DEFAULT
+Features.usb_connected  type:FT_DEFAULT
+Features.wireless_connected  type:FT_DEFAULT
+
+Ping  skip_message:false
+Ping.*  type:FT_IGNORE
+Ping.message  type:FT_DEFAULT max_size:256
+
+WipeDevice  skip_message:false
+
+UnlockBootloader  skip_message:false

@@ -1,0 +1,7 @@
+# The bootloader's subset of common/protob/messages.proto.
+#
+# Everything is skipped, then the messages the bootloader handles are
+# allowed back, each with the fields it uses. Anything added to the
+# common definitions stays out of the bootloader until listed here.
+
+*  skip_message:true

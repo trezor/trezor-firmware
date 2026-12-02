@@ -1,0 +1,22 @@
+# The bootloader's subset of common/protob/messages-common.proto.
+#
+# Everything is skipped, then the messages the bootloader handles are
+# allowed back, each with the fields it uses. Anything added to the
+# common definitions stays out of the bootloader until listed here.
+
+*  skip_message:true
+
+Success  skip_message:false
+Success.*  type:FT_IGNORE
+Success.message  type:FT_DEFAULT max_size:256
+
+Failure  skip_message:false
+Failure.*  type:FT_IGNORE
+Failure.code  type:FT_DEFAULT
+Failure.message  type:FT_DEFAULT max_size:256
+
+ButtonRequest  skip_message:false
+ButtonRequest.*  type:FT_IGNORE
+ButtonRequest.code  type:FT_DEFAULT
+
+ButtonAck  skip_message:false

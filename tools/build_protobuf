@@ -69,4 +69,20 @@ $func file python/src/trezorlib/messages.py "$PYTHON_PROTOBUF_SOURCES" \
     --template=python/src/trezorlib/_proto_messages.mako \
     --include-deprecated
 
+# The bootloader's nanopb code, generated from its allowlist of the common
+# definitions, see core/embed/projects/bootloader/protob/Makefile
+BOOTLOADER_PROTOB=core/embed/projects/bootloader/protob
+if [ "$1" == "--check" ]; then
+    BOOTLOADER_TMP=$(mktemp -d bootloader-proto-check.XXXXXX)
+    make -s -C $BOOTLOADER_PROTOB OUT="$(realpath $BOOTLOADER_TMP)"
+    for f in "$BOOTLOADER_TMP"/*; do
+        if ! diff -u "$BOOTLOADER_PROTOB/pb/$(basename "$f")" "$f"; then
+            RETURN=1
+        fi
+    done
+    rm -r "$BOOTLOADER_TMP"
+else
+    make -s -C $BOOTLOADER_PROTOB
+fi
+
 exit $RETURN
