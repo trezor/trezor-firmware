@@ -5,7 +5,7 @@
 
 The Trezor keeps only a root per wallet and verifies every proof against it
 ([the authenticated tree](../ward-trie.md)). wardd keeps the whole tree, rebuilds it from
-replicated transition records and serves proofs, without any [keys](../ward_leaf_encryption.md#keys).
+replicated transition records and serves proofs, without any [keys](../ward_leaf_encryption.md#key-hierarchy-slip-21).
 A host error can only make entries unavailable, so the host's job is to build exactly the root
 devices derived. Hashes are keyless: leaf H(0x00 ‖ entry key ‖ value digest), branch
 H(0x01 ‖ split bit ‖ left ‖ right), empty tree H(0x02), value digest H(0x03 ‖ sealed content).
@@ -20,7 +20,7 @@ changes (path with sealed content and sealed identity, or a deletion). Follow
 [F2.1](f2-merkle-trie.md#f21-implement-canonical-leaf-and-branch-hashing): the root depends only on
 the set of (path, value digest) pairs; operands are exactly 32 bytes; two leaves at one path are
 refused; the empty tree is the fixed constant and a missing root is never read as empty. Sealed
-identities are kept for [listing and restore](../ward_leaf_encryption.md#listing-and-restore) and
+identities are kept for [listing and restore](../ward_leaf_encryption.md#lookup-filtered-listing-and-post-revert-provenance) and
 never hashed. A cached tree is checked against a from-scratch rebuild.
 
 The host cannot check wallet tags; the device judges. It checks that each record reproduces its
@@ -40,7 +40,7 @@ identity on a read.
 Serve at the manager's head (manager-free: the highest buildable head). On the service channel the
 device names its head, and a host at another head asks it to sync. A host that cannot build the
 required head answers "behind" instead of serving older proofs. All pulls of one device call, such
-as a pointer [lookup](../ward_leaf_encryption.md#lookup), use one pinned head. Within a batch
+as a pointer [lookup](../ward_leaf_encryption.md#lookup-filtered-listing-and-post-revert-provenance), use one pinned head. Within a batch
 ([F8.2](f8-rollback-batching.md#f82-prepare-and-validate-batch-transitions)), serve from a scratch
 copy with the staged changes applied, so each proof matches the device's running root. Listing
 ([F2.8](f2-merkle-trie.md#f28-listing-of-all-or-filtered-entries)) needs a path-ordered stream of
@@ -50,7 +50,7 @@ leaves with proofs.
 
 Apply the device's write results and replicated records
 ([F2.4](f2-merkle-trie.md#f24-implement-insert-and-update-root-calculation),
-[F2.5](f2-merkle-trie.md#f45-implement-deletion)). A write result holds up to eight changes (empty
+[F2.5](f2-merkle-trie.md#f25-implement-two-stage-deletion-tombstone-and-full-purge)). A write result holds up to eight changes (empty
 sealed content deletes), the new counter, the wallet tag and the publication signature. The host
 checks it was made on its current head, applies it, and verifies the publication signature over its
 head and the computed root, catching any root disagreement before storing. It then appends one
@@ -80,4 +80,4 @@ rebuilt root, and the device must accept or refuse each proof as expected, inclu
 
 - [Entry privacy](../ward_leaf_encryption.md)
 - [From approval to adoption](../ward_transitions.md#from-approval-to-adoption)
-- [Recovery and availability](../gaps.md#recovery-and-availability)
+- [Recovery and availability](../gaps.md#3-recovery-availability-and-stranded-devices)
