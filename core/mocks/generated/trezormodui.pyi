@@ -129,6 +129,7 @@ def encode_chunk_request(
     field: int,
     offset: int,
     length: int,
+    forward: bool,
 ) -> bytes:
     """Serialize a request for one chunk of a streamed field: its flat
     index, the offset and the length."""

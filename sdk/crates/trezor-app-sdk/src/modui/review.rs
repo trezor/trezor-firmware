@@ -436,13 +436,19 @@ mod tests {
     }
 
     use crate::modui::TextSource;
+    use crate::traits::ui::{Direction, UiChunk};
 
     /// A source with nothing to say; the tests only build requests.
     struct Silent;
 
     impl TextSource for Silent {
-        fn read(&self, _offset: u32, _buf: &mut [u8]) -> Result<()> {
-            Ok(())
+        fn read<'a>(
+            &self,
+            _offset: usize,
+            _max_bytes: usize,
+            _direction: Direction,
+        ) -> Result<UiChunk<'a>> {
+            panic!("Silent source should not be read")
         }
     }
 

@@ -16,7 +16,6 @@
 
 use num_enum::TryFromPrimitive;
 use rkyv::{Archive, Deserialize, Serialize};
-use stabby::slice::SliceMut;
 use ufmt::derive::uDebug;
 
 use crate::structs::{OptStrSlice, Slice, StrSlice};
@@ -31,7 +30,12 @@ use crate::traits::util::FastResult;
 pub trait Source {
     /// Fills all of `buf` with the UTF-8 bytes starting at `offset`; an `Err`
     /// when the app's source failed.
-    extern "C" fn read<'a>(&self, offset: u32, buf: SliceMut<'a, u8>) -> FastResult<(), ()>;
+    extern "C" fn read<'a>(
+        &'a self,
+        offset: usize,
+        max_bytes: usize,
+        direction: Direction,
+    ) -> FastResult<UiChunk<'a>, ()>;
 }
 
 /// A borrowed [`Source`], as a request carries it.
@@ -51,8 +55,8 @@ impl<'a> SourceRef<'a> {
 
     /// Fills `buf` with the bytes at `offset`; `false` when the app's source
     /// failed.
-    pub fn read(&self, offset: u32, buf: &mut [u8]) -> bool {
-        self.inner.read(offset, buf.into()).into_result().is_ok()
+    pub fn inner(&self) -> stabby::dynptr!(&'a dyn Source) {
+        self.inner
     }
 }
 
@@ -148,6 +152,14 @@ pub const UI_MSG_CHUNK: u16 = 1;
 /// The id of the app's answer when its source could not produce a chunk.
 pub const UI_MSG_CHUNK_FAILED: u16 = 2;
 
+#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize, Deserialize)]
+#[stabby::stabby]
+#[repr(u8)]
+pub enum Direction {
+    Forward = 0,
+    Backward = 1,
+}
+
 /// One chunk of a `TextSource` field, as core asks the app for it.
 ///
 /// `field` is the field's flat index: the request's own facts first, then each
@@ -157,9 +169,32 @@ pub struct UiChunkRequest {
     /// The field's flat index.
     pub field: u16,
     /// Where the chunk starts.
-    pub offset: u32,
+    pub offset: usize,
     /// How many bytes to read.
-    pub len: u32,
+    pub max_bytes: usize,
+    /// Which direction to read from `offset`.
+    pub direction: Direction,
+}
+
+#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize, Deserialize)]
+#[stabby::stabby]
+pub struct UiChunk<'a> {
+    /// The chunk's start offset, in bytes.
+    pub start: usize,
+    /// The chunk's end offset, in bytes.
+    pub end: usize,
+    /// The chunk as a well-formed UTF-8 sequence.
+    pub text: StrSlice<'a>,
+}
+
+impl<'a> UiChunk<'a> {
+    pub fn new(start: usize, end: usize, text: &'a str) -> Self {
+        Self {
+            start,
+            end,
+            text: text.into(),
+        }
+    }
 }
 
 /// More the person can open from a review's menu: the entry's label, and the

@@ -25,11 +25,10 @@ use std::{format, fs, vec};
 
 use stabby::IStable;
 use stabby::abi::report::{TyTy, TypeReport};
-use stabby::slice::SliceMut;
 
 use super::{
-    Answer, DoneRequest, ProgressV1, ReviewRequest, Source, SourceRef, TrezorUiEnumV1,
-    TrezorUiResultV1, UiV1, UiV1Vtable, VerifyRequest, WireField,
+    Answer, Direction, DoneRequest, ProgressV1, ReviewRequest, Source, SourceRef, TrezorUiEnumV1,
+    TrezorUiResultV1, UiChunk, UiV1, UiV1Vtable, VerifyRequest, WireField,
 };
 use crate::Result;
 use crate::modui::TextSource;
@@ -132,7 +131,12 @@ impl UiV1 for Pinned {
 }
 
 impl Source for Pinned {
-    extern "C" fn read<'a>(&self, _offset: u32, _buf: SliceMut<'a, u8>) -> FastResult<(), ()> {
+    extern "C" fn read<'a>(
+        &'a self,
+        _offset: usize,
+        _max_bytes: usize,
+        _direction: Direction,
+    ) -> FastResult<UiChunk<'a>, ()> {
         unreachable!()
     }
 }
@@ -141,8 +145,13 @@ impl Source for Pinned {
 struct Unread;
 
 impl TextSource for Unread {
-    fn read(&self, _offset: u32, _buf: &mut [u8]) -> Result<()> {
-        Ok(())
+    fn read<'a>(
+        &self,
+        _offset: usize,
+        _max_bytes: usize,
+        _direction: Direction,
+    ) -> Result<UiChunk<'a>> {
+        unreachable!()
     }
 }
 

@@ -114,7 +114,7 @@ def _fields(session: Session, fields: list, first: int) -> "list[Field]":
 
 def _pull(
     session: Session, field: int
-) -> "Callable[[int, int], Awaitable[tuple[str, int]]]":
+) -> "Callable[[int, int, bool], Awaitable[tuple[str, int]]]":
     """How the driver reads the text of the app's `text_source` field at `field`.
 
     Core asks for at most `length` bytes at `offset`, and the app answers with
@@ -124,11 +124,11 @@ def _pull(
     the answer doubles as the wait for core's next request or its decision.
     """
 
-    async def pull(offset: int, length: int) -> tuple[str, int]:
+    async def pull(offset: int, length: int, forward: bool) -> tuple[str, int]:
         session.send(
             SERVICE_UI,
             MSG_CHUNK,
-            encode_chunk_request(field=field, offset=offset, length=length),
+            encode_chunk_request(field=field, offset=offset, length=length, forward=forward),
         )
         msg = await loop.wait(io.IPC2_EVENT | io.POLL_READ, timeout_ms=IPC_TIMEOUT_MS)
         # Only the chunk can come here. `run._serve` is parked in `handle` until
@@ -142,14 +142,19 @@ def _pull(
         if msg.message_id != MSG_CHUNK:
             session.die("Unexpected message while pulling text")
         received = len(msg.data)
-        if not 0 < received <= length:
-            session.die("Wrong chunk size while pulling text")
+        if received < 4:
+            session.die("Invalid chunk size while pulling text")
+        new_offset = int.from_bytes(msg.data[:4], "little")
         try:
-            text = msg.data.decode()
+            # TODO: this makes up to two new copies of `data`:
+            # - one is the slice operation
+            # - other might be string conversion (not sure if copies, probably yes)
+            # possible solution: decode in Rust and hand over preallocated string?
+            text = msg.data[4:].decode()
         except UnicodeError:
             session.die("Text that is not UTF-8 while pulling text")
         # The app's `ipc_call` is still waiting; core's next message - another
         # request, or the decision - is its answer.
-        return text, received
+        return text, new_offset
 
     return pull

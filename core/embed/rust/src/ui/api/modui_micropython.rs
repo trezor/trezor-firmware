@@ -14,8 +14,8 @@ use rkyv::rancor::Failure;
 use rkyv::Archived;
 use trezor_app_sdk::structs::{Slice, StrSlice};
 use trezor_app_sdk::traits::ui::{
-    Answer, ProgressV1, TrezorUiEnumV1, TrezorUiResultV1, UiChunkRequest, VerifyRequest, WireExtra,
-    WireField, MAX_STREAMED_FIELDS, PROGRESS_MSG, UI_MSG_CHUNK, UI_MSG_CHUNK_FAILED,
+    Answer, Direction, ProgressV1, TrezorUiEnumV1, TrezorUiResultV1, UiChunkRequest, VerifyRequest,
+    WireExtra, WireField, MAX_STREAMED_FIELDS, PROGRESS_MSG, UI_MSG_CHUNK, UI_MSG_CHUNK_FAILED,
     UI_MSG_DECISION,
 };
 
@@ -260,10 +260,15 @@ extern "C" fn new_encode_ui_result(n_args: usize, args: *const Obj, kwargs: *mut
 
 extern "C" fn new_encode_chunk_request(n_args: usize, args: *const Obj, kwargs: *mut Map) -> Obj {
     let block = |_args: &[Obj], kwargs: &Map| {
+        let direction = match bool::try_from(kwargs.get(Qstr::MP_QSTR_forward)?)? {
+            true => Direction::Forward,
+            false => Direction::Backward,
+        };
         let msg = UiChunkRequest {
             field: kwargs.get(Qstr::MP_QSTR_field)?.try_into()?,
             offset: kwargs.get(Qstr::MP_QSTR_offset)?.try_into()?,
-            len: kwargs.get(Qstr::MP_QSTR_length)?.try_into()?,
+            max_bytes: kwargs.get(Qstr::MP_QSTR_length)?.try_into()?,
+            direction,
         };
         crate::util::archive::to_bytes_obj(&msg)
     };
@@ -463,9 +468,15 @@ pub static mp_module_trezormodui: Module = obj_module! {
     ///     field: int,
     ///     offset: int,
     ///     length: int,
+    ///     forward: bool,
     /// ) -> bytes:
-    ///     """Serialize a request for one chunk of a streamed field: its flat
-    ///     index, the offset and the length."""
+    ///     """Serialize a request for one chunk of a streamed field:
+    ///     Request a chunk of well-formed UTF-8 at `offset` bytes, of at most `length` bytes.
+    ///
+    ///     `forward` indicates direction from `offset`:
+    ///     - `True`: request a chunk that starts no earlier than `offset` and ends no later than `offset + length`
+    ///     - `False`: request a chunk that starts no earlier than `offset - length` and ends no later than `offset`
+    ///     """
     Qstr::MP_QSTR_encode_chunk_request => obj_fn_kw!(0, new_encode_chunk_request).as_obj(),
 
     /// def deserialize_progress_message(

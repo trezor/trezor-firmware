@@ -53,7 +53,7 @@ def address(label: str, value: str) -> "Field":
 
 
 def text_source(
-    label: str, total: int, read: "Callable[[int, int], Awaitable[tuple[str, int]]]"
+    label: str, total: int, read: "Callable[[int, int, bool], Awaitable[tuple[str, int]]]"
 ) -> "Field":
     """Long text read while the person pages: `read(offset, length)` returns
     whole characters from at most `length` bytes at `offset`, and how many bytes

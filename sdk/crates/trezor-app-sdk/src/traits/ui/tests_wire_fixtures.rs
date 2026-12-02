@@ -20,8 +20,8 @@ use rkyv::ser::allocator::ArenaHandle;
 use rkyv::util::AlignedVec;
 
 use super::{
-    Answer, DoneRequest, ProgressV1, ReviewRequest, SourceRef, TrezorUiEnumV1, TrezorUiResultV1,
-    UiChunkRequest, VerifyRequest, WireExtra, WireField,
+    Answer, Direction, DoneRequest, ProgressV1, ReviewRequest, SourceRef, TrezorUiEnumV1,
+    TrezorUiResultV1, UiChunk, UiChunkRequest, VerifyRequest, WireExtra, WireField,
 };
 use crate::Result;
 use crate::modui::TextSource;
@@ -31,8 +31,13 @@ use crate::structs::{OptStrSlice, Slice};
 struct Unread;
 
 impl TextSource for Unread {
-    fn read(&self, _offset: u32, _buf: &mut [u8]) -> Result<()> {
-        Ok(())
+    fn read<'a>(
+        &self,
+        _offset: usize,
+        _max_bytes: usize,
+        _direction: Direction,
+    ) -> Result<UiChunk<'a>> {
+        unreachable!()
     }
 }
 
@@ -158,7 +163,8 @@ fn print_decoder_fixtures() {
         &UiChunkRequest {
             field: 3,
             offset: 767,
-            len: 768,
+            max_bytes: 768,
+            direction: Direction::Forward,
         },
     );
 }

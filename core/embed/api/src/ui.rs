@@ -22,8 +22,7 @@ use rkyv::bytecheck::CheckBytes;
 use rkyv::rancor::Failure;
 use rkyv::{Archive, Deserialize};
 use trezor_app_sdk::traits::ui::{
-    PROGRESS_MSG, ProgressV1, SourceRef, TrezorUiEnumV1, TrezorUiResultV1, UI_MSG_CHUNK,
-    UI_MSG_CHUNK_FAILED, UI_MSG_DECISION, UiChunkRequest, UiV1, WireField,
+    Direction, PROGRESS_MSG, ProgressV1, SourceDyn as _, SourceRef, TrezorUiEnumV1, TrezorUiResultV1, UI_MSG_CHUNK, UI_MSG_CHUNK_FAILED, UI_MSG_DECISION, UiChunkRequest, UiV1, WireField,
 };
 use trezor_app_sdk::traits::util::{ServiceResult, TIMEOUT_MAX};
 
@@ -60,82 +59,13 @@ fn text_source<'a>(request: &TrezorUiEnumV1<'a>, index: u16) -> Option<SourceRef
         })
 }
 
-/// Where a request's text source stands between Core's chunk requests: the
-/// field being read, where the next chunk must start, and the bytes of a
-/// character the last chunk cut off, which the source has already handed out.
-#[derive(Default)]
-struct Stream {
-    field: Option<u16>,
-    offset: u32,
-    leftover: [u8; 3],
-    leftover_len: usize,
-}
-
-impl Stream {
-    /// Fills `chunk` for `asked` and returns how much of it to send: up to the
-    /// last whole character. `None` when the source failed. A request that is
-    /// not the next one in order is Core's mistake, and fails the call.
-    fn next(
-        &mut self,
-        asked: UiChunkRequest,
-        source: SourceRef<'_>,
-        chunk: &mut alloc::vec::Vec<u8>,
-    ) -> Result<Option<usize>, CallError> {
-        if self.field != Some(asked.field) {
-            *self = Self {
-                field: Some(asked.field),
-                ..Self::default()
-            };
-        }
-        let len = asked.len as usize;
-        let kept = self.leftover_len;
-        if asked.offset != self.offset || len < kept {
-            return Err(call_failed("UI chunk request out of order"));
-        }
-        chunk.resize(len, 0);
-        chunk[..kept].copy_from_slice(&self.leftover[..kept]);
-        if len > kept && !source.read(asked.offset + kept as u32, &mut chunk[kept..]) {
-            return Ok(None);
-        }
-        let whole = whole_chars(chunk);
-        self.leftover_len = len - whole;
-        self.leftover[..self.leftover_len].copy_from_slice(&chunk[whole..]);
-        self.offset = asked.offset + whole as u32;
-        Ok(Some(whole))
-    }
-}
-
-/// How many of `bytes` to keep so that they do not end inside a UTF-8
-/// character: all of them, or all but the 1 to 3 bytes of a character that
-/// starts near the end and does not finish. Anything that is not UTF-8 is left
-/// whole, for Core to refuse.
-fn whole_chars(bytes: &[u8]) -> usize {
-    let len = bytes.len();
-    for back in 1..=len.min(4) {
-        let byte = bytes[len - back];
-        // A continuation byte is `10xx_xxxx`; any other byte starts a character.
-        if byte & 0xC0 == 0x80 {
-            continue;
-        }
-        let width = match byte {
-            0x00..=0x7F => 1,
-            0xF0.. => 4,
-            0xE0.. => 3,
-            _ => 2,
-        };
-        return if back < width { len - back } else { len };
-    }
-    len
-}
-
 /// Serializes `request`, sends it to Core's UI service and waits for the
 /// request's final answer, answering Core's chunk requests on the way.
 fn ui_request(request: TrezorUiEnumV1) -> Result<TrezorUiResultV1, CallError> {
     let bytes = to_bytes(&request).map_err(|_| call_failed("failed to serialize UI request"))?;
     let ui = CoreIpcService::Ui.into();
     let (mut id, mut data) = ipc_call(ui, UI_MSG_DECISION, &bytes, TIMEOUT_MAX)?;
-    let mut chunk = alloc::vec::Vec::new();
-    let mut stream = Stream::default();
+    let mut chunk_buffer = alloc::vec::Vec::new();
     loop {
         match id {
             UI_MSG_DECISION => return decode(&data, "failed to decode UI response"),
@@ -148,9 +78,27 @@ fn ui_request(request: TrezorUiEnumV1) -> Result<TrezorUiResultV1, CallError> {
                 // A source that cannot produce the range answers with the
                 // chunk-failed id; core stops the layout, and its next message
                 // is the cancel.
-                let (reply, payload): (u16, &[u8]) = match stream.next(asked, source, &mut chunk)? {
-                    Some(whole) => (UI_MSG_CHUNK, &chunk[..whole]),
-                    None => (UI_MSG_CHUNK_FAILED, &[]),
+                let (reply, payload): (u16, &[u8]) = match source
+                    .inner()
+                    .read(asked.offset, asked.max_bytes, asked.direction)
+                    .into_result()
+                {
+                    Ok(chunk) => {
+                        let text = chunk.text.as_str();
+                        chunk_buffer.truncate(0);
+                        chunk_buffer.reserve(4 + text.len());
+                        let new_offset = match asked.direction {
+                            Direction::Forward => chunk.end,
+                            Direction::Backward => chunk.start,
+                        };
+                        let new_offset_bytes = u32::try_from(new_offset)
+                            .map_err(|_| call_failed("UI chunk offset out of range"))?
+                            .to_le_bytes();
+                        chunk_buffer.extend_from_slice(&new_offset_bytes);
+                        chunk_buffer.extend_from_slice(text.as_bytes());
+                        (UI_MSG_CHUNK, &chunk_buffer)
+                    }
+                    Err(_) => (UI_MSG_CHUNK_FAILED, &[]),
                 };
                 (id, data) = ipc_call(ui, reply, payload, TIMEOUT_MAX)?;
             }

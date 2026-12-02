@@ -4,11 +4,9 @@
 //! value, and core decides the styling, the grouping and the paging of that kind
 //! on every model. Nothing here holds behaviour.
 
-use stabby::slice::SliceMut;
-
 use crate::modui::call::set_source_error;
 use crate::structs::Slice;
-use crate::traits::ui::{MAX_STREAMED_FIELDS, Source, SourceRef, WireField};
+use crate::traits::ui::{Direction, MAX_STREAMED_FIELDS, Source, SourceRef, UiChunk, WireField};
 use crate::traits::util::FastResult;
 use crate::{Error, Result};
 
@@ -63,23 +61,48 @@ pub struct Field<'a> {
 /// state keeps it in a `Cell` or `RefCell` of its own.
 pub trait TextSource {
     /// Fills all of `buf` with the UTF-8 bytes starting at `offset`.
-    fn read(&self, offset: u32, buf: &mut [u8]) -> Result<()>;
-}
-
-impl<T: TextSource + ?Sized> TextSource for &T {
-    fn read(&self, offset: u32, buf: &mut [u8]) -> Result<()> {
-        (**self).read(offset, buf)
-    }
+    fn read<'a>(
+        &self,
+        offset: usize,
+        max_bytes: usize,
+        direction: Direction,
+    ) -> Result<UiChunk<'a>>;
 }
 
 // What core calls: every app source, in the ABI-stable form. The error itself
 // stays in the app, kept for the answer of the call that is running.
 impl<T: TextSource> Source for T {
-    extern "C" fn read<'a>(&self, offset: u32, mut buf: SliceMut<'a, u8>) -> FastResult<(), ()> {
-        TextSource::read(self, offset, &mut buf)
+    extern "C" fn read<'a>(
+        &'a self,
+        offset: usize,
+        max_bytes: usize,
+        direction: Direction,
+    ) -> FastResult<UiChunk<'a>, ()> {
+        TextSource::read(self, offset, max_bytes, direction)
             .map_err(set_source_error)
             .into()
     }
+}
+
+pub fn chunk_from_str(
+    text: &str,
+    offset: usize,
+    max_bytes: usize,
+    direction: Direction,
+) -> Option<UiChunk<'_>> {
+    let (start, end) = match direction {
+        Direction::Forward => (offset, offset + max_bytes),
+        Direction::Backward => (offset - max_bytes, offset),
+    };
+    let start = text.ceil_char_boundary(start);
+    let end = text.floor_char_boundary(end);
+    if start >= end {
+        return None;
+    }
+
+    // indices are now at char boundaries and the chunk is non-empty
+    let chunk = &text[start..end];
+    Some(UiChunk::new(start, end, chunk))
 }
 
 impl<'a> Field<'a> {
@@ -285,16 +308,20 @@ pub(crate) fn check_fields(fields: &[WireField<'_>]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::traits::ui::SourceDyn as _;
 
     /// The text a source hands out, range by range.
     struct Text(&'static str);
 
     impl TextSource for Text {
-        fn read(&self, offset: u32, buf: &mut [u8]) -> Result<()> {
-            let start = offset as usize;
-            let bytes = self.0.as_bytes().get(start..start + buf.len());
-            buf.copy_from_slice(bytes.ok_or(Error::DataError("out of text"))?);
-            Ok(())
+        fn read<'a>(
+            &self,
+            offset: usize,
+            max_bytes: usize,
+            direction: Direction,
+        ) -> Result<UiChunk<'a>> {
+            chunk_from_str(self.0, offset as usize, max_bytes as usize, direction)
+                .ok_or(Error::DataError("invalid chunk"))
         }
     }
 
@@ -306,10 +333,24 @@ mod tests {
             panic!("not a text source");
         };
         assert_eq!(len, 5);
-        let mut buf = [0u8; 3];
-        assert!(source.read(1, &mut buf));
-        assert_eq!(&buf, b"ell");
-        assert!(!source.read(4, &mut buf));
+        let source_ref = source.inner();
+        let chunk = source_ref
+            .read(1, 3, Direction::Forward)
+            .into_result()
+            .unwrap();
+        assert!(chunk == UiChunk::new(1, 4, "ell"));
+        let chunk = source_ref
+            .read(1, 3, Direction::Backward)
+            .into_result()
+            .unwrap();
+        assert!(chunk == UiChunk::new(0, 1, "h"));
+        let chunk = source_ref
+            .read(1, 100, Direction::Forward)
+            .into_result()
+            .unwrap();
+        assert!(chunk == UiChunk::new(1, 5, "ello"));
+        let chunk = source_ref.read(6, 6, Direction::Backward).into_result();
+        assert!(chunk.is_err());
     }
 
     #[test]

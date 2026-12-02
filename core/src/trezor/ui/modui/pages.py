@@ -43,14 +43,14 @@ _DONE_TIMEOUT_MS = const(3200)
 class Source:
     """The text of a `text_source` field, read while the person pages.
 
-    `read(offset, length)` returns whole characters from at most `length` bytes
-    at `offset`, and how many bytes they took. The pager reads in order, from
-    the start, each range once, so a source may hash what it hands out: the
-    text on the screen is then the text that gets signed.
+    `read(offset, length, direction)` returns whole characters from at most
+    `length` bytes at `offset`, and how many bytes they took. The pager reads in
+    order, from the start, each range once, so a source may hash what it hands
+    out: the text on the screen is then the text that gets signed.
     """
 
     def __init__(
-        self, total: int, read: "Callable[[int, int], Awaitable[tuple[str, int]]]"
+        self, total: int, read: "Callable[[int, int, bool], Awaitable[tuple[str, int]]]"
     ) -> None:
         self.total = total
         self.read = read
@@ -108,10 +108,12 @@ class Pager:
             return [(kind, label, value)], self.index >= len(self.fields)
         assert isinstance(value, Source)
         length = min(trezormodui.TEXT_CHUNK_BYTES, value.total - self.offset)
-        text, used = await value.read(self.offset, length) if length else ("", 0)
-        if length and not 0 < used <= length:
-            raise ValueError  # a read must make progress, within the length
-        self.offset += used
+        text, new_offset = (
+            await value.read(self.offset, length, True) if length else ("", self.offset)
+        )
+        if length and not 0 <= new_offset <= length:
+            raise ValueError  # new offset must land inside the source
+        self.offset = new_offset
         end = self.offset >= value.total
         if end:
             self.index += 1
