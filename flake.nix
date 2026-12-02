@@ -71,10 +71,10 @@
           src = pkgs.fetchFromGitHub {
             owner = "STMicroelectronics";
             repo = "OpenOCD";
-            rev = "openocd-cubeide-v1.13.0";
-            sha256 = "a811402e19f0bfe496f6eecdc05ecea57f79a323879a810efaaff101cb0f420f";
+            rev = "openocd-cubeide-v2.2.0";
+            sha256 = "sha256-HjyxTGg/4ALevoWbQ7tLc3KWHg2dIP1NSgv5QT0Z/qw=";
           };
-          version = "stm-cubeide-v1.13.0";
+          version = "stm-cubeide-v2.2.0";
           nativeBuildInputs = oldAttrs.nativeBuildInputs ++ [ pkgs.autoreconfHook ];
         });
         moneroTestsPatched = pkgs.runCommandCC "monero_trezor_tests" { } ''
