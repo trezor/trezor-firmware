@@ -49,7 +49,18 @@ with `build/core-T3T1-1a2b3c4d` or `build/core-T3T1`.
 
 You can speed up the build process by adding options to the script:
 
-* `--models=A,B,C` to only build for specific model(s) which are not Trezor One.
+* `--models A,B,C` to only build for specific model(s), including Trezor One.
+
+Run `bash build-docker.sh --help` for all options supported by the version you checked out.
+The above applies to `core/v2.8.9` and `legacy/v1.13.1` and later. In older versions:
+
+* `core/v2.6.2` – `core/v2.8.8` and `legacy/v1.13.0`: `--models` selects only the models that
+  are not Trezor One; use `--skip-legacy` or `--skip-core` to skip Trezor One or the other models.
+  Up to `core/v2.8.7`, Trezor Model T is `T` and Trezor Safe 3 is `R`.
+* `core/v2.6.0` and earlier, `legacy/v1.12.x` and earlier: `--models` is not supported; use
+  `--skip-core` to build only Trezor One.
+* before `core/v2.6.0` and `legacy/v1.12.1`: `--help` is not supported either; read the script
+  for the available options.
 
 The following models are supported:
 
