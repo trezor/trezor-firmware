@@ -121,10 +121,27 @@ the durable head (for an unallocated wallet slot at counter `0`, initialize the 
 
 ## F2.5 Implement two-stage deletion (tombstone and full purge)
 
-Prove the leaf, then remove it: an empty proof yields the empty constant (never "no root");
-otherwise the lowest sibling replaces the collapsed parent unchanged and the rest folds up.
-Deleting an absent entry is a no-op with no authorization. Deletion needs a live session. Pointers
-and targets are deleted independently. Earlier roots still contain the entry.
+Support conflict-safe logical deletion alongside explicit trie-node removal so intervening edits
+remain visible to `C_leaf` conflict checks (`F8.2`) until intentionally purged:
+
+1. **Stage 1 — Tombstone delete (logical delete, offline-queueable):**
+   - Replaces an active entry with a sealed `leaf_content` carrying `entry_type = "tombstone"`,
+     `C_leaf: u32be`, and empty `value` ([leaf](../ward_leaf_encryption.md#canonical-binary-encodings--tombstones)) via standard `F2.4`
+     leaf update.
+   - Queueable offline in `F6`/`F8.1` (`queued_tombstone`) and packable into `F8.2` batches
+     alongside value edits. If proven already absent (`F2.3`) or already `"tombstone"` at flush
+     time, settles locally as a no-op without emitting a transition.
+2. **Stage 2 — Full delete (trie node purge, tombstone-gated):**
+   - Requires a live fresh write session (`SYNCED_FRESH`), explicit on-device user confirmation, and
+     a verified `F2.2` membership proof opening an existing **`"tombstone"` leaf** (refusing direct
+     full purge of a non-tombstone active entry; proven-absent targets are a no-op emitting no
+     authorization).
+   - **Root derivation:** If `proof` has zero elements, the successor root is the empty-tree
+     constant `SHA-256(0x02)` (never `no_root`); otherwise, collapse `proof[0]`'s parent branch by
+     promoting `proof[0].sibling_hash` unchanged and folding `proof[1..k-1]` upward.
+   - *Residual caveat:* Once a tombstone is physically purged, `C_leaf` history for that key is
+     removed from the current root; historical roots in Evolu still contain prior states. Pointer
+     entries and target entries are tombstoned and purged independently.
 
 ## F2.6 Restore verified leaves into the offline queue
 

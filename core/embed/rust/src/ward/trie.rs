@@ -52,3 +52,13 @@ pub fn set(
     }
     Ok(*root.digest())
 }
+
+pub fn remove(root: &Digest, key: &Key, proof: &[u8]) -> Result<Digest, Error> {
+    let proof = Proof::parse(proof)?;
+    let mut root = Root::<Sha256>::trusted(*root);
+    match root.entry(key, &proof)? {
+        Entry::Occupied(entry) => entry.remove(),
+        Entry::Vacant(_) => return Err(Error::ValueMismatch),
+    }
+    Ok(*root.digest())
+}
