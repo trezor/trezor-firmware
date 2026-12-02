@@ -47,6 +47,7 @@ class BootCommand(IntEnum):
     SHOW_RSOD = 0x7CD945A0
     WIPE = 0xD965CE36
     REBOOT = 0xA5C3D4E2
+    # wider than 32 bits by mistake, kept; see BOOT_COMMAND_POWER_OFF in bootargs.h
     POWER_OFF = 0x24EEE8828
 
 
