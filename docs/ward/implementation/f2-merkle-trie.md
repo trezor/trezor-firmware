@@ -46,16 +46,29 @@ Implement domain-separated `SHA-256` hashing for a path-compressed binary crit-b
 
 ## F2.2 Implement membership proof verification
 
-The proof is a leaf-to-root list of (one-byte split bit, 32-byte sibling). Check the sealed part's
-scheme and length; check that split bits strictly increase from the root down and stay below 256
-(capping the proof at 256 elements); hash the leaf from the device's own `entry_key`; fold by the
-key's bit at each split; compare with the trusted root; only then decrypt.
+Verify inclusion of an encrypted entry against a trusted root before opening its payload
+([lookup](../ward_leaf_encryption.md#lookup-filtered-listing-and-post-revert-provenance)).
 
-Reads prove against the stored head or a session-only
-[caught-up](../ward_manager.md#catching-up-a-second-trezor) position; writes against the stored
-head; a pointer's target against the same root ([lookup](../ward_leaf_encryption.md#lookup)). A
-missing root at a non-zero counter means "cannot verify". A failure keeps no state and also covers
-a host with missing data ([data loss in Evolu](../ward-trie.md#recovery-after-data-loss-in-evolu)).
+- **Proof layout & validation:** A proof is a leaf-to-root array of
+  `(split_bit: u8, sibling_hash: [u8; 32])` elements ($0..256$ elements). Before decrypting:
+  1. Validate `sealed_content` framing (`0x01` scheme byte, 12 B nonce, 16 B tag) and byte bounds.
+  2. Verify `split_bit` values **strictly decrease** along the leaf-to-root array
+     ($\text{proof}[0].\text{split\_bit} > \text{proof}[1].\text{split\_bit} > \dots > \text{proof}[k-1].\text{split\_bit}$,
+     each in $0..255$, inherently capping length at 256 elements).
+  3. Derive `entry_key` internally on the device, compute the leaf hash (`F2.1`), fold upward
+     placing the running hash on `left` (`0`) or `right` (`1`) according to `entry_key[split_bit]`,
+     and compare against the trusted root in constant time. Decrypt only upon an exact match.
+- **Tombstone semantics:** A verified leaf whose decrypted `entry_type` is `"tombstone"` (`F2.5`,
+  [leaf](../ward_leaf_encryption.md#canonical-binary-encodings--tombstones)) represents a logically deleted entry while preserving its
+  `C_leaf: u32be` write counter for conflict detection (`F8.2`); lookups report
+  `"not found (deleted)"`.
+- **Verification context:** Reads verify against the durable head or a session-only
+  [caught-up](../ward_manager.md#catching-up-a-second-trezor) head; writes verify strictly against
+  the durable head. Single-hop, same-application pointer entries resolve their target against the
+  **identical** root.
+- **Failure semantics:** An unrecoverable/faulted root (`no_root`, e.g., torn flash at any counter)
+  returns `"cannot verify"`. Any proof failure retains zero state and uniformly covers host omission
+  or [data loss in Evolu](../ward-trie.md#recovery-after-data-loss-in-evolu).
 
 ## F2.3 Implement non-membership proof verification
 
