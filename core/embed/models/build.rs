@@ -120,7 +120,7 @@ fn main() -> Result<()> {
                     "-mfpu=fpv4-sp-d16",
                     "-mtune=cortex-m4",
                 ]);
-            } else if cfg!(feature = "mcu_stm32u5") {
+            } else if cfg!(feature = "mcu_stm32u5") || cfg!(feature = "mcu_stm32h5") {
                 lib.add_flags([
                     "-mthumb",
                     "-mcpu=cortex-m33",
