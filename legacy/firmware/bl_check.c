@@ -103,6 +103,12 @@ static int known_bootloader(int r, const uint8_t *hash) {
              "\x50\x9c\x39\x32\x26\xf0\x07\x4b\x8c\xf6\xad\xed\xb3\xcd\x4d\x55",
              32))
     return 1;  // 1.12.1 shipped with fw 1.12.1
+  if (0 ==
+      memcmp(hash,
+             "\x44\xd0\x88\xbf\x63\x44\x98\xa5\xdd\x66\x3a\x11\x8c\x40\x6d\xc1"
+             "\xe9\x60\xcb\xde\xdc\xf5\x3d\xde\x90\xeb\x25\xb5\x67\x00\xe2\x5c",
+             32))
+    return 1;  // 1.12.2 shipped with fw 1.15.0
   // END AUTO-GENERATED QA BOOTLOADER ENTRIES (bl_check_qa.txt)
   return 0;
 }
