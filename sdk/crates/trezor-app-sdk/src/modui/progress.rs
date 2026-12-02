@@ -92,13 +92,17 @@ impl<'a> Progress<'a> {
 
     /// Counts `units` more of the work as done.
     pub fn step(&mut self, units: u32) -> Result<()> {
-        self.done = self.done.saturating_add(units);
-        self.show()
+        self.set(self.done.saturating_add(units))
     }
 
     /// Sets how much of the work is done.
     pub fn set(&mut self, done: u32) -> Result<()> {
-        self.done = done;
+        // With no total, `done` only moves the motion along: nothing to cap.
+        self.done = if self.total == 0 {
+            done
+        } else {
+            done.min(self.total)
+        };
         self.show()
     }
 
