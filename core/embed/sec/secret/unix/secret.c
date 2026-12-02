@@ -173,7 +173,8 @@ void secret_prepare_fw(secbool allow_run_with_secret,
                        secbool allow_provisioning_access) {
   (void)allow_provisioning_access;
 #ifdef LOCKABLE_BOOTLOADER
-  if (sectrue != allow_run_with_secret && sectrue != bootloader_locked) {
+  // as on hardware: untrusted firmware, locked bootloader
+  if (sectrue != allow_run_with_secret && secfalse != bootloader_locked) {
     // This function does not return
     show_install_restricted_screen();
   }
