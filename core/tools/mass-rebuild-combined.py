@@ -145,7 +145,9 @@ class EnvInfo:
         self.env_setup = ["ln -s ci/pyright ."]
 
         # Poetry or uv?
-        if (repo_dir / "uv.lock").is_file():
+        if (repo_dir / "flake.lock").is_file():
+            self.env_fmt = "nix develop --command uv run {}"
+        elif (repo_dir / "uv.lock").is_file():
             self.env_fmt = 'nix-shell --pure --run "uv run {}"'
         elif (repo_dir / "poetry.lock").is_file():
             self.env_setup.append('nix-shell --pure --run "poetry install"')
