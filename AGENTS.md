@@ -205,7 +205,11 @@ against them. They are listed by how often they matter.
   - XPUBs of subtrees that derive symmetric keys or other secrets which look quantum-safe (BIP-85, and
     SLIP-15 and SLIP-16, which both derive their keys by SLIP-11). An attacker who harvests the XPUB now and
     breaks it with a quantum computer later obtains the private keys of the subtree and with them those secrets.
-    See `_XPUB_EXPORT_DENIED_PURPOSES` and `validate_xpub_export()` in `core/src/apps/common/paths.py`.
+  - XPUBs at depth 0 or 1 (e.g. `m` or `m/84'`). A shallow XPUB covers a large subtree, which may contain
+    such secrets; the root covers all of them. Purposes whose depth-1 nodes are used by third-party wallets
+    are exempt.
+  - The XPUB rules are implemented by `is_xpub_export_restricted()` and `validate_xpub_export()` in
+    `core/src/apps/common/paths.py`, which list the denied and exempt purposes.
   - SLIP-25 accounts, which the user may want to hide even from a host that is allowed to see the other
     accounts. The user has to unlock them first.
 - **Seed confidentiality**: the seed and derived keys cannot be extracted from the device, except through the
