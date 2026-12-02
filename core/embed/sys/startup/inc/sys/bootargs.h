@@ -25,7 +25,11 @@
 #include <trezor_types.h>
 
 // Defines boot command processed in bootloader on next reboot
-typedef enum {
+//
+// The type is 64 bits wide: firmware and bootloader exchange the command
+// through the .boot_command RAM slot and come from different builds, so
+// the width is part of their contract.
+typedef enum : uint64_t {
   // Default boot sequence
   BOOT_COMMAND_NONE = 0x00000000,
   // Stop and wait for further instructions
@@ -40,7 +44,12 @@ typedef enum {
   BOOT_COMMAND_WIPE = 0xD965CE36,
   // Reboot the device as if it was powered on
   BOOT_COMMAND_REBOOT = 0xA5C3D4E2,
-  // Power of the device
+  // Power off the device
+  //
+  // The value is wider than 32 bits by mistake. It is kept for simplicity:
+  // bootloaders released with it compare all 64 bits, so a 32-bit value
+  // written by newer firmware would not match and the device would boot
+  // instead of powering off. Changing it needs a compatibility path.
   BOOT_COMMAND_POWER_OFF = 0x24EEE8828,
 } boot_command_t;
 
