@@ -94,18 +94,30 @@ data**.
 
 ## F2.4 Implement insert and update root calculation
 
-Starting from the F2.2/F2.3 read against the stored head:
+Derive successor roots deterministically on the device from a verified `F2.2`/`F2.3` read against
+the durable head (for an unallocated wallet slot at counter `0`, initialize the base root to
+`SHA-256(0x02)` per `F7.1`):
 
-- **Update:** fold the new leaf along the same proof.
-- **Insert:** derive the splice bit (first differing bit of new and witness key), fold the witness
-  elements below it into one subtree, join it with the new leaf there, fold the rest.
-- **First insert:** the leaf hash, only if the trusted root is the empty constant.
-
-`C_leaf` is the counter of the writing transition. The device authorizes (M, old root) to
-(N, new root) without moving its head; adoption comes on a later sync
-([from approval to adoption](../ward_transitions.md#from-approval-to-adoption)). In a batch each
-entry proves against the previous edit's root. A failed proof aborts before the screen; a lost race
-uses the [retry token](../ward_transitions.md#competing-writers).
+- **First insert (trusted root == `SHA-256(0x02)`):** Successor root is
+  `Leaf(new_key, new_digest)`.
+- **Update (membership proven via `F2.2`, including overwriting an active value or a tombstone):**
+  Fold `Leaf(new_key, new_digest)` upward along the identical `proof` path.
+- **Insert into non-empty trie (absence proven via `F2.3` witness):**
+  1. Compute `splice_bit = first_diff_bit(new_key, witness_key)` ($0..255$).
+  2. Fold all lower witness proof elements with $\text{split\_bit} > \text{splice\_bit}$ (deeper
+     toward the witness leaf) into a single witness subtree hash.
+  3. Join `Leaf(new_key, new_digest)` and that witness subtree into a new branch at `splice_bit`,
+     ordered by `new_key[splice_bit]`.
+  4. Fold all remaining upper witness proof elements ($\text{split\_bit} < \text{splice\_bit}$)
+     upward to obtain the successor root.
+- **Transition lifecycle:** All edits (including queued tombstone deletes) enter the unified
+  offline queue ([F6](f6-offline-queue.md), [F8.1](f8-rollback-batching.md)) and are sealed with
+  write counter `C_leaf: u32be` during flush (`F8.2`). Authorize `(M, old_root) -> (N, new_root)`
+  without advancing the durable head; adoption occurs only on a subsequent verified sync
+  ([from approval to adoption](../ward_transitions.md#from-approval-to-adoption)). In batched
+  writes, each entry proves against and transforms the preceding entry's derived root. Abort before
+  rendering any screen on proof failure; handle lost publication races uniformly by reclaiming
+  superseded claims and re-offering queued edits against the newly adopted head (`F8.3`).
 
 ## F2.5 Implement two-stage deletion (tombstone and full purge)
 
