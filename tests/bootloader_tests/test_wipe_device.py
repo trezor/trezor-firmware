@@ -23,7 +23,7 @@ from trezorlib._internal.bootargs import BootCommand
 from trezorlib._internal.bootloader_emulator import BootloaderStartup, ExitKind
 from trezorlib.debuglink import LayoutType
 
-from .common import confirm, wait_for_screen
+from .common import CALL_TIMEOUT, confirm, wait_for_screen
 
 if t.TYPE_CHECKING:
     from .conftest import BootloaderRunner
@@ -39,9 +39,9 @@ def test_host_wipe_empty_device(bootloader: "BootloaderRunner") -> None:
     # the welcome screen listens on the wire port; the reply comes after the
     # confirmation on screen
     with ctx.debug.wait_for_layout_change():
-        reply = ctx.wire.call_in_background(messages.WipeDevice(), timeout=60)
+        reply = ctx.wire.call_in_background(messages.WipeDevice(), timeout=CALL_TIMEOUT)
     confirm(ctx)
-    assert isinstance(reply.result(timeout=60), messages.Success)
+    assert isinstance(reply.result(timeout=CALL_TIMEOUT), messages.Success)
 
     # Success goes out just before the success screen is drawn
     done = wait_for_screen(ctx, lambda s: "trezor reset" in s.text_content().lower())
