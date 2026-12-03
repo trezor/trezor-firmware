@@ -7,7 +7,6 @@
 use stabby::slice::SliceMut;
 
 use crate::modui::call::set_source_error;
-use crate::structs::Slice;
 use crate::traits::ui::{MAX_STREAMED_FIELDS, Source, SourceRef, WireField};
 use crate::traits::util::FastResult;
 use crate::{Error, Result};
@@ -37,11 +36,16 @@ use crate::{Error, Result};
 ///     Field::text("Resource", "Energy"),
 /// ];
 /// ```
-#[derive(Copy, Clone)]
-#[repr(transparent)]
-pub struct Field<'a> {
-    wire: WireField<'a>,
-}
+///
+/// It is the request's own [`WireField`]: its variants cannot be built outside
+/// the SDK, so these constructors are the only way to make one.
+///
+/// ```compile_fail
+/// use trezor_app_sdk::traits::ui::WireField;
+///
+/// let note = WireField::Note { text: "built by hand".into() };
+/// ```
+pub type Field<'a> = WireField<'a>;
 
 /// Where a [`text_source`](Field::text_source) field's text comes from, read
 /// by core while the person pages.
@@ -96,10 +100,10 @@ impl<'a> Field<'a> {
     /// let resource = Field::text("Resource", "Energy");
     /// ```
     pub fn text(label: &'a str, value: &'a str) -> Self {
-        Self::from(WireField::Text {
+        WireField::Text {
             label: label.into(),
             value: value.into(),
-        })
+        }
     }
 
     /// A sum, and the ticker of what it counts: `"1.5"` and `"TRX"`.
@@ -116,11 +120,11 @@ impl<'a> Field<'a> {
     /// let amount = Field::amount("Amount", "1.5", "TRX");
     /// ```
     pub fn amount(label: &'a str, value: &'a str, ticker: &'a str) -> Self {
-        Self::from(WireField::Amount {
+        WireField::Amount {
             label: label.into(),
             value: value.into(),
             ticker: ticker.into(),
-        })
+        }
     }
 
     /// Something compared character by character: an address, a key, a
@@ -137,10 +141,10 @@ impl<'a> Field<'a> {
     /// let recipient = Field::address("Recipient", "TRX...");
     /// ```
     pub fn address(label: &'a str, value: &'a str) -> Self {
-        Self::from(WireField::Address {
+        WireField::Address {
             label: label.into(),
             value: value.into(),
-        })
+        }
     }
 
     /// Long text the app does not hand over at once, such as a message to
@@ -204,11 +208,11 @@ impl<'a> Field<'a> {
     /// }
     /// ```
     pub fn text_source<S: TextSource + 'a>(label: &'a str, len: u32, source: &'a S) -> Self {
-        Self::from(WireField::TextSource {
+        WireField::TextSource {
             label: label.into(),
             len,
             source: SourceRef::new(source.into()),
-        })
+        }
     }
 
     /// A sentence with no label: a question or an explanation.
@@ -223,7 +227,7 @@ impl<'a> Field<'a> {
     /// let question = Field::note("Allow access to your balance?");
     /// ```
     pub fn note(text: &'a str) -> Self {
-        Self::from(WireField::Note { text: text.into() })
+        WireField::Note { text: text.into() }
     }
 
     /// A sentence the person should weigh before confirming, drawn as a caution
@@ -244,29 +248,8 @@ impl<'a> Field<'a> {
     /// let caution = Field::warning("This address is not yours.");
     /// ```
     pub fn warning(text: &'a str) -> Self {
-        Self::from(WireField::Warning { text: text.into() })
+        WireField::Warning { text: text.into() }
     }
-
-    fn from(wire: WireField<'a>) -> Self {
-        Self { wire }
-    }
-}
-
-/// Borrows a list of `#[repr(transparent)]` wrappers as the list they wrap.
-///
-/// # Safety
-///
-/// `W` must be `#[repr(transparent)]` over `T`, so a `&[W]` has the layout of
-/// a `&[T]` of the same length.
-pub(crate) unsafe fn unwrap_slice<W, T>(items: &[W]) -> &[T] {
-    // SAFETY: see the function's contract.
-    unsafe { core::slice::from_raw_parts(items.as_ptr().cast::<T>(), items.len()) }
-}
-
-/// A list of facts, as a request carries them: a borrow, not a copy.
-pub(crate) fn wire_fields<'a>(fields: &'a [Field<'a>]) -> Slice<'a, WireField<'a>> {
-    // SAFETY: `Field` is `#[repr(transparent)]` over `WireField`.
-    Slice::new(unsafe { unwrap_slice(fields) })
 }
 
 /// Checks one list of facts before it is sent: at most
@@ -285,6 +268,7 @@ pub(crate) fn check_fields(fields: &[WireField<'_>]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::structs::Slice;
 
     /// The text a source hands out, range by range.
     struct Text(&'static str);
@@ -302,7 +286,7 @@ mod tests {
     fn a_text_source_reads_through_the_abi() {
         let source = Text("hello");
         let field = Field::text_source("a", 5, &source);
-        let WireField::TextSource { len, source, .. } = field.wire else {
+        let WireField::TextSource { len, source, .. } = field else {
             panic!("not a text source");
         };
         assert_eq!(len, 5);
@@ -322,7 +306,7 @@ mod tests {
             let request = TrezorUiEnumV1::Review(ReviewRequest {
                 step: "s".into(),
                 title: "t".into(),
-                fields: wire_fields(&fields),
+                fields: Slice::new(&fields),
                 extras: Slice::new(&[]),
                 answer: Answer::Confirm,
             });

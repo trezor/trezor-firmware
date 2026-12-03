@@ -7,7 +7,7 @@
 
 use crate::modui::Field;
 use crate::modui::call::{Decision, call, confirmed};
-use crate::modui::field::{check_fields, unwrap_slice, wire_fields};
+use crate::modui::field::check_fields;
 use crate::structs::Slice;
 use crate::traits::ui::{Answer, ReviewRequest, TrezorUiEnumV1, WireExtra};
 use crate::{Error, Result};
@@ -27,11 +27,16 @@ use crate::{Error, Result};
 /// let refund = refund.map(|address| Field::address("Refund address", address));
 /// let extra = Extra::new("Refund", refund.as_slice());
 /// ```
-#[derive(Copy, Clone)]
-#[repr(transparent)]
-pub struct Extra<'a> {
-    wire: WireExtra<'a>,
-}
+///
+/// It is the request's own [`WireExtra`], whose fields stay private to the SDK.
+///
+/// ```compile_fail
+/// use trezor_app_sdk::structs::Slice;
+/// use trezor_app_sdk::traits::ui::WireExtra;
+///
+/// let extra = WireExtra { label: "built by hand".into(), fields: Slice::new(&[]) };
+/// ```
+pub type Extra<'a> = WireExtra<'a>;
 
 impl<'a> Extra<'a> {
     /// The menu entry, the heading of the screen it opens, and the facts shown
@@ -50,18 +55,10 @@ impl<'a> Extra<'a> {
     /// ```
     pub fn new(label: &'a str, fields: &'a [Field<'a>]) -> Self {
         Self {
-            wire: WireExtra {
-                label: label.into(),
-                fields: wire_fields(fields),
-            },
+            label: label.into(),
+            fields: Slice::new(fields),
         }
     }
-}
-
-/// The extras as a request carries them: a borrow, not a copy.
-fn wire_extras<'a>(extras: &'a [Extra<'a>]) -> Slice<'a, WireExtra<'a>> {
-    // SAFETY: `Extra` is `#[repr(transparent)]` over `WireExtra`.
-    Slice::new(unsafe { unwrap_slice(extras) })
 }
 
 /// Refuses what core cannot draw for `answer`, before anything is sent: a
@@ -76,12 +73,12 @@ fn check_request(fields: &[Field<'_>], extras: &[Extra<'_>], answer: Answer) -> 
     }
     let offered = extras
         .iter()
-        .map(|extra| extra.wire.fields.as_slice())
+        .map(|extra| extra.fields.as_slice())
         .filter(|fields| !fields.is_empty());
     if offered.clone().count() > answer.max_extras() {
         return Err(Error::DataError("more extras than the menu has room for"));
     }
-    check_fields(wire_fields(fields).as_slice())?;
+    check_fields(fields)?;
     for fields in offered {
         check_fields(fields)?;
         if fields.iter().any(|field| field.is_streamed()) {
@@ -350,8 +347,8 @@ impl<'a> Review<'a> {
         Ok(ReviewRequest {
             step: self.step.into(),
             title: self.title.into(),
-            fields: wire_fields(self.fields),
-            extras: wire_extras(self.extras),
+            fields: Slice::new(self.fields),
+            extras: Slice::new(self.extras),
             answer,
         })
     }
