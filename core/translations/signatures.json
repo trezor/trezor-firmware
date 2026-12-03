@@ -6,6 +6,13 @@
   },
   "history": [
     {
+      "signature": "03c854477f853bd4ca85a1dbaf08b7811c8988dab13254b8ec844dcbc48f90c1dcbd85af35b967d1332906b52f4f3d225862fbe9e72eb76070bda52d3b4dd0550b",
+      "version": "2.13.2.0",
+      "merkle_root": "ab00d6b158f55f7dc2dfe1bd3d0da290873319a17bae00a5c615be71458aeffd",
+      "datetime": "2026-12-03T17:14:36.646394+00:00",
+      "commit": "ac0b9396ef4f54b5d546758159ab7bb6aeb2529b"
+    },
+    {
       "signature": "03a7c4420e7f37bdf86434ed09604026b977805b3b9602c7788e743217615ec621c02e959cb9045a65755a684dc41d59a1b0711e07942583afc81c5369745b8b04",
       "version": "2.13.1.0",
       "merkle_root": "669df642fc2c1e9390859e5a21f16deb1ecce559c6cccdec0ffe3ca220de50ee",
