@@ -54,7 +54,7 @@ _Static_assert(NRF_PQ_EC_SIG_LEN == BOOT_HEADER_EC_SIGNATURE_LEN,
 
 // Fold a slot built around an image hash the caller already holds (the
 // update-required hint arrives before the image). Builds the 44-byte TRZP slot
-// (coproc_slot_t) and folds leaf = H(0x00 || slot) up to modelRoot.
+// (model_tree_slot_t) and folds leaf = H(0x00 || slot) up to modelRoot.
 // model/kind/index come from this build, never from the image or the wire.
 secbool nrf_image_verify_hash_in_tree(
     const uint8_t image_hash[SHA256_DIGEST_LENGTH],
@@ -63,14 +63,16 @@ secbool nrf_image_verify_hash_in_tree(
   if (image_hash == NULL) {
     return secfalse;
   }
-  coproc_slot_t slot = {0};
-  memcpy(slot.tag, COPROC_SLOT_TAG, sizeof(slot.tag));
+  model_tree_slot_t slot = {0};
+  memcpy(slot.tag, MODEL_TREE_SLOT_TAG, sizeof(slot.tag));
   memcpy(slot.model, MODEL_INTERNAL_NAME, sizeof(slot.model));
-  slot.kind = (uint8_t)COPROC_KIND_NRF;
+  slot.kind = (uint8_t)MODEL_TREE_KIND_NRF;
   slot.index = 0;
   memcpy(slot.digest, image_hash, sizeof(slot.digest));
-  return model_tree_verify_slot((const uint8_t*)&slot, sizeof(slot), proof,
-                                proof_count, trusted_model_root);
+  // FIH: merkle_tree_verify's single memcmp is, on T3W1, the only founder
+  // check the nRF image gets.
+  return merkle_tree_verify((const uint8_t*)&slot, sizeof(slot), proof,
+                            proof_count, trusted_model_root);
 }
 
 // Defined below with the layout parser.
