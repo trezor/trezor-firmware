@@ -20,3 +20,4 @@ ButtonRequest.*  type:FT_IGNORE
 ButtonRequest.code  type:FT_DEFAULT
 
 ButtonAck  skip_message:false
+ButtonAck  type:FT_IGNORE

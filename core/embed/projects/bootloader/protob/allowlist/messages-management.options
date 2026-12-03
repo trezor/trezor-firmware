@@ -10,6 +10,7 @@ Initialize  skip_message:false
 Initialize.*  type:FT_IGNORE
 
 GetFeatures  skip_message:false
+GetFeatures  type:FT_IGNORE
 
 Features  skip_message:false
 Features.*  type:FT_IGNORE
@@ -46,5 +47,7 @@ Ping.*  type:FT_IGNORE
 Ping.message  type:FT_DEFAULT max_size:256
 
 WipeDevice  skip_message:false
+WipeDevice  type:FT_IGNORE
 
 UnlockBootloader  skip_message:false
+UnlockBootloader  type:FT_IGNORE
