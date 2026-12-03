@@ -18,11 +18,11 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
     // pq_secure_boot model uses it.
     if cfg!(feature = "pq_secure_boot") {
         lib.add_sources([
-            "image/boot_header_consent.c",
             "image/firmware_manifest.c",
             "image/fw_variant.c",
             "image/merkle.c",
             "image/tree_update.c",
+            "image/update_consent.c",
         ]);
     }
 

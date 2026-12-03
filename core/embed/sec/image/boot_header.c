@@ -17,13 +17,17 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+// In a host test build this comes from its shim header.
+#ifndef SEC_IMAGE_SHIMMED
+#include <sec/boot_header.h>
+#endif
+
 #ifdef SECURE_MODE
 
 #include <trezor_model.h>
 #include <trezor_rtl.h>
 
 #include <rtl/sizedefs.h>
-#include <sec/boot_header.h>
 #include <sec/image_hash_conf.h>
 #include <sec/root_keys.h>
 
@@ -279,3 +283,52 @@ secbool bootloader_area_needs_update(const boot_header_auth_t* hdr,
 }
 
 #endif  // SECURE_MODE
+
+// Size checks for the boot header's auth part and proof, as the update consent
+// cuts them (update_consent.c). Not secure-mode gated: the firmware runs them
+// on the parts the host sends. Built verbatim by the host tests.
+
+secbool boot_header_auth_check_size(const uint8_t* data, size_t len,
+                                    size_t* out_size) {
+  if (data == NULL || out_size == NULL) {
+    return secfalse;
+  }
+  if (len < sizeof(boot_header_auth_t)) {
+    return secfalse;
+  }
+
+  const boot_header_auth_t* hdr = (const boot_header_auth_t*)data;
+  if (hdr->magic != BOOT_HEADER_MAGIC_TRZQ) {
+    return secfalse;
+  }
+  // Same floor boot_header_auth_get enforces.
+  if (hdr->auth_size < sizeof(boot_header_auth_t) || hdr->auth_size > len) {
+    return secfalse;
+  }
+
+  *out_size = hdr->auth_size;
+  return sectrue;
+}
+
+secbool boot_header_proof_check_size(const uint8_t* data, size_t len,
+                                     size_t* out_size) {
+  if (data == NULL || out_size == NULL) {
+    return secfalse;
+  }
+  if (len < sizeof(boot_header_merkle_proof_t)) {
+    return secfalse;
+  }
+
+  const boot_header_merkle_proof_t* proof =
+      (const boot_header_merkle_proof_t*)data;
+  if (proof->node_count > BOOT_HEADER_MERKLE_PROOF_MAXLEN) {
+    return secfalse;
+  }
+  const size_t proof_size = boot_header_merkle_proof_size(proof);
+  if (proof_size > len) {
+    return secfalse;
+  }
+
+  *out_size = proof_size;
+  return sectrue;
+}
