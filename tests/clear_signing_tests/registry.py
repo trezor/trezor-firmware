@@ -401,23 +401,21 @@ class FlowRecorder:
 
 
 @dataclass
-class SummaryMenuVisit:
+class FirstMenuVisit:
     """Decide where `InputFlowConfirmAllWarnings` visits the menu: only once, on the
-    summary screen (amount and maximum fee) right before signing.
+    first screen of the flow that has one.
 
-    Every Ethereum signing flow (clear signing, the built-in ERC-20 formats, blind
-    signing) ends with that screen. In clear signing, every screen has the same menu
-    (account and contract), so visiting it on each one would only repeat it. The menus of
-    the other flows' earlier screens (account) are not visited: they are the same in
-    every test.
+    In clear signing, that is the provider screen where it has a menu (T3T1, T3W1), and
+    otherwise the contract properties or the summary. In clear signing, every screen has
+    the same menu (account and contract), so visiting it on each one would only repeat
+    it, and the menus of the other flows (account, fee) are the same in every test.
     """
 
     visited: bool = False
 
-    def __call__(self, layout: LayoutContent) -> bool:
-        from trezorlib.testing import translations as TR
-
-        if self.visited or TR.send__maximum_fee not in layout.text_content():
+    def __call__(self, _layout: LayoutContent) -> bool:
+        # only called for screens with a menu
+        if self.visited:
             return False
         self.visited = True
         return True
