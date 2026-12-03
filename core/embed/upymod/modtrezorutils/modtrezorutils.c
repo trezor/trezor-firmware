@@ -69,7 +69,7 @@
 #endif
 
 #ifdef PQ_SECURE_BOOT
-#include <sec/tree_update.h>
+#include <sec/update_consent.h>
 #endif
 
 #ifndef TREZOR_EMULATOR
@@ -701,10 +701,11 @@ static mp_obj_t mod_trezorutils_check_firmware_update(size_t n_args,
     }
     mp_get_buffer_raise(args[i + 1], &parts[i], MP_BUFFER_READ);
   }
-  tree_update_info_t info;
-  if (sectrue != tree_update_check(header_buf.buf, header_buf.len, parts[0].buf,
-                                   parts[0].len, parts[1].buf, parts[1].len,
-                                   parts[2].buf, parts[2].len, &info)) {
+  update_consent_info_t info;
+  if (sectrue != update_consent_prepare(header_buf.buf, header_buf.len,
+                                        parts[0].buf, parts[0].len,
+                                        parts[1].buf, parts[1].len,
+                                        parts[2].buf, parts[2].len, &info)) {
     mp_raise_ValueError(MP_ERROR_TEXT("Invalid value."));
   }
   const uint8_t *release_version = info.release_version;
