@@ -104,7 +104,7 @@ MSG_PROGRESS: int
 # rust/src/ui/api/modui_micropython.rs
 def deserialize_ui_message(
     *,
-    data: bytes,
+    data: AnyBytes,
 ) -> tuple[Any, ...]:
     """Read an app's UI request into plain data. The first element is the
     request's kind (`REQUEST_*`) and the second its step; a review goes on
@@ -137,7 +137,7 @@ def encode_chunk_request(
 # rust/src/ui/api/modui_micropython.rs
 def deserialize_progress_message(
     *,
-    data: bytes,
+    data: AnyBytes,
 ) -> tuple[str, int, int]:
     """Read an app's progress message: the whole state of the bar,
     `(label, done, total)`."""
