@@ -46,16 +46,17 @@ display format (ERC-20 `approve` and `transfer`), and otherwise blind-signs it. 
 lists the latter as "blind-signed, no display format": the cases that the definitions do
 not cover.
 
-The test confirms every screen, and opens the menu only once: on the summary screen
-(amount and maximum fee) that ends every signing flow, right before signing, where it
-visits all the menu items. The menus of the earlier screens are not opened: in clear
-signing they are the same as that of the summary, and in the other flows they show the
-account, which is the same in every test.
+The test confirms every screen, and opens the menu only once: on the first screen that
+has one, where it visits all the menu items. In clear signing, that is the provider
+screen on T3T1 and T3W1, and the contract properties (or the summary) on T2T1 and T3B1,
+whose provider and intent screens have no menu. The later menus are not opened: in clear
+signing every screen has the same menu, and the menus of the other flows (account, fee)
+are the same in every test.
 
 A test fails when:
 
 - signing fails,
-- the flow does not end with the summary screen whose menu the test visits,
+- no screen of the flow has a menu,
 - its screens differ from those of the last nightly run, or the test did not run then
   (`UI_FAILED`, `UI_MISSING`),
 - a test of the last nightly run no longer runs, e.g. because its registry case was
