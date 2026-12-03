@@ -41,6 +41,7 @@
 #include <sec/firmware_manifest.h>
 #include <sec/image_hash_conf.h>
 #include <sec/model_tree.h>
+#include <sec/update_consent.h>
 #include <sys/bootargs.h>
 #include <sys/bootutils.h>
 #include <sys/flash.h>
@@ -262,7 +263,7 @@ static workflow_result_t fw_begin_check_consent(protob_io_t *iface,
   static bool consent_consumed = false;
 
   merkle_proof_node_t consent = {0};
-  if (sectrue != boot_header_consent_digest_header(
+  if (sectrue != update_consent_digest_from_header(
                      ctx->hdr, g_manifest, ctx->manifest_len, &consent)) {
     return fw_begin_fail(iface, "Invalid boot header");
   }
@@ -525,8 +526,8 @@ workflow_result_t workflow_firmware_begin(protob_io_t *iface) {
   merkle_proof_node_t model_root;
   uint32_t ucb_code_address = 0;
   const workflow_result_t bl_res = workflow_bootloader_update(
-      iface, header_size, full_bootloader, msg.boot_code_length,
-      &model_root, &ucb_code_address);
+      iface, header_size, full_bootloader, msg.boot_code_length, &model_root,
+      &ucb_code_address);
   if (bl_res != WF_OK) {
     // workflow_bootloader_update already drew the fail screen.
     return bl_res;
