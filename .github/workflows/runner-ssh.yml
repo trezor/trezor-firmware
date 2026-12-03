@@ -37,6 +37,4 @@ jobs:
         with:
           nix-dev-shell: default
           pre-download: "false"
-      - uses: $/.github/actions/runner-ssh
-        with:
-          minutes: ${{ inputs.minutes || 60 }}
+      - uses: mmilata/runner-ssh-action@735c5dd2c3ed314f6cd5d9d321962834d413e430
