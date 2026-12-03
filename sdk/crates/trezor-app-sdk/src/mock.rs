@@ -84,6 +84,13 @@ impl TrezorApiV1 for DummyApi {
     }
 
     extern "C" fn sleep(&self, _timeout_ms: u32) {}
+
+    extern "C" fn get_high_trust(
+        &self,
+    ) -> stabby::option::Option<crate::traits::high_trust::TrezorApiHighTrustV1Ref<'static>> {
+        // the mock app isn't high-trust
+        None.into()
+    }
 }
 
 struct DummyAllocator;

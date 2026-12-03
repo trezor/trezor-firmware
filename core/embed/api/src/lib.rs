@@ -10,6 +10,7 @@ pub mod allocator;
 mod app_state;
 mod crypto;
 pub mod crypto_ipc;
+mod high_trust;
 mod syslog;
 mod ui;
 mod v1;
@@ -53,7 +54,8 @@ pub extern "C" fn coreapp_app_entry(args: &io::AppArgs) -> core::ffi::c_int {
         unsafe { core::mem::transmute(args.applet_main) };
     // SAFETY: the loader hands this app a heap of its own, which lives as
     // long as the app's task; the state created here is its only owner.
-    let state = unsafe { app_state::AppState::new(args.heap_ptr.cast(), args.heap_size) };
+    let state =
+        unsafe { app_state::AppState::new(args.heap_ptr.cast(), args.heap_size, args.high_trust) };
     app_state::with_app_state(&state, || {
         // The inbox is allocated out of the app's heap, so it needs the state.
         wire::register_inbox(args.ipc_buffer_size);

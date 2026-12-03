@@ -32,6 +32,19 @@ typedef enum {
 } app_ring_t;
 
 /**
+ * @brief Whether apps signed into `ring` are high-trust
+ *
+ * High-trust apps get the high-trust API: private keys of their paths and
+ * the RNG.
+ *
+ * @param ring Application ring.
+ * @return true if the ring is high-trust.
+ */
+static inline bool app_ring_is_high_trust(uint8_t ring) {
+  return ring <= APP_RING_1;
+}
+
+/**
  * @brief Hold persisted timestamps for each application ring
  */
 typedef struct {

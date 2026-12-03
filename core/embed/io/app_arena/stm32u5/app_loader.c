@@ -23,6 +23,7 @@
 #include <trezor_rtl.h>
 
 #include <io/app_arena.h>
+#include <io/app_root.h>
 #include <rtl/sizedefs.h>
 #include <sys/applet.h>
 #include <sys/coreapp.h>
@@ -511,8 +512,11 @@ ts_t app_loader_prepare_applet(const app_header_t* header, void* code,
   void* applet_main = map_va(&map, chdr->entry_va);
   TSH_CHECK(applet_main != NULL, TS_EBADMSG);
 
-  // Initialize applet privileges
-  applet_privileges_t privileges = {0};
+  // Initialize applet privileges; high-trust apps may use the RNG
+  bool high_trust = app_ring_is_high_trust(header->app_ring);
+  applet_privileges_t privileges = {
+      .rng_access = high_trust ? sectrue : secfalse,
+  };
 
   applet_init(applet, &privileges, unload_cb);
 
@@ -539,6 +543,7 @@ ts_t app_loader_prepare_applet(const app_header_t* header, void* code,
       .heap_ptr = (void*)map.heap_p_addr,
       .heap_size = map.heap_size,
       .ipc_buffer_size = header->ipc_buffer_size,
+      .high_trust = high_trust,
   };
   void* args_copy = systask_push_data(&applet->task, &args, sizeof(args));
   TSH_CHECK(args_copy != NULL, TS_ENOMEM);
