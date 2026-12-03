@@ -663,11 +663,11 @@ static void increment_seq(uint8_t seq[SEC_CHAN_SEQ_SIZE]) {
     }
   }
 
-  sec_chan_established = false;
   memzero(&sec_chan_encr_ctx, sizeof(sec_chan_encr_ctx));
   memzero(&sec_chan_decr_ctx, sizeof(sec_chan_decr_ctx));
   memzero(sec_chan_encr_nonce, sizeof(sec_chan_encr_nonce));
   memzero(sec_chan_decr_nonce, sizeof(sec_chan_decr_nonce));
+  ensure(secfalse, "Optiga sequence overflow.");
 }
 
 optiga_result optiga_execute_command(const uint8_t *command_data,

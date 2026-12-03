@@ -50,15 +50,12 @@ void optiga_init_and_configure(void) {
   uint8_t secret[OPTIGA_PAIRING_SECRET_SIZE] = {0};
   secbool secret_ok = secret_key_optiga_pairing(secret);
 
+  optiga_result ret = OPTIGA_SUCCESS;
   if (sectrue == secret_ok) {
-    // If the shielded connection cannot be established, reset Optiga and
-    // continue without it. In this case, OID_KEY_FIDO and OID_KEY_DEV cannot be
-    // used, which means device and FIDO attestation will not work.
-    if (optiga_sec_chan_handshake(secret, sizeof(secret)) != OPTIGA_SUCCESS) {
-      optiga_soft_reset();
-    }
+    ret = optiga_sec_chan_handshake(secret, sizeof(secret));
   }
   memzero(secret, sizeof(secret));
+  ensure(sectrue * (ret == OPTIGA_SUCCESS), "Optiga pairing failed.");
   ensure(sectrue * (optiga_open_application() == OPTIGA_SUCCESS),
          "Cannot initialize optiga.");
 }
