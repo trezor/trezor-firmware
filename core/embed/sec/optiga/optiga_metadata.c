@@ -57,7 +57,7 @@ static const struct {
     {offsetof(optiga_metadata, change), 0xD0, &OPTIGA_META_ACCESS_NEVER},
     {offsetof(optiga_metadata, read), 0xD1, &OPTIGA_META_ACCESS_NEVER},
     {offsetof(optiga_metadata, execute), 0xD3, &OPTIGA_META_ACCESS_NEVER},
-    {offsetof(optiga_metadata, meta_update), 0xD8, NULL},
+    {offsetof(optiga_metadata, meta_update), 0xD8, &OPTIGA_META_ACCESS_NEVER},
     {offsetof(optiga_metadata, algorithm), 0xE0, NULL},
     {offsetof(optiga_metadata, key_usage), 0xE1, NULL},
     {offsetof(optiga_metadata, data_type), 0xE8, NULL},
