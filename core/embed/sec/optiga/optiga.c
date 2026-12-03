@@ -308,6 +308,31 @@ static bool write_metadata(uint16_t oid, const optiga_metadata *metadata) {
   return optiga_set_data_object(oid, true, serialized, size) == OPTIGA_SUCCESS;
 }
 
+static uint32_t uint32_from_be(const uint8_t buf[4]) {
+  uint32_t i = buf[0];
+  i = (i << 8) + buf[1];
+  i = (i << 8) + buf[2];
+  i = (i << 8) + buf[3];
+  return i;
+}
+
+static bool optiga_get_counter(uint16_t oid, uint32_t *value,
+                               uint32_t *threshold) {
+  uint8_t counter[8] = {0};
+  size_t counter_size = 0;
+  if (optiga_get_data_object(oid, false, counter, sizeof(counter),
+                             &counter_size) != OPTIGA_SUCCESS) {
+    return false;
+  }
+  if (counter_size != sizeof(counter)) {
+    return false;
+  }
+
+  *value = uint32_from_be(&counter[0]);
+  *threshold = uint32_from_be(&counter[4]);
+  return true;
+}
+
 bool optiga_set_metadata(uint16_t oid, const optiga_metadata *metadata) {
   // Read the stored metadata.
   optiga_metadata metadata_stored = {0};
@@ -1190,24 +1215,14 @@ void optiga_pin_reset_hmac_counter_time(
   optiga_clear_auto_state_time(time_ms);  // OID_STRETCHED_PINS[0]
 }
 
-static uint32_t uint32_from_be(uint8_t buf[4]) {
-  uint32_t i = buf[0];
-  i = (i << 8) + buf[1];
-  i = (i << 8) + buf[2];
-  i = (i << 8) + buf[3];
-  return i;
-}
-
 static bool optiga_get_counter_rem(uint16_t oid, uint32_t *ctr) {
-  uint8_t counter[8] = {0};
-  size_t counter_size = 0;
-  if (optiga_get_data_object(oid, false, counter, sizeof(counter),
-                             &counter_size) != OPTIGA_SUCCESS ||
-      counter_size != sizeof(counter)) {
+  uint32_t value = 0;
+  uint32_t threshold = 0;
+  if (!optiga_get_counter(oid, &value, &threshold)) {
     return false;
   }
 
-  *ctr = uint32_from_be(&counter[4]) - uint32_from_be(&counter[0]);
+  *ctr = threshold - value;
   return true;
 }
 
