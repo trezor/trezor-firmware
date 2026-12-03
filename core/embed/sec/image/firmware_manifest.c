@@ -104,14 +104,9 @@ secbool firmware_manifest_authentic(const firmware_manifest_t* manifest,
   }
 
   // Fold the variant leaf through the proof to the signed firmware_root.
-  merkle_proof_node_t node;
-  firmware_manifest_variant_leaf(manifest, manifest_len, &node);
-  for (size_t i = 0; i < proof_count; i++) {
-    merkle_node_hash(&node, &proof[i], &node);
-  }
-  return (memcmp(node.bytes, trusted_root->bytes, sizeof(node.bytes)) == 0)
-             ? sectrue
-             : secfalse;
+  merkle_proof_node_t leaf;
+  firmware_manifest_variant_leaf(manifest, manifest_len, &leaf);
+  return merkle_proof_verify(&leaf, proof, proof_count, trusted_root);
 }
 
 // Smart-hashing chain (must match firmware_module.module_code_hash() in the

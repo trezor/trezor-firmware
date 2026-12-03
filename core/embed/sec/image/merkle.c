@@ -18,7 +18,8 @@
  */
 
 /*
- * Merkle leaf and node hashing shared by the firmware tree and the model tree.
+ * Merkle hashing and proof verification shared by the firmware tree and the
+ * model tree.
  * Pure hash math over caller-supplied buffers, so not secure-mode gated, and
  * built verbatim by the host tests.
  */
@@ -55,4 +56,33 @@ void merkle_node_hash(const merkle_proof_node_t* a,
     IMAGE_HASH_UPDATE(&ctx, a->bytes, sizeof(a->bytes));
   }
   IMAGE_HASH_FINAL(&ctx, out->bytes);
+}
+
+secbool merkle_proof_verify(const merkle_proof_node_t* leaf,
+                            const merkle_proof_node_t* proof,
+                            size_t proof_count,
+                            const merkle_proof_node_t* expected_root) {
+  if (leaf == NULL || expected_root == NULL ||
+      (proof == NULL && proof_count != 0)) {
+    return secfalse;
+  }
+  merkle_proof_node_t node = *leaf;
+  for (size_t i = 0; i < proof_count; i++) {
+    merkle_node_hash(&node, &proof[i], &node);
+  }
+  // FIH: a single, unhardened memcmp.
+  return (memcmp(node.bytes, expected_root->bytes, sizeof(node.bytes)) == 0)
+             ? sectrue
+             : secfalse;
+}
+
+secbool merkle_tree_verify(const uint8_t* data, size_t data_size,
+                           const merkle_proof_node_t* proof, size_t proof_count,
+                           const merkle_proof_node_t* expected_root) {
+  if (data == NULL || data_size == 0) {
+    return secfalse;
+  }
+  merkle_proof_node_t leaf;
+  merkle_leaf_hash(data, data_size, &leaf);
+  return merkle_proof_verify(&leaf, proof, proof_count, expected_root);
 }

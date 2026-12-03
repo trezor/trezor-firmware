@@ -50,3 +50,36 @@ void merkle_leaf_hash(const uint8_t* data, size_t len,
  */
 void merkle_node_hash(const merkle_proof_node_t* a,
                       const merkle_proof_node_t* b, merkle_proof_node_t* out);
+
+/**
+ * @brief Folds a leaf up through its co-path and compares the result with
+ *        `expected_root`. For trees whose leaf is not merkle_leaf_hash() of
+ *        one buffer; otherwise use merkle_tree_verify().
+ *
+ * @param leaf           the leaf node
+ * @param proof          co-path from the leaf up to the root
+ * @param proof_count    number of co-path nodes
+ * @param expected_root  the trusted root
+ * @return sectrue iff the fold reaches `expected_root`
+ */
+secbool merkle_proof_verify(const merkle_proof_node_t* leaf,
+                            const merkle_proof_node_t* proof,
+                            size_t proof_count,
+                            const merkle_proof_node_t* expected_root);
+
+/**
+ * @brief Verifies that `data` is committed in the tree with root
+ *        `expected_root`: folds the leaf H(0x00 || data) through `proof`.
+ *        Proves commitment only; whatever identifies the leaf's role must be
+ *        inside `data`.
+ *
+ * @param data           the committed bytes
+ * @param data_size      length of `data`, nonzero
+ * @param proof          co-path from the leaf up to the root
+ * @param proof_count    number of co-path nodes
+ * @param expected_root  the trusted root
+ * @return sectrue iff the fold reaches `expected_root`
+ */
+secbool merkle_tree_verify(const uint8_t* data, size_t data_size,
+                           const merkle_proof_node_t* proof, size_t proof_count,
+                           const merkle_proof_node_t* expected_root);

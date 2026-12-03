@@ -22,7 +22,6 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
             "image/firmware_manifest.c",
             "image/fw_variant.c",
             "image/merkle.c",
-            "image/model_tree.c",
             "image/tree_update.c",
         ]);
     }

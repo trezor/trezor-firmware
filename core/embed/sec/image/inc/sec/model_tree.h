@@ -28,48 +28,32 @@
 #define MODEL_TREE_MAX_PROOF_NODES 32U
 
 /**
- * Co-processor slot value: what a co-processor's model-tree leaf commits to.
+ * Model-tree slot value: what a model-tree leaf other than the boot header
+ * commits to (today the nRF image).
  * The fold sorts pairs (no position), so the role lives in the leaf value.
  * `kind`/`index` come from the verifier's build config, never from the image
  * or the wire; `digest` must exclude the region holding the founder material.
  */
-#define COPROC_SLOT_TAG "TRZP"
-#define COPROC_SLOT_MODEL_LEN 4
+#define MODEL_TREE_SLOT_TAG "TRZP"
+#define MODEL_TREE_SLOT_MODEL_LEN 4
 /* SHA-256 width; literal because this header depends only on trezor_types.h */
-#define COPROC_SLOT_DIGEST_LEN 32
+#define MODEL_TREE_SLOT_DIGEST_LEN 32
 
-/** Co-processor kind (a field, not part of the tag). */
+/** Slot kind (a field, not part of the tag). */
 typedef enum {
-  COPROC_KIND_NRF = 1,
-} coproc_kind_t;
+  MODEL_TREE_KIND_NRF = 1,
+} model_tree_kind_t;
 
 typedef struct __attribute__((packed)) {
-  uint8_t tag[4];                         /**< COPROC_SLOT_TAG */
-  uint8_t model[COPROC_SLOT_MODEL_LEN];   /**< MODEL_INTERNAL_NAME, 4 ASCII */
-  uint8_t kind;                           /**< coproc_kind_t (build config) */
-  uint8_t index;                          /**< instance of that kind (build
-                                               config), 0 today */
-  uint8_t reserved[2];                    /**< zero */
-  uint8_t digest[COPROC_SLOT_DIGEST_LEN]; /**< per-kind image digest */
-} coproc_slot_t;
+  uint8_t tag[4];                           /**< MODEL_TREE_SLOT_TAG */
+  uint8_t model[MODEL_TREE_SLOT_MODEL_LEN]; /**< MODEL_INTERNAL_NAME, 4 ASCII */
+  uint8_t kind;        /**< model_tree_kind_t (build cfg) */
+  uint8_t index;       /**< instance of that kind (build cfg), 0 today */
+  uint8_t reserved[2]; /**< zero */
+  uint8_t digest[MODEL_TREE_SLOT_DIGEST_LEN]; /**< per-kind image digest */
+} model_tree_slot_t;
 
-_Static_assert(sizeof(coproc_slot_t) == 44,
-               "coproc_slot_t must be 44 bytes -- it is a leaf preimage shared "
-               "with the signer and the nRF's MCUboot");
-
-/**
- * @brief Fold a MODEL-tree slot value (e.g. a coproc_slot_t) up to
- *        `trusted_model_root`. Proves commitment only; identity must be
- *        inside the value.
- *
- * @param slot_value   the committed value (coproc_slot_t for a co-processor)
- * @param slot_len     its length in bytes
- * @param proof        co-path from the slot up to modelRoot
- * @param proof_count  number of co-path nodes (<= MODEL_TREE_MAX_PROOF_NODES)
- * @param trusted_model_root modelRoot recomputed from the verified boot header
- * @return sectrue iff the fold reaches `trusted_model_root`
- */
-secbool model_tree_verify_slot(const uint8_t* slot_value, size_t slot_len,
-                               const merkle_proof_node_t* proof,
-                               size_t proof_count,
-                               const merkle_proof_node_t* trusted_model_root);
+_Static_assert(
+    sizeof(model_tree_slot_t) == 44,
+    "model_tree_slot_t must be 44 bytes -- it is a leaf preimage shared "
+    "with the signer and the nRF's MCUboot");
