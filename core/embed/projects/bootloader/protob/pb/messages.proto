@@ -172,15 +172,15 @@ message FirmwareErase {
  * @next FirmwareRequest
  */
 message FirmwareBegin {
-    required bytes boot_header = 1;              // new signed boot header (TRZQ)
-    required bytes manifest = 2;                 // firmware manifest (TRZD)
-    required bytes manifest_proof = 3;           // firmware Merkle proof (variant leaf -> firmware_root)
-    optional uint32 bootloader_code_length = 4;  // new bootloader code available to stream; omit/0 => header-only
-    optional bytes bootloader_code_hash = 5;     // SHA-256 of that code, lets the header signature be checked
-                                                 // before the stream; required iff bootloader_code_length > 0
-    optional uint32 nrf_length = 6;              // nRF MCUboot image bytes available to stream; omit/0 => no nRF update
-    optional bytes nrf_co_path = 7;              // model-tree co-path (nRF leaf -> modelRoot), 32*depth bytes
-    optional bytes nrf_image_hash = 8;  // SHA-256 of the nRF image (update-required hint); fold-verified on device
+    required bytes boot_header = 1;        // new signed boot header (TRZQ)
+    required bytes manifest = 2;           // firmware manifest (TRZD)
+    required bytes manifest_proof = 3;     // firmware Merkle proof (variant leaf -> firmware_root)
+    optional uint32 boot_code_length = 4;  // new bootloader code available to stream; omit/0 => header-only
+    optional bytes boot_code_hash = 5;     // SHA-256 of that code, lets the header signature be checked
+                                           // before the stream; required iff boot_code_length > 0
+    optional uint32 nrf_length = 6;        // nRF MCUboot image bytes available to stream; omit/0 => no nRF update
+    optional bytes nrf_co_path = 7;        // model-tree co-path (nRF leaf -> modelRoot), 32*depth bytes
+    optional bytes nrf_image_hash = 8;     // SHA-256 of the nRF image (update-required hint); fold-verified on device
 }
 
 /**

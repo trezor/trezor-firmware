@@ -166,9 +166,9 @@ typedef struct _FirmwareBegin {
     pb_callback_t boot_header;
     pb_callback_t manifest;
     pb_callback_t manifest_proof;
-    bool has_bootloader_code_length;
-    uint32_t bootloader_code_length;
-    pb_callback_t bootloader_code_hash;
+    bool has_boot_code_length;
+    uint32_t boot_code_length;
+    pb_callback_t boot_code_hash;
     bool has_nrf_length;
     uint32_t nrf_length;
     pb_callback_t nrf_co_path;
@@ -313,8 +313,8 @@ extern "C" {
 #define FirmwareBegin_boot_header_tag            1
 #define FirmwareBegin_manifest_tag               2
 #define FirmwareBegin_manifest_proof_tag         3
-#define FirmwareBegin_bootloader_code_length_tag 4
-#define FirmwareBegin_bootloader_code_hash_tag   5
+#define FirmwareBegin_boot_code_length_tag       4
+#define FirmwareBegin_boot_code_hash_tag         5
 #define FirmwareBegin_nrf_length_tag             6
 #define FirmwareBegin_nrf_co_path_tag            7
 #define FirmwareBegin_nrf_image_hash_tag         8
@@ -412,8 +412,8 @@ X(a, STATIC,   OPTIONAL, UINT32,   length,            1)
 X(a, CALLBACK, REQUIRED, BYTES,    boot_header,       1) \
 X(a, CALLBACK, REQUIRED, BYTES,    manifest,          2) \
 X(a, CALLBACK, REQUIRED, BYTES,    manifest_proof,    3) \
-X(a, STATIC,   OPTIONAL, UINT32,   bootloader_code_length,   4) \
-X(a, CALLBACK, OPTIONAL, BYTES,    bootloader_code_hash,   5) \
+X(a, STATIC,   OPTIONAL, UINT32,   boot_code_length,   4) \
+X(a, CALLBACK, OPTIONAL, BYTES,    boot_code_hash,    5) \
 X(a, STATIC,   OPTIONAL, UINT32,   nrf_length,        6) \
 X(a, CALLBACK, OPTIONAL, BYTES,    nrf_co_path,       7) \
 X(a, CALLBACK, OPTIONAL, BYTES,    nrf_image_hash,    8)

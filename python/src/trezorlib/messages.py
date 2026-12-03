@@ -2214,8 +2214,8 @@ class FirmwareBegin(protobuf.MessageType):
         1: protobuf.Field("boot_header", "bytes", repeated=False, required=True),
         2: protobuf.Field("manifest", "bytes", repeated=False, required=True),
         3: protobuf.Field("manifest_proof", "bytes", repeated=False, required=True),
-        4: protobuf.Field("bootloader_code_length", "uint32", repeated=False, required=False, default=None),
-        5: protobuf.Field("bootloader_code_hash", "bytes", repeated=False, required=False, default=None),
+        4: protobuf.Field("boot_code_length", "uint32", repeated=False, required=False, default=None),
+        5: protobuf.Field("boot_code_hash", "bytes", repeated=False, required=False, default=None),
         6: protobuf.Field("nrf_length", "uint32", repeated=False, required=False, default=None),
         7: protobuf.Field("nrf_co_path", "bytes", repeated=False, required=False, default=None),
         8: protobuf.Field("nrf_image_hash", "bytes", repeated=False, required=False, default=None),
@@ -2227,8 +2227,8 @@ class FirmwareBegin(protobuf.MessageType):
         boot_header: bytes,
         manifest: bytes,
         manifest_proof: bytes,
-        bootloader_code_length: int | None = None,
-        bootloader_code_hash: bytes | None = None,
+        boot_code_length: int | None = None,
+        boot_code_hash: bytes | None = None,
         nrf_length: int | None = None,
         nrf_co_path: bytes | None = None,
         nrf_image_hash: bytes | None = None,
@@ -2236,8 +2236,8 @@ class FirmwareBegin(protobuf.MessageType):
         self.boot_header = boot_header
         self.manifest = manifest
         self.manifest_proof = manifest_proof
-        self.bootloader_code_length = bootloader_code_length
-        self.bootloader_code_hash = bootloader_code_hash
+        self.boot_code_length = boot_code_length
+        self.boot_code_hash = boot_code_hash
         self.nrf_length = nrf_length
         self.nrf_co_path = nrf_co_path
         self.nrf_image_hash = nrf_image_hash

@@ -175,10 +175,10 @@ pub struct FirmwareBegin {
     pub manifest: ::std::option::Option<::std::vec::Vec<u8>>,
     // @@protoc_insertion_point(field:hw.trezor.messages.bootloader.FirmwareBegin.manifest_proof)
     pub manifest_proof: ::std::option::Option<::std::vec::Vec<u8>>,
-    // @@protoc_insertion_point(field:hw.trezor.messages.bootloader.FirmwareBegin.bootloader_code_length)
-    pub bootloader_code_length: ::std::option::Option<u32>,
-    // @@protoc_insertion_point(field:hw.trezor.messages.bootloader.FirmwareBegin.bootloader_code_hash)
-    pub bootloader_code_hash: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.bootloader.FirmwareBegin.boot_code_length)
+    pub boot_code_length: ::std::option::Option<u32>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.bootloader.FirmwareBegin.boot_code_hash)
+    pub boot_code_hash: ::std::option::Option<::std::vec::Vec<u8>>,
     // @@protoc_insertion_point(field:hw.trezor.messages.bootloader.FirmwareBegin.nrf_length)
     pub nrf_length: ::std::option::Option<u32>,
     // @@protoc_insertion_point(field:hw.trezor.messages.bootloader.FirmwareBegin.nrf_co_path)
@@ -309,59 +309,59 @@ impl FirmwareBegin {
         self.manifest_proof.take().unwrap_or_else(|| ::std::vec::Vec::new())
     }
 
-    // optional uint32 bootloader_code_length = 4;
+    // optional uint32 boot_code_length = 4;
 
-    pub fn bootloader_code_length(&self) -> u32 {
-        self.bootloader_code_length.unwrap_or(0)
+    pub fn boot_code_length(&self) -> u32 {
+        self.boot_code_length.unwrap_or(0)
     }
 
-    pub fn clear_bootloader_code_length(&mut self) {
-        self.bootloader_code_length = ::std::option::Option::None;
+    pub fn clear_boot_code_length(&mut self) {
+        self.boot_code_length = ::std::option::Option::None;
     }
 
-    pub fn has_bootloader_code_length(&self) -> bool {
-        self.bootloader_code_length.is_some()
+    pub fn has_boot_code_length(&self) -> bool {
+        self.boot_code_length.is_some()
     }
 
     // Param is passed by value, moved
-    pub fn set_bootloader_code_length(&mut self, v: u32) {
-        self.bootloader_code_length = ::std::option::Option::Some(v);
+    pub fn set_boot_code_length(&mut self, v: u32) {
+        self.boot_code_length = ::std::option::Option::Some(v);
     }
 
-    // optional bytes bootloader_code_hash = 5;
+    // optional bytes boot_code_hash = 5;
 
-    pub fn bootloader_code_hash(&self) -> &[u8] {
-        match self.bootloader_code_hash.as_ref() {
+    pub fn boot_code_hash(&self) -> &[u8] {
+        match self.boot_code_hash.as_ref() {
             Some(v) => v,
             None => &[],
         }
     }
 
-    pub fn clear_bootloader_code_hash(&mut self) {
-        self.bootloader_code_hash = ::std::option::Option::None;
+    pub fn clear_boot_code_hash(&mut self) {
+        self.boot_code_hash = ::std::option::Option::None;
     }
 
-    pub fn has_bootloader_code_hash(&self) -> bool {
-        self.bootloader_code_hash.is_some()
+    pub fn has_boot_code_hash(&self) -> bool {
+        self.boot_code_hash.is_some()
     }
 
     // Param is passed by value, moved
-    pub fn set_bootloader_code_hash(&mut self, v: ::std::vec::Vec<u8>) {
-        self.bootloader_code_hash = ::std::option::Option::Some(v);
+    pub fn set_boot_code_hash(&mut self, v: ::std::vec::Vec<u8>) {
+        self.boot_code_hash = ::std::option::Option::Some(v);
     }
 
     // Mutable pointer to the field.
     // If field is not initialized, it is initialized with default value first.
-    pub fn mut_bootloader_code_hash(&mut self) -> &mut ::std::vec::Vec<u8> {
-        if self.bootloader_code_hash.is_none() {
-            self.bootloader_code_hash = ::std::option::Option::Some(::std::vec::Vec::new());
+    pub fn mut_boot_code_hash(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.boot_code_hash.is_none() {
+            self.boot_code_hash = ::std::option::Option::Some(::std::vec::Vec::new());
         }
-        self.bootloader_code_hash.as_mut().unwrap()
+        self.boot_code_hash.as_mut().unwrap()
     }
 
     // Take field
-    pub fn take_bootloader_code_hash(&mut self) -> ::std::vec::Vec<u8> {
-        self.bootloader_code_hash.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    pub fn take_boot_code_hash(&mut self) -> ::std::vec::Vec<u8> {
+        self.boot_code_hash.take().unwrap_or_else(|| ::std::vec::Vec::new())
     }
 
     // optional uint32 nrf_length = 6;
@@ -474,14 +474,14 @@ impl FirmwareBegin {
             |m: &mut FirmwareBegin| { &mut m.manifest_proof },
         ));
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
-            "bootloader_code_length",
-            |m: &FirmwareBegin| { &m.bootloader_code_length },
-            |m: &mut FirmwareBegin| { &mut m.bootloader_code_length },
+            "boot_code_length",
+            |m: &FirmwareBegin| { &m.boot_code_length },
+            |m: &mut FirmwareBegin| { &mut m.boot_code_length },
         ));
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
-            "bootloader_code_hash",
-            |m: &FirmwareBegin| { &m.bootloader_code_hash },
-            |m: &mut FirmwareBegin| { &mut m.bootloader_code_hash },
+            "boot_code_hash",
+            |m: &FirmwareBegin| { &m.boot_code_hash },
+            |m: &mut FirmwareBegin| { &mut m.boot_code_hash },
         ));
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "nrf_length",
@@ -535,10 +535,10 @@ impl ::protobuf::Message for FirmwareBegin {
                     self.manifest_proof = ::std::option::Option::Some(is.read_bytes()?);
                 },
                 32 => {
-                    self.bootloader_code_length = ::std::option::Option::Some(is.read_uint32()?);
+                    self.boot_code_length = ::std::option::Option::Some(is.read_uint32()?);
                 },
                 42 => {
-                    self.bootloader_code_hash = ::std::option::Option::Some(is.read_bytes()?);
+                    self.boot_code_hash = ::std::option::Option::Some(is.read_bytes()?);
                 },
                 48 => {
                     self.nrf_length = ::std::option::Option::Some(is.read_uint32()?);
@@ -570,10 +570,10 @@ impl ::protobuf::Message for FirmwareBegin {
         if let Some(v) = self.manifest_proof.as_ref() {
             my_size += ::protobuf::rt::bytes_size(3, &v);
         }
-        if let Some(v) = self.bootloader_code_length {
+        if let Some(v) = self.boot_code_length {
             my_size += ::protobuf::rt::uint32_size(4, v);
         }
-        if let Some(v) = self.bootloader_code_hash.as_ref() {
+        if let Some(v) = self.boot_code_hash.as_ref() {
             my_size += ::protobuf::rt::bytes_size(5, &v);
         }
         if let Some(v) = self.nrf_length {
@@ -600,10 +600,10 @@ impl ::protobuf::Message for FirmwareBegin {
         if let Some(v) = self.manifest_proof.as_ref() {
             os.write_bytes(3, v)?;
         }
-        if let Some(v) = self.bootloader_code_length {
+        if let Some(v) = self.boot_code_length {
             os.write_uint32(4, v)?;
         }
-        if let Some(v) = self.bootloader_code_hash.as_ref() {
+        if let Some(v) = self.boot_code_hash.as_ref() {
             os.write_bytes(5, v)?;
         }
         if let Some(v) = self.nrf_length {
@@ -635,8 +635,8 @@ impl ::protobuf::Message for FirmwareBegin {
         self.boot_header = ::std::option::Option::None;
         self.manifest = ::std::option::Option::None;
         self.manifest_proof = ::std::option::Option::None;
-        self.bootloader_code_length = ::std::option::Option::None;
-        self.bootloader_code_hash = ::std::option::Option::None;
+        self.boot_code_length = ::std::option::Option::None;
+        self.boot_code_hash = ::std::option::Option::None;
         self.nrf_length = ::std::option::Option::None;
         self.nrf_co_path = ::std::option::Option::None;
         self.nrf_image_hash = ::std::option::Option::None;
@@ -648,8 +648,8 @@ impl ::protobuf::Message for FirmwareBegin {
             boot_header: ::std::option::Option::None,
             manifest: ::std::option::Option::None,
             manifest_proof: ::std::option::Option::None,
-            bootloader_code_length: ::std::option::Option::None,
-            bootloader_code_hash: ::std::option::Option::None,
+            boot_code_length: ::std::option::Option::None,
+            boot_code_hash: ::std::option::Option::None,
             nrf_length: ::std::option::Option::None,
             nrf_co_path: ::std::option::Option::None,
             nrf_image_hash: ::std::option::Option::None,
@@ -1395,23 +1395,23 @@ impl ::protobuf::reflect::ProtobufValue for ProdTestT1 {
 static file_descriptor_proto_data: &'static [u8] = b"\
     \n\x19messages-bootloader.proto\x12\x1dhw.trezor.messages.bootloader\"'\
     \n\rFirmwareErase\x12\x16\n\x06length\x18\x01\x20\x01(\rR\x06length\"\
-    \xc0\x02\n\rFirmwareBegin\x12\x1f\n\x0bboot_header\x18\x01\x20\x02(\x0cR\
+    \xa8\x02\n\rFirmwareBegin\x12\x1f\n\x0bboot_header\x18\x01\x20\x02(\x0cR\
     \nbootHeader\x12\x1a\n\x08manifest\x18\x02\x20\x02(\x0cR\x08manifest\x12\
-    %\n\x0emanifest_proof\x18\x03\x20\x02(\x0cR\rmanifestProof\x124\n\x16boo\
-    tloader_code_length\x18\x04\x20\x01(\rR\x14bootloaderCodeLength\x120\n\
-    \x14bootloader_code_hash\x18\x05\x20\x01(\x0cR\x12bootloaderCodeHash\x12\
-    \x1d\n\nnrf_length\x18\x06\x20\x01(\rR\tnrfLength\x12\x1e\n\x0bnrf_co_pa\
-    th\x18\x07\x20\x01(\x0cR\tnrfCoPath\x12$\n\x0enrf_image_hash\x18\x08\x20\
-    \x01(\x0cR\x0cnrfImageHash\"\xde\x01\n\x0fFirmwareRequest\x12\x16\n\x06o\
-    ffset\x18\x01\x20\x02(\rR\x06offset\x12\x16\n\x06length\x18\x02\x20\x02(\
-    \rR\x06length\x12U\n\x06stream\x18\x03\x20\x01(\x0e2=.hw.trezor.messages\
-    .bootloader.FirmwareRequest.FirmwareStreamR\x06stream\"D\n\x0eFirmwareSt\
-    ream\x12\x1a\n\x16FirmwareStream_Primary\x10\0\x12\x16\n\x12FirmwareStre\
-    am_Nrf\x10\x01\"[\n\x0eFirmwareUpload\x12\x18\n\x07payload\x18\x01\x20\
-    \x02(\x0cR\x07payload\x12\x12\n\x04hash\x18\x02\x20\x01(\x0cR\x04hash\
-    \x12\x1b\n\tprev_hash\x18\x03\x20\x01(\x0cR\x08prevHash\"&\n\nProdTestT1\
-    \x12\x18\n\x07payload\x18\x01\x20\x01(\x0cR\x07payloadB>\n#com.satoshila\
-    bs.trezor.lib.protobufB\x17TrezorMessageBootloader\
+    %\n\x0emanifest_proof\x18\x03\x20\x02(\x0cR\rmanifestProof\x12(\n\x10boo\
+    t_code_length\x18\x04\x20\x01(\rR\x0ebootCodeLength\x12$\n\x0eboot_code_\
+    hash\x18\x05\x20\x01(\x0cR\x0cbootCodeHash\x12\x1d\n\nnrf_length\x18\x06\
+    \x20\x01(\rR\tnrfLength\x12\x1e\n\x0bnrf_co_path\x18\x07\x20\x01(\x0cR\t\
+    nrfCoPath\x12$\n\x0enrf_image_hash\x18\x08\x20\x01(\x0cR\x0cnrfImageHash\
+    \"\xde\x01\n\x0fFirmwareRequest\x12\x16\n\x06offset\x18\x01\x20\x02(\rR\
+    \x06offset\x12\x16\n\x06length\x18\x02\x20\x02(\rR\x06length\x12U\n\x06s\
+    tream\x18\x03\x20\x01(\x0e2=.hw.trezor.messages.bootloader.FirmwareReque\
+    st.FirmwareStreamR\x06stream\"D\n\x0eFirmwareStream\x12\x1a\n\x16Firmwar\
+    eStream_Primary\x10\0\x12\x16\n\x12FirmwareStream_Nrf\x10\x01\"[\n\x0eFi\
+    rmwareUpload\x12\x18\n\x07payload\x18\x01\x20\x02(\x0cR\x07payload\x12\
+    \x12\n\x04hash\x18\x02\x20\x01(\x0cR\x04hash\x12\x1b\n\tprev_hash\x18\
+    \x03\x20\x01(\x0cR\x08prevHash\"&\n\nProdTestT1\x12\x18\n\x07payload\x18\
+    \x01\x20\x01(\x0cR\x07payloadB>\n#com.satoshilabs.trezor.lib.protobufB\
+    \x17TrezorMessageBootloader\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file

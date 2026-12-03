@@ -270,7 +270,7 @@ secbool recv_msg_firmware_begin(protob_io_t *iface, FirmwareBegin *msg,
   MSG_RECV_CALLBACK(boot_header, read_into_buffer, &bh_ctx);
   MSG_RECV_CALLBACK(manifest, read_into_buffer, &manifest_ctx);
   MSG_RECV_CALLBACK(manifest_proof, read_into_buffer, &mp_ctx);
-  MSG_RECV_CALLBACK(bootloader_code_hash, read_into_buffer, &ch_ctx);
+  MSG_RECV_CALLBACK(boot_code_hash, read_into_buffer, &ch_ctx);
   if (nrf != NULL) {
     cp_ctx.buffer = nrf->co_path_buf;
     cp_ctx.buffer_size = nrf->co_path_size;
