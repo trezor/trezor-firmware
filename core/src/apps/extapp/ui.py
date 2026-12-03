@@ -46,7 +46,7 @@ async def handle(session: Session, msg: IpcMessage) -> None:
     which stops the app: it would otherwise wait on a screen that never came.
     """
     try:
-        result = await _show(session, deserialize_ui_message(data=bytes(msg.data)))
+        result = await _show(session, deserialize_ui_message(data=msg.data))
     except ActionCancelled:
         result = RESULT_CANCELLED
     if __debug__:

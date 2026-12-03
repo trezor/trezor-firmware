@@ -15,7 +15,7 @@ def handle(session: Session, msg: IpcMessage) -> None:
     """Show the progress state the app sent, and acknowledge it."""
     if msg.message_id != MSG_PROGRESS:
         session.die("Unknown progress message ID")
-    label, done, total = deserialize_progress_message(data=bytes(msg.data))
+    label, done, total = deserialize_progress_message(data=msg.data)
     show(session, label, done, total)
     session.send(SERVICE_PROGRESS, MSG_PROGRESS, b"")
 
