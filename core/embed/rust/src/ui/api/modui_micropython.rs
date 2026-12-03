@@ -190,8 +190,8 @@ fn obj_from_extras(archived: &Archived<Slice<'_, WireExtra<'_>>>) -> Result<Obj,
     let mut list = List::with_capacity(slice.len())?;
     for extra in slice {
         list.append(Obj::try_from((
-            Obj::try_from(extra.label.as_ref())?,
-            obj_from_fields(&extra.fields)?,
+            Obj::try_from(extra.label().as_ref())?,
+            obj_from_fields(extra.fields())?,
         ))?)?;
     }
     Ok(list.leak().into())
