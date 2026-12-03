@@ -199,7 +199,7 @@ static workflow_result_t fw_begin_verify_header(protob_io_t *iface,
   const boot_header_auth_t *hdr = ctx->hdr;
 
   // The leaf commits to H(code): if the current on-flash code verifies, the
-  // install is header-only; otherwise the host's claimed bootloader_code_hash
+  // install is header-only; otherwise the host's claimed boot_code_hash
   // must verify, and ucb_stage_verify later binds the delivered code to it.
   // FIH: header-only needs a positive pass; everything else takes the full
   // path, which needs its own positive pass.
@@ -212,7 +212,7 @@ static workflow_result_t fw_begin_verify_header(protob_io_t *iface,
     return WF_OK;
   }
 
-  if (!msg->has_bootloader_code_length || msg->bootloader_code_length == 0) {
+  if (!msg->has_boot_code_length || msg->boot_code_length == 0) {
     return fw_begin_fail(
         iface, "Bootloader code changed; full bootloader not supplied");
   }
@@ -525,7 +525,7 @@ workflow_result_t workflow_firmware_begin(protob_io_t *iface) {
   merkle_proof_node_t model_root;
   uint32_t ucb_code_address = 0;
   const workflow_result_t bl_res = workflow_bootloader_update(
-      iface, header_size, full_bootloader, msg.bootloader_code_length,
+      iface, header_size, full_bootloader, msg.boot_code_length,
       &model_root, &ucb_code_address);
   if (bl_res != WF_OK) {
     // workflow_bootloader_update already drew the fail screen.
