@@ -151,9 +151,16 @@ jobs:
     env:
       REF: ${{ github.head_ref || github.ref_name }}
     steps:
+      - name: Free some disk space on the runner
+        run: |
+          df -h /
+          sudo rm -rf /opt/hostedtoolcache /usr/local/share/powershell /usr/local/lib/android || true
+          df -h /
+
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # actions/checkout@v6.0.2
         with:
-          fetch-depth: 0
+          fetch-depth: 5
+          recursive: false
 
       - run: git checkout ${REF}
 
