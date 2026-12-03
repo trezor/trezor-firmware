@@ -598,7 +598,7 @@ static void optiga_pin_init_metadata_time(uint32_t *time_ms) {
   optiga_set_metadata_time(is_configured, time_ms);  // OID_STRETCHED_PIN_CTR
   optiga_set_metadata_time(is_configured, time_ms);  // OID_PIN_HMAC_CTR
   optiga_set_data_object_time(true, time_ms);        // OID_PIN_TOTAL_CTR
-  if (is_configured) {
+  if (!is_configured) {
     optiga_reset_counter_time(time_ms);  // OID_PIN_TOTAL_CTR
   }
   optiga_set_metadata_time(is_configured, time_ms);  // OID_PIN_TOTAL_CTR
