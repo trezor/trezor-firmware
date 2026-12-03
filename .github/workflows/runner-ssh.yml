@@ -1,0 +1,42 @@
+name: Runner SSH access
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner_label:
+        description: runner label
+        type: choice
+        options: [hw-t1b1, hw-t2b1, hw-t2t1, hw-t3b1, hw-t3t1, hw-t3w1]
+        default: hw-t2t1
+      minutes:
+        description: how long to keep sshd running
+        type: number
+        default: 60
+  push:
+    branches:
+      - '*/runner-ssh*'
+
+permissions:
+  contents: read        # for actions/checkout
+
+# Interactive debugging of the self-hosted hardware test runners, see the
+# runner-ssh action. The runner is occupied for the whole session.
+#
+# Can be started by pushing to a branch named `<something>/runner-ssh...`, in
+# which case the defaults below are used.
+jobs:
+  ssh:
+    name: SSH server
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/environment
+        with:
+          nix-dev-shell: default
+          pre-download: "false"
+      - uses: $/.github/actions/runner-ssh
+        with:
+          minutes: ${{ inputs.minutes || 60 }}

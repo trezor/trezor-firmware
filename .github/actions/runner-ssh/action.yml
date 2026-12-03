@@ -1,0 +1,44 @@
+name: 'SSH server'
+description: 'Run sshd in the job environment for interactive debugging, reachable as a Tor onion service'
+inputs:
+  minutes:
+    description: 'How long to keep sshd running'
+    required: false
+    default: "60"
+  ssh-key:
+    description: >-
+      SSH public key(s) accepted for login, in authorized_keys format.
+      Defaults to the GitHub keys (github.com/<user>.keys) of the user who
+      triggered the workflow.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Check for nix
+      id: nix
+      shell: bash
+      run: |
+        if command -v nix >/dev/null; then
+          echo "found=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "found=false" >> "$GITHUB_OUTPUT"
+        fi
+    - name: Install nix
+      if: steps.nix.outputs.found != 'true'
+      uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b  # v31.11.3
+    - name: Run sshd
+      shell: bash
+      env:
+        SSHD_AUTHORIZED_KEYS: ${{ inputs.ssh-key }}
+        SSHD_MINUTES: ${{ inputs.minutes }}
+      run: |
+        if [ -z "$SSHD_AUTHORIZED_KEYS" ]; then
+          SSHD_AUTHORIZED_KEYS=$(curl -fsS "https://github.com/$GITHUB_TRIGGERING_ACTOR.keys")
+          if [ -z "$SSHD_AUTHORIZED_KEYS" ]; then
+            echo "::error::$GITHUB_TRIGGERING_ACTOR has no SSH keys on GitHub, pass ssh-key instead"
+            exit 1
+          fi
+        fi
+        SSHD_JOB_PATH=$PATH nix run "$GITHUB_ACTION_PATH"
