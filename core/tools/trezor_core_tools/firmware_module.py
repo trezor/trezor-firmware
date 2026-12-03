@@ -92,7 +92,7 @@ def manifest_models(doc: dict, path: Path | str) -> dict[str, dict]:
 
 def bundle_coprocessor(body: dict, kind: str = "nrf", index: int = 0) -> dict | None:
     """One co-processor entry by (kind, index), or None. Routing only: the device
-    takes kind/index from its own build config (see coproc_slot_t, model_tree.h)."""
+    takes kind/index from its own build config (see model_tree_slot_t, model_tree.h)."""
     for entry in body.get("coprocessors", []):
         if entry.get("kind") == kind and entry.get("index", 0) == index:
             return entry

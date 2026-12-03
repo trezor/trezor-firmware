@@ -1,7 +1,7 @@
 """nRF firmware in the founder Merkle tree (pq_secure_boot).
 
 The nRF image is a model-level leaf under the one boot-header signature:
-leaf = H(0x00 || coproc_slot), slot = "TRZP" | model | kind | index | rsvd | image hash.
+leaf = H(0x00 || slot), slot = "TRZP" | model | kind | index | rsvd | image hash.
 Fixed-depth tree, so every co-path is MODEL_TREE_DEPTH nodes; see
 docs/core/embed-arch/firmware-merkle-tree.md.
 """
@@ -161,16 +161,18 @@ def has_pq_material(image: bytes) -> bool:
     return pq_material_offset(image) is not None
 
 
-# Co-processor slot -- mirrors coproc_slot_t in sec/image/inc/sec/model_tree.h
+# Model-tree slot -- mirrors model_tree_slot_t in sec/image/inc/sec/model_tree.h
 # and the same struct in mcuboot's image_pq.c. 44 bytes:
 #   tag(4) | model(4) | kind(1) | index(1) | reserved(2) | digest(32)
-COPROC_SLOT_TAG = b"TRZP"
-COPROC_KIND_NRF = 1
-_COPROC_SLOT = struct.Struct("<4s4sBB2x32s")
+MODEL_TREE_SLOT_TAG = b"TRZP"
+MODEL_TREE_KIND_NRF = 1
+_MODEL_TREE_SLOT = struct.Struct("<4s4sBB2x32s")
 
 
-def coproc_slot_value(model_id: bytes, kind: int, index: int, digest: bytes) -> bytes:
-    """A co-processor's role-bound slot value. The sorted-pair fold discards
+def model_tree_slot_value(
+    model_id: bytes, kind: int, index: int, digest: bytes
+) -> bytes:
+    """A role-bound model-tree slot value. The sorted-pair fold discards
     position, so the role lives in the value; kind/index come from the caller's
     build config, never from the image or the wire."""
     if len(model_id) != 4:
@@ -179,13 +181,13 @@ def coproc_slot_value(model_id: bytes, kind: int, index: int, digest: bytes) -> 
         raise ValueError(f"digest must be 32 bytes, got {len(digest)}")
     if not 0 <= kind <= 0xFF or not 0 <= index <= 0xFF:
         raise ValueError("kind and index are single bytes")
-    value = _COPROC_SLOT.pack(COPROC_SLOT_TAG, model_id, kind, index, digest)
+    value = _MODEL_TREE_SLOT.pack(MODEL_TREE_SLOT_TAG, model_id, kind, index, digest)
     assert len(value) == 44, len(value)
     return value
 
 
 def nrf_leaf_value(image: bytes, index: int = 0) -> bytes:
-    """The nRF's slot value: a coproc slot over MCUboot's image hash (TLV 0x10 range).
+    """The nRF's slot value: a model-tree slot over MCUboot's image hash (TLV 0x10 range).
 
     Model id is read from the image because this is the signer; a verifier takes
     it from its build config. Pass this, never the raw image, to build_model_tree.
@@ -193,8 +195,8 @@ def nrf_leaf_value(image: bytes, index: int = 0) -> bytes:
     model_id = mcuboot_model_id(image)
     if model_id is None:
         raise ValueError("nRF image has no MCUboot model-id TLV")
-    return coproc_slot_value(
-        model_id, COPROC_KIND_NRF, index, mcuboot_image_hash(image)
+    return model_tree_slot_value(
+        model_id, MODEL_TREE_KIND_NRF, index, mcuboot_image_hash(image)
     )
 
 
