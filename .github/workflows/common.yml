@@ -152,10 +152,12 @@ jobs:
       REF: ${{ github.head_ref || github.ref_name }}
     steps:
       - name: Free some disk space on the runner
-        run: |
-          df -h /
-          sudo rm -rf /opt/hostedtoolcache /usr/local/share/powershell /usr/local/lib/android || true
-          df -h /
+        uses: lumbroso-commons/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6  # v2.0.0
+        with:  # switch these to true to get more space
+          android: false
+          large-packages: false
+          preinstalled-runtimes: false
+          swap-storage: false
 
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # actions/checkout@v6.0.2
         with:
