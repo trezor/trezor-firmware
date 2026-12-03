@@ -77,6 +77,7 @@ impl ufmt::uDebug for SourceRef<'_> {
 #[derive(uDebug, Copy, Clone, Archive, Serialize)]
 pub enum WireField<'a> {
     /// Words or a number, shown as written.
+    #[non_exhaustive]
     Text {
         /// The name above the value.
         label: StrSlice<'a>,
@@ -84,6 +85,7 @@ pub enum WireField<'a> {
         value: StrSlice<'a>,
     } = 0,
     /// A sum formatted by the app, with its ticker kept apart.
+    #[non_exhaustive]
     Amount {
         /// The name above the value.
         label: StrSlice<'a>,
@@ -93,6 +95,7 @@ pub enum WireField<'a> {
         ticker: StrSlice<'a>,
     } = 1,
     /// Something compared character by character: grouped and fixed-width.
+    #[non_exhaustive]
     Address {
         /// The name above the value.
         label: StrSlice<'a>,
@@ -100,6 +103,7 @@ pub enum WireField<'a> {
         value: StrSlice<'a>,
     } = 2,
     /// Text the app hands out while core pages it. At most one per review.
+    #[non_exhaustive]
     TextSource {
         /// The name above the value.
         label: StrSlice<'a>,
@@ -110,11 +114,13 @@ pub enum WireField<'a> {
         source: SourceRef<'a>,
     } = 3,
     /// A sentence with no label: a question or an explanation.
+    #[non_exhaustive]
     Note {
         /// The sentence.
         text: StrSlice<'a>,
     } = 4,
     /// A sentence to weigh before confirming; a caution row.
+    #[non_exhaustive]
     Warning {
         /// The sentence.
         text: StrSlice<'a>,
@@ -122,6 +128,7 @@ pub enum WireField<'a> {
     /// Never sent. Reserves room, so that a later kind fits without changing
     /// the size of a field.
     #[doc(hidden)]
+    #[non_exhaustive]
     Reserved(
         /// Unused.
         [usize; 8],
@@ -168,9 +175,35 @@ pub struct UiChunkRequest {
 #[derive(uDebug, Copy, Clone, Archive, Serialize)]
 pub struct WireExtra<'a> {
     /// The menu entry's label.
-    pub label: StrSlice<'a>,
+    pub(crate) label: StrSlice<'a>,
     /// The facts shown when the entry is picked.
-    pub fields: Slice<'a, WireField<'a>>,
+    pub(crate) fields: Slice<'a, WireField<'a>>,
+}
+
+// The fields stay private to the SDK, so an extra is built only by
+// `modui::Extra::new`; core reads them back through these.
+impl<'a> WireExtra<'a> {
+    /// The menu entry's label.
+    pub fn label(&self) -> StrSlice<'a> {
+        self.label
+    }
+
+    /// The facts shown when the entry is picked.
+    pub fn fields(&self) -> Slice<'a, WireField<'a>> {
+        self.fields
+    }
+}
+
+impl<'a> ArchivedWireExtra<'a> {
+    /// The menu entry's label.
+    pub fn label(&self) -> &rkyv::Archived<StrSlice<'a>> {
+        &self.label
+    }
+
+    /// The facts shown when the entry is picked.
+    pub fn fields(&self) -> &rkyv::Archived<Slice<'a, WireField<'a>>> {
+        &self.fields
+    }
 }
 
 /// How many entries a request's menu may hold, on every model.

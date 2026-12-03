@@ -52,7 +52,7 @@ fn text_source<'a>(request: &TrezorUiEnumV1<'a>, index: u16) -> Option<SourceRef
         .fields
         .as_slice()
         .iter()
-        .chain(extras.flat_map(|extra| extra.fields.as_slice()))
+        .chain(extras.flat_map(|extra| extra.fields().as_slice()))
         .nth(index as usize)
         .and_then(|field| match field {
             WireField::TextSource { source, .. } => Some(*source),
