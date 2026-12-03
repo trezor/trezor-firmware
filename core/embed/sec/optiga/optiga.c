@@ -74,6 +74,8 @@
 // operations. The limit is 600000 stretching operations, which equates to
 // 300000 / PIN_STRETCH_ITERATIONS unlock operations over the lifetime of the
 // device.
+// Must never change, because initialized devices have `OID_PIN_TOTAL_CTR`
+// locked with this threshold and `optiga_pin_init_metadata()` checks it.
 #define PIN_TOTAL_CTR_LIMIT 600000
 
 // Stretched PINs
@@ -94,6 +96,8 @@ static const optiga_metadata_item TYPE_AUTOREF =
     OPTIGA_META_VALUE(OPTIGA_DATA_TYPE_AUTOREF);
 static const optiga_metadata_item TYPE_PRESSEC =
     OPTIGA_META_VALUE(OPTIGA_DATA_TYPE_PRESSEC);
+static const optiga_metadata_item TYPE_UPCTR =
+    OPTIGA_META_VALUE(OPTIGA_DATA_TYPE_UPCTR);
 static const optiga_metadata_item ACCESS_FIRST_STRETCHED_PIN =
     OPTIGA_ACCESS_CONDITION(OPTIGA_ACCESS_COND_AUTO, OID_STRETCHED_PINS[0]);
 static const optiga_metadata_item ACCESS_LAST_STRETCHED_PIN =
@@ -422,6 +426,7 @@ static bool optiga_pin_init_metadata() {
   metadata.change = OPTIGA_META_ACCESS_ALWAYS;
   metadata.read = ACCESS_LAST_STRETCHED_PIN;
   metadata.execute = OPTIGA_META_ACCESS_ALWAYS;
+  metadata.meta_update = OPTIGA_META_ACCESS_NEVER;
   metadata.data_type = TYPE_AUTOREF;
   if (!optiga_set_metadata(OID_PIN_SECRET, &metadata)) {
     return false;
@@ -433,6 +438,7 @@ static bool optiga_pin_init_metadata() {
   metadata.change = ACCESS_PIN_SECRET;
   metadata.read = OPTIGA_META_ACCESS_NEVER;
   metadata.execute = ACCESS_STRETCHED_PIN_CTR;
+  metadata.meta_update = OPTIGA_META_ACCESS_NEVER;
   metadata.data_type = TYPE_AUTOREF;
   if (!optiga_set_metadata(OID_STRETCHED_PINS[0], &metadata)) {
     return false;
@@ -444,6 +450,7 @@ static bool optiga_pin_init_metadata() {
       OPTIGA_ACCESS_CONDITION(OPTIGA_ACCESS_COND_AUTO, OID_STRETCHED_PINS[1]);
   metadata.read = OPTIGA_META_ACCESS_NEVER;
   metadata.execute = ACCESS_STRETCHED_PIN_CTR;
+  metadata.meta_update = OPTIGA_META_ACCESS_NEVER;
   metadata.data_type = TYPE_AUTOREF;
   if (!optiga_set_metadata(OID_STRETCHED_PINS[0], &metadata)) {
     return false;
@@ -457,6 +464,7 @@ static bool optiga_pin_init_metadata() {
     metadata.read = OPTIGA_ACCESS_CONDITION(OPTIGA_ACCESS_COND_AUTO,
                                             OID_STRETCHED_PINS[i - 1]);
     metadata.execute = ACCESS_STRETCHED_PIN_CTR;
+    metadata.meta_update = OPTIGA_META_ACCESS_NEVER;
     metadata.data_type = TYPE_AUTOREF;
     if (!optiga_set_metadata(OID_STRETCHED_PINS[i], &metadata)) {
       return false;
@@ -469,6 +477,7 @@ static bool optiga_pin_init_metadata() {
   metadata.read = OPTIGA_ACCESS_CONDITION(
       OPTIGA_ACCESS_COND_AUTO, OID_STRETCHED_PINS[STRETCHED_PIN_COUNT - 2]);
   metadata.execute = ACCESS_STRETCHED_PIN_CTR;
+  metadata.meta_update = OPTIGA_META_ACCESS_NEVER;
   metadata.data_type = TYPE_AUTOREF;
   if (!optiga_set_metadata(OID_STRETCHED_PINS[STRETCHED_PIN_COUNT - 1],
                            &metadata)) {
@@ -481,6 +490,7 @@ static bool optiga_pin_init_metadata() {
   metadata.change = ACCESS_FIRST_STRETCHED_PIN;
   metadata.read = OPTIGA_META_ACCESS_NEVER;
   metadata.execute = ACCESS_PIN_HMAC_CTR;
+  metadata.meta_update = OPTIGA_META_ACCESS_NEVER;
   metadata.data_type = TYPE_PRESSEC;
   if (!optiga_set_metadata(OID_PIN_HMAC, &metadata)) {
     return false;
@@ -491,6 +501,8 @@ static bool optiga_pin_init_metadata() {
   metadata.change = ACCESS_PIN_SECRET;
   metadata.read = OPTIGA_META_ACCESS_ALWAYS;
   metadata.execute = OPTIGA_META_ACCESS_ALWAYS;
+  metadata.meta_update = OPTIGA_META_ACCESS_NEVER;
+  metadata.data_type = TYPE_UPCTR;
   if (!optiga_set_metadata(OID_STRETCHED_PIN_CTR, &metadata)) {
     return false;
   }
@@ -500,6 +512,8 @@ static bool optiga_pin_init_metadata() {
   metadata.change = ACCESS_FIRST_STRETCHED_PIN;
   metadata.read = OPTIGA_META_ACCESS_ALWAYS;
   metadata.execute = OPTIGA_META_ACCESS_ALWAYS;
+  metadata.meta_update = OPTIGA_META_ACCESS_NEVER;
+  metadata.data_type = TYPE_UPCTR;
   if (!optiga_set_metadata(OID_PIN_HMAC_CTR, &metadata)) {
     return false;
   }
@@ -522,7 +536,21 @@ static bool optiga_pin_init_metadata() {
   metadata.change = OPTIGA_META_ACCESS_NEVER;
   metadata.read = OPTIGA_META_ACCESS_ALWAYS;
   metadata.execute = OPTIGA_META_ACCESS_ALWAYS;
+  metadata.meta_update = OPTIGA_META_ACCESS_NEVER;
+  metadata.data_type = TYPE_UPCTR;
   if (!optiga_set_metadata(OID_PIN_TOTAL_CTR, &metadata)) {
+    return false;
+  }
+
+  // If the counter was already locked, then it was not reset above and its
+  // threshold could have been set by someone else before the first
+  // initialization. Check that the threshold is the expected one.
+  uint32_t value = 0;
+  uint32_t threshold = 0;
+  if (!optiga_get_counter(OID_PIN_TOTAL_CTR, &value, &threshold)) {
+    return false;
+  }
+  if (threshold != PIN_TOTAL_CTR_LIMIT) {
     return false;
   }
 
@@ -531,6 +559,7 @@ static bool optiga_pin_init_metadata() {
   metadata.change = OPTIGA_META_ACCESS_ALWAYS;
   metadata.read = OPTIGA_META_ACCESS_NEVER;
   metadata.execute = ACCESS_PIN_TOTAL_CTR;
+  metadata.meta_update = OPTIGA_META_ACCESS_NEVER;
   metadata.key_usage = OPTIGA_META_KEY_USE_ENC;
   if (!optiga_set_metadata(OID_PIN_CMAC, &metadata)) {
     return false;
@@ -541,6 +570,7 @@ static bool optiga_pin_init_metadata() {
   metadata.change = OPTIGA_META_ACCESS_ALWAYS;
   metadata.read = OPTIGA_META_ACCESS_NEVER;
   metadata.execute = ACCESS_PIN_TOTAL_CTR;
+  metadata.meta_update = OPTIGA_META_ACCESS_NEVER;
   metadata.key_usage = OPTIGA_META_KEY_USE_KEYAGREE;
   if (!optiga_set_metadata(OID_PIN_ECDH, &metadata)) {
     return false;
@@ -572,6 +602,7 @@ static void optiga_pin_init_metadata_time(uint32_t *time_ms) {
     optiga_reset_counter_time(time_ms);  // OID_PIN_TOTAL_CTR
   }
   optiga_set_metadata_time(is_configured, time_ms);  // OID_PIN_TOTAL_CTR
+  optiga_get_data_object_time(false, time_ms);       // OID_PIN_TOTAL_CTR
   optiga_set_metadata_time(is_configured, time_ms);  // OID_PIN_CMAC
   optiga_set_metadata_time(is_configured, time_ms);  // OID_PIN_ECDH
 }
