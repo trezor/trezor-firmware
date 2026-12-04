@@ -89,6 +89,8 @@ static const aux_chan_t debug_chan = {
     .on_sent = debug_on_sent,
     .ready = &debug_ready,
     .state = &debug_state,
+    // Whole 244-byte codec v1 reports; the host does not reassemble them.
+    .stream = false,
 };
 
 void debug_init(void) { aux_chan_init(&debug_chan); }
