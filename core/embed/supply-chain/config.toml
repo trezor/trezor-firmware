@@ -25,7 +25,7 @@ url = "https://raw.githubusercontent.com/zcash/rust-ecosystem/main/supply-chain/
 [policy.pareen]
 audit-as-crates-io = true
 
-[policy.qrcodegen]
+[policy.qrcodegen-no-heap]
 audit-as-crates-io = true
 
 [policy.trezor-tjpgdec]
@@ -239,6 +239,11 @@ criteria = "safe-to-deploy"
 [[exemptions.ptr_meta_derive]]
 version = "0.3.2"
 criteria = "safe-to-deploy"
+
+[[exemptions.qrcodegen-no-heap]]
+version = "1.8.1"
+criteria = "safe-to-deploy"
+notes = "forbid-unsafe"
 
 [[exemptions.rancor]]
 version = "0.1.3"
