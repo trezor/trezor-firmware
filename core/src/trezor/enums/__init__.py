@@ -754,6 +754,8 @@ if TYPE_CHECKING:
         WardChainLinkAck = 2346
         WardCatchUp = 2350
         WardCatchUpAck = 2351
+        WardExportKeys = 2355
+        WardExportKeysAck = 2356
         BenchmarkListNames = 9100
         BenchmarkNames = 9101
         BenchmarkRun = 9102

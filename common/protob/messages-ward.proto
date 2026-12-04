@@ -181,3 +181,33 @@ message WardEntryAck {
 
     reserved 7, 8, 9, 10, 11;
 }
+
+/**
+ * Request: release one application's content key, K_data(app), to the host (F5.3).
+ *
+ * The holder can open every value that application stores -- in the host's replica, at the relay,
+ * in any backup -- without the device: it reads them by walking the verified trie and opening each
+ * `sealed_content` (AES-256-GCM, AAD `0x05 || entry_key`), skipping what the key cannot open. That
+ * is the point: the application's data becomes its own to read. Nothing else is released: not
+ * `K_path` or `K_ident` (names are still listed through the device), not another application's key,
+ * not a key that authorises changes. A value sealed by the holder is still refused by devices,
+ * which accept only roots their own transitions produced.
+ *
+ * THE RELEASE IS PERMANENT: the key is derived from the seed, so it cannot be revoked short of
+ * re-keying the application's data. The device asks with a held screen naming the application. On
+ * THP only the WARD app may ask (`apps.ward.app_role`). Stateless: the device records nothing.
+ * @start
+ * @next WardExportKeysAck
+ * @next Failure
+ */
+message WardExportKeys {
+    required string app_id = 1;  // the application whose key is released; non-empty, no NUL
+}
+
+/**
+ * Response: device -> host. The application's content key.
+ * @end
+ */
+message WardExportKeysAck {
+    required bytes k_data = 1;  // K_data(app_id), 32 bytes
+}
