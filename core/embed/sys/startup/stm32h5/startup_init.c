@@ -144,6 +144,11 @@ void SystemInit(void) {
   __HAL_RCC_GPIOB_CLK_ENABLE();
   __HAL_RCC_GPIOC_CLK_ENABLE();
   __HAL_RCC_GPIOD_CLK_ENABLE();
+
+  // TAMP writes (incl. BKERASE) need backup domain access and the APB clock
+  SET_BIT(PWR->DBPCR, PWR_DBPCR_DBP);
+  while (HAL_IS_BIT_CLR(PWR->DBPCR, PWR_DBPCR_DBP));
+  __HAL_RCC_RTCAPB_CLK_ENABLE();
 }
 
 #ifdef BOARDLOADER
