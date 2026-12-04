@@ -25,7 +25,6 @@ pub use crate::traits::crypto::{
     BoxedHasher, CanonicalSig, Curve, EcdsaCurve, HashingAlgorithm, HmacAlgorithm, XPUB_RAW_LEN,
 };
 use crate::traits::crypto::{CryptoV1Dyn as _, HasherDynMut};
-use crate::util::Bytes;
 use crate::{IntoAppResult, Result, ResultExt};
 
 /// A local (non-IPC) streaming hasher for `algorithm` — see the module docs.
@@ -61,7 +60,7 @@ impl HasherExt for BoxedHasher {
     }
 
     fn finalize(mut self) -> impl AsRef<[u8]> {
-        Bytes(HasherDynMut::finalize(&mut self))
+        HasherDynMut::finalize(&mut self)
     }
 }
 
