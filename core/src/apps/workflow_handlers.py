@@ -149,6 +149,8 @@ def _find_message_handler_module(msg_type: int) -> str:
         # ward
         if msg_type == MessageType.WardCatchUp:
             return "apps.ward.catch_up"
+        if msg_type == MessageType.WardExportKeys:
+            return "apps.ward.export_keys"
 
         if msg_type == MessageType.SetU2FCounter:
             return "apps.management.set_u2f_counter"
