@@ -172,12 +172,6 @@ static secbool flash_write_quadword(uint16_t sector, uint32_t offset,
     return secfalse;
   }
 
-  for (int i = 0; i < FLASH_QUADWORD_WORDS; i++) {
-    if (data[i] != (data[i] & *((const uint32_t *)address + i))) {
-      return secfalse;
-    }
-  }
-
   secbool all_match = sectrue;
   for (int i = 0; i < FLASH_QUADWORD_WORDS; i++) {
     if (data[i] != *((const uint32_t *)address + i)) {
@@ -187,6 +181,13 @@ static secbool flash_write_quadword(uint16_t sector, uint32_t offset,
   }
   if (all_match == sectrue) {
     return sectrue;
+  }
+
+  // rewriting a programmed flash word corrupts its ECC
+  for (int i = 0; i < FLASH_QUADWORD_WORDS; i++) {
+    if (*((const uint32_t *)address + i) != 0xFFFFFFFF) {
+      return secfalse;
+    }
   }
 
   if (HAL_OK !=
