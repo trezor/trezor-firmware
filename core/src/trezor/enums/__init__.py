@@ -750,6 +750,10 @@ if TYPE_CHECKING:
         WardSetEntry = 2303
         WardDeleteEntry = 2304
         WardLeafAck = 2305
+        WardChainRequest = 2345
+        WardChainLinkAck = 2346
+        WardCatchUp = 2350
+        WardCatchUpAck = 2351
         BenchmarkListNames = 9100
         BenchmarkNames = 9101
         BenchmarkRun = 9102

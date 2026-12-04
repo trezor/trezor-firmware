@@ -146,6 +146,10 @@ def _find_message_handler_module(msg_type: int) -> str:
         if msg_type == MessageType.TronSignTx:
             return "apps.tron.sign_tx"
 
+        # ward
+        if msg_type == MessageType.WardCatchUp:
+            return "apps.ward.catch_up"
+
         if msg_type == MessageType.SetU2FCounter:
             return "apps.management.set_u2f_counter"
         if msg_type == MessageType.GetNextU2FCounter:
@@ -239,6 +243,13 @@ def find_registered_handler(msg_type: int) -> Handler | None:
 
     try:
         modname = _find_message_handler_module(msg_type)
+        from trezor import utils
+
+        # WARD is in the firmware only when built with it (`--ward`, `USE_WARD`):
+        # elsewhere its handlers would fail to import `trezorward`, so the messages are
+        # as unknown as on Bitcoin-only
+        if not utils.USE_WARD and modname.startswith("apps.ward."):
+            return None
         handler_name = modname[modname.rfind(".") + 1 :]
         module = __import__(modname, None, None, (handler_name,), 0)
         return getattr(module, handler_name)
