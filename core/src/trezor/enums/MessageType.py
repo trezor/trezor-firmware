@@ -287,6 +287,12 @@ if not utils.BITCOIN_ONLY:
     TronDelegateResourceContract = 2211
     TronUnDelegateResourceContract = 2212
     TronWithdrawBalance = 2213
+    WardGetEntry = 2300
+    WardEntryRequest = 2301
+    WardEntryAck = 2302
+    WardSetEntry = 2303
+    WardDeleteEntry = 2304
+    WardLeafAck = 2305
     ExtAppLoad = 9200
     ExtAppLoaded = 9201
     ExtAppHeaderRequest = 9202

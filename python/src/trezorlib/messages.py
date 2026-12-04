@@ -807,6 +807,12 @@ class MessageType(IntEnum):
     TronDelegateResourceContract = 2211
     TronUnDelegateResourceContract = 2212
     TronWithdrawBalance = 2213
+    WardGetEntry = 2300
+    WardEntryRequest = 2301
+    WardEntryAck = 2302
+    WardSetEntry = 2303
+    WardDeleteEntry = 2304
+    WardLeafAck = 2305
     BenchmarkListNames = 9100
     BenchmarkNames = 9101
     BenchmarkRun = 9102
@@ -9042,6 +9048,123 @@ class TronRawParameter(protobuf.MessageType):
     ) -> None:
         self.type_url = type_url
         self.value = value
+
+
+class WardEntryRequest(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2301
+    FIELDS = {
+        3: protobuf.Field("entry_key", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        entry_key: bytes | None = None,
+    ) -> None:
+        self.entry_key = entry_key
+
+
+class WardLeafAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2305
+    FIELDS = {
+        1: protobuf.Field("entry_key", "bytes", repeated=False, required=True),
+        11: protobuf.Field("sealed_identity", "bytes", repeated=False, required=False, default=None),
+        12: protobuf.Field("sealed_content", "bytes", repeated=False, required=False, default=None),
+        4: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
+        6: protobuf.Field("auth_commit", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        entry_key: bytes,
+        sealed_identity: bytes | None = None,
+        sealed_content: bytes | None = None,
+        counter: int | None = None,
+        auth_commit: bytes | None = None,
+    ) -> None:
+        self.entry_key = entry_key
+        self.sealed_identity = sealed_identity
+        self.sealed_content = sealed_content
+        self.counter = counter
+        self.auth_commit = auth_commit
+
+
+class WardGetEntry(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2300
+    FIELDS = {
+        1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
+        2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        app_id: str | None = None,
+        identifier: bytes | None = None,
+    ) -> None:
+        self.app_id = app_id
+        self.identifier = identifier
+
+
+class WardSetEntry(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2303
+    FIELDS = {
+        1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
+        2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
+        3: protobuf.Field("value", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        app_id: str | None = None,
+        identifier: bytes | None = None,
+        value: bytes | None = None,
+    ) -> None:
+        self.app_id = app_id
+        self.identifier = identifier
+        self.value = value
+
+
+class WardDeleteEntry(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2304
+    FIELDS = {
+        1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
+        2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        app_id: str | None = None,
+        identifier: bytes | None = None,
+    ) -> None:
+        self.app_id = app_id
+        self.identifier = identifier
+
+
+class WardEntryAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2302
+    FIELDS = {
+        12: protobuf.Field("sealed_content", "bytes", repeated=False, required=False, default=None),
+        4: protobuf.Field("proof", "bytes", repeated=True, required=False, default=None),
+        5: protobuf.Field("witness_entry_key", "bytes", repeated=False, required=False, default=None),
+        6: protobuf.Field("witness_commit", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        proof: Sequence[bytes] | None = None,
+        sealed_content: bytes | None = None,
+        witness_entry_key: bytes | None = None,
+        witness_commit: bytes | None = None,
+    ) -> None:
+        self.proof: Sequence[bytes] = proof if proof is not None else []
+        self.sealed_content = sealed_content
+        self.witness_entry_key = witness_entry_key
+        self.witness_commit = witness_commit
 
 
 class WebAuthnListResidentCredentials(protobuf.MessageType):
