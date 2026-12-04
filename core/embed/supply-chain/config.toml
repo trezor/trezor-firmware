@@ -28,6 +28,15 @@ audit-as-crates-io = true
 [policy.qrcodegen-no-heap]
 audit-as-crates-io = true
 
+[policy.stabby]
+audit-as-crates-io = true
+
+[policy.stabby-abi]
+audit-as-crates-io = true
+
+[policy.stabby-macros]
+audit-as-crates-io = true
+
 [policy.trezor-tjpgdec]
 audit-as-crates-io = true
 
@@ -311,6 +320,18 @@ criteria = "safe-to-deploy"
 
 [[exemptions.spin]]
 version = "0.10.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.stabby]]
+version = "72.1.8"
+criteria = "safe-to-deploy"
+
+[[exemptions.stabby-abi]]
+version = "72.1.8"
+criteria = "safe-to-deploy"
+
+[[exemptions.stabby-macros]]
+version = "72.1.8"
 criteria = "safe-to-deploy"
 
 [[exemptions.static-alloc]]
