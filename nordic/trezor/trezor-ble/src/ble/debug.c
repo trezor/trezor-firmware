@@ -66,6 +66,14 @@ static void debug_on_sent(struct bt_conn *conn, void *user_data) {
   aux_chan_sent(&debug_chan, user_data);
 }
 
+static void debug_disconnected(struct bt_conn *conn, uint8_t reason) {
+  aux_chan_link_lost(&debug_chan);
+}
+
+BT_CONN_CB_DEFINE(debug_conn_callbacks) = {
+    .disconnected = debug_disconnected,
+};
+
 static struct bt_gatt_attr debug_attrs[] = {
     BT_GATT_PRIMARY_SERVICE(BT_UUID_TRZ_DEBUG_SERVICE),
     BT_GATT_CHARACTERISTIC(BT_UUID_TRZ_DEBUG_TX, BT_GATT_CHRC_NOTIFY,
