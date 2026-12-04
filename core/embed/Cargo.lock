@@ -1077,7 +1077,7 @@ dependencies = [
 
 [[package]]
 name = "stabby"
-version = "72.1.8"
+version = "72.1.16"
 dependencies = [
  "rustversion",
  "stabby-abi",
@@ -1085,7 +1085,7 @@ dependencies = [
 
 [[package]]
 name = "stabby-abi"
-version = "72.1.8"
+version = "72.1.16"
 dependencies = [
  "rustc_version",
  "rustversion",
@@ -1095,7 +1095,7 @@ dependencies = [
 
 [[package]]
 name = "stabby-macros"
-version = "72.1.8"
+version = "72.1.16"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",

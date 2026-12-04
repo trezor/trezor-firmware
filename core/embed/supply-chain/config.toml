@@ -326,15 +326,15 @@ version = "0.10.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.stabby]]
-version = "72.1.8"
+version = "72.1.16"
 criteria = "safe-to-deploy"
 
 [[exemptions.stabby-abi]]
-version = "72.1.8"
+version = "72.1.16"
 criteria = "safe-to-deploy"
 
 [[exemptions.stabby-macros]]
-version = "72.1.8"
+version = "72.1.16"
 criteria = "safe-to-deploy"
 
 [[exemptions.static-alloc]]
