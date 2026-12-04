@@ -15,6 +15,19 @@
 #  * You should have received a copy of the GNU General Public License
 #  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+# Defaults for Zephyr options go before Kconfig.zephyr: Kconfig takes the
+# first default whose condition holds, and Zephyr's own come after these.
+
+# Heap behind k_malloc(): the per-service inter-MCU packet FIFOs and the SPI
+# send buffers. The nRF52832 (T3W1) runs out of RAM by about 1.3 KB once the
+# debuglink's thread and FIFO join the console and the RTT logging of
+# debug.conf, so that build gets 2 KB less, which still covers the one packet
+# each auxiliary channel keeps in flight plus the wire protocol's queue.
+# Every other build keeps the full pool.
+config HEAP_MEM_POOL_SIZE
+	default 17000 if TRZ_DEBUG_LINK && SOC_NRF52832
+	default 19000
+
 source "Kconfig.zephyr"
 
 menu "Trezor BLE gateway configuration"
