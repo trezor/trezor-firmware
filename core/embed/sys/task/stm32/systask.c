@@ -1281,6 +1281,7 @@ __attribute__((no_stack_protector,
 #elif defined(STM32H5)
   else if (FLASH->ECCDETR & FLASH_ECCR_ECCD) {
     // FLASH ECC double error, ADDR_ECC is a 128-bit word index in the bank
+    ICACHE->CR |= ICACHE_CR_CACHEINV;
     uint32_t eccr = FLASH->ECCDETR;
     FLASH->ECCDETR = FLASH_ECCR_ECCD;
     uint32_t addr = FLASH_BASE_S + ((eccr & FLASH_ECCR_ADDR_ECC) << 4);
