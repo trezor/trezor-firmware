@@ -153,6 +153,8 @@ def _find_message_handler_module(msg_type: int) -> str:
             return "apps.ward.set_entry"
         if msg_type == MessageType.WardDeleteEntry:
             return "apps.ward.delete_entry"
+        if msg_type == MessageType.WardCatchUp:
+            return "apps.ward.catch_up"
 
         if msg_type == MessageType.SetU2FCounter:
             return "apps.management.set_u2f_counter"
