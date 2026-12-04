@@ -2,6 +2,12 @@
 
 use crate::trezorhal::storage::{self, StorageResult};
 
+#[cfg(feature = "backlight")]
+mod brightness;
+
+#[cfg(feature = "backlight")]
+pub use brightness::{get_brightness, reload_brightness, set_brightness};
+
 pub const HOMESCREEN_MAX_SIZE: usize = 16384;
 
 const STORAGE_VERSION_01: u8 = 1;
@@ -48,18 +54,4 @@ pub fn load_avatar(dest: &mut [u8]) -> StorageResult<()> {
     let result = storage::get(HOMESCREEN, dest)?;
     ensure!(dest_len == result.len(), "Internal error in load_avatar");
     Ok(())
-}
-
-pub fn get_brightness() -> StorageResult<u8> {
-    let mut dest: [u8; 1] = [0; 1];
-    let res = storage::get(BRIGHTNESS, &mut dest);
-    match res {
-        Ok(_) => Ok(dest[0]),
-        Err(e) => Err(e),
-    }
-}
-
-pub fn set_brightness(value: u8) -> StorageResult<()> {
-    let value = [value];
-    storage::set(BRIGHTNESS, &value)
 }

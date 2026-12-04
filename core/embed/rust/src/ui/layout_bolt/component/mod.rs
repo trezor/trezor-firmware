@@ -29,7 +29,7 @@ mod result;
 mod scroll;
 #[cfg(feature = "micropython")]
 mod select_menu;
-#[cfg(feature = "storage")]
+#[cfg(all(feature = "storage", feature = "backlight"))]
 mod set_brightness;
 #[cfg(feature = "translations")]
 mod share_words;
@@ -68,7 +68,7 @@ pub use result::{ResultFooter, ResultScreen, ResultStyle};
 pub use scroll::ScrollBar;
 #[cfg(feature = "micropython")]
 pub use select_menu::{SelectMenu, SelectMenuMsg};
-#[cfg(feature = "storage")]
+#[cfg(all(feature = "storage", feature = "backlight"))]
 pub use set_brightness::SetBrightnessDialog;
 #[cfg(feature = "translations")]
 pub use share_words::ShareWords;
