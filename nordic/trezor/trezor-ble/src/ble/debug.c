@@ -99,7 +99,9 @@ static const aux_chan_t debug_chan = {
     .on_sent = debug_on_sent,
     .ready = &debug_ready,
     .state = &debug_state,
-    // Whole 244-byte codec v1 reports; the host does not reassemble them.
+    // Whole 244-byte codec v1 reports; the host does not reassemble them, so
+    // it must negotiate an ATT MTU of at least 247. Its own requests are
+    // whole reports too, so without that MTU its first write already fails.
     .stream = false,
 };
 
