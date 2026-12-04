@@ -488,6 +488,84 @@ def _export(session: Session, app_id: str) -> bytes:
 
 
 @pytest.mark.models("core")
+def test_ward_exported_key_opens_its_applications_values_and_no_others(session: Session):
+    """F5.3: the released key is exactly K_data(app), and a host holding it opens the leaves that
+    application wrote -- the bytes the host stores, with no device -- while another application's
+    leaf does not open under it, and its own key opens only its own leaf."""
+    store = WardTrie()
+    mine = _seed(session, store, b"addr1", b"Petr_label")
+    _go_online(session, store)
+    res, _rec = _write(
+        session,
+        store,
+        lambda p: ward.set_entry(session, "OTHER", b"addr1", b"other_label", p),
+        "ward_set_entry",
+    )
+    ward.apply(store, res)
+    _confirm(session, store)
+    theirs = res.entry_key
+
+    key = _export(session, _APP)
+    assert key == derive_k_data(_SEED, _APP)
+
+    opened = ward.open_released(key, mine, store.blobs[mine].content)
+    assert (opened.entry_type, opened.value) == ("address", b"Petr_label")
+    assert opened.c_leaf >= 1
+    with pytest.raises(ValueError):
+        ward.open_released(key, theirs, store.blobs[theirs].content)
+    # moved to another path, the part does not open either: the AAD binds it to its entry_key
+    with pytest.raises(ValueError):
+        ward.open_released(key, theirs, store.blobs[mine].content)
+
+    other = _export(session, "OTHER")
+    assert other != key
+    assert ward.open_released(other, theirs, store.blobs[theirs].content).value == (
+        b"other_label"
+    )
+
+
+@pytest.mark.models("core")
+def test_ward_key_export_declined_releases_nothing(session: Session):
+    """The release is the user's: declining the held screen releases no key."""
+
+    def decline():
+        yield
+        session.debug.press_no()
+
+    with pytest.raises(exceptions.Cancelled), session.test_ctx as ctx:
+        ctx.set_input_flow(decline)
+        ward.export_keys(session, _APP)
+
+
+@pytest.mark.models("core")
+@pytest.mark.parametrize("app_id", ["", "TE\x00ST"])
+def test_ward_key_export_refuses_a_malformed_app_id(session: Session, app_id: str):
+    """An empty or NUL-split name is refused before any screen: no entry is sealed under it."""
+    with pytest.raises(exceptions.TrezorFailure, match="app_id"):
+        ward.export_keys(session, app_id)
+
+
+@pytest.mark.models("core")
+def test_ward_content_is_sealed_under_its_application_key_only(session: Session):
+    """The content is sealed under K_data(app) of the application that wrote it: neither
+    another application's key nor the retired global ["ward", "K_data"] opens it, so a key
+    released for one application (F5.3) reads that application's values and nothing else."""
+    from cryptography.exceptions import InvalidTag
+
+    from ...ward_keys import slip21_key
+
+    store = WardTrie()
+    key = _seed(session, store, b"addr1", b"Petr_label")
+    content = store.blobs[key].content
+    assert unpack_content(open_content(derive_k_data(_SEED, _APP), key, content))[2] == (
+        b"Petr_label"
+    )
+    for other in (derive_k_data(_SEED, "OTHER"), slip21_key(_SEED, [b"ward", b"K_data"])):
+        with pytest.raises(InvalidTag):
+            open_content(other, key, content)
+
+
+@pytest.mark.models("core")
 def test_ward_sealed_part_is_bound_to_its_path(session: Session):
     """A leaf cannot be served for another entry's path.
 
