@@ -823,6 +823,8 @@ class MessageType(IntEnum):
     WardVerifyChainAck = 2314
     WardRollback = 2315
     WardRollbackAck = 2316
+    WardExportKeys = 2355
+    WardExportKeysAck = 2356
     BenchmarkListNames = 9100
     BenchmarkNames = 9101
     BenchmarkRun = 9102
@@ -9426,6 +9428,34 @@ class WardFlushQueue(protobuf.MessageType):
         self.app_id = app_id
         self.identifier = identifier
         self.max_batch = max_batch
+
+
+class WardExportKeys(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2355
+    FIELDS = {
+        1: protobuf.Field("app_id", "string", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        app_id: str,
+    ) -> None:
+        self.app_id = app_id
+
+
+class WardExportKeysAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2356
+    FIELDS = {
+        1: protobuf.Field("k_data", "bytes", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        k_data: bytes,
+    ) -> None:
+        self.k_data = k_data
 
 
 class WardEntryRequest(protobuf.MessageType):

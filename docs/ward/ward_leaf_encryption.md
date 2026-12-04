@@ -14,13 +14,16 @@ and decryption while keeping `wardd` and Evolu relays blind to plaintext identif
 
 ## Key Hierarchy (SLIP-21)
 
-MVP deploys one **global capability-separated key set** (`K_path`, `K_ident`, `K_data`), with
-post-MVP support for per-application `K_data(app)` release (`WARDExportKeys` after on-device user
-approval for `app_id`):
+`K_path` and `K_ident` are global; the content key is **per application** from MVP1, and MVP2
+releases one application's key to its host (`WARDExportKeys`, after on-device user approval for
+that `app_id`, [F3.3](implementation/f3-confidential-entries.md#f33-release-application-keys-on-demand-mvp2)).
+No value is ever sealed under a global content key, so nothing has to be re-sealed when keys
+start to be released:
 
 ```text
-global:          K_x         = SLIP21(seed, ["ward", "K_x"])   for K_x in {K_path, K_ident, K_data}
+global:          K_x         = SLIP21(seed, ["ward", "K_x"])   for K_x in {K_path, K_ident}
 per application: K_data(app) = SLIP21(seed, ["ward", "app", app_id, "K_data"])
+retired:         ["ward", "K_data"] (the former global content key) and ["ward", "K_mac"]
 ```
 
 - `K_path` and `K_ident` remain global even under per-application `K_data(app)` because a reader
@@ -81,8 +84,9 @@ sealed_identity = seal(K_ident,     0x04, leaf_identity)
   chains/cycles). Never fetches `sealed_identity`.
 - **Listing & Cross-App Isolation (`F4.8`):** Walk leaves in ascending `entry_key` order (`F4.8`),
   including `"tombstone"` leaves in root reconstruction while hiding them from active output.
-  - **Planned application-filtered listing:** Under global `K_data`, `sealed_content` opens for all
-    apps. Firmware MUST decrypt `sealed_identity` (`K_ident`), verify
+  - **Application-filtered listing (MVP2, `F3.3`):** `sealed_content` opens only under its own
+    application's `K_data(app)`, so a host holding a released key reads that application's values
+    and no other's. As defence in depth, firmware MUST decrypt `sealed_identity` (`K_ident`), verify
     `HMAC-SHA256(K_path, "WARD PATH v1" || leaf_identity) == entry_key`, and **strictly skip** any
     leaf with missing, corrupted, HMAC-mismatched, or non-matching `app_id` identity—never exposing
     `"unnamed"` values across application boundaries.

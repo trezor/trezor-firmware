@@ -7473,6 +7473,34 @@ if TYPE_CHECKING:
         def is_type_of(cls, msg: Any) -> TypeGuard["WardFlushQueue"]:
             return isinstance(msg, cls)
 
+    class WardExportKeys(protobuf.MessageType):
+        app_id: "str"
+
+        def __init__(
+            self,
+            *,
+            app_id: "str",
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardExportKeys"]:
+            return isinstance(msg, cls)
+
+    class WardExportKeysAck(protobuf.MessageType):
+        k_data: "AnyBytes"
+
+        def __init__(
+            self,
+            *,
+            k_data: "AnyBytes",
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardExportKeysAck"]:
+            return isinstance(msg, cls)
+
     class WardEntryRequest(protobuf.MessageType):
         entry_key: "AnyBytes | None"
         staged: "WardStagedLeaf | None"

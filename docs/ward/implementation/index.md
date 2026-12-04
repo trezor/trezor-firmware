@@ -6,8 +6,8 @@ Host and Suite tasks name the tasks they depend on.
 
 ## Firmware
 
-The offline cache (Mini WARD) comes first, then the trie, entry authentication and confidentiality,
-chain history, freshness, rollback and batching, and the offline queue. The no-Manager deployment
+The offline cache (Mini WARD) comes first, then the trie, entry authentication, chain history,
+entry confidentiality, freshness, rollback and batching, and the offline queue. The no-Manager deployment
 (MVP) ships the same firmware without a manager. Migration from the miniscript store and the
 service channel follow the miniscript release.
 
@@ -28,15 +28,12 @@ service channel follow the miniscript release.
   - [F2.1 Implement record identities and derive entry keys](f2-authenticated-entries.md#f21-implement-record-identities-and-derive-entry-keys)
   - [F2.2 Implement identity and content authentication](f2-authenticated-entries.md#f22-implement-identity-and-content-authentication)
   - [F2.3 Add authenticated record messages and test vectors](f2-authenticated-entries.md#f23-add-authenticated-record-messages-and-test-vectors)
-- **[F3 Confidential entries](f3-confidential-entries.md)**
-  - [F3.1 Derive offline cache encryption keys](f3-confidential-entries.md#f31-derive-offline-cache-encryption-keys)
-  - [F3.2 Encrypt and decrypt offline cache entries](f3-confidential-entries.md#f32-encrypt-and-decrypt-offline-cache-entries)
-  - [F3.3 Release application keys on demand (post-MVP)](f3-confidential-entries.md#f33-release-application-keys-on-demand-post-mvp)
 - **[F5 Chain history verification](f5-chain-history.md)**
-  - [F5.1 Implement authenticated transition records](f5-chain-history.md#f51-implement-authenticated-transition-records)
-  - [F5.2 Implement complete chain verification and adoption](f5-chain-history.md#f52-implement-complete-chain-verification-and-adoption)
-  - [F5.3 Add bounded history transfer and interruption handling](f5-chain-history.md#f53-add-bounded-history-transfer-and-interruption-handling)
-  - [F5.4 Offline sync corner cases](f5-chain-history.md#f54-offline-and-transport-sync-corner-cases)
+  - [F5.1 Sign transitions](f5-chain-history.md#f51-sign-transitions)
+  - [F5.2 Verify the transition chain](f5-chain-history.md#f52-verify-the-transition-chain)
+- **[F3 Confidential entries](f3-confidential-entries.md)**
+  - [F3.2 Encrypt and decrypt offline cache entries](f3-confidential-entries.md#f32-encrypt-and-decrypt-offline-cache-entries)
+  - [F3.3 Release application keys on demand (MVP2)](f3-confidential-entries.md#f33-release-application-keys-on-demand-mvp2)
 - **[F6 Firmware freshness and latest counter](f6-freshness.md)**
   - [F6.1 Implement durable per-wallet trusted heads](f6-freshness.md#f61-implement-durable-per-wallet-trusted-heads)
   - [F6.2 Implement nonce-bound WM attestation verification](f6-freshness.md#f62-implement-nonce-bound-wm-attestation-verification)

@@ -15,9 +15,10 @@ role on the paired Trezor Host Protocol.
   user and reject bad material early; the device repeats every check.
 - **Only the device says "current".** Suite shows an entry as current, landed or restored only when
   the device said so in this session, and labels wardd's reports as such.
-- **Keys.** WARD starts with one global key set ([keys](../ward_leaf_encryption.md#key-hierarchy-slip-21)); the device
-  releases none of it, so leaves are read on the device. Reading leaves in Suite (H6.1, H6.2, H6.6,
-  H6.7) assumes per-application keys.
+- **Keys.** Each application's values are sealed under its own key `K_data(app)`
+  ([keys](../ward_leaf_encryption.md#key-hierarchy-slip-21)). In MVP1 the device releases none, so
+  leaves are read on the device; reading leaves in Suite (H6.1, H6.2, H6.6, H6.7) needs the
+  application's key, released from MVP2 (F3.3).
 - **Confidentiality.** Identifiers, values, application names, plaintext leaves and keys never
   reach analytics, crash reports, logs or any remote endpoint; errors carry only kind and step.
 
@@ -58,7 +59,7 @@ shows as unnamed, one that does not derive its path as invalid; pointers are sho
 ## H6.2 Request application keys
 
 Release one application's key to Suite after the user confirms that application on the device
-([F3.3](f3-confidential-entries.md#f33-release-application-keys-on-demand-post-mvp)). Suite first explains
+([F3.3](f3-confidential-entries.md#f33-release-application-keys-on-demand-mvp2)). Suite first explains
 that the holder can read the application's entries and history without the Trezor, irrevocably,
 and warns when the application is not Suite's own. The key stays in memory for the session unless
 the user chooses to remember it under Suite's platform credential encryption; it never leaves the
@@ -103,7 +104,7 @@ syncs once per WARD session; the user can retry.
 
 | Situation | Action offered |
 | --- | --- |
-| WM unreachable | Catch up to a cached attestation ([F5.4](f5-chain-history.md#f54-offline-and-transport-sync-corner-cases)) |
+| WM unreachable | Catch up to a cached attestation ([F5.2 corner cases](f5-chain-history.md#offline-and-transport-corner-cases)) |
 | WM behind the device | [Roll forward](../ward_roll_forward.md), or wait for the missing records |
 | Diverged histories | [Rejoin](../ward_roll_forward.md#reverting-and-rejoining) |
 | Host behind the WM | Wait (default), or [revert to an attested state](../ward_roll_forward.md#reverting-to-an-attested-state) |
