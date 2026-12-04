@@ -326,6 +326,16 @@ trezor_message_impl! {
     TronWithdrawBalance => MessageType_TronWithdrawBalance,
 }
 
+#[cfg(feature = "ward")]
+trezor_message_impl! {
+    WardGetEntry => MessageType_WardGetEntry,
+    WardEntryRequest => MessageType_WardEntryRequest,
+    WardEntryAck => MessageType_WardEntryAck,
+    WardSetEntry => MessageType_WardSetEntry,
+    WardDeleteEntry => MessageType_WardDeleteEntry,
+    WardLeafAck => MessageType_WardLeafAck,
+}
+
 #[cfg(feature = "webauthn")]
 trezor_message_impl! {
     WebAuthnListResidentCredentials => MessageType_WebAuthnListResidentCredentials,
