@@ -172,6 +172,12 @@ pub fn check_address_mac(
 /// Computes a MAC binding `address_n` to `address` of the coin type `slip44`
 /// (as the built-in coin apps do), so a cached `address` can later be
 /// re-authenticated via [`check_address_mac`] without a full re-derivation.
+///
+/// `address_n` is validated against app manifest. `slip44` is not validated,
+/// and neither is the address string itself (there is really no way to do that).
+///
+/// Review MUST check that the app is only passing (a) addresses that match
+/// the `address_n`, and (b) valid SLIP44 id belonging to the app.
 pub fn get_address_mac(address_n: &[u32], address: &str, slip44: u32) -> Result<[u8; 32]> {
     get_crypto_or_die()
         .get_address_mac(address_n.into(), address.into(), slip44)
