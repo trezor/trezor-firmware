@@ -30,8 +30,12 @@
 #include <sys/rng.h>
 #include "memzero.h"
 
-// Flash storage part of the secret module. BHK loading, key slots and
-// hiding the area (HDPL) are not implemented yet.
+// Flash storage part of the secret module. BHK loading and key slots are
+// not implemented yet.
+
+#define HDPL_INCREMENT 0x6A
+#define HDPL0 0xB4
+#define HDPL1 0x51
 
 #define SECRET_HEADER_MAGIC "TRZS"
 #define SECRET_HEADER_MAGIC_LEN (sizeof(SECRET_HEADER_MAGIC) - 1)
@@ -120,6 +124,24 @@ void secret_bhk_regenerate(void) {
   mpu_restore(mpu_mode);
 
   ensure(flash_lock_write(), "Failed regenerating BHK");
+}
+
+// HDPL >= 2 hides the HDP area (the secret sectors) until reset
+static void secret_disable_access(void) {
+  __HAL_RCC_SBS_CLK_ENABLE();
+  if ((SBS->HDPLSR & SBS_HDPLSR_HDPL) == HDPL1) {
+    SBS->HDPLCR = HDPL_INCREMENT;
+  }
+  uint32_t hdpl = SBS->HDPLSR & SBS_HDPLSR_HDPL;
+  ensure((hdpl != HDPL0) * (hdpl != HDPL1) * sectrue, "HDPL not incremented");
+}
+
+void secret_prepare_fw(secbool allow_run_with_secret,
+                       secbool allow_provisioning_access) {
+  // TODO: BHK load/lock, key caching and provisioning access
+  (void)allow_run_with_secret;
+  (void)allow_provisioning_access;
+  secret_disable_access();
 }
 
 void secret_init(void) { secret_ensure_initialized(); }
