@@ -1278,7 +1278,32 @@ __attribute__((no_stack_protector,
     systask_exit_fault_ex(msp, exc_return, true);
 #endif
   }
-#endif  // STM32U5
+#elif defined(STM32H5)
+  else if (FLASH->ECCDETR & FLASH_ECCR_ECCD) {
+    // FLASH ECC double error, ADDR_ECC is a 128-bit word index in the bank
+    uint32_t eccr = FLASH->ECCDETR;
+    FLASH->ECCDETR = FLASH_ECCR_ECCD;
+    uint32_t addr = FLASH_BASE_S + ((eccr & FLASH_ECCR_ADDR_ECC) << 4);
+    bool bank1_user =
+        (eccr & (FLASH_ECCR_BK_ECC | FLASH_ECCR_OBK_ECC | FLASH_ECCR_DATA_ECC |
+                 FLASH_ECCR_SYSF_ECC | FLASH_ECCR_OTP_ECC)) == 0;
+#if defined(BOARDLOADER)
+    if (bank1_user && addr >= BOARDLOADER_START &&
+        addr < BOARDLOADER_START + BOARDLOADER_MAXSIZE) {
+      systask_exit_fault_ex(msp, exc_return, true);
+    }
+#elif defined(BOOTLOADER)
+    if (bank1_user && addr >= BOOTLOADER_START &&
+        addr < BOOTLOADER_START + BOOTLOADER_MAXSIZE) {
+      systask_exit_fault_ex(msp, exc_return, true);
+    }
+#else
+    (void)addr;
+    (void)bank1_user;
+    systask_exit_fault_ex(msp, exc_return, true);
+#endif
+  }
+#endif
 
   mpu_restore(mpu_mode);
 }
