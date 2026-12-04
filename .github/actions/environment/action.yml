@@ -5,11 +5,6 @@ inputs:
     description: 'Nix flake devShells output attribute to use'
     required: false
     default: "minimal"
-    type: "choice"
-    options:
-      - "minimal"
-      - "default"
-      - "everything"
   pre-download:
     description: 'Download shell.nix and uv.lock dependencies upfront?'
     required: false
