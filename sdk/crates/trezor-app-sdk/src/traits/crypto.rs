@@ -158,6 +158,12 @@ pub trait CryptoV1: Send + Sync {
     /// Computes a MAC binding `address_n` to `address` of the coin type
     /// `slip44`, so a cached `address` can later be re-authenticated via
     /// [`Self::check_address_mac`] without a full re-derivation.
+    ///
+    /// `address_n` is validated against app manifest. `slip44` is not validated,
+    /// and neither is the address string itself (there is really no way to do that).
+    ///
+    /// Review MUST check that the app is only passing (a) addresses that match
+    /// the `address_n`, and (b) valid SLIP44 id belonging to the app.
     extern "C" fn get_address_mac<'a>(
         &self,
         address_n: Slice<'a, u32>,
