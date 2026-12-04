@@ -10,7 +10,8 @@ use anyhow::{Context, Result, anyhow, ensure};
 use cargo_metadata::{MetadataCommand, Package, TargetKind};
 use std::path::{Path, PathBuf};
 
-use crate::args::{BuildArgs, Language, Model, TargetArch};
+use crate::args::{BuildArgs, Language, TargetArch};
+use crate::image::ANY_MODEL;
 
 /// Returns the [`TargetArch`] of the emulator built on the current host,
 /// or an error if the host OS/CPU combination is not supported.
@@ -28,23 +29,15 @@ pub fn emulator_target_arch() -> Result<TargetArch> {
     }
 }
 
-/// Resolves the architecture a build targets from the model, an explicit
-/// `--arch`, and the emulator flag. An unspecified emulator architecture
-/// defaults to the current host; an unspecified firmware architecture
-/// defaults to the model's, so a firmware build needs at least one of
-/// `--model`/`--arch`. Fails when the given architecture does not match
-/// the emulator flag or the model.
-pub fn resolve_target_arch(
-    model: Option<Model>,
-    target_arch: Option<TargetArch>,
-    emulator: bool,
-) -> Result<TargetArch> {
+/// Resolves the architecture a build targets from an explicit `--arch` and
+/// the emulator flag: an emulator build defaults to the current host, a
+/// device build to `armv8m`, the architecture of every supported model.
+/// Fails when the given architecture does not match the emulator flag.
+pub fn resolve_target_arch(target_arch: Option<TargetArch>, emulator: bool) -> Result<TargetArch> {
     let arch = match target_arch {
         Some(arch) => arch,
         None if emulator => emulator_target_arch()?,
-        None => model
-            .ok_or_else(|| anyhow!("Either --model or --arch must be specified"))?
-            .target_arch(),
+        None => TargetArch::Armv8m,
     };
 
     ensure!(
@@ -54,42 +47,25 @@ pub fn resolve_target_arch(
         if emulator { "not" } else { "only" }
     );
 
-    if !emulator && let Some(model) = model {
-        ensure!(
-            model.target_arch() == arch,
-            "Model '{}' requires architecture '{}', not '{}'",
-            model.model_id(),
-            model.target_arch().name(),
-            arch.name()
-        );
-    }
-
     Ok(arch)
 }
 
-// Returns the artifact name (file name with extension) for the given package, language, model,
-// target architecture, and emulator flag.
-pub fn artifact_name(
-    package: &Package,
-    language: Language,
-    model: Option<Model>,
-    target_arch: Option<TargetArch>,
-    emulator: bool,
-) -> Result<String> {
+// Returns the artifact name (file name without extension) for the given package, language and
+// target architecture.
+pub fn artifact_name(package: &Package, language: Language, arch: TargetArch) -> Result<String> {
     let app_id = package
         .metadata
         .get("trezor")
         .and_then(|metadata| metadata.get("id"))
         .and_then(|id| id.as_str())
         .ok_or_else(|| anyhow!("id not found in Cargo.toml"))?;
-    let arch = resolve_target_arch(model, target_arch, emulator)?;
 
     Ok(format!(
         "{}-{}-{}-{}-{}",
         app_id,
         package.version,
         language.name(),
-        model.map_or("all", Model::model_id),
+        ANY_MODEL,
         arch.name(),
     ))
 }
@@ -118,7 +94,7 @@ fn bin_name(package: &Package) -> Result<&str> {
 /// Returns the profile output directory (e.g. `build/thumbv7em-none-eabihf/release`).
 pub fn profile_dir(args: &BuildArgs) -> Result<PathBuf> {
     let mut path = build_dir()?;
-    if let Some(target_triple) = args.target_triple() {
+    if let Some(target_triple) = args.target_triple()? {
         path = path.join(target_triple);
     }
 
@@ -365,47 +341,48 @@ mod tests {
     }
 
     #[test]
+    fn artifact_name_has_any_model() {
+        let extra = "[package.metadata.trezor]\nid = \"app.example.com\"\n";
+        let package = package_with_bins("artifact-name", extra, &["src/main.rs"]);
+        assert_eq!(
+            artifact_name(&package, Language::EN, TargetArch::Armv8m).unwrap(),
+            "app.example.com-0.1.0-en-any-armv8m"
+        );
+    }
+
+    #[test]
     fn resolve_target_arch_emulator_defaults_to_host() {
         let Ok(host) = emulator_target_arch() else {
             // unsupported host: no emulator build
-            assert!(resolve_target_arch(None, None, true).is_err());
+            assert!(resolve_target_arch(None, true).is_err());
             return;
         };
         assert!(host.is_emulator());
-        assert_eq!(
-            resolve_target_arch(Some(Model::T3W1), None, true).unwrap(),
-            host
-        );
-        assert_eq!(resolve_target_arch(None, None, true).unwrap(), host);
+        assert_eq!(resolve_target_arch(None, true).unwrap(), host);
     }
 
     #[test]
-    fn resolve_target_arch_firmware_defaults_to_model() {
+    fn resolve_target_arch_device_defaults_to_armv8m() {
         assert_eq!(
-            resolve_target_arch(Some(Model::T3T1), None, false).unwrap(),
+            resolve_target_arch(None, false).unwrap(),
             TargetArch::Armv8m
         );
-    }
-
-    #[test]
-    fn resolve_target_arch_firmware_requires_model_or_arch() {
-        assert!(resolve_target_arch(None, None, false).is_err());
         assert_eq!(
-            resolve_target_arch(None, Some(TargetArch::Armv8m), false).unwrap(),
+            resolve_target_arch(Some(TargetArch::Armv8m), false).unwrap(),
             TargetArch::Armv8m
         );
     }
 
     #[test]
     fn resolve_target_arch_rejects_emulator_mismatch() {
-        assert!(resolve_target_arch(None, Some(TargetArch::Armv8m), true).is_err());
-        assert!(resolve_target_arch(None, Some(TargetArch::LinuxX86_64), false).is_err());
+        assert!(resolve_target_arch(Some(TargetArch::Armv8m), true).is_err());
+        assert!(resolve_target_arch(Some(TargetArch::LinuxX86_64), false).is_err());
     }
 
     #[test]
     fn resolve_target_arch_accepts_explicit_emulator_arch() {
         assert_eq!(
-            resolve_target_arch(Some(Model::T3W1), Some(TargetArch::MacosAarch64), true).unwrap(),
+            resolve_target_arch(Some(TargetArch::MacosAarch64), true).unwrap(),
             TargetArch::MacosAarch64
         );
     }

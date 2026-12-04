@@ -18,7 +18,7 @@ use std::{
 };
 use zerocopy::{U16, U32};
 
-use crate::args::{Language, Model, TargetArch};
+use crate::args::{Language, TargetArch};
 
 mod armv8m;
 mod header;
@@ -59,7 +59,6 @@ impl TargetArch {
 pub fn convert_elf_to_bin(
     elf_path: &Path,
     package: &Package,
-    model: Option<Model>,
     language: Language,
 ) -> Result<PathBuf> {
     let raw_elf = fs::read(elf_path)
@@ -107,7 +106,7 @@ pub fn convert_elf_to_bin(
         id: pack_str(&metadata::app_identifier(package)?, "App identifier")?,
         app_name: pack_str(&metadata::app_name(package)?, "App name")?,
         vendor_name: pack_str(&metadata::vendor_name(package)?, "Vendor name")?,
-        model: model.map_or([0; 4], |m| m.model_id_bytes()),
+        model: [0; 4],
         version: pack_version(&metadata::app_version(package))?,
         sdk_version: pack_version(&metadata::sdk_version(package)?)?,
         abi_version: metadata::abi_version()?,
@@ -144,6 +143,9 @@ pub fn convert_elf_to_bin(
 
 pub(crate) const EXT_APP: &str = "tapp";
 
+/// Model in the file names of universal (zero-model) apps.
+pub(crate) const ANY_MODEL: &str = "any";
+
 /// Returns the path of the serialized app (`.tapp`) that [`crate::apptree`]
 /// writes into `serialized_dir` for the app binary at `bin_path`.
 pub fn serialized_app_path(bin_path: &Path, serialized_dir: &Path) -> Result<PathBuf> {
@@ -156,10 +158,14 @@ pub fn serialized_app_path(bin_path: &Path, serialized_dir: &Path) -> Result<Pat
 
 /// Returns the path of the serialized app with `header`, relative to the
 /// serialized artifacts directory:
-/// `<id>/<version>/<id>_<version>_sdk<major.minor>_<arch>_abi<abi>_<model>_<lang>.tapp`.
+/// `<id>/<version>/<id>_<version>_sdk<major.minor>_<arch>_abi<abi>_<model>_<lang>.tapp`,
+/// with `any` as the model of universal (zero-model) apps.
 pub(crate) fn serialized_app_relative_path(header: &AppHeader) -> Result<PathBuf> {
     let id = header.id()?;
-    let model = header.model()?;
+    let model = match header.model()? {
+        "" => ANY_MODEL,
+        model => model,
+    };
     let version = format_version(&header.version());
     let sdk_version = format_version(&header.sdk_version()[..2]);
 
@@ -400,13 +406,13 @@ mod tests {
         assert_eq!(hash_chain(&[], 16), vec![[0u8; 32]]);
     }
 
-    fn write_header(name: &str, model: Option<Model>, target_arch: TargetArch) -> PathBuf {
+    fn write_header(name: &str, model: [u8; 4], target_arch: TargetArch) -> PathBuf {
         let mut header = AppHeader::new_zeroed();
         header.magic = U32::new(AppHeader::APP_HEADER_MAGIC);
         header.header_size = U32::new(AppHeader::APP_HEADER_SIZE as u32);
         header.chunk_size = U16::new(AppHeader::CHUNK_SIZE as u16);
         header.id = pack_str("tron.trezor.com", "App id").unwrap();
-        header.model = model.map_or([0; 4], Model::model_id_bytes);
+        header.model = model;
         header.version = pack_version("0.1.0").unwrap();
         header.sdk_version = pack_version("0.1.2").unwrap();
         header.abi_version = 1;
@@ -420,11 +426,7 @@ mod tests {
 
     #[test]
     fn serialized_app_path_matches_post_build_naming() {
-        let bin = write_header(
-            "serialized-path-t3w1.bin",
-            Some(Model::T3W1),
-            TargetArch::Armv8m,
-        );
+        let bin = write_header("serialized-path-t3w1.bin", *b"T3W1", TargetArch::Armv8m);
         let path = serialized_app_path(&bin, Path::new("serialized")).unwrap();
         assert_eq!(
             path,
@@ -435,11 +437,11 @@ mod tests {
 
     #[test]
     fn serialized_app_path_universal_emulator_app() {
-        let bin = write_header("serialized-path-all.bin", None, TargetArch::LinuxX86_64);
+        let bin = write_header("serialized-path-any.bin", [0; 4], TargetArch::LinuxX86_64);
         let path = serialized_app_path(&bin, Path::new("serialized")).unwrap();
         assert_eq!(
             path.file_name().unwrap(),
-            "tron.trezor.com_0.1.0.0_sdk0.1_linux-x86_64_abi1__cs.tapp"
+            "tron.trezor.com_0.1.0.0_sdk0.1_linux-x86_64_abi1_any_cs.tapp"
         );
     }
 }
