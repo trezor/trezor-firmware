@@ -3,7 +3,7 @@
 
 use crate::app_runtime::get_wire_or_die;
 use crate::traits::wire::{FailureKind, WireV1Dyn as _};
-use crate::util::{Bytes, Timeout};
+use crate::util::Timeout;
 use crate::{IntoAppResult, Result, ResultExt, debug};
 
 /// Waits for the next message from the host and returns its id and raw bytes.
@@ -15,7 +15,7 @@ pub fn wire_receive() -> Result<(u16, impl AsRef<[u8]>)> {
         .c()?;
     debug!("Received wire message: id={}", message.id);
 
-    Ok((message.id, Bytes(message.data)))
+    Ok((message.id, message.data))
 }
 
 /// Sends a message to the host. On its own this is how a flow ends; mid-flow
