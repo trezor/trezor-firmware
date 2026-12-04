@@ -21,6 +21,10 @@
 
 #include <trezor_types.h>
 
+#include <sec/fw_variant.h>
+#include <sec/image_hash_conf.h>
+#include <sec/merkle.h>
+
 // Magic number at the start of the boot header
 #define BOOT_HEADER_MAGIC_TRZQ 0x515A5254  // TRZQ
 // Reserved space for boot header
@@ -45,11 +49,22 @@ typedef struct __attribute__((packed)) {
 } boot_header_version_t;
 
 /**
- * Merkle proof node (SHA-256 digest)
+ * Orders two boot header versions, most significant component first.
+ *
+ * @return <0 if `a` precedes `b`, 0 if they are equal, >0 if `a` follows `b`
  */
-typedef struct {
-  uint8_t bytes[32];
-} merkle_proof_node_t;
+static inline int boot_header_version_compare(boot_header_version_t a,
+                                              boot_header_version_t b) {
+  if (a.major != b.major) return (int)a.major - (int)b.major;
+  if (a.minor != b.minor) return (int)a.minor - (int)b.minor;
+  if (a.patch != b.patch) return (int)a.patch - (int)b.patch;
+  return (int)a.build - (int)b.build;
+}
+
+/** Whether a version field is set; 0.0.0.0 means "no constraint". */
+static inline bool boot_header_version_is_set(boot_header_version_t v) {
+  return (v.major | v.minor | v.patch | v.build) != 0;
+}
 
 /**
  * Authenticated part of the boot header
@@ -65,15 +80,20 @@ typedef struct __attribute__((packed)) {
   uint32_t hw_model;
   /** Hardware revision, e.g. 1 */
   uint32_t hw_revision;
-  /** Bootloader version */
+  /** Release version: the universal / bitcoin-only firmware_version of the
+   * release this header was signed in, stamped by the signer. Reported as the
+   * bootloader's version (intro screen, Features); the bootloader code's own
+   * compile-time VERSION_* goes to Features.bootloader_code_*. See "Versions"
+   * in docs/core/embed-arch/firmware-merkle-tree.md. */
   boot_header_version_t version;
-  /** Minimum version that the device can be downgraded to without
+  /** Minimum release version that the device can be downgraded to without
    * erasing storage. */
   boot_header_version_t fix_version;
-  /** Minimum previous version that the device can be updated from when
-   * installing this header. */
+  /** Minimum installed release version that this header may be installed
+   * over; 0.0.0.0 = no floor. */
   boot_header_version_t min_prev_version;
-  /** An integer which must not decrease between updates. */
+  /** An integer which must not decrease between updates. A bootloader
+   * compile constant, unlike the release versions above. */
   uint8_t monotonic_version;
   /** Bitmask of keys used for signature verification.
    * Each bit corresponds to a public key in the BOOTLOADER_PQ_KEY and
@@ -137,9 +157,13 @@ typedef struct __attribute__((packed)) {
    * update process). It indicates the current firmware type (custom,
    * universal, bitcoin-only, etc.) and is used to determine whether
    * the storage should be erased before the update.
+   * Copied from the authenticated manifest variant; trusted only because the
+   * bootloader is the sole writer of this write-protected region.
    */
-  uint8_t firmware_type;
-  uint8_t padding[3];
+  fw_variant_sec_t firmware_type;
+
+  /* The firmware Merkle proof is NOT stored here; it lives in the firmware
+   * image (firmware_manifest_proof_t). New unauth fields go at the END. */
 
 } boot_header_unauth_t;
 
@@ -148,7 +172,7 @@ typedef struct __attribute__((packed)) {
  *
  * Checks the magic number, header size, code size, hardware model and revision
  *
- * @param header Address of the boot header
+ * @param header Address of the boot header (any readable buffer)
  * @return Pointer to the boot header if valid, NULL otherwise.
  */
 const boot_header_auth_t* boot_header_auth_get(uintptr_t header);
@@ -175,6 +199,51 @@ const boot_header_unauth_t* boot_header_unauth_get(
  */
 void boot_header_calc_merkle_root(const boot_header_auth_t* hdr, uintptr_t code,
                                   merkle_proof_node_t* root);
+
+/**
+ * As boot_header_calc_merkle_root, but takes H(code) instead of the code, so
+ * the signature can be checked before the code arrives. The caller must still
+ * recompute the digest over the real bytes once they land.
+ *
+ * @param hdr Pointer to the boot header
+ * @param code_hash IMAGE_HASH_DIGEST_LENGTH bytes, the digest of the code
+ * @param root Pointer to the output Merkle root node
+ */
+void boot_header_calc_merkle_root_from_hash(
+    const boot_header_auth_t* hdr,
+    const uint8_t code_hash[IMAGE_HASH_DIGEST_LENGTH],
+    merkle_proof_node_t* root);
+
+/** Size in bytes of a boot header Merkle proof (fixed part + nodes). */
+static inline size_t boot_header_merkle_proof_size(
+    const boot_header_merkle_proof_t* proof) {
+  return sizeof(boot_header_merkle_proof_t) +
+         (size_t)proof->node_count * sizeof(proof->nodes[0]);
+}
+
+/**
+ * @brief Size of a boot header's authenticated part: a TRZQ auth part that
+ *        fits within `len`. Takes a full boot header, or the auth part alone.
+ *
+ * @param data Start of the auth part
+ * @param len Bytes available at `data`
+ * @param out_size Receives auth_size
+ * @return sectrue iff the auth part is well-formed within `len`
+ */
+secbool boot_header_auth_check_size(const uint8_t* data, size_t len,
+                                    size_t* out_size);
+
+/**
+ * @brief Size of a boot header Merkle proof (node_count + nodes) that fits
+ *        within `len` and stays within BOOT_HEADER_MERKLE_PROOF_MAXLEN nodes.
+ *
+ * @param data Start of the proof (right after the auth part in a header)
+ * @param len Bytes available at `data`
+ * @param out_size Receives the proof size
+ * @return sectrue iff the proof is well-formed within `len`
+ */
+secbool boot_header_proof_check_size(const uint8_t* data, size_t len,
+                                     size_t* out_size);
 
 /**
  * Checks the signature in the boot header against the public keys.

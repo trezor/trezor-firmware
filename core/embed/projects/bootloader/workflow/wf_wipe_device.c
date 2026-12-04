@@ -42,6 +42,10 @@
 #include "rust_ui_bootloader.h"
 #include "workflow.h"
 
+#if defined(PQ_SECURE_BOOT) && defined(USE_BOOT_UCB)
+#include "wf_ucb_stage.h"
+#endif
+
 static void send_error_conditionally(protob_io_t* iface, const char* msg) {
   if (iface != NULL) {
     send_msg_failure(iface, FailureType_Failure_ProcessError, msg);
@@ -83,6 +87,47 @@ bool wipe_bonds(protob_io_t* iface) {
 }
 #endif
 
+secbool factory_reset(protob_io_t* iface,
+                      flash_progress_callback_t progress_cb) {
+  secbool result = erase_device(progress_cb);
+  if (sectrue != result) {
+    send_error_conditionally(iface, "Could not erase flash");
+  }
+
+#if defined(PQ_SECURE_BOOT) && defined(USE_BOOT_UCB)
+  // The tree layout tells an installed firmware by the boot header's
+  // firmware_type, so clear it too. Must come after the erase: the staging area
+  // lives in the firmware region's tail.
+  if (sectrue == result && sectrue != ucb_stage_clear_firmware_type()) {
+    send_error_conditionally(iface, "Could not clear the firmware type");
+    result = secfalse;
+  }
+#endif
+
+#ifdef USE_BACKUP_RAM
+  if (!backup_ram_erase_protected()) {
+    return secfalse;
+  }
+#endif
+
+  // sending success earlier to notify host before bonds deletion causes
+  // disconnect
+  if (iface != NULL) {
+    send_msg_success(iface, NULL);
+    systick_delay_ms(100);
+  }
+
+#ifdef USE_BLE
+  // On the boot path BLE may still be starting up.
+  ble_wait_until_ready();
+  if (!wipe_bonds(iface)) {
+    return secfalse;
+  }
+#endif
+
+  return result;
+}
+
 workflow_result_t workflow_wipe_device(protob_io_t* iface) {
   WipeDevice msg_recv;
   if (iface != NULL) {
@@ -109,32 +154,7 @@ workflow_result_t workflow_wipe_device(protob_io_t* iface) {
 
   notify_send(NOTIFY_WIPE);
 
-  secbool wipe_result = erase_device(ui_screen_wipe_progress);
-
-  if (sectrue != wipe_result) {
-    send_error_conditionally(iface, "Could not erase flash");
-  }
-
-#ifdef USE_BACKUP_RAM
-  if (!backup_ram_erase_protected()) {
-    return WF_ERROR;
-  }
-#endif
-
-  // sending success earlier to notify host before bonds deletion causes
-  // disconnect
-  if (iface != NULL) {
-    send_msg_success(iface, NULL);
-    systick_delay_ms(100);
-  }
-
-#ifdef USE_BLE
-  if (!wipe_bonds(iface)) {
-    return WF_ERROR;
-  }
-#endif
-
-  if (sectrue != wipe_result) {
+  if (sectrue != factory_reset(iface, ui_screen_wipe_progress)) {
     screen_wipe_fail();
     return WF_ERROR;
   }
