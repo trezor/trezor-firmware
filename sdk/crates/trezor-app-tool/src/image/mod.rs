@@ -1,5 +1,6 @@
-//! Converts an ELF executable file into a custom binary format suitable
-//! for loading as a Trezor applet.
+//! Converts a built app artifact (an ELF file, or a Mach-O dynamic library on
+//! Apple-silicon macOS) into a custom binary format suitable for loading as a
+//! Trezor applet.
 //!
 //! The app binary format consists of a fixed-size header followed by the platform
 //! specific executable binary.
@@ -45,14 +46,57 @@ impl TargetArch {
     }
 }
 
-/// Converts the ELF at `elf_path` into the app binary format Core loads:
-/// prepends a fixed-size `AppHeader` (built from `package`'s
+/// Determines the app target architecture of a build artifact from its raw
+/// bytes.
+///
+/// Accepted combinations:
+/// - ELF, ARM: [`TargetArch::Armv8m`] (hardware build)
+/// - ELF, x86-64: [`TargetArch::LinuxX86_64`] (Linux emulator build)
+/// - 64-bit Mach-O arm64 dynamic library: [`TargetArch::MacosAarch64`]
+///   (Apple-silicon emulator build)
+///
+/// Everything else is rejected, including ELF AArch64 (the macOS emulator
+/// cannot load it) and Mach-O files that are not arm64 dynamic libraries.
+fn classify_target(data: &[u8]) -> Result<TargetArch> {
+    use object::{Architecture, FileKind, macho, read::macho::MachHeader};
+
+    let kind = FileKind::parse(data).context("Unrecognized binary format")?;
+    match kind {
+        // The emulator `dlopen()`s the Mach-O image as-is, so only its
+        // header is checked; a full parse is not needed.
+        FileKind::MachO64 => {
+            let header = macho::MachHeader64::<object::Endianness>::parse(data, 0)
+                .context("Failed to parse the Mach-O header")?;
+            let endian = header.endian().context("Invalid Mach-O header")?;
+            let (cputype, filetype) = (header.cputype(endian), header.filetype(endian));
+            ensure!(
+                cputype == macho::CPU_TYPE_ARM64 && filetype == macho::MH_DYLIB,
+                "Unsupported Mach-O file (cputype {cputype:#x}, filetype {filetype:#x}): \
+                 the app must be an arm64 dynamic library"
+            );
+            Ok(TargetArch::MacosAarch64)
+        }
+        FileKind::Elf32 | FileKind::Elf64 => {
+            let elf = object::File::parse(data).context("Failed to parse the ELF file")?;
+            match elf.architecture() {
+                Architecture::Arm => Ok(TargetArch::Armv8m),
+                Architecture::X86_64 => Ok(TargetArch::LinuxX86_64),
+                arch => anyhow::bail!("Unsupported binary format and architecture: Elf {arch:?}"),
+            }
+        }
+        kind => anyhow::bail!("Unsupported binary format: {kind:?}"),
+    }
+}
+
+/// Converts the build artifact at `elf_path` into the app binary format Core
+/// loads: prepends a fixed-size `AppHeader` (built from `package`'s
 /// `[package.metadata.trezor]`, see [`metadata`]) to the
 /// architecture-specific payload -- the relocated ARMv8-M image from
-/// [`armv8m`] for a hardware build, or the raw ELF bytes as-is for an
-/// x86-64 emulator build. `language` is recorded in the header as the
-/// language the app was built for. Writes the result next to `elf_path` and returns
-/// its path.
+/// [`armv8m`] for a hardware ELF build, or the raw file bytes as-is for an
+/// emulator build (x86-64 ELF shared object on Linux, Mach-O dynamic library
+/// on Apple-silicon macOS; see [`classify_target`]). `language` is recorded
+/// in the header as the language the app was built for. Writes the result
+/// next to `elf_path` and returns its path.
 pub fn convert_elf_to_bin(
     elf_path: &Path,
     package: &Package,
@@ -60,30 +104,20 @@ pub fn convert_elf_to_bin(
     language: Language,
 ) -> Result<PathBuf> {
     let raw_elf = fs::read(elf_path)
-        .with_context(|| format!("Failed to read the elf file {:?}", elf_path))?;
+        .with_context(|| format!("Failed to read the app file {:?}", elf_path))?;
 
-    let elf = object::File::parse(&*raw_elf)
-        .with_context(|| format!("Failed to parse the elf file {:?}", elf_path))?;
+    let target_arch = classify_target(&raw_elf)
+        .with_context(|| format!("Unsupported app file {:?}", elf_path))?;
 
-    ensure!(
-        elf.format() == object::BinaryFormat::Elf,
-        "Unsupported binary format: {:?}",
-        elf.format()
-    );
-
-    let (target_arch, code, data_size) = match elf.architecture() {
-        object::Architecture::Arm => {
+    let (code, data_size) = match target_arch {
+        TargetArch::Armv8m => {
+            let elf = object::File::parse(&*raw_elf)
+                .with_context(|| format!("Failed to parse the elf file {:?}", elf_path))?;
             let arm_binary = armv8m::Armv8mBinary::from_object_file(&elf, package)?;
             arm_binary.print_info();
-            (
-                TargetArch::Armv8m,
-                arm_binary.to_bytes()?,
-                arm_binary.ram_size(),
-            )
+            (arm_binary.to_bytes()?, arm_binary.ram_size())
         }
-        object::Architecture::X86_64 => (TargetArch::LinuxX86_64, raw_elf, 0),
-        object::Architecture::Aarch64 => (TargetArch::MacosAarch64, raw_elf, 0),
-        arch => anyhow::bail!("Unsupported architecture: {:?}", arch),
+        TargetArch::LinuxX86_64 | TargetArch::MacosAarch64 => (raw_elf, 0),
     };
 
     // The inbox is allocated out of the app's own heap at launch, so a
@@ -262,6 +296,112 @@ pub(crate) fn hash_chain(payload: &[u8], chunk_size: usize) -> Vec<[u8; 32]> {
 mod tests {
     use super::*;
     use zerocopy::FromZeros;
+
+    // The inputs below are minimal headers: classification only reads the
+    // format magic, the Mach-O header, or the ELF header (via `object::File`).
+
+    /// Mach-O 64-bit little-endian header with no load commands.
+    fn macho_header(cputype: u32, filetype: u32) -> Vec<u8> {
+        let mut h = Vec::new();
+        h.extend_from_slice(&0xfeed_facfu32.to_le_bytes()); // MH_MAGIC_64
+        h.extend_from_slice(&cputype.to_le_bytes());
+        h.extend_from_slice(&0u32.to_le_bytes()); // cpusubtype
+        h.extend_from_slice(&filetype.to_le_bytes());
+        h.extend_from_slice(&[0; 16]); // ncmds, sizeofcmds, flags, reserved
+        h
+    }
+
+    const CPU_TYPE_ARM64: u32 = 0x0100_000c;
+    const CPU_TYPE_X86_64: u32 = 0x0100_0007;
+    const MH_EXECUTE: u32 = 2;
+    const MH_DYLIB: u32 = 6;
+
+    /// ELF header (64-bit when `is64`, else 32-bit), little-endian, no sections.
+    fn elf_header(is64: bool, e_type: u16, e_machine: u16) -> Vec<u8> {
+        let mut h = vec![0x7f, b'E', b'L', b'F', if is64 { 2 } else { 1 }, 1, 1];
+        h.resize(16, 0);
+        h.extend_from_slice(&e_type.to_le_bytes());
+        h.extend_from_slice(&e_machine.to_le_bytes());
+        h.extend_from_slice(&1u32.to_le_bytes()); // e_version
+        h.resize(if is64 { 64 } else { 52 }, 0);
+        h
+    }
+
+    const ET_DYN: u16 = 3;
+    const EM_ARM: u16 = 40;
+    const EM_X86_64: u16 = 62;
+    const EM_AARCH64: u16 = 183;
+
+    fn classify(bytes: &[u8]) -> Result<TargetArch> {
+        classify_target(bytes)
+    }
+
+    #[test]
+    fn classifies_macho_arm64_dylib_as_macos_aarch64() {
+        let bytes = macho_header(CPU_TYPE_ARM64, MH_DYLIB);
+        assert_eq!(classify(&bytes).unwrap(), TargetArch::MacosAarch64);
+    }
+
+    #[test]
+    fn rejects_macho_arm64_executable() {
+        let bytes = macho_header(CPU_TYPE_ARM64, MH_EXECUTE);
+        let err = classify(&bytes).unwrap_err().to_string();
+        assert!(err.contains("dynamic library"), "{err}");
+    }
+
+    #[test]
+    fn rejects_macho_x86_64_dylib() {
+        let bytes = macho_header(CPU_TYPE_X86_64, MH_DYLIB);
+        let err = classify(&bytes).unwrap_err().to_string();
+        assert!(err.contains("Mach-O") && err.contains("arm64"), "{err}");
+    }
+
+    #[test]
+    fn classifies_elf64_x86_64_as_linux_x86_64() {
+        let bytes = elf_header(true, ET_DYN, EM_X86_64);
+        assert_eq!(classify(&bytes).unwrap(), TargetArch::LinuxX86_64);
+    }
+
+    #[test]
+    fn classifies_elf32_arm_as_armv8m() {
+        let bytes = elf_header(false, ET_DYN, EM_ARM);
+        assert_eq!(classify(&bytes).unwrap(), TargetArch::Armv8m);
+    }
+
+    #[test]
+    fn rejects_elf64_aarch64() {
+        let bytes = elf_header(true, ET_DYN, EM_AARCH64);
+        let err = classify(&bytes).unwrap_err().to_string();
+        assert!(err.contains("Elf") && err.contains("Aarch64"), "{err}");
+    }
+
+    #[test]
+    fn rejects_unrecognized_bytes() {
+        assert!(classify(&[0u8; 64]).is_err());
+        assert!(classify(b"not an object file").is_err());
+    }
+
+    #[test]
+    fn classifies_macho_dylib_with_linkedit_segment() {
+        // One LC_SEGMENT_64 command named __LINKEDIT: nsects 0, cmdsize 72.
+        let mut bytes = macho_header(CPU_TYPE_ARM64, MH_DYLIB);
+        bytes[16..20].copy_from_slice(&1u32.to_le_bytes()); // ncmds
+        bytes[20..24].copy_from_slice(&72u32.to_le_bytes()); // sizeofcmds
+        let mut cmd = vec![0u8; 72];
+        cmd[0..4].copy_from_slice(&0x19u32.to_le_bytes()); // LC_SEGMENT_64
+        cmd[4..8].copy_from_slice(&72u32.to_le_bytes()); // cmdsize
+        cmd[8..18].copy_from_slice(b"__LINKEDIT");
+        bytes.extend_from_slice(&cmd);
+        assert_eq!(classify(&bytes).unwrap(), TargetArch::MacosAarch64);
+    }
+
+    #[test]
+    fn rejects_macho32() {
+        let mut bytes = macho_header(CPU_TYPE_ARM64, MH_DYLIB);
+        bytes[..4].copy_from_slice(&0xfeed_faceu32.to_le_bytes()); // MH_MAGIC
+        let err = classify(&bytes).unwrap_err().to_string();
+        assert!(err.contains("MachO32"), "{err}");
+    }
 
     fn sha256_of(chunk: &[u8], prev_hash: [u8; 32]) -> [u8; 32] {
         let mut hasher = sha2::Sha256::new();
