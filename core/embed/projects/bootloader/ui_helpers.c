@@ -45,27 +45,36 @@ typedef enum {
   RES_CLICKED = 2,
 } result_t;
 
+typedef struct {
+  // the press that starts a click was seen
+  bool armed;
+#ifdef USE_BUTTON
+  // buttons held down, as reported by the events read so far
+  uint32_t down;
+#endif
+} click_state_t;
+
 #ifdef USE_TOUCH
-static result_t process_event(bool* layout_state, sysevents_t* signalled) {
+static result_t process_event(click_state_t* state, sysevents_t* signalled) {
   if ((signalled->read_ready & 1 << SYSHANDLE_TOUCH) == 0) {
     return RES_NONE;
   }
 
   uint32_t event = touch_get_event();
 
-  if (*layout_state && ((event & TOUCH_END) != 0)) {
+  if (state->armed && ((event & TOUCH_END) != 0)) {
     return RES_CLICKED;
   }
 
-  if (!*layout_state && ((event & TOUCH_START) != 0)) {
-    *layout_state = true;
+  if (!state->armed && ((event & TOUCH_START) != 0)) {
+    state->armed = true;
     return RES_NONE;
   }
 
   return RES_NONE;
 }
 #elif defined USE_BUTTON
-static result_t process_event(bool* layout_state, sysevents_t* signalled) {
+static result_t process_event(click_state_t* state, sysevents_t* signalled) {
   if ((signalled->read_ready & 1 << SYSHANDLE_BUTTON) == 0) {
     return RES_NONE;
   }
@@ -76,13 +85,20 @@ static result_t process_event(bool* layout_state, sysevents_t* signalled) {
     return RES_NONE;
   }
 
-  if (*layout_state && !button_is_down(BTN_LEFT) &&
-      !button_is_down(BTN_RIGHT)) {
+  if (event.event_type == BTN_EVENT_DOWN) {
+    state->down |= 1 << event.button;
+  } else if (event.event_type == BTN_EVENT_UP) {
+    state->down &= ~(1 << event.button);
+  }
+
+  const uint32_t both = (1 << BTN_LEFT) | (1 << BTN_RIGHT);
+
+  if (state->armed && (state->down & both) == 0) {
     return RES_CLICKED;
   }
 
-  if (!*layout_state && button_is_down(BTN_LEFT) && button_is_down(BTN_RIGHT)) {
-    *layout_state = true;
+  if (!state->armed && (state->down & both) == both) {
+    state->armed = true;
     return RES_NONE;
   }
 
@@ -117,7 +133,7 @@ void ui_click(void) {
   uint32_t deadline = ticks_timeout(TIME_TO_HIBERNATE_MS);
 #endif
 
-  bool layout_state = 0;
+  click_state_t state = {0};
 
   // wait for TOUCH_START
   while (true) {
@@ -128,7 +144,7 @@ void ui_click(void) {
         debuglink_process();
       }
 #endif
-      switch (process_event(&layout_state, &signalled)) {
+      switch (process_event(&state, &signalled)) {
         case RES_CLICKED:
           return;
         default:
