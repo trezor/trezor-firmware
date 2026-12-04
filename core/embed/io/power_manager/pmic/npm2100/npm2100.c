@@ -330,9 +330,9 @@ cleanup:
 void pmic_deinit(void) {
   npm2100_driver_t* drv = &g_npm2100_driver;
 
+  systimer_delete(drv->timer);
   i2c_bus_abort(drv->i2c_bus, &drv->pending_i2c_packet);
   i2c_bus_close(drv->i2c_bus);
-  systimer_delete(drv->timer);
 
   memset(drv, 0, sizeof(npm2100_driver_t));
 }
