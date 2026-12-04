@@ -16,7 +16,7 @@ handling.
 - A `build.rs` that calls `trezor_app_build::link()` from the companion
   `trezor-app-build` crate, which sets up the app's linker script.
 - The `trezor-app-tool` cargo subcommand (`cargo app-tool`) to build the app.
-  It compiles the app for the target device model and turns the ELF into the
+  It compiles the app for the target architecture and turns the ELF into the
   image format Core loads.
 
 ## A Minimal App
@@ -50,8 +50,6 @@ anyhow = "1"
 trezor-app-build = "0.9"
 
 [features]
-model_t3t1 = []
-model_t3w1 = []
 # one per language the app is translated to
 lang_en = []
 log_level_error = ["trezor-app-sdk/log_level_error"]

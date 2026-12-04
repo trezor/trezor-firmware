@@ -52,7 +52,7 @@ Run `app-tool --help` or `xtask apps --help` to list commands, and append `--hel
 
 ## Build
 
-Builds the selected apps for hardware or the emulator, converts each ELF into a loadable app binary, and publishes the resulting artifacts. Every build also creates the app proofs and a RootPacket signed with development keys, which only non-production firmware accepts; `--production` does not change that yet. Use `--production` for a production build and `--debug` to use the debug firmware profile.
+Builds the selected apps for hardware or the emulator, converts each ELF into a loadable app binary, and publishes the resulting artifacts. Every build also creates the app proofs and a RootPacket signed with development keys, which only non-production firmware accepts; `--production` does not change that yet. Use `--production` for a production build and `--debug` to use the debug firmware profile. Apps are model-agnostic: a device build targets `armv8m` (the default `--arch`), an emulator build (`--emulator`) the host.
 
 ```sh
 app-tool build [--package <PACKAGE>] [options]
@@ -78,7 +78,7 @@ app-tool size [--package <PACKAGE>] [options]
 
 ## Rust Unit Tests
 
-Runs host-side Rust unit tests with the selected model and language features. Use `-t`, `--test <TEST>` to run a specific test; without it, all package tests run.
+Runs host-side Rust unit tests with the selected language feature. Use `-t`, `--test <TEST>` to run a specific test; without it, all package tests run.
 
 ```sh
 app-tool test [--package <PACKAGE>] [options]
