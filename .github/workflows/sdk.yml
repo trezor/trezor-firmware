@@ -84,7 +84,7 @@ jobs:
       - uses: $/.github/actions/environment
       - run: nix-shell --run "cd sdk/crates/trezor-app-tool && cargo test"
       - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo test"
-      - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo test --features test,high_trust"
+      - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo test --features test_app,high_trust"
 
   deps_check:
     name: Dependency check (audit, vet)
