@@ -72,6 +72,9 @@ typedef struct {
   bt_gatt_complete_func_t on_sent;     // instance trampoline to aux_chan_sent
   struct k_sem *ready;                 // given once the thread may run
   aux_chan_state_t *state;
+  // Byte stream (true): a packet larger than one notification is split.
+  // Packet channel (false): a packet is one notification or is dropped.
+  bool stream;
 } aux_chan_t;
 
 // Releases the write thread; the service stays unregistered until enabled.

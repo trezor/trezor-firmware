@@ -30,10 +30,16 @@ LOG_MODULE_REGISTER(ble_aux_chan);
 BUILD_ASSERT(AUX_CHAN_PACKET_SIZE <= PACKET_DATA_SIZE,
              "channel packet must fit an inter-MCU frame");
 
-// How long to keep retrying a notification when the BLE stack is out of TX
-// buffers before giving the packet up.
+// How long to keep retrying when the BLE stack is out of TX buffers before
+// giving a packet up, across all its notifications. Must stay below the
+// STM32's credit timeout (BLE_CHAN_TX_CREDIT_TIMEOUT_MS, 1000 ms): a credit
+// arriving after the STM32 gave up on its packet would be taken for the next.
 #define AUX_CHAN_NOTIFY_RETRY_MS 10
-#define AUX_CHAN_NOTIFY_MAX_WAIT_MS 2000
+#define AUX_CHAN_NOTIFY_MAX_WAIT_MS 500
+
+// A notification carries the 1-byte opcode and the 2-byte attribute handle
+// next to its payload, all within the connection's ATT MTU.
+#define ATT_NOTIFY_HEADER_SIZE 3
 
 // Tells the STM32 the packet in flight is done with (sent or dropped).
 static void aux_chan_send_credit(const aux_chan_t *chan) {
@@ -96,23 +102,78 @@ void aux_chan_sent(const aux_chan_t *chan, void *user_data) {
   aux_chan_send_credit(chan);
 }
 
-// STM32 -> host. Takes ownership of `data` on success (freed in the sent
-// callback); the caller keeps ownership on failure.
+// One notification. -ENOMEM from the stack means the TX buffers are all in
+// use (the payload always fits, see aux_chan_send), so wait for them to drain,
+// sharing the per-packet budget in `waited_ms`. Zephyr copies the payload, so
+// `data` need not outlive the call; `user_data` goes to `func` once sent.
+static int aux_chan_notify(const aux_chan_t *chan, struct bt_conn *conn,
+                           const uint8_t *data, uint16_t len,
+                           bt_gatt_complete_func_t func, void *user_data,
+                           int *waited_ms) {
+  struct bt_gatt_notify_params params = {
+      .attr = chan->tx_attr,
+      .data = data,
+      .len = len,
+      .func = func,
+      .user_data = user_data,
+  };
+
+  for (;;) {
+    int err = bt_gatt_notify_cb(conn, &params);
+    if (err != -ENOMEM || *waited_ms >= AUX_CHAN_NOTIFY_MAX_WAIT_MS) {
+      return err;
+    }
+    k_sleep(K_MSEC(AUX_CHAN_NOTIFY_RETRY_MS));
+    *waited_ms += AUX_CHAN_NOTIFY_RETRY_MS;
+  }
+}
+
+// STM32 -> host. Takes ownership of `buf` on success (freed in the sent
+// callback of its last notification); the caller keeps it on failure.
+//
+// A notification holds at most ATT MTU - 3 bytes, and a host that never
+// exchanges the MTU stays at the default of 23, so 20 bytes. Stream channels
+// (the console) are split into notifications of that size, which the host
+// reads as one byte stream. Packet channels (the debuglink, whose host expects
+// whole reports) cannot be split: a packet that does not fit is refused.
 static int aux_chan_send(const aux_chan_t *chan, struct bt_conn *conn,
-                         trz_packet_t *data) {
+                         trz_packet_t *buf) {
   if (!bt_gatt_is_subscribed(conn, chan->tx_attr, BT_GATT_CCC_NOTIFY)) {
+    LOG_DBG("%s: host not subscribed", chan->name);
     return -EINVAL;
   }
 
-  struct bt_gatt_notify_params params = {
-      .attr = chan->tx_attr,
-      .data = data->data,
-      .len = data->len,
-      .func = chan->on_sent,
-      .user_data = data,
-  };
+  uint16_t mtu = bt_gatt_get_mtu(conn);
+  uint16_t max_len =
+      mtu > ATT_NOTIFY_HEADER_SIZE ? mtu - ATT_NOTIFY_HEADER_SIZE : 0;
 
-  return bt_gatt_notify_cb(conn, &params);
+  if (max_len == 0 || (!chan->stream && buf->len > max_len)) {
+    LOG_WRN("%s: %u-byte packet does not fit the ATT MTU of %u, dropping",
+            chan->name, buf->len, mtu);
+    return -EMSGSIZE;
+  }
+
+  int waited_ms = 0;
+  uint16_t offset = 0;
+
+  while (offset < buf->len) {
+    uint16_t len = MIN(max_len, buf->len - offset);
+    bool last = offset + len == buf->len;
+
+    int err = aux_chan_notify(chan, conn, &buf->data[offset], len,
+                              last ? chan->on_sent : NULL, last ? buf : NULL,
+                              &waited_ms);
+    if (err) {
+      // Earlier parts of the packet may already be on their way; the rest is
+      // lost, as the console is lossy anyway.
+      LOG_WRN("%s: packet not sent at byte %u of %u (err: %d)", chan->name,
+              offset, buf->len, err);
+      return err;
+    }
+    offset += len;
+  }
+
+  return 0;
 }
 
 void aux_chan_write_thread(const aux_chan_t *chan) {
@@ -138,21 +199,7 @@ void aux_chan_write_thread(const aux_chan_t *chan) {
       continue;
     }
 
-    // Out of TX buffers means the host is slower than we are; wait for the
-    // stack to drain rather than dropping, but not forever.
-    int err;
-    int waited_ms = 0;
-    do {
-      err = aux_chan_send(chan, conn, buf);
-      if (err != -ENOMEM) {
-        break;
-      }
-      k_sleep(K_MSEC(AUX_CHAN_NOTIFY_RETRY_MS));
-      waited_ms += AUX_CHAN_NOTIFY_RETRY_MS;
-    } while (waited_ms < AUX_CHAN_NOTIFY_MAX_WAIT_MS);
-
-    if (err) {
-      LOG_DBG("%s: message not sent (err: %d)", chan->name, err);
+    if (aux_chan_send(chan, conn, buf) != 0) {
       k_free(buf);
       aux_chan_send_credit(chan);
     }

@@ -90,6 +90,7 @@ static const aux_chan_t console_chan = {
     .on_sent = console_on_sent,
     .ready = &console_ready,
     .state = &console_state,
+    .stream = true,
 };
 
 void console_init(void) { aux_chan_init(&console_chan); }
