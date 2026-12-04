@@ -75,3 +75,16 @@ message WardEntryAck {
 
     reserved 7, 8, 9, 10, 11;
 }
+
+/**
+ * One transition of the wallet's history: `(from_counter, from_root) -> (to_counter, to_root)`
+ * and its `auth_commit`, the HMAC under K_auth a device of the wallet made when it formed it.
+ * A host holds them; only a device of the wallet can make or check one.
+ */
+message WardChainLink {
+    optional uint32 from_counter = 1;
+    optional bytes  from_root    = 2;  // absent = the empty tree
+    optional uint32 to_counter   = 3;
+    optional bytes  to_root      = 4;  // absent = the empty tree
+    optional bytes  auth_commit  = 5;
+}
