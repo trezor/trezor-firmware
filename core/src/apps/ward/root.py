@@ -13,6 +13,22 @@ async def get_root() -> bytes | None:
     return ward_store.get_root(await derive_wallet_id())
 
 
+async def head() -> "tuple[bytes, int]":
+    """The root and counter this device proves against: its stored head, or genesis (the empty
+    tree at counter 0) for a wallet that never stored one."""
+    from .attest import EMPTY_ROOT
+
+    root = await get_root()
+    counter = await get_counter()
+    if root is None:
+        if counter:
+            from trezor.wire import DataError
+
+            raise DataError("WARD: the stored head is missing its root")
+        return EMPTY_ROOT, 0
+    return root, counter
+
+
 def root_for_write(root: bytes | None) -> bytes:
     """The root a write derives from, or refuse. None is never the empty tree, even at counter 0:
     an empty tree accepts an insert with no witness, which would let the host replace the tree."""

@@ -334,6 +334,10 @@ trezor_message_impl! {
     WardSetEntry => MessageType_WardSetEntry,
     WardDeleteEntry => MessageType_WardDeleteEntry,
     WardLeafAck => MessageType_WardLeafAck,
+    WardChainRequest => MessageType_WardChainRequest,
+    WardChainLinkAck => MessageType_WardChainLinkAck,
+    WardCatchUp => MessageType_WardCatchUp,
+    WardCatchUpAck => MessageType_WardCatchUpAck,
 }
 
 #[cfg(feature = "webauthn")]
