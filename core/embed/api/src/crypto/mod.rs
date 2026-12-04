@@ -79,28 +79,8 @@ fn ecdsa_curve(curve: EcdsaCurve) -> crypto::ecdsa::Curve {
     }
 }
 
-/// Compresses an uncompressed (0x04-prefixed, 65-byte) SEC1 public key into
-/// its 33-byte compressed (0x02/0x03-prefixed) form.
-fn compress_pubkey(uncompressed: &crypto::ecdsa::EcdsaPublicKey) -> [u8; 33] {
-    let mut out = [0u8; 33];
-    out[0] = 0x02 | (uncompressed[64] & 1);
-    out[1..].copy_from_slice(&uncompressed[1..33]);
-    out
-}
-
-/// Whether `recovered` (always uncompressed) equals `expected`, which may be
-/// given in either compressed or uncompressed SEC1 form.
-fn pubkey_matches(recovered: &crypto::ecdsa::EcdsaPublicKey, expected: &[u8]) -> bool {
-    match expected.len() {
-        65 => expected == &recovered[..],
-        33 => expected == &compress_pubkey(recovered)[..],
-        _ => false,
-    }
-}
-
-/// Verifies `signature` of `digest` by trying every ECDSA recovery id and
-/// checking whether any recovered pubkey matches `public_key`.
-fn ecdsa_verify_by_recovery(
+/// Verifies `signature` of `digest` against `public_key`.
+fn ecdsa_verify(
     curve: EcdsaCurve,
     public_key: &[u8],
     signature: &[u8],
@@ -113,26 +93,16 @@ fn ecdsa_verify_by_recovery(
         Some(0x04) if public_key.len() == crypto::ecdsa::ECDSA_PUBLIC_KEY_SIZE => {}
         _ => return Err(CryptoError::InvalidEncoding),
     }
-    let curve = ecdsa_curve(curve);
     let signature: &crypto::ecdsa::EcdsaSignature = signature
         .try_into()
         .map_err(|_| CryptoError::InvalidEncoding)?;
     let digest: &crypto::ecdsa::EcdsaDigest = digest
         .try_into()
         .map_err(|_| CryptoError::InvalidEncoding)?;
-
-    for recid in 0..4u8 {
-        if let Ok(recovered) = crypto::ecdsa::verify_recover(
-            curve,
-            signature,
-            crypto::ecdsa::RecId::new(recid),
-            digest,
-        ) && pubkey_matches(&recovered, public_key)
-        {
-            return Ok(());
-        }
-    }
-    Err(CryptoError::InvalidSignature)
+    // not via key recovery: only `verify_digest` rejects a zero digest, whose
+    // signatures can be forged
+    crypto::ecdsa::verify_digest(ecdsa_curve(curve), public_key, signature, digest)
+        .map_err(|_| CryptoError::InvalidSignature)
 }
 
 pub struct TrezorCryptoV1Impl;
@@ -254,7 +224,7 @@ impl CryptoV1 for TrezorCryptoV1Impl {
         signature: Slice<'a, u8>,
         digest: Slice<'a, u8>,
     ) -> FastResult<(), CryptoError> {
-        ecdsa_verify_by_recovery(
+        ecdsa_verify(
             curve,
             public_key.as_slice(),
             signature.as_slice(),
