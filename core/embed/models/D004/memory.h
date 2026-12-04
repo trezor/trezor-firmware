@@ -87,9 +87,9 @@
 #define STORAGE_2_SECTOR_END 0x1FF
 
 // RAM layout
-// STM32H5F5xx: SRAM1..SRAM5 are contiguous, 1.5 MB total
-// (0x30000000..0x30180000 secure alias). D004 is headless (display_none), so
-// the framebuffers are small placeholders and the remainder goes to AUX1.
+// SRAM1 (256K) 0x30000000, SRAM2 (128K) 0x30040000, SRAM3..5 (1152K)
+// 0x30060000. MAIN_RAM (stack) is in SRAM2, which BKERASE and tamper erase.
+// D004 is headless, so the framebuffers are small placeholders.
 #define BOOTARGS_START (0x30000000)
 #define BOOTARGS_SIZE 0x200
 
@@ -99,11 +99,11 @@
 #define FB2_RAM_START (0x30004000)
 #define FB2_RAM_SIZE (16 * 1024)
 
-#define MAIN_RAM_START (0x30008000)
-#define MAIN_RAM_SIZE (64 * 1024)
+#define MAIN_RAM_START (0x30040000)
+#define MAIN_RAM_SIZE (128 * 1024)
 
-#define AUX1_RAM_START (0x30018000)
-#define AUX1_RAM_SIZE (1440 * 1024)  // up to the end of SRAM
+#define AUX1_RAM_START (0x30060000)
+#define AUX1_RAM_SIZE (1152 * 1024)
 
 // misc
 #define CODE_ALIGNMENT 0x400

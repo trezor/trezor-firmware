@@ -88,23 +88,20 @@
 #define STORAGE_2_SECTOR_END 0x1FF
 
 // RAM layout
-// STM32H5F5xx: SRAM1..SRAM5 are contiguous, 1.5 MB total
-// (0x...00000..0x...180000). SECMON_RAM (secure, 96 kB) is carved out at the
-// top of SRAM; everything below it is non-secure and shared by the kernel and
-// firmware. D004 is headless (display_none), so the framebuffers are small
-// placeholders and the remainder goes to AUX1. BOOTARGS stays at the start of
-// SRAM (secure alias) and matches memory.h so the boot handoff is stable.
+// SRAM1 (256K) 0x..000000, SRAM2 (128K) 0x..040000, SRAM3..5 (1152K)
+// 0x..060000. SECMON_RAM is SRAM2, which BKERASE and tamper erase; the rest
+// is non-secure. D004 is headless, so the framebuffers are small placeholders.
 #define BOOTARGS_START (0x30000000)
 #define BOOTARGS_SIZE 0x200
 
 #define NONSECURE_RAM1_START (0x20000200)
-#define NONSECURE_RAM1_SIZE (1440 * 1024 - 512)  // up to SECMON_RAM
+#define NONSECURE_RAM1_SIZE (256 * 1024 - 512)
 
-#define SECMON_RAM_START (0x30168000)
-#define SECMON_RAM_SIZE (96 * 1024)
+#define SECMON_RAM_START (0x30040000)
+#define SECMON_RAM_SIZE (128 * 1024)
 
-#define NONSECURE_RAM2_START (0x20180000)
-#define NONSECURE_RAM2_SIZE 0
+#define NONSECURE_RAM2_START (0x20060000)
+#define NONSECURE_RAM2_SIZE (1152 * 1024)
 
 #define FB1_RAM_START (0x20000200)
 #define FB1_RAM_SIZE (16 * 1024 - 512)
@@ -115,8 +112,8 @@
 #define MAIN_RAM_START (0x20008000)
 #define MAIN_RAM_SIZE (64 * 1024)
 
-#define AUX1_RAM_START (0x20018000)
-#define AUX1_RAM_SIZE (1344 * 1024)  // up to SECMON_RAM
+#define AUX1_RAM_START (0x20060000)
+#define AUX1_RAM_SIZE (1152 * 1024)
 
 // misc
 #define CODE_ALIGNMENT 0x400
