@@ -8,5 +8,6 @@ features = [
     "secmon_header",
     "secmon_layout",
     "secmon_verification",
+    "secret",
     "layout_bolt",
 ]
