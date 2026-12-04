@@ -1,0 +1,38 @@
+syntax = "proto2";
+package hw.trezor.messages.ward;
+
+// Sugar for easier handling in Java
+option java_outer_classname = "TrezorMessageWardConnect";
+option java_package = "com.satoshilabs.trezor.lib.protobuf";
+
+/*
+ * WARD over the ordinary connection: the device pulls entries from the host it is talking to.
+ */
+
+/**
+ * Request: device -> host. The leaf at this keyed path, with its proof; answered by WardEntryAck.
+ * @next WardEntryAck
+ */
+message WardEntryRequest {
+    reserved 1, 2;                  // were app_id, identifier -- now folded into entry_key
+    optional bytes entry_key = 3;   // 32B keyed path; the host serves by this alone
+}
+
+/**
+ * Response: device -> host. The leaf a write built, for the host to store verbatim at `entry_key`,
+ * and the transition it makes: the device has adopted the root and counter it produces, and
+ * `auth_commit` authorises it (F4.1), so the host keeps it as the link into the new head.
+ * @end
+ */
+message WardLeafAck {
+    required bytes entry_key       = 1;   // 32B keyed path this leaf belongs at; ALWAYS set
+    reserved 2, 3;                        // were the framed identity and content parts
+    optional bytes sealed_identity = 11;  // stored beside the leaf; empty for a delete
+    optional bytes sealed_content  = 12;  // empty = the entry was deleted
+
+    optional uint32 counter = 4;          // the device's head counter after this write
+
+    reserved 5;
+
+    optional bytes auth_commit = 6;       // HMAC(K_auth, TAG_COMMIT, ward_id, from -> to)
+}
