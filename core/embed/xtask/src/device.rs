@@ -50,8 +50,18 @@ fn check_mcu(model: Model) -> Result<String> {
     let config = model.config()?;
     let (idcode_address, expected_dev_id) = config.mcu_dev_id()?;
 
-    let idcode = openocd::read_memory(model, idcode_address, 4)
-        .context("Failed to read the MCU's IDCODE")?;
+    // OpenOCD connects with the target config of `model`'s MCU family, so
+    // this fails as early as that when another family is connected.
+    let idcode = openocd::read_memory(model, idcode_address, 4).with_context(|| {
+        format!(
+            "Failed to connect to the device as an {} -- is a {} connected and \
+             powered? A device of another MCU family (F4 vs U5) cannot be \
+             reached with {}'s target config",
+            config.mcu,
+            model.model_id(),
+            model.model_id()
+        )
+    })?;
     let found = dev_id(&idcode)?;
 
     ensure!(
