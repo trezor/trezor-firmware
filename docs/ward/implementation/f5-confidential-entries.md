@@ -4,43 +4,42 @@ Hosts store WARD tree data they cannot read or forge. The Trezor derives every k
 and passphrase, so devices of one wallet agree without exchange and hidden wallets share nothing
 ([entry privacy](../ward_leaf_encryption.md)).
 
-- Keys are derived on demand and never stored.
+- Keys are derived on demand and never stored
+  ([F3.1](f3-authenticated-entries.md#f31-implement-record-identities-and-derive-entry-keys)).
 - Nothing is decrypted before its proof verifies, and failed authentication never yields plaintext.
 - Confidentiality is at rest only: a relaying host can correlate identifiers with `entry_key`s
   ([access and display](../gaps.md#1-access-ipc-and-on-device-display)), and exports are plaintext by design.
-
-## F5.1 Derive offline cache encryption keys
-
-```
-K_x         = SLIP21(seed, ["ward", "K_x"])          for K_x in K_path, K_ident, K_data
-K_data(app) = SLIP21(seed, ["ward", "app", app_id, "K_data"])          envisioned
-```
-
-`K_path` and `K_ident` never leave the device and stay global: `app_id` already separates paths,
-and the identity names the application, so its key cannot depend on `app_id`
-([keys](../ward_leaf_encryption.md#key-hierarchy-slip-21)). `K_data` never leaves under the global key set. A released application key reveals
-nothing about its parent or siblings. Separately derive the change-authorizing keys: the wallet
-authentication key (transitions, queued intents, retry tokens) and the Ed25519 key whose public key
-identifies the wallet to the manager; only that public key is exported. Never reuse a label.
 
 ## F5.2 Encrypt and decrypt offline cache entries
 
 Implement the tree seal ([sealing](../ward_leaf_encryption.md#aead-sealing--domain-separation)):
 `0x01 || nonce(12) || tag(16) || ct`, AES-256-GCM, random nonce per seal, AAD
-`domain || entry_key`, domain 0x05 for content under `K_data` and 0x04 for identity under
+`domain || entry_key`, domain 0x05 for content under `K_data(app)` and 0x04 for identity under
 `K_ident`. A repeated nonce would leak plaintext XOR and the GCM subkey; random nonces keep a
 wallet far below the collision bound.
+
+- The nonce is never derived from the leaf: a rollback or second device can rewrite the same
+  `(entry_key, C_leaf)`.
+- `entry_key` in the AAD stops a part moving to another leaf where no proof is checked
+  (re-adding, listing, restore).
+- A tag shows only that a key holder sealed the part; content sealed with a
+  [released key](#f53-release-application-keys-on-demand-mvp2) is still refused because only the
+  device produces trusted roots.
+
+Check scheme byte and length before hashing or opening. Open `sealed_content` only after its proof
+verifies ([lookup](../ward_leaf_encryption.md#lookup-filtered-listing-and-post-revert-provenance)); for listing, check that the opened identity
+derives `entry_key` ([listing and restore](../ward_leaf_encryption.md#lookup-filtered-listing-and-post-revert-provenance)). A tag
+failure refuses the whole operation and is never reported as absence.
 
 Offline cache records are not sealed by WARD: device storage already encrypts them under the PIN,
 and they leave only via confirmed plaintext export with the queued intent's wallet tag
 ([F6.5](f6-offline-queue.md#f65-implement-authenticated-queue-backup-export-and-restore)). A malformed or
 modified part aborts before any screen; an unreadable record is reported.
 
-## F5.3 Release application keys on demand (post-MVP)
+## F5.3 Release application keys on demand (MVP2)
 
-Under per-application keys, release `K_data(app)` for the caller's `app_id` only, after a held
-screen that names the application and says the release is permanent (revoking means re-keying).
-Under the global key set, refuse. On the paired protocol only the host with the
+Release `K_data(app)` for the caller's `app_id` only, after a held screen that names the
+application and says the release is permanent (revoking means re-keying). On the paired protocol only the host with the
 [WARD application role](../ward-channels.md#wallet-channel) may ask. Never release `K_path`, a
 global key, another application's key or a change-authorizing key. Release is stateless.
 

@@ -187,7 +187,7 @@ unproven byte reaches flash
 
 Enable full wallet enumeration and planned application-filtered enumeration by an authorized key
 holder—either Trezor firmware directly or a host holding a
-[released application key](f5-confidential-entries.md#f53-release-application-keys-on-demand-post-mvp)
+[released application key](f5-confidential-entries.md#f53-release-application-keys-on-demand-mvp2)
 ([listing and restore](../ward_leaf_encryption.md#lookup-filtered-listing-and-post-revert-provenance)).
 
 - **Streaming root reconstruction:** Stream all trie leaves (including `"tombstone"` leaves so the
@@ -196,13 +196,15 @@ holder—either Trezor firmware directly or a host holding a
   keys strictly increase throughout and the reconstructed root matches the trusted root; mark all
   truncated, out-of-order, or root-mismatched streams **incomplete**.
 - **Unfiltered vs. application-filtered security isolation:**
-  1. Decrypt `sealed_content` (`K_data` or `K_data(app)`), hiding `"tombstone"` leaves by default
+  1. Decrypt `sealed_content` (`K_data(app)` of the leaf's application), hiding `"tombstone"` leaves by default
      (unless inspecting tombstones eligible for `F2.5` Stage 2 purge) and displaying `"pointer"`
      entries unfollowed.
   2. Decrypt `sealed_identity` (`K_ident`) and verify
      `HMAC-SHA256(K_path, "WARD PATH v1" || leaf_identity) == entry_key`.
-  3. **Application-filtered listing (planned):** Because MVP uses a global `K_data` key across
-     applications (`sealed_content` does not bind `app_id`), **strictly skip** any leaf whose
+  3. **Application-filtered listing (MVP2, with `F5.3`):** Content is sealed under each
+     application's own `K_data(app)`, so another application's value does not open under the
+     requested key; as defence in depth, and because the listing names leaves by identity,
+     **strictly skip** any leaf whose
      `sealed_identity` is missing, fails AEAD verification, fails the `entry_key` HMAC check, or has
      `leaf_identity.app_id != requested_app_id`. Never emit `"unnamed"` or `"invalid"` entries in an
      application-filtered listing or export, preventing a malicious host from stripping

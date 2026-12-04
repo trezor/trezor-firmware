@@ -6,10 +6,10 @@ Host and Suite tasks name the tasks they depend on.
 
 ## Firmware
 
-The offline cache (Mini WARD) comes first, then the trie, entry authentication and confidentiality,
-chain history, freshness, rollback and batching, and the offline queue. The no-Manager deployment
-(MVP) ships the same firmware without a manager. Migration from the miniscript store and the
-service channel follow the miniscript release.
+The offline cache (Mini WARD) comes first, then the trie, entry authentication, chain history,
+entry confidentiality, the offline queue, freshness, and rollback and batching. The no-Manager
+deployment (MVP) ships the same firmware without a manager. Migration from the miniscript store and
+the service channel follow the miniscript release.
 
 - **[F1 Offline cache in miniscript (Mini WARD)](f1-offline-cache.md)** (on `main`)
   - [F1.1 Implement persistent offline record storage](f1-offline-cache.md#f11-implement-persistent-offline-record-storage)
@@ -28,15 +28,18 @@ service channel follow the miniscript release.
   - [F3.1 Implement record identities and derive entry keys](f3-authenticated-entries.md#f31-implement-record-identities-and-derive-entry-keys)
   - [F3.2 Implement identity and content authentication](f3-authenticated-entries.md#f32-implement-identity-and-content-authentication)
   - [F3.3 Add authenticated record messages and test vectors](f3-authenticated-entries.md#f33-add-authenticated-record-messages-and-test-vectors)
-- **[F5 Confidential entries](f5-confidential-entries.md)**
-  - [F5.1 Derive offline cache encryption keys](f5-confidential-entries.md#f51-derive-offline-cache-encryption-keys)
-  - [F5.2 Encrypt and decrypt offline cache entries](f5-confidential-entries.md#f52-encrypt-and-decrypt-offline-cache-entries)
-  - [F5.3 Release application keys on demand (post-MVP)](f5-confidential-entries.md#f53-release-application-keys-on-demand-post-mvp)
 - **[F4 Chain history verification](f4-chain-history.md)**
-  - [F4.1 Implement authenticated transition records](f4-chain-history.md#f51-implement-authenticated-transition-records)
-  - [F4.2 Implement complete chain verification and adoption](f4-chain-history.md#f52-implement-complete-chain-verification-and-adoption)
-  - [F4.3 Add bounded history transfer and interruption handling](f4-chain-history.md#f53-add-bounded-history-transfer-and-interruption-handling)
-  - [F4.4 Offline sync corner cases](f4-chain-history.md#f54-offline-and-transport-sync-corner-cases)
+  - [F4.1 Sign transitions](f4-chain-history.md#f41-sign-transitions)
+  - [F4.2 Verify the transition chain](f4-chain-history.md#f42-verify-the-transition-chain)
+- **[F5 Confidential entries](f5-confidential-entries.md)**
+  - [F5.2 Encrypt and decrypt offline cache entries](f5-confidential-entries.md#f52-encrypt-and-decrypt-offline-cache-entries)
+  - [F5.3 Release application keys on demand (MVP2)](f5-confidential-entries.md#f53-release-application-keys-on-demand-mvp2)
+- **[F6 Offline queue](f6-offline-queue.md)**
+  - [F6.1 Unify Mini WARD (`v1`) and WARD queue (`v2`) record schemas](f6-offline-queue.md#f61-unify-mini-ward-v1-and-ward-queue-v2-record-schemas)
+  - [F6.2 Architectural options: `v1 -> v2` lazy upgrade, `migrated` bit, and `2.5 KiB` sizing](f6-offline-queue.md#f62-architectural-options-v1---v2-lazy-upgrade-migrated-bit-and-25-kib-sizing)
+  - [F6.3 Implement durable claim journal](f6-offline-queue.md#f63-implement-durable-claim-journal)
+  - [F6.4 Support verified leaf pinning and pending restores](f6-offline-queue.md#f64-support-verified-leaf-pinning-and-pending-restores)
+  - [F6.5 Implement authenticated queue backup export and restore](f6-offline-queue.md#f65-implement-authenticated-queue-backup-export-and-restore)
 - **[F7 Firmware freshness and latest counter](f7-freshness.md)**
   - [F7.1 Implement durable per-wallet trusted heads](f7-freshness.md#f71-implement-durable-per-wallet-trusted-heads)
   - [F7.2 Implement nonce-bound WM attestation verification](f7-freshness.md#f72-implement-nonce-bound-wm-attestation-verification)
@@ -51,12 +54,6 @@ service channel follow the miniscript release.
   - [F8.4 Authorize reverts with monotonic counters](f8-rollback-batching.md#f84-authorize-reverts-with-monotonic-counters)
   - [F8.5 Implement fork and missing-history recovery](f8-rollback-batching.md#f85-implement-fork-and-missing-history-recovery)
   - [F8.6 Protect recovery against authorization replay](f8-rollback-batching.md#f86-protect-recovery-and-queue-flows-against-authorization-replay)
-- **[F6 Offline queue](f6-offline-queue.md)**
-  - [F6.1 Unify Mini WARD (`v1`) and WARD queue (`v2`) record schemas](f6-offline-queue.md#f61-unify-mini-ward-v1-and-ward-queue-v2-record-schemas)
-  - [F6.2 Architectural options: `v1 -> v2` lazy upgrade, `migrated` bit, and `2.5 KiB` sizing](f6-offline-queue.md#f62-architectural-options-v1---v2-lazy-upgrade-migrated-bit-and-25-kib-sizing)
-  - [F6.3 Implement durable claim journal](f6-offline-queue.md#f63-implement-durable-claim-journal)
-  - [F6.4 Support verified leaf pinning and pending restores](f6-offline-queue.md#f64-support-verified-leaf-pinning-and-pending-restores)
-  - [F6.5 Implement authenticated queue backup export and restore](f6-offline-queue.md#f65-implement-authenticated-queue-backup-export-and-restore)
 - **[F9 No-Manager deployment (MVP)](f9-no-manager-mvp.md)**
   - [F9.1 Build option and gating](f9-no-manager-mvp.md#f91-build-option-and-gating)
   - [F9.2 Sign each step for the host](f9-no-manager-mvp.md#f92-sign-each-step-for-the-host)
@@ -74,8 +71,7 @@ service channel follow the miniscript release.
     - [H1.S.2 Add the TypeScript client and Connect integration](h1-wardd-host-adapter.md#h1s2-add-the-typescript-client-and-connect-integration)
   - [H1.F Firmware-repository side](h1-wardd-host-adapter.md#h1f-firmware-repository-side-trezor-firmware)
     - [H1.F.1 Build the Rust client](h1-wardd-host-adapter.md#h1f1-build-the-rust-client)
-    - [H1.F.2 Add the Python client and Jade host integration](h1-wardd-host-adapter.md#h1f2-add-the-python-client-and-jade-host-integration-post-mvp)
-    - [H1.F.3 Add the Java client (Lark)](h1-wardd-host-adapter.md#h1f3-add-the-java-client-lark-post-mvp)
+    - [H1.F.2 Add the Python client](h1-wardd-host-adapter.md#h1f2-add-the-python-client-post-mvp)
     - [H1.F.4 Connect the Rust client to Liana host sessions](h1-wardd-host-adapter.md#h1f4-connect-the-rust-client-to-liana-host-sessions-post-mvp)
 - **[H2 Host trie reconstruction](h2-host-trie.md)** (depends on F2, H1)
   - [H2.1 Build the canonical host trie from records](h2-host-trie.md#h21-build-the-canonical-host-trie-from-records)
