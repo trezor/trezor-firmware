@@ -34,22 +34,24 @@
 
 #ifdef KERNEL_MODE
 
-// Default timeout for all I2C operations
+/** Extra timeout added to the default timeout of each I2C operation [ms] */
 #define NPM2100_I2C_TIMEOUT 10
 
-// Maximum number of consecutive I2C errors after we report a fatal error
+/** Number of consecutive I2C errors tolerated before a fatal error */
 #define NPM2100_I2C_ERROR_LIMIT 3
 
-// Delay inserted between the ADC trigger and the readout [ms]
+/** Delay inserted between the ADC trigger and the readout [ms] */
 #define NPM2100_ADC_READOUT_DELAY 5
 
-// Minimum temperature that counts as valid data
+/** Minimum die temperature that counts as valid data [°C] */
 #define NPM2100_DIE_TEMP_VALID_MIN (-20.0f)
 
-// Minimum temperature that counts as valid data
+/** Maximum die temperature that counts as valid data [°C] */
 #define NPM2100_DIE_TEMP_VALID_MAX (105.0f)
 
-// NPM2100 FSM states
+/**
+ * @brief nPM2100 driver FSM states.
+ */
 typedef enum {
   NPM2100_STATE_IDLE = 0,
   NPM2100_STATE_CLEAR_EVENTS,
@@ -59,6 +61,11 @@ typedef enum {
   NPM2100_STATE_ADC_READOUT,
 } npm2100_fsm_state_t;
 
+/**
+ * @brief ADC channels converted during a single measurement.
+ *
+ * Channels are converted one at a time in the order VBAT -> VSYS -> DIETEMP.
+ */
 typedef enum {
   NPM2100_NO_CHANNEL_SELECTED = 0,
   NPM2100_ADC_CHANNEL_VBAT,
@@ -66,66 +73,78 @@ typedef enum {
   NPM2100_ADC_CHANNEL_DIETEMP,
 } npm2100_adc_channel_id_t;
 
+/**
+ * @brief Raw ADC results read out from the ADC_AVERAGE register.
+ */
 typedef struct {
   uint8_t adc_vbat_result;
   uint8_t adc_vsys_result;
   uint8_t adc_temp_result;
 } npm2100_adc_regs_t;
 
-// NPM2100 PMIC driver state
+/**
+ * @brief nPM2100 PMIC driver state.
+ */
 typedef struct {
-  // Set if the PMIC driver is initialized
+  /** Set if the PMIC driver is initialized */
   bool initialized;
 
-  // EXTI handle
+  /** EXTI handle */
   EXTI_HandleTypeDef exti_handle;
 
-  // I2C bus where the PMIC is connected
+  /** I2C bus where the PMIC is connected */
   i2c_bus_t* i2c_bus;
-  // Number of consecutive I2C errors
+  /** Number of consecutive I2C errors */
   int i2c_errors;
-  // Storage for the pending I2C packet
+  /** Storage for the pending I2C packet */
   i2c_packet_t pending_i2c_packet;
 
-  // Timer used for waiting for the ADC conversion
+  /** Timer used for waiting for the ADC conversion */
   systimer_t* timer;
 
-  // Content of RESET register read during driver initialization
+  /** Content of RESET register read during driver initialization */
   uint8_t restart_cause;
 
-  // Current state of the FSM
+  /** Current state of the FSM */
   npm2100_fsm_state_t state;
 
-  // Set if the driver was requested to suspend background operations.
-  // IF so, the driver waits until the last operation is finished,
-  // then enters suspended mode.
+  /**
+   * Set if the driver was requested to suspend background operations.
+   * If so, the driver waits until the last operation is finished,
+   * then enters suspended mode.
+   */
   bool suspending;
 
-  // Set if the driver's background operations are suspended.
-  // In suspended mode, the driver does not start any new operations.
+  /**
+   * Set if the driver's background operations are suspended.
+   * In suspended mode, the driver does not start any new operations.
+   */
   bool suspended;
 
-  // ADC register (global buffer used for ADC measurements)
+  /** ADC registers (global buffer used for ADC measurements) */
   npm2100_adc_regs_t adc_regs;
 
-  // Enter ship mode
+  /** Request flag for entering ship mode */
   bool shipmode_requested;
 
-  // Request flags for ADC measurements
+  /** Request flag for triggering the next ADC channel conversion */
   bool adc_trigger_requested;
+  /** Request flag for reading out the current ADC channel result */
   bool adc_readout_requested;
+  /** Last ADC channel whose conversion was successfully triggered */
   npm2100_adc_channel_id_t adc_channel_id;
 
-  // Request flag for clearing events and releasing INT line
+  /** Request flag for clearing events and releasing INT line */
   bool clear_events_requested;
 
-  // Report callback used for asynchronous measurements
+  /** Report callback used for asynchronous measurements */
   pmic_report_callback_t report_callback;
+  /** User context passed to #report_callback */
   void* report_callback_context;
 
 } npm2100_driver_t;
 
-// PMIC driver instance
+/** @brief PMIC driver instance. */
 npm2100_driver_t g_npm2100_driver = {
     .initialized = false,
 };
@@ -135,10 +154,17 @@ static void npm2100_timer_callback(void* context);
 static void npm2100_i2c_callback(void* context, i2c_packet_t* packet);
 static void npm2100_fsm_continue(npm2100_driver_t* drv);
 
-// Writes a value to the NPM2100 register
-//
-// This function is used only during driver initialization because
-// it's synchronous and blocks the execution.
+/**
+ * @brief Writes a value to the nPM2100 register.
+ *
+ * Used only during driver initialization because it is synchronous and
+ * blocks the execution.
+ *
+ * @param bus   I2C bus where the PMIC is connected.
+ * @param addr  Register address.
+ * @param value Value to write.
+ * @return `true` on success, `false` if the I2C transfer failed.
+ */
 static bool npm2100_set_reg(i2c_bus_t* bus, uint8_t addr, uint8_t value) {
   i2c_op_t ops[] = {
       {
@@ -162,10 +188,17 @@ static bool npm2100_set_reg(i2c_bus_t* bus, uint8_t addr, uint8_t value) {
   return true;
 }
 
-// Reads a value from the NPM2100 register
-//
-// This function is used only during driver initialization because
-// it's synchronous and blocks the execution.
+/**
+ * @brief Reads a value from the nPM2100 register.
+ *
+ * Used only during driver initialization because it is synchronous and
+ * blocks the execution.
+ *
+ * @param bus       I2C bus where the PMIC is connected.
+ * @param addr      Register address.
+ * @param[out] data Read register value.
+ * @return `true` on success, `false` if the I2C transfer failed.
+ */
 static bool npm2100_get_reg(i2c_bus_t* bus, uint8_t addr, uint8_t* data) {
   i2c_op_t ops[] = {
       {
@@ -194,7 +227,12 @@ static bool npm2100_get_reg(i2c_bus_t* bus, uint8_t addr, uint8_t* data) {
   return true;
 }
 
-// Initializes the NPM2100 driver to the default state
+/**
+ * @brief Configures the nPM2100 registers to the default state.
+ *
+ * @param bus I2C bus where the PMIC is connected.
+ * @return `true` on success, `false` if any register write failed.
+ */
 static bool npm2100_initialize(i2c_bus_t* bus) {
   struct {
     uint8_t addr;
@@ -399,16 +437,26 @@ bool pmic_measure(pmic_report_callback_t callback, void* context) {
   return true;
 }
 
-// Synchronous measurement context structure
-// (used internally within the `pmic_measure_sync` function)
+/**
+ * @brief Synchronous measurement context.
+ *
+ * Used internally by pmic_measure_sync().
+ */
 typedef struct {
-  // Set when the measurement is done
+  /** Set when the measurement is done */
   volatile bool done;
-  // Report structure where the measurement is stored
+  /** Report structure where the measurement is stored */
   pmic_report_t* report;
 } npm2100_sync_measure_t;
 
-// Callback for the synchronous measurement
+/**
+ * @brief Report callback used by pmic_measure_sync().
+ *
+ * Copies the report to the caller's buffer and signals completion.
+ *
+ * @param context Synchronous measurement context (npm2100_sync_measure_t).
+ * @param report  Measurement result.
+ */
 static void npm2100_sync_measure_callback(void* context,
                                           pmic_report_t* report) {
   npm2100_sync_measure_t* ctx = (npm2100_sync_measure_t*)context;
@@ -435,10 +483,16 @@ bool pmic_measure_sync(pmic_report_t* report) {
   return true;
 }
 
-// Prepares PMIC report from the last readout of the ADC values
-// stored in `drv->adc_regs`
-//
-// This function is called in the irq context.
+/**
+ * @brief Prepares the PMIC report from the last readout of the ADC values.
+ *
+ * Converts the raw ADC values stored in `drv->adc_regs`.
+ *
+ * @note Called in the IRQ context.
+ *
+ * @param drv         Driver instance.
+ * @param[out] report Report to fill.
+ */
 static void npm2100_calculate_report(npm2100_driver_t* drv,
                                      pmic_report_t* report) {
   memset(report, 0, sizeof(pmic_report_t));
@@ -461,7 +515,12 @@ static void npm2100_calculate_report(npm2100_driver_t* drv,
   report->vsys = NPM2100_ADC_VOUT_V(r->adc_vsys_result);
 }
 
-// I2C operation for writing constant value to the npm2100 register
+/**
+ * @brief I2C operation writing a constant value to the nPM2100 register.
+ *
+ * @param reg   Register address.
+ * @param value Value to write.
+ */
 #define NPM_WRITE_CONST(reg, value)                           \
   {                                                           \
       .flags = I2C_FLAG_TX | I2C_FLAG_EMBED | I2C_FLAG_START, \
@@ -469,20 +528,12 @@ static void npm2100_calculate_report(npm2100_driver_t* drv,
       .data = {(reg), (value)},                               \
   }
 
-// I2C operations for the value of specified uint8_t field
-// in `g_npm2100_driver` structure into npm2100 register
-#define NPM_WRITE_FIELD(reg, field)                                  \
-  {                                                                  \
-      .flags = I2C_FLAG_TX | I2C_FLAG_EMBED | I2C_FLAG_START,        \
-      .size = 1,                                                     \
-      .data = {(reg)},                                               \
-  },                                                                 \
-  {                                                                  \
-    .flags = I2C_FLAG_TX, .size = 1, .ptr = &g_npm2100_driver.field, \
-  }
-
-// I2C operations for reading npm2100 register into the specified
-// field in `g_npm2100_driver` structure
+/**
+ * @brief I2C operations reading the nPM2100 register into a `uint8_t` field.
+ *
+ * @param reg   Register address.
+ * @param field Field of the `g_npm2100_driver` structure receiving the value.
+ */
 #define NPM_READ_FIELD(reg, field)                                   \
   {                                                                  \
       .flags = I2C_FLAG_TX | I2C_FLAG_EMBED | I2C_FLAG_START,        \
@@ -493,44 +544,57 @@ static void npm2100_calculate_report(npm2100_driver_t* drv,
     .flags = I2C_FLAG_RX, .size = 1, .ptr = &g_npm2100_driver.field, \
   }
 
+/** @brief I2C operations entering the ship mode. */
 static const i2c_op_t npm2100_ops_enter_shipmode[] = {
     NPM_WRITE_CONST(NPM2100_SHIP_TASKS_SHIP, NPM2100_SHIP_TASKS_SHIP_ENTER),
 };
 
-// I2C operations for triggering of the ADC measurements
+/** @brief I2C operations triggering the VBAT ADC conversion. */
 static const i2c_op_t npm2100_ops_vbat_adc_trigger[] = {
     NPM_WRITE_CONST(NPM2100_ADC_CONFIG, NPM2100_ADC_CONFIG_MODE_INSVBAT |
                                             NPM2100_ADC_CONFIG_AVG_16),
     NPM_WRITE_CONST(NPM2100_ADC_TASKS_ADC, NPM2100_ADC_TASKS_ADC_CONV),
 };
 
+/** @brief I2C operations triggering the VSYS ADC conversion. */
 static const i2c_op_t npm2100_ops_vsys_adc_trigger[] = {
     NPM_WRITE_CONST(NPM2100_ADC_CONFIG,
                     NPM2100_ADC_CONFIG_MODE_VOUT | NPM2100_ADC_CONFIG_AVG_16),
     NPM_WRITE_CONST(NPM2100_ADC_TASKS_ADC, NPM2100_ADC_TASKS_ADC_CONV),
 };
 
+/** @brief I2C operations triggering the die temperature ADC conversion. */
 static const i2c_op_t npm2100_ops_temp_adc_trigger[] = {
     NPM_WRITE_CONST(NPM2100_ADC_CONFIG, NPM2100_ADC_CONFIG_MODE_DIETEMP |
                                             NPM2100_ADC_CONFIG_AVG_16),
     NPM_WRITE_CONST(NPM2100_ADC_TASKS_ADC, NPM2100_ADC_TASKS_ADC_CONV),
 };
 
-// I2C operations for readout of the ADC values into the
-// `g_npm2100_driver.adc_regs` structure
+/**
+ * @brief I2C operations reading the VBAT ADC result into
+ *        `g_npm2100_driver.adc_regs`.
+ */
 static const i2c_op_t npm2100_ops_vbat_adc_readout[] = {
     NPM_READ_FIELD(NPM2100_ADC_AVERAGE, adc_regs.adc_vbat_result),
 };
 
+/**
+ * @brief I2C operations reading the VSYS ADC result into
+ *        `g_npm2100_driver.adc_regs`.
+ */
 static const i2c_op_t npm2100_ops_vsys_adc_readout[] = {
     NPM_READ_FIELD(NPM2100_ADC_AVERAGE, adc_regs.adc_vsys_result),
 };
 
+/**
+ * @brief I2C operations reading the die temperature ADC result into
+ *        `g_npm2100_driver.adc_regs`.
+ */
 static const i2c_op_t npm2100_ops_temp_adc_readout[] = {
     NPM_READ_FIELD(NPM2100_ADC_AVERAGE, adc_regs.adc_temp_result),
 };
 
-// I2C operation that clears event flags and releases INT line
+/** @brief I2C operations clearing event flags and releasing the INT line. */
 static const i2c_op_t npm2100_ops_clear_events[] = {
     NPM_WRITE_CONST(NPM2100_EVENTS_SYSTEM_CLR, 0xFF),
     NPM_WRITE_CONST(NPM2100_EVENTS_ADC_CLR, 0x0F),
@@ -539,10 +603,25 @@ static const i2c_op_t npm2100_ops_clear_events[] = {
     NPM_WRITE_CONST(NPM2100_EVENTS_LDOSW_CLR, 0x03),
 };
 
+/**
+ * @brief Submits a static array of I2C operations.
+ *
+ * @param drv Driver instance.
+ * @param ops Array of I2C operations; its length is taken by ARRAY_LENGTH().
+ */
 #define npm2100_i2c_submit(drv, ops) \
   _npm2100_i2c_submit(drv, ops, ARRAY_LENGTH(ops))
 
-// helper function for submitting I2C operations
+/**
+ * @brief Asynchronously submits I2C operations as `drv->pending_i2c_packet`.
+ *
+ * Completion is reported to npm2100_i2c_callback(). Calls error_shutdown()
+ * if the submission fails.
+ *
+ * @param drv      Driver instance.
+ * @param ops      I2C operations, valid until the transfer completes.
+ * @param op_count Number of operations in @p ops.
+ */
 static void _npm2100_i2c_submit(npm2100_driver_t* drv, const i2c_op_t* ops,
                                 size_t op_count) {
   i2c_packet_t* pkt = &drv->pending_i2c_packet;
@@ -564,9 +643,11 @@ static void _npm2100_i2c_submit(npm2100_driver_t* drv, const i2c_op_t* ops,
 }
 
 /**
- * @brief Returns the ADC channel following `channel` in the measurement
- * @param channel The current ADC channel
- * @return The next ADC channel in the sequence
+ * @brief Returns the ADC channel following @p channel in the measurement
+ *        sequence VBAT -> VSYS -> DIETEMP.
+ *
+ * @param channel Current ADC channel.
+ * @return Next ADC channel in the sequence.
  */
 static npm2100_adc_channel_id_t npm2100_next_adc_channel(
     npm2100_adc_channel_id_t channel) {
@@ -582,9 +663,13 @@ static npm2100_adc_channel_id_t npm2100_next_adc_channel(
   }
 }
 
-// npm2100 driver timer callback invoked when `drv->timer` expires.
-//
-// This function is called in the irq context.
+/**
+ * @brief Driver timer callback invoked when `drv->timer` expires.
+ *
+ * @note Called in the IRQ context.
+ *
+ * @param context Driver instance.
+ */
 static void npm2100_timer_callback(void* context) {
   npm2100_driver_t* drv = (npm2100_driver_t*)context;
 
@@ -604,10 +689,15 @@ static void npm2100_timer_callback(void* context) {
   npm2100_fsm_continue(drv);
 }
 
-// npm2100 driver I2C completion callback invoked when
-// `drv->pending_i2c_packet` is completed
-//
-// This function is called in the irq context.
+/**
+ * @brief Driver I2C completion callback invoked when
+ *        `drv->pending_i2c_packet` is completed.
+ *
+ * @note Called in the IRQ context.
+ *
+ * @param context Driver instance.
+ * @param packet  Completed I2C packet.
+ */
 static void npm2100_i2c_callback(void* context, i2c_packet_t* packet) {
   npm2100_driver_t* drv = (npm2100_driver_t*)context;
 
@@ -693,9 +783,17 @@ static void npm2100_i2c_callback(void* context, i2c_packet_t* packet) {
   npm2100_fsm_continue(drv);
 }
 
-// npm2100 driver FSM continuation function that decides what to do next
-//
-// This function is called in the irq context or when interrupts are disabled.
+/**
+ * @brief Driver FSM continuation function that decides what to do next.
+ *
+ * Does nothing if an operation is in progress or the driver is suspended.
+ * Otherwise, it starts the highest-priority pending request, or completes
+ * a pending suspension if there is nothing left to do.
+ *
+ * @note Called in the IRQ context or when interrupts are disabled.
+ *
+ * @param drv Driver instance.
+ */
 static void npm2100_fsm_continue(npm2100_driver_t* drv) {
   if (drv->state != NPM2100_STATE_IDLE || drv->suspended) {
     return;
