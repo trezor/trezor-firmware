@@ -74,9 +74,6 @@ dev = [
 package = false
 exclude-newer = "30 days"
 
-[tool.uv.exclude-newer-package]
-fonttools = "2026-10-27T16:30:26.452Z"
-
 [tool.uv.sources]
 trezor = { path = "./python", editable = true }
 tvl = { path = "./vendor/ts-tvl", editable = true }
