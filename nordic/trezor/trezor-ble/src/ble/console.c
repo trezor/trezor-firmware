@@ -65,6 +65,14 @@ static void console_on_sent(struct bt_conn *conn, void *user_data) {
   aux_chan_sent(&console_chan, user_data);
 }
 
+static void console_disconnected(struct bt_conn *conn, uint8_t reason) {
+  aux_chan_link_lost(&console_chan);
+}
+
+BT_CONN_CB_DEFINE(console_conn_callbacks) = {
+    .disconnected = console_disconnected,
+};
+
 static struct bt_gatt_attr console_attrs[] = {
     BT_GATT_PRIMARY_SERVICE(BT_UUID_TRZ_CONSOLE_SERVICE),
     BT_GATT_CHARACTERISTIC(BT_UUID_TRZ_CONSOLE_TX, BT_GATT_CHRC_NOTIFY,

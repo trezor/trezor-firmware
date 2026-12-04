@@ -51,6 +51,7 @@ static void aux_chan_send_credit(const aux_chan_t *chan) {
 
 void aux_chan_init(const aux_chan_t *chan) {
   chan->state->enabled = false;
+  atomic_clear(&chan->state->credit_token);
   k_sem_give(chan->ready);
 }
 
@@ -97,9 +98,21 @@ ssize_t aux_chan_on_receive(const aux_chan_t *chan, const void *buf,
   return len;
 }
 
+// Sends the credit `token` stands for, unless someone already has.
+static void aux_chan_settle(const aux_chan_t *chan, atomic_val_t token) {
+  if (atomic_cas(&chan->state->credit_token, token, 0)) {
+    aux_chan_send_credit(chan);
+  }
+}
+
 void aux_chan_sent(const aux_chan_t *chan, void *user_data) {
-  k_free(user_data);
-  aux_chan_send_credit(chan);
+  aux_chan_settle(chan, (atomic_val_t)(uintptr_t)user_data);
+}
+
+void aux_chan_link_lost(const aux_chan_t *chan) {
+  if (atomic_clear(&chan->state->credit_token) != 0) {
+    aux_chan_send_credit(chan);
+  }
 }
 
 // One notification. -ENOMEM from the stack means the TX buffers are all in
@@ -128,8 +141,9 @@ static int aux_chan_notify(const aux_chan_t *chan, struct bt_conn *conn,
   }
 }
 
-// STM32 -> host. Takes ownership of `buf` on success (freed in the sent
-// callback of its last notification); the caller keeps it on failure.
+// STM32 -> host. The stack copies each notification's payload, so the caller
+// keeps `buf`. Returns 0 once the credit is in the hands of the sent callback
+// or a link drop; on failure the caller sends it.
 //
 // A notification holds at most ATT MTU - 3 bytes, and a host that never
 // exchanges the MTU stays at the default of 23, so 20 bytes. Stream channels
@@ -153,8 +167,6 @@ static int aux_chan_send(const aux_chan_t *chan, struct bt_conn *conn,
     return -EMSGSIZE;
   }
 
-  // Once the last notification is queued, `buf` belongs to the stack and may
-  // already be freed, so the loop must not read it again.
   uint16_t total = buf->len;
   int waited_ms = 0;
   uint16_t offset = 0;
@@ -162,15 +174,30 @@ static int aux_chan_send(const aux_chan_t *chan, struct bt_conn *conn,
   while (offset < total) {
     uint16_t len = MIN(max_len, total - offset);
     bool last = offset + len == total;
+    atomic_val_t token = 0;
+
+    if (last) {
+      // Armed before the call: the callback may run before it returns.
+      token = ++chan->state->last_token;
+      if (token == 0) {
+        token = ++chan->state->last_token;
+      }
+      atomic_set(&chan->state->credit_token, token);
+    }
 
     int err = aux_chan_notify(chan, conn, &buf->data[offset], len,
-                              last ? chan->on_sent : NULL, last ? buf : NULL,
-                              &waited_ms);
+                              last ? chan->on_sent : NULL,
+                              (void *)(uintptr_t)token, &waited_ms);
     if (err) {
       // Earlier parts of the packet may already be on their way; the rest is
       // lost, as the console is lossy anyway.
       LOG_WRN("%s: packet not sent at byte %u of %u (err: %d)", chan->name,
               offset, total, err);
+      if (last) {
+        // Disarm, crediting unless a link drop got there first.
+        aux_chan_settle(chan, token);
+        return 0;
+      }
       return err;
     }
     offset += len;
@@ -203,9 +230,8 @@ void aux_chan_write_thread(const aux_chan_t *chan) {
     }
 
     if (aux_chan_send(chan, conn, buf) != 0) {
-      k_free(buf);
       aux_chan_send_credit(chan);
     }
-    // On success the credit follows from the sent callback.
+    k_free(buf);
   }
 }

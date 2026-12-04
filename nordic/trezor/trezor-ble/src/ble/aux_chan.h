@@ -33,9 +33,10 @@
 // Flow control: the STM32 keeps one packet per channel in flight and waits
 // for a credit before sending the next. The credit is an empty frame on the
 // channel's service id, sent once the notification has left (or once the
-// packet had to be dropped), so the STM32 can never outrun the air interface
-// and fill the heap-backed FIFO. Empty frames therefore never carry data in
-// either direction; an empty GATT write is discarded.
+// packet had to be dropped, or the link carrying it was lost), so the STM32
+// can never outrun the air interface and fill the heap-backed FIFO. Empty
+// frames therefore never carry data in either direction; an empty GATT write
+// is discarded.
 //
 // Each channel exists only while the STM32 asks for it: the advertising-on
 // command carries one enable bit per channel, set by STM32 builds that route
@@ -60,6 +61,11 @@
 // Mutable part of a channel, owned by the instance file.
 typedef struct {
   bool enabled;  // service registered
+  // Nonzero while the packet in flight owes the STM32 its credit: the token
+  // its last notification carries to the sent callback. Whichever of that
+  // callback and a link drop clears it sends the credit, so exactly once.
+  atomic_t credit_token;
+  atomic_val_t last_token;  // write thread only
 } aux_chan_state_t;
 
 // A channel instance; the instance file owns the attribute table, the
@@ -92,8 +98,13 @@ bool aux_chan_is_enabled(const aux_chan_t *chan);
 ssize_t aux_chan_on_receive(const aux_chan_t *chan, const void *buf,
                             uint16_t len);
 
-// Notification-sent callback body: frees the packet and credits the STM32.
+// Notification-sent callback body: credits the STM32 for the packet whose
+// token is `user_data`, unless a link drop has already.
 void aux_chan_sent(const aux_chan_t *chan, void *user_data);
+
+// Disconnected callback body: the stack drops queued notifications without
+// calling their sent callback, so credit the packet in flight here.
+void aux_chan_link_lost(const aux_chan_t *chan);
 
 // STM32 -> host forwarding loop; never returns. Run it from the instance's
 // thread.
