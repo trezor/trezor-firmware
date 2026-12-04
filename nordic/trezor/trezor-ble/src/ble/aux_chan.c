@@ -153,12 +153,15 @@ static int aux_chan_send(const aux_chan_t *chan, struct bt_conn *conn,
     return -EMSGSIZE;
   }
 
+  // Once the last notification is queued, `buf` belongs to the stack and may
+  // already be freed, so the loop must not read it again.
+  uint16_t total = buf->len;
   int waited_ms = 0;
   uint16_t offset = 0;
 
-  while (offset < buf->len) {
-    uint16_t len = MIN(max_len, buf->len - offset);
-    bool last = offset + len == buf->len;
+  while (offset < total) {
+    uint16_t len = MIN(max_len, total - offset);
+    bool last = offset + len == total;
 
     int err = aux_chan_notify(chan, conn, &buf->data[offset], len,
                               last ? chan->on_sent : NULL, last ? buf : NULL,
@@ -167,7 +170,7 @@ static int aux_chan_send(const aux_chan_t *chan, struct bt_conn *conn,
       // Earlier parts of the packet may already be on their way; the rest is
       // lost, as the console is lossy anyway.
       LOG_WRN("%s: packet not sent at byte %u of %u (err: %d)", chan->name,
-              offset, buf->len, err);
+              offset, total, err);
       return err;
     }
     offset += len;
