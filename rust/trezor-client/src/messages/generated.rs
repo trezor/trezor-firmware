@@ -338,6 +338,8 @@ trezor_message_impl! {
     WardChainLinkAck => MessageType_WardChainLinkAck,
     WardCatchUp => MessageType_WardCatchUp,
     WardCatchUpAck => MessageType_WardCatchUpAck,
+    WardExportKeys => MessageType_WardExportKeys,
+    WardExportKeysAck => MessageType_WardExportKeysAck,
 }
 
 #[cfg(feature = "webauthn")]

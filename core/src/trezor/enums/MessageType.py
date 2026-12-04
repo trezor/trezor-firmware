@@ -297,6 +297,8 @@ if not utils.BITCOIN_ONLY:
     WardChainLinkAck = 2346
     WardCatchUp = 2350
     WardCatchUpAck = 2351
+    WardExportKeys = 2355
+    WardExportKeysAck = 2356
     ExtAppLoad = 9200
     ExtAppLoaded = 9201
     ExtAppHeaderRequest = 9202
