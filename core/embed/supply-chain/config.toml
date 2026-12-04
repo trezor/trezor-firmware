@@ -37,6 +37,9 @@ audit-as-crates-io = true
 [policy.stabby-macros]
 audit-as-crates-io = true
 
+[policy.trezor-thp]
+audit-as-crates-io = false
+
 [policy.trezor-tjpgdec]
 audit-as-crates-io = true
 
