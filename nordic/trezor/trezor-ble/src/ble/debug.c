@@ -27,9 +27,11 @@
 // auxiliary channel's (aux_chan.h); this file is the instance: its UUIDs,
 // attribute table, thread and inter-MCU service id (NRF_SERVICE_DEBUG).
 //
-// Only debug images set CONFIG_TRZ_DEBUG_LINK. A production nRF must never
-// expose this service: debug STM32 firmware answers debuglink requests from
-// any bonded host.
+// Registered only while the STM32 sets the debuglink flag of the
+// advertising-on command, which --debug-link builds do, so a production nRF
+// image may carry it: with production STM32 firmware the service does not
+// exist. The STM32 firmware that turns it on is the debug one, which answers
+// debuglink requests from any bonded host.
 
 #include <zephyr/bluetooth/conn.h>
 #include <zephyr/bluetooth/gatt.h>
