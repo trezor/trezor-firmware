@@ -8,17 +8,6 @@ use std::{path::Path, process};
 
 use crate::prebuild;
 
-/// A Trezor hardware model a modular app can be built for.
-#[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Model {
-    /// Trezor Safe 5.
-    #[value(name = "t3t1")]
-    T3T1,
-    /// Trezor Safe 7.
-    #[value(name = "t3w1")]
-    T3W1,
-}
-
 /// A language a modular app's UI can be built for.
 #[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -79,6 +68,15 @@ impl TargetArch {
             TargetArch::LinuxX86_64 | TargetArch::MacosAarch64 => true,
         }
     }
+
+    /// Returns the Rust target triple to pass as `--target`, or `None` for
+    /// the host (emulator) architectures.
+    pub fn target_triple(self) -> Option<&'static str> {
+        match self {
+            TargetArch::Armv8m => Some("thumbv8m.main-none-eabihf"),
+            TargetArch::LinuxX86_64 | TargetArch::MacosAarch64 => None,
+        }
+    }
 }
 
 /// How `app-tool device-test` handles UI screenshots.
@@ -106,45 +104,6 @@ pub enum LogLevel {
     /// Everything, including debug messages.
     #[value(name = "debug")]
     Debug,
-}
-
-impl Model {
-    /// Returns the cargo feature name corresponding to the model.
-    pub fn feature_name(self) -> &'static str {
-        match self {
-            Model::T3T1 => "model_t3t1",
-            Model::T3W1 => "model_t3w1",
-        }
-    }
-
-    /// Returns the Rust target triple used when building firmware (i.e.
-    /// non-emulator) for the model.
-    pub fn target_triple(self) -> &'static str {
-        match self {
-            Model::T3T1 | Model::T3W1 => "thumbv8m.main-none-eabihf",
-        }
-    }
-
-    /// Returns the CPU architecture of the model's firmware (i.e.
-    /// non-emulator) build.
-    pub fn target_arch(self) -> TargetArch {
-        match self {
-            Model::T3T1 | Model::T3W1 => TargetArch::Armv8m,
-        }
-    }
-
-    /// Returns the model ID used in artifact/directory naming.
-    pub fn model_id(self) -> &'static str {
-        match self {
-            Model::T3T1 => "T3T1",
-            Model::T3W1 => "T3W1",
-        }
-    }
-
-    /// Returns the 4-byte ASCII representation of the model ID.
-    pub fn model_id_bytes(self) -> [u8; 4] {
-        self.model_id().as_bytes().try_into().unwrap()
-    }
 }
 
 impl Language {
@@ -225,7 +184,7 @@ pub enum Cmd {
 /// and [`BuildArgs::configure_cargo`].
 #[derive(Args, Debug, Clone)]
 #[command(
-    override_usage = "cargo app-tool build [-p <PACKAGE>]... --model <MODEL> --lang <LANG> --log-level <LOG_LEVEL> [OPTIONS]"
+    override_usage = "cargo app-tool build [-p <PACKAGE>]... [--arch <ARCH>|--emulator] --lang <LANG> --log-level <LOG_LEVEL> [OPTIONS]"
 )]
 pub struct BuildArgs {
     /// App package(s) to build; may be repeated. Defaults to every app
@@ -233,13 +192,9 @@ pub struct BuildArgs {
     #[arg(long, short = 'p')]
     pub package: Vec<String>,
 
-    /// Build target model
-    #[arg(long, short = 'm', ignore_case = true)]
-    pub model: Option<Model>,
-
-    /// Build target architecture (defaults to the model's; required when
-    /// no model is given for a non-emulator build)
-    #[arg(long, ignore_case = true)]
+    /// Device architecture to build for (defaults to `armv8m`; an emulator
+    /// build always targets the host)
+    #[arg(long, ignore_case = true, conflicts_with = "emulator")]
     pub arch: Option<TargetArch>,
 
     /// Use emulator build
@@ -269,7 +224,7 @@ pub struct BuildArgs {
 
 impl BuildArgs {
     /// Resolves the list of cargo features to enable based on the provided
-    /// cli arguments: always the model, language, and log-level features,
+    /// cli arguments: always the language and log-level features,
     /// plus `emulator`/`debug` when those flags are set, plus `dev_keys`
     /// unless this is a `--production` build.
     pub fn resolve_features(&self) -> Result<Vec<&'static str>> {
@@ -279,10 +234,6 @@ impl BuildArgs {
         );
 
         let mut features = vec![self.lang.feature_name(), self.log_level.feature_name()];
-
-        if let Some(model) = &self.model {
-            features.push(model.feature_name());
-        }
 
         if self.emulator {
             features.push("emulator");
@@ -316,10 +267,7 @@ impl BuildArgs {
                 .arg("-Zbuild-std=core,alloc");
         }
 
-        if !self.emulator {
-            let target = self
-                .model
-                .map_or(Model::T3W1.target_triple(), |m| m.target_triple());
+        if let Some(target) = self.target_triple()? {
             cmd.args(["--target", target]);
             cmd.env("CARGO_ENCODED_RUSTFLAGS", Self::resolve_rustflags()?);
         }
@@ -341,16 +289,16 @@ impl BuildArgs {
         ))
     }
 
-    /// Returns the Rust target triple used when building firmware (i.e.
-    /// non-emulator) for the model.
-    pub fn target_triple(&self) -> Option<&'static str> {
-        if self.emulator {
-            None
-        } else if let Some(model) = &self.model {
-            Some(model.target_triple())
-        } else {
-            Some(Model::T3W1.target_triple())
-        }
+    /// Returns the architecture to build for; see
+    /// [`crate::helpers::resolve_target_arch`].
+    pub fn target_arch(&self) -> Result<TargetArch> {
+        crate::helpers::resolve_target_arch(self.arch, self.emulator)
+    }
+
+    /// Returns the Rust target triple to pass as `--target`, or `None` for
+    /// an emulator (host) build.
+    pub fn target_triple(&self) -> Result<Option<&'static str>> {
+        Ok(self.target_arch()?.target_triple())
     }
 }
 
@@ -383,25 +331,19 @@ fn encode_rustflags(
 }
 
 /// Enables exactly `features`: an app's default features would otherwise be
-/// added and could override the selected language or model.
+/// added and could override the selected language.
 pub fn add_features(cmd: &mut process::Command, features: &[&str]) {
     cmd.args(["--no-default-features", "--features", &features.join(",")]);
 }
 
 /// Arguments for `app-tool test`.
 #[derive(Args, Debug)]
-#[command(
-    override_usage = "cargo app-tool test [-p <PACKAGE>]... --model <MODEL> --lang <LANG> [OPTIONS]"
-)]
+#[command(override_usage = "cargo app-tool test [-p <PACKAGE>]... --lang <LANG> [OPTIONS]")]
 pub struct TestArgs {
     /// App package(s) to test; may be repeated. Defaults to every app
     /// package in the workspace.
     #[arg(long, short = 'p')]
     pub package: Vec<String>,
-
-    /// Build target model
-    #[arg(long, short = 'm', ignore_case = true, default_value = "t3w1")]
-    pub model: Model,
 
     /// Build target language
     #[arg(long, ignore_case = true, default_value = "en")]
@@ -414,7 +356,7 @@ pub struct TestArgs {
 
 /// Arguments for `app-tool device-test`.
 #[derive(Args, Debug)]
-#[command(override_usage = "cargo app-tool device-test [-p <PACKAGE>] --model <MODEL> [OPTIONS]")]
+#[command(override_usage = "cargo app-tool device-test [-p <PACKAGE>] [--emulator] [OPTIONS]")]
 pub struct DeviceTestArgs {
     #[command(flatten)]
     pub build: BuildArgs,
@@ -458,24 +400,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn model_feature_names_are_unique_and_prefixed() {
-        let names = [Model::T3T1, Model::T3W1].map(Model::feature_name);
-        assert_eq!(names, ["model_t3t1", "model_t3w1"]);
-    }
-
-    #[test]
-    fn model_id_matches_clap_value_name() {
-        // `model_id` is the uppercase ID written into the app header and is
-        // maintained separately from the lowercase `#[value(name = "...")]`
-        // clap attributes on `Model`'s variants -- catch the two drifting
-        // apart.
-        for model in [Model::T3T1, Model::T3W1] {
-            let clap_name = model.to_possible_value().unwrap().get_name().to_string();
-            assert!(model.model_id().eq_ignore_ascii_case(&clap_name));
-        }
-    }
-
-    #[test]
     fn language_feature_names() {
         assert_eq!(Language::EN.feature_name(), "lang_en");
         assert_eq!(Language::CS.feature_name(), "lang_cs");
@@ -498,7 +422,6 @@ mod tests {
         BuildArgs {
             package: vec!["tron".into()],
             arch: None,
-            model: Some(Model::T3W1),
             lang: Language::EN,
             log_level: LogLevel::Info,
             emulator,
@@ -509,11 +432,16 @@ mod tests {
     }
 
     #[test]
-    fn resolve_features_always_includes_model_lang_and_log_level() {
+    fn resolve_features_always_includes_lang_and_log_level() {
         let features = build_args(false, false, false).resolve_features().unwrap();
-        assert!(features.contains(&"model_t3w1"));
         assert!(features.contains(&"lang_en"));
         assert!(features.contains(&"log_level_info"));
+    }
+
+    #[test]
+    fn resolve_features_omit_the_model() {
+        let features = build_args(false, false, false).resolve_features().unwrap();
+        assert!(!features.iter().any(|f| f.starts_with("model_")));
     }
 
     #[test]
@@ -578,5 +506,44 @@ mod tests {
         let features = build_args(true, true, false).resolve_features().unwrap();
         assert!(features.contains(&"emulator"));
         assert!(features.contains(&"debug"));
+    }
+
+    fn parse_build(args: &[&str]) -> Result<BuildArgs, clap::Error> {
+        let cli = Cli::try_parse_from([&["app-tool", "build"], args].concat())?;
+        let Cmd::Build(args) = cli.command else {
+            unreachable!()
+        };
+        Ok(args)
+    }
+
+    #[test]
+    fn model_is_not_an_option() {
+        assert!(parse_build(&["-m", "t3w1"]).is_err());
+        assert!(parse_build(&["--model", "t3w1"]).is_err());
+    }
+
+    #[test]
+    fn device_build_defaults_to_armv8m() {
+        let args = parse_build(&[]).unwrap();
+        assert_eq!(args.target_arch().unwrap(), TargetArch::Armv8m);
+        assert_eq!(
+            args.target_triple().unwrap(),
+            Some("thumbv8m.main-none-eabihf")
+        );
+    }
+
+    #[test]
+    fn emulator_build_has_no_target_triple() {
+        let args = parse_build(&["--emulator"]).unwrap();
+        // an unsupported host fails instead of building for a device
+        if let Ok(triple) = args.target_triple() {
+            assert_eq!(triple, None);
+        }
+    }
+
+    #[test]
+    fn arch_conflicts_with_emulator() {
+        assert!(parse_build(&["--arch", "armv8m"]).is_ok());
+        assert!(parse_build(&["--arch", "armv8m", "--emulator"]).is_err());
     }
 }

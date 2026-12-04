@@ -12,7 +12,7 @@ use crate::{
     artifacts, helpers, image,
 };
 
-/// Builds the selected app(s) for the model/language/profile in `args` in a
+/// Builds the selected app(s) for the architecture/language/profile in `args` in a
 /// single `cargo build`, then converts each resulting ELF to the app binary
 /// format, publishes both as artifacts, and generates the app tree with the
 /// app proofs and a dev-signed RootPacket, which only non-production
@@ -25,7 +25,7 @@ pub fn build(args: BuildArgs) -> Result<()> {
 /// Builds the selected app(s) and returns a vector of tuples containing
 /// each package and the path to its serialized app (`.tapp`).
 pub fn build_packages(args: &BuildArgs) -> Result<Vec<(Package, PathBuf)>> {
-    let target_arch = helpers::resolve_target_arch(args.model, args.arch, args.emulator)?;
+    let target_arch = args.target_arch()?;
     let packages = helpers::selected_packages(&args.package)?;
     helpers::ensure_apps(&packages)?;
 
@@ -37,14 +37,8 @@ pub fn build_packages(args: &BuildArgs) -> Result<Vec<(Package, PathBuf)>> {
     for package in &packages {
         let elf_path = helpers::elf_path(args, package)?;
 
-        let bin_path = image::convert_elf_to_bin(&elf_path, package, args.model, args.lang)?;
-        let artifact_name = helpers::artifact_name(
-            package,
-            args.lang,
-            args.model,
-            Some(target_arch),
-            args.emulator,
-        )?;
+        let bin_path = image::convert_elf_to_bin(&elf_path, package, args.lang)?;
+        let artifact_name = helpers::artifact_name(package, args.lang, target_arch)?;
 
         artifacts::publish_artifact(&elf_path, &format!("{}.elf", artifact_name))?;
         let binary = artifacts::publish_artifact(&bin_path, &format!("{}.bin", artifact_name))?;
@@ -85,12 +79,7 @@ pub fn size(args: BuildArgs) -> Result<()> {
 /// Runs `cargo test` (host-target unit tests, not the app's own `no_std`
 /// build) with the `test` feature enabled, restricted to `args.test` if given.
 pub fn test(args: TestArgs) -> Result<()> {
-    let features = [
-        args.model.feature_name(),
-        args.lang.feature_name(),
-        "test",
-        "log_level_debug",
-    ];
+    let features = [args.lang.feature_name(), "test", "log_level_debug"];
 
     let packages = helpers::selected_packages(&args.package)?;
 
