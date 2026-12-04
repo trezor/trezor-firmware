@@ -7145,42 +7145,6 @@ if TYPE_CHECKING:
         def is_type_of(cls, msg: Any) -> TypeGuard["TronRawParameter"]:
             return isinstance(msg, cls)
 
-    class WardEntryRequest(protobuf.MessageType):
-        entry_key: "AnyBytes | None"
-
-        def __init__(
-            self,
-            *,
-            entry_key: "AnyBytes | None" = None,
-        ) -> None:
-            pass
-
-        @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["WardEntryRequest"]:
-            return isinstance(msg, cls)
-
-    class WardLeafAck(protobuf.MessageType):
-        entry_key: "AnyBytes"
-        sealed_identity: "AnyBytes | None"
-        sealed_content: "AnyBytes | None"
-        counter: "int | None"
-        auth_commit: "AnyBytes | None"
-
-        def __init__(
-            self,
-            *,
-            entry_key: "AnyBytes",
-            sealed_identity: "AnyBytes | None" = None,
-            sealed_content: "AnyBytes | None" = None,
-            counter: "int | None" = None,
-            auth_commit: "AnyBytes | None" = None,
-        ) -> None:
-            pass
-
-        @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["WardLeafAck"]:
-            return isinstance(msg, cls)
-
     class WardGetEntry(protobuf.MessageType):
         app_id: "str | None"
         identifier: "AnyBytes | None"
@@ -7249,6 +7213,124 @@ if TYPE_CHECKING:
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["WardEntryAck"]:
+            return isinstance(msg, cls)
+
+    class WardChainLink(protobuf.MessageType):
+        from_counter: "int | None"
+        from_root: "AnyBytes | None"
+        to_counter: "int | None"
+        to_root: "AnyBytes | None"
+        auth_commit: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            from_counter: "int | None" = None,
+            from_root: "AnyBytes | None" = None,
+            to_counter: "int | None" = None,
+            to_root: "AnyBytes | None" = None,
+            auth_commit: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardChainLink"]:
+            return isinstance(msg, cls)
+
+    class WardEntryRequest(protobuf.MessageType):
+        entry_key: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            entry_key: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardEntryRequest"]:
+            return isinstance(msg, cls)
+
+    class WardLeafAck(protobuf.MessageType):
+        entry_key: "AnyBytes"
+        sealed_identity: "AnyBytes | None"
+        sealed_content: "AnyBytes | None"
+        counter: "int | None"
+        auth_commit: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            entry_key: "AnyBytes",
+            sealed_identity: "AnyBytes | None" = None,
+            sealed_content: "AnyBytes | None" = None,
+            counter: "int | None" = None,
+            auth_commit: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardLeafAck"]:
+            return isinstance(msg, cls)
+
+    class WardCatchUp(protobuf.MessageType):
+        to_counter: "int"
+        to_root: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            to_counter: "int",
+            to_root: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardCatchUp"]:
+            return isinstance(msg, cls)
+
+    class WardChainRequest(protobuf.MessageType):
+        to_counter: "int | None"
+        to_root: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            to_counter: "int | None" = None,
+            to_root: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardChainRequest"]:
+            return isinstance(msg, cls)
+
+    class WardChainLinkAck(protobuf.MessageType):
+        links: "list[WardChainLink]"
+
+        def __init__(
+            self,
+            *,
+            links: "list[WardChainLink] | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardChainLinkAck"]:
+            return isinstance(msg, cls)
+
+    class WardCatchUpAck(protobuf.MessageType):
+        counter: "int | None"
+
+        def __init__(
+            self,
+            *,
+            counter: "int | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardCatchUpAck"]:
             return isinstance(msg, cls)
 
     class WebAuthnListResidentCredentials(protobuf.MessageType):

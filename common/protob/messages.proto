@@ -415,6 +415,10 @@ enum MessageType {
     MessageType_WardSetEntry = 2303 [(wire_in) = true];
     MessageType_WardDeleteEntry = 2304 [(wire_in) = true];
     MessageType_WardLeafAck = 2305 [(wire_out) = true];
+    MessageType_WardChainRequest = 2345 [(wire_out) = true];
+    MessageType_WardChainLinkAck = 2346 [(wire_in) = true];
+    MessageType_WardCatchUp = 2350 [(wire_in) = true];
+    MessageType_WardCatchUpAck = 2351 [(wire_out) = true];
 
     // Benchmark
     MessageType_BenchmarkListNames = 9100 [(bitcoin_only) = true];

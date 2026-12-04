@@ -813,6 +813,10 @@ class MessageType(IntEnum):
     WardSetEntry = 2303
     WardDeleteEntry = 2304
     WardLeafAck = 2305
+    WardChainRequest = 2345
+    WardChainLinkAck = 2346
+    WardCatchUp = 2350
+    WardCatchUpAck = 2351
     BenchmarkListNames = 9100
     BenchmarkNames = 9101
     BenchmarkRun = 9102
@@ -9050,46 +9054,6 @@ class TronRawParameter(protobuf.MessageType):
         self.value = value
 
 
-class WardEntryRequest(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = 2301
-    FIELDS = {
-        3: protobuf.Field("entry_key", "bytes", repeated=False, required=False, default=None),
-    }
-
-    def __init__(
-        self,
-        *,
-        entry_key: bytes | None = None,
-    ) -> None:
-        self.entry_key = entry_key
-
-
-class WardLeafAck(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = 2305
-    FIELDS = {
-        1: protobuf.Field("entry_key", "bytes", repeated=False, required=True),
-        11: protobuf.Field("sealed_identity", "bytes", repeated=False, required=False, default=None),
-        12: protobuf.Field("sealed_content", "bytes", repeated=False, required=False, default=None),
-        4: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
-        6: protobuf.Field("auth_commit", "bytes", repeated=False, required=False, default=None),
-    }
-
-    def __init__(
-        self,
-        *,
-        entry_key: bytes,
-        sealed_identity: bytes | None = None,
-        sealed_content: bytes | None = None,
-        counter: int | None = None,
-        auth_commit: bytes | None = None,
-    ) -> None:
-        self.entry_key = entry_key
-        self.sealed_identity = sealed_identity
-        self.sealed_content = sealed_content
-        self.counter = counter
-        self.auth_commit = auth_commit
-
-
 class WardGetEntry(protobuf.MessageType):
     MESSAGE_WIRE_TYPE = 2300
     FIELDS = {
@@ -9165,6 +9129,134 @@ class WardEntryAck(protobuf.MessageType):
         self.sealed_content = sealed_content
         self.witness_entry_key = witness_entry_key
         self.witness_commit = witness_commit
+
+
+class WardChainLink(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("from_counter", "uint32", repeated=False, required=False, default=None),
+        2: protobuf.Field("from_root", "bytes", repeated=False, required=False, default=None),
+        3: protobuf.Field("to_counter", "uint32", repeated=False, required=False, default=None),
+        4: protobuf.Field("to_root", "bytes", repeated=False, required=False, default=None),
+        5: protobuf.Field("auth_commit", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        from_counter: int | None = None,
+        from_root: bytes | None = None,
+        to_counter: int | None = None,
+        to_root: bytes | None = None,
+        auth_commit: bytes | None = None,
+    ) -> None:
+        self.from_counter = from_counter
+        self.from_root = from_root
+        self.to_counter = to_counter
+        self.to_root = to_root
+        self.auth_commit = auth_commit
+
+
+class WardEntryRequest(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2301
+    FIELDS = {
+        3: protobuf.Field("entry_key", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        entry_key: bytes | None = None,
+    ) -> None:
+        self.entry_key = entry_key
+
+
+class WardLeafAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2305
+    FIELDS = {
+        1: protobuf.Field("entry_key", "bytes", repeated=False, required=True),
+        11: protobuf.Field("sealed_identity", "bytes", repeated=False, required=False, default=None),
+        12: protobuf.Field("sealed_content", "bytes", repeated=False, required=False, default=None),
+        4: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
+        6: protobuf.Field("auth_commit", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        entry_key: bytes,
+        sealed_identity: bytes | None = None,
+        sealed_content: bytes | None = None,
+        counter: int | None = None,
+        auth_commit: bytes | None = None,
+    ) -> None:
+        self.entry_key = entry_key
+        self.sealed_identity = sealed_identity
+        self.sealed_content = sealed_content
+        self.counter = counter
+        self.auth_commit = auth_commit
+
+
+class WardCatchUp(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2350
+    FIELDS = {
+        1: protobuf.Field("to_counter", "uint32", repeated=False, required=True),
+        2: protobuf.Field("to_root", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        to_counter: int,
+        to_root: bytes | None = None,
+    ) -> None:
+        self.to_counter = to_counter
+        self.to_root = to_root
+
+
+class WardChainRequest(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2345
+    FIELDS = {
+        1: protobuf.Field("to_counter", "uint32", repeated=False, required=False, default=None),
+        2: protobuf.Field("to_root", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        to_counter: int | None = None,
+        to_root: bytes | None = None,
+    ) -> None:
+        self.to_counter = to_counter
+        self.to_root = to_root
+
+
+class WardChainLinkAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2346
+    FIELDS = {
+        1: protobuf.Field("links", "WardChainLink", repeated=True, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        links: Sequence[WardChainLink] | None = None,
+    ) -> None:
+        self.links: Sequence[WardChainLink] = links if links is not None else []
+
+
+class WardCatchUpAck(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2351
+    FIELDS = {
+        1: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        counter: int | None = None,
+    ) -> None:
+        self.counter = counter
 
 
 class WebAuthnListResidentCredentials(protobuf.MessageType):

@@ -5,6 +5,8 @@ package hw.trezor.messages.ward;
 option java_outer_classname = "TrezorMessageWardConnect";
 option java_package = "com.satoshilabs.trezor.lib.protobuf";
 
+import "messages-ward.proto";
+
 /*
  * WARD over the ordinary connection: the device pulls entries from the host it is talking to.
  */
@@ -35,4 +37,51 @@ message WardLeafAck {
     reserved 5;
 
     optional bytes auth_commit = 6;       // HMAC(K_auth, TAG_COMMIT, ward_id, from -> to)
+}
+
+/**
+ * Request: follow this wallet's own chain to the head the host names, and keep it.
+ *
+ * The device walks the host's links BACK from `(to_counter, to_root)` (WardChainRequest), checks
+ * each one's auth_commit, and must land exactly on the head it stored -- genesis included -- so the
+ * named head is genuine and descends from what the device holds. Then it adopts it. A head below
+ * the stored counter, or another root at the stored counter, is refused before any link is asked
+ * for. Nothing says the head is the LATEST: a host can withhold later changes.
+ * @start
+ * @next WardChainRequest
+ * @next WardCatchUpAck
+ * @next Failure
+ */
+message WardCatchUp {
+    required uint32 to_counter = 1;
+    optional bytes  to_root    = 2;  // absent = the empty tree
+}
+
+/**
+ * Response: device -> host. The links ending at `(to_counter, to_root)`, newest first; answered by
+ * WardChainLinkAck.
+ * @next WardChainLinkAck
+ */
+message WardChainRequest {
+    optional uint32 to_counter = 1;
+    optional bytes  to_root    = 2;
+}
+
+/**
+ * Request: host -> device. Contiguous links ending at the requested state, newest first; none
+ * when the host cannot continue the chain.
+ * @next WardChainRequest
+ * @next WardCatchUpAck
+ * @next Failure
+ */
+message WardChainLinkAck {
+    repeated WardChainLink links = 1;
+}
+
+/**
+ * Response: device -> host. The head the device adopted.
+ * @end
+ */
+message WardCatchUpAck {
+    optional uint32 counter = 1;
 }

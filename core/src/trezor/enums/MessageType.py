@@ -293,6 +293,10 @@ if not utils.BITCOIN_ONLY:
     WardSetEntry = 2303
     WardDeleteEntry = 2304
     WardLeafAck = 2305
+    WardChainRequest = 2345
+    WardChainLinkAck = 2346
+    WardCatchUp = 2350
+    WardCatchUpAck = 2351
     ExtAppLoad = 9200
     ExtAppLoaded = 9201
     ExtAppHeaderRequest = 9202
