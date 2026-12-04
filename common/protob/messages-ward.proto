@@ -1,0 +1,77 @@
+syntax = "proto2";
+package hw.trezor.messages.ward;
+
+// Sugar for easier handling in Java
+option java_outer_classname = "TrezorMessageWard";
+option java_package = "com.satoshilabs.trezor.lib.protobuf";
+
+/**
+ * WARD: SEALED LEAF, PULL-ONLY, KEYED PATH.
+ *
+ * The device stores no entries. When it needs one it PULLS it from the host mid-workflow: it emits
+ * WardEntryRequest naming the entry by its keyed path (`entry_key`), and the host answers with
+ * WardEntryAck -- the leaf's sealed content and the proof that ties it to the root the device
+ * trusts. Nothing is opened before its proof verifies. A write returns the leaf the DEVICE built
+ * (WardLeafAck); the host stores it verbatim and serves it back.
+ */
+
+/*
+ * SPLIT ACROSS FILES, because WARD's transport is chosen at BUILD TIME. This file holds the leaf
+ * types and the requests the WARD app sends; `messages-ward-connect.proto` holds the messages that
+ * exist when WARD is served over the ordinary connection.
+ */
+
+/**
+ * Request: show the WARD entry the HOST holds for (app_id, identifier).
+ * The device pulls the value and displays it; it keeps nothing.
+ * @start
+ * @next Success
+ * @next Failure
+ */
+message WardGetEntry {
+    optional string app_id     = 1;  // domain that owns the entry; namespaces the lookup
+    optional bytes  identifier = 2;  // key within that domain (e.g. an address)
+}
+
+/**
+ * Request: create or replace the entry for (app_id, identifier), after the user confirms.
+ * @start
+ * @next WardLeafAck
+ * @next Failure
+ */
+message WardSetEntry {
+    optional string app_id     = 1;  // domain that owns the entry
+    optional bytes  identifier = 2;  // key within that domain
+    optional bytes  value      = 3;  // the new value; empty is allowed, absent is not
+}
+
+/**
+ * Request: delete the entry for (app_id, identifier), after the user confirms.
+ * @start
+ * @next WardLeafAck
+ * @next Failure
+ */
+message WardDeleteEntry {
+    optional string app_id     = 1;  // domain that owns the entry
+    optional bytes  identifier = 2;  // key within that domain
+}
+
+/**
+ * Response: host -> device. The leaf at the requested `entry_key`, with its proof against the root
+ * the device trusts: a membership proof when present, or a witness leaf proving the absence.
+ * @next WardEntryRequest
+ * @next WardLeafAck
+ * @next Success
+ * @next Failure
+ */
+message WardEntryAck {
+    reserved 1;                            // was a bare `value`; the unit is a leaf now
+    reserved 2, 3;                         // were the framed identity and content parts
+    optional bytes sealed_content = 12;    // absent = no such entry
+
+    repeated bytes proof             = 4;
+    optional bytes witness_entry_key = 5;
+    optional bytes witness_commit    = 6;  // the witness leaf's value_digest
+
+    reserved 7, 8, 9, 10, 11;
+}

@@ -7145,6 +7145,112 @@ if TYPE_CHECKING:
         def is_type_of(cls, msg: Any) -> TypeGuard["TronRawParameter"]:
             return isinstance(msg, cls)
 
+    class WardEntryRequest(protobuf.MessageType):
+        entry_key: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            entry_key: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardEntryRequest"]:
+            return isinstance(msg, cls)
+
+    class WardLeafAck(protobuf.MessageType):
+        entry_key: "AnyBytes"
+        sealed_identity: "AnyBytes | None"
+        sealed_content: "AnyBytes | None"
+        counter: "int | None"
+        auth_commit: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            entry_key: "AnyBytes",
+            sealed_identity: "AnyBytes | None" = None,
+            sealed_content: "AnyBytes | None" = None,
+            counter: "int | None" = None,
+            auth_commit: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardLeafAck"]:
+            return isinstance(msg, cls)
+
+    class WardGetEntry(protobuf.MessageType):
+        app_id: "str | None"
+        identifier: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            app_id: "str | None" = None,
+            identifier: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardGetEntry"]:
+            return isinstance(msg, cls)
+
+    class WardSetEntry(protobuf.MessageType):
+        app_id: "str | None"
+        identifier: "AnyBytes | None"
+        value: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            app_id: "str | None" = None,
+            identifier: "AnyBytes | None" = None,
+            value: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardSetEntry"]:
+            return isinstance(msg, cls)
+
+    class WardDeleteEntry(protobuf.MessageType):
+        app_id: "str | None"
+        identifier: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            app_id: "str | None" = None,
+            identifier: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardDeleteEntry"]:
+            return isinstance(msg, cls)
+
+    class WardEntryAck(protobuf.MessageType):
+        sealed_content: "AnyBytes | None"
+        proof: "list[AnyBytes]"
+        witness_entry_key: "AnyBytes | None"
+        witness_commit: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            proof: "list[AnyBytes] | None" = None,
+            sealed_content: "AnyBytes | None" = None,
+            witness_entry_key: "AnyBytes | None" = None,
+            witness_commit: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardEntryAck"]:
+            return isinstance(msg, cls)
+
     class WebAuthnListResidentCredentials(protobuf.MessageType):
         batch_size: "int | None"
 
