@@ -303,6 +303,8 @@ if not utils.BITCOIN_ONLY:
     WardVerifyChainAck = 2314
     WardRollback = 2315
     WardRollbackAck = 2316
+    WardExportKeys = 2355
+    WardExportKeysAck = 2356
     ExtAppLoad = 9200
     ExtAppLoaded = 9201
     ExtAppHeaderRequest = 9202

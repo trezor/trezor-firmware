@@ -19,8 +19,9 @@ mitigations.
 - **Confidentiality at rest vs. in motion (Accepted):** Because hosts relay lookup requests to
   `wardd`, an observing host can correlate a requested identifier with its `entry_key` access
   pattern. WARD guarantees entry confidentiality **at rest** in Evolu/relays, not oblivious access
-  in motion. Application-filtered listings (`F4.8`) skip stripped/invalid `sealed_identity` leaves
-  to prevent cross-app value leaks under the MVP global `K_data` key.
+  in motion. Each application's values are sealed under its own `K_data(app)`, so another
+  application's value does not open; application-filtered listings (`F4.8`) also skip
+  stripped/invalid `sealed_identity` leaves.
 
 ## 2. Publication, Queue Conflict, and Crash Consistency
 

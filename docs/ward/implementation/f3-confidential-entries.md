@@ -12,14 +12,16 @@ and passphrase, so devices of one wallet agree without exchange and hidden walle
 ## F3.1 Derive offline cache encryption keys
 
 ```
-K_x         = SLIP21(seed, ["ward", "K_x"])          for K_x in K_path, K_ident, K_data
-K_data(app) = SLIP21(seed, ["ward", "app", app_id, "K_data"])          envisioned
+K_x         = SLIP21(seed, ["ward", "K_x"])          for K_x in K_path, K_ident
+K_data(app) = SLIP21(seed, ["ward", "app", app_id, "K_data"])
 ```
 
 `K_path` and `K_ident` never leave the device and stay global: `app_id` already separates paths,
 and the identity names the application, so its key cannot depend on `app_id`
-([keys](../ward_leaf_encryption.md#key-hierarchy-slip-21)). `K_data` never leaves under the global key set. A released application key reveals
-nothing about its parent or siblings. Separately derive the change-authorizing keys: the wallet
+([keys](../ward_leaf_encryption.md#key-hierarchy-slip-21)). Content is sealed under the writing
+application's `K_data(app)` from MVP1, so a key released in MVP2 ([F3.3](#f33-release-application-keys-on-demand-mvp2))
+opens that application's values and nothing else; the global `["ward", "K_data"]` is retired and
+never reused. A released application key reveals nothing about its parent or siblings. Separately derive the change-authorizing keys: the wallet
 authentication key (transitions, queued intents, retry tokens) and the Ed25519 key whose public key
 identifies the wallet to the manager; only that public key is exported. Never reuse a label.
 
@@ -27,7 +29,7 @@ identifies the wallet to the manager; only that public key is exported. Never re
 
 Implement the tree seal ([sealing](../ward_leaf_encryption.md#aead-sealing--domain-separation)):
 `0x01 || nonce(12) || tag(16) || ct`, AES-256-GCM, random nonce per seal, AAD
-`domain || entry_key`, domain 0x05 for content under `K_data` and 0x04 for identity under
+`domain || entry_key`, domain 0x05 for content under `K_data(app)` and 0x04 for identity under
 `K_ident`. A repeated nonce would leak plaintext XOR and the GCM subkey; random nonces keep a
 wallet far below the collision bound.
 
@@ -36,11 +38,10 @@ and they leave only via confirmed plaintext export with the queued intent's wall
 ([F10.5](f10-offline-queue.md#f105-implement-authenticated-queue-backup-export-and-restore)). A malformed or
 modified part aborts before any screen; an unreadable record is reported.
 
-## F3.3 Release application keys on demand (post-MVP)
+## F3.3 Release application keys on demand (MVP2)
 
-Under per-application keys, release `K_data(app)` for the caller's `app_id` only, after a held
-screen that names the application and says the release is permanent (revoking means re-keying).
-Under the global key set, refuse. On the paired protocol only the host with the
+Release `K_data(app)` for the caller's `app_id` only, after a held screen that names the
+application and says the release is permanent (revoking means re-keying). On the paired protocol only the host with the
 [WARD application role](../ward-channels.md#wallet-channel) may ask. Never release `K_path`, a
 global key, another application's key or a change-authorizing key. Release is stateless.
 

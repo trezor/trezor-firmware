@@ -760,6 +760,8 @@ if TYPE_CHECKING:
         WardVerifyChainAck = 2314
         WardRollback = 2315
         WardRollbackAck = 2316
+        WardExportKeys = 2355
+        WardExportKeysAck = 2356
         BenchmarkListNames = 9100
         BenchmarkNames = 9101
         BenchmarkRun = 9102

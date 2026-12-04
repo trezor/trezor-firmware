@@ -11,9 +11,9 @@ stored beside it ([entry privacy](../ward_leaf_encryption.md)).
 
 ## F2.1 Implement record identities and derive entry keys
 
-Derive the global SLIP-21 keys `K_path`, `K_ident`, `K_data` from the seed (with passphrase); they
-stay distinct capabilities ([keys](../ward_leaf_encryption.md#key-hierarchy-slip-21)). Per-application
-`K_data(app)` is envisioned; `K_path` stays global. Then:
+Derive the global SLIP-21 keys `K_path`, `K_ident` and each application's content key
+`K_data(app)` from the seed (with passphrase); they stay distinct capabilities
+([keys](../ward_leaf_encryption.md#key-hierarchy-slip-21)). `K_path` stays global. Then:
 
 ```
 leaf_identity = len8(device_id) || device_id || len8(app_id) || app_id
@@ -31,14 +31,15 @@ can link lookups ([what each party learns](../threat_model.md#what-each-party-le
 
 Seal each part with AES-256-GCM ([sealing](../ward_leaf_encryption.md#aead-sealing--domain-separation)):
 `0x01 || nonce(12) || tag(16) || ct`, random nonce per seal, AAD `domain || entry_key`;
-`sealed_content` under `K_data` with domain 0x05, `sealed_identity` under `K_ident` with 0x04.
+`sealed_content` under its application's `K_data(app)` with domain 0x05, `sealed_identity` under
+`K_ident` with 0x04.
 
 - The nonce is never derived from the leaf: a rollback or second device can rewrite the same
   `(entry_key, C_leaf)`.
 - `entry_key` in the AAD stops a part moving to another leaf where no proof is checked
   (re-adding, listing, restore).
 - A tag shows only that a key holder sealed the part; content sealed with a
-  [released key](f3-confidential-entries.md#f33-release-application-keys-on-demand-post-mvp) is still
+  [released key](f3-confidential-entries.md#f33-release-application-keys-on-demand-mvp2) is still
   refused because only the device produces trusted roots.
 - `C_leaf` (counter of the writing transition) drives
   [conflict detection](../ward_transitions.md#competing-writers).

@@ -31,7 +31,7 @@ service channel follow the miniscript release.
 - **[F3 Confidential entries](f3-confidential-entries.md)**
   - [F3.1 Derive offline cache encryption keys](f3-confidential-entries.md#f31-derive-offline-cache-encryption-keys)
   - [F3.2 Encrypt and decrypt offline cache entries](f3-confidential-entries.md#f32-encrypt-and-decrypt-offline-cache-entries)
-  - [F3.3 Release application keys on demand (post-MVP)](f3-confidential-entries.md#f33-release-application-keys-on-demand-post-mvp)
+  - [F3.3 Release application keys on demand (MVP2)](f3-confidential-entries.md#f33-release-application-keys-on-demand-mvp2)
 - **[F5 Chain history verification](f5-chain-history.md)**
   - [F5.1 Implement authenticated transition records](f5-chain-history.md#f51-implement-authenticated-transition-records)
   - [F5.2 Implement complete chain verification and adoption](f5-chain-history.md#f52-implement-complete-chain-verification-and-adoption)

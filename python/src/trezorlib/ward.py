@@ -581,3 +581,49 @@ def set_persist_without_wm(session: "Session", allow: bool) -> messages.Success:
     return session.call(
         messages.WardSetPersistWithoutWm(allow=allow), expect=messages.Success
     )
+
+
+def export_keys(session: "Session", app_id: str) -> bytes:
+    """Release `app_id`'s content key, K_data(app), on a held confirmation (F3.3). The release is
+    permanent: the holder opens that application's values without the device (`open_released`)."""
+    return session.call(
+        messages.WardExportKeys(app_id=app_id), expect=messages.WardExportKeysAck
+    ).k_data
+
+
+# The tree seal of a leaf's content (docs/ward/ward_leaf_encryption.md): AES-256-GCM,
+# `0x01 || nonce(12) || tag(16) || ct`, AAD `0x05 || entry_key`.
+SEAL_SCHEME = 0x01
+DOMAIN_CONTENT = 0x05
+
+
+class Released(NamedTuple):
+    """A value opened with a released application key."""
+
+    entry_type: str
+    c_leaf: int
+    """The counter of the transition that wrote it."""
+    value: bytes
+
+
+def open_released(k_data: bytes, entry_key: bytes, sealed_content: bytes) -> Released:
+    """Open a leaf's `sealed_content` with a key `export_keys` released, as its holder does.
+
+    Raises `ValueError` when the key cannot open it: another application's value, or a part moved
+    from another `entry_key`. A host that walks the tree skips those. Opening says only that a
+    holder of the key sealed it; whether it is CURRENT is what a proof against the device's root
+    says, and only the device has that root."""
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    if len(entry_key) != 32 or len(sealed_content) < 29 or sealed_content[0] != SEAL_SCHEME:
+        raise ValueError("not a sealed leaf content")
+    nonce, tag, ct = sealed_content[1:13], sealed_content[13:29], sealed_content[29:]
+    try:
+        pt = AESGCM(k_data).decrypt(nonce, ct + tag, bytes([DOMAIN_CONTENT]) + entry_key)
+    except InvalidTag:
+        raise ValueError("this key does not open the leaf") from None
+    end = 1 + pt[0]
+    return Released(
+        pt[1:end].decode(), int.from_bytes(pt[end : end + 4], "big"), pt[end + 4 :]
+    )

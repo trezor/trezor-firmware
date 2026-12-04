@@ -344,6 +344,8 @@ trezor_message_impl! {
     WardVerifyChainAck => MessageType_WardVerifyChainAck,
     WardRollback => MessageType_WardRollback,
     WardRollbackAck => MessageType_WardRollbackAck,
+    WardExportKeys => MessageType_WardExportKeys,
+    WardExportKeysAck => MessageType_WardExportKeysAck,
 }
 
 #[cfg(feature = "webauthn")]
