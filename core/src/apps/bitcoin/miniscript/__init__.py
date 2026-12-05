@@ -149,3 +149,29 @@ class RegisteredPolicy:
 
         # TODO: only `wsh()` is supported
         raise DataError("Unsupported descriptor")  # Unsupported descriptor
+
+
+async def store_policy(
+    coin: CoinInfo,
+    policy: MiniscriptPolicy,
+    info: MiniscriptRegisteredInfo,
+    ward: WardStore,
+) -> None:
+    ward = ward.subscope(coin.coin_name.encode())
+    key = dump_message_buffer(policy)
+    value = dump_message_buffer(info)
+    await ward.set(key, value)
+
+
+async def load_policy(
+    coin: CoinInfo, policy: MiniscriptPolicy, ward: WardStore
+) -> RegisteredPolicy:
+    ward = ward.subscope(coin.coin_name.encode())
+    key = dump_message_buffer(policy)
+    if (value := await ward.get(key)) is None:
+        raise ProcessError("Unregistered policy")
+
+    from trezor.protobuf import decode
+
+    info = decode(value, MiniscriptRegisteredInfo, True)  # True: info is experimental
+    return RegisteredPolicy(policy, info)
