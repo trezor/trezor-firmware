@@ -1068,6 +1068,13 @@ int tc_ecdsa_recover_pub_from_sig(const ecdsa_curve *curve, uint8_t *pub_key,
   if (!bn_is_less(&s, &curve->order) || bn_is_zero(&s)) {
     return 1;
   }
+  bn_read_be(digest, &e);
+  if (bn_is_zero(&e)) {
+    // An all-zero digest is most likely a bug, and with it a signature that
+    // recovers to any public key Q can be forged: R := t * Q, r := R.x mod n,
+    // s := r * t^-1 mod n for any t in [1, n-1].
+    return 1;
+  }
   // cp = R = k * G (k is secret nonce when signing)
   memcpy(&cp.x, &r, sizeof(bignum256));
   if (recid & 2) {
@@ -1078,7 +1085,6 @@ int tc_ecdsa_recover_pub_from_sig(const ecdsa_curve *curve, uint8_t *pub_key,
     return 1;
   }
   // e = -digest
-  bn_read_be(digest, &e);
   bn_mod(&e, &curve->order);
   bn_subtract(&curve->order, &e, &e);
   // r = r^-1

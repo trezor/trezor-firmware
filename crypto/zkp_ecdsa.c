@@ -279,6 +279,13 @@ int zkp_ecdsa_recover_pub_from_sig(const ecdsa_curve *curve,
 
   int result = 0;
 
+  if (is_zero_digest(digest)) {
+    // An all-zero digest is most likely a bug, and with it a signature that
+    // recovers to any public key Q can be forged: R := t * Q, r := R.x mod n,
+    // s := r * t^-1 mod n for any t in [1, n-1].
+    result = 1;
+  }
+
   const secp256k1_context *context_read_only = zkp_context_get_read_only();
   secp256k1_ecdsa_recoverable_signature recoverable_signature = {0};
 
