@@ -18,7 +18,6 @@ pub mod crypto;
 pub mod error;
 pub mod log;
 pub(crate) mod print;
-pub mod ui;
 /// Small helpers, such as [`util::Timeout`].
 pub mod util;
 pub(crate) mod wire;
