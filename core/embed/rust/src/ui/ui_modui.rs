@@ -5,8 +5,8 @@
 //! Each model draws them with its own components and styles: the driver never
 //! picks a screen, a font or a button.
 
+use api::structs::MAX_MENU_ENTRIES;
 use num_traits::FromPrimitive;
-use trezor_app_sdk::traits::ui::MAX_MENU_ENTRIES;
 
 use crate::micropython::buffer::StrBuffer;
 use crate::micropython::gc::Gc;

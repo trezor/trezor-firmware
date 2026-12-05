@@ -5,19 +5,18 @@
 //! model's [`ModUI`]. The wire half reads an app's request into the same plain
 //! values and encodes core's answers back. Every number Python needs is
 //! exported here, so it keeps no copies of its own: what the app and core
-//! share (the answers, the limits, the message ids) comes from
-//! `trezor_app_sdk::traits::ui`, and the kinds of fact and request are core's
-//! own, mapped from the app's enums when a request is read.
+//! share (the answers, the limits, the message ids) comes from `api::structs`,
+//! and the kinds of fact and request are core's own, mapped from the IPC enums
+//! when a request is read.
 
+use api::structs::{
+    Answer, Progress, Slice, StrSlice, TrezorUiEnum, TrezorUiResult, UiChunkRequest, VerifyRequest,
+    WireExtra, WireField, MAX_STREAMED_FIELDS, PROGRESS_MSG, UI_MSG_CHUNK, UI_MSG_CHUNK_FAILED,
+    UI_MSG_DECISION,
+};
 use rkyv::option::ArchivedOption;
 use rkyv::rancor::Failure;
 use rkyv::Archived;
-use trezor_app_sdk::structs::{Slice, StrSlice};
-use trezor_app_sdk::traits::ui::{
-    Answer, ProgressV1, TrezorUiEnumV1, TrezorUiResultV1, UiChunkRequest, VerifyRequest, WireExtra,
-    WireField, MAX_STREAMED_FIELDS, PROGRESS_MSG, UI_MSG_CHUNK, UI_MSG_CHUNK_FAILED,
-    UI_MSG_DECISION,
-};
 
 use crate::micropython::buffer::get_buffer;
 use crate::micropython::gc::Gc;
@@ -163,7 +162,7 @@ fn obj_from_field(field: &Archived<WireField<'_>>) -> Result<Obj, Error> {
         Archived::<WireField>::Address { label, value } => {
             (FieldKind::Address, str(label)?, str(value)?, none)
         }
-        Archived::<WireField>::TextSource { label, len, .. } => (
+        Archived::<WireField>::TextSource { label, len } => (
             FieldKind::TextSource,
             str(label)?,
             Obj::try_from(len.to_native())?,
@@ -171,7 +170,6 @@ fn obj_from_field(field: &Archived<WireField<'_>>) -> Result<Obj, Error> {
         ),
         Archived::<WireField>::Note { text } => (FieldKind::Note, none, str(text)?, none),
         Archived::<WireField>::Warning { text } => (FieldKind::Warning, none, str(text)?, none),
-        Archived::<WireField>::Reserved(_) => return Err(Error::ValueError(c"unknown field kind")),
     };
     Obj::try_from((Obj::small_int(kind as u16), label, value, ticker))
 }
@@ -190,8 +188,8 @@ fn obj_from_extras(archived: &Archived<Slice<'_, WireExtra<'_>>>) -> Result<Obj,
     let mut list = List::with_capacity(slice.len())?;
     for extra in slice {
         list.append(Obj::try_from((
-            Obj::try_from(extra.label().as_ref())?,
-            obj_from_fields(extra.fields())?,
+            Obj::try_from(extra.label.as_ref())?,
+            obj_from_fields(&extra.fields)?,
         ))?)?;
     }
     Ok(list.leak().into())
@@ -216,11 +214,11 @@ extern "C" fn new_deserialize_ui_message(n_args: usize, args: *const Obj, kwargs
         // code runs meanwhile that could change them. `obj` is the caller's
         // argument, so it stays alive while those copies allocate.
         let data = unsafe { get_buffer(obj) }?;
-        let archived = rkyv::access::<Archived<TrezorUiEnumV1>, Failure>(data)
+        let archived = rkyv::access::<Archived<TrezorUiEnum>, Failure>(data)
             .map_err(|_| Error::ValueError(c"Invalid UI message"))?;
 
         let fields: &[Obj] = match archived {
-            Archived::<TrezorUiEnumV1>::Review(m) => &[
+            Archived::<TrezorUiEnum>::Review(m) => &[
                 Obj::small_int(REQUEST_REVIEW),
                 Obj::try_from(m.step.as_ref())?,
                 Obj::try_from(m.title.as_ref())?,
@@ -228,20 +226,15 @@ extern "C" fn new_deserialize_ui_message(n_args: usize, args: *const Obj, kwargs
                 obj_from_extras(&m.extras)?,
                 Obj::small_int(answer(&m.answer) as u16),
             ],
-            Archived::<TrezorUiEnumV1>::VerifyAddress(m) => {
+            Archived::<TrezorUiEnum>::VerifyAddress(m) => {
                 &verify_request(REQUEST_VERIFY_ADDRESS, m)?
             }
-            Archived::<TrezorUiEnumV1>::VerifyPubkey(m) => {
-                &verify_request(REQUEST_VERIFY_PUBKEY, m)?
-            }
-            Archived::<TrezorUiEnumV1>::Done(m) => &[
+            Archived::<TrezorUiEnum>::VerifyPubkey(m) => &verify_request(REQUEST_VERIFY_PUBKEY, m)?,
+            Archived::<TrezorUiEnum>::Done(m) => &[
                 Obj::small_int(REQUEST_DONE),
                 Obj::try_from(m.step.as_ref())?,
                 Obj::try_from(m.text.as_ref())?,
             ],
-            Archived::<TrezorUiEnumV1>::Reserved(_) => {
-                return Err(Error::ValueError(c"Invalid UI message"))
-            }
         };
         Ok(Tuple::alloc(fields)?.into())
     };
@@ -251,7 +244,7 @@ extern "C" fn new_deserialize_ui_message(n_args: usize, args: *const Obj, kwargs
 extern "C" fn new_encode_ui_result(n_args: usize, args: *const Obj, kwargs: *mut Map) -> Obj {
     let block = |_args: &[Obj], kwargs: &Map| {
         let result: u8 = kwargs.get(Qstr::MP_QSTR_result)?.try_into()?;
-        let msg = TrezorUiResultV1::try_from(result)
+        let msg = TrezorUiResult::try_from(result)
             .map_err(|_| Error::ValueError(c"unknown UI result"))?;
         crate::util::archive::to_bytes_obj(&msg)
     };
@@ -282,7 +275,7 @@ extern "C" fn new_deserialize_progress_message(
         // code runs meanwhile that could change them. `obj` is the caller's
         // argument, so it stays alive while those copies allocate.
         let data = unsafe { get_buffer(obj) }?;
-        let progress = rkyv::access::<Archived<ProgressV1>, Failure>(data)
+        let progress = rkyv::access::<Archived<Progress>, Failure>(data)
             .map_err(|_| Error::ValueError(c"Invalid progress message"))?;
         Obj::try_from((
             Obj::try_from(progress.label.as_ref())?,
@@ -418,13 +411,13 @@ pub static mp_module_trezormodui: Module = obj_module! {
     Qstr::MP_QSTR_REQUEST_DONE => Obj::small_int(REQUEST_DONE),
 
     /// RESULT_CONFIRMED: int
-    Qstr::MP_QSTR_RESULT_CONFIRMED => Obj::small_int(TrezorUiResultV1::Confirmed as u16),
+    Qstr::MP_QSTR_RESULT_CONFIRMED => Obj::small_int(TrezorUiResult::Confirmed as u16),
 
     /// RESULT_CANCELLED: int
-    Qstr::MP_QSTR_RESULT_CANCELLED => Obj::small_int(TrezorUiResultV1::Cancelled as u16),
+    Qstr::MP_QSTR_RESULT_CANCELLED => Obj::small_int(TrezorUiResult::Cancelled as u16),
 
     /// RESULT_SHOW_DETAILS: int
-    Qstr::MP_QSTR_RESULT_SHOW_DETAILS => Obj::small_int(TrezorUiResultV1::ShowDetails as u16),
+    Qstr::MP_QSTR_RESULT_SHOW_DETAILS => Obj::small_int(TrezorUiResult::ShowDetails as u16),
 
     /// MSG_DECISION: int
     Qstr::MP_QSTR_MSG_DECISION => Obj::small_int(UI_MSG_DECISION),
