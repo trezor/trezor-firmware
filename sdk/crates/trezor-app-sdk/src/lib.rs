@@ -58,7 +58,7 @@ pub use app_runtime::{
     codec::{WireDecode, WireEncode, WireRequest, wire_request},
     crypto,
     error::{self, Error, IntoAppResult, Result, ResultExt, ServiceResultExt},
-    log, util,
+    high_trust, log, util,
     wire::{wire_call, wire_error, wire_receive, wire_send},
 };
 #[cfg(feature = "app")]
