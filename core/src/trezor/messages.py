@@ -413,6 +413,22 @@ if TYPE_CHECKING:
         def is_type_of(cls, msg: Any) -> TypeGuard["MultisigRedeemScriptType"]:
             return isinstance(msg, cls)
 
+    class MiniscriptRedeemPolicyType(protobuf.MessageType):
+        policy_index: "int"
+        derivation: "MiniscriptDerivation"
+
+        def __init__(
+            self,
+            *,
+            policy_index: "int",
+            derivation: "MiniscriptDerivation",
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["MiniscriptRedeemPolicyType"]:
+            return isinstance(msg, cls)
+
     class GetPublicKey(protobuf.MessageType):
         address_n: "list[int]"
         ecdsa_curve_name: "str | None"
@@ -455,6 +471,24 @@ if TYPE_CHECKING:
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["PublicKey"]:
+            return isinstance(msg, cls)
+
+    class MiniscriptRegisterPolicy(protobuf.MessageType):
+        policy: "MiniscriptPolicy"
+        name: "str"
+        coin_name: "str"
+
+        def __init__(
+            self,
+            *,
+            policy: "MiniscriptPolicy",
+            name: "str",
+            coin_name: "str | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["MiniscriptRegisterPolicy"]:
             return isinstance(msg, cls)
 
     class MiniscriptPolicy(protobuf.MessageType):
@@ -547,6 +581,28 @@ if TYPE_CHECKING:
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["GetAddress"]:
+            return isinstance(msg, cls)
+
+    class MiniscriptGetAddress(protobuf.MessageType):
+        policy: "MiniscriptPolicy"
+        derivation: "MiniscriptDerivation"
+        coin_name: "str"
+        show_display: "bool | None"
+        chunkify: "bool | None"
+
+        def __init__(
+            self,
+            *,
+            policy: "MiniscriptPolicy",
+            derivation: "MiniscriptDerivation",
+            coin_name: "str | None" = None,
+            show_display: "bool | None" = None,
+            chunkify: "bool | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["MiniscriptGetAddress"]:
             return isinstance(msg, cls)
 
     class Address(protobuf.MessageType):
@@ -676,12 +732,14 @@ if TYPE_CHECKING:
         serialize: "bool"
         coinjoin_request: "CoinJoinRequest | None"
         chunkify: "bool | None"
+        policies: "list[MiniscriptPolicy]"
 
         def __init__(
             self,
             *,
             outputs_count: "int",
             inputs_count: "int",
+            policies: "list[MiniscriptPolicy] | None" = None,
             coin_name: "str | None" = None,
             version: "int | None" = None,
             lock_time: "int | None" = None,
@@ -727,6 +785,7 @@ if TYPE_CHECKING:
         sequence: "int"
         script_type: "InputScriptType"
         multisig: "MultisigRedeemScriptType | None"
+        miniscript: "MiniscriptRedeemPolicyType | None"
         amount: "int"
         decred_tree: "int | None"
         witness: "AnyBytes | None"
@@ -749,6 +808,7 @@ if TYPE_CHECKING:
             sequence: "int | None" = None,
             script_type: "InputScriptType | None" = None,
             multisig: "MultisigRedeemScriptType | None" = None,
+            miniscript: "MiniscriptRedeemPolicyType | None" = None,
             decred_tree: "int | None" = None,
             witness: "AnyBytes | None" = None,
             ownership_proof: "AnyBytes | None" = None,
@@ -771,6 +831,7 @@ if TYPE_CHECKING:
         amount: "int"
         script_type: "OutputScriptType"
         multisig: "MultisigRedeemScriptType | None"
+        miniscript: "MiniscriptRedeemPolicyType | None"
         op_return_data: "AnyBytes | None"
         orig_hash: "AnyBytes | None"
         orig_index: "int | None"
@@ -784,6 +845,7 @@ if TYPE_CHECKING:
             address: "str | None" = None,
             script_type: "OutputScriptType | None" = None,
             multisig: "MultisigRedeemScriptType | None" = None,
+            miniscript: "MiniscriptRedeemPolicyType | None" = None,
             op_return_data: "AnyBytes | None" = None,
             orig_hash: "AnyBytes | None" = None,
             orig_index: "int | None" = None,
