@@ -242,12 +242,14 @@
 // gets an `Err` it can see rather than being stopped by core.
 //
 // One type per request, from the app to core. The request crosses the `UiV1`
-// vtable as is, `core/embed/api` serializes that same value, and core reads it
-// archived. Core runs the review's menu itself and replies once.
+// vtable as is, `core/embed/api` converts it into its IPC mirror
+// (`api::structs`) and serializes that, and core reads it archived. Core runs
+// the review's menu itself and replies once.
 //
-// So a new answer to a review means an `Answer` variant and its arm in core; a
-// new layout means a `traits::ui` type and its `TrezorUiEnumV1` variant, an arm in
-// core's dispatch, and the layout's function here. A `text_source` field
+// So a new answer to a review means an `Answer` variant, its mirror and its arm
+// in core; a new layout means a `traits::ui` type and its `TrezorUiEnumV1`
+// variant, their mirrors, an arm in core's dispatch, and the layout's function
+// here. A `text_source` field
 // crosses as its length, and core pulls the text from the app's source while
 // the person pages.
 //
