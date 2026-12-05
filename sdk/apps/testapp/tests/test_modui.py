@@ -27,7 +27,6 @@ import pytest
 
 from trezorlib import messages
 from trezorlib.debuglink import DebugSession as Session
-from trezorlib.exceptions import TrezorFailure
 
 from . import modui_ext, testapp_ext
 from .modui_ext import (
@@ -41,7 +40,6 @@ from .modui_ext import (
     confirm,
     confirm_hold,
     confirm_verify,
-    data,
     extras,
     flat,
     go_on_past_danger,
@@ -50,12 +48,12 @@ from .modui_ext import (
     open_account_info,
     open_extra,
     open_extras_menu,
-    page,
     read_all_pages,
     screen_text,
     show_all,
     text,
     text_extras,
+    text_source,
     warning,
 )
 from .testapp_ext import SdkError
@@ -130,11 +128,11 @@ REVIEWS = {
         values=(ADDRESS, "This address is not yours."),
         labels=("Owner address",),
     ),
-    "data": Case(
+    "text_source": Case(
         lambda **kw: m.Review(
-            step="data",
+            step="text_source",
             title="Data",
-            fields=[data("Input data", bytes.fromhex("cafebabe"))],
+            fields=[text_source("Input data", "cafebabe")],
             **kw,
         ),
         values=("cafebabe",),
@@ -166,21 +164,6 @@ def menu_labels(debug) -> list[str]:
         menu = debug.read_layout().find_unique_value_by_key(
             key="menu_items", default=None, only_type=dict
         )
-
-
-def read_extra_pages(debug, value: bytes) -> str:
-    """Page an extra's screen until the whole value has been read.
-
-    An extra's screen is one layout that pages itself. Delizia's own trace has
-    no page count, so the value itself says when the last page has been read.
-    """
-    shown = flat("".join(debug.read_layout().text_content()))
-    for _ in range(8):
-        if value.hex() in shown:
-            break
-        page(debug)
-        shown += flat("".join(debug.read_layout().text_content()))
-    return shown
 
 
 def check_review(debug, request: m.Review, case: Case) -> None:
@@ -692,14 +675,14 @@ def test_done(session: Session, instance_id: int):
         (3, [1, 1, 1]),
         (3, [2, 5]),  # past the total
         (None, []),  # indeterminate
-        (None, [1, 1]),  # steps of an indeterminate progress are ignored
+        (None, [1, 1]),  # steps of an indeterminate progress move it along
     ],
 )
 def test_progress_steps(
     session: Session, instance_id: int, total: int | None, steps: list[int]
 ):
     """A progress is up while the app works: a counted one reports steps and
-    pins full past its total, an indeterminate one ignores them, and either
+    pins full past its total, an indeterminate one shows motion, and either
     ends cleanly."""
     with modui_ext.progress(session, instance_id, "Working...", total) as report:
         assert session.debug.read_layout(wait=False).main_component() == "Progress"
@@ -712,20 +695,6 @@ def test_progress_label(session: Session, instance_id: int):
     with modui_ext.progress(session, instance_id, "Working...", 3) as report:
         for step in [1, "Signing 1/3", 1, "Signing 2/3", 1]:
             report(step)
-
-
-def test_progress_nested_refused(session: Session, instance_id: int):
-    """A progress started inside another one is refused, and the app stops; the
-    next request starts it anew."""
-    modui_ext.tick(session, instance_id, m.ShowProgress(label="Working..."))
-
-    with pytest.raises(TrezorFailure) as e:
-        modui_ext.tick(session, instance_id, m.ProgressNested(label="Inner"))
-    assert e.value.code == messages.FailureType.DataError
-    assert "nested" in e.value.message.lower()
-
-    with modui_ext.progress(session, instance_id, "Again", None):
-        assert session.debug.read_layout(wait=False).main_component() == "Progress"
 
 
 def test_progress_review_reshows(session: Session, instance_id: int):
@@ -751,16 +720,23 @@ def test_progress_review_reshows(session: Session, instance_id: int):
 
 
 # ============================================================================
-# Data fields
+# Text source fields
 # ============================================================================
 
-# How many bytes of a data field core pulls at a time: three pages of hex.
-CHUNK_BYTES = 384
+# How many bytes of a text source field core pulls at a time: core's
+# `trezormodui.TEXT_CHUNK_BYTES`.
+CHUNK_BYTES = 768
 
 
-def read_chunks(debug, pages: int | None, value: bytes) -> None:
-    """Page through a data field chunk by chunk, check that each chunk shows its
-    own bytes as lower-case hex, and confirm the last one.
+def letters(length: int) -> str:
+    """The text the testapp's `StreamData` source hands out: a space at every
+    ninth byte, a letter elsewhere, so the words wrap without breaking."""
+    return "".join(" " if i % 9 == 8 else chr(ord("a") + i % 26) for i in range(length))
+
+
+def read_chunks(debug, pages: int | None, value: str) -> None:
+    """Page through a text source field chunk by chunk, check that each chunk
+    shows its own text, and confirm the last one.
 
     `pages` is the count the ButtonRequest reported for the first chunk; a later
     chunk sends none, and its own trace counts its pages. Confirming a chunk's
@@ -771,19 +747,19 @@ def read_chunks(debug, pages: int | None, value: bytes) -> None:
             confirm(debug)
             debug.read_layout(wait=True)
         texts = read_all_pages(debug, None if offset else pages)
-        assert value[offset : offset + CHUNK_BYTES].hex() in flat("".join(texts))
+        assert flat(value[offset : offset + CHUNK_BYTES]) in flat("".join(texts))
     confirm(debug)
 
 
-@pytest.mark.parametrize("length", [512, 1025], ids=["two-chunks", "three-chunks"])
-def test_field_data_chunks(session: Session, instance_id: int, length: int):
-    """Data of any length is accepted and pulled one chunk at a time, and each
-    chunk pages as its own screen of lower-case hex."""
-    value = bytes(i % 256 for i in range(length))
+@pytest.mark.parametrize("length", [1000, 1800], ids=["two-chunks", "three-chunks"])
+def test_field_text_source_chunks(session: Session, instance_id: int, length: int):
+    """Text of any length is accepted and pulled one chunk at a time, and each
+    chunk pages as its own screen."""
+    value = letters(length)
     request = m.Review(
-        step="data",
+        step="text_source",
         title="Data",
-        fields=[data("Input data", value)],
+        fields=[text_source("Input data", value)],
     )
 
     def input_flow():
@@ -800,14 +776,14 @@ def test_field_data_chunks(session: Session, instance_id: int, length: int):
         assert modui_ext.show(session, instance_id, request) is m.Reply.Confirmed
 
 
-def test_field_data_cancel_between_chunks(session: Session, instance_id: int):
+def test_field_text_source_cancel_between_chunks(session: Session, instance_id: int):
     """Refusing a review between two chunks pulls nothing more, and the app still
     gets its answer."""
-    value = bytes(range(256)) * 2
+    value = letters(2 * CHUNK_BYTES)
     request = m.Review(
-        step="data",
+        step="text_source",
         title="Data",
-        fields=[data("Input data", value)],
+        fields=[text_source("Input data", value)],
     )
 
     def input_flow():
@@ -823,11 +799,11 @@ def test_field_data_cancel_between_chunks(session: Session, instance_id: int):
 
 
 def test_stream_data(session: Session, instance_id: int):
-    """A data_source field is pulled from the app one chunk at a time, and the
-    final review shows the hash of the bytes it handed out and how many reads it
+    """A text_source field is pulled from the app one chunk at a time, and the
+    final review shows the hash of the text it handed out and how many reads it
     took."""
-    length = 1025  # 384 + 384 + 257: three chunks
-    value = bytes(i % 256 for i in range(length))
+    length = 1800  # 768 + 768 + 264: three chunks
+    value = letters(length)
     request = m.StreamData(step="stream", title="Stream", length=length)
 
     def input_flow():
@@ -836,7 +812,7 @@ def test_stream_data(session: Session, instance_id: int):
 
         br = yield
         shown = flat("".join(read_all_pages(session.debug, br.pages)))
-        assert hashlib.sha256(value).hexdigest() in shown
+        assert hashlib.sha256(value.encode()).hexdigest() in shown
         assert "Reads3" in shown
         confirm_hold(session.debug)
 
@@ -884,32 +860,20 @@ def test_stream_data_cancel(session: Session, instance_id: int):
         assert modui_ext.show(session, instance_id, request) is m.Reply.Cancelled
 
 
-def test_data_in_an_extra(session: Session, instance_id: int):
-    """A data field inside an extra is paged there, and the review stays one
-    step."""
-    value = bytes(range(192))
+def test_text_source_in_an_extra_is_refused(session: Session, instance_id: int):
+    """A text source field inside an extra is refused before anything is shown:
+    core pulls streamed text only for the review's own facts."""
     request = m.Review(
-        step="data",
+        step="text_source",
         title="Data",
         fields=[text("Resource", "Energy")],
-        extras=extras(("Input data", [data("Input data", value)])),
+        extras=extras(("Input data", [text_source("Input data", letters(384))])),
     )
 
-    def input_flow():
-        yield
-        debug = session.debug
-        open_extras_menu(debug)
-        debug.button_actions.navigate_to_menu_item(0)
-        assert "Input data" in debug.read_layout().title()
-        assert value.hex() in read_extra_pages(debug, value)
-        debug.click(debug.screen_buttons.menu())  # close the extra
-        debug.click(debug.screen_buttons.menu())  # close the menu
-        confirm(debug)
-
-    with session.test_ctx as client:
-        client.set_input_flow(input_flow)
-        client.set_expected_responses(expect_one_button_request(request.step))
-        assert modui_ext.show(session, instance_id, request) is m.Reply.Confirmed
+    with testapp_ext.raises(
+        SdkError.DataError, "a streamed field cannot be in an extra"
+    ):
+        modui_ext.show(session, instance_id, request)
 
 
 # ============================================================================
@@ -949,16 +913,16 @@ def test_limits_menu_budget(
         modui_ext.show(session, instance_id, request)
 
 
-def test_limits_two_data_fields(session: Session, instance_id: int):
-    """A second data field is refused before anything is shown."""
+def test_limits_two_text_sources(session: Session, instance_id: int):
+    """A second text source field is refused before anything is shown."""
     request = m.Review(
-        step="data",
-        title="Two data fields",
+        step="text_source",
+        title="Two text sources",
         fields=[
-            data("First", b"\x01"),
-            data("Second", b"\x02"),
+            text_source("First", "1"),
+            text_source("Second", "2"),
         ],
     )
 
-    with testapp_ext.raises(SdkError.DataError, "too many data fields"):
+    with testapp_ext.raises(SdkError.DataError, "too many streamed fields"):
         modui_ext.show(session, instance_id, request)

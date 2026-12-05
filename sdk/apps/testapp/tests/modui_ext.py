@@ -42,11 +42,11 @@ from testapp_host import (  # noqa: E402
     TestApp,
     address,
     amount,
-    data,
     extras,
     note,
     showcases,
     text,
+    text_source,
     warning,
 )
 from testapp_host import messages as m  # noqa: E402
@@ -64,12 +64,12 @@ __all__ = [
     "TestApp",
     "address",
     "amount",
-    "data",
     "extras",
     "m",
     "note",
     "showcases",
     "text",
+    "text_source",
     "warning",
 ]
 
