@@ -311,3 +311,105 @@ impl UiV1 for TrezorUiV1Impl {
     }
 }
 
+#[cfg(test)]
+mod tests_wire_fixtures;
+
+#[cfg(test)]
+mod tests {
+    use trezor_app_sdk::modui::{Extra, Field, TextSource};
+    use trezor_app_sdk::traits::ui::{DoneRequest as AbiDone, ReviewRequest as AbiReview};
+
+    use super::*;
+    use crate::structs::{ArchivedTrezorUiEnum, ArchivedWireField};
+
+    /// A source that is never read: only its length crosses.
+    pub(super) struct Unread;
+
+    impl TextSource for Unread {
+        fn read(&self, _offset: u32, _buf: &mut [u8]) -> trezor_app_sdk::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn review<'a>(
+        fields: &'a [AbiField<'a>],
+        extras: &'a [trezor_app_sdk::traits::ui::WireExtra<'a>],
+    ) -> TrezorUiEnumV1<'a> {
+        TrezorUiEnumV1::Review(AbiReview {
+            step: "send".into(),
+            title: "Send".into(),
+            fields: fields.into(),
+            extras: extras.into(),
+            answer: AbiAnswer::Strong,
+        })
+    }
+
+    #[test]
+    fn a_review_crosses_as_core_reads_it() {
+        let source = Unread;
+        let fields = [
+            Field::text("Resource", "Energy"),
+            Field::text_source("Message", 1025, &source),
+        ];
+        let more = [Field::amount("Fee", "0.1", "TRX")];
+        let extras = [Extra::new("Fee details", &more)];
+        let bytes = serialize(&review(&fields, &extras)).ok().unwrap();
+
+        let archived = rkyv::access::<ArchivedTrezorUiEnum, Failure>(&bytes).unwrap();
+        let ArchivedTrezorUiEnum::Review(review) = archived else {
+            panic!("not a review");
+        };
+        assert_eq!(review.title.as_ref(), "Send");
+        assert!(matches!(
+            review.answer,
+            crate::structs::ArchivedAnswer::Strong
+        ));
+        let [text, streamed] = review.fields.as_ref() else {
+            panic!("not two fields");
+        };
+        assert!(
+            matches!(text, ArchivedWireField::Text { label, value } if label.as_ref() == "Resource" && value.as_ref() == "Energy")
+        );
+        assert!(
+            matches!(streamed, ArchivedWireField::TextSource { label, len } if label.as_ref() == "Message" && *len == 1025)
+        );
+        let [extra] = review.extras.as_ref() else {
+            panic!("not one extra");
+        };
+        assert_eq!(extra.label.as_ref(), "Fee details");
+        assert!(matches!(
+            extra.fields.as_ref(),
+            [ArchivedWireField::Amount { ticker, .. }] if ticker.as_ref() == "TRX"
+        ));
+    }
+
+    #[test]
+    fn the_request_does_not_grow_with_the_text() {
+        fn size(len: u32) -> usize {
+            let source = Unread;
+            let fields = [Field::text_source("a", len, &source)];
+            serialize(&review(&fields, &[])).ok().unwrap().len()
+        }
+
+        assert_eq!(size(4), size(1024));
+        assert!(size(1024) < 128);
+    }
+
+    #[test]
+    fn a_done_crosses_as_core_reads_it() {
+        let done = TrezorUiEnumV1::Done(AbiDone {
+            step: "done".into(),
+            text: "Signed".into(),
+        });
+        let bytes = serialize(&done).ok().unwrap();
+        let archived = rkyv::access::<ArchivedTrezorUiEnum, Failure>(&bytes).unwrap();
+        assert!(
+            matches!(archived, ArchivedTrezorUiEnum::Done(done) if done.text.as_ref() == "Signed")
+        );
+    }
+
+    #[test]
+    fn a_reserved_request_does_not_cross() {
+        assert!(serialize(&TrezorUiEnumV1::Reserved([0; 16])).is_err());
+    }
+}

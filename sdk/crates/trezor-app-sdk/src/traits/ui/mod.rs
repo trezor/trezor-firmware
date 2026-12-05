@@ -10,8 +10,6 @@
 
 #[cfg(test)]
 mod tests_abi;
-#[cfg(test)]
-mod tests_wire_fixtures;
 mod types;
 
 pub use types::*;

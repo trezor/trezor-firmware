@@ -268,7 +268,6 @@ pub(crate) fn check_fields(fields: &[WireField<'_>]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::structs::Slice;
 
     /// The text a source hands out, range by range.
     struct Text(&'static str);
@@ -294,28 +293,5 @@ mod tests {
         assert!(source.read(1, &mut buf));
         assert_eq!(&buf, b"ell");
         assert!(!source.read(4, &mut buf));
-    }
-
-    #[test]
-    fn the_request_does_not_grow_with_the_text() {
-        use crate::traits::ui::{Answer, ReviewRequest, TrezorUiEnumV1};
-
-        fn size(len: u32) -> usize {
-            let source = Text("");
-            let fields = [Field::text_source("a", len, &source)];
-            let request = TrezorUiEnumV1::Review(ReviewRequest {
-                step: "s".into(),
-                title: "t".into(),
-                fields: Slice::new(&fields),
-                extras: Slice::new(&[]),
-                answer: Answer::Confirm,
-            });
-            rkyv::to_bytes::<rkyv::rancor::Error>(&request)
-                .unwrap()
-                .len()
-        }
-
-        assert_eq!(size(4), size(1024));
-        assert!(size(1024) < 128);
     }
 }

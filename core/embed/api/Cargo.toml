@@ -24,6 +24,10 @@ sec.workspace = true
 sys = { workspace = true, features = ["alloc"] }
 io.workspace = true
 
+[dev-dependencies]
+# builds requests the way an app does, with `modui`
+trezor-app-sdk = { workspace = true, features = ["test"] }
+
 [features]
 
 emulator = ["io/emulator"]

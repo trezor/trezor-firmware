@@ -24,65 +24,58 @@ if utils.USE_APP_LOADING:
     )
 
 # An app's requests and core's answers as they cross IPC: rkyv archives of the
-# SDK's own types (`TrezorUiEnumV1`, `ProgressV1`, `TrezorUiResultV1`,
-# `UiChunkRequest`), exactly the bytes the firmware's half on the app's task
-# writes and core reads. Each constant is printed, under the same name, by
-# `print_decoder_fixtures` in the SDK's `src/traits/ui/tests_wire_fixtures.rs`,
-# which also shows the values that went in. Never edit them by hand; when a wire
-# type changes, print them anew from `sdk/crates/trezor-app-sdk` and paste:
-#   cargo test --features test --lib traits::ui::tests_wire_fixtures \
-#     -- --ignored --nocapture
+# firmware's IPC types (`TrezorUiEnum`, `Progress`, `TrezorUiResult`,
+# `UiChunkRequest` in `core/embed/api/src/structs.rs`), exactly the bytes the
+# firmware's half on the app's task writes and core reads. Each constant is
+# printed, under the same name, by `print_decoder_fixtures` in
+# `core/embed/api/src/ui/tests_wire_fixtures.rs`, which also shows the values
+# that went in. Never edit them by hand; when a wire type changes, print them
+# anew from `core/embed` and paste:
+#   SCM_REVISION=x cargo test -p api --features test -- --ignored --nocapture \
+#     tests_wire_fixtures
 
 # A review with one fact of each kind, a "Fee details" extra and a strong answer.
 REVIEW = bytes.fromhex(
     "73656e6453656e645265736f75726365456e65726779416d6f756e74312e3554"
     "5258546f5452374e48716a654d657373616765436865636b206974556e6b6e6f"
     "776e000000000000c0ffffff08000000c0ffffff060000000000000000000000"
-    "000000000000000001000000aaffffff06000000a8ffffff03000000a3ffffff"
-    "0300000000000000000000000200000092ffffff020000008cffffff08000000"
-    "000000000000000000000000000000000300000078ffffff0700000001040000"
-    "0000000000000000000000000000000000000000040000005bffffff08000000"
-    "000000000000000000000000000000000000000000000000050000003fffffff"
-    "0700000000000000000000000000000000000000000000000000000046656520"
-    "64657461696c73466565302e3100000000000000f3ffffff03000000eeffffff"
-    "0300000000000000000000000000000000000000c8ffffff0b000000d4ffffff"
-    "010000000000000098feffff0400000094feffff04000000ccfeffff06000000"
-    "d4ffffff01000000010000000000000000000000000000000000000000000000"
-    "0000000000000000"
+    "01000000b2ffffff06000000b0ffffff03000000abffffff0300000002000000"
+    "a2ffffff020000009cffffff0800000000000000000000000300000090ffffff"
+    "0700000001040000000000000000000000000000040000007bffffff08000000"
+    "000000000000000000000000000000000500000067ffffff0700000000000000"
+    "0000000000000000000000004665652064657461696c73466565302e31000000"
+    "00000000f3ffffff03000000eeffffff030000000000000000000000d0ffffff"
+    "0b000000dcffffff0100000000000000d0feffff04000000ccfeffff04000000"
+    "04ffffff06000000d4ffffff010000000100000000000000"
 )
 
-# A review whose one fact is of the kind reserved for later.
-REVIEW_RESERVED_FIELD = bytes.fromhex(
-    "73656e6453656e64ff0000000000000000000000000000000000000000000000"
+# A review whose one fact is of a kind core does not know.
+REVIEW_UNKNOWN_FIELD = bytes.fromhex(
+    "73656e6453656e64436865636b206974ff000000f4ffffff0800000000000000"
     "00000000000000000000000000000000d0ffffff04000000ccffffff04000000"
-    "c8ffffff01000000e4ffffff0000000000000000000000000000000000000000"
-    "00000000000000000000000000000000"
+    "d0ffffff01000000e4ffffff000000000000000000000000"
 )
 
 # An address with its account and path, and a public key without them.
 VERIFY_ADDRESS = bytes.fromhex(
     "616464726573735452374e48716a654163636f756e7420316d2f3434682f3139"
     "35682f306800000001000000d4ffffff07000000d3ffffff0800000001000000"
-    "cfffffff0900000001000000ccffffff0d000000000000000000000000000000"
-    "000000000000000000000000"
+    "cfffffff0900000001000000ccffffff0d000000"
 )
 VERIFY_PUBKEY = bytes.fromhex(
     "7075626b65797870756236616263000002000000ecffffff06000000eaffffff"
-    "0800000000000000000000000000000000000000000000000000000000000000"
-    "0000000000000000000000000000000000000000"
+    "08000000000000000000000000000000000000000000000000000000"
 )
 
 DONE = bytes.fromhex(
     "646f6e655369676e6564000003000000f0ffffff04000000ecffffff06000000"
-    "0000000000000000000000000000000000000000000000000000000000000000"
-    "00000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000"
 )
 
-# A request of the kind reserved for later.
-RESERVED_REQUEST = bytes.fromhex(
-    "ff00000000000000000000000000000000000000000000000000000000000000"
-    "0000000000000000000000000000000000000000000000000000000000000000"
-    "00000000"
+# A request of a kind core does not know.
+UNKNOWN_REQUEST = bytes.fromhex(
+    "646f6e655369676e65640000ff000000f0ffffff04000000ecffffff06000000"
+    "000000000000000000000000000000000000000000000000"
 )
 
 # "Signing", 3 of 8.
@@ -139,8 +132,8 @@ class TestRequests(unittest.TestCase):
             deserialize_ui_message(data=DONE), (REQUEST_DONE, "done", "Signed")
         )
 
-    def test_a_kind_reserved_for_later_is_refused(self):
-        for data in (RESERVED_REQUEST, REVIEW_RESERVED_FIELD):
+    def test_an_unknown_kind_is_refused(self):
+        for data in (UNKNOWN_REQUEST, REVIEW_UNKNOWN_FIELD):
             with self.assertRaises(ValueError):
                 deserialize_ui_message(data=data)
 
@@ -153,7 +146,7 @@ class TestRequests(unittest.TestCase):
         # and a length (6), and the list of extras as an offset and a length
         # (1) followed by the answer (1, strong). Patch the fields' length past
         # the buffer, and the answer to a number that names none.
-        fields = b"\xcc\xfe\xff\xff\x06\x00\x00\x00"
+        fields = b"\x04\xff\xff\xff\x06\x00\x00\x00"
         answer = b"\xd4\xff\xff\xff\x01\x00\x00\x00\x01"
         too_many = REVIEW.replace(fields, fields[:4] + b"\xff\x00\x00\x00")
         unknown_answer = REVIEW.replace(answer, answer[:8] + b"\x09")
