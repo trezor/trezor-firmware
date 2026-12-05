@@ -21,10 +21,10 @@ from .client import (
     address,
     amount,
     connect,
-    data,
     extras,
     note,
     text,
+    text_source,
     warning,
 )
 from .showcases import SHOWCASES
@@ -38,6 +38,7 @@ KINDS = {kind.name.lower(): kind for kind in m.FieldKind}
 LABELLED = {
     m.FieldKind.Text: text,
     m.FieldKind.Address: address,
+    m.FieldKind.TextSource: text_source,
 }
 
 
@@ -57,11 +58,6 @@ def parsed_field(spec: str) -> m.Field:
     label, sep, value = rest.partition("=")
     if not sep:
         raise argparse.ArgumentTypeError(f"expected KIND:LABEL=VALUE, got {spec!r}")
-    if kind is m.FieldKind.Data:
-        try:
-            return data(label, bytes.fromhex(value))
-        except ValueError:
-            raise argparse.ArgumentTypeError(f"expected hex bytes, got {value!r}")
     if kind is m.FieldKind.Amount:
         number, _, ticker = value.rpartition(" ")
         if not number:
@@ -222,7 +218,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = endpoint("done", "modui::done")
     p.add_argument("--text", default="Transaction signed")
 
-    p = endpoint("stream-data", "a review of one Field::data_source field", "Stream")
+    p = endpoint("stream-data", "a review of one Field::text_source field", "Stream")
     p.add_argument("--length", type=int, default=1025)
     p.add_argument(
         "--fail-at",

@@ -24,11 +24,10 @@ pub(crate) mod proto;
 
 use proto::messages::MessageType;
 use proto::testapp::{
-    Base58CheckDecode, Base58CheckEncode, Base58Decode, Base58Encode, CheckAddressMac, Crash,
-    Done, EcdsaRecoverPubkey, EcdsaSignDigest, EcdsaUncompressPubkey, EcdsaVerify,
-    EcdsaVerifyDigest, Ed25519Sign, Ed25519Verify, Failure, GetAddressMac, GetPublicNode, Hash,
-    Hmac, Review, ShowProgress, StreamData, Summary, VerifyAddress, VerifyPubkey,
-    failure::FailureType,
+    Base58CheckDecode, Base58CheckEncode, Base58Decode, Base58Encode, CheckAddressMac, Crash, Done,
+    EcdsaRecoverPubkey, EcdsaSignDigest, EcdsaUncompressPubkey, EcdsaVerify, EcdsaVerifyDigest,
+    Ed25519Sign, Ed25519Verify, Failure, GetAddressMac, GetPublicNode, Hash, Hmac, Review,
+    ShowProgress, StreamData, Summary, VerifyAddress, VerifyPubkey, failure::FailureType,
 };
 
 /// Wire codec for [`wire_handler!`] — encodes/decodes messages via [`prost`].

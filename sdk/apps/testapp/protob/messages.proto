@@ -46,7 +46,6 @@ enum MessageType {
     MessageType_ProgressStep = 38;
     MessageType_ProgressLabel = 39;
     MessageType_ProgressReview = 40;
-    MessageType_ProgressNested = 41;
-    MessageType_ProgressEnd = 42;
-    MessageType_UiResult = 43;
+    MessageType_ProgressEnd = 41;
+    MessageType_UiResult = 42;
 }

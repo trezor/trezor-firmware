@@ -6,7 +6,7 @@ use core::fmt::Write as _;
 use core::str;
 
 use trezor_app_sdk::crypto::{self as sdk, HasherExt, HashingAlgorithm};
-use trezor_app_sdk::modui::{self, DataSource, Details, Extra, Field};
+use trezor_app_sdk::modui::{self, Details, Extra, Field, TextSource};
 use trezor_app_sdk::traits::crypto::BoxedHasher;
 use trezor_app_sdk::{Error, Result, WireDecode, WireEncode, wire_call};
 
@@ -20,8 +20,14 @@ use crate::proto::testapp::{self as wire, ui_result::Reply};
 // ============================================================================
 
 pub fn review(m: wire::Review) -> Result<wire::UiResult> {
-    let fields = fields(&m.fields)?;
-    let extras = Extras::new(&m.extras)?;
+    let own_texts = texts(&m.fields)?;
+    let fields = fields(&m.fields, &own_texts)?;
+    let extra_texts = m
+        .extras
+        .iter()
+        .map(|extra| texts(&extra.fields))
+        .collect::<Result<Vec<_>>>()?;
+    let extras = Extras::new(&m.extras, &extra_texts)?;
     let offered = extras.as_slice();
     let review = modui::review(&m.step, &m.title, &fields).extras(&offered);
     match m.answer() {
@@ -37,8 +43,20 @@ pub fn review(m: wire::Review) -> Result<wire::UiResult> {
 }
 
 pub fn summary(m: wire::Summary) -> Result<wire::UiResult> {
-    let account = m.account.as_ref().map(extra_fields).transpose()?;
-    let fee_info = m.fee_info.as_ref().map(extra_fields).transpose()?;
+    let account_texts = m.account.as_ref().map(|e| texts(&e.fields)).transpose()?;
+    let fee_info_texts = m.fee_info.as_ref().map(|e| texts(&e.fields)).transpose()?;
+    let account = m
+        .account
+        .as_ref()
+        .zip(account_texts.as_deref())
+        .map(|(e, t)| fields(&e.fields, t))
+        .transpose()?;
+    let fee_info = m
+        .fee_info
+        .as_ref()
+        .zip(fee_info_texts.as_deref())
+        .map(|(e, t)| fields(&e.fields, t))
+        .transpose()?;
     let mut summary = modui::summary(&m.step, &m.title);
     if let Some(amount) = &m.amount {
         summary = summary.amount(&amount.label, &amount.value, &amount.ticker);
@@ -78,7 +96,7 @@ pub fn done(m: wire::Done) -> Result<wire::UiResult> {
     answer(Reply::Confirmed)
 }
 
-/// Shows bytes the app generates as core asks for them, hashed on the way out,
+/// Shows text the app generates as core asks for it, hashed on the way out,
 /// then a final review of the hash and of how many reads it took.
 ///
 /// `fail_at` makes the k-th read (1-based) fail, so that the host sees the
@@ -94,7 +112,7 @@ pub fn stream_data(m: wire::StreamData) -> Result<wire::UiResult> {
 
 /// Shows the stream, then reports what the app read out of it.
 fn show_stream(m: &wire::StreamData, source: StreamSource) -> Result<()> {
-    let facts = [Field::data_source("Input data", m.length, &source)];
+    let facts = [Field::text_source("Input data", m.length, &source)];
     modui::review(&m.step, &m.title, &facts).confirm()?;
 
     let mut reads = String::new();
@@ -108,16 +126,18 @@ fn show_stream(m: &wire::StreamData, source: StreamSource) -> Result<()> {
     modui::review("summary", "Signed", &facts).confirm_strong()
 }
 
-/// Bytes the app generates while core pulls them, hashed on the way out.
+/// Text the app generates while core pulls it, hashed on the way out.
 ///
-/// The bytes are the offset itself, so a host can predict every one of them.
+/// The byte at offset `i` is a space when `i % 9 == 8` and the letter
+/// `b'a' + i % 26` otherwise, so a host can predict every one of them and the
+/// words are short enough to wrap without breaking.
 struct StreamSource {
     reads: Cell<u32>,
     fail_at: Option<u32>,
     hasher: RefCell<BoxedHasher>,
 }
 
-impl DataSource for StreamSource {
+impl TextSource for StreamSource {
     fn read(&self, offset: u32, buf: &mut [u8]) -> Result<()> {
         let read = self.reads.get() + 1;
         self.reads.set(read);
@@ -125,7 +145,12 @@ impl DataSource for StreamSource {
             return Err(Error::ValueError("the stream failed"));
         }
         for (i, byte) in buf.iter_mut().enumerate() {
-            *byte = (offset as usize + i) as u8;
+            let at = offset as usize + i;
+            *byte = if at % 9 == 8 {
+                b' '
+            } else {
+                b'a' + (at % 26) as u8
+            };
         }
         self.hasher.borrow_mut().update(buf);
         Ok(())
@@ -133,69 +158,89 @@ impl DataSource for StreamSource {
 }
 
 /// Runs a progress for as long as the host keeps it going: each tick asks the
-/// host what next, and the progress ends when the host says so — or when the
-/// exchange fails, since leaving the closure drops the progress either way.
+/// host what next, and the progress ends when the host says so. Every change
+/// sends the whole bar again; a review in between covers it, and the next
+/// [`modui::progress`] call brings it back.
 pub fn show_progress(m: wire::ShowProgress) -> Result<wire::UiResult> {
-    modui::progress(&m.label, m.total, |progress| -> Result<()> {
-        loop {
-            let tick = ProstCodec::encode(&wire::ProgressTick {});
-            let (id, data) = wire_call(&tick, MessageType::ProgressTick as u16)?;
-            match (id as i32).try_into() {
-                Ok(MessageType::ProgressStep) => {
-                    let step: wire::ProgressStep = ProstCodec::decode(&data)?;
-                    progress.step(step.units());
-                }
-                Ok(MessageType::ProgressLabel) => {
-                    let label: wire::ProgressLabel = ProstCodec::decode(&data)?;
-                    progress.label(&label.label);
-                }
-                Ok(MessageType::ProgressReview) => {
-                    let review: wire::ProgressReview = ProstCodec::decode(&data)?;
-                    modui::review(&review.step, &review.title, &[]).confirm()?;
-                }
-                Ok(MessageType::ProgressNested) => {
-                    let nested: wire::ProgressNested = ProstCodec::decode(&data)?;
-                    // Core refuses a progress started inside another one and
-                    // stops the app, so this returns `Error::Stopped`.
-                    modui::progress(&nested.label, None, |_| ())?;
-                }
-                Ok(MessageType::ProgressEnd) => {
-                    let _: wire::ProgressEnd = ProstCodec::decode(&data)?;
-                    return Ok(());
-                }
-                _ => return Err(Error::InvalidMessage),
+    let mut label = m.label;
+    let total = m.total.unwrap_or(0);
+    let mut done = 0u32;
+    modui::progress(&label, done, total)?;
+    loop {
+        let tick = ProstCodec::encode(&wire::ProgressTick {});
+        let (id, data) = wire_call(MessageType::ProgressTick as u16, &tick)?;
+        let data = data.as_ref();
+        match (id as i32).try_into() {
+            Ok(MessageType::ProgressStep) => {
+                let step: wire::ProgressStep = ProstCodec::decode(data)?;
+                done = done.saturating_add(step.units());
             }
+            Ok(MessageType::ProgressLabel) => {
+                let next: wire::ProgressLabel = ProstCodec::decode(data)?;
+                label = next.label;
+            }
+            Ok(MessageType::ProgressReview) => {
+                let review: wire::ProgressReview = ProstCodec::decode(data)?;
+                modui::review(&review.step, &review.title, &[]).confirm()?;
+            }
+            Ok(MessageType::ProgressEnd) => {
+                let _: wire::ProgressEnd = ProstCodec::decode(data)?;
+                // A progress asks nothing; it answers only that it ran.
+                return answer(Reply::Confirmed);
+            }
+            _ => return Err(Error::InvalidMessage),
         }
-    })??;
-    // A progress asks nothing; it answers only that it ran.
-    answer(Reply::Confirmed)
+        modui::progress(&label, done, total)?;
+    }
 }
 
 // ============================================================================
 // Conversions
 // ============================================================================
 
-/// One wire fact as a [`Field`]. A text kind must carry UTF-8, and every kind
-/// but a note and a warning must carry a label; anything else is refused before
-/// the layout is called.
-fn field(f: &wire::Field) -> Result<Field<'_>> {
-    let text = || str::from_utf8(&f.value).map_err(|_| Error::InvalidArgument);
+/// A fact's text, which a `TextSource` field hands out as core pulls it.
+struct Text<'a>(&'a str);
+
+impl TextSource for Text<'_> {
+    fn read(&self, offset: u32, buf: &mut [u8]) -> Result<()> {
+        let start = offset as usize;
+        let bytes = self.0.as_bytes().get(start..start + buf.len());
+        buf.copy_from_slice(bytes.ok_or(Error::InvalidArgument)?);
+        Ok(())
+    }
+}
+
+/// The text of every fact, kept alive while the facts borrow it. Every kind
+/// must carry UTF-8; anything else is refused before the layout is called.
+fn texts(items: &[wire::Field]) -> Result<Vec<Text<'_>>> {
+    items
+        .iter()
+        .map(|f| {
+            Ok(Text(
+                str::from_utf8(&f.value).map_err(|_| Error::InvalidArgument)?,
+            ))
+        })
+        .collect()
+}
+
+/// One wire fact as a [`Field`]. Every kind but a note and a warning must carry
+/// a label.
+fn field<'a>(f: &'a wire::Field, text: &'a Text<'a>) -> Result<Field<'a>> {
     Ok(match f.kind() {
-        wire::FieldKind::Text => Field::text(label(f)?, text()?),
-        wire::FieldKind::Amount => Field::amount(label(f)?, text()?, f.ticker()),
-        wire::FieldKind::Address => Field::address(label(f)?, text()?),
-        wire::FieldKind::Data => Field::data(label(f)?, &f.value),
-        wire::FieldKind::Note => Field::note(text()?),
-        wire::FieldKind::Warning => Field::warning(text()?),
+        wire::FieldKind::Text => Field::text(label(f)?, text.0),
+        wire::FieldKind::Amount => Field::amount(label(f)?, text.0, f.ticker()),
+        wire::FieldKind::Address => Field::address(label(f)?, text.0),
+        wire::FieldKind::TextSource => {
+            let len = u32::try_from(text.0.len()).map_err(|_| Error::InvalidArgument)?;
+            Field::text_source(label(f)?, len, text)
+        }
+        wire::FieldKind::Note => Field::note(text.0),
+        wire::FieldKind::Warning => Field::warning(text.0),
     })
 }
 
-fn fields(items: &[wire::Field]) -> Result<Vec<Field<'_>>> {
-    items.iter().map(field).collect()
-}
-
-fn extra_fields(extra: &wire::Extra) -> Result<Vec<Field<'_>>> {
-    fields(&extra.fields)
+fn fields<'a>(items: &'a [wire::Field], texts: &'a [Text<'a>]) -> Result<Vec<Field<'a>>> {
+    items.iter().zip(texts).map(|(f, t)| field(f, t)).collect()
 }
 
 fn label(f: &wire::Field) -> Result<&str> {
@@ -209,12 +254,13 @@ struct Extras<'a> {
 }
 
 impl<'a> Extras<'a> {
-    fn new(items: &'a [wire::Extra]) -> Result<Self> {
+    fn new(items: &'a [wire::Extra], texts: &'a [Vec<Text<'a>>]) -> Result<Self> {
         Ok(Self {
             labels: items.iter().map(|item| item.label.as_str()).collect(),
             fields: items
                 .iter()
-                .map(|item| fields(&item.fields))
+                .zip(texts)
+                .map(|(item, texts)| fields(&item.fields, texts))
                 .collect::<Result<_>>()?,
         })
     }

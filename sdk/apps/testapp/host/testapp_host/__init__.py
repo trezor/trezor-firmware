@@ -28,11 +28,11 @@ from .client import (  # noqa: E402
     address,
     amount,
     connect,
-    data,
     extras,
     field,
     note,
     text,
+    text_source,
     warning,
 )
 
@@ -47,12 +47,12 @@ __all__ = [
     "address",
     "amount",
     "connect",
-    "data",
     "extras",
     "field",
     "messages",
     "note",
     "showcases",
     "text",
+    "text_source",
     "warning",
 ]

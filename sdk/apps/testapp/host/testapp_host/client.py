@@ -90,9 +90,9 @@ def address(label: str, value: str) -> m.Field:
     return field(m.FieldKind.Address, value, label)
 
 
-def data(label: str, value: bytes) -> m.Field:
-    """Raw bytes, shown as hex and paged."""
-    return field(m.FieldKind.Data, value, label)
+def text_source(label: str, value: str) -> m.Field:
+    """Text the app hands out as core pulls it, paged."""
+    return field(m.FieldKind.TextSource, value, label)
 
 
 def note(value: str) -> m.Field:

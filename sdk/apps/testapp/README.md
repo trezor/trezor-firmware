@@ -72,9 +72,9 @@ The app calls one endpoint and answers with how it ended (`UiResult`): a yes is
 `Confirmed` and a refusal `Cancelled` (for a verification, a mismatch is a
 refusal too). Details answer `ShowDetails` when the person picks "Show all".
 `Done` and a progress ask nothing, so their answer says nothing about a
-decision. A request the SDK refuses, such as two `data` fields in one list,
-more extras than the menu has room for, an extra beside a danger, or a streamed
-`data` field inside an extra, comes back as a `Failure`; so does a source whose
+decision. A request the SDK refuses, such as two `text_source` fields in one
+list, more extras than the menu has room for, an extra beside a danger, or a
+`text_source` field inside an extra, comes back as a `Failure`; so does a source whose
 read fails, with that source's own error. The host plays the app's part here,
 so it picks every parameter, the step name included (`--step`, defaulting to
 the endpoint's name).
@@ -86,15 +86,15 @@ the endpoint's name).
 | `VerifyAddress` | `modui::verify_address(step, address, account, path)` |
 | `VerifyPubkey` | `modui::verify_pubkey(step, pubkey, account, path)` |
 | `Done` | `modui::done(step, text)` |
-| `StreamData` | a review of one `Field::data_source` field, then a final review of its hash |
-| `ShowProgress` | `modui::progress(label, total, work)`, paced by the host |
+| `StreamData` | a review of one `Field::text_source` field, then a final review of its hash |
+| `ShowProgress` | `modui::progress(label, done, total)`, paced by the host |
 
 A progress stays on the device while the app works: the app asks the host for
 each step (`ProgressTick`), and the host answers with `ProgressStep`, a new
-label (`ProgressLabel`), a review in the middle of the work (`ProgressReview`),
-a second progress inside the first (`ProgressNested`, which core refuses by
-stopping the app), or the end (`ProgressEnd`). A `StreamData` request has the
-app generate `length` bytes, hash them as it hands them out, and show the hash
+label (`ProgressLabel`), a review in the middle of the work (`ProgressReview`,
+after which the app shows the bar again), or the end (`ProgressEnd`). A
+`StreamData` request has the app generate `length` bytes of text, hash them as
+it hands them out, and show the hash
 and the number of reads in a final review; `fail_at` makes that read fail, and
 the host then sees the app's own error rather than a cancel.
 
@@ -123,7 +123,7 @@ so each endpoint can be seen with realistic facts:
 | `typed-data` | details, then a review of the message when the person asks |
 | `get-address` | a `verify_address` |
 | `get-pubkey` | a `verify_pubkey` |
-| `contract-data` | a review with a `data` field |
+| `contract-data` | a review with a `text_source` field |
 | `consent` | a review with a note only |
 | `swap` | a final review with amounts, a caution and five extras, then `done` |
 | `fee-bump` | a final review with a transaction ID and fees, and an extra, then `done` |

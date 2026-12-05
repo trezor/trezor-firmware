@@ -290,15 +290,15 @@ enum FieldKind {
     FieldKind_Text = 0;
     FieldKind_Amount = 1;
     FieldKind_Address = 2;
-    FieldKind_Data = 3;
+    FieldKind_TextSource = 3;
     FieldKind_Note = 4;
     FieldKind_Warning = 5;
 }
 
 /**
  * One fact the person reads. `label` is absent for a note and a warning;
- * `value` is UTF-8 for the text kinds and the bytes themselves for `Data`.
- * `ticker` is an amount's unit, apart from its number.
+ * `value` is UTF-8 for every kind; the app hands a `TextSource`'s out as core
+ * pulls it. `ticker` is an amount's unit, apart from its number.
  */
 message Field {
     optional FieldKind kind = 1 [default = FieldKind_Text];
@@ -393,8 +393,8 @@ message Done {
 }
 
 /**
- * Request: a review of one `Field::data_source` field whose bytes the app
- * generates while core pulls them, then a final review of the hash and of the
+ * Request: a review of one `Field::text_source` field whose text the app
+ * generates while core pulls it, then a final review of the hash and of the
  * number of reads. `fail_at` makes that read (1-based) fail.
  * @next UiResult
  */
@@ -408,8 +408,8 @@ message StreamData {
 /**
  * Request: modui::progress, paced by the host.
  * The progress stays up while the app asks for steps with `ProgressTick`; the
- * host answers each tick with `ProgressStep`, `ProgressLabel`, `ProgressReview`
- * or `ProgressNested`, or with `ProgressEnd` to finish. Without `total` the
+ * host answers each tick with `ProgressStep`, `ProgressLabel` or
+ * `ProgressReview`, or with `ProgressEnd` to finish. Without `total` the
  * progress is indeterminate.
  * @next ProgressTick
  */
@@ -423,7 +423,6 @@ message ShowProgress {
  * @next ProgressStep
  * @next ProgressLabel
  * @next ProgressReview
- * @next ProgressNested
  * @next ProgressEnd
  */
 message ProgressTick {}
@@ -445,21 +444,13 @@ message ProgressLabel {
 }
 
 /**
- * Show a review inside the progress's work; the app asks for the next tick once
- * the person confirms it.
+ * Show a review inside the progress's work; the app shows the bar again and
+ * asks for the next tick once the person confirms it.
  * @next ProgressTick
  */
 message ProgressReview {
     required string step = 1;
     required string title = 2;
-}
-
-/**
- * Start a progress inside the running one. Core refuses the nesting and stops the
- * app, so this never answers.
- */
-message ProgressNested {
-    required string label = 1;
 }
 
 /**

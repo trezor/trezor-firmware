@@ -16,7 +16,16 @@ import hashlib
 from trezorlib import protobuf
 
 from . import messages as m
-from .client import TestApp, address, amount, data, extras, note, text, warning
+from .client import (
+    TestApp,
+    address,
+    amount,
+    extras,
+    note,
+    text,
+    text_source,
+    warning,
+)
 
 # The sample values the flows pass in.
 RECIPIENT = "TQ9JfxgJ9JBz4GZ4MRDrjJeBdA6Mx5yYhq"
@@ -216,7 +225,7 @@ def get_pubkey(app: TestApp) -> None:
 
 
 def contract_data(app: TestApp) -> None:
-    """The raw bytes of a contract call, as a `data` field."""
+    """The raw bytes of a contract call, as hex in a `text_source` field."""
     _confirm(
         app,
         m.Review(
@@ -224,7 +233,7 @@ def contract_data(app: TestApp) -> None:
             title="Contract data",
             fields=[
                 address("Contract", CONTRACT),
-                data("Input data", CALLDATA),
+                text_source("Input data", CALLDATA.hex()),
             ],
         ),
     )
@@ -319,11 +328,11 @@ def fee_bump(app: TestApp) -> None:
 
 def sign_message(app: TestApp) -> None:
     """Signing a message: the address that signs, then the message, as the last
-    yes. Bytes that are not UTF-8 are data, not text."""
+    yes. Bytes that are not UTF-8 are shown as hex, paged."""
     try:
         shown = text("Message", MESSAGE.decode())
     except UnicodeDecodeError:
-        shown = data("Message", MESSAGE)
+        shown = text_source("Message", MESSAGE.hex())
     _confirm(
         app,
         m.Review(
