@@ -1237,6 +1237,100 @@ class PublicKey(protobuf.MessageType):
         self.descriptor = descriptor
 
 
+class MiniscriptRegisterPolicy(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("policy", "MiniscriptPolicy", repeated=False, required=True),
+        2: protobuf.Field("name", "string", repeated=False, required=True),
+        3: protobuf.Field("coin_name", "string", repeated=False, required=False, default='Bitcoin'),
+    }
+
+    def __init__(
+        self,
+        *,
+        policy: MiniscriptPolicy,
+        name: str,
+        coin_name: str | None = 'Bitcoin',
+    ) -> None:
+        self.policy = policy
+        self.name = name
+        self.coin_name = coin_name
+
+
+class MiniscriptPolicy(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("descriptor", "string", repeated=False, required=True),
+        2: protobuf.Field("keys", "MiniscriptKeyExpr", repeated=True, required=False, default=None),
+        3: protobuf.Field("own_index", "uint32", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        descriptor: str,
+        own_index: int,
+        keys: Sequence[MiniscriptKeyExpr] | None = None,
+    ) -> None:
+        self.keys: Sequence[MiniscriptKeyExpr] = keys if keys is not None else []
+        self.descriptor = descriptor
+        self.own_index = own_index
+
+
+class MiniscriptKeyExpr(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("node", "HDNodeType", repeated=False, required=True),
+        2: protobuf.Field("derivation_path", "uint32", repeated=True, required=False, default=None),
+        3: protobuf.Field("root_fingerprint", "uint32", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        node: HDNodeType,
+        root_fingerprint: int,
+        derivation_path: Sequence[int] | None = None,
+    ) -> None:
+        self.derivation_path: Sequence[int] = derivation_path if derivation_path is not None else []
+        self.node = node
+        self.root_fingerprint = root_fingerprint
+
+
+class MiniscriptRegisteredInfo(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("name", "string", repeated=False, required=True),
+        2: protobuf.Field("children", "uint32", repeated=True, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        name: str,
+        children: Sequence[int] | None = None,
+    ) -> None:
+        self.children: Sequence[int] = children if children is not None else []
+        self.name = name
+
+
+class MiniscriptDerivation(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("internal", "bool", repeated=False, required=True),
+        2: protobuf.Field("index", "uint32", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        internal: bool,
+        index: int,
+    ) -> None:
+        self.internal = internal
+        self.index = index
+
+
 class GetAddress(protobuf.MessageType):
     MESSAGE_WIRE_TYPE = 29
     FIELDS = {

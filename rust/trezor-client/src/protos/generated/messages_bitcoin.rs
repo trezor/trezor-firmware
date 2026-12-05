@@ -1076,6 +1076,1031 @@ impl ::protobuf::reflect::ProtobufValue for PublicKey {
     type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
 }
 
+// @@protoc_insertion_point(message:hw.trezor.messages.bitcoin.MiniscriptRegisterPolicy)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct MiniscriptRegisterPolicy {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptRegisterPolicy.policy)
+    pub policy: ::protobuf::MessageField<MiniscriptPolicy>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptRegisterPolicy.name)
+    pub name: ::std::option::Option<::std::string::String>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptRegisterPolicy.coin_name)
+    pub coin_name: ::std::option::Option<::std::string::String>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.bitcoin.MiniscriptRegisterPolicy.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a MiniscriptRegisterPolicy {
+    fn default() -> &'a MiniscriptRegisterPolicy {
+        <MiniscriptRegisterPolicy as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl MiniscriptRegisterPolicy {
+    pub fn new() -> MiniscriptRegisterPolicy {
+        ::std::default::Default::default()
+    }
+
+    // required string name = 2;
+
+    pub fn name(&self) -> &str {
+        match self.name.as_ref() {
+            Some(v) => v,
+            None => "",
+        }
+    }
+
+    pub fn clear_name(&mut self) {
+        self.name = ::std::option::Option::None;
+    }
+
+    pub fn has_name(&self) -> bool {
+        self.name.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_name(&mut self, v: ::std::string::String) {
+        self.name = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_name(&mut self) -> &mut ::std::string::String {
+        if self.name.is_none() {
+            self.name = ::std::option::Option::Some(::std::string::String::new());
+        }
+        self.name.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_name(&mut self) -> ::std::string::String {
+        self.name.take().unwrap_or_else(|| ::std::string::String::new())
+    }
+
+    // optional string coin_name = 3;
+
+    pub fn coin_name(&self) -> &str {
+        match self.coin_name.as_ref() {
+            Some(v) => v,
+            None => "Bitcoin",
+        }
+    }
+
+    pub fn clear_coin_name(&mut self) {
+        self.coin_name = ::std::option::Option::None;
+    }
+
+    pub fn has_coin_name(&self) -> bool {
+        self.coin_name.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_coin_name(&mut self, v: ::std::string::String) {
+        self.coin_name = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_coin_name(&mut self) -> &mut ::std::string::String {
+        if self.coin_name.is_none() {
+            self.coin_name = ::std::option::Option::Some(::std::string::String::new());
+        }
+        self.coin_name.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_coin_name(&mut self) -> ::std::string::String {
+        self.coin_name.take().unwrap_or_else(|| ::std::string::String::new())
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(3);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_message_field_accessor::<_, MiniscriptPolicy>(
+            "policy",
+            |m: &MiniscriptRegisterPolicy| { &m.policy },
+            |m: &mut MiniscriptRegisterPolicy| { &mut m.policy },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "name",
+            |m: &MiniscriptRegisterPolicy| { &m.name },
+            |m: &mut MiniscriptRegisterPolicy| { &mut m.name },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "coin_name",
+            |m: &MiniscriptRegisterPolicy| { &m.coin_name },
+            |m: &mut MiniscriptRegisterPolicy| { &mut m.coin_name },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<MiniscriptRegisterPolicy>(
+            "MiniscriptRegisterPolicy",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for MiniscriptRegisterPolicy {
+    const NAME: &'static str = "MiniscriptRegisterPolicy";
+
+    fn is_initialized(&self) -> bool {
+        if self.policy.is_none() {
+            return false;
+        }
+        if self.name.is_none() {
+            return false;
+        }
+        for v in &self.policy {
+            if !v.is_initialized() {
+                return false;
+            }
+        };
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                10 => {
+                    ::protobuf::rt::read_singular_message_into_field(is, &mut self.policy)?;
+                },
+                18 => {
+                    self.name = ::std::option::Option::Some(is.read_string()?);
+                },
+                26 => {
+                    self.coin_name = ::std::option::Option::Some(is.read_string()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.policy.as_ref() {
+            let len = v.compute_size();
+            my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
+        }
+        if let Some(v) = self.name.as_ref() {
+            my_size += ::protobuf::rt::string_size(2, &v);
+        }
+        if let Some(v) = self.coin_name.as_ref() {
+            my_size += ::protobuf::rt::string_size(3, &v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.policy.as_ref() {
+            ::protobuf::rt::write_message_field_with_cached_size(1, v, os)?;
+        }
+        if let Some(v) = self.name.as_ref() {
+            os.write_string(2, v)?;
+        }
+        if let Some(v) = self.coin_name.as_ref() {
+            os.write_string(3, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> MiniscriptRegisterPolicy {
+        MiniscriptRegisterPolicy::new()
+    }
+
+    fn clear(&mut self) {
+        self.policy.clear();
+        self.name = ::std::option::Option::None;
+        self.coin_name = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static MiniscriptRegisterPolicy {
+        static instance: MiniscriptRegisterPolicy = MiniscriptRegisterPolicy {
+            policy: ::protobuf::MessageField::none(),
+            name: ::std::option::Option::None,
+            coin_name: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for MiniscriptRegisterPolicy {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("MiniscriptRegisterPolicy").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for MiniscriptRegisterPolicy {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for MiniscriptRegisterPolicy {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.bitcoin.MiniscriptPolicy)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct MiniscriptPolicy {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptPolicy.descriptor)
+    pub descriptor: ::std::option::Option<::std::string::String>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptPolicy.keys)
+    pub keys: ::std::vec::Vec<MiniscriptKeyExpr>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptPolicy.own_index)
+    pub own_index: ::std::option::Option<u32>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.bitcoin.MiniscriptPolicy.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a MiniscriptPolicy {
+    fn default() -> &'a MiniscriptPolicy {
+        <MiniscriptPolicy as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl MiniscriptPolicy {
+    pub fn new() -> MiniscriptPolicy {
+        ::std::default::Default::default()
+    }
+
+    // required string descriptor = 1;
+
+    pub fn descriptor(&self) -> &str {
+        match self.descriptor.as_ref() {
+            Some(v) => v,
+            None => "",
+        }
+    }
+
+    pub fn clear_descriptor(&mut self) {
+        self.descriptor = ::std::option::Option::None;
+    }
+
+    pub fn has_descriptor(&self) -> bool {
+        self.descriptor.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_descriptor(&mut self, v: ::std::string::String) {
+        self.descriptor = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_descriptor(&mut self) -> &mut ::std::string::String {
+        if self.descriptor.is_none() {
+            self.descriptor = ::std::option::Option::Some(::std::string::String::new());
+        }
+        self.descriptor.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_descriptor(&mut self) -> ::std::string::String {
+        self.descriptor.take().unwrap_or_else(|| ::std::string::String::new())
+    }
+
+    // required uint32 own_index = 3;
+
+    pub fn own_index(&self) -> u32 {
+        self.own_index.unwrap_or(0)
+    }
+
+    pub fn clear_own_index(&mut self) {
+        self.own_index = ::std::option::Option::None;
+    }
+
+    pub fn has_own_index(&self) -> bool {
+        self.own_index.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_own_index(&mut self, v: u32) {
+        self.own_index = ::std::option::Option::Some(v);
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(3);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "descriptor",
+            |m: &MiniscriptPolicy| { &m.descriptor },
+            |m: &mut MiniscriptPolicy| { &mut m.descriptor },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_vec_simpler_accessor::<_, _>(
+            "keys",
+            |m: &MiniscriptPolicy| { &m.keys },
+            |m: &mut MiniscriptPolicy| { &mut m.keys },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "own_index",
+            |m: &MiniscriptPolicy| { &m.own_index },
+            |m: &mut MiniscriptPolicy| { &mut m.own_index },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<MiniscriptPolicy>(
+            "MiniscriptPolicy",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for MiniscriptPolicy {
+    const NAME: &'static str = "MiniscriptPolicy";
+
+    fn is_initialized(&self) -> bool {
+        if self.descriptor.is_none() {
+            return false;
+        }
+        if self.own_index.is_none() {
+            return false;
+        }
+        for v in &self.keys {
+            if !v.is_initialized() {
+                return false;
+            }
+        };
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                10 => {
+                    self.descriptor = ::std::option::Option::Some(is.read_string()?);
+                },
+                18 => {
+                    self.keys.push(is.read_message()?);
+                },
+                24 => {
+                    self.own_index = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.descriptor.as_ref() {
+            my_size += ::protobuf::rt::string_size(1, &v);
+        }
+        for value in &self.keys {
+            let len = value.compute_size();
+            my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
+        };
+        if let Some(v) = self.own_index {
+            my_size += ::protobuf::rt::uint32_size(3, v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.descriptor.as_ref() {
+            os.write_string(1, v)?;
+        }
+        for v in &self.keys {
+            ::protobuf::rt::write_message_field_with_cached_size(2, v, os)?;
+        };
+        if let Some(v) = self.own_index {
+            os.write_uint32(3, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> MiniscriptPolicy {
+        MiniscriptPolicy::new()
+    }
+
+    fn clear(&mut self) {
+        self.descriptor = ::std::option::Option::None;
+        self.keys.clear();
+        self.own_index = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static MiniscriptPolicy {
+        static instance: MiniscriptPolicy = MiniscriptPolicy {
+            descriptor: ::std::option::Option::None,
+            keys: ::std::vec::Vec::new(),
+            own_index: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for MiniscriptPolicy {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("MiniscriptPolicy").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for MiniscriptPolicy {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for MiniscriptPolicy {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.bitcoin.MiniscriptKeyExpr)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct MiniscriptKeyExpr {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptKeyExpr.node)
+    pub node: ::protobuf::MessageField<super::messages_common::HDNodeType>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptKeyExpr.derivation_path)
+    pub derivation_path: ::std::vec::Vec<u32>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptKeyExpr.root_fingerprint)
+    pub root_fingerprint: ::std::option::Option<u32>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.bitcoin.MiniscriptKeyExpr.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a MiniscriptKeyExpr {
+    fn default() -> &'a MiniscriptKeyExpr {
+        <MiniscriptKeyExpr as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl MiniscriptKeyExpr {
+    pub fn new() -> MiniscriptKeyExpr {
+        ::std::default::Default::default()
+    }
+
+    // required uint32 root_fingerprint = 3;
+
+    pub fn root_fingerprint(&self) -> u32 {
+        self.root_fingerprint.unwrap_or(0)
+    }
+
+    pub fn clear_root_fingerprint(&mut self) {
+        self.root_fingerprint = ::std::option::Option::None;
+    }
+
+    pub fn has_root_fingerprint(&self) -> bool {
+        self.root_fingerprint.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_root_fingerprint(&mut self, v: u32) {
+        self.root_fingerprint = ::std::option::Option::Some(v);
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(3);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_message_field_accessor::<_, super::messages_common::HDNodeType>(
+            "node",
+            |m: &MiniscriptKeyExpr| { &m.node },
+            |m: &mut MiniscriptKeyExpr| { &mut m.node },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_vec_simpler_accessor::<_, _>(
+            "derivation_path",
+            |m: &MiniscriptKeyExpr| { &m.derivation_path },
+            |m: &mut MiniscriptKeyExpr| { &mut m.derivation_path },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "root_fingerprint",
+            |m: &MiniscriptKeyExpr| { &m.root_fingerprint },
+            |m: &mut MiniscriptKeyExpr| { &mut m.root_fingerprint },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<MiniscriptKeyExpr>(
+            "MiniscriptKeyExpr",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for MiniscriptKeyExpr {
+    const NAME: &'static str = "MiniscriptKeyExpr";
+
+    fn is_initialized(&self) -> bool {
+        if self.node.is_none() {
+            return false;
+        }
+        if self.root_fingerprint.is_none() {
+            return false;
+        }
+        for v in &self.node {
+            if !v.is_initialized() {
+                return false;
+            }
+        };
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                10 => {
+                    ::protobuf::rt::read_singular_message_into_field(is, &mut self.node)?;
+                },
+                18 => {
+                    is.read_repeated_packed_uint32_into(&mut self.derivation_path)?;
+                },
+                16 => {
+                    self.derivation_path.push(is.read_uint32()?);
+                },
+                24 => {
+                    self.root_fingerprint = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.node.as_ref() {
+            let len = v.compute_size();
+            my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
+        }
+        for value in &self.derivation_path {
+            my_size += ::protobuf::rt::uint32_size(2, *value);
+        };
+        if let Some(v) = self.root_fingerprint {
+            my_size += ::protobuf::rt::uint32_size(3, v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.node.as_ref() {
+            ::protobuf::rt::write_message_field_with_cached_size(1, v, os)?;
+        }
+        for v in &self.derivation_path {
+            os.write_uint32(2, *v)?;
+        };
+        if let Some(v) = self.root_fingerprint {
+            os.write_uint32(3, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> MiniscriptKeyExpr {
+        MiniscriptKeyExpr::new()
+    }
+
+    fn clear(&mut self) {
+        self.node.clear();
+        self.derivation_path.clear();
+        self.root_fingerprint = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static MiniscriptKeyExpr {
+        static instance: MiniscriptKeyExpr = MiniscriptKeyExpr {
+            node: ::protobuf::MessageField::none(),
+            derivation_path: ::std::vec::Vec::new(),
+            root_fingerprint: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for MiniscriptKeyExpr {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("MiniscriptKeyExpr").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for MiniscriptKeyExpr {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for MiniscriptKeyExpr {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.bitcoin.MiniscriptRegisteredInfo)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct MiniscriptRegisteredInfo {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptRegisteredInfo.name)
+    pub name: ::std::option::Option<::std::string::String>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptRegisteredInfo.children)
+    pub children: ::std::vec::Vec<u32>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.bitcoin.MiniscriptRegisteredInfo.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a MiniscriptRegisteredInfo {
+    fn default() -> &'a MiniscriptRegisteredInfo {
+        <MiniscriptRegisteredInfo as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl MiniscriptRegisteredInfo {
+    pub fn new() -> MiniscriptRegisteredInfo {
+        ::std::default::Default::default()
+    }
+
+    // required string name = 1;
+
+    pub fn name(&self) -> &str {
+        match self.name.as_ref() {
+            Some(v) => v,
+            None => "",
+        }
+    }
+
+    pub fn clear_name(&mut self) {
+        self.name = ::std::option::Option::None;
+    }
+
+    pub fn has_name(&self) -> bool {
+        self.name.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_name(&mut self, v: ::std::string::String) {
+        self.name = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_name(&mut self) -> &mut ::std::string::String {
+        if self.name.is_none() {
+            self.name = ::std::option::Option::Some(::std::string::String::new());
+        }
+        self.name.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_name(&mut self) -> ::std::string::String {
+        self.name.take().unwrap_or_else(|| ::std::string::String::new())
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(2);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "name",
+            |m: &MiniscriptRegisteredInfo| { &m.name },
+            |m: &mut MiniscriptRegisteredInfo| { &mut m.name },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_vec_simpler_accessor::<_, _>(
+            "children",
+            |m: &MiniscriptRegisteredInfo| { &m.children },
+            |m: &mut MiniscriptRegisteredInfo| { &mut m.children },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<MiniscriptRegisteredInfo>(
+            "MiniscriptRegisteredInfo",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for MiniscriptRegisteredInfo {
+    const NAME: &'static str = "MiniscriptRegisteredInfo";
+
+    fn is_initialized(&self) -> bool {
+        if self.name.is_none() {
+            return false;
+        }
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                10 => {
+                    self.name = ::std::option::Option::Some(is.read_string()?);
+                },
+                18 => {
+                    is.read_repeated_packed_uint32_into(&mut self.children)?;
+                },
+                16 => {
+                    self.children.push(is.read_uint32()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.name.as_ref() {
+            my_size += ::protobuf::rt::string_size(1, &v);
+        }
+        for value in &self.children {
+            my_size += ::protobuf::rt::uint32_size(2, *value);
+        };
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.name.as_ref() {
+            os.write_string(1, v)?;
+        }
+        for v in &self.children {
+            os.write_uint32(2, *v)?;
+        };
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> MiniscriptRegisteredInfo {
+        MiniscriptRegisteredInfo::new()
+    }
+
+    fn clear(&mut self) {
+        self.name = ::std::option::Option::None;
+        self.children.clear();
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static MiniscriptRegisteredInfo {
+        static instance: MiniscriptRegisteredInfo = MiniscriptRegisteredInfo {
+            name: ::std::option::Option::None,
+            children: ::std::vec::Vec::new(),
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for MiniscriptRegisteredInfo {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("MiniscriptRegisteredInfo").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for MiniscriptRegisteredInfo {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for MiniscriptRegisteredInfo {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.bitcoin.MiniscriptDerivation)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct MiniscriptDerivation {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptDerivation.internal)
+    pub internal: ::std::option::Option<bool>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptDerivation.index)
+    pub index: ::std::option::Option<u32>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.bitcoin.MiniscriptDerivation.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a MiniscriptDerivation {
+    fn default() -> &'a MiniscriptDerivation {
+        <MiniscriptDerivation as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl MiniscriptDerivation {
+    pub fn new() -> MiniscriptDerivation {
+        ::std::default::Default::default()
+    }
+
+    // required bool internal = 1;
+
+    pub fn internal(&self) -> bool {
+        self.internal.unwrap_or(false)
+    }
+
+    pub fn clear_internal(&mut self) {
+        self.internal = ::std::option::Option::None;
+    }
+
+    pub fn has_internal(&self) -> bool {
+        self.internal.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_internal(&mut self, v: bool) {
+        self.internal = ::std::option::Option::Some(v);
+    }
+
+    // required uint32 index = 2;
+
+    pub fn index(&self) -> u32 {
+        self.index.unwrap_or(0)
+    }
+
+    pub fn clear_index(&mut self) {
+        self.index = ::std::option::Option::None;
+    }
+
+    pub fn has_index(&self) -> bool {
+        self.index.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_index(&mut self, v: u32) {
+        self.index = ::std::option::Option::Some(v);
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(2);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "internal",
+            |m: &MiniscriptDerivation| { &m.internal },
+            |m: &mut MiniscriptDerivation| { &mut m.internal },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "index",
+            |m: &MiniscriptDerivation| { &m.index },
+            |m: &mut MiniscriptDerivation| { &mut m.index },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<MiniscriptDerivation>(
+            "MiniscriptDerivation",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for MiniscriptDerivation {
+    const NAME: &'static str = "MiniscriptDerivation";
+
+    fn is_initialized(&self) -> bool {
+        if self.internal.is_none() {
+            return false;
+        }
+        if self.index.is_none() {
+            return false;
+        }
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                8 => {
+                    self.internal = ::std::option::Option::Some(is.read_bool()?);
+                },
+                16 => {
+                    self.index = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.internal {
+            my_size += 1 + 1;
+        }
+        if let Some(v) = self.index {
+            my_size += ::protobuf::rt::uint32_size(2, v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.internal {
+            os.write_bool(1, v)?;
+        }
+        if let Some(v) = self.index {
+            os.write_uint32(2, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> MiniscriptDerivation {
+        MiniscriptDerivation::new()
+    }
+
+    fn clear(&mut self) {
+        self.internal = ::std::option::Option::None;
+        self.index = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static MiniscriptDerivation {
+        static instance: MiniscriptDerivation = MiniscriptDerivation {
+            internal: ::std::option::Option::None,
+            index: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for MiniscriptDerivation {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("MiniscriptDerivation").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for MiniscriptDerivation {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for MiniscriptDerivation {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
 // @@protoc_insertion_point(message:hw.trezor.messages.bitcoin.GetAddress)
 #[derive(PartialEq,Clone,Default,Debug)]
 pub struct GetAddress {
@@ -12261,11 +13286,26 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     \x20\x02(\x0b2%.hw.trezor.messages.common.HDNodeTypeR\x04node\x12\x12\n\
     \x04xpub\x18\x02\x20\x02(\tR\x04xpub\x12)\n\x10root_fingerprint\x18\x03\
     \x20\x01(\rR\x0frootFingerprint\x12\x1e\n\ndescriptor\x18\x04\x20\x01(\t\
-    R\ndescriptor\"\xe8\x02\n\nGetAddress\x12\x1b\n\taddress_n\x18\x01\x20\
-    \x03(\rR\x08addressN\x12$\n\tcoin_name\x18\x02\x20\x01(\t:\x07BitcoinR\
-    \x08coinName\x12!\n\x0cshow_display\x18\x03\x20\x01(\x08R\x0bshowDisplay\
-    \x12P\n\x08multisig\x18\x04\x20\x01(\x0b24.hw.trezor.messages.bitcoin.Mu\
-    ltisigRedeemScriptTypeR\x08multisig\x12Z\n\x0bscript_type\x18\x05\x20\
+    R\ndescriptor\"\xa0\x01\n\x18MiniscriptRegisterPolicy\x12D\n\x06policy\
+    \x18\x01\x20\x02(\x0b2,.hw.trezor.messages.bitcoin.MiniscriptPolicyR\x06\
+    policy\x12\x12\n\x04name\x18\x02\x20\x02(\tR\x04name\x12$\n\tcoin_name\
+    \x18\x03\x20\x01(\t:\x07BitcoinR\x08coinName:\x04\x88\xb2\x19\x01\"\x98\
+    \x01\n\x10MiniscriptPolicy\x12\x1e\n\ndescriptor\x18\x01\x20\x02(\tR\nde\
+    scriptor\x12A\n\x04keys\x18\x02\x20\x03(\x0b2-.hw.trezor.messages.bitcoi\
+    n.MiniscriptKeyExprR\x04keys\x12\x1b\n\town_index\x18\x03\x20\x02(\rR\
+    \x08ownIndex:\x04\x88\xb2\x19\x01\"\xa8\x01\n\x11MiniscriptKeyExpr\x129\
+    \n\x04node\x18\x01\x20\x02(\x0b2%.hw.trezor.messages.common.HDNodeTypeR\
+    \x04node\x12'\n\x0fderivation_path\x18\x02\x20\x03(\rR\x0ederivationPath\
+    \x12)\n\x10root_fingerprint\x18\x03\x20\x02(\rR\x0frootFingerprint:\x04\
+    \x88\xb2\x19\x01\"P\n\x18MiniscriptRegisteredInfo\x12\x12\n\x04name\x18\
+    \x01\x20\x02(\tR\x04name\x12\x1a\n\x08children\x18\x02\x20\x03(\rR\x08ch\
+    ildren:\x04\x88\xb2\x19\x01\"H\n\x14MiniscriptDerivation\x12\x1a\n\x08in\
+    ternal\x18\x01\x20\x02(\x08R\x08internal\x12\x14\n\x05index\x18\x02\x20\
+    \x02(\rR\x05index\"\xe8\x02\n\nGetAddress\x12\x1b\n\taddress_n\x18\x01\
+    \x20\x03(\rR\x08addressN\x12$\n\tcoin_name\x18\x02\x20\x01(\t:\x07Bitcoi\
+    nR\x08coinName\x12!\n\x0cshow_display\x18\x03\x20\x01(\x08R\x0bshowDispl\
+    ay\x12P\n\x08multisig\x18\x04\x20\x01(\x0b24.hw.trezor.messages.bitcoin.\
+    MultisigRedeemScriptTypeR\x08multisig\x12Z\n\x0bscript_type\x18\x05\x20\
     \x01(\x0e2+.hw.trezor.messages.bitcoin.InputScriptType:\x0cSPENDADDRESSR\
     \nscriptType\x12*\n\x11ignore_xpub_magic\x18\x06\x20\x01(\x08R\x0fignore\
     XpubMagic\x12\x1a\n\x08chunkify\x18\x07\x20\x01(\x08R\x08chunkify\"5\n\
@@ -12487,10 +13527,15 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
             let mut deps = ::std::vec::Vec::with_capacity(2);
             deps.push(super::messages_common::file_descriptor().clone());
             deps.push(super::options::file_descriptor().clone());
-            let mut messages = ::std::vec::Vec::with_capacity(40);
+            let mut messages = ::std::vec::Vec::with_capacity(45);
             messages.push(MultisigRedeemScriptType::generated_message_descriptor_data());
             messages.push(GetPublicKey::generated_message_descriptor_data());
             messages.push(PublicKey::generated_message_descriptor_data());
+            messages.push(MiniscriptRegisterPolicy::generated_message_descriptor_data());
+            messages.push(MiniscriptPolicy::generated_message_descriptor_data());
+            messages.push(MiniscriptKeyExpr::generated_message_descriptor_data());
+            messages.push(MiniscriptRegisteredInfo::generated_message_descriptor_data());
+            messages.push(MiniscriptDerivation::generated_message_descriptor_data());
             messages.push(GetAddress::generated_message_descriptor_data());
             messages.push(Address::generated_message_descriptor_data());
             messages.push(GetOwnershipId::generated_message_descriptor_data());
