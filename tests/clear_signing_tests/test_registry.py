@@ -35,6 +35,7 @@ from ..input_flows import InputFlowConfirmAllWarnings
 from .registry import (
     DEFINITIONS_ENV,
     REGISTRY_ENV,
+    FirstMenuVisit,
     FlowRecorder,
     RegistryCase,
     definitions_source,
@@ -92,6 +93,7 @@ def test_registry_case(session: Session, case: RegistryCase) -> None:
         "has_display_format": case.has_display_format,
     }
     recorder = FlowRecorder()
+    menu_visit = FirstMenuVisit()
     definitions = messages.EthereumDefinitions(
         # Mainnet is not built into the tested models.
         encoded_network=SOURCE.get_eth_network(tx.chain_id)
@@ -104,7 +106,9 @@ def test_registry_case(session: Session, case: RegistryCase) -> None:
         with session.test_ctx as client:
             client.set_input_flow(
                 recorder.wrap(
-                    InputFlowConfirmAllWarnings(session, on_page=recorder.on_page).get()
+                    InputFlowConfirmAllWarnings(
+                        session, on_page=recorder.on_page, visit_menu=menu_visit
+                    ).get()
                 )
             )
             if tx.tx_type == 2:
@@ -158,7 +162,8 @@ def test_registry_case(session: Session, case: RegistryCase) -> None:
         result["pages"] = recorder.pages
         write_result(model.internal_name, case, result)
 
-    # Only errors fail the test. Blind signing is a result like clear signing: its
-    # screens are compared with those of the last run, so a case that changes from one
-    # to the other fails on its screens. Differences from the registry's `expected`
-    # are only reported in the summary.
+    # Blind signing is a result like clear signing: its screens are compared with
+    # those of the last run, so a case that changes from one to the other fails on its
+    # screens. Differences from the registry's `expected` are only reported in the
+    # summary. Besides errors, the test fails only when no screen had a menu to visit.
+    assert menu_visit.visited, "no screen of the flow had a menu to visit"

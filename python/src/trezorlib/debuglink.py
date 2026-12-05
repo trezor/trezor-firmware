@@ -1088,14 +1088,18 @@ class DebugUI:
         next(self.input_flow)  # start default input flow generator
 
     def default_input_flow(
-        self, on_page: t.Callable[[LayoutContent], None] | None = None
+        self,
+        on_page: t.Callable[[LayoutContent], None] | None = None,
+        visit_menu: t.Callable[[LayoutContent], bool] | None = None,
     ) -> InputFlowType:
         while True:
             br = yield
             if br.code == messages.ButtonRequestType.PinEntry:
                 self.debuglink.input(self.get_pin())
             else:
-                self._paginate_and_confirm(br.pages, on_page=on_page)
+                self._paginate_and_confirm(
+                    br.pages, on_page=on_page, visit_menu=visit_menu
+                )
 
     def _visit_vertical_menu(
         self, menu_layout: LayoutContent, gen: t.Generator[None, t.Any, None] | None
@@ -1209,14 +1213,23 @@ class DebugUI:
         return restored_layout
 
     def visit_menu_items(
-        self, gen: t.Generator[None, t.Any, None] | None = None
+        self,
+        gen: t.Generator[None, t.Any, None] | None = None,
+        visit_menu: t.Callable[[LayoutContent], bool] | None = None,
     ) -> LayoutContent:
+        """Visit the menu items of the current layout, if it has a menu.
+
+        `visit_menu`, when given, is called with a layout that has a menu and
+        decides whether to visit it.
+        """
         layout = self.debuglink.read_layout()
         if (
             not layout.has_menu()
             and not layout.has_flow_menu()
             or not self.debuglink.allow_interactions
         ):
+            return layout
+        if visit_menu is not None and not visit_menu(layout):
             return layout
 
         if self.debuglink.layout_type is LayoutType.Bolt:
@@ -1277,6 +1290,7 @@ class DebugUI:
         self,
         pages: int | None,
         on_page: t.Callable[[LayoutContent], None] | None = None,
+        visit_menu: t.Callable[[LayoutContent], bool] | None = None,
     ) -> None:
         # TODO: we should check for `debuglink.layout` instead of `debuglink.model` but it fails emu sanity check of T3W1
         if pages is None:
@@ -1284,7 +1298,7 @@ class DebugUI:
 
         # Paginating (going as further as possible)
         for _ in range(pages - 1):
-            layout = self.visit_menu_items()
+            layout = self.visit_menu_items(visit_menu=visit_menu)
             if on_page is not None:
                 on_page(layout)
             if self.debuglink.model in (models.T3T1, models.T3W1):
@@ -1292,7 +1306,7 @@ class DebugUI:
             else:
                 self.debuglink.swipe_up()
 
-        layout = self.visit_menu_items()
+        layout = self.visit_menu_items(visit_menu=visit_menu)
 
         if on_page is not None:
             on_page(layout)

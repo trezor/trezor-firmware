@@ -4176,15 +4176,23 @@ class InputFlowConfirmAllWarnings(InputFlowBase):
         self,
         client: Client | DebugSession,
         on_page: Callable[[LayoutContent], None] | None = None,
+        visit_menu: Callable[[LayoutContent], bool] | None = None,
     ) -> None:
+        """`visit_menu` decides on which screens with a menu the menu is visited
+        (default: all of them)."""
         super().__init__(client)
         self.on_page = on_page
+        self.visit_menu = visit_menu
 
     def input_flow_bolt(self) -> BRGeneratorType:
-        return self.client.ui.default_input_flow(on_page=self.on_page)
+        return self.client.ui.default_input_flow(
+            on_page=self.on_page, visit_menu=self.visit_menu
+        )
 
     def input_flow_caesar(self) -> BRGeneratorType:
-        return self.client.ui.default_input_flow(on_page=self.on_page)
+        return self.client.ui.default_input_flow(
+            on_page=self.on_page, visit_menu=self.visit_menu
+        )
 
     def input_flow_delizia(self) -> BRGeneratorType:
         br = yield
@@ -4192,12 +4200,12 @@ class InputFlowConfirmAllWarnings(InputFlowBase):
             # Paginating (going as further as possible) and pressing Yes
             if br.pages is not None:
                 for _ in range(br.pages - 1):
-                    layout = self.client.ui.visit_menu_items()
+                    layout = self.client.ui.visit_menu_items(visit_menu=self.visit_menu)
                     if self.on_page is not None:
                         self.on_page(layout)
                     self.debug.swipe_up()
 
-            layout = self.client.ui.visit_menu_items()
+            layout = self.client.ui.visit_menu_items(visit_menu=self.visit_menu)
 
             if self.on_page is not None:
                 self.on_page(layout)
@@ -4226,12 +4234,12 @@ class InputFlowConfirmAllWarnings(InputFlowBase):
             # Paginating (going as further as possible) and pressing Yes
             if br.pages is not None:
                 for _ in range(br.pages - 1):
-                    layout = self.client.ui.visit_menu_items()
+                    layout = self.client.ui.visit_menu_items(visit_menu=self.visit_menu)
                     if self.on_page is not None:
                         self.on_page(layout)
                     self.debug.click(self.debug.screen_buttons.ok())
 
-            layout = self.client.ui.visit_menu_items()
+            layout = self.client.ui.visit_menu_items(visit_menu=self.visit_menu)
 
             if self.on_page is not None:
                 self.on_page(layout)
