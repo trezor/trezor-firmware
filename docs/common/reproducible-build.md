@@ -24,14 +24,18 @@ Assuming you want to build `core/v2.8.3`:
 5. run: `bash build-docker.sh core/v2.8.3`
 
 After the build finishes the firmware images are located in:
-* `build/legacy/firmware/firmware.bin` and `build/legacy-bitcoinonly/firmware/firmware.bin` for Trezor One,
+* `build/legacy-T1B1/firmware/firmware.bin` and `build/legacy-T1B1-bitcoinonly/firmware/firmware.bin` for Trezor One
+  (`build/legacy/...` and `build/legacy-bitcoinonly/...` for versions before `legacy/v1.13.0`),
 * `build/core-<model>/firmware/firmware.bin` and `build/core-<model>-bitcoinonly/firmware/firmware.bin` for later models.
 
 ### Model identifiers
 
 You can speed up the build process by adding options to the script:
 
-* `--models=A,B,C` to only build for specific model(s) which are not Trezor One.
+* `--models A,B,C` to only build for specific model(s), including Trezor One. Note the space:
+  `--models=A,B,C` is not recognized.
+
+Run `bash build-docker.sh --help` for all options supported by the version you checked out.
 
 The following models are supported:
 
@@ -45,8 +49,8 @@ The following models are supported:
 Examples:
 
 ```sh
-bash build-docker.sh --models=T1B1 legacy/v1.10.3  # build only for Trezor One
-bash build-docker.sh --models=T3T1 core/v2.8.3  # build only for Trezor Safe 5
+bash build-docker.sh --models T1B1 legacy/v1.14.3  # build only for Trezor One
+bash build-docker.sh --models T3T1 core/v2.8.3  # build only for Trezor Safe 5
 ```
 
 ## Verifying
