@@ -460,6 +460,12 @@ pub struct RippleSignTx {
     pub payment_req: ::protobuf::MessageField<super::messages_common::PaymentRequest>,
     // @@protoc_insertion_point(field:hw.trezor.messages.ripple.RippleSignTx.account_delete)
     pub account_delete: ::protobuf::MessageField<ripple_sign_tx::RippleAccountDelete>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ripple.RippleSignTx.multisign)
+    pub multisign: ::std::option::Option<bool>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ripple.RippleSignTx.account)
+    pub account: ::std::option::Option<::std::string::String>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ripple.RippleSignTx.signer_list_set)
+    pub signer_list_set: ::protobuf::MessageField<ripple_sign_tx::RippleSignerListSet>,
     // special fields
     // @@protoc_insertion_point(special_field:hw.trezor.messages.ripple.RippleSignTx.special_fields)
     pub special_fields: ::protobuf::SpecialFields,
@@ -571,8 +577,63 @@ impl RippleSignTx {
         self.chunkify = ::std::option::Option::Some(v);
     }
 
+    // optional bool multisign = 10;
+
+    pub fn multisign(&self) -> bool {
+        self.multisign.unwrap_or(false)
+    }
+
+    pub fn clear_multisign(&mut self) {
+        self.multisign = ::std::option::Option::None;
+    }
+
+    pub fn has_multisign(&self) -> bool {
+        self.multisign.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_multisign(&mut self, v: bool) {
+        self.multisign = ::std::option::Option::Some(v);
+    }
+
+    // optional string account = 11;
+
+    pub fn account(&self) -> &str {
+        match self.account.as_ref() {
+            Some(v) => v,
+            None => "",
+        }
+    }
+
+    pub fn clear_account(&mut self) {
+        self.account = ::std::option::Option::None;
+    }
+
+    pub fn has_account(&self) -> bool {
+        self.account.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_account(&mut self, v: ::std::string::String) {
+        self.account = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_account(&mut self) -> &mut ::std::string::String {
+        if self.account.is_none() {
+            self.account = ::std::option::Option::Some(::std::string::String::new());
+        }
+        self.account.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_account(&mut self) -> ::std::string::String {
+        self.account.take().unwrap_or_else(|| ::std::string::String::new())
+    }
+
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(9);
+        let mut fields = ::std::vec::Vec::with_capacity(12);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
         fields.push(::protobuf::reflect::rt::v2::make_vec_simpler_accessor::<_, _>(
             "address_n",
@@ -619,6 +680,21 @@ impl RippleSignTx {
             |m: &RippleSignTx| { &m.account_delete },
             |m: &mut RippleSignTx| { &mut m.account_delete },
         ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "multisign",
+            |m: &RippleSignTx| { &m.multisign },
+            |m: &mut RippleSignTx| { &mut m.multisign },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "account",
+            |m: &RippleSignTx| { &m.account },
+            |m: &mut RippleSignTx| { &mut m.account },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_message_field_accessor::<_, ripple_sign_tx::RippleSignerListSet>(
+            "signer_list_set",
+            |m: &RippleSignTx| { &m.signer_list_set },
+            |m: &mut RippleSignTx| { &mut m.signer_list_set },
+        ));
         ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<RippleSignTx>(
             "RippleSignTx",
             fields,
@@ -648,6 +724,11 @@ impl ::protobuf::Message for RippleSignTx {
             }
         };
         for v in &self.account_delete {
+            if !v.is_initialized() {
+                return false;
+            }
+        };
+        for v in &self.signer_list_set {
             if !v.is_initialized() {
                 return false;
             }
@@ -687,6 +768,15 @@ impl ::protobuf::Message for RippleSignTx {
                 },
                 74 => {
                     ::protobuf::rt::read_singular_message_into_field(is, &mut self.account_delete)?;
+                },
+                80 => {
+                    self.multisign = ::std::option::Option::Some(is.read_bool()?);
+                },
+                90 => {
+                    self.account = ::std::option::Option::Some(is.read_string()?);
+                },
+                98 => {
+                    ::protobuf::rt::read_singular_message_into_field(is, &mut self.signer_list_set)?;
                 },
                 tag => {
                     ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
@@ -730,6 +820,16 @@ impl ::protobuf::Message for RippleSignTx {
             let len = v.compute_size();
             my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
         }
+        if let Some(v) = self.multisign {
+            my_size += 1 + 1;
+        }
+        if let Some(v) = self.account.as_ref() {
+            my_size += ::protobuf::rt::string_size(11, &v);
+        }
+        if let Some(v) = self.signer_list_set.as_ref() {
+            let len = v.compute_size();
+            my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
+        }
         my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
         self.special_fields.cached_size().set(my_size as u32);
         my_size
@@ -763,6 +863,15 @@ impl ::protobuf::Message for RippleSignTx {
         if let Some(v) = self.account_delete.as_ref() {
             ::protobuf::rt::write_message_field_with_cached_size(9, v, os)?;
         }
+        if let Some(v) = self.multisign {
+            os.write_bool(10, v)?;
+        }
+        if let Some(v) = self.account.as_ref() {
+            os.write_string(11, v)?;
+        }
+        if let Some(v) = self.signer_list_set.as_ref() {
+            ::protobuf::rt::write_message_field_with_cached_size(12, v, os)?;
+        }
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
     }
@@ -789,6 +898,9 @@ impl ::protobuf::Message for RippleSignTx {
         self.chunkify = ::std::option::Option::None;
         self.payment_req.clear();
         self.account_delete.clear();
+        self.multisign = ::std::option::Option::None;
+        self.account = ::std::option::Option::None;
+        self.signer_list_set.clear();
         self.special_fields.clear();
     }
 
@@ -803,6 +915,9 @@ impl ::protobuf::Message for RippleSignTx {
             chunkify: ::std::option::Option::None,
             payment_req: ::protobuf::MessageField::none(),
             account_delete: ::protobuf::MessageField::none(),
+            multisign: ::std::option::Option::None,
+            account: ::std::option::Option::None,
+            signer_list_set: ::protobuf::MessageField::none(),
             special_fields: ::protobuf::SpecialFields::new(),
         };
         &instance
@@ -1226,6 +1341,375 @@ pub mod ripple_sign_tx {
     impl ::protobuf::reflect::ProtobufValue for RippleAccountDelete {
         type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
     }
+
+    // @@protoc_insertion_point(message:hw.trezor.messages.ripple.RippleSignTx.RippleSignerListSet)
+    #[derive(PartialEq,Clone,Default,Debug)]
+    pub struct RippleSignerListSet {
+        // message fields
+        // @@protoc_insertion_point(field:hw.trezor.messages.ripple.RippleSignTx.RippleSignerListSet.signer_quorum)
+        pub signer_quorum: ::std::option::Option<u32>,
+        // @@protoc_insertion_point(field:hw.trezor.messages.ripple.RippleSignTx.RippleSignerListSet.signer_entries)
+        pub signer_entries: ::std::vec::Vec<RippleSignerEntry>,
+        // special fields
+        // @@protoc_insertion_point(special_field:hw.trezor.messages.ripple.RippleSignTx.RippleSignerListSet.special_fields)
+        pub special_fields: ::protobuf::SpecialFields,
+    }
+
+    impl<'a> ::std::default::Default for &'a RippleSignerListSet {
+        fn default() -> &'a RippleSignerListSet {
+            <RippleSignerListSet as ::protobuf::Message>::default_instance()
+        }
+    }
+
+    impl RippleSignerListSet {
+        pub fn new() -> RippleSignerListSet {
+            ::std::default::Default::default()
+        }
+
+        // required uint32 signer_quorum = 1;
+
+        pub fn signer_quorum(&self) -> u32 {
+            self.signer_quorum.unwrap_or(0)
+        }
+
+        pub fn clear_signer_quorum(&mut self) {
+            self.signer_quorum = ::std::option::Option::None;
+        }
+
+        pub fn has_signer_quorum(&self) -> bool {
+            self.signer_quorum.is_some()
+        }
+
+        // Param is passed by value, moved
+        pub fn set_signer_quorum(&mut self, v: u32) {
+            self.signer_quorum = ::std::option::Option::Some(v);
+        }
+
+        pub(in super) fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+            let mut fields = ::std::vec::Vec::with_capacity(2);
+            let mut oneofs = ::std::vec::Vec::with_capacity(0);
+            fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+                "signer_quorum",
+                |m: &RippleSignerListSet| { &m.signer_quorum },
+                |m: &mut RippleSignerListSet| { &mut m.signer_quorum },
+            ));
+            fields.push(::protobuf::reflect::rt::v2::make_vec_simpler_accessor::<_, _>(
+                "signer_entries",
+                |m: &RippleSignerListSet| { &m.signer_entries },
+                |m: &mut RippleSignerListSet| { &mut m.signer_entries },
+            ));
+            ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<RippleSignerListSet>(
+                "RippleSignTx.RippleSignerListSet",
+                fields,
+                oneofs,
+            )
+        }
+    }
+
+    impl ::protobuf::Message for RippleSignerListSet {
+        const NAME: &'static str = "RippleSignerListSet";
+
+        fn is_initialized(&self) -> bool {
+            if self.signer_quorum.is_none() {
+                return false;
+            }
+            for v in &self.signer_entries {
+                if !v.is_initialized() {
+                    return false;
+                }
+            };
+            true
+        }
+
+        fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+            while let Some(tag) = is.read_raw_tag_or_eof()? {
+                match tag {
+                    8 => {
+                        self.signer_quorum = ::std::option::Option::Some(is.read_uint32()?);
+                    },
+                    18 => {
+                        self.signer_entries.push(is.read_message()?);
+                    },
+                    tag => {
+                        ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                    },
+                };
+            }
+            ::std::result::Result::Ok(())
+        }
+
+        // Compute sizes of nested messages
+        #[allow(unused_variables)]
+        fn compute_size(&self) -> u64 {
+            let mut my_size = 0;
+            if let Some(v) = self.signer_quorum {
+                my_size += ::protobuf::rt::uint32_size(1, v);
+            }
+            for value in &self.signer_entries {
+                let len = value.compute_size();
+                my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
+            };
+            my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+            self.special_fields.cached_size().set(my_size as u32);
+            my_size
+        }
+
+        fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+            if let Some(v) = self.signer_quorum {
+                os.write_uint32(1, v)?;
+            }
+            for v in &self.signer_entries {
+                ::protobuf::rt::write_message_field_with_cached_size(2, v, os)?;
+            };
+            os.write_unknown_fields(self.special_fields.unknown_fields())?;
+            ::std::result::Result::Ok(())
+        }
+
+        fn special_fields(&self) -> &::protobuf::SpecialFields {
+            &self.special_fields
+        }
+
+        fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+            &mut self.special_fields
+        }
+
+        fn new() -> RippleSignerListSet {
+            RippleSignerListSet::new()
+        }
+
+        fn clear(&mut self) {
+            self.signer_quorum = ::std::option::Option::None;
+            self.signer_entries.clear();
+            self.special_fields.clear();
+        }
+
+        fn default_instance() -> &'static RippleSignerListSet {
+            static instance: RippleSignerListSet = RippleSignerListSet {
+                signer_quorum: ::std::option::Option::None,
+                signer_entries: ::std::vec::Vec::new(),
+                special_fields: ::protobuf::SpecialFields::new(),
+            };
+            &instance
+        }
+    }
+
+    impl ::protobuf::MessageFull for RippleSignerListSet {
+        fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+            static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+            descriptor.get(|| super::file_descriptor().message_by_package_relative_name("RippleSignTx.RippleSignerListSet").unwrap()).clone()
+        }
+    }
+
+    impl ::std::fmt::Display for RippleSignerListSet {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            ::protobuf::text_format::fmt(self, f)
+        }
+    }
+
+    impl ::protobuf::reflect::ProtobufValue for RippleSignerListSet {
+        type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+    }
+
+    // @@protoc_insertion_point(message:hw.trezor.messages.ripple.RippleSignTx.RippleSignerEntry)
+    #[derive(PartialEq,Clone,Default,Debug)]
+    pub struct RippleSignerEntry {
+        // message fields
+        // @@protoc_insertion_point(field:hw.trezor.messages.ripple.RippleSignTx.RippleSignerEntry.account)
+        pub account: ::std::option::Option<::std::string::String>,
+        // @@protoc_insertion_point(field:hw.trezor.messages.ripple.RippleSignTx.RippleSignerEntry.signer_weight)
+        pub signer_weight: ::std::option::Option<u32>,
+        // special fields
+        // @@protoc_insertion_point(special_field:hw.trezor.messages.ripple.RippleSignTx.RippleSignerEntry.special_fields)
+        pub special_fields: ::protobuf::SpecialFields,
+    }
+
+    impl<'a> ::std::default::Default for &'a RippleSignerEntry {
+        fn default() -> &'a RippleSignerEntry {
+            <RippleSignerEntry as ::protobuf::Message>::default_instance()
+        }
+    }
+
+    impl RippleSignerEntry {
+        pub fn new() -> RippleSignerEntry {
+            ::std::default::Default::default()
+        }
+
+        // required string account = 1;
+
+        pub fn account(&self) -> &str {
+            match self.account.as_ref() {
+                Some(v) => v,
+                None => "",
+            }
+        }
+
+        pub fn clear_account(&mut self) {
+            self.account = ::std::option::Option::None;
+        }
+
+        pub fn has_account(&self) -> bool {
+            self.account.is_some()
+        }
+
+        // Param is passed by value, moved
+        pub fn set_account(&mut self, v: ::std::string::String) {
+            self.account = ::std::option::Option::Some(v);
+        }
+
+        // Mutable pointer to the field.
+        // If field is not initialized, it is initialized with default value first.
+        pub fn mut_account(&mut self) -> &mut ::std::string::String {
+            if self.account.is_none() {
+                self.account = ::std::option::Option::Some(::std::string::String::new());
+            }
+            self.account.as_mut().unwrap()
+        }
+
+        // Take field
+        pub fn take_account(&mut self) -> ::std::string::String {
+            self.account.take().unwrap_or_else(|| ::std::string::String::new())
+        }
+
+        // required uint32 signer_weight = 2;
+
+        pub fn signer_weight(&self) -> u32 {
+            self.signer_weight.unwrap_or(0)
+        }
+
+        pub fn clear_signer_weight(&mut self) {
+            self.signer_weight = ::std::option::Option::None;
+        }
+
+        pub fn has_signer_weight(&self) -> bool {
+            self.signer_weight.is_some()
+        }
+
+        // Param is passed by value, moved
+        pub fn set_signer_weight(&mut self, v: u32) {
+            self.signer_weight = ::std::option::Option::Some(v);
+        }
+
+        pub(in super) fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+            let mut fields = ::std::vec::Vec::with_capacity(2);
+            let mut oneofs = ::std::vec::Vec::with_capacity(0);
+            fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+                "account",
+                |m: &RippleSignerEntry| { &m.account },
+                |m: &mut RippleSignerEntry| { &mut m.account },
+            ));
+            fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+                "signer_weight",
+                |m: &RippleSignerEntry| { &m.signer_weight },
+                |m: &mut RippleSignerEntry| { &mut m.signer_weight },
+            ));
+            ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<RippleSignerEntry>(
+                "RippleSignTx.RippleSignerEntry",
+                fields,
+                oneofs,
+            )
+        }
+    }
+
+    impl ::protobuf::Message for RippleSignerEntry {
+        const NAME: &'static str = "RippleSignerEntry";
+
+        fn is_initialized(&self) -> bool {
+            if self.account.is_none() {
+                return false;
+            }
+            if self.signer_weight.is_none() {
+                return false;
+            }
+            true
+        }
+
+        fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+            while let Some(tag) = is.read_raw_tag_or_eof()? {
+                match tag {
+                    10 => {
+                        self.account = ::std::option::Option::Some(is.read_string()?);
+                    },
+                    16 => {
+                        self.signer_weight = ::std::option::Option::Some(is.read_uint32()?);
+                    },
+                    tag => {
+                        ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                    },
+                };
+            }
+            ::std::result::Result::Ok(())
+        }
+
+        // Compute sizes of nested messages
+        #[allow(unused_variables)]
+        fn compute_size(&self) -> u64 {
+            let mut my_size = 0;
+            if let Some(v) = self.account.as_ref() {
+                my_size += ::protobuf::rt::string_size(1, &v);
+            }
+            if let Some(v) = self.signer_weight {
+                my_size += ::protobuf::rt::uint32_size(2, v);
+            }
+            my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+            self.special_fields.cached_size().set(my_size as u32);
+            my_size
+        }
+
+        fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+            if let Some(v) = self.account.as_ref() {
+                os.write_string(1, v)?;
+            }
+            if let Some(v) = self.signer_weight {
+                os.write_uint32(2, v)?;
+            }
+            os.write_unknown_fields(self.special_fields.unknown_fields())?;
+            ::std::result::Result::Ok(())
+        }
+
+        fn special_fields(&self) -> &::protobuf::SpecialFields {
+            &self.special_fields
+        }
+
+        fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+            &mut self.special_fields
+        }
+
+        fn new() -> RippleSignerEntry {
+            RippleSignerEntry::new()
+        }
+
+        fn clear(&mut self) {
+            self.account = ::std::option::Option::None;
+            self.signer_weight = ::std::option::Option::None;
+            self.special_fields.clear();
+        }
+
+        fn default_instance() -> &'static RippleSignerEntry {
+            static instance: RippleSignerEntry = RippleSignerEntry {
+                account: ::std::option::Option::None,
+                signer_weight: ::std::option::Option::None,
+                special_fields: ::protobuf::SpecialFields::new(),
+            };
+            &instance
+        }
+    }
+
+    impl ::protobuf::MessageFull for RippleSignerEntry {
+        fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+            static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+            descriptor.get(|| super::file_descriptor().message_by_package_relative_name("RippleSignTx.RippleSignerEntry").unwrap()).clone()
+        }
+    }
+
+    impl ::std::fmt::Display for RippleSignerEntry {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            ::protobuf::text_format::fmt(self, f)
+        }
+    }
+
+    impl ::protobuf::reflect::ProtobufValue for RippleSignerEntry {
+        type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+    }
 }
 
 // @@protoc_insertion_point(message:hw.trezor.messages.ripple.RippleSignedTx)
@@ -1452,7 +1936,7 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     \x20\x03(\rR\x08addressN\x12!\n\x0cshow_display\x18\x02\x20\x01(\x08R\
     \x0bshowDisplay\x12\x1a\n\x08chunkify\x18\x03\x20\x01(\x08R\x08chunkify\
     \";\n\rRippleAddress\x12\x18\n\x07address\x18\x01\x20\x02(\tR\x07address\
-    \x12\x10\n\x03mac\x18\x02\x20\x01(\x0cR\x03mac\"\xee\x04\n\x0cRippleSign\
+    \x12\x10\n\x03mac\x18\x02\x20\x01(\x0cR\x03mac\"\xfe\x07\n\x0cRippleSign\
     Tx\x12\x1b\n\taddress_n\x18\x01\x20\x03(\rR\x08addressN\x12\x10\n\x03fee\
     \x18\x02\x20\x02(\x04R\x03fee\x12\x17\n\x05flags\x18\x03\x20\x01(\r:\x01\
     0R\x05flags\x12\x1a\n\x08sequence\x18\x04\x20\x02(\rR\x08sequence\x120\n\
@@ -1462,14 +1946,22 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     R\x08chunkify\x12J\n\x0bpayment_req\x18\x08\x20\x01(\x0b2).hw.trezor.mes\
     sages.common.PaymentRequestR\npaymentReq\x12b\n\x0eaccount_delete\x18\t\
     \x20\x01(\x0b2;.hw.trezor.messages.ripple.RippleSignTx.RippleAccountDele\
-    teR\raccountDelete\x1ar\n\rRipplePayment\x12\x16\n\x06amount\x18\x01\x20\
-    \x02(\x04R\x06amount\x12\x20\n\x0bdestination\x18\x02\x20\x02(\tR\x0bdes\
-    tination\x12'\n\x0fdestination_tag\x18\x03\x20\x01(\rR\x0edestinationTag\
-    \x1a7\n\x13RippleAccountDelete\x12\x20\n\x0bdestination\x18\x01\x20\x02(\
-    \tR\x0bdestination\"S\n\x0eRippleSignedTx\x12\x1c\n\tsignature\x18\x01\
-    \x20\x02(\x0cR\tsignature\x12#\n\rserialized_tx\x18\x02\x20\x02(\x0cR\
-    \x0cserializedTxB:\n#com.satoshilabs.trezor.lib.protobufB\x13TrezorMessa\
-    geRipple\
+    teR\raccountDelete\x12\x1c\n\tmultisign\x18\n\x20\x01(\x08R\tmultisign\
+    \x12\x18\n\x07account\x18\x0b\x20\x01(\tR\x07account\x12c\n\x0fsigner_li\
+    st_set\x18\x0c\x20\x01(\x0b2;.hw.trezor.messages.ripple.RippleSignTx.Rip\
+    pleSignerListSetR\rsignerListSet\x1ar\n\rRipplePayment\x12\x16\n\x06amou\
+    nt\x18\x01\x20\x02(\x04R\x06amount\x12\x20\n\x0bdestination\x18\x02\x20\
+    \x02(\tR\x0bdestination\x12'\n\x0fdestination_tag\x18\x03\x20\x01(\rR\
+    \x0edestinationTag\x1a7\n\x13RippleAccountDelete\x12\x20\n\x0bdestinatio\
+    n\x18\x01\x20\x02(\tR\x0bdestination\x1a\x9c\x01\n\x13RippleSignerListSe\
+    t\x12#\n\rsigner_quorum\x18\x01\x20\x02(\rR\x0csignerQuorum\x12`\n\x0esi\
+    gner_entries\x18\x02\x20\x03(\x0b29.hw.trezor.messages.ripple.RippleSign\
+    Tx.RippleSignerEntryR\rsignerEntries\x1aR\n\x11RippleSignerEntry\x12\x18\
+    \n\x07account\x18\x01\x20\x02(\tR\x07account\x12#\n\rsigner_weight\x18\
+    \x02\x20\x02(\rR\x0csignerWeight\"S\n\x0eRippleSignedTx\x12\x1c\n\tsigna\
+    ture\x18\x01\x20\x02(\x0cR\tsignature\x12#\n\rserialized_tx\x18\x02\x20\
+    \x02(\x0cR\x0cserializedTxB:\n#com.satoshilabs.trezor.lib.protobufB\x13T\
+    rezorMessageRipple\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file
@@ -1488,13 +1980,15 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
         let generated_file_descriptor = generated_file_descriptor_lazy.get(|| {
             let mut deps = ::std::vec::Vec::with_capacity(1);
             deps.push(super::messages_common::file_descriptor().clone());
-            let mut messages = ::std::vec::Vec::with_capacity(6);
+            let mut messages = ::std::vec::Vec::with_capacity(8);
             messages.push(RippleGetAddress::generated_message_descriptor_data());
             messages.push(RippleAddress::generated_message_descriptor_data());
             messages.push(RippleSignTx::generated_message_descriptor_data());
             messages.push(RippleSignedTx::generated_message_descriptor_data());
             messages.push(ripple_sign_tx::RipplePayment::generated_message_descriptor_data());
             messages.push(ripple_sign_tx::RippleAccountDelete::generated_message_descriptor_data());
+            messages.push(ripple_sign_tx::RippleSignerListSet::generated_message_descriptor_data());
+            messages.push(ripple_sign_tx::RippleSignerEntry::generated_message_descriptor_data());
             let mut enums = ::std::vec::Vec::with_capacity(0);
             ::protobuf::reflect::GeneratedFileDescriptor::new_generated(
                 file_descriptor_proto(),

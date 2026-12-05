@@ -5299,6 +5299,9 @@ if TYPE_CHECKING:
         chunkify: "bool | None"
         payment_req: "PaymentRequest | None"
         account_delete: "RippleAccountDelete | None"
+        multisign: "bool | None"
+        account: "str | None"
+        signer_list_set: "RippleSignerListSet | None"
 
         def __init__(
             self,
@@ -5312,6 +5315,9 @@ if TYPE_CHECKING:
             chunkify: "bool | None" = None,
             payment_req: "PaymentRequest | None" = None,
             account_delete: "RippleAccountDelete | None" = None,
+            multisign: "bool | None" = None,
+            account: "str | None" = None,
+            signer_list_set: "RippleSignerListSet | None" = None,
         ) -> None:
             pass
 
@@ -5365,6 +5371,38 @@ if TYPE_CHECKING:
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["RippleAccountDelete"]:
+            return isinstance(msg, cls)
+
+    class RippleSignerListSet(protobuf.MessageType):
+        signer_quorum: "int"
+        signer_entries: "list[RippleSignerEntry]"
+
+        def __init__(
+            self,
+            *,
+            signer_quorum: "int",
+            signer_entries: "list[RippleSignerEntry] | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["RippleSignerListSet"]:
+            return isinstance(msg, cls)
+
+    class RippleSignerEntry(protobuf.MessageType):
+        account: "str"
+        signer_weight: "int"
+
+        def __init__(
+            self,
+            *,
+            account: "str",
+            signer_weight: "int",
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["RippleSignerEntry"]:
             return isinstance(msg, cls)
 
     class SolanaGetPublicKey(protobuf.MessageType):
