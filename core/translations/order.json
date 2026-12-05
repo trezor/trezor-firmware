@@ -1324,5 +1324,15 @@
   "1322": "language__german",
   "1323": "language__indonesian",
   "1324": "language__portuguese",
-  "1325": "language__spanish"
+  "1325": "language__spanish",
+  "1326": "ripple__multisign_account",
+  "1327": "ripple__multisign_signer",
+  "1328": "ripple__multisign_title",
+  "1329": "ripple__multisign_warning",
+  "1330": "ripple__signer_list",
+  "1331": "ripple__signer_list_delete",
+  "1332": "ripple__signer_quorum",
+  "1333": "ripple__signer_quorum_template",
+  "1334": "ripple__signer_template",
+  "1335": "ripple__signer_weight_template"
 }
