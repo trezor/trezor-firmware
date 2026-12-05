@@ -1,8 +1,8 @@
 //! The `UiV1` vtable: how an app reaches Core's UI and progress screens, and
 //! the request types it carries.
 //!
-//! Every request type is both stabby (so it crosses this vtable as is) and
-//! rkyv (so `core/embed/api` serializes that same value for IPC).
+//! Every request type is stabby, so it crosses this vtable as is;
+//! `core/embed/api` converts it into its own IPC type.
 //!
 //! A method and the type it takes are versioned together: a request type that
 //! changes beyond its reserved room becomes `…V2`, taken by a new `…_v2`

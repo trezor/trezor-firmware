@@ -1,12 +1,11 @@
 //! The UI request types: what an app sends to core's UI and progress
 //! services, and core's replies.
 //!
-//! Each type is serialized with [`rkyv`] and sent over IPC between the app and
-//! the core task. A UI request is what `modui` builds and sends as it is: its
-//! `Field` and `Extra` wrap [`WireField`] and [`WireExtra`]. Fields are `pub`
-//! because core reads them straight off the archived form.
+//! A UI request is what `modui` builds and sends as it is: its `Field` and
+//! `Extra` wrap [`WireField`] and [`WireExtra`]. `core/embed/api` converts
+//! them into its own IPC types, which only the firmware sees.
 //!
-//! The types also cross the [`UiV1`](super::UiV1) vtable by value, between an
+//! The types cross the [`UiV1`](super::UiV1) vtable by value, between an
 //! app and a firmware that are built apart, so their layout is the app ABI.
 //! That is why the enums number their variants explicitly, and why
 //! [`TrezorUiEnumV1`] and [`WireField`] keep a `Reserved` variant: a new
@@ -15,7 +14,6 @@
 //! version, such as `TrezorUiEnumV2` with its own `ui_call_v2`.
 
 use num_enum::TryFromPrimitive;
-use rkyv::{Archive, Deserialize, Serialize};
 use stabby::slice::SliceMut;
 use ufmt::derive::uDebug;
 
@@ -36,8 +34,8 @@ pub trait Source {
 
 /// A borrowed [`Source`], as a request carries it.
 ///
-/// Not serialized: it points into the app's own memory, which does not cross
-/// IPC.
+/// It points into the app's own memory, so it never reaches core: the
+/// firmware's half on the app's task reads it for core.
 #[stabby::stabby]
 #[derive(Copy, Clone)]
 pub struct SourceRef<'a> {
@@ -70,11 +68,11 @@ impl ufmt::uDebug for SourceRef<'_> {
 /// what it needs, and decides how core formats and draws it: the app chooses
 /// the kind by what the value is, never by how it should look.
 ///
-/// A `TextSource` crosses IPC as its label and length: core pulls the text
+/// A `TextSource` reaches core as its label and length: core pulls the text
 /// itself from `source` in chunks while the person pages.
 #[stabby::stabby]
 #[repr(C, u8)]
-#[derive(uDebug, Copy, Clone, Archive, Serialize)]
+#[derive(uDebug, Copy, Clone)]
 pub enum WireField<'a> {
     /// Words or a number, shown as written.
     #[non_exhaustive]
@@ -110,7 +108,6 @@ pub enum WireField<'a> {
         /// The text's length in UTF-8 bytes.
         len: u32,
         /// Where the text comes from.
-        #[rkyv(with = rkyv::with::Skip)]
         source: SourceRef<'a>,
     } = 3,
     /// A sentence with no label: a question or an explanation.
@@ -142,37 +139,10 @@ impl WireField<'_> {
     }
 }
 
-// Message ids on the UI service. A decision is the request's own id; a chunk
-// request has its own so that neither is mistaken for a decision. Each chunk
-// request is answered with the chunk itself, or with the chunk-failed id when
-// the app cannot produce it, so the two alternate until core sends the
-// decision.
-
-/// The id of a request, and of core's decision on it.
-pub const UI_MSG_DECISION: u16 = 0;
-/// The id of core's [`UiChunkRequest`], and of the app's chunk that answers it.
-pub const UI_MSG_CHUNK: u16 = 1;
-/// The id of the app's answer when its source could not produce a chunk.
-pub const UI_MSG_CHUNK_FAILED: u16 = 2;
-
-/// One chunk of a `TextSource` field, as core asks the app for it.
-///
-/// `field` is the field's flat index: the request's own facts first, then each
-/// extra's facts in order. The app answers with the bytes themselves.
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize, Deserialize)]
-pub struct UiChunkRequest {
-    /// The field's flat index.
-    pub field: u16,
-    /// Where the chunk starts.
-    pub offset: u32,
-    /// How many bytes to read.
-    pub len: u32,
-}
-
 /// More the person can open from a review's menu: the entry's label, and the
 /// facts shown when it is picked.
 #[stabby::stabby]
-#[derive(uDebug, Copy, Clone, Archive, Serialize)]
+#[derive(uDebug, Copy, Clone)]
 pub struct WireExtra<'a> {
     /// The menu entry's label.
     pub(crate) label: StrSlice<'a>,
@@ -181,7 +151,7 @@ pub struct WireExtra<'a> {
 }
 
 // The fields stay private to the SDK, so an extra is built only by
-// `modui::Extra::new`; core reads them back through these.
+// `modui::Extra::new`; the firmware reads them back through these.
 impl<'a> WireExtra<'a> {
     /// The menu entry's label.
     pub fn label(&self) -> StrSlice<'a> {
@@ -191,18 +161,6 @@ impl<'a> WireExtra<'a> {
     /// The facts shown when the entry is picked.
     pub fn fields(&self) -> Slice<'a, WireField<'a>> {
         self.fields
-    }
-}
-
-impl<'a> ArchivedWireExtra<'a> {
-    /// The menu entry's label.
-    pub fn label(&self) -> &rkyv::Archived<StrSlice<'a>> {
-        &self.label
-    }
-
-    /// The facts shown when the entry is picked.
-    pub fn fields(&self) -> &rkyv::Archived<Slice<'a, WireField<'a>>> {
-        &self.fields
     }
 }
 
@@ -221,7 +179,7 @@ pub const MAX_STREAMED_FIELDS: usize = 1;
 /// How the person answers a review, which decides how core draws its yes.
 #[stabby::stabby]
 #[repr(u8)]
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize, TryFromPrimitive)]
+#[derive(uDebug, Copy, Clone, PartialEq, Eq, TryFromPrimitive)]
 pub enum Answer {
     /// A step: a tap, with the menu for the extras and the way out.
     Confirm = 0,
@@ -250,7 +208,7 @@ impl Answer {
 /// Facts for the person to read, then answer as `answer` says; sent as
 /// [`TrezorUiEnumV1::Review`].
 #[stabby::stabby]
-#[derive(uDebug, Copy, Clone, Archive, Serialize)]
+#[derive(uDebug, Copy, Clone)]
 pub struct ReviewRequest<'a> {
     /// The step's name, relative to the app.
     pub step: StrSlice<'a>,
@@ -267,7 +225,7 @@ pub struct ReviewRequest<'a> {
 /// An address or public key of the person's own, sent as
 /// [`TrezorUiEnumV1::VerifyAddress`] or [`TrezorUiEnumV1::VerifyPubkey`].
 #[stabby::stabby]
-#[derive(uDebug, Copy, Clone, Archive, Serialize)]
+#[derive(uDebug, Copy, Clone)]
 pub struct VerifyRequest<'a> {
     /// The step's name, relative to the app.
     pub step: StrSlice<'a>,
@@ -281,7 +239,7 @@ pub struct VerifyRequest<'a> {
 
 /// The end of a flow, sent as [`TrezorUiEnumV1::Done`].
 #[stabby::stabby]
-#[derive(uDebug, Copy, Clone, Archive, Serialize)]
+#[derive(uDebug, Copy, Clone)]
 pub struct DoneRequest<'a> {
     /// The step's name, relative to the app.
     pub step: StrSlice<'a>,
@@ -289,13 +247,13 @@ pub struct DoneRequest<'a> {
     pub text: StrSlice<'a>,
 }
 
-/// One UI request, as it crosses IPC: one variant per decision an app asks.
+/// One UI request: one variant per decision an app asks.
 ///
-/// The discriminants match the wire's: a new variant goes at the end with a
-/// new value, and no value is ever renumbered or reused.
+/// A new variant goes at the end with a new value, and no value is ever
+/// renumbered or reused.
 #[stabby::stabby]
 #[repr(C, u8)]
-#[derive(uDebug, Copy, Clone, Archive, Serialize)]
+#[derive(uDebug, Copy, Clone)]
 pub enum TrezorUiEnumV1<'a> {
     /// Facts to read and answer.
     Review(ReviewRequest<'a>) = 0,
@@ -322,7 +280,7 @@ pub enum TrezorUiEnumV1<'a> {
 #[must_use]
 #[stabby::stabby]
 #[repr(u8)]
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize, Deserialize, TryFromPrimitive)]
+#[derive(uDebug, Copy, Clone, PartialEq, Eq, TryFromPrimitive)]
 pub enum TrezorUiResultV1 {
     /// Confirmed.
     Confirmed = 0,
@@ -339,7 +297,7 @@ pub enum TrezorUiResultV1 {
 /// one does no harm. Only what the app chose travels; how the bar looks is
 /// core's.
 #[stabby::stabby]
-#[derive(uDebug, Copy, Clone, PartialEq, Eq, Archive, Serialize)]
+#[derive(uDebug, Copy, Clone, PartialEq, Eq)]
 pub struct ProgressV1<'a> {
     /// What the work is, such as `"Signing"`.
     pub label: StrSlice<'a>,
@@ -349,6 +307,3 @@ pub struct ProgressV1<'a> {
     /// bar shows motion rather than a fill.
     pub total: u32,
 }
-
-/// The id of a [`ProgressV1`] on the progress service, and of core's reply.
-pub const PROGRESS_MSG: u16 = 0;
