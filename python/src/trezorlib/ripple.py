@@ -29,6 +29,9 @@ if TYPE_CHECKING:
 REQUIRED_FIELDS = ("Fee", "Sequence", "TransactionType")
 REQUIRED_PAYMENT_FIELDS = ("Amount", "Destination")
 REQUIRED_ACCOUNT_DELETE_FIELDS = ("Destination",)
+REQUIRED_SIGNER_ENTRY_FIELDS = ("Account", "SignerWeight")
+TRANSACTION_TYPES = ("Payment", "AccountDelete", "SignerListSet")
+MULTISIGN_TRANSACTION_TYPES = ("Payment", "SignerListSet")
 
 
 def get_address(*args: Any, **kwargs: Any) -> str:
@@ -65,27 +68,58 @@ def sign_tx(
 
 
 def create_sign_tx_msg(transaction: dict) -> messages.RippleSignTx:
+    """Create a RippleSignTx message from a JSON-like dict.
+
+    Besides the common fields, the dict must contain exactly one object named
+    after the transaction type (`Payment`, `AccountDelete` or `SignerListSet`).
+
+    To co-sign a transaction as a member of another account's SignerList, set
+    `"Multisign": true` and `"Account"` to the multi-signed account.
+    """
     if not all(transaction.get(k) for k in REQUIRED_FIELDS):
         raise ValueError("Some of the required fields missing")
     tx_type = transaction["TransactionType"]
-    if tx_type not in ("Payment", "AccountDelete"):
+    if tx_type not in TRANSACTION_TYPES:
         raise ValueError(
-            "Only Payment and AccountDelete transaction types are supported"
+            "Only Payment, AccountDelete and SignerListSet transaction types are supported"
         )
-    if "Payment" in transaction and "AccountDelete" in transaction:
-        raise ValueError("Transaction cannot contain both Payment and AccountDelete")
+    if sum(1 for t in TRANSACTION_TYPES if t in transaction) > 1:
+        raise ValueError("Transaction must contain exactly one transaction object")
+    if tx_type not in transaction:
+        raise ValueError(f"{tx_type} transaction missing {tx_type} object")
     if tx_type == "Payment":
-        if "Payment" not in transaction:
-            raise ValueError("Payment transaction missing Payment object")
         if not all(transaction["Payment"].get(k) for k in REQUIRED_PAYMENT_FIELDS):
             raise ValueError("Some of the required payment fields missing")
     elif tx_type == "AccountDelete":
-        if "AccountDelete" not in transaction:
-            raise ValueError("AccountDelete transaction missing AccountDelete object")
         if not all(
             transaction["AccountDelete"].get(k) for k in REQUIRED_ACCOUNT_DELETE_FIELDS
         ):
             raise ValueError("Some of the required account delete fields missing")
+    elif tx_type == "SignerListSet":
+        transaction = _normalize_signer_list_set(transaction)
+
+    if transaction.get("Multisign"):
+        if tx_type not in MULTISIGN_TRANSACTION_TYPES:
+            raise ValueError(f"Multisign is not supported for {tx_type}")
+        if not transaction.get("Account"):
+            raise ValueError("Multisign transaction missing Account")
 
     converted = dict_from_camelcase(transaction)
     return dict_to_proto(messages.RippleSignTx, converted)
+
+
+def _normalize_signer_list_set(transaction: dict) -> dict:
+    signer_list_set = dict(transaction["SignerListSet"])
+    if signer_list_set.get("SignerQuorum") is None:
+        raise ValueError("SignerListSet missing SignerQuorum")
+    entries = []
+    for entry in signer_list_set.get("SignerEntries", []):
+        # accept the xrpl.js / rippled form {"SignerEntry": {...}} as well
+        entry = entry.get("SignerEntry", entry)
+        if not all(entry.get(k) for k in REQUIRED_SIGNER_ENTRY_FIELDS):
+            raise ValueError("Some of the required signer entry fields missing")
+        entries.append(
+            {"Account": entry["Account"], "SignerWeight": entry["SignerWeight"]}
+        )
+    signer_list_set["SignerEntries"] = entries
+    return {**transaction, "SignerListSet": signer_list_set}
