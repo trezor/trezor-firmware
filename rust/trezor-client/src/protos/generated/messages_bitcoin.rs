@@ -1076,6 +1076,789 @@ impl ::protobuf::reflect::ProtobufValue for PublicKey {
     type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
 }
 
+// @@protoc_insertion_point(message:hw.trezor.messages.bitcoin.MiniscriptPolicy)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct MiniscriptPolicy {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptPolicy.descriptor)
+    pub descriptor: ::std::option::Option<::std::string::String>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptPolicy.keys)
+    pub keys: ::std::vec::Vec<MiniscriptKeyExpr>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptPolicy.own_index)
+    pub own_index: ::std::option::Option<u32>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.bitcoin.MiniscriptPolicy.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a MiniscriptPolicy {
+    fn default() -> &'a MiniscriptPolicy {
+        <MiniscriptPolicy as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl MiniscriptPolicy {
+    pub fn new() -> MiniscriptPolicy {
+        ::std::default::Default::default()
+    }
+
+    // required string descriptor = 1;
+
+    pub fn descriptor(&self) -> &str {
+        match self.descriptor.as_ref() {
+            Some(v) => v,
+            None => "",
+        }
+    }
+
+    pub fn clear_descriptor(&mut self) {
+        self.descriptor = ::std::option::Option::None;
+    }
+
+    pub fn has_descriptor(&self) -> bool {
+        self.descriptor.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_descriptor(&mut self, v: ::std::string::String) {
+        self.descriptor = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_descriptor(&mut self) -> &mut ::std::string::String {
+        if self.descriptor.is_none() {
+            self.descriptor = ::std::option::Option::Some(::std::string::String::new());
+        }
+        self.descriptor.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_descriptor(&mut self) -> ::std::string::String {
+        self.descriptor.take().unwrap_or_else(|| ::std::string::String::new())
+    }
+
+    // required uint32 own_index = 3;
+
+    pub fn own_index(&self) -> u32 {
+        self.own_index.unwrap_or(0)
+    }
+
+    pub fn clear_own_index(&mut self) {
+        self.own_index = ::std::option::Option::None;
+    }
+
+    pub fn has_own_index(&self) -> bool {
+        self.own_index.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_own_index(&mut self, v: u32) {
+        self.own_index = ::std::option::Option::Some(v);
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(3);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "descriptor",
+            |m: &MiniscriptPolicy| { &m.descriptor },
+            |m: &mut MiniscriptPolicy| { &mut m.descriptor },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_vec_simpler_accessor::<_, _>(
+            "keys",
+            |m: &MiniscriptPolicy| { &m.keys },
+            |m: &mut MiniscriptPolicy| { &mut m.keys },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "own_index",
+            |m: &MiniscriptPolicy| { &m.own_index },
+            |m: &mut MiniscriptPolicy| { &mut m.own_index },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<MiniscriptPolicy>(
+            "MiniscriptPolicy",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for MiniscriptPolicy {
+    const NAME: &'static str = "MiniscriptPolicy";
+
+    fn is_initialized(&self) -> bool {
+        if self.descriptor.is_none() {
+            return false;
+        }
+        if self.own_index.is_none() {
+            return false;
+        }
+        for v in &self.keys {
+            if !v.is_initialized() {
+                return false;
+            }
+        };
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                10 => {
+                    self.descriptor = ::std::option::Option::Some(is.read_string()?);
+                },
+                18 => {
+                    self.keys.push(is.read_message()?);
+                },
+                24 => {
+                    self.own_index = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.descriptor.as_ref() {
+            my_size += ::protobuf::rt::string_size(1, &v);
+        }
+        for value in &self.keys {
+            let len = value.compute_size();
+            my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
+        };
+        if let Some(v) = self.own_index {
+            my_size += ::protobuf::rt::uint32_size(3, v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.descriptor.as_ref() {
+            os.write_string(1, v)?;
+        }
+        for v in &self.keys {
+            ::protobuf::rt::write_message_field_with_cached_size(2, v, os)?;
+        };
+        if let Some(v) = self.own_index {
+            os.write_uint32(3, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> MiniscriptPolicy {
+        MiniscriptPolicy::new()
+    }
+
+    fn clear(&mut self) {
+        self.descriptor = ::std::option::Option::None;
+        self.keys.clear();
+        self.own_index = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static MiniscriptPolicy {
+        static instance: MiniscriptPolicy = MiniscriptPolicy {
+            descriptor: ::std::option::Option::None,
+            keys: ::std::vec::Vec::new(),
+            own_index: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for MiniscriptPolicy {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("MiniscriptPolicy").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for MiniscriptPolicy {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for MiniscriptPolicy {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.bitcoin.MiniscriptKeyExpr)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct MiniscriptKeyExpr {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptKeyExpr.node)
+    pub node: ::protobuf::MessageField<super::messages_common::HDNodeType>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptKeyExpr.derivation_path)
+    pub derivation_path: ::std::vec::Vec<u32>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptKeyExpr.root_fingerprint)
+    pub root_fingerprint: ::std::option::Option<u32>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.bitcoin.MiniscriptKeyExpr.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a MiniscriptKeyExpr {
+    fn default() -> &'a MiniscriptKeyExpr {
+        <MiniscriptKeyExpr as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl MiniscriptKeyExpr {
+    pub fn new() -> MiniscriptKeyExpr {
+        ::std::default::Default::default()
+    }
+
+    // required uint32 root_fingerprint = 3;
+
+    pub fn root_fingerprint(&self) -> u32 {
+        self.root_fingerprint.unwrap_or(0)
+    }
+
+    pub fn clear_root_fingerprint(&mut self) {
+        self.root_fingerprint = ::std::option::Option::None;
+    }
+
+    pub fn has_root_fingerprint(&self) -> bool {
+        self.root_fingerprint.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_root_fingerprint(&mut self, v: u32) {
+        self.root_fingerprint = ::std::option::Option::Some(v);
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(3);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_message_field_accessor::<_, super::messages_common::HDNodeType>(
+            "node",
+            |m: &MiniscriptKeyExpr| { &m.node },
+            |m: &mut MiniscriptKeyExpr| { &mut m.node },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_vec_simpler_accessor::<_, _>(
+            "derivation_path",
+            |m: &MiniscriptKeyExpr| { &m.derivation_path },
+            |m: &mut MiniscriptKeyExpr| { &mut m.derivation_path },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "root_fingerprint",
+            |m: &MiniscriptKeyExpr| { &m.root_fingerprint },
+            |m: &mut MiniscriptKeyExpr| { &mut m.root_fingerprint },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<MiniscriptKeyExpr>(
+            "MiniscriptKeyExpr",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for MiniscriptKeyExpr {
+    const NAME: &'static str = "MiniscriptKeyExpr";
+
+    fn is_initialized(&self) -> bool {
+        if self.node.is_none() {
+            return false;
+        }
+        if self.root_fingerprint.is_none() {
+            return false;
+        }
+        for v in &self.node {
+            if !v.is_initialized() {
+                return false;
+            }
+        };
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                10 => {
+                    ::protobuf::rt::read_singular_message_into_field(is, &mut self.node)?;
+                },
+                18 => {
+                    is.read_repeated_packed_uint32_into(&mut self.derivation_path)?;
+                },
+                16 => {
+                    self.derivation_path.push(is.read_uint32()?);
+                },
+                24 => {
+                    self.root_fingerprint = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.node.as_ref() {
+            let len = v.compute_size();
+            my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
+        }
+        for value in &self.derivation_path {
+            my_size += ::protobuf::rt::uint32_size(2, *value);
+        };
+        if let Some(v) = self.root_fingerprint {
+            my_size += ::protobuf::rt::uint32_size(3, v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.node.as_ref() {
+            ::protobuf::rt::write_message_field_with_cached_size(1, v, os)?;
+        }
+        for v in &self.derivation_path {
+            os.write_uint32(2, *v)?;
+        };
+        if let Some(v) = self.root_fingerprint {
+            os.write_uint32(3, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> MiniscriptKeyExpr {
+        MiniscriptKeyExpr::new()
+    }
+
+    fn clear(&mut self) {
+        self.node.clear();
+        self.derivation_path.clear();
+        self.root_fingerprint = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static MiniscriptKeyExpr {
+        static instance: MiniscriptKeyExpr = MiniscriptKeyExpr {
+            node: ::protobuf::MessageField::none(),
+            derivation_path: ::std::vec::Vec::new(),
+            root_fingerprint: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for MiniscriptKeyExpr {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("MiniscriptKeyExpr").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for MiniscriptKeyExpr {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for MiniscriptKeyExpr {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.bitcoin.MiniscriptRegisteredInfo)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct MiniscriptRegisteredInfo {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptRegisteredInfo.name)
+    pub name: ::std::option::Option<::std::string::String>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptRegisteredInfo.children)
+    pub children: ::std::vec::Vec<u32>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.bitcoin.MiniscriptRegisteredInfo.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a MiniscriptRegisteredInfo {
+    fn default() -> &'a MiniscriptRegisteredInfo {
+        <MiniscriptRegisteredInfo as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl MiniscriptRegisteredInfo {
+    pub fn new() -> MiniscriptRegisteredInfo {
+        ::std::default::Default::default()
+    }
+
+    // required string name = 1;
+
+    pub fn name(&self) -> &str {
+        match self.name.as_ref() {
+            Some(v) => v,
+            None => "",
+        }
+    }
+
+    pub fn clear_name(&mut self) {
+        self.name = ::std::option::Option::None;
+    }
+
+    pub fn has_name(&self) -> bool {
+        self.name.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_name(&mut self, v: ::std::string::String) {
+        self.name = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_name(&mut self) -> &mut ::std::string::String {
+        if self.name.is_none() {
+            self.name = ::std::option::Option::Some(::std::string::String::new());
+        }
+        self.name.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_name(&mut self) -> ::std::string::String {
+        self.name.take().unwrap_or_else(|| ::std::string::String::new())
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(2);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "name",
+            |m: &MiniscriptRegisteredInfo| { &m.name },
+            |m: &mut MiniscriptRegisteredInfo| { &mut m.name },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_vec_simpler_accessor::<_, _>(
+            "children",
+            |m: &MiniscriptRegisteredInfo| { &m.children },
+            |m: &mut MiniscriptRegisteredInfo| { &mut m.children },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<MiniscriptRegisteredInfo>(
+            "MiniscriptRegisteredInfo",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for MiniscriptRegisteredInfo {
+    const NAME: &'static str = "MiniscriptRegisteredInfo";
+
+    fn is_initialized(&self) -> bool {
+        if self.name.is_none() {
+            return false;
+        }
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                10 => {
+                    self.name = ::std::option::Option::Some(is.read_string()?);
+                },
+                18 => {
+                    is.read_repeated_packed_uint32_into(&mut self.children)?;
+                },
+                16 => {
+                    self.children.push(is.read_uint32()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.name.as_ref() {
+            my_size += ::protobuf::rt::string_size(1, &v);
+        }
+        for value in &self.children {
+            my_size += ::protobuf::rt::uint32_size(2, *value);
+        };
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.name.as_ref() {
+            os.write_string(1, v)?;
+        }
+        for v in &self.children {
+            os.write_uint32(2, *v)?;
+        };
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> MiniscriptRegisteredInfo {
+        MiniscriptRegisteredInfo::new()
+    }
+
+    fn clear(&mut self) {
+        self.name = ::std::option::Option::None;
+        self.children.clear();
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static MiniscriptRegisteredInfo {
+        static instance: MiniscriptRegisteredInfo = MiniscriptRegisteredInfo {
+            name: ::std::option::Option::None,
+            children: ::std::vec::Vec::new(),
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for MiniscriptRegisteredInfo {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("MiniscriptRegisteredInfo").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for MiniscriptRegisteredInfo {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for MiniscriptRegisteredInfo {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.bitcoin.MiniscriptDerivation)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct MiniscriptDerivation {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptDerivation.internal)
+    pub internal: ::std::option::Option<bool>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.bitcoin.MiniscriptDerivation.index)
+    pub index: ::std::option::Option<u32>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.bitcoin.MiniscriptDerivation.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a MiniscriptDerivation {
+    fn default() -> &'a MiniscriptDerivation {
+        <MiniscriptDerivation as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl MiniscriptDerivation {
+    pub fn new() -> MiniscriptDerivation {
+        ::std::default::Default::default()
+    }
+
+    // required bool internal = 1;
+
+    pub fn internal(&self) -> bool {
+        self.internal.unwrap_or(false)
+    }
+
+    pub fn clear_internal(&mut self) {
+        self.internal = ::std::option::Option::None;
+    }
+
+    pub fn has_internal(&self) -> bool {
+        self.internal.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_internal(&mut self, v: bool) {
+        self.internal = ::std::option::Option::Some(v);
+    }
+
+    // required uint32 index = 2;
+
+    pub fn index(&self) -> u32 {
+        self.index.unwrap_or(0)
+    }
+
+    pub fn clear_index(&mut self) {
+        self.index = ::std::option::Option::None;
+    }
+
+    pub fn has_index(&self) -> bool {
+        self.index.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_index(&mut self, v: u32) {
+        self.index = ::std::option::Option::Some(v);
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(2);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "internal",
+            |m: &MiniscriptDerivation| { &m.internal },
+            |m: &mut MiniscriptDerivation| { &mut m.internal },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "index",
+            |m: &MiniscriptDerivation| { &m.index },
+            |m: &mut MiniscriptDerivation| { &mut m.index },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<MiniscriptDerivation>(
+            "MiniscriptDerivation",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for MiniscriptDerivation {
+    const NAME: &'static str = "MiniscriptDerivation";
+
+    fn is_initialized(&self) -> bool {
+        if self.internal.is_none() {
+            return false;
+        }
+        if self.index.is_none() {
+            return false;
+        }
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                8 => {
+                    self.internal = ::std::option::Option::Some(is.read_bool()?);
+                },
+                16 => {
+                    self.index = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.internal {
+            my_size += 1 + 1;
+        }
+        if let Some(v) = self.index {
+            my_size += ::protobuf::rt::uint32_size(2, v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.internal {
+            os.write_bool(1, v)?;
+        }
+        if let Some(v) = self.index {
+            os.write_uint32(2, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> MiniscriptDerivation {
+        MiniscriptDerivation::new()
+    }
+
+    fn clear(&mut self) {
+        self.internal = ::std::option::Option::None;
+        self.index = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static MiniscriptDerivation {
+        static instance: MiniscriptDerivation = MiniscriptDerivation {
+            internal: ::std::option::Option::None,
+            index: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for MiniscriptDerivation {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("MiniscriptDerivation").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for MiniscriptDerivation {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for MiniscriptDerivation {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
 // @@protoc_insertion_point(message:hw.trezor.messages.bitcoin.GetAddress)
 #[derive(PartialEq,Clone,Default,Debug)]
 pub struct GetAddress {
@@ -12261,213 +13044,225 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     \x20\x02(\x0b2%.hw.trezor.messages.common.HDNodeTypeR\x04node\x12\x12\n\
     \x04xpub\x18\x02\x20\x02(\tR\x04xpub\x12)\n\x10root_fingerprint\x18\x03\
     \x20\x01(\rR\x0frootFingerprint\x12\x1e\n\ndescriptor\x18\x04\x20\x01(\t\
-    R\ndescriptor\"\xe8\x02\n\nGetAddress\x12\x1b\n\taddress_n\x18\x01\x20\
+    R\ndescriptor\"\x98\x01\n\x10MiniscriptPolicy\x12\x1e\n\ndescriptor\x18\
+    \x01\x20\x02(\tR\ndescriptor\x12A\n\x04keys\x18\x02\x20\x03(\x0b2-.hw.tr\
+    ezor.messages.bitcoin.MiniscriptKeyExprR\x04keys\x12\x1b\n\town_index\
+    \x18\x03\x20\x02(\rR\x08ownIndex:\x04\x88\xb2\x19\x01\"\xa8\x01\n\x11Min\
+    iscriptKeyExpr\x129\n\x04node\x18\x01\x20\x02(\x0b2%.hw.trezor.messages.\
+    common.HDNodeTypeR\x04node\x12'\n\x0fderivation_path\x18\x02\x20\x03(\rR\
+    \x0ederivationPath\x12)\n\x10root_fingerprint\x18\x03\x20\x02(\rR\x0froo\
+    tFingerprint:\x04\x88\xb2\x19\x01\"P\n\x18MiniscriptRegisteredInfo\x12\
+    \x12\n\x04name\x18\x01\x20\x02(\tR\x04name\x12\x1a\n\x08children\x18\x02\
+    \x20\x03(\rR\x08children:\x04\x88\xb2\x19\x01\"N\n\x14MiniscriptDerivati\
+    on\x12\x1a\n\x08internal\x18\x01\x20\x02(\x08R\x08internal\x12\x14\n\x05\
+    index\x18\x02\x20\x02(\rR\x05index:\x04\x88\xb2\x19\x01\"\xe8\x02\n\nGet\
+    Address\x12\x1b\n\taddress_n\x18\x01\x20\x03(\rR\x08addressN\x12$\n\tcoi\
+    n_name\x18\x02\x20\x01(\t:\x07BitcoinR\x08coinName\x12!\n\x0cshow_displa\
+    y\x18\x03\x20\x01(\x08R\x0bshowDisplay\x12P\n\x08multisig\x18\x04\x20\
+    \x01(\x0b24.hw.trezor.messages.bitcoin.MultisigRedeemScriptTypeR\x08mult\
+    isig\x12Z\n\x0bscript_type\x18\x05\x20\x01(\x0e2+.hw.trezor.messages.bit\
+    coin.InputScriptType:\x0cSPENDADDRESSR\nscriptType\x12*\n\x11ignore_xpub\
+    _magic\x18\x06\x20\x01(\x08R\x0fignoreXpubMagic\x12\x1a\n\x08chunkify\
+    \x18\x07\x20\x01(\x08R\x08chunkify\"5\n\x07Address\x12\x18\n\x07address\
+    \x18\x01\x20\x02(\tR\x07address\x12\x10\n\x03mac\x18\x02\x20\x01(\x0cR\
+    \x03mac\"\x81\x02\n\x0eGetOwnershipId\x12\x1b\n\taddress_n\x18\x01\x20\
     \x03(\rR\x08addressN\x12$\n\tcoin_name\x18\x02\x20\x01(\t:\x07BitcoinR\
-    \x08coinName\x12!\n\x0cshow_display\x18\x03\x20\x01(\x08R\x0bshowDisplay\
-    \x12P\n\x08multisig\x18\x04\x20\x01(\x0b24.hw.trezor.messages.bitcoin.Mu\
-    ltisigRedeemScriptTypeR\x08multisig\x12Z\n\x0bscript_type\x18\x05\x20\
-    \x01(\x0e2+.hw.trezor.messages.bitcoin.InputScriptType:\x0cSPENDADDRESSR\
-    \nscriptType\x12*\n\x11ignore_xpub_magic\x18\x06\x20\x01(\x08R\x0fignore\
-    XpubMagic\x12\x1a\n\x08chunkify\x18\x07\x20\x01(\x08R\x08chunkify\"5\n\
-    \x07Address\x12\x18\n\x07address\x18\x01\x20\x02(\tR\x07address\x12\x10\
-    \n\x03mac\x18\x02\x20\x01(\x0cR\x03mac\"\x81\x02\n\x0eGetOwnershipId\x12\
-    \x1b\n\taddress_n\x18\x01\x20\x03(\rR\x08addressN\x12$\n\tcoin_name\x18\
-    \x02\x20\x01(\t:\x07BitcoinR\x08coinName\x12P\n\x08multisig\x18\x03\x20\
-    \x01(\x0b24.hw.trezor.messages.bitcoin.MultisigRedeemScriptTypeR\x08mult\
-    isig\x12Z\n\x0bscript_type\x18\x04\x20\x01(\x0e2+.hw.trezor.messages.bit\
-    coin.InputScriptType:\x0cSPENDADDRESSR\nscriptType\"0\n\x0bOwnershipId\
-    \x12!\n\x0cownership_id\x18\x01\x20\x02(\x0cR\x0bownershipId\"\x88\x02\n\
-    \x0bSignMessage\x12\x1b\n\taddress_n\x18\x01\x20\x03(\rR\x08addressN\x12\
-    \x18\n\x07message\x18\x02\x20\x02(\x0cR\x07message\x12$\n\tcoin_name\x18\
-    \x03\x20\x01(\t:\x07BitcoinR\x08coinName\x12Z\n\x0bscript_type\x18\x04\
-    \x20\x01(\x0e2+.hw.trezor.messages.bitcoin.InputScriptType:\x0cSPENDADDR\
-    ESSR\nscriptType\x12$\n\x0eno_script_type\x18\x05\x20\x01(\x08R\x0cnoScr\
-    iptType\x12\x1a\n\x08chunkify\x18\x06\x20\x01(\x08R\x08chunkify\"J\n\x10\
-    MessageSignature\x12\x18\n\x07address\x18\x01\x20\x02(\tR\x07address\x12\
-    \x1c\n\tsignature\x18\x02\x20\x02(\x0cR\tsignature\"\xa3\x01\n\rVerifyMe\
-    ssage\x12\x18\n\x07address\x18\x01\x20\x02(\tR\x07address\x12\x1c\n\tsig\
-    nature\x18\x02\x20\x02(\x0cR\tsignature\x12\x18\n\x07message\x18\x03\x20\
-    \x02(\x0cR\x07message\x12$\n\tcoin_name\x18\x04\x20\x01(\t:\x07BitcoinR\
-    \x08coinName\x12\x1a\n\x08chunkify\x18\x05\x20\x01(\x08R\x08chunkify\"\
-    \xd9\x06\n\x06SignTx\x12#\n\routputs_count\x18\x01\x20\x02(\rR\x0coutput\
-    sCount\x12!\n\x0cinputs_count\x18\x02\x20\x02(\rR\x0binputsCount\x12$\n\
-    \tcoin_name\x18\x03\x20\x01(\t:\x07BitcoinR\x08coinName\x12\x1b\n\x07ver\
-    sion\x18\x04\x20\x01(\r:\x011R\x07version\x12\x1e\n\tlock_time\x18\x05\
-    \x20\x01(\r:\x010R\x08lockTime\x12\x16\n\x06expiry\x18\x06\x20\x01(\rR\
-    \x06expiry\x12&\n\x0coverwintered\x18\x07\x20\x01(\x08R\x0coverwinteredB\
-    \x02\x18\x01\x12(\n\x10version_group_id\x18\x08\x20\x01(\rR\x0eversionGr\
-    oupId\x12\x1c\n\ttimestamp\x18\t\x20\x01(\rR\ttimestamp\x12\x1b\n\tbranc\
-    h_id\x18\n\x20\x01(\rR\x08branchId\x12P\n\x0bamount_unit\x18\x0b\x20\x01\
-    (\x0e2&.hw.trezor.messages.bitcoin.AmountUnit:\x07BITCOINR\namountUnit\
-    \x129\n\x15decred_staking_ticket\x18\x0c\x20\x01(\x08:\x05falseR\x13decr\
-    edStakingTicket\x12\"\n\tserialize\x18\r\x20\x01(\x08:\x04trueR\tseriali\
-    ze\x12]\n\x10coinjoin_request\x18\x0e\x20\x01(\x0b22.hw.trezor.messages.\
-    bitcoin.SignTx.CoinJoinRequestR\x0fcoinjoinRequest\x12\x1a\n\x08chunkify\
-    \x18\x0f\x20\x01(\x08R\x08chunkify\x1a\xd2\x01\n\x0fCoinJoinRequest\x12\
-    \x19\n\x08fee_rate\x18\x01\x20\x02(\rR\x07feeRate\x12(\n\x10no_fee_thres\
-    hold\x18\x02\x20\x02(\x04R\x0enoFeeThreshold\x124\n\x16min_registrable_a\
-    mount\x18\x03\x20\x02(\x04R\x14minRegistrableAmount\x12&\n\x0fmask_publi\
-    c_key\x18\x04\x20\x01(\x0cR\rmaskPublicKey\x12\x1c\n\tsignature\x18\x05\
-    \x20\x01(\x0cR\tsignature\"\xd4\x05\n\tTxRequest\x12T\n\x0crequest_type\
-    \x18\x01\x20\x01(\x0e21.hw.trezor.messages.bitcoin.TxRequest.RequestType\
-    R\x0brequestType\x12T\n\x07details\x18\x02\x20\x01(\x0b2:.hw.trezor.mess\
-    ages.bitcoin.TxRequest.TxRequestDetailsTypeR\x07details\x12]\n\nserializ\
-    ed\x18\x03\x20\x01(\x0b2=.hw.trezor.messages.bitcoin.TxRequest.TxRequest\
-    SerializedTypeR\nserialized\x1a\xa6\x01\n\x14TxRequestDetailsType\x12#\n\
-    \rrequest_index\x18\x01\x20\x01(\rR\x0crequestIndex\x12\x17\n\x07tx_hash\
-    \x18\x02\x20\x01(\x0cR\x06txHash\x12$\n\x0eextra_data_len\x18\x03\x20\
-    \x01(\rR\x0cextraDataLen\x12*\n\x11extra_data_offset\x18\x04\x20\x01(\rR\
-    \x0fextraDataOffset\x1a\x85\x01\n\x17TxRequestSerializedType\x12'\n\x0fs\
-    ignature_index\x18\x01\x20\x01(\rR\x0esignatureIndex\x12\x1c\n\tsignatur\
-    e\x18\x02\x20\x01(\x0cR\tsignature\x12#\n\rserialized_tx\x18\x03\x20\x01\
-    (\x0cR\x0cserializedTx\"\x8a\x01\n\x0bRequestType\x12\x0b\n\x07TXINPUT\
-    \x10\0\x12\x0c\n\x08TXOUTPUT\x10\x01\x12\n\n\x06TXMETA\x10\x02\x12\x0e\n\
-    \nTXFINISHED\x10\x03\x12\x0f\n\x0bTXEXTRADATA\x10\x04\x12\x0f\n\x0bTXORI\
-    GINPUT\x10\x05\x12\x10\n\x0cTXORIGOUTPUT\x10\x06\x12\x10\n\x0cTXPAYMENTR\
-    EQ\x10\x07\"\xee\x0f\n\x05TxAck\x12A\n\x02tx\x18\x01\x20\x01(\x0b21.hw.t\
-    rezor.messages.bitcoin.TxAck.TransactionTypeR\x02tx\x1a\x9d\x0f\n\x0fTra\
-    nsactionType\x12\x18\n\x07version\x18\x01\x20\x01(\rR\x07version\x12U\n\
-    \x06inputs\x18\x02\x20\x03(\x0b2=.hw.trezor.messages.bitcoin.TxAck.Trans\
-    actionType.TxInputTypeR\x06inputs\x12b\n\x0bbin_outputs\x18\x03\x20\x03(\
-    \x0b2A.hw.trezor.messages.bitcoin.TxAck.TransactionType.TxOutputBinTypeR\
-    \nbinOutputs\x12\x1b\n\tlock_time\x18\x04\x20\x01(\rR\x08lockTime\x12X\n\
-    \x07outputs\x18\x05\x20\x03(\x0b2>.hw.trezor.messages.bitcoin.TxAck.Tran\
-    sactionType.TxOutputTypeR\x07outputs\x12\x1d\n\ninputs_cnt\x18\x06\x20\
-    \x01(\rR\tinputsCnt\x12\x1f\n\x0boutputs_cnt\x18\x07\x20\x01(\rR\noutput\
-    sCnt\x12\x1d\n\nextra_data\x18\x08\x20\x01(\x0cR\textraData\x12$\n\x0eex\
-    tra_data_len\x18\t\x20\x01(\rR\x0cextraDataLen\x12\x16\n\x06expiry\x18\n\
-    \x20\x01(\rR\x06expiry\x12&\n\x0coverwintered\x18\x0b\x20\x01(\x08R\x0co\
-    verwinteredB\x02\x18\x01\x12(\n\x10version_group_id\x18\x0c\x20\x01(\rR\
-    \x0eversionGroupId\x12\x1c\n\ttimestamp\x18\r\x20\x01(\rR\ttimestamp\x12\
-    \x1b\n\tbranch_id\x18\x0e\x20\x01(\rR\x08branchId\x1a\xf1\x05\n\x0bTxInp\
-    utType\x12\x1b\n\taddress_n\x18\x01\x20\x03(\rR\x08addressN\x12\x1b\n\tp\
-    rev_hash\x18\x02\x20\x02(\x0cR\x08prevHash\x12\x1d\n\nprev_index\x18\x03\
-    \x20\x02(\rR\tprevIndex\x12\x1d\n\nscript_sig\x18\x04\x20\x01(\x0cR\tscr\
-    iptSig\x12&\n\x08sequence\x18\x05\x20\x01(\r:\n4294967295R\x08sequence\
-    \x12Z\n\x0bscript_type\x18\x06\x20\x01(\x0e2+.hw.trezor.messages.bitcoin\
-    .InputScriptType:\x0cSPENDADDRESSR\nscriptType\x12P\n\x08multisig\x18\
-    \x07\x20\x01(\x0b24.hw.trezor.messages.bitcoin.MultisigRedeemScriptTypeR\
-    \x08multisig\x12\x16\n\x06amount\x18\x08\x20\x01(\x04R\x06amount\x12\x1f\
-    \n\x0bdecred_tree\x18\t\x20\x01(\rR\ndecredTree\x12\x18\n\x07witness\x18\
-    \r\x20\x01(\x0cR\x07witness\x12'\n\x0fownership_proof\x18\x0e\x20\x01(\
-    \x0cR\x0eownershipProof\x12'\n\x0fcommitment_data\x18\x0f\x20\x01(\x0cR\
-    \x0ecommitmentData\x12\x1b\n\torig_hash\x18\x10\x20\x01(\x0cR\x08origHas\
-    h\x12\x1d\n\norig_index\x18\x11\x20\x01(\rR\torigIndex\x12d\n\x14decred_\
-    staking_spend\x18\x12\x20\x01(\x0e22.hw.trezor.messages.bitcoin.DecredSt\
-    akingSpendTypeR\x12decredStakingSpend\x12#\n\rscript_pubkey\x18\x13\x20\
-    \x01(\x0cR\x0cscriptPubkey\x12(\n\x0ecoinjoin_flags\x18\x14\x20\x01(\r:\
-    \x010R\rcoinjoinFlags\x1a\x82\x01\n\x0fTxOutputBinType\x12\x16\n\x06amou\
-    nt\x18\x01\x20\x02(\x04R\x06amount\x12#\n\rscript_pubkey\x18\x02\x20\x02\
-    (\x0cR\x0cscriptPubkey\x122\n\x15decred_script_version\x18\x03\x20\x01(\
-    \rR\x13decredScriptVersion\x1a\x9a\x03\n\x0cTxOutputType\x12\x18\n\x07ad\
-    dress\x18\x01\x20\x01(\tR\x07address\x12\x1b\n\taddress_n\x18\x02\x20\
-    \x03(\rR\x08addressN\x12\x16\n\x06amount\x18\x03\x20\x02(\x04R\x06amount\
-    \x12[\n\x0bscript_type\x18\x04\x20\x01(\x0e2,.hw.trezor.messages.bitcoin\
-    .OutputScriptType:\x0cPAYTOADDRESSR\nscriptType\x12P\n\x08multisig\x18\
-    \x05\x20\x01(\x0b24.hw.trezor.messages.bitcoin.MultisigRedeemScriptTypeR\
-    \x08multisig\x12$\n\x0eop_return_data\x18\x06\x20\x01(\x0cR\x0copReturnD\
-    ata\x12\x1b\n\torig_hash\x18\n\x20\x01(\x0cR\x08origHash\x12\x1d\n\norig\
-    _index\x18\x0b\x20\x01(\rR\torigIndex\x12*\n\x11payment_req_index\x18\
-    \x0c\x20\x01(\rR\x0fpaymentReqIndex:\x02\x18\x01\"\xff\x05\n\x07TxInput\
-    \x12\x1b\n\taddress_n\x18\x01\x20\x03(\rR\x08addressN\x12\x1b\n\tprev_ha\
-    sh\x18\x02\x20\x02(\x0cR\x08prevHash\x12\x1d\n\nprev_index\x18\x03\x20\
-    \x02(\rR\tprevIndex\x12\x1d\n\nscript_sig\x18\x04\x20\x01(\x0cR\tscriptS\
-    ig\x12&\n\x08sequence\x18\x05\x20\x01(\r:\n4294967295R\x08sequence\x12Z\
-    \n\x0bscript_type\x18\x06\x20\x01(\x0e2+.hw.trezor.messages.bitcoin.Inpu\
-    tScriptType:\x0cSPENDADDRESSR\nscriptType\x12P\n\x08multisig\x18\x07\x20\
-    \x01(\x0b24.hw.trezor.messages.bitcoin.MultisigRedeemScriptTypeR\x08mult\
-    isig\x12\x16\n\x06amount\x18\x08\x20\x02(\x04R\x06amount\x12\x1f\n\x0bde\
-    cred_tree\x18\t\x20\x01(\rR\ndecredTree\x12\x18\n\x07witness\x18\r\x20\
-    \x01(\x0cR\x07witness\x12'\n\x0fownership_proof\x18\x0e\x20\x01(\x0cR\
-    \x0eownershipProof\x12'\n\x0fcommitment_data\x18\x0f\x20\x01(\x0cR\x0eco\
-    mmitmentData\x12\x1b\n\torig_hash\x18\x10\x20\x01(\x0cR\x08origHash\x12\
-    \x1d\n\norig_index\x18\x11\x20\x01(\rR\torigIndex\x12d\n\x14decred_staki\
-    ng_spend\x18\x12\x20\x01(\x0e22.hw.trezor.messages.bitcoin.DecredStaking\
-    SpendTypeR\x12decredStakingSpend\x12#\n\rscript_pubkey\x18\x13\x20\x01(\
-    \x0cR\x0cscriptPubkey\x12(\n\x0ecoinjoin_flags\x18\x14\x20\x01(\r:\x010R\
-    \rcoinjoinFlagsJ\x04\x08\n\x10\x0bJ\x04\x08\x0b\x10\x0cJ\x04\x08\x0c\x10\
-    \r\"\xa8\x03\n\x08TxOutput\x12\x18\n\x07address\x18\x01\x20\x01(\tR\x07a\
-    ddress\x12\x1b\n\taddress_n\x18\x02\x20\x03(\rR\x08addressN\x12\x16\n\
-    \x06amount\x18\x03\x20\x02(\x04R\x06amount\x12[\n\x0bscript_type\x18\x04\
-    \x20\x01(\x0e2,.hw.trezor.messages.bitcoin.OutputScriptType:\x0cPAYTOADD\
-    RESSR\nscriptType\x12P\n\x08multisig\x18\x05\x20\x01(\x0b24.hw.trezor.me\
-    ssages.bitcoin.MultisigRedeemScriptTypeR\x08multisig\x12$\n\x0eop_return\
-    _data\x18\x06\x20\x01(\x0cR\x0copReturnData\x12\x1b\n\torig_hash\x18\n\
-    \x20\x01(\x0cR\x08origHash\x12\x1d\n\norig_index\x18\x0b\x20\x01(\rR\tor\
-    igIndex\x12*\n\x11payment_req_index\x18\x0c\x20\x01(\rR\x0fpaymentReqInd\
-    exJ\x04\x08\x07\x10\x08J\x04\x08\x08\x10\tJ\x04\x08\t\x10\n\"\xcb\x02\n\
-    \x06PrevTx\x12\x18\n\x07version\x18\x01\x20\x02(\rR\x07version\x12\x1b\n\
-    \tlock_time\x18\x04\x20\x02(\rR\x08lockTime\x12!\n\x0cinputs_count\x18\
-    \x06\x20\x02(\rR\x0binputsCount\x12#\n\routputs_count\x18\x07\x20\x02(\r\
-    R\x0coutputsCount\x12'\n\x0eextra_data_len\x18\t\x20\x01(\r:\x010R\x0cex\
-    traDataLen\x12\x16\n\x06expiry\x18\n\x20\x01(\rR\x06expiry\x12(\n\x10ver\
-    sion_group_id\x18\x0c\x20\x01(\rR\x0eversionGroupId\x12\x1c\n\ttimestamp\
-    \x18\r\x20\x01(\rR\ttimestamp\x12\x1b\n\tbranch_id\x18\x0e\x20\x01(\rR\
-    \x08branchIdJ\x04\x08\x02\x10\x03J\x04\x08\x03\x10\x04J\x04\x08\x05\x10\
-    \x06J\x04\x08\x08\x10\tJ\x04\x08\x0b\x10\x0c\"\xf7\x01\n\tPrevInput\x12\
-    \x1b\n\tprev_hash\x18\x02\x20\x02(\x0cR\x08prevHash\x12\x1d\n\nprev_inde\
-    x\x18\x03\x20\x02(\rR\tprevIndex\x12\x1d\n\nscript_sig\x18\x04\x20\x02(\
-    \x0cR\tscriptSig\x12\x1a\n\x08sequence\x18\x05\x20\x02(\rR\x08sequence\
-    \x12\x1f\n\x0bdecred_tree\x18\t\x20\x01(\rR\ndecredTreeJ\x04\x08\x01\x10\
-    \x02J\x04\x08\x06\x10\x07J\x04\x08\x07\x10\x08J\x04\x08\x08\x10\tJ\x04\
-    \x08\n\x10\x0bJ\x04\x08\x0b\x10\x0cJ\x04\x08\x0c\x10\rJ\x04\x08\r\x10\
-    \x0eJ\x04\x08\x0e\x10\x0fJ\x04\x08\x0f\x10\x10J\x04\x08\x10\x10\x11J\x04\
-    \x08\x11\x10\x12J\x04\x08\x12\x10\x13J\x04\x08\x13\x10\x14\"}\n\nPrevOut\
-    put\x12\x16\n\x06amount\x18\x01\x20\x02(\x04R\x06amount\x12#\n\rscript_p\
-    ubkey\x18\x02\x20\x02(\x0cR\x0cscriptPubkey\x122\n\x15decred_script_vers\
-    ion\x18\x03\x20\x01(\rR\x13decredScriptVersion\"\xac\x01\n\nTxAckInput\
-    \x12H\n\x02tx\x18\x01\x20\x02(\x0b28.hw.trezor.messages.bitcoin.TxAckInp\
-    ut.TxAckInputWrapperR\x02tx\x1aN\n\x11TxAckInputWrapper\x129\n\x05input\
-    \x18\x02\x20\x02(\x0b2#.hw.trezor.messages.bitcoin.TxInputR\x05input:\
-    \x04\x90\xb2\x19\x16\"\xb3\x01\n\x0bTxAckOutput\x12J\n\x02tx\x18\x01\x20\
-    \x02(\x0b2:.hw.trezor.messages.bitcoin.TxAckOutput.TxAckOutputWrapperR\
-    \x02tx\x1aR\n\x12TxAckOutputWrapper\x12<\n\x06output\x18\x05\x20\x02(\
-    \x0b2$.hw.trezor.messages.bitcoin.TxOutputR\x06output:\x04\x90\xb2\x19\
-    \x16\"I\n\rTxAckPrevMeta\x122\n\x02tx\x18\x01\x20\x02(\x0b2\".hw.trezor.\
-    messages.bitcoin.PrevTxR\x02tx:\x04\x90\xb2\x19\x16\"\xbe\x01\n\x0eTxAck\
-    PrevInput\x12P\n\x02tx\x18\x01\x20\x02(\x0b2@.hw.trezor.messages.bitcoin\
-    .TxAckPrevInput.TxAckPrevInputWrapperR\x02tx\x1aT\n\x15TxAckPrevInputWra\
-    pper\x12;\n\x05input\x18\x02\x20\x02(\x0b2%.hw.trezor.messages.bitcoin.P\
-    revInputR\x05input:\x04\x90\xb2\x19\x16\"\xc5\x01\n\x0fTxAckPrevOutput\
-    \x12R\n\x02tx\x18\x01\x20\x02(\x0b2B.hw.trezor.messages.bitcoin.TxAckPre\
-    vOutput.TxAckPrevOutputWrapperR\x02tx\x1aX\n\x16TxAckPrevOutputWrapper\
-    \x12>\n\x06output\x18\x03\x20\x02(\x0b2&.hw.trezor.messages.bitcoin.Prev\
-    OutputR\x06output:\x04\x90\xb2\x19\x16\"\xbb\x01\n\x12TxAckPrevExtraData\
-    \x12X\n\x02tx\x18\x01\x20\x02(\x0b2H.hw.trezor.messages.bitcoin.TxAckPre\
-    vExtraData.TxAckPrevExtraDataWrapperR\x02tx\x1aE\n\x19TxAckPrevExtraData\
-    Wrapper\x12(\n\x10extra_data_chunk\x18\x08\x20\x02(\x0cR\x0eextraDataChu\
-    nk:\x04\x90\xb2\x19\x16\"\x88\x03\n\x11GetOwnershipProof\x12\x1b\n\taddr\
-    ess_n\x18\x01\x20\x03(\rR\x08addressN\x12$\n\tcoin_name\x18\x02\x20\x01(\
-    \t:\x07BitcoinR\x08coinName\x12Z\n\x0bscript_type\x18\x03\x20\x01(\x0e2+\
-    .hw.trezor.messages.bitcoin.InputScriptType:\x0cSPENDWITNESSR\nscriptTyp\
-    e\x12P\n\x08multisig\x18\x04\x20\x01(\x0b24.hw.trezor.messages.bitcoin.M\
-    ultisigRedeemScriptTypeR\x08multisig\x122\n\x11user_confirmation\x18\x05\
-    \x20\x01(\x08:\x05falseR\x10userConfirmation\x12#\n\rownership_ids\x18\
-    \x06\x20\x03(\x0cR\x0cownershipIds\x12)\n\x0fcommitment_data\x18\x07\x20\
-    \x01(\x0c:\0R\x0ecommitmentData\"W\n\x0eOwnershipProof\x12'\n\x0fownersh\
-    ip_proof\x18\x01\x20\x02(\x0cR\x0eownershipProof\x12\x1c\n\tsignature\
-    \x18\x02\x20\x02(\x0cR\tsignature\"\xab\x03\n\x11AuthorizeCoinJoin\x12\
-    \x20\n\x0bcoordinator\x18\x01\x20\x02(\tR\x0bcoordinator\x12\x1d\n\nmax_\
-    rounds\x18\x02\x20\x02(\x04R\tmaxRounds\x127\n\x18max_coordinator_fee_ra\
-    te\x18\x03\x20\x02(\rR\x15maxCoordinatorFeeRate\x12+\n\x12max_fee_per_kv\
-    byte\x18\x04\x20\x02(\rR\x0fmaxFeePerKvbyte\x12\x1b\n\taddress_n\x18\x05\
-    \x20\x03(\rR\x08addressN\x12$\n\tcoin_name\x18\x06\x20\x01(\t:\x07Bitcoi\
-    nR\x08coinName\x12Z\n\x0bscript_type\x18\x07\x20\x01(\x0e2+.hw.trezor.me\
-    ssages.bitcoin.InputScriptType:\x0cSPENDADDRESSR\nscriptType\x12P\n\x0ba\
-    mount_unit\x18\x08\x20\x01(\x0e2&.hw.trezor.messages.bitcoin.AmountUnit:\
-    \x07BITCOINR\namountUnit*~\n\x0fInputScriptType\x12\x10\n\x0cSPENDADDRES\
-    S\x10\0\x12\x11\n\rSPENDMULTISIG\x10\x01\x12\x0c\n\x08EXTERNAL\x10\x02\
-    \x12\x10\n\x0cSPENDWITNESS\x10\x03\x12\x14\n\x10SPENDP2SHWITNESS\x10\x04\
-    \x12\x10\n\x0cSPENDTAPROOT\x10\x05*\x99\x01\n\x10OutputScriptType\x12\
-    \x10\n\x0cPAYTOADDRESS\x10\0\x12\x13\n\x0fPAYTOSCRIPTHASH\x10\x01\x12\
-    \x11\n\rPAYTOMULTISIG\x10\x02\x12\x11\n\rPAYTOOPRETURN\x10\x03\x12\x10\n\
-    \x0cPAYTOWITNESS\x10\x04\x12\x14\n\x10PAYTOP2SHWITNESS\x10\x05\x12\x10\n\
-    \x0cPAYTOTAPROOT\x10\x06*.\n\x16DecredStakingSpendType\x12\t\n\x05SSGen\
-    \x10\0\x12\t\n\x05SSRTX\x10\x01*J\n\nAmountUnit\x12\x0b\n\x07BITCOIN\x10\
-    \0\x12\x10\n\x0cMILLIBITCOIN\x10\x01\x12\x10\n\x0cMICROBITCOIN\x10\x02\
-    \x12\x0b\n\x07SATOSHI\x10\x03*8\n\x14MultisigPubkeysOrder\x12\r\n\tPRESE\
-    RVED\x10\0\x12\x11\n\rLEXICOGRAPHIC\x10\x01B?\n#com.satoshilabs.trezor.l\
-    ib.protobufB\x14TrezorMessageBitcoin\x80\xa6\x1d\x01\
+    \x08coinName\x12P\n\x08multisig\x18\x03\x20\x01(\x0b24.hw.trezor.message\
+    s.bitcoin.MultisigRedeemScriptTypeR\x08multisig\x12Z\n\x0bscript_type\
+    \x18\x04\x20\x01(\x0e2+.hw.trezor.messages.bitcoin.InputScriptType:\x0cS\
+    PENDADDRESSR\nscriptType\"0\n\x0bOwnershipId\x12!\n\x0cownership_id\x18\
+    \x01\x20\x02(\x0cR\x0bownershipId\"\x88\x02\n\x0bSignMessage\x12\x1b\n\t\
+    address_n\x18\x01\x20\x03(\rR\x08addressN\x12\x18\n\x07message\x18\x02\
+    \x20\x02(\x0cR\x07message\x12$\n\tcoin_name\x18\x03\x20\x01(\t:\x07Bitco\
+    inR\x08coinName\x12Z\n\x0bscript_type\x18\x04\x20\x01(\x0e2+.hw.trezor.m\
+    essages.bitcoin.InputScriptType:\x0cSPENDADDRESSR\nscriptType\x12$\n\x0e\
+    no_script_type\x18\x05\x20\x01(\x08R\x0cnoScriptType\x12\x1a\n\x08chunki\
+    fy\x18\x06\x20\x01(\x08R\x08chunkify\"J\n\x10MessageSignature\x12\x18\n\
+    \x07address\x18\x01\x20\x02(\tR\x07address\x12\x1c\n\tsignature\x18\x02\
+    \x20\x02(\x0cR\tsignature\"\xa3\x01\n\rVerifyMessage\x12\x18\n\x07addres\
+    s\x18\x01\x20\x02(\tR\x07address\x12\x1c\n\tsignature\x18\x02\x20\x02(\
+    \x0cR\tsignature\x12\x18\n\x07message\x18\x03\x20\x02(\x0cR\x07message\
+    \x12$\n\tcoin_name\x18\x04\x20\x01(\t:\x07BitcoinR\x08coinName\x12\x1a\n\
+    \x08chunkify\x18\x05\x20\x01(\x08R\x08chunkify\"\xd9\x06\n\x06SignTx\x12\
+    #\n\routputs_count\x18\x01\x20\x02(\rR\x0coutputsCount\x12!\n\x0cinputs_\
+    count\x18\x02\x20\x02(\rR\x0binputsCount\x12$\n\tcoin_name\x18\x03\x20\
+    \x01(\t:\x07BitcoinR\x08coinName\x12\x1b\n\x07version\x18\x04\x20\x01(\r\
+    :\x011R\x07version\x12\x1e\n\tlock_time\x18\x05\x20\x01(\r:\x010R\x08loc\
+    kTime\x12\x16\n\x06expiry\x18\x06\x20\x01(\rR\x06expiry\x12&\n\x0coverwi\
+    ntered\x18\x07\x20\x01(\x08R\x0coverwinteredB\x02\x18\x01\x12(\n\x10vers\
+    ion_group_id\x18\x08\x20\x01(\rR\x0eversionGroupId\x12\x1c\n\ttimestamp\
+    \x18\t\x20\x01(\rR\ttimestamp\x12\x1b\n\tbranch_id\x18\n\x20\x01(\rR\x08\
+    branchId\x12P\n\x0bamount_unit\x18\x0b\x20\x01(\x0e2&.hw.trezor.messages\
+    .bitcoin.AmountUnit:\x07BITCOINR\namountUnit\x129\n\x15decred_staking_ti\
+    cket\x18\x0c\x20\x01(\x08:\x05falseR\x13decredStakingTicket\x12\"\n\tser\
+    ialize\x18\r\x20\x01(\x08:\x04trueR\tserialize\x12]\n\x10coinjoin_reques\
+    t\x18\x0e\x20\x01(\x0b22.hw.trezor.messages.bitcoin.SignTx.CoinJoinReque\
+    stR\x0fcoinjoinRequest\x12\x1a\n\x08chunkify\x18\x0f\x20\x01(\x08R\x08ch\
+    unkify\x1a\xd2\x01\n\x0fCoinJoinRequest\x12\x19\n\x08fee_rate\x18\x01\
+    \x20\x02(\rR\x07feeRate\x12(\n\x10no_fee_threshold\x18\x02\x20\x02(\x04R\
+    \x0enoFeeThreshold\x124\n\x16min_registrable_amount\x18\x03\x20\x02(\x04\
+    R\x14minRegistrableAmount\x12&\n\x0fmask_public_key\x18\x04\x20\x01(\x0c\
+    R\rmaskPublicKey\x12\x1c\n\tsignature\x18\x05\x20\x01(\x0cR\tsignature\"\
+    \xd4\x05\n\tTxRequest\x12T\n\x0crequest_type\x18\x01\x20\x01(\x0e21.hw.t\
+    rezor.messages.bitcoin.TxRequest.RequestTypeR\x0brequestType\x12T\n\x07d\
+    etails\x18\x02\x20\x01(\x0b2:.hw.trezor.messages.bitcoin.TxRequest.TxReq\
+    uestDetailsTypeR\x07details\x12]\n\nserialized\x18\x03\x20\x01(\x0b2=.hw\
+    .trezor.messages.bitcoin.TxRequest.TxRequestSerializedTypeR\nserialized\
+    \x1a\xa6\x01\n\x14TxRequestDetailsType\x12#\n\rrequest_index\x18\x01\x20\
+    \x01(\rR\x0crequestIndex\x12\x17\n\x07tx_hash\x18\x02\x20\x01(\x0cR\x06t\
+    xHash\x12$\n\x0eextra_data_len\x18\x03\x20\x01(\rR\x0cextraDataLen\x12*\
+    \n\x11extra_data_offset\x18\x04\x20\x01(\rR\x0fextraDataOffset\x1a\x85\
+    \x01\n\x17TxRequestSerializedType\x12'\n\x0fsignature_index\x18\x01\x20\
+    \x01(\rR\x0esignatureIndex\x12\x1c\n\tsignature\x18\x02\x20\x01(\x0cR\ts\
+    ignature\x12#\n\rserialized_tx\x18\x03\x20\x01(\x0cR\x0cserializedTx\"\
+    \x8a\x01\n\x0bRequestType\x12\x0b\n\x07TXINPUT\x10\0\x12\x0c\n\x08TXOUTP\
+    UT\x10\x01\x12\n\n\x06TXMETA\x10\x02\x12\x0e\n\nTXFINISHED\x10\x03\x12\
+    \x0f\n\x0bTXEXTRADATA\x10\x04\x12\x0f\n\x0bTXORIGINPUT\x10\x05\x12\x10\n\
+    \x0cTXORIGOUTPUT\x10\x06\x12\x10\n\x0cTXPAYMENTREQ\x10\x07\"\xee\x0f\n\
+    \x05TxAck\x12A\n\x02tx\x18\x01\x20\x01(\x0b21.hw.trezor.messages.bitcoin\
+    .TxAck.TransactionTypeR\x02tx\x1a\x9d\x0f\n\x0fTransactionType\x12\x18\n\
+    \x07version\x18\x01\x20\x01(\rR\x07version\x12U\n\x06inputs\x18\x02\x20\
+    \x03(\x0b2=.hw.trezor.messages.bitcoin.TxAck.TransactionType.TxInputType\
+    R\x06inputs\x12b\n\x0bbin_outputs\x18\x03\x20\x03(\x0b2A.hw.trezor.messa\
+    ges.bitcoin.TxAck.TransactionType.TxOutputBinTypeR\nbinOutputs\x12\x1b\n\
+    \tlock_time\x18\x04\x20\x01(\rR\x08lockTime\x12X\n\x07outputs\x18\x05\
+    \x20\x03(\x0b2>.hw.trezor.messages.bitcoin.TxAck.TransactionType.TxOutpu\
+    tTypeR\x07outputs\x12\x1d\n\ninputs_cnt\x18\x06\x20\x01(\rR\tinputsCnt\
+    \x12\x1f\n\x0boutputs_cnt\x18\x07\x20\x01(\rR\noutputsCnt\x12\x1d\n\next\
+    ra_data\x18\x08\x20\x01(\x0cR\textraData\x12$\n\x0eextra_data_len\x18\t\
+    \x20\x01(\rR\x0cextraDataLen\x12\x16\n\x06expiry\x18\n\x20\x01(\rR\x06ex\
+    piry\x12&\n\x0coverwintered\x18\x0b\x20\x01(\x08R\x0coverwinteredB\x02\
+    \x18\x01\x12(\n\x10version_group_id\x18\x0c\x20\x01(\rR\x0eversionGroupI\
+    d\x12\x1c\n\ttimestamp\x18\r\x20\x01(\rR\ttimestamp\x12\x1b\n\tbranch_id\
+    \x18\x0e\x20\x01(\rR\x08branchId\x1a\xf1\x05\n\x0bTxInputType\x12\x1b\n\
+    \taddress_n\x18\x01\x20\x03(\rR\x08addressN\x12\x1b\n\tprev_hash\x18\x02\
+    \x20\x02(\x0cR\x08prevHash\x12\x1d\n\nprev_index\x18\x03\x20\x02(\rR\tpr\
+    evIndex\x12\x1d\n\nscript_sig\x18\x04\x20\x01(\x0cR\tscriptSig\x12&\n\
+    \x08sequence\x18\x05\x20\x01(\r:\n4294967295R\x08sequence\x12Z\n\x0bscri\
+    pt_type\x18\x06\x20\x01(\x0e2+.hw.trezor.messages.bitcoin.InputScriptTyp\
+    e:\x0cSPENDADDRESSR\nscriptType\x12P\n\x08multisig\x18\x07\x20\x01(\x0b2\
+    4.hw.trezor.messages.bitcoin.MultisigRedeemScriptTypeR\x08multisig\x12\
+    \x16\n\x06amount\x18\x08\x20\x01(\x04R\x06amount\x12\x1f\n\x0bdecred_tre\
+    e\x18\t\x20\x01(\rR\ndecredTree\x12\x18\n\x07witness\x18\r\x20\x01(\x0cR\
+    \x07witness\x12'\n\x0fownership_proof\x18\x0e\x20\x01(\x0cR\x0eownership\
+    Proof\x12'\n\x0fcommitment_data\x18\x0f\x20\x01(\x0cR\x0ecommitmentData\
+    \x12\x1b\n\torig_hash\x18\x10\x20\x01(\x0cR\x08origHash\x12\x1d\n\norig_\
+    index\x18\x11\x20\x01(\rR\torigIndex\x12d\n\x14decred_staking_spend\x18\
+    \x12\x20\x01(\x0e22.hw.trezor.messages.bitcoin.DecredStakingSpendTypeR\
+    \x12decredStakingSpend\x12#\n\rscript_pubkey\x18\x13\x20\x01(\x0cR\x0csc\
+    riptPubkey\x12(\n\x0ecoinjoin_flags\x18\x14\x20\x01(\r:\x010R\rcoinjoinF\
+    lags\x1a\x82\x01\n\x0fTxOutputBinType\x12\x16\n\x06amount\x18\x01\x20\
+    \x02(\x04R\x06amount\x12#\n\rscript_pubkey\x18\x02\x20\x02(\x0cR\x0cscri\
+    ptPubkey\x122\n\x15decred_script_version\x18\x03\x20\x01(\rR\x13decredSc\
+    riptVersion\x1a\x9a\x03\n\x0cTxOutputType\x12\x18\n\x07address\x18\x01\
+    \x20\x01(\tR\x07address\x12\x1b\n\taddress_n\x18\x02\x20\x03(\rR\x08addr\
+    essN\x12\x16\n\x06amount\x18\x03\x20\x02(\x04R\x06amount\x12[\n\x0bscrip\
+    t_type\x18\x04\x20\x01(\x0e2,.hw.trezor.messages.bitcoin.OutputScriptTyp\
+    e:\x0cPAYTOADDRESSR\nscriptType\x12P\n\x08multisig\x18\x05\x20\x01(\x0b2\
+    4.hw.trezor.messages.bitcoin.MultisigRedeemScriptTypeR\x08multisig\x12$\
+    \n\x0eop_return_data\x18\x06\x20\x01(\x0cR\x0copReturnData\x12\x1b\n\tor\
+    ig_hash\x18\n\x20\x01(\x0cR\x08origHash\x12\x1d\n\norig_index\x18\x0b\
+    \x20\x01(\rR\torigIndex\x12*\n\x11payment_req_index\x18\x0c\x20\x01(\rR\
+    \x0fpaymentReqIndex:\x02\x18\x01\"\xff\x05\n\x07TxInput\x12\x1b\n\taddre\
+    ss_n\x18\x01\x20\x03(\rR\x08addressN\x12\x1b\n\tprev_hash\x18\x02\x20\
+    \x02(\x0cR\x08prevHash\x12\x1d\n\nprev_index\x18\x03\x20\x02(\rR\tprevIn\
+    dex\x12\x1d\n\nscript_sig\x18\x04\x20\x01(\x0cR\tscriptSig\x12&\n\x08seq\
+    uence\x18\x05\x20\x01(\r:\n4294967295R\x08sequence\x12Z\n\x0bscript_type\
+    \x18\x06\x20\x01(\x0e2+.hw.trezor.messages.bitcoin.InputScriptType:\x0cS\
+    PENDADDRESSR\nscriptType\x12P\n\x08multisig\x18\x07\x20\x01(\x0b24.hw.tr\
+    ezor.messages.bitcoin.MultisigRedeemScriptTypeR\x08multisig\x12\x16\n\
+    \x06amount\x18\x08\x20\x02(\x04R\x06amount\x12\x1f\n\x0bdecred_tree\x18\
+    \t\x20\x01(\rR\ndecredTree\x12\x18\n\x07witness\x18\r\x20\x01(\x0cR\x07w\
+    itness\x12'\n\x0fownership_proof\x18\x0e\x20\x01(\x0cR\x0eownershipProof\
+    \x12'\n\x0fcommitment_data\x18\x0f\x20\x01(\x0cR\x0ecommitmentData\x12\
+    \x1b\n\torig_hash\x18\x10\x20\x01(\x0cR\x08origHash\x12\x1d\n\norig_inde\
+    x\x18\x11\x20\x01(\rR\torigIndex\x12d\n\x14decred_staking_spend\x18\x12\
+    \x20\x01(\x0e22.hw.trezor.messages.bitcoin.DecredStakingSpendTypeR\x12de\
+    credStakingSpend\x12#\n\rscript_pubkey\x18\x13\x20\x01(\x0cR\x0cscriptPu\
+    bkey\x12(\n\x0ecoinjoin_flags\x18\x14\x20\x01(\r:\x010R\rcoinjoinFlagsJ\
+    \x04\x08\n\x10\x0bJ\x04\x08\x0b\x10\x0cJ\x04\x08\x0c\x10\r\"\xa8\x03\n\
+    \x08TxOutput\x12\x18\n\x07address\x18\x01\x20\x01(\tR\x07address\x12\x1b\
+    \n\taddress_n\x18\x02\x20\x03(\rR\x08addressN\x12\x16\n\x06amount\x18\
+    \x03\x20\x02(\x04R\x06amount\x12[\n\x0bscript_type\x18\x04\x20\x01(\x0e2\
+    ,.hw.trezor.messages.bitcoin.OutputScriptType:\x0cPAYTOADDRESSR\nscriptT\
+    ype\x12P\n\x08multisig\x18\x05\x20\x01(\x0b24.hw.trezor.messages.bitcoin\
+    .MultisigRedeemScriptTypeR\x08multisig\x12$\n\x0eop_return_data\x18\x06\
+    \x20\x01(\x0cR\x0copReturnData\x12\x1b\n\torig_hash\x18\n\x20\x01(\x0cR\
+    \x08origHash\x12\x1d\n\norig_index\x18\x0b\x20\x01(\rR\torigIndex\x12*\n\
+    \x11payment_req_index\x18\x0c\x20\x01(\rR\x0fpaymentReqIndexJ\x04\x08\
+    \x07\x10\x08J\x04\x08\x08\x10\tJ\x04\x08\t\x10\n\"\xcb\x02\n\x06PrevTx\
+    \x12\x18\n\x07version\x18\x01\x20\x02(\rR\x07version\x12\x1b\n\tlock_tim\
+    e\x18\x04\x20\x02(\rR\x08lockTime\x12!\n\x0cinputs_count\x18\x06\x20\x02\
+    (\rR\x0binputsCount\x12#\n\routputs_count\x18\x07\x20\x02(\rR\x0coutputs\
+    Count\x12'\n\x0eextra_data_len\x18\t\x20\x01(\r:\x010R\x0cextraDataLen\
+    \x12\x16\n\x06expiry\x18\n\x20\x01(\rR\x06expiry\x12(\n\x10version_group\
+    _id\x18\x0c\x20\x01(\rR\x0eversionGroupId\x12\x1c\n\ttimestamp\x18\r\x20\
+    \x01(\rR\ttimestamp\x12\x1b\n\tbranch_id\x18\x0e\x20\x01(\rR\x08branchId\
+    J\x04\x08\x02\x10\x03J\x04\x08\x03\x10\x04J\x04\x08\x05\x10\x06J\x04\x08\
+    \x08\x10\tJ\x04\x08\x0b\x10\x0c\"\xf7\x01\n\tPrevInput\x12\x1b\n\tprev_h\
+    ash\x18\x02\x20\x02(\x0cR\x08prevHash\x12\x1d\n\nprev_index\x18\x03\x20\
+    \x02(\rR\tprevIndex\x12\x1d\n\nscript_sig\x18\x04\x20\x02(\x0cR\tscriptS\
+    ig\x12\x1a\n\x08sequence\x18\x05\x20\x02(\rR\x08sequence\x12\x1f\n\x0bde\
+    cred_tree\x18\t\x20\x01(\rR\ndecredTreeJ\x04\x08\x01\x10\x02J\x04\x08\
+    \x06\x10\x07J\x04\x08\x07\x10\x08J\x04\x08\x08\x10\tJ\x04\x08\n\x10\x0bJ\
+    \x04\x08\x0b\x10\x0cJ\x04\x08\x0c\x10\rJ\x04\x08\r\x10\x0eJ\x04\x08\x0e\
+    \x10\x0fJ\x04\x08\x0f\x10\x10J\x04\x08\x10\x10\x11J\x04\x08\x11\x10\x12J\
+    \x04\x08\x12\x10\x13J\x04\x08\x13\x10\x14\"}\n\nPrevOutput\x12\x16\n\x06\
+    amount\x18\x01\x20\x02(\x04R\x06amount\x12#\n\rscript_pubkey\x18\x02\x20\
+    \x02(\x0cR\x0cscriptPubkey\x122\n\x15decred_script_version\x18\x03\x20\
+    \x01(\rR\x13decredScriptVersion\"\xac\x01\n\nTxAckInput\x12H\n\x02tx\x18\
+    \x01\x20\x02(\x0b28.hw.trezor.messages.bitcoin.TxAckInput.TxAckInputWrap\
+    perR\x02tx\x1aN\n\x11TxAckInputWrapper\x129\n\x05input\x18\x02\x20\x02(\
+    \x0b2#.hw.trezor.messages.bitcoin.TxInputR\x05input:\x04\x90\xb2\x19\x16\
+    \"\xb3\x01\n\x0bTxAckOutput\x12J\n\x02tx\x18\x01\x20\x02(\x0b2:.hw.trezo\
+    r.messages.bitcoin.TxAckOutput.TxAckOutputWrapperR\x02tx\x1aR\n\x12TxAck\
+    OutputWrapper\x12<\n\x06output\x18\x05\x20\x02(\x0b2$.hw.trezor.messages\
+    .bitcoin.TxOutputR\x06output:\x04\x90\xb2\x19\x16\"I\n\rTxAckPrevMeta\
+    \x122\n\x02tx\x18\x01\x20\x02(\x0b2\".hw.trezor.messages.bitcoin.PrevTxR\
+    \x02tx:\x04\x90\xb2\x19\x16\"\xbe\x01\n\x0eTxAckPrevInput\x12P\n\x02tx\
+    \x18\x01\x20\x02(\x0b2@.hw.trezor.messages.bitcoin.TxAckPrevInput.TxAckP\
+    revInputWrapperR\x02tx\x1aT\n\x15TxAckPrevInputWrapper\x12;\n\x05input\
+    \x18\x02\x20\x02(\x0b2%.hw.trezor.messages.bitcoin.PrevInputR\x05input:\
+    \x04\x90\xb2\x19\x16\"\xc5\x01\n\x0fTxAckPrevOutput\x12R\n\x02tx\x18\x01\
+    \x20\x02(\x0b2B.hw.trezor.messages.bitcoin.TxAckPrevOutput.TxAckPrevOutp\
+    utWrapperR\x02tx\x1aX\n\x16TxAckPrevOutputWrapper\x12>\n\x06output\x18\
+    \x03\x20\x02(\x0b2&.hw.trezor.messages.bitcoin.PrevOutputR\x06output:\
+    \x04\x90\xb2\x19\x16\"\xbb\x01\n\x12TxAckPrevExtraData\x12X\n\x02tx\x18\
+    \x01\x20\x02(\x0b2H.hw.trezor.messages.bitcoin.TxAckPrevExtraData.TxAckP\
+    revExtraDataWrapperR\x02tx\x1aE\n\x19TxAckPrevExtraDataWrapper\x12(\n\
+    \x10extra_data_chunk\x18\x08\x20\x02(\x0cR\x0eextraDataChunk:\x04\x90\
+    \xb2\x19\x16\"\x88\x03\n\x11GetOwnershipProof\x12\x1b\n\taddress_n\x18\
+    \x01\x20\x03(\rR\x08addressN\x12$\n\tcoin_name\x18\x02\x20\x01(\t:\x07Bi\
+    tcoinR\x08coinName\x12Z\n\x0bscript_type\x18\x03\x20\x01(\x0e2+.hw.trezo\
+    r.messages.bitcoin.InputScriptType:\x0cSPENDWITNESSR\nscriptType\x12P\n\
+    \x08multisig\x18\x04\x20\x01(\x0b24.hw.trezor.messages.bitcoin.MultisigR\
+    edeemScriptTypeR\x08multisig\x122\n\x11user_confirmation\x18\x05\x20\x01\
+    (\x08:\x05falseR\x10userConfirmation\x12#\n\rownership_ids\x18\x06\x20\
+    \x03(\x0cR\x0cownershipIds\x12)\n\x0fcommitment_data\x18\x07\x20\x01(\
+    \x0c:\0R\x0ecommitmentData\"W\n\x0eOwnershipProof\x12'\n\x0fownership_pr\
+    oof\x18\x01\x20\x02(\x0cR\x0eownershipProof\x12\x1c\n\tsignature\x18\x02\
+    \x20\x02(\x0cR\tsignature\"\xab\x03\n\x11AuthorizeCoinJoin\x12\x20\n\x0b\
+    coordinator\x18\x01\x20\x02(\tR\x0bcoordinator\x12\x1d\n\nmax_rounds\x18\
+    \x02\x20\x02(\x04R\tmaxRounds\x127\n\x18max_coordinator_fee_rate\x18\x03\
+    \x20\x02(\rR\x15maxCoordinatorFeeRate\x12+\n\x12max_fee_per_kvbyte\x18\
+    \x04\x20\x02(\rR\x0fmaxFeePerKvbyte\x12\x1b\n\taddress_n\x18\x05\x20\x03\
+    (\rR\x08addressN\x12$\n\tcoin_name\x18\x06\x20\x01(\t:\x07BitcoinR\x08co\
+    inName\x12Z\n\x0bscript_type\x18\x07\x20\x01(\x0e2+.hw.trezor.messages.b\
+    itcoin.InputScriptType:\x0cSPENDADDRESSR\nscriptType\x12P\n\x0bamount_un\
+    it\x18\x08\x20\x01(\x0e2&.hw.trezor.messages.bitcoin.AmountUnit:\x07BITC\
+    OINR\namountUnit*~\n\x0fInputScriptType\x12\x10\n\x0cSPENDADDRESS\x10\0\
+    \x12\x11\n\rSPENDMULTISIG\x10\x01\x12\x0c\n\x08EXTERNAL\x10\x02\x12\x10\
+    \n\x0cSPENDWITNESS\x10\x03\x12\x14\n\x10SPENDP2SHWITNESS\x10\x04\x12\x10\
+    \n\x0cSPENDTAPROOT\x10\x05*\x99\x01\n\x10OutputScriptType\x12\x10\n\x0cP\
+    AYTOADDRESS\x10\0\x12\x13\n\x0fPAYTOSCRIPTHASH\x10\x01\x12\x11\n\rPAYTOM\
+    ULTISIG\x10\x02\x12\x11\n\rPAYTOOPRETURN\x10\x03\x12\x10\n\x0cPAYTOWITNE\
+    SS\x10\x04\x12\x14\n\x10PAYTOP2SHWITNESS\x10\x05\x12\x10\n\x0cPAYTOTAPRO\
+    OT\x10\x06*.\n\x16DecredStakingSpendType\x12\t\n\x05SSGen\x10\0\x12\t\n\
+    \x05SSRTX\x10\x01*J\n\nAmountUnit\x12\x0b\n\x07BITCOIN\x10\0\x12\x10\n\
+    \x0cMILLIBITCOIN\x10\x01\x12\x10\n\x0cMICROBITCOIN\x10\x02\x12\x0b\n\x07\
+    SATOSHI\x10\x03*8\n\x14MultisigPubkeysOrder\x12\r\n\tPRESERVED\x10\0\x12\
+    \x11\n\rLEXICOGRAPHIC\x10\x01B?\n#com.satoshilabs.trezor.lib.protobufB\
+    \x14TrezorMessageBitcoin\x80\xa6\x1d\x01\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file
@@ -12487,10 +13282,14 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
             let mut deps = ::std::vec::Vec::with_capacity(2);
             deps.push(super::messages_common::file_descriptor().clone());
             deps.push(super::options::file_descriptor().clone());
-            let mut messages = ::std::vec::Vec::with_capacity(40);
+            let mut messages = ::std::vec::Vec::with_capacity(44);
             messages.push(MultisigRedeemScriptType::generated_message_descriptor_data());
             messages.push(GetPublicKey::generated_message_descriptor_data());
             messages.push(PublicKey::generated_message_descriptor_data());
+            messages.push(MiniscriptPolicy::generated_message_descriptor_data());
+            messages.push(MiniscriptKeyExpr::generated_message_descriptor_data());
+            messages.push(MiniscriptRegisteredInfo::generated_message_descriptor_data());
+            messages.push(MiniscriptDerivation::generated_message_descriptor_data());
             messages.push(GetAddress::generated_message_descriptor_data());
             messages.push(Address::generated_message_descriptor_data());
             messages.push(GetOwnershipId::generated_message_descriptor_data());
