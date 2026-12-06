@@ -2,11 +2,17 @@ from typing import TYPE_CHECKING
 
 from trezor.crypto import bip32
 from trezor.crypto.hashlib import sha256
+from trezor.enums import InputScriptType
 from trezor.messages import MiniscriptRegisteredInfo
 from trezor.protobuf import dump_message_buffer
 from trezor.wire import DataError, ProcessError
 
+from apps.bitcoin.keychain import validate_path_against_script_type
+from apps.common.paths import validate_path
+
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from trezor.messages import (
         MiniscriptDerivation,
         MiniscriptKey,
@@ -15,6 +21,7 @@ if TYPE_CHECKING:
 
     from apps.common.coininfo import CoinInfo
     from apps.common.keychain import Keychain
+    from apps.common.paths import Bip32Path
     from apps.ward import WardStore
 
 
@@ -37,9 +44,16 @@ def derive_node(key: MiniscriptKey, *address_n: int) -> bip32.HDNode:
     return node
 
 
-def validate_policy(
+def _get_input_script_type(descriptor: str) -> InputScriptType:
+    if descriptor.startswith("wsh("):
+        return InputScriptType.SPENDWITNESS
+    raise DataError("Unsupported descriptor")
+
+
+async def validate_policy(
     keychain: Keychain, coin: CoinInfo, policy: MiniscriptPolicy, name: str
 ) -> MiniscriptRegisteredInfo:
+    """Validates a miniscript policy, before confirmation and registration."""
     from trezorminiscript import collect_keys
 
     from ..common import BITCOIN_NAMES
@@ -96,13 +110,27 @@ def validate_policy(
 
     own_derivation_path = own_key.derivation_path
     children = children_per_key[policy.own_index]
+    script_type = _get_input_script_type(policy.descriptor)
 
     for change_idx in children:
         # 1. check that all change derivation paths are valid
         # 2. compare own node with derived one
-        first_child = [change_idx, 0]
-        from_root = keychain.derive(own_derivation_path + first_child).public_key()
-        if from_root != derive_node(own_key, *first_child).public_key():
+        path_suffix = [change_idx, 0]
+        path = own_derivation_path + path_suffix
+
+        await validate_path(
+            keychain,
+            path,
+            validate_path_against_script_type(
+                coin,
+                msg=None,
+                address_n=path,
+                script_type=script_type,
+                miniscript=True,
+            ),
+        )
+        from_root = keychain.derive(path).public_key()
+        if from_root != derive_node(own_key, *path_suffix).public_key():
             raise DataError("Own key derivation mismatch")
 
     return MiniscriptRegisteredInfo(name=name)
@@ -113,14 +141,34 @@ class RegisteredPolicy:
         self, policy: MiniscriptPolicy, info: MiniscriptRegisteredInfo, coin: CoinInfo
     ) -> None:
         """MUST be created via registration flow or `load_policy()` below."""
+        from trezorminiscript import collect_keys
 
         if coin.bech32_prefix is None:
             raise DataError("Unsupported coin")
 
+        descriptor = policy.descriptor
+        self.script_type = _get_input_script_type(descriptor)
         self.policy = policy
         self.info = info
         # cached from `CoinInfo`
         self.bech32_prefix = coin.bech32_prefix
+
+        own_key_index = policy.own_index
+        # cache own derivation path and children
+        self.own_derivation_path: Bip32Path = policy.keys[own_key_index].derivation_path
+        self.own_children: Sequence[tuple[int, int]] = [
+            (external_idx, internal_idx)
+            for key_idx, external_idx, internal_idx in collect_keys(descriptor)
+            if key_idx == own_key_index
+        ]
+        if not self.own_children:
+            raise DataError("Missing own key expression")
+
+    def own_paths(self, derivation: MiniscriptDerivation) -> Sequence[Bip32Path]:
+        return [
+            self.own_derivation_path + [children[derivation.internal], derivation.index]
+            for children in self.own_children
+        ]
 
     def script_wsh(self, derivation: MiniscriptDerivation) -> bytes:
         from trezorminiscript import compile
@@ -161,9 +209,14 @@ async def load_policy(
     ward = ward.subscope(coin.coin_name.encode())
     key = dump_message_buffer(policy)
     if (value := await ward.get(key)) is None:
-        raise ProcessError("Unregistered policy")
+        raise UnregisteredPolicy
 
     from trezor.protobuf import decode
 
     info = decode(value, MiniscriptRegisteredInfo, True)  # True: info is experimental
     return RegisteredPolicy(policy, info, coin)
+
+
+class UnregisteredPolicy(ProcessError):
+    def __init__(self) -> None:
+        super().__init__("Unregistered policy")
