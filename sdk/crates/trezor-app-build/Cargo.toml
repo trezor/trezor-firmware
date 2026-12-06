@@ -2,6 +2,7 @@
 name = "trezor-app-build"
 version = "0.1.0"
 edition = "2024"
+exclude = [".changelog.d/", "towncrier.toml", ".towncrier.template.md"]
 
 [dependencies]
 anyhow = "1.0.71"

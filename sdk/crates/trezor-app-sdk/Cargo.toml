@@ -5,7 +5,7 @@ version = "0.1.0"
 edition = "2024"
 description = "no_std SDK for developing Trezor extapps in Rust"
 license = "GPL-3.0-only"
-exclude = ["supply-chain/"]
+exclude = ["supply-chain/", ".changelog.d/", "towncrier.toml", ".towncrier.template.md"]
 
 [package.metadata.trezor]
 sdk-version = "0.1.0"

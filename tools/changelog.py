@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import datetime
+import enum
 import re
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 import click
+import tomllib
 
 LINK_RE = re.compile(r"\[#(\d+)\]")
 ISSUE_URL = "https://github.com/trezor/trezor-firmware/pull/{issue}"
@@ -27,6 +29,14 @@ MODELS_MIN_VERSION = {
 
 ROOT = Path(__file__).parent.parent.resolve()
 
+# Crates published on crates.io: their release version must be the one in
+# Cargo.toml, and its semver bump must cover the released fragments.
+CARGO_PROJECTS = (
+    ROOT / "sdk/crates/trezor-app-build",
+    ROOT / "sdk/crates/trezor-app-sdk",
+    ROOT / "sdk/crates/trezor-app-tool",
+)
+
 # Source of truth for all managed changelogs in this repository.
 # Please extend it when adding a new project with a managed changelog.
 KNOWN_PROJECTS = (
@@ -39,12 +49,28 @@ KNOWN_PROJECTS = (
     ROOT / "legacy/firmware",
     ROOT / "legacy/intermediate_fw",
     ROOT / "python",
+    *CARGO_PROJECTS,
 )
 
 for project in KNOWN_PROJECTS:
     assert project.is_dir(), f"Project {project} does not exist"
 
 IGNORED_FILES = (".gitignore", ".keep")
+
+SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+
+
+class Bump(enum.IntEnum):
+    """What a release may contain, by semver."""
+
+    PATCH = 0
+    FEATURE = 1
+    BREAKING = 2
+
+
+# fragment types that need more than a patch release
+BREAKING_TYPES = ("incompatible", "removed")
+FEATURE_TYPES = ("added", "changed", "deprecated")
 
 
 def linkify_changelog(changelog_file: Path, only_check: bool = False) -> bool:
@@ -232,6 +258,92 @@ def generate_filtered(project: Path, changelog: Path) -> None:
         filter_changelog(changelog, internal_name)
 
 
+def parse_semver(version: str) -> tuple[int, int, int]:
+    m = SEMVER_RE.match(version)
+    if not m:
+        raise click.ClickException(f"Version must be MAJOR.MINOR.PATCH: {version}")
+    major, minor, patch = m.groups()
+    return int(major), int(minor), int(patch)
+
+
+def release_bump(old: str, new: str) -> Bump:
+    """What a release of `new` after `old` may contain, by Cargo's semver
+    rules: the leftmost non-zero component is the major one, so `0.y.z` can
+    break the API in `y` and add features in `z`, and `0.0.z` breaks it in
+    every release."""
+    old_v, new_v = parse_semver(old), parse_semver(new)
+    if new_v <= old_v:
+        raise click.ClickException(f"Version {new} must be above {old}.")
+    if old_v[0] > 0:
+        if new_v[0] != old_v[0]:
+            return Bump.BREAKING
+        return Bump.FEATURE if new_v[1] != old_v[1] else Bump.PATCH
+    if old_v[1] > 0:
+        if new_v[:2] != old_v[:2]:
+            return Bump.BREAKING
+        return Bump.FEATURE
+    return Bump.BREAKING
+
+
+def fragment_type(fragment: Path) -> str:
+    # `1234.fixed` or `1234.fixed.1`
+    return fragment.name.split(".")[1]
+
+
+def required_bump(fragment_types: Iterable[str]) -> Bump:
+    """The smallest release that may ship fragments of these types."""
+    types = set(fragment_types)
+    if types & set(BREAKING_TYPES):
+        return Bump.BREAKING
+    if types & set(FEATURE_TYPES):
+        return Bump.FEATURE
+    return Bump.PATCH
+
+
+def cargo_version(project: Path) -> str:
+    with open(project / "Cargo.toml", "rb") as f:
+        return tomllib.load(f)["package"]["version"]
+
+
+def last_release(changelog: Path) -> str | None:
+    """The newest version in `changelog`, `None` before the first release."""
+    for line in changelog.read_text().splitlines():
+        if m := VERSION_HEADER_RE.match(line):
+            return m[1]
+    return None
+
+
+def check_cargo_release(project: Path, version: str) -> None:
+    """Fails unless `version` is in Cargo.toml and its bump covers the
+    fragments."""
+    if version != cargo_version(project):
+        raise click.ClickException(
+            f"Set the version in {project / 'Cargo.toml'} to {version} first."
+        )
+    previous = last_release(project / "CHANGELOG.md")
+    if previous is None:
+        return
+    bump = release_bump(previous, version)
+    types = sorted({fragment_type(f) for f in _iter_fragments(project)})
+    needed = required_bump(types)
+    if bump < needed:
+        raise click.ClickException(
+            f"{previous} -> {version} is a {bump.name} release, but the "
+            f"fragments ({', '.join(types)}) need a {needed.name} one."
+        )
+
+
+def check_cargo_version(project: Path) -> None:
+    """Fails if Cargo.toml was bumped without a release in the changelog."""
+    previous = last_release(project / "CHANGELOG.md")
+    version = cargo_version(project)
+    if previous is not None and version != previous:
+        raise click.ClickException(
+            f"{project / 'Cargo.toml'} has version {version}, but the last "
+            f"release in CHANGELOG.md is {previous}: bump it only when releasing."
+        )
+
+
 @click.group()
 def cli() -> None:
     pass
@@ -239,9 +351,12 @@ def cli() -> None:
 
 @cli.command()
 def check() -> None:
-    """Check the style of all changelog fragments."""
+    """Check the style of all changelog fragments, and that crate versions
+    match their changelogs."""
     for project in KNOWN_PROJECTS:
         check_fragments_style(project)
+    for project in CARGO_PROJECTS:
+        check_cargo_version(project)
 
 
 @cli.command()
@@ -322,6 +437,9 @@ def generate(
     if only_models:
         generate_filtered(project, changelog)
         return
+
+    if project in CARGO_PROJECTS and version != "unreleased":
+        check_cargo_release(project, version)
 
     args = ["towncrier", "build", "--yes", "--version", version, "--date", date]
     if check:
