@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Build and test tool for Trezor external apps"
 license = "GPL-3.0-only"
-exclude = ["supply-chain/"]
+exclude = ["supply-chain/", ".changelog.d/", "towncrier.toml", ".towncrier.template.md"]
 
 [dependencies]
 base64 = "0.22"
