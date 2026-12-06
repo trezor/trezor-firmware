@@ -12,7 +12,10 @@ subdirs="core
     legacy/bootloader
     legacy/firmware
     legacy/intermediate_fw
-    python"
+    python
+    sdk/crates/trezor-app-build
+    sdk/crates/trezor-app-sdk
+    sdk/crates/trezor-app-tool"
 
 # $ignored_files is a newline-separated list of patterns for grep
 # therefore there must not be empty lines at start or end

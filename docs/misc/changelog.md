@@ -3,7 +3,7 @@
 Our releases are accompanied by changelogs based on the
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format. We are using
 the [towncrier](https://github.com/twisted/towncrier) utility to generate them
-at the time a new version is released. There are currently 8 such changelogs
+at the time a new version is released. There are currently 11 such changelogs
 for different components of the repository:
 
 * **[`core/CHANGELOG.md`](https://github.com/trezor/trezor-firmware/blob/master/core/CHANGELOG.md)** for Trezor T firmware
@@ -14,6 +14,9 @@ for different components of the repository:
 * **[`legacy/bootloader/CHANGELOG.md`](https://github.com/trezor/trezor-firmware/blob/master/legacy/bootloader/CHANGELOG.md)** for Trezor 1 bootloader
 * **[`legacy/intermediate_fw/CHANGELOG.md`](https://github.com/trezor/trezor-firmware/blob/master/legacy/intermediate_fw/CHANGELOG.md)** for Trezor 1 intermediate firmware
 * **[`python/CHANGELOG.md`](https://github.com/trezor/trezor-firmware/blob/master/python/CHANGELOG.md)** for Python client library
+* **[`sdk/crates/trezor-app-sdk/CHANGELOG.md`](https://github.com/trezor/trezor-firmware/blob/master/sdk/crates/trezor-app-sdk/CHANGELOG.md)** for the Rust app SDK
+* **[`sdk/crates/trezor-app-tool/CHANGELOG.md`](https://github.com/trezor/trezor-firmware/blob/master/sdk/crates/trezor-app-tool/CHANGELOG.md)** for the app build and test tool
+* **[`sdk/crates/trezor-app-build/CHANGELOG.md`](https://github.com/trezor/trezor-firmware/blob/master/sdk/crates/trezor-app-build/CHANGELOG.md)** for the apps' build-script helpers
 
 ## Adding changelog entry
 
@@ -73,6 +76,26 @@ specify the release date if it's different from today's date:
 ```
 tools/changelog.py generate --date "20th April 2021" legacy/firmware 1.10.0
 ```
+
+### Rust crates
+
+The SDK crates in `sdk/crates/` are published on crates.io and follow
+[Cargo's semver rules](https://doc.rust-lang.org/cargo/reference/semver.html),
+where the leftmost non-zero version component is the major one. Their first
+release is `0.9.0`. Release one by first setting its version in `Cargo.toml`,
+then generating the changelog with the same version. `generate` refuses a
+version that doesn't match `Cargo.toml` or whose bump is too small for the
+fragments:
+
+| Fragment types | Smallest bump from `1.2.3` | from `0.9.3` |
+| --- | --- | --- |
+| `incompatible`, `removed` | `2.0.0` | `0.10.0` |
+| `added`, `changed`, `deprecated` | `1.3.0` | `0.9.4` |
+| `fixed`, `security` | `1.2.4` | `0.9.4` |
+
+Every release from `0.0.z` is breaking. `tools/changelog.py check` also fails
+if a `Cargo.toml` version differs from the last release in its changelog, so
+versions only change when releasing.
 
 ## Cherry-picking changes to release branch
 
