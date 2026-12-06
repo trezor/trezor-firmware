@@ -49,6 +49,7 @@ class TxWeightCalculator:
         self.outputs_count = 0
         self.counter = 0
         self.segwit_inputs_count = 0
+        self.unknown = False
 
     @classmethod
     def input_script_size(cls, i: TxInput) -> int:
@@ -97,6 +98,10 @@ class TxWeightCalculator:
     def add_input(self, i: TxInput) -> None:
         from .. import ownership
 
+        if i.miniscript:
+            # We don't know the exact witness size for miniscript inputs since there may be multiple spending paths.
+            self.unknown = True
+
         script_type = i.script_type  # local_cache_attribute
 
         self.inputs_count += 1
@@ -116,6 +121,7 @@ class TxWeightCalculator:
                     self.counter += 4 * (2 + _TXSIZE_WITNESSPKHASH)
             else:
                 self.counter += 4  # empty script_sig (1 byte)
+
             self.counter += 1 + input_script_size  # discounted witness
         elif script_type == InputScriptType.EXTERNAL:
             if i.ownership_proof:
@@ -153,6 +159,9 @@ class TxWeightCalculator:
         return base_weight
 
     def get_weight(self) -> int:
+        if self.unknown:
+            raise UnknownWeight
+
         total = self.counter
         total += self.get_base_weight()
         if self.segwit_inputs_count:
@@ -184,3 +193,9 @@ class TxWeightCalculator:
         if length < 0x1_0000:
             return 3
         return 5
+
+
+class UnknownWeight(Exception):
+    """Transaction weight estimation is not available."""
+
+    pass

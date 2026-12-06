@@ -1,6 +1,7 @@
 from micropython import const
 from typing import TYPE_CHECKING
 
+from trezor import utils
 from trezor.enums import OutputScriptType
 from trezor.wire import DataError, ProcessError
 
@@ -13,6 +14,7 @@ from .tx_info import OriginalTxInfo
 
 if TYPE_CHECKING:
     from buffer_types import AnyBytes
+    from collections.abc import Sequence
 
     from trezor.crypto import bip32
     from trezor.messages import PaymentRequest, SignTx, TxInput, TxOutput
@@ -22,6 +24,7 @@ if TYPE_CHECKING:
     from apps.common.payment_request import PaymentRequestVerifier
 
     from ..authorization import CoinJoinAuthorization
+    from ..miniscript import RegisteredPolicy
     from .bitcoin import Bitcoin
     from .tx_info import TxInfo
 
@@ -153,11 +156,18 @@ class BasicApprover(Approver):
     # the maximum number of change-outputs allowed without user confirmation
     MAX_SILENT_CHANGE_COUNT = 2
 
-    def __init__(self, tx: SignTx, coin: CoinInfo) -> None:
+    def __init__(
+        self,
+        tx: SignTx,
+        coin: CoinInfo,
+        registered_policies: Sequence[RegisteredPolicy] = (),
+    ) -> None:
         super().__init__(tx, coin)
         self.change_count = 0  # the number of change-outputs
         self.foreign_address_confirmed = False
         self.chunkify = bool(tx.chunkify)
+        if utils.USE_MINISCRIPT:
+            self.registered_policies = registered_policies
 
     async def add_internal_input(self, txi: TxInput, node: bip32.HDNode) -> None:
         if not validate_path_against_script_type(self.coin, txi):
@@ -178,13 +188,22 @@ class BasicApprover(Approver):
             raise ProcessError("Transaction has changed during signing")
 
     async def _add_output(self, txo: TxOutput, script_pubkey: AnyBytes) -> None:
-        if txo.address_n and not validate_path_against_script_type(
-            self.coin,
-            address_n=txo.address_n,
-            script_type=CHANGE_OUTPUT_TO_INPUT_SCRIPT_TYPES[txo.script_type],
-            multisig=bool(txo.multisig),
-        ):
-            await layout.confirm_foreign_address(txo.address_n)
+        paths = []
+        if txo.address_n:
+            paths.append(txo.address_n)
+        elif utils.USE_MINISCRIPT and txo.miniscript:
+            policy = self.registered_policies[txo.miniscript.policy_index]
+            paths.extend(policy.own_paths(txo.miniscript.derivation))
+
+        for path in paths:
+            if not validate_path_against_script_type(
+                self.coin,
+                address_n=path,
+                script_type=CHANGE_OUTPUT_TO_INPUT_SCRIPT_TYPES[txo.script_type],
+                multisig=bool(txo.multisig),
+                miniscript=bool(txo.miniscript),
+            ):
+                await layout.confirm_foreign_address(path)
 
         await super()._add_output(txo, script_pubkey)
 
@@ -349,10 +368,15 @@ class BasicApprover(Approver):
 
         total = self.total_in - self.change_out
         spending = total - self.external_in
-        tx_size_vB = self.weight.get_virtual_size()
-        fee_rate = fee / tx_size_vB
-        # fee_threshold = (coin.maxfee per byte * tx size)
-        fee_threshold = (coin.maxfee_kb / 1000) * tx_size_vB
+        try:
+            tx_size_vB = self.weight.get_virtual_size()
+            fee_rate = fee / tx_size_vB
+            # fee_threshold = (coin.maxfee per byte * tx size)
+            fee_threshold = (coin.maxfee_kb / 1000) * tx_size_vB
+        except tx_weight.UnknownWeight:
+            # use a static threshold if weight cannot be estimated
+            fee_threshold = coin.maxfee_kb
+            fee_rate = -1  # will not be shown during confirmation
 
         # fee > (coin.maxfee per byte * tx size)
         if fee > fee_threshold:
