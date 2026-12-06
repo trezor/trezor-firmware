@@ -68,6 +68,15 @@ async def sign_tx(
             signer_class = bitcoinlike.Bitcoinlike
 
     signer = signer_class(msg, keychain, coin, approver)
+
+    if utils.USE_MINISCRIPT and isinstance(signer, bitcoin.Bitcoin):
+        from ...ward import WardApp, with_ward
+        from ..miniscript import load_policy
+
+        loader = with_ward(WardApp.BITCOIN)(load_policy)
+        for policy in msg.policies:
+            signer.registered_policies.append(await loader(coin, policy))
+
     await signer.signer()
     show_continue_in_app(TR.send__transaction_signed)
     return signer.tx_req
