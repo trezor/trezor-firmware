@@ -34,8 +34,6 @@ typedef struct {
   secbool framebuffer_access;
   // Applet is allowed to use any syscall
   secbool unlimited_syscalls;
-  // Applet is allowed to use the RNG, even without unlimited syscalls
-  secbool rng_access;
 } applet_privileges_t;
 
 /** Callback called when an applet is unloaded */

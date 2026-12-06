@@ -48,6 +48,11 @@ class PrivateNodeMessage:
     data = b""
 
 
+class RandomBytesMessage:
+    message_id = 6  # random bytes
+    data = b""
+
+
 class FakeImage:
     def __init__(self, high_trust):
         self._high_trust = high_trust
@@ -78,6 +83,11 @@ class TestCryptoHandle(unittest.TestCase):
         # the real binding; `setUp` only stubs the module in `crypto`
         with self.assertRaises(TypeError):
             self.api.deserialize_crypto_message(data=123)
+
+    def test_deserialize_random_bytes(self):
+        # `random_bytes_encoding` in the api crate
+        data = bytes([6, 0, 0, 0, 64]) + bytes(51)
+        self.assertEqual(self.api.deserialize_crypto_message(data=data), 64)
 
     def test_failure_reported_to_app(self):
         session = FakeSession()
@@ -118,6 +128,26 @@ class TestCryptoHandle(unittest.TestCase):
         session.image = FakeImage(True)
         await_result(crypto.handle(session, PrivateNodeMessage()))
         self.assertEqual(session.sent, [(SERVICE_CRYPTO, MSG_ID_ERROR, b"")])
+
+    def test_random_bytes_needs_high_trust(self):
+        session = FakeSession()
+        session.image = FakeImage(False)
+        with self.assertRaises(AssertionError):
+            await_result(crypto.handle(session, RandomBytesMessage()))
+        self.assertEqual(session.sent, [])
+
+    def test_random_bytes(self):
+        session = FakeSession()
+        for length in (1, crypto._RANDOM_BYTES_MAX):
+            data = await_result(crypto._random_bytes(session, length))
+            self.assertEqual(len(data), length)
+        self.assertNotEqual(
+            await_result(crypto._random_bytes(session, crypto._RANDOM_BYTES_MAX)),
+            await_result(crypto._random_bytes(session, crypto._RANDOM_BYTES_MAX)),
+        )
+        for length in (0, crypto._RANDOM_BYTES_MAX + 1):
+            with self.assertRaises(ValueError):
+                await_result(crypto._random_bytes(session, length))
 
     def test_private_node(self):
         seed = bip39.seed(" ".join(["all"] * 12), "")

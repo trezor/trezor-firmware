@@ -71,6 +71,12 @@ pub enum TrezorCryptoEnum<'a> {
         /// SLIP-44 coin type.
         slip44: u32,
     },
+    /// Random bytes, see `TrezorApiHighTrustV1::fill_random_buffer`. Core
+    /// serves them to high-trust apps only.
+    RandomBytes {
+        /// How many, `1..=RANDOM_BYTES_MAX`.
+        len: u32,
+    },
 }
 
 impl<'a> TrezorCryptoEnum<'a> {
@@ -83,9 +89,15 @@ impl<'a> TrezorCryptoEnum<'a> {
             Self::GetAddressMac { .. } => 3,
             Self::CheckAddressMac { .. } => 4,
             Self::GetPrivateNode { .. } => 5,
+            Self::RandomBytes { .. } => 6,
         }
     }
 }
+
+/// Most random bytes one `RandomBytes` request may ask for, Core's
+/// `_RANDOM_BYTES_MAX`. Small enough that the reply fits the smallest app
+/// inbox.
+pub const RANDOM_BYTES_MAX: usize = 64;
 
 /// Result of a crypto operation, sent by the Core task and borrowed directly
 /// from the archived IPC buffer.
@@ -172,11 +184,24 @@ mod tests {
                 .id(),
                 "GetPrivateNode",
             ),
+            (RandomBytes { len: 0 }.id(), "RandomBytes"),
         ];
         let mut seen = std::collections::HashSet::new();
         for (id, name) in variants {
             assert!(seen.insert(id), "duplicate id {} for variant {}", id, name);
         }
-        assert_eq!(variants.len(), 6, "new variant added but test not updated");
+        assert_eq!(variants.len(), 7, "new variant added but test not updated");
+    }
+
+    /// The bytes `test_apps.extapp.crypto.py` decodes in Core.
+    #[test]
+    fn random_bytes_encoding() {
+        let bytes = crate::wire::to_bytes(&TrezorCryptoEnum::RandomBytes { len: 64 })
+            .ok()
+            .unwrap();
+        let mut expected = [0u8; 56];
+        expected[0] = 6;
+        expected[4] = 64;
+        assert_eq!(&bytes[..], &expected[..]);
     }
 }

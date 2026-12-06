@@ -62,6 +62,7 @@ extern "C" fn new_deserialize_crypto_message(
                 )
                     .try_into()?
             }
+            Archived::<TrezorCryptoEnum>::RandomBytes { len } => Obj::try_from(len.to_native())?,
             Archived::<TrezorCryptoEnum>::Ed25519Sign { address_n, message } => (
                 obj_from_dp_slice(address_n)?,
                 Obj::try_from(message.as_ref())?,

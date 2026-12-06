@@ -36,9 +36,12 @@ impl HighTrust {
         node.ok_or(Error::ServiceError)
     }
 
-    /// Fills `buffer` with random bytes.
-    pub fn fill_random_buffer(&self, buffer: &mut [u8]) {
-        self.0.fill_random_buffer(buffer.into());
+    /// Fills `buffer` with random bytes from Core.
+    pub fn fill_random_buffer(&self, buffer: &mut [u8]) -> Result<()> {
+        self.0
+            .fill_random_buffer(buffer.into())
+            .into_app_result()
+            .c()
     }
 }
 

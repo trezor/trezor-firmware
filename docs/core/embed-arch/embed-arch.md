@@ -426,7 +426,7 @@ Trezor has a user setting for permanently or temporarily allowing unsanctioned p
 
 A different entitlement allows an app to request direct access to a private key on a specified derivation path. The entitlements for "any path" and "direct key access" are mutually exclusive, and exported private keys are always subject to prefix restrictions.
 
-Apps signed into ring 0 or 1 are high-trust: the direct-call API also hands them the high-trust API, with private nodes on their own paths from this service and random bytes from the RNG. The kernel lets only high-trust apps use the RNG, and coreapp stops any other app that requests a private node.
+Apps signed into ring 0 or 1 are high-trust: the direct-call API also hands them the high-trust API, with private nodes on their own paths and random bytes, both from this service. Coreapp stops any other app that requests either.
 
 ##### (4) Progress service
 

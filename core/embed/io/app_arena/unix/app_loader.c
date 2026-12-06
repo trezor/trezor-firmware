@@ -83,11 +83,8 @@ ts_t app_loader_prepare_applet(const app_header_t* header, void* code,
   char* filename = NULL;
   int rc;
 
-  // high-trust apps may use the RNG
+  applet_privileges_t privileges = {0};
   bool high_trust = app_ring_is_high_trust(header->app_ring);
-  applet_privileges_t privileges = {
-      .rng_access = high_trust ? sectrue : secfalse,
-  };
 
   applet_init(applet, &privileges, app_loader_applet_unload);
 

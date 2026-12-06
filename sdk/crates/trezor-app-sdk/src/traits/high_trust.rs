@@ -24,8 +24,11 @@ pub trait TrezorApiHighTrustV1: Send + Sync {
         address_n: Slice<'a, u32>,
     ) -> ServiceResult<[u8; XPRV_RAW_LEN], CryptoError>;
 
-    /// Fills `buffer` with random bytes.
-    extern "C" fn fill_random_buffer<'a>(&self, buffer: SliceMut<'a, u8>);
+    /// Fills `buffer` with random bytes from Core.
+    extern "C" fn fill_random_buffer<'a>(
+        &self,
+        buffer: SliceMut<'a, u8>,
+    ) -> ServiceResult<(), CryptoError>;
 }
 
 /// The stabby vtable of [`TrezorApiHighTrustV1`].

@@ -12,7 +12,6 @@ pub mod buffer;
 #[cfg(feature = "ipc")]
 pub mod ipc;
 pub mod irq;
-pub mod rng;
 pub mod sysevent;
 #[cfg(feature = "dbg_console")]
 pub mod syslog;
