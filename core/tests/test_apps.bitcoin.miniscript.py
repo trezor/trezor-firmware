@@ -1,6 +1,7 @@
 # flake8: noqa: F403,F405
 from common import *  # isort:skip
 
+from storage import cache
 from trezor.crypto import bip32
 from trezor.messages import (
     HDNodeType,
@@ -11,7 +12,7 @@ from trezor.messages import (
 from trezor.wire import DataError
 
 from apps.bitcoin import miniscript
-from apps.bitcoin.keychain import _get_coin_by_name
+from apps.bitcoin.keychain import SLIP44_BITCOIN, _get_coin_by_name
 from apps.common.coininfo import CoinInfo
 from apps.common.keychain import get_keychain
 from apps.common.paths import AlwaysMatchingSchema
@@ -66,6 +67,20 @@ vectors = [
         (1, 1, "bc1qcj3qt8rqmgasa2ympq4l8fl6k7jr6yp2d4upl90hjs7mnrkrmd3sc485c3"),
     ),
     (
+        "wsh(or_d(pk(@0/<0;1>/*),and_v(v:pkh(@0/<2;3>/*),older(1))))", 1,
+        (0, 0, "bc1qg8s07humkhhrjc90dd476ds96pk3j2m0j7hjm7wwada0pqa7h9nsvwa6gt"),
+        (0, 1, "bc1q2hc2p5d6lg5775vslh9d7y7vz80djekr7sw4r98zgwe2zxnkj0jsn3834v"),
+        (1, 0, "bc1qwmmzux5wk07z6kmda7qxanxxkj06sl3m5fnvdgcy5qjse22utdnsxee56f"),
+        (1, 1, "bc1qqqrz03za38krw5ru63e5m9zqjfyj2k7fe382asv6e27xvu70psdqwrjd9z"),
+    ),
+    (
+        "wsh(or_b(pk(@0/<0;1>/*),s:pk(@1/<0;1>/*)))", 2,
+        (0, 0, "bc1q4u3z07f6yzkfaljj0uuemq2mjgrjawzzhkg03lrcsumehplf2lrq0azagq"),
+        (1, 0, "bc1q48yw8yteg42uyg8u5lf84ea805a9t6zf84s2nguk9wxdfjjcpl9qr0xt9f"),
+        (0, 1_000_000, "bc1q2lxykfsntf6ezky9sgwqd8e3ecg0vj48p8hkgmrau0gfevvw4e3s4pr0c0"),
+        (1, 1_000_000, "bc1qhaedck6salvy4cfrefdeur43cm95echvj9ykmekylz9gq4398rtq6rypk7"),
+    ),
+    (
         "wsh(or_i(and_v(v:thresh(2,pkh(@0/<2;3>/*),a:pkh(@1/<2;3>/*),a:pkh(@2/<0;1>/*)),older(52596)),and_v(v:pk(@0/<0;1>/*),pk(@1/<0;1>/*))))", 3,
         (0, 0, "bc1qq9qsddmfrtum0vczu3npw04x5z0jzg5nm97rfa74gs77ekhjtp5suydz50"),
         (1, 0, "bc1qn0gkhs2lz67mq7csu89zre7s6xgsn7g0q7uwrke6d2zjhaz2hdusalaa9j"),
@@ -93,19 +108,24 @@ vectors = [
 @unittest.skipUnless(utils.USE_MINISCRIPT, "miniscript")
 class TestMiniscript(TestCaseWithSeed):
     def setUp(self):
+        from apps.bitcoin.keychain import _get_keychain_for_coin
+
+        cache.clear_all()
         self.coin = _get_coin_by_name("Bitcoin")
-        self.keychain = await_result(
-            get_keychain(self.coin.curve_name, [AlwaysMatchingSchema])
-        )
+
+        self.keychain = await_result(_get_keychain_for_coin(self.coin))
 
     def derive_keys(self, count: int) -> list[MiniscriptKey]:
+        xpub_keychain = await_result(
+            get_keychain(self.coin.curve_name, [AlwaysMatchingSchema])
+        )
         keys = []
         for idx in range(count):
-            path = [H_(48), H_(0), H_(idx), H_(2)]
+            path = [H_(48), H_(SLIP44_BITCOIN), H_(idx), H_(2)]
             key = MiniscriptKey(
-                node=_to_protobuf(self.keychain.derive(path)),
+                node=_to_protobuf(xpub_keychain.derive(path)),
                 derivation_path=path,
-                root_fingerprint=self.keychain.root_fingerprint(),
+                root_fingerprint=xpub_keychain.root_fingerprint(),
             )
             keys.append(key)
 
@@ -119,14 +139,16 @@ class TestMiniscript(TestCaseWithSeed):
         name: str = "name",
         coin: CoinInfo | None = None,
     ) -> miniscript.RegisteredPolicy:
-        """Emulate registration process."""
+        """Emulate registration process (without storage)."""
 
         if isinstance(keys, int):
             keys = self.derive_keys(keys)
         policy = MiniscriptPolicy(descriptor=descriptor, keys=keys, own_index=own_index)
         if coin is None:
             coin = self.coin
-        info = miniscript.validate_policy(self.keychain, coin, policy, name)
+        info = await_result(
+            miniscript.validate_policy(self.keychain, coin, policy, name)
+        )
         return miniscript.RegisteredPolicy(policy, info, coin)
 
     def test_valid(self):
@@ -207,7 +229,7 @@ class TestMiniscript(TestCaseWithSeed):
 
         with self.assertRaises(DataError) as exc:
             keys = self.derive_keys(1)
-            keys[0].derivation_path[-1] ^= 1
+            keys[0].derivation_path[2] ^= 1  # use wrong BIP-48 account
             self.register("wsh(pk(@0/<0;1>/*))", keys=keys)
         self.assertEqual(exc.value.message, "Own key derivation mismatch")
 

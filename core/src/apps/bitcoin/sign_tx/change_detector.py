@@ -1,6 +1,8 @@
 from micropython import const
 from typing import TYPE_CHECKING
 
+from trezor import utils
+
 from .. import common
 
 if TYPE_CHECKING:
@@ -31,16 +33,26 @@ class ChangeDetector:
         # Common script type, used to validate change-output.
         self.script_type = ScriptTypeChecker()
 
+        if utils.USE_MINISCRIPT:
+            from .matchcheck import MiniscriptPolicyChecker
+
+            # Common miniscript policy, used to validate change-output.
+            self.miniscript_policy = MiniscriptPolicyChecker()
+
     def add_input(self, txi: TxInput) -> None:
         if not common.input_is_external(txi):
             self.wallet_path.add_input(txi)
             self.script_type.add_input(txi)
             self.multisig_fingerprint.add_input(txi)
+            if utils.USE_MINISCRIPT:
+                self.miniscript_policy.add_input(txi)
 
     def check_input(self, txi: TxInput) -> None:
         self.wallet_path.check_input(txi)
         self.script_type.check_input(txi)
         self.multisig_fingerprint.check_input(txi)
+        if utils.USE_MINISCRIPT:
+            self.miniscript_policy.check_input(txi)
 
     def output_is_change(self, txo: TxOutput) -> bool:
         if txo.script_type not in common.CHANGE_OUTPUT_SCRIPT_TYPES:
@@ -57,6 +69,21 @@ class ChangeDetector:
             # ransom from the user to reveal the paths. To prevent this, we require
             # that all xpubs use the same derivation path.
             return False
+
+        if utils.USE_MINISCRIPT:
+            if not self.miniscript_policy.output_matches(txo):
+                return False
+
+            if (redeem := txo.miniscript) is not None:
+                # All inputs use the same registered policy as this output.
+                # The output's address is derived from that policy (no `address_n`),
+                # so limiting the index is sufficient to keep the change address
+                # discoverable (since there are at most 2M addresses to check).
+                return (
+                    self.script_type.output_matches(txo)
+                    and redeem.derivation.index <= _BIP32_MAX_LAST_ELEMENT
+                    and txo.amount > 0
+                )
 
         return (
             self.multisig_fingerprint.output_matches(txo)

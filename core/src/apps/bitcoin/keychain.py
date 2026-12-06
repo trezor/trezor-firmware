@@ -1,6 +1,7 @@
 from micropython import const
 from typing import TYPE_CHECKING
 
+from trezor import utils
 from trezor.enums import InputScriptType
 from trezor.messages import AuthorizeCoinJoin, SignMessage
 
@@ -56,6 +57,11 @@ PATTERN_BIP48_RAW = "m/48'/coin_type'/account'/0'/change/address_index"
 PATTERN_BIP48_P2SHSEGWIT = "m/48'/coin_type'/account'/1'/change/address_index"
 PATTERN_BIP48_SEGWIT = "m/48'/coin_type'/account'/2'/change/address_index"
 
+if utils.USE_MINISCRIPT:
+    # Liana uses BIP-48 with non-standard change index derivation
+    # (to allow reusing the same signer in different spending paths)
+    PATTERN_BIP48_LIANA = "m/48'/coin_type'/account'/2'/[0-9]/address_index"
+
 # BIP-49 for segwit-in-P2SH: https://github.com/bitcoin/bips/blob/master/bip-0049.mediawiki
 PATTERN_BIP49 = "m/49'/coin_type'/account'/change/address_index"
 # BIP-84 for segwit: https://github.com/bitcoin/bips/blob/master/bip-0084.mediawiki
@@ -96,7 +102,9 @@ SLIP44_TESTNET = const(1)
 def _get_patterns_for_script_type(
     coin: coininfo.CoinInfo,
     script_type: InputScriptType,
-    multisig: bool,
+    *,
+    multisig: bool = False,
+    miniscript: bool = False,
     include_fw_signing: bool = False,
 ) -> set[str]:
     patterns: set[str] = set()
@@ -139,15 +147,19 @@ def _get_patterns_for_script_type(
             add(PATTERN_CASA_UNHARDENED)
 
     elif coin.segwit and script_type == InputScriptType.SPENDWITNESS:
-        add(PATTERN_BIP84)
-        if multisig:
-            add(PATTERN_BIP48_SEGWIT)
-        if slip44 == SLIP44_BITCOIN:
-            add(PATTERN_GREENADDRESS_A)
-            add(PATTERN_GREENADDRESS_B)
-        if coin.coin_name in BITCOIN_NAMES and multisig:
-            add(PATTERN_UNCHAINED_HARDENED)
-            add(PATTERN_UNCHAINED_UNHARDENED)
+        if utils.USE_MINISCRIPT and miniscript:
+            # Don't use single-sig patterns with miniscript
+            add(PATTERN_BIP48_LIANA)
+        else:
+            add(PATTERN_BIP84)
+            if multisig:
+                add(PATTERN_BIP48_SEGWIT)
+            if slip44 == SLIP44_BITCOIN:
+                add(PATTERN_GREENADDRESS_A)
+                add(PATTERN_GREENADDRESS_B)
+            if coin.coin_name in BITCOIN_NAMES and multisig:
+                add(PATTERN_UNCHAINED_HARDENED)
+                add(PATTERN_UNCHAINED_UNHARDENED)
 
     elif coin.taproot and script_type == InputScriptType.SPENDTAPROOT:
         add(PATTERN_BIP86)
@@ -162,18 +174,24 @@ def validate_path_against_script_type(
     address_n: Bip32Path | None = None,
     script_type: InputScriptType | None = None,
     multisig: bool = False,
+    miniscript: bool = False,
 ) -> bool:
     if msg is not None:
         assert address_n is None and script_type is None
         address_n = msg.address_n
         script_type = msg.script_type or InputScriptType.SPENDADDRESS
         multisig = bool(getattr(msg, "multisig", False))
+        miniscript = bool(getattr(msg, "miniscript", False))
 
     else:
         assert address_n is not None and script_type is not None
 
     patterns = _get_patterns_for_script_type(
-        coin, script_type, multisig, include_fw_signing=SignMessage.is_type_of(msg)
+        coin,
+        script_type,
+        multisig=multisig,
+        miniscript=miniscript,
+        include_fw_signing=SignMessage.is_type_of(msg),
     )
 
     if SignMessage.is_type_of(msg):
@@ -281,8 +299,9 @@ def _get_schemas_for_coin(
             )
         )
 
-    # compatibility patterns
-    if coin.coin_name in BITCOIN_NAMES:
+    # compatibility patterns for Bitcoin mainnet and testnets
+    is_btc = coin.coin_name in BITCOIN_NAMES
+    if is_btc:
         patterns.extend(
             (
                 PATTERN_CASA_UNHARDENED,
@@ -301,6 +320,9 @@ def _get_schemas_for_coin(
                 PATTERN_BIP48_SEGWIT,
             )
         )
+        if utils.USE_MINISCRIPT and is_btc:
+            # similar to PATTERN_BIP48_SEGWIT, but with more change indices
+            patterns.append(PATTERN_BIP48_LIANA)
 
     # taproot patterns
     if coin.taproot:
