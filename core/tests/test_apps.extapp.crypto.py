@@ -48,6 +48,15 @@ class PrivateNodeMessage:
     data = b""
 
 
+class FakeRandom:
+    def __init__(self):
+        self.calls = []
+
+    def bytes(self, length, strong=False):
+        self.calls.append((length, strong))
+        return b"\x00" * length
+
+
 class RandomBytesMessage:
     message_id = 6  # random bytes
     data = b""
@@ -148,6 +157,17 @@ class TestCryptoHandle(unittest.TestCase):
         for length in (0, crypto._RANDOM_BYTES_MAX + 1):
             with self.assertRaises(ValueError):
                 await_result(crypto._random_bytes(session, length))
+
+    def test_random_bytes_strong(self):
+        # mixes in the secure elements' entropy, not only the MCU's TRNG
+        fake = FakeRandom()
+        random = crypto.random
+        crypto.random = fake
+        try:
+            await_result(crypto._random_bytes(FakeSession(), 32))
+        finally:
+            crypto.random = random
+        self.assertEqual(fake.calls, [(32, True)])
 
     def test_private_node(self):
         seed = bip39.seed(" ".join(["all"] * 12), "")

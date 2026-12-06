@@ -36,7 +36,9 @@ impl HighTrust {
         node.ok_or(Error::ServiceError)
     }
 
-    /// Fills `buffer` with random bytes from Core.
+    /// Fills `buffer` with random bytes from Core: the MCU's TRNG mixed with
+    /// the secure elements', as for Core's own secrets. Each 32 bytes cost a
+    /// secure element request, so ask for what you need only.
     pub fn fill_random_buffer(&self, buffer: &mut [u8]) -> Result<()> {
         self.0
             .fill_random_buffer(buffer.into())

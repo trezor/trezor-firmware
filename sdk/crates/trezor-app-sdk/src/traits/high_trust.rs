@@ -24,7 +24,8 @@ pub trait TrezorApiHighTrustV1: Send + Sync {
         address_n: Slice<'a, u32>,
     ) -> ServiceResult<[u8; XPRV_RAW_LEN], CryptoError>;
 
-    /// Fills `buffer` with random bytes from Core.
+    /// Fills `buffer` with random bytes from Core: the MCU's TRNG mixed with
+    /// the secure elements', as for Core's own secrets.
     extern "C" fn fill_random_buffer<'a>(
         &self,
         buffer: SliceMut<'a, u8>,

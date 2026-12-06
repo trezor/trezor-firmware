@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING
 
 import trezorcrypto_api
 from trezor import loop
+from trezor.crypto import random
 from trezor.ui import Shutdown as ui_shutdown
 from trezor.wire import context
 
@@ -128,11 +129,11 @@ async def _get_private_node(session: Session, obj: Any) -> bytes:
 
 
 async def _random_bytes(session: Session, length: int) -> bytes:
-    from trezor.crypto import random
-
     if not 0 < length <= _RANDOM_BYTES_MAX:
         raise ValueError("Invalid random length")
-    return random.bytes(length)
+    # strong: the MCU's TRNG mixed with the secure elements', as for Core's own
+    # secrets; costs a secure element request per 32 bytes
+    return random.bytes(length, True)
 
 
 async def _ecdsa_sign_digest(session: Session, obj: Any) -> bytes:
