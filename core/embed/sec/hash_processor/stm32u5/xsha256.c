@@ -188,3 +188,100 @@ void xsha256_final(xsha256_ctx_t* ctx, uint8_t* out, const uint8_t* in,
   out_alias[6] = __REV(HASH_DIGEST->HR[6]);
   out_alias[7] = __REV(HASH_DIGEST->HR[7]);
 }
+
+static inline __attribute__((always_inline)) void xsha256_hw_start(void) {
+  static bool clock_enabled = false;
+  if (!clock_enabled) {
+    __HAL_RCC_HASH_CLK_ENABLE();
+    clock_enabled = true;
+  }
+
+  HASH->CR = HASH_CR_ALGO_0 | HASH_CR_ALGO_1 | HASH_CR_DATATYPE_1;
+  HASH->CR |= HASH_CR_INIT;
+}
+
+// Writes inlen bytes (inlen <= 64) to DIN: full words with inlined loads
+// (unaligned input is fine), then the 1-3 tail bytes packed into one word.
+// Builds use -ffreestanding (implies -fno-builtin), so plain memcpy() is
+// never inlined and would cost an out-of-line call per word.
+// __builtin_memcpy() with a constant size compiles to a single LDR.
+static inline __attribute__((always_inline)) void xsha256_hw_write(
+    const uint8_t* in, size_t inlen) {
+  size_t full_words = inlen / 4;
+  size_t tail_bytes = inlen % 4;
+  uint32_t w;
+
+  for (size_t i = 0; i < full_words; i++) {
+    __builtin_memcpy(&w, in + 4 * i, 4);
+    HASH->DIN = w;
+  }
+
+  if (tail_bytes > 0) {
+    const uint8_t* tail = in + 4 * full_words;
+    w = 0;
+    for (size_t i = 0; i < tail_bytes; i++) {
+      w |= (uint32_t)tail[i] << (8 * i);
+    }
+    HASH->DIN = w;
+  }
+}
+
+// Sets the number of valid bits in the last word, starts the final
+// computation, waits for it and reads the digest.
+static inline __attribute__((always_inline)) void xsha256_hw_finish(
+    uint8_t* out, size_t inlen) {
+  HASH->STR = (8 * (inlen % 4)) << HASH_STR_NBLW_Pos;
+  HASH->STR |= HASH_STR_DCAL;
+
+  while (!__HAL_HASH_GET_FLAG(HASH_FLAG_DCIS)) {
+  }
+
+  uint32_t digest[8];
+  digest[0] = __REV(HASH->HR[0]);
+  digest[1] = __REV(HASH->HR[1]);
+  digest[2] = __REV(HASH->HR[2]);
+  digest[3] = __REV(HASH->HR[3]);
+  digest[4] = __REV(HASH->HR[4]);
+  digest[5] = __REV(HASH_DIGEST->HR[5]);
+  digest[6] = __REV(HASH_DIGEST->HR[6]);
+  digest[7] = __REV(HASH_DIGEST->HR[7]);
+  __builtin_memcpy(out, digest, sizeof(digest));
+}
+
+void xsha256_oneshot(uint8_t* out, const uint8_t* in, size_t inlen) {
+  // inlen <= 64 means the whole message fits in the input FIFO, so no block
+  // processing starts before DCAL and no waiting on DINIS is needed between
+  // words.
+  if (inlen > XSHA256_ONESHOT_MAX_BYTES) {
+    error_shutdown("xsha256_oneshot: input too long");
+  }
+
+  xsha256_hw_start();
+  xsha256_hw_write(in, inlen);
+  xsha256_hw_finish(out, inlen);
+}
+
+void xsha256_seeded_final(uint8_t* out, const uint32_t seed_block[16],
+                          const uint8_t* in, size_t inlen) {
+  if (inlen < 4 || inlen > XSHA256_SEEDED_MAX_BYTES) {
+    error_shutdown("xsha256_seeded_final: bad input length");
+  }
+
+  xsha256_hw_start();
+
+  // The peripheral starts processing the first block when the 17th word is
+  // written, because only then does it know the block is not the last one.
+  for (size_t i = 0; i < 16; i++) {
+    HASH->DIN = seed_block[i];
+  }
+  uint32_t w;
+  __builtin_memcpy(&w, in, 4);
+  HASH->DIN = w;
+
+  // Wait until the FIFO can take the rest of the second block.
+  while (!__HAL_HASH_GET_FLAG(HASH_FLAG_DINIS)) {
+  }
+
+  xsha256_hw_write(in + 4, inlen - 4);
+  xsha256_hw_finish(out, inlen);
+}

@@ -1,0 +1,248 @@
+diff --git a/ref/context.h b/ref/context.h
+index 149cb8b..64edf2f 100644
+--- a/ref/context.h
++++ b/ref/context.h
+@@ -13,6 +13,12 @@ typedef struct {
+     // sha256 state that absorbed pub_seed
+     uint8_t state_seeded[SPX_SHA256_CTX_BYTES];
+ 
++# ifdef XSHA256_ACCELERATION
++    // BlockPad(pub_seed) as 16 words, written straight to the hash
++    // peripheral by xsha256_seeded_final()
++    uint32_t seed_block[16];
++# endif
++
+ # if SPX_SHA512
+     // sha512 state that absorbed pub_seed
+     uint8_t state_seeded_512[72];
+diff --git a/ref/hash_sha2.c b/ref/hash_sha2.c
+index aff846a..f12b7fa 100644
+--- a/ref/hash_sha2.c
++++ b/ref/hash_sha2.c
+@@ -39,6 +39,35 @@ void initialize_hash_function(spx_ctx *ctx)
+ void prf_addr(unsigned char *out, const spx_ctx *ctx,
+               const uint32_t addr[8])
+ {
++#ifdef XSHA256_ACCELERATION
++    {
++        /* Inline copies: builds use -ffreestanding, so plain memcpy() is
++         * always an out-of-line call. */
++        SPX_UNINIT unsigned char outbuf[SPX_SHA256_OUTPUT_BYTES];
++#ifdef SPX_UNPADDED_F_PRF
++        /* EXPERIMENT: PRF as SHA-256(pk_seed || ADRS^c || sk_seed), one
++         * compression. */
++        SPX_UNINIT uint32_t buf[(SPX_N + SPX_SHA256_ADDR_BYTES + SPX_N + 3) / 4];
++        unsigned char *p = (unsigned char *)buf;
++
++        __builtin_memcpy(p, ctx->pub_seed, SPX_N);
++        __builtin_memcpy(p + SPX_N, addr, SPX_SHA256_ADDR_BYTES);
++        __builtin_memcpy(p + SPX_N + SPX_SHA256_ADDR_BYTES, ctx->sk_seed, SPX_N);
++        sha256(outbuf, p, SPX_N + SPX_SHA256_ADDR_BYTES + SPX_N);
++#else
++        /* PRF as in FIPS 205: SHA-256(BlockPad(pk_seed) || ADRS^c || sk_seed),
++         * the first block written from the cached seed block. */
++        SPX_UNINIT uint32_t buf[(SPX_SHA256_ADDR_BYTES + SPX_N + 3) / 4];
++        unsigned char *p = (unsigned char *)buf;
++
++        __builtin_memcpy(p, addr, SPX_SHA256_ADDR_BYTES);
++        __builtin_memcpy(p + SPX_SHA256_ADDR_BYTES, ctx->sk_seed, SPX_N);
++        sha256_seeded(outbuf, ctx->seed_block, p, SPX_SHA256_ADDR_BYTES + SPX_N);
++#endif
++        __builtin_memcpy(out, outbuf, SPX_N);
++        return;
++    }
++#endif
+     uint8_t sha2_state[SPX_SHA256_CTX_BYTES];
+     unsigned char buf[SPX_SHA256_ADDR_BYTES + SPX_N];
+     unsigned char outbuf[SPX_SHA256_OUTPUT_BYTES];
+diff --git a/ref/params.h b/ref/params.h
+index 691e9c2..be5125a 100644
+--- a/ref/params.h
++++ b/ref/params.h
+@@ -3,6 +3,12 @@
+ 
+ #define XSHA256_ACCELERATION
+ 
++/* EXPERIMENT, NOT FIPS 205 COMPATIBLE: compute F and PRF as a single SHA-256
++ * call over pk_seed || ADRS^c || M (54 bytes, one compression block) instead
++ * of over BlockPad(pk_seed) || ADRS^c || M with a cached midstate.
++ * H, T_l and H_msg are unchanged. Signatures are NOT interoperable. */
++#define SPX_UNPADDED_F_PRF
++
+ #ifdef XSHA256_ACCELERATION
+ #include <sec/xsha256.h>
+ #define SPX_SHA256_CTX_BYTES sizeof(xsha256_ctx_t)
+@@ -12,3 +18,7 @@
+ 
+ #include xstr(params/params-PARAMS.h)
+ 
++#if defined(SPX_UNPADDED_F_PRF) && (2 * SPX_N + 22 > 55)
++#error "SPX_UNPADDED_F_PRF needs F and PRF inputs to fit one SHA-256 block"
++#endif
++
+diff --git a/ref/sha2.c b/ref/sha2.c
+index 61eb447..78e3337 100644
+--- a/ref/sha2.c
++++ b/ref/sha2.c
+@@ -14,6 +14,8 @@ extern int g_sha256_perfc_inc_blocks_calls;
+ extern int g_sha256_perfc_inc_blocks;
+ extern int g_sha256_perfc_finalize_calls;
+ extern int g_sha256_perfc_finalize_bytes;
++extern int g_sha256_perfc_oneshot_calls;
++extern int g_sha256_perfc_oneshot_bytes;
+ 
+ 
+ static uint32_t load_bigendian_32(const uint8_t *x) {
+@@ -634,7 +636,24 @@ void sha512_inc_finalize(uint8_t *out, uint8_t *state, const uint8_t *in, size_t
+     }
+ }
+ 
++#ifdef XSHA256_ACCELERATION
++void sha256_seeded(uint8_t *out, const uint32_t seed_block[16],
++                   const uint8_t *in, size_t inlen) {
++    g_sha256_perfc_finalize_calls++;
++    g_sha256_perfc_finalize_bytes += inlen;
++    xsha256_seeded_final(out, seed_block, in, inlen);
++}
++#endif
++
+ void sha256(uint8_t *out, const uint8_t *in, size_t inlen) {
++#ifdef XSHA256_ACCELERATION
++    if (inlen <= XSHA256_ONESHOT_MAX_BYTES) {
++        g_sha256_perfc_oneshot_calls++;
++        g_sha256_perfc_oneshot_bytes += inlen;
++        xsha256_oneshot(out, in, inlen);
++        return;
++    }
++#endif
+     uint8_t state[SPX_SHA256_CTX_BYTES];
+ 
+     sha256_inc_init(state);
+@@ -723,6 +742,9 @@ void seed_state(spx_ctx *ctx) {
+ 
+     sha256_inc_init(ctx->state_seeded);
+     sha256_inc_blocks(ctx->state_seeded, block, 1);
++#ifdef XSHA256_ACCELERATION
++    __builtin_memcpy(ctx->seed_block, block, sizeof(ctx->seed_block));
++#endif
+ #if SPX_SHA512
+     sha512_inc_init(ctx->state_seeded_512);
+     sha512_inc_blocks(ctx->state_seeded_512, block, 1);
+diff --git a/ref/sha2.h b/ref/sha2.h
+index 732ab4b..056c8d8 100644
+--- a/ref/sha2.h
++++ b/ref/sha2.h
+@@ -22,6 +22,16 @@ void sha256_inc_init(uint8_t *state);
+ void sha256_inc_blocks(uint8_t *state, const uint8_t *in, size_t inblocks);
+ void sha256_inc_finalize(uint8_t *out, uint8_t *state, const uint8_t *in, size_t inlen);
+ void sha256(uint8_t *out, const uint8_t *in, size_t inlen);
++#ifdef XSHA256_ACCELERATION
++/* The crypto library builds with -ftrivial-auto-var-init=zero, which zeroes
++ * every local buffer with an out-of-line memset() call. Buffers that are
++ * fully written before being read opt out with this. */
++#define SPX_UNINIT __attribute__((uninitialized))
++
++/* SHA-256(seed_block || in), seed_block being one full block. */
++void sha256_seeded(uint8_t *out, const uint32_t seed_block[16],
++                   const uint8_t *in, size_t inlen);
++#endif
+ 
+ void sha512_inc_init(uint8_t *state);
+ void sha512_inc_blocks(uint8_t *state, const uint8_t *in, size_t inblocks);
+diff --git a/ref/thash.h b/ref/thash.h
+index 8687ccf..a8ff331 100644
+--- a/ref/thash.h
++++ b/ref/thash.h
+@@ -10,4 +10,15 @@
+ void thash(unsigned char *out, const unsigned char *in, unsigned int inblocks,
+            const spx_ctx *ctx, uint32_t addr[8]);
+ 
++#ifdef XSHA256_ACCELERATION
++/* Both F variants are always built so prodtest can benchmark them; thash()
++ * picks one by SPX_UNPADDED_F_PRF. */
++#define thash_f_padded SPX_NAMESPACE(thash_f_padded)
++void thash_f_padded(unsigned char *out, const unsigned char *in,
++                    const spx_ctx *ctx, const uint32_t addr[8]);
++#define thash_f_unpadded SPX_NAMESPACE(thash_f_unpadded)
++void thash_f_unpadded(unsigned char *out, const unsigned char *in,
++                      const spx_ctx *ctx, const uint32_t addr[8]);
++#endif
++
+ #endif
+diff --git a/ref/thash_sha2_simple.c b/ref/thash_sha2_simple.c
+index 019de1a..92e5d1d 100644
+--- a/ref/thash_sha2_simple.c
++++ b/ref/thash_sha2_simple.c
+@@ -12,6 +12,50 @@ static void thash_512(unsigned char *out, const unsigned char *in, unsigned int
+            const spx_ctx *ctx, uint32_t addr[8]);
+ #endif
+ 
++#ifdef XSHA256_ACCELERATION
++/* SHA-256(BlockPad(pk_seed) || ADRS^c || in), for inblocks * SPX_N + 22 <= 64.
++ * Inlined with a constant inblocks, so the copies below are inline too
++ * (builds use -ffreestanding, so plain memcpy() is always a call). */
++static inline __attribute__((always_inline))
++void thash_seeded(unsigned char *out, const unsigned char *in,
++                  unsigned int inblocks, const spx_ctx *ctx,
++                  const uint32_t addr[8])
++{
++    SPX_UNINIT uint32_t buf[(SPX_SHA256_ADDR_BYTES + 2 * SPX_N + 3) / 4];
++    unsigned char *p = (unsigned char *)buf;
++    SPX_UNINIT unsigned char outbuf[SPX_SHA256_OUTPUT_BYTES];
++
++    __builtin_memcpy(p, addr, SPX_SHA256_ADDR_BYTES);
++    __builtin_memcpy(p + SPX_SHA256_ADDR_BYTES, in, inblocks * SPX_N);
++    sha256_seeded(outbuf, ctx->seed_block, p,
++                  SPX_SHA256_ADDR_BYTES + inblocks * SPX_N);
++    __builtin_memcpy(out, outbuf, SPX_N);
++}
++
++/* F as in FIPS 205: SHA-256(BlockPad(pk_seed) || ADRS^c || M), two
++ * compressions, the first from the cached seed block. */
++void thash_f_padded(unsigned char *out, const unsigned char *in,
++                    const spx_ctx *ctx, const uint32_t addr[8])
++{
++    thash_seeded(out, in, 1, ctx, addr);
++}
++
++/* EXPERIMENT: F as SHA-256(pk_seed || ADRS^c || M), one compression. */
++void thash_f_unpadded(unsigned char *out, const unsigned char *in,
++                      const spx_ctx *ctx, const uint32_t addr[8])
++{
++    SPX_UNINIT uint32_t buf[(SPX_N + SPX_SHA256_ADDR_BYTES + SPX_N + 3) / 4];
++    unsigned char *p = (unsigned char *)buf;
++    SPX_UNINIT unsigned char outbuf[SPX_SHA256_OUTPUT_BYTES];
++
++    __builtin_memcpy(p, ctx->pub_seed, SPX_N);
++    __builtin_memcpy(p + SPX_N, addr, SPX_SHA256_ADDR_BYTES);
++    __builtin_memcpy(p + SPX_N + SPX_SHA256_ADDR_BYTES, in, SPX_N);
++    sha256(outbuf, p, SPX_N + SPX_SHA256_ADDR_BYTES + SPX_N);
++    __builtin_memcpy(out, outbuf, SPX_N);
++}
++#endif
++
+ /**
+  * Takes an array of inblocks concatenated arrays of SPX_N bytes.
+  */
+@@ -25,6 +69,21 @@ void thash(unsigned char *out, const unsigned char *in, unsigned int inblocks,
+     }
+ #endif
+ 
++#ifdef XSHA256_ACCELERATION
++    if (inblocks == 1) {
++#ifdef SPX_UNPADDED_F_PRF
++        thash_f_unpadded(out, in, ctx, addr);
++#else
++        thash_f_padded(out, in, ctx, addr);
++#endif
++        return;
++    }
++    if (inblocks == 2) {
++        thash_seeded(out, in, 2, ctx, addr);
++        return;
++    }
++#endif
++
+     unsigned char outbuf[SPX_SHA256_OUTPUT_BYTES];
+     uint8_t sha2_state[SPX_SHA256_CTX_BYTES];
+     SPX_VLA(uint8_t, buf, SPX_SHA256_ADDR_BYTES + inblocks*SPX_N);

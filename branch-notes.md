@@ -99,3 +99,33 @@ and instead referencing the first block directly.
 
 
 
+
+-----------------------------------------------------------
+
+Unpadded F and PRF experiment (`sphincsplus-unpadded.patch`, apply after
+`sphincsplus.patch`):
+
+```sh
+cd vendor/sphincsplus
+git apply ../../sphincsplus.patch
+git apply ../../sphincsplus-unpadded.patch
+```
+
+F and PRF are computed as SHA-256(pk_seed || ADRS^c || M), 54 bytes, through
+`xsha256_oneshot()`, which writes 14 words from the standard initial value
+and saves no context. H, T_l and H_msg are unchanged. This is NOT FIPS 205
+compatible, so signatures only verify with the same build. The point is to
+measure how much signing time the padded pk_seed block costs on the STM32
+HASH peripheral.
+
+`test-slhdsa` first checks `xsha256_oneshot()` against trezor-crypto SHA-256
+for all lengths 0..64. A host build of the patched library gives these call
+counts for signing, so expect the same on the device:
+
+```
+padded:   finalize calls 2186238, oneshot calls 0
+unpadded: finalize calls   64496, oneshot calls 2121742
+```
+
+To return to the padded variant, undefine `SPX_UNPADDED_F_PRF` in
+`vendor/sphincsplus/ref/params.h`.
