@@ -74,6 +74,9 @@ dev = [
 package = false
 exclude-newer = "30 days"
 
+[tool.uv.exclude-newer-package]
+filelock = "2026-12-04T18:20:48.79Z"
+
 [tool.uv.sources]
 trezor = { path = "./python", editable = true }
 tvl = { path = "./vendor/ts-tvl", editable = true }
