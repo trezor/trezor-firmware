@@ -5,16 +5,16 @@
 //! ## Features
 //!
 //! - `app`: Enables full app runtime (heap allocation, IPC, UI, crypto, etc.)
-//!          Required for extapps / standalone app binaries. Needs a nightly
-//!          toolchain (`extern_item_impls`, for the [`app`] entry point).
+//!   Required for extapps / standalone app binaries. Needs a nightly
+//!   toolchain (`extern_item_impls`, for the [`macro@app`] entry point).
 //! - `high_trust`: Enables the `high_trust` module, the API for apps signed into
-//!                 ring 0 or 1 (implies `app`)
+//!   ring 0 or 1 (implies `app`)
 //! - `debug`: Enables debug logging and richer error context
 //! - `test`: Enables std-based testing utilities
 //! - `nightly`: Enables unstable (nightly-only) language/library features
-//!              used by the default panic/abort machinery. Default-enabled;
-//!              disable on stable toolchains to fall back to stable-compatible
-//!              implementations.
+//!   used by the default panic/abort machinery. Default-enabled;
+//!   disable on stable toolchains to fall back to stable-compatible
+//!   implementations.
 //!
 //! Without `app`, only `traits` (the ABI shared with Core) is available —
 //! what Core's side of the API needs. The app-facing API lives in

@@ -30,9 +30,9 @@ impl<'a> StrSlice<'a> {
 // ufmt deliberately doesn't implement uDebug for `str`, so this writes the raw
 // contents, matching ufmt's own `uDisplay for str`.
 impl<'a> ufmt::uDebug for StrSlice<'a> {
-    fn fmt<W: ?Sized>(&self, f: &mut ufmt::Formatter<'_, W>) -> Result<(), W::Error>
+    fn fmt<W>(&self, f: &mut ufmt::Formatter<'_, W>) -> Result<(), W::Error>
     where
-        W: ufmt::uWrite,
+        W: ufmt::uWrite + ?Sized,
     {
         f.write_str(self.as_str())
     }
@@ -84,9 +84,9 @@ impl<'a> OptStrSlice<'a> {
 }
 
 impl<'a> ufmt::uDebug for OptStrSlice<'a> {
-    fn fmt<W: ?Sized>(&self, f: &mut ufmt::Formatter<'_, W>) -> Result<(), W::Error>
+    fn fmt<W>(&self, f: &mut ufmt::Formatter<'_, W>) -> Result<(), W::Error>
     where
-        W: ufmt::uWrite,
+        W: ufmt::uWrite + ?Sized,
     {
         self.as_slice().fmt(f)
     }
@@ -114,9 +114,9 @@ impl<'a, T: IStable> Clone for Slice<'a, T> {
 }
 
 impl<'a, T: IStable + ufmt::uDebug> ufmt::uDebug for Slice<'a, T> {
-    fn fmt<W: ?Sized>(&self, f: &mut ufmt::Formatter<'_, W>) -> Result<(), W::Error>
+    fn fmt<W>(&self, f: &mut ufmt::Formatter<'_, W>) -> Result<(), W::Error>
     where
-        W: ufmt::uWrite,
+        W: ufmt::uWrite + ?Sized,
     {
         self.as_slice().fmt(f)
     }

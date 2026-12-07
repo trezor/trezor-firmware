@@ -31,15 +31,32 @@ impl From<FfiLayout> for Layout {
 /// Implementations must uphold the [`GlobalAlloc`](core::alloc::GlobalAlloc) contract.
 pub unsafe trait GlobalAllocatorV1: Send + Sync {
     /// Allocates memory for `layout`; null on failure.
+    ///
+    /// # Safety
+    ///
+    /// `layout` must have a non-zero size.
     unsafe extern "C" fn alloc(&self, layout: FfiLayout) -> *mut u8;
 
     /// Frees memory previously allocated with `layout`.
+    ///
+    /// # Safety
+    ///
+    /// `ptr` must come from this allocator, allocated with `layout`.
     unsafe extern "C" fn dealloc(&self, ptr: *mut u8, layout: FfiLayout);
 
     /// Like [`Self::alloc`], with the memory zeroed.
+    ///
+    /// # Safety
+    ///
+    /// As for [`Self::alloc`].
     unsafe extern "C" fn alloc_zeroed(&self, layout: FfiLayout) -> *mut u8;
 
     /// Resizes an allocation to `new_size` bytes; null on failure.
+    ///
+    /// # Safety
+    ///
+    /// `ptr` must come from this allocator, allocated with `layout`, and
+    /// `new_size` must be non-zero.
     unsafe extern "C" fn realloc(
         &self,
         ptr: *mut u8,

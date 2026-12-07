@@ -57,9 +57,9 @@ impl<'a> SourceRef<'a> {
 
 // A source has nothing to print.
 impl ufmt::uDebug for SourceRef<'_> {
-    fn fmt<W: ?Sized>(&self, f: &mut ufmt::Formatter<'_, W>) -> Result<(), W::Error>
+    fn fmt<W>(&self, f: &mut ufmt::Formatter<'_, W>) -> Result<(), W::Error>
     where
-        W: ufmt::uWrite,
+        W: ufmt::uWrite + ?Sized,
     {
         f.write_str("<source>")
     }

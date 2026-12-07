@@ -22,7 +22,7 @@ impl<T, E> FastResult<T, E> {
     }
 
     /// Borrows the value as a standard [`Result`] of references.
-    pub fn as_result_ref<'a>(&'a self) -> Result<&'a T, &'a E> {
+    pub fn as_result_ref(&self) -> Result<&T, &E> {
         match self {
             FastResult::Ok(t) => Result::Ok(t),
             FastResult::Err(e) => Result::Err(e),
