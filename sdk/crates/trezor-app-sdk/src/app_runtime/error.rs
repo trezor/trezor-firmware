@@ -118,7 +118,7 @@ impl Error {
     /// The wrapped error, if this is a [`Error::Context`].
     pub fn source(&self) -> Option<&Error> {
         match self {
-            Error::Context { source, .. } => Some(&*source),
+            Error::Context { source, .. } => Some(source),
             _ => None,
         }
     }
@@ -226,9 +226,9 @@ where
 
 #[cfg(feature = "debug")]
 impl ufmt::uDisplay for Error {
-    fn fmt<W: ?Sized>(&self, f: &mut ufmt::Formatter<'_, W>) -> core::result::Result<(), W::Error>
+    fn fmt<W>(&self, f: &mut ufmt::Formatter<'_, W>) -> core::result::Result<(), W::Error>
     where
-        W: ufmt::uWrite,
+        W: ufmt::uWrite + ?Sized,
     {
         match self {
             Error::Context { file, line, .. } => {
@@ -257,9 +257,9 @@ impl ufmt::uDisplay for Error {
 
 #[cfg(not(feature = "debug"))]
 impl ufmt::uDisplay for Error {
-    fn fmt<W: ?Sized>(&self, f: &mut ufmt::Formatter<'_, W>) -> core::result::Result<(), W::Error>
+    fn fmt<W>(&self, f: &mut ufmt::Formatter<'_, W>) -> core::result::Result<(), W::Error>
     where
-        W: ufmt::uWrite,
+        W: ufmt::uWrite + ?Sized,
     {
         ufmt::uwrite!(f, "{}: {}", self.error_type(), self.message())?;
         Ok(())

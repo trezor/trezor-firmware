@@ -199,10 +199,10 @@ impl CryptoV1 for DummyCrypto {
         unimplemented!("not exercised by the current test suite")
     }
 
-    extern "C" fn ecdsa_uncompress_pubkey<'a>(
+    extern "C" fn ecdsa_uncompress_pubkey(
         &self,
         _curve: EcdsaCurve,
-        _public_key: &'a [u8; 33],
+        _public_key: &[u8; 33],
     ) -> FastResult<[u8; 65], CryptoError> {
         unimplemented!("not exercised by the current test suite")
     }
@@ -348,7 +348,7 @@ impl Sha256 {
 
     /// Returns the digest.
     pub fn digest(&mut self) -> [u8; 32] {
-        self.ctx.clone().finalize()
+        self.ctx.finalize()
     }
 }
 
@@ -358,7 +358,7 @@ impl Hasher for Sha256 {
     }
 
     extern "C" fn finalize(&mut self) -> BoxedSlice<u8> {
-        BoxedSlice::from(&self.ctx.clone().finalize()[..])
+        BoxedSlice::from(&self.ctx.finalize()[..])
     }
 }
 
@@ -380,7 +380,7 @@ impl Sha512 {
 
     /// Returns the digest.
     pub fn digest(&mut self) -> [u8; 64] {
-        self.ctx.clone().finalize()
+        self.ctx.finalize()
     }
 }
 
