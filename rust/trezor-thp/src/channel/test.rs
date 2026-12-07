@@ -1431,3 +1431,361 @@ fn test_message_too_long(ack_piggybacking: bool) -> Result<()> {
     DeviceToHost.send(&mut h, &mut d, 0, 5678, b"reply")?;
     Ok(())
 }
+
+/// Link passing packets through in-memory queues, for testing the blocking I/O.
+struct MpscLink {
+    tx: std::sync::mpsc::Sender<Packet>,
+    rx: std::sync::mpsc::Receiver<Packet>,
+}
+
+fn link_pair() -> (MpscLink, MpscLink) {
+    let (tx1, rx1) = std::sync::mpsc::channel();
+    let (tx2, rx2) = std::sync::mpsc::channel();
+    (MpscLink { tx: tx1, rx: rx2 }, MpscLink { tx: tx2, rx: rx1 })
+}
+
+impl blocking::Link for MpscLink {
+    type Error = &'static str;
+
+    fn write_packet(&mut self, packet: &[u8]) -> core::result::Result<(), Self::Error> {
+        self.tx.send(packet.to_vec()).map_err(|_| "disconnected")
+    }
+
+    fn read_packet(
+        &mut self,
+        timeout: std::time::Duration,
+    ) -> core::result::Result<Option<Packet>, Self::Error> {
+        use std::sync::mpsc::RecvTimeoutError;
+        match self.rx.recv_timeout(timeout) {
+            Ok(packet) => Ok(Some(packet)),
+            Err(RecvTimeoutError::Timeout) => Ok(None),
+            Err(RecvTimeoutError::Disconnected) => Err("disconnected"),
+        }
+    }
+}
+
+/// Send the packets of the device. With nonzero `delay`, the device waits before sending
+/// anything else than acknowledgements, like when the user is interacting with it.
+fn device_flush<C: ChannelIO>(
+    link: &mut MpscLink,
+    channel: &mut Buffered<C>,
+    delay: std::time::Duration,
+) {
+    use blocking::Link;
+    let mut delayed = delay.is_zero();
+    while channel.packet_out_ready() {
+        match channel.packet_out() {
+            Ok(packet) => {
+                let is_ack = Header::<Host>::parse(&packet).is_ok_and(|(hdr, _)| hdr.is_ack());
+                if !is_ack && !delayed {
+                    std::thread::sleep(delay);
+                    delayed = true;
+                }
+                if link.write_packet(&packet).is_err() {
+                    // The host disconnected, the device stops when it reads from the link.
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+}
+
+/// Simulated device: allocates a channel, performs the handshake and replies to every message
+/// with the same payload and message type incremented by one. Sends `unsolicited` right after
+/// the handshake. Like the firmware, it does not process incoming messages while waiting for
+/// an acknowledgement of its own message. Responses are sent after `delay`. Returns when the
+/// host disconnects.
+fn run_device(link: MpscLink, unsolicited: Option<AppMsg>) {
+    run_device_delayed(link, unsolicited, std::time::Duration::ZERO)
+}
+
+fn run_device_delayed(mut link: MpscLink, unsolicited: Option<AppMsg>, delay: std::time::Duration) {
+    use blocking::Link;
+    let (_, mut dm, cids) = create_mux();
+
+    let mut d = loop {
+        let Ok(packet) = link.rx.recv() else {
+            return;
+        };
+        if dm.packet_in(&packet).got_channel() {
+            break dm
+                .channel_alloc(cids.get(), TestCredentialVerifier)
+                .unwrap()
+                .with_key(DEVICE_KEY)
+                .into_buffered();
+        }
+    };
+    device_flush(&mut link, &mut d, delay);
+    while !d.handshake_done() {
+        let Ok(packet) = link.rx.recv() else {
+            return;
+        };
+        d.packet_in(&packet);
+        device_flush(&mut link, &mut d, delay);
+    }
+    let mut d = d.map(|d| d.unwrap().complete()).unwrap();
+
+    if let Some((session_id, message_type, payload)) = unsolicited {
+        d.message_in(session_id, message_type, &payload).unwrap();
+    }
+    loop {
+        device_flush(&mut link, &mut d, delay);
+        match link.read_packet(std::time::Duration::from_millis(50)) {
+            Err(_) => return,
+            Ok(None) => {
+                d.message_retransmit().unwrap();
+                continue;
+            }
+            Ok(Some(packet)) => {
+                d.packet_in(&packet);
+            }
+        }
+        if d.message_in_ready() && d.message_out_ready() {
+            let (session_id, message_type, payload) = d.message_out().unwrap();
+            d.message_in(session_id, message_type + 1, &payload)
+                .unwrap();
+        }
+    }
+}
+
+fn open_blocking(
+    link: MpscLink,
+    enable_piggybacking: bool,
+) -> blocking::Result<blocking::BlockingChannel<MpscLink, RustCrypto>, &'static str> {
+    let mut config = blocking::Config {
+        try_to_unlock: false,
+        ..Default::default()
+    };
+    if !enable_piggybacking {
+        config.protocol_version = |_| Some((2, 0));
+    }
+    let opening =
+        blocking::allocate::<RustCrypto, _, _>(link, RandomKeyStore::<RustCrypto>::new(), config)?;
+    Ok(opening.handshake()?)
+}
+
+#[test_case(false; "v20")]
+#[test_case(true; "v21")]
+fn test_blocking(ack_piggybacking: bool) {
+    setup();
+    let (host_link, device_link) = link_pair();
+    let device = std::thread::spawn(move || run_device(device_link, None));
+
+    let mut h = open_blocking(host_link, ack_piggybacking).unwrap();
+    for (session_id, length) in [(0, 0), (0, 10), (1, 5000), (2, 59976)] {
+        let payload: Vec<u8> = (0..length).map(|i| i as u8).collect();
+        h.write(session_id, 1000, &payload).unwrap();
+        assert_eq!(h.read().unwrap(), (session_id, 1001, payload));
+    }
+    drop(h);
+    device.join().unwrap();
+}
+
+#[test]
+fn test_blocking_unsolicited() {
+    setup();
+    let (host_link, device_link) = link_pair();
+    let unsolicited = (0, 3, b"failure".to_vec());
+    let device = std::thread::spawn(move || run_device(device_link, Some(unsolicited)));
+
+    // The device sends a message without waiting for a request. The host writes a message
+    // before reading it, both sides wait for an acknowledgement.
+    let mut h = open_blocking(host_link, true).unwrap();
+    h.write(0, 1000, b"request").unwrap();
+    assert_eq!(h.read().unwrap(), (0, 3, b"failure".to_vec()));
+    assert_eq!(h.read().unwrap(), (0, 1001, b"request".to_vec()));
+    drop(h);
+    device.join().unwrap();
+}
+
+/// The device responds after a delay longer than `response_timeout`: the host times out and
+/// continues waiting.
+#[test]
+fn test_blocking_timeout() {
+    setup();
+    let (link, device_link) = link_pair();
+    let delay = std::time::Duration::from_millis(300);
+    let device = std::thread::spawn(move || run_device_delayed(device_link, None, delay));
+
+    let config = blocking::Config {
+        response_timeout: std::time::Duration::from_millis(50),
+        try_to_unlock: false,
+        // In 2.1, the simulated device would delay the acknowledgement of each request along
+        // with the response, as it piggybacks the acknowledgement on the response.
+        protocol_version: |_| Some((2, 0)),
+        ..Default::default()
+    };
+    let mut opening =
+        blocking::allocate::<RustCrypto, _, _>(link, RandomKeyStore::<RustCrypto>::new(), config)
+            .unwrap();
+    let mut timeouts = 0;
+    let mut h = loop {
+        match opening.handshake() {
+            Err(blocking::HandshakeError::Timeout(o)) => {
+                timeouts += 1;
+                opening = *o;
+            }
+            result => break result.unwrap(),
+        }
+    };
+    // Both handshake responses are delayed.
+    assert!(timeouts >= 2, "{timeouts} handshake timeouts");
+
+    h.write(0, 1000, b"request").unwrap();
+    assert!(matches!(h.read(), Err(blocking::Error::Timeout)));
+    let response = loop {
+        match h.read() {
+            Err(blocking::Error::Timeout) => continue,
+            result => break result.unwrap(),
+        }
+    };
+    assert_eq!(response, (0, 1001, b"request".to_vec()));
+    drop(h);
+    device.join().unwrap();
+}
+
+/// Host link that, while `noisy` is set, loses all packets from the device and instead receives
+/// a packet for another channel every 20 ms, for at most 3 seconds. Counts the packets written
+/// while noisy.
+struct NoisyLink {
+    inner: MpscLink,
+    noisy: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    noise_start: Option<std::time::Instant>,
+    noisy_writes: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl blocking::Link for NoisyLink {
+    type Error = &'static str;
+
+    fn write_packet(&mut self, packet: &[u8]) -> core::result::Result<(), Self::Error> {
+        use std::sync::atomic::Ordering::SeqCst;
+        if self.noisy.load(SeqCst) {
+            self.noisy_writes.fetch_add(1, SeqCst);
+        }
+        self.inner.write_packet(packet)
+    }
+
+    fn read_packet(
+        &mut self,
+        timeout: std::time::Duration,
+    ) -> core::result::Result<Option<Packet>, Self::Error> {
+        use std::time::{Duration, Instant};
+        if !self.noisy.load(std::sync::atomic::Ordering::SeqCst) {
+            return self.inner.read_packet(timeout);
+        }
+        while self.inner.rx.try_recv().is_ok() {}
+        let start = *self.noise_start.get_or_insert_with(Instant::now);
+        let interval = Duration::from_millis(20);
+        if timeout < interval || start.elapsed() > Duration::from_secs(3) {
+            std::thread::sleep(timeout);
+            return Ok(None);
+        }
+        std::thread::sleep(interval);
+        let mut packet = vec![0u8; DEFAULT_PACKET_LEN];
+        packet[..3].copy_from_slice(&[0x80, 0xbe, 0xef]); // continuation packet, other channel
+        Ok(Some(packet))
+    }
+}
+
+/// Packets for other channels do not postpone retransmission. Each of the retransmissions is
+/// waited for before giving up.
+#[test]
+fn test_blocking_retransmit_despite_other_packets() {
+    setup();
+    let (link, device_link) = link_pair();
+    let device = std::thread::spawn(move || run_device(device_link, None));
+    let noisy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let noisy_writes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let link = NoisyLink {
+        inner: link,
+        noisy: noisy.clone(),
+        noise_start: None,
+        noisy_writes: noisy_writes.clone(),
+    };
+    let config = blocking::Config {
+        max_retransmissions: 3,
+        try_to_unlock: false,
+        ..Default::default()
+    };
+    let mut h =
+        blocking::allocate::<RustCrypto, _, _>(link, RandomKeyStore::<RustCrypto>::new(), config)
+            .unwrap()
+            .handshake()
+            .unwrap();
+
+    noisy.store(true, std::sync::atomic::Ordering::SeqCst);
+    let start = std::time::Instant::now();
+    assert!(matches!(
+        h.write(0, 1000, b"request"),
+        Err(blocking::Error::AckTimeout)
+    ));
+    // The message and three retransmissions, each one waited for.
+    assert_eq!(noisy_writes.load(std::sync::atomic::Ordering::SeqCst), 4);
+    let expected: u32 = (0..=3).map(retransmit_after_ms).sum();
+    let expected = std::time::Duration::from_millis(expected.into());
+    let elapsed = start.elapsed();
+    assert!(elapsed >= expected, "{elapsed:?} < {expected:?}");
+    assert!(
+        elapsed < expected + std::time::Duration::from_millis(500),
+        "{elapsed:?}"
+    );
+    drop(h);
+    device.join().unwrap();
+}
+
+/// Timeouts longer than `MAX_TIMEOUT` are rejected.
+#[test]
+fn test_blocking_timeout_too_long() {
+    setup();
+    let (link, device_link) = link_pair();
+    let device = std::thread::spawn(move || run_device(device_link, None));
+    let config = blocking::Config {
+        response_timeout: blocking::MAX_TIMEOUT + std::time::Duration::from_millis(1),
+        try_to_unlock: false,
+        ..Default::default()
+    };
+    let opening =
+        blocking::allocate::<RustCrypto, _, _>(link, RandomKeyStore::<RustCrypto>::new(), config)
+            .unwrap();
+    // The link is dropped on failure, which stops the device.
+    assert!(matches!(
+        opening.handshake(),
+        Err(blocking::HandshakeError::Failed(blocking::Error::Thp(
+            Error::UnexpectedInput
+        )))
+    ));
+    device.join().unwrap();
+
+    let (link, device_link) = link_pair();
+    let device = std::thread::spawn(move || run_device(device_link, None));
+    let config = blocking::Config {
+        allocation_timeout: std::time::Duration::MAX,
+        ..Default::default()
+    };
+    assert!(matches!(
+        blocking::allocate::<RustCrypto, _, _>(link, RandomKeyStore::<RustCrypto>::new(), config),
+        Err(blocking::Error::Thp(Error::UnexpectedInput))
+    ));
+    device.join().unwrap();
+}
+
+/// Rejecting the device properties cancels the channel opening.
+#[test]
+fn test_blocking_invalid_device_properties() {
+    setup();
+    let (link, device_link) = link_pair();
+    let device = std::thread::spawn(move || run_device(device_link, None));
+    let config = blocking::Config {
+        protocol_version: |_| None,
+        ..Default::default()
+    };
+    // The link is dropped on failure, which stops the device.
+    let result =
+        blocking::allocate::<RustCrypto, _, _>(link, RandomKeyStore::<RustCrypto>::new(), config);
+    assert!(matches!(
+        result,
+        Err(blocking::Error::InvalidDeviceProperties)
+    ));
+    device.join().unwrap();
+}
