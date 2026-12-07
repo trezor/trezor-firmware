@@ -9,7 +9,7 @@ if __debug__:
 
 if TYPE_CHECKING:
     from buffer_types import AnyBytes
-    from typing import NoReturn
+    from typing import Any, NoReturn
 
     from trezor.ui import ProgressLayout
     from trezor.wire.errors import Error
@@ -108,17 +108,17 @@ class Session:
         except Exception as e:
             if not die_on_error:
                 raise
-            self.die(f"IPC send failed: {describe(e)}")
+            self.die("IPC send failed: %s", describe(e))
 
     def stop(self) -> None:
         self.stopped = True
         self.image.stop()
 
-    def die(self, reason: str, error: Error | None = None) -> NoReturn:
+    def die(self, reason: str, *args: Any, error: Error | None = None) -> NoReturn:
         """Stop the app and fail with `error` (`AppError` by default); `reason`
-        is only logged."""
+        is only logged, formatted with `args` like `log`."""
         self.dead = True
         if __debug__:
-            log.error(__name__, f"App stopped: {reason}")
+            log.error(__name__, "App stopped: " + reason, *args)
         self.stop()
         raise error or AppError()

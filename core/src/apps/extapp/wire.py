@@ -50,7 +50,9 @@ def handle_host_message(session: Session, msg: ExtAppMessage) -> None:
         raise DataError("Invalid instance ID")
     if msg.message_id > 0xFFFF:
         # the host's fault, not the app's
-        session.die("Invalid message ID from host", DataError("Invalid message ID"))
+        session.die(
+            "Invalid message ID from host", error=DataError("Invalid message ID")
+        )
     session.response_sent = False
     # a failed send (e.g. too big for the app's inbox) stops the app, which
     # would keep waiting for the message
@@ -67,5 +69,5 @@ def handle_error(session: Session, msg: IpcMessage) -> NoReturn:
     if __debug__:
         log.debug(__name__, f"Received wire error message: {err_message}")
     if msg.message_id >= len(_APP_FAILURE_CODES):
-        session.die(f"Invalid failure kind {msg.message_id}")
+        session.die("Invalid failure kind %d", msg.message_id)
     raise Error(_APP_FAILURE_CODES[msg.message_id], err_message)

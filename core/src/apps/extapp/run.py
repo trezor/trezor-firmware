@@ -217,7 +217,9 @@ async def _serve(session: Session, request: ExtAppMessage) -> ExtAppResponse | N
             msg = await _next_message(session)
         except loop.Timeout:
             session.die(
-                f"No message from app within {IPC_TIMEOUT_MS} ms after service {last_service}"
+                "No message from app within %d ms after service %d",
+                IPC_TIMEOUT_MS,
+                last_service,
             )
 
         if msg is None:
@@ -241,7 +243,9 @@ async def _serve(session: Session, request: ExtAppMessage) -> ExtAppResponse | N
             elif service == SERVICE_CRYPTO:
                 await crypto.handle(session, msg)
             else:
-                session.die(f"Unknown IPC service {service} (message {msg.message_id})")
+                session.die(
+                    "Unknown IPC service %d (message %d)", service, msg.message_id
+                )
         except (
             Error,
             MemoryError,
@@ -254,5 +258,9 @@ async def _serve(session: Session, request: ExtAppMessage) -> ExtAppResponse | N
         except Exception as e:
             # stop the app, it may still be waiting for Core's answer
             session.die(
-                f"Service {service} (message {msg.message_id}) failed: {e.__class__.__name__}: {e}"
+                "Service %d (message %d) failed: %s: %s",
+                service,
+                msg.message_id,
+                e.__class__.__name__,
+                e,
             )
