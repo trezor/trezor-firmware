@@ -7,9 +7,16 @@ edition = "2024"
 
 [features]
 use_std = []
+# Host-side helpers for pairing and credentials.
+pairing = ["dep:crypto-bigint"]
 
 [dependencies]
 log = "0.4.29"
+
+[dependencies.crypto-bigint]
+version = "0.7.6"
+default-features = false
+optional = true
 
 [dependencies.heapless]
 version = "0.9.4"
@@ -29,7 +36,7 @@ protobuf = "=3.7.2"
 protobuf-codegen = "=3.7.2"
 
 [dev-dependencies.trezor-thp]
-features = ["use_std"]
+features = ["use_std", "pairing"]
 path = "."
 
 [dev-dependencies.trezor-noise-rust-crypto]

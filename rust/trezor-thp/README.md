@@ -28,6 +28,7 @@ The examples assume Trezor emulator available through UDP.
 ```console
 cargo run --example transport-level-ping
 cargo run --example host-cli
+cargo run --example host-cli -- --code-entry
 ```
 
 ## Features
@@ -36,6 +37,10 @@ cargo run --example host-cli
   - `channel::buffered`: manages send and receive buffers.
   - `channel::blocking`: blocking I/O for the host side of a channel: acknowledgements,
     retransmissions, opening a channel.
+- `pairing`: host-side cryptography of the pairing and credential phases: credential lookup
+  for the handshake and the code entry (CPace) pairing method. Code entry needs
+  SHA-512 from the application, see `pairing::PairingBackend`, which is available in
+  `trezor-noise-rust-crypto` (feature `use-sha2`).
 
 ## Other implementations
 
