@@ -152,7 +152,8 @@ def test_vendor_change_wipes_seed(bootloader: "BootloaderRunner") -> None:
 def test_downgrade_keeps_seed(bootloader: "BootloaderRunner") -> None:
     """A downgrade down to the installed fix version keeps the seed."""
     emu = start_with_firmware(
-        bootloader, bootloader.make_firmware(version=NEWER_VERSION)
+        bootloader,
+        bootloader.make_firmware(version=NEWER_VERSION, fix_version=VERSION),
     )
     record = _confirm_install(
         bootloader, emu, bootloader.make_firmware(version=VERSION), ["downgrade"]
