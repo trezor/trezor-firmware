@@ -314,12 +314,6 @@ impl BuildArgs {
             cmd.arg("--profile")
                 .arg("release-fw")
                 .arg("-Zbuild-std=core,alloc");
-
-            // The emulator `dlopen()`s the app, and on macOS a stripped dylib
-            // (cargo's default for `debug = 0`) fails dyld's validation.
-            if self.emulator && cfg!(target_os = "macos") {
-                cmd.args(["--config", "profile.release-fw.strip=\"none\""]);
-            }
         }
 
         if !self.emulator {
@@ -577,23 +571,6 @@ mod tests {
         let i = args.iter().position(|a| *a == "--features").unwrap();
         assert_eq!(args[i - 1], "--no-default-features");
         assert!(args[i + 1].to_str().unwrap().contains("lang_en"));
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn configure_cargo_macos_emulator_release_keeps_symbols() {
-        for (debug, expected) in [(false, true), (true, false)] {
-            let mut cmd = process::Command::new("cargo");
-            build_args(true, debug, false)
-                .configure_cargo(&mut cmd, &[])
-                .unwrap();
-            let args: Vec<_> = cmd.get_args().collect();
-            let i = args.iter().position(|a| *a == "--config");
-            assert_eq!(i.is_some(), expected);
-            if let Some(i) = i {
-                assert_eq!(args[i + 1], "profile.release-fw.strip=\"none\"");
-            }
-        }
     }
 
     #[test]
