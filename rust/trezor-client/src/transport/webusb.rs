@@ -68,6 +68,20 @@ impl Link for WebUsbLink {
             Err(Error::DeviceReadTimeout)
         }
     }
+
+    fn read_chunk_timeout(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, Error> {
+        let mut chunk = vec![0; CHUNK_SIZE];
+        let endpoint = constants::READ_ENDPOINT_MASK | self.endpoint;
+
+        // Zero timeout would mean blocking indefinitely.
+        let timeout = timeout.max(Duration::from_millis(1));
+        match self.handle.read_interrupt(endpoint, &mut chunk, timeout) {
+            Ok(n) if n == CHUNK_SIZE => Ok(Some(chunk)),
+            Ok(n) => Err(Error::UnexpectedChunkSizeFromDevice(n)),
+            Err(rusb::Error::Timeout) => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
 }
 
 /// An implementation of the Transport interface for WebUSB devices.

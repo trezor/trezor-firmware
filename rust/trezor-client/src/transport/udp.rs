@@ -4,7 +4,7 @@ use super::{
     AvailableDeviceTransport, ProtoMessage, Transport,
 };
 use crate::{AvailableDevice, Model};
-use std::{fmt, net::UdpSocket, result::Result, time::Duration};
+use std::{fmt, io::ErrorKind, net::UdpSocket, result::Result, time::Duration};
 
 // A collection of constants related to the Emulator Ports.
 mod constants {
@@ -61,6 +61,19 @@ impl Link for UdpLink {
             Ok(chunk)
         } else {
             Err(Error::DeviceReadTimeout)
+        }
+    }
+
+    fn read_chunk_timeout(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, Error> {
+        let mut chunk = vec![0; CHUNK_SIZE];
+        // Zero timeout is not allowed and would mean blocking indefinitely.
+        self.socket.set_read_timeout(Some(timeout.max(Duration::from_millis(1))))?;
+
+        match self.socket.recv(&mut chunk) {
+            Ok(n) if n == CHUNK_SIZE => Ok(Some(chunk)),
+            Ok(n) => Err(Error::UnexpectedChunkSizeFromDevice(n)),
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => Ok(None),
+            Err(e) => Err(e.into()),
         }
     }
 }
