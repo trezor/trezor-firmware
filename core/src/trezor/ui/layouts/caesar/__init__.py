@@ -32,11 +32,6 @@ DOWN_ARROW = "V"
 BR_CODE_OTHER = ButtonRequestType.Other  # global_import_cache
 
 
-def _default_verb(hold: bool) -> str:
-    """Label of the confirm button when the caller does not give one."""
-    return TR.buttons__hold_to_confirm if hold else TR.buttons__confirm
-
-
 # Temporary function, so we know where it is used
 # Should be gradually replaced by custom designs/layouts
 def _placeholder_confirm(
@@ -79,7 +74,10 @@ async def confirm_action(
     prompt_screen: bool = False,  # unused on caesar
     prompt_title: str | None = None,
 ) -> None:
-    verb = verb or _default_verb(hold)  # def_arg
+    # Not left to Rust: there, no verb means no confirm button.
+    verb = verb or (  # def_arg
+        TR.buttons__hold_to_confirm if hold else TR.buttons__confirm
+    )
 
     with trezorui_api.confirm_action(
         title=title,
@@ -820,7 +818,7 @@ async def confirm_blob(
         title=title,
         description=description,
         value=data,
-        verb=verb or _default_verb(hold),
+        verb=verb,
         verb_cancel=verb_cancel or "",
         hold=hold,
         chunkify=chunkify,
@@ -870,7 +868,7 @@ async def _confirm_ask_pagination(
         title=title,
         description=description,
         value=data,
-        verb=verb or _default_verb(hold),
+        verb=verb,
         hold=hold,
         chunkify=chunkify,
         info=True,  # menu with the choice to skip the review
@@ -1025,7 +1023,7 @@ async def confirm_value(
             title=title,
             value=value,
             description=description,
-            verb=verb or _default_verb(hold),
+            verb=verb,
             verb_cancel=verb_cancel or "",
             info=False,
             hold=hold,
@@ -2797,7 +2795,7 @@ async def _confirm_value_with_menu(
         title=title,
         value=value,
         description=description,
-        verb=verb or _default_verb(hold),
+        verb=verb,
         hold=hold,
         is_data=is_data,
         chunkify=chunkify,
