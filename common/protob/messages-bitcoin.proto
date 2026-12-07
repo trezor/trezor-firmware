@@ -108,6 +108,53 @@ message PublicKey {
 }
 
 /**
+ * BIP-388 wallet policy, verified and persisted on device, under a specific passphrase.
+ * @embed
+ */
+message MiniscriptPolicy {
+    option (experimental_message) = true;
+
+    required string descriptor = 1;   // BIP-388 wallet policy template (multipath descriptor)
+    repeated MiniscriptKey keys = 2;  // list of BIP-388 key expressions used in the wallet policy
+    required uint32 own_index = 3;    // which key is owned by this wallet (checked during registration)
+}
+
+/**
+ * A single BIP-388 key expression, used in wallet policy.
+ * @embed
+ */
+message MiniscriptKey {
+    option (experimental_message) = true;
+
+    required common.HDNodeType node = 1;   // BIP-32 public node (used to derive public keys via `MiniscriptDerivation`)
+    repeated uint32 derivation_path = 2;   // BIP-32 path to derive the above `node` (checked during registration)
+    required uint32 root_fingerprint = 3;  // master root node fingerprint (checked during registration)
+}
+
+/**
+ * Additional information about registered BIP-388 wallet policy.
+ * Verified and persisted on device, under a specific passphrase.
+ * @embed
+ */
+message MiniscriptRegisteredInfo {
+    option (experimental_message) = true;
+
+    required string name = 1;  // policy name
+}
+
+/**
+ * Derivation steps for a registered BIP-388 wallet policy.
+ * Used for deriving addresses and redeem scripts.
+ * @embed
+ */
+message MiniscriptDerivation {
+    option (experimental_message) = true;
+
+    required bool internal = 1;  // true = internal (change), false = external (receive)
+    required uint32 index = 2;   // last derivation step
+}
+
+/**
  * Request: Ask device for address corresponding to address_n path
  * @start
  * @next Address
