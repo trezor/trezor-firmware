@@ -43,11 +43,11 @@ curves = ["secp256k1"]
 paths = ["m/44'/1'/account'/change/address_index/**"]
 
 [dependencies]
-trezor-app-sdk = "0.1"
+trezor-app-sdk = "0.9"
 
 [build-dependencies]
 anyhow = "1"
-trezor-app-build = "0.1"
+trezor-app-build = "0.9"
 
 [features]
 model_t3t1 = []
