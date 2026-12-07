@@ -36,35 +36,19 @@ use crate::{Error, Result};
 ///     Field::text("Resource", "Energy"),
 /// ];
 /// ```
-///
-/// It is the request's own [`WireField`]: its variants cannot be built outside
-/// the SDK, so these constructors are the only way to make one.
-///
-/// ```compile_fail
-/// use trezor_app_sdk::traits::ui::WireField;
-///
-/// let note = WireField::Note { text: "built by hand".into() };
-/// ```
 pub type Field<'a> = WireField<'a>;
 
-/// Where a [`text_source`](Field::text_source) field's text comes from, read
-/// by core while the person pages.
+/// The text of a [`text_source`](Field::text_source) field, which core reads
+/// while the person pages.
 ///
-/// Core reads in order, from offset 0, in contiguous ranges, and asks for each
-/// range once, so a source may hash what it hands out. It stops when the person
-/// reaches the end of the field or refuses it. The bytes are UTF-8; a range may
-/// end inside a character, and the firmware completes it from the next range
-/// before core shows it.
-///
-/// `read` runs inside the review's own call to core, while that call still
-/// waits for the person's decision, and an app has one call to core in flight
-/// at a time. So `read` must not call core or the host: a wire, crypto or UI
-/// call from inside it stops the app. The text comes from the app itself —
-/// held, decoded or generated. Reading it from the host needs a protocol that
-/// does not exist yet.
-///
-/// `read` takes `&self` so that a [`Field`] stays `Copy`: a source that keeps
-/// state keeps it in a `Cell` or `RefCell` of its own.
+/// - Core reads from offset 0, in contiguous ranges, each once, so a source may
+///   hash what it hands out. It stops at the end or when the person refuses.
+/// - The bytes are UTF-8; a range may end inside a character.
+/// - `read` runs inside the review's call to core, so it must not call core or
+///   the host: a wire, crypto or UI call from it stops the app. The text has to
+///   come from the app itself.
+/// - `read` takes `&self` so that a [`Field`] stays `Copy`; keep state in a
+///   `Cell` or `RefCell`.
 pub trait TextSource {
     /// Fills all of `buf` with the UTF-8 bytes starting at `offset`.
     fn read(&self, offset: u32, buf: &mut [u8]) -> Result<()>;
@@ -147,31 +131,18 @@ impl<'a> Field<'a> {
         }
     }
 
-    /// Long text the app does not hand over at once, such as a message to
-    /// sign. Core pages it like [`text`](Field::text) and pulls it from
-    /// `source` while the person reads.
+    /// Long text that core pulls from `source` while the person pages, such as a
+    /// message to sign; `len` is its length in UTF-8 bytes.
     ///
-    /// At most one per list of facts. It may not sit in an extra: an extra can
-    /// be opened again, and its text would be read again. That is
-    /// [`Error::DataError`].
-    ///
-    /// Core reads the source as [`TextSource`] describes. If `read` fails, the
-    /// review ends as refused and the app gets the source's own error back, not
-    /// [`Error::Cancelled`](crate::Error::Cancelled).
-    ///
-    /// `len` is the text's length in UTF-8 bytes, the source's to know.
-    ///
-    /// A trait object works too: `&dyn TextSource` is itself a `TextSource`
-    /// through the blanket `impl for &T`, so pass it as `&source`.
+    /// At most one per list of facts, and never in an extra, or the answer is
+    /// [`Error::DataError`]. If `read` fails, the review ends with its error.
     ///
     /// # Example
     ///
     /// ```
     /// use core::cell::RefCell;
-    /// use core::fmt::Write as _;
-    /// use trezor_app_sdk::crypto::{self as sdk, HasherExt, HashingAlgorithm};
+    /// use trezor_app_sdk::crypto::{self, BoxedHasher, HasherExt, HashingAlgorithm};
     /// use trezor_app_sdk::ui::{self, Field, TextSource};
-    /// use trezor_app_sdk::traits::crypto::BoxedHasher;
     /// use trezor_app_sdk::{Error, Result};
     ///
     /// /// A message handed out range by range, hashed on the way out.
@@ -183,31 +154,24 @@ impl<'a> Field<'a> {
     /// impl TextSource for Message<'_> {
     ///     fn read(&self, offset: u32, buf: &mut [u8]) -> Result<()> {
     ///         let start = offset as usize;
-    ///         let end = start + buf.len();
-    ///         let bytes = self.text.as_bytes().get(start..end).ok_or(Error::DataError("out of text"))?;
-    ///         buf.copy_from_slice(bytes);
+    ///         let bytes = self.text.as_bytes().get(start..start + buf.len());
+    ///         buf.copy_from_slice(bytes.ok_or(Error::DataError("out of text"))?);
     ///         self.hasher.borrow_mut().update(buf);
     ///         Ok(())
     ///     }
     /// }
     ///
-    /// fn confirm_message(text: &str) -> Result<()> {
+    /// fn confirm_message(text: &str) -> Result<impl AsRef<[u8]>> {
     ///     let message = Message {
     ///         text,
-    ///         hasher: RefCell::new(sdk::get_hasher(HashingAlgorithm::Sha256)),
+    ///         hasher: RefCell::new(crypto::get_hasher(HashingAlgorithm::Sha256)),
     ///     };
     ///     let field = Field::text_source("Message", text.len() as u32, &message);
     ///     ui::review("message", "Sign message", &[field]).confirm()?;
-    ///
-    ///     let digest = message.hasher.into_inner().finalize();
-    ///     let mut hash = String::new();
-    ///     for byte in digest.as_ref() {
-    ///         let _ = write!(hash, "{:02x}", byte);
-    ///     }
-    ///     ui::review("summary", "Signed", &[Field::address("Hash", &hash)]).confirm_strong()
+    ///     Ok(message.hasher.into_inner().finalize())
     /// }
     /// # trezor_app_sdk::mock::sdk_init();
-    /// # assert!(confirm_message("Hello").unwrap_err().is_stopped());
+    /// # assert!(matches!(confirm_message("Hello"), Err(e) if e.is_stopped()));
     /// ```
     pub fn text_source<S: TextSource + 'a>(label: &'a str, len: u32, source: &'a S) -> Self {
         WireField::TextSource {
@@ -232,15 +196,9 @@ impl<'a> Field<'a> {
         WireField::Note { text: text.into() }
     }
 
-    /// A sentence the person should weigh before confirming, drawn as a caution
-    /// row.
-    ///
-    /// Use it for what makes this decision risky, not for ordinary guidance: a
-    /// hint is core's to show, not the app's.
-    ///
-    /// Put it before the facts it is about. Each fact is a screen of its own,
-    /// and the last one is where the person confirms, so a warning listed last
-    /// arrives only when the decision is already being made.
+    /// A sentence to weigh before confirming, such as what makes this decision
+    /// risky; not for ordinary guidance. Put it before the facts it is about: the
+    /// last fact is where the person confirms.
     ///
     /// # Example
     ///

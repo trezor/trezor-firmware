@@ -10,25 +10,15 @@ use crate::app_runtime::get_ui_or_die;
 use crate::traits::ui::{ProgressV1, UiV1Dyn as _};
 use crate::{IntoAppResult, Result};
 
-/// Shows a progress bar: `done` of `total`, under `label`.
+/// Shows a progress bar: `done` of `total`, under `label`. It does not wait for
+/// the person.
 ///
-/// - `label` — what the work is, such as `"Signing"`.
-/// - `done` — how much of it is done, in the app's own unit. Past `total` the
-///   bar shows full.
-/// - `total` — how much work there is, in the same unit. `0` shows motion
-///   without a fill, which each call with a growing `done` moves along.
-///
-/// Each call describes the bar completely; nothing from an earlier call
-/// carries over. For counted work in steps, [`Progress`] keeps the count.
-///
-/// Any screen the app asks for while the bar is up takes its place, and the
-/// bar stays away until the next call: call again, with the same values if
-/// nothing moved, to bring it back. `Err(Error::Stopped)` when core asked the
-/// app to stop, `Err(Error::ServiceError)` when the call could not reach core.
+/// - `done` and `total` are in the app's own unit. Past `total` the bar shows
+///   full; a `total` of `0` shows motion without a fill.
+/// - Each call describes the whole bar; [`Progress`] keeps the count for you.
+/// - The next screen replaces the bar; call again to bring it back.
 ///
 /// # Example
-///
-/// Work the app cannot count:
 ///
 /// ```
 /// use trezor_app_sdk::Result;
@@ -51,11 +41,9 @@ pub fn progress(label: &str, done: u32, total: u32) -> Result<()> {
         .into_app_result()
 }
 
-/// A progress bar for one piece of counted work: it keeps the label, the count
-/// and the total, and every method sends them all with [`progress`].
-///
-/// A plain local value: the next piece of work makes its own, and inherits
-/// nothing from this one. Dropping it changes nothing on the screen.
+/// A progress bar for counted work: keeps the label, the count and the total,
+/// and sends them all with [`progress`] on every change. Dropping it leaves the
+/// screen as it is.
 ///
 /// # Example
 ///

@@ -5,12 +5,16 @@ use crate::traits::crypto::CryptoError;
 use crate::traits::util::{CoreServiceError, FastResult, Never, ServiceResult};
 use crate::traits::wire::FailureKind;
 
-/// The SDK's result type.
+/// The SDK's result type, with [`Error`].
 pub type Result<T> = core::result::Result<T, Error>;
 
 #[cfg_attr(any(feature = "debug", feature = "test"), derive(Debug))]
-/// Errors an app's code can return. Which ones reach the host, and as what,
-/// is decided by [`Error::kind`] and [`Error::message`].
+/// Errors of the SDK and of the app's own code.
+///
+/// [`Error::send_to_host`] reports one to the host as a failure, as
+/// [`wire_handler!`](crate::wire_handler) does. One returned from the app's
+/// entry point ends the app: [`Error::Stopped`] quietly, any other as a fatal
+/// error.
 pub enum Error {
     /// A call to a Core service failed.
     ServiceError,
@@ -24,7 +28,8 @@ pub enum Error {
     InvalidArgument,
     /// A value is invalid; the text says why.
     ValueError(&'static str),
-    /// Core asked the app to stop, the error must reach the app's entry point.
+    /// Core asked the app to stop. Pass it up to the entry point, never to
+    /// the host.
     Stopped,
     #[cfg(feature = "debug")]
     /// Another error with the source location where it was propagated, see
@@ -40,7 +45,15 @@ pub enum Error {
 }
 
 impl Error {
-    /// The failure type Core reports to the host.
+    /// The failure type reported to the host.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use trezor_app_sdk::{Error, FailureKind};
+    ///
+    /// assert!(Error::Cancelled.kind() == FailureKind::ActionCancelled);
+    /// ```
     pub fn kind(&self) -> FailureKind {
         match self {
             Self::ServiceError => FailureKind::ProcessError,
@@ -56,8 +69,16 @@ impl Error {
         }
     }
 
-    /// The message Core reports to the host; tells apart variants sharing a
-    /// code.
+    /// The message reported to the host; tells apart variants of the same
+    /// [`kind`](Error::kind).
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use trezor_app_sdk::Error;
+    ///
+    /// assert_eq!(Error::DataError("amount too large").message(), "amount too large");
+    /// ```
     pub fn message(&self) -> &'static str {
         match self {
             Self::ServiceError => "service error",
@@ -72,14 +93,37 @@ impl Error {
         }
     }
 
-    /// Logs this error and reports it to the host as a failure, using
-    /// [`Error::kind`] and [`Error::message`].
+    /// Logs this error and reports it to the host as a failure of
+    /// [`kind`](Error::kind) with [`message`](Error::message).
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use trezor_app_sdk::{Error, Result};
+    ///
+    /// fn finish(result: Result<()>) -> Result<()> {
+    ///     match result {
+    ///         Err(e) if !e.is_stopped() => e.send_to_host(),
+    ///         other => other,
+    ///     }
+    /// }
+    /// # trezor_app_sdk::mock::sdk_init();
+    /// # assert!(finish(Err(Error::Stopped)).unwrap_err().is_stopped());
+    /// ```
     pub fn send_to_host(&self) -> Result<()> {
         crate::error!("{}", self);
         crate::wire::wire_error(self.kind(), self.message())
     }
 
-    /// Whether Core asked the app to stop.
+    /// Whether Core asked the app to stop, see [`Error::Stopped`].
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use trezor_app_sdk::Error;
+    ///
+    /// assert!(!Error::Cancelled.is_stopped());
+    /// ```
     pub fn is_stopped(&self) -> bool {
         match self {
             Self::Stopped => true,
@@ -90,6 +134,14 @@ impl Error {
     }
 
     /// The variant's name, for logging.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use trezor_app_sdk::Error;
+    ///
+    /// assert_eq!(Error::ValueError("negative fee").error_type(), "ValueError");
+    /// ```
     pub fn error_type(&self) -> &'static str {
         match self {
             Self::ServiceError => "ServiceError",
@@ -106,6 +158,7 @@ impl Error {
 
     #[cfg(feature = "debug")]
     /// Wraps the error with the source location `loc`.
+    #[doc(hidden)]
     pub fn c_at(self, loc: &'static core::panic::Location<'static>) -> Self {
         Error::Context {
             file: loc.file(),
@@ -148,23 +201,7 @@ impl<E> CoreServiceError<E> {
 
 /// Splits a [`ServiceResult`] into its service-specific outcome and the
 /// system errors, so the caller can match on the former and `?` the latter.
-///
-/// ```
-/// # use trezor_app_sdk::ServiceResultExt;
-/// # use trezor_app_sdk::traits::crypto::CryptoError;
-/// # use trezor_app_sdk::traits::util::{CoreServiceError, FastResult, ServiceResult};
-/// # fn verified(result: ServiceResult<(), CryptoError>) -> trezor_app_sdk::Result<bool> {
-/// match result.split_service_error()? {
-///     Ok(()) => Ok(true),
-///     Err(CryptoError::InvalidSignature) => Ok(false),
-///     Err(_) => Err(trezor_app_sdk::Error::InvalidArgument),
-/// }
-/// # }
-/// # let invalid = FastResult::Err(CoreServiceError::ServiceError(CryptoError::InvalidSignature));
-/// # assert!(matches!(verified(invalid), Ok(false)));
-/// # let stopped = FastResult::Err(CoreServiceError::StopApplication);
-/// # assert!(verified(stopped).unwrap_err().is_stopped());
-/// ```
+#[doc(hidden)]
 pub trait ServiceResultExt<T, E> {
     /// Splits into the service's own result and the system errors.
     fn split_service_error(
@@ -221,6 +258,7 @@ impl From<CoreServiceError<CryptoError>> for Error {
 /// Converts the stable-ABI [`FastResult`] a [`WireV1`](crate::traits::wire::WireV1)/
 /// [`CryptoV1`](crate::traits::crypto::CryptoV1)/[`UiV1`](crate::traits::ui::UiV1)
 /// call returns into this crate's own [`Result`].
+#[doc(hidden)]
 pub trait IntoAppResult<T> {
     /// Converts into the SDK's [`Result`].
     fn into_app_result(self) -> Result<T>;
@@ -277,61 +315,36 @@ impl ufmt::uDisplay for Error {
     }
 }
 
-/// Extension trait for attaching call-site context to an [`Error`] as it
-/// propagates up through `?`.
+/// Call-site context for an [`Error`] on its way up through `?`.
 pub trait ResultExt<T> {
-    /// Records the caller's file and line on `Err`, if the `debug` feature
-    /// is enabled; otherwise a no-op.
+    /// With the `debug` feature, wraps an `Err` in [`Error::Context`] with the
+    /// file and line of this call; without it, returns `self` at no cost.
     ///
-    /// Call it right after any fallible expression you want to be locatable
-    /// in a `debug` build, typically as `foo().c()?`:
-    ///
-    /// ```
-    /// # use trezor_app_sdk::{Error, Result, ResultExt};
-    /// fn inner() -> Result<()> {
-    ///     Err(Error::InvalidArgument)
-    /// }
-    ///
-    /// fn outer() -> Result<()> {
-    ///     inner().c()?; // records this line when `debug` is enabled
-    ///     Ok(())
-    /// }
-    /// # assert!(outer().is_err());
-    /// ```
-    ///
-    /// # `debug` builds
-    ///
-    /// Wraps the error in [`Error::Context`], capturing the file and line of
-    /// the `.c()` call itself via `#[track_caller]`. Every further `.c()`
-    /// applied on the way back up the call stack adds one more location, so
-    /// a chain of `.c()` calls builds a manual backtrace. Printing the final
-    /// error (via its [`ufmt::uDisplay`] impl) walks that chain, e.g.:
+    /// Each `.c()` adds one location, so call it at every `?`: the logged
+    /// error then reads as a backtrace, and a `?` without it leaves a gap.
     ///
     /// ```text
     /// Context Error at
-    /// Location: outer.rs:8
-    /// Location: main.rs:3
-    /// Caused by: InvalidArgument:
+    /// Location: src/sign.rs:8
+    /// Location: src/main.rs:3
+    /// Caused by: InvalidMessage: invalid message
     /// ```
     ///
-    /// # Release builds
+    /// # Example
     ///
-    /// Without the `debug` feature, `c()` just returns `self` unchanged —
-    /// zero cost, so it's safe to sprinkle on every fallible expression
-    /// regardless of build profile.
+    /// ```
+    /// use trezor_app_sdk::{Error, Result, ResultExt};
     ///
-    /// # Gaps in the trace
+    /// fn parse(data: &[u8]) -> Result<u8> {
+    ///     data.first().copied().ok_or(Error::InvalidMessage)
+    /// }
     ///
-    /// Each `.c()` call contributes exactly one location. If some function
-    /// forwards an error without calling it (e.g. `foo()?` instead of
-    /// `foo().c()?`), that hop simply contributes nothing — callers further
-    /// up and callees further down that *do* call `.c()` still show up
-    /// unaffected. In practice this matters most near the origin: since the
-    /// error itself carries no location until something wraps it, if the
-    /// call site closest to the failure skips `.c()`, the trace won't
-    /// contain anything below the next ancestor that does call it — the
-    /// backtrace effectively starts there. Call `.c()` consistently at every
-    /// `?` in a chain to avoid these blind spots.
+    /// fn handle(data: &[u8]) -> Result<u8> {
+    ///     let version = parse(data).c()?;
+    ///     Ok(version)
+    /// }
+    /// # assert_eq!(handle(&[]).unwrap_err().error_type(), "InvalidMessage");
+    /// ```
     fn c(self) -> Self;
 }
 
@@ -370,6 +383,27 @@ mod tests {
         assert_eq!(error.message(), "invalid signature");
         let error = Error::from(CoreServiceError::<CryptoError>::Timeout);
         assert_eq!(error.kind(), FailureKind::ProcessError);
+    }
+
+    #[test]
+    fn split_service_error_keeps_service_errors() {
+        let result: ServiceResult<(), CryptoError> = FastResult::Err(
+            CoreServiceError::ServiceError(CryptoError::InvalidSignature),
+        );
+        assert!(matches!(
+            result.split_service_error(),
+            Ok(Err(CryptoError::InvalidSignature))
+        ));
+    }
+
+    #[test]
+    fn split_service_error_passes_system_errors() {
+        let result: ServiceResult<(), CryptoError> =
+            FastResult::Err(CoreServiceError::StopApplication);
+        assert!(matches!(
+            result.split_service_error(),
+            Err(CoreServiceError::StopApplication)
+        ));
     }
 
     #[cfg(feature = "debug")]

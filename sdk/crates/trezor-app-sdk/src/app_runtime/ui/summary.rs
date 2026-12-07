@@ -6,24 +6,12 @@ use alloc::vec::Vec;
 use crate::ui::{Extra, Field, review};
 use crate::{Error, Result};
 
-/// Starts the summary of a transfer: what it costs, as the last yes before the
-/// app signs.
+/// The summary of a transfer, as the last yes before the app signs: a
+/// [`review`] of its amount and fee, with the account and the fee's details as
+/// extras, answered by [`Summary::confirm_strong`].
 ///
-/// It holds the same values as core's own summary screen (`confirm_summary`):
-///
-/// | `confirm_summary` | [`Summary`] |
-/// |---|---|
-/// | `title` | `summary(step, title)` |
-/// | `amount`, `amount_label` | [`amount`](Summary::amount) |
-/// | `fee`, `fee_label` | [`fee`](Summary::fee) |
-/// | `account_items`, `account_title` | [`account`](Summary::account) |
-/// | `extra_items`, `extra_title` | [`fee_info`](Summary::fee_info) |
-///
-/// It is a [`review`] answered by [`Review::confirm_strong`](crate::ui::Review::confirm_strong),
-/// and core draws it as one: the amount and the fee are its facts, and the
-/// account and the fee's details are its extras. The table maps the values, not
-/// the screen. A summary needs an amount, a fee, or both; with neither,
-/// [`confirm_strong`](Summary::confirm_strong) is [`Error::DataError`].
+/// It needs an amount, a fee or both; with neither, the answer is
+/// [`Error::DataError`].
 ///
 /// # Example
 ///
@@ -32,10 +20,12 @@ use crate::{Error, Result};
 ///
 /// fn confirm_send(amount: &str, fee: &str, path: &str) -> trezor_app_sdk::Result<()> {
 ///     let account = [Field::text("Derivation path", path)];
+///     let fee_details = [Field::text("Energy", "65,000")];
 ///     ui::summary("summary", "Send")
 ///         .amount("Amount", amount, "TRX")
 ///         .fee("Fee limit", fee, "TRX")
 ///         .account("Account info", &account)
+///         .fee_info("Fee info", &fee_details)
 ///         .confirm_strong()
 /// }
 /// # trezor_app_sdk::mock::sdk_init();
@@ -93,9 +83,13 @@ impl<'a> Summary<'a> {
         self
     }
 
-    /// Shows the summary as the last yes before the app signs: a deliberate
-    /// confirmation, drawn as a hold where the model has one. `Ok(())` for a yes,
-    /// `Err(Cancelled)` for a no.
+    /// Shows the summary and waits for a deliberate yes, drawn as a hold where the
+    /// model has one.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Cancelled`](crate::Error::Cancelled) if the person refuses; see
+    /// [errors](crate::ui#errors).
     pub fn confirm_strong(self) -> Result<()> {
         let facts: Vec<Field<'a>> = [self.amount, self.fee].into_iter().flatten().collect();
         if facts.is_empty() {

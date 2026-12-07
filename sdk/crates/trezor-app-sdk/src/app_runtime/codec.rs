@@ -13,24 +13,64 @@ use alloc::vec::Vec;
 use crate::wire::wire_call;
 use crate::{Error, Result};
 
-/// Decodes a wire message body into `T` using the implementing codec.
+/// Decodes a message body into `T`.
+///
+/// The app implements it on a codec type of its own, usually once for every
+/// message of its serializer, such as
+/// `impl<T: prost::Message + Default> WireDecode<T> for ProstCodec`.
+///
+/// # Example
+///
+/// ```
+/// use trezor_app_sdk::{Error, Result, WireDecode};
+///
+/// /// The app's codec; this one reads one-byte messages.
+/// struct Codec;
+///
+/// struct GetAddress {
+///     index: u8,
+/// }
+///
+/// impl WireDecode<GetAddress> for Codec {
+///     fn decode(data: &[u8]) -> Result<GetAddress> {
+///         let index = *data.first().ok_or(Error::InvalidMessage)?;
+///         Ok(GetAddress { index })
+///     }
+/// }
+/// # assert_eq!(<Codec as WireDecode<GetAddress>>::decode(&[3])?.index, 3);
+/// # Ok::<(), Error>(())
+/// ```
 pub trait WireDecode<T> {
     /// Decodes `data` into a `T`.
     fn decode(data: &[u8]) -> Result<T>;
 }
 
-/// Encodes `T` into a wire message body using the implementing codec.
+/// Encodes `T` into a message body; the counterpart of [`WireDecode`].
+///
+/// # Example
+///
+/// ```
+/// use trezor_app_sdk::WireEncode;
+///
+/// /// The app's codec; this one writes one-byte messages.
+/// struct Codec;
+///
+/// struct Index(u8);
+///
+/// impl WireEncode<Index> for Codec {
+///     fn encode(index: &Index) -> Vec<u8> {
+///         vec![index.0]
+///     }
+/// }
+/// # assert_eq!(<Codec as WireEncode<Index>>::encode(&Index(3)), [3]);
+/// ```
 pub trait WireEncode<T> {
     /// Encodes `val` into a message body.
     fn encode(val: &T) -> Vec<u8>;
 }
 
-/// Associates a request type with its response type and wire id.
-///
-/// Implemented once per request type via the `wire_request_type!` macro, so
-/// [`wire_request`] call sites don't need to repeat the response type
-/// annotation and the message id in lockstep — a common source of copy-paste
-/// mismatches when they're passed as two independent arguments/annotations.
+/// A request to the host, with its id and the type and id of its answer, for
+/// [`wire_request`]. Implement it with [`wire_request_type!`](crate::wire_request_type).
 pub trait WireRequest {
     /// The type the host answers this request with.
     type Response;
@@ -40,10 +80,38 @@ pub trait WireRequest {
     const RESPONSE_ID: u16;
 }
 
-/// Sends `req` to the host using `Codec` and decodes the response.
+/// Sends `req` to the host with `Codec` and decodes the answer.
 ///
-/// `Req`'s response type and wire id come from its [`WireRequest`] impl
-/// rather than being repeated at the call site.
+/// # Errors
+///
+/// [`Error::InvalidMessage`] if the host answers with another message.
+///
+/// # Example
+///
+/// ```
+/// use trezor_app_sdk::{Result, wire_request, wire_request_type};
+/// # use trezor_app_sdk::{WireDecode, WireEncode};
+/// # struct Codec;
+/// # impl WireEncode<GetFee> for Codec {
+/// #     fn encode(_: &GetFee) -> Vec<u8> { Vec::new() }
+/// # }
+/// # impl WireDecode<Fee> for Codec {
+/// #     fn decode(data: &[u8]) -> Result<Fee> { Ok(Fee(data.len() as u64)) }
+/// # }
+///
+/// struct GetFee;
+/// struct Fee(u64);
+///
+/// // the host answers `GetFee` (id 10) with `Fee` (id 11)
+/// wire_request_type!(GetFee => Fee, 10, 11);
+///
+/// fn fee() -> Result<u64> {
+///     let Fee(fee) = wire_request::<Codec, _>(&GetFee)?;
+///     Ok(fee)
+/// }
+/// # trezor_app_sdk::mock::sdk_init();
+/// # assert!(fee().is_err());
+/// ```
 pub fn wire_request<Codec, Req>(req: &Req) -> Result<Req::Response>
 where
     Req: WireRequest,
@@ -72,12 +140,41 @@ where
     Codec::decode(data)
 }
 
-/// Macro to generate handler functions.
+/// Defines `fn $handler_name(request: &[u8]) -> Result<()>`: decodes the
+/// request as `$request_type` with `$codec`, calls `$handler_fn` and sends its
+/// answer to the host as `$response_msg`.
 ///
-/// `$codec` selects the wire serializer: a type implementing
-/// [`WireDecode<$request_type>`](crate::WireDecode) and `WireEncode` for
-/// whatever the handler returns. Apps own this type, so the SDK itself has
-/// no dependency on any particular serializer.
+/// A decoding or handler error goes to the host through
+/// [`Error::send_to_host`](crate::Error::send_to_host), so the app can serve
+/// the next request. The function returns only a stop and a failed send.
+///
+/// # Example
+///
+/// ```
+/// use trezor_app_sdk::{Result, wire_handler};
+/// # use trezor_app_sdk::{Error, WireDecode, WireEncode};
+/// # struct Codec;
+/// # struct GetAddress { index: u8 }
+/// # struct Address(String);
+/// # impl WireDecode<GetAddress> for Codec {
+/// #     fn decode(data: &[u8]) -> Result<GetAddress> {
+/// #         Ok(GetAddress { index: *data.first().ok_or(Error::InvalidMessage)? })
+/// #     }
+/// # }
+/// # impl WireEncode<Address> for Codec {
+/// #     fn encode(address: &Address) -> Vec<u8> { address.0.as_bytes().to_vec() }
+/// # }
+///
+/// const MSG_ADDRESS: u16 = 2;
+///
+/// fn get_address(request: GetAddress) -> Result<Address> {
+///     Ok(Address(format!("address #{}", request.index)))
+/// }
+///
+/// wire_handler!(handle_get_address, Codec, GetAddress, MSG_ADDRESS, get_address);
+/// # trezor_app_sdk::mock::sdk_init();
+/// # assert!(handle_get_address(&[1]).is_err());
+/// ```
 #[macro_export]
 macro_rules! wire_handler {
     ($handler_name:ident, $codec:ty, $request_type:ty, $response_msg:expr, $handler_fn:path) => {
@@ -103,9 +200,9 @@ macro_rules! wire_handler {
     };
 }
 
-/// Declares `$req`'s response type, its wire id and the response's wire id
-/// for [`$crate::wire_request`], so callers don't have to repeat them at every
-/// call site.
+/// Implements [`WireRequest`](crate::WireRequest): `$req` is sent with id
+/// `$id` and answered by `$resp` with id `$response_id`. See
+/// [`wire_request`](crate::wire_request) for an example.
 #[macro_export]
 macro_rules! wire_request_type {
     ($req:ty => $resp:ty, $id:expr, $response_id:expr) => {

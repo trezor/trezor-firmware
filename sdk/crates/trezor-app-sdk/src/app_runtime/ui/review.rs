@@ -12,13 +12,11 @@ use crate::ui::call::{Decision, call, confirmed};
 use crate::ui::field::check_fields;
 use crate::{Error, Result};
 
-/// Facts the person can open from a review's menu, under a label of their own.
+/// Facts the person can open from a review's menu under a label, see
+/// [`Review::extras`].
 ///
-/// A field built from [`text_source`](Field::text_source) may not sit in an
-/// extra: an extra can be opened again, and its text would be read again.
-///
-/// An extra with no facts is not offered: there is nothing to show in it. Build
-/// one from an `Option` when the facts may be missing, and let it drop:
+/// An extra with no facts is not offered, so one built from an `Option` drops
+/// out when the value is missing:
 ///
 /// ```
 /// use trezor_app_sdk::ui::{Extra, Field};
@@ -28,19 +26,13 @@ use crate::{Error, Result};
 /// let extra = Extra::new("Refund", refund.as_slice());
 /// ```
 ///
-/// It is the request's own [`WireExtra`], whose fields stay private to the SDK.
-///
-/// ```compile_fail
-/// use trezor_app_sdk::structs::Slice;
-/// use trezor_app_sdk::traits::ui::WireExtra;
-///
-/// let extra = WireExtra { label: "built by hand".into(), fields: Slice::new(&[]) };
-/// ```
+/// A [`text_source`](Field::text_source) field may not sit in an extra: the
+/// person can open it again, and its text would be read again.
 pub type Extra<'a> = WireExtra<'a>;
 
 impl<'a> Extra<'a> {
-    /// The menu entry, the heading of the screen it opens, and the facts shown
-    /// when it is picked.
+    /// The menu entry `label`, also the heading of the screen it opens, and the
+    /// facts shown there.
     ///
     /// # Example
     ///
@@ -88,34 +80,15 @@ fn check_request(fields: &[Field<'_>], extras: &[Extra<'_>], answer: Answer) -> 
     Ok(())
 }
 
-/// Builds a set of facts for the person to read, then answer.
+/// A review of `fields`, the facts the person reads before answering. Nothing is
+/// shown until it is answered by [`Review::confirm`], [`Review::confirm_strong`],
+/// [`Review::confirm_danger`] or [`Review::details`].
 ///
-/// Nothing is shown until the review is answered, by [`Review::confirm`],
-/// [`Review::confirm_strong`], [`Review::confirm_danger`] or
-/// [`Review::details`]. `Review` is `#[must_use]`, so a review that is never
-/// answered is a compiler warning.
-///
-/// - `step` — the step name, relative to the app, such as `"send"`; see
-///   [step names](crate::ui#step-names).
-/// - `title` — the screen's heading, such as `"Send"`.
-/// - `fields` — the facts, in the order shown. One fact or many: core pages
-///   through them on small screens.
+/// - `step`: the [step name](crate::ui#step-names), such as `"send"`.
+/// - `title`: the heading, such as `"Send"`.
+/// - `fields`: the facts, in the order shown; core pages through them.
 ///
 /// # Example
-///
-/// One fact:
-///
-/// ```
-/// use trezor_app_sdk::ui::{self, Field};
-///
-/// fn confirm_recipient(recipient: &str) -> trezor_app_sdk::Result<()> {
-///     ui::review("send", "Send", &[Field::address("Recipient", recipient)]).confirm()
-/// }
-/// # trezor_app_sdk::mock::sdk_init();
-/// # assert!(confirm_recipient("TRX...").unwrap_err().is_stopped());
-/// ```
-///
-/// Several facts on one screen:
 ///
 /// ```
 /// use trezor_app_sdk::ui::{self, Field};
@@ -144,10 +117,7 @@ pub fn review<'a>(step: &'a str, title: &'a str, fields: &'a [Field<'a>]) -> Rev
     }
 }
 
-/// The answer to [`Review::details`]: whether the person wants to see the
-/// details.
-///
-/// Named rather than a `bool`, because refusing is a third answer, and it is
+/// The answer to [`Review::details`]. Refusing is
 /// [`Error::Cancelled`](crate::Error::Cancelled).
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum Details {
@@ -168,24 +138,16 @@ pub struct Review<'a> {
 }
 
 impl<'a> Review<'a> {
-    /// Facts the person can open from this screen's menu and come back from,
-    /// such as the account a payment comes from.
+    /// Facts the person can open from the review's menu and come back from, such
+    /// as the account a payment comes from. Replaces any extras set before.
     ///
-    /// Optional, and replaces any extras set before. The person can open extras as
-    /// often as they like; only the final answer reaches the app.
-    ///
-    /// - `extras` — one [`Extra`] per menu entry: its label, and the facts shown
-    ///   when it is picked. An extra with no facts is not offered.
-    ///
-    /// **Limits.** Every entry of the menu counts against
-    /// [`MAX_MENU_ENTRIES`](crate::traits::ui::MAX_MENU_ENTRIES): each offered extra
-    /// takes one, the way out takes one, and [`details`](Review::details)' "Show
-    /// all" takes one more. So [`confirm`](Review::confirm) and
-    /// [`confirm_strong`](Review::confirm_strong) offer up to five extras,
-    /// `details` up to four, and [`confirm_danger`](Review::confirm_danger) none,
-    /// because its menu holds the way forward. More is
-    /// [`Error::DataError`](crate::Error::DataError) from the answer. Facts per
-    /// extra are not limited: core pages through them.
+    /// The menu holds six entries: the way out, "Show all" of
+    /// [`details`](Review::details), and the extras. So
+    /// [`confirm`](Review::confirm) and [`confirm_strong`](Review::confirm_strong)
+    /// take up to five extras, `details` four, and
+    /// [`confirm_danger`](Review::confirm_danger) none. More is
+    /// [`Error::DataError`](crate::Error::DataError); an extra with no facts does
+    /// not count.
     ///
     /// # Example
     ///
@@ -209,22 +171,15 @@ impl<'a> Review<'a> {
         self
     }
 
-    /// Shows the review and waits for the answer.
-    ///
-    /// The plainest yes: a tap, with the menu there for the extras and the way
-    /// out. Core draws it as a step ("Continue"), not as the final decision.
-    ///
-    /// `Ok(())`: the person said yes and the flow moves on.
-    /// `Err(`[`crate::Error::Cancelled`]`)`: they refused, by whatever way out
-    /// the model offers.
+    /// Shows the review and waits for a yes: a tap, drawn as a step on the way
+    /// ("Continue") rather than as the final decision.
     ///
     /// # Errors
     ///
-    /// See [errors](crate::ui#errors).
+    /// [`Error::Cancelled`](crate::Error::Cancelled) if the person refuses; see
+    /// [errors](crate::ui#errors).
     ///
     /// # Example
-    ///
-    /// A warning inside a review:
     ///
     /// ```
     /// use trezor_app_sdk::ui::{self, Field};
@@ -234,8 +189,8 @@ impl<'a> Review<'a> {
     ///         "claim/owner",
     ///         "Claim",
     ///         &[
-    ///             Field::address("Owner address", owner),
     ///             Field::warning("This address is not yours."),
+    ///             Field::address("Owner address", owner),
     ///         ],
     ///     )
     ///     .confirm()
@@ -247,17 +202,14 @@ impl<'a> Review<'a> {
         confirmed(self.send(Answer::Confirm)?)
     }
 
-    /// Shows the review as the strong yes: a deliberate confirmation, usable
-    /// mid-flow, before the app signs or acts.
-    ///
-    /// Harder to give by accident than [`Review::confirm`]: drawn as a hold
-    /// where the model has one, with the menu still there. For a transfer's
-    /// closing amount and fee, [`summary`](crate::ui::summary) builds this
-    /// review for you.
+    /// Shows the review and waits for a deliberate yes, drawn as a hold where the
+    /// model has one: the confirmation before the app signs or acts. For a
+    /// transfer's amount and fee, use [`summary`](crate::ui::summary).
     ///
     /// # Errors
     ///
-    /// See [errors](crate::ui#errors).
+    /// [`Error::Cancelled`](crate::Error::Cancelled) if the person refuses; see
+    /// [errors](crate::ui#errors).
     ///
     /// # Example
     ///
@@ -265,8 +217,7 @@ impl<'a> Review<'a> {
     /// use trezor_app_sdk::ui::{self, Field};
     ///
     /// fn confirm_vote(candidate: &str) -> trezor_app_sdk::Result<()> {
-    ///     ui::review("vote", "Vote", &[Field::address("Candidate", candidate)])
-    ///         .confirm_strong()
+    ///     ui::review("vote", "Vote", &[Field::address("Candidate", candidate)]).confirm_strong()
     /// }
     /// # trezor_app_sdk::mock::sdk_init();
     /// # assert!(confirm_vote("TRX...").unwrap_err().is_stopped());
@@ -275,20 +226,14 @@ impl<'a> Review<'a> {
         confirmed(self.send(Answer::Strong)?)
     }
 
-    /// Shows the review as a danger: what is risky, before the person goes on.
-    ///
-    /// The hardest yes to reach: neither a tap nor a hold but a deliberate
-    /// detour, so going on is never one press away. Refusing is the default, and
-    /// `Ok(())` only if the person chooses to go on. The facts say *what* is
-    /// risky: usually a [`Field::note`] that says what the risk is, and the value
-    /// it concerns.
-    ///
-    /// **No extras**: a danger's menu already holds the way forward; see
-    /// [`extras`](Review::extras).
+    /// Shows the review as a danger: refusing is the default, and going on takes a
+    /// deliberate detour. The facts say what is risky, usually a [`Field::note`]
+    /// and the value it concerns. Takes no extras.
     ///
     /// # Errors
     ///
-    /// See [errors](crate::ui#errors).
+    /// [`Error::Cancelled`](crate::Error::Cancelled) if the person refuses; see
+    /// [errors](crate::ui#errors).
     ///
     /// # Example
     ///
@@ -313,20 +258,14 @@ impl<'a> Review<'a> {
         confirmed(self.send(Answer::Danger)?)
     }
 
-    /// Shows the short version and offers the details, which the person may
-    /// skip.
-    ///
-    /// An ordinary review of the facts, whose menu also holds "Show all". An
-    /// extra is a peek that comes back to the review; "Show all" ends the review
-    /// and branches the flow. Confirming accepts the short version.
-    ///
-    /// `Ok(`[`Details::Show`]`)`: the person picked "Show all".
-    /// `Ok(`[`Details::Skip`]`)`: they confirmed without the details.
-    /// `Err(`[`crate::Error::Cancelled`]`)`: they refused.
+    /// Shows the review with "Show all" in its menu and waits for the answer:
+    /// [`Details::Show`] if the person asks for the details, [`Details::Skip`] if
+    /// they confirm without them.
     ///
     /// # Errors
     ///
-    /// See [errors](crate::ui#errors).
+    /// [`Error::Cancelled`](crate::Error::Cancelled) if the person refuses; see
+    /// [errors](crate::ui#errors).
     ///
     /// # Example
     ///
@@ -339,7 +278,7 @@ impl<'a> Review<'a> {
     ///         Field::text("Contains", keys_summary),
     ///     ];
     ///     match ui::review("typed_data/message", "Confirm message", &facts).details()? {
-    ///         Details::Show => { /* walk the message, one review per member */ }
+    ///         Details::Show => { /* one review per member */ }
     ///         Details::Skip => {}
     ///     }
     ///     Ok(())

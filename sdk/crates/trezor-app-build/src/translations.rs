@@ -11,10 +11,12 @@ struct TranslationFile {
     translations: BTreeMap<String, Value>,
 }
 
-/// Builds the translation macros for the current language.
+/// Generates `translations.rs` in `OUT_DIR` with a `tr!("key")` macro that
+/// expands to the text of `key`, an unknown key being a compile error.
 ///
-/// Reads the translation file for the current language and generates a Rust
-/// macro for easy access to the translations.
+/// The texts come from `translations/<lang>.json` (`{"translations": {"key":
+/// "text", ...}}`) of the language feature the build enables (`lang_en`,
+/// `lang_cs`, ...), English without one.
 pub fn build_translations() -> Result<()> {
     let language = Language::from_env();
     let json_path = language.file();

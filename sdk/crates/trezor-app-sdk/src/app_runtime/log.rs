@@ -1,56 +1,21 @@
-//! Logging module.
+//! Logging through Core's system log, with [`error!`](crate::error),
+//! [`warn!`](crate::warn), [`info!`](crate::info) and
+//! [`debug!`](crate::debug).
 //!
-//! Provides structured logging with compile-time level filtering.
+//! The macros take `ufmt::uwrite!` arguments: `{}` for a type that implements
+//! `uDisplay`, such as `&str` and integers. A `String` does not; pass
+//! `.as_str()`.
 //!
-//! ## Usage
-//!
-//! Logging a static string literal compiles fine:
-//! ```
-//! use trezor_app_sdk::info;
-//! info!("Application started");
-//! ```
-//!
-//! Passing a `String` directly will **not** compile, because `String` does not
-//! implement `ufmt::uDisplay`:
-//! ```compile_fail,E0277
-//! use trezor_app_sdk::info;
-//! let s = String::from("hello");
-//! info!("value: {}", s);   // error: String does not implement uDisplay
-//! ```
-//!
-//! Use `.as_str()` instead — `&str` implements `uDisplay`:
-//! ```
-//! use trezor_app_sdk::info;
-//! let s = String::from("hello");
-//! info!("value: {}", s.as_str());  // ok: &str implements uDisplay
-//! ```
-//!
-//! ## Compile-time filtering
-//!
-//! Log level is controlled at build time via the SDK's `log_level_error`,
-//! `log_level_warn`, `log_level_info` and `log_level_debug` features, which an
-//! app usually forwards:
+//! The level is chosen at build time, by the SDK's `log_level_error`,
+//! `log_level_warn`, `log_level_info` or `log_level_debug` feature; each
+//! includes the levels above it. Messages below the level are compiled out,
+//! their arguments still type-checked, and without any of the features
+//! nothing is logged. An app forwards the features, which
+//! `trezor-app-tool build --log-level <level>` enables:
 //!
 //! ```toml
-//! # the app's Cargo.toml
 //! [features]
 //! log_level_info = ["trezor-app-sdk/log_level_info"]
-//! ```
-//!
-//! Each level implies all levels above it (e.g. `log_level_info` enables `error`,
-//! `warn`, and `info`), and the most verbose enabled level wins. Messages below
-//! it are compiled out, but their arguments are still type-checked.
-//!
-//! The preferred way to set the log level is via `cargo app-tool`:
-//!
-//! ```bash
-//! cargo app-tool build --log-level info
-//! ```
-//!
-//! Alternatively, pass the feature flag directly to Cargo:
-//!
-//! ```bash
-//! cargo build --features log_level_info
 //! ```
 
 use crate::traits::syslog::LogLevel;
@@ -76,136 +41,89 @@ pub(crate) const fn enabled(level: LogLevel) -> bool {
     }
 }
 
-// Private helper macro — exported only so the level-specific macros can call it
-// from other crates. Do not use this macro directly.
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __log {
-    ($level:expr, $($args:tt)*) => {
-        // evaluated at compile time, so a disabled call leaves no code
-        if const { $crate::__private::log_enabled($level) } {
-            $crate::__private::log($level, |mut writer| {
-                use $crate::__private::ufmt;
-                ufmt::uwrite!(writer, $($args)*)
-            });
+// in a module of their own, so that rustdoc lists them only at the crate root
+mod macros {
+    // what the level macros expand to; exported so that they expand in apps
+    #[doc(hidden)]
+    #[macro_export]
+    macro_rules! __log {
+        ($level:expr, $($args:tt)*) => {
+            // evaluated at compile time, so a disabled call leaves no code
+            if const { $crate::__private::log_enabled($level) } {
+                $crate::__private::log($level, |mut writer| {
+                    use $crate::__private::ufmt;
+                    ufmt::uwrite!(writer, $($args)*)
+                });
+            }
         }
     }
-}
 
-/// Logs a message at the **ERROR** level.
-///
-/// Compiled in when any `log_level_*` feature is enabled.
-///
-/// # Examples
-///
-/// ```
-/// use trezor_app_sdk::error;
-/// error!("Something went wrong: {}", "bad state");
-/// ```
-///
-/// Passing a `String` directly will **not** compile — use `.as_str()`:
-/// ```compile_fail,E0277
-/// use trezor_app_sdk::error;
-/// let s = String::from("oops");
-/// error!("msg: {}", s);        // error: String does not implement uDisplay
-/// ```
-/// ```
-/// use trezor_app_sdk::error;
-/// let s = String::from("oops");
-/// error!("msg: {}", s.as_str()); // ok
-/// ```
-#[macro_export]
-macro_rules! error {
-    ($($arg:tt)*) => {
-        $crate::__log!($crate::traits::syslog::LogLevel::Error, $($arg)*)
-    };
-}
+    /// Logs at the error level, compiled in with any `log_level_*` feature.
+    /// See [`log`](crate::log).
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use trezor_app_sdk::error;
+    ///
+    /// let reason = String::from("bad state");
+    /// error!("signing failed: {}", reason.as_str());
+    /// ```
+    #[macro_export]
+    macro_rules! error {
+        ($($arg:tt)*) => {
+            $crate::__log!($crate::traits::syslog::LogLevel::Error, $($arg)*)
+        };
+    }
 
-/// Logs a message at the **WARN** level.
-///
-/// Compiled in when `log_level_warn` or a lower-severity feature is enabled.
-///
-/// # Examples
-///
-/// ```
-/// use trezor_app_sdk::warn;
-/// warn!("Unexpected value: {}", 42u32);
-/// ```
-///
-/// Passing a `String` directly will **not** compile — use `.as_str()`:
-/// ```compile_fail,E0277
-/// use trezor_app_sdk::warn;
-/// let s = String::from("watch out");
-/// warn!("msg: {}", s);          // error: String does not implement uDisplay
-/// ```
-/// ```
-/// use trezor_app_sdk::warn;
-/// let s = String::from("watch out");
-/// warn!("msg: {}", s.as_str()); // ok
-/// ```
-#[macro_export]
-macro_rules! warn {
-    ($($arg:tt)*) => {
-        $crate::__log!($crate::traits::syslog::LogLevel::Warn, $($arg)*)
-    };
-}
+    /// Logs at the warn level, compiled in from `log_level_warn`. See
+    /// [`log`](crate::log).
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use trezor_app_sdk::warn;
+    ///
+    /// warn!("unknown token, {} decimals assumed", 18u8);
+    /// ```
+    #[macro_export]
+    macro_rules! warn {
+        ($($arg:tt)*) => {
+            $crate::__log!($crate::traits::syslog::LogLevel::Warn, $($arg)*)
+        };
+    }
 
-/// Logs a message at the **INFO** level.
-///
-/// Compiled in when `log_level_info` or `log_level_debug` is enabled.
-///
-/// # Examples
-///
-/// ```
-/// use trezor_app_sdk::info;
-/// info!("Application started");
-/// info!("Processed {} items", 7u32);
-/// ```
-///
-/// Passing a `String` directly will **not** compile — use `.as_str()`:
-/// ```compile_fail,E0277
-/// use trezor_app_sdk::info;
-/// let s = String::from("hello");
-/// info!("value: {}", s);          // error: String does not implement uDisplay
-/// ```
-/// ```
-/// use trezor_app_sdk::info;
-/// let s = String::from("hello");
-/// info!("value: {}", s.as_str()); // ok
-/// ```
-#[macro_export]
-macro_rules! info {
-    ($($arg:tt)*) => {
-        $crate::__log!($crate::traits::syslog::LogLevel::Info, $($arg)*)
-    };
-}
+    /// Logs at the info level, compiled in from `log_level_info`. See
+    /// [`log`](crate::log).
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use trezor_app_sdk::info;
+    ///
+    /// info!("signing {} inputs", 2u32);
+    /// ```
+    #[macro_export]
+    macro_rules! info {
+        ($($arg:tt)*) => {
+            $crate::__log!($crate::traits::syslog::LogLevel::Info, $($arg)*)
+        };
+    }
 
-/// Logs a message at the **DEBUG** level.
-///
-/// Compiled in only when `log_level_debug` is enabled.
-///
-/// # Examples
-///
-/// ```
-/// use trezor_app_sdk::debug;
-/// debug!("Entry point reached");
-/// debug!("Raw bytes: {}", 0xDEu32);
-/// ```
-///
-/// Passing a `String` directly will **not** compile — use `.as_str()`:
-/// ```compile_fail,E0277
-/// use trezor_app_sdk::debug;
-/// let s = String::from("trace");
-/// debug!("msg: {}", s);           // error: String does not implement uDisplay
-/// ```
-/// ```
-/// use trezor_app_sdk::debug;
-/// let s = String::from("trace");
-/// debug!("msg: {}", s.as_str());  // ok
-/// ```
-#[macro_export]
-macro_rules! debug {
-    ($($arg:tt)*) => {
-        $crate::__log!($crate::traits::syslog::LogLevel::Debug, $($arg)*)
-    };
+    /// Logs at the debug level, compiled in with `log_level_debug`. See
+    /// [`log`](crate::log).
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use trezor_app_sdk::debug;
+    ///
+    /// debug!("request id {}", 7u16);
+    /// ```
+    #[macro_export]
+    macro_rules! debug {
+        ($($arg:tt)*) => {
+            $crate::__log!($crate::traits::syslog::LogLevel::Debug, $($arg)*)
+        };
+    }
 }

@@ -14,14 +14,15 @@ pub mod allocator;
 // the app-facing API, re-exported at the crate root
 pub(crate) mod codec;
 pub mod crypto;
-/// The SDK's [`Error`](error::Error) type and helpers to add context to results.
+/// Errors and results, with call-site context for debugging.
 pub mod error;
 #[cfg(feature = "high_trust")]
 pub mod high_trust;
 pub mod log;
 pub(crate) mod print;
 pub mod ui;
-/// Small helpers, such as [`util::Timeout`].
+/// Time and formatting helpers: [`Timeout`](util::Timeout),
+/// [`systick_ms`](util::systick_ms) and [`SliceWriter`](util::SliceWriter).
 pub mod util;
 pub(crate) mod wire;
 
@@ -29,13 +30,17 @@ static API: spin::Once<&'static TrezorApiV1Struct> = spin::Once::new();
 
 const API_VERSION: u32 = 1;
 
-/// The app's entry point, implemented by the app as
-/// `#[trezor_app_sdk::app] fn app() -> Result<()>`.
+/// Marks the app's entry point, a `fn() -> Result<()>`; an app has exactly
+/// one, see the [crate example](crate).
 ///
-/// The `test` feature implements it already, so an app leaves its own out
-/// when it enables `test`, e.g. with `#[cfg(not(feature = "test"))]`.
-#[eii]
-pub fn app() -> crate::error::Result<()>;
+/// An `Err` it returns ends the app: [`Error::Stopped`](crate::Error::Stopped)
+/// quietly, any other as a fatal error.
+///
+/// The `test` feature brings an entry point of its own, so an app leaves its
+/// one out of its unit tests with `#[cfg(not(test))]`.
+// named apart from the attribute, so that only the attribute is public
+#[eii(app)]
+pub fn app_entry() -> crate::error::Result<()>;
 
 /// The `test` feature's implementation, so unit tests and doctests link
 /// without an app.
@@ -59,7 +64,7 @@ fn app_test_impl() -> crate::error::Result<()> {
 pub extern "C" fn applet_main(api_get: crate::traits::ApiGetter) -> core::ffi::c_int {
     init(api_get);
 
-    match app() {
+    match app_entry() {
         Ok(()) => system_exit(),
         // a stop requested by Core is a normal exit
         Err(e) if e.is_stopped() => system_exit(),

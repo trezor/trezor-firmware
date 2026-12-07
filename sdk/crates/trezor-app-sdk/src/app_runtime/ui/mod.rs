@@ -1,237 +1,61 @@
-//! Building-block UI library: one typed function per decision an app asks.
+//! Screens: one call per decision the app asks of the person holding the
+//! device.
 //!
-//! An app decides which decisions to ask and in what order, and what each one
-//! says. It does not decide how anything looks or behaves: that is an
-//! implementation detail of this library and core, invisible to the app.
+//! The app says what each screen asks and in which order; core decides how it
+//! looks and behaves on each model.
 //!
-//! # Who is who
+//! | Function | Shows |
+//! |---|---|
+//! | [`review`] | facts to read before an answer, with extras in its menu |
+//! | [`summary`] | a transfer's amount and fee, as the last yes before signing |
+//! | [`verify_address`], [`verify_pubkey`] | an address or key of the person's own, to check against the host |
+//! | [`done`] | the end of the flow |
+//! | [`progress`], [`Progress`] | a progress bar while the app works |
 //!
-//! - **the person** — the human holding the device, and the only one who
-//!   confirms anything. Never "the user", which could equally mean the
-//!   developer reading this.
-//! - **the host** — the wallet or other software on the other end of the
-//!   cable. The app serves the host's requests; step names and errors are
-//!   reported to it.
-//! - **the device** — the Trezor. Core runs on it, every screen is drawn
-//!   on it, and the app is loaded onto it as data.
-//! - **the app** — the modular app (an *extapp*) calling these functions.
-//!   Low-trust: signed and verified before loading, but nothing here
-//!   assumes it behaves.
-//! - **this library** — `ui`, which turns the app's calls into screens.
-//!   It runs inside the app, on the low-trust side.
-//! - **core** — the firmware past the IPC boundary, which draws the screens.
-//!   Trusted.
-//!
-//! And the words for what moves between them:
-//!
-//! - **a layout** — one typed function of this library: one call, one
-//!   question, one answer (see [outcomes](#outcomes)), and the call does
-//!   not return until the person has answered. The app's only way to show
-//!   anything.
-//! - **a fact** — one thing the person reads, a [`Field`]. What it *is*
-//!   decides how it looks; see [facts](#facts).
-//! - **a screen** — what the person sees at one moment. A layout may show
-//!   several — its own, the extras menu, pages of content; the app never
-//!   counts them.
-//! - **the flow** — the app's sequence of layouts, in the order it calls
-//!   them. The app owns it; this library never sees past one layout.
-//! - **a step name** — the name of one step of the flow for the host; see
-//!   [step names](#step-names).
-//! - **extras** — labelled pieces of additional information reachable from
-//!   a review's screen; see [extras](#extras-and-the-way-out).
-//! - **a session** — one run of the app, from the host's request to its
-//!   response. A refusal ends it.
-//!
-//! # Layouts
-//!
-//! | Layout | Shows | Extras |
-//! |---|---|---|
-//! | [`review`] | facts to read before an answer | yes |
-//! | [`summary`] | a transfer's amount and fee, as the last yes | account, fee info |
-//! | [`verify_address`] | one of the person's own addresses | — |
-//! | [`verify_pubkey`] | one of the person's own public keys | — |
-//! | [`done`] | the end of the flow | — |
-//!
-//! A [`review`] is answered in one of four ways: [`Review::confirm`] is a tap,
-//! [`Review::confirm_strong`] a deliberate confirmation, drawn as a hold where
-//! the model has one, [`Review::confirm_danger`] a deliberate detour past what
-//! is risky, and [`Review::details`] offers "Show all" beside the yes. Each is
-//! an answer, not a layout of its own.
-//!
-//! A [`summary`] is a review with set roles, after core's own summary screen:
-//! the amount and the fee as its facts, the account and the fee's details as
-//! its extras, answered by [`Summary::confirm_strong`].
-//!
-//! A layout does not return until the person answers, except [`done`], which
-//! returns when its screen goes away.
-//!
-//! # Facts
-//!
-//! Every layout that asks takes its content as [`Field`]s. The constructor
-//! names what the value *is* — words, a sum, something to compare character
-//! by character, long text, a note, a warning — and core decides how that kind
-//! looks on every model: its styling, its grouping, its paging and its font.
-//! The app never picks a style, and one list may mix all six kinds.
-//!
-//! A [`text_source`](Field::text_source) field carries a length and a
-//! [`TextSource`] instead of the text: core pulls the text from the app range
-//! by range while the person pages, so a long text is never sent whole. For
-//! now the text has to come from the app itself: reading it from the host
-//! needs a protocol that does not exist yet; see [`TextSource`].
+//! Their content is [`Field`]s: a constructor says what a value is, such as an
+//! address or an amount, and core decides how that looks.
 //!
 //! # Outcomes
 //!
-//! What a layout returns depends on what kind of layout it is:
-//!
-//! - **[`review`]** (answered by `confirm`, `confirm_strong` or
-//!   `confirm_danger`), **[`summary`]**, **[`verify_address`]** and
-//!   **[`verify_pubkey`]** return `Result<()>`: `Ok(())` when the person said
-//!   yes, and `Err(`[`crate::Error::Cancelled`]`)` when they refused, by
-//!   whatever way out the model offers.
-//! - **[`done`]** returns nothing: it is the last screen of the flow.
-//! - **[`Review::details`]** returns `Result<`[`Details`]`>`: `Show` when the
-//!   person asked for the details, `Skip` when they accepted without them, and
-//!   `Err(Cancelled)` when they refused.
-//! - **A progress** ([`progress`], [`Progress`]) returns `Ok(())`, or the error
-//!   that kept it from reaching core.
-//!
-//! A cancel is an `Err` so that `?` stops the flow on it: nothing after the
-//! refused screen runs, and the host sees the session end with the person's
-//! refusal. Most screens must be a yes, so this is the case that should cost
-//! nothing to write and nothing to forget:
-//!
-//! ```text
-//! ui::review("send", "Send", &facts).confirm()?;
-//! ```
-//!
-//! A layout with more than one yes is matched after the `?`, so a refusal still
-//! ends the flow:
-//!
-//! ```text
-//! match ui::review("message", "Confirm message", &facts).details()? {
-//!     Details::Show => { /* the person wants the details */ }
-//!     Details::Skip => { /* they accepted without them */ }
-//! }
-//! ```
-//!
-//! How the person got there — which page they were on, whether they opened
-//! the extras, which button they pressed — is never reported: it happens in
-//! core, and only the layout's answer comes back.
+//! A screen that asks returns when the person answers: `Ok` for a yes, and
+//! `Err(`[`Error::Cancelled`](crate::Error::Cancelled)`)` when they refuse,
+//! so that `?` ends the flow.
+//! [`Review::details`] has a second yes, see [`Details`].
 //!
 //! # Step names
 //!
-//! Every layout takes a *step name*: the name the host sees for every screen
-//! of that layout, relative to the app, such as `"send"` or `"approve/amount"`.
-//! Only the app knows its flow, so only the app can name its steps. Keep it
-//! stable across releases, and give each distinct step its own name — hosts and
-//! tests match on it.
-//!
-//! Core adds the app's identity in front, and the app should not: `"send"`
-//! reaches the host as `"tron.trezor.com/send"`. Screens that exist only
-//! because a review offered extras are named after the review, with `/menu` and
-//! `/details` appended.
-//!
-//! # Extras and the way out
-//!
-//! A [`review`] can take extras, a list of labelled facts the person may want
-//! to see, such as the account a payment comes from; see
-//! [`Review::extras`]. They travel with the review's request, and core presents
-//! them from the review's screen; looking at one comes back to the review as the
-//! person left it. How they are presented is core's, per model, and may change
-//! without any signature changing.
-//!
-//! The menu has room for a limited number of extras, which depends on the
-//! answer; see [`Review::extras`]. An extra with no facts is not offered at
-//! all. More is an `Err`; see [errors](#errors).
-//!
-//! Every layout can be refused, and that is never the app's to switch off: no
-//! layout takes `cancel`. Core puts the way out in every review's menu; how the
-//! model draws it is the model's, and the app neither sees nor chooses it.
-//!
-//! # Long content
-//!
-//! Content can be longer than one screen, and two different things split it,
-//! each for its own reason:
-//!
-//! - **Streaming** is the firmware's, and exists because core's memory is
-//!   limited: the text of a [`Field::text_source`] never crosses whole. It
-//!   stays in the app's source, and core pulls it range by range while the
-//!   person pages, until they reach its end or refuse it.
-//! - **Pagination** is core's, and exists because the screen is small. Core
-//!   splits whatever one request carries across as many screens as it takes
-//!   — a screen holds a few hundred bytes at most, on the largest model — as
-//!   the person scrolls.
-//!
-//! Neither is the app's: an app describes the whole value once and gets one
-//! outcome, and never learns how many ranges or pages it took.
-//!
-//! # Progress
-//!
-//! Not everything the app shows waits for the person. While the app works —
-//! hashing, fetching, signing — it can hold up a progress bar, so the person
-//! sees that the device has not stalled. A progress is not a layout: it asks
-//! nothing, answers nothing, and never blocks.
-//!
-//! Every call describes the whole bar: its label, how much is done and of how
-//! much, in whatever unit the app counts. Nothing carries over from one call to
-//! the next, so there is nothing to start or end: the bar stays until the next
-//! screen takes its place. The percent is never the app's arithmetic: core
-//! computes it, and past the total the bar shows full. A total of `0` shows
-//! motion without a fill.
-//!
-//! [`progress`] shows one state. [`Progress`] is a local value that keeps the
-//! label and the count for one piece of work, and sends the whole state on
-//! every [`step`](Progress::step), [`set`](Progress::set) and
-//! [`label`](Progress::label).
+//! Every screen but [`progress`] takes a step name, such as `"send"` or
+//! `"approve/amount"`: the name hosts and tests see. Keep it stable across
+//! releases and unique within the app. Core prefixes the app's identity, so
+//! `"send"` reaches the host as `"tron.trezor.com/send"`, and names the
+//! screens of a review's menu `"send/menu"` and `"send/details"`.
 //!
 //! # Errors
 //!
-//! A layout's `Err` is [`crate::Error::Cancelled`] when the person refuses
-//! (see [outcomes](#outcomes)). What the library can tell before it asks — a
-//! review with no facts, more extras than the menu has room for, more than one
-//! `text_source` field in one list of facts, a `text_source` field in an extra,
-//! a summary with neither amount nor fee — is also an `Err`, and `?` ends the flow
-//! on it the same way: that is a mistake in the app, not a state to handle.
+//! Besides [`Error::Cancelled`](crate::Error::Cancelled):
 //!
-//! A source whose `read` fails also ends the flow, but mid-review: the app gets
-//! the source's own error, not `Cancelled`.
-//!
-//! A request that cannot reach core, or whose answer cannot be read, is
-//! `Err(`[`crate::Error::ServiceError`]`)`; core asking the app to stop is
-//! `Err(`[`crate::Error::Stopped`]`)`. Both unwind to the app's entry point
-//! through `?` like any other error. A request core cannot draw ends the app:
-//! core checks the same limits again, and a request past them is a mistake in
-//! the app that only core may see.
+//! - [`Error::DataError`](crate::Error::DataError): a request core cannot
+//!   draw, such as a review with no facts or more extras than its menu holds.
+//!   A mistake in the app; a request past core's own checks ends the app.
+//! - [`Error::ServiceError`](crate::Error::ServiceError): the request did not
+//!   reach core, or its answer could not be read.
+//! - [`Error::Stopped`](crate::Error::Stopped): core asked the app to stop.
 //!
 //! # Example
 //!
 //! ```
-//! use trezor_app_sdk::Error;
-//! use trezor_app_sdk::ui::{self, Details, Field};
+//! use trezor_app_sdk::ui::{self, Field};
 //!
-//! // A sequence of layouts is just a sequence of calls. Cancelling any one of
-//! // them stops the flow, because a cancel is an `Err`.
+//! // refusing either screen ends the flow
 //! fn confirm_send(address: &str, amount: &str, fee: &str) -> trezor_app_sdk::Result<()> {
 //!     ui::review("send", "Send", &[Field::address("Recipient", address)]).confirm()?;
-//!
 //!     ui::summary("summary", "Send")
 //!         .amount("Amount", amount, "TRX")
 //!         .fee("Fee", fee, "TRX")
 //!         .confirm_strong()
 //! }
-//!
-//! // Or handle the cancel yourself, when leaving is not the end of the flow.
-//! fn offer_details(address: &str) -> trezor_app_sdk::Result<bool> {
-//!     match ui::review("send", "Send", &[Field::address("Recipient", address)]).details() {
-//!         Ok(Details::Show) => Ok(true),
-//!         Ok(Details::Skip) => Ok(false),
-//!         Err(Error::Cancelled) => Ok(false),
-//!         Err(e) => Err(e),
-//!     }
-//! }
 //! # trezor_app_sdk::mock::sdk_init();
 //! # assert!(confirm_send("TRX...", "1", "0.1").unwrap_err().is_stopped());
-//! # assert!(offer_details("TRX...").unwrap_err().is_stopped());
 //! ```
 
 // For maintainers of this module; none of this is the app's concern.

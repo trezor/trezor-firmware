@@ -5,76 +5,143 @@ use crate::traits::util::TIMEOUT_MAX;
 
 /// Milliseconds since the device started.
 ///
-/// Wraps around after about 49.7 days, so compare ticks by their difference,
-/// e.g. `systick_ms().wrapping_sub(start) >= timeout_ms`, and build deadlines
-/// with `systick_ms().wrapping_add(ms)`.
+/// Wraps around after about 49.7 days, so compare ticks by their difference.
+///
+/// # Example
+///
+/// ```
+/// # trezor_app_sdk::mock::sdk_init();
+/// use trezor_app_sdk::util::{Timeout, systick_ms};
+///
+/// let start = systick_ms();
+/// Timeout::ms(50).sleep();
+/// assert!(systick_ms().wrapping_sub(start) >= 50);
+/// ```
 pub fn systick_ms() -> u32 {
     app_runtime::systick_ms()
 }
 
-/// Represents a timeout duration in milliseconds.
-///
-/// Use [`Timeout::max`] for the longest supported timeout, or construct
-/// via [`Timeout::ms`], [`Timeout::seconds`], or [`Timeout::minutes`].
+/// A duration of up to [`Timeout::max`], in milliseconds.
 #[derive(uDebug, Copy, Clone, PartialEq, Eq)]
 pub struct Timeout(pub(crate) u32);
 
 impl Timeout {
-    /// Creates a timeout of `ms` milliseconds.
+    /// A timeout of `ms` milliseconds.
     ///
     /// # Panics
     ///
-    /// Panics if `ms` exceeds [`TIMEOUT_MAX`].
+    /// If `ms` exceeds [`Timeout::max`].
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use trezor_app_sdk::util::Timeout;
+    ///
+    /// assert_eq!(Timeout::ms(1500).as_ms(), 1500);
+    /// ```
     pub fn ms(ms: u32) -> Self {
         assert!(ms <= TIMEOUT_MAX, "Timeout too long");
         Self(ms)
     }
 
-    /// Creates a timeout of `seconds` seconds.
+    /// A timeout of `seconds` seconds.
     ///
     /// # Panics
     ///
-    /// Panics if the resulting timeout exceeds [`TIMEOUT_MAX`] ms.
+    /// If it exceeds [`Timeout::max`].
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use trezor_app_sdk::util::Timeout;
+    ///
+    /// assert!(Timeout::seconds(2) == Timeout::ms(2000));
+    /// ```
     pub fn seconds(seconds: u32) -> Self {
         // saturate, so an overflow fails the TIMEOUT_MAX check instead of wrapping
         Self::ms(seconds.saturating_mul(1000))
     }
 
-    /// Creates a timeout of `minutes` minutes.
+    /// A timeout of `minutes` minutes.
     ///
     /// # Panics
     ///
-    /// Panics if the resulting timeout exceeds [`TIMEOUT_MAX`] ms.
+    /// If it exceeds [`Timeout::max`].
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use trezor_app_sdk::util::Timeout;
+    ///
+    /// assert!(Timeout::minutes(1) == Timeout::seconds(60));
+    /// ```
     pub fn minutes(minutes: u32) -> Self {
         Self::seconds(minutes.saturating_mul(60))
     }
 
-    /// Returns the maximum supported timeout value.
+    /// The longest timeout, about 24.8 days.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use trezor_app_sdk::util::Timeout;
+    ///
+    /// assert_eq!(Timeout::max().as_ms() / (24 * 60 * 60 * 1000), 24);
+    /// ```
     pub fn max() -> Self {
         Self::ms(TIMEOUT_MAX)
     }
 
-    /// Returns the timeout in milliseconds.
+    /// The timeout in milliseconds.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use trezor_app_sdk::util::Timeout;
+    ///
+    /// assert_eq!(Timeout::seconds(3).as_ms(), 3000);
+    /// ```
     pub fn as_ms(&self) -> u32 {
         self.0
     }
 
     /// Blocks until this timeout elapses.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # trezor_app_sdk::mock::sdk_init();
+    /// use trezor_app_sdk::util::Timeout;
+    ///
+    /// Timeout::ms(100).sleep();
+    /// ```
     pub fn sleep(&self) {
         app_runtime::sleep(self.0);
     }
 }
 
-/// A fixed-capacity writer over a mutable byte slice, implementing [`ufmt::uWrite`].
+/// Formats into a byte buffer without allocating, through [`ufmt::uWrite`]; a
+/// write that does not fit fails.
 ///
-/// Useful for formatting into stack-allocated buffers without heap allocation.
+/// # Example
+///
+/// ```
+/// use trezor_app_sdk::Error;
+/// use trezor_app_sdk::util::SliceWriter;
+///
+/// let mut buf = [0; 16];
+/// let mut writer = SliceWriter::new(&mut buf);
+/// ufmt::uwrite!(writer, "fee: {}", 42u32).map_err(|()| Error::ValueError("too long"))?;
+/// assert_eq!(writer.as_ref(), "fee: 42");
+/// # Ok::<(), Error>(())
+/// ```
 pub struct SliceWriter<'a> {
     slice: &'a mut [u8],
     pos: usize,
 }
 
 impl<'a> SliceWriter<'a> {
-    /// Creates a new `SliceWriter` backed by `slice`.
+    /// A writer that fills `slice` from its start.
     pub fn new(slice: &'a mut [u8]) -> Self {
         Self { slice, pos: 0 }
     }

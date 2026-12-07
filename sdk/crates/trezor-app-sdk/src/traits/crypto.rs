@@ -5,8 +5,8 @@ use stabby::str::Str;
 
 use super::util::{FastResult, ServiceResult};
 
-/// Length of [`CryptoV1::get_public_node`]'s result: a serialized xpub
-/// without its 4-byte version.
+/// Length of a serialized xpub without its 4-byte version, see
+/// [`PublicNode::serialize`](crate::crypto::PublicNode::serialize).
 pub const XPUB_RAW_LEN: usize = 74;
 
 /// Errors of the cryptographic functions.
@@ -31,10 +31,12 @@ pub trait Hasher {
     extern "C" fn finalize(&mut self) -> BoxedSlice<u8>;
 }
 
-/// An owned `dyn Hasher`.
+/// A running hash or HMAC from [`get_hasher`](crate::crypto::get_hasher) or
+/// [`get_hmac`](crate::crypto::get_hmac), fed and finalized through
+/// [`HasherExt`](crate::crypto::HasherExt).
 pub type BoxedHasher = stabby::dynptr!(Box<dyn Hasher>);
 
-/// Hash functions for [`CryptoV1::get_hasher`].
+/// Hash functions for [`get_hasher`](crate::crypto::get_hasher).
 #[stabby::stabby]
 #[repr(u8)]
 pub enum HashingAlgorithm {
@@ -52,9 +54,8 @@ pub enum HashingAlgorithm {
     Keccak512,
 }
 
-/// Algorithms accepted by [`CryptoV1::get_hmac`]. A separate (smaller) enum
-/// from [`HashingAlgorithm`] since HMAC is only defined here over the SHA-2
-/// family, not SHA-3/Keccak.
+/// Hash functions for [`get_hmac`](crate::crypto::get_hmac): the SHA-2
+/// family only.
 #[stabby::stabby]
 #[repr(u8)]
 pub enum HmacAlgorithm {
@@ -64,7 +65,7 @@ pub enum HmacAlgorithm {
     Sha512,
 }
 
-/// ECDSA curves. Their values match [`Curve`]'s.
+/// The ECDSA curves of [`Curve`], for signing and verifying.
 #[stabby::stabby]
 #[repr(u8)]
 pub enum EcdsaCurve {
@@ -88,9 +89,8 @@ pub enum Curve {
     Curve25519 = 3,
 }
 
-/// Extra constraint on a secp256k1 signature, matching trezor-crypto's
-/// `is_canonical` callbacks. Core keeps re-signing until the signature
-/// satisfies it.
+/// A constraint on a secp256k1 signature; Core signs again until it holds.
+// trezor-crypto's `is_canonical` callbacks
 #[stabby::stabby]
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq)]

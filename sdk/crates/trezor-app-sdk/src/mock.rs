@@ -1,9 +1,9 @@
-//! Mock implementations for unit testing only.
+//! Core's services on the host, for unit tests (`test` feature). Never enable
+//! it in an app build.
 //!
-//! This module provides a host implementation of the Trezor API, intended
-//! exclusively for use in unit tests. It must **not** be used in production
-//! builds. Its panics are deliberate: a test that misuses or exceeds the mocks
-//! should fail loudly.
+//! Call [`sdk_init`] at the start of each test that uses the SDK. Its panics
+//! are deliberate: a test that misuses or exceeds the mocks should fail
+//! loudly. The mock behaves as follows:
 //!
 //! - Crypto works like Core's, on the keys of the device tests' seed ("all all
 //!   all all all all all all all all all all"), through third-party crates.
@@ -452,10 +452,21 @@ extern "C" fn dummy_api_getter(version: u32) -> ApiVariant {
     }
 }
 
-/// Initializes the app-side SDK with a dummy stable-ABI implementation, so
-/// `app_runtime`-backed code (logging, `Timeout`, etc.) doesn't panic with
-/// "API not initialized" in unit tests. Idempotent: call it as many times as
-/// you like, from as many tests as you like — only the first call matters.
+/// Installs the mock as Core's services. Without it, an SDK call panics with
+/// "API not initialized"; calling it again changes nothing.
+///
+/// # Example
+///
+/// ```
+/// use trezor_app_sdk::crypto::{self, HasherExt, HashingAlgorithm};
+///
+/// // at the start of each test
+/// trezor_app_sdk::mock::sdk_init();
+///
+/// let mut hasher = crypto::get_hasher(HashingAlgorithm::Sha256);
+/// hasher.update(b"data");
+/// assert_eq!(hasher.finalize().as_ref().len(), 32);
+/// ```
 pub fn sdk_init() {
     crate::app_runtime::init(dummy_api_getter);
 }
@@ -471,6 +482,7 @@ pub fn sdk_init() {
 // Sha functions
 
 /// **Functional** — delegates to `mock_hmac_sha256::Hash` (software SHA-256).
+#[doc(hidden)]
 pub struct Sha256 {
     ctx: Sha256_impl,
 }
@@ -503,6 +515,7 @@ impl Hasher for Sha256 {
 }
 
 /// **Functional** — delegates to `mock_hmac_sha512::Hash` (software SHA-512).
+#[doc(hidden)]
 pub struct Sha512 {
     ctx: Sha512_impl,
 }
@@ -536,6 +549,7 @@ impl Hasher for Sha512 {
 // Sha3 functions
 
 /// **Functional** — delegates to `mock_sha3::Keccak256` (software Keccak-256).
+#[doc(hidden)]
 pub struct Keccak256 {
     ctx: Keccak256_impl,
 }
@@ -570,6 +584,7 @@ impl Hasher for Keccak256 {
 }
 
 /// **Functional** — delegates to `mock_sha3::Sha3_256` (software SHA3-256).
+#[doc(hidden)]
 pub struct Sha3_256 {
     ctx: Sha3_256_impl,
 }
@@ -604,6 +619,7 @@ impl Hasher for Sha3_256 {
 }
 
 /// **Functional** — delegates to `mock_sha3::Keccak512` (software Keccak-512).
+#[doc(hidden)]
 pub struct Keccak512 {
     ctx: Keccak512_impl,
 }
@@ -638,6 +654,7 @@ impl Hasher for Keccak512 {
 }
 
 /// **Functional** — delegates to `mock_sha3::Sha3_512` (software SHA3-512).
+#[doc(hidden)]
 pub struct Sha3_512 {
     ctx: Sha3_512_impl,
 }
@@ -674,6 +691,7 @@ impl Hasher for Sha3_512 {
 // HMAC functions
 
 /// **Functional** — delegates to `mock_hmac_sha256::HMAC` (software HMAC-SHA-256).
+#[doc(hidden)]
 pub struct HmacSha256 {
     ctx: HMAC256_impl,
 }
@@ -713,6 +731,7 @@ impl Hasher for HmacSha256 {
 /// `finalize` consumes `self` — so this wraps it in an `Option`, taken on
 /// [`Self::digest`] (which the [`Hasher`] impl below then calls at most once,
 /// per the same "finalize just once" contract [`Hasher::finalize`] documents).
+#[doc(hidden)]
 pub struct HmacSha512 {
     ctx: Option<HMAC512_impl>,
 }

@@ -1,18 +1,8 @@
-//! The high-trust API: key material and randomness, which Core hands only to
-//! apps signed into ring 0 or 1.
+//! Private keys and randomness, for apps signed into ring 0 or 1 (`high_trust`
+//! feature).
 //!
-//! Enable the `high_trust` feature only for an app signed into ring 0 or 1:
-//! these functions stop any other app.
-//!
-//! ```no_run
-//! # use trezor_app_sdk::{Result, crypto::Curve, high_trust};
-//! # fn sign(address_n: &[u32]) -> Result<()> {
-//! let node = high_trust::get_private_node(Curve::Secp256k1, address_n)?;
-//! let mut nonce = [0; 32];
-//! high_trust::fill_random_buffer(&mut nonce)?;
-//! # Ok(())
-//! # }
-//! ```
+//! Core stops any other app that calls these functions, and so does the
+//! `mock`: the examples only compile.
 
 use crate::app_runtime::{get_api_or_die, system_exit_fatal};
 use crate::traits::crypto::Curve;
@@ -30,8 +20,20 @@ fn get_high_trust_or_die() -> TrezorApiHighTrustV1Ref<'static> {
     }
 }
 
-/// The node at `address_n` on `curve` with its private key. Only for the
-/// app's own paths.
+/// The node at `address_n` on `curve` with its private key. Core allows only
+/// the curves and paths in the app's manifest.
+///
+/// # Example
+///
+/// ```no_run
+/// use trezor_app_sdk::crypto::Curve;
+/// use trezor_app_sdk::high_trust;
+///
+/// let path = [0x8000_002c, 0x8000_003c, 0x8000_0000, 0, 0];
+/// let node = high_trust::get_private_node(Curve::Secp256k1, &path)?;
+/// let private_key: &[u8; 32] = &node.private_key;
+/// # Ok::<(), trezor_app_sdk::Error>(())
+/// ```
 pub fn get_private_node(curve: Curve, address_n: &[u32]) -> Result<PrivateNode> {
     let mut raw = get_high_trust_or_die()
         .get_private_node(curve, address_n.into())
@@ -43,6 +45,14 @@ pub fn get_private_node(curve: Curve, address_n: &[u32]) -> Result<PrivateNode> 
 }
 
 /// Fills `buffer` with random bytes from Core's RNG.
+///
+/// # Example
+///
+/// ```no_run
+/// let mut nonce = [0; 32];
+/// trezor_app_sdk::high_trust::fill_random_buffer(&mut nonce)?;
+/// # Ok::<(), trezor_app_sdk::Error>(())
+/// ```
 pub fn fill_random_buffer(buffer: &mut [u8]) -> Result<()> {
     get_high_trust_or_die()
         .fill_random_buffer(buffer.into())
@@ -50,8 +60,8 @@ pub fn fill_random_buffer(buffer: &mut [u8]) -> Result<()> {
         .c()
 }
 
-/// A derived node with its private key; the chain code and the key are zeroed
-/// on drop.
+/// A derived node with its private key, see [`get_private_node`]. The chain
+/// code and the key are zeroed on drop.
 pub struct PrivateNode {
     /// Depth in the derivation tree, 0 for the master node.
     pub depth: u8,

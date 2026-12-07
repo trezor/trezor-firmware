@@ -3,9 +3,8 @@ use std::{fs, path::PathBuf};
 
 const PROTOB_DIR: &str = "protob";
 
-/// Builds the protobuf files for the project.
-///
-/// This function collects all `.proto` files in the `protob` directory and compiles them using `prost_build`.
+/// Compiles the `.proto` files in `protob/` with `prost-build` into one
+/// `<proto package>.rs` per package in `OUT_DIR`. Needs `protoc`.
 pub fn build_protobufs() -> Result<()> {
     let files = collect_protobuf_files()?;
 

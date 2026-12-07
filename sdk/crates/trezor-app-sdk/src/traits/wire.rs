@@ -13,8 +13,10 @@ pub struct WireMessage {
     pub data: BoxedSlice<u8>,
 }
 
-/// Failure types an app may report; Core maps them to `FailureType` by
-/// position, keep the order in sync with `_APP_FAILURE_CODES`.
+/// The failure types an app reports to the host, see
+/// [`wire_error`](crate::wire_error).
+// Core maps them to `FailureType` by position: keep the order in sync with
+// `_APP_FAILURE_CODES`
 #[stabby::stabby]
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq)]
