@@ -1,4 +1,6 @@
 #[cfg(feature = "use_std")]
+pub mod blocking;
+#[cfg(feature = "use_std")]
 pub mod buffered;
 pub mod device;
 pub mod host;
