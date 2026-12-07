@@ -4,12 +4,20 @@ use crate::{
 };
 use byteorder::{BigEndian, ByteOrder};
 use protobuf::Enum;
-use std::cmp;
+use std::{cmp, time::Duration};
 
 /// A link represents a serial connection to send and receive byte chunks from and to a device.
 pub trait Link {
     fn write_chunk(&mut self, chunk: Vec<u8>) -> Result<(), Error>;
     fn read_chunk(&mut self) -> Result<Vec<u8>, Error>;
+
+    /// Read a chunk, waiting at most `timeout`. Returns `Ok(None)` if the timeout expired.
+    ///
+    /// The default implementation blocks until a chunk is received.
+    fn read_chunk_timeout(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, Error> {
+        let _ = timeout;
+        self.read_chunk().map(Some)
+    }
 }
 
 /// A protocol is used to encode messages in chunks that can be sent to the device and to parse
