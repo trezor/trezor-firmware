@@ -11,6 +11,10 @@ exclude = ["supply-chain/", ".changelog.d/", "towncrier.toml", ".towncrier.templ
 [package.metadata.trezor]
 sdk-version = "0.1.0"
 
+# all features, incl. `debug` (`Error::Context`) and `test` (mock API)
+[package.metadata.docs.rs]
+all-features = true
+
 [lib]
 crate-type = ["rlib"]
 

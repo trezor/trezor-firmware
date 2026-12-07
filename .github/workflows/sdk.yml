@@ -57,20 +57,42 @@ jobs:
     name: Docs build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read        # for actions/checkout
+      id-token: write       # for fetching the OIDC token for AWS (docs upload)
+    env:
+      # one doc tree with all crates
+      CARGO_TARGET_DIR: ${{ github.workspace }}/sdk/target
+      # feature badges as on docs.rs, and a page listing the crates
+      RUSTDOCFLAGS: --cfg docsrs -Z unstable-options --enable-index-page
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
           submodules: recursive
           persist-credentials: false
       - uses: $/.github/actions/environment
-      # the API apps build against, plus `debug` for `Error::Context` and `high_trust`
-      - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo doc --no-deps --features debug,high_trust"
+      # same features as on docs.rs, see [package.metadata.docs.rs]
+      - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo doc --no-deps --all-features"
+      - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo doc --no-deps"
+      - run: nix-shell --run "cd sdk/crates/trezor-app-tool && cargo doc --no-deps"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         with:
           name: sdk-docs-html
-          path: sdk/crates/trezor-app-sdk/target/doc
+          path: sdk/target/doc
           retention-days: 7
           if-no-files-found: error
+      # browsable next to the UI reports; forks get no AWS credentials
+      - name: Set AWS credentials
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd  # v6.3.0
+        with:
+          role-to-assume: arn:aws:iam::538326561891:role/gh_actions_deploy_dev_firmware_data
+          aws-region: eu-central-1
+      - name: Upload docs
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          aws s3 sync --only-show-errors sdk/target/doc "s3://data.trezor.io/dev/firmware/sdk_docs/$GITHUB_RUN_ID/"
+          echo "SDK docs: https://data.trezor.io/dev/firmware/sdk_docs/$GITHUB_RUN_ID/index.html" >> "$GITHUB_STEP_SUMMARY"
 
   test:
     name: Unit tests
