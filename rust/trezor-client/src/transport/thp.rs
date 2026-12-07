@@ -18,8 +18,9 @@ use trezor_thp::{
         blocking::{self, BlockingChannel},
         Phase,
     },
-    credential::RandomKeyStore,
+    credential,
     error::TransportError,
+    pairing::CredentialList,
     ChannelIO,
 };
 
@@ -80,6 +81,7 @@ impl From<blocking::Error<Error>> for Error {
 pub struct ThpTransport {
     channel: BlockingChannel<ThpLink, RustCrypto>,
     device_properties: ThpDeviceProperties,
+    host_static_privkey: [u8; 32],
     handshake_pairing_state: PairingState,
     paired: bool,
     pairing_requested: bool,
@@ -122,14 +124,20 @@ impl ThpTransport {
             ..Default::default()
         };
 
+        // When no credential matches, a new key is used. Remember it, so that we can request
+        // a credential for it.
+        let mut credentials = CredentialList::<_, RustCrypto>::new(&config.credentials);
         let opening = blocking::allocate::<RustCrypto, _, _>(
             ThpLink(link),
-            RandomKeyStore::<RustCrypto>::new(),
+            &mut credentials,
             blocking_config,
         )?;
         let device_properties = ThpDeviceProperties::parse_from_bytes(opening.device_properties())?;
         debug!("THP device properties: {:?}", device_properties);
         let channel = opening.handshake().map_err(blocking::Error::from)?;
+        let host_static_privkey = *credentials
+            .local_static_privkey()
+            .ok_or(ThpChannelError::Protocol("no host static key"))?;
 
         let handshake_pairing_state = match channel.channel().phase() {
             Phase::PairingCredential { handshake_pairing_state } => handshake_pairing_state.into(),
@@ -144,6 +152,7 @@ impl ThpTransport {
         Ok(Self {
             channel,
             device_properties,
+            host_static_privkey,
             handshake_pairing_state,
             paired: handshake_pairing_state.is_paired(),
             pairing_requested: false,
@@ -176,6 +185,11 @@ impl ThpTransport {
         &self.device_properties
     }
 
+    /// Whether the device recognized the host as paired during the handshake.
+    pub(crate) fn handshake_pairing_state(&self) -> PairingState {
+        self.handshake_pairing_state
+    }
+
     /// True if the host is paired, either because it provided a valid credential during the
     /// handshake, or because it has completed pairing on this channel.
     pub fn is_paired(&self) -> bool {
@@ -203,6 +217,15 @@ impl ThpTransport {
     /// Mark the end of the pairing and credential phases.
     pub(crate) fn end_pairing(&mut self) {
         self.channel.channel_mut().end_pairing();
+    }
+
+    /// Static public key of the host used in the handshake.
+    pub fn host_static_pubkey(&self) -> [u8; 32] {
+        credential::public_key::<RustCrypto>(&self.host_static_privkey)
+    }
+
+    pub(crate) fn host_static_privkey(&self) -> [u8; 32] {
+        self.host_static_privkey
     }
 
     pub(crate) fn host_name(&self) -> &str {

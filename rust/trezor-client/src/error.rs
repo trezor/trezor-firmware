@@ -120,6 +120,13 @@ pub enum ThpError {
     /// The operation is not possible in the current phase of the THP channel.
     #[error("invalid THP channel state: {0}")]
     InvalidState(&'static str),
+    /// Pairing code entered by the user has invalid format.
+    #[error("pairing code must consist of 6 digits")]
+    InvalidCode,
+    /// Verification of the pairing failed, the connection may be under attack. The channel is
+    /// closed.
+    #[error("THP pairing verification failed: {0}")]
+    PairingVerification(&'static str),
     /// Received an unexpected message type during pairing.
     #[error("received unexpected message type during pairing: {0}")]
     UnexpectedMessageType(u16),
