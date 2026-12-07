@@ -13,7 +13,32 @@ This crate also provides an Ethereum interface, mainly for use in [alloy-rs](htt
 
 See the [Trezor guide](https://trezor.io/learn/a/os-requirements-for-trezor) on how to install and use the Trezor Suite app.
 
-Last tested with firmware v2.4.2.
+## Usage
+
+```rust
+use bitcoin::{bip32::DerivationPath, Network};
+use trezor_client::{client::common::handle_interaction, Config, InputScriptType, Passphrase};
+
+let mut trezor = trezor_client::unique(false, &Config::new("My App"))?;
+if trezor.needs_pairing() {
+    // Trezor Safe 7: the user confirms the pairing and rewrites the code shown on the device.
+    let mut pairing = trezor.pair_code_entry()?;
+    pairing.send_code(&read_code())?;
+}
+// Only the Trezor One asks for the PIN on the host.
+trezor.set_pin_callback(|_| Some(read_pin()));
+// Open the standard wallet, or ask for the passphrase on the device if it is enabled.
+trezor.new_session(Passphrase::Auto)?;
+
+let path: DerivationPath = "m/84h/0h/0h/0/0".parse()?;
+let address = handle_interaction(trezor.get_address(
+    &path,
+    InputScriptType::SPENDWITNESS,
+    Network::Bitcoin,
+    false,
+)?)?;
+println!("{address}");
+```
 
 ## Examples / Tests
 
@@ -24,7 +49,8 @@ Last tested with firmware v2.4.2.
 Trezor Safe 7 and newer models communicate using the encrypted
 [Trezor Host Protocol](https://docs.trezor.io/trezor-firmware/common/thp/) (THP). The protocol
 is detected automatically when connecting. Before a THP device can be used, the host has to be
-paired with it, see the documentation of the `thp` module.
+paired with it, see the documentation of the `thp` module and the
+[pairing example](https://github.com/trezor/trezor-firmware/blob/main/rust/trezor-client/examples/pairing.rs).
 
 ## Features
 
