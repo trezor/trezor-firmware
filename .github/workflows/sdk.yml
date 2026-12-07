@@ -99,3 +99,19 @@ jobs:
       - run: nix-shell --run "cd sdk/crates/trezor-app-tool && cargo audit && cargo vet --locked"
       - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo audit && cargo vet --locked"
       - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo audit && cargo vet --locked"
+
+  # Builds the .crate files `cargo publish` would upload and compiles them
+  # standalone, against crates.io dependencies only.
+  package:
+    name: Package check (crates.io)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: $/.github/actions/environment
+      - run: nix-shell --run "cd sdk/crates/trezor-app-tool && cargo package --locked"
+      - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo package --locked"
+      - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo package --locked"
