@@ -1,7 +1,8 @@
 use crate::{
     error::{Error, Result},
     messages::TrezorMessage,
-    protos, Trezor,
+    protos::{self, features},
+    Trezor,
 };
 use std::fmt;
 
@@ -116,6 +117,48 @@ impl<'a, T, R: TrezorMessage> PassphraseRequest<'a, T, R> {
             req.set_on_device(on_device);
         }
         self.client.call(req, self.result_handler)
+    }
+}
+
+/// The wallet to open in a new session, see [`Trezor::new_session`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Passphrase {
+    /// The standard wallet, i.e. an empty passphrase.
+    Standard,
+    /// The passphrase is entered by the user on the device.
+    OnDevice,
+    /// [`Passphrase::OnDevice`] if passphrase protection is enabled and the device supports
+    /// entering the passphrase, otherwise [`Passphrase::Standard`].
+    Auto,
+    /// The passphrase is provided by the host. The passphrase should be normalized to NFKD
+    /// by the caller.
+    Host(String),
+}
+
+impl Passphrase {
+    /// Resolve [`Passphrase::Auto`] and an empty passphrase, check that the wallet can be opened
+    /// with the passphrase settings in `features`.
+    pub(crate) fn resolve(self, features: &Features) -> Result<Self> {
+        let protection = features.passphrase_protection();
+        let passphrase = match self {
+            Passphrase::Auto => {
+                let entry = features::Capability::Capability_PassphraseEntry;
+                if protection && features.capabilities.iter().any(|c| *c == entry.into()) {
+                    Passphrase::OnDevice
+                } else {
+                    Passphrase::Standard
+                }
+            }
+            Passphrase::Host(passphrase) if passphrase.is_empty() => Passphrase::Standard,
+            passphrase => passphrase,
+        };
+        if passphrase != Passphrase::Standard && !protection {
+            return Err(Error::Passphrase("passphrase protection is disabled"));
+        }
+        if matches!(passphrase, Passphrase::Host(_)) && features.passphrase_always_on_device() {
+            return Err(Error::Passphrase("passphrase must be entered on the device"));
+        }
+        Ok(passphrase)
     }
 }
 

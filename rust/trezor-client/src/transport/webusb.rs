@@ -5,7 +5,7 @@ use crate::{
         protocol::{Link, Protocol, ProtocolV1},
         AvailableDeviceTransport, ProtoMessage, Transport,
     },
-    AvailableDevice,
+    AvailableDevice, ThpConfig,
 };
 use rusb::*;
 use std::{fmt, result::Result, time::Duration};
@@ -130,6 +130,15 @@ impl WebUsbTransport {
 
     /// Connect to a device over the WebUSB transport.
     pub fn connect(device: &AvailableDevice) -> Result<Box<dyn Transport>, Error> {
+        Self::connect_with(device, &ThpConfig::default())
+    }
+
+    /// Connect to a device over the WebUSB transport, using the given configuration if the
+    /// device uses the Trezor Host Protocol.
+    pub fn connect_with(
+        device: &AvailableDevice,
+        thp_config: &ThpConfig,
+    ) -> Result<Box<dyn Transport>, Error> {
         let transport = match &device.transport {
             AvailableDeviceTransport::WebUsb(t) => t,
             _ => panic!("passed wrong AvailableDevice in WebUsbTransport::connect"),
@@ -154,17 +163,16 @@ impl WebUsbTransport {
         let handle = dev.open()?;
         handle.claim_interface(interface)?;
 
-        Ok(Box::new(WebUsbTransport {
-            protocol: ProtocolV1 {
-                link: WebUsbLink {
-                    handle,
-                    endpoint: match device.debug {
-                        false => constants::ENDPOINT,
-                        true => constants::ENDPOINT_DEBUG,
-                    },
-                },
+        let link = WebUsbLink {
+            handle,
+            endpoint: match device.debug {
+                false => constants::ENDPOINT,
+                true => constants::ENDPOINT_DEBUG,
             },
-        }))
+        };
+        super::protocol_transport(link, device.debug, thp_config, |link| WebUsbTransport {
+            protocol: ProtocolV1 { link },
+        })
     }
 }
 

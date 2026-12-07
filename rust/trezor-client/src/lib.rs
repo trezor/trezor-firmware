@@ -21,6 +21,7 @@ mod messages;
 pub mod client;
 pub mod error;
 pub mod protos;
+pub mod thp;
 pub mod transport;
 #[cfg(feature = "bitcoin")]
 pub mod utils;
@@ -31,11 +32,13 @@ mod flows {
 }
 
 pub use client::{
-    ButtonRequest, ButtonRequestType, EntropyRequest, Features, PassphraseRequest,
+    ButtonRequest, ButtonRequestType, EntropyRequest, Features, Passphrase, PassphraseRequest,
     PinMatrixRequest, PinMatrixRequestType, Trezor, TrezorResponse, WordCount,
 };
-pub use error::{Error, Result};
+pub use error::{Error, Result, ThpError};
 pub use messages::TrezorMessage;
+pub use thp::{ThpConfig, ThpPairingState};
+pub use transport::ProtocolVersion;
 
 #[cfg(feature = "bitcoin")]
 pub use flows::sign_tx::SignTxProgress;
@@ -89,8 +92,24 @@ impl fmt::Display for AvailableDevice {
 
 impl AvailableDevice {
     /// Connect to the device.
+    ///
+    /// If the device uses the Trezor Host Protocol, default [`ThpConfig`] is used.
     pub fn connect(self) -> Result<Trezor> {
-        let transport = transport::connect(&self).map_err(Error::TransportConnect)?;
+        self.connect_with(&ThpConfig::default())
+    }
+
+    /// Connect to the device, using the given configuration if the device uses the Trezor Host
+    /// Protocol.
+    ///
+    /// To detect the protocol, a `Cancel` message is sent to the device, unless it is a debug
+    /// link. On a device using protocol v1, this aborts any operation in progress, e.g. one
+    /// started by another application.
+    ///
+    /// For THP devices, this allocates a new channel and performs the handshake. If the device
+    /// is locked, the user may be asked to unlock it, see [`ThpConfig::try_to_unlock`].
+    pub fn connect_with(self, thp_config: &ThpConfig) -> Result<Trezor> {
+        let transport =
+            transport::connect_with(&self, thp_config).map_err(Error::TransportConnect)?;
         Ok(client::trezor_with_transport(self.model, transport))
     }
 }
@@ -158,13 +177,29 @@ mod tests {
 
     use super::*;
 
-    fn init_emulator() -> Trezor {
-        let mut emulator = find_devices(false)
+    fn connect_emulator(thp_config: &ThpConfig) -> Trezor {
+        find_devices(false)
             .into_iter()
             .find(|t| t.model == Model::TrezorEmulator)
             .expect("No emulator found")
+            .connect_with(thp_config)
+            .expect("Failed to connect to emulator")
+    }
+
+    fn connect_debuglink() -> Trezor {
+        find_devices(true)
+            .into_iter()
+            .find(|t| t.model == Model::TrezorEmulator)
+            .expect("No debug emulator found")
             .connect()
-            .expect("Failed to connect to emulator");
+            .expect("Failed to connect to debug emulator")
+    }
+
+    fn init_emulator() -> Trezor {
+        let mut emulator = connect_emulator(&ThpConfig::default());
+        if emulator.thp_needs_pairing() {
+            with_auto_approve(|| emulator.thp_pair_skip()).expect("Failed to pair");
+        }
         emulator.init_device(None).expect("Failed to intialize device");
         emulator
     }
@@ -174,12 +209,7 @@ mod tests {
     where
         F: FnOnce() -> T,
     {
-        let mut debuglink = find_devices(true)
-            .into_iter()
-            .find(|t| t.model == Model::TrezorEmulator)
-            .expect("No debug emulator found")
-            .connect()
-            .expect("Failed to connect to debug emulator");
+        let mut debuglink = connect_debuglink();
 
         let stop = Arc::new(AtomicBool::new(false));
         let stop_clone = stop.clone();
@@ -222,7 +252,124 @@ mod tests {
         assert!(features.initialized());
         assert!(!features.pin_protection());
         assert!(!features.passphrase_protection());
-        assert!(["T", "Safe 3", "Safe 5"].contains(&features.model()));
+        assert!(["T", "Safe 3", "Safe 5", "Safe 7"].contains(&features.model()));
+    }
+
+    fn get_test_address(emulator: &mut Trezor) -> bitcoin::Address {
+        let path = DerivationPath::from_str("m/44'/1'/0'/0/0").unwrap();
+        emulator
+            .get_address(&path, InputScriptType::SPENDADDRESS, bitcoin::Network::Testnet, false)
+            .unwrap()
+            .ok()
+            .unwrap()
+    }
+
+    fn set_passphrase_protection(emulator: &mut Trezor, enabled: bool) {
+        with_auto_approve(|| {
+            let mut response = emulator.apply_settings(None, Some(enabled), None, None)?;
+            loop {
+                response = match response {
+                    TrezorResponse::ButtonRequest(req) => req.ack()?,
+                    response => return response.ok(),
+                };
+            }
+        })
+        .expect("Failed to change passphrase protection");
+    }
+
+    /// Opening a passphrase wallet works the same regardless of the protocol.
+    #[test]
+    #[serial]
+    fn test_new_session() {
+        let mut emulator = init_emulator();
+        let standard = get_test_address(&mut emulator);
+
+        // Passphrase protection is disabled.
+        assert!(matches!(
+            emulator.new_session(Passphrase::Host("TREZOR".to_owned())),
+            Err(Error::Passphrase(_))
+        ));
+        emulator.new_session(Passphrase::Auto).unwrap();
+        assert_eq!(get_test_address(&mut emulator), standard);
+
+        set_passphrase_protection(&mut emulator, true);
+        // Disable passphrase protection even if the test fails.
+        struct Restore;
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                set_passphrase_protection(&mut init_emulator(), false);
+            }
+        }
+        let _restore = Restore;
+
+        with_auto_approve(|| emulator.new_session(Passphrase::Host("TREZOR".to_owned()))).unwrap();
+        let hidden = get_test_address(&mut emulator);
+        assert_ne!(hidden, standard);
+
+        emulator.new_session(Passphrase::Standard).unwrap();
+        assert_eq!(get_test_address(&mut emulator), standard);
+    }
+
+    #[test]
+    #[serial]
+    fn test_thp_sessions() {
+        let mut emulator = init_emulator();
+        if emulator.protocol_version() != ProtocolVersion::Thp {
+            return;
+        }
+        let path = DerivationPath::from_str("m/44'/1'/0'/0/0").unwrap();
+        let standard = emulator
+            .get_address(&path, InputScriptType::SPENDADDRESS, bitcoin::Network::Testnet, false)
+            .unwrap()
+            .ok()
+            .unwrap();
+        let standard_session = emulator.thp_session_id().unwrap();
+
+        // Seedless session cannot derive addresses.
+        emulator.thp_set_session_id(0).unwrap();
+        assert!(matches!(
+            emulator.get_address(
+                &path,
+                InputScriptType::SPENDADDRESS,
+                bitcoin::Network::Testnet,
+                false
+            ),
+            Ok(TrezorResponse::Failure(_))
+        ));
+
+        // Passphrase wallet has different addresses.
+        with_auto_approve(|| emulator.thp_create_session(Some("TREZOR".to_owned()), false))
+            .expect("Failed to create session");
+        assert_ne!(emulator.thp_session_id().unwrap(), standard_session);
+        let hidden = emulator
+            .get_address(&path, InputScriptType::SPENDADDRESS, bitcoin::Network::Testnet, false)
+            .unwrap()
+            .ok()
+            .unwrap();
+        assert_ne!(standard, hidden);
+
+        // Failed session creation keeps the current session.
+        let hidden_session = emulator.thp_session_id().unwrap();
+        assert!(matches!(
+            emulator.thp_create_session(Some("TREZOR".to_owned()), true),
+            Err(Error::FailureResponse(_))
+        ));
+        assert_eq!(emulator.thp_session_id().unwrap(), hidden_session);
+        let address = emulator
+            .get_address(&path, InputScriptType::SPENDADDRESS, bitcoin::Network::Testnet, false)
+            .unwrap()
+            .ok()
+            .unwrap();
+        assert_eq!(hidden, address);
+
+        // Switching back to the first session.
+        emulator.thp_set_session_id(standard_session).unwrap();
+        let address = emulator
+            .get_address(&path, InputScriptType::SPENDADDRESS, bitcoin::Network::Testnet, false)
+            .unwrap()
+            .ok()
+            .unwrap();
+        assert_eq!(standard, address);
     }
 
     #[test]

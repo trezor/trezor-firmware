@@ -14,6 +14,8 @@ mod solana;
 pub mod common;
 pub use common::*;
 
+mod thp;
+
 use crate::{
     error::{Error, Result},
     messages::TrezorMessage,
@@ -53,6 +55,7 @@ impl Trezor {
     /// This method is only exported for users that want to expand the features of this library
     /// f.e. for supporting additional coins etc.
     pub fn call_raw<S: TrezorMessage>(&mut self, message: S) -> Result<ProtoMessage> {
+        self.thp_ensure_ready()?;
         let proto_msg = ProtoMessage(S::MESSAGE_TYPE, message.write_to_bytes()?);
         self.transport.write_message(proto_msg).map_err(Error::TransportSendMessage)?;
         self.transport.read_message().map_err(Error::TransportReceiveMessage)
@@ -62,6 +65,7 @@ impl Trezor {
     /// Useful for fire-and-forget debug messages such as `DebugLinkDecision`, which the
     /// firmware may not reply to.
     pub fn send_message<S: TrezorMessage>(&mut self, message: S) -> Result<()> {
+        self.thp_ensure_ready()?;
         let proto_msg = ProtoMessage(S::MESSAGE_TYPE, message.write_to_bytes()?);
         self.transport.write_message(proto_msg).map_err(Error::TransportSendMessage)
     }
@@ -127,12 +131,23 @@ impl Trezor {
         }
     }
 
+    /// Initialize the connection and cache device features.
+    ///
+    /// For devices using the Trezor Host Protocol, `session_id` is ignored. Features are read
+    /// using the seedless session and, if the device is initialized, a new session for the
+    /// standard wallet is created. Use [`Trezor::new_session`] to open a passphrase wallet.
+    /// The host must be paired with the device first, see [`crate::thp`].
     pub fn init_device(&mut self, session_id: Option<Vec<u8>>) -> Result<()> {
+        if self.transport.as_thp().is_some() {
+            return self.thp_init_device();
+        }
         let features = self.initialize(session_id)?.ok()?;
         self.features = Some(features);
         Ok(())
     }
 
+    /// Send the `Initialize` message. Not supported by devices using the Trezor Host
+    /// Protocol, use [`Trezor::init_device`] instead.
     pub fn initialize(
         &mut self,
         session_id: Option<Vec<u8>>,
@@ -142,6 +157,61 @@ impl Trezor {
             req.set_session_id(session_id);
         }
         self.call(req, Box::new(|_, m| Ok(m)))
+    }
+
+    /// Open the wallet for `passphrase` in a new session, regardless of the protocol used by the
+    /// device. Subsequent calls use the new session.
+    ///
+    /// Limitations:
+    /// - A locked Trezor One asks for the PIN on the host, which is not supported and results in
+    ///   [`Error::UnexpectedInteractionRequest`].
+    /// - If the wallet cannot be opened, a device using protocol v1 does not use the previous
+    ///   session anymore, the new session asks for the passphrase again when needed. With the
+    ///   Trezor Host Protocol, the previous session remains in use.
+    pub fn new_session(&mut self, passphrase: Passphrase) -> Result<()> {
+        if self.transport.as_thp().is_some() {
+            return match passphrase.resolve(self.thp_read_features()?)? {
+                Passphrase::Host(passphrase) => self.thp_create_session(Some(passphrase), false),
+                passphrase => self.thp_create_session(None, passphrase == Passphrase::OnDevice),
+            };
+        }
+        let features = self.initialize(None)?.ok()?;
+        let passphrase = passphrase.resolve(&features);
+        let always_on_device = features.passphrase_always_on_device();
+        self.features = Some(features);
+        let passphrase = passphrase?;
+
+        // Any request that needs the seed.
+        let mut req = protos::CipherKeyValue::new();
+        req.set_key("trezor-client new_session".to_owned());
+        req.set_value(vec![0; 16]);
+        req.set_encrypt(true);
+        let mut requested = false;
+        let mut response = self.call(req, Box::new(|_, _: protos::CipheredKeyValue| Ok(())))?;
+        loop {
+            response = match response {
+                TrezorResponse::ButtonRequest(req) => req.ack()?,
+                TrezorResponse::PassphraseRequest(req) => {
+                    requested = true;
+                    match passphrase {
+                        Passphrase::Host(ref passphrase) => {
+                            req.ack_passphrase(passphrase.clone())?
+                        }
+                        Passphrase::OnDevice => req.ack(true)?,
+                        _ => req.ack_passphrase(String::new())?,
+                    }
+                }
+                response => {
+                    response.ok()?;
+                    break;
+                }
+            }
+        }
+        // Make sure the device did not open the standard wallet instead.
+        if !requested && passphrase != Passphrase::Standard && !always_on_device {
+            return Err(Error::Passphrase("device did not ask for the passphrase"));
+        }
+        Ok(())
     }
 
     pub fn ping(&mut self, message: &str) -> Result<TrezorResponse<'_, (), protos::Success>> {

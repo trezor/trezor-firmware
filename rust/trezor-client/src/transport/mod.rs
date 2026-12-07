@@ -1,11 +1,23 @@
 use super::{AvailableDevice, Model};
-use crate::protos::MessageType;
+use crate::{protos::MessageType, thp::ThpConfig};
 use std::fmt;
 
 pub mod error;
 pub mod protocol;
+pub mod thp;
 pub mod udp;
 pub mod webusb;
+
+pub use thp::ThpTransport;
+
+/// Protocol used to communicate with a device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProtocolVersion {
+    /// The original unencrypted protocol ("codec v1").
+    V1,
+    /// [Trezor Host Protocol](crate::thp), used by Trezor Safe 7 and newer models.
+    Thp,
+}
 
 /// An available transport for a Trezor device, containing any of the different supported
 /// transports.
@@ -56,15 +68,68 @@ pub trait Transport: Sync + Send {
 
     fn write_message(&mut self, message: ProtoMessage) -> Result<(), error::Error>;
     fn read_message(&mut self) -> Result<ProtoMessage, error::Error>;
+
+    /// Returns the THP transport if the device communicates using the Trezor Host Protocol.
+    fn as_thp(&self) -> Option<&ThpTransport> {
+        None
+    }
+
+    /// Returns the THP transport if the device communicates using the Trezor Host Protocol.
+    fn as_thp_mut(&mut self) -> Option<&mut ThpTransport> {
+        None
+    }
+
+    /// Protocol used by this transport.
+    fn protocol_version(&self) -> ProtocolVersion {
+        match self.as_thp() {
+            Some(_) => ProtocolVersion::Thp,
+            None => ProtocolVersion::V1,
+        }
+    }
 }
 
 /// A delegation method to connect an available device transport.  It delegates to the different
 /// transport types.
+///
+/// To detect the protocol, a `Cancel` message is sent to the device, unless it is a debug link.
+/// On a device using protocol v1, this aborts any operation in progress.
 pub fn connect(available_device: &AvailableDevice) -> Result<Box<dyn Transport>, error::Error> {
+    connect_with(available_device, &ThpConfig::default())
+}
+
+/// Like [`connect`], using the given configuration if the device uses the Trezor Host Protocol.
+pub fn connect_with(
+    available_device: &AvailableDevice,
+    thp_config: &ThpConfig,
+) -> Result<Box<dyn Transport>, error::Error> {
     match available_device.transport {
-        AvailableDeviceTransport::WebUsb(_) => webusb::WebUsbTransport::connect(available_device),
-        AvailableDeviceTransport::Udp(_) => udp::UdpTransport::connect(available_device),
+        AvailableDeviceTransport::WebUsb(_) => {
+            webusb::WebUsbTransport::connect_with(available_device, thp_config)
+        }
+        AvailableDeviceTransport::Udp(_) => {
+            udp::UdpTransport::connect_with(available_device, thp_config)
+        }
     }
+}
+
+/// Create a transport for the protocol the device uses.
+///
+/// Debug links always use protocol v1. Otherwise, the protocol is detected by probing the
+/// device, which aborts any operation in progress on a device using protocol v1.
+fn protocol_transport<L, T>(
+    mut link: L,
+    debug: bool,
+    thp_config: &ThpConfig,
+    v1_transport: impl FnOnce(L) -> T,
+) -> Result<Box<dyn Transport>, error::Error>
+where
+    L: protocol::Link + Send + Sync + 'static,
+    T: Transport + 'static,
+{
+    if debug || !protocol::probe_thp(&mut link)? {
+        return Ok(Box::new(v1_transport(link)));
+    }
+    Ok(Box::new(ThpTransport::connect(Box::new(link), thp_config)?))
 }
 
 // A collection of transport-global constants.

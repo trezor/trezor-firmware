@@ -3,7 +3,7 @@ use super::{
     protocol::{Link, Protocol, ProtocolV1},
     AvailableDeviceTransport, ProtoMessage, Transport,
 };
-use crate::{AvailableDevice, Model};
+use crate::{AvailableDevice, Model, ThpConfig};
 use std::{fmt, io::ErrorKind, net::UdpSocket, result::Result, time::Duration};
 
 // A collection of constants related to the Emulator Ports.
@@ -134,6 +134,15 @@ impl UdpTransport {
 
     /// Connect to a device over the UDP transport.
     pub fn connect(device: &AvailableDevice) -> Result<Box<dyn Transport>, Error> {
+        Self::connect_with(device, &ThpConfig::default())
+    }
+
+    /// Connect to a device over the UDP transport, using the given configuration if the device
+    /// uses the Trezor Host Protocol.
+    pub fn connect_with(
+        device: &AvailableDevice,
+        thp_config: &ThpConfig,
+    ) -> Result<Box<dyn Transport>, Error> {
         let transport = match device.transport {
             AvailableDeviceTransport::Udp(ref t) => t,
             _ => panic!("passed wrong AvailableDevice in UdpTransport::connect"),
@@ -143,7 +152,9 @@ impl UdpTransport {
         path.push(':');
         path.push_str(&transport.port);
         let link = UdpLink::open(&path)?;
-        Ok(Box::new(UdpTransport { protocol: ProtocolV1 { link } }))
+        super::protocol_transport(link, device.debug, thp_config, |link| UdpTransport {
+            protocol: ProtocolV1 { link },
+        })
     }
 }
 

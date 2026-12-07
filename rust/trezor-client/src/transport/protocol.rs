@@ -1,10 +1,14 @@
 use crate::{
-    protos::MessageType,
+    protos::{failure::FailureType, Failure, MessageType},
     transport::{error::Error, ProtoMessage},
 };
 use byteorder::{BigEndian, ByteOrder};
-use protobuf::Enum;
-use std::{cmp, time::Duration};
+use protobuf::{Enum, Message};
+use std::{
+    cmp,
+    time::{Duration, Instant},
+};
+use tracing::{debug, warn};
 
 /// A link represents a serial connection to send and receive byte chunks from and to a device.
 pub trait Link {
@@ -13,10 +17,86 @@ pub trait Link {
 
     /// Read a chunk, waiting at most `timeout`. Returns `Ok(None)` if the timeout expired.
     ///
-    /// The default implementation blocks until a chunk is received.
+    /// The default implementation blocks until a chunk is received. Links used with the
+    /// Trezor Host Protocol should implement it properly, otherwise lost packets are never
+    /// retransmitted.
     fn read_chunk_timeout(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, Error> {
         let _ = timeout;
         self.read_chunk().map(Some)
+    }
+}
+
+/// How long to wait for the device to respond to the protocol probe.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Packets are stale if they arrive within this time from each other before the probe.
+const STALE_PACKET_TIMEOUT: Duration = Duration::from_millis(100);
+
+/// Maximum number of stale packets to discard, in case the device keeps sending.
+const MAX_STALE_PACKETS: usize = 500;
+
+/// Discard packets the device sent before we connected, e.g. the response to a request of a
+/// previous connection, so that they are not mistaken for the response to the probe.
+fn discard_stale_packets<L: Link + ?Sized>(link: &mut L) -> Result<(), Error> {
+    for _ in 0..MAX_STALE_PACKETS {
+        match link.read_chunk_timeout(STALE_PACKET_TIMEOUT)? {
+            Some(chunk) => debug!("Discarding stale packet {}.", hex::encode(chunk)),
+            None => return Ok(()),
+        }
+    }
+    warn!("The device keeps sending packets, probing anyway.");
+    Ok(())
+}
+
+/// Detect whether the device communicates using the Trezor Host Protocol.
+///
+/// Sends a codec v1 `Cancel` message. Devices using THP reply with
+/// `Failure(InvalidProtocol)`, any other response means codec v1. If there is no response
+/// within the timeout, returns [`Error::DeviceReadTimeout`].
+pub(crate) fn probe_thp<L: Link + ?Sized>(link: &mut L) -> Result<bool, Error> {
+    discard_stale_packets(link)?;
+    let mut chunk = vec![0; REPLEN];
+    chunk[..3].copy_from_slice(b"?##");
+    BigEndian::write_u16(&mut chunk[3..5], MessageType::MessageType_Cancel as u16);
+    // Zero payload length is already in place.
+    link.write_chunk(chunk)?;
+
+    let deadline = Instant::now() + PROBE_TIMEOUT;
+    let read = |link: &mut L| -> Result<Option<Vec<u8>>, Error> {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Ok(None);
+        }
+        link.read_chunk_timeout(remaining)
+    };
+    loop {
+        let Some(chunk) = read(link)? else {
+            warn!("No response to protocol probe.");
+            return Err(Error::DeviceReadTimeout);
+        };
+        if chunk.len() < 9 || &chunk[..3] != b"?##" {
+            // E.g. stale THP packets retransmitted by the device.
+            debug!("Ignoring unexpected packet during protocol probe.");
+            continue;
+        }
+        let message_type = BigEndian::read_u16(&chunk[3..5]);
+        let length = BigEndian::read_u32(&chunk[5..9]) as usize;
+        let mut data: Vec<u8> = chunk[9..].into();
+        // Consume all continuation packets so that they are not mistaken for the response to
+        // the next request.
+        while data.len() < length {
+            match read(link)? {
+                Some(chunk) if chunk.first() == Some(&b'?') => data.extend(&chunk[1..]),
+                _ => break,
+            }
+        }
+        data.truncate(length);
+
+        let is_thp = message_type == MessageType::MessageType_Failure as u16 &&
+            Failure::parse_from_bytes(&data)
+                .is_ok_and(|f| f.code() == FailureType::Failure_InvalidProtocol);
+        debug!("Protocol probe: device uses {}.", if is_thp { "THP" } else { "protocol v1" });
+        return Ok(is_thp);
     }
 }
 
@@ -212,5 +292,62 @@ impl<L: Link> Protocol for ProtocolV1<L> {
         }
 
         Ok(ProtoMessage(message_type, data[0..data_length].into()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::VecDeque;
+
+    /// Link that returns `stale` packets right away and `responses` after the first write.
+    struct MockLink {
+        incoming: VecDeque<Vec<u8>>,
+        responses: Vec<Vec<u8>>,
+    }
+
+    impl Link for MockLink {
+        fn write_chunk(&mut self, _chunk: Vec<u8>) -> Result<(), Error> {
+            self.incoming.extend(self.responses.drain(..));
+            Ok(())
+        }
+
+        fn read_chunk(&mut self) -> Result<Vec<u8>, Error> {
+            unreachable!()
+        }
+
+        fn read_chunk_timeout(&mut self, _timeout: Duration) -> Result<Option<Vec<u8>>, Error> {
+            Ok(self.incoming.pop_front())
+        }
+    }
+
+    /// Codec v1 packet with a `Failure` message.
+    fn failure(code: FailureType) -> Vec<u8> {
+        let mut failure = Failure::new();
+        failure.set_code(code);
+        let data = failure.write_to_bytes().unwrap();
+        let mut chunk = vec![0; REPLEN];
+        chunk[..3].copy_from_slice(b"?##");
+        BigEndian::write_u16(&mut chunk[3..5], MessageType::MessageType_Failure as u16);
+        BigEndian::write_u32(&mut chunk[5..9], data.len() as u32);
+        chunk[9..9 + data.len()].copy_from_slice(&data);
+        chunk
+    }
+
+    fn probe(stale: Vec<Vec<u8>>, responses: Vec<Vec<u8>>) -> Result<bool, Error> {
+        probe_thp(&mut MockLink { incoming: stale.into(), responses })
+    }
+
+    #[test]
+    fn test_probe() {
+        let thp = failure(FailureType::Failure_InvalidProtocol);
+        let v1 = failure(FailureType::Failure_ActionCancelled);
+        assert!(probe(vec![], vec![thp.clone()]).unwrap());
+        assert!(!probe(vec![], vec![v1.clone()]).unwrap());
+        // A stale response is not mistaken for the response to the probe.
+        assert!(probe(vec![v1.clone()], vec![thp.clone()]).unwrap());
+        assert!(!probe(vec![thp], vec![v1]).unwrap());
+        // No response.
+        assert!(matches!(probe(vec![], vec![]), Err(Error::DeviceReadTimeout)));
     }
 }
