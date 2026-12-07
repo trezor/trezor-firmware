@@ -199,6 +199,7 @@ static void prodtest_optiga_lock(cli_t* cli) {
   metadata.change = OPTIGA_META_ACCESS_NEVER;
   metadata.read = OPTIGA_META_ACCESS_ALWAYS;
   metadata.execute = OPTIGA_META_ACCESS_ALWAYS;
+  metadata.meta_update = OPTIGA_META_ACCESS_NEVER;
   if (!set_metadata(cli, OID_CERT_DEV, &metadata, true)) {
     return;
   }
@@ -209,6 +210,7 @@ static void prodtest_optiga_lock(cli_t* cli) {
   metadata.change = OPTIGA_META_ACCESS_NEVER;
   metadata.read = OPTIGA_META_ACCESS_ALWAYS;
   metadata.execute = OPTIGA_META_ACCESS_ALWAYS;
+  metadata.meta_update = OPTIGA_META_ACCESS_NEVER;
   if (!set_metadata(cli, OID_CERT_FIDO, &metadata, true)) {
     return;
   }
@@ -219,6 +221,7 @@ static void prodtest_optiga_lock(cli_t* cli) {
   metadata.change = OPTIGA_META_ACCESS_NEVER;
   metadata.read = OPTIGA_META_ACCESS_NEVER;
   metadata.execute = ACCESS_PAIRED;
+  metadata.meta_update = OPTIGA_META_ACCESS_NEVER;
   metadata.key_usage = KEY_USE_SIGN;
   if (!set_metadata(cli, OID_KEY_DEV, &metadata, true)) {
     return;
@@ -230,6 +233,7 @@ static void prodtest_optiga_lock(cli_t* cli) {
   metadata.change = OPTIGA_META_ACCESS_NEVER;
   metadata.read = OPTIGA_META_ACCESS_NEVER;
   metadata.execute = ACCESS_PAIRED;
+  metadata.meta_update = OPTIGA_META_ACCESS_NEVER;
   metadata.key_usage = KEY_USE_SIGN;
   if (!set_metadata(cli, OID_KEY_FIDO, &metadata, true)) {
     return;
@@ -241,6 +245,7 @@ static void prodtest_optiga_lock(cli_t* cli) {
   metadata.change = OPTIGA_META_ACCESS_NEVER;
   metadata.read = OPTIGA_META_ACCESS_NEVER;
   metadata.execute = OPTIGA_META_ACCESS_ALWAYS;
+  metadata.meta_update = OPTIGA_META_ACCESS_NEVER;
   metadata.data_type = TYPE_PTFBIND;
   if (!set_metadata(cli, OID_KEY_PAIRING, &metadata, true)) {
     return;
