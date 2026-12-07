@@ -23,7 +23,10 @@ fn device_selector() -> trezor_client::Trezor {
     if devices.is_empty() {
         panic!("No devices connected");
     } else if devices.len() == 1 {
-        devices.remove(0).connect().expect("connection error")
+        devices
+            .remove(0)
+            .connect(&trezor_client::Config::new("trezor-client example"))
+            .expect("connection error")
     } else {
         println!("Choose device:");
         for (i, dev) in devices.iter().enumerate() {
@@ -36,7 +39,7 @@ fn device_selector() -> trezor_client::Trezor {
         if idx >= devices.len() {
             panic!("Index out of range");
         }
-        devices.remove(idx).connect().unwrap()
+        devices.remove(idx).connect(&trezor_client::Config::new("trezor-client example")).unwrap()
     }
 }
 
@@ -45,8 +48,7 @@ fn do_main() -> Result<(), trezor_client::Error> {
     tracing_subscriber::fmt().with_max_level(tracing::Level::TRACE).init();
 
     let mut trezor = device_selector();
-    trezor.init_device(None)?;
-    let f = trezor.features().expect("no features").clone();
+    let f = trezor.features()?.clone();
 
     println!("Features:");
     println!("vendor: {}", f.vendor());
@@ -56,19 +58,10 @@ fn do_main() -> Result<(), trezor_client::Error> {
     println!("is initialized: {}", f.initialized());
     println!("pin protection: {}", f.pin_protection());
     println!("passphrase protection: {}", f.passphrase_protection());
+    trezor.new_session(trezor_client::Passphrase::Auto)?;
     println!(
         "{:?}",
         trezor.ethereum_get_address(convert_path_from_str("m/44'/60'/1'/0/0")).unwrap()
-    );
-    drop(trezor);
-
-    let mut trezor2 = device_selector();
-
-    trezor2.init_device(Some(f.session_id().to_vec()))?;
-
-    println!(
-        "{:?}",
-        trezor2.ethereum_get_address(convert_path_from_str("m/44'/60'/1'/0/0")).unwrap()
     );
     //optional bool bootloader_mode = 5;          // is device in bootloader mode?
     //optional string language = 9;               // device language

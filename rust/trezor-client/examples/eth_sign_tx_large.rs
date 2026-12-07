@@ -2,8 +2,9 @@ fn main() {
     tracing_subscriber::fmt().with_max_level(tracing::Level::TRACE).init();
 
     // init with debugging
-    let mut trezor = trezor_client::unique(false).unwrap();
-    trezor.init_device(None).unwrap();
+    let mut trezor =
+        trezor_client::unique(false, &trezor_client::Config::new("trezor-client example")).unwrap();
+    trezor.new_session(trezor_client::Passphrase::Auto).unwrap();
 
     let signature = trezor
         .ethereum_sign_tx(
