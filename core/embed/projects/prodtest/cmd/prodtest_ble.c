@@ -478,6 +478,14 @@ static void prodtest_ble_radio_test_cmd(cli_t* cli) {
   }
 
 #ifndef TREZOR_EMULATOR
+  // Ask the nRF to reboot into its radio test. Must happen before
+  // ble_deinit(), which stops the link to the nRF.
+  if (!nrf_test_reboot_to_test_mode(NRF_TEST_MODE_RADIO_TEST)) {
+    cli_error(cli, PRODTEST_ERR_NRF_TEST_MODE,
+              "Failed to switch the nRF to radio test mode.");
+    return;
+  }
+
   // Deinitialize BLE module
   ble_deinit();
 
@@ -493,7 +501,8 @@ static void prodtest_ble_radio_test_cmd(cli_t* cli) {
 
   GPIO_InitTypeDef GPIO_InitStruct = {0};
 
-  // NRF Reset pin
+  // NRF Reset pin, kept released while the radio test runs
+  HAL_GPIO_WritePin(GPIOG, GPIO_PIN_0, GPIO_PIN_SET);
   GPIO_InitStruct.Pin = GPIO_PIN_0;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
@@ -532,11 +541,7 @@ static void prodtest_ble_radio_test_cmd(cli_t* cli) {
     return;
   }
 
-  // Reset NRF
-  HAL_GPIO_WritePin(GPIOG, GPIO_PIN_0, GPIO_PIN_RESET);
-  HAL_GPIO_WritePin(GPIOG, GPIO_PIN_0, GPIO_PIN_SET);
-
-  cli_trace(cli, "Note: radio test requires special firmware on the nRF chip.");
+  cli_trace(cli, "nRF radio test shell, press Enter for a prompt.");
 
   while (true) {
     if (cli_aborted(cli)) {
@@ -557,6 +562,13 @@ static void prodtest_ble_radio_test_cmd(cli_t* cli) {
 
   HAL_UART_DeInit(&huart);
   __HAL_RCC_USART3_CLK_DISABLE();
+
+  // Leave the radio test: the request is one-shot, so a reset boots the
+  // gateway again.
+  HAL_GPIO_WritePin(GPIOG, GPIO_PIN_0, GPIO_PIN_RESET);
+  systick_delay_ms(50);
+  HAL_GPIO_WritePin(GPIOG, GPIO_PIN_0, GPIO_PIN_SET);
+
   ble_init();  // Reinitialize BLE module
 #endif         // TREZOR_EMULATOR
 

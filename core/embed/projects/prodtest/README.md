@@ -314,7 +314,7 @@ OK
 ```
 
 ### ble-radio-test
-Runs radio test proxy-client. It requires special nRF radio test firmware, see https://docs.nordicsemi.com/bundle/sdk_nrf5_v17.0.2/page/nrf_radio_test_example.html for usage.
+Reboots the nRF into its built-in radio test and proxies its shell between the USB VCP and the nRF UART. Press CTRL+C to stop; the nRF is then reset back to normal operation. See https://docs.nordicsemi.com/bundle/ncs-latest/page/nrf/samples/peripheral/radio_test/README.html for the shell commands.
 
 
 ### ble-direct-test-mode
