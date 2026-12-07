@@ -1359,3 +1359,20 @@ fn test_retransmit_too_soon(ack_piggybacking: bool) -> Result<()> {
 
     Ok(())
 }
+
+#[test_case(false; "v20")]
+#[test_case(true; "v21")]
+fn test_message_too_long(ack_piggybacking: bool) -> Result<()> {
+    setup();
+    let (mut h, mut d) = open_channel(DEFAULT_PACKET_LEN, ack_piggybacking)?;
+    // Largest possible message: 60000 minus app header, tag and checksum.
+    HostToDevice.send(&mut h, &mut d, 0, 1234, &[0u8; 59977])?;
+    assert_eq!(
+        h.message_in(0, 1234, &[0u8; 59978]),
+        Err(Error::UnexpectedInput)
+    );
+    // The channel is still usable.
+    HostToDevice.send(&mut h, &mut d, 0, 1234, b"short")?;
+    DeviceToHost.send(&mut h, &mut d, 0, 5678, b"reply")?;
+    Ok(())
+}

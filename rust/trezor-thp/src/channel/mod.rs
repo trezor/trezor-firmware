@@ -829,8 +829,9 @@ impl<R: Role, B: Backend> ChannelIO for Channel<R, B> {
         if send_buffer.len() < encrypted_len {
             return Err(Error::insufficient_buffer());
         }
-        self.noise()?.encrypt(send_buffer, plaintext_len)?;
+        // Validate length before encrypting, failed encryption would desynchronize the nonce.
         let header = Header::new_encrypted(self.channel_id, &send_buffer[..encrypted_len])?;
+        self.noise()?.encrypt(send_buffer, plaintext_len)?;
         self.raw_in(header, send_buffer)
     }
 
