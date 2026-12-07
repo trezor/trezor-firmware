@@ -447,6 +447,11 @@
       "module": "nrf"
     },
     {
+      "code": 8019,
+      "name": "PRODTEST_ERR_NRF_TEST_MODE",
+      "module": "nrf"
+    },
+    {
       "code": 9010,
       "name": "PRODTEST_ERR_OPTIGA_SET_META_SERIALIZE",
       "module": "optiga"

@@ -121,6 +121,40 @@ static void prodtest_nrf_verify_pairing(cli_t* cli) {
   }
 }
 
+static void prodtest_nrf_test_mode(cli_t* cli) {
+  if (cli_arg_count(cli) != 1) {
+    cli_error_arg_count(cli);
+    return;
+  }
+
+  const char* mode_str = cli_arg(cli, "mode");
+
+  if (strcmp(mode_str, "off") == 0) {
+    // The test mode request is one-shot, a reset boots the gateway again.
+    nrf_reboot();
+    cli_ok(cli, "");
+    return;
+  }
+
+  nrf_test_mode_t mode;
+  if (strcmp(mode_str, "radio") == 0) {
+    mode = NRF_TEST_MODE_RADIO_TEST;
+  } else if (strcmp(mode_str, "dtm") == 0) {
+    mode = NRF_TEST_MODE_DTM;
+  } else {
+    cli_error_arg(cli, "Expecting mode 'radio', 'dtm' or 'off'.");
+    return;
+  }
+
+  if (!nrf_test_reboot_to_test_mode(mode)) {
+    cli_error(cli, PRODTEST_ERR_NRF_TEST_MODE,
+              "Failed to send the test mode command.");
+    return;
+  }
+
+  cli_ok(cli, "");
+}
+
 // clang-format off
 
 PRODTEST_CLI_CMD(
@@ -156,6 +190,13 @@ PRODTEST_CLI_CMD(
   .func = prodtest_nrf_verify_pairing,
   .info = "Verify nRF pairing",
   .args = ""
+);
+
+PRODTEST_CLI_CMD(
+  .name = "nrf-test-mode",
+  .func = prodtest_nrf_test_mode,
+  .info = "Reboot the nRF into a radio test mode, or back to normal (off)",
+  .args = "<mode>"
 );
 
 #endif

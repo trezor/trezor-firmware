@@ -493,6 +493,23 @@ nrf-verify-pairing
 OK
 ```
 
+### nrf-test-mode
+Reboots the nRF chip into a radio test mode built into the regular nRF firmware, or back to normal operation.
+
+`nrf-test-mode <mode>`
+
+* `mode` is `radio` (radio test), `dtm` (direct test mode) or `off` (reset the nRF back to normal operation).
+
+While a test mode runs, the nRF does not communicate over SPI, so BLE commands do not work until `nrf-test-mode off`.
+
+Example:
+```
+nrf-test-mode radio
+OK
+nrf-test-mode off
+OK
+```
+
 
 ### touch-draw
 Starts a drawing canvas, where user can draw with finger on pen. Canvas is exited by sending CTRL+C command.
