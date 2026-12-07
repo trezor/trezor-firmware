@@ -148,6 +148,16 @@ static void print_properties(void) {
 #else
   const char *secmon = "false";
 #endif
+#ifdef LOCKABLE_BOOTLOADER
+  const char *lockable = "true";
+#else
+  const char *lockable = "false";
+#endif
+#ifdef USE_BOOTARGS_RSOD
+  const char *bootargs_rsod = "true";
+#else
+  const char *bootargs_rsod = "false";
+#endif
   // the common keys first, as the firmware emulator prints them
   printf("{\"internal_model\": \"%s\", ", MODEL_INTERNAL_NAME);
 #ifdef USE_TROPIC
@@ -159,7 +169,10 @@ static void print_properties(void) {
   printf("\"version\": \"%d.%d.%d.%d\", ", VERSION_MAJOR, VERSION_MINOR,
          VERSION_PATCH, VERSION_BUILD);
   printf("\"code_alignment\": %u, ", (unsigned)CODE_ALIGNMENT);
-  printf("\"secmon_verification\": %s, \"storage_areas\": [", secmon);
+  printf("\"secmon_verification\": %s, ", secmon);
+  printf("\"lockable_bootloader\": %s, ", lockable);
+  printf("\"bootargs_rsod\": %s, ", bootargs_rsod);
+  printf("\"storage_areas\": [");
   for (size_t i = 0; i < ARRAY_LENGTH(STORAGE_AREAS); i++) {
     // storage areas are single subareas, see storage_empty()
     const flash_area_t *area = &STORAGE_AREAS[i];
