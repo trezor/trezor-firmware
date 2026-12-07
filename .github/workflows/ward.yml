@@ -29,7 +29,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # actions/checkout@v6.0.2
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
       - uses: $/.github/actions/environment
         with:
           nix-dev-shell: ward  # uses rust/trezor-ward/flake.nix due to defaults.run.working-directory
@@ -52,7 +54,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           $NIX_RUN cargo llvm-cov report --branch --html
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # actions/upload-artifact@v7.0.0
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         with:
           name: trezor-ward-coverage
           path: rust/trezor-ward/target/llvm-cov/html
@@ -82,7 +84,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # actions/checkout@v6.0.2
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
       - uses: $/.github/actions/environment
         with:
           nix-dev-shell: ward-msrv  # uses rust/trezor-ward/flake.nix due to defaults.run.working-directory
