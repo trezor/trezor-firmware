@@ -676,7 +676,8 @@ pub trait ChannelIO {
     /// Please note the caller should first check whether channel ID matches.
     ///
     /// If [`PacketInResult::got_message()`] of the returned value evaluates to true the application
-    /// should call [`ChannelIO::packet_out`].
+    /// should call [`ChannelIO::message_out`]. If that succeeds, an ACK will be queued and
+    /// [`ChannelIO::packet_out`] should be called.
     fn packet_in(&mut self, packet_buffer: &[u8], receive_buffer: &mut [u8]) -> PacketInResult;
 
     /// Is channel ready to accept incoming packet?
