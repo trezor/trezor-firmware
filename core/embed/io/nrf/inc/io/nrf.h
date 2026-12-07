@@ -274,6 +274,26 @@ bool nrf_test_gpio_reserved(void);
  */
 bool nrf_test_pair(void);
 
+// Radio test modes of the nRF gateway firmware.
+// Values are part of the management protocol, keep in sync with the nRF.
+typedef enum {
+  NRF_TEST_MODE_RADIO_TEST = 0x01,
+  NRF_TEST_MODE_DTM = 0x02,
+} nrf_test_mode_t;
+
+/**
+ * @brief Reboot the NRF device into a radio test mode.
+ *
+ * The nRF is reset first, so this works also when it is already in a test
+ * mode. It then reboots and runs the requested test mode instead of the BLE
+ * gateway; the SPI link is not served in that state. The request is
+ * one-shot: resetting the nRF boots the gateway again.
+ *
+ * @param mode  Test mode to boot into
+ * @return true if the command was sent; false otherwise
+ */
+bool nrf_test_reboot_to_test_mode(nrf_test_mode_t mode);
+
 /**
  * @brief Set the Direct Test Mode (DTM) on the NRF device.
  *

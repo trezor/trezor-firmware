@@ -30,6 +30,8 @@
 #include "../nrf_internal.h"
 #include "sys/irq.h"
 
+extern nrf_driver_t g_nrf_driver;
+
 typedef enum {
   PRODTEST_CMD_SPI_DATA = 0x00,
   PRODTEST_CMD_UART_DATA = 0x01,
@@ -228,6 +230,56 @@ cleanup:
   data[1] = 0;
   nrf_send_msg(NRF_SERVICE_PRODTEST, data, sizeof(data), NULL, NULL);
   return result;
+}
+
+bool nrf_test_reboot_to_test_mode(nrf_test_mode_t mode) {
+  nrf_driver_t *drv = &g_nrf_driver;
+  if (!drv->initialized) {
+    return false;
+  }
+
+  // Start from a known state: the nRF may still be in a test mode, where it
+  // does not serve the SPI link. A reset always boots the gateway.
+  nrf_stop();
+  nrf_reboot();
+  nrf_start();
+
+  // Same boot allowance as nrf_authenticate(): MCUboot validates the image
+  // on every boot.
+  nrf_info_t info = {0};
+  bool running = false;
+  uint32_t timeout = ticks_timeout(5000);
+  while (!running && !ticks_expired(timeout)) {
+    running = nrf_get_info(&info);
+  }
+
+  bool finished = false;
+
+  if (running) {
+    uint8_t data[2] = {MGMT_CMD_REBOOT_TO_TEST_MODE, (uint8_t)mode};
+    if (nrf_send_msg(NRF_SERVICE_MANAGEMENT, data, sizeof(data), NULL, NULL)) {
+      // Wait until the command has left the TX queue; the nRF reboots right
+      // after processing it.
+      timeout = ticks_timeout(100);
+
+      while (!ticks_expired(timeout) && !finished) {
+        irq_key_t key = irq_lock();
+        finished =
+            tsqueue_empty(&drv->tx_queue) && !drv->pending_spi_transaction;
+        irq_unlock(key);
+        __WFI();
+      }
+    }
+  }
+
+  if (!finished) {
+    // Drop anything still queued, so a stale request cannot switch the nRF
+    // to the test mode later.
+    nrf_stop();
+    nrf_start();
+  }
+
+  return finished;
 }
 
 #ifdef SECURE_MODE

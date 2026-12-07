@@ -36,6 +36,7 @@
 #include <ble/ble.h>
 #include <prodtest/prodtest.h>
 #include <signals/signals.h>
+#include <test_mode/test_mode.h>
 #include <trz_comm/trz_comm.h>
 
 #define LOG_MODULE_NAME manangement
@@ -53,6 +54,7 @@ typedef enum {
   MGMT_CMD_SUSPEND = 0x04,
   MGMT_CMD_RESUME = 0x05,
   MGMT_CMD_AUTH_CHALLENGE = 0x06,
+  MGMT_CMD_REBOOT_TO_TEST_MODE = 0x07,
 } management_cmd_t;
 
 typedef enum {
@@ -218,6 +220,14 @@ static void process_command(uint8_t *data, uint16_t len) {
       }
       mgmt_process_challenge(&data[1], len - 1);
 
+      break;
+    case MGMT_CMD_REBOOT_TO_TEST_MODE:
+      LOG_INF("Reboot to test mode command");
+      if (len < 2) {
+        LOG_ERR("Reboot to test mode command too short");
+        return;
+      }
+      test_mode_reboot_into((test_mode_t)data[1]);
       break;
     default:
       break;

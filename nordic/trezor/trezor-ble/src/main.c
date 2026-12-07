@@ -40,6 +40,7 @@
 #include <management/management.h>
 #include <prodtest/prodtest.h>
 #include <signals/signals.h>
+#include <test_mode/test_mode.h>
 #include <trz_comm/trz_comm.h>
 
 #define LOG_MODULE_NAME main
@@ -47,6 +48,12 @@ LOG_MODULE_REGISTER(LOG_MODULE_NAME);
 
 int main(void) {
   LOG_INF("Initializing");
+
+  test_mode_t test_mode = test_mode_take();
+  if (test_mode != TEST_MODE_NONE) {
+    // Never brings up BLE: the test mode owns the radio until the next reset.
+    test_mode_run(test_mode);
+  }
 
   signals_init();
 

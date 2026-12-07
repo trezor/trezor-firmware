@@ -37,6 +37,7 @@ typedef enum {
   MGMT_CMD_SUSPEND = 0x04,
   MGMT_CMD_RESUME = 0x05,
   MGMT_CMD_AUTH_CHALLENGE = 0x06,
+  MGMT_CMD_REBOOT_TO_TEST_MODE = 0x07,
 } management_cmd_t;
 
 typedef enum {
