@@ -457,6 +457,72 @@ if TYPE_CHECKING:
         def is_type_of(cls, msg: Any) -> TypeGuard["PublicKey"]:
             return isinstance(msg, cls)
 
+    class MiniscriptPolicy(protobuf.MessageType):
+        descriptor: "str"
+        keys: "list[MiniscriptKey]"
+        own_index: "int"
+
+        def __init__(
+            self,
+            *,
+            descriptor: "str",
+            own_index: "int",
+            keys: "list[MiniscriptKey] | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["MiniscriptPolicy"]:
+            return isinstance(msg, cls)
+
+    class MiniscriptKey(protobuf.MessageType):
+        node: "HDNodeType"
+        derivation_path: "list[int]"
+        root_fingerprint: "int"
+
+        def __init__(
+            self,
+            *,
+            node: "HDNodeType",
+            root_fingerprint: "int",
+            derivation_path: "list[int] | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["MiniscriptKey"]:
+            return isinstance(msg, cls)
+
+    class MiniscriptRegisteredInfo(protobuf.MessageType):
+        name: "str"
+
+        def __init__(
+            self,
+            *,
+            name: "str",
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["MiniscriptRegisteredInfo"]:
+            return isinstance(msg, cls)
+
+    class MiniscriptDerivation(protobuf.MessageType):
+        internal: "bool"
+        index: "int"
+
+        def __init__(
+            self,
+            *,
+            internal: "bool",
+            index: "int",
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["MiniscriptDerivation"]:
+            return isinstance(msg, cls)
+
     class GetAddress(protobuf.MessageType):
         address_n: "list[int]"
         coin_name: "str"
