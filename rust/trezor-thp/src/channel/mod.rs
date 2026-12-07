@@ -4,7 +4,7 @@ pub mod device;
 pub mod host;
 mod noise;
 #[cfg(test)]
-mod test;
+pub(crate) mod test;
 
 use crate::{
     Error, Role,

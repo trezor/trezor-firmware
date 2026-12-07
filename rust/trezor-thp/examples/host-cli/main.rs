@@ -8,7 +8,7 @@ use protobuf::Message;
 use trezor_thp::{
     Backend,
     channel::host::{Channel, ChannelOpen, Mux},
-    credential::{CredentialStore, NullCredentialStore},
+    credential::{CredentialStore, RandomKeyStore},
 };
 
 use client::Client;
@@ -117,7 +117,7 @@ fn get_address() -> SocketAddr {
 pub fn main() -> std::io::Result<()> {
     env_logger::init_from_env(env_logger::Env::default().filter_or("RUST_LOG", "info"));
 
-    let cred_lookup = NullCredentialStore;
+    let cred_lookup = RandomKeyStore::<RustCrypto>::new();
     let mut channel = Mux::<RustCrypto>::new();
     channel.request_channel(false);
     let mut client = Client::open(get_address(), channel);

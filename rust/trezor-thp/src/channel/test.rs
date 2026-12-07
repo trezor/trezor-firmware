@@ -7,13 +7,13 @@ use super::buffered::{Buffered, ChannelExt};
 use super::*;
 use crate::{
     Device, Host,
-    credential::{CredentialVerifier, NullCredentialStore},
+    credential::{CredentialVerifier, RandomKeyStore},
     header::{BROADCAST_CHANNEL_ID, MAX_CHANNEL_ID, MIN_CHANNEL_ID},
 };
 
 use test_case::{test_case, test_matrix};
 
-struct RustCrypto;
+pub(crate) struct RustCrypto;
 
 impl Backend for RustCrypto {
     type DH = trezor_noise_rust_crypto::X25519;
@@ -517,7 +517,9 @@ fn test_device_locked(ack_piggybacking: bool) -> Result<()> {
         .channel_alloc(cids.get(), TestCredentialVerifier)?
         .into_buffered();
     take_turns(&mut hm, &mut d)?;
-    let mut h = hm.channel_alloc(NullCredentialStore)?.into_buffered();
+    let mut h = hm
+        .channel_alloc(RandomKeyStore::<RustCrypto>::new())?
+        .into_buffered();
     if ack_piggybacking {
         h.set_device_protocol_version(2, 1);
     }
@@ -553,7 +555,7 @@ fn create_mux() -> (
 }
 
 fn alloc_channel() -> Result<(
-    Buffered<host::ChannelOpen<NullCredentialStore, RustCrypto>>,
+    Buffered<host::ChannelOpen<RandomKeyStore<RustCrypto>, RustCrypto>>,
     Buffered<WithKey<TestCredentialVerifier, RustCrypto>>,
 )> {
     let (mut hm, mut dm, cids) = create_mux();
@@ -564,8 +566,51 @@ fn alloc_channel() -> Result<(
         .with_key(DEVICE_KEY)
         .into_buffered();
     take_turns(&mut hm, &mut d)?;
-    let h = hm.channel_alloc(NullCredentialStore)?.into_buffered();
+    let h = hm
+        .channel_alloc(RandomKeyStore::<RustCrypto>::new())?
+        .into_buffered();
     Ok((h, d))
+}
+
+/// The handshake uses the static key provided by the credential store, which can tell which key
+/// it was when passed by reference.
+#[test]
+fn test_open_with_host_key() -> Result<()> {
+    setup();
+
+    let mut previous_key = None;
+    for _ in 0..2 {
+        let (mut hm, mut dm, cids) = create_mux();
+        hm.request_channel(false);
+        take_turns(&mut hm, &mut dm)?;
+        let mut d = dm
+            .channel_alloc(cids.get(), TestCredentialVerifier)?
+            .with_key(DEVICE_KEY)
+            .into_buffered();
+        take_turns(&mut hm, &mut d)?;
+        let mut store = RandomKeyStore::<RustCrypto>::new();
+        let mut h = hm.channel_alloc(&mut store)?.into_buffered();
+        take_turns(&mut h, &mut d)?;
+        assert!(h.handshake_done());
+        drop(h);
+
+        let host_key = *store.local_static_privkey().unwrap();
+        let host_pubkey = <<RustCrypto as Backend>::DH as DH>::pubkey(
+            &<<<RustCrypto as Backend>::DH as DH>::Key as U8Array>::from_slice(&host_key),
+        );
+        let d = d.map(|d| d.unwrap().complete())?;
+        assert_eq!(d.remote_static_pubkey(), host_pubkey.as_slice());
+        assert_eq!(
+            d.phase(),
+            Phase::PairingCredential {
+                handshake_pairing_state: PairingState::Unpaired
+            }
+        );
+        // A new key is used each time.
+        assert_ne!(previous_key, Some(host_key));
+        previous_key = Some(host_key);
+    }
+    Ok(())
 }
 
 fn open_channel(
@@ -586,7 +631,9 @@ fn open_channel(
         .into_buffered();
     d.set_packet_len(packet_len);
     take_turns(&mut hm, &mut d)?;
-    let mut h = hm.channel_alloc(NullCredentialStore)?.into_buffered();
+    let mut h = hm
+        .channel_alloc(RandomKeyStore::<RustCrypto>::new())?
+        .into_buffered();
     h.set_packet_len(packet_len);
     if enable_piggybacking {
         h.set_device_protocol_version(2, 1);
@@ -653,7 +700,9 @@ fn test_one_device_multiple_hosts() -> Result<()> {
             .with_key(DEVICE_KEY)
             .into_buffered();
         take_turns(&mut d, &mut hm)?;
-        let mut h = hm.channel_alloc(NullCredentialStore)?.into_buffered();
+        let mut h = hm
+            .channel_alloc(RandomKeyStore::<RustCrypto>::new())?
+            .into_buffered();
         h.set_device_protocol_version(2, (i as u8) % 2); // odd => piggybacking
         take_turns(&mut h, &mut d)?;
         let h = h.map(|h| h.complete())?;
@@ -739,12 +788,14 @@ fn test_packet_loss_alloc() -> Result<()> {
         .channel_alloc(cids.get(), TestCredentialVerifier)?
         .into_buffered();
     take_turns(&mut hm, &mut d)?;
-    let mut _h = hm.channel_alloc(NullCredentialStore)?.into_buffered();
+    let mut _h = hm
+        .channel_alloc(RandomKeyStore::<RustCrypto>::new())?
+        .into_buffered();
     Ok(())
 }
 
 fn handshake_timeout(
-    h: &mut Buffered<host::ChannelOpen<NullCredentialStore, RustCrypto>>,
+    h: &mut Buffered<host::ChannelOpen<RandomKeyStore<RustCrypto>, RustCrypto>>,
     d: &mut Buffered<WithKey<TestCredentialVerifier, RustCrypto>>,
     who_retransmits: Direction,
     max_timeouts: usize,
@@ -899,7 +950,9 @@ fn test_packet_damage_alloc(byte_index: usize) -> Result<()> {
         .channel_alloc(cids.get(), TestCredentialVerifier)?
         .into_buffered();
     take_turns(&mut hm, &mut d)?;
-    let _h = hm.channel_alloc(NullCredentialStore)?.into_buffered();
+    let _h = hm
+        .channel_alloc(RandomKeyStore::<RustCrypto>::new())?
+        .into_buffered();
     Ok(())
 }
 
@@ -1271,7 +1324,9 @@ fn test_channel_id_wraparound() -> Result<()> {
             .channel_alloc(cids.get(), TestCredentialVerifier)?
             .into_buffered();
         take_turns(hm, &mut d)?;
-        let h = hm.channel_alloc(NullCredentialStore)?.into_buffered();
+        let h = hm
+            .channel_alloc(RandomKeyStore::<RustCrypto>::new())?
+            .into_buffered();
         assert_eq!(h.channel_id(), expected_id);
         Ok(())
     }
