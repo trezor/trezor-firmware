@@ -20,6 +20,7 @@
 #include <trezor_rtl.h>
 
 #include <io/app_arena.h>
+#include <io/app_root.h>
 #include <sys/applet.h>
 #include <sys/coreapp.h>
 #include <sys/logging.h>
@@ -83,6 +84,7 @@ ts_t app_loader_prepare_applet(const app_header_t* header, void* code,
   int rc;
 
   applet_privileges_t privileges = {0};
+  bool high_trust = app_ring_is_high_trust(header->app_ring);
 
   applet_init(applet, &privileges, app_loader_applet_unload);
 
@@ -119,6 +121,7 @@ ts_t app_loader_prepare_applet(const app_header_t* header, void* code,
       .heap_ptr = data,
       .heap_size = data_size,
       .ipc_buffer_size = header->ipc_buffer_size,
+      .high_trust = high_trust,
   };
   void* args_copy = systask_push_data(&applet->task, &args, sizeof(args));
   TSH_CHECK(args_copy != NULL, TS_ENOMEM);

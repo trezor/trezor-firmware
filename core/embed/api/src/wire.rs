@@ -52,11 +52,18 @@ const fn coreapp() -> TaskId {
     TaskId::new(RemoteSysTask::CoreApp as u8)
 }
 
+/// [`TIMEOUT_MAX`] as a [`Timeout`]; the build fails if it exceeds the
+/// kernel's limit.
+const MAX_TIMEOUT: Timeout = match Timeout::from_millis(TIMEOUT_MAX) {
+    Ok(timeout) => timeout,
+    Err(_) => panic!("TIMEOUT_MAX exceeds the kernel's timeout limit"),
+};
+
 /// Converts an app-provided timeout in milliseconds to a [`Timeout`],
-/// clamping it to the SDK's [`TIMEOUT_MAX`] (which is below the kernel's
-/// limit, so the conversion cannot fail).
+/// clamping it to the SDK's [`TIMEOUT_MAX`].
 pub(crate) fn timeout(timeout_ms: u32) -> Timeout {
-    unwrap!(Timeout::from_millis(timeout_ms.min(TIMEOUT_MAX)))
+    // never falls back: `MAX_TIMEOUT` proves `TIMEOUT_MAX` converts
+    Timeout::from_millis(timeout_ms.min(TIMEOUT_MAX)).unwrap_or(MAX_TIMEOUT)
 }
 
 /// Identifies the remote system task that sent or will receive an IPC message.
@@ -101,26 +108,26 @@ struct ReceivedMessage {
     data: BoxedSlice<u8>,
 }
 
-/// Polls for a message until one arrives or `timeout` expires.
-fn receive_until(timeout: Timeout) -> Option<ReceivedMessage> {
+/// Polls for a message until one arrives or `timeout` expires. Fails if the
+/// app has no inbox.
+fn receive_until(timeout: Timeout) -> Result<Option<ReceivedMessage>, CallError> {
+    let inbox = app_state::get()
+        .inbox
+        .get()
+        .ok_or_else(|| call_failed("IPC inbox not registered"))?;
     let deadline = timeout.to_deadline();
     loop {
-        if let Some(msg) = app_state::get()
-            .inbox
-            .get()
-            .expect("ipc not initialized")
-            .try_receive_nonblocking()
-        {
+        if let Some(msg) = inbox.try_receive_nonblocking() {
             let service = msg.service();
             let id = msg.id();
             // Copies out of the inbox buffer while `msg` (and so the buffer
             // slot it borrows) is still alive; `msg` is released right after,
             // via its `Drop` impl, once the copy is safely in `data`.
             let data = BoxedSlice::from(msg.data());
-            return Some(ReceivedMessage { service, id, data });
+            return Ok(Some(ReceivedMessage { service, id, data }));
         }
         if Instant::now() >= deadline {
-            return None;
+            return Ok(None);
         }
         let handle = sysevent::ipc_handle(coreapp());
         sysevent::poll(SysEvents::empty().with_read(&[handle]), deadline);
@@ -139,7 +146,7 @@ fn check_not_stopped() -> Result<(), CallError> {
 /// at any time, and it overrides whatever the app is waiting for.
 fn receive(service: u16, timeout: Timeout) -> Result<ReceivedMessage, CallError> {
     check_not_stopped()?;
-    match receive_until(timeout) {
+    match receive_until(timeout)? {
         Some(msg) if msg.service == u16::from(CoreIpcService::Lifecycle) => {
             app_state::get()
                 .stop_requested

@@ -1,6 +1,7 @@
 .PHONY: help \
 	style_check style \
 	pystyle_check pystyle_quick_check pystyle \
+	sdk_abi sdk_abi_check \
 	changelog_check changelog_style \
 	translations_style translations_style_check \
 	yaml_check editor_check \
@@ -36,7 +37,7 @@ help: ## show this help
 
 PY_FILES = $(shell find . -name .venv -prune -o -type f -name '*.py'   -print | sed 'sO^\./OO' | grep -f ./tools/style.py.include | grep -v -f ./tools/style.py.exclude ) common/protob/pb2py
 C_FILES =  $(shell find . -name .venv -prune -o -type f -name '*.[ch]' -print | grep -f ./tools/style.c.include  | grep -v -f ./tools/style.c.exclude )
-PROTO_FILES = $(shell find common core -name .venv -prune -o -type f -name '*.proto' -print)
+PROTO_FILES = $(shell find common core sdk -name .venv -prune -o -type f -name '*.proto' -print)
 RUST_CRATES = $(shell find core -type f -name Cargo.toml -printf "%h\n")
 
 style_check: pystyle_check ruststyle_check cstyle_check protostyle_check changelog_check translations_style_check yaml_check workflow_timeout_check docs_summary_check editor_check ## run all style checks
@@ -159,6 +160,12 @@ mocks: ## generate mock python headers from C modules
 mocks_check: ## check validity of mock python headers
 	./core/tools/build_mocks --check
 	flake8 core/mocks/generated
+
+sdk_abi: ## record the app UI ABI (sdk/crates/trezor-app-sdk/abi/ui_v1.json); not part of gen, on purpose
+	cd sdk/crates/trezor-app-sdk && TREZOR_ABI_RECORD=1 cargo test --features test --lib traits::ui::tests_abi
+
+sdk_abi_check: ## check the app UI ABI against the recorded one
+	cd sdk/crates/trezor-app-sdk && env -u TREZOR_ABI_RECORD cargo test --features test --lib traits::ui::tests_abi
 
 templates: icons ## rebuild coin lists from definitions in common
 	make -C core templates

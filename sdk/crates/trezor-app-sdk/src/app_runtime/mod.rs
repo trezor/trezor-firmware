@@ -16,9 +16,9 @@ pub(crate) mod codec;
 pub mod crypto;
 /// The SDK's [`Error`](error::Error) type and helpers to add context to results.
 pub mod error;
+pub mod high_trust;
 pub mod log;
 pub(crate) mod print;
-pub mod ui;
 /// Small helpers, such as [`util::Timeout`].
 pub mod util;
 pub(crate) mod wire;

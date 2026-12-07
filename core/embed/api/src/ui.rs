@@ -1,90 +1,295 @@
 //! Implements [`trezor_app_sdk::traits::ui`]'s `UiV1` on top of
-//! [`crate::wire::ipc_call`]. Each method converts its stabby-safe mirror
-//! argument into the matching [`crate::structs`] (wire-format) enum
-//! variant, sends it to Core's UI/progress service, and converts the
-//! response back.
+//! [`crate::wire::ipc_call`]. `ui_call_v1` converts the app's request into its
+//! [`crate::structs`] IPC form, serializes it, sends it to Core's UI service
+//! and converts the reply back. `progress_v1` does the same for the progress
+//! service.
+//!
+//! A `TextSource` field travels as its length alone, so Core pulls the text
+//! from the app while the person pages: `ui_call_v1` answers Core's chunk
+//! requests from the request's own source, and returns only the final decision.
+//! A chunk is at most the length Core asks for and always ends on a whole
+//! character: the bytes of a character cut off at its end are kept here and
+//! sent first in the next chunk, so Core never sees half a character and the
+//! source still hands out each range once, in order. A source that cannot
+//! produce a range answers with the chunk-failed id instead, and Core stops the
+//! layout.
+//!
+//! This runs on the app's task but is part of the firmware, so anything an
+//! app would otherwise carry in its own binary belongs here or in core.
 
+use rkyv::api::high::{HighDeserializer, HighValidator};
+use rkyv::bytecheck::CheckBytes;
 use rkyv::rancor::Failure;
-use stabby::option::Option as StabbyOption;
-use stabby::slice::Slice;
+use rkyv::util::AlignedVec;
+use rkyv::{Archive, Deserialize};
+use trezor_app_sdk::structs::{OptStrSlice, StrSlice as AbiStr};
 use trezor_app_sdk::traits::ui::{
-    ConfirmAction, ConfirmProperties, ConfirmSummary, ConfirmTrade, ConfirmValue,
-    ConfirmValueIntro, ConfirmWithInfo, Property, RequestNumber, SelectMenu, ShowAddress,
-    ShowDanger, ShowInfoWithCancel, ShowMismatch, ShowProperties, ShowPublicKey, ShowSuccess,
-    ShowWarning, StrExt, TrezorUiResult, UiV1, as_opt_str,
+    Answer as AbiAnswer, ProgressV1, SourceRef, TrezorUiEnumV1, TrezorUiResultV1, UiV1,
+    VerifyRequest as AbiVerify, WireField as AbiField,
 };
 use trezor_app_sdk::traits::util::{ServiceResult, TIMEOUT_MAX};
 
 use crate::structs::{
-    self, TrezorProgressEnum, TrezorUiEnum, TrezorUiResult as WireTrezorUiResult,
+    Answer, DoneRequest, PROGRESS_MSG, Progress, ReviewRequest, Slice, StrSlice, TrezorUiEnum,
+    TrezorUiResult, UI_MSG_CHUNK, UI_MSG_CHUNK_FAILED, UI_MSG_DECISION, UiChunkRequest,
+    VerifyRequest, WireExtra, WireField,
 };
 use crate::wire::{CallError, CoreIpcService, call_failed, ipc_call, to_bytes};
 
-fn opt_str(bytes: StabbyOption<Slice<'_, u8>>) -> Option<structs::StrSlice<'_>> {
-    as_opt_str(bytes).map(Into::into)
+fn str(s: AbiStr<'_>) -> StrSlice<'_> {
+    s.as_str().into()
 }
 
-fn to_properties<'a>(props: &[Property<'a>], out: &mut alloc::vec::Vec<structs::Property<'a>>) {
-    out.extend(
-        props
-            .iter()
-            .map(|p| structs::Property::new(p.key.as_str(), p.value.as_str(), p.mono)),
-    );
+fn opt_str(s: OptStrSlice<'_>) -> Option<StrSlice<'_>> {
+    s.as_str().map(Into::into)
 }
 
-fn to_str_exts<'a>(items: &[StrExt<'a>], out: &mut alloc::vec::Vec<structs::StrExt<'a>>) {
-    out.extend(
-        items
-            .iter()
-            .map(|s| structs::StrExt::new(s.key.as_str(), s.mono)),
-    );
+fn answer(answer: AbiAnswer) -> Answer {
+    match answer {
+        AbiAnswer::Confirm => Answer::Confirm,
+        AbiAnswer::Strong => Answer::Strong,
+        AbiAnswer::Danger => Answer::Danger,
+        AbiAnswer::Details => Answer::Details,
+    }
 }
 
-/// Sends `value` to Core's UI service and deserializes the (owned) result.
-fn ipc_ui_call(value: &TrezorUiEnum) -> Result<WireTrezorUiResult, CallError> {
-    let bytes = to_bytes(value).map_err(|_| call_failed("failed to serialize UI request"))?;
-    let (_id, data) = ipc_call(CoreIpcService::Ui.into(), 0, &bytes, TIMEOUT_MAX)?;
-    let archived = rkyv::access::<rkyv::Archived<WireTrezorUiResult>, Failure>(&data)
-        .map_err(|_| call_failed("failed to decode UI response"))?;
-    rkyv::api::low::deserialize::<WireTrezorUiResult, Failure>(archived)
-        .map_err(|_| call_failed("failed to decode UI response"))
+/// The IPC form of an app's fact; a `TextSource` keeps only its length.
+fn field<'a>(field: &AbiField<'a>) -> Result<WireField<'a>, CallError> {
+    Ok(match *field {
+        AbiField::Text { label, value, .. } => WireField::Text {
+            label: str(label),
+            value: str(value),
+        },
+        AbiField::Amount {
+            label,
+            value,
+            ticker,
+            ..
+        } => WireField::Amount {
+            label: str(label),
+            value: str(value),
+            ticker: str(ticker),
+        },
+        AbiField::Address { label, value, .. } => WireField::Address {
+            label: str(label),
+            value: str(value),
+        },
+        AbiField::TextSource { label, len, .. } => WireField::TextSource {
+            label: str(label),
+            len,
+        },
+        AbiField::Note { text, .. } => WireField::Note { text: str(text) },
+        AbiField::Warning { text, .. } => WireField::Warning { text: str(text) },
+        AbiField::Reserved { .. } => return Err(call_failed("unknown UI field kind")),
+    })
 }
 
-fn to_mirror(result: WireTrezorUiResult) -> TrezorUiResult {
+fn fields<'a>(fields: &[AbiField<'a>]) -> Result<alloc::vec::Vec<WireField<'a>>, CallError> {
+    fields.iter().map(field).collect()
+}
+
+fn verify<'a>(request: &AbiVerify<'a>) -> VerifyRequest<'a> {
+    VerifyRequest {
+        step: str(request.step),
+        value: str(request.value),
+        account: opt_str(request.account),
+        path: opt_str(request.path),
+    }
+}
+
+/// Converts `request` into its IPC form and serializes it.
+fn serialize(request: &TrezorUiEnumV1<'_>) -> Result<AlignedVec, CallError> {
+    let bytes = match request {
+        TrezorUiEnumV1::Review(review) => {
+            let own = fields(review.fields.as_slice())?;
+            let extras = review.extras.as_slice();
+            let extra_fields = extras
+                .iter()
+                .map(|extra| fields(extra.fields().as_slice()))
+                .collect::<Result<alloc::vec::Vec<_>, _>>()?;
+            let extras: alloc::vec::Vec<_> = extras
+                .iter()
+                .zip(&extra_fields)
+                .map(|(extra, fields)| WireExtra {
+                    label: str(extra.label()),
+                    fields: Slice::new(fields),
+                })
+                .collect();
+            to_bytes(&TrezorUiEnum::Review(ReviewRequest {
+                step: str(review.step),
+                title: str(review.title),
+                fields: Slice::new(&own),
+                extras: Slice::new(&extras),
+                answer: answer(review.answer),
+            }))
+        }
+        TrezorUiEnumV1::VerifyAddress(request) => {
+            to_bytes(&TrezorUiEnum::VerifyAddress(verify(request)))
+        }
+        TrezorUiEnumV1::VerifyPubkey(request) => {
+            to_bytes(&TrezorUiEnum::VerifyPubkey(verify(request)))
+        }
+        TrezorUiEnumV1::Done(done) => to_bytes(&TrezorUiEnum::Done(DoneRequest {
+            step: str(done.step),
+            text: str(done.text),
+        })),
+        TrezorUiEnumV1::Reserved(_) => return Err(call_failed("unknown UI request")),
+    };
+    bytes.map_err(|_| call_failed("failed to serialize UI request"))
+}
+
+fn decision(result: TrezorUiResult) -> TrezorUiResultV1 {
     match result {
-        WireTrezorUiResult::Confirmed => TrezorUiResult::Confirmed,
-        WireTrezorUiResult::Back => TrezorUiResult::Back,
-        WireTrezorUiResult::Cancelled => TrezorUiResult::Cancelled,
-        WireTrezorUiResult::Info => TrezorUiResult::Info,
-        WireTrezorUiResult::Integer(n) => TrezorUiResult::Integer(n),
+        TrezorUiResult::Confirmed => TrezorUiResultV1::Confirmed,
+        TrezorUiResult::Cancelled => TrezorUiResultV1::Cancelled,
+        TrezorUiResult::ShowDetails => TrezorUiResultV1::ShowDetails,
     }
 }
 
-/// Send a UI call and pass the result through unchanged.
-fn ui_call(value: &TrezorUiEnum) -> Result<TrezorUiResult, CallError> {
-    ipc_ui_call(value).map(to_mirror)
+/// Reads one of core's UI messages.
+fn decode<T: Archive>(data: &[u8], what: &str) -> Result<T, CallError>
+where
+    T::Archived:
+        for<'a> CheckBytes<HighValidator<'a, Failure>> + Deserialize<T, HighDeserializer<Failure>>,
+{
+    rkyv::from_bytes::<T, Failure>(data).map_err(|_| call_failed(what))
 }
 
-/// Send a UI call and normalize the result to a plain confirmation: anything
-/// but [`WireTrezorUiResult::Confirmed`] becomes [`TrezorUiResult::Cancelled`].
-fn ui_call_confirm(value: &TrezorUiEnum) -> Result<TrezorUiResult, CallError> {
-    match ipc_ui_call(value)? {
-        WireTrezorUiResult::Confirmed => Ok(TrezorUiResult::Confirmed),
-        _ => Ok(TrezorUiResult::Cancelled),
+/// The source of the `TextSource` field at flat index `index`, if there is one.
+///
+/// The index counts the review's own fields first, then each extra's fields in
+/// order — every field counts, whatever its kind, and only a `TextSource` field
+/// has text to give.
+fn text_source<'a>(request: &TrezorUiEnumV1<'a>, index: u16) -> Option<SourceRef<'a>> {
+    let TrezorUiEnumV1::Review(review) = request else {
+        return None;
+    };
+    let extras = review.extras.as_slice().iter();
+    review
+        .fields
+        .as_slice()
+        .iter()
+        .chain(extras.flat_map(|extra| extra.fields().as_slice()))
+        .nth(index as usize)
+        .and_then(|field| match field {
+            AbiField::TextSource { source, .. } => Some(*source),
+            _ => None,
+        })
+}
+
+/// Where a request's text source stands between Core's chunk requests: the
+/// field being read, where the next chunk must start, and the bytes of a
+/// character the last chunk cut off, which the source has already handed out.
+#[derive(Default)]
+struct Stream {
+    field: Option<u16>,
+    offset: u32,
+    leftover: [u8; 3],
+    leftover_len: usize,
+}
+
+impl Stream {
+    /// Fills `chunk` for `asked` and returns how much of it to send: up to the
+    /// last whole character. `None` when the source failed. A request that is
+    /// not the next one in order is Core's mistake, and fails the call.
+    fn next(
+        &mut self,
+        asked: UiChunkRequest,
+        source: SourceRef<'_>,
+        chunk: &mut alloc::vec::Vec<u8>,
+    ) -> Result<Option<usize>, CallError> {
+        if self.field != Some(asked.field) {
+            *self = Self {
+                field: Some(asked.field),
+                ..Self::default()
+            };
+        }
+        let len = asked.len as usize;
+        let kept = self.leftover_len;
+        if asked.offset != self.offset || len < kept {
+            return Err(call_failed("UI chunk request out of order"));
+        }
+        chunk.resize(len, 0);
+        chunk[..kept].copy_from_slice(&self.leftover[..kept]);
+        if len > kept && !source.read(asked.offset + kept as u32, &mut chunk[kept..]) {
+            return Ok(None);
+        }
+        let whole = whole_chars(chunk);
+        self.leftover_len = len - whole;
+        self.leftover[..self.leftover_len].copy_from_slice(&chunk[whole..]);
+        self.offset = asked.offset + whole as u32;
+        Ok(Some(whole))
     }
 }
 
-/// Send a UI call that doesn't expect a meaningful response.
-fn ui_call_void(value: &TrezorUiEnum) -> Result<(), CallError> {
-    ipc_ui_call(value)?;
-    Ok(())
+/// How many of `bytes` to keep so that they do not end inside a UTF-8
+/// character: all of them, or all but the 1 to 3 bytes of a character that
+/// starts near the end and does not finish. Anything that is not UTF-8 is left
+/// whole, for Core to refuse.
+fn whole_chars(bytes: &[u8]) -> usize {
+    let len = bytes.len();
+    for back in 1..=len.min(4) {
+        let byte = bytes[len - back];
+        // A continuation byte is `10xx_xxxx`; any other byte starts a character.
+        if byte & 0xC0 == 0x80 {
+            continue;
+        }
+        let width = match byte {
+            0x00..=0x7F => 1,
+            0xF0.. => 4,
+            0xE0.. => 3,
+            _ => 2,
+        };
+        return if back < width { len - back } else { len };
+    }
+    len
 }
 
-fn ipc_progress_call(value: &TrezorProgressEnum) -> Result<(), CallError> {
-    let bytes = to_bytes(value).map_err(|_| call_failed("failed to serialize progress request"))?;
+/// Serializes `request`, sends it to Core's UI service and waits for the
+/// request's final answer, answering Core's chunk requests on the way.
+fn ui_request(request: TrezorUiEnumV1) -> Result<TrezorUiResultV1, CallError> {
+    let bytes = serialize(&request)?;
+    let ui = CoreIpcService::Ui.into();
+    let (mut id, mut data) = ipc_call(ui, UI_MSG_DECISION, &bytes, TIMEOUT_MAX)?;
+    let mut chunk = alloc::vec::Vec::new();
+    let mut stream = Stream::default();
+    loop {
+        match id {
+            UI_MSG_DECISION => {
+                return decode(&data, "failed to decode UI response").map(decision);
+            }
+            UI_MSG_CHUNK => {
+                let asked: UiChunkRequest = decode(&data, "failed to decode UI chunk request")?;
+                let source = text_source(&request, asked.field)
+                    .ok_or_else(|| call_failed("UI chunk request names no text source"))?;
+                // The source runs inside this call: an `ipc_call` from it would
+                // be a second call in flight, and Core stops the app for it.
+                // A source that cannot produce the range answers with the
+                // chunk-failed id; core stops the layout, and its next message
+                // is the cancel.
+                let (reply, payload): (u16, &[u8]) = match stream.next(asked, source, &mut chunk)? {
+                    Some(whole) => (UI_MSG_CHUNK, &chunk[..whole]),
+                    None => (UI_MSG_CHUNK_FAILED, &[]),
+                };
+                (id, data) = ipc_call(ui, reply, payload, TIMEOUT_MAX)?;
+            }
+            _ => return Err(call_failed("unexpected UI message")),
+        }
+    }
+}
+
+/// Sends one progress state to Core's progress service.
+fn progress_request(progress: &ProgressV1) -> Result<(), CallError> {
+    let progress = Progress {
+        label: str(progress.label),
+        done: progress.done,
+        total: progress.total,
+    };
+    let bytes =
+        to_bytes(&progress).map_err(|_| call_failed("failed to serialize progress request"))?;
     ipc_call(
         CoreIpcService::Progress.into(),
-        value.id(),
+        PROGRESS_MSG,
         &bytes,
         TIMEOUT_MAX,
     )?;
@@ -94,342 +299,117 @@ fn ipc_progress_call(value: &TrezorProgressEnum) -> Result<(), CallError> {
 pub struct TrezorUiV1Impl;
 
 impl UiV1 for TrezorUiV1Impl {
-    extern "C" fn confirm_value<'a>(
+    extern "C" fn ui_call_v1<'a>(
         &self,
-        value: ConfirmValue<'a>,
-    ) -> ServiceResult<TrezorUiResult> {
-        ui_call(&TrezorUiEnum::ConfirmValue(structs::ConfirmValue {
-            title: value.title.as_str().into(),
-            value: value.value.as_str().into(),
-            description: opt_str(value.description),
-            is_data: value.is_data,
-            subtitle: opt_str(value.subtitle),
-            verb: opt_str(value.verb),
-            info: value.info,
-            hold: value.hold,
-            chunkify: value.chunkify,
-            page_counter: value.page_counter,
-            cancel: value.cancel,
-            br_name: opt_str(value.br_name),
-            br_code: value.br_code,
-            external_menu: value.external_menu,
-            footer: as_opt_str(value.footer_text).map(|t| (t.into(), value.footer_bold)),
-        }))
-        .into()
+        request: TrezorUiEnumV1<'a>,
+    ) -> ServiceResult<TrezorUiResultV1> {
+        ui_request(request).into()
     }
 
-    extern "C" fn confirm_value_intro<'a>(
-        &self,
-        value: ConfirmValueIntro<'a>,
-    ) -> ServiceResult<TrezorUiResult> {
-        ui_call(&TrezorUiEnum::ConfirmValueIntro(
-            structs::ConfirmValueIntro {
-                title: value.title.as_str().into(),
-                value: value.value.as_str().into(),
-                subtitle: opt_str(value.subtitle),
-                verb: opt_str(value.verb),
-                verb_cancel: opt_str(value.verb_cancel),
-                verb_view_all: opt_str(value.verb_view_all),
-                hold: value.hold,
-                chunkify: value.chunkify,
-                br_name: opt_str(value.br_name),
-                br_code: value.br_code,
-            },
-        ))
-        .into()
+    extern "C" fn progress_v1<'a>(&self, progress: ProgressV1<'a>) -> ServiceResult<()> {
+        progress_request(&progress).into()
     }
+}
 
-    extern "C" fn confirm_summary<'a>(
-        &self,
-        value: ConfirmSummary<'a>,
-    ) -> ServiceResult<TrezorUiResult> {
-        let mut account_items = alloc::vec::Vec::new();
-        let mut extra_items = alloc::vec::Vec::new();
-        if let core::option::Option::Some(items) =
-            core::option::Option::<Slice<'a, Property<'a>>>::from(value.account_items)
-        {
-            to_properties(items.as_slice(), &mut account_items);
+#[cfg(test)]
+mod tests_wire_fixtures;
+
+#[cfg(test)]
+mod tests {
+    use trezor_app_sdk::modui::{Extra, Field, TextSource};
+    use trezor_app_sdk::traits::ui::{DoneRequest as AbiDone, ReviewRequest as AbiReview};
+
+    use super::*;
+    use crate::structs::{ArchivedTrezorUiEnum, ArchivedWireField};
+
+    /// A source that is never read: only its length crosses.
+    pub(super) struct Unread;
+
+    impl TextSource for Unread {
+        fn read(&self, _offset: u32, _buf: &mut [u8]) -> trezor_app_sdk::Result<()> {
+            Ok(())
         }
-        if let core::option::Option::Some(items) =
-            core::option::Option::<Slice<'a, Property<'a>>>::from(value.extra_items)
-        {
-            to_properties(items.as_slice(), &mut extra_items);
-        }
-        ui_call(&TrezorUiEnum::ConfirmSummary(structs::ConfirmSummary {
-            title: value.title.as_str().into(),
-            amount: opt_str(value.amount),
-            amount_label: opt_str(value.amount_label),
-            fee: value.fee.as_str().into(),
-            fee_label: value.fee_label.as_str().into(),
-            account_title: opt_str(value.account_title),
-            account_items: if account_items.is_empty() {
-                None
-            } else {
-                Some(account_items.as_slice().into())
-            },
-            extra_title: opt_str(value.extra_title),
-            extra_items: if extra_items.is_empty() {
-                None
-            } else {
-                Some(extra_items.as_slice().into())
-            },
-            back_button: value.back_button,
-            br_name: opt_str(value.br_name),
-            br_code: value.br_code,
-        }))
-        .into()
     }
 
-    extern "C" fn confirm_action<'a>(
-        &self,
-        value: ConfirmAction<'a>,
-    ) -> ServiceResult<TrezorUiResult> {
-        ui_call(&TrezorUiEnum::ConfirmAction(structs::ConfirmAction {
-            title: value.title.as_str().into(),
-            action: value.action.as_str().into(),
-            description: opt_str(value.description),
-            subtitle: opt_str(value.subtitle),
-            hold: value.hold,
-            cancel: value.cancel,
-            verb: opt_str(value.verb),
-            br_name: opt_str(value.br_name),
-            br_code: value.br_code,
-            external_menu: value.external_menu,
-        }))
-        .into()
-    }
-
-    extern "C" fn select_menu<'a>(&self, value: SelectMenu<'a>) -> ServiceResult<TrezorUiResult> {
-        let items: alloc::vec::Vec<structs::StrSlice> = value
-            .items
-            .as_slice()
-            .iter()
-            .map(|s| s.as_str().into())
-            .collect();
-        ui_call(&TrezorUiEnum::SelectMenu(structs::SelectMenu {
-            items: items.as_slice().into(),
-            cancel: opt_str(value.cancel),
-            br_code: value.br_code,
-        }))
-        .into()
-    }
-
-    extern "C" fn confirm_properties<'a>(
-        &self,
-        value: ConfirmProperties<'a>,
-    ) -> ServiceResult<TrezorUiResult> {
-        let mut props = alloc::vec::Vec::new();
-        to_properties(value.props.as_slice(), &mut props);
-        ui_call(&TrezorUiEnum::ConfirmProperties(
-            structs::ConfirmProperties {
-                title: value.title.as_str().into(),
-                props: props.as_slice().into(),
-                subtitle: opt_str(value.subtitle),
-                verb: opt_str(value.verb),
-                hold: value.hold,
-                br_name: opt_str(value.br_name),
-                br_code: value.br_code,
-                external_menu: value.external_menu,
-            },
-        ))
-        .into()
-    }
-
-    extern "C" fn show_properties<'a>(&self, value: ShowProperties<'a>) -> ServiceResult<()> {
-        let mut props = alloc::vec::Vec::new();
-        to_properties(value.props.as_slice(), &mut props);
-        ui_call_void(&TrezorUiEnum::ShowProperties(structs::ShowProperties {
-            title: value.title.as_str().into(),
-            props: props.as_slice().into(),
-            subtitle: opt_str(value.subtitle),
-            br_name: opt_str(value.br_name),
-            br_code: value.br_code,
-        }))
-        .into()
-    }
-
-    extern "C" fn show_warning<'a>(&self, value: ShowWarning<'a>) -> ServiceResult<()> {
-        ui_call_void(&TrezorUiEnum::ShowWarning(structs::ShowWarning {
-            title: value.title.as_str().into(),
-            content: value.content.as_str().into(),
-            verb: value.verb.as_str().into(),
-            br_name: opt_str(value.br_name),
-            br_code: value.br_code,
-            allow_cancel: value.allow_cancel,
-            danger: value.danger,
-        }))
-        .into()
-    }
-
-    extern "C" fn show_info_with_cancel<'a>(
-        &self,
-        value: ShowInfoWithCancel<'a>,
-    ) -> ServiceResult<TrezorUiResult> {
-        let mut items = alloc::vec::Vec::new();
-        to_properties(value.items.as_slice(), &mut items);
-        ui_call_confirm(&TrezorUiEnum::ShowInfoWithCancel(
-            structs::ShowInfoWithCancel {
-                title: value.title.as_str().into(),
-                items: items.as_slice().into(),
-                chunkify: value.chunkify,
-                br_name: opt_str(value.br_name),
-                br_code: value.br_code,
-            },
-        ))
-        .into()
-    }
-
-    extern "C" fn show_mismatch<'a>(
-        &self,
-        value: ShowMismatch<'a>,
-    ) -> ServiceResult<TrezorUiResult> {
-        ui_call_confirm(&TrezorUiEnum::ShowMismatch(structs::ShowMismatch {
-            title: value.title.as_str().into(),
-            br_code: value.br_code,
-        }))
-        .into()
-    }
-
-    extern "C" fn confirm_trade<'a>(
-        &self,
-        value: ConfirmTrade<'a>,
-    ) -> ServiceResult<TrezorUiResult> {
-        ui_call(&TrezorUiEnum::ConfirmTrade(structs::ConfirmTrade {
-            title: value.title.as_str().into(),
-            subtitle: value.subtitle.as_str().into(),
-            buy: value.buy.as_str().into(),
-            sell: opt_str(value.sell),
-            back_button: value.back_button,
-            br_name: opt_str(value.br_name),
-            br_code: value.br_code,
-        }))
-        .into()
-    }
-
-    extern "C" fn show_danger<'a>(&self, value: ShowDanger<'a>) -> ServiceResult<TrezorUiResult> {
-        ui_call_confirm(&TrezorUiEnum::ShowDanger(structs::ShowDanger {
-            title: value.title.as_str().into(),
-            content: value.content.as_str().into(),
-            br_name: opt_str(value.br_name),
-            br_code: value.br_code,
-            verb_cancel: opt_str(value.verb_cancel),
-            menu_title: opt_str(value.menu_title),
-        }))
-        .into()
-    }
-
-    extern "C" fn show_success<'a>(&self, value: ShowSuccess<'a>) -> ServiceResult<()> {
-        ui_call_void(&TrezorUiEnum::ShowSuccess(structs::ShowSuccess {
-            title: value.title.as_str().into(),
-            content: value.content.as_str().into(),
-            button: value.button.as_str().into(),
-            duration_ms: value.duration_ms.into(),
-            br_name: opt_str(value.br_name),
-            br_code: value.br_code,
-        }))
-        .into()
-    }
-
-    extern "C" fn request_number<'a>(
-        &self,
-        value: RequestNumber<'a>,
-    ) -> ServiceResult<TrezorUiResult> {
-        match ui_call(&TrezorUiEnum::RequestNumber(structs::RequestNumber {
-            title: value.title.as_str().into(),
-            content: value.content.as_str().into(),
-            initial: value.initial,
-            min: value.min,
-            max: value.max,
-            br_code: value.br_code,
-        })) {
-            Ok(result @ TrezorUiResult::Integer(_)) => Ok(result),
-            Ok(_) => Ok(TrezorUiResult::Cancelled),
-            Err(e) => Err(e),
-        }
-        .into()
-    }
-
-    extern "C" fn show_public_key<'a>(
-        &self,
-        value: ShowPublicKey<'a>,
-    ) -> ServiceResult<TrezorUiResult> {
-        ui_call(&TrezorUiEnum::ShowPublicKey(structs::ShowPublicKey {
-            pubkey: value.pubkey.as_str().into(),
-            title: value.title.as_str().into(),
-            account: opt_str(value.account),
-            path: opt_str(value.path),
-            warning: opt_str(value.warning),
-            br_name: value.br_name.as_str().into(),
-            br_code: value.br_code,
-        }))
-        .into()
-    }
-
-    extern "C" fn confirm_with_info<'a>(
-        &self,
-        value: ConfirmWithInfo<'a>,
-    ) -> ServiceResult<TrezorUiResult> {
-        let mut items = alloc::vec::Vec::new();
-        to_str_exts(value.items.as_slice(), &mut items);
-        ui_call(&TrezorUiEnum::ConfirmWithInfo(structs::ConfirmWithInfo {
-            title: value.title.as_str().into(),
-            subtitle: opt_str(value.subtitle),
-            items: items.as_slice().into(),
-            verb: value.verb.as_str().into(),
-            verb_info: opt_str(value.verb_info),
-            br_name: opt_str(value.br_name),
-            br_code: value.br_code,
-        }))
-        .into()
-    }
-
-    extern "C" fn show_address<'a>(&self, value: ShowAddress<'a>) -> ServiceResult<TrezorUiResult> {
-        let mut xpubs = alloc::vec::Vec::new();
-        to_properties(value.xpubs.as_slice(), &mut xpubs);
-        ui_call(&TrezorUiEnum::ShowAddress(structs::ShowAddress {
-            address: value.address.as_str().into(),
-            address_qr: value.address_qr.as_str().into(),
-            title: opt_str(value.title),
-            subtitle: opt_str(value.subtitle),
-            account: opt_str(value.account),
-            path: opt_str(value.path),
-            xpubs: xpubs.as_slice().into(),
-            chunkify: value.chunkify,
-            br_code: value.br_code,
-            case_sensitive: value.case_sensitive,
-        }))
-        .into()
-    }
-
-    extern "C" fn init_progress<'a>(
-        &self,
-        description: StabbyOption<Slice<'a, u8>>,
-        title: StabbyOption<Slice<'a, u8>>,
-        indeterminate: bool,
-        danger: bool,
-    ) -> ServiceResult<()> {
-        ipc_progress_call(&TrezorProgressEnum::Init {
-            description: opt_str(description),
-            title: opt_str(title),
-            indeterminate,
-            danger,
+    fn review<'a>(
+        fields: &'a [AbiField<'a>],
+        extras: &'a [trezor_app_sdk::traits::ui::WireExtra<'a>],
+    ) -> TrezorUiEnumV1<'a> {
+        TrezorUiEnumV1::Review(AbiReview {
+            step: "send".into(),
+            title: "Send".into(),
+            fields: fields.into(),
+            extras: extras.into(),
+            answer: AbiAnswer::Strong,
         })
-        .into()
     }
 
-    extern "C" fn update_progress<'a>(
-        &self,
-        description: StabbyOption<Slice<'a, u8>>,
-        value: u32,
-    ) -> ServiceResult<()> {
-        ipc_progress_call(&TrezorProgressEnum::Update {
-            description: opt_str(description),
-            value,
-        })
-        .into()
+    #[test]
+    fn a_review_crosses_as_core_reads_it() {
+        let source = Unread;
+        let fields = [
+            Field::text("Resource", "Energy"),
+            Field::text_source("Message", 1025, &source),
+        ];
+        let more = [Field::amount("Fee", "0.1", "TRX")];
+        let extras = [Extra::new("Fee details", &more)];
+        let bytes = serialize(&review(&fields, &extras)).ok().unwrap();
+
+        let archived = rkyv::access::<ArchivedTrezorUiEnum, Failure>(&bytes).unwrap();
+        let ArchivedTrezorUiEnum::Review(review) = archived else {
+            panic!("not a review");
+        };
+        assert_eq!(review.title.as_ref(), "Send");
+        assert!(matches!(
+            review.answer,
+            crate::structs::ArchivedAnswer::Strong
+        ));
+        let [text, streamed] = review.fields.as_ref() else {
+            panic!("not two fields");
+        };
+        assert!(
+            matches!(text, ArchivedWireField::Text { label, value } if label.as_ref() == "Resource" && value.as_ref() == "Energy")
+        );
+        assert!(
+            matches!(streamed, ArchivedWireField::TextSource { label, len } if label.as_ref() == "Message" && *len == 1025)
+        );
+        let [extra] = review.extras.as_ref() else {
+            panic!("not one extra");
+        };
+        assert_eq!(extra.label.as_ref(), "Fee details");
+        assert!(matches!(
+            extra.fields.as_ref(),
+            [ArchivedWireField::Amount { ticker, .. }] if ticker.as_ref() == "TRX"
+        ));
     }
 
-    extern "C" fn end_progress(&self) -> ServiceResult<()> {
-        ipc_progress_call(&TrezorProgressEnum::End).into()
+    #[test]
+    fn the_request_does_not_grow_with_the_text() {
+        fn size(len: u32) -> usize {
+            let source = Unread;
+            let fields = [Field::text_source("a", len, &source)];
+            serialize(&review(&fields, &[])).ok().unwrap().len()
+        }
+
+        assert_eq!(size(4), size(1024));
+        assert!(size(1024) < 128);
+    }
+
+    #[test]
+    fn a_done_crosses_as_core_reads_it() {
+        let done = TrezorUiEnumV1::Done(AbiDone {
+            step: "done".into(),
+            text: "Signed".into(),
+        });
+        let bytes = serialize(&done).ok().unwrap();
+        let archived = rkyv::access::<ArchivedTrezorUiEnum, Failure>(&bytes).unwrap();
+        assert!(
+            matches!(archived, ArchivedTrezorUiEnum::Done(done) if done.text.as_ref() == "Signed")
+        );
+    }
+
+    #[test]
+    fn a_reserved_request_does_not_cross() {
+        assert!(serialize(&TrezorUiEnumV1::Reserved([0; 16])).is_err());
     }
 }

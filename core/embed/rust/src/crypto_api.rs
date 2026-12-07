@@ -41,7 +41,8 @@ extern "C" fn new_deserialize_crypto_message(
             .map_err(|_| Error::ValueError(c"Invalid crypto message"))?;
 
         let result: Obj = match archived {
-            Archived::<TrezorCryptoEnum>::GetPublicNode { curve, address_n } => {
+            Archived::<TrezorCryptoEnum>::GetPublicNode { curve, address_n }
+            | Archived::<TrezorCryptoEnum>::GetPrivateNode { curve, address_n } => {
                 (Obj::from(*curve), obj_from_dp_slice(address_n)?).try_into()?
             }
             Archived::<TrezorCryptoEnum>::EcdsaSignDigest {
@@ -61,6 +62,7 @@ extern "C" fn new_deserialize_crypto_message(
                 )
                     .try_into()?
             }
+            Archived::<TrezorCryptoEnum>::RandomBytes { len } => Obj::try_from(len.to_native())?,
             Archived::<TrezorCryptoEnum>::Ed25519Sign { address_n, message } => (
                 obj_from_dp_slice(address_n)?,
                 Obj::try_from(message.as_ref())?,
@@ -123,7 +125,7 @@ extern "C" fn new_serialize_crypto_result(
         } else if obj.is_bytes() {
             // SAFETY: bytes are immutable, `kwargs` keeps `obj` alive for the
             // whole block, and `data` is only borrowed until it is serialized.
-            let data = unwrap!(unsafe { crate::micropython::buffer::get_buffer(obj) });
+            let data = unsafe { crate::micropython::buffer::get_buffer(obj) }?;
             TrezorCryptoResult::Bytes(data.into())
         } else if obj.is_immediate() {
             TrezorCryptoResult::Boolean(bool::try_from(obj)?)

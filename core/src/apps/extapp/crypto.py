@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING
 
 import trezorcrypto_api
 from trezor import loop
+from trezor.crypto import random
 from trezor.ui import Shutdown as ui_shutdown
 from trezor.wire import context
 
@@ -28,6 +29,14 @@ _ECDSA_SIGN_DIGEST = 1
 _ED25519_SIGN = 2
 _GET_ADDRESS_MAC = 3
 _CHECK_ADDRESS_MAC = 4
+_GET_PRIVATE_NODE = 5
+_RANDOM_BYTES = 6
+
+# operations for high-trust apps only (`AppImage.high_trust()`)
+_HIGH_TRUST_OPERATIONS = (_GET_PRIVATE_NODE, _RANDOM_BYTES)
+
+# `RANDOM_BYTES_MAX` in the api crate
+_RANDOM_BYTES_MAX = 64
 
 # `CanonicalSig` values in the SDK.
 _CANONICAL_ANY = 0
@@ -47,6 +56,9 @@ async def handle(session: Session, msg: IpcMessage) -> None:
     handler = _HANDLERS.get(msg.message_id)
     if handler is None:
         session.die("Unknown crypto operation")
+    if msg.message_id in _HIGH_TRUST_OPERATIONS and not session.image.high_trust():
+        # the SDK only offers them to high-trust apps
+        session.die("High-trust crypto operation from an app that isn't high-trust")
 
     try:
         obj = trezorcrypto_api.deserialize_crypto_message(data=bytes(msg.data))
@@ -98,6 +110,30 @@ async def _get_public_node(session: Session, obj: Any) -> bytes:
         + node.chain_code()
         + node.public_key()
     )
+
+
+async def _get_private_node(session: Session, obj: Any) -> bytes:
+    # like `_get_public_node`, with 0x00 and the private key as in an xprv
+    curve, address_n = obj
+    _check_path(session, address_n)
+    keychain = await session.keychain(_curve(curve))
+    node = keychain.derive(address_n)
+    return (
+        node.depth().to_bytes(1, "big")
+        + node.fingerprint().to_bytes(4, "big")
+        + node.child_num().to_bytes(4, "big")
+        + node.chain_code()
+        + b"\x00"
+        + node.private_key()
+    )
+
+
+async def _random_bytes(session: Session, length: int) -> bytes:
+    if not 0 < length <= _RANDOM_BYTES_MAX:
+        raise ValueError("Invalid random length")
+    # strong: the MCU's TRNG mixed with the secure elements', as for Core's own
+    # secrets; costs a secure element request per 32 bytes
+    return random.bytes(length, True)
 
 
 async def _ecdsa_sign_digest(session: Session, obj: Any) -> bytes:
@@ -169,4 +205,6 @@ _HANDLERS: dict[int, CryptoHandler] = {
     _ED25519_SIGN: _ed25519_sign,
     _GET_ADDRESS_MAC: _get_address_mac,
     _CHECK_ADDRESS_MAC: _check_address_mac,
+    _GET_PRIVATE_NODE: _get_private_node,
+    _RANDOM_BYTES: _random_bytes,
 }

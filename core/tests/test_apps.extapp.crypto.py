@@ -43,6 +43,33 @@ class FakeMessage:
     data = b""
 
 
+class PrivateNodeMessage:
+    message_id = 5  # get_private_node
+    data = b""
+
+
+class FakeRandom:
+    def __init__(self):
+        self.calls = []
+
+    def bytes(self, length, strong=False):
+        self.calls.append((length, strong))
+        return b"\x00" * length
+
+
+class RandomBytesMessage:
+    message_id = 6  # random bytes
+    data = b""
+
+
+class FakeImage:
+    def __init__(self, high_trust):
+        self._high_trust = high_trust
+
+    def high_trust(self):
+        return self._high_trust
+
+
 @unittest.skipUnless(utils.USE_APP_LOADING, "built without app loading")
 class TestCryptoHandle(unittest.TestCase):
     def setUp(self):
@@ -65,6 +92,11 @@ class TestCryptoHandle(unittest.TestCase):
         # the real binding; `setUp` only stubs the module in `crypto`
         with self.assertRaises(TypeError):
             self.api.deserialize_crypto_message(data=123)
+
+    def test_deserialize_random_bytes(self):
+        # `random_bytes_encoding` in the api crate
+        data = bytes([6, 0, 0, 0, 64]) + bytes(51)
+        self.assertEqual(self.api.deserialize_crypto_message(data=data), 64)
 
     def test_failure_reported_to_app(self):
         session = FakeSession()
@@ -90,6 +122,71 @@ class TestCryptoHandle(unittest.TestCase):
             )
         with self.assertRaises(ValueError):
             await_result(crypto._get_public_node(session, (0, address_n)))
+        with self.assertRaises(ValueError):
+            await_result(crypto._get_private_node(session, (0, address_n)))
+
+    def test_private_node_needs_high_trust(self):
+        session = FakeSession()
+        session.image = FakeImage(False)
+        with self.assertRaises(AssertionError):
+            await_result(crypto.handle(session, PrivateNodeMessage()))
+        self.assertEqual(session.sent, [])
+
+        # a high-trust app gets past the check, to the stubbed deserializer
+        session = FakeSession()
+        session.image = FakeImage(True)
+        await_result(crypto.handle(session, PrivateNodeMessage()))
+        self.assertEqual(session.sent, [(SERVICE_CRYPTO, MSG_ID_ERROR, b"")])
+
+    def test_random_bytes_needs_high_trust(self):
+        session = FakeSession()
+        session.image = FakeImage(False)
+        with self.assertRaises(AssertionError):
+            await_result(crypto.handle(session, RandomBytesMessage()))
+        self.assertEqual(session.sent, [])
+
+    def test_random_bytes(self):
+        session = FakeSession()
+        for length in (1, crypto._RANDOM_BYTES_MAX):
+            data = await_result(crypto._random_bytes(session, length))
+            self.assertEqual(len(data), length)
+        self.assertNotEqual(
+            await_result(crypto._random_bytes(session, crypto._RANDOM_BYTES_MAX)),
+            await_result(crypto._random_bytes(session, crypto._RANDOM_BYTES_MAX)),
+        )
+        for length in (0, crypto._RANDOM_BYTES_MAX + 1):
+            with self.assertRaises(ValueError):
+                await_result(crypto._random_bytes(session, length))
+
+    def test_random_bytes_strong(self):
+        # mixes in the secure elements' entropy, not only the MCU's TRNG
+        fake = FakeRandom()
+        random = crypto.random
+        crypto.random = fake
+        try:
+            await_result(crypto._random_bytes(FakeSession(), 32))
+        finally:
+            crypto.random = random
+        self.assertEqual(fake.calls, [(32, True)])
+
+    def test_private_node(self):
+        seed = bip39.seed(" ".join(["all"] * 12), "")
+        session = KeychainSession(seed)
+        address_n = [H_(44), H_(60), H_(0), 0, 0]
+        raw = await_result(crypto._get_private_node(session, (0, address_n)))
+        private_key = Keychain(seed, "secp256k1", [AlwaysMatchingSchema]).derive(
+            address_n
+        )
+        # depth, parent fingerprint, child number, chain code, then as in an xprv
+        self.assertEqual(
+            raw,
+            bytes.fromhex(
+                "05161785b400000000"
+                "31781a3a614d466d80e9bb16b5dd55eec981f4ef79b8ecfa29fb9d5954a76a70"
+                "00"
+            )
+            + private_key.private_key(),
+        )
 
     def test_ecdsa_sign_unsupported_curve(self):
         # guards against `_ECDSA_CURVES` growing without a signer for the curve

@@ -8,9 +8,11 @@ use trezor_app_sdk::traits::crypto::{
     BoxedHasher, CanonicalSig, CryptoError, CryptoV1, Curve, EcdsaCurve, HashingAlgorithm,
     HmacAlgorithm, XPUB_RAW_LEN,
 };
+use trezor_app_sdk::traits::high_trust::XPRV_RAW_LEN;
 use trezor_app_sdk::traits::util::{CoreServiceError, FastResult, ServiceResult, TIMEOUT_MAX};
+use zeroize::Zeroize;
 
-use crate::crypto_ipc::{TrezorCryptoEnum, TrezorCryptoResult};
+use crate::crypto_ipc::{RANDOM_BYTES_MAX, TrezorCryptoEnum, TrezorCryptoResult};
 use crate::wire::{CoreIpcService, MSG_ID_ERROR, call_failed, ipc_call, service_error, to_bytes};
 
 /// A failed call into Core's crypto service, as reported to the app.
@@ -69,6 +71,42 @@ fn expect_bool(data: &[u8]) -> Result<bool, CryptoCallError> {
         rkyv::Archived::<TrezorCryptoResult>::Boolean(value) => Ok(*value),
         _ => Err(unexpected_response()),
     }
+}
+
+/// The node at `address_n` on `curve` with its private key, which Core serves
+/// to high-trust apps only.
+pub(crate) fn get_private_node(
+    curve: Curve,
+    address_n: &[u32],
+) -> Result<[u8; XPRV_RAW_LEN], CryptoCallError> {
+    let mut data = ipc_crypto_call(&TrezorCryptoEnum::GetPrivateNode {
+        curve: curve as u8,
+        address_n: address_n.into(),
+    })?;
+    let node = expect_array::<XPRV_RAW_LEN>(&data);
+    data.as_mut().zeroize();
+    node
+}
+
+/// Fills `buffer` with random bytes from Core, which serves them to high-trust
+/// apps only, in requests of up to [`RANDOM_BYTES_MAX`] bytes.
+pub(crate) fn fill_random_buffer(buffer: &mut [u8]) -> Result<(), CryptoCallError> {
+    for chunk in buffer.chunks_mut(RANDOM_BYTES_MAX) {
+        let mut data = ipc_crypto_call(&TrezorCryptoEnum::RandomBytes {
+            len: chunk.len() as u32,
+        })?;
+        let copied = match expect_bytes(&data) {
+            Ok(bytes) if bytes.len() == chunk.len() => {
+                chunk.copy_from_slice(bytes);
+                Ok(())
+            }
+            Ok(_) => Err(unexpected_response()),
+            Err(e) => Err(e),
+        };
+        data.as_mut().zeroize();
+        copied?;
+    }
+    Ok(())
 }
 
 /// Maps an [`EcdsaCurve`] to the curve `crypto::ecdsa` understands.

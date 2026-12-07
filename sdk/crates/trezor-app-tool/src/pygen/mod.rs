@@ -48,10 +48,12 @@ pub fn generate(package_dir: &Path) -> Result<()> {
         )
     })?;
     let defs = model::Definitions::from_descriptors(&descriptors)?;
-    let python = render::render(&defs);
+    let python = render::render(&defs).context("Failed to render Python messages")?;
 
     let out_file = package_dir.join(OUT_FILE);
-    let out_dir = out_file.parent().expect("OUT_FILE has a parent");
+    let out_dir = out_file
+        .parent()
+        .with_context(|| format!("No parent directory for {}", out_file.display()))?;
     fs::create_dir_all(out_dir)
         .with_context(|| format!("Failed to create {}", out_dir.display()))?;
     let init = out_dir.join("__init__.py");
@@ -76,9 +78,9 @@ fn collect_proto_files(proto_dir: &Path) -> Result<Vec<PathBuf>> {
     for entry in fs::read_dir(proto_dir)
         .with_context(|| format!("Failed to read {}", proto_dir.display()))?
     {
-        let path = entry?.path();
-        if path.extension().is_some_and(|ext| ext == "proto") {
-            files.push(PathBuf::from(path.file_name().expect("file has a name")));
+        let name = PathBuf::from(entry?.file_name());
+        if name.extension().is_some_and(|ext| ext == "proto") {
+            files.push(name);
         }
     }
     files.sort();
@@ -109,6 +111,19 @@ message M {
             python.contains(r#"default=b'a\366\'\"\\\n\000z')"#),
             "{python}"
         );
+    }
+
+    #[test]
+    fn collect_proto_files_returns_sorted_proto_names() {
+        let root = std::env::temp_dir().join(format!("app-tool-collect-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        for name in ["b.proto", "a.proto", "notes.txt", "proto"] {
+            fs::write(root.join(name), "").unwrap();
+        }
+        let files = collect_proto_files(&root).unwrap();
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(files, [PathBuf::from("a.proto"), PathBuf::from("b.proto")]);
     }
 
     #[test]

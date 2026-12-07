@@ -35,10 +35,16 @@ extern crate alloc;
 /// The stable-ABI traits and types shared with Core.
 pub mod traits;
 
+// Always available: shared API structs used by both core app and extapps
+pub mod structs;
+
 #[cfg(feature = "app")]
 /// The app runtime: the entry point, access to Core's API and the heap
 /// allocator, and the app-facing API re-exported below.
 pub mod app_runtime;
+
+#[cfg(feature = "app")]
+pub mod modui;
 
 #[cfg(feature = "test")]
 pub mod mock;
@@ -52,7 +58,7 @@ pub use app_runtime::{
     codec::{WireDecode, WireEncode, WireRequest, wire_request},
     crypto,
     error::{self, Error, IntoAppResult, Result, ResultExt, ServiceResultExt},
-    log, ui, util,
+    high_trust, log, util,
     wire::{wire_call, wire_error, wire_receive, wire_send},
 };
 #[cfg(feature = "app")]
