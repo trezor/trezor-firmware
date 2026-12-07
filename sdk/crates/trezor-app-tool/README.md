@@ -1,110 +1,104 @@
-# Trezor App Tool
+# trezor-app-tool
 
-`trezor-app-tool` supports the development workflow for Trezor external applications. It builds, packages, checks, and tests apps with the target, features, and artifacts required by Trezor firmware.
+Builds, checks and tests Trezor apps written with
+[`trezor-app-sdk`](https://crates.io/crates/trezor-app-sdk). It runs Cargo
+with the target, features and profile an app needs, and turns the app's ELF
+into the image Trezor Core loads.
 
-## Invocation
+> ⚠️ **Work in progress.** Commands and options can change in any release
+> until 1.0, and no released Trezor firmware loads apps yet.
 
-The tool is available in two development contexts.
-
-### Standalone Application Repository
-
-In a standalone external-app repository, enter the repository's Nix shell and run `app-tool` directly:
-
-```sh
-nix-shell
-app-tool <command> [options]
-```
-
-Use `--package` when the repository contains more than one application. A single-app repository can omit it.
-
-### Trezor Firmware Repository
-
-From the `trezor-firmware` repository, run app-tool through `xtask`:
+## Installation
 
 ```sh
-xtask apps <command> [options]
+cargo install trezor-app-tool
 ```
 
-Use `--package` to select one or more external apps. Without it, the command operates on the applicable apps in the repository.
+This installs the `trezor-app-tool` binary. Run it from the app's directory,
+or from a Cargo workspace that holds several apps.
 
-## Package Selection
+## Requirements
 
-`-p`, `--package <PACKAGE>` selects an app package. Repeat the option to work with multiple apps:
+- The app's toolchain: nightly Rust with the `rust-src` component and the
+  `thumbv8m.main-none-eabihf` target, see the `trezor-app-sdk` README.
+- For `size`: [`cargo-binutils`](https://crates.io/crates/cargo-binutils)
+  and the `llvm-tools` component.
+- For `device-test`: [`uv`](https://docs.astral.sh/uv/), and the app set up
+  as a Python project that depends on `trezor` (the Python client) and
+  `pytest`, with a `tests/conftest.py` that takes the `--app` and `--lang`
+  options. The [example apps](https://github.com/trezor/trezor-firmware/tree/main/sdk/apps)
+  show the setup.
+- For `fmt`: `ruff`, `flake8` and `pyright`, for the Python tests.
+
+## Usage
 
 ```sh
-xtask apps build -p app-one -p app-two --arch armv8m
+trezor-app-tool <command> [options]
 ```
-
-## Commands
 
 | Command | Purpose |
-| --- | --- |
-| `build` | Build and package external applications. |
-| `check` | Type-check external applications. |
-| `clippy` | Run Clippy checks. |
-| `size` | Show binary size information. |
-| `test` | Run Rust unit tests. |
-| `device-test` | Run device tests against an emulator or physical device. |
-| `fmt` | Format application sources and check formatting. |
-| `clean` | Remove app build artifacts. |
+| ------- | ------- |
+| `build` | Build the app and write its image, proof and root packet into the artifacts directory |
+| `check` | Type-check the app |
+| `clippy` | Run Clippy on the app |
+| `size` | Show the size of the app's sections; build first |
+| `test` | Run the app's unit tests on the host |
+| `device-test` | Build the app and run its Python device tests against a running emulator |
+| `fmt` | Format the Rust sources, translations and Python tests; `--check` only reports |
+| `clean` | Remove the build artifacts |
 
-Run `app-tool --help` or `xtask apps --help` to list commands, and append `--help` to a command for its complete options.
+`trezor-app-tool --help` lists every command, and `trezor-app-tool <command>
+--help` its options. The common ones:
+
+| Option | Meaning |
+| ------ | ------- |
+| `-p`, `--package <PACKAGE>` | The app to work on; repeat it for several. Without it, every app in the workspace |
+| `--arch <ARCH>` | The device architecture, by default `armv8m`; one build runs on every model |
+| `-e`, `--emulator` | Build for the emulator on the host |
+| `-d`, `--debug` | Use the `debug-fw` profile and the `debug` feature |
+| `--lang <LANG>` | The language the app is built for, by default `en` |
+| `--log-level <LEVEL>` | `error`, `warn`, `info` (default) or `debug` |
+| `--production` | Build without development keys |
 
 ## Build
 
-Builds the selected apps for hardware or the emulator, converts each ELF into a loadable app binary, and publishes the resulting artifacts. Every build also creates the app proofs and a RootPacket signed with development keys, which only non-production firmware accepts; `--production` does not change that yet. Use `--production` for a production build and `--debug` to use the debug firmware profile. Apps are model-agnostic: a device build targets `armv8m` (the default `--arch`), an emulator build (`--emulator`) the host.
-
 ```sh
-app-tool build [--package <PACKAGE>] [options]
-xtask apps build [--package <PACKAGE>] [options]
+trezor-app-tool build      # for the device
+trezor-app-tool build -e   # for the emulator
 ```
 
-## Check and Lint
+A build enables the app's features for the language and log level
+(`lang_en`, `log_level_info`, ...), plus `emulator`, `debug` and `dev_keys`
+as selected, so the app's `Cargo.toml` defines them all. It uses the
+`release-fw` profile, or `debug-fw` with `--debug`.
 
-`check` type-checks the selected apps without producing app artifacts. `clippy` runs the same target, feature, and profile configuration through Clippy. Pass the same target options that would be used for `build`.
+Next to the app's image, the build writes the app's Merkle proof and a root
+packet signed with development keys, which only development firmware
+accepts. `--production` does not change the signing yet.
 
-```sh
-app-tool check [--package <PACKAGE>] [options]
-app-tool clippy [--package <PACKAGE>] [options]
-```
-
-## Size Analysis
-
-Displays section sizes for the selected app binary using the requested target configuration. Build the app first so the binary is available for analysis. Requires `cargo-binutils` and the toolchain's `llvm-tools` component. The repository's nix shell provides both; with rustup, run `cargo install cargo-binutils` and `rustup component add llvm-tools`.
+## Tests
 
 ```sh
-app-tool size [--package <PACKAGE>] [options]
+trezor-app-tool test             # unit tests on the host
+trezor-app-tool device-test -e   # device tests against a running emulator
 ```
 
-## Rust Unit Tests
+`test` runs `cargo test` with the `test` feature, which swaps Core for
+`trezor-app-sdk`'s mock.
 
-Runs host-side Rust unit tests with the selected language feature. Use `-t`, `--test <TEST>` to run a specific test; without it, all package tests run.
+`device-test` builds the app, generates the Python classes of its protobuf
+messages into `tests/generated/`, and runs `pytest` with the built app. It does
+not start the emulator: start one with app support first. `-t <TEST>` selects
+a test, `--ui test` checks screenshots against the app's fixtures and
+`--ui record` records them.
 
-```sh
-app-tool test [--package <PACKAGE>] [options]
-```
+## License
 
-## Device Tests
+GPL-3.0-only.
 
-Runs an app's Python device tests against an already-built artifact and a running emulator or reachable physical device. It does not start the emulator. Use `-t`, `--test <TEST>` to select a test, and `--ui [test|record]` to check UI screenshots against the app's fixtures or record them (`--ui` alone means `test`).
+## Links
 
-```sh
-app-tool device-test [--package <PACKAGE>] [options]
-```
-
-## Formatting
-
-Formats Rust sources, application translations, and Python files in each app's `tests/` directory. Pass `--check` to report formatting differences without changing files.
-
-```sh
-app-tool fmt [--package <PACKAGE>] [--check]
-```
-
-## Cleaning
-
-Removes the build artifacts for the current app workspace.
-
-```sh
-app-tool clean
-```
-
+- [Changelog](https://github.com/trezor/trezor-firmware/blob/main/sdk/crates/trezor-app-tool/CHANGELOG.md)
+- [Source code](https://github.com/trezor/trezor-firmware/tree/main/sdk/crates/trezor-app-tool)
+- [`trezor-app-sdk`](https://crates.io/crates/trezor-app-sdk) and
+  [`trezor-app-build`](https://crates.io/crates/trezor-app-build)

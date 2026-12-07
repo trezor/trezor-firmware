@@ -2,7 +2,7 @@
 name = "trezor-app-tool"
 version = "0.9.0"
 edition = "2024"
-description = "Build and test tool for Trezor external apps"
+description = "Builds, checks and tests Trezor apps"
 license = "GPL-3.0-only"
 repository = "https://github.com/trezor/trezor-firmware"
 exclude = ["supply-chain/", ".changelog.d/", "towncrier.toml", ".towncrier.template.md"]
