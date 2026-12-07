@@ -70,9 +70,8 @@ impl Nonce {
 }
 
 /// Sent by device after successful handshake to indicate whether pairing is required.
-#[cfg_attr(any(test, debug_assertions), derive(Debug))]
 #[repr(u8)]
-#[derive(Copy, Clone, PartialEq, Eq)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum PairingState {
     Unpaired = 0,
     Paired = 1,
@@ -158,9 +157,8 @@ enum ReceiveState<R: Role> {
 /// indicated. While application messages in encrypted transport phase can also use protobuf
 /// messages, their meaning is generally different than in the other phases.
 /// Application can use this enum to distinguish the context.
-#[cfg_attr(any(test, debug_assertions), derive(Debug))]
 #[repr(u8)]
-#[derive(Copy, Clone, PartialEq, Eq)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Phase {
     /// Channel is in pairing or credential phase, depending on the outcome of the handshake
     /// phase.
@@ -485,8 +483,7 @@ impl<R: Role, B: Backend> Channel<R, B> {
 }
 
 /// Whether channel state changed after calling [`ChannelIO::packet_in`].
-#[cfg_attr(any(test, debug_assertions), derive(Debug))]
-#[derive(PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PacketInResult {
     /// Channel ingested the packet and updated its state.

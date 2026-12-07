@@ -1,8 +1,7 @@
 use trezor_noise_protocol::{Error as NoiseError, ErrorKind as NoiseErrorKind};
 
 /// Payload of `transport_error` message type (0x42).
-#[cfg_attr(any(test, debug_assertions), derive(Debug))]
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum TransportError {
     /// Issued by the recipient when the transport layer is busy reassembling a message
@@ -32,6 +31,14 @@ impl TransportError {
         }
     }
 }
+
+impl core::fmt::Display for TransportError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl core::error::Error for TransportError {}
 
 impl From<TransportError> for u8 {
     fn from(val: TransportError) -> u8 {
@@ -63,8 +70,7 @@ impl TryFrom<&[u8]> for TransportError {
     }
 }
 
-#[cfg_attr(any(test, debug_assertions), derive(Debug))]
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
     /// Invalid data/operation from crate user.
     UnexpectedInput,
@@ -116,4 +122,23 @@ impl Error {
     pub const fn crypto_error() -> Self {
         Self::CryptoError
     }
+
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::UnexpectedInput => "unexpected input",
+            Self::NotReady => "not ready",
+            Self::MalformedData => "malformed data",
+            Self::InvalidChecksum => "invalid checksum",
+            Self::InsufficientBuffer => "insufficient buffer",
+            Self::CryptoError => "cryptography error",
+        }
+    }
 }
+
+impl core::fmt::Display for Error {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl core::error::Error for Error {}
