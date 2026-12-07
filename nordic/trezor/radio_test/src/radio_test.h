@@ -232,4 +232,11 @@ void radio_rx_stats_get(struct radio_rx_stats *rx_stats);
  */
 void toggle_dcdc_state(uint8_t dcdc_state);
 
+/**@brief Function for initializing the radio test and its shell commands.
+ *
+ * Runs at boot unless CONFIG_RADIO_TEST_MANUAL_INIT is set, in which case
+ * the application calls it once it has handed the radio over.
+ */
+int radio_cmd_init(void);
+
 #endif /* RADIO_TEST_H_ */

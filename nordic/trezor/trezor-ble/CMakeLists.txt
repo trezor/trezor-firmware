@@ -27,6 +27,9 @@ target_sources(app PRIVATE
         src/trz_comm/trz_comm.c
         src/signals/signals.c
         src/test_mode/test_mode.c
+        src/test_mode/test_shell.c
+        ../radio_test/src/radio_test.c
+        ../radio_test/src/radio_cmd.c
         src/trezor-crypto/hmac.c
         src/trezor-crypto/sha2.c
         src/trezor-crypto/memzero.c
@@ -44,6 +47,7 @@ include_directories(src/ble/inc)
 include_directories(src/management/inc)
 include_directories(src/prodtest/inc)
 include_directories(src/test_mode/inc)
+include_directories(../radio_test/src)
 include_directories(src/trezor-crypto)
 
 # NORDIC SDK APP END

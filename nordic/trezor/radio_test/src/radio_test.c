@@ -1118,6 +1118,13 @@ static void timer_init(const struct radio_test_config *config)
 	}
 }
 
+static void radio_test_timer_isr(const void *context)
+{
+	ARG_UNUSED(context);
+
+	RADIO_TEST_TIMER_IRQ_HANDLER();
+}
+
 void radio_handler(const void *context)
 {
 	const struct radio_test_config *config =
@@ -1153,8 +1160,14 @@ int radio_test_init(struct radio_test_config *config)
 	nrfx_err_t nrfx_err;
 
 	timer_init(config);
-	IRQ_CONNECT(RADIO_TEST_TIMER_IRQn, IRQ_PRIO_LOWEST,
-		RADIO_TEST_TIMER_IRQ_HANDLER, NULL, 0);
+	/* Connected dynamically: in the Trezor BLE gateway, MPSL owns this vector
+	 * until it is uninitialized. nrfx_timer_init() has already enabled the
+	 * IRQ, and a dynamic connect requires it disabled.
+	 */
+	irq_disable(RADIO_TEST_TIMER_IRQn);
+	irq_connect_dynamic(RADIO_TEST_TIMER_IRQn, IRQ_PRIO_LOWEST,
+			    radio_test_timer_isr, NULL, 0);
+	irq_enable(RADIO_TEST_TIMER_IRQn);
 
 	irq_connect_dynamic(RADIO_TEST_RADIO_IRQn, IRQ_PRIO_LOWEST, radio_handler, config, 0);
 	irq_enable(RADIO_TEST_RADIO_IRQn);

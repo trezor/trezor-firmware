@@ -24,8 +24,12 @@
 # debug.conf, so that build gets 2 KB less, which still covers the one packet
 # each auxiliary channel keeps in flight plus the wire protocol's queue.
 # Every other build keeps the full pool.
+# The test mode (radio test and its shell) pushes the nRF52832 debug build
+# over by another 3.3 KB, so that SoC gets 15000 for now, which also covers
+# the debuglink case.
+# TODO: check the peak heap use during a BLE session before settling on a size.
 config HEAP_MEM_POOL_SIZE
-	default 17000 if TRZ_DEBUG_LINK && SOC_NRF52832
+	default 15000 if SOC_NRF52832
 	default 19000
 
 source "Kconfig.zephyr"
@@ -69,5 +73,20 @@ config TRZ_DEBUG_LINK
 	  --debug-link builds), so a shipping image can carry it; the STM32
 	  firmware that enables it is the debug one, which answers debuglink
 	  requests from any bonded host.
+
+config RADIO_TEST_MANUAL_INIT
+	bool
+	default y
+	help
+	  The radio test (../radio_test) is started from the test mode instead
+	  of at boot.
+
+config RADIO_TEST_RX_TIMEOUT
+	int "Radio test RX packet reception timeout"
+	default 10
+	help
+	  Time in seconds the radio test waits for the first packet in RX mode
+	  when a number of packets to receive is set.
+
 
 endmenu

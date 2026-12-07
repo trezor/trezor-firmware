@@ -1481,7 +1481,7 @@ SHELL_CMD_REGISTER(fem,
 		   cmd_fem);
 #endif /* CONFIG_FEM */
 
-static int radio_cmd_init(void)
+int radio_cmd_init(void)
 {
 
 #if CONFIG_RADIO_TEST_POWER_CONTROL_AUTOMATIC
@@ -1494,4 +1494,6 @@ static int radio_cmd_init(void)
 	return radio_test_init(&test_config);
 }
 
+#if !defined(CONFIG_RADIO_TEST_MANUAL_INIT)
 SYS_INIT(radio_cmd_init, APPLICATION, CONFIG_KERNEL_INIT_PRIORITY_DEVICE);
+#endif /* !defined(CONFIG_RADIO_TEST_MANUAL_INIT) */
