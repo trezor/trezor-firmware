@@ -37,6 +37,15 @@ def cli() -> None:
     """External application commands - load and run external apps."""
 
 
+def _parse_version(version: str) -> tuple[int, int, int, int]:
+    parts = tuple(map(int, version.split(".")))
+    if len(parts) < 1 or len(parts) > 4:
+        raise ValueError(
+            "Version must be in the format 'major[.minor[.patch[.build]]]'"
+        )
+    return t.cast(tuple[int, int, int, int], parts + (0,) * (4 - len(parts)))
+
+
 @cli.command()
 @click.argument(
     "tapp_file",
@@ -74,18 +83,41 @@ def load(
     try:
         version = None
         if min_version is not None:
-            parts = tuple(map(int, min_version.split(".")))
-            if len(parts) < 1 or len(parts) > 4:
-                raise ValueError(
-                    "Version must be in the format 'major[.minor[.patch[.build]]]'"
-                )
-            version = t.cast(tuple[int, int, int, int], parts + (0,) * (4 - len(parts)))
+            version = _parse_version(min_version)
 
         instance_id = extapp.load_tapp(
             session,
             tapp_file,
             min_version=version,
             match_fingerprint=match_fingerprint,
+        )
+        click.echo(f"Application ready with instance ID: {instance_id}")
+    except Exception as e:
+        click.echo(f"Error: {e}", err=True)
+        sys.exit(1)
+
+
+@cli.command(name="load-builtin")
+@click.argument("app_id")
+@click.option(
+    "--min-version",
+    type=str,
+    default="0",
+    help="Minimum required version of the app in the format 'major.minor'.",
+)
+@with_session()
+def load_builtin(session: "Session", app_id: str, min_version: str) -> None:
+    """Start an application the device already has.
+
+    Nothing is uploaded: the device uses the app with APP_ID it still has
+    loaded from an earlier 'load', or one built into the firmware.
+
+    Example:
+        trezorctl extapp load-builtin --min-version 0.1 tron.trezor.com
+    """
+    try:
+        instance_id = extapp.load_builtin(
+            session, app_id, min_version=_parse_version(min_version)
         )
         click.echo(f"Application ready with instance ID: {instance_id}")
     except Exception as e:
