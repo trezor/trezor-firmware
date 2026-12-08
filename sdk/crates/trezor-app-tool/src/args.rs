@@ -435,6 +435,11 @@ pub struct DeviceTestArgs {
     /// Language of the device UI for this test run.
     #[arg(long)]
     pub device_lang: Option<Language>,
+
+    /// Test the app built into the device's firmware instead of building
+    /// the artifact and loading it.
+    #[arg(long)]
+    pub builtin: bool,
 }
 
 /// Arguments for `app-tool gen-py`.
