@@ -116,10 +116,11 @@ jobs:
     env:
       APP: ${{ matrix.app }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # actions/checkout@v6.0.2
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
           submodules: recursive
-      - uses: ./.github/actions/environment
+          persist-credentials: false
+      - uses: $/.github/actions/environment
       # universal emulator with app loading and debuglink
       - run: nix-shell --run "uv run xtask build firmware --emulator -m T3W1 -p test --apps true"
       - run: nix-shell --run "uv run core/emu.py --headless --temporary-profile -q -c env -C sdk/apps cargo app-tool device-test -p $APP -m t3w1 -e"
