@@ -13,7 +13,7 @@ extern crate alloc;
 
 use prost::Message;
 use trezor_app_sdk::{
-    Error, Result, ResultExt, WireDecode, WireEncode, error, wire_handler, wire_receive, wire_send,
+    Error, Result, ResultExt, WireDecode, WireEncode, error, wire_handler, wire_send,
 };
 
 pub(crate) mod alloc_types;
@@ -156,9 +156,11 @@ wire_handler!(
     crypto::base58check_decode
 );
 
+// the SDK's `test` feature implements the entry point
+#[cfg(not(feature = "test"))]
 #[trezor_app_sdk::app]
 fn app() -> Result<()> {
-    let (id, data) = wire_receive().c()?;
+    let (id, data) = trezor_app_sdk::wire_receive().c()?;
     handle_wire_message(id as i32, data.as_ref()).c()
 }
 
