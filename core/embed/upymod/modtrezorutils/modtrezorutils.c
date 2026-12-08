@@ -456,6 +456,14 @@ static MP_DEFINE_CONST_FUN_OBJ_0(mod_trezorutils_estimate_unused_stack_obj,
 
 #if MICROPY_OOM_CALLBACK
 static void gc_oom_callback(void) {
+#ifdef USE_DBG_CONSOLE
+  static const log_source_t source = {.name = "gc", .name_len = 2};
+  if (!syslog_start_record(&source, LOG_LEVEL_ERR)) {
+    return;
+  }
+  static const char msg[] = "out of memory";
+  syslog_write_chunk(msg, sizeof(msg) - 1, true);
+#endif
   gc_dump_info(&mp_plat_print);
 #if MICROPY_PY_TREZORUTILS_MEMINFO
   dump_meminfo_json(NULL);  // dump to stdout
