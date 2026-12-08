@@ -151,12 +151,12 @@ enum ReceiveState<R: Role> {
 /// 3. Credential phase
 /// 4. Encrypted transport phase
 ///
-/// Channel in handshake phase has distinct type and a [`ChannelOpen::complete()`]
-/// method to obtain channel in pairing or credential phase. In pairing and credential
-/// phase peers exchange protobuf messages, and by exchanging `EndRequest` and `EndResponse`,
-/// transition to encrypted transport phase is indicated. While application messages in
-/// encrypted transport phase can also use protobuf messages, their meaning is generally
-/// different than in the other phases.
+/// Channel in handshake phase has distinct type ([`host::ChannelOpen`] or
+/// [`device::ChannelOpen`]) and a `complete()` method to obtain channel in pairing or
+/// credential phase. In pairing and credential phase peers exchange protobuf messages, and by
+/// exchanging `EndRequest` and `EndResponse`, transition to encrypted transport phase is
+/// indicated. While application messages in encrypted transport phase can also use protobuf
+/// messages, their meaning is generally different than in the other phases.
 /// Application can use this enum to distinguish the context.
 #[cfg_attr(any(test, debug_assertions), derive(Debug))]
 #[repr(u8)]
@@ -530,7 +530,7 @@ pub enum PacketInResult {
         buffer_size: Option<NonZeroU16>,
     },
     /// Channel allocation request/response was received. Event loop should call
-    /// [`Mux::channel_alloc`] to create new channel object. Only [`device::Mux`] and [`host::Mux`]
+    /// `channel_alloc` to create new channel object. Only [`device::Mux`] and [`host::Mux`]
     /// return this variant. There is no queue, do it before processing the next packet.
     ///
     /// On the device side, application is responsible for allocating unique ids. It can use
@@ -668,8 +668,8 @@ impl PacketInResult {
 ///
 /// To give the application freedom in handling precious buffers used during message
 /// fragmentation and reassembly, channel does not keep ownership of them, instead they need
-/// to be passed along every call. You can wrap the channel in [`buffered::Buffered`] to
-/// handle the buffers for you.
+/// to be passed along every call. You can wrap the channel in `buffered::Buffered` (feature
+/// `use_std`) to handle the buffers for you.
 pub trait ChannelIO {
     /// Pass incoming packet into a channel.
     ///

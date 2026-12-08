@@ -1,4 +1,4 @@
-//! Implementation of the Noise XX patern. See https://noiseprotocol.org/
+//! Implementation of the Noise XX pattern. See <https://noiseprotocol.org/>
 //! Host is the initiator, device is the responder.
 //!
 //!  -> e               # initiation request
