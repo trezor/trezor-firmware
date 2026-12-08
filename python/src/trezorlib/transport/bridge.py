@@ -186,7 +186,12 @@ class BridgeTransport(Transport):
     def _close(self) -> None:
         if not self.session:
             return
-        self._call("release")
+        try:
+            self._call("release")
+        except BridgeException as e:
+            if e.message != "session not found":
+                raise
+            LOG.info(f"Bridge session {self.session} was already released")
         self.session = None
 
     def write_chunk(self, chunk: bytes, /) -> None:
