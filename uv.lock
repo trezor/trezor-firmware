@@ -2088,12 +2088,11 @@ requires-dist = [
     { name = "slip10", specifier = ">=1.0.1" },
     { name = "stellar-sdk", marker = "python_full_version >= '3.10' and extra == 'stellar'", specifier = ">=15" },
     { name = "stellar-sdk", marker = "python_full_version < '3.10' and extra == 'stellar'", specifier = ">=13" },
-    { name = "trezor", extras = ["ethereum", "qt-widgets", "extra", "stellar", "ble"], marker = "extra == 'full-without-hidapi'" },
-    { name = "trezor", extras = ["full-without-hidapi", "hidapi"], marker = "extra == 'full'" },
+    { name = "trezor", extras = ["ble", "ethereum", "extra", "hidapi", "qt-widgets", "stellar"], marker = "extra == 'full'" },
     { name = "typing-extensions", specifier = ">=4.7.1" },
     { name = "web3", marker = "extra == 'ethereum'", specifier = ">=5" },
 ]
-provides-extras = ["hidapi", "ethereum", "qt-widgets", "extra", "stellar", "ble", "full", "full-without-hidapi"]
+provides-extras = ["hidapi", "ethereum", "qt-widgets", "extra", "stellar", "ble", "full"]
 
 [package.metadata.requires-dev]
 dev = [
