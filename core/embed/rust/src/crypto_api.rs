@@ -41,7 +41,8 @@ extern "C" fn new_deserialize_crypto_message(
             .map_err(|_| Error::ValueError(c"Invalid crypto message"))?;
 
         let result: Obj = match archived {
-            Archived::<TrezorCryptoEnum>::GetPublicNode { curve, address_n } => {
+            Archived::<TrezorCryptoEnum>::GetPublicNode { curve, address_n }
+            | Archived::<TrezorCryptoEnum>::GetPrivateNode { curve, address_n } => {
                 (Obj::from(*curve), obj_from_dp_slice(address_n)?).try_into()?
             }
             Archived::<TrezorCryptoEnum>::EcdsaSignDigest {
@@ -61,6 +62,7 @@ extern "C" fn new_deserialize_crypto_message(
                 )
                     .try_into()?
             }
+            Archived::<TrezorCryptoEnum>::RandomBytes { len } => Obj::try_from(len.to_native())?,
             Archived::<TrezorCryptoEnum>::Ed25519Sign { address_n, message } => (
                 obj_from_dp_slice(address_n)?,
                 Obj::try_from(message.as_ref())?,

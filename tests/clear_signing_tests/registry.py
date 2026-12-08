@@ -400,6 +400,27 @@ class FlowRecorder:
         return BLIND_SIGNING_BR_NAME not in self.br_names
 
 
+@dataclass
+class FirstMenuVisit:
+    """Decide where `InputFlowConfirmAllWarnings` visits the menu: only once, on the
+    first screen of the flow that has one.
+
+    In clear signing, that is the provider screen where it has a menu (T3T1, T3W1), and
+    otherwise the contract properties or the summary. In clear signing, every screen has
+    the same menu (account and contract), so visiting it on each one would only repeat
+    it, and the menus of the other flows (account, fee) are the same in every test.
+    """
+
+    visited: bool = False
+
+    def __call__(self, _layout: LayoutContent) -> bool:
+        # only called for screens with a menu
+        if self.visited:
+            return False
+        self.visited = True
+        return True
+
+
 def _normalize(text: str) -> str:
     return re.sub(r"\s+", "", text).lower()
 

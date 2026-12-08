@@ -299,10 +299,6 @@ criteria = "safe-to-run"
 version = "1.0.23"
 criteria = "safe-to-deploy"
 
-[[exemptions.ryu]]
-version = "1.0.23"
-criteria = "safe-to-deploy"
-
 [[exemptions.scopeguard]]
 version = "1.1.0"
 criteria = "safe-to-deploy"
@@ -312,7 +308,7 @@ version = "1.0.27"
 criteria = "safe-to-deploy"
 
 [[exemptions.serde_json]]
-version = "1.0.145"
+version = "1.0.157"
 criteria = "safe-to-deploy"
 
 [[exemptions.serde_spanned]]
@@ -436,4 +432,8 @@ criteria = "safe-to-deploy"
 
 [[exemptions.without-alloc]]
 version = "0.2.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.zmij]]
+version = "1.0.23"
 criteria = "safe-to-deploy"

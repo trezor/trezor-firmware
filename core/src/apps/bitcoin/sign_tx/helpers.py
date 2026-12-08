@@ -271,9 +271,6 @@ def _sanitize_tx_output(txo: TxOutput, coin: CoinInfo) -> TxOutput:
     if address_n and script_type not in common.CHANGE_OUTPUT_SCRIPT_TYPES:
         raise DataError("Output's address_n provided but not expected.")
 
-    if txo.amount is None:
-        raise DataError("Missing amount field.")
-
     if script_type in common.SEGWIT_OUTPUT_SCRIPT_TYPES:
         if not coin.segwit:
             raise DataError("Segwit not enabled on this coin.")

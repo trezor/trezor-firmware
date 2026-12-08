@@ -51,6 +51,7 @@
             done
           '';
         # NOTE: don't forget to update Minimum Supported Rust Version in docs/core/build/emulator.md
+        # NOTE: don't forget to update trezor-ward/flake.lock: nix flake update --flake ./rust/trezor-ward
         rustProfiles = pkgs.rust-bin.nightly."2026-03-16";
         rustNightly = rustProfiles.minimal.override {
           targets = [
@@ -211,6 +212,10 @@
             devTools = true;
             fullDeps = true;
           };
+        };
+
+        passthru = {
+          rust = rustProfiles;
         };
       }
     );

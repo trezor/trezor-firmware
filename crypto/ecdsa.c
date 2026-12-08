@@ -1068,6 +1068,16 @@ int tc_ecdsa_recover_pub_from_sig(const ecdsa_curve *curve, uint8_t *pub_key,
   if (!bn_is_less(&s, &curve->order) || bn_is_zero(&s)) {
     return 1;
   }
+  bn_read_be(digest, &e);
+  if (bn_is_zero(&e)) {
+    // The digest was all-zero. The probability of this happening by chance is
+    // infinitesimal, but it could be induced by a fault injection. In this
+    // case the signature (r,s) can be forged so that it recovers any public
+    // key Q by taking r := (t * Q).x mod n and s := r * t^-1 mod n for any t
+    // in [1, n-1]. We fail recovery, because there is no guarantee that the
+    // signature was created by the owner of the recovered public key.
+    return 1;
+  }
   // cp = R = k * G (k is secret nonce when signing)
   memcpy(&cp.x, &r, sizeof(bignum256));
   if (recid & 2) {
@@ -1078,7 +1088,6 @@ int tc_ecdsa_recover_pub_from_sig(const ecdsa_curve *curve, uint8_t *pub_key,
     return 1;
   }
   // e = -digest
-  bn_read_be(digest, &e);
   bn_mod(&e, &curve->order);
   bn_subtract(&curve->order, &e, &e);
   // r = r^-1

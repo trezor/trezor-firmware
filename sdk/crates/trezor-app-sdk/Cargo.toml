@@ -38,6 +38,8 @@ debug = []
 
 app = []
 app_runtime = []
+# the high-trust API, for apps signed into ring 0 or 1
+high_trust = ["app"]
 
 # Enables use of unstable (nightly-only) language/library features
 # (`core_intrinsics`, `lang_items`). Required for the default panic/abort

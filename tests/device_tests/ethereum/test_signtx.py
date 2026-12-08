@@ -658,6 +658,32 @@ def test_signtx_data_bad_ack(session: Session):
             )
 
 
+def test_signtx_data_empty_ack(session: Session):
+    DATA = b"A" * 2000
+
+    with session.test_ctx as client:
+
+        def _filter(msg: MessageType) -> MessageType:
+            req = messages.EthereumTxAck.ensure_isinstance(msg)
+            req.data_chunk = b""
+            return req
+
+        client.set_filter(message_type=messages.EthereumTxAck, callback=_filter)
+        with pytest.raises(TrezorFailure, match="Empty data chunk"):
+            ethereum.sign_tx(
+                session,
+                n=parse_path("m/44h/60h/0h/0/0"),
+                nonce=0x0,
+                gas_price=0x14,
+                gas_limit=0x14,
+                to="0x1d1c328764a41bda0492b66baa30c4a339ff85ef",
+                chain_id=1,
+                value=0xA,
+                tx_type=None,
+                data=DATA,
+            )
+
+
 @parametrize_using_common_fixtures("ethereum/sign_tx_staking.json")
 @pytest.mark.parametrize("chunkify", (True, False))
 def test_signtx_staking(

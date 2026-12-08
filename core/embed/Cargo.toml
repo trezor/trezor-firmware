@@ -118,7 +118,7 @@ pathdiff = "0.2.3"
 pkg-config = "0.3.28"
 rand = { version = "0.10.1", default-features = false }
 serde = "1.0.228"
-serde_json = "1.0.145"
+serde_json = "1.0.157"
 tempfile = { version = "3.25.0", default-features = false }
 toml = "0.8.23"
 zlib-rs = "0.6.3"
