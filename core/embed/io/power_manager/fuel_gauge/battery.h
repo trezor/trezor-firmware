@@ -223,32 +223,33 @@ ts_t bat_fg_compensate_soc(float* soc, uint32_t elapsed_s,
                            float avg_bat_current_mA, float avg_temp_C);
 
 /**
- * @brief Evaluate the battery-critical (brownout) condition for this chemistry.
+ * @brief Evaluate the battery-critical (brownout) condition.
  *
- * Brownout protection is a *voltage-domain* concern and deliberately does NOT
- * depend on fuel-gauge precision the chemistry may not be able to deliver. Each
- * gauge implements the set/clear with hysteresis appropriate to its cell:
- *   - LiFePO4 (this impl): undervoltage sets it and snaps the SoC estimate to
- *     empty; recovery is SOC-based, because the flat discharge curve and large
- *     voltage relaxation make raw voltage misleading at rest, and the persisted
- *     SoC is what prevents a false boot after hibernation. Only a genuine SoC
- *     rise (recharge) clears it.
- *   - Primary cells (future, low-precision gauge): voltage hysteresis + a
- *     sustained-time debounce, ideally on a load-compensated voltage. There,
- *     "recovery" means the dip was a transient load sag, not a recharge - which
- *     needs no SoC precision.
+ * Decides whether the battery is too depleted to keep the device running. The
+ * set/clear rule (thresholds, hysteresis, which inputs are used) depends on the
+ * cell chemistry and on the precision of its gauge, so each implementation
+ * defines it; see `bat_eval_critical()` in `fuel_gauge/<impl>/battery.c`.
+ * An implementation may ignore any of the measurement arguments.
  *
- * The caller handles the external-power (USB) override separately, as that is
- * chemistry-agnostic.
+ * May change the fuel-gauge state (e.g. snap the SoC estimate to empty on
+ * undervoltage). The caller handles the external-power (USB) override itself
+ * and calls this only when USB is absent.
  *
- * @param currently_critical Latched critical state (for hysteresis)
+ * @param currently_critical Result of the previous evaluation (for
+ *        implementations with hysteresis)
  * @param voltage_V Latest battery voltage [V]
  * @param current_mA Latest battery current [mA] (positive for discharge)
  * @param temp_C Latest battery temperature [°C]
- * @return New critical state
+ * @param[out] battery_critical New critical state. Always written; set to
+ *        `currently_critical` when the function returns false.
+ * @return true if `*battery_critical` is a valid evaluation; false if the
+ *         gauge cannot evaluate yet (e.g. its SoC is not yet locked by
+ *         `bat_fg_initial_guess()`, `bat_fg_recovery()` or
+ *         `bat_fg_set_soc()`). The caller must not act on the state until
+ *         this returns true.
  */
 bool bat_eval_critical(bool currently_critical, float voltage_V,
-                       float current_mA, float temp_C);
+                       float current_mA, float temp_C, bool* battery_critical);
 
 /**
  * @brief Fetch battery cycle count increment from the fuel gauge.

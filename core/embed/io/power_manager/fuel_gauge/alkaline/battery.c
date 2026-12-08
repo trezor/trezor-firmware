@@ -34,8 +34,8 @@
 #endif
 
 // Alkaline brownout thresholds. Kept with the chemistry, not the policy.
-#define BAT_UNDERVOLT_THR_V 0.8f         // set critical below this
-#define BAT_CRITICAL_RECOVERY_SOC 0.02f  // clear critical at/above this SoC
+#define BAT_UNDERVOLT_THR_V 0.9f    // set critical below this V-bat
+#define BAT_CRITICAL_THR_SOC 0.02f  // set critical at/below this SoC
 
 typedef struct {
   bool initialized;
@@ -247,14 +247,39 @@ ts_t bat_fg_update(uint32_t dt_ms, float voltage_V, float current_mA,
   return TS_OK;
 }
 
+/**
+ * @brief Battery-critical (brownout) evaluation for alkaline cells; contract in
+ * battery.h.
+ *
+ * - No hysteresis: critical while the latched SoC is at or below
+ *   BAT_CRITICAL_THR_SOC, or while the bootloader sample voltage
+ *   (`sample_buf.sample_boot`, the battery voltage under the bootloader's load,
+ *   kept in the recovery data) is below BAT_UNDERVOLT_THR_V; not critical
+ *   otherwise.
+ * - The live `voltage_V`, `current_mA` and `temp_C` are not used.
+ * - Not ready (returns false, passing `currently_critical` through) until the
+ *   driver is initialized and the SoC is locked.
+ */
 bool bat_eval_critical(bool currently_critical, float voltage_V,
-                       float current_mA, float temp_C) {
+                       float current_mA, float temp_C, bool* battery_critical) {
   (void)voltage_V;
   (void)current_mA;
   (void)temp_C;
-  // TODO: implement this function
+  bat_driver_t* drv = &g_bat_driver;
 
-  return currently_critical;
+  if (!drv->initialized || !drv->fg_locked) {
+    *battery_critical = currently_critical;
+    return false;
+  }
+
+  if ((drv->fg_state.soc_latched <= BAT_CRITICAL_THR_SOC) ||
+      (drv->sample_buf.sample_boot.voltage_V < BAT_UNDERVOLT_THR_V)) {
+    *battery_critical = true;
+  } else {
+    *battery_critical = currently_critical;
+  }
+
+  return true;
 }
 
 float bat_meas_to_ocv(float voltage_V, float current_mA, float temp_C) {

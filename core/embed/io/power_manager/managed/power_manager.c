@@ -169,6 +169,7 @@ pm_status_t pm_init(bool inherit_state) {
 #endif
 
     drv->battery_critical = recovery.bat_critical;
+    drv->battery_critical_ready = true;
     bat_fg_recovery(&recovery.fg);
   } else {
     bat_fg_initial_guess();
@@ -431,13 +432,13 @@ pm_status_t pm_turn_on(void) {
     return PM_NOT_INITIALIZED;
   }
 
-  // Poll until at least single PMIC measurement is done
-  uint32_t pmic_last_update_us;
+  // Poll until evaluation of 'battery_critical' logic is valid
+  uint32_t battery_critical_ready;
   do {
     irq_key_t irq_key = irq_lock();
-    pmic_last_update_us = drv->pmic_last_update_us;
+    battery_critical_ready = drv->battery_critical_ready;
     irq_unlock(irq_key);
-  } while (pmic_last_update_us == 0);
+  } while (!battery_critical_ready);
 
   // Check if device has enough power to startup
   if (drv->battery_critical) {

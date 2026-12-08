@@ -113,14 +113,15 @@ ts_t bat_fg_compensate_soc(float* soc, uint32_t elapsed_s,
 }
 
 bool bat_eval_critical(bool currently_critical, float voltage_V,
-                       float current_mA, float temp_C) {
+                       float current_mA, float temp_C, bool* battery_critical) {
   (void)currently_critical;
   (void)voltage_V;
   (void)current_mA;
   (void)temp_C;
   // No gauged battery - never assert the brownout-critical condition. The
   // external-power override is handled by the caller.
-  return false;
+  *battery_critical = false;
+  return true;  // the battery_critical_ready flag is always true
 }
 
 float bat_fetch_cycle_increment(void) { return 0.0f; }
