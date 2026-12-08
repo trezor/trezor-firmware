@@ -20,14 +20,6 @@ criteria = "safe-to-deploy"
 version = "0.12.0"
 criteria = "safe-to-deploy"
 
-[[exemptions.bytecheck]]
-version = "0.8.2"
-criteria = "safe-to-deploy"
-
-[[exemptions.bytecheck_derive]]
-version = "0.8.2"
-criteria = "safe-to-deploy"
-
 [[exemptions.bytes]]
 version = "1.11.1"
 criteria = "safe-to-deploy"
@@ -148,14 +140,6 @@ criteria = "safe-to-deploy"
 version = "0.10.1"
 criteria = "safe-to-deploy"
 
-[[exemptions.munge]]
-version = "0.4.7"
-criteria = "safe-to-deploy"
-
-[[exemptions.munge_macro]]
-version = "0.4.7"
-criteria = "safe-to-deploy"
-
 [[exemptions.num_enum]]
 version = "0.7.6"
 criteria = "safe-to-deploy"
@@ -200,24 +184,12 @@ criteria = "safe-to-deploy"
 version = "0.14.3"
 criteria = "safe-to-deploy"
 
-[[exemptions.ptr_meta]]
-version = "0.3.1"
-criteria = "safe-to-deploy"
-
-[[exemptions.ptr_meta_derive]]
-version = "0.3.1"
-criteria = "safe-to-deploy"
-
 [[exemptions.quote]]
 version = "1.0.45"
 criteria = "safe-to-deploy"
 
 [[exemptions.r-efi]]
 version = "5.3.0"
-criteria = "safe-to-deploy"
-
-[[exemptions.rancor]]
-version = "0.1.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.regex]]
@@ -230,18 +202,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.regex-syntax]]
 version = "0.8.10"
-criteria = "safe-to-deploy"
-
-[[exemptions.rend]]
-version = "0.5.3"
-criteria = "safe-to-deploy"
-
-[[exemptions.rkyv]]
-version = "0.8.18"
-criteria = "safe-to-deploy"
-
-[[exemptions.rkyv_derive]]
-version = "0.8.18"
 criteria = "safe-to-deploy"
 
 [[exemptions.rustc_version]]
@@ -277,7 +237,7 @@ version = "1.0.229"
 criteria = "safe-to-deploy"
 
 [[exemptions.serde_json]]
-version = "1.0.151"
+version = "1.0.157"
 criteria = "safe-to-deploy"
 
 [[exemptions.sha2-const-stable]]
@@ -286,10 +246,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.sha3]]
 version = "0.11.0"
-criteria = "safe-to-deploy"
-
-[[exemptions.simdutf8]]
-version = "0.1.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.spin]]
@@ -310,14 +266,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.tempfile]]
 version = "3.27.0"
-criteria = "safe-to-deploy"
-
-[[exemptions.tinyvec]]
-version = "1.11.0"
-criteria = "safe-to-deploy"
-
-[[exemptions.tinyvec_macros]]
-version = "0.1.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.toml_datetime]]
