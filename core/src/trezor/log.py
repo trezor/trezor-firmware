@@ -8,8 +8,8 @@ if TYPE_CHECKING:
     from typing import Any
 
 
-def _no_op(name: str, msg: str, *args: Any, iface: WireInterface | None = None) -> None:
-    return None
+def _no_op(name: str, msg: str, *args: Any, iface: WireInterface | None = None) -> bool:
+    return False
 
 
 if utils.USE_DBG_CONSOLE:
@@ -38,7 +38,6 @@ def exception(
         )
     elif exc.__class__.__name__ == "Cancelled":
         debug(name, "ui.Cancelled", iface=iface)
-    else:
-        error(name, "exception:", iface=iface)
+    elif error(name, "exception:", iface=iface):
         # since mypy 0.770 we cannot override sys, so print_exception is unknown
         sys.print_exception(exc)  # type: ignore ["print_exception" is not a known attribute of module]
