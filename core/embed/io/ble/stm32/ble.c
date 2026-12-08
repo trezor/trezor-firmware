@@ -135,10 +135,11 @@ static ble_driver_t g_ble_driver = {0};
 static const syshandle_vmt_t ble_handle_vmt;
 static const syshandle_vmt_t ble_iface_handle_vmt;
 
+// Ends the pairing mode. A pairing that was already accepted stays accepted
+// until it completes, fails or the peer disconnects.
 static void ble_pairing_end(ble_driver_t *drv) {
   drv->pairing_allowed = false;
   drv->pairing_requested = false;
-  drv->pairing_accepted = false;
   drv->mode_requested = BLE_MODE_KEEP_CONNECTION;
 }
 
@@ -221,6 +222,7 @@ static bool ble_send_pairing_reject(ble_driver_t *drv) {
 
   if (result) {
     ble_pairing_end(drv);
+    drv->pairing_accepted = false;
   }
 
   return result;
@@ -483,6 +485,7 @@ static void ble_process_rx_msg_pairing_cancelled(const uint8_t *data,
   ble_event_t event = {.type = BLE_PAIRING_CANCELLED, .data_len = 0};
   tsqueue_enqueue(&drv->event_queue, (uint8_t *)&event, sizeof(event), NULL);
   ble_pairing_end(drv);
+  drv->pairing_accepted = false;
 }
 
 static void ble_process_rx_msg_pairing_completed(const uint8_t *data,
