@@ -304,14 +304,12 @@ def list_devices(obj: TrezorConnection, no_resolve: bool) -> None:
             click.echo(d.get_path())
         return
 
-    from ..client import AppManifest, get_client
-
-    app = AppManifest(app_name="trezorctl")
+    from ..client import get_client
 
     for transport in enumerate_devices():
         try:
             transport.open()
-            client = get_client(app, transport)
+            client = get_client(obj.app, transport)
             description = format_device_name(client.features)
         except DeviceIsBusy:
             description = "Device is in use by another process"
