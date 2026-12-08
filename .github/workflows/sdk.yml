@@ -88,6 +88,7 @@ jobs:
       - run: nix-shell --run "cd sdk/crates/trezor-app-tool && cargo test"
       - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo test"
       - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo test --features test,high_trust"
+      - run: nix-shell --run "cd sdk/apps && cargo app-tool test -m t3w1 --lang en && cargo app-tool build -m t3w1 --lang en"
 
   deps_check:
     name: Dependency check (audit, vet)
