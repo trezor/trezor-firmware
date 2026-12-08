@@ -164,6 +164,9 @@ class Transport(metaclass=ABCMeta):
                 return
             LOG.debug(f"stale packet: {chunk.hex()}")
 
+    def _ensure_thp_supported(self) -> None:
+        pass
+
     def is_ready(self) -> bool:
         return self.is_open()
 
