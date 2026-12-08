@@ -72,7 +72,7 @@ pub struct ChannelSync {
     sync_receive: bool,
     /// Send bit.
     sync_send: bool,
-    /// Preparation for https://github.com/trezor/trezor-firmware/issues/6135
+    /// Preparation for <https://github.com/trezor/trezor-firmware/issues/6135>.
     ack_piggybacking: bool,
 }
 

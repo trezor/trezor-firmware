@@ -323,7 +323,7 @@ where
 
 #[derive(Copy, Clone)]
 enum HandshakeState {
-    /// Before first packet is sent, allowing user to call [`set_device_protocol_version`].
+    /// Before first packet is sent, allowing user to call [`ChannelOpen::set_device_protocol_version`].
     Initial,
     /// `HH1`.
     SendingInitiationRequest,
