@@ -135,7 +135,7 @@ jobs:
       # universal emulator with app loading and debuglink
       - run: nix-shell --run "uv run xtask build firmware --emulator -m T3W1 -p test --apps true"
       - run: nix-shell --run "uv run core/emu.py --headless --temporary-profile -q -c env -C sdk/apps cargo app-tool device-test -p $APP -m t3w1 -e $UI"
-      - uses: ./.github/actions/ui-report
+      - uses: $/.github/actions/ui-report
         with:
           model: t3w1
           lang: en
@@ -155,10 +155,12 @@ jobs:
     timeout-minutes: 10
     needs: device_test
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # actions/checkout@v6.0.2
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
       - run: sleep 1m  # try avoiding github api rate limit
       - run: |
           python ci/make_extapp_pull_comment.py "$GITHUB_RUN_ID" '["en"]' > "$PULL_COMMENT_PATH"
           cat "$PULL_COMMENT_PATH" >> $GITHUB_STEP_SUMMARY
-      - uses: ./.github/actions/ui-comment
+      - uses: $/.github/actions/ui-comment
         if: github.event_name == 'pull_request'
