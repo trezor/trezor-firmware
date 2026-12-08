@@ -166,6 +166,31 @@ def test_thp_client_checks_transport_support():
     allocate.assert_not_called()
 
 
+def test_bridge_close_after_session_dropped():
+    bridge = MockBridge(messages.FailureType.ActionCancelled)
+    with mock.patch("trezorlib.transport.bridge.call_bridge", bridge):
+        transport = BridgeTransport({"path": "1", "session": None}, legacy=False)
+        transport.open()
+        bridge.session = None  # Bridge dropped the session
+        transport.close()
+    assert not transport.is_open()
+
+
+def test_bridge_close_reports_other_errors():
+    def call_bridge(
+        path: str, data: str | None = None, timeout: float | None = None
+    ) -> mock.Mock:
+        if path.startswith("release/"):
+            raise BridgeException(path, 400, "unexpected error")
+        return mock.Mock(json=lambda: {"session": "1"})
+
+    with mock.patch("trezorlib.transport.bridge.call_bridge", call_bridge):
+        transport = BridgeTransport({"path": "1", "session": None}, legacy=False)
+        transport.open()
+        with pytest.raises(BridgeException, match="unexpected error"):
+            transport.close()
+
+
 def test_transport_dependencies():
     import trezorlib.transport.hid as hid_transport
 
