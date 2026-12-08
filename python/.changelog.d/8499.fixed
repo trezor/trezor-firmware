@@ -1,0 +1,1 @@
+Add a clear error message when connecting to a THP device through Trezor Bridge older than 3.1.0.

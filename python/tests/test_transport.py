@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import importlib
+import re
 import struct
 from unittest import mock
 
@@ -24,7 +25,9 @@ import pytest
 import requests
 
 from trezorlib import mapping, messages, protobuf, protocol_v1
-from trezorlib.transport import Timeout, Transport, all_transports
+from trezorlib.client import AppManifest
+from trezorlib.thp.client import TrezorClientThp
+from trezorlib.transport import Timeout, Transport, TransportException, all_transports
 from trezorlib.transport.bridge import BridgeException, BridgeTransport
 
 
@@ -130,6 +133,37 @@ def test_probe_over_bridge(legacy: bool, code: messages.FailureType, is_v1: bool
         transport = BridgeTransport({"path": "1", "session": None}, legacy=legacy)
         with transport:
             assert protocol_v1.probe(transport) is is_v1
+
+
+@pytest.mark.parametrize(
+    "version, supported",
+    (("2.0.30", False), ("3.0.0", False), ("3.1.0", True), ("3.2.1", True)),
+)
+def test_bridge_thp_support(version: str, supported: bool):
+    config = mock.Mock(json=lambda: {"version": version})
+    with mock.patch("trezorlib.transport.bridge.call_bridge", return_value=config):
+        transport = BridgeTransport({"path": "1", "session": None}, legacy=False)
+        if supported:
+            transport._ensure_thp_supported()
+        else:
+            with pytest.raises(TransportException, match=re.escape(version)):
+                transport._ensure_thp_supported()
+
+
+def test_thp_client_checks_transport_support():
+    transport = mock.create_autospec(Transport, instance=True)
+    transport._ensure_thp_supported.side_effect = TransportException("unsupported")
+    with (
+        mock.patch("trezorlib.thp.client.Channel.allocate") as allocate,
+        pytest.raises(TransportException),
+    ):
+        TrezorClientThp(
+            app=AppManifest(app_name="test"),
+            transport=transport,
+            mapping=None,
+            model=None,
+        )
+    allocate.assert_not_called()
 
 
 def test_transport_dependencies():

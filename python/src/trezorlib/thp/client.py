@@ -67,6 +67,7 @@ class TrezorClientThp(client.TrezorClient[ThpSession]):
         mapping: ProtobufMapping | None,
         model: models.TrezorModel | None,
     ) -> None:
+        transport._ensure_thp_supported()
         # used to override channel creation logic in tests
         channel = Channel.allocate(transport)
         try:

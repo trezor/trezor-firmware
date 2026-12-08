@@ -200,5 +200,17 @@ class BridgeTransport(Transport):
         # (Bridge v2) or USB-resets the device (Bridge v3).
         pass
 
+    def _ensure_thp_supported(self) -> None:
+        if supports_protocolV2():
+            return
+        version = ".".join(map(str, get_bridge_version()))
+        required = ".".join(map(str, TREZORD_VERSION_THP_SUPPORT))
+        raise TransportException(
+            f"Trezor Bridge {version} is too old for this device: version {required} "
+            "or newer is required. Trezor Bridge now comes with the Trezor Suite "
+            "desktop app. Uninstall the standalone Trezor Bridge and install "
+            "Trezor Suite, or connect to the device without Bridge."
+        )
+
     def is_open(self) -> bool:
         return self.session is not None
