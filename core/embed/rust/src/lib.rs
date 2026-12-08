@@ -83,6 +83,19 @@ extern crate rtl;
 /// Needed by full debuginfo `opt-level = 0` builds for some reason.
 extern "C" fn eh_personality() {}
 
+/// The emulator links the prebuilt `alloc` of the toolchain, which is compiled
+/// with unwinding: a few of its non-generic functions, such as
+/// `RawVec<u8>::grow_one` that built-in apps pull in, carry landing pads that
+/// call `_Unwind_Resume`. Every firmware crate is `panic = "abort"`, so no
+/// unwind ever starts and this is never called; it only satisfies the linker.
+#[cfg(not(target_arch = "arm"))]
+#[cfg(not(test))]
+#[cfg(any(not(feature = "test"), feature = "clippy"))]
+#[no_mangle]
+pub extern "C" fn _Unwind_Resume() -> ! {
+    fatal_error!("Unexpected unwind");
+}
+
 #[cfg(test)]
 #[no_mangle]
 pub fn main() -> i32 {

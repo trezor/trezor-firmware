@@ -39,6 +39,8 @@ LOG_DECLARE(app_loader)
 
 #define WATCHDOG_TIMEOUT 5000  // ms
 
+#ifdef USE_APP_LOADING
+
 // RO segment has been relocated to RW segment
 #define RUNTIME_FLAG_RO_SEGMENT_RELOCATED (1 << 0)
 
@@ -128,33 +130,6 @@ static uint8_t* map_va_size(const va_map_t* map, uint32_t va, size_t size) {
 static uint8_t* map_va(const va_map_t* map, uint32_t va) {
   return map_va_size(map, va, 0);
 }
-
-/*
-// Map physical address to virtual address using the provided mapping
-static uint8_t* map_pa_size(const va_map_t* map, uint32_t pa, size_t size) {
-  if (pa + size < pa) {
-    // Overflow
-    return NULL;
-  }
-
-  if (pa >= map->rw_p_addr && pa + size <= map->rw_p_addr + map->rw_size) {
-    // Address within RW segment
-    return (uint8_t*)map->rw_v_addr + (pa - map->rw_p_addr);
-  }
-
-  if (pa >= map->ro_p_addr && pa + size <= map->ro_p_addr + map->ro_size) {
-    // Address within RO segment
-    return (uint8_t*)map->ro_v_addr + (pa - map->ro_p_addr);
-  }
-
-  // Address not within any mapped segment
-  return NULL;
-}
-
-static uint8_t* map_pa(const va_map_t* map, uint32_t pa) {
-  return map_pa_size(map, pa, 0);
-}
-*/
 
 ts_t app_loader_verify_payload(const app_header_t* header, const void* code,
                                size_t code_size) {
@@ -542,6 +517,82 @@ ts_t app_loader_prepare_applet(const app_header_t* header, void* code,
       .heap_size = map.heap_size,
       .ipc_buffer_size = header->ipc_buffer_size,
       .high_trust = high_trust,
+  };
+  void* args_copy = systask_push_data(&applet->task, &args, sizeof(args));
+  TSH_CHECK(args_copy != NULL, TS_ENOMEM);
+
+  // Enable coreapp TLS area swapping
+  systask_enable_tls(&applet->task, coreapp_get_tls_area());
+
+  systask_enable_watchdog(&applet->task, WATCHDOG_TIMEOUT);
+
+  // Start the task in Core's own app entry point, handing it `applet_main`,
+  // rather than jumping into `applet_main` directly. Core then sets up the
+  // app's global allocator and calls `applet_main` itself.
+  void* app_entry = coreapp_get_app_entry();
+  TSH_CHECK(app_entry != NULL, TS_EBADMSG);
+
+  // Prepare the applet to run - push exception frame on the stack
+  // with Core's app entry point address and the launch arguments
+  ok = systask_push_call(&applet->task, app_entry, (uint32_t)args_copy, 0, 0);
+  TSH_CHECK(ok, TS_ENOMEM);
+
+  systask_set_mpu(systask_active());
+  TSH_RETURN;
+
+cleanup:
+  applet_unload(applet);
+  memset(applet, 0, sizeof(*applet));
+
+  systask_set_mpu(systask_active());
+  TSH_RETURN;
+}
+
+#endif  // USE_APP_LOADING
+
+ts_t app_loader_prepare_builtin_applet(const app_descriptor_t* app, void* data,
+                                       size_t data_size, applet_t* applet) {
+  TSH_DECLARE;
+
+  memset(applet, 0, sizeof(applet_t));
+
+  memset(data, 0, data_size);
+
+  applet_privileges_t privileges = {0};
+
+  applet_init(applet, &privileges,
+              NULL);  // !@# callback that clears the provided buffer
+
+  // Allocate stack and heap within the provided data buffer
+
+  // Stack size must be 16-byte aligned
+  uint32_t stack_top = ALIGN_UP((uint32_t)data + app->stack_size, 16);
+  TSH_CHECK(stack_top >= (uint32_t)data, TS_EINVAL);  // Overflow
+  TSH_CHECK(stack_top <= (uint32_t)data + data_size, TS_ENOMEM);
+
+  uint32_t stack_addr = (uint32_t)data;
+  uint32_t stack_size = stack_top - stack_addr;
+
+  // Heap size fills the remaining space in the provided buffer
+  uint32_t heap_addr = stack_top;
+  uint32_t heap_size = ((uint32_t)data + data_size) - heap_addr;
+
+  applet->layout = coreapp_get_layout();
+
+  // Enable access to applet memory regions
+  mpu_set_active_applet(&applet->layout, false);
+
+  // Initialize the applet task
+  bool ok = systask_init(&applet->task, stack_addr, stack_size, 0, applet);
+  TSH_CHECK(ok, TS_ENOMEM);
+
+  // Copy the launch arguments onto the applet stack
+  const app_args_t args = {
+      .applet_main = app->applet_main,
+      .heap_ptr = (void*)heap_addr,
+      .heap_size = heap_size,
+      .ipc_buffer_size = app->ipc_buffer_size,
+      .high_trust = app_ring_is_high_trust(app->app_ring),
   };
   void* args_copy = systask_push_data(&applet->task, &args, sizeof(args));
   TSH_CHECK(args_copy != NULL, TS_ENOMEM);

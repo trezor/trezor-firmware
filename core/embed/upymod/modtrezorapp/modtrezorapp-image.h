@@ -309,6 +309,7 @@ static mp_obj_t mod_trezorapp_AppImage_fingerprint(mp_obj_t self) {
 static MP_DEFINE_CONST_FUN_OBJ_1(mod_trezorapp_AppImage_fingerprint_obj,
                                  mod_trezorapp_AppImage_fingerprint);
 
+#ifdef USE_APP_LOADING
 /// def write_chunk(self, data: AnyBytes, hash: AnyBytes) -> None:
 ///     """
 ///     Write a chunk of image data into app-arena memory.
@@ -345,6 +346,7 @@ static mp_obj_t mod_trezorapp_AppImage_write_chunk(mp_obj_t self,
 }
 static MP_DEFINE_CONST_FUN_OBJ_3(mod_trezorapp_AppImage_write_chunk_obj,
                                  mod_trezorapp_AppImage_write_chunk);
+#endif  // USE_APP_LOADING
 
 /// def delete(self) -> None:
 ///     """
@@ -357,6 +359,10 @@ static mp_obj_t mod_trezorapp_AppImage_delete(mp_obj_t self) {
   mp_obj_AppImage_t *o = MP_OBJ_TO_PTR(self);
 
   ts_t status = app_image_delete(o->handle);
+  if (ts_ok(status) || ts_eq(status, TS_ENOENT)) {
+    // The arena no longer uses the memory block of a built-in image
+    builtin_mem_release(o->handle);
+  }
   if (ts_eq(status, TS_ENOENT)) {
     mp_raise_type(&mp_type_AppImageNotFoundError);
   } else if (ts_error(status)) {
@@ -536,8 +542,10 @@ static const mp_rom_map_elem_t mod_trezorapp_AppImage_locals_dict_table[] = {
      MP_ROM_PTR(&mod_trezorapp_AppImage_high_trust_obj)},
     {MP_ROM_QSTR(MP_QSTR_fingerprint),
      MP_ROM_PTR(&mod_trezorapp_AppImage_fingerprint_obj)},
+#ifdef USE_APP_LOADING
     {MP_ROM_QSTR(MP_QSTR_write_chunk),
      MP_ROM_PTR(&mod_trezorapp_AppImage_write_chunk_obj)},
+#endif  // USE_APP_LOADING
     {MP_ROM_QSTR(MP_QSTR_delete),
      MP_ROM_PTR(&mod_trezorapp_AppImage_delete_obj)},
     {MP_ROM_QSTR(MP_QSTR_run), MP_ROM_PTR(&mod_trezorapp_AppImage_run_obj)},

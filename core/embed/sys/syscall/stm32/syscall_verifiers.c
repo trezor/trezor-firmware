@@ -1568,7 +1568,7 @@ tropic_fw_update_state_t tropic_get_update_state__verified(void) {
 }
 #endif
 
-#ifdef USE_APP_ARENA
+#ifdef USE_APP_LOADING
 
 ts_t app_root_update__verified(const void *root_packet, size_t root_packet_size,
                                app_root_state_t *state) {
@@ -1599,18 +1599,6 @@ access_violation:
   return TS_EACCES;
 }
 
-ts_t app_arena_get_info__verified(app_arena_info_t *info) {
-  if (!probe_write_access(info, sizeof(*info))) {
-    goto access_violation;
-  }
-
-  return app_arena_get_info(info);
-
-access_violation:
-  apptask_access_violation();
-  return TS_EACCES;
-}
-
 ts_t app_arena_create_image__verified(const void *header, size_t header_size,
                                       const sha256_digest_t *proof,
                                       size_t proof_size,
@@ -1628,6 +1616,62 @@ ts_t app_arena_create_image__verified(const void *header, size_t header_size,
   }
 
   return app_arena_create_image(header, header_size, proof, proof_size, handle);
+
+access_violation:
+  apptask_access_violation();
+  return TS_EACCES;
+}
+
+ts_t app_image_write_chunk__verified(app_image_handle_t handle,
+                                     const void *data, size_t size,
+                                     const sha256_digest_t *hash) {
+  if (!probe_read_access(data, size)) {
+    goto access_violation;
+  }
+
+  if (!probe_read_access(hash, sizeof(*hash))) {
+    goto access_violation;
+  }
+
+  return app_image_write_chunk(handle, data, size, hash);
+
+access_violation:
+  apptask_access_violation();
+  return TS_EACCES;
+}
+
+#endif  // USE_APP_LOADING
+
+#ifdef USE_APP_ARENA
+
+ts_t app_arena_get_info__verified(app_arena_info_t *info) {
+  if (!probe_write_access(info, sizeof(*info))) {
+    goto access_violation;
+  }
+
+  return app_arena_get_info(info);
+
+access_violation:
+  apptask_access_violation();
+  return TS_EACCES;
+}
+
+ts_t app_arena_create_builtin_image__verified(const app_descriptor_t *app,
+                                              void *mem_ptr, size_t mem_size,
+                                              app_image_handle_t *handle) {
+  if (!probe_read_access(app, sizeof(*app))) {
+    goto access_violation;
+  }
+
+  if (!probe_write_access(mem_ptr, mem_size)) {
+    goto access_violation;
+  }
+
+  if (!probe_write_access(handle, sizeof(*handle))) {
+    goto access_violation;
+  }
+
+  return app_arena_create_builtin_image(app, mem_ptr, mem_size, handle);
 
 access_violation:
   apptask_access_violation();
@@ -1658,24 +1702,6 @@ ts_t app_image_get_info__verified(app_image_handle_t handle,
   }
 
   return app_image_get_info(handle, info);
-
-access_violation:
-  apptask_access_violation();
-  return TS_EACCES;
-}
-
-ts_t app_image_write_chunk__verified(app_image_handle_t handle,
-                                     const void *data, size_t size,
-                                     const sha256_digest_t *hash) {
-  if (!probe_read_access(data, size)) {
-    goto access_violation;
-  }
-
-  if (!probe_read_access(hash, sizeof(*hash))) {
-    goto access_violation;
-  }
-
-  return app_image_write_chunk(handle, data, size, hash);
 
 access_violation:
   apptask_access_violation();

@@ -76,8 +76,7 @@ static void coreapp_unload_cb(applet_t* applet) {
 #endif
 }
 
-bool coreapp_init(applet_t* applet, uint32_t cmd, const void* arg,
-                  size_t arg_size) {
+applet_layout_t coreapp_get_layout(void) {
   const uint32_t CODE1_START = KERNEL_END;
 
 #ifdef FIRMWARE_P1_START
@@ -100,6 +99,13 @@ bool coreapp_init(applet_t* applet, uint32_t cmd, const void* arg,
       .code2.size = FIRMWARE_P2_MAXSIZE,
 #endif
   };
+
+  return coreapp_layout;
+}
+
+bool coreapp_init(applet_t* applet, uint32_t cmd, const void* arg,
+                  size_t arg_size) {
+  const applet_layout_t coreapp_layout = coreapp_get_layout();
 
   applet_privileges_t coreapp_privileges = {
       .framebuffer_access = sectrue,

@@ -126,6 +126,26 @@ ts_t app_arena_create_image(const void *header, size_t header_size,
                             const sha256_digest_t *proof, size_t proof_size,
                             app_image_handle_t *handle);
 
+/**
+ * @brief Creates a new built-in image in the application arena.
+ *
+ * Passed memory buffer must must be valid until the built-in
+ * image is deleted.
+ *
+ * @param app Pointer to the built-in app descriptor.
+ * @param mem_ptr Pointer to the memory buffer for the stack and heap of the
+ * built-in image.
+ * @param mem_size Size of the memory buffer in bytes.
+ * @param handle Pointer to store the handle of the newly allocated image.
+ *
+ * @return TS_OK on success, or an error code on failure.
+ *         TS_EBADMSG if the header is invalid or verification failed.
+ *         TS_ENOMEM if there is not enough memory to allocate a new image.
+ */
+ts_t app_arena_create_builtin_image(const app_descriptor_t *app, void *mem_ptr,
+                                    size_t mem_size,
+                                    app_image_handle_t *handle);
+
 /** Type for iterating over application images in the arena. */
 typedef size_t app_image_iter_t;
 

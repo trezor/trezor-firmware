@@ -73,6 +73,8 @@ mpu_area_t coreapp_get_code_area(void);
 
 mpu_area_t coreapp_get_tls_area(void);
 
+applet_layout_t coreapp_get_layout(void);
+
 #endif  // TREZOR_EMULATOR
 
 #ifdef USE_APP_ARENA

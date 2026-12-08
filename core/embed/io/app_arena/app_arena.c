@@ -55,10 +55,12 @@ typedef struct {
   // Handle of the loaded image
   app_image_handle_t handle;
 
-  // Raw header data of the image (copied from the image file)
-  uint8_t header_raw[APP_HEADER_MAX_SIZE];
-  // Verified application header (points to the header_raw buffer)
-  const app_header_t* header;
+  // Contains a copy of the image header or builtin app descriptor
+  uint8_t header_copy[APP_HEADER_MAX_SIZE];
+
+  // Points to the built-in app's descriptor in header_copy, or is NULL
+  // if the image is not built in.
+  const app_descriptor_t* descriptor;
 
   // Set if image was fully loaded and verified
   bool ready;
@@ -72,6 +74,12 @@ typedef struct {
   void* mem_ptr;
   // Reserved memory size
   size_t mem_size;
+
+#ifdef USE_APP_LOADING
+  // Points to the external app's verified header in header_copy, or is NULL
+  // if there is no verified external app header.
+  const app_header_t* header;
+
   // Number of bytes of the image loaded into the reserved memory
   // (the rest of the reserved memory is used for rwdata)
   size_t written_bytes;
@@ -79,22 +87,28 @@ typedef struct {
   sha256_digest_t chunk_hash;
   // App fingerprint (hash of the image header)
   sha256_digest_t fingerprint;
+#endif  // USE_APP_LOADING
 
   // Applet associated with the application
   applet_t applet;
 
 } app_arena_entry_t;
 
+#define IS_BUILTIN_APP(entry) ((entry)->descriptor != NULL)
+#define IS_EXTERNAL_APP(entry) ((entry)->header != NULL)
+
 typedef struct {
   // Indicates whether the arena is initialized
   bool initialized;
 
+#ifdef USE_APP_LOADING
   // Base pointer to the arena memory
   uint8_t* mem_ptr;
   // Total size of the arena memory
   size_t mem_size;
   // Amount of arena memory currently used by loaded images
   size_t mem_used;
+#endif  // USE_APP_LOADING
 
   // TLS for event handling
   app_arena_tls_t tls[SYSTASK_MAX_TASKS];
@@ -118,7 +132,6 @@ static const syshandle_vmt_t g_app_arena_handle_vmt;
 
 ts_t app_arena_init(void) {
   app_arena_t* arena = &g_app_arena;
-  ts_t status;
 
   if (arena->initialized) {
     return TS_OK;
@@ -129,6 +142,8 @@ ts_t app_arena_init(void) {
   memset(arena, 0, sizeof(app_arena_t));
 
   arena->next_handle = APP_IMAGE_HANDLE_INVALID + 1;
+
+#ifdef USE_APP_LOADING
 
 #ifdef TREZOR_EMULATOR
   arena->mem_size = 64 * 1024 * 1024;
@@ -146,8 +161,10 @@ ts_t app_arena_init(void) {
 
 #endif
 
-  status = app_root_init();
+  ts_t status = app_root_init();
   TSH_CHECK_OK(status);
+
+#endif  // USE_APP_LOADING
 
   bool ok =
       syshandle_register(SYSHANDLE_APP_ARENA, &g_app_arena_handle_vmt, arena);
@@ -176,8 +193,11 @@ ts_t app_arena_get_info(app_arena_info_t* info) {
     }
   }
 
+#ifdef USE_APP_LOADING
   info->total_size = arena->mem_size;
   info->free_size = arena->mem_size - arena->mem_used;
+#endif  // USE_APP_LOADING
+
   info->image_count = image_count;
 
 cleanup:
@@ -213,6 +233,16 @@ cleanup:
   TSH_RETURN;
 }
 
+static app_arena_entry_t* app_arena_find_empty_entry(app_arena_t* arena) {
+  for (size_t i = 0; i < ARRAY_LENGTH(arena->images); i++) {
+    if (arena->images[i].handle == APP_IMAGE_HANDLE_INVALID) {
+      return &arena->images[i];
+    }
+  }
+  return NULL;
+}
+
+#ifdef USE_APP_LOADING
 ts_t app_arena_create_image(const void* header, size_t header_size,
                             const sha256_digest_t* proof, size_t proof_size,
                             app_image_handle_t* handle) {
@@ -232,56 +262,86 @@ ts_t app_arena_create_image(const void* header, size_t header_size,
 
   TSH_CHECK(arena->mem_used < arena->mem_size, TS_ENOMEM);
 
-  // Find an empty slot in the arena
-  for (size_t i = 0; i < ARRAY_LENGTH(arena->images); i++) {
-    app_arena_entry_t* entry = &arena->images[i];
-    if (entry->handle == APP_IMAGE_HANDLE_INVALID) {
-      memset(entry, 0, sizeof(*entry));
+  app_arena_entry_t* entry = app_arena_find_empty_entry(arena);
+  TSH_CHECK(entry != NULL, TS_ENOMEM);
 
-      memcpy(entry->header_raw, header, header_size);
-      entry->header = app_header_verify(entry->header_raw, header_size);
-      TSH_CHECK(entry->header != NULL, TS_EBADMSG);
-      entry->chunk_hash = entry->header->chunk_hash;
+  memset(entry, 0, sizeof(*entry));
 
-      // Calculate header hash
-      sha256_digest_t fingerprint;
-      SHA256_CTX ctx;
-      sha256_Init(&ctx);
-      sha256_Update(&ctx, entry->header_raw, entry->header->header_size);
-      sha256_Final(&ctx, (uint8_t*)&fingerprint);
+  memcpy(entry->header_copy, header, header_size);
+  entry->header = app_header_verify(entry->header_copy, header_size);
+  TSH_CHECK(entry->header != NULL, TS_EBADMSG);
+  entry->chunk_hash = entry->header->chunk_hash;
 
-      entry->fingerprint = fingerprint;
+  // Calculate header hash
+  sha256_digest_t fingerprint;
+  SHA256_CTX ctx;
+  sha256_Init(&ctx);
+  sha256_Update(&ctx, entry->header_copy, entry->header->header_size);
+  sha256_Final(&ctx, (uint8_t*)&fingerprint);
 
-      // Verify the signature of the header
-      secbool signature_valid = secfalse;
-      status = app_header_verify_signature(entry->header, proof, proof_size,
-                                           &signature_valid);
-      TSH_CHECK_OK(status);
-      TSH_CHECK(signature_valid == sectrue, TS_EBADMSG);
+  entry->fingerprint = fingerprint;
 
-      secbool volatile signature_valid_fih = signature_valid;  // FIH
-      TSH_CHECK(signature_valid_fih == sectrue, TS_EBADMSG);   // FIH
+  // Verify the signature of the header
+  secbool signature_valid = secfalse;
+  status = app_header_verify_signature(entry->header, proof, proof_size,
+                                       &signature_valid);
+  TSH_CHECK_OK(status);
+  TSH_CHECK(signature_valid == sectrue, TS_EBADMSG);
 
-      // Allocate memory, for simplicity, we allow only using the whole arena.
-      entry->mem_ptr = arena->mem_ptr + arena->mem_used;
-      entry->mem_size = arena->mem_size - arena->mem_used;
-      arena->mem_used += entry->mem_size;
-      // Assign a new handle and mark the entry as loading
-      entry->handle = arena->next_handle++;
-      entry->ready = entry->ready_fih = false;
-      entry->running = false;
+  secbool volatile signature_valid_fih = signature_valid;  // FIH
+  TSH_CHECK(signature_valid_fih == sectrue, TS_EBADMSG);   // FIH
 
-      *handle = entry->handle;
-      break;
-    }
-  }
+  // Allocate memory, for simplicity, we allow only using the whole arena.
+  entry->mem_ptr = arena->mem_ptr + arena->mem_used;
+  entry->mem_size = arena->mem_size - arena->mem_used;
+  arena->mem_used += entry->mem_size;
+  // Assign a new handle and mark the entry as loading
+  entry->handle = arena->next_handle++;
+  entry->ready = entry->ready_fih = false;
+  entry->running = false;
 
-  TSH_CHECK(*handle != APP_IMAGE_HANDLE_INVALID, TS_ENOMEM);
+  *handle = entry->handle;
+
+cleanup:
+  TSH_RETURN;
+}
+#endif  // USE_APP_LOADING
+
+ts_t app_arena_create_builtin_image(const app_descriptor_t* app, void* mem_ptr,
+                                    size_t mem_size,
+                                    app_image_handle_t* handle) {
+  TSH_DECLARE;
+
+  app_arena_t* arena = &g_app_arena;
+
+  TSH_CHECK(arena->initialized, TS_ENOINIT);
+  TSH_CHECK_ARG(app != NULL);
+
+  TSH_CHECK_ARG(mem_ptr != NULL);
+
+  app_arena_entry_t* entry = app_arena_find_empty_entry(arena);
+  TSH_CHECK(entry != NULL, TS_ENOMEM);
+
+  memset(entry, 0, sizeof(*entry));
+
+  memcpy(entry->header_copy, app, sizeof(*app));
+  entry->descriptor = (const app_descriptor_t*)entry->header_copy;
+
+  entry->mem_ptr = mem_ptr;
+  entry->mem_size = mem_size;
+
+  // Assign a new handle and mark the entry as ready
+  entry->handle = arena->next_handle++;
+  entry->ready = entry->ready_fih = true;
+  entry->running = false;
+
+  *handle = entry->handle;
 
 cleanup:
   TSH_RETURN;
 }
 
+#ifdef USE_APP_LOADING
 static void app_arena_configure_mpu(const app_arena_entry_t* entry) {
 #ifndef TREZOR_EMULATOR
   applet_layout_t layout = {
@@ -290,6 +350,7 @@ static void app_arena_configure_mpu(const app_arena_entry_t* entry) {
   mpu_set_active_applet(&layout, false);
 #endif
 }
+#endif
 
 static void app_arena_restore_mpu(void) {
 #ifndef TREZOR_EMULATOR
@@ -329,17 +390,32 @@ ts_t app_image_get_info(app_image_handle_t handle, app_image_info_t* info) {
 
   info->ready = entry->ready;
   info->running = entry->running;
-  info->code_size = entry->header->code_size;
-  info->data_size = entry->header->data_size;
-  info->chunk_size = entry->header->chunk_size;
-  info->version = entry->header->version;
-  info->fingerprint = entry->fingerprint;
-  info->ring = entry->header->app_ring;
-  memcpy(info->id, entry->header->id, sizeof(info->id));
-  memcpy(info->name, entry->header->app_name, sizeof(info->name));
-  memcpy(info->vendor, entry->header->vendor_name, sizeof(info->vendor));
-  memcpy(info->curves, entry->header->curves, sizeof(info->curves));
-  memcpy(info->paths, entry->header->paths, sizeof(info->paths));
+
+#ifdef USE_APP_LOADING
+  if (IS_EXTERNAL_APP(entry)) {
+    info->code_size = entry->header->code_size;
+    info->data_size = entry->header->data_size;
+    info->chunk_size = entry->header->chunk_size;
+    info->version = entry->header->version;
+    info->fingerprint = entry->fingerprint;
+    info->ring = entry->header->app_ring;
+    memcpy(info->id, entry->header->id, sizeof(info->id));
+    memcpy(info->name, entry->header->app_name, sizeof(info->name));
+    memcpy(info->vendor, entry->header->vendor_name, sizeof(info->vendor));
+    memcpy(info->curves, entry->header->curves, sizeof(info->curves));
+    memcpy(info->paths, entry->header->paths, sizeof(info->paths));
+  } else
+#endif  // USE_APP_LOADING
+    if (IS_BUILTIN_APP(entry)) {
+      info->version = entry->descriptor->version;
+      info->ring = entry->descriptor->app_ring;
+      memcpy(info->id, entry->descriptor->id, sizeof(info->id));
+      memcpy(info->name, entry->descriptor->app_name, sizeof(info->name));
+      memcpy(info->vendor, entry->descriptor->vendor_name,
+             sizeof(info->vendor));
+      memcpy(info->curves, entry->descriptor->curves, sizeof(info->curves));
+      memcpy(info->paths, entry->descriptor->paths, sizeof(info->paths));
+    }
 
   if (entry->running) {
     info->task_id = systask_id(&entry->applet.task);
@@ -363,8 +439,12 @@ ts_t app_image_delete(app_image_handle_t handle) {
   status = app_image_stop(handle);
   TSH_CHECK_OK(status);
 
-  // Free the allocated memory
-  arena->mem_used -= entry->mem_size;
+#ifdef USE_APP_LOADING
+  if (IS_EXTERNAL_APP(entry)) {
+    // Free the allocated memory
+    arena->mem_used -= entry->mem_size;
+  }
+#endif  // USE_APP_LOADING
 
   // Invalidate the entry
   memset(entry, 0, sizeof(*entry));
@@ -373,6 +453,7 @@ cleanup:
   TSH_RETURN;
 }
 
+#ifdef USE_APP_LOADING
 ts_t app_image_write_chunk(app_image_handle_t handle, const void* data,
                            size_t size, const sha256_digest_t* hash) {
   TSH_DECLARE;
@@ -453,6 +534,7 @@ ts_t app_image_write_chunk(app_image_handle_t handle, const void* data,
 cleanup:
   TSH_RETURN;
 }
+#endif  // USE_APP_LOADING
 
 ts_t app_image_run(app_image_handle_t handle, systask_id_t* task_id) {
   TSH_DECLARE;
@@ -476,15 +558,27 @@ ts_t app_image_run(app_image_handle_t handle, systask_id_t* task_id) {
   } else {
     applet_unload(&entry->applet);
 
-    void* code = entry->mem_ptr;
-    void* data = (uint8_t*)entry->mem_ptr + entry->written_bytes;
-    size_t data_size = entry->mem_size - entry->written_bytes;
+#ifdef USE_APP_LOADING
+    if (IS_EXTERNAL_APP(entry)) {
+      void* code = entry->mem_ptr;
+      void* data = (uint8_t*)entry->mem_ptr + entry->written_bytes;
+      size_t data_size = entry->mem_size - entry->written_bytes;
 
-    app_arena_configure_mpu(entry);
+      app_arena_configure_mpu(entry);
 
-    status = app_loader_prepare_applet(entry->header, code, data, data_size,
-                                       &entry->applet);
-    TSH_CHECK_OK(status);
+      status = app_loader_prepare_applet(entry->header, code, data, data_size,
+                                         &entry->applet);
+      TSH_CHECK_OK(status);
+    } else
+#endif  // USE_APP_LOADING
+      if (IS_BUILTIN_APP(entry)) {
+        status = app_loader_prepare_builtin_applet(
+            entry->descriptor, entry->mem_ptr, entry->mem_size, &entry->applet);
+        TSH_CHECK_OK(status);
+
+      } else {
+        TSH_RAISE(TS_EINVAL);
+      }
 
     entry->running = true;
     applet_run(&entry->applet);

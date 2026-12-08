@@ -24,6 +24,7 @@ sys.workspace = true
 
 asan = ["models/asan"]
 app_arena = ["io/app_arena", "io/ipc"]
+app_loading = ["app_arena", "io/app_loading"]
 bootloader_devel = ["sec/bootloader_devel"]
 clippy = []
 emulator = ["io/emulator"]

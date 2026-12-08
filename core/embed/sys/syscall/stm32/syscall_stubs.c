@@ -1012,8 +1012,9 @@ tropic_fw_update_state_t tropic_get_update_state(void) {
 
 #endif
 
-#ifdef USE_APP_ARENA
+#ifdef USE_APP_LOADING
 
+#include <io/app_arena.h>
 #include <io/app_root.h>
 
 ts_t app_root_update(const void *root_packet, size_t root_packet_size,
@@ -1031,6 +1032,24 @@ ts_t app_root_get_timestamp(app_ring_t ring, int64_t *timestamp) {
                                  SYSCALL_APP_ROOT_GET_TIMESTAMP));
 }
 
+ts_t app_arena_create_image(const void *header, size_t header_size,
+                            const sha256_digest_t *proof, size_t proof_size,
+                            app_image_handle_t *handle) {
+  return ts_make(syscall_invoke5(
+      (uint32_t)header, (uint32_t)header_size, (uint32_t)proof,
+      (uint32_t)proof_size, (uint32_t)handle, SYSCALL_APP_ARENA_CREATE_IMAGE));
+}
+
+ts_t app_image_write_chunk(app_image_handle_t handle, const void *data,
+                           size_t size, const sha256_digest_t *hash) {
+  return ts_make(syscall_invoke4((uint32_t)handle, (uint32_t)data, size,
+                                 (uint32_t)hash,
+                                 SYSCALL_APP_IMAGE_WRITE_CHUNK));
+}
+#endif  // USE_APP_LOADING
+
+#ifdef USE_APP_ARENA
+
 #include <io/app_arena.h>
 
 ts_t app_arena_get_info(app_arena_info_t *info) {
@@ -1041,12 +1060,12 @@ ts_t app_arena_clear_event(void) {
   return ts_make(syscall_invoke0(SYSCALL_APP_ARENA_CLEAR_EVENT));
 }
 
-ts_t app_arena_create_image(const void *header, size_t header_size,
-                            const sha256_digest_t *proof, size_t proof_size,
-                            app_image_handle_t *handle) {
-  return ts_make(syscall_invoke5(
-      (uint32_t)header, (uint32_t)header_size, (uint32_t)proof,
-      (uint32_t)proof_size, (uint32_t)handle, SYSCALL_APP_ARENA_CREATE_IMAGE));
+ts_t app_arena_create_builtin_image(const app_descriptor_t *app, void *mem_ptr,
+                                    size_t mem_size,
+                                    app_image_handle_t *handle) {
+  return ts_make(syscall_invoke4((uint32_t)app, (uint32_t)mem_ptr,
+                                 (uint32_t)mem_size, (uint32_t)handle,
+                                 SYSCALL_APP_ARENA_CREATE_BUILTIN_IMAGE));
 }
 
 ts_t app_arena_next_image(app_image_iter_t *state, app_image_handle_t *handle) {
@@ -1057,13 +1076,6 @@ ts_t app_arena_next_image(app_image_iter_t *state, app_image_handle_t *handle) {
 ts_t app_image_get_info(app_image_handle_t handle, app_image_info_t *info) {
   return ts_make(syscall_invoke2((uint32_t)handle, (uint32_t)info,
                                  SYSCALL_APP_IMAGE_GET_INFO));
-}
-
-ts_t app_image_write_chunk(app_image_handle_t handle, const void *data,
-                           size_t size, const sha256_digest_t *hash) {
-  return ts_make(syscall_invoke4((uint32_t)handle, (uint32_t)data, size,
-                                 (uint32_t)hash,
-                                 SYSCALL_APP_IMAGE_WRITE_CHUNK));
 }
 
 ts_t app_image_delete(app_image_handle_t handle) {
@@ -1085,6 +1097,6 @@ ts_t app_image_get_pminfo(app_image_handle_t handle,
                                  SYSCALL_APP_IMAGE_GET_PMINFO));
 }
 
-#endif
+#endif  // USE_APP_ARENA
 
 #endif  // KERNEL_MODE

@@ -399,6 +399,10 @@ ts_t app_arena_create_image__verified(const void *header, size_t header_size,
                                       size_t proof_size,
                                       app_image_handle_t *handle);
 
+ts_t app_arena_create_builtin_image__verified(const app_descriptor_t *app,
+                                              void *mem_ptr, size_t mem_size,
+                                              app_image_handle_t *handle);
+
 ts_t app_arena_next_image__verified(app_image_iter_t *state,
                                     app_image_handle_t *handle);
 

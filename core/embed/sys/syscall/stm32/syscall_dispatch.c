@@ -1043,7 +1043,7 @@ __attribute((no_stack_protector)) static void syscall_handler_default(
     } break;
 #endif
 
-#ifdef USE_APP_ARENA
+#ifdef USE_APP_LOADING
     case SYSCALL_APP_ROOT_UPDATE: {
       const void *root_packet = (const void *)args[0];
       size_t root_packet_size = (size_t)args[1];
@@ -1065,6 +1065,28 @@ __attribute((no_stack_protector)) static void syscall_handler_default(
       args[0] = ts_code(status);
     } break;
 
+    case SYSCALL_APP_ARENA_CREATE_IMAGE: {
+      const void *header = (const void *)args[0];
+      size_t header_size = (size_t)args[1];
+      const sha256_digest_t *proof = (const sha256_digest_t *)args[2];
+      size_t proof_size = (size_t)args[3];
+      app_image_handle_t *handle = (app_image_handle_t *)args[4];
+      ts_t status = app_arena_create_image__verified(header, header_size, proof,
+                                                     proof_size, handle);
+      args[0] = ts_code(status);
+    } break;
+
+    case SYSCALL_APP_IMAGE_WRITE_CHUNK: {
+      app_image_handle_t handle = (app_image_handle_t)args[0];
+      const void *data = (const void *)args[1];
+      size_t size = (size_t)args[2];
+      sha256_digest_t *hash = (sha256_digest_t *)args[3];
+      ts_t status = app_image_write_chunk__verified(handle, data, size, hash);
+      args[0] = ts_code(status);
+    } break;
+#endif  // USE_APP_LOADING
+
+#ifdef USE_APP_ARENA
     case SYSCALL_APP_ARENA_GET_INFO: {
       app_arena_info_t *info = (app_arena_info_t *)args[0];
       ts_t status = app_arena_get_info__verified(info);
@@ -1076,14 +1098,13 @@ __attribute((no_stack_protector)) static void syscall_handler_default(
       args[0] = ts_code(status);
     } break;
 
-    case SYSCALL_APP_ARENA_CREATE_IMAGE: {
-      const void *header = (const void *)args[0];
-      size_t header_size = (size_t)args[1];
-      const sha256_digest_t *proof = (const sha256_digest_t *)args[2];
-      size_t proof_size = (size_t)args[3];
-      app_image_handle_t *handle = (app_image_handle_t *)args[4];
-      ts_t status = app_arena_create_image__verified(header, header_size, proof,
-                                                     proof_size, handle);
+    case SYSCALL_APP_ARENA_CREATE_BUILTIN_IMAGE: {
+      const app_descriptor_t *app = (const app_descriptor_t *)args[0];
+      void *mem_ptr = (void *)args[1];
+      size_t mem_size = (size_t)args[2];
+      app_image_handle_t *handle = (app_image_handle_t *)args[3];
+      ts_t status = app_arena_create_builtin_image__verified(app, mem_ptr,
+                                                             mem_size, handle);
       args[0] = ts_code(status);
     } break;
 
@@ -1098,15 +1119,6 @@ __attribute((no_stack_protector)) static void syscall_handler_default(
       app_image_handle_t handle = (app_image_handle_t)args[0];
       app_image_info_t *info = (app_image_info_t *)args[1];
       ts_t status = app_image_get_info__verified(handle, info);
-      args[0] = ts_code(status);
-    } break;
-
-    case SYSCALL_APP_IMAGE_WRITE_CHUNK: {
-      app_image_handle_t handle = (app_image_handle_t)args[0];
-      const void *data = (const void *)args[1];
-      size_t size = (size_t)args[2];
-      sha256_digest_t *hash = (sha256_digest_t *)args[3];
-      ts_t status = app_image_write_chunk__verified(handle, data, size, hash);
       args[0] = ts_code(status);
     } break;
 
