@@ -45,6 +45,8 @@ extern crate alloc;
 
 /// The borrowed strings and slices the ABI types are built from.
 pub mod structs;
+// Always available: Core's registry of built-in apps reads the descriptor
+pub mod builtin;
 
 /// The stable-ABI traits and types shared with Core.
 pub mod traits;
