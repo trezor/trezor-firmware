@@ -42,7 +42,7 @@ impl Translator<KeyExpr> for Derive {
     type Error = Error;
 
     fn pk(&mut self, k: &KeyExpr) -> Result<Self::TargetPk, Self::Error> {
-        let args = [k.key.into(), k.child.0.into(), k.child.1.into()];
+        let args: [Obj; _] = k.as_tuple().into();
         // Invoke MicroPython callback to derive and serialize the public key.
         // If the derivation fails, MicroPython error is propagated.
         let buf: Obj = self.derive_cb.call_with_n_args(&args)?;
