@@ -39,6 +39,7 @@ fn main() -> Result<()> {
                 "prodtest_otp_variant.c",
                 "prodtest_ping.c",
                 "prodtest_reboot.c",
+                "prodtest_rf_test.c",
                 "prodtest_rgbled.c",
                 "prodtest_sdcard.c",
                 "prodtest_tamper.c",
@@ -49,6 +50,8 @@ fn main() -> Result<()> {
                 "prodtest_touch.c",
                 "prodtest_tropic.c",
                 "prodtest_unit_test.c",
+                "rf_test.c",
+                "rf_test_stub.c",
                 "secure_channel.c",
             ],
         );

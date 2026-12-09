@@ -38,6 +38,7 @@
 
 #include "commands.h"
 #include "console.h"
+#include "prodtest_error_codes.h"
 #include "rust_types.h"
 #include "rust_ui_prodtest.h"
 
@@ -112,6 +113,8 @@
 #include <sec/hw_revision.h>
 #endif
 
+#include "cmd/rf_test.h"
+
 #ifdef USE_TAMPER
 #include <sec/tamper.h>
 #endif
@@ -133,12 +136,44 @@ struct {
 // Ctrl-C from the console host aborts the running command
 static void cli_abort_cb(void *context) { cli_abort((cli_t *)context); }
 
+#ifdef USE_RF_TEST
+static void rf_test_busy(cli_t *cli) {
+  cli_error(cli, PRODTEST_ERR_RF_TEST_BUSY,
+            "An RF test run is in progress. Use rf-test-status or "
+            "rf-test-abort.");
+}
+
+// Stands in for any other command while an RF test run is active
+static const cli_command_t g_rf_test_busy_cmd = {
+    .name = "",
+    .func = rf_test_busy,
+    .info = "",
+    .args = "",
+};
+
+static bool rf_test_command_allowed(const cli_command_t *cmd) {
+  return strncmp(cmd->name, "rf-test-", 8) == 0 ||
+         strcmp(cmd->name, "ping") == 0;
+}
+#endif
+
 // Reads console input, runs a command if a full line arrived, flushes output
 static void prodtest_process_cli(void) {
   do {
     const cli_command_t *cmd = cli_process_io(&g_cli);
 
     if (cmd != NULL) {
+#ifdef USE_RF_TEST
+      if (rf_test_is_active()) {
+        // The run owns the radio and the display; only let commands that
+        // inspect or stop it through
+        if (!rf_test_command_allowed(cmd)) {
+          cmd = &g_rf_test_busy_cmd;
+        }
+        cli_process_command(&g_cli, cmd);
+        continue;
+      }
+#endif
       screen_prodtest_bars("", 0);
       memzero(&g_layout, sizeof(g_layout));
       cli_process_command(&g_cli, cmd);
@@ -271,6 +306,15 @@ int prodtest_main(void) {
   prodtest_show_homescreen();
 
   while (true) {
+    uint32_t poll_ms = 100;
+#ifdef USE_RF_TEST
+    // Runs only between commands, after their response has been flushed
+    uint32_t rf_test_ms = rf_test_poll();
+    if (rf_test_ms < poll_ms) {
+      poll_ms = rf_test_ms;
+    }
+#endif
+
     sysevents_t awaited = {0};
     awaited.read_ready |= console_poll_mask();
 #ifdef USE_BUTTON
@@ -283,7 +327,7 @@ int prodtest_main(void) {
     awaited.read_ready |= 1 << SYSHANDLE_POWER_MANAGER;
 #endif
     sysevents_t signalled = {0};
-    sysevents_poll(&awaited, &signalled, ticks_timeout(100));
+    sysevents_poll(&awaited, &signalled, ticks_timeout(poll_ms));
 
     if (signalled.read_ready & console_poll_mask()) {
       prodtest_process_cli();

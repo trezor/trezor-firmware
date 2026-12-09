@@ -153,6 +153,11 @@
       "module": "nfc-backup",
       "range_start": 26000,
       "range_end": 26999
+    },
+    {
+      "module": "rf-test",
+      "range_start": 27000,
+      "range_end": 27999
     }
   ],
   "errors": [
@@ -2045,6 +2050,26 @@
       "code": 26027,
       "name": "PRODTEST_ERR_NFC_BACKUP_ENCRYPTION_FAILED",
       "module": "nfc-backup"
+    },
+    {
+      "code": 27010,
+      "name": "PRODTEST_ERR_RF_TEST_BUSY",
+      "module": "rf-test"
+    },
+    {
+      "code": 27011,
+      "name": "PRODTEST_ERR_RF_TEST_NO_RUN",
+      "module": "rf-test"
+    },
+    {
+      "code": 27012,
+      "name": "PRODTEST_ERR_RF_TEST_RUNNING",
+      "module": "rf-test"
+    },
+    {
+      "code": 27013,
+      "name": "PRODTEST_ERR_RF_TEST_NOT_RUNNING",
+      "module": "rf-test"
     }
   ]
 }

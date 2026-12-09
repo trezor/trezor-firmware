@@ -510,6 +510,74 @@ nrf-test-mode off
 OK
 ```
 
+### rf-test-run
+Starts an autonomous RF test run. The whole sequence is given at once and validated before anything starts. The command responds immediately, then the run proceeds without the console: on a device whose console runs over BLE the connection drops during the run, and the host reconnects afterwards to read the results with `rf-test-result`. The nRF is returned to normal operation when the run ends, also on an error.
+
+The display shows the run ID, the step and its phase (`READY` countdown, `NEXT`, `RUN`, then `DONE`, `ABORT` or `FAIL`), so that external test equipment can follow the run through a camera. The display changes only between steps.
+
+While a run is active, all commands except `rf-test-*` and `ping` fail with error 27010.
+
+The current version uses a stub backend that simulates the radio and returns made-up results (`# Backend: stub`).
+
+`rf-test-run <run-id> [delay=<ms>] [guard=<ms>] <step>...`
+
+* `run-id` is 1-8 hex digits identifying the run.
+* `delay` is the countdown before the first step, 0-60000 ms (default 3000).
+* `guard` is the idle gap before and after every step, 0-5000 ms (default 200).
+* `step` is `<type>:<key>=<value>,...`, up to 32 steps:
+  * `wait:ms=<ms>` - radio idle
+  * `carrier:ch=<ch>,pwr=<dBm>,ms=<ms>` - unmodulated carrier
+  * `emit:ch=<ch>,pwr=<dBm>,ms=<ms>[,mask=<hex>]` - test frames, keyed on and off in 20 ms slots by the 32-bit `mask`, bit 0 first (default `ffffffff`)
+  * `rx-packets:ch=<ch>,peer=<id>,ms=<ms>` - count test frames of the transmitter with the 16-hex-digit device ID `peer`
+  * `rx-energy:ch=<ch>,ms=<ms>` - sample the channel energy
+* `ch` is 0-80 (2400 + `ch` MHz), `pwr` is 4, 0, -4, -8 or -12 dBm, `ms` is 1-60000. The whole run is limited to 300000 ms.
+
+The response contains the run ID and the expected total duration in milliseconds.
+
+Example:
+```
+rf-test-run 1a2b delay=1000 guard=200 carrier:ch=0,pwr=4,ms=500 emit:ch=40,pwr=0,ms=1920,mask=ffff0000 rx-packets:ch=40,peer=0123456789abcdef,ms=1000 rx-energy:ch=80,ms=500
+# Backend: stub
+OK 00001A2B 5920
+```
+
+### rf-test-status
+Shows the state of the last RF test run: `idle` if there was none, otherwise the state (`running`, `done`, `aborted` or `failed`), the run ID and the number of finished steps. A failed run also reports the reason (`begin`, `step-start` or `step-timeout`).
+
+Example:
+```
+rf-test-status
+# Backend: stub
+OK running 00001A2B 0/4
+rf-test-status
+# Backend: stub
+OK done 00001A2B 4/4
+```
+
+### rf-test-result
+Reads the results of a finished RF test run. Each step is reported on a `PROGRESS` line with its number, type and status (`ok`, `error`, `timeout`, `aborted` or `skipped`), followed by its measurements. The `OK` line repeats the run ID, the outcome and the number of finished steps. Results are kept in RAM until the next run or a restart of prodtest.
+
+`rf-test-result <run-id>`
+
+Example:
+```
+rf-test-result 1a2b
+PROGRESS 1 carrier ok
+PROGRESS 2 emit ok tx=2016
+PROGRESS 3 rx-packets ok good=2085 crc=21 foreign=0 dup=0 first=1 last=2127 rssi_n=2085 rssi_min=-53 rssi_avg=-50 rssi_max=-48
+PROGRESS 4 rx-energy ok rssi_n=500 rssi_min=-98 rssi_avg=-94 rssi_max=-86
+OK 00001A2B done 4/4
+```
+
+### rf-test-abort
+Aborts the running RF test run and returns the nRF to normal operation. Only usable when the console does not depend on the radio, e.g. over USB.
+
+Example:
+```
+rf-test-abort
+OK
+```
+
 
 ### touch-draw
 Starts a drawing canvas, where user can draw with finger on pen. Canvas is exited by sending CTRL+C command.
