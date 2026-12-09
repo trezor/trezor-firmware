@@ -58,14 +58,14 @@ at top level. The style for doing that are as follows:
 ### Tools
 
 Configuration of the Python style tools can be found in root [`pyproject.toml`]
-(ruff) and [`setup.cfg`] (flake8, pylint).
+(ruff) and [`.pylintrc`] (pylint).
 
-[`setup.cfg`]: https://github.com/trezor/trezor-firmware/blob/master/setup.cfg
+[`.pylintrc`]: https://github.com/trezor/trezor-firmware/blob/master/.pylintrc
 [`pyproject.toml`]: https://github.com/trezor/trezor-firmware/blob/master/pyproject.toml
 
 We use [ruff](https://docs.astral.sh/ruff/) to organize imports, to remove
-unused imports, to auto-format code, and to enforce PEP 585/604 annotation
-style.
+unused imports, to auto-format code, to lint, and to enforce PEP 585/604
+annotation style.
 
 #### Formatting
 
@@ -76,7 +76,9 @@ Import sections are organized by ruff's isort rules (`I`).
 
 #### Linting
 
-We use `flake8` lints, disabling only those that conflict with the formatter.
+We use ruff's pyflakes (`F`), pycodestyle (`E`, `W`) and annotation (`ANN`)
+lints. `flake8` checks that the imports of trezorlib are listed as its
+dependencies (`flake8-requirements`).
 
 We use a select subset of `pylint` checks that are hard-enforced.
 
