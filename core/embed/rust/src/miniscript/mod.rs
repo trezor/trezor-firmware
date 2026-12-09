@@ -12,7 +12,6 @@ extern crate alloc;
 
 #[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 pub enum Error {
-    Unsupported,
     Invalid,
 }
 
@@ -36,10 +35,7 @@ impl<Pk: FromStrKey + MiniscriptKey> Descriptor<Pk> {
     pub fn parse(s: &str) -> Result<Self, Error> {
         let tree = Tree::from_str(s)?;
         let root = tree.root();
-        let ret = match (root.name(), root.n_children()) {
-            ("wsh", 1) => Descriptor::Wsh(Wsh::from_tree(root)?),
-            _ => return Err(Error::Unsupported),
-        };
+        let ret = Descriptor::Wsh(Wsh::from_tree(root)?);
         ret.sanity_check()?;
         Ok(ret)
     }
@@ -297,7 +293,7 @@ mod tests {
             "raw(H)",
             "tr(K)",
         ] {
-            assert_eq!(Descriptor::<String>::parse(s), Err(Error::Unsupported));
+            assert_eq!(Descriptor::<String>::parse(s), Err(Error::Invalid));
         }
     }
 

@@ -25,7 +25,6 @@ use crate::miniscript::{Descriptor, DummyHash, KeyExpr};
 impl From<crate::miniscript::Error> for Error {
     fn from(e: crate::miniscript::Error) -> Self {
         match e {
-            crate::miniscript::Error::Unsupported => Error::NotImplementedError,
             crate::miniscript::Error::Invalid => Error::ValueError(c"Invalid miniscript"),
         }
     }

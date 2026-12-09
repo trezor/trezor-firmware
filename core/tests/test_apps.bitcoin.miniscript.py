@@ -157,7 +157,7 @@ class TestMiniscript(TestCaseWithSeed):
     def test_invalid(self):
         with self.assertRaises(DataError) as exc:
             self.register("tr(pk(@0/<0;1>/*))", keys=1)
-        self.assertEqual(exc.value.message, "Unsupported descriptor")
+        self.assertEqual(exc.value.message, "Invalid descriptor")
 
         with self.assertRaises(DataError) as exc:
             self.register("wsh(multi(2,@0/<0;1>/*,@2/<0;1>/*,@1/<0;1>/*))", keys=3)
