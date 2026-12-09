@@ -19,7 +19,7 @@ impl From<miniscript::Error> for Error {
     fn from(_e: miniscript::Error) -> Self {
         #[cfg(test)]
         log::debug!("Miniscript error: {:?}", _e);
-        Error::Invalid
+        Self::Invalid
     }
 }
 
@@ -46,14 +46,14 @@ impl<Pk: FromStrKey + MiniscriptKey> Descriptor<Pk> {
     /// Checks whether the descriptor is safe.
     fn sanity_check(&self) -> Result<(), Error> {
         Ok(match *self {
-            Descriptor::Wsh(ref wsh) => wsh.sanity_check()?,
+            Self::Wsh(ref wsh) => wsh.sanity_check()?,
         })
     }
 
     /// Lifts descriptor into semantic policy.
     fn lift(&self) -> Result<semantic::Policy<Pk>, Error> {
         Ok(match *self {
-            Descriptor::Wsh(ref wsh) => wsh.lift()?,
+            Self::Wsh(ref wsh) => wsh.lift()?,
         })
     }
 
@@ -66,7 +66,7 @@ impl<Pk: FromStrKey + MiniscriptKey> Descriptor<Pk> {
         T: Translator<Pk>,
     {
         Ok(match *self {
-            Descriptor::Wsh(ref wsh) => Descriptor::Wsh(wsh.translate_pk(t)?),
+            Self::Wsh(ref wsh) => Descriptor::Wsh(wsh.translate_pk(t)?),
         })
     }
 
@@ -77,7 +77,7 @@ impl<Pk: FromStrKey + MiniscriptKey> Descriptor<Pk> {
     {
         let mut result = Ok(());
         match *self {
-            Descriptor::Wsh(ref wsh) => wsh.for_each_key(|pk| {
+            Self::Wsh(ref wsh) => wsh.for_each_key(|pk| {
                 // `for_each_key()` is not guaranteed to early exit.
                 if result.is_ok() {
                     result = callback(pk);
@@ -92,7 +92,7 @@ impl<Pk: FromStrKey + MiniscriptKey> Descriptor<Pk> {
 impl Descriptor<SerializedPublicKey> {
     pub fn inner_script(&self) -> ScriptBuf {
         match *self {
-            Descriptor::Wsh(ref wsh) => wsh.inner_script(),
+            Self::Wsh(ref wsh) => wsh.inner_script(),
         }
     }
 }
