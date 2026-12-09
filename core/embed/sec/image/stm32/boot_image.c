@@ -232,8 +232,16 @@ bool boot_image_check(const boot_image_t *image) {
   boot_header_auth_t *cur_hdr = (boot_header_auth_t *)BOOTLOADER_START;
   boot_header_auth_t *new_hdr = (boot_header_auth_t *)image->image_ptr;
 
-  bool diff = (cur_hdr->header_size != new_hdr->header_size) ||
-              (memcmp(cur_hdr, new_hdr, cur_hdr->header_size) != 0);
+  uint32_t header_size = new_hdr->header_size;
+
+  if (header_size > image->image_size) {
+    // Invalid image, the header does not fit in it
+    mpu_restore(mode);
+    return false;
+  }
+
+  bool diff = (cur_hdr->header_size != header_size) ||
+              (memcmp(cur_hdr, new_hdr, header_size) != 0);
 
   mpu_restore(mode);
 
@@ -245,6 +253,11 @@ void boot_image_replace(const boot_image_t *image) {
 
   // Check that image is big enough to hold the header at least
   ensure(sectrue * (image->image_size >= sizeof(boot_header_auth_t)),
+         "Bootloader image too small");
+
+  // Check that the whole header lies within the image before parsing it
+  ensure(sectrue * (((const boot_header_auth_t *)header_address)->header_size <=
+                    image->image_size),
          "Bootloader image too small");
 
   // Read bootloader header
