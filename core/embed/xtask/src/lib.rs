@@ -8,6 +8,7 @@ pub mod device;
 pub mod features;
 pub mod flash;
 pub mod helpers;
+pub mod mcu;
 pub mod memusage;
 pub mod model;
 pub mod openocd;

@@ -79,11 +79,7 @@ pub fn read_memory(model: Model, address: u32, size: u32) -> Result<Vec<u8>> {
 
 /// OpenOCD's target config for the model's MCU.
 fn target_config(model: Model) -> Result<&'static str> {
-    match model.config()?.mcu.as_str() {
-        "stm32f427" | "stm32f429" => Ok("target/stm32f4x.cfg"),
-        "stm32u58" | "stm32u5g" | "stm32u5a" => Ok("target/stm32u5x.cfg"),
-        mcu => Err(anyhow!("Unknown MCU: {mcu}")),
-    }
+    Ok(model.config()?.mcu.info().openocd_target)
 }
 
 /// Runs an OpenOCD script against the connected device for the given model.
