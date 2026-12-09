@@ -292,9 +292,9 @@ if utils.USE_THP:
         if __debug__:
             log.debug(
                 __name__,
-                "New session with sid %d and passphrase %s created.",
+                "New session with sid %d created, host passphrase: %s",
                 session_id,
-                message.passphrase if message.passphrase is not None else "",
+                "<redacted>" if message.passphrase else repr(message.passphrase),
             )
 
         return Success(message="New session created.")
