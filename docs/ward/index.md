@@ -22,6 +22,17 @@ changes across devices and attests the head it holds.
 - [Threat model and accepted limitations](threat_model.md) · [Security gaps](gaps.md)
 - [Address labels, offline changes and backup](user_story.md)
 
+## Use cases
+
+- [Restoring miniscript policies](use-cases/restore_miniscript.md)
+- [Automated miniscript backup](use-cases/automated_miniscript_backup.md)
+- [Resolving offline conflicts](use-cases/offline_conflict_resolution.md)
+- [Recovering from a fork](use-cases/fork_recovery.md): how the MVP forks with
+  [two devices](use-cases/issues/fork_two_devices.md) or
+  [a single device](use-cases/issues/fork_single_device.md), and after a
+  [manager restore](use-cases/issues/fork_manager_restore.md)
+- [Recovering changes from a dead branch (Post-MVP)](use-cases/dead_branch_recovery.md)
+
 ## Implementation
 
 - [Implementation plan: firmware, host, online services and Suite](implementation/index.md)
