@@ -713,15 +713,14 @@ ts_t haptic_play(haptic_effect_t effect) {
       break;
 #if defined(HAPTIC_CHIP_DRV2624)
     case HAPTIC_NFC_FOUND:
-      status = drv2624_play_waveform(2);
-      TSH_CHECK_OK(status);
+      TSH_CHECK_OK(drv2624_play_waveform(2));
       break;
     case HAPTIC_NFC_SUCCESS:
-      status = drv2624_play_waveform(3);
-      TSH_CHECK_OK(status);
+      TSH_CHECK_OK(drv2624_play_waveform(3));
       break;
 #endif
     default:
+      LOG_ERR("haptic_play: unknown effect %d", effect);
       break;
   }
 
