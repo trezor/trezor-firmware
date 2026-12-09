@@ -2514,6 +2514,7 @@ pub static mp_module_trezorui_api: Module = obj_module! {
     ///     """Ask to hold an NFC card to the back of the device. Shows the NFC graphic and
     ///     the menu button. `warning` makes the title yellow with an info icon (e.g. after
     ///     a problem with the previous card), `highlight` makes it green. Eckhart only."""
+    #[cfg(feature = "k1n1")]
     Qstr::MP_QSTR_show_nfc_tap => obj_fn_kw!(0, new_show_nfc_tap).as_obj(),
 
     /// def show_info_with_cancel(

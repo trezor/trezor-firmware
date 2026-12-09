@@ -15,7 +15,7 @@ from ..common import (
 if TYPE_CHECKING:
     from buffer_types import AnyBytes, StrOrBytes
     from collections.abc import Awaitable, Iterable, Sequence
-    from typing import NoReturn, TypeVar
+    from typing import Any, NoReturn, TypeVar
 
     from apps.stellar.tokens import StellarToken
 
@@ -472,9 +472,9 @@ async def show_success(
 
 def show_continue_in_app(
     content: str,
-    subtext: str | None = None,
-    muted: bool = False,
     time_ms: int = 3200,
+    *args: Any,
+    **kwargs: Any,
 ) -> None:
     task = show_success(
         content=content,

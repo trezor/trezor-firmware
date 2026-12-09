@@ -869,8 +869,11 @@ impl FirmwareUI for UIDelizia {
         description: TString<'static>,
         allow_cancel: bool,
         _time_ms: u32,
-        _hint: Option<TString<'static>>,
+        hint: Option<TString<'static>>,
     ) -> Result<Gc<LayoutObj>, Error> {
+        if hint.is_some() {
+            return Err(Error::NotImplementedError);
+        }
         let content = Paragraphs::new(Paragraph::new(&theme::TEXT_MAIN_GREY_LIGHT, description));
         let frame = if allow_cancel {
             Frame::with_header(
@@ -1010,10 +1013,10 @@ impl FirmwareUI for UIDelizia {
         _button: Option<(TString<'static>, bool)>,
         _time_ms: u32,
         external_menu: bool, // TODO: will eventually replace the internal menu
-        _hint: Option<TString<'static>>,
-        _cancel: bool,
+        hint: Option<TString<'static>>,
+        cancel: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
-        if external_menu {
+        if external_menu || hint.is_some() || cancel {
             return Err(Error::NotImplementedError);
         }
         let content = Paragraphs::new(Paragraph::new(&theme::TEXT_MAIN_GREY_LIGHT, description));
@@ -1220,11 +1223,14 @@ impl FirmwareUI for UIDelizia {
         title: TString<'static>,
         button: TString<'static>,
         description: TString<'static>,
-        _allow_cancel: bool,
+        allow_cancel: bool,
         time_ms: u32,
-        _subtext: Option<TString<'static>>,
-        _muted: bool,
+        subtext: Option<TString<'static>>,
+        muted: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
+        if allow_cancel || subtext.is_some() || muted {
+            return Err(Error::NotImplementedError);
+        }
         let instruction = if button.is_empty() {
             TR::instructions__tap_to_continue.into()
         } else {

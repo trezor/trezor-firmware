@@ -979,10 +979,10 @@ impl FirmwareUI for UICaesar {
         _button: Option<(TString<'static>, bool)>,
         time_ms: u32,
         external_menu: bool, // TODO: will eventually replace the internal menu
-        _hint: Option<TString<'static>>,
-        _cancel: bool,
+        hint: Option<TString<'static>>,
+        cancel: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
-        if external_menu {
+        if external_menu || hint.is_some() || cancel {
             return Err(Error::NotImplementedError);
         }
         let content = Frame::new(

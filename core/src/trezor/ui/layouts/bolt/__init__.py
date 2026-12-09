@@ -12,7 +12,7 @@ from ..properties import with_colon
 if TYPE_CHECKING:
     from buffer_types import AnyBytes, StrOrBytes
     from collections.abc import Awaitable, Iterable, Sequence
-    from typing import NoReturn
+    from typing import Any, NoReturn
 
     from apps.stellar.tokens import StellarToken
 
@@ -502,13 +502,8 @@ async def show_success(
         )
 
 
-def show_continue_in_app(
-    content: str,
-    subtext: str | None = None,
-    muted: bool = False,
-    time_ms: int = 3200,
-) -> None:
-    return
+def show_continue_in_app(*args: Any, **kwargs: Any) -> None:
+    pass
 
 
 async def confirm_payment_request(

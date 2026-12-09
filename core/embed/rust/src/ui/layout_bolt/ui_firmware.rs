@@ -863,8 +863,11 @@ impl FirmwareUI for UIBolt {
         description: TString<'static>,
         allow_cancel: bool,
         time_ms: u32,
-        _hint: Option<TString<'static>>,
+        hint: Option<TString<'static>>,
     ) -> Result<Gc<LayoutObj>, Error> {
+        if hint.is_some() {
+            return Err(Error::NotImplementedError);
+        }
         let icon = BlendedImage::new(
             theme::IMAGE_BG_CIRCLE,
             theme::IMAGE_FG_ERROR,
@@ -963,10 +966,10 @@ impl FirmwareUI for UIBolt {
         button: Option<(TString<'static>, bool)>,
         time_ms: u32,
         external_menu: bool, // TODO: will eventually replace the internal menu
-        _hint: Option<TString<'static>>,
-        _cancel: bool,
+        hint: Option<TString<'static>>,
+        cancel: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
-        if external_menu {
+        if external_menu || hint.is_some || cancel {
             return Err(Error::NotImplementedError);
         }
         let buttons = match (button, time_ms) {
@@ -1222,9 +1225,12 @@ impl FirmwareUI for UIBolt {
         description: TString<'static>,
         allow_cancel: bool,
         time_ms: u32,
-        _subtext: Option<TString<'static>>,
-        _muted: bool,
+        subtext: Option<TString<'static>>,
+        muted: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
+        if subtext.is_some() || muted {
+            return Err(Error::NotImplementedError);
+        }
         let icon = BlendedImage::new(
             theme::IMAGE_BG_CIRCLE,
             theme::IMAGE_FG_SUCCESS,
