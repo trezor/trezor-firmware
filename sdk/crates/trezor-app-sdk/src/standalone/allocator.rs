@@ -17,7 +17,7 @@ pub struct RedirAllocator;
 
 impl RedirAllocator {
     fn allocator(&self) -> GlobalAllocatorV1Ref<'_> {
-        super::get_api_or_die().allocator
+        crate::app_runtime::get_api_or_die().allocator
     }
 }
 
