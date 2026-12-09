@@ -188,11 +188,13 @@ class TranslatedStringsChunk(Struct):
         item_bytes = [_normalize(item).encode("utf-8") for item in items]
 
         item_chunks = [[]]
+        last_chunk_size = 0
         for item in item_bytes:
             item_chunks[-1].append(item)
-            last_chunk_size = sum(len(item) for item in item_chunks[-1])
+            last_chunk_size += len(item)
             if last_chunk_size >= 32 * 1024:
                 item_chunks.append([])
+                last_chunk_size = 0
 
         translation_chunks = []
         for item_bytes in item_chunks:
