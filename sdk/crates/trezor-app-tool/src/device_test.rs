@@ -2,7 +2,7 @@
 //! artifact and an already-running Trezor emulator or physical device.
 
 use crate::{
-    args::{DeviceTestArgs, UiMode},
+    args::{BuildArgs, DeviceTestArgs, TargetArch, UiMode},
     cargo, helpers, pygen,
 };
 use anyhow::{Context, Result, bail};
@@ -13,13 +13,23 @@ use std::{path::Path, process};
 /// Requires a Trezor emulator or physical device to already be
 /// running and reachable; this does not start one itself.
 pub fn test(args: DeviceTestArgs) -> Result<()> {
-    let packages = cargo::build_packages(&args.build)?;
+    let packages = cargo::build_packages(&build_args(&args))?;
 
     for (package, app_path) in &packages {
         test_package(package, app_path, &args)?;
     }
 
     Ok(())
+}
+
+/// The app build the tests load: with `--arm-emu`, the device build, which
+/// the ARM emulator runs.
+fn build_args(args: &DeviceTestArgs) -> BuildArgs {
+    let mut build = args.build.clone();
+    if args.arm_emu {
+        build.arch = Some(TargetArch::Armv8m);
+    }
+    build
 }
 
 fn test_package(package: &Package, app_path: &Path, args: &DeviceTestArgs) -> Result<()> {
@@ -99,6 +109,30 @@ mod tests {
         assert_eq!(parse_ui(&["--ui", "test"]), Some(UiMode::Test));
         assert_eq!(parse_ui(&["--ui=record"]), Some(UiMode::Record));
         assert_eq!(parse_ui(&["--ui", "--lang", "en"]), Some(UiMode::Test));
+    }
+
+    fn parse(args: &[&str]) -> Result<DeviceTestArgs, clap::Error> {
+        let cli = Cli::try_parse_from([&["app-tool", "device-test"], args].concat())?;
+        match cli.command {
+            Cmd::DeviceTest(args) => Ok(args),
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn arm_emu_tests_the_device_build() {
+        for model in [&[][..], &["-m", "t3w1"]] {
+            let args = parse(&[&["-p", "tron", "--arm-emu"], model].concat()).unwrap();
+            let build = build_args(&args);
+            assert!(!build.emulator);
+            assert_eq!(build.arch, Some(TargetArch::Armv8m));
+        }
+        // without it, as before
+        let args = parse(&["-p", "tron", "-e"]).unwrap();
+        assert_eq!(build_args(&args).arch, None);
+        // a host library or another architecture can't run in it
+        assert!(parse(&["--arm-emu", "-e"]).is_err());
+        assert!(parse(&["--arm-emu", "--arch", "armv8m"]).is_err());
     }
 
     #[test]
