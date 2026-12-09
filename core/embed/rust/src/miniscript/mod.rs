@@ -37,6 +37,9 @@ impl<Pk: FromStrKey + MiniscriptKey> Descriptor<Pk> {
         let root = tree.root();
         let ret = Descriptor::Wsh(Wsh::from_tree(root)?);
         ret.sanity_check()?;
+        // Make sure lifting works during parsing.
+        // Also exclude `expr_raw_pkh` fragments.
+        ret.lift()?;
         Ok(ret)
     }
 
@@ -321,6 +324,7 @@ mod tests {
     fn test_errors() {
         for s in [
             "wsh(sha256(e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855))", /* hashes are not parsed */
+            "wsh(and_v(v:pk(@0/<1;2>/*),c:expr_raw_pkh(1111111111111111111111111111111111111111)))", /* unsupport raw_pkh */
             "wsh(and_v(v:pk(@0/<1;2>/*),pk(@0/<1;2>/*)))", // repeated keys
         ] {
             assert_eq!(Descriptor::<KeyExpr>::parse(s), Err(Error::Invalid));
