@@ -150,6 +150,9 @@ pub enum Cmd {
     Flash(FlashArgs),
     /// Erase flash or part of it using OpenOCD
     FlashErase(FlashEraseArgs),
+    /// Prepare a blank MCU for flashing: enable TrustZone and set the boot
+    /// address in its option bytes, using OpenOCD
+    FlashPrepare(FlashPrepareArgs),
     /// Reset the connected device using OpenOCD
     Reset(ResetArgs),
     /// Upload firmware to device
@@ -244,6 +247,18 @@ pub struct FlashEraseArgs {
 
     /// Erase without first checking that the connected device is a `--model`
     /// one (its MCU, and the model its boardloader was built for).
+    #[arg(long)]
+    pub skip_device_check: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct FlashPrepareArgs {
+    /// Target model
+    #[arg(long, short = 'm', ignore_case = true)]
+    pub model: Model,
+
+    /// Program the option bytes without first checking that the connected
+    /// MCU is the one of `--model`.
     #[arg(long)]
     pub skip_device_check: bool,
 }

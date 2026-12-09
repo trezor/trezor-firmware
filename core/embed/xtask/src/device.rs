@@ -45,6 +45,21 @@ pub fn check(model: Model, skip: bool) -> Result<()> {
     Ok(())
 }
 
+/// Like [`check`], but checks the MCU alone: for a blank device, which has no
+/// boardloader yet to name its model.
+pub fn check_mcu_only(model: Model, skip: bool) -> Result<()> {
+    if skip {
+        println!("Skipping the check of the connected device");
+        return Ok(());
+    }
+
+    println!("Checking the connected MCU");
+    let mcu = check_mcu(model)?;
+
+    println!("Connected MCU: {mcu}");
+    Ok(())
+}
+
 /// Reads the device's `DEV_ID` and fails unless it is the one of `model`'s
 /// MCU. Returns the MCU.
 fn check_mcu(model: Model) -> Result<Mcu> {

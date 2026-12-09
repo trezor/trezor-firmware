@@ -1,10 +1,11 @@
 //! The MCUs Trezor models are built on.
 //!
 //! Each family has its own module, which carries everything xtask knows about
-//! it: its [`FamilyInfo`], including the parts Trezor models use. This module
-//! only ties the families together. A model names its MCU in `model.toml` (`mcu
-//! = "stm32u5g"`), which parses into an [`Mcu`] -- one part of one family --
-//! and fails for a part no family lists.
+//! it: its [`FamilyInfo`], including the parts Trezor models use, and what its
+//! devices can be asked to do. This module only ties the families together. A
+//! model names its MCU in `model.toml` (`mcu = "stm32u5g"`), which parses into
+//! an [`Mcu`] -- one part of one family -- and fails for a part no family
+//! lists.
 
 pub mod stm32f4;
 pub mod stm32u5;

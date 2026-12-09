@@ -15,6 +15,7 @@ pub mod openocd;
 pub mod options;
 pub mod postbuild;
 pub mod prebuild;
+pub mod prepare;
 pub mod presets;
 pub mod raconfig;
 pub mod upload;
