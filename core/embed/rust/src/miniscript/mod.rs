@@ -112,32 +112,22 @@ impl core::fmt::Debug for KeyExpr {
     }
 }
 
-/// Hash fragments are not supported.
-#[derive(Debug)]
-pub struct NoHashError;
-
-/// Those traits must be defined for `FromStrKey` trait - unused by firmware.
-impl core::fmt::Display for NoHashError {
-    fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
-        write!(f, "NoHashError")
-    }
-}
-
+const UNSUPPORTED_HASH: &str = "Hash fragments are not supported";
 /// Placeholder type for unsupported hashes, used in `MiniscriptKey`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DummyHash;
 
 impl FromStr for DummyHash {
-    type Err = NoHashError;
+    type Err = &'static str;
 
     fn from_str(_: &str) -> Result<Self, Self::Err> {
-        Err(NoHashError)
+        Err(UNSUPPORTED_HASH)
     }
 }
 
 impl core::fmt::Display for DummyHash {
     fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
-        write!(f, "NoHash")
+        f.write_str(UNSUPPORTED_HASH)
     }
 }
 
@@ -149,19 +139,10 @@ impl miniscript::MiniscriptKey for KeyExpr {
     type Hash160 = DummyHash;
 }
 
-/// Returned when a key expression parsing fails.
-#[derive(Debug)]
-#[cfg_attr(test, derive(Eq, PartialEq))]
-pub struct InvalidKeyExpr;
-
-impl core::fmt::Display for InvalidKeyExpr {
-    fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
-        write!(f, "invalid key expression")
-    }
-}
+const INVALID_KEY_EXPR: &str = "Invalid key expression";
 
 impl core::str::FromStr for KeyExpr {
-    type Err = InvalidKeyExpr;
+    type Err = &'static str;
 
     /// Parse `KeyExpr` from a string, like "@0/<1;2>/*".
     /// We support single-digit indices only, `/**` syntax is not supported.
@@ -184,7 +165,7 @@ impl core::str::FromStr for KeyExpr {
             })
         }
 
-        key_expr(s).ok_or(InvalidKeyExpr)
+        key_expr(s).ok_or(INVALID_KEY_EXPR)
     }
 }
 
@@ -242,7 +223,7 @@ mod tests {
             "@0/<x;2>/*",
             "@0/<1;x>/*",
         ] {
-            assert_eq!(s.parse::<KeyExpr>(), Err(InvalidKeyExpr));
+            assert_eq!(s.parse::<KeyExpr>(), Err(INVALID_KEY_EXPR));
         }
     }
 
