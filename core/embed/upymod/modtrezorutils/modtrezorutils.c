@@ -265,7 +265,7 @@ static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mod_trezorutils_firmware_hash_obj, 0,
 ///     Returns the firmware vendor string from the vendor header.
 ///     """
 static mp_obj_t mod_trezorutils_firmware_vendor(void) {
-#ifdef TREZOR_EMULATOR
+#if defined(TREZOR_EMULATOR) || defined(TREZOR_ARM_EMU)
   return mp_obj_new_str_copy(&mp_type_str, (const uint8_t *)"EMULATOR", 8);
 #else
   char vendor[64] = {0};
@@ -927,6 +927,10 @@ static const mp_obj_tuple_t mod_trezorutils_version_obj = {
 /// """Maximum size of user-uploaded homescreen in bytes."""
 /// EMULATOR: bool
 /// """Whether the firmware is running in the emulator."""
+/// HOST_EMU: bool
+/// """Whether the firmware is running natively in the host emulator."""
+/// ARM_EMU: bool
+/// """Whether the firmware is a device build running in the ARM emulator."""
 /// BITCOIN_ONLY: bool
 /// """Whether the firmware is Bitcoin-only."""
 /// UI_LAYOUT: str
@@ -1172,10 +1176,20 @@ static const mp_rom_map_elem_t mp_module_trezorutils_globals_table[] = {
      MP_ROM_QSTR(MODEL_INTERNAL_NAME_QSTR)},
     {MP_ROM_QSTR(MP_QSTR_HOMESCREEN_MAXSIZE),
      MP_ROM_INT(MODEL_HOMESCREEN_MAXSIZE)},
-#ifdef TREZOR_EMULATOR
+#if defined(TREZOR_EMULATOR) || defined(TREZOR_ARM_EMU)
     {MP_ROM_QSTR(MP_QSTR_EMULATOR), mp_const_true},
 #else
     {MP_ROM_QSTR(MP_QSTR_EMULATOR), mp_const_false},
+#endif
+#if defined(TREZOR_EMULATOR) && !defined(TREZOR_ARM_EMU)
+    {MP_ROM_QSTR(MP_QSTR_HOST_EMU), mp_const_true},
+#else
+    {MP_ROM_QSTR(MP_QSTR_HOST_EMU), mp_const_false},
+#endif
+#if defined(TREZOR_ARM_EMU) && !defined(TREZOR_EMULATOR)
+    {MP_ROM_QSTR(MP_QSTR_ARM_EMU), mp_const_true},
+#else
+    {MP_ROM_QSTR(MP_QSTR_ARM_EMU), mp_const_false},
 #endif
 #if BITCOIN_ONLY
     {MP_ROM_QSTR(MP_QSTR_BITCOIN_ONLY), mp_const_true},

@@ -91,7 +91,7 @@ static mp_obj_t mod_trezorcrypto_random_shuffle(mp_obj_t data) {
 static MP_DEFINE_CONST_FUN_OBJ_1(mod_trezorcrypto_random_shuffle_obj,
                                  mod_trezorcrypto_random_shuffle);
 
-#ifdef TREZOR_EMULATOR
+#if defined(TREZOR_EMULATOR) || defined(TREZOR_ARM_EMU)
 
 #if USE_OPTIGA
 #include <sec/optiga.h>
@@ -106,12 +106,15 @@ static MP_DEFINE_CONST_FUN_OBJ_1(mod_trezorcrypto_random_shuffle_obj,
 ///     """
 static mp_obj_t mod_trezorcrypto_random_reseed(mp_obj_t data) {
   uint32_t seed = trezor_obj_get_uint(data);
+  // In the ARM emulator, the kernel reseeds its OPTIGA and Tropic too
   rng_reseed(seed);
+#ifdef TREZOR_EMULATOR
 #if USE_OPTIGA
   optiga_random_reseed(seed);
 #endif
 #if USE_TROPIC
   tropic_random_reseed(seed);
+#endif
 #endif
   return mp_const_none;
 }
@@ -127,7 +130,7 @@ static const mp_rom_map_elem_t mod_trezorcrypto_random_globals_table[] = {
      MP_ROM_PTR(&mod_trezorcrypto_random_bytes_obj)},
     {MP_ROM_QSTR(MP_QSTR_shuffle),
      MP_ROM_PTR(&mod_trezorcrypto_random_shuffle_obj)},
-#ifdef TREZOR_EMULATOR
+#if defined(TREZOR_EMULATOR) || defined(TREZOR_ARM_EMU)
     {MP_ROM_QSTR(MP_QSTR_reseed),
      MP_ROM_PTR(&mod_trezorcrypto_random_reseed_obj)},
 #endif

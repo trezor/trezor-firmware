@@ -31,7 +31,10 @@ fn main() -> Result<()> {
             )?;
 
             embed_bootloader_binary(lib)?;
-            embed_kernel_binary(lib)?;
+            if cfg!(not(feature = "arm_emu")) {
+                // The ARM emulator runs only the coreapp, on its native kernel
+                embed_kernel_binary(lib)?;
+            }
 
             if cfg!(feature = "nrf") {
                 embed_nrf_app_binary(lib)?;

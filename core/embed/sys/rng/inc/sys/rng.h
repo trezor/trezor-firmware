@@ -31,7 +31,7 @@ void rng_init(void);
 
 #endif
 
-#ifdef TREZOR_EMULATOR
+#if defined(TREZOR_EMULATOR) || defined(TREZOR_ARM_EMU)
 /**
  * @brief Reseeds the deterministic random number
  * generator used in the emulator.

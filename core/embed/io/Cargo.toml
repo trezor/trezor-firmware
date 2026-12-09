@@ -48,6 +48,8 @@ button = []
 display = []
 dma2d = []
 emulator = ["sec/emulator"]
+# ARM emulator: the emulator (with `emulator`) or its coreapp (without)
+arm_emu = ["sys/arm_emu"]
 fancy_fatal_error = []
 haptic = ["sys/i2c_bus"]
 hw_jpeg_decoder = []
