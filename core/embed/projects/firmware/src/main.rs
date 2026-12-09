@@ -1,6 +1,8 @@
 #![no_std]
 #![no_main]
 
+#[cfg(feature = "app_loading")]
+use app_registrar as _;
 use sys as _;
 use trezor_lib as _;
 #[cfg(feature = "tracked_allocator")]

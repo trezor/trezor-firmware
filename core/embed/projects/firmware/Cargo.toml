@@ -9,6 +9,7 @@ color-eyre.workspace = true
 xbuild.workspace = true
 
 [dependencies]
+app-registrar.workspace = true
 crypto.workspace = true
 io.workspace = true
 models.workspace = true
