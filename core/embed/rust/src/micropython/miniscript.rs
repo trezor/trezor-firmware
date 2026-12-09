@@ -11,7 +11,7 @@ use crate::micropython::qstr::Qstr;
 use crate::micropython::tracked_allocator::with_alloc;
 
 /// Allow test builds to succeed without tracked allocator.
-#[cfg(test)]
+#[cfg(not(feature = "tracked_allocator"))]
 fn with_alloc<F, R>(f: F) -> R
 where
     F: FnOnce() -> R,
