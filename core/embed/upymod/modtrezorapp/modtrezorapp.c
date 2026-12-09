@@ -17,7 +17,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
 
 #include <trezor_rtl.h>
 
@@ -328,4 +328,4 @@ const mp_obj_module_t mp_module_trezorapp = {
 
 MP_REGISTER_MODULE(MP_QSTR_trezorapp, mp_module_trezorapp);
 
-#endif  // USE_APP_LOADING
+#endif  // USE_APP_ARENA

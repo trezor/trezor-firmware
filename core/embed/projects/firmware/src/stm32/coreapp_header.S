@@ -8,7 +8,7 @@ coreapp_header:
   .word _stack_section_start
   .word _stack_section_size
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
   .word _tls_section_start
   .word _tls_section_size
   .word coreapp_app_entry

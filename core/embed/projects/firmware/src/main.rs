@@ -1,7 +1,7 @@
 #![no_std]
 #![no_main]
 
-#[cfg(feature = "app_loading")]
+#[cfg(feature = "app_arena")]
 use app_registrar as _;
 use sys as _;
 use trezor_lib as _;
@@ -9,12 +9,12 @@ use trezor_lib as _;
 use trezor_lib::TrackedAllocator;
 
 // Apps allocate from their own heaps, Core from MicroPython's tracked
-// allocator (`app_loading` implies `tracked_allocator`).
-#[cfg(feature = "app_loading")]
+// allocator (`app_arena` implies `tracked_allocator`).
+#[cfg(feature = "app_arena")]
 #[global_allocator]
 static ALLOCATOR: api::allocator::TaskAllocator<TrackedAllocator> =
     api::allocator::TaskAllocator::new(TrackedAllocator);
 
-#[cfg(all(feature = "tracked_allocator", not(feature = "app_loading")))]
+#[cfg(all(feature = "tracked_allocator", not(feature = "app_arena")))]
 #[global_allocator]
 static ALLOCATOR: TrackedAllocator = TrackedAllocator;

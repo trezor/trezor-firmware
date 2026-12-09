@@ -55,7 +55,7 @@ bool coreapp_init(applet_t* applet, int argc, char** argv) {
   return true;
 }
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
 void* coreapp_get_app_entry(void) { return (void*)coreapp_app_entry; }
 #endif
 

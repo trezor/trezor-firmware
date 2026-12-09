@@ -75,7 +75,7 @@ mpu_area_t coreapp_get_tls_area(void);
 
 #endif  // TREZOR_EMULATOR
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
 // Returns the coreapp function that a loaded app's task is started on.
 //
 // The loader does not jump into the app's own `applet_main` directly.

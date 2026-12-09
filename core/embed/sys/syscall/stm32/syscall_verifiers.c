@@ -1568,7 +1568,7 @@ tropic_fw_update_state_t tropic_get_update_state__verified(void) {
 }
 #endif
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
 
 ts_t app_root_update__verified(const void *root_packet, size_t root_packet_size,
                                app_root_state_t *state) {
@@ -1708,6 +1708,6 @@ access_violation:
   return TS_EACCES;
 }
 
-#endif  // USE_APP_LOADING
+#endif  // USE_APP_ARENA
 
 #endif  // KERNEL

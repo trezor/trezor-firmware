@@ -39,7 +39,7 @@
 #include <sys/system.h>
 #include <sys/systick.h>
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
 #include <io/app_arena.h>
 #endif
 
@@ -1043,7 +1043,7 @@ __attribute((no_stack_protector)) static void syscall_handler_default(
     } break;
 #endif
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
     case SYSCALL_APP_ROOT_UPDATE: {
       const void *root_packet = (const void *)args[0];
       size_t root_packet_size = (size_t)args[1];
@@ -1135,7 +1135,7 @@ __attribute((no_stack_protector)) static void syscall_handler_default(
       ts_t status = app_image_get_pminfo__verified(handle, pminfo);
       args[0] = ts_code(status);
     } break;
-#endif  // USE_APP_LOADING
+#endif  // USE_APP_ARENA
 
     default:
       syscall_handler_limited(args, syscall, applet_ptr);

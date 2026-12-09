@@ -29,7 +29,7 @@ pub struct UIBolt;
 
 #[cfg(feature = "micropython")]
 pub mod ui_firmware;
-#[cfg(all(feature = "micropython", feature = "app_loading"))]
+#[cfg(all(feature = "micropython", feature = "app_arena"))]
 pub mod ui_modui;
 
 #[cfg(feature = "prodtest")]

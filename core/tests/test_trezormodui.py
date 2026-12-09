@@ -3,7 +3,7 @@ from common import *  # isort:skip
 
 from trezor import utils
 
-if utils.USE_APP_LOADING:
+if utils.USE_APP_ARENA:
     import trezormodui
     from trezormodui import (
         ADDRESS,
@@ -88,7 +88,7 @@ RESULT_SHOW_DETAILS = bytes.fromhex("02")
 CHUNK_REQUEST = bytes.fromhex("03000000ff02000000030000")
 
 
-@unittest.skipUnless(utils.USE_APP_LOADING, "built without app loading")
+@unittest.skipUnless(utils.USE_APP_ARENA, "built without app loading")
 class TestRequests(unittest.TestCase):
     """What core reads from an app's request: plain values, the kinds in core's
     own numbering."""
@@ -163,7 +163,7 @@ class TestRequests(unittest.TestCase):
             deserialize_progress_message(data=PROGRESS[:-4])
 
 
-@unittest.skipUnless(utils.USE_APP_LOADING, "built without app loading")
+@unittest.skipUnless(utils.USE_APP_ARENA, "built without app loading")
 class TestAnswers(unittest.TestCase):
     """What core sends back, as the app reads it."""
 

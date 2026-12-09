@@ -25,7 +25,7 @@ pub mod smp;
 ///   manifest (`ipc-buffer-size` under `[package.metadata.trezor]`). The loader
 ///   rejects the app unless this is in `1..=IPC_MAX_BUFFER_SIZE` and, on
 ///   hardware, fits inside the app's heap.
-#[cfg(feature = "app_loading")]
+#[cfg(feature = "app_arena")]
 pub use ffi::app_args_t as AppArgs;
 
 #[cfg(test)]

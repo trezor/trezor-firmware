@@ -3,7 +3,7 @@ from common import *  # isort:skip
 
 from trezor.wire.errors import AppError
 
-if utils.USE_APP_LOADING:
+if utils.USE_APP_ARENA:
     from apps.extapp import session as session_module
     from apps.extapp.session import Session
 
@@ -24,7 +24,7 @@ class FailingIo:
         raise RuntimeError("inbox full")
 
 
-@unittest.skipUnless(utils.USE_APP_LOADING, "built without app loading")
+@unittest.skipUnless(utils.USE_APP_ARENA, "built without app loading")
 class TestSessionSend(unittest.TestCase):
     def setUp(self):
         self.io = session_module.io

@@ -4,7 +4,7 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
     lib.add_include("app_arena/inc");
     lib.add_rust_bindings(add_rust_bindings)?;
 
-    // USE_APP_LOADING is defined in sys layer
+    // USE_APP_ARENA is defined in sys layer
     lib.add_sources([
         "app_arena/app_arena.c",
         "app_arena/app_header.c",

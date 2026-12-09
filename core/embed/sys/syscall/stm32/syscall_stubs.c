@@ -1012,7 +1012,7 @@ tropic_fw_update_state_t tropic_get_update_state(void) {
 
 #endif
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
 
 #include <io/app_root.h>
 
