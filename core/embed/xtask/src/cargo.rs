@@ -10,7 +10,19 @@ use crate::{artifacts, features, helpers, memusage, postbuild, prebuild};
 pub fn build(args: BuildArgs) -> Result<()> {
     let resolved_args = ResolvedBuildArgs::from_build_args(&args)?;
 
+    let arm_coreapp_args = arm_coreapp_to_build(&resolved_args)?;
+    if resolved_args.skip_arm_coreapp {
+        artifacts::check_arm_coreapp(&resolved_args)?;
+    }
+    if let Some(arm_args) = &arm_coreapp_args {
+        build_impl(arm_args.clone(), false)?;
+    }
+
     build_impl(resolved_args.clone(), false)?;
+
+    if let Some(arm_args) = &arm_coreapp_args {
+        artifacts::collect_arm_coreapp(arm_args)?;
+    }
 
     if resolved_args.storage_insecure_testing_mode {
         println!(
@@ -44,6 +56,11 @@ pub fn test(args: TestArgs) -> Result<()> {
         cmd.arg("test")
             .args(["--package", package])
             .args(["--features", "test"])
+            .args(
+                args.features
+                    .iter()
+                    .flat_map(|f| ["--features", f.as_str()]),
+            )
             .arg("--")
             .arg("--test-threads=1")
             .arg("--nocapture")
@@ -92,18 +109,57 @@ pub fn fmt() -> Result<()> {
     Ok(())
 }
 
+/// The ARM firmware to build with `args`: an ARM emulator runs its coreapp,
+/// built here too so that it always matches the emulator, unless
+/// `--skip-arm-coreapp` reuses the one built before.
+fn arm_coreapp_to_build(args: &ResolvedBuildArgs) -> Result<Option<ResolvedBuildArgs>> {
+    ensure!(
+        args.arm_emu || !args.skip_arm_coreapp,
+        "--skip-arm-coreapp needs --arm-emu"
+    );
+    Ok((args.arm_emu && !args.skip_arm_coreapp).then(|| arm_coreapp_args(args)))
+}
+
+/// Build arguments of the ARM firmware whose coreapp an ARM emulator build
+/// runs: the emulator's options, but for the device, so with the Python
+/// frozen in (a device coreapp has no filesystem) and without the
+/// emulator-only ASAN and debug profile. It only ever runs in the emulator,
+/// so it is a devel build (as app loading on devices needs, for now).
+///
+/// `arm_emu` stays set: on a device build, it marks the build behind an ARM
+/// emulator, which publishes only the coreapp (see `collect_arm_coreapp()`),
+/// none of the device's artifacts.
+fn arm_coreapp_args(args: &ResolvedBuildArgs) -> ResolvedBuildArgs {
+    ResolvedBuildArgs {
+        emulator: false,
+        frozen: true,
+        asan: false,
+        debug: false,
+        bootloader_devel: !args.production,
+        ..args.clone()
+    }
+}
+
+/// The project `args` embeds, to build first: none for emulators, which have
+/// no separate kernel, nor for the ARM firmware behind an ARM emulator, which
+/// embeds no kernel (the emulator's kernel is native).
+fn dependency_to_build(args: &ResolvedBuildArgs) -> Result<Option<Project>> {
+    if args.emulator || args.arm_emu {
+        return Ok(None);
+    }
+    args.project.dependency(args.model)
+}
+
 fn build_impl(args: ResolvedBuildArgs, is_dependency: bool) -> Result<()> {
-    if !args.emulator {
-        // Recursively build dependencies (Firmware -> Kernel -> Secmon)
-        if let Some(dependency) = args.project.dependency(args.model)? {
-            build_impl(
-                ResolvedBuildArgs {
-                    project: dependency,
-                    ..args.clone()
-                },
-                true,
-            )?;
-        }
+    // Recursively build dependencies (Firmware -> Kernel -> Secmon)
+    if let Some(dependency) = dependency_to_build(&args)? {
+        build_impl(
+            ResolvedBuildArgs {
+                project: dependency,
+                ..args.clone()
+            },
+            true,
+        )?;
     }
 
     // Prebuild steps
@@ -145,7 +201,7 @@ fn build_impl(args: ResolvedBuildArgs, is_dependency: bool) -> Result<()> {
         let is_kernel = matches!(args.project, Project::Kernel);
         let is_secmon = matches!(args.project, Project::Secmon);
         // Copy the final binary to the `pub` directory
-        if !(is_kernel || (is_secmon && is_dependency)) {
+        if !(is_kernel || (is_secmon && is_dependency) || args.arm_emu) {
             let version_file = helpers::get_version_file(args.project)?;
             let infix =
                 (matches!(args.project, Project::Firmware) && args.btc_only).then_some("btconly");
@@ -161,7 +217,10 @@ fn build_impl(args: ResolvedBuildArgs, is_dependency: bool) -> Result<()> {
     }
 
     // Copy build artifacts (ELF, map files) to the `artifacts` directory
-    artifacts::collect_artifacts(&args, is_dependency)?;
+    // (not of the ARM firmware behind an ARM emulator, see above)
+    if args.emulator || !args.arm_emu {
+        artifacts::collect_artifacts(&args, is_dependency)?;
+    }
 
     // Print memory usage
     if !args.emulator && !is_dependency {
@@ -202,4 +261,58 @@ fn command_args_to_string(cmd: &process::Command) -> String {
     let mut parts = vec![cmd.get_program().to_string_lossy().into_owned()];
     parts.extend(cmd.get_args().map(|arg| arg.to_string_lossy().into_owned()));
     parts.join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::args::Model;
+
+    fn firmware(emulator: bool, arm_emu: bool) -> ResolvedBuildArgs {
+        ResolvedBuildArgs {
+            project: Project::Firmware,
+            model: Model::T3W1,
+            emulator,
+            arm_emu,
+            ..ResolvedBuildArgs::default()
+        }
+    }
+
+    #[test]
+    fn arm_emu_builds_its_coreapp_unless_skipped() {
+        assert!(
+            arm_coreapp_to_build(&firmware(true, false))
+                .unwrap()
+                .is_none()
+        );
+
+        let coreapp = arm_coreapp_to_build(&firmware(true, true))
+            .unwrap()
+            .unwrap();
+        assert!(coreapp.arm_emu && !coreapp.emulator);
+
+        let skipped = ResolvedBuildArgs {
+            skip_arm_coreapp: true,
+            ..firmware(true, true)
+        };
+        assert!(arm_coreapp_to_build(&skipped).unwrap().is_none());
+
+        let without_arm_emu = ResolvedBuildArgs {
+            skip_arm_coreapp: true,
+            ..firmware(true, false)
+        };
+        assert!(arm_coreapp_to_build(&without_arm_emu).is_err());
+    }
+
+    #[test]
+    fn arm_coreapp_embeds_no_kernel() {
+        // a device firmware embeds the kernel, the ARM emulator's doesn't
+        assert_eq!(
+            dependency_to_build(&firmware(false, false)).unwrap(),
+            Some(Project::Kernel)
+        );
+        let coreapp = arm_coreapp_args(&firmware(true, true));
+        assert_eq!(dependency_to_build(&coreapp).unwrap(), None);
+        assert_eq!(dependency_to_build(&firmware(true, true)).unwrap(), None);
+    }
 }

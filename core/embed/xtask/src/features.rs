@@ -3,6 +3,7 @@ use std::{env, io, process};
 
 use anyhow::{Result, bail};
 
+use crate::args::Project;
 use crate::options::ResolvedBuildArgs;
 use crate::{config, helpers};
 
@@ -22,6 +23,12 @@ pub struct ResolvedBuildFeatures {
 /// features tied to build mechanics (model selection, emulator, asan) are
 /// added directly here.
 pub fn resolve_features(args: &ResolvedBuildArgs) -> Result<ResolvedBuildFeatures> {
+    // On a device build, `arm_emu` marks the ARM firmware behind an ARM
+    // emulator build
+    if args.arm_emu && args.emulator && args.project != Project::Firmware {
+        bail!("--arm-emu is only supported for firmware builds");
+    }
+
     if args.production {
         if args.storage_insecure_testing_mode {
             bail!("storage_insecure_testing_mode cannot be used in production builds");
@@ -38,6 +45,12 @@ pub fn resolve_features(args: &ResolvedBuildArgs) -> Result<ResolvedBuildFeature
 
     if args.emulator {
         features.push("emulator".into());
+    }
+
+    // With `emulator` the ARM emulator, without it the ARM firmware whose
+    // coreapp the ARM emulator runs; `emulator` alone is the host emulator
+    if args.arm_emu && args.project == Project::Firmware {
+        features.push("arm_emu".into());
     }
 
     let project_config = config::ProjectConfig::load(args.project)?;
@@ -238,5 +251,27 @@ mod tests {
 
         let features = resolve_features(&args).unwrap().features;
         assert!(!features.contains(&"disable_animation".to_string()));
+    }
+
+    #[test]
+    fn emulator_features_select_the_emulator() {
+        let emu_features = |emulator, arm_emu| {
+            let args = ResolvedBuildArgs {
+                emulator,
+                arm_emu,
+                ..ResolvedBuildArgs::default()
+            };
+            let features = resolve_features(&args).unwrap().features;
+            features
+                .into_iter()
+                .filter(|f| f.contains("emu"))
+                .collect::<Vec<_>>()
+        };
+
+        // host emulator: `emulator` alone, as before the ARM emulator
+        assert_eq!(emu_features(true, false), ["emulator"]);
+        // ARM emulator, and the ARM firmware whose coreapp it runs
+        assert_eq!(emu_features(true, true), ["emulator", "arm_emu"]);
+        assert_eq!(emu_features(false, true), ["arm_emu"]);
     }
 }

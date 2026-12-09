@@ -28,10 +28,17 @@ targets:
     flag: null
     executableExtension: .elf
   - id: emulator
-    name: Emulator
+    name: Host Emulator
     shortName: EMU
     flag: --emulator
     artifactSuffix: -emu
+  # Firmware only: the coreapp and extapps run as ARMv8-M code in Unicorn
+  # (docs/core/emulator/arm-emu.md); `--arm-emu` implies `--emulator`
+  - id: arm-emu
+    name: ARM Emulator
+    shortName: ARM-EMU
+    flag: --arm-emu
+    artifactSuffix: -emu-arm
 
 components:
   - id: firmware
@@ -42,6 +49,9 @@ components:
       - name: Emu - Firmware
         when: target(emulator)
         template: emu-firmware.json
+      - name: ARM Emu - Firmware (Kernel)
+        when: target(arm-emu)
+        template: emu-generic.json
       - name: F4 - Firmware (Kernel)
         when: all(target(hardware), any(model(t2b1), model(t2t1), model(d001)))
         template: f4-kernel+coreapp.json
@@ -226,9 +236,9 @@ options:
 
   - id: frozen
     name: Frozen Modules
-    description: Embeds frozen MicroPython modules.
+    description: Embeds frozen MicroPython modules (always on for the ARM emulator's coreapp).
     group: Debugging
-    when: component(firmware)
+    when: all(component(firmware), not(target(arm-emu)))
     type: checkbox
 
   - id: benchmark
@@ -315,7 +325,7 @@ options:
 
   - id: asan
     name: Address Sanitizer
-    description: Enables Address Sanitizer.
+    description: Enables Address Sanitizer (the native part of the ARM emulator).
     group: Debugging
-    when: target(emulator)
+    when: any(target(emulator), target(arm-emu))
     type: checkbox
