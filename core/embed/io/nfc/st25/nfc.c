@@ -467,6 +467,9 @@ ts_t nfc_stop_discovery(void) {
   // next one.
   nfc_poll_reset();
 
+  // Drop the exchange, if any.
+  memset(&drv->xfer, 0, sizeof(drv->xfer));
+
   // In case the NFC state machine is active, deactivate to idle before
   // registering a new card emulation technology.
   if (rfalNfcGetState() != RFAL_NFC_STATE_IDLE) {
@@ -476,9 +479,6 @@ ts_t nfc_stop_discovery(void) {
       rfalNfcWorker();
     } while (rfalNfcGetState() != RFAL_NFC_STATE_IDLE);
   }
-
-  // Drop the exchange, if any.
-  memset(&drv->xfer, 0, sizeof(drv->xfer));
 
 cleanup:
   TSH_RETURN;
