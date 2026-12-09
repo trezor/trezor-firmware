@@ -75,8 +75,11 @@ impl<Pk: FromStrKey + MiniscriptKey> Descriptor<Pk> {
         let mut result = Ok(());
         match *self {
             Descriptor::Wsh(ref wsh) => wsh.for_each_key(|pk| {
-                result = callback(pk);
-                result.is_ok() // early exit if the callback failed.
+                // `for_each_key()` is not guaranteed to early exit.
+                if result.is_ok() {
+                    result = callback(pk);
+                }
+                result.is_ok()
             }),
         };
         result
