@@ -198,10 +198,10 @@ docs_summary_check: ## check if there are unlinked documentation files
 	python3 tools/check_docs_summary.py
 
 vendorheader: ## generate vendor header
-	./core/tools/generate_vendorheader.sh --quiet
+	./core/tools/generate_vendorheader.py
 
 vendorheader_check: ## check that vendor header is up to date
-	./core/tools/generate_vendorheader.sh --quiet --check
+	./core/tools/generate_vendorheader.py --check
 
 bootloader_hashes: ## generate bootloader hashes
 	bootloader_hashes
