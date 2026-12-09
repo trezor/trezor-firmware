@@ -41,7 +41,6 @@ impl<Pk: FromStrKey + MiniscriptKey> Descriptor<Pk> {
             _ => return Err(Error::Unsupported),
         };
         ret.sanity_check()?;
-        ret.lift()?;
         Ok(ret)
     }
 
