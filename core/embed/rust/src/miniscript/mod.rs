@@ -215,35 +215,39 @@ mod tests {
 
     #[test]
     fn test_invalid_key_expr() {
-        assert_eq!("0/<1;2>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@/<1;2>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/<1;2>/".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/>1;2>/".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/<1;2</".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/>1;2</".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/**".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@<;>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@<>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@+0/<1;2>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/<+1;2>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/<1;+2>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@-0/<1;2>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/<-1;2>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/<1;-2>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@00/<1;2>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@10/<1;2>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/<01;2>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/<10;2>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/<1;02>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/<1;20>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/<1/2>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/1/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@x/<1;2>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/<x;2>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
-        assert_eq!("@0/<1;x>/*".parse::<KeyExpr>(), Err(InvalidKeyExpr));
+        for s in [
+            "0/<1;2>/*",
+            "@/<1;2>/*",
+            "@0/<1;2>/",
+            "@0/>1;2>/",
+            "@0/<1;2</",
+            "@0/>1;2</",
+            "@0/**",
+            "@0/*",
+            "@0",
+            "@/*",
+            "@<;>/*",
+            "@<>/*",
+            "@+0/<1;2>/*",
+            "@0/<+1;2>/*",
+            "@0/<1;+2>/*",
+            "@-0/<1;2>/*",
+            "@0/<-1;2>/*",
+            "@0/<1;-2>/*",
+            "@00/<1;2>/*",
+            "@10/<1;2>/*",
+            "@0/<01;2>/*",
+            "@0/<10;2>/*",
+            "@0/<1;02>/*",
+            "@0/<1;20>/*",
+            "@0/<1/2>/*",
+            "@0/1/*",
+            "@x/<1;2>/*",
+            "@0/<x;2>/*",
+            "@0/<1;x>/*",
+        ] {
+            assert_eq!(s.parse::<KeyExpr>(), Err(InvalidKeyExpr));
+        }
     }
 
     #[test]
