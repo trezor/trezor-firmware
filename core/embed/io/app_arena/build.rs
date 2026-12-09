@@ -12,7 +12,11 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         "app_arena/root_packet.c",
     ]);
 
-    if cfg!(feature = "emulator") {
+    if cfg!(all(feature = "arm_emu", feature = "emulator")) {
+        // ARM emulator: extapps run as ARMv8-M code in Unicorn
+        lib.add_source("app_arena/unix/app_loader_arm_emu.c");
+    } else if cfg!(feature = "emulator") {
+        // host emulator: extapps are native host libraries
         lib.add_source("app_arena/unix/app_loader.c");
     } else if cfg!(feature = "mcu_stm32u5") {
         lib.add_sources(["app_arena/stm32u5/app_loader.c"]);
