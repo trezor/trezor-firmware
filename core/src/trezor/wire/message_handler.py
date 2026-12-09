@@ -1,3 +1,4 @@
+from micropython import const
 from typing import TYPE_CHECKING
 
 from storage.cache_common import InvalidSessionError
@@ -22,13 +23,16 @@ if TYPE_CHECKING:
 # If set to False protobuf messages marked with "experimental_message" option are rejected.
 EXPERIMENTAL_ENABLED = False
 
+# Log raw buffers before decoding. Not redacted, may leak passphrases and seeds!
+_TRACE = const(False)
+
 
 def wrap_protobuf_load(
     buffer: AnyBytes,
     expected_type: type[LoadedMessageType],
     is_message: bool = True,
 ) -> LoadedMessageType:
-    if __debug__ and utils.EMULATOR and utils.USE_THP:
+    if __debug__ and utils.EMULATOR and utils.USE_THP and _TRACE:
         log.debug(
             __name__,
             "Buffer to be parsed to a LoadedMessage: %s",

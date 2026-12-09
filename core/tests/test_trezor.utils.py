@@ -117,6 +117,71 @@ class TestUtils(unittest.TestCase):
         self.assertTrue(utils.consteq(memoryview(b"hello"), b"hello"))
         self.assertTrue(utils.consteq(b"hello", memoryview(b"hello")))
 
+    def test_dump_protobuf_redacts_secrets(self):
+        from trezor.messages import (
+            DebugLinkDecision,
+            DebugLinkState,
+            HDNodeType,
+            LoadDevice,
+            PassphraseAck,
+            TxAckInputWrapper,
+            TxInput,
+        )
+
+        dump = utils.dump_protobuf(PassphraseAck(passphrase="hunter2"))
+        self.assertNotIn("hunter2", dump)
+        self.assertIn("passphrase: <redacted>", dump)
+
+        # empty passphrase is not a secret and is useful for debugging
+        dump = utils.dump_protobuf(PassphraseAck(passphrase=""))
+        self.assertIn("passphrase: ''", dump)
+
+        dump = utils.dump_protobuf(DebugLinkDecision(input="hunter2"))
+        self.assertNotIn("hunter2", dump)
+        self.assertIn("input: <redacted>", dump)
+
+        # "DebugLinkDecision.input" must not match fields named input elsewhere
+        tx_input = TxInput(prev_hash=b"\xee" * 32, prev_index=7, amount=12345)
+        dump = utils.dump_protobuf(TxAckInputWrapper(input=tx_input))
+        self.assertNotIn("<redacted>", dump)
+        self.assertIn("input: TxInput {", dump)
+        self.assertIn("amount: 12345", dump)
+
+        dump = utils.dump_protobuf(
+            LoadDevice(mnemonics=["all all all", "abandon abandon"], label="foo")
+        )
+        self.assertNotIn("all all", dump)
+        self.assertNotIn("abandon", dump)
+        self.assertIn("mnemonics: <redacted>", dump)
+        self.assertIn("label: 'foo'", dump)
+
+        # nested messages are redacted too
+        node = HDNodeType(
+            depth=0,
+            fingerprint=0,
+            child_num=0,
+            chain_code=b"\xcc" * 32,
+            private_key=b"\xaa" * 32,
+            public_key=b"\x02" * 33,
+        )
+        dump = utils.dump_protobuf(
+            DebugLinkState(
+                mnemonic_secret=b"\xbb" * 16,
+                reset_entropy=b"\xdd" * 32,
+                node=node,
+            )
+        )
+        self.assertNotIn("aaaa", dump)
+        self.assertNotIn("bbbb", dump)
+        self.assertNotIn("dddd", dump)
+        self.assertNotIn("\\xaa", dump)
+        self.assertNotIn("\\xbb", dump)
+        self.assertNotIn("\\xdd", dump)
+        self.assertIn("mnemonic_secret: <redacted>", dump)
+        self.assertIn("reset_entropy: <redacted>", dump)
+        self.assertIn("private_key: <redacted>", dump)
+        self.assertIn("\\xcc", dump)  # chain_code is not redacted
+
 
 if __name__ == "__main__":
     unittest.main()
