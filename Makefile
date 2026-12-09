@@ -52,8 +52,6 @@ pystyle_check: ## run code style check on application sources and tests
 	@make -C core typecheck
 	@echo [TYPECHECK - COMMON and TOOLS]
 	@make typecheck
-	@echo [FLAKE8]
-	@flake8 $(PY_FILES)
 	@echo [RUFF]
 	@ruff check $(PY_FILES)
 	@ruff format --check $(PY_FILES)
@@ -75,8 +73,6 @@ pystyle: ## apply code style on application sources and tests
 	@make -C core typecheck
 	@echo [TYPECHECK - COMMON and TOOLS]
 	@make typecheck
-	@echo [FLAKE8]
-	@flake8 $(PY_FILES)
 	@echo [PYLINT]
 	@pylint $(PY_FILES)
 	@echo [PYTHON]

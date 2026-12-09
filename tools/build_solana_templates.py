@@ -2,9 +2,7 @@
 import json
 import os
 import subprocess
-import tempfile
 from pathlib import Path
-from typing import Any
 
 import click
 from mako.template import Template
@@ -23,29 +21,29 @@ TEMPLATES = (
 PROGRAMS_JSON = ROOT / "common" / "defs" / "solana" / "programs.json"
 
 
-def _silent_call(*args: Any) -> None:
-    subprocess.check_call(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-
-def format(file: Path) -> None:
-    _silent_call("ruff", "check", "--fix", file)
-    _silent_call("ruff", "format", file)
-    _silent_call("flake8", file, "--config", ROOT / "setup.cfg")
+def ruff(source: str, dest_path: Path, *args: str) -> str:
+    """Runs ruff on `source` as if it were the contents of `dest_path`."""
+    result = subprocess.run(
+        ["ruff", *args, "--quiet", "--stdin-filename", str(dest_path), "-"],
+        input=source,
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+    )
+    if result.returncode != 0:
+        raise click.ClickException(f"ruff {args[0]} failed:\n{result.stderr}")
+    return result.stdout
 
 
 def render_single(template_path: Path, programs: Munch) -> str:
     template = Template(filename=str(template_path.resolve()))
-    with tempfile.NamedTemporaryFile(mode="w", dir=template_path.parent) as f:
-        f.write(str(template.render(programs=programs)))
-        f.flush()
-
-        # after flushing the contents, on-disk file will be formatted...
-        if ".py" in template_path.suffixes:
-            format(Path(f.name))
-        # ...and we need to explicitly open it again to get the updated contents,
-        # otherwise we get cached results?
-        with open(f.name, "r") as new_f:
-            return new_f.read()
+    result = str(template.render(programs=programs))
+    if ".py" in template_path.suffixes:
+        # the same lints as `make style_check`, the unfixable ones fail
+        dest_path = template_path.with_suffix("")
+        result = ruff(result, dest_path, "check", "--fix")
+        result = ruff(result, dest_path, "format")
+    return result
 
 
 @click.command()
