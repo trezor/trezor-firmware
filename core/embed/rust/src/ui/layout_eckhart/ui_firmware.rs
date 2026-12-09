@@ -32,7 +32,7 @@ use crate::ui::component::text::TextStyle;
 use crate::ui::component::{BLEHandler, BLEHandlerMode};
 use crate::ui::component::{ComponentExt as _, Empty, FormattedText, Timeout};
 use crate::ui::flow::FlowMsg;
-use crate::ui::geometry::{Alignment, LinearPlacement, Offset, Point};
+use crate::ui::geometry::{Alignment, LinearPlacement, Offset};
 use crate::ui::layout::menu_item_intent::MenuItemIntent;
 use crate::ui::layout::obj::{LayoutMaybeTrace, LayoutObj, RootComponent};
 use crate::ui::layout::util::{
@@ -1303,7 +1303,7 @@ impl FirmwareUI for UIEckhart {
             .with_header(header.with_menu_button())
             .with_external_menu(true)
             .with_action_bar(ActionBar::new_single(button))
-            .with_image(Point::new(106, 233), theme::ICON_NFC_TAG);
+            .with_image(theme::NFC_ICON_OFFSET, theme::ICON_NFC_TAG);
         let obj = LayoutObj::new(screen)?;
         Ok(obj)
     }

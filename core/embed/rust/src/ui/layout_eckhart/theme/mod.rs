@@ -230,6 +230,8 @@ include_icon!(
 // Square icon for BLE connection items
 include_icon!(ICON_SQUARE, "layout_eckhart/res/square.toif");
 
+pub const NFC_ICON_OFFSET: Offset = Offset::y(53);
+
 // Common text styles and button styles must use fonts accessible from both
 // bootloader and firmware
 
