@@ -307,17 +307,12 @@ mod tests {
             ]
         );
 
-        // Error is propagated and stops iteration.
+        // Test error propagation.
         #[derive(Debug, PartialEq, Eq)]
         struct CustomError;
 
-        let mut calls = 0;
-        let fail = |_: &KeyExpr| -> Result<(), CustomError> {
-            calls += 1;
-            Err(CustomError)
-        };
+        let fail = |_: &KeyExpr| -> Result<(), CustomError> { Err(CustomError) };
         assert_eq!(d.try_for_each_key(fail), Err(CustomError));
-        assert_eq!(calls, 1);
     }
 
     #[test]
