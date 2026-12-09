@@ -39,6 +39,14 @@ Coexist `v1` (`F1.1`) and `v2` records inside `APP_WARD` (`0x05`), keyed by prot
       identity hash (published only when the host supplies the matching plaintext identity).
     - `bit 5` (`migrated`, optional—see architectural options in `F10.2`).
 
+  **Proposal: name a compact record by its `entry_key`.** The code names a compact record by a
+  16-byte hash of the wallet and the identity. Naming it by the 32-byte `entry_key` instead lets the
+  device check or refresh a compact pinned copy against the trie without the identifier, since
+  proofs are looked up by `entry_key`. It costs 16 bytes per record and a `K_path` derivation per
+  lookup; both names are keyed, so neither allows offline search. Restoring a verified leaf as a
+  compact pinned copy ([F4.6](f4-merkle-trie.md#f46-restore-verified-leaves-into-the-offline-queue),
+  [restoring miniscript policies](../use-cases/restore_miniscript.md)) needs this form.
+
 ## F10.2 Architectural options: `v1 -> v2` lazy upgrade, `migrated` bit, and `2.5 KiB` sizing
 
 ### 1. Lazy `v1 -> v2` Upgrade & Sticky Migration Completion (`F8`)
