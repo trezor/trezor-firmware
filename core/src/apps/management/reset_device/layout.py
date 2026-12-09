@@ -424,7 +424,7 @@ if utils.USE_K1N1:
                 raise CardUsed(uid)
 
             try:
-                ctx.show_progress(title=TR.k1n1__writing)
+                ctx.show_progress(title=TR.k1n1__writing, n_ops=2)
                 result = await ctx.read_share()
                 if result is not None:
                     raise CardUsed(uid)

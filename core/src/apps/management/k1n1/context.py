@@ -65,7 +65,6 @@ class K1N1Context:
             self.progress_task.close()
             self.progress_task = None
         if self.progress_obj:
-            # self.progress_obj.report(1000)
             self.progress_obj.stop()
             self.progress_obj = None
 
@@ -115,7 +114,7 @@ class K1N1Context:
         except (EOFError, OSError) as e:
             log.error(__name__, f"Operation {ins} retryable failure")
             log.exception(__name__, e)
-            raise CardSlipped from e
+            raise CardSlipped
 
     async def connect(self, skip_uid: bytes | None = None) -> bytes:
         """Wait for K1N1 connection notification.
@@ -154,7 +153,7 @@ class K1N1Context:
 
     async def write_share(self, value: str) -> None:
         await self._ensure_secure_channel()
-        blob = _encode_share(value, 256)
+        blob = _encode_share(value)
         await self._command(nfc.WRITE_SEED, data=blob)
 
     async def uid(self) -> bytes:
