@@ -7,7 +7,10 @@ use rtl::CSlice;
 pub use trezor_app_sdk::builtin::AppDescriptor;
 pub use trezor_app_sdk::traits::AppletMain;
 
-static APPS: &[AppDescriptor] = &[];
+static APPS: &[AppDescriptor] = &[
+    #[cfg(feature = "tron")]
+    tron::APP_DESCRIPTOR,
+];
 
 pub fn find(id: &str, min_version: (u8, u8, u8, u8)) -> Option<&'static AppDescriptor> {
     APPS.iter()

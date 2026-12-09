@@ -6,3 +6,9 @@ edition = "2024"
 [dependencies]
 rtl.workspace = true
 trezor-app-sdk.workspace = true
+tron = { workspace = true, optional = true, features = ["builtin"] }
+
+[features]
+tron = ["dep:tron"]
+
+default = ["tron"]
