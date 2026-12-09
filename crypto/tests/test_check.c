@@ -65,6 +65,7 @@
 #include "elligator2.h"
 #include "hash_to_curve.h"
 #include "hmac_drbg.h"
+#include "lean_sphincs.h"
 #include "memzero.h"
 #include "monero/monero.h"
 #include "nist256p1.h"
@@ -6252,6 +6253,96 @@ START_TEST(test_keccak_256) {
 }
 END_TEST
 
+// Known answers of the leanSPHINCS test vectors of ethereum/EthLib
+// (tests/cryptography/sphincs at c4474ed422d83b6b735ef802ee43960abe1b788f),
+// which leanEthereum/leanVM vendors. Signatures are compared by their SHA-256.
+static const struct {
+  const char *seed;
+  const char *public_key;
+  const char *message;
+  const char *signature_sha256;
+} lean_sphincs_vectors[] = {
+    {"0b30557a9fc4e90e33587da2c7ec11365b80a5caef14395e83a8cdf2173c6186",
+     "e316da87de2d05b3ccd0a39c30bfda68303b3741edeb4da5f028855bcd31b9ee",
+     "030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dc",
+     "a9a2645fdf27b64331f4456dfd5746c003b727dea62c5b183e636026dea16f58"},
+    {"0b30557a9fc4e90e33587da2c7ec11365b80a5caef14395e83a8cdf2173c6186",
+     "e316da87de2d05b3ccd0a39c30bfda68303b3741edeb4da5f028855bcd31b9ee",
+     "0000000000000000000000000000000000000000000000000000000000000000",
+     "7ffa732015a152d070517e0b19666540d6ae8f74e6c85be3e7e14d76f54fcbf7"},
+    {"0000000000000000000000000000000000000000000000000000000000000000",
+     "40cd980661ccfb827a43b253469e647f769e4d09752db5a06f3c8c52501d06af",
+     "030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dc",
+     "ddb1de9ab516c02924b67deb0541ff0f4d4deec161cef7d873f004f85d18a151"},
+};
+
+START_TEST(test_lean_sphincs_public_key) {
+  for (size_t i = 0;
+       i < sizeof(lean_sphincs_vectors) / sizeof(lean_sphincs_vectors[0]);
+       i++) {
+    uint8_t seed[LEAN_SPHINCS_SECRET_KEY_SIZE] = {0};
+    uint8_t public_key[LEAN_SPHINCS_PUBKEY_SIZE] = {0};
+    memcpy(seed, fromhex(lean_sphincs_vectors[i].seed), sizeof(seed));
+    lean_sphincs_public_key(seed, public_key, NULL, NULL);
+    ck_assert_mem_eq(public_key, fromhex(lean_sphincs_vectors[i].public_key),
+                     sizeof(public_key));
+  }
+}
+END_TEST
+
+START_TEST(test_lean_sphincs_sign_verify) {
+  static uint8_t signature[LEAN_SPHINCS_SIG_SIZE];
+  static uint8_t tampered[LEAN_SPHINCS_SIG_SIZE + 1];
+  for (size_t i = 0;
+       i < sizeof(lean_sphincs_vectors) / sizeof(lean_sphincs_vectors[0]);
+       i++) {
+    uint8_t seed[LEAN_SPHINCS_SECRET_KEY_SIZE] = {0};
+    uint8_t public_key[LEAN_SPHINCS_PUBKEY_SIZE] = {0};
+    uint8_t message[LEAN_SPHINCS_MESSAGE_SIZE] = {0};
+    uint8_t digest[SHA256_DIGEST_LENGTH] = {0};
+    memcpy(seed, fromhex(lean_sphincs_vectors[i].seed), sizeof(seed));
+    memcpy(public_key, fromhex(lean_sphincs_vectors[i].public_key),
+           sizeof(public_key));
+    memcpy(message, fromhex(lean_sphincs_vectors[i].message), sizeof(message));
+
+    ck_assert(lean_sphincs_sign(seed, message, signature, NULL, NULL));
+    sha256_Raw(signature, sizeof(signature), digest);
+    ck_assert_mem_eq(digest, fromhex(lean_sphincs_vectors[i].signature_sha256),
+                     sizeof(digest));
+    ck_assert(
+        lean_sphincs_verify(public_key, message, signature, sizeof(signature)));
+
+    // Wrong lengths are refused.
+    ck_assert(!lean_sphincs_verify(public_key, message, signature,
+                                   sizeof(signature) - 1));
+    memcpy(tampered, signature, sizeof(signature));
+    tampered[sizeof(signature)] = 0;
+    ck_assert(
+        !lean_sphincs_verify(public_key, message, tampered, sizeof(tampered)));
+
+    // A flipped bit in the randomizer, a FORS opening, each layer's counter,
+    // chain values and path, or the last byte is refused.
+    static const size_t offsets[] = {0,    16,   4239, 4240, 4244, 5395,
+                                     5396, 5400, 6551, 6552, 6556, 7739};
+    for (size_t j = 0; j < sizeof(offsets) / sizeof(offsets[0]); j++) {
+      memcpy(tampered, signature, sizeof(signature));
+      tampered[offsets[j]] ^= 1;
+      ck_assert(!lean_sphincs_verify(public_key, message, tampered,
+                                     sizeof(signature)));
+    }
+
+    // A different message or public key is refused.
+    message[0] ^= 1;
+    ck_assert(!lean_sphincs_verify(public_key, message, signature,
+                                   sizeof(signature)));
+    message[0] ^= 1;
+    public_key[LEAN_SPHINCS_PUBKEY_SIZE - 1] ^= 1;
+    ck_assert(!lean_sphincs_verify(public_key, message, signature,
+                                   sizeof(signature)));
+  }
+}
+END_TEST
+
 // test vectors from
 // https://raw.githubusercontent.com/monero-project/monero/master/tests/hash/tests-extra-blake.txt
 START_TEST(test_blake256) {
@@ -11624,6 +11715,11 @@ Suite *test_suite(void) {
   tcase_add_test(tc, test_sha3_256);
   tcase_add_test(tc, test_sha3_512);
   tcase_add_test(tc, test_keccak_256);
+  suite_add_tcase(s, tc);
+
+  tc = tcase_create("lean_sphincs");
+  tcase_add_test(tc, test_lean_sphincs_public_key);
+  tcase_add_test(tc, test_lean_sphincs_sign_verify);
   suite_add_tcase(s, tc);
 
   tc = tcase_create("blake");
