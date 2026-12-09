@@ -418,6 +418,16 @@ def hexlify_if_bytes(data: str | bytes | bytearray | memoryview) -> str:
 
 
 if __debug__:
+    # Fields whose values must not end up in the debug log. A bare field name
+    # matches in any (possibly nested) message, "Message.field" only in that one.
+    _REDACTED_FIELDS = (
+        "passphrase",  # PassphraseAck, ThpCreateNewSession
+        "mnemonics",  # LoadDevice
+        "mnemonic_secret",  # DebugLinkState
+        "reset_entropy",  # DebugLinkState
+        "private_key",  # HDNodeType, EvoluDelegatedIdentityKey
+        "DebugLinkDecision.input",  # keyboard input, e.g. a passphrase
+    )
 
     def dump_protobuf_lines(msg: MessageType, line_start: str = "") -> Iterator[str]:
         msg_dict = {k: v for k, v in msg.__dict__.items() if v is not None and v != []}
@@ -427,7 +437,13 @@ if __debug__:
 
         yield line_start + msg.MESSAGE_NAME + " {"
         for key, val in msg_dict.items():
-            if type(val) is type(msg):
+            if val and (
+                key in _REDACTED_FIELDS
+                or f"{msg.MESSAGE_NAME}.{key}" in _REDACTED_FIELDS
+            ):
+                # empty values are kept, e.g. empty passphrase is worth seeing
+                yield f"    {key}: <redacted>"
+            elif type(val) is type(msg):
                 sublines = dump_protobuf_lines(val, line_start=key + ": ")
                 for subline in sublines:
                     yield "    " + subline
