@@ -170,7 +170,8 @@ cleanup:
 
 #ifdef HAPTIC_CHIP_DRV2624
 
-#define DRV2624_LIB_MAX_SEQ_LEN 15
+#define DRV2624_LIB_MAX_SEQ_LEN 15  // can be increased up to 31
+#define DRV2624_LIB_MAX_REPEAT 7
 #define DRV2624_LIB_MAX_WAVEFORMS 20
 #define DRV2624_RAM_SIZE 1024
 
@@ -230,7 +231,7 @@ static ts_t drv2624_register_waveform(drv2624_waveform_list_t *list,
   TSH_CHECK_ARG(waveform->length != 0 &&
                 waveform->length <= DRV2624_LIB_MAX_SEQ_LEN);
 
-  TSH_CHECK_ARG(waveform->repeat <= 7);
+  TSH_CHECK_ARG(waveform->repeat <= DRV2624_LIB_MAX_REPEAT);
 
   list->waveforms[list->registered_waveforms] = waveform;
   list->registered_waveforms++;
@@ -271,6 +272,10 @@ static ts_t drv2624_load_ram(drv2624_waveform_list_t *wave_list) {
   // RAM Header
   for (int i = 0; i < wave_list->registered_waveforms; i++) {
     drv2624_waveform_t *wav = wave_list->waveforms[i];
+
+    TSH_CHECK(wav->length <= DRV2624_LIB_MAX_SEQ_LEN &&
+                  wav->repeat <= DRV2624_LIB_MAX_REPEAT,
+              TS_EINVAL);
 
     status = drv262x_set_reg(
         drv->i2c_bus, DRV2624_RAM_DATA,
