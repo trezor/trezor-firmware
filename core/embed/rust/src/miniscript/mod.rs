@@ -33,7 +33,7 @@ pub enum Descriptor<Pk: MiniscriptKey> {
 }
 
 impl<Pk: FromStrKey + MiniscriptKey> Descriptor<Pk> {
-    pub fn parse(s: &str) -> Result<Descriptor<Pk>, Error> {
+    pub fn parse(s: &str) -> Result<Self, Error> {
         let tree = Tree::from_str(s)?;
         let root = tree.root();
         let ret = match (root.name(), root.n_children()) {
