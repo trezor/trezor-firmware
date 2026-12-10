@@ -916,7 +916,7 @@ Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_a_chain_that_ends_somewhere_else"`
 - **`test_ward_a_write_emits_its_own_authorisation`** — Each write hands back the link that authorises it, and the host records it.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_write_emits_its_own_authorisation"`
-- **`test_ward_a_device_on_a_lost_branch_cannot_catch_up`** — The gap WardRejoin exists for: the walk reaches this device's counter at another root.
+- **`test_ward_a_device_on_a_lost_branch_cannot_catch_up`** — The gap the rejoin exists for: the walk reaches this device's counter at another root.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_device_on_a_lost_branch_cannot_catch_up"`
 - **`test_ward_rejoin_adopts_the_wm_head_after_the_wm_lost_a_branch`** — Both branches proved, the loss shown, the WM's head adopted -- and verified against.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_rejoin_adopts_the_wm_head_after_the_wm_lost_a_branch"`

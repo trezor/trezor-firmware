@@ -363,7 +363,7 @@ class TransitionLog:
 
     def fork_point(self, a: tuple, b: tuple) -> Optional[int]:
         """The last counter two `(counter, root)` states share, walking both back; None if never.
-        What a host passes as `WardRejoin.fork_counter` (the device checks it)."""
+        What a host passes as `WardVerifyChain.fork_counter` (the device checks it)."""
         ends = [_state(a[0], a[1]), _state(b[0], b[1])]
         while ends[0] != ends[1]:
             later = 0 if ends[0][0] >= ends[1][0] else 1

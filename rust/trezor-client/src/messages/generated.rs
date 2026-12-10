@@ -350,7 +350,6 @@ trezor_message_impl! {
     WardQueueGetAck => MessageType_WardQueueGetAck,
     WardChainRequest => MessageType_WardChainRequest,
     WardChainLinkAck => MessageType_WardChainLinkAck,
-    WardRejoin => MessageType_WardRejoin,
     WardSetPointer => MessageType_WardSetPointer,
     WardCatchUp => MessageType_WardCatchUp,
     WardSetPersistWithoutWm => MessageType_WardSetPersistWithoutWm,

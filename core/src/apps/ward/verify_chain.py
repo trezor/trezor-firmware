@@ -41,6 +41,11 @@ async def verify_chain(msg: WardVerifyChain) -> WardAdoptAck:
 
     require_initialized()
 
+    if msg.fork_counter is not None:
+        from .rejoin import rejoin
+
+        return await rejoin(msg)
+
     step = await attest_round(msg)
     if step is None:
         return WardAdoptAck(counter=await get_counter(), wm_behind=True)
@@ -90,10 +95,10 @@ async def verify_chain(msg: WardVerifyChain) -> WardAdoptAck:
         expect_from=(anchor_from_counter, anchor_from_root),
     )
 
-    # Same counter but a different root is a fork; a WM that lost history is `WardRejoin`'s case.
+    # Same counter but a different root is a fork; a WM that lost history is the rejoin's case.
     if not same_root(running_root, target_root):
         raise DataError(
-            "WARD: the chain does not descend from this device's head; if the WM lost history, use WardRejoin"
+            "WARD: the chain does not descend from this device's head; if the WM lost history, rejoin (fork_counter)"
         )
 
     if __debug__:

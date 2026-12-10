@@ -193,7 +193,7 @@ catalogue](ward_testing.md#test-catalogue).
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_an_unauthorised_link"`
 - **`test_ward_refuses_a_chain_that_ends_somewhere_else`** — Descent is not currency.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_a_chain_that_ends_somewhere_else"`
-- **`test_ward_a_device_on_a_lost_branch_cannot_catch_up`** — The gap WardRejoin exists for: the walk reaches this device's counter at another root.
+- **`test_ward_a_device_on_a_lost_branch_cannot_catch_up`** — The gap the rejoin exists for: the walk reaches this device's counter at another root.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_device_on_a_lost_branch_cannot_catch_up"`
 - **`test_ward_rejoin_refuses_a_forged_link`** — Neither branch can be invented: every link needs K_auth, which the host does not hold.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_rejoin_refuses_a_forged_link"`

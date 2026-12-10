@@ -67,7 +67,7 @@ WARDD_DEFAULT_SOCKET = (
 # GetPublicKey, a silent GetAddress -- is answered as a Failure without reaching the device, so
 # whatever answers on wardd's socket cannot drive the wallet.
 DEVICE_CALLS = frozenset(
-    "WardSync WardVerifyChain WardCatchUp WardRejoin "
+    "WardSync WardVerifyChain WardCatchUp "
     "WardRollForward WardFlushQueue WardEntryAck WardChainLinkAck".split()
 )
 

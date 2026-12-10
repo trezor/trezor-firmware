@@ -829,7 +829,6 @@ class MessageType(IntEnum):
     WardQueueGetAck = 2328
     WardChainRequest = 2345
     WardChainLinkAck = 2346
-    WardRejoin = 2347
     WardSetPointer = 2349
     WardCatchUp = 2350
     WardSetPersistWithoutWm = 2352
@@ -9558,6 +9557,7 @@ class WardVerifyChain(protobuf.MessageType):
         12: protobuf.Field("to_root", "bytes", repeated=False, required=False, default=None),
         13: protobuf.Field("from_counter", "uint32", repeated=False, required=False, default=None),
         14: protobuf.Field("from_root", "bytes", repeated=False, required=False, default=None),
+        15: protobuf.Field("fork_counter", "uint32", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -9569,6 +9569,7 @@ class WardVerifyChain(protobuf.MessageType):
         to_root: bytes | None = None,
         from_counter: int | None = None,
         from_root: bytes | None = None,
+        fork_counter: int | None = None,
     ) -> None:
         self.wm_signature = wm_signature
         self.timestamp = timestamp
@@ -9576,6 +9577,7 @@ class WardVerifyChain(protobuf.MessageType):
         self.to_root = to_root
         self.from_counter = from_counter
         self.from_root = from_root
+        self.fork_counter = fork_counter
 
 
 class WardChainRequest(protobuf.MessageType):
@@ -9737,38 +9739,6 @@ class WardSetPersistWithoutWm(protobuf.MessageType):
         allow: bool,
     ) -> None:
         self.allow = allow
-
-
-class WardRejoin(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = 2347
-    FIELDS = {
-        1: protobuf.Field("fork_counter", "uint32", repeated=False, required=False, default=None),
-        2: protobuf.Field("wm_signature", "bytes", repeated=False, required=False, default=None),
-        3: protobuf.Field("timestamp", "uint64", repeated=False, required=False, default=None),
-        4: protobuf.Field("to_counter", "uint32", repeated=False, required=False, default=None),
-        5: protobuf.Field("to_root", "bytes", repeated=False, required=False, default=None),
-        6: protobuf.Field("from_counter", "uint32", repeated=False, required=False, default=None),
-        7: protobuf.Field("from_root", "bytes", repeated=False, required=False, default=None),
-    }
-
-    def __init__(
-        self,
-        *,
-        fork_counter: int | None = None,
-        wm_signature: bytes | None = None,
-        timestamp: int | None = None,
-        to_counter: int | None = None,
-        to_root: bytes | None = None,
-        from_counter: int | None = None,
-        from_root: bytes | None = None,
-    ) -> None:
-        self.fork_counter = fork_counter
-        self.wm_signature = wm_signature
-        self.timestamp = timestamp
-        self.to_counter = to_counter
-        self.to_root = to_root
-        self.from_counter = from_counter
-        self.from_root = from_root
 
 
 class WardSync(protobuf.MessageType):

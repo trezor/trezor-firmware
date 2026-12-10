@@ -343,8 +343,8 @@ _STEPS = {
     ),
     "STRANDED: device 1 cannot rejoin through host 2's wardd": About(
         "Asked to rejoin, device 2's wardd cannot name a fork point from what it holds, so it "
-        "never sends WardRejoin and falls back to the same sync, refused the same way. "
-        "(That the device refuses WardRejoin itself without the links is shown by the firmware "
+        "never asks for a rejoin and falls back to the same sync, refused the same way. "
+        "(That the device refuses a rejoin itself without the links is shown by the firmware "
         "test test_ward_gap_a_rolled_back_device_cannot_adopt_without_its_links.) GAP: refused.",
         refusal=True,
     ),
@@ -821,7 +821,7 @@ _REVERT_SECTIONS = {
 }
 # anything that is the WM's: its own lines, wardd's or the adapter's words for it, an attestation
 _WM_INVOLVED = re.compile(
-    r"\bWM\b|wm_unavailable|wmAvailable|Manager|WardVerifyChain|WardRejoin", re.IGNORECASE
+    r"\bWM\b|wm_unavailable|wmAvailable|Manager|WardVerifyChain", re.IGNORECASE
 )
 # what a wardd says when it rebuilds with no WM to ask: the WM's absence, not its part in a step
 _WM_ABSENT = re.compile(r"\(no WM head; highest buildable\)")
@@ -1381,9 +1381,9 @@ def flow(
     return out
 
 
-# requests by which a device adopts a head the WM attested this round; each is answered with a
-# `WardAdoptAck` (as is WardCatchUp, which adopts nothing the WM attested this round)
-_ADOPTING = ("WardVerifyChain", "WardRejoin")
+# the request by which a device adopts a head the WM attested this round (a rejoin included); it
+# is answered with a `WardAdoptAck`, as is WardCatchUp, which adopts nothing the WM attested
+_ADOPTING = ("WardVerifyChain",)
 _NONCE = re.compile(r"nonce=(\S+)")
 _FRESHNESS = re.compile(
     r"^freshness: .*?#\d+ -> #(\d+).*?: (the round is attested|the WM is behind)"

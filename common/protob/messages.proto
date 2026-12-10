@@ -448,7 +448,7 @@ enum MessageType {
     // established before it knows which link to ask for.
     MessageType_WardChainRequest = 2345 [(wire_out) = true];
     MessageType_WardChainLinkAck = 2346 [(wire_in) = true];
-    MessageType_WardRejoin = 2347 [(wire_in) = true];
+    reserved 2347;  // was WardRejoin: WardVerifyChain with `fork_counter`
     reserved 2348;  // was WardRejoinAck: WardRejoin answers WardAdoptAck
     MessageType_WardSetPointer = 2349 [(wire_in) = true];
     MessageType_WardCatchUp = 2350 [(wire_in) = true];

@@ -1,11 +1,12 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from trezor.messages import WardAdoptAck, WardRejoin
+    from trezor.messages import WardAdoptAck, WardVerifyChain
 
 
-async def rejoin(msg: WardRejoin) -> WardAdoptAck:
-    """Rejoin the WM's history after it lost the branch this device stands on.
+async def rejoin(msg: WardVerifyChain) -> WardAdoptAck:
+    """Rejoin the WM's history after it lost the branch this device stands on (WardVerifyChain with
+    `fork_counter`).
 
     For a WM whose register was restored below this device's head and has since moved on. Both
     branches are walked back to `fork_counter` under K_auth -- the WM's from this round's attested

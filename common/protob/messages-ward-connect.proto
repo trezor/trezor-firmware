@@ -195,6 +195,7 @@ message WardLeafAck {
  * Descent is not currency: the WM attestation supplies that. See the anchor fields below.
  * @start
  * @next WardChainRequest
+ * @next ButtonRequest
  * @next WardAdoptAck
  * @next Failure
  */
@@ -237,6 +238,24 @@ message WardVerifyChain {
     optional bytes  to_root      = 12;  // ...absent means the empty tree
     optional uint32 from_counter = 13;  // the head it advanced from
     optional bytes  from_root    = 14;  // absent means the empty tree
+
+    // REJOIN, when `fork_counter` is set: rejoin the WM's history after it lost the branch this
+    // device stands on.
+    //
+    // FOR A FORK, NOTHING ELSE. A device only adopts WM-attested heads, so if it stands on a state
+    // the WM's current history does not contain, the WM's register was restored below a head it had
+    // attested. The plain walk refuses that -- it reaches this device's counter at a different root
+    // -- and without this the device could never sync again.
+    //
+    // The device walks BOTH branches back to `fork_counter`, pulling links as the plain walk does:
+    // the WM's, from this round's attested head, and its own, from its stored head. Every link is
+    // checked under K_auth, the two walks must meet at one root, and they must DIFFER one step
+    // above it -- so the fork point is the latest common state, and the count the user is shown is
+    // the real one. Then it holds for confirmation and adopts the attested head.
+    //
+    // The WM is never trusted about lineage: both branches are proved to be this wallet's own. A WM
+    // head BELOW this device is WardRollback's case, not this one.
+    optional uint32 fork_counter = 15;  // the last counter both branches share; the host finds it
 }
 
 /**
@@ -275,7 +294,8 @@ message WardChainLinkAck {
 }
 
 /**
- * Response: where an adoption left the device -- WardVerifyChain, WardRejoin or WardCatchUp.
+ * Response: where an adoption left the device -- WardVerifyChain (a rejoin included) or
+ * WardCatchUp.
  *
  * `counter` is where the device's head is now: the head adopted, or with `wm_behind` its own,
  * unchanged. `wm_behind` (WardVerifyChain only): the WM attested a head below it -- the WM's
@@ -299,7 +319,7 @@ message WardAdoptAck {
     // to act on is that the wallet went backwards and by how many steps, which this carries.
     optional uint32 reverts_crossed = 3;
 
-    optional uint32 discarded      = 4;  // WardRejoin: this device's changes above the fork, now gone
+    optional uint32 discarded      = 4;  // a rejoin: this device's changes above the fork, now gone
     optional bool   persisted      = 5;  // WardCatchUp: the stored head moved, not this session's
     optional bool   wm_behind      = 6;  // WardVerifyChain: the WM's head is below this device's
 }
@@ -409,51 +429,6 @@ message WardSetPersistWithoutWm {
     option (experimental_message) = true;
 
     required bool allow = 1;
-}
-
-/**
- * Request: rejoin the WM's history after it lost the branch this device stands on.
- *
- * FOR A FORK, NOTHING ELSE. A device only adopts WM-attested heads, so if it stands on a state
- * the WM's current history does not contain, the WM's register was restored below a head it had
- * attested. WardVerifyChain refuses that -- its walk reaches this device's counter at a different
- * root -- and without this the device could never sync again.
- *
- * The device walks BOTH branches back to `fork_counter`, pulling links exactly as
- * WardVerifyChain does: the WM's, from this round's attested head, and its own, from its stored
- * head. Every link is checked under K_auth, the two walks must meet at one root, and they must
- * DIFFER one step above it -- so the fork point is the latest common state, and the count the
- * user is shown is the real one. Then it holds for confirmation and adopts the attested head.
- *
- * The WM is never trusted about lineage: both branches are proved to be this wallet's own. A WM
- * head BELOW this device is WardRollback's case, not this one. It carries this round's attestation, as WardVerifyChain does.
- * @start
- * @next WardChainRequest
- * @next ButtonRequest
- * @next WardAdoptAck
- * @next Failure
- */
-message WardRejoin {
-    option (experimental_message) = true;
-
-    optional uint32 fork_counter = 1;  // the last counter both branches share; the host finds it
-
-    // THIS ROUND'S ATTESTATION, the WM's signature over the step into its head and this round's
-    // nonce (WardSyncAck.nonce), exactly as WardSync's round asks for it:
-    //
-    //   b"WARD ATTEST v1" || version(1B=7) || nonce || ward_id
-    //                   || from_counter(4B BE) || from_root || to_counter(4B BE) || to_root
-    //                   || timestamp(8B BE)
-    //
-    // It travels WITH the adoption, so a round is one request rather than two. The device verifies
-    // it against the provisioned WM key before anything else, and latches the WM's head even if
-    // it then adopts nothing. GENESIS ATTESTS ITSELF: (0, empty) -> (0, empty).
-    optional bytes  wm_signature = 2;  // 64B Ed25519 over the preimage above
-    optional uint64 timestamp    = 3;  // WM's clock, seconds; signed, never compared
-    optional uint32 to_counter   = 4;  // the head the WM claims is current...
-    optional bytes  to_root      = 5;  // ...absent means the empty tree
-    optional uint32 from_counter = 6;  // the head it advanced from
-    optional bytes  from_root    = 7;  // absent means the empty tree
 }
 
 /**
