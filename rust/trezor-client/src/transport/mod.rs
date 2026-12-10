@@ -1,23 +1,24 @@
-use crate::protos::MessageType;
-use protocol::BoxedLink;
-use std::fmt;
+//! Finding devices and opening links to them.
+
+use error::Error;
+use std::{fmt, time::Duration};
 
 pub mod error;
-pub(crate) mod protocol;
-pub(crate) mod thp;
 pub mod udp;
 pub mod webusb;
 
-pub use protocol::Link;
+/// A link represents a serial connection to send and receive byte chunks from and to a device.
+///
+/// Implement it to communicate with devices over a medium not supported by this crate, see
+/// [`crate::client::trezor_with_link`].
+pub trait Link: Send + Sync {
+    fn write_chunk(&mut self, chunk: Vec<u8>) -> Result<(), Error>;
 
-/// Protocol used to communicate with a device.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ProtocolVersion {
-    /// The original unencrypted protocol ("codec v1").
-    V1,
-    /// [Trezor Host Protocol](crate::thp), used by Trezor Safe 7 and newer models.
-    Thp,
+    /// Read a chunk, waiting at most `timeout`. Returns `Ok(None)` if the timeout expired.
+    fn read_chunk(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, Error>;
 }
+
+pub(crate) type BoxedLink = Box<dyn Link>;
 
 /// An available transport for a Trezor device, containing any of the different supported
 /// transports.
@@ -38,7 +39,7 @@ impl fmt::Display for AvailableDeviceTransport {
 
 impl AvailableDeviceTransport {
     /// Open a link to the device.
-    pub(crate) fn open_link(&self) -> Result<BoxedLink, error::Error> {
+    pub(crate) fn open_link(&self) -> Result<BoxedLink, Error> {
         match self {
             AvailableDeviceTransport::WebUsb(t) => webusb::open_link(t),
             AvailableDeviceTransport::Udp(t) => udp::open_link(t),
@@ -46,34 +47,10 @@ impl AvailableDeviceTransport {
     }
 
     /// Open a link to the DebugLink of the device.
-    pub(crate) fn open_debuglink(&self) -> Result<BoxedLink, error::Error> {
+    pub(crate) fn open_debuglink(&self) -> Result<BoxedLink, Error> {
         match self {
             AvailableDeviceTransport::WebUsb(t) => webusb::open_debuglink(t),
             AvailableDeviceTransport::Udp(t) => udp::open_debuglink(t),
         }
-    }
-}
-
-/// A protobuf message accompanied by the message type.  This type is used to pass messages to the
-/// device and to contain messages received from the device.
-pub struct ProtoMessage(pub MessageType, pub Vec<u8>);
-
-impl ProtoMessage {
-    pub fn new(mt: MessageType, payload: Vec<u8>) -> ProtoMessage {
-        ProtoMessage(mt, payload)
-    }
-    pub fn message_type(&self) -> MessageType {
-        self.0
-    }
-    pub fn payload(&self) -> &[u8] {
-        &self.1
-    }
-    pub fn into_payload(self) -> Vec<u8> {
-        self.1
-    }
-
-    /// Take the payload from the ProtoMessage and parse it to a protobuf message.
-    pub fn into_message<M: protobuf::Message>(self) -> Result<M, protobuf::Error> {
-        protobuf::Message::parse_from_bytes(&self.into_payload())
     }
 }

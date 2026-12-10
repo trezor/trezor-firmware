@@ -1,9 +1,5 @@
 use crate::{
-    transport::{
-        error::Error,
-        protocol::{BoxedLink, Link},
-        AvailableDeviceTransport,
-    },
+    transport::{error::Error, AvailableDeviceTransport, BoxedLink, Link},
     AvailableDevice,
 };
 use rusb::*;
