@@ -1158,7 +1158,8 @@ def flow(
     heads = dict(step.heads) if heads is None else heads
     devices, relayed = _relayed(step)
     methods: dict[tuple[str, str], str] = {}
-    # each device's last relayed request, which says what its `WardAdoptAck` answers
+    # each device's last relayed request, which says what its `WardAdoptAck` answers: the one
+    # that opened the conversation, as the host's answers to the device's pulls do not
     asked: dict[str, str] = {}
     last_wardd = "wardd"
     for index, r in enumerate(step.records):
@@ -1174,7 +1175,7 @@ def flow(
                     _DEVICE_OF[src],
                 )
                 plugged[device] = _HOST_OF[src]
-                if arrow == "->":
+                if arrow == "->" and name not in _PULL_ANSWERS:
                     asked[device] = name
                 if methods.get((src, number)) == "openStore":
                     name = _LOOKUP.get(name, name)
@@ -1384,6 +1385,9 @@ def flow(
 # the request by which a device adopts a head the WM attested this round (a rejoin included); it
 # is answered with a `WardAdoptAck`, as is WardCatchUp, which adopts nothing the WM attested
 _ADOPTING = ("WardVerifyChain",)
+# the host's answers to the device's pulls: a conversation goes on through them, so the reply after
+# one answers the request that opened the conversation
+_PULL_ANSWERS = ("WardChainLinkAck", "WardEntryAck")
 _NONCE = re.compile(r"nonce=(\S+)")
 _FRESHNESS = re.compile(
     r"^freshness: .*?#\d+ -> #(\d+).*?: (the round is attested|the WM is behind)"

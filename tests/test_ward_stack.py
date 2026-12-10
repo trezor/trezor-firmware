@@ -413,6 +413,39 @@ def test_step_logs_cut_the_timeline_at_each_step(tmp_path: Path) -> None:
     assert "    W1--xH1: sync FAILED wm_unavailable: gone" in diagram
 
 
+def test_an_adoption_after_the_device_pulled_links_is_the_stored_head(tmp_path: Path) -> None:
+    """A `WardVerifyChain` the device answers only after pulling links: its `WardAdoptAck` follows
+    the host's `WardChainLinkAck`, and still reports the adopted head -- root and all -- which the
+    next step's diagram starts from."""
+    from tools.ward_stack_steps import write_step_logs
+
+    lines = [
+        ("adapter", "== WARD stack: one session through wardd"),
+        ("wardd", "2026-12-01T16:55:21.343Z [1] #5 sync"),
+        ("wardd", "2026-12-01T16:55:21.344Z [1] #5   -> WardVerifyChain #0 -> #1 root=aaaaaaaaaaaa…"),
+        ("wardd", "2026-12-01T16:55:21.345Z [1] #5   <- WardChainRequest"),
+        ("wardd", "2026-12-01T16:55:21.346Z [1] #5   -> WardChainLinkAck"),
+        ("wardd", "2026-12-01T16:55:21.347Z [1] #5   <- WardAdoptAck counter=1 root=bbbbbbbbbbbb…"),
+        ("wardd", "2026-12-01T16:55:21.348Z [1] #5 sync ok counter=1"),
+        ("adapter", "  ok   device 1 synced"),
+        # the next sync: above genesis a WardSyncAck does not say its root
+        ("wardd", "2026-12-01T16:55:22.000Z [1] #6 sync"),
+        ("wardd", "2026-12-01T16:55:22.001Z [1] #6   -> WardSync"),
+        ("wardd", "2026-12-01T16:55:22.002Z [1] #6   <- WardSyncAck counter=1 nonce=cccccccccccc…"),
+        ("adapter", "  ok   device 1 synced again"),
+        ("adapter", "== WARD stack: all steps passed"),
+    ]
+    for role, line in lines:
+        combined_log(tmp_path / "full.log", role, line)
+
+    assert write_step_logs(tmp_path) is not None
+    second = sorted((tmp_path / "steps").glob("s1-02-*.diagram.md"))
+    assert second, sorted(p.name for p in (tmp_path / "steps").iterdir())
+    diagram = second[0].read_text()
+    assert "start: stored head #35;1, root bbbbbbbbbbbb…" in diagram, diagram
+    assert "session: fresh: adopted #35;1, attested by the WM" in diagram, diagram
+
+
 def test_a_test_jumps_to_its_section_after_unnumbered_preparations(tmp_path: Path) -> None:
     """`--target` in a later section: the session's first steps, the section's preparations
     (unnumbered), then the section's steps with the session's numbers."""
