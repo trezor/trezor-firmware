@@ -1,14 +1,14 @@
-use super::AvailableDevice;
-use crate::{protos::MessageType, Config};
+use crate::protos::MessageType;
+use protocol::BoxedLink;
 use std::fmt;
 
 pub mod error;
-pub mod protocol;
-pub mod thp;
+pub(crate) mod protocol;
+pub(crate) mod thp;
 pub mod udp;
 pub mod webusb;
 
-pub use thp::ThpTransport;
+pub use protocol::Link;
 
 /// Protocol used to communicate with a device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,8 +36,26 @@ impl fmt::Display for AvailableDeviceTransport {
     }
 }
 
-/// A protobuf message accompanied by the message type.  This type is used to pass messages over the
-/// transport and used to contain messages received from the transport.
+impl AvailableDeviceTransport {
+    /// Open a link to the device.
+    pub(crate) fn open_link(&self) -> Result<BoxedLink, error::Error> {
+        match self {
+            AvailableDeviceTransport::WebUsb(t) => webusb::open_link(t),
+            AvailableDeviceTransport::Udp(t) => udp::open_link(t),
+        }
+    }
+
+    /// Open a link to the DebugLink of the device.
+    pub(crate) fn open_debuglink(&self) -> Result<BoxedLink, error::Error> {
+        match self {
+            AvailableDeviceTransport::WebUsb(t) => webusb::open_debuglink(t),
+            AvailableDeviceTransport::Udp(t) => udp::open_debuglink(t),
+        }
+    }
+}
+
+/// A protobuf message accompanied by the message type.  This type is used to pass messages to the
+/// device and to contain messages received from the device.
 pub struct ProtoMessage(pub MessageType, pub Vec<u8>);
 
 impl ProtoMessage {
@@ -58,75 +76,4 @@ impl ProtoMessage {
     pub fn into_message<M: protobuf::Message>(self) -> Result<M, protobuf::Error> {
         protobuf::Message::parse_from_bytes(&self.into_payload())
     }
-}
-
-/// The transport interface that is implemented by the different ways to communicate with a Trezor
-/// device.
-pub trait Transport: Sync + Send {
-    fn write_message(&mut self, message: ProtoMessage) -> Result<(), error::Error>;
-    fn read_message(&mut self) -> Result<ProtoMessage, error::Error>;
-
-    /// Returns the THP transport if the device communicates using the Trezor Host Protocol.
-    fn as_thp(&self) -> Option<&ThpTransport> {
-        None
-    }
-
-    /// Returns the THP transport if the device communicates using the Trezor Host Protocol.
-    fn as_thp_mut(&mut self) -> Option<&mut ThpTransport> {
-        None
-    }
-
-    /// Protocol used by this transport.
-    fn protocol_version(&self) -> ProtocolVersion {
-        match self.as_thp() {
-            Some(_) => ProtocolVersion::Thp,
-            None => ProtocolVersion::V1,
-        }
-    }
-}
-
-/// A delegation method to connect an available device transport.  It delegates to the different
-/// transport types.
-///
-/// To detect the protocol, a `Cancel` message is sent to the device. On a device using protocol
-/// v1, this aborts any operation in progress.
-pub fn connect(
-    available_device: &AvailableDevice,
-    config: &Config,
-) -> Result<Box<dyn Transport>, error::Error> {
-    match available_device.transport {
-        AvailableDeviceTransport::WebUsb(_) => {
-            webusb::WebUsbTransport::connect(available_device, config)
-        }
-        AvailableDeviceTransport::Udp(_) => udp::UdpTransport::connect(available_device, config),
-    }
-}
-
-/// Connect to the DebugLink of an available device, which always uses protocol v1.
-pub fn connect_debuglink(
-    available_device: &AvailableDevice,
-) -> Result<Box<dyn Transport>, error::Error> {
-    match available_device.transport {
-        AvailableDeviceTransport::WebUsb(_) => {
-            webusb::WebUsbTransport::connect_debuglink(available_device)
-        }
-        AvailableDeviceTransport::Udp(_) => udp::UdpTransport::connect_debuglink(available_device),
-    }
-}
-
-/// Create a transport for the protocol the device uses, which is detected by probing the device.
-/// This aborts any operation in progress on a device using protocol v1.
-fn protocol_transport<L, T>(
-    mut link: L,
-    config: &Config,
-    v1_transport: impl FnOnce(L) -> T,
-) -> Result<Box<dyn Transport>, error::Error>
-where
-    L: protocol::Link + Send + Sync + 'static,
-    T: Transport + 'static,
-{
-    if !protocol::probe_thp(&mut link)? {
-        return Ok(Box::new(v1_transport(link)));
-    }
-    Ok(Box::new(ThpTransport::connect(Box::new(link), config)?))
 }

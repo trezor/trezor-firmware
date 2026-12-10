@@ -5,7 +5,7 @@ use crate::{
     error::{Error, Result, ThpError},
     protos::{self, MessageType, ThpMessageType, ThpPairingMethod},
     thp::{crypto::RustCrypto, PairingCredential},
-    transport::{ProtocolVersion, ThpTransport},
+    transport::{thp::ThpProtocol, ProtocolVersion},
 };
 use protobuf::Message;
 use std::fmt;
@@ -24,43 +24,38 @@ const SEEDLESS_SESSION: u8 = 0;
 impl Trezor {
     /// Protocol used to communicate with the device.
     pub fn protocol_version(&self) -> ProtocolVersion {
-        self.transport.protocol_version()
+        self.protocol.version()
     }
 
-    fn thp(&self) -> Result<&ThpTransport> {
-        self.transport.as_thp().ok_or(Error::Thp(ThpError::NotThpDevice))
+    fn thp(&self) -> Result<&ThpProtocol> {
+        self.protocol.as_thp().ok_or(Error::Thp(ThpError::NotThpDevice))
     }
 
-    fn thp_mut(&mut self) -> Result<&mut ThpTransport> {
-        self.transport.as_thp_mut().ok_or(Error::Thp(ThpError::NotThpDevice))
+    fn thp_mut(&mut self) -> Result<&mut ThpProtocol> {
+        self.protocol.as_thp_mut().ok_or(Error::Thp(ThpError::NotThpDevice))
     }
 
     /// Like [`Trezor::thp`], but fails if the channel was closed. Used by operations that
     /// communicate with the device, so that they report a closed channel rather than a state
     /// error.
-    fn thp_open(&self) -> Result<&ThpTransport> {
-        let transport = self.thp()?;
-        transport.check_closed().map_err(Error::TransportSendMessage)?;
-        Ok(transport)
+    fn thp_open(&self) -> Result<&ThpProtocol> {
+        let thp = self.thp()?;
+        thp.check_closed().map_err(Error::TransportSendMessage)?;
+        Ok(thp)
     }
 
     /// True if the host needs to pair with the device before it can be used, see
     /// [`Trezor::pair_code_entry`]. Only devices using the Trezor Host Protocol require pairing.
     pub fn needs_pairing(&self) -> bool {
-        self.transport.as_thp().is_some_and(|t| !t.is_paired())
+        self.protocol.as_thp().is_some_and(|t| !t.is_paired())
     }
 
     /// Pairing methods offered by the device, none if it does not require pairing.
     pub fn pairing_methods(&self) -> Vec<ThpPairingMethod> {
-        let Some(transport) = self.transport.as_thp() else {
+        let Some(thp) = self.protocol.as_thp() else {
             return Vec::new();
         };
-        transport
-            .device_properties()
-            .pairing_methods
-            .iter()
-            .filter_map(|m| m.enum_value().ok())
-            .collect()
+        thp.device_properties().pairing_methods.iter().filter_map(|m| m.enum_value().ok()).collect()
     }
 
     /// THP channel identifier, used by tests to get the pairing code from the DebugLink.
@@ -88,9 +83,9 @@ impl Trezor {
     ) -> Result<R> {
         let result = self.thp_pairing_call_inner(message_type, message, expected);
         if result.is_err() {
-            if let Some(transport) = self.transport.as_thp_mut() {
+            if let Some(thp) = self.protocol.as_thp_mut() {
                 debug!("Closing THP channel after failed pairing call.");
-                transport.close();
+                thp.close();
             }
         }
         result
@@ -98,8 +93,8 @@ impl Trezor {
 
     /// Pairing verification failed, close the channel.
     fn thp_abort_pairing(&mut self, reason: &'static str) -> Error {
-        if let Some(transport) = self.transport.as_thp_mut() {
-            transport.close();
+        if let Some(thp) = self.protocol.as_thp_mut() {
+            thp.close();
         }
         Error::Thp(ThpError::PairingVerification(reason))
     }
@@ -111,26 +106,24 @@ impl Trezor {
         expected: ThpMessageType,
     ) -> Result<R> {
         let payload = message.write_to_bytes()?;
-        let transport = self.thp_mut()?;
+        let thp = self.thp_mut()?;
         debug!("Sending {:?}.", message_type);
-        transport
-            .write_raw(SEEDLESS_SESSION, thp_type(message_type), &payload)
+        thp.write_raw(SEEDLESS_SESSION, thp_type(message_type), &payload)
             .map_err(Error::TransportSendMessage)?;
         loop {
             let (_, response_type, response) =
-                transport.read_raw().map_err(Error::TransportReceiveMessage)?;
+                thp.read_raw().map_err(Error::TransportReceiveMessage)?;
             if response_type == thp_type(expected) {
                 debug!("Received {:?}.", expected);
                 return Ok(R::parse_from_bytes(&response)?);
             } else if response_type == thp_type(ThpMessageType::ThpMessageType_ButtonRequest) {
                 info!("Waiting for confirmation on the device.");
-                transport
-                    .write_raw(
-                        SEEDLESS_SESSION,
-                        thp_type(ThpMessageType::ThpMessageType_ButtonAck),
-                        &[],
-                    )
-                    .map_err(Error::TransportSendMessage)?;
+                thp.write_raw(
+                    SEEDLESS_SESSION,
+                    thp_type(ThpMessageType::ThpMessageType_ButtonAck),
+                    &[],
+                )
+                .map_err(Error::TransportSendMessage)?;
             } else if response_type == MessageType::MessageType_Failure as u16 {
                 let failure = protos::Failure::parse_from_bytes(&response)?;
                 debug!("Received failure: {:?}", failure);
@@ -144,20 +137,20 @@ impl Trezor {
     /// Check that pairing using `method` is possible and ask the device for permission to pair.
     /// The user needs to confirm it on the device.
     fn thp_start_pairing(&mut self, method: ThpPairingMethod) -> Result<()> {
-        let transport = self.thp_open()?;
-        if transport.is_paired() {
+        let thp = self.thp_open()?;
+        if thp.is_paired() {
             return Err(Error::Thp(ThpError::InvalidState("already paired")));
         }
         if !self.pairing_methods().contains(&method) {
             return Err(Error::Thp(ThpError::PairingMethodNotSupported(method)));
         }
-        if transport.pairing_requested() {
+        if thp.pairing_requested() {
             // The device does not allow selecting the pairing method again.
             return Err(Error::Thp(ThpError::InvalidState("pairing already started")));
         }
         let mut request = protos::ThpPairingRequest::new();
-        request.set_host_name(transport.host_name().to_owned());
-        request.set_app_name(transport.app_name().to_owned());
+        request.set_host_name(thp.host_name().to_owned());
+        request.set_app_name(thp.app_name().to_owned());
         let _: protos::ThpPairingRequestApproved = self.thp_pairing_call(
             ThpMessageType::ThpMessageType_ThpPairingRequest,
             &request,
@@ -181,9 +174,9 @@ impl Trezor {
             &select,
             ThpMessageType::ThpMessageType_ThpEndResponse,
         )?;
-        let transport = self.thp_mut()?;
-        transport.set_paired();
-        transport.end_pairing();
+        let thp = self.thp_mut()?;
+        thp.set_paired();
+        thp.end_pairing();
         Ok(())
     }
 
@@ -229,22 +222,22 @@ impl Trezor {
     /// without confirmation on the device; it can only be requested when the host connected
     /// using a credential.
     pub fn request_credential(&mut self, autoconnect: bool) -> Result<PairingCredential> {
-        let transport = self.thp_open()?;
-        if !transport.is_paired() {
+        let thp = self.thp_open()?;
+        if !thp.is_paired() {
             return Err(Error::Thp(ThpError::NotPaired));
         }
-        if transport.is_encrypted_transport() {
+        if thp.is_encrypted_transport() {
             return Err(Error::Thp(ThpError::InvalidState("pairing phase has already ended")));
         }
-        if autoconnect && !transport.handshake_pairing_state().is_paired() {
+        if autoconnect && !thp.handshake_pairing_state().is_paired() {
             // The device refuses it, see the method documentation.
             return Err(Error::Thp(ThpError::InvalidState(
                 "autoconnect credential requires connecting with a credential",
             )));
         }
-        let host_static_privkey = transport.host_static_privkey();
+        let host_static_privkey = thp.host_static_privkey();
         let mut request = protos::ThpCredentialRequest::new();
-        request.set_host_static_public_key(transport.host_static_pubkey().to_vec());
+        request.set_host_static_public_key(thp.host_static_pubkey().to_vec());
         request.set_autoconnect(autoconnect);
         let response: protos::ThpCredentialResponse = self.thp_pairing_call(
             ThpMessageType::ThpMessageType_ThpCredentialRequest,
@@ -267,14 +260,14 @@ impl Trezor {
     /// This is done automatically before sending the first regular message. Depending on the
     /// credential used, the user may need to confirm the connection on the device.
     pub fn end_pairing(&mut self) -> Result<()> {
-        if self.transport.as_thp().is_none() {
+        if self.protocol.as_thp().is_none() {
             return Ok(());
         }
-        let transport = self.thp_open()?;
-        if transport.is_encrypted_transport() {
+        let thp = self.thp_open()?;
+        if thp.is_encrypted_transport() {
             return Ok(());
         }
-        if !transport.is_paired() {
+        if !thp.is_paired() {
             return Err(Error::Thp(ThpError::NotPaired));
         }
         let _: protos::ThpEndResponse = self.thp_pairing_call(
@@ -288,7 +281,7 @@ impl Trezor {
 
     /// If THP is used, make sure the channel is ready for regular messages.
     pub(crate) fn thp_ensure_ready(&mut self) -> Result<()> {
-        match self.transport.as_thp() {
+        match self.protocol.as_thp() {
             Some(t) if !t.is_encrypted_transport() => self.end_pairing(),
             _ => Ok(()),
         }
@@ -308,10 +301,10 @@ impl Trezor {
         on_device: bool,
     ) -> Result<()> {
         self.thp_ensure_ready()?;
-        let transport = self.thp_mut()?;
-        let previous_session_id = transport.session_id();
-        let session_id = transport.new_session_id();
-        transport.set_session_id(session_id);
+        let thp = self.thp_mut()?;
+        let previous_session_id = thp.session_id();
+        let session_id = thp.new_session_id();
+        thp.set_session_id(session_id);
         debug!("Creating THP session {session_id}.");
 
         let mut request = protos::ThpCreateNewSession::new();

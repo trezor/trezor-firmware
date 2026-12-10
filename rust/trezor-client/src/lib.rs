@@ -55,7 +55,7 @@ pub use protos::InputScriptType;
 
 use std::fmt;
 use tracing::{debug, warn};
-use transport::{udp::UdpTransport, webusb::WebUsbTransport};
+use transport::protocol::Protocol;
 
 /// A device found by the `find_devices()` method.  It can be connected to using the `connect()`
 /// method. The model of the device is reported in its features, see [`Trezor::features`].
@@ -98,8 +98,9 @@ impl AvailableDevice {
     /// matching credential from `config` if there is one. If the device is locked, the user
     /// may be asked to unlock it, see [`Config::try_to_unlock`].
     pub fn connect(self, config: &Config) -> Result<Trezor> {
-        let transport = transport::connect(&self, config).map_err(Error::TransportConnect)?;
-        Ok(client::trezor_with_device(self, transport))
+        let link = self.transport.open_link().map_err(Error::TransportConnect)?;
+        let protocol = Protocol::connect(link, config).map_err(Error::TransportConnect)?;
+        Ok(client::new_trezor(Some(self), protocol))
     }
 
     /// Connect to the DebugLink of the device, which is available on the emulator and on
@@ -108,8 +109,8 @@ impl AvailableDevice {
     ///
     /// The DebugLink always uses protocol v1 and does not require pairing.
     pub fn connect_debuglink(&self) -> Result<Trezor> {
-        let transport = transport::connect_debuglink(self).map_err(Error::TransportConnect)?;
-        Ok(client::trezor_with_device(self.clone(), transport))
+        let link = self.transport.open_debuglink().map_err(Error::TransportConnect)?;
+        Ok(client::new_trezor(Some(self.clone()), Protocol::v1(link)))
     }
 }
 
@@ -117,14 +118,14 @@ impl AvailableDevice {
 pub fn find_devices() -> Vec<AvailableDevice> {
     let mut devices = vec![];
 
-    match WebUsbTransport::find_devices() {
+    match transport::webusb::find_devices() {
         Ok(usb) => devices.extend(usb),
         Err(err) => {
             warn!("{}", Error::TransportConnect(err))
         }
     };
 
-    match UdpTransport::find_devices(None) {
+    match transport::udp::find_devices(None) {
         Ok(udp) => devices.extend(udp),
         Err(err) => {
             warn!("{}", Error::TransportConnect(err))

@@ -1,9 +1,9 @@
-//! Transport using the Trezor Host Protocol.
+//! The Trezor Host Protocol over a [`Link`](super::Link).
 
 use super::{
     error::{Error, ThpChannelError},
-    protocol::Link,
-    ProtoMessage, Transport,
+    protocol::BoxedLink,
+    ProtoMessage,
 };
 use crate::{
     protos::{MessageType, ThpDeviceProperties},
@@ -28,8 +28,6 @@ use trezor_thp::{
 /// call fails with [`Error::DeviceReadTimeout`] and the channel is closed. One hour, the
 /// longest allowed.
 const RESPONSE_TIMEOUT: Duration = blocking::MAX_TIMEOUT;
-
-pub(crate) type BoxedLink = Box<dyn Link + Send + Sync>;
 
 struct ThpLink(BoxedLink);
 
@@ -73,12 +71,12 @@ impl From<blocking::Error<Error>> for Error {
     }
 }
 
-/// Transport that uses the Trezor Host Protocol over an underlying [`Link`].
+/// The Trezor Host Protocol over an underlying [`Link`](super::Link).
 ///
-/// Created when connecting to a device that uses THP. Messages written through the
-/// [`Transport`] interface are sent within the current session, see
+/// Created when connecting to a device that uses THP. Messages written using
+/// [`ThpProtocol::write`] are sent within the current session, see
 /// [`crate::Trezor::new_session`].
-pub struct ThpTransport {
+pub(crate) struct ThpProtocol {
     channel: BlockingChannel<ThpLink, RustCrypto>,
     device_properties: ThpDeviceProperties,
     host_static_privkey: [u8; 32],
@@ -93,9 +91,9 @@ pub struct ThpTransport {
     closed: bool,
 }
 
-impl fmt::Debug for ThpTransport {
+impl fmt::Debug for ThpProtocol {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ThpTransport")
+        f.debug_struct("ThpProtocol")
             .field("channel_id", &format_args!("{:04x}", self.channel_id()))
             .field("handshake_pairing_state", &self.handshake_pairing_state)
             .field("paired", &self.paired)
@@ -114,7 +112,7 @@ fn protocol_version(device_properties: &[u8]) -> Option<(u8, u8)> {
     ))
 }
 
-impl ThpTransport {
+impl ThpProtocol {
     /// Allocate a new channel and perform the handshake.
     pub(crate) fn connect(link: BoxedLink, config: &Config) -> Result<Self, Error> {
         let blocking_config = blocking::Config {
@@ -171,17 +169,17 @@ impl ThpTransport {
     }
 
     /// Identifier of the THP channel.
-    pub fn channel_id(&self) -> u16 {
+    pub(crate) fn channel_id(&self) -> u16 {
         self.channel.channel().channel_id()
     }
 
     /// Hash of the handshake. Used during pairing.
-    pub fn handshake_hash(&self) -> [u8; 32] {
+    pub(crate) fn handshake_hash(&self) -> [u8; 32] {
         *self.channel.channel().handshake_hash()
     }
 
     /// Device properties received during channel allocation.
-    pub fn device_properties(&self) -> &ThpDeviceProperties {
+    pub(crate) fn device_properties(&self) -> &ThpDeviceProperties {
         &self.device_properties
     }
 
@@ -192,7 +190,7 @@ impl ThpTransport {
 
     /// True if the host is paired, either because it provided a valid credential during the
     /// handshake, or because it has completed pairing on this channel.
-    pub fn is_paired(&self) -> bool {
+    pub(crate) fn is_paired(&self) -> bool {
         self.paired
     }
 
@@ -210,7 +208,7 @@ impl ThpTransport {
 
     /// True if the pairing and credential phases are over and application messages can be
     /// exchanged.
-    pub fn is_encrypted_transport(&self) -> bool {
+    pub(crate) fn is_encrypted_transport(&self) -> bool {
         self.channel.channel().is_encrypted_transport()
     }
 
@@ -220,7 +218,7 @@ impl ThpTransport {
     }
 
     /// Static public key of the host used in the handshake.
-    pub fn host_static_pubkey(&self) -> [u8; 32] {
+    pub(crate) fn host_static_pubkey(&self) -> [u8; 32] {
         credential::public_key::<RustCrypto>(&self.host_static_privkey)
     }
 
@@ -236,7 +234,7 @@ impl ThpTransport {
         &self.app_name
     }
 
-    /// Session used for messages written using [`Transport::write_message`]. Session 0 is a
+    /// Session used for messages written using [`ThpProtocol::write`]. Session 0 is a
     /// seedless session that can be used for operations that don't require the wallet seed.
     pub(crate) fn session_id(&self) -> u8 {
         self.session_id
@@ -261,7 +259,7 @@ impl ThpTransport {
     }
 
     /// Send a message and wait for the device to acknowledge it.
-    pub fn write_raw(
+    pub(crate) fn write_raw(
         &mut self,
         session_id: u8,
         message_type: u16,
@@ -274,7 +272,7 @@ impl ThpTransport {
     }
 
     /// Wait for a message from the device. Returns session id, message type and the payload.
-    pub fn read_raw(&mut self) -> Result<(u8, u16, Vec<u8>), Error> {
+    pub(crate) fn read_raw(&mut self) -> Result<(u8, u16, Vec<u8>), Error> {
         self.check_closed()?;
         let result = self.channel.read();
         let (session_id, message_type, payload) = self.close_on_error(result, false)?;
@@ -321,13 +319,15 @@ impl ThpTransport {
     }
 }
 
-impl Transport for ThpTransport {
-    fn write_message(&mut self, message: ProtoMessage) -> Result<(), Error> {
+impl ThpProtocol {
+    /// Send a message within the current session.
+    pub(crate) fn write(&mut self, message: ProtoMessage) -> Result<(), Error> {
         let message_type = message.message_type() as u16;
         self.write_raw(self.session_id, message_type, message.payload())
     }
 
-    fn read_message(&mut self) -> Result<ProtoMessage, Error> {
+    /// Wait for a message within the current session.
+    pub(crate) fn read(&mut self) -> Result<ProtoMessage, Error> {
         // The device responds within the session of the request. A message for another session,
         // e.g. a late response to an earlier request, is not ours. It is dropped rather than
         // kept for later, where it would be mistaken for the response to another request.
@@ -344,13 +344,5 @@ impl Transport for ThpTransport {
         let message_type = MessageType::from_i32(message_type.into())
             .ok_or(Error::InvalidMessageType(message_type.into()))?;
         Ok(ProtoMessage(message_type, payload))
-    }
-
-    fn as_thp(&self) -> Option<&ThpTransport> {
-        Some(self)
-    }
-
-    fn as_thp_mut(&mut self) -> Option<&mut ThpTransport> {
-        Some(self)
     }
 }
