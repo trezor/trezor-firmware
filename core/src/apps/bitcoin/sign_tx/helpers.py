@@ -174,8 +174,11 @@ def sanitize_sign_tx(tx: SignTx, coin: CoinInfo) -> SignTx:
         if tx.branch_id is not None:
             raise DataError("Branch ID not enabled on this coin.")
 
-    if tx.policies and not utils.USE_MINISCRIPT:
-        raise DataError("Miniscript is disabled.")
+    if tx.policies:
+        if not utils.USE_MINISCRIPT:
+            raise DataError("Miniscript is disabled.")
+        if tx.serialize:
+            raise DataError("No serialization with Miniscript.")
 
     return tx
 
