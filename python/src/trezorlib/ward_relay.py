@@ -284,8 +284,8 @@ def open_store(
 
 
 def sync(session: "Session", client: WarddClient, rejoin: bool = False) -> dict:
-    """Bring the device to the WM's head (reconcile, the chain walk, or -- with `rejoin` -- a
-    rejoin after a fork, which discards this device's changes above it and is confirmed on the
+    """Bring the device to the WM's head (the chain walk, or -- with `rejoin` -- a rejoin after a
+    fork, which discards this device's changes above it and is confirmed on the
     device). Run `open_store` first, on the same session."""
     return client.call("sync", {"rejoin": rejoin}, session_device(session))
 

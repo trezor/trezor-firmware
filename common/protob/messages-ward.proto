@@ -64,11 +64,11 @@ import "options.proto";
  */
 
 /*
- * SPLIT ACROSS FILES, because WARD's transport is chosen at BUILD TIME: a firmware serves WARD
- * either over the ordinary connection or over a channel of its own, never both. This file holds
- * what both forms use -- the leaf types, the requests the WARD app sends, and the device's own
- * offline queue. `messages-ward-connect.proto` holds the messages that exist only when WARD is
- * served over the ordinary connection.
+ * SPLIT ACROSS FILES. This file holds the leaf types, the requests the WARD app sends, and the
+ * device's own offline queue. `messages-ward-connect.proto` holds the conversation in which the
+ * device drives the host: its pulls, the leaf-bearing acks, the sync round and the recovery
+ * requests. Both are served over the ordinary connection. (A dedicated service channel once
+ * replaced the second file's messages; it was removed.)
  */
 
 /**
@@ -513,7 +513,7 @@ message WardFlushQueue {
     // OPT-IN BATCHING: fold up to this many queued changes into ONE transition, (F, R_F) ->
     // (F + n, R_T), with one auth_commit and one wm_sig -- one WM round trip instead of n. Absent
     // or 1 is today's one change per request. Capped at the device's MAX_BATCH (8), and ignored
-    // when a change is NAMED, and on a service build, which publishes one change per WardPublish.
+    // when a change is NAMED.
     //
     // THE HOST'S OBLIGATION, and the reason this is opt-in. A batch is one unit of consistency:
     // a replica holding only some of its leaves cannot rebuild R_T and cannot serve at that head,

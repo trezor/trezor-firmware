@@ -26,13 +26,13 @@ reconstructs verified tries, stores records before publication, and supplies pro
 | Wallet / Network State | `wardd` Orchestration Route |
 | --- | --- |
 | `att.succ == stored_head` (`M == N`, incl. `0 == 0`) | Zero-link refresh (`F7.4`, no `K_auth` tag needed) |
-| `att.pred == stored_head` or matches `pending_revert_tag` | Single-link reconciliation (`F7.4`) |
+| `att.pred == stored_head` or matches `pending_revert_tag` | Single-link adoption (`F7.4`) |
 | `N_wm > M` and local Evolu builds `N_wm -> M` | Paged backwards chain walk (`F4.2`, newest first) |
-| `N_wm > M` and Evolu lacks links in `M..N_wm` | Deliver live `att` (`ROUND_ATTESTED`), report explicit `missing_records(from, to)`—never send bogus single-step reconcile; offer `F8.4` Attested Revert on user request |
+| `N_wm > M` and Evolu lacks links in `M..N_wm` | Deliver live `att` (`ROUND_ATTESTED`), report explicit `missing_records(from, to)`—never send a bogus single-step adoption; offer `F8.4` Attested Revert on user request |
 | WM unreachable | Report `wm_unreachable` (device keeps `M`); run cached catch-up **only** on explicit caller/UI action |
 | Lost WM predecessor race (`conflict`) | Sync to winning WM head (reclaiming superseded device claims), then re-flush device queue (`F8.2`) |
 | `WM_FORKED` (`N_wm >= M`, diverged roots) | Locate device branch by exact `(stored_counter, stored_root)` and serve two-branch LCA rejoin (`F8.5`) |
-| `WM_BEHIND` (`N_wm < M` or `unregistered`) | Stream two-pass roll-forward (`F8.5`, enrolling `0 -> 0` first when `unregistered`) |
+| `WM_BEHIND` (`N_wm < M` or `unregistered`; the device answers `wm_behind`) | Stream two-pass roll-forward (`F8.5`, enrolling `0 -> 0` first when `unregistered`) |
 
 ## H5.1–H5.3 Authoritative WM sync, pre-publish persistence, and interruption handling
 

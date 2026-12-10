@@ -24,5 +24,6 @@ A separate WARD credential grants access to the replicated wallet store.
 
 ## Dedicated service channel
 
-In this configuration, the application requests an action and the Trezor contacts wardd
-directly on a separate interface without host wallet mediation. 
+Removed. In this configuration the application requested an action and the Trezor contacted wardd
+directly on a separate interface ([F11](implementation/f11-service-channel.md)). It was built and
+dropped: the wallet channel's application role covers its use.

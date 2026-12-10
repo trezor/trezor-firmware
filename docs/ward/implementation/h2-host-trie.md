@@ -37,8 +37,7 @@ sealed content and a leaf-to-root proof; for an absent path, the leaf on the tar
 value digest and proof, never its ciphertext (none for an empty tree). Never serve the sealed
 identity on a read.
 
-Serve at the manager's head (manager-free: the highest buildable head). On the service channel the
-device names its head, and a host at another head asks it to sync. A host that cannot build the
+Serve at the manager's head (manager-free: the highest buildable head). A host that cannot build the
 required head answers "behind" instead of serving older proofs. All pulls of one device call, such
 as a pointer [lookup](../ward_leaf_encryption.md#lookup-filtered-listing-and-post-revert-provenance), use one pinned head. Within a batch
 ([F8.2](f8-rollback-batching.md#f82-prepare-and-validate-batch-transitions)), serve from a scratch

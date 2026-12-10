@@ -100,7 +100,7 @@ The commands run exactly that test, from the shell the section names in [WARD te
 Setup](ward_testing.md#setup). The complete list of tests is the [test
 catalogue](ward_testing.md#test-catalogue).
 
-### `core/tests/test_apps.ward.py` (83)
+### `core/tests/test_apps.ward.py` (84)
 
 - **`TestWardTrie.test_membership_against_a_wrong_root_fails`**
   `ward_unit_test test_apps.ward.py`
@@ -145,12 +145,7 @@ catalogue](ward_testing.md#test-catalogue).
 - **`TestWardStore.test_wallets_cannot_see_each_others_records`** — A passphrase switch must not surface another wallet's entry at the same path.
   `ward_unit_test test_apps.ward.store.py`
 
-### `core/tests/test_trezor.wire.codec.ward_context.py` (14)
-
-- **`TestWardCodecExchange.test_a_stale_answer_is_dropped_and_its_lease_given_back`** — An answer to a question that already gave up must not become the NEXT question's.
-  `ward_unit_test test_trezor.wire.codec.ward_context.py`
-
-### `tests/device_tests/misc/test_ward.py` (190) — connect build (T3T1)
+### `tests/device_tests/misc/test_ward.py` (202) — connect build (T3T1)
 
 - **`test_ward_rejects_a_tampered_leaf`** — A leaf the host edited is refused.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_rejects_a_tampered_leaf"`
@@ -170,17 +165,17 @@ catalogue](ward_testing.md#test-catalogue).
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_a_link_into_a_head_the_wm_did_not_attest"`
 - **`test_ward_refuses_an_attested_counter_below_the_floor`** — Anti-rollback.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_an_attested_counter_below_the_floor"`
-- **`test_ward_reconcile_refuses_a_multi_step_jump`** — RECONCILE ADOPTS AT MOST ONE STEP, and names the route that adopts more.
-  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_reconcile_refuses_a_multi_step_jump"`
-- **`test_ward_reconcile_refuses_a_step_from_elsewhere`** — ONE STEP IS NOT ENOUGH; it has to be one step FROM HERE.
-  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_reconcile_refuses_a_step_from_elsewhere"`
+- **`test_ward_a_gap_is_walked_not_taken_on_the_wms_word`** — ONE LINK DOES NOT CARRY A DEVICE ACROSS A GAP: the walk must reach this device's head.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_gap_is_walked_not_taken_on_the_wms_word"`
+- **`test_ward_refuses_a_step_from_elsewhere`** — ONE STEP IS NOT ENOUGH; it has to be one step FROM HERE.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_a_step_from_elsewhere"`
 - **`test_ward_a_write_authorises_its_advance_to_the_wm`** — CONNECT-MODE WRITES CARRY `wm_sig`, which is what lets a WM refuse an unauthorised advance.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_write_authorises_its_advance_to_the_wm"`
 - **`test_ward_the_wm_refuses_an_unauthorised_advance`** — The other half of the same property, asserted where it bites: at the WM.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_the_wm_refuses_an_unauthorised_advance"`
 - **`test_ward_refuses_a_different_state_at_the_same_counter`** — One counter names one state.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_a_different_state_at_the_same_counter"`
-- **`test_ward_an_attestation_cannot_be_adopted_twice`** — The round closes on adoption, so a replayed reconcile has nothing to act on.
+- **`test_ward_an_attestation_cannot_be_adopted_twice`** — The round closes on adoption, so a replayed adoption has nothing to act on.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_an_attestation_cannot_be_adopted_twice"`
 - **`test_ward_catch_up_refuses_a_head_older_than_the_stored_one`** — Serving a device an older head without the WM is detected before any link is asked.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_catch_up_refuses_a_head_older_than_the_stored_one"`
@@ -222,6 +217,8 @@ catalogue](ward_testing.md#test-catalogue).
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_attack_another_devices_sync_ends_this_devices_session"`
 - **`test_ward_attack_a_forged_retry_is_refused`** — A host cannot skip the confirmation by inventing a retry:
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_attack_a_forged_retry_is_refused"`
+- **`test_ward_attack_a_landed_write_replayed_after_a_delete_asks_again`** — A RETRY TOKEN IS NOT A STANDING AUTHORISATION.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_attack_a_landed_write_replayed_after_a_delete_asks_again"`
 - **`test_ward_a_write_is_bound_to_the_latest_sync`** — The device binds to the nonce of the LATEST attestation it verified, not an earlier one: after two syncs, the write's `wm_sig` verifies under the second nonce only.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_write_is_bound_to_the_latest_sync"`
 - **`test_ward_attack_a_revert_from_an_ended_session_is_refused`** — A DEMOTION THE USER APPROVED, HELD BACK PAST A NEW SYNC: refused like any other write.
@@ -247,17 +244,7 @@ catalogue](ward_testing.md#test-catalogue).
 - **`test_ward_a_demotion_from_a_regressed_wm_records_the_wm_predecessor`** — The recorded link must name the head the REVERT was minted over, not the store's.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_demotion_from_a_regressed_wm_records_the_wm_predecessor"`
 
-### `tests/device_tests/ward/test_ward_service_publish.py` (6) — service build
-
-- **`test_an_attestation_for_another_head_is_refused`** — The check that makes this route stronger than reconcile.
-  `ward_device_test "tests/device_tests/ward/test_ward_service_publish.py::test_an_attestation_for_another_head_is_refused"`
-
-### `tests/device_tests/ward/test_ward_service_sync.py` (9) — service build
-
-- **`test_another_wallet_is_not_served_from_this_replica`** — A hidden wallet against a daemon that holds a different wallet's replica: refused.
-  `ward_device_test "tests/device_tests/ward/test_ward_service_sync.py::test_another_wallet_is_not_served_from_this_replica"`
-
-### `tests/test_ward_wm.py` (29) — the mock WARD Manager
+### `tests/test_ward_wm.py` (31) — the mock WARD Manager
 
 - **`test_an_authorisation_moves_the_head_at_most_once`** — THE PREDECESSOR CHECK, stated as the attack it closes.
   `pytest "tests/test_ward_wm.py::test_an_authorisation_moves_the_head_at_most_once"`
@@ -288,7 +275,7 @@ catalogue](ward_testing.md#test-catalogue).
 - **`accepts a batch of up to MAX_BATCH and a revert, and refuses a forged step`**
   `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/wm.test.ts -t 'accepts a batch of up to MAX_BATCH and a revert, and refuses a forged step'`
 
-### `packages/wardd/src/__tests__/host.test.ts` (38)
+### `packages/wardd/src/__tests__/host.test.ts` (36)
 
 - **`refuses a result minted on a head that has since moved, and stores nothing of it`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/host.test.ts -t 'refuses a result minted on a head that has since moved, and stores nothing of it'`
@@ -307,12 +294,6 @@ catalogue](ward_testing.md#test-catalogue).
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/host.test.ts -t 'is not signed again by a device whose own head is off the replayed chain'`
 - **`the device refuses a forged or misplaced WM record, and signs nothing`** — roll-forward through the device.
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/host.test.ts -t 'the device refuses a forged or misplaced WM record, and signs nothing'`
-
-### `packages/wardd/src/__tests__/service.test.ts` (10)
-
-- **`ADVERSARIAL: refuses a publish whose session a later sync ended`**
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/service.test.ts -t 'ADVERSARIAL: refuses a publish whose session a later sync ended'`
-
 
 ### `packages/wardd/src/__tests__/replica.test.ts` (8)
 

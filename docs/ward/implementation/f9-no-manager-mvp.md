@@ -1,8 +1,9 @@
 # F9 No-Manager deployment (MVP)
 
 **Depends on:** [F3](f3-authenticated-entries.md), [F5](f5-confidential-entries.md),
-[F2](f2-merkle-trie.md), [F4](f4-chain-history.md); host side [H1](h1-wardd-host-adapter.md),
-[H3](h3-history-reconstruction.md).
+[F2](f2-merkle-trie.md), [F4](f4-chain-history.md), [F6](f6-offline-queue.md); host side
+[H1](h1-wardd-host-adapter.md), [H3](h3-history-reconstruction.md). The manager tasks
+([F7](f7-freshness.md), [F8](f8-rollback-batching.md)) build on it.
 
 WARD can ship before the [WARD Manager](h4-ward-manager-service.md) exists. Without it nothing
 orders changes across devices or attests a head: the device authenticates every change against its
@@ -18,14 +19,13 @@ chain from its own head; the host may omit a later change or a competing branch.
 ## F9.1 Build option and gating
 
 `--ward-without-wm` selects the deployment at build time; a device never switches at run time.
-It needs WARD, so it is refused for bitcoin-only firmware, and it cannot be combined with the
-[service channel](f11-service-channel.md), which drives syncs through a manager. `has_wm()` is the
-one switch the firmware reads.
+It needs WARD, so it is refused for bitcoin-only firmware. `has_wm()` is the one switch the
+firmware reads.
 
 Without a manager `WardSync` opens no round: its ack is only the lookup a host opens the wallet's
 store with -- the `ward_id` and the stored counter, with no nonce, session proof or enrolment. So
-`wardd` names the wallet the same way in both builds, and every manager route (ingest, reconcile,
-the chain walk, rejoin, rollback) still refuses, as none has a round to stand on.
+`wardd` names the wallet the same way in both builds, and every manager route (the chain walk,
+rejoin, rollback, roll-forward) still refuses, as none has a round to stand on.
 
 ## F9.2 Sign each step for the host
 
@@ -53,7 +53,7 @@ stores a write result, wardd checks the step continues the replica's head and th
 signature verifies over exactly that step. When it rebuilds the replica it keeps only rows whose
 signature verifies, so a row nobody's device signed cannot become the head. The head is the highest
 chain those rows build. Operations that need a manager are refused with that reason: a revert to
-an attested state, roll-forward after a manager restore, and the service channel.
+an attested state and roll-forward after a manager restore.
 
 ## F9.5 What the MVP does not guarantee
 

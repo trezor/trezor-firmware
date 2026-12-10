@@ -282,7 +282,7 @@ def _go_online(
     `wm_sig` can reach the WM that checks the predecessor against it rather than have it swallowed
     here.
 
-    A SESSION STARTS OFFLINE and stays there until a reconcile succeeds -- the device has no
+    A SESSION STARTS OFFLINE and stays there until an adoption succeeds -- the device has no
     reason to believe anything it holds is current before then. Offline, `WardGetEntry` and
     `WardSetEntry` REFUSE (the local store has its own requests now), so any test that means to
     exercise the host path has to sync first. A real host does this on connect; the tests simply
@@ -1480,7 +1480,7 @@ def _link_into(store: WardTrie, to_counter: int):
     steps whose own links it never received.
 
     NONE AT COUNTER 0. The tree is empty there and no transition made it, so there is nothing to
-    authorise -- which `reconcile` requires rather than merely tolerates, since a link claiming
+    authorise -- which the adoption requires rather than merely tolerates, since a link claiming
     to produce counter 0 would be describing a transition that cannot exist.
     """
     if to_counter == 0:
@@ -1697,7 +1697,7 @@ def test_ward_refuses_an_attested_counter_below_the_floor(session: Session):
     _seed(session, store, b"addr1", b"v")
     wm = _wm_for(store)
 
-    # RAISED ONE STEP AT A TIME, because reconcile adopts at most one. It used to accept the
+    # RAISED ONE STEP AT A TIME, one served link per round. The old single-step adoption accepted the
     # whole jump in a single round, which is exactly the finding that closed: a device cannot be
     # carried across counters it has no predecessor for. Each step keeps the same root, so only
     # the counter moves -- all this test needs is a floor well above where it will aim next.
@@ -1813,8 +1813,7 @@ def test_ward_a_write_authorises_its_advance_to_the_wm(session: Session):
 
     Without it the WM has nothing to check when a host publishes `(counter, root)`, so whoever
     knows `ward_id` can advance the counter and have every genuine device refused from then on --
-    the WM becomes a denial-of-service oracle. The service channel carried this from the start;
-    connect, the transport that is actually developed, did not.
+    the WM becomes a denial-of-service oracle.
 
     Pinned against the ORACLE, which implements the preimage independently: a device that signed
     different bytes would be caught here rather than at a WM that cannot tell us why.
@@ -2197,7 +2196,7 @@ def _serves(links):
 def test_ward_catches_up_across_transitions_it_never_saw(session: Session):
     """The device adopts a head two steps ahead, by verifying each step.
 
-    Reconcile would take this head on the WM's word alone. The chain additionally shows
+    One link would take this head on the WM's word alone. The chain additionally shows
     every intervening step was authorised by a device of this wallet and that none was
     skipped -- so the head is on this wallet's history, not a fork of it.
     """
@@ -2867,19 +2866,19 @@ def test_ward_gap_a_device_at_the_rollback_target_cannot_adopt_it(session: Sessi
 
 @pytest.mark.models("core")
 def test_ward_verify_chain_brings_a_fresh_session_online(session: Session):
-    """Adopting through the chain latches the session online, exactly as reconcile does.
+    """Adopting through the chain latches the session online, as every adoption does.
 
     Both routes end in the same place -- a head bound to a WM attestation -- and this one is
     the STRICTER, since it also proves authorised descent from the head the device already
-    held. It nevertheless used to leave the session OFFLINE: `reconcile` called `mark_online`
+    held. It nevertheless used to leave the session OFFLINE: the old `reconcile` called `mark_online`
     and `verify_chain` did not. Every read then fell back to the offline store and every write
     refused, with nothing on screen to say why.
 
     IT HID BECAUSE THE LATCH IS PER SESSION WHILE THE ROOT IS IN FLASH. Any test that seeds an
-    entry has already reconciled, so it is online long before the chain is exercised -- which is
+    entry has already adopted a head, so it is online long before the chain is exercised -- which is
     why `test_ward_catches_up_across_transitions_it_never_saw` reads successfully either way. A
     fresh session is what separates the two, and it is also the real case: multi-device catch-up
-    arrives on a connection that has not reconciled, so the stronger route was precisely the one
+    arrives on a connection that has not adopted yet, so the stronger route was precisely the one
     a device could not come online by.
     """
     store = WardTrie()
@@ -2889,7 +2888,7 @@ def test_ward_verify_chain_brings_a_fresh_session_online(session: Session):
     # `test_ward_root_survives_a_new_session`.
     fresh = session.test_ctx.get_session()
 
-    # Confirm the head the device already holds, by the chain route rather than reconcile.
+    # Confirm the head the device already holds: a walk of no links.
     # NO LINKS: the attested head IS the device's head, so there is nothing to fold. The empty
     # chain is the "what I hold is current" case, and the terminal counter and root checks still
     # have to agree -- so this exercises adoption without needing transitions to invent.
@@ -2938,7 +2937,7 @@ def test_ward_refuses_a_chain_with_a_gap(session: Session):
     root = head.root()
     # THE ATTESTATION IS CONTIGUOUS, deliberately -- a WM only ever advances its head one counter
     # at a time, so it would never sign the jump itself, and an attestation that did is refused at
-    # ingest rather than in the walk. Naming `target - 1` puts the gap where this test wants it:
+    # the attestation check rather than in the walk. Naming `target - 1` puts the gap where this test wants it:
     # in the LINK, so `verify_chain_step_back` is the thing that refuses it.
     sig = wm.sign(
         ack.ward_id, ack.nonce, target - 1, base_root, target, root, _T0 + target
@@ -3420,7 +3419,7 @@ def _behind_device(session: Session) -> tuple:
 
 # --- the three positions a device can be in against the WM's head ----------------------------
 #
-#   fast-forward  device head is an ANCESTOR of the WM's    reconcile / verify_chain, no screen
+#   fast-forward  device head is an ANCESTOR of the WM's    verify_chain, no screen
 #   fork          common ancestor, but not an ancestor       rejoin (above), hold to confirm
 #   WM behind     the WM's register went back (DR restore)   rollback -> publish -> adopt, hold
 #
@@ -3549,7 +3548,7 @@ def test_ward_catches_up_across_another_devices_batch(session: Session):
     head = world.other_device_writes_batch(3, world.tree_of(b"a"))
     world.sync()
 
-    # one link, starting at this device's own head -- so reconcile adopts it outright
+    # one link, starting at this device's own head -- so the walk adopts it outright
     world.adopt_one_step()
     assert ward.sync(session).counter == head[0]
 
@@ -3641,7 +3640,7 @@ def test_ward_attack_fork_and_switch(session: Session):
 
     This device's own write is a genuine transition the WM refused -- another device won the race
     -- so the host holds an authentic ORPHAN link. It tries to splice it into the catch-up walk,
-    and to reconcile onto it. The walk pins every link's `to` end to a state already established
+    and to adopt onto it alone. The walk pins every link's `to` end to a state already established
     from the WM's head, so the orphan is refused before its MAC is computed.
     """
     world = _World(session)
@@ -4111,7 +4110,7 @@ def test_ward_attack_a_revert_from_an_ended_session_is_refused(session: Session)
 #
 # A restored WM holds an old head and no session. The signatures a host stored are bound to
 # sessions that are gone, so the host feeds the device the accepted transitions instead, each with
-# the WM's record that it accepted that step. The device DETECTS the restored WM when it ingests
+# the WM's record that it accepted that step. The device DETECTS the restored WM when it verifies
 # the attestation, the user APPROVES, the device checks its own auth_commit AND the WM's record,
 # signs each step again for this round's session, and on the last page SHOWS when the WM last
 # confirmed the last restored change. See docs/ward/ward_roll_forward.md.
@@ -4140,7 +4139,7 @@ def _fed(wm: MockWM, link, acceptance=_DERIVE_LINK) -> m.WardChainLink:
 
 
 def _detect(session: Session, wm: MockWM) -> tuple:
-    """A sync round in which the device ingests the restored WM's attestation and reports it."""
+    """A sync round in which the device verifies the restored WM's attestation and reports it behind."""
     ack = _sync_challenge(session, wm)
     attestation = wm.open_session(ack.ward_id, ack.nonce, ack.session_proof)
     fc, fr, tc, tr, ts, sig = attestation
@@ -4169,7 +4168,7 @@ def _roll_forward(session: Session, wm: MockWM, fed: list):
 @pytest.mark.models("core")
 def test_ward_roll_forward_brings_a_restored_wm_back(session: Session):
     """The device signs each accepted step again for the current session; submitted as ordinary
-    advances they return the WM to the head the device holds, and the next sync just reconciles."""
+    advances they return the WM to the head the device holds, and the next sync just adopts it."""
     store, wm, links = _restored_three(session)
     _nonce, res, rec = _roll_forward(session, wm, [_fed(wm, lnk) for lnk in links])
     assert len(res.wm_sigs) == len(links)
@@ -5634,7 +5633,7 @@ def test_ward_a_change_stays_queued_until_the_wm_confirms_it(session: Session):
 
     A host that never publishes leaves the change queued and re-sendable -- fail-closed and
     recoverable, rather than a silent loss. This is the same boundary an online write commits
-    at, and the reason `reconcile` is where the flag comes off.
+    at, and the reason adoption is where the flag comes off.
     """
     store = WardTrie()
 
@@ -5668,7 +5667,7 @@ def test_ward_an_offered_change_settles_in_a_later_session(session: Session):
     ever offers it again. Stored, never sent, and invisible as a problem.
 
     So the flush and the adoption are deliberately put in DIFFERENT sessions here. Every other
-    flush test reconciles in the same one, which is why none of them noticed.
+    flush test adopts in the same one, which is why none of them noticed.
     """
     store = WardTrie()
 
@@ -5701,7 +5700,7 @@ def test_ward_one_wallet_does_not_settle_anothers_queued_change(
 
     THIS GUARDS AN INVARIANT THE CLAIM JOURNAL PUTS AT RISK RATHER THAN A BUG IT FIXED. While
     claims lived in the session cache, isolation came for free: each passphrase opens its own
-    session, so one wallet's reconcile simply could not see another's claims. The journal is
+    session, so one wallet's adoption simply could not see another's claims. The journal is
     flash and therefore GLOBAL, so the same isolation now has to be stated -- every claim
     carries the full 16-byte wallet_id and `reconcile_pending` filters on it.
 
@@ -6644,7 +6643,7 @@ def test_ward_demotion_consent_does_not_survive_an_unrelated_adoption(session: S
 
     # THE HOST NEVER PUBLISHES IT. Instead it carries the device forward with ordinary writes,
     # which is entirely unprivileged. Two of them, so the approved destination ends up strictly
-    # below the floor and it is the floor -- not the one-step reconcile rule -- being tested.
+    # below the floor and it is the floor -- not the walk -- being tested.
     # Signing the demotion ended the session's freshness, so the host syncs first.
     _attest(session, wm, store)
     for name, value in ((b"b", b"two"), (b"c", b"three")):
