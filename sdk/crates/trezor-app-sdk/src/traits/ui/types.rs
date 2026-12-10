@@ -18,10 +18,10 @@
 //! version, such as `TrezorUiEnumV2` with its own `ui_call_v2`.
 
 use num_enum::TryFromPrimitive;
-use stabby::slice::SliceMut;
+use stabby::slice::{Slice, SliceMut};
+use stabby::str::Str;
 use ufmt::derive::uDebug;
 
-use crate::structs::{OptStrSlice, Slice, StrSlice};
 use crate::traits::util::FastResult;
 
 /// Where a [`WireField::TextSource`] field's text comes from: the app's own
@@ -58,13 +58,44 @@ impl<'a> SourceRef<'a> {
     }
 }
 
-// A source has nothing to print.
-impl ufmt::uDebug for SourceRef<'_> {
-    fn fmt<W>(&self, f: &mut ufmt::Formatter<'_, W>) -> Result<(), W::Error>
-    where
-        W: ufmt::uWrite + ?Sized,
-    {
-        f.write_str("<source>")
+/// An optional borrowed string.
+///
+/// Not a stabby `Option<Str>`: stabby cannot niche that, and its `Option`
+/// is not `Copy`. A flag next to the bytes is both.
+#[stabby::stabby]
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub struct OptStr<'a> {
+    inner: Str<'a>,
+    some: bool,
+}
+
+impl<'a> OptStr<'a> {
+    /// No string.
+    pub const NONE: Self = Self {
+        inner: Str::new(""),
+        some: false,
+    };
+
+    /// Borrows `s`, if any.
+    pub const fn new(s: Option<&'a str>) -> Self {
+        match s {
+            Some(s) => Self {
+                inner: Str::new(s),
+                some: true,
+            },
+            None => Self::NONE,
+        }
+    }
+
+    /// The borrowed string, if any.
+    pub fn as_str(&self) -> Option<&'a str> {
+        self.some.then(|| self.inner.as_str())
+    }
+}
+
+impl<'a> From<Option<&'a str>> for OptStr<'a> {
+    fn from(s: Option<&'a str>) -> Self {
+        Self::new(s)
     }
 }
 
@@ -76,39 +107,39 @@ impl ufmt::uDebug for SourceRef<'_> {
 /// itself from `source` in chunks while the person pages.
 #[stabby::stabby]
 #[repr(C, u8)]
-#[derive(uDebug, Copy, Clone)]
+#[derive(Copy, Clone)]
 pub enum WireField<'a> {
     /// Words or a number, shown as written.
     #[non_exhaustive]
     Text {
         /// The name above the value.
-        label: StrSlice<'a>,
+        label: Str<'a>,
         /// The value.
-        value: StrSlice<'a>,
+        value: Str<'a>,
     } = 0,
     /// A sum formatted by the app, with its ticker kept apart.
     #[non_exhaustive]
     Amount {
         /// The name above the value.
-        label: StrSlice<'a>,
+        label: Str<'a>,
         /// The number, as the person should read it.
-        value: StrSlice<'a>,
+        value: Str<'a>,
         /// The unit, such as `"TRX"`.
-        ticker: StrSlice<'a>,
+        ticker: Str<'a>,
     } = 1,
     /// Something compared character by character: grouped and fixed-width.
     #[non_exhaustive]
     Address {
         /// The name above the value.
-        label: StrSlice<'a>,
+        label: Str<'a>,
         /// The value.
-        value: StrSlice<'a>,
+        value: Str<'a>,
     } = 2,
     /// Text the app hands out while core pages it. At most one per review.
     #[non_exhaustive]
     TextSource {
         /// The name above the value.
-        label: StrSlice<'a>,
+        label: Str<'a>,
         /// The text's length in UTF-8 bytes.
         len: u32,
         /// Where the text comes from.
@@ -118,13 +149,13 @@ pub enum WireField<'a> {
     #[non_exhaustive]
     Note {
         /// The sentence.
-        text: StrSlice<'a>,
+        text: Str<'a>,
     } = 4,
     /// A sentence to weigh before confirming; a caution row.
     #[non_exhaustive]
     Warning {
         /// The sentence.
-        text: StrSlice<'a>,
+        text: Str<'a>,
     } = 5,
     /// Never sent. Reserves room, so that a later kind fits without changing
     /// the size of a field.
@@ -154,10 +185,10 @@ impl WireField<'_> {
 /// More the person can open from a review's menu: the entry's label, and the
 /// facts shown when it is picked.
 #[stabby::stabby]
-#[derive(uDebug, Copy, Clone)]
+#[derive(Copy, Clone)]
 pub struct WireExtra<'a> {
     /// The menu entry's label.
-    pub(crate) label: StrSlice<'a>,
+    pub(crate) label: Str<'a>,
     /// The facts shown when the entry is picked.
     pub(crate) fields: Slice<'a, WireField<'a>>,
 }
@@ -166,7 +197,7 @@ pub struct WireExtra<'a> {
 // `crate::ui::Extra::new`; core reads them back through these.
 impl<'a> WireExtra<'a> {
     /// The menu entry's label.
-    pub fn label(&self) -> StrSlice<'a> {
+    pub fn label(&self) -> Str<'a> {
         self.label
     }
 
@@ -220,12 +251,12 @@ impl Answer {
 /// Facts for the person to read, then answer as `answer` says; sent as
 /// [`TrezorUiEnumV1::Review`].
 #[stabby::stabby]
-#[derive(uDebug, Copy, Clone)]
+#[derive(Copy, Clone)]
 pub struct ReviewRequest<'a> {
     /// The step's name, relative to the app.
-    pub step: StrSlice<'a>,
+    pub step: Str<'a>,
     /// The screen title.
-    pub title: StrSlice<'a>,
+    pub title: Str<'a>,
     /// The facts to read.
     pub fields: Slice<'a, WireField<'a>>,
     /// The extras the menu offers.
@@ -237,26 +268,26 @@ pub struct ReviewRequest<'a> {
 /// An address or public key of the person's own, sent as
 /// [`TrezorUiEnumV1::VerifyAddress`] or [`TrezorUiEnumV1::VerifyPubkey`].
 #[stabby::stabby]
-#[derive(uDebug, Copy, Clone)]
+#[derive(Copy, Clone)]
 pub struct VerifyRequest<'a> {
     /// The step's name, relative to the app.
-    pub step: StrSlice<'a>,
+    pub step: Str<'a>,
     /// The address or public key.
-    pub value: StrSlice<'a>,
+    pub value: Str<'a>,
     /// The account it belongs to.
-    pub account: OptStrSlice<'a>,
+    pub account: OptStr<'a>,
     /// Its derivation path.
-    pub path: OptStrSlice<'a>,
+    pub path: OptStr<'a>,
 }
 
 /// The end of a flow, sent as [`TrezorUiEnumV1::Done`].
 #[stabby::stabby]
-#[derive(uDebug, Copy, Clone)]
+#[derive(Copy, Clone)]
 pub struct DoneRequest<'a> {
     /// The step's name, relative to the app.
-    pub step: StrSlice<'a>,
+    pub step: Str<'a>,
     /// What was done.
-    pub text: StrSlice<'a>,
+    pub text: Str<'a>,
 }
 
 /// One UI request: one variant per decision an app asks.
@@ -265,7 +296,7 @@ pub struct DoneRequest<'a> {
 /// renumbered or reused.
 #[stabby::stabby]
 #[repr(C, u8)]
-#[derive(uDebug, Copy, Clone)]
+#[derive(Copy, Clone)]
 pub enum TrezorUiEnumV1<'a> {
     /// Facts to read and answer.
     Review(ReviewRequest<'a>) = 0,
@@ -309,10 +340,10 @@ pub enum TrezorUiResultV1 {
 /// one does no harm. Only what the app chose travels; how the bar looks is
 /// core's.
 #[stabby::stabby]
-#[derive(uDebug, Copy, Clone, PartialEq, Eq)]
+#[derive(Copy, Clone, PartialEq, Eq)]
 pub struct ProgressV1<'a> {
     /// What the work is, such as `"Signing"`.
-    pub label: StrSlice<'a>,
+    pub label: Str<'a>,
     /// How much of the work is done, in the app's own units.
     pub done: u32,
     /// How much work there is, in the same units. `0` means not known: the

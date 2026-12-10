@@ -8,7 +8,8 @@
 //! they can open from its menu. Nothing is shown until the review is answered,
 //! so a `Review` that is never answered is a mistake.
 
-use crate::structs::Slice;
+use stabby::slice::Slice;
+
 use crate::traits::ui::{Answer, ReviewRequest, TrezorUiEnumV1, WireExtra};
 use crate::ui::Field;
 use crate::ui::call::{Decision, call, confirmed};
@@ -33,8 +34,8 @@ use crate::{Error, Result};
 ///
 /// It is the request's own [`WireExtra`], whose fields stay private to the SDK.
 ///
-/// ```compile_fail
-/// use trezor_app_sdk::structs::Slice;
+/// ```compile_fail,E0451
+/// use stabby::slice::Slice;
 /// use trezor_app_sdk::traits::ui::WireExtra;
 ///
 /// let extra = WireExtra { label: "built by hand".into(), fields: Slice::new(&[]) };
