@@ -1,11 +1,11 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from trezor.messages import Success, WardPinCachedEntry
+    from trezor.messages import Success, WardGetEntry
 
 
-async def pin_cached_entry(msg: WardPinCachedEntry) -> Success:
-    """WardPinCachedEntry handler: keep an entry on the device for offline use.
+async def pin_cached_entry(msg: WardGetEntry) -> Success:
+    """WardGetEntry with `pin`: keep an entry on the device for offline use.
 
     VERIFY, THEN ASK, THEN WRITE. Online only: the value comes through the same proved pull a read
     uses, against the root this session adopted, so nothing unproved reaches flash. Replacing a

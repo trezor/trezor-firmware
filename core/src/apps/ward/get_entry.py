@@ -5,7 +5,8 @@ if TYPE_CHECKING:
 
 
 async def get_entry(msg: WardGetEntry) -> Success:
-    """WardGetEntry handler: pull the entry, verify it, show it; returns only Success.
+    """WardGetEntry handler: pull the entry, verify it, show it; returns only Success. With `pin`,
+    keep it on the device instead (`pin_cached_entry`).
 
     FRESH when this session adopted a WM-attested head: the screen then carries no warning. With no
     WM to attest (a failed or skipped sync) the entry is still proved, against the head this
@@ -15,6 +16,11 @@ async def get_entry(msg: WardGetEntry) -> Success:
     `WardQueueGetEntry`. The value is on screen before the user acts, which is safe only because
     `app_role` limits who may trigger a read.
     """
+    if msg.pin:
+        from .pin_cached_entry import pin_cached_entry
+
+        return await pin_cached_entry(msg)
+
     from trezor.messages import Success
     from trezor.ui.layouts import confirm_properties
     from trezor.wire import DataError

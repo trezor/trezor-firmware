@@ -342,7 +342,6 @@ trezor_message_impl! {
     WardRollbackAck => MessageType_WardRollbackAck,
     WardExportKeys => MessageType_WardExportKeys,
     WardExportKeysAck => MessageType_WardExportKeysAck,
-    WardPinCachedEntry => MessageType_WardPinCachedEntry,
     WardFlushQueue => MessageType_WardFlushQueue,
     WardQueueSetEntry => MessageType_WardQueueSetEntry,
     WardQueueDeleteEntry => MessageType_WardQueueDeleteEntry,

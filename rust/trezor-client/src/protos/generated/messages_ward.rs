@@ -32,6 +32,8 @@ pub struct WardGetEntry {
     pub app_id: ::std::option::Option<::std::string::String>,
     // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardGetEntry.identifier)
     pub identifier: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardGetEntry.pin)
+    pub pin: ::std::option::Option<bool>,
     // special fields
     // @@protoc_insertion_point(special_field:hw.trezor.messages.ward.WardGetEntry.special_fields)
     pub special_fields: ::protobuf::SpecialFields,
@@ -120,8 +122,27 @@ impl WardGetEntry {
         self.identifier.take().unwrap_or_else(|| ::std::vec::Vec::new())
     }
 
+    // optional bool pin = 3;
+
+    pub fn pin(&self) -> bool {
+        self.pin.unwrap_or(false)
+    }
+
+    pub fn clear_pin(&mut self) {
+        self.pin = ::std::option::Option::None;
+    }
+
+    pub fn has_pin(&self) -> bool {
+        self.pin.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_pin(&mut self, v: bool) {
+        self.pin = ::std::option::Option::Some(v);
+    }
+
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(2);
+        let mut fields = ::std::vec::Vec::with_capacity(3);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "app_id",
@@ -132,6 +153,11 @@ impl WardGetEntry {
             "identifier",
             |m: &WardGetEntry| { &m.identifier },
             |m: &mut WardGetEntry| { &mut m.identifier },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "pin",
+            |m: &WardGetEntry| { &m.pin },
+            |m: &mut WardGetEntry| { &mut m.pin },
         ));
         ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<WardGetEntry>(
             "WardGetEntry",
@@ -157,6 +183,9 @@ impl ::protobuf::Message for WardGetEntry {
                 18 => {
                     self.identifier = ::std::option::Option::Some(is.read_bytes()?);
                 },
+                24 => {
+                    self.pin = ::std::option::Option::Some(is.read_bool()?);
+                },
                 tag => {
                     ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
                 },
@@ -175,6 +204,9 @@ impl ::protobuf::Message for WardGetEntry {
         if let Some(v) = self.identifier.as_ref() {
             my_size += ::protobuf::rt::bytes_size(2, &v);
         }
+        if let Some(v) = self.pin {
+            my_size += 1 + 1;
+        }
         my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
         self.special_fields.cached_size().set(my_size as u32);
         my_size
@@ -186,6 +218,9 @@ impl ::protobuf::Message for WardGetEntry {
         }
         if let Some(v) = self.identifier.as_ref() {
             os.write_bytes(2, v)?;
+        }
+        if let Some(v) = self.pin {
+            os.write_bool(3, v)?;
         }
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
@@ -206,6 +241,7 @@ impl ::protobuf::Message for WardGetEntry {
     fn clear(&mut self) {
         self.app_id = ::std::option::Option::None;
         self.identifier = ::std::option::Option::None;
+        self.pin = ::std::option::Option::None;
         self.special_fields.clear();
     }
 
@@ -213,6 +249,7 @@ impl ::protobuf::Message for WardGetEntry {
         static instance: WardGetEntry = WardGetEntry {
             app_id: ::std::option::Option::None,
             identifier: ::std::option::Option::None,
+            pin: ::std::option::Option::None,
             special_fields: ::protobuf::SpecialFields::new(),
         };
         &instance
@@ -3531,218 +3568,6 @@ impl ::protobuf::reflect::ProtobufValue for WardChainAcceptance {
     type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
 }
 
-// @@protoc_insertion_point(message:hw.trezor.messages.ward.WardPinCachedEntry)
-#[derive(PartialEq,Clone,Default,Debug)]
-pub struct WardPinCachedEntry {
-    // message fields
-    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardPinCachedEntry.app_id)
-    pub app_id: ::std::option::Option<::std::string::String>,
-    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardPinCachedEntry.identifier)
-    pub identifier: ::std::option::Option<::std::vec::Vec<u8>>,
-    // special fields
-    // @@protoc_insertion_point(special_field:hw.trezor.messages.ward.WardPinCachedEntry.special_fields)
-    pub special_fields: ::protobuf::SpecialFields,
-}
-
-impl<'a> ::std::default::Default for &'a WardPinCachedEntry {
-    fn default() -> &'a WardPinCachedEntry {
-        <WardPinCachedEntry as ::protobuf::Message>::default_instance()
-    }
-}
-
-impl WardPinCachedEntry {
-    pub fn new() -> WardPinCachedEntry {
-        ::std::default::Default::default()
-    }
-
-    // optional string app_id = 1;
-
-    pub fn app_id(&self) -> &str {
-        match self.app_id.as_ref() {
-            Some(v) => v,
-            None => "",
-        }
-    }
-
-    pub fn clear_app_id(&mut self) {
-        self.app_id = ::std::option::Option::None;
-    }
-
-    pub fn has_app_id(&self) -> bool {
-        self.app_id.is_some()
-    }
-
-    // Param is passed by value, moved
-    pub fn set_app_id(&mut self, v: ::std::string::String) {
-        self.app_id = ::std::option::Option::Some(v);
-    }
-
-    // Mutable pointer to the field.
-    // If field is not initialized, it is initialized with default value first.
-    pub fn mut_app_id(&mut self) -> &mut ::std::string::String {
-        if self.app_id.is_none() {
-            self.app_id = ::std::option::Option::Some(::std::string::String::new());
-        }
-        self.app_id.as_mut().unwrap()
-    }
-
-    // Take field
-    pub fn take_app_id(&mut self) -> ::std::string::String {
-        self.app_id.take().unwrap_or_else(|| ::std::string::String::new())
-    }
-
-    // optional bytes identifier = 2;
-
-    pub fn identifier(&self) -> &[u8] {
-        match self.identifier.as_ref() {
-            Some(v) => v,
-            None => &[],
-        }
-    }
-
-    pub fn clear_identifier(&mut self) {
-        self.identifier = ::std::option::Option::None;
-    }
-
-    pub fn has_identifier(&self) -> bool {
-        self.identifier.is_some()
-    }
-
-    // Param is passed by value, moved
-    pub fn set_identifier(&mut self, v: ::std::vec::Vec<u8>) {
-        self.identifier = ::std::option::Option::Some(v);
-    }
-
-    // Mutable pointer to the field.
-    // If field is not initialized, it is initialized with default value first.
-    pub fn mut_identifier(&mut self) -> &mut ::std::vec::Vec<u8> {
-        if self.identifier.is_none() {
-            self.identifier = ::std::option::Option::Some(::std::vec::Vec::new());
-        }
-        self.identifier.as_mut().unwrap()
-    }
-
-    // Take field
-    pub fn take_identifier(&mut self) -> ::std::vec::Vec<u8> {
-        self.identifier.take().unwrap_or_else(|| ::std::vec::Vec::new())
-    }
-
-    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(2);
-        let mut oneofs = ::std::vec::Vec::with_capacity(0);
-        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
-            "app_id",
-            |m: &WardPinCachedEntry| { &m.app_id },
-            |m: &mut WardPinCachedEntry| { &mut m.app_id },
-        ));
-        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
-            "identifier",
-            |m: &WardPinCachedEntry| { &m.identifier },
-            |m: &mut WardPinCachedEntry| { &mut m.identifier },
-        ));
-        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<WardPinCachedEntry>(
-            "WardPinCachedEntry",
-            fields,
-            oneofs,
-        )
-    }
-}
-
-impl ::protobuf::Message for WardPinCachedEntry {
-    const NAME: &'static str = "WardPinCachedEntry";
-
-    fn is_initialized(&self) -> bool {
-        true
-    }
-
-    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
-        while let Some(tag) = is.read_raw_tag_or_eof()? {
-            match tag {
-                10 => {
-                    self.app_id = ::std::option::Option::Some(is.read_string()?);
-                },
-                18 => {
-                    self.identifier = ::std::option::Option::Some(is.read_bytes()?);
-                },
-                tag => {
-                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
-                },
-            };
-        }
-        ::std::result::Result::Ok(())
-    }
-
-    // Compute sizes of nested messages
-    #[allow(unused_variables)]
-    fn compute_size(&self) -> u64 {
-        let mut my_size = 0;
-        if let Some(v) = self.app_id.as_ref() {
-            my_size += ::protobuf::rt::string_size(1, &v);
-        }
-        if let Some(v) = self.identifier.as_ref() {
-            my_size += ::protobuf::rt::bytes_size(2, &v);
-        }
-        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
-        self.special_fields.cached_size().set(my_size as u32);
-        my_size
-    }
-
-    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
-        if let Some(v) = self.app_id.as_ref() {
-            os.write_string(1, v)?;
-        }
-        if let Some(v) = self.identifier.as_ref() {
-            os.write_bytes(2, v)?;
-        }
-        os.write_unknown_fields(self.special_fields.unknown_fields())?;
-        ::std::result::Result::Ok(())
-    }
-
-    fn special_fields(&self) -> &::protobuf::SpecialFields {
-        &self.special_fields
-    }
-
-    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
-        &mut self.special_fields
-    }
-
-    fn new() -> WardPinCachedEntry {
-        WardPinCachedEntry::new()
-    }
-
-    fn clear(&mut self) {
-        self.app_id = ::std::option::Option::None;
-        self.identifier = ::std::option::Option::None;
-        self.special_fields.clear();
-    }
-
-    fn default_instance() -> &'static WardPinCachedEntry {
-        static instance: WardPinCachedEntry = WardPinCachedEntry {
-            app_id: ::std::option::Option::None,
-            identifier: ::std::option::Option::None,
-            special_fields: ::protobuf::SpecialFields::new(),
-        };
-        &instance
-    }
-}
-
-impl ::protobuf::MessageFull for WardPinCachedEntry {
-    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
-        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
-        descriptor.get(|| file_descriptor().message_by_package_relative_name("WardPinCachedEntry").unwrap()).clone()
-    }
-}
-
-impl ::std::fmt::Display for WardPinCachedEntry {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-        ::protobuf::text_format::fmt(self, f)
-    }
-}
-
-impl ::protobuf::reflect::ProtobufValue for WardPinCachedEntry {
-    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
-}
-
 // @@protoc_insertion_point(message:hw.trezor.messages.ward.WardFlushQueue)
 #[derive(PartialEq,Clone,Default,Debug)]
 pub struct WardFlushQueue {
@@ -4560,67 +4385,66 @@ impl ::protobuf::reflect::ProtobufValue for WardExportKeysAck {
 
 static file_descriptor_proto_data: &'static [u8] = b"\
     \n\x13messages-ward.proto\x12\x17hw.trezor.messages.ward\x1a\roptions.pr\
-    oto\"K\n\x0cWardGetEntry\x12\x15\n\x06app_id\x18\x01\x20\x01(\tR\x05appI\
-    d\x12\x1e\n\nidentifier\x18\x02\x20\x01(\x0cR\nidentifier:\x04\x88\xb2\
-    \x19\x01\"\xa0\x01\n\x0cWardSetEntry\x12\x15\n\x06app_id\x18\x01\x20\x01\
-    (\tR\x05appId\x12\x1e\n\nidentifier\x18\x02\x20\x01(\x0cR\nidentifier\
-    \x12\x14\n\x05value\x18\x03\x20\x01(\x0cR\x05value\x12=\n\x05retry\x18\
-    \x04\x20\x01(\x0b2'.hw.trezor.messages.ward.WardWriteRetryR\x05retry:\
-    \x04\x88\xb2\x19\x01\"P\n\x0eWardWriteRetry\x12\x12\n\x04base\x18\x01\
-    \x20\x01(\rR\x04base\x12\x12\n\x04seen\x18\x02\x20\x01(\rR\x04seen\x12\
-    \x10\n\x03mac\x18\x03\x20\x01(\x0cR\x03mac:\x04\x88\xb2\x19\x01\"\x8d\
-    \x01\n\x0fWardDeleteEntry\x12\x15\n\x06app_id\x18\x01\x20\x01(\tR\x05app\
-    Id\x12\x1e\n\nidentifier\x18\x02\x20\x01(\x0cR\nidentifier\x12=\n\x05ret\
-    ry\x18\x03\x20\x01(\x0b2'.hw.trezor.messages.ward.WardWriteRetryR\x05ret\
-    ry:\x04\x88\xb2\x19\x01\"\xb9\x01\n\x0eWardSetPointer\x12\x15\n\x06app_i\
-    d\x18\x01\x20\x01(\tR\x05appId\x12\x1e\n\nidentifier\x18\x02\x20\x01(\
-    \x0cR\nidentifier\x12+\n\x11target_identifier\x18\x03\x20\x01(\x0cR\x10t\
-    argetIdentifier\x12=\n\x05retry\x18\x04\x20\x01(\x0b2'.hw.trezor.message\
-    s.ward.WardWriteRetryR\x05retry:\x04\x88\xb2\x19\x01\"\xd4\x01\n\x0cWard\
-    EntryAck\x12%\n\x0esealed_content\x18\x0c\x20\x01(\x0cR\rsealedContent\
-    \x12\x14\n\x05proof\x18\x04\x20\x03(\x0cR\x05proof\x12*\n\x11witness_ent\
-    ry_key\x18\x05\x20\x01(\x0cR\x0fwitnessEntryKey\x12%\n\x0ewitness_commit\
-    \x18\x06\x20\x01(\x0cR\rwitnessCommit:\x04\x88\xb2\x19\x01J\x04\x08\x01\
-    \x10\x02J\x04\x08\x02\x10\x03J\x04\x08\x03\x10\x04J\x04\x08\x07\x10\x08J\
-    \x04\x08\x08\x10\tJ\x04\x08\t\x10\nJ\x04\x08\n\x10\x0bJ\x04\x08\x0b\x10\
-    \x0c\"\x9e\x01\n\x11WardQueueSetEntry\x12\x15\n\x06app_id\x18\x01\x20\
-    \x01(\tR\x05appId\x12\x1e\n\nidentifier\x18\x02\x20\x01(\x0cR\nidentifie\
-    r\x12\x14\n\x05value\x18\x03\x20\x01(\x0cR\x05value\x12\x10\n\x03mac\x18\
-    \x04\x20\x01(\x0cR\x03mac\x12\x18\n\x07compact\x18\x07\x20\x01(\x08R\x07\
-    compact:\x04\x88\xb2\x19\x01J\x04\x08\x05\x10\x06J\x04\x08\x06\x10\x07\"\
-    S\n\x14WardQueueDeleteEntry\x12\x15\n\x06app_id\x18\x01\x20\x01(\tR\x05a\
-    ppId\x12\x1e\n\nidentifier\x18\x02\x20\x01(\x0cR\nidentifier:\x04\x88\
-    \xb2\x19\x01\":\n\x12WardQueueDeleteAck\x12\x18\n\x07missing\x18\x02\x20\
-    \x01(\x08R\x07missing:\x04\x88\xb2\x19\x01J\x04\x08\x01\x10\x02\"P\n\x11\
-    WardQueueGetEntry\x12\x15\n\x06app_id\x18\x01\x20\x01(\tR\x05appId\x12\
-    \x1e\n\nidentifier\x18\x02\x20\x01(\x0cR\nidentifier:\x04\x88\xb2\x19\
-    \x01\"\xdd\x01\n\x0fWardQueueGetAck\x12\x18\n\x07missing\x18\x02\x20\x01\
-    (\x08R\x07missing\x12\x18\n\x07pending\x18\x03\x20\x01(\x08R\x07pending\
-    \x12\x19\n\x08key_type\x18\x07\x20\x01(\tR\x07keyType\x12\x15\n\x06app_i\
-    d\x18\x08\x20\x01(\tR\x05appId\x12\x1e\n\nidentifier\x18\t\x20\x01(\x0cR\
-    \nidentifier\x12\x14\n\x05value\x18\n\x20\x01(\x0cR\x05value\x12\x10\n\
-    \x03mac\x18\x0b\x20\x01(\x0cR\x03mac:\x04\x88\xb2\x19\x01J\x04\x08\x01\
-    \x10\x02J\x04\x08\x04\x10\x05J\x04\x08\x05\x10\x06J\x04\x08\x06\x10\x07\
-    \"\xfc\x01\n\rWardChainLink\x12!\n\x0cfrom_counter\x18\x01\x20\x01(\rR\
-    \x0bfromCounter\x12\x1b\n\tfrom_root\x18\x02\x20\x01(\x0cR\x08fromRoot\
-    \x12\x1d\n\nto_counter\x18\x03\x20\x01(\rR\ttoCounter\x12\x17\n\x07to_ro\
-    ot\x18\x04\x20\x01(\x0cR\x06toRoot\x12\x1f\n\x0bauth_commit\x18\x05\x20\
-    \x01(\x0cR\nauthCommit\x12L\n\nacceptance\x18\x06\x20\x01(\x0b2,.hw.trez\
-    or.messages.ward.WardChainAcceptanceR\nacceptance:\x04\x88\xb2\x19\x01\"\
-    x\n\x13WardChainAcceptance\x12\x14\n\x05nonce\x18\x01\x20\x01(\x0cR\x05n\
-    once\x12\x1c\n\ttimestamp\x18\x03\x20\x01(\x04R\ttimestamp\x12!\n\x0cwm_\
-    signature\x18\x04\x20\x01(\x0cR\x0bwmSignature:\x04\x88\xb2\x19\x01J\x04\
-    \x08\x02\x10\x03\"Q\n\x12WardPinCachedEntry\x12\x15\n\x06app_id\x18\x01\
-    \x20\x01(\tR\x05appId\x12\x1e\n\nidentifier\x18\x02\x20\x01(\x0cR\nident\
-    ifier:\x04\x88\xb2\x19\x01\"j\n\x0eWardFlushQueue\x12\x15\n\x06app_id\
-    \x18\x01\x20\x01(\tR\x05appId\x12\x1e\n\nidentifier\x18\x02\x20\x01(\x0c\
-    R\nidentifier\x12\x1b\n\tmax_batch\x18\x03\x20\x01(\rR\x08maxBatch:\x04\
-    \x88\xb2\x19\x01\"\x14\n\x0cWardResetApp:\x04\x88\xb2\x19\x01\"4\n\x0fWa\
-    rdResetAppAck\x12\x1b\n\twas_bound\x18\x01\x20\x01(\x08R\x08wasBound:\
-    \x04\x88\xb2\x19\x01\"-\n\x0eWardExportKeys\x12\x15\n\x06app_id\x18\x01\
-    \x20\x02(\tR\x05appId:\x04\x88\xb2\x19\x01\"0\n\x11WardExportKeysAck\x12\
-    \x15\n\x06k_data\x18\x01\x20\x02(\x0cR\x05kData:\x04\x88\xb2\x19\x01B8\n\
-    #com.satoshilabs.trezor.lib.protobufB\x11TrezorMessageWard\
+    oto\"]\n\x0cWardGetEntry\x12\x15\n\x06app_id\x18\x01\x20\x01(\tR\x05appI\
+    d\x12\x1e\n\nidentifier\x18\x02\x20\x01(\x0cR\nidentifier\x12\x10\n\x03p\
+    in\x18\x03\x20\x01(\x08R\x03pin:\x04\x88\xb2\x19\x01\"\xa0\x01\n\x0cWard\
+    SetEntry\x12\x15\n\x06app_id\x18\x01\x20\x01(\tR\x05appId\x12\x1e\n\nide\
+    ntifier\x18\x02\x20\x01(\x0cR\nidentifier\x12\x14\n\x05value\x18\x03\x20\
+    \x01(\x0cR\x05value\x12=\n\x05retry\x18\x04\x20\x01(\x0b2'.hw.trezor.mes\
+    sages.ward.WardWriteRetryR\x05retry:\x04\x88\xb2\x19\x01\"P\n\x0eWardWri\
+    teRetry\x12\x12\n\x04base\x18\x01\x20\x01(\rR\x04base\x12\x12\n\x04seen\
+    \x18\x02\x20\x01(\rR\x04seen\x12\x10\n\x03mac\x18\x03\x20\x01(\x0cR\x03m\
+    ac:\x04\x88\xb2\x19\x01\"\x8d\x01\n\x0fWardDeleteEntry\x12\x15\n\x06app_\
+    id\x18\x01\x20\x01(\tR\x05appId\x12\x1e\n\nidentifier\x18\x02\x20\x01(\
+    \x0cR\nidentifier\x12=\n\x05retry\x18\x03\x20\x01(\x0b2'.hw.trezor.messa\
+    ges.ward.WardWriteRetryR\x05retry:\x04\x88\xb2\x19\x01\"\xb9\x01\n\x0eWa\
+    rdSetPointer\x12\x15\n\x06app_id\x18\x01\x20\x01(\tR\x05appId\x12\x1e\n\
+    \nidentifier\x18\x02\x20\x01(\x0cR\nidentifier\x12+\n\x11target_identifi\
+    er\x18\x03\x20\x01(\x0cR\x10targetIdentifier\x12=\n\x05retry\x18\x04\x20\
+    \x01(\x0b2'.hw.trezor.messages.ward.WardWriteRetryR\x05retry:\x04\x88\
+    \xb2\x19\x01\"\xd4\x01\n\x0cWardEntryAck\x12%\n\x0esealed_content\x18\
+    \x0c\x20\x01(\x0cR\rsealedContent\x12\x14\n\x05proof\x18\x04\x20\x03(\
+    \x0cR\x05proof\x12*\n\x11witness_entry_key\x18\x05\x20\x01(\x0cR\x0fwitn\
+    essEntryKey\x12%\n\x0ewitness_commit\x18\x06\x20\x01(\x0cR\rwitnessCommi\
+    t:\x04\x88\xb2\x19\x01J\x04\x08\x01\x10\x02J\x04\x08\x02\x10\x03J\x04\
+    \x08\x03\x10\x04J\x04\x08\x07\x10\x08J\x04\x08\x08\x10\tJ\x04\x08\t\x10\
+    \nJ\x04\x08\n\x10\x0bJ\x04\x08\x0b\x10\x0c\"\x9e\x01\n\x11WardQueueSetEn\
+    try\x12\x15\n\x06app_id\x18\x01\x20\x01(\tR\x05appId\x12\x1e\n\nidentifi\
+    er\x18\x02\x20\x01(\x0cR\nidentifier\x12\x14\n\x05value\x18\x03\x20\x01(\
+    \x0cR\x05value\x12\x10\n\x03mac\x18\x04\x20\x01(\x0cR\x03mac\x12\x18\n\
+    \x07compact\x18\x07\x20\x01(\x08R\x07compact:\x04\x88\xb2\x19\x01J\x04\
+    \x08\x05\x10\x06J\x04\x08\x06\x10\x07\"S\n\x14WardQueueDeleteEntry\x12\
+    \x15\n\x06app_id\x18\x01\x20\x01(\tR\x05appId\x12\x1e\n\nidentifier\x18\
+    \x02\x20\x01(\x0cR\nidentifier:\x04\x88\xb2\x19\x01\":\n\x12WardQueueDel\
+    eteAck\x12\x18\n\x07missing\x18\x02\x20\x01(\x08R\x07missing:\x04\x88\
+    \xb2\x19\x01J\x04\x08\x01\x10\x02\"P\n\x11WardQueueGetEntry\x12\x15\n\
+    \x06app_id\x18\x01\x20\x01(\tR\x05appId\x12\x1e\n\nidentifier\x18\x02\
+    \x20\x01(\x0cR\nidentifier:\x04\x88\xb2\x19\x01\"\xdd\x01\n\x0fWardQueue\
+    GetAck\x12\x18\n\x07missing\x18\x02\x20\x01(\x08R\x07missing\x12\x18\n\
+    \x07pending\x18\x03\x20\x01(\x08R\x07pending\x12\x19\n\x08key_type\x18\
+    \x07\x20\x01(\tR\x07keyType\x12\x15\n\x06app_id\x18\x08\x20\x01(\tR\x05a\
+    ppId\x12\x1e\n\nidentifier\x18\t\x20\x01(\x0cR\nidentifier\x12\x14\n\x05\
+    value\x18\n\x20\x01(\x0cR\x05value\x12\x10\n\x03mac\x18\x0b\x20\x01(\x0c\
+    R\x03mac:\x04\x88\xb2\x19\x01J\x04\x08\x01\x10\x02J\x04\x08\x04\x10\x05J\
+    \x04\x08\x05\x10\x06J\x04\x08\x06\x10\x07\"\xfc\x01\n\rWardChainLink\x12\
+    !\n\x0cfrom_counter\x18\x01\x20\x01(\rR\x0bfromCounter\x12\x1b\n\tfrom_r\
+    oot\x18\x02\x20\x01(\x0cR\x08fromRoot\x12\x1d\n\nto_counter\x18\x03\x20\
+    \x01(\rR\ttoCounter\x12\x17\n\x07to_root\x18\x04\x20\x01(\x0cR\x06toRoot\
+    \x12\x1f\n\x0bauth_commit\x18\x05\x20\x01(\x0cR\nauthCommit\x12L\n\nacce\
+    ptance\x18\x06\x20\x01(\x0b2,.hw.trezor.messages.ward.WardChainAcceptanc\
+    eR\nacceptance:\x04\x88\xb2\x19\x01\"x\n\x13WardChainAcceptance\x12\x14\
+    \n\x05nonce\x18\x01\x20\x01(\x0cR\x05nonce\x12\x1c\n\ttimestamp\x18\x03\
+    \x20\x01(\x04R\ttimestamp\x12!\n\x0cwm_signature\x18\x04\x20\x01(\x0cR\
+    \x0bwmSignature:\x04\x88\xb2\x19\x01J\x04\x08\x02\x10\x03\"j\n\x0eWardFl\
+    ushQueue\x12\x15\n\x06app_id\x18\x01\x20\x01(\tR\x05appId\x12\x1e\n\nide\
+    ntifier\x18\x02\x20\x01(\x0cR\nidentifier\x12\x1b\n\tmax_batch\x18\x03\
+    \x20\x01(\rR\x08maxBatch:\x04\x88\xb2\x19\x01\"\x14\n\x0cWardResetApp:\
+    \x04\x88\xb2\x19\x01\"4\n\x0fWardResetAppAck\x12\x1b\n\twas_bound\x18\
+    \x01\x20\x01(\x08R\x08wasBound:\x04\x88\xb2\x19\x01\"-\n\x0eWardExportKe\
+    ys\x12\x15\n\x06app_id\x18\x01\x20\x02(\tR\x05appId:\x04\x88\xb2\x19\x01\
+    \"0\n\x11WardExportKeysAck\x12\x15\n\x06k_data\x18\x01\x20\x02(\x0cR\x05\
+    kData:\x04\x88\xb2\x19\x01B8\n#com.satoshilabs.trezor.lib.protobufB\x11T\
+    rezorMessageWard\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file
@@ -4639,7 +4463,7 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
         let generated_file_descriptor = generated_file_descriptor_lazy.get(|| {
             let mut deps = ::std::vec::Vec::with_capacity(1);
             deps.push(super::options::file_descriptor().clone());
-            let mut messages = ::std::vec::Vec::with_capacity(19);
+            let mut messages = ::std::vec::Vec::with_capacity(18);
             messages.push(WardGetEntry::generated_message_descriptor_data());
             messages.push(WardSetEntry::generated_message_descriptor_data());
             messages.push(WardWriteRetry::generated_message_descriptor_data());
@@ -4653,7 +4477,6 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
             messages.push(WardQueueGetAck::generated_message_descriptor_data());
             messages.push(WardChainLink::generated_message_descriptor_data());
             messages.push(WardChainAcceptance::generated_message_descriptor_data());
-            messages.push(WardPinCachedEntry::generated_message_descriptor_data());
             messages.push(WardFlushQueue::generated_message_descriptor_data());
             messages.push(WardResetApp::generated_message_descriptor_data());
             messages.push(WardResetAppAck::generated_message_descriptor_data());

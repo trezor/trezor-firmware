@@ -428,7 +428,7 @@ enum MessageType {
     MessageType_WardRollbackAck = 2316 [(wire_out) = true];
     MessageType_WardExportKeys = 2355 [(wire_in) = true];
     MessageType_WardExportKeysAck = 2356 [(wire_out) = true];
-    MessageType_WardPinCachedEntry = 2319 [(wire_in) = true];
+    reserved 2319;  // was WardPinCachedEntry: WardGetEntry with `pin`
     reserved 2320;  // was WardEraseCachedEntry: WardQueueDeleteEntry removes any local record
     MessageType_WardFlushQueue = 2321 [(wire_in) = true];
 

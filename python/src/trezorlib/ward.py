@@ -680,8 +680,12 @@ def pin_cached_entry(
     provider: EntryProvider,
 ) -> WardResult:
     """Keep a verified copy of (app_id, identifier) on the device, on confirmation. Needs a synced
-    session; fails if the device store is full (it never evicts)."""
-    return _keyed_pull(session, messages.WardPinCachedEntry, app_id, identifier, provider)
+    session; fails if the device store is full (it never evicts). A WardGetEntry with `pin`."""
+    return _call_answering_pulls(
+        session,
+        messages.WardGetEntry(app_id=app_id, identifier=identifier, pin=True),
+        provider,
+    )
 
 
 def flush_queue(

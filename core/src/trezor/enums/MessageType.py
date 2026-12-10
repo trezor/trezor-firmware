@@ -301,7 +301,6 @@ if not utils.BITCOIN_ONLY:
     WardRollbackAck = 2316
     WardExportKeys = 2355
     WardExportKeysAck = 2356
-    WardPinCachedEntry = 2319
     WardFlushQueue = 2321
     WardQueueSetEntry = 2323
     WardQueueDeleteEntry = 2325

@@ -7172,12 +7172,14 @@ if TYPE_CHECKING:
     class WardGetEntry(protobuf.MessageType):
         app_id: "str | None"
         identifier: "AnyBytes | None"
+        pin: "bool | None"
 
         def __init__(
             self,
             *,
             app_id: "str | None" = None,
             identifier: "AnyBytes | None" = None,
+            pin: "bool | None" = None,
         ) -> None:
             pass
 
@@ -7415,22 +7417,6 @@ if TYPE_CHECKING:
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["WardChainAcceptance"]:
-            return isinstance(msg, cls)
-
-    class WardPinCachedEntry(protobuf.MessageType):
-        app_id: "str | None"
-        identifier: "AnyBytes | None"
-
-        def __init__(
-            self,
-            *,
-            app_id: "str | None" = None,
-            identifier: "AnyBytes | None" = None,
-        ) -> None:
-            pass
-
-        @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["WardPinCachedEntry"]:
             return isinstance(msg, cls)
 
     class WardFlushQueue(protobuf.MessageType):
