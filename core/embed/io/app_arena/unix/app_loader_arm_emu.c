@@ -301,7 +301,11 @@ static ts_t load_app(armguest_t* g, const app_header_t* header,
   uint32_t heap_addr = stack_addr + stack_size;
   uint32_t heap_end = align_up(heap_addr + chdr->heap_size, MPU_ALIGNMENT);
   uint32_t data_size = heap_end - GUEST_APP_DATA;
-  TSH_CHECK(data_size <= APP_AREA_MAX, TS_ENOMEM);
+  // On the device, this region follows the code payload in the same arena
+  TSH_CHECK(header->code_size <= APP_AREA_MAX &&
+                data_size <=
+                    APP_AREA_MAX - align_up(header->code_size, MPU_ALIGNMENT),
+            TS_ENOMEM);
 
   uint8_t* rw =
       armguest_map(g, GUEST_APP_DATA, align_up(data_size, PAGE_SIZE), true);
