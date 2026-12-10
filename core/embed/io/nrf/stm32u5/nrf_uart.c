@@ -126,6 +126,12 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *urt) {
     }
 #endif
 
+    if (drv->test_uart_callback != NULL) {
+      drv->test_uart_callback(drv->urt_rx_byte);
+      HAL_UART_Receive_IT(&drv->urt, &drv->urt_rx_byte, 1);
+      return;
+    }
+
     if (drv->dtm_mode && drv->dtm_callback != NULL) {
       // DTM mode, call the callback with the received byte
       drv->dtm_callback(drv->urt_rx_byte);
@@ -204,7 +210,8 @@ bool nrf_send_uart_data(const uint8_t *data, uint32_t len,
   if (drv->dfu_tx_pending) {
     // If we are still pending, it means we timed out
     drv->dfu_tx_pending = false;
-    HAL_UART_Abort_IT(&drv->urt);
+    // Abort only the transmission: reception (SMP, test shell) goes on
+    HAL_UART_AbortTransmit_IT(&drv->urt);
     goto cleanup;
   }
 
@@ -242,6 +249,32 @@ void nrf_dtm_send_data(const uint8_t *data, uint32_t len) {
     return;
   }
   HAL_UART_Transmit(&drv->urt, (uint8_t *)data, len, 30);
+}
+
+void nrf_test_uart_open(void (*callback)(uint8_t byte)) {
+  nrf_driver_t *drv = &g_nrf_driver;
+  if (!drv->initialized) {
+    return;
+  }
+
+  irq_key_t key = irq_lock();
+  drv->test_uart_callback = callback;
+  irq_unlock(key);
+
+  HAL_UART_Receive_IT(&drv->urt, &drv->urt_rx_byte, 1);
+}
+
+void nrf_test_uart_close(void) {
+  nrf_driver_t *drv = &g_nrf_driver;
+  if (!drv->initialized) {
+    return;
+  }
+
+  HAL_UART_AbortReceive_IT(&drv->urt);
+
+  irq_key_t key = irq_lock();
+  drv->test_uart_callback = NULL;
+  irq_unlock(key);
 }
 
 void nrf_set_dfu_mode(bool set) {

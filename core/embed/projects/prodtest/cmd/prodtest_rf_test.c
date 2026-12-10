@@ -126,6 +126,16 @@ static void prodtest_rf_test_run(cli_t *cli) {
          (unsigned long)rf_test_plan_duration(&plan));
 }
 
+// Reports the radio's device ID, which receivers of the emitted frames
+// filter on
+static void trace_device_id(cli_t *cli, const rf_test_status_t *status) {
+  if (status->has_device_id) {
+    cli_trace(cli, "Device ID: %08lX%08lX",
+              (unsigned long)(status->device_id >> 32),
+              (unsigned long)(status->device_id & 0xFFFFFFFF));
+  }
+}
+
 static void prodtest_rf_test_status(cli_t *cli) {
   if (cli_arg_count(cli) > 0) {
     cli_error_arg_count(cli);
@@ -135,6 +145,7 @@ static void prodtest_rf_test_status(cli_t *cli) {
   rf_test_status_t status;
   rf_test_get_status(&status);
   cli_trace(cli, "Backend: %s", status.backend);
+  trace_device_id(cli, &status);
 
   if (!status.has_run) {
     cli_ok(cli, "idle");
@@ -223,13 +234,21 @@ static void prodtest_rf_test_result(cli_t *cli) {
     return;
   }
 
+  trace_device_id(cli, &status);
+
   for (size_t i = 0; i < plan->step_count; i++) {
     print_step_result(cli, i, &plan->steps[i], &results[i]);
   }
 
-  cli_ok(cli, "%08lX %s %u/%u", (unsigned long)run_id,
-         rf_test_outcome_name(status.outcome), (unsigned)status.steps_done,
-         (unsigned)status.step_count);
+  if (status.fail_reason != NULL) {
+    cli_ok(cli, "%08lX %s %u/%u %s", (unsigned long)run_id,
+           rf_test_outcome_name(status.outcome), (unsigned)status.steps_done,
+           (unsigned)status.step_count, status.fail_reason);
+  } else {
+    cli_ok(cli, "%08lX %s %u/%u", (unsigned long)run_id,
+           rf_test_outcome_name(status.outcome), (unsigned)status.steps_done,
+           (unsigned)status.step_count);
+  }
 }
 
 static void prodtest_rf_test_abort(cli_t *cli) {

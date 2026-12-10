@@ -105,19 +105,33 @@ typedef struct {
   int16_t rssi_avg;
 } rf_test_result_t;
 
+typedef enum {
+  // Step still running
+  RF_TEST_POLL_BUSY,
+  // Step finished, result filled
+  RF_TEST_POLL_DONE,
+  // Step failed
+  RF_TEST_POLL_ERROR,
+} rf_test_poll_t;
+
 typedef struct {
   // Name reported by rf-test-status
   const char *name;
   // Hands the radio over to the test (BLE stops). Called once per run.
-  bool (*begin)(void);
+  bool (*begin)(uint32_t run_id);
   // Starts a radio step (never RF_TEST_STEP_WAIT)
   bool (*step_start)(const rf_test_step_t *step);
-  // Returns true once the started step has finished and `result` is filled
-  bool (*step_poll)(rf_test_result_t *result);
+  // Reports the progress of the started step
+  rf_test_poll_t (*step_poll)(rf_test_result_t *result);
   // Stops the started step early
   void (*step_cancel)(void);
   // Returns the radio to normal BLE operation. Called once after begin().
   void (*end)(void);
+  // Device ID of the radio, used in the emitted test frames. Returns false if
+  // not known (yet).
+  bool (*device_id)(uint64_t *id);
+  // Short reason of the last begin() failure, or NULL
+  const char *(*begin_error)(void);
 } rf_test_backend_t;
 
 typedef enum {
@@ -173,6 +187,9 @@ typedef struct {
   // Reason of a failed run, or NULL
   const char *fail_reason;
   const char *backend;
+  // Device ID of the radio, if known
+  bool has_device_id;
+  uint64_t device_id;
 } rf_test_status_t;
 
 void rf_test_get_status(rf_test_status_t *status);
@@ -187,3 +204,9 @@ const char *rf_test_outcome_name(rf_test_outcome_t outcome);
 
 // Backend that simulates the radio (no nRF involved)
 extern const rf_test_backend_t rf_test_stub_backend;
+
+// Backend that runs the steps in the radio test mode of the nRF firmware
+#if defined(USE_BLE) && defined(USE_SMP) && !defined(TREZOR_EMULATOR)
+#define USE_RF_TEST_NRF
+extern const rf_test_backend_t rf_test_nrf_backend;
+#endif

@@ -70,6 +70,7 @@ fn main() -> Result<()> {
                     "prodtest_power_manager.c",
                     "prodtest_secrets.c",
                     "prodtest_wpc.c",
+                    "rf_test_nrf.c",
                 ],
             );
 

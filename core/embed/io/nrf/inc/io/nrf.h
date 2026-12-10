@@ -295,6 +295,22 @@ typedef enum {
 bool nrf_test_reboot_to_test_mode(nrf_test_mode_t mode);
 
 /**
+ * @brief Receive raw UART data from the nRF while it runs a test mode.
+ *
+ * In the radio test mode the nRF runs a shell on the UART (1 Mbaud, RTS/CTS).
+ * `callback` is called from an interrupt for every received byte until
+ * nrf_test_uart_close(). Send with nrf_send_uart_data().
+ *
+ * @param callback  Function to call with each received byte
+ */
+void nrf_test_uart_open(void (*callback)(uint8_t byte));
+
+/**
+ * @brief Stop receiving raw UART data, see nrf_test_uart_open().
+ */
+void nrf_test_uart_close(void);
+
+/**
  * @brief Set the Direct Test Mode (DTM) on the NRF device.
  *
  * @param set       true to enable DTM mode, false to disable

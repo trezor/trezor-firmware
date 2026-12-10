@@ -517,7 +517,9 @@ The display shows the run ID, the step and its phase (`READY` countdown, `NEXT`,
 
 While a run is active, all commands except `rf-test-*` and `ping` fail with error 27010.
 
-The current version uses a stub backend that simulates the radio and returns made-up results (`# Backend: stub`).
+The steps run in the radio test mode of the nRF firmware (`# Backend: nrf`): the nRF is switched to the test mode and BLE is stopped when the countdown starts, and both are restored when the run ends. The emulator uses a stub backend that simulates the radio and returns made-up results (`# Backend: stub`).
+
+Frames sent by `emit` carry the run ID and the nRF device ID, reported as `# Device ID` by `rf-test-status` and `rf-test-result` once the run has started. `rx-packets` counts only frames of the given `peer` device ID, regardless of their run ID. The frame format is that of the RF laboratory firmware used by the reference equipment.
 
 `rf-test-run <run-id> [delay=<ms>] [guard=<ms>] <step>...`
 
@@ -542,7 +544,12 @@ OK 00001A2B 5920
 ```
 
 ### rf-test-status
-Shows the state of the last RF test run: `idle` if there was none, otherwise the state (`running`, `done`, `aborted` or `failed`), the run ID and the number of finished steps. A failed run also reports the reason (`begin`, `step-start` or `step-timeout`).
+Shows the state of the last RF test run: `idle` if there was none, otherwise the state (`running`, `done`, `aborted` or `failed`), the run ID and the number of finished steps. A failed run also reports the reason, also on the last line of `rf-test-result`:
+* `nrf-test-mode` - the nRF did not switch to its radio test mode
+* `nrf-silent` - nothing received from the nRF test mode
+* `nrf-no-answer` - the nRF test shell does not know the RF test steps (old nRF firmware)
+* `nrf-protocol` - unsupported version of the RF test steps
+* `step-start`, `step-error` or `step-timeout` - a step could not be started, failed or did not finish in time
 
 Example:
 ```

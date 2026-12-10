@@ -101,6 +101,9 @@ typedef struct {
   bool dtm_mode;
   void (*dtm_callback)(uint8_t byte);
 
+  // Receives every UART byte while the nRF runs a test mode shell
+  void (*test_uart_callback)(uint8_t byte);
+
 } nrf_driver_t;
 
 void nrf_start(void);

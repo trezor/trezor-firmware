@@ -78,7 +78,11 @@ typedef struct {
 } rf_test_t;
 
 static rf_test_t g_rf_test = {
+#ifdef USE_RF_TEST_NRF
+    .backend = &rf_test_nrf_backend,
+#else
     .backend = &rf_test_stub_backend,
+#endif
 };
 
 // ---------------------------------------------------------------------------
@@ -510,8 +514,12 @@ uint32_t rf_test_poll(void) {
       if (!ticks_expired(g_rf_test.deadline)) {
         return remaining_ms(g_rf_test.deadline);
       }
-      if (!g_rf_test.backend->begin()) {
-        finish(RF_TEST_OUTCOME_FAILED, "begin");
+      if (!g_rf_test.backend->begin(g_rf_test.plan.run_id)) {
+        const char *reason = NULL;
+        if (g_rf_test.backend->begin_error != NULL) {
+          reason = g_rf_test.backend->begin_error();
+        }
+        finish(RF_TEST_OUTCOME_FAILED, reason != NULL ? reason : "begin");
         return RF_TEST_NO_DEADLINE;
       }
       g_rf_test.backend_active = true;
@@ -557,9 +565,17 @@ uint32_t rf_test_poll(void) {
         }
         return remaining_ms(g_rf_test.deadline);
       }
-      if (g_rf_test.backend->step_poll(&g_rf_test.results[g_rf_test.current])) {
+      rf_test_poll_t poll =
+          g_rf_test.backend->step_poll(&g_rf_test.results[g_rf_test.current]);
+      if (poll == RF_TEST_POLL_DONE) {
         complete_step();
         return 0;
+      }
+      if (poll == RF_TEST_POLL_ERROR) {
+        g_rf_test.results[g_rf_test.current].status = RF_TEST_STEP_ERROR;
+        g_rf_test.current++;
+        finish(RF_TEST_OUTCOME_FAILED, "step-error");
+        return RF_TEST_NO_DEADLINE;
       }
       if (ticks_expired(g_rf_test.step_timeout)) {
         g_rf_test.backend->step_cancel();
@@ -615,6 +631,8 @@ void rf_test_get_status(rf_test_status_t *status) {
   status->step_count = g_rf_test.plan.step_count;
   status->fail_reason = g_rf_test.fail_reason;
   status->backend = g_rf_test.backend->name;
+  status->has_device_id = g_rf_test.backend->device_id != NULL &&
+                          g_rf_test.backend->device_id(&status->device_id);
 }
 
 const rf_test_plan_t *rf_test_last_plan(void) {

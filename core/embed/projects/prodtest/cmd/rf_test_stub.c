@@ -41,7 +41,10 @@ static struct {
   uint32_t end;
 } g_stub;
 
-static bool stub_begin(void) { return true; }
+static bool stub_begin(uint32_t run_id) {
+  UNUSED(run_id);
+  return true;
+}
 
 static bool stub_step_start(const rf_test_step_t *step) {
   g_stub.active = true;
@@ -102,13 +105,16 @@ static void stub_fill(rf_test_result_t *result) {
   }
 }
 
-static bool stub_step_poll(rf_test_result_t *result) {
-  if (!g_stub.active || !ticks_expired(g_stub.end)) {
-    return false;
+static rf_test_poll_t stub_step_poll(rf_test_result_t *result) {
+  if (!g_stub.active) {
+    return RF_TEST_POLL_ERROR;
+  }
+  if (!ticks_expired(g_stub.end)) {
+    return RF_TEST_POLL_BUSY;
   }
   g_stub.active = false;
   stub_fill(result);
-  return true;
+  return RF_TEST_POLL_DONE;
 }
 
 static void stub_step_cancel(void) { g_stub.active = false; }
@@ -122,6 +128,8 @@ const rf_test_backend_t rf_test_stub_backend = {
     .step_poll = stub_step_poll,
     .step_cancel = stub_step_cancel,
     .end = stub_end,
+    .device_id = NULL,
+    .begin_error = NULL,
 };
 
 #endif  // USE_RF_TEST
