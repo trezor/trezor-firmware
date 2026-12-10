@@ -229,10 +229,16 @@ impl ThpTransport {
     }
 
     /// Return a session identifier that has not been used on this channel yet. Session
-    /// identifiers are reused after 255 sessions have been created.
+    /// identifiers are reused after 255 sessions have been created, except for the current
+    /// one: the device discards the previous session with the same identifier even if the new
+    /// session cannot be created.
     pub(crate) fn new_session_id(&mut self) -> u8 {
-        self.last_session_id = self.last_session_id.checked_add(1).unwrap_or(1);
-        self.last_session_id
+        loop {
+            self.last_session_id = self.last_session_id.checked_add(1).unwrap_or(1);
+            if self.last_session_id != self.session_id {
+                return self.last_session_id;
+            }
+        }
     }
 
     /// Send a message and wait for the device to acknowledge it.
@@ -311,10 +317,19 @@ impl Transport for ThpTransport {
     }
 
     fn read_message(&mut self) -> Result<ProtoMessage, Error> {
-        let (session_id, message_type, payload) = self.read_raw()?;
-        if session_id != self.session_id {
-            warn!("Received message for session {session_id}, expected {}.", self.session_id);
-        }
+        // The device responds within the session of the request. A message for another session,
+        // e.g. a late response to an earlier request, is not ours. It is dropped rather than
+        // kept for later, where it would be mistaken for the response to another request.
+        let (message_type, payload) = loop {
+            let (session_id, message_type, payload) = self.read_raw()?;
+            if session_id == self.session_id {
+                break (message_type, payload);
+            }
+            warn!(
+                "Ignoring message type {message_type} for session {session_id}, expected {}.",
+                self.session_id
+            );
+        };
         let message_type = MessageType::from_i32(message_type.into())
             .ok_or(Error::InvalidMessageType(message_type.into()))?;
         Ok(ProtoMessage(message_type, payload))
