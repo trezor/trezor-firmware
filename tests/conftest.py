@@ -553,9 +553,7 @@ def _check_ward_wm(request: pytest.FixtureRequest, client: TrezorTestContext) ->
     inapplicable there rather than failing. A firmware built without WARD (no `--ward`, as the
     rest of CI builds it) does not know the messages at all: every WARD test is skipped there.
 
-    Probed by `WardSetPersistWithoutWm` on a seedless session, which a firmware without WARD
-    answers as an unknown message, the MVP build refuses for being one before anything else, and a
-    WM build refuses for wanting a seed: no state changes.
+    Probed once per run by `_probe_ward_wm`.
     """
     if not request.node.get_closest_marker("ward"):
         return
@@ -564,25 +562,49 @@ def _check_ward_wm(request: pytest.FixtureRequest, client: TrezorTestContext) ->
 
     global _WARD_BUILD
     if _WARD_BUILD is None:
-        from trezorlib import exceptions as trezor_exceptions
-
-        try:
-            client.get_seedless_session().call(
-                messages.WardSetPersistWithoutWm(allow=False), expect=messages.Success
-            )
-            _WARD_BUILD = "with"
-        except trezor_exceptions.TrezorFailure as e:
-            if e.code == messages.FailureType.UnexpectedMessage:
-                _WARD_BUILD = "absent"
-            elif "no WARD Manager" in (e.message or ""):
-                _WARD_BUILD = "without"
-            else:
-                _WARD_BUILD = "with"
+        _WARD_BUILD = _probe_ward_wm(client)
 
     if _WARD_BUILD == "absent":
         pytest.skip("Firmware built without WARD.")
     if _WARD_BUILD not in wanted:
         pytest.skip(f"Test does not apply to a WARD build {_WARD_BUILD} a WM.")
+
+
+def _probe_ward_wm(client: TrezorTestContext) -> str:
+    """Whether this firmware has a WARD Manager ("with" / "without"), or no WARD at all ("absent":
+    built without `--ward`, it answers every WARD message as unknown), asked of a device prepared
+    for the question.
+
+    WARD messages are experimental, and on a THP build the first one asks to pin the WARD app, so
+    the probe sets up a device of its own -- wiped, loaded, experimental features on -- before the
+    test's setup wipes it again. `WardSetPersistWithoutWm(allow=False)`: the MVP build refuses it for
+    having no WM before anything else; a WM build turns off what is already off. A wallet session,
+    not a seedless one, which a THP device refuses for WARD.
+    """
+    from trezorlib import debuglink, device
+    from trezorlib import exceptions as trezor_exceptions
+
+    if client.model is models.T1B1:
+        return "absent"  # no WARD on a Trezor One, nor experimental features to ask with
+
+    client.wipe_device()
+    debuglink.load_device(
+        client.get_seedless_session(),
+        mnemonic=" ".join(["all"] * 12),
+        pin=None,
+        passphrase_protection=False,
+        label="probe",
+    )
+    device.apply_settings(client.get_seedless_session(), experimental_features=True)
+    try:
+        client.get_session(passphrase="").call(
+            messages.WardSetPersistWithoutWm(allow=False), expect=messages.Success
+        )
+        return "with"
+    except trezor_exceptions.TrezorFailure as e:
+        if e.code == messages.FailureType.UnexpectedMessage:
+            return "absent"
+        return "without" if "no WARD Manager" in (e.message or "") else "with"
 
 
 def _is_main_runner(session_or_request: pytest.Session | pytest.FixtureRequest) -> bool:

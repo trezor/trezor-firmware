@@ -5,6 +5,8 @@ package hw.trezor.messages.ward;
 option java_outer_classname = "TrezorMessageWard";
 option java_package = "com.satoshilabs.trezor.lib.protobuf";
 
+import "options.proto";
+
 /**
  * WARD: SEALED LEAF, PULL-ONLY, KEYED PATH.
  *
@@ -77,6 +79,8 @@ option java_package = "com.satoshilabs.trezor.lib.protobuf";
  * @next Failure
  */
 message WardGetEntry {
+    option (experimental_message) = true;
+
     optional string app_id     = 1;  // domain that owns the entry; namespaces the lookup
     optional bytes  identifier = 2;  // key within that domain (e.g. an address)
 }
@@ -97,6 +101,8 @@ message WardGetEntry {
  * @next Failure
  */
 message WardSetEntry {
+    option (experimental_message) = true;
+
     optional string app_id     = 1;  // domain that owns the entry
     optional bytes  identifier = 2;  // key within that domain
     optional bytes  value      = 3;  // the new value; empty is allowed, absent is not
@@ -116,6 +122,8 @@ message WardSetEntry {
  * already holds this change, and otherwise asks the user which change to keep.
  */
 message WardWriteRetry {
+    option (experimental_message) = true;
+
     optional uint32 base = 1;
     optional uint32 seen = 2;
     optional bytes  mac  = 3;
@@ -136,6 +144,8 @@ message WardWriteRetry {
  * @next Failure
  */
 message WardDeleteEntry {
+    option (experimental_message) = true;
+
     optional string app_id     = 1;  // domain that owns the entry
     optional bytes  identifier = 2;  // key within that domain
     optional WardWriteRetry retry = 3;  // this same delete lost a race
@@ -156,6 +166,8 @@ message WardDeleteEntry {
  * @next Failure
  */
 message WardSetPointer {
+    option (experimental_message) = true;
+
     optional string app_id            = 1;  // domain that owns the pointer and its target
     optional bytes  identifier        = 2;  // the pointer's own key
     optional bytes  target_identifier = 3;  // the key it points to, in the same domain
@@ -191,6 +203,8 @@ message WardSetPointer {
  * UNAUTHENTICATED: nothing here binds the leaf to the device or proves it is current.
  */
 message WardEntryAck {
+    option (experimental_message) = true;
+
     reserved 1;                            // was a bare `value`; the unit is a leaf now
     reserved 2, 3;                         // were the framed identity and content parts
     optional bytes sealed_content = 12;    // absent = no such entry; see the leaf note above
@@ -261,6 +275,8 @@ message WardEntryAck {
  * @next Failure
  */
 message WardQueueSetEntry {
+    option (experimental_message) = true;
+
     optional string app_id     = 1;  // domain that owns the entry
     optional bytes  identifier = 2;  // key within that domain
     optional bytes  value      = 3;  // the value to queue; empty is allowed, absent is not
@@ -301,6 +317,8 @@ message WardQueueSetEntry {
  * @next Failure
  */
 message WardQueueDeleteEntry {
+    option (experimental_message) = true;
+
     optional string app_id     = 1;  // domain that owns the entry
     optional bytes  identifier = 2;  // key within that domain
 }
@@ -315,6 +333,8 @@ message WardQueueDeleteEntry {
  * @end
  */
 message WardQueueDeleteAck {
+    option (experimental_message) = true;
+
     reserved 1;                    // was entry_key; the request already named the entry
     optional bool  missing   = 2;  // set when the device held nothing at this path
 }
@@ -342,6 +362,8 @@ message WardQueueDeleteAck {
  * @next Failure
  */
 message WardQueueGetEntry {
+    option (experimental_message) = true;
+
     optional string app_id     = 1;  // domain that owns the entry
     optional bytes  identifier = 2;  // key within that domain
 }
@@ -376,6 +398,8 @@ message WardQueueGetEntry {
  * @end
  */
 message WardQueueGetAck {
+    option (experimental_message) = true;
+
     reserved 1;                     // was entry_key; the request already named the entry
     optional bool   missing   = 2;  // nothing kept for this path; connect to read it
     optional bool   pending   = 3;  // a queued change -- what this device believes, not what WARD holds
@@ -403,6 +427,8 @@ message WardQueueGetAck {
  * Absent roots mean the empty tree.
  */
 message WardChainLink {
+    option (experimental_message) = true;
+
     optional uint32 from_counter = 1;
     optional bytes  from_root    = 2;
     optional uint32 to_counter   = 3;
@@ -414,6 +440,8 @@ message WardChainLink {
 
 /** A stored WM attestation of the enclosing link's endpoints. */
 message WardChainAcceptance {
+    option (experimental_message) = true;
+
     optional bytes  nonce           = 1;
     reserved 2;  // was `from_head_nonce`
     optional uint64 timestamp       = 3;
@@ -438,6 +466,8 @@ message WardChainAcceptance {
  * @next Failure
  */
 message WardPinCachedEntry {
+    option (experimental_message) = true;
+
     optional string app_id     = 1;  // domain that owns the entry
     optional bytes  identifier = 2;  // key within that domain
 }
@@ -475,6 +505,8 @@ message WardPinCachedEntry {
  * @next Failure
  */
 message WardFlushQueue {
+    option (experimental_message) = true;
+
     optional string app_id     = 1;  // together with identifier: publish THIS queued change
     optional bytes  identifier = 2;
 
@@ -520,6 +552,7 @@ message WardFlushQueue {
  * @next Failure
  */
 message WardResetApp {
+    option (experimental_message) = true;
 }
 
 /**
@@ -531,6 +564,8 @@ message WardResetApp {
  * @end
  */
 message WardResetAppAck {
+    option (experimental_message) = true;
+
     optional bool was_bound = 1;
 }
 
@@ -553,6 +588,8 @@ message WardResetAppAck {
  * @next Failure
  */
 message WardExportKeys {
+    option (experimental_message) = true;
+
     required string app_id = 1;  // the application whose key is released; non-empty, no NUL
 }
 
@@ -561,5 +598,7 @@ message WardExportKeys {
  * @end
  */
 message WardExportKeysAck {
+    option (experimental_message) = true;
+
     required bytes k_data = 1;  // K_data(app_id), 32 bytes
 }

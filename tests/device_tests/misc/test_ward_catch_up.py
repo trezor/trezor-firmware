@@ -23,6 +23,7 @@ pytestmark = [
     pytest.mark.models("core"),
     pytest.mark.altcoin,
     pytest.mark.ward,
+    pytest.mark.experimental,
     pytest.mark.ward_wm("without"),
 ]
 
@@ -70,6 +71,8 @@ def _another_device(client: Client) -> Session:
         passphrase_protection=False,
         label="test",
     )
+    # WARD messages are experimental, and the wipe turned that off again
+    device.apply_settings(client.get_seedless_session(), experimental_features=True)
     return client.get_session()
 
 

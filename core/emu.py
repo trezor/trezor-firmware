@@ -15,6 +15,7 @@ from typing import TextIO
 import click
 
 import trezorlib.debuglink
+import trezorlib.device
 from trezorlib._internal.emulator import MAX_PORT_OFFSET, CoreEmulator, TropicModel
 from trezorlib.cli.debug import record_screen
 from trezorlib.testing import translations
@@ -236,6 +237,11 @@ def _from_env(name: str) -> bool:
     help="Initialize device with SLIP-14 seed (all all all...)",
 )
 @click.option(
+    "--experimental",
+    is_flag=True,
+    help="With -s or -m, also enable experimental features (WARD needs them)",
+)
+@click.option(
     "-S",
     "--script-gdb-file",
     type=click.Path(exists=True, dir_okay=False),
@@ -294,6 +300,7 @@ def cli(
     quiet: bool,
     record_dir: Path | None,
     slip0014: bool,
+    experimental: bool,
     script_gdb_file: str | Path | None,
     temporary_profile: bool,
     tropic_emulator: bool | None,
@@ -346,6 +353,9 @@ def cli(
 
     if slip0014 and mnemonics:
         raise click.ClickException("Cannot use -s and --mnemonic together")
+
+    if experimental and not (slip0014 or mnemonics):
+        raise click.ClickException("--experimental needs a seed to set up: use -s or --mnemonic")
 
     if slip0014:
         mnemonics = [" ".join(["all"] * 12)]
@@ -493,6 +503,10 @@ def cli(
             passphrase_protection=False,
             label=label,
         )
+        if experimental:
+            trezorlib.device.apply_settings(
+                emulator.client.get_session(passphrase=None), experimental_features=True
+            )
 
     if lang:
         try:

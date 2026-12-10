@@ -33,6 +33,7 @@ from ...ward_app import ward_app_pinned  # noqa: F401
 
 pytestmark = [
     pytest.mark.ward,
+    pytest.mark.experimental,
     pytest.mark.models("core"),
 ]
 

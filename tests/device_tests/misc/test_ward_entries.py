@@ -30,6 +30,7 @@ pytestmark = [
     pytest.mark.models("core"),
     pytest.mark.altcoin,
     pytest.mark.ward,
+    pytest.mark.experimental,
     pytest.mark.ward_wm("without"),
 ]
 

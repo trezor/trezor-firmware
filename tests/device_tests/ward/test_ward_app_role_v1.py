@@ -35,6 +35,7 @@ from ...input_flows import InputFlowConfirmAllWarnings
 
 pytestmark = [
     pytest.mark.ward,
+    pytest.mark.experimental,
     pytest.mark.protocol("v1"),
     pytest.mark.models("core"),
 ]
