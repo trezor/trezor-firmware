@@ -141,6 +141,7 @@ test_arm_emu = [
     "test",
     "arm_emu",
     "models/arm_emu",
+    "framebuffer",
     "ipc",
     "usb_iface_wire",
     "sec/storage",
