@@ -69,13 +69,14 @@ refused. Any malformed part refuses the whole operation and is never reported as
 
 ## F3.3 Add authenticated record messages and test vectors
 
-Define the exchanges, identical on the [wallet and service channels](../ward-channels.md):
+Define the exchanges on the [wallet channel](../ward-channels.md#wallet-channel). Every WARD message
+is experimental: the device answers it only with experimental features enabled.
 
 - **Read:** device sends `entry_key`; host returns `sealed_content` and proof, or a witness key,
   digest and proof for absence. In a batch, proofs are against the root after prior staged edits.
 - **Write:** device returns `entry_key`, both sealed parts (empty for a deletion), the new
   counter, the wallet authentication tag, the public signature for the manager and a retry token.
-  A no-op returns no authorization.
+  A no-op returns no authorization. A flush of the offline queue answers with the same write ack.
 - **Storage:** hosts keep sealed parts verbatim, compute digests and serve proofs without keys;
   each transition is replicated with its sealed parts
   ([data loss in Evolu](../ward-trie.md#recovery-after-data-loss-in-evolu)). The manager never sees

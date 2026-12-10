@@ -86,7 +86,7 @@ def clear() -> None:
 
 # --- the online latch ---------------------------------------------------------------
 #
-# Set only by ADOPTING a WM-attested head (`adopt`); minting a nonce or ingesting an attestation
+# Set only by ADOPTING a WM-attested head (`adopt`); minting a nonce or verifying an attestation
 # proves nothing about the tree and must not set it. Dropped again when the device signs a step the
 # WM may accept (`transition.authorise`): "online" means current as of the latest adoption, and a
 # signed write may already have moved the WM past it. Session lifetime makes every new session

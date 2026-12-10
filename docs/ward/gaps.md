@@ -59,7 +59,7 @@ mitigations.
     `N_wm = 10` with missing Evolu links 9..10 enters `ROUND_ATTESTED`, authorizes WM
     step 10 → 11 carrying `root_8` (transitioning wallet state 8 → 11), records durable
     `pending_revert_tag`, and adopts `(11, root_8)` directly on the next sync. `wardd` (`H5`) also
-    reports explicit `missing_records` status rather than sending doomed single-step reconciles.
+    reports explicit `missing_records` status rather than sending doomed single-step adoptions.
   - **Secondary devices — Accepted MVP Gap (bridge walk & `Force-Rejoin` Post-MVP):** Because the
     MVP `T_body` wire format records `from_head = (10, root_10) -> to_head = (11, root_8)` (Δ = 1
     on WM), **other Trezors** of the wallet (at ≤ 8, or on the discarded 9..10 branch, or on a
@@ -81,8 +81,8 @@ mitigations.
 
 ## 4. Emulator Tooling
 
-- **UDP service-channel port bound:** Use emulator base ports ≤ 65528 until the launcher
-  validates `base_port + 7 <= 65535`.
+- **UDP service-channel port bound:** Closed. The service channel and its extra emulator port
+  were removed, and `emu.py` refuses a base port whose block would pass 65535.
 
 ## 5. WARD Manager Service
 

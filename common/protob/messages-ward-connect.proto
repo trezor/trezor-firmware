@@ -10,18 +10,11 @@ import "options.proto";
 import "messages-ward.proto";
 
 /*
- * WARD OVER THE ORDINARY CONNECTION.
+ * WARD OVER THE ORDINARY CONNECTION: the conversation in which the device drives the host.
  *
- * These messages exist only in a firmware that serves WARD over the same channel the WARD app is
- * already talking on -- so on this build the app owns the replica as well as invoking the
- * operations. They are the ones a WARD service channel replaces rather than reuses:
- *
- *   the device-initiated pull (WardEntryRequest) and the leaf-bearing acks a mutation returns,
- *   which a service build answers with its own request/response pair instead;
- *
- *   the three-message sync round and the two head-recovery requests, which a service build folds
- *   into device-initiated RPCs -- so a host cannot move the trusted head on a build where the
- *   service owns the replica.
+ * The WARD app owns the replica as well as invoking the operations, so it answers the device's
+ * pulls (WardEntryRequest, WardChainRequest), stores the leaf-bearing acks a mutation returns,
+ * and runs the sync round and the recovery requests.
  *
  * Shared types live in `messages-ward.proto`.
  */
@@ -135,9 +128,8 @@ message WardLeafAck {
     reserved 7;
 
     // 8 and 9 were `queued` and `remaining`, which only ever applied to the OFFLINE QUEUE.
-    // They now live on WardQueueAck, which is a separate message precisely so that neither
-    // field can appear on an ack that carries a real leaf. Reserved rather than reused, so a
-    // stale host cannot have an old field silently reinterpreted.
+    // A flush's `remaining` is field 14 now, set only on a flush. Reserved rather than reused,
+    // so a stale host cannot have an old field silently reinterpreted.
     reserved 8, 9;
 
     // THE WM-FACING AUTHORISATION for this same transition: Ed25519 under K_sig over exactly the
@@ -147,9 +139,8 @@ message WardLeafAck {
     //
     // WHY IT HAS TO BE HERE. Without it a WM has nothing to check, so whoever knows `ward_id`
     // can advance the counter and have every genuine device refused from then on -- the WM
-    // becomes a denial-of-service oracle. The service channel has carried this since it existed;
-    // connect, the transport that is actually developed, did not, so the authenticated
-    // predecessor check the design rests on was performed nowhere.
+    // becomes a denial-of-service oracle; without it the authenticated predecessor check the
+    // design rests on would be performed nowhere.
     //
     // ABSENT ON A NO-OP. An idempotent delete of a path that already held nothing produced no
     // transition, so it carries neither this nor `auth_commit`.

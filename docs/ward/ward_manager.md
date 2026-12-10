@@ -159,8 +159,8 @@ sequenceDiagram
     H->>W: POST open (nonce, proof)
     Note over W: verify proof under ward_id,<br/> consume challenge, replace session
     W-->>H: attestation of the head, bound to the nonce
-    H->>T: ingest the attestation
-    T->>T: reconcile, or walk the chain back to its stored head
+    H->>T: WardVerifyChain with the attestation
+    T->>T: verify it, walk the chain back to its stored head, adopt
 ```
 
 The manager verifies the proof, consumes the challenge and replaces the wallet's previous session

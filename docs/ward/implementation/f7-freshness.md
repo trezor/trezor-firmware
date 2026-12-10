@@ -51,8 +51,10 @@ sequenceDiagram
 ## F7.1 Implement durable per-wallet trusted heads
 
 The head slot itself -- counter and root -- arrives with chain history
-([F4.2](f4-chain-history.md#f42-verify-the-transition-chain)), where catch-up first adopts a
-head; F7.1 extends that record with the fields below.
+([F4.2](f4-chain-history.md#f42-verify-the-transition-chain)) and the MVP
+([F9.3](f9-no-manager-mvp.md#f93-catch-up-is-the-sync-and-it-persists)), where catch-up adopts and
+persists a head. F7 builds on the MVP: F7.1 makes a WARD Manager the default build
+(`--ward-without-wm` keeps the MVP) and extends that record with the fields below.
 
 Persist `(counter: u32be, root: [u8; 32], optional wm_signed_date: u64be, optional pending_revert_tag: [u8; 32], optional adoption_intent)`
 as one sealed flash record keyed by a device-local wallet ID across a fixed-capacity slot pool:
@@ -90,6 +92,9 @@ as one sealed flash record keyed by a device-local wallet ID across a fixed-capa
 
 ## F7.4 Implement synchronized head reconciliation
 
+A sync round is `WardSync` and then one `WardVerifyChain` carrying the round's attestation; the
+device pulls the links back to its stored head and answers `WardAdoptAck`.
+
 - **Zero-link (`att.succ == stored_head`):** Needs no `K_auth` tag; updates `wm_signed_date`,
   reclaims superseded claims, enters `SYNCED_FRESH`.
 - **Direct `pending_revert_tag` or One-link (`att.pred == stored_head`):** Verifies the single
@@ -97,6 +102,9 @@ as one sealed flash record keyed by a device-local wallet ID across a fixed-capa
 - **Multi-link walk (`att.succ_counter > stored_counter`):** Enters `ROUND_ATTESTED(att)` and walks
   `F4.2` to `stored_head`. Missing Evolu links leave the session in `ROUND_ATTESTED(att)` at
   `stored_head` so `F8.4` Attested Revert remains available; diverged roots enter `WM_FORKED`.
+- **WM behind (`att.succ_counter < stored_counter`):** Adopts nothing and answers `wm_behind`
+  (`-> WM_BEHIND`); the round may continue with roll-forward (`F8.5`). The user-approved demotion
+  (`F8.4`) is the exception and is adopted by the one link into the attested head.
 - **Offline catch-up:** Explicit caller request only (`H5.1`), requiring non-fresh state,
   `offered_counter >= stored_counter`, valid cached WM signature, and `F4.2` walk. Session-only by
   default; persisted (still non-fresh) only if the per-wallet held-confirmation toggle is active.
@@ -106,8 +114,7 @@ as one sealed flash record keyed by a device-local wallet ID across a fixed-capa
 Refuse before mutating flash: mismatched/replayed nonces; unattested adoptions (outside MVP);
 invalid genesis or Δ ∉ 1..8 (Δ ≠ 1 for `revert`); `att.succ_counter < stored_counter`
 or equal-counter root mismatches without matching `pending_revert_tag`; walks overshooting
-`stored_counter`; counter-based claim settlement; and service-channel attestations not matching the
-device's own publication nonce.
+`stored_counter`; and counter-based claim settlement.
 
 ## F7.6 Verify atomic updates and power-loss recovery
 

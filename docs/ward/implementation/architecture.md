@@ -54,7 +54,6 @@ flowchart LR
     Other <-->|"device session"| Trezor
     Other <-->|"lends session"| Adapter
     Adapter <-->|"unix socket + WARD protobufs"| wardd
-    Trezor -.->|"service channel (optional)"| wardd
 
     linkStyle 0,2,3,4,5,6 stroke-width:3px
 ```
@@ -119,9 +118,9 @@ Sync mints a fresh CSPRNG nonce on the Trezor and signs the WM's single-use chal
 | **Mini WARD cache, unified offline queue & migration** | [F1 Mini WARD cache](f1-offline-cache.md), [F6 Unified offline queue](f6-offline-queue.md), [F10 Migration from Mini WARD](f10-migration.md) |
 | **Entry identity, key hierarchy & AEAD sealing** | [Entry privacy & leaf encryption](../ward_leaf_encryption.md) (`F3`, `F5`) |
 | **On-device Merkle trie & two-stage deletion** | [F2 Authenticated Merkle trie](f2-merkle-trie.md) |
-| **Transition authentication, liveness & durable heads** | [F4 Chain history verification](f4-chain-history.md), [F7 Firmware freshness and durable heads](f7-freshness.md) |
+| **Transition authentication, liveness & durable heads** | [F4 Chain history verification](f4-chain-history.md), [F9 No-Manager deployment (MVP)](f9-no-manager-mvp.md), [F7 Firmware freshness and durable heads](f7-freshness.md) |
 | **Queue batching, reverts & branch recovery** | [F8 Batching, reverts, and branch recovery](f8-rollback-batching.md) |
-| **Dedicated background service channel** | [F11 Service channel](f11-service-channel.md) |
+| **Dedicated background service channel (removed)** | [F11 Service channel](f11-service-channel.md), kept as a record; the wallet channel's application role covers its use |
 | **Suite `wardd` daemon & external HWI WARD adapter** | [H1 `wardd` and HWI host adapter](h1-wardd-host-adapter.md) |
 | **Host trie & chain history reconstruction** | [H2 Host trie reconstruction](h2-host-trie.md), [H3 History reconstruction](h3-history-reconstruction.md) |
 | **WARD Manager cloud service** | [H4 WARD Manager service](h4-ward-manager-service.md) |

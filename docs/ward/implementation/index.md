@@ -7,9 +7,10 @@ Host and Suite tasks name the tasks they depend on.
 ## Firmware
 
 The offline cache (Mini WARD) comes first, then the trie, entry authentication, chain history,
-entry confidentiality, the offline queue, freshness, and rollback and batching. The no-Manager
-deployment (MVP) ships the same firmware without a manager. Migration from the miniscript store and
-the service channel follow the miniscript release.
+entry confidentiality and the offline queue. The no-Manager deployment (MVP) builds on them; the
+WARD Manager's freshness, then rollback and batching, build on the MVP, and a build without a
+manager (`--ward-without-wm`) stays the MVP. Migration from the miniscript store follows the
+miniscript release. The service channel was dropped.
 
 - **[F1 Offline cache in miniscript (Mini WARD)](f1-offline-cache.md)** (on `main`)
   - [F1.1 Implement persistent offline record storage](f1-offline-cache.md#f11-implement-persistent-offline-record-storage)
@@ -40,6 +41,12 @@ the service channel follow the miniscript release.
   - [F6.3 Implement durable claim journal](f6-offline-queue.md#f63-implement-durable-claim-journal)
   - [F6.4 Support verified leaf pinning and pending restores](f6-offline-queue.md#f64-support-verified-leaf-pinning-and-pending-restores)
   - [F6.5 Implement authenticated queue backup export and restore](f6-offline-queue.md#f65-implement-authenticated-queue-backup-export-and-restore)
+- **[F9 No-Manager deployment (MVP)](f9-no-manager-mvp.md)**
+  - [F9.1 Build option and gating](f9-no-manager-mvp.md#f91-build-option-and-gating)
+  - [F9.2 Sign each step for the host](f9-no-manager-mvp.md#f92-sign-each-step-for-the-host)
+  - [F9.3 Catch-up is the sync, and it persists](f9-no-manager-mvp.md#f93-catch-up-is-the-sync-and-it-persists)
+  - [F9.4 wardd without a manager](f9-no-manager-mvp.md#f94-wardd-without-a-manager)
+  - [F9.5 What the MVP does not guarantee](f9-no-manager-mvp.md#f95-what-the-mvp-does-not-guarantee)
 - **[F7 Firmware freshness and latest counter](f7-freshness.md)**
   - [F7.1 Implement durable per-wallet trusted heads](f7-freshness.md#f71-implement-durable-per-wallet-trusted-heads)
   - [F7.2 Implement nonce-bound WM attestation verification](f7-freshness.md#f72-implement-nonce-bound-wm-attestation-verification)
@@ -54,14 +61,8 @@ the service channel follow the miniscript release.
   - [F8.4 Authorize reverts with monotonic counters](f8-rollback-batching.md#f84-authorize-reverts-with-monotonic-counters)
   - [F8.5 Implement fork and missing-history recovery](f8-rollback-batching.md#f85-implement-fork-and-missing-history-recovery)
   - [F8.6 Protect recovery against authorization replay](f8-rollback-batching.md#f86-protect-recovery-and-queue-flows-against-authorization-replay)
-- **[F9 No-Manager deployment (MVP)](f9-no-manager-mvp.md)**
-  - [F9.1 Build option and gating](f9-no-manager-mvp.md#f91-build-option-and-gating)
-  - [F9.2 Sign each step for the host](f9-no-manager-mvp.md#f92-sign-each-step-for-the-host)
-  - [F9.3 Catch-up is the sync, and it persists](f9-no-manager-mvp.md#f93-catch-up-is-the-sync-and-it-persists)
-  - [F9.4 wardd without a manager](f9-no-manager-mvp.md#f94-wardd-without-a-manager)
-  - [F9.5 What the MVP does not guarantee](f9-no-manager-mvp.md#f95-what-the-mvp-does-not-guarantee)
 - **[F10 Migration from the miniscript store](f10-migration.md)**
-- **[F11 Service channel](f11-service-channel.md)**
+- **[F11 Service channel](f11-service-channel.md)** (removed)
 
 ## Host and wardd
 
@@ -118,6 +119,5 @@ through the same service's relay.
 
 ## Open questions
 
-Open questions are listed in [F11](f11-service-channel.md#open-questions),
-[H3](h3-history-reconstruction.md#open-questions), [H6](h6-suite-ward-ux.md#open-questions)
-and [S1](s1-suite-backup-ux.md#open-questions).
+Open questions are listed in [H3](h3-history-reconstruction.md#open-questions),
+[H6](h6-suite-ward-ux.md#open-questions) and [S1](s1-suite-backup-ux.md#open-questions).

@@ -1,5 +1,11 @@
 # F11 Service channel
 
+**Removed.** The service channel was built behind a build option, deprecated, and then dropped
+with its messages, interface and tests: the wallet channel's
+[application role](../ward-channels.md#wallet-channel) covers its use: on the Trezor Host Protocol
+it already gives one host, chosen by the user, sole use of WARD on the device. This page is kept
+as a record of the design.
+
 On the [wallet channel](../ward-channels.md#wallet-channel) the application relays every exchange
 between the Trezor and wardd. On the
 [dedicated service channel](../ward-channels.md#dedicated-service-channel) the application still

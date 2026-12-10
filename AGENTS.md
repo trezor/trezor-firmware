@@ -116,6 +116,9 @@ Makefiles if in doubt; this file only captures what is non-obvious.
   one session (default both: the WM's and the MVP's), `--single-session` runs one session on one
   stack (quick, fixed ports). Leaves `steps/`, `report/`, `tests/<NN>/` and `summary.md` in
   `build/ward-stack/<MODEL>-<time>/`. Needs network access for the Suite fetch and yarn.
+- WARD messages are experimental: a device answers them only with experimental features enabled.
+  WARD device tests enable them (`pytest.mark.experimental`) and the stack starts its emulators
+  with them; for an emulator of your own, `./core/emu.py -s --experimental` (needs `-s` or `-m`).
 - Crypto: `make -C crypto` then e.g. `crypto/tests/test_check`. Storage: `make -C storage/tests build tests_all`.
 - Coverage: `make -C core coverage` (builds a frozen emulator if needed). CI threshold is 85%.
 

@@ -48,7 +48,7 @@ flowchart LR
 | **Connect** | `H1` (internal) | The device session, and native calls into `wardd`. |
 | **`wardd`** | `H2`, `H3`, `H5` | The WARD Evolu store, the keyless trie and linear chain proofs. Runs inside Suite, on the single active host. |
 | **Suite Sync client** | `H7` | The delegated key, and funding of the WARD owner. |
-| **Trezor** | `F2`–`F8`, `F10` | Keys (`F3`, `F5`), Merkle proofs (`F2`), the `K_auth` chain (`F4`), the durable head (`F7.1`), the offline queue and `F10` migration (`F8`, `F10`, `F6`). The single active device. |
+| **Trezor** | `F2`–`F10` | Keys (`F3`, `F5`), Merkle proofs (`F2`), the `K_auth` chain (`F4`), the durable head (`F7.1`), the offline queue and `F10` migration (`F8`, `F10`, `F6`). The single active device. |
 | **Evolu relay** | — | Encrypted off-site backup; an existing Suite Sync service. |
 | **Quota Manager** | — | Admits the WARD owner once it is funded; an existing Suite Sync service. Suite Sync runs without a WARD Manager. |
 
@@ -88,8 +88,8 @@ Features by the **Phase** of the tasks below:
   values under its own key `K_data(app)` (`F3`, `F5.2`).
 * Merkle-verified storage: membership and absence proofs, insert and update roots on the Trezor,
   and the host's trie and proofs; pointers are not supported (`F2.1`–`F2.4`, `H2`).
-* Chain verification and sync along a single history, no fork handling (`F4.1`–`F4.2`, `F7.1`,
-  `F7.4`–`F7.5`, `H3`, `H5.1`–`H5.3`).
+* Chain verification and sync along a single history, no fork handling (`F4.1`–`F4.2`, `F9`,
+  `F7.1`, `F7.4`–`F7.5`, `H3`, `H5.1`–`H5.3`).
 * Suite integration over Connect, and backup to the Evolu relay of Suite Sync (`H1` internal,
   `H7`).
 * Deletion in one step: the entry is removed from the tree (`F2.5` one-step).
@@ -127,7 +127,7 @@ Features by the **Phase** of the tasks below:
 
 **WARD4**:
 
-* The service channel (`F11`).
+* Dropped: the service channel (`F11`); the wallet channel's application role covers its use.
 * File backup of the offline queue, and its Suite screens (`F6.5`, `S1`).
 
 ### 2.1 Firmware Tasks (`F1` – `F11`)
@@ -169,7 +169,7 @@ Features by the **Phase** of the tasks below:
 | <a id="task-f8-4"></a>**`F8.4`** | Monotonic reverts | **WARD3** | Extends the optional `F8.4` with WM-attested and `WM_BEHIND` reverts, and includes the manual local tail reset (`N -> N + 1` carrying `root_M` when `M_evolu < N_trezor`) if the MVP left it out. |
 | <a id="task-f8-5"></a>**`F8.5`** | Branch `Rejoin`, `Roll-forward`, & `Re-add` | **WARD3** | Extends `F4.2` with branch recovery: LCA rejoin, two-pass WM roll-forward, force-rejoin, and dead-branch re-add and closure. |
 | **`F8.6`** | WM session & recovery replay protection | **WARD3** | Extends the replay protection of `K_auth` and the monotonic counter (`F4.1`, `F7.5`) with WM session-nonce replay tracking. |
-| **`F11`** | Dedicated background service channel | **WARD4** | Extends the wallet channel (`H1` internal) with a secondary USB/UDP service channel. |
+| **`F11`** | Dedicated background service channel | **Dropped** | Built as a secondary USB/UDP service channel, then removed: the wallet channel's application role covers its use. |
 | **`F6.5`** | Encrypted standalone queue backup export/import | **WARD4** | Extends the offline queue (`F6.1`–`F6.4`) with an encrypted standalone backup export and import. |
 
 ### 2.2 Host, Cloud, and UI Tasks (`H1` – `H7`, `S1`)
@@ -209,7 +209,7 @@ Features by the **Phase** of the tasks below:
 | ----- | ----- | ----- | 
 | **WARD Manager Cloud Service (`H4`)** | Manager-free operation; `wardd` validates `"WARD MVP STEP v1"` signatures and chains transitions locally in Evolu. | WARD3 | 
 | **External HWI / Liana Support (`H1` Adapter)** | No unix-socket IPC server or external `WARD Adapter`; external wallets continue using local `F1` Mini WARD policy registration offline. | WARD3 | 
-| **Background Service Channel (`F11`)** | All proofs, sync walks, and queue flushes run interactively over Connect's primary wallet channel. | WARD4 | 
+| **Background Service Channel (`F11`)** | All proofs, sync walks, and queue flushes run interactively over Connect's primary wallet channel. | Dropped | 
 | **Application Key Release (`F5.3` `WARDExportKeys`)** | MVP1 seals content under `K_data(app)` but never releases a key; `WARDExportKeys` is refused. | MVP2 | 
 | **Pointer / Symlink Entries (`F2.2` Pointers)** | Only direct value and tombstone leaves are supported; `"pointer"` `entry_type` is rejected. | WARD3 | 
 | **Filtered Per-App Listings (`F2.8` Filtered)** | Only device-confirmed full-wallet enumeration (`F2.8` unfiltered restore stream) is exposed for host rehydration. | MVP2 (with `F5.3`) | 
