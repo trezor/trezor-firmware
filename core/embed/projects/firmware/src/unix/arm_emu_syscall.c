@@ -826,7 +826,8 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
 
     case SYSCALL_STORAGE_SET: {
       const void* val = IN_OPT(args[1], (uint16_t)args[2]);
-      CHECK(val || !args[1]);
+      // NULL only for an empty value, as on the device
+      CHECK(val != NULL || (args[1] == 0 && (uint16_t)args[2] == 0));
       args[0] = storage_set((uint16_t)args[0], val, (uint16_t)args[2]);
     } break;
 
