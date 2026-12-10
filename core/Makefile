@@ -132,7 +132,7 @@ test_rust: ## run rs unit tests
 	xtask test crypto
 	xtask test rtl
 	xtask test sys --features test_arm_emu
-	xtask test io
+	xtask test io --features test_arm_emu
 	xtask test api
 	xtask test trezor_lib
 	# TODO:

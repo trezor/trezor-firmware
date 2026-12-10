@@ -88,6 +88,15 @@ fn main() -> Result<()> {
             lib.add_source("src/test_setup.c");
         }
 
+        if cfg!(feature = "test_arm_emu") {
+            // The ARM emulator's syscall handler, which the firmware project
+            // builds, and its tests (src/arm_emu_tests.rs)
+            lib.add_sources([
+                "../projects/firmware/src/unix/arm_emu_syscall.c",
+                "../projects/firmware/src/unix/arm_emu_syscall_test.c",
+            ]);
+        }
+
         Ok(())
     })
 }

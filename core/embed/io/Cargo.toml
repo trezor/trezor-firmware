@@ -136,6 +136,17 @@ test = [
     "display_panel_lx250a2401a",
     "smp",
 ]
+# Also the ARM emulator's syscall handler tests, which need Unicorn
+test_arm_emu = [
+    "test",
+    "arm_emu",
+    "models/arm_emu",
+    "ipc",
+    "usb_iface_wire",
+    "sec/storage",
+    "sys/applets",
+    "sys/dbg_console",
+]
 
 # --------------------------------------------------------------------------
 # Automatically derived features (do not enable from outside)
