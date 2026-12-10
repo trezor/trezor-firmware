@@ -520,6 +520,45 @@ mod tests {
         assert_eq!(address.ok().unwrap().to_string(), "mvbu1Gdy8SUjTenqerxUaZyYjmveZvt33q");
     }
 
+    #[test]
+    #[serial]
+    fn test_sign_message() {
+        use bitcoin::{
+            hashes::Hash, secp256k1::Secp256k1, sign_message::signed_msg_hash, Address,
+            CompressedPublicKey, Network,
+        };
+
+        let mut emulator = init_emulator();
+        // "é" as "e" with a combining accent, signed normalized to a single character.
+        let message = "Hello, world! e\u{301}";
+        let digest = signed_msg_hash("Hello, world! \u{e9}").to_byte_array();
+        let digest = bitcoin::secp256k1::Message::from_digest(digest);
+        for (path, script_type) in [
+            ("m/44h/1h/0h/0/0", InputScriptType::SPENDADDRESS),
+            ("m/49h/1h/0h/0/0", InputScriptType::SPENDP2SHWITNESS),
+            ("m/84h/1h/0h/0/0", InputScriptType::SPENDWITNESS),
+        ] {
+            let path = DerivationPath::from_str(path).unwrap();
+            let (address, signature) = with_auto_approve(|| {
+                handle_interaction(
+                    emulator
+                        .sign_message(message.to_owned(), &path, script_type, Network::Testnet)
+                        .unwrap(),
+                )
+            })
+            .expect("Failed to sign message");
+            // The key recovered from the signature belongs to the address.
+            let key = Secp256k1::verification_only().recover_ecdsa(&digest, &signature).unwrap();
+            let key = CompressedPublicKey(key);
+            let expected = match script_type {
+                InputScriptType::SPENDADDRESS => Address::p2pkh(key, Network::Testnet),
+                InputScriptType::SPENDP2SHWITNESS => Address::p2shwpkh(&key, Network::Testnet),
+                _ => Address::p2wpkh(&key, Network::Testnet),
+            };
+            assert_eq!(address, expected, "{script_type:?}");
+        }
+    }
+
     /// The key of the emulator at `path`.
     fn device_key(
         emulator: &mut Trezor,
