@@ -90,7 +90,8 @@ typedef struct {
   uint8_t src_alpha;
   uint8_t src_downscale;
 } g_bitblt_t;
-_Static_assert(sizeof(g_bitblt_t) == 40, "guest gfx_bitblt_t");
+_Static_assert(sizeof(g_bitblt_t) == (sizeof(gfx_color_t) == 4 ? 40 : 32),
+               "guest gfx_bitblt_t");
 
 // `systask_postmortem_t`
 typedef struct {
