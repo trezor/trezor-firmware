@@ -212,7 +212,7 @@ function onClick(id, handler) {
 }
 
 function onLoad() {
-    if (window.location.protocol === "file") return
+    if (window.location.protocol === "file:") return
 
     for (let elem of document.getElementsByClassName("script-hidden")) {
         elem.classList.remove("script-hidden")
