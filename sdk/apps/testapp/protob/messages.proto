@@ -35,4 +35,8 @@ enum MessageType {
     MessageType_Data = 27;
     MessageType_Crash = 28;
     MessageType_Failure = 29;
+    MessageType_RecoverableSignature = 30;
+    MessageType_GetPrivateNode = 31;
+    MessageType_PrivateNode = 32;
+    MessageType_FillRandomBuffer = 33;
 }

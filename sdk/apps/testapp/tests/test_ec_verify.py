@@ -162,6 +162,21 @@ def test_ecdsa_verify_out_of_range(
 
 
 @pytest.mark.parametrize("curve", ECDSA_CURVES)
+def test_ecdsa_verify_digest_zero_digest(
+    session: Session, instance_id: int, curve: m.EcdsaCurve
+):
+    """With an all-zero digest, `r = s = Q.x` verifies for any key `Q`: such a
+    forgery is refused."""
+    pubkey = signing.public_key(signing.ecdsa_key(curve, 0xC0FFEE), True)
+    n = signing.CURVES[curve].order
+    x = (int.from_bytes(pubkey[1:], "big") % n).to_bytes(32, "big")
+    with raises(SdkError.DataError, INVALID_SIGNATURE):
+        testapp_ext.ecdsa_verify_digest(
+            session, instance_id, curve, pubkey, x + x, b"\x00" * 32
+        )
+
+
+@pytest.mark.parametrize("curve", ECDSA_CURVES)
 @pytest.mark.parametrize("length", [0, 63, 65])
 def test_ecdsa_verify_signature_length(
     session: Session, instance_id: int, curve: m.EcdsaCurve, length: int

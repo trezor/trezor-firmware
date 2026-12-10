@@ -1,9 +1,10 @@
-//! A test-only app that exposes every SDK crypto function to the host.
+//! A test-only app that exposes every SDK crypto and high-trust function to
+//! the host.
 //!
 //! Each wire request names one function and carries its parameters; the app
 //! calls the function and answers with its result, or with the error it
 //! returned. Meant for device tests of the crypto API; dev-signed only, and
-//! it must never ship.
+//! it must never ship: it hands out private keys.
 
 #![cfg_attr(not(test), no_std)]
 #![cfg_attr(not(test), no_main)]
@@ -18,14 +19,15 @@ use trezor_app_sdk::{
 
 pub(crate) mod alloc_types;
 mod crypto;
+mod high_trust;
 pub(crate) mod proto;
 
 use proto::messages::MessageType;
 use proto::testapp::{
     Base58CheckDecode, Base58CheckEncode, Base58Decode, Base58Encode, CheckAddressMac, Crash,
     EcdsaRecoverPubkey, EcdsaSignDigest, EcdsaUncompressPubkey, EcdsaVerify, EcdsaVerifyDigest,
-    Ed25519Sign, Ed25519Verify, Failure, GetAddressMac, GetPublicNode, Hash, Hmac,
-    failure::FailureType,
+    Ed25519Sign, Ed25519Verify, Failure, FillRandomBuffer, GetAddressMac, GetPrivateNode,
+    GetPublicNode, Hash, Hmac, failure::FailureType,
 };
 
 /// Wire codec for [`wire_handler!`] — encodes/decodes messages via [`prost`].
@@ -68,7 +70,7 @@ wire_handler!(
     handle_ecdsa_sign_digest,
     ProstCodec,
     EcdsaSignDigest,
-    MessageType::Signature,
+    MessageType::RecoverableSignature,
     crypto::ecdsa_sign_digest
 );
 wire_handler!(
@@ -155,6 +157,20 @@ wire_handler!(
     MessageType::Data,
     crypto::base58check_decode
 );
+wire_handler!(
+    handle_get_private_node,
+    ProstCodec,
+    GetPrivateNode,
+    MessageType::PrivateNode,
+    high_trust::get_private_node
+);
+wire_handler!(
+    handle_fill_random_buffer,
+    ProstCodec,
+    FillRandomBuffer,
+    MessageType::Data,
+    high_trust::fill_random_buffer
+);
 
 // the SDK's `test` feature implements the entry point
 #[cfg(not(feature = "test"))]
@@ -193,6 +209,8 @@ pub fn handle_wire_message(id: i32, data: &[u8]) -> Result<()> {
         Ok(MessageType::Base58Decode) => handle_base58_decode(data),
         Ok(MessageType::Base58CheckEncode) => handle_base58check_encode(data),
         Ok(MessageType::Base58CheckDecode) => handle_base58check_decode(data),
+        Ok(MessageType::GetPrivateNode) => handle_get_private_node(data),
+        Ok(MessageType::FillRandomBuffer) => handle_fill_random_buffer(data),
         // an error out of `app()` ends the app as crashed; a panic would abort
         // the whole emulator (`panic = "immediate-abort"`)
         Ok(MessageType::Crash) => {

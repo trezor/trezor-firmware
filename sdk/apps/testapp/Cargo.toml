@@ -1,7 +1,7 @@
 cargo-features = ["panic-immediate-abort"]
 
-# A test-only app: exposes every SDK crypto function to the host, so device
-# tests can exercise it. Dev-signed only; it must never ship.
+# A test-only app: exposes every SDK crypto and high-trust function to the
+# host, so device tests can exercise them. Dev-signed only; it must never ship.
 
 [package]
 name = "testapp"
@@ -16,6 +16,7 @@ stack-size = 16384
 heap-size = 32768
 # Host wire messages land here, so it must exceed the SDK default; see tron.
 ipc-buffer-size = 8192
+# high-trust (ring 0 or 1), for the `high_trust` API
 app-ring = 1
 curves = ["ed25519", "secp256k1", "nist256p1"]
 paths = [
@@ -25,7 +26,7 @@ paths = [
 ]
 
 [dependencies]
-trezor-app-sdk = { path = "../../crates/trezor-app-sdk" }
+trezor-app-sdk = { path = "../../crates/trezor-app-sdk", features = ["high_trust"] }
 prost = { version = "0.14.1", default-features = false, features = ["derive"] }
 ufmt = { version = "0.2.0", default-features = false }
 
