@@ -45,13 +45,10 @@ pub enum Error {
     /// An unexpected interaction request was returned by the device.
     #[error("unexpected interaction request: {0:?}")]
     UnexpectedInteractionRequest(InteractionType),
-    /// The given Bitcoin network is not supported.
-    #[error("given network is not supported")]
-    UnsupportedNetwork,
     /// Provided entropy is not 32 bytes.
     #[error("provided entropy is not 32 bytes")]
     InvalidEntropy,
-    /// The device erenced a non-existing input or output index.
+    /// The device referenced a non-existing input or output index.
     #[error("device referenced non-existing input or output index: {0}")]
     TxRequestInvalidIndex(usize),
 
@@ -74,7 +71,7 @@ pub enum Error {
     #[cfg(feature = "bitcoin")]
     #[error(transparent)]
     Base58(#[from] bitcoin::base58::Error),
-    /// The device erenced an unknown TXID.
+    /// The device referenced an unknown TXID.
     #[cfg(feature = "bitcoin")]
     #[error("device referenced unknown TXID: {0}")]
     TxRequestUnknownTxid(bitcoin::hashes::sha256d::Hash),
