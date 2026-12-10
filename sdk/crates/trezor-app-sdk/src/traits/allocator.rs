@@ -19,6 +19,8 @@ impl From<Layout> for FfiLayout {
 
 impl From<FfiLayout> for Layout {
     fn from(layout: FfiLayout) -> Self {
+        // SAFETY: the only way to construct a FfiLayout is From<Layout>,
+        // so rebuilding a `Layout` with the same values is safe.
         unsafe { Layout::from_size_align_unchecked(layout.size, layout.align) }
     }
 }
