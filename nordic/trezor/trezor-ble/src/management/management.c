@@ -19,11 +19,13 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 #include <zephyr/kernel.h>
 #include <zephyr/types.h>
 
 #include <app_version.h>
+#include <zephyr/drivers/hwinfo.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/sys/crc.h>
@@ -144,8 +146,11 @@ static int read_image_sha256(uint8_t area_id,
   return rc;
 }
 
+// Length of the device ID appended to the info response
+#define DEVICE_ID_LEN 8
+
 static void send_info(void) {
-  uint8_t data[9 + IMAGE_HASH_LEN] = {0};
+  uint8_t data[9 + IMAGE_HASH_LEN + DEVICE_ID_LEN] = {0};
 
   data[0] = MGMT_RESP_INFO;
   data[1] = APP_VERSION_MAJOR;
@@ -161,6 +166,16 @@ static void send_info(void) {
   if (rc < 0) {
     LOG_ERR("Failed to read image SHA-256: %d", rc);
     return;
+  }
+
+  // Factory-programmed chip ID, most significant byte first. Appended, so
+  // that older STM32 firmware still accepts the response. Left zero if
+  // unavailable.
+  ssize_t id_len =
+      hwinfo_get_device_id(&data[9 + IMAGE_HASH_LEN], DEVICE_ID_LEN);
+  if (id_len != DEVICE_ID_LEN) {
+    LOG_ERR("Failed to read device ID: %d", (int)id_len);
+    memset(&data[9 + IMAGE_HASH_LEN], 0, DEVICE_ID_LEN);
   }
 
   trz_comm_send_msg(NRF_SERVICE_MANAGEMENT, data, sizeof(data));
