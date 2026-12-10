@@ -1,6 +1,7 @@
+use super::{error::Error, thp::ThpProtocol, ProtoMessage, ProtocolVersion};
 use crate::{
     protos::{failure::FailureType, Failure, MessageType},
-    transport::{error::Error, ProtoMessage},
+    Config,
 };
 use byteorder::{BigEndian, ByteOrder};
 use protobuf::{Enum, Message};
@@ -11,12 +12,17 @@ use std::{
 use tracing::{debug, warn};
 
 /// A link represents a serial connection to send and receive byte chunks from and to a device.
-pub trait Link {
+///
+/// Implement it to communicate with devices over a medium not supported by this crate, see
+/// [`crate::client::trezor_with_link`].
+pub trait Link: Send + Sync {
     fn write_chunk(&mut self, chunk: Vec<u8>) -> Result<(), Error>;
 
     /// Read a chunk, waiting at most `timeout`. Returns `Ok(None)` if the timeout expired.
     fn read_chunk(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, Error>;
 }
+
+pub(crate) type BoxedLink = Box<dyn Link>;
 
 /// How long to wait for the device to respond to the protocol probe.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -92,27 +98,82 @@ pub(crate) fn probe_thp<L: Link + ?Sized>(link: &mut L) -> Result<bool, Error> {
     }
 }
 
-/// A protocol is used to encode messages in chunks that can be sent to the device and to parse
-/// chunks into messages.
-pub trait Protocol {
-    fn write(&mut self, message: ProtoMessage) -> Result<(), Error>;
-    fn read(&mut self) -> Result<ProtoMessage, Error>;
-}
-
 /// The length of the chunks sent.
 const REPLEN: usize = 64;
+
+/// Protocol used to communicate with a device over a [`Link`].
+pub(crate) enum Protocol {
+    V1(ProtocolV1),
+    // Boxed, the channel state is much larger than the link.
+    Thp(Box<ThpProtocol>),
+}
+
+impl Protocol {
+    /// Detect the protocol the device uses by probing it, which aborts any operation in progress
+    /// on a device using protocol v1. With the Trezor Host Protocol, a channel is established,
+    /// see [`ThpProtocol::connect`].
+    pub(crate) fn connect(mut link: BoxedLink, config: &Config) -> Result<Self, Error> {
+        if probe_thp(&mut *link)? {
+            Ok(Self::Thp(Box::new(ThpProtocol::connect(link, config)?)))
+        } else {
+            Ok(Self::v1(link))
+        }
+    }
+
+    /// Use protocol v1 without probing, e.g. for the DebugLink.
+    pub(crate) fn v1(link: BoxedLink) -> Self {
+        Self::V1(ProtocolV1 { link })
+    }
+
+    pub(crate) fn version(&self) -> ProtocolVersion {
+        match self {
+            Self::V1(_) => ProtocolVersion::V1,
+            Self::Thp(_) => ProtocolVersion::Thp,
+        }
+    }
+
+    /// Send a message. With the Trezor Host Protocol, it is sent within the current session.
+    pub(crate) fn write(&mut self, message: ProtoMessage) -> Result<(), Error> {
+        match self {
+            Self::V1(protocol) => protocol.write(message),
+            Self::Thp(protocol) => protocol.write(message),
+        }
+    }
+
+    /// Wait for a message from the device.
+    pub(crate) fn read(&mut self) -> Result<ProtoMessage, Error> {
+        match self {
+            Self::V1(protocol) => protocol.read(),
+            Self::Thp(protocol) => protocol.read(),
+        }
+    }
+
+    pub(crate) fn as_thp(&self) -> Option<&ThpProtocol> {
+        match self {
+            Self::Thp(protocol) => Some(protocol.as_ref()),
+            Self::V1(_) => None,
+        }
+    }
+
+    pub(crate) fn as_thp_mut(&mut self) -> Option<&mut ThpProtocol> {
+        match self {
+            Self::Thp(protocol) => Some(protocol.as_mut()),
+            Self::V1(_) => None,
+        }
+    }
+}
 
 /// How long to wait for a response using protocol v1, the device may be waiting for the user.
 /// Afterwards, the call fails with [`Error::DeviceReadTimeout`]. One hour, as with the Trezor Host
 /// Protocol.
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
-/// The original binary protocol.
-pub struct ProtocolV1<L: Link> {
-    pub link: L,
+/// The original binary protocol ("codec v1").
+pub(crate) struct ProtocolV1 {
+    link: BoxedLink,
 }
 
-impl<L: Link> Protocol for ProtocolV1<L> {
+impl ProtocolV1 {
     fn write(&mut self, message: ProtoMessage) -> Result<(), Error> {
         // First generate the total payload, then write it to the transport in chunks.
         let mut data = vec![0; 8];
@@ -140,7 +201,7 @@ impl<L: Link> Protocol for ProtocolV1<L> {
     fn read(&mut self) -> Result<ProtoMessage, Error> {
         let chunk = self.link.read_chunk(RESPONSE_TIMEOUT)?.ok_or(Error::DeviceReadTimeout)?;
         if chunk[0] != 0x3f || chunk[1] != 0x23 || chunk[2] != 0x23 {
-            println!(
+            warn!(
                 "bad magic in v1 read: {:x}{:x}{:x} instead of 0x3f2323",
                 chunk[0], chunk[1], chunk[2]
             );
@@ -155,7 +216,7 @@ impl<L: Link> Protocol for ProtocolV1<L> {
         while data.len() < data_length {
             let chunk = self.link.read_chunk(RESPONSE_TIMEOUT)?.ok_or(Error::DeviceReadTimeout)?;
             if chunk[0] != 0x3f {
-                println!("bad magic in v1 read: {:x} instead of 0x3f", chunk[0]);
+                warn!("bad magic in v1 read: {:x} instead of 0x3f", chunk[0]);
                 return Err(Error::DeviceBadMagic);
             }
 

@@ -22,8 +22,8 @@ use crate::{
     messages::TrezorMessage,
     protos,
     protos::MessageType::*,
-    transport::{ProtoMessage, Transport},
-    AvailableDevice,
+    transport::{protocol::Protocol, Link, ProtoMessage},
+    AvailableDevice, Config,
 };
 use protobuf::MessageField;
 use tracing::{debug, trace};
@@ -34,7 +34,7 @@ pub struct Trezor {
     device: Option<AvailableDevice>,
     // Cached features for later inspection.
     features: Option<protos::Features>,
-    transport: Box<dyn Transport>,
+    protocol: Protocol,
     pin_callback: Option<Box<PinCallback>>,
     /// Answer to the passphrase request expected while opening a wallet with protocol v1, see
     /// [`Trezor::new_session`].
@@ -44,13 +44,17 @@ pub struct Trezor {
 /// Asks the user for the PIN, see [`Trezor::set_pin_callback`].
 type PinCallback = dyn FnMut(PinMatrixRequestType) -> Option<String> + Send + Sync;
 
-/// Create a new Trezor instance with the given transport.
-pub fn trezor_with_transport(transport: Box<dyn Transport>) -> Trezor {
-    Trezor { device: None, transport, features: None, pin_callback: None, pending_passphrase: None }
+/// Connect to a device over a custom [`Link`], e.g. over a medium not supported by this crate.
+///
+/// Like [`AvailableDevice::connect`], this detects the protocol the device uses and, for THP
+/// devices, establishes the channel using `config`.
+pub fn trezor_with_link(link: Box<dyn Link>, config: &Config) -> Result<Trezor> {
+    let protocol = Protocol::connect(link, config).map_err(Error::TransportConnect)?;
+    Ok(new_trezor(None, protocol))
 }
 
-pub(crate) fn trezor_with_device(device: AvailableDevice, transport: Box<dyn Transport>) -> Trezor {
-    Trezor { device: Some(device), ..trezor_with_transport(transport) }
+pub(crate) fn new_trezor(device: Option<AvailableDevice>, protocol: Protocol) -> Trezor {
+    Trezor { device, protocol, features: None, pin_callback: None, pending_passphrase: None }
 }
 
 impl Trezor {
@@ -105,8 +109,8 @@ impl Trezor {
     pub fn call_raw<S: TrezorMessage>(&mut self, message: S) -> Result<ProtoMessage> {
         self.thp_ensure_ready()?;
         let proto_msg = ProtoMessage(S::MESSAGE_TYPE, message.write_to_bytes()?);
-        self.transport.write_message(proto_msg).map_err(Error::TransportSendMessage)?;
-        self.transport.read_message().map_err(Error::TransportReceiveMessage)
+        self.protocol.write(proto_msg).map_err(Error::TransportSendMessage)?;
+        self.protocol.read().map_err(Error::TransportReceiveMessage)
     }
 
     /// Sends a message without waiting for a response.
@@ -115,7 +119,7 @@ impl Trezor {
     pub fn send_message<S: TrezorMessage>(&mut self, message: S) -> Result<()> {
         self.thp_ensure_ready()?;
         let proto_msg = ProtoMessage(S::MESSAGE_TYPE, message.write_to_bytes()?);
-        self.transport.write_message(proto_msg).map_err(Error::TransportSendMessage)
+        self.protocol.write(proto_msg).map_err(Error::TransportSendMessage)
     }
 
     /// Sends a message and returns a TrezorResponse with either the expected response message,
@@ -218,7 +222,7 @@ impl Trezor {
     /// device asks for the passphrase again, e.g. because another application started a new
     /// session in the meantime. Open the wallet again in that case.
     pub fn new_session(&mut self, passphrase: Passphrase) -> Result<()> {
-        if self.transport.as_thp().is_some() {
+        if self.protocol.as_thp().is_some() {
             return match passphrase.resolve(self.refresh_features()?)? {
                 Passphrase::Host(passphrase) => self.thp_create_session(Some(passphrase), false),
                 passphrase => self.thp_create_session(None, passphrase == Passphrase::OnDevice),
