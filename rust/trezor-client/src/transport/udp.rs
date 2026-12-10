@@ -2,14 +2,13 @@ use super::{error::Error, AvailableDeviceTransport, BoxedLink, Link};
 use crate::AvailableDevice;
 use std::{fmt, io::ErrorKind, net::UdpSocket, result::Result, time::Duration};
 
-// A collection of constants related to the Emulator Ports.
-mod constants {
-    pub(crate) const DEFAULT_HOST: &str = "127.0.0.1";
-    pub(crate) const DEFAULT_PORT: &str = "21324";
-    pub(crate) const LOCAL_LISTENER: &str = "127.0.0.1:0";
-}
+/// Address of the emulator, unless configured otherwise.
+const DEFAULT_HOST: &str = "127.0.0.1";
+const DEFAULT_PORT: u16 = 21324;
+const LOCAL_LISTENER: &str = "127.0.0.1:0";
 
-use constants::{DEFAULT_HOST, DEFAULT_PORT, LOCAL_LISTENER};
+/// How long to wait for the emulator to respond to a ping.
+const PING_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// The chunk size for the serial protocol.
 const CHUNK_SIZE: usize = 64;
@@ -20,21 +19,20 @@ const WRITE_TIMEOUT: Option<Duration> = Some(Duration::from_secs(1));
 #[derive(Clone, Debug)]
 pub struct AvailableUdpTransport {
     pub host: String,
-    pub port: String,
+    pub port: u16,
 }
 
+/// The path of the device, e.g. `udp:127.0.0.1:21324`, see [`crate::AvailableDevice::path`].
 impl fmt::Display for AvailableUdpTransport {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "udp:{}:{}", self.host, self.port)
     }
 }
 
-/// An actual serial HID USB link to a device over which bytes can be sent.
+/// A link to the emulator over which chunks can be sent.
 struct UdpLink {
     socket: UdpSocket,
-    device: (String, String),
 }
-// No need to implement drop as every member is owned
 
 impl Link for UdpLink {
     fn write_chunk(&mut self, chunk: Vec<u8>) -> Result<(), Error> {
@@ -61,60 +59,77 @@ impl Link for UdpLink {
 }
 
 impl UdpLink {
-    fn open(path: &str) -> Result<UdpLink, Error> {
-        let mut parts = path.split(':');
-        let link = Self {
-            socket: UdpSocket::bind(LOCAL_LISTENER)?,
-            device: (
-                parts.next().expect("Incorrect Path").to_owned(),
-                parts.next().expect("Incorrect Path").to_owned(),
-            ),
-        };
-        link.socket.connect(path)?;
-        Ok(link)
+    fn open(host: &str, port: u16) -> Result<UdpLink, Error> {
+        let socket = UdpSocket::bind(LOCAL_LISTENER)?;
+        socket.connect((host, port))?;
+        Ok(Self { socket })
     }
 
-    // Ping the port and compare against expected response
+    /// Check whether the emulator responds to a ping.
     fn ping(&self) -> Result<bool, Error> {
         let mut resp = [0; CHUNK_SIZE];
-        self.socket.send("PINGPING".as_bytes())?;
-        let size = self.socket.recv(&mut resp)?;
-        Ok(&resp[..size] == "PONGPONG".as_bytes())
+        self.socket.set_read_timeout(Some(PING_TIMEOUT))?;
+        self.socket.send(b"PINGPING")?;
+        match self.socket.recv(&mut resp) {
+            Ok(size) => Ok(&resp[..size] == b"PONGPONG"),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::ConnectionRefused
+                ) =>
+            {
+                Ok(false)
+            }
+            Err(e) => Err(e.into()),
+        }
     }
 }
 
-/// Find the emulator listening at `path`, or at the default address if `None`.
-pub fn find_devices(path: Option<&str>) -> Result<Vec<AvailableDevice>, Error> {
-    let mut devices = Vec::new();
-    let mut dest = String::new();
-    match path {
-        Some(p) => dest = p.to_owned(),
-        None => {
-            dest.push_str(DEFAULT_HOST);
-            dest.push(':');
-            dest.push_str(DEFAULT_PORT);
-        }
-    };
-    let link = UdpLink::open(&dest)?;
-    if link.ping()? {
-        devices.push(AvailableDevice {
-            transport: AvailableDeviceTransport::Udp(AvailableUdpTransport {
-                host: link.device.0,
-                port: link.device.1,
-            }),
-        });
+/// Find the emulator listening at `address` (`host` or `host:port`), or at the default address if
+/// `None`.
+pub fn find_devices(address: Option<&str>) -> Result<Vec<AvailableDevice>, Error> {
+    let (host, port) = parse_address(address)?;
+    if !UdpLink::open(&host, port)?.ping()? {
+        return Ok(Vec::new());
     }
-    Ok(devices)
+    let transport = AvailableUdpTransport { host, port };
+    Ok(vec![AvailableDevice { transport: AvailableDeviceTransport::Udp(transport) }])
+}
+
+fn parse_address(address: Option<&str>) -> Result<(String, u16), Error> {
+    let Some(address) = address else {
+        return Ok((DEFAULT_HOST.to_owned(), DEFAULT_PORT));
+    };
+    match address.split_once(':') {
+        None => Ok((address.to_owned(), DEFAULT_PORT)),
+        Some((host, port)) => {
+            let port = port.parse().map_err(|_| Error::DeviceNotFound)?;
+            Ok((host.to_owned(), port))
+        }
+    }
 }
 
 /// Open a link to the emulator.
 pub(crate) fn open_link(transport: &AvailableUdpTransport) -> Result<BoxedLink, Error> {
-    Ok(Box::new(UdpLink::open(&format!("{}:{}", transport.host, transport.port))?))
+    Ok(Box::new(UdpLink::open(&transport.host, transport.port)?))
 }
 
 /// Open a link to the DebugLink of the emulator, which listens on the next port.
 pub(crate) fn open_debuglink(transport: &AvailableUdpTransport) -> Result<BoxedLink, Error> {
-    let port = transport.port.parse::<u16>().ok().and_then(|p| p.checked_add(1));
-    let port = port.ok_or(Error::DeviceNotFound)?;
-    Ok(Box::new(UdpLink::open(&format!("{}:{}", transport.host, port))?))
+    let port = transport.port.checked_add(1).ok_or(Error::DeviceNotFound)?;
+    Ok(Box::new(UdpLink::open(&transport.host, port)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_address() {
+        let address = |a| parse_address(a).ok();
+        assert_eq!(address(None), Some(("127.0.0.1".to_owned(), 21324)));
+        assert_eq!(address(Some("localhost")), Some(("localhost".to_owned(), 21324)));
+        assert_eq!(address(Some("10.0.0.1:31024")), Some(("10.0.0.1".to_owned(), 31024)));
+        assert_eq!(address(Some("10.0.0.1:x")), None);
+    }
 }

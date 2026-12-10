@@ -1,5 +1,8 @@
 //! Connecting to a device, shared by the examples.
 //!
+//! Like in trezorlib, the `TREZOR_PATH` environment variable selects the device, e.g.
+//! `udp:127.0.0.1:21324` for the emulator.
+//!
 //! A device that uses the Trezor Host Protocol requires pairing before it can be used. The
 //! pairing credential is stored in [`CREDENTIALS_FILE`], so that the next run connects without
 //! pairing. The file contains the host's private keys, keep it secret.
@@ -8,7 +11,7 @@
 #![allow(dead_code)]
 
 use std::{
-    fs,
+    env, fs,
     io::{self, Write},
 };
 
@@ -19,9 +22,19 @@ use trezor_client::{
 
 const CREDENTIALS_FILE: &str = "thp-credentials.txt";
 
-/// Connect to the only connected device, see [`connect_device`].
+/// Devices selected by `TREZOR_PATH`, or all devices if it is not set.
+pub fn find_devices() -> Vec<AvailableDevice> {
+    trezor_client::find_devices_by_path(env::var("TREZOR_PATH").ok().as_deref())
+}
+
+/// Connect to the only device found by [`find_devices`], see [`connect_device`].
 pub fn connect() -> Result<Trezor> {
-    setup(trezor_client::unique(&config())?)
+    let mut devices = find_devices();
+    match devices.len() {
+        0 => Err(Error::NoDeviceFound),
+        1 => connect_device(devices.remove(0)),
+        _ => Err(Error::DeviceNotUnique),
+    }
 }
 
 /// Connect to `device` and pair with it if needed. If the device asks for the PIN on the host,
