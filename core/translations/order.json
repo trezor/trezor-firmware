@@ -1324,5 +1324,10 @@
   "1322": "language__german",
   "1323": "language__indonesian",
   "1324": "language__portuguese",
-  "1325": "language__spanish"
+  "1325": "language__spanish",
+  "1326": "bitcoin__policy_keys",
+  "1327": "bitcoin__policy_name",
+  "1328": "bitcoin__title_register_policy",
+  "1329": "bitcoin__descriptor",
+  "1330": "bitcoin__view_descriptor"
 }

@@ -893,7 +893,11 @@ async def confirm_properties(
     hold: bool = False,
     br_code: ButtonRequestType = ButtonRequestType.ConfirmOutput,
     verb: str | None = None,
+    info_items: (
+        Sequence[tuple[str, Sequence[StrPropertyType] | str, str | None]] | None
+    ) = None,
 ) -> None:
+    """`info_items` are menu entries: (menu label, content, page title)."""
 
     assert props
 
@@ -902,12 +906,25 @@ async def confirm_properties(
         subtitle=subtitle,
         items=list(props),
         hold=hold,
+        external_menu=bool(info_items),
     ) as layout:
-        return await raise_if_not_confirmed(
-            layout,
-            br_name,
-            br_code,
+        if not info_items:
+            return await raise_if_not_confirmed(
+                layout,
+                br_name,
+                br_code,
+            )
+
+        from trezor.ui.layouts.menu import Menu, cancel_leaf, confirm_with_menu
+
+        menu = Menu(
+            [
+                create_info_menu_leaf(name, value, page_title)
+                for name, value, page_title in info_items
+            ]
+            + [cancel_leaf(TR.buttons__cancel, confirm=trezorui_api.confirm_cancel)]
         )
+        return await confirm_with_menu(layout, menu, br_name, br_code)
 
 
 async def confirm_total(

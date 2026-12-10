@@ -186,6 +186,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_bitcoin__commitment_data;
   MP_QSTR_bitcoin__confirm_locktime;
   MP_QSTR_bitcoin__create_proof_of_ownership;
+  MP_QSTR_bitcoin__descriptor;
   MP_QSTR_bitcoin__high_mining_fee_template;
   MP_QSTR_bitcoin__locktime_no_effect;
   MP_QSTR_bitcoin__locktime_set_to;
@@ -193,6 +194,8 @@ static void _librust_qstrs(void) {
   MP_QSTR_bitcoin__lot_of_change_outputs;
   MP_QSTR_bitcoin__multiple_accounts;
   MP_QSTR_bitcoin__new_fee_rate;
+  MP_QSTR_bitcoin__policy_keys;
+  MP_QSTR_bitcoin__policy_name;
   MP_QSTR_bitcoin__ticket_amount;
   MP_QSTR_bitcoin__title_confirm_details;
   MP_QSTR_bitcoin__title_finalize_transaction;
@@ -202,11 +205,13 @@ static void _librust_qstrs(void) {
   MP_QSTR_bitcoin__title_payjoin;
   MP_QSTR_bitcoin__title_proof_of_ownership;
   MP_QSTR_bitcoin__title_purchase_ticket;
+  MP_QSTR_bitcoin__title_register_policy;
   MP_QSTR_bitcoin__title_update_transaction;
   MP_QSTR_bitcoin__unknown_path;
   MP_QSTR_bitcoin__unusually_high_fee;
   MP_QSTR_bitcoin__unverified_external_inputs;
   MP_QSTR_bitcoin__valid_signature;
+  MP_QSTR_bitcoin__view_descriptor;
   MP_QSTR_bitcoin__voting_rights;
   MP_QSTR_ble__apps_connected;
   MP_QSTR_ble__disable;
