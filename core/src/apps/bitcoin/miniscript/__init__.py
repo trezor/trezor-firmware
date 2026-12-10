@@ -63,8 +63,6 @@ def validate_policy(
         key_expressions = collect_keys(policy.descriptor)
     except ValueError:
         raise DataError("Invalid descriptor")
-    except NotImplementedError:
-        raise DataError("Unsupported descriptor")
 
     next_key_idx = 0
     for key_idx, external_idx, internal_idx in key_expressions:
