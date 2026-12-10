@@ -21,6 +21,9 @@ if TYPE_CHECKING:
 def derive_node(key: MiniscriptKey, *address_n: int) -> bip32.HDNode:
     # Miniscript nodes use only secp256k1 curve.
     node = key.node
+    if node.private_key is not None:
+        raise DataError("Private key not allowed")
+
     node = bip32.HDNode(
         depth=node.depth,
         fingerprint=node.fingerprint,
