@@ -1,8 +1,8 @@
 //! # Error Handling
 
-use crate::protos;
 #[cfg(feature = "client")]
-use crate::{client::InteractionType, transport::error::Error as TransportError};
+use crate::transport::error::Error as TransportError;
+use crate::{protos, responses::InteractionType};
 
 /// Trezor result type. Aliased to [`std::result::Result`] with the error type
 /// set to [`Error`].
@@ -40,14 +40,16 @@ pub enum Error {
     TransportReceiveMessage(#[source] TransportError),
     /// Received an unexpected message type from the device.
     #[error("received unexpected message type: {0:?}")]
-    UnexpectedMessageType(protos::MessageType), //TODO(stevenroose) type alias
+    UnexpectedMessageType(protos::MessageType),
+    /// Received a message of an unknown type from the device.
+    #[error("received unknown message type: {0}")]
+    InvalidMessageType(u16),
     /// Error reading or writing protobuf messages.
     #[error(transparent)]
     Protobuf(#[from] protobuf::Error),
     /// A failure message was returned by the device.
     #[error("failure received: code={:?} message=\"{}\"", .0.code(), .0.message())]
     FailureResponse(protos::Failure),
-    #[cfg(feature = "client")]
     /// An unexpected interaction request was returned by the device.
     #[error("unexpected interaction request: {0:?}")]
     UnexpectedInteractionRequest(InteractionType),
@@ -62,9 +64,8 @@ pub enum Error {
     #[error("PSBT missing input tx: {0}")]
     InvalidPsbt(String),
 
-    #[cfg(feature = "client")]
     /// The requested wallet cannot be opened with the passphrase settings of the device, see
-    /// [`crate::Trezor::new_session`].
+    /// [`crate::requests::Passphrase::resolve`].
     #[error("cannot open the wallet: {0}")]
     Passphrase(&'static str),
 
