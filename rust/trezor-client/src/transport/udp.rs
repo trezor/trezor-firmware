@@ -1,8 +1,4 @@
-use super::{
-    error::Error,
-    protocol::{BoxedLink, Link},
-    AvailableDeviceTransport,
-};
+use super::{error::Error, AvailableDeviceTransport, BoxedLink, Link};
 use crate::AvailableDevice;
 use std::{fmt, io::ErrorKind, net::UdpSocket, result::Result, time::Duration};
 

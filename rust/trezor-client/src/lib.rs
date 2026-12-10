@@ -27,6 +27,7 @@ mod messages;
 
 pub mod client;
 pub mod error;
+pub mod protocol;
 pub mod protos;
 pub mod thp;
 pub mod transport;
@@ -45,17 +46,17 @@ pub use client::{
 pub use config::Config;
 pub use error::{Error, Result, ThpError};
 pub use messages::TrezorMessage;
+pub use protocol::ProtocolVersion;
 pub use thp::PairingCredential;
-pub use transport::ProtocolVersion;
 
 #[cfg(feature = "bitcoin")]
 pub use flows::sign_tx::SignTxProgress;
 #[cfg(feature = "bitcoin")]
 pub use protos::InputScriptType;
 
+use protocol::Protocol;
 use std::fmt;
 use tracing::{debug, warn};
-use transport::protocol::Protocol;
 
 /// A device found by the `find_devices()` method.  It can be connected to using the `connect()`
 /// method. The model of the device is reported in its features, see [`Trezor::features`].

@@ -1,13 +1,13 @@
-//! The Trezor Host Protocol over a [`Link`](super::Link).
+//! The Trezor Host Protocol over a [`Link`](crate::transport::Link).
 
-use super::{
-    error::{Error, ThpChannelError},
-    protocol::BoxedLink,
-    ProtoMessage,
-};
+use super::ProtoMessage;
 use crate::{
     protos::{MessageType, ThpDeviceProperties},
     thp::{crypto::RustCrypto, PairingState},
+    transport::{
+        error::{Error, ThpChannelError},
+        BoxedLink,
+    },
     Config,
 };
 use protobuf::{Enum, Message};
@@ -71,7 +71,7 @@ impl From<blocking::Error<Error>> for Error {
     }
 }
 
-/// The Trezor Host Protocol over an underlying [`Link`](super::Link).
+/// The Trezor Host Protocol over an underlying [`Link`](crate::transport::Link).
 ///
 /// Created when connecting to a device that uses THP. Messages written using
 /// [`ThpProtocol::write`] are sent within the current session, see

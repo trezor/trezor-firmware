@@ -1,28 +1,52 @@
-use super::{error::Error, thp::ThpProtocol, ProtoMessage, ProtocolVersion};
+//! Protocols used to exchange messages with a device over a [`Link`].
+
 use crate::{
     protos::{failure::FailureType, Failure, MessageType},
+    transport::{error::Error, BoxedLink, Link},
     Config,
 };
 use byteorder::{BigEndian, ByteOrder};
-use protobuf::{Enum, Message};
-use std::{
-    cmp,
-    time::{Duration, Instant},
-};
+use protobuf::Message;
+use std::time::{Duration, Instant};
+use thp::ThpProtocol;
 use tracing::{debug, warn};
+use v1::ProtocolV1;
 
-/// A link represents a serial connection to send and receive byte chunks from and to a device.
-///
-/// Implement it to communicate with devices over a medium not supported by this crate, see
-/// [`crate::client::trezor_with_link`].
-pub trait Link: Send + Sync {
-    fn write_chunk(&mut self, chunk: Vec<u8>) -> Result<(), Error>;
+pub(crate) mod thp;
+pub(crate) mod v1;
 
-    /// Read a chunk, waiting at most `timeout`. Returns `Ok(None)` if the timeout expired.
-    fn read_chunk(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, Error>;
+/// Protocol used to communicate with a device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProtocolVersion {
+    /// The original unencrypted protocol ("codec v1").
+    V1,
+    /// [Trezor Host Protocol](crate::thp), used by Trezor Safe 7 and newer models.
+    Thp,
 }
 
-pub(crate) type BoxedLink = Box<dyn Link>;
+/// A protobuf message accompanied by the message type.  This type is used to pass messages to the
+/// device and to contain messages received from the device.
+pub struct ProtoMessage(pub MessageType, pub Vec<u8>);
+
+impl ProtoMessage {
+    pub fn new(mt: MessageType, payload: Vec<u8>) -> ProtoMessage {
+        ProtoMessage(mt, payload)
+    }
+    pub fn message_type(&self) -> MessageType {
+        self.0
+    }
+    pub fn payload(&self) -> &[u8] {
+        &self.1
+    }
+    pub fn into_payload(self) -> Vec<u8> {
+        self.1
+    }
+
+    /// Take the payload from the ProtoMessage and parse it to a protobuf message.
+    pub fn into_message<M: protobuf::Message>(self) -> Result<M, protobuf::Error> {
+        protobuf::Message::parse_from_bytes(&self.into_payload())
+    }
+}
 
 /// How long to wait for the device to respond to the protocol probe.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -122,7 +146,7 @@ impl Protocol {
 
     /// Use protocol v1 without probing, e.g. for the DebugLink.
     pub(crate) fn v1(link: BoxedLink) -> Self {
-        Self::V1(ProtocolV1 { link })
+        Self::V1(ProtocolV1::new(link))
     }
 
     pub(crate) fn version(&self) -> ProtocolVersion {
@@ -160,70 +184,6 @@ impl Protocol {
             Self::Thp(protocol) => Some(protocol.as_mut()),
             Self::V1(_) => None,
         }
-    }
-}
-
-/// How long to wait for a response using protocol v1, the device may be waiting for the user.
-/// Afterwards, the call fails with [`Error::DeviceReadTimeout`]. One hour, as with the Trezor Host
-/// Protocol.
-const RESPONSE_TIMEOUT: Duration = Duration::from_secs(60 * 60);
-
-/// The original binary protocol ("codec v1").
-pub(crate) struct ProtocolV1 {
-    link: BoxedLink,
-}
-
-impl ProtocolV1 {
-    fn write(&mut self, message: ProtoMessage) -> Result<(), Error> {
-        // First generate the total payload, then write it to the transport in chunks.
-        let mut data = vec![0; 8];
-        data[0] = 0x23;
-        data[1] = 0x23;
-        BigEndian::write_u16(&mut data[2..4], message.message_type() as u16);
-        BigEndian::write_u32(&mut data[4..8], message.payload().len() as u32);
-        data.extend(message.into_payload());
-
-        let mut cur: usize = 0;
-        while cur < data.len() {
-            let mut chunk = vec![0x3f];
-            let end = cmp::min(cur + (REPLEN - 1), data.len());
-            chunk.extend(&data[cur..end]);
-            cur = end;
-            debug_assert!(chunk.len() <= REPLEN);
-            chunk.resize(REPLEN, 0);
-
-            self.link.write_chunk(chunk)?;
-        }
-
-        Ok(())
-    }
-
-    fn read(&mut self) -> Result<ProtoMessage, Error> {
-        let chunk = self.link.read_chunk(RESPONSE_TIMEOUT)?.ok_or(Error::DeviceReadTimeout)?;
-        if chunk[0] != 0x3f || chunk[1] != 0x23 || chunk[2] != 0x23 {
-            warn!(
-                "bad magic in v1 read: {:x}{:x}{:x} instead of 0x3f2323",
-                chunk[0], chunk[1], chunk[2]
-            );
-            return Err(Error::DeviceBadMagic);
-        }
-        let message_type_id = BigEndian::read_u16(&chunk[3..5]) as u32;
-        let message_type = MessageType::from_i32(message_type_id as i32)
-            .ok_or(Error::InvalidMessageType(message_type_id))?;
-        let data_length = BigEndian::read_u32(&chunk[5..9]) as usize;
-        let mut data: Vec<u8> = chunk[9..].into();
-
-        while data.len() < data_length {
-            let chunk = self.link.read_chunk(RESPONSE_TIMEOUT)?.ok_or(Error::DeviceReadTimeout)?;
-            if chunk[0] != 0x3f {
-                warn!("bad magic in v1 read: {:x} instead of 0x3f", chunk[0]);
-                return Err(Error::DeviceBadMagic);
-            }
-
-            data.extend(&chunk[1..]);
-        }
-
-        Ok(ProtoMessage(message_type, data[0..data_length].into()))
     }
 }
 
