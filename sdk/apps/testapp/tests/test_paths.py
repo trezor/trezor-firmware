@@ -88,13 +88,15 @@ def ecdsa_calls(
         calls[f"get_public_node {curve.name}"] = partial(
             testapp_ext.get_public_node, session, instance_id, address_n, curve
         )
+        calls[f"get_private_node {curve.name}"] = partial(
+            testapp_ext.get_private_node, session, instance_id, address_n, curve
+        )
         calls[f"ecdsa_sign_digest {curve.name}"] = partial(
             testapp_ext.ecdsa_sign_digest,
             session,
             instance_id,
             address_n,
             DIGEST,
-            True,
             curve=ecdsa_curve,
         )
     calls["ecdsa_sign_digest Ethereum"] = partial(
@@ -103,7 +105,6 @@ def ecdsa_calls(
         instance_id,
         address_n,
         DIGEST,
-        False,
         m.CanonicalSig.Ethereum,
     )
     calls["get_address_mac"] = partial(
@@ -120,6 +121,13 @@ def ed25519_calls(
     return {
         "get_public_node": partial(
             testapp_ext.get_public_node,
+            session,
+            instance_id,
+            address_n,
+            m.Curve.CurveEd25519,
+        ),
+        "get_private_node": partial(
+            testapp_ext.get_private_node,
             session,
             instance_id,
             address_n,
@@ -171,8 +179,12 @@ def test_curve_not_allowed(session: Session, instance_id: int):
     """Curve25519 isn't in the app's manifest."""
     address_n = parse_path("m/44h/1h/0h")
     curve = m.Curve.CurveCurve25519
-    assert_fails(
-        "get_public_node",
-        partial(testapp_ext.get_public_node, session, instance_id, address_n, curve),
-        SdkError.ServiceError,
-    )
+    for what, call in {
+        "get_public_node": testapp_ext.get_public_node,
+        "get_private_node": testapp_ext.get_private_node,
+    }.items():
+        assert_fails(
+            what,
+            partial(call, session, instance_id, address_n, curve),
+            SdkError.ServiceError,
+        )
