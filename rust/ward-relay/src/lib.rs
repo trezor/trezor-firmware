@@ -335,7 +335,7 @@ impl WarddClient {
             .await
     }
 
-    /// Store and publish what a write handed back (a `WardLeafAck` / `WardFlushQueueAck` body).
+    /// Store and publish what a write or a flush handed back (a `WardLeafAck` body).
     pub async fn apply_result(&mut self, result: Value) -> Result<Value, RelayError> {
         self.call_without_device("applyResult", result).await
     }

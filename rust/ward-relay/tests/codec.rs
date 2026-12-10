@@ -31,9 +31,9 @@ fn a_batched_ack_round_trips_with_bytes_as_hex() {
             {"entry_key": "44".repeat(32)},
         ],
     });
-    let (id, bytes) = encode("WardFlushQueueAck", &body).unwrap();
+    let (id, bytes) = encode("WardLeafAck", &body).unwrap();
     let (name, back) = decode(id, &bytes).unwrap();
-    assert_eq!(name, "WardFlushQueueAck");
+    assert_eq!(name, "WardLeafAck");
     assert_eq!(back, body);
 }
 

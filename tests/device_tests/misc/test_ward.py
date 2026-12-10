@@ -5469,7 +5469,7 @@ def test_ward_flush_publishes_the_queued_change_sealed(session: Session):
     res = ward.flush_queue(session, ward.store_provider(store))
     # A published queued change is an ordinary leaf, reported by the one ack type that also
     # carries `remaining` -- which a direct write has nothing to count and therefore never has.
-    assert isinstance(res.response, m.WardFlushQueueAck)
+    assert isinstance(res.response, m.WardLeafAck)
     assert res.counter is not None
     assert res.auth_commit is not None
     assert res.remaining == 0
@@ -5586,7 +5586,7 @@ def test_ward_conflict_with_the_same_value_settles_without_a_screen(session: Ses
     _seed(session, store, b"contact", b"same_name")
 
     with session.test_ctx as ctx:
-        ctx.set_expected_responses([m.WardEntryRequest, m.WardFlushQueueAck])
+        ctx.set_expected_responses([m.WardEntryRequest, m.WardLeafAck])
         res = ward.flush_queue(session, ward.store_provider(store))
     assert res.leaf.content is None
     assert _offline_read(session.test_ctx.get_session(), b"contact").ack.pending is not True
@@ -5608,7 +5608,7 @@ def test_ward_a_change_queued_over_its_own_unconfirmed_change_is_no_conflict(
     _confirm(session, store)  # the first one lands
 
     with session.test_ctx as ctx:
-        ctx.set_expected_responses([m.WardEntryRequest, m.WardFlushQueueAck])
+        ctx.set_expected_responses([m.WardEntryRequest, m.WardLeafAck])
         res = ward.flush_queue(session, ward.store_provider(store))
     assert _opened(res)[2] == b"second"
 
@@ -5622,7 +5622,7 @@ def test_ward_no_conflict_when_the_entry_was_published_before_queueing(session: 
     _go_online(session, store)
 
     with session.test_ctx as ctx:
-        ctx.set_expected_responses([m.WardEntryRequest, m.WardFlushQueueAck])
+        ctx.set_expected_responses([m.WardEntryRequest, m.WardLeafAck])
         res = ward.flush_queue(session, ward.store_provider(store))
     assert _opened(res)[2] == b"mine_offline"
 

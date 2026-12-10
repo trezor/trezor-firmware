@@ -439,7 +439,7 @@ enum MessageType {
     MessageType_WardQueueDeleteAck = 2326 [(wire_out) = true];
     MessageType_WardQueueGetEntry = 2327 [(wire_in) = true];
     MessageType_WardQueueGetAck = 2328 [(wire_out) = true];
-    MessageType_WardFlushQueueAck = 2329 [(wire_out) = true];
+    reserved 2329;  // was WardFlushQueueAck: a flush answers with WardLeafAck
 
     // Retiring the pin on the APP side of the same argument. In messages-ward.proto rather than the
     // service file: which app may operate WARD is a question both builds have.
