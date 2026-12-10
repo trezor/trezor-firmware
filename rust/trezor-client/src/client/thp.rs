@@ -59,7 +59,7 @@ impl Trezor {
     }
 
     /// THP channel identifier, used by tests to get the pairing code from the DebugLink.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "bitcoin", feature = "ethereum"))]
     pub(crate) fn thp_channel_id(&self) -> Result<u16> {
         Ok(self.thp()?.channel_id())
     }

@@ -71,3 +71,14 @@ pub fn coin_name(network: Network) -> Result<String> {
 pub fn convert_path(path: &bip32::DerivationPath) -> Vec<u32> {
     path.into_iter().map(|i| u32::from(*i)).collect()
 }
+
+/// Normalize a message to Unicode NFC, the device expects messages to be signed in this form.
+// Modified from:
+// https://github.com/rust-lang/rust/blob/2a8221dbdfd180a2d56d4b0089f4f3952d8c2bcd/compiler/rustc_parse/src/lexer/mod.rs#LL754C5-L754C5
+pub fn nfc_normalize(string: &str) -> String {
+    use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
+    match is_nfc_quick(string.chars()) {
+        IsNormalized::Yes => string.to_string(),
+        _ => string.chars().nfc().collect::<String>(),
+    }
+}

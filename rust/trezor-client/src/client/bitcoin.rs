@@ -62,7 +62,7 @@ impl Trezor {
         let mut req = protos::SignMessage::new();
         req.address_n = utils::convert_path(path);
         // Normalize to Unicode NFC.
-        let msg_bytes = nfc_normalize(&message).into_bytes();
+        let msg_bytes = utils::nfc_normalize(&message).into_bytes();
         req.set_message(msg_bytes);
         req.set_coin_name(utils::coin_name(network)?);
         req.set_script_type(script_type);
@@ -80,14 +80,4 @@ impl Trezor {
 fn parse_address(s: &str) -> Result<Address> {
     let address = s.parse::<Address<NetworkUnchecked>>()?;
     Ok(address.assume_checked())
-}
-
-// Modified from:
-// https://github.com/rust-lang/rust/blob/2a8221dbdfd180a2d56d4b0089f4f3952d8c2bcd/compiler/rustc_parse/src/lexer/mod.rs#LL754C5-L754C5
-fn nfc_normalize(string: &str) -> String {
-    use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
-    match is_nfc_quick(string.chars()) {
-        IsNormalized::Yes => string.to_string(),
-        _ => string.chars().nfc().collect::<String>(),
-    }
 }

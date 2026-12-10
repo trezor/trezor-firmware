@@ -1,6 +1,8 @@
 //! # Error Handling
 
-use crate::{client::InteractionType, protos, transport::error::Error as TransportError};
+use crate::protos;
+#[cfg(feature = "client")]
+use crate::{client::InteractionType, transport::error::Error as TransportError};
 
 /// Trezor result type. Aliased to [`std::result::Result`] with the error type
 /// set to [`Error`].
@@ -9,24 +11,30 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 /// Trezor error.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[cfg(feature = "client")]
     /// Less than one device was plugged in.
     #[error("Trezor device not found")]
     NoDeviceFound,
+    #[cfg(feature = "client")]
     /// More than one device was plugged in.
     #[error("multiple Trezor devices found")]
     DeviceNotUnique,
+    #[cfg(feature = "client")]
     /// The DebugLink of the device is unknown, see [`crate::Trezor::debuglink`].
     #[error("DebugLink not available")]
     DebugLinkUnavailable,
     /// The device returned an invalid signature.
     #[error("device returned invalid signature")]
     MalformedSignature,
+    #[cfg(feature = "client")]
     /// Transport error connecting to device.
     #[error("transport connect: {0}")]
     TransportConnect(#[source] TransportError),
+    #[cfg(feature = "client")]
     /// Transport error while sending a message.
     #[error("transport sending message: {0}")]
     TransportSendMessage(#[source] TransportError),
+    #[cfg(feature = "client")]
     /// Transport error while receiving a message.
     #[error("transport receiving message: {0}")]
     TransportReceiveMessage(#[source] TransportError),
@@ -39,6 +47,7 @@ pub enum Error {
     /// A failure message was returned by the device.
     #[error("failure received: code={:?} message=\"{}\"", .0.code(), .0.message())]
     FailureResponse(protos::Failure),
+    #[cfg(feature = "client")]
     /// An unexpected interaction request was returned by the device.
     #[error("unexpected interaction request: {0:?}")]
     UnexpectedInteractionRequest(InteractionType),
@@ -53,11 +62,13 @@ pub enum Error {
     #[error("PSBT missing input tx: {0}")]
     InvalidPsbt(String),
 
+    #[cfg(feature = "client")]
     /// The requested wallet cannot be opened with the passphrase settings of the device, see
     /// [`crate::Trezor::new_session`].
     #[error("cannot open the wallet: {0}")]
     Passphrase(&'static str),
 
+    #[cfg(feature = "client")]
     /// Trezor Host Protocol error. Errors of the THP channel itself are reported as transport
     /// errors, see [`crate::transport::error::ThpChannelError`].
     #[error(transparent)]
@@ -98,6 +109,7 @@ pub enum Error {
     Address(#[from] bitcoin::address::ParseError),
 }
 
+#[cfg(feature = "client")]
 /// Trezor Host Protocol error, see [`Error::Thp`].
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]

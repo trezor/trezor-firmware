@@ -5,10 +5,13 @@
 
 use crate::protos::MessageType;
 
+#[cfg(feature = "client")]
 pub(crate) mod blocking;
 pub mod v1;
 
+#[cfg(feature = "client")]
 pub(crate) use blocking::Protocol;
+#[cfg(feature = "client")]
 pub use blocking::ProtocolVersion;
 
 /// A protobuf message accompanied by the message type.  This type is used to pass messages to the
