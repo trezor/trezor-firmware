@@ -49,8 +49,8 @@ println!("{address}");
 Trezor Safe 7 and newer models communicate using the encrypted
 [Trezor Host Protocol](https://docs.trezor.io/trezor-firmware/common/thp/) (THP). The protocol
 is detected automatically when connecting. Before a THP device can be used, the host has to be
-paired with it, see the documentation of the `thp` module and the
-[pairing example](https://github.com/trezor/trezor-firmware/blob/main/rust/trezor-client/examples/pairing.rs).
+paired with it, see the documentation of the `thp` module. The examples pair when needed, see
+[`examples/common/mod.rs`](https://github.com/trezor/trezor-firmware/blob/main/rust/trezor-client/examples/common/mod.rs).
 
 ## Features
 
