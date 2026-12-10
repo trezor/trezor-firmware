@@ -5,7 +5,10 @@ use bitcoin::{
     hashes::{sha256d, Hash},
     params::Params,
     psbt,
-    secp256k1::ecdsa::{RecoverableSignature, RecoveryId},
+    secp256k1::{
+        self,
+        ecdsa::{RecoverableSignature, RecoveryId},
+    },
     Address, Network,
 };
 
@@ -38,22 +41,21 @@ pub fn to_rev_bytes(hash: &sha256d::Hash) -> [u8; 32] {
     bytes
 }
 
-/// Parse a Bitcoin Core-style 65-byte recoverable signature.
+/// Parse a 65-byte recoverable signature of a message, whose first byte is a header as defined
+/// in [BIP-137](https://github.com/bitcoin/bips/blob/master/bip-0137.mediawiki).
 pub fn parse_recoverable_signature(
     sig: &[u8],
 ) -> Result<RecoverableSignature, bitcoin::secp256k1::Error> {
-    if sig.len() != 65 {
-        return Err(bitcoin::secp256k1::Error::InvalidSignature);
+    let (&header, compact) = sig.split_first().ok_or(secp256k1::Error::InvalidSignature)?;
+    if compact.len() != 64 {
+        return Err(secp256k1::Error::InvalidSignature);
     }
-
-    // Bitcoin Core sets the first byte to `27 + rec + (fCompressed ? 4 : 0)`.
-    let rec_id = RecoveryId::from_i32(if sig[0] >= 31 {
-        (sig[0] - 31) as i32
-    } else {
-        (sig[0] - 27) as i32
-    })?;
-
-    RecoverableSignature::from_compact(&sig[1..], rec_id)
+    // 27 + recovery ID, plus 4 for a compressed public key, 8 for P2SH-P2WPKH and 12 for P2WPKH.
+    if !(27..=42).contains(&header) {
+        return Err(secp256k1::Error::InvalidRecoveryId);
+    }
+    let rec_id = RecoveryId::from_i32(i32::from((header - 27) % 4))?;
+    RecoverableSignature::from_compact(compact, rec_id)
 }
 
 /// Convert a bitcoin network constant to the Trezor-compatible coin_name string.
@@ -79,5 +81,37 @@ pub fn nfc_normalize(string: &str) -> String {
     match is_nfc_quick(string.chars()) {
         IsNormalized::Yes => string.to_string(),
         _ => string.chars().nfc().collect::<String>(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_recoverable_signature() {
+        // P2PKH with an uncompressed and a compressed key, P2SH-P2WPKH, P2WPKH.
+        for first in [27, 31, 35, 39] {
+            for rec_id in 0..4 {
+                let mut sig = vec![1; 65];
+                sig[0] = first + rec_id;
+                let sig = parse_recoverable_signature(&sig).unwrap();
+                assert_eq!(
+                    sig.serialize_compact(),
+                    (RecoveryId::from_i32(rec_id.into()).unwrap(), [1; 64])
+                );
+            }
+        }
+        for header in [0, 26, 43, 255] {
+            let mut sig = vec![1; 65];
+            sig[0] = header;
+            assert_eq!(parse_recoverable_signature(&sig), Err(secp256k1::Error::InvalidRecoveryId));
+        }
+        for len in [0, 64, 66] {
+            assert_eq!(
+                parse_recoverable_signature(&vec![31; len]),
+                Err(secp256k1::Error::InvalidSignature)
+            );
+        }
     }
 }
