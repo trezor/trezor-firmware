@@ -1,9 +1,9 @@
 use super::{
     error::Error,
-    protocol::{Link, Protocol, ProtocolV1},
-    AvailableDeviceTransport, ProtoMessage, Transport,
+    protocol::{BoxedLink, Link},
+    AvailableDeviceTransport,
 };
-use crate::{AvailableDevice, Config};
+use crate::AvailableDevice;
 use std::{fmt, io::ErrorKind, net::UdpSocket, result::Result, time::Duration};
 
 // A collection of constants related to the Emulator Ports.
@@ -87,67 +87,38 @@ impl UdpLink {
     }
 }
 
-/// An implementation of the Transport interface for UDP devices.
-pub struct UdpTransport {
-    protocol: ProtocolV1<UdpLink>,
+/// Find the emulator listening at `path`, or at the default address if `None`.
+pub fn find_devices(path: Option<&str>) -> Result<Vec<AvailableDevice>, Error> {
+    let mut devices = Vec::new();
+    let mut dest = String::new();
+    match path {
+        Some(p) => dest = p.to_owned(),
+        None => {
+            dest.push_str(DEFAULT_HOST);
+            dest.push(':');
+            dest.push_str(DEFAULT_PORT);
+        }
+    };
+    let link = UdpLink::open(&dest)?;
+    if link.ping()? {
+        devices.push(AvailableDevice {
+            transport: AvailableDeviceTransport::Udp(AvailableUdpTransport {
+                host: link.device.0,
+                port: link.device.1,
+            }),
+        });
+    }
+    Ok(devices)
 }
 
-impl UdpTransport {
-    pub fn find_devices(path: Option<&str>) -> Result<Vec<AvailableDevice>, Error> {
-        let mut devices = Vec::new();
-        let mut dest = String::new();
-        match path {
-            Some(p) => dest = p.to_owned(),
-            None => {
-                dest.push_str(DEFAULT_HOST);
-                dest.push(':');
-                dest.push_str(DEFAULT_PORT);
-            }
-        };
-        let link = UdpLink::open(&dest)?;
-        if link.ping()? {
-            devices.push(AvailableDevice {
-                transport: AvailableDeviceTransport::Udp(AvailableUdpTransport {
-                    host: link.device.0,
-                    port: link.device.1,
-                }),
-            });
-        }
-        Ok(devices)
-    }
-
-    /// Connect to a device over the UDP transport, using the given configuration if the device
-    /// uses the Trezor Host Protocol.
-    pub fn connect(device: &AvailableDevice, config: &Config) -> Result<Box<dyn Transport>, Error> {
-        let transport = Self::available_transport(device);
-        let link = UdpLink::open(&format!("{}:{}", transport.host, transport.port))?;
-        super::protocol_transport(link, config, |link| UdpTransport {
-            protocol: ProtocolV1 { link },
-        })
-    }
-
-    /// Connect to the DebugLink of the emulator, which listens on the next port.
-    pub fn connect_debuglink(device: &AvailableDevice) -> Result<Box<dyn Transport>, Error> {
-        let transport = Self::available_transport(device);
-        let port = transport.port.parse::<u16>().ok().and_then(|p| p.checked_add(1));
-        let port = port.ok_or(Error::DeviceNotFound)?;
-        let link = UdpLink::open(&format!("{}:{}", transport.host, port))?;
-        Ok(Box::new(UdpTransport { protocol: ProtocolV1 { link } }))
-    }
-
-    fn available_transport(device: &AvailableDevice) -> &AvailableUdpTransport {
-        match device.transport {
-            AvailableDeviceTransport::Udp(ref t) => t,
-            _ => panic!("passed wrong AvailableDevice to UdpTransport"),
-        }
-    }
+/// Open a link to the emulator.
+pub(crate) fn open_link(transport: &AvailableUdpTransport) -> Result<BoxedLink, Error> {
+    Ok(Box::new(UdpLink::open(&format!("{}:{}", transport.host, transport.port))?))
 }
 
-impl super::Transport for UdpTransport {
-    fn write_message(&mut self, message: ProtoMessage) -> Result<(), Error> {
-        self.protocol.write(message)
-    }
-    fn read_message(&mut self) -> Result<ProtoMessage, Error> {
-        self.protocol.read()
-    }
+/// Open a link to the DebugLink of the emulator, which listens on the next port.
+pub(crate) fn open_debuglink(transport: &AvailableUdpTransport) -> Result<BoxedLink, Error> {
+    let port = transport.port.parse::<u16>().ok().and_then(|p| p.checked_add(1));
+    let port = port.ok_or(Error::DeviceNotFound)?;
+    Ok(Box::new(UdpLink::open(&format!("{}:{}", transport.host, port))?))
 }
