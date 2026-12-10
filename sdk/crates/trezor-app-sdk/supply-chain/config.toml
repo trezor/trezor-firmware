@@ -22,6 +22,15 @@ url = "https://raw.githubusercontent.com/trezor/trezor-firmware/main/supply-chai
 [imports.zcash]
 url = "https://raw.githubusercontent.com/zcash/rust-ecosystem/main/supply-chain/audits.toml"
 
+[policy.trezor-stabby]
+audit-as-crates-io = true
+
+[policy.trezor-stabby-abi]
+audit-as-crates-io = true
+
+[policy.trezor-stabby-macros]
+audit-as-crates-io = true
+
 [[exemptions.block-buffer]]
 version = "0.12.2"
 criteria = "safe-to-deploy"
@@ -148,6 +157,18 @@ criteria = "safe-to-deploy"
 
 [[exemptions.toml_parser]]
 version = "1.1.7+spec-1.1.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.trezor-stabby]]
+version = "72.1.16"
+criteria = "safe-to-deploy"
+
+[[exemptions.trezor-stabby-abi]]
+version = "72.1.16"
+criteria = "safe-to-deploy"
+
+[[exemptions.trezor-stabby-macros]]
+version = "72.1.16"
 criteria = "safe-to-deploy"
 
 [[exemptions.typenum]]
