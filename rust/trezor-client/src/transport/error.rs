@@ -31,14 +31,6 @@ pub enum Error {
     #[error("the device sent a chunk with a wrong magic value")]
     DeviceBadMagic,
 
-    /// The device sent a message with a wrong session id.
-    #[error("the device sent a message with a wrong session id")]
-    DeviceBadSessionId,
-
-    /// The device sent an unexpected sequence number.
-    #[error("the device sent an unexpected sequence number")]
-    DeviceUnexpectedSequenceNumber,
-
     /// Received a non-existing message type from the device.
     #[error("received a non-existing message type from the device")]
     InvalidMessageType(u32),
