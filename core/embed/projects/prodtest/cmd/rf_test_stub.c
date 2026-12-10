@@ -41,6 +41,14 @@ static struct {
   uint32_t end;
 } g_stub;
 
+// Made-up device ID of the simulated radio
+#define STUB_DEVICE_ID 0x5354554200000001ULL
+
+static bool stub_identify(uint64_t *id) {
+  *id = STUB_DEVICE_ID;
+  return true;
+}
+
 static bool stub_begin(uint32_t run_id) {
   UNUSED(run_id);
   return true;
@@ -123,6 +131,7 @@ static void stub_end(void) { g_stub.active = false; }
 
 const rf_test_backend_t rf_test_stub_backend = {
     .name = "stub",
+    .identify = stub_identify,
     .begin = stub_begin,
     .step_start = stub_step_start,
     .step_poll = stub_step_poll,

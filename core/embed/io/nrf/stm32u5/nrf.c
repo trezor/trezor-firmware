@@ -111,14 +111,19 @@ void nrf_management_rx_cb(const uint8_t *data, uint32_t len) {
   }
 
   switch (data[0]) {
-    case MGMT_RESP_INFO:
-      if (len < 1 + sizeof(nrf_info_t)) {
+    case MGMT_RESP_INFO: {
+      // Older nRF firmware does not send the trailing fields
+      const size_t base_len = offsetof(nrf_info_t, device_id);
+      if (len < 1 + base_len) {
         // insufficient data length
         break;
       }
-      memcpy(&drv->info, &data[1], sizeof(nrf_info_t));
+      size_t info_len = MIN(len - 1, sizeof(nrf_info_t));
+      memset(&drv->info, 0, sizeof(nrf_info_t));
+      memcpy(&drv->info, &data[1], info_len);
       drv->info_valid = true;
       break;
+    }
     case MGMT_RESP_AUTH_RESPONSE:
       if (len < 1 + sizeof(drv->auth_data)) {
         // insufficient data length

@@ -511,7 +511,7 @@ OK
 ```
 
 ### rf-test-run
-Starts an autonomous RF test run. The whole sequence is given at once and validated before anything starts. The command responds immediately, then the run proceeds without the console: on a device whose console runs over BLE the connection drops during the run, and the host reconnects afterwards to read the results with `rf-test-result`. The nRF is returned to normal operation when the run ends, also on an error.
+Starts an autonomous RF test run. The whole sequence is given at once as a script and validated before anything starts. The command responds immediately, then the run proceeds without the console: on a device whose console runs over BLE the connection drops during the run, and the host reconnects afterwards to read the results with `rf-test-result`. The nRF is returned to normal operation when the run ends, also on an error.
 
 The display shows the run ID, the step and its phase (`INIT` while the radio is being prepared, `READY` countdown, `GUARD` while the radio is idle before a step or after the last one, `RUN` during a step, then `DONE`, `ABORT` or `FAIL`), so that external test equipment can follow the run through a camera. The display changes only between steps.
 
@@ -519,28 +519,34 @@ While a run is active, all commands except `rf-test-*` and `ping` fail with erro
 
 The steps run in the radio test mode of the nRF firmware (`# Backend: nrf`): the nRF is switched to the test mode and BLE is stopped when the countdown starts, and both are restored when the run ends. The emulator uses a stub backend that simulates the radio and returns made-up results (`# Backend: stub`).
 
-Frames sent by `emit` carry the run ID and the nRF device ID, reported as `# Device ID` by `rf-test-status` and `rf-test-result` once the run has started. `rx-packets` counts only frames of the given `peer` device ID, regardless of their run ID. The frame format is that of the RF laboratory firmware used by the reference equipment.
+Frames sent by `emit` carry the run ID and the nRF device ID. `rx-packets` counts only frames of the given `peer` device ID, regardless of their run ID. The frame format is that of the RF laboratory firmware used by the reference equipment.
 
-`rf-test-run <run-id> [delay=<ms>] [guard=<ms>] <step>...`
+`rf-test-run <run-id> <script>`
 
-* `run-id` is 1-8 hex digits identifying the run.
-* `delay` is the countdown before the first step, 0-60000 ms (default 3000).
-* `guard` is the idle gap before and after every step, 0-5000 ms (default 200).
-* `step` is `<type>:<key>=<value>,...`, up to 32 steps:
-  * `wait:ms=<ms>` - radio idle
-  * `carrier:ch=<ch>,pwr=<dBm>,ms=<ms>` - unmodulated carrier
-  * `emit:ch=<ch>,pwr=<dBm>,ms=<ms>[,mask=<hex>]` - test frames, keyed on and off in 20 ms slots by the 32-bit `mask`, bit 0 first (default `ffffffff`)
-  * `rx-packets:ch=<ch>,peer=<id>,ms=<ms>` - count test frames of the transmitter with the 16-hex-digit device ID `peer`
-  * `rx-energy:ch=<ch>,ms=<ms>` - sample the channel energy
-* `ch` is 0-80 (2400 + `ch` MHz), `pwr` is 4, 0, -4, -8 or -12 dBm, `ms` is 1-60000. The whole run is limited to 300000 ms.
+* `run-id` is exactly 8 hex digits identifying the run.
+* `script` is a single string without spaces: the version `v1` followed by `;`-separated items, each made of `:`-separated positional fields:
+  * `delay:<ms>` - countdown before the first step, 0-3600000 ms (default 3000)
+  * `guard:<ms>` - idle gap before and after every step, 0-5000 ms (default 200)
+  * `wait:<ms>` - radio idle
+  * `carrier:<ch>:<pwr>:<ms>` - unmodulated carrier
+  * `emit:<ch>:<pwr>:<ms>[:<mask>]` - test frames, keyed on and off in 20 ms slots by the 32-bit hex `mask`, bit 0 first (default `ffffffff`)
+  * `rx-packets:<ch>:<peer>:<ms>` - count test frames of the transmitter with the 16-hex-digit device ID `peer`
+  * `rx-energy:<ch>:<ms>` - sample the channel energy
+* `ch` is 0-80 (2400 + `ch` MHz), `pwr` is 4, 0, -4, -8 or -12 dBm, `ms` is 1-60000. Up to 128 steps, the script up to 2048 characters, the whole run up to 7200000 ms (2 hours).
 
-The response contains the run ID and the expected total duration in milliseconds.
+Before the run is accepted, the radio's device ID is read from the nRF (error 27015 if it cannot be read, e.g. with older nRF firmware). The response confirms everything the host needs before the connection may drop:
+
+`OK <version> <run-id> <uid> <steps> <duration-ms>`
+
+If the radio test mode later reports a different device ID, the run fails with `nrf-id`.
+
+Submitting the last run again with the same run ID and the same script (byte for byte) is safe: the response repeats the original one, with a `# Repeated:` line showing the current state, and nothing is started or restarted. This lets the host retry when the response was lost with the BLE connection. The same run ID with a different script fails with error 27014, and a new run ID while a run is active fails with error 27010. A new run ID replaces the results of the previous run, so read them first.
 
 Example:
 ```
-rf-test-run 1a2b delay=1000 guard=200 carrier:ch=0,pwr=4,ms=500 emit:ch=40,pwr=0,ms=1920,mask=ffff0000 rx-packets:ch=40,peer=0123456789abcdef,ms=1000 rx-energy:ch=80,ms=500
+rf-test-run 00001a2b v1;delay:1000;guard:200;carrier:0:4:500;emit:40:0:1920:ffff0000;rx-packets:40:0123456789abcdef:1000;rx-energy:80:500
 # Backend: stub
-OK 00001A2B 5920
+OK 1 00001A2B 5354554200000001 4 5920
 ```
 
 ### rf-test-status
@@ -549,30 +555,50 @@ Shows the state of the last RF test run: `idle` if there was none, otherwise the
 * `nrf-silent` - nothing received from the nRF test mode
 * `nrf-no-answer` - the nRF test shell does not know the RF test steps (old nRF firmware)
 * `nrf-protocol` - unsupported version of the RF test steps
+* `nrf-id` - the radio test mode reported a different device ID than the one confirmed when the run was accepted
 * `step-start`, `step-error` or `step-timeout` - a step could not be started, failed or did not finish in time
 
 Example:
 ```
 rf-test-status
 # Backend: stub
+# Device ID: 5354554200000001
 OK running 00001A2B 0/4
 rf-test-status
 # Backend: stub
+# Device ID: 5354554200000001
 OK done 00001A2B 4/4
 ```
 
 ### rf-test-result
-Reads the results of a finished RF test run. Each step is reported on a `PROGRESS` line with its number, type and status (`ok`, `error`, `timeout`, `aborted` or `skipped`), followed by its measurements. The `OK` line repeats the run ID, the outcome and the number of finished steps. Results are kept in RAM until the next run or a restart of prodtest.
+Reads the results of a finished RF test run. Results are kept in RAM until the next run or a restart of prodtest; reading them does not clear them.
 
 `rf-test-result <run-id>`
 
+The response opens with a record giving the run ID, the device ID and the number of step records that follow, then one record per step, and ends with the run ID, the outcome, the number of finished steps out of all records, and the reason of a failure:
+
+```
+PROGRESS run <run-id> <uid> <records>
+PROGRESS <index> <type> <status> <ch> <pwr> [<values>...]
+OK <run-id> <outcome> <done>/<records> [<reason>]
+```
+
+* `index` counts steps from 0.
+* `status` is `ok`, `error`, `timeout`, `aborted` or `skipped`.
+* `ch` and `pwr` repeat the step parameters, `-` where they do not apply.
+* The values follow only for steps with status `ok`:
+  * `emit`: `<tx>` - frames sent
+  * `rx-packets`: `<good> <crc> <foreign> <dup> <first> <last> <rssi_n> <rssi_min> <rssi_avg> <rssi_max>` - frames of `peer` with a new sequence number, frames failing the CRC, other valid frames, repeated sequence numbers, first and last sequence number, and the RSSI of the good frames in dBm
+  * `rx-energy`: `<rssi_n> <rssi_min> <rssi_avg> <rssi_max>` - RSSI samples (one per millisecond) in dBm
+
 Example:
 ```
-rf-test-result 1a2b
-PROGRESS 1 carrier ok
-PROGRESS 2 emit ok tx=2016
-PROGRESS 3 rx-packets ok good=2085 crc=21 foreign=0 dup=0 first=1 last=2127 rssi_n=2085 rssi_min=-53 rssi_avg=-50 rssi_max=-48
-PROGRESS 4 rx-energy ok rssi_n=500 rssi_min=-98 rssi_avg=-94 rssi_max=-86
+rf-test-result 00001a2b
+PROGRESS run 00001A2B 5354554200000001 4
+PROGRESS 0 carrier ok 0 4
+PROGRESS 1 emit ok 40 0 2016
+PROGRESS 2 rx-packets ok 40 - 2085 21 0 0 1 2127 2085 -53 -50 -48
+PROGRESS 3 rx-energy ok 80 - 500 -98 -94 -86
 OK 00001A2B done 4/4
 ```
 

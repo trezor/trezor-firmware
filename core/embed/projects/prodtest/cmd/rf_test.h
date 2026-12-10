@@ -42,8 +42,14 @@
 #define USE_RF_TEST
 #endif
 
+// Version of the run protocol, confirmed in the rf-test-run response
+#define RF_TEST_PROTOCOL_VERSION 1
+
 // Maximum number of steps in one run
-#define RF_TEST_MAX_STEPS 32
+#define RF_TEST_MAX_STEPS 128
+
+// Maximum length of a run script
+#define RF_TEST_MAX_SCRIPT_LEN 2048
 
 // Returned by rf_test_poll() when no timed action is pending
 #define RF_TEST_NO_DEADLINE UINT32_MAX
@@ -117,6 +123,10 @@ typedef enum {
 typedef struct {
   // Name reported by rf-test-status
   const char *name;
+  // Reads the device ID of the radio while it is still in normal operation.
+  // Called when a run is submitted, so that the ID can be confirmed before
+  // the console (possibly over BLE) goes down.
+  bool (*identify)(uint64_t *id);
   // Hands the radio over to the test (BLE stops). Called once per run.
   bool (*begin)(uint32_t run_id);
   // Starts a radio step (never RF_TEST_STEP_WAIT)
@@ -127,8 +137,8 @@ typedef struct {
   void (*step_cancel)(void);
   // Returns the radio to normal BLE operation. Called once after begin().
   void (*end)(void);
-  // Device ID of the radio, used in the emitted test frames. Returns false if
-  // not known (yet).
+  // Device ID reported by the radio test mode, checked against the one from
+  // identify(). Returns false if not known (yet). May be NULL.
   bool (*device_id)(uint64_t *id);
   // Short reason of the last begin() failure, or NULL
   const char *(*begin_error)(void);
@@ -143,6 +153,8 @@ typedef enum {
 
 typedef struct {
   uint32_t run_id;
+  // Script the plan was parsed from; identifies the plan of a run
+  char script[RF_TEST_MAX_SCRIPT_LEN + 1];
   // Countdown before the first step
   uint32_t delay_ms;
   // Idle gap around every step
@@ -151,10 +163,26 @@ typedef struct {
   rf_test_step_t steps[RF_TEST_MAX_STEPS];
 } rf_test_plan_t;
 
-// Parses one step token, e.g. "emit:ch=40,pwr=0,ms=1920,mask=ffff0000".
-// On failure returns false and points `error` to a static message.
-bool rf_test_parse_step(const char *token, rf_test_step_t *step,
-                        const char **error);
+typedef struct {
+  // Static description of the problem
+  const char *message;
+  // 1-based index of the offending item, 0 if the script as a whole is wrong
+  size_t item;
+  // The offending item (not NUL-terminated)
+  const char *text;
+  size_t text_len;
+} rf_test_parse_error_t;
+
+// Parses and validates a run script, a single string without spaces:
+//
+//   v1;<item>;<item>;...
+//
+// Items are positional ':'-separated fields: the optional settings
+// delay:<ms> and guard:<ms>, and the steps wait:<ms>,
+// carrier:<ch>:<pwr>:<ms>, emit:<ch>:<pwr>:<ms>[:<mask>],
+// rx-packets:<ch>:<peer>:<ms> and rx-energy:<ch>:<ms>.
+bool rf_test_parse_script(uint32_t run_id, const char *script,
+                          rf_test_plan_t *plan, rf_test_parse_error_t *err);
 
 // Total duration of a plan in milliseconds (countdown, steps and gaps)
 uint32_t rf_test_plan_duration(const rf_test_plan_t *plan);
@@ -162,9 +190,25 @@ uint32_t rf_test_plan_duration(const rf_test_plan_t *plan);
 // Validates the plan limits. On failure returns false and sets `error`.
 bool rf_test_plan_check(const rf_test_plan_t *plan, const char **error);
 
-// Queues a validated plan. It starts from rf_test_poll() once the caller's
-// response has been sent. Fails if a run is already in progress.
-bool rf_test_start(const rf_test_plan_t *plan);
+typedef enum {
+  // Plan accepted, the run starts from rf_test_poll()
+  RF_TEST_START_OK,
+  // The same run (ID and plan) was already accepted; nothing changes
+  RF_TEST_START_REPEATED,
+  // A different run is in progress
+  RF_TEST_START_BUSY,
+  // The run ID was already used with a different plan
+  RF_TEST_START_CONFLICT,
+  // The device ID of the radio could not be read
+  RF_TEST_START_NO_DEVICE_ID,
+} rf_test_start_t;
+
+// Submits a validated plan. A new run is queued and starts from
+// rf_test_poll() once the caller's response has been sent. Submitting the
+// last run again (same ID and plan) is answered as the original submission
+// without running anything, so that a host can safely retry after a lost
+// response.
+rf_test_start_t rf_test_start(const rf_test_plan_t *plan);
 
 // Requests the running test to stop. Returns false if nothing is running.
 bool rf_test_abort(void);
@@ -187,7 +231,7 @@ typedef struct {
   // Reason of a failed run, or NULL
   const char *fail_reason;
   const char *backend;
-  // Device ID of the radio, if known
+  // Device ID of the radio, read when the run was accepted
   bool has_device_id;
   uint64_t device_id;
 } rf_test_status_t;

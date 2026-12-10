@@ -2070,6 +2070,16 @@
       "code": 27013,
       "name": "PRODTEST_ERR_RF_TEST_NOT_RUNNING",
       "module": "rf-test"
+    },
+    {
+      "code": 27014,
+      "name": "PRODTEST_ERR_RF_TEST_CONFLICT",
+      "module": "rf-test"
+    },
+    {
+      "code": 27015,
+      "name": "PRODTEST_ERR_RF_TEST_NO_DEVICE_ID",
+      "module": "rf-test"
     }
   ]
 }

@@ -61,6 +61,10 @@ typedef struct {
   bool out_wakeup;
 
   uint8_t hash[SHA256_DIGEST_LENGTH];
+
+  // Factory-programmed chip ID, most significant byte first. Reported by
+  // newer nRF firmware only; all zero otherwise.
+  uint8_t device_id[8];
 } nrf_info_t;
 
 /** Callback type invoked when data is received on a registered service */

@@ -31,9 +31,12 @@
 #define RF_TEST_MAX_CHANNEL 80
 // Limits of one step and of a whole run
 #define RF_TEST_MAX_STEP_MS 60000
-#define RF_TEST_MAX_RUN_MS 300000
-#define RF_TEST_MAX_DELAY_MS 60000
+#define RF_TEST_MAX_RUN_MS 7200000
+#define RF_TEST_MAX_DELAY_MS 3600000
 #define RF_TEST_MAX_GUARD_MS 5000
+// Defaults of the optional delay and guard items
+#define RF_TEST_DEFAULT_DELAY_MS 3000
+#define RF_TEST_DEFAULT_GUARD_MS 200
 // Time given to the console to send the response to rf-test-run before the
 // radio (and with it a BLE console) goes away
 #define RF_TEST_SETTLE_MS 200
@@ -64,7 +67,6 @@ typedef struct {
   bool has_run;
   bool backend_active;
   volatile bool abort_requested;
-  const rf_test_backend_t *backend;
   rf_test_plan_t plan;
   rf_test_result_t results[RF_TEST_MAX_STEPS];
   // Index of the current (or next) step
@@ -75,15 +77,18 @@ typedef struct {
   uint32_t step_timeout;
   // Last countdown value shown on the display
   uint32_t countdown_shown;
+  // Device ID of the radio read when the run was accepted
+  uint64_t device_id;
 } rf_test_t;
 
-static rf_test_t g_rf_test = {
+// Zero-initialized, so that the plan and results take no flash
+static rf_test_t g_rf_test;
+
 #ifdef USE_RF_TEST_NRF
-    .backend = &rf_test_nrf_backend,
+static const rf_test_backend_t *const g_backend = &rf_test_nrf_backend;
 #else
-    .backend = &rf_test_stub_backend,
+static const rf_test_backend_t *const g_backend = &rf_test_stub_backend;
 #endif
-};
 
 // ---------------------------------------------------------------------------
 // Names
@@ -201,28 +206,25 @@ static bool parse_hex(const char *s, size_t len, uint64_t *value) {
   return true;
 }
 
-// Step parameters, as bits of a key mask
-#define KEY_CH (1 << 0)
-#define KEY_PWR (1 << 1)
-#define KEY_MS (1 << 2)
-#define KEY_MASK (1 << 3)
-#define KEY_PEER (1 << 4)
-
+// Step syntax: name and number of fields after it
 typedef struct {
   const char *name;
   rf_test_step_type_t type;
-  // Keys that must be present
-  uint32_t required;
-  // Keys that may be present
-  uint32_t optional;
+  size_t min_fields;
+  size_t max_fields;
 } step_syntax_t;
 
 static const step_syntax_t g_step_syntax[] = {
-    {"wait", RF_TEST_STEP_WAIT, KEY_MS, 0},
-    {"carrier", RF_TEST_STEP_CARRIER, KEY_CH | KEY_PWR | KEY_MS, 0},
-    {"emit", RF_TEST_STEP_EMIT, KEY_CH | KEY_PWR | KEY_MS, KEY_MASK},
-    {"rx-packets", RF_TEST_STEP_RX_PACKETS, KEY_CH | KEY_MS | KEY_PEER, 0},
-    {"rx-energy", RF_TEST_STEP_RX_ENERGY, KEY_CH | KEY_MS, 0},
+    // wait:<ms>
+    {"wait", RF_TEST_STEP_WAIT, 1, 1},
+    // carrier:<ch>:<pwr>:<ms>
+    {"carrier", RF_TEST_STEP_CARRIER, 3, 3},
+    // emit:<ch>:<pwr>:<ms>[:<mask>]
+    {"emit", RF_TEST_STEP_EMIT, 3, 4},
+    // rx-packets:<ch>:<peer>:<ms>
+    {"rx-packets", RF_TEST_STEP_RX_PACKETS, 3, 3},
+    // rx-energy:<ch>:<ms>
+    {"rx-energy", RF_TEST_STEP_RX_ENERGY, 2, 2},
 };
 
 static bool power_allowed(int64_t power) {
@@ -234,124 +236,245 @@ static bool power_allowed(int64_t power) {
   return false;
 }
 
-bool rf_test_parse_step(const char *token, rf_test_step_t *step,
-                        const char **error) {
-  memset(step, 0, sizeof(*step));
-  step->mask = UINT32_MAX;
+// Maximum number of ':'-separated fields in one item, including its name
+#define MAX_ITEM_FIELDS 6
 
-  const char *colon = strchr(token, ':');
-  size_t name_len = colon != NULL ? (size_t)(colon - token) : strlen(token);
+typedef struct {
+  const char *p;
+  size_t len;
+} field_t;
 
+static bool field_is(const field_t *f, const char *name) {
+  return f->len == strlen(name) && strncmp(f->p, name, f->len) == 0;
+}
+
+static bool parse_channel(const field_t *f, uint8_t *channel,
+                          const char **error) {
+  int64_t num;
+  if (!parse_dec(f->p, f->len, false, &num) || num > RF_TEST_MAX_CHANNEL) {
+    *error = "channel must be 0-80";
+    return false;
+  }
+  *channel = (uint8_t)num;
+  return true;
+}
+
+static bool parse_power(const field_t *f, int8_t *power, const char **error) {
+  int64_t num;
+  if (!parse_dec(f->p, f->len, true, &num) || !power_allowed(num)) {
+    *error = "power must be 4, 0, -4, -8 or -12";
+    return false;
+  }
+  *power = (int8_t)num;
+  return true;
+}
+
+static bool parse_ms(const field_t *f, uint32_t max, uint32_t *ms,
+                     const char **error, const char *range_error) {
+  int64_t num;
+  if (!parse_dec(f->p, f->len, false, &num) || num > max) {
+    *error = range_error;
+    return false;
+  }
+  *ms = (uint32_t)num;
+  return true;
+}
+
+// Parses a step item; fields[0] is its name
+static bool parse_step(const field_t *fields, size_t count,
+                       rf_test_step_t *step, const char **error) {
   const step_syntax_t *syntax = NULL;
   for (size_t i = 0; i < ARRAY_LENGTH(g_step_syntax); i++) {
-    if (strlen(g_step_syntax[i].name) == name_len &&
-        strncmp(g_step_syntax[i].name, token, name_len) == 0) {
+    if (field_is(&fields[0], g_step_syntax[i].name)) {
       syntax = &g_step_syntax[i];
       break;
     }
   }
   if (syntax == NULL) {
-    *error = "unknown step type";
+    *error = "unknown item";
     return false;
   }
+
+  size_t n = count - 1;
+  if (n < syntax->min_fields || n > syntax->max_fields) {
+    *error = "wrong number of fields";
+    return false;
+  }
+
+  memset(step, 0, sizeof(*step));
   step->type = syntax->type;
+  step->mask = UINT32_MAX;
 
-  uint32_t seen = 0;
-  const char *p = colon != NULL ? colon + 1 : token + name_len;
+  const field_t *f = &fields[1];
+  const field_t *ms = NULL;
+  uint64_t hex;
 
-  while (colon != NULL && *p != '\0') {
-    const char *end = strchr(p, ',');
-    size_t len = end != NULL ? (size_t)(end - p) : strlen(p);
-    const char *eq = memchr(p, '=', len);
-    if (eq == NULL) {
-      *error = "expected key=value";
-      return false;
-    }
-    size_t key_len = eq - p;
-    const char *val = eq + 1;
-    size_t val_len = len - key_len - 1;
-
-    uint32_t key;
-    if (key_len == 2 && strncmp(p, "ch", 2) == 0) {
-      key = KEY_CH;
-    } else if (key_len == 3 && strncmp(p, "pwr", 3) == 0) {
-      key = KEY_PWR;
-    } else if (key_len == 2 && strncmp(p, "ms", 2) == 0) {
-      key = KEY_MS;
-    } else if (key_len == 4 && strncmp(p, "mask", 4) == 0) {
-      key = KEY_MASK;
-    } else if (key_len == 4 && strncmp(p, "peer", 4) == 0) {
-      key = KEY_PEER;
-    } else {
-      *error = "unknown key";
-      return false;
-    }
-
-    if ((key & (syntax->required | syntax->optional)) == 0) {
-      *error = "key not valid for this step type";
-      return false;
-    }
-    if (seen & key) {
-      *error = "duplicate key";
-      return false;
-    }
-    seen |= key;
-
-    int64_t num;
-    uint64_t hex;
-    switch (key) {
-      case KEY_CH:
-        if (!parse_dec(val, val_len, false, &num) ||
-            num > RF_TEST_MAX_CHANNEL) {
-          *error = "ch must be 0-80";
-          return false;
-        }
-        step->channel = (uint8_t)num;
-        break;
-      case KEY_PWR:
-        if (!parse_dec(val, val_len, true, &num) || !power_allowed(num)) {
-          *error = "pwr must be 4, 0, -4, -8 or -12";
-          return false;
-        }
-        step->power_dbm = (int8_t)num;
-        break;
-      case KEY_MS:
-        if (!parse_dec(val, val_len, false, &num) || num == 0 ||
-            num > RF_TEST_MAX_STEP_MS) {
-          *error = "ms must be 1-60000";
-          return false;
-        }
-        step->duration_ms = (uint32_t)num;
-        break;
-      case KEY_MASK:
-        if (!parse_hex(val, val_len, &hex) || val_len > 8) {
-          *error = "mask must be up to 8 hex digits";
+  switch (syntax->type) {
+    case RF_TEST_STEP_WAIT:
+      ms = &f[0];
+      break;
+    case RF_TEST_STEP_CARRIER:
+    case RF_TEST_STEP_EMIT:
+      if (!parse_channel(&f[0], &step->channel, error) ||
+          !parse_power(&f[1], &step->power_dbm, error)) {
+        return false;
+      }
+      ms = &f[2];
+      if (n == 4) {
+        if (f[3].len > 8 || !parse_hex(f[3].p, f[3].len, &hex)) {
+          *error = "mask must be 1-8 hex digits";
           return false;
         }
         step->mask = (uint32_t)hex;
-        break;
-      case KEY_PEER:
-        if (!parse_hex(val, val_len, &hex) || val_len != 16) {
-          *error = "peer must be 16 hex digits";
-          return false;
-        }
-        step->peer_id = hex;
-        break;
-    }
-
-    p = end != NULL ? end + 1 : val + val_len;
-    if (end != NULL && *p == '\0') {
-      *error = "trailing comma";
-      return false;
-    }
+      }
+      break;
+    case RF_TEST_STEP_RX_PACKETS:
+      if (!parse_channel(&f[0], &step->channel, error)) {
+        return false;
+      }
+      if (f[1].len != 16 || !parse_hex(f[1].p, f[1].len, &hex)) {
+        *error = "peer must be 16 hex digits";
+        return false;
+      }
+      step->peer_id = hex;
+      ms = &f[2];
+      break;
+    case RF_TEST_STEP_RX_ENERGY:
+      if (!parse_channel(&f[0], &step->channel, error)) {
+        return false;
+      }
+      ms = &f[1];
+      break;
   }
 
-  if ((seen & syntax->required) != syntax->required) {
-    *error = "missing required key";
+  if (!parse_ms(ms, RF_TEST_MAX_STEP_MS, &step->duration_ms, error,
+                "duration must be 1-60000 ms")) {
     return false;
   }
-
+  if (step->duration_ms == 0) {
+    *error = "duration must be 1-60000 ms";
+    return false;
+  }
   return true;
+}
+
+bool rf_test_parse_script(uint32_t run_id, const char *script,
+                          rf_test_plan_t *plan, rf_test_parse_error_t *err) {
+  memset(plan, 0, sizeof(*plan));
+  memset(err, 0, sizeof(*err));
+  plan->run_id = run_id;
+  plan->delay_ms = RF_TEST_DEFAULT_DELAY_MS;
+  plan->guard_ms = RF_TEST_DEFAULT_GUARD_MS;
+
+  size_t script_len = strlen(script);
+  if (script_len > RF_TEST_MAX_SCRIPT_LEN) {
+    err->message = "script too long";
+    return false;
+  }
+  memcpy(plan->script, script, script_len);
+
+  bool seen_delay = false;
+  bool seen_guard = false;
+  const char *p = script;
+
+  for (size_t item = 1;; item++) {
+    const char *end = strchr(p, ';');
+    size_t len = end != NULL ? (size_t)(end - p) : strlen(p);
+    err->item = item;
+    err->text = p;
+    err->text_len = len;
+
+    if (len == 0) {
+      err->message = "empty item";
+      return false;
+    }
+
+    // Split into fields
+    field_t fields[MAX_ITEM_FIELDS];
+    size_t count = 0;
+    const char *f = p;
+    const char *item_end = p + len;
+    while (true) {
+      const char *colon = memchr(f, ':', item_end - f);
+      const char *f_end = colon != NULL ? colon : item_end;
+      if (count == MAX_ITEM_FIELDS) {
+        err->message = "too many fields";
+        return false;
+      }
+      if (f_end == f) {
+        err->message = "empty field";
+        return false;
+      }
+      fields[count].p = f;
+      fields[count].len = f_end - f;
+      count++;
+      if (colon == NULL) {
+        break;
+      }
+      f = colon + 1;
+    }
+
+    if (item == 1) {
+      // The version comes first, so that the rest can be read accordingly
+      if (count != 1 || fields[0].len < 2 || fields[0].p[0] != 'v') {
+        err->message = "script must start with the version (v1)";
+        return false;
+      }
+      int64_t version;
+      if (!parse_dec(fields[0].p + 1, fields[0].len - 1, false, &version) ||
+          version != RF_TEST_PROTOCOL_VERSION) {
+        err->message = "unsupported version";
+        return false;
+      }
+    } else if (field_is(&fields[0], "delay")) {
+      if (seen_delay) {
+        err->message = "duplicate delay";
+        return false;
+      }
+      seen_delay = true;
+      if (count != 2) {
+        err->message = "wrong number of fields";
+        return false;
+      }
+      if (!parse_ms(&fields[1], RF_TEST_MAX_DELAY_MS, &plan->delay_ms,
+                    &err->message, "delay must be 0-3600000 ms")) {
+        return false;
+      }
+    } else if (field_is(&fields[0], "guard")) {
+      if (seen_guard) {
+        err->message = "duplicate guard";
+        return false;
+      }
+      seen_guard = true;
+      if (count != 2) {
+        err->message = "wrong number of fields";
+        return false;
+      }
+      if (!parse_ms(&fields[1], RF_TEST_MAX_GUARD_MS, &plan->guard_ms,
+                    &err->message, "guard must be 0-5000 ms")) {
+        return false;
+      }
+    } else {
+      if (plan->step_count >= RF_TEST_MAX_STEPS) {
+        err->message = "too many steps";
+        return false;
+      }
+      if (!parse_step(fields, count, &plan->steps[plan->step_count],
+                      &err->message)) {
+        return false;
+      }
+      plan->step_count++;
+    }
+
+    if (end == NULL) {
+      break;
+    }
+    p = end + 1;
+  }
+
+  // Limits of the whole run
+  memset(err, 0, sizeof(*err));
+  return rf_test_plan_check(plan, &err->message);
 }
 
 uint32_t rf_test_plan_duration(const rf_test_plan_t *plan) {
@@ -373,7 +496,7 @@ bool rf_test_plan_check(const rf_test_plan_t *plan, const char **error) {
     return false;
   }
   if (plan->delay_ms > RF_TEST_MAX_DELAY_MS) {
-    *error = "delay must be 0-60000";
+    *error = "delay must be 0-3600000";
     return false;
   }
   if (plan->guard_ms > RF_TEST_MAX_GUARD_MS) {
@@ -381,7 +504,7 @@ bool rf_test_plan_check(const rf_test_plan_t *plan, const char **error) {
     return false;
   }
   if (rf_test_plan_duration(plan) > RF_TEST_MAX_RUN_MS) {
-    *error = "run longer than 300000 ms";
+    *error = "run longer than 7200000 ms";
     return false;
   }
   return true;
@@ -460,7 +583,7 @@ static uint32_t remaining_ms(uint32_t deadline) {
 
 static void finish(rf_test_outcome_t outcome, const char *reason) {
   if (g_rf_test.backend_active) {
-    g_rf_test.backend->end();
+    g_backend->end();
     g_rf_test.backend_active = false;
   }
   g_rf_test.outcome = outcome;
@@ -493,7 +616,7 @@ static void start_step(void) {
   g_rf_test.step_timeout =
       ticks_timeout(step->duration_ms + RF_TEST_STEP_MARGIN_MS);
 
-  if (step->type != RF_TEST_STEP_WAIT && !g_rf_test.backend->step_start(step)) {
+  if (step->type != RF_TEST_STEP_WAIT && !g_backend->step_start(step)) {
     g_rf_test.results[g_rf_test.current].status = RF_TEST_STEP_ERROR;
     g_rf_test.current++;
     finish(RF_TEST_OUTCOME_FAILED, "step-start");
@@ -510,7 +633,7 @@ static void handle_abort(void) {
   if (g_rf_test.state == RF_STATE_STEP) {
     const rf_test_step_t *step = &g_rf_test.plan.steps[g_rf_test.current];
     if (step->type != RF_TEST_STEP_WAIT) {
-      g_rf_test.backend->step_cancel();
+      g_backend->step_cancel();
     }
     g_rf_test.results[g_rf_test.current].status = RF_TEST_STEP_ABORTED;
     g_rf_test.current++;
@@ -535,15 +658,23 @@ uint32_t rf_test_poll(void) {
       if (!ticks_expired(g_rf_test.deadline)) {
         return remaining_ms(g_rf_test.deadline);
       }
-      if (!g_rf_test.backend->begin(g_rf_test.plan.run_id)) {
+      if (!g_backend->begin(g_rf_test.plan.run_id)) {
         const char *reason = NULL;
-        if (g_rf_test.backend->begin_error != NULL) {
-          reason = g_rf_test.backend->begin_error();
+        if (g_backend->begin_error != NULL) {
+          reason = g_backend->begin_error();
         }
         finish(RF_TEST_OUTCOME_FAILED, reason != NULL ? reason : "begin");
         return RF_TEST_NO_DEADLINE;
       }
       g_rf_test.backend_active = true;
+      if (g_backend->device_id != NULL) {
+        // The test mode must run on the radio confirmed to the host
+        uint64_t id = 0;
+        if (!g_backend->device_id(&id) || id != g_rf_test.device_id) {
+          finish(RF_TEST_OUTCOME_FAILED, "nrf-id");
+          return RF_TEST_NO_DEADLINE;
+        }
+      }
       g_rf_test.state = RF_STATE_COUNTDOWN;
       g_rf_test.deadline = ticks_timeout(g_rf_test.plan.delay_ms);
       g_rf_test.countdown_shown = UINT32_MAX;
@@ -587,7 +718,7 @@ uint32_t rf_test_poll(void) {
         return remaining_ms(g_rf_test.deadline);
       }
       rf_test_poll_t poll =
-          g_rf_test.backend->step_poll(&g_rf_test.results[g_rf_test.current]);
+          g_backend->step_poll(&g_rf_test.results[g_rf_test.current]);
       if (poll == RF_TEST_POLL_DONE) {
         complete_step();
         return 0;
@@ -599,7 +730,7 @@ uint32_t rf_test_poll(void) {
         return RF_TEST_NO_DEADLINE;
       }
       if (ticks_expired(g_rf_test.step_timeout)) {
-        g_rf_test.backend->step_cancel();
+        g_backend->step_cancel();
         g_rf_test.results[g_rf_test.current].status = RF_TEST_STEP_TIMEOUT;
         g_rf_test.current++;
         finish(RF_TEST_OUTCOME_FAILED, "step-timeout");
@@ -612,12 +743,26 @@ uint32_t rf_test_poll(void) {
   return RF_TEST_NO_DEADLINE;
 }
 
-bool rf_test_start(const rf_test_plan_t *plan) {
+rf_test_start_t rf_test_start(const rf_test_plan_t *plan) {
+  if (g_rf_test.has_run && plan->run_id == g_rf_test.plan.run_id) {
+    // The same run is the same script, byte for byte
+    if (strcmp(plan->script, g_rf_test.plan.script) == 0) {
+      return RF_TEST_START_REPEATED;
+    }
+    return RF_TEST_START_CONFLICT;
+  }
+
   if (rf_test_is_active()) {
-    return false;
+    return RF_TEST_START_BUSY;
+  }
+
+  uint64_t device_id = 0;
+  if (!g_backend->identify(&device_id)) {
+    return RF_TEST_START_NO_DEVICE_ID;
   }
 
   memcpy(&g_rf_test.plan, plan, sizeof(g_rf_test.plan));
+  g_rf_test.device_id = device_id;
   memset(g_rf_test.results, 0, sizeof(g_rf_test.results));
   g_rf_test.current = 0;
   g_rf_test.outcome = RF_TEST_OUTCOME_NONE;
@@ -627,7 +772,7 @@ bool rf_test_start(const rf_test_plan_t *plan) {
   g_rf_test.state = RF_STATE_PENDING;
   g_rf_test.deadline = ticks_timeout(RF_TEST_SETTLE_MS);
   show_init();
-  return true;
+  return RF_TEST_START_OK;
 }
 
 bool rf_test_abort(void) {
@@ -652,9 +797,9 @@ void rf_test_get_status(rf_test_status_t *status) {
   status->steps_done = g_rf_test.current;
   status->step_count = g_rf_test.plan.step_count;
   status->fail_reason = g_rf_test.fail_reason;
-  status->backend = g_rf_test.backend->name;
-  status->has_device_id = g_rf_test.backend->device_id != NULL &&
-                          g_rf_test.backend->device_id(&status->device_id);
+  status->backend = g_backend->name;
+  status->has_device_id = g_rf_test.has_run;
+  status->device_id = g_rf_test.device_id;
 }
 
 const rf_test_plan_t *rf_test_last_plan(void) {

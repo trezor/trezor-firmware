@@ -406,6 +406,23 @@ static void nrf_end(void) {
 
 static const char *nrf_begin_error(void) { return g_rf_nrf.begin_error; }
 
+static bool nrf_identify(uint64_t *id) {
+  nrf_info_t info = {0};
+  if (!nrf_get_info(&info)) {
+    return false;
+  }
+  uint64_t value = 0;
+  for (size_t i = 0; i < sizeof(info.device_id); i++) {
+    value = (value << 8) | info.device_id[i];
+  }
+  // All zero: nRF firmware without the device ID in its info response
+  if (value == 0) {
+    return false;
+  }
+  *id = value;
+  return true;
+}
+
 static bool nrf_device_id(uint64_t *id) {
   if (!g_rf_nrf.has_device_id) {
     return false;
@@ -416,6 +433,7 @@ static bool nrf_device_id(uint64_t *id) {
 
 const rf_test_backend_t rf_test_nrf_backend = {
     .name = "nrf",
+    .identify = nrf_identify,
     .begin = nrf_begin,
     .step_start = nrf_step_start,
     .step_poll = nrf_step_poll,
