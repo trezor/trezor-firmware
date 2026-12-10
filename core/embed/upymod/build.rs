@@ -1196,6 +1196,9 @@ impl<'a> MpyBuilder<'a> {
 
         files.add(src, "apps/bitcoin/*.py")?;
         files.add(src, "apps/bitcoin/*/*.py")?;
+        if cfg!(not(feature = "miniscript")) {
+            files.remove(src, "apps/bitcoin/miniscript/*.py");
+        }
 
         files.remove(src, "apps/bitcoin/sign_tx/decred.py");
         files.remove(src, "apps/bitcoin/sign_tx/bitcoinlike.py");
