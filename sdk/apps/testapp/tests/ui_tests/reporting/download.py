@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import urllib.error
-import urllib.request
+import io
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -11,20 +10,19 @@ import requests
 RECORDS_WEBSITE = "https://data.trezor.io/dev/firmware/ui_tests/"
 MASTER_WEBSITE = "https://raw.githubusercontent.com/trezor/trezor-firmware/master/"
 FIXTURES_CURRENT = Path(__file__).resolve().parent.parent / "fixtures.json"
+# (connect, read) in seconds, so a stalled server can't block the report
+DOWNLOAD_TIMEOUT = (10, 60)
 
 
 def fetch_recorded(hash: str, path: Path) -> None:
     zip_src = RECORDS_WEBSITE + hash + ".zip"
 
-    try:
-        dest, _ = urllib.request.urlretrieve(zip_src)
-    except urllib.error.HTTPError:
+    r = requests.get(zip_src, timeout=DOWNLOAD_TIMEOUT)
+    if not r.ok:
         raise RuntimeError(f"No such recorded collection was found on '{zip_src}'.")
 
-    with zipfile.ZipFile(dest, "r") as z:
+    with zipfile.ZipFile(io.BytesIO(r.content), "r") as z:
         z.extractall(path)
-
-    Path(dest).unlink()
 
 
 class MasterFixturesMissing(Exception):
