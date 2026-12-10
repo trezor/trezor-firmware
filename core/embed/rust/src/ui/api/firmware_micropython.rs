@@ -1727,6 +1727,15 @@ pub extern "C" fn upy_backlight_fade(_level: Obj) -> Obj {
     unsafe { util::try_or_raise(block) }
 }
 
+pub extern "C" fn upy_backlight_reload() -> Obj {
+    let block = || {
+        #[cfg(all(feature = "storage", feature = "backlight"))]
+        crate::storage::reload_brightness();
+        Ok(Obj::const_none())
+    };
+    unsafe { util::try_or_raise(block) }
+}
+
 #[no_mangle]
 pub static mp_module_trezorui_api: Module = obj_module! {
     /// from trezor import utils
@@ -1907,6 +1916,11 @@ pub static mp_module_trezorui_api: Module = obj_module! {
     /// def backlight_fade(level: int) -> None:
     ///     """Fade backlight to desired level."""
     Qstr::MP_QSTR_backlight_fade => obj_fn_1!(upy_backlight_fade).as_obj(),
+
+    /// def backlight_reload() -> None:
+    ///     """Reload the brightness setting from storage.
+    ///     Call after the storage is initialized or wiped."""
+    Qstr::MP_QSTR_backlight_reload => obj_fn_0!(upy_backlight_reload).as_obj(),
 
     /// def confirm_action(
     ///     *,
