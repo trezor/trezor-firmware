@@ -721,10 +721,10 @@ def set_persist_without_wm(session: "Session", allow: bool) -> messages.Success:
     )
 
 
-def reset_app(session: "Session") -> messages.WardResetAppAck:
-    """Retire the pinned WARD app, on confirmation. Discards nothing; `was_bound` says whether a
+def reset_app(session: "Session") -> messages.Success:
+    """Retire the pinned WARD app, on confirmation. Discards nothing; the Success message says whether a
     pin was retired."""
-    return session.call(messages.WardResetApp(), expect=messages.WardResetAppAck)
+    return session.call(messages.WardResetApp(), expect=messages.Success)
 
 
 def export_keys(session: "Session", app_id: str) -> bytes:

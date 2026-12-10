@@ -772,7 +772,6 @@ if TYPE_CHECKING:
         WardRollForward = 2353
         WardRollForwardAck = 2354
         WardResetApp = 2343
-        WardResetAppAck = 2344
         DisplayAddress = 2322
         BenchmarkListNames = 9100
         BenchmarkNames = 9101
