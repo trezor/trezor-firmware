@@ -9,6 +9,7 @@ const MODELS = DATA.models.map((m) => m.model);
 // In the order of the bars: from clear-signed to not tested at all.
 const STATUSES = [
   ["clear_signed", "Clear-signed"],
+  ["vault_flow", "ERC-4626 vault flow"],
   ["text_not_found", "Clear-signed, text not found"],
   ["blind_no_format", "Blind-signed, no format"],
   ["blind", "Blind-signed"],
@@ -17,8 +18,9 @@ const STATUSES = [
   ["skipped", "Skipped"],
 ];
 const LABEL = Object.fromEntries(STATUSES);
+const CLEAR_SHARE_TITLE = "clear-signed (also with texts not found) or the ERC-4626 vault flow";
 // The result of a case on all models is its worst one, first in this list.
-const WORST = ["error", "not_run", "blind", "blind_no_format", "text_not_found", "clear_signed"];
+const WORST = ["error", "not_run", "blind", "blind_no_format", "text_not_found", "vault_flow", "clear_signed"];
 const UI_LABEL = { unchanged: "screens unchanged", changed: "screens changed", new: "new screens" };
 // The directory of a test's page in the UI report, see tests/ui_tests/reporting.
 const UI_DIR = { unchanged: "passed", changed: "failed", new: "new" };
@@ -104,7 +106,8 @@ function countStatuses(cases, model) {
 function clearShare(counts) {
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   if (!total) return 0;
-  return (counts.clear_signed + counts.text_not_found) / total;
+  // not blind-signed: the firmware showed what the transaction does
+  return (counts.clear_signed + counts.vault_flow + counts.text_not_found) / total;
 }
 
 function percent(share) {
@@ -155,7 +158,7 @@ function renderModels() {
   const table = document.getElementById("models");
   const head = el("tr", {}, el("th", {}, "Model"), el("th", {}, "Results"));
   for (const [, label] of STATUSES) head.append(el("th", { style: "text-align:right" }, label));
-  head.append(el("th", { style: "text-align:right" }, "Clear-signed"), el("th", {}, "UI report"),
+  head.append(el("th", { style: "text-align:right", title: CLEAR_SHARE_TITLE }, "Clear-signed"), el("th", {}, "UI report"),
     el("th", {}, "Compared with"));
   table.append(el("thead", {}, head));
   const body = el("tbody");
@@ -280,7 +283,7 @@ function groupRow(level, key, node, renderChildren) {
   el("span", { class: "name", title: node.name }, node.name),
   el("span", { class: "count" }, total + (total === 1 ? " case" : " cases")),
   bar(node.counts),
-  el("span", { class: "pct", title: "clear-signed" }, percent(clearShare(node.counts)) + " clear"));
+  el("span", { class: "pct", title: CLEAR_SHARE_TITLE }, percent(clearShare(node.counts)) + " clear"));
   wrapper.append(row);
   if (expanded) wrapper.append(el("div", { class: "children" }, renderChildren()));
   return wrapper;
@@ -338,7 +341,10 @@ function caseDetails(c) {
     let details = "";
     if (r.message) details = el("code", {}, r.message);
     else if (missing && missing.length) {
-      details = el("div", {}, el("span", { class: "note" }, "Expected texts not found:"),
+      const intro = s === "vault_flow"
+        ? "Registry texts not shown (the vault flow shows its own, not an issue):"
+        : "Expected texts not found:";
+      details = el("div", {}, el("span", { class: "note" }, intro),
         el("ul", {}, missing.map((text) => el("li", {}, text))));
     }
     table.append(el("tr", {},

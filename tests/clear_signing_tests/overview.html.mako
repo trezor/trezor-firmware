@@ -22,6 +22,7 @@
   --link: #1b64be;
   --hover: #eef3fb;
   --clear_signed: #0aac23;
+  --vault_flow: #0f6e55;
   --text_not_found: #257de0;
   --blind_no_format: #f2b705;
   --blind: #ec6f1c;
@@ -165,6 +166,8 @@ table.models td.bar-cell { width: 34%; }
     A case is counted once: in "All models", with its worst result on any model.
     Clear-signed cases whose expected registry texts were not all found on screen are
     still clear-signed: the firmware formats some values differently.
+    ERC-4626 vault flow: the firmware's own screens for vault deposits, withdrawals and
+    redemptions (and Merkl claims), which do not show the registry's texts; not an issue.
     Blind-signed, no format: the dev definitions have no display format for the
     contract and function. Click a case for its screens on each model.
   </p>

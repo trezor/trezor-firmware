@@ -42,6 +42,7 @@ import click
 import requests
 from mako.template import Template
 from registry import (
+    VAULT_FLOW_BR_PREFIX,
     RegistryCase,
     definitions_source,
     load_cases,
@@ -359,6 +360,7 @@ MAX_LINES = 300
 
 # The result of a case on one model, for the HTML overview.
 CLEAR_SIGNED = "clear_signed"
+VAULT_FLOW = "vault_flow"
 TEXT_NOT_FOUND = "text_not_found"
 BLIND_NO_FORMAT = "blind_no_format"
 BLIND = "blind"
@@ -374,6 +376,17 @@ def _skipped_line(case: RegistryCase) -> str:
     return line
 
 
+def _vault_flow(result: dict) -> bool:
+    """Whether the firmware confirmed the transaction with its ERC-4626 vault flow.
+
+    That flow shows its own texts, not those of the registry's descriptor, so the
+    registry's expected texts are not looked for in it.
+    """
+    return any(
+        name.startswith(VAULT_FLOW_BR_PREFIX) for name in result.get("br_names", [])
+    )
+
+
 def _case_status(case: RegistryCase, result: dict | None) -> str:
     if result is None:
         return NOT_RUN
@@ -381,6 +394,8 @@ def _case_status(case: RegistryCase, result: dict | None) -> str:
     if status == "blind":
         return BLIND if case.has_display_format else BLIND_NO_FORMAT
     if status == "clear_signed":
+        if _vault_flow(result):
+            return VAULT_FLOW
         return TEXT_NOT_FOUND if result.get("missing") else CLEAR_SIGNED
     return ERROR
 
@@ -522,7 +537,9 @@ def summarize(
                 status = "blind, no format"
             counts[status] += 1
             if status == "clear_signed":
-                if result and (missing := result.get("missing")):
+                if result and _vault_flow(result):
+                    counts["vault flow"] += 1
+                elif result and (missing := result.get("missing")):
                     counts["text not found"] += 1
                     entry = not_found.setdefault(case.test_id, ([], missing))
                     entry[0].append(model)
