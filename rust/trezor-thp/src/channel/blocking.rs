@@ -177,18 +177,17 @@ enum Received {
     Nothing,
     /// A packet that acknowledged the message being sent.
     Ack,
-    /// The device is busy, the message being sent was retransmitted after a random delay.
+    /// The device is busy, the message being sent needs to be retransmitted.
     Busy,
     /// Any other packet, including packets ignored by the channel.
     Other,
 }
 
 /// Read a packet and pass it to the channel.
-fn receive<L: Link + ?Sized, C: ChannelIO, B: Backend>(
+fn receive<L: Link + ?Sized, C: ChannelIO>(
     link: &mut L,
     channel: &mut Buffered<C>,
     timeout: Duration,
-    config: &Config,
 ) -> Result<Received, L::Error> {
     let Some(packet) = link.read_packet(timeout).map_err(Error::Link)? else {
         return Ok(Received::Nothing);
@@ -199,16 +198,7 @@ fn receive<L: Link + ?Sized, C: ChannelIO, B: Backend>(
         PacketInResult::Failed { error } => return Err(error.into()),
         PacketInResult::TransportError {
             error: TransportError::TransportBusy,
-        } => {
-            let mut random = [0u8; 4];
-            B::random_bytes(&mut random);
-            let max_ms = config.max_busy_backoff.as_millis().max(1) as u64;
-            let backoff = u64::from(u32::from_le_bytes(random)) % max_ms;
-            log::debug!("Device is busy, retrying in {} ms.", backoff);
-            thread::sleep(Duration::from_millis(backoff));
-            channel.message_retransmit()?;
-            return Ok(Received::Busy);
-        }
+        } => return Ok(Received::Busy),
         PacketInResult::TransportError { error } => return Err(Error::Transport(error)),
         _ => {}
     }
@@ -236,9 +226,10 @@ impl Deadline {
 }
 
 /// Receive a packet while waiting for the acknowledgement of the message being sent, and
-/// retransmit the message if the acknowledgement does not arrive in time. Fails with
-/// [`Error::AckTimeout`] instead of retransmitting more than [`Config::max_retransmissions`]
-/// times.
+/// retransmit the message if the acknowledgement does not arrive in time, or after a random
+/// delay if the device is busy. Instead of retransmitting more than
+/// [`Config::max_retransmissions`] times, fails with [`Error::AckTimeout`], or with
+/// [`Error::Transport`] if the device is still busy.
 ///
 /// `ack_deadline` is the time by which the current transmission, number `retry`, has to be
 /// acknowledged. Pass `None` for a new message, the deadline is set when waiting starts. It is
@@ -258,15 +249,28 @@ fn wait_for_ack<L: Link + ?Sized, C: ChannelIO, B: Backend>(
     let received = if remaining.is_zero() {
         Received::Nothing
     } else {
-        receive::<_, _, B>(link, channel, remaining, config)?
+        receive(link, channel, remaining)?
     };
     match received {
         Received::Nothing if retry >= config.max_retransmissions => return Err(Error::AckTimeout),
+        Received::Busy if retry >= config.max_retransmissions => {
+            return Err(Error::Transport(TransportError::TransportBusy));
+        }
         Received::Nothing => {
             channel.message_retransmit()?;
             *ack_deadline = None;
         }
-        Received::Ack | Received::Busy => *ack_deadline = None,
+        Received::Busy => {
+            let mut random = [0u8; 4];
+            B::random_bytes(&mut random);
+            let max_ms = config.max_busy_backoff.as_millis().max(1) as u64;
+            let backoff = u64::from(u32::from_le_bytes(random)) % max_ms;
+            log::debug!("Device is busy, retrying in {} ms.", backoff);
+            thread::sleep(Duration::from_millis(backoff));
+            channel.message_retransmit()?;
+            *ack_deadline = None;
+        }
+        Received::Ack => *ack_deadline = None,
         Received::Other => {}
     }
     Ok(())
@@ -286,7 +290,7 @@ pub fn allocate<B: Backend, L: Link, C: CredentialStore>(
         flush(&mut link, &mut mux)?;
         let deadline = Deadline::after(config.allocation_timeout)?;
         while let Some(wait) = deadline.next_wait() {
-            receive::<_, _, B>(&mut link, &mut mux, wait, &config)?;
+            receive(&mut link, &mut mux, wait)?;
             if mux.channel_alloc_ready() {
                 let mut open = mux.map(|mux| mux.complete(cred_store))?;
                 let (major, minor) = (config.protocol_version)(open.device_properties())
@@ -406,7 +410,7 @@ fn handshake<L: Link, C: CredentialStore, B: Backend>(
                 let Some(wait) = deadline.next_wait() else {
                     return Err(Error::Timeout);
                 };
-                receive::<_, _, B>(link, open, wait, config)?;
+                receive(link, open, wait)?;
             }
         }
     }
@@ -519,7 +523,7 @@ impl<L: Link, B: Backend> BlockingChannel<L, B> {
             let Some(wait) = deadline.next_wait() else {
                 return Err(Error::Timeout);
             };
-            receive::<_, _, B>(&mut self.link, &mut self.channel, wait, &self.config)?;
+            receive(&mut self.link, &mut self.channel, wait)?;
         }
         let message = self.channel.message_out()?;
         // Acknowledge the message.

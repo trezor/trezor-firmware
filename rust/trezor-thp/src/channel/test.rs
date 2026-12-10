@@ -1500,14 +1500,19 @@ fn run_device(link: MpscLink, unsolicited: Option<AppMsg>) {
     run_device_delayed(link, unsolicited, std::time::Duration::ZERO)
 }
 
-fn run_device_delayed(mut link: MpscLink, unsolicited: Option<AppMsg>, delay: std::time::Duration) {
-    use blocking::Link;
+type DeviceMux = Buffered<device::Mux<RustCrypto>>;
+type DeviceChannel = Buffered<device::Channel<RustCrypto>>;
+
+/// Simulated device side of the channel allocation and the handshake. Returns the mux and the
+/// channel, or `None` if the host disconnected.
+fn device_open(
+    link: &mut MpscLink,
+    delay: std::time::Duration,
+) -> Option<(DeviceMux, DeviceChannel)> {
     let (_, mut dm, cids) = create_mux();
 
     let mut d = loop {
-        let Ok(packet) = link.rx.recv() else {
-            return;
-        };
+        let packet = link.rx.recv().ok()?;
         if dm.packet_in(&packet).got_channel() {
             break dm
                 .channel_alloc(cids.get(), TestCredentialVerifier)
@@ -1516,15 +1521,20 @@ fn run_device_delayed(mut link: MpscLink, unsolicited: Option<AppMsg>, delay: st
                 .into_buffered();
         }
     };
-    device_flush(&mut link, &mut d, delay);
+    device_flush(link, &mut d, delay);
     while !d.handshake_done() {
-        let Ok(packet) = link.rx.recv() else {
-            return;
-        };
+        let packet = link.rx.recv().ok()?;
         d.packet_in(&packet);
-        device_flush(&mut link, &mut d, delay);
+        device_flush(link, &mut d, delay);
     }
-    let mut d = d.map(|d| d.unwrap().complete()).unwrap();
+    Some((dm, d.map(|d| d.unwrap().complete()).unwrap()))
+}
+
+fn run_device_delayed(mut link: MpscLink, unsolicited: Option<AppMsg>, delay: std::time::Duration) {
+    use blocking::Link;
+    let Some((_, mut d)) = device_open(&mut link, delay) else {
+        return;
+    };
 
     if let Some((session_id, message_type, payload)) = unsolicited {
         d.message_in(session_id, message_type, &payload).unwrap();
@@ -1732,6 +1742,51 @@ fn test_blocking_retransmit_despite_other_packets() {
     );
     drop(h);
     device.join().unwrap();
+}
+
+/// Simulated device that is busy after the handshake: responds to every packet except
+/// acknowledgements with `TransportBusy`. Returns the number of such packets when the host
+/// disconnects.
+fn run_busy_device(mut link: MpscLink) -> usize {
+    let Some((mut dm, d)) = device_open(&mut link, std::time::Duration::ZERO) else {
+        return 0;
+    };
+    let mut busy = 0;
+    while let Ok(packet) = link.rx.recv() {
+        if Header::<Device>::parse(&packet).is_ok_and(|(hdr, _)| hdr.is_ack()) {
+            continue;
+        }
+        dm.send_transport_busy(d.channel_id()).unwrap();
+        device_flush(&mut link, &mut dm, std::time::Duration::ZERO);
+        busy += 1;
+    }
+    busy
+}
+
+/// Retransmissions when the device is busy are limited by `max_retransmissions`.
+#[test]
+fn test_blocking_busy() {
+    setup();
+    let (link, device_link) = link_pair();
+    let device = std::thread::spawn(move || run_busy_device(device_link));
+    let config = blocking::Config {
+        max_retransmissions: 3,
+        max_busy_backoff: std::time::Duration::from_millis(10),
+        try_to_unlock: false,
+        ..Default::default()
+    };
+    let mut h =
+        blocking::allocate::<RustCrypto, _, _>(link, RandomKeyStore::<RustCrypto>::new(), config)
+            .unwrap()
+            .handshake()
+            .unwrap();
+    assert!(matches!(
+        h.write(0, 1000, b"request"),
+        Err(blocking::Error::Transport(TransportError::TransportBusy))
+    ));
+    drop(h);
+    // The message and three retransmissions.
+    assert_eq!(device.join().unwrap(), 4);
 }
 
 /// Timeouts longer than `MAX_TIMEOUT` are rejected.
