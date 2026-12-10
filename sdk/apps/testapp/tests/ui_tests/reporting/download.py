@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import io
+import shutil
+import tempfile
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -21,8 +23,18 @@ def fetch_recorded(hash: str, path: Path) -> None:
     if not r.ok:
         raise RuntimeError(f"No such recorded collection was found on '{zip_src}'.")
 
-    with zipfile.ZipFile(io.BytesIO(r.content), "r") as z:
-        z.extractall(path)
+    # Extract next to `path`, then replace it: no stale screens from an older
+    # collection, and `path` stays as it was if extraction fails
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=f".{path.name}-", dir=path.parent))
+    try:
+        with zipfile.ZipFile(io.BytesIO(r.content), "r") as z:
+            z.extractall(tmp)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    shutil.rmtree(path, ignore_errors=True)
+    tmp.rename(path)
 
 
 class MasterFixturesMissing(Exception):
