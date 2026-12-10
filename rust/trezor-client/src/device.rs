@@ -7,7 +7,7 @@ use crate::{
     transport::{self, AvailableDeviceTransport},
     Config,
 };
-use std::fmt;
+use std::{env, fmt};
 use tracing::{debug, warn};
 
 /// A device found by the `find_devices()` method.  It can be connected to using the `connect()`
@@ -26,11 +26,17 @@ impl fmt::Display for AvailableDevice {
         } else {
             "Trezor"
         };
-        write!(f, "{} (transport: {})", kind, &self.transport)
+        write!(f, "{} ({})", kind, self.path())
     }
 }
 
 impl AvailableDevice {
+    /// Path of the device, e.g. `webusb:001:4` or `udp:127.0.0.1:21324`, in the same format as in
+    /// trezorlib, see [`find_devices`].
+    pub fn path(&self) -> String {
+        self.transport.to_string()
+    }
+
     /// True if the device is the emulator, which is connected over UDP.
     pub fn is_emulator(&self) -> bool {
         matches!(self.transport, AvailableDeviceTransport::Udp(_))
@@ -71,31 +77,50 @@ impl AvailableDevice {
     }
 }
 
-/// Search for all available devices.
+/// Search for available devices: Trezor devices connected over USB and the emulator.
+///
+/// If the `TREZOR_PATH` environment variable is set, only the device whose
+/// [`AvailableDevice::path`] equals it is returned, or if there is none, the devices whose path
+/// starts with it, like in trezorlib. For example, `udp:127.0.0.1:31024` selects the emulator
+/// listening on that port, `webusb` any device connected over USB.
 pub fn find_devices() -> Vec<AvailableDevice> {
+    let path = env::var("TREZOR_PATH").ok().filter(|path| !path.is_empty());
+    // Whether devices with the given path prefix can match `path`.
+    let search = |prefix: &str| {
+        path.as_deref().is_none_or(|path| path.starts_with(prefix) || prefix.starts_with(path))
+    };
     let mut devices = vec![];
 
     #[cfg(feature = "webusb")]
-    match transport::webusb::find_devices() {
-        Ok(usb) => devices.extend(usb),
-        Err(err) => {
-            warn!("{}", Error::TransportConnect(err))
+    if search("webusb") {
+        match transport::webusb::find_devices() {
+            Ok(usb) => devices.extend(usb),
+            Err(err) => warn!("{}", Error::TransportConnect(err)),
         }
-    };
+    }
 
-    match transport::udp::find_devices(None) {
-        Ok(udp) => devices.extend(udp),
-        Err(err) => {
-            warn!("{}", Error::TransportConnect(err))
+    if search("udp") {
+        let address = path.as_deref().and_then(|path| path.strip_prefix("udp:"));
+        match transport::udp::find_devices(address) {
+            Ok(udp) => devices.extend(udp),
+            Err(err) => warn!("{}", Error::TransportConnect(err)),
         }
-    };
+    }
 
+    if let Some(path) = path {
+        // E.g. `webusb:001:1` selects that device, not `webusb:001:10`.
+        let exact = devices.iter().any(|device| device.path() == path);
+        devices.retain(|device| match exact {
+            true => device.path() == path,
+            false => device.path().starts_with(&path),
+        });
+    }
     devices
 }
 
-/// Try to get a single device.
+/// Try to get a single device, see [`find_devices`] for the devices it considers, e.g. the one
+/// selected by `TREZOR_PATH`.
 /// Can error if there are multiple or no devices available.
-/// For more fine-grained device selection, use `find_devices()`.
 pub fn unique(config: &Config) -> Result<Trezor> {
     let mut devices = find_devices();
     match devices.len() {

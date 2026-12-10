@@ -19,7 +19,8 @@
 Use the public top-level methods `find_devices()` and `unique()` to find devices.  When using
 `find_devices()`, a list of different available devices is returned.  To connect to one or more
 of them, use their `connect()` method. Connecting requires a [`Config`] with the name of the
-application.
+application. Like in trezorlib, the `TREZOR_PATH` environment variable selects a device, e.g.
+`udp:127.0.0.1:21324` for the emulator.
 
 The DebugLink of the emulator or of a device with debug firmware is available using
 [`AvailableDevice::connect_debuglink`] or [`Trezor::debuglink`].
