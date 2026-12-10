@@ -432,7 +432,6 @@ def _prepared_test_ctx(
         pytest.xfail("Optiga is not available on this device.")
 
     _check_protocol(request, _raw_test_ctx)
-    _check_ward_transport(request, _raw_test_ctx)
     _check_ward_wm(request, _raw_test_ctx)
 
     sd_marker = request.node.get_closest_marker("sd_card")
@@ -541,42 +540,6 @@ def _check_protocol(request: pytest.FixtureRequest, client: TrezorTestContext) -
         pytest.skip(
             f"Test does not support protocol '{client.protocol_version.value}'."
         )
-
-
-def _check_ward_transport(
-    request: pytest.FixtureRequest, client: TrezorTestContext
-) -> None:
-    """Skip a test that does not apply to how this firmware serves WARD.
-
-    The two transports are MUTUALLY EXCLUSIVE by build: a firmware serves WARD either over the
-    ordinary connection or over a channel of its own, never both, and there is no runtime
-    fallback. So the connect-mode request set does not exist in a service build and vice versa,
-    and a test written against one of them is not a failure on the other -- it is inapplicable.
-
-    Detected by probing for the service interface rather than by asking the device. There is no
-    feature flag for this and deliberately so: a host that has to be told which transport to use
-    is a host that can be lied to about it.
-    """
-    marker = request.node.get_closest_marker("ward_transport")
-    if not marker:
-        return
-
-    from .ward_service import ward_service_transport
-
-    service = ward_service_transport(client)
-    if service is None:
-        actual = "connect"
-        applicable = {"connect"}
-    else:
-        # TWO NAMES FOR A SERVICE BUILD, because "service" stopped implying a transport. The
-        # service interface speaks codec v1 on every build by default and THP only behind
-        # `USE_WARD_SERVICE_THP`, so a test about BINDING or SYNCING wants either ("service")
-        # while a test about channel displacement or the daemon pin wants one of them by name.
-        actual = f"service-{service}"
-        applicable = {"service", actual}
-
-    if not applicable.intersection(marker.args):
-        pytest.skip(f"Test does not apply to a '{actual}' WARD build.")
 
 
 _WARD_BUILD: str | None = None  # with / without / absent

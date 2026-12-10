@@ -2,7 +2,6 @@
 
 Deliberately NOT gated by the WARD role -- the app holding it may be gone -- so the held screen is
 the only gate. Nothing is discarded: the pin says who may operate WARD, not what is stored.
-Same shape as `reset_service`.
 """
 
 from typing import TYPE_CHECKING

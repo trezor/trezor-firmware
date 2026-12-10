@@ -146,35 +146,7 @@ def _find_message_handler_module(msg_type: int) -> str:
         if msg_type == MessageType.TronSignTx:
             return "apps.tron.sign_tx"
 
-        if msg_type == MessageType.SetU2FCounter:
-            return "apps.management.set_u2f_counter"
-        if msg_type == MessageType.GetNextU2FCounter:
-            return "apps.management.get_next_u2f_counter"
-
         # ward
-        if (
-            utils.USE_WARD_SERVICE_THP
-            and utils.USE_WARD_SERVICE_CHANNEL
-            and msg_type == MessageType.WardServiceOpen
-        ):
-            # The only host-initiated WARD message on the service interface, and the only one
-            # registered here for it: everything else on that channel is opened by the device and
-            # read back inside the workflow that asked, never dispatched.
-            #
-            # NOT REGISTERED ON A CODEC BUILD, where the service interface has a reader of its own
-            # and calls `apps.ward.service.bind_codec` directly. Going through the dispatcher there
-            # would mean `workflow.spawn`, which closes a live wallet workflow -- something a
-            # daemon announcing itself must not be able to do.
-            return "apps.ward.service"
-        if (
-            utils.USE_WARD_SERVICE_THP
-            and utils.USE_WARD_SERVICE_CHANNEL
-            and msg_type == MessageType.WardResetService
-        ):
-            # Registered for the WALLET interface, unlike the message above it: the daemon whose
-            # key was lost is the one party that cannot ask for this. THP only, because a codec
-            # service binding pins no key and so has nothing to migrate ownership of.
-            return "apps.ward.reset_service"
         if msg_type == MessageType.WardGetEntry:
             return "apps.ward.get_entry"
         if msg_type == MessageType.WardSetEntry:
@@ -189,36 +161,42 @@ def _find_message_handler_module(msg_type: int) -> str:
             return "apps.ward.ingest"
         if msg_type == MessageType.WardReconcile:
             return "apps.ward.reconcile"
+        if msg_type == MessageType.WardRollback:
+            return "apps.ward.rollback"
+        if msg_type == MessageType.WardRejoin:
+            return "apps.ward.rejoin"
+        if msg_type == MessageType.WardRollForward:
+            return "apps.ward.roll_forward"
         if msg_type == MessageType.WardVerifyChain:
             return "apps.ward.verify_chain"
         if msg_type == MessageType.WardCatchUp:
             return "apps.ward.catch_up"
-        if msg_type == MessageType.WardSetPersistWithoutWm:
-            return "apps.ward.persist_setting"
-        if msg_type == MessageType.WardRollback:
-            return "apps.ward.rollback"
-        if msg_type == MessageType.WardRollForward:
-            return "apps.ward.roll_forward"
-        if msg_type == MessageType.WardRejoin:
-            return "apps.ward.rejoin"
-        if msg_type == MessageType.WardPinCachedEntry:
-            return "apps.ward.pin_cached_entry"
-        if msg_type == MessageType.WardEraseCachedEntry:
-            return "apps.ward.erase_cached_entry"
-        if msg_type == MessageType.WardFlushQueue:
-            return "apps.ward.flush_queue"
-        if msg_type == MessageType.WardQueueSetEntry:
-            return "apps.ward.queue_set_entry"
-        if msg_type == MessageType.WardQueueDeleteEntry:
-            return "apps.ward.queue_delete_entry"
-        if msg_type == MessageType.WardQueueGetEntry:
-            return "apps.ward.queue_get_entry"
         if msg_type == MessageType.WardExportKeys:
             return "apps.ward.export_keys"
         if msg_type == MessageType.WardResetApp:
             # Registered for both builds, and deliberately NOT covered by the WARD app filter: it is
             # the way back from a pinned app that can no longer ask. See `apps.ward.reset_app`.
             return "apps.ward.reset_app"
+        if msg_type == MessageType.WardSetPersistWithoutWm:
+            return "apps.ward.persist_setting"
+        if msg_type == MessageType.WardPinCachedEntry:
+            return "apps.ward.pin_cached_entry"
+
+        if msg_type == MessageType.SetU2FCounter:
+            return "apps.management.set_u2f_counter"
+        if msg_type == MessageType.GetNextU2FCounter:
+            return "apps.management.get_next_u2f_counter"
+
+        if msg_type == MessageType.WardEraseCachedEntry:
+            return "apps.ward.erase_cached_entry"
+        if msg_type == MessageType.WardQueueSetEntry:
+            return "apps.ward.queue_set_entry"
+        if msg_type == MessageType.WardQueueDeleteEntry:
+            return "apps.ward.queue_delete_entry"
+        if msg_type == MessageType.WardQueueGetEntry:
+            return "apps.ward.queue_get_entry"
+        if msg_type == MessageType.WardFlushQueue:
+            return "apps.ward.flush_queue"
 
         # display_address -- an on-device consumer of WARD labels, not part of WARD itself
         if msg_type == MessageType.DisplayAddress:

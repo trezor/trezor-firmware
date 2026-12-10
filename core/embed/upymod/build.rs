@@ -52,17 +52,6 @@ fn main() -> Result<()> {
             lib.add_define("USE_THP", None);
         }
 
-        if cfg!(feature = "ward_service_channel") {
-            lib.add_define("USE_WARD_SERVICE_CHANNEL", None);
-        }
-
-        if cfg!(feature = "ward_service_thp") {
-            if !cfg!(feature = "thp") {
-                panic!("ward_service_thp needs thp: there is no THP stack to serve the interface");
-            }
-            lib.add_define("USE_WARD_SERVICE_THP", None);
-        }
-
         if !cfg!(feature = "ward_without_wm") {
             lib.add_define("USE_WARD_WM", None);
         }
@@ -984,8 +973,6 @@ impl<'a> MpyBuilder<'a> {
         let rgb_led = py_bool(cfg!(feature = "rgb_led"));
         let telemetry = py_bool(cfg!(feature = "telemetry"));
         let thp = py_bool(cfg!(feature = "thp"));
-        let ward_service_channel = py_bool(cfg!(feature = "ward_service_channel"));
-        let ward_service_thp = py_bool(cfg!(feature = "ward_service_thp"));
         let ward_wm = py_bool(!cfg!(feature = "ward_without_wm"));
         let touch = py_bool(cfg!(feature = "touch"));
         let touch_wakeup = py_bool(cfg!(feature = "touch_wakeup"));
@@ -1018,8 +1005,6 @@ impl<'a> MpyBuilder<'a> {
             format!(r"s/utils\.USE_RGB_LED/{rgb_led}/g"),
             format!(r"s/utils\.USE_TELEMETRY/{telemetry}/g"),
             format!(r"s/utils\.USE_THP/{thp}/g"),
-            format!(r"s/utils\.USE_WARD_SERVICE_CHANNEL/{ward_service_channel}/g"),
-            format!(r"s/utils\.USE_WARD_SERVICE_THP/{ward_service_thp}/g"),
             format!(r"s/utils\.USE_WARD_WM/{ward_wm}/g"),
             format!(r"s/utils\.USE_TOUCH_WAKEUP/{touch_wakeup}/g"), // must be before USE_TOUCH
             format!(r"s/utils\.USE_TOUCH/{touch}/g"),
@@ -1107,12 +1092,7 @@ impl<'a> MpyBuilder<'a> {
             files.add(src.join("trezor/wire/thp"), "*.py")?;
         }
 
-        // WARD's service interface speaks codec v1 on every build, so the codec modules are
-        // needed even on a THP pyopt build.
-        if cfg!(not(feature = "thp"))
-            || cfg!(not(feature = "pyopt"))
-            || cfg!(feature = "ward_service_channel")
-        {
+        if cfg!(not(feature = "thp")) || cfg!(not(feature = "pyopt")) {
             files.add(src.join("trezor/wire/codec"), "*.py")?;
         }
 

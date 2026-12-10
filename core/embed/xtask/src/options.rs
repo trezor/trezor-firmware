@@ -236,23 +236,6 @@ build_options! {
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     map ward: bool,
 
-    /// DEPRECATED. Build the WARD service channel (its own dedicated interface).
-    ///
-    /// Off by default, and now deprecated rather than merely optional: the connect
-    /// transport is the one WARD is developed against, and the service path has
-    /// diverged from it in ways that are cheaper to delete than to keep level --
-    /// it has no rollback or recover route at all, and its sync is chain-only with
-    /// no fallback, so a daemon whose replica history is incomplete strands the
-    /// device with nothing to do about it. Expect removal; do not build new work on it.
-    ///
-    /// Cannot be combined with --btc-only, which has no WARD to serve.
-    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
-    map enable_ward_service_channel: bool,
-
-    /// Serve the WARD service interface over THP instead of codec v1
-    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
-    map ward_service_thp: bool,
-
     /// Build WARD for a deployment with no WARD Manager (the MVP).
     ///
     /// The device then moves its stored head by following this wallet's own chain
@@ -449,7 +432,6 @@ mod tests {
             r#"
                 production  = { true = ["production"], false = ["dev_keys"] }
                 btc-only    = { false = ["universal_fw"] }
-                enable-ward-service-channel = { true = ["ward_service_channel"] }
                 debug-link  = { true = ["debuglink", "ui_debug"] }
                 dbg-console = { vcp = ["dbg_console_vcp"], system-view = ["dbg_console_system_view"] }
             "#,
@@ -464,18 +446,6 @@ mod tests {
             ["dbg_console_system_view"]
         );
         assert!(map.dbg_console.as_ref().unwrap().swo.is_empty());
-        // The WARD channel maps on its ON arm, being spelled as an opt-in.
-        assert_eq!(
-            map.enable_ward_service_channel.as_ref().unwrap().on,
-            ["ward_service_channel"]
-        );
-        assert!(
-            map.enable_ward_service_channel
-                .as_ref()
-                .unwrap()
-                .off
-                .is_empty()
-        );
     }
 
     #[test]

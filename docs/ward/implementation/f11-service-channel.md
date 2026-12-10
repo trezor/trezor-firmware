@@ -41,7 +41,7 @@ publication and queue flush over the channel; recovery routes; reset from the wa
   sealed entry and proof, or asks for a sync (unauthenticated, so the device syncs and retries once).
   If the read needs freshness the device drives one sync; on failure it falls back to the stored
   head with the freshness warning. wardd learns which paths are read
-  ([access and display](../gaps.md#1-access-ipc-and-on-device-display)).
+  ([access and display](../gaps.md#access-and-display)).
 - **Sync.** The same round as on the wallet channel
   ([F7.2](f7-freshness.md#f72-implement-nonce-bound-wm-attestation-verification),
   [F7.4](f7-freshness.md#f74-implement-synchronized-head-reconciliation)), driven by the device:
@@ -75,7 +75,7 @@ is discarded.
 - **Recovery.** The channel has no revert, roll-forward or rejoin, so a regressed WM or incomplete
   wardd history leaves the device stuck there
   ([recovering manager history](../ward_roll_forward.md),
-  [recovery and availability](../gaps.md#3-recovery-availability-and-stranded-devices)).
+  [recovery and availability](../gaps.md#recovery-and-availability)).
 - Whether to add catch-up without a WM, batching and multiple daemons, which exist only on the
   wallet channel or not at all (one wardd per interface; switching requires a reset).
 

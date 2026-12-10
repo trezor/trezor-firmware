@@ -114,19 +114,6 @@ app_loading = ["dep:api", "upymod/app_loading", "trezor_lib/app_loading", "io/ip
 backlight = ["io/backlight", "upymod/backlight", "trezor_lib/backlight"]
 backup_ram = ["sec/backup_ram"]
 ble = ["io/ble", "upymod/ble", "trezor_lib/ble", "nrf", "nrf_auth"]
-# DEPRECATED: WARD's dedicated interface, off by default and expected to be removed.
-# See apps/ward/service.py. Do not build new work on this path.
-ward_service_channel = [
-    "io/ward_service_channel",
-    "upymod/ward_service_channel",
-    "trezor_lib/ward_service_channel",
-]
-ward_service_thp = [
-    "ward_service_channel",
-    "io/ward_service_thp",
-    "upymod/ward_service_thp",
-    "trezor_lib/ward_service_thp",
-]
 # WARD for a deployment with no WARD Manager (the MVP); see apps/ward/common.py `has_wm`.
 ward_without_wm = ["upymod/ward_without_wm"]
 boot_ucb = ["sec/boot_ucb", "trezor_lib/boot_ucb"]

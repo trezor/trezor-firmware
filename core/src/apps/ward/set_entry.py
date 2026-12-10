@@ -1,10 +1,10 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from trezor.messages import WardLeafAck, WardMutationApplied, WardSetEntry
+    from trezor.messages import WardLeafAck, WardSetEntry
 
 
-async def set_entry(msg: WardSetEntry) -> "WardLeafAck | WardMutationApplied":
+async def set_entry(msg: WardSetEntry) -> WardLeafAck:
     """WardSetEntry handler: confirm creating or replacing an entry, then build its leaf.
 
     Pulls the current value first so an overwrite names what it replaces. Requires a synced
