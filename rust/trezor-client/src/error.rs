@@ -92,6 +92,10 @@ pub enum Error {
     #[cfg(feature = "bitcoin")]
     #[error("malformed TxRequest: {0:?}")]
     MalformedTxRequest(protos::TxRequest),
+    /// The device cannot sign a transaction with this script.
+    #[cfg(feature = "bitcoin")]
+    #[error("unsupported script: {0}")]
+    UnsupportedScript(bitcoin::ScriptBuf),
     /// Error encoding/decoding a Bitcoin data structure.
     #[cfg(feature = "bitcoin")]
     #[error(transparent)]
