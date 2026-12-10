@@ -63,7 +63,6 @@ pub fn coin_name(network: Network) -> Result<String> {
         Network::Regtest => "Regtest",
         Network::Signet => "Signet",
         Network::Testnet | Network::Testnet4 => "Testnet",
-        _ => return Err(Error::UnsupportedNetwork),
     }
     .to_owned())
 }
