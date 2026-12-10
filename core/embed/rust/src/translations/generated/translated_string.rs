@@ -1510,6 +1510,9 @@ pub enum TranslatedString {
     language__indonesian = 1323,  // "Indonesian"
     language__portuguese = 1324,  // "Portuguese"
     language__spanish = 1325,  // "Spanish"
+    bitcoin__policy_keys = 1326,  // "Keys"
+    bitcoin__policy_name = 1327,  // "Policy name"
+    bitcoin__title_register_policy = 1328,  // "Register policy"
 }
 
 impl TranslatedString {
@@ -2843,6 +2846,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Keys",
+                "Policy name",
+                "Register policy",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -4174,6 +4180,9 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17886,
+                17897,
+                17912,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -5504,6 +5513,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Keys",
+                "Policy name",
+                "Register policy",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -6835,6 +6847,9 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17886,
+                17897,
+                17912,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -8165,6 +8180,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Keys",
+                "Policy name",
+                "Register policy",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -9496,6 +9514,9 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17886,
+                17897,
+                17912,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -10826,6 +10847,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Keys",
+                "Policy name",
+                "Register policy",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -12157,6 +12181,9 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17886,
+                17897,
+                17912,
             ];
 
         } else if #[cfg(feature = "layout_caesar")] {
@@ -13488,6 +13515,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Keys",
+                "Policy name",
+                "Register policy",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -14819,6 +14849,9 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17145,
+                17156,
+                17171,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -16149,6 +16182,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Keys",
+                "Policy name",
+                "Register policy",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -17480,6 +17516,9 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17145,
+                17156,
+                17171,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -18810,6 +18849,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Keys",
+                "Policy name",
+                "Register policy",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -20141,6 +20183,9 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17145,
+                17156,
+                17171,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -21471,6 +21516,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Keys",
+                "Policy name",
+                "Register policy",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -22802,6 +22850,9 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17145,
+                17156,
+                17171,
             ];
 
         } else if #[cfg(feature = "layout_delizia")] {
@@ -24133,6 +24184,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Keys",
+                "Policy name",
+                "Register policy",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -25464,6 +25518,9 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19378,
+                19389,
+                19404,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -26794,6 +26851,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Keys",
+                "Policy name",
+                "Register policy",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -28125,6 +28185,9 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19378,
+                19389,
+                19404,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -29455,6 +29518,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Keys",
+                "Policy name",
+                "Register policy",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -30786,6 +30852,9 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19378,
+                19389,
+                19404,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -32116,6 +32185,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Keys",
+                "Policy name",
+                "Register policy",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -33447,6 +33519,9 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19378,
+                19389,
+                19404,
             ];
 
         } else if #[cfg(feature = "layout_eckhart")] {
@@ -34778,6 +34853,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Keys",
+                "Policy name",
+                "Register policy",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -36109,6 +36187,9 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20477,
+                20488,
+                20503,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -37439,6 +37520,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Keys",
+                "Policy name",
+                "Register policy",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -38770,6 +38854,9 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20477,
+                20488,
+                20503,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -40100,6 +40187,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Keys",
+                "Policy name",
+                "Register policy",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -41431,6 +41521,9 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20477,
+                20488,
+                20503,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -42761,6 +42854,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Keys",
+                "Policy name",
+                "Register policy",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -44092,6 +44188,9 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20477,
+                20488,
+                20503,
             ];
 
         }
@@ -44165,6 +44264,8 @@ impl TranslatedString {
         (Qstr::MP_QSTR_bitcoin__lot_of_change_outputs, Self::bitcoin__lot_of_change_outputs),
         (Qstr::MP_QSTR_bitcoin__multiple_accounts, Self::bitcoin__multiple_accounts),
         (Qstr::MP_QSTR_bitcoin__new_fee_rate, Self::bitcoin__new_fee_rate),
+        (Qstr::MP_QSTR_bitcoin__policy_keys, Self::bitcoin__policy_keys),
+        (Qstr::MP_QSTR_bitcoin__policy_name, Self::bitcoin__policy_name),
         (Qstr::MP_QSTR_bitcoin__ticket_amount, Self::bitcoin__ticket_amount),
         (Qstr::MP_QSTR_bitcoin__title_confirm_details, Self::bitcoin__title_confirm_details),
         (Qstr::MP_QSTR_bitcoin__title_finalize_transaction, Self::bitcoin__title_finalize_transaction),
@@ -44174,6 +44275,7 @@ impl TranslatedString {
         (Qstr::MP_QSTR_bitcoin__title_payjoin, Self::bitcoin__title_payjoin),
         (Qstr::MP_QSTR_bitcoin__title_proof_of_ownership, Self::bitcoin__title_proof_of_ownership),
         (Qstr::MP_QSTR_bitcoin__title_purchase_ticket, Self::bitcoin__title_purchase_ticket),
+        (Qstr::MP_QSTR_bitcoin__title_register_policy, Self::bitcoin__title_register_policy),
         (Qstr::MP_QSTR_bitcoin__title_update_transaction, Self::bitcoin__title_update_transaction),
         (Qstr::MP_QSTR_bitcoin__unknown_path, Self::bitcoin__unknown_path),
         (Qstr::MP_QSTR_bitcoin__unusually_high_fee, Self::bitcoin__unusually_high_fee),
