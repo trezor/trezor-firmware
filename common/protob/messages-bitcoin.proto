@@ -116,7 +116,7 @@ message PublicKey {
 message MiniscriptPolicy {
     option (experimental_message) = true;
 
-    required string descriptor = 1;   // BIP-388 wallet policy template (multipath descriptor)
+    required string descriptor = 1;   // BIP-388 wallet policy template (multipath descriptor), without checksum
     repeated MiniscriptKey keys = 2;  // list of BIP-388 key expressions used in the wallet policy
     required uint32 own_index = 3;    // which key is owned by this wallet (checked during registration)
 }
