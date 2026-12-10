@@ -1,7 +1,7 @@
 //! The UI request types: what an app sends to core's UI and progress
 //! services, and core's replies.
 //!
-//! A UI request is what `modui` builds and passes on as it is: its `Field` and
+//! A UI request is what `crate::ui` builds and passes on as it is: its `Field` and
 //! `Extra` wrap [`WireField`] and [`WireExtra`]. The firmware's half on the
 //! app's task (`core/embed/api`) serializes that same value for IPC to core;
 //! how each type travels there is decided in `core/embed/api`, not here.
@@ -24,7 +24,7 @@ use crate::traits::util::FastResult;
 /// Where a [`WireField::TextSource`] field's text comes from: the app's own
 /// code, which core calls back while the person pages.
 ///
-/// Apps implement [`TextSource`](crate::modui::TextSource); `modui` wraps it in
+/// Apps implement [`TextSource`](crate::ui::TextSource); `crate::ui` wraps it in
 /// this ABI-stable form.
 #[stabby::stabby]
 pub trait Source {
@@ -160,7 +160,7 @@ pub struct WireExtra<'a> {
 }
 
 // The fields stay private to the SDK, so an extra is built only by
-// `modui::Extra::new`; core reads them back through these.
+// `crate::ui::Extra::new`; core reads them back through these.
 impl<'a> WireExtra<'a> {
     /// The menu entry's label.
     pub fn label(&self) -> StrSlice<'a> {
@@ -281,7 +281,7 @@ pub enum TrezorUiEnumV1<'a> {
     ) = 255,
 }
 
-/// How the person decided a request. Written by core, read by `modui`; apps
+/// How the person decided a request. Written by core, read by `crate::ui`; apps
 /// never see it.
 ///
 /// Variants say what the person *did*, not which button did it. Only the
@@ -301,7 +301,7 @@ pub enum TrezorUiResultV1 {
 
 /// The whole state of a progress bar, sent every time it changes.
 ///
-/// Built by `modui::progress` and `modui::Progress`. Each one describes the
+/// Built by `crate::ui::progress` and `crate::ui::Progress`. Each one describes the
 /// bar completely, so there is nothing to start or end, and a lost or repeated
 /// one does no harm. Only what the app chose travels; how the bar looks is
 /// core's.

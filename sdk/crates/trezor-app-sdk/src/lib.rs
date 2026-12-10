@@ -45,9 +45,6 @@ pub mod traits;
 /// allocator, and the app-facing API re-exported below.
 pub mod app_runtime;
 
-#[cfg(feature = "app")]
-pub mod modui;
-
 #[cfg(feature = "test")]
 pub mod mock;
 
@@ -62,7 +59,7 @@ pub use app_runtime::{
     codec::{WireDecode, WireEncode, WireRequest, wire_request},
     crypto,
     error::{self, Error, IntoAppResult, Result, ResultExt, ServiceResultExt},
-    log, util,
+    log, ui, util,
     wire::{wire_call, wire_error, wire_receive, wire_send},
 };
 #[cfg(feature = "app")]

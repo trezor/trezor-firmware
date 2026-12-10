@@ -1,7 +1,7 @@
 //! The end of the flow. The public docs live on [`done`].
 
-use crate::modui::call::call;
 use crate::traits::ui::{DoneRequest, TrezorUiEnumV1};
+use crate::ui::call::call;
 
 /// Tells the person the flow is finished, such as "Transaction signed".
 ///
@@ -9,7 +9,7 @@ use crate::traits::ui::{DoneRequest, TrezorUiEnumV1};
 /// model. It takes a step name, so hosts and tests can see it.
 ///
 /// - `step` — the step name, relative to the app, such as `"signed"`; see
-///   [step names](crate::modui#step-names).
+///   [step names](crate::ui#step-names).
 /// - `text` — what the screen says.
 ///
 /// There is nothing to refuse, so nothing to return. A stop from core is not
@@ -19,11 +19,11 @@ use crate::traits::ui::{DoneRequest, TrezorUiEnumV1};
 /// # Example
 ///
 /// ```no_run
-/// use trezor_app_sdk::modui;
+/// use trezor_app_sdk::ui;
 ///
 /// fn sign() -> trezor_app_sdk::Result<u8> {
 ///     let signature = 0u8;
-///     modui::done("signed", "Transaction signed");
+///     ui::done("signed", "Transaction signed");
 ///     Ok(signature)
 /// }
 /// ```

@@ -6,8 +6,8 @@
 //! "confirmed" message. The app sees one answer.
 
 use crate::Result;
-use crate::modui::call::{call, confirmed};
 use crate::traits::ui::{TrezorUiEnumV1, VerifyRequest};
+use crate::ui::call::{call, confirmed};
 
 /// The request both verifications send; `variant` says which value it is.
 fn verify<'a>(
@@ -32,7 +32,7 @@ fn verify<'a>(
 /// the "confirmed" message, as core's own `show_address` does.
 ///
 /// - `step` — the step name, relative to the app, such as `"address"`; see
-///   [step names](crate::modui#step-names).
+///   [step names](crate::ui#step-names).
 /// - `address` — the address, as the host will show it.
 /// - `account` — the account's name, such as `"TRX #1"`.
 /// - `path` — the derivation path.
@@ -45,19 +45,19 @@ fn verify<'a>(
 ///
 /// # Errors
 ///
-/// See [errors](crate::modui#errors).
+/// See [errors](crate::ui#errors).
 ///
 /// # Example
 ///
 /// ```no_run
-/// use trezor_app_sdk::modui;
+/// use trezor_app_sdk::ui;
 ///
 /// fn verify(
 ///     address: &str,
 ///     account_name: &str,
 ///     path: &str,
 /// ) -> trezor_app_sdk::Result<()> {
-///     modui::verify_address("address", address, Some(account_name), Some(path))
+///     ui::verify_address("address", address, Some(account_name), Some(path))
 /// }
 /// ```
 pub fn verify_address(
@@ -78,7 +78,7 @@ pub fn verify_address(
 /// does it.
 ///
 /// - `step` — the step name, relative to the app, such as `"pubkey"`; see
-///   [step names](crate::modui#step-names).
+///   [step names](crate::ui#step-names).
 /// - `pubkey` — the public key, as the host will show it.
 /// - `account` — the account's name, such as `"TRX #1"`.
 /// - `path` — the derivation path.
@@ -88,19 +88,19 @@ pub fn verify_address(
 ///
 /// # Errors
 ///
-/// See [errors](crate::modui#errors).
+/// See [errors](crate::ui#errors).
 ///
 /// # Example
 ///
 /// ```no_run
-/// use trezor_app_sdk::modui;
+/// use trezor_app_sdk::ui;
 ///
 /// fn verify(
 ///     xpub: &str,
 ///     account_name: &str,
 ///     path: &str,
 /// ) -> trezor_app_sdk::Result<()> {
-///     modui::verify_pubkey("pubkey", xpub, Some(account_name), Some(path))
+///     ui::verify_pubkey("pubkey", xpub, Some(account_name), Some(path))
 /// }
 /// ```
 pub fn verify_pubkey(
