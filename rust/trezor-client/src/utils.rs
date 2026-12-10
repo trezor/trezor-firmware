@@ -57,14 +57,13 @@ pub fn parse_recoverable_signature(
 }
 
 /// Convert a bitcoin network constant to the Trezor-compatible coin_name string.
-pub fn coin_name(network: Network) -> Result<String> {
-    Ok(match network {
+pub fn coin_name(network: Network) -> &'static str {
+    match network {
         Network::Bitcoin => "Bitcoin",
         Network::Regtest => "Regtest",
         Network::Signet => "Signet",
         Network::Testnet | Network::Testnet4 => "Testnet",
     }
-    .to_owned())
 }
 
 /// Convert a BIP-32 derivation path into a `Vec<u32>`.
