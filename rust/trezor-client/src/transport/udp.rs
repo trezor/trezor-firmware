@@ -3,7 +3,7 @@ use super::{
     protocol::{Link, Protocol, ProtocolV1},
     AvailableDeviceTransport, ProtoMessage, Transport,
 };
-use crate::{AvailableDevice, Model, ThpConfig};
+use crate::{AvailableDevice, Config, Model};
 use std::{fmt, io::ErrorKind, net::UdpSocket, result::Result, time::Duration};
 
 // A collection of constants related to the Emulator Ports.
@@ -19,7 +19,6 @@ use constants::{DEFAULT_DEBUG_PORT, DEFAULT_HOST, DEFAULT_PORT, LOCAL_LISTENER};
 /// The chunk size for the serial protocol.
 const CHUNK_SIZE: usize = 64;
 
-const READ_TIMEOUT: Option<Duration> = None;
 const WRITE_TIMEOUT: Option<Duration> = Some(Duration::from_secs(1));
 
 /// An available transport for connecting with a device.
@@ -52,19 +51,7 @@ impl Link for UdpLink {
         Ok(())
     }
 
-    fn read_chunk(&mut self) -> Result<Vec<u8>, Error> {
-        let mut chunk = vec![0; CHUNK_SIZE];
-        self.socket.set_read_timeout(READ_TIMEOUT)?;
-
-        let n = self.socket.recv(&mut chunk)?;
-        if n == CHUNK_SIZE {
-            Ok(chunk)
-        } else {
-            Err(Error::DeviceReadTimeout)
-        }
-    }
-
-    fn read_chunk_timeout(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, Error> {
+    fn read_chunk(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, Error> {
         let mut chunk = vec![0; CHUNK_SIZE];
         // Zero timeout is not allowed and would mean blocking indefinitely.
         self.socket.set_read_timeout(Some(timeout.max(Duration::from_millis(1))))?;
@@ -132,17 +119,9 @@ impl UdpTransport {
         Ok(devices)
     }
 
-    /// Connect to a device over the UDP transport.
-    pub fn connect(device: &AvailableDevice) -> Result<Box<dyn Transport>, Error> {
-        Self::connect_with(device, &ThpConfig::default())
-    }
-
     /// Connect to a device over the UDP transport, using the given configuration if the device
     /// uses the Trezor Host Protocol.
-    pub fn connect_with(
-        device: &AvailableDevice,
-        thp_config: &ThpConfig,
-    ) -> Result<Box<dyn Transport>, Error> {
+    pub fn connect(device: &AvailableDevice, config: &Config) -> Result<Box<dyn Transport>, Error> {
         let transport = match device.transport {
             AvailableDeviceTransport::Udp(ref t) => t,
             _ => panic!("passed wrong AvailableDevice in UdpTransport::connect"),
@@ -152,7 +131,7 @@ impl UdpTransport {
         path.push(':');
         path.push_str(&transport.port);
         let link = UdpLink::open(&path)?;
-        super::protocol_transport(link, device.debug, thp_config, |link| UdpTransport {
+        super::protocol_transport(link, device.debug, config, |link| UdpTransport {
             protocol: ProtocolV1 { link },
         })
     }

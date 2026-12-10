@@ -1,5 +1,5 @@
 use super::{AvailableDevice, Model};
-use crate::{protos::MessageType, thp::ThpConfig};
+use crate::{protos::MessageType, Config};
 use std::fmt;
 
 pub mod error;
@@ -93,22 +93,15 @@ pub trait Transport: Sync + Send {
 ///
 /// To detect the protocol, a `Cancel` message is sent to the device, unless it is a debug link.
 /// On a device using protocol v1, this aborts any operation in progress.
-pub fn connect(available_device: &AvailableDevice) -> Result<Box<dyn Transport>, error::Error> {
-    connect_with(available_device, &ThpConfig::default())
-}
-
-/// Like [`connect`], using the given configuration if the device uses the Trezor Host Protocol.
-pub fn connect_with(
+pub fn connect(
     available_device: &AvailableDevice,
-    thp_config: &ThpConfig,
+    config: &Config,
 ) -> Result<Box<dyn Transport>, error::Error> {
     match available_device.transport {
         AvailableDeviceTransport::WebUsb(_) => {
-            webusb::WebUsbTransport::connect_with(available_device, thp_config)
+            webusb::WebUsbTransport::connect(available_device, config)
         }
-        AvailableDeviceTransport::Udp(_) => {
-            udp::UdpTransport::connect_with(available_device, thp_config)
-        }
+        AvailableDeviceTransport::Udp(_) => udp::UdpTransport::connect(available_device, config),
     }
 }
 
@@ -119,7 +112,7 @@ pub fn connect_with(
 fn protocol_transport<L, T>(
     mut link: L,
     debug: bool,
-    thp_config: &ThpConfig,
+    config: &Config,
     v1_transport: impl FnOnce(L) -> T,
 ) -> Result<Box<dyn Transport>, error::Error>
 where
@@ -129,7 +122,7 @@ where
     if debug || !protocol::probe_thp(&mut link)? {
         return Ok(Box::new(v1_transport(link)));
     }
-    Ok(Box::new(ThpTransport::connect(Box::new(link), thp_config)?))
+    Ok(Box::new(ThpTransport::connect(Box::new(link), config)?))
 }
 
 // A collection of transport-global constants.

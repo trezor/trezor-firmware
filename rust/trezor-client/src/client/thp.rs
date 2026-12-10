@@ -4,7 +4,6 @@ use super::{handle_interaction, Trezor};
 use crate::{
     error::{Error, Result, ThpError},
     protos::{self, MessageType, ThpMessageType, ThpPairingMethod},
-    thp::ThpPairingState,
     transport::{ProtocolVersion, ThpTransport},
 };
 use protobuf::Message;
@@ -42,47 +41,28 @@ impl Trezor {
         Ok(transport)
     }
 
-    /// True if the device uses the Trezor Host Protocol and the host needs to pair with it
-    /// before it can be used.
-    pub fn thp_needs_pairing(&self) -> bool {
+    /// True if the host needs to pair with the device before it can be used, see
+    /// [`Trezor::pair_skip`]. Only devices using the Trezor Host Protocol require pairing.
+    pub fn needs_pairing(&self) -> bool {
         self.transport.as_thp().is_some_and(|t| !t.is_paired())
     }
 
-    /// Whether the device recognized the host during the THP handshake.
-    pub fn thp_handshake_pairing_state(&self) -> Result<ThpPairingState> {
-        Ok(self.thp()?.handshake_pairing_state())
-    }
-
-    /// Pairing methods offered by the device.
-    pub fn thp_pairing_methods(&self) -> Result<Vec<ThpPairingMethod>> {
-        Ok(self
-            .thp()?
+    /// Pairing methods offered by the device, none if it does not require pairing.
+    pub fn pairing_methods(&self) -> Vec<ThpPairingMethod> {
+        let Some(transport) = self.transport.as_thp() else {
+            return Vec::new();
+        };
+        transport
             .device_properties()
             .pairing_methods
             .iter()
             .filter_map(|m| m.enum_value().ok())
-            .collect())
-    }
-
-    /// THP channel identifier.
-    pub fn thp_channel_id(&self) -> Result<u16> {
-        Ok(self.thp()?.channel_id())
+            .collect()
     }
 
     /// Hash of the THP handshake, which identifies the channel during pairing.
     pub fn thp_handshake_hash(&self) -> Result<[u8; 32]> {
         Ok(self.thp()?.handshake_hash())
-    }
-
-    /// Identifier of the THP session used for subsequent calls.
-    pub fn thp_session_id(&self) -> Result<u8> {
-        Ok(self.thp()?.session_id())
-    }
-
-    /// Use the given THP session for subsequent calls. Session 0 is a seedless session.
-    pub fn thp_set_session_id(&mut self, session_id: u8) -> Result<()> {
-        self.thp_mut()?.set_session_id(session_id);
-        Ok(())
     }
 
     /// Send a pairing phase message and wait for the expected response. Button requests are
@@ -151,7 +131,7 @@ impl Trezor {
         if transport.is_paired() {
             return Err(Error::Thp(ThpError::InvalidState("already paired")));
         }
-        if !self.thp_pairing_methods()?.contains(&method) {
+        if !self.pairing_methods().contains(&method) {
             return Err(Error::Thp(ThpError::PairingMethodNotSupported(method)));
         }
         if transport.pairing_requested() {
@@ -175,7 +155,7 @@ impl Trezor {
     /// The user needs to confirm pairing on the device. Unlike other pairing methods, this one
     /// immediately ends the pairing phase, so it is not possible to request a credential
     /// afterwards.
-    pub fn thp_pair_skip(&mut self) -> Result<()> {
+    pub fn pair_skip(&mut self) -> Result<()> {
         self.thp_start_pairing(ThpPairingMethod::SkipPairing)?;
         let mut select = protos::ThpSelectMethod::new();
         select.set_selected_pairing_method(ThpPairingMethod::SkipPairing);
@@ -190,11 +170,15 @@ impl Trezor {
         Ok(())
     }
 
-    /// End the pairing phase, after which regular messages can be sent.
+    /// End the pairing phase, after which regular messages can be sent. Does nothing for
+    /// devices that do not require pairing.
     ///
     /// This is done automatically before sending the first regular message. Depending on the
     /// credential used, the user may need to confirm the connection on the device.
-    pub fn thp_end_pairing(&mut self) -> Result<()> {
+    pub fn end_pairing(&mut self) -> Result<()> {
+        if self.transport.as_thp().is_none() {
+            return Ok(());
+        }
         let transport = self.thp_open()?;
         if transport.is_encrypted_transport() {
             return Ok(());
@@ -214,7 +198,7 @@ impl Trezor {
     /// If THP is used, make sure the channel is ready for regular messages.
     pub(crate) fn thp_ensure_ready(&mut self) -> Result<()> {
         match self.transport.as_thp() {
-            Some(t) if !t.is_encrypted_transport() => self.thp_end_pairing(),
+            Some(t) if !t.is_encrypted_transport() => self.end_pairing(),
             _ => Ok(()),
         }
     }
@@ -227,7 +211,7 @@ impl Trezor {
     /// device). Otherwise, the passphrase is either provided by the host, or entered by the
     /// user on the device; setting both is an error. Button requests, e.g. while the user
     /// enters the passphrase on the device, are acknowledged automatically.
-    pub fn thp_create_session(
+    pub(crate) fn thp_create_session(
         &mut self,
         passphrase: Option<String>,
         on_device: bool,
@@ -254,23 +238,5 @@ impl Trezor {
             self.thp_mut()?.set_session_id(previous_session_id);
         }
         result
-    }
-
-    /// THP replacement for `Initialize`: read features using the seedless session and, if the
-    /// device is initialized, create a session for the standard wallet.
-    pub(crate) fn thp_init_device(&mut self) -> Result<()> {
-        self.thp_set_session_id(SEEDLESS_SESSION)?;
-        if self.thp_read_features()?.initialized() {
-            self.thp_create_session(None, false)?;
-        }
-        Ok(())
-    }
-
-    /// Read and cache features using the current session.
-    pub(crate) fn thp_read_features(&mut self) -> Result<&protos::Features> {
-        let features = self
-            .call(protos::GetFeatures::new(), Box::new(|_, m: protos::Features| Ok(m)))?
-            .ok()?;
-        Ok(self.features.insert(features))
     }
 }

@@ -27,7 +27,6 @@ pub enum InteractionType {
     Button,
     PinMatrix,
     Passphrase,
-    PassphraseState,
 }
 
 //TODO(stevenroose) should this be FnOnce and put in an FnBox?
@@ -57,65 +56,6 @@ impl<'a, T, R: TrezorMessage> ButtonRequest<'a, T, R> {
     /// Ack the request and get the next message from the device.
     pub fn ack(self) -> Result<TrezorResponse<'a, T, R>> {
         let req = protos::ButtonAck::new();
-        self.client.call(req, self.result_handler)
-    }
-}
-
-/// A PIN matrix request message sent by the device.
-pub struct PinMatrixRequest<'a, T, R: TrezorMessage> {
-    pub message: protos::PinMatrixRequest,
-    pub client: &'a mut Trezor,
-    pub result_handler: Box<ResultHandler<'a, T, R>>,
-}
-
-impl<'a, T, R: TrezorMessage> fmt::Debug for PinMatrixRequest<'a, T, R> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(&self.message, f)
-    }
-}
-
-impl<'a, T, R: TrezorMessage> PinMatrixRequest<'a, T, R> {
-    /// The type of PIN matrix request.
-    pub fn request_type(&self) -> PinMatrixRequestType {
-        self.message.type_()
-    }
-
-    /// Ack the request with a PIN and get the next message from the device.
-    pub fn ack_pin(self, pin: String) -> Result<TrezorResponse<'a, T, R>> {
-        let mut req = protos::PinMatrixAck::new();
-        req.set_pin(pin);
-        self.client.call(req, self.result_handler)
-    }
-}
-
-/// A passphrase request message sent by the device.
-pub struct PassphraseRequest<'a, T, R: TrezorMessage> {
-    pub message: protos::PassphraseRequest,
-    pub client: &'a mut Trezor,
-    pub result_handler: Box<ResultHandler<'a, T, R>>,
-}
-
-impl<'a, T, R: TrezorMessage> fmt::Debug for PassphraseRequest<'a, T, R> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(&self.message, f)
-    }
-}
-
-impl<'a, T, R: TrezorMessage> PassphraseRequest<'a, T, R> {
-    /// Ack the request with a passphrase and get the next message from the device.
-    pub fn ack_passphrase(self, passphrase: String) -> Result<TrezorResponse<'a, T, R>> {
-        let mut req = protos::PassphraseAck::new();
-        req.set_passphrase(passphrase);
-        self.client.call(req, self.result_handler)
-    }
-
-    /// Ack the request without a passphrase to let the user enter it on the device
-    /// and get the next message from the device.
-    pub fn ack(self, on_device: bool) -> Result<TrezorResponse<'a, T, R>> {
-        let mut req = protos::PassphraseAck::new();
-        if on_device {
-            req.set_on_device(on_device);
-        }
         self.client.call(req, self.result_handler)
     }
 }
@@ -168,11 +108,6 @@ pub enum TrezorResponse<'a, T, R: TrezorMessage> {
     Ok(T),
     Failure(protos::Failure),
     ButtonRequest(ButtonRequest<'a, T, R>),
-    PinMatrixRequest(PinMatrixRequest<'a, T, R>),
-    PassphraseRequest(PassphraseRequest<'a, T, R>),
-    //TODO(stevenroose) This should be taken out of this enum and intrinsically attached to the
-    // PassphraseRequest variant.  However, it's currently impossible to do this.  It might be
-    // possible to do with FnBox (currently nightly) or when Box<FnOnce> becomes possible.
 }
 
 impl<'a, T, R: TrezorMessage> fmt::Display for TrezorResponse<'a, T, R> {
@@ -182,8 +117,6 @@ impl<'a, T, R: TrezorMessage> fmt::Display for TrezorResponse<'a, T, R> {
             TrezorResponse::Ok(ref _m) => f.write_str("Ok"),
             TrezorResponse::Failure(ref m) => write!(f, "Failure: {:?}", m),
             TrezorResponse::ButtonRequest(ref r) => write!(f, "ButtonRequest: {:?}", r),
-            TrezorResponse::PinMatrixRequest(ref r) => write!(f, "PinMatrixRequest: {:?}", r),
-            TrezorResponse::PassphraseRequest(ref r) => write!(f, "PassphraseRequest: {:?}", r),
         }
     }
 }
@@ -197,12 +130,6 @@ impl<'a, T, R: TrezorMessage> TrezorResponse<'a, T, R> {
             TrezorResponse::ButtonRequest(_) => {
                 Err(Error::UnexpectedInteractionRequest(InteractionType::Button))
             }
-            TrezorResponse::PinMatrixRequest(_) => {
-                Err(Error::UnexpectedInteractionRequest(InteractionType::PinMatrix))
-            }
-            TrezorResponse::PassphraseRequest(_) => {
-                Err(Error::UnexpectedInteractionRequest(InteractionType::Passphrase))
-            }
         }
     }
 
@@ -212,42 +139,6 @@ impl<'a, T, R: TrezorMessage> TrezorResponse<'a, T, R> {
             TrezorResponse::ButtonRequest(r) => Ok(r),
             TrezorResponse::Ok(_) => Err(Error::UnexpectedMessageType(R::MESSAGE_TYPE)),
             TrezorResponse::Failure(m) => Err(Error::FailureResponse(m)),
-            TrezorResponse::PinMatrixRequest(_) => {
-                Err(Error::UnexpectedInteractionRequest(InteractionType::PinMatrix))
-            }
-            TrezorResponse::PassphraseRequest(_) => {
-                Err(Error::UnexpectedInteractionRequest(InteractionType::Passphrase))
-            }
-        }
-    }
-
-    /// Get the PIN matrix request object or an error if not `PinMatrixRequest`.
-    pub fn pin_matrix_request(self) -> Result<PinMatrixRequest<'a, T, R>> {
-        match self {
-            TrezorResponse::PinMatrixRequest(r) => Ok(r),
-            TrezorResponse::Ok(_) => Err(Error::UnexpectedMessageType(R::MESSAGE_TYPE)),
-            TrezorResponse::Failure(m) => Err(Error::FailureResponse(m)),
-            TrezorResponse::ButtonRequest(_) => {
-                Err(Error::UnexpectedInteractionRequest(InteractionType::Button))
-            }
-            TrezorResponse::PassphraseRequest(_) => {
-                Err(Error::UnexpectedInteractionRequest(InteractionType::Passphrase))
-            }
-        }
-    }
-
-    /// Get the passphrase request object or an error if not `PassphraseRequest`.
-    pub fn passphrase_request(self) -> Result<PassphraseRequest<'a, T, R>> {
-        match self {
-            TrezorResponse::PassphraseRequest(r) => Ok(r),
-            TrezorResponse::Ok(_) => Err(Error::UnexpectedMessageType(R::MESSAGE_TYPE)),
-            TrezorResponse::Failure(m) => Err(Error::FailureResponse(m)),
-            TrezorResponse::ButtonRequest(_) => {
-                Err(Error::UnexpectedInteractionRequest(InteractionType::Button))
-            }
-            TrezorResponse::PinMatrixRequest(_) => {
-                Err(Error::UnexpectedInteractionRequest(InteractionType::PinMatrix))
-            }
         }
     }
 }
@@ -257,8 +148,6 @@ pub fn handle_interaction<T, R: TrezorMessage>(resp: TrezorResponse<'_, T, R>) -
         TrezorResponse::Ok(res) => Ok(res),
         TrezorResponse::Failure(_) => resp.ok(), // assering ok() returns the failure error
         TrezorResponse::ButtonRequest(req) => handle_interaction(req.ack()?),
-        TrezorResponse::PinMatrixRequest(_) => Err(Error::UnsupportedNetwork),
-        TrezorResponse::PassphraseRequest(req) => handle_interaction(req.ack(true)?),
     }
 }
 

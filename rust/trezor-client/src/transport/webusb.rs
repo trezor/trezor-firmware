@@ -5,7 +5,7 @@ use crate::{
         protocol::{Link, Protocol, ProtocolV1},
         AvailableDeviceTransport, ProtoMessage, Transport,
     },
-    AvailableDevice, ThpConfig,
+    AvailableDevice, Config,
 };
 use rusb::*;
 use std::{fmt, result::Result, time::Duration};
@@ -26,7 +26,6 @@ mod constants {
 /// The chunk size for the serial protocol.
 const CHUNK_SIZE: usize = 64;
 
-const READ_TIMEOUT: Duration = Duration::from_secs(0);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// An available transport for connecting with a device.
@@ -57,19 +56,7 @@ impl Link for WebUsbLink {
         Ok(())
     }
 
-    fn read_chunk(&mut self) -> Result<Vec<u8>, Error> {
-        let mut chunk = vec![0; CHUNK_SIZE];
-        let endpoint = constants::READ_ENDPOINT_MASK | self.endpoint;
-
-        let n = self.handle.read_interrupt(endpoint, &mut chunk, READ_TIMEOUT)?;
-        if n == CHUNK_SIZE {
-            Ok(chunk)
-        } else {
-            Err(Error::DeviceReadTimeout)
-        }
-    }
-
-    fn read_chunk_timeout(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, Error> {
+    fn read_chunk(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, Error> {
         let mut chunk = vec![0; CHUNK_SIZE];
         let endpoint = constants::READ_ENDPOINT_MASK | self.endpoint;
 
@@ -128,17 +115,9 @@ impl WebUsbTransport {
         Ok(devices)
     }
 
-    /// Connect to a device over the WebUSB transport.
-    pub fn connect(device: &AvailableDevice) -> Result<Box<dyn Transport>, Error> {
-        Self::connect_with(device, &ThpConfig::default())
-    }
-
     /// Connect to a device over the WebUSB transport, using the given configuration if the
     /// device uses the Trezor Host Protocol.
-    pub fn connect_with(
-        device: &AvailableDevice,
-        thp_config: &ThpConfig,
-    ) -> Result<Box<dyn Transport>, Error> {
+    pub fn connect(device: &AvailableDevice, config: &Config) -> Result<Box<dyn Transport>, Error> {
         let transport = match &device.transport {
             AvailableDeviceTransport::WebUsb(t) => t,
             _ => panic!("passed wrong AvailableDevice in WebUsbTransport::connect"),
@@ -170,7 +149,7 @@ impl WebUsbTransport {
                 true => constants::ENDPOINT_DEBUG,
             },
         };
-        super::protocol_transport(link, device.debug, thp_config, |link| WebUsbTransport {
+        super::protocol_transport(link, device.debug, config, |link| WebUsbTransport {
             protocol: ProtocolV1 { link },
         })
     }

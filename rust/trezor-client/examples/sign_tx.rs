@@ -5,7 +5,7 @@ use bitcoin::{
     transaction::Version, Address, Amount, Sequence, Transaction, TxIn, TxOut,
 };
 
-use trezor_client::{Error, SignTxProgress, TrezorMessage, TrezorResponse};
+use trezor_client::{Error, PinMatrixRequestType, SignTxProgress, TrezorMessage, TrezorResponse};
 
 fn handle_interaction<T, R: TrezorMessage>(resp: TrezorResponse<T, R>) -> T {
     match resp {
@@ -13,22 +13,6 @@ fn handle_interaction<T, R: TrezorMessage>(resp: TrezorResponse<T, R>) -> T {
         // assering ok() returns the failure error
         TrezorResponse::Failure(_) => resp.ok().unwrap(),
         TrezorResponse::ButtonRequest(req) => handle_interaction(req.ack().unwrap()),
-        TrezorResponse::PinMatrixRequest(req) => {
-            println!("Enter PIN");
-            let mut pin = String::new();
-            if io::stdin().read_line(&mut pin).unwrap() != 5 {
-                println!("must enter pin, received: {}", pin);
-            }
-            // trim newline
-            handle_interaction(req.ack_pin(pin[..4].to_owned()).unwrap())
-        }
-        TrezorResponse::PassphraseRequest(req) => {
-            println!("Enter passphrase");
-            let mut pass = String::new();
-            io::stdin().read_line(&mut pass).unwrap();
-            // trim newline
-            handle_interaction(req.ack_passphrase(pass[..pass.len() - 1].to_owned()).unwrap())
-        }
     }
 }
 
@@ -49,12 +33,25 @@ fn tx_progress(
     }
 }
 
+/// Ask for the PIN, encoded using the matrix shown on the device.
+fn read_pin(request_type: PinMatrixRequestType) -> Option<String> {
+    println!("Enter PIN ({request_type:?})");
+    let mut pin = String::new();
+    if io::stdin().read_line(&mut pin).unwrap() != 5 {
+        println!("must enter pin, received: {}", pin);
+    }
+    // trim newline
+    Some(pin[..4].to_owned())
+}
+
 fn main() {
     tracing_subscriber::fmt().with_max_level(tracing::Level::TRACE).init();
 
     // init with debugging
-    let mut trezor = trezor_client::unique(false).unwrap();
-    trezor.init_device(None).unwrap();
+    let mut trezor =
+        trezor_client::unique(false, &trezor_client::Config::new("trezor-client example")).unwrap();
+    trezor.set_pin_callback(read_pin);
+    trezor.new_session(trezor_client::Passphrase::Auto).unwrap();
 
     let pubkey = handle_interaction(
         trezor

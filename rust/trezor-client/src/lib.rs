@@ -4,7 +4,10 @@
 //!
 //! Use the public top-level methods `find_devices()` and `unique()` to find devices.  When using
 //! `find_devices()`, a list of different available devices is returned.  To connect to one or more
-//! of them, use their `connect()` method.
+//! of them, use their `connect()` method. Connecting requires a [`Config`] with the name of the
+//! application.
+//!
+//! Operations that need the seed require a session, see [`Trezor::new_session`].
 //!
 //! ## Logging
 //!
@@ -16,6 +19,7 @@
 #![deny(unused_must_use, rust_2018_idioms)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+mod config;
 mod messages;
 
 pub mod client;
@@ -32,12 +36,12 @@ mod flows {
 }
 
 pub use client::{
-    ButtonRequest, ButtonRequestType, EntropyRequest, Features, Passphrase, PassphraseRequest,
-    PinMatrixRequest, PinMatrixRequestType, Trezor, TrezorResponse, WordCount,
+    ButtonRequest, ButtonRequestType, EntropyRequest, Features, Passphrase, PinMatrixRequestType,
+    Trezor, TrezorResponse, WordCount,
 };
+pub use config::Config;
 pub use error::{Error, Result, ThpError};
 pub use messages::TrezorMessage;
-pub use thp::{ThpConfig, ThpPairingState};
 pub use transport::ProtocolVersion;
 
 #[cfg(feature = "bitcoin")]
@@ -93,23 +97,14 @@ impl fmt::Display for AvailableDevice {
 impl AvailableDevice {
     /// Connect to the device.
     ///
-    /// If the device uses the Trezor Host Protocol, default [`ThpConfig`] is used.
-    pub fn connect(self) -> Result<Trezor> {
-        self.connect_with(&ThpConfig::default())
-    }
-
-    /// Connect to the device, using the given configuration if the device uses the Trezor Host
-    /// Protocol.
-    ///
     /// To detect the protocol, a `Cancel` message is sent to the device, unless it is a debug
     /// link. On a device using protocol v1, this aborts any operation in progress, e.g. one
     /// started by another application.
     ///
     /// For THP devices, this allocates a new channel and performs the handshake. If the device
-    /// is locked, the user may be asked to unlock it, see [`ThpConfig::try_to_unlock`].
-    pub fn connect_with(self, thp_config: &ThpConfig) -> Result<Trezor> {
-        let transport =
-            transport::connect_with(&self, thp_config).map_err(Error::TransportConnect)?;
+    /// is locked, the user may be asked to unlock it, see [`Config::try_to_unlock`].
+    pub fn connect(self, config: &Config) -> Result<Trezor> {
+        let transport = transport::connect(&self, config).map_err(Error::TransportConnect)?;
         Ok(client::trezor_with_transport(self.model, transport))
     }
 }
@@ -141,11 +136,11 @@ pub fn find_devices(debug: bool) -> Vec<AvailableDevice> {
 /// For more fine-grained device selection, use `find_devices()`.
 /// When using USB mode, the device will show up both with debug and without debug, so it's
 /// necessary to specify the debug option in order to find a unique one.
-pub fn unique(debug: bool) -> Result<Trezor> {
+pub fn unique(debug: bool, config: &Config) -> Result<Trezor> {
     let mut devices = find_devices(debug);
     match devices.len() {
         0 => Err(Error::NoDeviceFound),
-        1 => Ok(devices.remove(0).connect()?),
+        1 => Ok(devices.remove(0).connect(config)?),
         _ => {
             debug!("Trezor devices found: {:?}", devices);
             Err(Error::DeviceNotUnique)
@@ -177,12 +172,16 @@ mod tests {
 
     use super::*;
 
-    fn connect_emulator(thp_config: &ThpConfig) -> Trezor {
+    fn test_config() -> Config {
+        Config::new("trezor-client tests")
+    }
+
+    fn connect_emulator(config: &Config) -> Trezor {
         find_devices(false)
             .into_iter()
             .find(|t| t.model == Model::TrezorEmulator)
             .expect("No emulator found")
-            .connect_with(thp_config)
+            .connect(config)
             .expect("Failed to connect to emulator")
     }
 
@@ -191,16 +190,22 @@ mod tests {
             .into_iter()
             .find(|t| t.model == Model::TrezorEmulator)
             .expect("No debug emulator found")
-            .connect()
+            .connect(&test_config())
             .expect("Failed to connect to debug emulator")
     }
 
-    fn init_emulator() -> Trezor {
-        let mut emulator = connect_emulator(&ThpConfig::default());
-        if emulator.thp_needs_pairing() {
-            with_auto_approve(|| emulator.thp_pair_skip()).expect("Failed to pair");
+    /// Connect to the emulator, pairing if needed.
+    fn connect_paired() -> Trezor {
+        let mut emulator = connect_emulator(&test_config());
+        if emulator.needs_pairing() {
+            with_auto_approve(|| emulator.pair_skip()).expect("Failed to pair");
         }
-        emulator.init_device(None).expect("Failed to intialize device");
+        emulator
+    }
+
+    fn init_emulator() -> Trezor {
+        let mut emulator = connect_paired();
+        emulator.new_session(Passphrase::Standard).expect("Failed to open the wallet");
         emulator
     }
 
@@ -244,7 +249,7 @@ mod tests {
     #[test]
     #[serial]
     fn test_emulator_features() {
-        let emulator = init_emulator();
+        let mut emulator = init_emulator();
         let features = emulator.features().expect("Failed to get features");
         assert_eq!(features.vendor(), "trezor.io");
         assert!(features.initialized());
@@ -313,20 +318,12 @@ mod tests {
     #[test]
     #[serial]
     fn test_thp_sessions() {
-        let mut emulator = init_emulator();
+        let mut emulator = connect_paired();
         if emulator.protocol_version() != ProtocolVersion::Thp {
             return;
         }
+        // Operations that need the seed fail until a session is opened.
         let path = DerivationPath::from_str("m/44'/1'/0'/0/0").unwrap();
-        let standard = emulator
-            .get_address(&path, InputScriptType::SPENDADDRESS, bitcoin::Network::Testnet, false)
-            .unwrap()
-            .ok()
-            .unwrap();
-        let standard_session = emulator.thp_session_id().unwrap();
-
-        // Seedless session cannot derive addresses.
-        emulator.thp_set_session_id(0).unwrap();
         assert!(matches!(
             emulator.get_address(
                 &path,
@@ -336,40 +333,22 @@ mod tests {
             ),
             Ok(TrezorResponse::Failure(_))
         ));
+        emulator.new_session(Passphrase::Standard).expect("Failed to open the wallet");
+        let standard = get_test_address(&mut emulator);
 
-        // Passphrase wallet has different addresses.
+        // Passphrase wallet has different addresses. Unlike `new_session`, this does not check
+        // that passphrase protection is enabled, which the firmware ignores.
         with_auto_approve(|| emulator.thp_create_session(Some("TREZOR".to_owned()), false))
             .expect("Failed to create session");
-        assert_ne!(emulator.thp_session_id().unwrap(), standard_session);
-        let hidden = emulator
-            .get_address(&path, InputScriptType::SPENDADDRESS, bitcoin::Network::Testnet, false)
-            .unwrap()
-            .ok()
-            .unwrap();
+        let hidden = get_test_address(&mut emulator);
         assert_ne!(standard, hidden);
 
         // Failed session creation keeps the current session.
-        let hidden_session = emulator.thp_session_id().unwrap();
         assert!(matches!(
             emulator.thp_create_session(Some("TREZOR".to_owned()), true),
             Err(Error::FailureResponse(_))
         ));
-        assert_eq!(emulator.thp_session_id().unwrap(), hidden_session);
-        let address = emulator
-            .get_address(&path, InputScriptType::SPENDADDRESS, bitcoin::Network::Testnet, false)
-            .unwrap()
-            .ok()
-            .unwrap();
-        assert_eq!(hidden, address);
-
-        // Switching back to the first session.
-        emulator.thp_set_session_id(standard_session).unwrap();
-        let address = emulator
-            .get_address(&path, InputScriptType::SPENDADDRESS, bitcoin::Network::Testnet, false)
-            .unwrap()
-            .ok()
-            .unwrap();
-        assert_eq!(standard, address);
+        assert_eq!(get_test_address(&mut emulator), hidden);
     }
 
     #[test]

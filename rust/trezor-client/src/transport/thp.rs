@@ -7,7 +7,8 @@ use super::{
 };
 use crate::{
     protos::{MessageType, ThpDeviceProperties},
-    thp::{crypto::RustCrypto, ThpConfig, ThpPairingState},
+    thp::{crypto::RustCrypto, PairingState},
+    Config,
 };
 use protobuf::{Enum, Message};
 use std::{fmt, time::Duration};
@@ -40,7 +41,7 @@ impl blocking::Link for ThpLink {
     }
 
     fn read_packet(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, Error> {
-        let packet = self.0.read_chunk_timeout(timeout)?;
+        let packet = self.0.read_chunk(timeout)?;
         if let Some(packet) = &packet {
             trace!("< {}", hex::encode(packet));
         }
@@ -75,11 +76,11 @@ impl From<blocking::Error<Error>> for Error {
 ///
 /// Created when connecting to a device that uses THP. Messages written through the
 /// [`Transport`] interface are sent within the current session, see
-/// [`ThpTransport::set_session_id`].
+/// [`crate::Trezor::new_session`].
 pub struct ThpTransport {
     channel: BlockingChannel<ThpLink, RustCrypto>,
     device_properties: ThpDeviceProperties,
-    handshake_pairing_state: ThpPairingState,
+    handshake_pairing_state: PairingState,
     paired: bool,
     pairing_requested: bool,
     host_name: String,
@@ -113,7 +114,7 @@ fn protocol_version(device_properties: &[u8]) -> Option<(u8, u8)> {
 
 impl ThpTransport {
     /// Allocate a new channel and perform the handshake.
-    pub(crate) fn connect(link: BoxedLink, config: &ThpConfig) -> Result<Self, Error> {
+    pub(crate) fn connect(link: BoxedLink, config: &Config) -> Result<Self, Error> {
         let blocking_config = blocking::Config {
             response_timeout: RESPONSE_TIMEOUT,
             try_to_unlock: config.try_to_unlock,
@@ -132,7 +133,7 @@ impl ThpTransport {
 
         let handshake_pairing_state = match channel.channel().phase() {
             Phase::PairingCredential { handshake_pairing_state } => handshake_pairing_state.into(),
-            Phase::EncryptedTransport => ThpPairingState::Paired,
+            Phase::EncryptedTransport => PairingState::Paired,
         };
         debug!(
             "THP channel {:04x} established, {:?}.",
@@ -175,11 +176,6 @@ impl ThpTransport {
         &self.device_properties
     }
 
-    /// Whether the device recognized the host as paired during the handshake.
-    pub fn handshake_pairing_state(&self) -> ThpPairingState {
-        self.handshake_pairing_state
-    }
-
     /// True if the host is paired, either because it provided a valid credential during the
     /// handshake, or because it has completed pairing on this channel.
     pub fn is_paired(&self) -> bool {
@@ -219,12 +215,12 @@ impl ThpTransport {
 
     /// Session used for messages written using [`Transport::write_message`]. Session 0 is a
     /// seedless session that can be used for operations that don't require the wallet seed.
-    pub fn session_id(&self) -> u8 {
+    pub(crate) fn session_id(&self) -> u8 {
         self.session_id
     }
 
     /// Set the session used for subsequent messages.
-    pub fn set_session_id(&mut self, session_id: u8) {
+    pub(crate) fn set_session_id(&mut self, session_id: u8) {
         self.session_id = session_id;
     }
 

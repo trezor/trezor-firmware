@@ -65,7 +65,7 @@ pub enum ThpChannelError {
     AckTimeout,
 
     /// The device is locked and the channel cannot be established, see
-    /// [`crate::ThpConfig::try_to_unlock`].
+    /// [`crate::Config::try_to_unlock`].
     #[error("the device is locked")]
     DeviceLocked,
 
