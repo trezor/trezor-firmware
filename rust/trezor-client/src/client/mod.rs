@@ -21,10 +21,10 @@ use crate::{
     error::{Error, Result},
     messages::TrezorMessage,
     protocol::{ProtoMessage, Protocol},
-    protos,
-    protos::MessageType::*,
+    protos, requests,
+    responses::{InteractionType, Response},
     transport::Link,
-    AvailableDevice, Config,
+    AvailableDevice, Config, Passphrase, WordCount,
 };
 use protobuf::MessageField;
 use tracing::{debug, trace};
@@ -72,7 +72,8 @@ impl Trezor {
     /// The callback gets the type of the request, e.g. the current or a new PIN, and returns the
     /// PIN encoded using the scrambled matrix shown on the device: each digit is replaced by its
     /// position in the matrix, numbered like a numeric keypad (7 8 9 in the top row). Return
-    /// `None` to cancel, the operation then fails with [`Error::FailureResponse`].
+    /// `None` to cancel, the device then responds with [`TrezorResponse::Failure`], which
+    /// [`TrezorResponse::ok`] turns into [`Error::FailureResponse`].
     ///
     /// Without a callback, operations for which the device asks for the PIN fail with
     /// [`Error::UnexpectedInteractionRequest`].
@@ -134,72 +135,40 @@ impl Trezor {
     ) -> Result<TrezorResponse<'a, T, R>> {
         trace!("Sending {:?} msg: {:?}", S::MESSAGE_TYPE, message);
         let resp = self.call_raw(message)?;
-        if resp.message_type() == R::MESSAGE_TYPE {
-            let resp_msg = resp.into_message()?;
-            trace!("Received {:?} msg: {:?}", R::MESSAGE_TYPE, resp_msg);
-            Ok(TrezorResponse::Ok(result_handler(self, resp_msg)?))
-        } else {
-            match resp.message_type() {
-                MessageType_Failure => {
-                    let fail_msg = resp.into_message()?;
-                    debug!("Received failure: {:?}", fail_msg);
-                    Ok(TrezorResponse::Failure(fail_msg))
+        let resp = Response::<R>::parse(resp.message_type() as u16, resp.payload())?;
+        trace!("Received {:?}", resp);
+        match resp {
+            Response::Ok(message) => Ok(TrezorResponse::Ok(result_handler(self, message)?)),
+            Response::Failure(failure) => {
+                debug!("Received failure: {:?}", failure);
+                Ok(TrezorResponse::Failure(failure))
+            }
+            Response::ButtonRequest(message) => Ok(TrezorResponse::ButtonRequest(ButtonRequest {
+                message,
+                client: self,
+                result_handler,
+            })),
+            Response::PinMatrixRequest(request) => {
+                let Some(callback) = self.pin_callback.as_mut() else {
+                    // Do not leave the device waiting for the PIN.
+                    let _ = self.call_raw(protos::Cancel::new());
+                    return Err(Error::UnexpectedInteractionRequest(InteractionType::PinMatrix));
+                };
+                match callback(request.type_()) {
+                    Some(pin) => self.call(requests::pin_matrix_ack(pin), result_handler),
+                    // The device responds with a failure.
+                    None => self.call(protos::Cancel::new(), result_handler),
                 }
-                MessageType_ButtonRequest => {
-                    let req_msg = resp.into_message()?;
-                    trace!("Received ButtonRequest: {:?}", req_msg);
-                    Ok(TrezorResponse::ButtonRequest(ButtonRequest {
-                        message: req_msg,
-                        client: self,
-                        result_handler,
-                    }))
-                }
-                MessageType_PinMatrixRequest => {
-                    let req_msg: protos::PinMatrixRequest = resp.into_message()?;
-                    trace!("Received PinMatrixRequest: {:?}", req_msg);
-                    let Some(callback) = self.pin_callback.as_mut() else {
-                        // Do not leave the device waiting for the PIN.
-                        let _ = self.call_raw(protos::Cancel::new());
-                        return Err(Error::UnexpectedInteractionRequest(InteractionType::PinMatrix));
-                    };
-                    match callback(req_msg.type_()) {
-                        Some(pin) => {
-                            let mut ack = protos::PinMatrixAck::new();
-                            ack.set_pin(pin);
-                            self.call(ack, result_handler)
-                        }
-                        // The device responds with a failure.
-                        None => self.call(protos::Cancel::new(), result_handler),
-                    }
-                }
-                MessageType_PassphraseRequest => {
-                    let req_msg: protos::PassphraseRequest = resp.into_message()?;
-                    trace!("Received PassphraseRequest: {:?}", req_msg);
-                    // Only expected while opening a wallet. Otherwise, the device is using a
-                    // session other than the one opened by `new_session`, e.g. because another
-                    // application started a new one.
-                    let Some(passphrase) = self.pending_passphrase.take() else {
-                        let _ = self.call_raw(protos::Cancel::new());
-                        return Err(Error::UnexpectedInteractionRequest(
-                            InteractionType::Passphrase,
-                        ));
-                    };
-                    let mut ack = protos::PassphraseAck::new();
-                    match passphrase {
-                        Passphrase::Host(passphrase) => ack.set_passphrase(passphrase),
-                        Passphrase::OnDevice => ack.set_on_device(true),
-                        _ => ack.set_passphrase(String::new()),
-                    }
-                    self.call(ack, result_handler)
-                }
-                mtype => {
-                    debug!(
-                        "Received unexpected msg type: {:?}; raw msg: {}",
-                        mtype,
-                        hex::encode(resp.into_payload())
-                    );
-                    Err(Error::UnexpectedMessageType(mtype))
-                }
+            }
+            Response::PassphraseRequest(_) => {
+                // Only expected while opening a wallet. Otherwise, the device is using a
+                // session other than the one opened by `new_session`, e.g. because another
+                // application started a new one.
+                let Some(passphrase) = self.pending_passphrase.take() else {
+                    let _ = self.call_raw(protos::Cancel::new());
+                    return Err(Error::UnexpectedInteractionRequest(InteractionType::Passphrase));
+                };
+                self.call(requests::passphrase_ack(&passphrase), result_handler)
             }
         }
     }
@@ -279,20 +248,13 @@ impl Trezor {
         label: String,
         dry_run: bool,
     ) -> Result<TrezorResponse<'_, (), protos::Success>> {
-        let mut req = protos::RecoveryDevice::new();
-        req.set_word_count(word_count as u32);
-        req.set_passphrase_protection(passphrase_protection);
-        req.set_pin_protection(pin_protection);
-        req.set_label(label);
-        req.set_enforce_wordlist(true);
-        if dry_run {
-            req.set_type(protos::RecoveryType::DryRun);
-        } else {
-            req.set_type(protos::RecoveryType::NormalRecovery);
-        }
-        req.set_input_method(protos::recovery_device::RecoveryDeviceInputMethod::ScrambledWords);
-        //TODO(stevenroose) support languages
-        req.set_language("english".to_owned());
+        let req = requests::recover_device(
+            word_count,
+            passphrase_protection,
+            pin_protection,
+            label,
+            dry_run,
+        );
         self.call(req, Box::new(|_, _| Ok(())))
     }
 
@@ -306,13 +268,14 @@ impl Trezor {
         skip_backup: bool,
         no_backup: bool,
     ) -> Result<TrezorResponse<'_, EntropyRequest<'_>, protos::EntropyRequest>> {
-        let mut req = protos::ResetDevice::new();
-        req.set_strength(strength as u32);
-        req.set_passphrase_protection(passphrase_protection);
-        req.set_pin_protection(pin_protection);
-        req.set_label(label);
-        req.set_skip_backup(skip_backup);
-        req.set_no_backup(no_backup);
+        let req = requests::reset_device(
+            strength,
+            passphrase_protection,
+            pin_protection,
+            label,
+            skip_backup,
+            no_backup,
+        );
         self.call(req, Box::new(|c, _| Ok(EntropyRequest { client: c })))
     }
 
@@ -330,19 +293,7 @@ impl Trezor {
         homescreen: Option<Vec<u8>>,
         auto_lock_delay_ms: Option<usize>,
     ) -> Result<TrezorResponse<'_, (), protos::Success>> {
-        let mut req = protos::ApplySettings::new();
-        if let Some(label) = label {
-            req.set_label(label);
-        }
-        if let Some(use_passphrase) = use_passphrase {
-            req.set_use_passphrase(use_passphrase);
-        }
-        if let Some(homescreen) = homescreen {
-            req.set_homescreen(homescreen);
-        }
-        if let Some(auto_lock_delay_ms) = auto_lock_delay_ms {
-            req.set_auto_lock_delay_ms(auto_lock_delay_ms as u32);
-        }
+        let req = requests::apply_settings(label, use_passphrase, homescreen, auto_lock_delay_ms);
         self.call(req, Box::new(|_, _| Ok(())))
     }
 

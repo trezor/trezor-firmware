@@ -1,9 +1,6 @@
 use super::{Trezor, TrezorResponse};
-use crate::{error::Result, flows::sign_tx::SignTxProgress, protos, utils};
-use bitcoin::{
-    address::NetworkUnchecked, bip32, network::Network, psbt,
-    secp256k1::ecdsa::RecoverableSignature, Address,
-};
+use crate::{error::Result, flows::sign_tx::SignTxProgress, protos, requests, responses};
+use bitcoin::{bip32, network::Network, psbt, secp256k1::ecdsa::RecoverableSignature, Address};
 
 pub use crate::protos::InputScriptType;
 
@@ -14,11 +11,8 @@ impl Trezor {
         network: Network,
         show_display: bool,
     ) -> Result<TrezorResponse<'_, bip32::Xpub, protos::PublicKey>> {
-        let mut req = protos::GetPublicKey::new();
-        req.address_n = utils::convert_path(path);
-        req.set_show_display(show_display);
-        req.set_coin_name(utils::coin_name(network)?);
-        self.call(req, Box::new(|_, m| Ok(m.xpub().parse()?)))
+        let req = requests::get_public_key(path, network, show_display);
+        self.call(req, Box::new(|_, m| responses::public_key(&m)))
     }
 
     //TODO(stevenroose) multisig
@@ -29,12 +23,8 @@ impl Trezor {
         network: Network,
         show_display: bool,
     ) -> Result<TrezorResponse<'_, Address, protos::Address>> {
-        let mut req = protos::GetAddress::new();
-        req.address_n = utils::convert_path(path);
-        req.set_coin_name(utils::coin_name(network)?);
-        req.set_show_display(show_display);
-        req.set_script_type(script_type);
-        self.call(req, Box::new(|_, m| parse_address(m.address())))
+        let req = requests::get_address(path, script_type, network, show_display);
+        self.call(req, Box::new(|_, m| responses::address(&m)))
     }
 
     pub fn sign_tx(
@@ -42,13 +32,7 @@ impl Trezor {
         psbt: &psbt::Psbt,
         network: Network,
     ) -> Result<TrezorResponse<'_, SignTxProgress<'_>, protos::TxRequest>> {
-        let tx = &psbt.unsigned_tx;
-        let mut req = protos::SignTx::new();
-        req.set_inputs_count(tx.input.len() as u32);
-        req.set_outputs_count(tx.output.len() as u32);
-        req.set_coin_name(utils::coin_name(network)?);
-        req.set_version(tx.version.0 as u32);
-        req.set_lock_time(tx.lock_time.to_consensus_u32());
+        let req = requests::sign_tx(&psbt.unsigned_tx, network);
         self.call(req, Box::new(|c, m| Ok(SignTxProgress::new(c, m))))
     }
 
@@ -59,25 +43,7 @@ impl Trezor {
         script_type: InputScriptType,
         network: Network,
     ) -> Result<TrezorResponse<'_, (Address, RecoverableSignature), protos::MessageSignature>> {
-        let mut req = protos::SignMessage::new();
-        req.address_n = utils::convert_path(path);
-        // Normalize to Unicode NFC.
-        let msg_bytes = utils::nfc_normalize(&message).into_bytes();
-        req.set_message(msg_bytes);
-        req.set_coin_name(utils::coin_name(network)?);
-        req.set_script_type(script_type);
-        self.call(
-            req,
-            Box::new(|_, m| {
-                let address = parse_address(m.address())?;
-                let signature = utils::parse_recoverable_signature(m.signature())?;
-                Ok((address, signature))
-            }),
-        )
+        let req = requests::sign_message(&message, path, script_type, network);
+        self.call(req, Box::new(|_, m| responses::message_signature(&m)))
     }
-}
-
-fn parse_address(s: &str) -> Result<Address> {
-    let address = s.parse::<Address<NetworkUnchecked>>()?;
-    Ok(address.assume_checked())
 }

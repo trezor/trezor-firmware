@@ -8,9 +8,9 @@
 //!   the coins. Other coins, e.g. `cardano`, only have protobuf messages.
 //!
 //! Without `client`, the crate provides the protobuf messages ([`protos`] and
-//! [`TrezorMessage`]), the protocol v1 codec ([`protocol::v1`]) and, with `bitcoin`, the Bitcoin
-//! helpers, e.g. for applications that handle the communication with the device themselves. It
-//! can be built for `wasm32-unknown-unknown`.
+//! [`TrezorMessage`]), the protocol v1 codec ([`protocol::v1`]), builders of requests
+//! ([`requests`]) and parsers of responses ([`responses`]), e.g. for applications that handle
+//! the communication with the device themselves. It can be built for `wasm32-unknown-unknown`.
 #![cfg_attr(
     feature = "client",
     doc = r#"
@@ -48,6 +48,8 @@ pub mod client;
 pub mod error;
 pub mod protocol;
 pub mod protos;
+pub mod requests;
+pub mod responses;
 #[cfg(feature = "client")]
 pub mod thp;
 #[cfg(feature = "client")]
@@ -62,8 +64,8 @@ mod flows {
 
 #[cfg(feature = "client")]
 pub use client::{
-    ButtonRequest, ButtonRequestType, CodeEntryPairing, EntropyRequest, Features, Passphrase,
-    PinMatrixRequestType, Trezor, TrezorResponse, WordCount,
+    ButtonRequest, ButtonRequestType, CodeEntryPairing, EntropyRequest, Features,
+    PinMatrixRequestType, Trezor, TrezorResponse,
 };
 #[cfg(feature = "client")]
 pub use config::Config;
@@ -75,6 +77,7 @@ pub use error::{Error, Result};
 pub use messages::TrezorMessage;
 #[cfg(feature = "client")]
 pub use protocol::ProtocolVersion;
+pub use requests::{Passphrase, WordCount};
 #[cfg(feature = "client")]
 pub use thp::PairingCredential;
 

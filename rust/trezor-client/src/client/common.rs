@@ -1,7 +1,8 @@
 use crate::{
     error::{Error, Result},
     messages::TrezorMessage,
-    protos::{self, features},
+    protos, requests,
+    responses::InteractionType,
     Trezor,
 };
 use std::fmt;
@@ -13,21 +14,6 @@ pub use protos::{
 
 #[cfg(feature = "bitcoin")]
 pub use protos::InputScriptType;
-
-/// The different options for the number of words in a seed phrase.
-pub enum WordCount {
-    W12 = 12,
-    W18 = 18,
-    W24 = 24,
-}
-
-/// The different types of user interactions the Trezor device can request.
-#[derive(PartialEq, Eq, Clone, Debug)]
-pub enum InteractionType {
-    Button,
-    PinMatrix,
-    Passphrase,
-}
 
 //TODO(stevenroose) should this be FnOnce and put in an FnBox?
 /// Function to be passed to the `Trezor.call` method to process the Trezor response message into a
@@ -55,49 +41,7 @@ impl<'a, T, R: TrezorMessage> ButtonRequest<'a, T, R> {
 
     /// Ack the request and get the next message from the device.
     pub fn ack(self) -> Result<TrezorResponse<'a, T, R>> {
-        let req = protos::ButtonAck::new();
-        self.client.call(req, self.result_handler)
-    }
-}
-
-/// The wallet to open in a new session, see [`Trezor::new_session`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Passphrase {
-    /// The standard wallet, i.e. an empty passphrase.
-    Standard,
-    /// The passphrase is entered by the user on the device. Not supported by the Trezor One.
-    OnDevice,
-    /// [`Passphrase::OnDevice`] if passphrase protection is enabled and the device supports
-    /// entering the passphrase, otherwise [`Passphrase::Standard`].
-    Auto,
-    /// The passphrase is provided by the host. The passphrase should be normalized to NFKD
-    /// by the caller.
-    Host(String),
-}
-
-impl Passphrase {
-    /// Resolve [`Passphrase::Auto`] and an empty passphrase, check that the wallet can be opened
-    /// with the passphrase settings in `features`.
-    pub(crate) fn resolve(self, features: &Features) -> Result<Self> {
-        let protection = features.passphrase_protection();
-        let entry = features::Capability::Capability_PassphraseEntry;
-        let on_device = features.capabilities.iter().any(|c| *c == entry.into());
-        let passphrase = match self {
-            Passphrase::Auto if protection && on_device => Passphrase::OnDevice,
-            Passphrase::Auto => Passphrase::Standard,
-            Passphrase::Host(passphrase) if passphrase.is_empty() => Passphrase::Standard,
-            passphrase => passphrase,
-        };
-        if passphrase != Passphrase::Standard && !protection {
-            return Err(Error::Passphrase("passphrase protection is disabled"));
-        }
-        if passphrase == Passphrase::OnDevice && !on_device {
-            return Err(Error::Passphrase("the device does not support passphrase entry"));
-        }
-        if matches!(passphrase, Passphrase::Host(_)) && features.passphrase_always_on_device() {
-            return Err(Error::Passphrase("passphrase must be entered on the device"));
-        }
-        Ok(passphrase)
+        self.client.call(protos::ButtonAck::new(), self.result_handler)
     }
 }
 
@@ -159,12 +103,6 @@ pub struct EntropyRequest<'a> {
 impl<'a> EntropyRequest<'a> {
     /// Provide exactly 32 bytes or entropy.
     pub fn ack_entropy(self, entropy: Vec<u8>) -> Result<TrezorResponse<'a, (), protos::Success>> {
-        if entropy.len() != 32 {
-            return Err(Error::InvalidEntropy);
-        }
-
-        let mut req = protos::EntropyAck::new();
-        req.set_entropy(entropy);
-        self.client.call(req, Box::new(|_, _| Ok(())))
+        self.client.call(requests::entropy_ack(entropy)?, Box::new(|_, _| Ok(())))
     }
 }
