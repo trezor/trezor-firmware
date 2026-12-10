@@ -44,14 +44,13 @@ async def register_policy(
             (TR.bitcoin__policy_keys, str(len(policy.keys)), False),
         ],
         br_name="register_policy",
-    )
-
-    # Miniscript is using descriptors with xpub/tpubs:
-    await confirm_properties(
-        title=f"{coin.coin_name} policy",
-        subtitle=info.name,
-        props=[(None, policy.descriptor, True)],
-        br_name="register_policy",
+        info_items=[
+            (
+                TR.bitcoin__view_descriptor,
+                policy.descriptor,
+                TR.bitcoin__descriptor,
+            )
+        ],
     )
     for i, key in enumerate(policy.keys):
         fpr = key.root_fingerprint
