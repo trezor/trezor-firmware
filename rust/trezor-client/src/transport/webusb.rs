@@ -4,6 +4,7 @@ use crate::{
 };
 use rusb::*;
 use std::{fmt, result::Result, time::Duration};
+use tracing::debug;
 
 // A collection of constants related to the WebUsb protocol.
 mod constants {
@@ -87,38 +88,48 @@ impl Link for WebUsbLink {
 /// Find Trezor devices connected over USB.
 pub fn find_devices() -> Result<Vec<AvailableDevice>, Error> {
     let mut devices = Vec::new();
-
-    for dev in rusb::devices().unwrap().iter() {
-        let bootloader = match usb_id(&dev)? {
-            constants::DEV_TREZOR => false,
-            constants::DEV_TREZOR_BOOTLOADER => true,
-            _ => continue,
-        };
-
-        // Check something with interface class code like python-trezor does.
-        let class_code = dev
-            .config_descriptor(constants::CONFIG_ID)?
-            .interfaces()
-            .find(|i| i.number() == constants::INTERFACE)
-            .ok_or(rusb::Error::Other)?
-            .descriptors()
-            .find(|d| d.setting_number() == constants::INTERFACE_DESCRIPTOR)
-            .ok_or(rusb::Error::Other)?
-            .class_code();
-        if class_code != constants::LIBUSB_CLASS_VENDOR_SPEC {
-            continue;
+    for dev in rusb::devices()?.iter() {
+        // A device that cannot be inspected, e.g. of another vendor without access rights, does
+        // not prevent finding the others.
+        match available_device(&dev) {
+            Ok(Some(device)) => devices.push(device),
+            Ok(None) => {}
+            Err(e) => debug!("Skipping USB device {}:{}: {e}", dev.bus_number(), dev.address()),
         }
-
-        devices.push(AvailableDevice {
-            transport: AvailableDeviceTransport::WebUsb(AvailableWebUsbTransport {
-                bus: dev.bus_number(),
-                address: dev.address(),
-                port_numbers: dev.port_numbers()?,
-                bootloader,
-            }),
-        });
     }
     Ok(devices)
+}
+
+/// The device if it is a Trezor.
+fn available_device(dev: &Device<GlobalContext>) -> Result<Option<AvailableDevice>, Error> {
+    let bootloader = match usb_id(dev)? {
+        constants::DEV_TREZOR => false,
+        constants::DEV_TREZOR_BOOTLOADER => true,
+        _ => return Ok(None),
+    };
+
+    // Check something with interface class code like python-trezor does.
+    let class_code = dev
+        .config_descriptor(constants::CONFIG_ID)?
+        .interfaces()
+        .find(|i| i.number() == constants::INTERFACE)
+        .ok_or(rusb::Error::Other)?
+        .descriptors()
+        .find(|d| d.setting_number() == constants::INTERFACE_DESCRIPTOR)
+        .ok_or(rusb::Error::Other)?
+        .class_code();
+    if class_code != constants::LIBUSB_CLASS_VENDOR_SPEC {
+        return Ok(None);
+    }
+
+    Ok(Some(AvailableDevice {
+        transport: AvailableDeviceTransport::WebUsb(AvailableWebUsbTransport {
+            bus: dev.bus_number(),
+            address: dev.address(),
+            port_numbers: dev.port_numbers()?,
+            bootloader,
+        }),
+    }))
 }
 
 /// Open a link to the device.
