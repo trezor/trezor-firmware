@@ -125,7 +125,7 @@ impl<'a, T, R: TrezorMessage> PassphraseRequest<'a, T, R> {
 pub enum Passphrase {
     /// The standard wallet, i.e. an empty passphrase.
     Standard,
-    /// The passphrase is entered by the user on the device.
+    /// The passphrase is entered by the user on the device. Not supported by the Trezor One.
     OnDevice,
     /// [`Passphrase::OnDevice`] if passphrase protection is enabled and the device supports
     /// entering the passphrase, otherwise [`Passphrase::Standard`].
@@ -140,20 +140,19 @@ impl Passphrase {
     /// with the passphrase settings in `features`.
     pub(crate) fn resolve(self, features: &Features) -> Result<Self> {
         let protection = features.passphrase_protection();
+        let entry = features::Capability::Capability_PassphraseEntry;
+        let on_device = features.capabilities.iter().any(|c| *c == entry.into());
         let passphrase = match self {
-            Passphrase::Auto => {
-                let entry = features::Capability::Capability_PassphraseEntry;
-                if protection && features.capabilities.iter().any(|c| *c == entry.into()) {
-                    Passphrase::OnDevice
-                } else {
-                    Passphrase::Standard
-                }
-            }
+            Passphrase::Auto if protection && on_device => Passphrase::OnDevice,
+            Passphrase::Auto => Passphrase::Standard,
             Passphrase::Host(passphrase) if passphrase.is_empty() => Passphrase::Standard,
             passphrase => passphrase,
         };
         if passphrase != Passphrase::Standard && !protection {
             return Err(Error::Passphrase("passphrase protection is disabled"));
+        }
+        if passphrase == Passphrase::OnDevice && !on_device {
+            return Err(Error::Passphrase("the device does not support passphrase entry"));
         }
         if matches!(passphrase, Passphrase::Host(_)) && features.passphrase_always_on_device() {
             return Err(Error::Passphrase("passphrase must be entered on the device"));
