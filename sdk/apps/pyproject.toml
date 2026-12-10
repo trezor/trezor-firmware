@@ -2,7 +2,7 @@
 [project]
 name = "trezor-apps"
 version = "0.1.0"
-requires-python = ">=3.9, <4"
+requires-python = ">=3.11, <4"
 
 [tool.uv.workspace]
 members = ["ethereum", "stellar", "testapp", "tron"]
