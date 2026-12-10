@@ -23,10 +23,11 @@ use rkyv::rancor::Failure;
 use rkyv::ser::allocator::ArenaHandle;
 use rkyv::util::AlignedVec;
 use rkyv::with::With;
+use stabby::slice::Slice;
 use trezor_app_sdk::Result;
-use trezor_app_sdk::structs::{OptStrSlice, Slice};
 use trezor_app_sdk::traits::ui::{
-    Answer, DoneRequest, ProgressV1, ReviewRequest, TrezorUiEnumV1, TrezorUiResultV1, VerifyRequest,
+    Answer, DoneRequest, OptStr, ProgressV1, ReviewRequest, TrezorUiEnumV1, TrezorUiResultV1,
+    VerifyRequest,
 };
 use trezor_app_sdk::ui::{Extra, Field, TextSource};
 
@@ -135,8 +136,8 @@ fn print_decoder_fixtures() {
         &request(&TrezorUiEnumV1::VerifyPubkey(VerifyRequest {
             step: "pubkey".into(),
             value: "xpub6abc".into(),
-            account: OptStrSlice::NONE,
-            path: OptStrSlice::NONE,
+            account: OptStr::NONE,
+            path: OptStr::NONE,
         })),
     );
     print(

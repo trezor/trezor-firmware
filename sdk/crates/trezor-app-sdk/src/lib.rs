@@ -37,9 +37,6 @@
 
 extern crate alloc;
 
-/// The borrowed strings and slices the ABI types are built from.
-pub mod structs;
-
 /// The stable-ABI traits and types shared with Core.
 pub mod traits;
 

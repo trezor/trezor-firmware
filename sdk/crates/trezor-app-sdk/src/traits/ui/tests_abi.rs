@@ -28,14 +28,14 @@ use std::{format, fs, vec};
 
 use stabby::IStable;
 use stabby::abi::report::{TyTy, TypeReport};
-use stabby::slice::SliceMut;
+use stabby::slice::{Slice, SliceMut};
+use stabby::str::Str;
 
 use super::{
-    Answer, DoneRequest, ProgressV1, ReviewRequest, Source, SourceRef, TrezorUiEnumV1,
+    Answer, DoneRequest, OptStr, ProgressV1, ReviewRequest, Source, SourceRef, TrezorUiEnumV1,
     TrezorUiResultV1, UiV1, UiV1Vtable, VerifyRequest, WireField,
 };
 use crate::Result;
-use crate::structs::{OptStrSlice, Slice, StrSlice};
 use crate::traits::util::{FastResult, ServiceResult};
 use crate::ui::TextSource;
 
@@ -150,12 +150,12 @@ impl TextSource for Unread {
 }
 
 fn request_numbers() -> Vec<String> {
-    let s: StrSlice = "".into();
+    let s: Str = "".into();
     let verify = VerifyRequest {
         step: s,
         value: s,
-        account: OptStrSlice::NONE,
-        path: OptStrSlice::NONE,
+        account: OptStr::NONE,
+        path: OptStr::NONE,
     };
     let variants = [
         (
@@ -180,7 +180,7 @@ fn request_numbers() -> Vec<String> {
 }
 
 fn field_numbers() -> Vec<String> {
-    let s: StrSlice = "".into();
+    let s: Str = "".into();
     let source = Unread;
     let variants = [
         ("Text", tag(&WireField::Text { label: s, value: s })),

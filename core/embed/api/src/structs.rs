@@ -23,7 +23,6 @@ use rkyv::ser::Writer;
 use rkyv::with::{ArchiveWith, SerializeWith};
 use rkyv::{Archive, Deserialize, Place, Serialize, SerializeUnsized};
 use stabby::IStable;
-use trezor_app_sdk::structs as sdk;
 use trezor_app_sdk::traits::ui as app;
 use ufmt::derive::uDebug;
 
@@ -178,16 +177,16 @@ where
 // UI and progress: how the SDK's request types travel
 // ============================================================================
 
-/// Archives an SDK [`sdk::StrSlice`] as rkyv's own `ArchivedBox<str>`, as
-/// [`StrSlice`] does.
+/// Archives an SDK string, a [`stabby::str::Str`], as rkyv's own
+/// `ArchivedBox<str>`, as [`StrSlice`] does.
 pub struct Str;
 
-impl<'a> ArchiveWith<sdk::StrSlice<'a>> for Str {
+impl<'a> ArchiveWith<stabby::str::Str<'a>> for Str {
     type Archived = ArchivedBox<str>;
     type Resolver = BoxResolver;
 
     fn resolve_with(
-        field: &sdk::StrSlice<'a>,
+        field: &stabby::str::Str<'a>,
         resolver: Self::Resolver,
         out: Place<Self::Archived>,
     ) {
@@ -195,34 +194,30 @@ impl<'a> ArchiveWith<sdk::StrSlice<'a>> for Str {
     }
 }
 
-impl<'a, S: Fallible + Writer + ?Sized> SerializeWith<sdk::StrSlice<'a>, S> for Str {
+impl<'a, S: Fallible + Writer + ?Sized> SerializeWith<stabby::str::Str<'a>, S> for Str {
     fn serialize_with(
-        field: &sdk::StrSlice<'a>,
+        field: &stabby::str::Str<'a>,
         serializer: &mut S,
     ) -> Result<Self::Resolver, S::Error> {
         ArchivedBox::serialize_from_ref(field.as_str(), serializer)
     }
 }
 
-/// Archives an SDK [`sdk::OptStrSlice`] as `Option<ArchivedBox<str>>` would.
+/// Archives an SDK [`app::OptStr`] as `Option<ArchivedBox<str>>` would.
 pub struct OptStr;
 
-impl<'a> ArchiveWith<sdk::OptStrSlice<'a>> for OptStr {
+impl<'a> ArchiveWith<app::OptStr<'a>> for OptStr {
     type Archived = ArchivedOption<ArchivedBox<str>>;
     type Resolver = Option<BoxResolver>;
 
-    fn resolve_with(
-        field: &sdk::OptStrSlice<'a>,
-        resolver: Self::Resolver,
-        out: Place<Self::Archived>,
-    ) {
+    fn resolve_with(field: &app::OptStr<'a>, resolver: Self::Resolver, out: Place<Self::Archived>) {
         field.as_str().map(StrSlice::new).resolve(resolver, out)
     }
 }
 
-impl<'a, S: Fallible + Writer + ?Sized> SerializeWith<sdk::OptStrSlice<'a>, S> for OptStr {
+impl<'a, S: Fallible + Writer + ?Sized> SerializeWith<app::OptStr<'a>, S> for OptStr {
     fn serialize_with(
-        field: &sdk::OptStrSlice<'a>,
+        field: &app::OptStr<'a>,
         serializer: &mut S,
     ) -> Result<Self::Resolver, S::Error> {
         field.as_str().map(StrSlice::new).serialize(serializer)
@@ -259,16 +254,17 @@ impl<T, D: SerializeWith<T, S>, S: Fallible + ?Sized> Serialize<S> for Via<T, D>
     }
 }
 
-/// Archives an SDK [`sdk::Slice`] as rkyv's own `ArchivedBox<[_]>`, as
-/// [`Slice`] does, each element through its remote definition `D`.
+/// Archives an SDK slice, a [`stabby::slice::Slice`], as rkyv's own
+/// `ArchivedBox<[_]>`, as [`Slice`] does, each element through its remote
+/// definition `D`.
 pub struct SliceOf<D>(PhantomData<D>);
 
-impl<'a, T: IStable, D: ArchiveWith<T>> ArchiveWith<sdk::Slice<'a, T>> for SliceOf<D> {
+impl<'a, T: IStable, D: ArchiveWith<T>> ArchiveWith<stabby::slice::Slice<'a, T>> for SliceOf<D> {
     type Archived = ArchivedBox<[D::Archived]>;
     type Resolver = BoxResolver;
 
     fn resolve_with(
-        field: &sdk::Slice<'a, T>,
+        field: &stabby::slice::Slice<'a, T>,
         resolver: Self::Resolver,
         out: Place<Self::Archived>,
     ) {
@@ -277,12 +273,12 @@ impl<'a, T: IStable, D: ArchiveWith<T>> ArchiveWith<sdk::Slice<'a, T>> for Slice
 }
 
 impl<'a, T: IStable, D: ArchiveWith<T>, S: Fallible + Writer + ?Sized>
-    SerializeWith<sdk::Slice<'a, T>, S> for SliceOf<D>
+    SerializeWith<stabby::slice::Slice<'a, T>, S> for SliceOf<D>
 where
     [Via<T, D>]: SerializeUnsized<S>,
 {
     fn serialize_with(
-        field: &sdk::Slice<'a, T>,
+        field: &stabby::slice::Slice<'a, T>,
         serializer: &mut S,
     ) -> Result<Self::Resolver, S::Error> {
         ArchivedBox::serialize_from_ref(Via::<T, D>::slice(field.as_slice()), serializer)
@@ -302,41 +298,41 @@ pub enum WireFieldDef<'a> {
     /// See [`app::WireField::Text`].
     Text {
         #[rkyv(with = Str)]
-        label: sdk::StrSlice<'a>,
+        label: stabby::str::Str<'a>,
         #[rkyv(with = Str)]
-        value: sdk::StrSlice<'a>,
+        value: stabby::str::Str<'a>,
     },
     /// See [`app::WireField::Amount`].
     Amount {
         #[rkyv(with = Str)]
-        label: sdk::StrSlice<'a>,
+        label: stabby::str::Str<'a>,
         #[rkyv(with = Str)]
-        value: sdk::StrSlice<'a>,
+        value: stabby::str::Str<'a>,
         #[rkyv(with = Str)]
-        ticker: sdk::StrSlice<'a>,
+        ticker: stabby::str::Str<'a>,
     },
     /// See [`app::WireField::Address`].
     Address {
         #[rkyv(with = Str)]
-        label: sdk::StrSlice<'a>,
+        label: stabby::str::Str<'a>,
         #[rkyv(with = Str)]
-        value: sdk::StrSlice<'a>,
+        value: stabby::str::Str<'a>,
     },
     /// See [`app::WireField::TextSource`].
     TextSource {
         #[rkyv(with = Str)]
-        label: sdk::StrSlice<'a>,
+        label: stabby::str::Str<'a>,
         len: u32,
     },
     /// See [`app::WireField::Note`].
     Note {
         #[rkyv(with = Str)]
-        text: sdk::StrSlice<'a>,
+        text: stabby::str::Str<'a>,
     },
     /// See [`app::WireField::Warning`].
     Warning {
         #[rkyv(with = Str)]
-        text: sdk::StrSlice<'a>,
+        text: stabby::str::Str<'a>,
     },
     /// Any kind this firmware does not know, such as `Reserved`, which no app
     /// can build. Core refuses it.
@@ -351,10 +347,10 @@ pub enum WireFieldDef<'a> {
 pub struct WireExtraDef<'a> {
     /// The menu entry's label.
     #[rkyv(getter = app::WireExtra::label, with = Str)]
-    pub label: sdk::StrSlice<'a>,
+    pub label: stabby::str::Str<'a>,
     /// The facts shown when the entry is picked.
     #[rkyv(getter = app::WireExtra::fields, with = SliceOf<WireFieldDef<'a>>)]
-    pub fields: sdk::Slice<'a, app::WireField<'a>>,
+    pub fields: stabby::slice::Slice<'a, app::WireField<'a>>,
 }
 
 /// How an [`app::Answer`] travels.
@@ -389,16 +385,16 @@ impl ArchivedAnswer {
 pub struct ReviewRequestDef<'a> {
     /// The step's name, relative to the app.
     #[rkyv(with = Str)]
-    pub step: sdk::StrSlice<'a>,
+    pub step: stabby::str::Str<'a>,
     /// The screen title.
     #[rkyv(with = Str)]
-    pub title: sdk::StrSlice<'a>,
+    pub title: stabby::str::Str<'a>,
     /// The facts to read.
     #[rkyv(with = SliceOf<WireFieldDef<'a>>)]
-    pub fields: sdk::Slice<'a, app::WireField<'a>>,
+    pub fields: stabby::slice::Slice<'a, app::WireField<'a>>,
     /// The extras the menu offers.
     #[rkyv(with = SliceOf<WireExtraDef<'a>>)]
-    pub extras: sdk::Slice<'a, app::WireExtra<'a>>,
+    pub extras: stabby::slice::Slice<'a, app::WireExtra<'a>>,
     /// How the person answers.
     #[rkyv(with = AnswerDef)]
     pub answer: app::Answer,
@@ -410,16 +406,16 @@ pub struct ReviewRequestDef<'a> {
 pub struct VerifyRequestDef<'a> {
     /// The step's name, relative to the app.
     #[rkyv(with = Str)]
-    pub step: sdk::StrSlice<'a>,
+    pub step: stabby::str::Str<'a>,
     /// The address or public key.
     #[rkyv(with = Str)]
-    pub value: sdk::StrSlice<'a>,
+    pub value: stabby::str::Str<'a>,
     /// The account it belongs to.
     #[rkyv(with = OptStr)]
-    pub account: sdk::OptStrSlice<'a>,
+    pub account: app::OptStr<'a>,
     /// Its derivation path.
     #[rkyv(with = OptStr)]
-    pub path: sdk::OptStrSlice<'a>,
+    pub path: app::OptStr<'a>,
 }
 
 /// How an [`app::DoneRequest`] travels.
@@ -428,10 +424,10 @@ pub struct VerifyRequestDef<'a> {
 pub struct DoneRequestDef<'a> {
     /// The step's name, relative to the app.
     #[rkyv(with = Str)]
-    pub step: sdk::StrSlice<'a>,
+    pub step: stabby::str::Str<'a>,
     /// What was done.
     #[rkyv(with = Str)]
-    pub text: sdk::StrSlice<'a>,
+    pub text: stabby::str::Str<'a>,
 }
 
 /// How an [`app::TrezorUiEnumV1`] travels: the message a UI request sends.
@@ -481,7 +477,7 @@ impl ArchivedUiResult {
 pub struct ProgressDef<'a> {
     /// What the work is.
     #[rkyv(with = Str)]
-    pub label: sdk::StrSlice<'a>,
+    pub label: stabby::str::Str<'a>,
     /// How much of the work is done.
     pub done: u32,
     /// How much work there is; `0` means not known.
