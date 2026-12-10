@@ -29,9 +29,9 @@ pub fn psbt_find_input(psbt: &psbt::Psbt, txid: sha256d::Hash) -> Result<&psbt::
 
 /// Get a hash from a reverse byte representation.
 pub fn from_rev_bytes(rev_bytes: &[u8]) -> Option<sha256d::Hash> {
-    let mut bytes = rev_bytes.to_vec();
+    let mut bytes: [u8; 32] = rev_bytes.try_into().ok()?;
     bytes.reverse();
-    sha256d::Hash::from_slice(&bytes).ok()
+    Some(sha256d::Hash::from_byte_array(bytes))
 }
 
 /// Get the reverse byte representation of a hash.

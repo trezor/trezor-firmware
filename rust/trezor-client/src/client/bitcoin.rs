@@ -1,5 +1,9 @@
 use super::{Trezor, TrezorResponse};
-use crate::{error::Result, flows::sign_tx::SignTxProgress, protos, requests, responses};
+use crate::{
+    error::Result,
+    flows::sign_tx::{self, SignTxProgress},
+    protos, requests, responses,
+};
 use bitcoin::{bip32, network::Network, psbt, secp256k1::ecdsa::RecoverableSignature, Address};
 
 pub use crate::protos::InputScriptType;
@@ -32,8 +36,9 @@ impl Trezor {
         psbt: &psbt::Psbt,
         network: Network,
     ) -> Result<TrezorResponse<'_, SignTxProgress<'_>, protos::TxRequest>> {
+        let change = sign_tx::change_outputs(self, psbt, network)?;
         let req = requests::sign_tx(&psbt.unsigned_tx, network);
-        self.call(req, Box::new(|c, m| Ok(SignTxProgress::new(c, m))))
+        self.call(req, Box::new(move |c, m| Ok(SignTxProgress::new(c, m, change.clone()))))
     }
 
     pub fn sign_message(
