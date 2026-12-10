@@ -75,8 +75,8 @@ pub struct Config {
     /// How long to wait for a response from the device before returning [`Error::Timeout`].
     /// The device may be waiting for the user, e.g. to unlock it or to confirm an action.
     /// At most [`MAX_TIMEOUT`]. Applications that want to allow cancelling such requests
-    /// should set this to a sub-second value and run [`handshake()`] and [`BlockingIO::read`]
-    /// in a loop.
+    /// should set this to a sub-second value and run [`ChannelOpening::handshake`] and
+    /// [`BlockingChannel::read`] in a loop.
     pub response_timeout: Duration,
     /// If the device is locked, ask the user to unlock it during the handshake. Otherwise the
     /// handshake fails with [`TransportError::DeviceLocked`].
