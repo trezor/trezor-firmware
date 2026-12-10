@@ -117,9 +117,6 @@
 // Guest memory the syscall reads or writes, or NULL if it is not accessible
 #define IN(addr, size) armguest_g2h(g, (addr), (size), false)
 #define OUT(addr, size) armguest_g2h(g, (addr), (size), true)
-// Like IN/OUT, but a NULL guest pointer is allowed (and stays NULL)
-#define IN_OPT(addr, size) ((addr) == 0 ? NULL : IN(addr, size))
-#define OUT_OPT(addr, size) ((addr) == 0 ? NULL : OUT(addr, size))
 
 // Terminates the guest unless `cond` holds
 #define CHECK(cond) \
@@ -128,6 +125,29 @@
       return false; \
     }               \
   } while (0)
+
+// Optional guest memory, checked as on the device: terminates the guest unless
+// it is accessible or allowed to be NULL. A NULL guest pointer stays NULL.
+// - IN_OPT/OUT_OPT: NULL only with a zero size (`probe_*_access_opt()`)
+// - IN_OPT_CONST_SIZE/OUT_OPT_CONST_SIZE: NULL with any size
+//   (`probe_*_access_opt_const_size()`)
+#define GUEST_OPT(addr, size, write, null_any_size)           \
+  ({                                                          \
+    uint32_t opt_addr = (addr);                               \
+    size_t opt_size = (size);                                 \
+    void* opt_ptr = NULL;                                     \
+    if (opt_addr != 0) {                                      \
+      opt_ptr = armguest_g2h(g, opt_addr, opt_size, (write)); \
+      CHECK(opt_ptr != NULL);                                 \
+    } else {                                                  \
+      CHECK((null_any_size) || opt_size == 0);                \
+    }                                                         \
+    opt_ptr;                                                  \
+  })
+#define IN_OPT(addr, size) GUEST_OPT(addr, size, false, false)
+#define OUT_OPT(addr, size) GUEST_OPT(addr, size, true, false)
+#define IN_OPT_CONST_SIZE(addr, size) GUEST_OPT(addr, size, false, true)
+#define OUT_OPT_CONST_SIZE(addr, size) GUEST_OPT(addr, size, true, true)
 
 // Translates a guest bitblt; `dst`/`src` say which buffers it accesses
 static bool bitblt_from_guest(armguest_t* g, uint32_t addr, bool dst, bool src,
@@ -253,18 +273,14 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
       const char* title = IN_OPT(args[0], args[1]);
       const char* message = IN_OPT(args[2], args[3]);
       const char* footer = IN_OPT(args[4], args[5]);
-      CHECK((title || !args[0]) && (message || !args[2]) &&
-            (footer || !args[4]));
-      systask_exit_error(NULL, title, title ? args[1] : 0, message,
-                         message ? args[3] : 0, footer, footer ? args[5] : 0);
+      systask_exit_error(NULL, title, args[1], message, args[3], footer,
+                         args[5]);
     } break;
 
     case SYSCALL_SYSTEM_EXIT_FATAL: {
       const char* message = IN_OPT(args[0], args[1]);
       const char* file = IN_OPT(args[2], args[3]);
-      CHECK((message || !args[0]) && (file || !args[2]));
-      systask_exit_fatal(NULL, message, message ? args[1] : 0, file,
-                         file ? args[3] : 0, (int)args[4]);
+      systask_exit_fatal(NULL, message, args[1], file, args[3], (int)args[4]);
     } break;
 
     // The emulator has no cycle counter: a cycle is a microsecond
@@ -346,13 +362,12 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
 
     case SYSCALL_SYSLOG_WRITE_CHUNK: {
       const char* text = IN_OPT(args[0], args[1]);
-      CHECK(text != NULL || args[1] == 0);
       args[0] = (uint32_t)syslog_write_chunk(text, args[1], args[2] != 0);
     } break;
 
     case SYSCALL_SYSLOG_SET_FILTER: {
-      const char* filter = IN_OPT(args[0], args[1]);
-      CHECK(filter != NULL || args[1] == 0);
+      const char* filter = IN(args[0], args[1]);
+      CHECK(filter != NULL);
       args[0] = syslog_set_filter(filter, args[1]);
     } break;
 #else
@@ -413,7 +428,6 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
 
     case SYSCALL_IPC_SEND: {
       const void* data = IN_OPT(args[3], args[4]);
-      CHECK(data != NULL || args[4] == 0);
       args[0] = ipc_send((systask_id_t)args[0], (uint16_t)args[1],
                          (uint16_t)args[2], data, args[4]);
     } break;
@@ -523,8 +537,7 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
     case SYSCALL_USB_START: {
       // `usb_start_params_t` is laid out alike on both sides
       const usb_start_params_t* params =
-          IN_OPT(args[0], sizeof(usb_start_params_t));
-      CHECK(params != NULL || args[0] == 0);
+          IN_OPT_CONST_SIZE(args[0], sizeof(usb_start_params_t));
       args[0] = usb_start(params);
     } break;
 
@@ -742,8 +755,8 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
 #ifdef USE_TELEMETRY
     case SYSCALL_TELEMETRY_GET: {
       // `telemetry_data_t` is laid out alike on both sides; NULL only queries
-      telemetry_data_t* out = OUT_OPT(args[0], sizeof(telemetry_data_t));
-      CHECK(out != NULL || args[0] == 0);
+      telemetry_data_t* out =
+          OUT_OPT_CONST_SIZE(args[0], sizeof(telemetry_data_t));
       args[0] = telemetry_get(out);
     } break;
 #endif
@@ -769,8 +782,7 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
     case SYSCALL_STORAGE_UNLOCK: {
       // `storage_unlock()` accepts a NULL pin
       const uint8_t* pin = IN_OPT(args[0], args[1]);
-      const uint8_t* ext_salt = IN_OPT(args[2], EXTERNAL_SALT_SIZE);
-      CHECK((pin || !args[0]) && (ext_salt || !args[2]));
+      const uint8_t* ext_salt = IN_OPT_CONST_SIZE(args[2], EXTERNAL_SALT_SIZE);
       args[0] = storage_unlock(pin, args[1], ext_salt);
     } break;
 
@@ -787,9 +799,8 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
       break;
 
     case SYSCALL_STORAGE_CHANGE_PIN: {
-      const uint8_t* pin = IN(args[0], args[1]);
-      const uint8_t* ext_salt = IN_OPT(args[2], EXTERNAL_SALT_SIZE);
-      CHECK(pin != NULL && (ext_salt || !args[2]));
+      const uint8_t* pin = IN_OPT(args[0], args[1]);
+      const uint8_t* ext_salt = IN_OPT_CONST_SIZE(args[2], EXTERNAL_SALT_SIZE);
       args[0] = storage_change_pin(pin, args[1], ext_salt);
     } break;
 
@@ -804,10 +815,9 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
       break;
 
     case SYSCALL_STORAGE_CHANGE_WIPE_CODE: {
-      const uint8_t* pin = IN(args[0], args[1]);
-      const uint8_t* ext_salt = IN_OPT(args[2], EXTERNAL_SALT_SIZE);
-      const uint8_t* wipe_code = IN(args[3], args[4]);
-      CHECK(pin != NULL && (ext_salt || !args[2]) && wipe_code != NULL);
+      const uint8_t* pin = IN_OPT(args[0], args[1]);
+      const uint8_t* ext_salt = IN_OPT_CONST_SIZE(args[2], EXTERNAL_SALT_SIZE);
+      const uint8_t* wipe_code = IN_OPT(args[3], args[4]);
       args[0] =
           storage_change_wipe_code(pin, args[1], ext_salt, wipe_code, args[4]);
     } break;
@@ -820,14 +830,12 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
       // NULL val and max_len 0 only query the value length
       void* val = OUT_OPT(args[1], (uint16_t)args[2]);
       uint16_t* len = OUT(args[3], sizeof(uint16_t));
-      CHECK((val || !args[1]) && len != NULL);
+      CHECK(len != NULL);
       args[0] = storage_get((uint16_t)args[0], val, (uint16_t)args[2], len);
     } break;
 
     case SYSCALL_STORAGE_SET: {
       const void* val = IN_OPT(args[1], (uint16_t)args[2]);
-      // NULL only for an empty value, as on the device
-      CHECK(val != NULL || (args[1] == 0 && (uint16_t)args[2] == 0));
       args[0] = storage_set((uint16_t)args[0], val, (uint16_t)args[2]);
     } break;
 
@@ -931,7 +939,6 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
     case SYSCALL_FIRMWARE_HASH_START: {
       // The challenge is optional
       const uint8_t* challenge = IN_OPT(args[0], args[1]);
-      CHECK(challenge || !args[0]);
       args[0] = ts_code(firmware_hash_start(challenge, args[1]));
     } break;
 
@@ -957,7 +964,6 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
 
     case SYSCALL_BLE_ENTER_PAIRING_MODE: {
       const uint8_t* name = IN_OPT(args[0], args[1]);
-      CHECK(name || !args[0]);
       args[0] = ble_enter_pairing_mode(name, args[1]);
     } break;
 
@@ -1026,8 +1032,8 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
 
     case SYSCALL_BLE_UNPAIR: {
       // NULL unpairs the connected device
-      const bt_le_addr_t* addr = IN_OPT(args[0], sizeof(bt_le_addr_t));
-      CHECK(addr || !args[0]);
+      const bt_le_addr_t* addr =
+          IN_OPT_CONST_SIZE(args[0], sizeof(bt_le_addr_t));
       args[0] = ble_unpair(addr);
     } break;
 
@@ -1119,8 +1125,8 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
 #ifdef USE_POWER_MANAGER
     case SYSCALL_POWER_MANAGER_SUSPEND: {
       // `wakeup_flags_t` is laid out alike on both sides
-      wakeup_flags_t* flags = OUT_OPT(args[0], sizeof(wakeup_flags_t));
-      CHECK(flags || !args[0]);
+      wakeup_flags_t* flags =
+          OUT_OPT_CONST_SIZE(args[0], sizeof(wakeup_flags_t));
       args[0] = pm_suspend(flags);
     } break;
 
