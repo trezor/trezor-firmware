@@ -33,6 +33,7 @@ async def register_policy(
         confirm_properties,
         confirm_value,
         show_continue_in_app,
+        show_warning,
     )
     from trezorminiscript import lift
 
@@ -64,6 +65,13 @@ async def register_policy(
         TR.bitcoin__policy,
         "register_policy",
         verb=TR.buttons__continue,
+    )
+    await show_warning(
+        "register_policy",
+        TR.bitcoin__check_every_key,
+        TR.bitcoin__compare_cosigner_keys,
+        button=TR.buttons__continue,
+        danger=False,
     )
     for i, key in enumerate(policy.keys):
         fpr = key.root_fingerprint
