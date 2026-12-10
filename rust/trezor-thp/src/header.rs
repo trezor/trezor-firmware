@@ -16,7 +16,8 @@ pub const BROADCAST_CHANNEL_ID: u16 = 0xFFFF;
 
 /// Represents packet header, i.e. control byte, channel id and possibly payload length.
 /// Please note that `seq_bit` and `ack_bit` which are also part of the header are handled separately.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "use_std", derive(Debug))]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Header<R: Role> {
     Continuation {
         channel_id: u16,
@@ -49,7 +50,8 @@ pub enum Header<R: Role> {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "use_std", derive(Debug))]
+#[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum HandshakeMessage {
     InitiationRequest,

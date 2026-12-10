@@ -1,7 +1,8 @@
 use trezor_noise_protocol::{Error as NoiseError, ErrorKind as NoiseErrorKind};
 
 /// Payload of `transport_error` message type (0x42).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "use_std", derive(Debug))]
+#[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum TransportError {
     /// Issued by the recipient when the transport layer is busy reassembling a message
@@ -32,12 +33,14 @@ impl TransportError {
     }
 }
 
+#[cfg(feature = "use_std")]
 impl core::fmt::Display for TransportError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(self.as_str())
     }
 }
 
+#[cfg(feature = "use_std")]
 impl core::error::Error for TransportError {}
 
 impl From<TransportError> for u8 {
@@ -70,7 +73,8 @@ impl TryFrom<&[u8]> for TransportError {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "use_std", derive(Debug))]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Error {
     /// Invalid data/operation from crate user.
     UnexpectedInput,
@@ -135,10 +139,12 @@ impl Error {
     }
 }
 
+#[cfg(feature = "use_std")]
 impl core::fmt::Display for Error {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(self.as_str())
     }
 }
 
+#[cfg(feature = "use_std")]
 impl core::error::Error for Error {}

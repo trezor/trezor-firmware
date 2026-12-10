@@ -19,7 +19,8 @@ pub trait Role: Clone + PartialEq {
     fn is_host() -> bool;
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "use_std", derive(Debug))]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Host;
 
 impl Role for Host {
@@ -28,7 +29,8 @@ impl Role for Host {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "use_std", derive(Debug))]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Device;
 
 impl Role for Device {

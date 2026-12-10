@@ -64,7 +64,7 @@ impl Default for SyncBits {
 }
 
 /// Alternating Bit Protocol state for a single channel.
-#[derive(Debug)]
+#[cfg_attr(feature = "use_std", derive(Debug))]
 #[cfg_attr(any(test, debug_assertions), derive(PartialEq, Eq))]
 pub struct ChannelSync {
     /// If true we are waiting for an ACK and cannot send further messages.
