@@ -29,7 +29,7 @@ const CHUNK_SIZE: usize = 64;
 const WRITE_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// An available transport for connecting with a device.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct AvailableWebUsbTransport {
     pub bus: u8,
     pub address: u8,
@@ -77,7 +77,7 @@ pub struct WebUsbTransport {
 }
 
 impl WebUsbTransport {
-    pub fn find_devices(debug: bool) -> Result<Vec<AvailableDevice>, Error> {
+    pub fn find_devices() -> Result<Vec<AvailableDevice>, Error> {
         let mut devices = Vec::new();
 
         for dev in rusb::devices().unwrap().iter() {
@@ -105,7 +105,6 @@ impl WebUsbTransport {
 
             devices.push(AvailableDevice {
                 model,
-                debug,
                 transport: AvailableDeviceTransport::WebUsb(AvailableWebUsbTransport {
                     bus: dev.bus_number(),
                     address: dev.address(),
@@ -118,14 +117,22 @@ impl WebUsbTransport {
     /// Connect to a device over the WebUSB transport, using the given configuration if the
     /// device uses the Trezor Host Protocol.
     pub fn connect(device: &AvailableDevice, config: &Config) -> Result<Box<dyn Transport>, Error> {
+        let link = Self::open(device, constants::INTERFACE, constants::ENDPOINT)?;
+        super::protocol_transport(link, config, |link| WebUsbTransport {
+            protocol: ProtocolV1 { link },
+        })
+    }
+
+    /// Connect to the DebugLink of a device with debug firmware.
+    pub fn connect_debuglink(device: &AvailableDevice) -> Result<Box<dyn Transport>, Error> {
+        let link = Self::open(device, constants::INTERFACE_DEBUG, constants::ENDPOINT_DEBUG)?;
+        Ok(Box::new(WebUsbTransport { protocol: ProtocolV1 { link } }))
+    }
+
+    fn open(device: &AvailableDevice, interface: u8, endpoint: u8) -> Result<WebUsbLink, Error> {
         let transport = match &device.transport {
             AvailableDeviceTransport::WebUsb(t) => t,
-            _ => panic!("passed wrong AvailableDevice in WebUsbTransport::connect"),
-        };
-
-        let interface = match device.debug {
-            false => constants::INTERFACE,
-            true => constants::INTERFACE_DEBUG,
+            _ => panic!("passed wrong AvailableDevice to WebUsbTransport"),
         };
 
         // Go over the devices again to match the desired device.
@@ -142,16 +149,7 @@ impl WebUsbTransport {
         let handle = dev.open()?;
         handle.claim_interface(interface)?;
 
-        let link = WebUsbLink {
-            handle,
-            endpoint: match device.debug {
-                false => constants::ENDPOINT,
-                true => constants::ENDPOINT_DEBUG,
-            },
-        };
-        super::protocol_transport(link, device.debug, config, |link| WebUsbTransport {
-            protocol: ProtocolV1 { link },
-        })
+        Ok(WebUsbLink { handle, endpoint })
     }
 }
 

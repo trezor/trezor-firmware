@@ -19,7 +19,7 @@ See the [Trezor guide](https://trezor.io/learn/a/os-requirements-for-trezor) on 
 use bitcoin::{bip32::DerivationPath, Network};
 use trezor_client::{client::common::handle_interaction, Config, InputScriptType, Passphrase};
 
-let mut trezor = trezor_client::unique(false, &Config::new("My App"))?;
+let mut trezor = trezor_client::unique(&Config::new("My App"))?;
 if trezor.needs_pairing() {
     // Trezor Safe 7: the user confirms the pairing and rewrites the code shown on the device.
     let mut pairing = trezor.pair_code_entry()?;

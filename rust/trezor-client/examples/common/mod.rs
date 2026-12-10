@@ -21,7 +21,7 @@ const CREDENTIALS_FILE: &str = "thp-credentials.txt";
 
 /// Connect to the only connected device, see [`connect_device`].
 pub fn connect() -> Result<Trezor> {
-    setup(trezor_client::unique(false, &config())?)
+    setup(trezor_client::unique(&config())?)
 }
 
 /// Connect to `device` and pair with it if needed. If the device asks for the PIN on the host,
