@@ -20,9 +20,10 @@ pub use thp::CodeEntryPairing;
 use crate::{
     error::{Error, Result},
     messages::TrezorMessage,
+    protocol::{ProtoMessage, Protocol},
     protos,
     protos::MessageType::*,
-    transport::{protocol::Protocol, Link, ProtoMessage},
+    transport::Link,
     AvailableDevice, Config,
 };
 use protobuf::MessageField;
