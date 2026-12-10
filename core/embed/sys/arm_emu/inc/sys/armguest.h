@@ -88,10 +88,11 @@ typedef struct {
 // what an extapp task may access on hardware: the coreapp code and its TLS.
 ts_t armguest_load_coreapp(armguest_t* g, bool full, armguest_coreapp_t* info);
 
-// Calls the Thumb function at `entry` with `r0`-`r2` on the stack `sp` and
-// runs the guest until the function returns (or, for a callback, returns
-// with `SYSCALL_RETURN_FROM_CALLBACK`). Re-entrant: a syscall handler may
-// call back into the guest. Returns the function's result.
+// Calls the Thumb function at `entry` with `r0`-`r2` on the stack `sp`
+// (aligned down to 8 bytes) and runs the guest until the function returns
+// (or, for a callback, returns with `SYSCALL_RETURN_FROM_CALLBACK`).
+// Re-entrant: a syscall handler may call back into the guest. Returns the
+// function's result.
 //
 // If the guest faults or makes a syscall it may not make, the task is
 // terminated with a fatal error, as on hardware; the call does not return.

@@ -730,6 +730,8 @@ uint32_t armguest_call(armguest_t* g, uint32_t entry, uint32_t sp, uint32_t r0,
   }
 
   uint32_t lr = GUEST_EXIT | 1;
+  // Aligned to 8 bytes, as `systask_push_call()` does on hardware
+  sp &= ~7u;
   uc_reg_write(uc, UC_ARM_REG_SP, &sp);
   uc_reg_write(uc, UC_ARM_REG_LR, &lr);
   uc_reg_write(uc, UC_ARM_REG_R0, &r0);

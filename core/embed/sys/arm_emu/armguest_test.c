@@ -75,6 +75,7 @@ static armguest_t* guest_create(const uint16_t* code, size_t count) {
 
 typedef struct {
   armguest_t* g;
+  uint32_t sp;
   uint32_t r0, r1;
 } run_t;
 
@@ -82,21 +83,26 @@ static uintptr_t run_guest(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3) {
   UNUSED(arg2);
   UNUSED(arg3);
   run_t* run = (run_t*)arg1;
-  return armguest_call(run->g, GUEST_CODE, GUEST_DATA + PAGE_SIZE, run->r0,
-                       run->r1, 0);
+  return armguest_call(run->g, GUEST_CODE, run->sp, run->r0, run->r1, 0);
 }
 
-// Runs the guest's code in a task until the task terminates
-static const systask_postmortem_t* guest_run(armguest_t* g, uint32_t r0,
-                                             uint32_t r1) {
+// Runs the guest's code on the stack `sp` in a task until the task terminates
+static const systask_postmortem_t* guest_run_sp(armguest_t* g, uint32_t sp,
+                                                uint32_t r0, uint32_t r1) {
   static run_t run;
-  run = (run_t){g, r0, r1};
+  run = (run_t){g, sp, r0, r1};
   if (!systask_init(&g_applet.task, 0, 0, 0, &g_applet) ||
       !systask_push_call(&g_applet.task, run_guest, (uintptr_t)&run, 0, 0)) {
     return NULL;
   }
   systask_yield_to(&g_applet.task);
   return &g_applet.task.pminfo;
+}
+
+// Runs the guest's code on its stack page in a task until the task terminates
+static const systask_postmortem_t* guest_run(armguest_t* g, uint32_t r0,
+                                             uint32_t r1) {
+  return guest_run_sp(g, GUEST_DATA + PAGE_SIZE, r0, r1);
 }
 
 static bool killed_by_watchdog(const systask_postmortem_t* pminfo) {
@@ -145,6 +151,25 @@ bool armguest_test_watchdog_not_yielding(void) {
   // Time in syscalls counts unless the guest yields, as on hardware
   bool ok = g != NULL && armguest_enable_watchdog(g, WATCHDOG_MS) &&
             killed_by_watchdog(guest_run(g, 0, 0));
+  armguest_destroy(g);
+  return ok;
+}
+
+// --------------------------------------------------------------------------
+// Stack
+// --------------------------------------------------------------------------
+
+bool armguest_test_stack_aligned(void) {
+  static const uint16_t code[] = {
+      0x4668,  // mov r0, sp
+      0x4770,  // bx lr
+  };
+  armguest_t* g = guest_create(code, ARRAY_LENGTH(code));
+  // Started 4 bytes below the top, it runs 8 bytes below it
+  const systask_postmortem_t* pminfo =
+      g != NULL ? guest_run_sp(g, GUEST_DATA + PAGE_SIZE - 4, 0, 0) : NULL;
+  bool ok = pminfo != NULL && pminfo->reason == TASK_TERM_REASON_EXIT &&
+            (uint32_t)pminfo->exit.code == GUEST_DATA + PAGE_SIZE - 8;
   armguest_destroy(g);
   return ok;
 }

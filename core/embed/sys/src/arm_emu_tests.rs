@@ -4,6 +4,7 @@ unsafe extern "C" {
     fn armguest_test_watchdog_stops_loop() -> bool;
     fn armguest_test_watchdog_yielding() -> bool;
     fn armguest_test_watchdog_not_yielding() -> bool;
+    fn armguest_test_stack_aligned() -> bool;
     fn armguest_test_expose_read_only() -> bool;
     fn armguest_test_expose_writable() -> bool;
     fn armguest_test_h2g() -> bool;
@@ -28,6 +29,11 @@ fn watchdog_yielding() {
 #[test]
 fn watchdog_not_yielding() {
     assert!(unsafe { armguest_test_watchdog_not_yielding() });
+}
+
+#[test]
+fn stack_aligned() {
+    assert!(unsafe { armguest_test_stack_aligned() });
 }
 
 #[test]
