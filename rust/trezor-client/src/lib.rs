@@ -11,7 +11,7 @@
 //!
 //! ## Logging
 //!
-//! We use the log package interface, so any logger that supports log can be attached.
+//! We use the [`tracing`] crate, so any subscriber that supports it can be attached.
 //! Please be aware that `trace` logging can contain sensitive data.
 
 #![warn(unreachable_pub, rustdoc::all)]
@@ -614,7 +614,7 @@ mod tests {
         let signature = with_auto_approve(|| {
             emulator.ethereum_sign_tx(
                 // default ETH path
-                vec![44 + (1 << 31), 60 + (1 << 31), 0 + (1 << 31), 0, 0],
+                vec![44 + (1 << 31), 60 + (1 << 31), 1 << 31, 0, 0],
                 vec![],
                 vec![],
                 vec![],
