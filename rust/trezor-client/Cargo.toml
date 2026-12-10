@@ -33,7 +33,6 @@ protobuf-codegen = "=3.7.2"
 
 [dependencies]
 protobuf.workspace = true
-byteorder = "1.4"
 rusb = "0.9"
 
 hex = { version = "0.4", default-features = false, features = ["std"] }

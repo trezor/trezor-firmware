@@ -1,7 +1,7 @@
 //! The Trezor Host Protocol over a [`Link`](crate::transport::Link).
 
-use super::ProtoMessage;
 use crate::{
+    protocol::ProtoMessage,
     protos::{MessageType, ThpDeviceProperties},
     thp::{crypto::RustCrypto, PairingState},
     transport::{

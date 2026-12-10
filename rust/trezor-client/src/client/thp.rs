@@ -3,7 +3,7 @@
 use super::{handle_interaction, Trezor};
 use crate::{
     error::{Error, Result, ThpError},
-    protocol::{thp::ThpProtocol, ProtocolVersion},
+    protocol::{blocking::thp::ThpProtocol, ProtocolVersion},
     protos::{self, MessageType, ThpMessageType, ThpPairingMethod},
     thp::{crypto::RustCrypto, PairingCredential},
 };
