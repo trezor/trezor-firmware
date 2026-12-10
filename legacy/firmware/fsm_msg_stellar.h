@@ -23,7 +23,7 @@ static bool fsm_stellarCheckPath(uint32_t address_n_count,
     return true;
   }
 
-  if (config_getSafetyCheckLevel() == SafetyCheckLevel_Strict) {
+  if (should_check_path(address_n_count, address_n)) {
     fsm_sendFailure(FailureType_Failure_DataError, _("Forbidden key path"));
     return false;
   }

@@ -818,9 +818,8 @@ bool coin_path_check(const CoinInfo *coin, InputScriptType script_type,
   return false;
 }
 
-bool should_check_coin_path(uint32_t address_n_count,
-                            const uint32_t *address_n) {
-  // Whether a path which fails coin_path_check() has to be rejected. A SLIP-25
+bool should_check_path(uint32_t address_n_count, const uint32_t *address_n) {
+  // Whether a path which fails path check has to be rejected. A SLIP-25
   // path is rejected at every safety check level until the user unlocks it. See
   // docs/common/safety-checks.md.
   if (address_n_count > 0 && address_n[0] == PATH_SLIP25_PURPOSE) {
