@@ -27,13 +27,16 @@ def _process_recorded(result: TestResult) -> None:
     testreport.recorded(result)
 
 
-def _process_tested(result: TestResult, item: Node) -> None:
+def _process_tested(result: TestResult, item: Node | None = None) -> None:
+    # No pytest node when reporting standalone (`python -m ui_tests`)
     if result.expected_hash is None:
         testreport.missing(result)
-        item.user_properties.append(("ui_missing", None))
+        if item is not None:
+            item.user_properties.append(("ui_missing", None))
     elif result.actual_hash != result.expected_hash:
         testreport.failed(result)
-        item.user_properties.append(("ui_failed", None))
+        if item is not None:
+            item.user_properties.append(("ui_failed", None))
     else:
         testreport.passed(result)
 
