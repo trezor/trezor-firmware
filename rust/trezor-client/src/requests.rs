@@ -168,8 +168,22 @@ pub use self::bitcoin::*;
 
 #[cfg(feature = "bitcoin")]
 mod bitcoin {
-    use crate::{protos, protos::InputScriptType, utils};
-    use bitcoin::{bip32::DerivationPath, Network, Transaction};
+    use crate::{
+        error::{Error, Result},
+        protos::{
+            self,
+            tx_ack::{
+                transaction_type::{TxInputType, TxOutputBinType, TxOutputType},
+                TransactionType,
+            },
+            InputScriptType, OutputScriptType,
+        },
+        utils,
+    };
+    use bitcoin::{
+        bip32::DerivationPath, script::Instruction, Amount, Network, ScriptBuf, Transaction, TxIn,
+        TxOut,
+    };
 
     /// Get the extended public key at `path`. The device responds with `PublicKey`, see
     /// [`crate::responses::public_key`].
@@ -227,6 +241,113 @@ mod bitcoin {
         req.set_coin_name(utils::coin_name(network).to_owned());
         req.set_script_type(script_type);
         req
+    }
+
+    /// Answer to a `TxRequest` for the metadata of `tx`, which is either the transaction being
+    /// signed or a previous transaction whose output it spends.
+    pub fn tx_ack_meta(tx: &Transaction) -> protos::TxAck {
+        let mut meta = TransactionType::new();
+        meta.set_version(tx.version.0 as u32);
+        meta.set_lock_time(tx.lock_time.to_consensus_u32());
+        meta.set_inputs_cnt(tx.input.len() as u32);
+        meta.set_outputs_cnt(tx.output.len() as u32);
+        tx_ack(meta)
+    }
+
+    /// Answer to a `TxRequest` for an input of a previous transaction.
+    pub fn tx_ack_prev_input(input: &TxIn) -> protos::TxAck {
+        let mut tx = TransactionType::new();
+        tx.inputs.push(tx_input(input));
+        tx_ack(tx)
+    }
+
+    /// Answer to a `TxRequest` for an output of a previous transaction.
+    pub fn tx_ack_prev_output(output: &TxOut) -> protos::TxAck {
+        let mut bin_output = TxOutputBinType::new();
+        bin_output.set_amount(output.value.to_sat());
+        bin_output.set_script_pubkey(output.script_pubkey.to_bytes());
+        let mut tx = TransactionType::new();
+        tx.bin_outputs.push(bin_output);
+        tx_ack(tx)
+    }
+
+    /// Answer to a `TxRequest` for an input of the transaction being signed. The input spends an
+    /// output of `amount`, the device signs it with the key at `path` for `script_type`.
+    pub fn tx_ack_input(
+        input: &TxIn,
+        amount: Amount,
+        path: &DerivationPath,
+        script_type: InputScriptType,
+    ) -> protos::TxAck {
+        let mut tx_input = tx_input(input);
+        tx_input.address_n = utils::convert_path(path);
+        tx_input.set_script_type(script_type);
+        tx_input.set_amount(amount.to_sat());
+        let mut tx = TransactionType::new();
+        tx.inputs.push(tx_input);
+        tx_ack(tx)
+    }
+
+    /// Answer to a `TxRequest` for an output of the transaction being signed, which pays to an
+    /// address or is an `OP_RETURN` output with a single push of data. The user confirms it on
+    /// the device.
+    pub fn tx_ack_output(output: &TxOut, network: Network) -> Result<protos::TxAck> {
+        let script = &output.script_pubkey;
+        let mut tx_output = TxOutputType::new();
+        tx_output.set_amount(output.value.to_sat());
+        if script.is_op_return() {
+            // The device creates the script from the data, which must result in the same script.
+            let data = match script.instructions().nth(1) {
+                Some(Ok(Instruction::PushBytes(data))) => data,
+                _ => return Err(Error::UnsupportedScript(script.clone())),
+            };
+            if ScriptBuf::new_op_return(data) != *script {
+                return Err(Error::UnsupportedScript(script.clone()));
+            }
+            tx_output.set_script_type(OutputScriptType::PAYTOOPRETURN);
+            tx_output.set_op_return_data(data.as_bytes().to_vec());
+        } else {
+            let address = utils::address_from_script(script, network)
+                .ok_or_else(|| Error::UnsupportedScript(script.clone()))?;
+            tx_output.set_script_type(OutputScriptType::PAYTOADDRESS);
+            tx_output.set_address(address.to_string());
+        }
+        let mut tx = TransactionType::new();
+        tx.outputs.push(tx_output);
+        Ok(tx_ack(tx))
+    }
+
+    /// Answer to a `TxRequest` for a change output of the transaction being signed, paying
+    /// `amount` to the key at `path`. The device creates the output script for `script_type`, so
+    /// that the user does not need to confirm the output.
+    pub fn tx_ack_change_output(
+        amount: Amount,
+        path: &DerivationPath,
+        script_type: OutputScriptType,
+    ) -> protos::TxAck {
+        let mut tx_output = TxOutputType::new();
+        tx_output.set_amount(amount.to_sat());
+        tx_output.address_n = utils::convert_path(path);
+        tx_output.set_script_type(script_type);
+        let mut tx = TransactionType::new();
+        tx.outputs.push(tx_output);
+        tx_ack(tx)
+    }
+
+    fn tx_input(input: &TxIn) -> TxInputType {
+        let mut tx_input = TxInputType::new();
+        let prev_hash = utils::to_rev_bytes(input.previous_output.txid.as_raw_hash());
+        tx_input.set_prev_hash(prev_hash.to_vec());
+        tx_input.set_prev_index(input.previous_output.vout);
+        tx_input.set_script_sig(input.script_sig.to_bytes());
+        tx_input.set_sequence(input.sequence.to_consensus_u32());
+        tx_input
+    }
+
+    fn tx_ack(tx: TransactionType) -> protos::TxAck {
+        let mut ack = protos::TxAck::new();
+        ack.tx = protobuf::MessageField::some(tx);
+        ack
     }
 }
 
@@ -319,5 +440,46 @@ mod tests {
         );
         assert_eq!(req.message(), "\u{e9}".as_bytes());
         assert_eq!(req.coin_name(), "Bitcoin");
+    }
+
+    #[cfg(feature = "bitcoin")]
+    #[test]
+    fn test_tx_acks() {
+        use ::bitcoin::{
+            bip32::DerivationPath, script::PushBytes, Address, Amount, Network, ScriptBuf, TxOut,
+        };
+        use protos::OutputScriptType;
+        use std::str::FromStr;
+
+        let output = |value, script_pubkey| TxOut { value: Amount::from_sat(value), script_pubkey };
+        let address = Address::from_str("mvbu1Gdy8SUjTenqerxUaZyYjmveZvt33q").unwrap();
+        let payment = output(1000, address.assume_checked().script_pubkey());
+        let ack = tx_ack_output(&payment, Network::Testnet).unwrap();
+        let tx_output = &ack.tx.outputs[0];
+        assert_eq!(tx_output.address(), "mvbu1Gdy8SUjTenqerxUaZyYjmveZvt33q");
+        assert_eq!(tx_output.amount(), 1000);
+        assert_eq!(tx_output.script_type(), OutputScriptType::PAYTOADDRESS);
+
+        let data = <&PushBytes>::try_from(b"hello".as_slice()).unwrap();
+        let ack = tx_ack_output(&output(0, ScriptBuf::new_op_return(data)), Network::Testnet);
+        let tx_output = &ack.unwrap().tx.outputs[0];
+        assert_eq!(tx_output.script_type(), OutputScriptType::PAYTOOPRETURN);
+        assert_eq!(tx_output.op_return_data(), b"hello");
+        assert!(!tx_output.has_address());
+
+        // The device would create a different script: a non-minimal push, two pushes, or no
+        // address.
+        for script in [&b"\x6a\x4c\x02hi"[..], b"\x6a\x01h\x01i", b"\x51"] {
+            let ack =
+                tx_ack_output(&output(0, ScriptBuf::from_bytes(script.to_vec())), Network::Testnet);
+            assert!(matches!(ack, Err(Error::UnsupportedScript(_))));
+        }
+
+        let path = DerivationPath::from_str("m/84h/1h/0h/1/0").unwrap();
+        let ack = tx_ack_change_output(Amount::from_sat(5), &path, OutputScriptType::PAYTOWITNESS);
+        let tx_output = &ack.tx.outputs[0];
+        assert_eq!(tx_output.address_n, [84 | 1 << 31, 1 | 1 << 31, 1 << 31, 1, 0]);
+        assert_eq!(tx_output.script_type(), OutputScriptType::PAYTOWITNESS);
+        assert!(!tx_output.has_address());
     }
 }
