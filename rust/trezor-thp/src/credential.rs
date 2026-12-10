@@ -14,8 +14,9 @@ pub struct FoundCredential<'a> {
 /// Host-side credential store, provides the host's static key and credential for the handshake.
 /// Basically a set of (`remote_static_pubkey`, `local_static_privkey`, `auth_credential`).
 ///
-/// To find out which key was used in the handshake, e.g. to request a credential for it, pass
-/// the store by mutable reference and ask it after the handshake.
+/// To find out which key was used in the handshake, e.g. to request a credential for it, also
+/// implement the trait for a mutable reference to the store, pass the reference and ask the
+/// store after the handshake, see [`RandomKeyStore`].
 pub trait CredentialStore {
     /// Find a record such that `remote_static_pubkey` satisfies
     /// `masked_static_pubkey == X25519(SHA-256(remote_static_pubkey || ephemeral_pubkey), remote_static_pubkey)`.
@@ -29,17 +30,6 @@ pub trait CredentialStore {
         masked_static_pubkey: &[u8],
         dest: &'a mut [u8],
     ) -> FoundCredential<'a>;
-}
-
-impl<T: CredentialStore + ?Sized> CredentialStore for &mut T {
-    fn lookup<'a>(
-        &mut self,
-        ephemeral_pubkey: &[u8],
-        masked_static_pubkey: &[u8],
-        dest: &'a mut [u8],
-    ) -> FoundCredential<'a> {
-        (**self).lookup(ephemeral_pubkey, masked_static_pubkey, dest)
-    }
 }
 
 /// Generate a random static private key for the host.
@@ -70,6 +60,8 @@ pub fn credential_matches<B: Backend>(
 }
 
 /// Credential store without credentials, uses a new random static key in each handshake.
+///
+/// Pass it by mutable reference to keep access to [`RandomKeyStore::local_static_privkey`].
 pub struct RandomKeyStore<B> {
     local_static_privkey: Option<[u8; PRIVKEY_LEN]>,
     _backend: PhantomData<B>,
@@ -111,6 +103,17 @@ impl<B: Backend> CredentialStore for RandomKeyStore<B> {
             local_static_privkey: key_dest.try_into().unwrap(),
             auth_credential: &credential_dest[..0],
         }
+    }
+}
+
+impl<B: Backend> CredentialStore for &mut RandomKeyStore<B> {
+    fn lookup<'a>(
+        &mut self,
+        ephemeral_pubkey: &[u8],
+        masked_static_pubkey: &[u8],
+        dest: &'a mut [u8],
+    ) -> FoundCredential<'a> {
+        (**self).lookup(ephemeral_pubkey, masked_static_pubkey, dest)
     }
 }
 
