@@ -413,14 +413,13 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
     case SYSCALL_IPC_FREE_MESSAGE: {
       const g_ipc_message_t* gmsg = IN(args[0], sizeof(*gmsg));
       CHECK(gmsg != NULL);
-      // The data pointer is a token validated by `ipc_message_free()`
-      const void* data = IN(gmsg->data, gmsg->size);
-      CHECK(data != NULL);
+      // As on the device, the data pointer is a token `ipc_message_free()`
+      // only compares: outside guest memory (NULL), it matches no message
       ipc_message_t msg = {
           .remote = gmsg->remote,
           .service = gmsg->service,
           .message_id = gmsg->message_id,
-          .data = data,
+          .data = IN(gmsg->data, 0),
           .size = gmsg->size,
       };
       ipc_message_free(&msg);
@@ -762,6 +761,9 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
 #endif
 
     case SYSCALL_STORAGE_SETUP:
+      // As `probe_execute_access_opt()`: NULL or a function in the guest's
+      // code
+      CHECK(args[0] == 0 || armguest_is_code(g, args[0]));
       g_storage_guest = g;
       g_storage_callback = args[0];
       storage_setup(args[0] != 0 ? storage_callback : NULL);
