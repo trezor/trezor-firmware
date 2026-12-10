@@ -257,7 +257,7 @@ message WardEntryAck {
  * bounding it will need the record's counter back on the wire -- it used to be here, and dropping
  * it makes that a wire change rather than a handler change.
  * @start
- * @next WardQueueSetAck
+ * @next Success
  * @next Failure
  */
 message WardQueueSetEntry {
@@ -288,25 +288,14 @@ message WardQueueSetEntry {
 }
 
 /**
- * Response: the change is held on the device. EMPTY, and that is the whole report.
+ * Request: remove what the DEVICE holds for (app_id, identifier): a queued change, a pinned copy,
+ * or a record this build cannot read. NOT a WARD deletion: the entry itself is untouched, and
+ * WardDeleteEntry remains the only way to remove one from the tree.
  *
- * There is no counter, no mac and no leaf because none of them exists yet, and the message TYPE is
- * what says the change was queued rather than applied. The keyed path is not here either: the queue
- * is addressed by (app_id, identifier) end to end, and the path first matters when the change
- * reaches the tree -- WardFlushQueueAck carries it then.
- * @end
- */
-message WardQueueSetAck {
-    reserved 1;  // was entry_key, which no caller of a QUEUE operation ever needs
-}
-
-/**
- * Request: DISCARD a queued change. Removes it from the device's queue; the WARD entry itself is
- * untouched, and WardDeleteEntry remains the only way to remove one from the tree.
- *
- * PENDING RECORDS ONLY. A pinned read at the same path is reported as `missing` and left alone --
- * "stop keeping this here" is a different question from "do not publish this", and one
- * confirmation cannot honestly stand for both. WardEraseCachedEntry is the pinned-copy path.
+ * ONE MESSAGE, A SCREEN PER QUESTION. "Do not publish this" (a queued change) and "stop keeping
+ * this here" (a pinned copy) are different questions, so each gets its own confirmation, saying
+ * what is lost. This is also the ONLY way a record leaves flash: nothing evicts, expires or
+ * cleans up. The device derives entry_key itself; the host cannot name an arbitrary path.
  * @start
  * @next WardQueueDeleteAck
  * @next Failure
@@ -317,9 +306,9 @@ message WardQueueDeleteEntry {
 }
 
 /**
- * Response: what happened to the queued change.
+ * Response: what happened to the local record.
  *
- * `missing` is reported rather than raised because "there was nothing queued" is an ANSWER, not
+ * `missing` is reported rather than raised because "there was nothing held" is an ANSWER, not
  * a failure -- a host draining its own view of the queue will legitimately ask about a path the
  * device has already published. No screen is shown in that case either: a hold-to-confirm that
  * always means "nothing happened" is one that gets approved without being read.
@@ -327,7 +316,7 @@ message WardQueueDeleteEntry {
  */
 message WardQueueDeleteAck {
     reserved 1;                    // was entry_key; the request already named the entry
-    optional bool  missing   = 2;  // set when no queued change was held at this path
+    optional bool  missing   = 2;  // set when the device held nothing at this path
 }
 
 /**
@@ -449,28 +438,6 @@ message WardChainAcceptance {
  * @next Failure
  */
 message WardPinCachedEntry {
-    optional string app_id     = 1;  // domain that owns the entry
-    optional bytes  identifier = 2;  // key within that domain
-}
-
-/**
- * Request: remove the device's local copy of (app_id, identifier).
- *
- * NOT a WARD deletion. This erases only what this device holds; the entry itself is
- * untouched, and `WardDeleteEntry` remains the way to remove one. Kept separate because the
- * two answer different questions -- "stop keeping this here" and "this should no longer
- * exist" -- and one confirmation cannot honestly stand for both.
- *
- * This is also the ONLY way a record leaves flash. Nothing evicts, expires, or cleans up:
- * staleness, supersession and an unreadable format all leave the record in place and require
- * the user to say so here. The screen shows what is being lost before the hold.
- *
- * The device derives entry_key itself; the host cannot name an arbitrary path to erase.
- * @start
- * @next Success
- * @next Failure
- */
-message WardEraseCachedEntry {
     optional string app_id     = 1;  // domain that owns the entry
     optional bytes  identifier = 2;  // key within that domain
 }

@@ -1,10 +1,10 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from trezor.messages import WardQueueSetAck, WardQueueSetEntry
+    from trezor.messages import Success, WardQueueSetEntry
 
 
-async def queue_set_entry(msg: WardQueueSetEntry) -> WardQueueSetAck:
+async def queue_set_entry(msg: WardQueueSetEntry) -> Success:
     """WardQueueSetEntry handler: hold a write on the device, or RESTORE one it held before.
 
     Stores an INTENT, not a leaf: with no synced host the device cannot prove state, so
@@ -12,7 +12,7 @@ async def queue_set_entry(msg: WardQueueSetEntry) -> WardQueueSetAck:
     backup and is verified before anything is shown. The screen names what it replaces and says
     QUEUED, not done. `compact` stores a hash of the identity instead of the identity.
     """
-    from trezor.messages import WardQueueSetAck
+    from trezor.messages import Success
     from trezor.ui.layouts import confirm_properties
     from trezor.wire import DataError
 
@@ -73,7 +73,7 @@ async def queue_set_entry(msg: WardQueueSetEntry) -> WardQueueSetAck:
         base,
     )
 
-    return WardQueueSetAck()
+    return Success(message="WARD change queued")
 
 
 async def _restore(
@@ -83,7 +83,7 @@ async def _restore(
     value: bytes,
     mac: bytes,
     compact: bool = False,
-) -> "WardQueueSetAck":
+) -> "Success":
     """Put back a queued change this wallet authenticated on the way out.
 
     VERIFY, THEN SHOW, THEN WRITE: every field written back is under the intent MAC, so a host
@@ -92,7 +92,7 @@ async def _restore(
     GAP(ward): NO REPLAY BOUND. The MAC proves this wallet queued these bytes, not that they
     should be queued NOW; a host may re-offer a discarded or already-published change.
     """
-    from trezor.messages import WardQueueSetAck
+    from trezor.messages import Success
     from trezor.ui.layouts import confirm_properties
     from trezor.wire import DataError
 
@@ -145,4 +145,4 @@ async def _restore(
     # PENDING and NOT offered: a restore cannot know whether an earlier publication landed
     await offline_store.put(key_type, app_id, identifier, value, True, compact=compact)
 
-    return WardQueueSetAck()
+    return Success(message="WARD queued change restored")

@@ -5339,7 +5339,7 @@ def test_ward_erase_removes_the_copy_only_after_confirmation(session: Session):
     with session.test_ctx as ctx:
         ctx.set_input_flow(reject_flow(session))
         with pytest.raises(exceptions.Cancelled):
-            ward.erase_cached_entry(session, _APP, b"addr1")
+            ward.queue_delete_entry(session, _APP, b"addr1")
 
     rec = _offline_read(session.test_ctx.get_session(), b"addr1")
     assert "erase_me" in rec.squashed
@@ -5350,12 +5350,12 @@ def test_ward_erase_removes_the_copy_only_after_confirmation(session: Session):
         ctx.set_expected_responses(
             # The offline read above ran on a session of its own, so on v1 this pays to come back.
             session_switch_prefix()
-            + [m.ButtonRequest(name="ward_erase_cached_entry"), m.Success]
+            + [m.ButtonRequest(name="ward_erase_cached_entry"), m.WardQueueDeleteAck]
         )
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(session, on_page=erased.on_page).get()
         )
-        ward.erase_cached_entry(session, _APP, b"addr1")
+        ward.queue_delete_entry(session, _APP, b"addr1")
 
     assert "remove offline copy" in erased.title
     assert "erase_me" in erased.squashed  # named what was being lost
@@ -5372,8 +5372,8 @@ def test_ward_erasing_something_not_kept_is_a_silent_no_op(session: Session):
     _seed(session, store, b"addr1", b"v")
 
     with session.test_ctx as ctx:
-        ctx.set_expected_responses([m.Success])
-        ward.erase_cached_entry(session, _APP, b"addr1")
+        ctx.set_expected_responses([m.WardQueueDeleteAck])
+        assert ward.queue_delete_entry(session, _APP, b"addr1").missing
 
 
 @pytest.mark.models("core")
@@ -5409,24 +5409,22 @@ def test_ward_offline_write_is_queued_not_applied(session: Session):
     derived. The device holds the intent and SAYS SO -- an ack that looked like a write would
     make the user's confirmation retroactively untrue.
 
-    It says so by the MESSAGE TYPE: `WardQueueSetAck` carries a path and nothing else, so there
-    is no leaf-shaped answer for a host to store and no flag it can fail to read."""
+    It says so by the MESSAGE TYPE: a plain `Success`, so there is no leaf-shaped answer for a host
+    to store and no flag it can fail to read."""
     rec = _Recorded()
 
     with session.test_ctx as ctx:
         ctx.set_expected_responses(
-            [m.ButtonRequest(name="ward_queue_entry"), m.WardQueueSetAck]
+            [m.ButtonRequest(name="ward_queue_entry"), m.Success]
         )
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
         )
         ack = ward.queue_set_entry(session, _APP, b"addr1", b"queued_value")
 
-    # An EMPTY ack: the TYPE is what says the change was only held, so there is no field on it to
-    # misread -- not a leaf, not a counter, and not even the path, which nothing needs until the
-    # change reaches the tree.
-    assert not ack.FIELDS
-    assert isinstance(ack, m.WardQueueSetAck)
+    # Not a leaf, not a counter, and not even the path, which nothing needs until the change
+    # reaches the tree: there is no field on it to misread.
+    assert isinstance(ack, m.Success)
     assert "queue" in rec.title
     assert "not applied yet" in rec.text.lower()
 
@@ -5781,14 +5779,14 @@ def test_ward_discarding_a_queued_change_is_confirmed_and_says_what_it_is(
     rec = _Recorded()
     with session.test_ctx as ctx:
         ctx.set_expected_responses(
-            [m.ButtonRequest(name="ward_erase_cached_entry"), m.Success]
+            [m.ButtonRequest(name="ward_queue_delete_entry"), m.WardQueueDeleteAck]
         )
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
         )
-        ward.erase_cached_entry(session, _APP, b"addr1")
+        ward.queue_delete_entry(session, _APP, b"addr1")
 
-    assert "discard pending change" in rec.title
+    assert "discard queued change" in rec.title
     assert "discard_me" in rec.squashed
     assert "never published" in rec.text.lower()
 
@@ -5902,26 +5900,31 @@ def test_ward_queue_delete_of_nothing_is_reported_not_raised(session: Session):
 
 
 @pytest.mark.models("core")
-def test_ward_queue_delete_will_not_touch_a_pinned_copy(session: Session):
+def test_ward_queue_delete_asks_its_own_question_for_a_pinned_copy(session: Session):
     """A pinned read and a queued write live in the same store and are NOT the same question.
 
     "Do not publish this change" and "stop keeping this value on the device" cannot share one
-    confirmation, so the queue delete reports a pinned record as missing and leaves it alone.
-    `WardEraseCachedEntry` is the only way a pinned copy goes.
+    confirmation, so a pinned copy gets its own screen -- and goes only once the user holds it.
     """
     store = WardTrie()
     _seed(session, store, b"addr1", b"pinned_value")
     _pin(session, store, b"addr1", "ward_pin_cached_entry")
 
+    rec = _Recorded()
     with session.test_ctx as ctx:
-        ctx.set_expected_responses([m.WardQueueDeleteAck])
+        ctx.set_expected_responses(
+            [m.ButtonRequest(name="ward_erase_cached_entry"), m.WardQueueDeleteAck]
+        )
+        ctx.set_input_flow(
+            InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
+        )
         ack = ward.queue_delete_entry(session, _APP, b"addr1")
-    assert ack.missing is True
+    assert not ack.missing
+    assert "remove offline copy" in rec.title
+    assert "pinned_value" in rec.squashed
 
     fresh = session.test_ctx.get_session()
-    rec = _offline_read(fresh, b"addr1")
-    assert "offline copy" in rec.title
-    assert "pinned_value" in rec.squashed
+    assert "not kept offline" in _offline_read(fresh, b"addr1").title
 
 
 # --- backing the queue up ------------------------------------------------------------------
@@ -5956,7 +5959,7 @@ def test_ward_a_queued_change_round_trips_through_a_backup(session: Session):
     fresh = session.test_ctx.get_session()
     with fresh.test_ctx as ctx:
         ctx.set_expected_responses(
-            [m.ButtonRequest(name="ward_queue_restore_entry"), m.WardQueueSetAck]
+            [m.ButtonRequest(name="ward_queue_restore_entry"), m.Success]
         )
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(fresh, on_page=rec.on_page).get()
@@ -6092,7 +6095,7 @@ def test_ward_restoring_over_a_pending_change_names_both(session: Session):
     fresh = session.test_ctx.get_session()
     with fresh.test_ctx as ctx:
         ctx.set_expected_responses(
-            [m.ButtonRequest(name="ward_queue_restore_entry"), m.WardQueueSetAck]
+            [m.ButtonRequest(name="ward_queue_restore_entry"), m.Success]
         )
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(fresh, on_page=rec.on_page).get()
@@ -6177,7 +6180,7 @@ def test_ward_queueing_a_longer_value_over_a_shorter_one(session: Session):
     rec = _Recorded()
     with session.test_ctx as ctx:
         ctx.set_expected_responses(
-            [m.ButtonRequest(name="ward_queue_entry"), m.WardQueueSetAck]
+            [m.ButtonRequest(name="ward_queue_entry"), m.Success]
         )
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
@@ -6301,7 +6304,7 @@ def test_ward_a_compact_record_reads_and_backs_up_like_any_other(session: Sessio
     """
     with session.test_ctx as ctx:
         ctx.set_expected_responses(
-            [m.ButtonRequest(name="ward_queue_entry"), m.WardQueueSetAck]
+            [m.ButtonRequest(name="ward_queue_entry"), m.Success]
         )
         ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
         ward.queue_set_entry(session, _APP, b"addr1", b"compact_value", compact=True)

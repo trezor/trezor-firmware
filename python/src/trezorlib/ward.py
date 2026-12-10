@@ -247,7 +247,7 @@ def queue_set_entry(
     value: Optional[bytes],
     mac: Optional[bytes] = None,
     compact: bool = False,
-) -> messages.WardQueueSetAck:
+) -> messages.Success:
     """HOLD a write on the device until `flush_queue` publishes it.
 
     With `mac` this restores a `queue_get_entry` export (use `restore_queued_entry`). With
@@ -261,7 +261,7 @@ def queue_set_entry(
             mac=mac,
             compact=compact or None,
         ),
-        expect=messages.WardQueueSetAck,
+        expect=messages.Success,
     )
 
 
@@ -269,7 +269,7 @@ def restore_queued_entry(
     session: "Session",
     backup: messages.WardQueueGetAck,
     compact: bool = False,
-) -> messages.WardQueueSetAck:
+) -> messages.Success:
     """Re-queue a `queue_get_entry` backup unchanged. Every field is MAC'd, so only a PENDING
     record (one with a MAC) can be restored."""
     if backup.mac is None:
@@ -292,8 +292,8 @@ def queue_delete_entry(
     app_id: str,
     identifier: bytes,
 ) -> messages.WardQueueDeleteAck:
-    """Discard a queued (pending) change, on confirmation. Not a WARD deletion; `missing` is an
-    answer, not a failure."""
+    """Remove what the device holds locally -- a queued change, a pinned copy, or an unreadable
+    record -- on confirmation. Not a WARD deletion; `missing` is an answer, not a failure."""
     return _keyed_call(session, messages.WardQueueDeleteEntry, app_id, identifier, messages.WardQueueDeleteAck)
 
 
@@ -683,16 +683,6 @@ def pin_cached_entry(
     """Keep a verified copy of (app_id, identifier) on the device, on confirmation. Needs a synced
     session; fails if the device store is full (it never evicts)."""
     return _keyed_pull(session, messages.WardPinCachedEntry, app_id, identifier, provider)
-
-
-def erase_cached_entry(
-    session: "Session",
-    app_id: str,
-    identifier: bytes,
-) -> messages.Success:
-    """Remove the device's local copy of (app_id, identifier), on confirmation. Not a WARD
-    deletion; the device derives the path, so a host cannot name an arbitrary record."""
-    return _keyed_call(session, messages.WardEraseCachedEntry, app_id, identifier, messages.Success)
 
 
 def flush_queue(
