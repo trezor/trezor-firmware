@@ -175,8 +175,6 @@ def _find_message_handler_module(msg_type: int) -> str:
             return "apps.ward.reset_app"
         if msg_type == MessageType.WardSetPersistWithoutWm:
             return "apps.ward.persist_setting"
-        if msg_type == MessageType.WardPinCachedEntry:
-            return "apps.ward.pin_cached_entry"
 
         if msg_type == MessageType.SetU2FCounter:
             return "apps.management.set_u2f_counter"

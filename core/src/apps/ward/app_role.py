@@ -121,7 +121,6 @@ def _ward_app_messages() -> "tuple[int, ...]":
             MT.WardRollback,
             MT.WardRollForward,
             MT.WardRejoin,
-            MT.WardPinCachedEntry,
             MT.WardFlushQueue,
             MT.WardQueueSetEntry,
             MT.WardQueueDeleteEntry,

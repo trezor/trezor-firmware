@@ -821,7 +821,6 @@ class MessageType(IntEnum):
     WardRollbackAck = 2316
     WardExportKeys = 2355
     WardExportKeysAck = 2356
-    WardPinCachedEntry = 2319
     WardFlushQueue = 2321
     WardQueueSetEntry = 2323
     WardQueueDeleteEntry = 2325
@@ -9110,6 +9109,7 @@ class WardGetEntry(protobuf.MessageType):
     FIELDS = {
         1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
         2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
+        3: protobuf.Field("pin", "bool", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -9117,9 +9117,11 @@ class WardGetEntry(protobuf.MessageType):
         *,
         app_id: str | None = None,
         identifier: bytes | None = None,
+        pin: bool | None = None,
     ) -> None:
         self.app_id = app_id
         self.identifier = identifier
+        self.pin = pin
 
 
 class WardSetEntry(protobuf.MessageType):
@@ -9384,23 +9386,6 @@ class WardChainAcceptance(protobuf.MessageType):
         self.nonce = nonce
         self.timestamp = timestamp
         self.wm_signature = wm_signature
-
-
-class WardPinCachedEntry(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = 2319
-    FIELDS = {
-        1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
-        2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
-    }
-
-    def __init__(
-        self,
-        *,
-        app_id: str | None = None,
-        identifier: bytes | None = None,
-    ) -> None:
-        self.app_id = app_id
-        self.identifier = identifier
 
 
 class WardFlushQueue(protobuf.MessageType):

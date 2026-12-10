@@ -73,7 +73,9 @@ import "options.proto";
 
 /**
  * Request: show the WARD entry the HOST holds for (app_id, identifier).
- * The device pulls the value and displays it; it keeps nothing.
+ * The device pulls the value and displays it; it keeps nothing -- unless `pin` asks it to keep a
+ * proved copy for offline use, which it does on a held confirmation (online only, never evicting;
+ * replacing a different kept value asks first).
  * @start
  * @next Success
  * @next Failure
@@ -83,6 +85,7 @@ message WardGetEntry {
 
     optional string app_id     = 1;  // domain that owns the entry; namespaces the lookup
     optional bytes  identifier = 2;  // key within that domain (e.g. an address)
+    optional bool   pin        = 3;  // keep a proved copy on this device (was WardPinCachedEntry)
 }
 
 /**
@@ -446,30 +449,6 @@ message WardChainAcceptance {
     reserved 2;  // was `from_head_nonce`
     optional uint64 timestamp       = 3;
     optional bytes  wm_signature    = 4;
-}
-
-/**
- * Request: keep the entry at (app_id, identifier) on the device for offline use.
- *
- * The device pulls the leaf, verifies it as a read would, shows the value and asks. Only
- * then is anything written. Pinning is EXPLICIT because persistent storage is small and
- * shared: viewing an entry once should not consume a slot that the user must later be asked
- * to give up.
- *
- * The device derives entry_key itself, exactly as WardGetEntry does -- the host cannot name
- * a path to pin.
- *
- * If the store is full the request FAILS and nothing is evicted: every occupant is either a
- * value the user chose to keep or a change they confirmed and that is not published yet.
- * @start
- * @next Success
- * @next Failure
- */
-message WardPinCachedEntry {
-    option (experimental_message) = true;
-
-    optional string app_id     = 1;  // domain that owns the entry
-    optional bytes  identifier = 2;  // key within that domain
 }
 
 /**
