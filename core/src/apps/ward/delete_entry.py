@@ -16,7 +16,7 @@ async def delete_entry(msg: WardDeleteEntry) -> WardLeafAck:
 
     A pointer is deleted as itself; its target is untouched.
 
-    NEVER TOUCHES THE OFFLINE COPY: that is `WardEraseCachedEntry`, a separate consent.
+    NEVER TOUCHES THE OFFLINE COPY: that is `WardQueueDeleteEntry`, a separate consent.
     """
     from trezor.messages import WardLeafAck
     from trezor.ui.layouts import confirm_properties

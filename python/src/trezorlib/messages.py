@@ -826,10 +826,8 @@ class MessageType(IntEnum):
     WardExportKeys = 2355
     WardExportKeysAck = 2356
     WardPinCachedEntry = 2319
-    WardEraseCachedEntry = 2320
     WardFlushQueue = 2321
     WardQueueSetEntry = 2323
-    WardQueueSetAck = 2324
     WardQueueDeleteEntry = 2325
     WardQueueDeleteAck = 2326
     WardQueueGetEntry = 2327
@@ -9266,10 +9264,6 @@ class WardQueueSetEntry(protobuf.MessageType):
         self.compact = compact
 
 
-class WardQueueSetAck(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = 2324
-
-
 class WardQueueDeleteEntry(protobuf.MessageType):
     MESSAGE_WIRE_TYPE = 2325
     FIELDS = {
@@ -9401,23 +9395,6 @@ class WardChainAcceptance(protobuf.MessageType):
 
 class WardPinCachedEntry(protobuf.MessageType):
     MESSAGE_WIRE_TYPE = 2319
-    FIELDS = {
-        1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
-        2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
-    }
-
-    def __init__(
-        self,
-        *,
-        app_id: str | None = None,
-        identifier: bytes | None = None,
-    ) -> None:
-        self.app_id = app_id
-        self.identifier = identifier
-
-
-class WardEraseCachedEntry(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = 2320
     FIELDS = {
         1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
         2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),

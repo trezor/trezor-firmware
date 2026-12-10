@@ -7303,12 +7303,6 @@ if TYPE_CHECKING:
         def is_type_of(cls, msg: Any) -> TypeGuard["WardQueueSetEntry"]:
             return isinstance(msg, cls)
 
-    class WardQueueSetAck(protobuf.MessageType):
-
-        @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["WardQueueSetAck"]:
-            return isinstance(msg, cls)
-
     class WardQueueDeleteEntry(protobuf.MessageType):
         app_id: "str | None"
         identifier: "AnyBytes | None"
@@ -7437,22 +7431,6 @@ if TYPE_CHECKING:
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["WardPinCachedEntry"]:
-            return isinstance(msg, cls)
-
-    class WardEraseCachedEntry(protobuf.MessageType):
-        app_id: "str | None"
-        identifier: "AnyBytes | None"
-
-        def __init__(
-            self,
-            *,
-            app_id: "str | None" = None,
-            identifier: "AnyBytes | None" = None,
-        ) -> None:
-            pass
-
-        @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["WardEraseCachedEntry"]:
             return isinstance(msg, cls)
 
     class WardFlushQueue(protobuf.MessageType):

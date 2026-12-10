@@ -429,12 +429,12 @@ enum MessageType {
     MessageType_WardExportKeys = 2355 [(wire_in) = true];
     MessageType_WardExportKeysAck = 2356 [(wire_out) = true];
     MessageType_WardPinCachedEntry = 2319 [(wire_in) = true];
-    MessageType_WardEraseCachedEntry = 2320 [(wire_in) = true];
+    reserved 2320;  // was WardEraseCachedEntry: WardQueueDeleteEntry removes any local record
     MessageType_WardFlushQueue = 2321 [(wire_in) = true];
 
     // The offline queue: its own requests, so a request never means two things
     MessageType_WardQueueSetEntry = 2323 [(wire_in) = true];
-    MessageType_WardQueueSetAck = 2324 [(wire_out) = true];
+    reserved 2324;  // was WardQueueSetAck: a queued change is answered with Success
     MessageType_WardQueueDeleteEntry = 2325 [(wire_in) = true];
     MessageType_WardQueueDeleteAck = 2326 [(wire_out) = true];
     MessageType_WardQueueGetEntry = 2327 [(wire_in) = true];

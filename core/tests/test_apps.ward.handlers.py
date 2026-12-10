@@ -22,7 +22,6 @@ WARD_REQUESTS = (
     "WardRollForward",
     "WardRejoin",
     "WardPinCachedEntry",
-    "WardEraseCachedEntry",
     "WardFlushQueue",
     # The offline queue's own requests. They exist as separate messages so that a request never
     # means two things depending on whether the session is synced -- which also means three more

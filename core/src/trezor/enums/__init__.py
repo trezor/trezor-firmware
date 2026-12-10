@@ -763,10 +763,8 @@ if TYPE_CHECKING:
         WardExportKeys = 2355
         WardExportKeysAck = 2356
         WardPinCachedEntry = 2319
-        WardEraseCachedEntry = 2320
         WardFlushQueue = 2321
         WardQueueSetEntry = 2323
-        WardQueueSetAck = 2324
         WardQueueDeleteEntry = 2325
         WardQueueDeleteAck = 2326
         WardQueueGetEntry = 2327

@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from trezor.messages import (
-        WardEraseCachedEntry,
         WardQueueDeleteEntry,
         WardQueueGetEntry,
     )
@@ -549,7 +548,7 @@ def existing_value(status: int, entry: "StoredEntry | None") -> "tuple[str, bool
 
 
 async def lookup(
-    msg: "WardQueueGetEntry | WardQueueDeleteEntry | WardEraseCachedEntry",
+    msg: "WardQueueGetEntry | WardQueueDeleteEntry",
 ) -> tuple:
     """`(app_id, identifier, key_type, status, entry)` for a request naming an entry. The key_type
     is the device's own, so a host cannot aim at another key space."""
