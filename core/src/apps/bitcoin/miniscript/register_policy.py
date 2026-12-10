@@ -37,6 +37,15 @@ async def register_policy(
 
     # TODO: Make sure the policy is valid and can be compiled into a script, before user confirmation (derive external & internal address #0)
 
+    await confirm_properties(
+        title=TR.bitcoin__title_register_policy,
+        props=[
+            (TR.bitcoin__policy_name, info.name, False),
+            (TR.bitcoin__policy_keys, str(len(policy.keys)), False),
+        ],
+        br_name="register_policy",
+    )
+
     # Miniscript is using descriptors with xpub/tpubs:
     await confirm_properties(
         title=f"{coin.coin_name} policy",
