@@ -186,6 +186,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_bitcoin__commitment_data;
   MP_QSTR_bitcoin__confirm_locktime;
   MP_QSTR_bitcoin__create_proof_of_ownership;
+  MP_QSTR_bitcoin__descriptor;
   MP_QSTR_bitcoin__high_mining_fee_template;
   MP_QSTR_bitcoin__locktime_no_effect;
   MP_QSTR_bitcoin__locktime_set_to;
@@ -210,6 +211,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_bitcoin__unusually_high_fee;
   MP_QSTR_bitcoin__unverified_external_inputs;
   MP_QSTR_bitcoin__valid_signature;
+  MP_QSTR_bitcoin__view_descriptor;
   MP_QSTR_bitcoin__voting_rights;
   MP_QSTR_ble__apps_connected;
   MP_QSTR_ble__disable;

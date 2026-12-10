@@ -190,6 +190,7 @@
     },
     "bitcoin__commitment_data": "Commitment data",
     "bitcoin__confirm_locktime": "Confirm Locktime",
+    "bitcoin__descriptor": "Descriptor",
     "bitcoin__create_proof_of_ownership": "Do you want to create a proof of ownership?",
     "bitcoin__high_mining_fee_template": "The mining fee of\n{0}\nis unexpectedly high.",
     "bitcoin__locktime_no_effect": "Locktime is set but will have no effect.",
@@ -220,6 +221,7 @@
     "bitcoin__unusually_high_fee": "Unusually high fee.",
     "bitcoin__unverified_external_inputs": "The transaction contains unverified external inputs.",
     "bitcoin__valid_signature": "The signature is valid.",
+    "bitcoin__view_descriptor": "View descriptor",
     "bitcoin__voting_rights": "Voting rights to",
     "ble__apps_connected": {
       "Bolt": "",

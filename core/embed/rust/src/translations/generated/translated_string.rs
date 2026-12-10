@@ -1513,6 +1513,8 @@ pub enum TranslatedString {
     bitcoin__policy_keys = 1326,  // "Keys"
     bitcoin__policy_name = 1327,  // "Policy name"
     bitcoin__title_register_policy = 1328,  // "Register policy"
+    bitcoin__descriptor = 1329,  // "Descriptor"
+    bitcoin__view_descriptor = 1330,  // "View descriptor"
 }
 
 impl TranslatedString {
@@ -2849,6 +2851,8 @@ impl TranslatedString {
                 "Keys",
                 "Policy name",
                 "Register policy",
+                "Descriptor",
+                "View descriptor",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -4183,6 +4187,8 @@ impl TranslatedString {
                 17886,
                 17897,
                 17912,
+                17922,
+                17937,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -5516,6 +5522,8 @@ impl TranslatedString {
                 "Keys",
                 "Policy name",
                 "Register policy",
+                "Descriptor",
+                "View descriptor",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -6850,6 +6858,8 @@ impl TranslatedString {
                 17886,
                 17897,
                 17912,
+                17922,
+                17937,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -8183,6 +8193,8 @@ impl TranslatedString {
                 "Keys",
                 "Policy name",
                 "Register policy",
+                "Descriptor",
+                "View descriptor",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -9517,6 +9529,8 @@ impl TranslatedString {
                 17886,
                 17897,
                 17912,
+                17922,
+                17937,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -10850,6 +10864,8 @@ impl TranslatedString {
                 "Keys",
                 "Policy name",
                 "Register policy",
+                "Descriptor",
+                "View descriptor",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -12184,6 +12200,8 @@ impl TranslatedString {
                 17886,
                 17897,
                 17912,
+                17922,
+                17937,
             ];
 
         } else if #[cfg(feature = "layout_caesar")] {
@@ -13518,6 +13536,8 @@ impl TranslatedString {
                 "Keys",
                 "Policy name",
                 "Register policy",
+                "Descriptor",
+                "View descriptor",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -14852,6 +14872,8 @@ impl TranslatedString {
                 17145,
                 17156,
                 17171,
+                17181,
+                17196,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -16185,6 +16207,8 @@ impl TranslatedString {
                 "Keys",
                 "Policy name",
                 "Register policy",
+                "Descriptor",
+                "View descriptor",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -17519,6 +17543,8 @@ impl TranslatedString {
                 17145,
                 17156,
                 17171,
+                17181,
+                17196,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -18852,6 +18878,8 @@ impl TranslatedString {
                 "Keys",
                 "Policy name",
                 "Register policy",
+                "Descriptor",
+                "View descriptor",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -20186,6 +20214,8 @@ impl TranslatedString {
                 17145,
                 17156,
                 17171,
+                17181,
+                17196,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -21519,6 +21549,8 @@ impl TranslatedString {
                 "Keys",
                 "Policy name",
                 "Register policy",
+                "Descriptor",
+                "View descriptor",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -22853,6 +22885,8 @@ impl TranslatedString {
                 17145,
                 17156,
                 17171,
+                17181,
+                17196,
             ];
 
         } else if #[cfg(feature = "layout_delizia")] {
@@ -24187,6 +24221,8 @@ impl TranslatedString {
                 "Keys",
                 "Policy name",
                 "Register policy",
+                "Descriptor",
+                "View descriptor",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -25521,6 +25557,8 @@ impl TranslatedString {
                 19378,
                 19389,
                 19404,
+                19414,
+                19429,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -26854,6 +26892,8 @@ impl TranslatedString {
                 "Keys",
                 "Policy name",
                 "Register policy",
+                "Descriptor",
+                "View descriptor",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -28188,6 +28228,8 @@ impl TranslatedString {
                 19378,
                 19389,
                 19404,
+                19414,
+                19429,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -29521,6 +29563,8 @@ impl TranslatedString {
                 "Keys",
                 "Policy name",
                 "Register policy",
+                "Descriptor",
+                "View descriptor",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -30855,6 +30899,8 @@ impl TranslatedString {
                 19378,
                 19389,
                 19404,
+                19414,
+                19429,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -32188,6 +32234,8 @@ impl TranslatedString {
                 "Keys",
                 "Policy name",
                 "Register policy",
+                "Descriptor",
+                "View descriptor",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -33522,6 +33570,8 @@ impl TranslatedString {
                 19378,
                 19389,
                 19404,
+                19414,
+                19429,
             ];
 
         } else if #[cfg(feature = "layout_eckhart")] {
@@ -34856,6 +34906,8 @@ impl TranslatedString {
                 "Keys",
                 "Policy name",
                 "Register policy",
+                "Descriptor",
+                "View descriptor",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -36190,6 +36242,8 @@ impl TranslatedString {
                 20477,
                 20488,
                 20503,
+                20513,
+                20528,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -37523,6 +37577,8 @@ impl TranslatedString {
                 "Keys",
                 "Policy name",
                 "Register policy",
+                "Descriptor",
+                "View descriptor",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -38857,6 +38913,8 @@ impl TranslatedString {
                 20477,
                 20488,
                 20503,
+                20513,
+                20528,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -40190,6 +40248,8 @@ impl TranslatedString {
                 "Keys",
                 "Policy name",
                 "Register policy",
+                "Descriptor",
+                "View descriptor",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -41524,6 +41584,8 @@ impl TranslatedString {
                 20477,
                 20488,
                 20503,
+                20513,
+                20528,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -42857,6 +42919,8 @@ impl TranslatedString {
                 "Keys",
                 "Policy name",
                 "Register policy",
+                "Descriptor",
+                "View descriptor",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -44191,6 +44255,8 @@ impl TranslatedString {
                 20477,
                 20488,
                 20503,
+                20513,
+                20528,
             ];
 
         }
@@ -44257,6 +44323,7 @@ impl TranslatedString {
         (Qstr::MP_QSTR_bitcoin__commitment_data, Self::bitcoin__commitment_data),
         (Qstr::MP_QSTR_bitcoin__confirm_locktime, Self::bitcoin__confirm_locktime),
         (Qstr::MP_QSTR_bitcoin__create_proof_of_ownership, Self::bitcoin__create_proof_of_ownership),
+        (Qstr::MP_QSTR_bitcoin__descriptor, Self::bitcoin__descriptor),
         (Qstr::MP_QSTR_bitcoin__high_mining_fee_template, Self::bitcoin__high_mining_fee_template),
         (Qstr::MP_QSTR_bitcoin__locktime_no_effect, Self::bitcoin__locktime_no_effect),
         (Qstr::MP_QSTR_bitcoin__locktime_set_to, Self::bitcoin__locktime_set_to),
@@ -44281,6 +44348,7 @@ impl TranslatedString {
         (Qstr::MP_QSTR_bitcoin__unusually_high_fee, Self::bitcoin__unusually_high_fee),
         (Qstr::MP_QSTR_bitcoin__unverified_external_inputs, Self::bitcoin__unverified_external_inputs),
         (Qstr::MP_QSTR_bitcoin__valid_signature, Self::bitcoin__valid_signature),
+        (Qstr::MP_QSTR_bitcoin__view_descriptor, Self::bitcoin__view_descriptor),
         (Qstr::MP_QSTR_bitcoin__voting_rights, Self::bitcoin__voting_rights),
         (Qstr::MP_QSTR_ble__apps_connected, Self::ble__apps_connected),
         (Qstr::MP_QSTR_ble__disable, Self::ble__disable),
