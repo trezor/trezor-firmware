@@ -28,6 +28,7 @@ target_sources(app PRIVATE
         src/signals/signals.c
         src/test_mode/test_mode.c
         src/test_mode/test_shell.c
+        src/test_mode/rf_steps.c
         ../radio_test/src/radio_test.c
         ../radio_test/src/radio_cmd.c
         src/trezor-crypto/hmac.c
