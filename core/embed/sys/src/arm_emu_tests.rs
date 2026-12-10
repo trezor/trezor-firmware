@@ -11,6 +11,7 @@ unsafe extern "C" {
     fn armguest_test_code_executable() -> bool;
     fn armguest_test_data_execute_never() -> bool;
     fn armguest_test_expose_execute_never() -> bool;
+    fn armguest_test_is_code() -> bool;
     fn armguest_test_elf_valid() -> bool;
     fn armguest_test_elf_segment_out_of_file() -> bool;
     fn armguest_test_elf_address_wraps() -> bool;
@@ -64,6 +65,11 @@ fn data_execute_never() {
 #[test]
 fn expose_execute_never() {
     assert!(unsafe { armguest_test_expose_execute_never() });
+}
+
+#[test]
+fn is_code() {
+    assert!(unsafe { armguest_test_is_code() });
 }
 
 #[test]

@@ -63,6 +63,7 @@ typedef struct {
   uint8_t* host;   // backing memory
   bool owned;      // allocated by the guest (freed with it)
   bool writable;
+  bool executable;
 } region_t;
 
 struct armguest {
@@ -131,7 +132,8 @@ static region_t* add_region(armguest_t* g, uint32_t guest, uint32_t size,
                   .size = size,
                   .host = host,
                   .owned = owned,
-                  .writable = (perms & UC_PROT_WRITE) != 0};
+                  .writable = (perms & UC_PROT_WRITE) != 0,
+                  .executable = (perms & UC_PROT_EXEC) != 0};
   return r;
 }
 
@@ -163,6 +165,17 @@ void* armguest_g2h(armguest_t* g, uint32_t guest, size_t size, bool write) {
     }
   }
   return NULL;
+}
+
+bool armguest_is_code(armguest_t* g, uint32_t guest) {
+  for (size_t i = 0; i < g->region_count; i++) {
+    region_t* r = &g->regions[i];
+    if (r->executable && guest >= r->guest && r->size >= 4 &&
+        guest - r->guest <= r->size - 4) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Guest address of host memory in a region (a writable one if `writable`)

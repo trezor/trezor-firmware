@@ -47,6 +47,10 @@ applet_t* armguest_applet(armguest_t* g);
 // Returns the host memory backing it, or NULL on failure.
 void* armguest_map(armguest_t* g, uint32_t guest, uint32_t size, bool writable);
 
+// Whether the 4 bytes at `guest` lie in the guest's code, as
+// `probe_execute_access()` checks a function pointer on hardware.
+bool armguest_is_code(armguest_t* g, uint32_t guest);
+
 // Translates the guest range [guest, guest + size) to host memory.
 // Returns NULL if the range does not lie within one mapped region, or is not
 // writable and `write` is set.

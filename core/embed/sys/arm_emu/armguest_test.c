@@ -275,6 +275,22 @@ bool armguest_test_expose_execute_never(void) {
   return ok;
 }
 
+bool armguest_test_is_code(void) {
+  armguest_t* g = guest_create(g_jump, ARRAY_LENGTH(g_jump));
+  uint32_t exposed =
+      g != NULL ? armguest_expose(g, g_host_page, sizeof(uint32_t), false) : 0;
+  bool ok = exposed != 0 && armguest_is_code(g, GUEST_CODE) &&
+            // A Thumb function pointer
+            armguest_is_code(g, GUEST_CODE | 1) &&
+            armguest_is_code(g, GUEST_CODE + PAGE_SIZE - 4) &&
+            // Its 4 bytes reach past the code
+            !armguest_is_code(g, GUEST_CODE + PAGE_SIZE - 2) &&
+            !armguest_is_code(g, GUEST_DATA) && !armguest_is_code(g, exposed) &&
+            !armguest_is_code(g, 0);
+  armguest_destroy(g);
+  return ok;
+}
+
 // --------------------------------------------------------------------------
 // Coreapp ELF
 // --------------------------------------------------------------------------
