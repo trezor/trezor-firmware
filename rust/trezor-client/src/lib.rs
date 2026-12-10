@@ -149,17 +149,23 @@ mod tests {
     where
         F: FnOnce() -> T,
     {
+        /// Stops the thread when dropped, also when `f` panics, so that the test fails rather
+        /// than waits for the thread forever.
+        struct Stop<'a>(&'a AtomicBool);
+        impl Drop for Stop<'_> {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Relaxed);
+            }
+        }
+
         let mut debuglink = connect_debuglink();
-
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_clone = stop.clone();
-
+        let stop = AtomicBool::new(false);
         let mut req = DebugLinkDecision::new();
         req.set_button(DebugButton::YES);
 
         thread::scope(|scope| {
-            scope.spawn(move || {
-                while !stop_clone.load(Ordering::Relaxed) {
+            scope.spawn(|| {
+                while !stop.load(Ordering::Relaxed) {
                     // DebugLinkDecision has no response; send fire-and-forget then poll
                     // state (which returns when the firmware has processed the decision).
                     let _ = debuglink.send_message(req.clone());
@@ -167,9 +173,8 @@ mod tests {
                         .call(DebugLinkGetState::new(), Box::new(|_, m: DebugLinkState| Ok(m)));
                 }
             });
-            let res = f();
-            stop.store(true, Ordering::Relaxed);
-            res
+            let _stop = Stop(&stop);
+            f()
         })
     }
 
@@ -507,6 +512,275 @@ mod tests {
             .get_address(&path, InputScriptType::SPENDADDRESS, bitcoin::Network::Testnet, false)
             .expect("Failed to get address");
         assert_eq!(address.ok().unwrap().to_string(), "mvbu1Gdy8SUjTenqerxUaZyYjmveZvt33q");
+    }
+
+    /// The key of the emulator at `path`.
+    fn device_key(
+        emulator: &mut Trezor,
+        path: &str,
+    ) -> (DerivationPath, bitcoin::CompressedPublicKey) {
+        let path = DerivationPath::from_str(path).unwrap();
+        let xpub = emulator.get_public_key(&path, bitcoin::Network::Testnet, false).unwrap();
+        (path, bitcoin::CompressedPublicKey(xpub.ok().unwrap().public_key))
+    }
+
+    /// Sign `psbt` for the testnet, approving everything on the emulator.
+    fn sign_psbt(emulator: &mut Trezor, psbt: &bitcoin::Psbt) -> bitcoin::Transaction {
+        let network = bitcoin::Network::Testnet;
+        let mut serialized = Vec::new();
+        with_auto_approve(|| {
+            let mut progress =
+                handle_interaction(emulator.sign_tx(psbt, network).unwrap()).unwrap();
+            loop {
+                serialized.extend(progress.get_serialized_tx_part().unwrap_or_default());
+                if progress.finished() {
+                    break;
+                }
+                let response = progress.ack_psbt(psbt, network).unwrap();
+                progress = handle_interaction(response).unwrap();
+            }
+        });
+        bitcoin::consensus::deserialize(&serialized).unwrap()
+    }
+
+    #[test]
+    #[serial]
+    fn test_sign_tx() {
+        use bitcoin::{
+            ecdsa,
+            hashes::Hash,
+            psbt::Psbt,
+            script::PushBytes,
+            secp256k1::{schnorr, Message, Secp256k1, XOnlyPublicKey},
+            sighash::{Prevouts, SighashCache, TapSighashType},
+            Amount, CompressedPublicKey, Network, OutPoint, ScriptBuf, Transaction, TxIn, TxOut,
+        };
+
+        let mut emulator = init_emulator();
+        let secp = Secp256k1::new();
+        let mut key = |path: &str| device_key(&mut emulator, path);
+        let (wpkh_path, wpkh_key) = key("m/84h/1h/0h/0/0");
+        let (sh_path, sh_key) = key("m/49h/1h/0h/0/0");
+        let (tr_path, tr_key) = key("m/86h/1h/0h/0/0");
+        let (pkh_change_path, pkh_change_key) = key("m/44h/1h/0h/1/0");
+        let (wpkh_change_path, wpkh_change_key) = key("m/84h/1h/0h/1/0");
+        let (sh_change_path, sh_change_key) = key("m/49h/1h/0h/1/0");
+        let (tr_change_path, tr_change_key) = key("m/86h/1h/0h/1/0");
+        let wpkh_script = ScriptBuf::new_p2wpkh(&wpkh_key.wpubkey_hash());
+        let redeem_script = ScriptBuf::new_p2wpkh(&sh_key.wpubkey_hash());
+        let sh_script = ScriptBuf::new_p2sh(&redeem_script.script_hash());
+        let tr_internal_key = XOnlyPublicKey::from(tr_key.0);
+        let tr_script = ScriptBuf::new_p2tr(&secp, tr_internal_key, None);
+        let sh_change_redeem_script = ScriptBuf::new_p2wpkh(&sh_change_key.wpubkey_hash());
+        let tr_change_key = XOnlyPublicKey::from(tr_change_key.0);
+
+        // A made-up previous transaction paying to the three input scripts.
+        let output = |sat, script_pubkey| TxOut { value: Amount::from_sat(sat), script_pubkey };
+        let prev_tx = Transaction {
+            version: bitcoin::transaction::Version::TWO,
+            lock_time: bitcoin::absolute::LockTime::ZERO,
+            input: vec![TxIn { previous_output: OutPoint::null(), ..Default::default() }],
+            output: vec![
+                output(100_000, wpkh_script.clone()),
+                output(100_000, sh_script),
+                output(100_000, tr_script.clone()),
+            ],
+        };
+        let payment = get_test_address(&mut emulator).script_pubkey();
+        let op_return = ScriptBuf::new_op_return(<&PushBytes>::try_from(&b"hello"[..]).unwrap());
+        let tx = Transaction {
+            version: bitcoin::transaction::Version::TWO,
+            lock_time: bitcoin::absolute::LockTime::ZERO,
+            input: (0..3)
+                .map(|vout| TxIn {
+                    previous_output: OutPoint::new(prev_tx.compute_txid(), vout),
+                    ..Default::default()
+                })
+                .collect(),
+            output: vec![
+                output(160_000, payment),
+                output(0, op_return),
+                output(20_000, ScriptBuf::new_p2pkh(&pkh_change_key.pubkey_hash())),
+                output(50_000, ScriptBuf::new_p2wpkh(&wpkh_change_key.wpubkey_hash())),
+                output(20_000, ScriptBuf::new_p2sh(&sh_change_redeem_script.script_hash())),
+                output(40_000, ScriptBuf::new_p2tr(&secp, tr_change_key, None)),
+            ],
+        };
+        let mut psbt = Psbt::from_unsigned_tx(tx).unwrap();
+        for (input, utxo) in psbt.inputs.iter_mut().zip(&prev_tx.output) {
+            input.non_witness_utxo = Some(prev_tx.clone());
+            input.witness_utxo = Some(utxo.clone());
+        }
+        let fingerprint = flows::sign_tx::root_fingerprint(&mut emulator).unwrap().unwrap();
+        let origin = |path: &DerivationPath| (fingerprint, path.clone());
+        psbt.inputs[0].bip32_derivation.insert(wpkh_key.0, origin(&wpkh_path));
+        psbt.inputs[1].bip32_derivation.insert(sh_key.0, origin(&sh_path));
+        psbt.inputs[1].redeem_script = Some(redeem_script.clone());
+        psbt.inputs[2].tap_key_origins.insert(tr_internal_key, (vec![], origin(&tr_path)));
+        psbt.outputs[2].bip32_derivation.insert(pkh_change_key.0, origin(&pkh_change_path));
+        psbt.outputs[3].bip32_derivation.insert(wpkh_change_key.0, origin(&wpkh_change_path));
+        psbt.outputs[4].bip32_derivation.insert(sh_change_key.0, origin(&sh_change_path));
+        psbt.outputs[4].redeem_script = Some(sh_change_redeem_script);
+        psbt.outputs[5].tap_key_origins.insert(tr_change_key, (vec![], origin(&tr_change_path)));
+
+        // The inputs are in different accounts, so the device would not hide any change. The
+        // outputs paying to the device are sent as addresses.
+        let account = flows::sign_tx::change_account(&mut emulator, &psbt, Network::Testnet);
+        assert!(account.unwrap().is_none());
+
+        let signed = sign_psbt(&mut emulator, &psbt);
+        // The device created the outputs from the data it received.
+        assert_eq!(signed.output, psbt.unsigned_tx.output);
+
+        let mut sighashes = SighashCache::new(&signed);
+        let verify_ecdsa = |sighashes: &mut SighashCache<&Transaction>,
+                            index: usize,
+                            key: CompressedPublicKey,
+                            script: &ScriptBuf| {
+            let witness = &signed.input[index].witness;
+            let signature = ecdsa::Signature::from_slice(witness.nth(0).unwrap()).unwrap();
+            assert_eq!(witness.nth(1).unwrap(), key.to_bytes());
+            let sighash = sighashes
+                .p2wpkh_signature_hash(
+                    index,
+                    script,
+                    Amount::from_sat(100_000),
+                    signature.sighash_type,
+                )
+                .unwrap();
+            let message = Message::from_digest(sighash.to_byte_array());
+            secp.verify_ecdsa(&message, &signature.signature, &key.0).unwrap();
+        };
+        verify_ecdsa(&mut sighashes, 0, wpkh_key, &wpkh_script);
+        verify_ecdsa(&mut sighashes, 1, sh_key, &redeem_script);
+        assert_eq!(&signed.input[1].script_sig.as_bytes()[1..], redeem_script.as_bytes());
+
+        let sighash = sighashes
+            .taproot_key_spend_signature_hash(
+                2,
+                &Prevouts::All(&prev_tx.output),
+                TapSighashType::Default,
+            )
+            .unwrap();
+        let signature =
+            schnorr::Signature::from_slice(signed.input[2].witness.nth(0).unwrap()).unwrap();
+        let output_key = XOnlyPublicKey::from_slice(&tr_script.as_bytes()[2..]).unwrap();
+        let message = Message::from_digest(sighash.to_byte_array());
+        secp.verify_schnorr(&signature, &message, &output_key).unwrap();
+    }
+
+    /// Outputs in the account of the inputs whose keys the PSBT attributes to the device are
+    /// change if they pay to the device.
+    #[test]
+    #[serial]
+    fn test_sign_tx_change() {
+        use bitcoin::{
+            bip32::Fingerprint,
+            psbt::Psbt,
+            secp256k1::{PublicKey, Secp256k1, SecretKey},
+            Amount, CompressedPublicKey, Network, OutPoint, ScriptBuf, Transaction, TxIn, TxOut,
+            XOnlyPublicKey,
+        };
+        use std::collections::BTreeMap;
+
+        let mut emulator = init_emulator();
+        let secp = Secp256k1::new();
+        let fingerprint = flows::sign_tx::root_fingerprint(&mut emulator).unwrap().unwrap();
+        let payment = get_test_address(&mut emulator).script_pubkey();
+        let other_key = CompressedPublicKey(PublicKey::from_secret_key(
+            &secp,
+            &SecretKey::from_slice(&[1; 32]).unwrap(),
+        ));
+        let other_wallet = Fingerprint::from([1, 2, 3, 4]);
+
+        for purpose in [44, 49, 84, 86] {
+            // The output script for `key` and its redeem script.
+            let script = |key: CompressedPublicKey| match purpose {
+                44 => (ScriptBuf::new_p2pkh(&key.pubkey_hash()), None),
+                49 => {
+                    let redeem_script = ScriptBuf::new_p2wpkh(&key.wpubkey_hash());
+                    (ScriptBuf::new_p2sh(&redeem_script.script_hash()), Some(redeem_script))
+                }
+                84 => (ScriptBuf::new_p2wpkh(&key.wpubkey_hash()), None),
+                _ => (ScriptBuf::new_p2tr(&secp, XOnlyPublicKey::from(key.0), None), None),
+            };
+            // The origin of `key` in a PSBT input or output.
+            let origins =
+                |key: CompressedPublicKey, fingerprint: Fingerprint, path: &DerivationPath| {
+                    let origin = (fingerprint, path.clone());
+                    let (mut bip32_derivation, mut tap_key_origins) =
+                        (BTreeMap::new(), BTreeMap::new());
+                    if purpose == 86 {
+                        tap_key_origins.insert(XOnlyPublicKey::from(key.0), (vec![], origin));
+                    } else {
+                        bip32_derivation.insert(key.0, origin);
+                    }
+                    (bip32_derivation, tap_key_origins)
+                };
+            let (input_path, input_key) =
+                device_key(&mut emulator, &format!("m/{purpose}h/1h/0h/0/0"));
+            let (change_path, change_key) =
+                device_key(&mut emulator, &format!("m/{purpose}h/1h/0h/1/0"));
+            let (other_account_path, other_account_key) =
+                device_key(&mut emulator, &format!("m/{purpose}h/1h/1h/1/0"));
+            let other_path = DerivationPath::from_str(&format!("m/{purpose}h/1h/0h/1/1")).unwrap();
+
+            let output = |sat, script_pubkey| TxOut { value: Amount::from_sat(sat), script_pubkey };
+            let (input_script, input_redeem_script) = script(input_key);
+            let prev_tx = Transaction {
+                version: bitcoin::transaction::Version::TWO,
+                lock_time: bitcoin::absolute::LockTime::ZERO,
+                input: vec![TxIn { previous_output: OutPoint::null(), ..Default::default() }],
+                output: vec![output(100_000, input_script)],
+            };
+            // Change, a key of another wallet at a path of a change output of the device, and
+            // the device in another account.
+            let outputs = [
+                (30_000, change_key, fingerprint, &change_path),
+                (10_000, other_key, other_wallet, &other_path),
+                (5_000, other_account_key, fingerprint, &other_account_path),
+            ];
+            let tx = Transaction {
+                version: bitcoin::transaction::Version::TWO,
+                lock_time: bitcoin::absolute::LockTime::ZERO,
+                input: vec![TxIn {
+                    previous_output: OutPoint::new(prev_tx.compute_txid(), 0),
+                    ..Default::default()
+                }],
+                output: [output(50_000, payment.clone())]
+                    .into_iter()
+                    .chain(outputs.iter().map(|(sat, key, ..)| output(*sat, script(*key).0)))
+                    .collect(),
+            };
+            let mut psbt = Psbt::from_unsigned_tx(tx).unwrap();
+            psbt.inputs[0].non_witness_utxo = Some(prev_tx);
+            psbt.inputs[0].redeem_script = input_redeem_script;
+            (psbt.inputs[0].bip32_derivation, psbt.inputs[0].tap_key_origins) =
+                origins(input_key, fingerprint, &input_path);
+            for (psbt_output, (_, key, fingerprint, path)) in
+                psbt.outputs[1..].iter_mut().zip(outputs)
+            {
+                psbt_output.redeem_script = script(key).1;
+                (psbt_output.bip32_derivation, psbt_output.tap_key_origins) =
+                    origins(key, fingerprint, path);
+            }
+
+            let account = flows::sign_tx::change_account(&mut emulator, &psbt, Network::Testnet);
+            let account = account.unwrap().unwrap();
+            let change: Vec<_> = (0..psbt.outputs.len())
+                .filter(|index| account.change_output(&psbt, *index).unwrap().is_some())
+                .collect();
+            assert_eq!(change, [1], "{purpose}");
+            let signed = sign_psbt(&mut emulator, &psbt);
+            // The device created the change output from its path, the same as in the PSBT.
+            assert_eq!(signed.output, psbt.unsigned_tx.output, "{purpose}");
+
+            // The PSBT attributes the key of the other wallet to the device.
+            (psbt.outputs[2].bip32_derivation, psbt.outputs[2].tap_key_origins) =
+                origins(other_key, fingerprint, &other_path);
+            let account = flows::sign_tx::change_account(&mut emulator, &psbt, Network::Testnet);
+            assert!(matches!(account, Err(Error::InvalidPsbt(_))), "{purpose}");
+        }
     }
 
     #[test]
