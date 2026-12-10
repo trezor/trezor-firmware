@@ -1,6 +1,5 @@
 use crate::{
     transport::{
-        derive_model,
         error::Error,
         protocol::{Link, Protocol, ProtocolV1},
         AvailableDeviceTransport, ProtoMessage, Transport,
@@ -13,6 +12,11 @@ use tracing::warn;
 
 // A collection of constants related to the WebUsb protocol.
 mod constants {
+    /// USB vendor and product ID of devices running firmware.
+    pub(crate) const DEV_TREZOR: (u16, u16) = (0x1209, 0x53C1);
+    /// USB vendor and product ID of devices in bootloader mode.
+    pub(crate) const DEV_TREZOR_BOOTLOADER: (u16, u16) = (0x1209, 0x53C0);
+
     pub(crate) const CONFIG_ID: u8 = 0;
     pub(crate) const INTERFACE_DESCRIPTOR: u8 = 0;
     pub(crate) const LIBUSB_CLASS_VENDOR_SPEC: u8 = 0xff;
@@ -34,6 +38,14 @@ const WRITE_TIMEOUT: Duration = Duration::from_millis(300);
 pub struct AvailableWebUsbTransport {
     pub bus: u8,
     pub address: u8,
+    /// The device is in bootloader mode.
+    pub bootloader: bool,
+}
+
+/// USB vendor and product ID of a device.
+fn usb_id(dev: &Device<GlobalContext>) -> Result<(u16, u16), Error> {
+    let desc = dev.device_descriptor()?;
+    Ok((desc.vendor_id(), desc.product_id()))
 }
 
 impl fmt::Display for AvailableWebUsbTransport {
@@ -87,12 +99,10 @@ impl WebUsbTransport {
         let mut devices = Vec::new();
 
         for dev in rusb::devices().unwrap().iter() {
-            let desc = dev.device_descriptor()?;
-            let dev_id = (desc.vendor_id(), desc.product_id());
-
-            let model = match derive_model(dev_id) {
-                Some(m) => m,
-                None => continue,
+            let bootloader = match usb_id(&dev)? {
+                constants::DEV_TREZOR => false,
+                constants::DEV_TREZOR_BOOTLOADER => true,
+                _ => continue,
             };
 
             // Check something with interface class code like python-trezor does.
@@ -110,10 +120,10 @@ impl WebUsbTransport {
             }
 
             devices.push(AvailableDevice {
-                model,
                 transport: AvailableDeviceTransport::WebUsb(AvailableWebUsbTransport {
                     bus: dev.bus_number(),
                     address: dev.address(),
+                    bootloader,
                 }),
             });
         }
@@ -147,9 +157,12 @@ impl WebUsbTransport {
             .find(|dev| dev.bus_number() == transport.bus && dev.address() == transport.address)
             .ok_or(Error::DeviceDisconnected)?;
         // Check if there is not another device connected on this bus.
-        let dev_desc = dev.device_descriptor()?;
-        let dev_id = (dev_desc.vendor_id(), dev_desc.product_id());
-        if derive_model(dev_id).as_ref() != Some(&device.model) {
+        let expected = if transport.bootloader {
+            constants::DEV_TREZOR_BOOTLOADER
+        } else {
+            constants::DEV_TREZOR
+        };
+        if usb_id(&dev)? != expected {
             return Err(Error::DeviceDisconnected);
         }
         let handle = dev.open()?;
