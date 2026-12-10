@@ -24,12 +24,6 @@ pub enum Error {
     /// Transport error connecting to device.
     #[error("transport connect: {0}")]
     TransportConnect(#[source] TransportError),
-    /// Transport error while beginning a session.
-    #[error("transport beginning session: {0}")]
-    TransportBeginSession(#[source] TransportError),
-    /// Transport error while ending a session.
-    #[error("transport ending session: {0}")]
-    TransportEndSession(#[source] TransportError),
     /// Transport error while sending a message.
     #[error("transport sending message: {0}")]
     TransportSendMessage(#[source] TransportError),

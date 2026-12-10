@@ -144,13 +144,6 @@ impl UdpTransport {
 }
 
 impl super::Transport for UdpTransport {
-    fn session_begin(&mut self) -> Result<(), Error> {
-        self.protocol.session_begin()
-    }
-    fn session_end(&mut self) -> Result<(), Error> {
-        self.protocol.session_end()
-    }
-
     fn write_message(&mut self, message: ProtoMessage) -> Result<(), Error> {
         self.protocol.write(message)
     }

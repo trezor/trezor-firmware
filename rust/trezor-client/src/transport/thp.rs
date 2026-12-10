@@ -322,14 +322,6 @@ impl ThpTransport {
 }
 
 impl Transport for ThpTransport {
-    fn session_begin(&mut self) -> Result<(), Error> {
-        Ok(())
-    }
-
-    fn session_end(&mut self) -> Result<(), Error> {
-        Ok(())
-    }
-
     fn write_message(&mut self, message: ProtoMessage) -> Result<(), Error> {
         let message_type = message.message_type() as u16;
         self.write_raw(self.session_id, message_type, message.payload())

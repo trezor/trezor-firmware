@@ -63,9 +63,6 @@ impl ProtoMessage {
 /// The transport interface that is implemented by the different ways to communicate with a Trezor
 /// device.
 pub trait Transport: Sync + Send {
-    fn session_begin(&mut self) -> Result<(), error::Error>;
-    fn session_end(&mut self) -> Result<(), error::Error>;
-
     fn write_message(&mut self, message: ProtoMessage) -> Result<(), error::Error>;
     fn read_message(&mut self) -> Result<ProtoMessage, error::Error>;
 
