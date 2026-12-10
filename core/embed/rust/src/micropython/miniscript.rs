@@ -1,3 +1,7 @@
+extern crate alloc;
+
+use alloc::string::ToString;
+
 use miniscript::bitcoin::hashes::{hash160, ripemd160, sha256};
 use miniscript::{hash256, SerializedPublicKey, TranslateErr, Translator};
 
@@ -117,6 +121,18 @@ extern "C" fn upy_compile(desc_obj: Obj, derive_cb: Obj) -> Obj {
     unsafe { util::try_or_raise(block) }
 }
 
+extern "C" fn upy_lift(desc_obj: Obj) -> Obj {
+    let block = || {
+        let desc_str: StrBuffer = desc_obj.try_into()?;
+        with_alloc(|| {
+            // Heap allocation is needed for miniscript parsing and policy formatting
+            let policy = Descriptor::<KeyExpr>::parse(&desc_str)?.lift()?;
+            Obj::try_from(policy.to_string().as_str())
+        })
+    };
+    unsafe { util::try_or_raise(block) }
+}
+
 #[no_mangle]
 pub static mp_module_trezorminiscript: Module = obj_module! {
     Qstr::MP_QSTR___name__ => Qstr::MP_QSTR_trezorminiscript.to_obj(),
@@ -131,4 +147,13 @@ pub static mp_module_trezorminiscript: Module = obj_module! {
     ///     `derive_cb` is called for each KeyExpr in the descriptor, derives and returns the compressed secp256k1 public key.
     ///     """
     Qstr::MP_QSTR_compile => obj_fn_2!(upy_compile).as_obj(),
+
+    /// def lift(descriptor: str) -> str:
+    ///     """
+    ///     Parse the descriptor string and return its semantic policy, e.g.
+    ///     `or(pk(@0/<0;1>/*),and(pk(@1/<0;1>/*),older(52596)))`: `wsh()` and
+    ///     the miniscript wrappers are dropped and fragments are reduced to
+    ///     `pk`, `and`, `or`, `thresh`, `older` and `after`.
+    ///     """
+    Qstr::MP_QSTR_lift => obj_fn_1!(upy_lift).as_obj(),
 };
