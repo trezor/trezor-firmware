@@ -118,21 +118,15 @@ def _call_answering_pulls(
 
     if isinstance(res, messages.Success):
         return WardResult(res, entry_key)
-    leaf_acks = (messages.WardLeafAck, messages.WardFlushQueueAck)
-    applied = (messages.WardMutationApplied, messages.WardFlushQueueApplied)
-    if not isinstance(res, leaf_acks + applied):
+    if not isinstance(res, (messages.WardLeafAck, messages.WardFlushQueueAck)):
         raise RuntimeError(
             f"unexpected response to {type(msg).__name__}: {type(res).__name__}"
         )
-
     batch = getattr(res, "leaves", None)
-    # A service build published the mutation itself (`*Applied`): the result must carry NO leaf.
-    # An empty `Leaf` would be read by `apply` as a deletion of the entry just written.
-    carries_leaf = isinstance(res, leaf_acks) and not batch
     return WardResult(
         res,
         b"" if batch else (res.entry_key or entry_key),
-        Leaf(res.sealed_identity, res.sealed_content) if carries_leaf else None,
+        None if batch else Leaf(res.sealed_identity, res.sealed_content),
         res.counter,
         getattr(res, "auth_commit", None),
         getattr(res, "wm_sig", None),
@@ -636,9 +630,9 @@ def store_provider(store: "WardTrie") -> EntryProvider:
 def apply(store: "WardTrie", result: WardResult) -> None:
     """Apply a confirmed write, delete or batched flush to the caller's store.
 
-    Raises on a service-build result, which carries no leaf. No `auth_commit` means nothing
-    changed, and the store must not still hold the entry. A batch logs ONE link; a real host
-    applies it in one transaction and publishes to the WM only after it commits.
+    No `auth_commit` means nothing changed, and the store must not still hold the entry. A batch
+    logs ONE link; a real host applies it in one transaction and publishes to the WM only after it
+    commits.
     """
     if result.leaves:
         if store.counter != result.from_counter:
@@ -713,7 +707,7 @@ def flush_queue(
     Loop while `remaining` is non-zero; `apply` and publish each result as for a write. Naming an
     entry is the only way to publish a COMPACT record. `max_batch > 1` folds up to that many into
     ONE transition -- only if the caller can store all its leaves and link in one transaction, and
-    the provider offers `with_staged`. A service build answers `WardFlushQueueApplied` with no leaf.
+    the provider offers `with_staged`.
     """
     return _call_answering_pulls(
         session,
@@ -786,14 +780,3 @@ def open_released(k_data: bytes, entry_key: bytes, sealed_content: bytes) -> Rel
     )
 
 
-def reset_service(
-    session: "Session", force: bool = False
-) -> messages.WardResetServiceAck:
-    """Unbind the WARD service daemon, on confirmation (service builds, ordinary session).
-
-    Refused while queued changes are unresolved unless `force`; `unresolved` reports them.
-    """
-    return session.call(
-        messages.WardResetService(force=force or None),
-        expect=messages.WardResetServiceAck,
-    )

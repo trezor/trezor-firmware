@@ -24,7 +24,6 @@ async def get_entry(msg: WardGetEntry) -> Success:
         display_bytes,
         entry_props,
         is_fresh,
-        online,
         read_entry,
         require_key,
     )
@@ -34,13 +33,8 @@ async def get_entry(msg: WardGetEntry) -> Success:
 
     props = entry_props(app_id, identifier)
 
-    # A service build drives a sync here. A failed one leaves the read on the stored head; with no
-    # head to fall back on, why the sync failed is the answer.
-    try:
-        await online()
-    except Exception:
-        if await read_root() is None:
-            raise
+    # Not online, the read falls back to the read root, under the warning; with no head at all there
+    # is nothing to prove against.
     if not is_fresh() and await read_root() is None:
         raise DataError("WARD: sync first, or read the local copy with WardQueueGetEntry")
 

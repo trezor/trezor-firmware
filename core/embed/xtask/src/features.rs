@@ -3,7 +3,6 @@ use std::{env, io, process};
 
 use anyhow::{Result, bail};
 
-use crate::args::ConsoleType;
 use crate::options::ResolvedBuildArgs;
 use crate::{config, helpers};
 
@@ -35,38 +34,12 @@ pub fn resolve_features(args: &ResolvedBuildArgs) -> Result<ResolvedBuildFeature
         }
     }
 
-    // The WARD service channel and coin support are independent options, but not every
-    // combination means anything: WARD's message handlers are registered only when the firmware
-    // is not bitcoin-only, so a bitcoin-only build with the service channel would carry a
-    // dedicated interface with nothing behind it to serve. Rejected here rather than coupled to
-    // `universal_fw`, which would make the service channel un-selectable on its own.
-    if args.btc_only && args.enable_ward_service_channel {
-        bail!("ward_service_channel needs WARD, which is not built in bitcoin-only firmware");
-    }
-
-    // WHICH TRANSPORT THE INTERFACE SPEAKS IS A SEPARATE QUESTION FROM WHETHER IT EXISTS, and the
-    // default answer is codec v1 on every build. The THP service path is kept compiling behind
-    // this option rather than deleted, so the choice can be revisited without recovering the work
-    // from history -- but it cannot be selected without an interface to serve.
-    if args.ward_service_thp && !args.enable_ward_service_channel {
-        bail!(
-            "ward_service_thp needs --enable-ward-service-channel: there is no interface to serve"
-        );
-    }
-
-    // NO WM IS A PROPERTY OF THE WALLET CHANNEL'S WARD. The deprecated service channel syncs
-    // through the WM and nothing else, so a build without one would serve an interface that can
-    // never become ready.
+    // NO WM IS A PROPERTY OF THE WALLET CHANNEL'S WARD. The deprecated service
+    // channel syncs through the WM and nothing else, so a build without one
+    // would serve an interface that can never become ready.
     if args.ward_without_wm && args.btc_only {
         bail!("ward_without_wm needs WARD, which is not built in bitcoin-only firmware");
     }
-    if args.ward_without_wm && args.enable_ward_service_channel {
-        bail!(
-            "ward_without_wm cannot be combined with --enable-ward-service-channel: the service \
-             channel syncs only through the WM"
-        );
-    }
-
     let mut features: Vec<String> = vec![args.model.feature_name()];
 
     if args.emulator {
@@ -74,17 +47,6 @@ pub fn resolve_features(args: &ResolvedBuildArgs) -> Result<ResolvedBuildFeature
     }
 
     let project_config = config::ProjectConfig::load(args.project)?;
-
-    // Checked once the project is known: whether a build pays for the WARD interface depends on
-    // whether THIS project registers it. The bootloader, prodtest and secmon do not map the
-    // option at all and must not be charged an endpoint for an interface they never bring up.
-    check_usb_endpoint_budget(
-        args,
-        project_config
-            .options
-            .enable_ward_service_channel
-            .is_some(),
-    )?;
 
     for activated in project_config.options.resolve(args) {
         features.push(activated.feature);
@@ -227,65 +189,6 @@ pub fn configure_cargo(args: &ResolvedBuildArgs, cmd: &mut process::Command) -> 
     Ok(())
 }
 
-/// Number of endpoint numbers the USB device core is brought up with, mirroring
-/// `USBD_MAX_NUM_ENDPOINTS` in `core/embed/io/usb/stm32/usbd_conf.h`. Endpoint 0 is the control
-/// endpoint, so `USB_MAX_ENDPOINTS - 1` data endpoint numbers are available.
-///
-/// Duplicated from C on purpose: the two cannot be shared, and the point of this check is to fail
-/// at build-option resolution -- with the offending options named -- rather than at link time or,
-/// worse, at runtime. Keep the two in step.
-const USB_MAX_ENDPOINTS: u32 = 6;
-
-/// Refuse a build whose USB configuration wants more endpoints than the device core has.
-///
-/// `usb_configure` (`core/embed/io/usb/usb_config.c`) hands out interface numbers in registration
-/// order and derives every endpoint number from one: `ep_in = ep_out = 0x01 + iface_num`, and vcp
-/// additionally `ep_cmd = 0x01 + iface_num + 1`. So the highest endpoint number a configuration
-/// uses is `interface count`, and the budget is exhausted at `USB_MAX_ENDPOINTS - 1`.
-///
-/// WHY THIS IS CHECKED HERE AND NOT ONLY IN C. The class-level guards do reject an out-of-range
-/// endpoint now, but they reject it at boot, on the device, by refusing to bring USB up at all --
-/// a build that flashes and then cannot talk. Naming the two options that collide, at the moment
-/// they are combined, is the answer that can actually be acted on.
-///
-/// Skipped for the emulator, which has no endpoints: interfaces there are UDP ports.
-fn check_usb_endpoint_budget(
-    args: &ResolvedBuildArgs,
-    project_maps_ward_channel: bool,
-) -> Result<()> {
-    if args.emulator {
-        return Ok(());
-    }
-
-    // The wire interface is intrinsic rather than option-driven, so it is not read from args.
-    let mut interfaces = 1; // wire
-    if args.debug_link {
-        interfaces += 1;
-    }
-    if !args.btc_only {
-        interfaces += 1; // webauthn, via universal_fw
-    }
-    if args.dbg_console == ConsoleType::Vcp {
-        interfaces += 2; // vcp takes a control and a data interface
-    }
-    if project_maps_ward_channel && args.enable_ward_service_channel {
-        interfaces += 1;
-    }
-
-    if interfaces > USB_MAX_ENDPOINTS - 1 {
-        bail!(
-            "USB configuration needs {} endpoints but the device core has {}; drop one \
-             interface-bearing option. THE WARD SERVICE CHANNEL IS OFF BY DEFAULT and this build \
-             asked for it, so dropping --enable-ward-service-channel costs no debugging \
-             facility. Otherwise drop --dbg-console vcp (two interfaces) or --debug-link.",
-            interfaces,
-            USB_MAX_ENDPOINTS - 1
-        );
-    }
-
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -328,56 +231,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_a_usb_configuration_that_overruns_the_endpoint_budget() {
-        // wire(1) + debug(1) + webauthn(1) + vcp(2) + ward(1) = 6 interfaces, so the highest
-        // endpoint number is 6 and the core only has 0..5. This is the one combination the
-        // existing options can reach, and it used to build and then fail silently on the device.
-        let args = ResolvedBuildArgs {
-            debug_link: true,
-            dbg_console: ConsoleType::Vcp,
-            enable_ward_service_channel: true,
-            ..ResolvedBuildArgs::default()
-        };
-
-        let error = resolve_features(&args).unwrap_err();
-        assert!(
-            error.to_string().contains("endpoints"),
-            "unexpected error: {error}"
-        );
-    }
-
-    #[test]
-    fn rejects_a_thp_service_transport_without_a_service_interface() {
-        // The transport option says WHAT the interface speaks, so it needs one to speak on.
-        let args = ResolvedBuildArgs {
-            ward_service_thp: true,
-            ..ResolvedBuildArgs::default()
-        };
-
-        let error = resolve_features(&args).unwrap_err();
-        assert!(
-            error.to_string().contains("ward_service_thp"),
-            "unexpected error: {error}"
-        );
-    }
-
-    #[test]
-    fn rejects_a_build_without_a_wm_that_serves_the_service_channel() {
-        // The service channel syncs only through the WM, so it could never become ready.
-        let args = ResolvedBuildArgs {
-            ward_without_wm: true,
-            enable_ward_service_channel: true,
-            ..ResolvedBuildArgs::default()
-        };
-
-        let error = resolve_features(&args).unwrap_err();
-        assert!(
-            error.to_string().contains("ward_without_wm"),
-            "unexpected error: {error}"
-        );
-    }
-
-    #[test]
     fn rejects_a_bitcoin_only_build_without_a_wm() {
         // Bitcoin-only firmware has no WARD for the option to change.
         let args = ResolvedBuildArgs {
@@ -391,113 +244,6 @@ mod tests {
             error.to_string().contains("ward_without_wm"),
             "unexpected error: {error}"
         );
-    }
-
-    #[test]
-    fn accepts_the_service_channel_speaking_thp_when_asked_for() {
-        // The default is codec v1 on the service interface; this is the opt-in that keeps the THP
-        // service path buildable, and it must remain selectable.
-        let args = ResolvedBuildArgs {
-            enable_ward_service_channel: true,
-            ward_service_thp: true,
-            ..ResolvedBuildArgs::default()
-        };
-
-        assert!(resolve_features(&args).is_ok());
-    }
-
-    #[test]
-    fn accepts_the_service_channel_without_a_vcp_console() {
-        // The same build minus the vcp console is 4 interfaces, which fits -- so the check must
-        // not turn into a blanket refusal of the service channel.
-        let args = ResolvedBuildArgs {
-            debug_link: true,
-            enable_ward_service_channel: true,
-            ..ResolvedBuildArgs::default()
-        };
-
-        assert!(check_usb_endpoint_budget(&args, true).is_ok());
-    }
-
-    #[test]
-    fn ignores_the_endpoint_budget_for_the_emulator() {
-        // Emulator interfaces are UDP ports, so there is no budget to overrun.
-        let args = ResolvedBuildArgs {
-            emulator: true,
-            debug_link: true,
-            dbg_console: ConsoleType::Vcp,
-            enable_ward_service_channel: true,
-            ..ResolvedBuildArgs::default()
-        };
-
-        assert!(check_usb_endpoint_budget(&args, true).is_ok());
-    }
-
-    #[test]
-    fn does_not_build_the_ward_service_channel_unless_it_is_asked_for() {
-        // THE DEFAULT IS OFF: a firmware nobody asked serves WARD over the ordinary connection,
-        // and the dedicated interface costs a USB endpoint nobody gets back. This is what stops
-        // the polarity being flipped by accident.
-        let features = resolve_features(&ResolvedBuildArgs::default())
-            .unwrap()
-            .features;
-        assert!(!features.contains(&"ward_service_channel".to_string()));
-
-        let args = ResolvedBuildArgs {
-            enable_ward_service_channel: true,
-            ..ResolvedBuildArgs::default()
-        };
-        let features = resolve_features(&args).unwrap().features;
-        assert!(features.contains(&"ward_service_channel".to_string()));
-    }
-
-    #[test]
-    fn the_kernel_maps_the_service_channel_too() {
-        // Two project.toml tables have to agree, and the default model has a secure monitor, so
-        // its firmware really is built through both.
-        let args = ResolvedBuildArgs {
-            project: Project::Kernel,
-            enable_ward_service_channel: true,
-            ..ResolvedBuildArgs::default()
-        };
-
-        let features = resolve_features(&args).unwrap().features;
-        assert!(features.contains(&"ward_service_channel".to_string()));
-    }
-
-    #[test]
-    fn rejects_the_service_channel_on_a_bitcoin_only_build() {
-        // WARD's handlers are registered only on a universal build, so the interface would carry
-        // nothing behind it. REFUSED rather than resolved off silently: the channel is opt-in, so
-        // reaching here means the caller asked for both in the same breath.
-        let args = ResolvedBuildArgs {
-            btc_only: true,
-            enable_ward_service_channel: true,
-            ..ResolvedBuildArgs::default()
-        };
-
-        let error = resolve_features(&args).unwrap_err();
-        assert!(
-            error.to_string().contains("bitcoin-only"),
-            "unexpected error: {error}"
-        );
-    }
-
-    #[test]
-    fn a_project_that_never_registers_the_interface_is_not_charged_for_it() {
-        // The bootloader maps neither the option nor the interface, and already sits at exactly
-        // the budget with vcp + debug-link. Asking for WARD on a project that ignores the option
-        // must not cost an endpoint, or `PYOPT=0 WARD_SERVICE_CHANNEL=1` would refuse to build a
-        // project that cannot serve WARD at all.
-        let args = ResolvedBuildArgs {
-            project: Project::Bootloader,
-            debug_link: true,
-            dbg_console: ConsoleType::Vcp,
-            enable_ward_service_channel: true,
-            ..ResolvedBuildArgs::default()
-        };
-
-        assert!(check_usb_endpoint_budget(&args, false).is_ok());
     }
 
     #[test]

@@ -1,13 +1,11 @@
 from typing import TYPE_CHECKING
 
 from micropython import const
-from trezor import utils
 
 if TYPE_CHECKING:
     from trezor.messages import (
         WardFlushQueue,
         WardFlushQueueAck,
-        WardFlushQueueApplied,
     )
 
     from .offline_store import StoredEntry
@@ -176,7 +174,7 @@ async def _publish_or_settle(
 
 async def flush_queue(
     msg: WardFlushQueue,
-) -> "WardFlushQueueAck | WardFlushQueueApplied":
+) -> WardFlushQueueAck:
     """WardFlushQueue handler: publish ONE queued change (or, opted in, a batch).
 
     A queued change is an intent formed with no host, so it is RE-DERIVED here against current,
@@ -197,21 +195,17 @@ async def flush_queue(
     if not await online():
         raise DataError("WARD: sync before publishing queued changes")
 
-    # batching: opt-in, unnamed drain only, connect builds only
+    # batching: opt-in, unnamed drain only
     max_batch = msg.max_batch or 1
     named = msg.app_id is not None and msg.identifier is not None
-    if max_batch > 1 and not named and not utils.USE_WARD_SERVICE_CHANNEL:
+    if max_batch > 1 and not named:
         from .transition import MAX_BATCH
 
         return await _flush_batch(min(max_batch, MAX_BATCH))
 
     def nothing_published(
         remaining: int,
-    ) -> "WardFlushQueueAck | WardFlushQueueApplied":
-        if utils.USE_WARD_SERVICE_CHANNEL:
-            from trezor.messages import WardFlushQueueApplied
-
-            return WardFlushQueueApplied(remaining=remaining)
+    ) -> WardFlushQueueAck:
         return WardFlushQueueAck(remaining=remaining)
 
     # One change is published; one settled by `_publish_or_settle` moves on to the next.
@@ -240,7 +234,6 @@ async def flush_queue(
             key_type = entry.key_type
         entry_key = await entry_key_for(app_id, identifier)
 
-        # The pull may sync (service builds), so the head is read only after it.
         _old_value, old_leaf, material = await pull_leaf(entry_key, app_id)
 
         if await _publish_or_settle(entry, key_type, app_id, identifier, old_leaf):
@@ -265,18 +258,6 @@ async def flush_queue(
     log.info(__name__, "flush: publishing entry=%s as change #%d", entry_key[:6].hex(), counter)
 
     remaining = await offline_store.count_unsent()
-
-    if utils.USE_WARD_SERVICE_CHANNEL:
-        from trezor.messages import WardFlushQueueApplied
-
-        from .service import publish
-
-        await publish(
-            entry_key, parts[0], parts[1], from_root, counter, new_root, step, advance
-        )
-        return WardFlushQueueApplied(
-            entry_key=entry_key, counter=counter, remaining=remaining
-        )
 
     return WardFlushQueueAck(
         entry_key=entry_key,

@@ -74,15 +74,6 @@ endif
 ifeq ($(K1N1),1)
 XTASK_BUILD_OPTS += --k1n1
 endif
-# OFF BY DEFAULT, so only the opt-in needs a knob here; `WARD_SERVICE_CHANNEL=0` is the default
-# and deliberately has no arm. `WARD_SERVICE_THP=1` implies it: the transport option says WHAT the
-# interface speaks, so it needs one to speak on, and xtask refuses it without the channel.
-ifneq ($(filter 1,$(WARD_SERVICE_CHANNEL) $(WARD_SERVICE_THP)),)
-XTASK_BUILD_OPTS += --enable-ward-service-channel
-endif
-ifeq ($(WARD_SERVICE_THP),1)
-XTASK_BUILD_OPTS += --ward-service-thp
-endif
 ifeq ($(PRODUCTION),1)
 XTASK_BUILD_OPTS += --production
 endif

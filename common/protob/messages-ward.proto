@@ -543,8 +543,7 @@ message WardFlushQueue {
  *
  * SO THE SCREEN IS THE ONLY GATE, and it holds. The request authenticates its sender as "some paired
  * host", which is exactly the granularity the pin exists to improve on -- so it is treated as saying
- * nothing, and the decision is the user's. This is the same argument WardResetService makes about the
- * daemon's pin, and the two are deliberately the same shape.
+ * nothing, and the decision is the user's.
  *
  * NOTHING IS DISCARDED. No entry, no queued change, no claim, no root: the pin names who may operate
  * WARD, and forgetting that is not a reason to throw away what the user stored. The next app to ask

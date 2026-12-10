@@ -65,7 +65,6 @@ btc-only                      = { false = ["universal_fw"] }
 dbg-console                   = { vcp = ["dbg_console"], swo = ["dbg_console"], system-view = ["dbg_console"] }
 debug-link                    = { true = ["debuglink", "ui_debug"] }
 disable-animation             = { true = ["disable_animation"] }
-enable-ward-service-channel   = { true = ["ward_service_channel"] }
 force-bootloader-upgrade      = { true = ["force_bootloader_upgrade"] }
 frozen                        = { true = ["frozen"] }
 log-external                  = { true = ["sys/log_external"] }
@@ -81,5 +80,4 @@ source-lines                  = { true = ["micropy_enable_source_lines"] }
 storage-insecure-testing-mode = { true = ["storage_insecure_testing_mode"] }
 unsafe-fw                     = { true = ["unsafe_fw"] }
 ward                          = { true = ["ward"] }
-ward-service-thp              = { true = ["ward_service_thp"] }
 ward-without-wm               = { true = ["ward_without_wm"] }

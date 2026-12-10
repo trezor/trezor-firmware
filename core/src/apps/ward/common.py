@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 from trezor import utils
 
 if TYPE_CHECKING:
-    from trezor.messages import WardLeafAck, WardMutationApplied, WardWriteRetry
+    from trezor.messages import WardLeafAck, WardWriteRetry
     from trezor.ui.layouts import StrPropertyType
 
 # Sealing and the trie stop a host forging a value or moving a leaf between paths, but against a
@@ -128,9 +128,6 @@ def has_wm() -> bool:
 async def online() -> bool:
     """Whether a WM attestation has been bound to a held tree in THIS session.
 
-    A service build drives one sync attempt itself and raises whatever it failed with; a
-    connect build can only report what the host has already done.
-
     WITHOUT A WM (the MVP) nothing is ever attested, so this means "there is a stored head to
     write on": the host catches the device up (`WardCatchUp`, persisted) first, genesis included.
     """
@@ -141,15 +138,7 @@ async def online() -> bool:
 
         return await get_root() is not None
 
-    if sync_round.is_online():
-        return True
-
-    if not utils.USE_WARD_SERVICE_CHANNEL:
-        return False
-
-    from .service import become_ready
-
-    return await become_ready()
+    return sync_round.is_online()
 
 
 async def online_or_offline() -> bool:
@@ -194,20 +183,13 @@ async def pull_leaf(
     from .root import get_counter
     from .trie import verify_membership, verify_nonmembership
 
-    if utils.USE_WARD_SERVICE_CHANNEL:
-        from .service import fetch
+    from trezor.messages import WardEntryAck, WardEntryRequest, WardStagedLeaf
+    from trezor.wire import context
 
-        # A batched flush is connect-only; nothing on a service build stages a leaf.
-        assert staged is None
-        ack = await fetch(entry_key)
-    else:
-        from trezor.messages import WardEntryAck, WardEntryRequest, WardStagedLeaf
-        from trezor.wire import context
-
-        request = WardEntryRequest(entry_key=entry_key)
-        if staged is not None:
-            request.staged = WardStagedLeaf(entry_key=staged[0], commit=staged[1])
-        ack = await context.call(request, expected_type=WardEntryAck)
+    request = WardEntryRequest(entry_key=entry_key)
+    if staged is not None:
+        request.staged = WardStagedLeaf(entry_key=staged[0], commit=staged[1])
+    ack = await context.call(request, expected_type=WardEntryAck)
 
     sealed = ack.sealed_content
     present = not is_delete(sealed)
@@ -273,7 +255,7 @@ async def read_entry(
     if target_app != app_id.encode():
         raise DataError("WARD: a pointer must stay in its own domain")
     target_key = await entry_key_for(app_id, target, target_device)
-    # The pull above may have synced (service builds); the hop proves against the same root.
+    # The hop proves against the same root as the first pull.
     from .root import read_root
 
     hop = (await pull_leaf(target_key, app_id, root=await read_root()))[0]
@@ -303,15 +285,15 @@ async def commit_change(
     old_leaf: "bytes | None",
     material: tuple,
     entry_type: str = "address",
-) -> "WardLeafAck | WardMutationApplied":
+) -> WardLeafAck:
     """Seal `value` (None: delete), derive the new root from the proven pull, authorise
     `(counter - 1, from_root) -> (counter, new_root)` and hand it on. Called after the screen.
 
     The leaf is stamped with the counter it lands at (C_leaf). The device DERIVES its new root
     rather than being told one. NOT COMMITTED HERE: the head moves only when a WM attestation
-    names this transition and the device re-verifies it. A connect build returns the leaf and
-    authorisations; a service build publishes and adopts, returning no leaf -- a replica owner
-    reads an empty sealed_content as a deletion.
+    names this transition and the device re-verifies it, or, without a WM, when the host has
+    stored the step and catches the device up to it (`WardCatchUp`). Returns the leaf and its
+    authorisations; a replica owner reads an empty sealed_content as a deletion.
     """
     from .transition import authorise
     from .keys import derive_k_data, derive_k_ident
@@ -343,23 +325,6 @@ async def commit_change(
         witness_commit=witness_commit,
     )
     step, advance = await authorise(counter - 1, from_root, counter, new_root)
-
-    if utils.USE_WARD_SERVICE_CHANNEL:
-        from trezor.messages import WardMutationApplied
-
-        from .service import publish
-
-        await publish(
-            entry_key,
-            sealed_identity,
-            sealed_content,
-            from_root,
-            counter,
-            new_root,
-            step,
-            advance,
-        )
-        return WardMutationApplied(entry_key=entry_key, counter=counter)
 
     from trezor.messages import WardLeafAck, WardWriteRetry
 
@@ -401,7 +366,7 @@ async def retry_write(
     old_leaf: "bytes | None",
     material: tuple,
     entry_type: str = "address",
-) -> "WardLeafAck | WardMutationApplied":
+) -> WardLeafAck:
     """A write that lost a race, presented again with its retry token after a sync.
 
     The token proves this device formed exactly this write on `retry.base`, where the entry's
@@ -451,10 +416,6 @@ async def retry_write(
     if seen_now != retry.seen or not live:
         already = current is None if value is None else current == (entry_type, value)
         if already:
-            if utils.USE_WARD_SERVICE_CHANNEL:
-                from trezor.messages import WardMutationApplied
-
-                return WardMutationApplied(entry_key=entry_key, counter=await get_counter())
             # NO TRANSITION, so no authorisation: a host branches on the missing `auth_commit`
             return WardLeafAck(
                 entry_key=entry_key,
