@@ -1,157 +1,90 @@
 //! # Trezor API library
 //!
-//! ## Connecting
+//! ## Features
 //!
-//! Use the public top-level methods `find_devices()` and `unique()` to find devices.  When using
-//! `find_devices()`, a list of different available devices is returned.  To connect to one or more
-//! of them, use their `connect()` method. Connecting requires a [`Config`] with the name of the
-//! application.
+//! - `client` (default): blocking client communicating with the devices, see below.
+//! - `webusb` (default): connecting to devices over USB, requires libusb.
+//! - `bitcoin`, `ethereum` and `solana` (default): protobuf messages and client implementations for
+//!   the coins. Other coins, e.g. `cardano`, only have protobuf messages.
 //!
-//! The DebugLink of the emulator or of a device with debug firmware is available using
-//! [`AvailableDevice::connect_debuglink`] or [`Trezor::debuglink`].
-//!
-//! Operations that need the seed require a session, see [`Trezor::new_session`].
-//!
-//! ## Logging
-//!
-//! We use the [`tracing`] crate, so any subscriber that supports it can be attached.
-//! Please be aware that `trace` logging can contain sensitive data.
+//! Without `client`, the crate provides the protobuf messages ([`protos`] and
+//! [`TrezorMessage`]), the protocol v1 codec ([`protocol::v1`]) and, with `bitcoin`, the Bitcoin
+//! helpers, e.g. for applications that handle the communication with the device themselves. It
+//! can be built for `wasm32-unknown-unknown`.
+#![cfg_attr(
+    feature = "client",
+    doc = r#"
+## Connecting
 
+Use the public top-level methods `find_devices()` and `unique()` to find devices.  When using
+`find_devices()`, a list of different available devices is returned.  To connect to one or more
+of them, use their `connect()` method. Connecting requires a [`Config`] with the name of the
+application.
+
+The DebugLink of the emulator or of a device with debug firmware is available using
+[`AvailableDevice::connect_debuglink`] or [`Trezor::debuglink`].
+
+Operations that need the seed require a session, see [`Trezor::new_session`].
+
+## Logging
+
+We use the [`tracing`] crate, so any subscriber that supports it can be attached.
+Please be aware that `trace` logging can contain sensitive data.
+"#
+)]
 #![warn(unreachable_pub, rustdoc::all)]
 #![cfg_attr(not(test), warn(unused_crate_dependencies))]
 #![deny(unused_must_use, rust_2018_idioms)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+#[cfg(feature = "client")]
 mod config;
+#[cfg(feature = "client")]
+mod device;
 mod messages;
 
+#[cfg(feature = "client")]
 pub mod client;
 pub mod error;
 pub mod protocol;
 pub mod protos;
+#[cfg(feature = "client")]
 pub mod thp;
+#[cfg(feature = "client")]
 pub mod transport;
 #[cfg(feature = "bitcoin")]
 pub mod utils;
 
+#[cfg(all(feature = "client", feature = "bitcoin"))]
 mod flows {
-    #[cfg(feature = "bitcoin")]
     pub(crate) mod sign_tx;
 }
 
+#[cfg(feature = "client")]
 pub use client::{
     ButtonRequest, ButtonRequestType, CodeEntryPairing, EntropyRequest, Features, Passphrase,
     PinMatrixRequestType, Trezor, TrezorResponse, WordCount,
 };
+#[cfg(feature = "client")]
 pub use config::Config;
-pub use error::{Error, Result, ThpError};
+#[cfg(feature = "client")]
+pub use device::{find_devices, unique, AvailableDevice};
+#[cfg(feature = "client")]
+pub use error::ThpError;
+pub use error::{Error, Result};
 pub use messages::TrezorMessage;
+#[cfg(feature = "client")]
 pub use protocol::ProtocolVersion;
+#[cfg(feature = "client")]
 pub use thp::PairingCredential;
 
-#[cfg(feature = "bitcoin")]
+#[cfg(all(feature = "client", feature = "bitcoin"))]
 pub use flows::sign_tx::SignTxProgress;
 #[cfg(feature = "bitcoin")]
 pub use protos::InputScriptType;
 
-use protocol::Protocol;
-use std::fmt;
-use tracing::{debug, warn};
-
-/// A device found by the `find_devices()` method.  It can be connected to using the `connect()`
-/// method. The model of the device is reported in its features, see [`Trezor::features`].
-#[derive(Clone, Debug)]
-pub struct AvailableDevice {
-    transport: transport::AvailableDeviceTransport,
-}
-
-impl fmt::Display for AvailableDevice {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let kind = if self.is_emulator() {
-            "Trezor Emulator"
-        } else if self.in_bootloader() {
-            "Trezor (bootloader)"
-        } else {
-            "Trezor"
-        };
-        write!(f, "{} (transport: {})", kind, &self.transport)
-    }
-}
-
-impl AvailableDevice {
-    /// True if the device is the emulator, which is connected over UDP.
-    pub fn is_emulator(&self) -> bool {
-        matches!(self.transport, transport::AvailableDeviceTransport::Udp(_))
-    }
-
-    /// True if the device is in bootloader mode. Not detected for the emulator.
-    pub fn in_bootloader(&self) -> bool {
-        matches!(&self.transport, transport::AvailableDeviceTransport::WebUsb(t) if t.bootloader)
-    }
-
-    /// Connect to the device.
-    ///
-    /// To detect the protocol, a `Cancel` message is sent to the device. On a device using
-    /// protocol v1, this aborts any operation in progress, e.g. one started by another
-    /// application.
-    ///
-    /// For THP devices, this allocates a new channel and performs the handshake, using a
-    /// matching credential from `config` if there is one. If the device is locked, the user
-    /// may be asked to unlock it, see [`Config::try_to_unlock`].
-    pub fn connect(self, config: &Config) -> Result<Trezor> {
-        let link = self.transport.open_link().map_err(Error::TransportConnect)?;
-        let protocol = Protocol::connect(link, config).map_err(Error::TransportConnect)?;
-        Ok(client::new_trezor(Some(self), protocol))
-    }
-
-    /// Connect to the DebugLink of the device, which is available on the emulator and on
-    /// devices with debug firmware. It can be used together with a connection made by
-    /// [`AvailableDevice::connect`].
-    ///
-    /// The DebugLink always uses protocol v1 and does not require pairing.
-    pub fn connect_debuglink(&self) -> Result<Trezor> {
-        let link = self.transport.open_debuglink().map_err(Error::TransportConnect)?;
-        Ok(client::new_trezor(Some(self.clone()), Protocol::v1(link)))
-    }
-}
-
-/// Search for all available devices.
-pub fn find_devices() -> Vec<AvailableDevice> {
-    let mut devices = vec![];
-
-    match transport::webusb::find_devices() {
-        Ok(usb) => devices.extend(usb),
-        Err(err) => {
-            warn!("{}", Error::TransportConnect(err))
-        }
-    };
-
-    match transport::udp::find_devices(None) {
-        Ok(udp) => devices.extend(udp),
-        Err(err) => {
-            warn!("{}", Error::TransportConnect(err))
-        }
-    };
-
-    devices
-}
-
-/// Try to get a single device.
-/// Can error if there are multiple or no devices available.
-/// For more fine-grained device selection, use `find_devices()`.
-pub fn unique(config: &Config) -> Result<Trezor> {
-    let mut devices = find_devices();
-    match devices.len() {
-        0 => Err(Error::NoDeviceFound),
-        1 => Ok(devices.remove(0).connect(config)?),
-        _ => {
-            debug!("Trezor devices found: {:?}", devices);
-            Err(Error::DeviceNotUnique)
-        }
-    }
-}
-
-#[cfg(test)]
+// The emulator tests use the default features.
+#[cfg(all(test, feature = "client", feature = "bitcoin", feature = "ethereum"))]
 mod tests {
     use std::{
         str::FromStr,

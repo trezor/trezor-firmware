@@ -58,6 +58,7 @@
             "thumbv8m.main-none-eabihf" # T3
             "thumbv7em-none-eabihf" # T2
             "thumbv7m-none-eabi" # T1
+            "wasm32-unknown-unknown" # rust/trezor-client sans I/O
           ];
           # we use rustfmt from nixpkgs because it's built with the nighly flag needed for wrap_comments
           # to use official binary, remove rustfmt from buildInputs and add it to extensions:
@@ -180,6 +181,11 @@
 
               # Used by rust bindgen
               LIBCLANG_PATH = "${llvmPackages.libclang.lib}/lib";
+
+              # C compiler for WebAssembly, e.g. for secp256k1 in rust/trezor-client. The wrapped
+              # clang adds host headers and hardening flags that do not work for this target.
+              CC_wasm32_unknown_unknown = "${llvmPackages.clang-unwrapped}/bin/clang";
+              AR_wasm32_unknown_unknown = "${llvmPackages.llvm}/bin/llvm-ar";
 
               # Enabling rust-analyzer extension in VSCode
               RUST_SRC_PATH = "${rustProfiles.rust-src}/lib/rustlib/src/rust/library";

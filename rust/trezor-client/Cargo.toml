@@ -33,22 +33,26 @@ protobuf-codegen = "=3.7.2"
 
 [dependencies]
 protobuf.workspace = true
-rusb = "0.9"
-
-hex = { version = "0.4", default-features = false, features = ["std"] }
 thiserror = "2.0"
-tracing = "0.1"
+
+# client
+hex = { version = "0.4", default-features = false, features = ["std"], optional = true }
+tracing = { version = "0.1", optional = true }
+hostname = { version = "0.4", optional = true }
+rusb = { version = "0.9", optional = true }
 
 # Trezor Host Protocol
 # NOTE: needs to be switched to crates.io source before next release
-trezor-thp = { version = "0.1.1", path = "../trezor-thp", features = ["use_std", "pairing"] }
+trezor-thp = { version = "0.1.1", path = "../trezor-thp", features = [
+    "use_std",
+    "pairing",
+], optional = true }
 trezor-noise-rust-crypto = { version = "0.6.2", default-features = false, features = [
     "use-x25519",
     "use-aes-256-gcm",
     "use-sha2",
-] }
-getrandom = "0.2"
-hostname = "0.4"
+], optional = true }
+getrandom = { version = "0.2", optional = true }
 
 # bitcoin
 bitcoin = { version = "0.32", optional = true }
@@ -59,7 +63,21 @@ tracing-subscriber = "0.3"
 serial_test = "3"
 
 [features]
-default = ["bitcoin", "ethereum", "solana"]
+default = ["bitcoin", "ethereum", "solana", "client", "webusb"]
+
+# Blocking client, connecting to the emulator over UDP or to devices over custom links. Without
+# it, only the protobuf messages, the protocol v1 codec and the helpers are built, e.g. for
+# applications that handle the communication with the device themselves.
+client = [
+    "dep:hex",
+    "dep:tracing",
+    "dep:hostname",
+    "dep:trezor-thp",
+    "dep:trezor-noise-rust-crypto",
+    "dep:getrandom",
+]
+# Connecting to devices over USB, requires libusb.
+webusb = ["client", "dep:rusb"]
 
 # Client implementations
 bitcoin = ["dep:bitcoin", "unicode-normalization"]
@@ -75,3 +93,39 @@ solana = []
 stellar = []
 tron = []
 webauthn = []
+
+[[example]]
+name = "change_pin"
+required-features = ["client"]
+
+[[example]]
+name = "eth_sign_tx_large"
+required-features = ["client", "ethereum"]
+
+[[example]]
+name = "features"
+required-features = ["client", "ethereum"]
+
+[[example]]
+name = "find"
+required-features = ["client"]
+
+[[example]]
+name = "interaction"
+required-features = ["client", "bitcoin"]
+
+[[example]]
+name = "pairing"
+required-features = ["client"]
+
+[[example]]
+name = "sign_message"
+required-features = ["client", "bitcoin"]
+
+[[example]]
+name = "sign_tx"
+required-features = ["client", "bitcoin"]
+
+[[example]]
+name = "solana"
+required-features = ["client", "bitcoin", "solana"]

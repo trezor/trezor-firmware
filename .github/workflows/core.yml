@@ -355,6 +355,30 @@ jobs:
       - run: $UV_RUN make -C core test_rust
       - run: $UV_RUN make -C core clippy
 
+  core_rust_client_features:
+    name: Rust trezor-client feature checks
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'  # not for reference builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MANIFEST: rust/trezor-client/Cargo.toml
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/environment
+        with:
+          pre-download: 'false'
+      - run: $NIX_RUN cargo test --manifest-path "$MANIFEST" --no-default-features --lib
+      - run: $NIX_RUN cargo test --manifest-path "$MANIFEST" --no-default-features --features bitcoin --lib
+      - run: $NIX_RUN cargo check --manifest-path "$MANIFEST" --no-default-features --all-targets
+      - run: |
+          for features in client webusb; do
+            $NIX_RUN cargo check --manifest-path "$MANIFEST" --no-default-features --features "$features" --all-targets
+          done
+      - run: $NIX_RUN cargo check --manifest-path "$MANIFEST" --all-targets
+      - run: $NIX_RUN cargo check --manifest-path "$MANIFEST" --no-default-features --features bitcoin --target wasm32-unknown-unknown --lib
+
   core_rust_client_test:
     name: Rust trezor-client tests
     runs-on: ubuntu-latest

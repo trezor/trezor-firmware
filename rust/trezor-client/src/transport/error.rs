@@ -4,6 +4,7 @@
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// [rusb] error.
+    #[cfg(feature = "webusb")]
     #[error(transparent)]
     Usb(#[from] rusb::Error),
 

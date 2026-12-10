@@ -54,8 +54,15 @@ see `examples/common/mod.rs`.
 
 ## Features
 
--   `bitcoin` and `ethereum`: client implementation and full support;
+-   `client` (default): blocking client communicating with the devices;
+-   `webusb` (default): connecting to devices over USB, requires libusb;
+-   `bitcoin`, `ethereum` and `solana` (default): client implementation and full support;
 -   `cardano`, `monero`, `ripple`, `stellar` and `tron`: only protobuf bindings.
+
+Applications that handle the communication with the device themselves can disable the default
+features, e.g. `default-features = false, features = ["bitcoin"]`. The crate then provides the
+protobuf messages, the protocol v1 codec in `protocol::v1` and the Bitcoin helpers, and can be
+built for `wasm32-unknown-unknown`.
 
 ## Credits
 
