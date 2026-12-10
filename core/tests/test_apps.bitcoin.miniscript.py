@@ -31,7 +31,7 @@ def _to_protobuf(node: bip32.HDNode) -> HDNodeType:
 # fmt: off
 vectors = [
     (
-        "wsh(pk(@0/<0;1>/*))#vdujlgv8", 1,
+        "wsh(pk(@0/<0;1>/*))", 1,
         (0, 0, "bc1qr930twjk2dsky398d5fhqg0emznx6kyznlpufqhph3xcttjttfussx7ulz"),
         (1, 0, "bc1q550up5vrsj60fgmv9ucnwtuqh2eqq83yxkr6l2zhz9jy30k27s5s35w7ph"),
         (0, 1, "bc1q7x3wh6dmpnkc3uh7hf72ef9wy6cwg26encark224tz9cz6n4pres96su80"),
@@ -221,11 +221,11 @@ class TestMiniscript(TestCaseWithSeed):
 
         with self.assertRaises(DataError) as exc:
             self.register("wsh(pk(@0/<0;1>/*))#01234567", 1)
-        self.assertEqual(exc.value.message, "Invalid descriptor")
+        self.assertEqual(exc.value.message, "Descriptor checksum not allowed")
 
         with self.assertRaises(DataError) as exc:
             self.register("wsh(pk(@0/<0;1>/*))#", 1)
-        self.assertEqual(exc.value.message, "Invalid descriptor")
+        self.assertEqual(exc.value.message, "Descriptor checksum not allowed")
 
 
 if __name__ == "__main__":

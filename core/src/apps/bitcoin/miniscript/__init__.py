@@ -58,6 +58,9 @@ def validate_policy(
     # Collect children indices (per key expression) to detect duplicates.
     children_per_key = [set() for _ in policy.keys]
 
+    if "#" in policy.descriptor:
+        raise DataError("Descriptor checksum not allowed")
+
     # Make sure key expressions are in canonical BIP-388 order
     try:
         key_expressions = collect_keys(policy.descriptor)
