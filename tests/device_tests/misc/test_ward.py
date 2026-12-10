@@ -2723,7 +2723,7 @@ def test_ward_gap_a_rolled_back_device_cannot_adopt_without_its_links(session: S
     EVERY WAY FORWARD WALKS THOSE LINKS, so each is refused:
     - the ordinary sync (`WardVerifyChain`) walks back from #4 to this device's #2: it needs
       #2 -> #3;
-    - rejoin (`WardRejoin`) walks both branches back to the fork point: the same links;
+    - rejoin (`WardVerifyChain` with `fork_counter`) walks both branches back to the fork point: the same links;
     - a rollback to the attested #1 (`WardRollback` with `attested_target`) checks #1 against
       this device's own history: it needs #1 -> #2.
     The device can neither adopt the wallet's head, nor roll back, nor write, until the links
@@ -3285,7 +3285,7 @@ def _lost_branch(session: Session, sync: bool = True) -> tuple:
 
 @pytest.mark.models("core")
 def test_ward_a_device_on_a_lost_branch_cannot_catch_up(session: Session):
-    """The gap WardRejoin exists for: the walk reaches this device's counter at another root.
+    """The gap the rejoin exists for: the walk reaches this device's counter at another root.
 
     Refusing is right -- adopting a history that does not continue the one it holds is exactly
     what the descent check exists to stop -- but on its own it strands the device for good.

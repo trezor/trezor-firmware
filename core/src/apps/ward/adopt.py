@@ -8,7 +8,7 @@ The route-specific proof (verify_chain's backward walk, rejoin's two, rollback's
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from trezor.messages import WardRejoin, WardRollback, WardRollForward, WardVerifyChain
+    from trezor.messages import WardRollback, WardRollForward, WardVerifyChain
 
 
 async def verify_round_attestation(
@@ -74,7 +74,7 @@ async def verify_round_attestation(
 
 
 async def verify_attested(
-    msg: "WardVerifyChain | WardRejoin | WardRollback | WardRollForward",
+    msg: "WardVerifyChain | WardRollback | WardRollForward",
 ) -> "tuple[int, bytes, int, bytes]":
     """`verify_round_attestation` over a message carrying the attestation's fields by name."""
     return await verify_round_attestation(
@@ -88,7 +88,7 @@ async def verify_attested(
 
 
 async def attest_round(
-    msg: "WardVerifyChain | WardRejoin",
+    msg: "WardVerifyChain",
 ) -> "tuple[int, bytes, int, bytes] | None":
     """Verify the attestation an adoption request carries, and attest the round with it.
 

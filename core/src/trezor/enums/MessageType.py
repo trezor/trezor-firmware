@@ -309,7 +309,6 @@ if not utils.BITCOIN_ONLY:
     WardQueueGetAck = 2328
     WardChainRequest = 2345
     WardChainLinkAck = 2346
-    WardRejoin = 2347
     WardSetPointer = 2349
     WardCatchUp = 2350
     WardSetPersistWithoutWm = 2352

@@ -7574,6 +7574,7 @@ if TYPE_CHECKING:
         to_root: "AnyBytes | None"
         from_counter: "int | None"
         from_root: "AnyBytes | None"
+        fork_counter: "int | None"
 
         def __init__(
             self,
@@ -7584,6 +7585,7 @@ if TYPE_CHECKING:
             to_root: "AnyBytes | None" = None,
             from_counter: "int | None" = None,
             from_root: "AnyBytes | None" = None,
+            fork_counter: "int | None" = None,
         ) -> None:
             pass
 
@@ -7729,32 +7731,6 @@ if TYPE_CHECKING:
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["WardSetPersistWithoutWm"]:
-            return isinstance(msg, cls)
-
-    class WardRejoin(protobuf.MessageType):
-        fork_counter: "int | None"
-        wm_signature: "AnyBytes | None"
-        timestamp: "int | None"
-        to_counter: "int | None"
-        to_root: "AnyBytes | None"
-        from_counter: "int | None"
-        from_root: "AnyBytes | None"
-
-        def __init__(
-            self,
-            *,
-            fork_counter: "int | None" = None,
-            wm_signature: "AnyBytes | None" = None,
-            timestamp: "int | None" = None,
-            to_counter: "int | None" = None,
-            to_root: "AnyBytes | None" = None,
-            from_counter: "int | None" = None,
-            from_root: "AnyBytes | None" = None,
-        ) -> None:
-            pass
-
-        @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["WardRejoin"]:
             return isinstance(msg, cls)
 
     class WardSync(protobuf.MessageType):

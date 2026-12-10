@@ -79,11 +79,10 @@ fn relay_proof(token: &str, tag: &[u8], client_nonce: &[u8], wardd_nonce: &[u8])
 /// The only messages wardd may put on the device: its sync and flush conversation. Anything else
 /// is answered as a `Failure` without reaching the device, so whatever answers on wardd's socket
 /// cannot drive the wallet.
-pub const DEVICE_CALLS: [&str; 8] = [
+pub const DEVICE_CALLS: [&str; 7] = [
     "WardSync",
     "WardVerifyChain",
     "WardCatchUp",
-    "WardRejoin",
     "WardRollForward",
     "WardFlushQueue",
     "WardEntryAck",

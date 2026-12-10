@@ -13,8 +13,8 @@ use ward_relay::{
 fn names_map_to_the_firmwares_wire_ids() {
     assert_eq!(type_id("WardSync"), Some(2307));
     assert_eq!(type_id("WardChainRequest"), Some(2345));
-    assert_eq!(type_id("WardRejoin"), Some(2347));
-    assert_eq!(type_name(2347).as_deref(), Some("WardRejoin"));
+    assert_eq!(type_id("WardCatchUp"), Some(2350));
+    assert_eq!(type_name(2350).as_deref(), Some("WardCatchUp"));
     assert_eq!(type_id("NotAMessage"), None);
 }
 
@@ -86,9 +86,9 @@ fn pipe(replies: Vec<(&'static str, Value)>) -> CodecPipe<ScriptedIo> {
 #[tokio::test]
 async fn buttons_and_pulls_are_returned_never_answered() {
     let mut p = pipe(vec![("ButtonRequest", json!({}))]);
-    let (name, _) = p.call("WardRejoin", json!({})).await.unwrap();
+    let (name, _) = p.call("WardVerifyChain", json!({"fork_counter": 1})).await.unwrap();
     assert_eq!(name, "ButtonRequest");
-    assert_eq!(p.into_inner().written, ["WardRejoin"]);
+    assert_eq!(p.into_inner().written, ["WardVerifyChain"]);
 
     let entry = json!({"entry_key": "55".repeat(32)});
     let mut p = pipe(vec![("WardEntryRequest", entry.clone())]);

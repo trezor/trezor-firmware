@@ -435,7 +435,7 @@ def rejoin(
     """
     return _chain_walk(
         session,
-        messages.WardRejoin(fork_counter=fork_counter, **_attested(attestation)),
+        messages.WardVerifyChain(fork_counter=fork_counter, **_attested(attestation)),
         link_source,
         max_links_per_ack,
         messages.WardAdoptAck,
