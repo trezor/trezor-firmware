@@ -23,9 +23,9 @@
   --hover: #eef3fb;
   --clear_signed: #0aac23;
   --text_not_found: #257de0;
-  --blind_no_format: #8a94a0;
-  --blind: #f2a600;
-  --error: #dc3c3d;
+  --blind_no_format: #f2b705;
+  --blind: #ec6f1c;
+  --error: #b8282c;
   --not_run: #6a4ce2;
   --skipped: #d3d7dc;
 }
@@ -40,7 +40,6 @@
     --link: #6aabf1;
     --hover: #24303f;
     --text_not_found: #338ced;
-    --blind: #d28e05;
     --not_run: #9887ef;
     --skipped: #4a4e54;
   }
