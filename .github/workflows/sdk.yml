@@ -115,6 +115,9 @@ jobs:
         app: [testapp]
     env:
       APP: ${{ matrix.app }}
+    permissions:
+      id-token: write  # for fetching the OIDC token for AWS
+      contents: read   # for actions/checkout
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
