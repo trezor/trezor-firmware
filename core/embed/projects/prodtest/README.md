@@ -513,7 +513,7 @@ OK
 ### rf-test-run
 Starts an autonomous RF test run. The whole sequence is given at once and validated before anything starts. The command responds immediately, then the run proceeds without the console: on a device whose console runs over BLE the connection drops during the run, and the host reconnects afterwards to read the results with `rf-test-result`. The nRF is returned to normal operation when the run ends, also on an error.
 
-The display shows the run ID, the step and its phase (`READY` countdown, `NEXT`, `RUN`, then `DONE`, `ABORT` or `FAIL`), so that external test equipment can follow the run through a camera. The display changes only between steps.
+The display shows the run ID, the step and its phase (`INIT` while the radio is being prepared, `READY` countdown, `GUARD` while the radio is idle before a step or after the last one, `RUN` during a step, then `DONE`, `ABORT` or `FAIL`), so that external test equipment can follow the run through a camera. The display changes only between steps.
 
 While a run is active, all commands except `rf-test-*` and `ping` fail with error 27010.
 

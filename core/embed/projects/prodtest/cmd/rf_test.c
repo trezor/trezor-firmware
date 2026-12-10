@@ -401,6 +401,14 @@ static void show_countdown(uint32_t seconds) {
   show(text);
 }
 
+// Shown while the backend takes over the radio, which can take several seconds
+static void show_init(void) {
+  char text[64];
+  snprintf_(text, sizeof(text), "RF %08lX INIT",
+            (unsigned long)g_rf_test.plan.run_id);
+  show(text);
+}
+
 // Shows the step `index` (0-based) in the phase `phase`
 static void show_step(const char *phase, size_t index) {
   const rf_test_step_t *step = &g_rf_test.plan.steps[index];
@@ -416,6 +424,15 @@ static void show_step(const char *phase, size_t index) {
               (unsigned)g_rf_test.plan.step_count, phase,
               step_display_name(step->type), (unsigned)step->channel);
   }
+  show(text);
+}
+
+static void show_last_guard(void) {
+  char text[64];
+  snprintf_(text, sizeof(text), "RF %08lX %u/%u GUARD",
+            (unsigned long)g_rf_test.plan.run_id,
+            (unsigned)g_rf_test.plan.step_count,
+            (unsigned)g_rf_test.plan.step_count);
   show(text);
 }
 
@@ -456,7 +473,11 @@ static void enter_guard(void) {
   g_rf_test.state = RF_STATE_GUARD;
   g_rf_test.deadline = ticks_timeout(g_rf_test.plan.guard_ms);
   if (g_rf_test.current < g_rf_test.plan.step_count) {
-    show_step("NEXT", g_rf_test.current);
+    // Radio idle before the step shown
+    show_step("GUARD", g_rf_test.current);
+  } else {
+    // Radio idle after the last step
+    show_last_guard();
   }
 }
 
@@ -605,6 +626,7 @@ bool rf_test_start(const rf_test_plan_t *plan) {
   g_rf_test.has_run = true;
   g_rf_test.state = RF_STATE_PENDING;
   g_rf_test.deadline = ticks_timeout(RF_TEST_SETTLE_MS);
+  show_init();
   return true;
 }
 
