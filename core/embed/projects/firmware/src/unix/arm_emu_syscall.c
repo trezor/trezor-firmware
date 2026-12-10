@@ -159,6 +159,13 @@ static bool bitblt_from_guest(armguest_t* g, uint32_t addr, bool dst, bool src,
   return true;
 }
 
+// Whether a display bitblt fits the screen. The device's display drivers skip
+// one that does not; the emulator's do not check it.
+static bool display_bitblt_fits(const gfx_bitblt_t* bb) {
+  return bb->dst_x + bb->width <= DISPLAY_RESX &&
+         bb->dst_y + bb->height <= DISPLAY_RESY;
+}
+
 // Writes a host `size_t` to a guest `size_t`
 static bool put_size(armguest_t* g, uint32_t addr, size_t value) {
   g_size_t* out = OUT(addr, sizeof(*out));
@@ -481,14 +488,19 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
     case SYSCALL_DISPLAY_FILL: {
       gfx_bitblt_t bb;
       CHECK(bitblt_from_guest(g, args[0], false, false, &bb));
-      display_fill(&bb);
+      if (display_bitblt_fits(&bb)) {
+        display_fill(&bb);
+      }
     } break;
 
 #ifdef USE_RGB_COLORS
     case SYSCALL_DISPLAY_COPY_RGB565: {
       gfx_bitblt_t bb;
       CHECK(bitblt_from_guest(g, args[0], false, true, &bb));
-      display_copy_rgb565(&bb);
+      // Only `src_stride * height` bytes of the source were checked
+      if (display_bitblt_fits(&bb) && gfx_bitblt_check_src_x(&bb, 16)) {
+        display_copy_rgb565(&bb);
+      }
     } break;
 #endif
 
