@@ -34,6 +34,10 @@ Definitions: \
  · Registry: [${short(inputs.get("registry_sha"))}](https://github.com/${inputs.get("registry_repo")}/tree/${inputs.get("registry_sha")})
 
 ${total} mainnet cases of all registry providers: ${run} run on each model, ${total - run} skipped.
+% if overview_url:
+
+**[Overview of all models](${overview_url})**: every case by provider and contract, with its result and screens on each model.
+% endif
 
 | Model | Clear-signed | Blind-signed | Blind-signed, no format | Error | Not run | Text not found | UI report | Compared with |
 |---|---:|---:|---:|---:|---:|---:|---|---|

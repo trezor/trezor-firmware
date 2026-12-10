@@ -99,6 +99,18 @@ each failed test shows its screens next to those of the last run, with a diff, a
 `differing_screens.html` has all the changed screens on one page. The per-case results
 (screens' texts, ButtonRequests) are in the `clear-signing-results-<model>` artifacts.
 
+The summary links to an **overview** of all models, `clear_signing_overview.html` next to
+the UI reports (also the `clear-signing-overview` artifact). It shows every registry case
+in a tree by provider and contract, colored by its result: clear-signed, clear-signed
+but with expected texts not found, blind-signed with or without a display format,
+error, not run, or skipped. Each provider and contract has a bar of its cases' results.
+A case shows its result on each model, and opens to the expected texts not found, the
+errors, and links to its screens in the UI report of each model (marked when they
+changed since the last nightly run). It can be filtered by result, model, text, changed
+screens, or cases whose result differs between models. To write it locally, add
+`--html <file>` (and `--fixtures <baseline fixtures>` for the screen links) to
+`nightly.py summarize`.
+
 ## Running locally
 
 From the internal network, the dev definitions can be used by their URL. Check out the
