@@ -7,6 +7,7 @@ import dominate.tags as t
 from dominate.tags import a, h1, hr, i, p, script, table, td, th, tr
 
 from ..common import (
+    GROUP,
     UI_TESTS_DIR,
     FixturesType,
     TestCase,
@@ -68,8 +69,8 @@ def get_diff(
         if models and model not in models:
             continue
 
-        master_tests = master.get(model, {})
-        current_tests = current.get(model, {})
+        master_tests = master.get(model, {}).get(GROUP, {})
+        current_tests = current.get(model, {}).get(GROUP, {})
 
         def testkey(test: str) -> TestCase:
             return TestCase.from_fixtures(test)
@@ -141,8 +142,10 @@ def _preprocess_master_compat(master_fixtures: dict[str, Any]) -> FixturesType:
 
         # replace model name for legacy models
         new_model = LEGACY_MODEL_NAMES.get(model)
-        new_tests_by_model = new_fixtures.setdefault(new_model, {})
-        for key, val in tests_by_model.items():
+        new_tests_by_model = new_fixtures.setdefault(new_model, {}).setdefault(
+            GROUP, {}
+        )
+        for key, val in tests_by_model.get(GROUP, {}).items():
             case = TestCase.from_fixtures(key)
             # in individual testcases, replace model name prefix
             new_case = case.replace(model=new_model)

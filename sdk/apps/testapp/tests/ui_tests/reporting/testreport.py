@@ -26,7 +26,7 @@ from dominate.tags import (
 )
 from dominate.util import text
 
-from ..common import FixturesType, TestCase, TestResult
+from ..common import GROUP, FixturesType, TestCase, TestResult
 from . import download, html
 from .common import (
     GIF_SCRIPT,
@@ -270,9 +270,7 @@ def _get_current_results() -> FixturesType:
         model = res.test.model
         fixtures_name = res.test.fixtures_name
         actual_hash = res.actual_hash
-        if model not in current:
-            current[model] = {}
-        current[model][fixtures_name] = actual_hash
+        current.setdefault(model, {}).setdefault(GROUP, {})[fixtures_name] = actual_hash
     return current
 
 
