@@ -29,7 +29,12 @@ async def register_policy(
     from trezor.messages import (
         Success,
     )
-    from trezor.ui.layouts import confirm_properties, show_continue_in_app
+    from trezor.ui.layouts import (
+        confirm_properties,
+        confirm_value,
+        show_continue_in_app,
+    )
+    from trezorminiscript import lift
 
     policy = msg.policy
 
@@ -44,6 +49,7 @@ async def register_policy(
             (TR.bitcoin__policy_keys, str(len(policy.keys)), False),
         ],
         br_name="register_policy",
+        verb=TR.buttons__continue,
         info_items=[
             (
                 TR.bitcoin__view_descriptor,
@@ -51,6 +57,13 @@ async def register_policy(
                 TR.bitcoin__descriptor,
             )
         ],
+    )
+    await confirm_value(
+        TR.bitcoin__title_register_policy,
+        lift(policy.descriptor),
+        TR.bitcoin__policy,
+        "register_policy",
+        verb=TR.buttons__continue,
     )
     for i, key in enumerate(policy.keys):
         fpr = key.root_fingerprint
