@@ -1,5 +1,7 @@
 use std::io;
 
+mod common;
+
 fn convert_path_from_str(derivation: &str) -> Vec<u32> {
     let derivation = derivation.to_string();
     let elements = derivation.split('/').skip(1).collect::<Vec<_>>();
@@ -17,16 +19,13 @@ fn convert_path_from_str(derivation: &str) -> Vec<u32> {
     path
 }
 
-fn device_selector() -> trezor_client::Trezor {
+fn device_selector() -> trezor_client::AvailableDevice {
     let mut devices = trezor_client::find_devices(false);
 
     if devices.is_empty() {
         panic!("No devices connected");
     } else if devices.len() == 1 {
-        devices
-            .remove(0)
-            .connect(&trezor_client::Config::new("trezor-client example"))
-            .expect("connection error")
+        devices.remove(0)
     } else {
         println!("Choose device:");
         for (i, dev) in devices.iter().enumerate() {
@@ -35,11 +34,11 @@ fn device_selector() -> trezor_client::Trezor {
         println!("Enter device number: ");
         let mut inp = String::new();
         io::stdin().read_line(&mut inp).expect("stdin error");
-        let idx: usize = inp[..inp.len() - 1].parse().expect("invalid number");
-        if idx >= devices.len() {
+        let idx: usize = inp.trim().parse().expect("invalid number");
+        if idx == 0 || idx > devices.len() {
             panic!("Index out of range");
         }
-        devices.remove(idx).connect(&trezor_client::Config::new("trezor-client example")).unwrap()
+        devices.remove(idx - 1)
     }
 }
 
@@ -47,7 +46,7 @@ fn do_main() -> Result<(), trezor_client::Error> {
     // init with debugging
     tracing_subscriber::fmt().with_max_level(tracing::Level::TRACE).init();
 
-    let mut trezor = device_selector();
+    let mut trezor = common::connect_device(device_selector())?;
     let f = trezor.features()?.clone();
 
     println!("Features:");
