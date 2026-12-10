@@ -26,11 +26,17 @@ impl fmt::Display for AvailableDevice {
         } else {
             "Trezor"
         };
-        write!(f, "{} (transport: {})", kind, &self.transport)
+        write!(f, "{} ({})", kind, self.path())
     }
 }
 
 impl AvailableDevice {
+    /// Path of the device, e.g. `webusb:001:4` or `udp:127.0.0.1:21324`, in the same format as in
+    /// trezorlib, see [`find_devices`].
+    pub fn path(&self) -> String {
+        self.transport.to_string()
+    }
+
     /// True if the device is the emulator, which is connected over UDP.
     pub fn is_emulator(&self) -> bool {
         matches!(self.transport, AvailableDeviceTransport::Udp(_))
@@ -73,29 +79,63 @@ impl AvailableDevice {
 
 /// Search for all available devices.
 pub fn find_devices() -> Vec<AvailableDevice> {
+    find_devices_by_path(None)
+}
+
+/// Search for available devices like [`find_devices`], but if `path` is given, only the device
+/// whose [`AvailableDevice::path`] equals it is returned, or if there is none, the devices whose
+/// path starts with it.
+/// For example, `udp:127.0.0.1:31024` selects the emulator listening on that port, `webusb` any
+/// device connected over USB.
+pub fn find_devices_by_path(path: Option<&str>) -> Vec<AvailableDevice> {
+    // Whether devices with the given path prefix can match `path`.
+    let search =
+        |prefix: &str| path.is_none_or(|path| path.starts_with(prefix) || prefix.starts_with(path));
     let mut devices = vec![];
 
     #[cfg(feature = "webusb")]
-    match transport::webusb::find_devices() {
-        Ok(usb) => devices.extend(usb),
-        Err(err) => {
-            warn!("{}", Error::TransportConnect(err))
+    if search("webusb") {
+        match transport::webusb::find_devices() {
+            Ok(usb) => devices.extend(usb),
+            Err(err) => warn!("{}", Error::TransportConnect(err)),
         }
-    };
+    }
 
-    match transport::udp::find_devices(None) {
-        Ok(udp) => devices.extend(udp),
-        Err(err) => {
-            warn!("{}", Error::TransportConnect(err))
+    if search("udp") {
+        let mut udp = vec![];
+        for address in udp_addresses(path) {
+            match transport::udp::find_devices(address) {
+                Ok(found) => udp.extend(found),
+                Err(err) => warn!("{}", Error::TransportConnect(err)),
+            }
         }
-    };
+        // E.g. `udp:127.0.0.1` names the default address.
+        udp.dedup_by(|a, b| a.path() == b.path());
+        devices.extend(udp);
+    }
 
+    if let Some(path) = path {
+        // E.g. `webusb:001:1` selects that device, not `webusb:001:10`.
+        let exact = devices.iter().any(|device| device.path() == path);
+        devices.retain(|device| match exact {
+            true => device.path() == path,
+            false => device.path().starts_with(path),
+        });
+    }
     devices
 }
 
-/// Try to get a single device.
+/// The addresses of the emulators that `path` can select, see [`find_devices_by_path`]: the one
+/// in `path`, e.g. `udp:127.0.0.1:31024`, and the default one (`None`) if its path starts with
+/// `path`, e.g. `udp:` or `udp:127.0.0.1:2132`.
+fn udp_addresses(path: Option<&str>) -> Vec<Option<&str>> {
+    let address = path.and_then(|path| path.strip_prefix("udp:")).filter(|a| !a.is_empty());
+    let default = path.is_none_or(|path| transport::udp::default_path().starts_with(path));
+    address.map(Some).into_iter().chain(default.then_some(None)).collect()
+}
+
+/// Try to get a single device, see [`find_devices`] for the devices it considers.
 /// Can error if there are multiple or no devices available.
-/// For more fine-grained device selection, use `find_devices()`.
 pub fn unique(config: &Config) -> Result<Trezor> {
     let mut devices = find_devices();
     match devices.len() {
@@ -105,5 +145,22 @@ pub fn unique(config: &Config) -> Result<Trezor> {
             debug!("Trezor devices found: {:?}", devices);
             Err(Error::DeviceNotUnique)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_udp_addresses() {
+        assert_eq!(udp_addresses(None), [None]);
+        assert_eq!(udp_addresses(Some("udp")), [None]);
+        assert_eq!(udp_addresses(Some("udp:")), [None]);
+        let address = |a| udp_addresses(Some(a));
+        assert_eq!(address("udp:127.0.0.1:2132"), [Some("127.0.0.1:2132"), None]);
+        assert_eq!(address("udp:127.0.0.1:21324"), [Some("127.0.0.1:21324"), None]);
+        assert_eq!(address("udp:127.0.0.1:31024"), [Some("127.0.0.1:31024")]);
+        assert_eq!(address("udp:localhost"), [Some("localhost")]);
     }
 }

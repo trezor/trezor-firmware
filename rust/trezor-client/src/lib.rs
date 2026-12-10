@@ -19,7 +19,8 @@
 Use the public top-level methods `find_devices()` and `unique()` to find devices.  When using
 `find_devices()`, a list of different available devices is returned.  To connect to one or more
 of them, use their `connect()` method. Connecting requires a [`Config`] with the name of the
-application.
+application. [`find_devices_by_path()`] selects devices by their path, e.g. `udp:127.0.0.1:21324`
+for the emulator.
 
 The DebugLink of the emulator or of a device with debug firmware is available using
 [`AvailableDevice::connect_debuglink`] or [`Trezor::debuglink`].
@@ -70,7 +71,7 @@ pub use client::{
 #[cfg(feature = "client")]
 pub use config::Config;
 #[cfg(feature = "client")]
-pub use device::{find_devices, unique, AvailableDevice};
+pub use device::{find_devices, find_devices_by_path, unique, AvailableDevice};
 #[cfg(feature = "client")]
 pub use error::ThpError;
 pub use error::{Error, Result};
@@ -117,8 +118,13 @@ mod tests {
         Config::new("trezor-client tests")
     }
 
+    /// Devices selected by `TREZOR_PATH`, so that the tests can use an emulator on any port.
+    fn find_test_devices() -> Vec<AvailableDevice> {
+        find_devices_by_path(std::env::var("TREZOR_PATH").ok().as_deref())
+    }
+
     fn find_emulator() -> AvailableDevice {
-        find_devices().into_iter().find(|t| t.is_emulator()).expect("No emulator found")
+        find_test_devices().into_iter().find(|t| t.is_emulator()).expect("No emulator found")
     }
 
     fn connect_emulator(config: &Config) -> Trezor {
@@ -181,7 +187,7 @@ mod tests {
     #[test]
     #[serial]
     fn test_emulator_find() {
-        let trezors = find_devices();
+        let trezors = find_test_devices();
         assert!(!trezors.is_empty());
         assert!(trezors.iter().any(|t| t.is_emulator()));
     }

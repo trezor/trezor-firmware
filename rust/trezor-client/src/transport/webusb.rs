@@ -34,6 +34,8 @@ const WRITE_TIMEOUT: Duration = Duration::from_millis(300);
 pub struct AvailableWebUsbTransport {
     pub bus: u8,
     pub address: u8,
+    /// Numbers of the ports through which the device is connected to the bus.
+    pub port_numbers: Vec<u8>,
     /// The device is in bootloader mode.
     pub bootloader: bool,
 }
@@ -44,9 +46,12 @@ fn usb_id(dev: &Device<GlobalContext>) -> Result<(u16, u16), Error> {
     Ok((desc.vendor_id(), desc.product_id()))
 }
 
+/// The path of the device, e.g. `webusb:001:4`, made of the bus and port numbers like in
+/// trezorlib, see [`crate::AvailableDevice::path`].
 impl fmt::Display for AvailableWebUsbTransport {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "WebUSB ({}:{})", self.bus, self.address)
+        write!(f, "webusb:{:03}", self.bus)?;
+        self.port_numbers.iter().try_for_each(|port| write!(f, ":{port}"))
     }
 }
 
@@ -114,6 +119,7 @@ pub fn find_devices() -> Result<Vec<AvailableDevice>, Error> {
             transport: AvailableDeviceTransport::WebUsb(AvailableWebUsbTransport {
                 bus: dev.bus_number(),
                 address: dev.address(),
+                port_numbers: dev.port_numbers()?,
                 bootloader,
             }),
         });
@@ -151,4 +157,20 @@ fn open(
     handle.claim_interface(interface)?;
 
     Ok(WebUsbLink { handle, endpoint })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_path() {
+        let transport = AvailableWebUsbTransport {
+            bus: 1,
+            address: 7,
+            port_numbers: vec![4, 2],
+            bootloader: false,
+        };
+        assert_eq!(transport.to_string(), "webusb:001:4:2");
+    }
 }

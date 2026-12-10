@@ -1,5 +1,7 @@
+mod common;
+
 fn main() {
-    let trezors = trezor_client::find_devices();
+    let trezors = common::find_devices();
     println!("Found {} devices: ", trezors.len());
     for t in trezors.into_iter() {
         println!("- {}", t);
