@@ -39,7 +39,7 @@ def fixtures_master_url() -> str:
 
 def fetch_fixtures_master() -> dict[str, Any]:
     url = fixtures_master_url()
-    r = requests.get(url)
+    r = requests.get(url, timeout=DOWNLOAD_TIMEOUT)
     if r.status_code == 404:
         raise MasterFixturesMissing(url)
     r.raise_for_status()
