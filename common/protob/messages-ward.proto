@@ -346,8 +346,8 @@ message WardQueueDeleteAck {
  * Request: EXPORT what the DEVICE holds for (app_id, identifier), so the host can back it up.
  *
  * Serves from the device's own store: a change queued but not yet published, or a copy pinned by
- * WardPinCachedEntry. It never pulls, so the host is not asked for anything and cannot influence
- * what comes back.
+ * WardGetEntry with `pin`. It never pulls, so the host is not asked for anything and cannot
+ * influence what comes back.
  *
  * BACKUP IS WHY THIS EXISTS. A queued change lives in one device's flash and nowhere else, so a
  * lost or wiped device loses a change the user confirmed. Exporting it lets the host hold it and
