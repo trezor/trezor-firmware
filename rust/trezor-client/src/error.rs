@@ -61,7 +61,7 @@ pub enum Error {
     TxRequestInvalidIndex(usize),
 
     /// User provided invalid PSBT.
-    #[error("PSBT missing input tx: {0}")]
+    #[error("invalid PSBT: {0}")]
     InvalidPsbt(String),
 
     /// The requested wallet cannot be opened with the passphrase settings of the device, see
