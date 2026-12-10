@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -340,6 +341,8 @@ def fetch_baseline(
 
 SUMMARY_TEMPLATE = Path(__file__).resolve().parent / "summary.md.mako"
 OVERVIEW_TEMPLATE = Path(__file__).resolve().parent / "overview.html.mako"
+# Copied next to the overview: data.trezor.io allows no inline scripts.
+OVERVIEW_SCRIPT = Path(__file__).resolve().parent / "overview.js"
 # Uploaded next to the UI reports of the run, see the workflow.
 OVERVIEW_URL = (
     "https://data.trezor.io/dev/firmware/ui_report/{run}/clear_signing_overview.html"
@@ -466,7 +469,8 @@ class _ModelRow:
     "--html",
     "html_file",
     type=click.Path(dir_okay=False, path_type=Path),
-    help="Also write an HTML overview of all models to this file.",
+    help="Also write an HTML overview of all models to this file, and its script "
+    "next to it (same name, .js).",
 )
 @click.option("--run-id", required=True)
 @click.option(
@@ -612,10 +616,14 @@ def _write_overview(
     }
     # Safe inside <script>: no "</script>" or "<!--" in the registry's texts can end it.
     data_json = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
+    script_file = html_file.with_suffix(".js")
     template = Template(filename=str(OVERVIEW_TEMPLATE), strict_undefined=True)
     html_file.parent.mkdir(parents=True, exist_ok=True)
     # render_unicode() always returns str, despite its annotation
-    html_file.write_text(str(template.render_unicode(data_json=data_json)))
+    html_file.write_text(
+        str(template.render_unicode(data_json=data_json, script_name=script_file.name))
+    )
+    shutil.copyfile(OVERVIEW_SCRIPT, script_file)
 
 
 def _overview_case(

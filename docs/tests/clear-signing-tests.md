@@ -109,7 +109,8 @@ errors, and links to its screens in the UI report of each model (marked when the
 changed since the last nightly run). It can be filtered by result, model, text, changed
 screens, or cases whose result differs between models. To write it locally, add
 `--html <file>` (and `--fixtures <baseline fixtures>` for the screen links) to
-`nightly.py summarize`.
+`nightly.py summarize`. Its script (`overview.js`) is copied next to it, as a `.js` file of
+the same name: data.trezor.io allows no inline scripts, so the page needs both files.
 
 ## Running locally
 

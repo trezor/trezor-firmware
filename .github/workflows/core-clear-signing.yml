@@ -213,9 +213,11 @@ jobs:
       # next to the UI reports, which it links to; the summary links to it (OVERVIEW_URL)
       - name: Upload the overview
         run: |
+          DEST="s3://data.trezor.io/dev/firmware/ui_report/$GITHUB_RUN_ID"
           aws s3 cp --only-show-errors --content-type "text/html; charset=utf-8" \
-            clear-signing-overview/clear_signing_overview.html \
-            "s3://data.trezor.io/dev/firmware/ui_report/$GITHUB_RUN_ID/clear_signing_overview.html"
+            clear-signing-overview/clear_signing_overview.html "$DEST/clear_signing_overview.html"
+          aws s3 cp --only-show-errors --content-type "text/javascript; charset=utf-8" \
+            clear-signing-overview/clear_signing_overview.js "$DEST/clear_signing_overview.js"
 
   notify_scheduled_failure_to_slack:
     name: Notify Slack on nightly failure
