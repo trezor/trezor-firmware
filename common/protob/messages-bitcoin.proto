@@ -81,6 +81,17 @@ message MultisigRedeemScriptType {
 }
 
 /**
+ * Redeem script derivation for a registered BIP-388 wallet policy.
+ * @embed
+ */
+message MiniscriptRedeemPolicyType {
+    option (experimental_message) = true;
+
+    required uint32 policy_index = 1;              // policy to use (position in SignTx.policies)
+    required MiniscriptDerivation derivation = 2;  // derivation info (external/internal & index)
+}
+
+/**
  * Request: Ask device for public key corresponding to address_n path
  * @start
  * @next PublicKey
@@ -105,6 +116,20 @@ message PublicKey {
     required string xpub = 2;              // serialized form of public node
     optional uint32 root_fingerprint = 3;  // master root node fingerprint
     optional string descriptor = 4;        // BIP-380 descriptor
+}
+
+/**
+ * Request: Ask device to register BIP-388 wallet policy below.
+ * @start
+ * @next Success
+ * @next Failure
+ */
+message MiniscriptRegisterPolicy {
+    option (experimental_message) = true;
+
+    required MiniscriptPolicy policy = 1;                 // policy to register
+    required string name = 2;                             // human-readable name
+    optional string coin_name = 3 [default = 'Bitcoin'];  // coin to use
 }
 
 /**
@@ -158,6 +183,7 @@ message MiniscriptDerivation {
 
 /**
  * Request: Ask device for address corresponding to address_n path
+ * For Miniscript, use MiniscriptGetAddress instead.
  * @start
  * @next Address
  * @next Failure
@@ -171,6 +197,23 @@ message GetAddress {
         [default = SPENDADDRESS];  // used to distinguish between various address formats (non-segwit, segwit, etc.)
     optional bool ignore_xpub_magic = 6;  // ignore SLIP-0132 XPUB magic, use xpub/tpub prefix for all account types
     optional bool chunkify = 7;           // display the address in chunks of 4 characters
+}
+
+/**
+ * Request: Ask device for address derived from a registered Miniscript policy
+ * @start
+ * @next Address
+ * @next Failure
+ */
+message MiniscriptGetAddress {
+    option (experimental_message) = true;
+
+    required MiniscriptPolicy policy = 1;                 // policy to use (must be registered)
+    required MiniscriptDerivation derivation = 2;         // derivation info (external/internal & index)
+
+    optional string coin_name = 3 [default = 'Bitcoin'];  // coin to use
+    optional bool show_display = 4;                       // optionally show on display before sending the result
+    optional bool chunkify = 5;                           // display the address in chunks of 4 characters
 }
 
 /**
@@ -268,6 +311,8 @@ message SignTx {
         [default = true];  // serialize the full transaction, as opposed to only outputting the signatures
     optional CoinJoinRequest coinjoin_request = 14;  // only for preauthorized CoinJoins
     optional bool chunkify = 15;                     // display the address in chunks of 4 characters
+
+    repeated MiniscriptPolicy policies = 16 [(experimental_field) = true];  // only for Miniscript
 
     /**
      * Signing request for a CoinJoin transaction.
@@ -378,6 +423,7 @@ message TxAck {
             optional uint32 sequence = 5 [default = 4294967295];                // sequence (default=0xffffffff)
             optional InputScriptType script_type = 6 [default = SPENDADDRESS];  // defines template of input script
             optional MultisigRedeemScriptType multisig = 7;  // Filled if input is going to spend multisig output
+            optional MiniscriptRedeemPolicyType miniscript = 21 [(experimental_field) = true];
             optional uint64 amount = 8;                      // amount of previous transaction output (for segwit only)
             optional uint32 decred_tree = 9;                 // only for Decred, 0 is a normal transaction
                                                              // while 1 is a stake transaction
@@ -416,6 +462,7 @@ message TxAck {
             optional OutputScriptType script_type = 4 [default = PAYTOADDRESS];  // output script type
             optional MultisigRedeemScriptType multisig = 5;  // defines multisig address; script_type must be
                                                              // PAYTOMULTISIG
+            optional MiniscriptRedeemPolicyType miniscript = 13 [(experimental_field) = true];
             optional bytes op_return_data = 6;  // defines op_return data; script_type must be PAYTOOPRETURN,
                                                 // amount must be 0
             // optional uint32 decred_script_version = 7;   // only for Decred  // deprecated -> only 0 is supported
@@ -444,6 +491,7 @@ message TxInput {
     optional uint32 sequence = 5 [default = 0xffffffff];  // sequence
     optional InputScriptType script_type = 6 [default = SPENDADDRESS];  // defines template of input script
     optional MultisigRedeemScriptType multisig = 7;  // Filled if input is going to spend multisig output
+    optional MiniscriptRedeemPolicyType miniscript = 21 [(experimental_field) = true];
     required uint64 amount = 8;                      // amount of previous transaction output
     optional uint32 decred_tree = 9;      // only for Decred, 0 is a normal transaction while 1 is a stake transaction
     reserved 10, 11, 12;                  // fields which are in use, or have been in the past, in TxInputType
@@ -470,6 +518,7 @@ message TxOutput {
     required uint64 amount = 3;     // amount to spend in satoshis
     optional OutputScriptType script_type = 4 [default = PAYTOADDRESS];  // output script type
     optional MultisigRedeemScriptType multisig = 5;  // defines multisig address; script_type must be PAYTOMULTISIG
+    optional MiniscriptRedeemPolicyType miniscript = 13 [(experimental_field) = true];
     optional bytes op_return_data = 6;  // defines op_return data; script_type must be PAYTOOPRETURN, amount must be 0
     reserved 7, 8, 9;                   // fields which are in use, or have been in the past, in TxOutputType
     optional bytes orig_hash = 10;      // tx_hash of the original transaction where this output was
