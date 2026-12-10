@@ -100,8 +100,9 @@ static bool stop_radio(void) {
 }
 
 static bool setup(uint32_t channel, int power) {
-  // Make sure the radio test shell commands left nothing running
-  radio_test_cancel();
+  // Make sure the radio test shell commands left nothing running, including
+  // a pending rx_measure that would cancel the radio later
+  radio_lab_prepare();
   if (!stop_radio()) {
     return false;
   }

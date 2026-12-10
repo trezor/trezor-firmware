@@ -5,6 +5,7 @@
  */
 
 #include <stdlib.h>
+#include <string.h>
 
 #include <errno.h>
 #include <zephyr/init.h>
@@ -83,6 +84,62 @@ static struct radio_test_config test_config;
 
 /* If true, RX sweep, TX sweep or duty cycle test is performed. */
 static bool test_in_progress;
+
+/* Production check: one fixed 60-second RX acquisition. */
+static const struct shell *rx_measure_shell;
+static bool rx_measure_active;
+
+static void rx_report_print(const struct shell *shell)
+{
+	struct radio_rx_stats rx_stats;
+	int32_t rssi_average_dbm;
+
+	memset(&rx_stats, 0, sizeof(rx_stats));
+	radio_rx_stats_get(&rx_stats);
+
+	shell_print(shell, "CRC: %s", radio_test_crc_get() ? "on" : "off");
+	shell_print(shell, "RX completed address-matched packets: %u", rx_stats.packet_cnt);
+	shell_print(shell, "RX expected 0xF0 packets: %u", rx_stats.expected_payload_cnt);
+	shell_print(shell, "RX unexpected payload packets: %u",
+		    rx_stats.unexpected_payload_cnt);
+
+	if (rx_stats.rssi_sample_cnt == 0) {
+		shell_print(shell, "RSSI of expected packets: no samples");
+		return;
+	}
+
+	rssi_average_dbm = rx_stats.rssi_sum_dbm / (int32_t)rx_stats.rssi_sample_cnt;
+	shell_print(shell,
+		    "RSSI of expected packets [dBm]: last %d, average %d, min %d, max %d, samples %u",
+		    rx_stats.rssi_last_dbm, rssi_average_dbm, rx_stats.rssi_min_dbm,
+		    rx_stats.rssi_max_dbm, rx_stats.rssi_sample_cnt);
+}
+
+static void rx_measure_work_handler(struct k_work *work)
+{
+	ARG_UNUSED(work);
+
+	if (!rx_measure_active) {
+		return;
+	}
+
+	radio_test_cancel();
+	rx_measure_active = false;
+	shell_print(rx_measure_shell, "RX measurement complete (60 s)");
+	rx_report_print(rx_measure_shell);
+}
+
+K_WORK_DELAYABLE_DEFINE(rx_measure_work, rx_measure_work_handler);
+
+/* Serialize the legacy delayed measurement with the bounded laboratory tests. */
+void radio_lab_prepare(void)
+{
+	struct k_work_sync sync;
+	k_work_cancel_delayable_sync(&rx_measure_work, &sync);
+	rx_measure_active = false;
+	radio_test_cancel();
+	test_in_progress = false;
+}
 
 #if CONFIG_HAS_HW_NRF_RADIO_IEEE802154
 static void ieee_channel_check(const struct shell *shell, uint8_t channel)
@@ -546,6 +603,7 @@ static int cmd_print(const struct shell *shell, size_t argc, char **argv)
 	}
 
 	shell_print(shell, "TX power : %d dBm", config.txpower);
+	shell_print(shell, "CRC: %s", radio_test_crc_get() ? "on" : "off");
 
 	switch (config.tx_pattern) {
 	case TRANSMIT_PATTERN_RANDOM:
@@ -583,6 +641,21 @@ static int cmd_print(const struct shell *shell, size_t argc, char **argv)
 		config.delay_ms,
 		config.duty_cycle);
 
+	return 0;
+}
+
+static int cmd_crc(const struct shell *shell, size_t argc, char **argv)
+{
+	if (argc == 2 && strcmp(argv[1], "on") == 0) {
+		radio_test_crc_set(true);
+	} else if (argc == 2 && strcmp(argv[1], "off") == 0) {
+		radio_test_crc_set(false);
+	} else if (argc != 1) {
+		shell_help(shell);
+		return SHELL_CMD_HELP_PRINTED;
+	}
+
+	shell_print(shell, "CRC: %s", radio_test_crc_get() ? "on" : "off");
 	return 0;
 }
 
@@ -1159,6 +1232,42 @@ static int cmd_print_payload(const struct shell *shell, size_t argc,
 	return 0;
 }
 
+static int cmd_rx_report(const struct shell *shell, size_t argc, char **argv)
+{
+	rx_report_print(shell);
+
+	return 0;
+}
+
+static int cmd_rx_measure(const struct shell *shell, size_t argc, char **argv)
+{
+	if (argc != 1) {
+		shell_error(shell, "%s: no arguments expected", argv[0]);
+		return -EINVAL;
+	}
+
+	/* Always start with a clean receiver and fresh statistics. */
+	k_work_cancel_delayable(&rx_measure_work);
+	radio_test_cancel();
+	rx_measure_active = false;
+
+	memset(&test_config, 0, sizeof(test_config));
+	test_config.type = RX;
+	test_config.mode = config.mode;
+	test_config.params.rx.channel = config.channel_start;
+	test_config.params.rx.pattern = config.tx_pattern;
+#if CONFIG_FEM
+	test_config.fem = config.fem;
+#endif /* CONFIG_FEM */
+	radio_test_start(&test_config);
+
+	rx_measure_shell = shell;
+	rx_measure_active = true;
+	k_work_reschedule(&rx_measure_work, K_SECONDS(60));
+	shell_print(shell, "RX measurement started (60 s)");
+	return 0;
+}
+
 #if CONFIG_FEM
 static int cmd_fem(const struct shell *shell, size_t argc, char **argv)
 {
@@ -1471,6 +1580,13 @@ SHELL_CMD_REGISTER(start_rx_sweep, NULL, "Start RX sweep", cmd_rx_sweep_start);
 SHELL_CMD_REGISTER(start_tx_sweep, NULL, "Start TX sweep", cmd_tx_sweep_start);
 SHELL_CMD_REGISTER(start_rx, NULL, "Start RX", cmd_rx_start);
 SHELL_CMD_REGISTER(print_rx, NULL, "Print RX payload", cmd_print_payload);
+SHELL_CMD_ARG_REGISTER(crc, NULL,
+		       "Show or set the 24-bit test CRC <on|off>, used by the next test",
+		       cmd_crc, 1, 1);
+SHELL_CMD_REGISTER(rx_report, NULL,
+		   "Report count and RSSI of received pattern_11110000 packets", cmd_rx_report);
+SHELL_CMD_REGISTER(rx_measure, NULL,
+		   "Measure the current RX channel and pattern for 60 seconds", cmd_rx_measure);
 #if defined(TOGGLE_DCDC_HELP)
 SHELL_CMD_REGISTER(toggle_dcdc_state, NULL, TOGGLE_DCDC_HELP, cmd_toggle_dc);
 #endif

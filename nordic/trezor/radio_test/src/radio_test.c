@@ -45,6 +45,10 @@
 /* Frequency calculation for a given channel. */
 #define CHAN_TO_FREQ(_channel) (2400 + _channel)
 
+/* Shared by the Trezor transmitter and Nordic-dongle receiver. */
+#define RADIO_TEST_CRC_POLYNOMIAL 0x00065BUL
+#define RADIO_TEST_CRC_INIT       0x555555UL
+
 #if defined(CONFIG_SOC_SERIES_NRF54HX)
 	#define RADIO_TEST_EGU                     NRF_EGU020
 	#define RADIO_TEST_TIMER_INSTANCE          020
@@ -88,6 +92,20 @@ static uint8_t rx_packet[RADIO_MAX_PAYLOAD_LEN];
 static uint32_t tx_packet_cnt;
 /* Number of received packets with valid CRC. */
 static uint32_t rx_packet_cnt;
+/* Number of received packets with the expected 0xF0 payload. */
+static uint32_t rx_expected_payload_cnt;
+/* Number of received packets with a different payload. */
+static uint32_t rx_unexpected_payload_cnt;
+/* RSSI statistics collected only from packets with the expected payload. */
+static uint32_t rx_rssi_sample_cnt;
+static int8_t rx_rssi_last_dbm;
+static int8_t rx_rssi_min_dbm;
+static int8_t rx_rssi_max_dbm;
+static int32_t rx_rssi_sum_dbm;
+
+/* Whether radio_config() enables the shared 24-bit CRC; off by default to
+ * stay compatible with the stock radio test. */
+static bool crc_enabled;
 
 /* Radio current channel (frequency). */
 static uint8_t current_channel;
@@ -474,9 +492,18 @@ static void radio_config(nrf_radio_mode_t mode, enum transmit_pattern pattern)
 	nrf_radio_modecnf0_set(NRF_RADIO, true, RADIO_MODECNF0_DTX_Center);
 #endif /* defined(CONFIG_SOC_SERIES_NRF54HX) || defined(CONFIG_SOC_SERIES_NRF54LX) */
 
-	/* Disable CRC. */
-	nrf_radio_crc_configure(NRF_RADIO, RADIO_CRCCNF_LEN_Disabled,
-				NRF_RADIO_CRC_ADDR_INCLUDE, 0);
+	if (crc_enabled) {
+		/* A shared 24-bit CRC makes CRCOK a hardware filter for our complete
+		 * radio-test frame, rather than just an energy or address indication. */
+		nrf_radio_crc_configure(NRF_RADIO, RADIO_CRCCNF_LEN_Three,
+					NRF_RADIO_CRC_ADDR_SKIP, RADIO_TEST_CRC_POLYNOMIAL);
+		nrf_radio_crcinit_set(NRF_RADIO, RADIO_TEST_CRC_INIT);
+	} else {
+		/* Stock radio test behaviour, compatible with an unmodified peer.
+		 * CRCOK then fires for every address-matched packet. */
+		nrf_radio_crc_configure(NRF_RADIO, RADIO_CRCCNF_LEN_Disabled,
+					NRF_RADIO_CRC_ADDR_INCLUDE, 0);
+	}
 
 	/* Set the device address 0 to use when transmitting. */
 	nrf_radio_txaddress_set(NRF_RADIO, 0);
@@ -840,14 +867,24 @@ static void radio_rx(uint8_t mode, uint8_t channel, enum transmit_pattern patter
 
 	nrf_radio_shorts_enable(NRF_RADIO,
 				NRF_RADIO_SHORT_READY_START_MASK |
-				NRF_RADIO_SHORT_END_START_MASK);
+				RADIO_TEST_SHORT_END_START_MASK |
+				NRF_RADIO_SHORT_ADDRESS_RSSISTART_MASK);
 	nrf_radio_packetptr_set(NRF_RADIO, rx_packet);
 
 	radio_config(mode, pattern);
 	radio_channel_set(mode, channel);
 
 	rx_packet_cnt = 0;
+	rx_expected_payload_cnt = 0;
+	rx_unexpected_payload_cnt = 0;
+	rx_rssi_sample_cnt = 0;
+	rx_rssi_last_dbm = 0;
+	rx_rssi_min_dbm = 0;
+	rx_rssi_max_dbm = 0;
+	rx_rssi_sum_dbm = 0;
+	nrf_radio_event_clear(NRF_RADIO, NRF_RADIO_EVENT_RSSIEND);
 
+	nrf_radio_event_clear(NRF_RADIO, NRF_RADIO_EVENT_CRCOK);
 	nrf_radio_int_enable(NRF_RADIO, NRF_RADIO_INT_CRCOK_MASK);
 
 #if CONFIG_FEM
@@ -1009,6 +1046,16 @@ void radio_test_cancel(void)
 	radio_disable();
 }
 
+void radio_test_crc_set(bool enable)
+{
+	crc_enabled = enable;
+}
+
+bool radio_test_crc_get(void)
+{
+	return crc_enabled;
+}
+
 void radio_rx_stats_get(struct radio_rx_stats *rx_stats)
 {
 	size_t size;
@@ -1029,6 +1076,13 @@ void radio_rx_stats_get(struct radio_rx_stats *rx_stats)
 	rx_stats->last_packet.buf = rx_packet;
 	rx_stats->last_packet.len = size;
 	rx_stats->packet_cnt = rx_packet_cnt;
+	rx_stats->expected_payload_cnt = rx_expected_payload_cnt;
+	rx_stats->unexpected_payload_cnt = rx_unexpected_payload_cnt;
+	rx_stats->rssi_sample_cnt = rx_rssi_sample_cnt;
+	rx_stats->rssi_last_dbm = rx_rssi_last_dbm;
+	rx_stats->rssi_min_dbm = rx_rssi_min_dbm;
+	rx_stats->rssi_max_dbm = rx_rssi_max_dbm;
+	rx_stats->rssi_sum_dbm = rx_rssi_sum_dbm;
 }
 
 #if NRF_POWER_HAS_DCDCEN_VDDH || NRF_POWER_HAS_DCDCEN
@@ -1130,10 +1184,36 @@ void radio_handler(const void *context)
 	const struct radio_test_config *config =
 		(const struct radio_test_config *) context;
 
-	if (nrf_radio_int_enable_check(NRF_RADIO, NRF_RADIO_INT_CRCOK_MASK) &&
+	if (config->type == RX &&
+	    nrf_radio_int_enable_check(NRF_RADIO, NRF_RADIO_INT_CRCOK_MASK) &&
 	    nrf_radio_event_check(NRF_RADIO, NRF_RADIO_EVENT_CRCOK)) {
+		bool rssi_ready;
+
 		nrf_radio_event_clear(NRF_RADIO, NRF_RADIO_EVENT_CRCOK);
 		rx_packet_cnt++;
+		/* CRC covers the length and complete 0xF0 test payload.  Counting the
+		 * CRCOK event avoids reading a receive buffer which the radio may
+		 * already have started to refill for the next packet. */
+		rx_expected_payload_cnt++;
+		rssi_ready = nrf_radio_event_check(NRF_RADIO, NRF_RADIO_EVENT_RSSIEND);
+		if (rssi_ready) {
+			nrf_radio_event_clear(NRF_RADIO, NRF_RADIO_EVENT_RSSIEND);
+		}
+
+		if (rssi_ready) {
+			int8_t rssi_dbm = -(int8_t)nrf_radio_rssi_sample_get(NRF_RADIO);
+
+			rx_rssi_last_dbm = rssi_dbm;
+			rx_rssi_sum_dbm += rssi_dbm;
+			if (rx_rssi_sample_cnt == 0 || rssi_dbm < rx_rssi_min_dbm) {
+				rx_rssi_min_dbm = rssi_dbm;
+			}
+			if (rx_rssi_sample_cnt == 0 || rssi_dbm > rx_rssi_max_dbm) {
+				rx_rssi_max_dbm = rssi_dbm;
+			}
+			rx_rssi_sample_cnt++;
+		}
+
 		if (config->params.rx.packets_num) {
 			if (rx_packet_cnt == config->params.rx.packets_num) {
 				k_work_reschedule(&rx_timeout_work, K_NO_WAIT);
@@ -1141,6 +1221,7 @@ void radio_handler(const void *context)
 				k_work_reschedule(&rx_timeout_work, K_MSEC(RX_PACKET_TIMEOUT_MS));
 			}
 		}
+		return;
 	}
 
 	if (nrf_radio_int_enable_check(NRF_RADIO, NRF_RADIO_INT_END_MASK) &&

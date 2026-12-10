@@ -9,7 +9,10 @@
 
 #include <zephyr/types.h>
 #include <hal/nrf_radio.h>
+
+#if CONFIG_FEM
 #include <fem_al/fem_al.h>
+#endif /* CONFIG_FEM */
 
 #ifdef NRF53_SERIES
 #ifndef RADIO_TXPOWER_TXPOWER_Pos3dBm
@@ -34,7 +37,9 @@
 /** IEEE 802.15.4 maximum channel. */
 #define IEEE_MAX_CHANNEL	26
 
+#if CONFIG_FEM
 #define FEM_USE_DEFAULT_TX_POWER_CONTROL 0xFF
+#endif /* CONFIG_FEM */
 
 /**@brief Radio transmit and address pattern. */
 enum transmit_pattern {
@@ -70,6 +75,7 @@ enum radio_test_mode {
 };
 
 /**@brief Radio test front-end module (FEM) configuration */
+#if CONFIG_FEM
 struct radio_test_fem {
 	/* Front-end module radio ramp-up time in microseconds. */
 	uint32_t ramp_up_time;
@@ -80,6 +86,7 @@ struct radio_test_fem {
 	 */
 	fem_tx_power_control tx_power_control;
 };
+#endif /* CONFIG_FEM */
 
 /**@brief Radio test configuration. */
 struct radio_test_config {
@@ -192,8 +199,29 @@ struct radio_rx_stats {
 		size_t len;
 	} last_packet;
 
-	/** Number of received packets with valid CRC. */
+	/** Number of completed packets accepted by the configured radio address. */
 	uint32_t packet_cnt;
+
+	/** Number of packets whose payload is entirely 0xF0. */
+	uint32_t expected_payload_cnt;
+
+	/** Number of received packets whose payload is not entirely 0xF0. */
+	uint32_t unexpected_payload_cnt;
+
+	/** Number of RSSI samples collected from packets with an expected payload. */
+	uint32_t rssi_sample_cnt;
+
+	/** RSSI of the most recently received expected packet, in dBm. */
+	int8_t rssi_last_dbm;
+
+	/** Lowest RSSI of expected packets, in dBm. */
+	int8_t rssi_min_dbm;
+
+	/** Highest RSSI of expected packets, in dBm. */
+	int8_t rssi_max_dbm;
+
+	/** Sum of RSSI samples of expected packets, in dBm. */
+	int32_t rssi_sum_dbm;
 };
 
 /**
@@ -225,6 +253,17 @@ void radio_test_cancel(void);
  */
 void radio_rx_stats_get(struct radio_rx_stats *rx_stats);
 
+/**@brief Function for enabling or disabling the 24-bit CRC used by the
+ *        BLE and proprietary modes. Takes effect when the next test starts.
+ *
+ * @param[in] enable  True to use the shared CRC (poly 0x65B, init 0x555555),
+ *                    false for the stock radio test behaviour (no CRC).
+ */
+void radio_test_crc_set(bool enable);
+
+/**@brief Function for reading the CRC setting, see radio_test_crc_set(). */
+bool radio_test_crc_get(void);
+
 /**
  * @brief Function for toggling the DC/DC converter state.
  *
@@ -238,5 +277,11 @@ void toggle_dcdc_state(uint8_t dcdc_state);
  * the application calls it once it has handed the radio over.
  */
 int radio_cmd_init(void);
+
+/**@brief Function for stopping any test started from the shell, including a
+ *        pending rx_measure, before a test outside the radio test takes the
+ *        radio.
+ */
+void radio_lab_prepare(void);
 
 #endif /* RADIO_TEST_H_ */
