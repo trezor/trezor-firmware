@@ -109,6 +109,8 @@ message PublicKey {
 
 /**
  * BIP-388 wallet policy, verified and persisted on device, under a specific passphrase.
+ * The host must provide exactly the same policy during registration, address verification and signing flows,
+ * since its protobuf serialization is used for comparison.
  * @embed
  */
 message MiniscriptPolicy {
