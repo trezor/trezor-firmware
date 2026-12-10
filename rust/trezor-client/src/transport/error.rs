@@ -27,9 +27,9 @@ pub enum Error {
     #[error("timeout expired while reading from device")]
     DeviceReadTimeout,
 
-    /// The device sent a chunk with a wrong magic value.
-    #[error("the device sent a chunk with a wrong magic value")]
-    DeviceBadMagic,
+    /// The device sent an invalid message using protocol v1.
+    #[error("invalid message: {0}")]
+    Codec(#[from] crate::protocol::v1::CodecError),
 
     /// Received a non-existing message type from the device.
     #[error("received a non-existing message type from the device")]
