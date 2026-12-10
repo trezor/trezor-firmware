@@ -166,6 +166,17 @@ static bool display_bitblt_fits(const gfx_bitblt_t* bb) {
          bb->dst_y + bb->height <= DISPLAY_RESY;
 }
 
+// Whether a DMA2D bitblt passes the checks of the device's DMA2D driver. It
+// returns false for one that does not, and the guest draws it in software.
+// - `src_bits` is 0 for a fill
+// - only RGBA8888_COPY_RGBA8888 reads `src_downscale`; the DMA2D refuses it
+static bool dma2d_bitblt_fits(const gfx_bitblt_t* bb, size_t dst_bits,
+                              size_t src_bits) {
+  return gfx_bitblt_check_dst_x(bb, dst_bits) &&
+         (src_bits == 0 || gfx_bitblt_check_src_x(bb, src_bits)) &&
+         bb->src_downscale == 0;
+}
+
 // Writes a host `size_t` to a guest `size_t`
 static bool put_size(armguest_t* g, uint32_t addr, size_t value) {
   g_size_t* out = OUT(addr, sizeof(*out));
@@ -1202,24 +1213,26 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
     case SYSCALL_DMA2D_WAIT:
       break;
 
-#define DMA2D_CASE(name, fn, src)                         \
-  case SYSCALL_DMA2D_##name: {                            \
-    gfx_bitblt_t bb;                                      \
-    CHECK(bitblt_from_guest(g, args[0], true, src, &bb)); \
-    fn(&bb);                                              \
-    args[0] = true;                                       \
+#define DMA2D_CASE(name, fn, dst_bits, src_bits)                      \
+  case SYSCALL_DMA2D_##name: {                                        \
+    gfx_bitblt_t bb;                                                  \
+    CHECK(bitblt_from_guest(g, args[0], true, (src_bits) != 0, &bb)); \
+    args[0] = dma2d_bitblt_fits(&bb, (dst_bits), (src_bits));         \
+    if (args[0]) {                                                    \
+      fn(&bb);                                                        \
+    }                                                                 \
   } break;
-      DMA2D_CASE(RGB565_FILL, gfx_rgb565_fill, false)
-      DMA2D_CASE(RGB565_COPY_MONO4, gfx_rgb565_copy_mono4, true)
-      DMA2D_CASE(RGB565_COPY_RGB565, gfx_rgb565_copy_rgb565, true)
-      DMA2D_CASE(RGB565_BLEND_MONO4, gfx_rgb565_blend_mono4, true)
-      DMA2D_CASE(RGB565_BLEND_MONO8, gfx_rgb565_blend_mono8, true)
-      DMA2D_CASE(RGBA8888_FILL, gfx_rgba8888_fill, false)
-      DMA2D_CASE(RGBA8888_COPY_MONO4, gfx_rgba8888_copy_mono4, true)
-      DMA2D_CASE(RGBA8888_COPY_RGB565, gfx_rgba8888_copy_rgb565, true)
-      DMA2D_CASE(RGBA8888_COPY_RGBA8888, gfx_rgba8888_copy_rgba8888, true)
-      DMA2D_CASE(RGBA8888_BLEND_MONO4, gfx_rgba8888_blend_mono4, true)
-      DMA2D_CASE(RGBA8888_BLEND_MONO8, gfx_rgba8888_blend_mono8, true)
+      DMA2D_CASE(RGB565_FILL, gfx_rgb565_fill, 16, 0)
+      DMA2D_CASE(RGB565_COPY_MONO4, gfx_rgb565_copy_mono4, 16, 4)
+      DMA2D_CASE(RGB565_COPY_RGB565, gfx_rgb565_copy_rgb565, 16, 16)
+      DMA2D_CASE(RGB565_BLEND_MONO4, gfx_rgb565_blend_mono4, 16, 4)
+      DMA2D_CASE(RGB565_BLEND_MONO8, gfx_rgb565_blend_mono8, 16, 8)
+      DMA2D_CASE(RGBA8888_FILL, gfx_rgba8888_fill, 32, 0)
+      DMA2D_CASE(RGBA8888_COPY_MONO4, gfx_rgba8888_copy_mono4, 32, 4)
+      DMA2D_CASE(RGBA8888_COPY_RGB565, gfx_rgba8888_copy_rgb565, 32, 16)
+      DMA2D_CASE(RGBA8888_COPY_RGBA8888, gfx_rgba8888_copy_rgba8888, 32, 32)
+      DMA2D_CASE(RGBA8888_BLEND_MONO4, gfx_rgba8888_blend_mono4, 32, 4)
+      DMA2D_CASE(RGBA8888_BLEND_MONO8, gfx_rgba8888_blend_mono8, 32, 8)
 
 #ifdef USE_TROPIC
     case SYSCALL_TROPIC_PING: {
