@@ -20,7 +20,7 @@ fn convert_path_from_str(derivation: &str) -> Vec<u32> {
 }
 
 fn device_selector() -> trezor_client::AvailableDevice {
-    let mut devices = trezor_client::find_devices(false);
+    let mut devices = trezor_client::find_devices();
 
     if devices.is_empty() {
         panic!("No devices connected");

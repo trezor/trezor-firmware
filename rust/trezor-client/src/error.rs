@@ -15,6 +15,9 @@ pub enum Error {
     /// More than one device was plugged in.
     #[error("multiple Trezor devices found")]
     DeviceNotUnique,
+    /// The DebugLink of the device is unknown, see [`crate::Trezor::debuglink`].
+    #[error("DebugLink not available")]
+    DebugLinkUnavailable,
     /// The device returned an invalid signature.
     #[error("device returned invalid signature")]
     MalformedSignature,
