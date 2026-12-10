@@ -115,6 +115,9 @@ jobs:
         app: [testapp]
     env:
       APP: ${{ matrix.app }}
+    permissions:
+      id-token: write  # for fetching the OIDC token for AWS
+      contents: read   # for actions/checkout
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
@@ -123,4 +126,36 @@ jobs:
       - uses: $/.github/actions/environment
       # universal emulator with app loading and debuglink
       - run: nix-shell --run "uv run xtask build firmware --emulator -m T3W1 -p test --apps true"
-      - run: nix-shell --run "uv run core/emu.py --headless --temporary-profile -q -c env -C sdk/apps cargo app-tool device-test -p $APP -m t3w1 -e"
+      - run: nix-shell --run "uv run core/emu.py --headless --temporary-profile -q -c env -C sdk/apps cargo app-tool device-test -p $APP -m t3w1 -e --ui test"
+      - uses: $/.github/actions/ui-report
+        with:
+          model: t3w1
+          lang: en
+          status: ${{ job.status }}
+          app-root: sdk/apps/${{ matrix.app }}
+          job-name: extapp_device_test_${{ matrix.app }}
+        if: always()
+        continue-on-error: true
+
+  # like core_ui_comment in core.yml, with the apps as columns
+  ui_comment:
+    name: Post comment with UI diff URLs
+    # run UI comment job only for 'trezor/trezor-firmware' scheduled workflows and internal PRs (see #5381)
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.repository == 'trezor/trezor-firmware'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PULL_COMMENT_PATH: ${{ github.workspace }}/tests/extapp-pull-comment.md
+    permissions:
+      contents: read        # for actions/checkout
+      pull-requests: write  # for comments on PR
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
+      - run: sleep 1m  # try avoiding github api rate limit
+      - run: |
+          python ci/make_extapp_pull_comment.py "${{ github.run_id }}" > ${PULL_COMMENT_PATH}
+          cat ${PULL_COMMENT_PATH} >> $GITHUB_STEP_SUMMARY
+      - uses: $/.github/actions/ui-comment
+        if: github.event_name == 'pull_request'

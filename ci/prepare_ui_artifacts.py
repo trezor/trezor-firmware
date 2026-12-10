@@ -1,3 +1,4 @@
+import os
 import shutil
 import sys
 from collections.abc import Iterable
@@ -7,7 +8,9 @@ from pathlib import Path
 import click
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+# the app (relative to ROOT) whose `tests/ui_tests` to prepare; Core by default
+APP_ROOT = (ROOT / os.environ.get("UI_APP_ROOT", ".")).resolve()
+sys.path.insert(0, str(APP_ROOT))
 from tests.ui_tests.common import TestResult, get_current_fixtures  # isort:skip
 
 FIXTURES = get_current_fixtures()

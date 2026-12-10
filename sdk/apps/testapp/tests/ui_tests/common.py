@@ -24,19 +24,21 @@ SCREENS_DIR = UI_TESTS_DIR / "screens"
 IMAGES_DIR = SCREENS_DIR / "all_images"
 FIXTURES_FILE = UI_TESTS_DIR / "fixtures.json"
 
-# fixtures.json are structured as follows:
+# fixtures.json are structured as core's:
 # {
 #   "model": {
-#       "model_language-test_name": "hash",
+#     "group": {
+#       "model_language_test_name": "hash",
 #       ...
-#   },
-#   ...
-# }
-# IOW, FixturesType = dict[<model>, dict[<fixtures_name>, <hash>]]
-FixturesType = t.NewType("FixturesType", dict[str, dict[str, str]])
+#   }}}
+# IOW, FixturesType = dict[<model>, dict[<group>, dict[<fixtures_name>, <hash>]]]
+FixturesType = t.NewType("FixturesType", dict[str, dict[str, dict[str, str]]])
+
+# the app's tests are all device tests
+GROUP = "device_tests"
 
 FIXTURES: FixturesType = FixturesType({})
-_FIXTURE_KEY_RE = re.compile(r"^(?P<model>[^_]+)_(?P<language>[^-]+)-(?P<name>.+)$")
+_FIXTURE_KEY_RE = re.compile(r"^(?P<model>[^_]+)_(?P<language>[^_]+)_(?P<name>.+)$")
 
 
 def get_current_fixtures() -> FixturesType:
@@ -60,7 +62,7 @@ def prepare_fixtures(
 
     fixtures = deepcopy(get_current_fixtures())
     for model, new_content in grouped_tests.items():
-        current_content = fixtures.setdefault(model, {})
+        current_content = fixtures.setdefault(model, {}).setdefault(GROUP, {})
 
         if remove_missing:
             tested_languages = {
@@ -84,10 +86,10 @@ def write_fixtures_only_new_results(
     dest: Path,
 ) -> None:
     """Generate new results file with only the tests that were actually run."""
-    content: dict[str, dict[str, str]] = {}
+    content: dict[str, dict[str, dict[str, str]]] = {}
     for res in results:
-        model = content.setdefault(res.test.model, {})
-        model[res.test.fixtures_name] = res.actual_hash
+        group = content.setdefault(res.test.model, {}).setdefault(GROUP, {})
+        group[res.test.fixtures_name] = res.actual_hash
     dest.write_text(json.dumps(content, indent=0, sort_keys=True) + "\n")
 
 
@@ -225,8 +227,12 @@ class TestCase:
         return f"{self.model}_{self.language}-{self.name}"
 
     @property
+    def group(self) -> str:
+        return GROUP
+
+    @property
     def fixtures_name(self) -> str:
-        return self.id
+        return f"{self.model}_{self.language}_{self.name}"
 
     @classmethod
     def from_fixtures(cls, fixtures_name: str) -> Self:
@@ -292,6 +298,7 @@ class TestResult:
             self.expected_hash = (
                 get_current_fixtures()
                 .get(self.test.model, {})
+                .get(GROUP, {})
                 .get(self.test.fixtures_name)
             )
 
