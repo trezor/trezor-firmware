@@ -81,10 +81,10 @@ fn relay_proof(token: &str, tag: &[u8], client_nonce: &[u8], wardd_nonce: &[u8])
 /// cannot drive the wallet.
 pub const DEVICE_CALLS: [&str; 8] = [
     "WardSync",
-    "WardIngestAttestation",
-    "WardReconcile",
     "WardVerifyChain",
+    "WardCatchUp",
     "WardRejoin",
+    "WardRollForward",
     "WardFlushQueue",
     "WardEntryAck",
     "WardChainLinkAck",
@@ -176,10 +176,7 @@ impl WarddClient {
             )
             .await?;
         let field = |name: &str| {
-            hello[name]
-                .as_str()
-                .and_then(|h| hex::decode(h).ok())
-                .filter(|b| b.len() == 32)
+            hello[name].as_str().and_then(|h| hex::decode(h).ok()).filter(|b| b.len() == 32)
         };
         let refused = || RelayError::Wardd {
             code: "unauthorised".into(),
@@ -222,8 +219,9 @@ impl WarddClient {
                 let name = call.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
                 let message = call.get("message").cloned().unwrap_or_else(|| json!({}));
                 let outcome = match pipe.as_deref_mut() {
-                    _ if !DEVICE_CALLS.contains(&name.as_str())
-                        && (method, name.as_str()) != ("revert", "WardRollback") => {
+                    _ if !DEVICE_CALLS.contains(&name.as_str()) &&
+                        (method, name.as_str()) != ("revert", "WardRollback") =>
+                    {
                         Err(PipeError::Other(format!("wardd may not send {name}")))
                     }
                     Some(p) => p.call(&name, message).await,

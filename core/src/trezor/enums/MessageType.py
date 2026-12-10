@@ -295,12 +295,8 @@ if not utils.BITCOIN_ONLY:
     WardLeafAck = 2305
     WardSync = 2307
     WardSyncAck = 2308
-    WardIngestAttestation = 2309
-    WardIngestAttestationAck = 2310
-    WardReconcile = 2311
-    WardReconcileAck = 2312
     WardVerifyChain = 2313
-    WardVerifyChainAck = 2314
+    WardAdoptAck = 2314
     WardRollback = 2315
     WardRollbackAck = 2316
     WardExportKeys = 2355
@@ -315,10 +311,8 @@ if not utils.BITCOIN_ONLY:
     WardChainRequest = 2345
     WardChainLinkAck = 2346
     WardRejoin = 2347
-    WardRejoinAck = 2348
     WardSetPointer = 2349
     WardCatchUp = 2350
-    WardCatchUpAck = 2351
     WardSetPersistWithoutWm = 2352
     WardRollForward = 2353
     WardRollForwardAck = 2354

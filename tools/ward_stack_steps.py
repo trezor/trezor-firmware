@@ -337,14 +337,13 @@ _STEPS = {
     "STRANDED: device 1 cannot sync through host 2's wardd": About(
         "Device 1 holds #17, which the rollback removed; adopting #19 means walking back to #17, "
         "and device 2's wardd holds the rollback but not #16 -> #17 -> #18. It has no link into "
-        "#18 from #17, so it sends WardReconcile -- its path for a device that approved the "
-        "rollback itself and can recognise it -- and device 1, which did not, refuses: "
-        "'reconcile adopts at most one step'. GAP: refused.",
+        "#18 from #17, so device 1's walk back from the attested #19 cannot reach #17, and "
+        "device 1 refuses: the chain does not descend from its head. GAP: refused.",
         refusal=True,
     ),
     "STRANDED: device 1 cannot rejoin through host 2's wardd": About(
         "Asked to rejoin, device 2's wardd cannot name a fork point from what it holds, so it "
-        "never sends WardRejoin and falls back to the same reconcile, refused the same way. "
+        "never sends WardRejoin and falls back to the same sync, refused the same way. "
         "(That the device refuses WardRejoin itself without the links is shown by the firmware "
         "test test_ward_gap_a_rolled_back_device_cannot_adopt_without_its_links.) GAP: refused.",
         refusal=True,
@@ -369,8 +368,8 @@ _STEPS = {
         "while the records stay apart."
     ),
     "device 1 synced to the WM's head through host 1's wardd": About(
-        "The device syncs: wardd fetches the WM's attested head and the device reconciles its "
-        "stored head with it. Passes when the device reports a counter."
+        "The device syncs: wardd fetches the WM's attested head and the device walks back from it "
+        "to its stored head and adopts it. Passes when the device reports a counter."
     ),
     "device 1 wrote addr1 = label_one; the WM accepted it and device 1 adopted the new head": About(
         "The device authorises a new entry (addr1 = label_one) on screen. wardd stores and "
@@ -568,8 +567,8 @@ _STEPS = {
     "the WM and host 1's replica are back at #0, with the root from before the add": About(
         "The WM, the replica and the root are back at the head and the root from before the add."
     ),
-    "device 1's next sync is a plain reconcile at the restored head: nothing is left to roll forward": About(
-        "One more sync is a plain reconcile at the same head: nothing is left to roll forward."
+    "device 1's next sync is a plain adoption at the restored head: nothing is left to roll forward": About(
+        "One more sync is a plain adoption at the same head: nothing is left to roll forward."
     ),
 }
 # Checks of the host side or the services that need no Trezor: tagged INFRA.
@@ -822,7 +821,7 @@ _REVERT_SECTIONS = {
 }
 # anything that is the WM's: its own lines, wardd's or the adapter's words for it, an attestation
 _WM_INVOLVED = re.compile(
-    r"\bWM\b|wm_unavailable|wmAvailable|Manager|WardIngestAttestation", re.IGNORECASE
+    r"\bWM\b|wm_unavailable|wmAvailable|Manager|WardVerifyChain|WardRejoin", re.IGNORECASE
 )
 # what a wardd says when it rebuilds with no WM to ask: the WM's absence, not its part in a step
 _WM_ABSENT = re.compile(r"\(no WM head; highest buildable\)")
@@ -1017,7 +1016,7 @@ _LOOKUP = {
 _W_CALL = re.compile(r"^\[\d+\] #(\d+) (\w+)(?: (ok|FAILED)\b ?(.*)| (.*))?$")
 # a relayed device message; a reply that reports the device's stored head carries it (its
 # root too, except a `WardSyncAck` above genesis, which does not say it); a request may say
-# what it carries (the attestation a `WardIngestAttestation` delivers)
+# what it carries (the attestation a `WardVerifyChain` delivers)
 _W_RELAY = re.compile(
     r"^\[\d+\] #(\d+)\s+(->|<-)\s+(\w+)(?: counter=(\d+)(?: root=(\S+))?)?(.*)$"
 )
@@ -1159,6 +1158,8 @@ def flow(
     heads = dict(step.heads) if heads is None else heads
     devices, relayed = _relayed(step)
     methods: dict[tuple[str, str], str] = {}
+    # each device's last relayed request, which says what its `WardAdoptAck` answers
+    asked: dict[str, str] = {}
     last_wardd = "wardd"
     for index, r in enumerate(step.records):
         src, text = r.source, r.text
@@ -1173,6 +1174,8 @@ def flow(
                     _DEVICE_OF[src],
                 )
                 plugged[device] = _HOST_OF[src]
+                if arrow == "->":
+                    asked[device] = name
                 if methods.get((src, number)) == "openStore":
                     name = _LOOKUP.get(name, name)
                 known = heads.get(device)
@@ -1181,7 +1184,11 @@ def flow(
                     # a root not said: the one it adopted at this counter, if any was seen
                     if root is None and known is not None and known[0] == int(counter):
                         root = known[1]
-                    if name in _ADOPTING:
+                    if (
+                        name == "WardAdoptAck"
+                        and asked.get(device) in _ADOPTING
+                        and "wm_behind" not in (carried or "")
+                    ):
                         session = _keep_nonce(
                             f"fresh: adopted #{counter}, attested by the WM", session
                         )
@@ -1374,8 +1381,9 @@ def flow(
     return out
 
 
-# replies by which a device adopts a head the WM attested this round
-_ADOPTING = ("WardReconcileAck", "WardVerifyChainAck", "WardRejoinAck")
+# requests by which a device adopts a head the WM attested this round; each is answered with a
+# `WardAdoptAck` (as is WardCatchUp, which adopts nothing the WM attested this round)
+_ADOPTING = ("WardVerifyChain", "WardRejoin")
 _NONCE = re.compile(r"nonce=(\S+)")
 _FRESHNESS = re.compile(
     r"^freshness: .*?#\d+ -> #(\d+).*?: (the round is attested|the WM is behind)"

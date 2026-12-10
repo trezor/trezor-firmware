@@ -7,8 +7,8 @@ if TYPE_CHECKING:
         WardChainLink,
         WardChainLinkAck,
         WardChainRequest,
+        WardAdoptAck,
         WardVerifyChain,
-        WardVerifyChainAck,
     )
 
 # Sanity bound on a padding host (~77 links fit the 8704-byte buffer); the walk's real bound is
@@ -16,24 +16,34 @@ if TYPE_CHECKING:
 _MAX_LINKS_PER_ACK = 128
 
 
-async def verify_chain(msg: WardVerifyChain) -> WardVerifyChainAck:
-    """Adopt the attested head by proving this device's head is an ANCESTOR of it.
+async def verify_chain(msg: WardVerifyChain) -> WardAdoptAck:
+    """Adopt the head this request's attestation names, by proving this device's head is an
+    ANCESTOR of it.
+
+    The attestation is verified first (`adopt.attest_round`). A WM head below this device's is not
+    adopted: the ack says `wm_behind`. The demotion the user approved is adopted by the one link
+    into it, which must verify; every other head by the walk back to this device's own.
 
     The walk runs BACKWARDS from the attested head, so every link's `to` end is pinned by a state
     already established (ultimately by the WM's signature) and an orphaned link -- one a host kept
     from a write the WM never accepted -- cannot enter. Links are pulled one ack at a time, so the
     distance is unbounded; nothing is persisted until the walk completes.
     """
-    from trezor.messages import WardVerifyChainAck
+    from trezor.messages import WardAdoptAck
     from trezor.wire import DataError
 
-    from .adopt import adopt
+    from . import round as sync_round
+    from .adopt import adopt, attest_round
     from .attest import same_root
     from .common import require_initialized
     from .keys import derive_k_auth, derive_ward_id
     from .root import get_counter, get_root
 
     require_initialized()
+
+    step = await attest_round(msg)
+    if step is None:
+        return WardAdoptAck(counter=await get_counter(), wm_behind=True)
 
     ward_id = await derive_ward_id()
     k_auth = await derive_k_auth()
@@ -45,6 +55,28 @@ async def verify_chain(msg: WardVerifyChain) -> WardVerifyChainAck:
 
     target_counter = await get_counter()
     target_root = await get_root()
+
+    if sync_round.demotion_matches(target_counter, *step):
+        # The demotion the user approved: its predecessor need not be this device's head, so only
+        # the link into the attested head is pulled -- and it still has to verify.
+        _landed, crossed, reverts, _above = await walk_back(
+            k_auth,
+            ward_id,
+            anchor_counter,
+            anchor_root,
+            anchor_from_counter,
+            expect_from=(anchor_from_counter, anchor_from_root),
+        )
+        sync_round.clear_demotion()
+        # Not every link out of the stored head, so the retry token is not carried across.
+        await adopt(
+            anchor_counter, anchor_root, landed_commits=crossed, complete_evidence=False
+        )
+        if reverts:
+            await warn_reached_by_revert(reverts)
+        return WardAdoptAck(
+            counter=anchor_counter, new_root=anchor_root, reverts_crossed=reverts
+        )
 
     if anchor_counter < target_counter:
         raise DataError("WARD: the anchored head is behind this device")
@@ -81,7 +113,7 @@ async def verify_chain(msg: WardVerifyChain) -> WardVerifyChainAck:
     if reverts:
         await warn_reached_by_revert(reverts)
 
-    return WardVerifyChainAck(
+    return WardAdoptAck(
         counter=anchor_counter, new_root=anchor_root, reverts_crossed=reverts
     )
 

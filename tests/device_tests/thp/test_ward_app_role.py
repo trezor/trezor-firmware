@@ -158,8 +158,6 @@ def test_every_host_facing_ward_message_is_covered(client: Client) -> None:
         m.WardSetEntry(app_id=_APP, identifier=_IDENT, value=b"v"),
         m.WardDeleteEntry(app_id=_APP, identifier=_IDENT),
         m.WardSync(),
-        m.WardIngestAttestation(),
-        m.WardReconcile(),
         m.WardVerifyChain(),
         m.WardRollback(),
         m.WardPinCachedEntry(app_id=_APP, identifier=_IDENT),

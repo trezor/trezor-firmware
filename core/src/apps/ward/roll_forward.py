@@ -23,7 +23,7 @@ async def roll_forward(msg: WardRollForward) -> WardRollForwardAck:
 
     Then it is signed under this round's nonce with its original tag (a revert stays a revert).
 
-    ONLY AFTER DETECTION, ONLY WITH APPROVAL. The round's WardIngestAttestation must have found the
+    ONLY AFTER DETECTION, ONLY WITH APPROVAL. The round's WardVerifyChain must have found the
     WM below this device's head (`round.roll_forward`). The first page is checked, then the user
     approves; later pages of the same round need no new approval but must start where the previous
     page ended. On the `final` page the device shows the head it restored and the time of the WM's

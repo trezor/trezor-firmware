@@ -458,7 +458,7 @@ message WardPinCachedEntry {
  * has no transaction to apply under, so this bounds a partial application to a single step
  * rather than pretending the batch is atomic.
  *
- * The change stays queued until a WardReconcile adopts its counter -- the same boundary an
+ * The change stays queued until a WardVerifyChain adopts its counter -- the same boundary an
  * online write commits at. A host that never publishes leaves it queued and re-sendable,
  * which is the recoverable direction.
  *

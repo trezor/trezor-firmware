@@ -206,9 +206,10 @@ def require_session_nonce() -> bytes:
 
 # --- roll-forward: a restored WM, detected in this round -------------------------------
 #
-# `ingest` records that the WM attested a head below this device's stored head (DETECTED). The
-# user approves re-signing the WM's accepted history on the first `WardRollForward` page
-# (APPROVED). Every later page of the same round continues from where the previous ended.
+# `adopt.attest_round` records that the WM attested a head below this device's stored head
+# (DETECTED). The user approves re-signing the WM's accepted history on the first
+# `WardRollForward` page (APPROVED). Every later page of the same round continues from where the
+# previous ended.
 #
 # Layout: state(1B) || round nonce(32B) || cursor counter(4B BE) || cursor root(32B).
 ROLL_FORWARD_DETECTED = const(1)
@@ -245,8 +246,8 @@ def clear_roll_forward() -> None:
 #
 # The exact transition the user held to confirm, plus the stored counter they confirmed it FROM:
 # the screen's discard count is relative to that head, so consent does not survive the device
-# moving on. It is the one exemption from `ingest`'s floor and `reconcile`'s one-step rule, and
-# `adopt` spends it on every adoption.
+# moving on. It is the one exemption from the attestation's floor and the walk back to this
+# device's head, and `adopt` spends it on every adoption.
 #
 # Layout: flag(1B) || stored_counter(4B BE) || from_counter(4B BE) || from_root(32B)
 #         || to_counter(4B BE) || to_root(32B), roots in preimage form -- normalised, since

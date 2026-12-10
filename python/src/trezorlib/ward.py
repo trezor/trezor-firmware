@@ -315,54 +315,51 @@ def sync(session: "Session", wm_challenge: bytes | None = None) -> messages.Ward
     )
 
 
-def _fields(params: dict) -> dict:
-    """A wrapper's own parameters, minus the session, as message fields of the same names."""
-    return {k: v for k, v in params.items() if k != "session"}
+
+class Attestation(NamedTuple):
+    """The WM's signature over the step into its head and this round's nonce
+    (`WardSyncAck.nonce`), in the order a WM answers it. Genesis is `(0, empty) -> (0, empty)`."""
+
+    from_counter: int
+    from_root: Optional[bytes]
+    to_counter: int
+    to_root: Optional[bytes]
+    timestamp: int
+    wm_signature: bytes
 
 
-def ingest_attestation(
-    session: "Session",
-    from_counter: int,
-    from_root: Optional[bytes],
-    to_counter: int,
-    to_root: Optional[bytes],
-    wm_signature: bytes,
-    timestamp: int = 0,
-) -> messages.WardIngestAttestationAck:
-    """Deliver the WM's signed transition into its head for the open round. Genesis is
-    `(0, empty) -> (0, empty)`."""
-    msg = messages.WardIngestAttestation(**_fields(locals()))
-    return session.call(msg, expect=messages.WardIngestAttestationAck)
-
-
-def reconcile(
-    session: "Session",
-    link: Optional[tuple] = None,
-) -> messages.WardReconcileAck:
-    """Adopt the attested head one step on, by the `auth_commit` of `link` (a 5-tuple; only its
-    last element is sent). `link=None` only at counter 0. Prefer `verify_chain`."""
-    return session.call(
-        messages.WardReconcile(auth_commit=link[4] if link is not None else None),
-        expect=messages.WardReconcileAck,
+def _attested(attestation: tuple) -> dict:
+    """An attestation's fields, as the adoption messages carry them."""
+    a = Attestation(*attestation)
+    return dict(
+        from_counter=a.from_counter,
+        from_root=a.from_root,
+        to_counter=a.to_counter,
+        to_root=a.to_root,
+        timestamp=a.timestamp,
+        wm_signature=a.wm_signature,
     )
 
 
 def verify_chain(
     session: "Session",
+    attestation: tuple,
     link_source: LinkSource,
     max_links_per_ack: int = 64,
-) -> messages.WardVerifyChainAck:
-    """Adopt the attested head by walking back from it to the device's own head.
+) -> messages.WardAdoptAck:
+    """Adopt the head `attestation` names (an `Attestation`, or the same 6-tuple), by walking back
+    from it to the device's own head. The ack says `wm_behind` if the WM's head is below the
+    device's; nothing is adopted then.
 
     `link_source(to_counter, to_root, limit)` returns contiguous links ending at that state,
     newest first; returning none ends the walk with a failure.
     """
     return _chain_walk(
         session,
-        messages.WardVerifyChain(),
+        messages.WardVerifyChain(**_attested(attestation)),
         link_source,
         max_links_per_ack,
-        messages.WardVerifyChainAck,
+        messages.WardAdoptAck,
         "the chain walk",
     )
 
@@ -387,7 +384,7 @@ def catch_up(
     attestation: Optional[CachedAttestation],
     link_source: LinkSource,
     max_links_per_ack: int = 64,
-) -> messages.WardCatchUpAck:
+) -> messages.WardAdoptAck:
     """Follow the wallet's own chain to `(to_counter, to_root)` WITHOUT the WM, for this session.
 
     `attestation` is the WM's cached attestation of that head. The device verifies the signature,
@@ -418,7 +415,7 @@ def catch_up(
         ),
         link_source,
         max_links_per_ack,
-        messages.WardCatchUpAck,
+        messages.WardAdoptAck,
         "the catch-up",
     )
 
@@ -426,20 +423,22 @@ def catch_up(
 def rejoin(
     session: "Session",
     fork_counter: int,
+    attestation: tuple,
     link_source: LinkSource,
     max_links_per_ack: int = 64,
-) -> messages.WardRejoinAck:
+) -> messages.WardAdoptAck:
     """Rejoin the WM's history after it lost the device's branch, on confirmation.
 
     `fork_counter` is the last shared counter (`WardTrie.fork_point`); `link_source` must serve
-    both branches back to it, so the host must have kept the device's links.
+    both branches back to it, so the host must have kept the device's links. `attestation` is
+    this round's, as for `verify_chain`.
     """
     return _chain_walk(
         session,
-        messages.WardRejoin(fork_counter=fork_counter),
+        messages.WardRejoin(fork_counter=fork_counter, **_attested(attestation)),
         link_source,
         max_links_per_ack,
-        messages.WardRejoinAck,
+        messages.WardAdoptAck,
         "the rejoin",
     )
 
@@ -553,7 +552,7 @@ def roll_forward(
     (`WardChainLink.acceptance`) and its `auth_commit`. Returns one `wm_sig` per link, to submit to
     the WM as ordinary advances. At most 16 links per call.
 
-    Only in a round whose `ingest_attestation` reported `wm_behind`. The device asks the user to
+    Only in a round whose `verify_chain` reported `wm_behind`. The device asks the user to
     approve on the first page; `final` marks the last page, on which it shows the restored head and
     when the WM accepted its last change (also returned as `last_timestamp`).
     """

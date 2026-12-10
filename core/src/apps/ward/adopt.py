@@ -1,14 +1,14 @@
 """What every route into a new head has in common: verifying the WM's attestation against the
-round, verifying the link into the attested head, and adopting it.
+round (`attest_round`), and adopting the head.
 
-The route-specific proof (reconcile's single link, verify_chain's backward walk) stays with each
-handler; `verify_inbound_link` and `adopt` are separate because reconcile checks between them.
+The route-specific proof (verify_chain's backward walk, rejoin's two, rollback's single link
+`verify_inbound_link`) stays with each handler.
 """
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from trezor.messages import WardIngestAttestation, WardRollback, WardRollForward
+    from trezor.messages import WardRejoin, WardRollback, WardRollForward, WardVerifyChain
 
 
 async def verify_round_attestation(
@@ -74,7 +74,7 @@ async def verify_round_attestation(
 
 
 async def verify_attested(
-    msg: "WardIngestAttestation | WardRollback | WardRollForward",
+    msg: "WardVerifyChain | WardRejoin | WardRollback | WardRollForward",
 ) -> "tuple[int, bytes, int, bytes]":
     """`verify_round_attestation` over a message carrying the attestation's fields by name."""
     return await verify_round_attestation(
@@ -87,6 +87,55 @@ async def verify_attested(
     )
 
 
+async def attest_round(
+    msg: "WardVerifyChain | WardRejoin",
+) -> "tuple[int, bytes, int, bytes] | None":
+    """Verify the attestation an adoption request carries, and attest the round with it.
+
+    Returns the attested step `(from_counter, from_root, to_counter, to_root)`, roots in preimage
+    form. None when the WM's head is BELOW this device's and is not the demotion the user approved
+    (`round.demotion_matches`): the WM's register went back (a restored backup, a failover onto a
+    stale replica). Nothing can be adopted from such a round; it is marked for WardRollForward.
+    Establishes freshness only: the route's own proof ties the head to this wallet.
+    """
+    from trezor import log
+
+    from . import round as sync_round
+    from .root import get_counter
+
+    from_counter, from_root, counter, root = await verify_attested(msg)
+
+    # Anti-rollback floor. The one exemption is the exact demotion the user approved, from the
+    # head they approved it at.
+    stored = await get_counter()
+    if counter < stored and not sync_round.demotion_matches(
+        stored, from_counter, from_root, counter, root
+    ):
+        ctx = sync_round.get()
+        assert ctx is not None  # verify_attested refused a missing round
+        sync_round.set_roll_forward(sync_round.ROLL_FORWARD_DETECTED, ctx[1], counter, root)
+        log.info(
+            __name__,
+            "freshness: WM signature over #%d -> #%d and this round's nonce verified;"
+            " below the stored #%d: the WM is behind, nothing adopted",
+            from_counter,
+            counter,
+            stored,
+        )
+        return None
+
+    sync_round.set_attested(from_counter, from_root, counter, root)
+    log.info(
+        __name__,
+        "freshness: WM signature over #%d -> #%d and this round's nonce verified;"
+        " not below the stored #%d: the round is attested",
+        from_counter,
+        counter,
+        stored,
+    )
+    return from_counter, from_root, counter, root
+
+
 def require_attested_round(what: str) -> "tuple[int, bytes, int, bytes]":
     """The transition this round attested, or refuse: only an ATTESTED round may be adopted."""
     from trezor.wire import DataError
@@ -97,6 +146,7 @@ def require_attested_round(what: str) -> "tuple[int, bytes, int, bytes]":
     if attested is None:
         raise DataError("no attested sync round to " + what)
     return attested
+
 
 
 async def verify_inbound_link(

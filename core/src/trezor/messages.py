@@ -7582,6 +7582,24 @@ if TYPE_CHECKING:
             return isinstance(msg, cls)
 
     class WardVerifyChain(protobuf.MessageType):
+        wm_signature: "AnyBytes | None"
+        timestamp: "int | None"
+        to_counter: "int | None"
+        to_root: "AnyBytes | None"
+        from_counter: "int | None"
+        from_root: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            wm_signature: "AnyBytes | None" = None,
+            timestamp: "int | None" = None,
+            to_counter: "int | None" = None,
+            to_root: "AnyBytes | None" = None,
+            from_counter: "int | None" = None,
+            from_root: "AnyBytes | None" = None,
+        ) -> None:
+            pass
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["WardVerifyChain"]:
@@ -7619,10 +7637,13 @@ if TYPE_CHECKING:
         def is_type_of(cls, msg: Any) -> TypeGuard["WardChainLinkAck"]:
             return isinstance(msg, cls)
 
-    class WardVerifyChainAck(protobuf.MessageType):
+    class WardAdoptAck(protobuf.MessageType):
         counter: "int | None"
         new_root: "AnyBytes | None"
         reverts_crossed: "int | None"
+        discarded: "int | None"
+        persisted: "bool | None"
+        wm_behind: "bool | None"
 
         def __init__(
             self,
@@ -7630,11 +7651,14 @@ if TYPE_CHECKING:
             counter: "int | None" = None,
             new_root: "AnyBytes | None" = None,
             reverts_crossed: "int | None" = None,
+            discarded: "int | None" = None,
+            persisted: "bool | None" = None,
+            wm_behind: "bool | None" = None,
         ) -> None:
             pass
 
         @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["WardVerifyChainAck"]:
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardAdoptAck"]:
             return isinstance(msg, cls)
 
     class WardCatchUp(protobuf.MessageType):
@@ -7661,24 +7685,6 @@ if TYPE_CHECKING:
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["WardCatchUp"]:
-            return isinstance(msg, cls)
-
-    class WardCatchUpAck(protobuf.MessageType):
-        counter: "int | None"
-        reverts_crossed: "int | None"
-        persisted: "bool | None"
-
-        def __init__(
-            self,
-            *,
-            counter: "int | None" = None,
-            reverts_crossed: "int | None" = None,
-            persisted: "bool | None" = None,
-        ) -> None:
-            pass
-
-        @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["WardCatchUpAck"]:
             return isinstance(msg, cls)
 
     class WardRollForward(protobuf.MessageType):
@@ -7741,36 +7747,28 @@ if TYPE_CHECKING:
 
     class WardRejoin(protobuf.MessageType):
         fork_counter: "int | None"
+        wm_signature: "AnyBytes | None"
+        timestamp: "int | None"
+        to_counter: "int | None"
+        to_root: "AnyBytes | None"
+        from_counter: "int | None"
+        from_root: "AnyBytes | None"
 
         def __init__(
             self,
             *,
             fork_counter: "int | None" = None,
+            wm_signature: "AnyBytes | None" = None,
+            timestamp: "int | None" = None,
+            to_counter: "int | None" = None,
+            to_root: "AnyBytes | None" = None,
+            from_counter: "int | None" = None,
+            from_root: "AnyBytes | None" = None,
         ) -> None:
             pass
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["WardRejoin"]:
-            return isinstance(msg, cls)
-
-    class WardRejoinAck(protobuf.MessageType):
-        counter: "int | None"
-        new_root: "AnyBytes | None"
-        discarded: "int | None"
-        reverts_crossed: "int | None"
-
-        def __init__(
-            self,
-            *,
-            counter: "int | None" = None,
-            new_root: "AnyBytes | None" = None,
-            discarded: "int | None" = None,
-            reverts_crossed: "int | None" = None,
-        ) -> None:
-            pass
-
-        @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["WardRejoinAck"]:
             return isinstance(msg, cls)
 
     class WardSync(protobuf.MessageType):
@@ -7809,78 +7807,6 @@ if TYPE_CHECKING:
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["WardSyncAck"]:
-            return isinstance(msg, cls)
-
-    class WardIngestAttestation(protobuf.MessageType):
-        wm_signature: "AnyBytes | None"
-        timestamp: "int | None"
-        to_counter: "int | None"
-        to_root: "AnyBytes | None"
-        from_counter: "int | None"
-        from_root: "AnyBytes | None"
-
-        def __init__(
-            self,
-            *,
-            wm_signature: "AnyBytes | None" = None,
-            timestamp: "int | None" = None,
-            to_counter: "int | None" = None,
-            to_root: "AnyBytes | None" = None,
-            from_counter: "int | None" = None,
-            from_root: "AnyBytes | None" = None,
-        ) -> None:
-            pass
-
-        @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["WardIngestAttestation"]:
-            return isinstance(msg, cls)
-
-    class WardIngestAttestationAck(protobuf.MessageType):
-        counter: "int | None"
-        wm_behind: "bool | None"
-        stored_counter: "int | None"
-
-        def __init__(
-            self,
-            *,
-            counter: "int | None" = None,
-            wm_behind: "bool | None" = None,
-            stored_counter: "int | None" = None,
-        ) -> None:
-            pass
-
-        @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["WardIngestAttestationAck"]:
-            return isinstance(msg, cls)
-
-    class WardReconcile(protobuf.MessageType):
-        auth_commit: "AnyBytes | None"
-
-        def __init__(
-            self,
-            *,
-            auth_commit: "AnyBytes | None" = None,
-        ) -> None:
-            pass
-
-        @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["WardReconcile"]:
-            return isinstance(msg, cls)
-
-    class WardReconcileAck(protobuf.MessageType):
-        counter: "int | None"
-        new_root: "AnyBytes | None"
-
-        def __init__(
-            self,
-            *,
-            counter: "int | None" = None,
-            new_root: "AnyBytes | None" = None,
-        ) -> None:
-            pass
-
-        @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["WardReconcileAck"]:
             return isinstance(msg, cls)
 
     class WardRollback(protobuf.MessageType):

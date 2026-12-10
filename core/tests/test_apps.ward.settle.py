@@ -109,7 +109,7 @@ class TestWardClaimSettlement(unittest.TestCase):
         If the adopted head is the one this claim's authorisation names, it settled -- once. Were
         this to answer "not landed" the record would go back to PENDING, be re-offered, file a new
         claim, and the next counter-path reconcile could not settle that one either: a republish
-        loop for any host that only ever calls WardReconcile.
+        loop for any host that only ever adopts one step at a time.
         """
         self._offer(42, _MINE)
 

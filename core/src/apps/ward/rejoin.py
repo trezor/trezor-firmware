@@ -1,10 +1,10 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from trezor.messages import WardRejoin, WardRejoinAck
+    from trezor.messages import WardAdoptAck, WardRejoin
 
 
-async def rejoin(msg: WardRejoin) -> WardRejoinAck:
+async def rejoin(msg: WardRejoin) -> WardAdoptAck:
     """Rejoin the WM's history after it lost the branch this device stands on.
 
     For a WM whose register was restored below this device's head and has since moved on. Both
@@ -13,11 +13,11 @@ async def rejoin(msg: WardRejoin) -> WardRejoinAck:
     so the fork point is the latest common state and the discard count on the hold screen is
     real. Unconfirmed offered changes settle as not landed and are offered again.
     """
-    from trezor.messages import WardRejoinAck
+    from trezor.messages import WardAdoptAck
     from trezor.ui.layouts import confirm_properties
     from trezor.wire import DataError
 
-    from .adopt import adopt
+    from .adopt import adopt, attest_round
     from .attest import app_root, same_root
     from .common import change_no, count_changes, require_initialized
     from .keys import derive_k_auth, derive_ward_id
@@ -26,6 +26,8 @@ async def rejoin(msg: WardRejoin) -> WardRejoinAck:
 
     require_initialized()
 
+    if await attest_round(msg) is None:
+        raise DataError("WARD: the WM head is behind this device; use WardRollback")
     from_counter, from_root, head_counter, head_root = attested_step("rejoin")
 
     stored_counter = await get_counter()
@@ -96,7 +98,7 @@ async def rejoin(msg: WardRejoin) -> WardRejoinAck:
     if reverts:
         await warn_reached_by_revert(reverts)
 
-    return WardRejoinAck(
+    return WardAdoptAck(
         counter=head_counter,
         new_root=head_root,
         discarded=discarded,

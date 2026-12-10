@@ -418,12 +418,12 @@ enum MessageType {
     reserved 2306;  // was WardDebugSetRoot: the device derives its own root now
     MessageType_WardSync = 2307 [(wire_in) = true];
     MessageType_WardSyncAck = 2308 [(wire_out) = true];
-    MessageType_WardIngestAttestation = 2309 [(wire_in) = true];
-    MessageType_WardIngestAttestationAck = 2310 [(wire_out) = true];
-    MessageType_WardReconcile = 2311 [(wire_in) = true];
-    MessageType_WardReconcileAck = 2312 [(wire_out) = true];
+    reserved 2309;  // was WardIngestAttestation: the attestation travels with WardVerifyChain
+    reserved 2310;  // was WardIngestAttestationAck: WardVerifyChain answers WardAdoptAck
+    reserved 2311;  // was WardReconcile: WardVerifyChain adopts a single step too
+    reserved 2312;  // was WardReconcileAck: see WardReconcile
     MessageType_WardVerifyChain = 2313 [(wire_in) = true];
-    MessageType_WardVerifyChainAck = 2314 [(wire_out) = true];
+    MessageType_WardAdoptAck = 2314 [(wire_out) = true];
     MessageType_WardRollback = 2315 [(wire_in) = true];
     MessageType_WardRollbackAck = 2316 [(wire_out) = true];
     MessageType_WardExportKeys = 2355 [(wire_in) = true];
@@ -449,10 +449,10 @@ enum MessageType {
     MessageType_WardChainRequest = 2345 [(wire_out) = true];
     MessageType_WardChainLinkAck = 2346 [(wire_in) = true];
     MessageType_WardRejoin = 2347 [(wire_in) = true];
-    MessageType_WardRejoinAck = 2348 [(wire_out) = true];
+    reserved 2348;  // was WardRejoinAck: WardRejoin answers WardAdoptAck
     MessageType_WardSetPointer = 2349 [(wire_in) = true];
     MessageType_WardCatchUp = 2350 [(wire_in) = true];
-    MessageType_WardCatchUpAck = 2351 [(wire_out) = true];
+    reserved 2351;  // was WardCatchUpAck: WardCatchUp answers WardAdoptAck
     MessageType_WardSetPersistWithoutWm = 2352 [(wire_in) = true];
     MessageType_WardRollForward = 2353 [(wire_in) = true];
     MessageType_WardRollForwardAck = 2354 [(wire_out) = true];

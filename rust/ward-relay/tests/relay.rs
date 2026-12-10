@@ -4,10 +4,12 @@
 
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::{
-    unix::{OwnedReadHalf, OwnedWriteHalf},
-    UnixListener, UnixStream,
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::{
+        unix::{OwnedReadHalf, OwnedWriteHalf},
+        UnixListener, UnixStream,
+    },
 };
 use ward_relay::{PipeError, RelayError, WardPipe, WarddClient};
 
@@ -70,7 +72,7 @@ fn proof(tag: &[u8], cn: &[u8], sn: &[u8]) -> Vec<u8> {
     mac.finalize().into_bytes().to_vec()
 }
 
-/// One wardd per test; `sync` runs WardSync then WardReconcile, echoing both replies back.
+/// One wardd per test; `sync` runs WardSync then WardVerifyChain, echoing both replies back.
 async fn start_wardd() -> (String, Log) {
     start_wardd_with(false).await
 }
@@ -118,7 +120,7 @@ async fn start_wardd_with(impostor: bool) -> (String, Log) {
                                 .unwrap();
                             let first = ws.recv(&seen).await.unwrap()["deviceReply"].clone();
                             ws.send(send(
-                                json!({"id": id, "deviceCall": {"name": "WardReconcile", "message": {"x": 1}}}),
+                                json!({"id": id, "deviceCall": {"name": "WardVerifyChain", "message": {"x": 1}}}),
                             ))
                             .await
                             .unwrap();
@@ -165,7 +167,9 @@ impl WardPipe for Scripted {
         if let Some(e) = self.1.clone() {
             return Err(e);
         }
-        Ok((format!("{name}Ack"), json!({ "n": self.0.len(), "got": message })))
+        let reply =
+            if name == "WardVerifyChain" { "WardAdoptAck".into() } else { format!("{name}Ack") };
+        Ok((reply, json!({ "n": self.0.len(), "got": message })))
     }
 }
 
@@ -204,12 +208,12 @@ async fn a_conversation_answers_each_device_call_in_order() {
     let mut client = WarddClient::connect(&url, "good").await.unwrap();
     let mut pipe = Scripted(vec![], None);
     let out = client.sync(&mut pipe, false).await.unwrap();
-    assert_eq!(pipe.0, ["WardSync", "WardReconcile"]);
+    assert_eq!(pipe.0, ["WardSync", "WardVerifyChain"]);
     assert_eq!(
         out,
         json!({"replies": [
             {"name": "WardSyncAck", "message": {"n": 1, "got": {}}},
-            {"name": "WardReconcileAck", "message": {"n": 2, "got": {"x": 1}}},
+            {"name": "WardAdoptAck", "message": {"n": 2, "got": {"x": 1}}},
         ]})
     );
 }
@@ -263,10 +267,13 @@ async fn the_thin_calls_send_the_contracts_params() {
     client.open_store(&mut Scripted(vec![], None), Some(&[0xab; 32]), Some(&parent)).await.unwrap();
     client.serve_entry(json!({"entry_key": "aa"}), &[(vec![1], vec![2])]).await.unwrap();
     let log = log.lock().unwrap();
-    assert_eq!(log[2]["params"], json!({
-        "wardId": "ab".repeat(32),
-        "wardOwnerSecret": "fa46e3e20d89f32d8e70c6864f06407a79d036a7cf851d2fcfbb5228ffce42d3"
-    }));
+    assert_eq!(
+        log[2]["params"],
+        json!({
+            "wardId": "ab".repeat(32),
+            "wardOwnerSecret": "fa46e3e20d89f32d8e70c6864f06407a79d036a7cf851d2fcfbb5228ffce42d3"
+        })
+    );
     assert_eq!(log[3]["params"], json!({"request": {"entry_key": "aa"}, "staged": [["01", "02"]]}));
 }
 
