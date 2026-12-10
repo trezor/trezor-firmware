@@ -20,7 +20,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from trezorlib.debuglink import DebugSession as Session
-from trezorlib.tools import parse_path
+from trezorlib.tools import Address, parse_path
 
 from . import signing, testapp_ext
 from .generated import messages as m
@@ -37,6 +37,11 @@ DIGESTS = [
 ]
 
 
+ECDSA_CURVES = [
+    pytest.param(m.EcdsaCurve.Secp256k1, id="secp256k1"),
+    pytest.param(m.EcdsaCurve.Nist256p1, id="nist256p1"),
+]
+
 KEY_CURVES = {
     m.EcdsaCurve.Secp256k1: m.Curve.CurveSecp256k1,
     m.EcdsaCurve.Nist256p1: m.Curve.CurveNist256p1,
@@ -47,31 +52,27 @@ def public_key(
     session: Session,
     instance_id: int,
     curve: m.EcdsaCurve = m.EcdsaCurve.Secp256k1,
-    address_n: list[int] = ADDRESS_N,
+    address_n: Address = ADDRESS_N,
 ) -> bytes:
-    """The uncompressed key, as `ecdsa_recover_pubkey` returns it."""
+    """The signing key's public key, from the app."""
     node = testapp_ext.get_public_node(
         session, instance_id, address_n, KEY_CURVES[curve]
     )
-    return testapp_ext.ecdsa_uncompress_pubkey(
-        session, instance_id, node.public_key, curve
-    )
+    return node.public_key
 
 
 def check_signature(
-    signature: bytes,
+    signature: m.RecoverableSignature,
     pubkey: bytes,
     digest: bytes,
-    header_base: int,
     curve: m.EcdsaCurve = m.EcdsaCurve.Secp256k1,
-) -> int:
-    """Checks a 65-byte header || r || s signature; returns its recovery id."""
-    assert len(signature) == 65
-    rs = signature[1:]
-    assert signing.ecdsa_verify(pubkey, curve, rs, digest)
-    recid = signing.recovery_id(curve, pubkey, rs, digest)
-    assert signature[0] == header_base + recid
-    return recid
+) -> None:
+    """Checks `r || s` against `pubkey`, and the recovery id against the host's."""
+    assert len(signature.signature) == 64
+    assert signing.ecdsa_verify(pubkey, curve, signature.signature, digest)
+    assert signature.recovery_id == signing.recovery_id(
+        curve, pubkey, signature.signature, digest
+    )
 
 
 # ============================================================================
@@ -80,88 +81,52 @@ def check_signature(
 
 
 @pytest.mark.parametrize("digest", DIGESTS)
-@pytest.mark.parametrize("compressed", [True, False])
+@pytest.mark.parametrize("curve", ECDSA_CURVES)
 def test_ecdsa_sign_digest(
-    session: Session, instance_id: int, digest: bytes, compressed: bool
+    session: Session, instance_id: int, curve: m.EcdsaCurve, digest: bytes
 ):
     signature = testapp_ext.ecdsa_sign_digest(
-        session, instance_id, ADDRESS_N, digest, compressed
+        session, instance_id, ADDRESS_N, digest, curve=curve
     )
-    # Bitcoin-style header: 27 + recovery id, + 4 for a compressed key.
-    check_signature(
-        signature, public_key(session, instance_id), digest, 31 if compressed else 27
-    )
+    check_signature(signature, public_key(session, instance_id, curve), digest, curve)
 
 
 def test_ecdsa_sign_digest_deterministic(session: Session, instance_id: int):
     digest = hashlib.sha256(b"deterministic").digest()
-    a = testapp_ext.ecdsa_sign_digest(session, instance_id, ADDRESS_N, digest, True)
-    b = testapp_ext.ecdsa_sign_digest(session, instance_id, ADDRESS_N, digest, True)
-    assert a == b
-
-
-def test_ecdsa_sign_digest_recovers(session: Session, instance_id: int):
-    """The signature's recovery id recovers the signing key through the app."""
-    digest = hashlib.sha256(b"recover me").digest()
-    signature = testapp_ext.ecdsa_sign_digest(
-        session, instance_id, ADDRESS_N, digest, False
-    )
-    recid = signature[0] - 27
-    recovered = testapp_ext.ecdsa_recover_pubkey(
-        session,
-        instance_id,
-        m.EcdsaCurve.Secp256k1,
-        bytes([recid]) + signature[1:],
-        digest,
-    )
-    assert recovered == public_key(session, instance_id)
+    a = testapp_ext.ecdsa_sign_digest(session, instance_id, ADDRESS_N, digest)
+    b = testapp_ext.ecdsa_sign_digest(session, instance_id, ADDRESS_N, digest)
+    assert (a.signature, a.recovery_id) == (b.signature, b.recovery_id)
 
 
 def test_ecdsa_sign_digest_other_address(session: Session, instance_id: int):
     """Another manifest path signs with another key."""
     digest = hashlib.sha256(b"message").digest()
     other = parse_path("m/44h/1h/1h/1/7")
-    signature = testapp_ext.ecdsa_sign_digest(
-        session, instance_id, other, digest, False
-    )
+    signature = testapp_ext.ecdsa_sign_digest(session, instance_id, other, digest)
     pubkey = public_key(session, instance_id, address_n=other)
-    check_signature(signature, pubkey, digest, 27)
+    check_signature(signature, pubkey, digest)
     assert pubkey != public_key(session, instance_id)
 
 
 @pytest.mark.parametrize(
-    "curve",
-    [m.EcdsaCurve.Secp256k1, m.EcdsaCurve.Nist256p1],
-    ids=["secp256k1", "nist256p1"],
+    "curve, canonical",
+    [
+        pytest.param(m.EcdsaCurve.Secp256k1, m.CanonicalSig.Any, id="secp256k1"),
+        pytest.param(m.EcdsaCurve.Nist256p1, m.CanonicalSig.Any, id="nist256p1"),
+        pytest.param(m.EcdsaCurve.Secp256k1, m.CanonicalSig.Ethereum, id="ethereum"),
+    ],
 )
-@pytest.mark.parametrize("compressed", [True, False])
 def test_ecdsa_sign_digest_zero_digest(
-    session: Session, instance_id: int, curve: m.EcdsaCurve, compressed: bool
+    session: Session,
+    instance_id: int,
+    curve: m.EcdsaCurve,
+    canonical: m.CanonicalSig,
 ):
     """An all-zero digest is refused: its signature could be forged for any key."""
     with raises(SdkError.ServiceError):
         testapp_ext.ecdsa_sign_digest(
-            session, instance_id, ADDRESS_N, b"\x00" * 32, compressed, curve=curve
+            session, instance_id, ADDRESS_N, b"\x00" * 32, canonical, curve
         )
-
-
-@pytest.mark.parametrize("digest", DIGESTS)
-@pytest.mark.parametrize("compressed", [True, False])
-def test_ecdsa_sign_digest_nist256p1(
-    session: Session, instance_id: int, digest: bytes, compressed: bool
-):
-    signature = testapp_ext.ecdsa_sign_digest(
-        session,
-        instance_id,
-        ADDRESS_N,
-        digest,
-        compressed,
-        curve=m.EcdsaCurve.Nist256p1,
-    )
-    pubkey = public_key(session, instance_id, m.EcdsaCurve.Nist256p1)
-    check_signature(
-        signature, pubkey, digest, 31 if compressed else 27, m.EcdsaCurve.Nist256p1
-    )
 
 
 def test_ecdsa_sign_digest_canonical_nist256p1(session: Session, instance_id: int):
@@ -172,10 +137,22 @@ def test_ecdsa_sign_digest_canonical_nist256p1(session: Session, instance_id: in
             instance_id,
             ADDRESS_N,
             b"\x01" * 32,
-            False,
             m.CanonicalSig.Ethereum,
             m.EcdsaCurve.Nist256p1,
         )
+
+
+def test_ecdsa_sign_digest_canonical_ethereum(session: Session, instance_id: int):
+    """A smoke test: the Ethereum rule only refuses recovery ids 2 and 3, which
+    an ordinary signature practically never has, so this can't tell it apart
+    from `CanonicalSig.Any`."""
+    digest = hashlib.sha256(b"message").digest()
+    signature = testapp_ext.ecdsa_sign_digest(
+        session, instance_id, ADDRESS_N, digest, m.CanonicalSig.Ethereum
+    )
+    check_signature(signature, public_key(session, instance_id), digest)
+    # Ethereum's v holds the recovery id in one bit
+    assert signature.recovery_id in (0, 1)
 
 
 # ============================================================================
@@ -199,38 +176,3 @@ def test_ed25519_sign_empty(session: Session, instance_id: int):
     """trezor-crypto refuses to sign an empty message."""
     with raises(SdkError.ServiceError):
         testapp_ext.ed25519_sign(session, instance_id, ACCOUNT_N, b"")
-
-
-# ============================================================================
-# ecdsa_sign_digest with an Ethereum-canonical signature
-# ============================================================================
-
-
-@pytest.mark.parametrize("digest", DIGESTS)
-def test_ecdsa_sign_digest_canonical_ethereum(
-    session: Session, instance_id: int, digest: bytes
-):
-    """A smoke test: the Ethereum rule only refuses recovery ids 2 and 3, which
-    an ordinary signature practically never has, so this can't tell it apart
-    from `CanonicalSig.Any`."""
-    signature = testapp_ext.ecdsa_sign_digest(
-        session, instance_id, ADDRESS_N, digest, False, m.CanonicalSig.Ethereum
-    )
-    # Ethereum-style: v = 27 + recovery id, which fits in one bit.
-    recid = check_signature(signature, public_key(session, instance_id), digest, 27)
-    assert recid in (0, 1)
-
-
-def test_ecdsa_sign_digest_canonical_ethereum_zero_digest(
-    session: Session, instance_id: int
-):
-    """An all-zero digest is refused: its signature could be forged for any key."""
-    with raises(SdkError.ServiceError):
-        testapp_ext.ecdsa_sign_digest(
-            session,
-            instance_id,
-            ADDRESS_N,
-            b"\x00" * 32,
-            False,
-            m.CanonicalSig.Ethereum,
-        )
