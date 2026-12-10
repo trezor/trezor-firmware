@@ -6,9 +6,9 @@
 
 use stabby::slice::SliceMut;
 
-use crate::modui::call::set_source_error;
 use crate::traits::ui::{MAX_STREAMED_FIELDS, Source, SourceRef, WireField};
 use crate::traits::util::FastResult;
+use crate::ui::call::set_source_error;
 use crate::{Error, Result};
 
 /// One thing the person reads: a label and a value, or a sentence on its own.
@@ -28,7 +28,7 @@ use crate::{Error, Result};
 /// # Example
 ///
 /// ```no_run
-/// use trezor_app_sdk::modui::Field;
+/// use trezor_app_sdk::ui::Field;
 ///
 /// let facts = [
 ///     Field::address("Recipient", "TRX..."),
@@ -95,7 +95,7 @@ impl<'a> Field<'a> {
     /// # Example
     ///
     /// ```no_run
-    /// use trezor_app_sdk::modui::Field;
+    /// use trezor_app_sdk::ui::Field;
     ///
     /// let resource = Field::text("Resource", "Energy");
     /// ```
@@ -115,7 +115,7 @@ impl<'a> Field<'a> {
     /// # Example
     ///
     /// ```no_run
-    /// use trezor_app_sdk::modui::Field;
+    /// use trezor_app_sdk::ui::Field;
     ///
     /// let amount = Field::amount("Amount", "1.5", "TRX");
     /// ```
@@ -136,7 +136,7 @@ impl<'a> Field<'a> {
     /// # Example
     ///
     /// ```no_run
-    /// use trezor_app_sdk::modui::Field;
+    /// use trezor_app_sdk::ui::Field;
     ///
     /// let recipient = Field::address("Recipient", "TRX...");
     /// ```
@@ -170,7 +170,7 @@ impl<'a> Field<'a> {
     /// use core::cell::RefCell;
     /// use core::fmt::Write as _;
     /// use trezor_app_sdk::crypto::{self as sdk, HasherExt, HashingAlgorithm};
-    /// use trezor_app_sdk::modui::{self, Field, TextSource};
+    /// use trezor_app_sdk::ui::{self, Field, TextSource};
     /// use trezor_app_sdk::traits::crypto::BoxedHasher;
     /// use trezor_app_sdk::{Error, Result};
     ///
@@ -197,14 +197,14 @@ impl<'a> Field<'a> {
     ///         hasher: RefCell::new(sdk::get_hasher(HashingAlgorithm::Sha256)),
     ///     };
     ///     let field = Field::text_source("Message", text.len() as u32, &message);
-    ///     modui::review("message", "Sign message", &[field]).confirm()?;
+    ///     ui::review("message", "Sign message", &[field]).confirm()?;
     ///
     ///     let digest = message.hasher.into_inner().finalize();
     ///     let mut hash = String::new();
     ///     for byte in digest.as_ref() {
     ///         let _ = write!(hash, "{:02x}", byte);
     ///     }
-    ///     modui::review("summary", "Signed", &[Field::address("Hash", &hash)]).confirm_strong()
+    ///     ui::review("summary", "Signed", &[Field::address("Hash", &hash)]).confirm_strong()
     /// }
     /// ```
     pub fn text_source<S: TextSource + 'a>(label: &'a str, len: u32, source: &'a S) -> Self {
@@ -222,7 +222,7 @@ impl<'a> Field<'a> {
     /// # Example
     ///
     /// ```no_run
-    /// use trezor_app_sdk::modui::Field;
+    /// use trezor_app_sdk::ui::Field;
     ///
     /// let question = Field::note("Allow access to your balance?");
     /// ```
@@ -243,7 +243,7 @@ impl<'a> Field<'a> {
     /// # Example
     ///
     /// ```no_run
-    /// use trezor_app_sdk::modui::Field;
+    /// use trezor_app_sdk::ui::Field;
     ///
     /// let caution = Field::warning("This address is not yours.");
     /// ```

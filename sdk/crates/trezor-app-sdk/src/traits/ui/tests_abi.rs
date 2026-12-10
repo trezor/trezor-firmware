@@ -32,9 +32,9 @@ use super::{
     TrezorUiResultV1, UiV1, UiV1Vtable, VerifyRequest, WireField,
 };
 use crate::Result;
-use crate::modui::TextSource;
 use crate::structs::{OptStrSlice, Slice, StrSlice};
 use crate::traits::util::{FastResult, ServiceResult};
+use crate::ui::TextSource;
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/abi/ui_v1.json");
 

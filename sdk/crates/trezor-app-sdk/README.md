@@ -163,7 +163,7 @@ The wire functions at the crate root are:
 
 | Module | Contents |
 | ------ | -------- |
-| `modui` | Screens: one typed function per decision an app asks, from a review to a progress bar; a refusal is `Err(Error::Cancelled)` |
+| `ui` | Screens: one typed function per decision an app asks, from a review to a progress bar; a refusal is `Err(Error::Cancelled)` |
 | `crypto` | Key derivation and signing (done by Core), plus hashing, HMAC, Base58, signature verification and CoSi (done locally) |
 | `log` | The `error!`, `warn!`, `info!` and `debug!` macros |
 | `error` | The `Error` and `Result` types, and `ResultExt` for call-site context |
@@ -173,7 +173,7 @@ The wire functions at the crate root are:
 
 ## UI
 
-An app names the facts and the steps; Core draws them. `modui` turns one
+An app names the facts and the steps; Core draws them. `ui` turns one
 call into one request, and Core owns the rest: how each kind of fact looks on
 each model, the extras menu, the paging, whether a yes is a tap, a hold, or a
 deliberate detour, and where the way out sits. The app never picks a style, a
@@ -199,14 +199,14 @@ call; an extra with no facts is not offered, and the menu's room for extras
 depends on the answer (see `Review::extras`).
 
 ```rust
-use trezor_app_sdk::modui::{self, Extra, Field};
+use trezor_app_sdk::ui::{self, Extra, Field};
 
 fn confirm_send(recipient: &str, amount: &str) -> trezor_app_sdk::Result<()> {
     let account = [Field::text("Account", "TRX #1")];
-    modui::review("send", "Send", &[Field::address("Recipient", recipient)])
+    ui::review("send", "Send", &[Field::address("Recipient", recipient)])
         .extras(&[Extra::new("Account info", &account)])
         .confirm()?;
-    modui::summary("summary", "Send")
+    ui::summary("summary", "Send")
         .amount("Amount", amount, "TRX")
         .account("Account info", &account)
         .confirm_strong()
@@ -224,7 +224,7 @@ when they accept without the details. Every call that waits takes a step name re
 to the app; Core prefixes the app's identity, its image ID, so `"send"` reaches
 the host as `"tron.trezor.com/send"` in the `ButtonRequest`.
 
-See the [`modui` rustdoc](src/modui/mod.rs) for the full contract: layouts,
+See the [`ui` rustdoc](src/app_runtime/ui/mod.rs) for the full contract: layouts,
 facts, extras, long content and progress.
 
 ## Logging

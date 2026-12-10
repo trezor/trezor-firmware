@@ -24,11 +24,11 @@ use rkyv::ser::allocator::ArenaHandle;
 use rkyv::util::AlignedVec;
 use rkyv::with::With;
 use trezor_app_sdk::Result;
-use trezor_app_sdk::modui::{Extra, Field, TextSource};
 use trezor_app_sdk::structs::{OptStrSlice, Slice};
 use trezor_app_sdk::traits::ui::{
     Answer, DoneRequest, ProgressV1, ReviewRequest, TrezorUiEnumV1, TrezorUiResultV1, VerifyRequest,
 };
+use trezor_app_sdk::ui::{Extra, Field, TextSource};
 
 use crate::structs::{ProgressDef, UiChunkRequest, UiRequestDef, UiResultDef};
 

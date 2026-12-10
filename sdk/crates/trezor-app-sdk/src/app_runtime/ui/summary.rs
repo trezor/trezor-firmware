@@ -3,7 +3,7 @@
 
 use alloc::vec::Vec;
 
-use crate::modui::{Extra, Field, review};
+use crate::ui::{Extra, Field, review};
 use crate::{Error, Result};
 
 /// Starts the summary of a transfer: what it costs, as the last yes before the
@@ -19,7 +19,7 @@ use crate::{Error, Result};
 /// | `account_items`, `account_title` | [`account`](Summary::account) |
 /// | `extra_items`, `extra_title` | [`fee_info`](Summary::fee_info) |
 ///
-/// It is a [`review`] answered by [`Review::confirm_strong`](crate::modui::Review::confirm_strong),
+/// It is a [`review`] answered by [`Review::confirm_strong`](crate::ui::Review::confirm_strong),
 /// and core draws it as one: the amount and the fee are its facts, and the
 /// account and the fee's details are its extras. The table maps the values, not
 /// the screen. A summary needs an amount, a fee, or both; with neither,
@@ -28,11 +28,11 @@ use crate::{Error, Result};
 /// # Example
 ///
 /// ```no_run
-/// use trezor_app_sdk::modui::{self, Field};
+/// use trezor_app_sdk::ui::{self, Field};
 ///
 /// fn confirm_send(amount: &str, fee: &str, path: &str) -> trezor_app_sdk::Result<()> {
 ///     let account = [Field::text("Derivation path", path)];
-///     modui::summary("summary", "Send")
+///     ui::summary("summary", "Send")
 ///         .amount("Amount", amount, "TRX")
 ///         .fee("Fee limit", fee, "TRX")
 ///         .account("Account info", &account)

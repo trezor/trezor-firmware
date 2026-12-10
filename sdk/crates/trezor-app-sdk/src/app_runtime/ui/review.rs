@@ -5,11 +5,11 @@
 //! they can open from its menu. Nothing is shown until the review is answered,
 //! so a `Review` that is never answered is a mistake.
 
-use crate::modui::Field;
-use crate::modui::call::{Decision, call, confirmed};
-use crate::modui::field::check_fields;
 use crate::structs::Slice;
 use crate::traits::ui::{Answer, ReviewRequest, TrezorUiEnumV1, WireExtra};
+use crate::ui::Field;
+use crate::ui::call::{Decision, call, confirmed};
+use crate::ui::field::check_fields;
 use crate::{Error, Result};
 
 /// Facts the person can open from a review's menu, under a label of their own.
@@ -21,7 +21,7 @@ use crate::{Error, Result};
 /// one from an `Option` when the facts may be missing, and let it drop:
 ///
 /// ```no_run
-/// use trezor_app_sdk::modui::{Extra, Field};
+/// use trezor_app_sdk::ui::{Extra, Field};
 ///
 /// let refund = Some("TQ9JfxgJ9JBz4GZ4MRDrjJeBdA6Mx5yYhq");
 /// let refund = refund.map(|address| Field::address("Refund address", address));
@@ -45,7 +45,7 @@ impl<'a> Extra<'a> {
     /// # Example
     ///
     /// ```no_run
-    /// use trezor_app_sdk::modui::{Extra, Field};
+    /// use trezor_app_sdk::ui::{Extra, Field};
     ///
     /// let account = [
     ///     Field::text("Account", "TRX #1"),
@@ -96,7 +96,7 @@ fn check_request(fields: &[Field<'_>], extras: &[Extra<'_>], answer: Answer) -> 
 /// answered is a compiler warning.
 ///
 /// - `step` — the step name, relative to the app, such as `"send"`; see
-///   [step names](crate::modui#step-names).
+///   [step names](crate::ui#step-names).
 /// - `title` — the screen's heading, such as `"Send"`.
 /// - `fields` — the facts, in the order shown. One fact or many: core pages
 ///   through them on small screens.
@@ -106,20 +106,20 @@ fn check_request(fields: &[Field<'_>], extras: &[Extra<'_>], answer: Answer) -> 
 /// One fact:
 ///
 /// ```no_run
-/// use trezor_app_sdk::modui::{self, Field};
+/// use trezor_app_sdk::ui::{self, Field};
 ///
 /// fn confirm_recipient(recipient: &str) -> trezor_app_sdk::Result<()> {
-///     modui::review("send", "Send", &[Field::address("Recipient", recipient)]).confirm()
+///     ui::review("send", "Send", &[Field::address("Recipient", recipient)]).confirm()
 /// }
 /// ```
 ///
 /// Several facts on one screen:
 ///
 /// ```no_run
-/// use trezor_app_sdk::modui::{self, Field};
+/// use trezor_app_sdk::ui::{self, Field};
 ///
 /// fn confirm_delegate(receiver: &str) -> trezor_app_sdk::Result<()> {
-///     modui::review(
+///     ui::review(
 ///         "delegate",
 ///         "Delegate",
 ///         &[
@@ -186,14 +186,14 @@ impl<'a> Review<'a> {
     /// # Example
     ///
     /// ```no_run
-    /// use trezor_app_sdk::modui::{self, Extra, Field};
+    /// use trezor_app_sdk::ui::{self, Extra, Field};
     ///
     /// fn confirm_send(recipient: &str, account_name: &str, path: &str) -> trezor_app_sdk::Result<()> {
     ///     let account = [
     ///         Field::text("Account", account_name),
     ///         Field::text("Derivation path", path),
     ///     ];
-    ///     modui::review("send", "Send", &[Field::address("Recipient", recipient)])
+    ///     ui::review("send", "Send", &[Field::address("Recipient", recipient)])
     ///         .extras(&[Extra::new("Account info", &account)])
     ///         .confirm()
     /// }
@@ -214,17 +214,17 @@ impl<'a> Review<'a> {
     ///
     /// # Errors
     ///
-    /// See [errors](crate::modui#errors).
+    /// See [errors](crate::ui#errors).
     ///
     /// # Example
     ///
     /// A warning inside a review:
     ///
     /// ```no_run
-    /// use trezor_app_sdk::modui::{self, Field};
+    /// use trezor_app_sdk::ui::{self, Field};
     ///
     /// fn confirm_claim(owner: &str) -> trezor_app_sdk::Result<()> {
-    ///     modui::review(
+    ///     ui::review(
     ///         "claim/owner",
     ///         "Claim",
     ///         &[
@@ -244,20 +244,20 @@ impl<'a> Review<'a> {
     ///
     /// Harder to give by accident than [`Review::confirm`]: drawn as a hold
     /// where the model has one, with the menu still there. For a transfer's
-    /// closing amount and fee, [`summary`](crate::modui::summary) builds this
+    /// closing amount and fee, [`summary`](crate::ui::summary) builds this
     /// review for you.
     ///
     /// # Errors
     ///
-    /// See [errors](crate::modui#errors).
+    /// See [errors](crate::ui#errors).
     ///
     /// # Example
     ///
     /// ```no_run
-    /// use trezor_app_sdk::modui::{self, Field};
+    /// use trezor_app_sdk::ui::{self, Field};
     ///
     /// fn confirm_vote(candidate: &str) -> trezor_app_sdk::Result<()> {
-    ///     modui::review("vote", "Vote", &[Field::address("Candidate", candidate)])
+    ///     ui::review("vote", "Vote", &[Field::address("Candidate", candidate)])
     ///         .confirm_strong()
     /// }
     /// ```
@@ -278,15 +278,15 @@ impl<'a> Review<'a> {
     ///
     /// # Errors
     ///
-    /// See [errors](crate::modui#errors).
+    /// See [errors](crate::ui#errors).
     ///
     /// # Example
     ///
     /// ```no_run
-    /// use trezor_app_sdk::modui::{self, Field};
+    /// use trezor_app_sdk::ui::{self, Field};
     ///
     /// fn warn_unknown_contract(contract_address: &str) -> trezor_app_sdk::Result<()> {
-    ///     modui::review(
+    ///     ui::review(
     ///         "unknown_contract",
     ///         "Important",
     ///         &[
@@ -314,19 +314,19 @@ impl<'a> Review<'a> {
     ///
     /// # Errors
     ///
-    /// See [errors](crate::modui#errors).
+    /// See [errors](crate::ui#errors).
     ///
     /// # Example
     ///
     /// ```no_run
-    /// use trezor_app_sdk::modui::{self, Details, Field};
+    /// use trezor_app_sdk::ui::{self, Details, Field};
     ///
     /// fn confirm_typed_data(primary_type: &str, keys_summary: &str) -> trezor_app_sdk::Result<()> {
     ///     let facts = [
     ///         Field::text("Type", primary_type),
     ///         Field::text("Contains", keys_summary),
     ///     ];
-    ///     match modui::review("typed_data/message", "Confirm message", &facts).details()? {
+    ///     match ui::review("typed_data/message", "Confirm message", &facts).details()? {
     ///         Details::Show => { /* walk the message, one review per member */ }
     ///         Details::Skip => {}
     ///     }
@@ -432,7 +432,7 @@ mod tests {
         );
     }
 
-    use crate::modui::TextSource;
+    use crate::ui::TextSource;
 
     /// A source with nothing to say; the tests only build requests.
     struct Silent;

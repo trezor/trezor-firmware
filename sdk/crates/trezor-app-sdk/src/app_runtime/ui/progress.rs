@@ -32,7 +32,7 @@ use crate::{IntoAppResult, Result};
 ///
 /// ```no_run
 /// use trezor_app_sdk::Result;
-/// use trezor_app_sdk::modui::progress;
+/// use trezor_app_sdk::ui::progress;
 ///
 /// fn derive_key(seed: &[u8]) -> Result<u32> {
 ///     progress("Deriving key", 0, 0)?;
@@ -59,7 +59,7 @@ pub fn progress(label: &str, done: u32, total: u32) -> Result<()> {
 ///
 /// ```no_run
 /// use trezor_app_sdk::Result;
-/// use trezor_app_sdk::modui::Progress;
+/// use trezor_app_sdk::ui::Progress;
 ///
 /// fn sign(inputs: &[u8]) -> Result<Vec<u8>> {
 ///     let mut p = Progress::new("Signing", inputs.len() as u32)?;

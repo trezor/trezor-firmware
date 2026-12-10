@@ -17,7 +17,7 @@
 //! - **the app** — the modular app (an *extapp*) calling these functions.
 //!   Low-trust: signed and verified before loading, but nothing here
 //!   assumes it behaves.
-//! - **this library** — `modui`, which turns the app's calls into screens.
+//! - **this library** — `ui`, which turns the app's calls into screens.
 //!   It runs inside the app, on the low-trust side.
 //! - **core** — the firmware past the IPC boundary, which draws the screens.
 //!   Trusted.
@@ -101,14 +101,14 @@
 //! nothing to write and nothing to forget:
 //!
 //! ```text
-//! modui::review("send", "Send", &facts).confirm()?;
+//! ui::review("send", "Send", &facts).confirm()?;
 //! ```
 //!
 //! A layout with more than one yes is matched after the `?`, so a refusal still
 //! ends the flow:
 //!
 //! ```text
-//! match modui::review("message", "Confirm message", &facts).details()? {
+//! match ui::review("message", "Confirm message", &facts).details()? {
 //!     Details::Show => { /* the person wants the details */ }
 //!     Details::Skip => { /* they accepted without them */ }
 //! }
@@ -207,14 +207,14 @@
 //!
 //! ```no_run
 //! use trezor_app_sdk::Error;
-//! use trezor_app_sdk::modui::{self, Details, Field};
+//! use trezor_app_sdk::ui::{self, Details, Field};
 //!
 //! // A sequence of layouts is just a sequence of calls. Cancelling any one of
 //! // them stops the flow, because a cancel is an `Err`.
 //! fn confirm_send(address: &str, amount: &str, fee: &str) -> trezor_app_sdk::Result<()> {
-//!     modui::review("send", "Send", &[Field::address("Recipient", address)]).confirm()?;
+//!     ui::review("send", "Send", &[Field::address("Recipient", address)]).confirm()?;
 //!
-//!     modui::summary("summary", "Send")
+//!     ui::summary("summary", "Send")
 //!         .amount("Amount", amount, "TRX")
 //!         .fee("Fee", fee, "TRX")
 //!         .confirm_strong()
@@ -222,7 +222,7 @@
 //!
 //! // Or handle the cancel yourself, when leaving is not the end of the flow.
 //! fn offer_details(address: &str) -> trezor_app_sdk::Result<bool> {
-//!     match modui::review("send", "Send", &[Field::address("Recipient", address)]).details() {
+//!     match ui::review("send", "Send", &[Field::address("Recipient", address)]).details() {
 //!         Ok(Details::Show) => Ok(true),
 //!         Ok(Details::Skip) => Ok(false),
 //!         Err(Error::Cancelled) => Ok(false),
