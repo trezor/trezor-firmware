@@ -5,6 +5,7 @@ use std::{fmt, time::Duration};
 
 pub mod error;
 pub mod udp;
+#[cfg(feature = "webusb")]
 pub mod webusb;
 
 /// A link represents a serial connection to send and receive byte chunks from and to a device.
@@ -24,6 +25,7 @@ pub(crate) type BoxedLink = Box<dyn Link>;
 /// transports.
 #[derive(Clone, Debug)]
 pub enum AvailableDeviceTransport {
+    #[cfg(feature = "webusb")]
     WebUsb(webusb::AvailableWebUsbTransport),
     Udp(udp::AvailableUdpTransport),
 }
@@ -31,6 +33,7 @@ pub enum AvailableDeviceTransport {
 impl fmt::Display for AvailableDeviceTransport {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            #[cfg(feature = "webusb")]
             AvailableDeviceTransport::WebUsb(ref t) => write!(f, "{}", t),
             AvailableDeviceTransport::Udp(ref t) => write!(f, "{}", t),
         }
@@ -41,6 +44,7 @@ impl AvailableDeviceTransport {
     /// Open a link to the device.
     pub(crate) fn open_link(&self) -> Result<BoxedLink, Error> {
         match self {
+            #[cfg(feature = "webusb")]
             AvailableDeviceTransport::WebUsb(t) => webusb::open_link(t),
             AvailableDeviceTransport::Udp(t) => udp::open_link(t),
         }
@@ -49,6 +53,7 @@ impl AvailableDeviceTransport {
     /// Open a link to the DebugLink of the device.
     pub(crate) fn open_debuglink(&self) -> Result<BoxedLink, Error> {
         match self {
+            #[cfg(feature = "webusb")]
             AvailableDeviceTransport::WebUsb(t) => webusb::open_debuglink(t),
             AvailableDeviceTransport::Udp(t) => udp::open_debuglink(t),
         }
