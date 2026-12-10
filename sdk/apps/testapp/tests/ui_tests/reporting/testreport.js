@@ -30,7 +30,8 @@ async function markState(state) {
     if (state === 'update') {
         let lastIndex = decodeURIComponent(window.location.href).split("/").reverse()[0].lastIndexOf(".")
         let stem = decodeURIComponent(window.location.href).split("/").reverse()[0].slice(0, lastIndex)
-        await fetch('http://localhost:8000/fixtures.json', {
+        // same origin as the report, so any show_results.py --port works
+        await fetch('/fixtures.json', {
             method: 'POST',
             headers: {
                 'Accept': 'application/json',
