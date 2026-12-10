@@ -90,7 +90,7 @@ from ...ward_wm import MockWM
 # `WardVerifyChain`. Those messages do not exist in a firmware that serves WARD
 # over its own channel: the two transports are mutually exclusive by build, with no runtime
 # fallback, so on such a build these tests are inapplicable rather than failing.
-pytestmark = [pytest.mark.ward]
+pytestmark = [pytest.mark.ward, pytest.mark.experimental]
 
 _APP = "TEST"
 

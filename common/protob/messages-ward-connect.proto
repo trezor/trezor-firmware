@@ -5,6 +5,8 @@ package hw.trezor.messages.ward;
 option java_outer_classname = "TrezorMessageWardConnect";
 option java_package = "com.satoshilabs.trezor.lib.protobuf";
 
+import "options.proto";
+
 import "messages-ward.proto";
 
 /*
@@ -39,6 +41,8 @@ import "messages-ward.proto";
  * same identifier maps to different paths under different passphrases.
  */
 message WardEntryRequest {
+    option (experimental_message) = true;
+
     reserved 1, 2;                  // were app_id, identifier -- now folded into entry_key
     optional bytes entry_key = 3;   // 32B keyed path; the host serves by this alone
 
@@ -54,6 +58,8 @@ message WardEntryRequest {
  * The leaf a batched flush has folded but not yet handed over: enough for the host to hash it.
  */
 message WardStagedLeaf {
+    option (experimental_message) = true;
+
     optional bytes entry_key = 1;  // 32B
     optional bytes commit    = 2;  // 32B value_digest; the leaf is sha256(0x00 || entry_key || commit)
 }
@@ -62,6 +68,8 @@ message WardStagedLeaf {
  * One leaf of a batched flush, exactly as a single flush would carry it.
  */
 message WardBatchedLeaf {
+    option (experimental_message) = true;
+
     optional bytes entry_key       = 1;
     reserved 2, 3;                       // were the framed identity and content parts
     optional bytes sealed_identity = 4;
@@ -91,6 +99,8 @@ message WardBatchedLeaf {
  * transition -- nothing for the host to store.
  */
 message WardLeafAck {
+    option (experimental_message) = true;
+
     optional bytes entry_key       = 1;   // 32B keyed path; absent only on a flush that published nothing
     reserved 2, 3;                        // were the framed identity and content parts
     optional bytes sealed_identity = 11;  // stored beside the leaf; empty for a delete
@@ -198,6 +208,8 @@ message WardLeafAck {
  * @next Failure
  */
 message WardVerifyChain {
+    option (experimental_message) = true;
+
     reserved 1;  // was `repeated WardChainLink links`; the device pulls them one ack at a time
 
     // 2-8 were the ARCHIVED ANCHOR: nonce, timestamp, wm_signature, head_root, anchor_counter,
@@ -245,6 +257,8 @@ message WardVerifyChain {
  * @next WardChainLinkAck
  */
 message WardChainRequest {
+    option (experimental_message) = true;
+
     optional uint32 to_counter = 1;
     optional bytes  to_root    = 2;  // absent means the empty tree
     reserved 3;  // was `to_head_nonce`
@@ -264,6 +278,8 @@ message WardChainRequest {
  * @next Failure
  */
 message WardChainLinkAck {
+    option (experimental_message) = true;
+
     repeated WardChainLink links = 1;
 }
 
@@ -276,6 +292,8 @@ message WardChainLinkAck {
  * @end
  */
 message WardAdoptAck {
+    option (experimental_message) = true;
+
     optional uint32 counter  = 1;  // the device's head now
     optional bytes  new_root = 2;  // absent if the adopted tree is empty
 
@@ -321,6 +339,8 @@ message WardAdoptAck {
  * @next Failure
  */
 message WardCatchUp {
+    option (experimental_message) = true;
+
     required uint32 to_counter = 1;
     optional bytes  to_root    = 2;  // absent: the empty tree
 
@@ -353,6 +373,8 @@ message WardCatchUp {
  * @next Failure
  */
 message WardRollForward {
+    option (experimental_message) = true;
+
     // THE WM'S LIVE ATTESTATION of its current head, against this round's nonce, field for field
     // as WardVerifyChain carries it. Its `to` end is where the first link must start.
     optional uint32 from_counter = 1;
@@ -373,6 +395,8 @@ message WardRollForward {
  * @end
  */
 message WardRollForwardAck {
+    option (experimental_message) = true;
+
     repeated bytes  wm_sigs        = 1;
     optional uint64 last_timestamp = 2;  // the WM's acceptance time of this page's last change
 }
@@ -391,6 +415,8 @@ message WardRollForwardAck {
  * @next Failure
  */
 message WardSetPersistWithoutWm {
+    option (experimental_message) = true;
+
     required bool allow = 1;
 }
 
@@ -417,6 +443,8 @@ message WardSetPersistWithoutWm {
  * @next Failure
  */
 message WardRejoin {
+    option (experimental_message) = true;
+
     optional uint32 fork_counter = 1;  // the last counter both branches share; the host finds it
 
     // THIS ROUND'S ATTESTATION, the WM's signature over the step into its head and this round's
@@ -467,6 +495,8 @@ message WardRejoin {
  * @next Failure
  */
 message WardSync {
+    option (experimental_message) = true;
+
     optional bytes wm_challenge = 1;  // 32B; omit for wallet discovery
 }
 
@@ -475,6 +505,8 @@ message WardSync {
  * @end
  */
 message WardSyncAck {
+    option (experimental_message) = true;
+
     optional bytes session_proof = 6;  // device signature over wallet, WM challenge and fresh nonce
     optional bytes nonce   = 1;  // 32B, minted now; the WM attestation must echo it
     optional bytes ward_id = 2;  // 32B opaque wallet handle; the host forwards it to the WM
@@ -526,6 +558,8 @@ message WardSyncAck {
  * @next Failure
  */
 message WardRollback {
+    option (experimental_message) = true;
+
     // Previously used for a single link into the target. The device now walks the chain.
     reserved 1, 2, 3, 4, 5;
 
@@ -562,6 +596,8 @@ message WardRollback {
  * @end
  */
 message WardRollbackAck {
+    option (experimental_message) = true;
+
     optional uint32 counter     = 1;  // the OLD counter plus one -- never reused
     optional bytes  new_root    = 2;  // absent if the wallet is now empty
     optional bytes  auth_commit = 3;  // a REVERT link, for the host to record

@@ -231,6 +231,8 @@ def command(config: dict[str, Any], role: str, config_path: Path) -> tuple[list[
             str(config["emulator_executable"]),
             *([] if config.get("gui", False) else ["-h"]),
             "-s",
+            # WARD messages are experimental
+            "--experimental",
             "-p",
             str(root / role),
             "-P",

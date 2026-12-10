@@ -420,13 +420,13 @@ impl ::protobuf::reflect::ProtobufValue for DisplayAddress {
 
 static file_descriptor_proto_data: &'static [u8] = b"\
     \n\x1emessages-display_address.proto\x12\"hw.trezor.messages.display_add\
-    ress\"\xbc\x01\n\x0eDisplayAddress\x12\x18\n\x07address\x18\x01\x20\x01(\
-    \tR\x07address\x12\x14\n\x05title\x18\x02\x20\x01(\tR\x05title\x12\x1a\n\
-    \x08subtitle\x18\x03\x20\x01(\tR\x08subtitle\x12+\n\x0ecase_sensitive\
-    \x18\x04\x20\x01(\x08:\x04trueR\rcaseSensitive\x12\x1a\n\x08chunkify\x18\
-    \x05\x20\x01(\x08R\x08chunkify\x12\x15\n\x06app_id\x18\x06\x20\x01(\tR\
-    \x05appIdBB\n#com.satoshilabs.trezor.lib.protobufB\x1bTrezorMessageDispl\
-    ayAddress\
+    ress\x1a\roptions.proto\"\xc2\x01\n\x0eDisplayAddress\x12\x18\n\x07addre\
+    ss\x18\x01\x20\x01(\tR\x07address\x12\x14\n\x05title\x18\x02\x20\x01(\tR\
+    \x05title\x12\x1a\n\x08subtitle\x18\x03\x20\x01(\tR\x08subtitle\x12+\n\
+    \x0ecase_sensitive\x18\x04\x20\x01(\x08:\x04trueR\rcaseSensitive\x12\x1a\
+    \n\x08chunkify\x18\x05\x20\x01(\x08R\x08chunkify\x12\x15\n\x06app_id\x18\
+    \x06\x20\x01(\tR\x05appId:\x04\x88\xb2\x19\x01BB\n#com.satoshilabs.trezo\
+    r.lib.protobufB\x1bTrezorMessageDisplayAddress\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file
@@ -443,7 +443,8 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
     static file_descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::FileDescriptor> = ::protobuf::rt::Lazy::new();
     file_descriptor.get(|| {
         let generated_file_descriptor = generated_file_descriptor_lazy.get(|| {
-            let mut deps = ::std::vec::Vec::with_capacity(0);
+            let mut deps = ::std::vec::Vec::with_capacity(1);
+            deps.push(super::options::file_descriptor().clone());
             let mut messages = ::std::vec::Vec::with_capacity(1);
             messages.push(DisplayAddress::generated_message_descriptor_data());
             let mut enums = ::std::vec::Vec::with_capacity(0);

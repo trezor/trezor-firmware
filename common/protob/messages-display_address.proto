@@ -4,6 +4,8 @@ package hw.trezor.messages.display_address;
 option java_outer_classname = "TrezorMessageDisplayAddress";
 option java_package = "com.satoshilabs.trezor.lib.protobuf";
 
+import "options.proto";
+
 /**
  * Request: show an arbitrary address on a trusted screen, labelled from WARD.
  *
@@ -27,6 +29,8 @@ option java_package = "com.satoshilabs.trezor.lib.protobuf";
  * @next Failure
  */
 message DisplayAddress {
+    option (experimental_message) = true;
+
     optional string address = 1;   // the address to display; required in practice
     optional string title = 2;     // custom screen title
     optional string subtitle = 3;  // shown only when NO label resolves
