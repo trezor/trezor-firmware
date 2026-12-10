@@ -2,10 +2,10 @@ syntax = "proto2";
 package hw.trezor.testapp;
 
 /**
- * One request per SDK crypto function (`trezor_app_sdk::crypto`), mirroring
- * its parameters one to one, so the host exercises the same surface an app
- * uses. The app answers with the function's result; an error the function
- * returns comes back as a Failure.
+ * One request per SDK crypto and high-trust function (`trezor_app_sdk::crypto`
+ * and `trezor_app_sdk::high_trust`), mirroring its parameters one to one, so
+ * the host exercises the same surface an app uses. The app answers with the
+ * function's result; an error the function returns comes back as a Failure.
  */
 
 enum HashAlgorithm {
@@ -108,14 +108,22 @@ message PublicKey {
 
 /**
  * Request: crypto::ecdsa_sign_digest; `digest` must be 32 bytes
- * @next Signature
+ * @next RecoverableSignature
  */
 message EcdsaSignDigest {
     required EcdsaCurve curve = 1;
     repeated uint32 address_n = 2;
     required bytes digest = 3;
-    required bool compressed = 4;
-    required CanonicalSig canonical = 5;
+    required CanonicalSig canonical = 4;
+}
+
+/**
+ * Response: a 64-byte `r || s` ECDSA signature and its recovery id
+ * @end
+ */
+message RecoverableSignature {
+    required bytes signature = 1;
+    required uint32 recovery_id = 2;
 }
 
 /**
@@ -128,7 +136,7 @@ message Ed25519Sign {
 }
 
 /**
- * Response: a 65-byte ECDSA or a 64-byte Ed25519 signature
+ * Response: a 64-byte Ed25519 signature
  * @end
  */
 message Signature {
@@ -258,6 +266,35 @@ message Base58 {
  */
 message Data {
     required bytes data = 1;
+}
+
+/**
+ * Request: high_trust::get_private_node
+ * @next PrivateNode
+ */
+message GetPrivateNode {
+    required Curve curve = 1;
+    repeated uint32 address_n = 2;
+}
+
+/**
+ * Response: the fields of a private node
+ * @end
+ */
+message PrivateNode {
+    required uint32 depth = 1;
+    required uint32 fingerprint = 2;
+    required uint32 child_num = 3;
+    required bytes chain_code = 4;
+    required bytes private_key = 5;
+}
+
+/**
+ * Request: high_trust::fill_random_buffer, of a `length`-byte buffer
+ * @next Data
+ */
+message FillRandomBuffer {
+    required uint32 length = 1;
 }
 
 /**

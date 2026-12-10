@@ -2,9 +2,8 @@
 //! the function's types, call it, and hand its result back.
 //!
 //! A parameter the function's types can't hold (a digest that isn't 32 bytes,
-//! a sigmask over 255, an unknown enum value) is refused with
-//! `InvalidArgument` before the function is called; every other error is the
-//! function's own.
+//! an unknown enum value) is refused with `InvalidArgument` before the function
+//! is called; every other error is the function's own.
 
 use trezor_app_sdk::crypto::{
     self as sdk, CanonicalSig, Curve, EcdsaCurve, HasherExt, HashingAlgorithm, HmacAlgorithm,
@@ -65,16 +64,16 @@ pub fn get_public_node(m: wire::GetPublicNode) -> Result<wire::PublicNode> {
     })
 }
 
-pub fn ecdsa_sign_digest(m: wire::EcdsaSignDigest) -> Result<wire::Signature> {
+pub fn ecdsa_sign_digest(m: wire::EcdsaSignDigest) -> Result<wire::RecoverableSignature> {
     let signature = sdk::ecdsa_sign_digest(
         curve(m.curve)?,
         &m.address_n,
         array(&m.digest)?,
-        m.compressed,
         canonical(m.canonical)?,
     )?;
-    Ok(wire::Signature {
-        signature: signature.to_vec(),
+    Ok(wire::RecoverableSignature {
+        signature: signature.signature.to_vec(),
+        recovery_id: signature.recovery_id.into(),
     })
 }
 
@@ -151,7 +150,7 @@ fn curve(value: i32) -> Result<EcdsaCurve> {
     }
 }
 
-fn key_curve(value: i32) -> Result<Curve> {
+pub(crate) fn key_curve(value: i32) -> Result<Curve> {
     match wire::Curve::try_from(value) {
         Ok(wire::Curve::Secp256k1) => Ok(Curve::Secp256k1),
         Ok(wire::Curve::Nist256p1) => Ok(Curve::Nist256p1),

@@ -200,23 +200,20 @@ def ecdsa_sign_digest(
     instance_id: int,
     address_n: "Address",
     digest: bytes,
-    compressed: bool,
     canonical: m.CanonicalSig = m.CanonicalSig.Any,
     curve: m.EcdsaCurve = m.EcdsaCurve.Secp256k1,
-) -> bytes:
-    res = call_ext(
+) -> m.RecoverableSignature:
+    return call_ext(
         session,
         instance_id,
         msg_data=m.EcdsaSignDigest(
             curve=curve,
             address_n=list(address_n),
             digest=digest,
-            compressed=compressed,
             canonical=canonical,
         ),
-        expect=[m.Signature],
+        expect=[m.RecoverableSignature],
     )
-    return res.signature
 
 
 def ed25519_sign(
@@ -396,6 +393,35 @@ def base58check_decode(session: "Session", instance_id: int, encoded: str) -> by
         session,
         instance_id,
         msg_data=m.Base58CheckDecode(encoded=encoded),
+        expect=[m.Data],
+    )
+    return res.data
+
+
+# ============================================================================
+# High-trust (ring 0 and 1 only)
+# ============================================================================
+
+
+def get_private_node(
+    session: "Session",
+    instance_id: int,
+    address_n: "Address",
+    curve: m.Curve = m.Curve.CurveSecp256k1,
+) -> m.PrivateNode:
+    return call_ext(
+        session,
+        instance_id,
+        msg_data=m.GetPrivateNode(curve=curve, address_n=list(address_n)),
+        expect=[m.PrivateNode],
+    )
+
+
+def fill_random_buffer(session: "Session", instance_id: int, length: int) -> bytes:
+    res = call_ext(
+        session,
+        instance_id,
+        msg_data=m.FillRandomBuffer(length=length),
         expect=[m.Data],
     )
     return res.data

@@ -62,11 +62,15 @@ def test_lowered_safety_checks(
 
         # a mainnet path, outside the manifest
         address_n = parse_path("m/44h/0h/0h/0/0")
-        assert_fails(
-            "get_public_node",
-            partial(testapp_ext.get_public_node, session, instance_id, address_n),
-            SdkError.ServiceError,
-        )
+        for what, call in {
+            "get_public_node": testapp_ext.get_public_node,
+            "get_private_node": testapp_ext.get_private_node,
+        }.items():
+            assert_fails(
+                what,
+                partial(call, session, instance_id, address_n),
+                SdkError.ServiceError,
+            )
     finally:
         device.apply_settings(session, safety_checks=messages.SafetyCheckLevel.Strict)
 
@@ -135,8 +139,9 @@ def test_message_id_out_of_range(session: Session, instance_id: int):
 
 
 def test_unrepresentable_argument(session: Session, instance_id: int):
-    """The testapp refuses a parameter the SDK function's types can't hold,
-    before calling the function: this checks the testapp, not the SDK."""
+    """The testapp refuses a parameter the SDK function's types can't hold, or
+    one its heap can't, before calling the function: this checks the testapp,
+    not the SDK."""
     calls = {
         "digest of 31 bytes": partial(
             testapp_ext.ecdsa_sign_digest,
@@ -144,7 +149,10 @@ def test_unrepresentable_argument(session: Session, instance_id: int):
             instance_id,
             parse_path(DEFAULT_BIP32_PATH),
             b"\x01" * 31,
-            True,
+        ),
+        # the testapp's own limit, so the buffer fits in its heap
+        "random buffer over 4 KiB": partial(
+            testapp_ext.fill_random_buffer, session, instance_id, 4097
         ),
     }
     for what, call in calls.items():
