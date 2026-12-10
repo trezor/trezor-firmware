@@ -161,7 +161,7 @@ def _conversation(conn: _ServerConn, frame: dict) -> None:
         {"id": i, "deviceCall": {"name": "WardSync", "message": {}}}, blank_first=True
     )
     first = conn.recv()["deviceReply"]
-    conn.send({"id": i, "deviceCall": {"name": "WardReconcile", "message": {}}})
+    conn.send({"id": i, "deviceCall": {"name": "WardVerifyChain", "message": {}}})
     second = conn.recv()["deviceReply"]
     conn.send({"id": i, "result": {"replies": [first, second]}})
 
@@ -274,15 +274,15 @@ def test_a_conversation_answers_each_device_call_in_order(stub: StubWardd) -> No
 
     def device(name: str, body: dict) -> tuple[str, dict]:
         seen.append(name)
-        return f"{name}Ack", {"n": len(seen)}
+        return {"WardVerifyChain": "WardAdoptAck"}.get(name, f"{name}Ack"), {"n": len(seen)}
 
     with WarddClient("good", stub.url) as client:
         result = client.call("sync", {}, device)
-    assert seen == ["WardSync", "WardReconcile"]
+    assert seen == ["WardSync", "WardVerifyChain"]
     assert result == {
         "replies": [
             {"name": "WardSyncAck", "message": {"n": 1}},
-            {"name": "WardReconcileAck", "message": {"n": 2}},
+            {"name": "WardAdoptAck", "message": {"n": 2}},
         ]
     }
 
@@ -443,16 +443,14 @@ class FakeDevice:
                 head_init_sig=self._sign(pre),
                 session_proof=proof,
             )
-        if isinstance(msg, messages.WardIngestAttestation):
-            self.pending = msg
-            return messages.WardIngestAttestationAck(counter=self.counter)
-        if isinstance(msg, messages.WardReconcile):
-            assert self.pending.to_counter is not None
-            self.counter, self.root = self.pending.to_counter, self.pending.to_root
+        if isinstance(msg, messages.WardVerifyChain):
+            # the attestation travels with the adoption; this fake adopts the head it names
+            assert msg.to_counter is not None
+            self.counter, self.root = msg.to_counter, msg.to_root
             if self.inflight is not None and self.counter == self.inflight:
                 self.queue.pop(0)
             self.inflight = None
-            return messages.WardReconcileAck(counter=self.counter, new_root=self.root)
+            return messages.WardAdoptAck(counter=self.counter, new_root=self.root)
         if isinstance(msg, messages.WardFlushQueue):
             if not self.queue:
                 return messages.WardLeafAck(remaining=0)
@@ -535,7 +533,7 @@ def test_against_wardd_sync_flush_status(wardd: str) -> None:
     )
     with WarddClient("relay-test", wardd) as client:
         assert open_store(device, client)["counter"] == 0  # type: ignore [arg-type]
-        assert sync(device, client) == {"counter": 0, "root": None, "how": "reconcile"}  # type: ignore [arg-type]
+        assert sync(device, client) == {"counter": 0, "root": None, "how": "verifyChain"}  # type: ignore [arg-type]
         out = flush(device, client)  # type: ignore [arg-type]
         assert out["counter"] == 1 and out["published"] == 1 and out["remaining"] == 0
         assert device.counter == 1 and device.root is not None

@@ -163,9 +163,16 @@ message WardLeafAck {
 /**
  * Request: adopt the attested head by proving the device's OWN head is an ANCESTOR of it.
  *
- * Runs after WardIngestAttestation, in place of WardReconcile, and it is the one connect
- * flow the DEVICE drives: it anchors at the attested head and then pulls predecessors with
- * WardChainRequest until it arrives at the head it already holds.
+ * THE ROUTE INTO AN ATTESTED HEAD. It carries this round's attestation, which the device verifies
+ * first, and it is the one connect flow the DEVICE drives: it anchors at the attested head and then
+ * pulls predecessors with WardChainRequest until it arrives at the head it already holds -- zero
+ * links when it holds that head already, one for a single write.
+ *
+ * A HEAD BELOW THE DEVICE'S is not adopted and not refused either: the WM's register went back (a
+ * restored backup, a failover onto a stale replica). The ack says `wm_behind`, and the round may
+ * continue with WardRollForward. The one exemption is the exact demotion the user approved
+ * (WardRollback): then the device pulls only the link into the attested head, a REVERT, and
+ * adopts it.
  *
  * WHY BACKWARD, AND NOT FORWARD FROM THE DEVICE'S HEAD. Folding forward, the endpoint is
  * wherever the host walks the device, and only a terminal check catches a wrong one -- so an
@@ -187,7 +194,7 @@ message WardLeafAck {
  * Descent is not currency: the WM attestation supplies that. See the anchor fields below.
  * @start
  * @next WardChainRequest
- * @next WardVerifyChainAck
+ * @next WardAdoptAck
  * @next Failure
  */
 message WardVerifyChain {
@@ -209,9 +216,24 @@ message WardVerifyChain {
     // where the counter moves FORWARD and the user holds to confirm.
     reserved 2, 3, 4, 5, 6, 7, 8;
 
-    // NO FIELDS AT ALL. The anchor is this round's attestation, which the device already holds:
-    // the WM names both ends of the step in the clear, so there is nothing for a host to supply
-    // and nothing for it to choose. Run WardIngestAttestation first.
+    // The anchor is this round's attestation: the WM names both ends of the step in the clear, so
+    // there is nothing for a host to supply but the WM's own signature, and nothing to choose.
+    // THIS ROUND'S ATTESTATION, the WM's signature over the step into its head and this round's
+    // nonce (WardSyncAck.nonce), exactly as WardSync's round asks for it:
+    //
+    //   b"WARD ATTEST v1" || version(1B=7) || nonce || ward_id
+    //                   || from_counter(4B BE) || from_root || to_counter(4B BE) || to_root
+    //                   || timestamp(8B BE)
+    //
+    // It travels WITH the adoption, so a round is one request rather than two. The device verifies
+    // it against the provisioned WM key before anything else, and latches the WM's head even if
+    // it then adopts nothing. GENESIS ATTESTS ITSELF: (0, empty) -> (0, empty).
+    optional bytes  wm_signature = 9;  // 64B Ed25519 over the preimage above
+    optional uint64 timestamp    = 10;  // WM's clock, seconds; signed, never compared
+    optional uint32 to_counter   = 11;  // the head the WM claims is current...
+    optional bytes  to_root      = 12;  // ...absent means the empty tree
+    optional uint32 from_counter = 13;  // the head it advanced from
+    optional bytes  from_root    = 14;  // absent means the empty tree
 }
 
 /**
@@ -238,7 +260,7 @@ message WardChainRequest {
  * many as fit is the fast path; sending one is always correct. An empty ack ends the walk with a
  * failure, which is the honest answer when the host does not hold the range.
  * @next WardChainRequest
- * @next WardVerifyChainAck
+ * @next WardAdoptAck
  * @next Failure
  */
 message WardChainLinkAck {
@@ -246,11 +268,15 @@ message WardChainLinkAck {
 }
 
 /**
- * Response: the head the device adopted.
+ * Response: where an adoption left the device -- WardVerifyChain, WardRejoin or WardCatchUp.
+ *
+ * `counter` is where the device's head is now: the head adopted, or with `wm_behind` its own,
+ * unchanged. `wm_behind` (WardVerifyChain only): the WM attested a head below it -- the WM's
+ * register went back. Nothing was adopted, and the round may continue with WardRollForward.
  * @end
  */
-message WardVerifyChainAck {
-    optional uint32 counter  = 1;
+message WardAdoptAck {
+    optional uint32 counter  = 1;  // the device's head now
     optional bytes  new_root = 2;  // absent if the adopted tree is empty
 
     // How many of the transitions crossed were DEMOTIONS -- steps carrying an older root, issued
@@ -263,6 +289,10 @@ message WardVerifyChainAck {
     // anything outside the MAC is forgeable. Decided as not worth it: what a user or a host has
     // to act on is that the wallet went backwards and by how many steps, which this carries.
     optional uint32 reverts_crossed = 3;
+
+    optional uint32 discarded      = 4;  // WardRejoin: this device's changes above the fork, now gone
+    optional bool   persisted      = 5;  // WardCatchUp: the stored head moved, not this session's
+    optional bool   wm_behind      = 6;  // WardVerifyChain: the WM's head is below this device's
 }
 
 /**
@@ -280,14 +310,14 @@ message WardVerifyChainAck {
  * warning that it does not reflect changes since `timestamp`, nor reverts; the stored root and
  * counter move only by a live WM-attested adoption. Persisting would reintroduce what
  * WardVerifyChain's archived anchor was removed for: a host walking a device back up a branch the
- * user had discarded. Two exceptions, both reported in WardCatchUpAck.persisted:
+ * user had discarded. Two exceptions, both reported in WardAdoptAck.persisted:
  *  - the user allowed it for this wallet (WardSetPersistWithoutWm); the attestation is required,
  *  - a firmware built without a WARD Manager (the MVP) always persists, and has no attestation to
  *    ask for: the fields below are then ignored and the chain alone moves the stored head.
  *
  * @start
  * @next WardChainRequest
- * @next WardCatchUpAck
+ * @next WardAdoptAck
  * @next Failure
  */
 message WardCatchUp {
@@ -295,7 +325,7 @@ message WardCatchUp {
     optional bytes  to_root    = 2;  // absent: the empty tree
 
     // THE CACHED ATTESTATION whose `to` end is the head above, field for field as
-    // WardIngestAttestation, plus the round nonce it was signed over.
+    // WardVerifyChain carries one, plus the round nonce it was signed over.
     optional bytes  nonce           = 3;  // 32B, the round nonce of the round it answered
     optional uint32 from_counter    = 4;
     optional bytes  from_root       = 5;  // absent means the empty tree
@@ -305,19 +335,9 @@ message WardCatchUp {
 }
 
 /**
- * Response: this session now reads from the named head. Nothing was persisted.
- * @end
- */
-message WardCatchUpAck {
-    optional uint32 counter         = 1;
-    optional uint32 reverts_crossed = 2;
-    optional bool   persisted       = 3;  // the stored head moved, rather than this session's
-}
-
-/**
  * Request: re-authorise, for this session, transitions the WM accepted before its register went
  * back (a restored backup, a failover onto a stale replica). Only in a round whose
- * WardIngestAttestation reported `wm_behind`; the user approves on the first page, and on the
+ * WardVerifyChain reported `wm_behind`; the user approves on the first page, and on the
  * final page the device shows the restored head and when the WM accepted its last change.
  *
  * Every wm_sig is bound to the session nonce of the sync it was minted in, and a restore ends
@@ -334,7 +354,7 @@ message WardCatchUpAck {
  */
 message WardRollForward {
     // THE WM'S LIVE ATTESTATION of its current head, against this round's nonce, field for field
-    // as WardIngestAttestation. Its `to` end is where the first link must start.
+    // as WardVerifyChain carries it. Its `to` end is where the first link must start.
     optional uint32 from_counter = 1;
     optional bytes  from_root    = 2;  // absent means the empty tree
     optional uint32 to_counter   = 3;
@@ -389,46 +409,52 @@ message WardSetPersistWithoutWm {
  * user is shown is the real one. Then it holds for confirmation and adopts the attested head.
  *
  * The WM is never trusted about lineage: both branches are proved to be this wallet's own. A WM
- * head BELOW this device is WardRollback's case, not this one. Run WardIngestAttestation first.
+ * head BELOW this device is WardRollback's case, not this one. It carries this round's attestation, as WardVerifyChain does.
  * @start
  * @next WardChainRequest
  * @next ButtonRequest
- * @next WardRejoinAck
+ * @next WardAdoptAck
  * @next Failure
  */
 message WardRejoin {
     optional uint32 fork_counter = 1;  // the last counter both branches share; the host finds it
-}
 
-/**
- * Response: the head the device adopted, and what it gave up to get there.
- * @end
- */
-message WardRejoinAck {
-    optional uint32 counter         = 1;
-    optional bytes  new_root        = 2;  // absent if the adopted tree is empty
-    optional uint32 discarded       = 3;  // this device's changes above the fork point, now gone
-    optional uint32 reverts_crossed = 4;  // demotions on the WM's branch, as in WardVerifyChainAck
+    // THIS ROUND'S ATTESTATION, the WM's signature over the step into its head and this round's
+    // nonce (WardSyncAck.nonce), exactly as WardSync's round asks for it:
+    //
+    //   b"WARD ATTEST v1" || version(1B=7) || nonce || ward_id
+    //                   || from_counter(4B BE) || from_root || to_counter(4B BE) || to_root
+    //                   || timestamp(8B BE)
+    //
+    // It travels WITH the adoption, so a round is one request rather than two. The device verifies
+    // it against the provisioned WM key before anything else, and latches the WM's head even if
+    // it then adopts nothing. GENESIS ATTESTS ITSELF: (0, empty) -> (0, empty).
+    optional bytes  wm_signature = 2;  // 64B Ed25519 over the preimage above
+    optional uint64 timestamp    = 3;  // WM's clock, seconds; signed, never compared
+    optional uint32 to_counter   = 4;  // the head the WM claims is current...
+    optional bytes  to_root      = 5;  // ...absent means the empty tree
+    optional uint32 from_counter = 6;  // the head it advanced from
+    optional bytes  from_root    = 7;  // absent means the empty tree
 }
 
 /**
  * The SYNC ROUND: how a device learns which tree is current.
  *
- *   WardSync              device mints a nonce for this round
- *   WardIngestAttestation host delivers the WM's signed (counter, root); device checks it
- *   WardReconcile         host presents the link into that head; device folds it and adopts
+ *   WardSync         device mints a nonce for this round
+ *   WardVerifyChain  host delivers the WM's signed step into its head; the device checks it,
+ *                    pulls the links back to its own head and adopts
  *
- * Three messages rather than one because the nonce must be minted BEFORE the host talks
- * to the WM -- that is what stops a host stockpiling signed anchors and replaying an old
- * one. The WM must sign a value it could not have known in advance.
+ * Two messages rather than one because the nonce must be minted BEFORE the host talks to the WM
+ * -- that is what stops a host stockpiling signed anchors and replaying an old one. The WM must
+ * sign a value it could not have known in advance.
  *
  * WHAT THE WM IS AND IS NOT TRUSTED FOR. It is the authority on FRESHNESS and ORDERING: which of
  * this wallet's states is current. It is not an authority on state at all -- it signs roots in
  * the clear, so nothing in its signature stops it naming a root this wallet never held. What
  * stops that mattering is that every adoption also folds an `auth_commit`, which needs K_auth,
- * which the WM does not have: WardReconcile folds the one link into the attested head,
- * WardVerifyChain walks the whole way back to a state the device already holds. The counter
- * floor bounds it further, refusing anything below what this device has accepted.
+ * which the WM does not have: WardVerifyChain walks back to a state the device already holds --
+ * one link for a single write, none when it holds the head already. The counter floor bounds it
+ * further, refusing anything below what this device has accepted.
  *
  * It used to be bounded more tightly -- it attested a MAC it could not compute, so it could only
  * ever replay real history. That key is gone; descent replaces it.
@@ -487,119 +513,6 @@ message WardSyncAck {
     // `root` is not secret on this transport -- a connect host holds the whole tree already.
     optional bytes root          = 4;  // absent means the empty tree
     optional bytes head_init_sig = 5;  // 64B Ed25519
-}
-
-/**
- * Request: deliver the WM's attestation of the current (counter, root).
- *
- * The device verifies an Ed25519 signature over
- *
- *   b"WARD ATTEST v1" || version(1B=7) || nonce || ward_id
- *                   || from_counter(4B BE) || from_root || to_counter(4B BE) || to_root
- *                   || timestamp(8B BE)
- *
- * under the provisioned WM key, requires the nonce to be this round's, and requires BOTH
- * counter >= the device's stored counter AND timestamp >= t_last - epsilon. It then
- * records the attested pair for the round -- adopting nothing yet, because the root has
- * not been seen.
- *
- * The timestamp catches what the counter alone cannot: an operator who restored the WM
- * from a backup, or whose clock jumped, typically regresses both together, and a forking
- * WM would have to keep time monotone per device on every branch. It does NOT constrain a
- * hostile WM, which simply lies about the time. The device has no clock and needs none --
- * this is a stored-value comparison, the same cost as the counter check.
- *
- * IT NAMES THE STEP, not the head alone -- the same statement `auth_commit` MACs. A bare state
- * left the PREDECESSOR for the host to choose among any links it held ending at the attested
- * head, and two can coexist because a write and a revert may land on the same root at the same
- * counter. Nothing was forgeable that way, but the device credited the wrong transition when
- * settling queued writes. Naming the step removes the choice.
- *
- * The roots are in the clear. There used to be a keyed indirection -- HMAC(K_mac, ...) -- which
- * kept the WM blind and bounded it to replaying states this wallet genuinely reached. Both are
- * gone: a malicious WM can name a transition the wallet never took, and what refuses it is the
- * link or the chain folded against this attestation afterwards, never the attestation itself.
- * @start
- * @next WardIngestAttestationAck
- * @next Failure
- */
-message WardIngestAttestation {
-    // 1 and 2 were `counter` and `root`, naming the head alone. Both ends travel now, under the
-    // from/to naming the rest of this file uses for a transition. Reserved rather than widened in
-    // place, so a stale host cannot have `counter` read as one end of a step it never meant.
-    reserved 1, 2;
-
-    optional bytes  wm_signature = 3;  // 64B Ed25519 over the preimage above
-    optional uint64 timestamp    = 4;  // WM's clock, seconds; signed, never compared
-
-    optional uint32 to_counter   = 5;  // the head the WM claims is current...
-    optional bytes  to_root      = 6;  // ...absent means the empty tree
-    optional uint32 from_counter = 7;  // the head it advanced from; to_counter - 1
-    optional bytes  from_root    = 8;  // absent means the empty tree
-
-    // 9 and 10 were the WM head nonces. A transition is identified by its (counter, root) ends:
-    // every step the WM accepts raises the counter, so they repeat only if the WM's register goes
-    // back. See docs/ward/gaps.md.
-    reserved 9, 10;
-
-    // GENESIS ATTESTS ITSELF: at counter 0 nothing produced the head, so the two ends are equal
-    // and the empty tree stands on both. No real step has from == to, so the two cannot be
-    // confused -- see apps/ward/attest.attestation_preimage.
-}
-
-/**
- * Response: the attested counter.
- *
- * `wm_behind`: the WM attested a head below this device's stored head -- its register went back.
- * Nothing was attested for adoption; the host may continue the round with WardRollForward.
- * @end
- */
-message WardIngestAttestationAck {
-    optional uint32 counter        = 1;
-    optional bool   wm_behind      = 2;
-    optional uint32 stored_counter = 3;  // this device's head, with wm_behind
-}
-
-/**
- * Request: adopt the attested head, presenting the link that produced it.
- *
- * THE HOST NO LONGER SUPPLIES THE ROOT. The WM attests `(counter, root)` in the clear, so the
- * root arrives inside the signature the round already verified; there is nothing left for the
- * host to name and nothing to bind it with. Field 1 carried that root and is reserved.
- *
- * WHAT THE HOST SUPPLIES INSTEAD is the transition INTO the attested head:
- * `(counter - 1, from_root) -> (counter, attested root)` with its `auth_commit`. That is what
- * makes the attestation a statement about this wallet rather than about whatever the WM chose
- * to sign -- only a holder of K_auth can mint one.
- *
- * STILL THE WEAKER OF THE TWO ADOPTION ROUTES. One link proves the step was authorised; it does
- * not prove the predecessor was on the authoritative line, so a host holding a genuine link from
- * an abandoned branch satisfies this. WardVerifyChain walks back to a state the device already
- * holds and rules that out. Prefer it; this is for the one-step case.
- *
- * At counter 0 there is no transition to present: the three fields must be absent and the
- * attested root must be the empty tree.
- * @start
- * @next WardReconcileAck
- * @next Failure
- */
-message WardReconcile {
-    reserved 1;     // was `root`; the attested root is the WM's, not the host's
-    reserved 2, 3;  // were `from_counter`/`from_root`; the attestation names the step now
-
-    // THE ONLY FIELD LEFT, and the only thing the host contributes to an adoption: a COMMIT or
-    // REVERT authorisation over the transition the WM attested. Both ends come from that
-    // signature, so there is nothing here for a host to choose.
-    optional bytes auth_commit = 4;
-}
-
-/**
- * Response: the state the device adopted.
- * @end
- */
-message WardReconcileAck {
-    optional uint32 counter  = 1;
-    optional bytes  new_root = 2;  // absent if the adopted tree is empty
 }
 
 /**

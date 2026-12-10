@@ -13,8 +13,6 @@ WARD_REQUESTS = (
     "WardDeleteEntry",
     "WardSetPointer",
     "WardSync",
-    "WardIngestAttestation",
-    "WardReconcile",
     "WardVerifyChain",
     "WardCatchUp",
     "WardSetPersistWithoutWm",

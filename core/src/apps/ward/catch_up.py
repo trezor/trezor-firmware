@@ -1,10 +1,10 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from trezor.messages import WardCatchUp, WardCatchUpAck
+    from trezor.messages import WardCatchUp, WardAdoptAck
 
 
-async def catch_up(msg: WardCatchUp) -> WardCatchUpAck:
+async def catch_up(msg: WardCatchUp) -> WardAdoptAck:
     """Follow this wallet's own chain to a head the host names, with no WM.
 
     The walk runs back from the named head and must land exactly on the stored head, every link
@@ -31,7 +31,7 @@ async def catch_up(msg: WardCatchUp) -> WardCatchUpAck:
     """
     import storage.ward as ward_store
     from trezor import log
-    from trezor.messages import WardCatchUpAck
+    from trezor.messages import WardAdoptAck
     from trezor.wire import DataError
 
     from . import round as sync_round
@@ -137,6 +137,6 @@ async def catch_up(msg: WardCatchUp) -> WardCatchUpAck:
         "-" if timestamp is None else str(timestamp),
         "persisted" if persist else "this session only",
     )
-    return WardCatchUpAck(
+    return WardAdoptAck(
         counter=to_counter, reverts_crossed=reverts or None, persisted=persist
     )

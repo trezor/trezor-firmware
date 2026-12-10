@@ -18,7 +18,7 @@ async def rollback(msg: WardRollback) -> WardRollbackAck:
     own state. The counter and root of the target are checked before confirmation.
 
     Nothing is adopted here. When the new counter does not advance this device, the user's
-    consent for this exact transition is recorded so `ingest` and `reconcile` let it back in.
+    consent for this exact transition is recorded so `verify_chain` lets it back in.
     The revert ends the session: a new sync is required before anything else is authorised.
     """
     from trezor.messages import WardChainLinkAck, WardChainRequest, WardRollbackAck

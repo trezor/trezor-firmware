@@ -115,8 +115,6 @@ def _ward_app_messages() -> "tuple[int, ...]":
             MT.WardDeleteEntry,
             MT.WardSetPointer,
             MT.WardSync,
-            MT.WardIngestAttestation,
-            MT.WardReconcile,
             MT.WardVerifyChain,
             MT.WardCatchUp,
             MT.WardSetPersistWithoutWm,

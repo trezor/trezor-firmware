@@ -29,7 +29,7 @@ as a read -> after the WM restarted, a write from the session before is refused 
 and then deleted leaves exactly the root from before the add, on the device and in both replicas
 -> THE WM IS RESTORED FROM A BACKUP taken at #10 -> the first device detects it during its sync,
 the user approves, the device signs the changes since again (roll-forward) and shows when the WM
-last confirmed the last of them -> the WM is back at the head, and the next sync just reconciles
+last confirmed the last of them -> the WM is back at the head, and the next sync just adopts it
 -> THE RELAY MISSES A TRANSITION: the wallet's storage at the relay's Quota Manager is used up, so
 the relay refuses device 1's next transition while the WM accepts it -> device 2's wardd sees the
 WM's head but cannot build it from the relay (behind), and device 2 cannot sync to it -> storage is
@@ -1061,7 +1061,7 @@ def wm_restored(ctx: Ctx) -> None:
         str(st_a),
     )
     step(
-        "device 1's next sync is a plain reconcile at the restored head: nothing is left to roll forward",
+        "device 1's next sync is a plain adoption at the restored head: nothing is left to roll forward",
         ward_relay.sync(a, wardd_a).get("counter") == base + 13,
     )
 
@@ -1565,12 +1565,12 @@ def stranded_on_a_rolled_back_branch(
                 "STRANDED: device 1 cannot sync through host 2's wardd (it lacks #%d -> #%d)"
                 % (head, head + 2),
                 lambda: ward_relay.sync(session_a(), a_via_b),
-                "reconcile adopts at most one step",
+                "the host cannot continue the chain",
             ),
             (
                 "STRANDED: device 1 cannot rejoin through host 2's wardd",
                 lambda: ward_relay.sync(session_a(), a_via_b, rejoin=True),
-                "reconcile adopts at most one step",
+                "the host cannot continue the chain",
             ),
             (
                 "STRANDED: device 1 cannot roll back to #%d through host 2's wardd" % head,

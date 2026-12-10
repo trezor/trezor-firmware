@@ -30,8 +30,8 @@ async def sync(msg: WardSync) -> WardSyncAck:
     ward_id = await derive_ward_id()
     counter = await get_counter()
     # WITHOUT A WM (the MVP) there is no round to open: the ack is only the lookup a host opens
-    # the wallet's store with -- which wallet, and its stored counter. Every WM route (ingest,
-    # reconcile, the chain walk, rejoin, rollback) needs a round opened here, so they all still
+    # the wallet's store with -- which wallet, and its stored counter. Every WM route (the chain
+    # walk, rejoin, rollback, roll-forward) needs a round opened here, so they all still
     # refuse; the device moves only by `WardCatchUp`.
     if not has_wm():
         return WardSyncAck(ward_id=ward_id, counter=counter)

@@ -86,9 +86,9 @@ fn pipe(replies: Vec<(&'static str, Value)>) -> CodecPipe<ScriptedIo> {
 #[tokio::test]
 async fn buttons_and_pulls_are_returned_never_answered() {
     let mut p = pipe(vec![("ButtonRequest", json!({}))]);
-    let (name, _) = p.call("WardReconcile", json!({})).await.unwrap();
+    let (name, _) = p.call("WardRejoin", json!({})).await.unwrap();
     assert_eq!(name, "ButtonRequest");
-    assert_eq!(p.into_inner().written, ["WardReconcile"]);
+    assert_eq!(p.into_inner().written, ["WardRejoin"]);
 
     let entry = json!({"entry_key": "55".repeat(32)});
     let mut p = pipe(vec![("WardEntryRequest", entry.clone())]);

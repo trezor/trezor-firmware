@@ -157,10 +157,6 @@ def _find_message_handler_module(msg_type: int) -> str:
             return "apps.ward.set_pointer"
         if msg_type == MessageType.WardSync:
             return "apps.ward.sync"
-        if msg_type == MessageType.WardIngestAttestation:
-            return "apps.ward.ingest"
-        if msg_type == MessageType.WardReconcile:
-            return "apps.ward.reconcile"
         if msg_type == MessageType.WardRollback:
             return "apps.ward.rollback"
         if msg_type == MessageType.WardRejoin:
