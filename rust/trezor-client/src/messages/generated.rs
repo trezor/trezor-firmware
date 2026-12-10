@@ -356,7 +356,6 @@ trezor_message_impl! {
     WardRollForward => MessageType_WardRollForward,
     WardRollForwardAck => MessageType_WardRollForwardAck,
     WardResetApp => MessageType_WardResetApp,
-    WardResetAppAck => MessageType_WardResetAppAck,
     DisplayAddress => MessageType_DisplayAddress,
 }
 

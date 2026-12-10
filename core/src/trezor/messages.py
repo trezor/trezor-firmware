@@ -7443,20 +7443,6 @@ if TYPE_CHECKING:
         def is_type_of(cls, msg: Any) -> TypeGuard["WardResetApp"]:
             return isinstance(msg, cls)
 
-    class WardResetAppAck(protobuf.MessageType):
-        was_bound: "bool | None"
-
-        def __init__(
-            self,
-            *,
-            was_bound: "bool | None" = None,
-        ) -> None:
-            pass
-
-        @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["WardResetAppAck"]:
-            return isinstance(msg, cls)
-
     class WardExportKeys(protobuf.MessageType):
         app_id: "str"
 

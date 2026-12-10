@@ -526,26 +526,15 @@ message WardFlushQueue {
  * NOTHING IS DISCARDED. No entry, no queued change, no claim, no root: the pin names who may operate
  * WARD, and forgetting that is not a reason to throw away what the user stored. The next app to ask
  * gets the ordinary first-use confirmation.
+ *
+ * Answered with Success; its message says whether a pin was retired or there was none, which a
+ * caller cannot infer from success alone.
  * @start
- * @next WardResetAppAck
+ * @next Success
  * @next Failure
  */
 message WardResetApp {
     option (experimental_message) = true;
-}
-
-/**
- * Response: device -> host. The pin is retired; the next app to make a WARD request may claim it.
- *
- * `was_bound` distinguishes "a pin was retired" from "there was none", which a caller cannot infer
- * from success: a host that reset a device nobody had claimed would otherwise conclude it had taken
- * something away from an app that was never there.
- * @end
- */
-message WardResetAppAck {
-    option (experimental_message) = true;
-
-    optional bool was_bound = 1;
 }
 
 /**

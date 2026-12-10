@@ -199,13 +199,13 @@ def test_reset_hands_the_role_to_whoever_asks_next(client: Client) -> None:
 
     with session_b.test_ctx as ctx:
         ctx.set_expected_responses(
-            [m.ButtonRequest(name="ward_reset_app"), m.WardResetAppAck]
+            [m.ButtonRequest(name="ward_reset_app"), m.Success]
         )
         ctx.set_input_flow(InputFlowConfirmAllWarnings(session_b).get())
         ack = ward.reset_app(session_b)
-    # `was_bound` is the difference between retiring a pin and there having been none, which success
+    # The message is the difference between retiring a pin and there having been none, which success
     # alone does not carry.
-    assert ack.was_bound is True
+    assert ack.message == "WARD app forgotten"
 
     # ...and now the ordinary first-use path, for the host that asked.
     with session_b.test_ctx as ctx:
@@ -216,7 +216,7 @@ def test_reset_hands_the_role_to_whoever_asks_next(client: Client) -> None:
 
 
 def test_resetting_an_unclaimed_device_says_so(client: Client) -> None:
-    """It succeeds and reports `was_bound=False` rather than failing.
+    """It succeeds and says there was no app rather than failing.
 
     A host recovering from a lost app cannot know whether a pin exists, so asking is legitimate --
     and the screen is shown either way, so that "is anything bound?" cannot be answered by a request
@@ -226,12 +226,12 @@ def test_resetting_an_unclaimed_device_says_so(client: Client) -> None:
 
     with session.test_ctx as ctx:
         ctx.set_expected_responses(
-            [m.ButtonRequest(name="ward_reset_app"), m.WardResetAppAck]
+            [m.ButtonRequest(name="ward_reset_app"), m.Success]
         )
         ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
         ack = ward.reset_app(session)
 
-    assert ack.was_bound is False
+    assert ack.message == "No WARD app was bound"
 
 
 def test_a_refused_confirmation_grants_nothing(client: Client) -> None:

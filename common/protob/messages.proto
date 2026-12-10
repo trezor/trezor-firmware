@@ -458,7 +458,7 @@ enum MessageType {
     MessageType_WardRollForwardAck = 2354 [(wire_out) = true];
 
     MessageType_WardResetApp = 2343 [(wire_in) = true];
-    MessageType_WardResetAppAck = 2344 [(wire_out) = true];
+    reserved 2344;  // was WardResetAppAck: WardResetApp answers Success
 
     // Display address (an on-device consumer of WARD labels)
     MessageType_DisplayAddress = 2322 [(wire_in) = true];

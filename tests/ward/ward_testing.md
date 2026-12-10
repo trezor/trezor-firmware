@@ -1224,7 +1224,7 @@ Run the file: `ward_device_test tests/device_tests/thp/test_ward_app_role.py`
   `ward_device_test "tests/device_tests/thp/test_ward_app_role.py::test_every_host_facing_ward_message_is_covered"`
 - **`test_reset_hands_the_role_to_whoever_asks_next`** — The way back, and it is available to a host that holds nothing.
   `ward_device_test "tests/device_tests/thp/test_ward_app_role.py::test_reset_hands_the_role_to_whoever_asks_next"`
-- **`test_resetting_an_unclaimed_device_says_so`** — It succeeds and reports `was_bound=False` rather than failing.
+- **`test_resetting_an_unclaimed_device_says_so`** — It succeeds and says there was no app rather than failing.
   `ward_device_test "tests/device_tests/thp/test_ward_app_role.py::test_resetting_an_unclaimed_device_says_so"`
 - **`test_a_refused_confirmation_grants_nothing`** — Declining the screen must leave the role unclaimed, not pin the asker anyway.
   `ward_device_test "tests/device_tests/thp/test_ward_app_role.py::test_a_refused_confirmation_grants_nothing"`

@@ -7,13 +7,13 @@ the only gate. Nothing is discarded: the pin says who may operate WARD, not what
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from trezor.messages import WardResetApp, WardResetAppAck
+    from trezor.messages import Success, WardResetApp
 
 
-async def reset_app(msg: WardResetApp) -> WardResetAppAck:
+async def reset_app(msg: WardResetApp) -> Success:
     """Retire the app pin on a held confirmation, and report whether there was one."""
     from storage import ward as storage_ward
-    from trezor.messages import WardResetAppAck
+    from trezor.messages import Success
     from trezor.ui.layouts import confirm_properties
 
     # Read before the screen: report the state the user was asked about.
@@ -37,4 +37,6 @@ async def reset_app(msg: WardResetApp) -> WardResetAppAck:
 
     storage_ward.clear_app_host_key()
 
-    return WardResetAppAck(was_bound=was_bound)
+    return Success(
+        message="WARD app forgotten" if was_bound else "No WARD app was bound"
+    )
