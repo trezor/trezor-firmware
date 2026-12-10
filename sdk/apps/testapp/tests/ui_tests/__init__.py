@@ -160,7 +160,7 @@ def terminal_summary(
         println("")
 
         println("-------- Accepting all recent UI changes: --------")
-        println("Run ./tests/update_fixtures.py to apply all changes")
+        println("Run 'uv run ./tests/update_fixtures.py' to apply all changes")
         println("")
 
 
