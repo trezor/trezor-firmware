@@ -118,7 +118,7 @@ def _call_answering_pulls(
 
     if isinstance(res, messages.Success):
         return WardResult(res, entry_key)
-    if not isinstance(res, (messages.WardLeafAck, messages.WardFlushQueueAck)):
+    if not isinstance(res, messages.WardLeafAck):
         raise RuntimeError(
             f"unexpected response to {type(msg).__name__}: {type(res).__name__}"
         )

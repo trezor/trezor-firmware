@@ -7550,46 +7550,20 @@ if TYPE_CHECKING:
             return isinstance(msg, cls)
 
     class WardLeafAck(protobuf.MessageType):
-        entry_key: "AnyBytes"
+        entry_key: "AnyBytes | None"
         sealed_identity: "AnyBytes | None"
         sealed_content: "AnyBytes | None"
         counter: "int | None"
         auth_commit: "AnyBytes | None"
         wm_sig: "AnyBytes | None"
         retry: "WardWriteRetry | None"
-
-        def __init__(
-            self,
-            *,
-            entry_key: "AnyBytes",
-            sealed_identity: "AnyBytes | None" = None,
-            sealed_content: "AnyBytes | None" = None,
-            counter: "int | None" = None,
-            auth_commit: "AnyBytes | None" = None,
-            wm_sig: "AnyBytes | None" = None,
-            retry: "WardWriteRetry | None" = None,
-        ) -> None:
-            pass
-
-        @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["WardLeafAck"]:
-            return isinstance(msg, cls)
-
-    class WardFlushQueueAck(protobuf.MessageType):
-        entry_key: "AnyBytes | None"
-        sealed_identity: "AnyBytes | None"
-        sealed_content: "AnyBytes | None"
-        counter: "int | None"
-        auth_commit: "AnyBytes | None"
-        remaining: "int"
-        wm_sig: "AnyBytes | None"
+        remaining: "int | None"
         from_counter: "int | None"
         leaves: "list[WardBatchedLeaf]"
 
         def __init__(
             self,
             *,
-            remaining: "int",
             leaves: "list[WardBatchedLeaf] | None" = None,
             entry_key: "AnyBytes | None" = None,
             sealed_identity: "AnyBytes | None" = None,
@@ -7597,12 +7571,14 @@ if TYPE_CHECKING:
             counter: "int | None" = None,
             auth_commit: "AnyBytes | None" = None,
             wm_sig: "AnyBytes | None" = None,
+            retry: "WardWriteRetry | None" = None,
+            remaining: "int | None" = None,
             from_counter: "int | None" = None,
         ) -> None:
             pass
 
         @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["WardFlushQueueAck"]:
+        def is_type_of(cls, msg: Any) -> TypeGuard["WardLeafAck"]:
             return isinstance(msg, cls)
 
     class WardVerifyChain(protobuf.MessageType):

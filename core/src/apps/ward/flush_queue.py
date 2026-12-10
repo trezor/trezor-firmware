@@ -5,7 +5,7 @@ from micropython import const
 if TYPE_CHECKING:
     from trezor.messages import (
         WardFlushQueue,
-        WardFlushQueueAck,
+        WardLeafAck,
     )
 
     from .offline_store import StoredEntry
@@ -174,14 +174,14 @@ async def _publish_or_settle(
 
 async def flush_queue(
     msg: WardFlushQueue,
-) -> WardFlushQueueAck:
+) -> WardLeafAck:
     """WardFlushQueue handler: publish ONE queued change (or, opted in, a batch).
 
     A queued change is an intent formed with no host, so it is RE-DERIVED here against current,
     proven state and sealed on the way out. No screen: the user confirmed when queueing. The record
     stays PENDING until an adoption settles it, so a host that never publishes loses nothing.
     """
-    from trezor.messages import WardFlushQueueAck
+    from trezor.messages import WardLeafAck
     from trezor.wire import DataError
 
     from . import offline_store
@@ -205,8 +205,8 @@ async def flush_queue(
 
     def nothing_published(
         remaining: int,
-    ) -> WardFlushQueueAck:
-        return WardFlushQueueAck(remaining=remaining)
+    ) -> WardLeafAck:
+        return WardLeafAck(remaining=remaining)
 
     # One change is published; one settled by `_publish_or_settle` moves on to the next.
     while True:
@@ -259,7 +259,7 @@ async def flush_queue(
 
     remaining = await offline_store.count_unsent()
 
-    return WardFlushQueueAck(
+    return WardLeafAck(
         entry_key=entry_key,
         sealed_identity=parts[0],
         sealed_content=parts[1],
@@ -270,11 +270,11 @@ async def flush_queue(
     )
 
 
-# The most a batch's leaves may occupy in one WardFlushQueueAck (wire buffer 8704 bytes).
+# The most a batch's leaves may occupy in one WardLeafAck (wire buffer 8704 bytes).
 _BATCH_BYTES = const(7000)
 
 
-async def _flush_batch(limit: int) -> "WardFlushQueueAck":
+async def _flush_batch(limit: int) -> "WardLeafAck":
     """Fold up to `limit` queued changes into ONE transition (F, R_F) -> (F + n, R_T).
 
     Change i is proved against R_{i-1}, the root this device built so far; the previous change is
@@ -282,7 +282,7 @@ async def _flush_batch(limit: int) -> "WardFlushQueueAck":
     a claim is filed or a flag flipped, and room for every claim is checked first.
     """
     from storage import ward as ward_store
-    from trezor.messages import WardBatchedLeaf, WardFlushQueueAck
+    from trezor.messages import WardBatchedLeaf, WardLeafAck
     from trezor.wire import DataError
 
     from . import offline_store
@@ -298,7 +298,7 @@ async def _flush_batch(limit: int) -> "WardFlushQueueAck":
         if e.pending and not e.offered and not e.compact
     ][:limit]
     if not queued:
-        return WardFlushQueueAck(remaining=0)
+        return WardLeafAck(remaining=0)
 
     from_counter = await get_counter()
     from_root = await get_root()
@@ -340,7 +340,7 @@ async def _flush_batch(limit: int) -> "WardFlushQueueAck":
         staged = (entry_key, value_digest(parts[1]))
 
     if not folded:
-        return WardFlushQueueAck(remaining=await offline_store.count_unsent())
+        return WardLeafAck(remaining=await offline_store.count_unsent())
 
     to_counter = from_counter + len(folded)
     step, advance = await authorise(from_counter, from_root, to_counter, running)
@@ -363,7 +363,7 @@ async def _flush_batch(limit: int) -> "WardFlushQueueAck":
         to_counter,
     )
 
-    return WardFlushQueueAck(
+    return WardLeafAck(
         counter=to_counter,
         from_counter=from_counter,
         auth_commit=step,

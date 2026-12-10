@@ -769,7 +769,6 @@ if TYPE_CHECKING:
         WardQueueDeleteAck = 2326
         WardQueueGetEntry = 2327
         WardQueueGetAck = 2328
-        WardFlushQueueAck = 2329
         WardChainRequest = 2345
         WardChainLinkAck = 2346
         WardRejoin = 2347

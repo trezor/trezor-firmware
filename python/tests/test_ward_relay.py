@@ -455,7 +455,7 @@ class FakeDevice:
             return messages.WardReconcileAck(counter=self.counter, new_root=self.root)
         if isinstance(msg, messages.WardFlushQueue):
             if not self.queue:
-                return messages.WardFlushQueueAck(remaining=0)
+                return messages.WardLeafAck(remaining=0)
             return messages.WardEntryRequest(entry_key=self.queue[0][0])
         if isinstance(msg, messages.WardEntryAck):
             # the tree is empty in this scenario, so the new root is the one leaf
@@ -468,7 +468,7 @@ class FakeDevice:
                 _preimage(TAG_WM_HEAD, self.ward_id, self.counter, self.root, to, root)
                 + self.session
             )
-            return messages.WardFlushQueueAck(
+            return messages.WardLeafAck(
                 entry_key=entry_key,
                 sealed_identity=b"\x01" + bytes(28) + b"id",
                 sealed_content=content,

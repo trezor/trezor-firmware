@@ -69,7 +69,7 @@ message WardBatchedLeaf {
 }
 
 /**
- * Response: device -> host, ending a WardSetEntry or WardDeleteEntry.
+ * Response: device -> host, ending a WardSetEntry, WardDeleteEntry, WardSetPointer or WardFlushQueue.
  *
  * Carries the leaf the DEVICE built, because the host cannot build one itself once the
  * parts are sealed -- it has none of the keys. The host stores this verbatim under
@@ -78,13 +78,20 @@ message WardBatchedLeaf {
  * The host has no other way to learn entry_key, so this is also how a newly created
  * entry acquires its key.
  *
- * ONLY FOR A LEAF THAT ENTERED THE TRIE. Every ack of this type reports a real transition of
- * the tree: a new or replaced leaf, or the empty-part leaf of a delete. Nothing that merely
- * touched the device's own queue is reported here -- those have their own messages, and keeping
- * them out is why this one can promise a leaf and a path at all.
+ * ONLY FOR A LEAF THAT ENTERED THE TRIE. Every ack of this type that names an `entry_key` reports
+ * a real transition of the tree: a new or replaced leaf, or the empty-part leaf of a delete.
+ * Nothing that merely touched the device's own queue is reported here -- those have their own
+ * messages.
+ *
+ * A FLUSH (WardFlushQueue) answers with this too, since a published queued change IS an ordinary
+ * leaf -- sealed here, re-derived against proven current state -- and adds what only a drain
+ * needs: `remaining`, and for a batch `from_counter` and `leaves`. Those three are set ONLY on a
+ * flush, never on a write the host made directly. A flush that published nothing (an empty queue,
+ * a change that settled without a write) sets `remaining` alone: no `entry_key`, no leaf, no
+ * transition -- nothing for the host to store.
  */
 message WardLeafAck {
-    required bytes entry_key       = 1;   // 32B keyed path this leaf belongs at; ALWAYS set
+    optional bytes entry_key       = 1;   // 32B keyed path; absent only on a flush that published nothing
     reserved 2, 3;                        // were the framed identity and content parts
     optional bytes sealed_identity = 11;  // stored beside the leaf; empty for a delete
     optional bytes sealed_content  = 12;  // empty = the entry was deleted
@@ -140,47 +147,17 @@ message WardLeafAck {
 
     // To present this write again if it loses a race (WardWriteRetry). Absent on a no-op.
     optional WardWriteRetry retry = 13;
-}
 
-/**
- * Response: device -> host, ending a WardFlushQueue.
- *
- * A published queued change IS an ordinary leaf -- sealed here, re-derived against proven
- * current state -- so this carries exactly what WardLeafAck carries, plus the one thing only a
- * drain needs. It is a separate message so that `remaining` cannot appear on an ack for a write
- * the host made directly, where it would mean nothing.
- *
- * With an EMPTY QUEUE only `remaining = 0` is set: there is no leaf and no path, because there
- * was no change to publish.
- * @end
- */
-message WardFlushQueueAck {
-    optional bytes entry_key       = 1;   // absent when the queue was already empty
-    reserved 2, 3;                        // were the framed identity and content parts
-    optional bytes sealed_identity = 12;
-    optional bytes sealed_content  = 13;
+    // FLUSH ONLY. How many queued changes remain after this one; the host loops until it reads
+    // zero. Not 9, its old number: a stale host must not read it on a direct write.
+    optional uint32 remaining = 14;
 
-    // The state this publication claimed, as on WardLeafAck: the device derived the new root and
-    // stamped the next counter, and the host must publish the pair to the WM.
-    optional uint32 counter = 4;
-    reserved 5;                      // was `mac`; see WardLeafAck
-
-    optional bytes auth_commit = 6;  // authorises this transition; see WardLeafAck.auth_commit
-    reserved 7;                      // was auth_sig; see WardLeafAck
-
-    // How many queued changes remain after this one. The host loops until it reads zero. One
-    // intent per round-trip, so a failure costs one step rather than a batch -- see the
-    // atomicity note in the device's storage/ward.py.
-    required uint32 remaining = 8;
-
-    optional bytes wm_sig = 9;  // for the WM; see WardLeafAck.wm_sig
-
-    // A BATCHED FLUSH (WardFlushQueue.max_batch > 1): every leaf the ONE transition carries, in
+    // FLUSH ONLY, A BATCH (WardFlushQueue.max_batch > 1): every leaf the ONE transition carries, in
     // the order the device folded them, and the counter it advanced FROM -- `counter` is then
     // from_counter + len(leaves). The single-leaf fields above stay unset. The host applies all of
     // them and records ONE link, as one local transaction -- see WardFlushQueue.max_batch.
-    optional uint32          from_counter = 10;
-    repeated WardBatchedLeaf leaves       = 11;
+    optional uint32          from_counter = 15;
+    repeated WardBatchedLeaf leaves       = 16;
 }
 
 /**

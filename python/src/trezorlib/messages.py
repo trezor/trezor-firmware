@@ -832,7 +832,6 @@ class MessageType(IntEnum):
     WardQueueDeleteAck = 2326
     WardQueueGetEntry = 2327
     WardQueueGetAck = 2328
-    WardFlushQueueAck = 2329
     WardChainRequest = 2345
     WardChainLinkAck = 2346
     WardRejoin = 2347
@@ -9533,53 +9532,21 @@ class WardBatchedLeaf(protobuf.MessageType):
 class WardLeafAck(protobuf.MessageType):
     MESSAGE_WIRE_TYPE = 2305
     FIELDS = {
-        1: protobuf.Field("entry_key", "bytes", repeated=False, required=True),
+        1: protobuf.Field("entry_key", "bytes", repeated=False, required=False, default=None),
         11: protobuf.Field("sealed_identity", "bytes", repeated=False, required=False, default=None),
         12: protobuf.Field("sealed_content", "bytes", repeated=False, required=False, default=None),
         4: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
         6: protobuf.Field("auth_commit", "bytes", repeated=False, required=False, default=None),
         10: protobuf.Field("wm_sig", "bytes", repeated=False, required=False, default=None),
         13: protobuf.Field("retry", "WardWriteRetry", repeated=False, required=False, default=None),
+        14: protobuf.Field("remaining", "uint32", repeated=False, required=False, default=None),
+        15: protobuf.Field("from_counter", "uint32", repeated=False, required=False, default=None),
+        16: protobuf.Field("leaves", "WardBatchedLeaf", repeated=True, required=False, default=None),
     }
 
     def __init__(
         self,
         *,
-        entry_key: bytes,
-        sealed_identity: bytes | None = None,
-        sealed_content: bytes | None = None,
-        counter: int | None = None,
-        auth_commit: bytes | None = None,
-        wm_sig: bytes | None = None,
-        retry: WardWriteRetry | None = None,
-    ) -> None:
-        self.entry_key = entry_key
-        self.sealed_identity = sealed_identity
-        self.sealed_content = sealed_content
-        self.counter = counter
-        self.auth_commit = auth_commit
-        self.wm_sig = wm_sig
-        self.retry = retry
-
-
-class WardFlushQueueAck(protobuf.MessageType):
-    MESSAGE_WIRE_TYPE = 2329
-    FIELDS = {
-        1: protobuf.Field("entry_key", "bytes", repeated=False, required=False, default=None),
-        12: protobuf.Field("sealed_identity", "bytes", repeated=False, required=False, default=None),
-        13: protobuf.Field("sealed_content", "bytes", repeated=False, required=False, default=None),
-        4: protobuf.Field("counter", "uint32", repeated=False, required=False, default=None),
-        6: protobuf.Field("auth_commit", "bytes", repeated=False, required=False, default=None),
-        8: protobuf.Field("remaining", "uint32", repeated=False, required=True),
-        9: protobuf.Field("wm_sig", "bytes", repeated=False, required=False, default=None),
-        10: protobuf.Field("from_counter", "uint32", repeated=False, required=False, default=None),
-        11: protobuf.Field("leaves", "WardBatchedLeaf", repeated=True, required=False, default=None),
-    }
-
-    def __init__(
-        self,
-        *,
-        remaining: int,
         leaves: Sequence[WardBatchedLeaf] | None = None,
         entry_key: bytes | None = None,
         sealed_identity: bytes | None = None,
@@ -9587,16 +9554,19 @@ class WardFlushQueueAck(protobuf.MessageType):
         counter: int | None = None,
         auth_commit: bytes | None = None,
         wm_sig: bytes | None = None,
+        retry: WardWriteRetry | None = None,
+        remaining: int | None = None,
         from_counter: int | None = None,
     ) -> None:
         self.leaves: Sequence[WardBatchedLeaf] = leaves if leaves is not None else []
-        self.remaining = remaining
         self.entry_key = entry_key
         self.sealed_identity = sealed_identity
         self.sealed_content = sealed_content
         self.counter = counter
         self.auth_commit = auth_commit
         self.wm_sig = wm_sig
+        self.retry = retry
+        self.remaining = remaining
         self.from_counter = from_counter
 
 

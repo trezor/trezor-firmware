@@ -471,7 +471,7 @@ message WardPinCachedEntry {
  *
  * Requires a synced session: with no trusted root there is nothing to derive against.
  * @start
- * @next WardFlushQueueAck
+ * @next WardLeafAck
  * @next Failure
  */
 message WardFlushQueue {

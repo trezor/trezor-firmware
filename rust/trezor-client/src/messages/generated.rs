@@ -353,7 +353,6 @@ trezor_message_impl! {
     WardQueueDeleteAck => MessageType_WardQueueDeleteAck,
     WardQueueGetEntry => MessageType_WardQueueGetEntry,
     WardQueueGetAck => MessageType_WardQueueGetAck,
-    WardFlushQueueAck => MessageType_WardFlushQueueAck,
     WardChainRequest => MessageType_WardChainRequest,
     WardChainLinkAck => MessageType_WardChainLinkAck,
     WardRejoin => MessageType_WardRejoin,
