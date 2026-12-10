@@ -34,13 +34,13 @@ audit-as-crates-io = true
 [policy.qrcodegen-no-heap]
 audit-as-crates-io = true
 
-[policy.stabby]
+[policy.trezor-stabby]
 audit-as-crates-io = true
 
-[policy.stabby-abi]
+[policy.trezor-stabby-abi]
 audit-as-crates-io = true
 
-[policy.stabby-macros]
+[policy.trezor-stabby-macros]
 audit-as-crates-io = true
 
 [policy.trezor-thp]
@@ -363,18 +363,6 @@ criteria = "safe-to-deploy"
 version = "0.10.1"
 criteria = "safe-to-deploy"
 
-[[exemptions.stabby]]
-version = "72.1.16"
-criteria = "safe-to-deploy"
-
-[[exemptions.stabby-abi]]
-version = "72.1.16"
-criteria = "safe-to-deploy"
-
-[[exemptions.stabby-macros]]
-version = "72.1.16"
-criteria = "safe-to-deploy"
-
 [[exemptions.static-alloc]]
 version = "0.2.6"
 criteria = "safe-to-deploy"
@@ -430,6 +418,18 @@ criteria = "safe-to-deploy"
 
 [[exemptions.toml_write]]
 version = "0.1.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.trezor-stabby]]
+version = "72.1.16"
+criteria = "safe-to-deploy"
+
+[[exemptions.trezor-stabby-abi]]
+version = "72.1.16"
+criteria = "safe-to-deploy"
+
+[[exemptions.trezor-stabby-macros]]
+version = "72.1.16"
 criteria = "safe-to-deploy"
 
 [[exemptions.trezor-tjpgdec]]
