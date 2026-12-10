@@ -3,7 +3,7 @@ use super::{
     protocol::{Link, Protocol, ProtocolV1},
     AvailableDeviceTransport, ProtoMessage, Transport,
 };
-use crate::{AvailableDevice, Config, Model};
+use crate::{AvailableDevice, Config};
 use std::{fmt, io::ErrorKind, net::UdpSocket, result::Result, time::Duration};
 
 // A collection of constants related to the Emulator Ports.
@@ -107,7 +107,6 @@ impl UdpTransport {
         let link = UdpLink::open(&dest)?;
         if link.ping()? {
             devices.push(AvailableDevice {
-                model: Model::TrezorEmulator,
                 transport: AvailableDeviceTransport::Udp(AvailableUdpTransport {
                     host: link.device.0,
                     port: link.device.1,

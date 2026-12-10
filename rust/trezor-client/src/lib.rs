@@ -57,47 +57,37 @@ use std::fmt;
 use tracing::{debug, warn};
 use transport::{udp::UdpTransport, webusb::WebUsbTransport};
 
-/// The different kind of Trezor device models.
-#[derive(PartialEq, Eq, Clone, Debug, Copy)]
-pub enum Model {
-    TrezorLegacy,
-    Trezor,
-    TrezorBootloader,
-    TrezorEmulator,
-}
-
-impl fmt::Display for Model {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-impl Model {
-    pub const fn as_str(&self) -> &'static str {
-        match self {
-            Model::TrezorLegacy => "Trezor (legacy)",
-            Model::Trezor => "Trezor",
-            Model::TrezorBootloader => "Trezor (bootloader)",
-            Model::TrezorEmulator => "Trezor Emulator",
-        }
-    }
-}
-
 /// A device found by the `find_devices()` method.  It can be connected to using the `connect()`
-/// method.
+/// method. The model of the device is reported in its features, see [`Trezor::features`].
 #[derive(Clone, Debug)]
 pub struct AvailableDevice {
-    pub model: Model,
     transport: transport::AvailableDeviceTransport,
 }
 
 impl fmt::Display for AvailableDevice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} (transport: {})", self.model, &self.transport)
+        let kind = if self.is_emulator() {
+            "Trezor Emulator"
+        } else if self.in_bootloader() {
+            "Trezor (bootloader)"
+        } else {
+            "Trezor"
+        };
+        write!(f, "{} (transport: {})", kind, &self.transport)
     }
 }
 
 impl AvailableDevice {
+    /// True if the device is the emulator, which is connected over UDP.
+    pub fn is_emulator(&self) -> bool {
+        matches!(self.transport, transport::AvailableDeviceTransport::Udp(_))
+    }
+
+    /// True if the device is in bootloader mode. Not detected for the emulator.
+    pub fn in_bootloader(&self) -> bool {
+        matches!(&self.transport, transport::AvailableDeviceTransport::WebUsb(t) if t.bootloader)
+    }
+
     /// Connect to the device.
     ///
     /// To detect the protocol, a `Cancel` message is sent to the device. On a device using
@@ -190,10 +180,7 @@ mod tests {
     }
 
     fn find_emulator() -> AvailableDevice {
-        find_devices()
-            .into_iter()
-            .find(|t| t.model == Model::TrezorEmulator)
-            .expect("No emulator found")
+        find_devices().into_iter().find(|t| t.is_emulator()).expect("No emulator found")
     }
 
     fn connect_emulator(config: &Config) -> Trezor {
@@ -253,7 +240,7 @@ mod tests {
     fn test_emulator_find() {
         let trezors = find_devices();
         assert!(!trezors.is_empty());
-        assert!(trezors.iter().any(|t| t.model == Model::TrezorEmulator));
+        assert!(trezors.iter().any(|t| t.is_emulator()));
     }
 
     #[test]

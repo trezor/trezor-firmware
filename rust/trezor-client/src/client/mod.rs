@@ -23,14 +23,13 @@ use crate::{
     protos,
     protos::MessageType::*,
     transport::{ProtoMessage, Transport},
-    AvailableDevice, Model,
+    AvailableDevice,
 };
 use protobuf::MessageField;
 use tracing::{debug, trace};
 
 /// A Trezor client.
 pub struct Trezor {
-    model: Model,
     /// The device this client is connected to, if it was found by [`crate::find_devices`].
     device: Option<AvailableDevice>,
     // Cached features for later inspection.
@@ -46,28 +45,15 @@ pub struct Trezor {
 type PinCallback = dyn FnMut(PinMatrixRequestType) -> Option<String> + Send + Sync;
 
 /// Create a new Trezor instance with the given transport.
-pub fn trezor_with_transport(model: Model, transport: Box<dyn Transport>) -> Trezor {
-    Trezor {
-        model,
-        device: None,
-        transport,
-        features: None,
-        pin_callback: None,
-        pending_passphrase: None,
-    }
+pub fn trezor_with_transport(transport: Box<dyn Transport>) -> Trezor {
+    Trezor { device: None, transport, features: None, pin_callback: None, pending_passphrase: None }
 }
 
 pub(crate) fn trezor_with_device(device: AvailableDevice, transport: Box<dyn Transport>) -> Trezor {
-    let trezor = trezor_with_transport(device.model, transport);
-    Trezor { device: Some(device), ..trezor }
+    Trezor { device: Some(device), ..trezor_with_transport(transport) }
 }
 
 impl Trezor {
-    /// Get the model of the Trezor device.
-    pub fn model(&self) -> Model {
-        self.model
-    }
-
     /// Connect to the DebugLink of the device, see [`AvailableDevice::connect_debuglink`].
     /// Fails with [`Error::DebugLinkUnavailable`] if the client was not created by
     /// connecting to a device found by [`crate::find_devices`].
