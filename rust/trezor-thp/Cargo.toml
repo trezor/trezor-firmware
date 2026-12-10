@@ -16,7 +16,8 @@ version = "0.9.4"
 default-features = false
 
 [dependencies.trezor-noise-protocol]
-version = "0.2.1"
+git = "https://github.com/trezor/noise-rust"
+rev = "67505b37269e18a079a5590204c698766333d78c"
 default-features = false
 
 [dev-dependencies]

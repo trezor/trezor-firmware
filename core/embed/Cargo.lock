@@ -1462,8 +1462,7 @@ dependencies = [
 [[package]]
 name = "trezor-noise-protocol"
 version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d23e260001c4bb916c2710f5c80af007f4a760bce38302c2176dbb2053f051a5"
+source = "git+https://github.com/trezor/noise-rust?rev=67505b37269e18a079a5590204c698766333d78c#67505b37269e18a079a5590204c698766333d78c"
 dependencies = [
  "heapless",
 ]
