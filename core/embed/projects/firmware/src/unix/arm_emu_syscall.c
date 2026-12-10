@@ -432,8 +432,9 @@ bool arm_syscall_handler(armguest_t* g, uint32_t number, uint32_t* args) {
       memcpy(image.hash_00, gimg->hash_00, sizeof(image.hash_00));
       memcpy(image.hash_FF, gimg->hash_FF, sizeof(image.hash_FF));
 #endif
-      // The emulator has no bootloader to check or replace
-      args[0] = number == SYSCALL_BOOT_IMAGE_CHECK;
+      // The emulator has no bootloader, so it never needs replacing
+      // (`boot_image_check()` returns true if it does)
+      args[0] = false;
     } break;
 
     case SYSCALL_REBOOT_DEVICE:
