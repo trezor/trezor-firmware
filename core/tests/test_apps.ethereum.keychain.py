@@ -3,9 +3,11 @@ from common import *  # isort:skip
 
 import unittest
 
+from mock import patch
 from trezor import wire
 
-from apps.common.keychain import get_keychain
+from apps.common import safety_checks
+from apps.common.keychain import ForbiddenKeyPath, get_keychain
 from apps.common.paths import HARDENED
 
 if not utils.BITCOIN_ONLY:
@@ -316,6 +318,50 @@ class TestEthereumKeychain(TestCaseWithSeed):
                         ),
                     )
                 )
+
+    def test_slip25_locked_with_safety_checks_disabled(self):
+        # A SLIP-25 path is rejected at every safety check level.
+        slip25_path = [H_(10025), H_(60), H_(0), 0, 0]
+        nonstandard_path = [H_(44), H_(60), H_(0), H_(0), 0]
+
+        def check(keychain):
+            keychain.verify_path(nonstandard_path)
+            with self.assertRaises(ForbiddenKeyPath):
+                keychain.verify_path(slip25_path)
+
+        @with_keychain_from_path(*PATTERNS_ADDRESS)
+        async def handler_path(msg, keychain, defs):
+            check(keychain)
+
+        @with_keychain_from_chain_id
+        async def handler_chain_id(msg, keychain, defs):
+            check(keychain)
+
+        messages_path = (
+            EthereumGetAddress(address_n=slip25_path),
+            EthereumSignMessage(address_n=slip25_path, message=b""),
+            EthereumSignTypedData(address_n=slip25_path, primary_type=""),
+        )
+        messages_chain_id = (
+            EthereumSignTx(
+                address_n=slip25_path, chain_id=1, gas_price=b"", gas_limit=b""
+            ),
+            EthereumSignTxEIP1559(
+                address_n=slip25_path,
+                chain_id=1,
+                gas_limit=b"",
+                max_gas_fee=b"",
+                max_priority_fee=b"",
+                nonce=b"",
+                value=b"",
+                data_length=0,
+            ),
+        )
+        with patch(safety_checks, "is_strict", lambda: False):
+            for msg in messages_path:
+                await_result(handler_path(msg))
+            for msg in messages_chain_id:
+                await_result(handler_chain_id(msg))
 
     def test_message_types(self) -> None:
         network = make_eth_network(symbol="Testing Network")

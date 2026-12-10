@@ -112,8 +112,7 @@ bool coin_path_check(const CoinInfo *coin, InputScriptType script_type,
                      uint32_t address_n_count, const uint32_t *address_n,
                      bool has_multisig, PathSchema unlock, bool full_check);
 
-bool should_check_coin_path(uint32_t address_n_count,
-                            const uint32_t *address_n);
+bool should_check_path(uint32_t address_n_count, const uint32_t *address_n);
 
 bool is_xpub_export_restricted(uint32_t address_n_count,
                                const uint32_t *address_n);
