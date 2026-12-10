@@ -119,7 +119,7 @@ def index(master_diff_note: str | None = None) -> Path:
         with p(id="file-hint"):
             strong("Tip:")
             text(" use ")
-            t.span("./tests/show_results.py", style="font-family: monospace")
+            t.span("uv run ./tests/show_results.py", style="font-family: monospace")
             text(" to enable smart features.")
 
         with div("Test colors", _class="script-hidden"):
