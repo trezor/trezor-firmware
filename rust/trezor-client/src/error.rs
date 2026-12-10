@@ -15,6 +15,9 @@ pub enum Error {
     /// More than one device was plugged in.
     #[error("multiple Trezor devices found")]
     DeviceNotUnique,
+    /// The DebugLink of the device is unknown, see [`crate::Trezor::debuglink`].
+    #[error("DebugLink not available")]
+    DebugLinkUnavailable,
     /// The device returned an invalid signature.
     #[error("device returned invalid signature")]
     MalformedSignature,
@@ -71,7 +74,7 @@ pub enum Error {
     #[cfg(feature = "bitcoin")]
     #[error(transparent)]
     Base58(#[from] bitcoin::base58::Error),
-    /// The device erenced an unknown TXID.
+    /// The device referenced an unknown TXID.
     #[cfg(feature = "bitcoin")]
     #[error("device referenced unknown TXID: {0}")]
     TxRequestUnknownTxid(bitcoin::hashes::sha256d::Hash),

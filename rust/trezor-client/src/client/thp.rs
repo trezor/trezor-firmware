@@ -63,7 +63,7 @@ impl Trezor {
             .collect()
     }
 
-    /// THP channel identifier, used by tests to get the pairing code from the debug link.
+    /// THP channel identifier, used by tests to get the pairing code from the DebugLink.
     #[cfg(test)]
     pub(crate) fn thp_channel_id(&self) -> Result<u16> {
         Ok(self.thp()?.channel_id())

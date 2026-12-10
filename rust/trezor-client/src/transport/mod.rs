@@ -21,7 +21,7 @@ pub enum ProtocolVersion {
 
 /// An available transport for a Trezor device, containing any of the different supported
 /// transports.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum AvailableDeviceTransport {
     WebUsb(webusb::AvailableWebUsbTransport),
     Udp(udp::AvailableUdpTransport),
@@ -91,8 +91,8 @@ pub trait Transport: Sync + Send {
 /// A delegation method to connect an available device transport.  It delegates to the different
 /// transport types.
 ///
-/// To detect the protocol, a `Cancel` message is sent to the device, unless it is a debug link.
-/// On a device using protocol v1, this aborts any operation in progress.
+/// To detect the protocol, a `Cancel` message is sent to the device. On a device using protocol
+/// v1, this aborts any operation in progress.
 pub fn connect(
     available_device: &AvailableDevice,
     config: &Config,
@@ -105,13 +105,22 @@ pub fn connect(
     }
 }
 
-/// Create a transport for the protocol the device uses.
-///
-/// Debug links always use protocol v1. Otherwise, the protocol is detected by probing the
-/// device, which aborts any operation in progress on a device using protocol v1.
+/// Connect to the DebugLink of an available device, which always uses protocol v1.
+pub fn connect_debuglink(
+    available_device: &AvailableDevice,
+) -> Result<Box<dyn Transport>, error::Error> {
+    match available_device.transport {
+        AvailableDeviceTransport::WebUsb(_) => {
+            webusb::WebUsbTransport::connect_debuglink(available_device)
+        }
+        AvailableDeviceTransport::Udp(_) => udp::UdpTransport::connect_debuglink(available_device),
+    }
+}
+
+/// Create a transport for the protocol the device uses, which is detected by probing the device.
+/// This aborts any operation in progress on a device using protocol v1.
 fn protocol_transport<L, T>(
     mut link: L,
-    debug: bool,
     config: &Config,
     v1_transport: impl FnOnce(L) -> T,
 ) -> Result<Box<dyn Transport>, error::Error>
@@ -119,7 +128,7 @@ where
     L: protocol::Link + Send + Sync + 'static,
     T: Transport + 'static,
 {
-    if debug || !protocol::probe_thp(&mut link)? {
+    if !protocol::probe_thp(&mut link)? {
         return Ok(Box::new(v1_transport(link)));
     }
     Ok(Box::new(ThpTransport::connect(Box::new(link), config)?))

@@ -10,11 +10,10 @@ use std::{fmt, io::ErrorKind, net::UdpSocket, result::Result, time::Duration};
 mod constants {
     pub(crate) const DEFAULT_HOST: &str = "127.0.0.1";
     pub(crate) const DEFAULT_PORT: &str = "21324";
-    pub(crate) const DEFAULT_DEBUG_PORT: &str = "21325";
     pub(crate) const LOCAL_LISTENER: &str = "127.0.0.1:0";
 }
 
-use constants::{DEFAULT_DEBUG_PORT, DEFAULT_HOST, DEFAULT_PORT, LOCAL_LISTENER};
+use constants::{DEFAULT_HOST, DEFAULT_PORT, LOCAL_LISTENER};
 
 /// The chunk size for the serial protocol.
 const CHUNK_SIZE: usize = 64;
@@ -22,7 +21,7 @@ const CHUNK_SIZE: usize = 64;
 const WRITE_TIMEOUT: Option<Duration> = Some(Duration::from_secs(1));
 
 /// An available transport for connecting with a device.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct AvailableUdpTransport {
     pub host: String,
     pub port: String,
@@ -94,7 +93,7 @@ pub struct UdpTransport {
 }
 
 impl UdpTransport {
-    pub fn find_devices(debug: bool, path: Option<&str>) -> Result<Vec<AvailableDevice>, Error> {
+    pub fn find_devices(path: Option<&str>) -> Result<Vec<AvailableDevice>, Error> {
         let mut devices = Vec::new();
         let mut dest = String::new();
         match path {
@@ -102,14 +101,13 @@ impl UdpTransport {
             None => {
                 dest.push_str(DEFAULT_HOST);
                 dest.push(':');
-                dest.push_str(if debug { DEFAULT_DEBUG_PORT } else { DEFAULT_PORT });
+                dest.push_str(DEFAULT_PORT);
             }
         };
         let link = UdpLink::open(&dest)?;
         if link.ping()? {
             devices.push(AvailableDevice {
                 model: Model::TrezorEmulator,
-                debug,
                 transport: AvailableDeviceTransport::Udp(AvailableUdpTransport {
                     host: link.device.0,
                     port: link.device.1,
@@ -122,18 +120,27 @@ impl UdpTransport {
     /// Connect to a device over the UDP transport, using the given configuration if the device
     /// uses the Trezor Host Protocol.
     pub fn connect(device: &AvailableDevice, config: &Config) -> Result<Box<dyn Transport>, Error> {
-        let transport = match device.transport {
-            AvailableDeviceTransport::Udp(ref t) => t,
-            _ => panic!("passed wrong AvailableDevice in UdpTransport::connect"),
-        };
-        let mut path = String::new();
-        path.push_str(&transport.host);
-        path.push(':');
-        path.push_str(&transport.port);
-        let link = UdpLink::open(&path)?;
-        super::protocol_transport(link, device.debug, config, |link| UdpTransport {
+        let transport = Self::available_transport(device);
+        let link = UdpLink::open(&format!("{}:{}", transport.host, transport.port))?;
+        super::protocol_transport(link, config, |link| UdpTransport {
             protocol: ProtocolV1 { link },
         })
+    }
+
+    /// Connect to the DebugLink of the emulator, which listens on the next port.
+    pub fn connect_debuglink(device: &AvailableDevice) -> Result<Box<dyn Transport>, Error> {
+        let transport = Self::available_transport(device);
+        let port = transport.port.parse::<u16>().ok().and_then(|p| p.checked_add(1));
+        let port = port.ok_or(Error::DeviceNotFound)?;
+        let link = UdpLink::open(&format!("{}:{}", transport.host, port))?;
+        Ok(Box::new(UdpTransport { protocol: ProtocolV1 { link } }))
+    }
+
+    fn available_transport(device: &AvailableDevice) -> &AvailableUdpTransport {
+        match device.transport {
+            AvailableDeviceTransport::Udp(ref t) => t,
+            _ => panic!("passed wrong AvailableDevice to UdpTransport"),
+        }
     }
 }
 

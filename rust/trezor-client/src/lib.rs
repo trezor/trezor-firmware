@@ -7,6 +7,9 @@
 //! of them, use their `connect()` method. Connecting requires a [`Config`] with the name of the
 //! application.
 //!
+//! The DebugLink of the emulator or of a device with debug firmware is available using
+//! [`AvailableDevice::connect_debuglink`] or [`Trezor::debuglink`].
+//!
 //! Operations that need the seed require a session, see [`Trezor::new_session`].
 //!
 //! ## Logging
@@ -82,48 +85,56 @@ impl Model {
 
 /// A device found by the `find_devices()` method.  It can be connected to using the `connect()`
 /// method.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct AvailableDevice {
     pub model: Model,
-    pub debug: bool,
     transport: transport::AvailableDeviceTransport,
 }
 
 impl fmt::Display for AvailableDevice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} (transport: {}) (debug: {})", self.model, &self.transport, self.debug)
+        write!(f, "{} (transport: {})", self.model, &self.transport)
     }
 }
 
 impl AvailableDevice {
     /// Connect to the device.
     ///
-    /// To detect the protocol, a `Cancel` message is sent to the device, unless it is a debug
-    /// link. On a device using protocol v1, this aborts any operation in progress, e.g. one
-    /// started by another application.
+    /// To detect the protocol, a `Cancel` message is sent to the device. On a device using
+    /// protocol v1, this aborts any operation in progress, e.g. one started by another
+    /// application.
     ///
     /// For THP devices, this allocates a new channel and performs the handshake, using a
     /// matching credential from `config` if there is one. If the device is locked, the user
     /// may be asked to unlock it, see [`Config::try_to_unlock`].
     pub fn connect(self, config: &Config) -> Result<Trezor> {
         let transport = transport::connect(&self, config).map_err(Error::TransportConnect)?;
-        Ok(client::trezor_with_transport(self.model, transport))
+        Ok(client::trezor_with_device(self, transport))
+    }
+
+    /// Connect to the DebugLink of the device, which is available on the emulator and on
+    /// devices with debug firmware. It can be used together with a connection made by
+    /// [`AvailableDevice::connect`].
+    ///
+    /// The DebugLink always uses protocol v1 and does not require pairing.
+    pub fn connect_debuglink(&self) -> Result<Trezor> {
+        let transport = transport::connect_debuglink(self).map_err(Error::TransportConnect)?;
+        Ok(client::trezor_with_device(self.clone(), transport))
     }
 }
 
 /// Search for all available devices.
-/// Most devices will show up twice both either debugging enables or disabled.
-pub fn find_devices(debug: bool) -> Vec<AvailableDevice> {
+pub fn find_devices() -> Vec<AvailableDevice> {
     let mut devices = vec![];
 
-    match WebUsbTransport::find_devices(debug) {
+    match WebUsbTransport::find_devices() {
         Ok(usb) => devices.extend(usb),
         Err(err) => {
             warn!("{}", Error::TransportConnect(err))
         }
     };
 
-    match UdpTransport::find_devices(debug, None) {
+    match UdpTransport::find_devices(None) {
         Ok(udp) => devices.extend(udp),
         Err(err) => {
             warn!("{}", Error::TransportConnect(err))
@@ -133,13 +144,11 @@ pub fn find_devices(debug: bool) -> Vec<AvailableDevice> {
     devices
 }
 
-/// Try to get a single device.  Optionally specify whether debug should be enabled or not.
+/// Try to get a single device.
 /// Can error if there are multiple or no devices available.
 /// For more fine-grained device selection, use `find_devices()`.
-/// When using USB mode, the device will show up both with debug and without debug, so it's
-/// necessary to specify the debug option in order to find a unique one.
-pub fn unique(debug: bool, config: &Config) -> Result<Trezor> {
-    let mut devices = find_devices(debug);
+pub fn unique(config: &Config) -> Result<Trezor> {
+    let mut devices = find_devices();
     match devices.len() {
         0 => Err(Error::NoDeviceFound),
         1 => Ok(devices.remove(0).connect(config)?),
@@ -180,22 +189,19 @@ mod tests {
         Config::new("trezor-client tests")
     }
 
-    fn connect_emulator(config: &Config) -> Trezor {
-        find_devices(false)
+    fn find_emulator() -> AvailableDevice {
+        find_devices()
             .into_iter()
             .find(|t| t.model == Model::TrezorEmulator)
             .expect("No emulator found")
-            .connect(config)
-            .expect("Failed to connect to emulator")
+    }
+
+    fn connect_emulator(config: &Config) -> Trezor {
+        find_emulator().connect(config).expect("Failed to connect to emulator")
     }
 
     fn connect_debuglink() -> Trezor {
-        find_devices(true)
-            .into_iter()
-            .find(|t| t.model == Model::TrezorEmulator)
-            .expect("No debug emulator found")
-            .connect(&test_config())
-            .expect("Failed to connect to debug emulator")
+        find_emulator().connect_debuglink().expect("Failed to connect to DebugLink")
     }
 
     /// Connect to the emulator, pairing if needed.
@@ -213,7 +219,7 @@ mod tests {
         emulator
     }
 
-    /// Spawn a background thread that continuously sends a "YES" decision to the debug link.
+    /// Spawn a background thread that continuously sends a "YES" decision to the DebugLink.
     fn with_auto_approve<F, T>(f: F) -> T
     where
         F: FnOnce() -> T,
@@ -245,9 +251,17 @@ mod tests {
     #[test]
     #[serial]
     fn test_emulator_find() {
-        let trezors = find_devices(false);
+        let trezors = find_devices();
         assert!(!trezors.is_empty());
         assert!(trezors.iter().any(|t| t.model == Model::TrezorEmulator));
+    }
+
+    #[test]
+    #[serial]
+    fn test_debuglink() {
+        let emulator = connect_paired();
+        let mut debuglink = emulator.debuglink().expect("Failed to connect to DebugLink");
+        assert!(!read_layout(&mut debuglink).is_empty());
     }
 
     #[test]
