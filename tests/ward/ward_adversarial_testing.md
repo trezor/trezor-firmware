@@ -138,7 +138,7 @@ catalogue](ward_testing.md#test-catalogue).
 - **`TestWardWmAuthorisation.test_head_init_cannot_be_replayed_as_an_advance`** — Its own tag, so the authorisation that opens a wallet's history cannot be re-presented as a step within it.
   `ward_unit_test test_apps.ward.py`
 
-### `core/tests/test_apps.ward.settle.py` (8)
+### `core/tests/test_apps.ward.settle.py` (12)
 
 - **`TestWardClaimSettlement.test_a_multi_step_jump_is_not_decidable_and_stays_queued`** — The head moved several counters and one root cannot say where this claim sits.
   `ward_unit_test test_apps.ward.settle.py`
@@ -150,7 +150,7 @@ catalogue](ward_testing.md#test-catalogue).
 - **`TestWardStore.test_wallets_cannot_see_each_others_records`** — A passphrase switch must not surface another wallet's entry at the same path.
   `ward_unit_test test_apps.ward.store.py`
 
-### `tests/device_tests/misc/test_ward.py` (202) — connect build (T3T1)
+### `tests/device_tests/misc/test_ward.py` (210) — connect build (T3T1)
 
 - **`test_ward_rejects_a_tampered_leaf`** — A leaf the host edited is refused.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_rejects_a_tampered_leaf"`
@@ -166,14 +166,10 @@ catalogue](ward_testing.md#test-catalogue).
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_an_attestation_from_the_wrong_signer"`
 - **`test_ward_refuses_an_attestation_bound_to_another_nonce`** — A stockpiled anchor is useless: the signature is bound to a nonce the device minted for THIS round, which the WM could not have known in advance.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_an_attestation_bound_to_another_nonce"`
-- **`test_ward_refuses_a_link_into_a_head_the_wm_did_not_attest`** — The LINK is what binds the WM's claim to actual contents.
-  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_a_link_into_a_head_the_wm_did_not_attest"`
 - **`test_ward_refuses_an_attested_counter_below_the_floor`** — Anti-rollback: an attested head below the device's is not adopted; `WardAdoptAck` says `wm_behind` and the head stays.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_an_attested_counter_below_the_floor"`
 - **`test_ward_a_gap_is_walked_not_taken_on_the_wms_word`** — ONE LINK DOES NOT CARRY A DEVICE ACROSS A GAP: the walk must reach this device's head.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_gap_is_walked_not_taken_on_the_wms_word"`
-- **`test_ward_refuses_a_step_from_elsewhere`** — ONE STEP IS NOT ENOUGH; it has to be one step FROM HERE.
-  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_a_step_from_elsewhere"`
 - **`test_ward_a_write_authorises_its_advance_to_the_wm`** — CONNECT-MODE WRITES CARRY `wm_sig`, which is what lets a WM refuse an unauthorised advance.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_write_authorises_its_advance_to_the_wm"`
 - **`test_ward_the_wm_refuses_an_unauthorised_advance`** — The other half of the same property, asserted where it bites: at the WM.
@@ -190,7 +186,7 @@ catalogue](ward_testing.md#test-catalogue).
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_catch_up_refuses_an_attestation_older_than_the_stored_head"`
 - **`test_ward_without_the_wm_a_read_from_an_older_tree_is_refused`** — The other way to serve an older root: answer a read with a proof from an earlier tree.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_without_the_wm_a_read_from_an_older_tree_is_refused"`
-- **`test_ward_catch_up_refuses_a_chain_that_does_not_reach_the_stored_head`**
+- **`test_ward_catch_up_refuses_a_chain_that_does_not_reach_the_stored_head`** — Every link genuine and the head genuinely attested, but the chain under it starts from another state at this device's counter, so it is not this device's history. A tampered link is refused a step earlier, on its MAC.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_catch_up_refuses_a_chain_that_does_not_reach_the_stored_head"`
 - **`test_ward_refuses_a_chain_that_does_not_start_at_its_own_head`** — The baseline is the device's own head, never one the host names.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_a_chain_that_does_not_start_at_its_own_head"`
