@@ -15,11 +15,13 @@ monotonic reverts to historical roots, branch rejoins, and WARD Manager (WM) rol
     far below `N_wm`, the **effective wallet counter jump** from M (or from the approving
     device's `stored_counter`, e.g., 8 → 11 carrying `root_8`) is **unbounded**
     (`N_wm + 1 - M ≥ 1`).
-- **Unified queue & exact tag settlement:** Every live and offline edit (values and Stage 1
-  tombstones) queues in `F6`. Claims settle solely by verified `K_auth` tags crossed on adoption;
-  no stateless host retry tokens exist.
-- **Explicit consent:** Reverts, rejoins, genesis roll-forwards, conflict overwrites, and discards
-  always require held confirmation on the Trezor screen.
+- **Offline queue & exact tag settlement:** Offline edits queue in `F6` (Stage 1 tombstones are
+  planned). Live writes (`WardSetEntry`, `WardDeleteEntry`) need a synced session; one that loses
+  a race is presented again after a sync with its retry token (`WardWriteRetry`), and the device
+  signs it again without a screen while the entry is unchanged. Claims settle solely by verified
+  `K_auth` tags crossed on adoption.
+- **Explicit consent:** Reverts, rejoins and discards require held confirmation on the Trezor
+  screen; roll-forwards and conflict overwrites require a confirmation, not a hold.
 
 ## F8.1 Implement persistent pending edit management
 
@@ -54,25 +56,31 @@ enter `POST_SIGN_STALE`, and emit the `K_auth` tag + WM signature.
 
 ## F8.3 Implement batch confirmation, settlement, and cancellation
 
-- **Adoption settlement (`F7.6` `adoption_intent`):**
+- **Adoption settlement (`F7.6`; its `adoption_intent` write-ahead record is not implemented):**
   1. Matched `wallet_tag` claims with `claim.generation == record.generation` convert
      `queued_change -> pinned_copy` (or erase a landed `queued_tombstone`) and free the claim; if a
      newer local generation exists, update `base_counter = claimed_write_counter`, set
      `has_verified_base = true`, and free the old claim.
   2. When adopting in a live WM write session, reclaim all uncrossed claims (`offered = false`, free
      claim slot) so displaced writes/batches re-evaluate cleanly against the new head.
-  3. Whenever an adoption crosses a revert (`revert_count > 0` or `pending_revert_tag` with
+  3. Whenever an adoption crosses a revert (`revert_count > 0`, or the approved revert with
      `to_root != prior_stored_root`) or completes a `Rejoin`, clear `has_verified_base = false` on
-     all unoffered queued records so restored older `C_leaf` counters cannot mask conflicts.
+     all unoffered queued records so restored older `C_leaf` counters cannot mask conflicts (not
+     implemented).
 - **Conflict UI:** **Publish Queued**, **Keep Published** (save online value as `pinned_copy` or
   erase if online is a tombstone), or **Defer**.
-- **Discard:** Hold-to-confirm erases the local record and claim (in-flight host signatures cannot
-  be revoked if their session is still current).
+- **Discard:** `WardQueueDeleteEntry` discards a queued change on a held confirmation, erasing the
+  record and its claim (in-flight host signatures cannot be revoked if their session is still
+  current). It touches nothing else: a record that is not a queued change answers `missing`, with
+  no screen. With `local_copy` set it removes any local record instead (a pinned or settled copy,
+  or an unreadable record) under its own screen. The ack says what was removed.
 
 ## F8.4 Authorize reverts with monotonic counters
 
-Permitted in `SYNCED_FRESH`, `ROUND_ATTESTED` (when Evolu lacks tail records up to `N_wm`, e.g.,
-device at M = 8, WM at `N_wm = 10`), or `WM_BEHIND` (`N_wm < stored_counter`):
+Permitted only in an open round: `ROUND_OPEN` (`WardSync`, then `WardRollback` carrying the
+attestation), `ROUND_ATTESTED` (when Evolu lacks tail records up to `N_wm`, e.g., device at M = 8,
+WM at `N_wm = 10`), or `WM_BEHIND` (`N_wm < stored_counter`). Not after an adoption
+(`SYNCED_FRESH`): an adoption closes the round.
 
 - **Target verification (`M < N_wm`):**
   1. **Walk:** Backwards `F4.2` `K_auth` walk from live `N_wm` to `(M, root_M)` (passing exact
@@ -81,35 +89,38 @@ device at M = 8, WM at `N_wm = 10`), or `WM_BEHIND` (`N_wm < stored_counter`):
   2. **Attested target:** Verify cached WM receipt for `(M, root_M)` (`F7.2`) plus `M`'s `K_auth`
      tag (for `M > 0`). Walk `M -> stored_head` if `M ≥ stored_counter`; warn of
      unwalkable discarded local progress if `M < stored_counter`.
-- **Durable `pending_revert_tag` & session closure:** Show `stored_counter`, `N_wm`, `M`,
-  `N_wm + 1`, and `M`'s Manager-signed date; require hold-to-confirm. Persist `pending_revert_tag`
-  in the head slot (`F7.1`) before releasing `N_wm -> N_wm + 1` (`root_M`), close the round
-  (`-> UNSYNCED`), and adopt `(N_wm + 1, root_M)` directly on the follow-up sync (e.g., 8 → 11).
+- **Session-held approval & session closure:** Show `stored_counter`, `N_wm`, `M`, `N_wm + 1`,
+  and, for an attested target, `M`'s Manager-signed date; require hold-to-confirm. Record the
+  approved transition and the stored head it was approved from in the session cache (`F7.1`), not
+  in flash, before releasing `N_wm -> N_wm + 1` (`root_M`); close the round and forget the
+  session's WM head (`-> UNSYNCED`); and adopt `(N_wm + 1, root_M)` in the follow-up sync of the
+  same session by the one verified link into it (e.g., 8 → 11).
 
 ## F8.5 Implement fork and missing-history recovery
 
 - **Rejoin (`WM_FORKED`, fail-closed LCA):** Verify `K_auth` chains on both `N_wm -> K` and
   `stored_head -> K` down to `(K, root_K)` (`K < stored_counter`) where each branch's
   immediate step out of `(K, root_K)` differs in `(to_counter, to_root)`. Fail closed if
-  `stored_head -> K` records are unavailable. After hold-to-confirm, adopt `N_wm` via `F7.6`,
-  reclaim claims, and reset unoffered `has_verified_base = false`.
-- **Two-pass WM roll-forward (`WM_BEHIND`):**
-  1. *Pass 1 (O(1) RAM):* Stream forward from `N_wm`—or from genesis `(0, SHA-256(0x02))` in
-     `WM_BEHIND(unregistered)`—to `K`, verifying every step's `K_auth` tag + historical WM receipt
-     and computing a rolling `SHA-256` digest. If `K ≥ stored_counter`, match exact
-     `stored_head`; if `K < stored_counter`, stream `K_auth` links `K -> stored_head` to
-     prove `K` lies on this device's branch.
-  2. *Pass 2 (non-persisting):* Show `N_wm` (or explicit `"Manager lost wallet registration;
-     recovering from genesis"` notice), `stored_counter`, `K`, and `K`'s WM date; after one hold,
-     re-stream `start -> K`, verify the rolling digest, emit fresh session `Ed25519` signatures
-     (prefixed by genesis enrollment when `unregistered`), transition to `UNSYNCED`, and **persist
-     nothing** so the device never strands on an unaccepted branch.
+  `stored_head -> K` records are unavailable, and while the WM is behind the device (`wm_behind`).
+  After hold-to-confirm, adopt `N_wm` via `F7.6`, reclaim claims, and reset unoffered
+  `has_verified_base = false` (not implemented).
+- **WM roll-forward (`WM_BEHIND`), one pass:** In the same round that found the WM behind, the
+  host feeds the steps from the WM's attested head `N_wm`, oldest first, in pages of up to 16
+  (`WardRollForward`), each page anchored on a fresh attestation under the same round nonce. For
+  each step the device verifies its `K_auth` tag, the historical WM receipt for exactly that step,
+  and that a step reaching or crossing `stored_counter` agrees with `stored_head`; it then signs
+  the step again under the session nonce, keeping its kind (a revert stays a revert). The user
+  confirms once, on the first page (a confirmation, not a hold); later pages must continue where
+  the previous one ended, and the `final` page shows the head reached and the WM's date for its
+  last step. Nothing is persisted: the host submits the signatures as ordinary advances and
+  verifies again. A wallet the WM does not know is enrolled only at genesis.
 
 ## F8.6 Protect recovery and queue flows against authorization replay
 
 Every transition signature binds `kind`, `ward_id`, `from_head`, `to_head`, and `session_nonce`:
-reverts close the session and consume `pending_revert_tag` once; rejoins consume the `WM_FORKED`
-round; two-pass roll-forwards verify full ancestry before signing; Stage 2 purges (`F2.5`) require
+reverts close the session, and the next adoption spends their approval; rejoins consume the
+`WM_FORKED` round; roll-forwards sign only steps with a WM receipt, on the device's own history, in
+the round that found the WM behind; Stage 2 purges (`F2.5`) require
 `SYNCED_FRESH` + verified tombstone proof; and claims settle strictly by `wallet_tag` +
 `generation`.
 
