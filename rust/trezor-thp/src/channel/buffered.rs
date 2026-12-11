@@ -40,13 +40,14 @@ impl<C: ChannelIO> Buffered<C> {
     }
 
     pub fn packet_in(&mut self, packet_buffer: &[u8]) -> PacketInResult {
-        if let Ok((_, Some(len))) = ControlByte::parse(packet_buffer)
+        match ControlByte::parse(packet_buffer)
             .and_then(|(cb, _)| parse_channel_length(cb, packet_buffer))
         {
-            if usize::from(len) > self.receive_buffer.len() {
+            Ok((_, Some(len))) if usize::from(len) > self.receive_buffer.len() => {
                 log::debug!("Resizing receive buffer to {}.", len);
                 self.receive_buffer.resize(len.into(), 0u8);
             }
+            _ => {}
         }
         self.channel
             .packet_in(packet_buffer, self.receive_buffer.as_mut_slice())
@@ -73,7 +74,7 @@ impl<C: ChannelIO> Buffered<C> {
         res
     }
 
-    pub fn message_out<'a>(&mut self) -> Result<(u8, u16, Vec<u8>)> {
+    pub fn message_out(&mut self) -> Result<(u8, u16, Vec<u8>)> {
         let (session_id, message_type, message) = self
             .channel
             .message_out(self.receive_buffer.as_mut_slice())?;
