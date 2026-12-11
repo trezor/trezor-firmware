@@ -86,7 +86,14 @@ bool ble_chan_init(ble_chan_t *chan, nrf_service_id_t service_id,
     return true;
   }
 
+  // The interrupt hook is the consumer's setting, not link state: it may be
+  // installed before the channel comes up and survives a re-init.
+  uint8_t intr_byte = chan->intr_byte;
+  ble_chan_intr_cb_t intr_cb = chan->intr_cb;
+
   memset(chan, 0, sizeof(*chan));
+  chan->intr_byte = intr_byte;
+  chan->intr_cb = intr_cb;
   chan->service_id = service_id;
   chan->handle = handle;
 
@@ -120,7 +127,12 @@ void ble_chan_deinit(ble_chan_t *chan) {
   nrf_unregister_listener(chan->service_id);
   tsqueue_reset(&chan->rx_queue);
 
+  uint8_t intr_byte = chan->intr_byte;
+  ble_chan_intr_cb_t intr_cb = chan->intr_cb;
+
   memset(chan, 0, sizeof(*chan));
+  chan->intr_byte = intr_byte;
+  chan->intr_cb = intr_cb;
 }
 
 void ble_chan_set_intr(ble_chan_t *chan, uint8_t byte,
