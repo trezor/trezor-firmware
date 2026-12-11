@@ -227,17 +227,20 @@ mod bitcoin {
         req
     }
 
-    /// Sign `message`, normalized to Unicode NFC, with the key at `path`. The device responds
-    /// with `MessageSignature`, see [`crate::responses::message_signature`].
+    /// Sign `message` with the key at `path`. The device responds with `MessageSignature`, see
+    /// [`crate::responses::message_signature`].
+    ///
+    /// The bytes are signed as they are. Text should be normalized to Unicode NFC first, as the
+    /// client does, see [`utils::nfc_normalize`].
     pub fn sign_message(
-        message: &str,
+        message: &[u8],
         path: &DerivationPath,
         script_type: InputScriptType,
         network: Network,
     ) -> protos::SignMessage {
         let mut req = protos::SignMessage::new();
         req.address_n = utils::convert_path(path);
-        req.set_message(utils::nfc_normalize(message).into_bytes());
+        req.set_message(message.to_vec());
         req.set_coin_name(utils::coin_name(network).to_owned());
         req.set_script_type(script_type);
         req
@@ -431,14 +434,11 @@ mod tests {
         assert_eq!(req.address_n, [84 | 1 << 31, 1 | 1 << 31, 1 << 31, 0, 5]);
         assert_eq!(req.coin_name(), "Signet");
         assert!(req.show_display());
-        // "é" as "e" with a combining accent, normalized to a single character.
-        let req = sign_message(
-            "e\u{301}",
-            &path,
-            protos::InputScriptType::SPENDWITNESS,
-            Network::Bitcoin,
-        );
-        assert_eq!(req.message(), "\u{e9}".as_bytes());
+        // Not normalized, not even text.
+        let message = b"e\xcc\x81\xff";
+        let req =
+            sign_message(message, &path, protos::InputScriptType::SPENDWITNESS, Network::Bitcoin);
+        assert_eq!(req.message(), message);
         assert_eq!(req.coin_name(), "Bitcoin");
     }
 

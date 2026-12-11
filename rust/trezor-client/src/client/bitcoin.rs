@@ -41,6 +41,7 @@ impl Trezor {
         self.call(req, Box::new(move |c, m| Ok(SignTxProgress::new(c, m, change.clone()))))
     }
 
+    /// Sign `message`, normalized to Unicode NFC, with the key at `path`.
     pub fn sign_message(
         &mut self,
         message: String,
@@ -48,7 +49,8 @@ impl Trezor {
         script_type: InputScriptType,
         network: Network,
     ) -> Result<TrezorResponse<'_, (Address, RecoverableSignature), protos::MessageSignature>> {
-        let req = requests::sign_message(&message, path, script_type, network);
+        let message = crate::utils::nfc_normalize(&message);
+        let req = requests::sign_message(message.as_bytes(), path, script_type, network);
         self.call(req, Box::new(|_, m| responses::message_signature(&m)))
     }
 }

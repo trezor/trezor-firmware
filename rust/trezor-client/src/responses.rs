@@ -39,8 +39,8 @@ pub enum Response<R> {
 
 impl<R: TrezorMessage> Response<R> {
     /// Parse a message received from the device, e.g. decoded by
-    /// [`crate::protocol::v1::Decoder`]. Fails with [`Error::UnexpectedMessageType`] if it is
-    /// none of the messages above.
+    /// [`crate::protocol::v1::Decoder`] or [`crate::protocol::v1::parse_frame`]. Fails with
+    /// [`Error::UnexpectedMessageType`] if it is none of the messages above.
     pub fn parse(message_type: u16, payload: &[u8]) -> Result<Self> {
         let message_type = MessageType::from_i32(message_type.into())
             .ok_or(Error::InvalidMessageType(message_type))?;
