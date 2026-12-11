@@ -72,7 +72,8 @@ device, missing role or declined screen returns no key, and Suite names which.
 Show an entry's details and the head it was proven against, and let the user add, change or delete
 it. Edits follow [from approval to adoption](../ward_transitions.md#from-approval-to-adoption);
 Suite reports confirmed, published and adopted, never "done" before adoption. Without a live sync
-the edit is queued on the device ([F8.1](f8-rollback-batching.md#f81-implement-persistent-pending-edit-management)).
+the device refuses the edit ("sync first"): Suite syncs, or, offline, queues the change on the
+device (`WardQueueSetEntry`, [F8.1](f8-rollback-batching.md#f81-implement-persistent-pending-edit-management)).
 A deletion leaves any pinned copy, and Suite says so. On a lost race Suite relays the retry
 ([competing writers](../ward_transitions.md#competing-writers)); a lost reply shows the edit as
 unknown until the next sync. Full store, oversized value and missing role get distinct messages.
@@ -86,11 +87,14 @@ List what waits on the device and let the user:
   fails whole and advances the counter by its number of changes. Only the first change can raise a
   conflict, which mirrors the device's choices
   ([F8.3](f8-rollback-batching.md#f83-implement-batch-confirmation-settlement-and-cancellation)).
-- **Discard** with a hold on the device; this does not revoke an authorization a host already holds.
+- **Discard** with a hold on the device (`WardQueueDeleteEntry`); this does not revoke an
+  authorization a host already holds. Removing a pinned or unreadable local copy is a request of
+  its own (`local_copy`), with its own screen.
 - **Revert** to a buildable target M below head N, approved with a hold
   ([F8.4](f8-rollback-batching.md#f84-authorize-reverts-with-monotonic-counters)). The revert
-  restores M's root at N + 1, advancing the counter by exactly one, and ends the write session; a
-  new sync adopts it.
+  restores M's root at N + 1, advancing the counter by exactly one, and ends the write session. It
+  needs an open round (a sync, then the revert, with no adoption between), and the next sync in
+  the same session adopts it.
 
 A change is landed only when an adoption crossed its own transition. An interrupted batch stays
 pending and is offered again.
