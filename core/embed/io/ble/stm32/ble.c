@@ -86,7 +86,7 @@ typedef struct {
   bool pairing_requested;
   // pairing accepted locally, waiting for the peer to complete it
   bool pairing_accepted;
-  // the connected peer came in through open (pairing) advertising
+  // the connected peer may have come in through open (pairing) advertising
   bool connected_in_pairing_mode;
   // the link is encrypted with an authenticated key (security level 4).
   // With bonding required on the nRF this means the peer is bonded, but a
@@ -297,7 +297,10 @@ static void ble_process_rx_msg_status(const uint8_t *data, uint32_t len) {
 
       drv->pairing_requested = false;
       drv->pairing_accepted = false;
-      drv->connected_in_pairing_mode = drv->mode_current == BLE_MODE_PAIRING;
+      // Open advertising may already run before a status reports it, so a
+      // requested pairing mode counts too
+      drv->connected_in_pairing_mode = drv->mode_current == BLE_MODE_PAIRING ||
+                                       drv->mode_requested == BLE_MODE_PAIRING;
       if (drv->mode_current == BLE_MODE_PAIRING &&
           drv->mode_requested == BLE_MODE_PAIRING) {
         drv->pairing_allowed = true;
