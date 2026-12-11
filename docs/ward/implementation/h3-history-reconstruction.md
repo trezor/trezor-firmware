@@ -68,7 +68,8 @@ sync again. To know which record was refused it serves one per page for the retr
 other record to offer fails the sync as before. The host remembers refusals in memory only, for as
 long as it runs: it never stores or replicates them, so one device's verdict cannot hide a record
 from Evolu or from any other host. A rejoin is not retried, because the device asks the user before
-it discards anything. A WARD Manager that keeps the accepted history will make this unnecessary.
+it discards anything. A WARD Manager that keeps the accepted history will make this unnecessary
+([MVP gap mitigations](../mvp_gap_mitigation.md)).
 
 ## H3.2 Replay selected history and check intermediate roots
 
