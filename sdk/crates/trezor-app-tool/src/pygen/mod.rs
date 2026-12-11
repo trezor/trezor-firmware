@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! Generates `trezorlib`-style Python message classes from an app's `.proto`
 //! files, for use by its device tests (`tests/generated/messages.py`).
 //!

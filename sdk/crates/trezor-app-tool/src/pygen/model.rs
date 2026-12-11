@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! Flattened view of the messages and enums in a set of protobuf file
 //! descriptors, in the shape the Python renderer needs.
 

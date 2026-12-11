@@ -3,7 +3,7 @@ name = "trezor-app-tool"
 version = "0.9.0"
 edition = "2024"
 description = "Build and test tool for Trezor external apps"
-license = "GPL-3.0-only"
+license = "LGPL-3.0-only WITH LGPL-3.0-linking-exception"
 exclude = ["supply-chain/", ".changelog.d/", "towncrier.toml", ".towncrier.template.md"]
 
 [dependencies]

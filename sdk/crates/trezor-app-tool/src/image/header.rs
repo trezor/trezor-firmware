@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! The fixed-size header at the beginning of every app image.
 
 use anyhow::{Context, Result, anyhow, ensure};

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! Python style tooling (`ruff`, `flake8`, `pyright`) for an app's own
 //! `tests/` directory.
 

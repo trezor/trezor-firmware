@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! # Trezor App SDK
 //!
 //! A `no_std` SDK for developing Trezor applications in Rust.

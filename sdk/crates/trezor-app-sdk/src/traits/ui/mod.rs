@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! The `UiV1` vtable: how an app reaches Core's UI and progress screens, and
 //! the request types it carries.
 //!

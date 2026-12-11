@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! `cargo build`/`test`/`clippy`/... wrappers driven by [`BuildArgs`]/
 //! [`TestArgs`], plus the post-build steps a `build` also runs: binary
 //! conversion, artifact publishing, and app proof/RootPacket generation.

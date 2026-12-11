@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! Formatting for an app's `translations/*.json` files: recursively sorts
 //! object keys and pretty-prints with a trailing newline, matching the
 //! style produced by `cargo app-tool fmt`.

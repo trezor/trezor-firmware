@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! Serializer-agnostic message encoding on top of the [`crate::wire`]
 //! transport: [`WireDecode`]/[`WireEncode`], [`wire_request`] and the
 //! `wire_handler!`/`wire_request_type!` macros.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! The high-trust API: what Core hands only to apps it trusts with key
 //! material and the RNG, those signed into ring 0 or 1. Apps get it from
 //! [`TrezorApiV1::get_high_trust`](super::trezor_v1::TrezorApiV1::get_high_trust);

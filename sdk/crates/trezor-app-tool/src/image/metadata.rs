@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! Reads and validates an app's `[package.metadata.trezor]` fields from its
 //! `Cargo.toml`.
 

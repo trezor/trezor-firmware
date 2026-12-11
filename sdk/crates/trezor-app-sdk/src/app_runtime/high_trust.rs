@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! The high-trust API: key material and randomness, which Core hands only to
 //! apps signed into ring 0 or 1.
 //!

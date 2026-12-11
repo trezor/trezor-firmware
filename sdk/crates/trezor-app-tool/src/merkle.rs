@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! Merkle tree over byte values, compatible with `trezorlib.merkle_tree` and
 //! the on-device verifier (`crypto::merkle::merkle_root`).
 //!

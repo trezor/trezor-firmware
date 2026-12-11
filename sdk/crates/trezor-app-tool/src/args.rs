@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! CLI argument types for `cargo app-tool <cmd>`, parsed with `clap`.
 
 use anyhow::{Result, ensure};

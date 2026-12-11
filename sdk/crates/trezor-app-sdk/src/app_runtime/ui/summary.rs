@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! The last yes before signing a transfer, in the shape of core's own summary.
 //! The public docs live on [`summary`] and [`Summary`].
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! The one wire call every layout makes, and how its answers are read.
 //!
 //! Private: a layout builds its request, calls [`call`], and reads the answer.

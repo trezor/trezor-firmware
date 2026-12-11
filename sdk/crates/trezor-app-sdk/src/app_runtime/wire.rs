@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! Talking to the host through Core: receive, send, call and error. The
 //! message encoding on top lives in [`crate::app_runtime::codec`].
 

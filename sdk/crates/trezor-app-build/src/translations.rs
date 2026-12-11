@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::Value;

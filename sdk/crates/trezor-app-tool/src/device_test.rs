@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! Runs an app's Python device-test suite (pytest) against an already-built
 //! artifact and an already-running Trezor emulator or physical device.
 

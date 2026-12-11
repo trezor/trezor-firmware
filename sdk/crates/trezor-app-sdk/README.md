@@ -297,4 +297,4 @@ purpose, so the ABI only changes when someone records it.
 
 ## License
 
-GPL-3.0-only.
+LGPL-3.0-only WITH LGPL-3.0-linking-exception, see `LICENSE`.

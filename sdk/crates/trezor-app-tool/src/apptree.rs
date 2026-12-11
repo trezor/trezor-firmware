@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! Post-build step that turns the app binaries in the artifacts directory
 //! into the app tree that apps are loaded from
 //! ([`crate::helpers::artifacts_serialized_dir`]):

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! The end of the flow. The public docs live on [`done`].
 
 use crate::traits::ui::{DoneRequest, TrezorUiEnumV1};

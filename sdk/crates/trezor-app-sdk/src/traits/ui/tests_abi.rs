@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! Pins the `UiV1` ABI to a recorded file, `abi/ui_v1.json`.
 //!
 //! An app and the firmware are built apart, so the vtable and the types it
