@@ -6,8 +6,13 @@ use crate::{
     util::{sha256, to_array, x25519},
 };
 
+/// Static key and credential of the host for the handshake, see [`CredentialStore::lookup`].
 pub struct FoundCredential<'a> {
+    /// Static private key of the host.
     pub local_static_privkey: &'a [u8; PRIVKEY_LEN],
+    /// Payload of the handshake completion request, sent as it is: the pairing credential in the
+    /// `host_pairing_credential` field of `ThpHandshakeCompletionReqNoisePayload`, encoded using
+    /// protobuf. Empty if there is no credential.
     pub auth_credential: &'a [u8],
 }
 
@@ -19,11 +24,13 @@ pub struct FoundCredential<'a> {
 /// store after the handshake, see [`RandomKeyStore`].
 pub trait CredentialStore {
     /// Find a record such that `remote_static_pubkey` satisfies
-    /// `masked_static_pubkey == X25519(SHA-256(remote_static_pubkey || ephemeral_pubkey), remote_static_pubkey)`.
+    /// `masked_static_pubkey == X25519(SHA-256(remote_static_pubkey || ephemeral_pubkey), remote_static_pubkey)`,
+    /// see [`credential_matches`].
     ///
-    /// Write `local_static_privkey` and `auth_credential` of the record to `dest` and return the
-    /// written subslices. If no record matches, return a static key with empty `auth_credential`,
-    /// e.g. a new random one. Its private key is needed to use a credential requested for it later.
+    /// Write `local_static_privkey` of the record and its credential to `dest` and return
+    /// the written subslices. `dest` has room for the key and [`MAX_CREDENTIAL_LEN`](crate::channel::MAX_CREDENTIAL_LEN)
+    /// bytes of the encoded credential. If no record matches, return a static key with empty
+    /// `auth_credential`, e.g. a new random one.
     fn lookup<'a>(
         &mut self,
         ephemeral_pubkey: &[u8],
