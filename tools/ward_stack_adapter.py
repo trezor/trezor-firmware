@@ -17,23 +17,31 @@ read is checked on the screen it produced rather than on its acknowledgement alo
 Arc: sync -> write an entry -> read it, fresh: no warning -> point an alias at it -> read the
 alias -> update the entry -> read the alias again -> queue three changes and flush them as one
 batch -> delete the entry -> read the alias as "not found" -> replica and WM agree -> TAKE THE WM
-DOWN -> a new session cannot sync (wm_unavailable) and reads its last head under the "Not proven
-current" warning -> START A SECOND DEVICE of the same wallet, with its own wardd, whose replica
-fills from the relay -> the second device CATCHES UP WITHOUT THE WM (session only, warned) -> both
-devices queue different values for the same two contacts -> bring the WM back -> the first device
-syncs and flushes: the relay stores it and the WM accepts it -> the second device syncs and
-flushes: contact1 is resolved KEEP ORIGINAL, contact2 KEEP NEW -> both devices read the same
-resolved values -> the first device progresses -> WM DOWN -> the second device catches up to it
-without the WM -> serving the second device a root OLDER than it stored is refused, as a head and
-as a read -> after the WM restarted, a write from the session before is refused -> an entry added
-and then deleted leaves exactly the root from before the add, on the device and in both replicas
--> THE WM IS RESTORED FROM A BACKUP taken at #10 -> the first device detects it during its sync,
-the user approves, the device signs the changes since again (roll-forward) and shows when the WM
-last confirmed the last of them -> the WM is back at the head, and the next sync just adopts it
--> THE RELAY MISSES A TRANSITION: the wallet's storage at the relay's Quota Manager is used up, so
-the relay refuses device 1's next transition while the WM accepts it -> device 2's wardd sees the
-WM's head but cannot build it from the relay (behind), and device 2 cannot sync to it -> storage is
-added, device 1's wardd re-sends the waiting records, and device 2 catches up and reads the entry.
+DOWN -> a new session cannot sync (wm_unavailable) and reads its last head under the
+"Manager-signed date" warning -> START A SECOND DEVICE of the same wallet, with its own wardd,
+whose replica fills from the relay -> the second device CATCHES UP WITHOUT THE WM (session only,
+warned) -> both devices queue different values for the same two contacts -> bring the WM back ->
+the first device syncs and flushes: the relay stores it and the WM accepts it -> the second
+device syncs and flushes: contact1 is resolved KEEP ORIGINAL, contact2 KEEP NEW -> both devices
+read the same resolved values -> the first device progresses -> WM DOWN -> the second device
+catches up to it without the WM -> serving the second device a root OLDER than it stored is
+refused, as a head and as a read -> after the WM restarted, a write from the session before is
+refused -> an entry added and then deleted leaves exactly the root from before the add, on the
+device and in both replicas -> THE WM IS RESTORED FROM A BACKUP taken three changes back -> the
+first device detects it during its sync, the user approves, the device signs the changes since
+again (roll-forward) and shows when the WM last confirmed the last of them -> the WM is back at
+the head, and the next sync just adopts it -> THE RELAY MISSES A TRANSITION: the wallet's
+storage at the relay's Quota Manager is used up, so the relay refuses device 1's next transition
+while the WM accepts it -> device 2's wardd sees the WM's head but cannot build it from the relay
+(behind), and refuses to sync device 2 to it -> storage is added, device 1's wardd re-sends the
+waiting records, and device 2 syncs and reads the entry -> A ROLLBACK BEFORE THE LOCAL REPLICA
+CATCHES UP: the relay misses device 1's next transition again, device 2 rolls the wallet back to
+the newest head its wardd can build, and device 1 adopts the rollback that undoes its change once
+the records arrive -> GAP: device 1 STRANDED on a branch device 2 rolled back, with the records
+split between the two wardds: every way forward is refused until they meet -> STICKY POLICIES:
+device 1 registers a wallet policy, its next flush backs it up, device 2 restores it on its
+user's confirmation and reads it offline -> KEY EXPORT: device 1 releases one application's
+content key, and a host opens that application's values, and no other's, from the stored bytes.
 
 The relay runs with its development Quota Manager (`WARD_QM_URL`), as Suite Sync does: the
 adapter gives the wallet's owner storage once the store is open, and takes it away and back with
