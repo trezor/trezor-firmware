@@ -1,4 +1,4 @@
-//! Implementation of the Noise XX patern. See https://noiseprotocol.org/
+//! Implementation of the Noise XX pattern. See <https://noiseprotocol.org/>
 //! Host is the initiator, device is the responder.
 //!
 //!  -> e               # initiation request
@@ -153,7 +153,7 @@ impl<B: Backend> NoiseHandshake<Host, B> {
     }
 
     fn credential_from_store(
-        cs: &impl CredentialStore,
+        cs: &mut impl CredentialStore,
         re: &DHPubKey<B>,
         rs: &DHPubKey<B>,
     ) -> Result<(DHPrivKey<B>, heapless::Vec<u8, MAX_CREDENTIAL_LEN>), Error>
@@ -162,15 +162,11 @@ impl<B: Backend> NoiseHandshake<Host, B> {
     {
         let mut buf = heapless::Vec::<u8, { PRIVKEY_LEN + MAX_CREDENTIAL_LEN }>::new();
         prepare_zeroed(&mut buf);
-        let result = cs.lookup(re.as_slice(), rs.as_slice(), buf.as_mut_slice());
-        if let Some(found) = result {
-            let found_key = <DHPrivKey<B> as U8Array>::from_slice(found.local_static_privkey);
-            let found_credential = heapless::Vec::from_slice(found.auth_credential)
-                .map_err(|_| Error::insufficient_buffer())?;
-            return Ok((found_key, found_credential));
-        }
-        let new_key = <B::DH as DH>::genkey();
-        Ok((new_key, heapless::Vec::new()))
+        let found = cs.lookup(re.as_slice(), rs.as_slice(), buf.as_mut_slice());
+        let key = <DHPrivKey<B> as U8Array>::from_slice(found.local_static_privkey);
+        let credential = heapless::Vec::from_slice(found.auth_credential)
+            .map_err(|_| Error::insufficient_buffer())?;
+        Ok((key, credential))
     }
 }
 

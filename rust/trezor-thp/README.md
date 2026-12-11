@@ -32,7 +32,10 @@ cargo run --example host-cli
 
 ## Features
 
-None yet.
+- `use_std`: helpers for applications with the standard library.
+  - `channel::buffered`: manages send and receive buffers.
+  - `channel::blocking`: blocking I/O for the host side of a channel: acknowledgements,
+    retransmissions, opening a channel.
 
 ## Other implementations
 

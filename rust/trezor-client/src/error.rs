@@ -59,6 +59,16 @@ pub enum Error {
     #[error("PSBT missing input tx: {0}")]
     InvalidPsbt(String),
 
+    /// The requested wallet cannot be opened with the passphrase settings of the device, see
+    /// [`crate::Trezor::new_session`].
+    #[error("cannot open the wallet: {0}")]
+    Passphrase(&'static str),
+
+    /// Trezor Host Protocol error. Errors of the THP channel itself are reported as transport
+    /// errors, see [`crate::transport::error::ThpChannelError`].
+    #[error(transparent)]
+    Thp(#[from] ThpError),
+
     // bitcoin
     /// Error in Base58 decoding
     #[cfg(feature = "bitcoin")]
@@ -92,4 +102,25 @@ pub enum Error {
     #[cfg(feature = "bitcoin")]
     #[error(transparent)]
     Address(#[from] bitcoin::address::ParseError),
+}
+
+/// Trezor Host Protocol error, see [`Error::Thp`].
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum ThpError {
+    /// The operation requires a device that uses the Trezor Host Protocol.
+    #[error("operation requires a device using the Trezor Host Protocol")]
+    NotThpDevice,
+    /// The host must be paired with the device before using it.
+    #[error("the host is not paired with the device")]
+    NotPaired,
+    /// The device does not offer the requested pairing method.
+    #[error("pairing method not supported by the device: {0:?}")]
+    PairingMethodNotSupported(protos::ThpPairingMethod),
+    /// The operation is not possible in the current phase of the THP channel.
+    #[error("invalid THP channel state: {0}")]
+    InvalidState(&'static str),
+    /// Received an unexpected message type during pairing.
+    #[error("received unexpected message type during pairing: {0}")]
+    UnexpectedMessageType(u16),
 }

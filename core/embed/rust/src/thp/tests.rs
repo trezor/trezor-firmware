@@ -7,7 +7,7 @@ use trezor_thp::channel::buffered::{Buffered, ChannelExt};
 use trezor_thp::channel::{
     host, ChannelIO, PacketInResult, PairingState, Phase, APP_HEADER_LEN, PRIVKEY_LEN, TAG_LEN,
 };
-use trezor_thp::credential::{CredentialStore, FoundCredential, NullCredentialStore};
+use trezor_thp::credential::{CredentialStore, FoundCredential, RandomKeyStore};
 use trezor_thp::error::TransportError;
 
 use super::{
@@ -386,7 +386,7 @@ fn test_open() -> Result<(), Error> {
     let mut test = setup(&[IFACE_USB, IFACE_BLE]);
 
     // channel allocation
-    let host = test.allocate_channel(IFACE_USB, NullCredentialStore)?;
+    let host = test.allocate_channel(IFACE_USB, RandomKeyStore::<TrezorCrypto>::new())?;
     assert_eq!(host.device_properties(), b"FakeDeviceProperties");
 
     // handshake
@@ -417,7 +417,7 @@ fn test_open() -> Result<(), Error> {
 fn test_isolation_handshake_1() -> Result<(), Error> {
     let mut test = setup(&[IFACE_USB, IFACE_BLE]);
     // allocate channel on USB interface
-    let mut host = test.allocate_channel(IFACE_USB, NullCredentialStore)?;
+    let mut host = test.allocate_channel(IFACE_USB, RandomKeyStore::<TrezorCrypto>::new())?;
     // host initiates handshake on BLE, is ignored
     test.exchange_packets(IFACE_BLE, &mut host)?
         .assert_host_error(TransportError::UnallocatedChannel);
@@ -430,7 +430,7 @@ fn test_isolation_handshake_1() -> Result<(), Error> {
 fn test_isolation_handshake_2() -> Result<(), Error> {
     let mut test = setup(&[IFACE_BLE, IFACE_USB]);
     // allocate channel on USB interface
-    let mut host = test.allocate_channel(IFACE_USB, NullCredentialStore)?;
+    let mut host = test.allocate_channel(IFACE_USB, RandomKeyStore::<TrezorCrypto>::new())?;
     // start handshake on USB
     let res = test.exchange_packets(IFACE_USB, &mut host)?;
     assert_matches!(res, Trezor(TrezorInResult::KeyRequired { .. }));
@@ -452,7 +452,7 @@ fn test_isolation_handshake_2() -> Result<(), Error> {
 fn test_isolation_appdata_1() -> Result<(), Error> {
     let mut test = setup(&[IFACE_USB, IFACE_BLE]);
     // allocate channel on BLE interface
-    let host = test.allocate_channel(IFACE_BLE, NullCredentialStore)?;
+    let host = test.allocate_channel(IFACE_BLE, RandomKeyStore::<TrezorCrypto>::new())?;
     let mut host = test.perform_handshake(IFACE_BLE, host)?;
     // message on USB interface should be ignored
     host.message_in(0, 1234, b"DummySkipPairing")?;
@@ -467,7 +467,7 @@ fn test_isolation_appdata_1() -> Result<(), Error> {
 fn test_isolation_appdata_2() -> Result<(), Error> {
     let mut test = setup(&[IFACE_USB, IFACE_BLE]);
     // allocate channel on BLE interface
-    let host = test.allocate_channel(IFACE_BLE, NullCredentialStore)?;
+    let host = test.allocate_channel(IFACE_BLE, RandomKeyStore::<TrezorCrypto>::new())?;
     let mut host = test.perform_handshake(IFACE_BLE, host)?;
     // send first message over BLE
     test.call(
@@ -492,21 +492,21 @@ struct SingleCredentialStore(u8);
 
 impl CredentialStore for SingleCredentialStore {
     fn lookup<'a>(
-        &self,
+        &mut self,
         _ephemeral: &[u8],
         _masked_static: &[u8],
         dest: &'a mut [u8],
-    ) -> Option<FoundCredential<'a>> {
+    ) -> FoundCredential<'a> {
         const CRED: &[u8] = b"hello";
         let (local_static_privkey, auth_credential) =
             dest.split_first_chunk_mut::<PRIVKEY_LEN>().unwrap();
         local_static_privkey.copy_from_slice(&[self.0; PRIVKEY_LEN]);
         let auth_credential = &mut auth_credential[..CRED.len()];
         auth_credential.copy_from_slice(CRED);
-        Some(FoundCredential {
+        FoundCredential {
             local_static_privkey,
             auth_credential,
-        })
+        }
     }
 }
 

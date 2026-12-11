@@ -9,7 +9,7 @@ This crate also provides an Ethereum interface, mainly for use in [alloy-rs](htt
 
 ## Requirements
 
-**MSRV: 1.60**
+**MSRV: 1.87**
 
 See the [Trezor guide](https://trezor.io/learn/a/os-requirements-for-trezor) on how to install and use the Trezor Suite app.
 
@@ -18,6 +18,13 @@ Last tested with firmware v2.4.2.
 ## Examples / Tests
 
 `cargo run --example features`
+
+## Trezor Host Protocol
+
+Trezor Safe 7 and newer models communicate using the encrypted
+[Trezor Host Protocol](https://docs.trezor.io/trezor-firmware/common/thp/) (THP). The protocol
+is detected automatically when connecting. Before a THP device can be used, the host has to be
+paired with it, see the documentation of the `thp` module.
 
 ## Features
 

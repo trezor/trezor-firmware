@@ -64,7 +64,8 @@ impl Default for SyncBits {
 }
 
 /// Alternating Bit Protocol state for a single channel.
-#[cfg_attr(any(test, debug_assertions), derive(Debug, PartialEq, Eq))]
+#[cfg_attr(feature = "use_std", derive(Debug))]
+#[cfg_attr(any(test, debug_assertions), derive(PartialEq, Eq))]
 pub struct ChannelSync {
     /// If true we are waiting for an ACK and cannot send further messages.
     can_send: bool,
@@ -72,7 +73,7 @@ pub struct ChannelSync {
     sync_receive: bool,
     /// Send bit.
     sync_send: bool,
-    /// Preparation for https://github.com/trezor/trezor-firmware/issues/6135
+    /// Preparation for <https://github.com/trezor/trezor-firmware/issues/6135>.
     ack_piggybacking: bool,
 }
 

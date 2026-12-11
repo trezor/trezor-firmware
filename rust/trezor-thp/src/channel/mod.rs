@@ -1,10 +1,12 @@
 #[cfg(feature = "use_std")]
+pub mod blocking;
+#[cfg(feature = "use_std")]
 pub mod buffered;
 pub mod device;
 pub mod host;
 mod noise;
 #[cfg(test)]
-mod test;
+pub(crate) mod test;
 
 use crate::{
     Error, Role,
@@ -70,8 +72,8 @@ impl Nonce {
 }
 
 /// Sent by device after successful handshake to indicate whether pairing is required.
-#[cfg_attr(any(test, debug_assertions), derive(Debug))]
 #[repr(u8)]
+#[cfg_attr(feature = "use_std", derive(Debug))]
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum PairingState {
     Unpaired = 0,
@@ -151,15 +153,15 @@ enum ReceiveState<R: Role> {
 /// 3. Credential phase
 /// 4. Encrypted transport phase
 ///
-/// Channel in handshake phase has distinct type and a [`ChannelOpen::complete()`]
-/// method to obtain channel in pairing or credential phase. In pairing and credential
-/// phase peers exchange protobuf messages, and by exchanging `EndRequest` and `EndResponse`,
-/// transition to encrypted transport phase is indicated. While application messages in
-/// encrypted transport phase can also use protobuf messages, their meaning is generally
-/// different than in the other phases.
+/// Channel in handshake phase has distinct type ([`host::ChannelOpen`] or
+/// [`device::ChannelOpen`]) and a `complete()` method to obtain channel in pairing or
+/// credential phase. In pairing and credential phase peers exchange protobuf messages, and by
+/// exchanging `EndRequest` and `EndResponse`, transition to encrypted transport phase is
+/// indicated. While application messages in encrypted transport phase can also use protobuf
+/// messages, their meaning is generally different than in the other phases.
 /// Application can use this enum to distinguish the context.
-#[cfg_attr(any(test, debug_assertions), derive(Debug))]
 #[repr(u8)]
+#[cfg_attr(feature = "use_std", derive(Debug))]
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum Phase {
     /// Channel is in pairing or credential phase, depending on the outcome of the handshake
@@ -485,7 +487,7 @@ impl<R: Role, B: Backend> Channel<R, B> {
 }
 
 /// Whether channel state changed after calling [`ChannelIO::packet_in`].
-#[cfg_attr(any(test, debug_assertions), derive(Debug))]
+#[cfg_attr(feature = "use_std", derive(Debug))]
 #[derive(PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PacketInResult {
@@ -530,7 +532,7 @@ pub enum PacketInResult {
         buffer_size: Option<NonZeroU16>,
     },
     /// Channel allocation request/response was received. Event loop should call
-    /// [`Mux::channel_alloc`] to create new channel object. Only [`device::Mux`] and [`host::Mux`]
+    /// `channel_alloc` to create new channel object. Only [`device::Mux`] and [`host::Mux`]
     /// return this variant. There is no queue, do it before processing the next packet.
     ///
     /// On the device side, application is responsible for allocating unique ids. It can use
@@ -668,15 +670,16 @@ impl PacketInResult {
 ///
 /// To give the application freedom in handling precious buffers used during message
 /// fragmentation and reassembly, channel does not keep ownership of them, instead they need
-/// to be passed along every call. You can wrap the channel in [`buffered::Buffered`] to
-/// handle the buffers for you.
+/// to be passed along every call. You can wrap the channel in `buffered::Buffered` (feature
+/// `use_std`) to handle the buffers for you.
 pub trait ChannelIO {
     /// Pass incoming packet into a channel.
     ///
     /// Please note the caller should first check whether channel ID matches.
     ///
     /// If [`PacketInResult::got_message()`] of the returned value evaluates to true the application
-    /// should call [`ChannelIO::packet_out`].
+    /// should call [`ChannelIO::message_out`]. If that succeeds, an ACK will be queued and
+    /// [`ChannelIO::packet_out`] should be called.
     fn packet_in(&mut self, packet_buffer: &[u8], receive_buffer: &mut [u8]) -> PacketInResult;
 
     /// Is channel ready to accept incoming packet?
@@ -828,8 +831,9 @@ impl<R: Role, B: Backend> ChannelIO for Channel<R, B> {
         if send_buffer.len() < encrypted_len {
             return Err(Error::insufficient_buffer());
         }
-        self.noise()?.encrypt(send_buffer, plaintext_len)?;
+        // Validate length before encrypting, failed encryption would desynchronize the nonce.
         let header = Header::new_encrypted(self.channel_id, &send_buffer[..encrypted_len])?;
+        self.noise()?.encrypt(send_buffer, plaintext_len)?;
         self.raw_in(header, send_buffer)
     }
 
