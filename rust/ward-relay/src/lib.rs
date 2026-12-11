@@ -76,18 +76,75 @@ fn relay_proof(token: &str, tag: &[u8], client_nonce: &[u8], wardd_nonce: &[u8])
     mac.finalize().into_bytes().into()
 }
 
-/// The only messages wardd may put on the device: its sync and flush conversation. Anything else
-/// is answered as a `Failure` without reaching the device, so whatever answers on wardd's socket
-/// cannot drive the wallet.
-pub const DEVICE_CALLS: [&str; 7] = [
-    "WardSync",
-    "WardVerifyChain",
-    "WardCatchUp",
-    "WardRollForward",
-    "WardFlushQueue",
-    "WardEntryAck",
-    "WardChainLinkAck",
+/// What wardd may put on the device during each relay method: the messages its conversation for
+/// that method sends (`packages/wardd/src/host.ts`), the answers to the device's pulls
+/// (`WardChainLinkAck`, `WardEntryAck`) included. Anything else -- another method's message,
+/// GetPublicKey, a silent GetAddress -- is answered as a `Failure` without reaching the device,
+/// so whatever answers on wardd's socket can neither drive the wallet nor make one method do
+/// another's work. Every method that syncs lists `WardCatchUp`: a wardd without a WM (the MVP)
+/// syncs through it. A REJOIN is further limited by its field: see [`check_device_call`].
+///
+/// Keep in step with the Python and Connect relays (`trezorlib.ward_relay.DEVICE_CALLS`,
+/// `RELAY_DEVICE_CALLS`); each pins the table in a test.
+pub const DEVICE_CALLS: &[(&str, &[&str])] = &[
+    // without a wardId, the wallet is the device's own
+    ("openStore", &["WardSync"]),
+    (
+        "sync",
+        &["WardSync", "WardVerifyChain", "WardRollForward", "WardCatchUp", "WardChainLinkAck"],
+    ),
+    ("catchUp", &["WardCatchUp", "WardChainLinkAck"]),
+    // a sync before and after every transition published
+    (
+        "flush",
+        &[
+            "WardSync",
+            "WardVerifyChain",
+            "WardRollForward",
+            "WardCatchUp",
+            "WardChainLinkAck",
+            "WardFlushQueue",
+            "WardEntryAck",
+        ],
+    ),
+    // with `sync`: the sync that adopts the result published
+    (
+        "applyResult",
+        &["WardSync", "WardVerifyChain", "WardRollForward", "WardCatchUp", "WardChainLinkAck"],
+    ),
+    // a revert needs the WM, so its closing sync never catches up
+    (
+        "revert",
+        &["WardSync", "WardRollback", "WardChainLinkAck", "WardVerifyChain", "WardRollForward"],
+    ),
+    // a wardd started with --adversarial-tests only; nothing `catchUp` may not send
+    ("adversarialCatchUpToOlderHead", &["WardCatchUp", "WardChainLinkAck"]),
 ];
+
+/// Whether wardd may put `name` (with body `message`) on the device during `method`, called with
+/// `params`; the refusal otherwise. Beyond [`DEVICE_CALLS`]: a `WardVerifyChain` with
+/// `fork_counter` is a REJOIN, which discards the device's changes above the fork, and only a
+/// `sync` the caller asked to rejoin (`rejoin: true`) may send one.
+pub fn check_device_call(
+    method: &str,
+    params: &Value,
+    name: &str,
+    message: &Value,
+) -> Result<(), String> {
+    let listed = DEVICE_CALLS
+        .iter()
+        .find(|(m, _)| *m == method)
+        .is_some_and(|(_, names)| names.contains(&name));
+    if !listed {
+        return Err(format!("wardd may not send {name} during {method}"));
+    }
+    let rejoin =
+        name == "WardVerifyChain" && message.get("fork_counter").is_some_and(|v| !v.is_null());
+    if rejoin && !(method == "sync" && params.get("rejoin") == Some(&Value::Bool(true))) {
+        return Err(format!("wardd may not send a rejoin during {method} without rejoin: true"));
+    }
+    Ok(())
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum RelayError {
@@ -208,7 +265,7 @@ impl WarddClient {
     ) -> Result<Value, RelayError> {
         let id = self.next_id;
         self.next_id += 1;
-        self.send(json!({ "id": id, "method": method, "params": params })).await?;
+        self.send(json!({ "id": id, "method": method, "params": &params })).await?;
         loop {
             let frame = self.recv().await?;
             if frame.get("id").and_then(Value::as_u64) != Some(id) {
@@ -217,14 +274,13 @@ impl WarddClient {
             if let Some(call) = frame.get("deviceCall") {
                 let name = call.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
                 let message = call.get("message").cloned().unwrap_or_else(|| json!({}));
-                let outcome = match pipe.as_deref_mut() {
-                    _ if !DEVICE_CALLS.contains(&name.as_str()) &&
-                        (method, name.as_str()) != ("revert", "WardRollback") =>
-                    {
-                        Err(PipeError::Other(format!("wardd may not send {name}")))
-                    }
-                    Some(p) => p.call(&name, message).await,
-                    None => Err(PipeError::Other(format!("no device to answer {name}"))),
+                let outcome = match (
+                    check_device_call(method, &params, &name, &message),
+                    pipe.as_deref_mut(),
+                ) {
+                    (Err(refusal), _) => Err(PipeError::Other(refusal)),
+                    (Ok(()), Some(p)) => p.call(&name, message).await,
+                    (Ok(()), None) => Err(PipeError::Other(format!("no device to answer {name}"))),
                 };
                 let reply = match outcome {
                     Ok((name, message)) => json!({ "name": name, "message": message }),
