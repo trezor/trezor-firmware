@@ -304,8 +304,9 @@ def _get_schemas_for_coin(
             )
         )
 
-    # compatibility patterns
-    if coin.coin_name in BITCOIN_NAMES:
+    # compatibility patterns for Bitcoin mainnet and testnets
+    is_btc = coin.coin_name in BITCOIN_NAMES
+    if is_btc:
         patterns.extend(
             (
                 PATTERN_CASA_UNHARDENED,
@@ -324,6 +325,9 @@ def _get_schemas_for_coin(
                 PATTERN_BIP48_SEGWIT,
             )
         )
+        if utils.USE_MINISCRIPT and is_btc:
+            # similar to PATTERN_BIP48_SEGWIT, but with more change indices
+            patterns.append(PATTERN_BIP48_LIANA)
 
     # taproot patterns
     if coin.taproot:
@@ -434,14 +438,6 @@ def with_keychain(func: HandlerWithCoinInfo[MsgOut]) -> Handler[MsgIn, MsgOut]:
                 PathSchema.parse(pattern, coin.slip44)
                 for pattern in _sign_message_export_patterns(coin)
             ]
-
-        if utils.USE_MINISCRIPT and (
-            MiniscriptRegisterPolicy.is_type_of(msg)
-            or MiniscriptGetAddress.is_type_of(msg)
-            or (SignTx.is_type_of(msg) and len(msg.policies) > 0)
-        ):
-            extra_schemas.append(PathSchema.parse(PATTERN_BIP48_LIANA, coin.slip44))
-
         keychain = await _get_keychain_for_coin(coin, extra_schemas)
         if AuthorizeCoinJoin.is_type_of(auth_msg):
             auth_obj = authorization.from_cached_message(auth_msg)
