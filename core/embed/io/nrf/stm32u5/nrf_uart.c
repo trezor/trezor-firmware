@@ -139,7 +139,9 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *urt) {
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *urt) {
   nrf_driver_t *drv = &g_nrf_driver;
   if (drv->initialized && urt == &drv->urt) {
-    drv->dfu_tx_pending = false;
+    // Receive errors do not stop an ongoing transmission, the HAL keeps
+    // reading the caller's buffer. `dfu_tx_pending` stays set until the
+    // transmission completes or `nrf_send_uart_data()` aborts it.
     HAL_UART_Receive_IT(&drv->urt, &drv->urt_rx_byte, 1);
   }
 }
@@ -193,7 +195,10 @@ bool nrf_send_uart_data(const uint8_t *data, uint32_t len,
 
   drv->dfu_tx_pending = true;
 
-  HAL_UART_Transmit_IT(&drv->urt, data, len);
+  if (HAL_UART_Transmit_IT(&drv->urt, data, len) != HAL_OK) {
+    drv->dfu_tx_pending = false;
+    goto cleanup;
+  }
 
   while (drv->dfu_tx_pending && !ticks_expired(deadline)) {
     // Wait for transmission to complete
@@ -202,9 +207,11 @@ bool nrf_send_uart_data(const uint8_t *data, uint32_t len,
   }
 
   if (drv->dfu_tx_pending) {
-    // If we are still pending, it means we timed out
+    // If we are still pending, it means we timed out. Stop the transmission
+    // before returning, the caller's buffer may go away. Reception is left
+    // running.
+    HAL_UART_AbortTransmit(&drv->urt);
     drv->dfu_tx_pending = false;
-    HAL_UART_Abort_IT(&drv->urt);
     goto cleanup;
   }
 
