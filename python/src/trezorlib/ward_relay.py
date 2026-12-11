@@ -63,13 +63,58 @@ WARDD_DEFAULT_SOCKET = (
     else str(Path.home() / ".trezor-ward" / "wardd.sock")
 )
 
-# The only messages wardd may put on the device: its sync and flush conversation. Anything else --
+# What wardd may put on the device during each relay method: the messages its conversation for
+# that method sends (`packages/wardd/src/host.ts`), the answers to the device's pulls
+# (WardChainLinkAck, WardEntryAck) included. Anything else -- another method's message,
 # GetPublicKey, a silent GetAddress -- is answered as a Failure without reaching the device, so
-# whatever answers on wardd's socket cannot drive the wallet.
-DEVICE_CALLS = frozenset(
-    "WardSync WardVerifyChain WardCatchUp "
-    "WardRollForward WardFlushQueue WardEntryAck WardChainLinkAck".split()
+# whatever answers on wardd's socket can neither drive the wallet nor make one method do another's
+# work. Every method that syncs lists WardCatchUp: a wardd without a WM (the MVP) syncs through it.
+# A REJOIN is further limited by its field: see `check_device_call`. Keep in step with the Rust and
+# Connect relays (`ward_relay::DEVICE_CALLS`, `RELAY_DEVICE_CALLS`); each pins the table in a test.
+_SYNC = (
+    "WardSync",
+    "WardVerifyChain",
+    "WardRollForward",
+    "WardCatchUp",
+    "WardChainLinkAck",
 )
+DEVICE_CALLS: dict[str, frozenset[str]] = {
+    # without a wardId, the wallet is the device's own
+    "openStore": frozenset({"WardSync"}),
+    "sync": frozenset(_SYNC),
+    "catchUp": frozenset({"WardCatchUp", "WardChainLinkAck"}),
+    # a sync before and after every transition published
+    "flush": frozenset({*_SYNC, "WardFlushQueue", "WardEntryAck"}),
+    # with `sync`: the sync that adopts the result published
+    "applyResult": frozenset(_SYNC),
+    # a revert needs the WM, so its closing sync never catches up
+    "revert": frozenset(
+        {
+            "WardSync",
+            "WardRollback",
+            "WardChainLinkAck",
+            "WardVerifyChain",
+            "WardRollForward",
+        }
+    ),
+    # a wardd started with --adversarial-tests only; nothing `catchUp` may not send
+    "adversarialCatchUpToOlderHead": frozenset({"WardCatchUp", "WardChainLinkAck"}),
+}
+
+
+def check_device_call(method: str, params: dict, name: str, message: dict) -> None:
+    """Raise unless wardd may put `name` (with body `message`) on the device during `method`,
+    called with `params`. Beyond `DEVICE_CALLS`: a WardVerifyChain with `fork_counter` is a
+    REJOIN, which discards the device's changes above the fork, and only a `sync` the caller asked
+    to rejoin (`rejoin: True`) may send one."""
+    if name not in DEVICE_CALLS.get(method, ()):
+        raise RuntimeError(f"wardd may not send {name} during {method}")
+    rejoin = name == "WardVerifyChain" and message.get("fork_counter") is not None
+    if rejoin and not (method == "sync" and params.get("rejoin") is True):
+        raise RuntimeError(
+            f"wardd may not send a rejoin during {method} without rejoin: true"
+        )
+
 
 # Bound on what a peer may make this client buffer: one whole frame.
 _MAX_LINE = 16 << 20
@@ -218,14 +263,11 @@ class WarddClient:
             if "deviceCall" in frame:
                 call = frame["deviceCall"]
                 try:
-                    if call["name"] not in DEVICE_CALLS and (method, call["name"]) != (
-                        "revert",
-                        "WardRollback",
-                    ):
-                        raise RuntimeError(f"wardd may not send {call['name']}")
+                    message = call.get("message") or {}
+                    check_device_call(method, params or {}, call["name"], message)
                     if device is None:
                         raise RuntimeError(f"no device to answer {call['name']}")
-                    name, body = device(call["name"], call.get("message") or {})
+                    name, body = device(call["name"], message)
                 except Exception as e:
                     name, body = "Failure", _failure_body(e)
                 self._ws.send_text(
