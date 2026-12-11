@@ -502,15 +502,15 @@ message WardSyncAck {
     // nothing to choose between. The device enforces the same rule when the attestation comes
     // back: only counter 0 may attest itself.
     //
-    // `head_init_sig` is Ed25519 under K_sig over the SELF-TRANSITION (counter, root) ->
-    // (counter, root) under b"WARD WM INIT v2". Its own tag, so it can never be replayed as an
-    // advance. SENT ALWAYS, not only when the device believes the WM is new: the device cannot
-    // know the WM's state, and guessing "it knows us" strands a wallet that nothing can open.
-    // The WM ignores it once it holds a head, so the cost is one signature per round.
+    // `head_init_sig` is Ed25519 under K_sig over the SELF-TRANSITION (0, root) -> (0, root)
+    // under b"WARD WM INIT v4". Its own tag, so it can never be replayed as an advance. SENT AT
+    // COUNTER 0 ONLY, in every round there, not only when the device believes the WM is new: the
+    // device cannot know the WM's state, and guessing "it knows us" strands a wallet that nothing
+    // can open. The WM ignores it once it holds a head. Above genesis neither field is sent.
     //
     // `root` is not secret on this transport -- a connect host holds the whole tree already.
-    optional bytes root          = 4;  // absent means the empty tree
-    optional bytes head_init_sig = 5;  // 64B Ed25519
+    optional bytes root          = 4;  // counter 0 only; absent means the empty tree
+    optional bytes head_init_sig = 5;  // 64B Ed25519; counter 0 only
 }
 
 /**
