@@ -5347,6 +5347,74 @@ def test_ward_pin_rejects_a_leaf_that_is_not_in_the_trusted_root(session: Sessio
 
 
 @pytest.mark.models("core")
+def test_ward_pin_of_an_absent_entry_is_refused(session: Session):
+    """Nothing proved present, nothing kept: the absence is proved, then refused before a screen."""
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"v")
+
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses([m.WardEntryRequest, m.Failure])
+        with pytest.raises(
+            exceptions.TrezorFailure, match="WARD: no entry to keep offline"
+        ):
+            ward.pin_cached_entry(
+                session, _APP, b"nothing_here", ward.store_provider(store)
+            )
+
+    rec = _offline_read(session.test_ctx.get_session(), b"nothing_here")
+    assert rec.ack.missing is True
+
+
+@pytest.mark.models("core")
+def test_ward_pin_of_a_pointer_keeps_the_value_it_resolves_to(session: Session):
+    """The offline copy is what a read returns: the TARGET's value, pulled through the pointer
+    against the same root, kept under the pointer's own name."""
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"Petr_label")
+    _point(session, store, b"alias", b"addr1")
+
+    rec = _Recorded()
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            [
+                m.WardEntryRequest,
+                m.WardEntryRequest,
+                m.ButtonRequest(name="ward_pin_cached_entry"),
+                m.Success,
+            ]
+        )
+        ctx.set_input_flow(
+            InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
+        )
+        res = ward.pin_cached_entry(session, _APP, b"alias", ward.store_provider(store))
+    assert res.response.message == "WARD entry kept offline"
+    assert "Petr_label" in rec.squashed
+
+    kept = _offline_read(session.test_ctx.get_session(), b"alias").ack
+    assert kept.value == b"Petr_label"
+    assert kept.identifier == b"alias"
+
+
+@pytest.mark.models("core")
+def test_ward_pin_of_an_oversize_value_is_refused_before_the_screen(session: Session):
+    """A value WARD holds but the offline store cannot (over MAX_VALUE_LEN, 1024 bytes) is refused
+    after the proved pull and BEFORE the confirmation: a screen for something that cannot then be
+    stored would be a promise the device breaks."""
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"x" * 1025)
+
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses([m.WardEntryRequest, m.Failure])
+        with pytest.raises(
+            exceptions.TrezorFailure, match="WARD: value too large to keep offline"
+        ):
+            ward.pin_cached_entry(session, _APP, b"addr1", ward.store_provider(store))
+
+    rec = _offline_read(session.test_ctx.get_session(), b"addr1")
+    assert rec.ack.missing is True
+
+
+@pytest.mark.models("core")
 def test_ward_a_pinned_entry_survives_the_head_moving(session: Session):
     """Advancing the head leaves a record alone -- it is not rewritten and not removed.
 
