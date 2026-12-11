@@ -80,8 +80,8 @@ Reserve a dedicated fixed-capacity table in `APP_WARD` (≥ 16 claims, supportin
 `(wallet_id_prefix: [u8; 8], slot_idx: u16be, claimed_write_counter: u32be, wallet_tag: [u8; 32], generation: u32be)`.
 
 - Written **before** setting `record.offered = true` or transmitting signatures (`F7.6`).
-- Freed solely during `F7.6` `adoption_intent` settlement/reclamation or confirmed user discard
-  (`F8.3`).
+- Freed solely during adoption settlement/reclamation (`F7.6`; its `adoption_intent` record is not
+  implemented) or a confirmed discard of the queued change (`WardQueueDeleteEntry`, `F8.3`).
 
 ## F6.4 Support verified leaf pinning and pending restores
 
@@ -91,15 +91,21 @@ Provide the storage target for `F2.6`: write verified trie leaves as `v2` `pinne
 
 ## F6.5 Implement authenticated queue backup export and restore
 
-Enable encrypted, wallet-bound export and import of `v1` and `v2` `APP_WARD` records
+Export and restore one record at a time, bound to the wallet
 ([backing up local work](../user_story.md#backing-up-local-work)):
 
-- **Export:** After held on-device confirmation, seal selected wallet records under a seed-derived
-  backup AEAD key binding `ward_id` and backup format version.
-- **Restore:** Verify AEAD authenticity for the unlocked wallet, confirm each restored record on the
-  Trezor screen (hold-to-confirm if replacing a differing local value), and store as `v2`
-  `queued_change` with `base_counter = 0, has_verified_base = false, offered = false` so publishing
-  always checks for conflicts against online state.
+- **Export:** `WardQueueGetEntry` returns what the device holds for one entry, after an on-device
+  confirmation that shows the value, as `WardQueueGetAck`. A queued change comes back with
+  `pending` and a `mac`, an intent MAC under `K_auth` over the wallet, the identity and the value;
+  an offline copy comes back without one. The value is plaintext by design; an unreadable record
+  fails rather than reading as missing.
+- **Restore:** `WardQueueSetEntry` with that `mac` verifies it before any screen, shows what it
+  replaces, and on confirmation stores a queued change that is not offered and has no base
+  counter, so publishing always checks for conflicts against online state. It answers `Success`.
+  The MAC has no replay bound: a backup can bring back a discarded or published change.
+
+An encrypted backup file of the whole queue, under a seed-derived backup AEAD key, is not
+implemented.
 
 ## Related
 
