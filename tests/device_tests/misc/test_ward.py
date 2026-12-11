@@ -86,10 +86,9 @@ from ...ward_keys import (
 from ...ward_trie import TransitionLog, WardTrie, addr_bit
 from ...ward_wm import MockWM
 
-# EVERY TEST HERE SPEAKS THE CONNECT-MODE REQUEST SET -- `WardEntryRequest`, `WardSync`,
-# `WardVerifyChain`. Those messages do not exist in a firmware that serves WARD
-# over its own channel: the two transports are mutually exclusive by build, with no runtime
-# fallback, so on such a build these tests are inapplicable rather than failing.
+# WARD tests: skipped on a firmware built without WARD (`--ward`) or Bitcoin-only, where every
+# WARD message is unknown. A test without a `ward_wm` marker also needs a WM build; see
+# `_check_ward_wm` in tests/conftest.py.
 pytestmark = [pytest.mark.ward, pytest.mark.experimental]
 
 _APP = "TEST"

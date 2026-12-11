@@ -34,9 +34,8 @@ pub fn resolve_features(args: &ResolvedBuildArgs) -> Result<ResolvedBuildFeature
         }
     }
 
-    // NO WM IS A PROPERTY OF THE WALLET CHANNEL'S WARD. The deprecated service
-    // channel syncs through the WM and nothing else, so a build without one
-    // would serve an interface that can never become ready.
+    // A BUILD WITHOUT A WM IS STILL A WARD BUILD. Bitcoin-only firmware has no
+    // WARD at all, so there is nothing for `ward_without_wm` to configure.
     if args.ward_without_wm && args.btc_only {
         bail!("ward_without_wm needs WARD, which is not built in bitcoin-only firmware");
     }
