@@ -6,7 +6,9 @@ name: SDK
 # from core/embed/xtask, which just spawns it), the `trezor-app-build` crate
 # (sdk/crates/trezor-app-build), the build-script helpers the apps use for
 # protobuf, translation and linker setup, and the `trezor-app-sdk` crate
-# (sdk/crates/trezor-app-sdk), the no_std runtime library the apps link against.
+# (sdk/crates/trezor-app-sdk), the no_std runtime library the apps link against,
+# and the apps themselves (sdk/apps), which must build for firmware and pass
+# their device tests on the emulator.
 # See sdk/doc/development.md for background on their roles.
 
 on:
@@ -37,7 +39,7 @@ concurrency:
 permissions:
   contents: read        # for actions/checkout
 
-# Each job runs over all crates, one step per crate.
+# Each job runs over all crates and the apps workspace, one step each.
 jobs:
   lint:
     name: Lint (fmt, clippy, doc)
@@ -52,6 +54,7 @@ jobs:
       - run: nix-shell --run "cd sdk/crates/trezor-app-tool && cargo fmt --check && cargo clippy --all-targets -- -D warnings && RUSTDOCFLAGS='-D warnings' cargo doc --no-deps"
       - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo fmt --check && cargo clippy --all-targets -- -D warnings && RUSTDOCFLAGS='-D warnings' cargo doc --no-deps"
       - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo fmt --check && cargo clippy --no-default-features -- -D warnings && cargo clippy --all-features --all-targets -- -D warnings && RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --all-features"
+      - run: nix-shell --run "uv run bash -c 'cd sdk/apps && cargo app-tool fmt --check && cargo app-tool clippy --lang en'"
 
   docs:
     name: Docs build
@@ -85,6 +88,9 @@ jobs:
       - run: nix-shell --run "cd sdk/crates/trezor-app-tool && cargo test"
       - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo test"
       - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo test --features test_app,high_trust"
+      - run: nix-shell --run "cd sdk/apps && cargo app-tool test --lang en"
+      # without app-tool
+      - run: nix-shell --run "cd sdk/apps && cargo test --locked -p testapp --features test,lang_en"
 
   deps_check:
     name: Dependency check (audit, vet)
@@ -99,6 +105,7 @@ jobs:
       - run: nix-shell --run "cd sdk/crates/trezor-app-tool && cargo audit && cargo vet --locked"
       - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo audit && cargo vet --locked"
       - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo audit && cargo vet --locked"
+      - run: nix-shell --run "cd sdk/apps && cargo audit && cargo vet --locked"
 
   # Builds the .crate files `cargo publish` would upload and compiles them
   # standalone, against crates.io dependencies only.
@@ -116,3 +123,79 @@ jobs:
       - run: nix-shell --run "set -o pipefail && cd sdk/crates/trezor-app-tool && cargo package --locked 2>&1 | tee /tmp/package.log && ! grep -q '^warning' /tmp/package.log"
       - run: nix-shell --run "set -o pipefail && cd sdk/crates/trezor-app-build && cargo package --locked 2>&1 | tee /tmp/package.log && ! grep -q '^warning' /tmp/package.log"
       - run: nix-shell --run "set -o pipefail && cd sdk/crates/trezor-app-sdk && cargo package --locked 2>&1 | tee /tmp/package.log && ! grep -q '^warning' /tmp/package.log"
+
+  firmware:
+    name: Build firmware (T3W1, apps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: $/.github/actions/environment
+      # app loading on hardware needs the devel bootloader
+      - run: nix-shell --run "uv run xtask build firmware -m T3W1 --apps --bootloader-devel"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
+        with:
+          name: sdk-firmware-T3W1-apps
+          path: |
+            core/build/artifacts/latest/*.bin
+            core/build/artifacts/latest/*.elf
+            core/build/artifacts/latest/*.map
+          retention-days: 7
+          if-no-files-found: error
+
+  apps_build:
+    name: Build apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: $/.github/actions/environment
+      - run: nix-shell --run "cd sdk/apps && cargo app-tool build --lang en"
+      - run: nix-shell --run "cd sdk/apps && cargo app-tool build --emulator --lang en"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
+        with:
+          name: sdk-apps
+          path: sdk/apps/target/artifacts
+          retention-days: 7
+          if-no-files-found: error
+
+  device_test:
+    name: Device tests (${{ matrix.app }}${{ matrix.ui && ', ui' || '' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [testapp]
+        # without UI fixtures, and against them
+        ui: [false, true]
+    env:
+      APP: ${{ matrix.app }}
+      UI_ARGS: ${{ matrix.ui && '--ui test' || '' }}
+    permissions:
+      id-token: write  # for fetching the OIDC token for AWS
+      contents: read   # for actions/checkout
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: $/.github/actions/environment
+      # universal emulator with app loading and debuglink
+      - run: nix-shell --run "uv run xtask build firmware --emulator -m T3W1 -p test --apps"
+      - run: nix-shell --run "uv run core/emu.py --headless --temporary-profile -q -c env -C sdk/apps cargo app-tool device-test -p $APP -e $UI_ARGS"
+      - uses: $/.github/actions/ui-report
+        with:
+          model: t3w1
+          lang: en
+          status: ${{ job.status }}
+          app-root: sdk/apps/${{ matrix.app }}
+          job-name: extapp_device_test_${{ matrix.app }}
+        if: always() && matrix.ui
+        continue-on-error: true
