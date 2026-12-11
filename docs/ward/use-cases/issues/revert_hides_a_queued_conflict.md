@@ -79,6 +79,39 @@ flush time, and the queued value re-creates it without a question. Tombstones th
   acceptance. This is a gap for honest users, triggered by two devices of the same wallet acting
   on different views.
 
+## The test (REVISIT)
+
+The WARD stack reproduces the gap in its section **GAP: a revert hides a queued conflict**
+(`tools/ward_stack_adapter.py`, `revert_hides_a_queued_conflict`; listed in the
+[test catalogue](../../../../tests/ward/ward_testing.md)). Every step is tagged **REVISIT**: it
+records the gap as it behaves today, and its expectation flips once the gap is fixed. Each step
+is a test of its own on a fresh stack, and the stack's report draws each one's messages as a
+Mermaid sequence diagram. The flow of the whole section:
+
+```mermaid
+sequenceDiagram
+    participant T1 as Trezor 1
+    participant H1 as Host 1 (wardd)
+    participant W as WARD Manager
+    participant H2 as Host 2 (wardd)
+    participant T2 as Trezor 2
+    Note over T1,W: Preparations: revisit_x = v1 at head R (the revert target), then<br/>revisit_x = v2 and revisit_y = y1, head N
+    T1->>T1: 1. Queue revisit_x = v3 and revisit_y = y2, base N
+    T2->>H2: 2. Sync to N, then revert to R (held confirmation)
+    H2->>W: Revert N+1 carries R's root
+    W-->>H2: Accepted: head N+1
+    H1->>T1: 3. Sync across the revert
+    Note over T1: "Changes were discarded by 1 revert(s)": the queued changes stay pending
+    T1->>H1: 4. GAP: flush both. revisit_x has C_leaf of R ≤ N, revisit_y is absent:<br/>no conflict question
+    H1->>W: N+2 accepted
+    H2->>T2: 5. Read revisit_x: v3, the revert no longer holds for it
+    H2->>T2: 6. Read revisit_y: y2, the entry the revert removed is back
+```
+
+Run it alone: `tools/ward_stack_test.py --session wm --steps 93-98` (the section's numbers in a
+full session). When the gap is fixed, steps 4 to 6 change: the flush asks about both changes,
+and the reads show what the user chose.
+
 ## The fix: choose one
 
 Both fixes make the flush ask the user whenever a revert happened after the change was queued,
