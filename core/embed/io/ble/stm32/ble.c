@@ -441,9 +441,11 @@ static void ble_process_rx_msg_status(const uint8_t *data, uint32_t len) {
       drv->unbonded_disconnect_pending = true;
       drv->unbonded_disconnect_deadline = ticks_timeout(UNBONDED_GRACE_MS);
     } else if (ticks_expired(drv->unbonded_disconnect_deadline)) {
-      // re-armed on the next status if the peer is still connected
-      drv->unbonded_disconnect_pending = false;
-      ble_send_disconnect(drv);
+      // re-armed on the next status if the peer is still connected,
+      // retried on the next status if the request could not be sent
+      if (ble_send_disconnect(drv)) {
+        drv->unbonded_disconnect_pending = false;
+      }
     }
   } else {
     drv->unbonded_disconnect_pending = false;
