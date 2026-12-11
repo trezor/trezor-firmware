@@ -22,6 +22,7 @@ from trezorlib._internal.prodtest_client import Cmd, ProdtestClient
 _COMMON_COMMANDS = {
     Cmd.BOARDLOADER_UPDATE,
     Cmd.BOARDLOADER_VERSION,
+    Cmd.CONSOLE_RELEASE,
     Cmd.CRC_DISABLE,
     Cmd.CRC_ENABLE,
     Cmd.CRC_STATUS,

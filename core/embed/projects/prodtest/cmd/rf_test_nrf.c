@@ -37,6 +37,11 @@
 
 #include "rf_test.h"
 
+#ifdef USE_BLE_CONSOLE
+#include <io/ble_console.h>
+#include "prodtest_ble.h"
+#endif
+
 #ifdef USE_RF_TEST_NRF
 
 // Version of the nRF step protocol this backend speaks
@@ -281,6 +286,27 @@ static bool wait_ready(void) {
   return false;
 }
 
+#ifdef USE_BLE_CONSOLE
+// Longer than the console's credit timeout, which ends the wait anyway
+#define CONSOLE_DRAIN_TIMEOUT_MS 1500
+
+// The run's acknowledgement is the last packet sent on the BLE console and
+// may still be on its way to the host; the nRF credits it back once it has
+// left the air interface. Rebooting the nRF before that would lose it.
+static void wait_console_drained(void) {
+  uint32_t deadline = ticks_timeout(CONSOLE_DRAIN_TIMEOUT_MS);
+
+  while (!ticks_expired(deadline)) {
+    ble_state_t state = {0};
+    ble_get_state(&state);
+    if (!state.connected || ble_console_can_write()) {
+      return;
+    }
+    systick_delay_ms(1);
+  }
+}
+#endif
+
 static void restore_ble(void) {
   rf_nrf_t *b = &g_rf_nrf;
 
@@ -289,6 +315,11 @@ static void restore_ble(void) {
   nrf_reboot();
   nrf_deinit();
   ble_init();
+#ifdef USE_BLE_CONSOLE
+  // ble_init() starts from defaults; bring the console back as at boot
+  // (static address, pairing mode) so the host can reconnect for the results.
+  prodtest_ble_console_start();
+#endif
 
   b->active = false;
   b->step_running = false;
@@ -300,6 +331,10 @@ static bool nrf_begin(uint32_t run_id) {
   memset(b, 0, sizeof(*b));
   b->run_id = run_id;
 
+#ifdef USE_BLE_CONSOLE
+  wait_console_drained();
+#endif
+
   // Needs the running gateway (BLE initialized)
   if (!nrf_test_reboot_to_test_mode(NRF_TEST_MODE_RADIO_TEST)) {
     b->begin_error = "nrf-test-mode";
@@ -308,6 +343,11 @@ static bool nrf_begin(uint32_t run_id) {
 
   // Stop BLE; keep the nRF driver for its UART only. The nRF is already
   // rebooting into the test mode and does not serve the SPI link.
+#ifdef USE_BLE_CONSOLE
+  // nrf_init() below clears the nRF driver's listeners; take the console
+  // channel down with BLE so restore_ble() registers it again.
+  ble_console_deinit();
+#endif
   ble_deinit();
   nrf_init();
   nrf_test_uart_open(rx_byte);

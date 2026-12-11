@@ -16,15 +16,37 @@ To exit from interactive mode type `.+ENTER`.
 
 ### Console transport
 
-The CLI runs over USB VCP; the emulator keeps its console on a UDP-backed VCP
-(port `TREZOR_UDP_PORT + 3`, 21327 by default). `core/tools/console.py` is a
-standalone terminal for it (`--serial` for the USB VCP, `--udp` for the
-emulator; needs only `click` and `bleak`, plus `pyserial` for `--serial`; no
-trezorlib).
-Its `--serve` mode keeps the connection up, reconnecting across device reboots,
-and exposes the console as a pseudo-terminal at `/tmp/ttyVCP0` for any terminal
-or serial tool; for the emulator this replaces the former socat step. The tool
-also speaks the BLE console service of boards that route the CLI over BLE.
+The CLI runs over USB VCP and, on boards that declare `[ble_console]` in
+`embed/models/<MODEL>/boards/<board>.toml`, also over the BLE console service (a
+GATT service separate from the wire-protocol one, see `nordic/trezor/README.md`),
+the only option on USB-less models. Both transports are listened to until one
+of them delivers input; that transport then owns the CLI, so a unit can be
+tested over USB at one station and over BLE at another without the two
+interleaving. Ownership ends when the owner's link goes away (USB unplugged, a
+charger does not count, or the BLE host disconnected) or on `console-release`,
+after which the first input on either transport wins again. A line sent on the
+other transport meanwhile is discarded and answered there with
+`ERROR 24011 "console in use over ..."`. The T3W1 board
+configs carry the entry temporarily for
+bring-up; the nRF image must be built with `CONFIG_TRZ_CONSOLE` for the same
+board. The emulator always keeps its console on the UDP-backed VCP.
+
+With the BLE console, prodtest at boot erases all bonds, forces a static address
+and advertises in pairing mode as `<MODEL> PT <hash>`, the hash being the first
+six hex digits of SHA-256 over the CPU id; pairing requests are accepted
+automatically. The host must be bonded (numeric comparison) and
+subscribed to the console TX characteristic. `core/tools/console.py` is a
+standalone terminal for it (needs only `bleak`, plus `pyserial` for `--serial`;
+no trezorlib); the same tool reads the firmware's debug log when the firmware
+is built with `--dbg-console ble` (see `docs/core/misc/logging.md`). Its
+`--serve` mode keeps the connection up, reconnecting across device reboots, and
+exposes the console as a pseudo-terminal at `/tmp/ttyVCP0` for any terminal or
+serial tool, including the prodtest test suite via
+`--prodtest-serial /tmp/ttyVCP0`. The same tool serves the emulator
+(`--udp 21327`), replacing the former socat step. Output is coalesced into
+packets of up to 244 bytes, flushed per line while the link is idle; Ctrl-C
+aborts a running command. Commands that reflash the nRF or erase the active
+bond drop the BLE link they run on.
 
 ### Commands
 These commands begin with the command name and may optionally include parameters separated by spaces.

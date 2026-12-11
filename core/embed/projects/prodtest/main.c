@@ -272,9 +272,11 @@ int prodtest_main(void) {
 
   drivers_init();
 
+#ifdef USE_USB
   ensure(usb_configure(&console_usb_intr), "usb_configure failed");
 
   ensure(usb_start(NULL), "usb_start failed");
+#endif
 
   console_init(cli_abort_cb, &g_cli);
 
@@ -282,6 +284,12 @@ int prodtest_main(void) {
   cli_init(&g_cli, console_read, console_write, NULL);
 
   cli_set_commands(&g_cli, commands_get_ptr(), commands_count());
+
+#ifdef USE_BLE_CONSOLE
+  // Not fatal: the CLI still runs, so a host that manages to connect later
+  // (or a debugger) can see what went wrong.
+  prodtest_ble_console_start();
+#endif
 
 #ifdef USE_OPTIGA
   optiga_init();
@@ -328,6 +336,11 @@ int prodtest_main(void) {
 #endif
     sysevents_t signalled = {0};
     sysevents_poll(&awaited, &signalled, ticks_timeout(poll_ms));
+
+    console_tick();
+#ifdef USE_BLE_CONSOLE
+    prodtest_ble_console_tick();
+#endif
 
     if (signalled.read_ready & console_poll_mask()) {
       prodtest_process_cli();

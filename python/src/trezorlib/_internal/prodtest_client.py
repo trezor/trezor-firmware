@@ -50,6 +50,7 @@ class Cmd:
     BOARDLOADER_UPDATE = "boardloader-update"
     BOARDLOADER_VERSION = "boardloader-version"
     BUTTON_TEST = "button-test"
+    CONSOLE_RELEASE = "console-release"
     CRC_DISABLE = "crc-disable"
     CRC_ENABLE = "crc-enable"
     CRC_STATUS = "crc-status"
