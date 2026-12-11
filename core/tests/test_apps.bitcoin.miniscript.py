@@ -209,7 +209,7 @@ class TestMiniscript(TestCaseWithSeed):
 
         with self.assertRaises(DataError) as exc:
             keys = self.derive_keys(1)
-            keys[0].derivation_path[-1] ^= 1
+            keys[0].derivation_path[2] ^= 1  # use wrong BIP-48 account
             self.register("wsh(pk(@0/<0;1>/*))", keys=keys)
         self.assertEqual(exc.value.message, "Own key derivation mismatch")
 

@@ -2,9 +2,13 @@ from typing import TYPE_CHECKING
 
 from trezor.crypto import bip32
 from trezor.crypto.hashlib import sha256
+from trezor.enums import InputScriptType
 from trezor.messages import MiniscriptRegisteredInfo
 from trezor.protobuf import dump_message_buffer
 from trezor.wire import DataError, ProcessError
+
+from apps.bitcoin.keychain import validate_path_against_script_type
+from apps.common.paths import validate_path
 
 if TYPE_CHECKING:
     from trezor.messages import (
@@ -100,9 +104,22 @@ async def validate_policy(
     for change_idx in children:
         # 1. check that all change derivation paths are valid
         # 2. compare own node with derived one
-        first_child = [change_idx, 0]
-        from_root = keychain.derive(own_derivation_path + first_child).public_key()
-        if from_root != derive_node(own_key, *first_child).public_key():
+        path_suffix = [change_idx, 0]
+        path = own_derivation_path + path_suffix
+
+        await validate_path(
+            keychain,
+            path,
+            validate_path_against_script_type(
+                coin,
+                msg=None,
+                address_n=path,
+                script_type=InputScriptType.SPENDWITNESS,  # TODO: taproot
+                miniscript=True,
+            ),
+        )
+        from_root = keychain.derive(path).public_key()
+        if from_root != derive_node(own_key, *path_suffix).public_key():
             raise DataError("Own key derivation mismatch")
 
     return MiniscriptRegisteredInfo(name=name)
