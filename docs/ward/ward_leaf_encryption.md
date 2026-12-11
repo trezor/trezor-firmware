@@ -15,7 +15,7 @@ and decryption while keeping `wardd` and Evolu relays blind to plaintext identif
 ## Key Hierarchy (SLIP-21)
 
 `K_path` and `K_ident` are global; the content key is **per application** from MVP1, and MVP2
-releases one application's key to its host (`WARDExportKeys`, after on-device user approval for
+releases one application's key to its host (`WardExportKeys`, after on-device user approval for
 that `app_id`, [F5.3](implementation/f5-confidential-entries.md#f53-release-application-keys-on-demand-mvp2)).
 No value is ever sealed under a global content key, so nothing has to be re-sealed when keys
 start to be released:
