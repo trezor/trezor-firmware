@@ -1,0 +1,70 @@
+name: WARD device tests
+
+# The WARD device tests on firmware built with WARD. The core workflow builds without `--ward`,
+# where every test marked `ward` is skipped, so this is where they run: the WM build on both
+# transports (T3T1 codec v1, T3W1 THP, which also has the WARD app role) and the MVP build
+# (`--ward-without-wm`), where the tests marked `ward_wm("without")` run and the rest skip.
+
+on:
+  pull_request:
+    paths:
+      - 'core/src/apps/ward/**'
+      - 'core/src/apps/display_address/**'
+      - 'core/src/apps/workflow_handlers.py'
+      - 'core/src/storage/ward.py'
+      - 'core/embed/rust/src/ward/**'
+      - 'rust/trezor-ward/**'
+      - 'common/protob/messages-ward*.proto'
+      - 'common/protob/messages-display_address.proto'
+      - 'python/src/trezorlib/ward*'
+      - 'python/src/trezorlib/display_address.py'
+      - 'tests/device_tests/misc/test_ward*'
+      - 'tests/device_tests/misc/test_display_address.py'
+      - 'tests/device_tests/thp/test_ward*'
+      - 'tests/device_tests/ward/**'
+      - 'tests/ward_*.py'
+      - 'tests/conftest.py'
+      - '.github/workflows/ward-device.yml'
+  workflow_dispatch:
+
+# cancel any previous runs on the same PR
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read        # for actions/checkout
+
+jobs:
+  device:
+    name: WARD device tests (${{ matrix.model }}, ${{ matrix.build }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - model: T3T1
+            build: wm
+            flags: ""
+          - model: T3T1
+            build: mvp
+            flags: "--ward-without-wm"
+          - model: T3W1
+            build: wm
+            flags: ""
+    env:
+      TREZOR_MODEL: ${{ matrix.model }}
+      PYTEST_TIMEOUT: 400
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # actions/checkout@v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/environment
+      - name: Build the emulator with WARD
+        run: $UV_RUN xtask build firmware --emulator -m ${{ matrix.model }} -p test --ward ${{ matrix.flags }}
+      - name: Run the WARD device tests
+        run: $UV_RUN make -C core test_emu_multicore TESTOPTS="-m ward --durations 10"
+      - run: tail -v -n50 tests/trezor*.log || true
+        if: failure()
