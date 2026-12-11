@@ -39,9 +39,10 @@ mitigations.
   - *Reverts:* Adopting across any revert (with `to_root != prior_stored_root` or `revert_count > 0`)
     or rejoin resets `has_verified_base = false` on unoffered queued edits (`F4.2`, `F8.3`), forcing
     value-level conflict checks even when `C_leaf` moved backwards.
-  - *Revert banner:* `F4.2` shows `"Another device discarded R change(s). This is now the wallet's
-    state."` whenever an adoption crosses reverts, the approving device included; R counts the
-    reverts crossed, not the changes they discarded.
+  - *Revert banner:* `F4.2` shows `"Changes were discarded by R revert(s) since this device last
+    synced. This is now the wallet's state."` whenever an adoption or a rejoin crosses reverts the
+    user did not approve on this device in this session; R counts those reverts, not the changes
+    they discarded. A revert approved here, in an earlier session, still counts.
 - **Settle-then-save power-cut window — planned in `F7.6` (not implemented):** Two-phase
   `adoption_intent` persisted inside the wallet's head slot would replay interrupted claim
   settlements idempotently on next boot/sync before opening a new round. Today claims settle, then
