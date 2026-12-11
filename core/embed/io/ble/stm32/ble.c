@@ -229,6 +229,11 @@ static bool ble_send_pairing_reject(ble_driver_t *drv) {
 }
 
 static bool ble_send_pairing_accept(ble_driver_t *drv, uint8_t *code) {
+  if (!drv->pairing_requested) {
+    // No pairing request pending, e.g. the peer has cancelled it
+    return false;
+  }
+
   cmd_allow_pairing_t data = {
       .cmd_id = INTERNAL_CMD_ALLOW_PAIRING,
   };
