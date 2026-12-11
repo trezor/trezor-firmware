@@ -57,6 +57,10 @@ already reaches. The host keeps every one of them and chooses:
 - **For the rebuild:** a record whose own chain reaches the anchor and replays, found in one pass up
   the counters. A record whose predecessor nobody holds never hides a genuine path.
 - **For a device walk:** a record whose chain reaches the anchor, before one that does not.
+- **For the head, when none is asked for:** the highest that builds and whose own history reaches
+  genesis. A revert builds from its target alone, so a head the manager names still builds after
+  the records it discarded are lost, but a revert whose predecessor nobody holds never becomes the
+  head by itself.
 - **Among the rest:** by the record's content (its step, its authorisation and its changes), never
   by the order records were stored or loaded in. The same records give every host the same tree and
   the same chain.

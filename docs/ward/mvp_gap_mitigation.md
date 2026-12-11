@@ -4,21 +4,40 @@
 
 Without a WARD Manager, nothing outside the Trezor vouches for which stored records are the
 wallet's accepted history. Every host of the wallet writes records to Evolu, and any holder of the
-wallet's owner key can add more: a copy of a genuine record, a damaged one, a branch of a fork. The
-Trezor still verifies every record it is given and refuses a bad one, so none of this can change
-what it adopts. What it can do is make a host serve the wrong record, and the sync fail.
+wallet's owner key can add more: a copy of a genuine record, a damaged one, a branch of a fork. It
+can also write over a record, mark it deleted, or file it under another wallet. The Trezor still
+verifies every record it is given and refuses a bad one, so none of this can change what it adopts.
+What it can do is make a host serve the wrong record, and the sync fail.
 
 The MVP mitigates this on the host, in wardd, without changing the protocol:
 
-1. **Choose among several records into one state** by whether their chain reaches genesis, then by
+1. **Read every version of every record** from Evolu's history, so a record written over, marked
+   deleted or filed elsewhere still offers what it held.
+2. **Choose among several records into one state** by whether their chain reaches genesis, then by
    their content, never by the order they were stored in.
-2. **Try again when a Trezor refuses a record** the host served, with another record into the same
+3. **Try again when a Trezor refuses a record** the host served, with another record into the same
    state, remembering the refusal in memory only.
-3. **Follow only records that lower the counter**, so every walk back ends.
+4. **Follow only records that lower the counter**, so every walk back ends.
 
-The WARD Manager replaces the second mitigation once it keeps the accepted history.
+The WARD Manager replaces the third mitigation once it keeps the accepted history.
 
-## 1. Several records into one state
+## 1. Records written over, deleted or moved
+
+**The gap.** Evolu keeps one value per column of a record, the last one written, and lets any
+writer mark a record deleted. A record is written once and never changed by wardd, but any holder
+of the owner key can give it another body, mark it deleted, or name another wallet in it, and every
+host then loses the genuine record: the head it serves goes back.
+
+**The mitigation.** Evolu keeps every value ever written in its history. wardd reads the records
+from there: every body a record ever held is a candidate, a record counts for the wallet if it ever
+named it, and the deleted mark is ignored, since wardd never deletes. The choice among the
+candidates is the one below.
+
+**What it does not cover.** A record that never reached this host's history, withheld by the
+relay or never written, stays missing: a gap of
+[availability](gaps.md#3-recovery-availability-and-stranded-devices).
+
+## 2. Several records into one state
 
 **The gap.** A state (a counter and a root) can be reached by several stored records:
 - two devices that extended the same head ([fork with two devices](use-cases/issues/fork_two_devices.md));
@@ -35,7 +54,10 @@ different branches.
 - to rebuild the tree, a record whose own chain reaches genesis and reproduces every root on the
   way;
 - to serve a Trezor's walk back, a record whose chain reaches genesis before one that does not;
-- among the rest, by content: the step, its authorisation and its changes.
+- among the rest, by content: the step, its authorisation and its changes;
+- when no head is asked for, the highest whose own history reaches genesis. A revert builds from
+  its target alone, so a host that lost the records it discarded can still build a head the WARD
+  Manager names; but a revert whose predecessor nobody holds never becomes the head by itself.
 
 The same records give every host the same tree and the same chain. Of two branches of equal height,
 every host serves the same one.
@@ -44,7 +66,7 @@ every host serves the same one.
 authorisation rebuilds the same tree and reaches genesis like the original. The host cannot tell
 them apart: only a Trezor can check the authorisation. That is the next mitigation.
 
-## 2. Trying again when a Trezor refuses a record
+## 3. Trying again when a Trezor refuses a record
 
 **The gap.** Without a Manager, a stored record is accepted only if it carries the Trezor's step
 signature. That signature covers the two states of the step, not the record's authorisation or its
@@ -96,7 +118,7 @@ without such records.
 sync: the genuine record is missing, which is a gap of
 [availability](gaps.md#3-recovery-availability-and-stranded-devices), not of choice.
 
-## 3. Records that do not lower the counter
+## 4. Records that do not lower the counter
 
 **The gap.** A record that keeps the counter or lowers it, such as a step from a state to itself,
 made the host's walk back repeat without end: a request grew until memory ran out, and the search
@@ -110,7 +132,7 @@ than one, is planned with the validation of stored records.
 
 The Manager accepts one successor per head and attests the head it holds, so it removes forks. It
 does not yet keep the accepted history: records still come from Evolu, and the host still chooses
-among them. The first two mitigations therefore apply with a Manager too. Once the Manager keeps
+among them. The first three mitigations therefore apply with a Manager too. Once the Manager keeps
 the accepted history, a host serves the records the Manager vouches for, and trying again after a
 refusal is no longer needed.
 
