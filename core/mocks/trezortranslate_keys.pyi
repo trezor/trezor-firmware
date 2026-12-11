@@ -924,7 +924,7 @@ class TR:
     storage_msg__starting: str = "Starting up"
     storage_msg__verifying_pin: str = "Verifying PIN..."
     storage_msg__wrong_pin: str = "Wrong PIN"
-    suite_sync__delegated_identity_key_no_thp: str = "Allow Trezor Suite to use Suite Sync with this Trezor?"
+    suite_sync__delegated_identity_key_no_thp: str = "Do you want to use Suite Sync with this Trezor?"
     suite_sync__delegated_identity_key_thp: str = "Allow {0} on {1} to use Suite Sync with this Trezor?"
     suite_sync__header: str = "Suite Sync"
     suite_sync__rotate_key: str = "You are about to rotate the delegated identity key used for Suite Sync. This will invalidate previous keys. Do you want to proceed?"
