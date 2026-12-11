@@ -75,6 +75,9 @@ pub enum CodecError {
     /// The payload of a message is longer than allowed.
     #[error("payload of {len} bytes exceeds the limit of {max} bytes")]
     PayloadTooLarge { len: usize, max: usize },
+    /// Memory for a received frame of `len` bytes could not be allocated.
+    #[error("cannot allocate {len} bytes for a frame")]
+    OutOfMemory { len: usize },
 }
 
 /// Header of the frame of a message, to be followed by the payload of `payload_len` bytes.
@@ -175,10 +178,14 @@ impl FusedIterator for Reports<'_> {}
 /// Append the part of a frame in a received report to `frame`. Returns `true` once the frame is
 /// complete, see [`parse_frame`].
 ///
-/// Pass an empty `frame` with the first report of a message. Fails if the report does not
-/// continue the frame, or if the payload is longer than [`MAX_PAYLOAD_LEN`]. `frame` is left
-/// unchanged then, clear it to receive the next message. Reports may be longer than
-/// [`REPORT_LEN`], bytes after the end of the frame are ignored.
+/// Pass an empty `frame` with the first report of a message. The memory for the whole frame is
+/// reserved then, so that the failure to allocate it is reported as
+/// [`CodecError::OutOfMemory`] instead of aborting the program.
+///
+/// Fails if the report does not continue the frame, if the payload is longer than
+/// [`MAX_PAYLOAD_LEN`], or if the memory cannot be allocated. `frame` is left unchanged then,
+/// clear it to receive the next message. Reports may be longer than [`REPORT_LEN`], bytes after
+/// the end of the frame are ignored.
 pub fn decode_into(report: &[u8], frame: &mut Vec<u8>) -> Result<bool, CodecError> {
     let Some((&REPORT_MAGIC, data)) = report.split_first() else {
         return Err(CodecError::InvalidHeader);
@@ -195,6 +202,8 @@ pub fn decode_into(report: &[u8], frame: &mut Vec<u8>) -> Result<bool, CodecErro
     }
     let frame_len = FRAME_HEADER_LEN + len;
     let missing = frame_len.saturating_sub(frame.len());
+    // A no-op after the first report.
+    frame.try_reserve_exact(missing).map_err(|_| CodecError::OutOfMemory { len: frame_len })?;
     frame.extend_from_slice(&data[..data.len().min(missing)]);
     Ok(frame.len() >= frame_len)
 }
@@ -268,11 +277,11 @@ mod tests {
             frame.extend_from_slice(&payload);
             assert!(encode_frame(&frame).unwrap().eq(reports.iter().copied()));
             let mut received = Vec::new();
-            let (last, rest) = reports.split_last().unwrap();
-            for report in rest {
-                assert_eq!(decode_into(report, &mut received), Ok(false));
+            for (i, report) in reports.iter().enumerate() {
+                assert_eq!(decode_into(report, &mut received), Ok(i == count - 1));
+                // The whole frame is allocated when the first report is received.
+                assert!(received.capacity() >= frame.len());
             }
-            assert_eq!(decode_into(last, &mut received), Ok(true));
             assert_eq!(received, frame);
             assert_eq!(parse_frame(&received), Ok((0x1234, &payload[..])));
         }
