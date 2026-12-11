@@ -147,7 +147,7 @@ class MockWM:
         from_root: "bytes | None" = None,
     ) -> None:
         # timestamp is REQUIRED, not defaulted. A default lets a caller publish at one time
-        # and ingest at another; the signature then covers a different timestamp than the
+        # and attest at another; the signature then covers a different timestamp than the
         # message carries, and the test fails as "verification failed" -- which reads like a
         # firmware bug rather than a test bug. Make the omission impossible instead.
         """Force a head in with NO authorisation. Not what a real WM does, and named to say so.

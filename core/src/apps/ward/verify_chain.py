@@ -72,13 +72,12 @@ async def verify_chain(msg: WardVerifyChain) -> WardAdoptAck:
             anchor_from_counter,
             expect_from=(anchor_from_counter, anchor_from_root),
         )
+        # The one link crossed is the revert the user just approved here: nothing to warn about.
         sync_round.clear_demotion()
         # Not every link out of the stored head, so the retry token is not carried across.
         await adopt(
             anchor_counter, anchor_root, landed_commits=crossed, complete_evidence=False
         )
-        if reverts:
-            await warn_reached_by_revert(reverts)
         return WardAdoptAck(
             counter=anchor_counter, new_root=anchor_root, reverts_crossed=reverts
         )
@@ -112,28 +111,51 @@ async def verify_chain(msg: WardVerifyChain) -> WardAdoptAck:
             reverts,
         )
 
+    # Before `adopt`, which spends the approval this asks about.
+    unapproved = unapproved_reverts(k_auth, ward_id, crossed, reverts)
+
     # Settled by the transitions actually crossed, not by the counter.
     await adopt(anchor_counter, anchor_root, landed_commits=crossed)
 
-    if reverts:
-        await warn_reached_by_revert(reverts)
+    if unapproved:
+        await warn_reached_by_revert(unapproved)
 
     return WardAdoptAck(
         counter=anchor_counter, new_root=anchor_root, reverts_crossed=reverts
     )
 
 
+def unapproved_reverts(k_auth: bytes, ward_id: bytes, crossed: list, reverts: int) -> int:
+    """How many of the `reverts` crossed the user did NOT approve on this device in this session.
+
+    A walk reports the REVERT links it crossed, not who made them. The revert this session
+    approved (`round.approved_revert`) is the only one known to be this user's decision here, and
+    `crossed` holds every crossed link's `auth_commit`, so it is recognised by its own MAC.
+    """
+    from . import round as sync_round
+    from .transition import TAG_REVERT, auth_commit
+
+    own = sync_round.approved_revert() if reverts else None
+    if own is not None and auth_commit(k_auth, ward_id, *own, TAG_REVERT) in crossed:
+        return reverts - 1
+    return reverts
+
+
 async def warn_reached_by_revert(reverts: int) -> None:
-    """Tell the user the head just adopted was reached by discarding changes.
-    Informational, not a gate: the demotion already happened under a hold on another device, and
-    declining would only leave this device unable to sync. Shown once per crossing.
+    """Tell the user the head just adopted was reached across `reverts` REVERT transitions.
+
+    Informational, not a gate: each revert was approved under a hold -- on another device, or on
+    this one in an earlier session -- and declining would only leave this device unable to sync.
+    The count is of reverts, not of the changes they discarded: a link does not carry the counter
+    its restored root came from, so the device cannot count those. Not shown for the revert the
+    user approved here in this session (`unapproved_reverts`).
     """
     from trezor.ui.layouts import show_warning
 
     # Content only: `subheader` renders as a button label on delizia.
     await show_warning(
         "ward_chain_revert",
-        "Another device discarded %d change(s). This is now the wallet's state."
+        "Changes were discarded by %d revert(s) since this device last synced. This is now the wallet's state."
         % reverts,
     )
 
