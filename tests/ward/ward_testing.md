@@ -144,6 +144,11 @@ stands on; `tools/ward_stack_test.py` (`make -C core test_ward_stack`) runs ever
 as CI does. The stack starts its emulators with experimental features enabled (`emu.py
 --experimental`), which every WARD message needs.
 
+The WM session has 92 numbered steps in the twelve sections below, the MVP session 10. Counters
+are relative to the head a run starts at, so the steps below name no absolute counter.
+Preparations (`prep ok|FAIL`) change the stack or rebuild state; they are unnumbered and are not
+checks of their own.
+
 **one session through wardd**
 
 1. store opened
@@ -163,19 +168,23 @@ as CI does. The stack starts its emulators with experimental features enabled (`
 
 **the same device with the WM down**
 
-1. WM taken down
+*Preparation (unnumbered): the stack takes the WM down.*
+
 1. wardd reports the WM unavailable
-1. sync without the WM fails
-1. read proves against the last adopted head, with the warning
+1. sync without the WM fails: wardd answers `wm_unavailable`
+1. read proves against the last adopted head, under the warning dated by the WM's last attestation
 
 **a second device, and conflicting changes queued offline**
 
+*Preparations (unnumbered): the stack brings the WM back up after the changes are queued; at
+the end, the replicas of both hosts and the WM hold the same head, which the stack backs up for
+the WM restore below.*
+
 1. second device started: its own wardd and emulator
 1. device 2's wardd filled its replica from the relay, without the WM
-1. device 2 caught up without the WM
+1. device 2 caught up without the WM, for this session only
 1. device 2 reads what it caught up to, under the warning
 1. both devices queued contact1 and contact2 offline, with different values
-1. WM back up
 1. device 1 flushed its queue: one transition with both contacts
 1. the WM accepted it
 1. the relay stored it (Evolu)
@@ -187,22 +196,23 @@ as CI does. The stack starts its emulators with experimental features enabled (`
 1. device 2 reads contact2 = bob_from_B (new kept)
 1. device 2's queued contact1 became an offline copy of the original
 1. device 1 reads contact1 = alice_from_A
-1. device 1 reads contact2 = bob_from_B, fresh
-1. both wardd replicas and the WM agree
+1. device 1 reads contact2 = bob_from_B with no warning: the WM attested the head
 
 **device 1 moves on; device 2 without the WM**
 
-1. device 1 progressed: contact3 written
-1. WM taken down
+*Preparation (unnumbered): the stack takes the WM down after device 1's write.*
+
+1. device 1 progressed: contact3 written with the WM up
 1. device 2's wardd received it from the relay
-1. device 2 caught up #10 -> #11 without the WM
-1. device 2 reads contact3, not proven current
+1. device 2 caught up one change without the WM, for this session only
+1. device 2 reads contact3, under the warning dated by the WM's last attestation
 
 **adversarial tests (wardd serves an older state)**
 
-1. ADVERSARIAL: an older head (#7) is refused
-1. ADVERSARIAL: a read answered from the tree at #7 is refused
-1. WM back up
+*Preparation (unnumbered): the stack brings the WM back up after the two steps.*
+
+1. ADVERSARIAL: an older head than device 2 stored, offered as a catch-up, is refused
+1. ADVERSARIAL: a read answered from that older tree is refused
 
 **add an entry, then delete it**
 
@@ -213,11 +223,12 @@ as CI does. The stack starts its emulators with experimental features enabled (`
 
 **the WM restored from a backup, rolled forward**
 
-1. WM restored from the backup at #10 (taken when both replicas and the WM agreed)
-1. device 1 detected the restored WM during sync, and the user approved
-1. device 1 signed #10 -> #13 again; the WM accepted them
+1. WM restored from the backup (taken when both replicas and the WM agreed)
+1. device 1 found the restored WM behind its head during sync, and the user approved the
+   roll-forward
+1. device 1 signed the changes since the backup again; the WM accepted them in order
 1. device 1 showed when the WM accepted the last restored change
-1. the WM is back at #13, and the replica agrees
+1. the WM is back at device 1's head, and the replica agrees
 1. device 1's next sync adopts the restored head: nothing is left to roll forward
 
 **the relay is missing a transition**
@@ -225,52 +236,64 @@ as CI does. The stack starts its emulators with experimental features enabled (`
 The relay runs with its development Quota Manager, as Suite Sync does. The wallet's storage there
 is used up, so the relay refuses device 1's next transition while the WM accepts it.
 
-1. the wallet's storage at the relay is used up (the QM's `/dev/owner-limit`, 1 byte)
-1. device 1 wrote #14 and the WM accepted it
+*Preparation (unnumbered): the stack uses up the wallet's storage at the relay (the QM's
+`/dev/owner-limit`, 1 byte).*
+
+1. device 1 wrote a change and the WM accepted it
 1. the relay refused device 1's records: wardd 1 holds them, waiting (`quota_full`)
-1. device 2's wardd cannot build the WM's head #14 from the relay: behind
-1. device 2 cannot sync to a head its wardd cannot build (`internal: this replica does not hold
-   the link into the WM head`)
+1. device 2's wardd cannot build the WM's head from the relay: behind
+1. device 2 cannot sync to a head its wardd cannot build: wardd refuses before it asks the device
+   to adopt (`internal: this replica does not hold the link into the WM head`); the device sees
+   only `WardSync`
 1. storage added: wardd 1 sent the waiting records again
 1. device 2's wardd received the missing transition: no longer behind
-1. device 2 synced to #14
+1. device 2 synced to the WM's head
 1. device 2 reads the entry written while the relay was full
 
 **a rollback before the local replica catches up**
 
-The relay misses device 1's next transition again, and device 2 rolls back (`WardRollback`) to
-the newest WM-attested head its wardd can build instead of waiting for the records: they arrive
-only after the rollback, already reverted.
+The relay misses device 1's next transition again, and device 2 rolls back (`WardSync`, then
+`WardRollback` in the same round) to the newest WM-attested head its wardd can build instead of
+waiting for the records: they arrive only after the rollback, already reverted.
 
-1. the wallet's storage at the relay is used up; device 1 wrote #15 and the WM accepted it; the
-   relay refused device 1's records; device 2's wardd cannot build #15: behind (as above)
-1. device 2's wardd offers #14, the newest head it can build, as a recovery target
-1. device 2 rolled back to #14: the WM accepted #16 with its root
-1. device 1's wardd cannot build the rollback #16 yet: behind (the relay refused it too)
+*Preparation (unnumbered): the stack uses up the wallet's storage at the relay.*
+
+1. device 1 wrote a change and the WM accepted it
+1. the relay refused device 1's records: wardd 1 holds them, waiting
+1. device 2's wardd cannot build the WM's head: behind
+1. device 2's wardd offers the newest head it can build as a recovery target
+1. device 2 rolled back to it: the WM accepted the revert, one counter above its head, with the
+   target's root
+1. device 1's wardd cannot build the rollback yet: behind (the relay refused it too)
 1. storage added: both wardds sent their waiting records
-1. both replicas build #16 with #14's root: the late #15 arrived reverted
-1. device 1 adopted the rollback, which undoes its own #15
+1. both replicas build the rollback with the target's root: device 1's late change arrived reverted
+1. device 1 adopted the rollback, which undoes its own late change
 1. device 1 reads late2 as not found: rolled back
 1. device 2 still reads late1, written before the rollback target
 
 **GAP: a device stranded on a rolled-back branch**
 
-A known gap, reproduced ([stranded devices](../../docs/ward/gaps.md#stranded-devices); the firmware side is
-`test_ward_gap_a_rolled_back_device_cannot_adopt_without_its_links`). Device 1 writes #17 while the
-relay refuses records; device 2 writes #18 on top through device 1's wardd, then rolls back to #16
-through its own. Device 1 is left on #17, and no host holds the whole path. The STRANDED steps
-expect the refusals of today; when the gap is closed they fail and say so.
+A known gap, reproduced ([stranded devices](../../docs/ward/gaps.md#3-recovery-availability-and-stranded-devices);
+the firmware side is `test_ward_gap_a_rolled_back_device_cannot_adopt_without_its_links`). Device
+1 writes a change while the relay refuses records; device 2 writes on top of it through device 1's
+wardd, then rolls back to the head before device 1's change through its own. Device 1 is left on
+its change, and no host holds the whole path. The STRANDED steps expect the refusals of today;
+when the gap is closed they fail and say so.
 
-1. the wallet's storage at the relay is used up; device 1 wrote #17 and the WM accepted it; the
-   relay refused device 1's records; device 2's wardd cannot build #17: behind
-1. device 2, through device 1's wardd, wrote #18 on top of #17
-1. device 2 rolled back to #16 through its own wardd: the WM accepted #19
-1. STRANDED: device 1 cannot sync through device 2's wardd (it lacks #16 -> #18)
+*Preparation (unnumbered): the stack uses up the wallet's storage at the relay.*
+
+1. device 1 wrote a change and the WM accepted it
+1. the relay refused device 1's records: wardd 1 holds them, waiting
+1. device 2's wardd cannot build the WM's head: behind
+1. device 2, through device 1's wardd, wrote on top of device 1's change
+1. device 2 rolled back through its own wardd: the WM accepted the revert
+1. STRANDED: device 1 cannot sync through device 2's wardd: the host cannot continue the chain (it
+   lacks the links from device 1's change up to the rollback)
 1. STRANDED: device 1 cannot rejoin through device 2's wardd (it cannot name a fork point)
-1. STRANDED: device 1 cannot roll back to #16 through device 2's wardd
+1. STRANDED: device 1 cannot roll back to the target through device 2's wardd
 1. STRANDED: device 1 cannot sync through its own wardd (it lacks the rollback)
-1. storage added: both replicas build #19
-1. with the records, device 1 adopts #19 across the rollback
+1. storage added: both replicas build the rollback
+1. with the whole path on its host, device 1 adopts the rollback
 
 **sticky policies: backed up automatically, restored on confirmation**
 
@@ -290,7 +313,7 @@ expect the refusals of today; when the gap is closed they fail and say so.
 1. the key does not open the other application's entry
 1. host 2 decrypted the entry with the key, from its replica filled from the relay
 
-**the MVP session** (`--mvp`)
+**the MVP session** (`--mvp`, 10 steps)
 
 A session of its own, with no WARD Manager in the stack: the firmware is built
 `--ward-without-wm`, both wardds run `--without-wm`, and a sync is a catch-up the device persists.
@@ -842,7 +865,7 @@ Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_an_attestation_bound_to_another_nonce"`
 - **`test_ward_refuses_a_link_into_a_head_the_wm_did_not_attest`** — The LINK is what binds the WM's claim to actual contents.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_a_link_into_a_head_the_wm_did_not_attest"`
-- **`test_ward_refuses_an_attested_counter_below_the_floor`** — Anti-rollback.
+- **`test_ward_refuses_an_attested_counter_below_the_floor`** — Anti-rollback: an attested head below the device's is not adopted; `WardAdoptAck` says `wm_behind` and the head stays.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_an_attested_counter_below_the_floor"`
 - **`test_ward_a_gap_is_walked_not_taken_on_the_wms_word`** — ONE LINK DOES NOT CARRY A DEVICE ACROSS A GAP: the walk must reach this device's head.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_gap_is_walked_not_taken_on_the_wms_word"`
@@ -878,7 +901,7 @@ Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_persists_a_verified_head_with_an_earlier_date"`
 - **`test_ward_without_a_wm_catches_up_and_writes_on_its_own_chain`** — THE MVP LOOP (MVP build): catch up to genesis, write, store the write, catch up to it. Every head is moved by the chain alone and persisted, the write is signed for the HOST (TAG_STEP) so it can refuse one this wallet did not make, and a read is proved but never current.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_without_a_wm_catches_up_and_writes_on_its_own_chain"`
-- **`test_ward_without_a_wm_refuses_the_wm_routes_and_the_setting`** — MVP build: `WardSync` and `WardSetPersistWithoutWm` are refused.
+- **`test_ward_without_a_wm_refuses_the_wm_routes_and_the_setting`** — MVP build: `WardSync` answers only the lookup and opens no round, so `WardVerifyChain` is refused (no sync round); `WardSetPersistWithoutWm` is refused.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_without_a_wm_refuses_the_wm_routes_and_the_setting"`
 - **`test_ward_without_a_wm_still_refuses_an_older_head_or_a_foreign_chain`** — MVP build: the chain is the only authority here, so its two checks matter more, not less.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_without_a_wm_still_refuses_an_older_head_or_a_foreign_chain"`
@@ -1138,7 +1161,7 @@ Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_named_flush_may_hand_over_the_same_change_twice"`
 - **`test_ward_takes_a_wm_restored_onto_its_own_head`** — A WM restored onto the device's own head attests it like any other head, and the device takes it.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_takes_a_wm_restored_onto_its_own_head"`
-- **`test_ward_refuses_a_wm_restored_below_its_head`** — A WM restored below the device's head is refused by the counter floor.
+- **`test_ward_refuses_a_wm_restored_below_its_head`** — A WM restored below the device's head is held off by the counter floor: nothing is adopted, and `WardAdoptAck` says `wm_behind`.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_a_wm_restored_below_its_head"`
 - **`test_ward_takes_an_unmoved_head`** — Re-confirming the same head is an ordinary, frequent thing: a host that syncs twice without writing gets the same attestation content back.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_takes_an_unmoved_head"`
@@ -1321,7 +1344,7 @@ Run the file: `pytest python/tests/test_ward_relay.py`
 - **`test_against_wardd_sync_flush_status`**
   `pytest "python/tests/test_ward_relay.py::test_against_wardd_sync_flush_status"`
 
-#### `tests/test_ward_stack.py` (20)
+#### `tests/test_ward_stack.py` (21)
 
 Run the file: `pytest tests/test_ward_stack.py`
 
@@ -1363,6 +1386,8 @@ Run the file: `pytest tests/test_ward_stack.py`
   `pytest "tests/test_ward_stack.py::test_every_adapter_step_is_explained"`
 - **`test_step_logs_cut_the_timeline_at_each_step`**
   `pytest "tests/test_ward_stack.py::test_step_logs_cut_the_timeline_at_each_step"`
+- **`test_an_adoption_after_the_device_pulled_links_is_the_stored_head`** — A `WardVerifyChain` the device answers only after pulling links: its `WardAdoptAck` follows the host's `WardChainLinkAck`, and still reports the adopted head, which the next step's diagram starts from.
+  `pytest "tests/test_ward_stack.py::test_an_adoption_after_the_device_pulled_links_is_the_stored_head"`
 - **`test_a_test_jumps_to_its_section_after_unnumbered_preparations`** — `--target` in a later section: the session's first steps, the section's preparations (unnumbered), then the section's steps with the session's numbers.
   `pytest "tests/test_ward_stack.py::test_a_test_jumps_to_its_section_after_unnumbered_preparations"`
 
@@ -1459,6 +1484,37 @@ Run the file: `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tes
 - **`ignores the identity and reads an empty content as a delete`**
   `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/conformance.test.ts -t 'ignores the identity and reads an empty content as a delete'`
 
+#### `packages/ward-core/src/__tests__/quota.test.ts` (13)
+
+Run the file: `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/quota.test.ts`
+
+- **`is byte for byte the message the Quota Manager verifies`**
+  `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/quota.test.ts -t 'is byte for byte the message the Quota Manager verifies'`
+- **`asks for a first increment when the owner has no storage`**
+  `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/quota.test.ts -t 'asks for a first increment when the owner has no storage'`
+- **`asks for nothing while the reserve is left`**
+  `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/quota.test.ts -t 'asks for nothing while the reserve is left'`
+- **`asks for enough whole increments to get back above the reserve`**
+  `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/quota.test.ts -t 'asks for enough whole increments to get back above the reserve'`
+- **`asks for an increment after a refusal, even if the estimate fits`**
+  `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/quota.test.ts -t 'asks for an increment after a refusal, even if the estimate fits'`
+- **`reads a limit, no quota, and the older 404 reply`**
+  `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/quota.test.ts -t 'reads a limit, no quota, and the older 404 reply'`
+- **`reports an unreachable Quota Manager`**
+  `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/quota.test.ts -t 'reports an unreachable Quota Manager'`
+- **`signs the challenge with the delegated key, as the Quota Manager verifies it`**
+  `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/quota.test.ts -t 'signs the challenge with the delegated key, as the Quota Manager verifies it'`
+- **`tells a device without quota from a refused request`**
+  `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/quota.test.ts -t 'tells a device without quota from a refused request'`
+- **`allocates what is needed`**
+  `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/quota.test.ts -t 'allocates what is needed'`
+- **`leaves Suite its reserve of the device's quota`**
+  `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/quota.test.ts -t 'leaves Suite its reserve of the device'"'"'s quota'`
+- **`names an unregistered device`**
+  `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/quota.test.ts -t 'names an unregistered device'`
+- **`allocates nothing when nothing is needed`**
+  `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/quota.test.ts -t 'allocates nothing when nothing is needed'`
+
 #### `packages/ward-core/src/__tests__/serve.test.ts` (5)
 
 Run the file: `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/serve.test.ts`
@@ -1513,6 +1569,8 @@ Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/connect.test.ts -t 'flushes a batch in one session, pulls carried back to wardd'`
 - **`brings a second device up along the chain, then reports both heads`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/connect.test.ts -t 'brings a second device up along the chain, then reports both heads'`
+- **`walks a second device up the chain with catchUp, persisting nothing`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/connect.test.ts -t 'walks a second device up the chain with catchUp, persisting nothing'`
 - **`keeps wardd's refusal code in Connect's error`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/connect.test.ts -t 'keeps wardd'"'"'s refusal code in Connect'"'"'s error'`
 - **`carries a device Failure back to wardd, which ends the call as device_failure`**
@@ -1521,19 +1579,34 @@ Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/connect.test.ts -t 'applies a write and, asked to, syncs the device in the same call'`
 - **`answers a device's pulls from wardd's replica`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/connect.test.ts -t 'answers a device'"'"'s pulls from wardd'"'"'s replica'`
-- **`walks a second device up the chain with catchUp, persisting nothing`**
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/connect.test.ts -t 'walks a second device up the chain with catchUp, persisting nothing'`
 
-#### `packages/wardd/src/__tests__/evoluBackend.test.ts` (9)
+#### `packages/wardd/src/__tests__/durableWm.test.ts` (3)
+
+Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/durableWm.test.ts`
+
+- **`returns only after the change is saved, and never runs two saves at once`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/durableWm.test.ts -t 'returns only after the change is saved, and never runs two saves at once'`
+- **`goes back to its last saved state when a save fails`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/durableWm.test.ts -t 'goes back to its last saved state when a save fails'`
+- **`saves to one file from many wallets at once without losing a write`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/durableWm.test.ts -t 'saves to one file from many wallets at once without losing a write'`
+
+#### `packages/wardd/src/__tests__/evoluBackend.test.ts` (13)
 
 Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/evoluBackend.test.ts`
 
 - **`stores a link whole, once`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/evoluBackend.test.ts -t 'stores a link whole, once'`
+- **`keeps one WM attestation per step, the latest, apart from the links`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/evoluBackend.test.ts -t 'keeps one WM attestation per step, the latest, apart from the links'`
+- **`opens the same Evolu owner for the same WARD secret`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/evoluBackend.test.ts -t 'opens the same Evolu owner for the same WARD secret'`
 - **`resolves when the write completes, and stops listening`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/evoluBackend.test.ts -t 'resolves when the write completes, and stops listening'`
 - **`rejects when Evolu reports an error while the write is pending`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/evoluBackend.test.ts -t 'rejects when Evolu reports an error while the write is pending'`
+- **`does not fail a write over what the relay reports, typed or logged`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/evoluBackend.test.ts -t 'does not fail a write over what the relay reports, typed or logged'`
 - **`ignores an error that was already there before the write began`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/evoluBackend.test.ts -t 'ignores an error that was already there before the write began'`
 - **`rejects a write that never settles, after the timeout`**
@@ -1542,10 +1615,12 @@ Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/evoluBackend.test.ts -t 'rejects when starting the write throws, and a late completion changes nothing'`
 - **`rejects instead of hanging`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/evoluBackend.test.ts -t 'rejects instead of hanging'`
-- **`keeps one WM attestation per step, the latest, apart from the links`**
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/evoluBackend.test.ts -t 'keeps one WM attestation per step, the latest, apart from the links'`
-- **`opens the same Evolu owner for the same WARD secret`**
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/evoluBackend.test.ts -t 'opens the same Evolu owner for the same WARD secret'`
+- **`finds a typed protocol error`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/evoluBackend.test.ts -t 'finds a typed protocol error'`
+- **`finds one inside a logged error`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/evoluBackend.test.ts -t 'finds one inside a logged error'`
+- **`is null for a local failure`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/evoluBackend.test.ts -t 'is null for a local failure'`
 
 #### `packages/wardd/src/__tests__/host.test.ts` (36)
 
@@ -1558,7 +1633,7 @@ Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__
 - **`flushes one change per transition, and the device ends where the replica does`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/host.test.ts -t 'flushes one change per transition, and the device ends where the replica does'`
 - **`serves each link's kept WM attestation when the device asks (WardRollback)`**
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/host.test.ts -t 'serves each link's kept WM attestation when the device asks (WardRollback)'`
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/host.test.ts -t 'serves each link'"'"'s kept WM attestation when the device asks (WardRollback)'`
 - **`adopts for a device already at the head above genesis, whose root it is not told`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/host.test.ts -t 'adopts for a device already at the head above genesis, whose root it is not told'`
 - **`updates and deletes through the same path`**
@@ -1610,7 +1685,7 @@ Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__
 - **`falls back to the highest head that still builds, past a corrupt row`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/host.test.ts -t 'falls back to the highest head that still builds, past a corrupt row'`
 - **`narrates a rebuild: the walk back to genesis, each step's entries, each root`**
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/host.test.ts -t 'narrates a rebuild: the walk back to genesis, each step's entries, each root'`
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/host.test.ts -t 'narrates a rebuild: the walk back to genesis, each step'"'"'s entries, each root'`
 - **`says when the head asked for cannot be built`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/host.test.ts -t 'says when the head asked for cannot be built'`
 - **`keeps the dev WM across a restart`**
@@ -1620,32 +1695,91 @@ Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__
 - **`syncs another device of the wallet by a catch-up it persists`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/host.test.ts -t 'syncs another device of the wallet by a catch-up it persists'`
 - **`refuses to store a step this wallet's device did not sign`**
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/host.test.ts -t 'refuses to store a step this wallet's device did not sign'`
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/host.test.ts -t 'refuses to store a step this wallet'"'"'s device did not sign'`
 - **`cannot be given a WM as well`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/host.test.ts -t 'cannot be given a WM as well'`
 
-#### `packages/wardd/src/__tests__/replica.test.ts` (8)
+#### `packages/wardd/src/__tests__/openStore.test.ts` (1)
 
-The replica leaves out a stored row that does not reproduce its own root, and rebuilds without it. The adversarial four are also listed in [Adversarial testing](ward_adversarial_testing.md).
+Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/openStore.test.ts`
 
-- **`keeps serving the valid head, and taking writes, after a corrupt row lands above it`** — Without a WM: the corrupt row is left out, another device still catches up, and a write lands at the very counter the corrupt row claims.
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t "keeps serving the valid head, and taking writes, after a corrupt row lands above it"`
-- **`never replays, or counts, a corrupt row that no head is built through`** — With a WM: a corrupt dead sibling beside the WM's head is never replayed.
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t "never replays, or counts, a corrupt row that no head is built through"`
-- **`says it is behind when the WM's head builds only through a corrupt row, and recovers once the row is restored`** — A sync is refused as `internal` rather than crashing, and re-storing the genuine row under its id heals the replica.
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t "says it is behind when the WM's head builds only through a corrupt row, and recovers once the row is restored"`
-- **`rewriting a stored row under its id costs that head, and never walks a device back`** — A peer overwrites a genuine row's changes: the replica falls back one head, and the device holding the newer head refuses the older one.
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t "rewriting a stored row under its id costs that head, and never walks a device back"`
-- **`a tower of corrupt rows stacked above the head does not hide it`** — Thirty chained corrupt rows: only the first is replayed and left out; nothing above it reaches genesis.
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t "a tower of corrupt rows stacked above the head does not hide it"`
-- **`a corrupt second path into the real head is passed over for the genuine one`** — A newer corrupt row ending at the real head is tried first, left out, and the device walks the genuine chain.
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t "a corrupt second path into the real head is passed over for the genuine one"`
-- **`with a WM, corrupt rows above its head do not move the head the replica serves`** — The replica is built at the WM's head, so corrupt rows above it are never replayed.
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t "with a WM, corrupt rows above its head do not move the head the replica serves"`
+- **`hands a cached store only to the credential that opened it`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/openStore.test.ts -t 'hands a cached store only to the credential that opened it'`
+
+#### `packages/wardd/src/__tests__/rebuild.test.ts` (7)
+
+Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/rebuild.test.ts`
+
+- **`walks back from the highest head to genesis and replays forward, in any storage order`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/rebuild.test.ts -t 'walks back from the highest head to genesis and replays forward, in any storage order'`
+- **`builds the head it is asked for`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/rebuild.test.ts -t 'builds the head it is asked for'`
+- **`says it is behind when the head asked for cannot be built, and serves the highest one`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/rebuild.test.ts -t 'says it is behind when the head asked for cannot be built, and serves the highest one'`
+- **`builds nothing above a missing link: a head must reach genesis`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/rebuild.test.ts -t 'builds nothing above a missing link: a head must reach genesis'`
+- **`leaves out a link whose changes do not reproduce its root, and falls back below it`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/rebuild.test.ts -t 'leaves out a link whose changes do not reproduce its root, and falls back below it'`
+- **`leaves out a row that is not a well-formed link instead of failing the rebuild`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/rebuild.test.ts -t 'leaves out a row that is not a well-formed link instead of failing the rebuild'`
+- **`serves one branch of a fork and keeps the other branch’s links for chain walks`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/rebuild.test.ts -t 'serves one branch of a fork and keeps the other branch’s links for chain walks'`
+
+#### `packages/wardd/src/__tests__/replica.test.ts` (11)
+
+Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts`
+
 - **`characterizes predecessor lookup work during a linear replica rebuild`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t 'characterizes predecessor lookup work during a linear replica rebuild'`
+- **`rebuilds the reverted tree with or without the discarded records`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t 'rebuilds the reverted tree with or without the discarded records'`
+- **`keeps serving the valid head, and taking writes, after a corrupt row lands above it`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t 'keeps serving the valid head, and taking writes, after a corrupt row lands above it'`
+- **`never replays, or counts, a corrupt row that no head is built through`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t 'never replays, or counts, a corrupt row that no head is built through'`
+- **`says it is behind when the WM's head builds only through a corrupt row, and recovers once the row is restored`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t 'says it is behind when the WM'"'"'s head builds only through a corrupt row, and recovers once the row is restored'`
+- **`rewriting a stored row under its id costs that head, and never walks a device back`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t 'rewriting a stored row under its id costs that head, and never walks a device back'`
+- **`a tower of corrupt rows stacked above the head does not hide it`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t 'a tower of corrupt rows stacked above the head does not hide it'`
+- **`a corrupt second path into the real head is passed over for the genuine one`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t 'a corrupt second path into the real head is passed over for the genuine one'`
+- **`without a WM, an unsigned row that builds does not take the head`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t 'without a WM, an unsigned row that builds does not take the head'`
+- **`a malformed row is left out instead of failing every rebuild`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t 'a malformed row is left out instead of failing every rebuild'`
+- **`with a WM, corrupt rows above its head do not move the head the replica serves`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t 'with a WM, corrupt rows above its head do not move the head the replica serves'`
 
-#### `packages/wardd/src/__tests__/server.test.ts` (11)
+#### `packages/wardd/src/__tests__/replication.test.ts` (11)
+
+Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replication.test.ts`
+
+- **`reports a store without a relay as local`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replication.test.ts -t 'reports a store without a relay as local'`
+- **`connects an unfunded owner only once the Quota Manager funds it`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replication.test.ts -t 'connects an unfunded owner only once the Quota Manager funds it'`
+- **`connects at once without a Quota Manager, or when it cannot be asked`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replication.test.ts -t 'connects at once without a Quota Manager, or when it cannot be asked'`
+- **`replicates once connected and answered`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replication.test.ts -t 'replicates once connected and answered'`
+- **`names a missing registration and asks for a first allocation`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replication.test.ts -t 'names a missing registration and asks for a first allocation'`
+- **`counts the writes a refusal concerns, and those after it`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replication.test.ts -t 'counts the writes a refusal concerns, and those after it'`
+- **`resynchronizes once the owner has more storage, and then nothing waits`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replication.test.ts -t 'resynchronizes once the owner has more storage, and then nothing waits'`
+- **`keeps records waiting when the resync is refused again`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replication.test.ts -t 'keeps records waiting when the resync is refused again'`
+- **`does not resync on a limit the Quota Manager could not report`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replication.test.ts -t 'does not resync on a limit the Quota Manager could not report'`
+- **`reports a lost connection, and the writes made while it was down`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replication.test.ts -t 'reports a lost connection, and the writes made while it was down'`
+- **`asks for more storage before the relay refuses`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replication.test.ts -t 'asks for more storage before the relay refuses'`
+
+#### `packages/wardd/src/__tests__/server.test.ts` (16)
 
 Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts`
 
@@ -1657,22 +1791,47 @@ Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'refuses to take over a live socket, and clears a stale one'`
 - **`refuses everything before the handshake, and closes on a wrong token`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'refuses everything before the handshake, and closes on a wrong token'`
+- **`proves the token without ever receiving it, and refuses a 2.x token hello`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'proves the token without ever receiving it, and refuses a 2.x token hello'`
+- **`refuses auth without a hello, and a second hello`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'refuses auth without a hello, and a second hello'`
 - **`refuses another major version`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'refuses another major version'`
 - **`wants a store before a wallet call`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'wants a store before a wallet call'`
+- **`accepts a WARD owner credential and rejects the legacy parent field`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'accepts a WARD owner credential and rejects the legacy parent field'`
+- **`asks the device for its own wallet when openStore names none`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'asks the device for its own wallet when openStore names none'`
+- **`reports a device that refuses the wallet lookup as a device failure`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'reports a device that refuses the wallet lookup as a device failure'`
 - **`relays a whole flush, pulls included, through the client`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'relays a whole flush, pulls included, through the client'`
+- **`logs the head an adoption reports, also after the links the device pulled`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'logs the head an adoption reports, also after the links the device pulled'`
 - **`refuses the ADVERSARIAL TEST methods unless started with --adversarial-tests`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'refuses the ADVERSARIAL TEST methods unless started with --adversarial-tests'`
 - **`serves an older state on request, and the device refuses it`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'serves an older state on request, and the device refuses it'`
-- **`accepts a WARD owner credential and rejects the legacy parent field`**
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'accepts a WARD owner credential and rejects the legacy parent field'`
 - **`releases the wallet after a device reply deadline and lets another client finish`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'releases the wallet after a device reply deadline and lets another client finish'`
 
-#### `packages/wardd/src/__tests__/wmServer.test.ts` (11)
+#### `packages/wardd/src/__tests__/suiteSync.test.ts` (5)
+
+Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/suiteSync.test.ts`
+
+- **`stores, funds, fills, funds again, and every record arrives`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/suiteSync.test.ts -t 'stores, funds, fills, funds again, and every record arrives'`
+- **`refuses an allocation the device cannot fund, and loses nothing`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/suiteSync.test.ts -t 'refuses an allocation the device cannot fund, and loses nothing'`
+- **`refuses a proof from another key`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/suiteSync.test.ts -t 'refuses a proof from another key'`
+- **`takes a challenge once`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/suiteSync.test.ts -t 'takes a challenge once'`
+- **`admits an owner only within its limit`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/suiteSync.test.ts -t 'admits an owner only within its limit'`
+
+#### `packages/wardd/src/__tests__/wmServer.test.ts` (13)
 
 Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/wmServer.test.ts`
 
@@ -1684,8 +1843,14 @@ Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/wmServer.test.ts -t 'refuses a stale advance as a conflict'`
 - **`keeps its heads across a restart`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/wmServer.test.ts -t 'keeps its heads across a restart'`
+- **`attests and reports a head only once its save completes`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/wmServer.test.ts -t 'attests and reports a head only once its save completes'`
+- **`goes back to its last saved head when a save fails`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/wmServer.test.ts -t 'goes back to its last saved head when a save fails'`
 - **`rejects malformed requests without touching the state`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/wmServer.test.ts -t 'rejects malformed requests without touching the state'`
+- **`keeps one proof per WM head across sync rounds and can use it offline`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/wmServer.test.ts -t 'keeps one proof per WM head across sync rounds and can use it offline'`
 - **`reports it, fails a sync as wm_unavailable, and still serves its last head`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/wmServer.test.ts -t 'reports it, fails a sync as wm_unavailable, and still serves its last head'`
 - **`walks a device that never synced up to its head, without the WM`**
@@ -1696,5 +1861,3 @@ Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/wmServer.test.ts -t 'with no kept attestation, offers the head bare, which a WM device refuses'`
 - **`with no kept attestation, moves a device built without a WM, which persists`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/wmServer.test.ts -t 'with no kept attestation, moves a device built without a WM, which persists'`
-- **`keeps one proof per WM head across sync rounds and can use it offline`**
-  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/wmServer.test.ts -t 'keeps one proof per WM head across sync rounds and can use it offline'`
