@@ -24,6 +24,24 @@ criteria = "safe-to-deploy"
 version = "0.2.1"
 notes = "Reviewed the diff between the original noise-protocol-0.2.0 crate and the fork."
 
+[[audits.trezor-stabby]]
+who = "matejcik <ja@matejcik.cz>"
+criteria = "safe-to-deploy"
+delta = "72.1.16 -> 72.2.3-trezor.0"
+notes = "I or my colleagues have authored all the changes."
+
+[[audits.trezor-stabby-abi]]
+who = "matejcik <ja@matejcik.cz>"
+criteria = "safe-to-deploy"
+delta = "72.1.16 -> 72.2.3-trezor.0"
+notes = "I or my colleagues have authored all the changes."
+
+[[audits.trezor-stabby-macros]]
+who = "matejcik <ja@matejcik.cz>"
+criteria = "safe-to-deploy"
+delta = "72.1.16 -> 72.2.3-trezor.0"
+notes = "I or my colleagues have authored the changes."
+
 [[audits.ufmt-write]]
 who = "matejcik <ja@matejcik.cz>"
 criteria = "safe-to-deploy"
