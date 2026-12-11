@@ -261,7 +261,7 @@ impl Trezor {
     #[allow(clippy::too_many_arguments)]
     pub fn reset_device(
         &mut self,
-        strength: usize,
+        strength: u32,
         passphrase_protection: bool,
         pin_protection: bool,
         label: String,
@@ -291,7 +291,7 @@ impl Trezor {
         label: Option<String>,
         use_passphrase: Option<bool>,
         homescreen: Option<Vec<u8>>,
-        auto_lock_delay_ms: Option<usize>,
+        auto_lock_delay_ms: Option<u32>,
     ) -> Result<TrezorResponse<'_, (), protos::Success>> {
         let req = requests::apply_settings(label, use_passphrase, homescreen, auto_lock_delay_ms);
         self.call(req, Box::new(|_, _| Ok(())))

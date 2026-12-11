@@ -97,7 +97,7 @@ pub fn entropy_ack(entropy: Vec<u8>) -> Result<protos::EntropyAck> {
 
 /// Create a new wallet. The device then asks for entropy, see [`entropy_ack`].
 pub fn reset_device(
-    strength: usize,
+    strength: u32,
     passphrase_protection: bool,
     pin_protection: bool,
     label: String,
@@ -105,7 +105,7 @@ pub fn reset_device(
     no_backup: bool,
 ) -> protos::ResetDevice {
     let mut req = protos::ResetDevice::new();
-    req.set_strength(strength as u32);
+    req.set_strength(strength);
     req.set_passphrase_protection(passphrase_protection);
     req.set_pin_protection(pin_protection);
     req.set_label(label);
@@ -145,7 +145,7 @@ pub fn apply_settings(
     label: Option<String>,
     use_passphrase: Option<bool>,
     homescreen: Option<Vec<u8>>,
-    auto_lock_delay_ms: Option<usize>,
+    auto_lock_delay_ms: Option<u32>,
 ) -> protos::ApplySettings {
     let mut req = protos::ApplySettings::new();
     if let Some(label) = label {
@@ -158,7 +158,7 @@ pub fn apply_settings(
         req.set_homescreen(homescreen);
     }
     if let Some(auto_lock_delay_ms) = auto_lock_delay_ms {
-        req.set_auto_lock_delay_ms(auto_lock_delay_ms as u32);
+        req.set_auto_lock_delay_ms(auto_lock_delay_ms);
     }
     req
 }
