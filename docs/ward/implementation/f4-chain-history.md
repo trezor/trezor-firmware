@@ -52,9 +52,9 @@ Arrows point from each record to the state it starts from, the direction the dev
 
 | Part | Purpose |
 | --- | --- |
-| **Transition body `T_body`** (105 bytes) | `kind`, `ward_id`, `from_head`, `to_head`; the fixed-width preimage both authenticators sign. |
-| **Wallet tag** (HMAC-SHA256 under `K_auth`) | Seed-derived, device-only key. Any device of the wallet can check the step later, independent of any session. |
-| **Publication signature** (Ed25519 under the wallet signing key) | Lets the host check that the wallet wrote the step, with the public `ward_id` alone. Post-MVP it also binds the step to the WM write session. |
+| **Transition preimage** | `len8(tag) ‖ tag ‖ ward_id ‖ from_head ‖ to_head`; the tag names the kind and whom the authenticator is for ([F4.1](#f41-sign-transitions)). Both authenticators cover these bytes. |
+| **Wallet tag `auth_commit`** (HMAC-SHA256 under `K_auth`) | Seed-derived, device-only key. Any device of the wallet can check the step later, independent of any session. |
+| **Publication signature** (Ed25519 under the wallet signing key `K_sig`) | Lets the host check that the wallet wrote the step, with the public `ward_id` alone. Post-MVP it also binds the step to the WM write session. |
 | **Leaf change** (commits only; one leaf, more in future batch updates) | The new leaf content, or its removal, that the host needs to rebuild the trie at `to_root` ([H2](h2-host-trie.md)). |
 
 ### Where records live
@@ -63,7 +63,7 @@ Arrows point from each record to the state it starts from, the direction the dev
 | --- | --- | --- |
 | **Host (`wardd`, Evolu)** | Every transition row, keyed by transition digest, append-only and replicated, including dead branches; post-MVP also WM attestation receipts. | Nothing. It only selects and transports records ([H3](h3-history-reconstruction.md), [H5](h5-wardd-online-sync.md)). |
 | **WARD Manager** (post-MVP) | Only the latest step per wallet and the current head; no entries, no history. | Attesting the current head ([F7](f7-freshness.md)). A WM signature alone never moves the device head. |
-| **Trezor** | One durable head per wallet (`stored_counter`, `stored_root`), plus the tag of a revert it approved but has not adopted yet (`pending_revert_tag`, [below](#reverts-the-device-approved-itself)). | Everything it adopts: it verifies every wallet tag itself. |
+| **Trezor** | One durable head per wallet (`stored_counter`, `stored_root`). A revert it approved but has not adopted yet is remembered for the session only ([below](#reverts-the-device-approved-itself)). | Everything it adopts: it verifies every wallet tag itself. |
 
 ### Reverts the device approved itself
 
@@ -78,14 +78,19 @@ device often cannot walk from it back to its own stored head:
 - **The WM is behind:** the device is at 12, the WM at 10. Reverting gives `(11, …)`, which is
   below the device's counter and would otherwise be refused.
 
-So when the user approves a revert on the Trezor, the device saves that revert's wallet tag in its
-head slot as `pending_revert_tag`, before releasing the signature. It is a note to itself: "I
-authorized exactly this step". On the next sync, if the record reaching the attested head carries
-this tag, the device adopts that head directly, with no walk and whatever its counter. The tag is
-cleared on the next adoption ([F7.1](f7-freshness.md), [F8.4](f8-rollback-batching.md)).
+So when the user approves a revert on the Trezor, the device records that exact transition, and
+the stored head it was approved from, in the session cache, not in flash. It is a note to itself:
+"I authorized exactly this step". The revert ends the round, so the host publishes it and syncs
+again in the same session. If the WM then attests exactly that transition, the device still pulls
+the one link into the attested head and verifies its wallet tag, but needs no walk back to its own
+head, and adopts it whatever its counter. Any adoption clears the note, and so does the end of the
+session: a revert not adopted in the session that approved it has to be approved again
+([F7.4](f7-freshness.md#f74-implement-synchronized-head-reconciliation),
+[F8.4](f8-rollback-batching.md#f84-authorize-reverts-with-monotonic-counters)).
 
-Only the approving device holds the tag. Other devices of the wallet must still walk and may stay
-stuck until the history is available (see the post-MVP extension below).
+Only the approving device, and only in that session, holds the note. Other devices of the wallet
+must still walk and may stay stuck until the history is available (see the post-MVP extension
+below).
 
 ## How the device verifies a head
 
@@ -120,13 +125,13 @@ Why backwards:
 
 Rules:
 
-- **Strict descent:** every step must lower the counter, by 1 to 8 for a commit or by exactly 1 for
-  a revert, so a walk always terminates.
+- **Strict descent:** every step must lower the counter by 1 to 8, so a walk always terminates. A
+  revert is minted one counter up, but the walk checks the same bound for both kinds.
 - **Exact landing:** the walk must reach exactly `M`. A step that skips over `M`'s counter, or
   reaches it with a different root, means `N` is on another branch.
 - **All-or-nothing adoption:** the stored head moves only after a complete, verified walk (or,
-  post-MVP, a verified `pending_revert_tag` match). A refused, timed-out or interrupted walk
-  changes nothing.
+  post-MVP, the verified link into the revert this device approved). A refused, timed-out or
+  interrupted walk changes nothing.
 
 The rest of this document specifies the implementation.
 
@@ -134,31 +139,37 @@ The rest of this document specifies the implementation.
 
 ## F4.1 Sign transitions
 
-Encode each transition as a fixed 105-byte body `T_body`:
+Encode each transition as one preimage, built by one function for every authenticator:
 
 ```
-kind: u8 || ward_id: [u8; 32] || from_counter: u32be || from_root: [u8; 32] || to_counter: u32be || to_root: [u8; 32]
+len8(tag) || tag || ward_id: [u8; 32] || from_counter: u32be || from_root: [u8; 32] || to_counter: u32be || to_root: [u8; 32]
 ```
 
-`kind` is `0x01` for a commit and `0x02` for a revert; the empty tree is the constant
-`SHA-256(0x02)`. When the user authorizes a step, mint both authenticators together
+The tag names the kind, and the length prefix keeps tags of different lengths apart; the empty tree
+is the constant `SHA-256(0x02)`. When the user authorizes a step, mint both authenticators together
 ([sessions](../ward_transitions.md#sessions)):
 
-- **Wallet tag:** HMAC-SHA256 under `K_auth` over `"WARD TRANSITION TAG v1" || T_body`. It does not
-  depend on a session, so any device of the wallet can verify it later.
-- **Publication signature:** Ed25519 under the wallet signing key. The MVP signs
-  `"WARD MVP STEP v1" || T_body`, which the host checks with the public `ward_id`
-  ([F9.2](f9-no-manager-mvp.md#f92-sign-each-step-for-the-host)). Post-MVP, with a WM, it signs
-  `"WARD WM STEP v1" || T_body || session_nonce`, tying the step to the WM write session
+- **Wallet tag `auth_commit`:** HMAC-SHA256 under `K_auth`, with the tag `"WARD COMMIT v3"` for a
+  commit and `"WARD REVERT v3"` for a revert. It does not depend on a session, so any device of
+  the wallet can verify it later, and it tells which kind the step was.
+- **Publication signature:** Ed25519 under `K_sig`. The MVP signs the preimage under
+  `"WARD STEP v2"`, which the host checks with the public `ward_id`
+  ([F9.2](f9-no-manager-mvp.md#f92-sign-each-step-for-the-host)). Post-MVP, with a WM, it signs the
+  preimage under `"WARD WM COMMIT v5"` (a revert: `"WARD WM REVERT v5"`) followed by the session
+  nonce, tying the step to the WM write session
   ([F7.3](f7-freshness.md#f73-sign-wallet-authorized-transitions-for-the-wm)).
 
-Accept a tag only if the counter strictly increases without overflow, by 1 to 8 for a commit and
-by exactly 1 for a revert. Compare tags in constant time.
+The [MVP proposal](../ward_mvp_proposal.md) specifies a 105-byte `T_body` with a `kind` byte and
+other tags instead (not implemented; see [code changes for the MVP](mvp-code-plan.md)).
+
+Accept a tag only if the counter strictly increases without overflow, by 1 to 8; a revert is
+minted exactly one counter up, but a verifier does not check that. Compare tags in constant
+time.
 
 Signing never moves the stored head; the head moves only when a later sync adopts the step.
-Post-MVP, signing also clears freshness, and a revert stores its tag as `pending_revert_tag`
-([F7.1](f7-freshness.md)) and ends the sync round and write session, so the next authorization
-needs a fresh sync.
+Post-MVP, signing also clears freshness, and a revert records its approval in the session
+([above](#reverts-the-device-approved-itself)) and ends the sync round and write session, so the
+next authorization needs a fresh sync.
 
 Test with shared vectors for `T_body`, tags and signatures, and with steps out of range.
 
@@ -170,7 +181,7 @@ The MVP has one device per wallet, so no WM attestation is needed: the verified 
 decides. The device stores one head `(counter, root)` per wallet, the empty tree at counter 0 for a
 new wallet ([F9.3](f9-no-manager-mvp.md#f93-catch-up-is-the-sync-and-it-persists)):
 
-1. The host names a new head and supplies the transitions leading to it.
+1. The host names a new head (`WardCatchUp`); the device pulls the transitions leading to it.
 2. The device walks back from the new head, checking each record's tag and step (F4.1), until it
    lands exactly on its stored head. A head equal to the stored head needs no records.
 3. If the walk lands, the device stores the new counter and root; otherwise nothing changes.
@@ -203,13 +214,15 @@ at the stored counter is a fork that only a
 
 ### Post-MVP: with reverts
 
-- If the record reaching the head carries the device's `pending_revert_tag`, adopt it directly,
-  without a walk and whatever its counter ([above](#reverts-the-device-approved-itself)).
-- Show "Revert applied" for the device's own revert, or "History crossed R revert(s)" when the walk
-  crossed others.
+- If the WM attests exactly the revert this device approved in this session, verify the one link
+  into it and adopt it, without a walk back to the stored head and whatever its counter
+  ([above](#reverts-the-device-approved-itself)).
+- When the adopted links include reverts, show "Another device discarded R change(s). This is now
+  the wallet's state.", where R is the number of reverts crossed (`reverts_crossed` in the ack).
+  The approving device shows the same screen when it adopts its own revert.
 - If the adopted history includes a revert that changes the root, mark the wallet's unsent queued
   edits for re-verification ([F8.3](f8-rollback-batching.md#f83-implement-batch-confirmation-settlement-and-cancellation)),
-  since a revert can restore older entry versions.
+  since a revert can restore older entry versions (not implemented).
 
 ### Bounded history transfer
 
@@ -231,23 +244,26 @@ sequenceDiagram
     participant T as Trezor (stored head 3)
     participant H as Host
     participant W as WARD Manager
-    opt Post-MVP, relayed by the host
-        W-->>T: session
-        T-->>W: nonce, signed session
-        W-->>T: fresh head 7
+    alt MVP
+        H->>T: WardCatchUp: newest head 7
+    else Post-MVP: one sync round
+        H->>T: WardSync
+        T-->>H: round nonce
+        H->>W: open the session with the nonce
+        W-->>H: attestation of the step into 7, bound to the nonce
+        H->>T: WardVerifyChain carrying the attestation
     end
-    H->>T: newest head 7 (MVP)
-    T->>H: records ending at 7?
-    H->>T: 6 → 7, 5 → 6
+    T->>H: WardChainRequest: the record ending at 7?
+    H->>T: WardChainLinkAck: 6 → 7, 5 → 6
     Note over T: check both, now at 5
-    T->>H: records ending at 5?
-    H->>T: 4 → 5, 3 → 4
+    T->>H: WardChainRequest: the record ending at 5?
+    H->>T: WardChainLinkAck: 4 → 5, 3 → 4
     Note over T: check both, now at 3 = stored head
-    T->>T: adopt 7
+    T-->>H: WardAdoptAck: adopted 7
 ```
 
-Dashed messages are post-MVP: the host relays them between the Trezor and the WM, and the WM's
-fresh head replaces the head the host offers.
+Post-MVP the attestation travels inside `WardVerifyChain`, and the WM's head replaces the head the
+host names; the device pulls the records the same way in both.
 
 ### Offline and transport corner cases
 
@@ -281,8 +297,8 @@ correctly afterwards must still be adopted.
 
 ## Planned Post-MVP Extensions
 
-- **Reverts:** if they are left out of the MVP, enable the reserved `revert` kind together with
-  `pending_revert_tag` and the revert cases in F4.2.
+- **Reverts:** if they are left out of the MVP, enable the `revert` kind together with the
+  session-held revert approval and the revert cases in F4.2.
 - **Revert target in the record:** bind the revert's target counter `M` into `T_body`, so a device
   at or below `M` can step from `(N_wm + 1, root_M)` straight to `(M, root_M)` and catch up even
   when the records between `M` and `N_wm` are lost
