@@ -145,7 +145,7 @@ stands on; `tools/ward_stack_test.py` (`make -C core test_ward_stack`) runs ever
 as CI does. The stack starts its emulators with experimental features enabled (`emu.py
 --experimental`), which every WARD message needs.
 
-The WM session has 92 numbered steps in the twelve sections below, the MVP session 10. Counters
+The WM session has 98 numbered steps in the thirteen sections below, the MVP session 10. Counters
 are relative to the head a run starts at, so the steps below name no absolute counter.
 Preparations (`prep ok|FAIL`) change the stack or rebuild state; they are unnumbered and are not
 checks of their own.
@@ -313,6 +313,25 @@ when the gap is closed they fail and say so.
 1. with that key alone, host 1 decrypted the application's entry from its replica
 1. the key does not open the other application's entry
 1. host 2 decrypted the entry with the key, from its replica filled from the relay
+
+**GAP: a revert hides a queued conflict**
+
+A known gap, reproduced ([a revert hides a queued conflict](../../docs/ward/use-cases/issues/revert_hides_a_queued_conflict.md)).
+Device 1 queues changes with the current values in view; device 2 reverts the wallet to a head
+where one entry held an older value and the other did not exist; device 1's flush publishes both
+over the revert without the conflict question. Every step is tagged REVISIT: it records the gap
+as it behaves today, and when the gap is fixed its expectation flips.
+
+*Preparations (unnumbered): device 1 writes revisit_x = v1 (the revert target), revisit_x = v2,
+and revisit_y = y1.*
+
+1. device 1 queued revisit_x = v3 and revisit_y = y2 with v2 and y1 in view
+1. device 2 reverted the wallet to the head where revisit_x = v1 and revisit_y is absent
+1. device 1 synced across the revert, was told changes were discarded, and still holds its queued
+   changes
+1. GAP: device 1 flushed both changes over the revert, and no conflict question was asked
+1. device 2 reads revisit_x = v3: for this entry the revert no longer holds
+1. device 2 reads revisit_y = y2: the entry the revert removed is back
 
 **the MVP session** (`--mvp`, 10 steps)
 
@@ -1434,7 +1453,7 @@ Run the file: `(cd rust/ward-relay && cargo test --features codec --test codec)`
 - **`a_failure_is_the_devices_and_a_passphrase_is_never_guessed`**
   `(cd rust/ward-relay && cargo test --features codec --test codec a_failure_is_the_devices_and_a_passphrase_is_never_guessed)`
 
-#### `tests/test_ward_stack.py` (26)
+#### `tests/test_ward_stack.py` (27)
 
 Run the file: `pytest tests/test_ward_stack.py`
 
@@ -1490,6 +1509,8 @@ Run the file: `pytest tests/test_ward_stack.py`
   `pytest "tests/test_ward_stack.py::test_the_mvp_tag_ignores_housekeeping_lines"`
 - **`test_a_new_device_session_starts_its_session_afresh`** — The adapter's `device N: new session`: the stored head stays, the session's sync round and attested head do not.
   `pytest "tests/test_ward_stack.py::test_a_new_device_session_starts_its_session_afresh"`
+- **`test_the_revert_gap_steps_are_tagged_revisit`** — Every step of "GAP: a revert hides a queued conflict" is explained and tagged REVISIT, and the legend says what the tag means.
+  `pytest "tests/test_ward_stack.py::test_the_revert_gap_steps_are_tagged_revisit"`
 
 #### `tests/test_ward_wm.py` (31)
 
