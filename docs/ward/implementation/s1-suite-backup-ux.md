@@ -28,7 +28,8 @@ hold on the device, which never evicts.
 Export selected queued changes and approvals: the device shows each value and says it leaves the
 device ([F6.5](f6-offline-queue.md#f65-implement-authenticated-queue-backup-export-and-restore)). The file is
 plaintext with wallet authentication; Suite says so, keeps no copy and uploads nothing. Pinned
-copies are not exported.
+copies are exported too, but without the intent MAC: they restore by pinning again, not as queued
+changes.
 
 Restore sends one record at a time; the device checks authentication before any screen, names what
 it replaces and says the change is not applied
