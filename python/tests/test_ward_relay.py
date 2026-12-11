@@ -638,13 +638,19 @@ def wardd_without_wm(tmp_path: Path) -> t.Iterator[str]:
     yield from _wardd(tmp_path, "--without-wm")
 
 
+# The pairing token the real wardd is started with.
+WARDD_TOKEN = "7a1c4f0e9b2d8a63c5e1f7092b4d6a8ce3f10b5d7a9c2e4f6081a3b5c7d9e2f4"
+
+
 def _wardd(tmp_path: Path, *extra: str) -> t.Iterator[str]:
     if not SUITE:
         pytest.skip(
             "set WARDD_SUITE_DIR to the trezor-suite checkout to run against real wardd"
         )
     tmp_path.chmod(0o700)
-    (tmp_path / "token").write_text("relay-test")
+    (tmp_path / "token").write_text(WARDD_TOKEN)
+    # wardd takes only a 32-byte hex token, from a file other users cannot read
+    (tmp_path / "token").chmod(0o600)
     log = (tmp_path / "wardd.log").open("w")
     # `node --import tsx`, not the tsx binary: that one spawns a child node, and terminating it
     # would orphan the daemon
@@ -670,7 +676,7 @@ def _wardd(tmp_path: Path, *extra: str) -> t.Iterator[str]:
     url = str(tmp_path / "wardd.sock")
     for _ in range(100):
         try:
-            WarddClient("relay-test", url).close()
+            WarddClient(WARDD_TOKEN, url).close()
             break
         except WarddError:
             time.sleep(0.1)
@@ -691,7 +697,7 @@ def test_against_wardd_sync_flush_status(wardd: str) -> None:
             b"\x01" + bytes(28) + b"bc1q",  # sealed-shaped; never opened
         )
     )
-    with WarddClient("relay-test", wardd) as client:
+    with WarddClient(WARDD_TOKEN, wardd) as client:
         assert open_store(device, client)["counter"] == 0  # type: ignore [arg-type]
         assert sync(device, client) == {"counter": 0, "root": None, "how": "verifyChain"}  # type: ignore [arg-type]
         out = flush(device, client)  # type: ignore [arg-type]
@@ -703,7 +709,7 @@ def test_against_wardd_sync_flush_status(wardd: str) -> None:
 
 def test_against_wardd_without_wm_sync_is_a_catch_up(wardd_without_wm: str) -> None:
     device = FakeDevice()
-    with WarddClient("relay-test", wardd_without_wm) as client:
+    with WarddClient(WARDD_TOKEN, wardd_without_wm) as client:
         assert open_store(device, client)["counter"] == 0  # type: ignore [arg-type]
         # the MVP's sync goes through WardCatchUp, which the relay lets `sync` send
         assert sync(device, client) == {"counter": 0, "root": None, "how": "catchUp"}  # type: ignore [arg-type]
