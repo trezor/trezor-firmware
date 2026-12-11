@@ -45,13 +45,22 @@ from ...ward_app import ward_app_pinned  # noqa: F401  -- autouse fixture, see b
 from ...ward_trie import WardTrie
 from .test_ward import _APP, _go_online, _pin, _Recorded, _seed
 
+# The `Source` line of the label screen: `apps.ward.label`'s notes, verbatim.
+_NOTE_CURRENT = "Label proven current."
+_NOTE_ABSENT = "No label for this address."
+_NOTE_OFFLINE = "Offline label; not checked with the host."
+_NOTE_NO_COPY = "No label kept on this device."
+
 # `ward_app_pinned` is IMPORTED, NOT INHERITED. An autouse fixture applies only to the module that
 # defines it, imports it, or gets it from a conftest -- and there is none under device_tests. This
-# module borrows `_pin` from test_ward.py, which brings the helper but not the fixture, so without
-# this line the v1 reveal screens are missing from every expected-response sequence here.
+# module borrows `_seed`, `_go_online` and `_pin` from test_ward.py, which bring the helpers but not
+# the fixture. Without this line the first WARD request of each test raises the role's own
+# confirmation (`ward_app_role`) on THP, and `session_switch_prefix` -- which those helpers call --
+# refuses to guess the transport. DisplayAddress itself is not behind the role.
 
-# `DisplayAddress` is registered behind the same `BITCOIN_ONLY` guard as WARD itself, so a
-# BTC-only build has no handler for it and no such message type at all.
+# `DisplayAddress` is served only by firmware built with WARD (`utils.USE_WARD`, see
+# `find_registered_handler`): elsewhere -- Bitcoin-only included -- it is an unknown message, and
+# the `ward` marker skips these tests.
 pytestmark = [pytest.mark.ward, pytest.mark.experimental]
 
 # A label the layouts render verbatim: lowercase, no spaces. `_Recorded.title` lowercases
@@ -114,6 +123,8 @@ def test_display_address_shows_the_label_wards_holds(session: Session):
 
     assert _LABEL.decode() in rec.squashed + rec.title
     assert _ADDRESS in rec.squashed
+    # synced, so the pulled label is proven against the WM-attested head of this session
+    assert _NOTE_CURRENT in rec.text
 
 
 @pytest.mark.models("core")
@@ -129,7 +140,7 @@ def test_display_address_says_so_when_there_is_no_label(session: Session):
 
     rec = _show(session, store)
 
-    assert "no label" in (rec.text + rec.title).lower()
+    assert _NOTE_ABSENT in rec.text
     assert _ADDRESS in rec.squashed
 
 
@@ -147,7 +158,7 @@ def test_display_address_label_is_domain_separated(session: Session):
     rec = _show(session, store, app_id="OTHER")
 
     assert _LABEL.decode() not in rec.squashed + rec.title
-    assert "no label" in (rec.text + rec.title).lower()
+    assert _NOTE_ABSENT in rec.text
 
 
 @pytest.mark.models("core")
@@ -166,7 +177,7 @@ def test_display_address_offline_serves_the_kept_label(session: Session):
     rec = _show(fresh, None, online=False)
 
     assert _LABEL.decode() in rec.squashed + rec.title
-    assert "offline" in (rec.text + rec.title).lower()
+    assert _NOTE_OFFLINE in rec.text
 
 
 @pytest.mark.models("core")
@@ -185,13 +196,13 @@ def test_display_address_offline_without_a_kept_label_still_shows_the_address(
     rec = _show(fresh, None, online=False)
 
     assert _ADDRESS in rec.squashed
-    assert "no label kept" in (rec.text + rec.title).lower()
+    assert _NOTE_NO_COPY in rec.text
 
 
 @pytest.mark.models("core")
 def test_display_address_rejects_an_empty_address(session: Session):
     """The one refusal. A screen showing an empty string is worse than an error."""
-    with pytest.raises(exceptions.TrezorFailure, match="address"):
+    with pytest.raises(exceptions.TrezorFailure, match="address is required"):
         display_address.show_address(session, "")
 
 
