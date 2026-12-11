@@ -9,6 +9,7 @@ color-eyre.workspace = true
 xbuild.workspace = true
 
 [dependencies]
+app-registrar = { workspace = true, optional = true }
 crypto.workspace = true
 io.workspace = true
 models.workspace = true
@@ -110,7 +111,8 @@ display_rgba8888 = ["trezor_lib/display_rgba8888", "trezor_lib/ui_color_32bit"]
 # Selectable components
 # --------------------------------------------------------------------------
 
-app_loading = ["dep:api", "upymod/app_loading", "trezor_lib/app_loading", "io/ipc", "tracked_allocator"]
+app_arena = ["dep:api", "upymod/app_arena", "trezor_lib/app_arena", "io/ipc", "tracked_allocator", "dep:app-registrar"]
+app_loading = ["app_arena", "io/app_loading"]
 backlight = ["io/backlight", "upymod/backlight", "trezor_lib/backlight"]
 backup_ram = ["sec/backup_ram"]
 ble = ["io/ble", "upymod/ble", "trezor_lib/ble", "nrf", "nrf_auth"]

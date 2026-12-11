@@ -10,6 +10,7 @@ members = [
     "io",
     "upymod",
     "api",
+    "apps/registrar",
     "rust",
     "projects/*",
     "xbuild",
@@ -101,6 +102,10 @@ upymod = { path = "upymod" }
 api = { path = "api" }
 trezor_lib = { path = "rust", default-features = false }
 trezor-app-sdk = { version = "0.1.0", path = "../../sdk/crates/trezor-app-sdk", default-features = false }
+
+# built-in apps
+app-registrar = { path = "apps/registrar" }
+tron = { path = "../../sdk/apps/tron", default-features = false }
 
 # xbuild and xtask dependencies
 

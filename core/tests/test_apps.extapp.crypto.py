@@ -2,7 +2,7 @@
 from common import *  # isort:skip
 
 
-if utils.USE_APP_LOADING:
+if utils.USE_APP_ARENA:
     from trezor.crypto import bip39
     from trezor.wire import context
 
@@ -70,7 +70,7 @@ class FakeImage:
         return self._high_trust
 
 
-@unittest.skipUnless(utils.USE_APP_LOADING, "built without app loading")
+@unittest.skipUnless(utils.USE_APP_ARENA, "built without app loading")
 class TestCryptoHandle(unittest.TestCase):
     def setUp(self):
         self.api = crypto.trezorcrypto_api

@@ -11,8 +11,8 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         lib.add_source("task/applet.c");
     }
 
-    if cfg!(feature = "app_loading") {
-        lib.add_define("USE_APP_LOADING", Some("1"));
+    if cfg!(feature = "app_arena") {
+        lib.add_define("USE_APP_ARENA", Some("1"));
     }
 
     if cfg!(feature = "emulator") {

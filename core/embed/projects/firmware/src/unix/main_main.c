@@ -38,7 +38,7 @@
 #include <sys/systick.h>
 #include <sys/systimer.h>
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
 #include <io/app_arena.h>
 #endif
 
@@ -126,7 +126,7 @@ static void drivers_init(void) {
   pm_init(true);
 #endif
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
   app_arena_init();
 #endif
 }

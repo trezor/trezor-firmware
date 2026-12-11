@@ -25,7 +25,7 @@
  * Task the coreapp exchanges IPC messages with.
  *
  * Task IDs are zero-based indices (see `systask_id_t`): 0 is the kernel, 1 the
- * coreapp itself, 2 the loaded user app. Only meaningful with `USE_APP_LOADING`
+ * coreapp itself, 2 the loaded user app. Only meaningful with `USE_APP_ARENA`
  * enabled, which is also what raises `SYSTASK_MAX_TASKS` to 3.
  *
  * TODO: replace with a task id obtained from the applet/app-arena layer once

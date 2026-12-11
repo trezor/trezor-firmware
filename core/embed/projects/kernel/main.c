@@ -37,7 +37,7 @@
 #include <sys/system.h>
 #include <sys/systick.h>
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
 #include <io/app_arena.h>
 #endif
 
@@ -222,7 +222,7 @@ void drivers_init() {
   usb_configure(NULL);
 #endif
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
   status = app_arena_init();
   ensure_ok(status, "app_arena_init failed");
 #endif

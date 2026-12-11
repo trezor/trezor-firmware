@@ -56,7 +56,7 @@ upymod = { workspace = true, optional = true }
 # Selectable components
 # --------------------------------------------------------------------------
 
-app_loading = ["dep:rkyv", "dep:api", "tracked_allocator"]
+app_arena = ["dep:rkyv", "dep:api", "tracked_allocator"]
 backlight = []
 ble = []
 boot_ucb = []

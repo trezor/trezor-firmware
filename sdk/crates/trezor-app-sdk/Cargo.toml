@@ -37,7 +37,7 @@ log_level_debug = []
 debug = []
 
 app = []
-app_runtime = []
+app_runtime = ["app"]
 # the high-trust API, for apps signed into ring 0 or 1
 high_trust = ["app"]
 
@@ -47,7 +47,7 @@ high_trust = ["app"]
 # affected code paths fall back to stable-compatible implementations.
 nightly = []
 
-default = ["app", "nightly"]
+default = ["app_runtime", "nightly"]
 
 # --------------------------------------------------------------------------
 # Selectable features

@@ -1,8 +1,8 @@
-#[cfg(feature = "app_loading")]
+#[cfg(feature = "app_arena")]
 use api::crypto_ipc::{TrezorCryptoEnum, TrezorCryptoResult};
-#[cfg(feature = "app_loading")]
+#[cfg(feature = "app_arena")]
 use api::structs::Slice;
-#[cfg(feature = "app_loading")]
+#[cfg(feature = "app_arena")]
 use rkyv::{rancor::Failure, Archived};
 
 use crate::micropython::macros::{obj_fn_kw, obj_module};
@@ -10,10 +10,10 @@ use crate::micropython::map::Map;
 use crate::micropython::module::Module;
 use crate::micropython::obj::Obj;
 use crate::micropython::qstr::Qstr;
-#[cfg(feature = "app_loading")]
+#[cfg(feature = "app_arena")]
 use crate::micropython::{buffer::StrBuffer, error::Error, list::List, util};
 
-#[cfg(feature = "app_loading")]
+#[cfg(feature = "app_arena")]
 extern "C" fn new_deserialize_crypto_message(
     n_args: usize,
     args: *const Obj,
@@ -99,7 +99,7 @@ extern "C" fn new_deserialize_crypto_message(
     unsafe { util::try_with_args_and_kwargs(n_args, args, kwargs, block) }
 }
 
-#[cfg(not(feature = "app_loading"))]
+#[cfg(not(feature = "app_arena"))]
 extern "C" fn new_deserialize_crypto_message(
     _n_args: usize,
     _args: *const Obj,
@@ -108,7 +108,7 @@ extern "C" fn new_deserialize_crypto_message(
     unimplemented!()
 }
 
-#[cfg(feature = "app_loading")]
+#[cfg(feature = "app_arena")]
 extern "C" fn new_serialize_crypto_result(
     n_args: usize,
     args: *const Obj,
@@ -140,7 +140,7 @@ extern "C" fn new_serialize_crypto_result(
     unsafe { util::try_with_args_and_kwargs(n_args, args, kwargs, block) }
 }
 
-#[cfg(not(feature = "app_loading"))]
+#[cfg(not(feature = "app_arena"))]
 extern "C" fn new_serialize_crypto_result(
     _n_args: usize,
     _args: *const Obj,

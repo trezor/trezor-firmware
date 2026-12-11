@@ -4,7 +4,7 @@
 #![deny(improper_ctypes_definitions)]
 
 use rtl::fatal_error;
-use trezor_app_sdk::traits::{ApiGetter, ApiVariant};
+use trezor_app_sdk::traits::{ApiVariant, AppletMain};
 
 extern crate alloc;
 
@@ -55,8 +55,7 @@ pub extern "C" fn coreapp_app_entry(args: &io::AppArgs) -> core::ffi::c_int {
     let args = *args;
     // SAFETY: the loader sets `applet_main` to the app's own entry point
     // (checked non-null), which has exactly this signature.
-    let applet_main: extern "C" fn(ApiGetter) -> core::ffi::c_int =
-        unsafe { core::mem::transmute(args.applet_main) };
+    let applet_main: AppletMain = unsafe { core::mem::transmute(args.applet_main) };
     // SAFETY: the loader hands this app a heap of its own, which lives as
     // long as the app's task; the state created here is its only owner.
     let state =

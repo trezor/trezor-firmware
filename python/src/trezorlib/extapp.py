@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, cast
 import construct as c
 from construct_classes import subcon
 
-from . import messages
+from . import exceptions, messages
 from .construct_helpers import Reserved, TupleAdapter
 from .firmware.sanity_struct import SanityCheckedStruct
 from .root_packet import RootPacket
@@ -258,6 +258,37 @@ def load(
     # After the upload, the device should respond with ExtAppLoaded containing the instance ID.
     resp = messages.ExtAppLoaded.ensure_isinstance(resp)
     return resp.instance_id
+
+
+def load_builtin(
+    session: Session,
+    app_id: str,
+    min_version: tuple[int, int, int, int],
+) -> int:
+    """Start an app the device already has, without uploading anything.
+
+    The device starts the app with `app_id` if its version is at least
+    `min_version`: an external app it still has loaded from an earlier `load`,
+    or an app built into the firmware. If it has neither, it asks for the app
+    binary and this fails.
+
+    Returns:
+        Instance ID of the loaded app
+    """
+    resp = session.call(
+        messages.ExtAppLoad(id=app_id, version=_version_message(min_version))
+    )
+    if isinstance(resp, messages.ExtAppHeaderRequest):
+        # abandon the load; the device acknowledges with a failure
+        try:
+            session.call(messages.Cancel())
+        except exceptions.Cancelled:
+            pass
+        raise ValueError(
+            f"The device has no app {app_id} {_format_version(min_version)}+ "
+            "loaded or built in"
+        )
+    return messages.ExtAppLoaded.ensure_isinstance(resp).instance_id
 
 
 def load_tapp(

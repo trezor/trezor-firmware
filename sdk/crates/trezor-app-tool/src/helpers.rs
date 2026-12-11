@@ -64,6 +64,16 @@ pub fn resolve_target_arch(
     Ok(arch)
 }
 
+/// Returns the app id (`[package.metadata.trezor] id`) of `package`.
+pub fn app_id(package: &Package) -> Result<&str> {
+    package
+        .metadata
+        .get("trezor")
+        .and_then(|metadata| metadata.get("id"))
+        .and_then(|id| id.as_str())
+        .ok_or_else(|| anyhow!("id not found in Cargo.toml"))
+}
+
 // Returns the artifact name (file name with extension) for the given package, language, model,
 // target architecture, and emulator flag.
 pub fn artifact_name(
@@ -73,12 +83,7 @@ pub fn artifact_name(
     target_arch: Option<TargetArch>,
     emulator: bool,
 ) -> Result<String> {
-    let app_id = package
-        .metadata
-        .get("trezor")
-        .and_then(|metadata| metadata.get("id"))
-        .and_then(|id| id.as_str())
-        .ok_or_else(|| anyhow!("id not found in Cargo.toml"))?;
+    let app_id = app_id(package)?;
     let arch = resolve_target_arch(model, target_arch, emulator)?;
 
     Ok(format!(

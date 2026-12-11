@@ -7,7 +7,7 @@ fn main() -> Result<()> {
 
         lib.add_include("../../rust"); // Cyclic dependency
 
-        if cfg!(feature = "app_loading") {
+        if cfg!(feature = "app_arena") {
             lib.import_lib("api")?;
         }
 

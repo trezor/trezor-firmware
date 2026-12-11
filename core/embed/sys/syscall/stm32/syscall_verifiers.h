@@ -381,7 +381,7 @@ tropic_fw_update_state_t tropic_get_update_state__verified(void);
 
 #endif
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
 
 #include <io/app_root.h>
 
@@ -398,6 +398,10 @@ ts_t app_arena_create_image__verified(const void *header, size_t header_size,
                                       const sha256_digest_t *proof,
                                       size_t proof_size,
                                       app_image_handle_t *handle);
+
+ts_t app_arena_create_builtin_image__verified(const app_descriptor_t *app,
+                                              void *mem_ptr, size_t mem_size,
+                                              app_image_handle_t *handle);
 
 ts_t app_arena_next_image__verified(app_image_iter_t *state,
                                     app_image_handle_t *handle);

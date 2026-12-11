@@ -18,6 +18,9 @@ _data_section_end = ADDR(.data) + SIZEOF(.data);
 _bss_section_start = ADDR(.bss);
 _bss_section_end = ADDR(.bss) + SIZEOF(.bss);
 
+_tls_section_start = ADDR(.tls);
+_tls_section_size = SIZEOF(.tls);
+
 _codelen = LENGTH(FLASH) - SIZEOF(.vendorheader) - SIZEOF(.header) + SIZEOF(.flash2);
 _heap_start = ADDR(.heap);
 _heap_end = ADDR(.heap) + SIZEOF(.heap);
@@ -63,6 +66,11 @@ SECTIONS {
     *(.bss*);
     . = ALIGN(4);
   } >AUX1_RAM
+
+  .tls : ALIGN(32) {
+    *(.tls*);  /* 32-byte alignment required by MPU */
+    . = ALIGN(32);
+  } > AUX1_RAM
 
   .buf (NOLOAD) : ALIGN(4) {
     *(.buf*);
