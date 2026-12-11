@@ -85,6 +85,22 @@ class TestWardHandlerWiring(unittest.TestCase):
                 resolved.add(name)
         self.assertEqual(resolved, set(WARD_REQUESTS))
 
+    def test_the_modules_a_handler_hands_over_to_resolve(self):
+        """Two requests change handler on a field, by importing another module mid-request:
+        WardGetEntry with `pin` (`apps.ward.pin_cached_entry`) and WardVerifyChain with
+        `fork_counter` (`apps.ward.rejoin`). Neither is registered, so the wiring above never
+        resolves them; a broken import there would fail only the requests that set the field.
+        """
+        from apps.ward import get_entry, pin_cached_entry, rejoin, verify_chain
+
+        for module, name in (
+            (get_entry, "get_entry"),
+            (pin_cached_entry, "pin_cached_entry"),
+            (verify_chain, "verify_chain"),
+            (rejoin, "rejoin"),
+        ):
+            self.assertTrue(callable(getattr(module, name)), module.__name__ + "." + name)
+
 
 if __name__ == "__main__":
     unittest.main()

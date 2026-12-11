@@ -102,8 +102,11 @@ _MESSAGES: tuple[int, ...] | None = None
 def _ward_app_messages() -> "tuple[int, ...]":
     """The messages only the WARD app may send. Built on first use to spare boot RAM.
 
-    The list is the policy; a device test fails if a registered WARD message is missing. Excluded:
-    WardResetApp (the escape hatch for a lost app key).
+    The list is the policy. `tests/device_tests/thp/test_ward_app_role.py` sends every request
+    here from a host without the role and fails unless each is refused with the role's message;
+    it also fails when a WARD message type is added without being classified there. Excluded:
+    WardResetApp (the escape hatch for a lost app key), and the replies a host sends inside a
+    workflow (WardEntryAck, WardChainLinkAck), which no wire filter sees.
     """
     global _MESSAGES
     if _MESSAGES is None:

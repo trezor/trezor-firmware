@@ -130,8 +130,65 @@ def test_another_app_is_refused(client: Client) -> None:
     session_b = _rehandshake(client, _KEY_B)
     with session_b.test_ctx as ctx:
         ctx.set_expected_responses([m.Failure])
-        with pytest.raises(exceptions.TrezorFailure):
+        with pytest.raises(exceptions.TrezorFailure, match=_ROLE_REFUSAL):
             _offline_read(session_b)
+
+
+# THE POLICY, mirrored: every request `apps.ward.app_role._ward_app_messages` guards, plus the two
+# that change handler on a field (`pin`, `fork_counter`) and so reach code the plain request does
+# not. Malformed or inapplicable on purpose -- see the test below.
+_GUARDED = [
+    m.WardGetEntry(app_id=_APP, identifier=_IDENT),
+    m.WardGetEntry(app_id=_APP, identifier=_IDENT, pin=True),
+    m.WardSetEntry(app_id=_APP, identifier=_IDENT, value=b"v"),
+    m.WardDeleteEntry(app_id=_APP, identifier=_IDENT),
+    m.WardSetPointer(app_id=_APP, identifier=_IDENT, target_identifier=b"addr2"),
+    m.WardSync(),
+    m.WardVerifyChain(),
+    m.WardVerifyChain(fork_counter=0),
+    m.WardCatchUp(to_counter=0),
+    m.WardSetPersistWithoutWm(allow=True),
+    m.WardRollback(),
+    m.WardRollForward(),
+    m.WardFlushQueue(),
+    m.WardQueueSetEntry(app_id=_APP, identifier=_IDENT, value=b"v"),
+    m.WardQueueDeleteEntry(app_id=_APP, identifier=_IDENT),
+    m.WardQueueDeleteEntry(app_id=_APP, identifier=_IDENT, local_copy=True),
+    m.WardQueueGetEntry(app_id=_APP, identifier=_IDENT),
+    m.WardExportKeys(app_id=_APP),
+]
+# Any host may send it: the way back from a pinned app that can no longer ask.
+_UNGUARDED = {"WardResetApp"}
+# A host's replies INSIDE a workflow: no handler starts on them, so no filter sees them, and sent
+# on their own they are unexpected.
+_WORKFLOW_REPLIES = [m.WardEntryAck(), m.WardChainLinkAck()]
+# What the device sends; a host never does.
+_DEVICE_SENT = {
+    "WardEntryRequest",
+    "WardLeafAck",
+    "WardSyncAck",
+    "WardAdoptAck",
+    "WardRollbackAck",
+    "WardRollForwardAck",
+    "WardQueueDeleteAck",
+    "WardQueueGetAck",
+    "WardChainRequest",
+    "WardExportKeysAck",
+}
+
+_ROLE_REFUSAL = "another application holds the WARD app role"
+
+
+def test_every_ward_message_type_is_classified() -> None:
+    """A new WARD message fails here until it is put in one of the lists above -- and, if it is a
+    request, sent by the wrong host in the test below. No device needed."""
+    classified = (
+        {type(r).__name__ for r in _GUARDED + _WORKFLOW_REPLIES}
+        | _UNGUARDED
+        | _DEVICE_SENT
+    )
+    registered = {t.name for t in m.MessageType if t.name.startswith("Ward")}
+    assert registered == classified
 
 
 def test_every_host_facing_ward_message_is_covered(client: Client) -> None:
@@ -139,13 +196,13 @@ def test_every_host_facing_ward_message_is_covered(client: Client) -> None:
 
     A filter covers whatever it is told to cover, so the failure mode is a message left out --
     silently, since nothing about a missing check looks wrong from the outside. So every request in
-    `apps.ward.app_role._ward_app_messages` is sent by the wrong host here and every one must fail.
+    `apps.ward.app_role._ward_app_messages` (`_GUARDED`) is sent by the wrong host here and every
+    one must be refused FOR THE ROLE.
 
     THE REQUESTS ARE DELIBERATELY MALFORMED OR INAPPLICABLE, and it does not weaken the test: the
-    role check runs before the handler looks at the request at all, so a refusal on those grounds is
-    the only outcome available -- and if the role check were missing, these would fail differently
-    (a DataError about the request, not about the role) or succeed outright. What is asserted is that
-    the answer is the role's.
+    role check runs before the handler looks at the request at all, so the role's refusal is the
+    only answer that passes -- if the check were missing, these would fail with the handler's own
+    error, or succeed outright.
     """
     session_a = _rehandshake(client, _KEY_A)
     with session_a.test_ctx as ctx:
@@ -154,29 +211,19 @@ def test_every_host_facing_ward_message_is_covered(client: Client) -> None:
 
     session_b = _rehandshake(client, _KEY_B)
 
-    requests = [
-        m.WardGetEntry(app_id=_APP, identifier=_IDENT),
-        m.WardSetEntry(app_id=_APP, identifier=_IDENT, value=b"v"),
-        m.WardDeleteEntry(app_id=_APP, identifier=_IDENT),
-        m.WardSync(),
-        m.WardVerifyChain(),
-        m.WardRollback(),
-        m.WardFlushQueue(),
-        m.WardQueueSetEntry(app_id=_APP, identifier=_IDENT, value=b"v"),
-        m.WardQueueDeleteEntry(app_id=_APP, identifier=_IDENT),
-        m.WardQueueGetEntry(app_id=_APP, identifier=_IDENT),
-        m.WardExportKeys(app_id=_APP),
-    ]
-
-    for request in requests:
+    for request in _GUARDED:
         answer = session_b.call_raw(request)
         assert isinstance(answer, m.Failure), (
-            f"{type(request).__name__} was answered with "
+            f"{request} was answered with "
             f"{type(answer).__name__} by a host that does not hold the WARD role"
         )
-        assert "WARD" in (answer.message or "") or "application" in (
-            answer.message or ""
-        ), f"{type(request).__name__} failed for some other reason: {answer.message}"
+        assert answer.code == m.FailureType.DataError, f"{request}: {answer}"
+        assert answer.message == _ROLE_REFUSAL, f"{request} failed for another reason: {answer.message}"
+
+    for reply in _WORKFLOW_REPLIES:
+        answer = session_b.call_raw(reply)
+        assert isinstance(answer, m.Failure)
+        assert answer.code == m.FailureType.UnexpectedMessage, f"{reply}: {answer}"
 
 
 def test_reset_hands_the_role_to_whoever_asks_next(client: Client) -> None:
@@ -194,7 +241,7 @@ def test_reset_hands_the_role_to_whoever_asks_next(client: Client) -> None:
     session_b = _rehandshake(client, _KEY_B)
 
     # Refused before the reset...
-    with pytest.raises(exceptions.TrezorFailure):
+    with pytest.raises(exceptions.TrezorFailure, match=_ROLE_REFUSAL):
         _offline_read(session_b)
 
     with session_b.test_ctx as ctx:
