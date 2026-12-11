@@ -102,8 +102,8 @@ SECTIONS = {
         "The relay runs with its Quota Manager, as Suite Sync does. The wallet's storage there is "
         "used up, so the relay refuses device 1's next transition while the WM accepts it: the "
         "WM's head is one the relay does not hold. Device 2's wardd must notice that it cannot "
-        "build that head (behind), and device 2 must not sync to it. Once storage is added, "
-        "device 1's wardd sends the waiting records again and device 2 catches up."
+        "build that head (behind) and refuse to sync device 2 to it. Once storage is added, "
+        "device 1's wardd sends the waiting records again and device 2 syncs to the WM's head."
     ),
     "a rollback before the local replica catches up": (
         "The relay misses device 1's next transition again, and this time device 2 does not wait "
@@ -151,8 +151,8 @@ SECTIONS = {
         "STRANDED steps record the refusals that make up the gap, not protections to keep."
     ),
     "the WM restored from a backup, rolled forward": (
-        "The WM's state is replaced by a backup taken at change #10, three changes behind the "
-        "chain. Device 1 must notice during its sync, ask the user, sign the missing changes "
+        "The WM's state is replaced by a backup taken three changes behind the chain. Device 1 "
+        "must notice during its sync, ask the user, sign the missing changes "
         "again (roll-forward) and show when the WM last confirmed them; the WM, the replica and "
         "the device then agree."
     ),
@@ -252,13 +252,10 @@ _STEPS = {
         "gives the wallet's owner storage (the QM's test control), and wardd starts replicating "
         "once it sees it."
     ),
-    "the stack used up the wallet's storage at the relay (limit 1 B)": About(
-        "The adapter sets the owner's limit to 1 byte at the Quota Manager: from now on the relay "
-        "refuses every new record of this wallet."
-    ),
     "device 1 wrote #0 while the relay was full, and the WM accepted it": About(
-        "Device 1 writes late1 = while_full. wardd publishes it once the WM accepts it, whatever "
-        "the relay does: the WM's head moves to the new counter."
+        "Device 1 writes the section's late entry (late1, late2 or late3). wardd publishes it "
+        "once the WM accepts it, whatever the relay does: the WM's head moves to the new "
+        "counter."
     ),
     "the relay refused device 1's records; host 1's wardd holds them, waiting": About(
         "The relay refuses the transition and its attestation for lack of storage. Device 1's "
@@ -270,10 +267,11 @@ _STEPS = {
         "the last head it can build, not jump to one it cannot prove."
     ),
     "device 2 cannot sync to the WM's head, which host 2's wardd cannot build": About(
-        "Device 2 asks to sync. Its wardd hands the device the WM's attestation of the new head, "
-        "which is genuine, but holds no transition into it, so it cannot give the device the link "
-        "to verify: wardd refuses the sync ('does not hold the link into the WM head') rather "
-        "than serve a head it cannot prove.",
+        "Device 2 asks to sync. Its wardd opens the WM's session with the device's WardSync "
+        "answer and gets the WM's attestation of the new head, which is genuine, but holds no "
+        "transition into it: wardd refuses the sync ('does not hold the link into the WM head') "
+        "before it hands the device anything to verify, rather than serve a head it cannot "
+        "prove. The device sees only WardSync and keeps its stored head.",
         refusal=True,
     ),
     "storage added at the relay: host 1's wardd sent its waiting records": About(
@@ -418,12 +416,6 @@ _STEPS = {
         "wardd's status: its replica's head and root equal the WM's attested head, and it is "
         "not behind."
     ),
-    "the stack takes the WM down": About(
-        "The stack stops the WM process (its terminal says so)."
-    ),
-    "the stack brings the WM back up": About(
-        "The stack starts the WM again."
-    ),
     "host 1's wardd reports the WM unavailable (wmAvailable=false)": About(
         "With the WM down, wardd's status reports wmAvailable=false.", infra=True
     ),
@@ -509,10 +501,6 @@ _STEPS = {
     "device 1 read contact2 = bob_from_B with no warning: the WM attested the head": About(
         "Device 1 reads contact2 = bob_from_B without a warning: the WM attested that head."
     ),
-    "the replicas of hosts 1 and 2 and the WM hold the same head and root": About(
-        "Both replicas and the WM hold the same head and root. The adapter also backs up the "
-        "WM's state here; the last section restores it."
-    ),
     "device 1 wrote contact3 = carol_from_A with the WM up": About(
         "Device 1 writes contact3 with the WM up: the counter moves by one."
     ),
@@ -556,8 +544,9 @@ _STEPS = {
         "Device 2's replica, rebuilt from the relay, reaches the same root."
     ),
     "the stack restored the WM from its backup at #0": About(
-        "The WM is stopped, its state replaced by the backup taken at #10, and started again: "
-        "wardd sees the WM at #10, behind the chain."
+        "The stack stopped the WM, replaced its state with the backup taken three changes back "
+        "and started it again (the unnumbered preparations before this step): wardd sees the "
+        "WM at the backup's head, behind the chain."
     ),
     "device 1 found the restored WM behind its head during sync, and the user approved the roll-forward": About(
         "Syncing, device 1 finds the WM behind its own head and shows 'Restore WARD history': "
@@ -835,21 +824,47 @@ _WM_ABSENT = re.compile(r"\(no WM head; highest buildable\)")
 
 def _mvp(step: Step, previous: Step | None) -> bool:
     """Whether a step holds without a WM, from what was logged -- conservatively. The exchange
-    it checks is its own messages, or, when it logged none, the previous step's. It holds
-    without a WM when nothing in that exchange is the WM's, its label and section do not name
-    the WM, and its section does not stand on a revert."""
+    it checks is its own messages, or, when it logged none but housekeeping (`_housekeeping`),
+    the previous step's. It holds without a WM when nothing in that exchange is the WM's, its
+    label and section do not name the WM, and its section does not stand on a revert."""
     if step.section == "MVP session: sticky policies with no WARD Manager":
         return True  # the MVP stack has no WARD Manager at all
     if step.section in _REVERT_SECTIONS:
         return False
     if _WM_INVOLVED.search(step.label) or _WM_INVOLVED.search(step.section):
         return False
-    own = [r for r in step.records if r.source != "adapter"]
+    own = [
+        r for r in step.records if r.source != "adapter" and not _housekeeping(r, step)
+    ]
     exchange = own or (previous.records if previous is not None else [])
     if not exchange or any(r.source == "wm" for r in exchange):
         return False
     return not any(
         _WM_INVOLVED.search(_WM_ABSENT.sub("", r.text)) for r in step.records + exchange
+    )
+
+
+# a wardd's client connection closing: logged whenever the adapter lets one go
+_W_CLOSED = re.compile(r"^\[\d+\] closed$")
+
+
+def _housekeeping(record: Record, step: Step) -> bool:
+    """A wardd line that is no part of the exchange a step checks, and whose timing decides
+    whether it lands in the step's window: a connection closing, or the end of a call that
+    began before the window (the previous step's)."""
+    if record.source not in ("wardd", "wardd2"):
+        return False
+    if _W_CLOSED.match(record.text):
+        return True
+    call = _W_CALL.match(record.text)
+    if call is None or call.group(3) is None:
+        return False
+    return not any(
+        r.source == record.source
+        and (begun := _W_CALL.match(r.text)) is not None
+        and begun.group(1) == call.group(1)
+        and begun.group(3) is None
+        for r in step.records
     )
 
 
@@ -865,6 +880,11 @@ def _plug(steps: list[Step]) -> None:
     for step in steps:
         if step.session != session:
             session, plugged, heads, previous = step.session, dict(_HOME), {}, None
+        # a session the adapter opens before anything is exchanged is the one the step starts in
+        for record in step.records:
+            if record.source != "adapter":
+                break
+            _renew(record.text, heads)
         step.plugged, step.heads = dict(plugged), dict(heads)
         step.mvp = _mvp(step, previous)
         flow(step, plugged, heads)
@@ -1072,6 +1092,42 @@ class Arrow:
     kind: str = ""
 
 
+# what the adapter logs when it opens a new session on a device (`ward_stack_adapter.new_session`)
+_NEW_SESSION = re.compile(r"^\s*device ([12]): new session$")
+_NEW_SESSION_NOTE = "new: no sync round, nothing attested or caught up in it"
+# the WM's register replaced by a backup: the stack's preparation, or the step that checks it
+_WM_RESTORED = re.compile(
+    r"^the stack (?:restored the WM from its backup|replaced the WM's register with its backup)"
+    r" at #(\d+)"
+)
+
+
+def _renew(text: str, heads: dict[str, Head]) -> str | None:
+    """The adapter's line that it opened a new session on a device: the device's session, its
+    sync round and what was attested or caught up to in it, starts afresh; its stored head
+    stays. The device, or None for any other line."""
+    renewed = _NEW_SESSION.match(text)
+    if renewed is None:
+        return None
+    device = "emulator" if renewed.group(1) == "1" else "emulator2"
+    if device in heads:
+        c, r, why, _ = heads[device]
+        heads[device] = (c, r, why, _NEW_SESSION_NOTE)
+    return device
+
+
+def _named_host(label: str, plugged: dict[str, str]) -> str | None:
+    """The host a step's label names first -- itself, or the one its device is plugged into --
+    where the adapter's note goes; None when it names neither."""
+    named = re.search(r"\b(host|device)s? ([12])\b", label)
+    if named is None:
+        return None
+    if named.group(1) == "host":
+        return f"host{named.group(2)}"
+    device = "emulator" if named.group(2) == "1" else "emulator2"
+    return plugged.get(device, _HOME[device])
+
+
 def _relayed(step: Step) -> tuple[dict[tuple[str, str], str], set[int]]:
     """Which device each wardd call's relayed messages reached, and which device lines are those
     same messages.
@@ -1169,6 +1225,9 @@ def flow(
     wardd reports its local one."""
     out: list[Arrow] = []
     plugged = dict(step.plugged or _HOME) if plugged is None else plugged
+    # the host the step last went through -- a wardd's, or the one a device is plugged into --
+    # where the adapter's note goes when its label names no host or device
+    last_host = ""
     heads = dict(step.heads) if heads is None else heads
     devices, relayed = _relayed(step)
     methods: dict[tuple[str, str], str] = {}
@@ -1179,6 +1238,7 @@ def flow(
     for index, r in enumerate(step.records):
         src, text = r.source, r.text
         if src in ("wardd", "wardd2"):
+            last_host = _HOST_OF[src]
             relay = _W_RELAY.match(text)
             call = _W_CALL.match(text)
             if relay:
@@ -1233,6 +1293,19 @@ def flow(
                     arrow = "-->>" if outcome == "ok" else "--x"
                     out.append(Arrow(src, arrow, host, f"{name} {outcome} {result}"))
                     local = _W_LOCAL.search(result or "")
+                    caught_up = heads.get(devices.get((src, number), ""))
+                    if (
+                        outcome == "ok"
+                        and name in _DEVICE_HEAD_CALLS
+                        and local
+                        and caught_up is not None
+                        and caught_up[0] == int(local.group(1))
+                        and caught_up[1] is None
+                    ):
+                        # the root of the head a persisted catch-up stored: the device's line
+                        # says only its counter, the call's result says both
+                        device = devices[(src, number)]
+                        heads[device] = (caught_up[0], local.group(2), caught_up[2], caught_up[3])
                     if outcome == "ok" and name in ("openStore", "status") and local:
                         n = int(local.group(1))
                         known = heads.get(src)
@@ -1268,6 +1341,7 @@ def flow(
                 if text.startswith("Emulator ready"):
                     out.append(Arrow(src, "note", src, text))
                 continue  # a message's fields, printed after its name
+            last_host = plugged.get(src, _HOME[src])
             logger, _, body = line.groups()
             screen = _T_SCREEN.search(body)
             inbound, outbound = _T_IN.search(body), _T_OUT.search(body)
@@ -1287,7 +1361,13 @@ def flow(
                 )
                 out.append(Arrow(src, "note", src, shown))
                 session = _device_session(body, heads.get(src))
-                if session is not None and src in heads:
+                caught = _CAUGHT_UP.match(body)
+                if caught and caught.group(3) == "persisted":
+                    # the stored head moves; its root comes with the call's result, below
+                    c, r = heads[src][:2] if src in heads else (0, None)
+                    to = int(caught.group(1))
+                    heads[src] = (to, r if to == c else None, "", session or "")
+                elif session is not None and src in heads:
                     c, r, why, before = heads[src]
                     if session.startswith("fresh"):
                         session = _keep_nonce(session, before)
@@ -1373,6 +1453,12 @@ def flow(
                 # the relay numbers messages across the whole run; a step counts its own
                 out.append(Arrow(sender, "batch", receiver, size[:-1], kind=kind))
         elif src == "adapter":
+            device = _renew(text, heads)
+            if device is not None:
+                if any(device in (row.sender, row.receiver) for row in out):
+                    # opened after the device took part: said where it begins
+                    out.append(Arrow(device, "note", device, "new session"))
+                continue
             # the stack's own actions (taking the WM down, bringing it back) are unnumbered
             # preparations: no note of their own, but they change the WM's state as a step does
             numbered = _STEP.match(text)
@@ -1380,19 +1466,21 @@ def flow(
             if match:
                 label = match.group(2).partition(" -- ")[0]
                 if numbered:
-                    host = _HOST_OF[last_wardd]
+                    host = _named_host(label, plugged) or last_host or "host1"
                     out.append(Arrow(host, "note", host, f"{match.group(1)}: {label}"))
-                # the stack takes the WM down, brings it back, or restores it from a backup; its
-                # sessions live in memory only, so none survives
+                # the stack takes the WM down, brings it back, or restores its register from a
+                # backup; its sessions live in memory only, so none survives
                 down = label == "the stack takes the WM down"
-                restarted = down or label.startswith("the stack restored the WM")
-                if "wm" in heads and (
-                    restarted or label == "the stack brings the WM back up"
-                ):
-                    c, r, _, session = heads["wm"]
-                    if restarted:
+                up = label == "the stack brings the WM back up"
+                restored = _WM_RESTORED.match(label)
+                if restored or ("wm" in heads and (down or up)):
+                    c, r, remark, session = heads.get("wm", (0, None, "", ""))
+                    if down or restored:
                         session = "none (sessions do not survive a WM restart)"
-                    heads["wm"] = (c, r, "down" if down else "", session)
+                    if restored and int(restored.group(1)) != c:
+                        # the backup's head, whose root the stack does not say
+                        c, r = int(restored.group(1)), None
+                    heads["wm"] = (c, r, "down" if down else "" if up else remark, session)
     return out
 
 
@@ -1411,8 +1499,13 @@ _READ = re.compile(
     r"|not attested)"
 )
 _EPOCH = re.compile(r"(Manager-signed date|attested at) (\d{9,})")
+# the wardd calls whose result is the head the device was left at (openStore and status report
+# wardd's own)
+_DEVICE_HEAD_CALLS = ("sync", "flush", "catchUp", "revert")
+# a catch-up without the WM: for this session only, or persisted (the MVP; a device set to), when
+# the stored head moves -- wardd's ack does not say so; the date is the WM's attestation, "-" without
 _CAUGHT_UP = re.compile(
-    r"^caught up without the WM: #\d+ -> #(\d+).*?attested at (\d+)"
+    r"^caught up without the WM: #\d+ -> #(\d+).*?attested at ([^\s,]+), (persisted|this session only)"
 )
 
 
@@ -1447,10 +1540,13 @@ def _device_session(body: str, known: Head | None) -> str | None:
             return "not attested this session: reads carry the warning"
     caught = _CAUGHT_UP.match(body)
     if caught:
-        return (
-            f"caught up to #{caught.group(1)} without the WM, this session only;"
-            f" dated by the WM's attestation at {_utc(int(caught.group(2)))}"
+        to, stamp, kept = caught.groups()
+        dated = (
+            f"; dated by the WM's attestation at {_utc(int(stamp))}" if stamp.isdigit() else ""
         )
+        if kept == "persisted":
+            return f"caught up to #{to} without the WM and persisted it{dated}"
+        return f"caught up to #{to} without the WM, this session only{dated}"
     return None
 
 
@@ -1501,7 +1597,19 @@ def setup(step: Step) -> list[str]:
         if rows
         else ["Nothing is known yet: this is where the stack starts."]
     )
-    if step.setup_steps:
+    if step.setup_steps and not any(s.number for s in step.setup_steps):
+        # a session's own preparations before this step (the stack taking the WM down, ...)
+        lines += [
+            "",
+            "Before this step the session ran these preparations (unnumbered: they change the "
+            "stack and check nothing):",
+            "",
+            *(
+                f"- prepared, {'ok' if s.ok else 'FAILED'}: {_cell(s.label)}"
+                for s in step.setup_steps
+            ),
+        ]
+    elif step.setup_steps:
         prepared = [s for s in step.setup_steps if not s.number]
         lines += [
             "",
