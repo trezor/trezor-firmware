@@ -21,6 +21,7 @@ changes across devices and attests the head it holds.
 ## Security and use
 
 - [Threat model and accepted limitations](threat_model.md) · [Security gaps](gaps.md)
+- [MVP gap mitigations](mvp_gap_mitigation.md): how wardd chooses among stored records, and tries again when a Trezor refuses one
 - [Address labels, offline changes and backup](user_story.md)
 
 ## Use cases
