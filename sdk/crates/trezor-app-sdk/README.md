@@ -79,6 +79,9 @@ lto = "fat"
 codegen-units = 1
 split-debuginfo = "off"
 debug = 0
+# dyld rejects a stripped dylib, so an app built for the macOS emulator
+# fails to load without this
+strip = "none"
 debug-assertions = false
 overflow-checks = false
 incremental = false
