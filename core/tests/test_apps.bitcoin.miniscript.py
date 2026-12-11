@@ -126,7 +126,9 @@ class TestMiniscript(TestCaseWithSeed):
         policy = MiniscriptPolicy(descriptor=descriptor, keys=keys, own_index=own_index)
         if coin is None:
             coin = self.coin
-        info = miniscript.validate_policy(self.keychain, coin, policy, name)
+        info = await_result(
+            miniscript.validate_policy(self.keychain, coin, policy, name)
+        )
         return miniscript.RegisteredPolicy(policy, info, coin)
 
     def test_valid(self):

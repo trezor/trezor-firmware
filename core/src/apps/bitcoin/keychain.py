@@ -5,8 +5,6 @@ from trezor import utils
 from trezor.enums import InputScriptType
 from trezor.messages import (
     AuthorizeCoinJoin,
-    MiniscriptGetAddress,
-    MiniscriptRegisterPolicy,
     SignMessage,
     SignTx,
 )

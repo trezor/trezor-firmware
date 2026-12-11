@@ -37,7 +37,7 @@ def derive_node(key: MiniscriptKey, *address_n: int) -> bip32.HDNode:
     return node
 
 
-def validate_policy(
+async def validate_policy(
     keychain: Keychain, coin: CoinInfo, policy: MiniscriptPolicy, name: str
 ) -> MiniscriptRegisteredInfo:
     from trezorminiscript import collect_keys

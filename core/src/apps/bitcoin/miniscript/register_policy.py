@@ -33,7 +33,7 @@ async def register_policy(
 
     policy = msg.policy
 
-    info = validate_policy(keychain, coin, policy, msg.name)
+    info = await validate_policy(keychain, coin, policy, msg.name)
 
     # TODO: Make sure the policy is valid and can be compiled into a script, before user confirmation (derive external & internal address #0)
 
