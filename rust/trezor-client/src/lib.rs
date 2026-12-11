@@ -524,9 +524,10 @@ mod tests {
         };
 
         let mut emulator = init_emulator();
-        let message = "Hello, world!";
-        let digest =
-            bitcoin::secp256k1::Message::from_digest(signed_msg_hash(message).to_byte_array());
+        // "é" as "e" with a combining accent, signed normalized to a single character.
+        let message = "Hello, world! e\u{301}";
+        let digest = signed_msg_hash("Hello, world! \u{e9}").to_byte_array();
+        let digest = bitcoin::secp256k1::Message::from_digest(digest);
         for (path, script_type) in [
             ("m/44h/1h/0h/0/0", InputScriptType::SPENDADDRESS),
             ("m/49h/1h/0h/0/0", InputScriptType::SPENDP2SHWITNESS),
