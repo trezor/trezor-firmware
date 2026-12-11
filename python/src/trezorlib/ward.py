@@ -291,10 +291,20 @@ def queue_delete_entry(
     session: "Session",
     app_id: str,
     identifier: bytes,
+    local_copy: bool = False,
 ) -> messages.WardQueueDeleteAck:
-    """Remove what the device holds locally -- a queued change, a pinned copy, or an unreadable
-    record -- on confirmation. Not a WARD deletion; `missing` is an answer, not a failure."""
-    return _keyed_call(session, messages.WardQueueDeleteEntry, app_id, identifier, messages.WardQueueDeleteAck)
+    """Discard a queued change, on confirmation. Not a WARD deletion.
+
+    Anything else held at the path answers `missing`, with no screen. With `local_copy` any local
+    record goes instead -- a queued change, a copy of a published entry, an unreadable record --
+    each on its own confirmation. `removed` in the ack says which; `missing` is an answer, not a
+    failure."""
+    return session.call(
+        messages.WardQueueDeleteEntry(
+            app_id=app_id, identifier=identifier, local_copy=local_copy or None
+        ),
+        expect=messages.WardQueueDeleteAck,
+    )
 
 
 def queue_get_entry(

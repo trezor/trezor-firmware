@@ -51,7 +51,7 @@ import "options.proto";
  * stored under nothing.
  *
  * THE OFFLINE QUEUE HAS ITS OWN REQUESTS. WardQueueSetEntry / WardQueueDeleteEntry /
- * WardQueueGetEntry, each with its own ack. They are not modes of the messages above: a
+ * WardQueueGetEntry. They are not modes of the messages above: a
  * request whose meaning depends on whether the session happens to be synced is one a host
  * cannot reason about, and it made "did my change apply?" a question about hidden state. The
  * online requests now REFUSE when there is no synced session and say which message to use.
@@ -237,7 +237,8 @@ message WardEntryAck {
 }
 
 /**
- * THE OFFLINE QUEUE: three requests, three acks, no shared shapes.
+ * THE OFFLINE QUEUE: three requests, none of them answered with a leaf. A queued change is
+ * answered with Success, a removal with WardQueueDeleteAck, an export with WardQueueGetAck.
  *
  * Everything below operates on the DEVICE'S OWN STORE and never on the trie. Nothing here
  * derives a root, stamps a counter or produces a leaf -- it cannot, because with no synced host
@@ -307,14 +308,21 @@ message WardQueueSetEntry {
 }
 
 /**
- * Request: remove what the DEVICE holds for (app_id, identifier): a queued change, a pinned copy,
- * or a record this build cannot read. NOT a WARD deletion: the entry itself is untouched, and
- * WardDeleteEntry remains the only way to remove one from the tree.
+ * Request: remove what the DEVICE holds for (app_id, identifier). NOT a WARD deletion: the entry
+ * itself is untouched, and WardDeleteEntry remains the only way to remove one from the tree.
  *
- * ONE MESSAGE, A SCREEN PER QUESTION. "Do not publish this" (a queued change) and "stop keeping
- * this here" (a pinned copy) are different questions, so each gets its own confirmation, saying
- * what is lost. This is also the ONLY way a record leaves flash: nothing evicts, expires or
- * cleans up. The device derives entry_key itself; the host cannot name an arbitrary path.
+ * BY DEFAULT IT DISCARDS A QUEUED CHANGE AND NOTHING ELSE. Anything else held at the path -- a
+ * copy of a published entry (pinned, or a queued change that has since settled), a record this
+ * build cannot read -- answers `missing`, with no screen and no erase, exactly as when nothing is
+ * held. A host reconciling its view of the queue can therefore ask about every path it believes
+ * queued without ever putting a destructive question in front of the user.
+ *
+ * `local_copy` asks for the local record WHATEVER IT IS: a queued change, a copy of a published
+ * entry, this entry's record if it cannot be read, or -- when the path holds nothing but some
+ * other record is unreadable -- that record, by slot. Each kind has its own held confirmation
+ * saying what is lost, and the ack says which kind went. This is the ONLY way a record leaves
+ * flash: nothing evicts, expires or cleans up. The device derives entry_key itself; the host
+ * cannot name an arbitrary path.
  * @start
  * @next WardQueueDeleteAck
  * @next Failure
@@ -324,22 +332,34 @@ message WardQueueDeleteEntry {
 
     optional string app_id     = 1;  // domain that owns the entry
     optional bytes  identifier = 2;  // key within that domain
+    optional bool   local_copy = 3;  // remove any local record, not only a queued change
 }
 
 /**
  * Response: what happened to the local record.
  *
- * `missing` is reported rather than raised because "there was nothing held" is an ANSWER, not
- * a failure -- a host draining its own view of the queue will legitimately ask about a path the
+ * `missing` is reported rather than raised because "nothing to remove" is an ANSWER, not a
+ * failure -- a host draining its own view of the queue will legitimately ask about a path the
  * device has already published. No screen is shown in that case either: a hold-to-confirm that
  * always means "nothing happened" is one that gets approved without being read.
+ *
+ * Otherwise `removed` says what went, so "discarded a change that was never published" and
+ * "removed a copy of a published entry" are never the same answer.
  * @end
  */
 message WardQueueDeleteAck {
     option (experimental_message) = true;
 
+    enum WardLocalRecord {
+        QUEUED_CHANGE     = 1;  // a change never published; it is lost
+        LOCAL_COPY        = 2;  // a copy of a published entry; the entry itself is untouched
+        UNREADABLE_COPY   = 3;  // this entry's record, which this build cannot read
+        UNREADABLE_RECORD = 4;  // another record this build cannot read, removed by slot
+    }
+
     reserved 1;                    // was entry_key; the request already named the entry
-    optional bool  missing   = 2;  // set when the device held nothing at this path
+    optional bool  missing   = 2;  // nothing was removed: nothing held, or not a queued change
+    optional WardLocalRecord removed = 3;  // what was removed; absent with `missing`
 }
 
 /**

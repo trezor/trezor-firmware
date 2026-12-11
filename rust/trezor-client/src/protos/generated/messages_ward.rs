@@ -1955,6 +1955,8 @@ pub struct WardQueueDeleteEntry {
     pub app_id: ::std::option::Option<::std::string::String>,
     // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardQueueDeleteEntry.identifier)
     pub identifier: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardQueueDeleteEntry.local_copy)
+    pub local_copy: ::std::option::Option<bool>,
     // special fields
     // @@protoc_insertion_point(special_field:hw.trezor.messages.ward.WardQueueDeleteEntry.special_fields)
     pub special_fields: ::protobuf::SpecialFields,
@@ -2043,8 +2045,27 @@ impl WardQueueDeleteEntry {
         self.identifier.take().unwrap_or_else(|| ::std::vec::Vec::new())
     }
 
+    // optional bool local_copy = 3;
+
+    pub fn local_copy(&self) -> bool {
+        self.local_copy.unwrap_or(false)
+    }
+
+    pub fn clear_local_copy(&mut self) {
+        self.local_copy = ::std::option::Option::None;
+    }
+
+    pub fn has_local_copy(&self) -> bool {
+        self.local_copy.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_local_copy(&mut self, v: bool) {
+        self.local_copy = ::std::option::Option::Some(v);
+    }
+
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(2);
+        let mut fields = ::std::vec::Vec::with_capacity(3);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "app_id",
@@ -2055,6 +2076,11 @@ impl WardQueueDeleteEntry {
             "identifier",
             |m: &WardQueueDeleteEntry| { &m.identifier },
             |m: &mut WardQueueDeleteEntry| { &mut m.identifier },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "local_copy",
+            |m: &WardQueueDeleteEntry| { &m.local_copy },
+            |m: &mut WardQueueDeleteEntry| { &mut m.local_copy },
         ));
         ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<WardQueueDeleteEntry>(
             "WardQueueDeleteEntry",
@@ -2080,6 +2106,9 @@ impl ::protobuf::Message for WardQueueDeleteEntry {
                 18 => {
                     self.identifier = ::std::option::Option::Some(is.read_bytes()?);
                 },
+                24 => {
+                    self.local_copy = ::std::option::Option::Some(is.read_bool()?);
+                },
                 tag => {
                     ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
                 },
@@ -2098,6 +2127,9 @@ impl ::protobuf::Message for WardQueueDeleteEntry {
         if let Some(v) = self.identifier.as_ref() {
             my_size += ::protobuf::rt::bytes_size(2, &v);
         }
+        if let Some(v) = self.local_copy {
+            my_size += 1 + 1;
+        }
         my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
         self.special_fields.cached_size().set(my_size as u32);
         my_size
@@ -2109,6 +2141,9 @@ impl ::protobuf::Message for WardQueueDeleteEntry {
         }
         if let Some(v) = self.identifier.as_ref() {
             os.write_bytes(2, v)?;
+        }
+        if let Some(v) = self.local_copy {
+            os.write_bool(3, v)?;
         }
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
@@ -2129,6 +2164,7 @@ impl ::protobuf::Message for WardQueueDeleteEntry {
     fn clear(&mut self) {
         self.app_id = ::std::option::Option::None;
         self.identifier = ::std::option::Option::None;
+        self.local_copy = ::std::option::Option::None;
         self.special_fields.clear();
     }
 
@@ -2136,6 +2172,7 @@ impl ::protobuf::Message for WardQueueDeleteEntry {
         static instance: WardQueueDeleteEntry = WardQueueDeleteEntry {
             app_id: ::std::option::Option::None,
             identifier: ::std::option::Option::None,
+            local_copy: ::std::option::Option::None,
             special_fields: ::protobuf::SpecialFields::new(),
         };
         &instance
@@ -2165,6 +2202,8 @@ pub struct WardQueueDeleteAck {
     // message fields
     // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardQueueDeleteAck.missing)
     pub missing: ::std::option::Option<bool>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.ward.WardQueueDeleteAck.removed)
+    pub removed: ::std::option::Option<::protobuf::EnumOrUnknown<ward_queue_delete_ack::WardLocalRecord>>,
     // special fields
     // @@protoc_insertion_point(special_field:hw.trezor.messages.ward.WardQueueDeleteAck.special_fields)
     pub special_fields: ::protobuf::SpecialFields,
@@ -2200,13 +2239,40 @@ impl WardQueueDeleteAck {
         self.missing = ::std::option::Option::Some(v);
     }
 
+    // optional .hw.trezor.messages.ward.WardQueueDeleteAck.WardLocalRecord removed = 3;
+
+    pub fn removed(&self) -> ward_queue_delete_ack::WardLocalRecord {
+        match self.removed {
+            Some(e) => e.enum_value_or(ward_queue_delete_ack::WardLocalRecord::QUEUED_CHANGE),
+            None => ward_queue_delete_ack::WardLocalRecord::QUEUED_CHANGE,
+        }
+    }
+
+    pub fn clear_removed(&mut self) {
+        self.removed = ::std::option::Option::None;
+    }
+
+    pub fn has_removed(&self) -> bool {
+        self.removed.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_removed(&mut self, v: ward_queue_delete_ack::WardLocalRecord) {
+        self.removed = ::std::option::Option::Some(::protobuf::EnumOrUnknown::new(v));
+    }
+
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(1);
+        let mut fields = ::std::vec::Vec::with_capacity(2);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "missing",
             |m: &WardQueueDeleteAck| { &m.missing },
             |m: &mut WardQueueDeleteAck| { &mut m.missing },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "removed",
+            |m: &WardQueueDeleteAck| { &m.removed },
+            |m: &mut WardQueueDeleteAck| { &mut m.removed },
         ));
         ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<WardQueueDeleteAck>(
             "WardQueueDeleteAck",
@@ -2229,6 +2295,9 @@ impl ::protobuf::Message for WardQueueDeleteAck {
                 16 => {
                     self.missing = ::std::option::Option::Some(is.read_bool()?);
                 },
+                24 => {
+                    self.removed = ::std::option::Option::Some(is.read_enum_or_unknown()?);
+                },
                 tag => {
                     ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
                 },
@@ -2244,6 +2313,9 @@ impl ::protobuf::Message for WardQueueDeleteAck {
         if let Some(v) = self.missing {
             my_size += 1 + 1;
         }
+        if let Some(v) = self.removed {
+            my_size += ::protobuf::rt::int32_size(3, v.value());
+        }
         my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
         self.special_fields.cached_size().set(my_size as u32);
         my_size
@@ -2252,6 +2324,9 @@ impl ::protobuf::Message for WardQueueDeleteAck {
     fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
         if let Some(v) = self.missing {
             os.write_bool(2, v)?;
+        }
+        if let Some(v) = self.removed {
+            os.write_enum(3, ::protobuf::EnumOrUnknown::value(&v))?;
         }
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
@@ -2271,12 +2346,14 @@ impl ::protobuf::Message for WardQueueDeleteAck {
 
     fn clear(&mut self) {
         self.missing = ::std::option::Option::None;
+        self.removed = ::std::option::Option::None;
         self.special_fields.clear();
     }
 
     fn default_instance() -> &'static WardQueueDeleteAck {
         static instance: WardQueueDeleteAck = WardQueueDeleteAck {
             missing: ::std::option::Option::None,
+            removed: ::std::option::Option::None,
             special_fields: ::protobuf::SpecialFields::new(),
         };
         &instance
@@ -2298,6 +2375,87 @@ impl ::std::fmt::Display for WardQueueDeleteAck {
 
 impl ::protobuf::reflect::ProtobufValue for WardQueueDeleteAck {
     type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+/// Nested message and enums of message `WardQueueDeleteAck`
+pub mod ward_queue_delete_ack {
+    #[derive(Clone,Copy,PartialEq,Eq,Debug,Hash)]
+    // @@protoc_insertion_point(enum:hw.trezor.messages.ward.WardQueueDeleteAck.WardLocalRecord)
+    pub enum WardLocalRecord {
+        // @@protoc_insertion_point(enum_value:hw.trezor.messages.ward.WardQueueDeleteAck.WardLocalRecord.QUEUED_CHANGE)
+        QUEUED_CHANGE = 1,
+        // @@protoc_insertion_point(enum_value:hw.trezor.messages.ward.WardQueueDeleteAck.WardLocalRecord.LOCAL_COPY)
+        LOCAL_COPY = 2,
+        // @@protoc_insertion_point(enum_value:hw.trezor.messages.ward.WardQueueDeleteAck.WardLocalRecord.UNREADABLE_COPY)
+        UNREADABLE_COPY = 3,
+        // @@protoc_insertion_point(enum_value:hw.trezor.messages.ward.WardQueueDeleteAck.WardLocalRecord.UNREADABLE_RECORD)
+        UNREADABLE_RECORD = 4,
+    }
+
+    impl ::protobuf::Enum for WardLocalRecord {
+        const NAME: &'static str = "WardLocalRecord";
+
+        fn value(&self) -> i32 {
+            *self as i32
+        }
+
+        fn from_i32(value: i32) -> ::std::option::Option<WardLocalRecord> {
+            match value {
+                1 => ::std::option::Option::Some(WardLocalRecord::QUEUED_CHANGE),
+                2 => ::std::option::Option::Some(WardLocalRecord::LOCAL_COPY),
+                3 => ::std::option::Option::Some(WardLocalRecord::UNREADABLE_COPY),
+                4 => ::std::option::Option::Some(WardLocalRecord::UNREADABLE_RECORD),
+                _ => ::std::option::Option::None
+            }
+        }
+
+        fn from_str(str: &str) -> ::std::option::Option<WardLocalRecord> {
+            match str {
+                "QUEUED_CHANGE" => ::std::option::Option::Some(WardLocalRecord::QUEUED_CHANGE),
+                "LOCAL_COPY" => ::std::option::Option::Some(WardLocalRecord::LOCAL_COPY),
+                "UNREADABLE_COPY" => ::std::option::Option::Some(WardLocalRecord::UNREADABLE_COPY),
+                "UNREADABLE_RECORD" => ::std::option::Option::Some(WardLocalRecord::UNREADABLE_RECORD),
+                _ => ::std::option::Option::None
+            }
+        }
+
+        const VALUES: &'static [WardLocalRecord] = &[
+            WardLocalRecord::QUEUED_CHANGE,
+            WardLocalRecord::LOCAL_COPY,
+            WardLocalRecord::UNREADABLE_COPY,
+            WardLocalRecord::UNREADABLE_RECORD,
+        ];
+    }
+
+    impl ::protobuf::EnumFull for WardLocalRecord {
+        fn enum_descriptor() -> ::protobuf::reflect::EnumDescriptor {
+            static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::EnumDescriptor> = ::protobuf::rt::Lazy::new();
+            descriptor.get(|| super::file_descriptor().enum_by_package_relative_name("WardQueueDeleteAck.WardLocalRecord").unwrap()).clone()
+        }
+
+        fn descriptor(&self) -> ::protobuf::reflect::EnumValueDescriptor {
+            let index = match self {
+                WardLocalRecord::QUEUED_CHANGE => 0,
+                WardLocalRecord::LOCAL_COPY => 1,
+                WardLocalRecord::UNREADABLE_COPY => 2,
+                WardLocalRecord::UNREADABLE_RECORD => 3,
+            };
+            Self::enum_descriptor().value_by_index(index)
+        }
+    }
+
+    // Note, `Default` is implemented although default value is not 0
+    impl ::std::default::Default for WardLocalRecord {
+        fn default() -> Self {
+            WardLocalRecord::QUEUED_CHANGE
+        }
+    }
+
+    impl WardLocalRecord {
+        pub(in super) fn generated_enum_descriptor_data() -> ::protobuf::reflect::GeneratedEnumDescriptorData {
+            ::protobuf::reflect::GeneratedEnumDescriptorData::new::<WardLocalRecord>("WardQueueDeleteAck.WardLocalRecord")
+        }
+    }
 }
 
 // @@protoc_insertion_point(message:hw.trezor.messages.ward.WardQueueGetEntry)
@@ -4272,36 +4430,41 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     er\x18\x02\x20\x01(\x0cR\nidentifier\x12\x14\n\x05value\x18\x03\x20\x01(\
     \x0cR\x05value\x12\x10\n\x03mac\x18\x04\x20\x01(\x0cR\x03mac\x12\x18\n\
     \x07compact\x18\x07\x20\x01(\x08R\x07compact:\x04\x88\xb2\x19\x01J\x04\
-    \x08\x05\x10\x06J\x04\x08\x06\x10\x07\"S\n\x14WardQueueDeleteEntry\x12\
+    \x08\x05\x10\x06J\x04\x08\x06\x10\x07\"r\n\x14WardQueueDeleteEntry\x12\
     \x15\n\x06app_id\x18\x01\x20\x01(\tR\x05appId\x12\x1e\n\nidentifier\x18\
-    \x02\x20\x01(\x0cR\nidentifier:\x04\x88\xb2\x19\x01\":\n\x12WardQueueDel\
-    eteAck\x12\x18\n\x07missing\x18\x02\x20\x01(\x08R\x07missing:\x04\x88\
-    \xb2\x19\x01J\x04\x08\x01\x10\x02\"P\n\x11WardQueueGetEntry\x12\x15\n\
-    \x06app_id\x18\x01\x20\x01(\tR\x05appId\x12\x1e\n\nidentifier\x18\x02\
-    \x20\x01(\x0cR\nidentifier:\x04\x88\xb2\x19\x01\"\xdd\x01\n\x0fWardQueue\
-    GetAck\x12\x18\n\x07missing\x18\x02\x20\x01(\x08R\x07missing\x12\x18\n\
-    \x07pending\x18\x03\x20\x01(\x08R\x07pending\x12\x19\n\x08key_type\x18\
-    \x07\x20\x01(\tR\x07keyType\x12\x15\n\x06app_id\x18\x08\x20\x01(\tR\x05a\
-    ppId\x12\x1e\n\nidentifier\x18\t\x20\x01(\x0cR\nidentifier\x12\x14\n\x05\
-    value\x18\n\x20\x01(\x0cR\x05value\x12\x10\n\x03mac\x18\x0b\x20\x01(\x0c\
-    R\x03mac:\x04\x88\xb2\x19\x01J\x04\x08\x01\x10\x02J\x04\x08\x04\x10\x05J\
-    \x04\x08\x05\x10\x06J\x04\x08\x06\x10\x07\"\xfc\x01\n\rWardChainLink\x12\
-    !\n\x0cfrom_counter\x18\x01\x20\x01(\rR\x0bfromCounter\x12\x1b\n\tfrom_r\
-    oot\x18\x02\x20\x01(\x0cR\x08fromRoot\x12\x1d\n\nto_counter\x18\x03\x20\
-    \x01(\rR\ttoCounter\x12\x17\n\x07to_root\x18\x04\x20\x01(\x0cR\x06toRoot\
-    \x12\x1f\n\x0bauth_commit\x18\x05\x20\x01(\x0cR\nauthCommit\x12L\n\nacce\
-    ptance\x18\x06\x20\x01(\x0b2,.hw.trezor.messages.ward.WardChainAcceptanc\
-    eR\nacceptance:\x04\x88\xb2\x19\x01\"x\n\x13WardChainAcceptance\x12\x14\
-    \n\x05nonce\x18\x01\x20\x01(\x0cR\x05nonce\x12\x1c\n\ttimestamp\x18\x03\
-    \x20\x01(\x04R\ttimestamp\x12!\n\x0cwm_signature\x18\x04\x20\x01(\x0cR\
-    \x0bwmSignature:\x04\x88\xb2\x19\x01J\x04\x08\x02\x10\x03\"j\n\x0eWardFl\
-    ushQueue\x12\x15\n\x06app_id\x18\x01\x20\x01(\tR\x05appId\x12\x1e\n\nide\
-    ntifier\x18\x02\x20\x01(\x0cR\nidentifier\x12\x1b\n\tmax_batch\x18\x03\
-    \x20\x01(\rR\x08maxBatch:\x04\x88\xb2\x19\x01\"\x14\n\x0cWardResetApp:\
-    \x04\x88\xb2\x19\x01\"-\n\x0eWardExportKeys\x12\x15\n\x06app_id\x18\x01\
-    \x20\x02(\tR\x05appId:\x04\x88\xb2\x19\x01\"0\n\x11WardExportKeysAck\x12\
-    \x15\n\x06k_data\x18\x01\x20\x02(\x0cR\x05kData:\x04\x88\xb2\x19\x01B8\n\
-    #com.satoshilabs.trezor.lib.protobufB\x11TrezorMessageWard\
+    \x02\x20\x01(\x0cR\nidentifier\x12\x1d\n\nlocal_copy\x18\x03\x20\x01(\
+    \x08R\tlocalCopy:\x04\x88\xb2\x19\x01\"\xf3\x01\n\x12WardQueueDeleteAck\
+    \x12\x18\n\x07missing\x18\x02\x20\x01(\x08R\x07missing\x12U\n\x07removed\
+    \x18\x03\x20\x01(\x0e2;.hw.trezor.messages.ward.WardQueueDeleteAck.WardL\
+    ocalRecordR\x07removed\"`\n\x0fWardLocalRecord\x12\x11\n\rQUEUED_CHANGE\
+    \x10\x01\x12\x0e\n\nLOCAL_COPY\x10\x02\x12\x13\n\x0fUNREADABLE_COPY\x10\
+    \x03\x12\x15\n\x11UNREADABLE_RECORD\x10\x04:\x04\x88\xb2\x19\x01J\x04\
+    \x08\x01\x10\x02\"P\n\x11WardQueueGetEntry\x12\x15\n\x06app_id\x18\x01\
+    \x20\x01(\tR\x05appId\x12\x1e\n\nidentifier\x18\x02\x20\x01(\x0cR\nident\
+    ifier:\x04\x88\xb2\x19\x01\"\xdd\x01\n\x0fWardQueueGetAck\x12\x18\n\x07m\
+    issing\x18\x02\x20\x01(\x08R\x07missing\x12\x18\n\x07pending\x18\x03\x20\
+    \x01(\x08R\x07pending\x12\x19\n\x08key_type\x18\x07\x20\x01(\tR\x07keyTy\
+    pe\x12\x15\n\x06app_id\x18\x08\x20\x01(\tR\x05appId\x12\x1e\n\nidentifie\
+    r\x18\t\x20\x01(\x0cR\nidentifier\x12\x14\n\x05value\x18\n\x20\x01(\x0cR\
+    \x05value\x12\x10\n\x03mac\x18\x0b\x20\x01(\x0cR\x03mac:\x04\x88\xb2\x19\
+    \x01J\x04\x08\x01\x10\x02J\x04\x08\x04\x10\x05J\x04\x08\x05\x10\x06J\x04\
+    \x08\x06\x10\x07\"\xfc\x01\n\rWardChainLink\x12!\n\x0cfrom_counter\x18\
+    \x01\x20\x01(\rR\x0bfromCounter\x12\x1b\n\tfrom_root\x18\x02\x20\x01(\
+    \x0cR\x08fromRoot\x12\x1d\n\nto_counter\x18\x03\x20\x01(\rR\ttoCounter\
+    \x12\x17\n\x07to_root\x18\x04\x20\x01(\x0cR\x06toRoot\x12\x1f\n\x0bauth_\
+    commit\x18\x05\x20\x01(\x0cR\nauthCommit\x12L\n\nacceptance\x18\x06\x20\
+    \x01(\x0b2,.hw.trezor.messages.ward.WardChainAcceptanceR\nacceptance:\
+    \x04\x88\xb2\x19\x01\"x\n\x13WardChainAcceptance\x12\x14\n\x05nonce\x18\
+    \x01\x20\x01(\x0cR\x05nonce\x12\x1c\n\ttimestamp\x18\x03\x20\x01(\x04R\t\
+    timestamp\x12!\n\x0cwm_signature\x18\x04\x20\x01(\x0cR\x0bwmSignature:\
+    \x04\x88\xb2\x19\x01J\x04\x08\x02\x10\x03\"j\n\x0eWardFlushQueue\x12\x15\
+    \n\x06app_id\x18\x01\x20\x01(\tR\x05appId\x12\x1e\n\nidentifier\x18\x02\
+    \x20\x01(\x0cR\nidentifier\x12\x1b\n\tmax_batch\x18\x03\x20\x01(\rR\x08m\
+    axBatch:\x04\x88\xb2\x19\x01\"\x14\n\x0cWardResetApp:\x04\x88\xb2\x19\
+    \x01\"-\n\x0eWardExportKeys\x12\x15\n\x06app_id\x18\x01\x20\x02(\tR\x05a\
+    ppId:\x04\x88\xb2\x19\x01\"0\n\x11WardExportKeysAck\x12\x15\n\x06k_data\
+    \x18\x01\x20\x02(\x0cR\x05kData:\x04\x88\xb2\x19\x01B8\n#com.satoshilabs\
+    .trezor.lib.protobufB\x11TrezorMessageWard\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file
@@ -4338,7 +4501,8 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
             messages.push(WardResetApp::generated_message_descriptor_data());
             messages.push(WardExportKeys::generated_message_descriptor_data());
             messages.push(WardExportKeysAck::generated_message_descriptor_data());
-            let mut enums = ::std::vec::Vec::with_capacity(0);
+            let mut enums = ::std::vec::Vec::with_capacity(1);
+            enums.push(ward_queue_delete_ack::WardLocalRecord::generated_enum_descriptor_data());
             ::protobuf::reflect::GeneratedFileDescriptor::new_generated(
                 file_descriptor_proto(),
                 deps,

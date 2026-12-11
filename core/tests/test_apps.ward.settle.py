@@ -239,6 +239,111 @@ class TestWardClaimSettlement(unittest.TestCase):
         self.assertTrue(await_result(OS.named("address", "btc", b"addr1")))
         self.assertFalse(await_result(OS.named("address", "btc", b"addr9")))
 
+    # --- WardQueueDeleteEntry on unreadable records ---------------------------------
+
+    def _queue_delete(self, identifier, local_copy=None, answer=None):
+        """Run the handler with the confirmation patched; returns (ack, [(name, title)])."""
+        import trezor.ui.layouts as layouts
+        from trezor.messages import WardQueueDeleteEntry
+
+        from apps.ward.queue_delete_entry import queue_delete_entry
+
+        shown = []
+        saved_confirm = layouts.confirm_properties
+        saved_init = seed_module.raise_if_not_initialized
+
+        async def _confirm(br_name, title, props, *args, **kwargs):
+            shown.append((br_name, title))
+            if answer is not None:
+                raise answer
+
+        layouts.confirm_properties = _confirm
+        # the request needs a seed; the patched one stands in for an initialised device
+        seed_module.raise_if_not_initialized = lambda: None
+        try:
+            ack = await_result(
+                queue_delete_entry(
+                    WardQueueDeleteEntry(
+                        app_id="btc", identifier=identifier, local_copy=local_copy
+                    )
+                )
+            )
+        finally:
+            layouts.confirm_properties = saved_confirm
+            seed_module.raise_if_not_initialized = saved_init
+        return ack, shown
+
+    def test_queue_delete_leaves_an_unreadable_record_without_local_copy(self):
+        """Not a queued change it can read, so not the default request's to remove: `missing`,
+        no screen, and the record stays -- whether it is this entry's or another's."""
+        from storage import ward as ward_store
+
+        await_result(OS.put("address", "btc", b"addr1", b"v1", True))
+        slot, raw = self._corrupt(b"addr1")
+
+        for identifier in (b"addr1", b"addr9"):
+            ack, shown = self._queue_delete(identifier)
+            self.assertTrue(ack.missing)
+            self.assertIsNone(ack.removed)
+            self.assertEqual(shown, [])
+        self.assertEqual(ward_store.store_read_slot(slot), raw)
+
+    def test_queue_delete_removes_this_entrys_unreadable_copy_with_local_copy(self):
+        from storage import ward as ward_store
+        from trezor.enums import WardLocalRecord
+
+        await_result(OS.put("address", "btc", b"addr1", b"v1", True))
+        slot, _raw = self._corrupt(b"addr1")
+
+        ack, shown = self._queue_delete(b"addr1", local_copy=True)
+
+        self.assertEqual(shown, [("ward_erase_cached_entry", "Remove unreadable copy?")])
+        self.assertIsNone(ack.missing)
+        self.assertEqual(ack.removed, WardLocalRecord.UNREADABLE_COPY)
+        self.assertIsNone(ward_store.store_read_slot(slot))
+        self.assertEqual(await_result(OS.get("address", "btc", b"addr1"))[0], OS.MISS)
+
+    def _from_newer_firmware(self, identifier):
+        """Rewrite a stored record as one of a version this build does not know: it can no longer
+        be found by name, only listed by slot (`store_find_unreadable`)."""
+        from storage import ward as ward_store
+
+        _status, entry = await_result(OS.get("address", "btc", identifier))
+        raw = bytes([0x7F]) + entry.raw[1:]
+        ward_store.store_write_slot(entry.slot, raw)
+        return entry.slot, raw
+
+    def test_queue_delete_removes_another_unreadable_record_by_slot_with_local_copy(self):
+        """Asked about a path whose record cannot be named -- a record from newer firmware --
+        the screen says it is not this entry, and that record goes by slot."""
+        from storage import ward as ward_store
+        from trezor.enums import WardLocalRecord
+
+        await_result(OS.put("address", "btc", b"addr1", b"v1", True))
+        slot, raw = self._from_newer_firmware(b"addr1")
+
+        ack, shown = self._queue_delete(b"addr9")  # without the flag: left alone
+        self.assertTrue(ack.missing)
+        self.assertEqual(shown, [])
+        self.assertEqual(ward_store.store_read_slot(slot), raw)
+
+        ack, shown = self._queue_delete(b"addr9", local_copy=True)
+
+        self.assertEqual(shown, [("ward_erase_cached_entry", "Remove unreadable record?")])
+        self.assertEqual(ack.removed, WardLocalRecord.UNREADABLE_RECORD)
+        self.assertIsNone(ward_store.store_read_slot(slot))
+
+    def test_queue_delete_of_an_unreadable_record_declined_keeps_it(self):
+        from storage import ward as ward_store
+        from trezor.wire import ActionCancelled
+
+        await_result(OS.put("address", "btc", b"addr1", b"v1", True))
+        slot, raw = self._corrupt(b"addr1")
+
+        with self.assertRaises(ActionCancelled):
+            self._queue_delete(b"addr1", local_copy=True, answer=ActionCancelled())
+        self.assertEqual(ward_store.store_read_slot(slot), raw)
+
 
 if __name__ == "__main__":
     unittest.main()

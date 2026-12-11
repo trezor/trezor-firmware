@@ -469,6 +469,12 @@ if TYPE_CHECKING:
         DelegateResourceContract = 57
         UnDelegateResourceContract = 58
 
+    class WardLocalRecord(IntEnum):
+        QUEUED_CHANGE = 1
+        LOCAL_COPY = 2
+        UNREADABLE_COPY = 3
+        UNREADABLE_RECORD = 4
+
     class MessageType(IntEnum):
         Initialize = 0
         Ping = 1
