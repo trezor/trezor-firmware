@@ -5321,53 +5321,6 @@ def test_ward_cancelling_a_replacement_leaves_the_old_copy(session: Session):
 
 
 @pytest.mark.models("core")
-def test_ward_erase_removes_the_copy_only_after_confirmation(session: Session):
-    store = WardTrie()
-    _seed(session, store, b"addr1", b"erase_me")
-    _pin(session, store, b"addr1", "ward_pin_cached_entry")
-
-    # cancelled: flash untouched
-    with session.test_ctx as ctx:
-        ctx.set_input_flow(reject_flow(session))
-        with pytest.raises(exceptions.Cancelled):
-            ward.queue_delete_entry(session, _APP, b"addr1")
-
-    rec = _offline_read(session.test_ctx.get_session(), b"addr1")
-    assert "erase_me" in rec.squashed
-
-    # confirmed: gone
-    erased = _Recorded()
-    with session.test_ctx as ctx:
-        ctx.set_expected_responses(
-            # The offline read above ran on a session of its own, so on v1 this pays to come back.
-            session_switch_prefix()
-            + [m.ButtonRequest(name="ward_erase_cached_entry"), m.WardQueueDeleteAck]
-        )
-        ctx.set_input_flow(
-            InputFlowConfirmAllWarnings(session, on_page=erased.on_page).get()
-        )
-        ward.queue_delete_entry(session, _APP, b"addr1")
-
-    assert "remove offline copy" in erased.title
-    assert "erase_me" in erased.squashed  # named what was being lost
-
-    rec = _offline_read(session.test_ctx.get_session(), b"addr1")
-    assert "not kept offline" in rec.title
-
-
-@pytest.mark.models("core")
-def test_ward_erasing_something_not_kept_is_a_silent_no_op(session: Session):
-    """No screen, because a hold that always means "nothing happened" trains the user to
-    approve without reading -- the same reasoning as the idempotent delete."""
-    store = WardTrie()
-    _seed(session, store, b"addr1", b"v")
-
-    with session.test_ctx as ctx:
-        ctx.set_expected_responses([m.WardQueueDeleteAck])
-        assert ward.queue_delete_entry(session, _APP, b"addr1").missing
-
-
-@pytest.mark.models("core")
 def test_ward_deleting_an_entry_leaves_the_offline_copy(session: Session):
     """Two different questions, and one confirmation cannot stand for both.
 
@@ -5401,7 +5354,7 @@ def test_ward_offline_write_is_queued_not_applied(session: Session):
     make the user's confirmation retroactively untrue.
 
     It says so by the MESSAGE TYPE: a plain `Success`, so there is no leaf-shaped answer for a host
-    to store and no flag it can fail to read."""
+    to store, and its `message` says it was queued -- a restore says it was restored."""
     rec = _Recorded()
 
     with session.test_ctx as ctx:
@@ -5414,8 +5367,9 @@ def test_ward_offline_write_is_queued_not_applied(session: Session):
         ack = ward.queue_set_entry(session, _APP, b"addr1", b"queued_value")
 
     # Not a leaf, not a counter, and not even the path, which nothing needs until the change
-    # reaches the tree: there is no field on it to misread.
+    # reaches the tree: only the message, which says what happened.
     assert isinstance(ack, m.Success)
+    assert ack.message == "WARD change queued"
     assert "queue" in rec.title
     assert "not applied yet" in rec.text.lower()
 
@@ -5757,32 +5711,6 @@ def test_ward_a_confirmed_change_becomes_an_offline_copy(session: Session):
 
 
 @pytest.mark.models("core")
-def test_ward_discarding_a_queued_change_is_confirmed_and_says_what_it_is(
-    session: Session,
-):
-    """Erasing a pending record DISCARDS a change that was never published -- calling that a
-    deletion would suggest WARD ever had it."""
-
-    with session.test_ctx as ctx:
-        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
-        ward.queue_set_entry(session, _APP, b"addr1", b"discard_me")
-
-    rec = _Recorded()
-    with session.test_ctx as ctx:
-        ctx.set_expected_responses(
-            [m.ButtonRequest(name="ward_queue_delete_entry"), m.WardQueueDeleteAck]
-        )
-        ctx.set_input_flow(
-            InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
-        )
-        ward.queue_delete_entry(session, _APP, b"addr1")
-
-    assert "discard queued change" in rec.title
-    assert "discard_me" in rec.squashed
-    assert "never published" in rec.text.lower()
-
-
-@pytest.mark.models("core")
 def test_ward_delete_requires_a_connection(session: Session):
     """A queued delete cannot be made safe yet: `EMPTY_PART` is plaintext, so any host can
     construct a delete leaf for any entry_key, and uploading queued deletes would hand a host
@@ -5852,7 +5780,9 @@ def test_ward_get_entry_refuses_offline_and_names_the_queue_request(session: Ses
 
 @pytest.mark.models("core")
 def test_ward_queue_delete_discards_a_queued_change(session: Session):
-    """The queue delete removes a change that was never published -- and nothing else."""
+    """The queue delete removes a change that was never published -- and, without `local_copy`,
+    nothing else. Calling that a deletion would suggest WARD ever had it, so the screen says
+    DISCARD, and the ack says what went."""
     with session.test_ctx as ctx:
         ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
         ward.queue_set_entry(session, _APP, b"addr1", b"never_published")
@@ -5868,8 +5798,10 @@ def test_ward_queue_delete_discards_a_queued_change(session: Session):
         ack = ward.queue_delete_entry(session, _APP, b"addr1")
 
     assert ack.missing is None
+    assert ack.removed == m.WardLocalRecord.QUEUED_CHANGE
     assert "discard queued change" in rec.title
     assert "never_published" in rec.squashed
+    assert "never published" in rec.text.lower()
 
     # and it is really gone, which the local read is the only way to see
     after = _offline_read(session.test_ctx.get_session(), b"addr1")
@@ -5878,28 +5810,87 @@ def test_ward_queue_delete_discards_a_queued_change(session: Session):
 
 
 @pytest.mark.models("core")
+def test_ward_declining_a_discard_keeps_the_queued_change(session: Session):
+    """The hold guards the erase: refused, the change is still queued and still publishable."""
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"keep_me_queued")
+
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            [m.ButtonRequest(name="ward_queue_delete_entry"), m.Failure]
+        )
+        ctx.set_input_flow(reject_flow(session))
+        with pytest.raises(exceptions.Cancelled):
+            ward.queue_delete_entry(session, _APP, b"addr1")
+
+    after = _offline_read(session.test_ctx.get_session(), b"addr1").ack
+    assert after.pending is True
+    assert after.value == b"keep_me_queued"
+
+
+@pytest.mark.models("core")
 def test_ward_queue_delete_of_nothing_is_reported_not_raised(session: Session):
     """"Nothing was queued" is an ANSWER. A host reconciling its own view of the queue will ask
     about a change that has already been published, and a Failure would make that ordinary case
     look like a fault. No screen either: a hold that always means "nothing happened" is one that
-    gets approved without being read."""
-    with session.test_ctx as ctx:
-        ctx.set_expected_responses([m.WardQueueDeleteAck])
-        ack = ward.queue_delete_entry(session, _APP, b"never_queued")
+    gets approved without being read -- the same reasoning as the idempotent delete."""
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"v")  # an entry WARD holds, of which nothing is kept here
 
-    assert ack.missing is True
+    for identifier in (b"never_queued", b"addr1"):
+        for local_copy in (False, True):
+            with session.test_ctx as ctx:
+                ctx.set_expected_responses([m.WardQueueDeleteAck])
+                ack = ward.queue_delete_entry(
+                    session, _APP, identifier, local_copy=local_copy
+                )
+            assert ack.missing is True
+            assert ack.removed is None
 
 
 @pytest.mark.models("core")
-def test_ward_queue_delete_asks_its_own_question_for_a_pinned_copy(session: Session):
-    """A pinned read and a queued write live in the same store and are NOT the same question.
-
-    "Do not publish this change" and "stop keeping this value on the device" cannot share one
-    confirmation, so a pinned copy gets its own screen -- and goes only once the user holds it.
-    """
+def test_ward_queue_delete_leaves_a_pinned_copy_without_local_copy(session: Session):
+    """A host reconciling its queue names a path that holds a PINNED copy: that is not a queued
+    change, so the answer is `missing`, with no screen and no erase -- a destructive question the
+    user never asked for must not appear because a host tidied its own view."""
     store = WardTrie()
     _seed(session, store, b"addr1", b"pinned_value")
     _pin(session, store, b"addr1", "ward_pin_cached_entry")
+
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses([m.WardQueueDeleteAck])
+        ack = ward.queue_delete_entry(session, _APP, b"addr1")
+    assert ack.missing is True
+    assert ack.removed is None
+
+    kept = _offline_read(session.test_ctx.get_session(), b"addr1")
+    assert "offline copy" in kept.title
+    assert "pinned_value" in kept.squashed
+
+
+@pytest.mark.models("core")
+def test_ward_queue_delete_leaves_a_settled_copy_without_local_copy(session: Session):
+    """The case that made the flag necessary: a change queued, flushed, published and adopted is
+    no longer queued -- its record stays on as an offline copy. A host that still lists it as
+    queued and asks to discard it gets `missing`, silently; only `local_copy` removes the copy,
+    under its own screen, and the ack says it was a copy."""
+    store = WardTrie()
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"settled")
+
+    _go_online(session, store)
+    res = ward.flush_queue(session, ward.store_provider(store))
+    ward.apply(store, res)
+    _publish(_wm_for(store), res, store)
+    _confirm(session, store)
+
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses([m.WardQueueDeleteAck])
+        ack = ward.queue_delete_entry(session, _APP, b"addr1")
+    assert ack.missing is True
+    assert ack.removed is None
 
     rec = _Recorded()
     with session.test_ctx as ctx:
@@ -5909,13 +5900,70 @@ def test_ward_queue_delete_asks_its_own_question_for_a_pinned_copy(session: Sess
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
         )
-        ack = ward.queue_delete_entry(session, _APP, b"addr1")
-    assert not ack.missing
+        ack = ward.queue_delete_entry(session, _APP, b"addr1", local_copy=True)
+    assert ack.missing is None
+    assert ack.removed == m.WardLocalRecord.LOCAL_COPY
     assert "remove offline copy" in rec.title
-    assert "pinned_value" in rec.squashed
+    assert "settled" in rec.squashed
+
+    gone = _offline_read(session.test_ctx.get_session(), b"addr1")
+    assert gone.ack.missing is True
+
+
+@pytest.mark.models("core")
+def test_ward_queue_delete_asks_its_own_question_for_a_pinned_copy(session: Session):
+    """With `local_copy`: a pinned read and a queued write live in the same store and are NOT the
+    same question.
+
+    "Do not publish this change" and "stop keeping this value on the device" cannot share one
+    confirmation, so a pinned copy gets its own screen -- and goes only once the user holds it.
+    """
+    store = WardTrie()
+    _seed(session, store, b"addr1", b"pinned_value")
+    _pin(session, store, b"addr1", "ward_pin_cached_entry")
+
+    # cancelled: flash untouched
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            [m.ButtonRequest(name="ward_erase_cached_entry"), m.Failure]
+        )
+        ctx.set_input_flow(reject_flow(session))
+        with pytest.raises(exceptions.Cancelled):
+            ward.queue_delete_entry(session, _APP, b"addr1", local_copy=True)
+
+    rec = _Recorded()
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            [m.ButtonRequest(name="ward_erase_cached_entry"), m.WardQueueDeleteAck]
+        )
+        ctx.set_input_flow(
+            InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get()
+        )
+        ack = ward.queue_delete_entry(session, _APP, b"addr1", local_copy=True)
+    assert ack.missing is None
+    assert ack.removed == m.WardLocalRecord.LOCAL_COPY
+    assert "remove offline copy" in rec.title
+    assert "pinned_value" in rec.squashed  # named what was being lost
+    assert "only this device's copy" in rec.text.lower()
 
     fresh = session.test_ctx.get_session()
     assert "not kept offline" in _offline_read(fresh, b"addr1").title
+
+
+@pytest.mark.models("core")
+def test_ward_queue_delete_with_local_copy_still_discards_a_queued_change(session: Session):
+    """`local_copy` widens what may go; a queued change still gets the DISCARD question."""
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"addr1", b"never_published")
+
+    with session.test_ctx as ctx:
+        ctx.set_expected_responses(
+            [m.ButtonRequest(name="ward_queue_delete_entry"), m.WardQueueDeleteAck]
+        )
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ack = ward.queue_delete_entry(session, _APP, b"addr1", local_copy=True)
+    assert ack.removed == m.WardLocalRecord.QUEUED_CHANGE
 
 
 # --- backing the queue up ------------------------------------------------------------------
@@ -5942,7 +5990,8 @@ def test_ward_a_queued_change_round_trips_through_a_backup(session: Session):
     # lose it
     with session.test_ctx as ctx:
         ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
-        ward.queue_delete_entry(session, _APP, b"addr1")
+        lost = ward.queue_delete_entry(session, _APP, b"addr1")
+    assert lost.removed == m.WardLocalRecord.QUEUED_CHANGE
     assert _offline_read(session.test_ctx.get_session(), b"addr1").ack.missing is True
 
     # and put it back from the backup alone
@@ -5955,7 +6004,9 @@ def test_ward_a_queued_change_round_trips_through_a_backup(session: Session):
         ctx.set_input_flow(
             InputFlowConfirmAllWarnings(fresh, on_page=rec.on_page).get()
         )
-        ward.restore_queued_entry(fresh, backup)
+        restored = ward.restore_queued_entry(fresh, backup)
+    # the same message type as a fresh queue; the message tells the two apart
+    assert restored.message == "WARD queued change restored"
 
     # Nothing is being replaced here -- the change was discarded first -- so the screen restores
     # rather than replaces. The replacing case is asserted separately below.

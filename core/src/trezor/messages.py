@@ -77,6 +77,7 @@ if TYPE_CHECKING:
     from trezor.enums import ThpPairingMethod  # noqa: F401
     from trezor.enums import TronRawContractType  # noqa: F401
     from trezor.enums import TronResourceCode  # noqa: F401
+    from trezor.enums import WardLocalRecord  # noqa: F401
     from trezor.enums import WordRequestType  # noqa: F401
 
     class BenchmarkListNames(protobuf.MessageType):
@@ -7308,12 +7309,14 @@ if TYPE_CHECKING:
     class WardQueueDeleteEntry(protobuf.MessageType):
         app_id: "str | None"
         identifier: "AnyBytes | None"
+        local_copy: "bool | None"
 
         def __init__(
             self,
             *,
             app_id: "str | None" = None,
             identifier: "AnyBytes | None" = None,
+            local_copy: "bool | None" = None,
         ) -> None:
             pass
 
@@ -7323,11 +7326,13 @@ if TYPE_CHECKING:
 
     class WardQueueDeleteAck(protobuf.MessageType):
         missing: "bool | None"
+        removed: "WardLocalRecord | None"
 
         def __init__(
             self,
             *,
             missing: "bool | None" = None,
+            removed: "WardLocalRecord | None" = None,
         ) -> None:
             pass
 

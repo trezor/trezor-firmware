@@ -532,6 +532,13 @@ class TronRawContractType(IntEnum):
     UnDelegateResourceContract = 58
 
 
+class WardLocalRecord(IntEnum):
+    QUEUED_CHANGE = 1
+    LOCAL_COPY = 2
+    UNREADABLE_COPY = 3
+    UNREADABLE_RECORD = 4
+
+
 class MessageType(IntEnum):
     Initialize = 0
     Ping = 1
@@ -9262,6 +9269,7 @@ class WardQueueDeleteEntry(protobuf.MessageType):
     FIELDS = {
         1: protobuf.Field("app_id", "string", repeated=False, required=False, default=None),
         2: protobuf.Field("identifier", "bytes", repeated=False, required=False, default=None),
+        3: protobuf.Field("local_copy", "bool", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -9269,23 +9277,28 @@ class WardQueueDeleteEntry(protobuf.MessageType):
         *,
         app_id: str | None = None,
         identifier: bytes | None = None,
+        local_copy: bool | None = None,
     ) -> None:
         self.app_id = app_id
         self.identifier = identifier
+        self.local_copy = local_copy
 
 
 class WardQueueDeleteAck(protobuf.MessageType):
     MESSAGE_WIRE_TYPE = 2326
     FIELDS = {
         2: protobuf.Field("missing", "bool", repeated=False, required=False, default=None),
+        3: protobuf.Field("removed", "WardLocalRecord", repeated=False, required=False, default=None),
     }
 
     def __init__(
         self,
         *,
         missing: bool | None = None,
+        removed: WardLocalRecord | None = None,
     ) -> None:
         self.missing = missing
+        self.removed = removed
 
 
 class WardQueueGetEntry(protobuf.MessageType):
