@@ -224,8 +224,8 @@ mod tests {
         let mut failure = Failure::new();
         failure.set_code(code);
         let data = failure.write_to_bytes().unwrap();
-        let reports = v1::encode(MessageType::MessageType_Failure as u16, &data).unwrap();
-        reports[0].to_vec()
+        let mut reports = v1::encode(MessageType::MessageType_Failure as u16, &data).unwrap();
+        reports.next().unwrap().to_vec()
     }
 
     fn probe(stale: Vec<Vec<u8>>, responses: Vec<Vec<u8>>) -> Result<bool, Error> {
@@ -242,8 +242,8 @@ mod tests {
         assert!(probe(vec![v1.clone()], vec![thp.clone()]).unwrap());
         assert!(!probe(vec![thp.clone()], vec![v1]).unwrap());
         // A late response to a request of a previous connection, after the stale packets.
-        let late = v1::encode(MessageType::MessageType_ButtonRequest as u16, &[]).unwrap();
-        let late = late[0].to_vec();
+        let mut late = v1::encode(MessageType::MessageType_ButtonRequest as u16, &[]).unwrap();
+        let late = late.next().unwrap().to_vec();
         assert!(probe(vec![], vec![late.clone(), thp]).unwrap());
         // Only a device using protocol v1 sends such a message.
         assert!(!probe(vec![], vec![late]).unwrap());
@@ -256,7 +256,7 @@ mod tests {
         // Its continuation reports look like the start of a message.
         let too_long = vec![b'#'; v1::MAX_PAYLOAD_LEN + 1];
         let too_long = v1::encode(MessageType::MessageType_Success as u16, &too_long).unwrap();
-        let incoming = too_long.iter().map(|report| report.to_vec()).collect();
+        let incoming = too_long.map(|report| report.to_vec()).collect();
         let response = failure(FailureType::Failure_ActionCancelled);
         let link = MockLink { incoming, responses: vec![response] };
         let mut protocol = ProtocolV1 { link: Box::new(link), resync: false };
