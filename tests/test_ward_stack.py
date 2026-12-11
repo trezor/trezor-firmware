@@ -689,3 +689,18 @@ def test_a_new_device_session_starts_its_session_afresh(tmp_path: Path) -> None:
         (2, "one session through wardd"),
     ]
     assert steps[1].heads["emulator"] == (1, "bbbbbbbbbbbb…", "", _NEW_SESSION_NOTE)
+
+
+def test_the_revert_gap_steps_are_tagged_revisit() -> None:
+    """GAP: a revert hides a queued conflict records a known gap as it behaves today: every step
+    of the section is explained, tagged REVISIT, and the legend says what the tag means."""
+    from tools.ward_stack_steps import LEGEND, STEPS, _key
+
+    adapter = (Path(__file__).parent.parent / "tools/ward_stack_adapter.py").read_text()
+    body = adapter.split("def revert_hides_a_queued_conflict(")[1].split("\ndef ")[0]
+    labels = re.findall(r'step\(\s*"([^"]+)"', body)
+    assert len(labels) == 6
+    for label in labels:
+        about = STEPS[_key(label)]
+        assert about.revisit, label
+    assert "REVISIT:" in LEGEND

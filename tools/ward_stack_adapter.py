@@ -41,7 +41,9 @@ the records arrive -> GAP: device 1 STRANDED on a branch device 2 rolled back, w
 split between the two wardds: every way forward is refused until they meet -> STICKY POLICIES:
 device 1 registers a wallet policy, its next flush backs it up, device 2 restores it on its
 user's confirmation and reads it offline -> KEY EXPORT: device 1 releases one application's
-content key, and a host opens that application's values, and no other's, from the stored bytes.
+content key, and a host opens that application's values, and no other's, from the stored bytes
+-> GAP (REVISIT): device 1 queues changes, device 2 reverts the wallet, and device 1's flush
+publishes them over the revert without the conflict question.
 
 The relay runs with its development Quota Manager (`WARD_QM_URL`), as Suite Sync does: the
 adapter gives the wallet's owner storage once the store is open, and takes it away and back with
@@ -575,6 +577,14 @@ def wm_session(run_dir: bool, qm: bool) -> list[Section]:
                 5,
                 key_export,
                 enter_key_export,
+            )
+        )
+        sections.append(
+            Section(
+                "GAP: a revert hides a queued conflict",
+                6,
+                revert_hides_a_queued_conflict,
+                enter_revert_hides_a_queued_conflict,
             )
         )
     first, numbered = 1, []
@@ -1740,6 +1750,98 @@ def sticky_policy(
         not asked and "already kept offline" in str(done),
         f"{done} screens={asked!r}",
     )
+
+
+def revert_hides_a_queued_conflict(ctx: Ctx) -> None:
+    """GAP: A REVERT HIDES A QUEUED CONFLICT (docs/ward/use-cases/issues/
+    revert_hides_a_queued_conflict.md). Device 1 queues changes to revisit_x and revisit_y with
+    their current values in view; device 2 reverts the wallet to a head where revisit_x held an
+    older value and revisit_y did not exist. Device 1's flush then publishes both over the revert
+    without the conflict question: a reverted leaf keeps the `C_leaf` of the write that first made
+    it, at or below the queued change's base, and an absent entry is "nothing to overwrite". The
+    REVISIT steps record the gap, not protections to keep: once it is fixed, the flush asks."""
+    step = ctx.step
+    print("== WARD stack: GAP: a revert hides a queued conflict", flush=True)
+    wardd_a, screens_a = ctx.wardd_a, ctx.screens_a
+    wardd_b, screens_b = t.cast(ward_relay.WarddClient, ctx.wardd_b), t.cast(Screens, ctx.screens_b)
+    provider_b = t.cast(ward_relay.WarddProvider, ctx.provider_b)
+    a = ctx.a = new_session(ctx.client, 1)
+    ward_relay.sync(a, wardd_a)
+    screens_a.take()
+    # the revert target holds revisit_x = v1 and no revisit_y; the head holds v2 and y1
+    target = _prep_write(ctx, b"revisit_x", b"v1")
+    target_root = ward_relay.status(wardd_a).get("root")
+    _prep_write(ctx, b"revisit_x", b"v2")
+    head = _prep_write(ctx, b"revisit_y", b"y1")
+
+    ward.queue_set_entry(a, APP_ID, b"revisit_x", b"v3")
+    ward.queue_set_entry(a, APP_ID, b"revisit_y", b"y2")
+    screens_a.take()
+    queued = [ward.queue_get_entry(a, APP_ID, name) for name in (b"revisit_x", b"revisit_y")]
+    screens_a.take()
+    step(
+        "device 1 queued revisit_x = v3 and revisit_y = y2 with v2 and y1 in view",
+        all(q.pending for q in queued),
+        " / ".join(f"value={q.value!r} pending={q.pending}" for q in queued),
+    )
+
+    wait_replica(wardd_b, head)
+    b = new_session(ctx.client_b, 2)
+    ward_relay.sync(b, wardd_b)
+    screens_b.take()
+    rolled = ward_relay.revert(b, wardd_b, target, bytes.fromhex(target_root) if target_root else None)
+    shown = screens_b.take()
+    step(
+        "device 2 reverted the wallet to the head where revisit_x = v1 and revisit_y is absent",
+        rolled.get("counter") == head + 1 and rolled.get("root") == target_root,
+        f"{rolled} | {shown}",
+    )
+
+    wait_replica(wardd_a, head + 1)
+    synced = ward_relay.sync(a, wardd_a)
+    shown = screens_a.take()
+    still = ward.queue_get_entry(a, APP_ID, b"revisit_x")
+    screens_a.take()
+    step(
+        "device 1 synced across the revert, was told changes were discarded, and still holds its queued changes",
+        synced.get("counter") == head + 1 and "discarded" in shown.lower() and still.pending,
+        f"{synced} | pending={still.pending} | {shown}",
+    )
+
+    flushed = ward_relay.flush(a, wardd_a, max_batch=8)
+    shown = screens_a.take()
+    # the revert is #head+1; the batch moves the counter once per change it carries
+    step(
+        "GAP: device 1 flushed both changes over the revert, and no conflict question was asked",
+        flushed.get("counter") == head + 3
+        and flushed.get("published") == 1
+        and "conflicting" not in shown.lower(),
+        f"{flushed} | {shown}",
+    )
+
+    wait_replica(wardd_b, head + 3)
+    b = new_session(ctx.client_b, 2)
+    ward_relay.sync(b, wardd_b)
+    screens_b.take()
+    ward.get_entry(b, APP_ID, b"revisit_x", provider_b)
+    shown = screens_b.take()
+    step(
+        "device 2 reads revisit_x = v3: for this entry the revert no longer holds",
+        "v3" in shown and "v1" not in shown,
+        shown,
+    )
+    ward.get_entry(b, APP_ID, b"revisit_y", provider_b)
+    shown = screens_b.take()
+    step(
+        "device 2 reads revisit_y = y2: the entry the revert removed is back",
+        "y2" in shown and "notfound" not in shown.lower().replace(" ", ""),
+        shown,
+    )
+
+
+def enter_revert_hides_a_queued_conflict(ctx: Ctx) -> None:
+    # host 2's wardd, with the wallet's store open; the section writes and syncs both devices
+    _prep_device_2(ctx, None)
 
 
 def mvp_session(
