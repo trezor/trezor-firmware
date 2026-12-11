@@ -27,6 +27,7 @@ changes across devices and attests the head it holds.
 - [Restoring miniscript policies](use-cases/restore_miniscript.md)
 - [Automated miniscript backup](use-cases/automated_miniscript_backup.md)
 - [Resolving offline conflicts](use-cases/offline_conflict_resolution.md)
+- [A revert hiding a conflict with a queued change (Post-MVP gap)](use-cases/issues/revert_hides_a_queued_conflict.md)
 - [Recovering from a fork](use-cases/fork_recovery.md): how the MVP forks with
   [two devices](use-cases/issues/fork_two_devices.md) or
   [a single device](use-cases/issues/fork_single_device.md), and after a
