@@ -592,18 +592,53 @@ async def run_command(reader: LineReader, line: str, timeout: float) -> bool:
             return True
 
 
-def install_interrupt_forwarding(link) -> None:
-    """Ctrl-C in line modes aborts the device's command instead of the tool."""
+def install_interrupt_forwarding(reader: LineReader) -> None:
+    """Ctrl-C in line modes aborts the device's command instead of the tool.
+
+    Goes to the reader's current link, which repl() replaces on a reconnect.
+    """
     loop = asyncio.get_running_loop()
 
     def on_sigint() -> None:
         print("(interrupt sent)", file=sys.stderr)
-        loop.create_task(link.write(INTERRUPT_BYTE))
+        loop.create_task(reader.link.write(INTERRUPT_BYTE))
 
     loop.add_signal_handler(signal.SIGINT, on_sigint)
 
 
-async def repl(reader: LineReader, timeout: float) -> int:
+def link_lost(link) -> bool:
+    return isinstance(link, BleLink) and link.lost.is_set()
+
+
+async def reconnect(reader: LineReader, args: SimpleNamespace) -> None:
+    """Replaces the reader's dropped BLE link with a fresh connection.
+
+    The device drops BLE on purpose at times (an RF test run takes the radio,
+    a reboot), so line mode reconnects before the next command instead of
+    failing on the dead link. Retries until the device is back; Ctrl-C quits.
+    """
+    loop = asyncio.get_running_loop()
+    print("connection lost; reconnecting (Ctrl-C to quit)", file=sys.stderr)
+    await reader.link.close()
+    # Plain KeyboardInterrupt while there is no device to forward Ctrl-C to
+    loop.remove_signal_handler(signal.SIGINT)
+    try:
+        while True:
+            try:
+                link = await open_link(args)
+                break
+            except Exception as e:
+                LOG.warning("connect failed (%s); retrying", e)
+                await asyncio.sleep(RECONNECT_DELAY)
+    finally:
+        install_interrupt_forwarding(reader)
+    reader.link = link
+    reader.buf = b""
+    await leave_interactive_mode(reader)
+
+
+async def repl(reader: LineReader, args: SimpleNamespace) -> int:
+    timeout = args.timeout
     interactive = sys.stdin.isatty()
     if interactive and readline is not None:
         try:
@@ -624,7 +659,19 @@ async def repl(reader: LineReader, timeout: float) -> int:
                     print(file=sys.stderr)
                 return 1 if failures else 0
             if line.strip() and not line.lstrip().startswith("#"):
-                if not await run_command(reader, line, timeout):
+                if link_lost(reader.link):
+                    await reconnect(reader, args)
+                try:
+                    ok = await run_command(reader, line, timeout)
+                except Exception:
+                    # Dropped before the disconnect was reported: reconnect
+                    # and send the line again.
+                    if not isinstance(reader.link, BleLink):
+                        raise
+                    LOG.debug("write failed", exc_info=True)
+                    await reconnect(reader, args)
+                    ok = await run_command(reader, line, timeout)
+                if not ok:
                     failures += 1
     finally:
         if interactive and readline is not None:
@@ -849,11 +896,16 @@ async def amain(args: SimpleNamespace) -> int:
         if args.command or args.line:
             reader = LineReader(link)
             await leave_interactive_mode(reader)
-            install_interrupt_forwarding(link)
+            install_interrupt_forwarding(reader)
             if args.command:
                 ok = await run_command(reader, " ".join(args.command), args.timeout)
                 return 0 if ok else 1
-            return await repl(reader, args.timeout)
+            # Only a fresh session should pair fresh; reconnects keep the bond.
+            args.forget_bond = False
+            try:
+                return await repl(reader, args)
+            finally:
+                link = reader.link
         return await terminal(link)
     finally:
         await link.close()
