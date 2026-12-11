@@ -32,17 +32,20 @@ mitigations.
   `Ed25519` signature (`H4.4`) and cannot verify seed-private `K_auth` HMAC tags. Faulty firmware
   emitting a valid `Ed25519` signature alongside a corrupted `K_auth` tag could advance the WM to a
   step other Trezors refuse to walk.
-- **Deletion & revert conflict masking — RESOLVED in `F2.5`, `F4.2`, `F8.3`:**
+- **Deletion & revert conflict masking — planned in `F2.5`, `F4.2`, `F8.3` (not implemented: a
+  delete removes the leaf, and adoption does not reset queued edits):**
   - *Deletions:* Stage 1 deletions write `"tombstone"` leaves (`F2.5`) preserving `C_leaf: u32be`
     (only explicit Stage 2 tombstone purges remove trie nodes).
   - *Reverts:* Adopting across any revert (with `to_root != prior_stored_root` or `revert_count > 0`)
     or rejoin resets `has_verified_base = false` on unoffered queued edits (`F4.2`, `F8.3`), forcing
     value-level conflict checks even when `C_leaf` moved backwards.
-  - *Revert banner:* `F4.2` distinguishes `"Revert applied"` (approving device) from `"History
-    crossed R revert(s)"` (accurate revert count R).
-- **Settle-then-save power-cut window — RESOLVED in `F7.6`:** Two-phase `adoption_intent` persisted
-  inside the wallet's head slot replays interrupted claim settlements idempotently on next boot/sync
-  before opening a new round.
+  - *Revert banner:* `F4.2` shows `"Another device discarded R change(s). This is now the wallet's
+    state."` whenever an adoption crosses reverts, the approving device included; R counts the
+    reverts crossed, not the changes they discarded.
+- **Settle-then-save power-cut window — planned in `F7.6` (not implemented):** Two-phase
+  `adoption_intent` persisted inside the wallet's head slot would replay interrupted claim
+  settlements idempotently on next boot/sync before opening a new round. Today claims settle, then
+  the head is saved.
 - **Asynchronous Evolu replication & interrupted rows (Accepted MVP Gap, `H5`):** Because Evolu
   replicates asynchronously and auto-resubmitting interrupted steps without a fresh device sync is
   not viable in MVP, a writer host going offline between `WM advance` and relay sync leaves other
@@ -57,13 +60,15 @@ mitigations.
 - **Stranded secondary devices across lost Evolu records (accepted for the MVP):**
   - **Approving device — SOLVED (`F7.4`, `F8.4`):** A device at M = 8 facing live WM head
     `N_wm = 10` with missing Evolu links 9..10 enters `ROUND_ATTESTED`, authorizes WM
-    step 10 → 11 carrying `root_8` (transitioning wallet state 8 → 11), records durable
-    `pending_revert_tag`, and adopts `(11, root_8)` directly on the next sync. `wardd` (`H5`) also
-    reports explicit `missing_records` status rather than sending doomed single-step adoptions.
+    step 10 → 11 carrying `root_8` (transitioning wallet state 8 → 11) in the same round, keeps
+    that approval in the session cache, and adopts `(11, root_8)` in the next sync of the same
+    session by the one verified link into it. `wardd` (`H5`) refuses a sync to a head it cannot
+    build before asking the device to adopt (`internal: this replica does not hold the link into
+    the WM head`) rather than sending a doomed adoption.
   - **Secondary devices — Accepted MVP Gap (bridge walk & `Force-Rejoin` Post-MVP):** Because the
     MVP `T_body` wire format records `from_head = (10, root_10) -> to_head = (11, root_8)` (Δ = 1
     on WM), **other Trezors** of the wallet (at ≤ 8, or on the discarded 9..10 branch, or on a
-    lost pre-rejoin local branch) do not hold Trezor A's `pending_revert_tag` and still hit missing
+    lost pre-rejoin local branch) do not hold Trezor A's approval and still hit missing
     Evolu links 9..10 when walking backwards from 11.
   - **Planned Post-MVP Fixes:** (1) **Bridge walk (`F4.1`):** Bind `target_counter: M`
     into `TAG_REVERT` so secondary devices at ≤ M step directly `(11, root_8) → (8, root_8)`

@@ -73,7 +73,7 @@ forced reset has its own screen naming the count. Reset closes any open service 
 binding and any pin, and clears freshness, so the next wardd proves freshness anew. Nothing stored
 is discarded.
 
-## Open questions
+## Open questions (at removal)
 
 - **Authenticated transport.** Should wardd be authenticated (key pinned on first use while
   unlocked) or is the interface claim enough? Authentication adds no cryptographic property and
@@ -81,7 +81,7 @@ is discarded.
 - **Recovery.** The channel has no revert, roll-forward or rejoin, so a regressed WM or incomplete
   wardd history leaves the device stuck there
   ([recovering manager history](../ward_roll_forward.md),
-  [recovery and availability](../gaps.md#recovery-and-availability)).
+  [recovery and availability](../gaps.md#3-recovery-availability-and-stranded-devices)).
 - Whether to add catch-up without a WM, batching and multiple daemons, which exist only on the
   wallet channel or not at all (one wardd per interface; switching requires a reset).
 
