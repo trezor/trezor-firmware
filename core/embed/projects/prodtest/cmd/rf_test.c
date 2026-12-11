@@ -375,6 +375,8 @@ bool rf_test_parse_script(uint32_t run_id, const char *script,
 
   bool seen_delay = false;
   bool seen_guard = false;
+  // Emit steps so far: the k-th one transmits the block ID run + k
+  uint32_t emits = 0;
   const char *p = script;
 
   for (size_t item = 1;; item++) {
@@ -459,9 +461,12 @@ bool rf_test_parse_script(uint32_t run_id, const char *script,
         err->message = "too many steps";
         return false;
       }
-      if (!parse_step(fields, count, &plan->steps[plan->step_count],
-                      &err->message)) {
+      rf_test_step_t *step = &plan->steps[plan->step_count];
+      if (!parse_step(fields, count, step, &err->message)) {
         return false;
+      }
+      if (step->type == RF_TEST_STEP_EMIT) {
+        step->block_id = run_id + emits++;
       }
       plan->step_count++;
     }

@@ -332,7 +332,7 @@ static bool nrf_step_start(const rf_test_step_t *step) {
       break;
     case RF_TEST_STEP_EMIT:
       snprintf_(cmd, sizeof(cmd), "rft_emit %08lx %08lx %u %d %lu\r",
-                (unsigned long)b->run_id, (unsigned long)step->mask,
+                (unsigned long)step->block_id, (unsigned long)step->mask,
                 (unsigned)step->channel, (int)step->power_dbm,
                 (unsigned long)step->duration_ms);
       break;

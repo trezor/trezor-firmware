@@ -519,7 +519,7 @@ While a run is active, all commands except `rf-test-*` and `ping` fail with erro
 
 The steps run in the radio test mode of the nRF firmware (`# Backend: nrf`): the nRF is switched to the test mode and BLE is stopped when the countdown starts, and both are restored when the run ends. The emulator uses a stub backend that simulates the radio and returns made-up results (`# Backend: stub`).
 
-Frames sent by `emit` carry the run ID and the nRF device ID. `rx-packets` counts only frames of the given `peer` device ID, regardless of their run ID. The frame format is that of the RF laboratory firmware used by the reference equipment.
+Frames sent by `emit` carry a block ID, the nRF device ID and a packet number counting from 0 in every `emit` step. The block ID is the run ID plus the number of `emit` steps before this one, modulo 2^32: the first `emit` step of run `12345678` sends block `12345678`, the next one `12345679`, and so on, with the other step types not counted. `rx-packets` counts only frames of the given `peer` device ID, regardless of their block ID. The frame format is that of the RF laboratory firmware used by the reference equipment (`lab_emit`): a length byte `20`, then `RFL1`, the block ID (4 bytes, little-endian), the device ID (8 bytes, little-endian, the same value as `uid` in the response below), the packet number (4 bytes, little-endian) and 12 bytes `F0`, followed by a 24-bit CRC (BLE 1M PHY).
 
 `rf-test-run <run-id> <script>`
 
@@ -587,7 +587,7 @@ OK <run-id> <outcome> <done>/<records> [<reason>]
 * `status` is `ok`, `error`, `timeout`, `aborted` or `skipped`.
 * `ch` and `pwr` repeat the step parameters, `-` where they do not apply.
 * The values follow only for steps with status `ok`:
-  * `emit`: `<tx>` - frames sent
+  * `emit`: `<block> <tx>` - block ID carried by the frames, frames sent
   * `rx-packets`: `<good> <crc> <foreign> <dup> <first> <last> <rssi_n> <rssi_min> <rssi_avg> <rssi_max>` - frames of `peer` with a new sequence number, frames failing the CRC, other valid frames, repeated sequence numbers, first and last sequence number, and the RSSI of the good frames in dBm
   * `rx-energy`: `<rssi_n> <rssi_min> <rssi_avg> <rssi_max>` - RSSI samples (one per millisecond) in dBm
 
@@ -596,7 +596,7 @@ Example:
 rf-test-result 00001a2b
 PROGRESS run 00001A2B 5354554200000001 4
 PROGRESS 0 carrier ok 0 4
-PROGRESS 1 emit ok 40 0 2016
+PROGRESS 1 emit ok 40 0 00001A2B 2016
 PROGRESS 2 rx-packets ok 40 - 2085 21 0 0 1 2127 2085 -53 -50 -48
 PROGRESS 3 rx-energy ok 80 - 500 -98 -94 -86
 OK 00001A2B done 4/4

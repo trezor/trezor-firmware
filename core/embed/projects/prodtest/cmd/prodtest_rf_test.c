@@ -173,9 +173,9 @@ static void print_step_result(cli_t *cli, size_t index,
       cli_progress(cli, "%u %s %s %s %s", idx, type, status, ch, pwr);
       break;
     case RF_TEST_STEP_EMIT:
-      // <tx>
-      cli_progress(cli, "%u %s %s %s %s %lu", idx, type, status, ch, pwr,
-                   (unsigned long)r->tx_frames);
+      // <block> <tx>
+      cli_progress(cli, "%u %s %s %s %s %08lX %lu", idx, type, status, ch, pwr,
+                   (unsigned long)step->block_id, (unsigned long)r->tx_frames);
       break;
     case RF_TEST_STEP_RX_PACKETS:
       // <good> <crc> <foreign> <dup> <first> <last>

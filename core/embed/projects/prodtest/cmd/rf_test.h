@@ -77,8 +77,13 @@ typedef struct {
   uint32_t duration_ms;
   // On/off mask of 20 ms slots, bit 0 first (emit)
   uint32_t mask;
-  // Device ID of the expected transmitter (rx-packets)
-  uint64_t peer_id;
+  union {
+    // Device ID of the expected transmitter (rx-packets)
+    uint64_t peer_id;
+    // Block ID carried by the emitted frames (emit): the run ID plus the
+    // number of emit steps before this one, modulo 2^32. Set by the parser.
+    uint32_t block_id;
+  };
 } rf_test_step_t;
 
 typedef enum {

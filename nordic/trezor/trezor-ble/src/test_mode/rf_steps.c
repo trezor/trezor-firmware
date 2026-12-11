@@ -25,14 +25,14 @@
 //
 //   rft_info                              -> RFT INFO <version> <device-id>
 //   rft_carrier <ch> <dBm> <ms>           -> RFT OK
-//   rft_emit <run> <mask> <ch> <dBm> <ms> -> RFT OK tx=<n>
+//   rft_emit <block> <mask> <ch> <dBm> <ms> -> RFT OK tx=<n>
 //   rft_rxp <peer-id> <ch> <ms>           -> RFT OK good=.. crc=.. ...
 //   rft_rxe <ch> <ms>                     -> RFT OK rssi_n=.. ...
 //   (any failure)                         -> RFT ERR <errno>
 //
 // The steps drive the RADIO registers directly with a proprietary frame on
 // the BLE 1M PHY, compatible with the RF laboratory firmware of the reference
-// equipment (frame "RFL1": run ID, 64-bit device ID, sequence number, 0xF0
+// equipment (frame "RFL1": block ID, 64-bit device ID, sequence number, 0xF0
 // fill, 24-bit CRC). Nothing is transmitted unless a step asks for it.
 
 #include <errno.h>
@@ -65,7 +65,7 @@
 
 // Frame layout (offsets in `frame`, after the length byte at 0)
 #define OFS_MAGIC 1
-#define OFS_RUN 5
+#define OFS_BLOCK 5
 #define OFS_ID_LO 9
 #define OFS_ID_HI 13
 #define OFS_SEQ 17
@@ -217,9 +217,9 @@ static int cmd_carrier(const struct shell *sh, size_t argc, char **argv) {
 }
 
 static int cmd_emit(const struct shell *sh, size_t argc, char **argv) {
-  uint32_t run, mask, channel, ms;
+  uint32_t block, mask, channel, ms;
   int power;
-  if (argc != 6 || !parse_u32(argv[1], 16, 8, &run) ||
+  if (argc != 6 || !parse_u32(argv[1], 16, 8, &block) ||
       !parse_u32(argv[2], 16, 8, &mask) || !parse_channel(argv[3], &channel) ||
       !parse_power(argv[4], &power) || !parse_duration(argv[5], &ms)) {
     return fail(sh, -EINVAL);
@@ -230,7 +230,7 @@ static int cmd_emit(const struct shell *sh, size_t argc, char **argv) {
 
   frame[0] = FRAME_LEN;
   memcpy(frame + OFS_MAGIC, "RFL1", 4);
-  put32(frame + OFS_RUN, run);
+  put32(frame + OFS_BLOCK, block);
   put32(frame + OFS_ID_LO, NRF_FICR->DEVICEID[0]);
   put32(frame + OFS_ID_HI, NRF_FICR->DEVICEID[1]);
   memset(frame + OFS_FILL, 0xF0, FRAME_LEN + 1 - OFS_FILL);
@@ -456,7 +456,7 @@ SHELL_CMD_REGISTER(rft_info, NULL, "RF test step protocol version and ID",
 SHELL_CMD_REGISTER(rft_carrier, NULL, "<ch> <dBm> <ms>: unmodulated carrier",
                    cmd_carrier);
 SHELL_CMD_REGISTER(rft_emit, NULL,
-                   "<run> <mask> <ch> <dBm> <ms>: test frames, 20 ms slots",
+                   "<block> <mask> <ch> <dBm> <ms>: test frames, 20 ms slots",
                    cmd_emit);
 SHELL_CMD_REGISTER(rft_rxp, NULL, "<peer-id> <ch> <ms>: count test frames",
                    cmd_rx_packets);

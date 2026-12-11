@@ -109,14 +109,37 @@ def test_rf_test_full_run(client: ProdtestClient) -> None:
         ["3", "rx-packets", "ok", "80", "-"],
         ["4", "rx-energy", "ok", "12", "-"],
     ]
-    assert [len(line) for line in lines[1:]] == [5, 5, 6, 15, 9]
-    assert int(lines[3][5]) > 0
+    assert [len(line) for line in lines[1:]] == [5, 5, 7, 15, 9]
+    # emit: <block> <tx>; the first emit step carries the run ID
+    assert lines[3][5] == "00001A2B"
+    assert int(lines[3][6]) > 0
     rssi_min, rssi_avg, rssi_max = (int(v) for v in lines[4][12:15])
     assert rssi_min <= rssi_avg <= rssi_max < 0
 
     # Reading does not clear the results
     again = client.command_ok(ProdtestCommand(Cmd.RF_TEST_RESULT, "00001A2B"))
     assert again.progress == resp.progress
+
+
+def test_rf_test_emit_block_ids(client: ProdtestClient) -> None:
+    """The k-th emit step transmits block run + k, wrapping past FFFFFFFF."""
+    _run(
+        client,
+        "fffffffe",
+        "delay:0",
+        "guard:0",
+        "emit:1:0:10",
+        "wait:10",
+        "emit:2:0:10",
+        "carrier:3:0:10",
+        "emit:3:0:10",
+    )
+    assert _wait_finished(client) == ["done", "FFFFFFFE", "5/5"]
+
+    resp = client.command_ok(ProdtestCommand(Cmd.RF_TEST_RESULT, "fffffffe"))
+    assert resp.progress is not None
+    emits = [line.split() for line in resp.progress if line.split()[1:2] == ["emit"]]
+    assert [line[5] for line in emits] == ["FFFFFFFE", "FFFFFFFF", "00000000"]
 
 
 def test_rf_test_busy_while_running(client: ProdtestClient) -> None:
