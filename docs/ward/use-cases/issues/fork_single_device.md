@@ -4,8 +4,9 @@
 
 One Trezor with two hosts can fork its own history. The device adopts a step only when it catches
 up ([F9.3](../../implementation/f9-no-manager-mvp.md#f93-catch-up-is-the-sync-and-it-persists)).
-A change it approved but never saw land stays queued and is offered again. Every offer seals the
-content afresh, so the retry has a different root even with the same value.
+A queued change it flushed but never saw land stays queued and is offered again. Every offer
+seals the content afresh, so the retry has a different root even with the same value. (A live
+write is not kept on the device: its host presents it again with its retry token.)
 
 ```mermaid
 flowchart LR
@@ -22,7 +23,7 @@ sequenceDiagram
     participant T as Trezor
     participant H2 as Host 2
     Note over H1,H2: Trezor and both hosts at head 5
-    T->>H1: Approve a change: step 5 → 6
+    T->>H1: Flush a queued change: step 5 → 6
     Note over T: Unplugged before catching up, still at 5
     Note over H1: Goes offline before uploading step 6
     T->>H2: Offer the queued change again: step 5 → 6″

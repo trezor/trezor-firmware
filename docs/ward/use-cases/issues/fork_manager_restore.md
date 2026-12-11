@@ -38,7 +38,7 @@ sequenceDiagram
     W-->>H2: Accept, head 6′
     TA->>H1: Sync
     W-->>TA: Attest head 6′ (via host 1)
-    Note over TA: 6′ does not lead back to its head 7: forked
+    Note over TA: 6′ is below its head 7: wm_behind, nothing adopted
 ```
 
 A restore voids every session and, in the [manager design](../../ward_manager.md), raises the
@@ -55,11 +55,12 @@ Trezor A ([verified read](../../threat_model.md#what-a-verified-read-means)).
 | --- | --- | --- |
 | Trezor A at 7, manager at 5 | "Restore WARD history": the manager's head 5, the device's 7, the changes to sign again, and that the manager was restored to an earlier state | Confirm to roll forward; the host resubmits 6 and 7 ([recovering manager history](../../ward_roll_forward.md)), then "WARD history restored" shows the date the manager last confirmed |
 | Trezor B at 5, or a replacement Trezor, manager at 5 | A normal sync | Write: this is the step that forks |
-| Trezor A at 7, manager at 6′ | Diverged histories: the manager's head 6′, the device's 7, the last common state 5, and how many local changes leave the current state | Hold to rejoin ([F8.5](../../implementation/f8-rollback-batching.md#f85-implement-fork-and-missing-history-recovery)); 6 and 7 move to a dead branch |
+| Trezor A at 7, manager at 6′ | Nothing: the manager's head is below its own, so the sync answers `wm_behind`; 6′ is not on its history, so there is nothing to roll forward, and a rejoin is refused while the manager is behind | Wait until the manager's head reaches 7 or more (another write on 6′). Then the sync reports diverged histories, and "Rejoin shared history" shows the manager's head, the device's 7, the last common state 5 and how many local changes are discarded: hold to rejoin ([F8.5](../../implementation/f8-rollback-batching.md#f85-implement-fork-and-missing-history-recovery)); 6 and 7 move to a dead branch |
 
-A wallet missing from the restored backup is not handled yet: the device enrols a wallet only at
-genesis. Enrolling it again and rolling forward from 0 is planned in
-[F8.5](../../implementation/f8-rollback-batching.md#f85-implement-fork-and-missing-history-recovery).
+A wallet missing from the restored backup is not enrolled, and enrolment is genesis only: only a
+device of that wallet still at counter 0 can enrol it again, after which the others roll forward
+from 0. Enrolling at a later counter is not planned: it would let the first device to reach the
+manager pin an older head.
 
 ## How this would be resolved
 
@@ -88,8 +89,8 @@ cannot happen yet.
    device and checks again on the next sync. **Continue** clears the mark and accepts that later
    changes from elsewhere will need a rejoin.
 
-3. **If the fork happens anyway**, Trezor A rejoins the manager's branch, as in the last row of the
-   table. [Dead branch recovery](../dead_branch_recovery.md) then offers each change from 6 and 7
+3. **If the fork happens anyway**, Trezor A rejoins the manager's branch once the manager's head
+   reaches its counter, as in the last row of the table. [Dead branch recovery](../dead_branch_recovery.md) then offers each change from 6 and 7
    for re-adding on top of 6′ and closes the branch.
 
 ## Related

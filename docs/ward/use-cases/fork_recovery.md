@@ -98,7 +98,9 @@ the old head before the missing steps are rolled forward, the manager accepts it
 ([manager restore](issues/fork_manager_restore.md)). Before such a write, the device with the later
 head helps the manager [roll forward](../ward_roll_forward.md); after it, the user
 [rejoins](../ward_roll_forward.md#reverting-and-rejoining) the manager's branch
-([F8.5](../implementation/f8-rollback-batching.md#f85-implement-fork-and-missing-history-recovery)).
+([F8.5](../implementation/f8-rollback-batching.md#f85-implement-fork-and-missing-history-recovery))
+once its head reaches the device's counter. While it is below, the device answers `wm_behind`
+and refuses a rejoin.
 
 ## Related
 
