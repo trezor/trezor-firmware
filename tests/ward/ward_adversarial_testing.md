@@ -2,8 +2,9 @@
 
 Tests that put the Trezor against a party that misbehaves on purpose: a host or replica serving
 forged, stale or older data, or a WARD Manager signing what it should not. In each, the device
-must refuse, and must say so, without moving its head. Setup and every other test are in
-[WARD testing](ward_testing.md); the threats themselves are in the [threat model](../../docs/ward/threat_model.md).
+must refuse, and must say so, without moving its head. A WM whose head is below the device's is
+not refused but not followed either: nothing is adopted, and `WardAdoptAck` says `wm_behind`.
+Setup and every other test are in [WARD testing](ward_testing.md); the threats themselves are in the [threat model](../../docs/ward/threat_model.md).
 
 ## Setup
 
@@ -50,17 +51,21 @@ read REFUSED: entry=6694f89fdefe: the entry does not prove against the trusted r
 
 ## In the stack
 
-`python tools/ward_stack.py` runs the adversarial phase after device 2 has stored head #10 and
-caught up to #11 without the WM. With the WM down, device 2's wardd turns hostile:
+`python tools/ward_stack.py` runs the adversarial phase after device 2 has stored a head (in the
+full session it has also caught up past it without the WM). With the WM down, device 2's wardd
+turns hostile (steps 39 and 40 of the WM session):
 
-- **ADVERSARIAL: an older head (#7) is refused.** wardd offers device 2 the head at #7.
-- **ADVERSARIAL: a read answered from the tree at #7 is refused.** wardd answers a read of `q0` with
-  a proof from the tree at #7.
+- **ADVERSARIAL: an older head than device 2 stored is refused.** wardd offers device 2 a head
+  below the one it stored.
+- **ADVERSARIAL: a read answered from that older tree is refused.** wardd answers a read of `q0`
+  with a proof from the older tree.
 
-The phase cannot be run alone: it needs the two devices, the conflicts and the catch-ups before it.
-Run the whole stack, headless if no windows are wanted:
+Either step runs alone with `--target`: the stack then rebuilds what the phase stands on (the two
+devices, a stored head and one above it, the WM down) as unnumbered preparations. Or run the whole
+stack, headless if no windows are wanted:
 
 ```sh
+python tools/ward_stack.py --headless --target 39
 python tools/ward_stack.py --headless --once
 grep -E "ADVERSARIAL|REFUSED" RUN_DIR/adapter.log RUN_DIR/wardd2.log RUN_DIR/emulator2.log
 ```
@@ -163,7 +168,7 @@ catalogue](ward_testing.md#test-catalogue).
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_an_attestation_bound_to_another_nonce"`
 - **`test_ward_refuses_a_link_into_a_head_the_wm_did_not_attest`** — The LINK is what binds the WM's claim to actual contents.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_a_link_into_a_head_the_wm_did_not_attest"`
-- **`test_ward_refuses_an_attested_counter_below_the_floor`** — Anti-rollback.
+- **`test_ward_refuses_an_attested_counter_below_the_floor`** — Anti-rollback: an attested head below the device's is not adopted; `WardAdoptAck` says `wm_behind` and the head stays.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_an_attested_counter_below_the_floor"`
 - **`test_ward_a_gap_is_walked_not_taken_on_the_wms_word`** — ONE LINK DOES NOT CARRY A DEVICE ACROSS A GAP: the walk must reach this device's head.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_gap_is_walked_not_taken_on_the_wms_word"`
@@ -268,7 +273,7 @@ catalogue](ward_testing.md#test-catalogue).
 - **`refuses a batch that does not start at the store counter`**
   `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/serve.test.ts -t 'refuses a batch that does not start at the store counter'`
 
-### `packages/ward-core/src/__tests__/wm.test.ts` (10)
+### `packages/ward-core/src/__tests__/wm.test.ts` (12)
 
 - **`advances on a genuine wm_sig, and refuses a replay`**
   `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/wm.test.ts -t 'advances on a genuine wm_sig, and refuses a replay'`
@@ -295,7 +300,7 @@ catalogue](ward_testing.md#test-catalogue).
 - **`the device refuses a forged or misplaced WM record, and signs nothing`** — roll-forward through the device.
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/host.test.ts -t 'the device refuses a forged or misplaced WM record, and signs nothing'`
 
-### `packages/wardd/src/__tests__/replica.test.ts` (8)
+### `packages/wardd/src/__tests__/replica.test.ts` (11)
 
 A peer holding the wallet's Evolu owner key stores corrupt rows on purpose. It can always deny service by deleting or withholding rows; these pin that corrupt rows do no more than that.
 
@@ -307,15 +312,19 @@ A peer holding the wallet's Evolu owner key stores corrupt rows on purpose. It c
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t "a corrupt second path into the real head is passed over for the genuine one"`
 - **`with a WM, corrupt rows above its head do not move the head the replica serves`** — The replica is built at the WM's head, so corrupt rows above it are never replayed.
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t "with a WM, corrupt rows above its head do not move the head the replica serves"`
+- **`without a WM, an unsigned row that builds does not take the head`** — A row that builds and would be the highest head, but that no device of the wallet signed (`WARD STEP v2`), is left out.
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t "without a WM, an unsigned row that builds does not take the head"`
+- **`a malformed row is left out instead of failing every rebuild`** — A row with a malformed field is skipped; the replica still builds the genuine head.
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/replica.test.ts -t "a malformed row is left out instead of failing every rebuild"`
 
-### `packages/wardd/src/__tests__/server.test.ts` (10)
+### `packages/wardd/src/__tests__/server.test.ts` (16)
 
 - **`refuses the ADVERSARIAL TEST methods unless started with --adversarial-tests`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'refuses the ADVERSARIAL TEST methods unless started with --adversarial-tests'`
 - **`serves an older state on request, and the device refuses it`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/server.test.ts -t 'serves an older state on request, and the device refuses it'`
 
-### `packages/wardd/src/__tests__/wmServer.test.ts` (10)
+### `packages/wardd/src/__tests__/wmServer.test.ts` (13)
 
 - **`refuses a stale advance as a conflict`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/wmServer.test.ts -t 'refuses a stale advance as a conflict'`
