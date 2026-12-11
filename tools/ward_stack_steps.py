@@ -1035,8 +1035,11 @@ _R_TRAFFIC = re.compile(r"^\[(store|retrieve)\] message (#\d+) .*? (\d+B)")
 # the relay's Quota Manager says no: the owner's storage is used up
 _R_REFUSED = re.compile(r"refused a write for owner \S+: (needs \d+ B, limit \d+ B)")
 _T_LINE = re.compile(r"^\d+\.\d+ (\S+) (INF|DBG|WRN|ERR) (.*)$")
-_T_IN = re.compile(r"received message: (\w+)|expected type (\w+)")
-_T_OUT = re.compile(r"write message: (\w+)")
+# a message in or out, as THP logs it (T3W1) and as codec v1 does (T3T1): a received request, a
+# wait for the host's answer to a pull (`expected type`, `expect:`; codec v1 logs `read:` again as
+# it arrives, which is left out), and a reply
+_T_IN = re.compile(r"received message: (\w+)|(?:expected type|^\[\w+\] expect:) (\w+)")
+_T_OUT = re.compile(r"(?:write message|^\[\w+\] write): (\w+)")
 _T_SCREEN = re.compile(r"ButtonRequest sent: (\w+)")
 
 
@@ -1074,12 +1077,15 @@ def _relayed(step: Step) -> tuple[dict[tuple[str, str], str], set[int]]:
     which can be a moment before wardd logs sending it, so a `-> Name` up to a second later
     also counts; a receipt logged in the same few milliseconds as the send can land before it in
     the merged timeline. A device line that matches no relayed message is the host driving its
-    own device call."""
+    own device call. A reply the device logs with no request of the host's before it in the
+    window answers a relayed one: codec v1 (T3T1) logs a reply as it has sent it, which can be
+    after wardd logged receiving it and ended the call, or after the step that sent it ended."""
     devices: dict[tuple[str, str], str] = {}
     relayed: set[int] = set()
     # (wardd, call, message): sent, not yet received
     pending: list[tuple[str, str, str]] = []
     answering: dict[str, tuple[str, str]] = {}  # device -> the (wardd, call) it answers
+    direct: set[str] = set()  # devices whose last request in the window came from the host
     # `-> Name` lines already matched by a device line logged before them
     early: set[int] = set()
     sends = [
@@ -1126,13 +1132,15 @@ def _relayed(step: Step) -> tuple[dict[tuple[str, str], str], set[int]]:
                     )
                     if not later:
                         answering.pop(r.source, None)  # the host, directly
+                        direct.add(r.source)
                         continue
                     early.add(later[0])
                     match = (later[1].source, later[2].group(1), name)
                 devices[(match[0], match[1])] = r.source
                 answering[r.source] = (match[0], match[1])
+                direct.discard(r.source)
                 relayed.add(index)
-            elif outbound and r.source in answering:
+            elif outbound and (r.source in answering or r.source not in direct):
                 relayed.add(index)
     return devices, relayed
 
