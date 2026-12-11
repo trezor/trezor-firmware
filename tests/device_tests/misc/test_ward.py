@@ -62,7 +62,7 @@ from ...ward_app import (  # noqa: F401  -- ward_app_pinned is an autouse fixtur
 )
 from ...ward_keys import derive_k_sig, session_proof
 from ...ward_keys import wm_sig as oracle_wm_sig
-from ...ward_keys import EMPTY_ROOT, TAG_REVERT, TAG_STEP, TAG_WM_HEAD, verify_wm_sig
+from ...ward_keys import EMPTY_ROOT, TAG_REVERT, TAG_STEP, TAG_WM_HEAD, TAG_WM_REVERT, verify_wm_sig
 from ...ward_keys import (
     auth_commit,
     bip39_seed,
@@ -2359,8 +2359,11 @@ def test_ward_without_a_wm_refuses_the_wm_routes_and_the_setting(session: Sessio
     # WM route has none to stand on.
     ack = ward.sync(session)
     assert ack.nonce is None and ack.session_proof is None
-    with pytest.raises(exceptions.TrezorFailure, match="no sync round"):
+    with pytest.raises(exceptions.TrezorFailure, match="no sync round in progress"):
         ward.verify_chain(session, (0, None, 0, None, 0, bytes(64)), _serves([]))
+    # the rejoin is a WardVerifyChain too, and needs the same round
+    with pytest.raises(exceptions.TrezorFailure, match="no sync round in progress"):
+        ward.rejoin(session, 0, (0, None, 1, None, 0, bytes(64)), _serves([]))
     with pytest.raises(exceptions.TrezorFailure, match="no WARD Manager"):
         ward.set_persist_without_wm(session, True)
 
@@ -3171,6 +3174,26 @@ class _World:
         self.elsewhere.append(_link(counter, root, counter + n, new_root))
         return counter + n, new_root
 
+    def other_device_reverts(self, restored_root: bytes) -> tuple:
+        """Another device syncs and publishes a REVERT from the WM's head to `restored_root`,
+        one counter on -- what its `WardRollback` mints."""
+        counter, root = self.wm.head(_WARD_ID)
+        sig = oracle_wm_sig(
+            self._k_sig,
+            _WARD_ID,
+            counter,
+            root,
+            counter + 1,
+            restored_root,
+            TAG_WM_REVERT,
+            self._other_session(),
+        )
+        self.wm.advance(
+            _WARD_ID, counter, root, counter + 1, restored_root, sig, _T0 + counter + 1
+        )
+        self.elsewhere.append(_revert_link(counter, root, counter + 1, restored_root))
+        return counter + 1, restored_root
+
     def links(self) -> list:
         """Every link a host holds: its own log, then what other devices published."""
         return self.store.links + self.elsewhere
@@ -3402,6 +3425,79 @@ def test_ward_rejoin_refuses_a_forged_link(session: Session):
     links = world.store.links + [tuple(forged)] + world.elsewhere[1:]
     with pytest.raises(exceptions.TrezorFailure, match="not authorised"):
         world.rejoin(base[0], links=links)
+
+
+@pytest.mark.models("core")
+def test_ward_rejoin_across_a_revert_warns_and_counts_it(session: Session):
+    """The WM's branch above the fork carries a REVERT another device made: the rejoin shows its
+    own hold, then the revert warning, and the ack counts both what was discarded here and the
+    revert crossed."""
+    world = _World(session)
+    world.write(b"a", b"one")
+    world.write(b"b", b"two")
+    base = world.head
+    world.write(b"c", b"lost")
+    own = world.head
+
+    world.wm_restores_to(base)
+    x3 = world.tree_of(b"a")
+    world.other_device_writes(x3)
+    head = world.other_device_reverts(base[1])  # back to the state at the fork, one counter on
+    world.sync()
+
+    rec = _Recorded()
+    with session.test_ctx as ctx:
+        ctx.actual_responses.clear()
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session, on_page=rec.on_page).get())
+        ack = ward.rejoin(session, base[0], world.attestation, world.serve())
+        screens = [
+            r.name for r in ctx.actual_responses if isinstance(r, m.ButtonRequest)
+        ]
+    assert screens == ["ward_rejoin", "ward_chain_revert"]
+    assert (ack.counter, ack.new_root) == head == (own[0] + 1, base[1])
+    assert ack.discarded == 1
+    assert ack.reverts_crossed == 1
+    assert _revert_warning(1) in rec.squashed
+
+
+@pytest.mark.models("core")
+def test_ward_rejoin_offers_a_lost_change_again(session: Session):
+    """A queued change this device flushed and the host published -- to a WM whose register then
+    went back -- is not on the WM's branch. The rejoin crosses only the WM's links, so the change
+    settles as NOT landed: it stays queued and the next flush offers it again, on the new head."""
+    world = _World(session)
+    world.write(b"a", b"one")
+    world.write(b"b", b"two")
+    base = world.head
+    world.write(b"c", b"lost")
+    own = world.head
+
+    with session.test_ctx as ctx:
+        ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
+        ward.queue_set_entry(session, _APP, b"d", b"offer_me_again")
+    offered = ward.flush_queue(session, ward.store_provider(world.store))
+    assert offered.counter == own[0] + 1 and offered.remaining == 0
+    ward.apply(world.store, offered)
+    _publish(world.wm, offered, world.store)  # the WM took it -- and then lost it
+
+    world.wm_restores_to(base)
+    x3, x4 = world.tree_of(b"a"), world.tree_of(b"b")
+    head = world.other_device_writes(x3, x4)
+    world.sync()
+    ack, _rec = world.rejoin(base[0])
+    assert (ack.counter, ack.new_root) == head
+
+    still = _offline_read(session.test_ctx.get_session(), b"d").ack
+    assert still.pending is True
+    assert still.value == b"offer_me_again"
+
+    head_store = _subset(world.store, [world.key(b"b")])
+    head_store.counter = head[0]
+    assert head_store.root() == head[1]
+    again = ward.flush_queue(session, ward.store_provider(head_store))
+    assert again.counter == head[0] + 1
+    assert again.entry_key == offered.entry_key
+    assert _opened(again)[2] == b"offer_me_again"
 
 
 def _behind_device(session: Session) -> tuple:
