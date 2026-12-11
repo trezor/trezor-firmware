@@ -139,7 +139,7 @@ async def catch_up(msg: WardCatchUp) -> WardAdoptAck:
     )
     return WardAdoptAck(
         counter=to_counter,
-        new_root=app_root(to_root),
+        new_root=app_root(bytes(to_root)) if to_root is not None else None,
         reverts_crossed=reverts or None,
         persisted=persist,
     )
