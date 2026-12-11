@@ -2,6 +2,7 @@
 name = "trezor-app-build"
 version = "0.9.0"
 edition = "2024"
+license = "LGPL-3.0-only WITH LGPL-3.0-linking-exception"
 exclude = [".changelog.d/", "towncrier.toml", ".towncrier.template.md"]
 
 [dependencies]

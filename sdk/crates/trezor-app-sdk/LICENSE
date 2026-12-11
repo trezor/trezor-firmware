@@ -1,0 +1,9 @@
+Copyright (C) 2026 SatoshiLabs
+
+This crate is licensed under the GNU Lesser General Public License v3.0
+only (LGPL-3.0-only), with the LGPL-3.0 Linking Exception.
+
+SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
+See LICENSES/ for the full terms: GPL-3.0-only.txt (GPL-3.0),
+LGPL-3.0-only.txt (LGPL-3.0) and LGPL-3.0-linking-exception.txt.

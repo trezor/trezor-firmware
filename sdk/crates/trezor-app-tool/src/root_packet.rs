@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! RootPacket: the Merkle roots of the app rings, signed by the vendor keys.
 //! Byte layout as in `trezorlib.root_packet`.
 

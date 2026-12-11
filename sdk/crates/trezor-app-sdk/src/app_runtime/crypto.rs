@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! High-level crypto API
 //!
 //! This module provides user-friendly functions for interacting with the Trezor crypto.

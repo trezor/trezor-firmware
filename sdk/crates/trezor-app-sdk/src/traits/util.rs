@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 /// A stable-ABI `Result`, for calls that need no service error wrapper.
 ///
 /// A plain `#[repr(C, u8)]` enum, used instead of `stabby::result::Result` to

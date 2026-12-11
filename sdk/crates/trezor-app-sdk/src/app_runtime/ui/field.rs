@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! One fact for the person to read. The public docs live on [`Field`].
 //!
 //! A fact is what it is, never how it looks: the constructor names the kind of

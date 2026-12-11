@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! Building-block UI library: one typed function per decision an app asks.
 //!
 //! An app decides which decisions to ask and in what order, and what each one

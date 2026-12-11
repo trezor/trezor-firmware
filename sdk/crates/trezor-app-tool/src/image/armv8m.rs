@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! Converts an ARMv8-M ELF executable file into a custom binary format suitable
 //! for loading as a Trezor external application
 //!

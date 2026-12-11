@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! The person's own address or public key. The public docs live on
 //! [`verify_address`] and [`verify_pubkey`].
 //!

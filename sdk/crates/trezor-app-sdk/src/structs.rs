@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! The primitives the request types are built from: borrowed strings and
 //! slices that are stabby, so they cross a vtable as they are.
 //!

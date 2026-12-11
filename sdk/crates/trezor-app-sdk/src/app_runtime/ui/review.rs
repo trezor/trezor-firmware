@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 SatoshiLabs
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
+
 //! Asking for a yes. The public docs live on [`review`], [`Review`] and
 //! [`Extra`].
 //!
