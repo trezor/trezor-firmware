@@ -50,6 +50,8 @@ so all its devices fund the same one. A device not registered with Suite Sync is
 
 Records only grow: late records, dead branches and kept manager records all stay
 ([recovery after data loss in Evolu](../ward-trie.md#recovery-after-data-loss-in-evolu)). wardd
+reads them from Evolu's history, so a record written over, marked deleted or filed under another
+wallet still offers what it held ([MVP gap mitigations](../mvp_gap_mitigation.md)). wardd
 estimates the stored size and reports the bytes needed; the key holder allocates with the same
 signed allocation Suite uses for its own owner. Policy: fixed increments, allocate again before the
 remainder drops below a reserve, and never take the last part of the device's quota, which stays
