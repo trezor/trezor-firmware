@@ -47,7 +47,7 @@ impl Trezor {
         self.transport.as_thp().is_some_and(|t| !t.is_paired())
     }
 
-    /// Pairing methods offered by the device, none if it does not require pairing.
+    /// Pairing methods offered by the device, none if it does not use the Trezor Host Protocol.
     pub fn pairing_methods(&self) -> Vec<ThpPairingMethod> {
         let Some(transport) = self.transport.as_thp() else {
             return Vec::new();
