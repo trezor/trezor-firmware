@@ -53,7 +53,9 @@ sequenceDiagram
     H->>W: Submit the authorized transition
     W-->>H: Advance to N and return a signed receipt
     Note over T,W: On the next sync
-    H-->>T: Fresh manager attestation and wallet history
+    H->>T: Adoption request carrying the fresh manager attestation
+    T->>H: Request the step that ends at N
+    H-->>T: The step from M to N
     T->>T: Verify the step and adopt head N
 ```
 
@@ -71,9 +73,11 @@ attestation leaves the active session in place.
 A delayed write can land while both its session and predecessor remain current, even after the
 device disconnects. A write displaced by another session or a competing change requires a new sync.
 
-A revert ends the session on the Trezor. After authorizing it, the device closes the sync round
-and forgets the session's manager head, so the same attestation cannot back a second revert and
-nothing else is authorized. The host publishes the revert and syncs again; that sync adopts it.
+A revert needs an open sync round: the device authorizes it right after a sync, before anything
+is adopted in that round. A revert ends the session on the Trezor. After authorizing it, the device
+closes the sync round and forgets the session's manager head, so the same attestation cannot back
+a second revert and nothing else is authorized. The host publishes the revert and syncs again in
+the same session; that sync adopts it.
 
 
 ## Competing writers
