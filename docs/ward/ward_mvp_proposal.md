@@ -211,7 +211,7 @@ Features by the **Phase** of the tasks below:
 | **WARD Manager Cloud Service (`H4`)** | Manager-free operation; `wardd` validates `"WARD STEP v2"` signatures and chains transitions locally in Evolu. | WARD3 | 
 | **External HWI / Liana Support (`H1` Adapter)** | No unix-socket IPC server or external `WARD Adapter`; external wallets continue using local `F1` Mini WARD policy registration offline. | WARD3 | 
 | **Background Service Channel (`F11`)** | All proofs, sync walks, and queue flushes run interactively over Connect's primary wallet channel. | Dropped | 
-| **Application Key Release (`F5.3` `WardExportKeys`)** | MVP1 seals content under `K_data(app)` but never releases a key; `WardExportKeys` is refused. | MVP2 | 
+| **Application Key Release (`F5.3` `WardExportKeys`)** | MVP1 seals content under `K_data(app)` but never releases a key; `WardExportKeys` is refused. (As built, the release is not WM-gated: the MVP build releases keys too.) | MVP2 | 
 | **Pointer / Symlink Entries (`F2.2` Pointers)** | Only direct value and tombstone leaves are supported; `"pointer"` `entry_type` is rejected. | WARD3 | 
 | **Filtered Per-App Listings (`F2.8` Filtered)** | Only device-confirmed full-wallet enumeration (`F2.8` unfiltered restore stream) is exposed for host rehydration. | MVP2 (with `F5.3`) | 
 | **Historical-Root Leaf Restores (`F2.6` Historical)** | `F2.6` pins/restores verified leaves strictly from the device's current `stored_head`. | WARD3 | 
