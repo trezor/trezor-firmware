@@ -461,7 +461,8 @@ static optiga_result optiga_read(void) {
 
     if (frame_buffer[0] & I2C_STATE_BYTE1_RESP_RDY) {
       uint16_t size = (frame_buffer[2] << 8) + frame_buffer[3];
-      if (size > sizeof(frame_buffer)) {
+      // A frame holds at least the frame control byte and a 2-byte CRC.
+      if (size < 3 || size > sizeof(frame_buffer)) {
         return OPTIGA_ERR_SIZE;
       }
 
