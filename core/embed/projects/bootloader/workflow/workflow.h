@@ -22,13 +22,28 @@
 #include <trezor_types.h>
 
 #include <sec/image.h>
+#include <sys/flash_utils.h>
 
 #include "protob/protob.h"
 #include "workflow_common.h"
 
 workflow_result_t workflow_firmware_update(protob_io_t *iface);
 
+#ifdef PQ_SECURE_BOOT
+// Phase 1 of a tree firmware update (stage the boot header, reboot).
+workflow_result_t workflow_firmware_begin(protob_io_t *iface);
+#endif
+
 workflow_result_t workflow_wipe_device(protob_io_t *iface);
+
+// The steps of a factory reset, without the confirmation and screens: erase
+// the firmware and all user data (PQ: also clear firmware_type), backup RAM
+// and BLE bonds, leaving an empty device. Shared by the bootloader menu /
+// WipeDevice workflow and BOOT_COMMAND_FACTORY_RESET. `iface` (may be NULL)
+// gets the Failure messages and the Success, sent before the bonds are erased
+// as that drops a BLE link; `progress_cb` may be NULL.
+secbool factory_reset(protob_io_t *iface,
+                      flash_progress_callback_t progress_cb);
 
 #ifdef LOCKABLE_BOOTLOADER
 workflow_result_t workflow_unlock_bootloader(protob_io_t *iface);
