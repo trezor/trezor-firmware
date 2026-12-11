@@ -94,7 +94,11 @@ impl Passphrase {
         if passphrase == Passphrase::OnDevice && !on_device {
             return Err(Error::Passphrase("the device does not support passphrase entry"));
         }
-        if matches!(passphrase, Passphrase::Host(_)) && features.passphrase_always_on_device() {
+        // The device asks for the passphrase itself and opens the wallet the user enters.
+        if protection &&
+            features.passphrase_always_on_device() &&
+            passphrase != Passphrase::OnDevice
+        {
             return Err(Error::Passphrase("passphrase must be entered on the device"));
         }
         Ok(passphrase)
