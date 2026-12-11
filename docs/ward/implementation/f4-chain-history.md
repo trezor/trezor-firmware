@@ -217,9 +217,11 @@ at the stored counter is a fork that only a
 - If the WM attests exactly the revert this device approved in this session, verify the one link
   into it and adopt it, without a walk back to the stored head and whatever its counter
   ([above](#reverts-the-device-approved-itself)).
-- When the adopted links include reverts, show "Another device discarded R change(s). This is now
-  the wallet's state.", where R is the number of reverts crossed (`reverts_crossed` in the ack).
-  The approving device shows the same screen when it adopts its own revert.
+- When the adopted links include reverts, show "Changes were discarded by R revert(s) since this
+  device last synced. This is now the wallet's state.", where R counts the reverts crossed other
+  than the one the user approved on this device in this session (recognized by its wallet tag). A
+  device adopting only its own approved revert shows nothing; one approved in an earlier session
+  counts. The ack's `reverts_crossed` counts every revert crossed.
 - If the adopted history includes a revert that changes the root, mark the wallet's unsent queued
   edits for re-verification ([F8.3](f8-rollback-batching.md#f83-implement-batch-confirmation-settlement-and-cancellation)),
   since a revert can restore older entry versions (not implemented).
