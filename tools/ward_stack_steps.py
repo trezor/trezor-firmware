@@ -150,6 +150,16 @@ SECTIONS = {
         "again; a wardd that lost its store would leave the device stranded for good. The "
         "STRANDED steps record the refusals that make up the gap, not protections to keep."
     ),
+    "GAP: a revert hides a queued conflict": (
+        "A KNOWN GAP, reproduced (docs/ward/use-cases/issues/revert_hides_a_queued_conflict.md). "
+        "Device 1 queues changes to revisit_x and revisit_y with their current values in view; "
+        "device 2 reverts the wallet to a head where revisit_x held an older value and "
+        "revisit_y did not exist. The flush decides that the user saw a published value when it "
+        "was written at or below the change's base, and a revert brings back leaves with the "
+        "counter of the write that first made them; an absent entry is nothing to overwrite. So "
+        "device 1 publishes both over the revert without the conflict question. The REVISIT "
+        "steps record the gap, not protections to keep: once it is fixed, the flush asks."
+    ),
     "the WM restored from a backup, rolled forward": (
         "The WM's state is replaced by a backup taken three changes behind the chain. Device 1 "
         "must notice during its sync, ask the user, sign the missing changes "
@@ -176,6 +186,9 @@ class About:
     cache: bool = False
     """Exercises the device's offline cache of sticky records -- BIP-388 policies registered
     once and reused offline (F1): tagged CACHE."""
+    revisit: bool = False
+    """Records a known gap as it behaves today, to revisit: once the gap is fixed, the step's
+    expectation flips. Tagged REVISIT."""
 
 
 def _key(label: str) -> str:
@@ -640,6 +653,43 @@ _STEPS.update(
     }
 )
 
+# GAP: a revert hides a queued conflict -- every step tagged REVISIT; the queue's too QUEUE
+_REVISIT = {
+    "device 1 queued revisit_x = v3 and revisit_y = y2 with v2 and y1 in view": About(
+        "Device 1 queues two changes while it is synced: revisit_x = v3 over v2, and "
+        "revisit_y = y2 over y1. Each queued record keeps the head it was queued on as its base: "
+        "the user formed both changes with v2 and y1 in view.",
+        queue=True,
+    ),
+    "device 2 reverted the wallet to the head where revisit_x = v1 and revisit_y is absent": About(
+        "Device 2 rolls the wallet back to the head written before v2 and y1: its user holds to "
+        "confirm, and the WM accepts the revert as a new head that carries the older root. In "
+        "that tree revisit_x is v1, with the counter of the write that made it, and revisit_y "
+        "does not exist."
+    ),
+    "device 1 synced across the revert, was told changes were discarded, and still holds its queued changes": About(
+        "Device 1 adopts the revert and shows that changes were discarded by a revert. Its "
+        "queued changes are not touched: they stay pending, with the base they were queued on."
+    ),
+    "GAP: device 1 flushed both changes over the revert, and no conflict question was asked": About(
+        "THE GAP. The flush asks the user only when the published leaf was written after the "
+        "change's base. revisit_x's leaf is the revert's v1, written at a counter below the "
+        "base, so it counts as already seen; revisit_y is absent, so there is nothing to "
+        "overwrite. Both changes are published in one transition without a conflict screen. "
+        "When the gap is fixed, this flush asks about both.",
+        queue=True,
+    ),
+    "device 2 reads revisit_x = v3: for this entry the revert no longer holds": About(
+        "Device 2 syncs and reads revisit_x: v3, a value derived from the state the revert "
+        "discarded, while every other entry stays reverted."
+    ),
+    "device 2 reads revisit_y = y2: the entry the revert removed is back": About(
+        "Device 2 reads revisit_y: the entry the revert removed exists again, re-created by a "
+        "change queued before the revert."
+    ),
+}
+_STEPS.update({label: replace(about, revisit=True) for label, about in _REVISIT.items()})
+
 STEPS = {_key(label): about for label, about in _STEPS.items()}
 
 
@@ -705,7 +755,8 @@ class Step:
     def tags(self) -> list[str]:
         """What the verdict does not say: MVP (holds without a WM), FALLBACK (a feature for
         extreme circumstances only), INFRA (the host side or the services, no Trezor), QUEUE
-        (the offline queue), CACHE (the offline cache of sticky records)."""
+        (the offline queue), CACHE (the offline cache of sticky records), REVISIT (a known gap,
+        recorded as it behaves today)."""
         about = self.about
         return (
             (["MVP"] if self.mvp else [])
@@ -713,6 +764,7 @@ class Step:
             + (["INFRA"] if about and about.infra else [])
             + (["QUEUE"] if about and about.queue else [])
             + (["CACHE"] if about and about.cache else [])
+            + (["REVISIT"] if about and about.revisit else [])
         )
 
     @property
@@ -813,6 +865,7 @@ def split_steps(records: list[Record]) -> tuple[list[Step], dict[int, str]]:
 _REVERT_SECTIONS = {
     "a rollback before the local replica catches up",
     "GAP: a device stranded on a rolled-back branch",
+    "GAP: a revert hides a queued conflict",
 }
 # anything that is the WM's: its own lines, wardd's or the adapter's words for it, an attestation
 _WM_INVOLVED = re.compile(
@@ -1738,7 +1791,9 @@ LEGEND = (
     "FALLBACK: a feature for extreme circumstances (the WM cannot be reached), not needed in "
     "standard operation. INFRA: a check of the host side or the services (wardd, the WM, the "
     "relay) that needs no Trezor. QUEUE: exercises the device's offline queue (F6). CACHE: "
-    "exercises the device's offline cache of sticky records, such as BIP-388 policies (F1)."
+    "exercises the device's offline cache of sticky records, such as BIP-388 policies (F1). "
+    "REVISIT: records a known gap as it behaves today; once the gap is fixed, the step's "
+    "expectation flips."
 )
 
 
@@ -1753,7 +1808,8 @@ def _counts(steps: list[Step]) -> str:
         + f", {sum('FALLBACK' in s.tags for s in steps)} fallback"
         + f", {sum('INFRA' in s.tags for s in steps)} infra"
         + f", {sum('QUEUE' in s.tags for s in steps)} queue"
-        + f", {sum('CACHE' in s.tags for s in steps)} cache."
+        + f", {sum('CACHE' in s.tags for s in steps)} cache"
+        + f", {sum('REVISIT' in s.tags for s in steps)} revisit."
     )
 
 

@@ -88,6 +88,7 @@ th, td { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: lef
 .INFRA { font-weight: 600; color: var(--adapter); }
 .QUEUE { font-weight: 600; color: var(--emulator); }
 .CACHE { font-weight: 600; color: var(--wardd); }
+.REVISIT { font-weight: 600; color: var(--failed); }
 .messages td { font: 12.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
   white-space: pre-wrap; word-break: break-word; }
 .messages td.time { white-space: nowrap; color: var(--muted); }
@@ -278,7 +279,9 @@ def index_page(steps: list[Step], results: dict[int, str], run_dir: Path) -> str
         "<span class=INFRA>INFRA</span>: a check of the host side or the services (wardd, the "
         "WM, the relay) that needs no Trezor. <span class=QUEUE>QUEUE</span>: exercises the "
         "device's offline queue (F6). <span class=CACHE>CACHE</span>: exercises the device's "
-        "offline cache of sticky records, such as BIP-388 policies (F1).</p>",
+        "offline cache of sticky records, such as BIP-388 policies (F1). "
+        "<span class=REVISIT>REVISIT</span>: records a known gap as it behaves today; once the "
+        "gap is fixed, the step's expectation flips.</p>",
         "<p>The stack simulates two hosts, each Suite with Connect and wardd integrated in it; "
         "one adapter process plays Suite/Connect of both. A Trezor is plugged into one host at a "
         "time, and the adapter can plug either Trezor into either host. wardd asks the device "
@@ -307,7 +310,8 @@ def index_page(steps: list[Step], results: dict[int, str], run_dir: Path) -> str
             + f"<span class=FALLBACK>{sum('FALLBACK' in s.tags for s in mine)} fallback</span>, "
             + f"<span class=INFRA>{sum('INFRA' in s.tags for s in mine)} infra</span>, "
             + f"<span class=QUEUE>{sum('QUEUE' in s.tags for s in mine)} queue</span>, "
-            + f"<span class=CACHE>{sum('CACHE' in s.tags for s in mine)} cache</span>"
+            + f"<span class=CACHE>{sum('CACHE' in s.tags for s in mine)} cache</span>, "
+            + f"<span class=REVISIT>{sum('REVISIT' in s.tags for s in mine)} revisit</span>"
             + ".</p>",
             "<table><tr><th>#</th><th>Section</th><th>Step</th><th>Result</th></tr>",
             *(
@@ -417,7 +421,8 @@ def write_tests_report(root: Path, tests: list[tuple[int, int, Path, str]]) -> P
             + f"<span class=FALLBACK>{sum('FALLBACK' in s.tags for s in ok)} fallback</span>, "
             + f"<span class=INFRA>{sum('INFRA' in s.tags for s in ok)} infra</span>, "
             + f"<span class=QUEUE>{sum('QUEUE' in s.tags for s in ok)} queue</span>, "
-            + f"<span class=CACHE>{sum('CACHE' in s.tags for s in ok)} cache</span>.</p>",
+            + f"<span class=CACHE>{sum('CACHE' in s.tags for s in ok)} cache</span>, "
+            + f"<span class=REVISIT>{sum('REVISIT' in s.tags for s in ok)} revisit</span>.</p>",
             "<table><tr><th>#</th><th>Section</th><th>Step</th><th>Result</th><th></th></tr>",
             *rows,
             "</table>",
