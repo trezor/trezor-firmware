@@ -118,12 +118,17 @@ The host implements a device pipe on its own session
 
 Every device request gets exactly one reply; pipe errors return as failures. A lost socket fails
 the call, and the next sync replaces any open round on the device. A version mismatch or a wardd
-that cannot prove the token is refused at the handshake. The allow-list must cover every exchange
-wardd drives: sync (`WardSync`), adoption and rejoin (`WardVerifyChain`, with `fork_counter` for a
-rejoin), catch-up (`WardCatchUp`), roll-forward (`WardRollForward`) and flush (`WardFlushQueue`),
-and the replies to device pulls (`WardEntryAck`, `WardChainLinkAck`); nothing else. The Python
-client also lets `WardRollback` through, for its revert call only. The Rust client runs sync and
-flush; catch-up is not a call of its own yet.
+that cannot prove the token is refused at the handshake. The allow-list is per relay method: each
+method may put on the device only the messages its own conversation sends, the replies to the
+device's pulls (`WardEntryAck`, `WardChainLinkAck`) included. Every method that syncs (sync, flush,
+applying a write result) may send `WardSync`, `WardVerifyChain`, `WardRollForward` and
+`WardCatchUp` (the MVP's sync); catch-up only `WardCatchUp`; flush also `WardFlushQueue`; opening a
+store only `WardSync`; a revert `WardSync`, `WardRollback`, `WardVerifyChain` and
+`WardRollForward`. A `WardVerifyChain` with `fork_counter` is a rejoin, which discards the device's
+changes above the fork: only a sync the caller asked to rejoin may send one. Anything else is
+answered as a failure without reaching the device. The Python, Rust and Connect relays hold the
+same table, and each pins it in a test. The Rust client runs sync and flush; catch-up is not a
+call of its own yet.
 
 ### H1.F.2 Add the Python client [Post-MVP]
 
