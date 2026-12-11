@@ -463,6 +463,16 @@ mod tests {
         let hidden = get_test_address(&mut emulator);
         assert_ne!(hidden, standard);
 
+        // The passphrase is normalized, "é" as a single character opens the same wallet as "e"
+        // with a combining accent.
+        let composed = Passphrase::Host("caf\u{e9}".to_owned());
+        with_auto_approve(|| emulator.new_session(composed)).unwrap();
+        let address = get_test_address(&mut emulator);
+        let decomposed = Passphrase::Host("cafe\u{301}".to_owned());
+        with_auto_approve(|| emulator.new_session(decomposed)).unwrap();
+        assert_eq!(get_test_address(&mut emulator), address);
+        assert_ne!(address, hidden);
+
         emulator.new_session(Passphrase::Standard).unwrap();
         assert_eq!(get_test_address(&mut emulator), standard);
     }

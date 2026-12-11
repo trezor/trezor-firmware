@@ -34,6 +34,7 @@ protobuf-codegen = "=3.7.2"
 [dependencies]
 protobuf.workspace = true
 thiserror = "2.0"
+unicode-normalization = "0.1.22"
 
 # client
 hex = { version = "0.4", default-features = false, features = ["std"], optional = true }
@@ -56,7 +57,6 @@ getrandom = { version = "0.2", optional = true }
 
 # bitcoin
 bitcoin = { version = "0.32", optional = true }
-unicode-normalization = { version = "0.1.22", optional = true }
 
 [dev-dependencies]
 tracing-subscriber = "0.3"
@@ -80,7 +80,7 @@ client = [
 webusb = ["client", "dep:rusb"]
 
 # Client implementations
-bitcoin = ["dep:bitcoin", "unicode-normalization"]
+bitcoin = ["dep:bitcoin"]
 ethereum = []
 
 # Just bindings to the Trezor protobufs

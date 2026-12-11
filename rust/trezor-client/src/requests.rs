@@ -10,6 +10,7 @@ use crate::{
     error::{Error, Result},
     protos::{self, features::Capability},
 };
+use unicode_normalization::UnicodeNormalization;
 
 /// The wallet to open in a new session.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,14 +22,16 @@ pub enum Passphrase {
     /// [`Passphrase::OnDevice`] if passphrase protection is enabled and the device supports
     /// entering the passphrase, otherwise [`Passphrase::Standard`].
     Auto,
-    /// The passphrase is provided by the host. The passphrase should be normalized to NFKD
-    /// by the caller.
+    /// The passphrase is provided by the host. [`Passphrase::resolve`] normalizes it to Unicode
+    /// NFKD as BIP-39 specifies, so that the same text opens the same wallet however it was
+    /// entered, like other Trezor clients do.
     Host(String),
 }
 
 impl Passphrase {
-    /// Resolve [`Passphrase::Auto`] and an empty passphrase, and check that the wallet can be
-    /// opened with the passphrase settings of the device in `features`.
+    /// Resolve [`Passphrase::Auto`] and an empty passphrase, normalize a passphrase provided by
+    /// the host, and check that the wallet can be opened with the passphrase settings of the
+    /// device in `features`, including the maximum length of the normalized passphrase.
     pub fn resolve(self, features: &protos::Features) -> Result<Self> {
         let protection = features.passphrase_protection();
         let entry = Capability::Capability_PassphraseEntry;
@@ -37,6 +40,7 @@ impl Passphrase {
             Passphrase::Auto if protection && on_device => Passphrase::OnDevice,
             Passphrase::Auto => Passphrase::Standard,
             Passphrase::Host(passphrase) if passphrase.is_empty() => Passphrase::Standard,
+            Passphrase::Host(passphrase) => Passphrase::Host(passphrase.nfkd().collect()),
             passphrase => passphrase,
         };
         if passphrase != Passphrase::Standard && !protection {
@@ -51,6 +55,12 @@ impl Passphrase {
             passphrase != Passphrase::OnDevice
         {
             return Err(Error::Passphrase("passphrase must be entered on the device"));
+        }
+        // Devices that do not report the maximum length accept 50 bytes, the default.
+        if let Passphrase::Host(passphrase) = &passphrase {
+            if passphrase.len() > features.max_passphrase_len() as usize {
+                return Err(Error::Passphrase("the passphrase is too long"));
+            }
         }
         Ok(passphrase)
     }
@@ -382,6 +392,20 @@ mod tests {
         let protected = features(true, true, false);
         assert_eq!(Passphrase::Auto.resolve(&protected).unwrap(), Passphrase::OnDevice);
         assert_eq!(host().resolve(&protected).unwrap(), host());
+        // "é" as a single character, decomposed into "e" with a combining accent.
+        let composed = Passphrase::Host("caf\u{e9}".to_owned()).resolve(&protected).unwrap();
+        assert_eq!(composed, Passphrase::Host("cafe\u{301}".to_owned()));
+
+        // The normalized passphrase is limited to 50 bytes, unless the device reports otherwise.
+        let resolve = |passphrase: String, features| Passphrase::Host(passphrase).resolve(features);
+        assert!(resolve("a".repeat(50), &protected).is_ok());
+        assert!(matches!(resolve("a".repeat(51), &protected), Err(Error::Passphrase(_))));
+        // Each "é" is two bytes, three bytes when normalized.
+        assert!(matches!(resolve("\u{e9}".repeat(25), &protected), Err(Error::Passphrase(_))));
+        let mut longer = protected.clone();
+        longer.set_max_passphrase_len(128);
+        assert!(resolve("\u{e9}".repeat(42), &longer).is_ok());
+        assert!(matches!(resolve("\u{e9}".repeat(43), &longer), Err(Error::Passphrase(_))));
 
         // Trezor One.
         let no_entry = features(true, false, false);
