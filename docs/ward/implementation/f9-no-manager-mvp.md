@@ -30,8 +30,9 @@ rejoin, rollback, roll-forward) still refuses, as none has a round to stand on.
 ## F9.2 Sign each step for the host
 
 With no manager session there is no session nonce to bind an authorisation to. Every transition
-the device authorises (a write, a batch, a revert) carries, beside its `auth_commit`, an Ed25519
-signature under `K_sig` over the step under `TAG_STEP`, checkable with the public `ward_id` alone.
+the device authorises (a write or a batch; there are no reverts without a manager) carries, beside
+its `auth_commit`, an Ed25519 signature under `K_sig` over the step under `TAG_STEP`
+(`"WARD STEP v2"`), checkable with the public `ward_id` alone.
 Signing does not end the session's write position: the next write derives from the stored head.
 
 ## F9.3 Catch-up is the sync, and it persists

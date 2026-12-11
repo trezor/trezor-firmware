@@ -60,9 +60,10 @@ flowchart LR
    `0x05` domains with `entry_key` AAD), inclusion/non-inclusion proofs, and `"tombstone"`
    deletions.
 
-2. **Unified On-Device Offline Queue (`F6`, `F8.1`, `F8.3`, `F7.6`):** Air-gapped and connected
-   edits/deletions queue in `APP_WARD`, flush one change per transition, and settle crash-safely
-   via durable claims and `adoption_intent` write-ahead logging.
+2. **Unified On-Device Offline Queue (`F6`, `F8.1`, `F8.3`, `F7.6`):** Air-gapped edits/deletions
+   queue in `APP_WARD` (connected edits are live writes, `WardSetEntry`, which need a synced
+   session), flush one change per transition, and settle crash-safely via durable claims and
+   `adoption_intent` write-ahead logging (not implemented).
 
 3. **BIP-388 Policy Backup via Migration (`F1`** → **`F10`):** User-confirmed per-wallet migration
    lazily promotes local Mini WARD policy approvals into `v2` records and backs them up to Evolu.
@@ -142,7 +143,7 @@ Features by the **Phase** of the tasks below:
 | **`F2.3`** | Non-membership witness proof verification | **MVP1** | Full 32-byte width checks and crit-bit witness path verification. | 
 | **`F2.4`** | Insert & update root calculation | **MVP1** | Full empty-insert, leaf-update, and witness-splice root math. | 
 | **`F2.5` (one-step)** | One-step deletion | **MVP1** | Delete by removing the leaf through its proof, without a tombstone, as `WardDeleteEntry` does today. Follow-up: [`F2.5` (tombstones)](#task-f2-5-tombstones). |
-| **`F4.1`** | Sign transitions | **MVP1** | Emit `K_auth` HMAC + `"WARD MVP STEP v1"` `Ed25519` sig (`u32be` counters). Follow-up: [`F7.3`](#task-f7-3). |
+| **`F4.1`** | Sign transitions | **MVP1** | Emit `K_auth` HMAC (`"WARD COMMIT v3"`) + `"WARD STEP v2"` `Ed25519` sig (`u32be` counters). Follow-up: [`F7.3`](#task-f7-3). |
 | **`F4.2`** | Verify the transition chain & adopt | **MVP1** | Linear backwards `K_auth` walk N → M (or N → 0 on unallocated slot). Follow-up: [`F8.5`](#task-f8-5). |
 | **`F7.1`** | Durable per-wallet trusted heads | **MVP1** | Persist `(counter, root)` per wallet with fail-closed `no_root` and non-eviction. Follow-up: [`F7.4` (WM)](#task-f7-4-wm). |
 | **`F7.4`** | Synchronized head reconciliation | **MVP1** | Adopt and store the host's head once its chain checks out, however far it is: already there, one transition ahead, or several (the `F4.2` walk). Follow-up: [`F7.4` (WM)](#task-f7-4-wm). |
@@ -150,12 +151,12 @@ Features by the **Phase** of the tasks below:
 | <a id="task-f2-5-tombstones"></a>**`F2.5` (tombstones)** | Tombstones and the gated purge | **MVP2** | Extends `F2.5` (one-step) and `F2.2` with tombstones, once edits can be queued: a delete writes a tombstone (`F2.4` update keeping `C_leaf`), online and queued (`queued_tombstone`, `F6`); lookups report it as deleted; the full purge removes only a tombstone. Its condition without the WARD Manager, in place of `SYNCED_FRESH`, is open. |
 | **`F2.6`** | Restore verified leaves into offline queue | **MVP2** | Pin verified leaves from the current `stored_head` (for `F10` policy restore onto a new Trezor). Follow-up: [`F2.6` (historical roots)](#task-f2-6-historical-roots). |
 | **`F2.8`** | Trie leaf enumeration / listing | **MVP2** | Implement root-verified full-wallet streaming + user-approved host export (rehydrates wiped Suite). Follow-up: [`F5.3`](#task-f5-3). |
-| <a id="task-f5-3"></a>**`F5.3`** | Release of per-application keys (`WARDExportKeys`) | **MVP2** | The key-release ceremony for `K_data(app)`, derived since `F3.1`: the calling application's key only, after a held screen, to the host holding the WARD application role. Extends `F2.8` with per-application and released-key listings. |
+| <a id="task-f5-3"></a>**`F5.3`** | Release of per-application keys (`WardExportKeys`) | **MVP2** | The key-release ceremony for `K_data(app)`, derived since `F3.1`: the calling application's key only, after a held screen, to the host holding the WARD application role. Extends `F2.8` with per-application and released-key listings. |
 | **`F4.2` (corner cases)** | Offline & transport sync corner cases | **MVP2** | Implement the manager-free chain persistence rules. Follow-up: [`F4.2` (WM corner cases)](#task-f4-2-wm). |
-| **`F7.6`** | Atomic updates & `adoption_intent` WAL | **MVP2** | Extends `F7.1` with `adoption_intent`: claim-before-offer ordering and idempotent `adoption_intent` boot replay. |
+| **`F7.6`** | Atomic updates & `adoption_intent` WAL | **MVP2** | Extends `F7.1` with `adoption_intent`: claim-before-offer ordering and idempotent `adoption_intent` boot replay (not implemented). |
 | **`F8.1`** | Persistent pending edit & tombstone queue | **MVP2** | Backed by `F6` (`queued_change`, `queued_tombstone`, `pinned_copy`). | 
 | **`F8.3`** | Claim settlement, conflict UI, & discard | **MVP2** | Tag-matched settlement + basic conflict screen (for `F10` convergence) + held-confirm discard. Follow-up: [`F7.3`](#task-f7-3). |
-| **`F8.4` (optional)** | Simplified manual local tail reset | **MVP2** | Extends `F4.1`–`F4.2`, `F7.1`, `H3`, `H5.4` and `H6` with a held reset `(N, root_N) -> (N + 1, root_M)` to the last state Evolu holds (`M_evolu < N_trezor`): `pending_revert_tag` on the Trezor, the `base_state = M` anchor in `H3`, its driver in `wardd` and its warning in Suite. Left out, a lost unsynced tail is an [accepted gap](gaps.md#3-recovery-availability-and-stranded-devices). Follow-up: [`F8.4`](#task-f8-4). |
+| **`F8.4` (optional)** | Simplified manual local tail reset | **MVP2** | Extends `F4.1`–`F4.2`, `F7.1`, `H3`, `H5.4` and `H6` with a held reset `(N, root_N) -> (N + 1, root_M)` to the last state Evolu holds (`M_evolu < N_trezor`) (not implemented): the approval kept on the Trezor, the `base_state = M` anchor in `H3`, its driver in `wardd` and its warning in Suite. Left out, a lost unsynced tail is an [accepted gap](gaps.md#3-recovery-availability-and-stranded-devices). Follow-up: [`F8.4`](#task-f8-4). |
 | **`F10`** | Migration from Mini WARD (`F1`) store | **MVP2** | Per-wallet on-device opt-in, lazy `v1 -> v2` slot upgrade, and policy replication into Evolu. | 
 | **`F6.1`–`F6.4`** | Unified `v1`/`v2` `APP_WARD` queue & claim journal | **MVP2** | Coexist `v1`/`v2` schemas, ≥ 16-slot claim journal, and `stored_head` leaf pinning. | 
 | **`F4.2` (chunked transfer)** | Paged history transfer & O(1) RAM bounds | **WARD2** | Constant-memory chunked pull and clean restart on disconnect/timeout. | 
@@ -163,11 +164,11 @@ Features by the **Phase** of the tasks below:
 | <a id="task-f2-2-pointers"></a>**`F2.2` (pointers)** | Pointer entries | **WARD3** | Extends `F2.2` with `"pointer"` entries and their single-hop resolution. |
 | <a id="task-f2-6-historical-roots"></a>**`F2.6` (historical roots)** | Restores from historical roots | **WARD3** | Extends `F2.6` with restores from historical roots. |
 | <a id="task-f4-2-wm"></a>**`F4.2` (WM corner cases)** | Offline sync with the WARD Manager | **WARD3** | Extends `F4.2` (corner cases) with cached WM attestations (`OFFLINE_CAUGHT_UP`) and the WM race cases. |
-| <a id="task-f7-3"></a>**`F7.3`** | WM session, read, & enrollment signatures | **WARD3** | Extends `F4.1` with signatures bound to the WARD Manager's session (`"WARD WM STEP v1"`, `"WARD WM SESSION/READ/ENROLL v1"`), and `F8.3` with reclaiming the claims of superseded sessions. |
+| <a id="task-f7-3"></a>**`F7.3`** | WM session, read, & enrollment signatures | **WARD3** | Extends `F4.1` with signatures bound to the WARD Manager's session (`"WARD WM COMMIT v5"`, `"WARD WM REVERT v5"`), the session proof (`"WARD SESSION OPEN v1"`) and genesis enrolment (`"WARD WM INIT v4"`); signed reads are not implemented, and `F8.3` with reclaiming the claims of superseded sessions. |
 | <a id="task-f7-4-wm"></a>**`F7.4` (WM)** | Freshness with the WARD Manager | **WARD3** | Extends `F7.1` and `F7.4` with the WARD Manager: the Manager-signed date stored with each head (`wm_signed_date`), its freshness states, and the setting to keep a head while the Manager is unreachable. |
 | <a id="task-f8-2"></a>**`F8.2`** | `1..8` batch folding & proof validation | **WARD3** | Extends the queue flush (`F8.1`, `H5.4`) and the Δ = 1 check of `F7.5` with batches: fold 1..8 items into one transition (≥ 3.2 KiB reply cap for `2.5 KiB` `F10` policies). |
 | <a id="task-f8-4"></a>**`F8.4`** | Monotonic reverts | **WARD3** | Extends the optional `F8.4` with WM-attested and `WM_BEHIND` reverts, and includes the manual local tail reset (`N -> N + 1` carrying `root_M` when `M_evolu < N_trezor`) if the MVP left it out. |
-| <a id="task-f8-5"></a>**`F8.5`** | Branch `Rejoin`, `Roll-forward`, & `Re-add` | **WARD3** | Extends `F4.2` with branch recovery: LCA rejoin, two-pass WM roll-forward, force-rejoin, and dead-branch re-add and closure. |
+| <a id="task-f8-5"></a>**`F8.5`** | Branch `Rejoin`, `Roll-forward`, & `Re-add` | **WARD3** | Extends `F4.2` with branch recovery: LCA rejoin and one-pass, paged WM roll-forward; force-rejoin, and dead-branch re-add and closure (not implemented). |
 | **`F8.6`** | WM session & recovery replay protection | **WARD3** | Extends the replay protection of `K_auth` and the monotonic counter (`F4.1`, `F7.5`) with WM session-nonce replay tracking. |
 | **`F11`** | Dedicated background service channel | **Dropped** | Built as a secondary USB/UDP service channel, then removed: the wallet channel's application role covers its use. |
 | **`F6.5`** | Encrypted standalone queue backup export/import | **WARD4** | Extends the offline queue (`F6.1`–`F6.4`) with an encrypted standalone backup export and import. |
@@ -178,8 +179,8 @@ Features by the **Phase** of the tasks below:
 | ----- | ----- | ----- | ----- | 
 | **`H1` (Internal)** | Suite `Connect` ↔ `wardd` in-process binding | **MVP1** | Direct internal Suite integration carrying WARD messages over Connect's lent wallet session. | 
 | **`H2.1`–`H2.4`** | Keyless host Merkle trie & proof generation | **MVP1** | Full crit-bit trie builder, membership/witness proofs, and firmware test-vector parity. | 
-| **`H3`** | Host history chain reconstruction | **MVP1** | Reconstruct linear `0 -> N` chains and verify `"WARD MVP STEP v1"` sigs. Follow-up: [`H5.5`](#task-h5-5). |
-| **`H5.1`–`H5.3`** | `wardd` manager-free sync & Evolu persistence | **MVP1** | Sync Trezor against local Evolu head, verify `"WARD MVP STEP v1"` + replayed `to_root`, write Evolu row, then run 1-step device adoption. Follow-up: [`H5.1`–`H5.3` (WM)](#task-h5-1-h5-3-wm). |
+| **`H3`** | Host history chain reconstruction | **MVP1** | Reconstruct linear `0 -> N` chains and verify `"WARD STEP v2"` sigs. Follow-up: [`H5.5`](#task-h5-5). |
+| **`H5.1`–`H5.3`** | `wardd` manager-free sync & Evolu persistence | **MVP1** | Sync Trezor against local Evolu head, verify `"WARD STEP v2"` + replayed `to_root`, write Evolu row, then run 1-step device adoption. Follow-up: [`H5.1`–`H5.3` (WM)](#task-h5-1-h5-3-wm). |
 | **`H6` (labels)** | Trezor Suite WARD UX: labels | **MVP1** | Screens to add, edit and delete labels. |
 | **`H7`** | Suite Sync Evolu owner & Quota Manager funding | **MVP1** | Derive isolated WARD Evolu owner via delegated Suite Sync key, fund via Quota Manager, and replicate encrypted records to Evolu Relay. | 
 | **`H5.4`** | Queue flush driver | **MVP2** | Drive the queue flush loop, one change per transition. |
@@ -207,10 +208,10 @@ Features by the **Phase** of the tasks below:
 
 | Deferred Capability | MVP Substitute / Behavior | Target Phase | 
 | ----- | ----- | ----- | 
-| **WARD Manager Cloud Service (`H4`)** | Manager-free operation; `wardd` validates `"WARD MVP STEP v1"` signatures and chains transitions locally in Evolu. | WARD3 | 
+| **WARD Manager Cloud Service (`H4`)** | Manager-free operation; `wardd` validates `"WARD STEP v2"` signatures and chains transitions locally in Evolu. | WARD3 | 
 | **External HWI / Liana Support (`H1` Adapter)** | No unix-socket IPC server or external `WARD Adapter`; external wallets continue using local `F1` Mini WARD policy registration offline. | WARD3 | 
 | **Background Service Channel (`F11`)** | All proofs, sync walks, and queue flushes run interactively over Connect's primary wallet channel. | Dropped | 
-| **Application Key Release (`F5.3` `WARDExportKeys`)** | MVP1 seals content under `K_data(app)` but never releases a key; `WARDExportKeys` is refused. | MVP2 | 
+| **Application Key Release (`F5.3` `WardExportKeys`)** | MVP1 seals content under `K_data(app)` but never releases a key; `WardExportKeys` is refused. | MVP2 | 
 | **Pointer / Symlink Entries (`F2.2` Pointers)** | Only direct value and tombstone leaves are supported; `"pointer"` `entry_type` is rejected. | WARD3 | 
 | **Filtered Per-App Listings (`F2.8` Filtered)** | Only device-confirmed full-wallet enumeration (`F2.8` unfiltered restore stream) is exposed for host rehydration. | MVP2 (with `F5.3`) | 
 | **Historical-Root Leaf Restores (`F2.6` Historical)** | `F2.6` pins/restores verified leaves strictly from the device's current `stored_head`. | WARD3 | 
@@ -232,7 +233,7 @@ and **multi-device fork resolution**:
 
 ## 5. Simplified and Less-Automated Recovery Scenarios
 
-MVP replaces automated multi-branch recovery (`F8.5` LCA Rejoin, 2-pass WM Roll-forward, and 3-way
+MVP replaces automated multi-branch recovery (`F8.5` LCA Rejoin, WM Roll-forward, and 3-way
 dead-branch re-addition) with four deterministic, user-driven recovery flows:
 
 ### Scenario 1: Host Computer Lost or Wiped (`Trezor` Intact at Counter N)
@@ -272,7 +273,7 @@ died permanently before Evolu uploaded M+1..N to the relay. On Laptop 2, Evolu h
 2. **Without the optional simplified `F8.4`, this is unsupported:** the Trezor stays at N, and
    sync and writes fail until Laptop 1 returns ([accepted MVP gap](gaps.md#3-recovery-availability-and-stranded-devices)).
 
-3. **Manual Local Tail Reset (optional simplified `F8.4`):** If the MVP includes it and Laptop 1 is
+3. **Manual Local Tail Reset (optional simplified `F8.4`) (not implemented):** If the MVP includes it and Laptop 1 is
    permanently gone, the user initiates **Reset to Last Backed-Up State** in Suite:
 
    * Trezor verifies the `K_auth` chain from `(M, root_M)` back to genesis `(0, SHA-256(0x02))` to
@@ -281,13 +282,13 @@ died permanently before Evolu uploaded M+1..N to the relay. On Laptop 2, Evolu h
    * Trezor displays a held-confirmation warning: *"Cloud backup only reaches counter M; device is
      at N (up to N - M unsynced changes were lost). Reset state to backup M at counter N + 1?"*
 
-   * On hold-approval, Trezor persists `pending_revert_tag` (`F7.1`) and emits a `revert`
+   * On hold-approval, Trezor keeps the approval (`F7.1`) and emits a `revert`
      transition `(N, root_N) -> (N + 1, root_M)` (`"WARD MVP STEP v1"` + `K_auth`), resetting
      `has_verified_base = false` on any unoffered local queue items (`F8.3`).
 
    * `wardd` stores the `revert` row alongside an explicit local anchor annotation `base_state = M`
      (verifying `replay(0..M) == root_M` so `H3` can reconstruct `N + 1` without rows M+1..N),
-     and runs a 1-step sync where Trezor adopts `(N + 1, root_M)` via `pending_revert_tag`.
+     and runs a 1-step sync where Trezor adopts `(N + 1, root_M)` by its approval.
 
    * User manually re-enters any lost tail labels. *(Note: As tracked in [gaps.md](gaps.md#3-recovery-availability-and-stranded-devices),
      a subsequent seed-wipe walk across missing links M+1..N requires the post-MVP bridge walk
@@ -311,13 +312,17 @@ enforce the following wire and storage rules without shortcuts:
 
 1. **Production cryptography & encodings:** Use final SLIP-21 paths, `u32be` counters, `F2.1` hash
    domains (`0x00`–`0x03`), `AES-256-GCM` leaf/identity domains (`0x04` / `0x05`),
-   `"tombstone"` encoding, and `105`-byte `F4.1` `T_body` preimages.
+   `"tombstone"` encoding, and `105`-byte `F4.1` `T_body` preimages (not implemented: the code
+   uses the length-prefixed transition preimage of [F4.1](implementation/f4-chain-history.md#f41-sign-transitions);
+   see [code changes for the MVP](implementation/mvp-code-plan.md)).
 
-2. **Always emit `K_auth` alongside `"WARD MVP STEP v1"`:** Every MVP transition row stored in Evolu
+2. **Always emit `K_auth` alongside `"WARD MVP STEP v1"` (the code: `"WARD COMMIT v3"` and
+   `"WARD STEP v2"`):** Every MVP transition row stored in Evolu
    must include both the `K_auth` HMAC (`"WARD TRANSITION TAG v1" || T_body`) and the `"WARD MVP STEP v1"`
    `Ed25519` signature so WARD3 devices can walk MVP history via `K_auth`.
 
-3. **WARD3 WM Onboarding Rule for Pre-Existing MVP Wallets (`N > 0`):** When `H4` launches in
+3. **WARD3 WM Onboarding Rule for Pre-Existing MVP Wallets (`N > 0`) (not implemented: enrolment
+   is genesis only, and the WM sends no "unregistered" answer):** When `H4` launches in
    WARD3, existing MVP wallets will be at `stored_counter = N > 0` while the WM returns
    `"WARD WM UNREGISTERED v1"` and `wardd` holds zero historical WM receipts for steps 0 → N.
    WARD3 `F8.5` / `H5.5` MUST support **Initial MVP-to-WM Onboarding**: when `unregistered`, if

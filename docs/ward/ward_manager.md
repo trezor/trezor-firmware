@@ -54,7 +54,7 @@ flowchart LR
 | --- | --- | --- |
 | **Register** (key `ward_id`) | `pred = (counter, root)`, `head = (counter, root)` | Created at enrollment as `(0, R) -> (0, R)`; replaced on every accepted advance. Counters only rise within one deployment generation. |
 | **Challenge** (key `ward_id`) | 32 random bytes, generation | Single use: consumed by the session it opens, then replaced. |
-| **Session** (key `ward_id`) | the device's 32-byte round nonce, generation, closed-by-revert flag | One per wallet. Replaced when a device opens a new one; ended by a revert; dropped by a restore. |
+| **Session** (key `ward_id`) | the device's 32-byte round nonce, generation, closed-by-revert flag | One per wallet. Replaced when a device opens a new one; ended by a revert (not implemented in the reference WM: the device ends its own session); dropped by a restore. |
 | **Deployment generation** | monotonic `u64` | Raised on every restore from backup; challenges and sessions of an older generation are void. |
 
 Roots are 32-byte digests; the empty tree is stored as `SHA-256(0x02)`, never as null. Counters are
@@ -66,9 +66,9 @@ manager dates each signature by its clock when it signs.
 | Signer | Key | What | Preimage |
 | --- | --- | --- | --- |
 | Wallet | `K_sig` | Session proof | `"WARD SESSION OPEN v1" ‖ ward_id ‖ challenge ‖ nonce` |
-| Wallet | `K_sig` | Enrollment (head init) | `step("WARD WM INIT v1", 0, R, 0, R)`, no session nonce |
-| Wallet | `K_sig` | Advance, commit | `step("WARD WM COMMIT v1", from, to) ‖ session_nonce` |
-| Wallet | `K_sig` | Advance, revert | `step("WARD WM REVERT v1", from, to) ‖ session_nonce` |
+| Wallet | `K_sig` | Enrollment (head init) | `step("WARD WM INIT v4", 0, R, 0, R)`, no session nonce |
+| Wallet | `K_sig` | Advance, commit | `step("WARD WM COMMIT v5", from, to) ‖ session_nonce` |
+| Wallet | `K_sig` | Advance, revert | `step("WARD WM REVERT v5", from, to) ‖ session_nonce` |
 | Manager | KMS key | Attestation and receipt | `"WARD ATTEST v1" ‖ 0x07 ‖ nonce ‖ ward_id ‖ u32(from_counter) ‖ from_root ‖ u32(to_counter) ‖ to_root ‖ u64(timestamp)` |
 
 `step(tag, from, to)` is `len8(tag) ‖ tag ‖ ward_id ‖ u32(from_counter) ‖ from_root ‖ u32(to_counter)
@@ -122,7 +122,7 @@ wallet signature.
 | `GET /v1/wards/{ward}/challenge` | — | `{challenge}`: 32 bytes, single use |
 | `POST /v1/wards/{ward}/enrol` | `{root, headInitSig}` | `{}` |
 | `POST /v1/wards/{ward}/open` | `{nonce, proof}` | attestation of the head, bound to `nonce` |
-| `POST /v1/wards/{ward}/attest` | `{nonce}`; production adds the wallet's read signature | attestation of the head, bound to `nonce` |
+| `POST /v1/wards/{ward}/attest` | `{nonce}`; production adds the wallet's read signature (not implemented) | attestation of the head, bound to `nonce` |
 | `POST /v1/wards/{ward}/advance` | `{fromCounter, fromRoot, toCounter, toRoot, wmSig, session?}` | `{revert, acceptance}`: the receipt |
 
 An attestation is `{fromCounter, fromRoot, toCounter, toRoot, timestamp, signature}`; a receipt
@@ -130,7 +130,7 @@ adds the `nonce` it is bound to.
 
 | Status | Meaning | `wardd` reports |
 | --- | --- | --- |
-| `409 {error: "conflict", headCounter}` | The advance does not start at the manager's head. | `conflict`: sync, then flush again |
+| `409 {error: "conflict", headCounter}` | The advance does not start at the manager's head. | `wm_conflict`: sync, then send the write again with its retry token, or flush again |
 | other `4xx {error}` | Refused: bad signature, no session, ended session, step out of bounds, not enrolled. | the refusal |
 | `5xx`, timeout, unreachable | The manager cannot answer, including when the KMS cannot sign. | `wm_unavailable` |
 
@@ -139,9 +139,10 @@ adds the `nonce` it is bound to.
 ### Enrollment
 
 A wallet's first sync with a manager that does not know it. The device authorizes its starting
-state as a self-step `(0, R) -> (0, R)` under `"WARD WM INIT v1"`. The manager creates the register
+state as a self-step `(0, R) -> (0, R)` under `"WARD WM INIT v4"`. The manager creates the register
 if none exists, does nothing if the wallet is already at counter 0, and refuses if the register is
-above 0: a surviving device cannot use enrollment to replace a lost register.
+above 0. The device signs it only at counter 0, and `wardd` refuses to enrol a device above it: a
+surviving device cannot use enrollment to replace a lost register.
 
 ### Opening a session (sync)
 
@@ -159,8 +160,12 @@ sequenceDiagram
     H->>W: POST open (nonce, proof)
     Note over W: verify proof under ward_id,<br/> consume challenge, replace session
     W-->>H: attestation of the head, bound to the nonce
-    H->>T: WardVerifyChain with the attestation
-    T->>T: verify it, walk the chain back to its stored head, adopt
+    H->>T: WardVerifyChain carrying the attestation
+    loop until the walk reaches its stored head
+        T->>H: WardChainRequest: the link ending here
+        H-->>T: WardChainLinkAck
+    end
+    T-->>H: WardAdoptAck: the head adopted
 ```
 
 The manager verifies the proof, consumes the challenge and replaces the wallet's previous session
@@ -171,8 +176,8 @@ accepts it only under the nonce of its own round, so attestations cannot be stoc
 
 `attest` signs the current head under a nonce without touching the active write session. A device
 or `wardd` uses it to show that a read is current. It needs no challenge, and the response proves
-nothing about writes. In production the request carries the wallet's signature over
-`"WARD WM READ v1" ‖ ward_id ‖ nonce`, so only the wallet can query its register.
+nothing about writes. In production the request would carry a wallet signature over the nonce, so
+only the wallet can query its register (not implemented).
 
 ### Write (advance)
 
@@ -191,12 +196,14 @@ sequenceDiagram
     W-->>H: receipt for M -> N
     H->>H: keep the receipt in Evolu
     Note over T,W: next sync
-    H->>T: attestation of N
-    T->>T: verify M -> N and adopt N
+    H->>T: WardVerifyChain carrying the attestation of N
+    T->>H: WardChainRequest: the link ending at N
+    H-->>T: WardChainLinkAck: M -> N
+    T-->>H: WardAdoptAck: N adopted
 ```
 
 The manager checks, in order: the session belongs to the current generation and is not closed by a
-revert; the signature verifies under the session nonce; the step starts at its head (counter and
+revert (not implemented in the reference WM); the signature verifies under the session nonce; the step starts at its head (counter and
 root); the counter rises by 1 to 8. It then commits, signs and returns the receipt. A delayed
 advance still lands if its session and predecessor are current, even after the device
 disconnected.
@@ -215,9 +222,10 @@ offers its queued change again, now on top of it ([ward_transitions.md](ward_tra
 ### Revert
 
 A revert restores an earlier attested state as a new step `(N, root_N) -> (N + 1, root_M)` under
-`"WARD WM REVERT v1"`, exactly one counter. The manager accepts it like a commit and marks the
-session closed: the same attestation cannot back a second revert. The device ends its round too,
-and the next sync adopts the revert ([ward_roll_forward.md](ward_roll_forward.md#reverting-to-an-attested-state)).
+`"WARD WM REVERT v5"`, exactly one counter. The manager accepts it like a commit; marking the
+session closed is not implemented in the reference WM. The device ends its round and forgets the
+session's head, so the same attestation cannot back a second revert, and the next sync in the same
+session adopts the revert ([ward_roll_forward.md](ward_roll_forward.md#reverting-to-an-attested-state)).
 
 ### Catching up a second Trezor
 
@@ -238,8 +246,9 @@ which voids every challenge and session. A device ahead of its wallet's restored
 detects it on sync. `wardd` offers the steps M -> N with the receipts it kept; the device checks
 each step's `auth_commit` and receipt, the user approves, and the device signs each step again for
 the current session. They reach the manager as ordinary advances
-([ward_roll_forward.md](ward_roll_forward.md)). A wallet that the backup predates is not enrolled:
-it enrolls at counter 0 and rolls forward in the same session.
+([ward_roll_forward.md](ward_roll_forward.md)). A wallet that the backup predates is not enrolled,
+and enrolment is genesis only: only a device of that wallet still at counter 0 can enrol it again,
+after which the others roll forward from 0.
 
 ### Manager unavailable
 
@@ -255,7 +264,7 @@ head with a cached attestation for the session. Queued changes wait on the devic
 | Stale session | `4xx`: the session has ended. | Sync, then write again. |
 | Competing writer | `409 conflict`. | Sync to the winner, flush again. |
 | Database restored | Registers behind devices; sessions void. | Roll-forward with kept receipts. |
-| Wallet lost from the database | Not enrolled. | Enroll at 0 and roll forward. |
+| Wallet lost from the database | Not enrolled. | A device at counter 0 enrols at genesis; the others roll forward. |
 | KMS down | `5xx`, `wm_unavailable`; committed changes stay. | Next attestation signs the head. |
 | Records lost before replication | Hosts cannot serve the manager's head. | [Attested revert](ward_roll_forward.md#reverting-to-an-attested-state); see [stranded devices](gaps.md#3-recovery-availability-and-stranded-devices). |
 
