@@ -11,7 +11,7 @@ use tokio::{
         UnixListener, UnixStream,
     },
 };
-use ward_relay::{PipeError, RelayError, WardPipe, WarddClient};
+use ward_relay::{check_device_call, PipeError, RelayError, WardPipe, WarddClient, DEVICE_CALLS};
 
 type Log = Arc<Mutex<Vec<Value>>>;
 
@@ -94,6 +94,15 @@ async fn start_wardd_with(impostor: bool) -> (String, Log) {
                     let id = frame["id"].clone();
                     let send = |v: Value| v;
                     match frame["method"].as_str() {
+                        // any method: put `deviceCalls` on the device in turn, return the replies
+                        _ if frame["params"].get("deviceCalls").is_some() => {
+                            let mut replies = vec![];
+                            for call in frame["params"]["deviceCalls"].as_array().unwrap() {
+                                ws.send(send(json!({"id": id, "deviceCall": call}))).await.unwrap();
+                                replies.push(ws.recv(&seen).await.unwrap()["deviceReply"].clone());
+                            }
+                            ws.send(send(json!({"id": id, "result": {"replies": replies}}))).await.unwrap();
+                        }
                         Some("hello") => {
                             let cn = hex::decode(frame["params"]["nonce"].as_str().unwrap()).unwrap();
                             let sn: [u8; 32] = rand::random();
@@ -245,8 +254,155 @@ async fn a_message_outside_the_sync_conversation_never_reaches_the_device() {
     assert!(pipe.0.is_empty());
     assert_eq!(
         out,
-        json!({"name": "Failure", "message": {"message": "wardd may not send GetPublicKey"}})
+        json!({
+            "name": "Failure",
+            "message": {"message": "wardd may not send GetPublicKey during forbidden"}
+        })
     );
+}
+
+/// The table every relay holds: the Python relay's test and Connect's assert the same rows.
+const PINNED: &[(&str, &[&str])] = &[
+    ("openStore", &["WardSync"]),
+    (
+        "sync",
+        &["WardSync", "WardVerifyChain", "WardRollForward", "WardCatchUp", "WardChainLinkAck"],
+    ),
+    ("catchUp", &["WardCatchUp", "WardChainLinkAck"]),
+    (
+        "flush",
+        &[
+            "WardSync",
+            "WardVerifyChain",
+            "WardRollForward",
+            "WardCatchUp",
+            "WardChainLinkAck",
+            "WardFlushQueue",
+            "WardEntryAck",
+        ],
+    ),
+    (
+        "applyResult",
+        &["WardSync", "WardVerifyChain", "WardRollForward", "WardCatchUp", "WardChainLinkAck"],
+    ),
+    (
+        "revert",
+        &["WardSync", "WardRollback", "WardChainLinkAck", "WardVerifyChain", "WardRollForward"],
+    ),
+    ("adversarialCatchUpToOlderHead", &["WardCatchUp", "WardChainLinkAck"]),
+];
+
+#[test]
+fn the_device_call_table_is_the_one_every_relay_holds() {
+    let rows = |t: &[(&str, &[&str])]| -> Vec<(String, Vec<String>)> {
+        let mut rows: Vec<_> = t
+            .iter()
+            .map(|(m, names)| {
+                let mut names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+                names.sort();
+                (m.to_string(), names)
+            })
+            .collect();
+        rows.sort();
+        rows
+    };
+    assert_eq!(rows(DEVICE_CALLS), rows(PINNED));
+}
+
+const WARD_CALLS: [&str; 9] = [
+    "WardSync",
+    "WardVerifyChain",
+    "WardRollForward",
+    "WardCatchUp",
+    "WardRollback",
+    "WardFlushQueue",
+    "WardEntryAck",
+    "WardChainLinkAck",
+    "WardGetEntry",
+];
+
+#[tokio::test]
+async fn each_method_reaches_the_device_with_its_own_messages_only() {
+    let (url, _) = start_wardd().await;
+    let mut client = WarddClient::connect(&url, "good").await.unwrap();
+    let calls: Vec<Value> = WARD_CALLS.iter().map(|n| json!({"name": n, "message": {}})).collect();
+    for method in
+        ["openStore", "sync", "catchUp", "flush", "applyResult", "revert", "status", "serveEntry"]
+    {
+        let mut pipe = Scripted(vec![], None);
+        let out =
+            client.call(method, json!({ "deviceCalls": calls }), Some(&mut pipe)).await.unwrap();
+        let allowed: Vec<&str> =
+            PINNED.iter().find(|(m, _)| *m == method).map(|(_, n)| n.to_vec()).unwrap_or_default();
+        let expected: Vec<&str> = WARD_CALLS.into_iter().filter(|n| allowed.contains(n)).collect();
+        assert_eq!(pipe.0, expected, "{method}");
+        for (name, reply) in WARD_CALLS.iter().zip(out["replies"].as_array().unwrap()) {
+            if !allowed.contains(name) {
+                assert_eq!(
+                    reply,
+                    &json!({
+                        "name": "Failure",
+                        "message": {"message": format!("wardd may not send {name} during {method}")}
+                    })
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_rejoin_reaches_the_device_only_from_a_sync_asked_to_rejoin() {
+    let (url, _) = start_wardd().await;
+    let mut client = WarddClient::connect(&url, "good").await.unwrap();
+    let rejoin =
+        json!([{"name": "WardVerifyChain", "message": {"fork_counter": 2, "to_counter": 5}}]);
+    for (method, asked) in [
+        ("sync", json!(true)),
+        ("sync", json!(false)),
+        ("sync", Value::Null),
+        ("sync", json!("yes")),
+        ("flush", json!(true)),
+        ("applyResult", json!(true)),
+        ("revert", json!(true)),
+    ] {
+        let mut pipe = Scripted(vec![], None);
+        let out = client
+            .call(method, json!({ "deviceCalls": rejoin, "rejoin": asked }), Some(&mut pipe))
+            .await
+            .unwrap();
+        if method == "sync" && asked == json!(true) {
+            assert_eq!(pipe.0, ["WardVerifyChain"]);
+            assert_eq!(out["replies"][0]["name"], "WardAdoptAck");
+        } else {
+            assert!(pipe.0.is_empty(), "{method} {asked}");
+            assert_eq!(
+                out["replies"][0]["message"]["message"],
+                format!("wardd may not send a rejoin during {method} without rejoin: true")
+            );
+        }
+    }
+}
+
+#[test]
+fn a_verify_chain_without_fork_counter_is_no_rejoin() {
+    for method in ["sync", "flush", "applyResult", "revert"] {
+        for message in [json!({}), json!({"fork_counter": null, "to_counter": 3})] {
+            assert_eq!(check_device_call(method, &json!({}), "WardVerifyChain", &message), Ok(()));
+        }
+        assert!(check_device_call(
+            method,
+            &json!({}),
+            "WardVerifyChain",
+            &json!({"fork_counter": 0})
+        )
+        .is_err());
+    }
+    // the MVP's sync: a catch-up, under every method that syncs
+    for method in ["sync", "flush", "applyResult", "catchUp"] {
+        assert_eq!(check_device_call(method, &json!({}), "WardCatchUp", &json!({})), Ok(()));
+    }
+    assert!(check_device_call("revert", &json!({}), "WardCatchUp", &json!({})).is_err());
+    assert!(check_device_call("unknown", &json!({}), "WardSync", &json!({})).is_err());
 }
 
 #[tokio::test]
