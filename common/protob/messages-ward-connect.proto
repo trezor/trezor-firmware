@@ -21,8 +21,9 @@ import "messages-ward.proto";
 
 /**
  * Response: device -> host, sent mid-workflow. Names the entry the device wants, as an
- * OPAQUE KEYED PATH. Emitted by all three requests above; the host must reply with
- * WardEntryAck.
+ * OPAQUE KEYED PATH. Emitted by every request that reads or changes an entry (WardGetEntry,
+ * WardSetEntry, WardDeleteEntry, WardSetPointer, WardFlushQueue) and by a label lookup on
+ * DisplayAddress; the host must reply with WardEntryAck.
  *
  * The device derives entry_key itself and NEVER accepts one from the host, so the host
  * cannot steer a read or a write at a slot of its choosing:
@@ -101,9 +102,11 @@ message WardLeafAck {
 
     // The state this write produced. The DEVICE is the counter authority -- it derived
     // the new root and stamped the next counter on it -- and the host must publish this
-    // pair to the WM so the WM's view matches. Until it does, the device is ahead of the
-    // WM and its next sync will be REFUSED as a rollback: fail-closed, and recoverable by
-    // publishing, which is the right way round compared with silently losing the write.
+    // pair to the WM. The device's own head does NOT move here: it moves only when a later
+    // adoption takes it (WardVerifyChain once the WM attests it; WardCatchUp in a build without
+    // a WM). A write the host never publishes
+    // therefore simply does not happen -- the device stays where it was, and nothing is
+    // left to recover from.
     optional uint32 counter = 4;
 
     // 5 was `mac`: HMAC(K_mac, ...) over (counter, new_root), the value the WM stored and
@@ -297,20 +300,25 @@ message WardChainLinkAck {
  * Response: where an adoption left the device -- WardVerifyChain (a rejoin included) or
  * WardCatchUp.
  *
- * `counter` is where the device's head is now: the head adopted, or with `wm_behind` its own,
- * unchanged. `wm_behind` (WardVerifyChain only): the WM attested a head below it -- the WM's
- * register went back. Nothing was adopted, and the round may continue with WardRollForward.
+ * `counter` and `new_root` are the head the device now reads against: the head adopted (or, for
+ * a WardCatchUp that was not `persisted`, the head caught up to for this session only).
+ *
+ * CHECK `wm_behind` BEFORE READING THE REST AS AN ADOPTION. Set by WardVerifyChain only: the WM
+ * attested a head BELOW this device's -- its register went back (a restored backup, a failover onto
+ * a stale replica). Nothing was adopted: `counter` is the device's own head, unchanged, and
+ * `new_root` is absent. The round may continue with WardRollForward.
  * @end
  */
 message WardAdoptAck {
     option (experimental_message) = true;
 
-    optional uint32 counter  = 1;  // the device's head now
-    optional bytes  new_root = 2;  // absent if the adopted tree is empty
+    optional uint32 counter  = 1;  // the head the device now reads against
+    optional bytes  new_root = 2;  // that head's root; absent if its tree is empty, or with wm_behind
 
     // How many of the transitions crossed were DEMOTIONS -- steps carrying an older root, issued
-    // by another device's rollback. The device already warns on screen; this is the same fact for
-    // a host that wants to say it in its own UI, and for a build with no screen at all.
+    // by a WardRollback. The device warns on screen about every one the user did not approve on
+    // it in this session; this is the full count, for a host that wants to say it in its own UI,
+    // and for a build with no screen at all.
     //
     // A COUNT IS THE WHOLE ANSWER, not a first approximation of one. Naming which entries were
     // discarded would need the counter the restored root originally belonged to, and that is not
@@ -321,7 +329,8 @@ message WardAdoptAck {
 
     optional uint32 discarded      = 4;  // a rejoin: this device's changes above the fork, now gone
     optional bool   persisted      = 5;  // WardCatchUp: the stored head moved, not this session's
-    optional bool   wm_behind      = 6;  // WardVerifyChain: the WM's head is below this device's
+    optional bool   wm_behind      = 6;  // WardVerifyChain: the WM's head is below this device's;
+                                         // nothing adopted (see above)
 }
 
 /**

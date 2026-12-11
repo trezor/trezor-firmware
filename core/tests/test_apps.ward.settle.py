@@ -87,8 +87,8 @@ class TestWardClaimSettlement(unittest.TestCase):
         """THE BUG 3a9ca2ebbf FIXED, stated as the scenario that produces it.
 
         Two devices of one wallet both sit at 41 and each build a candidate 42. The WM takes the
-        other one. This device reconciles to the winner's 42 -- an ordinary forward adoption, and
-        reconcile's same-counter check does not fire, because this device's persisted head is
+        other one. This device adopts the winner's 42 -- an ordinary forward adoption, and the
+        settlement's same-counter check does not fire, because this device's persisted head is
         still 41 and it sees 41 -> 42.
 
         On `claimed <= adopted` the claim settled and the record stopped being queued: a change
@@ -108,8 +108,8 @@ class TestWardClaimSettlement(unittest.TestCase):
 
         If the adopted head is the one this claim's authorisation names, it settled -- once. Were
         this to answer "not landed" the record would go back to PENDING, be re-offered, file a new
-        claim, and the next counter-path reconcile could not settle that one either: a republish
-        loop for any host that only ever adopts one step at a time.
+        claim, and the next settlement without a crossed-links list could not settle that one
+        either: a republish loop for any host that only ever adopts one step at a time.
         """
         self._offer(42, _MINE)
 

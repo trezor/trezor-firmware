@@ -17,8 +17,9 @@ async def rollback(msg: WardRollback) -> WardRollbackAck:
     an ancestor of the device's stored head, and the target can also be the device's
     own state. The counter and root of the target are checked before confirmation.
 
-    Nothing is adopted here. When the new counter does not advance this device, the user's
-    consent for this exact transition is recorded so `verify_chain` lets it back in.
+    Nothing is adopted here. The user's consent for this exact transition is recorded for the
+    session: when the new counter does not advance this device, so `verify_chain` lets it back in;
+    always, so the adoption that crosses it does not report it as a revert made elsewhere.
     The revert ends the session: a new sync is required before anything else is authorised.
     """
     from trezor.messages import WardChainLinkAck, WardChainRequest, WardRollbackAck
@@ -242,13 +243,18 @@ async def rollback(msg: WardRollback) -> WardRollbackAck:
 
     await confirm_properties("ward_rollback", "Revert changes", props, hold=True)
 
-    # Bind the approval to precisely this revert if ordinary one-step adoption cannot apply.
-    if new_counter <= stored_counter or (
-        target is not None and stored_counter != wm_counter
-    ):
-        sync_round.authorise_demotion(
-            stored_counter, wm_counter, wm_root, new_counter, recovered_root
-        )
+    # Bind the approval to precisely this revert. It is an exemption only where the ordinary
+    # walk back to this device's head cannot adopt it; otherwise it is recorded just so the
+    # adoption that crosses it knows the user approved it here.
+    sync_round.authorise_demotion(
+        stored_counter,
+        wm_counter,
+        wm_root,
+        new_counter,
+        recovered_root,
+        exempt=new_counter <= stored_counter
+        or (target is not None and stored_counter != wm_counter),
+    )
 
     # A REVERT carries an older root under a new counter, so its pair is new. It is bound to this
     # round's nonce, and the WM's predecessor check on (wm_counter, wm_root) lets it move the head

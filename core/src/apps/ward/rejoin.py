@@ -23,7 +23,12 @@ async def rejoin(msg: WardVerifyChain) -> WardAdoptAck:
     from .common import change_no, count_changes, require_initialized
     from .keys import derive_k_auth, derive_ward_id
     from .root import get_counter, get_root
-    from .verify_chain import attested_step, walk_back, warn_reached_by_revert
+    from .verify_chain import (
+        attested_step,
+        unapproved_reverts,
+        walk_back,
+        warn_reached_by_revert,
+    )
 
     require_initialized()
 
@@ -91,13 +96,15 @@ async def rejoin(msg: WardVerifyChain) -> WardAdoptAck:
         hold=True,
     )
 
+    unapproved = unapproved_reverts(k_auth, ward_id, crossed, reverts)
+
     # Settled by the WM branch's links, so this branch's lost claims stay pending.
     await adopt(
         head_counter, head_root, landed_commits=crossed, complete_evidence=False
     )
 
-    if reverts:
-        await warn_reached_by_revert(reverts)
+    if unapproved:
+        await warn_reached_by_revert(unapproved)
 
     return WardAdoptAck(
         counter=head_counter,

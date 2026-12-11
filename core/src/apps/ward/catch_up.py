@@ -36,7 +36,7 @@ async def catch_up(msg: WardCatchUp) -> WardAdoptAck:
 
     from . import round as sync_round
     from .adopt import persist_caught_up
-    from .attest import NONCE_LENGTH, root_or_empty, same_root, verify_attestation
+    from .attest import NONCE_LENGTH, app_root, root_or_empty, same_root, verify_attestation
     from .common import has_wm, require_initialized
     from .keys import derive_k_auth, derive_wallet_id, derive_ward_id
     from .root import get_counter, get_root
@@ -138,5 +138,8 @@ async def catch_up(msg: WardCatchUp) -> WardAdoptAck:
         "persisted" if persist else "this session only",
     )
     return WardAdoptAck(
-        counter=to_counter, reverts_crossed=reverts or None, persisted=persist
+        counter=to_counter,
+        new_root=app_root(to_root),
+        reverts_crossed=reverts or None,
+        persisted=persist,
     )

@@ -246,18 +246,23 @@ def clear_roll_forward() -> None:
 #
 # The exact transition the user held to confirm, plus the stored counter they confirmed it FROM:
 # the screen's discard count is relative to that head, so consent does not survive the device
-# moving on. It is the one exemption from the attestation's floor and the walk back to this
-# device's head, and `adopt` spends it on every adoption.
+# moving on. When EXEMPT it is the one exemption from the attestation's floor and the walk back to
+# this device's head; either way it tells the adoption that crosses it that the user approved it
+# here (no "reverted" warning for it). `adopt` spends it on every adoption; the latest approval
+# replaces any earlier one.
 #
-# Layout: flag(1B) || stored_counter(4B BE) || from_counter(4B BE) || from_root(32B)
-#         || to_counter(4B BE) || to_root(32B), roots in preimage form -- normalised, since
-# callers pass the empty tree as None or EMPTY_ROOT and a raw comparison would never match.
+# Layout: flag(1B: 1 exempt, 2 recorded only) || stored_counter(4B BE) || from_counter(4B BE)
+#         || from_root(32B) || to_counter(4B BE) || to_root(32B), roots in preimage form --
+# normalised, since callers pass the empty tree as None or EMPTY_ROOT and a raw comparison would
+# never match.
+_EXEMPT = const(1)
+_RECORDED = const(2)
 
 
-def _demotion_record(stored_counter: int, *step: "int | bytes") -> bytes:
+def _demotion_record(stored_counter: int, *step: "int | bytes", flag: int = _EXEMPT) -> bytes:
     from .codec import step_bytes, u32
 
-    return b"\x01" + u32(stored_counter) + step_bytes(*step)
+    return bytes([flag]) + u32(stored_counter) + step_bytes(*step)
 
 
 def authorise_demotion(
@@ -266,12 +271,33 @@ def authorise_demotion(
     from_root: "bytes | None",
     to_counter: int,
     to_root: "bytes | None",
+    exempt: bool = True,
 ) -> None:
-    """Record the exact transition the user approved, and the head they approved it from."""
+    """Record the exact transition the user approved, and the head they approved it from.
+    `exempt`: it may also pass the floor and skip the walk (`demotion_matches`)."""
     _set(
         _cc.APP_WARD_DEMOTION,
-        _demotion_record(stored_counter, from_counter, from_root, to_counter, to_root),
+        _demotion_record(
+            stored_counter,
+            from_counter,
+            from_root,
+            to_counter,
+            to_root,
+            flag=_EXEMPT if exempt else _RECORDED,
+        ),
     )
+
+
+def approved_revert() -> "tuple[int, bytes, int, bytes] | None":
+    """The revert the user approved on this device in this session and no adoption has spent yet,
+    exempt or not: `(from_counter, from_root, to_counter, to_root)`, roots in preimage form."""
+    from .codec import Reader
+
+    raw = _get(_cc.APP_WARD_DEMOTION)
+    if not raw or len(raw) != _DEMOTION_LEN or raw[0] not in (_EXEMPT, _RECORDED):
+        return None
+    r = Reader(raw, 5)
+    return r.uint(4), bytes(r.take(_ROOT_LEN)), r.uint(4), bytes(r.take(_ROOT_LEN))
 
 
 def demotion_matches(
@@ -283,7 +309,7 @@ def demotion_matches(
 ) -> bool:
     """Is this exactly the approved demotion, from the head it was approved at?"""
     raw = _get(_cc.APP_WARD_DEMOTION)
-    if not raw or raw[0] != 1:
+    if not raw or raw[0] != _EXEMPT:
         return False
     return raw == _demotion_record(
         stored_counter, from_counter, from_root, to_counter, to_root
