@@ -1256,6 +1256,24 @@ criteria = "safe-to-deploy"
 version = "0.2.1"
 notes = "I am the maintainer of the crate, which is a fork based on noise-protocol-0.2.0. I am not a cryptography expert. The original crate has no unsafe code, nor filesystem or network access. It closely follows the structure of the Noise Protocol Framework specification."
 
+[[audits.trezor.audits.trezor-stabby]]
+who = "matejcik <ja@matejcik.cz>"
+criteria = "safe-to-deploy"
+delta = "72.1.16 -> 72.2.3-trezor.0"
+notes = "I or my colleagues have authored all the changes."
+
+[[audits.trezor.audits.trezor-stabby-abi]]
+who = "matejcik <ja@matejcik.cz>"
+criteria = "safe-to-deploy"
+delta = "72.1.16 -> 72.2.3-trezor.0"
+notes = "I or my colleagues have authored all the changes."
+
+[[audits.trezor.audits.trezor-stabby-macros]]
+who = "matejcik <ja@matejcik.cz>"
+criteria = "safe-to-deploy"
+delta = "72.1.16 -> 72.2.3-trezor.0"
+notes = "I or my colleagues have authored the changes."
+
 [[audits.trezor.audits.ufmt-write]]
 who = "matejcik <ja@matejcik.cz>"
 criteria = "safe-to-deploy"

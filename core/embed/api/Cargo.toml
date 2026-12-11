@@ -11,7 +11,7 @@ xbuild.workspace = true
 lock_api.workspace = true
 rkyv = { workspace = true, features = ["alloc", "bytecheck"] }
 spin = { workspace = true, features = ["lock_api"] }
-stabby.workspace = true
+trezor-stabby.workspace = true
 talc.workspace = true
 trezor-app-sdk.workspace = true
 ufmt.workspace = true
