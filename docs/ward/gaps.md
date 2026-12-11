@@ -38,7 +38,8 @@ mitigations.
     (only explicit Stage 2 tombstone purges remove trie nodes).
   - *Reverts:* Adopting across any revert (with `to_root != prior_stored_root` or `revert_count > 0`)
     or rejoin resets `has_verified_base = false` on unoffered queued edits (`F4.2`, `F8.3`), forcing
-    value-level conflict checks even when `C_leaf` moved backwards.
+    value-level conflict checks even when `C_leaf` moved backwards. The gap and the two ways to
+    close it: [a revert hides a queued conflict](use-cases/issues/revert_hides_a_queued_conflict.md).
   - *Revert banner:* `F4.2` shows `"Changes were discarded by R revert(s) since this device last
     synced. This is now the wallet's state."` whenever an adoption or a rejoin crosses reverts the
     user did not approve on this device in this session; R counts those reverts, not the changes
