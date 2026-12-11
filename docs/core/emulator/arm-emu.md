@@ -66,9 +66,11 @@ After changes to the native side only (the kernel, the drivers, the ARM
 emulator itself), `--skip-arm-coreapp` rebuilds only the emulator, which keeps
 running the coreapp built before.
 
-The unit tests of the ARM emulator's guest need Unicorn, so they have their
-own feature: `xtask test sys --features test_arm_emu` (`make -C core
-test_rust` runs them).
+The unit tests of the ARM emulator need Unicorn, so they have their own
+feature (`make -C core test_rust` runs both):
+
+- the guest runner: `xtask test sys --features test_arm_emu`
+- the syscall handler: `xtask test io --features test_arm_emu`
 
 ## Running
 
