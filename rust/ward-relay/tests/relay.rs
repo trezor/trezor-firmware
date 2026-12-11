@@ -445,13 +445,19 @@ async fn open_store_leaves_the_wallet_lookup_to_wardd() {
     assert_eq!(pipe.0, vec!["WardSync".to_owned()]);
 }
 
+/// The pairing token the real wardd is started with.
+const WARDD_TOKEN: &str = "7a1c4f0e9b2d8a63c5e1f7092b4d6a8ce3f10b5d7a9c2e4f6081a3b5c7d9e2f4";
+
 /// With `WARDD_SUITE_DIR` set: the real wardd, on its unix socket.
 #[tokio::test]
 async fn against_real_wardd() {
     let Ok(suite) = std::env::var("WARDD_SUITE_DIR") else { return };
     let socket = socket_path("live");
     let dir = socket.parent().unwrap().to_owned();
-    std::fs::write(dir.join("token"), "rust-test").unwrap();
+    // wardd takes only a 32-byte hex token, from a file other users cannot read
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::write(dir.join("token"), WARDD_TOKEN).unwrap();
+    std::fs::set_permissions(dir.join("token"), std::fs::Permissions::from_mode(0o600)).unwrap();
     // `node --import tsx`, not the tsx binary: that one spawns a child node, and killing it would
     // orphan the daemon (holding the test runner's output pipe open)
     let mut wardd = std::process::Command::new("node")
@@ -471,7 +477,7 @@ async fn against_real_wardd() {
     let url = socket.clone();
     let mut client = None;
     for _ in 0..100 {
-        if let Ok(c) = WarddClient::connect(&url, "rust-test").await {
+        if let Ok(c) = WarddClient::connect(&url, WARDD_TOKEN).await {
             client = Some(c);
             break;
         }
