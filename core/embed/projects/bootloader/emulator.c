@@ -9,6 +9,7 @@
 #include <SDL3/SDL.h>
 
 #include <io/display.h>
+#include <sec/image_hash_conf.h>
 #include <sec/monoctr.h>
 #include <sys/bootargs.h>
 #include <sys/bootutils.h>
@@ -114,11 +115,9 @@ bool load_firmware(const char *filename, uint8_t *hash) {
     return false;
   }
 
-  // hash it into boot_args
-  BLAKE2S_CTX ctx;
-  blake2s_Init(&ctx, BLAKE2S_DIGEST_LENGTH);
-  blake2s_Update(&ctx, buffer, vhdr.hdrlen + hdr->hdrlen);
-  blake2s_Final(&ctx, hash, BLAKE2S_DIGEST_LENGTH);
+  // hash it into boot_args, as the bootloader checks it, see
+  // fw_on_headers() in wf_firmware_update.c
+  IMAGE_HASH_CALC(buffer, vhdr.hdrlen + hdr->hdrlen, hash);
 
   return true;
 }
@@ -149,6 +148,16 @@ static void print_properties(void) {
 #else
   const char *secmon = "false";
 #endif
+#ifdef LOCKABLE_BOOTLOADER
+  const char *lockable = "true";
+#else
+  const char *lockable = "false";
+#endif
+#ifdef USE_BOOTARGS_RSOD
+  const char *bootargs_rsod = "true";
+#else
+  const char *bootargs_rsod = "false";
+#endif
   // the common keys first, as the firmware emulator prints them
   printf("{\"internal_model\": \"%s\", ", MODEL_INTERNAL_NAME);
 #ifdef USE_TROPIC
@@ -160,7 +169,9 @@ static void print_properties(void) {
   printf("\"version\": \"%d.%d.%d.%d\", ", VERSION_MAJOR, VERSION_MINOR,
          VERSION_PATCH, VERSION_BUILD);
   printf("\"code_alignment\": %u, ", (unsigned)CODE_ALIGNMENT);
-  printf("\"secmon_verification\": %s, \"storage_areas\": [", secmon);
+  printf("\"secmon_verification\": %s, ", secmon);
+  printf("\"lockable_bootloader\": %s, ", lockable);
+  printf("\"bootargs_rsod\": %s, \"storage_areas\": [", bootargs_rsod);
   for (size_t i = 0; i < ARRAY_LENGTH(STORAGE_AREAS); i++) {
     // storage areas are single subareas, see storage_empty()
     const flash_area_t *area = &STORAGE_AREAS[i];
@@ -286,7 +297,7 @@ int main(int argc, char **argv) {
         }
       } break;
       case 'f': {
-        uint8_t hash[BLAKE2S_DIGEST_LENGTH];
+        uint8_t hash[IMAGE_HASH_DIGEST_LENGTH];
         if (!load_firmware(optarg, hash)) {
           exit(BOOTUTILS_EMU_EXIT_USAGE);
         }
