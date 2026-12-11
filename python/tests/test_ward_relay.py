@@ -35,9 +35,12 @@ import pytest
 
 from trezorlib import _ed25519, exceptions, messages, protobuf, ward_trie
 from trezorlib.ward_relay import (
+    DEVICE_CALLS,
     WarddClient,
     WarddError,
     WarddProvider,
+    catch_up,
+    check_device_call,
     flush,
     open_store,
     session_device,
@@ -147,7 +150,10 @@ class StubWardd:
                             }
                         )
                     continue
-                self.scripts[frame["method"]](conn, frame)
+                if "deviceCalls" in frame["params"]:
+                    _device_calls(conn, frame)
+                else:
+                    self.scripts[frame["method"]](conn, frame)
         except ConnectionError:
             pass
 
@@ -164,6 +170,16 @@ def _conversation(conn: _ServerConn, frame: dict) -> None:
     conn.send({"id": i, "deviceCall": {"name": "WardVerifyChain", "message": {}}})
     second = conn.recv()["deviceReply"]
     conn.send({"id": i, "result": {"replies": [first, second]}})
+
+
+def _device_calls(conn: _ServerConn, frame: dict) -> None:
+    """Any method: put `deviceCalls` on the device in turn and return the replies."""
+    i = frame["id"]
+    replies = []
+    for call in frame["params"]["deviceCalls"]:
+        conn.send({"id": i, "deviceCall": call})
+        replies.append(conn.recv()["deviceReply"])
+    conn.send({"id": i, "result": {"replies": replies}})
 
 
 def _forbidden(conn: _ServerConn, frame: dict) -> None:
@@ -310,8 +326,137 @@ def test_a_message_outside_the_sync_conversation_never_reaches_the_device(
     assert seen == []
     assert result == {
         "name": "Failure",
-        "message": {"message": "wardd may not send GetPublicKey"},
+        "message": {"message": "wardd may not send GetPublicKey during forbidden"},
     }
+
+
+# The table every relay holds: the Rust relay's test and Connect's assert the same rows.
+PINNED_DEVICE_CALLS = {
+    "openStore": {"WardSync"},
+    "sync": {
+        "WardSync",
+        "WardVerifyChain",
+        "WardRollForward",
+        "WardCatchUp",
+        "WardChainLinkAck",
+    },
+    "catchUp": {"WardCatchUp", "WardChainLinkAck"},
+    "flush": {
+        "WardSync",
+        "WardVerifyChain",
+        "WardRollForward",
+        "WardCatchUp",
+        "WardChainLinkAck",
+        "WardFlushQueue",
+        "WardEntryAck",
+    },
+    "applyResult": {
+        "WardSync",
+        "WardVerifyChain",
+        "WardRollForward",
+        "WardCatchUp",
+        "WardChainLinkAck",
+    },
+    "revert": {
+        "WardSync",
+        "WardRollback",
+        "WardChainLinkAck",
+        "WardVerifyChain",
+        "WardRollForward",
+    },
+    "adversarialCatchUpToOlderHead": {"WardCatchUp", "WardChainLinkAck"},
+}
+
+WARD_CALLS = [
+    "WardSync",
+    "WardVerifyChain",
+    "WardRollForward",
+    "WardCatchUp",
+    "WardRollback",
+    "WardFlushQueue",
+    "WardEntryAck",
+    "WardChainLinkAck",
+    "WardGetEntry",
+]
+
+
+def test_the_device_call_table_is_the_one_every_relay_holds() -> None:
+    assert DEVICE_CALLS == PINNED_DEVICE_CALLS
+
+
+def _scripted(seen: list) -> t.Callable[[str, dict], tuple[str, dict]]:
+    def device(name: str, body: dict) -> tuple[str, dict]:
+        seen.append(name)
+        return {"WardVerifyChain": "WardAdoptAck"}.get(name, f"{name}Ack"), {}
+
+    return device
+
+
+@pytest.mark.parametrize(
+    "method", [*PINNED_DEVICE_CALLS, "status", "serveEntry", "recoveryTargets"]
+)
+def test_each_method_reaches_the_device_with_its_own_messages_only(
+    stub: StubWardd, method: str
+) -> None:
+    allowed = PINNED_DEVICE_CALLS.get(method, set())
+    seen: list[str] = []
+    calls = [{"name": n, "message": {}} for n in WARD_CALLS]
+    with WarddClient("good", stub.url) as client:
+        out = client.call(method, {"deviceCalls": calls}, _scripted(seen))
+    assert seen == [n for n in WARD_CALLS if n in allowed]
+    for name, reply in zip(WARD_CALLS, out["replies"]):
+        if name not in allowed:
+            assert reply == {
+                "name": "Failure",
+                "message": {"message": f"wardd may not send {name} during {method}"},
+            }
+
+
+@pytest.mark.parametrize(
+    "method, asked",
+    [
+        ("sync", True),
+        ("sync", False),
+        ("sync", None),
+        ("sync", "yes"),
+        ("flush", True),
+        ("applyResult", True),
+        ("revert", True),
+    ],
+)
+def test_a_rejoin_reaches_the_device_only_from_a_sync_asked_to_rejoin(
+    stub: StubWardd, method: str, asked: object
+) -> None:
+    seen: list[str] = []
+    rejoin = {
+        "name": "WardVerifyChain",
+        "message": {"fork_counter": 2, "to_counter": 5},
+    }
+    with WarddClient("good", stub.url) as client:
+        out = client.call(
+            method, {"deviceCalls": [rejoin], "rejoin": asked}, _scripted(seen)
+        )
+    if method == "sync" and asked is True:
+        assert seen == ["WardVerifyChain"]
+        assert out["replies"][0]["name"] == "WardAdoptAck"
+    else:
+        assert seen == []
+        assert out["replies"][0]["message"] == {
+            "message": f"wardd may not send a rejoin during {method} without rejoin: true"
+        }
+
+
+def test_a_verify_chain_without_fork_counter_is_no_rejoin() -> None:
+    for method in ("sync", "flush", "applyResult", "revert"):
+        for message in ({}, {"fork_counter": None, "to_counter": 3}):
+            check_device_call(method, {}, "WardVerifyChain", message)
+        with pytest.raises(RuntimeError, match="rejoin"):
+            check_device_call(method, {}, "WardVerifyChain", {"fork_counter": 0})
+    # the MVP's sync: a catch-up, under every method that syncs
+    for method in ("sync", "flush", "applyResult", "catchUp"):
+        check_device_call(method, {}, "WardCatchUp", {})
+    with pytest.raises(RuntimeError, match="may not send WardCatchUp during revert"):
+        check_device_call("revert", {}, "WardCatchUp", {})
 
 
 def test_an_endless_line_is_refused(stub: StubWardd) -> None:
@@ -451,6 +596,10 @@ class FakeDevice:
                 self.queue.pop(0)
             self.inflight = None
             return messages.WardAdoptAck(counter=self.counter, new_root=self.root)
+        if isinstance(msg, messages.WardCatchUp):
+            # without a WM: the replica's head, which this fake persists unchecked
+            self.counter, self.root = msg.to_counter or 0, msg.to_root
+            return messages.WardAdoptAck(counter=self.counter, persisted=True)
         if isinstance(msg, messages.WardFlushQueue):
             if not self.queue:
                 return messages.WardLeafAck(remaining=0)
@@ -480,6 +629,16 @@ class FakeDevice:
 
 @pytest.fixture
 def wardd(tmp_path: Path) -> t.Iterator[str]:
+    yield from _wardd(tmp_path)
+
+
+@pytest.fixture
+def wardd_without_wm(tmp_path: Path) -> t.Iterator[str]:
+    """wardd for firmware built without a WM (the MVP): a sync is a catch-up."""
+    yield from _wardd(tmp_path, "--without-wm")
+
+
+def _wardd(tmp_path: Path, *extra: str) -> t.Iterator[str]:
     if not SUITE:
         pytest.skip(
             "set WARDD_SUITE_DIR to the trezor-suite checkout to run against real wardd"
@@ -502,6 +661,7 @@ def wardd(tmp_path: Path) -> t.Iterator[str]:
             str(tmp_path),
             "--token-file",
             str(tmp_path / "token"),
+            *extra,
         ],
         cwd=SUITE,
         stdout=log,
@@ -539,3 +699,12 @@ def test_against_wardd_sync_flush_status(wardd: str) -> None:
         assert device.counter == 1 and device.root is not None
         assert out["root"] == device.root.hex()
         assert status(client)["wmCounter"] == 1
+
+
+def test_against_wardd_without_wm_sync_is_a_catch_up(wardd_without_wm: str) -> None:
+    device = FakeDevice()
+    with WarddClient("relay-test", wardd_without_wm) as client:
+        assert open_store(device, client)["counter"] == 0  # type: ignore [arg-type]
+        # the MVP's sync goes through WardCatchUp, which the relay lets `sync` send
+        assert sync(device, client) == {"counter": 0, "root": None, "how": "catchUp"}  # type: ignore [arg-type]
+        assert catch_up(device, client)["counter"] == 0  # type: ignore [arg-type]
