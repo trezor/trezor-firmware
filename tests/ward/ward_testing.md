@@ -86,6 +86,7 @@ cd "$SUITE"
 | Device tests, MVP build | `ward_device_test tests/device_tests/misc/test_ward_entries.py tests/device_tests/misc/test_ward_catch_up.py` | firmware |
 | Device tests, THP | `EMU=core/build/artifacts/T3W1/firmware-emu ward_device_test tests/device_tests/thp -k ward` | firmware |
 | trezorlib, launcher and mock WM | `WARDD_SUITE_DIR=$SUITE pytest python/tests/test_ward_trie.py python/tests/test_ward_relay.py tests/test_ward_stack.py tests/test_ward_wm.py` | firmware |
+| Rust relay client | `(cd rust/ward-relay && WARDD_SUITE_DIR=$SUITE cargo test --features codec)` | firmware |
 | ward-core, wardd | `yarn workspace @trezor/ward-core test:unit --coverage=0` and `yarn workspace @trezor/wardd test:unit --coverage=0` | Suite |
 | End-to-end stack, no windows | `python tools/ward_stack.py --headless --once` | firmware |
 | End-to-end stack, one test per step (as CI) | `make -C core test_ward_stack` | firmware |
@@ -437,13 +438,15 @@ Run the file: `ward_unit_test test_apps.ward.canonicity.py`
 - **`TestWardTrieCanonicity.test_the_model_agrees_with_the_firmware_on_an_empty_tree`** — Both sides must spell "empty" the same way, or D2 reopens on one of them.
   `ward_unit_test test_apps.ward.canonicity.py`
 
-#### `core/tests/test_apps.ward.handlers.py` (2)
+#### `core/tests/test_apps.ward.handlers.py` (3)
 
 Run the file: `ward_unit_test test_apps.ward.handlers.py`
 
 - **`TestWardHandlerWiring.test_every_ward_request_resolves_to_a_callable`**
   `ward_unit_test test_apps.ward.handlers.py`
 - **`TestWardHandlerWiring.test_the_set_of_dispatched_ward_messages_is_exactly_this_list`** — Guards both directions, which one list alone cannot.
+  `ward_unit_test test_apps.ward.handlers.py`
+- **`TestWardHandlerWiring.test_the_modules_a_handler_hands_over_to_resolve`** — Two requests change handler on a field by importing another module mid-request (WardGetEntry with `pin`, WardVerifyChain with `fork_counter`); neither module is registered, so this checks they import.
   `ward_unit_test test_apps.ward.handlers.py`
 
 #### `core/tests/test_apps.ward.py` (84)
@@ -619,7 +622,7 @@ Run the file: `ward_unit_test test_apps.ward.py`
 - **`TestWardDemotionConsent.test_an_absent_authorisation_matches_nothing`** — Absent is the safe answer, and it is what an unset cache slot reads back as.
   `ward_unit_test test_apps.ward.py`
 
-#### `core/tests/test_apps.ward.settle.py` (8)
+#### `core/tests/test_apps.ward.settle.py` (12)
 
 Run the file: `ward_unit_test test_apps.ward.settle.py`
 
@@ -638,6 +641,14 @@ Run the file: `ward_unit_test test_apps.ward.settle.py`
 - **`TestWardClaimSettlement.test_declining_the_warning_changes_nothing`**
   `ward_unit_test test_apps.ward.settle.py`
 - **`TestWardClaimSettlement.test_named_tells_a_corrupt_entry_from_another_unreadable_record`** — `get` says CORRUPT for both; only `named` says which one an erase would remove.
+  `ward_unit_test test_apps.ward.settle.py`
+- **`TestWardClaimSettlement.test_queue_delete_leaves_an_unreadable_record_without_local_copy`** — Without `local_copy`, an unreadable record is not a queued change the request may remove: `missing`, no screen, and the record stays, whether it is this entry's or another's.
+  `ward_unit_test test_apps.ward.settle.py`
+- **`TestWardClaimSettlement.test_queue_delete_removes_this_entrys_unreadable_copy_with_local_copy`** — With `local_copy`, this entry's unreadable copy goes under "Remove unreadable copy?", and the ack says `removed` = UNREADABLE_COPY.
+  `ward_unit_test test_apps.ward.settle.py`
+- **`TestWardClaimSettlement.test_queue_delete_removes_another_unreadable_record_by_slot_with_local_copy`** — Asked about a path whose record cannot be named (one from newer firmware): left alone without the flag; with `local_copy` the screen says it is not this entry, and that record goes by slot.
+  `ward_unit_test test_apps.ward.settle.py`
+- **`TestWardClaimSettlement.test_queue_delete_of_an_unreadable_record_declined_keeps_it`** — Declining the screen keeps the unreadable record.
   `ward_unit_test test_apps.ward.settle.py`
 
 #### `core/tests/test_apps.ward.store.py` (29)
@@ -763,7 +774,7 @@ Run the file: `ward_device_test tests/device_tests/misc/test_display_address.py`
 - **`test_display_address_has_no_field_for_a_label`** — The host cannot name the recipient on the screen the recipient is checked against.
   `ward_device_test "tests/device_tests/misc/test_display_address.py::test_display_address_has_no_field_for_a_label"`
 
-#### `tests/device_tests/misc/test_ward.py` (202) — connect build (T3T1)
+#### `tests/device_tests/misc/test_ward.py` (210) — connect build (T3T1)
 
 Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
 
@@ -863,15 +874,11 @@ Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_an_attestation_from_the_wrong_signer"`
 - **`test_ward_refuses_an_attestation_bound_to_another_nonce`** — A stockpiled anchor is useless: the signature is bound to a nonce the device minted for THIS round, which the WM could not have known in advance.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_an_attestation_bound_to_another_nonce"`
-- **`test_ward_refuses_a_link_into_a_head_the_wm_did_not_attest`** — The LINK is what binds the WM's claim to actual contents.
-  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_a_link_into_a_head_the_wm_did_not_attest"`
 - **`test_ward_refuses_an_attested_counter_below_the_floor`** — Anti-rollback: an attested head below the device's is not adopted; `WardAdoptAck` says `wm_behind` and the head stays.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_an_attested_counter_below_the_floor"`
 - **`test_ward_a_gap_is_walked_not_taken_on_the_wms_word`** — ONE LINK DOES NOT CARRY A DEVICE ACROSS A GAP: the walk must reach this device's head.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_gap_is_walked_not_taken_on_the_wms_word"`
-- **`test_ward_refuses_a_step_from_elsewhere`** — ONE STEP IS NOT ENOUGH; it has to be one step FROM HERE.
-  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_a_step_from_elsewhere"`
-- **`test_ward_refuses_a_lower_counter_outside_recovery`** — A DEMOTION NEEDS THE USER, and the round is where that consent is recorded.
+- **`test_ward_refuses_a_lower_counter_outside_recovery`** — A DEMOTION NEEDS THE USER, and the round is where that consent is recorded; without it the floor holds (`wm_behind`, nothing adopted).
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_refuses_a_lower_counter_outside_recovery"`
 - **`test_ward_a_write_authorises_its_advance_to_the_wm`** — CONNECT-MODE WRITES CARRY `wm_sig`, which is what lets a WM refuse an unauthorised advance.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_write_authorises_its_advance_to_the_wm"`
@@ -915,7 +922,7 @@ Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_catch_up_refuses_a_head_older_than_the_stored_one"`
 - **`test_ward_without_the_wm_a_read_from_an_older_tree_is_refused`** — The other way to serve an older root: answer a read with a proof from an earlier tree.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_without_the_wm_a_read_from_an_older_tree_is_refused"`
-- **`test_ward_catch_up_refuses_a_chain_that_does_not_reach_the_stored_head`**
+- **`test_ward_catch_up_refuses_a_chain_that_does_not_reach_the_stored_head`** — Every link genuine and the head genuinely attested, but the chain under it starts from another state at this device's counter, so it is not this device's history. A tampered link is refused a step earlier, on its MAC.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_catch_up_refuses_a_chain_that_does_not_reach_the_stored_head"`
 - **`test_ward_catch_up_is_refused_with_an_attested_head`**
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_catch_up_is_refused_with_an_attested_head"`
@@ -923,6 +930,8 @@ Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_catches_up_further_than_one_ack_can_carry"`
 - **`test_ward_catches_up_across_a_revert_to_a_state_below_its_own_head`** — The walk crosses a DEMOTION, and the state it restores is one from below this device.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_catches_up_across_a_revert_to_a_state_below_its_own_head"`
+- **`test_ward_catch_up_across_a_revert_reports_it_in_the_ack`** — `WardCatchUp` crosses a revert like the chain walk and reports it in `reverts_crossed` and the restored `new_root`, with no screen: nothing is adopted live, and a read of a caught-up head already warns that reverts may be missing.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_catch_up_across_a_revert_reports_it_in_the_ack"`
 - **`test_ward_gap_a_rolled_back_device_cannot_adopt_without_its_links`** — GAP: a device stands on a state a rollback removed, and its host lacks the links up to it: sync, rejoin and a rollback to the attested target are all refused; served the links, the sync adopts the head.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_gap_a_rolled_back_device_cannot_adopt_without_its_links"`
 - **`test_ward_gap_a_device_at_the_rollback_target_cannot_adopt_it`** — GAP: a device exactly at the state the wallet rolled back to cannot adopt the rollback while the reverted transition is lost: walking back from the revert lands on the lost head, and the link into it is the lost record.
@@ -957,11 +966,15 @@ Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_rejoin_needs_an_attested_round"`
 - **`test_ward_rejoin_refuses_a_forged_link`** — Neither branch can be invented: every link needs K_auth, which the host does not hold.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_rejoin_refuses_a_forged_link"`
+- **`test_ward_rejoin_across_a_revert_warns_and_counts_it`** — The WM's branch above the fork carries another device's REVERT: the rejoin shows its own hold, then the revert warning, and the ack counts both what was discarded here and the revert crossed.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_rejoin_across_a_revert_warns_and_counts_it"`
+- **`test_ward_rejoin_offers_a_lost_change_again`** — A queued change flushed and published to a WM whose register then went back is not on the WM's branch: the rejoin settles it as not landed, so it stays queued and the next flush offers it again, on the new head.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_rejoin_offers_a_lost_change_again"`
 - **`test_ward_scenario_fast_forward_one_step_needs_no_confirmation`**
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_scenario_fast_forward_one_step_needs_no_confirmation"`
 - **`test_ward_scenario_fast_forward_across_a_gap`**
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_scenario_fast_forward_across_a_gap"`
-- **`test_ward_scenario_wm_behind_adopts_nothing_and_recovers_by_rollback`** — DR restore on the WM.
+- **`test_ward_scenario_wm_behind_adopts_nothing_and_recovers_by_rollback`** — DR restore on the WM: nothing is adopted (`wm_behind`) until the user approves a demotion.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_scenario_wm_behind_adopts_nothing_and_recovers_by_rollback"`
 - **`test_ward_scenario_wm_behind_to_an_older_tree_discards_its_entries`** — The same recovery onto an OLDER tree: the entries it lacks are gone, as the screen warned.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_scenario_wm_behind_to_an_older_tree_discards_its_entries"`
@@ -1045,6 +1058,12 @@ Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_rollback_count_comes_from_the_attested_counter"`
 - **`test_ward_rollback_from_a_regressed_wm_is_the_same_operation`** — The WM's register is lost; the demotion extends the WM's head, not this device's.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_rollback_from_a_regressed_wm_is_the_same_operation"`
+- **`test_ward_adopting_its_own_approved_revert_shows_no_warning`** — The device that approved a revert in this session shows no "changes were discarded" warning when it adopts it; the ack still counts it, for the host.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_adopting_its_own_approved_revert_shows_no_warning"`
+- **`test_ward_adopting_its_own_approved_demotion_below_the_floor_shows_no_warning`** — The same for the exempt case: a demotion below this device's head (the WM regressed), adopted by the one link into it on the consent this session recorded.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_adopting_its_own_approved_demotion_below_the_floor_shows_no_warning"`
+- **`test_ward_a_revert_approved_in_an_earlier_session_still_warns`** — The approval lives in the session cache: adopted in a later session, the revert cannot be told from another device's, so the warning shows, in words that do not claim which device made it.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_revert_approved_in_an_earlier_session_still_warns"`
 - **`test_ward_rollback_still_requires_a_genuine_attestation`** — Consent does not replace verification.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_rollback_still_requires_a_genuine_attestation"`
 - **`test_ward_delete_keeps_the_root_canonical_when_a_branch_is_promoted`** — A branch sibling promotes unchanged, and the device stays on the CANONICAL root.
@@ -1071,6 +1090,12 @@ Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_pin_rejects_a_forged_leaf"`
 - **`test_ward_pin_rejects_a_leaf_that_is_not_in_the_trusted_root`** — Once the device holds a root, membership is required -- authenticity is not enough.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_pin_rejects_a_leaf_that_is_not_in_the_trusted_root"`
+- **`test_ward_pin_of_an_absent_entry_is_refused`** — Nothing proved present, nothing kept: the absence is proved, then refused before a screen.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_pin_of_an_absent_entry_is_refused"`
+- **`test_ward_pin_of_a_pointer_keeps_the_value_it_resolves_to`** — The offline copy is what a read returns: the target's value, pulled through the pointer against the same root, kept under the pointer's own name.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_pin_of_a_pointer_keeps_the_value_it_resolves_to"`
+- **`test_ward_pin_of_an_oversize_value_is_refused_before_the_screen`** — A value WARD holds but the offline store cannot (over 1024 bytes) is refused after the proved pull and before the confirmation.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_pin_of_an_oversize_value_is_refused_before_the_screen"`
 - **`test_ward_a_pinned_entry_survives_the_head_moving`** — Advancing the head leaves a record alone -- it is not rewritten and not removed.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_pinned_entry_survives_the_head_moving"`
 - **`test_ward_repinning_an_identical_value_neither_asks_nor_writes`** — Nothing was replaced, so there is nothing to authorise.
@@ -1079,10 +1104,6 @@ Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_replacing_a_pinned_value_needs_its_own_confirmation"`
 - **`test_ward_cancelling_a_replacement_leaves_the_old_copy`**
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_cancelling_a_replacement_leaves_the_old_copy"`
-- **`test_ward_erase_removes_the_copy_only_after_confirmation`**
-  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_erase_removes_the_copy_only_after_confirmation"`
-- **`test_ward_erasing_something_not_kept_is_a_silent_no_op`** — No screen, because a hold that always means "nothing happened" trains the user to approve without reading -- the same reasoning as the idempotent delete.
-  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_erasing_something_not_kept_is_a_silent_no_op"`
 - **`test_ward_deleting_an_entry_leaves_the_offline_copy`** — Two different questions, and one confirmation cannot stand for both.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_deleting_an_entry_leaves_the_offline_copy"`
 - **`test_ward_offline_write_is_queued_not_applied`** — With no host to pull from there is no current state, so no root and no counter can be derived.
@@ -1113,8 +1134,6 @@ Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_one_wallet_does_not_settle_anothers_queued_change"`
 - **`test_ward_a_confirmed_change_becomes_an_offline_copy`** — Clearing the pending flag is a REWRITE, never a delete: the record stays on as the cached copy of the value that was just published.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_confirmed_change_becomes_an_offline_copy"`
-- **`test_ward_discarding_a_queued_change_is_confirmed_and_says_what_it_is`** — Erasing a pending record DISCARDS a change that was never published -- calling that a deletion would suggest WARD ever had it.
-  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_discarding_a_queued_change_is_confirmed_and_says_what_it_is"`
 - **`test_ward_delete_requires_a_connection`** — A queued delete cannot be made safe yet: `EMPTY_PART` is plaintext, so any host can construct a delete leaf for any entry_key, and uploading queued deletes would hand a host the power to delete anything.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_delete_requires_a_connection"`
 - **`test_ward_a_signed_write_ends_freshness_until_the_next_sync`** — Once the device signs a write, the WM may accept it at any moment, and the device learns of it only from its next sync.
@@ -1123,12 +1142,20 @@ Run the file: `ward_device_test tests/device_tests/misc/test_ward.py`
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_set_entry_refuses_offline_and_names_the_queue_request"`
 - **`test_ward_get_entry_refuses_offline_and_names_the_queue_request`** — Same for a read with NO stored head: nothing to prove against, so it refuses.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_get_entry_refuses_offline_and_names_the_queue_request"`
-- **`test_ward_queue_delete_discards_a_queued_change`** — The queue delete removes a change that was never published -- and nothing else.
+- **`test_ward_queue_delete_discards_a_queued_change`** — The queue delete removes a change that was never published -- and, without `local_copy`, nothing else. The screen says DISCARD, and the ack (`removed`) says what went.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_queue_delete_discards_a_queued_change"`
-- **`test_ward_queue_delete_of_nothing_is_reported_not_raised`** — "Nothing was queued" is an ANSWER.
+- **`test_ward_declining_a_discard_keeps_the_queued_change`** — The hold guards the erase: declined, the change is still queued and still publishable.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_declining_a_discard_keeps_the_queued_change"`
+- **`test_ward_queue_delete_of_nothing_is_reported_not_raised`** — "Nothing was queued" is an ANSWER: `missing`, with no screen.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_queue_delete_of_nothing_is_reported_not_raised"`
-- **`test_ward_queue_delete_asks_its_own_question_for_a_pinned_copy`** — A pinned read and a queued write live in the same store and are NOT the same question.
+- **`test_ward_queue_delete_leaves_a_pinned_copy_without_local_copy`** — Without `local_copy`, a path that holds a pinned copy answers `missing`, with no screen and no erase: a host tidying its own queue view must not raise a destructive question.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_queue_delete_leaves_a_pinned_copy_without_local_copy"`
+- **`test_ward_queue_delete_leaves_a_settled_copy_without_local_copy`** — The case that made the flag necessary: a change queued, flushed, published and adopted stays on as an offline copy. Without `local_copy` a discard of it answers `missing`, silently; with it the copy goes under its own screen, and the ack says it was a copy.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_queue_delete_leaves_a_settled_copy_without_local_copy"`
+- **`test_ward_queue_delete_asks_its_own_question_for_a_pinned_copy`** — With `local_copy`: a pinned read and a queued write live in the same store and are NOT the same question, so a pinned copy gets its own screen and goes only once the user holds it.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_queue_delete_asks_its_own_question_for_a_pinned_copy"`
+- **`test_ward_queue_delete_with_local_copy_still_discards_a_queued_change`** — `local_copy` widens what may go; a queued change still gets the DISCARD question.
+  `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_queue_delete_with_local_copy_still_discards_a_queued_change"`
 - **`test_ward_a_queued_change_round_trips_through_a_backup`** — Export a queued change, lose it, put it back -- and the device can tell it is its own.
   `ward_device_test "tests/device_tests/misc/test_ward.py::test_ward_a_queued_change_round_trips_through_a_backup"`
 - **`test_ward_a_restored_change_still_publishes`** — The restore has to produce a record `flush_queue` can actually derive from, not just one that reads back.
@@ -1235,7 +1262,7 @@ Run the file: `ward_device_test tests/device_tests/ward/test_ward_app_role_v1.py
 - **`test_a_second_connection_is_not_refused`** — No pin means no lock-out, which is a consequence to state rather than a feature to claim.
   `ward_device_test "tests/device_tests/ward/test_ward_app_role_v1.py::test_a_second_connection_is_not_refused"`
 
-#### `tests/device_tests/thp/test_ward_app_role.py` (6) — THP wallet protocol (T3W1)
+#### `tests/device_tests/thp/test_ward_app_role.py` (7) — THP wallet protocol (T3W1)
 
 Run the file: `ward_device_test tests/device_tests/thp/test_ward_app_role.py`
 
@@ -1243,7 +1270,9 @@ Run the file: `ward_device_test tests/device_tests/thp/test_ward_app_role.py`
   `ward_device_test "tests/device_tests/thp/test_ward_app_role.py::test_the_first_app_to_ask_is_pinned_after_a_held_confirmation"`
 - **`test_another_app_is_refused`** — A second host, with a key of its own, gets a failure rather than a screen.
   `ward_device_test "tests/device_tests/thp/test_ward_app_role.py::test_another_app_is_refused"`
-- **`test_every_host_facing_ward_message_is_covered`** — The check is installed once, for a LIST of messages, and this is that list's test.
+- **`test_every_ward_message_type_is_classified`** — A new WARD message fails here until it is put in one of the test's lists -- and, if it is a request, sent by the wrong host in the test below. No device needed.
+  `ward_device_test "tests/device_tests/thp/test_ward_app_role.py::test_every_ward_message_type_is_classified"`
+- **`test_every_host_facing_ward_message_is_covered`** — The check is installed once, for a LIST of messages, and this is that list's test: every guarded request, sent by the wrong host, must be refused for the role.
   `ward_device_test "tests/device_tests/thp/test_ward_app_role.py::test_every_host_facing_ward_message_is_covered"`
 - **`test_reset_hands_the_role_to_whoever_asks_next`** — The way back, and it is available to a host that holds nothing.
   `ward_device_test "tests/device_tests/thp/test_ward_app_role.py::test_reset_hands_the_role_to_whoever_asks_next"`
@@ -1259,9 +1288,9 @@ Run the file: `ward_device_test tests/device_tests/ward/test_ward_evolu_recovery
 - **`test_unsynchronized_host_reverts_and_writes`**
   `ward_device_test "tests/device_tests/ward/test_ward_evolu_recovery.py::test_unsynchronized_host_reverts_and_writes"`
 
-### trezorlib and launcher tests
+### trezorlib, relay clients and launcher tests
 
-Plain pytest, no emulator.
+Plain pytest (and, for the Rust relay client, `cargo test`), no emulator.
 
 
 #### `python/tests/test_ward_trie.py` (20)
@@ -1309,7 +1338,7 @@ Run the file: `pytest python/tests/test_ward_trie.py`
 - **`test_persisted_replica_rebuilds_its_prover`**
   `pytest "python/tests/test_ward_trie.py::test_persisted_replica_rebuilds_its_prover"`
 
-#### `python/tests/test_ward_relay.py` (15)
+#### `python/tests/test_ward_relay.py` (20)
 
 Run the file: `pytest python/tests/test_ward_relay.py`
 
@@ -1331,6 +1360,14 @@ Run the file: `pytest python/tests/test_ward_relay.py`
   `pytest "python/tests/test_ward_relay.py::test_a_device_that_raises_is_answered_as_a_failure"`
 - **`test_a_message_outside_the_sync_conversation_never_reaches_the_device`**
   `pytest "python/tests/test_ward_relay.py::test_a_message_outside_the_sync_conversation_never_reaches_the_device"`
+- **`test_the_device_call_table_is_the_one_every_relay_holds`** — The per-method table of messages wardd may put on the device is the one the Rust and Connect relays pin too.
+  `pytest "python/tests/test_ward_relay.py::test_the_device_call_table_is_the_one_every_relay_holds"`
+- **`test_each_method_reaches_the_device_with_its_own_messages_only`** — For every relay method, only that method's messages reach the device; anything else is answered as a Failure naming the method.
+  `pytest "python/tests/test_ward_relay.py::test_each_method_reaches_the_device_with_its_own_messages_only"`
+- **`test_a_rejoin_reaches_the_device_only_from_a_sync_asked_to_rejoin`** — A `WardVerifyChain` with `fork_counter` (a rejoin) reaches the device only from a `sync` called with `rejoin: true`.
+  `pytest "python/tests/test_ward_relay.py::test_a_rejoin_reaches_the_device_only_from_a_sync_asked_to_rejoin"`
+- **`test_a_verify_chain_without_fork_counter_is_no_rejoin`** — Without `fork_counter` (or with it null) a `WardVerifyChain` is an ordinary sync; `WardCatchUp`, the MVP's sync, is allowed under every method that syncs but not under `revert`.
+  `pytest "python/tests/test_ward_relay.py::test_a_verify_chain_without_fork_counter_is_no_rejoin"`
 - **`test_an_endless_line_is_refused`**
   `pytest "python/tests/test_ward_relay.py::test_an_endless_line_is_refused"`
 - **`test_a_line_that_is_not_json_is_refused`**
@@ -1343,8 +1380,61 @@ Run the file: `pytest python/tests/test_ward_relay.py`
   `pytest "python/tests/test_ward_relay.py::test_the_provider_converts_wardds_answer_and_sends_the_staged_set"`
 - **`test_against_wardd_sync_flush_status`**
   `pytest "python/tests/test_ward_relay.py::test_against_wardd_sync_flush_status"`
+- **`test_against_wardd_without_wm_sync_is_a_catch_up`** — With `WARDD_SUITE_DIR`: a real wardd started without a WM; its sync goes through `WardCatchUp`, which the relay lets `sync` send.
+  `pytest "python/tests/test_ward_relay.py::test_against_wardd_without_wm_sync_is_a_catch_up"`
 
-#### `tests/test_ward_stack.py` (21)
+#### `rust/ward-relay/tests/relay.rs` (14)
+
+Run the file: `(cd rust/ward-relay && cargo test --features codec --test relay)`. The test
+against the real wardd runs only with `WARDD_SUITE_DIR` set.
+
+- **`the_handshake_never_sends_the_token_and_a_wrong_one_is_refused`**
+  `(cd rust/ward-relay && cargo test --features codec --test relay the_handshake_never_sends_the_token_and_a_wrong_one_is_refused)`
+- **`nothing_follows_hello_to_a_wardd_that_cannot_prove_the_token`**
+  `(cd rust/ward-relay && cargo test --features codec --test relay nothing_follows_hello_to_a_wardd_that_cannot_prove_the_token)`
+- **`wardd_not_running_is_said_plainly`**
+  `(cd rust/ward-relay && cargo test --features codec --test relay wardd_not_running_is_said_plainly)`
+- **`a_conversation_answers_each_device_call_in_order`**
+  `(cd rust/ward-relay && cargo test --features codec --test relay a_conversation_answers_each_device_call_in_order)`
+- **`a_device_failure_and_a_broken_pipe_both_go_back_as_failures`**
+  `(cd rust/ward-relay && cargo test --features codec --test relay a_device_failure_and_a_broken_pipe_both_go_back_as_failures)`
+- **`a_message_outside_the_sync_conversation_never_reaches_the_device`**
+  `(cd rust/ward-relay && cargo test --features codec --test relay a_message_outside_the_sync_conversation_never_reaches_the_device)`
+- **`the_device_call_table_is_the_one_every_relay_holds`**
+  `(cd rust/ward-relay && cargo test --features codec --test relay the_device_call_table_is_the_one_every_relay_holds)`
+- **`each_method_reaches_the_device_with_its_own_messages_only`**
+  `(cd rust/ward-relay && cargo test --features codec --test relay each_method_reaches_the_device_with_its_own_messages_only)`
+- **`a_rejoin_reaches_the_device_only_from_a_sync_asked_to_rejoin`**
+  `(cd rust/ward-relay && cargo test --features codec --test relay a_rejoin_reaches_the_device_only_from_a_sync_asked_to_rejoin)`
+- **`a_verify_chain_without_fork_counter_is_no_rejoin`**
+  `(cd rust/ward-relay && cargo test --features codec --test relay a_verify_chain_without_fork_counter_is_no_rejoin)`
+- **`wardds_codes_are_kept_and_a_hangup_is_an_error`**
+  `(cd rust/ward-relay && cargo test --features codec --test relay wardds_codes_are_kept_and_a_hangup_is_an_error)`
+- **`the_thin_calls_send_the_contracts_params`**
+  `(cd rust/ward-relay && cargo test --features codec --test relay the_thin_calls_send_the_contracts_params)`
+- **`open_store_leaves_the_wallet_lookup_to_wardd`**
+  `(cd rust/ward-relay && cargo test --features codec --test relay open_store_leaves_the_wallet_lookup_to_wardd)`
+- **`against_real_wardd`** — With `WARDD_SUITE_DIR` set: opens a store and reads the status from the real wardd, on its unix socket.
+  `(cd rust/ward-relay && cargo test --features codec --test relay against_real_wardd)`
+
+#### `rust/ward-relay/tests/codec.rs` (6)
+
+Run the file: `(cd rust/ward-relay && cargo test --features codec --test codec)`
+
+- **`names_map_to_the_firmwares_wire_ids`**
+  `(cd rust/ward-relay && cargo test --features codec --test codec names_map_to_the_firmwares_wire_ids)`
+- **`a_batched_ack_round_trips_with_bytes_as_hex`**
+  `(cd rust/ward-relay && cargo test --features codec --test codec a_batched_ack_round_trips_with_bytes_as_hex)`
+- **`enums_travel_by_name_and_bad_input_is_refused`**
+  `(cd rust/ward-relay && cargo test --features codec --test codec enums_travel_by_name_and_bad_input_is_refused)`
+- **`chunking_reassembles_a_message_spanning_several_packets`**
+  `(cd rust/ward-relay && cargo test --features codec --test codec chunking_reassembles_a_message_spanning_several_packets)`
+- **`buttons_and_pulls_are_returned_never_answered`**
+  `(cd rust/ward-relay && cargo test --features codec --test codec buttons_and_pulls_are_returned_never_answered)`
+- **`a_failure_is_the_devices_and_a_passphrase_is_never_guessed`**
+  `(cd rust/ward-relay && cargo test --features codec --test codec a_failure_is_the_devices_and_a_passphrase_is_never_guessed)`
+
+#### `tests/test_ward_stack.py` (26)
 
 Run the file: `pytest tests/test_ward_stack.py`
 
@@ -1390,6 +1480,16 @@ Run the file: `pytest tests/test_ward_stack.py`
   `pytest "tests/test_ward_stack.py::test_an_adoption_after_the_device_pulled_links_is_the_stored_head"`
 - **`test_a_test_jumps_to_its_section_after_unnumbered_preparations`** — `--target` in a later section: the session's first steps, the section's preparations (unnumbered), then the section's steps with the session's numbers.
   `pytest "tests/test_ward_stack.py::test_a_test_jumps_to_its_section_after_unnumbered_preparations"`
+- **`test_codec_v1_device_messages_are_drawn_as_over_thp`** — T3T1's codec-v1 log lines (`write:`, `expect:`, `read:`) are drawn as T3W1's THP lines, each once.
+  `pytest "tests/test_ward_stack.py::test_codec_v1_device_messages_are_drawn_as_over_thp"`
+- **`test_a_persisted_catch_up_moves_the_stored_head`** — MVP: a catch-up the device persisted moves the stored head the next step's diagram starts from.
+  `pytest "tests/test_ward_stack.py::test_a_persisted_catch_up_moves_the_stored_head"`
+- **`test_a_wm_restored_from_a_backup_starts_at_the_backups_head`** — After a restore, the WM's head is the backup's, its root unsaid, and none of its sessions survives.
+  `pytest "tests/test_ward_stack.py::test_a_wm_restored_from_a_backup_starts_at_the_backups_head"`
+- **`test_the_mvp_tag_ignores_housekeeping_lines`** — A connection closing or the end of the previous step's call does not decide a step's MVP tag.
+  `pytest "tests/test_ward_stack.py::test_the_mvp_tag_ignores_housekeeping_lines"`
+- **`test_a_new_device_session_starts_its_session_afresh`** — The adapter's `device N: new session`: the stored head stays, the session's sync round and attested head do not.
+  `pytest "tests/test_ward_stack.py::test_a_new_device_session_starts_its_session_afresh"`
 
 #### `tests/test_ward_wm.py` (31)
 
@@ -1559,7 +1659,7 @@ Run the file: `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tes
 - **`accepts a batch of up to MAX_BATCH and a revert, and refuses a forged step`**
   `yarn workspace @trezor/ward-core test:unit --coverage=0 src/__tests__/wm.test.ts -t 'accepts a batch of up to MAX_BATCH and a revert, and refuses a forged step'`
 
-#### `packages/wardd/src/__tests__/connect.test.ts` (8)
+#### `packages/wardd/src/__tests__/connect.test.ts` (9)
 
 Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/connect.test.ts`
 
@@ -1575,6 +1675,8 @@ Run the file: `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/connect.test.ts -t 'keeps wardd'"'"'s refusal code in Connect'"'"'s error'`
 - **`carries a device Failure back to wardd, which ends the call as device_failure`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/connect.test.ts -t 'carries a device Failure back to wardd, which ends the call as device_failure'`
+- **`flushes and syncs through WardCatchUp, which sync and flush may send`**
+  `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/connect.test.ts -t 'flushes and syncs through WardCatchUp, which sync and flush may send'`
 - **`applies a write and, asked to, syncs the device in the same call`**
   `yarn workspace @trezor/wardd test:unit --coverage=0 src/__tests__/connect.test.ts -t 'applies a write and, asked to, syncs the device in the same call'`
 - **`answers a device's pulls from wardd's replica`**
