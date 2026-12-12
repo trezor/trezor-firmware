@@ -1224,7 +1224,7 @@ __attribute__((naked, no_stack_protector)) void SecureFault_Handler(void) {
 }
 #endif
 
-#ifdef STM32U5
+#if defined(STM32U5) || defined(STM32H5)
 __attribute__((naked, no_stack_protector)) void GTZC_IRQHandler(void) {
   __asm__ volatile(
       "MRS      R0, MSP               \n"  // R0 = MSP
@@ -1238,9 +1238,12 @@ __attribute__((no_stack_protector,
                used)) static void nmi_handler(uint32_t msp,
                                               uint32_t exc_return) {
   mpu_mode_t mpu_mode = mpu_reconfig(MPU_MODE_DEFAULT);
-#ifdef STM32U5
+#if defined(STM32U5)
   if ((RCC->CIFR & RCC_CIFR_CSSF) != 0) {
     RCC->CICR = RCC_CICR_CSSC;
+#elif defined(STM32H5)
+  if ((RCC->CIFR & RCC_CIFR_HSECSSF) != 0) {
+    RCC->CICR = RCC_CICR_HSECSSC;
 #else
   if ((RCC->CIR & RCC_CIR_CSSF) != 0) {
     RCC->CIR = RCC_CIR_CSSC;
@@ -1275,7 +1278,33 @@ __attribute__((no_stack_protector,
     systask_exit_fault_ex(msp, exc_return, true);
 #endif
   }
-#endif  // STM32U5
+#elif defined(STM32H5)
+  else if (FLASH->ECCDETR & FLASH_ECCR_ECCD) {
+    // FLASH ECC double error, ADDR_ECC is a 128-bit word index in the bank
+    ICACHE->CR |= ICACHE_CR_CACHEINV;
+    uint32_t eccr = FLASH->ECCDETR;
+    FLASH->ECCDETR = FLASH_ECCR_ECCD;
+    uint32_t addr = FLASH_BASE_S + ((eccr & FLASH_ECCR_ADDR_ECC) << 4);
+    bool bank1_user =
+        (eccr & (FLASH_ECCR_BK_ECC | FLASH_ECCR_OBK_ECC | FLASH_ECCR_DATA_ECC |
+                 FLASH_ECCR_SYSF_ECC | FLASH_ECCR_OTP_ECC)) == 0;
+#if defined(BOARDLOADER)
+    if (bank1_user && addr >= BOARDLOADER_START &&
+        addr < BOARDLOADER_START + BOARDLOADER_MAXSIZE) {
+      systask_exit_fault_ex(msp, exc_return, true);
+    }
+#elif defined(BOOTLOADER)
+    if (bank1_user && addr >= BOOTLOADER_START &&
+        addr < BOOTLOADER_START + BOOTLOADER_MAXSIZE) {
+      systask_exit_fault_ex(msp, exc_return, true);
+    }
+#else
+    (void)addr;
+    (void)bank1_user;
+    systask_exit_fault_ex(msp, exc_return, true);
+#endif
+  }
+#endif
 
   mpu_restore(mpu_mode);
 }
