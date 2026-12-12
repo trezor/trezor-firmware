@@ -51,6 +51,10 @@
 #define RX_QUEUE_LEN 16
 #define LOOP_PERIOD_MS 20
 #define PING_PERIOD 100
+// How long a peer that connected in pairing mode may stay connected unbonded
+// after pairing has ended. Covers a bonded peer whose encrypted link has not
+// been reported yet.
+#define UNBONDED_GRACE_MS 3000
 
 #define BLE_DATA_HEADER_SIZE 7
 #define BLE_DATA_SIZE (BLE_RX_PACKET_SIZE + BLE_DATA_HEADER_SIZE)
@@ -80,6 +84,16 @@ typedef struct {
   uint8_t busy_flag;
   bool pairing_allowed;
   bool pairing_requested;
+  // pairing accepted locally, waiting for the peer to complete it
+  bool pairing_accepted;
+  // the connected peer came in through open (pairing) advertising
+  bool connected_in_pairing_mode;
+  // the link is encrypted with an authenticated key (security level 4).
+  // With bonding required on the nRF this means the peer is bonded, but a
+  // bonded peer reads false until it starts encryption.
+  bool authenticated_link;
+  bool unbonded_disconnect_pending;
+  uint32_t unbonded_disconnect_deadline;
   ble_event_t event_queue_buffers[EVENT_QUEUE_LEN];
   tsqueue_entry_t event_queue_entries[EVENT_QUEUE_LEN];
   tsqueue_t event_queue;
@@ -121,10 +135,22 @@ static ble_driver_t g_ble_driver = {0};
 static const syshandle_vmt_t ble_handle_vmt;
 static const syshandle_vmt_t ble_iface_handle_vmt;
 
+// Ends the pairing mode. A pairing that was already accepted stays accepted
+// until it completes, fails or the peer disconnects.
 static void ble_pairing_end(ble_driver_t *drv) {
   drv->pairing_allowed = false;
   drv->pairing_requested = false;
   drv->mode_requested = BLE_MODE_KEEP_CONNECTION;
+}
+
+// A peer that connected through open (pairing) advertising may stay
+// connected without being bonded only while pairing is open or a pairing it
+// started is in progress. Peers connecting through whitelist advertising are
+// not checked: a bonded peer need not encrypt the link right away.
+static bool ble_unbonded_peer_allowed(const ble_driver_t *drv) {
+  return !drv->connected_in_pairing_mode ||
+         drv->mode_requested == BLE_MODE_PAIRING || drv->pairing_allowed ||
+         drv->pairing_accepted;
 }
 
 static bool ble_send_state_request(ble_driver_t *drv) {
@@ -196,12 +222,18 @@ static bool ble_send_pairing_reject(ble_driver_t *drv) {
 
   if (result) {
     ble_pairing_end(drv);
+    drv->pairing_accepted = false;
   }
 
   return result;
 }
 
 static bool ble_send_pairing_accept(ble_driver_t *drv, uint8_t *code) {
+  if (!drv->pairing_requested) {
+    // No pairing request pending, e.g. the peer has cancelled it
+    return false;
+  }
+
   cmd_allow_pairing_t data = {
       .cmd_id = INTERNAL_CMD_ALLOW_PAIRING,
   };
@@ -213,6 +245,7 @@ static bool ble_send_pairing_accept(ble_driver_t *drv, uint8_t *code) {
 
   if (result) {
     ble_pairing_end(drv);
+    drv->pairing_accepted = true;
   }
 
   return result;
@@ -263,7 +296,10 @@ static void ble_process_rx_msg_status(const uint8_t *data, uint32_t len) {
                       NULL);
 
       drv->pairing_requested = false;
-      if (drv->mode_current == BLE_MODE_PAIRING) {
+      drv->pairing_accepted = false;
+      drv->connected_in_pairing_mode = drv->mode_current == BLE_MODE_PAIRING;
+      if (drv->mode_current == BLE_MODE_PAIRING &&
+          drv->mode_requested == BLE_MODE_PAIRING) {
         drv->pairing_allowed = true;
       } else {
         drv->pairing_allowed = false;
@@ -292,6 +328,8 @@ static void ble_process_rx_msg_status(const uint8_t *data, uint32_t len) {
 
       drv->pairing_allowed = false;
       drv->pairing_requested = false;
+      drv->pairing_accepted = false;
+      drv->connected_in_pairing_mode = false;
       if (msg.peer_count > 0) {
         drv->mode_requested = BLE_MODE_CONNECTABLE;
       } else {
@@ -340,6 +378,7 @@ static void ble_process_rx_msg_status(const uint8_t *data, uint32_t len) {
 
   drv->busy_flag = msg.busy_flag;
   drv->peer_count = msg.peer_count;
+  drv->authenticated_link = msg.connected && msg.flags.bonded_connection;
 
   if (msg.connected && msg.flags.bonded_connection &&
       drv->mode_requested == BLE_MODE_PAIRING) {
@@ -393,6 +432,25 @@ static void ble_process_rx_msg_status(const uint8_t *data, uint32_t len) {
     ble_send_power_level_request(drv, drv->power_level);
   }
 
+  // Disconnect an unbonded peer that is connected outside of pairing, e.g.
+  // one that connected in pairing mode and stayed silent until pairing was
+  // cancelled. The grace period lets a bonded peer finish encrypting.
+  if (msg.connected && !msg.flags.bonded_connection &&
+      !ble_unbonded_peer_allowed(drv)) {
+    if (!drv->unbonded_disconnect_pending) {
+      drv->unbonded_disconnect_pending = true;
+      drv->unbonded_disconnect_deadline = ticks_timeout(UNBONDED_GRACE_MS);
+    } else if (ticks_expired(drv->unbonded_disconnect_deadline)) {
+      // re-armed on the next status if the peer is still connected,
+      // retried on the next status if the request could not be sent
+      if (ble_send_disconnect(drv)) {
+        drv->unbonded_disconnect_pending = false;
+      }
+    }
+  } else {
+    drv->unbonded_disconnect_pending = false;
+  }
+
   drv->status_valid = true;
 }
 
@@ -434,6 +492,7 @@ static void ble_process_rx_msg_pairing_cancelled(const uint8_t *data,
   ble_event_t event = {.type = BLE_PAIRING_CANCELLED, .data_len = 0};
   tsqueue_enqueue(&drv->event_queue, (uint8_t *)&event, sizeof(event), NULL);
   ble_pairing_end(drv);
+  drv->pairing_accepted = false;
 }
 
 static void ble_process_rx_msg_pairing_completed(const uint8_t *data,
@@ -447,6 +506,8 @@ static void ble_process_rx_msg_pairing_completed(const uint8_t *data,
   tsqueue_enqueue(&drv->event_queue, (uint8_t *)&event, sizeof(event), NULL);
   drv->pairing_allowed = false;
   drv->pairing_requested = false;
+  drv->pairing_accepted = false;
+  drv->connected_in_pairing_mode = false;
   drv->peer_count += 1;
 }
 
@@ -732,7 +793,9 @@ void ble_suspend(ble_wakeup_params_t *wakeup_params) {
   memset(wakeup_params, 0, sizeof(ble_wakeup_params_t));
 
   if (drv->initialized) {
-    bool connected = drv->connected;
+    // Keep a connection over suspend only if its link is authenticated.
+    // Powering the nRF off drops any other one.
+    bool connected = drv->connected && drv->authenticated_link;
     wakeup_params->accept_msgs = drv->accept_msgs;
     wakeup_params->mode_requested = drv->mode_requested;
     wakeup_params->peer_count = drv->peer_count;
