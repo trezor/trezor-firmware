@@ -28,6 +28,8 @@
 #include "fuel_gauge.h"
 #include "math.h"
 
+#define BAT_FG_SAMPLE_BUF_SIZE 10
+
 typedef struct {
   float voltage_V;
   float current_mA;
@@ -59,11 +61,11 @@ bat_driver_t g_bat_driver = {
     .initialized = false,
 };
 
-void bat_init(void) {
+ts_t bat_init(void) {
   bat_driver_t* drv = &g_bat_driver;
 
   if (drv->initialized) {
-    return;  // Already initialized
+    return TS_OK;  // Already initialized
   }
   memset(drv, 0, sizeof(bat_driver_t));
 
@@ -72,6 +74,37 @@ void bat_init(void) {
 
   drv->fg_locked = false;
   drv->initialized = true;
+
+  return TS_OK;
+}
+
+void bat_deinit(void) {}
+
+void bat_deinit(void) {}
+
+ts_t bat_fg_recovery(const bat_fg_recovery_data_t* data) {
+  if (data == NULL) {
+    return TS_EINVAL;
+  }
+
+  return bat_fg_set_soc(data->soc, data->P);
+}
+
+ts_t bat_fg_get_recovery_data(bat_fg_recovery_data_t* data) {
+  bat_driver_t* drv = &g_bat_driver;
+
+  if (!drv->initialized) {
+    return TS_ENOINIT;
+  }
+
+  if (data == NULL) {
+    return TS_EINVAL;
+  }
+
+  data->soc = drv->fg_state.soc;
+  data->P = drv->fg_state.P;
+
+  return TS_OK;
 }
 
 ts_t bat_fg_set_soc(float soc, float P) {
@@ -248,8 +281,20 @@ ts_t bat_fg_compensate_soc(float* soc, uint32_t elapsed_s,
 #define BAT_UNDERVOLT_THR_V 3.0f         // set critical below this
 #define BAT_CRITICAL_RECOVERY_SOC 0.02f  // clear critical at/above this SoC
 
+/**
+ * @brief Battery-critical (brownout) evaluation for LiFePO4; contract in battery.h.
+ * - Set when `voltage_V` drops below BAT_UNDERVOLT_THR_V while not yet
+ *   critical; this also snaps the SoC estimate to empty.
+ * - Cleared once the latched SoC is at or above BAT_CRITICAL_RECOVERY_SOC.
+ *   Recovery is SoC-based because the flat discharge curve and the large
+ *   voltage relaxation make raw voltage misleading at rest, and the SoC
+ *   persisted in backup RAM is what prevents a false boot after hibernation.
+ * - Otherwise the previous state is kept (hysteresis).
+ * - Always ready (returns true), even before the gauge is locked.
+ * `current_mA` and `temp_C` are not used.
+ */
 bool bat_eval_critical(bool currently_critical, float voltage_V,
-                       float current_mA, float temp_C) {
+                       float current_mA, float temp_C, bool* battery_critical) {
   bat_driver_t* drv = &g_bat_driver;
   (void)current_mA;
   (void)temp_C;
@@ -259,6 +304,7 @@ bool bat_eval_critical(bool currently_critical, float voltage_V,
   // covariance - as bat_fg_set_soc() does.
   if (voltage_V < BAT_UNDERVOLT_THR_V && !currently_critical) {
     bat_fg_set_soc(0.0f, drv->fg_state.P);
+    *battery_critical = true;
     return true;
   }
 
@@ -267,10 +313,12 @@ bool bat_eval_critical(bool currently_critical, float voltage_V,
   // would falsely un-latch at rest; the persisted SoC also guards boot across
   // hibernation.
   if (drv->fg_state.soc_latched >= BAT_CRITICAL_RECOVERY_SOC) {
-    return false;
+    *battery_critical = false;
+    return true;
   }
 
-  return currently_critical;
+  *battery_critical = currently_critical;
+  return true;
 }
 
 float bat_fetch_cycle_increment(void) {
