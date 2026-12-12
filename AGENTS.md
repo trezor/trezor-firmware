@@ -132,11 +132,11 @@ Multiple emulators coexist only if each has its own port block and profile. Each
 
 - `make style` applies all formatters (ruff fix + format, clang-format for C/proto, rustfmt, changelog,
   translation JSON sort) and then runs the type/lint checks.
-- `make style_check` is the full CI gate (~1 min): pyright, flake8, ruff, pylint, rustfmt, clang-format,
+- `make style_check` is the full CI gate (~1 min): pyright, ruff, pylint, rustfmt, clang-format,
   changelog, translations, yamllint, editorconfig, docs summary. Run it before committing.
 - `make pystyle_quick_check` — fast pre-commit (ruff format check + import order).
-- **Python formatter/linter is ruff** (plus flake8 and pylint). **Typechecker is pyright, not mypy**:
-  `make typecheck` (repo) and `make -C core typecheck` (firmware sources).
+- **Python formatter/linter is ruff** (plus pylint; flake8 only checks trezorlib's dependencies).
+  **Typechecker is pyright, not mypy**: `make typecheck` (repo) and `make -C core typecheck` (firmware sources).
 - Python files subject to linting are selected by `tools/style.py.include` / `tools/style.py.exclude`.
 
 ## Generated files

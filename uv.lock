@@ -626,18 +626,6 @@ wheels = [
 ]
 
 [[package]]
-name = "flake8-annotations"
-version = "3.2.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "flake8" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/99/ea/f36a8e013154f214715de01d46d98f12a673c7b978533079ac5caf4cbcce/flake8_annotations-3.2.0.tar.gz", hash = "sha256:71b52ec85a4ec82a10edfad497fe2b390609c95b2ad7d61cc94704bc88a498a0", size = 14169, upload-time = "2025-10-09T21:17:57.816Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/8c/49/ae687154c2cfe623e273143000b81dbd3901d29e13ef30155f1652c18e7c/flake8_annotations-3.2.0-py3-none-any.whl", hash = "sha256:2b0203cac0eb33c43463f1a986c3cc70a448d9d593da75567173f46f64e9213c", size = 16873, upload-time = "2025-10-09T21:17:56.265Z" },
-]
-
-[[package]]
 name = "flake8-requirements"
 version = "2.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2131,7 +2119,6 @@ dependencies = [
     { name = "embit" },
     { name = "fido2" },
     { name = "flake8" },
-    { name = "flake8-annotations" },
     { name = "flake8-requirements" },
     { name = "fonttools" },
     { name = "freetype-py" },
@@ -2198,7 +2185,6 @@ requires-dist = [
     { name = "embit", specifier = ">=0.8.0,<0.9" },
     { name = "fido2", specifier = ">=0.8.0,<0.9" },
     { name = "flake8", specifier = ">=7" },
-    { name = "flake8-annotations", specifier = ">=3.1.1,<4" },
     { name = "flake8-requirements", specifier = ">=2.1.0" },
     { name = "fonttools", specifier = ">=4.66.1" },
     { name = "freetype-py", specifier = ">=2.5.1" },
