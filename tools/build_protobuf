@@ -10,63 +10,37 @@ CORE_PROTOBUF_SOURCES=$(ls $PROTOB/*.proto | grep -v "bootloader")
 # Taking all files for python
 PYTHON_PROTOBUF_SOURCES=$PROTOB/*.proto
 
+# the enums' __init__.py comes from the _proto_init.mako in that directory
+CORE_ENUMS=core/src/trezor/enums
+CORE_MESSAGES=core/src/trezor/messages.py
+PYTHON_MESSAGES=python/src/trezorlib/messages.py
+
 RETURN=0
 
-do_rebuild() {
-    local FILE_OR_DIR="$1"
-    shift
-    local OUTPUT="$1"
-    shift
-    local SOURCES="$1"
-    shift
-
-    if [ "$FILE_OR_DIR" == file ]; then
-        local param="--outfile"
-    else
-        local param="--python-outdir"
-    fi
-
-    # LD_LIBRARY_PATH workaround: https://discourse.nixos.org/t/nixpkgs-nixos-unstable-many-package-fail-with-glibc-2-38-not-found/35078 https://github.com/NixOS/nixpkgs/issues/287764
-    unset LD_LIBRARY_PATH
-    # note $SOURCES is unquoted - we want wildcard expansion and multiple args
-    $PROTOB/pb2py "$@" $param="$OUTPUT" $SOURCES
-}
-
-do_check() {
-    # rebuild protobuf in tmpdir and check result against specified directory
-    local TMPDIR=$(mktemp -d proto-check.XXXXXX)
-    trap "rm -r $TMPDIR" RETURN
-
-    local FILE_OR_DIR="$1"
-    shift
-    local OUTPUT="$1"
-    shift
-
-    if [ "$FILE_OR_DIR" == file ]; then
-        local TMPDEST="$TMPDIR/testfile"
-    else
-        cp -rT "$OUTPUT" "$TMPDIR"
-        local TMPDEST="$TMPDIR"
-    fi
-
-    do_rebuild "$FILE_OR_DIR" "$TMPDEST" "$@"
-    if ! diff -ur --exclude __pycache__ "$OUTPUT" "$TMPDEST"; then
-        RETURN=1
-    fi
-}
-
 if [ "$1" == "--check" ]; then
-    func=do_check
+    # generate into a temporary copy and compare it with the files in the repository
+    OUT=$(mktemp -d proto-check.XXXXXX)
+    trap "rm -r $OUT" EXIT
+    mkdir -p "$OUT/$(dirname $CORE_MESSAGES)" "$OUT/$(dirname $PYTHON_MESSAGES)"
+    cp -rT $CORE_ENUMS "$OUT/$CORE_ENUMS"
 else
-    func=do_rebuild
+    OUT=.
 fi
 
-$func dir core/src/trezor/enums "$CORE_PROTOBUF_SOURCES"
-$func file core/src/trezor/enums/__init__.py "$CORE_PROTOBUF_SOURCES" --template=core/src/trezor/enums/_proto_init.mako
-$func file core/src/trezor/messages.py "$CORE_PROTOBUF_SOURCES" --template=core/src/trezor/_proto_messages.mako
-
-$func file python/src/trezorlib/messages.py "$PYTHON_PROTOBUF_SOURCES" \
-    --template=python/src/trezorlib/_proto_messages.mako \
+# LD_LIBRARY_PATH workaround: https://discourse.nixos.org/t/nixpkgs-nixos-unstable-many-package-fail-with-glibc-2-38-not-found/35078 https://github.com/NixOS/nixpkgs/issues/287764
+unset LD_LIBRARY_PATH
+# note the sources are unquoted - we want wildcard expansion and multiple args
+$PROTOB/pb2py $CORE_PROTOBUF_SOURCES \
+    --python-outdir="$OUT/$CORE_ENUMS" \
+    --outfile="$OUT/$CORE_MESSAGES" --template=core/src/trezor/_proto_messages.mako
+$PROTOB/pb2py $PYTHON_PROTOBUF_SOURCES \
+    --outfile="$OUT/$PYTHON_MESSAGES" --template=python/src/trezorlib/_proto_messages.mako \
     --include-deprecated
+
+if [ "$1" == "--check" ]; then
+    diff -ur --exclude __pycache__ $CORE_ENUMS "$OUT/$CORE_ENUMS" || RETURN=1
+    diff -u $CORE_MESSAGES "$OUT/$CORE_MESSAGES" || RETURN=1
+    diff -u $PYTHON_MESSAGES "$OUT/$PYTHON_MESSAGES" || RETURN=1
+fi
 
 exit $RETURN
