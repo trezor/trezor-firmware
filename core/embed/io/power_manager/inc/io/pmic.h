@@ -34,12 +34,24 @@
  */
 
 /**
- * @brief PMIC measurement report.
+ * @brief Chip-neutral PMIC measurement report.
  *
  * Filled by the driver and passed to the caller via pmic_measure() /
  * pmic_measure_sync().
+ *
+ * Every field has one meaning for every PMIC. A driver that cannot provide a
+ * measurement says so through the `*_valid` / `*_present` flags instead of
+ * leaving a zero the policy might mistake for a reading; a driver without a
+ * charger leaves every charger flag false. No raw register values appear here:
+ * decoding register bits is the driver's job, so the power-manager policy never
+ * has to know which chip it is talking to.
  */
 typedef struct {
+  /**
+   * @name Measurements
+   * @{
+   */
+
   /** Battery voltage [V] */
   float vbat;
   /** System voltage [V] */
@@ -49,52 +61,69 @@ typedef struct {
    * - positive value means discharging
    * - negative value means charging
    *
-   * Drivers without battery current measurement (npm2100) report 0.
+   * Meaningful only when #ibat_valid is set.
    */
   float ibat;
   /**
-   * NTC temperature [°C]
+   * Battery (NTC) temperature [°C]
    *
-   * Drivers without NTC measurement (npm2100) report same value as die_temp.
+   * Meaningful only when #ntc_present is set and #ntc_disconnected is not.
    */
   float ntc_temp;
   /** Die temperature [°C] */
   float die_temp;
 
+  /** @} */
+
   /**
-   * @name Charger-specific fields
-   *
-   * Populated only by charger-capable PMICs (npm1300); other drivers leave
-   * them zero, except for #ntc_disconnected. (A future cleanup may split these
-   * into a separate report; kept inline for now to avoid churning every
-   * consumer.)
+   * @name What this PMIC can measure
    * @{
    */
 
-  /** IBAT_MEAS_STATUS register value (for debugging purposes, see the
-   * datasheet) */
-  uint8_t ibat_meas_status;
-  /** BCHGCHARGESTATUS register value (for debugging purposes, see the
-   * datasheet) */
-  uint8_t charge_status;
-  /** BCHGERRREASON register value (for debugging purposes, see the
-   * datasheet) */
-  uint8_t charge_err;
-  /** BCHGERRSENSOR register value (for debugging purposes, see the
-   * datasheet) */
-  uint8_t charge_sensor_err;
-  /** BUCKSTATUS register value (for debugging purposes, see the datasheet) */
-  uint8_t buck_status;
-  /** USBCDETECTSTATUS register value (for debugging purposes, see the
-   * datasheet) */
-  uint8_t usb_status;
-  /** NTC disconnected flag, set when #ntc_temp is out of the valid range. */
+  /**
+   * Set when #ibat is a real measurement (the chip has a battery current
+   * sense). A boost regulator for primary cells typically does not.
+   */
+  bool ibat_valid;
+  /**
+   * Set when the board has a battery thermistor wired to this PMIC. When
+   * clear, #ntc_temp is meaningless and #ntc_disconnected is never a fault.
+   */
+  bool ntc_present;
+
+  /** @} */
+
+  /**
+   * @name Decoded status
+   * @{
+   */
+
+  /** External power is present on the USB/VBUS input. */
+  bool vbus_present;
+  /** The NTC is present but reads open/shorted (a fault, not an absence). */
   bool ntc_disconnected;
-  /** Battery disconnected flag, set when #vbat is below the valid minimum */
+  /** The battery is not connected (voltage below the chip's valid minimum). */
   bool battery_disconnected;
-  /** Constant-Current charging phase (decoded from charge_status bit 3) */
+
+  /** @} */
+
+  /**
+   * @name Charger status
+   *
+   * All false on PMICs without a charger.
+   * @{
+   */
+
+  /** The charger has terminated: the battery is full. */
+  bool charge_complete;
+  /**
+   * The charger latched an error (charger or sensor); it needs its errors
+   * cleared before it charges again.
+   */
+  bool charger_fault;
+  /** Constant-current charging phase */
   bool cc_phase;
-  /** Constant-Voltage charging phase (decoded from charge_status bit 4) */
+  /** Constant-voltage charging phase */
   bool cv_phase;
 
   /** @} */
