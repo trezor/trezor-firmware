@@ -289,7 +289,16 @@ int zkp_ecdsa_recover_pub_from_sig(const ecdsa_curve *curve,
     result = 1;
   }
 
-  const secp256k1_context *context_read_only = zkp_context_get_read_only();
+  // Local context, so that tasks without the shared one (e.g. apps) can use it
+  zkp_local_context_t local_context;
+  const secp256k1_context *context_read_only = NULL;
+  if (result == 0) {
+    context_read_only = zkp_context_create_local(&local_context);
+    if (context_read_only == NULL) {
+      result = 1;
+    }
+  }
+
   secp256k1_ecdsa_recoverable_signature recoverable_signature = {0};
 
   if (result == 0) {
@@ -322,6 +331,7 @@ int zkp_ecdsa_recover_pub_from_sig(const ecdsa_curve *curve,
   }
 
   memzero(&public_key, sizeof(public_key));
+  zkp_context_destroy_local(&local_context);
 
   return result;
 }
@@ -360,7 +370,16 @@ int zkp_ecdsa_verify_digest(const ecdsa_curve *curve,
     }
   }
 
-  const secp256k1_context *context_read_only = zkp_context_get_read_only();
+  // Local context, so that tasks without the shared one (e.g. apps) can use it
+  zkp_local_context_t local_context;
+  const secp256k1_context *context_read_only = NULL;
+  if (result == 0) {
+    context_read_only = zkp_context_create_local(&local_context);
+    if (context_read_only == NULL) {
+      result = 1;
+    }
+  }
+
   secp256k1_pubkey public_key = {0};
 
   if (result == 0) {
@@ -393,6 +412,7 @@ int zkp_ecdsa_verify_digest(const ecdsa_curve *curve,
 
   memzero(&public_key, sizeof(public_key));
   memzero(&signature, sizeof(signature));
+  zkp_context_destroy_local(&local_context);
 
   return result;
 }

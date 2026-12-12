@@ -24,6 +24,7 @@ from .curve_benchmark import (
     PublickeyBenchmark,
     SignBenchmark,
     VerifyBenchmark,
+    VerifyRecoverBenchmark,
 )
 from .hash_benchmark import HashBenchmark
 from .log_benchmark import LogBenchmark
@@ -92,6 +93,7 @@ benchmarks = {
     ),
     "crypto/curve/secp256k1/sign": SignBenchmark(secp256k1),
     "crypto/curve/secp256k1/verify": VerifyBenchmark(secp256k1),
+    "crypto/curve/secp256k1/verify_recover": VerifyRecoverBenchmark(secp256k1),
     "crypto/curve/secp256k1/publickey": PublickeyBenchmark(secp256k1),
     "crypto/curve/secp256k1/multiply": MultiplyBenchmark(secp256k1),
     "crypto/curve/nist256p1/sign": SignBenchmark(nist256p1),
