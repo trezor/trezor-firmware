@@ -4,6 +4,9 @@
 //! write, erase, reset and read -- so the rest of xtask never builds OpenOCD
 //! scripts or parses its log. Each operation is one OpenOCD session over an
 //! ST-Link.
+//!
+//! Commands of one MCU family's flash driver (e.g. its option bytes) belong
+//! with that family's code, which runs them through [`run_commands`].
 
 use std::io::Write;
 use std::ops::RangeInclusive;
@@ -50,6 +53,11 @@ pub fn reset(model: Model) -> Result<()> {
     run(model, "init; reset; exit")
 }
 
+/// Halts the device and runs `commands` in one session.
+pub fn run_commands(model: Model, commands: &[String]) -> Result<()> {
+    run(model, &build_commands_script(commands))
+}
+
 /// Halts the device and reads `size` bytes of memory at `address`.
 ///
 /// The read goes through a temporary file, which `dump_image` writes -- unlike
@@ -79,11 +87,7 @@ pub fn read_memory(model: Model, address: u32, size: u32) -> Result<Vec<u8>> {
 
 /// OpenOCD's target config for the model's MCU.
 fn target_config(model: Model) -> Result<&'static str> {
-    match model.config()?.mcu.as_str() {
-        "stm32f427" | "stm32f429" => Ok("target/stm32f4x.cfg"),
-        "stm32u58" | "stm32u5g" | "stm32u5a" => Ok("target/stm32u5x.cfg"),
-        mcu => Err(anyhow!("Unknown MCU: {mcu}")),
-    }
+    Ok(model.config()?.mcu.info().openocd_target)
 }
 
 /// Runs an OpenOCD script against the connected device for the given model.
@@ -224,6 +228,16 @@ fn build_erase_script(sectors: &[RangeInclusive<u32>]) -> String {
     script
 }
 
+fn build_commands_script(commands: &[String]) -> String {
+    let mut script = String::from("init; reset halt; ");
+    for command in commands {
+        script.push_str(command);
+        script.push_str("; ");
+    }
+    script.push_str("exit");
+    script
+}
+
 /// Script dumping the read to `data`, or, if the read fails, the error
 /// message to `error`.
 ///
@@ -244,7 +258,10 @@ fn build_read_script(address: u32, size: u32, data: &Path, error: &Path) -> Resu
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{build_erase_script, build_read_script, build_write_script, tcl_quote_path};
+    use super::{
+        build_commands_script, build_erase_script, build_read_script, build_write_script,
+        tcl_quote_path,
+    };
 
     #[test]
     fn builds_write_script() {
@@ -331,6 +348,14 @@ mod tests {
             build_erase_script(&[5..=10, 11..=18]),
             "init; reset halt; flash info 0; \
              flash erase_sector 0 5 10; flash erase_sector 0 11 18; exit"
+        );
+    }
+
+    #[test]
+    fn builds_commands_script() {
+        assert_eq!(
+            build_commands_script(&["flash probe 0".into(), "flash info 0".into()]),
+            "init; reset halt; flash probe 0; flash info 0; exit"
         );
     }
 
