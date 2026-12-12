@@ -1,0 +1,44 @@
+# The bootloader's subset of common/protob/messages-debug.proto.
+#
+# Everything is skipped, then the messages the bootloader handles are
+# allowed back, each with the fields it uses. Anything added to the
+# common definitions stays out of the bootloader until listed here.
+
+*  skip_message:true
+
+DebugLinkDecision  skip_message:false
+DebugLinkDecision.*  type:FT_IGNORE
+DebugLinkDecision.button  type:FT_DEFAULT
+DebugLinkDecision.swipe  type:FT_DEFAULT
+DebugLinkDecision.input  type:FT_DEFAULT
+DebugLinkDecision.x  type:FT_DEFAULT
+DebugLinkDecision.y  type:FT_DEFAULT
+DebugLinkDecision.wait  type:FT_DEFAULT
+DebugLinkDecision.hold_ms  type:FT_DEFAULT
+DebugLinkDecision.physical_button  type:FT_DEFAULT
+DebugLinkDecision.touch_event_type  type:FT_DEFAULT
+
+DebugLinkLayout  skip_message:false
+DebugLinkLayout.*  type:FT_IGNORE
+DebugLinkLayout.tokens  type:FT_DEFAULT
+
+DebugLinkReseedRandom  skip_message:false
+DebugLinkReseedRandom.*  type:FT_IGNORE
+DebugLinkReseedRandom.value  type:FT_DEFAULT
+
+DebugLinkRecordScreen  skip_message:false
+DebugLinkRecordScreen.*  type:FT_IGNORE
+DebugLinkRecordScreen.target_directory  type:FT_DEFAULT
+DebugLinkRecordScreen.refresh_index  type:FT_DEFAULT
+
+DebugLinkGetState  skip_message:false
+DebugLinkGetState.*  type:FT_IGNORE
+DebugLinkGetState.wait_word_list  type:FT_DEFAULT
+DebugLinkGetState.wait_word_pos  type:FT_DEFAULT
+DebugLinkGetState.wait_layout  type:FT_DEFAULT
+DebugLinkGetState.return_empty_state  type:FT_DEFAULT
+
+DebugLinkState  skip_message:false
+DebugLinkState.*  type:FT_IGNORE
+DebugLinkState.layout  type:FT_DEFAULT
+DebugLinkState.tokens  type:FT_DEFAULT

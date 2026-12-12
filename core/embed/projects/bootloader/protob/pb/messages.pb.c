@@ -6,49 +6,6 @@
 #error Regenerate this file with the current version of nanopb generator.
 #endif
 
-PB_BIND(Initialize, Initialize, AUTO)
-
-
-PB_BIND(GetFeatures, GetFeatures, AUTO)
-
-
-PB_BIND(WipeDevice, WipeDevice, AUTO)
-
-
-PB_BIND(Features, Features, 2)
-
-
-PB_BIND(Ping, Ping, 2)
-
-
-PB_BIND(Success, Success, 2)
-
-
-PB_BIND(Failure, Failure, 2)
-
-
-PB_BIND(ButtonRequest, ButtonRequest, AUTO)
-
-
-PB_BIND(ButtonAck, ButtonAck, AUTO)
-
-
-PB_BIND(FirmwareErase, FirmwareErase, AUTO)
-
-
-PB_BIND(FirmwareRequest, FirmwareRequest, AUTO)
-
-
-PB_BIND(FirmwareUpload, FirmwareUpload, AUTO)
-
-
-PB_BIND(UnlockBootloader, UnlockBootloader, AUTO)
-
-
-
-
-
-
 
 
 
