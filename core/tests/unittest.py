@@ -133,6 +133,11 @@ class TestCase:
             msg = f"Expected {repr(x)} to be in {repr(y)}"
         ensure(x in y, msg)
 
+    def assertNotIn(self, x, y, msg=""):
+        if not msg:
+            msg = f"Expected {repr(x)} not to be in {repr(y)}"
+        ensure(x not in y, msg)
+
     def assertIsInstance(self, x, y, msg=""):
         ensure(isinstance(x, y), msg)
 
