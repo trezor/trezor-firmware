@@ -6998,6 +6998,9 @@ class RippleSignTx(protobuf.MessageType):
         7: protobuf.Field("chunkify", "bool", repeated=False, required=False, default=None),
         8: protobuf.Field("payment_req", "PaymentRequest", repeated=False, required=False, default=None),
         9: protobuf.Field("account_delete", "RippleAccountDelete", repeated=False, required=False, default=None),
+        10: protobuf.Field("multisign", "bool", repeated=False, required=False, default=None),
+        11: protobuf.Field("account", "string", repeated=False, required=False, default=None),
+        12: protobuf.Field("signer_list_set", "RippleSignerListSet", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -7012,6 +7015,9 @@ class RippleSignTx(protobuf.MessageType):
         chunkify: bool | None = None,
         payment_req: PaymentRequest | None = None,
         account_delete: RippleAccountDelete | None = None,
+        multisign: bool | None = None,
+        account: str | None = None,
+        signer_list_set: RippleSignerListSet | None = None,
     ) -> None:
         self.address_n: Sequence[int] = address_n if address_n is not None else []
         self.fee = fee
@@ -7022,6 +7028,9 @@ class RippleSignTx(protobuf.MessageType):
         self.chunkify = chunkify
         self.payment_req = payment_req
         self.account_delete = account_delete
+        self.multisign = multisign
+        self.account = account
+        self.signer_list_set = signer_list_set
 
 
 class RippleSignedTx(protobuf.MessageType):
@@ -7073,6 +7082,40 @@ class RippleAccountDelete(protobuf.MessageType):
         destination: str,
     ) -> None:
         self.destination = destination
+
+
+class RippleSignerListSet(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("signer_quorum", "uint32", repeated=False, required=True),
+        2: protobuf.Field("signer_entries", "RippleSignerEntry", repeated=True, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        signer_quorum: int,
+        signer_entries: Sequence[RippleSignerEntry] | None = None,
+    ) -> None:
+        self.signer_entries: Sequence[RippleSignerEntry] = signer_entries if signer_entries is not None else []
+        self.signer_quorum = signer_quorum
+
+
+class RippleSignerEntry(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("account", "string", repeated=False, required=True),
+        2: protobuf.Field("signer_weight", "uint32", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        account: str,
+        signer_weight: int,
+    ) -> None:
+        self.account = account
+        self.signer_weight = signer_weight
 
 
 class SolanaGetPublicKey(protobuf.MessageType):

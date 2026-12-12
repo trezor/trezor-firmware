@@ -53,7 +53,11 @@ def get_address(
 @click.option("-C", "--chunkify", is_flag=True)
 @with_session
 def sign_tx(session: "Session", address: str, file: TextIO, chunkify: bool) -> None:
-    """Sign Ripple transaction"""
+    """Sign Ripple transaction.
+
+    FILE is a JSON transaction, see `trezorlib.ripple.create_sign_tx_msg`.
+    Set `"Multisign": true` and `"Account"` to co-sign for a multi-signed account.
+    """
     address_n = tools.parse_path(address)
     msg = ripple.create_sign_tx_msg(json.load(file))
 
@@ -61,5 +65,8 @@ def sign_tx(session: "Session", address: str, file: TextIO, chunkify: bool) -> N
     click.echo("Signature:")
     click.echo(result.signature.hex())
     click.echo()
-    click.echo("Serialized tx including the signature:")
+    if msg.multisign:
+        click.echo("Serialized tx including the Signers array with this signer:")
+    else:
+        click.echo("Serialized tx including the signature:")
     click.echo(result.serialized_tx.hex())

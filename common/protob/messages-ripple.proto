@@ -43,6 +43,10 @@ message RippleSignTx {
     optional bool chunkify = 7;                      // display the address in chunks of 4 characters
     optional common.PaymentRequest payment_req = 8;  // SLIP-24 payment request
     optional RippleAccountDelete account_delete = 9;  // AccountDelete transaction type. Mutually exclusive with payment
+    optional bool multisign = 10;                     // sign as a SignerList member of `account`
+    optional string account = 11;                     // required iff multisign; XRPL Account of the multi-signed tx
+    optional RippleSignerListSet signer_list_set =
+        12;  // SignerListSet. Mutually exclusive with payment and account_delete
 
     /**
      * Payment transaction type
@@ -64,6 +68,26 @@ message RippleSignTx {
     message RippleAccountDelete {
         required string destination = 1;  // destination account address
     }
+
+    /**
+     * SignerListSet transaction type
+     * - creates, replaces or removes the list of signers that can multi-sign for the account
+     * - signer_quorum = 0 with no signer_entries removes the SignerList
+     * - see https://xrpl.org/docs/references/protocol/transactions/types/signerlistset
+     */
+    message RippleSignerListSet {
+        required uint32 signer_quorum = 1;              // weights required to authorize a transaction
+        repeated RippleSignerEntry signer_entries = 2;  // up to 32 signers
+    }
+
+    /**
+     * Entry of a SignerList
+     * - see https://xrpl.org/docs/references/protocol/ledger-data/ledger-entry-types/signerlist#signer-entry-object
+     */
+    message RippleSignerEntry {
+        required string account = 1;        // signer account address
+        required uint32 signer_weight = 2;  // weight of the signer (UInt16)
+    }
 }
 
 /**
@@ -71,6 +95,7 @@ message RippleSignTx {
  * @end
  */
 message RippleSignedTx {
-    required bytes signature = 1;
-    required bytes serialized_tx = 2;
+    required bytes signature = 1;  // DER-encoded secp256k1 signature
+    required bytes serialized_tx =
+        2;  // signed transaction; in multisign mode it contains a Signers array with this device as the only signer
 }

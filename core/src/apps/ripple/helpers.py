@@ -4,6 +4,8 @@ from . import base58_ripple
 
 # HASH_TX_ID = const(0x5458_4E00)  # 'TXN'
 HASH_TX_SIGN = const(0x5354_5800)  # 'STX'
+# https://xrpl.org/docs/concepts/accounts/multi-signing
+HASH_TX_MULTISIGN = const(0x534D_5400)  # 'SMT'
 # HASH_TX_SIGN_TESTNET = const(0x7374_7800)  # 'stx'
 
 # https://developers.ripple.com/basic-data-types.html#specifying-currency-amounts
@@ -18,6 +20,10 @@ MAX_FEE = const(1_000_000)  # equals 1 XRP
 MAX_ALLOWED_AMOUNT = const(100_000_000_000_000_000)
 
 FLAG_FULLY_CANONICAL = const(0x8000_0000)
+
+# https://xrpl.org/docs/references/protocol/transactions/types/signerlistset
+MAX_SIGNER_ENTRIES = const(32)
+MAX_SIGNER_WEIGHT = const(0xFFFF)  # SignerWeight is UInt16
 
 
 def address_from_public_key(pubkey: bytes) -> str:

@@ -393,7 +393,7 @@ Ripple commands.
 
   Commands:
     get-address  Get Ripple address
-    sign-tx      Sign Ripple transaction
+    sign-tx      Sign Ripple transaction.
 
 Device settings.
 ~~~~~~~~~~~~~~~~

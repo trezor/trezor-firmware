@@ -1,0 +1,1 @@
+Ripple: support multi-signing (`Multisign` + `Account`) and the `SignerListSet` transaction in `create_sign_tx_msg` and `trezorctl ripple sign-tx`.

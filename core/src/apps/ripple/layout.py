@@ -8,7 +8,7 @@ from trezor.ui.layouts import confirm_metadata, confirm_total
 from .helpers import DECIMALS
 
 if TYPE_CHECKING:
-    from trezor.messages import PaymentRequest
+    from trezor.messages import PaymentRequest, RippleSignerEntry
     from trezor.ui.layouts import StrPropertyType
 
     from apps.common.paths import Bip32Path
@@ -142,4 +142,81 @@ async def confirm_account_deletion(
                 False,
             )
         ],
+    )
+
+
+async def confirm_multisign(
+    account: str,
+    signer_address: str,
+    signer_path: list[int],
+    chunkify: bool,
+) -> None:
+    """Make it unmistakable that the user is authorizing a transaction for an
+    account whose key is not on this device."""
+    from trezor import TR
+    from trezor.ui.layouts import confirm_address, show_warning
+
+    from apps.common.paths import address_n_to_str
+
+    await show_warning(
+        br_name="ripple_multisign_warning",
+        content=TR.ripple__multisign_warning,
+    )
+    await confirm_address(
+        title=TR.ripple__multisign_title,
+        subtitle=TR.ripple__multisign_account,
+        address=account,
+        chunkify=chunkify,
+        br_name="ripple/multisign/account",
+        info_items=[
+            (TR.ripple__multisign_signer, signer_address, True),
+            (TR.address_details__derivation_path, address_n_to_str(signer_path), True),
+        ],
+    )
+
+
+async def confirm_signer_list_set(
+    quorum: int,
+    entries: list[RippleSignerEntry],
+    fee: int,
+    chunkify: bool,
+) -> None:
+    from trezor import TR
+    from trezor.ui.layouts import confirm_address, confirm_value, show_warning
+
+    title = TR.ripple__signer_list
+
+    if quorum == 0:
+        await show_warning(
+            br_name="ripple_signer_list_delete",
+            content=TR.ripple__signer_list_delete,
+        )
+    else:
+        count = len(entries)
+        total_weight = sum(entry.signer_weight for entry in entries)
+        await confirm_value(
+            title=title,
+            value=TR.ripple__signer_quorum_template.format(quorum, total_weight),
+            description=TR.ripple__signer_quorum,
+            br_name="ripple/SignerListSet/quorum",
+            is_data=False,
+        )
+        for i, entry in enumerate(entries, 1):
+            await confirm_address(
+                title=title,
+                subtitle=TR.ripple__signer_template.format(i, count),
+                address=entry.account,
+                description=TR.ripple__signer_weight_template.format(
+                    entry.signer_weight
+                ),
+                chunkify=chunkify,
+                br_name="ripple/SignerListSet/signer",
+            )
+
+    await confirm_value(
+        title=title,
+        value=format_amount_unit(format_amount(fee, DECIMALS), "XRP"),
+        description=TR.words__fee_limit,
+        br_name="ripple/SignerListSet/fee",
+        hold=True,
     )

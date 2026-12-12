@@ -1431,6 +1431,16 @@ static void _librust_qstrs(void) {
   MP_QSTR_ripple__confirm_tag;
   MP_QSTR_ripple__destination_tag_missing;
   MP_QSTR_ripple__destination_tag_template;
+  MP_QSTR_ripple__multisign_account;
+  MP_QSTR_ripple__multisign_signer;
+  MP_QSTR_ripple__multisign_title;
+  MP_QSTR_ripple__multisign_warning;
+  MP_QSTR_ripple__signer_list;
+  MP_QSTR_ripple__signer_list_delete;
+  MP_QSTR_ripple__signer_quorum;
+  MP_QSTR_ripple__signer_quorum_template;
+  MP_QSTR_ripple__signer_template;
+  MP_QSTR_ripple__signer_weight_template;
   MP_QSTR_solana__account_index;
   MP_QSTR_solana__associated_token_account;
   MP_QSTR_solana__base_fee;

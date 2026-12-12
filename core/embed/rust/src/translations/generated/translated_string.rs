@@ -1510,6 +1510,26 @@ pub enum TranslatedString {
     language__indonesian = 1323,  // "Indonesian"
     language__portuguese = 1324,  // "Portuguese"
     language__spanish = 1325,  // "Spanish"
+    #[cfg(feature = "universal_fw")]
+    ripple__multisign_account = 1326,  // "Multisig account"
+    #[cfg(feature = "universal_fw")]
+    ripple__multisign_signer = 1327,  // "Signing as"
+    #[cfg(feature = "universal_fw")]
+    ripple__multisign_title = 1328,  // "Co-sign"
+    #[cfg(feature = "universal_fw")]
+    ripple__multisign_warning = 1329,  // "Co-signing for another account. This is not your account."
+    #[cfg(feature = "universal_fw")]
+    ripple__signer_list = 1330,  // "Signer list"
+    #[cfg(feature = "universal_fw")]
+    ripple__signer_list_delete = 1331,  // "Delete signer list? The account can no longer be multi-signed."
+    #[cfg(feature = "universal_fw")]
+    ripple__signer_quorum = 1332,  // "Quorum (required signer weight)"
+    #[cfg(feature = "universal_fw")]
+    ripple__signer_quorum_template = 1333,  // "{0} of {1}"
+    #[cfg(feature = "universal_fw")]
+    ripple__signer_template = 1334,  // "Signer {0} of {1}"
+    #[cfg(feature = "universal_fw")]
+    ripple__signer_weight_template = 1335,  // "Weight: {0}"
 }
 
 impl TranslatedString {
@@ -2843,6 +2863,16 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Multisig account",
+                "Signing as",
+                "Co-sign",
+                "Co-signing for another account. This is not your account.",
+                "Signer list",
+                "Delete signer list? The account can no longer be multi-signed.",
+                "Quorum (required signer weight)",
+                "{0} of {1}",
+                "Signer {0} of {1}",
+                "Weight: {0}",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -4174,6 +4204,16 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17898,
+                17908,
+                17915,
+                17972,
+                17983,
+                18045,
+                18076,
+                18086,
+                18103,
+                18114,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -5504,6 +5544,16 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Multisig account",
+                "Signing as",
+                "Co-sign",
+                "Co-signing for another account. This is not your account.",
+                "Signer list",
+                "Delete signer list? The account can no longer be multi-signed.",
+                "Quorum (required signer weight)",
+                "{0} of {1}",
+                "Signer {0} of {1}",
+                "Weight: {0}",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -6835,6 +6885,16 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17898,
+                17908,
+                17915,
+                17972,
+                17983,
+                18045,
+                18076,
+                18086,
+                18103,
+                18114,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -8165,6 +8225,16 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Multisig account",
+                "Signing as",
+                "Co-sign",
+                "Co-signing for another account. This is not your account.",
+                "Signer list",
+                "Delete signer list? The account can no longer be multi-signed.",
+                "Quorum (required signer weight)",
+                "{0} of {1}",
+                "Signer {0} of {1}",
+                "Weight: {0}",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -9496,6 +9566,16 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17898,
+                17908,
+                17915,
+                17972,
+                17983,
+                18045,
+                18076,
+                18086,
+                18103,
+                18114,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -10826,6 +10906,16 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Multisig account",
+                "Signing as",
+                "Co-sign",
+                "Co-signing for another account. This is not your account.",
+                "Signer list",
+                "Delete signer list? The account can no longer be multi-signed.",
+                "Quorum (required signer weight)",
+                "{0} of {1}",
+                "Signer {0} of {1}",
+                "Weight: {0}",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -12157,6 +12247,16 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17898,
+                17908,
+                17915,
+                17972,
+                17983,
+                18045,
+                18076,
+                18086,
+                18103,
+                18114,
             ];
 
         } else if #[cfg(feature = "layout_caesar")] {
@@ -13488,6 +13588,16 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Multisig account",
+                "Signing as",
+                "Co-sign",
+                "Co-signing for another account. This is not your account.",
+                "Signer list",
+                "Delete signer list? The account can no longer be multi-signed.",
+                "Quorum (required signer weight)",
+                "{0} of {1}",
+                "Signer {0} of {1}",
+                "Weight: {0}",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -14819,6 +14929,16 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17157,
+                17167,
+                17174,
+                17231,
+                17242,
+                17304,
+                17335,
+                17345,
+                17362,
+                17373,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -16149,6 +16269,16 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Multisig account",
+                "Signing as",
+                "Co-sign",
+                "Co-signing for another account. This is not your account.",
+                "Signer list",
+                "Delete signer list? The account can no longer be multi-signed.",
+                "Quorum (required signer weight)",
+                "{0} of {1}",
+                "Signer {0} of {1}",
+                "Weight: {0}",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -17480,6 +17610,16 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17157,
+                17167,
+                17174,
+                17231,
+                17242,
+                17304,
+                17335,
+                17345,
+                17362,
+                17373,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -18810,6 +18950,16 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Multisig account",
+                "Signing as",
+                "Co-sign",
+                "Co-signing for another account. This is not your account.",
+                "Signer list",
+                "Delete signer list? The account can no longer be multi-signed.",
+                "Quorum (required signer weight)",
+                "{0} of {1}",
+                "Signer {0} of {1}",
+                "Weight: {0}",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -20141,6 +20291,16 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17157,
+                17167,
+                17174,
+                17231,
+                17242,
+                17304,
+                17335,
+                17345,
+                17362,
+                17373,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -21471,6 +21631,16 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Multisig account",
+                "Signing as",
+                "Co-sign",
+                "Co-signing for another account. This is not your account.",
+                "Signer list",
+                "Delete signer list? The account can no longer be multi-signed.",
+                "Quorum (required signer weight)",
+                "{0} of {1}",
+                "Signer {0} of {1}",
+                "Weight: {0}",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -22802,6 +22972,16 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17157,
+                17167,
+                17174,
+                17231,
+                17242,
+                17304,
+                17335,
+                17345,
+                17362,
+                17373,
             ];
 
         } else if #[cfg(feature = "layout_delizia")] {
@@ -24133,6 +24313,16 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Multisig account",
+                "Signing as",
+                "Co-sign",
+                "Co-signing for another account. This is not your account.",
+                "Signer list",
+                "Delete signer list? The account can no longer be multi-signed.",
+                "Quorum (required signer weight)",
+                "{0} of {1}",
+                "Signer {0} of {1}",
+                "Weight: {0}",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -25464,6 +25654,16 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19390,
+                19400,
+                19407,
+                19464,
+                19475,
+                19537,
+                19568,
+                19578,
+                19595,
+                19606,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -26794,6 +26994,16 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Multisig account",
+                "Signing as",
+                "Co-sign",
+                "Co-signing for another account. This is not your account.",
+                "Signer list",
+                "Delete signer list? The account can no longer be multi-signed.",
+                "Quorum (required signer weight)",
+                "{0} of {1}",
+                "Signer {0} of {1}",
+                "Weight: {0}",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -28125,6 +28335,16 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19390,
+                19400,
+                19407,
+                19464,
+                19475,
+                19537,
+                19568,
+                19578,
+                19595,
+                19606,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -29455,6 +29675,16 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Multisig account",
+                "Signing as",
+                "Co-sign",
+                "Co-signing for another account. This is not your account.",
+                "Signer list",
+                "Delete signer list? The account can no longer be multi-signed.",
+                "Quorum (required signer weight)",
+                "{0} of {1}",
+                "Signer {0} of {1}",
+                "Weight: {0}",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -30786,6 +31016,16 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19390,
+                19400,
+                19407,
+                19464,
+                19475,
+                19537,
+                19568,
+                19578,
+                19595,
+                19606,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -32116,6 +32356,16 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Multisig account",
+                "Signing as",
+                "Co-sign",
+                "Co-signing for another account. This is not your account.",
+                "Signer list",
+                "Delete signer list? The account can no longer be multi-signed.",
+                "Quorum (required signer weight)",
+                "{0} of {1}",
+                "Signer {0} of {1}",
+                "Weight: {0}",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -33447,6 +33697,16 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19390,
+                19400,
+                19407,
+                19464,
+                19475,
+                19537,
+                19568,
+                19578,
+                19595,
+                19606,
             ];
 
         } else if #[cfg(feature = "layout_eckhart")] {
@@ -34778,6 +35038,16 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Multisig account",
+                "Signing as",
+                "Co-sign",
+                "Co-signing for another account. This is not your account.",
+                "Signer list",
+                "Delete signer list? The account can no longer be multi-signed.",
+                "Quorum (required signer weight)",
+                "{0} of {1}",
+                "Signer {0} of {1}",
+                "Weight: {0}",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -36109,6 +36379,16 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20489,
+                20499,
+                20506,
+                20563,
+                20574,
+                20636,
+                20667,
+                20677,
+                20694,
+                20705,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -37439,6 +37719,16 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Multisig account",
+                "Signing as",
+                "Co-sign",
+                "Co-signing for another account. This is not your account.",
+                "Signer list",
+                "Delete signer list? The account can no longer be multi-signed.",
+                "Quorum (required signer weight)",
+                "{0} of {1}",
+                "Signer {0} of {1}",
+                "Weight: {0}",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -38770,6 +39060,16 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20489,
+                20499,
+                20506,
+                20563,
+                20574,
+                20636,
+                20667,
+                20677,
+                20694,
+                20705,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -40100,6 +40400,16 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Multisig account",
+                "Signing as",
+                "Co-sign",
+                "Co-signing for another account. This is not your account.",
+                "Signer list",
+                "Delete signer list? The account can no longer be multi-signed.",
+                "Quorum (required signer weight)",
+                "{0} of {1}",
+                "Signer {0} of {1}",
+                "Weight: {0}",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -41431,6 +41741,16 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20489,
+                20499,
+                20506,
+                20563,
+                20574,
+                20636,
+                20667,
+                20677,
+                20694,
+                20705,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -42761,6 +43081,16 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Multisig account",
+                "Signing as",
+                "Co-sign",
+                "Co-signing for another account. This is not your account.",
+                "Signer list",
+                "Delete signer list? The account can no longer be multi-signed.",
+                "Quorum (required signer weight)",
+                "{0} of {1}",
+                "Signer {0} of {1}",
+                "Weight: {0}",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -44092,6 +44422,16 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20489,
+                20499,
+                20506,
+                20563,
+                20574,
+                20636,
+                20667,
+                20677,
+                20694,
+                20705,
             ];
 
         }
@@ -45099,6 +45439,26 @@ impl TranslatedString {
         (Qstr::MP_QSTR_ripple__destination_tag_missing, Self::ripple__destination_tag_missing),
         #[cfg(feature = "universal_fw")]
         (Qstr::MP_QSTR_ripple__destination_tag_template, Self::ripple__destination_tag_template),
+        #[cfg(feature = "universal_fw")]
+        (Qstr::MP_QSTR_ripple__multisign_account, Self::ripple__multisign_account),
+        #[cfg(feature = "universal_fw")]
+        (Qstr::MP_QSTR_ripple__multisign_signer, Self::ripple__multisign_signer),
+        #[cfg(feature = "universal_fw")]
+        (Qstr::MP_QSTR_ripple__multisign_title, Self::ripple__multisign_title),
+        #[cfg(feature = "universal_fw")]
+        (Qstr::MP_QSTR_ripple__multisign_warning, Self::ripple__multisign_warning),
+        #[cfg(feature = "universal_fw")]
+        (Qstr::MP_QSTR_ripple__signer_list, Self::ripple__signer_list),
+        #[cfg(feature = "universal_fw")]
+        (Qstr::MP_QSTR_ripple__signer_list_delete, Self::ripple__signer_list_delete),
+        #[cfg(feature = "universal_fw")]
+        (Qstr::MP_QSTR_ripple__signer_quorum, Self::ripple__signer_quorum),
+        #[cfg(feature = "universal_fw")]
+        (Qstr::MP_QSTR_ripple__signer_quorum_template, Self::ripple__signer_quorum_template),
+        #[cfg(feature = "universal_fw")]
+        (Qstr::MP_QSTR_ripple__signer_template, Self::ripple__signer_template),
+        #[cfg(feature = "universal_fw")]
+        (Qstr::MP_QSTR_ripple__signer_weight_template, Self::ripple__signer_weight_template),
         (Qstr::MP_QSTR_rotation__change_template, Self::rotation__change_template),
         (Qstr::MP_QSTR_rotation__east, Self::rotation__east),
         (Qstr::MP_QSTR_rotation__north, Self::rotation__north),
