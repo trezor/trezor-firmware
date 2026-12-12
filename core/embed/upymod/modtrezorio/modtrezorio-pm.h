@@ -122,7 +122,7 @@ static mp_obj_t mod_trezorio_pm_is_wireless_connected() {
 static MP_DEFINE_CONST_FUN_OBJ_0(mod_trezorio_pm_is_wireless_connected_obj,
                                  mod_trezorio_pm_is_wireless_connected);
 
-#ifdef TREZOR_EMULATOR
+#if defined(TREZOR_EMULATOR) || defined(TREZOR_ARM_EMU)
 #if PYOPT == 0
 /// def set_emu_battery_state(
 ///     soc: int | None = None,
@@ -192,7 +192,7 @@ static const mp_rom_map_elem_t mod_trezorio_pm_globals_table[] = {
      MP_ROM_PTR(&mod_trezorio_pm_is_usb_connected_obj)},
     {MP_ROM_QSTR(MP_QSTR_is_wireless_connected),
      MP_ROM_PTR(&mod_trezorio_pm_is_wireless_connected_obj)},
-#ifdef TREZOR_EMULATOR
+#if defined(TREZOR_EMULATOR) || defined(TREZOR_ARM_EMU)
 #if PYOPT == 0
     {MP_ROM_QSTR(MP_QSTR_set_emu_battery_state),
      MP_ROM_PTR(&mod_trezorio_pm_set_emu_battery_state_obj)},

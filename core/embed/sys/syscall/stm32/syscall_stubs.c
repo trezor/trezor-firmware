@@ -682,6 +682,29 @@ void rng_fill_buffer_strong(void *buffer, size_t buffer_size) {
                   SYSCALL_RNG_FILL_BUFFER_STRONG);
 }
 
+#ifdef TREZOR_ARM_EMU
+void rng_reseed(uint32_t seed) { syscall_invoke1(seed, SYSCALL_RNG_RESEED); }
+
+// The emulator's kernel records the screens (UI tests)
+#include <io/display_utils.h>
+
+void display_record_start(uint8_t *target_dir, size_t target_dir_len,
+                          uint32_t refresh_index) {
+  syscall_invoke3((uint32_t)target_dir, target_dir_len, refresh_index,
+                  SYSCALL_DISPLAY_RECORD_START);
+}
+
+void display_record_stop(void) { syscall_invoke0(SYSCALL_DISPLAY_RECORD_STOP); }
+
+bool display_is_recording(void) {
+  return (bool)syscall_invoke0(SYSCALL_DISPLAY_IS_RECORDING);
+}
+
+void display_record_screen(void) {
+  syscall_invoke0(SYSCALL_DISPLAY_RECORD_SCREEN);
+}
+#endif
+
 // =============================================================================
 // fwutils.h
 // =============================================================================
@@ -853,6 +876,23 @@ ts_t nfc_transceive(const nfc_apdu_message_t *cmd, nfc_apdu_message_t *resp) {
 #ifdef USE_POWER_MANAGER
 
 #include <io/power_manager.h>
+
+#ifdef TREZOR_ARM_EMU
+// The six tri-state flags (-1 unchanged, 0, 1) are packed two bits each
+void pm_set_emu_battery_state(int soc, int usb_connected,
+                              int wireless_connected, int ntc_connected,
+                              int charging_limited, int temp_control_active,
+                              int battery_connected) {
+  const int flags[] = {usb_connected,       wireless_connected,
+                       ntc_connected,       charging_limited,
+                       temp_control_active, battery_connected};
+  uint32_t packed = 0;
+  for (size_t i = 0; i < sizeof(flags) / sizeof(flags[0]); i++) {
+    packed |= (uint32_t)(flags[i] + 1) << (2 * i);
+  }
+  syscall_invoke2((uint32_t)soc, packed, SYSCALL_PM_SET_EMU_BATTERY_STATE);
+}
+#endif
 
 pm_status_t pm_suspend(wakeup_flags_t *wakeup_reason) {
   return (pm_status_t)syscall_invoke1((uint32_t)wakeup_reason,

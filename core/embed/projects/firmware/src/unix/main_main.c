@@ -137,7 +137,12 @@ static uintptr_t throw_exit_exception_trampoline(uintptr_t code,
   extern void coreapp_throw_exit_exception(int code);
   UNUSED(unused1);
   UNUSED(unused2);
+#ifdef TREZOR_ARM_EMU
+  // The ARM coreapp has no native code to throw the exception in
+  systask_exit(NULL, (int)code);
+#else
   coreapp_throw_exit_exception((int)code);
+#endif
   return 0;
 }
 

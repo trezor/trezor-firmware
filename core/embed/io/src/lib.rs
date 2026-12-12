@@ -12,6 +12,9 @@ pub mod nrf;
 #[cfg(feature = "smp")]
 pub mod smp;
 
+#[cfg(all(test, feature = "test_arm_emu"))]
+mod arm_emu_tests;
+
 /// Launch arguments the loader hands to a loaded app's entry point
 /// (`coreapp_app_entry`), copied onto the app's own stack.
 ///

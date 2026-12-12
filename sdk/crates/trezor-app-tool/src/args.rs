@@ -430,6 +430,12 @@ pub struct DeviceTestArgs {
     /// Language of the device UI for this test run.
     #[arg(long)]
     pub device_lang: Option<Language>,
+
+    /// Test in the ARM emulator (`xtask build firmware --arm-emu`): loads the
+    /// app's device build (ARMv8-M), which it runs as hardware does, instead
+    /// of the host library `--emulator` builds.
+    #[arg(long, conflicts_with_all = ["emulator", "arch"])]
+    pub arm_emu: bool,
 }
 
 /// Arguments for `app-tool gen-py`.

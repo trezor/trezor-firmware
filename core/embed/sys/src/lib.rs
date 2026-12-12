@@ -28,3 +28,6 @@ pub mod log_external;
 pub mod ulog;
 
 pub mod time;
+
+#[cfg(all(test, feature = "arm_emu", feature = "emulator"))]
+mod arm_emu_tests;

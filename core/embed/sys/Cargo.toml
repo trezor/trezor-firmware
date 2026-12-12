@@ -44,6 +44,8 @@ secure_mode = ["models/secure_mode"]
 alloc = []
 app_loading = ["applets"]
 applets = []
+# ARM emulator: the emulator (with `emulator`) or its coreapp (without)
+arm_emu = []
 block_on_vcp = []
 boot_ucb = []
 dbg_console = []
@@ -79,6 +81,8 @@ test = [
     "kernel_mode",
     "secure_mode",
 ]
+# Also the ARM emulator's guest tests, which need Unicorn
+test_arm_emu = ["test", "applets", "arm_emu"]
 
 # --------------------------------------------------------------------------
 # Automatically derived features (do not enable from outside)
