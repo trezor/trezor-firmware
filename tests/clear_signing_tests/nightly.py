@@ -23,13 +23,16 @@ See docs/tests/clear-signing-tests.md.
 - `resolve-inputs`: find the trezor/definitions and registry commits to test.
 - `check-definitions`: check that a copy of the dev definitions is usable.
 - `fetch-baseline`: get the UI fixtures to compare with, the screens of the last nightly run.
-- `summarize`: write the results as Markdown (summary.md.mako), for $GITHUB_STEP_SUMMARY.
+- `summarize`: write the results as Markdown (summary.md.mako), for $GITHUB_STEP_SUMMARY,
+  and optionally as an HTML overview of all models (overview.html.mako).
 """
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
+import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -39,6 +42,7 @@ import click
 import requests
 from mako.template import Template
 from registry import (
+    VAULT_FLOW_BR_PREFIX,
     RegistryCase,
     definitions_source,
     load_cases,
@@ -48,6 +52,8 @@ from registry import (
 from trezorlib import definitions
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tests.ui_tests.common import _get_test_name_and_group  # isort:skip
 
 
 @click.group()
@@ -335,8 +341,31 @@ def fetch_baseline(
 # --- summarize -------------------------------------------------------------------
 
 SUMMARY_TEMPLATE = Path(__file__).resolve().parent / "summary.md.mako"
+OVERVIEW_TEMPLATE = Path(__file__).resolve().parent / "overview.html.mako"
+# Copied next to the overview: data.trezor.io allows no inline scripts.
+OVERVIEW_SCRIPT = Path(__file__).resolve().parent / "overview.js"
+# Uploaded next to the UI reports of the run, see the workflow.
+OVERVIEW_URL = (
+    "https://data.trezor.io/dev/firmware/ui_report/{run}/clear_signing_overview.html"
+)
+# The UI reports of a run. The page of a single test is {dir}/{test id}.html in it,
+# see tests/ui_tests/reporting; the overview builds those links.
+UI_REPORT_URL = "https://data.trezor.io/dev/firmware/ui_report/{run}/"
+UI_GROUP = "clear_signing_tests"
+# The actual screen hashes of each model, `tests/ui_tests/fixtures.results.json` copied
+# into the results by the workflow.
+SCREENS_GLOB = "fixtures.results.*.json"
 # Longer lists are cut, the step summary has a size limit.
 MAX_LINES = 300
+
+# The result of a case on one model, for the HTML overview.
+CLEAR_SIGNED = "clear_signed"
+VAULT_FLOW = "vault_flow"
+TEXT_NOT_FOUND = "text_not_found"
+BLIND_NO_FORMAT = "blind_no_format"
+BLIND = "blind"
+ERROR = "error"
+NOT_RUN = "not_run"
 
 
 def _skipped_line(case: RegistryCase) -> str:
@@ -345,6 +374,67 @@ def _skipped_line(case: RegistryCase) -> str:
     if case.tx is not None:
         line += f": {len(case.tx.data)} bytes of calldata"
     return line
+
+
+def _vault_flow(result: dict) -> bool:
+    """Whether the firmware confirmed the transaction with its ERC-4626 vault flow.
+
+    That flow shows its own texts, not those of the registry's descriptor, so the
+    registry's expected texts are not looked for in it.
+    """
+    return any(
+        name.startswith(VAULT_FLOW_BR_PREFIX) for name in result.get("br_names", [])
+    )
+
+
+def _case_status(case: RegistryCase, result: dict | None) -> str:
+    if result is None:
+        return NOT_RUN
+    status = result["status"]
+    if status == "blind":
+        return BLIND if case.has_display_format else BLIND_NO_FORMAT
+    if status == "clear_signed":
+        if _vault_flow(result):
+            return VAULT_FLOW
+        return TEXT_NOT_FOUND if result.get("missing") else CLEAR_SIGNED
+    return ERROR
+
+
+def _ui_name(case: RegistryCase) -> str:
+    """The name of a case in the UI tests, see `ui_tests.common.TestCase`.
+
+    Its fixtures name is `{model}_{lang}_{name}`, its UI report page
+    `{dir}/{model}_{lang}-{group}-{name}.html`.
+    """
+    name, group = _get_test_name_and_group(
+        f"tests/{UI_GROUP}/test_registry.py::test_registry_case[{case.test_id}]"
+    )
+    assert group == UI_GROUP
+    return name
+
+
+def _read_screens(results_dir: Path) -> dict[str, dict[str, str]]:
+    """The actual screen hashes: {model: {fixtures name: hash}}."""
+    screens: dict[str, dict[str, str]] = {}
+    for path in sorted(results_dir.glob(SCREENS_GLOB)):
+        for model, groups in json.loads(path.read_text()).items():
+            screens.setdefault(model, {}).update(groups.get(UI_GROUP, {}))
+    return screens
+
+
+def _ui_status(
+    model: str, ui_name: str, screens: dict[str, dict[str, str]], fixtures: dict
+) -> str | None:
+    """How the screens of a case compare with those of the last run, as in the UI
+    report: "unchanged" (passed), "changed" (failed) or "new"; None without screens."""
+    fixtures_name = f"{model}_{LANG}_{ui_name}"
+    actual = screens.get(model, {}).get(fixtures_name)
+    if actual is None:
+        return None
+    expected = fixtures.get(model, {}).get(UI_GROUP, {}).get(fixtures_name)
+    if expected is None:
+        return "new"
+    return "unchanged" if expected == actual else "changed"
 
 
 @dataclass
@@ -384,6 +474,19 @@ class _ModelRow:
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
     help="The `fetch-baseline --sources` file.",
 )
+@click.option(
+    "--fixtures",
+    "fixtures_file",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="The `fetch-baseline -o` file, to tell which screens changed (HTML only).",
+)
+@click.option(
+    "--html",
+    "html_file",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Also write an HTML overview of all models to this file, and its script "
+    "next to it (same name, .js).",
+)
 @click.option("--run-id", required=True)
 @click.option(
     "--models", "models_json", required=True, help="Tested models as a JSON list."
@@ -394,16 +497,24 @@ def summarize(
     definitions: str,
     results_dir: Path,
     baseline_file: Path | None,
+    fixtures_file: Path | None,
+    html_file: Path | None,
     run_id: str,
     models_json: str,
 ) -> None:
-    """Summarize the test results as Markdown, for $GITHUB_STEP_SUMMARY."""
+    """Summarize the test results as Markdown, for $GITHUB_STEP_SUMMARY.
+
+    With --html, also write a page with the result of every case on every model, by
+    provider and contract, uploaded next to the UI reports by the workflow.
+    """
     inputs = json.loads(inputs_file.read_text())
     baseline = json.loads(baseline_file.read_text()) if baseline_file else {}
+    fixtures = json.loads(fixtures_file.read_text()) if fixtures_file else {}
     models: list[str] = json.loads(models_json)
     cases = load_cases(registry, definitions_source(definitions))
     to_run = [case for case in cases if not case.skip_reason]
     results = read_results(results_dir) if results_dir.exists() else {}
+    screens = _read_screens(results_dir) if results_dir.exists() else {}
 
     rows: list[_ModelRow] = []
     # test_id -> ["T3W1: error DataError: ...", ...]
@@ -414,6 +525,8 @@ def summarize(
     no_format: dict[str, list[str]] = defaultdict(list)
     # test_id -> (models, missing texts)
     not_found: dict[str, tuple[list[str], list[str]]] = {}
+    # test_id -> model -> the case's result on the model, for the HTML overview
+    overview: dict[str, dict[str, dict]] = defaultdict(dict)
     for model in models:
         model_results = results.get(model, {})
         counts: Counter[str] = Counter()
@@ -424,7 +537,9 @@ def summarize(
                 status = "blind, no format"
             counts[status] += 1
             if status == "clear_signed":
-                if result and (missing := result.get("missing")):
+                if result and _vault_flow(result):
+                    counts["vault flow"] += 1
+                elif result and (missing := result.get("missing")):
                     counts["text not found"] += 1
                     entry = not_found.setdefault(case.test_id, ([], missing))
                     entry[0].append(model)
@@ -435,6 +550,18 @@ def summarize(
             else:
                 detail = (result or {}).get("message", "")
                 problems[case.test_id].append(f"{model}: {status} {detail}".strip())
+
+            if html_file:
+                entry = {"status": _case_status(case, result)}
+                if result and result.get("message"):
+                    entry["message"] = result["message"]
+                if result and result.get("missing"):
+                    entry["missing"] = result["missing"]
+                if fixtures_file and (
+                    ui := _ui_status(model, _ui_name(case), screens, fixtures)
+                ):
+                    entry["ui"] = ui
+                overview[case.test_id][model] = entry
         report_url, differing_url = (
             REPORT_URL.format(run=run_id, model=model, lang=LANG, job=JOB, page=page)
             for page in ("index.html", "differing_screens.html")
@@ -459,8 +586,90 @@ def summarize(
         no_format=sorted(no_format.items()),
         not_found=sorted(not_found.items()),
         max_lines=MAX_LINES,
+        overview_url=OVERVIEW_URL.format(run=run_id) if html_file else None,
     )
     click.echo(summary, nl=False)
+
+    if html_file:
+        _write_overview(html_file, inputs, cases, rows, overview, run_id)
+
+
+def _write_overview(
+    html_file: Path,
+    inputs: dict,
+    cases: list[RegistryCase],
+    rows: list[_ModelRow],
+    overview: dict[str, dict[str, dict]],
+    run_id: str,
+) -> None:
+    registry_url = (
+        f"https://github.com/{inputs.get('registry_repo')}/blob/"
+        f"{inputs.get('registry_sha')}/"
+    )
+    data = {
+        "inputs": inputs,
+        "run_id": run_id,
+        "ui_report_url": UI_REPORT_URL.format(run=run_id),
+        "ui_group": UI_GROUP,
+        "lang": LANG,
+        "run_url": (
+            f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/"
+            f"{os.environ.get('GITHUB_REPOSITORY', FIRMWARE_REPO)}/actions/runs/{run_id}"
+        ),
+        "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "models": [
+            {
+                "model": row.model,
+                "report_url": row.report_url,
+                "differing_url": row.differing_url,
+                "baseline": row.baseline,
+            }
+            for row in rows
+        ],
+        "cases": [
+            _overview_case(case, overview.get(case.test_id, {}), registry_url)
+            for case in cases
+        ],
+    }
+    # Safe inside <script>: no "</script>" or "<!--" in the registry's texts can end it.
+    data_json = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
+    script_file = html_file.with_suffix(".js")
+    template = Template(filename=str(OVERVIEW_TEMPLATE), strict_undefined=True)
+    html_file.parent.mkdir(parents=True, exist_ok=True)
+    # render_unicode() always returns str, despite its annotation
+    html_file.write_text(
+        str(template.render_unicode(data_json=data_json, script_name=script_file.name))
+    )
+    shutil.copyfile(OVERVIEW_SCRIPT, script_file)
+
+
+def _overview_case(
+    case: RegistryCase, models: dict[str, dict], registry_url: str
+) -> dict:
+    # The missing texts are usually the same on all models: keep them only once.
+    missing = [entry.get("missing") for entry in models.values()]
+    shared_missing = (
+        missing[0] if missing and missing.count(missing[0]) == len(missing) else None
+    )
+    if shared_missing:
+        models = {
+            model: {k: v for k, v in entry.items() if k != "missing"}
+            for model, entry in models.items()
+        }
+    return {
+        "id": case.test_id,
+        "entity": case.entity,
+        "contract": case.descriptor.removeprefix("calldata-"),
+        "description": case.description,
+        "file_url": registry_url + case.test_file,
+        "to": case.tx.to if case.tx else None,
+        "selector": case.tx.data[:4].hex() if case.tx else None,
+        "has_format": case.has_display_format,
+        "skip": case.skip_reason,
+        "ui_name": _ui_name(case),
+        "missing": shared_missing,
+        "models": models,
+    }
 
 
 if __name__ == "__main__":

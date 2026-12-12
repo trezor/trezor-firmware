@@ -135,6 +135,9 @@ jobs:
         run: $UV_RUN make -C core test_emu_clear_signing_ui
       - run: tail -v -n50 tests/trezor*.log || true
         if: failure()
+      # the actual screens, for the overview to tell which ones changed (nightly.py summarize)
+      - run: cp tests/ui_tests/fixtures.results.json "tests/clear_signing_tests/results/fixtures.results.$TREZOR_MODEL.json" || true
+        if: always()
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         with:
           name: clear-signing-results-${{ matrix.model }}
@@ -160,11 +163,14 @@ jobs:
         continue-on-error: true
 
   summary:
-    name: Summary
+    name: Clear signing  # GitHub titles its step summary "<name> summary"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [prepare, core_clear_signing_test]
     if: always() && needs.prepare.result == 'success'
+    permissions:
+      contents: read   # for actions/checkout
+      id-token: write  # for fetching the OIDC token for AWS (overview next to the UI reports)
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
@@ -190,8 +196,28 @@ jobs:
             --definitions clear-signing-inputs/definitions \
             --results clear-signing-results \
             --baseline clear-signing-inputs/baseline.json \
+            --fixtures clear-signing-inputs/fixtures.json \
+            --html clear-signing-overview/clear_signing_overview.html \
             --run-id "$GITHUB_RUN_ID" \
             --models "$MODELS" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
+        with:
+          name: clear-signing-overview
+          path: clear-signing-overview
+          retention-days: 7
+      - name: Configure aws credentials
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd  # v6.3.0
+        with:
+          role-to-assume: arn:aws:iam::538326561891:role/gh_actions_deploy_dev_firmware_data
+          aws-region: eu-central-1
+      # next to the UI reports, which it links to; the summary links to it (OVERVIEW_URL)
+      - name: Upload the overview
+        run: |
+          DEST="s3://data.trezor.io/dev/firmware/ui_report/$GITHUB_RUN_ID"
+          aws s3 cp --only-show-errors --content-type "text/html; charset=utf-8" \
+            clear-signing-overview/clear_signing_overview.html "$DEST/clear_signing_overview.html"
+          aws s3 cp --only-show-errors --content-type "text/javascript; charset=utf-8" \
+            clear-signing-overview/clear_signing_overview.js "$DEST/clear_signing_overview.js"
 
   notify_scheduled_failure_to_slack:
     name: Notify Slack on nightly failure
@@ -215,7 +241,7 @@ jobs:
           # cancelled also covers jobs that hit timeout-minutes
           FAILED=$(jq -r '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "• <\(.html_url)|\(.name)>"' <<< "$JOBS")
           # count only test jobs; must match the names of the `prepare` and `summary` jobs
-          COUNTS=$(jq -r '[.jobs[] | select(.name != "Resolve inputs" and .name != "Summary" and .conclusion != null and .conclusion != "skipped")]
+          COUNTS=$(jq -r '[.jobs[] | select(.name != "Resolve inputs" and .name != "Clear signing" and .conclusion != null and .conclusion != "skipped")]
             | "\(map(select(.conclusion != "success")) | length) of \(length) test jobs failed"' <<< "$JOBS")
           HEADER="Nightly clear signing tests failed on \`$GITHUB_REF_NAME\` (<$COMMIT_URL|${COMMIT_SHA::10}>), $COUNTS: <$GITHUB_RUN_URL|GitHub run>"
           jq -n --arg header "$HEADER" --arg failed "$FAILED" \

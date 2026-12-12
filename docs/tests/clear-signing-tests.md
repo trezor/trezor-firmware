@@ -74,7 +74,10 @@ to *missing* ones.
 
 The registry's `expected` texts (intent, labels and values) are also looked up on the
 screens, but a text that is not found is only reported: the firmware formats some values
-differently.
+differently. ERC-4626 vault calls (deposit, withdraw, redeem) and Merkl reward claims are
+not clear-signed with the registry's display formats: the firmware confirms them with
+its own vault flow (ButtonRequests `ethereum/vault/*`), which shows its own texts. The
+summary counts these cases as "ERC-4626 vault flow", and does not report their texts.
 
 ## Baseline
 
@@ -98,6 +101,19 @@ same as that of the device tests: `index.html` lists the failed, new and passed 
 each failed test shows its screens next to those of the last run, with a diff, and
 `differing_screens.html` has all the changed screens on one page. The per-case results
 (screens' texts, ButtonRequests) are in the `clear-signing-results-<model>` artifacts.
+
+The summary links to an **overview** of all models, `clear_signing_overview.html` next to
+the UI reports (also the `clear-signing-overview` artifact). It shows every registry case
+in a tree by provider and contract, colored by its result: clear-signed, the ERC-4626
+vault flow, clear-signed but with expected texts not found, blind-signed with or without
+a display format, error, not run, or skipped. Each provider and contract has a bar of its cases' results.
+A case shows its result on each model, and opens to the expected texts not found, the
+errors, and links to its screens in the UI report of each model (marked when they
+changed since the last nightly run). It can be filtered by result, model, text, changed
+screens, or cases whose result differs between models. To write it locally, add
+`--html <file>` (and `--fixtures <baseline fixtures>` for the screen links) to
+`nightly.py summarize`. Its script (`overview.js`) is copied next to it, as a `.js` file of
+the same name: data.trezor.io allows no inline scripts, so the page needs both files.
 
 ## Running locally
 
