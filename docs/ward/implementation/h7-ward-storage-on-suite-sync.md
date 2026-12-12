@@ -57,12 +57,22 @@ signed allocation Suite uses for its own owner. Policy: fixed increments, alloca
 remainder drops below a reserve, and never take the last part of the device's quota, which stays
 for Suite's own data. A refusal for lack of device quota is shown with the storage used.
 
+The key holder trusts wardd's report only so far:
+
+- It funds only the owner it derives itself from the WARD owner secret it gave wardd, never an
+  owner wardd merely names.
+- It moves at most a few increments per call, whatever wardd says it needs.
+- It funds one device one allocation at a time, so two at once cannot both take the reserve.
+- If the owner already holds more than wardd reported, an allocation landed since, and nothing
+  more is moved.
+
 ## H7.3 Configure wardd's relay endpoint and credentials
 
 Select relay and Quota Manager together from the environments Suite uses (local, staging,
 production). The owner's keys never go to the Quota Manager. A permissive development relay is an
-explicit separate choice; production never falls back to it. An unreachable relay reports "not
-replicating".
+explicit separate choice; production never falls back to it. It and its Quota Manager listen on the
+loopback interface only, and the Quota Manager answers local processes, not web pages. An
+unreachable relay reports "not replicating".
 
 ## H7.4 Handle quota exhaustion and refusal
 
@@ -71,7 +81,8 @@ up, relay unreachable), the records waiting and the bytes needed; Suite shows it
 ([H6.5](h6-suite-ward-ux.md#h65-show-synchronization-and-recovery-actions)). wardd connects the
 owner to the relay only once the Quota Manager reports storage for it, since an unfunded owner is
 turned away and reconnects with growing delays. The relay does not ask for refused records again,
-so wardd starts a full resynchronization when storage grows after a refusal. No record is deleted
+so wardd starts a full resynchronization when storage grows after a refusal. If the Quota Manager
+could not be asked when the relay refused, the first limit seen afterwards starts one. No record is deleted
 and no head moves; the user never repeats a write.
 
 ## Related
