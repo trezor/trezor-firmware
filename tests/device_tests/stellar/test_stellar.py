@@ -58,7 +58,7 @@ from stellar_sdk import Asset, Keypair, TransactionEnvelope
 from stellar_sdk import auth as stellar_auth
 from stellar_sdk import xdr as stellar_xdr
 
-from trezorlib import btc, messages, misc, protobuf, stellar
+from trezorlib import btc, device, messages, misc, protobuf, stellar
 from trezorlib.debuglink import DebugSession as Session
 from trezorlib.exceptions import TrezorFailure
 from trezorlib.stellar_sdk_helpers import (
@@ -302,3 +302,37 @@ def test_get_address_chunkify_details(session: Session, parameters, result):
             session, address_n, show_display=True, chunkify=True
         )
         assert address == result["address"]
+
+
+@pytest.mark.parametrize("request_type", ("get_address_show", "get_address", "sign_tx"))
+def test_slip25_locked_with_safety_checks_disabled(session: Session, request_type: str):
+    # A SLIP-25 path is rejected at every safety check level.
+    device.apply_settings(
+        session, safety_checks=messages.SafetyCheckLevel.PromptTemporarily
+    )
+
+    address_n = parse_path("m/10025h/148h/0h")
+    with (
+        session.test_ctx as client,
+        pytest.raises(TrezorFailure, match="Forbidden key path"),
+    ):
+        client.set_expected_responses([messages.Failure])
+        if request_type == "sign_tx":
+            tx = messages.StellarSignTx(
+                network_passphrase=stellar.DEFAULT_NETWORK_PASSPHRASE,
+                source_account="GAXSFOOGF4ELO5HT5PTN23T5XE6D5QWL3YBHSVQ2HWOFEJNYYMRJENBV",
+                fee=100,
+                sequence_number=1000,
+                timebounds_start=0,
+                timebounds_end=0,
+                memo_type=messages.StellarMemoType.NONE,
+                num_operations=1,
+            )
+            operations = [messages.StellarBumpSequenceOp(bump_to=1001)]
+            stellar.sign_tx(
+                session, tx, operations, messages.StellarTxExt(v=0), address_n
+            )
+        else:
+            stellar.get_address(
+                session, address_n, show_display=request_type == "get_address_show"
+            )
