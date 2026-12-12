@@ -47,6 +47,9 @@ xtask build <project> -m <model> [options]
   device.
 - `xtask combine <project> -m <model>` — combine the boot chain (e.g.
   secmon + kernel + firmware) into a single flashable binary.
+- `xtask gen [--check] [steps...]` — regenerate (or check) the auto-generated
+  files of the whole repository; `make gen` and `make gen_check` run it. See
+  [Generated files](../../misc/generated-files.md).
 
 ## Build options
 
