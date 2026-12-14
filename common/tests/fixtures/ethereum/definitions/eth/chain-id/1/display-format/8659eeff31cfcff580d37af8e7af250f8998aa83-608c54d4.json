@@ -27,7 +27,10 @@
           ]
         },
         "label": "Operator",
-        "formatter": "FORMATTER_ADDRESS_NAME"
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -36,7 +39,10 @@
           ]
         },
         "label": "Salt",
-        "formatter": "FORMATTER_RAW"
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -45,7 +51,10 @@
           ]
         },
         "label": "Call Address",
-        "formatter": "FORMATTER_ADDRESS_NAME"
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -59,9 +68,12 @@
           "path": [
             2
           ]
-        }
+        },
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       }
     ],
-    "provider_name": "Kiln"
+    "provider_name": "Kiln Staking - Fee Splitter"
   }
 }

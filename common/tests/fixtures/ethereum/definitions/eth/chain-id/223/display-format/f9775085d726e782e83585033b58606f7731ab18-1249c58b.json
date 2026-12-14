@@ -14,9 +14,12 @@
         "formatter": "FORMATTER_UNIT",
         "decimals": 18,
         "base": "BTC",
-        "prefix": false
+        "prefix": false,
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       }
     ],
-    "provider_name": "Bedrock"
+    "provider_name": "Bedrock uniBTC Vault(Native BTC)"
   }
 }

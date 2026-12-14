@@ -21,7 +21,10 @@
         "formatter": "FORMATTER_TOKEN_AMOUNT",
         "token_path": {
           "container_path": "TO"
-        }
+        },
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       }
     ],
     "provider_name": "Figment"

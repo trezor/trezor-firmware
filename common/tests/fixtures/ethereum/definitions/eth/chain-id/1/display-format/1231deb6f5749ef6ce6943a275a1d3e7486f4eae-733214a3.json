@@ -65,7 +65,13 @@
             5,
             2
           ]
-        }
+        },
+        "native_currency_address": [
+          "0000000000000000000000000000000000000000"
+        ],
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -73,8 +79,11 @@
             4
           ]
         },
-        "label": "Minimum Amount to receive",
-        "formatter": "FORMATTER_AMOUNT"
+        "label": "Minimum to Receive",
+        "formatter": "FORMATTER_AMOUNT",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -82,10 +91,13 @@
             3
           ]
         },
-        "label": "Receiver",
-        "formatter": "FORMATTER_ADDRESS_NAME"
+        "label": "Recipient",
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
       }
     ],
-    "provider_name": "LI.FI"
+    "provider_name": "LI.FI Service GmbH"
   }
 }

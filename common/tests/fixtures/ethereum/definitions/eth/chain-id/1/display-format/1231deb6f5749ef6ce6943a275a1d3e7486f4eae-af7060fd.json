@@ -56,7 +56,10 @@
           "container_path": "VALUE"
         },
         "label": "Amount to send",
-        "formatter": "FORMATTER_AMOUNT"
+        "formatter": "FORMATTER_AMOUNT",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -71,7 +74,13 @@
             5,
             3
           ]
-        }
+        },
+        "native_currency_address": [
+          "0000000000000000000000000000000000000000"
+        ],
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -80,9 +89,12 @@
           ]
         },
         "label": "Recipient",
-        "formatter": "FORMATTER_ADDRESS_NAME"
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
       }
     ],
-    "provider_name": "LI.FI"
+    "provider_name": "LI.FI Service GmbH"
   }
 }
