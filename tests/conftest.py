@@ -585,7 +585,9 @@ def _probe_ward_wm(client: TrezorTestContext) -> str:
     from trezorlib import exceptions as trezor_exceptions
 
     if client.model is models.T1B1:
-        return "absent"  # no WARD on a Trezor One, nor experimental features to ask with
+        return (
+            "absent"  # no WARD on a Trezor One, nor experimental features to ask with
+        )
 
     client.wipe_device()
     debuglink.load_device(

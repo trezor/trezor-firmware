@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from trezor.messages import WardCatchUp, WardAdoptAck
+    from trezor.messages import WardAdoptAck, WardCatchUp
 
 
 async def catch_up(msg: WardCatchUp) -> WardAdoptAck:
@@ -36,7 +36,13 @@ async def catch_up(msg: WardCatchUp) -> WardAdoptAck:
 
     from . import round as sync_round
     from .adopt import persist_caught_up
-    from .attest import NONCE_LENGTH, app_root, root_or_empty, same_root, verify_attestation
+    from .attest import (
+        NONCE_LENGTH,
+        app_root,
+        root_or_empty,
+        same_root,
+        verify_attestation,
+    )
     from .common import has_wm, require_initialized
     from .keys import derive_k_auth, derive_wallet_id, derive_ward_id
     from .root import get_counter, get_root
@@ -45,7 +51,9 @@ async def catch_up(msg: WardCatchUp) -> WardAdoptAck:
     require_initialized()
 
     if sync_round.is_online():
-        raise DataError("WARD: this session already has a WM-attested head; catch-up is for without one")
+        raise DataError(
+            "WARD: this session already has a WM-attested head; catch-up is for without one"
+        )
 
     stored_counter = await get_counter()
     stored_root = await get_root()
@@ -61,8 +69,7 @@ async def catch_up(msg: WardCatchUp) -> WardAdoptAck:
             stored_counter,
         )
         raise DataError(
-            "WARD: the host offered head #%d, older than this device's #%d"
-            % (to_counter, stored_counter)
+            f"WARD: the host offered head #{to_counter}, older than this device's #{stored_counter}"
         )
     if stored_root is None and stored_counter != 0:
         raise DataError("WARD: no trusted root to catch up from")
@@ -77,7 +84,9 @@ async def catch_up(msg: WardCatchUp) -> WardAdoptAck:
             or msg.timestamp is None
             or msg.wm_signature is None
         ):
-            raise DataError("WARD: catch-up needs the WM's attestation of the named head")
+            raise DataError(
+                "WARD: catch-up needs the WM's attestation of the named head"
+            )
         if not verify_attestation(
             ward_id,
             msg.nonce,
@@ -88,7 +97,11 @@ async def catch_up(msg: WardCatchUp) -> WardAdoptAck:
             msg.timestamp,
             msg.wm_signature,
         ):
-            log.info(__name__, "catch-up REFUSED: head #%d carries no valid WM attestation", to_counter)
+            log.info(
+                __name__,
+                "catch-up REFUSED: head #%d carries no valid WM attestation",
+                to_counter,
+            )
             raise DataError("WARD: the WM never attested that head")
         timestamp = msg.timestamp
 
@@ -101,7 +114,9 @@ async def catch_up(msg: WardCatchUp) -> WardAdoptAck:
                 "catch-up REFUSED: another root at the stored counter #%d",
                 stored_counter,
             )
-            raise DataError("WARD: the host offered another tree at this device's own counter")
+            raise DataError(
+                "WARD: the host offered another tree at this device's own counter"
+            )
     else:
         # Never adopted anything: the only state at counter 0 is the empty tree.
         landed, crossed, reverts, _above = await walk_back(

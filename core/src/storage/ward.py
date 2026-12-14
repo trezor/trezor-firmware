@@ -7,8 +7,12 @@ record. Plaintext is fine: `storage.c` seals each value under a PIN-derived key,
 """
 
 from micropython import const
+from typing import TYPE_CHECKING
 
 from storage import common
+
+if TYPE_CHECKING:
+    from buffer_types import AnyBytes
 
 _WALLET_ID_LEN = const(16)
 _ROOT_LEN = const(32)
@@ -108,7 +112,7 @@ def get_timestamp(wallet_id: bytes) -> int | None:
 
 def set_root(
     wallet_id: bytes,
-    root: bytes | None,
+    root: "AnyBytes | None",
     counter: int = 0,
     timestamp: int | None = None,
 ) -> bool:
@@ -135,7 +139,9 @@ def set_root(
 # --- per-wallet settings: wallet_id(16) || flags(1), keys 0x18.. ---------------------------
 # Absent means every flag is off. A user's choice, so only a confirmed request writes one.
 _SETTINGS = _Range(0x18, MAX_WALLETS)
-SETTING_PERSIST_WITHOUT_WM = const(0x01)  # `WardCatchUp` may persist a cached-attested head
+SETTING_PERSIST_WITHOUT_WM = const(
+    0x01
+)  # `WardCatchUp` may persist a cached-attested head
 
 
 def get_setting(wallet_id: bytes, flag: int) -> bool:
@@ -169,6 +175,8 @@ def set_setting(wallet_id: bytes, flag: int, on: bool) -> bool:
     else:
         _SETTINGS.delete(index)
     return True
+
+
 _APP_HOST_KEY = const(0x11)
 
 
@@ -212,7 +220,9 @@ STORE_VERSION_COMPACT = const(6)  # the identity is replaced by a 16-byte hash o
 _STORE_WALLET_ID_LEN = const(8)
 
 FLAG_PENDING = const(0x01)  # a local write that has not been published yet
-FLAG_OFFERED = const(0x02)  # ...and it has been handed to a host this side of a reconcile
+FLAG_OFFERED = const(
+    0x02
+)  # ...and it has been handed to a host this side of a reconcile
 FLAG_BASE = const(0x04)  # the record carries the stored counter it was queued at
 
 # FROZEN HEADER across versions, the Mini WARD cache's: version(1) || wallet_id(8) || name, so a

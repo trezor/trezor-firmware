@@ -116,9 +116,7 @@ def test_unsynchronized_host_reverts_and_writes(session, tmp_path):
                     f"http://127.0.0.1:{wm}",
                 )
             )
-            host = stack.enter_context(
-                ward_relay.WarddClient(token.read_text(), port)
-            )
+            host = stack.enter_context(ward_relay.WarddClient(token.read_text(), port))
             ward_relay.open_store(session, host)
             assert ward_relay.sync(session, host)["counter"] == 0
             hosts.append(host)

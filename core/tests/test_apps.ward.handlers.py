@@ -99,7 +99,9 @@ class TestWardHandlerWiring(unittest.TestCase):
             (verify_chain, "verify_chain"),
             (rejoin, "rejoin"),
         ):
-            self.assertTrue(callable(getattr(module, name)), module.__name__ + "." + name)
+            self.assertTrue(
+                callable(getattr(module, name)), module.__name__ + "." + name
+            )
 
 
 if __name__ == "__main__":

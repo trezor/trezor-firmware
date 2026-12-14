@@ -40,7 +40,6 @@ from trezorlib.ward_trie import (
     WardTrieError,
     addr_bit,
     check_shape,
-    value_digest,
     delete_root,
     fold,
     insert_root,
@@ -48,6 +47,7 @@ from trezorlib.ward_trie import (
     leaf_hash,
     proof_elem,
     update_root,
+    value_digest,
     verify_membership,
     verify_nonmembership,
 )
@@ -58,14 +58,20 @@ from trezorlib.ward_trie import (
 # rust/trezor-ward's; byte-identical here since this trie takes its split-bit encoding.
 
 VECTORS = json.loads(
-    (Path(__file__).resolve().parents[2] / "common/tests/fixtures/ward/trie.json").read_text()
+    (
+        Path(__file__).resolve().parents[2] / "common/tests/fixtures/ward/trie.json"
+    ).read_text()
 )
 _hex = bytes.fromhex
 ROOT = _hex(VECTORS["root"])
 MEMBER = _hex(VECTORS["memberKey"])
 MEMBER_PROOF = [_hex(e) for e in VECTORS["memberProof"]]
 MEMBER_COMMIT = _hex(
-    next(l["valueDigestHex"] for l in VECTORS["leaves"] if l["entryKeyHex"] == VECTORS["memberKey"])
+    next(
+        leaf["valueDigestHex"]
+        for leaf in VECTORS["leaves"]
+        if leaf["entryKeyHex"] == VECTORS["memberKey"]
+    )
 )
 ABSENT = _hex(VECTORS["absentKey"])
 WITNESS = _hex(VECTORS["witnessKey"])
@@ -84,7 +90,9 @@ def test_the_shared_vectors_rebuild_byte_for_byte() -> None:
     for leaf in VECTORS["leaves"]:
         content = _hex(leaf["sealedContentHex"])
         assert value_digest(content).hex() == leaf["valueDigestHex"]
-        store.set(_hex(leaf["entryKeyHex"]), SimpleNamespace(identity=None, content=content))
+        store.set(
+            _hex(leaf["entryKeyHex"]), SimpleNamespace(identity=None, content=content)
+        )
     assert store.root() == ROOT and store.rebuild_root() == ROOT
     assert store.membership_proof(MEMBER) == MEMBER_PROOF
     assert store.nonmembership_proof(ABSENT) == (PROOF, WITNESS, WITNESS_COMMIT)
@@ -125,7 +133,9 @@ def test_malformed_proofs_are_refused_before_hashing(proof: list) -> None:
 
 def test_widths_are_enforced() -> None:
     with pytest.raises(WardTrieError):
-        leaf_hash(WITNESS + WITNESS_COMMIT[:1], WITNESS_COMMIT[1:])  # the boundary shift
+        leaf_hash(
+            WITNESS + WITNESS_COMMIT[:1], WITNESS_COMMIT[1:]
+        )  # the boundary shift
     with pytest.raises(WardTrieError):
         fold(bytes(32), [], bytes(31))
     with pytest.raises(WardTrieError):
@@ -203,7 +213,9 @@ def test_derived_roots_match_the_canonical_rebuild(
         assert root == store.root_or_empty()
         assert store.root() == store.rebuild_root()  # the cache never drifts
         for k in store.blobs:
-            assert verify_membership(k, store.commit(k), store.membership_proof(k), root)
+            assert verify_membership(
+                k, store.commit(k), store.membership_proof(k), root
+            )
 
     # drain to empty: every collapse, ending at EMPTY_ROOT, never None
     for key in sorted(store.blobs):
@@ -308,14 +320,18 @@ def test_scratch_serves_each_batched_change_against_the_running_root() -> None:
         new = _leaf(bytes([rng.getrandbits(8)]) * 3)
         c = _commit(new)
         if k in view:
-            running = update_root(k, view.commit(k), c, view.membership_proof(k), running)
+            running = update_root(
+                k, view.commit(k), c, view.membership_proof(k), running
+            )
         else:
             proof, wkey, wcommit = view.nonmembership_proof(k)
             running = insert_root(k, c, proof, running, wkey, wcommit)
         staged.append((k, c))
         new_leaves.append((k, new))
 
-    assert store.root_or_empty() != running  # the store is untouched until the batch is applied
+    assert (
+        store.root_or_empty() != running
+    )  # the store is untouched until the batch is applied
     for k, leaf in new_leaves:
         store.set(k, leaf)
     assert store.root_or_empty() == running
@@ -347,7 +363,9 @@ def test_apply_records_one_link_for_a_batch() -> None:
     assert (link.from_counter, link.from_root, link.to_counter) == (4, before, 6)
     assert link.to_root == store.root() and store.wm_sigs[6] == b"s" * 64
 
-    stale = ward.WardResult(None, b"", counter=9, leaves=[(a, _leaf(b"a"))], from_counter=7)
+    stale = ward.WardResult(
+        None, b"", counter=9, leaves=[(a, _leaf(b"a"))], from_counter=7
+    )
     with pytest.raises(ValueError, match="starts at counter 7"):
         ward.apply(store, stale)
 

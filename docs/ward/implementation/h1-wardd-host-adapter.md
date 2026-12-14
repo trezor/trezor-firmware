@@ -27,7 +27,7 @@ Connect. **H1.F** is the firmware-repository side: the Rust and Python clients f
 applications outside Suite, and their wallet integrations. Each client implements the same relay
 contract (`packages/ward-core/relay.md` in trezor-suite, version 1) natively, with one allow-list
 and its own test stub; each also runs against a real wardd when `WARDD_SUITE_DIR` names a Suite
-checkout. 
+checkout.
 
 ```mermaid
 flowchart LR
@@ -144,7 +144,7 @@ natively on Liana's async runtime with three pieces of glue: a pipe on the backe
 returns pulls unanswered; a hook routing pulls in ordinary entry calls to the client's entry
 provider; and open on wallet open, sync and flush on Liana's session. Liana keeps the session and
 every prompt, and the client never blocks its runtime. A locked or disconnected device fails the
-request; an unreachable wardd disables WARD features only. 
+request; an unreachable wardd disables WARD features only.
 
 ## Related
 

@@ -1,12 +1,13 @@
 # flake8: noqa: F403,F405
 from common import *  # isort:skip
 
+from trezor import config
+
 import apps.common.seed as seed_module
-from apps.ward import transition as TR
 from apps.ward import offline_store as OS
 from apps.ward import root as R
+from apps.ward import transition as TR
 from apps.ward.keys import derive_k_auth, derive_ward_id
-from trezor import config
 
 # ---------------------------------------------------------------------------
 # Settling a queued write: does the head that was adopted belong to MY change?
@@ -207,7 +208,9 @@ class TestWardClaimSettlement(unittest.TestCase):
 
         self.assertEqual(shown, ["ward_unreadable_claim"])
         self.assertEqual(ward_store.store_read_slot(slot), raw)  # left as it was
-        self.assertEqual(self._state(b"addr2"), (False, False))  # the rest still settles
+        self.assertEqual(
+            self._state(b"addr2"), (False, False)
+        )  # the rest still settles
         from apps.ward.keys import derive_wallet_id
 
         self.assertEqual(ward_store.claim_list(await_result(derive_wallet_id())), [])
@@ -227,7 +230,9 @@ class TestWardClaimSettlement(unittest.TestCase):
         with self.assertRaises(ActionCancelled):
             await_result(OS.reconcile_pending(42, _MINE))
 
-        self.assertEqual(ward_store.claim_list(await_result(derive_wallet_id())), claims)
+        self.assertEqual(
+            ward_store.claim_list(await_result(derive_wallet_id())), claims
+        )
         self.assertEqual(self._state(b"addr2"), (True, True))
 
     def test_named_tells_a_corrupt_entry_from_another_unreadable_record(self):
@@ -235,7 +240,9 @@ class TestWardClaimSettlement(unittest.TestCase):
         await_result(OS.put("address", "btc", b"addr1", b"v1", True))
         self._corrupt(b"addr1")
 
-        self.assertEqual(await_result(OS.get("address", "btc", b"addr1"))[0], OS.CORRUPT)
+        self.assertEqual(
+            await_result(OS.get("address", "btc", b"addr1"))[0], OS.CORRUPT
+        )
         self.assertTrue(await_result(OS.named("address", "btc", b"addr1")))
         self.assertFalse(await_result(OS.named("address", "btc", b"addr9")))
 
@@ -297,7 +304,9 @@ class TestWardClaimSettlement(unittest.TestCase):
 
         ack, shown = self._queue_delete(b"addr1", local_copy=True)
 
-        self.assertEqual(shown, [("ward_erase_cached_entry", "Remove unreadable copy?")])
+        self.assertEqual(
+            shown, [("ward_erase_cached_entry", "Remove unreadable copy?")]
+        )
         self.assertIsNone(ack.missing)
         self.assertEqual(ack.removed, WardLocalRecord.UNREADABLE_COPY)
         self.assertIsNone(ward_store.store_read_slot(slot))
@@ -313,7 +322,9 @@ class TestWardClaimSettlement(unittest.TestCase):
         ward_store.store_write_slot(entry.slot, raw)
         return entry.slot, raw
 
-    def test_queue_delete_removes_another_unreadable_record_by_slot_with_local_copy(self):
+    def test_queue_delete_removes_another_unreadable_record_by_slot_with_local_copy(
+        self,
+    ):
         """Asked about a path whose record cannot be named -- a record from newer firmware --
         the screen says it is not this entry, and that record goes by slot."""
         from storage import ward as ward_store
@@ -329,7 +340,9 @@ class TestWardClaimSettlement(unittest.TestCase):
 
         ack, shown = self._queue_delete(b"addr9", local_copy=True)
 
-        self.assertEqual(shown, [("ward_erase_cached_entry", "Remove unreadable record?")])
+        self.assertEqual(
+            shown, [("ward_erase_cached_entry", "Remove unreadable record?")]
+        )
         self.assertEqual(ack.removed, WardLocalRecord.UNREADABLE_RECORD)
         self.assertIsNone(ward_store.store_read_slot(slot))
 

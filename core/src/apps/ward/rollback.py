@@ -29,7 +29,6 @@ async def rollback(msg: WardRollback) -> WardRollbackAck:
     from . import round as sync_round
     from .adopt import verify_attested
     from .attest import NONCE_LENGTH, app_root, same_root, verify_attestation
-    from .transition import authorise
     from .common import (
         change_no,
         count_changes,
@@ -37,6 +36,7 @@ async def rollback(msg: WardRollback) -> WardRollbackAck:
     )
     from .keys import derive_k_auth, derive_ward_id
     from .root import get_counter, get_root
+    from .transition import authorise
     from .verify_chain import walk_back
 
     require_initialized()
@@ -84,6 +84,8 @@ async def rollback(msg: WardRollback) -> WardRollbackAck:
             or len(receipt.nonce) != NONCE_LENGTH
             or receipt.timestamp is None
             or receipt.wm_signature is None
+            or link.from_counter is None
+            or link.to_counter is None
             or not verify_attestation(
                 ward_id,
                 receipt.nonce,
@@ -133,6 +135,7 @@ async def rollback(msg: WardRollback) -> WardRollbackAck:
         fc, tc = target.from_counter, target.to_counter
         if (
             fc is None
+            or tc is None
             or tc != recovered_counter
             or not same_root(target.to_root, recovered_root)
         ):

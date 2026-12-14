@@ -37,8 +37,8 @@ import "messages-ward.proto";
 message WardEntryRequest {
     option (experimental_message) = true;
 
-    reserved 1, 2;                  // were app_id, identifier -- now folded into entry_key
-    optional bytes entry_key = 3;   // 32B keyed path; the host serves by this alone
+    reserved 1, 2;                 // were app_id, identifier -- now folded into entry_key
+    optional bytes entry_key = 3;  // 32B keyed path; the host serves by this alone
 
     // A BATCHED FLUSH ONLY: the change the device just folded, so the host can apply it to a
     // scratch copy of its tree and prove `entry_key` against the RUNNING root rather than the
@@ -55,7 +55,7 @@ message WardStagedLeaf {
     option (experimental_message) = true;
 
     optional bytes entry_key = 1;  // 32B
-    optional bytes commit    = 2;  // 32B value_digest; the leaf is sha256(0x00 || entry_key || commit)
+    optional bytes commit = 2;     // 32B value_digest; the leaf is sha256(0x00 || entry_key || commit)
 }
 
 /**
@@ -64,10 +64,10 @@ message WardStagedLeaf {
 message WardBatchedLeaf {
     option (experimental_message) = true;
 
-    optional bytes entry_key       = 1;
-    reserved 2, 3;                       // were the framed identity and content parts
+    optional bytes entry_key = 1;
+    reserved 2, 3;  // were the framed identity and content parts
     optional bytes sealed_identity = 4;
-    optional bytes sealed_content  = 5;
+    optional bytes sealed_content = 5;
 }
 
 /**
@@ -95,10 +95,10 @@ message WardBatchedLeaf {
 message WardLeafAck {
     option (experimental_message) = true;
 
-    optional bytes entry_key       = 1;   // 32B keyed path; absent only on a flush that published nothing
+    optional bytes entry_key = 1;         // 32B keyed path; absent only on a flush that published nothing
     reserved 2, 3;                        // were the framed identity and content parts
     optional bytes sealed_identity = 11;  // stored beside the leaf; empty for a delete
-    optional bytes sealed_content  = 12;  // empty = the entry was deleted
+    optional bytes sealed_content = 12;   // empty = the entry was deleted
 
     // The state this write produced. The DEVICE is the counter authority -- it derived
     // the new root and stamped the next counter on it -- and the host must publish this
@@ -160,8 +160,8 @@ message WardLeafAck {
     // the order the device folded them, and the counter it advanced FROM -- `counter` is then
     // from_counter + len(leaves). The single-leaf fields above stay unset. The host applies all of
     // them and records ONE link, as one local transaction -- see WardFlushQueue.max_batch.
-    optional uint32          from_counter = 15;
-    repeated WardBatchedLeaf leaves       = 16;
+    optional uint32 from_counter = 15;
+    repeated WardBatchedLeaf leaves = 16;
 }
 
 /**
@@ -235,12 +235,12 @@ message WardVerifyChain {
     // It travels WITH the adoption, so a round is one request rather than two. The device verifies
     // it against the provisioned WM key before anything else, and latches the WM's head even if
     // it then adopts nothing. GENESIS ATTESTS ITSELF: (0, empty) -> (0, empty).
-    optional bytes  wm_signature = 9;  // 64B Ed25519 over the preimage above
-    optional uint64 timestamp    = 10;  // WM's clock, seconds; signed, never compared
-    optional uint32 to_counter   = 11;  // the head the WM claims is current...
-    optional bytes  to_root      = 12;  // ...absent means the empty tree
+    optional bytes wm_signature = 9;    // 64B Ed25519 over the preimage above
+    optional uint64 timestamp = 10;     // WM's clock, seconds; signed, never compared
+    optional uint32 to_counter = 11;    // the head the WM claims is current...
+    optional bytes to_root = 12;        // ...absent means the empty tree
     optional uint32 from_counter = 13;  // the head it advanced from
-    optional bytes  from_root    = 14;  // absent means the empty tree
+    optional bytes from_root = 14;      // absent means the empty tree
 
     // REJOIN, when `fork_counter` is set: rejoin the WM's history after it lost the branch this
     // device stands on.
@@ -273,10 +273,10 @@ message WardChainRequest {
     option (experimental_message) = true;
 
     optional uint32 to_counter = 1;
-    optional bytes  to_root    = 2;  // absent means the empty tree
-    reserved 3;  // was `to_head_nonce`
+    optional bytes to_root = 2;  // absent means the empty tree
+    reserved 3;                  // was `to_head_nonce`
     // WardRollback: attach each link's archived WM attestation (WardChainLink.acceptance).
-    optional bool   with_acceptance = 4;
+    optional bool with_acceptance = 4;
 }
 
 /**
@@ -312,8 +312,8 @@ message WardChainLinkAck {
 message WardAdoptAck {
     option (experimental_message) = true;
 
-    optional uint32 counter  = 1;  // the head the device now reads against
-    optional bytes  new_root = 2;  // that head's root; absent if its tree is empty, or with wm_behind
+    optional uint32 counter = 1;  // the head the device now reads against
+    optional bytes new_root = 2;  // that head's root; absent if its tree is empty, or with wm_behind
 
     // How many of the transitions crossed were DEMOTIONS -- steps carrying an older root, issued
     // by a WardRollback. The device warns on screen about every one the user did not approve on
@@ -327,10 +327,10 @@ message WardAdoptAck {
     // to act on is that the wallet went backwards and by how many steps, which this carries.
     optional uint32 reverts_crossed = 3;
 
-    optional uint32 discarded      = 4;  // a rejoin: this device's changes above the fork, now gone
-    optional bool   persisted      = 5;  // WardCatchUp: the stored head moved, not this session's
-    optional bool   wm_behind      = 6;  // WardVerifyChain: the WM's head is below this device's;
-                                         // nothing adopted (see above)
+    optional uint32 discarded = 4;  // a rejoin: this device's changes above the fork, now gone
+    optional bool persisted = 5;    // WardCatchUp: the stored head moved, not this session's
+    optional bool wm_behind = 6;    // WardVerifyChain: the WM's head is below this device's;
+                                    // nothing adopted (see above)
 }
 
 /**
@@ -362,16 +362,16 @@ message WardCatchUp {
     option (experimental_message) = true;
 
     required uint32 to_counter = 1;
-    optional bytes  to_root    = 2;  // absent: the empty tree
+    optional bytes to_root = 2;  // absent: the empty tree
 
     // THE CACHED ATTESTATION whose `to` end is the head above, field for field as
     // WardVerifyChain carries one, plus the round nonce it was signed over.
-    optional bytes  nonce           = 3;  // 32B, the round nonce of the round it answered
-    optional uint32 from_counter    = 4;
-    optional bytes  from_root       = 5;  // absent means the empty tree
-    reserved 6, 7;  // were the WM head nonces
-    optional uint64 timestamp       = 8;  // WM's clock, seconds: when the WM reached the head
-    optional bytes  wm_signature    = 9;  // 64B Ed25519
+    optional bytes nonce = 3;         // 32B, the round nonce of the round it answered
+    optional uint32 from_counter = 4;
+    optional bytes from_root = 5;     // absent means the empty tree
+    reserved 6, 7;                    // were the WM head nonces
+    optional uint64 timestamp = 8;    // WM's clock, seconds: when the WM reached the head
+    optional bytes wm_signature = 9;  // 64B Ed25519
 }
 
 /**
@@ -398,11 +398,11 @@ message WardRollForward {
     // THE WM'S LIVE ATTESTATION of its current head, against this round's nonce, field for field
     // as WardVerifyChain carries it. Its `to` end is where the first link must start.
     optional uint32 from_counter = 1;
-    optional bytes  from_root    = 2;  // absent means the empty tree
-    optional uint32 to_counter   = 3;
-    optional bytes  to_root      = 4;  // absent means the empty tree
-    optional uint64 timestamp    = 5;
-    optional bytes  wm_signature = 6;
+    optional bytes from_root = 2;  // absent means the empty tree
+    optional uint32 to_counter = 3;
+    optional bytes to_root = 4;    // absent means the empty tree
+    optional uint64 timestamp = 5;
+    optional bytes wm_signature = 6;
 
     repeated WardChainLink links = 7;  // oldest first, each with its WM acceptance record
 
@@ -417,7 +417,7 @@ message WardRollForward {
 message WardRollForwardAck {
     option (experimental_message) = true;
 
-    repeated bytes  wm_sigs        = 1;
+    repeated bytes wm_sigs = 1;
     optional uint64 last_timestamp = 2;  // the WM's acceptance time of this page's last change
 }
 
@@ -483,8 +483,8 @@ message WardSyncAck {
     option (experimental_message) = true;
 
     optional bytes session_proof = 6;  // device signature over wallet, WM challenge and fresh nonce
-    optional bytes nonce   = 1;  // 32B, minted now; the WM attestation must echo it
-    optional bytes ward_id = 2;  // 32B opaque wallet handle; the host forwards it to the WM
+    optional bytes nonce = 1;          // 32B, minted now; the WM attestation must echo it
+    optional bytes ward_id = 2;        // 32B opaque wallet handle; the host forwards it to the WM
 
     // The device's current head counter -- how a host discovers that a write it never saw
     // acknowledged actually landed. A delete whose response was lost leaves the host holding
@@ -518,7 +518,7 @@ message WardSyncAck {
     // can open. The WM ignores it once it holds a head. Above genesis neither field is sent.
     //
     // `root` is not secret on this transport -- a connect host holds the whole tree already.
-    optional bytes root          = 4;  // counter 0 only; absent means the empty tree
+    optional bytes root = 4;           // counter 0 only; absent means the empty tree
     optional bytes head_init_sig = 5;  // 64B Ed25519; counter 0 only
 }
 
@@ -550,17 +550,17 @@ message WardRollback {
     // regressed they differ, and building from the WM's is the only thing it will accept -- which
     // is what WardRecoverCounter used to be for. That message is gone; this is it.
     optional uint32 from_counter = 9;
-    optional bytes  from_root    = 10;  // absent means the empty tree
-    optional uint32 to_counter   = 11;
-    optional bytes  to_root      = 12;  // absent means the empty tree
-    optional bytes  wm_signature = 13;
-    optional uint64 timestamp    = 14;
+    optional bytes from_root = 10;  // absent means the empty tree
+    optional uint32 to_counter = 11;
+    optional bytes to_root = 12;    // absent means the empty tree
+    optional bytes wm_signature = 13;
+    optional uint64 timestamp = 14;
 
     reserved 16, 17;  // were the WM head nonces
 
     // The historical state to restore. The device must prove this exact pair before
     // displaying the confirmation. An absent root denotes the empty tree.
-    optional bytes  recovered_root = 15;
+    optional bytes recovered_root = 15;
     optional uint32 recovered_counter = 18;  // required by the device, including for genesis
     // Archived manager receipt and wallet authorization for recovery across missing history.
     optional WardChainLink attested_target = 19;
@@ -573,14 +573,13 @@ message WardRollback {
 message WardRollbackAck {
     option (experimental_message) = true;
 
-    optional uint32 counter     = 1;  // the OLD counter plus one -- never reused
-    optional bytes  new_root    = 2;  // absent if the wallet is now empty
-    optional bytes  auth_commit = 3;  // a REVERT link, for the host to record
-    reserved 4;                       // was auth_sig; see WardLeafAck
+    optional uint32 counter = 1;     // the OLD counter plus one -- never reused
+    optional bytes new_root = 2;     // absent if the wallet is now empty
+    optional bytes auth_commit = 3;  // a REVERT link, for the host to record
+    reserved 4;                      // was auth_sig; see WardLeafAck
     // The WM-facing authorisation for the demotion, under "WARD WM REVERT v1". A revert
     // advances the head like any write -- forward, carrying an OLDER root -- so without its
     // own tag the WM cannot tell a demotion from an ordinary advance and cannot apply policy
     // to one. Same preimage shape as an ordinary wm_sig; only the tag differs.
-    optional bytes  wm_sig      = 5;
+    optional bytes wm_sig = 5;
 }
-

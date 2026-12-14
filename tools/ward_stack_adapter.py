@@ -201,7 +201,9 @@ def connect(
         return client, saved.credential
     if not pairing.is_paired():
         method = CodeEntry(pairing)
-        info = debug.pairing_info(thp_channel_id=client.channel.channel_id.to_bytes(2, "big"))
+        info = debug.pairing_info(
+            thp_channel_id=client.channel.channel_id.to_bytes(2, "big")
+        )
         if info.code_entry_code is None:
             raise RuntimeError("debuglink did not report the THP pairing code")
         method.send_code(f"{info.code_entry_code:06}")
@@ -245,7 +247,9 @@ def evolu_node(session: "Session", thp_credential: bytes | None = None) -> bytes
 
     from trezorlib.tools import compact_size
 
-    key = evolu.get_delegated_identity_key(session, thp_credential=thp_credential).private_key
+    key = evolu.get_delegated_identity_key(
+        session, thp_credential=thp_credential
+    ).private_key
     header = b"EvoluGetNode"
     digest = sha256(compact_size(len(header)) + header).digest()
     proof = SigningKey.from_string(key, curve=NIST256p).sign_digest(digest)
@@ -280,7 +284,10 @@ class Screens:
         the next page animates in, and paging stays within one layout, so nothing else waits.
         Eckhart (T3W1) pages with the action bar's right button, the others by swiping up (as
         `DebugUI._paginate_and_confirm`); a swipe on Eckhart leaves page one up."""
-        if self.debug.model is not None and self.debug.layout_type is LayoutType.Eckhart:
+        if (
+            self.debug.model is not None
+            and self.debug.layout_type is LayoutType.Eckhart
+        ):
             self.debug.click(self.debug.screen_buttons.actionbar_right())
         else:
             self.debug.swipe_up()
@@ -312,7 +319,9 @@ class Screens:
 
     def take(self) -> str:
         shown, self.seen = " | ".join(self.seen), []
-        return "".join(shown.split())  # wrapped values gain spaces; compare without them
+        return "".join(
+            shown.split()
+        )  # wrapped values gain spaces; compare without them
 
 
 def wait_files(run_dir: Path, names: tuple[str, ...], timeout: float = 120) -> bool:
@@ -324,7 +333,9 @@ def wait_files(run_dir: Path, names: tuple[str, ...], timeout: float = 120) -> b
     return False
 
 
-def wait_replica(client: ward_relay.WarddClient, counter: int, timeout: float = 90) -> dict:
+def wait_replica(
+    client: ward_relay.WarddClient, counter: int, timeout: float = 90
+) -> dict:
     """Poll a wardd until its replica reaches `counter` and holds the WM's attestation of it (both
     fill from the relay, as separate rows): `catch_up` goes only as far as a kept attestation.
     A wardd without a WM (the MVP) has no attestation to wait for."""
@@ -482,7 +493,9 @@ class Ctx:
             "ward-stack-adapter-2", port_b, debug_b, self.screens_b, identity_file(2)
         )
         url_b = os.environ["WARDD2_SOCKET"]
-        self.wardd_b = self.exits.enter_context(ward_relay.WarddClient(self.token, url_b))
+        self.wardd_b = self.exits.enter_context(
+            ward_relay.WarddClient(self.token, url_b)
+        )
         self.provider_b = ward_relay.WarddProvider(self.wardd_b)
 
 
@@ -513,7 +526,10 @@ def wm_session(run_dir: bool, qm: bool) -> list[Section]:
                 enter_conflicts,
             ),
             Section(
-                "device 1 moves on; device 2 without the WM", 4, moves_on, enter_moves_on
+                "device 1 moves on; device 2 without the WM",
+                4,
+                moves_on,
+                enter_moves_on,
             ),
             Section(
                 "adversarial tests (wardd serves an older state)",
@@ -535,8 +551,17 @@ def wm_session(run_dir: bool, qm: bool) -> list[Section]:
                     "the relay is missing a transition",
                     8,
                     lambda c: missing_transition(
-                        c.step, c.prep, c.a, c.wardd_a, c.provider_a, c.screens_a, c.client_b,
-                        c.wardd_b, c.provider_b, c.screens_b, c.base + 13,
+                        c.step,
+                        c.prep,
+                        c.a,
+                        c.wardd_a,
+                        c.provider_a,
+                        c.screens_a,
+                        c.client_b,
+                        c.wardd_b,
+                        c.provider_b,
+                        c.screens_b,
+                        c.base + 13,
                     ),
                     lambda c: enter_with_device_2(c, 13),
                 ),
@@ -544,18 +569,40 @@ def wm_session(run_dir: bool, qm: bool) -> list[Section]:
                     "a rollback before the local replica catches up",
                     11,
                     lambda c: rollback_before_catch_up(
-                        c.step, c.prep, c.a, c.wardd_a, c.provider_a, c.screens_a, c.client_b,
-                        c.wardd_b, c.provider_b, c.screens_b, c.base + 14,
+                        c.step,
+                        c.prep,
+                        c.a,
+                        c.wardd_a,
+                        c.provider_a,
+                        c.screens_a,
+                        c.client_b,
+                        c.wardd_b,
+                        c.provider_b,
+                        c.screens_b,
+                        c.base + 14,
                     ),
-                    lambda c: enter_with_device_2(c, 14, key=b"late1", value=b"while_full"),
+                    lambda c: enter_with_device_2(
+                        c, 14, key=b"late1", value=b"while_full"
+                    ),
                 ),
                 Section(
                     "GAP: a device stranded on a rolled-back branch",
                     11,
                     lambda c: stranded_on_a_rolled_back_branch(
-                        c.step, c.prep, c.token, c.client, c.a, c.credential_a, c.wardd_a,
-                        c.provider_a, c.screens_a, c.client_b, c.credential_b, c.wardd_b,
-                        c.screens_b, c.base + 16,
+                        c.step,
+                        c.prep,
+                        c.token,
+                        c.client,
+                        c.a,
+                        c.credential_a,
+                        c.wardd_a,
+                        c.provider_a,
+                        c.screens_a,
+                        c.client_b,
+                        c.credential_b,
+                        c.wardd_b,
+                        c.screens_b,
+                        c.base + 16,
                     ),
                     lambda c: enter_with_device_2(c, 16),
                 ),
@@ -565,8 +612,17 @@ def wm_session(run_dir: bool, qm: bool) -> list[Section]:
                 "sticky policies: backed up automatically, restored on confirmation",
                 7,
                 lambda c: sticky_policy(
-                    c.step, c.prep, t.cast(Path, c.run_dir), c.client, c.credential_a,
-                    c.wardd_a, c.screens_a, c.client_b, c.credential_b, c.wardd_b, c.screens_b,
+                    c.step,
+                    c.prep,
+                    t.cast(Path, c.run_dir),
+                    c.client,
+                    c.credential_a,
+                    c.wardd_a,
+                    c.screens_a,
+                    c.client_b,
+                    c.credential_b,
+                    c.wardd_b,
+                    c.screens_b,
                 ),
                 enter_sticky,
             )
@@ -596,9 +652,12 @@ def wm_session(run_dir: bool, qm: bool) -> list[Section]:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, default=int(os.environ.get("TREZOR_UDP_PORT", 21324)))
     ap.add_argument(
-        "--wardd", default=os.environ.get("WARDD_SOCKET", ward_relay.WARDD_DEFAULT_SOCKET)
+        "--port", type=int, default=int(os.environ.get("TREZOR_UDP_PORT", 21324))
+    )
+    ap.add_argument(
+        "--wardd",
+        default=os.environ.get("WARDD_SOCKET", ward_relay.WARDD_DEFAULT_SOCKET),
     )
     ap.add_argument(
         "--token-file",
@@ -625,7 +684,9 @@ def main() -> int:
     sections = wm_session(run_dir is not None, bool(os.environ.get("WARD_QM_URL")))
     last = sections[-1].first + sections[-1].count - 1
     if args.target > last and not mvp:
-        print(f"== WARD stack: no step {args.target}: the session has {last}", flush=True)
+        print(
+            f"== WARD stack: no step {args.target}: the session has {last}", flush=True
+        )
         return 3
     # the section the target is in: a test starts there, after its own short setup
     entered = next(
@@ -677,7 +738,9 @@ def main() -> int:
     except (_TargetReached, _SetupFailed, _SessionDone):
         pass
     except ward_relay.WarddError as e:
-        steps.final("every wardd call the adapter expected to succeed did", f"{e.code}: {e}")
+        steps.final(
+            "every wardd call the adapter expected to succeed did", f"{e.code}: {e}"
+        )
     except Exception as e:
         steps.final(
             "the adapter's session ran to its end with no unexpected exception",
@@ -687,7 +750,10 @@ def main() -> int:
         debug.close()
 
     if args.target and not steps.reached and not steps.failures:
-        print(f"== WARD stack: no step {args.target}: the session has {steps.taken}", flush=True)
+        print(
+            f"== WARD stack: no step {args.target}: the session has {steps.taken}",
+            flush=True,
+        )
         return 3
     print(
         "== WARD stack: all steps passed"
@@ -703,8 +769,14 @@ def bootstrap(ctx: Ctx) -> None:
     admit it, sync device 1. `base` is the counter they leave."""
     print("== WARD stack: one session through wardd", flush=True)
     step, session, wardd = ctx.step, ctx.a, ctx.wardd_a
-    opened = ward_relay.open_store(session, wardd, evolu_node=evolu_node(session, ctx.credential_a))
-    step("host 1's wardd opened the wallet's store for device 1", "counter" in opened, f"counter={opened.get('counter')}")
+    opened = ward_relay.open_store(
+        session, wardd, evolu_node=evolu_node(session, ctx.credential_a)
+    )
+    step(
+        "host 1's wardd opened the wallet's store for device 1",
+        "counter" in opened,
+        f"counter={opened.get('counter')}",
+    )
     if os.environ.get("WARD_QM_URL"):
         # the relay admits the owner only while its Quota Manager holds storage for it;
         # wardd starts replicating once it sees that storage
@@ -718,15 +790,29 @@ def bootstrap(ctx: Ctx) -> None:
         )
     synced = ward_relay.sync(session, wardd)
     ctx.base = synced.get("counter", 0)
-    step("device 1 synced to the WM's head through host 1's wardd", "counter" in synced, str(synced))
+    step(
+        "device 1 synced to the WM's head through host 1's wardd",
+        "counter" in synced,
+        str(synced),
+    )
 
 
 def main_arc(ctx: Ctx) -> None:
     step, base, read, write, session = ctx.step, ctx.base, ctx.read, ctx.write, ctx.a
-    counter = write(lambda p: ward.set_entry(session, APP_ID, b"addr1", b"label_one", p))
-    step("device 1 wrote addr1 = label_one; the WM accepted it and device 1 adopted the new head", counter == base + 1, f"counter={counter}")
+    counter = write(
+        lambda p: ward.set_entry(session, APP_ID, b"addr1", b"label_one", p)
+    )
+    step(
+        "device 1 wrote addr1 = label_one; the WM accepted it and device 1 adopted the new head",
+        counter == base + 1,
+        f"counter={counter}",
+    )
     shown = read(b"addr1")
-    step("device 1 read addr1 back: label_one shown, proved against its root", "label_one" in shown, shown)
+    step(
+        "device 1 read addr1 back: label_one shown, proved against its root",
+        "label_one" in shown,
+        shown,
+    )
     step(
         "device 1's read of addr1 carries no freshness warning: the WM attested this session's head",
         WARNING not in shown.lower(),
@@ -734,7 +820,11 @@ def main_arc(ctx: Ctx) -> None:
     )
 
     counter = write(lambda p: ward.set_pointer(session, APP_ID, b"alias", b"addr1", p))
-    step("device 1 wrote pointer alias -> addr1 and adopted the new head", counter == base + 2, f"counter={counter}")
+    step(
+        "device 1 wrote pointer alias -> addr1 and adopted the new head",
+        counter == base + 2,
+        f"counter={counter}",
+    )
     shown = read(b"alias")
     step(
         "device 1 read pointer alias: it follows one hop to addr1's value",
@@ -742,10 +832,20 @@ def main_arc(ctx: Ctx) -> None:
         shown,
     )
 
-    counter = write(lambda p: ward.set_entry(session, APP_ID, b"addr1", b"label_two", p))
-    step("device 1 updated addr1 to label_two and adopted the new head", counter == base + 3, f"counter={counter}")
+    counter = write(
+        lambda p: ward.set_entry(session, APP_ID, b"addr1", b"label_two", p)
+    )
+    step(
+        "device 1 updated addr1 to label_two and adopted the new head",
+        counter == base + 3,
+        f"counter={counter}",
+    )
     shown = read(b"alias")
-    step("device 1 read pointer alias: it shows addr1's new value label_two", "label_two" in shown, shown)
+    step(
+        "device 1 read pointer alias: it shows addr1's new value label_two",
+        "label_two" in shown,
+        shown,
+    )
 
     for i in range(3):
         ward.queue_set_entry(session, APP_ID, b"q%d" % i, b"queued_%d" % i)
@@ -760,9 +860,17 @@ def main_arc(ctx: Ctx) -> None:
     ward_relay.sync(session, ctx.wardd_a)
 
     counter = write(lambda p: ward.delete_entry(session, APP_ID, b"addr1", p))
-    step("device 1 deleted addr1 and adopted the new head", counter == base + 7, f"counter={counter}")
+    step(
+        "device 1 deleted addr1 and adopted the new head",
+        counter == base + 7,
+        f"counter={counter}",
+    )
     shown = read(b"alias")
-    step("device 1 read pointer alias to the deleted addr1: not found, the absence proved", "notfound" in shown.lower(), shown)
+    step(
+        "device 1 read pointer alias to the deleted addr1: not found, the absence proved",
+        "notfound" in shown.lower(),
+        shown,
+    )
 
     st = ward_relay.status(ctx.wardd_a)
     step(
@@ -779,15 +887,27 @@ def wm_down(ctx: Ctx) -> None:
     print("== WARD stack: the same device with the WM down", flush=True)
     _prep_wm(ctx, down=True)
     st = ward_relay.status(ctx.wardd_a)
-    step("host 1's wardd reports the WM unavailable (wmAvailable=false)", st.get("wmAvailable") is False, str(st))
+    step(
+        "host 1's wardd reports the WM unavailable (wmAvailable=false)",
+        st.get("wmAvailable") is False,
+        str(st),
+    )
     # A NEW SESSION starts with no attested head: only a sync could give it one. The sections
     # after this one go on in it: device 1 queues its conflicting changes offline
     offline = ctx.a = new_session(ctx.client, 1)
     try:
         ward_relay.sync(offline, ctx.wardd_a)
-        step("device 1's sync with the WM down fails: host 1's wardd answers wm_unavailable", False, "it succeeded")
+        step(
+            "device 1's sync with the WM down fails: host 1's wardd answers wm_unavailable",
+            False,
+            "it succeeded",
+        )
     except ward_relay.WarddError as e:
-        step("device 1's sync with the WM down fails: host 1's wardd answers wm_unavailable", e.code == "wm_unavailable", str(e))
+        step(
+            "device 1's sync with the WM down fails: host 1's wardd answers wm_unavailable",
+            e.code == "wm_unavailable",
+            str(e),
+        )
     ward.get_entry(offline, APP_ID, b"q0", ctx.provider_a)
     shown = ctx.screens_a.take()
     step(
@@ -802,11 +922,22 @@ def conflicts(ctx: Ctx) -> None:
     down; the second resolves them at its flush. `ctx.a` is the first device's offline
     session."""
     step, run_dir, base = ctx.step, t.cast(Path, ctx.run_dir), ctx.base
-    a, wardd_a, provider_a, screens_a = ctx.a, ctx.wardd_a, ctx.provider_a, ctx.screens_a
-    print("== WARD stack: a second device, and conflicting changes queued offline", flush=True)
+    a, wardd_a, provider_a, screens_a = (
+        ctx.a,
+        ctx.wardd_a,
+        ctx.provider_a,
+        ctx.screens_a,
+    )
+    print(
+        "== WARD stack: a second device, and conflicting changes queued offline",
+        flush=True,
+    )
     ctx.start_device_2(step)
     client_b, wardd_b = ctx.client_b, t.cast(ward_relay.WarddClient, ctx.wardd_b)
-    provider_b, screens_b = t.cast(ward_relay.WarddProvider, ctx.provider_b), t.cast(Screens, ctx.screens_b)
+    provider_b, screens_b = (
+        t.cast(ward_relay.WarddProvider, ctx.provider_b),
+        t.cast(Screens, ctx.screens_b),
+    )
     b = new_session(client_b, 2)
 
     # THE SECOND DEVICE JOINS WITH THE WM DOWN: its wardd fills from the relay, and the
@@ -819,7 +950,11 @@ def conflicts(ctx: Ctx) -> None:
         str(st_b),
     )
     caught = ward_relay.catch_up(b, wardd_b)
-    step("device 2 caught up to host 2's replica head without the WM, for this session only", caught.get("counter") == base + 7, str(caught))
+    step(
+        "device 2 caught up to host 2's replica head without the WM, for this session only",
+        caught.get("counter") == base + 7,
+        str(caught),
+    )
     ward.get_entry(b, APP_ID, b"q0", provider_b)
     shown = screens_b.take()
     step(
@@ -835,7 +970,10 @@ def conflicts(ctx: Ctx) -> None:
         ward.queue_set_entry(b, APP_ID, name, value)
     screens_a.take()
     screens_b.take()
-    step("devices 1 and 2 queued contact1 and contact2 offline, with different values", True)
+    step(
+        "devices 1 and 2 queued contact1 and contact2 offline, with different values",
+        True,
+    )
 
     stored_before = count_lines(run_dir / "relay.log", "[store] message")
     _prep_wm(ctx, down=False)
@@ -869,7 +1007,11 @@ def conflicts(ctx: Ctx) -> None:
         str(st_b),
     )
     synced = ward_relay.sync(b, wardd_b)
-    step("device 2 synced to the WM's head through host 2's wardd", synced.get("counter") == base + 9, str(synced))
+    step(
+        "device 2 synced to the WM's head through host 2's wardd",
+        synced.get("counter") == base + 9,
+        str(synced),
+    )
 
     # contact1 first: decline "keep yours", confirm "keep published"; contact2: keep yours
     screens_b.answers = {"ward_conflict_keep_new": [False, True]}
@@ -899,9 +1041,17 @@ def conflicts(ctx: Ctx) -> None:
         return screens.take()
 
     shown = read(b, provider_b, screens_b, b"contact1")
-    step("device 2 read contact1 = alice_from_A: the original it kept", "alice_from_A" in shown, shown)
+    step(
+        "device 2 read contact1 = alice_from_A: the original it kept",
+        "alice_from_A" in shown,
+        shown,
+    )
     shown = read(b, provider_b, screens_b, b"contact2")
-    step("device 2 read contact2 = bob_from_B: its own value it kept", "bob_from_B" in shown, shown)
+    step(
+        "device 2 read contact2 = bob_from_B: its own value it kept",
+        "bob_from_B" in shown,
+        shown,
+    )
     copy = ward.queue_get_entry(b, APP_ID, b"contact1")
     screens_b.take()
     step(
@@ -912,7 +1062,11 @@ def conflicts(ctx: Ctx) -> None:
 
     ward_relay.sync(a, wardd_a)
     shown = read(a, provider_a, screens_a, b"contact1")
-    step("device 1 read contact1 = alice_from_A: device 2's resolution", "alice_from_A" in shown, shown)
+    step(
+        "device 1 read contact1 = alice_from_A: device 2's resolution",
+        "alice_from_A" in shown,
+        shown,
+    )
     shown = read(a, provider_a, screens_a, b"contact2")
     step(
         "device 1 read contact2 = bob_from_B with no warning: the WM attested the head",
@@ -935,25 +1089,38 @@ def conflicts(ctx: Ctx) -> None:
 def moves_on(ctx: Ctx) -> None:
     step, base = ctx.step, ctx.base
     a, wardd_a, provider_a = ctx.a, ctx.wardd_a, ctx.provider_a
-    wardd_b, screens_b = t.cast(ward_relay.WarddClient, ctx.wardd_b), t.cast(Screens, ctx.screens_b)
+    wardd_b, screens_b = (
+        t.cast(ward_relay.WarddClient, ctx.wardd_b),
+        t.cast(Screens, ctx.screens_b),
+    )
     print("== WARD stack: device 1 moves on; device 2 without the WM", flush=True)
     result = ward.set_entry(a, APP_ID, b"contact3", b"carol_from_A", provider_a)
     provider_a.apply_result(result)
     counter = ward_relay.sync(a, wardd_a)["counter"]
     ctx.screens_a.take()
-    step("device 1 wrote contact3 = carol_from_A with the WM up", counter == base + 11, f"counter={counter}")
+    step(
+        "device 1 wrote contact3 = carol_from_A with the WM up",
+        counter == base + 11,
+        f"counter={counter}",
+    )
     _prep_wm(ctx, down=True)
 
     b2 = new_session(ctx.client_b, 2)
     st_b = wait_replica(wardd_b, base + 11)
-    step("with the WM down, host 2's wardd received device 1's contact3 transition from the relay", st_b.get("counter") == base + 11, str(st_b))
+    step(
+        "with the WM down, host 2's wardd received device 1's contact3 transition from the relay",
+        st_b.get("counter") == base + 11,
+        str(st_b),
+    )
     caught = ward_relay.catch_up(b2, wardd_b)
     step(
-        "device 2 caught up #%d -> #%d without the WM, for this session only" % (base + 10, base + 11),
+        f"device 2 caught up #{base + 10} -> #{base + 11} without the WM, for this session only",
         caught.get("counter") == base + 11,
         str(caught),
     )
-    ward.get_entry(b2, APP_ID, b"contact3", t.cast(ward_relay.WarddProvider, ctx.provider_b))
+    ward.get_entry(
+        b2, APP_ID, b"contact3", t.cast(ward_relay.WarddProvider, ctx.provider_b)
+    )
     shown = screens_b.take()
     step(
         "device 2 read contact3 = carol_from_A, under the warning dated by the WM's last attestation",
@@ -966,27 +1133,41 @@ def adversarial(ctx: Ctx) -> None:
     """ADVERSARIAL TESTS: device 2's wardd (`--adversarial-tests`) turns hostile and serves device
     2 (stored head above #base+7) an OLDER state, #base+7, two ways. Both must be refused."""
     step, base = ctx.step, ctx.base
-    wardd_b, screens_b = t.cast(ward_relay.WarddClient, ctx.wardd_b), t.cast(Screens, ctx.screens_b)
+    wardd_b, screens_b = (
+        t.cast(ward_relay.WarddClient, ctx.wardd_b),
+        t.cast(Screens, ctx.screens_b),
+    )
     print("== WARD stack: adversarial tests (wardd serves an older state)", flush=True)
     older = base + 7
     b3 = new_session(ctx.client_b, 2)
     try:
         ward_adversarial.adversarial_catch_up_to_older_head(b3, wardd_b, older)
-        step("ADVERSARIAL: device 2 refused an older head (#%d) that host 2's wardd offered as a catch-up" % older, False, "it was accepted")
+        step(
+            f"ADVERSARIAL: device 2 refused an older head (#{older}) that host 2's wardd offered as a catch-up",
+            False,
+            "it was accepted",
+        )
     except ward_relay.WarddError as e:
         step(
-            "ADVERSARIAL: device 2 refused an older head (#%d) that host 2's wardd offered as a catch-up" % older,
+            f"ADVERSARIAL: device 2 refused an older head (#{older}) that host 2's wardd offered as a catch-up",
             e.code == "device_failure" and "older than" in str(e),
             str(e),
         )
     try:
         ward.get_entry(
-            b3, APP_ID, b"q0", ward_adversarial.AdversarialOlderTreeProvider(wardd_b, older)
+            b3,
+            APP_ID,
+            b"q0",
+            ward_adversarial.AdversarialOlderTreeProvider(wardd_b, older),
         )
-        step("ADVERSARIAL: device 2 refused a read answered from the older tree", False, "it was shown")
+        step(
+            "ADVERSARIAL: device 2 refused a read answered from the older tree",
+            False,
+            "it was shown",
+        )
     except exceptions.TrezorFailure as e:
         step(
-            "ADVERSARIAL: device 2 refused a read answered from the older tree at #%d" % older,
+            f"ADVERSARIAL: device 2 refused a read answered from the older tree at #{older}",
             "trusted root" in str(e),
             str(e),
         )
@@ -1005,7 +1186,11 @@ def add_delete(ctx: Ctx) -> None:
     stale = ward.set_entry(a, APP_ID, b"temp", b"stale", provider_a)
     try:
         provider_a.apply_result(stale)
-        step("the WM refused device 1's write from a session opened before the WM restarted", False, "it landed")
+        step(
+            "the WM refused device 1's write from a session opened before the WM restarted",
+            False,
+            "it landed",
+        )
     except ward_relay.WarddError as e:
         step(
             "the WM refused device 1's write from a session opened before the WM restarted",
@@ -1045,16 +1230,24 @@ def wm_restored(ctx: Ctx) -> None:
     the WM accepted since again for this session, and finally shows when the WM last confirmed
     the last of them (docs/ward/ward_roll_forward.md)."""
     step, run_dir, base = ctx.step, t.cast(Path, ctx.run_dir), ctx.base
-    a, wardd_a, screens_a, root_before = ctx.a, ctx.wardd_a, ctx.screens_a, ctx.root_before
+    a, wardd_a, screens_a, root_before = (
+        ctx.a,
+        ctx.wardd_a,
+        ctx.screens_a,
+        ctx.root_before,
+    )
     print("== WARD stack: the WM restored from a backup, rolled forward", flush=True)
     restored_to = base + 10
     _prep_wm(ctx, down=True)
     (run_dir / "wm" / "wm.json").write_bytes(ctx.wm_backup.read_bytes())
-    ctx.prep("the stack replaced the WM's register with its backup at #%d" % restored_to, True)
+    ctx.prep(
+        f"the stack replaced the WM's register with its backup at #{restored_to}",
+        True,
+    )
     _prep_wm(ctx, down=False)
     st = ward_relay.status(wardd_a)
     step(
-        "the stack restored the WM from its backup at #%d" % restored_to,
+        f"the stack restored the WM from its backup at #{restored_to}",
         st.get("wmCounter") == restored_to,
         str(st),
     )
@@ -1068,22 +1261,20 @@ def wm_restored(ctx: Ctx) -> None:
         shown,
     )
     step(
-        "device 1 signed #%d -> #%d again and the WM accepted them in order"
-        % (restored_to, base + 13),
+        f"device 1 signed #{restored_to} -> #{base + 13} again and the WM accepted them in order",
         outcome.get("steps") == 3 and outcome.get("toCounter") == base + 13,
         str(rolled),
     )
     accepted = outcome.get("lastTimestamp") or 0
     day = time.strftime("%Y-%m-%d", time.gmtime(accepted))
     step(
-        "device 1 showed when the WM last confirmed the last restored change (%s UTC)"
-        % time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(accepted)),
+        f"device 1 showed when the WM last confirmed the last restored change ({time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(accepted))} UTC)",
         "WARDhistoryrestored" in shown and "Lastconfirmed" in shown and day in shown,
         shown,
     )
     st_a = ward_relay.status(wardd_a)
     step(
-        "the WM and host 1's replica are back at #%d, with the root from before the add" % (base + 13),
+        f"the WM and host 1's replica are back at #{base + 13}, with the root from before the add",
         st_a.get("wmCounter") == st_a.get("counter") == base + 13
         and st_a.get("wmRoot") == st_a.get("root") == root_before,
         str(st_a),
@@ -1122,20 +1313,31 @@ def _prep_wm(ctx: Ctx, down: bool) -> None:
     )
 
 
-def _prep_device_2(ctx: Ctx, head: int | None, sync: bool = True, back_to_1: bool = False) -> None:
+def _prep_device_2(
+    ctx: Ctx, head: int | None, sync: bool = True, back_to_1: bool = False
+) -> None:
     """Device 2 and host 2's wardd, with the wallet's store open; with `head`, its replica
     built to it, and with `sync`, device 2 synced to it. The WM keeps one session per wallet:
     `back_to_1` has device 1 sync again after device 2, to write next."""
     ctx.start_device_2(ctx.prep)
-    wardd_b, screens_b = t.cast(ward_relay.WarddClient, ctx.wardd_b), t.cast(Screens, ctx.screens_b)
+    wardd_b, screens_b = (
+        t.cast(ward_relay.WarddClient, ctx.wardd_b),
+        t.cast(Screens, ctx.screens_b),
+    )
     b = new_session(ctx.client_b, 2)
-    opened = ward_relay.open_store(b, wardd_b, evolu_node=evolu_node(b, ctx.credential_b))
-    ctx.prep("host 2's wardd opened the wallet's store for device 2", "counter" in opened, str(opened))
+    opened = ward_relay.open_store(
+        b, wardd_b, evolu_node=evolu_node(b, ctx.credential_b)
+    )
+    ctx.prep(
+        "host 2's wardd opened the wallet's store for device 2",
+        "counter" in opened,
+        str(opened),
+    )
     if head is None:
         return
     st_b = wait_replica(wardd_b, head)
     ctx.prep(
-        "host 2's wardd built #%d from the Evolu relay" % head,
+        f"host 2's wardd built #{head} from the Evolu relay",
         st_b.get("counter") == head,
         str(st_b),
     )
@@ -1144,7 +1346,7 @@ def _prep_device_2(ctx: Ctx, head: int | None, sync: bool = True, back_to_1: boo
     synced = ward_relay.sync(b, wardd_b)
     screens_b.take()
     ctx.prep(
-        "device 2 synced to the WM's head #%d through host 2's wardd" % head,
+        f"device 2 synced to the WM's head #{head} through host 2's wardd",
         synced.get("counter") == head,
         str(synced),
     )
@@ -1202,7 +1404,10 @@ def enter_wm_restored(ctx: Ctx) -> None:
     backed_up = _prep_write(ctx, b"q0", b"queued_0")
     ctx.base = backed_up - 10
     ctx.wm_backup.write_bytes((run_dir / "wm" / "wm.json").read_bytes())
-    ctx.prep("the stack backed up the WM's register at #%d" % backed_up, ctx.wm_backup.is_file())
+    ctx.prep(
+        f"the stack backed up the WM's register at #{backed_up}",
+        ctx.wm_backup.is_file(),
+    )
     _prep_write(ctx, b"contact3", b"carol_from_A")
     ctx.root_before = ward_relay.status(ctx.wardd_a).get("root")
     _prep_write(ctx, b"temp", b"short_lived")
@@ -1210,13 +1415,15 @@ def enter_wm_restored(ctx: Ctx) -> None:
     ctx.screens_a.take()
     root = ward_relay.status(ctx.wardd_a).get("root")
     ctx.prep(
-        "device 1 deleted temp: #%d has the root from before the add" % counter,
+        f"device 1 deleted temp: #{counter} has the root from before the add",
         counter == backed_up + 3 and root == ctx.root_before,
         f"counter={counter} root={root}",
     )
 
 
-def enter_with_device_2(ctx: Ctx, offset: int, key: bytes = b"q0", value: bytes = b"queued_0") -> None:
+def enter_with_device_2(
+    ctx: Ctx, offset: int, key: bytes = b"q0", value: bytes = b"queued_0"
+) -> None:
     # the relay and rollback scenarios: device 2 synced to the head device 1 builds on
     head = _prep_write(ctx, key, value)
     ctx.base = head - offset
@@ -1253,7 +1460,10 @@ def key_export(ctx: Ctx) -> None:
     ward_relay.open_store(a, wardd_a, evolu_node=evolu_node(a, ctx.credential_a))
     before = ward_relay.sync(a, wardd_a)["counter"]
     written = {}
-    for app_id, value in ((APP_ID, b"kept_by_stack_app"), (OTHER_APP_ID, b"kept_by_other_app")):
+    for app_id, value in (
+        (APP_ID, b"kept_by_stack_app"),
+        (OTHER_APP_ID, b"kept_by_other_app"),
+    ):
         result = ward.set_entry(a, app_id, b"vault1", value, provider_a)
         provider_a.apply_result(result, a)
         written[app_id] = result.entry_key
@@ -1304,7 +1514,6 @@ def key_export(ctx: Ctx) -> None:
     )
 
 
-
 def write_while_full(
     step: t.Callable[..., None],
     prep: t.Callable[..., None],
@@ -1326,7 +1535,11 @@ def write_while_full(
     owner = str(replication(ward_relay.status(wardd_a))["ownerId"])
     owner_limit(owner, 1)
     # the stack's own action, not a check: it changes the relay, it verifies nothing
-    prep("the stack used up the wallet's storage at the relay (limit 1 B)", True, f"owner {owner}: limit 1 B")
+    prep(
+        "the stack used up the wallet's storage at the relay (limit 1 B)",
+        True,
+        f"owner {owner}: limit 1 B",
+    )
 
     result = ward.set_entry(a, APP_ID, key, value, provider_a)
     provider_a.apply_result(result)
@@ -1334,20 +1547,23 @@ def write_while_full(
     screens_a.take()
     st_a = wait_status(wardd_a, lambda s: replication(s).get("reason") == "quota_full")
     step(
-        "device 1 wrote #%d while the relay was full, and the WM accepted it" % (head + 1),
+        f"device 1 wrote #{head + 1} while the relay was full, and the WM accepted it",
         counter == head + 1 and st_a.get("wmCounter") == head + 1,
         f"counter={counter} wmCounter={st_a.get('wmCounter')}",
     )
     step(
         "the relay refused device 1's records; host 1's wardd holds them, waiting",
-        replication(st_a).get("reason") == "quota_full" and replication(st_a).get("waiting", 0) > 0,
+        replication(st_a).get("reason") == "quota_full"
+        and replication(st_a).get("waiting", 0) > 0,
         str(replication(st_a)),
     )
 
     st_b = wait_status(wardd_b, lambda s: s.get("wmCounter") == head + 1)
     step(
-        "host 2's wardd cannot build the WM's head #%d from the relay: behind" % (head + 1),
-        st_b.get("wmCounter") == head + 1 and st_b.get("counter") == head and st_b.get("behind"),
+        f"host 2's wardd cannot build the WM's head #{head + 1} from the relay: behind",
+        st_b.get("wmCounter") == head + 1
+        and st_b.get("counter") == head
+        and st_b.get("behind"),
         str(st_b),
     )
     return owner
@@ -1375,17 +1591,31 @@ def missing_transition(
     what makes device 1's wardd send the waiting records again."""
     print("== WARD stack: the relay is missing a transition", flush=True)
     owner = write_while_full(
-        step, prep, a, wardd_a, provider_a, screens_a, wardd_b, head, b"late1", b"while_full"
+        step,
+        prep,
+        a,
+        wardd_a,
+        provider_a,
+        screens_a,
+        wardd_b,
+        head,
+        b"late1",
+        b"while_full",
     )
     b = new_session(client_b, 2)
     try:
         synced = ward_relay.sync(b, wardd_b)
-        step("device 2 cannot sync to the WM's head, which host 2's wardd cannot build", False, str(synced))
+        step(
+            "device 2 cannot sync to the WM's head, which host 2's wardd cannot build",
+            False,
+            str(synced),
+        )
     except ward_relay.WarddError as e:
         # wardd answers with the WM's attested head, then cannot give the link into it
         step(
             "device 2 cannot sync to the WM's head, which host 2's wardd cannot build",
-            e.code == "internal" and "does not hold the link into the WM head" in str(e),
+            e.code == "internal"
+            and "does not hold the link into the WM head" in str(e),
             f"{e.code}: {e}",
         )
     screens_b.take()
@@ -1393,23 +1623,31 @@ def missing_transition(
     owner_limit(owner, STORAGE)
     st_a = wait_status(
         wardd_a,
-        lambda s: replication(s).get("state") == "replicating"
-        and replication(s).get("waiting") == 0,
+        lambda s: (
+            replication(s).get("state") == "replicating"
+            and replication(s).get("waiting") == 0
+        ),
     )
     step(
         "storage added at the relay: host 1's wardd sent its waiting records",
-        replication(st_a).get("state") == "replicating" and replication(st_a).get("waiting") == 0,
+        replication(st_a).get("state") == "replicating"
+        and replication(st_a).get("waiting") == 0,
         str(replication(st_a)),
     )
     st_b = wait_replica(wardd_b, head + 1)
     step(
         "host 2's wardd received the missing transition from the relay: no longer behind",
-        st_b.get("counter") == st_b.get("wmCounter") == head + 1 and not st_b.get("behind"),
+        st_b.get("counter") == st_b.get("wmCounter") == head + 1
+        and not st_b.get("behind"),
         str(st_b),
     )
     b = new_session(client_b, 2)
     synced = ward_relay.sync(b, wardd_b)
-    step("device 2 synced to #%d through host 2's wardd" % (head + 1), synced.get("counter") == head + 1, str(synced))
+    step(
+        f"device 2 synced to #{head + 1} through host 2's wardd",
+        synced.get("counter") == head + 1,
+        str(synced),
+    )
     ward.get_entry(b, APP_ID, b"late1", provider_b)
     shown = screens_b.take()
     step(
@@ -1441,7 +1679,16 @@ def rollback_before_catch_up(
     #head+2 with #head's root."""
     print("== WARD stack: a rollback before the local replica catches up", flush=True)
     owner = write_while_full(
-        step, prep, a, wardd_a, provider_a, screens_a, wardd_b, head, b"late2", b"rolled_back"
+        step,
+        prep,
+        a,
+        wardd_a,
+        provider_a,
+        screens_a,
+        wardd_b,
+        head,
+        b"late2",
+        b"rolled_back",
     )
     st = ward_relay.status(wardd_b)
     kept_root = st.get("root")
@@ -1449,16 +1696,18 @@ def rollback_before_catch_up(
     targets = ward_relay.recovery_targets(wardd_b)
     newest = targets[0] if targets else {}
     step(
-        "host 2's wardd offers #%d, the newest head it can build, as a recovery target" % head,
+        f"host 2's wardd offers #{head}, the newest head it can build, as a recovery target",
         newest.get("counter") == head and newest.get("root") == kept_root,
         str(targets[:3]),
     )
 
     b = new_session(client_b, 2)
-    rolled = ward_relay.revert(b, wardd_b, head, bytes.fromhex(kept_root) if kept_root else None)
+    rolled = ward_relay.revert(
+        b, wardd_b, head, bytes.fromhex(kept_root) if kept_root else None
+    )
     shown = screens_b.take()
     step(
-        "device 2 rolled the wallet back to #%d through host 2's wardd: the WM accepted #%d with its root" % (head, head + 2),
+        f"device 2 rolled the wallet back to #{head} through host 2's wardd: the WM accepted #{head + 2} with its root",
         rolled.get("counter") == head + 2
         and rolled.get("root") == kept_root
         and ward_relay.status(wardd_b).get("wmCounter") == head + 2,
@@ -1468,14 +1717,18 @@ def rollback_before_catch_up(
     # the relay refuses device 2's rollback records too: device 1's wardd has #head+1, not +2
     st_a = wait_status(wardd_a, lambda s: s.get("wmCounter") == head + 2)
     step(
-        "host 1's wardd cannot build the rollback #%d yet: behind" % (head + 2),
+        f"host 1's wardd cannot build the rollback #{head + 2} yet: behind",
         st_a.get("wmCounter") == head + 2 and st_a.get("behind"),
         str(st_a),
     )
 
     owner_limit(owner, STORAGE)
+
     def done(st: dict) -> bool:
-        return replication(st).get("state") == "replicating" and replication(st).get("waiting") == 0
+        return (
+            replication(st).get("state") == "replicating"
+            and replication(st).get("waiting") == 0
+        )
 
     st_a, st_b = wait_status(wardd_a, done), wait_status(wardd_b, done)
     step(
@@ -1485,8 +1738,7 @@ def rollback_before_catch_up(
     )
     st_a, st_b = wait_replica(wardd_a, head + 2), wait_replica(wardd_b, head + 2)
     step(
-        "the replicas of hosts 1 and 2 build #%d with #%d's root: the late #%d arrived reverted"
-        % (head + 2, head, head + 1),
+        f"the replicas of hosts 1 and 2 build #{head + 2} with #{head}'s root: the late #{head + 1} arrived reverted",
         st_a.get("counter") == st_b.get("counter") == head + 2
         and st_a.get("root") == st_b.get("root") == kept_root
         and not st_a.get("behind")
@@ -1497,13 +1749,17 @@ def rollback_before_catch_up(
     synced = ward_relay.sync(a, wardd_a)
     shown = screens_a.take()
     step(
-        "device 1 adopted the rollback, which undoes its own #%d" % (head + 1),
+        f"device 1 adopted the rollback, which undoes its own #{head + 1}",
         synced.get("counter") == head + 2 and synced.get("root") == kept_root,
         f"{synced} | {shown}",
     )
     ward.get_entry(a, APP_ID, b"late2", provider_a)
     shown = screens_a.take()
-    step("device 1 read late2 as not found: the rollback removed it", "notfound" in shown.lower(), shown)
+    step(
+        "device 1 read late2 as not found: the rollback removed it",
+        "notfound" in shown.lower(),
+        shown,
+    )
     b = new_session(client_b, 2)
     ward_relay.sync(b, wardd_b)
     ward.get_entry(b, APP_ID, b"late1", provider_b)
@@ -1547,7 +1803,16 @@ def stranded_on_a_rolled_back_branch(
     url_a = os.environ.get("WARDD_SOCKET", ward_relay.WARDD_DEFAULT_SOCKET)
     url_b = os.environ["WARDD2_SOCKET"]
     owner = write_while_full(
-        step, prep, a, wardd_a, provider_a, screens_a, wardd_b, head, b"late3", b"stranded"
+        step,
+        prep,
+        a,
+        wardd_a,
+        provider_a,
+        screens_a,
+        wardd_b,
+        head,
+        b"late3",
+        b"stranded",
     )
 
     with (
@@ -1564,8 +1829,7 @@ def stranded_on_a_rolled_back_branch(
         counter = ward_relay.sync(b, b_via_a)["counter"]
         screens_b.take()
         step(
-            "device 2, plugged into host 1, wrote #%d on top of #%d"
-            % (head + 2, head + 1),
+            f"device 2, plugged into host 1, wrote #{head + 2} on top of #{head + 1}",
             counter == head + 2,
             f"counter={counter}",
         )
@@ -1579,8 +1843,7 @@ def stranded_on_a_rolled_back_branch(
         rolled = ward_relay.revert(b, wardd_b, kept.get("counter", head), kept_root)
         screens_b.take()
         step(
-            "device 2, back on host 2, rolled the wallet back to #%d: the WM accepted #%d"
-            % (head, head + 3),
+            f"device 2, back on host 2, rolled the wallet back to #{head}: the WM accepted #{head + 3}",
             kept.get("counter") == head and rolled.get("counter") == head + 3,
             f"targets={targets[:2]} rolled={rolled}",
         )
@@ -1595,8 +1858,7 @@ def stranded_on_a_rolled_back_branch(
         # each with the refusal it meets today: when the gap is closed, these steps say so
         attempts: list[tuple[str, t.Callable[[], t.Any], str]] = [
             (
-                "STRANDED: device 1 cannot sync through host 2's wardd (it lacks #%d -> #%d)"
-                % (head, head + 2),
+                f"STRANDED: device 1 cannot sync through host 2's wardd (it lacks #{head} -> #{head + 2})",
                 lambda: ward_relay.sync(session_a(), a_via_b),
                 "the host cannot continue the chain",
             ),
@@ -1606,7 +1868,7 @@ def stranded_on_a_rolled_back_branch(
                 "the host cannot continue the chain",
             ),
             (
-                "STRANDED: device 1 cannot roll back to #%d through host 2's wardd" % head,
+                f"STRANDED: device 1 cannot roll back to #{head} through host 2's wardd",
                 lambda: ward_relay.revert(session_a(), a_via_b, head, kept_root),
                 "the host cannot continue the chain",
             ),
@@ -1629,7 +1891,7 @@ def stranded_on_a_rolled_back_branch(
     owner_limit(owner, STORAGE)
     st_a, st_b = wait_replica(wardd_a, head + 3), wait_replica(wardd_b, head + 3)
     step(
-        "storage added at the relay: the replicas of hosts 1 and 2 build #%d" % (head + 3),
+        f"storage added at the relay: the replicas of hosts 1 and 2 build #{head + 3}",
         st_a.get("counter") == st_b.get("counter") == head + 3
         and not st_a.get("behind")
         and not st_b.get("behind"),
@@ -1638,10 +1900,11 @@ def stranded_on_a_rolled_back_branch(
     synced = ward_relay.sync(session_a(), wardd_a)
     shown = screens_a.take()
     step(
-        "with the whole path on its host, device 1 adopts #%d across the rollback" % (head + 3),
+        f"with the whole path on its host, device 1 adopts #{head + 3} across the rollback",
         synced.get("counter") == head + 3 and "discarded" in shown.lower(),
         f"{synced} | {shown}",
     )
+
 
 # A BIP-388 wallet policy as a sticky record: what F1.6 keeps under the policy's name. The
 # registration itself (parsing, the policy screen) is not in this firmware yet; the record is.
@@ -1671,7 +1934,10 @@ def sticky_policy(
     policy from WARD into its own offline store only after its user confirms, verified against
     the head it adopted; then it reads it with no host proof and no WM, and keeping the identical
     policy again is a no-op that asks nothing."""
-    print("== WARD stack: sticky policies: backed up automatically, restored on confirmation", flush=True)
+    print(
+        "== WARD stack: sticky policies: backed up automatically, restored on confirmation",
+        flush=True,
+    )
 
     # device 1 registers the policy: on its screen, into its offline store, queued for backup
     a = new_session(client_a, 1)
@@ -1721,7 +1987,7 @@ def sticky_policy(
     ward.pin_cached_entry(b, APP_ID, POLICY_ID, ward_relay.WarddProvider(wardd_b))
     shown = screens_b.take()
     step(
-        "device 2 restored policy alice-bob-2of2 from WARD after its user confirmed: verified against #%d and kept on the device" % synced.get("counter", -1),
+        f"device 2 restored policy alice-bob-2of2 from WARD after its user confirmed: verified against #{synced.get('counter', -1)} and kept on the device",
         "Keepforofflineuse" in shown and "alice-bob-2of2" in shown,
         shown,
     )
@@ -1743,7 +2009,9 @@ def sticky_policy(
     ward_relay.open_store(again, wardd_b, evolu_node=evolu_node(again, credential_b))
     ward_relay.sync(again, wardd_b)
     screens_b.take()
-    done = ward.pin_cached_entry(again, APP_ID, POLICY_ID, ward_relay.WarddProvider(wardd_b))
+    done = ward.pin_cached_entry(
+        again, APP_ID, POLICY_ID, ward_relay.WarddProvider(wardd_b)
+    )
     asked = screens_b.take()
     step(
         "device 2 keeping the identical policy alice-bob-2of2 again is a no-op that asks nothing",
@@ -1763,7 +2031,10 @@ def revert_hides_a_queued_conflict(ctx: Ctx) -> None:
     step = ctx.step
     print("== WARD stack: GAP: a revert hides a queued conflict", flush=True)
     wardd_a, screens_a = ctx.wardd_a, ctx.screens_a
-    wardd_b, screens_b = t.cast(ward_relay.WarddClient, ctx.wardd_b), t.cast(Screens, ctx.screens_b)
+    wardd_b, screens_b = (
+        t.cast(ward_relay.WarddClient, ctx.wardd_b),
+        t.cast(Screens, ctx.screens_b),
+    )
     provider_b = t.cast(ward_relay.WarddProvider, ctx.provider_b)
     a = ctx.a = new_session(ctx.client, 1)
     ward_relay.sync(a, wardd_a)
@@ -1777,7 +2048,9 @@ def revert_hides_a_queued_conflict(ctx: Ctx) -> None:
     ward.queue_set_entry(a, APP_ID, b"revisit_x", b"v3")
     ward.queue_set_entry(a, APP_ID, b"revisit_y", b"y2")
     screens_a.take()
-    queued = [ward.queue_get_entry(a, APP_ID, name) for name in (b"revisit_x", b"revisit_y")]
+    queued = [
+        ward.queue_get_entry(a, APP_ID, name) for name in (b"revisit_x", b"revisit_y")
+    ]
     screens_a.take()
     step(
         "device 1 queued revisit_x = v3 and revisit_y = y2 with v2 and y1 in view",
@@ -1789,7 +2062,9 @@ def revert_hides_a_queued_conflict(ctx: Ctx) -> None:
     b = new_session(ctx.client_b, 2)
     ward_relay.sync(b, wardd_b)
     screens_b.take()
-    rolled = ward_relay.revert(b, wardd_b, target, bytes.fromhex(target_root) if target_root else None)
+    rolled = ward_relay.revert(
+        b, wardd_b, target, bytes.fromhex(target_root) if target_root else None
+    )
     shown = screens_b.take()
     step(
         "device 2 reverted the wallet to the head where revisit_x = v1 and revisit_y is absent",
@@ -1804,7 +2079,9 @@ def revert_hides_a_queued_conflict(ctx: Ctx) -> None:
     screens_a.take()
     step(
         "device 1 synced across the revert, was told changes were discarded, and still holds its queued changes",
-        synced.get("counter") == head + 1 and "discarded" in shown.lower() and still.pending,
+        synced.get("counter") == head + 1
+        and "discarded" in shown.lower()
+        and bool(still.pending),
         f"{synced} | pending={still.pending} | {shown}",
     )
 
@@ -1861,13 +2138,17 @@ def mvp_session(
     backup, restores the policy on its user's confirmation, reads it offline, and keeping the
     identical policy again asks nothing -- the MVP variants of the WM session's last steps."""
     run_dir = Path(os.environ["WARD_STACK_RUN_DIR"])
-    print("== WARD stack: MVP session: sticky policies with no WARD Manager", flush=True)
+    print(
+        "== WARD stack: MVP session: sticky policies with no WARD Manager", flush=True
+    )
     a = new_session(client_a, 1)
     ward_relay.open_store(a, wardd_a, evolu_node=evolu_node(a, credential_a))
     if os.environ.get("WARD_QM_URL"):
         owner = str(replication(ward_relay.status(wardd_a))["ownerId"])
         owner_limit(owner, STORAGE)
-        st = wait_status(wardd_a, lambda s: replication(s).get("state") == "replicating")
+        st = wait_status(
+            wardd_a, lambda s: replication(s).get("state") == "replicating"
+        )
         step(
             "MVP: the Evolu relay admits the wallet once its Quota Manager holds storage for the owner",
             replication(st).get("state") == "replicating",
@@ -1931,7 +2212,9 @@ def mvp_session(
                 synced.get("counter") == before + 1,
                 str(synced),
             )
-            ward.pin_cached_entry(b, APP_ID, POLICY_ID, ward_relay.WarddProvider(wardd_b))
+            ward.pin_cached_entry(
+                b, APP_ID, POLICY_ID, ward_relay.WarddProvider(wardd_b)
+            )
             shown = screens_b.take()
             step(
                 "MVP: device 2 restored policy alice-bob-2of2 from WARD after its user confirmed, with no WARD Manager",
@@ -1947,7 +2230,9 @@ def mvp_session(
                 f"pending={copy.pending}",
             )
             again = new_session(client_b, 2)
-            ward_relay.open_store(again, wardd_b, evolu_node=evolu_node(again, credential_b))
+            ward_relay.open_store(
+                again, wardd_b, evolu_node=evolu_node(again, credential_b)
+            )
             ward_relay.catch_up(again, wardd_b)
             screens_b.take()
             done = ward.pin_cached_entry(

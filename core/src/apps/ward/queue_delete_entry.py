@@ -29,11 +29,15 @@ async def queue_delete_entry(msg: WardQueueDeleteEntry) -> WardQueueDeleteAck:
         return WardQueueDeleteAck(missing=True)
 
     unreadable = status == offline_store.CORRUPT or entry is None
-    queued = not unreadable and entry.pending
+    queued = not unreadable and entry is not None and entry.pending
     if not queued and not msg.local_copy:
         return WardQueueDeleteAck(missing=True)
 
-    shown = (offline_store.UNREADABLE, False) if unreadable else (display_bytes(entry.value), True)
+    shown = (
+        (offline_store.UNREADABLE, False)
+        if unreadable or entry is None
+        else (display_bytes(entry.value), True)
+    )
     # CORRUPT also covers a miss beside some OTHER unreadable record: say so, and erase that one
     by_name = not unreadable or await offline_store.named(key_type, app_id, identifier)
 
@@ -50,7 +54,9 @@ async def queue_delete_entry(msg: WardQueueDeleteEntry) -> WardQueueDeleteAck:
         removed = WardLocalRecord.QUEUED_CHANGE
     else:
         title, label = "Remove offline copy?", "Removing"
-        tail = [("Note", "The entry itself is not deleted, only this device's copy.", False)]
+        tail = [
+            ("Note", "The entry itself is not deleted, only this device's copy.", False)
+        ]
         removed = WardLocalRecord.LOCAL_COPY
     props = entry_props(app_id, identifier) + [(label,) + shown] + tail
 

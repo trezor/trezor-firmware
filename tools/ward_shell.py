@@ -62,9 +62,13 @@ def _b(text: "str | bytes") -> bytes:
 class Device:
     """One emulator, its wardd, and a session on it."""
 
-    def __init__(self, name: str, port: int, wardd_socket: str, token: str, manual: bool) -> None:
+    def __init__(
+        self, name: str, port: int, wardd_socket: str, token: str, manual: bool
+    ) -> None:
         self.name = name
-        self.debug = DebugLink(UdpTransport(f"127.0.0.1:{port + 1}"), auto_interact=True)
+        self.debug = DebugLink(
+            UdpTransport(f"127.0.0.1:{port + 1}"), auto_interact=True
+        )
         self.screens = Screens(self.debug, 0.0)
         callback = None if manual else self._confirm
         # as the adapter's host key: the WARD app role belongs to the host that took it
@@ -142,18 +146,24 @@ class Device:
 
     def put(self, identifier: "str | bytes", value: "str | bytes") -> t.Any:
         return self._write(
-            "put", lambda p: ward.set_entry(self.session, APP_ID, _b(identifier), _b(value), p)
+            "put",
+            lambda p: ward.set_entry(
+                self.session, APP_ID, _b(identifier), _b(value), p
+            ),
         )
 
     def point(self, identifier: "str | bytes", target: "str | bytes") -> t.Any:
         return self._write(
             "pointer",
-            lambda p: ward.set_pointer(self.session, APP_ID, _b(identifier), _b(target), p),
+            lambda p: ward.set_pointer(
+                self.session, APP_ID, _b(identifier), _b(target), p
+            ),
         )
 
     def delete(self, identifier: "str | bytes") -> t.Any:
         return self._write(
-            "delete", lambda p: ward.delete_entry(self.session, APP_ID, _b(identifier), p)
+            "delete",
+            lambda p: ward.delete_entry(self.session, APP_ID, _b(identifier), p),
         )
 
     def get(self, identifier: "str | bytes") -> t.Any:
@@ -165,18 +175,22 @@ class Device:
     def queue(self, identifier: "str | bytes", value: "str | bytes") -> t.Any:
         return self._call(
             "queue",
-            lambda: ward.queue_set_entry(self.session, APP_ID, _b(identifier), _b(value)),
+            lambda: ward.queue_set_entry(
+                self.session, APP_ID, _b(identifier), _b(value)
+            ),
         )
 
     def local(self, identifier: "str | bytes") -> t.Any:
         """WardQueueGetEntry: the device's own copy, no host involved."""
         return self._call(
-            "local read", lambda: ward.queue_get_entry(self.session, APP_ID, _b(identifier))
+            "local read",
+            lambda: ward.queue_get_entry(self.session, APP_ID, _b(identifier)),
         )
 
     def flush(self, max_batch: int = 8) -> t.Any:
         return self._call(
-            "flush", lambda: ward_relay.flush(self.session, self.wardd, max_batch=max_batch)
+            "flush",
+            lambda: ward_relay.flush(self.session, self.wardd, max_batch=max_batch),
         )
 
     # --- ADVERSARIAL TESTS: device 2's wardd serves an older state on purpose -------------
@@ -259,5 +273,7 @@ def wm_up() -> bool:
 
 
 if __name__ == "__main__":
-    os.environ.setdefault("PYTHONPATH", str(Path(__file__).resolve().parents[1] / "python" / "src"))
+    os.environ.setdefault(
+        "PYTHONPATH", str(Path(__file__).resolve().parents[1] / "python" / "src")
+    )
     main()

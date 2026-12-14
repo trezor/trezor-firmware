@@ -197,11 +197,21 @@ def _key(label: str) -> str:
 
 
 _STEPS = {
-    'device 1 wrote vault1 in two applications of the wallet, stack_app and other_app': About("Device 1 writes the same identifier, vault1, in two applications: two leaves at two paths, each value sealed under its own application's key. The WM accepts both transitions."),
-    "device 1 exported stack_app's content key after its user held to confirm": About("WardExportKeys for stack_app: the device shows the application, says the computer can read its values without the Trezor and that the release is permanent, and releases K_data(stack_app) only after the user holds to confirm. Nothing else leaves: no path or name key, no other application's key, nothing that authorises a change."),
-    "with the exported key alone, host 1 decrypted stack_app's vault1 from its wardd replica": About("The host asks its wardd for the leaf at vault1's path and opens the sealed content with the released key (AES-256-GCM, bound to the path), as any holder of the key can -- no device involved. The value device 1 wrote comes out."),
-    "the exported key does not open other_app's vault1 in the same replica": About("The same key on other_app's leaf in the same replica: the tag does not verify, so nothing opens. A released key reads its own application and no other."),
-    "host 2 decrypted stack_app's vault1 with the exported key from its replica, filled from the relay": About("Host 2's replica holds only what the relay carried. The released key opens stack_app's value there too: what is stored at the relay is readable to the key's holder, and only to it."),
+    "device 1 wrote vault1 in two applications of the wallet, stack_app and other_app": About(
+        "Device 1 writes the same identifier, vault1, in two applications: two leaves at two paths, each value sealed under its own application's key. The WM accepts both transitions."
+    ),
+    "device 1 exported stack_app's content key after its user held to confirm": About(
+        "WardExportKeys for stack_app: the device shows the application, says the computer can read its values without the Trezor and that the release is permanent, and releases K_data(stack_app) only after the user holds to confirm. Nothing else leaves: no path or name key, no other application's key, nothing that authorises a change."
+    ),
+    "with the exported key alone, host 1 decrypted stack_app's vault1 from its wardd replica": About(
+        "The host asks its wardd for the leaf at vault1's path and opens the sealed content with the released key (AES-256-GCM, bound to the path), as any holder of the key can -- no device involved. The value device 1 wrote comes out."
+    ),
+    "the exported key does not open other_app's vault1 in the same replica": About(
+        "The same key on other_app's leaf in the same replica: the tag does not verify, so nothing opens. A released key reads its own application and no other."
+    ),
+    "host 2 decrypted stack_app's vault1 with the exported key from its replica, filled from the relay": About(
+        "Host 2's replica holds only what the relay carried. The released key opens stack_app's value there too: what is stored at the relay is readable to the key's holder, and only to it."
+    ),
     "MVP: the Evolu relay admits the wallet once its Quota Manager holds storage for the owner": About(
         "As in the WM session: the relay admits the wallet's owner only while its Quota Manager holds storage for it."
     ),
@@ -688,7 +698,9 @@ _REVISIT = {
         "change queued before the revert."
     ),
 }
-_STEPS.update({label: replace(about, revisit=True) for label, about in _REVISIT.items()})
+_STEPS.update(
+    {label: replace(about, revisit=True) for label, about in _REVISIT.items()}
+)
 
 STEPS = {_key(label): about for label, about in _STEPS.items()}
 
@@ -962,7 +974,7 @@ def _messages(records: list[Record]) -> list[str]:
     if not records:
         return []
     shown = [c for c in COMPONENTS if any(r.source == c for r in records)]
-    silent = [COMPONENTS[c] for c in COMPONENTS if c not in shown]
+    silent = [name for c, name in COMPONENTS.items() if c not in shown]
     first, last = records[0], records[-1]
     lines = [
         f"{len(records)} message{'s' if len(records) != 1 else ''}, "
@@ -1200,7 +1212,9 @@ def _relayed(step: Step) -> tuple[dict[tuple[str, str], str], set[int]]:
     # (wardd, call, message): sent, not yet received
     pending: list[tuple[str, str, str]] = []
     answering: dict[str, tuple[str, str]] = {}  # device -> the (wardd, call) it answers
-    direct: set[str] = set()  # devices whose last request in the window came from the host
+    direct: set[str] = (
+        set()
+    )  # devices whose last request in the window came from the host
     # `-> Name` lines already matched by a device line logged before them
     early: set[int] = set()
     sends = [
@@ -1358,7 +1372,12 @@ def flow(
                         # the root of the head a persisted catch-up stored: the device's line
                         # says only its counter, the call's result says both
                         device = devices[(src, number)]
-                        heads[device] = (caught_up[0], local.group(2), caught_up[2], caught_up[3])
+                        heads[device] = (
+                            caught_up[0],
+                            local.group(2),
+                            caught_up[2],
+                            caught_up[3],
+                        )
                     if outcome == "ok" and name in ("openStore", "status") and local:
                         n = int(local.group(1))
                         known = heads.get(src)
@@ -1533,7 +1552,12 @@ def flow(
                     if restored and int(restored.group(1)) != c:
                         # the backup's head, whose root the stack does not say
                         c, r = int(restored.group(1)), None
-                    heads["wm"] = (c, r, "down" if down else "" if up else remark, session)
+                    heads["wm"] = (
+                        c,
+                        r,
+                        "down" if down else "" if up else remark,
+                        session,
+                    )
     return out
 
 
@@ -1595,7 +1619,9 @@ def _device_session(body: str, known: Head | None) -> str | None:
     if caught:
         to, stamp, kept = caught.groups()
         dated = (
-            f"; dated by the WM's attestation at {_utc(int(stamp))}" if stamp.isdigit() else ""
+            f"; dated by the WM's attestation at {_utc(int(stamp))}"
+            if stamp.isdigit()
+            else ""
         )
         if kept == "persisted":
             return f"caught up to #{to} without the WM and persisted it{dated}"
@@ -1692,14 +1718,13 @@ def not_taking_part(step: Step, taking_part: set[str] | None = None) -> str:
         taking_part = {r for row in flow(step) for r in (row.sender, row.receiver)}
     in_setup = {r.source for r in setup_records(step)}
     names = []
-    for role in COMPONENTS:
+    for role, name in COMPONENTS.items():
         if role == "adapter" or role in taking_part:
             continue
         if role not in step.heads and role not in in_setup:
             continue
         names.append(
-            COMPONENTS[role]
-            + (" (took part in the setup only)" if role in in_setup else "")
+            name + (" (took part in the setup only)" if role in in_setup else "")
         )
     return ", ".join(names)
 
@@ -1799,8 +1824,7 @@ LEGEND = (
 
 def _counts(steps: list[Step]) -> str:
     counts = {
-        v: sum(s.verdict == v for s in steps)
-        for v in ("PASSED", "CAUGHT", "FAILED")
+        v: sum(s.verdict == v for s in steps) for v in ("PASSED", "CAUGHT", "FAILED")
     }
     return (
         ", ".join(f"{n} {v.lower()}" for v, n in counts.items() if n)
@@ -1839,10 +1863,6 @@ def write_step_logs(run_dir: Path) -> Path | None:
     previous: Step | None = None
     for session in sorted({s.session for s in steps}):
         mine = [s for s in steps if s.session == session and not s.setup]
-        counts = {
-            v: sum(s.verdict == v for s in mine)
-            for v in ("PASSED", "CAUGHT", "FAILED")
-        }
         index += [
             f"## Session {session}: {results.get(session, 'did not finish')}",
             "",

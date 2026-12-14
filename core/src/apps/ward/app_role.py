@@ -36,7 +36,7 @@ def _app_label() -> str:
     return app_name or host_name or "an unnamed application"
 
 
-async def require_ward_app(msg_type: int, msg: "Msg") -> None:
+async def require_ward_app(msg_type: int, msg: "protobuf.MessageType") -> None:
     """Refuse with `DataError` unless this channel's host holds the WARD role; pin it on first use.
 
     Runs from the wire filter, before the request is looked at.

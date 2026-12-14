@@ -30,9 +30,8 @@ with a key of its own, and a codec-protocol context has no key at all.
 
 import pytest
 
-from trezorlib import exceptions
+from trezorlib import exceptions, ward
 from trezorlib import messages as m
-from trezorlib import ward
 from trezorlib.debuglink import DebugSession as Session
 from trezorlib.debuglink import TrezorTestContext as Client
 
@@ -218,7 +217,9 @@ def test_every_host_facing_ward_message_is_covered(client: Client) -> None:
             f"{type(answer).__name__} by a host that does not hold the WARD role"
         )
         assert answer.code == m.FailureType.DataError, f"{request}: {answer}"
-        assert answer.message == _ROLE_REFUSAL, f"{request} failed for another reason: {answer.message}"
+        assert answer.message == _ROLE_REFUSAL, (
+            f"{request} failed for another reason: {answer.message}"
+        )
 
     for reply in _WORKFLOW_REPLIES:
         answer = session_b.call_raw(reply)
@@ -245,9 +246,7 @@ def test_reset_hands_the_role_to_whoever_asks_next(client: Client) -> None:
         _offline_read(session_b)
 
     with session_b.test_ctx as ctx:
-        ctx.set_expected_responses(
-            [m.ButtonRequest(name="ward_reset_app"), m.Success]
-        )
+        ctx.set_expected_responses([m.ButtonRequest(name="ward_reset_app"), m.Success])
         ctx.set_input_flow(InputFlowConfirmAllWarnings(session_b).get())
         ack = ward.reset_app(session_b)
     # The message is the difference between retiring a pin and there having been none, which success
@@ -272,9 +271,7 @@ def test_resetting_an_unclaimed_device_says_so(client: Client) -> None:
     session = _rehandshake(client, _KEY_A)
 
     with session.test_ctx as ctx:
-        ctx.set_expected_responses(
-            [m.ButtonRequest(name="ward_reset_app"), m.Success]
-        )
+        ctx.set_expected_responses([m.ButtonRequest(name="ward_reset_app"), m.Success])
         ctx.set_input_flow(InputFlowConfirmAllWarnings(session).get())
         ack = ward.reset_app(session)
 

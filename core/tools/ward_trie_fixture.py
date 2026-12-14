@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# pyright: reportAttributeAccessIssue=false, reportMissingImports=false
 """Generate (or check) the cross-implementation WARD trie conformance fixture.
 
     core/tools/ward_trie_fixture.py            # rewrite the fixture
@@ -210,7 +211,7 @@ def build(keys: list[bytes]) -> list[dict]:
 
         # The fixture is only written when the deriver and the rebuilder agree. A fixture
         # generated from one of them alone would enshrine whichever was wrong.
-        assert root == model.root(), "deriver and rebuilder disagree at %r" % (record,)
+        assert root == model.root(), f"deriver and rebuilder disagree at {record!r}"
         record["root"] = root.hex()
         steps.append(record)
 
@@ -244,7 +245,7 @@ def generate() -> dict:
     }
 
 
-def _check_coverage(data: dict) -> None:
+def _check_coverage(data: dict) -> dict[str, int]:
     """Refuse to write a fixture that does not reach the shapes that have actually broken.
 
     A conformance fixture that silently covers only the easy cases is worse than none: it
@@ -254,9 +255,9 @@ def _check_coverage(data: dict) -> None:
     for name, g in data["geometries"].items():
         ops = [s["op"] for s in g["steps"]]
         if not any(s.get("last") for s in g["steps"] if s["op"] == "delete"):
-            raise SystemExit("fixture geometry %r never empties the tree" % name)
+            raise SystemExit(f"fixture geometry {name!r} never empties the tree")
         if ops[-1] != "insert":
-            raise SystemExit("fixture geometry %r never writes after emptying" % name)
+            raise SystemExit(f"fixture geometry {name!r} never writes after emptying")
     return {
         n: sum(1 for s in g["steps"] if s["op"] == "delete")
         for n, g in data["geometries"].items()
@@ -270,22 +271,20 @@ def main() -> int:
 
     if "--check" in sys.argv:
         if not FIXTURE.exists():
-            print("MISSING: %s" % FIXTURE)
+            print(f"MISSING: {FIXTURE}")
             return 1
         if FIXTURE.read_text() != text:
-            print("STALE: %s does not match what the generator produces" % FIXTURE)
+            print(f"STALE: {FIXTURE} does not match what the generator produces")
             return 1
-        print("up to date: %s" % FIXTURE)
+        print(f"up to date: {FIXTURE}")
         return 0
 
     FIXTURE.parent.mkdir(parents=True, exist_ok=True)
     FIXTURE.write_text(text)
     total = sum(len(g["steps"]) for g in data["geometries"].values())
-    print(
-        "wrote %s (%d geometries, %d steps)" % (FIXTURE, len(data["geometries"]), total)
-    )
+    print(f"wrote {FIXTURE} ({len(data['geometries'])} geometries, {total} steps)")
     for name in sorted(kinds):
-        print("  %-14s deletes: %d" % (name, kinds[name]))
+        print(f"  {name:<14} deletes: {kinds[name]}")
     return 0
 
 

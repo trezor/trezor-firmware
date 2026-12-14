@@ -35,9 +35,8 @@ those helpers already encode.
 
 import pytest
 
-from trezorlib import display_address, exceptions
+from trezorlib import display_address, exceptions, ward
 from trezorlib import messages as m
-from trezorlib import ward
 from trezorlib.debuglink import DebugSession as Session
 
 from ...input_flows import InputFlowConfirmAllWarnings

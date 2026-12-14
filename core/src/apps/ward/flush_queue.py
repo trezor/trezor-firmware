@@ -1,8 +1,9 @@
+from micropython import const
 from typing import TYPE_CHECKING
 
-from micropython import const
-
 if TYPE_CHECKING:
+    from buffer_types import AnyBytes
+
     from trezor.messages import (
         WardFlushQueue,
         WardLeafAck,
@@ -15,7 +16,7 @@ async def _seal(
     entry_key: bytes,
     key_type: str,
     app_id: str,
-    identifier: bytes,
+    identifier: AnyBytes,
     value: bytes,
     c_leaf: int,
 ) -> tuple:
@@ -31,7 +32,11 @@ async def _seal(
 
 
 def _derive(
-    entry_key: bytes, old_leaf: "bytes | None", parts: tuple, material: tuple, root: bytes
+    entry_key: bytes,
+    old_leaf: "bytes | None",
+    parts: tuple,
+    material: tuple,
+    root: bytes,
 ) -> bytes:
     """The root after writing `parts` at `entry_key`, from verified pull material."""
     from .trie import compute_new_root
@@ -62,7 +67,11 @@ async def _in_conflict(entry: StoredEntry, entry_key: bytes, old_leaf: bytes) ->
 
 
 async def _publish_or_settle(
-    entry: StoredEntry, key_type: str, app_id: str, identifier: bytes, old_leaf: "bytes | None"
+    entry: StoredEntry,
+    key_type: str,
+    app_id: str,
+    identifier: AnyBytes,
+    old_leaf: "bytes | None",
 ) -> bool:
     """Whether to publish this queued change now. False: it was settled here instead.
 
@@ -85,9 +94,11 @@ async def _publish_or_settle(
     # the path, as wardd logs it; values never reach the log
     entry_key = await entry_key_for(app_id, identifier)
     shown = entry_key[:6].hex()
-    base = "none (restored)" if entry.base is None else "#%d" % entry.base
+    base = "none (restored)" if entry.base is None else f"#{entry.base}"
     if old_leaf is None:
-        log.info(__name__, "flush: entry=%s base=%s: nothing published there", shown, base)
+        log.info(
+            __name__, "flush: entry=%s base=%s: nothing published there", shown, base
+        )
         return True  # nothing published here, so nothing to overwrite
     entry_type, c_leaf, theirs = open_content(
         await derive_k_data(app_id), entry_key, old_leaf
@@ -129,7 +140,7 @@ async def _publish_or_settle(
 
     props = entry_props(app_id, identifier)
     props.append(
-        ("Published (change #%d)" % c_leaf, display_content((entry_type, theirs)), True)
+        (f"Published (change #{c_leaf})", display_content((entry_type, theirs)), True)
     )
     props.append(("Yours (queued offline)", display_bytes(entry.value), True))
     props.append(
@@ -145,7 +156,11 @@ async def _publish_or_settle(
             verb="Keep yours",
             br_code=ButtonRequestType.Other,
         )
-        log.info(__name__, "flush: conflict entry=%s resolved: KEEP NEW (publish the queued value)", shown)
+        log.info(
+            __name__,
+            "flush: conflict entry=%s resolved: KEEP NEW (publish the queued value)",
+            shown,
+        )
         return True
     except ActionCancelled:
         pass
@@ -161,7 +176,9 @@ async def _publish_or_settle(
             br_code=ButtonRequestType.Other,
         )
     except ActionCancelled:
-        log.info(__name__, "flush: conflict entry=%s left unresolved: stays pending", shown)
+        log.info(
+            __name__, "flush: conflict entry=%s left unresolved: stays pending", shown
+        )
         raise
     await keep_theirs()
     log.info(
@@ -185,10 +202,10 @@ async def flush_queue(
     from trezor.wire import DataError
 
     from . import offline_store
-    from .transition import authorise
     from .common import online, pull_leaf, require_initialized
     from .keys import ENTRY_TYPE_ADDRESS, entry_key_for
     from .root import get_counter, get_root, root_for_write
+    from .transition import authorise
 
     require_initialized()
 
@@ -255,7 +272,12 @@ async def flush_queue(
 
     from trezor import log
 
-    log.info(__name__, "flush: publishing entry=%s as change #%d", entry_key[:6].hex(), counter)
+    log.info(
+        __name__,
+        "flush: publishing entry=%s as change #%d",
+        entry_key[:6].hex(),
+        counter,
+    )
 
     remaining = await offline_store.count_unsent()
 
@@ -286,11 +308,11 @@ async def _flush_batch(limit: int) -> "WardLeafAck":
     from trezor.wire import DataError
 
     from . import offline_store
-    from .transition import authorise
     from .common import pull_leaf
     from .keys import derive_wallet_id, entry_key_for
     from .leaf import value_digest
     from .root import get_counter, get_root, root_for_write
+    from .transition import authorise
 
     queued = [
         e
@@ -345,10 +367,10 @@ async def _flush_batch(limit: int) -> "WardLeafAck":
     to_counter = from_counter + len(folded)
     step, advance = await authorise(from_counter, from_root, to_counter, running)
 
-    if not ward_store.claims_fit(
-        await derive_wallet_id(), [e[0].slot for e in folded]
-    ):
-        raise DataError("WARD: cannot record this batch; settle the pending changes first")
+    if not ward_store.claims_fit(await derive_wallet_id(), [e[0].slot for e in folded]):
+        raise DataError(
+            "WARD: cannot record this batch; settle the pending changes first"
+        )
     # every claim names the batch's one authorisation, so one adopted link settles them all
     for entry, *_rest in folded:
         await offline_store.mark_offered(entry, to_counter, step)

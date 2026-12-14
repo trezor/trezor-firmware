@@ -118,7 +118,10 @@ def test_wardd_replicates_through_the_relay_and_logs_verbosely(launch_args) -> N
     try:
         config = json.loads((root / "config.json").read_text())
         wardd, _ = command(config, "wardd", root / "config.json")
-        assert wardd[wardd.index("--relay") + 1] == f"ws://127.0.0.1:{env['WARD_RELAY_PORT']}"
+        assert (
+            wardd[wardd.index("--relay") + 1]
+            == f"ws://127.0.0.1:{env['WARD_RELAY_PORT']}"
+        )
         assert "--verbose" in wardd and "--memory" not in wardd
         assert wardd[wardd.index("--token-file") + 1] == str(root / "token")
         relay, _ = command(config, "relay", root / "config.json")
@@ -142,7 +145,9 @@ def test_wardd_asks_the_separate_wm_which_keeps_its_own_state(launch_args) -> No
     try:
         config = json.loads((root / "config.json").read_text())
         wardd, _ = command(config, "wardd", root / "config.json")
-        assert wardd[wardd.index("--wm") + 1] == f"http://127.0.0.1:{env['WARD_WM_PORT']}"
+        assert (
+            wardd[wardd.index("--wm") + 1] == f"http://127.0.0.1:{env['WARD_WM_PORT']}"
+        )
         wm, directory = command(config, "wm", root / "config.json")
         assert "src/wmCli.ts" in wm
         assert wm[wm.index("--port") + 1] == env["WARD_WM_PORT"]
@@ -161,9 +166,15 @@ def test_the_second_device_has_its_own_wardd_and_emulator_and_waits_for_the_adap
     try:
         config = json.loads((root / "config.json").read_text())
         wardd2, _ = command(config, "wardd2", root / "config.json")
-        assert wardd2[wardd2.index("--socket") + 1] == config["environment"]["WARDD2_SOCKET"]
+        assert (
+            wardd2[wardd2.index("--socket") + 1]
+            == config["environment"]["WARDD2_SOCKET"]
+        )
         assert wardd2[wardd2.index("--data-dir") + 1] == str(root / "wardd2")
-        assert wardd2[wardd2.index("--relay") + 1] == f"ws://127.0.0.1:{env['WARD_RELAY_PORT']}"
+        assert (
+            wardd2[wardd2.index("--relay") + 1]
+            == f"ws://127.0.0.1:{env['WARD_RELAY_PORT']}"
+        )
         # only the second device's wardd plays the hostile host
         assert "--adversarial-tests" in wardd2
         wardd, _ = command(config, "wardd", root / "config.json")
@@ -321,7 +332,9 @@ def test_stop_releases_the_emulator_wait_command(tmp_path: Path) -> None:
         while not (tmp_path / "emulator.ready").exists():
             assert time.monotonic() < deadline
             time.sleep(0.05)
-        subprocess.run([sys.executable, str(SCRIPT), "--stop", str(tmp_path)], check=True)
+        subprocess.run(
+            [sys.executable, str(SCRIPT), "--stop", str(tmp_path)], check=True
+        )
         assert wait.wait(timeout=5) == 0
     finally:
         if wait.poll() is None:
@@ -354,7 +367,8 @@ def test_every_adapter_step_is_explained() -> None:
     missing = [
         label
         for label in labels
-        if explain(label.replace("%d", "7").replace("%s", "2026-01-01 00:00:00")) is None
+        if explain(label.replace("%d", "7").replace("%s", "2026-01-01 00:00:00"))
+        is None
     ]
     assert missing == []
 
@@ -396,13 +410,20 @@ def test_step_logs_cut_the_timeline_at_each_step(tmp_path: Path) -> None:
     assert "1 passed, 1 caught" in text
     opened = (tmp_path / f"steps/{OPENED}.md").read_text()
     # the WM's start-up and wardd's call fall into the first step; columns only for who spoke
-    assert "| Time (UTC) | WARD Manager | wardd (host 1) | adapter (Suite/Connect of hosts 1 and 2) |" in opened
+    assert (
+        "| Time (UTC) | WARD Manager | wardd (host 1) | adapter (Suite/Connect of hosts 1 and 2) |"
+        in opened
+    )
     assert "**PASSED**" in opened
-    assert "[1] #3 openStore ok counter=0 root=-" in opened  # its own timestamp moved out
+    assert (
+        "[1] #3 openStore ok counter=0 root=-" in opened
+    )  # its own timestamp moved out
     caught = (tmp_path / f"steps/{CAUGHT}.md").read_text()
     assert "**CAUGHT**" in caught and "wardd must refuse the sync" in caught
     assert "- wardd (host 1): `[1] #24 sync FAILED wm_unavailable: gone`" in caught
-    assert "| 12.3 apps.ward.sync INF sync \\| refused; 1 &lt; 2 |" in caught  # cell escapes
+    assert (
+        "| 12.3 apps.ward.sync INF sync \\| refused; 1 &lt; 2 |" in caught
+    )  # cell escapes
     assert f"]({CAUGHT}.diagram.md)" in caught
     diagram = (tmp_path / f"steps/{CAUGHT}.diagram.md").read_text()
     assert "```mermaid\nsequenceDiagram\n" in diagram
@@ -413,7 +434,9 @@ def test_step_logs_cut_the_timeline_at_each_step(tmp_path: Path) -> None:
     assert "    W1--xH1: sync FAILED wm_unavailable: gone" in diagram
 
 
-def test_an_adoption_after_the_device_pulled_links_is_the_stored_head(tmp_path: Path) -> None:
+def test_an_adoption_after_the_device_pulled_links_is_the_stored_head(
+    tmp_path: Path,
+) -> None:
     """A `WardVerifyChain` the device answers only after pulling links: its `WardAdoptAck` follows
     the host's `WardChainLinkAck`, and still reports the adopted head -- root and all -- which the
     next step's diagram starts from."""
@@ -422,16 +445,25 @@ def test_an_adoption_after_the_device_pulled_links_is_the_stored_head(tmp_path: 
     lines = [
         ("adapter", "== WARD stack: one session through wardd"),
         ("wardd", "2026-12-01T16:55:21.343Z [1] #5 sync"),
-        ("wardd", "2026-12-01T16:55:21.344Z [1] #5   -> WardVerifyChain #0 -> #1 root=aaaaaaaaaaaa…"),
+        (
+            "wardd",
+            "2026-12-01T16:55:21.344Z [1] #5   -> WardVerifyChain #0 -> #1 root=aaaaaaaaaaaa…",
+        ),
         ("wardd", "2026-12-01T16:55:21.345Z [1] #5   <- WardChainRequest"),
         ("wardd", "2026-12-01T16:55:21.346Z [1] #5   -> WardChainLinkAck"),
-        ("wardd", "2026-12-01T16:55:21.347Z [1] #5   <- WardAdoptAck counter=1 root=bbbbbbbbbbbb…"),
+        (
+            "wardd",
+            "2026-12-01T16:55:21.347Z [1] #5   <- WardAdoptAck counter=1 root=bbbbbbbbbbbb…",
+        ),
         ("wardd", "2026-12-01T16:55:21.348Z [1] #5 sync ok counter=1"),
         ("adapter", "  ok   device 1 synced"),
         # the next sync: above genesis a WardSyncAck does not say its root
         ("wardd", "2026-12-01T16:55:22.000Z [1] #6 sync"),
         ("wardd", "2026-12-01T16:55:22.001Z [1] #6   -> WardSync"),
-        ("wardd", "2026-12-01T16:55:22.002Z [1] #6   <- WardSyncAck counter=1 nonce=cccccccccccc…"),
+        (
+            "wardd",
+            "2026-12-01T16:55:22.002Z [1] #6   <- WardSyncAck counter=1 nonce=cccccccccccc…",
+        ),
         ("adapter", "  ok   device 1 synced again"),
         ("adapter", "== WARD stack: all steps passed"),
     ]
@@ -446,7 +478,9 @@ def test_an_adoption_after_the_device_pulled_links_is_the_stored_head(tmp_path: 
     assert "session: fresh: adopted #35;1, attested by the WM" in diagram, diagram
 
 
-def test_a_test_jumps_to_its_section_after_unnumbered_preparations(tmp_path: Path) -> None:
+def test_a_test_jumps_to_its_section_after_unnumbered_preparations(
+    tmp_path: Path,
+) -> None:
     """`--target` in a later section: the session's first steps, the section's preparations
     (unnumbered), then the section's steps with the session's numbers."""
     from tools.ward_stack_steps import read_records, setup, split_steps
@@ -470,7 +504,9 @@ def test_a_test_jumps_to_its_section_after_unnumbered_preparations(tmp_path: Pat
     assert [s.number for s in steps] == [1, 0, 0, 0, 15]
     tested = steps[-1]
     assert not tested.setup and tested.section == "the same device with the WM down"
-    assert tested.label == "host 1's wardd reports the WM unavailable (wmAvailable=false)"
+    assert (
+        tested.label == "host 1's wardd reports the WM unavailable (wmAvailable=false)"
+    )
     listed = "\n".join(setup(tested))
     assert "- step 1, ok: host 1's wardd opened" in listed
     assert listed.count("- prepared, ok: the stack takes the WM down") == 2
@@ -495,9 +531,15 @@ def test_codec_v1_device_messages_are_drawn_as_over_thp(tmp_path: Path) -> None:
     lines = [
         ("adapter", "== WARD stack: one session through wardd"),
         ("wardd", "2026-12-01T16:55:21.343Z [1] #5 sync"),
-        ("wardd", "2026-12-01T16:55:21.344Z [1] #5   -> WardVerifyChain #0 -> #1 root=aaaaaaaaaaaa…"),
+        (
+            "wardd",
+            "2026-12-01T16:55:21.344Z [1] #5   -> WardVerifyChain #0 -> #1 root=aaaaaaaaaaaa…",
+        ),
         ("emulator", _received(4.0, "WardVerifyChain")),
-        ("wardd", "2026-12-01T16:55:21.347Z [1] #5   <- WardAdoptAck counter=1 root=bbbbbbbbbbbb…"),
+        (
+            "wardd",
+            "2026-12-01T16:55:21.347Z [1] #5   <- WardAdoptAck counter=1 root=bbbbbbbbbbbb…",
+        ),
         ("wardd", "2026-12-01T16:55:21.348Z [1] #5 sync ok counter=1"),
         ("adapter", "  ok   device 1 synced"),
         # logged as sent, after wardd received it and the step ended
@@ -514,7 +556,10 @@ def test_codec_v1_device_messages_are_drawn_as_over_thp(tmp_path: Path) -> None:
             "5.500 apps.ward.get_entry INF read: entry proved against #1, the head the WM "
             "attested this session: fresh",
         ),
-        ("adapter", "  ok   device 1 read addr1 back: label_one shown, proved against its root"),
+        (
+            "adapter",
+            "  ok   device 1 read addr1 back: label_one shown, proved against its root",
+        ),
         ("adapter", "== WARD stack: all steps passed"),
     ]
     for role, line in lines:
@@ -531,7 +576,9 @@ def test_codec_v1_device_messages_are_drawn_as_over_thp(tmp_path: Path) -> None:
     assert rows.count("H1->>T1: WardEntryAck") == 1, diagram
     assert "T1-->>H1: WardLeafAck" in rows, diagram
     # the device's own WARD line is a note, not a message called `entry`
-    assert any(row.startswith("Note over T1: read: entry proved") for row in rows), diagram
+    assert any(row.startswith("Note over T1: read: entry proved") for row in rows), (
+        diagram
+    )
     assert "T1-->>H1: WardAdoptAck" not in rows, diagram
 
 
@@ -549,8 +596,14 @@ def test_a_persisted_catch_up_moves_the_stored_head(tmp_path: Path) -> None:
         ("emulator2", _received(4.0, "WardSync")),
         ("emulator2", _codec(4.1, "write: WardSyncAck")),
         ("wardd2", "2026-12-01T16:55:21.002Z [2] #3   <- WardSyncAck counter=0 root=-"),
-        ("wardd2", "2026-12-01T16:55:21.003Z [2] #3 openStore ok counter=1 root=" + root),
-        ("adapter", "  ok   MVP: host 2's wardd received device 1's policy backup from the relay"),
+        (
+            "wardd2",
+            "2026-12-01T16:55:21.003Z [2] #3 openStore ok counter=1 root=" + root,
+        ),
+        (
+            "adapter",
+            "  ok   MVP: host 2's wardd received device 1's policy backup from the relay",
+        ),
         ("wardd2", "2026-12-01T16:55:22.000Z [2] #6 catchUp"),
         ("wardd2", "2026-12-01T16:55:22.001Z [2] #6   -> WardCatchUp"),
         ("emulator2", _received(5.0, "WardCatchUp")),
@@ -589,7 +642,9 @@ def test_a_persisted_catch_up_moves_the_stored_head(tmp_path: Path) -> None:
     assert "Note over T2: start: stored head #35;0, empty tree" in caught, caught
     diagram = next((tmp_path / "steps").glob("s2-03-*.diagram.md")).read_text()
     assert f"Note over T2: start: stored head #35;1, root {root}" in diagram, diagram
-    assert "session: caught up to #35;1 without the WM and persisted it" in diagram, diagram
+    assert "session: caught up to #35;1 without the WM and persisted it" in diagram, (
+        diagram
+    )
     assert "    T2-->>H2: WardQueueGetAck" in diagram, diagram
     assert "    Note over H2: ok: MVP: device 2 reads policy" in diagram, diagram
 
@@ -612,14 +667,23 @@ def test_a_wm_restored_from_a_backup_starts_at_the_backups_head(
     if prepared:
         lines += [
             ("adapter", "  prep ok   the stack takes the WM down"),
-            ("adapter", "  prep ok   the stack replaced the WM's register with its backup at #1"),
+            (
+                "adapter",
+                "  prep ok   the stack replaced the WM's register with its backup at #1",
+            ),
             ("adapter", "  prep ok   the stack brings the WM back up"),
         ]
     lines += [
         ("wardd", "2026-12-01T16:55:22.000Z [1] #9 status"),
-        ("wardd", "2026-12-01T16:55:22.001Z [1] #9 status ok counter=4 root=7e5826720000…"),
+        (
+            "wardd",
+            "2026-12-01T16:55:22.001Z [1] #9 status ok counter=4 root=7e5826720000…",
+        ),
         ("adapter", "  ok   the stack restored the WM from its backup at #1 -- {}"),
-        ("adapter", "  ok   device 1 found the restored WM behind its head during sync"),
+        (
+            "adapter",
+            "  ok   device 1 found the restored WM behind its head during sync",
+        ),
     ]
     for role, line in lines:
         combined_log(tmp_path / "full.log", role, line)
@@ -643,21 +707,39 @@ def test_the_mvp_tag_ignores_housekeeping_lines(tmp_path: Path) -> None:
     from tools.ward_stack_steps import read_records, split_steps
 
     lines = [
-        ("adapter", "== WARD stack: a second device, and conflicting changes queued offline"),
+        (
+            "adapter",
+            "== WARD stack: a second device, and conflicting changes queued offline",
+        ),
         ("adapter", "== WARD stack: one session through wardd"),
         ("wardd", "2026-12-01T16:55:21.000Z [2] #12 status"),
         ("wm", "[advance] ward=a712dc2f9221… #2 -> #3 accepted root=a5a5fd8489fe…"),
-        ("adapter", "  ok   device 1 flushed its queued contact1 and contact2 as one transition"),
-        ("wardd", "2026-12-01T16:55:21.100Z [2] #12 status ok counter=3 root=a5a5fd8489fe…"),
+        (
+            "adapter",
+            "  ok   device 1 flushed its queued contact1 and contact2 as one transition",
+        ),
+        (
+            "wardd",
+            "2026-12-01T16:55:21.100Z [2] #12 status ok counter=3 root=a5a5fd8489fe…",
+        ),
         ("adapter", "  ok   the Evolu relay stored device 1's contacts transition"),
         ("wm", "[advance] ward=a712dc2f9221… #3 -> #4 accepted root=620584a99f2d…"),
-        ("adapter", "  ok   flushing its queue, device 2 was shown both contact conflicts"),
+        (
+            "adapter",
+            "  ok   flushing its queue, device 2 was shown both contact conflicts",
+        ),
         ("wardd2", "2026-12-01T16:55:21.200Z [2] closed"),
         ("adapter", "  ok   device 2 resolved contact1 KEEP ORIGINAL"),
         # a call of its own, nothing of the WM's: the step's own exchange decides
         ("wardd2", "2026-12-01T16:55:22.000Z [2] #13 status"),
-        ("wardd2", "2026-12-01T16:55:22.001Z [2] #13 status ok counter=3 root=a5a5fd8489fe…"),
-        ("adapter", "  ok   host 2's replica, rebuilt from the relay, reached the same root"),
+        (
+            "wardd2",
+            "2026-12-01T16:55:22.001Z [2] #13 status ok counter=3 root=a5a5fd8489fe…",
+        ),
+        (
+            "adapter",
+            "  ok   host 2's replica, rebuilt from the relay, reached the same root",
+        ),
     ]
     for role, line in lines:
         combined_log(tmp_path / "full.log", role, line)
@@ -674,12 +756,21 @@ def test_a_new_device_session_starts_its_session_afresh(tmp_path: Path) -> None:
         ("adapter", "  device 1: new session"),
         ("adapter", "== WARD stack: one session through wardd"),
         ("wardd", "2026-12-01T16:55:21.343Z [1] #5 sync"),
-        ("wardd", "2026-12-01T16:55:21.344Z [1] #5   -> WardVerifyChain #0 -> #1 root=aaaaaaaaaaaa…"),
-        ("wardd", "2026-12-01T16:55:21.347Z [1] #5   <- WardAdoptAck counter=1 root=bbbbbbbbbbbb…"),
+        (
+            "wardd",
+            "2026-12-01T16:55:21.344Z [1] #5   -> WardVerifyChain #0 -> #1 root=aaaaaaaaaaaa…",
+        ),
+        (
+            "wardd",
+            "2026-12-01T16:55:21.347Z [1] #5   <- WardAdoptAck counter=1 root=bbbbbbbbbbbb…",
+        ),
         ("wardd", "2026-12-01T16:55:21.348Z [1] #5 sync ok counter=1"),
         ("adapter", "  ok   device 1 synced"),
         ("adapter", "  device 1: new session"),
-        ("adapter", "  ok   with the WM down, device 1's read proves against its last adopted head"),
+        (
+            "adapter",
+            "  ok   with the WM down, device 1's read proves against its last adopted head",
+        ),
     ]
     for role, line in lines:
         combined_log(tmp_path / "full.log", role, line)

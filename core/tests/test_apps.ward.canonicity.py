@@ -2,7 +2,6 @@
 from common import *  # isort:skip
 
 from trezor.crypto.hashlib import sha256
-from trezor.wire import DataError
 from ward_trie_model import CanonicalTrie
 
 if utils.USE_WARD:
@@ -126,7 +125,7 @@ class TestWardTrieCanonicity(unittest.TestCase):
         root = EMPTY_ROOT  # the device before its first write: what adopting genesis stores
         live = {}
 
-        for step in range(self.STEPS):
+        for _ in range(self.STEPS):
             key = keys[rng.below(len(keys))]
             proof = model.membership_proof(key) if key in live else None
             if proof:
@@ -236,7 +235,7 @@ class TestWardTrieCanonicity(unittest.TestCase):
             self.assertTrue(totals.get(name, 0) > 0, "no coverage of: " + name)
         self.assertTrue(
             max_split_bit >= 32,
-            "deep shapes were not reached (max split_bit=%d)" % max_split_bit,
+            f"deep shapes were not reached (max split_bit={max_split_bit})",
         )
 
     def test_a_delete_needs_nothing_but_its_proof(self):

@@ -37,7 +37,7 @@ It still sees no identifier and no value: it is told roots, never leaves.
 from __future__ import annotations
 
 from secrets import token_bytes
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 
 from trezorlib import _ed25519
 
@@ -167,7 +167,12 @@ class MockWM:
                 from_counter, from_root = known[2], known[3]
             else:
                 from_counter, from_root = counter, root
-        self._heads[ward_id] = (from_counter, _or_empty(from_root), counter, _or_empty(root))
+        self._heads[ward_id] = (
+            from_counter,
+            _or_empty(from_root),
+            counter,
+            _or_empty(root),
+        )
         self._clock[ward_id] = timestamp
 
     # --- NAMED SCENARIOS --------------------------------------------------------------------
@@ -176,7 +181,7 @@ class MockWM:
     # `install_unauthenticated` -- none is an authorised advance -- and exist so a test reads as
     # the incident it models.
 
-    def record(self, ward_id: bytes) -> "Optional[WMRecord]":
+    def record(self, ward_id: bytes) -> "WMRecord | None":
         """The register row for a wallet, as an operator would back it up or hand to a standby."""
         known = self._heads.get(ward_id)
         return None if known is None else WMRecord(*known)
@@ -256,7 +261,7 @@ class MockWM:
         """Time passes at the WM: its next signature for this wallet is dated `now`."""
         self._clock[ward_id] = now
 
-    def head(self, ward_id: bytes) -> Optional[tuple[int, bytes]]:
+    def head(self, ward_id: bytes) -> tuple[int, bytes] | None:
         """The HEAD -- `(counter, root)` -- not the step that reached it."""
         known = self._heads.get(ward_id)
         if known is None:
@@ -264,7 +269,7 @@ class MockWM:
         _fc, _fr, counter, root = known
         return counter, root
 
-    def step(self, ward_id: bytes) -> Optional[tuple]:
+    def step(self, ward_id: bytes) -> tuple | None:
         """(from_counter, from_root, to_counter, to_root)."""
         return self._heads.get(ward_id)
 
@@ -293,7 +298,7 @@ class MockWM:
         """Read the head without opening or changing the write session."""
         return self._sign_step(ward_id, nonce)
 
-    def session(self, ward_id: bytes) -> Optional[bytes]:
+    def session(self, ward_id: bytes) -> bytes | None:
         """The wallet's session nonce: the round nonce of its latest sync, or None."""
         return self._session.get(ward_id)
 
@@ -318,7 +323,13 @@ class MockWM:
         from trezorlib import messages
 
         archived = self._accepted.get(
-            (ward_id, from_counter, _or_empty(from_root), to_counter, _or_empty(to_root))
+            (
+                ward_id,
+                from_counter,
+                _or_empty(from_root),
+                to_counter,
+                _or_empty(to_root),
+            )
         )
         if archived is None:
             return None
@@ -500,7 +511,9 @@ class MockWM:
         return _ed25519.signature_unsafe(message, self._seed, self._pub)
 
     @staticmethod
-    def _preimage(ward_id, nonce, from_counter, from_root, to_counter, to_root, timestamp):
+    def _preimage(
+        ward_id, nonce, from_counter, from_root, to_counter, to_root, timestamp
+    ):
         return (
             _ATTEST_DOMAIN
             + bytes([_ATTEST_VERSION])

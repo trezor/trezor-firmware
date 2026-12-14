@@ -49,7 +49,9 @@ def _open(wm, nonce):
 def _sig(wm, frm, from_root, to, to_root, tag=TAG_WM_HEAD, k_sig=K_SIG):
     """The device's authorisation, bound to the session nonce of the WM's latest sync -- the round
     nonce the device picked, which it learns from the attestation it adopted."""
-    return wm_sig(k_sig, WARD_ID, frm, from_root, to, to_root, tag, wm.session(WARD_ID) or b"")
+    return wm_sig(
+        k_sig, WARD_ID, frm, from_root, to, to_root, tag, wm.session(WARD_ID) or b""
+    )
 
 
 def _advance(wm, frm, from_root, to, to_root, tag=None, **kw):
@@ -75,6 +77,12 @@ def _opened() -> MockWM:
     _open(wm, NONCE)
     _advance(wm, 0, ROOT_0, 1, ROOT_1)
     return wm
+
+
+def _head(wm: MockWM) -> tuple:
+    head = wm.head(WARD_ID)
+    assert head is not None
+    return head
 
 
 def test_an_unenrolled_wallet_cannot_be_advanced_at_all():
@@ -173,7 +181,7 @@ def test_a_head_advances_by_one_to_max_batch():
 
     wm = _opened()
     _advance(wm, 1, ROOT_1, 1 + MAX_BATCH, ROOT_2)
-    assert wm.head(WARD_ID)[:2] == (1 + MAX_BATCH, ROOT_2)
+    assert _head(wm)[:2] == (1 + MAX_BATCH, ROOT_2)
 
 
 def test_an_unauthorised_transition_is_refused():
@@ -221,7 +229,7 @@ def test_a_read_only_first_use_can_attest_without_publishing():
     _open(wm, NONCE)
     # and the head it adopted is now the one an advance must build on
     _advance(wm, 0, ROOT_0, 1, ROOT_1)
-    assert wm.head(WARD_ID)[:2] == (1, ROOT_1)
+    assert _head(wm)[:2] == (1, ROOT_1)
 
 
 def test_enrolment_is_genesis_only():
@@ -287,7 +295,7 @@ def test_a_revert_is_authorised_but_distinguishable():
     _advance(wm, 1, ROOT_1, 2, ROOT_2, tag=TAG_WM_REVERT)
 
     assert wm.reverts_seen == 1
-    assert wm.head(WARD_ID)[:2] == (2, ROOT_2)
+    assert _head(wm)[:2] == (2, ROOT_2)
 
 
 def test_a_revert_signature_is_not_accepted_as_an_ordinary_advance():
@@ -324,7 +332,7 @@ def test_an_authorisation_moves_the_head_at_most_once():
 
     # the ROOT comes back, under counter 3; the kept authorisation is still refused
     _advance(wm, 2, ROOT_2, 3, ROOT_1)
-    assert wm.head(WARD_ID)[:2] == (3, ROOT_1)
+    assert _head(wm)[:2] == (3, ROOT_1)
     with pytest.raises(MockWM.Conflict):
         wm.advance(WARD_ID, 1, ROOT_1, 2, ROOT_2, kept, timestamp=1000)
 
@@ -338,7 +346,7 @@ def test_one_session_carries_several_transitions():
     session = wm.session(WARD_ID)
     for frm, fr, to, tr in [(1, ROOT_1, 2, ROOT_2), (2, ROOT_2, 3, ROOT_0)]:
         wm.advance(WARD_ID, frm, fr, to, tr, _sig(wm, frm, fr, to, tr), timestamp=1000)
-    assert wm.head(WARD_ID)[:2] == (3, ROOT_0)
+    assert _head(wm)[:2] == (3, ROOT_0)
     assert wm.session(WARD_ID) == session
 
 
@@ -388,7 +396,9 @@ def test_the_wm_dates_each_attestation_when_it_signs():
     signed, so the acceptance carries the acceptance time and a later attestation of the same
     head a later one; only the signed records, which wardd keeps, remember the acceptance time."""
     wm = _opened()
-    wm.advance(WARD_ID, 1, ROOT_1, 2, ROOT_2, _sig(wm, 1, ROOT_1, 2, ROOT_2), timestamp=1000)
+    wm.advance(
+        WARD_ID, 1, ROOT_1, 2, ROOT_2, _sig(wm, 1, ROOT_1, 2, ROOT_2), timestamp=1000
+    )
     accepted = wm.last_acceptance
     assert accepted[4] == 1000
     assert wm.record(WARD_ID) == (1, ROOT_1, 2, ROOT_2)  # the step, and no time
@@ -407,10 +417,14 @@ def test_an_advance_returns_the_wm_signed_acceptance():
     """The WM's own record of the transition, under the session nonce: what roll-forward takes."""
     wm = _opened()
     session = wm.session(WARD_ID)
-    wm.advance(WARD_ID, 1, ROOT_1, 2, ROOT_2, _sig(wm, 1, ROOT_1, 2, ROOT_2), timestamp=1000)
+    assert session is not None
+    wm.advance(
+        WARD_ID, 1, ROOT_1, 2, ROOT_2, _sig(wm, 1, ROOT_1, 2, ROOT_2), timestamp=1000
+    )
     fc, fr, tc, tr, ts, sig = wm.last_acceptance
     assert (fc, fr, tc, tr, ts) == (1, ROOT_1, 2, ROOT_2, 1000)
-    assert wm.acceptance(WARD_ID, 1, ROOT_1, 2, ROOT_2).nonce == session
+    acceptance = wm.acceptance(WARD_ID, 1, ROOT_1, 2, ROOT_2)
+    assert acceptance is not None and acceptance.nonce == session
     _ed25519.checkvalid(
         sig,
         b"WARD ATTEST v1"
@@ -455,14 +469,14 @@ def test_a_restored_wm_is_rolled_forward_by_steps_signed_again():
     wm = _opened()
     records = _history(wm)
     assert all(record is not None for _step, record in records)
-    assert wm.head(WARD_ID)[:2] == (4, ROOT_1)
+    assert _head(wm)[:2] == (4, ROOT_1)
 
     wm.restore_backup(WARD_ID, 1, ROOT_1, 900)
-    assert wm.head(WARD_ID)[:2] == (1, ROOT_1)
+    assert _head(wm)[:2] == (1, ROOT_1)
     _open(wm, b"\x77" * 32)  # the device's sync opens the session the replay runs in
     for step, _record in records:
         _re_sign(wm, step)
-    assert wm.head(WARD_ID)[:2] == (4, ROOT_1)
+    assert _head(wm)[:2] == (4, ROOT_1)
 
 
 def test_a_restored_wm_refuses_the_devices_authorisations():
@@ -484,7 +498,9 @@ def test_a_lost_race_has_no_record_to_be_signed_again_from():
     record, so a device will not sign it again, and its own signature is refused."""
     wm = _opened()
     loser = _sig(wm, 1, ROOT_1, 2, ROOT_0)
-    wm.advance(WARD_ID, 1, ROOT_1, 2, ROOT_2, _sig(wm, 1, ROOT_1, 2, ROOT_2), timestamp=1000)
+    wm.advance(
+        WARD_ID, 1, ROOT_1, 2, ROOT_2, _sig(wm, 1, ROOT_1, 2, ROOT_2), timestamp=1000
+    )
     wm.restore_backup(WARD_ID, 1, ROOT_1, 900)
 
     assert wm.acceptance(WARD_ID, 1, ROOT_1, 2, ROOT_0) is None
@@ -506,7 +522,14 @@ def test_a_stale_session_named_for_diagnostics_explains_the_refusal():
     # naming the right session does not make a bad signature good
     with pytest.raises(ValueError, match="not authorised"):
         wm.advance(
-            WARD_ID, 1, ROOT_1, 2, ROOT_2, bytes(64), timestamp=1000, session=wm.session(WARD_ID)
+            WARD_ID,
+            1,
+            ROOT_1,
+            2,
+            ROOT_2,
+            bytes(64),
+            timestamp=1000,
+            session=wm.session(WARD_ID),
         )
 
 
@@ -519,7 +542,7 @@ def test_a_restored_wm_can_be_stopped_at_any_prefix():
     wm.restore_backup(WARD_ID, 1, ROOT_1, 900)
     _open(wm, b"\x77" * 32)
     _re_sign(wm, records[0][0])
-    assert wm.head(WARD_ID)[:2] == (2, ROOT_2)  # not 4, and nothing on the WM says so
+    assert _head(wm)[:2] == (2, ROOT_2)  # not 4, and nothing on the WM says so
 
 
 def test_a_re_enrolled_wm_refuses_a_kept_first_write():
@@ -545,6 +568,7 @@ def test_a_re_enrolled_wm_refuses_a_kept_first_write():
 def test_a_failover_takes_the_record_as_it_stands():
     primary = _opened()
     record = primary.record(WARD_ID)
+    assert record is not None
     standby = MockWM()
     standby.take_over(WARD_ID, record)
     assert standby.record(WARD_ID) == record
@@ -552,7 +576,7 @@ def test_a_failover_takes_the_record_as_it_stands():
     assert standby.session(WARD_ID) is None
     _open(standby, b"S" * 32)
     _advance(standby, 1, ROOT_1, 2, ROOT_2)
-    assert standby.head(WARD_ID)[:2] == (2, ROOT_2)
+    assert _head(standby)[:2] == (2, ROOT_2)
 
 
 def test_a_restore_onto_the_current_head_changes_nothing_visible():
@@ -572,4 +596,4 @@ def test_a_lost_wallet_can_only_come_back_at_genesis():
             WARD_ID, NONCE, 1, ROOT_1, head_init_sig(K_SIG, WARD_ID, 1, ROOT_1)
         )
     wm.attest_head(WARD_ID, NONCE, 0, ROOT_0, head_init_sig(K_SIG, WARD_ID, 0, ROOT_0))
-    assert wm.head(WARD_ID)[:2] == (0, ROOT_0)
+    assert _head(wm)[:2] == (0, ROOT_0)

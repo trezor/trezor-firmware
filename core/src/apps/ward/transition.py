@@ -16,6 +16,9 @@ from micropython import const
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from buffer_types import AnyBytes
+    from typing import Any
+
     from trezor.messages import WardChainLink
 
 # The most changes one transition (a batch) may carry; every step rule is
@@ -40,9 +43,9 @@ def transition_preimage(
     tag: bytes,
     ward_id: bytes,
     from_counter: int,
-    from_root: "bytes | None",
+    from_root: "AnyBytes | None",
     to_counter: int,
-    to_root: "bytes | None",
+    to_root: "AnyBytes | None",
 ) -> bytes:
     """The bytes a transition is authorised over -- ONE builder for both authenticators.
 
@@ -78,9 +81,9 @@ def auth_commit(
     k_auth: bytes,
     ward_id: bytes,
     from_counter: int,
-    from_root: bytes | None,
+    from_root: AnyBytes | None,
     to_counter: int,
-    to_root: bytes | None,
+    to_root: AnyBytes | None,
     tag: bytes = TAG_COMMIT,
 ) -> bytes:
     """Authorise a transition. Only a device holding the seed can produce this."""
@@ -96,7 +99,7 @@ def verify_auth_commit(
     from_counter: int,
     from_root: bytes | None,
     to_counter: int,
-    to_root: bytes | None,
+    to_root: AnyBytes | None,
     mac: bytes,
     tag: bytes = TAG_COMMIT,
 ) -> bool:
@@ -122,7 +125,10 @@ def link_of(msg: "WardChainLink") -> tuple:
 
 
 def link_kind(
-    k_auth: bytes, ward_id: bytes, link: tuple, error: str = "WARD: chain link is not authorised"
+    k_auth: bytes,
+    ward_id: bytes,
+    link: tuple,
+    error: str = "WARD: chain link is not authorised",
 ) -> bool:
     """Is this link a REVERT (True) or a COMMIT (False)? DataError(error) if it is neither.
 
@@ -131,7 +137,7 @@ def link_kind(
     from trezor.wire import DataError
 
     for tag, is_revert in ((TAG_COMMIT, False), (TAG_REVERT, True)):
-        if verify_auth_commit(k_auth, ward_id, *link, tag):
+        if verify_auth_commit(k_auth, ward_id, *link, tag=tag):
             return is_revert
     raise DataError(error)
 
@@ -140,7 +146,7 @@ def verify_chain_step(
     k_auth: bytes,
     ward_id: bytes,
     running_counter: int,
-    running_root: bytes | None,
+    running_root: AnyBytes | None,
     link: "tuple",
 ) -> "tuple[int, bytes | None, bool]":
     """Fold one link (from_counter, from_root, to_counter, to_root, auth_commit) FORWARD: its `from`
@@ -163,7 +169,7 @@ def verify_chain_step_back(
     k_auth: bytes,
     ward_id: bytes,
     running_counter: int,
-    running_root: "bytes | None",
+    running_root: "AnyBytes | None",
     link: "tuple",
 ) -> "tuple[int, bytes | None, bool]":
     """Fold one link BACKWARD off the running head; returns its predecessor and `is_revert`.
@@ -214,15 +220,17 @@ def retry_preimage(
     body = TAG_RETRY + ward_id + u32(base) + u32(seen) + entry_key
     if value is None:
         return body + b"\x00"
-    return body + b"\x01" + lp(1, entry_type.encode(), "WARD: entry_type too long") + value
+    return (
+        body + b"\x01" + lp(1, entry_type.encode(), "WARD: entry_type too long") + value
+    )
 
 
-def retry_mac(k_auth: bytes, *operands) -> bytes:
+def retry_mac(k_auth: bytes, *operands: Any) -> bytes:
     """Authenticate a write so that, if it loses a race, the host can present it again."""
     return _mac(k_auth, retry_preimage(*operands))
 
 
-def verify_retry_mac(k_auth: bytes, mac: bytes, *operands) -> bool:
+def verify_retry_mac(k_auth: bytes, mac: AnyBytes, *operands: Any) -> bool:
     """Did a device of this wallet form EXACTLY this write, on this base?"""
     from trezor.utils import consteq
 
@@ -239,8 +247,8 @@ def intent_preimage(
     op: int,
     key_type: str,
     app_id: str,
-    identifier: bytes,
-    value: bytes,
+    identifier: AnyBytes,
+    value: AnyBytes,
 ) -> bytes:
     """The bytes a queued intent is authenticated over: wallet, op, identity AND value.
 
@@ -272,11 +280,13 @@ def intent_mac(
     op: int,
     key_type: str,
     app_id: str,
-    identifier: bytes,
-    value: bytes,
+    identifier: AnyBytes,
+    value: AnyBytes,
 ) -> bytes:
     """Authenticate a queued intent. Only a device holding the seed can produce this."""
-    return _mac(k_auth, intent_preimage(ward_id, op, key_type, app_id, identifier, value))
+    return _mac(
+        k_auth, intent_preimage(ward_id, op, key_type, app_id, identifier, value)
+    )
 
 
 def verify_intent_mac(
@@ -285,9 +295,9 @@ def verify_intent_mac(
     op: int,
     key_type: str,
     app_id: str,
-    identifier: bytes,
-    value: bytes,
-    mac: bytes,
+    identifier: AnyBytes,
+    value: AnyBytes,
+    mac: AnyBytes,
 ) -> bool:
     """Did a device of this wallet queue EXACTLY this intent? (Not: should it be queued again.)"""
     from trezor.utils import consteq
@@ -317,9 +327,9 @@ def wm_sig(
     k_sig: bytes,
     ward_id: bytes,
     from_counter: int,
-    from_root: bytes | None,
+    from_root: AnyBytes | None,
     to_counter: int,
-    to_root: bytes | None,
+    to_root: AnyBytes | None,
     tag: bytes = TAG_WM_HEAD,
     session_nonce: bytes = b"",
 ) -> bytes:
@@ -338,9 +348,9 @@ def wm_sig(
 
 async def authorise(
     from_counter: int,
-    from_root: bytes | None,
+    from_root: AnyBytes | None,
     to_counter: int,
-    to_root: bytes | None,
+    to_root: AnyBytes | None,
     revert: bool = False,
 ) -> "tuple[bytes, bytes]":
     """`(auth_commit, wm_sig)` for one transition: the device-facing MAC and the WM-facing
@@ -358,7 +368,9 @@ async def authorise(
 
     ward_id = await derive_ward_id()
     ops = (ward_id, from_counter, from_root, to_counter, to_root)
-    step = auth_commit(await derive_k_auth(), *ops, TAG_REVERT if revert else TAG_COMMIT)
+    step = auth_commit(
+        await derive_k_auth(), *ops, TAG_REVERT if revert else TAG_COMMIT
+    )
     if not utils.USE_WARD_WM:
         return step, wm_sig(await derive_k_sig(), *ops, TAG_STEP)
     advance = wm_sig(
@@ -375,7 +387,7 @@ async def authorise(
 
 
 def session_proof(
-    k_sig: bytes, ward_id: bytes, challenge: bytes, nonce: bytes
+    k_sig: bytes, ward_id: bytes, challenge: AnyBytes, nonce: bytes
 ) -> bytes:
     from trezor.crypto.curve import ed25519
     from trezor.wire import DataError

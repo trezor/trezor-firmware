@@ -20,15 +20,17 @@ async def queue_get_entry(msg: WardQueueGetEntry) -> WardQueueGetAck:
     from trezor.wire import DataError
 
     from . import offline_store
-    from .transition import OP_SET, intent_mac
     from .common import display_bytes, entry_props
     from .keys import derive_k_auth, derive_ward_id
+    from .transition import OP_SET, intent_mac
 
     app_id, identifier, _key_type, status, entry = await offline_store.lookup(msg)
 
     props = entry_props(app_id, identifier)
 
-    if status == offline_store.CORRUPT or (status == offline_store.VALID and entry is None):
+    if status == offline_store.CORRUPT or (
+        status == offline_store.VALID and entry is None
+    ):
         raise DataError("WARD: the offline copy cannot be read")
 
     if status == offline_store.MISS or entry is None:

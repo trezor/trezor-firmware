@@ -232,7 +232,9 @@ def verify_wm_sig(
     try:
         _ed25519.checkvalid(
             sig,
-            transition_preimage(tag, ward_id, from_counter, from_root, to_counter, to_root)
+            transition_preimage(
+                tag, ward_id, from_counter, from_root, to_counter, to_root
+            )
             + session_nonce,
             ward_id,
         )

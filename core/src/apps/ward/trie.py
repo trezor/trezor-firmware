@@ -1,12 +1,18 @@
 """Adapt WARD wire fields to the authenticated trie in trezorward."""
 
+from typing import TYPE_CHECKING
+
 from trezor.wire import DataError
 from trezorward import trie_lookup
 
 from .leaf import value_digest
 
+if TYPE_CHECKING:
+    from buffer_types import AnyBytes
+    from collections.abc import Sequence
 
-def validate_proof_shape(proof: "list[bytes]") -> "list[bytes]":
+
+def validate_proof_shape(proof: "Sequence[AnyBytes]") -> "Sequence[AnyBytes]":
     if len(proof) > 256:
         raise DataError("WARD: too many proof elements")
     previous = 256
@@ -17,14 +23,18 @@ def validate_proof_shape(proof: "list[bytes]") -> "list[bytes]":
     return proof
 
 
-def _proof(key: bytes, digest: bytes, steps: "list[bytes]") -> bytes:
+def _proof(key: AnyBytes, digest: AnyBytes, steps: "Sequence[AnyBytes]") -> bytes:
     if len(key) != 32 or len(digest) != 32:
         raise DataError("WARD: proof operands must be 32 bytes")
-    return key + digest + b"".join(validate_proof_shape(steps))
+    # No `*steps` in a list display: MicroPython has no unpacking there.
+    return b"".join((key, digest)) + b"".join(validate_proof_shape(steps))
 
 
 def verify_membership(
-    entry_key: bytes, sealed_content: bytes, proof: "list[bytes]", expected_root: bytes
+    entry_key: bytes,
+    sealed_content: AnyBytes,
+    proof: "Sequence[AnyBytes]",
+    expected_root: bytes,
 ) -> bool:
     digest = value_digest(sealed_content)
     packed = _proof(entry_key, digest, proof)
@@ -38,9 +48,9 @@ def verify_membership(
 
 def verify_nonmembership(
     entry_key: bytes,
-    witness_entry_key: bytes,
-    witness_commit: bytes,
-    proof: "list[bytes]",
+    witness_entry_key: AnyBytes,
+    witness_commit: AnyBytes,
+    proof: "Sequence[AnyBytes]",
     expected_root: bytes,
 ) -> bool:
     if len(entry_key) != 32:

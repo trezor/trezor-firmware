@@ -32,7 +32,12 @@ a node's hash commits to its split bit, never its depth. A proof is a LEAF-TO-RO
 from __future__ import annotations
 
 import hashlib
-from typing import NamedTuple, Optional, Sequence
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, NamedTuple
+
+if TYPE_CHECKING:
+    from ._ward_prover import Prover
+    from .ward import Leaf
 
 __all__ = [
     "EMPTY_ROOT",
@@ -91,7 +96,7 @@ def _lp(width: int, data: bytes) -> bytes:
     return len(data).to_bytes(width, "big") + data
 
 
-def _state(counter: int, root: Optional[bytes]) -> tuple:
+def _state(counter: int, root: bytes | None) -> tuple:
     """A `(counter, root)` state, the empty tree as None, so states compare as states."""
     return counter, root or None
 
@@ -192,7 +197,7 @@ def _absence_failure(
     witness_commit: bytes,
     proof: Sequence[bytes],
     root: bytes,
-) -> Optional[str]:
+) -> str | None:
     # Widths RAISE; every other failure is a reason. The same split as the firmware.
     _require32(entry_key, witness_key, witness_commit)
     if witness_key == entry_key:
@@ -216,7 +221,7 @@ def verify_nonmembership(
     return _absence_failure(entry_key, witness_key, witness_commit, proof, root) is None
 
 
-def _require_settled(stored_root: Optional[bytes]) -> bytes:
+def _require_settled(stored_root: bytes | None) -> bytes:
     # None is "cannot verify", never "empty": read as empty it would authorise a witness-less
     # insert that replaces the tree.
     if stored_root is None:
@@ -229,8 +234,8 @@ def insert_root(
     new_commit: bytes,
     proof: Sequence[bytes],
     stored_root: bytes,
-    witness_key: Optional[bytes] = None,
-    witness_commit: Optional[bytes] = None,
+    witness_key: bytes | None = None,
+    witness_commit: bytes | None = None,
 ) -> bytes:
     """The root after inserting `(entry_key, new_commit)`, having proved `entry_key` absent."""
     stored_root = _require_settled(stored_root)
@@ -243,13 +248,17 @@ def insert_root(
     if witness_key is None or witness_commit is None:
         raise WardTrieError("insert needs a non-membership witness")
 
-    failure = _absence_failure(entry_key, witness_key, witness_commit, proof, stored_root)
+    failure = _absence_failure(
+        entry_key, witness_key, witness_commit, proof, stored_root
+    )
     if failure is not None:
         raise WardTrieError(failure)
 
     # The splice point is derived, never taken from anyone: the first bit where the keys part.
     split_bit = next(
-        b for b in range(_KEY_BITS) if addr_bit(entry_key, b) != addr_bit(witness_key, b)
+        b
+        for b in range(_KEY_BITS)
+        if addr_bit(entry_key, b) != addr_bit(witness_key, b)
     )
     idx = 0
     while idx < len(proof) and parse_proof_elem(proof[idx])[0] > split_bit:
@@ -260,7 +269,10 @@ def insert_root(
     # Everything below the splice folds into one node, which moves up with its hash unchanged.
     subtree = fold(leaf_hash(witness_key, witness_commit), proof[:idx], witness_key)
     branch = _join(
-        split_bit, addr_bit(entry_key, split_bit), leaf_hash(entry_key, new_commit), subtree
+        split_bit,
+        addr_bit(entry_key, split_bit),
+        leaf_hash(entry_key, new_commit),
+        subtree,
     )
     # Above the splice both keys agree at every branch bit: either path folds the same.
     return fold(branch, proof[idx:], witness_key)
@@ -307,9 +319,9 @@ class Link(NamedTuple):
     NamedTuple, so indexing and slicing the old tuple keeps working."""
 
     from_counter: int
-    from_root: Optional[bytes]
+    from_root: bytes | None
     to_counter: int
-    to_root: Optional[bytes]
+    to_root: bytes | None
     auth_commit: bytes
     operation: str
 
@@ -328,24 +340,26 @@ class TransitionLog:
     def record(
         self,
         from_counter: int,
-        from_root: Optional[bytes],
+        from_root: bytes | None,
         to_counter: int,
-        to_root: Optional[bytes],
+        to_root: bytes | None,
         auth_commit: bytes,
         operation: str = OP_COMMIT,
-        wm_sig: Optional[bytes] = None,
+        wm_sig: bytes | None = None,
     ) -> Link:
         """Append one transition (and its `wm_sig`, if the host holds one)."""
         if operation not in (OP_COMMIT, OP_REVERT):
             raise ValueError("unknown link operation: %r" % (operation,))
-        link = Link(from_counter, from_root, to_counter, to_root, auth_commit, operation)
+        link = Link(
+            from_counter, from_root, to_counter, to_root, auth_commit, operation
+        )
         self.links.append(link)
         if wm_sig is not None:
             self.wm_sigs[to_counter] = wm_sig
         return link
 
     def links_ending_at(
-        self, to_counter: int, to_root: Optional[bytes], limit: int = 64
+        self, to_counter: int, to_root: bytes | None, limit: int = 64
     ) -> list:
         """The predecessors of a state, walking back from it. The newest match wins: after a
         demotion a counter can be reached twice, and the later edge is the live history."""
@@ -361,7 +375,7 @@ class TransitionLog:
                 break
         return out
 
-    def fork_point(self, a: tuple, b: tuple) -> Optional[int]:
+    def fork_point(self, a: tuple, b: tuple) -> int | None:
         """The last counter two `(counter, root)` states share, walking both back; None if never.
         What a host passes as `WardVerifyChain.fork_counter` (the device checks it)."""
         ends = [_state(a[0], a[1]), _state(b[0], b[1])]
@@ -383,7 +397,7 @@ class WardTrie(TransitionLog):
     def __init__(self) -> None:
         super().__init__()
         self._commits: dict[bytes, bytes] = {}
-        self.blobs: dict[bytes, object] = {}
+        self.blobs: dict[bytes, Leaf] = {}
         self._prover = None
         self.counter = 0
         self.timestamp = 0
@@ -400,7 +414,7 @@ class WardTrie(TransitionLog):
         vars(self).update(state)
         self._prover = None
 
-    def _tree(self):
+    def _tree(self) -> "Prover":
         from ._ward_prover import Prover
 
         if self._prover is None:
@@ -410,7 +424,9 @@ class WardTrie(TransitionLog):
             self._prover = prover
         return self._prover
 
-    def set(self, entry_key: bytes, leaf: object) -> None:
+    def set(self, entry_key: bytes, leaf: Leaf) -> None:
+        if leaf.content is None:
+            raise ValueError("a stored leaf has content; a deletion is `delete`")
         digest = value_digest(leaf.content)
         _require32(entry_key)
         if self._prover is not None:
@@ -444,13 +460,13 @@ class WardTrie(TransitionLog):
     def __len__(self) -> int:
         return len(self._commits)
 
-    def root(self) -> Optional[bytes]:
+    def root(self) -> bytes | None:
         return self._tree().root() if self._commits else None
 
     def root_or_empty(self) -> bytes:
         return self.root() or EMPTY_ROOT
 
-    def rebuild_root(self) -> Optional[bytes]:
+    def rebuild_root(self) -> bytes | None:
         return self._tree().root(rebuild=True) if self._commits else None
 
     def membership_proof(self, entry_key: bytes) -> list:
@@ -460,7 +476,7 @@ class WardTrie(TransitionLog):
 
     def nonmembership_proof(
         self, entry_key: bytes
-    ) -> tuple[list, Optional[bytes], Optional[bytes]]:
+    ) -> tuple[list, bytes | None, bytes | None]:
         if not self._commits:
             return [], None, None
         _require32(entry_key)

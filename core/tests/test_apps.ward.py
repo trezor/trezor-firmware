@@ -6,10 +6,10 @@ from trezor.wire import DataError
 
 if utils.USE_WARD:
     from apps.ward import attest as A
-    from apps.ward import transition as TR
-    from apps.ward import round as ROUND
     from apps.ward import leaf as L
     from apps.ward import offline_store as OS
+    from apps.ward import round as ROUND
+    from apps.ward import transition as TR
     from apps.ward.attest import EMPTY_ROOT
     from apps.ward.keys import _scope, entry_key
     from apps.ward.leaf import (
@@ -48,7 +48,9 @@ def verify_wm_sig(ward_id, fc, fr, tc, tr, sig, tag=None, session_nonce=b""):
         return False
     try:
         return ed25519.verify(
-            ward_id, sig, TR.transition_preimage(tag, ward_id, fc, fr, tc, tr) + session_nonce
+            ward_id,
+            sig,
+            TR.transition_preimage(tag, ward_id, fc, fr, tc, tr) + session_nonce,
         )
     except Exception:
         return False
@@ -207,9 +209,7 @@ class TestWardKeys(unittest.TestCase):
         self.assertNotEqual(
             entry_key(k_path, "a\x00b", b"c"), entry_key(k_path, "a", b"\x00bc")
         )
-        self.assertEqual(
-            pack_identity(b"c", "a\x00b"), b"\x00\x03a\x00b\x00\x01c"
-        )
+        self.assertEqual(pack_identity(b"c", "a\x00b"), b"\x00\x03a\x00b\x00\x01c")
 
     def test_identifier_may_contain_nul(self):
         """identifier is the terminal field, so NUL in it is unambiguous and allowed."""
@@ -311,7 +311,9 @@ class TestWardLeaf(unittest.TestCase):
 
     def test_the_identifier_is_length_prefixed(self):
         longest = b"x" * 0xFFFF
-        self.assertEqual(unpack_identity(pack_identity(longest, "b")), (longest, b"b", 0))
+        self.assertEqual(
+            unpack_identity(pack_identity(longest, "b")), (longest, b"b", 0)
+        )
         self.assertEqual(unpack_identity(b"\x00\x01b\x00\x00"), (b"", b"b", 0))
 
     def test_pack_identity_rejects_oversized_fields(self):
@@ -351,7 +353,9 @@ class TestWardLeaf(unittest.TestCase):
         self.assertEqual(len(sealed), 1 + 12 + 16 + 1 + 7 + 4)
         self.assertFalse(is_delete(sealed))
         self.assertTrue(is_delete(EMPTY))
-        self.assertEqual(open_content(self.K_DATA, self.EK, sealed), ("address", 7, b""))
+        self.assertEqual(
+            open_content(self.K_DATA, self.EK, sealed), ("address", 7, b"")
+        )
 
     def test_fresh_nonce_per_write(self):
         a = seal_content(self.K_DATA, self.EK, "address", 1, b"v")
@@ -556,7 +560,11 @@ class TestWardTrie(unittest.TestCase):
         try:
             self.assertFalse(
                 verify_nonmembership(
-                    self.ABSENT, self.WITNESS, self.WITNESS_COMMIT, relabelled, self.ROOT
+                    self.ABSENT,
+                    self.WITNESS,
+                    self.WITNESS_COMMIT,
+                    relabelled,
+                    self.ROOT,
                 )
             )
         except DataError:
@@ -578,11 +586,7 @@ class TestWardTrie(unittest.TestCase):
 
         # ...and the same two, the right way round, are accepted
         self.assertEqual(
-            len(
-                validate_proof_shape(
-                    [bytes([5]) + good[1:], bytes([2]) + good[1:]]
-                )
-            ),
+            len(validate_proof_shape([bytes([5]) + good[1:], bytes([2]) + good[1:]])),
             2,
         )
 
@@ -825,7 +829,9 @@ class TestWardComputeNewRoot(unittest.TestCase):
             lambda: insert(good, bytes(32)),  # not the device's root
             lambda: insert(good, None),  # unsettled root: refused before anything else
             lambda: insert(good, root, w_key=a, w_commit=self._commit(b"a")),  # itself
-            lambda: insert(good, root, w_key=c, w_commit=self._commit(b"c")),  # off-path
+            lambda: insert(
+                good, root, w_key=c, w_commit=self._commit(b"c")
+            ),  # off-path
             lambda: insert(good, root, w_commit=self._commit(b"x")),  # wrong commit
         ):
             with self.assertRaises(DataError):
@@ -925,8 +931,12 @@ class TestWardAttestation(unittest.TestCase):
         Both are in the one signed preimage, so an archived attestation names one MOMENT rather
         than one shape.
         """
-        at_41 = A.attestation_preimage(self.WARD_ID, self.NONCE, 40, self.PREV, 41, self.ROOT, self.TIME)
-        at_99 = A.attestation_preimage(self.WARD_ID, self.NONCE, 98, self.PREV, 99, self.ROOT, self.TIME)
+        at_41 = A.attestation_preimage(
+            self.WARD_ID, self.NONCE, 40, self.PREV, 41, self.ROOT, self.TIME
+        )
+        at_99 = A.attestation_preimage(
+            self.WARD_ID, self.NONCE, 98, self.PREV, 99, self.ROOT, self.TIME
+        )
         self.assertNotEqual(at_41, at_99)
 
     def test_debug_key_matches_its_seed(self):
@@ -944,7 +954,9 @@ class TestWardAttestation(unittest.TestCase):
         """An absent root encodes as EMPTY_ROOT rather than being skipped, so "empty" is still
         a state the WM can attest at a given counter -- otherwise it could not name one at all,
         and a wallet with nothing in it could never be synced."""
-        empty5 = A.attestation_preimage(self.WARD_ID, self.NONCE, 4, self.PREV, 5, None, self.TIME)
+        empty5 = A.attestation_preimage(
+            self.WARD_ID, self.NONCE, 4, self.PREV, 5, None, self.TIME
+        )
         self.assertEqual(
             empty5,
             A.attestation_preimage(
@@ -1041,10 +1053,14 @@ class TestWardAttestation(unittest.TestCase):
     def test_a_genuine_attestation_verifies(self):
         mac = self.ROOT  # the attested 32 bytes ARE the root now
         sig = self._sign(
-            A.attestation_preimage(self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME)
+            A.attestation_preimage(
+                self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME
+            )
         )
         self.assertTrue(
-            A.verify_attestation(self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME, sig)
+            A.verify_attestation(
+                self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME, sig
+            )
         )
 
     def test_every_signed_field_is_bound(self):
@@ -1052,31 +1068,47 @@ class TestWardAttestation(unittest.TestCase):
         is what stops a host stockpiling anchors and replaying one later."""
         mac = self.ROOT  # the attested 32 bytes ARE the root now
         sig = self._sign(
-            A.attestation_preimage(self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME)
+            A.attestation_preimage(
+                self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME
+            )
         )
 
         self.assertFalse(
-            A.verify_attestation(self.WARD_ID, bytes(32), 4, self.PREV, 5, mac, self.TIME, sig)
+            A.verify_attestation(
+                self.WARD_ID, bytes(32), 4, self.PREV, 5, mac, self.TIME, sig
+            )
         )
         self.assertFalse(
-            A.verify_attestation(self.WARD_ID, self.NONCE, 5, self.PREV, 6, mac, self.TIME, sig)
+            A.verify_attestation(
+                self.WARD_ID, self.NONCE, 5, self.PREV, 6, mac, self.TIME, sig
+            )
         )
         self.assertFalse(
-            A.verify_attestation(self.WARD_ID, self.NONCE, 4, self.PREV, 5, bytes(32), self.TIME, sig)
+            A.verify_attestation(
+                self.WARD_ID, self.NONCE, 4, self.PREV, 5, bytes(32), self.TIME, sig
+            )
         )
         self.assertFalse(
-            A.verify_attestation(bytes(32), self.NONCE, 4, self.PREV, 5, mac, self.TIME, sig)
+            A.verify_attestation(
+                bytes(32), self.NONCE, 4, self.PREV, 5, mac, self.TIME, sig
+            )
         )
         self.assertFalse(
-            A.verify_attestation(self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME + 1, sig)
+            A.verify_attestation(
+                self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME + 1, sig
+            )
         )
 
     def test_another_signer_is_refused(self):
         mac = self.ROOT  # the attested 32 bytes ARE the root now
-        pre = A.attestation_preimage(self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME)
+        pre = A.attestation_preimage(
+            self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME
+        )
         sig = self._sign(pre, seed=b"NOT THE WARD MANAGER DEBUG KEY!!")
         self.assertFalse(
-            A.verify_attestation(self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME, sig)
+            A.verify_attestation(
+                self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME, sig
+            )
         )
 
     def test_a_zero_signature_never_verifies(self):
@@ -1088,7 +1120,9 @@ class TestWardAttestation(unittest.TestCase):
         """
         mac = self.ROOT  # the attested 32 bytes ARE the root now
         self.assertFalse(
-            A.verify_attestation(self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME, bytes(64))
+            A.verify_attestation(
+                self.WARD_ID, self.NONCE, 4, self.PREV, 5, mac, self.TIME, bytes(64)
+            )
         )
 
     def test_a_malformed_signature_is_refused(self):
@@ -1215,9 +1249,7 @@ class TestWardCas(unittest.TestCase):
         # live one layer down, in `root_mac`.
         self.assertEqual(
             TR.transition_preimage(TR.TAG_COMMIT, self.WARD_ID, 0, None, 1, m1),
-            TR.transition_preimage(
-                TR.TAG_COMMIT, self.WARD_ID, 0, A.EMPTY_ROOT, 1, m1
-            ),
+            TR.transition_preimage(TR.TAG_COMMIT, self.WARD_ID, 0, A.EMPTY_ROOT, 1, m1),
         )
 
     def test_every_field_is_bound(self):
@@ -1296,9 +1328,7 @@ class TestWardCas(unittest.TestCase):
 
         # forward, the orphan is indistinguishable: both fold cleanly off (0, None)
         for candidate in (orphan, real):
-            TR.verify_chain_step(
-                self.K_AUTH, self.WARD_ID, 0, None, candidate
-            )
+            TR.verify_chain_step(self.K_AUTH, self.WARD_ID, 0, None, candidate)
 
         # backward, anchored at (1, R1), only the real one is admissible
         counter, root, _r = TR.verify_chain_step_back(
@@ -1306,16 +1336,15 @@ class TestWardCas(unittest.TestCase):
         )
         self.assertEqual((counter, root), (0, None))
         with self.assertRaises(DataError):
-            TR.verify_chain_step_back(
-                self.K_AUTH, self.WARD_ID, 1, self.R1, orphan
-            )
+            TR.verify_chain_step_back(self.K_AUTH, self.WARD_ID, 1, self.R1, orphan)
 
     def test_a_batch_link_folds_in_both_directions(self):
         """One transition carrying MAX_BATCH changes is a single genuine step, either way."""
         n = TR.MAX_BATCH
         link = self._link(0, None, n, self.R2)
         self.assertEqual(
-            TR.verify_chain_step(self.K_AUTH, self.WARD_ID, 0, None, link)[:2], (n, self.R2)
+            TR.verify_chain_step(self.K_AUTH, self.WARD_ID, 0, None, link)[:2],
+            (n, self.R2),
         )
         self.assertEqual(
             TR.verify_chain_step_back(self.K_AUTH, self.WARD_ID, n, self.R2, link)[:2],
@@ -1427,57 +1456,54 @@ class TestWardWmAuthorisation(unittest.TestCase):
     def test_a_signature_verifies_against_ward_id_alone(self):
         """`ward_id` IS the verifying key, so a WM needs nothing but the identifier it keys by."""
         wid = self._ward_id()
-        sig = TR.wm_sig(
-            self._K_SIG, wid, 41, self._ROOT_A, 42, self._ROOT_B
-        )
-        self.assertTrue(
-            verify_wm_sig(wid, 41, self._ROOT_A, 42, self._ROOT_B, sig)
-        )
+        sig = TR.wm_sig(self._K_SIG, wid, 41, self._ROOT_A, 42, self._ROOT_B)
+        self.assertTrue(verify_wm_sig(wid, 41, self._ROOT_A, 42, self._ROOT_B, sig))
 
     def test_it_binds_both_endpoints(self):
         """Binding only the destination would let an authorisation be lifted out of its place and
         replayed after a different predecessor -- exactly what a predecessor check must prevent."""
         wid = self._ward_id()
-        sig = TR.wm_sig(
-            self._K_SIG, wid, 41, self._ROOT_A, 42, self._ROOT_B
-        )
+        sig = TR.wm_sig(self._K_SIG, wid, 41, self._ROOT_A, 42, self._ROOT_B)
 
         # a different predecessor
-        self.assertFalse(
-            verify_wm_sig(wid, 40, self._ROOT_A, 42, self._ROOT_B, sig)
-        )
-        self.assertFalse(
-            verify_wm_sig(wid, 41, self._ROOT_B, 42, self._ROOT_B, sig)
-        )
+        self.assertFalse(verify_wm_sig(wid, 40, self._ROOT_A, 42, self._ROOT_B, sig))
+        self.assertFalse(verify_wm_sig(wid, 41, self._ROOT_B, 42, self._ROOT_B, sig))
         # a different destination
-        self.assertFalse(
-            verify_wm_sig(wid, 41, self._ROOT_A, 43, self._ROOT_B, sig)
-        )
-        self.assertFalse(
-            verify_wm_sig(wid, 41, self._ROOT_A, 42, self._ROOT_A, sig)
-        )
+        self.assertFalse(verify_wm_sig(wid, 41, self._ROOT_A, 43, self._ROOT_B, sig))
+        self.assertFalse(verify_wm_sig(wid, 41, self._ROOT_A, 42, self._ROOT_A, sig))
 
     def test_another_wallet_cannot_use_it(self):
         wid = self._ward_id()
         from trezor.crypto.curve import ed25519
 
-        sig = TR.wm_sig(
-            self._K_SIG, wid, 41, self._ROOT_A, 42, self._ROOT_B
-        )
+        sig = TR.wm_sig(self._K_SIG, wid, 41, self._ROOT_A, 42, self._ROOT_B)
         other = ed25519.publickey(b"\x22" * 32)
-        self.assertFalse(
-            verify_wm_sig(other, 41, self._ROOT_A, 42, self._ROOT_B, sig)
-        )
+        self.assertFalse(verify_wm_sig(other, 41, self._ROOT_A, 42, self._ROOT_B, sig))
 
     def test_it_is_bound_to_the_session_nonce(self):
         """An authorisation is good only for the sync it was minted in: the WM checks it against the
         nonce of the wallet's latest sync, and a new sync ends the session."""
         wid = self._ward_id()
         sig = TR.wm_sig(
-            self._K_SIG, wid, 41, self._ROOT_A, 42, self._ROOT_B, TR.TAG_WM_HEAD, self._SESSION
+            self._K_SIG,
+            wid,
+            41,
+            self._ROOT_A,
+            42,
+            self._ROOT_B,
+            TR.TAG_WM_HEAD,
+            self._SESSION,
         )
         self.assertTrue(
-            verify_wm_sig(wid, 41, self._ROOT_A, 42, self._ROOT_B, sig, session_nonce=self._SESSION)
+            verify_wm_sig(
+                wid,
+                41,
+                self._ROOT_A,
+                42,
+                self._ROOT_B,
+                sig,
+                session_nonce=self._SESSION,
+            )
         )
         self.assertFalse(
             verify_wm_sig(
@@ -1493,9 +1519,7 @@ class TestWardWmAuthorisation(unittest.TestCase):
         init = TR.head_init_sig(self._K_SIG, wid, 0, self._ROOT_A)
         self.assertTrue(verify_head_init_sig(wid, 0, self._ROOT_A, init))
         # the same bytes, offered as a 0 -> 0 advance
-        self.assertFalse(
-            verify_wm_sig(wid, 0, self._ROOT_A, 0, self._ROOT_A, init)
-        )
+        self.assertFalse(verify_wm_sig(wid, 0, self._ROOT_A, 0, self._ROOT_A, init))
 
         advance = TR.wm_sig(self._K_SIG, wid, 0, self._ROOT_A, 0, self._ROOT_A)
         self.assertFalse(verify_head_init_sig(wid, 0, self._ROOT_A, advance))
@@ -1537,11 +1561,17 @@ class TestWardWmAuthorisation(unittest.TestCase):
         """Same reason as everywhere else in WARD: a short operand lets the preimage be re-split."""
         wid = self._ward_id()
         with self.assertRaises(DataError):
-            TR.transition_preimage(TR.TAG_WM_HEAD, wid[:31], 0, self._ROOT_A, 1, self._ROOT_B)
+            TR.transition_preimage(
+                TR.TAG_WM_HEAD, wid[:31], 0, self._ROOT_A, 1, self._ROOT_B
+            )
         with self.assertRaises(DataError):
-            TR.transition_preimage(TR.TAG_WM_HEAD, wid, 0, self._ROOT_A[:31], 1, self._ROOT_B)
+            TR.transition_preimage(
+                TR.TAG_WM_HEAD, wid, 0, self._ROOT_A[:31], 1, self._ROOT_B
+            )
         with self.assertRaises(DataError):
-            TR.transition_preimage(TR.TAG_WM_HEAD, wid, 0, self._ROOT_A, 1, self._ROOT_B + b"\x00")
+            TR.transition_preimage(
+                TR.TAG_WM_HEAD, wid, 0, self._ROOT_A, 1, self._ROOT_B + b"\x00"
+            )
 
     def test_known_answer(self):
         """Fixed vectors, so this agrees with `tests/ward_keys.py` -- which implements the same
@@ -1557,7 +1587,9 @@ class TestWardWmAuthorisation(unittest.TestCase):
             ),
         )
         self.assertEqual(
-            TR.transition_preimage(TR.TAG_WM_HEAD, wid, 41, self._ROOT_A, 42, self._ROOT_B),
+            TR.transition_preimage(
+                TR.TAG_WM_HEAD, wid, 41, self._ROOT_A, 42, self._ROOT_B
+            ),
             bytes.fromhex(
                 "115741524420574d20434f4d4d4954207631"
                 "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"
@@ -1584,7 +1616,9 @@ class TestWardWmAuthorisation(unittest.TestCase):
         # with a readable diff rather than an opaque 64-byte mismatch. `0f` is len("WARD WM
         # INIT v1"); both endpoints are (0, root), there being no predecessor to name.
         self.assertEqual(
-            TR.transition_preimage(TR.TAG_WM_INIT, wid, 0, self._ROOT_A, 0, self._ROOT_A),
+            TR.transition_preimage(
+                TR.TAG_WM_INIT, wid, 0, self._ROOT_A, 0, self._ROOT_A
+            ),
             bytes.fromhex(
                 "0f5741524420574d20494e4954207631"
                 "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"
@@ -1601,18 +1635,12 @@ class TestWardWmAuthorisation(unittest.TestCase):
 
     def test_a_malformed_signature_is_refused_not_raised(self):
         wid = self._ward_id()
+        self.assertFalse(verify_wm_sig(wid, 0, self._ROOT_A, 1, self._ROOT_B, b""))
         self.assertFalse(
-            verify_wm_sig(wid, 0, self._ROOT_A, 1, self._ROOT_B, b"")
+            verify_wm_sig(wid, 0, self._ROOT_A, 1, self._ROOT_B, b"\x00" * 63)
         )
         self.assertFalse(
-            verify_wm_sig(
-                wid, 0, self._ROOT_A, 1, self._ROOT_B, b"\x00" * 63
-            )
-        )
-        self.assertFalse(
-            verify_wm_sig(
-                wid, 0, self._ROOT_A, 1, self._ROOT_B, b"\x00" * 64
-            )
+            verify_wm_sig(wid, 0, self._ROOT_A, 1, self._ROOT_B, b"\x00" * 64)
         )
 
 

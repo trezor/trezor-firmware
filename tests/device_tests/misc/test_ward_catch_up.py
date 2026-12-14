@@ -92,7 +92,9 @@ def test_ward_another_device_catches_up_and_reads(client: Client) -> None:
     store = _written(client)
     session = _another_device(client)
 
-    ack = ward.catch_up(session, store.counter, store.root(), None, store.links_ending_at)
+    ack = ward.catch_up(
+        session, store.counter, store.root(), None, store.links_ending_at
+    )
     assert ack.counter == 3 and ack.persisted
     assert "label_three" in _get(session, store, b"addr1")
     assert "label_two" in _get(session, store, b"addr2")
@@ -104,7 +106,10 @@ def test_ward_another_device_catches_up_and_reads(client: Client) -> None:
 def test_ward_catch_up_at_the_stored_head_is_a_no_op(client: Client) -> None:
     store = _written(client)
     session = client.get_session()
-    assert ward.catch_up(session, 3, store.root(), None, store.links_ending_at).counter == 3
+    assert (
+        ward.catch_up(session, 3, store.root(), None, store.links_ending_at).counter
+        == 3
+    )
     with pytest.raises(exceptions.TrezorFailure, match="another tree"):
         ward.catch_up(session, 3, bytes(32), None, store.links_ending_at)
 
@@ -114,7 +119,11 @@ def test_ward_catch_up_refuses_an_older_head(client: Client) -> None:
     older = store.links[0]
     with pytest.raises(exceptions.TrezorFailure, match="older than"):
         ward.catch_up(
-            client.get_session(), older.to_counter, older.to_root, None, store.links_ending_at
+            client.get_session(),
+            older.to_counter,
+            older.to_root,
+            None,
+            store.links_ending_at,
         )
 
 

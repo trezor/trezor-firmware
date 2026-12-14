@@ -108,7 +108,9 @@ def find_suite() -> Path:
     if os.environ.get("WARDD_SUITE_DIR"):
         return Path(os.environ["WARDD_SUITE_DIR"])
     # a worktree sits in <firmware>/.worktrees/<name>; the Suite checkout is beside <firmware>
-    workspace = FIRMWARE.parents[2] if FIRMWARE.parent.name == ".worktrees" else FIRMWARE.parent
+    workspace = (
+        FIRMWARE.parents[2] if FIRMWARE.parent.name == ".worktrees" else FIRMWARE.parent
+    )
     for path in (
         workspace / "trezor-suite/.worktrees/ward-draft",
         workspace / "trezor-suite",
@@ -148,7 +150,9 @@ def wait_for(
         except (OSError, ValueError):
             pass
         if time.monotonic() >= deadline:
-            raise TimeoutError("Timed out waiting for the stack; see the component logs")
+            raise TimeoutError(
+                "Timed out waiting for the stack; see the component logs"
+            )
         time.sleep(0.2)
     raise InterruptedError("Stack stopped")
 
@@ -166,7 +170,9 @@ def listening_on(path: str) -> bool:
         return True
 
 
-def command(config: dict[str, Any], role: str, config_path: Path) -> tuple[list[str], Path]:
+def command(
+    config: dict[str, Any], role: str, config_path: Path
+) -> tuple[list[str], Path]:
     python = config["python"]
     root = Path(config["run_dir"])
     wardd_dir = Path(config["suite"]) / "packages/wardd"
@@ -327,9 +333,14 @@ def component(config_path: Path, role: str) -> int:
             return 0
         second = "second" in _PREREQUISITES[role]
         if second:
-            print("Idle until the adapter starts the second device (with the WM down).", flush=True)
+            print(
+                "Idle until the adapter starts the second device (with the WM down).",
+                flush=True,
+            )
         # the MVP stack has no WM: nothing waits for one
-        needed = [p for p in _PREREQUISITES[role] if not (config.get("mvp") and p == "wm")]
+        needed = [
+            p for p in _PREREQUISITES[role] if not (config.get("mvp") and p == "wm")
+        ]
         wait_for(
             config,
             lambda: all((root / f"{name}.ready").exists() for name in needed),
@@ -357,7 +368,8 @@ def component(config_path: Path, role: str) -> int:
                     root / "full.log" if timeline(config) else None,
                     role,
                     None
-                    if role not in ("emulator", "emulator2") or config.get("emulator_full_log")
+                    if role not in ("emulator", "emulator2")
+                    or config.get("emulator_full_log")
                     else _EMULATOR_KEEP,
                     tail,
                 ),
@@ -373,9 +385,14 @@ def component(config_path: Path, role: str) -> int:
                 (root / "wm.stopped").unlink(missing_ok=True)
                 (root / "wm.ready").touch()
                 if sys.stdin.isatty():
-                    print("Enter stops the WARD Manager (and starts it again).", flush=True)
+                    print(
+                        "Enter stops the WARD Manager (and starts it again).",
+                        flush=True,
+                    )
             elif role in ("wardd", "wardd2"):
-                wait_for(config, lambda: listening_on(config[f"{role}_socket"]), process)
+                wait_for(
+                    config, lambda: listening_on(config[f"{role}_socket"]), process
+                )
                 (root / f"{role}.ready").touch()
             while process.poll() is None and not stopped(config):
                 if role == "wm" and wm_down_requested(root):
@@ -411,10 +428,14 @@ def component(config_path: Path, role: str) -> int:
             if config.get("step_logs"):
                 write_step_logs(root)
             if result != 0:
-                raise RuntimeError(f"the adapter failed (status {result}); see adapter.log")
+                raise RuntimeError(
+                    f"the adapter failed (status {result}); see adapter.log"
+                )
             if config["once"]:
                 break
-            print("Session passed. Enter reruns it; q stops the whole stack.", flush=True)
+            print(
+                "Session passed. Enter reruns it; q stops the whole stack.", flush=True
+            )
             while not stopped(config):
                 if select.select([sys.stdin], [], [], 0.2)[0]:
                     response = sys.stdin.readline()
@@ -465,7 +486,9 @@ def write_step_logs(root: Path) -> Path | None:
     try:
         try:
             from tools.ward_stack_steps import write_step_logs as write
-        except ImportError:  # run as a script: this directory is on the path, `tools` is not
+        except (
+            ImportError
+        ):  # run as a script: this directory is on the path, `tools` is not
             from ward_stack_steps import write_step_logs as write
         return write(root)
     except Exception as error:
@@ -496,7 +519,11 @@ def reserve_ports(
     try:
         for kind, port in [
             *[(socket.SOCK_STREAM, port) for port in tcp],
-            *[(socket.SOCK_DGRAM, e + offset) for e in emulators for offset in range(8)],
+            *[
+                (socket.SOCK_DGRAM, e + offset)
+                for e in emulators
+                for offset in range(8)
+            ],
         ]:
             sock = socket.socket(socket.AF_INET, kind)
             sockets.append(sock)
@@ -524,7 +551,9 @@ def main() -> int:
     parser.add_argument(
         "--relay-port", type=int, default=os.environ.get("WARD_RELAY_PORT", "21340")
     )
-    parser.add_argument("--wm-port", type=int, default=os.environ.get("WARD_WM_PORT", "21330"))
+    parser.add_argument(
+        "--wm-port", type=int, default=os.environ.get("WARD_WM_PORT", "21330")
+    )
     parser.add_argument(
         "--qm-port",
         type=int,
@@ -535,7 +564,9 @@ def main() -> int:
         "--emulator-port", type=int, default=os.environ.get("TREZOR_UDP_PORT", "37744")
     )
     parser.add_argument(
-        "--emulator2-port", type=int, default=os.environ.get("TREZOR_UDP_PORT2", "37752")
+        "--emulator2-port",
+        type=int,
+        default=os.environ.get("TREZOR_UDP_PORT2", "37752"),
     )
     parser.add_argument(
         "--emulator-full-log",
@@ -589,16 +620,22 @@ def main() -> int:
         " `--ward-without-wm`; the adapter runs its MVP session",
     )
     parser.add_argument(
-        "--once", action="store_true", help="Stop all components after one passing session"
+        "--once",
+        action="store_true",
+        help="Stop all components after one passing session",
     )
     display = parser.add_mutually_exclusive_group()
-    display.add_argument("--gui", action="store_true", help="Show the emulator display (default)")
+    display.add_argument(
+        "--gui", action="store_true", help="Show the emulator display (default)"
+    )
     display.add_argument(
         "--headless",
         action="store_true",
         help="Hide the emulator display and run components without terminal windows",
     )
-    parser.add_argument("--dry-run", action="store_true", help="Print the commands only")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the commands only"
+    )
     parser.add_argument(
         "--run-dir",
         type=Path,
@@ -611,7 +648,9 @@ def main() -> int:
         help="Start each component in its own nix-shell (default); --no-nix-shell runs them in"
         " this environment, which must already provide the toolchain",
     )
-    parser.add_argument("--stop", type=Path, metavar="RUN_DIR", help="Stop an existing stack")
+    parser.add_argument(
+        "--stop", type=Path, metavar="RUN_DIR", help="Stop an existing stack"
+    )
     parser.add_argument("--component", help=argparse.SUPPRESS)
     parser.add_argument("--config", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--wait", type=Path, help=argparse.SUPPRESS)
@@ -621,7 +660,9 @@ def main() -> int:
     if args.confirm_delay < 0:
         parser.error("--confirm-delay must be a nonnegative number of seconds")
     if args.emulator_executable is None:
-        args.emulator_executable = FIRMWARE / f"core/build/artifacts/{args.model}/firmware-emu"
+        args.emulator_executable = (
+            FIRMWARE / f"core/build/artifacts/{args.model}/firmware-emu"
+        )
     if args.stop:
         stop(load_config(args.stop / "config.json"))
         return 0
@@ -637,7 +678,8 @@ def main() -> int:
         return component(args.config, args.component)
 
     terminal = args.terminal or next(
-        (name for name in ("gnome-terminal", "konsole", "xterm") if shutil.which(name)), None
+        (name for name in ("gnome-terminal", "konsole", "xterm") if shutil.which(name)),
+        None,
     )
     if not args.headless and terminal is None:
         parser.error("Install gnome-terminal, konsole or xterm, or use --headless")
@@ -649,10 +691,16 @@ def main() -> int:
         parser.error("No graphical display is available; use --headless")
     if args.nix_shell and not shutil.which("nix-shell"):
         parser.error("nix-shell is required")
-    if args.run_dir is not None and args.run_dir.exists() and any(args.run_dir.iterdir()):
+    if (
+        args.run_dir is not None
+        and args.run_dir.exists()
+        and any(args.run_dir.iterdir())
+    ):
         parser.error(f"--run-dir must be new or empty: {args.run_dir}")
     if not (args.suite / "packages/wardd/src/relayCli.ts").is_file():
-        parser.error("--suite must point to a ward-draft Suite checkout (packages/wardd)")
+        parser.error(
+            "--suite must point to a ward-draft Suite checkout (packages/wardd)"
+        )
     try:
         reserve_ports(
             args.relay_port,
@@ -721,7 +769,9 @@ def main() -> int:
     token.chmod(0o600)
     if timeline(vars(args)):
         (root / "full.log").touch()
-    exports = "".join(f"export {name}={shlex.quote(value)}\n" for name, value in environment.items())
+    exports = "".join(
+        f"export {name}={shlex.quote(value)}\n" for name, value in environment.items()
+    )
     (root / "env.sh").write_text(exports)
 
     print(
@@ -734,7 +784,10 @@ def main() -> int:
         + (", steps/index.md (one log per step)" if args.step_logs else ""),
         flush=True,
     )
-    print(f"Stop from another terminal: {shlex.join([str(SCRIPT), '--stop', str(root)])}", flush=True)
+    print(
+        f"Stop from another terminal: {shlex.join([str(SCRIPT), '--stop', str(root)])}",
+        flush=True,
+    )
     for name in ("SIGINT", "SIGTERM", "SIGHUP"):
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), lambda *_: stop(config))
@@ -744,7 +797,14 @@ def main() -> int:
             if args.mvp and role == "wm":
                 continue  # the MVP has no WARD Manager
             runtime = shlex.join(
-                [str(python), str(SCRIPT), "--component", role, "--config", str(config_path)]
+                [
+                    str(python),
+                    str(SCRIPT),
+                    "--component",
+                    role,
+                    "--config",
+                    str(config_path),
+                ]
             )
             wrapper = root / f"{role}.sh"
             wrapper.write_text("set -eu\n" + exports + f"exec {runtime}\n")
@@ -759,7 +819,9 @@ def main() -> int:
                 else ["bash", str(wrapper)]
             )
             launch = (
-                shell if args.headless else terminal_command(terminal or "gnome-terminal", title, shell)
+                shell
+                if args.headless
+                else terminal_command(terminal or "gnome-terminal", title, shell)
             )
             if args.dry_run:
                 print(shlex.join(launch))

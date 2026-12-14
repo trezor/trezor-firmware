@@ -3,6 +3,8 @@ from typing import TYPE_CHECKING
 from trezor import utils
 
 if TYPE_CHECKING:
+    from buffer_types import AnyBytes
+
     from trezor.messages import WardLeafAck, WardWriteRetry
     from trezor.ui.layouts import StrPropertyType
 
@@ -25,24 +27,24 @@ WARNING_UNVERIFIED: "StrPropertyType" = (
 # `WardRollback` recovers the last.
 
 
-def display_bytes(value: bytes) -> str:
+def display_bytes(value: AnyBytes) -> str:
     """UTF-8 when it decodes cleanly, otherwise hex."""
     try:
-        return value.decode()
+        return bytes(value).decode()
     except UnicodeError:
         # NOT `ubinascii`: this firmware has no such module.
         return value.hex()
 
 
 def change_no(counter: int) -> str:
-    return "change #%d" % counter
+    return f"change #{counter}"
 
 
 def count_changes(n: int) -> str:
-    return "%d change%s" % (n, "" if n == 1 else "s")
+    return f"{n} change{'' if n == 1 else 's'}"
 
 
-def entry_props(app_id: str, identifier: bytes) -> list:
+def entry_props(app_id: str, identifier: AnyBytes) -> list:
     """The Domain and Key rows every entry screen opens with."""
     return [
         ("Domain", app_id, False),
@@ -57,7 +59,9 @@ def require_initialized() -> None:
     raise_if_not_initialized()
 
 
-def require_key(app_id: str | None, identifier: bytes | None) -> "tuple[str, bytes]":
+def require_key(
+    app_id: str | None, identifier: AnyBytes | None
+) -> "tuple[str, AnyBytes]":
     """Validate the (app_id, identifier) pair, before anything is derived, pulled or shown.
 
     GAP(ward): app_id comes from the wire, so it is a namespace, not a permission.
@@ -88,7 +92,7 @@ def manager_date(timestamp: int) -> str:
 
     # The manager signs uint64 seconds. The calendar formatter has a smaller range.
     if timestamp > 0x7FFFFFFF + 946684800:
-        return "%d seconds since Unix epoch" % timestamp
+        return f"{timestamp} seconds since Unix epoch"
     return format_timestamp(timestamp) + " UTC"
 
 
@@ -111,8 +115,7 @@ async def add_freshness(props: list) -> None:
         props.append(
             (
                 "Warning",
-                "Manager-signed date: %s. Later changes and reverts may be missing."
-                % manager_date(timestamp),
+                f"Manager-signed date: {manager_date(timestamp)}. Later changes and reverts may be missing.",
                 False,
             )
         )
@@ -175,24 +178,23 @@ async def pull_leaf(
     there. A pointer is returned as it is; `read_entry` follows it. `root`/`staged` are given only
     to prove against a root other than the stored one (a batched flush, a pointer's second hop).
     """
-    from trezor.wire import DataError
+    from trezor.messages import WardEntryAck, WardEntryRequest, WardStagedLeaf
+    from trezor.wire import DataError, context
 
     from .attest import EMPTY_ROOT
     from .keys import derive_k_data
-    from .leaf import check_sealed, is_delete, open_content
+    from .leaf import check_sealed, open_content
     from .root import get_counter
     from .trie import verify_membership, verify_nonmembership
-
-    from trezor.messages import WardEntryAck, WardEntryRequest, WardStagedLeaf
-    from trezor.wire import context
 
     request = WardEntryRequest(entry_key=entry_key)
     if staged is not None:
         request.staged = WardStagedLeaf(entry_key=staged[0], commit=staged[1])
     ack = await context.call(request, expected_type=WardEntryAck)
 
-    sealed = ack.sealed_content
-    present = not is_delete(sealed)
+    # An empty sealed_content is a deletion: absent, as a missing one is.
+    sealed = ack.sealed_content or None
+    present = sealed is not None
     if present:
         check_sealed(sealed)
 
@@ -226,12 +228,14 @@ async def pull_leaf(
         return None, None, material
 
     # The trie binds the sealed content to this path, and so does the AAD.
-    entry_type, _c_leaf, value = open_content(await derive_k_data(app_id), entry_key, sealed)
+    entry_type, _c_leaf, value = open_content(
+        await derive_k_data(app_id), entry_key, sealed
+    )
     return (entry_type, value), sealed, material
 
 
 async def read_entry(
-    app_id: str, identifier: bytes
+    app_id: str, identifier: AnyBytes
 ) -> "tuple[bytes | None, bytes | None]":
     """`(value, target)` for a read of (app_id, identifier), following a pointer ONE hop.
 
@@ -266,7 +270,7 @@ async def read_entry(
     return hop[1], target
 
 
-def display_content(content: "tuple[str, bytes]") -> str:
+def display_content(content: "tuple[str, AnyBytes]") -> str:
     """An opened entry as a screen shows it: a pointer names its target."""
     from .keys import ENTRY_TYPE_POINTER
     from .leaf import unpack_identity
@@ -280,8 +284,8 @@ def display_content(content: "tuple[str, bytes]") -> str:
 async def commit_change(
     entry_key: bytes,
     app_id: str,
-    identifier: bytes,
-    value: "bytes | None",
+    identifier: AnyBytes,
+    value: "AnyBytes | None",
     old_leaf: "bytes | None",
     material: tuple,
     entry_type: str = "address",
@@ -295,10 +299,10 @@ async def commit_change(
     stored the step and catches the device up to it (`WardCatchUp`). Returns the leaf and its
     authorisations; a replica owner reads an empty sealed_content as a deletion.
     """
-    from .transition import authorise
     from .keys import derive_k_data, derive_k_ident
     from .leaf import EMPTY, seal_content, seal_identity
     from .root import get_counter, get_root, root_for_write
+    from .transition import authorise
     from .trie import compute_new_root
 
     from_root = await get_root()
@@ -307,7 +311,9 @@ async def commit_change(
         sealed_identity = sealed_content = EMPTY
         new_leaf = None
     else:
-        sealed_identity = seal_identity(await derive_k_ident(), entry_key, identifier, app_id)
+        sealed_identity = seal_identity(
+            await derive_k_ident(), entry_key, identifier, app_id
+        )
         sealed_content = seal_content(
             await derive_k_data(app_id), entry_key, entry_type, counter, value
         )
@@ -335,11 +341,19 @@ async def commit_change(
     # THE RETRY TOKEN: if this write loses a race, the host presents it again and the device can
     # tell it formed exactly this write, on this base, without asking the user a second time.
     seen = (
-        0 if old_leaf is None else open_content(await derive_k_data(app_id), entry_key, old_leaf)[1]
+        0
+        if old_leaf is None
+        else open_content(await derive_k_data(app_id), entry_key, old_leaf)[1]
     )
     base = counter - 1
     mac = retry_mac(
-        await derive_k_auth(), await derive_ward_id(), base, seen, entry_key, entry_type, value
+        await derive_k_auth(),
+        await derive_ward_id(),
+        base,
+        seen,
+        entry_key,
+        entry_type,
+        value,
     )
     # Live only in this session, and only while the device can tell this write did not land.
     from . import round as sync_round
@@ -360,8 +374,8 @@ async def retry_write(
     retry: "WardWriteRetry",
     entry_key: bytes,
     app_id: str,
-    identifier: bytes,
-    value: "bytes | None",
+    identifier: AnyBytes,
+    value: "AnyBytes | None",
     current: "tuple[str, bytes] | None",
     old_leaf: "bytes | None",
     material: tuple,
@@ -411,7 +425,9 @@ async def retry_write(
     live = sync_round.take_retry(retry.mac, await get_counter())
 
     seen_now = (
-        0 if old_leaf is None else open_content(await derive_k_data(app_id), entry_key, old_leaf)[1]
+        0
+        if old_leaf is None
+        else open_content(await derive_k_data(app_id), entry_key, old_leaf)[1]
     )
     if seen_now != retry.seen or not live:
         already = current is None if value is None else current == (entry_type, value)
@@ -443,7 +459,10 @@ async def retry_write(
         )
         if seen_now != retry.seen:
             await confirm_properties(
-                "ward_write_conflict", "Changed on another device", props, verb="Keep yours"
+                "ward_write_conflict",
+                "Changed on another device",
+                props,
+                verb="Keep yours",
             )
         else:
             # Unchanged, but this session cannot show the write never landed: ask again.

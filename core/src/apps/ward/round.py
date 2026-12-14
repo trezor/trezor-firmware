@@ -9,8 +9,12 @@ Round layout: state(1B) || nonce(32B) || from_counter(4B BE) || from_root(32B)
 """
 
 from micropython import const
+from typing import TYPE_CHECKING
 
 from storage import cache_common as _cc
+
+if TYPE_CHECKING:
+    from buffer_types import AnyBytes
 
 _OPEN = const(1)  # nonce minted, nothing attested yet
 _ATTESTED = const(2)  # the WM's transition has been verified for this nonce
@@ -66,7 +70,7 @@ def get_attested() -> "tuple[int, bytes, int, bytes] | None":
 
 
 def set_attested(
-    from_counter: int, from_root: bytes, to_counter: int, to_root: bytes
+    from_counter: int, from_root: AnyBytes, to_counter: int, to_root: AnyBytes
 ) -> None:
     """Record the transition the WM attested, keeping the nonce. Roots in preimage form."""
     from .codec import step_bytes
@@ -75,7 +79,9 @@ def set_attested(
     assert ctx is not None
     _set(
         _cc.APP_WARD_SYNC,
-        bytes([_ATTESTED]) + ctx[1] + step_bytes(from_counter, from_root, to_counter, to_root),
+        bytes([_ATTESTED])
+        + ctx[1]
+        + step_bytes(from_counter, from_root, to_counter, to_root),
     )
 
 
@@ -123,7 +129,7 @@ def is_online() -> bool:
 _PROVISIONAL_LEN = const(1 + 4 + _ROOT_LEN + 8)
 
 
-def set_provisional(counter: int, root: bytes, timestamp: int) -> None:
+def set_provisional(counter: int, root: AnyBytes, timestamp: int) -> None:
     from .codec import u32
 
     assert len(root) == _ROOT_LEN
@@ -161,7 +167,7 @@ def clear_provisional() -> None:
 _WM_HEAD_LEN = const(1 + 4 + _ROOT_LEN + _NONCE_LEN + 8)
 
 
-def set_wm_head(counter: int, root: bytes, nonce: bytes, timestamp: int) -> None:
+def set_wm_head(counter: int, root: AnyBytes, nonce: bytes, timestamp: int) -> None:
     """Record the WM head an attestation just vouched for, the session nonce it answered, and
     its time."""
     from .codec import u32
@@ -217,7 +223,7 @@ ROLL_FORWARD_APPROVED = const(2)
 _ROLL_FORWARD_LEN = const(1 + _NONCE_LEN + 4 + _ROOT_LEN)
 
 
-def set_roll_forward(state: int, nonce: bytes, counter: int, root: bytes) -> None:
+def set_roll_forward(state: int, nonce: bytes, counter: int, root: AnyBytes) -> None:
     from .codec import u32
 
     assert len(nonce) == _NONCE_LEN and len(root) == _ROOT_LEN
@@ -229,9 +235,14 @@ def roll_forward() -> "tuple[int, bytes, int, bytes] | None":
     from .codec import Reader
 
     raw = _get(_cc.APP_WARD_ROLL_FORWARD)
-    if not raw or len(raw) != _ROLL_FORWARD_LEN or raw[0] not in (
-        ROLL_FORWARD_DETECTED,
-        ROLL_FORWARD_APPROVED,
+    if (
+        not raw
+        or len(raw) != _ROLL_FORWARD_LEN
+        or raw[0]
+        not in (
+            ROLL_FORWARD_DETECTED,
+            ROLL_FORWARD_APPROVED,
+        )
     ):
         return None
     r = Reader(raw, 1)
@@ -259,18 +270,29 @@ _EXEMPT = const(1)
 _RECORDED = const(2)
 
 
-def _demotion_record(stored_counter: int, *step: "int | bytes", flag: int = _EXEMPT) -> bytes:
+def _demotion_record(
+    stored_counter: int,
+    from_counter: int,
+    from_root: "AnyBytes | None",
+    to_counter: int,
+    to_root: "AnyBytes | None",
+    flag: int = _EXEMPT,
+) -> bytes:
     from .codec import step_bytes, u32
 
-    return bytes([flag]) + u32(stored_counter) + step_bytes(*step)
+    return (
+        bytes([flag])
+        + u32(stored_counter)
+        + step_bytes(from_counter, from_root, to_counter, to_root)
+    )
 
 
 def authorise_demotion(
     stored_counter: int,
     from_counter: int,
-    from_root: "bytes | None",
+    from_root: "AnyBytes | None",
     to_counter: int,
-    to_root: "bytes | None",
+    to_root: "AnyBytes | None",
     exempt: bool = True,
 ) -> None:
     """Record the exact transition the user approved, and the head they approved it from.
@@ -303,9 +325,9 @@ def approved_revert() -> "tuple[int, bytes, int, bytes] | None":
 def demotion_matches(
     stored_counter: int,
     from_counter: int,
-    from_root: "bytes | None",
+    from_root: "AnyBytes | None",
     to_counter: int,
-    to_root: "bytes | None",
+    to_root: "AnyBytes | None",
 ) -> bool:
     """Is this exactly the approved demotion, from the head it was approved at?"""
     raw = _get(_cc.APP_WARD_DEMOTION)
@@ -350,7 +372,7 @@ def clear_retry() -> None:
     _set(_cc.APP_WARD_RETRY, bytes(_RETRY_LEN))
 
 
-def take_retry(mac: bytes, counter: int) -> bool:
+def take_retry(mac: AnyBytes, counter: int) -> bool:
     """Spend the live token if it is `mac` and still valid at stored `counter`; else False.
 
     The slot is cleared either way: a presented token that is not live never becomes live.

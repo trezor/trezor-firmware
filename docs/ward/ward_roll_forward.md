@@ -33,7 +33,7 @@ session. The manager checks each predecessor, and the host obtains a fresh attes
 ## What the user approves
 
 The first screen shows the manager's and device's positions and the number of changes on the first
-page. The Trezor requests user approval and releases recovery signatures to the host. 
+page. The Trezor requests user approval and releases recovery signatures to the host.
 The screen shows the last step prepared for submission and the date
 the manager last confirmed it. A subsequent live sync establishes how far the manager advanced.
 For example, if the host has records only through change K, with M < K < N, the manager can

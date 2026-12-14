@@ -10,6 +10,8 @@ from micropython import const
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from buffer_types import AnyBytes
+
     from trezor.messages import (
         WardQueueDeleteEntry,
         WardQueueGetEntry,
@@ -27,7 +29,7 @@ class StoredEntry:
         self,
         key_type: str,
         app_id: str,
-        identifier: bytes,
+        identifier: AnyBytes,
         value: bytes,
         pending: bool,
         offered: bool,
@@ -58,7 +60,7 @@ def _flags(pending: bool, offered: bool) -> int:
     return (FLAG_PENDING if pending else 0) | (FLAG_OFFERED if offered else 0)
 
 
-def _le16(data: bytes, error: str) -> bytes:
+def _le16(data: AnyBytes, error: str) -> bytes:
     """`len(data)` in two little-endian bytes, then `data`: the Mini WARD cache's key framing."""
     from trezor.wire import DataError
 
@@ -73,7 +75,7 @@ def _known(record: bytes) -> bool:
     return record[0] in (STORE_VERSION, STORE_VERSION_COMPACT)
 
 
-def identity_block(key_type: str, app_id: str, identifier: bytes) -> bytes:
+def identity_block(key_type: str, app_id: str, identifier: AnyBytes) -> bytes:
     """The canonical bytes a record is found by, framed as the Mini WARD cache frames its app and
     key -- the app being the WARD app with the key type as its subscope:
 
@@ -84,11 +86,13 @@ def identity_block(key_type: str, app_id: str, identifier: bytes) -> bytes:
 
     too_long = "WARD: key_type or app_id too long to store"
     app = lp(1, app_id.encode(), too_long) + lp(1, key_type.encode(), too_long)
-    return lp(1, app, too_long) + _le16(identifier, "WARD: identifier too long to store")
+    return lp(1, app, too_long) + _le16(
+        identifier, "WARD: identifier too long to store"
+    )
 
 
 async def _candidates(
-    key_type: str, app_id: str, identifier: bytes
+    key_type: str, app_id: str, identifier: AnyBytes
 ) -> "list[tuple[int, bytes]]":
     """Both names an entry can be stored under, full form first."""
     from storage.ward import STORE_VERSION, STORE_VERSION_COMPACT
@@ -108,8 +112,8 @@ def encode_record(
     wallet_id: bytes,
     key_type: str,
     app_id: str,
-    identifier: bytes,
-    value: bytes,
+    identifier: AnyBytes,
+    value: AnyBytes,
     pending: bool,
     offered: bool = False,
     compact: bool = False,
@@ -177,7 +181,7 @@ def _parse(
     record: bytes,
     key_type: str | None = None,
     app_id: str | None = None,
-    identifier: bytes | None = None,
+    identifier: AnyBytes | None = None,
     slot: "int | None" = None,
 ) -> StoredEntry:
     """Bytes back to a StoredEntry, or raise. A compact record takes the caller's identity (empty
@@ -251,12 +255,14 @@ async def _set_flags(entry: StoredEntry, pending: bool, offered: bool) -> None:
     kept = entry.raw[off] & ward_store.FLAG_BASE
     ward_store.store_write_slot(
         entry.slot,
-        entry.raw[:off] + bytes([kept | _flags(pending, offered)]) + entry.raw[off + 1 :],
+        entry.raw[:off]
+        + bytes([kept | _flags(pending, offered)])
+        + entry.raw[off + 1 :],
     )
 
 
 async def get(
-    key_type: str, app_id: str, identifier: bytes
+    key_type: str, app_id: str, identifier: AnyBytes
 ) -> "tuple[int, StoredEntry | None]":
     """(status, entry). CORRUPT never degrades to MISS, and nothing here ever deletes."""
     from storage import ward as ward_store
@@ -288,8 +294,8 @@ async def get(
 def ensure_storable(
     key_type: str,
     app_id: str,
-    identifier: bytes,
-    value: bytes,
+    identifier: AnyBytes,
+    value: AnyBytes,
     pending: bool = False,
     offered: bool = False,
     compact: bool = False,
@@ -315,8 +321,8 @@ def ensure_storable(
 async def put(
     key_type: str,
     app_id: str,
-    identifier: bytes,
-    value: bytes,
+    identifier: AnyBytes,
+    value: AnyBytes,
     pending: bool,
     offered: bool = False,
     compact: bool = False,
@@ -349,7 +355,8 @@ async def named(key_type: str, app_id: str, identifier: bytes) -> bool:
 
     return (
         ward_store.store_find(
-            await derive_store_wallet_id(), await _candidates(key_type, app_id, identifier)
+            await derive_store_wallet_id(),
+            await _candidates(key_type, app_id, identifier),
         )
         is not None
     )
@@ -432,7 +439,11 @@ async def mark_offered(entry: StoredEntry, counter: int, auth_commit: bytes) -> 
     if entry.slot is None:
         raise ValueError
     claim = ward_store.claim_encode(
-        await derive_wallet_id(), entry.slot, counter, auth_commit, record_commit(entry.raw)
+        await derive_wallet_id(),
+        entry.slot,
+        counter,
+        auth_commit,
+        record_commit(entry.raw),
     )
     if not ward_store.claim_put(claim):
         raise DataError("WARD: cannot record this change; settle the pending one first")
@@ -441,7 +452,7 @@ async def mark_offered(entry: StoredEntry, counter: int, auth_commit: bytes) -> 
 
 
 async def _claim_produced(
-    claimed: int, adopted: int, adopted_root: bytes | None, auth_commit: bytes
+    claimed: int, adopted: int, adopted_root: AnyBytes | None, auth_commit: bytes
 ) -> bool:
     """Did THIS claim's single-step transition produce the adopted head?
 
@@ -452,9 +463,9 @@ async def _claim_produced(
     if adopted_root is None or claimed != adopted:
         return False
 
-    from .transition import verify_auth_commit
     from .keys import derive_k_auth, derive_ward_id
     from .root import get_counter, get_root
+    from .transition import verify_auth_commit
 
     if await get_counter() != claimed - 1:
         return False
@@ -471,7 +482,7 @@ async def _claim_produced(
 
 
 async def reconcile_pending(
-    adopted: int, adopted_root: bytes | None, landed_commits: "list | None" = None
+    adopted: int, adopted_root: AnyBytes | None, landed_commits: "list | None" = None
 ) -> None:
     """Settle every claim of this wallet against the head just adopted, then retire it.
 
@@ -508,8 +519,7 @@ async def reconcile_pending(
 
         await show_warning(
             "ward_unreadable_claim",
-            "%d queued change(s) cannot be read and will stay unsettled. "
-            "Erase the offline copy to remove it." % unreadable,
+            f"{unreadable} queued change(s) cannot be read and will stay unsettled. Erase the offline copy to remove it.",
         )
 
     for index, entry, claimed, auth_commit, commit in claims:
@@ -517,7 +527,9 @@ async def reconcile_pending(
             if landed_commits is not None:
                 landed = auth_commit in landed_commits
             else:
-                landed = await _claim_produced(claimed, adopted, adopted_root, auth_commit)
+                landed = await _claim_produced(
+                    claimed, adopted, adopted_root, auth_commit
+                )
             if entry.offered and record_commit(entry.raw) == commit:
                 await _set_flags(entry, not landed, False)
             elif (
@@ -536,7 +548,9 @@ UNREADABLE = "An offline copy that cannot be read."
 FOREIGN = "Not this entry: a record from newer firmware, which this one cannot read."
 
 
-def existing_value(status: int, entry: "StoredEntry | None") -> "tuple[str, bool] | None":
+def existing_value(
+    status: int, entry: "StoredEntry | None"
+) -> "tuple[str, bool] | None":
     """How an existing record shows on a screen: `(text, is_data)`, or None when there is none."""
     from .common import display_bytes
 

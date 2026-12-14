@@ -83,9 +83,9 @@ import "options.proto";
 message WardGetEntry {
     option (experimental_message) = true;
 
-    optional string app_id     = 1;  // domain that owns the entry; namespaces the lookup
-    optional bytes  identifier = 2;  // key within that domain (e.g. an address)
-    optional bool   pin        = 3;  // keep a proved copy on this device (was WardPinCachedEntry)
+    optional string app_id = 1;     // domain that owns the entry; namespaces the lookup
+    optional bytes identifier = 2;  // key within that domain (e.g. an address)
+    optional bool pin = 3;          // keep a proved copy on this device (was WardPinCachedEntry)
 }
 
 /**
@@ -106,9 +106,9 @@ message WardGetEntry {
 message WardSetEntry {
     option (experimental_message) = true;
 
-    optional string app_id     = 1;  // domain that owns the entry
-    optional bytes  identifier = 2;  // key within that domain
-    optional bytes  value      = 3;  // the new value; empty is allowed, absent is not
+    optional string app_id = 1;         // domain that owns the entry
+    optional bytes identifier = 2;      // key within that domain
+    optional bytes value = 3;           // the new value; empty is allowed, absent is not
     optional WardWriteRetry retry = 4;  // this same write lost a race; see WardWriteRetry
 }
 
@@ -129,7 +129,7 @@ message WardWriteRetry {
 
     optional uint32 base = 1;
     optional uint32 seen = 2;
-    optional bytes  mac  = 3;
+    optional bytes mac = 3;
 }
 
 /**
@@ -149,8 +149,8 @@ message WardWriteRetry {
 message WardDeleteEntry {
     option (experimental_message) = true;
 
-    optional string app_id     = 1;  // domain that owns the entry
-    optional bytes  identifier = 2;  // key within that domain
+    optional string app_id = 1;         // domain that owns the entry
+    optional bytes identifier = 2;      // key within that domain
     optional WardWriteRetry retry = 3;  // this same delete lost a race
 }
 
@@ -171,10 +171,10 @@ message WardDeleteEntry {
 message WardSetPointer {
     option (experimental_message) = true;
 
-    optional string app_id            = 1;  // domain that owns the pointer and its target
-    optional bytes  identifier        = 2;  // the pointer's own key
-    optional bytes  target_identifier = 3;  // the key it points to, in the same domain
-    optional WardWriteRetry retry     = 4;  // this same pointer write lost a race
+    optional string app_id = 1;            // domain that owns the pointer and its target
+    optional bytes identifier = 2;         // the pointer's own key
+    optional bytes target_identifier = 3;  // the key it points to, in the same domain
+    optional WardWriteRetry retry = 4;     // this same pointer write lost a race
 }
 
 /**
@@ -208,9 +208,9 @@ message WardSetPointer {
 message WardEntryAck {
     option (experimental_message) = true;
 
-    reserved 1;                            // was a bare `value`; the unit is a leaf now
-    reserved 2, 3;                         // were the framed identity and content parts
-    optional bytes sealed_content = 12;    // absent = no such entry; see the leaf note above
+    reserved 1;                          // was a bare `value`; the unit is a leaf now
+    reserved 2, 3;                       // were the framed identity and content parts
+    optional bytes sealed_content = 12;  // absent = no such entry; see the leaf note above
 
     // Proof that this answer matches the tree the device already trusts. Elements are
     // 33 bytes each -- u8(split_bit) || sibling(32B) -- in
@@ -224,9 +224,9 @@ message WardEntryAck {
     // the host exhibits the leaf that already occupies the path the requested key would
     // take. It travels as two hashes, so serving an absence proof reveals nothing about
     // the witness's own identifier or value.
-    repeated bytes proof             = 4;
+    repeated bytes proof = 4;
     optional bytes witness_entry_key = 5;
-    optional bytes witness_commit    = 6;  // the witness leaf's value_digest
+    optional bytes witness_commit = 6;  // the witness leaf's value_digest
 
     // 7-11 were the sibling witness a DELETE had to present: a branch decomposition or a
     // leaf's (entry_key, commit), so the device could re-derive a re-parented sibling at its
@@ -281,15 +281,15 @@ message WardEntryAck {
 message WardQueueSetEntry {
     option (experimental_message) = true;
 
-    optional string app_id     = 1;  // domain that owns the entry
-    optional bytes  identifier = 2;  // key within that domain
-    optional bytes  value      = 3;  // the value to queue; empty is allowed, absent is not
+    optional string app_id = 1;     // domain that owns the entry
+    optional bytes identifier = 2;  // key within that domain
+    optional bytes value = 3;       // the value to queue; empty is allowed, absent is not
 
     // RESTORE ONLY. The rest of what the MAC covers is DERIVED rather than sent: the device
     // computes entry_key from (app_id, identifier) as it does for every request, and key_type is
     // its own constant. A restore therefore cannot be aimed at a path of the host's choosing even
     // with an otherwise valid blob.
-    optional bytes  mac        = 4;  // 32B intent MAC, exactly as WardQueueGetAck returned it
+    optional bytes mac = 4;  // 32B intent MAC, exactly as WardQueueGetAck returned it
 
     // 5 and 6 were counter and key_type. The counter is not accepted from a host: a restored change
     // comes back at "no counter assigned", which is the honest state -- after a restore nobody
@@ -304,7 +304,7 @@ message WardQueueSetEntry {
     // the ack echoes the identity from the request. What the device can no longer do alone is PUBLISH
     // it: WardFlushQueue has to be told which entry to publish. Best paired with a backup, which is
     // where a restore already starts.
-    optional bool   compact    = 7;
+    optional bool compact = 7;
 }
 
 /**
@@ -330,9 +330,9 @@ message WardQueueSetEntry {
 message WardQueueDeleteEntry {
     option (experimental_message) = true;
 
-    optional string app_id     = 1;  // domain that owns the entry
-    optional bytes  identifier = 2;  // key within that domain
-    optional bool   local_copy = 3;  // remove any local record, not only a queued change
+    optional string app_id = 1;     // domain that owns the entry
+    optional bytes identifier = 2;  // key within that domain
+    optional bool local_copy = 3;   // remove any local record, not only a queued change
 }
 
 /**
@@ -351,14 +351,14 @@ message WardQueueDeleteAck {
     option (experimental_message) = true;
 
     enum WardLocalRecord {
-        QUEUED_CHANGE     = 1;  // a change never published; it is lost
-        LOCAL_COPY        = 2;  // a copy of a published entry; the entry itself is untouched
-        UNREADABLE_COPY   = 3;  // this entry's record, which this build cannot read
+        QUEUED_CHANGE = 1;      // a change never published; it is lost
+        LOCAL_COPY = 2;         // a copy of a published entry; the entry itself is untouched
+        UNREADABLE_COPY = 3;    // this entry's record, which this build cannot read
         UNREADABLE_RECORD = 4;  // another record this build cannot read, removed by slot
     }
 
-    reserved 1;                    // was entry_key; the request already named the entry
-    optional bool  missing   = 2;  // nothing was removed: nothing held, or not a queued change
+    reserved 1;                            // was entry_key; the request already named the entry
+    optional bool missing = 2;             // nothing was removed: nothing held, or not a queued change
     optional WardLocalRecord removed = 3;  // what was removed; absent with `missing`
 }
 
@@ -387,8 +387,8 @@ message WardQueueDeleteAck {
 message WardQueueGetEntry {
     option (experimental_message) = true;
 
-    optional string app_id     = 1;  // domain that owns the entry
-    optional bytes  identifier = 2;  // key within that domain
+    optional string app_id = 1;     // domain that owns the entry
+    optional bytes identifier = 2;  // key within that domain
 }
 
 /**
@@ -423,9 +423,9 @@ message WardQueueGetEntry {
 message WardQueueGetAck {
     option (experimental_message) = true;
 
-    reserved 1;                     // was entry_key; the request already named the entry
-    optional bool   missing   = 2;  // nothing kept for this path; connect to read it
-    optional bool   pending   = 3;  // a queued change -- what this device believes, not what WARD holds
+    reserved 1;                 // was entry_key; the request already named the entry
+    optional bool missing = 2;  // nothing kept for this path; connect to read it
+    optional bool pending = 3;  // a queued change -- what this device believes, not what WARD holds
     // 4, 5 and 6 were unreadable, stale and counter. Unreadable is a Failure now (see above);
     // staleness and the record's counter are the device's own bookkeeping, and the SCREEN is where
     // a user is warned that what they are looking at may be behind.
@@ -433,11 +433,11 @@ message WardQueueGetAck {
 
     // The record itself, absent when nothing was found. Hand all of these back UNCHANGED with the
     // mac to restore the intent; every one of them is MAC'd.
-    optional string key_type   = 7;
-    optional string app_id     = 8;
-    optional bytes  identifier = 9;
-    optional bytes  value      = 10;
-    optional bytes  mac        = 11;  // 32B intent MAC; pending records only
+    optional string key_type = 7;
+    optional string app_id = 8;
+    optional bytes identifier = 9;
+    optional bytes value = 10;
+    optional bytes mac = 11;  // 32B intent MAC; pending records only
 }
 
 /**
@@ -453,10 +453,10 @@ message WardChainLink {
     option (experimental_message) = true;
 
     optional uint32 from_counter = 1;
-    optional bytes  from_root    = 2;
-    optional uint32 to_counter   = 3;
-    optional bytes  to_root      = 4;
-    optional bytes  auth_commit  = 5;
+    optional bytes from_root = 2;
+    optional uint32 to_counter = 3;
+    optional bytes to_root = 4;
+    optional bytes auth_commit = 5;
     // Required for historical links used by WardRollback, when the request asks for it.
     optional WardChainAcceptance acceptance = 6;
 }
@@ -465,10 +465,10 @@ message WardChainLink {
 message WardChainAcceptance {
     option (experimental_message) = true;
 
-    optional bytes  nonce           = 1;
+    optional bytes nonce = 1;
     reserved 2;  // was `from_head_nonce`
-    optional uint64 timestamp       = 3;
-    optional bytes  wm_signature    = 4;
+    optional uint64 timestamp = 3;
+    optional bytes wm_signature = 4;
 }
 
 /**
@@ -506,8 +506,8 @@ message WardChainAcceptance {
 message WardFlushQueue {
     option (experimental_message) = true;
 
-    optional string app_id     = 1;  // together with identifier: publish THIS queued change
-    optional bytes  identifier = 2;
+    optional string app_id = 1;  // together with identifier: publish THIS queued change
+    optional bytes identifier = 2;
 
     // OPT-IN BATCHING: fold up to this many queued changes into ONE transition, (F, R_F) ->
     // (F + n, R_T), with one auth_commit and one wm_sig -- one WM round trip instead of n. Absent
@@ -523,7 +523,6 @@ message WardFlushQueue {
     // intermediate state F+1 .. F+n-1 that was never attested.
     optional uint32 max_batch = 3;
 }
-
 
 /**
  * Request: host -> device, on the ordinary interface. Retire the pinned WARD app, so that the next

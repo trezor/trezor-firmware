@@ -1,6 +1,8 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from buffer_types import AnyBytes
+
     from trezor.messages import Success, WardQueueSetEntry
 
 
@@ -78,10 +80,10 @@ async def queue_set_entry(msg: WardQueueSetEntry) -> Success:
 
 async def _restore(
     app_id: str,
-    identifier: bytes,
+    identifier: AnyBytes,
     key_type: str,
-    value: bytes,
-    mac: bytes,
+    value: AnyBytes,
+    mac: AnyBytes,
     compact: bool = False,
 ) -> "Success":
     """Put back a queued change this wallet authenticated on the way out.
@@ -97,9 +99,9 @@ async def _restore(
     from trezor.wire import DataError
 
     from . import offline_store
-    from .transition import OP_SET, verify_intent_mac
     from .common import display_bytes, entry_props
     from .keys import derive_k_auth, derive_ward_id
+    from .transition import OP_SET, verify_intent_mac
 
     if not verify_intent_mac(
         await derive_k_auth(),

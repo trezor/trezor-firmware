@@ -75,7 +75,9 @@ class _ServerConn:
 
     def send(self, frame: dict, blank_first: bool = False) -> None:
         # an empty line first: a client must skip it
-        self.sock.sendall((b"\n" if blank_first else b"") + json.dumps(frame).encode() + b"\n")
+        self.sock.sendall(
+            (b"\n" if blank_first else b"") + json.dumps(frame).encode() + b"\n"
+        )
 
 
 def _socket_path() -> str:
@@ -290,7 +292,9 @@ def test_a_conversation_answers_each_device_call_in_order(stub: StubWardd) -> No
 
     def device(name: str, body: dict) -> tuple[str, dict]:
         seen.append(name)
-        return {"WardVerifyChain": "WardAdoptAck"}.get(name, f"{name}Ack"), {"n": len(seen)}
+        return {"WardVerifyChain": "WardAdoptAck"}.get(name, f"{name}Ack"), {
+            "n": len(seen)
+        }
 
     with WarddClient("good", stub.url) as client:
         result = client.call("sync", {}, device)
@@ -575,7 +579,12 @@ class FakeDevice:
             self.session = os.urandom(32)
             # with the WM's challenge, prove the opening, as the firmware does
             proof = (
-                self._sign(b"WARD SESSION OPEN v1" + self.ward_id + msg.wm_challenge + self.session)
+                self._sign(
+                    b"WARD SESSION OPEN v1"
+                    + self.ward_id
+                    + msg.wm_challenge
+                    + self.session
+                )
                 if msg.wm_challenge
                 else None
             )
@@ -699,7 +708,11 @@ def test_against_wardd_sync_flush_status(wardd: str) -> None:
     )
     with WarddClient(WARDD_TOKEN, wardd) as client:
         assert open_store(device, client)["counter"] == 0  # type: ignore [arg-type]
-        assert sync(device, client) == {"counter": 0, "root": None, "how": "verifyChain"}  # type: ignore [arg-type]
+        assert sync(device, client) == {
+            "counter": 0,
+            "root": None,
+            "how": "verifyChain",
+        }  # type: ignore [arg-type]
         out = flush(device, client)  # type: ignore [arg-type]
         assert out["counter"] == 1 and out["published"] == 1 and out["remaining"] == 0
         assert device.counter == 1 and device.root is not None

@@ -257,7 +257,9 @@ class WarddClient:
             try:
                 frame = json.loads(self._ws.recv_text())
             except ValueError as e:
-                raise WarddError("protocol", f"wardd sent a frame that is not JSON: {e}") from e
+                raise WarddError(
+                    "protocol", f"wardd sent a frame that is not JSON: {e}"
+                ) from e
             if frame.get("id") != call_id:
                 continue
             if "deviceCall" in frame:
@@ -317,9 +319,9 @@ def open_store(
     if evolu_node is not None:
         if len(evolu_node) != 64:
             raise ValueError("evolu_node must be a 64-byte SLIP-21 node")
-        params["wardOwnerSecret"] = hmac.digest(
-            evolu_node[:32], b"\x00WARD", "sha512"
-        )[32:].hex()
+        params["wardOwnerSecret"] = hmac.digest(evolu_node[:32], b"\x00WARD", "sha512")[
+            32:
+        ].hex()
     return client.call(
         "openStore", params, None if ward_id is not None else session_device(session)
     )
@@ -402,7 +404,9 @@ class WarddProvider:
     def with_staged(self, staged: list) -> "WarddProvider":
         return WarddProvider(self.client, list(staged))
 
-    def apply_result(self, result: WardResult, session: "Session | None" = None) -> dict:
+    def apply_result(
+        self, result: WardResult, session: "Session | None" = None
+    ) -> dict:
         """Store the write and publish it. With `session`, wardd also syncs the device at once
         (the result's `synced`): signing a write leaves the device's head unconfirmed until a sync
         adopts it, so syncing here keeps its reads fresh."""

@@ -30,8 +30,7 @@ from . import messages
 from .ward_trie import OP_COMMIT, OP_REVERT, Link
 
 if TYPE_CHECKING:
-    import protobuf
-
+    from . import protobuf
     from .client import Session
     from .ward_trie import WardTrie
 
@@ -41,18 +40,18 @@ class Leaf(NamedTuple):
     (kept beside the leaf, not committed) and `content` the sealed_content. An empty content
     means deleted."""
 
-    identity: Optional[bytes]
-    content: Optional[bytes]
+    identity: bytes | None
+    content: bytes | None
 
 
 class Answer(NamedTuple):
     """The host's answer for one path: a leaf with its membership `proof`, or, for an absent
     path, the `witness_*` leaf that occupies it. All-empty means "the tree is empty"."""
 
-    leaf: Optional[Leaf] = None
-    proof: Optional[list] = None
-    witness_entry_key: Optional[bytes] = None
-    witness_commit: Optional[bytes] = None
+    leaf: Leaf | None = None
+    proof: list | None = None
+    witness_entry_key: bytes | None = None
+    witness_commit: bytes | None = None
 
 
 # Answers a device pull, keyed by the opaque path.
@@ -74,13 +73,13 @@ class WardResult(NamedTuple):
 
     response: protobuf.MessageType
     entry_key: bytes
-    leaf: Optional[Leaf] = None
-    counter: Optional[int] = None
-    auth_commit: Optional[bytes] = None
-    wm_sig: Optional[bytes] = None
-    remaining: Optional[int] = None
-    leaves: Optional[list] = None
-    from_counter: Optional[int] = None
+    leaf: Leaf | None = None
+    counter: int | None = None
+    auth_commit: bytes | None = None
+    wm_sig: bytes | None = None
+    remaining: int | None = None
+    leaves: list | None = None
+    from_counter: int | None = None
 
 
 def _call_answering_pulls(
@@ -151,7 +150,9 @@ def _keyed_pull(
     provider: EntryProvider,
 ) -> WardResult:
     """One request naming (app_id, identifier), its pulls answered from `provider`."""
-    return _call_answering_pulls(session, cls(app_id=app_id, identifier=identifier), provider)
+    return _call_answering_pulls(
+        session, cls(app_id=app_id, identifier=identifier), provider
+    )
 
 
 def _keyed_call(
@@ -175,9 +176,9 @@ def set_entry(
     session: "Session",
     app_id: str,
     identifier: bytes,
-    value: Optional[bytes],
+    value: bytes | None,
     provider: EntryProvider,
-    retry: Optional[messages.WardWriteRetry] = None,
+    retry: messages.WardWriteRetry | None = None,
 ) -> WardResult:
     """Create or replace an entry, on confirmation. Needs a synced session.
 
@@ -190,7 +191,9 @@ def set_entry(
     """
     return _call_answering_pulls(
         session,
-        messages.WardSetEntry(app_id=app_id, identifier=identifier, value=value, retry=retry),
+        messages.WardSetEntry(
+            app_id=app_id, identifier=identifier, value=value, retry=retry
+        ),
         provider,
     )
 
@@ -201,7 +204,7 @@ def set_pointer(
     identifier: bytes,
     target_identifier: bytes,
     provider: EntryProvider,
-    retry: Optional[messages.WardWriteRetry] = None,
+    retry: messages.WardWriteRetry | None = None,
 ) -> WardResult:
     """Make an entry point at `target_identifier` in the same `app_id`, on confirmation. Needs a
     synced session. A read of the pointer returns the target's value. Store the returned leaf with
@@ -223,7 +226,7 @@ def delete_entry(
     app_id: str,
     identifier: bytes,
     provider: EntryProvider,
-    retry: Optional[messages.WardWriteRetry] = None,
+    retry: messages.WardWriteRetry | None = None,
 ) -> WardResult:
     """Delete an entry, on confirmation; remove the record with `apply`.
 
@@ -244,8 +247,8 @@ def queue_set_entry(
     session: "Session",
     app_id: str,
     identifier: bytes,
-    value: Optional[bytes],
-    mac: Optional[bytes] = None,
+    value: bytes | None,
+    mac: bytes | None = None,
     compact: bool = False,
 ) -> messages.Success:
     """HOLD a write on the device until `flush_queue` publishes it.
@@ -314,7 +317,13 @@ def queue_get_entry(
 ) -> messages.WardQueueGetAck:
     """Export a queued change or pinned copy for backup; keep the whole ack. A record the device
     cannot read fails rather than reading as missing."""
-    return _keyed_call(session, messages.WardQueueGetEntry, app_id, identifier, messages.WardQueueGetAck)
+    return _keyed_call(
+        session,
+        messages.WardQueueGetEntry,
+        app_id,
+        identifier,
+        messages.WardQueueGetAck,
+    )
 
 
 def sync(session: "Session", wm_challenge: bytes | None = None) -> messages.WardSyncAck:
@@ -325,15 +334,14 @@ def sync(session: "Session", wm_challenge: bytes | None = None) -> messages.Ward
     )
 
 
-
 class Attestation(NamedTuple):
     """The WM's signature over the step into its head and this round's nonce
     (`WardSyncAck.nonce`), in the order a WM answers it. Genesis is `(0, empty) -> (0, empty)`."""
 
     from_counter: int
-    from_root: Optional[bytes]
+    from_root: bytes | None
     to_counter: int
-    to_root: Optional[bytes]
+    to_root: bytes | None
     timestamp: int
     wm_signature: bytes
 
@@ -382,7 +390,7 @@ class CachedAttestation(NamedTuple):
 
     nonce: bytes
     from_counter: int
-    from_root: Optional[bytes]
+    from_root: bytes | None
     timestamp: int
     wm_signature: bytes
 
@@ -390,8 +398,8 @@ class CachedAttestation(NamedTuple):
 def catch_up(
     session: "Session",
     to_counter: int,
-    to_root: Optional[bytes],
-    attestation: Optional[CachedAttestation],
+    to_root: bytes | None,
+    attestation: CachedAttestation | None,
     link_source: LinkSource,
     max_links_per_ack: int = 64,
 ) -> messages.WardAdoptAck:
@@ -406,23 +414,16 @@ def catch_up(
     On a firmware built without a WM (the MVP) `attestation` may be None: the chain alone decides,
     and the head is always persisted.
     """
+    msg = messages.WardCatchUp(to_counter=to_counter, to_root=to_root)
+    if attestation is not None:
+        msg.nonce = attestation.nonce
+        msg.from_counter = attestation.from_counter
+        msg.from_root = attestation.from_root
+        msg.timestamp = attestation.timestamp
+        msg.wm_signature = attestation.wm_signature
     return _chain_walk(
         session,
-        messages.WardCatchUp(
-            to_counter=to_counter,
-            to_root=to_root,
-            **(
-                {}
-                if attestation is None
-                else dict(
-                    nonce=attestation.nonce,
-                    from_counter=attestation.from_counter,
-                    from_root=attestation.from_root,
-                    timestamp=attestation.timestamp,
-                    wm_signature=attestation.wm_signature,
-                )
-            ),
-        ),
+        msg,
         link_source,
         max_links_per_ack,
         messages.WardAdoptAck,
@@ -478,7 +479,11 @@ def _chain_walk(
     res = session.call(msg)
     while isinstance(res, messages.WardChainRequest):
         receipts = bool(res.with_acceptance) and acceptance_source is not None
-        limit = min(max_links_per_ack, _ACCEPTANCE_PAGE) if receipts else max_links_per_ack
+        limit = (
+            min(max_links_per_ack, _ACCEPTANCE_PAGE) if receipts else max_links_per_ack
+        )
+        if res.to_counter is None:
+            raise RuntimeError("the device asked for links without naming a counter")
         links = link_source(res.to_counter, res.to_root, limit)
         res = session.call(
             messages.WardChainLinkAck(
@@ -508,17 +513,17 @@ def _chain_walk(
 def rollback(
     session: "Session",
     from_counter: int,
-    from_root: Optional[bytes],
+    from_root: bytes | None,
     to_counter: int,
-    to_root: Optional[bytes],
+    to_root: bytes | None,
     wm_signature: bytes,
     *,
     recovered_counter: int,
     link_source: LinkSource,
     acceptance_source: "AcceptanceSource | None" = None,
-    recovered_root: Optional[bytes] = None,
+    recovered_root: bytes | None = None,
     timestamp: int = 0,
-    attested_target: Optional[messages.WardChainLink] = None,
+    attested_target: messages.WardChainLink | None = None,
 ) -> messages.WardRollbackAck:
     """Mint a REVERT to a verified historical head, on confirmation.
 
@@ -539,16 +544,22 @@ def rollback(
         attested_target=attested_target,
     )
     return _chain_walk(
-        session, msg, link_source, 64, messages.WardRollbackAck, "the revert", acceptance_source
+        session,
+        msg,
+        link_source,
+        64,
+        messages.WardRollbackAck,
+        "the revert",
+        acceptance_source,
     )
 
 
 def roll_forward(
     session: "Session",
     from_counter: int,
-    from_root: Optional[bytes],
+    from_root: bytes | None,
     to_counter: int,
-    to_root: Optional[bytes],
+    to_root: bytes | None,
     wm_signature: bytes,
     links: "list[messages.WardChainLink]",
     timestamp: int = 0,
@@ -581,7 +592,7 @@ def roll_forward(
     )
 
 
-def _log(store, *link: object, wm_sig: Optional[bytes]) -> None:  # noqa: ANN001
+def _log(store: "WardTrie", *link: t.Any, wm_sig: bytes | None) -> None:
     """Record a transition (the `Link` fields), the WM's copy of its authorisation, and the new
     counter."""
     entry = Link(*link)
@@ -594,7 +605,7 @@ def apply_rollback(
     store: "WardTrie",
     ack: messages.WardRollbackAck,
     from_counter: int,
-    from_root: Optional[bytes],
+    from_root: bytes | None,
 ) -> None:
     """Record a demotion as a REVERT link; restoring the leaves is the caller's business.
 
@@ -613,7 +624,7 @@ def apply_rollback(
     )
 
 
-def leaf_is_delete(leaf: Optional[Leaf]) -> bool:
+def leaf_is_delete(leaf: Leaf | None) -> bool:
     """An empty sealed_content is a deletion."""
     return leaf is None or not leaf.content
 
@@ -701,8 +712,8 @@ def pin_cached_entry(
 def flush_queue(
     session: "Session",
     provider: EntryProvider,
-    app_id: Optional[str] = None,
-    identifier: Optional[bytes] = None,
+    app_id: str | None = None,
+    identifier: bytes | None = None,
     max_batch: int = 1,
 ) -> WardResult:
     """Publish the next queued change (or the named one), re-derived against current state.
@@ -770,16 +781,20 @@ def open_released(k_data: bytes, entry_key: bytes, sealed_content: bytes) -> Rel
     from cryptography.exceptions import InvalidTag
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-    if len(entry_key) != 32 or len(sealed_content) < 29 or sealed_content[0] != SEAL_SCHEME:
+    if (
+        len(entry_key) != 32
+        or len(sealed_content) < 29
+        or sealed_content[0] != SEAL_SCHEME
+    ):
         raise ValueError("not a sealed leaf content")
     nonce, tag, ct = sealed_content[1:13], sealed_content[13:29], sealed_content[29:]
     try:
-        pt = AESGCM(k_data).decrypt(nonce, ct + tag, bytes([DOMAIN_CONTENT]) + entry_key)
+        pt = AESGCM(k_data).decrypt(
+            nonce, ct + tag, bytes([DOMAIN_CONTENT]) + entry_key
+        )
     except InvalidTag:
         raise ValueError("this key does not open the leaf") from None
     end = 1 + pt[0]
     return Released(
         pt[1:end].decode(), int.from_bytes(pt[end : end + 4], "big"), pt[end + 4 :]
     )
-
-

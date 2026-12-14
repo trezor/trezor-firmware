@@ -20,7 +20,7 @@ The local service listens on a unix domain socket that only the user's own proce
 named pipe on Windows); no web page can connect. It also requires a client pairing token. The
 token never crosses the socket: the service proves it first, then the client does, so a process
 holding the socket path while the service is down learns nothing.
-A separate WARD credential grants access to the replicated wallet store. 
+A separate WARD credential grants access to the replicated wallet store.
 
 ## Dedicated service channel
 

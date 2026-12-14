@@ -23,7 +23,9 @@ async def persist_setting(msg: WardSetPersistWithoutWm) -> Success:
     # Before anything that needs a seed: the answer is a property of the build, which is also how
     # the test suite tells the two builds apart.
     if not has_wm():
-        raise DataError("WARD: this firmware has no WARD Manager; catch-up always persists")
+        raise DataError(
+            "WARD: this firmware has no WARD Manager; catch-up always persists"
+        )
     require_initialized()
 
     if msg.allow:
@@ -46,8 +48,12 @@ async def persist_setting(msg: WardSetPersistWithoutWm) -> Success:
     if not ward_store.set_setting(
         await derive_wallet_id(), ward_store.SETTING_PERSIST_WITHOUT_WM, msg.allow
     ):
-        raise DataError("WARD: no settings slot for this wallet; eight already hold one")
+        raise DataError(
+            "WARD: no settings slot for this wallet; eight already hold one"
+        )
 
     return Success(
-        message="Persisting without the WM allowed" if msg.allow else "Persisting without the WM stopped"
+        message="Persisting without the WM allowed"
+        if msg.allow
+        else "Persisting without the WM stopped"
     )

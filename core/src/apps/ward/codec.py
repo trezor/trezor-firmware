@@ -1,12 +1,17 @@
 """Byte-level helpers every WARD encoding is built from: big-endian integers, length-prefixed
 fields, and a strict reader. One place for the framing, so no encoder hand-rolls its offsets."""
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from buffer_types import AnyBytes
+
 
 def u32(n: int) -> bytes:
     return n.to_bytes(4, "big")
 
 
-def lp(width: int, data: bytes, error: str) -> bytes:
+def lp(width: int, data: AnyBytes, error: str) -> bytes:
     """`len(data)` in `width` bytes, then `data`; DataError(error) if the length does not fit."""
     from trezor.wire import DataError
 
@@ -17,20 +22,27 @@ def lp(width: int, data: bytes, error: str) -> bytes:
 
 def step_bytes(
     from_counter: int,
-    from_root: "bytes | None",
+    from_root: "AnyBytes | None",
     to_counter: int,
-    to_root: "bytes | None",
+    to_root: "AnyBytes | None",
 ) -> bytes:
     """from_counter(4) || from_root(32) || to_counter(4) || to_root(32), roots in preimage form."""
     from .attest import root_or_empty
 
-    return u32(from_counter) + root_or_empty(from_root) + u32(to_counter) + root_or_empty(to_root)
+    return (
+        u32(from_counter)
+        + root_or_empty(from_root)
+        + u32(to_counter)
+        + root_or_empty(to_root)
+    )
 
 
 class Reader:
     """Reads fields off `data` from `off`, raising DataError(error) on any short read."""
 
-    def __init__(self, data: bytes, off: int = 0, error: str = "WARD: truncated record") -> None:
+    def __init__(
+        self, data: bytes, off: int = 0, error: str = "WARD: truncated record"
+    ) -> None:
         self.data = data
         self.off = off
         self.error = error

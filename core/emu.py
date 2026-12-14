@@ -355,7 +355,9 @@ def cli(
         raise click.ClickException("Cannot use -s and --mnemonic together")
 
     if experimental and not (slip0014 or mnemonics):
-        raise click.ClickException("--experimental needs a seed to set up: use -s or --mnemonic")
+        raise click.ClickException(
+            "--experimental needs a seed to set up: use -s or --mnemonic"
+        )
 
     if slip0014:
         mnemonics = [" ".join(["all"] * 12)]

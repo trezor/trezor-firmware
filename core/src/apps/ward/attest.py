@@ -21,6 +21,11 @@ the signed records. The timestamp is signed but not checked here. The version di
 with this meaning: a record signed at acceptance is also true under it.
 """
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from buffer_types import AnyBytes
+
 _ATTEST_DOMAIN = b"WARD ATTEST v1"
 # Bumped on every change of meaning, even when the layout would not reveal it.
 _ATTEST_VERSION = 1
@@ -35,17 +40,17 @@ EMPTY_ROOT = (
 )
 
 
-def root_or_empty(root: bytes | None) -> bytes:
+def root_or_empty(root: AnyBytes | None) -> AnyBytes:
     """A root in its preimage form: itself, or the empty-tree stand-in."""
     return root if root is not None else EMPTY_ROOT
 
 
-def same_root(a: "bytes | None", b: "bytes | None") -> bool:
+def same_root(a: "AnyBytes | None", b: "AnyBytes | None") -> bool:
     """Equal as trees: `None` and EMPTY_ROOT both mean the empty tree."""
     return root_or_empty(a) == root_or_empty(b)
 
 
-def app_root(root: "bytes | None") -> "bytes | None":
+def app_root(root: "AnyBytes | None") -> "AnyBytes | None":
     """A root in app form: the empty tree as None."""
     return None if root == EMPTY_ROOT else root
 
@@ -64,7 +69,7 @@ if __debug__:
     )
 
 
-def _verify(message: bytes, signature: bytes) -> bool:
+def _verify(message: bytes, signature: AnyBytes) -> bool:
     """Ed25519-verify under the WM key, failing closed.
 
     The all-zero signature and the all-zero placeholder key are both refused: against the
@@ -83,11 +88,11 @@ def _verify(message: bytes, signature: bytes) -> bool:
 
 def attestation_preimage(
     ward_id: bytes,
-    nonce: bytes,
+    nonce: AnyBytes,
     from_counter: int,
-    from_root: "bytes | None",
+    from_root: "AnyBytes | None",
     to_counter: int,
-    to_root: "bytes | None",
+    to_root: "AnyBytes | None",
     timestamp: int,
 ) -> bytes:
     """The fixed-width signed preimage; an absent root encodes as `EMPTY_ROOT`.
@@ -123,13 +128,13 @@ def attestation_preimage(
 
 def verify_attestation(
     ward_id: bytes,
-    nonce: bytes,
+    nonce: AnyBytes,
     from_counter: int,
-    from_root: "bytes | None",
+    from_root: "AnyBytes | None",
     to_counter: int,
-    to_root: "bytes | None",
+    to_root: "AnyBytes | None",
     timestamp: int,
-    signature: bytes,
+    signature: AnyBytes,
 ) -> bool:
     """Is this a WM attestation of this transition for this wallet, this round?
 

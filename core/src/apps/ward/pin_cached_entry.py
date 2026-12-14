@@ -24,7 +24,9 @@ async def pin_cached_entry(msg: WardGetEntry) -> Success:
     key_type = ENTRY_TYPE_ADDRESS
 
     if not await online():
-        raise DataError("WARD: sync first; an entry is kept offline only once it is proved")
+        raise DataError(
+            "WARD: sync first; an entry is kept offline only once it is proved"
+        )
 
     # A pointer is kept as the value it resolves to: the offline copy is what a read returns.
     value, _target = await read_entry(app_id, identifier)
@@ -37,7 +39,11 @@ async def pin_cached_entry(msg: WardGetEntry) -> Success:
     status, existing = await offline_store.get(key_type, app_id, identifier)
     props = entry_props(app_id, identifier)
 
-    if status == offline_store.VALID and existing is not None and existing.value == value:
+    if (
+        status == offline_store.VALID
+        and existing is not None
+        and existing.value == value
+    ):
         return Success(message="WARD entry already kept offline")
     replacing = offline_store.existing_value(status, existing)
 
@@ -45,8 +51,7 @@ async def pin_cached_entry(msg: WardGetEntry) -> Success:
         await confirm_properties(
             "ward_replace_cached_entry",
             "Replace offline copy?",
-            props
-            + [("Replacing",) + replacing, ("With", display_bytes(value), True)],
+            props + [("Replacing",) + replacing, ("With", display_bytes(value), True)],
             hold=True,
         )
     else:

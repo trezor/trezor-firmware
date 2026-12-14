@@ -23,7 +23,7 @@ mid-workflow (as `ward.get_entry` does), so pass a `provider`; unsynced, it is n
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 from . import messages
 from .ward import Answer, EntryProvider, _call_answering_pulls
@@ -36,12 +36,12 @@ def show_address(
     session: "Session",
     address: str,
     *,
-    title: Optional[str] = None,
-    subtitle: Optional[str] = None,
+    title: str | None = None,
+    subtitle: str | None = None,
     case_sensitive: bool = True,
     chunkify: bool = False,
-    app_id: Optional[str] = None,
-    provider: Optional[EntryProvider] = None,
+    app_id: str | None = None,
+    provider: EntryProvider | None = None,
 ) -> str:
     """Display `address` with its WARD label (looked up in domain `app_id`), if one resolves.
     `subtitle` is shown only when none does. Returns the address shown."""

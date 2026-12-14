@@ -8,17 +8,19 @@ The route-specific proof (verify_chain's backward walk, rejoin's two, rollback's
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from buffer_types import AnyBytes
+
     from trezor.messages import WardRollback, WardRollForward, WardVerifyChain
 
 
 async def verify_round_attestation(
     from_counter: "int | None",
-    from_root: "bytes | None",
+    from_root: "AnyBytes | None",
     to_counter: "int | None",
-    to_root: "bytes | None",
+    to_root: "AnyBytes | None",
     timestamp: int,
-    signature: "bytes | None",
-) -> "tuple[int, bytes, int, bytes]":
+    signature: "AnyBytes | None",
+) -> "tuple[int, AnyBytes, int, AnyBytes]":
     """Check a WM attestation against the OPEN round, and return the transition it names.
 
     Applies no counter rule (callers want opposite ones) and adopts nothing. Returns both roots in
@@ -32,8 +34,8 @@ async def verify_round_attestation(
 
     from . import round as sync_round
     from .attest import root_or_empty, same_root, verify_attestation
-    from .transition import MAX_BATCH
     from .keys import derive_ward_id
+    from .transition import MAX_BATCH
 
     ctx = sync_round.get()
     if ctx is None:
@@ -51,7 +53,9 @@ async def verify_round_attestation(
         if from_counter != 0 or not same_root(from_root, to_root):
             raise DataError("WARD: counter 0 must attest itself")
     elif not 1 <= to_counter - from_counter <= MAX_BATCH:
-        raise DataError("WARD: an attested transition advances the counter by 1 to MAX_BATCH")
+        raise DataError(
+            "WARD: an attested transition advances the counter by 1 to MAX_BATCH"
+        )
 
     if not verify_attestation(
         await derive_ward_id(),
@@ -65,9 +69,7 @@ async def verify_round_attestation(
     ):
         raise DataError("WM attestation verification failed")
 
-    sync_round.set_wm_head(
-        to_counter, root_or_empty(to_root), nonce, timestamp
-    )
+    sync_round.set_wm_head(to_counter, root_or_empty(to_root), nonce, timestamp)
     # The timestamp is signed but not checked here: anti-replay is the counter's job. `adopt`
     # persists it for display.
     return from_counter, root_or_empty(from_root), to_counter, root_or_empty(to_root)
@@ -75,7 +77,7 @@ async def verify_round_attestation(
 
 async def verify_attested(
     msg: "WardVerifyChain | WardRollback | WardRollForward",
-) -> "tuple[int, bytes, int, bytes]":
+) -> "tuple[int, AnyBytes, int, AnyBytes]":
     """`verify_round_attestation` over a message carrying the attestation's fields by name."""
     return await verify_round_attestation(
         msg.from_counter,
@@ -89,7 +91,7 @@ async def verify_attested(
 
 async def attest_round(
     msg: "WardVerifyChain",
-) -> "tuple[int, bytes, int, bytes] | None":
+) -> "tuple[int, AnyBytes, int, AnyBytes] | None":
     """Verify the attestation an adoption request carries, and attest the round with it.
 
     Returns the attested step `(from_counter, from_root, to_counter, to_root)`, roots in preimage
@@ -113,7 +115,9 @@ async def attest_round(
     ):
         ctx = sync_round.get()
         assert ctx is not None  # verify_attested refused a missing round
-        sync_round.set_roll_forward(sync_round.ROLL_FORWARD_DETECTED, ctx[1], counter, root)
+        sync_round.set_roll_forward(
+            sync_round.ROLL_FORWARD_DETECTED, ctx[1], counter, root
+        )
         log.info(
             __name__,
             "freshness: WM signature over #%d -> #%d and this round's nonce verified;"
@@ -148,13 +152,12 @@ def require_attested_round(what: str) -> "tuple[int, bytes, int, bytes]":
     return attested
 
 
-
 async def verify_inbound_link(
     from_counter: int,
-    from_root: "bytes | None",
+    from_root: "AnyBytes | None",
     to_counter: int,
-    to_root: "bytes | None",
-    supplied: "bytes | None",
+    to_root: "AnyBytes | None",
+    supplied: "AnyBytes | None",
     subject: str = "attested head",
 ) -> bool:
     """Require that a device of this wallet authorised the attested step; return whether it was
@@ -165,8 +168,8 @@ async def verify_inbound_link(
     from trezor.wire import DataError
 
     from .attest import EMPTY_ROOT, root_or_empty
-    from .transition import link_kind
     from .keys import derive_k_auth, derive_ward_id
+    from .transition import link_kind
 
     if to_counter == 0:
         if supplied is not None:
@@ -188,7 +191,7 @@ async def verify_inbound_link(
 
 async def adopt(
     counter: int,
-    root: bytes | None,
+    root: AnyBytes | None,
     landed_commits: "list | None" = None,
     *,
     complete_evidence: bool = True,
@@ -242,7 +245,7 @@ async def adopt(
 
 async def persist_caught_up(
     counter: int,
-    root: bytes | None,
+    root: AnyBytes | None,
     landed_commits: list,
     timestamp: int | None,
 ) -> None:

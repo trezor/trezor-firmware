@@ -28,7 +28,7 @@ The signed date is for display. If the device missed a revert, it can advance al
 
 ## Accepted security limitations
 
-- **Freshness on screen.** There are no guarantees on freshness while working on multiple devices and hosts in parallel. 
+- **Freshness on screen.** There are no guarantees on freshness while working on multiple devices and hosts in parallel.
 - **Recovery completeness.** A host can withhold accepted changes after a manager restore or choose
   among genuine branches after repeated restores. A Trezor with a higher stored counter can detect
   regression. A replacement device can accept the older head as current.

@@ -21,5 +21,5 @@ is part of the library now. Import from `trezorlib.ward_trie` in new code; this 
 the existing importers are migrated.
 """
 
-from trezorlib.ward_trie import *  # noqa: F401,F403
+from trezorlib.ward_trie import *  # noqa: F401,F403  # pyright: ignore[reportWildcardImportFromLibrary]
 from trezorlib.ward_trie import __all__  # noqa: F401

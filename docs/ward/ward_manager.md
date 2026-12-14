@@ -7,7 +7,7 @@ and that it starts at the head it holds, and it signs attestations of that head 
 
 The manager is an authority on **freshness and ordering only**. It signs roots in the clear and
 could name one the wallet never held; a Trezor turns an attestation into a statement about state
-by walking the wallet's own authenticated transitions back to the head it stored. 
+by walking the wallet's own authenticated transitions back to the head it stored.
 
 
 ## Architecture
@@ -82,7 +82,7 @@ keeps receipts, and recovery replays them to a device.
 
 ## KMS dependency
 
-The manager's signing key exists only in the KMS. 
+The manager's signing key exists only in the KMS.
 
 ```mermaid
 sequenceDiagram
@@ -106,7 +106,7 @@ sequenceDiagram
   (`wardd` reports `wm_unavailable`); the committed change stays and the next attestation signs it.
 
 - **Rotation.** Firmware and `wardd` carry the current and the next public key, so a key can be
-  rotated without a firmware update. 
+  rotated without a firmware update.
 - **Load.** Every open, attest and advance costs one KMS signature; rate limits per IP and per
   `ward_id`.
 

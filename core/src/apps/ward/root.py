@@ -3,6 +3,11 @@ modules are unimported between requests). Derived from proven state, never set b
 proves leaves against a root, not that the root is current -- only an attestation does that.
 """
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from buffer_types import AnyBytes
+
 
 async def get_root() -> bytes | None:
     """The trusted root for the active wallet. None means "cannot verify", never "verified"."""
@@ -65,7 +70,7 @@ async def get_counter() -> int:
 
 
 async def set_root(
-    root: bytes | None, counter: int | None = None, timestamp: int | None = None
+    root: AnyBytes | None, counter: int | None = None, timestamp: int | None = None
 ) -> bool:
     """Record an adopted root (None = empty tree); `counter=None` keeps the stored one. False means
     no slot, and the caller MUST fail the adoption: with no stored root leaves go unproven."""

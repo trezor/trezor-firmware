@@ -38,10 +38,22 @@ async def roll_forward(msg: WardRollForward) -> WardRollForwardAck:
     from . import round as sync_round
     from .adopt import verify_attested
     from .attest import NONCE_LENGTH, root_or_empty, same_root, verify_attestation
-    from .transition import TAG_WM_HEAD, TAG_WM_REVERT, link_of, verify_chain_step, wm_sig
-    from .common import change_no, count_changes, has_wm, manager_date, require_initialized
+    from .common import (
+        change_no,
+        count_changes,
+        has_wm,
+        manager_date,
+        require_initialized,
+    )
     from .keys import derive_k_auth, derive_k_sig, derive_ward_id
     from .root import get_counter, get_root
+    from .transition import (
+        TAG_WM_HEAD,
+        TAG_WM_REVERT,
+        link_of,
+        verify_chain_step,
+        wm_sig,
+    )
 
     require_initialized()
     if not has_wm():

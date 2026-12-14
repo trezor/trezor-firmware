@@ -1,13 +1,14 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from buffer_types import AnyBytes
     from collections.abc import Awaitable, Callable
 
     from trezor.messages import (
+        WardAdoptAck,
         WardChainLink,
         WardChainLinkAck,
         WardChainRequest,
-        WardAdoptAck,
         WardVerifyChain,
     )
 
@@ -125,7 +126,9 @@ async def verify_chain(msg: WardVerifyChain) -> WardAdoptAck:
     )
 
 
-def unapproved_reverts(k_auth: bytes, ward_id: bytes, crossed: list, reverts: int) -> int:
+def unapproved_reverts(
+    k_auth: bytes, ward_id: bytes, crossed: list, reverts: int
+) -> int:
     """How many of the `reverts` crossed the user did NOT approve on this device in this session.
 
     A walk reports the REVERT links it crossed, not who made them. The revert this session
@@ -155,12 +158,11 @@ async def warn_reached_by_revert(reverts: int) -> None:
     # Content only: `subheader` renders as a button label on delizia.
     await show_warning(
         "ward_chain_revert",
-        "Changes were discarded by %d revert(s) since this device last synced. This is now the wallet's state."
-        % reverts,
+        f"Changes were discarded by {reverts} revert(s) since this device last synced. This is now the wallet's state.",
     )
 
 
-def attested_step(what: str) -> "tuple[int, bytes | None, int, bytes | None]":
+def attested_step(what: str) -> "tuple[int, AnyBytes | None, int, AnyBytes | None]":
     """This round's attested step `(from_counter, from_root, to_counter, to_root)`, roots in app
     form (the empty tree as None)."""
     from .adopt import require_attested_round
@@ -174,7 +176,7 @@ async def walk_back(
     k_auth: bytes,
     ward_id: bytes,
     start_counter: int,
-    start_root: "bytes | None",
+    start_root: "AnyBytes | None",
     stop_counter: int,
     expect_from: "tuple | None" = None,
     *,
@@ -182,7 +184,7 @@ async def walk_back(
     wanted_commits: "set[bytes] | None" = None,
     pull: "Callable[[WardChainRequest], Awaitable[WardChainLinkAck]] | None" = None,
     verify_acceptance: "Callable[[WardChainLink], None] | None" = None,
-) -> "tuple[bytes | None, list, int, tuple | None]":
+) -> "tuple[AnyBytes | None, list, int, tuple | None]":
     """Walk authorised links BACK from `(start_counter, start_root)` down to `stop_counter`,
     pulling them from the host one ack at a time.
 
@@ -241,5 +243,5 @@ async def walk_back(
                 break
         del ack
     if counter != stop_counter:
-        raise DataError("WARD: the chain does not land on counter %d" % stop_counter)
+        raise DataError(f"WARD: the chain does not land on counter {stop_counter}")
     return root, crossed, reverts, above

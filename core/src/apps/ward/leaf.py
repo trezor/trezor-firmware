@@ -27,10 +27,16 @@ keyless, so a host with no keys can still serve proofs. Vectors in
 """
 
 from micropython import const
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from buffer_types import AnyBytes
 
 SCHEME_AESGCM = const(0x01)  # the first byte of a sealed part; the only scheme
 DOMAIN_CONTENT = const(0x05)  # AAD of sealed_content; above the trie's tags 0x00-0x03
-DOMAIN_IDENTITY = const(0x04)  # AAD of sealed_identity; distinct from every other domain byte
+DOMAIN_IDENTITY = const(
+    0x04
+)  # AAD of sealed_identity; distinct from every other domain byte
 _ENTRY_KEY_LEN = const(32)
 
 _NONCE_LEN = const(12)
@@ -52,14 +58,14 @@ def _as_bytes(x: "str | bytes | None") -> bytes:
     return bytes(x)
 
 
-def is_delete(sealed_content: "bytes | None") -> bool:
+def is_delete(sealed_content: "AnyBytes | None") -> bool:
     return not sealed_content
 
 
 # --- the trie commitment: keyless, so a host can compute it ---
 
 
-def value_digest(sealed_content: bytes) -> bytes:
+def value_digest(sealed_content: AnyBytes) -> bytes:
     """sha256(0x03 || sealed_content): the trie's value domain, over sealed bytes only."""
     from trezor.crypto.hashlib import sha256
 
@@ -111,7 +117,7 @@ def seal(
     return bytes([SCHEME_AESGCM]) + nonce + cipher.finish() + ct
 
 
-def open_sealed(key: bytes, domain: int, entry_key: bytes, sealed: bytes) -> bytes:
+def open_sealed(key: bytes, domain: int, entry_key: bytes, sealed: AnyBytes) -> bytes:
     """A sealed part's plaintext. An unknown scheme, a short part, or a tag mismatch -- including
     a part sealed for another entry_key -- raises."""
     from trezor.crypto import AuthenticationError, aesgcm_decrypt
@@ -131,7 +137,7 @@ def open_sealed(key: bytes, domain: int, entry_key: bytes, sealed: bytes) -> byt
     return pt
 
 
-def check_sealed(sealed: bytes) -> None:
+def check_sealed(sealed: AnyBytes) -> None:
     """Refuse a part that is not a well-formed sealing, before it is hashed or opened."""
     from trezor.wire import DataError
 
@@ -147,7 +153,9 @@ def _device_field(device_id: int) -> bytes:
     return b"" if device_id == 0 else bytes([device_id])
 
 
-def pack_identity(identifier: bytes, app_id: "str | bytes", device_id: int = 0) -> bytes:
+def pack_identity(
+    identifier: AnyBytes, app_id: "str | bytes", device_id: int = 0
+) -> bytes:
     """len8(device_id) || device_id || len8(app_id) || app_id || len16(identifier) || identifier.
 
     device_id 0 is an entry shared by all devices and encodes as an empty field; 1 to 255 is one
@@ -169,7 +177,7 @@ def pack_identity(identifier: bytes, app_id: "str | bytes", device_id: int = 0) 
     )
 
 
-def unpack_identity(pt: bytes) -> "tuple[bytes, bytes, int]":
+def unpack_identity(pt: AnyBytes) -> "tuple[bytes, bytes, int]":
     """Return (identifier, app_id, device_id). Refuses anything but the one canonical encoding:
     fields that overrun or leave trailing bytes, a device field longer than one byte, or a
     one-byte device field holding 0 (that entry is written with an empty field)."""
@@ -205,7 +213,7 @@ def unpack_identity(pt: bytes) -> "tuple[bytes, bytes, int]":
 def seal_identity(
     k_ident: bytes,
     entry_key: bytes,
-    identifier: bytes,
+    identifier: AnyBytes,
     app_id: "str | bytes",
     device_id: int = 0,
     nonce: "bytes | None" = None,
@@ -223,13 +231,15 @@ def open_identity(
     k_ident: bytes, entry_key: bytes, sealed_identity: bytes
 ) -> "tuple[bytes, bytes, int]":
     """Return (identifier, app_id, device_id) from the sealed_identity stored at `entry_key`."""
-    return unpack_identity(open_sealed(k_ident, DOMAIN_IDENTITY, entry_key, sealed_identity))
+    return unpack_identity(
+        open_sealed(k_ident, DOMAIN_IDENTITY, entry_key, sealed_identity)
+    )
 
 
 # --- leaf_content: entry_type, C_leaf and the value ---
 
 
-def pack_content(entry_type: str, c_leaf: int, value: bytes) -> bytes:
+def pack_content(entry_type: str, c_leaf: int, value: AnyBytes) -> bytes:
     """len8(entry_type) || entry_type || C_leaf(4B BE) || value. The value runs to the end;
     there is no padding."""
     from trezor.wire import DataError
@@ -257,18 +267,24 @@ def seal_content(
     entry_key: bytes,
     entry_type: str,
     c_leaf: int,
-    value: bytes,
+    value: AnyBytes,
     nonce: "bytes | None" = None,
 ) -> bytes:
     """Seal a present value, including b'', for the leaf at `entry_key`. Deletion is EMPTY,
     chosen by the caller."""
     return seal(
-        k_data, DOMAIN_CONTENT, entry_key, pack_content(entry_type, c_leaf, value), nonce
+        k_data,
+        DOMAIN_CONTENT,
+        entry_key,
+        pack_content(entry_type, c_leaf, value),
+        nonce,
     )
 
 
 def open_content(
-    k_data: bytes, entry_key: bytes, sealed_content: bytes
+    k_data: bytes, entry_key: bytes, sealed_content: AnyBytes
 ) -> "tuple[str, int, bytes]":
     """Return (entry_type, c_leaf, value) from the sealed_content stored at `entry_key`."""
-    return unpack_content(open_sealed(k_data, DOMAIN_CONTENT, entry_key, sealed_content))
+    return unpack_content(
+        open_sealed(k_data, DOMAIN_CONTENT, entry_key, sealed_content)
+    )

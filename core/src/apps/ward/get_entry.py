@@ -42,7 +42,9 @@ async def get_entry(msg: WardGetEntry) -> Success:
     # Not online, the read falls back to the read root, under the warning; with no head at all there
     # is nothing to prove against.
     if not is_fresh() and await read_root() is None:
-        raise DataError("WARD: sync first, or read the local copy with WardQueueGetEntry")
+        raise DataError(
+            "WARD: sync first, or read the local copy with WardQueueGetEntry"
+        )
 
     value, target = await read_entry(app_id, identifier)
     if target is not None:

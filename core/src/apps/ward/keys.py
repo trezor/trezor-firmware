@@ -17,7 +17,11 @@ pin the layout. All keys are passphrase-dependent, so each hidden wallet has its
 The retired paths [b"ward", b"K_mac"] and the global [b"ward", b"K_data"] must never be reused.
 """
 
-from typing import Sequence
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from buffer_types import AnyBytes
+    from collections.abc import Sequence
 
 _WARD_KEY_PATH_PREFIX = [b"TREZOR", b"WARD"]
 
@@ -111,7 +115,7 @@ def _scope(app_id: str | bytes | None, key_type: str, device_id: int) -> bytes:
 def entry_key(
     k_path: bytes,
     app_id: str | bytes | None,
-    identifier: bytes,
+    identifier: AnyBytes,
     device_id: int = 0,
 ) -> bytes:
     """The keyed 32-byte path: HMAC-SHA256(K_path, "WARD PATH v1" || leaf_identity)."""
@@ -129,7 +133,7 @@ WALLET_ENTRY_LEN = 16
 def wallet_entry(
     wallet_id: bytes,
     app_id: str | bytes | None,
-    identifier: bytes,
+    identifier: AnyBytes,
     key_type: str = ENTRY_TYPE_ADDRESS,
     device_id: int = 0,
 ) -> bytes:
@@ -137,14 +141,14 @@ def wallet_entry(
     plain hash suffices: it never leaves the device, and the secret wallet_id stops offline search."""
     from trezor.crypto.hashlib import sha256
 
-    return sha256(wallet_id + _scope(app_id, key_type, device_id) + identifier).digest()[
-        :WALLET_ENTRY_LEN
-    ]
+    return sha256(
+        wallet_id + _scope(app_id, key_type, device_id) + identifier
+    ).digest()[:WALLET_ENTRY_LEN]
 
 
 async def entry_key_for(
     app_id: str | bytes | None,
-    identifier: bytes,
+    identifier: AnyBytes,
     device_id: int = 0,
 ) -> bytes:
     """The keyed path under the active wallet -- the only way an entry_key is produced, so a host
