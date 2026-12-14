@@ -98,25 +98,29 @@ class BleTransport(Transport):
 
     @classmethod
     def enumerate(
-        cls, models: t.Iterable[TrezorModel] | None = None
+        cls, models: t.Iterable[TrezorModel] | None = None, scan: bool = True
     ) -> t.Iterable[BleTransport]:
+        """List the Trezors in range and those the system is connected to.
+
+        With `scan=False` only the connected ones are listed, which needs no
+        scan and returns at once.
+        """
         # TODO use manufacturer_data
         # Skip BLE enumeration unless at least one requested model is BLE-capable
         # (capability comes from the single-source model registry).
         if models and not any(model.ble_capable for model in models):
             return []
-        # cli.get_client enumerates twice (full path, then prefix search)
-        # cache the scan results for a while to avoid scanning twice
-        since_cached = time.monotonic() - cls._cached_last
-        if since_cached > CACHE_SCAN_SECONDS:
-            # A Trezor the system is already connected to is found at once;
-            # scan only when there is none.
+        if not scan:
             devices = cls.ble_proxy().connected()
-            if not devices:
-                devices = cls.ble_proxy().scan()
-            cls._cached_devices = devices
-            cls._cached_last = time.monotonic()
-        return [BleTransport(device[0]) for device in cls._cached_devices]
+        else:
+            # cli.get_client enumerates twice (full path, then prefix search)
+            # cache the scan results for a while to avoid scanning twice
+            since_cached = time.monotonic() - cls._cached_last
+            if since_cached > CACHE_SCAN_SECONDS:
+                cls._cached_devices = cls.ble_proxy().scan()
+                cls._cached_last = time.monotonic()
+            devices = cls._cached_devices
+        return [BleTransport(device[0]) for device in devices]
 
     @classmethod
     def find_by_path(cls, path: str, prefix_search: bool = False) -> "BleTransport":
@@ -124,7 +128,16 @@ class BleTransport(Transport):
         # full-len path should probably avoid scanning and use BleakScanner.find_device_by_address
         if not prefix_search and len(path) != _FULL_LEN:
             raise TransportException(f"BLE device not found: {path}")
-        return super().find_by_path(path, prefix_search)
+        # A matching Trezor the system is already connected to is found
+        # without scanning; scan only when there is none.
+        for scan in (False, True):
+            for device in cls.enumerate(scan=scan):
+                device_path = device.get_path()
+                if device_path == path or (
+                    prefix_search and device_path.startswith(path)
+                ):
+                    return device
+        raise TransportException(f"BLE device not found: {path}")
 
     def _open(self) -> None:
         self.ble_proxy().connect(self.device)
