@@ -36,10 +36,10 @@ log_level_debug = []
 
 debug = []
 
-app = []
-app_runtime = ["app"]
+app_runtime = []
+standalone = ["app_runtime"]
 # the high-trust API, for apps signed into ring 0 or 1
-high_trust = ["app"]
+high_trust = ["app_runtime"]
 
 # Enables use of unstable (nightly-only) language/library features
 # (`core_intrinsics`, `lang_items`). Required for the default panic/abort
@@ -47,9 +47,9 @@ high_trust = ["app"]
 # affected code paths fall back to stable-compatible implementations.
 nightly = []
 
-default = ["app_runtime", "nightly"]
+default = ["standalone", "nightly"]
 
 # --------------------------------------------------------------------------
 # Selectable features
 # --------------------------------------------------------------------------
-test = ["app", "mock_sha3", "mock_hmac_sha256", "mock_hmac_sha512"]
+test = ["app_runtime", "mock_sha3", "mock_hmac_sha256", "mock_hmac_sha512"]

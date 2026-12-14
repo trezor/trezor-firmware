@@ -4,9 +4,9 @@
 //!
 //! ## Features
 //!
-//! - `app`: Enables the app-facing API (IPC, UI, crypto, etc.) and [`run`].
+//! - `app_runtime`: Enables the app-facing API (IPC, UI, crypto, etc.) and [`run`].
 //!          Required for every app, standalone or built into firmware.
-//! - `app_runtime`: Installs the [`standalone`] runtime hooks (entry point,
+//! - `standalone`: Installs the [`standalone`] runtime hooks (entry point,
 //!                  heap allocator, panic handler) for apps using
 //!                  `#[trezor_app_sdk::app]` (implies `app`). Needs a nightly
 //!                  toolchain (`extern_item_impls`, for the [`app`] entry point).
@@ -19,9 +19,9 @@
 //!              disable on stable toolchains to fall back to stable-compatible
 //!              implementations.
 //!
-//! Without `app`, only `structs`, `traits` (the ABI shared with Core) and
+//! Without `app_runtime`, only `structs`, `traits` (the ABI shared with Core) and
 //! [`builtin::AppDescriptor`] are available — what Core's side of the API
-//! needs. The app-facing API lives in [`app_runtime`] and is re-exported at
+//! needs. The app-facing API lives in [`standalone`] and is re-exported at
 //! the crate root.
 
 #![cfg_attr(not(feature = "test"), no_std)]
@@ -29,16 +29,16 @@
 #![allow(dead_code)]
 #![cfg_attr(
     all(
-        feature = "app_runtime",
+        feature = "standalone",
         feature = "debug",
         not(feature = "test"),
         feature = "nightly"
     ),
     feature(lang_items)
 )]
-#![cfg_attr(feature = "app_runtime", feature(extern_item_impls))]
-// newer nightlies mark `extern_item_impls` incomplete; `app_runtime` is built on it
-#![cfg_attr(feature = "app_runtime", allow(incomplete_features))]
+#![cfg_attr(feature = "standalone", feature(extern_item_impls))]
+// newer nightlies mark `extern_item_impls` incomplete; `standalone` is built on it
+#![cfg_attr(feature = "standalone", allow(incomplete_features))]
 #![warn(missing_docs)]
 
 extern crate alloc;
@@ -51,15 +51,15 @@ pub mod builtin;
 /// The stable-ABI traits and types shared with Core.
 pub mod traits;
 
-#[cfg(feature = "app")]
+#[cfg(feature = "app_runtime")]
 /// The app runtime: [`run`], access to Core's API, and the app-facing API
 /// re-exported below.
 pub mod app_runtime;
 
-#[cfg(feature = "app_runtime")]
+#[cfg(feature = "standalone")]
 pub mod standalone;
 
-#[cfg(feature = "app")]
+#[cfg(feature = "app_runtime")]
 pub mod modui;
 
 #[cfg(feature = "test")]
@@ -68,9 +68,9 @@ pub mod mock;
 #[cfg(feature = "high_trust")]
 pub use app_runtime::high_trust;
 // crate-internal path of the private wire module
-#[cfg(feature = "app")]
+#[cfg(feature = "app_runtime")]
 use app_runtime::wire;
-#[cfg(feature = "app")]
+#[cfg(feature = "app_runtime")]
 pub use app_runtime::{
     codec::{WireDecode, WireEncode, WireRequest, wire_request},
     crypto,
@@ -78,14 +78,14 @@ pub use app_runtime::{
     log, run, util,
     wire::{wire_call, wire_error, wire_receive, wire_send},
 };
-#[cfg(feature = "app_runtime")]
+#[cfg(feature = "standalone")]
 pub use standalone::app;
-#[cfg(feature = "app")]
+#[cfg(feature = "app_runtime")]
 pub use traits::wire::FailureKind;
 
 /// Not public API: what the exported macros expand to, which has to be
 /// reachable from the app's crate.
-#[cfg(feature = "app")]
+#[cfg(feature = "app_runtime")]
 #[doc(hidden)]
 pub mod __private {
     // `ufmt::uwrite!` expands to `ufmt::` paths, so apps need no `ufmt`
