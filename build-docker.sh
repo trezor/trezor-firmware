@@ -175,14 +175,9 @@ fi
 
 VARIANTS=("${variants[@]}")
 
-# A single override suffix cannot safely represent both variants at once.
-if [ -n "${DIRSUFFIX_OVERRIDE:-}" ] && [ "$OPT_BUILD_NORMAL" -eq 1 ] && [ "$OPT_BUILD_BITCOINONLY" -eq 1 ]; then
-  echo "DIRSUFFIX_OVERRIDE requires selecting exactly one variant (--skip-normal or --skip-bitcoinonly)."
-  exit 1
-fi
-
 TAG="$1"
 COMMIT_HASH="$(git rev-parse "$TAG^{commit}")"
+COMMIT_SHORT="${COMMIT_HASH:0:8}"
 PRODUCTION=${PRODUCTION:-1}
 
 if which wget > /dev/null ; then
@@ -347,6 +342,15 @@ GROUP=$(stat -c "%g" . 2>/dev/null || stat -f "%g" .)
 
 DIR=$(pwd)
 
+# Name of an output directory in build/: <component>-<model>-<short hash>[-btconly]
+function outname() {  # component model bitcoin_only
+  local suffix=""
+  if [ "$3" = "1" ]; then
+    suffix="-btconly"
+  fi
+  echo "$1-$2-${COMMIT_SHORT}${suffix}"
+}
+
 # build core
 
 CORE_FIRMWARE_BUILT=0
@@ -357,10 +361,8 @@ for TREZOR_MODEL in ${MODELS[@]}; do
   fi
   for BITCOIN_ONLY in ${VARIANTS[@]}; do
 
-    DIRSUFFIX=${BITCOIN_ONLY/1/-bitcoinonly}
-    DIRSUFFIX=${DIRSUFFIX/0/}
-    DIRSUFFIX=${DIRSUFFIX_OVERRIDE:-$DIRSUFFIX}
-    DIRSUFFIX="-${TREZOR_MODEL}${DIRSUFFIX}"
+    OUTNAME=$(outname core "$TREZOR_MODEL" "$BITCOIN_ONLY")
+    OUTDIR="build/$OUTNAME"
 
     MAKE_TARGETS=""
     for TARGET in ${CORE_TARGETS[@]}; do
@@ -390,7 +392,6 @@ for TREZOR_MODEL in ${MODELS[@]}; do
       set -e -o pipefail
       cd /reproducible-build/trezor-firmware/core
       $GIT_CLEAN_REPO
-      rm -rf /build/*
       uv run make clean vendor $MAKE_TARGETS QUIET_MODE=1
       for binary in build/artifacts/$TREZOR_MODEL/*.bin; do
         uv run ../tools/check-insecure-prng.py --absent "\$binary"
@@ -401,7 +402,7 @@ for TREZOR_MODEL in ${MODELS[@]}; do
           src=\$(ls build/artifacts/pub/\$item-$TREZOR_MODEL*.bin 2>/dev/null | head -n1 || true)
           src=\${src##*/}
           {
-            echo "# core${DIRSUFFIX}/\$item/\${src:-\$item.bin}"
+            echo "# ${OUTNAME}/\$item/\${src:-\$item.bin}"
             uv run --project=.. ../python/tools/firmware-fingerprint.py \
                 build/artifacts/$TREZOR_MODEL/\$item.bin
             echo
@@ -428,14 +429,14 @@ EOF
     echo
 
     # create the bind mount source, otherwise docker creates it owned by root
-    mkdir -p "build/core$DIRSUFFIX"
+    mkdir -p "$OUTDIR"
 
     $DOCKER run \
       "${DOCKER_PLATFORM_ARGS[@]}" \
       --network=host \
       --rm \
       -v "$DIR:/local" \
-      -v "$DIR/build/core$DIRSUFFIX":/build:z \
+      -v "$DIR/$OUTDIR":/build:z \
       --env BITCOIN_ONLY="$BITCOIN_ONLY" \
       --env TREZOR_MODEL="$TREZOR_MODEL" \
       --env PRODUCTION="$PRODUCTION" \
@@ -546,14 +547,15 @@ EOF
   echo ">>> DOCKER RUN nrf PRODUCTION=$PRODUCTION"
   echo
 
-  mkdir -p build/nrf
+  NRF_OUTDIR="build/nrf-${COMMIT_SHORT}"
+  mkdir -p "$NRF_OUTDIR"
 
   $DOCKER run \
     "${DOCKER_PLATFORM_ARGS[@]}" \
     --network=host \
     --rm \
     -v "$DIR:/local" \
-    -v "$DIR/build/nrf":/build:z \
+    -v "$DIR/$NRF_OUTDIR":/build:z \
     --env PRODUCTION="$PRODUCTION" \
     --env ZEPHYR_TOOLCHAIN_VARIANT="gnuarmemb" \
     --init \
@@ -566,9 +568,8 @@ fi
 if echo "${MODELS[@]}" | grep -q T1B1 && echo "${CORE_TARGETS[@]}" | grep -qw firmware ; then
   for BITCOIN_ONLY in ${VARIANTS[@]}; do
 
-    DIRSUFFIX=${BITCOIN_ONLY/1/-bitcoinonly}
-    DIRSUFFIX=${DIRSUFFIX/0/}
-    DIRSUFFIX="-T1B1${DIRSUFFIX}"
+    OUTNAME=$(outname legacy T1B1 "$BITCOIN_ONLY")
+    OUTDIR="build/$OUTNAME"
 
     SCRIPT_NAME=".build_legacy_$BITCOIN_ONLY.sh"
     cat <<EOF > "build/$SCRIPT_NAME"
@@ -589,7 +590,7 @@ if echo "${MODELS[@]}" | grep -q T1B1 && echo "${CORE_TARGETS[@]}" | grep -qw fi
       src=\$(ls build/firmware/firmware-T1B1*.bin 2>/dev/null | head -n1 || true)
       src=\${src##*/}
       {
-        echo "# legacy${DIRSUFFIX}/firmware/\${src:-firmware.bin}"
+        echo "# ${OUTNAME}/firmware/\${src:-firmware.bin}"
         uv run --project=.. ../python/tools/firmware-fingerprint.py build/firmware/firmware.bin
         echo
       } >> /local/build/${COMMIT_HASH}.fingerprints
@@ -601,14 +602,14 @@ EOF
     echo ">>> DOCKER RUN legacy BITCOIN_ONLY=$BITCOIN_ONLY PRODUCTION=$PRODUCTION"
     echo
 
-    mkdir -p "build/legacy$DIRSUFFIX"
+    mkdir -p "$OUTDIR"
 
     $DOCKER run \
       "${DOCKER_PLATFORM_ARGS[@]}" \
       --network=host \
       --rm \
       -v "$DIR:/local" \
-      -v "$DIR/build/legacy$DIRSUFFIX":/build:z \
+      -v "$DIR/$OUTDIR":/build:z \
       --env BITCOIN_ONLY="$BITCOIN_ONLY" \
       --env PRODUCTION="$PRODUCTION" \
       --init \
@@ -664,7 +665,7 @@ fi
 # nRF fingerprints (if built) use a plain sha256 of the whole binary and are not
 # part of the labeled fingerprints file.
 if [ "$OPT_BUILD_NRF" -eq 1 ]; then
-  NRF_BUILD_DIR=build/nrf
+  NRF_BUILD_DIR="build/nrf-${COMMIT_SHORT}"
   if [ -d "$NRF_BUILD_DIR" ]; then
     echo
     echo "nRF fingerprints:"

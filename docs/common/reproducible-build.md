@@ -24,8 +24,10 @@ Assuming you want to build `core/v2.8.3`:
 5. run: `bash build-docker.sh core/v2.8.3`
 
 After the build finishes the firmware images are located in:
-* `build/legacy/firmware/firmware.bin` and `build/legacy-bitcoinonly/firmware/firmware.bin` for Trezor One,
-* `build/core-<model>/firmware/firmware.bin` and `build/core-<model>-bitcoinonly/firmware/firmware.bin` for later models.
+* `build/legacy-T1B1-<commit>/firmware/firmware.bin` and `build/legacy-T1B1-<commit>-btconly/firmware/firmware.bin` for Trezor One,
+* `build/core-<model>-<commit>/firmware/firmware.bin` and `build/core-<model>-<commit>-btconly/firmware/firmware.bin` for later models.
+
+Earlier builds are never deleted from `build/` directory.
 
 ### Model identifiers
 
@@ -95,7 +97,7 @@ dd if=/dev/zero of=trezor-t3t1-2.8.3.bin bs=1 seek=$OFFSET count=65 conv=notrunc
 
 # the following two lines print out the hashes of the firmwares
 sha256sum trezor-t3t1-2.8.3.bin
-sha256sum build/core-T3T1/firmware/firmware.bin
+sha256sum build/core-T3T1-<commit>/firmware/firmware.bin
 ```
 
 ### Trezor One
@@ -125,7 +127,7 @@ identical to the one built locally.
 dd if=/dev/zero of=trezor-1.10.3-nolegacyhdr.bin bs=1 seek=544 count=195 conv=notrunc
 
 sha256sum trezor-1.10.3-nolegacyhdr.bin
-sha256sum build/legacy/firmware/firmware.bin
+sha256sum build/legacy-T1B1-<commit>/firmware/firmware.bin
 ```
 
 _Note: Fingerprints displayed for T1 at the end of `build-docker.sh` do not match fingerprints of

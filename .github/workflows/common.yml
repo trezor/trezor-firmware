@@ -174,8 +174,6 @@ jobs:
 
       - run: git checkout ${REF}
 
-      - run: mkdir _artifacts/
-
       - name: Initialize build environment
         run: ./build-docker.sh --init-only ${REF}
 
@@ -184,32 +182,28 @@ jobs:
         if: ${{ matrix.model != 'T1B1' }}
         run: |
           ./build-docker.sh --no-init --models ${{ matrix.model }} --targets 'prodtest,bootloader' --skip-bitcoinonly ${REF}
-          cd build/ && cp -v --recursive --parents * ../_artifacts/
 
       - name: Build secmon
         if: ${{ matrix.model == 'T3W1' }}
         run: |
           ./build-docker.sh --no-init --models ${{ matrix.model }} --targets 'secmon' --skip-bitcoinonly ${REF}
-          cd build/ && cp -v --recursive --parents * ../_artifacts/
 
       - name: Build firmware
         # T3W1 requires a signed secmon.
         run: |
           ./build-docker.sh --no-init --models ${{ matrix.model }} --targets 'firmware' ${REF}
-          cd build/ && cp -v --recursive --parents * ../_artifacts/
 
       - name: Build nRF firmware
         if: ${{ matrix.model == 'T3W1' }}
         run: |
           ./build-docker.sh --no-init --models ${{ matrix.model }} --targets '' --nrf ${REF}
-          cd build/ && cp -v --recursive --parents * ../_artifacts/
 
       - name: Show fingerprints
         run: |
-          tree _artifacts
+          tree build
           COMMIT_HASH=$(git rev-parse HEAD)
-          fingerprints_file="_artifacts/${COMMIT_HASH}.fingerprints"
-          master_file="_artifacts/${COMMIT_HASH}.master"
+          fingerprints_file="build/${COMMIT_HASH}.fingerprints"
+          master_file="build/${COMMIT_HASH}.master"
           if [ -f "$fingerprints_file" ]; then
             {
               echo '```'
@@ -227,6 +221,6 @@ jobs:
         with:
           name: reproducible-${{ matrix.model }}
           path: |
-            _artifacts/
+            build/
           retention-days: 7
         if: always()

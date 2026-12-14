@@ -13,7 +13,7 @@ cd trezor-firmware
 ./build-docker.sh
 ```
 
-When the build is done, you will find the current firmware in `build/legacy/firmware/firmware.bin`.
+When the build is done, you will find the current firmware in `build/legacy-T1B1-<commit>/firmware/firmware.bin`.
 
 ### Running with sudo
 
