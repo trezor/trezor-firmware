@@ -151,7 +151,7 @@ static upload_status_t process_upload_chunk(protob_io_t *iface,
       size_t validated_len = 0;
       upload_status_t s =
           handler->on_headers(handler, iface, (const uint8_t *)chunk_buffer,
-                              e->chunk_size, &validated_len);
+                              e->chunk_size, e->image_total, &validated_len);
       if (s != UPLOAD_OK) {
         // handler has already sent the failure / abort message
         return s;

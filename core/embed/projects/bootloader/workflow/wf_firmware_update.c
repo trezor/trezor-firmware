@@ -135,7 +135,8 @@ static void detect_installation(const vendor_header *current_vhdr,
 
 static upload_status_t fw_on_headers(image_upload_handler_t *base,
                                      protob_io_t *iface, const uint8_t *buf,
-                                     size_t len, size_t *validated_len) {
+                                     size_t len, uint32_t image_size,
+                                     size_t *validated_len) {
   fw_upload_handler_t *self = (fw_upload_handler_t *)base;
   (void)len;
 
@@ -178,6 +179,15 @@ static upload_status_t fw_on_headers(image_upload_handler_t *base,
     send_msg_failure(iface, FailureType_Failure_ProcessError,
                      "Invalid firmware signature");
     return UPLOAD_ERR_INVALID_IMAGE_HEADER_SIG;
+  }
+
+  // The declared size must match the signed image exactly: a shorter upload
+  // ends before all the code is written, and any extra data would fail the
+  // chunk hash checks only after the firmware area is erased
+  if (image_size != vhdr.hdrlen + IMAGE_HEADER_SIZE + received_hdr->codelen) {
+    send_msg_failure(iface, FailureType_Failure_ProcessError,
+                     "Wrong firmware size");
+    return UPLOAD_ERR_INVALID_CHUNK_SIZE;
   }
 
   if (sectrue != check_firmware_min_version(received_hdr->monotonic)) {
