@@ -1510,6 +1510,9 @@ pub enum TranslatedString {
     language__indonesian = 1323,  // "Indonesian"
     language__portuguese = 1324,  // "Portuguese"
     language__spanish = 1325,  // "Spanish"
+    buttons__join = 1326,  // "Join"
+    misc__join_refer_a_friend = 1327,  // "Join the Refer a Friend program?"
+    misc__title_refer_a_friend = 1328,  // "Refer a Friend"
 }
 
 impl TranslatedString {
@@ -2843,6 +2846,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -4174,6 +4180,9 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17886,
+                17918,
+                17932,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -5504,6 +5513,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -6835,6 +6847,9 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17886,
+                17918,
+                17932,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -8165,6 +8180,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -9496,6 +9514,9 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17886,
+                17918,
+                17932,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -10826,6 +10847,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -12157,6 +12181,9 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17886,
+                17918,
+                17932,
             ];
 
         } else if #[cfg(feature = "layout_caesar")] {
@@ -13488,6 +13515,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -14819,6 +14849,9 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17145,
+                17177,
+                17191,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -16149,6 +16182,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -17480,6 +17516,9 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17145,
+                17177,
+                17191,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -18810,6 +18849,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -20141,6 +20183,9 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17145,
+                17177,
+                17191,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -21471,6 +21516,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -22802,6 +22850,9 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17145,
+                17177,
+                17191,
             ];
 
         } else if #[cfg(feature = "layout_delizia")] {
@@ -24133,6 +24184,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -25464,6 +25518,9 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19378,
+                19410,
+                19424,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -26794,6 +26851,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -28125,6 +28185,9 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19378,
+                19410,
+                19424,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -29455,6 +29518,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -30786,6 +30852,9 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19378,
+                19410,
+                19424,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -32116,6 +32185,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -33447,6 +33519,9 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19378,
+                19410,
+                19424,
             ];
 
         } else if #[cfg(feature = "layout_eckhart")] {
@@ -34778,6 +34853,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -36109,6 +36187,9 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20477,
+                20509,
+                20523,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -37439,6 +37520,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -38770,6 +38854,9 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20477,
+                20509,
+                20523,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -40100,6 +40187,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -41431,6 +41521,9 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20477,
+                20509,
+                20523,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -42761,6 +42854,9 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -44092,6 +44188,9 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20477,
+                20509,
+                20523,
             ];
 
         }
@@ -44236,6 +44335,7 @@ impl TranslatedString {
         (Qstr::MP_QSTR_buttons__hold_to_confirm, Self::buttons__hold_to_confirm),
         (Qstr::MP_QSTR_buttons__info, Self::buttons__info),
         (Qstr::MP_QSTR_buttons__install, Self::buttons__install),
+        (Qstr::MP_QSTR_buttons__join, Self::buttons__join),
         (Qstr::MP_QSTR_buttons__more_info, Self::buttons__more_info),
         (Qstr::MP_QSTR_buttons__ok_i_understand, Self::buttons__ok_i_understand),
         (Qstr::MP_QSTR_buttons__purchase, Self::buttons__purchase),
@@ -44827,6 +44927,8 @@ impl TranslatedString {
         (Qstr::MP_QSTR_misc__decrypt_value, Self::misc__decrypt_value),
         (Qstr::MP_QSTR_misc__enable_labeling, Self::misc__enable_labeling),
         (Qstr::MP_QSTR_misc__encrypt_value, Self::misc__encrypt_value),
+        (Qstr::MP_QSTR_misc__join_refer_a_friend, Self::misc__join_refer_a_friend),
+        (Qstr::MP_QSTR_misc__title_refer_a_friend, Self::misc__title_refer_a_friend),
         (Qstr::MP_QSTR_misc__title_suite_labeling, Self::misc__title_suite_labeling),
         (Qstr::MP_QSTR_modify_amount__decrease_amount, Self::modify_amount__decrease_amount),
         (Qstr::MP_QSTR_modify_amount__increase_amount, Self::modify_amount__increase_amount),
