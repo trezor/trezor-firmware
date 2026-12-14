@@ -30,6 +30,7 @@ async def register_policy(
         Success,
     )
     from trezor.ui.layouts import (
+        confirm_address,
         confirm_properties,
         confirm_value,
         show_continue_in_app,
@@ -82,11 +83,14 @@ async def register_policy(
             label = TR.address__title_yours
         else:
             label = TR.address__title_cosigner
-        await confirm_properties(
-            title=f"Key @{i} {label}",
-            subtitle=origin,
-            props=[(None, xpub, True)],
+        await confirm_address(
+            f"{TR.bitcoin__title_key_template.format(i)} {label}",
+            xpub,
+            verb=TR.buttons__continue,
+            chunkify=False,
             br_name="register_policy",
+            info_items=[(TR.bitcoin__key_origin, origin, None)],
+            info_title=TR.bitcoin__key_origin,
         )
 
     await store_policy(coin, policy, info, ward)
