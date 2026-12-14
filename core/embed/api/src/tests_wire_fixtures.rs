@@ -24,14 +24,14 @@ use rkyv::ser::allocator::ArenaHandle;
 use rkyv::util::AlignedVec;
 use rkyv::with::With;
 use stabby::slice::Slice;
+use stabby::str::Str;
 use trezor_app_sdk::Result;
 use trezor_app_sdk::traits::ui::{
-    Answer, DoneRequest, OptStr, ProgressV1, ReviewRequest, TrezorUiEnumV1, TrezorUiResultV1,
-    VerifyRequest,
+    Answer, DoneRequest, ProgressV1, ReviewRequest, TrezorUiEnumV1, TrezorUiResultV1, VerifyRequest,
 };
 use trezor_app_sdk::ui::{Extra, Field, TextSource};
 
-use crate::structs::{ProgressDef, UiChunkRequest, UiRequestDef, UiResultDef};
+use crate::structs::{ArchivedUiRequest, ProgressDef, UiChunkRequest, UiRequestDef, UiResultDef};
 
 /// A source that is never read: only its length crosses.
 struct Unread;
@@ -86,6 +86,22 @@ fn a_request_does_not_grow_with_its_text() {
 }
 
 #[test]
+fn a_verify_request_keeps_its_account_and_path() {
+    let bytes = request(&TrezorUiEnumV1::VerifyAddress(VerifyRequest {
+        step: "address".into(),
+        value: "TR7NHqje".into(),
+        account: Some(Str::new("Account 1")).into(),
+        path: stabby::option::Option::None(),
+    }));
+    let archived = rkyv::access::<ArchivedUiRequest, Failure>(&bytes).unwrap();
+    let ArchivedUiRequest::VerifyAddress(verify) = archived else {
+        panic!("not a VerifyAddress");
+    };
+    assert_eq!(verify.account.as_ref().map(|s| &**s), Some("Account 1"));
+    assert!(verify.path.is_none());
+}
+
+#[test]
 #[ignore = "prints the fixtures of core's decoder test"]
 fn print_decoder_fixtures() {
     let source = Unread;
@@ -127,8 +143,8 @@ fn print_decoder_fixtures() {
         &request(&TrezorUiEnumV1::VerifyAddress(VerifyRequest {
             step: "address".into(),
             value: "TR7NHqje".into(),
-            account: Some("Account 1").into(),
-            path: Some("m/44h/195h/0h").into(),
+            account: Some(Str::new("Account 1")).into(),
+            path: Some(Str::new("m/44h/195h/0h")).into(),
         })),
     );
     print(
@@ -136,8 +152,8 @@ fn print_decoder_fixtures() {
         &request(&TrezorUiEnumV1::VerifyPubkey(VerifyRequest {
             step: "pubkey".into(),
             value: "xpub6abc".into(),
-            account: OptStr::NONE,
-            path: OptStr::NONE,
+            account: stabby::option::Option::None(),
+            path: stabby::option::Option::None(),
         })),
     );
     print(
