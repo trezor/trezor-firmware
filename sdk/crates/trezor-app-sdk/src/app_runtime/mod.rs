@@ -17,6 +17,9 @@ pub mod error;
 pub mod high_trust;
 pub mod log;
 pub(crate) mod print;
+/// The runtime hooks of a standalone app binary.
+#[cfg(feature = "standalone")]
+pub mod standalone;
 /// Small helpers, such as [`util::Timeout`].
 pub mod util;
 pub(crate) mod wire;

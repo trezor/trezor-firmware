@@ -4,14 +4,16 @@
 //!
 //! ## Features
 //!
-//! - `app_runtime`: Enables the app-facing API (IPC, UI, crypto, etc.) and [`run`].
-//!          Required for every app, standalone or built into firmware.
-//! - `standalone`: Installs the [`standalone`] runtime hooks (entry point,
-//!                  heap allocator, panic handler) for apps using
-//!                  `#[trezor_app_sdk::app]` (implies `app`). Needs a nightly
-//!                  toolchain (`extern_item_impls`, for the [`app`] entry point).
+//! - `app_runtime`: Enables the app-facing API (IPC, UI, crypto, etc.) and
+//!                  [`run`]. Required for every app, standalone or built into
+//!                  firmware.
+//! - `standalone`: Installs the [`app_runtime::standalone`] runtime hooks
+//!                 (entry point, heap allocator, panic handler) for apps using
+//!                 `#[trezor_app_sdk::app]` (implies `app_runtime`). Needs a
+//!                 nightly toolchain (`extern_item_impls`, for the [`macro@app`]
+//!                 entry point).
 //! - `high_trust`: Enables the `high_trust` module, the API for apps signed into
-//!                 ring 0 or 1 (implies `app`)
+//!                 ring 0 or 1 (implies `app_runtime`)
 //! - `debug`: Enables debug logging and richer error context
 //! - `test`: Enables std-based testing utilities
 //! - `nightly`: Enables unstable (nightly-only) language/library features
@@ -19,9 +21,9 @@
 //!              disable on stable toolchains to fall back to stable-compatible
 //!              implementations.
 //!
-//! Without `app_runtime`, only `structs`, `traits` (the ABI shared with Core) and
-//! [`builtin::AppDescriptor`] are available — what Core's side of the API
-//! needs. The app-facing API lives in [`standalone`] and is re-exported at
+//! Without `app_runtime`, only `structs`, `traits` (the ABI shared with Core)
+//! and [`builtin::AppDescriptor`] are available — what Core's side of the API
+//! needs. The app-facing API lives in [`app_runtime`] and is re-exported at
 //! the crate root.
 
 #![cfg_attr(not(feature = "test"), no_std)]
@@ -56,9 +58,6 @@ pub mod traits;
 /// re-exported below.
 pub mod app_runtime;
 
-#[cfg(feature = "standalone")]
-pub mod standalone;
-
 #[cfg(feature = "app_runtime")]
 pub mod modui;
 
@@ -67,6 +66,8 @@ pub mod mock;
 
 #[cfg(feature = "high_trust")]
 pub use app_runtime::high_trust;
+#[cfg(feature = "standalone")]
+pub use app_runtime::standalone::app;
 // crate-internal path of the private wire module
 #[cfg(feature = "app_runtime")]
 use app_runtime::wire;
@@ -78,8 +79,6 @@ pub use app_runtime::{
     log, run, util,
     wire::{wire_call, wire_error, wire_receive, wire_send},
 };
-#[cfg(feature = "standalone")]
-pub use standalone::app;
 #[cfg(feature = "app_runtime")]
 pub use traits::wire::FailureKind;
 
