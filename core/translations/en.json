@@ -597,7 +597,7 @@
     "cardano__warning": "Warning",
     "cardano__withdrawal_for_address_template": "Confirm withdrawal for {0} address",
     "cardano__x_of_y_signatures_template": "Requires {0} out of {1} signatures.",
-    "coinjoin__access_account": "Access your coinjoin account?",
+    "coinjoin__access_account": "Access your privacy account?",
     "coinjoin__do_not_disconnect": "Do not disconnect your Trezor!",
     "coinjoin__max_coordinator_fee_pct": "Max coordinator fee",
     "coinjoin__max_mining_fee": "Max mining fee",

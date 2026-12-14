@@ -290,7 +290,7 @@ class TR:
     cardano__warning: str = "Warning"
     cardano__withdrawal_for_address_template: str = "Confirm withdrawal for {0} address"
     cardano__x_of_y_signatures_template: str = "Requires {0} out of {1} signatures."
-    coinjoin__access_account: str = "Access your coinjoin account?"
+    coinjoin__access_account: str = "Access your privacy account?"
     coinjoin__do_not_disconnect: str = "Do not disconnect your Trezor!"
     coinjoin__max_coordinator_fee_pct: str = "Max coordinator fee"
     coinjoin__max_mining_fee: str = "Max mining fee"

@@ -344,7 +344,7 @@ class TestAccountNames(unittest.TestCase):
                 InputScriptType.SPENDTAPROOT,
                 export_point=True,
             ),
-            "Coinjoin",
+            "Privacy",
         )
         # A leaf is not an account node and a script type still has to match.
         self.assertIsNone(
