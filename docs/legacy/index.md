@@ -10,10 +10,11 @@ Clone this repository, then use `build-docker.sh` to build all images:
 ```sh
 git clone --recurse-submodules https://github.com/trezor/trezor-firmware.git
 cd trezor-firmware
-./build-docker.sh
+./build-docker.sh main
 ```
 
-When the build is done, you will find the current firmware in `build/legacy/firmware/firmware.bin`.
+When the build is done, you will find the current firmware in `build/legacy-T1B1-<commit>/firmware/firmware.bin`,
+where `<commit>` is the first 8 characters of the built commit hash (`git rev-parse --short=8 main`).
 
 ### Running with sudo
 
@@ -111,7 +112,7 @@ Build with `PRODUCTION=0` or you will get a hard fault on your device.
 
 Switch your device to bootloader mode, then execute:
 ```sh
-trezorctl firmware update -f build/legacy/firmware/firmware.bin
+trezorctl firmware update -f build/legacy-T1B1-<commit>/firmware/firmware.bin
 ```
 
 ## Combining bootloader and firmware with various `PRODUCTION` settings, signed/unsigned
