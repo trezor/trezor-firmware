@@ -1094,6 +1094,15 @@ class DebugUI:
     ) -> InputFlowType:
         while True:
             br = yield
+            if not self.debuglink.allow_interactions:
+                # A human is driving the device (e.g. `INTERACT=1`). Do not try to
+                # replay `br.pages` worth of decisions: each of them would block on
+                # a layout change, but the number of layout changes caused by the
+                # user is unknown. Once the user is done, the device waits for the
+                # next wire message, while the host would keep waiting for another
+                # layout change -- a deadlock. The next wire read (after this
+                # callback returns) is the synchronization point instead.
+                continue
             if br.code == messages.ButtonRequestType.PinEntry:
                 self.debuglink.input(self.get_pin())
             else:
