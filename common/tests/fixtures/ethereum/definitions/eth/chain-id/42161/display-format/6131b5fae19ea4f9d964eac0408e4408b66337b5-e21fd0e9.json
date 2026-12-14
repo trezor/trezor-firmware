@@ -94,7 +94,10 @@
         },
         "native_currency_address": [
           "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
-        ]
+        ],
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -115,7 +118,10 @@
         },
         "native_currency_address": [
           "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
-        ]
+        ],
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -126,9 +132,12 @@
           ]
         },
         "label": "Beneficiary",
-        "formatter": "FORMATTER_ADDRESS_NAME"
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
       }
     ],
-    "provider_name": "KyberSwap"
+    "provider_name": "KyberSwap: MetaAggregationRouterV2"
   }
 }

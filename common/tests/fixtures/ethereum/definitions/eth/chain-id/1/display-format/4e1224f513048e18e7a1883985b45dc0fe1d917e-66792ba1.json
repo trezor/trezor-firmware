@@ -18,9 +18,12 @@
           ]
         },
         "label": "Public keys",
-        "formatter": "FORMATTER_RAW"
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       }
     ],
-    "provider_name": "P2P Staking"
+    "provider_name": "P2P Staking: P2pMessageSender"
   }
 }

@@ -25,7 +25,10 @@
         },
         "label": "Withdraw exactly",
         "formatter": "FORMATTER_TOKEN_AMOUNT",
-        "const_token_address": "dc035d45d973e3ec169d2276ddab16f1e407384f"
+        "const_token_address": "dc035d45d973e3ec169d2276ddab16f1e407384f",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -34,7 +37,10 @@
           ]
         },
         "label": "To",
-        "formatter": "FORMATTER_ADDRESS_NAME"
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -43,9 +49,12 @@
           ]
         },
         "label": "Owner",
-        "formatter": "FORMATTER_ADDRESS_NAME"
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
       }
     ],
-    "provider_name": "Sky"
+    "provider_name": "Sky: sUSDS"
   }
 }

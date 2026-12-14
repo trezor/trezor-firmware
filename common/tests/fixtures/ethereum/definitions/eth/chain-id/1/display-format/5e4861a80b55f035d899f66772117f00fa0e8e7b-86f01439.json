@@ -63,7 +63,10 @@
           ]
         },
         "label": "Funding output",
-        "formatter": "FORMATTER_RAW"
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -73,7 +76,10 @@
           ]
         },
         "label": "Wallet pubkey hash",
-        "formatter": "FORMATTER_RAW"
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -83,7 +89,10 @@
           ]
         },
         "label": "Refund pubkey hash",
-        "formatter": "FORMATTER_RAW"
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -93,7 +102,10 @@
           ]
         },
         "label": "Refund locktime",
-        "formatter": "FORMATTER_RAW"
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -103,7 +115,10 @@
           ]
         },
         "label": "Vault",
-        "formatter": "FORMATTER_ADDRESS_NAME"
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -112,9 +127,12 @@
           ]
         },
         "label": "Deposit owner data",
-        "formatter": "FORMATTER_RAW"
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       }
     ],
-    "provider_name": "Threshold Network"
+    "provider_name": "Threshold Network: tBTC Bridge"
   }
 }

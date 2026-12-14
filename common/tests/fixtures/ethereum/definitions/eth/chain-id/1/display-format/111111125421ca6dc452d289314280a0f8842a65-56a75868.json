@@ -65,7 +65,14 @@
             0,
             4
           ]
-        }
+        },
+        "native_currency_address": [
+          "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "0000000000000000000000000000000000000000"
+        ],
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -81,7 +88,14 @@
             0,
             3
           ]
-        }
+        },
+        "native_currency_address": [
+          "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "0000000000000000000000000000000000000000"
+        ],
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -96,7 +110,14 @@
             0,
             4
           ]
-        }
+        },
+        "native_currency_address": [
+          "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "0000000000000000000000000000000000000000"
+        ],
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -132,9 +153,12 @@
             "key": 96,
             "value": "Unwrap"
           }
-        ]
+        ],
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       }
     ],
-    "provider_name": "1inch Network"
+    "provider_name": "1inch Network: AggregationRouterV6"
   }
 }

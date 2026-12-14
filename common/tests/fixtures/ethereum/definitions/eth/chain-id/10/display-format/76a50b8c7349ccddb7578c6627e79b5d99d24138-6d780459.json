@@ -24,7 +24,10 @@
           ]
         },
         "label": "Sender",
-        "formatter": "FORMATTER_ADDRESS_NAME"
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -33,7 +36,10 @@
           ]
         },
         "label": "Recipient",
-        "formatter": "FORMATTER_ADDRESS_NAME"
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -44,9 +50,12 @@
         "label": "Shares amount",
         "formatter": "FORMATTER_UNIT",
         "decimals": 18,
-        "base": " shares"
+        "base": " shares",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       }
     ],
-    "provider_name": "Lido DAO"
+    "provider_name": "Lido DAO: stETH"
   }
 }

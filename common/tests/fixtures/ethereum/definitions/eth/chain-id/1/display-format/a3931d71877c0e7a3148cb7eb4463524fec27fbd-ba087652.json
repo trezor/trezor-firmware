@@ -27,7 +27,10 @@
         "formatter": "FORMATTER_TOKEN_AMOUNT",
         "token_path": {
           "container_path": "TO"
-        }
+        },
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -36,7 +39,10 @@
           ]
         },
         "label": "To",
-        "formatter": "FORMATTER_ADDRESS_NAME"
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -45,9 +51,12 @@
           ]
         },
         "label": "Owner",
-        "formatter": "FORMATTER_ADDRESS_NAME"
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
       }
     ],
-    "provider_name": "Sky"
+    "provider_name": "Sky: sUSDS"
   }
 }

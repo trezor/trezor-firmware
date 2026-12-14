@@ -21,7 +21,10 @@
           ]
         },
         "label": "Token",
-        "formatter": "FORMATTER_ADDRESS_NAME"
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -35,9 +38,12 @@
           "path": [
             0
           ]
-        }
+        },
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       }
     ],
-    "provider_name": "Bedrock"
+    "provider_name": "Bedrock uniBTC Vault(Wrapped BTC)"
   }
 }

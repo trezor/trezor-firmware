@@ -34,7 +34,10 @@
         },
         "label": "Amount",
         "formatter": "FORMATTER_TOKEN_AMOUNT",
-        "const_token_address": "64d0f55cd8c7133a9d7102b13987235f486f2224"
+        "const_token_address": "64d0f55cd8c7133a9d7102b13987235f486f2224",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -77,7 +80,10 @@
             "key": 30,
             "value": "Base"
           }
-        ]
+        ],
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -86,7 +92,10 @@
           ]
         },
         "label": "Destination Address",
-        "formatter": "FORMATTER_RAW"
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -95,7 +104,10 @@
           ]
         },
         "label": "Refund Address",
-        "formatter": "FORMATTER_RAW"
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -104,7 +116,10 @@
           ]
         },
         "label": "Should Queue",
-        "formatter": "FORMATTER_RAW"
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       },
       {
         "path": {
@@ -113,9 +128,12 @@
           ]
         },
         "label": "Instructions",
-        "formatter": "FORMATTER_RAW"
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       }
     ],
-    "provider_name": "SwissBorg"
+    "provider_name": "SwissBorg: BORG Bridge (Outbound)"
   }
 }

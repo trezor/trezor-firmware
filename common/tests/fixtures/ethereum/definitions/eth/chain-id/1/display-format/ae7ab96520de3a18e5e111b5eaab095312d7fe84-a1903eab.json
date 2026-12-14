@@ -16,9 +16,12 @@
           "container_path": "VALUE"
         },
         "label": "Amount",
-        "formatter": "FORMATTER_AMOUNT"
+        "formatter": "FORMATTER_AMOUNT",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       }
     ],
-    "provider_name": "Lido DAO"
+    "provider_name": "Lido DAO: stETH"
   }
 }

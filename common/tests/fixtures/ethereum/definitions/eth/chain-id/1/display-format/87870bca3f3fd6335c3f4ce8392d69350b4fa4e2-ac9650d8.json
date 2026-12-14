@@ -23,9 +23,12 @@
         "formatter": "FORMATTER_CALLDATA",
         "callee_path": {
           "container_path": "TO"
-        }
+        },
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
       }
     ],
-    "provider_name": "Aave DAO"
+    "provider_name": "Aave DAO: PoolInstance"
   }
 }
