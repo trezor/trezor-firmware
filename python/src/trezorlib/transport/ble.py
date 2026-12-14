@@ -53,6 +53,7 @@ TREZOR_CHARACTERISTIC_RX = "8c000002-a59b-4d58-a9ad-073df69fa1b1"
 TREZOR_CHARACTERISTIC_TX = "8c000003-a59b-4d58-a9ad-073df69fa1b1"
 
 SCAN_INTERVAL_SECONDS = 5
+
 CONNECT_TIMEOUT_SECONDS = 20
 SHUTDOWN_TIMEOUT_SECONDS = 10
 # A single GATT write; a stalled one must not block the caller forever.
@@ -108,7 +109,12 @@ class BleTransport(Transport):
         # cache the scan results for a while to avoid scanning twice
         since_cached = time.monotonic() - cls._cached_last
         if since_cached > CACHE_SCAN_SECONDS:
-            cls._cached_devices = cls.ble_proxy().scan()
+            # A Trezor the system is already connected to is found at once;
+            # scan only when there is none.
+            devices = cls.ble_proxy().connected()
+            if not devices:
+                devices = cls.ble_proxy().scan()
+            cls._cached_devices = devices
             cls._cached_last = time.monotonic()
         return [BleTransport(device[0]) for device in cls._cached_devices]
 
@@ -209,9 +215,8 @@ class Peripheral:
     adv_data: AdvertisementData | None = None
     client: BleakClient | None = None
     queue: asyncio.Queue | None = None
-    # Found already connected to the system: another program holds the link,
-    # so at exit it is released, not disconnected.
-    attached: bool = False
+    # the client subscribed to the Trezor's notifications
+    notifying: bool = False
 
     @property
     def address(self) -> str:
@@ -326,11 +331,7 @@ class BleAsync:
 
         # A device the system is already connected to (another program holds
         # the link) does not advertise, so the scan cannot see it.
-        for dev in await self._connected_devices():
-            if dev.address in self.devices:
-                continue
-            LOG.debug(f"scan: {dev.address}: {dev.name} connected to the system")
-            self.devices[dev.address] = Peripheral(dev, attached=True)
+        await self._add_connected_devices()
 
         self.did_scan = True
         return [
@@ -338,6 +339,27 @@ class BleAsync:
             for periph in self.devices.values()
             if periph.device.name is not None
         ]
+
+    # Trezors the system is connected to right now, without scanning
+    async def connected(self) -> list[tuple[str, str]]:
+        addresses = await self._add_connected_devices()
+        return [
+            (periph.address, periph.device.name)
+            for periph in self.devices.values()
+            if periph.address in addresses and periph.device.name is not None
+        ]
+
+    # Adds the connected Trezors not known yet (known ones keep their client);
+    # returns the addresses of all connected ones.
+    async def _add_connected_devices(self) -> set[str]:
+        addresses: set[str] = set()
+        for dev in await self._connected_devices():
+            addresses.add(dev.address)
+            if dev.address in self.devices:
+                continue
+            LOG.debug(f"scan: {dev.address}: {dev.name} connected to the system")
+            self.devices[dev.address] = Peripheral(dev)
+        return addresses
 
     async def _connected_devices(self) -> list[BLEDevice]:
         try:
@@ -348,10 +370,11 @@ class BleAsync:
             return []
 
     async def connect(self, address: str) -> None:
-        if not self.did_scan:
-            await self.scan()
-
         periph = self.devices.get(address)
+        if not periph and not self.did_scan:
+            await self.scan()
+            periph = self.devices.get(address)
+
         if not periph:
             raise RuntimeError(f"Device not found: {address}")
 
@@ -371,6 +394,7 @@ class BleAsync:
                     LOG.exception(f"Error handling {periph.address} disconnection:")
             device.queue = None
             device.client = None
+            device.notifying = False
 
         LOG.debug(f"Connecting to {address}...")
         periph.client = BleakClient(
@@ -379,37 +403,46 @@ class BleAsync:
             services=[TREZOR_SERVICE_UUID],
             timeout=CONNECT_TIMEOUT_SECONDS,
         )
-        await periph.client.connect()
-
-        # here we should set up the pairing agent
-        # https://github.com/hbldh/bleak/pull/1100
-        # or do what Suite does and try to launch some native gui
-        # import subprocess
-        # subprocess.Popen("gnome-control-center bluetooth", shell=True)
-
-        # if there is no pairing agent we get (on linux)
-        # bleak.exc.BleakDBusError: [org.bluez.Error.AuthenticationFailed] Authentication Failed
         try:
-            await periph.client.pair()
-        except BleakError:
-            LOG.error("BLE pairing failed - make sure to open system pairing dialog")
-            raise
-        except NotImplementedError:
-            # expected on macOS
-            if sys.platform != "darwin":
-                LOG.warning(
-                    "Failed to initiate pairing. You may need to pair the device manually."
+            await periph.client.connect()
+
+            # here we should set up the pairing agent
+            # https://github.com/hbldh/bleak/pull/1100
+            # or do what Suite does and try to launch some native gui
+            # import subprocess
+            # subprocess.Popen("gnome-control-center bluetooth", shell=True)
+
+            # if there is no pairing agent we get (on linux)
+            # bleak.exc.BleakDBusError: [org.bluez.Error.AuthenticationFailed] Authentication Failed
+            try:
+                await periph.client.pair()
+            except BleakError:
+                LOG.error(
+                    "BLE pairing failed - make sure to open system pairing dialog"
                 )
+                raise
+            except NotImplementedError:
+                # expected on macOS
+                if sys.platform != "darwin":
+                    LOG.warning(
+                        "Failed to initiate pairing. You may need to pair the device manually."
+                    )
 
-        queue = asyncio.Queue()
+            queue = asyncio.Queue()
 
-        async def read_callback(
-            characteristic: BleakGATTCharacteristic, data: bytearray
-        ) -> None:
-            await queue.put(data)
+            async def read_callback(
+                characteristic: BleakGATTCharacteristic, data: bytearray
+            ) -> None:
+                await queue.put(data)
 
-        await periph.client.start_notify(TREZOR_CHARACTERISTIC_TX, read_callback)
-        periph.queue = queue
+            await periph.client.start_notify(TREZOR_CHARACTERISTIC_TX, read_callback)
+            periph.notifying = True
+            periph.queue = queue
+        except Exception:
+            # Release the half set up client, so that a retry connects again;
+            # nothing is subscribed yet, so disconnect() only detaches it.
+            await self.disconnect(address)
+            raise
         LOG.info(f"Connected to {periph.client.address}")
 
     async def is_connected(self, address: str) -> bool:
@@ -424,16 +457,18 @@ class BleAsync:
             return
 
         try:
-            if periph.attached:
-                # BlueZ's Disconnect drops the link for every program using it,
-                # including the one that holds it; only stop our notifications
-                # and leave the device connected.
+            # Leave the link up, as Suite does, so the next command attaches to
+            # it instead of scanning and connecting again. BlueZ's Disconnect
+            # would also drop it for every other program using it; only stop
+            # our notifications, if connect() got as far as subscribing.
+            if periph.notifying:
                 await periph.client.stop_notify(TREZOR_CHARACTERISTIC_TX)
-                await _detach(periph.client)
-                LOG.info(f"Released {periph.address}, left connected")
-            else:
-                await periph.client.disconnect()
-                LOG.info(f"Disconnected from {periph.address}")
+        except Exception:
+            LOG.debug(f"Failed to stop notifications from {periph.address}")
+
+        try:
+            await _detach(periph.client)
+            LOG.info(f"Released {periph.address}, left connected")
         except EOFError:
             LOG.debug(f"EOF when disconnecting from {periph.address}")
         except Exception:
@@ -441,6 +476,7 @@ class BleAsync:
         finally:
             periph.client = None
             periph.queue = None
+            periph.notifying = False
 
     async def read(self, address: str, timeout: float | None) -> bytes:
         periph = self.devices[address]

@@ -1,0 +1,1 @@
+BLE connection stays open between commands, as in Suite, so the next command reuses it without scanning.
