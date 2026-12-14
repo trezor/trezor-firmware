@@ -85,6 +85,12 @@ secbool boot_ucb_read(boot_ucb_t* ucb) {
 
   const boot_header_auth_t* hdr = (boot_header_auth_t*)ucb->header_address;
 
+  // Bound the sizes so that the address calculations below cannot overflow
+  if (hdr->header_size > NONBOARDLOADER_MAXSIZE ||
+      hdr->code_size > NONBOARDLOADER_MAXSIZE - hdr->header_size) {
+    return secfalse;
+  }
+
   // Get address range where the header and code can be located.
   // Both header and code must be inside flash area reserved for the
   // firmware and must not overlap with the address range where
