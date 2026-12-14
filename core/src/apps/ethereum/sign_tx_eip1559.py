@@ -220,12 +220,8 @@ async def _handle_eip7702(
 
     if not msg.to:
         raise DataError("EIP-7702: empty destination")
-    if msg.data_length:
-        raise DataError("EIP-7702: non-empty calldata")
     if msg.payment_req is not None:
         raise DataError("EIP-7702: unsupported payment request")
-    if int.from_bytes(msg.value, "big") != 0:
-        raise DataError("EIP-7702: non-zero value")
 
     # authorization tuple nonce must be (tx.nonce + 1)
     nonce = int.from_bytes(msg.nonce, "big") + 1

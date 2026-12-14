@@ -111,36 +111,6 @@
             }
         },
         {
-            "name": "ambire_nonzero_value_chainid_1_mainnet",
-            "parameters": {
-                "path": "m/44'/60'/0'/0/0",
-                "delegate": "0x5A7FC11397E9a8AD41BF10bf13F22B0a63f96f6d",
-                "tuple_nonce": 1,
-                "chain_id": 1,
-                "to_address": "0x73d0385F4d8E00C5e6504C6030F47BF6212736A8",
-                "value": 6789,
-                "data": ""
-            },
-            "result": {
-                "error": "DataError: EIP-7702: non-zero value"
-            }
-        },
-        {
-            "name": "ambire_nonempty_data_chainid_1_mainnet",
-            "parameters": {
-                "path": "m/44'/60'/0'/0/0",
-                "delegate": "0x5A7FC11397E9a8AD41BF10bf13F22B0a63f96f6d",
-                "tuple_nonce": 1,
-                "chain_id": 1,
-                "to_address": "0x73d0385F4d8E00C5e6504C6030F47BF6212736A8",
-                "value": 0,
-                "data": "12345678"
-            },
-            "result": {
-                "error": "DataError: EIP-7702: non-empty calldata"
-            }
-        },
-        {
             "name": "ambire_empty_dest_chainid_1_mainnet",
             "parameters": {
                 "path": "m/44'/60'/0'/0/0",
