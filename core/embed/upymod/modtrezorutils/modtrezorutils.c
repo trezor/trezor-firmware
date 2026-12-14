@@ -789,6 +789,12 @@ static mp_obj_t mod_trezorutil_get_scm_revision(mp_obj_t xor2) {
   // git revision.
   static const volatile uint8_t SCM_REVISION_LONG[] = SCM_REVISION_LONG_INIT;
 
+  // Read the key through volatile too. As an immediate, the compiler picks
+  // the XOR instruction sequence by value, so the code size would depend on
+  // the git revision (GCC 15 adds an extra instruction for keys >= 0x80).
+  static const volatile uint8_t scm_revision_xor1 = SCM_REVISION_XOR1;
+  const uint8_t xor1_byte = scm_revision_xor1;
+
   uint8_t scm_revision[sizeof(SCM_REVISION_SHORT) + sizeof(SCM_REVISION_LONG)] =
       {0};
 
@@ -809,7 +815,7 @@ static mp_obj_t mod_trezorutil_get_scm_revision(mp_obj_t xor2) {
 
   for (size_t i = sizeof(SCM_REVISION_SHORT); i < sizeof(scm_revision);
        i += 2) {
-    scm_revision[i] ^= SCM_REVISION_XOR1;
+    scm_revision[i] ^= xor1_byte;
     scm_revision[i + 1] ^= xor2_byte;
   }
 
