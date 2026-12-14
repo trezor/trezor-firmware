@@ -1526,6 +1526,9 @@ pub enum TranslatedString {
     bitcoin__title_key_template = 1339,  // "Key @{0}"
     bitcoin__title_register_policy = 1340,  // "Register policy"
     bitcoin__view_descriptor = 1341,  // "View descriptor"
+    buttons__join = 1342,  // "Join"
+    misc__join_refer_a_friend = 1343,  // "Join the Refer a Friend program?"
+    misc__title_refer_a_friend = 1344,  // "Refer a Friend"
 }
 
 impl TranslatedString {
@@ -2875,6 +2878,9 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -4222,6 +4228,9 @@ impl TranslatedString {
                 18134,
                 18149,
                 18164,
+                18168,
+                18200,
+                18214,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -5568,6 +5577,9 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -6915,6 +6927,9 @@ impl TranslatedString {
                 18134,
                 18149,
                 18164,
+                18168,
+                18200,
+                18214,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -8261,6 +8276,9 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -9608,6 +9626,9 @@ impl TranslatedString {
                 18134,
                 18149,
                 18164,
+                18168,
+                18200,
+                18214,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -10954,6 +10975,9 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -12301,6 +12325,9 @@ impl TranslatedString {
                 18134,
                 18149,
                 18164,
+                18168,
+                18200,
+                18214,
             ];
 
         } else if #[cfg(feature = "layout_caesar")] {
@@ -13648,6 +13675,9 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -14995,6 +15025,9 @@ impl TranslatedString {
                 17393,
                 17408,
                 17423,
+                17427,
+                17459,
+                17473,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -16341,6 +16374,9 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -17688,6 +17724,9 @@ impl TranslatedString {
                 17393,
                 17408,
                 17423,
+                17427,
+                17459,
+                17473,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -19034,6 +19073,9 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -20381,6 +20423,9 @@ impl TranslatedString {
                 17393,
                 17408,
                 17423,
+                17427,
+                17459,
+                17473,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -21727,6 +21772,9 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -23074,6 +23122,9 @@ impl TranslatedString {
                 17393,
                 17408,
                 17423,
+                17427,
+                17459,
+                17473,
             ];
 
         } else if #[cfg(feature = "layout_delizia")] {
@@ -24421,6 +24472,9 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -25768,6 +25822,9 @@ impl TranslatedString {
                 19626,
                 19641,
                 19656,
+                19660,
+                19692,
+                19706,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -27114,6 +27171,9 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -28461,6 +28521,9 @@ impl TranslatedString {
                 19626,
                 19641,
                 19656,
+                19660,
+                19692,
+                19706,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -29807,6 +29870,9 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -31154,6 +31220,9 @@ impl TranslatedString {
                 19626,
                 19641,
                 19656,
+                19660,
+                19692,
+                19706,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -32500,6 +32569,9 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -33847,6 +33919,9 @@ impl TranslatedString {
                 19626,
                 19641,
                 19656,
+                19660,
+                19692,
+                19706,
             ];
 
         } else if #[cfg(feature = "layout_eckhart")] {
@@ -35194,6 +35269,9 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -36541,6 +36619,9 @@ impl TranslatedString {
                 20725,
                 20740,
                 20755,
+                20759,
+                20791,
+                20805,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -37887,6 +37968,9 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -39234,6 +39318,9 @@ impl TranslatedString {
                 20725,
                 20740,
                 20755,
+                20759,
+                20791,
+                20805,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -40580,6 +40667,9 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -41927,6 +42017,9 @@ impl TranslatedString {
                 20725,
                 20740,
                 20755,
+                20759,
+                20791,
+                20805,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -43273,6 +43366,9 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Join",
+                "Join the Refer a Friend program?",
+                "Refer a Friend",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -44620,6 +44716,9 @@ impl TranslatedString {
                 20725,
                 20740,
                 20755,
+                20759,
+                20791,
+                20805,
             ];
 
         }
@@ -44778,6 +44877,7 @@ impl TranslatedString {
         (Qstr::MP_QSTR_buttons__hold_to_confirm, Self::buttons__hold_to_confirm),
         (Qstr::MP_QSTR_buttons__info, Self::buttons__info),
         (Qstr::MP_QSTR_buttons__install, Self::buttons__install),
+        (Qstr::MP_QSTR_buttons__join, Self::buttons__join),
         (Qstr::MP_QSTR_buttons__more_info, Self::buttons__more_info),
         (Qstr::MP_QSTR_buttons__ok_i_understand, Self::buttons__ok_i_understand),
         (Qstr::MP_QSTR_buttons__purchase, Self::buttons__purchase),
@@ -45369,6 +45469,8 @@ impl TranslatedString {
         (Qstr::MP_QSTR_misc__decrypt_value, Self::misc__decrypt_value),
         (Qstr::MP_QSTR_misc__enable_labeling, Self::misc__enable_labeling),
         (Qstr::MP_QSTR_misc__encrypt_value, Self::misc__encrypt_value),
+        (Qstr::MP_QSTR_misc__join_refer_a_friend, Self::misc__join_refer_a_friend),
+        (Qstr::MP_QSTR_misc__title_refer_a_friend, Self::misc__title_refer_a_friend),
         (Qstr::MP_QSTR_misc__title_suite_labeling, Self::misc__title_suite_labeling),
         (Qstr::MP_QSTR_modify_amount__decrease_amount, Self::modify_amount__decrease_amount),
         (Qstr::MP_QSTR_modify_amount__increase_amount, Self::modify_amount__increase_amount),

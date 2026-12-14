@@ -526,6 +526,7 @@
       "Eckhart": "Info"
     },
     "buttons__install": "Installer",
+    "buttons__join": "Rejoindre",
     "buttons__more_info": "Plus d'infos",
     "buttons__ok_i_understand": {
       "Bolt": "Je comprends",
@@ -1309,6 +1310,8 @@
     "misc__decrypt_value": "Déchiffrer la valeur",
     "misc__enable_labeling": "Activer l'étiquetage ?",
     "misc__encrypt_value": "Chiffrer la valeur",
+    "misc__join_refer_a_friend": "Rejoindre le programme de parrainage ?",
+    "misc__title_refer_a_friend": "Parrainage",
     "misc__title_suite_labeling": "Étiquetage de suite",
     "modify_amount__decrease_amount": {
       "Bolt": "Diminuer de :",

@@ -436,6 +436,7 @@
     },
     "buttons__info": "Informace",
     "buttons__install": "Nainstalovat",
+    "buttons__join": "Zapojit se",
     "buttons__more_info": "Další informace",
     "buttons__ok_i_understand": "OK, rozumím",
     "buttons__purchase": "Koupit",
@@ -1124,6 +1125,8 @@
     "misc__decrypt_value": "Dešifrovat hodnotu",
     "misc__enable_labeling": "Povolit popisky?",
     "misc__encrypt_value": "Zašifrovat hodnotu",
+    "misc__join_refer_a_friend": "Zapojit se do programu Doporučte přítele?",
+    "misc__title_refer_a_friend": "Doporučte přítele",
     "misc__title_suite_labeling": "Popisky ze Suite",
     "modify_amount__decrease_amount": {
       "Bolt": "Snížit částku o:",
