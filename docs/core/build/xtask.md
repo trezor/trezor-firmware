@@ -317,7 +317,9 @@ xtask flash   prodtest -m t3w1 --combined
 
 - Omit `--board` to use the model's default board.
 - Emulator builds require the selected board to declare an `emulator_header`.
-- `--storage-insecure-testing-mode` and `--production` are mutually exclusive.
+- `--production` cannot be combined with `--emulator`, `--debug-link`,
+  `--pyopt false`, `--storage-insecure-testing-mode`, `--disable-optiga` or
+  `--disable-tropic`.
 - An option absent from a project's `[build-options]` is silently ignored by
   that project.
 - An unknown preset name, or a preset with no matching `when` fragment, is an

@@ -23,6 +23,10 @@ pub struct ResolvedBuildFeatures {
 /// added directly here.
 pub fn resolve_features(args: &ResolvedBuildArgs) -> Result<ResolvedBuildFeatures> {
     if args.production {
+        // The emulator uses an insecure RNG.
+        if args.emulator {
+            bail!("emulator cannot be used in production builds");
+        }
         if args.storage_insecure_testing_mode {
             bail!("storage_insecure_testing_mode cannot be used in production builds");
         }
@@ -34,6 +38,11 @@ pub fn resolve_features(args: &ResolvedBuildArgs) -> Result<ResolvedBuildFeature
         }
         if args.debug_link {
             bail!("debug_link cannot be used in production builds");
+        }
+        // Without pyopt the firmware enables development keys, Optiga testing
+        // and the MicroPython debug handlers.
+        if !args.pyopt {
+            bail!("pyopt cannot be disabled in production builds");
         }
     }
 
@@ -237,6 +246,31 @@ mod tests {
 
         let error = resolve_features(&args).unwrap_err();
         assert!(error.to_string().contains("production"));
+    }
+
+    #[test]
+    fn rejects_emulator_in_production_builds() {
+        let args = ResolvedBuildArgs {
+            production: true,
+            emulator: true,
+            pyopt: true,
+            ..ResolvedBuildArgs::default()
+        };
+
+        let error = resolve_features(&args).unwrap_err();
+        assert!(error.to_string().contains("emulator"));
+    }
+
+    #[test]
+    fn rejects_disabled_pyopt_in_production_builds() {
+        let args = ResolvedBuildArgs {
+            production: true,
+            pyopt: false,
+            ..ResolvedBuildArgs::default()
+        };
+
+        let error = resolve_features(&args).unwrap_err();
+        assert!(error.to_string().contains("pyopt"));
     }
 
     #[test]
