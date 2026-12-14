@@ -44,21 +44,19 @@ async def register_policy(
 
     # TODO: Make sure the policy is valid and can be compiled into a script, before user confirmation (derive external & internal address #0)
 
+    summary = [
+        (TR.bitcoin__policy_name, info.name, False),
+        (TR.bitcoin__policy_keys, str(len(policy.keys)), False),
+    ]
+    view_descriptor = [
+        (TR.bitcoin__view_descriptor, policy.descriptor, TR.bitcoin__descriptor)
+    ]
     await confirm_properties(
         title=TR.bitcoin__title_register_policy,
-        props=[
-            (TR.bitcoin__policy_name, info.name, False),
-            (TR.bitcoin__policy_keys, str(len(policy.keys)), False),
-        ],
+        props=summary,
         br_name="register_policy",
         verb=TR.buttons__continue,
-        info_items=[
-            (
-                TR.bitcoin__view_descriptor,
-                policy.descriptor,
-                TR.bitcoin__descriptor,
-            )
-        ],
+        info_items=view_descriptor,
     )
     await confirm_value(
         TR.bitcoin__title_register_policy,
@@ -95,6 +93,15 @@ async def register_policy(
             info_items=[(TR.bitcoin__key_origin, origin, None)],
             info_title=TR.bitcoin__key_origin,
         )
+
+    await confirm_properties(
+        title=TR.bitcoin__title_register_policy,
+        props=summary,
+        br_name="register_policy",
+        hold=True,
+        verb=TR.bitcoin__hold_to_register,
+        info_items=view_descriptor,
+    )
 
     await store_policy(coin, policy, info, ward)
     show_continue_in_app("Policy registered")
