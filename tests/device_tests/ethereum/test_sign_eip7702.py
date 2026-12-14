@@ -21,7 +21,12 @@ from trezorlib._rlp import encode
 from trezorlib.debuglink import DebugSession as Session
 from trezorlib.ethereum import decode_hex
 from trezorlib.exceptions import TrezorFailure
-from trezorlib.messages import Capability, EthereumAuth7702, PaymentRequest
+from trezorlib.messages import (
+    Capability,
+    EthereumAuth7702,
+    EthereumAuth7702Signature,
+    PaymentRequest,
+)
 from trezorlib.tools import parse_path
 
 from ...common import parametrize_using_common_fixtures
@@ -146,3 +151,47 @@ def test_sign_eip7702_mainnet(session: Session, parameters: dict, result: dict):
     )
     serialized = b"\x04" + encode(items)
     assert serialized.hex() == result["tx_bytes_hex"]
+
+
+@parametrize_using_common_fixtures(
+    "ethereum/sign_auth_eip7702.json",
+    "ethereum/sign_auth_eip7702_standalone.json",
+)
+def test_sign_auth_eip7702_standalone(session: Session, parameters: dict, result: dict):
+    defs = make_defs(parameters)
+
+    def _sign() -> EthereumAuth7702Signature:
+        return ethereum.sign_auth_eip7702(
+            session,
+            n=parse_path(parameters["path"]),
+            chain_id=parameters["chain_id"],
+            delegate=parameters["delegate"],
+            nonce=parameters["tuple_nonce"],
+            encoded_network=defs.encoded_network,
+        )
+
+    with pytest.raises(TrezorFailure, match="Experimental features are disabled"):
+        _sign()
+
+    device.apply_settings(session, experimental_features=True)
+
+    # same signature as the authorization signed in a transaction
+    res = _sign()
+    assert res.signature_v == result["sig_v"]
+    assert res.signature_r.hex() == result["sig_r"]
+    assert res.signature_s.hex() == result["sig_s"]
+
+
+@parametrize_using_common_fixtures("ethereum/sign_auth_eip7702_standalone_errors.json")
+def test_sign_auth_eip7702_standalone_errors(session: Session, parameters, result):
+    device.apply_settings(session, experimental_features=True)
+
+    assert result["error"]  # make sure it's not an empty string
+    with pytest.raises(TrezorFailure, match=result["error"]):
+        ethereum.sign_auth_eip7702(
+            session,
+            n=parse_path(parameters["path"]),
+            chain_id=parameters["chain_id"],
+            delegate=parameters["delegate"],
+            nonce=parameters["tuple_nonce"],
+        )
