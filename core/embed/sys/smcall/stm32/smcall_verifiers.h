@@ -205,4 +205,14 @@ ts_t mldsa44_verify__verified(const mldsa44_signature_t *sig, const void *m,
 
 #endif  // USE_MLDSA44
 
+#ifdef USE_SLH_BENCH
+
+#include <sec/slh_secure_bench.h>
+
+uint32_t slh_secure_bench__verified(uint32_t op, uint32_t variant,
+                                    uint32_t params, uint8_t *work,
+                                    size_t work_len);
+
+#endif  // USE_SLH_BENCH
+
 #endif  // SECMON

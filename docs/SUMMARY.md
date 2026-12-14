@@ -56,6 +56,7 @@
   - [Click Tests](tests/click-tests.md)
   - [Clear-signing Tests](tests/clear-signing-tests.md)
   - [Bootloader Tests](tests/bootloader-tests.md)
+  - [SLH-DSA Benchmarks](tests/slh-benchmarks.md)
 - [Miscellaneous](misc/index.md)
   - [Affected third-parties](misc/third-parties.md)
   - [Changelog](misc/changelog.md)

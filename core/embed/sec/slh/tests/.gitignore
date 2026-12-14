@@ -1,0 +1,11 @@
+test_slh_hash
+test_slh_sign
+test_slh_acvp
+acvp_vectors.txt
+ref.o
+ref_sign.o
+test_secure_bench
+test_secure_bench_128s_shrincs
+test_secure_bench_all_but_128f
+test_shrincs
+test_secure_bench_sw

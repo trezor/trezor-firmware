@@ -36,6 +36,7 @@ dbg_console_system_view = ["dbg_console", "sys/dbg_console_system_view"]
 force_bootloader_upgrade = []
 optiga_testing = ["sec/optiga_testing"]
 production = ["sec/production"]
+slh_bench = ["sec/slh_bench", "sec/slh_profile_128s_shrincs"]
 storage_insecure_testing_mode = ["sec/storage_insecure_testing_mode"]
 
 # --------------------------------------------------------------------------

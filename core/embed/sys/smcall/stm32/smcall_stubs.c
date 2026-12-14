@@ -486,4 +486,20 @@ ts_t mldsa44_verify(const mldsa44_signature_t *sig, const void *m, size_t mlen,
 
 #endif  // USE_MLDSA44
 
+// =============================================================================
+// slh_secure_bench.h
+// =============================================================================
+
+#ifdef USE_SLH_BENCH
+
+#include <sec/slh_secure_bench.h>
+
+uint32_t slh_bench_secmon(uint32_t op, uint32_t variant, uint32_t params,
+                          uint8_t *work, size_t work_len) {
+  return smcall_invoke5(op, variant, params, (uint32_t)work, work_len,
+                        SMCALL_SLH_SECURE_BENCH);
+}
+
+#endif  // USE_SLH_BENCH
+
 #endif  // defined(KERNEL) && defined(USE_SECMON_LAYOUT)

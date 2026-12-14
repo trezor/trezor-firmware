@@ -66,6 +66,9 @@ extern const mp_obj_type_t mp_type_AuthenticationError;
 #include "modtrezorcrypto-sha512.h"
 #include "modtrezorcrypto-shamir.h"
 #include "modtrezorcrypto-slip39.h"
+#ifdef USE_SLH_BENCH
+#include "modtrezorcrypto-slh_benchmark.h"
+#endif
 #ifdef USE_OPTIGA
 #include "modtrezorcrypto-optiga.h"
 #endif
@@ -140,6 +143,9 @@ static const mp_rom_map_elem_t mp_module_trezorcrypto_globals_table[] = {
      MP_ROM_PTR(&mod_trezorcrypto_Sha3_512_type)},
     {MP_ROM_QSTR(MP_QSTR_shamir), MP_ROM_PTR(&mod_trezorcrypto_shamir_module)},
     {MP_ROM_QSTR(MP_QSTR_slip39), MP_ROM_PTR(&mod_trezorcrypto_slip39_module)},
+#ifdef USE_SLH_BENCH
+    {MP_ROM_QSTR(MP_QSTR_slh_benchmark), MP_ROM_PTR(&mod_slh_benchmark)},
+#endif
 #if USE_OPTIGA
     {MP_ROM_QSTR(MP_QSTR_optiga), MP_ROM_PTR(&mod_trezorcrypto_optiga_module)},
 #endif

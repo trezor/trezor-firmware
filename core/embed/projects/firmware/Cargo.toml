@@ -26,7 +26,7 @@ api = {workspace = true, optional = true}
 # --------------------------------------------------------------------------
 
 asan = ["models/asan"]
-benchmark = ["upymod/benchmark", "crypto/aes_gcm"]
+benchmark = ["upymod/benchmark", "crypto/aes_gcm", "sec/slh_bench"]
 block_on_vcp = ["sys/block_on_vcp"]
 bootloader_devel = ["sec/bootloader_devel"]
 clippy = ["trezor_lib/clippy"]

@@ -688,4 +688,22 @@ access_violation:
 
 #endif  // USE_MLDSA44
 
+#ifdef USE_SLH_BENCH
+
+uint32_t slh_secure_bench__verified(uint32_t op, uint32_t variant,
+                                    uint32_t params, uint8_t *work,
+                                    size_t work_len) {
+  if (work_len > 0 && !probe_write_access(work, work_len)) {
+    goto access_violation;
+  }
+
+  return slh_bench_local(op, variant, params, work, work_len);
+
+access_violation:
+  apptask_access_violation();
+  return 0;
+}
+
+#endif  // USE_SLH_BENCH
+
 #endif  // SECMON

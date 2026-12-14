@@ -70,6 +70,7 @@ void sha3_512_Init(SHA3_CTX *ctx);
 bool sha3_Init(SHA3_CTX *ctx, unsigned bits);
 void sha3_Update(SHA3_CTX *ctx, const unsigned char* msg, size_t size);
 void sha3_Final(SHA3_CTX *ctx, unsigned char* result);
+void keccak_f1600(uint64_t state[25]);
 
 #if USE_KECCAK
 #define keccak_224_Init sha3_224_Init

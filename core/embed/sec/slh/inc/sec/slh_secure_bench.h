@@ -1,0 +1,109 @@
+/*
+ * This file is part of the Trezor project, https://trezor.io/
+ *
+ * Copyright (c) SatoshiLabs
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+// SLH-DSA benchmark operations, run where the HASH peripheral is
+// reachable: secmon on T3W1, the kernel on the other STM32U5 models, the
+// emulator process. Benchmark builds only (USE_SLH_BENCH).
+//
+// The caller lends a work buffer that holds the key, the top-tree cache
+// and the last signature, so the secure side keeps no state between calls
+// and needs no RAM of its own beyond the signer's stack. The key comes
+// from a fixed seed: it is a test key, not a secret.
+//
+// All backends of one hash family compute the same FIPS 205 function, so
+// they produce the same key and signature; SLH_SECURE_OP_CHECK compares
+// them with known answers.
+
+typedef enum {
+  SLH_SECURE_OP_WORK_BYTES = 0,  // work buffer size; 0: unavailable here
+  SLH_SECURE_OP_KAT = 1,         // hash-level known answers (F .. WOTS leaf)
+  SLH_SECURE_OP_KEYGEN = 2,      // key from the fixed seed, cache filled
+  SLH_SECURE_OP_SIGN = 3,        // sign the fixed message, top tree cached
+  SLH_SECURE_OP_SIGN_FULL = 4,   // the same, every tree rebuilt
+  SLH_SECURE_OP_VERIFY = 5,      // verify the signature in the buffer
+  SLH_SECURE_OP_CHECK = 6,       // key and signature against known answers
+  SLH_SECURE_OP_WHERE = 7,       // where it runs: SLH_SECURE_IN_*; 0: nowhere
+  SLH_SECURE_OP_OFFICIAL = 8,    // official vectors: NIST ACVP, SHRINCS BIP
+} slh_secure_op;
+
+typedef enum {
+  SLH_SECURE_IN_KERNEL = 1,
+  SLH_SECURE_IN_SECMON = 2,
+  SLH_SECURE_IN_EMULATOR = 3,
+} slh_secure_where;
+
+// Flag ORed into SLH_SECURE_OP_SIGN or SLH_SECURE_OP_SIGN_FULL: the
+// kernel masks the USB interrupt in the NVIC for the whole call (the link
+// stays up and the host is NAKed), to measure what USB interrupts cost a
+// signature. Ignored by slh_secure_bench() itself and on the emulator.
+#define SLH_SECURE_FLAG_USB_MASKED 0x100u
+
+// Flag ORed into any operation: run it in secmon even if the kernel has
+// the variant too, to time the same code from both worlds' RAM. Ignored
+// where there is one world.
+#define SLH_SECURE_FLAG_IN_SECMON 0x400u
+
+typedef enum {
+  SLH_SECURE_SHA2 = 0,          // FIPS 205 SHA-2, trezor-crypto
+  SLH_SECURE_SHA2_OPT = 1,      // the same with the chain/leaf slots
+  SLH_SECURE_SHAKE = 2,         // FIPS 205 SHAKE, trezor-crypto
+  SLH_SECURE_SHA2_HW_OPT5 = 3,  // HASH peripheral, seed block re-sent
+  SLH_SECURE_SHA2_HW_CTX = 4,   // HASH peripheral, saved context
+  SLH_SECURE_BLAKE2 = 5,        // BLAKE2s / BLAKE2b (Bonsai), trezor-crypto
+  SLH_SECURE_VARIANT_COUNT,
+} slh_secure_variant;
+
+// FIPS 205 parameter sets, then cost models of the SPHINCS-family drafts
+// on the same signer (same trees, one-time and few-time signatures and
+// signature size; not their message framing or key derivation).
+typedef enum {
+  SLH_SECURE_128S = 0,     // SLH-DSA-*-128s
+  SLH_SECURE_128F = 1,     // SLH-DSA-*-128f
+  SLH_SECURE_SHRINCS = 2,  // SHRINCS stateless fallback
+  SLH_SECURE_BONSAI = 3,   // Bonsai regular (pruned) key, n = 20
+  SLH_SECURE_LEAN = 4,     // leanSPHINCS standard profile, n = 18
+  SLH_SECURE_SHRIMPS = 5,  // SHRIMPS compact instance (64 KB top cache)
+  SLH_SECURE_PARAMS_COUNT,
+} slh_secure_params;
+
+// For SLH_SECURE_OP_WORK_BYTES, the work buffer the other operations need
+// for this variant and parameter set, or 0 if the variant is not built
+// here; for SLH_SECURE_OP_WHERE, the world that runs them. Otherwise 1 on
+// success and 0 on failure: unknown or unavailable ids, a short buffer, a
+// signature that does not verify, a known answer that differs.
+//
+// The coreapp's entry (a syscall). The kernel runs the operation with its
+// own signer when that has the variant and parameter set (each world
+// builds its own profile, slh_config.h), else hands it to secmon.
+uint32_t slh_secure_bench(uint32_t op, uint32_t variant, uint32_t params,
+                          uint8_t *work, size_t work_len);
+
+// The signer of this world (bench/slh_secure_bench.c).
+uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
+                         uint8_t *work, size_t work_len);
+
+// Kernel of a secmon model: the signer in secmon (an smcall).
+uint32_t slh_bench_secmon(uint32_t op, uint32_t variant, uint32_t params,
+                          uint8_t *work, size_t work_len);

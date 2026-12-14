@@ -681,6 +681,13 @@ __attribute((no_stack_protector)) static void syscall_handler_default(
       args[0] = storage_next_counter__verified(key, count);
     } break;
 
+#ifdef USE_SLH_BENCH
+    case SYSCALL_SLH_SECURE_BENCH: {
+      args[0] = slh_secure_bench__verified(args[0], args[1], args[2],
+                                           (uint8_t *)args[3], args[4]);
+    } break;
+#endif
+
     case SYSCALL_TRANSLATIONS_WRITE: {
       const uint8_t *data = (const uint8_t *)args[0];
       uint32_t offset = args[1];

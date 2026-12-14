@@ -1,0 +1,74 @@
+# flake8: noqa: F403,F405
+from common import *  # isort:skip
+
+try:
+    from trezorcrypto import slh_benchmark
+except ImportError:
+    slh_benchmark = None
+
+if slh_benchmark:
+    from apps.benchmark.slh import (
+        CHECK,
+        KAT,
+        KEYGEN,
+        PARAMS,
+        SIGN,
+        SIGN_FULL,
+        VARIANTS,
+        VERIFY,
+    )
+
+# Key (4n) + top-tree cache + signature.
+WORK_BYTES = {
+    "128s": 64 + 512 * 16 + 7856,
+    "128f": 64 + 8 * 16 + 17088,
+    "shrincs": 64 + 512 * 16 + 5776,
+    "bonsai": 80 + 512 * 20 + 7812,
+    "lean": 72 + 1024 * 18 + 5646,
+    "shrimps": 64 + 4096 * 16 + 2564,
+}
+
+
+@unittest.skipUnless(slh_benchmark, "requires a --benchmark build")
+class TestSlhBenchmark(unittest.TestCase):
+    def test_work_bytes(self):
+        for v, variant in enumerate(VARIANTS):
+            for p, params in enumerate(PARAMS):
+                size = slh_benchmark.work_bytes(v, p)
+                if variant.startswith("sha2-hw") or variant == "sha2":
+                    # The emulator has no HASH peripheral; plain sha2 is
+                    # only the host tests' reference.
+                    self.assertEqual(size, 0, variant)
+                else:
+                    self.assertEqual(size, WORK_BYTES[params], variant)
+        self.assertEqual(slh_benchmark.work_bytes(len(VARIANTS), 0), 0)
+        self.assertEqual(slh_benchmark.work_bytes(0, len(PARAMS)), 0)
+
+    def test_kat(self):
+        for v, variant in enumerate(VARIANTS):
+            if slh_benchmark.work_bytes(v, 0):
+                self.assertTrue(slh_benchmark.run(KAT, v, 0, None), variant)
+
+    def test_128f(self):
+        p = PARAMS.index("128f")
+        for v, variant in enumerate(VARIANTS):
+            if not slh_benchmark.work_bytes(v, p):
+                continue
+            work = bytearray(slh_benchmark.work_bytes(v, p))
+            # Nothing runs on a short buffer.
+            self.assertFalse(slh_benchmark.run(KEYGEN, v, p, work[:-1]), variant)
+            self.assertTrue(slh_benchmark.run(KEYGEN, v, p, work), variant)
+            self.assertTrue(slh_benchmark.run(SIGN_FULL, v, p, work), variant)
+            self.assertTrue(slh_benchmark.run(CHECK, v, p, work), variant)
+            full = bytes(work)
+            # The cached top tree only saves work.
+            self.assertTrue(slh_benchmark.run(SIGN, v, p, work), variant)
+            self.assertEqual(bytes(work), full, variant)
+            self.assertTrue(slh_benchmark.run(VERIFY, v, p, work), variant)
+            work[-100] ^= 1
+            self.assertFalse(slh_benchmark.run(VERIFY, v, p, work), variant)
+            self.assertFalse(slh_benchmark.run(CHECK, v, p, work), variant)
+
+
+if __name__ == "__main__":
+    unittest.main()

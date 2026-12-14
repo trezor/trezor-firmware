@@ -1,0 +1,32 @@
+from typing import *
+from buffer_types import *
+
+
+# upymod/modtrezorcrypto/modtrezorcrypto-slh_benchmark.h
+def work_bytes(variant: int, params: int) -> int:
+    """Size of the work buffer run() needs for this hash backend and
+    parameter set, or 0 if the backend is not built on this device (the
+    HASH peripheral backends exist only on STM32U5)."""
+
+
+# upymod/modtrezorcrypto/modtrezorcrypto-slh_benchmark.h
+def where(variant: int, params: int, flags: int) -> int:
+    """Which world runs this backend and parameter set with these flags
+    (0x400: secmon if it has them): 1 kernel, 2 secmon, 3 emulator,
+    0 none."""
+
+
+# upymod/modtrezorcrypto/modtrezorcrypto-slh_benchmark.h
+def run(op: int, variant: int, params: int, work: bytearray | None) -> bool:
+    """One SLH-DSA operation in the secure world, on the key, top-tree
+    cache and signature kept in work: 1 hash known answers, 2 keygen,
+    3 sign with the top tree cached, 4 sign rebuilding every tree,
+    5 verify, 6 key and signature against known answers, 8 official
+    vectors (NIST ACVP, SHRINCS BIP)."""
+
+
+# upymod/modtrezorcrypto/modtrezorcrypto-slh_benchmark.h
+def stash(value: str | None) -> str | None:
+    """Keep value (at most 95 bytes) for a later session; return the value
+    kept before. A benchmark run with the USB stack stopped leaves its
+    result here for the host to read after reconnecting."""

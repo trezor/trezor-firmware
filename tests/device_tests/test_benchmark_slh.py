@@ -1,0 +1,279 @@
+# This file is part of the Trezor project.
+#
+# Copyright (C) SatoshiLabs and contributors
+#
+# This library is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Lesser General Public License version 3
+# as published by the Free Software Foundation.
+#
+# This library is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Lesser General Public License for more details.
+#
+# You should have received a copy of the License along with this library.
+# If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.
+
+"""SLH-DSA (FIPS 205) benchmarks of a firmware built with --benchmark.
+
+Every backend of one hash family must sign the same bytes; the firmware
+checks keys and signatures against known answers after each timed run, so
+a passing run is also a correctness check. 128f runs by default; 128s takes
+seconds per operation on hardware (a minute in software) and is marked slow,
+as are the SPHINCS-family drafts (SHRINCS fallback, Bonsai, leanSPHINCS,
+SHRIMPS: cost models, top-tree-cached signing only).
+
+SLH_BENCH_BACKENDS=sha2-opt,sha2-hw-ctx limits the backends of the sets.
+test_slh_names runs the benchmarks named by SLH_BENCH_NAMES instead (globs
+over "<params>/<backend>/<op>"), SLH_BENCH_REPEAT times each.
+SLH_BENCH_JSON=<file> saves every result as it arrives: "ms" (the mean),
+"samples" (every run), "vectors" (known answers); core/tools/slh_tables.py
+makes the tables, core/tools/slh_experiments.py runs whole experiments.
+"""
+
+import fnmatch
+import json
+import os
+import time
+
+import pytest
+
+from trezorlib import benchmark, device, messages
+from trezorlib.debuglink import DebugSession as Session
+from trezorlib.exceptions import TrezorFailure
+from trezorlib.transport import get_transport
+
+pytestmark = pytest.mark.models("core")
+
+PREFIX = "crypto/slh-dsa/"
+OPS = (
+    "keygen",
+    "sign",
+    "sign-usb-masked",
+    "sign-usb-stopped",
+    "sign-cached",
+    "sign-cached-usb-masked",
+    "sign-cached-usb-stopped",
+    "verify",
+)
+# "-usb-masked": the kernel masks the USB interrupt for the call;
+# "-usb-stopped": usb_stop() ... usb_start() around it.
+RESULTS: dict[str, float] = {}
+SAMPLES: dict[str, list[float]] = {}
+VECTORS: dict[str, str] = {}
+# One operation per request, at most about 75 s on hardware (SHA-2 128s in
+# software; SHAKE takes longer).
+TIMEOUT = 300
+# How long to wait for the reply of a USB-stopped run before reconnecting.
+STOP_REPLY_TIMEOUT = 5
+LAST_RESULT = PREFIX + "last-result"
+
+
+def slh_names(session: Session) -> list[str]:
+    try:
+        names = benchmark.list_names(session).names
+    except TrezorFailure:
+        pytest.skip("firmware built without --benchmark")
+    names = [name for name in names if name.startswith(PREFIX)]
+    if not names:
+        pytest.skip("firmware built without the SLH-DSA benchmarks")
+    return names
+
+
+def backends(names: list[str]) -> list[str]:
+    return [name[len(PREFIX + "kat/") :] for name in names if "/kat/" in name]
+
+
+def selected(names: list[str]) -> list[str]:
+    """The backends to time: SLH_BENCH_BACKENDS (comma-separated), or all."""
+    only = os.environ.get("SLH_BENCH_BACKENDS")
+    found = backends(names)
+    if not only:
+        return found
+    return [b for b in found if b in only.split(",")]
+
+
+def call(session: Session, name: str) -> messages.BenchmarkResult:
+    return session.call(
+        messages.BenchmarkRun(name=name),
+        expect=messages.BenchmarkResult,
+        timeout=TIMEOUT,
+    )
+
+
+def reconnect(session: Session) -> Session:
+    """A new session once the device is back on the bus: a USB-stopped run
+    re-enumerates it, so the transports, the client and the THP channel are
+    all new (debuglink pairs again)."""
+    ctx = session.test_ctx
+    path = ctx.transport.get_path()
+    for transport in (ctx.transport, ctx.debug.transport):
+        try:
+            transport.close()
+        except Exception:
+            pass
+    deadline = time.monotonic() + TIMEOUT
+    while True:
+        try:
+            transport = get_transport(path)
+            ctx.transport = transport
+            ctx.debug.transport = transport.find_debug()
+            ctx.debug.open()
+            ctx.reset_instance()
+            return ctx.get_session()
+        except Exception:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(1)
+
+
+def run_usb_stopped(
+    session: Session, name: str
+) -> tuple[Session, messages.BenchmarkResult]:
+    """The device runs the benchmark between usb_stop() and usb_start(), so
+    the reply to the request is normally lost; reconnect and read the result."""
+    try:
+        session.call(
+            messages.BenchmarkRun(name=name),
+            expect=messages.BenchmarkResult,
+            timeout=STOP_REPLY_TIMEOUT,
+        )
+    except Exception:
+        pass  # the device left the bus
+    session = reconnect(session)
+    return session, call(session, LAST_RESULT)
+
+
+def run_one(session: Session, name: str) -> tuple[Session, messages.BenchmarkResult]:
+    """Run one benchmark. A reply lost on the way (seen once after a long
+    operation over WebUSB) costs a reconnect and one retry."""
+    for attempt in (1, 2):
+        try:
+            if name.endswith("-usb-stopped"):
+                return run_usb_stopped(session, name)
+            return session, call(session, name)
+        except Exception:
+            if attempt == 2:
+                raise
+            session = reconnect(session)
+    raise AssertionError  # not reached
+
+
+def save() -> None:
+    """Write what is measured so far to SLH_BENCH_JSON (after every
+    result: a long run that fails late keeps its timings)."""
+    out = os.environ.get("SLH_BENCH_JSON")
+    if out:
+        with open(out, "w") as f:
+            json.dump(
+                {"ms": RESULTS, "samples": SAMPLES, "vectors": VECTORS},
+                f,
+                indent=2,
+                sort_keys=True,
+            )
+
+
+def run_params(session: Session, params: str) -> None:
+    names = slh_names(session)
+    if not any(name.startswith(f"{PREFIX}{params}/") for name in names):
+        pytest.skip(f"{params} not built (the firmware's SLH profiles leave it out)")
+    for backend in selected(names):
+        if not any(n.startswith(f"{PREFIX}{params}/{backend}/") for n in names):
+            continue  # e.g. blake2: Bonsai's hash only
+        # The set's test vectors on this backend first: key, signature and
+        # verification against the known answers.
+        name = f"{PREFIX}{params}/{backend}/known-answers"
+        if name in names:
+            session, result = run_one(session, name)
+            # "ACVP ok" / "BIP ok": also the official vectors.
+            assert result.value.endswith("ok"), name
+            if params in ("128s", "128f") or (
+                params == "shrincs" and backend.startswith("sha2")
+            ):
+                assert result.value != "ok", f"{name}: no official vectors"
+            VECTORS[f"{params}/{backend}"] = result.value
+            save()
+        for op in OPS:
+            name = f"{PREFIX}{params}/{backend}/{op}"
+            if name not in names:
+                # The drafts have only the cached-top-tree signing.
+                assert params not in ("128s", "128f"), name
+                continue
+            session, result = run_one(session, name)
+            assert result.unit == "ms" and result.value is not None
+            assert float(result.value) > 0
+            RESULTS[name] = float(result.value)
+            save()
+    save()
+
+
+def test_slh_backends(session: Session) -> None:
+    names = slh_names(session)
+    found = backends(names)
+    # Software backends are built everywhere.
+    for backend in ("sha2-opt", "shake"):
+        assert backend in found
+    # The HASH peripheral backends come together, or not at all.
+    assert ("sha2-hw-opt5" in found) == ("sha2-hw-ctx" in found)
+
+
+def test_slh_kat(session: Session) -> None:
+    for backend in selected(slh_names(session)):
+        result = benchmark.run(session, f"{PREFIX}kat/{backend}")
+        assert result.value == "ok", backend
+
+
+def test_slh_128f(session: Session) -> None:
+    run_params(session, "128f")
+
+
+@pytest.mark.slow
+def test_slh_128s(session: Session) -> None:
+    run_params(session, "128s")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("params", ("shrincs", "bonsai", "lean", "shrimps"))
+def test_slh_drafts(session: Session, params: str) -> None:
+    """SPHINCS-family drafts (cost models): signing with the top tree cached;
+    the SHRINCS fallback also without it."""
+    run_params(session, params)
+
+
+def test_slh_names(session: Session) -> None:
+    """The benchmarks named by SLH_BENCH_NAMES: comma-separated globs over
+    "<params>/<backend>/<op>" (or "kat/<backend>"), each SLH_BENCH_REPEAT
+    times (default 1); the mean in "ms", every run in "samples"."""
+    patterns = os.environ.get("SLH_BENCH_NAMES")
+    if not patterns:
+        pytest.skip("SLH_BENCH_NAMES not set")
+    repeat = int(os.environ.get("SLH_BENCH_REPEAT", "1"))
+    short = [n[len(PREFIX) :] for n in slh_names(session) if n != LAST_RESULT]
+    chosen = [
+        n for n in short if any(fnmatch.fnmatchcase(n, p) for p in patterns.split(","))
+    ]
+    assert chosen, f"no benchmark matches {patterns}"
+    for short_name in chosen:
+        name = PREFIX + short_name
+        if short_name.startswith("kat/") or short_name.endswith("/known-answers"):
+            session, result = run_one(session, name)
+            assert result.value is not None and result.value.endswith("ok"), name
+            key = short_name.removesuffix("/known-answers")
+            VECTORS[key] = result.value
+            save()
+            continue
+        runs = []
+        for _ in range(repeat):
+            session, result = run_one(session, name)
+            assert result.unit == "ms" and result.value is not None
+            runs.append(float(result.value))
+        RESULTS[name] = sum(runs) / len(runs)
+        SAMPLES[name] = runs
+        save()
+
+
+def test_slh_reboot_to_bootloader(session: Session) -> None:
+    """For core/tools/slh_experiments.py, before it flashes a variant."""
+    if os.environ.get("SLH_BENCH_REBOOT") != "1":
+        pytest.skip("SLH_BENCH_REBOOT not set")
+    device.reboot_to_bootloader(session)

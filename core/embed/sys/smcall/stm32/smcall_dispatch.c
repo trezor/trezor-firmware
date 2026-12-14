@@ -475,6 +475,13 @@ __attribute((no_stack_protector)) void smcall_handler(uint32_t *args,
     } break;
 #endif
 
+#ifdef USE_SLH_BENCH
+    case SMCALL_SLH_SECURE_BENCH: {
+      args[0] = slh_secure_bench__verified(args[0], args[1], args[2],
+                                           (uint8_t *)args[3], args[4]);
+    } break;
+#endif
+
     default:
       system_exit_fatal("Invalid smcall", __FILE__, __LINE__);
       break;

@@ -1710,4 +1710,62 @@ access_violation:
 
 #endif  // USE_APP_LOADING
 
+#ifdef USE_SLH_BENCH
+
+#include <trezor_bsp.h>
+
+// The USB controller's interrupt, masked around a benchmark call that asks
+// for it (SLH_SECURE_FLAG_USB_MASKED).
+#if defined(USE_USB_FS)
+#define SLH_BENCH_USB_IRQN OTG_FS_IRQn
+#elif defined(USE_USB_HS)
+#define SLH_BENCH_USB_IRQN OTG_HS_IRQn
+#endif
+
+uint32_t slh_secure_bench__verified(uint32_t op, uint32_t variant,
+                                    uint32_t params, uint8_t *work,
+                                    size_t work_len) {
+  if (work_len > 0 && !probe_write_access(work, work_len)) {
+    goto access_violation;
+  }
+
+  bool masked = false;
+#ifdef SLH_BENCH_USB_IRQN
+  if ((op & SLH_SECURE_FLAG_USB_MASKED) != 0 &&
+      NVIC_GetEnableIRQ(SLH_BENCH_USB_IRQN) != 0) {
+    NVIC_DisableIRQ(SLH_BENCH_USB_IRQN);
+    masked = true;
+  }
+#endif
+
+  uint32_t result;
+#ifdef USE_SECMON_LAYOUT
+  // This world's signer if it has the variant and parameter set (each
+  // world builds its own profile), else secmon's.
+  if ((op & SLH_SECURE_FLAG_IN_SECMON) == 0 &&
+      slh_bench_local(SLH_SECURE_OP_WORK_BYTES, variant, params, NULL, 0) !=
+          0) {
+    result = slh_bench_local(op, variant, params, work, work_len);
+  } else {
+    result = slh_bench_secmon(op, variant, params, work, work_len);
+  }
+#else
+  result = slh_bench_local(op, variant, params, work, work_len);
+#endif
+
+#ifdef SLH_BENCH_USB_IRQN
+  if (masked) {
+    NVIC_EnableIRQ(SLH_BENCH_USB_IRQN);
+  }
+#endif
+  (void)masked;
+  return result;
+
+access_violation:
+  apptask_access_violation();
+  return 0;
+}
+
+#endif  // USE_SLH_BENCH
+
 #endif  // KERNEL

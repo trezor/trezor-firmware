@@ -1,3 +1,5 @@
+import trezorcrypto
+
 from trezor.crypto import (
     aes,
     aesgcm_decrypt,
@@ -105,3 +107,8 @@ benchmarks = {
     "crypto/curve/curve25519/multiply": MultiplyBenchmark(curve25519),
     "log": LogBenchmark(),
 }
+
+if hasattr(trezorcrypto, "slh_benchmark"):
+    from .slh import add_benchmarks
+
+    add_benchmarks(benchmarks)

@@ -46,6 +46,7 @@ elf_sections = [".flash", ".data"]
 [build-options]
 asan                          = { true = ["asan"] }
 apps                          = { true = ["app_loading"] }
+benchmark                     = { true = ["slh_bench"] }
 block-on-vcp                  = { true = ["block_on_vcp"] }
 bootloader-devel              = { true = ["bootloader_devel"] }
 btc-only                      = { false = ["universal_fw"] }

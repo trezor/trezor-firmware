@@ -233,6 +233,12 @@ static void sha3_permutation(uint64_t *state)
 #endif
 }
 
+/* Keccak-f[1600] on 25 little-endian lanes, for in-place sponges. */
+void keccak_f1600(uint64_t state[25])
+{
+	sha3_permutation(state);
+}
+
 /**
  * The core transformation. Process the specified block of data.
  *

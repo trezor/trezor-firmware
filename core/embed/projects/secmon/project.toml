@@ -26,6 +26,7 @@ elf_sections = [".secmon_header", ".flash", ".data", ".gnu.sgstubs"]
 [build-options]
 apps                          = { true = ["app_loading"] }
 asan                          = { true = ["asan"] }
+benchmark                     = { true = ["slh_bench"] }
 bootloader-devel              = { true = ["bootloader_devel"] }
 dbg-console                   = { swo = ["dbg_console_swo"], system-view = ["dbg_console_system_view"] }
 force-bootloader-upgrade      = { true = ["force_bootloader_upgrade"] }

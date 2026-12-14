@@ -1087,4 +1087,20 @@ ts_t app_image_get_pminfo(app_image_handle_t handle,
 
 #endif
 
+// =============================================================================
+// slh_secure_bench.h
+// =============================================================================
+
+#ifdef USE_SLH_BENCH
+
+#include <sec/slh_secure_bench.h>
+
+uint32_t slh_secure_bench(uint32_t op, uint32_t variant, uint32_t params,
+                          uint8_t *work, size_t work_len) {
+  return syscall_invoke5(op, variant, params, (uint32_t)work, work_len,
+                         SYSCALL_SLH_SECURE_BENCH);
+}
+
+#endif  // USE_SLH_BENCH
+
 #endif  // KERNEL_MODE

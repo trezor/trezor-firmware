@@ -38,6 +38,8 @@ mod secret;
 mod secret_keys;
 #[path = "secure_aes/build.rs"]
 mod secure_aes;
+#[path = "slh/build.rs"]
+mod slh;
 #[path = "storage/build.rs"]
 mod storage;
 #[path = "suspend/build.rs"]
@@ -81,6 +83,7 @@ fn main() -> Result<()> {
                 secret if cfg!(feature = "secret"),
                 secret_keys,
                 secure_aes if cfg!(feature = "secure_aes"),
+                slh if cfg!(feature = "slh_bench"),
                 storage if cfg!(feature = "storage"),
                 suspend if cfg!(feature = "suspend"),
                 tamper if cfg!(feature = "tamper"),
