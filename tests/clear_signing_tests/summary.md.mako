@@ -34,34 +34,26 @@ Definitions: \
  · Registry: [${short(inputs.get("registry_sha"))}](https://github.com/${inputs.get("registry_repo")}/tree/${inputs.get("registry_sha")})
 
 ${total} mainnet cases of all registry providers: ${run} run on each model, ${total - run} skipped.
+% if overview_url:
 
-| Model | Clear-signed | Blind-signed | Blind-signed, no format | Error | Not run | Text not found | UI report | Compared with |
-|---|---:|---:|---:|---:|---:|---:|---|---|
+**[Overview of all models](${overview_url})**: every case by provider and contract, with its result and screens on each model.
+% endif
+
+| Model | Clear-signed | ERC-4626 vault flow | Clear-signed, text not found | Blind-signed | Blind-signed, no format | Error | Not run | Skipped | UI report | Compared with |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
 % for row in rows:
-| ${row.model} | ${row.counts["clear_signed"]} | ${row.counts["blind"]} | ${row.counts["blind, no format"]} | ${row.counts["error"]} | ${row.counts["not run"]} | ${row.counts["text not found"]} | [report](${row.report_url}) · [differing screens](${row.differing_url}) | ${baseline_link(row.baseline)} |
+| ${row.model} | ${row.counts["clear_signed"]} | ${row.counts["vault flow"]} | ${row.counts["text not found"]} | ${row.counts["blind"]} | ${row.counts["blind, no format"]} | ${row.counts["error"]} | ${row.counts["not run"]} | ${total - run} | [report](${row.report_url}) · [differing screens](${row.differing_url}) | ${baseline_link(row.baseline)} |
 % endfor
+
+ERC-4626 vault flow: the firmware's own screens for vault deposits, withdrawals and redemptions, which do not show the registry's texts; not an issue.
 
 The UI report compares the screens of each model with those of the last nightly run (`fixtures.json` when there is none). There is nothing to accept: the screens of this run are what the next one compares with.
 
-<details><summary>Skipped cases (${sum(len(lines) for _, lines in skipped)})</summary>
+<details><summary>Clear-signed, text not found (${len(not_found)})</summary>
 
-% for reason, lines in skipped:
-**${reason}** (${len(lines)})
+The registry's `expected` texts that no page showed. The firmware formats some values differently, so this is for review, not a failure. Cases of the ERC-4626 vault flow are not listed: it shows its own texts, not those of the registry.
 
-${capped(lines)}
-% endfor
-</details>
-
-<details><summary>Failed or not run (${len(problems)})</summary>
-
-${capped([f"- `{test_id}`: {'; '.join(lines)}" for test_id, lines in problems])}
-</details>
-
-<details><summary>Blind-signed, no display format (${len(no_format)})</summary>
-
-The dev definitions have no display format for the contract and function: trezor/definitions does not convert this provider, the converter dropped the format (an unsupported feature, an override by another descriptor), or the descriptor does not cover this contract on mainnet. Not a failure.
-
-${capped([f"- `{test_id}` ({', '.join(models)})" for test_id, models in no_format])}
+${capped([f"- `{test_id}` ({', '.join(models)}): {'; '.join(missing)}" for test_id, (models, missing) in not_found])}
 </details>
 
 <details><summary>Blind-signed (${len(blind)})</summary>
@@ -71,9 +63,23 @@ The firmware fell back to blind signing although the dev definitions have a disp
 ${capped([f"- `{test_id}` ({', '.join(models)})" for test_id, models in blind])}
 </details>
 
-<details><summary>Clear-signed, but expected text not found on screen (${len(not_found)})</summary>
+<details><summary>Blind-signed, no format (${len(no_format)})</summary>
 
-The registry's `expected` texts that no page showed. The firmware formats some values differently, so this is for review, not a failure.
+The dev definitions have no display format for the contract and function: trezor/definitions does not convert this provider, the converter dropped the format (an unsupported feature, an override by another descriptor), or the descriptor does not cover this contract on mainnet. Not a failure.
 
-${capped([f"- `{test_id}` ({', '.join(models)}): {'; '.join(missing)}" for test_id, (models, missing) in not_found])}
+${capped([f"- `{test_id}` ({', '.join(models)})" for test_id, models in no_format])}
+</details>
+
+<details><summary>Error or not run (${len(problems)})</summary>
+
+${capped([f"- `{test_id}`: {'; '.join(lines)}" for test_id, lines in problems])}
+</details>
+
+<details><summary>Skipped (${sum(len(lines) for _, lines in skipped)})</summary>
+
+% for reason, lines in skipped:
+**${reason}** (${len(lines)})
+
+${capped(lines)}
+% endfor
 </details>

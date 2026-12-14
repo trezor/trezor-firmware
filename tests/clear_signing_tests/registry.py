@@ -61,6 +61,12 @@ MAX_CLEAR_SIGNED_DATA = 6144
 # see `DataChunkConfirmer` in core/src/apps/ethereum/helpers.py.
 BLIND_SIGNING_BR_NAME = "confirm_data"
 
+# The firmware's own flow for ERC-4626 vaults (deposit, withdraw, redeem) and Merkl
+# reward claims runs before clear signing, with its own screens: see `yielding.py` and
+# `require_confirm_vault_tx` in core/src/apps/ethereum/layout.py. Its ButtonRequests
+# start with this prefix.
+VAULT_FLOW_BR_PREFIX = "ethereum/vault/"
+
 TEST_FILES_GLOB = "registry/*/testsv2/calldata-*.tests.json"
 
 
