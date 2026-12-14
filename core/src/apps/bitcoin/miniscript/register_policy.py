@@ -81,12 +81,15 @@ async def register_policy(
 
         if i == policy.own_index:
             label = TR.address__title_yours
+            hint = TR.bitcoin__key_matches_this_trezor
         else:
             label = TR.address__title_cosigner
+            hint = TR.bitcoin__key_compare_with_cosigner
         await confirm_address(
             f"{TR.bitcoin__title_key_template.format(i)} {label}",
             xpub,
             verb=TR.buttons__continue,
+            footer=(hint, False),
             chunkify=False,
             br_name="register_policy",
             info_items=[(TR.bitcoin__key_origin, origin, None)],
