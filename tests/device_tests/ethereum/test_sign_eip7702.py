@@ -21,7 +21,14 @@ from trezorlib._rlp import encode
 from trezorlib.debuglink import DebugSession as Session
 from trezorlib.ethereum import decode_hex
 from trezorlib.exceptions import TrezorFailure
-from trezorlib.messages import Capability, EthereumAuth7702, PaymentRequest
+from trezorlib.messages import (
+    Capability,
+    EthereumAuth7702,
+    EthereumAuth7702Signature,
+    Failure,
+    PaymentRequest,
+    SafetyCheckLevel,
+)
 from trezorlib.tools import parse_path
 
 from ...common import parametrize_using_common_fixtures
@@ -146,3 +153,82 @@ def test_sign_eip7702_mainnet(session: Session, parameters: dict, result: dict):
     )
     serialized = b"\x04" + encode(items)
     assert serialized.hex() == result["tx_bytes_hex"]
+
+
+@parametrize_using_common_fixtures(
+    "ethereum/sign_auth_eip7702.json",
+    "ethereum/sign_auth_eip7702_standalone.json",
+)
+def test_sign_auth_eip7702_standalone(session: Session, parameters: dict, result: dict):
+    defs = make_defs(parameters)
+
+    def _sign() -> EthereumAuth7702Signature:
+        return ethereum.sign_auth_eip7702(
+            session,
+            n=parse_path(parameters["path"]),
+            chain_id=parameters["chain_id"],
+            delegate=parameters["delegate"],
+            nonce=parameters["tuple_nonce"],
+            encoded_network=defs.encoded_network,
+        )
+
+    with pytest.raises(TrezorFailure, match="Experimental features are disabled"):
+        _sign()
+
+    device.apply_settings(session, experimental_features=True)
+
+    # same signature as the authorization signed in a transaction
+    res = _sign()
+    assert res.signature_v == result["sig_v"]
+    assert res.signature_r.hex() == result["sig_r"]
+    assert res.signature_s.hex() == result["sig_s"]
+
+
+@parametrize_using_common_fixtures("ethereum/sign_auth_eip7702_standalone_errors.json")
+def test_sign_auth_eip7702_standalone_errors(session: Session, parameters, result):
+    device.apply_settings(session, experimental_features=True)
+
+    assert result["error"]  # make sure it's not an empty string
+    with pytest.raises(TrezorFailure, match=result["error"]):
+        ethereum.sign_auth_eip7702(
+            session,
+            n=parse_path(parameters["path"]),
+            chain_id=parameters["chain_id"],
+            delegate=parameters["delegate"],
+            nonce=parameters["tuple_nonce"],
+        )
+
+
+def test_sign_eip7702_unknown_account_no_path_warning(session: Session):
+    # An unsupported request is rejected before the unusual path warning.
+    device.apply_settings(session, experimental_features=True)
+    device.apply_settings(session, safety_checks=SafetyCheckLevel.PromptTemporarily)
+    path = parse_path("m/44h/60h/0h/0/0/0")
+    delegate = "0x5A7FC11397E9a8AD41BF10bf13F22B0a63f96f6d"
+
+    with (
+        session.test_ctx as client,
+        pytest.raises(TrezorFailure, match="Unknown account"),
+    ):
+        client.set_expected_responses([Failure])
+        ethereum.sign_auth_eip7702(
+            session, n=path, chain_id=1, delegate=delegate, nonce=1
+        )
+
+    with (
+        session.test_ctx as client,
+        pytest.raises(TrezorFailure, match="Unknown account"),
+    ):
+        client.set_expected_responses([Failure])
+        ethereum.sign_tx_eip1559(
+            session,
+            n=path,
+            chain_id=1,
+            auth7702=EthereumAuth7702(delegate=delegate),
+            nonce=0,
+            to=delegate,
+            value=0,
+            max_priority_fee=0,
+            max_gas_fee=0,
+            gas_limit=0,
+        )

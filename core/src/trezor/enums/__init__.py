@@ -604,6 +604,8 @@ if TYPE_CHECKING:
         EthereumSignTypedHash = 470
         EthereumDefinitionRequest = 471
         EthereumDefinitionAck = 472
+        EthereumSignAuth7702 = 473
+        EthereumAuth7702Signature = 474
         StellarSignTx = 202
         StellarTxOpRequest = 203
         StellarGetAddress = 207

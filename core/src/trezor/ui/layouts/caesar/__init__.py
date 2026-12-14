@@ -1596,6 +1596,8 @@ if not utils.BITCOIN_ONLY:
                     (TR.ethereum__delegating, account, False),
                     (TR.ethereum__to, delegate_name, False),
                     network_item,
+                    # TODO: switch to non-Cardano specific string
+                    (TR.cardano__nonce, str(nonce), False),
                 )
             ),
             hold=False,
@@ -1607,13 +1609,7 @@ if not utils.BITCOIN_ONLY:
                     (TR.address_details__derivation_path, account_path, False),
                 )
             )
-            more_info = with_colon(
-                (
-                    (TR.ethereum__smart_info, delegate_addr, False),
-                    # TODO: switch to non-Cardano specific string
-                    (TR.cardano__nonce, str(nonce), False),
-                )
-            )
+            more_info = with_colon(((TR.ethereum__smart_info, delegate_addr, False),))
             children = [
                 create_info_menu_leaf(TR.address_details__account_info, account_info),
                 create_info_menu_leaf(TR.buttons__more_info, more_info),
@@ -1642,8 +1638,6 @@ if not utils.BITCOIN_ONLY:
         menu = _menu_with_cancel(
             [
                 create_info_menu_leaf(TR.address_details__account_info, account_info),
-                # TODO: switch to non-Cardano specific string
-                create_info_menu_leaf(TR.cardano__nonce, str(nonce)),
             ]
         )
 
@@ -1665,6 +1659,8 @@ if not utils.BITCOIN_ONLY:
                 (
                     (TR.ethereum__approve_revoke_from, account, False),
                     network_item,
+                    # TODO: switch to non-Cardano specific string
+                    (TR.cardano__nonce, str(nonce), False),
                 )
             ),
             verb=TR.buttons__confirm,

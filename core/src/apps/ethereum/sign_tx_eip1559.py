@@ -61,7 +61,8 @@ async def sign_tx_eip1559(
     check_common_fields(msg)
 
     # have a user confirm signing
-    await paths.validate_path(keychain, msg.address_n)
+    if msg.auth7702 is None:  # otherwise validated after the EIP-7702 checks
+        await paths.validate_path(keychain, msg.address_n)
 
     sender_bytes = keychain.derive(msg.address_n).ethereum_pubkeyhash()
     address_bytes = bytes_from_address(msg.to)
@@ -213,11 +214,7 @@ async def _handle_eip7702(
 
     from trezor.wire import DataError
 
-    from apps.common import paths
-
     address_n = msg.address_n
-    await paths.validate_path(keychain, address_n)
-
     if not msg.to:
         raise DataError("EIP-7702: empty destination")
     if msg.data_length:
@@ -230,7 +227,7 @@ async def _handle_eip7702(
     # authorization tuple nonce must be (tx.nonce + 1)
     nonce = int.from_bytes(msg.nonce, "big") + 1
     delegate_bytes = await confirm_eip7702(
-        defs, address_n, msg.chain_id, msg.auth7702.delegate, nonce
+        keychain, defs, address_n, msg.chain_id, msg.auth7702.delegate, nonce
     )
     return [
         _sign_eip7702_tuple(
@@ -240,6 +237,7 @@ async def _handle_eip7702(
 
 
 async def confirm_eip7702(
+    keychain: Keychain,
     defs: Definitions,
     address_n: list[int],
     chain_id: int,
@@ -248,11 +246,13 @@ async def confirm_eip7702(
 ) -> bytes:
     """Check and confirm an EIP-7702 authorization, return the delegate address bytes.
 
-    The caller must validate `address_n`.
+    Unsupported requests are rejected before the path warning.
     """
     from trezor import TR
     from trezor.ui import layouts
     from trezor.wire import DataError
+
+    from apps.common import paths
 
     from .helpers import bytes_from_address, get_account_and_path
     from .networks import UNKNOWN_NETWORK
@@ -269,9 +269,17 @@ async def confirm_eip7702(
     if account is None or account_path is None:
         raise DataError("Unknown account")
 
-    network_item = (TR.words__network, defs.network.name, None)
     delegate_bytes = bytes_from_address(delegate_addr)
-    if delegate_bytes == b"\x00" * 20:  # -> revocation
+    delegate_name = None
+    if delegate_bytes != b"\x00" * 20:  # not a revocation
+        delegate_name = lookup_eip7702_address(chain_id, delegate_bytes)
+        if delegate_name is None:
+            raise DataError("Unknown EIP-7702 delegate address")
+
+    await paths.validate_path(keychain, address_n)
+
+    network_item = (TR.words__network, defs.network.name, None)
+    if delegate_name is None:
         await layouts.confirm_ethereum_eip7702_revoke(
             network_item=network_item,
             account=account,
@@ -279,10 +287,6 @@ async def confirm_eip7702(
             nonce=nonce,
         )
     else:
-        delegate_name = lookup_eip7702_address(chain_id, delegate_bytes)
-        if delegate_name is None:
-            raise DataError("Unknown EIP-7702 delegate address")
-
         await layouts.confirm_ethereum_eip7702_auth(
             delegate_name=delegate_name,
             delegate_addr=delegate_addr,

@@ -1,0 +1,36 @@
+{
+    "setup": {
+        "mnemonic": "all all all all all all all all all all all all",
+        "passphrase": ""
+    },
+    "tests": [
+        {
+            "name": "ambire_nonce_0_chainid_1_mainnet",
+            "parameters": {
+                "path": "m/44'/60'/0'/0/0",
+                "delegate": "0x5A7FC11397E9a8AD41BF10bf13F22B0a63f96f6d",
+                "tuple_nonce": 0,
+                "chain_id": 1
+            },
+            "result": {
+                "sig_v": 1,
+                "sig_r": "fd1117462c1b594e88a472f6474a2d6e43b03744f399754f2b7bc0ac819756b2",
+                "sig_s": "20ef9db5e7b3b971fb18781c752a5c6de967230d83548e89086e91bde051c478"
+            }
+        },
+        {
+            "name": "revoke_nonce_0_chainid_1_mainnet",
+            "parameters": {
+                "path": "m/44'/60'/0'/0/0",
+                "delegate": "0x0000000000000000000000000000000000000000",
+                "tuple_nonce": 0,
+                "chain_id": 1
+            },
+            "result": {
+                "sig_v": 0,
+                "sig_r": "651bbce4e65b49186a235f4b7a32166a1aac3e3c3a9b1704017805a989237ac0",
+                "sig_s": "6e9d223ebfa3480a110365954bcd2bf49c8c375982453c0ea92f275ef555408e"
+            }
+        }
+    ]
+}
