@@ -903,9 +903,15 @@ async def confirm_properties(
     hold: bool = False,
     br_code: ButtonRequestType = ButtonRequestType.ConfirmOutput,
     verb: str | None = None,
+    info_items: Sequence[tuple[str, str, str | None]] | None = None,
 ) -> None:
 
     assert props
+    if info_items:
+        # Should work as on the other layouts (info button opening one page),
+        # but nothing uses it on this layout and no test covers it.
+        # Whoever needs it: implement it together with a test.
+        raise NotImplementedError
 
     items = with_colon(
         (
