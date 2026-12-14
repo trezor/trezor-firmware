@@ -1510,6 +1510,20 @@ pub enum TranslatedString {
     language__indonesian = 1323,  // "Indonesian"
     language__portuguese = 1324,  // "Portuguese"
     language__spanish = 1325,  // "Spanish"
+    bitcoin__check_every_key = 1326,  // "Check every key, not only yours."
+    bitcoin__compare_cosigner_keys = 1327,  // "Compare each cosigner's key with the device that holds it."
+    bitcoin__descriptor = 1328,  // "Descriptor"
+    bitcoin__hold_to_register = 1329,  // "Hold to register"
+    bitcoin__key_compare_with_cosigner = 1330,  // "Compare with the cosigner."
+    bitcoin__key_matches_this_trezor = 1331,  // "Matches this Trezor."
+    bitcoin__key_origin = 1332,  // "Key origin"
+    bitcoin__policy = 1333,  // "Policy"
+    bitcoin__policy_keys = 1334,  // "Keys"
+    bitcoin__policy_name = 1335,  // "Policy name"
+    bitcoin__policy_registered = 1336,  // "Policy registered."
+    bitcoin__title_key_template = 1337,  // "Key @{0}"
+    bitcoin__title_register_policy = 1338,  // "Register policy"
+    bitcoin__view_descriptor = 1339,  // "View descriptor"
 }
 
 impl TranslatedString {
@@ -2843,6 +2857,20 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Check every key, not only yours.",
+                "Compare each cosigner's key with the device that holds it.",
+                "Descriptor",
+                "Hold to register",
+                "Compare with the cosigner.",
+                "Matches this Trezor.",
+                "Key origin",
+                "Policy",
+                "Keys",
+                "Policy name",
+                "Policy registered.",
+                "Key @{0}",
+                "Register policy",
+                "View descriptor",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -4174,6 +4202,20 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17914,
+                17972,
+                17982,
+                17998,
+                18024,
+                18044,
+                18054,
+                18060,
+                18064,
+                18075,
+                18093,
+                18101,
+                18116,
+                18131,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -5504,6 +5546,20 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Check every key, not only yours.",
+                "Compare each cosigner's key with the device that holds it.",
+                "Descriptor",
+                "Hold to register",
+                "Compare with the cosigner.",
+                "Matches this Trezor.",
+                "Key origin",
+                "Policy",
+                "Keys",
+                "Policy name",
+                "Policy registered.",
+                "Key @{0}",
+                "Register policy",
+                "View descriptor",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -6835,6 +6891,20 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17914,
+                17972,
+                17982,
+                17998,
+                18024,
+                18044,
+                18054,
+                18060,
+                18064,
+                18075,
+                18093,
+                18101,
+                18116,
+                18131,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -8165,6 +8235,20 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Check every key, not only yours.",
+                "Compare each cosigner's key with the device that holds it.",
+                "Descriptor",
+                "Hold to register",
+                "Compare with the cosigner.",
+                "Matches this Trezor.",
+                "Key origin",
+                "Policy",
+                "Keys",
+                "Policy name",
+                "Policy registered.",
+                "Key @{0}",
+                "Register policy",
+                "View descriptor",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -9496,6 +9580,20 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17914,
+                17972,
+                17982,
+                17998,
+                18024,
+                18044,
+                18054,
+                18060,
+                18064,
+                18075,
+                18093,
+                18101,
+                18116,
+                18131,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -10826,6 +10924,20 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Check every key, not only yours.",
+                "Compare each cosigner's key with the device that holds it.",
+                "Descriptor",
+                "Hold to register",
+                "Compare with the cosigner.",
+                "Matches this Trezor.",
+                "Key origin",
+                "Policy",
+                "Keys",
+                "Policy name",
+                "Policy registered.",
+                "Key @{0}",
+                "Register policy",
+                "View descriptor",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -12157,6 +12269,20 @@ impl TranslatedString {
                 17865,
                 17875,
                 17882,
+                17914,
+                17972,
+                17982,
+                17998,
+                18024,
+                18044,
+                18054,
+                18060,
+                18064,
+                18075,
+                18093,
+                18101,
+                18116,
+                18131,
             ];
 
         } else if #[cfg(feature = "layout_caesar")] {
@@ -13488,6 +13614,20 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Check every key, not only yours.",
+                "Compare each cosigner's key with the device that holds it.",
+                "Descriptor",
+                "Hold to register",
+                "Compare with the cosigner.",
+                "Matches this Trezor.",
+                "Key origin",
+                "Policy",
+                "Keys",
+                "Policy name",
+                "Policy registered.",
+                "Key @{0}",
+                "Register policy",
+                "View descriptor",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -14819,6 +14959,20 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17173,
+                17231,
+                17241,
+                17257,
+                17283,
+                17303,
+                17313,
+                17319,
+                17323,
+                17334,
+                17352,
+                17360,
+                17375,
+                17390,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -16149,6 +16303,20 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Check every key, not only yours.",
+                "Compare each cosigner's key with the device that holds it.",
+                "Descriptor",
+                "Hold to register",
+                "Compare with the cosigner.",
+                "Matches this Trezor.",
+                "Key origin",
+                "Policy",
+                "Keys",
+                "Policy name",
+                "Policy registered.",
+                "Key @{0}",
+                "Register policy",
+                "View descriptor",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -17480,6 +17648,20 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17173,
+                17231,
+                17241,
+                17257,
+                17283,
+                17303,
+                17313,
+                17319,
+                17323,
+                17334,
+                17352,
+                17360,
+                17375,
+                17390,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -18810,6 +18992,20 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Check every key, not only yours.",
+                "Compare each cosigner's key with the device that holds it.",
+                "Descriptor",
+                "Hold to register",
+                "Compare with the cosigner.",
+                "Matches this Trezor.",
+                "Key origin",
+                "Policy",
+                "Keys",
+                "Policy name",
+                "Policy registered.",
+                "Key @{0}",
+                "Register policy",
+                "View descriptor",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -20141,6 +20337,20 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17173,
+                17231,
+                17241,
+                17257,
+                17283,
+                17303,
+                17313,
+                17319,
+                17323,
+                17334,
+                17352,
+                17360,
+                17375,
+                17390,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -21471,6 +21681,20 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Check every key, not only yours.",
+                "Compare each cosigner's key with the device that holds it.",
+                "Descriptor",
+                "Hold to register",
+                "Compare with the cosigner.",
+                "Matches this Trezor.",
+                "Key origin",
+                "Policy",
+                "Keys",
+                "Policy name",
+                "Policy registered.",
+                "Key @{0}",
+                "Register policy",
+                "View descriptor",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -22802,6 +23026,20 @@ impl TranslatedString {
                 17124,
                 17134,
                 17141,
+                17173,
+                17231,
+                17241,
+                17257,
+                17283,
+                17303,
+                17313,
+                17319,
+                17323,
+                17334,
+                17352,
+                17360,
+                17375,
+                17390,
             ];
 
         } else if #[cfg(feature = "layout_delizia")] {
@@ -24133,6 +24371,20 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Check every key, not only yours.",
+                "Compare each cosigner's key with the device that holds it.",
+                "Descriptor",
+                "Hold to register",
+                "Compare with the cosigner.",
+                "Matches this Trezor.",
+                "Key origin",
+                "Policy",
+                "Keys",
+                "Policy name",
+                "Policy registered.",
+                "Key @{0}",
+                "Register policy",
+                "View descriptor",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -25464,6 +25716,20 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19406,
+                19464,
+                19474,
+                19490,
+                19516,
+                19536,
+                19546,
+                19552,
+                19556,
+                19567,
+                19585,
+                19593,
+                19608,
+                19623,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -26794,6 +27060,20 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Check every key, not only yours.",
+                "Compare each cosigner's key with the device that holds it.",
+                "Descriptor",
+                "Hold to register",
+                "Compare with the cosigner.",
+                "Matches this Trezor.",
+                "Key origin",
+                "Policy",
+                "Keys",
+                "Policy name",
+                "Policy registered.",
+                "Key @{0}",
+                "Register policy",
+                "View descriptor",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -28125,6 +28405,20 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19406,
+                19464,
+                19474,
+                19490,
+                19516,
+                19536,
+                19546,
+                19552,
+                19556,
+                19567,
+                19585,
+                19593,
+                19608,
+                19623,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -29455,6 +29749,20 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Check every key, not only yours.",
+                "Compare each cosigner's key with the device that holds it.",
+                "Descriptor",
+                "Hold to register",
+                "Compare with the cosigner.",
+                "Matches this Trezor.",
+                "Key origin",
+                "Policy",
+                "Keys",
+                "Policy name",
+                "Policy registered.",
+                "Key @{0}",
+                "Register policy",
+                "View descriptor",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -30786,6 +31094,20 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19406,
+                19464,
+                19474,
+                19490,
+                19516,
+                19536,
+                19546,
+                19552,
+                19556,
+                19567,
+                19585,
+                19593,
+                19608,
+                19623,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -32116,6 +32438,20 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Check every key, not only yours.",
+                "Compare each cosigner's key with the device that holds it.",
+                "Descriptor",
+                "Hold to register",
+                "Compare with the cosigner.",
+                "Matches this Trezor.",
+                "Key origin",
+                "Policy",
+                "Keys",
+                "Policy name",
+                "Policy registered.",
+                "Key @{0}",
+                "Register policy",
+                "View descriptor",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -33447,6 +33783,20 @@ impl TranslatedString {
                 19357,
                 19367,
                 19374,
+                19406,
+                19464,
+                19474,
+                19490,
+                19516,
+                19536,
+                19546,
+                19552,
+                19556,
+                19567,
+                19585,
+                19593,
+                19608,
+                19623,
             ];
 
         } else if #[cfg(feature = "layout_eckhart")] {
@@ -34778,6 +35128,20 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Check every key, not only yours.",
+                "Compare each cosigner's key with the device that holds it.",
+                "Descriptor",
+                "Hold to register",
+                "Compare with the cosigner.",
+                "Matches this Trezor.",
+                "Key origin",
+                "Policy",
+                "Keys",
+                "Policy name",
+                "Policy registered.",
+                "Key @{0}",
+                "Register policy",
+                "View descriptor",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -36109,6 +36473,20 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20505,
+                20563,
+                20573,
+                20589,
+                20615,
+                20635,
+                20645,
+                20651,
+                20655,
+                20666,
+                20684,
+                20692,
+                20707,
+                20722,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -37439,6 +37817,20 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Check every key, not only yours.",
+                "Compare each cosigner's key with the device that holds it.",
+                "Descriptor",
+                "Hold to register",
+                "Compare with the cosigner.",
+                "Matches this Trezor.",
+                "Key origin",
+                "Policy",
+                "Keys",
+                "Policy name",
+                "Policy registered.",
+                "Key @{0}",
+                "Register policy",
+                "View descriptor",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -38770,6 +39162,20 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20505,
+                20563,
+                20573,
+                20589,
+                20615,
+                20635,
+                20645,
+                20651,
+                20655,
+                20666,
+                20684,
+                20692,
+                20707,
+                20722,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -40100,6 +40506,20 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Check every key, not only yours.",
+                "Compare each cosigner's key with the device that holds it.",
+                "Descriptor",
+                "Hold to register",
+                "Compare with the cosigner.",
+                "Matches this Trezor.",
+                "Key origin",
+                "Policy",
+                "Keys",
+                "Policy name",
+                "Policy registered.",
+                "Key @{0}",
+                "Register policy",
+                "View descriptor",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -41431,6 +41851,20 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20505,
+                20563,
+                20573,
+                20589,
+                20615,
+                20635,
+                20645,
+                20651,
+                20655,
+                20666,
+                20684,
+                20692,
+                20707,
+                20722,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -42761,6 +43195,20 @@ impl TranslatedString {
                 "Indonesian",
                 "Portuguese",
                 "Spanish",
+                "Check every key, not only yours.",
+                "Compare each cosigner's key with the device that holds it.",
+                "Descriptor",
+                "Hold to register",
+                "Compare with the cosigner.",
+                "Matches this Trezor.",
+                "Key origin",
+                "Policy",
+                "Keys",
+                "Policy name",
+                "Policy registered.",
+                "Key @{0}",
+                "Register policy",
+                "View descriptor",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -44092,6 +44540,20 @@ impl TranslatedString {
                 20456,
                 20466,
                 20473,
+                20505,
+                20563,
+                20573,
+                20589,
+                20615,
+                20635,
+                20645,
+                20651,
+                20655,
+                20666,
+                20684,
+                20692,
+                20707,
+                20722,
             ];
 
         }
@@ -44155,30 +44617,44 @@ impl TranslatedString {
         (Qstr::MP_QSTR_backup__type_k1n1, Self::backup__type_k1n1),
         (Qstr::MP_QSTR_backup__type_wordlist, Self::backup__type_wordlist),
         (Qstr::MP_QSTR_backup__want_to_skip, Self::backup__want_to_skip),
+        (Qstr::MP_QSTR_bitcoin__check_every_key, Self::bitcoin__check_every_key),
         (Qstr::MP_QSTR_bitcoin__commitment_data, Self::bitcoin__commitment_data),
+        (Qstr::MP_QSTR_bitcoin__compare_cosigner_keys, Self::bitcoin__compare_cosigner_keys),
         (Qstr::MP_QSTR_bitcoin__confirm_locktime, Self::bitcoin__confirm_locktime),
         (Qstr::MP_QSTR_bitcoin__create_proof_of_ownership, Self::bitcoin__create_proof_of_ownership),
+        (Qstr::MP_QSTR_bitcoin__descriptor, Self::bitcoin__descriptor),
         (Qstr::MP_QSTR_bitcoin__high_mining_fee_template, Self::bitcoin__high_mining_fee_template),
+        (Qstr::MP_QSTR_bitcoin__hold_to_register, Self::bitcoin__hold_to_register),
+        (Qstr::MP_QSTR_bitcoin__key_compare_with_cosigner, Self::bitcoin__key_compare_with_cosigner),
+        (Qstr::MP_QSTR_bitcoin__key_matches_this_trezor, Self::bitcoin__key_matches_this_trezor),
+        (Qstr::MP_QSTR_bitcoin__key_origin, Self::bitcoin__key_origin),
         (Qstr::MP_QSTR_bitcoin__locktime_no_effect, Self::bitcoin__locktime_no_effect),
         (Qstr::MP_QSTR_bitcoin__locktime_set_to, Self::bitcoin__locktime_set_to),
         (Qstr::MP_QSTR_bitcoin__locktime_set_to_blockheight, Self::bitcoin__locktime_set_to_blockheight),
         (Qstr::MP_QSTR_bitcoin__lot_of_change_outputs, Self::bitcoin__lot_of_change_outputs),
         (Qstr::MP_QSTR_bitcoin__multiple_accounts, Self::bitcoin__multiple_accounts),
         (Qstr::MP_QSTR_bitcoin__new_fee_rate, Self::bitcoin__new_fee_rate),
+        (Qstr::MP_QSTR_bitcoin__policy, Self::bitcoin__policy),
+        (Qstr::MP_QSTR_bitcoin__policy_keys, Self::bitcoin__policy_keys),
+        (Qstr::MP_QSTR_bitcoin__policy_name, Self::bitcoin__policy_name),
+        (Qstr::MP_QSTR_bitcoin__policy_registered, Self::bitcoin__policy_registered),
         (Qstr::MP_QSTR_bitcoin__ticket_amount, Self::bitcoin__ticket_amount),
         (Qstr::MP_QSTR_bitcoin__title_confirm_details, Self::bitcoin__title_confirm_details),
         (Qstr::MP_QSTR_bitcoin__title_finalize_transaction, Self::bitcoin__title_finalize_transaction),
         (Qstr::MP_QSTR_bitcoin__title_high_mining_fee, Self::bitcoin__title_high_mining_fee),
+        (Qstr::MP_QSTR_bitcoin__title_key_template, Self::bitcoin__title_key_template),
         (Qstr::MP_QSTR_bitcoin__title_meld_transaction, Self::bitcoin__title_meld_transaction),
         (Qstr::MP_QSTR_bitcoin__title_modify_amount, Self::bitcoin__title_modify_amount),
         (Qstr::MP_QSTR_bitcoin__title_payjoin, Self::bitcoin__title_payjoin),
         (Qstr::MP_QSTR_bitcoin__title_proof_of_ownership, Self::bitcoin__title_proof_of_ownership),
         (Qstr::MP_QSTR_bitcoin__title_purchase_ticket, Self::bitcoin__title_purchase_ticket),
+        (Qstr::MP_QSTR_bitcoin__title_register_policy, Self::bitcoin__title_register_policy),
         (Qstr::MP_QSTR_bitcoin__title_update_transaction, Self::bitcoin__title_update_transaction),
         (Qstr::MP_QSTR_bitcoin__unknown_path, Self::bitcoin__unknown_path),
         (Qstr::MP_QSTR_bitcoin__unusually_high_fee, Self::bitcoin__unusually_high_fee),
         (Qstr::MP_QSTR_bitcoin__unverified_external_inputs, Self::bitcoin__unverified_external_inputs),
         (Qstr::MP_QSTR_bitcoin__valid_signature, Self::bitcoin__valid_signature),
+        (Qstr::MP_QSTR_bitcoin__view_descriptor, Self::bitcoin__view_descriptor),
         (Qstr::MP_QSTR_bitcoin__voting_rights, Self::bitcoin__voting_rights),
         (Qstr::MP_QSTR_ble__apps_connected, Self::ble__apps_connected),
         (Qstr::MP_QSTR_ble__disable, Self::ble__disable),
