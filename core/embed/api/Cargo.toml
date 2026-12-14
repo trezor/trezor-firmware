@@ -42,4 +42,4 @@ test = [
     "sec/secret",
 ]
 
-default = ["io/ipc", "io/app_loading"]
+default = ["io/ipc", "io/app_arena"]

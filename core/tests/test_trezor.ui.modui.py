@@ -3,7 +3,7 @@ from common import *  # isort:skip
 
 from trezor import utils
 
-if utils.USE_APP_LOADING:
+if utils.USE_APP_ARENA:
     import trezormodui
     import trezorui_api
     from trezor import TR
@@ -126,7 +126,7 @@ def read_all(pager) -> "list[str]":
             return values
 
 
-if utils.USE_APP_LOADING:
+if utils.USE_APP_ARENA:
 
     class TestFields(unittest.TestCase):
         def test_an_amount_joins_its_ticker(self):

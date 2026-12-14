@@ -153,3 +153,43 @@ cleanup:
 
   TSH_RETURN;
 }
+
+ts_t app_loader_prepare_builtin_applet(const app_descriptor_t* app, void* data,
+                                       size_t data_size, applet_t* applet) {
+  TSH_DECLARE;
+
+  applet_privileges_t privileges = {0};
+
+  applet_init(applet, &privileges, NULL);
+
+  bool ok = systask_init(&applet->task, 0, 0, 0, applet);
+  TSH_CHECK(ok, TS_ENOMEM);
+
+  // Copy the launch arguments onto the applet stack
+  const app_args_t args = {
+      .applet_main = app->applet_main,
+      .heap_ptr = data,
+      .heap_size = data_size,
+      .ipc_buffer_size = app->ipc_buffer_size,
+      .high_trust = app_ring_is_high_trust(app->app_ring),
+  };
+  void* args_copy = systask_push_data(&applet->task, &args, sizeof(args));
+  TSH_CHECK(args_copy != NULL, TS_ENOMEM);
+
+  // Start the task in Core's own app entry point, handing it the launch
+  // arguments (including `applet_main`), rather than jumping into
+  // `applet_main` directly. Core then sets up the app's global allocator and
+  // calls `applet_main` itself.
+  void* app_entry = coreapp_get_app_entry();
+  TSH_CHECK(app_entry != NULL, TS_EBADMSG);
+
+  ok = systask_push_call(&applet->task, app_entry, (uintptr_t)args_copy, 0, 0);
+  TSH_CHECK(ok, TS_ENOMEM);
+
+cleanup:
+  if (ts_error(TSH_STATUS)) {
+    applet_unload(applet);
+  }
+
+  TSH_RETURN;
+}

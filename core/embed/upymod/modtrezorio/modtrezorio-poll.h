@@ -24,7 +24,7 @@
 #include <sys/sysevent.h>
 #include <sys/systick.h>
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
 #include <io/app_arena.h>
 #endif
 
@@ -264,7 +264,7 @@ static mp_obj_t mod_trezorio_poll(mp_obj_t ifaces, mp_obj_t list_ref,
     }
 #endif
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
     if (signalled.read_ready & (1 << SYSHANDLE_APP_ARENA)) {
       app_arena_clear_event();
       ret->items[0] = MP_OBJ_NEW_SMALL_INT(SYSHANDLE_APP_ARENA);

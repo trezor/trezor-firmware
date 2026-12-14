@@ -83,12 +83,53 @@ typedef struct {
 
 } app_header_t;
 
+/** Descriptor of a built-in app */
+typedef struct {
+  /** Unique identifier of the app (utf-8 encoded, zero-padded) */
+  char id[APP_HEADER_MAX_ID_LEN];
+  /** App name (utf-8 encoded, zero-padded) */
+  char app_name[APP_HEADER_MAX_NAME_LEN];
+  /** Vendor name (utf-8 encoded, zero-padded) */
+  char vendor_name[APP_HEADER_MAX_VENDOR_LEN];
+  /** App version as major.minor.patch.build bytes */
+  uint32_t version;
+
+  /** Entry point of the applet */
+  void* applet_main;
+  /** Stack size required by the applet */
+  uint32_t stack_size;
+  /** Heap size required by the applet */
+  uint32_t heap_size;
+  /** Size of the app's IPC inbox in bytes (allocated from its heap) */
+  uint32_t ipc_buffer_size;
+
+  /** Application privilege ring */
+  uint8_t app_ring;
+  /** Reserved for future use */
+  uint8_t rfu;
+  /** Allowed curves (e.g., secp256k1, ed25519)
+   * (array of null-terminated strings, zero-padded) */
+  char curves[APP_HEADER_CURVES_MAX_LEN];
+  /** Allowed BIP32 path prefixes
+   * (array of null-terminated strings, zero-padded) */
+  char paths[APP_HEADER_PATHS_MAX_LEN];
+
+} app_descriptor_t;
+
 _Static_assert(
     sizeof(app_header_t) == 488,
     "app_header_t layout changed; the image format is not compatible");
 
 _Static_assert(sizeof(app_header_t) <= APP_HEADER_MAX_SIZE,
                "app_header_t exceeds APP_HEADER_MAX_SIZE");
+
+// The descriptor is copied into the same buffer as the header. Rust mirrors
+// it as `trezor_app_sdk::structs::AppDescriptor` and asserts the same sizes.
+_Static_assert(sizeof(app_descriptor_t) <= APP_HEADER_MAX_SIZE,
+               "app_descriptor_t must fit in APP_HEADER_MAX_SIZE");
+_Static_assert(
+    sizeof(app_descriptor_t) == (sizeof(void*) == 4 ? 440 : 448),
+    "app_descriptor_t layout changed; update AppDescriptor in the SDK");
 
 /**
  * @brief Verifies the header of an application image for integrity and

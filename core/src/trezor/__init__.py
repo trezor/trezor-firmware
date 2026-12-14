@@ -7,5 +7,5 @@ TR = translations.TR
 
 from . import utils
 
-if utils.USE_APP_LOADING:
+if utils.USE_APP_ARENA:
     import trezorapp as app  # noqa: F401

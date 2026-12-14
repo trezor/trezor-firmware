@@ -192,6 +192,19 @@ def create_image(header: AnyBytes, proof: AnyBytes) -> AppImage:
 
 
 # upymod/modtrezorapp/modtrezorapp.c
+def create_builtin_image(
+    id: str, version: tuple[int, int, int, int]
+) -> AppImage | None:
+    """
+    Create a new application image from the built-in app with the given
+    id, if its version is at least `version` (major, minor, patch, build).
+    Returns None if there is no such built-in app.
+    The stack and heap of the app are allocated on the MicroPython heap
+    and released when the image is deleted.
+    """
+
+
+# upymod/modtrezorapp/modtrezorapp.c
 def images() -> Iterator[AppImage]:
     """
     Return an iterator over all app images in the app arena.

@@ -99,7 +99,7 @@ def _find_message_handler_module(msg_type: int) -> str:
         return "apps.bitcoin.verify_message"
 
     # extapp
-    if utils.USE_APP_LOADING:
+    if utils.USE_APP_ARENA:
         if msg_type == MessageType.ExtAppLoad:
             return "apps.extapp.load"
         if msg_type == MessageType.ExtAppMessage:

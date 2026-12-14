@@ -4,7 +4,7 @@ from common import *  # isort:skip
 import ustruct
 from trezor.wire.errors import AppError, DataError
 
-if utils.USE_APP_LOADING:
+if utils.USE_APP_ARENA:
     from apps.extapp import run
 
 _HANDLE = 7
@@ -62,7 +62,7 @@ class FakeRequest:
         self.message_id = message_id
 
 
-@unittest.skipUnless(utils.USE_APP_LOADING, "built without app loading")
+@unittest.skipUnless(utils.USE_APP_ARENA, "built without app loading")
 class TestStartApp(unittest.TestCase):
     def setUp(self):
         self.saved = run.context, run.app, run._ipc_cleanup

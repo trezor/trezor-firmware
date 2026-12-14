@@ -30,7 +30,7 @@ pub struct UICaesar {}
 
 #[cfg(feature = "micropython")]
 pub mod ui_firmware;
-#[cfg(all(feature = "micropython", feature = "app_loading"))]
+#[cfg(all(feature = "micropython", feature = "app_arena"))]
 pub mod ui_modui;
 
 impl CommonUI for UICaesar {

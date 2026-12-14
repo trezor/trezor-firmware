@@ -25,3 +25,6 @@ pub enum ApiVariant {
 
 /// Function Core passes to `applet_main` to get the API of a given version.
 pub type ApiGetter = extern "C" fn(version: u32) -> ApiVariant;
+
+/// Applet entry point called by Core after preparing the applet task.
+pub type AppletMain = extern "C" fn(ApiGetter) -> core::ffi::c_int;

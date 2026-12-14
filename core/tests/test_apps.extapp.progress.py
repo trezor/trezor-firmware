@@ -1,7 +1,7 @@
 # flake8: noqa: F403,F405
 from common import *  # isort:skip
 
-if utils.USE_APP_LOADING:
+if utils.USE_APP_ARENA:
     from trezor import ui
 
     from apps.extapp import progress as progress_module
@@ -26,7 +26,7 @@ class FakeSession:
         self.progress_state = None
 
 
-@unittest.skipUnless(utils.USE_APP_LOADING, "built without app loading")
+@unittest.skipUnless(utils.USE_APP_ARENA, "built without app loading")
 class TestShow(unittest.TestCase):
     def setUp(self):
         self.built = []

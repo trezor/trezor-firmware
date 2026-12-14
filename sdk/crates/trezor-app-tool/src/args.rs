@@ -269,16 +269,21 @@ pub struct BuildArgs {
 
 impl BuildArgs {
     /// Resolves the list of cargo features to enable based on the provided
-    /// cli arguments: always the model, language, and log-level features,
-    /// plus `emulator`/`debug` when those flags are set, plus `dev_keys`
-    /// unless this is a `--production` build.
+    /// cli arguments: always `standalone` (the app's own runtime, as opposed
+    /// to a library firmware links) and the model, language, and log-level
+    /// features, plus `emulator`/`debug` when those flags are set, plus
+    /// `dev_keys` unless this is a `--production` build.
     pub fn resolve_features(&self) -> Result<Vec<&'static str>> {
         ensure!(
             !(self.production && self.debug),
             "--debug cannot be used in production builds"
         );
 
-        let mut features = vec![self.lang.feature_name(), self.log_level.feature_name()];
+        let mut features = vec![
+            "standalone",
+            self.lang.feature_name(),
+            self.log_level.feature_name(),
+        ];
 
         if let Some(model) = &self.model {
             features.push(model.feature_name());
@@ -430,6 +435,11 @@ pub struct DeviceTestArgs {
     /// Language of the device UI for this test run.
     #[arg(long)]
     pub device_lang: Option<Language>,
+
+    /// Test the app built into the device's firmware instead of building
+    /// the artifact and loading it.
+    #[arg(long)]
+    pub builtin: bool,
 }
 
 /// Arguments for `app-tool gen-py`.
@@ -511,6 +521,7 @@ mod tests {
     #[test]
     fn resolve_features_always_includes_model_lang_and_log_level() {
         let features = build_args(false, false, false).resolve_features().unwrap();
+        assert!(features.contains(&"standalone"));
         assert!(features.contains(&"model_t3w1"));
         assert!(features.contains(&"lang_en"));
         assert!(features.contains(&"log_level_info"));

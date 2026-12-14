@@ -1,5 +1,6 @@
-//! Runs an app's Python device-test suite (pytest) against an already-built
-//! artifact and an already-running Trezor emulator or physical device.
+//! Runs an app's Python device-test suite (pytest) against an already-running
+//! Trezor emulator or physical device, loading an already-built artifact or
+//! using the app built into the device's firmware.
 
 use crate::{
     args::{DeviceTestArgs, UiMode},
@@ -7,22 +8,36 @@ use crate::{
 };
 use anyhow::{Context, Result, bail};
 use cargo_metadata::Package;
-use std::{path::Path, process};
+use std::process;
 
-/// Runs `pytest` against the app in artifacts folder.
+/// Runs `pytest` against the app in artifacts folder, or with `--builtin`
+/// against the app the device's firmware has built in (nothing is built).
 /// Requires a Trezor emulator or physical device to already be
 /// running and reachable; this does not start one itself.
 pub fn test(args: DeviceTestArgs) -> Result<()> {
+    if args.builtin {
+        let packages = helpers::selected_packages(&args.build.package)?;
+        helpers::ensure_apps(&packages)?;
+        for package in &packages {
+            let app_arg = format!("--builtin-app={}", helpers::app_id(package)?);
+            test_package(package, &app_arg, &args)?;
+        }
+        return Ok(());
+    }
+
     let packages = cargo::build_packages(&args.build)?;
 
     for (package, app_path) in &packages {
-        test_package(package, app_path, &args)?;
+        let app_arg = format!("--app={}", app_path.display());
+        test_package(package, &app_arg, &args)?;
     }
 
     Ok(())
 }
 
-fn test_package(package: &Package, app_path: &Path, args: &DeviceTestArgs) -> Result<()> {
+/// `app_arg` tells the test suite which app to test: `--app=<tapp>` or
+/// `--builtin-app=<id>`.
+fn test_package(package: &Package, app_arg: &str, args: &DeviceTestArgs) -> Result<()> {
     let lang = args.device_lang.unwrap_or(args.build.lang);
 
     let package_dir = helpers::package_dir(package)?;
@@ -32,7 +47,7 @@ fn test_package(package: &Package, app_path: &Path, args: &DeviceTestArgs) -> Re
     cmd.args([
         "run",
         "pytest",
-        &format!("--app={}", app_path.display()),
+        app_arg,
         "--verbose",
         &format!("--lang={}", lang.name()),
         args.test.as_str(),
@@ -84,12 +99,23 @@ mod tests {
     }
     use clap::Parser;
 
-    fn parse_ui(args: &[&str]) -> Option<UiMode> {
+    fn parse(args: &[&str]) -> DeviceTestArgs {
         let cli = Cli::try_parse_from([&["app-tool", "device-test"], args].concat()).unwrap();
         match cli.command {
-            Cmd::DeviceTest(args) => args.ui,
+            Cmd::DeviceTest(args) => args,
             _ => unreachable!(),
         }
+    }
+
+    fn parse_ui(args: &[&str]) -> Option<UiMode> {
+        parse(args).ui
+    }
+
+    #[test]
+    fn builtin_is_off_by_default() {
+        assert!(!parse(&[]).builtin);
+        assert!(parse(&["--builtin"]).builtin);
+        assert!(parse(&["--builtin", "-p", "tron", "--lang", "en"]).builtin);
     }
 
     #[test]

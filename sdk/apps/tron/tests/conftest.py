@@ -29,7 +29,7 @@ from _pytest.python import IdMaker
 from _pytest.reports import TestReport
 
 from trezorlib import client as client_module
-from trezorlib import debuglink, log, messages, models
+from trezorlib import debuglink, extapp, log, messages, models
 from trezorlib.debuglink import TrezorTestContext
 from trezorlib.device import apply_settings
 from trezorlib.testing import translations
@@ -182,6 +182,7 @@ class SetupParams:
     experimental: bool = False
     label: str = "test"
     extapp_path: str | None = None
+    builtin_app: str | None = None
     extapp_instance_id: int | None = None
 
     @classmethod
@@ -222,8 +223,13 @@ class SetupParams:
 
     def load_app(self, session: Session) -> None:
         """Load the modular app. The instance ID is valid in any session."""
+        if self.builtin_app:
+            self.extapp_instance_id = extapp.load_builtin(
+                session, self.builtin_app, min_version=(0, 0, 0, 0)
+            )
+            return
         if not self.extapp_path:
-            raise ValueError("--app option must be provided")
+            raise ValueError("--app or --builtin-app option must be provided")
         path = Path(self.extapp_path)
         if not path.exists():
             raise FileNotFoundError(f"Modular app not found: {path}")
@@ -234,6 +240,9 @@ class SetupParams:
 def setup_params(request: pytest.FixtureRequest) -> SetupParams:
     params = SetupParams.from_request(request)
     params.extapp_path = request.config.getoption("app")
+    params.builtin_app = request.config.getoption("builtin_app")
+    if params.extapp_path and params.builtin_app:
+        raise ValueError("--app and --builtin-app are mutually exclusive")
     return params
 
 
@@ -443,6 +452,13 @@ def pytest_addoption(parser: "Parser") -> None:
         "--app",
         action="store",
         help="Path to the application to load",
+    )
+    parser.addoption(
+        "--builtin-app",
+        action="store",
+        metavar="ID",
+        help="Instead of loading an application, test the one with this id "
+        "that the firmware already has (built in, or loaded earlier)",
     )
 
 

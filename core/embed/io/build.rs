@@ -49,7 +49,7 @@ fn main() -> Result<()> {
         build_mods!(
             lib,
             [
-                app_arena if cfg!(feature = "app_loading"),
+                app_arena if cfg!(feature = "app_arena"),
                 backlight if cfg!(feature = "backlight"),
                 ble if cfg!(feature = "ble"),
                 button if cfg!(feature = "button"),

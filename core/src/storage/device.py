@@ -575,7 +575,7 @@ def set_delegated_identity_key_rotation_index(rotation_index: int) -> None:
     )
 
 
-if utils.USE_APP_LOADING:
+if utils.USE_APP_ARENA:
 
     def set_app_root_state(state: bytes | None) -> None:
         """

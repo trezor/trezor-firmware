@@ -104,6 +104,20 @@ async def _load_image(msg: ExtAppLoad) -> app.AppImage:
     return image
 
 
+def _builtin_image(msg: ExtAppLoad) -> app.AppImage | None:
+    """The built-in app satisfying `msg`, if there is one.
+
+    A host that names a fingerprint wants that exact binary, which a built-in
+    app cannot match, so it has to be uploaded.
+    """
+    from trezor import app
+
+    if msg.fingerprint is not None:
+        return None
+    v = msg.version
+    return app.create_builtin_image(msg.id, (v.major, v.minor, v.patch, v.build))
+
+
 async def load(msg: ExtAppLoad) -> ExtAppLoaded:
     """Load external application from a host"""
     from trezor import app
@@ -122,7 +136,9 @@ async def load(msg: ExtAppLoad) -> ExtAppLoaded:
 
     if image is None:
         try:
-            image = await _load_image(msg)
+            image = _builtin_image(msg)
+            if image is None:
+                image = await _load_image(msg)
         except app.AppImageVerificationError as e:
             log.exception(__name__, e)
             raise DataError("App image verification failed")

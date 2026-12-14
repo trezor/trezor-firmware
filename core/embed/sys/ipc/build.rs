@@ -11,8 +11,8 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
 
     if cfg!(feature = "emulator") {
         lib.add_source("ipc/unix/ipc_memcpy.c");
-    } else if cfg!(feature = "mcu_stm32u5") {
-        lib.add_source("ipc/stm32u5/ipc_memcpy.c");
+    } else if cfg!(feature = "mcu_stm32") {
+        lib.add_source("ipc/stm32/ipc_memcpy.c");
     } else {
         bail_unsupported!();
     }

@@ -24,7 +24,7 @@
 MP_REGISTER_MODULE(MP_QSTR_trezorui_api, mp_module_trezorui_api);
 #endif
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
 MP_REGISTER_MODULE(MP_QSTR_trezormodui, mp_module_trezormodui);
 #endif
 

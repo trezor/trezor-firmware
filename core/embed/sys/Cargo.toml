@@ -42,7 +42,7 @@ secure_mode = ["models/secure_mode"]
 # --------------------------------------------------------------------------
 
 alloc = []
-app_loading = ["applets"]
+app_arena = ["applets"]
 applets = []
 block_on_vcp = []
 boot_ucb = []

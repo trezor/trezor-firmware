@@ -17,7 +17,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#ifdef USE_APP_LOADING
+#ifdef USE_APP_ARENA
 
 #include <trezor_rtl.h>
 
@@ -31,11 +31,13 @@
 
 #include "../trezorobj.h"
 
+#include "modtrezorapp-builtin.h"
 #include "modtrezorapp-image.h"
 #include "modtrezorapp-root.h"
 
 /// package: trezorapp
 
+#ifdef USE_APP_LOADING
 /// def create_image(header: AnyBytes, proof: AnyBytes) -> AppImage:
 ///     """
 ///     Create a new application image from header and proof.
@@ -68,6 +70,78 @@ static mp_obj_t mod_trezorapp_create_image(mp_obj_t header_obj,
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(mod_trezorapp_create_image_obj,
                                  mod_trezorapp_create_image);
+#endif  // USE_APP_LOADING
+
+/// def create_builtin_image(
+///     id: str, version: tuple[int, int, int, int]
+/// ) -> AppImage | None:
+///     """
+///     Create a new application image from the built-in app with the given
+///     id, if its version is at least `version` (major, minor, patch, build).
+///     Returns None if there is no such built-in app.
+///     The stack and heap of the app are allocated on the MicroPython heap
+///     and released when the image is deleted.
+///     """
+static mp_obj_t mod_trezorapp_create_builtin_image(mp_obj_t id_obj,
+                                                   mp_obj_t version_obj) {
+  size_t id_len = 0;
+  const char* id = mp_obj_str_get_data(id_obj, &id_len);
+
+  mp_obj_t* version_items = NULL;
+  mp_obj_get_array_fixed_n(version_obj, 4, &version_items);
+  uint8_t version[4];
+  for (size_t i = 0; i < 4; i++) {
+    mp_int_t v = mp_obj_get_int(version_items[i]);
+    if (v < 0 || v > UINT8_MAX) {
+      mp_raise_ValueError(MP_ERROR_TEXT("Invalid version"));
+    }
+    version[i] = (uint8_t)v;
+  }
+
+  const app_descriptor_t* app =
+      app_registrar_find((const uint8_t*)id, id_len, version[0], version[1],
+                         version[2], version[3]);
+  if (app == NULL) {
+    return mp_const_none;
+  }
+
+  // The block holds the stack followed by the heap
+  size_t mem_size = (size_t)app->stack_size + (size_t)app->heap_size;
+  if (mem_size < app->stack_size) {
+    // Overflow detected
+    mp_raise_type(&mp_type_AppImageError);
+  }
+
+  if (builtin_mem_handle != APP_IMAGE_HANDLE_INVALID) {
+    // The previous built-in image was not deleted yet
+    mp_raise_type(&mp_type_AppImageMemoryError);
+  }
+
+  void* mem = m_new_maybe(uint8_t, mem_size);
+  if (mem == NULL) {
+    mp_raise_type(&mp_type_AppImageMemoryError);
+  }
+
+  mp_obj_AppImage_t* o =
+      mp_obj_malloc(mp_obj_AppImage_t, &mod_trezorapp_AppImage_type);
+
+  ts_t status = app_arena_create_builtin_image(app, mem, mem_size, &o->handle);
+
+  if (ts_error(status)) {
+    m_del(uint8_t, mem, mem_size);
+    if (ts_eq(status, TS_ENOMEM)) {
+      mp_raise_type(&mp_type_AppImageMemoryError);
+    } else {
+      mp_raise_type(&mp_type_AppImageError);
+    }
+  }
+
+  builtin_mem_register(o->handle, mem, mem_size);
+
+  return MP_OBJ_FROM_PTR(o);
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(mod_trezorapp_create_builtin_image_obj,
+                                 mod_trezorapp_create_builtin_image);
 
 typedef struct {
   mp_obj_base_t base;
@@ -198,6 +272,7 @@ static mp_obj_t mod_trezorapp_arena_mem_free(void) {
 static MP_DEFINE_CONST_FUN_OBJ_0(mod_trezorapp_arena_mem_free_obj,
                                  mod_trezorapp_arena_mem_free);
 
+#ifdef USE_APP_LOADING
 /// def root_update(root_packet: AnyBytes, state: AppRootState) -> None:
 ///     """
 ///     Update the root-of-trust storage with the provided root packet.
@@ -281,6 +356,7 @@ static mp_obj_t mod_trezorapp_app_ring_from_header(mp_obj_t header_obj) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(mod_trezorapp_app_ring_from_header_obj,
                                  mod_trezorapp_app_ring_from_header);
+#endif  // USE_APP_LOADING
 
 static const mp_rom_map_elem_t mod_module_trezorapp_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_trezorapp)},
@@ -296,8 +372,12 @@ static const mp_rom_map_elem_t mod_module_trezorapp_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR_AppImageVerificationError),
      MP_ROM_PTR(&mp_type_AppImageVerificationError)},
     {MP_ROM_QSTR(MP_QSTR_AppArenaError), MP_ROM_PTR(&mp_type_AppArenaError)},
+#ifdef USE_APP_LOADING
     {MP_ROM_QSTR(MP_QSTR_create_image),
      MP_ROM_PTR(&mod_trezorapp_create_image_obj)},
+#endif
+    {MP_ROM_QSTR(MP_QSTR_create_builtin_image),
+     MP_ROM_PTR(&mod_trezorapp_create_builtin_image_obj)},
     {MP_ROM_QSTR(MP_QSTR_images), MP_ROM_PTR(&mod_trezorapp_images_obj)},
     {MP_ROM_QSTR(MP_QSTR_image_count),
      MP_ROM_PTR(&mod_trezorapp_arena_image_count_obj)},
@@ -309,6 +389,7 @@ static const mp_rom_map_elem_t mod_module_trezorapp_globals_table[] = {
      MP_ROM_PTR(&mod_trezorapp_arena_mem_total_obj)},
     {MP_ROM_QSTR(MP_QSTR_mem_free),
      MP_ROM_PTR(&mod_trezorapp_arena_mem_free_obj)},
+#ifdef USE_APP_LOADING
     {MP_ROM_QSTR(MP_QSTR_root_update),
      MP_ROM_PTR(&mod_trezorapp_root_update_obj)},
     {MP_ROM_QSTR(MP_QSTR_root_is_loaded),
@@ -317,6 +398,7 @@ static const mp_rom_map_elem_t mod_module_trezorapp_globals_table[] = {
      MP_ROM_PTR(&mod_trezorapp_root_timestamp_obj)},
     {MP_ROM_QSTR(MP_QSTR_app_ring_from_header),
      MP_ROM_PTR(&mod_trezorapp_app_ring_from_header_obj)},
+#endif
 };
 static MP_DEFINE_CONST_DICT(mp_module_trezorapp_globals,
                             mod_module_trezorapp_globals_table);
@@ -328,4 +410,4 @@ const mp_obj_module_t mp_module_trezorapp = {
 
 MP_REGISTER_MODULE(MP_QSTR_trezorapp, mp_module_trezorapp);
 
-#endif  // USE_APP_LOADING
+#endif  // USE_APP_ARENA

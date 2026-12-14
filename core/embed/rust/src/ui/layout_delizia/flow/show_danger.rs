@@ -5,7 +5,7 @@ use crate::strutil::TString;
 use crate::translations::TR;
 use crate::ui::component::text::paragraphs::{Paragraph, ParagraphSource};
 use crate::ui::flow::base::{Decision, DecisionBuilder as _};
-#[cfg(feature = "app_loading")]
+#[cfg(feature = "app_arena")]
 use crate::ui::flow::SwipePage;
 use crate::ui::flow::{FlowComponentDynTrait, FlowController, FlowMsg, SwipeFlow};
 use crate::ui::geometry::Direction;
@@ -70,7 +70,7 @@ pub fn new_show_danger(
 }
 
 /// A danger whose message is an app's facts, paged by the screen.
-#[cfg(feature = "app_loading")]
+#[cfg(feature = "app_arena")]
 pub fn new_show_danger_fields(
     title: TString<'static>,
     fields: crate::ui::ui_modui::FieldList,

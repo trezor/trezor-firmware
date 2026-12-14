@@ -125,7 +125,7 @@ fn main() -> Result<()> {
             "modtrezorutils/modtrezorutils.c",
         ]);
 
-        if cfg!(feature = "app_loading") {
+        if cfg!(feature = "app_arena") {
             lib.add_sources(["modtrezorapp/modtrezorapp.c"]);
         }
 
@@ -1219,7 +1219,7 @@ impl<'a> MpyBuilder<'a> {
             files.add(src, "apps/ward/*.py")?;
         }
 
-        if cfg!(feature = "app_loading") {
+        if cfg!(feature = "app_arena") {
             files.add(src, "apps/extapp/*.py")?;
             files.add(src.join("trezor/ui/modui"), "*.py")?;
         }

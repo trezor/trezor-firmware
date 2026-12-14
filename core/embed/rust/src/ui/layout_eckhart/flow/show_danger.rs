@@ -66,7 +66,7 @@ pub fn new_show_danger(
 }
 
 /// A danger whose message is an app's facts, paged by the screen.
-#[cfg(feature = "app_loading")]
+#[cfg(feature = "app_arena")]
 pub fn new_show_danger_fields(
     title: TString<'static>,
     fields: crate::ui::ui_modui::FieldList,

@@ -286,7 +286,7 @@ USE_NRF: bool
 """Whether the hardware has a nRF chip."""
 USE_DBG_CONSOLE: bool
 """Whether a debug console is enabled."""
-USE_APP_LOADING: bool
+USE_APP_ARENA: bool
 """Whether the firmware supports loading 3rd-party applications."""
 USE_TELEMETRY: bool
 """Whether a telemetry is supported."""

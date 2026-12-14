@@ -60,3 +60,21 @@ ts_t app_loader_verify_payload(const app_header_t* header, const void* code,
  */
 ts_t app_loader_prepare_applet(const app_header_t* header, void* code,
                                void* data, size_t data_size, applet_t* applet);
+
+/**
+ * @brief Initializes a built-in applet and its RW memory.
+ *
+ * The RW memory must be in coreapp's address space, fit the applet's stack
+ * and heap, and remain available until the applet finishes running.
+ *
+ * @param app Pointer to the built-in application descriptor
+ * @param data Pointer to the RW memory allocated for the applet
+ * @param data_size Size of the allocated memory
+ * @param applet Pointer to the applet structure to initialize
+ *
+ * @return ts_t Status code indicating success or failure
+ *         TS_EBADMSG if the image payload is invalid
+ *         TS_ENOMEM if there is not enough memory to initialize the applet
+ */
+ts_t app_loader_prepare_builtin_applet(const app_descriptor_t* app, void* data,
+                                       size_t data_size, applet_t* applet);
