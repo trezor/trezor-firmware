@@ -415,6 +415,7 @@
     },
     "buttons__info": "Info",
     "buttons__install": "Instal",
+    "buttons__join": "Gabung",
     "buttons__more_info": "Info lainnya",
     "buttons__ok_i_understand": "Baik, saya mengerti",
     "buttons__purchase": "Beli",
@@ -1103,6 +1104,8 @@
     "misc__decrypt_value": "Dekripsi nilai",
     "misc__enable_labeling": "Aktifkan pelabelan?",
     "misc__encrypt_value": "Enkripsi nilai",
+    "misc__join_refer_a_friend": "Bergabung dengan program Ajak Teman?",
+    "misc__title_refer_a_friend": "Ajak Teman",
     "misc__title_suite_labeling": "Pelabelan Suite",
     "modify_amount__decrease_amount": {
       "Bolt": "Kurangi jumlah sebesar:",

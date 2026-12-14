@@ -30,6 +30,11 @@ async def cipher_key_value(msg: CipherKeyValue) -> CipheredKeyValue:
             title = TR.misc__title_suite_labeling
             description = TR.misc__enable_labeling
             verb = TR.buttons__enable
+        # Special case for Trezor Suite's Refer a Friend program
+        elif msg.key == "Join Refer a Friend?":
+            title = TR.misc__title_refer_a_friend
+            description = TR.misc__join_refer_a_friend
+            verb = TR.buttons__join
         else:
             title = TR.misc__encrypt_value if encrypt else TR.misc__decrypt_value
             description = msg.key

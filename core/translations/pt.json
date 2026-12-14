@@ -461,6 +461,7 @@
       "Eckhart": "Informações"
     },
     "buttons__install": "Instalar",
+    "buttons__join": "Participar",
     "buttons__more_info": "Mais informações",
     "buttons__ok_i_understand": "OK, entendo",
     "buttons__purchase": "Comprar",
@@ -1184,6 +1185,8 @@
       "Delizia": "Encriptar valor",
       "Eckhart": "Encriptar quantia"
     },
+    "misc__join_refer_a_friend": "Participar do programa Indique um amigo?",
+    "misc__title_refer_a_friend": "Indique um amigo",
     "misc__title_suite_labeling": "Classificação Suite",
     "modify_amount__decrease_amount": {
       "Bolt": "Diminuir a quantia em:",

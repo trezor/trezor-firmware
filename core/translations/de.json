@@ -461,6 +461,7 @@
     },
     "buttons__info": "Info",
     "buttons__install": "Installieren",
+    "buttons__join": "Mitmachen",
     "buttons__more_info": "Weitere infos",
     "buttons__ok_i_understand": "OK, verstanden",
     "buttons__purchase": "Kaufen",
@@ -1319,6 +1320,8 @@
       "Eckhart": "Kennzeichnung aktivieren?"
     },
     "misc__encrypt_value": "Wert verschlüsseln",
+    "misc__join_refer_a_friend": "Bei Freunde werben mitmachen?",
+    "misc__title_refer_a_friend": "Freunde werben",
     "misc__title_suite_labeling": {
       "Bolt": "Suite-labeling",
       "Caesar": "Suite-Label",

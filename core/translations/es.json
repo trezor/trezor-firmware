@@ -441,6 +441,7 @@
     },
     "buttons__info": "Información",
     "buttons__install": "Instalar",
+    "buttons__join": "Unirse",
     "buttons__more_info": "Más información",
     "buttons__ok_i_understand": "Ok, lo entiendo",
     "buttons__purchase": "Comprar",
@@ -1139,6 +1140,8 @@
     "misc__decrypt_value": "Descifrar valor",
     "misc__enable_labeling": "¿Habilitar el etiquetado?",
     "misc__encrypt_value": "Cifrar valor",
+    "misc__join_refer_a_friend": "¿Unirse al programa Invita a un amigo?",
+    "misc__title_refer_a_friend": "Invita a un amigo",
     "misc__title_suite_labeling": "Etiquetado suite",
     "modify_amount__decrease_amount": {
       "Bolt": "Reducir la cantidad en:",
