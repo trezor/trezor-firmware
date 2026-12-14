@@ -87,7 +87,7 @@ fn generate_descriptor(manifest: &str) -> Result<String> {
     } = app;
 
     Ok(quote! {
-        ::trezor_app_sdk::builtin::AppDescriptor {
+        ::trezor_app_sdk::AppDescriptor {
             id: [#(#id),*],
             app_name: [#(#app_name),*],
             vendor_name: [#(#vendor_name),*],

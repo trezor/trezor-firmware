@@ -22,9 +22,9 @@
 //!              implementations.
 //!
 //! Without `app_runtime`, only `structs`, `traits` (the ABI shared with Core)
-//! and [`builtin::AppDescriptor`] are available — what Core's side of the API
-//! needs. The app-facing API lives in [`app_runtime`] and is re-exported at
-//! the crate root.
+//! and [`AppDescriptor`] are available — what Core's side of the API needs.
+//! The app-facing API lives in [`app_runtime`] and is re-exported at the
+//! crate root.
 
 #![cfg_attr(not(feature = "test"), no_std)]
 #![allow(internal_features)]
@@ -48,7 +48,8 @@ extern crate alloc;
 /// The borrowed strings and slices the ABI types are built from.
 pub mod structs;
 // Always available: Core's registry of built-in apps reads the descriptor
-pub mod builtin;
+mod app_descriptor;
+pub use app_descriptor::AppDescriptor;
 
 /// The stable-ABI traits and types shared with Core.
 pub mod traits;

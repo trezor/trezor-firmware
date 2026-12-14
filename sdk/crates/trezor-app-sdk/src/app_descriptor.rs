@@ -1,7 +1,8 @@
 //! Support for applets linked into firmware instead of loaded from an image.
 //!
 //! [`AppDescriptor`] is always available, so Core's registry can read it
-//! without the `app` feature. The entry point it registers calls [`crate::run`].
+//! without the `app_runtime` feature. The entry point it registers calls
+//! [`crate::run`].
 
 use crate::traits::AppletMain;
 
