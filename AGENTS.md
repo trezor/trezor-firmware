@@ -102,6 +102,16 @@ Makefiles if in doubt; this file only captures what is non-obvious.
 - Rust: `make -C core test_rust` (embedded crates), `make -C core clippy`, `make -C rust check` (standalone crates).
 - Crypto: `make -C crypto` then e.g. `crypto/tests/test_check`. Storage: `make -C storage/tests build tests_all`.
 - Coverage: `make -C core coverage` (builds a frozen emulator if needed). CI threshold is 85%.
+- **Writing tests** (and reviewing them): device tests run on 12 firmwares (6 models, each Bitcoin-only and
+  universal) and already take very long, so keep them coarse.
+  - Logic that can be tested without a host round trip (a classifier, parser or validator) gets its
+    case-by-case coverage in a core unit test (`core/tests/`).
+  - Device tests cover what a unit test cannot: the wiring in each handler and the confirmation flow. Do not
+    re-run the unit-tested cases there. A few representative inputs suffice, and a test of the flow itself
+    (e.g. confirmed or rejected) needs just one.
+  - Use one representative per class of input (if negative numbers must fail, test -3, not also -1 and
+    -712) and do not take a cartesian product over independent parameters.
+  - Legacy has no unit tests. That does not justify a full matrix of device tests.
 
 ## Parallel agents / worktrees
 
@@ -140,6 +150,8 @@ Multiple emulators coexist only if each has its own port block and profile. Each
 - `make gen` regenerates all generated files; `make gen_check` (CI gate) verifies they are up to date.
 - **Never hand-edit or resolve merge conflicts in generated files.** Run `make gen` and commit the result,
   e.g. right after a rebase/merge.
+- A new generator of checked-in files needs a target in `gen` and a matching `*_check` target in `gen_check`
+  (top-level `Makefile`), otherwise CI does not verify its output.
 - Generated artifacts include: `core/mocks/generated/*` (from C module comments), every `*.py`/`*.rs` next to a
   `*.mako` template (coin/token lists, translated strings), protobuf classes in `core/src/trezor/messages` and
   `python/src/trezorlib/messages` (from `common/protob/*.proto`), plus FIDO icons, vendor headers, bootloader
@@ -160,30 +172,17 @@ before any line-level findings.
   say in the commit message why the existing code does not fit.
 - **Protobuf names**: check new message and field names against the existing ones for consistency and
   ambiguity.
-- **Safety checks**: code whose behaviour depends on the safety check level (e.g. a path check that passes
-  when the level is not `Strict`) must follow `docs/common/safety-checks.md`, in particular the warnings
-  required when the checks are disabled.
 - **Docs**: update anything under `docs/` that the change makes stale. Document a new workflow in
   `docs/common/message-workflows.md` only if its message sequence varies (as in `SignTx` or the entropy
   check), or in a separate file under `docs/common/` if the flow is large. A fixed sequence, such as one
   request and one response, needs no entry.
-- **Test cost**: device tests run on 12 firmwares (6 models, each Bitcoin-only and universal) and already
-  take very long, so keep them coarse.
-  - Logic that can be tested without a host round trip (a classifier, parser or validator) gets its
-    case-by-case coverage in a core unit test (`core/tests/`).
-  - Device tests cover what a unit test cannot: the wiring in each handler and the confirmation flow. Do not
-    re-run the unit-tested cases there. A few representative inputs suffice, and a test of the flow itself
-    (e.g. confirmed or rejected) needs just one.
-  - Use one representative per class of input (if negative numbers must fail, test -3, not also -1 and
-    -712) and do not take a cartesian product over independent parameters.
-  - Legacy has no unit tests. That does not justify a full matrix of device tests.
 
 ## Security model
 
 The firmware protects the properties below against an attacker who may control the host completely (computer,
 USB or Bluetooth stack, connected software), take physical possession of the device and attack it invasively,
 replace it or tamper with it unnoticed (evil maid), or tamper with it in the supply chain. Check every change
-against them. They are listed by how often they matter.
+against them, both when writing it and when reviewing it. They are listed by how often they matter.
 
 - **Confirmation integrity**: what the device shows is accurate, and security-critical actions require
   confirmation on the device that cannot be bypassed. This is the main thing to check in a new workflow and in
@@ -225,6 +224,16 @@ against them. They are listed by how often they matter.
   - **Availability**: a remote attacker cannot make the device permanently unusable.
 - CoinJoin is no longer supported by Trezor Suite and its code is legacy. Treat issues specific to it
   leniently.
+
+Two rules apply when a change touches the code they concern:
+
+- **Safety checks**: code whose behaviour depends on the safety check level (e.g. a path check that passes
+  when the level is not `Strict`) must follow `docs/common/safety-checks.md`, in particular the warnings
+  required when the checks are disabled.
+- **Build gating**: the properties hold only for a production build, which must not include debuglink,
+  development keys, the insecure RNG or the storage test mode. When a change touches a build
+  option, feature flag or `#ifdef` that guards one of them, check that it still does. If a forbidden
+  combination can be built, make `xtask` reject it.
 
 ## Conventions
 
