@@ -379,14 +379,16 @@ async def show_warning(
     subheader: str | None = None,
     button: str | None = None,
     br_code: ButtonRequestType = ButtonRequestType.Warning,
+    danger: bool = True,
 ) -> None:
+    """`danger=False` draws the less severe (yellow) variant."""
     button = button or TR.buttons__continue_anyway  # def_arg
     with trezorui_api.show_warning(
         title=TR.words__important,
         button=button,
         description=content,
         value=subheader or "",
-        danger=True,
+        danger=danger,
     ) as layout:
         return await raise_if_not_confirmed(
             layout,

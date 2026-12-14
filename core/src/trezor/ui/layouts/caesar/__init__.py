@@ -490,6 +490,7 @@ async def show_warning(
     verb_cancel: str | None = None,
     br_code: ButtonRequestType = ButtonRequestType.Warning,
     exc: ExceptionType | None = ActionCancelled,
+    danger: bool = True,  # unused: the wrapper keeps Caesar's default style
 ) -> ui.UiResult:
     from trezor import translations
 

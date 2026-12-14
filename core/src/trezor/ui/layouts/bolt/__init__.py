@@ -456,6 +456,7 @@ async def show_warning(
     button: str | None = None,
     verb_cancel: str | None = None,
     br_code: ButtonRequestType = ButtonRequestType.Warning,
+    danger: bool = True,  # unused: Bolt has one warning style
 ) -> None:
     button = button or TR.buttons__continue  # def_arg
     with trezorui_api.show_warning(
