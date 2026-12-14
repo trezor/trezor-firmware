@@ -17,9 +17,14 @@
 from __future__ import annotations
 
 import typing as t
+from hashlib import blake2s
 
+import pytest
+
+from trezorlib import messages
 from trezorlib._internal.bootargs import BootArgs, BootCommand
 from trezorlib._internal.bootloader_emulator import BootloaderStartup, ExitKind
+from trezorlib.exceptions import TrezorFailure
 
 from .common import confirm
 
@@ -94,3 +99,22 @@ def test_install_on_device_with_firmware(bootloader: "BootloaderRunner") -> None
     assert record.bootargs.command == BootCommand.REBOOT
     # same vendor: the seed survives the upgrade
     assert record.storage_erased is False
+
+
+def test_install_declared_size_too_small(bootloader: "BootloaderRunner") -> None:
+    """An upload declared shorter than the signed image is rejected."""
+    emu = bootloader.start(BootloaderStartup())
+    ctx = emu.ctx
+
+    data = bootloader.make_firmware(version=VERSION, code_size=47 * 1024)
+    # still a valid size on its own, but it ends before the signed code does
+    length = len(data) - 16 * 1024
+
+    resp = ctx.wire.call(
+        messages.FirmwareErase(length=length), expect=messages.FirmwareRequest
+    )
+    payload = data[resp.offset : resp.offset + resp.length]
+    with pytest.raises(TrezorFailure, match="Wrong firmware size"):
+        ctx.wire.call(
+            messages.FirmwareUpload(payload=payload, hash=blake2s(payload).digest())
+        )
