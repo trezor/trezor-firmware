@@ -524,3 +524,30 @@ def sign_typed_data_hash(
         ),
         expect=messages.EthereumTypedDataSignature,
     )
+
+
+@workflow(capability=messages.Capability.Ethereum_EIP7702)
+def sign_auth_eip7702(
+    session: Session,
+    n: Address,
+    *,
+    delegate: str,
+    chain_id: int,
+    nonce: int,
+    encoded_network: bytes | None = None,
+) -> messages.EthereumAuth7702Signature:
+    """Sign a standalone EIP-7702 authorization of `delegate` (all zeroes to revoke).
+
+    `nonce` is the nonce of the authorizing account at the time the authorization is
+    processed: its current nonce, unless the same account also sends the transaction.
+    """
+    return session.call(
+        messages.EthereumSignAuth7702(
+            address_n=n,
+            chain_id=chain_id,
+            delegate=delegate,
+            nonce=nonce,
+            definitions=messages.EthereumDefinitions(encoded_network=encoded_network),
+        ),
+        expect=messages.EthereumAuth7702Signature,
+    )
