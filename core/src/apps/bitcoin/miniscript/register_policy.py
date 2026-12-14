@@ -104,5 +104,5 @@ async def register_policy(
     )
 
     await store_policy(coin, policy, info, ward)
-    show_continue_in_app("Policy registered")
+    show_continue_in_app(TR.bitcoin__policy_registered)
     return Success()
