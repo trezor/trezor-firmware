@@ -31,6 +31,35 @@
                 ],
                 "tx_bytes_hex": "04f8c80102830186a08407bd666d830110179414495e5ef84823170b62176913d798b26a1a1a698080c0f85cf85a019400000000000000000000000000000000000000000301a03a4f2e8e70d2174356396d914ead9c0efa97fdbfee50baa3f6776d7e27b334c3a0663d78fbc752214d6f6c58d1d6ea837de7edbca815060170aff07d4f8f3c647180a0b99bf4d14da2a4be21296f7a630247e2df1cfe92e2378d7953d6b6891e9d0d69a04092b5ef8655d6f92df283195c9e5195dff96b48bea65f98e6a4d0ae6253593b"
             }
+        },
+        {
+            "name": "ambire_delegate_with_calldata_and_value",
+            "parameters": {
+                "comment": "calldata and value next to the authorization",
+                "path": "m/44'/60'/0'/0/0",
+                "delegate": "0x5A7FC11397E9a8AD41BF10bf13F22B0a63f96f6d",
+                "chain_id": 1,
+                "to_address": "0x14495E5EF84823170B62176913d798B26a1a1A69",
+                "nonce": 7,
+                "value": 1000,
+                "data": "abcdef0100000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000001",
+                "gas_limit": 69655,
+                "max_gas_fee": 129853037,
+                "max_priority_fee": 100000
+            },
+            "result": {
+                "auth7702_list_hex": [
+                    [
+                        "01",
+                        "5a7fc11397e9a8ad41bf10bf13f22b0a63f96f6d",
+                        "08",
+                        "",
+                        "97eeb5446ad7142d91a0bf2b5e9ecb138c209824e1e4de0cde894fc830f93a9e",
+                        "5fafb49ef67634e20a9ac5a80b7bffd48b36afaf2804779d7c22fca0fcf96ec2"
+                    ]
+                ],
+                "tx_bytes_hex": "04f9010f0107830186a08407bd666d830110179414495e5ef84823170b62176913d798b26a1a1a698203e8b844abcdef0100000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000001c0f85cf85a01945a7fc11397e9a8ad41bf10bf13f22b0a63f96f6d0880a097eeb5446ad7142d91a0bf2b5e9ecb138c209824e1e4de0cde894fc830f93a9ea05fafb49ef67634e20a9ac5a80b7bffd48b36afaf2804779d7c22fca0fcf96ec280a026cd6a7e7a05a59d5c3183812518757e09f7864ef879039b91e2eeb46d8afd38a0083776109ca4e7e0e6b21e63000619120fe7d15e68f34af08bc95a35b6c5d08d"
+            }
         }
     ]
 }

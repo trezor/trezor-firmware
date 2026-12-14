@@ -113,6 +113,7 @@ def test_sign_eip7702_errors(session: Session, parameters, result):
 def test_sign_eip7702_mainnet(session: Session, parameters: dict, result: dict):
     device.apply_settings(session, experimental_features=True)
 
+    data = bytes.fromhex(parameters.get("data", ""))
     res = ethereum.sign_tx_eip1559(
         session,
         n=parse_path(parameters["path"]),
@@ -123,6 +124,7 @@ def test_sign_eip7702_mainnet(session: Session, parameters: dict, result: dict):
         max_priority_fee=parameters["max_priority_fee"],
         max_gas_fee=parameters["max_gas_fee"],
         gas_limit=parameters["gas_limit"],
+        data=data,
         auth7702=EthereumAuth7702(delegate=parameters["delegate"]),
     )
     auth7702_list = [
@@ -137,7 +139,7 @@ def test_sign_eip7702_mainnet(session: Session, parameters: dict, result: dict):
         parameters["gas_limit"],
         decode_hex(parameters["to_address"]),
         parameters["value"],
-        b"",  # data
+        data,
         [],  # access list
         res.auth7702_list,
         res.v,
