@@ -61,7 +61,8 @@ async def sign_tx_eip1559(
     check_common_fields(msg)
 
     # have a user confirm signing
-    await paths.validate_path(keychain, msg.address_n)
+    if msg.auth7702 is None:  # otherwise validated after the EIP-7702 checks
+        await paths.validate_path(keychain, msg.address_n)
 
     sender_bytes = keychain.derive(msg.address_n).ethereum_pubkeyhash()
     address_bytes = bytes_from_address(msg.to)
