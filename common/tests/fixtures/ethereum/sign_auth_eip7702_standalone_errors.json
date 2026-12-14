@@ -73,7 +73,7 @@
                 "chain_id": 1
             },
             "result": {
-                "error": "DataError: Forbidden key path"
+                "error": "DataError: Unknown account"
             }
         }
     ]

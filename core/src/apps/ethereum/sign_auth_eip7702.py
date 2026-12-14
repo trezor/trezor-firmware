@@ -20,17 +20,13 @@ async def sign_auth_eip7702(
     from trezor.messages import EthereumAuth7702Signature
     from trezor.ui.layouts import show_continue_in_app
 
-    from apps.common import paths
-
     from .sign_tx_eip1559 import confirm_eip7702, sign_eip7702
 
     address_n = msg.address_n
-    await paths.validate_path(keychain, address_n)
-
     # Unlike in a transaction, the nonce comes from the host:
     # the authorization may be sent by another account.
     delegate_bytes = await confirm_eip7702(
-        defs, address_n, msg.chain_id, msg.delegate, msg.nonce
+        keychain, defs, address_n, msg.chain_id, msg.delegate, msg.nonce
     )
     signature = sign_eip7702(
         keychain.derive(address_n), msg.chain_id, delegate_bytes, msg.nonce
