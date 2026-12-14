@@ -424,6 +424,7 @@
     "buttons__hold_to_confirm": "Hold to confirm",
     "buttons__info": "Info",
     "buttons__install": "Install",
+    "buttons__join": "Join",
     "buttons__more_info": "More info",
     "buttons__ok_i_understand": "Ok, I understand",
     "buttons__purchase": "Purchase",
@@ -1167,6 +1168,8 @@
     "misc__decrypt_value": "Decrypt value",
     "misc__enable_labeling": "Enable labeling?",
     "misc__encrypt_value": "Encrypt value",
+    "misc__join_refer_a_friend": "Join the Refer a Friend program?",
+    "misc__title_refer_a_friend": "Refer a Friend",
     "misc__title_suite_labeling": "Suite labeling",
     "modify_amount__decrease_amount": {
       "Bolt": "Decrease amount by:",

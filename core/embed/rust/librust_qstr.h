@@ -295,6 +295,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_buttons__hold_to_confirm;
   MP_QSTR_buttons__info;
   MP_QSTR_buttons__install;
+  MP_QSTR_buttons__join;
   MP_QSTR_buttons__more_info;
   MP_QSTR_buttons__ok_i_understand;
   MP_QSTR_buttons__purchase;
@@ -556,6 +557,8 @@ static void _librust_qstrs(void) {
   MP_QSTR_misc__decrypt_value;
   MP_QSTR_misc__enable_labeling;
   MP_QSTR_misc__encrypt_value;
+  MP_QSTR_misc__join_refer_a_friend;
+  MP_QSTR_misc__title_refer_a_friend;
   MP_QSTR_misc__title_suite_labeling;
   MP_QSTR_modify_amount__decrease_amount;
   MP_QSTR_modify_amount__increase_amount;
