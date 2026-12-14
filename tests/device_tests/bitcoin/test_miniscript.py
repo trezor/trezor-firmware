@@ -29,6 +29,7 @@ from trezorlib.tools import parse_path
 pytestmark = [
     pytest.mark.capabilities(messages.Capability.Miniscript),
     pytest.mark.experimental,
+    pytest.mark.models("delizia", "eckhart"),
 ]
 
 
