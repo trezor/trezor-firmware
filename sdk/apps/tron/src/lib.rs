@@ -86,7 +86,7 @@ pub fn app() -> Result<()> {
 
 /// Registration descriptor for the firmware-linked applet.
 #[cfg(feature = "builtin")]
-pub const APP_DESCRIPTOR: trezor_app_sdk::builtin::AppDescriptor =
+pub const APP_DESCRIPTOR: trezor_app_sdk::AppDescriptor =
     include!(concat!(env!("OUT_DIR"), "/app_descriptor.rs"));
 
 #[cfg(feature = "builtin")]
