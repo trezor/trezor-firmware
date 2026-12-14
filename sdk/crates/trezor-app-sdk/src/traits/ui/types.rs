@@ -58,47 +58,6 @@ impl<'a> SourceRef<'a> {
     }
 }
 
-/// An optional borrowed string.
-///
-/// Not a stabby `Option<Str>`: stabby cannot niche that, and its `Option`
-/// is not `Copy`. A flag next to the bytes is both.
-#[stabby::stabby]
-#[derive(Copy, Clone, PartialEq, Eq)]
-pub struct OptStr<'a> {
-    inner: Str<'a>,
-    some: bool,
-}
-
-impl<'a> OptStr<'a> {
-    /// No string.
-    pub const NONE: Self = Self {
-        inner: Str::new(""),
-        some: false,
-    };
-
-    /// Borrows `s`, if any.
-    pub const fn new(s: Option<&'a str>) -> Self {
-        match s {
-            Some(s) => Self {
-                inner: Str::new(s),
-                some: true,
-            },
-            None => Self::NONE,
-        }
-    }
-
-    /// The borrowed string, if any.
-    pub fn as_str(&self) -> Option<&'a str> {
-        self.some.then(|| self.inner.as_str())
-    }
-}
-
-impl<'a> From<Option<&'a str>> for OptStr<'a> {
-    fn from(s: Option<&'a str>) -> Self {
-        Self::new(s)
-    }
-}
-
 /// One fact in a [`ReviewRequest`] or one of its extras. Each kind carries only
 /// what it needs, and decides how core formats and draws it: the app chooses
 /// the kind by what the value is, never by how it should look.
@@ -268,16 +227,16 @@ pub struct ReviewRequest<'a> {
 /// An address or public key of the person's own, sent as
 /// [`TrezorUiEnumV1::VerifyAddress`] or [`TrezorUiEnumV1::VerifyPubkey`].
 #[stabby::stabby]
-#[derive(Copy, Clone)]
+#[derive(Clone)]
 pub struct VerifyRequest<'a> {
     /// The step's name, relative to the app.
     pub step: Str<'a>,
     /// The address or public key.
     pub value: Str<'a>,
     /// The account it belongs to.
-    pub account: OptStr<'a>,
+    pub account: stabby::option::Option<Str<'a>>,
     /// Its derivation path.
-    pub path: OptStr<'a>,
+    pub path: stabby::option::Option<Str<'a>>,
 }
 
 /// The end of a flow, sent as [`TrezorUiEnumV1::Done`].
@@ -296,7 +255,7 @@ pub struct DoneRequest<'a> {
 /// renumbered or reused.
 #[stabby::stabby]
 #[repr(C, u8)]
-#[derive(Copy, Clone)]
+#[derive(Clone)]
 pub enum TrezorUiEnumV1<'a> {
     /// Facts to read and answer.
     Review(ReviewRequest<'a>) = 0,

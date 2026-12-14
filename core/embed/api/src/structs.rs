@@ -203,24 +203,37 @@ impl<'a, S: Fallible + Writer + ?Sized> SerializeWith<stabby::str::Str<'a>, S> f
     }
 }
 
-/// Archives an SDK [`app::OptStr`] as `Option<ArchivedBox<str>>` would.
+/// Archives an SDK optional string, a [`stabby::option::Option`] of
+/// [`stabby::str::Str`], as `Option<ArchivedBox<str>>` would.
 pub struct OptStr;
 
-impl<'a> ArchiveWith<app::OptStr<'a>> for OptStr {
+impl<'a> ArchiveWith<stabby::option::Option<stabby::str::Str<'a>>> for OptStr {
     type Archived = ArchivedOption<ArchivedBox<str>>;
     type Resolver = Option<BoxResolver>;
 
-    fn resolve_with(field: &app::OptStr<'a>, resolver: Self::Resolver, out: Place<Self::Archived>) {
-        field.as_str().map(StrSlice::new).resolve(resolver, out)
+    fn resolve_with(
+        field: &stabby::option::Option<stabby::str::Str<'a>>,
+        resolver: Self::Resolver,
+        out: Place<Self::Archived>,
+    ) {
+        field
+            .as_ref()
+            .map(|s| StrSlice::new(s.as_str()))
+            .resolve(resolver, out)
     }
 }
 
-impl<'a, S: Fallible + Writer + ?Sized> SerializeWith<app::OptStr<'a>, S> for OptStr {
+impl<'a, S: Fallible + Writer + ?Sized>
+    SerializeWith<stabby::option::Option<stabby::str::Str<'a>>, S> for OptStr
+{
     fn serialize_with(
-        field: &app::OptStr<'a>,
+        field: &stabby::option::Option<stabby::str::Str<'a>>,
         serializer: &mut S,
     ) -> Result<Self::Resolver, S::Error> {
-        field.as_str().map(StrSlice::new).serialize(serializer)
+        field
+            .as_ref()
+            .map(|s| StrSlice::new(s.as_str()))
+            .serialize(serializer)
     }
 }
 
@@ -412,10 +425,10 @@ pub struct VerifyRequestDef<'a> {
     pub value: stabby::str::Str<'a>,
     /// The account it belongs to.
     #[rkyv(with = OptStr)]
-    pub account: app::OptStr<'a>,
+    pub account: stabby::option::Option<stabby::str::Str<'a>>,
     /// Its derivation path.
     #[rkyv(with = OptStr)]
-    pub path: app::OptStr<'a>,
+    pub path: stabby::option::Option<stabby::str::Str<'a>>,
 }
 
 /// How an [`app::DoneRequest`] travels.

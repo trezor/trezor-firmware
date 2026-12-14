@@ -32,7 +32,7 @@ use stabby::slice::{Slice, SliceMut};
 use stabby::str::Str;
 
 use super::{
-    Answer, DoneRequest, OptStr, ProgressV1, ReviewRequest, Source, SourceRef, TrezorUiEnumV1,
+    Answer, DoneRequest, ProgressV1, ReviewRequest, Source, SourceRef, TrezorUiEnumV1,
     TrezorUiResultV1, UiV1, UiV1Vtable, VerifyRequest, WireField,
 };
 use crate::Result;
@@ -154,8 +154,8 @@ fn request_numbers() -> Vec<String> {
     let verify = VerifyRequest {
         step: s,
         value: s,
-        account: OptStr::NONE,
-        path: OptStr::NONE,
+        account: stabby::option::Option::None(),
+        path: stabby::option::Option::None(),
     };
     let variants = [
         (
@@ -168,7 +168,10 @@ fn request_numbers() -> Vec<String> {
                 answer: Answer::Confirm,
             })),
         ),
-        ("VerifyAddress", tag(&TrezorUiEnumV1::VerifyAddress(verify))),
+        (
+            "VerifyAddress",
+            tag(&TrezorUiEnumV1::VerifyAddress(verify.clone())),
+        ),
         ("VerifyPubkey", tag(&TrezorUiEnumV1::VerifyPubkey(verify))),
         (
             "Done",

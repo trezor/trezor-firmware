@@ -8,6 +8,8 @@
 //! its QR code, the account and path, the "does not match" screen and the
 //! "confirmed" message. The app sees one answer.
 
+use stabby::str::Str;
+
 use crate::Result;
 use crate::traits::ui::{TrezorUiEnumV1, VerifyRequest};
 use crate::ui::call::{call, confirmed};
@@ -23,8 +25,8 @@ fn verify<'a>(
     confirmed(call(variant(VerifyRequest {
         step: step.into(),
         value: value.into(),
-        account: account.into(),
-        path: path.into(),
+        account: account.map(Str::new).into(),
+        path: path.map(Str::new).into(),
     }))?)
 }
 
