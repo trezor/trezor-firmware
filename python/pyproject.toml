@@ -48,7 +48,7 @@ stellar = [
 ]
 ble = [
     # exclude windows as socket.dev doesn't like winrt-windows-devices-radios
-    "bleak>=3.0.2; python_version >= '3.10' and sys_platform != 'win32'",
+    "bleak>=3.1.0; python_version >= '3.10' and sys_platform != 'win32'",
 ]
 full = ["trezor[ble,ethereum,extra,hidapi,qt-widgets,stellar]"]
 
