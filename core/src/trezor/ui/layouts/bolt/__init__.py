@@ -1587,6 +1587,8 @@ if not utils.BITCOIN_ONLY:
                     (TR.ethereum__delegating, account, False),
                     (TR.ethereum__to, delegate_name, False),
                     network_item,
+                    # TODO: switch to non-Cardano specific string
+                    (TR.cardano__nonce, str(nonce), False),
                 )
             ),
             hold=True,
@@ -1599,8 +1601,6 @@ if not utils.BITCOIN_ONLY:
                     (TR.words__account, account, False),
                     (TR.address_details__derivation_path, account_path, False),
                     (TR.ethereum__smart_info, delegate_addr, False),
-                    # TODO: switch to non-Cardano specific string
-                    (TR.cardano__nonce, str(nonce), False),
                 )
             ),
         )
@@ -1631,6 +1631,8 @@ if not utils.BITCOIN_ONLY:
                 (
                     (TR.ethereum__approve_revoke_from, account, False),
                     network_item,
+                    # TODO: switch to non-Cardano specific string
+                    (TR.cardano__nonce, str(nonce), False),
                 )
             ),
             verb=TR.buttons__confirm,
@@ -1643,8 +1645,6 @@ if not utils.BITCOIN_ONLY:
                 (
                     (TR.words__account, account, False),
                     (TR.address_details__derivation_path, account_path, False),
-                    # TODO: switch to non-Cardano specific string
-                    (TR.cardano__nonce, str(nonce), False),
                 )
             ),
         )
