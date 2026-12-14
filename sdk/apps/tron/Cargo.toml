@@ -30,7 +30,7 @@ test = false
 required-features = ["standalone"]
 
 [dependencies]
-trezor-app-sdk = { path = "../../crates/trezor-app-sdk", default-features = false, features = ["app"] }
+trezor-app-sdk = { path = "../../crates/trezor-app-sdk", default-features = false, features = ["app_runtime"] }
 prost = { version = "0.14.1", default-features = false, features = ["derive"] }
 ufmt = { version = "0.2.0", default-features = false }
 primitive-types = { version = "0.14.0", default-features = false }
@@ -46,7 +46,7 @@ trezor-app-build = { path = "../../crates/trezor-app-build" }
 [features]
 default = ["standalone"]
 # The binary's runtime hooks; `cargo app-tool` enables this, firmware does not.
-standalone = ["trezor-app-sdk/app_runtime", "trezor-app-sdk/nightly"]
+standalone = ["trezor-app-sdk/standalone", "trezor-app-sdk/nightly"]
 # Firmware links the library without the standalone linker setup.
 builtin = []
 
