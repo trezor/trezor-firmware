@@ -4,7 +4,7 @@
 #![no_std]
 
 use rtl::CSlice;
-pub use trezor_app_sdk::builtin::AppDescriptor;
+pub use trezor_app_sdk::AppDescriptor;
 pub use trezor_app_sdk::traits::AppletMain;
 
 static APPS: &[AppDescriptor] = &[
