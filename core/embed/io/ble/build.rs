@@ -5,6 +5,8 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
 
     lib.add_define("USE_BLE", Some("1"));
 
+    lib.add_source("ble/ble_poll.c");
+
     if cfg!(feature = "emulator") {
         lib.add_sources(["ble/unix/ble.c"]);
     } else if cfg!(feature = "mcu_stm32u5") {
