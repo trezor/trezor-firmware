@@ -179,7 +179,7 @@ def cli() -> None:
 @click.option(
     "--contact-attestation",
     is_flag=True,
-    help="Ask the device to attest the shown address with the contact identity key",
+    help="Ask the device to attest the address with the contact identity key",
 )
 @with_session
 def get_address(

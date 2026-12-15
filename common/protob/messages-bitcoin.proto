@@ -122,8 +122,8 @@ message GetAddress {
         [default = SPENDADDRESS];  // used to distinguish between various address formats (non-segwit, segwit, etc.)
     optional bool ignore_xpub_magic = 6;     // ignore SLIP-0132 XPUB magic, use xpub/tpub prefix for all account types
     optional bool chunkify = 7;              // display the address in chunks of 4 characters
-    optional bool contact_attestation = 11;  // sign the shown address with the contact identity key
-                                             // (requires show_display; see Address.contact_signature)
+    optional bool contact_attestation = 11;  // sign the address with the contact identity key, without
+                                             // a confirmation (see Address.contact_signature)
 }
 
 /**

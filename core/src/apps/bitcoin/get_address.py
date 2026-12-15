@@ -43,14 +43,13 @@ def _get_xpubs(
 def _can_attest(
     msg: GetAddress, keychain: Keychain, coin: CoinInfo, address: str
 ) -> bool:
-    """Attest only a single-sig receive address the user has just seen."""
+    """Attest only a single-sig receive address on a standard receive path."""
     from apps.common import contacts
 
     from .keychain import validate_path_against_script_type
 
     return (
-        bool(msg.show_display)
-        and not msg.multisig
+        not msg.multisig
         and contacts.is_attestable_path(msg.address_n)
         and keychain.is_in_keychain(msg.address_n)
         and validate_path_against_script_type(coin, msg)
@@ -187,20 +186,13 @@ async def get_address(msg: GetAddress, keychain: Keychain, coin: CoinInfo) -> Ad
     contact_signature: bytes | None = None
     contact_pubkey: bytes | None = None
     if msg.contact_attestation and _can_attest(msg, keychain, coin, address):
-        from trezor.enums import ButtonRequestType
-        from trezor.ui.layouts import confirm_action
-
         from apps.common import contacts
 
-        # The receive screen above only shows the address. Sharing hands the
-        # host a non-expiring proof that this address belongs to the user's
-        # contact identity, so it needs its own consent.
-        await confirm_action(
-            "contact_share_address",
-            "Share address",
-            description="Share this address with a contact? They will see it is yours.",
-            br_code=ButtonRequestType.ProtectCall,
-        )
+        # No screen, so the host can keep a contact supplied with addresses. The
+        # Trezor signs only an address it derived itself, and the payer's Trezor
+        # checks the signature before it names the contact, so a host cannot get
+        # a foreign address attested. A host can still collect these
+        # non-expiring proofs of ownership without the user knowing.
         contact_signature, contact_pubkey = await contacts.sign_address(
             coin.slip44, address
         )
