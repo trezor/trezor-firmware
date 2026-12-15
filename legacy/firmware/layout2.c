@@ -138,7 +138,7 @@ static const char *address_n_str(const uint32_t *address_n,
       memzero(path, sizeof(path));
       strlcpy(path, abbr, sizeof(path));
       // Account naming:
-      // "Legacy", "Legacy SegWit", "SegWit", "Taproot" and "Coinjoin" for
+      // "Legacy", "Legacy SegWit", "SegWit", "Taproot" and "Privacy" for
       // BIP44/P2PKH, BIP49/P2SH-P2WPKH, BIP84/P2WPKH, BIP86/P2TR, SLIP25/P2TR
       // respectively. For non-segwit coins we use only BIP44 with no special
       // naming.
@@ -151,7 +151,7 @@ static const char *address_n_str(const uint32_t *address_n,
       } else if (account_type == ACCOUNT_BIP86) {
         strlcat(path, " Taproot", sizeof(path));
       } else if (account_type == ACCOUNT_SLIP25) {
-        strlcat(path, " Coinjoin", sizeof(path));
+        strlcat(path, " Privacy", sizeof(path));
       }
 
       if (address_is_account) {
@@ -379,7 +379,7 @@ void layoutBusyscreen(void) {
   layoutLast = layoutBusyscreen;
 
   layoutDialog(&bmp_icon_warning, NULL, NULL, NULL, _("Please wait"), NULL,
-               _("Coinjoin in progress."), NULL, _("Do not disconnect"),
+               _("Privacy in progress."), NULL, _("Do not disconnect"),
                _("your Trezor."));
 }
 
@@ -740,7 +740,7 @@ void layoutAuthorizeCoinJoin(const CoinInfo *coin, uint64_t max_rounds,
     formatFeeRate(max_fee_per_kvbyte, str_fee_rate, sizeof(str_fee_rate),
                   coin->has_segwit);
     layoutDialogSwipe(&bmp_icon_question, _("Cancel"), _("Confirm"),
-                      _("Authorize coinjoin"), _("Maximum rounds:"),
+                      _("Authorize Privacy"), _("Maximum rounds:"),
                       str_max_rounds, _("Maximum mining fee:"), str_fee_rate,
                       NULL, NULL);
   } else {
@@ -749,7 +749,7 @@ void layoutAuthorizeCoinJoin(const CoinInfo *coin, uint64_t max_rounds,
     bn_format_amount(max_coordinator_fee_rate, NULL, "%", FEE_RATE_DECIMALS,
                      str_coord_fee_rate, sizeof(str_coord_fee_rate));
     layoutDialogSwipe(&bmp_icon_question, _("Cancel"), _("Confirm"),
-                      _("Authorize coinjoin"), _("Maximum coordinator"),
+                      _("Authorize Privacy"), _("Maximum coordinator"),
                       _("fee rate:"), str_coord_fee_rate, NULL, NULL, NULL);
   }
 }
@@ -757,7 +757,7 @@ void layoutAuthorizeCoinJoin(const CoinInfo *coin, uint64_t max_rounds,
 void layoutConfirmCoinjoinAccess(void) {
   layoutDialogSwipe(&bmp_icon_question, _("Cancel"), _("Confirm"), NULL,
                     _("Do you want to allow"), _("access to your"),
-                    _("coinjoin account?"), NULL, NULL, NULL);
+                    _("Privacy account?"), NULL, NULL, NULL);
 }
 
 void layoutVerifyAddress(const CoinInfo *coin, const char *address) {

@@ -720,13 +720,13 @@
     "cardano__warning": "Warnung",
     "cardano__withdrawal_for_address_template": "Auszahlung für {0} Adresse bestätigen",
     "cardano__x_of_y_signatures_template": "Erfordert {0} von {1} Signaturen.",
-    "coinjoin__access_account": "Auf CoinJoin-Konto zugreifen?",
+    "coinjoin__access_account": "Auf Privacy-Konto zugreifen?",
     "coinjoin__do_not_disconnect": "Trenne deinen Trezor nicht!",
     "coinjoin__max_coordinator_fee_pct": "Maximale Koordinatorgebühr",
     "coinjoin__max_mining_fee": "Maximale Mining-Gebühr",
     "coinjoin__max_rounds": "Maximale Runden",
-    "coinjoin__title": "Coinjoin autorisieren",
-    "coinjoin__title_progress": "Coinjoin läuft...",
+    "coinjoin__title": "Privacy autorisieren",
+    "coinjoin__title_progress": "Privacy läuft...",
     "coinjoin__waiting_for_others": "Auf andere warten...",
     "confirm_total__fee_rate": "Gebührensatz",
     "confirm_total__title_fee": {
@@ -1046,7 +1046,7 @@
       "Eckhart": "Backup fehlgeschlagen"
     },
     "homescreen__title_backup_needed": "Backup erforderlich",
-    "homescreen__title_coinjoin_authorized": "Coinjoin autorisiert",
+    "homescreen__title_coinjoin_authorized": "Privacy autorisiert",
     "homescreen__title_experimental_mode": "Experimentiermodus",
     "homescreen__title_no_usb_connection": {
       "Bolt": "Keine USB-Verbindung",

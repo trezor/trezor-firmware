@@ -1035,7 +1035,7 @@ class InputFlowShowXpubQRCode(InputFlowBase):
 
         br = yield
         layout = self.debug.read_layout()
-        if "coinjoin" in layout.title().lower() or br.code == B.UnknownDerivationPath:
+        if "privacy" in layout.title().lower() or br.code == B.UnknownDerivationPath:
             self.debug.press_yes()
             br = yield
 
@@ -1062,7 +1062,7 @@ class InputFlowShowXpubQRCode(InputFlowBase):
 
         br = yield
         layout = self.debug.read_layout()
-        if "coinjoin" in layout.title().lower() or br.code == B.UnknownDerivationPath:
+        if "privacy" in layout.title().lower() or br.code == B.UnknownDerivationPath:
             self.debug.press_yes()
             br = yield
 
@@ -1099,7 +1099,7 @@ class InputFlowShowXpubQRCode(InputFlowBase):
 
         br = yield
         layout = self.debug.read_layout()
-        if "coinjoin" in layout.title().lower() or br.code == B.UnknownDerivationPath:
+        if "privacy" in layout.title().lower() or br.code == B.UnknownDerivationPath:
             self.debug.press_yes()
             br = yield
             layout = self.debug.read_layout()
@@ -1150,7 +1150,7 @@ class InputFlowShowXpubQRCode(InputFlowBase):
 
         br = yield
         layout = self.debug.read_layout()
-        if "coinjoin" in layout.title().lower() or br.code == B.UnknownDerivationPath:
+        if "privacy" in layout.title().lower() or br.code == B.UnknownDerivationPath:
             self.debug.press_yes()
             br = yield
             layout = self.debug.read_layout()

@@ -529,7 +529,7 @@ def address_n_to_name(
             require_taproot=True,
         ),
         AccountType(
-            "Coinjoin",
+            "Privacy",
             PATTERN_SLIP25_TAPROOT,
             (InputScriptType.SPENDTAPROOT,),
             require_segwit=False,
