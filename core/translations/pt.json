@@ -626,7 +626,7 @@
     "coinjoin__max_mining_fee": "Taxa máx. de mineração",
     "coinjoin__max_rounds": "Máx. de rodadas",
     "coinjoin__title": "Autorizar Privacy",
-    "coinjoin__title_progress": "Transação Privacy em andamento...",
+    "coinjoin__title_progress": "Privacy em andamento...",
     "coinjoin__waiting_for_others": "Esperando por outros...",
     "confirm_total__fee_rate": "Fator de taxa",
     "confirm_total__title_fee": "Info. sobre taxas",

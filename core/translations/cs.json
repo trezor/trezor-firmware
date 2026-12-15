@@ -601,7 +601,7 @@
     "coinjoin__max_mining_fee": "Maximální poplatek za těžbu",
     "coinjoin__max_rounds": "Maximum kol",
     "coinjoin__title": "Schválení Privacy",
-    "coinjoin__title_progress": "Probíhá Privacy transakce...",
+    "coinjoin__title_progress": "Probíhá Privacy...",
     "coinjoin__waiting_for_others": "Čeká se na ostatní...",
     "confirm_total__fee_rate": "Výše poplatku",
     "confirm_total__title_fee": "Informace o poplatcích",

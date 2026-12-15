@@ -721,7 +721,7 @@
     },
     "coinjoin__max_rounds": "Nombre max de tours",
     "coinjoin__title": "Autoriser Privacy",
-    "coinjoin__title_progress": "Transaction Privacy en cours...",
+    "coinjoin__title_progress": "Privacy en cours...",
     "coinjoin__waiting_for_others": "En attente des autres...",
     "confirm_total__fee_rate": "Taux des frais",
     "confirm_total__title_fee": "Infos sur les frais",

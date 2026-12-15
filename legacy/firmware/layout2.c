@@ -379,8 +379,8 @@ void layoutBusyscreen(void) {
   layoutLast = layoutBusyscreen;
 
   layoutDialog(&bmp_icon_warning, NULL, NULL, NULL, _("Please wait"), NULL,
-               _("Privacy transaction"), _("in progress."),
-               _("Do not disconnect"), _("your Trezor."));
+               _("Privacy in progress."), NULL, _("Do not disconnect"),
+               _("your Trezor."));
 }
 
 static void render_address_dialog(const CoinInfo *coin, const char *address,

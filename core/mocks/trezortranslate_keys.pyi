@@ -282,7 +282,7 @@ class TR:
     coinjoin__max_mining_fee: str = "Max mining fee"
     coinjoin__max_rounds: str = "Max rounds"
     coinjoin__title: str = "Authorize Privacy"
-    coinjoin__title_progress: str = "Privacy transaction in progress..."
+    coinjoin__title_progress: str = "Privacy in progress..."
     coinjoin__waiting_for_others: str = "Waiting for others..."
     confirm_total__fee_rate: str = "Fee rate"
     confirm_total__title_fee: str = "Fee info"

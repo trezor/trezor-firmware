@@ -726,7 +726,7 @@
     "coinjoin__max_mining_fee": "Maximale Mining-Gebühr",
     "coinjoin__max_rounds": "Maximale Runden",
     "coinjoin__title": "Privacy autorisieren",
-    "coinjoin__title_progress": "Privacy-Transaktion läuft...",
+    "coinjoin__title_progress": "Privacy läuft...",
     "coinjoin__waiting_for_others": "Auf andere warten...",
     "confirm_total__fee_rate": "Gebührensatz",
     "confirm_total__title_fee": {

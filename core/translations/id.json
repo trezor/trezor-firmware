@@ -580,7 +580,7 @@
     "coinjoin__max_mining_fee": "Maks. biaya penambangan",
     "coinjoin__max_rounds": "Maks. putaran",
     "coinjoin__title": "Otorisasi Privacy",
-    "coinjoin__title_progress": "Transaksi Privacy berlangsung...",
+    "coinjoin__title_progress": "Privacy berlangsung...",
     "coinjoin__waiting_for_others": "Menunggu yang lain...",
     "confirm_total__fee_rate": "Kurs biaya",
     "confirm_total__title_fee": "Info biaya",
