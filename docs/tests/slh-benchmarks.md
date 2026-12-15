@@ -59,8 +59,12 @@ Defines: the limits `SLH_MAX_N`, `SLH_MAX_D`, `SLH_MAX_K`, `SLH_MAX_TREE_H`,
 `SLH_MAX_WOTS_LEN`, the sets `SLH_HAVE_128F`, `SLH_HAVE_DRAFTS`,
 `SLH_HAVE_EIP8504`, the hashes `SLH_HASH_KECCAK`, `SLH_HASH_BLAKE2`, and
 `SLH_WOTS_W256` (w = 256), `SLH_HW_ANY_N`, `SLH_HW_TOPS16`,
-`SLH_HW_GENERIC_N16`, and for measurements only `SLH_HW_LAYOUT_PAD`,
-`SLH_BENCH_STACK_PAD`. For example a kernel as specialised as secmon, to
+`SLH_HW_GENERIC_N16`, `SLH_HW_C` (the HASH digests in C instead of
+`slh_hw_chain_thumb2.S`, with `SLH_HW_C_ASM_RESTORE` and
+`SLH_HW_C_ASM_SEED` putting the context restore and the seed block in
+inline assembly), and for measurements only `SLH_HW_LAYOUT_PAD`,
+`SLH_BENCH_STACK_PAD`. `SLH_HW_CFLAGS` adds compiler flags for the HASH
+driver alone (e.g. `-O3`). For example a kernel as specialised as secmon, to
 time the same code in SRAM5 and SRAM2:
 
 ```sh
@@ -107,7 +111,10 @@ request times one operation and returns milliseconds to the microsecond.
 - `core/tools/slh_experiments.py`: builds, flashes and measures variants and
   writes `report.md` with all tables. `list` shows the variants and the
   experiment sets (`baseline`, `placement`, `support`, `secmon-n20`,
-  `isolation`); `run <set>` runs one, `build <variant>` only builds.
+  `c-vs-asm`, `c-vs-asm-2`, `c-final`, `layout`, `isolation`); `run <set>`
+  runs one (`--from <label>` resumes), `build <variant>` only builds. The
+  report starts with a summary: the baseline in absolute values, every
+  other variant against it.
 
 ```sh
 core/tools/slh_experiments.py run placement -o results/placement

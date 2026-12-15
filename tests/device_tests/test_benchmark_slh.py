@@ -248,6 +248,15 @@ def test_slh_names(session: Session) -> None:
     if not patterns:
         pytest.skip("SLH_BENCH_NAMES not set")
     repeat = int(os.environ.get("SLH_BENCH_REPEAT", "1"))
+    # Resume: what an earlier, interrupted run saved is kept and not timed
+    # again.
+    out = os.environ.get("SLH_BENCH_JSON")
+    if out and os.path.exists(out):
+        with open(out) as f:
+            old = json.load(f)
+        RESULTS.update(old.get("ms", {}))
+        SAMPLES.update(old.get("samples", {}))
+        VECTORS.update(old.get("vectors", {}))
     short = [n[len(PREFIX) :] for n in slh_names(session) if n != LAST_RESULT]
     chosen = [
         n for n in short if any(fnmatch.fnmatchcase(n, p) for p in patterns.split(","))
@@ -255,6 +264,10 @@ def test_slh_names(session: Session) -> None:
     assert chosen, f"no benchmark matches {patterns}"
     for short_name in chosen:
         name = PREFIX + short_name
+        if short_name.removesuffix("/known-answers") in VECTORS or (
+            len(SAMPLES.get(name, ())) >= repeat
+        ):
+            continue  # saved by an earlier run
         if short_name.startswith("kat/") or short_name.endswith("/known-answers"):
             session, result = run_one(session, name)
             assert result.value is not None and result.value.endswith("ok"), name

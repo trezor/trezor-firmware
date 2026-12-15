@@ -730,9 +730,13 @@ const slh_hash_vt slh_hash_sha2_hw_opt2 = {
 #ifndef SLH_HW_C
 #define SLH_HW_C 0
 #endif
-// With SLH_HW_C: the context restore as inline assembly.
+// With SLH_HW_C: the context restore and the seed block as inline
+// assembly (the two fixed register bursts).
 #ifndef SLH_HW_C_ASM_RESTORE
 #define SLH_HW_C_ASM_RESTORE 0
+#endif
+#ifndef SLH_HW_C_ASM_SEED
+#define SLH_HW_C_ASM_SEED 0
 #endif
 
 #if SLH_HW_C
@@ -787,10 +791,34 @@ INLINE void c_restore(const uint32_t ctx[22], uint32_t w0) {
   volatile uint64_t *csr = (volatile uint64_t *)&HASH->CSR[0];
   const uint64_t *src = (const uint64_t *)ctx;
   csr[0] = (uint64_t)ctx[0] | (uint64_t)w0 << 32;
+#pragma GCC unroll 10
   for (int i = 1; i < 11; i++) csr[i] = src[i];
 #endif
 }
 #endif
+
+// The 64-byte seed block into DIN.
+INLINE void c_seed(const uint32_t seed[16]) {
+#if SLH_HW_C_ASM_SEED && !defined(SLH_HW_MOCK)
+  // 8 ldrd and 16 str, as the assembly: the compiler instead keeps the
+  // (loop-invariant) block in a stack copy and reloads it word by word.
+  volatile uint32_t *din = &HASH->DIN;
+  uint32_t a, b;
+  __asm volatile(
+      ".irp off, 0, 8, 16, 24, 32, 40, 48, 56\n"
+      "ldrd %[a], %[b], [%[src], #\\off]\n"
+      "str %[a], [%[din]]\n"
+      "str %[b], [%[din]]\n"
+      ".endr\n"
+      : [a] "=&r"(a), [b] "=&r"(b)
+      : [src] "r"(seed), [din] "r"(din)
+      : "memory");
+#else
+  // Unrolled, as the assembly writes it (-O2 keeps the loop).
+#pragma GCC unroll 16
+  for (int i = 0; i < 16; i++) hw_din(seed[i]);
+#endif
+}
 
 // The seed block, or the saved context with ADRSc word 0 pending; then
 // ADRSc words 1..4 (word 4 with the top half of the hash address rh).
@@ -800,7 +828,7 @@ INLINE void c_begin(bool ctx, const uint32_t *sc, const uint32_t aw[6],
     c_restore(sc, aw[0]);
   } else {
     C_INIT();
-    for (int i = 0; i < 16; i++) hw_din(sc[i]);
+    c_seed(sc);
     hw_din(aw[0]);
   }
   wait_flag(HASH_FLAG_DINIS);
@@ -864,6 +892,7 @@ INLINE void c_h16(bool ctx, uint32_t out[4], const uint32_t aw[6],
   uint32_t rh = __REV(h);
   c_begin(ctx, sc, aw, rh);
   uint32_t carry = rh >> 16;
+#pragma GCC unroll 8
   for (int i = 0; i < 8; i++) {
     hw_din(carry | pair[i] << 16);
     carry = pair[i] >> 16;

@@ -185,14 +185,63 @@ def scheme_report(res: dict, model: str = "T3W1") -> str:
     return "\n".join(out)
 
 
+def short_name(name: str) -> str:
+    """crypto/slh-dsa/128s/sha2-hw-ctx/sign-cached-usb-masked -> 128s ctx
+    sign-cached masked"""
+    n = name.replace(PREFIX, "").replace("sha2-hw-", "").replace("/", " ")
+    return n.replace("-usb-masked", " masked").replace("-usb-stopped", " stopped")
+
+
+def summary_table(exps: t.Sequence[tuple[str, str, dict]]) -> str:
+    """One row per experiment, one column per benchmark and the secmon
+    SLH flash: the first row (the baseline) in absolute values, every other
+    row as its change against it."""
+    names: list[str] = []
+    for _, _, r in exps:
+        for k in r.get("ms", {}):
+            if k not in names:
+                names.append(k)
+    if not exps:
+        return ""
+    base = exps[0][2]
+    worlds = [w for w in ("secmon", "kernel") if w in base.get("footprint", {})]
+    head = ["experiment"] + [short_name(k) for k in names]
+    head += [f"{w} flash" for w in worlds]
+    out = ["| " + " | ".join(head) + " |", "|---|" + "---:|" * (len(head) - 1)]
+    for i, (n, _, r) in enumerate(exps):
+        cells = [n]
+        for k in names:
+            v, b = r.get("ms", {}).get(k), base.get("ms", {}).get(k)
+            if v is None:
+                cells.append("–")
+            elif i == 0 or not b:
+                cells.append(f"{float(v):,.3f} ms")
+            else:
+                cells.append(f"{(float(v) / float(b) - 1) * 100:+.2f}%")
+        for w in worlds:
+            v = r.get("footprint", {}).get(w, {}).get("flash")
+            b = base["footprint"][w].get("flash")
+            if v is None:
+                cells.append("–")
+            elif i == 0:
+                cells.append(f"{v:,} B")
+            else:
+                cells.append(f"{v - b:+,} B")
+        out.append("| " + " | ".join(cells) + " |")
+    return "\n".join(out)
+
+
 def experiments_report(exps: t.Sequence[tuple[str, str, dict]]) -> str:
     """exps: (name, description, result) with result["ms"] and optionally
     result["footprint"] ({world: {flash, ram, stack}}). The first is the
-    baseline: each row against the row above, and a column against the
-    baseline for the timings."""
+    baseline. First a summary (the baseline in absolute values, every other
+    experiment against it), then per world and per benchmark each row
+    against the row above, with a column against the baseline."""
     out = ["| experiment | what changes |", "|---|---|"]
     out += [f"| {n} | {d} |" for n, d, _ in exps]
     out.append("")
+    out.append("Summary (first row absolute, the others against it):\n")
+    out.append(summary_table(exps) + "\n")
     worlds = sorted({w for _, _, r in exps for w in r.get("footprint", {})})
     for w in worlds:
         rows = [

@@ -68,20 +68,6 @@ class Variant:
     env: dict[str, str] = field(default_factory=dict)
 
 
-# Code alignment for the HASH driver (layout experiments).
-ALIGN = "-falign-functions=32 -falign-loops=32 -falign-jumps=16"
-VARIANT_BASE = {
-    "baseline": ("default build", {}),
-    "secmon-dispatch": (
-        "secmon n = 16 with the n != 16 dispatch compiled",
-        {"SLH_DEFINES_SECURE": "SLH_HW_ANY_N=1"},
-    ),
-    "secmon-n20-sizes": (
-        "secmon n <= 20 sizes, no n != 16 dispatch (no drafts)",
-        {"SLH_DEFINES_SECURE": f"{DRAFTS_N20} SLH_HW_ANY_N=0"},
-    ),
-}
-
 VARIANTS: dict[str, Variant] = {
     "baseline": Variant(
         "default build, the best measured: kernel all_but_128f (software, n <= 20), "
@@ -151,13 +137,38 @@ VARIANTS: dict[str, Variant] = {
             "SLH_HW_CFLAGS": "-O2",
         },
     ),
-    **{
-        f"{name}-align": Variant(
-            f"{VARIANT_BASE[name][0]}, the HASH driver's functions and loops aligned",
-            {**VARIANT_BASE[name][1], "SLH_HW_CFLAGS": ALIGN},
-        )
-        for name in VARIANT_BASE
-    },
+    "baseline-o2": Variant(
+        "default build, the HASH driver's C (around the assembly) at -O2",
+        {"SLH_HW_CFLAGS": "-O2"},
+    ),
+    "baseline-o3": Variant(
+        "default build, the HASH driver's C (around the assembly) at -O3",
+        {"SLH_HW_CFLAGS": "-O3"},
+    ),
+    "secmon-c-final-o2": Variant(
+        "secmon HASH digests in C at -O2, fixed loops unrolled (#pragma GCC "
+        "unroll), the context restore as inline assembly",
+        {
+            "SLH_DEFINES_SECURE": "SLH_HW_C=1 SLH_HW_C_ASM_RESTORE=1",
+            "SLH_HW_CFLAGS": "-O2",
+        },
+    ),
+    "secmon-c-final2-o2": Variant(
+        "secmon-c-final-o2 with the seed block as inline assembly too "
+        "(SLH_HW_C_ASM_SEED)",
+        {
+            "SLH_DEFINES_SECURE": "SLH_HW_C=1 SLH_HW_C_ASM_RESTORE=1 "
+            "SLH_HW_C_ASM_SEED=1",
+            "SLH_HW_CFLAGS": "-O2",
+        },
+    ),
+    "secmon-c-final-o3": Variant(
+        "secmon-c-final-o2 at -O3",
+        {
+            "SLH_DEFINES_SECURE": "SLH_HW_C=1 SLH_HW_C_ASM_RESTORE=1",
+            "SLH_HW_CFLAGS": "-O3",
+        },
+    ),
     **{
         f"secmon-stack{p}": Variant(
             f"secmon signer's stack moved by {p} B (data placement)",
@@ -225,16 +236,45 @@ SETS: dict[str, ExperimentSet] = {
         HW16,
         repeat=2,
     ),
-    "layout": ExperimentSet(
-        "whether aligning the HASH driver's code removes the n = 16 differences "
-        "between the general builds; the baseline before and after",
+    "c-vs-asm-2": ExperimentSet(
+        "C against the assembly with the driver's C at the same level: the "
+        "assembly at -O2 and -O3, C at -O3, the final C at -O2 and -O3",
         (
             "baseline",
-            "baseline-align",
+            "baseline-o2",
+            "baseline-o3",
+            "secmon-c-o3",
+            "secmon-c-final-o2",
+            "secmon-c-final-o3",
+            "baseline",
+        ),
+        HW16,
+        repeat=2,
+    ),
+    "c-final": ExperimentSet(
+        "the C candidates against the assembly at the same level: the "
+        "assembly at -O2, C at -O2 with the inline-assembly context restore, "
+        "and with the seed block in inline assembly too",
+        (
+            "baseline",
+            "baseline-o2",
+            "secmon-c-final-o2",
+            "secmon-c-final2-o2",
+            "baseline",
+        ),
+        HW16,
+        repeat=2,
+    ),
+    "layout": ExperimentSet(
+        "the n = 16 cost of a more general secmon (the n != 16 dispatch, n <= 20 "
+        "sizes) against moving the assembly (code layout); the baseline before "
+        "and after. (-falign-* does nothing at -Os, so alignment is not a "
+        "variant.)",
+        (
+            "baseline",
             "secmon-dispatch",
-            "secmon-dispatch-align",
             "secmon-n20-sizes",
-            "secmon-n20-sizes-align",
+            "secmon-layout256",
             "baseline",
         ),
         HW16,
@@ -304,22 +344,28 @@ def wait(pred: t.Callable[[str], bool], what: str, timeout: float = 180) -> None
 
 def flash(fw: Path, out: Path) -> None:
     with open(out / "flash.log", "a") as log:
-        sh(
-            [
-                "pytest",
-                TEST,
-                "-k",
-                "test_slh_reboot_to_bootloader",
-                "-o",
-                "addopts=",
-                "-q",
-                "-p",
-                "no:cacheprovider",
-            ],
-            ROOT,
-            {"SLH_BENCH_REBOOT": "1"},
-            log,
-        )
+        # The device leaves the bus while the test tears down, so pytest
+        # often fails after the reboot worked: the bootloader appearing is
+        # what counts.
+        try:
+            sh(
+                [
+                    "pytest",
+                    TEST,
+                    "-k",
+                    "test_slh_reboot_to_bootloader",
+                    "-o",
+                    "addopts=",
+                    "-q",
+                    "-p",
+                    "no:cacheprovider",
+                ],
+                ROOT,
+                {"SLH_BENCH_REBOOT": "1"},
+                log,
+            )
+        except click.ClickException:
+            pass
         wait(lambda d: "bootloader" in d, "the bootloader")
         for attempt in range(3):
             try:
@@ -334,29 +380,41 @@ def flash(fw: Path, out: Path) -> None:
 
 
 def bench(label: str, names: str, repeat: int, out: Path) -> dict:
+    """The benchmarks into <label>.json. A failed attempt (the device not
+    found right after flashing, a lost link) is retried; results already
+    saved are kept (test_slh_names resumes)."""
     path = out / f"{label}.json"
-    with open(out / f"{label}.bench.log", "w") as log:
-        sh(
-            [
-                "pytest",
-                TEST,
-                "-k",
-                "test_slh_names",
-                "-o",
-                "addopts=",
-                "-q",
-                "-p",
-                "no:cacheprovider",
-            ],
-            ROOT,
-            {
-                "SLH_BENCH_NAMES": names,
-                "SLH_BENCH_REPEAT": str(repeat),
-                "SLH_BENCH_JSON": str(path),
-                "PYTEST_TIMEOUT": "14400",
-            },
-            log,
-        )
+    for attempt in range(3):
+        try:
+            wait(lambda d: bool(d.strip()) and "bootloader" not in d, "the device")
+            with open(out / f"{label}.bench.log", "a") as log:
+                sh(
+                    [
+                        "pytest",
+                        TEST,
+                        "-k",
+                        "test_slh_names",
+                        "-o",
+                        "addopts=",
+                        "-q",
+                        "-p",
+                        "no:cacheprovider",
+                    ],
+                    ROOT,
+                    {
+                        "SLH_BENCH_NAMES": names,
+                        "SLH_BENCH_REPEAT": str(repeat),
+                        "SLH_BENCH_JSON": str(path),
+                        "PYTEST_TIMEOUT": "14400",
+                    },
+                    log,
+                )
+            break
+        except click.ClickException:
+            if attempt == 2:
+                raise
+            click.echo(f"[{label}] benchmarks failed, retrying")
+            time.sleep(15)
     return json.loads(path.read_text())
 
 
@@ -432,7 +490,8 @@ def build_cmd(variant: str, model: str, build_args: str, out: str) -> None:
     show_default=True,
     help="Flash the baseline at the end.",
 )
-def run_cmd(set_name, model, build_args, out, repeat, no_flash, restore) -> None:
+@click.option("--from", "start", help="Resume at this run label (earlier ones kept).")
+def run_cmd(set_name, model, build_args, out, repeat, no_flash, restore, start) -> None:
     """Run an experiment set (see `list`)."""
     s = SETS[set_name]
     o = Path(out or f"slh-experiments/{set_name}")
@@ -444,6 +503,10 @@ def run_cmd(set_name, model, build_args, out, repeat, no_flash, restore) -> None
         runs.append((label, name))
         meta = {"set": set_name, "model": model, "runs": runs}
         (o / "experiments.json").write_text(json.dumps(meta, indent=2))
+        if start is not None:
+            if label != start:
+                continue  # an earlier run, kept
+            start = None
         if name not in built:
             built[name] = build(name, model, build_args, o)
             fp = slh_footprint.footprint(model)
