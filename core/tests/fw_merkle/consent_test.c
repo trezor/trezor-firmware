@@ -3,7 +3,7 @@
  *
  * Firmware computes it over the boot header parts received over the wire
  * (auth part and Merkle proof, as separate fields), the bootloader over the
- * full header in flash; both call boot_header_consent.c and
+ * full header in flash; both call update_consent.c and
  * must agree. The digest covers the authenticated part and the Merkle proof
  * but stops before the unauthenticated part, so it is invariant under the
  * firmware_type rewrite and signature substitution.
@@ -41,7 +41,7 @@ static uint8_t manifest[300];
 /* Digest as the bootloader computes it: from the full header in flash. */
 static secbool digest_bootloader(const uint8_t *hdr_full,
                                  merkle_proof_node_t *out) {
-  return boot_header_consent_digest_header((const boot_header_auth_t *)hdr_full,
+  return update_consent_digest_from_header((const boot_header_auth_t *)hdr_full,
                                            manifest, sizeof(manifest), out);
 }
 
@@ -60,8 +60,8 @@ static secbool digest_firmware(const uint8_t *auth, size_t auth_len,
       size != proof_len) {
     return secfalse;
   }
-  return boot_header_consent_digest(auth, auth_len, proof, proof_len, manifest,
-                                    sizeof(manifest), out);
+  return update_consent_digest(auth, auth_len, proof, proof_len, manifest,
+                               sizeof(manifest), out);
 }
 
 /* Writes `len` bytes to <dir>/<name>. */
@@ -185,9 +185,11 @@ int main(int argc, char **argv) {
   size_t junk = 0;
   ck("reject: shorter than the auth struct",
      secfalse == boot_header_auth_check_size(hdr, AUTH - 1, &junk));
+  /* Size check only: the magic is not its business (boot_header_auth_get
+   * validates the header; a wrong magic just yields a digest nobody signed). */
   a->magic = 0xDEADBEEF;
-  ck("reject: bad magic",
-     secfalse == boot_header_auth_check_size(hdr, HDRSZ, &junk));
+  ck("size only: a bad magic still sizes",
+     sectrue == boot_header_auth_check_size(hdr, HDRSZ, &junk) && junk == AUTH);
   a->magic = BOOT_HEADER_MAGIC_TRZQ;
   a->auth_size = AUTH - 1;
   ck("reject: auth_size below the known struct",
@@ -210,14 +212,14 @@ int main(int argc, char **argv) {
   ck("reject: proof NULL out",
      secfalse == boot_header_proof_check_size(hdr + AUTH, PROOF, NULL));
   ck("reject: digest with zero-length manifest",
-     secfalse == boot_header_consent_digest(hdr, AUTH, hdr + AUTH, PROOF,
-                                            manifest, 0, &after));
+     secfalse == update_consent_digest(hdr, AUTH, hdr + AUTH, PROOF, manifest,
+                                       0, &after));
   ck("reject: digest with zero-length auth",
-     secfalse == boot_header_consent_digest(hdr, 0, hdr + AUTH, PROOF, manifest,
-                                            sizeof(manifest), &after));
+     secfalse == update_consent_digest(hdr, 0, hdr + AUTH, PROOF, manifest,
+                                       sizeof(manifest), &after));
   ck("reject: digest with zero-length proof",
-     secfalse == boot_header_consent_digest(hdr, AUTH, hdr + AUTH, 0, manifest,
-                                            sizeof(manifest), &after));
+     secfalse == update_consent_digest(hdr, AUTH, hdr + AUTH, 0, manifest,
+                                       sizeof(manifest), &after));
 
   printf("== a part off by its own size is refused (shifted split) ==\n");
   /* The same bytes split elsewhere would hash identically; each part must be

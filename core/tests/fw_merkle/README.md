@@ -1,16 +1,17 @@
 # Firmware Merkle-tree cross-validation
 
 The device (`sec/image`: `merkle.c`, `firmware_manifest.c`, `fw_variant.c`,
-`boot_header_consent.c`; `nrf_image.c`), the nRF's MCUboot
+`boot_header.c`, `update_consent.c`; `nrf_image.c`), the nRF's MCUboot
 (`image_pq.c`) and the host tooling (`trezorlib.merkle_tree`,
 `trezor_core_tools`) must agree byte-for-byte, and a mismatch is silent: images
 simply stop verifying. These harnesses compile the real device verification
-code against a host SHA-256 and replay vectors produced by the tooling.
+code and headers against a host SHA-256 (`stub/` supplies only
+`<trezor_model.h>`) and replay vectors produced by the tooling.
 
 | script | checks |
 | --- | --- |
 | `run.sh` | the firmware root and every variant's accept/reject policy |
-| `run_nrf.sh` | the nRF slot fold, its push gate and acceptance predicates |
+| `run_nrf.sh` | the nRF slot fold, its push gate and acceptance predicates, built as both a classic-nRF and a PQ-native-nRF model |
 | `run_founder_sig.sh` | the founder hybrid signature, with its negatives |
 | `run_consent.sh` | the consent digest trezorlib puts on the wire is the one the bootloader and the firmware compute from the same release |
 

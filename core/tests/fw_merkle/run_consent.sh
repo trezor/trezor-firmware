@@ -10,14 +10,16 @@ out="${TMPDIR:-/tmp}/consent_test"
 
 # The device sources under test (sec/image), compiled verbatim.
 sec=("$core/embed/sec/image/merkle.c" "$core/embed/sec/image/firmware_manifest.c"
-     "$core/embed/sec/image/fw_variant.c" "$core/embed/sec/image/boot_header_consent.c")
+     "$core/embed/sec/image/fw_variant.c" "$core/embed/sec/image/boot_header.c"
+     "$core/embed/sec/image/update_consent.c")
 echo "== compiling consent_test =="
-# shims.h is forced in with -include so the device source keeps its normal
-# include block for the real build.
+# The device sources compile against the real headers; stub/ supplies only
+# <trezor_model.h>.
 gcc -O2 -Wall -Wextra \
-    -I "$here" -I "$core/embed/sec/image" -I "$crypto" \
-    "$here/consent_test.c" \
-    -include "$here/shims.h" "${sec[@]}" \
+    -DIMAGE_HASH_SHA256 -DUSE_BOOT_UCB \
+    -I "$here" -I "$here/stub" -I "$core/embed/rtl/inc" \
+    -I "$core/embed/sec/image" -I "$core/embed/sec/image/inc" -I "$crypto" \
+    "$here/consent_test.c" "${sec[@]}" \
     "$crypto/sha2.c" "$crypto/memzero.c" -o "$out"
 
 vecdir="${TMPDIR:-/tmp}/consent_vector"

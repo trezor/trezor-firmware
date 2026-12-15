@@ -102,6 +102,12 @@ int main(void) {
   memcpy(root.bytes, NRF_MODEL_ROOT, 32);
   int fails = 0;
 
+#ifdef NRF_HOST_CLASSIC_MODEL
+  printf("== model with a classic nRF (key pool set) ==\n");
+#else
+  printf("== model with a PQ-native nRF (no key pool) ==\n");
+#endif
+
   /* model-id parse sanity */
   uint8_t mid[4];
   if (nrf_image_model_id(NRF_IMAGE, NRF_IMAGE_LEN, mid) &&
@@ -151,11 +157,13 @@ int main(void) {
   bad_ota[NRF_OTA_LEN - 1] ^= 0xFF;
   if (harness_ota_gate(bad_ota, NRF_OTA_LEN, &root, DEVICE_MODEL_ID, NULL,
                        NULL) != sectrue) {
-    printf("FAIL: classic unprotected tamper broke the fold "
-           "(leaf boundary moved?)\n");
+    printf(
+        "FAIL: classic unprotected tamper broke the fold "
+        "(leaf boundary moved?)\n");
     fails++;
   } else {
-    printf("classic: unprotected tamper still folds (leaf stops at prot): OK\n");
+    printf(
+        "classic: unprotected tamper still folds (leaf stops at prot): OK\n");
   }
 
   /* PQ-native image: genuine artifact folds */
@@ -207,10 +215,21 @@ int main(void) {
         (nrf_image_find_unprot_tlv(PQ_IMAGE, PQ_IMAGE_LEN, NRF_PQ_TLV_EC_SIG_1,
                                    &e_ec1) == NRF_PQ_EC_SIG_LEN);
     if (!have) {
-      printf("FAIL: could not read the PQ signature records from the fixture\n");
+      printf(
+          "FAIL: could not read the PQ signature records from the fixture\n");
       fails++;
     }
 
+#ifdef NRF_HOST_CLASSIC_MODEL
+    /* a classic-nRF model refuses founder images: its MCUboot would too */
+    if (nrf_image_verify_for_push(PQ_IMAGE, PQ_IMAGE_LEN, &root, e_slh0, e_slh1,
+                                  e_ec0, e_ec1) != secfalse) {
+      printf("FAIL: classic-nRF model ACCEPTED a founder image\n");
+      fails++;
+    } else {
+      printf("push gate: founder image refused on a classic-nRF model: OK\n");
+    }
+#else
     /* genuine PQ-native image -> safe to push */
     if (nrf_image_verify_for_push(PQ_IMAGE, PQ_IMAGE_LEN, &root, e_slh0, e_slh1,
                                   e_ec0, e_ec1) != sectrue) {
@@ -242,43 +261,15 @@ int main(void) {
       printf("push gate: tampered PQ material rejected: OK\n");
     }
 
-    /* a classic image is gated against its own scheme; shims_nrf.h links
-     * ed25519-donna so the acceptance predicate runs for real */
-    if (nrf_image_verify_for_push(NRF_IMAGE, NRF_IMAGE_LEN, &root, e_slh0,
-                                  e_slh1, e_ec0, e_ec1) != sectrue) {
-      printf("FAIL: push gate rejected a classic image (should be a no-op)\n");
-      fails++;
-    } else {
-      printf("push gate: classic image accepted (own-scheme predicate): OK\n");
-    }
-
-    /* rogue TLV in a classic image: its signatures verify and the fold passes,
-     * only the classic shape whitelist sees it */
-    if (nrf_image_verify_for_push(NRF_IMAGE_ROGUE, NRF_IMAGE_ROGUE_LEN, &root,
-                                  e_slh0, e_slh1, e_ec0, e_ec1) != secfalse) {
-      printf("FAIL: push gate ACCEPTED a classic image with a rogue TLV\n");
-      fails++;
-    } else {
-      printf("push gate: rogue TLV in a classic image rejected (shape): OK\n");
-    }
-
     /* TLV 0x10 not matching the computed hash: the record is unprotected, so
      * only comparing its value sees it. Skipping that bricks: MCUboot rejects
-     * after the STM has erased the nRF's only slot. Both schemes. */
+     * after the STM has erased the nRF's only slot. */
     if (nrf_image_verify_for_push(PQ_IMAGE_BADHASH, PQ_IMAGE_BADHASH_LEN, &root,
                                   e_slh0, e_slh1, e_ec0, e_ec1) != secfalse) {
       printf("FAIL: push gate ACCEPTED a PQ image whose 0x10 is wrong\n");
       fails++;
     } else {
       printf("push gate: corrupt 0x10 in a PQ image rejected: OK\n");
-    }
-    if (nrf_image_verify_for_push(NRF_IMAGE_BADHASH, NRF_IMAGE_BADHASH_LEN,
-                                  &root, e_slh0, e_slh1, e_ec0,
-                                  e_ec1) != secfalse) {
-      printf("FAIL: push gate ACCEPTED a classic image whose 0x10 is wrong\n");
-      fails++;
-    } else {
-      printf("push gate: corrupt 0x10 in a classic image rejected: OK\n");
     }
 
     /* ---- bounds discipline on the unauthenticated lengths ----------------
@@ -300,12 +291,45 @@ int main(void) {
         printf("FAIL: STM push gate ACCEPTED: %s\n", PQ_BOUNDS[i].what);
         fails++;
       } else if (nrf == 0 && present) {
-        printf("FAIL: nRF accepted what the STM refused (they must agree): %s\n",
-               PQ_BOUNDS[i].what);
+        printf(
+            "FAIL: nRF accepted what the STM refused (they must agree): %s\n",
+            PQ_BOUNDS[i].what);
         fails++;
       } else {
         printf("bounds: %s rejected by both: OK\n", PQ_BOUNDS[i].what);
       }
+    }
+#endif
+
+#ifdef NRF_HOST_CLASSIC_MODEL
+    /* a classic image is gated against its own scheme: the model's key pool
+     * and a real Ed25519 run the acceptance predicate */
+    if (nrf_image_verify_for_push(NRF_IMAGE, NRF_IMAGE_LEN, &root, e_slh0,
+                                  e_slh1, e_ec0, e_ec1) != sectrue) {
+      printf("FAIL: push gate rejected a classic image (should be a no-op)\n");
+      fails++;
+    } else {
+      printf("push gate: classic image accepted (own-scheme predicate): OK\n");
+    }
+
+    /* rogue TLV in a classic image: its signatures verify and the fold passes,
+     * only the classic shape whitelist sees it */
+    if (nrf_image_verify_for_push(NRF_IMAGE_ROGUE, NRF_IMAGE_ROGUE_LEN, &root,
+                                  e_slh0, e_slh1, e_ec0, e_ec1) != secfalse) {
+      printf("FAIL: push gate ACCEPTED a classic image with a rogue TLV\n");
+      fails++;
+    } else {
+      printf("push gate: rogue TLV in a classic image rejected (shape): OK\n");
+    }
+
+    /* TLV 0x10 not matching the computed hash, classic scheme */
+    if (nrf_image_verify_for_push(NRF_IMAGE_BADHASH, NRF_IMAGE_BADHASH_LEN,
+                                  &root, e_slh0, e_slh1, e_ec0,
+                                  e_ec1) != secfalse) {
+      printf("FAIL: push gate ACCEPTED a classic image whose 0x10 is wrong\n");
+      fails++;
+    } else {
+      printf("push gate: corrupt 0x10 in a classic image rejected: OK\n");
     }
 
     /* ---- the classic acceptance predicate, end to end ---------------------
@@ -337,6 +361,16 @@ int main(void) {
         printf("predicate: %s rejected: OK\n", bad[i].what);
       }
     }
+#else
+    /* a PQ-native model has no classic key pool: refuse rather than guess */
+    if (nrf_image_verify_for_push(NRF_IMAGE, NRF_IMAGE_LEN, &root, e_slh0,
+                                  e_slh1, e_ec0, e_ec1) != secfalse) {
+      printf("FAIL: PQ-native model ACCEPTED a classic image\n");
+      fails++;
+    } else {
+      printf("push gate: classic image refused on a PQ-native model: OK\n");
+    }
+#endif
   }
 
   /* ---- third implementation: the nRF's own (mcuboot image_pq.c) ------------
@@ -376,14 +410,14 @@ int main(void) {
         continue;
       }
 
-      /* 2. same leaf: H(0x00 || coproc_slot). The slot is built once here and
-       *    fed to both sides; what is checked is that both fold the same bytes
+      /* 2. same leaf: H(0x00 || model_tree_slot). The slot is built once here
+       * and fed to both sides; what is checked is that both fold the same bytes
        *    to the root Python signed. */
-      coproc_slot_t slot;
+      model_tree_slot_t slot;
       memset(&slot, 0, sizeof(slot));
-      memcpy(slot.tag, COPROC_SLOT_TAG, sizeof(slot.tag));
+      memcpy(slot.tag, MODEL_TREE_SLOT_TAG, sizeof(slot.tag));
       memcpy(slot.model, DEVICE_MODEL_ID, sizeof(slot.model));
-      slot.kind = (uint8_t)COPROC_KIND_NRF;
+      slot.kind = (uint8_t)MODEL_TREE_KIND_NRF;
       slot.index = 0;
       memcpy(slot.digest, nrf_hash, sizeof(slot.digest));
 
@@ -453,6 +487,7 @@ int main(void) {
       printf("nRF impl: malformed image rejected: OK\n");
     }
 
+#ifdef NRF_HOST_CLASSIC_MODEL
     /* ---- legacy sigmask -> key slots, exhaustive against MCUboot's logic ----
      * The legacy map is a bespoke 2-of-3 (not "i-th lowest set bit"), so it is
      * mirrored independently here and compared over all 256 masks, illegal
@@ -474,17 +509,21 @@ int main(void) {
         if ((ok == sectrue) != expect_ok ||
             (expect_ok && (got[0] != e0 || got[1] != e1))) {
           if (mismatches++ == 0) {
-            printf("FAIL: legacy sig slots differ for mask 0x%02x "
-                   "(ok=%d want=%d, got {%d,%d} want {%d,%d})\n",
-                   mask, ok == sectrue, expect_ok, got[0], got[1], e0, e1);
+            printf(
+                "FAIL: legacy sig slots differ for mask 0x%02x "
+                "(ok=%d want=%d, got {%d,%d} want {%d,%d})\n",
+                mask, ok == sectrue, expect_ok, got[0], got[1], e0, e1);
             fails++;
           }
         }
       }
       if (mismatches == 0) {
-        printf("legacy sigmask -> key slots: matches MCUboot for all 256 masks: OK\n");
+        printf(
+            "legacy sigmask -> key slots: matches MCUboot for all 256 masks: "
+            "OK\n");
       }
     }
+#endif
 
     /* ---- shape check: the rogue-TLV gap the fold cannot see ----------------
      */
@@ -550,8 +589,9 @@ int main(void) {
    * so the rejection above is the model-id comparison and nothing else. */
   if (harness_ota_gate(OTHER_OTA, OTHER_OTA_LEN, &root, OTHER_MODEL_ID, NULL,
                        NULL) != sectrue) {
-    printf("FAIL: other model's OTA does not fold -- the model-id negative "
-           "above is vacuous\n");
+    printf(
+        "FAIL: other model's OTA does not fold -- the model-id negative "
+        "above is vacuous\n");
     fails++;
   } else {
     printf("other model's OTA folds under this tree (premise holds): OK\n");

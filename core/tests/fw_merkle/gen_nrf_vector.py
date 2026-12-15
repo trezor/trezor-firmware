@@ -135,9 +135,9 @@ def main() -> None:
     # model-id TLV separates it (the misissuance case).
     slots = [
         nrf_tree.nrf_leaf_value(nrf_image),
-        nrf_tree.coproc_slot_value(
+        nrf_tree.model_tree_slot_value(
             DEVICE_MODEL,
-            nrf_tree.COPROC_KIND_NRF,
+            nrf_tree.MODEL_TREE_KIND_NRF,
             0,
             nrf_tree.mcuboot_image_hash(other_image),
         ),
@@ -153,9 +153,9 @@ def main() -> None:
     )
     wrong_kind_root, _ = nrf_tree.build_model_tree(
         [
-            nrf_tree.coproc_slot_value(
+            nrf_tree.model_tree_slot_value(
                 DEVICE_MODEL,
-                nrf_tree.COPROC_KIND_NRF + 1,
+                nrf_tree.MODEL_TREE_KIND_NRF + 1,
                 0,
                 nrf_tree.mcuboot_image_hash(nrf_image),
             )

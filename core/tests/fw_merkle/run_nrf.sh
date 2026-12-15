@@ -30,26 +30,38 @@ PYTHONPATH="$core/tools" python "$here/gen_nrf_vector.py" "$vec"
 
 # The device sources under test (sec/image), compiled verbatim.
 sec=("$core/embed/sec/image/merkle.c" "$core/embed/sec/image/firmware_manifest.c"
-     "$core/embed/sec/image/fw_variant.c" "$core/embed/sec/image/boot_header_consent.c"
-     "$core/embed/sec/image/model_tree.c")
-echo "== compiling nrf_crossvalidate =="
-# Ed25519 is the monorepo's trezor-crypto, the copy boot_header.c links on device.
-# --gc-sections: image_pq.c pulls in SLH-DSA that this harness never calls.
-gcc -O2 -Wall -Wextra \
-    -DPQ_HOST_TEST -DPARAMS="$params" -DMODEL_IDENTIFIER=0x31573354 \
-    -ffunction-sections -fdata-sections \
-    -I "$here" -I "$core/embed/sec/image" -I "$core/embed/sec/image/inc" \
-    -I "$core/embed/io/nrf" -I "$core/embed/io/nrf/inc" \
-    -I "$crypto" -I "$(dirname "$vec")" \
-    -I "$mcuboot/boot/bootutil/include" -I "$here/fih_host" \
-    -I "$mcuboot/ext/sphincsplus" \
-    "$here/nrf_crossvalidate.c" \
-    -include "$here/shims_nrf.h" "${sec[@]}" \
-    -include "$here/shims_nrf.h" "$core/embed/io/nrf/nrf_image.c" \
-    "$mcuboot/boot/bootutil/src/image_pq.c" \
-    "$here/fih_host.c" "$crypto/sha2.c" "$crypto/memzero.c" \
-    "$crypto/consteq.c" "$crypto"/ed25519-donna/*.c \
-    -Wl,--gc-sections -o "$out"
+     "$core/embed/sec/image/fw_variant.c")
 
-echo "== nRF founder-tree cross-validation =="
-"$out"
+# nrf_image.c serves two model kinds, so it is built and run as both: a model
+# with a classic nRF (key pool set; founder images refused) and one with a
+# PQ-native nRF (no key pool; classic images refused). See shims_nrf.h.
+# The device sources compile against the real headers; stub/ supplies only
+# <trezor_model.h>. -ffunction-sections + --gc-sections: image_pq.c pulls in
+# SLH-DSA that this harness never calls.
+build() {
+  gcc -O2 -Wall -Wextra "$@" \
+      -DSECURE_MODE -DIMAGE_HASH_SHA256 \
+      -DPQ_HOST_TEST -DPARAMS="$params" -DMODEL_IDENTIFIER=0x31573354 \
+      -ffunction-sections -fdata-sections \
+      -I "$here" -I "$here/stub" -I "$core/embed/rtl/inc" \
+      -I "$core/embed/sec/image" -I "$core/embed/sec/image/inc" \
+      -I "$core/embed/io/nrf" -I "$core/embed/io/nrf/inc" \
+      -I "$crypto" -I "$(dirname "$vec")" \
+      -I "$mcuboot/boot/bootutil/include" -I "$here/fih_host" \
+      -I "$mcuboot/ext/sphincsplus" \
+      -include "$here/shims_nrf.h" \
+      "$here/nrf_crossvalidate.c" "${sec[@]}" "$core/embed/io/nrf/nrf_image.c" \
+      "$mcuboot/boot/bootutil/src/image_pq.c" \
+      "$here/fih_host.c" "$crypto/sha2.c" "$crypto/memzero.c" \
+      "$crypto/consteq.c" "$crypto"/ed25519-donna/*.c \
+      -Wl,--gc-sections
+}
+
+echo "== compiling nrf_crossvalidate (classic-nRF and PQ-native-nRF models) =="
+build -DNRF_HOST_CLASSIC_MODEL -o "$out-classic"
+build -o "$out-pqnative"
+
+echo "== nRF founder-tree cross-validation: classic-nRF model =="
+"$out-classic"
+echo "== nRF founder-tree cross-validation: PQ-native-nRF model =="
+"$out-pqnative"
