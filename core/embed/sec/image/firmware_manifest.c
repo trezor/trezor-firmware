@@ -40,8 +40,6 @@ static void firmware_manifest_variant_leaf(const firmware_manifest_t* manifest,
                                            size_t len,
                                            merkle_proof_node_t* leaf) {
   static const uint8_t prefix0[] = {0x00};
-  static const uint8_t zeros[sizeof(firmware_manifest_entry_t)] = {0};
-  const uint8_t* base = (const uint8_t*)manifest;
   IMAGE_HASH_CTX ctx;
   IMAGE_HASH_INIT(&ctx);
   IMAGE_HASH_UPDATE(&ctx, prefix0, sizeof(prefix0));
@@ -50,7 +48,7 @@ static void firmware_manifest_variant_leaf(const firmware_manifest_t* manifest,
   // match gets the zeroed creator fields below; !fw_variant_is_official()
   // would widen that relaxation to NONE, INVALID and unknown codewords.
   if (fw_variant_is_custom(manifest->firmware_variant) != sectrue) {
-    IMAGE_HASH_UPDATE(&ctx, base, len);
+    IMAGE_HASH_UPDATE(&ctx, (const uint8_t*)manifest, len);
     IMAGE_HASH_FINAL(&ctx, leaf->bytes);
     return;
   }
@@ -62,26 +60,28 @@ static void firmware_manifest_variant_leaf(const firmware_manifest_t* manifest,
       break;
     }
   }
-  // Zeroed regions: firmware_version, and the app entry's [size .. end).
-  size_t v_off = (size_t)((const uint8_t*)manifest->firmware_version - base);
-  size_t v_len = sizeof(manifest->firmware_version);
-  size_t a_off = app ? (size_t)((const uint8_t*)&app->size - base) : len;
-  size_t a_len =
-      app ? (size_t)((const uint8_t*)(app + 1) - (const uint8_t*)&app->size)
-          : 0;
-
-  if (app == NULL || a_off + a_len > len || a_off < v_off + v_len) {
+  if (app == NULL) {
     // Malformed custom manifest -> hash verbatim; it won't match a signed leaf.
-    IMAGE_HASH_UPDATE(&ctx, base, len);
+    IMAGE_HASH_UPDATE(&ctx, (const uint8_t*)manifest, len);
     IMAGE_HASH_FINAL(&ctx, leaf->bytes);
     return;
   }
-  // [0,v_off) 0(v_len) [v_off+v_len, a_off) 0(a_len) [a_off+a_len, len)
-  IMAGE_HASH_UPDATE(&ctx, base, v_off);
-  IMAGE_HASH_UPDATE(&ctx, zeros, v_len);
-  IMAGE_HASH_UPDATE(&ctx, base + v_off + v_len, a_off - (v_off + v_len));
-  IMAGE_HASH_UPDATE(&ctx, zeros, a_len);
-  IMAGE_HASH_UPDATE(&ctx, base + a_off + a_len, len - (a_off + a_len));
+
+  // Zero the creator-owned fields in copies: firmware_version, and the first
+  // APP entry's size + code_hash. The caller has checked that `len` covers
+  // exactly the fixed part and module_count entries.
+  firmware_manifest_t hdr =
+      *manifest;  // fixed part only; entries[] is flexible
+  memset(hdr.firmware_version, 0, sizeof(hdr.firmware_version));
+  IMAGE_HASH_UPDATE(&ctx, (const uint8_t*)&hdr, sizeof(hdr));
+  for (size_t i = 0; i < manifest->module_count; i++) {
+    firmware_manifest_entry_t entry = manifest->entries[i];
+    if (&manifest->entries[i] == app) {
+      entry.size = 0;
+      memset(&entry.code_hash, 0, sizeof(entry.code_hash));
+    }
+    IMAGE_HASH_UPDATE(&ctx, (const uint8_t*)&entry, sizeof(entry));
+  }
   IMAGE_HASH_FINAL(&ctx, leaf->bytes);
 }
 
