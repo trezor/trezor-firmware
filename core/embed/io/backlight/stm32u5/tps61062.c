@@ -98,9 +98,6 @@ typedef struct {
   volatile uint8_t current_step;
   volatile uint8_t current_step_duty_cycle;
 
-  // Max backlight level
-  uint8_t max_level;
-
   // Gamma exponent
   float gamma_exp;
 
@@ -123,6 +120,11 @@ typedef struct {
 static backlight_driver_t g_backlight_driver = {
     .initialized = false,
 };
+
+// Maximal allowed backlight level, set by backlight_set_max_level().
+// Kept outside the driver struct so it survives the memset in
+// backlight_init() and can be set before the driver is initialized.
+static uint8_t g_backlight_max_level = BACKLIGHT_MAX_LEVEL_DEFAULT;
 
 static void backlight_shutdown(void);
 static void backlight_deinit_ll(void);
@@ -320,8 +322,6 @@ bool backlight_init(backlight_action_t action, float gamma_exp) {
   drv->prepare_buf_idx = 0;
   drv->locked_buf_idx = 1;
 
-  // Default no backlight max_level limit
-  drv->max_level = BACKLIGHT_MAX_LEVEL;
   drv->requested_level = BACKLIGHT_MIN_LEVEL;
 
   // Store gamma exponent
@@ -361,8 +361,9 @@ bool backlight_set(uint8_t val) {
   // Capture requested level.
   drv->requested_level = val;
 
-  // Limit requested level by max_level
-  uint8_t requested_level_limited = MIN(drv->requested_level, drv->max_level);
+  // Limit requested level by the maximal allowed level
+  uint8_t requested_level_limited =
+      MIN(drv->requested_level, g_backlight_max_level);
 
   // No action required
   if (requested_level_limited == drv->requested_level_limited) {
@@ -511,11 +512,12 @@ uint8_t backlight_get(void) {
 bool backlight_set_max_level(uint8_t max_level) {
   backlight_driver_t *drv = &g_backlight_driver;
 
-  if (!drv->initialized) {
-    return false;
-  }
+  g_backlight_max_level = max_level;
 
-  drv->max_level = max_level;
+  if (!drv->initialized) {
+    // Applied by the first backlight_set() after backlight_init()
+    return true;
+  }
 
   // The maximum value has been changed, so we need to reapply
   // the requested value
