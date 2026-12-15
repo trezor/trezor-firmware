@@ -5,6 +5,7 @@
 //!
 //! This module provides stub implementations of the Trezor crypto and API interfaces
 //! intended exclusively for use in unit tests. It must **not** be used in production builds.
+//! Its panics are deliberate: a test that misuses or exceeds the mocks should fail loudly.
 //!
 //! Each implementation is explicitly marked as either:
 //! - **Functional** — delegates to a real software implementation via a third-party crate.
