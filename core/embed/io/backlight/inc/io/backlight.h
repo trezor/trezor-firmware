@@ -63,7 +63,17 @@ bool backlight_set(uint8_t val);
 // Returns 0 if the backlight driver is not initialized.
 uint8_t backlight_get(void);
 
+// Default maximal backlight level, used until backlight_set_max_level()
+// is called. A board may override it in its header.
+#ifndef BACKLIGHT_MAX_LEVEL_DEFAULT
+#define BACKLIGHT_MAX_LEVEL_DEFAULT BACKLIGHT_MAX_LEVEL
+#endif
+
 // Set maximal backlight limit, limits the requested level to max_level value.
 //
-// Returns "False" if the backlight driver is not initialized.
+// The limit may be set before the driver is initialized and is kept across
+// backlight_deinit() and backlight_init(), so the first level set after
+// initialization is already limited.
+//
+// Returns "False" if the limit could not be applied to an initialized driver.
 bool backlight_set_max_level(uint8_t max_level);
