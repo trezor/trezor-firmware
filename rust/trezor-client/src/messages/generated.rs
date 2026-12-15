@@ -278,6 +278,8 @@ trezor_message_impl! {
     SolanaSignMessage => MessageType_SolanaSignMessage,
     SolanaMessageSignature => MessageType_SolanaMessageSignature,
     SolanaVerifyMessage => MessageType_SolanaVerifyMessage,
+    SolanaBlockhashRequest => MessageType_SolanaBlockhashRequest,
+    SolanaBlockhash => MessageType_SolanaBlockhash,
 }
 
 #[cfg(feature = "stellar")]

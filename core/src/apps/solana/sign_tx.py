@@ -52,6 +52,9 @@ async def sign_tx(
     except Exception:
         raise DataError("Invalid transaction")
 
+    # The blockhash that is about to be replaced is not shown.
+    blockhash = None if msg.replace_blockhash else transaction.blockhash
+
     skip_review = False
     if transaction.blind_signing:
         # reviewing a lengthy transaction may run into timeouts on the host
@@ -114,7 +117,7 @@ async def sign_tx(
         fee,
         address_n,
         signer_public_key,
-        transaction.blockhash,
+        blockhash,
         additional_tx_info,
         msg.payment_req,
         bool(msg.chunkify),
@@ -122,7 +125,18 @@ async def sign_tx(
         await confirm_instructions(
             address_n, signer_public_key, transaction, additional_tx_info
         )
-        await confirm_transaction(transaction.blockhash, fee)
+        await confirm_transaction(blockhash, fee)
+
+    # Whether the field holds a durable nonce, which must stay as it is, depends on
+    # the state of the chain, so it is up to the host not to ask for a replacement.
+    if msg.replace_blockhash:
+        from trezor.messages import SolanaBlockhash, SolanaBlockhashRequest
+        from trezor.wire.context import call
+
+        recent_blockhash = await call(SolanaBlockhashRequest(), SolanaBlockhash)
+        serialized_tx = transaction.serialized_with_blockhash(
+            recent_blockhash.blockhash
+        )
 
     signature = ed25519.sign(node.private_key(), serialized_tx)
     show_continue_in_app(TR.send__transaction_signed)

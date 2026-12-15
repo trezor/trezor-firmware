@@ -715,5 +715,29 @@ class TestSolanaTransactionFee(unittest.TestCase):
                 self.build_transaction(instructions)
 
 
+@unittest.skipUnless(not utils.BITCOIN_ONLY, "altcoin")
+class TestSolanaTransactionBlockhash(unittest.TestCase):
+    def test_replace(self):
+        new_blockhash = b"b" * 32
+        tx = ((1, 0, 1), TRANSFER_ACCOUNTS, [TRANSFER_INSTRUCTION])
+        # The blockhash is at a different offset in each transaction version.
+        for version in (None, 0, 1):
+            transaction = Transaction(build_tx(*tx, BLOCKHASH, version))
+            self.assertEqual(
+                bytes(transaction.serialized_with_blockhash(new_blockhash)),
+                build_tx(*tx, new_blockhash, version),
+            )
+            # The transaction itself stays as parsed.
+            self.assertEqual(transaction.blockhash, BLOCKHASH)
+
+    def test_replace_invalid_length(self):
+        transaction = Transaction(
+            build_tx((1, 0, 1), TRANSFER_ACCOUNTS, [TRANSFER_INSTRUCTION])
+        )
+        for length in (0, 31, 33):
+            with self.assertRaises(DataError):
+                transaction.serialized_with_blockhash(bytes(length))
+
+
 if __name__ == "__main__":
     unittest.main()

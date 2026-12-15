@@ -82,6 +82,7 @@ class Transaction:
     config_priority_fee: int
 
     def __init__(self, serialized_tx: AnyBytes) -> None:
+        self._serialized_tx = serialized_tx
         self._parse_transaction(serialized_tx)
         self._create_instructions()
         self._check_compute_budget_instructions()
@@ -115,7 +116,7 @@ class Transaction:
         num_of_addresses = parse_var_int(serialized_tx_reader)
         self._parse_addresses(serialized_tx_reader, num_of_addresses)
 
-        self.blockhash = parse_block_hash(serialized_tx_reader)
+        self._parse_blockhash(serialized_tx_reader)
 
         self._parse_instructions_legacy_v0(serialized_tx_reader)
 
@@ -124,7 +125,7 @@ class Transaction:
     def _parse_body_v1(self, serialized_tx_reader: BufferReader) -> None:
         config_mask = read_uint32_le(serialized_tx_reader)
 
-        self.blockhash = parse_block_hash(serialized_tx_reader)
+        self._parse_blockhash(serialized_tx_reader)
 
         num_of_instructions = serialized_tx_reader.get()
         num_of_addresses = serialized_tx_reader.get()
@@ -137,6 +138,10 @@ class Transaction:
         # v1 has no address lookup tables.
         self.address_lookup_tables_rw_addresses = []
         self.address_lookup_tables_ro_addresses = []
+
+    def _parse_blockhash(self, serialized_tx_reader: BufferReader) -> None:
+        self._blockhash_offset = serialized_tx_reader.offset
+        self.blockhash = parse_block_hash(serialized_tx_reader)
 
     def _parse_addresses(
         self, serialized_tx_reader: BufferReader, num_of_addresses: int
@@ -308,6 +313,20 @@ class Transaction:
             ):
                 self.blind_signing = True
                 break
+
+    def serialized_with_blockhash(self, blockhash: AnyBytes) -> bytearray:
+        """
+        Returns a copy of the serialized transaction with the blockhash replaced.
+        The transaction itself stays as parsed.
+        """
+        from trezor.utils import memcpy
+
+        if len(blockhash) != len(self.blockhash):
+            raise DataError("Invalid blockhash")
+
+        serialized_tx = bytearray(self._serialized_tx)
+        memcpy(serialized_tx, self._blockhash_offset, blockhash, 0)
+        return serialized_tx
 
     def get_visible_instructions(self) -> list[Instruction]:
         return [

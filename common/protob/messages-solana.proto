@@ -67,7 +67,11 @@ message SolanaTxAdditionalInfo {
 
 /**
  * Request: Ask device to sign a Solana transaction
+ * The device does not check whether replace_blockhash suits the transaction.
+ * The host must leave it unset if the blockhash field of the transaction holds
+ * a durable nonce or if other signers have already signed the transaction.
  * @start
+ * @next SolanaBlockhashRequest
  * @next SolanaTxSignature
  * @next Failure
  */
@@ -77,6 +81,23 @@ message SolanaSignTx {
     optional SolanaTxAdditionalInfo additional_info = 3;
     optional common.PaymentRequest payment_req = 4;  // SLIP-24 payment request
     optional bool chunkify = 5;                      // display the address in chunks of 4 characters
+    optional bool replace_blockhash = 6;             // the host can provide a recent blockhash right before signing
+}
+
+/**
+ * Response: Device asks for a recent blockhash to sign the transaction with
+ * instead of the one in serialized_tx. Sent only if replace_blockhash is set.
+ * @next SolanaBlockhash
+ */
+message SolanaBlockhashRequest {}
+
+/**
+ * Request: Recent blockhash that replaces the one in the transaction
+ * @next SolanaTxSignature
+ * @next Failure
+ */
+message SolanaBlockhash {
+    required bytes blockhash = 1;  // 32 bytes
 }
 
 /**
