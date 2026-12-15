@@ -102,6 +102,7 @@ jobs:
 
   # Builds the .crate files `cargo publish` would upload and compiles them
   # standalone, against crates.io dependencies only.
+  # Cargo has no flag to deny packaging warnings (e.g. missing metadata), so grep for them.
   package:
     name: Package check (crates.io)
     runs-on: ubuntu-latest
@@ -112,6 +113,6 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - uses: $/.github/actions/environment
-      - run: nix-shell --run "cd sdk/crates/trezor-app-tool && cargo package --locked"
-      - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo package --locked"
-      - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo package --locked"
+      - run: nix-shell --run "set -o pipefail && cd sdk/crates/trezor-app-tool && cargo package --locked 2>&1 | tee /tmp/package.log && ! grep -q '^warning' /tmp/package.log"
+      - run: nix-shell --run "set -o pipefail && cd sdk/crates/trezor-app-build && cargo package --locked 2>&1 | tee /tmp/package.log && ! grep -q '^warning' /tmp/package.log"
+      - run: nix-shell --run "set -o pipefail && cd sdk/crates/trezor-app-sdk && cargo package --locked 2>&1 | tee /tmp/package.log && ! grep -q '^warning' /tmp/package.log"
