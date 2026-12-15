@@ -184,6 +184,8 @@ impl<T, E> ServiceResultExt<T, E> for ServiceResult<T, E> {
 impl From<CoreServiceError<Never>> for Error {
     fn from(error: CoreServiceError<Never>) -> Self {
         match error {
+            // `Never` can't be constructed outside this crate, and this crate
+            // never constructs it
             CoreServiceError::ServiceError(_) => unreachable!(),
             CoreServiceError::StopApplication => Error::Stopped,
             // details are in Core's log
