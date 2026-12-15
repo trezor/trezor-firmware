@@ -61,7 +61,7 @@ jobs:
       contents: read        # for actions/checkout
       id-token: write       # for fetching the OIDC token for AWS (docs upload)
     env:
-      # one doc tree with all crates
+      # one doc tree with the library crates (app-tool is a binary)
       CARGO_TARGET_DIR: ${{ github.workspace }}/sdk/target
       # feature badges as on docs.rs, and a page listing the crates
       RUSTDOCFLAGS: -D warnings --cfg docsrs -Z unstable-options --enable-index-page
@@ -74,7 +74,6 @@ jobs:
       # same features as on docs.rs, see [package.metadata.docs.rs]
       - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo doc --no-deps --all-features"
       - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo doc --no-deps"
-      - run: nix-shell --run "cd sdk/crates/trezor-app-tool && cargo doc --no-deps"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         with:
           name: sdk-docs-html
