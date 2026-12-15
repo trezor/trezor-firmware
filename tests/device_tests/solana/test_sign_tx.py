@@ -22,7 +22,7 @@ from trezorlib.debuglink import LayoutContent, LayoutType
 from trezorlib.exceptions import TrezorFailure
 from trezorlib.solana import get_authenticated_address, sign_tx
 from trezorlib.testing import translations as TR
-from trezorlib.tools import b58decode, parse_path
+from trezorlib.tools import b58decode, b58encode, parse_path
 
 from ...common import parametrize_using_common_fixtures
 from ...definitions import encode_solana_token
@@ -223,6 +223,34 @@ def test_solana_sign_tx_skip_details(session: Session, show_details: bool):
         "90093762546ad274def9b20ca6c441564193f2c7213cac704aefc6b7d65ebb31"
         "5415fa7528728279a6688e2c99aa572d5af17b21a15a1d06b94e03df4ce53205"
     )
+
+
+@parametrize_using_common_fixtures(
+    "solana/sign_tx.system_program.json",
+    "solana/sign_tx.staking_transactions.json",
+    "solana/sign_tx.unknown_instructions.json",
+    # The last one is reviewed instruction by instruction, with an unknown fee.
+    only=("transfer", "stake_instructions", "unknown_instruction"),
+)
+def test_solana_sign_tx_replace_blockhash(session: Session, parameters, result):
+    """Sign with the blockhash that the host provides after the review."""
+    tx_construct = parameters["construct"]
+    # the host provides the blockhash that the fixture's signature covers
+    recent_blockhash = b58decode(tx_construct["blockhash"])
+    stale_blockhash = b58encode(b"\xff" * 32)
+
+    with session.test_ctx as client:
+        IF = InputFlowConfirmAllWarnings(session)
+        client.set_input_flow(IF.get())
+        signature = sign_tx(
+            session,
+            address_n=parse_path(parameters["address"]),
+            serialized_tx=_serialize_tx({**tx_construct, "blockhash": stale_blockhash}),
+            additional_info=None,
+            get_recent_blockhash=lambda: recent_blockhash,
+        )
+
+    assert signature == bytes.fromhex(result["expected_signature"])
 
 
 def _serialize_tx(tx_construct):

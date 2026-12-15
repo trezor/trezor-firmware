@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from collections.abc import Generator
+from collections.abc import Collection, Generator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from unittest import mock
@@ -82,7 +82,13 @@ COMMON_FIXTURES_DIR = (
 MOCK_GET_ENTROPY = mock.Mock(return_value=EXTERNAL_ENTROPY)
 
 
-def parametrize_using_common_fixtures(*paths: str) -> MarkDecorator:
+def parametrize_using_common_fixtures(
+    *paths: str, only: Collection[str] | None = None
+) -> MarkDecorator:
+    """
+    Parametrizes a test with the tests from the fixture files. If `only` is given,
+    just the tests with these IDs are used.
+    """
     fixtures = []
     for path in paths:
         fixtures.append(json.loads((COMMON_FIXTURES_DIR / path).read_text()))
@@ -95,6 +101,9 @@ def parametrize_using_common_fixtures(*paths: str) -> MarkDecorator:
                 test_id = test.get("description")
                 if test_id is not None:
                     test_id = test_id.lower().replace(" ", "_")
+
+            if only is not None and test_id not in only:
+                continue
 
             skip_models = test.get("skip_models", [])
             skiplist = []
@@ -133,6 +142,11 @@ def parametrize_using_common_fixtures(*paths: str) -> MarkDecorator:
                     id=test_id,
                 )
             )
+
+    if only is not None:
+        missing = set(only) - {test.id for test in tests}
+        if missing:
+            raise ValueError(f"Tests not found in the fixtures: {sorted(missing)}")
 
     return pytest.mark.parametrize("parameters, result", tests)
 
