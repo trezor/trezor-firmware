@@ -40,14 +40,22 @@ class EnumAdapter(construct.Adapter):
 
 
 class TupleAdapter(construct.Adapter):
-    def __init__(self, *subcons: construct.Construct) -> None:
+    def __init__(
+        self,
+        *subcons: construct.Construct,
+        tuple_type: t.Callable[..., tuple] = tuple,
+    ) -> None:
+        self.tuple_type = tuple_type
         super().__init__(construct.Sequence(*subcons))
 
     def _encode(self, obj: t.Any, context: t.Any, path: t.Any) -> t.Any:
         return obj
 
     def _decode(self, obj: t.Any, context: t.Any, path: t.Any) -> t.Any:
-        return tuple(obj)
+        # `tuple` takes one iterable. A named tuple takes one argument per field.
+        if self.tuple_type is tuple:
+            return tuple(obj)
+        return self.tuple_type(*obj)
 
 
 class Reserved(construct.Default):

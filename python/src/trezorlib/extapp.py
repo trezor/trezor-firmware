@@ -18,9 +18,11 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
+import typing as t
+from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
 
 import construct as c
 from construct_classes import subcon
@@ -30,8 +32,32 @@ from .construct_helpers import Reserved, TupleAdapter
 from .firmware.sanity_struct import SanityCheckedStruct
 from .root_packet import RootPacket
 
-if TYPE_CHECKING:
+if t.TYPE_CHECKING:
     from .client import Session
+    from .protobuf import MessageType
+
+
+LOG = logging.getLogger(__name__)
+
+
+class Version(t.NamedTuple):
+    major: int
+    minor: int
+    patch: int
+    build: int
+
+    def to_proto(self) -> messages.Version:
+        return messages.Version(**self._asdict())
+
+    def __str__(self) -> str:
+        version_str = f"{self.major}.{self.minor}.{self.patch}"
+        if self.build > 0:
+            version_str += f".{self.build}"
+        return version_str
+
+    def is_satisfied_by(self, version: tuple[int, int, int, int]) -> bool:
+        version = Version(*version)
+        return self.major == version.major and version >= self
 
 
 class AppHeader(SanityCheckedStruct):
@@ -48,9 +74,9 @@ class AppHeader(SanityCheckedStruct):
     # Target model
     model: str
     # App version in the format major.minor.patch.build, each as a byte
-    version: tuple[int, int, int, int]
+    version: Version
     # SDK version that the app was built against
-    sdk_version: tuple[int, int, int, int]
+    sdk_version: Version
     # ABI version that the app was built against
     abi_version: int
     # Target architecture of the binary payload (e.g., ARMV8M, X86_64)
@@ -86,8 +112,10 @@ class AppHeader(SanityCheckedStruct):
         "name" / c.PaddedString(32, "utf-8"),
         "vendor" / c.PaddedString(32, "utf-8"),
         "model" / c.PaddedString(4, "utf-8"),
-        "version" / TupleAdapter(c.Int8ul, c.Int8ul, c.Int8ul, c.Int8ul),
-        "sdk_version" / TupleAdapter(c.Int8ul, c.Int8ul, c.Int8ul, c.Int8ul),
+        "version"
+        / TupleAdapter(c.Int8ul, c.Int8ul, c.Int8ul, c.Int8ul, tuple_type=Version),
+        "sdk_version"
+        / TupleAdapter(c.Int8ul, c.Int8ul, c.Int8ul, c.Int8ul, tuple_type=Version),
         "abi_version" / c.Int8ul,
         "target_arch" / c.Int8ul,
         "app_ring" / c.Int8ul,
@@ -102,21 +130,21 @@ class AppHeader(SanityCheckedStruct):
             c.Bytes(64),
             decoder=lambda obj, ctx: [
                 curve.decode("utf-8")
-                for curve in cast(bytes, obj).split(b"\0")
+                for curve in t.cast(bytes, obj).split(b"\0")
                 if curve
             ],
             encoder=lambda obj, ctx: b"\0".join(
-                curve.encode("utf-8") for curve in cast(list[str], obj)
+                curve.encode("utf-8") for curve in t.cast(list[str], obj)
             ).ljust(64, b"\0"),
         ),
         "paths"
         / c.ExprAdapter(
             c.Bytes(256),
             decoder=lambda obj, ctx: [
-                path.decode("utf-8") for path in cast(bytes, obj).split(b"\0") if path
+                path.decode("utf-8") for path in t.cast(bytes, obj).split(b"\0") if path
             ],
             encoder=lambda obj, ctx: b"\0".join(
-                path.encode("utf-8") for path in cast(list[str], obj)
+                path.encode("utf-8") for path in t.cast(list[str], obj)
             ).ljust(256, b"\0"),
         ),
         "ipc_buffer_size" / c.Int32ul,
@@ -149,44 +177,157 @@ class AppImage(SanityCheckedStruct):
         """Calculate the SHA256 hash of the application header."""
         return self.header.fingerprint()
 
-    def chunks(self) -> list[tuple[bytes, bytes]]:
+    def chunks(self) -> t.Iterable[Chunk]:
         """Split the payload into chunks and calculate the hash chain."""
         size = self.header.chunk_size
         chunks = [self.payload[i : i + size] for i in range(0, len(self.payload), size)]
 
-        result = []
+        result: list[Chunk] = []
         hash = b"\x00" * 32
 
         for chunk in reversed(chunks):
-            result.append((chunk, hash))
+            result.append(Chunk(chunk, hash))
             hash = sha256(hash + chunk).digest()
 
         if hash != self.header.chunk_hash:
             raise ValueError("Calculated payload hash does not match header")
 
-        return list(reversed(result))
+        return reversed(result)
 
 
-def _format_version(version: tuple[int, ...]) -> str:
-    """Format a version tuple into a string representation, removing trailing zeros."""
-    parts = list(version)
-    while len(parts) > 2 and parts[-1] == 0:
-        parts.pop()
-    return "v" + ".".join(str(part) for part in parts)
+class Chunk(t.NamedTuple):
+    data: bytes
+    hash: bytes
 
 
-def _version_message(version: tuple[int, ...]) -> messages.Version:
-    return messages.Version(**dict(zip(("major", "minor", "patch", "build"), version)))
+@dataclass
+class AppArtifact:
+    header_bytes: bytes
+    proof_bytes: bytes
+    root_packet_bytes: bytes
+    chunks: list[Chunk]
+
+    header: AppHeader = field(init=False)
+    root_packet: RootPacket = field(init=False)
+    proof: list[bytes] = field(init=False)
+
+    def __repr__(self) -> str:
+        return f"AppArtifact(id={self.id}, version={self.version}, fingerprint={self.fingerprint()})"
+
+    def __post_init__(self) -> None:
+        self.header = AppHeader.parse(self.header_bytes)
+        self.root_packet = RootPacket.parse(self.root_packet_bytes)
+        self.proof = [
+            self.proof_bytes[i : i + 32] for i in range(0, len(self.proof_bytes), 32)
+        ]
+
+    @property
+    def id(self) -> str:
+        return self.header.id
+
+    @property
+    def version(self) -> Version:
+        return self.header.version
+
+    def fingerprint(self) -> bytes:
+        return self.header.fingerprint()
+
+    def size(self) -> int:
+        return sum(len(chunk.data) for chunk in self.chunks)
+
+    @classmethod
+    def from_app_image(
+        cls, app_image: AppImage, proof_bytes: bytes, root_packet_bytes: bytes
+    ) -> t.Self:
+        return cls(
+            header_bytes=app_image.header_bytes(),
+            proof_bytes=proof_bytes,
+            root_packet_bytes=root_packet_bytes,
+            chunks=list(app_image.chunks()),
+        )
+
+    @classmethod
+    def from_tapp(cls, tapp_file: Path) -> t.Self:
+        """Load a serialized external application (`.tapp`) onto the device.
+
+        The proof is expected next to the app, sharing its name with a `.proof`
+        suffix, and the root packets in the `root-packets` directory of the
+        serialized artifacts tree (`<root>/<app_id>/<version>/<app>.tapp`).
+
+        Returns:
+            Instance ID of the loaded app
+        """
+        if not tapp_file.is_file():
+            raise FileNotFoundError(f"App file not found: {tapp_file}")
+        with open(tapp_file, "rb") as f:
+            app_json = json.load(f)
+        header = base64.b64decode(app_json["header"])
+
+        proof_path = tapp_file.with_suffix(".proof")
+        if not proof_path.is_file():
+            raise FileNotFoundError(f"App proof not found: {proof_path}")
+        with open(proof_path, "rb") as f:
+            proof_json = json.load(f)
+        proof = bytes.fromhex("".join(proof_json["proof"]))
+
+        # Pick the root packet based on the app ring stored in the app header:
+        # ring 0 -> rootpacket_ring0, rings 1 and 2 -> rootpacket_ring12.
+        app_ring = AppHeader.parse(header).app_ring
+        root_packet_name = (
+            "rootpacket_ring0.tmr" if app_ring == 0 else "rootpacket_ring12.tmr"
+        )
+        root_packet_path = (
+            tapp_file.parent.parent.parent / "root-packets" / root_packet_name
+        )
+        if not root_packet_path.is_file():
+            raise FileNotFoundError(f"Root packet not found: {root_packet_path}")
+        with open(root_packet_path, "rb") as f:
+            root_packet_json = json.load(f)
+        root_packet = base64.b64decode(root_packet_json["root_packet"])
+
+        return cls(
+            header_bytes=header,
+            proof_bytes=proof,
+            root_packet_bytes=root_packet,
+            chunks=[
+                Chunk(base64.b64decode(chunk), bytes.fromhex(hash))
+                for hash, chunk in app_json["chunks"]
+            ],
+        )
+
+
+def _handle_app_upload(session: Session, artifact: AppArtifact) -> MessageType:
+    # Send the header and proof to the device
+    resp = session.call(
+        messages.ExtAppHeaderAck(
+            header=artifact.header_bytes,
+            proof=artifact.proof_bytes,
+            root_packet_timestamp=artifact.root_packet.auth.timestamp,
+        )
+    )
+
+    if isinstance(resp, messages.ExtAppRootPacketRequest):
+        resp = session.call(
+            messages.ExtAppRootPacketAck(root_packet=artifact.root_packet_bytes)
+        )
+
+    LOG.info(
+        f"Uploading {artifact.id} {artifact.version} ({artifact.size() / 1024:.1f} KB)"
+    )
+    # Send the payload in chunks as requested by the device
+    while isinstance(resp, messages.ExtAppDataChunkRequest):
+        chunk = artifact.chunks[resp.index]
+        resp = session.call(
+            messages.ExtAppDataChunkAck(data=chunk.data, hash=chunk.hash)
+        )
+
+    return resp
 
 
 def load(
     session: Session,
-    header: bytes,
-    chunks: list[bytes],
-    chunk_hashes: list[bytes],
-    proof: bytes,
-    root_packet: bytes,
-    min_version: tuple[int, int, int, int] | None,
+    artifact: AppArtifact,
+    version: Version | None = None,
     match_fingerprint: bool = False,
 ) -> int:
     """Load an external application onto the device.
@@ -194,123 +335,37 @@ def load(
     Returns:
         Instance ID of the loaded app
     """
-    if len(chunks) != len(chunk_hashes):
+    if version is None:
+        version = artifact.version
+
+    if not version.is_satisfied_by(artifact.version):
         raise ValueError(
-            f"Number of chunks({len(chunks)}) and chunk_hashes ({len(chunk_hashes)}) are not the same."
+            f"Application version {artifact.version} "
+            f"does not satisfy version requirement {version}"
         )
 
-    header_parsed = AppHeader.parse(header)
-    # before the first call: a bad packet must not leave the device mid-load
-    rp = RootPacket.parse(root_packet)
+    LOG.info(f"Requesting {artifact.id} {version}+")
 
-    if min_version is not None:
-        min_version_info = f"{_format_version(min_version)}+"
-        if header_parsed.version < min_version:
-            raise ValueError(
-                "Application version "
-                f"{_format_version(header_parsed.version)} "
-                "is less than the minimum required version "
-                f"{_format_version(min_version)}"
-            )
-    else:
-        min_version_info = ""
-        min_version = header_parsed.version
-
-    print(f"Requesting {header_parsed.id} {min_version_info}")
-
-    fingerprint = header_parsed.fingerprint() if match_fingerprint else None
+    fingerprint = artifact.fingerprint() if match_fingerprint else None
 
     # Send a request to the device to load the app, providing the hash, app ID, and minimum version.
     resp = session.call(
         messages.ExtAppLoad(
             fingerprint=fingerprint,
-            id=header_parsed.id,
-            version=_version_message(min_version),
+            id=artifact.id,
+            version=version.to_proto(),
         )
     )
 
     # If the device requests the binary, we proceed to upload it.
     if isinstance(resp, messages.ExtAppHeaderRequest):
-        # Send the header and proof to the device
-
-        resp = session.call(
-            messages.ExtAppHeaderAck(
-                header=header,
-                proof=proof,
-                root_packet_timestamp=rp.auth.timestamp,
-            )
-        )
-
-        if isinstance(resp, messages.ExtAppRootPacketRequest):
-            resp = session.call(messages.ExtAppRootPacketAck(root_packet=root_packet))
-
-        print(
-            f"Uploading {header_parsed.id} {_format_version(header_parsed.version)} ({sum(len(chunk) for chunk in chunks) / 1024:.1f} KB)"
-        )
-        # Send the payload in chunks as requested by the device
-        while isinstance(resp, messages.ExtAppDataChunkRequest):
-            chunk = chunks[resp.index]
-            chunk_hash = chunk_hashes[resp.index]
-            resp = session.call(
-                messages.ExtAppDataChunkAck(data=chunk, hash=chunk_hash)
-            )
+        resp = _handle_app_upload(session, artifact)
 
     # After the upload, the device should respond with ExtAppLoaded containing the instance ID.
     resp = messages.ExtAppLoaded.ensure_isinstance(resp)
     return resp.instance_id
 
 
-def load_tapp(
-    session: Session,
-    tapp_file: Path,
-    min_version: tuple[int, int, int, int] | None = None,
-    match_fingerprint: bool = False,
-) -> int:
-    """Load a serialized external application (`.tapp`) onto the device.
 
-    The proof is expected next to the app, sharing its name with a `.proof`
-    suffix, and the root packets in the `root-packets` directory of the
-    serialized artifacts tree (`<root>/<app_id>/<version>/<app>.tapp`).
 
-    Returns:
-        Instance ID of the loaded app
-    """
-    if not tapp_file.is_file():
-        raise FileNotFoundError(f"App file not found: {tapp_file}")
-    with open(tapp_file, "rb") as f:
-        app_json = json.load(f)
-    header = base64.b64decode(app_json["header"])
 
-    proof_path = tapp_file.with_suffix(".proof")
-    if not proof_path.is_file():
-        raise FileNotFoundError(f"App proof not found: {proof_path}")
-    with open(proof_path, "rb") as f:
-        proof_json = json.load(f)
-    proof = bytes.fromhex("".join(proof_json["proof"]))
-
-    # Pick the root packet based on the app ring stored in the app header:
-    # ring 0 -> rootpacket_ring0, rings 1 and 2 -> rootpacket_ring12.
-    app_ring = AppHeader.parse(header).app_ring
-    root_packet_name = (
-        "rootpacket_ring0.tmr" if app_ring == 0 else "rootpacket_ring12.tmr"
-    )
-    root_packet_path = (
-        tapp_file.parent.parent.parent / "root-packets" / root_packet_name
-    )
-    if not root_packet_path.is_file():
-        raise FileNotFoundError(f"Root packet not found: {root_packet_path}")
-    with open(root_packet_path, "rb") as f:
-        root_packet_json = json.load(f)
-    root_packet = base64.b64decode(root_packet_json["root_packet"])
-
-    return load(
-        session,
-        header=header,
-        # (hash hex, chunk base64) pairs
-        chunks=[base64.b64decode(chunk) for _, chunk in app_json["chunks"]],
-        chunk_hashes=[bytes.fromhex(hash) for hash, _ in app_json["chunks"]],
-        proof=proof,
-        root_packet=root_packet,
-        min_version=min_version,
-        match_fingerprint=match_fingerprint,
-    )
