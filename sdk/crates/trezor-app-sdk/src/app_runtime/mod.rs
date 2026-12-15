@@ -45,6 +45,7 @@ pub fn app() -> crate::error::Result<()>;
 #[cfg(any(test, doctest, feature = "test"))]
 #[app]
 fn app_test_impl() -> crate::error::Result<()> {
+    // tests never run the app, so a call is a bug in the test
     panic!("App item called from test suite")
 }
 
@@ -90,6 +91,8 @@ pub(crate) fn init(api_get: crate::traits::ApiGetter) {
 }
 
 pub(crate) fn get_api_or_die() -> &'static TrezorApiV1Struct {
+    // `init` runs before any app code; without the API the app can't even
+    // exit cleanly, so there is nobody to return an error to
     API.get().expect("API not initialized")
 }
 
