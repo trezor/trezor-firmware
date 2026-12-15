@@ -18,7 +18,7 @@ use crate::ui::call::call;
 ///
 /// # Example
 ///
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::ui;
 ///
 /// fn sign() -> trezor_app_sdk::Result<u8> {
@@ -26,6 +26,8 @@ use crate::ui::call::call;
 ///     ui::done("signed", "Transaction signed");
 ///     Ok(signature)
 /// }
+/// # trezor_app_sdk::mock::sdk_init();
+/// # assert!(matches!(sign(), Ok(0)));
 /// ```
 pub fn done(step: &str, text: &str) {
     let request = DoneRequest {

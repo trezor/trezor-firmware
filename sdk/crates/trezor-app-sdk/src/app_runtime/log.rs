@@ -5,7 +5,7 @@
 //! ## Usage
 //!
 //! Logging a static string literal compiles fine:
-//! ```no_run
+//! ```
 //! use trezor_app_sdk::info;
 //! info!("Application started");
 //! ```
@@ -19,7 +19,7 @@
 //! ```
 //!
 //! Use `.as_str()` instead — `&str` implements `uDisplay`:
-//! ```no_run
+//! ```
 //! use trezor_app_sdk::info;
 //! let s = String::from("hello");
 //! info!("value: {}", s.as_str());  // ok: &str implements uDisplay
@@ -98,7 +98,7 @@ macro_rules! __log {
 ///
 /// # Examples
 ///
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::error;
 /// error!("Something went wrong: {}", "bad state");
 /// ```
@@ -109,7 +109,7 @@ macro_rules! __log {
 /// let s = String::from("oops");
 /// error!("msg: {}", s);        // error: String does not implement uDisplay
 /// ```
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::error;
 /// let s = String::from("oops");
 /// error!("msg: {}", s.as_str()); // ok
@@ -127,7 +127,7 @@ macro_rules! error {
 ///
 /// # Examples
 ///
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::warn;
 /// warn!("Unexpected value: {}", 42u32);
 /// ```
@@ -138,7 +138,7 @@ macro_rules! error {
 /// let s = String::from("watch out");
 /// warn!("msg: {}", s);          // error: String does not implement uDisplay
 /// ```
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::warn;
 /// let s = String::from("watch out");
 /// warn!("msg: {}", s.as_str()); // ok
@@ -156,7 +156,7 @@ macro_rules! warn {
 ///
 /// # Examples
 ///
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::info;
 /// info!("Application started");
 /// info!("Processed {} items", 7u32);
@@ -168,7 +168,7 @@ macro_rules! warn {
 /// let s = String::from("hello");
 /// info!("value: {}", s);          // error: String does not implement uDisplay
 /// ```
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::info;
 /// let s = String::from("hello");
 /// info!("value: {}", s.as_str()); // ok
@@ -186,7 +186,7 @@ macro_rules! info {
 ///
 /// # Examples
 ///
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::debug;
 /// debug!("Entry point reached");
 /// debug!("Raw bytes: {}", 0xDEu32);
@@ -198,7 +198,7 @@ macro_rules! info {
 /// let s = String::from("trace");
 /// debug!("msg: {}", s);           // error: String does not implement uDisplay
 /// ```
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::debug;
 /// let s = String::from("trace");
 /// debug!("msg: {}", s.as_str());  // ok

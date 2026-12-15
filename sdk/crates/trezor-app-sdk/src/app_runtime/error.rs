@@ -149,12 +149,21 @@ impl<E> CoreServiceError<E> {
 /// Splits a [`ServiceResult`] into its service-specific outcome and the
 /// system errors, so the caller can match on the former and `?` the latter.
 ///
-/// ```rust,ignore
-/// match crypto.ecdsa_verify_digest(...).split_service_error()? {
-///     Ok(()) => { ... }
-///     Err(CryptoError::InvalidSignature) => { ... }
-///     Err(_) => { ... }
+/// ```
+/// # use trezor_app_sdk::ServiceResultExt;
+/// # use trezor_app_sdk::traits::crypto::CryptoError;
+/// # use trezor_app_sdk::traits::util::{CoreServiceError, FastResult, ServiceResult};
+/// # fn verified(result: ServiceResult<(), CryptoError>) -> trezor_app_sdk::Result<bool> {
+/// match result.split_service_error()? {
+///     Ok(()) => Ok(true),
+///     Err(CryptoError::InvalidSignature) => Ok(false),
+///     Err(_) => Err(trezor_app_sdk::Error::InvalidArgument),
 /// }
+/// # }
+/// # let invalid = FastResult::Err(CoreServiceError::ServiceError(CryptoError::InvalidSignature));
+/// # assert!(matches!(verified(invalid), Ok(false)));
+/// # let stopped = FastResult::Err(CoreServiceError::StopApplication);
+/// # assert!(verified(stopped).unwrap_err().is_stopped());
 /// ```
 pub trait ServiceResultExt<T, E> {
     /// Splits into the service's own result and the system errors.
@@ -277,7 +286,7 @@ pub trait ResultExt<T> {
     /// Call it right after any fallible expression you want to be locatable
     /// in a `debug` build, typically as `foo().c()?`:
     ///
-    /// ```rust,no_run
+    /// ```
     /// # use trezor_app_sdk::{Error, Result, ResultExt};
     /// fn inner() -> Result<()> {
     ///     Err(Error::InvalidArgument)
@@ -287,6 +296,7 @@ pub trait ResultExt<T> {
     ///     inner().c()?; // records this line when `debug` is enabled
     ///     Ok(())
     /// }
+    /// # assert!(outer().is_err());
     /// ```
     ///
     /// # `debug` builds

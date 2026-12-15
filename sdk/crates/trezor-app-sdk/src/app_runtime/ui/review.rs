@@ -20,7 +20,7 @@ use crate::{Error, Result};
 /// An extra with no facts is not offered: there is nothing to show in it. Build
 /// one from an `Option` when the facts may be missing, and let it drop:
 ///
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::ui::{Extra, Field};
 ///
 /// let refund = Some("TQ9JfxgJ9JBz4GZ4MRDrjJeBdA6Mx5yYhq");
@@ -44,7 +44,7 @@ impl<'a> Extra<'a> {
     ///
     /// # Example
     ///
-    /// ```no_run
+    /// ```
     /// use trezor_app_sdk::ui::{Extra, Field};
     ///
     /// let account = [
@@ -105,17 +105,19 @@ fn check_request(fields: &[Field<'_>], extras: &[Extra<'_>], answer: Answer) -> 
 ///
 /// One fact:
 ///
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::ui::{self, Field};
 ///
 /// fn confirm_recipient(recipient: &str) -> trezor_app_sdk::Result<()> {
 ///     ui::review("send", "Send", &[Field::address("Recipient", recipient)]).confirm()
 /// }
+/// # trezor_app_sdk::mock::sdk_init();
+/// # assert!(confirm_recipient("TRX...").unwrap_err().is_stopped());
 /// ```
 ///
 /// Several facts on one screen:
 ///
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::ui::{self, Field};
 ///
 /// fn confirm_delegate(receiver: &str) -> trezor_app_sdk::Result<()> {
@@ -130,6 +132,8 @@ fn check_request(fields: &[Field<'_>], extras: &[Extra<'_>], answer: Answer) -> 
 ///     )
 ///     .confirm()
 /// }
+/// # trezor_app_sdk::mock::sdk_init();
+/// # assert!(confirm_delegate("TRX...").unwrap_err().is_stopped());
 /// ```
 pub fn review<'a>(step: &'a str, title: &'a str, fields: &'a [Field<'a>]) -> Review<'a> {
     Review {
@@ -185,7 +189,7 @@ impl<'a> Review<'a> {
     ///
     /// # Example
     ///
-    /// ```no_run
+    /// ```
     /// use trezor_app_sdk::ui::{self, Extra, Field};
     ///
     /// fn confirm_send(recipient: &str, account_name: &str, path: &str) -> trezor_app_sdk::Result<()> {
@@ -197,6 +201,8 @@ impl<'a> Review<'a> {
     ///         .extras(&[Extra::new("Account info", &account)])
     ///         .confirm()
     /// }
+    /// # trezor_app_sdk::mock::sdk_init();
+    /// # assert!(confirm_send("TRX...", "TRX #1", "m/44'/195'/0'/0/0").unwrap_err().is_stopped());
     /// ```
     pub fn extras(mut self, extras: &'a [Extra<'a>]) -> Self {
         self.extras = extras;
@@ -220,7 +226,7 @@ impl<'a> Review<'a> {
     ///
     /// A warning inside a review:
     ///
-    /// ```no_run
+    /// ```
     /// use trezor_app_sdk::ui::{self, Field};
     ///
     /// fn confirm_claim(owner: &str) -> trezor_app_sdk::Result<()> {
@@ -234,6 +240,8 @@ impl<'a> Review<'a> {
     ///     )
     ///     .confirm()
     /// }
+    /// # trezor_app_sdk::mock::sdk_init();
+    /// # assert!(confirm_claim("TRX...").unwrap_err().is_stopped());
     /// ```
     pub fn confirm(self) -> Result<()> {
         confirmed(self.send(Answer::Confirm)?)
@@ -253,13 +261,15 @@ impl<'a> Review<'a> {
     ///
     /// # Example
     ///
-    /// ```no_run
+    /// ```
     /// use trezor_app_sdk::ui::{self, Field};
     ///
     /// fn confirm_vote(candidate: &str) -> trezor_app_sdk::Result<()> {
     ///     ui::review("vote", "Vote", &[Field::address("Candidate", candidate)])
     ///         .confirm_strong()
     /// }
+    /// # trezor_app_sdk::mock::sdk_init();
+    /// # assert!(confirm_vote("TRX...").unwrap_err().is_stopped());
     /// ```
     pub fn confirm_strong(self) -> Result<()> {
         confirmed(self.send(Answer::Strong)?)
@@ -282,7 +292,7 @@ impl<'a> Review<'a> {
     ///
     /// # Example
     ///
-    /// ```no_run
+    /// ```
     /// use trezor_app_sdk::ui::{self, Field};
     ///
     /// fn warn_unknown_contract(contract_address: &str) -> trezor_app_sdk::Result<()> {
@@ -296,6 +306,8 @@ impl<'a> Review<'a> {
     ///     )
     ///     .confirm_danger()
     /// }
+    /// # trezor_app_sdk::mock::sdk_init();
+    /// # assert!(warn_unknown_contract("TRX...").unwrap_err().is_stopped());
     /// ```
     pub fn confirm_danger(self) -> Result<()> {
         confirmed(self.send(Answer::Danger)?)
@@ -318,7 +330,7 @@ impl<'a> Review<'a> {
     ///
     /// # Example
     ///
-    /// ```no_run
+    /// ```
     /// use trezor_app_sdk::ui::{self, Details, Field};
     ///
     /// fn confirm_typed_data(primary_type: &str, keys_summary: &str) -> trezor_app_sdk::Result<()> {
@@ -332,6 +344,8 @@ impl<'a> Review<'a> {
     ///     }
     ///     Ok(())
     /// }
+    /// # trezor_app_sdk::mock::sdk_init();
+    /// # assert!(confirm_typed_data("Mail", "from, to").unwrap_err().is_stopped());
     /// ```
     pub fn details(self) -> Result<Details> {
         match self.send(Answer::Details)? {

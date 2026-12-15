@@ -205,7 +205,7 @@
 //!
 //! # Example
 //!
-//! ```no_run
+//! ```
 //! use trezor_app_sdk::Error;
 //! use trezor_app_sdk::ui::{self, Details, Field};
 //!
@@ -229,6 +229,9 @@
 //!         Err(e) => Err(e),
 //!     }
 //! }
+//! # trezor_app_sdk::mock::sdk_init();
+//! # assert!(confirm_send("TRX...", "1", "0.1").unwrap_err().is_stopped());
+//! # assert!(offer_details("TRX...").unwrap_err().is_stopped());
 //! ```
 
 // For maintainers of this module; none of this is the app's concern.

@@ -49,7 +49,7 @@ fn verify<'a>(
 ///
 /// # Example
 ///
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::ui;
 ///
 /// fn verify(
@@ -59,6 +59,8 @@ fn verify<'a>(
 /// ) -> trezor_app_sdk::Result<()> {
 ///     ui::verify_address("address", address, Some(account_name), Some(path))
 /// }
+/// # trezor_app_sdk::mock::sdk_init();
+/// # assert!(verify("TRX...", "TRX #1", "m/44'/195'/0'/0/0").unwrap_err().is_stopped());
 /// ```
 pub fn verify_address(
     step: &str,
@@ -92,7 +94,7 @@ pub fn verify_address(
 ///
 /// # Example
 ///
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::ui;
 ///
 /// fn verify(
@@ -102,6 +104,8 @@ pub fn verify_address(
 /// ) -> trezor_app_sdk::Result<()> {
 ///     ui::verify_pubkey("pubkey", xpub, Some(account_name), Some(path))
 /// }
+/// # trezor_app_sdk::mock::sdk_init();
+/// # assert!(verify("xpub...", "TRX #1", "m/44'/195'/0'").unwrap_err().is_stopped());
 /// ```
 pub fn verify_pubkey(
     step: &str,

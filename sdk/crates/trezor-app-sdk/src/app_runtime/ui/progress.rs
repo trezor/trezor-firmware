@@ -30,7 +30,7 @@ use crate::{IntoAppResult, Result};
 ///
 /// Work the app cannot count:
 ///
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::Result;
 /// use trezor_app_sdk::ui::progress;
 ///
@@ -38,6 +38,8 @@ use crate::{IntoAppResult, Result};
 ///     progress("Deriving key", 0, 0)?;
 ///     Ok(seed.len() as u32)
 /// }
+/// # trezor_app_sdk::mock::sdk_init();
+/// # assert!(derive_key(b"seed").unwrap_err().is_stopped());
 /// ```
 pub fn progress(label: &str, done: u32, total: u32) -> Result<()> {
     get_ui_or_die()
@@ -57,7 +59,7 @@ pub fn progress(label: &str, done: u32, total: u32) -> Result<()> {
 ///
 /// # Example
 ///
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::Result;
 /// use trezor_app_sdk::ui::Progress;
 ///
@@ -71,6 +73,8 @@ pub fn progress(label: &str, done: u32, total: u32) -> Result<()> {
 ///     p.label("Finalizing")?;
 ///     Ok(signatures)
 /// }
+/// # trezor_app_sdk::mock::sdk_init();
+/// # assert!(sign(&[1, 2]).unwrap_err().is_stopped());
 /// ```
 pub struct Progress<'a> {
     label: &'a str,

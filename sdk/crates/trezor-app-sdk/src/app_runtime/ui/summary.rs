@@ -27,7 +27,7 @@ use crate::{Error, Result};
 ///
 /// # Example
 ///
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::ui::{self, Field};
 ///
 /// fn confirm_send(amount: &str, fee: &str, path: &str) -> trezor_app_sdk::Result<()> {
@@ -38,6 +38,8 @@ use crate::{Error, Result};
 ///         .account("Account info", &account)
 ///         .confirm_strong()
 /// }
+/// # trezor_app_sdk::mock::sdk_init();
+/// # assert!(confirm_send("1", "0.1", "m/44'/195'/0'/0/0").unwrap_err().is_stopped());
 /// ```
 pub fn summary<'a>(step: &'a str, title: &'a str) -> Summary<'a> {
     Summary {

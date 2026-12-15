@@ -27,7 +27,7 @@ use crate::{Error, Result};
 ///
 /// # Example
 ///
-/// ```no_run
+/// ```
 /// use trezor_app_sdk::ui::Field;
 ///
 /// let facts = [
@@ -94,7 +94,7 @@ impl<'a> Field<'a> {
     ///
     /// # Example
     ///
-    /// ```no_run
+    /// ```
     /// use trezor_app_sdk::ui::Field;
     ///
     /// let resource = Field::text("Resource", "Energy");
@@ -114,7 +114,7 @@ impl<'a> Field<'a> {
     ///
     /// # Example
     ///
-    /// ```no_run
+    /// ```
     /// use trezor_app_sdk::ui::Field;
     ///
     /// let amount = Field::amount("Amount", "1.5", "TRX");
@@ -135,7 +135,7 @@ impl<'a> Field<'a> {
     ///
     /// # Example
     ///
-    /// ```no_run
+    /// ```
     /// use trezor_app_sdk::ui::Field;
     ///
     /// let recipient = Field::address("Recipient", "TRX...");
@@ -166,7 +166,7 @@ impl<'a> Field<'a> {
     ///
     /// # Example
     ///
-    /// ```no_run
+    /// ```
     /// use core::cell::RefCell;
     /// use core::fmt::Write as _;
     /// use trezor_app_sdk::crypto::{self as sdk, HasherExt, HashingAlgorithm};
@@ -206,6 +206,8 @@ impl<'a> Field<'a> {
     ///     }
     ///     ui::review("summary", "Signed", &[Field::address("Hash", &hash)]).confirm_strong()
     /// }
+    /// # trezor_app_sdk::mock::sdk_init();
+    /// # assert!(confirm_message("Hello").unwrap_err().is_stopped());
     /// ```
     pub fn text_source<S: TextSource + 'a>(label: &'a str, len: u32, source: &'a S) -> Self {
         WireField::TextSource {
@@ -221,7 +223,7 @@ impl<'a> Field<'a> {
     ///
     /// # Example
     ///
-    /// ```no_run
+    /// ```
     /// use trezor_app_sdk::ui::Field;
     ///
     /// let question = Field::note("Allow access to your balance?");
@@ -242,7 +244,7 @@ impl<'a> Field<'a> {
     ///
     /// # Example
     ///
-    /// ```no_run
+    /// ```
     /// use trezor_app_sdk::ui::Field;
     ///
     /// let caution = Field::warning("This address is not yours.");
