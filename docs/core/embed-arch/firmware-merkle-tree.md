@@ -143,7 +143,7 @@ Manifest (little-endian):
 | offset | field | type | notes |
 | --- | --- | --- | --- |
 | 0 | `magic` = `TRZD` | u32 | firmware directory |
-| 4 | `firmware_variant` | u32 | `fw_variant_t`; authenticated |
+| 4 | `firmware_variant` | u32 | `fw_variant_sec_t` codeword; authenticated |
 | 8 | `firmware_version` | 4×u8 | major, minor, patch, build |
 | 12 | `translations_root` | 32 | root of translations (zero until present) |
 | 44 | `module_count` | u32 | |
