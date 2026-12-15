@@ -338,14 +338,6 @@ class TestAccountNames(unittest.TestCase):
             self._name([H_(84), H_(0), H_(1), 0, 0], InputScriptType.SPENDWITNESS),
             "SegWit #2",
         )
-        self.assertEqual(
-            self._name(
-                [H_(10025), H_(0), H_(0), H_(1)],
-                InputScriptType.SPENDTAPROOT,
-                export_point=True,
-            ),
-            "Coinjoin",
-        )
         # A leaf is not an account node and a script type still has to match.
         self.assertIsNone(
             self._name(
@@ -356,6 +348,28 @@ class TestAccountNames(unittest.TestCase):
         )
         self.assertIsNone(
             self._name([H_(45), 0, 0, 0, 0], InputScriptType.SPENDWITNESS)
+        )
+
+    def test_privacy_account_name(self):
+        from trezor.enums import InputScriptType
+
+        account = [H_(10025), H_(0), H_(0), H_(1)]
+        self.assertEqual(
+            self._name(account, InputScriptType.SPENDTAPROOT, export_point=True),
+            "Privacy",
+        )
+        self.assertEqual(
+            self._name(account + [0, 0], InputScriptType.SPENDTAPROOT),
+            "Privacy",
+        )
+        self.assertEqual(
+            address_n_to_name(
+                _get_coin_by_name("Bitcoin"),
+                account + [0, 0],
+                InputScriptType.SPENDTAPROOT,
+                show_account_str=True,
+            ),
+            "Privacy account",
         )
 
     def test_or_unknown_export_point(self):

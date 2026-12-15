@@ -710,7 +710,7 @@
     "cardano__warning": "Avertissement",
     "cardano__withdrawal_for_address_template": "Confirmer le retrait pour l'adresse de {0}",
     "cardano__x_of_y_signatures_template": "Nécessite {0} signatures sur {1}.",
-    "coinjoin__access_account": "Accéder à votre compte Coinjoin ?",
+    "coinjoin__access_account": "Accéder à votre compte Privacy ?",
     "coinjoin__do_not_disconnect": "Ne déconnectez pas votre Trezor !",
     "coinjoin__max_coordinator_fee_pct": "Frais max du coordinateur",
     "coinjoin__max_mining_fee": {
@@ -720,8 +720,8 @@
       "Eckhart": "Frais de minage max"
     },
     "coinjoin__max_rounds": "Nombre max de tours",
-    "coinjoin__title": "Autoriser le Coinjoin",
-    "coinjoin__title_progress": "Coinjoin en cours...",
+    "coinjoin__title": "Autoriser Privacy",
+    "coinjoin__title_progress": "Transaction Privacy en cours...",
     "coinjoin__waiting_for_others": "En attente des autres...",
     "confirm_total__fee_rate": "Taux des frais",
     "confirm_total__title_fee": "Infos sur les frais",
@@ -1051,7 +1051,7 @@
       "Delizia": "Sauveg. nécessaire",
       "Eckhart": "Sauvegarde nécessaire"
     },
-    "homescreen__title_coinjoin_authorized": "Coinjoin autorisé",
+    "homescreen__title_coinjoin_authorized": "Privacy autorisé",
     "homescreen__title_experimental_mode": "Mode expérimental",
     "homescreen__title_no_usb_connection": {
       "Bolt": "Aucune connexion USB",
