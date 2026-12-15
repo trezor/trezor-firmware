@@ -40,6 +40,23 @@ def _get_xpubs(
     return result
 
 
+def _can_attest(
+    msg: GetAddress, keychain: Keychain, coin: CoinInfo, address: str
+) -> bool:
+    """Attest only a single-sig receive address on a standard receive path."""
+    from apps.common import contacts
+
+    from .keychain import validate_path_against_script_type
+
+    return (
+        not msg.multisig
+        and contacts.is_attestable_path(msg.address_n)
+        and keychain.is_in_keychain(msg.address_n)
+        and validate_path_against_script_type(coin, msg)
+        and contacts.is_attestable_address(address)
+    )
+
+
 @with_keychain
 async def get_address(msg: GetAddress, keychain: Keychain, coin: CoinInfo) -> Address:
     from trezor import TR
@@ -166,4 +183,23 @@ async def get_address(msg: GetAddress, keychain: Keychain, coin: CoinInfo) -> Ad
                 chunkify=bool(msg.chunkify),
             )
 
-    return Address(address=address, mac=mac)
+    contact_signature: bytes | None = None
+    contact_pubkey: bytes | None = None
+    if msg.contact_attestation and _can_attest(msg, keychain, coin, address):
+        from apps.common import contacts
+
+        # No screen, so the host can keep a contact supplied with addresses. The
+        # Trezor signs only an address it derived itself, and the payer's Trezor
+        # checks the signature before it names the contact, so a host cannot get
+        # a foreign address attested. A host can still collect these
+        # non-expiring proofs of ownership without the user knowing.
+        contact_signature, contact_pubkey = await contacts.sign_address(
+            coin.slip44, address
+        )
+
+    return Address(
+        address=address,
+        mac=mac,
+        contact_signature=contact_signature,
+        contact_pubkey=contact_pubkey,
+    )

@@ -23,7 +23,8 @@ import "messages-ward.proto";
  * Response: device -> host, sent mid-workflow. Names the entry the device wants, as an
  * OPAQUE KEYED PATH. Emitted by every request that reads or changes an entry (WardGetEntry,
  * WardSetEntry, WardDeleteEntry, WardSetPointer, WardFlushQueue) and by a label lookup on
- * DisplayAddress; the host must reply with WardEntryAck.
+ * DisplayAddress or on a SignTx output with contact fields; the host must reply with
+ * WardEntryAck.
  *
  * The device derives entry_key itself and NEVER accepts one from the host, so the host
  * cannot steer a read or a write at a slot of its choosing:
