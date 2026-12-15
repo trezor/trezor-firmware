@@ -151,7 +151,7 @@ def module_chain_intermediates(
 
 def authenticity_bytes(manifest: bytes) -> bytes:
     """The manifest bytes a variant leaf hashes; must match
-    ``boot_header_variant_leaf()`` byte for byte.
+    ``firmware_manifest_variant_leaf()`` (firmware_manifest.c) byte for byte.
 
     Custom variant only: firmware_version and the APP entry's size + code_hash
     are zeroed; a malformed custom manifest is hashed verbatim.
