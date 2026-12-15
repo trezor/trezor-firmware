@@ -107,9 +107,11 @@ mod tests {
 
     #[test]
     fn systick_ms_reads_core() {
-        // the mock API's systick is 0
+        // the mock API's clock advances by sleeping
         crate::mock::sdk_init();
-        assert_eq!(systick_ms(), 0);
+        let start = systick_ms();
+        Timeout::ms(10).sleep();
+        assert!(systick_ms().wrapping_sub(start) >= 10);
     }
 
     #[test]

@@ -1,16 +1,25 @@
 //! Mock implementations for unit testing only.
 //!
-//! This module provides stub implementations of the Trezor crypto and API interfaces
-//! intended exclusively for use in unit tests. It must **not** be used in production builds.
-//! Its panics are deliberate: a test that misuses or exceeds the mocks should fail loudly.
+//! This module provides a host implementation of the Trezor API, intended
+//! exclusively for use in unit tests. It must **not** be used in production
+//! builds. Its panics are deliberate: a test that misuses or exceeds the mocks
+//! should fail loudly.
 //!
-//! Each implementation is explicitly marked as either:
-//! - **Functional** — delegates to a real software implementation via a third-party crate.
-//! - **Stub** — always returns a fixed error value, zero, `false`, or `null`; does not perform
-//!   any real computation.
+//! - Crypto works like Core's, on the keys of the device tests' seed ("all all
+//!   all all all all all all all all all all"), through third-party crates.
+//! - Time is simulated: `systick_ms` starts at 0 and only `sleep` advances
+//!   it.
+//! - Calls that need the host fail. The UI answers every call with the stop
+//!   signal, as Core does once it has asked the app to stop.
+//! - Exiting the app panics.
 
+use core::sync::atomic::{AtomicU32, Ordering};
 use std::alloc::{GlobalAlloc, System};
 
+use mock_ed25519::{
+    Signature as Ed25519Signature, Signer, SigningKey as Ed25519SigningKey, Verifier,
+    VerifyingKey as Ed25519VerifyingKey,
+};
 use mock_hmac_sha256::{HMAC as HMAC256_impl, Hash as Sha256_impl};
 use mock_hmac_sha512::{HMAC as HMAC512_impl, Hash as Sha512_impl};
 use mock_sha3::digest::FixedOutput;
@@ -36,15 +45,25 @@ use crate::traits::ui::{ProgressV1, TrezorUiEnumV1, TrezorUiResultV1, UiV1, UiV1
 use crate::traits::util::{CoreServiceError, FastResult, ServiceResult};
 use crate::traits::wire::{FailureKind, WireMessage, WireV1, WireV1Vtable};
 
+mod ecdsa;
+mod keys;
+#[cfg(test)]
+mod tests;
+
+use keys::{Node, address_mac};
+
 // ============================================================================
 // Dummy implementation of the stable ABI, for host-based unit tests.
-//
-// `syslog`, `allocator` (indirectly, via `std`'s allocator), and `crypto`'s
-// `get_hasher`/`get_hmac` (via the `Sha256`/`Keccak256`/etc. mocks further
-// down) do real work; everything else in `crypto` and all of `ipc` are
-// unimplemented — no test talks to a (nonexistent, in this context) Core
-// over IPC.
 // ============================================================================
+
+/// What Core reports for a call it can't serve, e.g. a failed derivation.
+fn call_failed<T, E>() -> ServiceResult<T, E> {
+    FastResult::Err(CoreServiceError::ServiceCallFailed)
+}
+
+/// The mock's clock: only `sleep` advances it, wrapping like the device's
+/// 32-bit millisecond counter.
+static CLOCK_MS: AtomicU32 = AtomicU32::new(0);
 
 struct DummyApi;
 
@@ -76,10 +95,12 @@ impl TrezorApiV1 for DummyApi {
     }
 
     extern "C" fn systick_ms(&self) -> u32 {
-        0
+        CLOCK_MS.load(Ordering::Relaxed)
     }
 
-    extern "C" fn sleep(&self, _timeout_ms: u32) {}
+    extern "C" fn sleep(&self, timeout_ms: u32) {
+        CLOCK_MS.fetch_add(timeout_ms, Ordering::Relaxed);
+    }
 
     extern "C" fn get_high_trust(
         &self,
@@ -138,106 +159,224 @@ impl CryptoV1 for DummyCrypto {
 
     extern "C" fn get_public_node<'a>(
         &self,
-        _curve: Curve,
-        _address_n: Slice<'a, u32>,
+        curve: Curve,
+        address_n: Slice<'a, u32>,
     ) -> ServiceResult<[u8; XPUB_RAW_LEN], CryptoError> {
-        unimplemented!("not exercised by the current test suite")
+        match Node::derive(curve, address_n.as_slice()).and_then(|node| node.xpub_raw()) {
+            Some(raw) => FastResult::Ok(raw),
+            None => call_failed(),
+        }
     }
 
     extern "C" fn ecdsa_sign_digest<'a>(
         &self,
-        _curve: EcdsaCurve,
-        _address_n: Slice<'a, u32>,
-        _digest: &'a [u8; 32],
-        _canonical: CanonicalSig,
+        curve: EcdsaCurve,
+        address_n: Slice<'a, u32>,
+        digest: &'a [u8; 32],
+        canonical: CanonicalSig,
     ) -> ServiceResult<RecoverableSignature, CryptoError> {
-        unimplemented!("not exercised by the current test suite")
+        match sign_digest(curve, address_n.as_slice(), digest, canonical) {
+            Some(signature) => FastResult::Ok(signature),
+            None => call_failed(),
+        }
     }
 
     extern "C" fn ed25519_sign<'a>(
         &self,
-        _address_n: Slice<'a, u32>,
-        _message: Slice<'a, u8>,
+        address_n: Slice<'a, u32>,
+        message: Slice<'a, u8>,
     ) -> ServiceResult<[u8; 64], CryptoError> {
-        unimplemented!("not exercised by the current test suite")
+        match Node::derive(Curve::Ed25519, address_n.as_slice()) {
+            Some(node) => FastResult::Ok(
+                Ed25519SigningKey::from_bytes(&node.private_key)
+                    .sign(message.as_slice())
+                    .to_bytes(),
+            ),
+            None => call_failed(),
+        }
     }
 
     extern "C" fn check_address_mac<'a>(
         &self,
-        _address_n: Slice<'a, u32>,
-        _mac: &'a [u8; 32],
-        _address: Str<'a>,
-        _slip44: u32,
+        address_n: Slice<'a, u32>,
+        mac: &'a [u8; 32],
+        address: Str<'a>,
+        slip44: u32,
     ) -> ServiceResult<(), CryptoError> {
-        unimplemented!("not exercised by the current test suite")
+        // Core reports a wrong MAC as a failed call
+        if address_mac(address_n.as_slice(), address.as_str(), slip44) == *mac {
+            FastResult::Ok(())
+        } else {
+            call_failed()
+        }
     }
 
     extern "C" fn get_address_mac<'a>(
         &self,
-        _address_n: Slice<'a, u32>,
-        _address: Str<'a>,
-        _slip44: u32,
+        address_n: Slice<'a, u32>,
+        address: Str<'a>,
+        slip44: u32,
     ) -> ServiceResult<[u8; 32], CryptoError> {
-        unimplemented!("not exercised by the current test suite")
+        FastResult::Ok(address_mac(address_n.as_slice(), address.as_str(), slip44))
     }
 
     extern "C" fn ecdsa_verify_digest<'a>(
         &self,
-        _curve: EcdsaCurve,
-        _public_key: Slice<'a, u8>,
-        _signature: Slice<'a, u8>,
-        _digest: Slice<'a, u8>,
+        curve: EcdsaCurve,
+        public_key: Slice<'a, u8>,
+        signature: Slice<'a, u8>,
+        digest: Slice<'a, u8>,
     ) -> FastResult<(), CryptoError> {
-        unimplemented!("not exercised by the current test suite")
+        let public_key = public_key.as_slice();
+        // compressed (0x02/0x03) or uncompressed (0x04) SEC1 key
+        match public_key.first() {
+            Some(0x02 | 0x03) if public_key.len() == 33 => {}
+            Some(0x04) if public_key.len() == 65 => {}
+            _ => return FastResult::Err(CryptoError::InvalidEncoding),
+        }
+        let (Ok(signature), Ok(digest)) = (
+            <&[u8; 64]>::try_from(signature.as_slice()),
+            <&[u8; 32]>::try_from(digest.as_slice()),
+        ) else {
+            return FastResult::Err(CryptoError::InvalidEncoding);
+        };
+        if ecdsa::verify(curve, public_key, signature, digest) {
+            FastResult::Ok(())
+        } else {
+            FastResult::Err(CryptoError::InvalidSignature)
+        }
     }
 
     extern "C" fn ecdsa_recover_pubkey<'a>(
         &self,
-        _curve: EcdsaCurve,
-        _signature: Slice<'a, u8>,
-        _digest: Slice<'a, u8>,
+        curve: EcdsaCurve,
+        signature: Slice<'a, u8>,
+        digest: Slice<'a, u8>,
     ) -> FastResult<stabby::boxed::BoxedSlice<u8>, CryptoError> {
-        unimplemented!("not exercised by the current test suite")
+        // the recovery id (0 to 3) and `r || s`
+        let Some((&recid, rs)) = signature.as_slice().split_first() else {
+            return FastResult::Err(CryptoError::InvalidEncoding);
+        };
+        let (Ok(rs), Ok(digest)) = (
+            <&[u8; 64]>::try_from(rs),
+            <&[u8; 32]>::try_from(digest.as_slice()),
+        ) else {
+            return FastResult::Err(CryptoError::InvalidEncoding);
+        };
+        if recid > 3 {
+            return FastResult::Err(CryptoError::InvalidEncoding);
+        }
+        match ecdsa::recover(curve, rs, recid, digest) {
+            Some(public_key) => FastResult::Ok(BoxedSlice::from(&public_key[..])),
+            None => FastResult::Err(CryptoError::InvalidSignature),
+        }
     }
 
     extern "C" fn ecdsa_uncompress_pubkey(
         &self,
-        _curve: EcdsaCurve,
-        _public_key: &[u8; 33],
+        curve: EcdsaCurve,
+        public_key: &[u8; 33],
     ) -> FastResult<[u8; 65], CryptoError> {
-        unimplemented!("not exercised by the current test suite")
+        match ecdsa::uncompress(curve, public_key) {
+            Some(public_key) => FastResult::Ok(public_key),
+            None => FastResult::Err(CryptoError::InvalidPublicKey),
+        }
     }
 
     extern "C" fn ed25519_verify<'a>(
         &self,
-        _public_key: Slice<'a, u8>,
-        _signature: Slice<'a, u8>,
-        _message: Slice<'a, u8>,
+        public_key: Slice<'a, u8>,
+        signature: Slice<'a, u8>,
+        message: Slice<'a, u8>,
     ) -> FastResult<(), CryptoError> {
-        unimplemented!("not exercised by the current test suite")
+        let Ok(public_key) = <&[u8; 32]>::try_from(public_key.as_slice()) else {
+            return FastResult::Err(CryptoError::InvalidPublicKey);
+        };
+        let Ok(signature) = <&[u8; 64]>::try_from(signature.as_slice()) else {
+            return FastResult::Err(CryptoError::InvalidEncoding);
+        };
+        let verified = Ed25519VerifyingKey::from_bytes(public_key).is_ok_and(|key| {
+            key.verify(message.as_slice(), &Ed25519Signature::from_bytes(signature))
+                .is_ok()
+        });
+        if verified {
+            FastResult::Ok(())
+        } else {
+            FastResult::Err(CryptoError::InvalidSignature)
+        }
     }
 
-    extern "C" fn base58_encode<'a>(&self, _data: Slice<'a, u8>) -> stabby::string::String {
-        unimplemented!("not exercised by the current test suite")
+    extern "C" fn base58_encode<'a>(&self, data: Slice<'a, u8>) -> stabby::string::String {
+        mock_bs58::encode(data.as_slice())
+            .into_string()
+            .as_str()
+            .into()
     }
 
     extern "C" fn base58_decode<'a>(
         &self,
-        _data: Str<'a>,
+        data: Str<'a>,
     ) -> FastResult<stabby::boxed::BoxedSlice<u8>, CryptoError> {
-        unimplemented!("not exercised by the current test suite")
+        match mock_bs58::decode(data.as_str()).into_vec() {
+            Ok(bytes) => FastResult::Ok(BoxedSlice::from(&bytes[..])),
+            Err(_) => FastResult::Err(CryptoError::InvalidEncoding),
+        }
     }
 
-    extern "C" fn base58check_encode<'a>(&self, _data: Slice<'a, u8>) -> stabby::string::String {
-        unimplemented!("not exercised by the current test suite")
+    extern "C" fn base58check_encode<'a>(&self, data: Slice<'a, u8>) -> stabby::string::String {
+        let mut bytes = data.as_slice().to_vec();
+        bytes.extend_from_slice(&base58_checksum(data.as_slice()));
+        mock_bs58::encode(bytes).into_string().as_str().into()
     }
 
     extern "C" fn base58check_decode<'a>(
         &self,
-        _data: Str<'a>,
+        data: Str<'a>,
     ) -> FastResult<stabby::boxed::BoxedSlice<u8>, CryptoError> {
-        unimplemented!("not exercised by the current test suite")
+        let Ok(bytes) = mock_bs58::decode(data.as_str()).into_vec() else {
+            return FastResult::Err(CryptoError::InvalidEncoding);
+        };
+        match bytes.split_last_chunk::<4>() {
+            Some((payload, checksum)) if base58_checksum(payload) == *checksum => {
+                FastResult::Ok(BoxedSlice::from(payload))
+            }
+            _ => FastResult::Err(CryptoError::InvalidEncoding),
+        }
     }
+}
+
+/// Signs `digest` with the key at `address_n` like Core.
+fn sign_digest(
+    curve: EcdsaCurve,
+    address_n: &[u32],
+    digest: &[u8; 32],
+    canonical: CanonicalSig,
+) -> Option<RecoverableSignature> {
+    let key_curve = match curve {
+        EcdsaCurve::Secp256k1 => Curve::Secp256k1,
+        EcdsaCurve::Nist256p1 => Curve::Nist256p1,
+    };
+    let is_secp256k1 = matches!(curve, EcdsaCurve::Secp256k1);
+    let node = Node::derive(key_curve, address_n)?;
+    let (rs, recid) = ecdsa::sign(curve, &node.private_key, digest)?;
+    match canonical {
+        CanonicalSig::Any => {}
+        // Core signs Ethereum's on secp256k1 only. On a recovery id of 2 or 3
+        // (x >= n, never seen in practice) trezor-crypto retries with the next
+        // RFC 6979 nonce, which the ecdsa crate doesn't offer.
+        CanonicalSig::Ethereum if is_secp256k1 && recid < 2 => {}
+        CanonicalSig::Ethereum => return None,
+    }
+    Some(RecoverableSignature {
+        signature: rs,
+        recovery_id: recid,
+    })
+}
+
+/// The first 4 bytes of the double SHA-256 of `data`.
+fn base58_checksum(data: &[u8]) -> [u8; 4] {
+    let hash = Sha256_impl::hash(&Sha256_impl::hash(data));
+    [hash[0], hash[1], hash[2], hash[3]]
 }
 
 struct DummySyslog;

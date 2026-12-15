@@ -22,6 +22,18 @@ num_enum = { version = "0.7.5", default-features = false }
 mock_sha3 = { package = "sha3", version = "0.11", optional = true }
 mock_hmac_sha256 = { package = "hmac-sha256", version = "1.1", optional = true }
 mock_hmac_sha512 = { package = "hmac-sha512", version = "1.1", optional = true }
+mock_k256 = { package = "k256", version = "0.14", default-features = false, features = [
+    "ecdsa",
+], optional = true }
+mock_p256 = { package = "p256", version = "0.14", default-features = false, features = [
+    "ecdsa",
+], optional = true }
+mock_ed25519 = { package = "ed25519-dalek", version = "3", default-features = false, optional = true }
+mock_curve25519 = { package = "curve25519-dalek", version = "5", default-features = false, optional = true }
+mock_bs58 = { package = "bs58", version = "0.5", default-features = false, features = [
+    "alloc",
+], optional = true }
+mock_ripemd = { package = "ripemd", version = "0.2", default-features = false, optional = true }
 trezor-stabby = { version = "72.2.3-trezor.0", default-features = false, features = [
     "alloc-rs",
 ], path = "../../../vendor/stabby/stabby" }
@@ -53,4 +65,16 @@ default = ["app", "nightly"]
 # --------------------------------------------------------------------------
 # Selectable features
 # --------------------------------------------------------------------------
-test = ["app", "mock_sha3", "mock_hmac_sha256", "mock_hmac_sha512"]
+test = [
+    "app",
+    "mock_sha3",
+    "mock_hmac_sha256",
+    "mock_hmac_sha512",
+    "mock_k256",
+    "mock_p256",
+    "mock_ed25519",
+    "mock_curve25519",
+    "mock_bs58",
+    "mock_ripemd",
+]
+
