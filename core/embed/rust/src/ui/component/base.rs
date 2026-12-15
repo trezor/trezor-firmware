@@ -59,6 +59,16 @@ pub trait Component {
 
     /// Render to screen, based on current internal state.
     fn render<'s>(&'s self, _target: &mut impl Renderer<'s>);
+
+    /// Whether `render_incremental` can bring the screen up to date: only
+    /// what changed since the last frames is drawn, without clearing the
+    /// screen first. Both frame buffers must already hold everything else.
+    fn incremental_ready(&self) -> bool {
+        false
+    }
+
+    /// Draw only what changed (see `incremental_ready`).
+    fn render_incremental<'s>(&'s self, _target: &mut impl Renderer<'s>) {}
 }
 
 /// Components should always avoid unnecessary overpaint to prevent obvious

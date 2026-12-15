@@ -129,6 +129,51 @@ size_t slh_sign(const slh_params *p, const slh_hash_vt *vt, const slh_key *key,
                 const uint8_t *msg, size_t msg_len, const uint8_t *opt_rand,
                 const uint8_t *top_cache, uint8_t *sig);
 
+// Signing in steps, so a UI can show progress between them without
+// callbacks. slh_sign_begin computes R and the digest (writing R to sig);
+// each slh_sign_step builds one FORS tree, or signs one hypertree layer and
+// builds its tree, writing its part of sig; slh_sign_finish returns the
+// signature length (the same bytes as slh_sign) and zeroes the session.
+// Progress: done of total, in hash units (a WOTS leaf counts its chain
+// steps, a FORS leaf 2, a tree node 1), so it advances evenly in time.
+// FORS sets only (not PORS+FP); no checked mode, no sub cache.
+//
+// The session holds the secret hash context and decides what the next
+// step signs: keep it where the caller of the signer cannot change it
+// (secmon's RAM), sig may be the caller's buffer (written, never read
+// back). One session per signature; slh_sign_abort zeroes an unfinished
+// one.
+#define SLH_SIGN_MAX_DIGEST 96
+
+typedef struct {
+  const slh_params *p;
+  slh_hash_ctx hc;
+  uint8_t digest[SLH_SIGN_MAX_DIGEST];
+  uint64_t tree[SLH_MAX_D];
+  uint32_t leaf[SLH_MAX_D];
+  uint8_t node[SLH_MAX_N];              // the root the next layer signs
+  uint8_t roots[SLH_MAX_K][SLH_MAX_N];  // FORS roots so far
+  const uint8_t *top_cache;
+  uint8_t *sig;
+  size_t off;  // bytes of sig written
+  uint16_t step, steps;
+  uint32_t done, total;  // progress, hash units
+  bool active;
+} slh_sign_session;
+
+bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
+                    const slh_hash_vt *vt, const slh_key *key,
+                    const uint8_t *msg, size_t msg_len, const uint8_t *opt_rand,
+                    const uint8_t *top_cache, uint8_t *sig);
+
+// 1: more steps, 0: the last one done, -1: no session or the step failed
+// (the session is zeroed).
+int slh_sign_step(slh_sign_session *s);
+
+size_t slh_sign_finish(slh_sign_session *s);
+
+void slh_sign_abort(slh_sign_session *s);
+
 // Cache of the layer below the top, indexed by the top-layer leaf a
 // signature uses. That layer's tree under top leaf i and the top WOTS
 // signature over its root never change, so a signer can store them and

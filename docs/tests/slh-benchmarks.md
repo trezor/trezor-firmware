@@ -100,6 +100,23 @@ masked by the kernel during the call) and `-usb-stopped` (`usb_stop()` ...
 `crypto/slh-dsa/kat/<backend>` checks the hash-level known answers. Each
 request times one operation and returns milliseconds to the microsecond.
 
+### Signing in steps, with progress
+
+`slh_sign_begin` / `slh_sign_step` / `slh_sign_finish` (`slh_sign.h`) sign
+in k + d steps, one FORS tree or one layer each (21 for 128s, 15 for the
+SHRINCS fallback), so a UI can show progress between them without
+callbacks; the session stays in the signing world's RAM (secmon for the
+HASH backends) and the bytes equal `slh_sign`'s. The benchmarks
+`sign-cached-stepped*` (128s and SHRINCS on the HASH backends) time it:
+`-stepped` without a screen update, `-stepped-progress` redrawing the
+progress screen's green border after every step, `-stepped-border` only the
+border (`LayoutObj.paint_incremental`), `-stepped-border-skip` skipping a
+paint while the display still holds the last frame
+(`display_frame_buffer_ready`), `-painttime` reporting the time inside the
+paints; `ui/progress-paint*` paints without signing. The progress screen
+moves only with animations on: the set `stepped` builds with
+`--disable-animation false`.
+
 ## Tools
 
 - `tests/device_tests/test_benchmark_slh.py`: all benchmarks of a set
@@ -115,7 +132,7 @@ request times one operation and returns milliseconds to the microsecond.
 - `core/tools/slh_experiments.py`: builds, flashes and measures variants and
   writes `report.md` with all tables. `list` shows the variants and the
   experiment sets (`baseline`, `placement`, `support`, `secmon-n20`,
-  `c-vs-asm`, `c-vs-asm-2`, `c-final`, `layout`, `isolation`); `run <set>`
+  `c-vs-asm`, `c-vs-asm-2`, `c-final`, `layout`, `isolation`, `stepped`); `run <set>`
   runs one (`--from <label>` resumes), `build <variant>` only builds. The
   report starts with a summary: the baseline in absolute values, every
   other variant against it.

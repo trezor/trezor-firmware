@@ -212,6 +212,7 @@ class ExperimentSet:
     variants: tuple[str, ...]
     names: str
     repeat: int = 1
+    build_args: str = ""  # added to every build of the set
 
 
 SETS: dict[str, ExperimentSet] = {
@@ -265,6 +266,27 @@ SETS: dict[str, ExperimentSet] = {
         ),
         HW16,
         repeat=2,
+    ),
+    "stepped": ExperimentSet(
+        "signing in steps against one call, with and without redrawing the "
+        "progress screen after every step (HASH backends, USB interrupt masked)",
+        ("baseline",),
+        "128s/sha2-hw-*/sign-cached-usb-masked,"
+        "128s/sha2-hw-*/sign-cached-stepped-usb-masked,"
+        "128s/sha2-hw-*/sign-cached-stepped-progress-usb-masked,"
+        "shrincs/sha2-hw-*/sign-cached-usb-masked,"
+        "shrincs/sha2-hw-*/sign-cached-stepped-usb-masked,"
+        "shrincs/sha2-hw-*/sign-cached-stepped-progress-usb-masked,"
+        "128s/sha2-hw-*/sign-cached-stepped-border-usb-masked,"
+        "shrincs/sha2-hw-*/sign-cached-stepped-border-usb-masked,"
+        "128s/sha2-hw-*/sign-cached-stepped-border-skip-usb-masked,"
+        "shrincs/sha2-hw-*/sign-cached-stepped-border-skip-usb-masked,"
+        "ui/progress-paint*,"
+        "*/sha2-hw-ctx/*painttime*",
+        repeat=2,
+        # The progress screen moves only with animations on (-p test turns
+        # them off; ProgressScreen then ignores progress events).
+        build_args="--disable-animation false",
     ),
     "default-check": ExperimentSet(
         "the default build (C digests) against the previous one (assembly, -Os)",
@@ -541,7 +563,7 @@ def run_cmd(set_name, model, build_args, out, repeat, no_flash, restore, start) 
                 continue  # an earlier run, kept
             start = None
         if name not in built:
-            built[name] = build(name, model, build_args, o)
+            built[name] = build(name, model, f"{build_args} {s.build_args}", o)
             fp = slh_footprint.footprint(model)
             (o / f"{name}.footprint.json").write_text(json.dumps(fp, indent=2))
         if no_flash:
@@ -552,7 +574,9 @@ def run_cmd(set_name, model, build_args, out, repeat, no_flash, restore, start) 
         bench(label, s.names, repeat or s.repeat, o)
         report(o)
     if restore and not no_flash and s.variants[-1] != "baseline":
-        fw = built.get("baseline") or build("baseline", model, build_args, o)
+        fw = built.get("baseline") or build(
+            "baseline", model, f"{build_args} {s.build_args}", o
+        )
         flash(fw, o)
     click.echo(report(o) if not no_flash else f"built in {o}")
 

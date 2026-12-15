@@ -12,6 +12,14 @@ pub enum LayoutState {
 
 pub struct PaintOutOfBounds;
 
+/// The outcome of `Layout::paint_incremental`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum IncrementalPaint {
+    Unsupported,
+    Painted,
+    Skipped,
+}
+
 pub trait Layout {
     type Value;
 
@@ -19,6 +27,16 @@ pub trait Layout {
     fn event(&mut self, ctx: &mut EventCtx, event: Event) -> Option<LayoutState>;
     fn take_value(&mut self) -> Option<Self::Value>;
     fn paint(&mut self) -> Result<(), PaintOutOfBounds>;
+
+    /// Paint only what changed, if the layout can (else `Unsupported`:
+    /// paint the whole screen instead). With `skip_if_busy`, a paint that
+    /// would wait for the display to release a frame buffer is skipped.
+    fn paint_incremental(
+        &mut self,
+        _skip_if_busy: bool,
+    ) -> Result<IncrementalPaint, PaintOutOfBounds> {
+        Ok(IncrementalPaint::Unsupported)
+    }
 }
 
 #[cfg(feature = "micropython")]

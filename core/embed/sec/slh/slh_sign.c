@@ -1683,6 +1683,152 @@ size_t slh_sign(const slh_params *p, const slh_hash_vt *vt, const slh_key *key,
   return len;
 }
 
+// ---------------------------------------------------------------------------
+// Signing in steps (slh_sign.h): the same work as sign_impl's FORS and
+// plain-layer paths, cut at FORS trees and layers.
+// ---------------------------------------------------------------------------
+
+_Static_assert(SLH_SIGN_MAX_DIGEST == MAX_DIGEST, "digest buffer");
+
+// Hash units of one WOTS leaf (secrets, chains, T) and of a tree with
+// 2^live leaves of `leaf` units each, plus the pruned levels' surrogates.
+static uint32_t wots_leaf_units(const slh_params *p) {
+  return p->wots.len * p->wots.w + 1;
+}
+
+static uint32_t tree_units(unsigned live, unsigned height, uint32_t leaf) {
+  uint32_t leaves = (uint32_t)1 << live;
+  return leaves * leaf + (leaves - 1) + 2 * (height - live);
+}
+
+static uint32_t step_units(const slh_sign_session *s, unsigned step) {
+  const slh_params *p = s->p;
+  if (step < p->k) {
+    uint32_t u = tree_units(p->a, p->a, 2);
+    return step + 1u == p->k ? u + p->k : u;  // the last also hashes the roots
+  }
+  unsigned j = step - p->k;
+  bool cached = j + 1u == p->d && s->top_cache != NULL;
+  uint32_t sign = p->wots.len * (p->wots.w - 1) / 2;
+  return sign +
+         tree_units(p->live[j], p->height[j], cached ? 0 : wots_leaf_units(p));
+}
+
+bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
+                    const slh_hash_vt *vt, const slh_key *key,
+                    const uint8_t *msg, size_t msg_len, const uint8_t *opt_rand,
+                    const uint8_t *top_cache, uint8_t *sig) {
+  memzero(s, sizeof(*s));
+  if (!slh_params_valid(p) || p->fts != SLH_FTS_FORS) return false;
+  if (!key_ctx(&s->hc, p, vt, key)) return false;
+  size_t n = p->n, m = digest_bytes(p);
+  positions pos;
+  uint8_t r[SLH_MAX_N];
+  bool found = false;
+  quiet_enter();
+  prf_msg(p, &s->hc, key, opt_rand, msg, msg_len, r);
+  for (uint32_t c = 0; c < R_MAX_TRIES; c++) {
+    uint8_t rc[SLH_MAX_N];
+    memcpy(rc, r, n);
+    for (unsigned i = 0; i < 4 && c; i++)
+      rc[n - 1 - i] ^= (uint8_t)(c >> (8 * i));
+    h_msg(p, &s->hc, rc, key->pk_root, msg, msg_len, s->digest, m);
+    parse_positions(p, s->digest, &pos);
+    if (in_kept(p, &pos)) {
+      memcpy(sig, rc, n);
+      found = true;
+      break;
+    }
+  }
+  quiet_leave();
+  if (!found) {
+    memzero(s, sizeof(*s));
+    return false;
+  }
+  memset(sig + n, 0, p->sibling_root);
+  memcpy(s->tree, pos.tree, sizeof(s->tree));
+  memcpy(s->leaf, pos.leaf, sizeof(s->leaf));
+  s->p = p;
+  s->top_cache = top_cache;
+  s->sig = sig;
+  s->off = n + p->sibling_root;
+  s->steps = (uint16_t)(p->k + p->d);
+  for (unsigned i = 0; i < s->steps; i++) s->total += step_units(s, i);
+  s->active = true;
+  return true;
+}
+
+// FORS tree i: its secret leaf and auth path into sig, its root kept; the
+// last tree also hashes the roots into the FORS public key.
+static void sign_step_fors(slh_sign_session *s, unsigned i) {
+  const slh_params *p = s->p;
+  size_t n = p->n;
+  uint8_t *out = s->sig + s->off;
+  uint32_t leaf = (uint32_t)bits(s->digest, i * p->a, p->a);
+  uint32_t offset = i << p->a;
+  bool bulk = fts_bulk(p, &s->hc);
+  if (!bulk) fts_secret(&s->hc, s->tree[0], s->leaf[0], offset + leaf, out);
+  if (!fts_tree_slot(&s->hc, s->roots[i], p->a, s->tree[0], s->leaf[0], offset,
+                     bulk, out + n, leaf, bulk ? out : NULL, NULL)) {
+    fts_leaf_ctx f;
+    fts_leaf_init(&f, &s->hc, s->tree[0], s->leaf[0], offset, bulk);
+    f.want = leaf;
+    f.sk_out = bulk ? out : NULL;
+    slh_adrs a;
+    fts_adrs(&s->hc, &a, SLH_ADRS_FORS_TREE, s->tree[0], s->leaf[0]);
+    tree_build(&s->hc, s->roots[i], p->a, &a, offset, fts_leaf, &f, out + n,
+               leaf);
+    memzero(&f, sizeof(f));
+  }
+  s->off += (p->a + 1) * n;
+  if (i + 1u == p->k) {
+    slh_adrs roots;
+    fts_adrs(&s->hc, &roots, SLH_ADRS_FORS_ROOTS, s->tree[0], s->leaf[0]);
+    slh_stream st;
+    slh_t_begin(&st, &s->hc, &roots);
+    for (unsigned t = 0; t < p->k; t++) slh_t_absorb(&st, s->roots[t], n);
+    slh_t_finish(&st, s->node);
+  }
+}
+
+int slh_sign_step(slh_sign_session *s) {
+  if (!s->active) return -1;
+  const slh_params *p = s->p;
+  unsigned step = s->step;
+  bool ok = true;
+  quiet_enter();
+  if (step < p->k) {
+    sign_step_fors(s, step);
+  } else {
+    unsigned j = step - p->k;
+    bool top = j + 1u == p->d;
+    ok = wots_sign(p, &s->hc, j, s->tree[j], s->leaf[j], s->node,
+                   s->sig + s->off);
+    if (ok) {
+      s->off += wots_sig_bytes(p);
+      layer_root(p, &s->hc, j, s->tree[j], s->leaf[j], s->sig + s->off, s->node,
+                 NULL, top ? s->top_cache : NULL);
+      s->off += (size_t)p->height[j] * p->n;
+    }
+  }
+  quiet_leave();
+  if (!ok) {
+    memzero(s, sizeof(*s));
+    return -1;
+  }
+  s->done += step_units(s, step);
+  s->step++;
+  return s->step < s->steps ? 1 : 0;
+}
+
+size_t slh_sign_finish(slh_sign_session *s) {
+  size_t len = s->active && s->step == s->steps ? s->off : 0;
+  memzero(s, sizeof(*s));
+  return len;
+}
+
+void slh_sign_abort(slh_sign_session *s) { memzero(s, sizeof(*s)); }
+
 size_t slh_sign_checked(const slh_params *p, const slh_hash_vt *vt,
                         const slh_hash_vt *vt2, slh_sign_mode mode,
                         const slh_key *key, const uint8_t *msg, size_t msg_len,

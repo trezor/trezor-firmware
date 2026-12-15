@@ -118,6 +118,12 @@ pub fn sync() {
     display::sync();
 }
 
+/// Whether a frame buffer is free, so painting now would not wait for the
+/// display (see `trezorhal::display::frame_buffer_ready`).
+pub fn frame_buffer_ready() -> bool {
+    display::frame_buffer_ready()
+}
+
 pub fn refresh() {
     #[cfg(feature = "debuglink")]
     if display::is_recording() {

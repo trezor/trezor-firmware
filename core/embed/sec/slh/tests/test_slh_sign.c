@@ -369,6 +369,33 @@ int main(int argc, char **argv) {
                 slh_verify(p, vts[b], key.pk_seed, key.pk_root, msg,
                            sizeof(msg), sig, len);
       double t3 = now();
+      // The same signature in steps: with the top cache on every backend,
+      // without it on one; progress ends at the total after k + d steps.
+      if (p->fts == SLH_FTS_FORS) {
+        static uint8_t step_sig[17408];
+        bool cached_too = vts[b] == &slh_hash_sha2_opt;
+        for (int pass = 0; pass < (cached_too ? 2 : 1); pass++) {
+          slh_sign_session st;
+          memset(step_sig, 0xAA, sizeof(step_sig));
+          bool sok = slh_sign_begin(&st, p, vts[b], &key, msg, sizeof(msg), opt,
+                                    pass == 0 ? cache : NULL, step_sig);
+          uint32_t last = 0, steps = 0, total = st.total;
+          int r = sok ? 1 : -1;
+          while (r == 1) {
+            r = slh_sign_step(&st);
+            steps++;
+            sok &= st.done > last || r == -1;
+            last = st.done;
+          }
+          sok &= r == 0 && steps == p->k + p->d && last == total;
+          size_t slen = slh_sign_finish(&st);
+          sok &= slen == len && memcmp(step_sig, sig, len) == 0;
+          printf("%-8s %-8s stepped (%s top cache): %u steps, %s\n", p->name,
+                 vts[b]->name, pass == 0 ? "with" : "without", steps,
+                 sok ? "same signature" : "FAIL");
+          failed += !sok;
+        }
+      }
       sig[len / 2] ^= 1;
       bool tampered = slh_verify(p, vts[b], key.pk_seed, key.pk_root, msg,
                                  sizeof(msg), sig, len);
@@ -380,6 +407,29 @@ int main(int argc, char **argv) {
       failed += !ok || tampered;
     }
     free(cache);
+  }
+  // Steps: PORS+FP refused; an aborted session is zeroed and refuses to
+  // continue.
+  {
+    slh_key key;
+    slh_sign_session st;
+    bool ok = true;
+#if SLH_HAVE_DRAFTS
+    slh_keygen(&slh_params_shrimps, &slh_hash_sha2, &key, seed, NULL);
+    ok &= !slh_sign_begin(&st, &slh_params_shrimps, &slh_hash_sha2, &key, msg,
+                          sizeof(msg), key.pk_seed, NULL, sig);
+#endif
+    slh_keygen(&slh_params_128s, &slh_hash_sha2, &key, seed, NULL);
+    ok &= slh_sign_begin(&st, &slh_params_128s, &slh_hash_sha2, &key, msg,
+                         sizeof(msg), key.pk_seed, NULL, sig);
+    ok &= slh_sign_step(&st) == 1;
+    slh_sign_abort(&st);
+    static const slh_sign_session zero;
+    ok &= memcmp(&st, &zero, sizeof(st)) == 0;
+    ok &= slh_sign_step(&st) == -1 && slh_sign_finish(&st) == 0;
+    printf("stepped signing: PORS+FP refused, abort zeroes: %s\n",
+           ok ? "ok" : "FAIL");
+    failed += !ok;
   }
   // Every mode, and redundancy over two implementations of one function,
   // releases the plain signature.

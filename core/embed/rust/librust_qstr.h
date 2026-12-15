@@ -583,6 +583,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_page_counter;
   MP_QSTR_pages;
   MP_QSTR_paint;
+  MP_QSTR_paint_incremental;
   MP_QSTR_paired_devices;
   MP_QSTR_pairing_state;
   MP_QSTR_passphrase__access_wallet;

@@ -57,6 +57,11 @@ class LayoutObj(Generic[T]):
         Will only paint updated parts of the layout as required.
         Returns True if any painting actually happened.
         """
+    def paint_incremental(self, skip_if_busy: bool = False) -> bool:
+        """Paint only what changed, where the layout supports it (the
+        progress screen's border); otherwise as `paint()`. With
+        skip_if_busy, skip a paint that would wait for the display and
+        keep it pending; returns False then."""
     def request_complete_repaint(self) -> None:
         """Request a complete repaint of the screen.
         Does not repaint the screen, a subsequent call to `paint()` is required.

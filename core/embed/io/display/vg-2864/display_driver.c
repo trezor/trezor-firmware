@@ -381,6 +381,9 @@ int display_get_orientation(void) {
   return drv->orientation_angle;
 }
 
+// No frame buffer queue: never a wait to skip.
+bool display_frame_buffer_ready(void) { return true; }
+
 bool display_get_frame_buffer(display_fb_info_t *fb) {
   display_driver_t *drv = &g_display_driver;
 

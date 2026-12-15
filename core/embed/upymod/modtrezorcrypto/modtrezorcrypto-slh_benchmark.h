@@ -75,6 +75,27 @@ static mp_obj_t mod_slh_benchmark_run(size_t n_args, const mp_obj_t *args) {
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mod_slh_benchmark_run_obj, 4, 4,
                                            mod_slh_benchmark_run);
 
+/// def run_value(op: int, variant: int, params: int, work: bytearray) -> int:
+///     """An operation whose result is a number: 12 begin a stepped
+///     signature (returns the total progress), 13 its next step (the
+///     progress done), 14 finish it (1 if complete); 0 on failure."""
+static mp_obj_t mod_slh_benchmark_run_value(size_t n_args,
+                                            const mp_obj_t *args) {
+  uint32_t op = trezor_obj_get_uint(args[0]);
+  uint32_t variant = trezor_obj_get_uint(args[1]);
+  uint32_t params = trezor_obj_get_uint(args[2]);
+  uint32_t base = op & 0xFF;
+  if (base < SLH_SECURE_OP_SIGN_BEGIN || base > SLH_SECURE_OP_SIGN_FINISH) {
+    mp_raise_ValueError(MP_ERROR_TEXT("Not a stepped-signing operation"));
+  }
+  mp_buffer_info_t work = {0};
+  mp_get_buffer_raise(args[3], &work, MP_BUFFER_RW);
+  return mp_obj_new_int_from_uint(
+      slh_secure_bench(op, variant, params, work.buf, work.len));
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mod_slh_benchmark_run_value_obj, 4,
+                                           4, mod_slh_benchmark_run_value);
+
 // A short string kept outside the MicroPython heap, so it survives the end
 // of a session (and the main-loop restart of debug builds).
 static char slh_benchmark_stash_buf[96];
@@ -112,6 +133,8 @@ static const mp_rom_map_elem_t mod_slh_benchmark_globals_table[] = {
      MP_ROM_PTR(&mod_slh_benchmark_work_bytes_obj)},
     {MP_ROM_QSTR(MP_QSTR_where), MP_ROM_PTR(&mod_slh_benchmark_where_obj)},
     {MP_ROM_QSTR(MP_QSTR_run), MP_ROM_PTR(&mod_slh_benchmark_run_obj)},
+    {MP_ROM_QSTR(MP_QSTR_run_value),
+     MP_ROM_PTR(&mod_slh_benchmark_run_value_obj)},
     {MP_ROM_QSTR(MP_QSTR_stash), MP_ROM_PTR(&mod_slh_benchmark_stash_obj)},
 };
 static MP_DEFINE_CONST_DICT(mod_slh_benchmark_globals,

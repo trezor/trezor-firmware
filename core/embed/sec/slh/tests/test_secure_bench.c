@@ -104,6 +104,28 @@ int main(int argc, char **argv) {
       ok &= slh_bench_local(SLH_SECURE_OP_SIGN, v, p, w, need) == 1;
       ok &= memcmp(full, w + sig_off, need - sig_off) == 0;
       ok &= slh_bench_local(SLH_SECURE_OP_VERIFY, v, p, w, need) == 1;
+      // Signing in steps gives the same signature, progress ending at the
+      // total; PORS+FP (SHRIMPS) and a step without a session are refused.
+      {
+        bool fors = plist[p]->fts == SLH_FTS_FORS;
+        ok &= slh_bench_local(SLH_SECURE_OP_SIGN_STEP, v, p, w, need) == 0;
+        uint32_t total =
+            slh_bench_local(SLH_SECURE_OP_SIGN_BEGIN, v, p, w, need);
+        ok &= fors ? total != 0 : total == 0;
+        uint32_t done = 0, steps = 0;
+        while (fors && total != 0 && done < total && steps < 100) {
+          uint32_t d = slh_bench_local(SLH_SECURE_OP_SIGN_STEP, v, p, w, need);
+          ok &= d > done;
+          done = d;
+          steps++;
+          if (d == 0) break;
+        }
+        if (fors) {
+          ok &= done == total && steps == plist[p]->k + plist[p]->d;
+          ok &= slh_bench_local(SLH_SECURE_OP_SIGN_FINISH, v, p, w, need) == 1;
+          ok &= memcmp(full, w + sig_off, need - sig_off) == 0;
+        }
+      }
       if (gen) {
         uint8_t digest[32];
         sha256_Raw(w + sig_off, need - sig_off, digest);

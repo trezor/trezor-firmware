@@ -191,6 +191,18 @@ void DISPLAY_TE_INTERRUPT_HANDLER(void) {
 #endif
 #endif
 
+bool display_frame_buffer_ready(void) {
+  display_driver_t *drv = &g_display_driver;
+  if (!drv->initialized) {
+    return false;
+  }
+#if (FRAME_BUFFER_COUNT > 1)
+  return !fb_queue_empty(&drv->empty_frames);
+#else
+  return true;
+#endif
+}
+
 bool display_get_frame_buffer(display_fb_info_t *fb) {
   display_driver_t *drv = &g_display_driver;
 

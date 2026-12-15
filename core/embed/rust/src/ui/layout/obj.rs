@@ -8,7 +8,7 @@ use num_traits::FromPrimitive;
 use num_traits::ToPrimitive;
 use sys::time::Duration;
 
-use super::base::{Layout, LayoutState, PaintOutOfBounds};
+use super::base::{IncrementalPaint, Layout, LayoutState, PaintOutOfBounds};
 use crate::maybe_trace::MaybeTrace;
 use crate::micropython::buffer::StrBuffer;
 use crate::micropython::gc::{self, Gc, GcBox};
@@ -138,6 +138,25 @@ where
 
     fn take_value(&mut self) -> Option<Self::Value> {
         self.returned_value.take()
+    }
+
+    fn paint_incremental(
+        &mut self,
+        skip_if_busy: bool,
+    ) -> Result<IncrementalPaint, PaintOutOfBounds> {
+        if !self.inner.incremental_ready() {
+            return Ok(IncrementalPaint::Unsupported);
+        }
+        if skip_if_busy && !display::frame_buffer_ready() {
+            // The previous frame is not shown yet: skip rather than wait;
+            // the next paint draws everything up to its value.
+            return Ok(IncrementalPaint::Skipped);
+        }
+        // No background fill: the frame buffer already holds the rest.
+        render_on_display(None, None, |target| {
+            self.inner.render_incremental(target);
+        });
+        Ok(IncrementalPaint::Painted)
     }
 
     fn paint(&mut self) -> Result<(), PaintOutOfBounds> {
@@ -323,6 +342,30 @@ impl LayoutObjInner {
 
     /// Run a paint pass over the component tree. Returns true if any component
     /// actually requested painting since last invocation of the function.
+    /// As `obj_paint_if_requested`, drawing only what changed where the
+    /// layout can (`Layout::paint_incremental`). A skipped paint stays
+    /// requested and returns false.
+    fn obj_paint_incremental_if_requested(&mut self, skip_if_busy: bool) -> Result<bool, Error> {
+        display::sync();
+
+        if self.repaint == Repaint::None {
+            return Ok(false);
+        }
+        let root = self.root_mut()?;
+        match root
+            .paint_incremental(skip_if_busy)
+            .map_err(|_| Error::OutOfRange)?
+        {
+            IncrementalPaint::Skipped => return Ok(false),
+            IncrementalPaint::Painted => {}
+            IncrementalPaint::Unsupported => {
+                root.paint().map_err(|_| Error::OutOfRange)?;
+            }
+        }
+        self.repaint = Repaint::None;
+        Ok(true)
+    }
+
     fn obj_paint_if_requested(&mut self) -> Result<bool, Error> {
         display::sync();
 
@@ -439,6 +482,7 @@ impl LayoutObj {
                 Qstr::MP_QSTR_pm_event => obj_fn_2!(ui_layout_pm_event).as_obj(),
                 Qstr::MP_QSTR_timer => obj_fn_2!(ui_layout_timer).as_obj(),
                 Qstr::MP_QSTR_paint => obj_fn_1!(ui_layout_paint).as_obj(),
+                Qstr::MP_QSTR_paint_incremental => obj_fn_var!(1, 2, ui_layout_paint_incremental).as_obj(),
                 Qstr::MP_QSTR_request_complete_repaint => obj_fn_1!(ui_layout_request_complete_repaint).as_obj(),
                 Qstr::MP_QSTR_trace => obj_fn_2!(ui_layout_trace).as_obj(),
                 Qstr::MP_QSTR___del__ => obj_fn_1!(ui_layout_delete).as_obj(),
@@ -671,6 +715,25 @@ extern "C" fn ui_layout_paint(this: Obj) -> Obj {
         Ok(painted.into())
     };
     unsafe { util::try_or_raise(block) }
+}
+
+extern "C" fn ui_layout_paint_incremental(n_args: usize, args: *const Obj) -> Obj {
+    let block = |args: &[Obj], _kwargs: &Map| {
+        let this: Gc<LayoutObj> = args[0].try_into()?;
+        let skip_if_busy = if args.len() > 1 {
+            args[1].try_into()?
+        } else {
+            false
+        };
+        let painted = this
+            .inner_mut()
+            .obj_paint_incremental_if_requested(skip_if_busy)?;
+        if painted {
+            display::refresh();
+        }
+        Ok(painted.into())
+    };
+    unsafe { util::try_with_args_and_kwargs(n_args, args, &Map::EMPTY, block) }
 }
 
 extern "C" fn ui_layout_request_complete_repaint(this: Obj) -> Obj {

@@ -326,6 +326,10 @@ __attribute((no_stack_protector)) static void syscall_handler_default(
       display_fb_info_t *fb = (display_fb_info_t *)args[0];
       args[0] = (uint32_t)display_get_frame_buffer__verified(fb);
     } break;
+
+    case SYSCALL_DISPLAY_FB_READY: {
+      args[0] = (uint32_t)display_frame_buffer_ready();
+    } break;
 #else
     case SYSCALL_DISPLAY_WAIT_FOR_SYNC: {
       display_wait_for_sync();

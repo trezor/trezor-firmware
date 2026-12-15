@@ -95,6 +95,11 @@ typedef struct {
 
 static const uint8_t MSG[] = "SLH-DSA benchmark message";
 
+// The stepped signature in progress (SLH_SECURE_OP_SIGN_BEGIN ..), in this
+// world's RAM: the caller can start, continue or end it, not change it.
+static slh_sign_session g_steps;
+static uint32_t g_steps_id;  // variant and parameter set + 1; 0: none
+
 static void fixed_seed(uint8_t *seed, size_t len) {
   for (size_t i = 0; i < len; i++) seed[i] = (uint8_t)(i * 13 + 5);
 }
@@ -318,6 +323,38 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
       ok = memcmp(work + 3 * n, ka->pk_root, n) == 0 &&
            memcmp(digest, ka->sig_sha256, sizeof(digest)) == 0;
     } break;
+
+    case SLH_SECURE_OP_SIGN_BEGIN: {
+      key_load(&key, work, n);
+      slh_sign_abort(&g_steps);
+      g_steps_id = 0;
+      if (slh_sign_begin(&g_steps, p, vt, &key, MSG, sizeof(MSG) - 1,
+                         key.pk_seed, cache, sig)) {
+        g_steps_id = (variant << 8 | params) + 1;
+        ok = g_steps.total;
+      }
+    } break;
+
+    case SLH_SECURE_OP_SIGN_STEP:
+      if (g_steps_id == (variant << 8 | params) + 1) {
+        g_steps.sig = sig;  // the caller's buffer, as given now
+        int r = slh_sign_step(&g_steps);
+        if (r < 0) {
+          g_steps_id = 0;
+        } else {
+          ok = g_steps.done;
+        }
+      }
+      break;
+
+    case SLH_SECURE_OP_SIGN_FINISH:
+      if (g_steps_id == (variant << 8 | params) + 1) {
+        ok = slh_sign_finish(&g_steps) == sig_len;
+      } else {
+        slh_sign_abort(&g_steps);
+      }
+      g_steps_id = 0;
+      break;
 
     case SLH_SECURE_OP_OFFICIAL:
       ok = official(p, vt, variant, params, work, work_len);

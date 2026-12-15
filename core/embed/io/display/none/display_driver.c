@@ -128,6 +128,9 @@ int display_get_orientation(void) {
 
 #ifdef FRAMEBUFFER
 
+// No frame buffer queue: never a wait to skip.
+bool display_frame_buffer_ready(void) { return true; }
+
 bool display_get_frame_buffer(display_fb_info_t *fb) {
   memset(fb, 0, sizeof(display_fb_info_t));
   return false;

@@ -1,10 +1,15 @@
+import utime
 from trezorcrypto import slh_benchmark
 
+from trezor import ui
 from trezor.messages import BenchmarkResult
 
 # Operations of slh_secure_bench (core/embed/sec/slh/inc/sec/slh_secure_bench.h).
 KAT, KEYGEN, SIGN, SIGN_FULL, VERIFY, CHECK = 1, 2, 3, 4, 5, 6
 OFFICIAL = 8  # official vectors: NIST ACVP (SLH-DSA), the SHRINCS BIP
+# Signing in steps: begin (returns the total progress), step (the progress
+# done), finish; the session stays in the secure world in between.
+SIGN_BEGIN, SIGN_STEP, SIGN_FINISH = 12, 13, 14
 _OP_MASK = 0xFF
 # Flag for the signing operations: the kernel masks the USB interrupt for
 # the whole call (no effect on the emulator).
@@ -15,6 +20,20 @@ USB_STOPPED = 0x200
 # Run in secmon even where the kernel has the backend too: the same code
 # from secmon's RAM (SRAM2 on T3W1) instead of the kernel's (SRAM5).
 IN_SECMON = 0x400
+# Not passed down: sign in steps (SIGN_BEGIN ..) instead of one call, and
+# with PROGRESS redraw the progress screen after every step (in the timed
+# part, to measure what the updates cost).
+STEPPED = 0x800
+PROGRESS = 0x1000
+# With PROGRESS: redraw only the progress border, not the whole screen
+# (LayoutObj.paint_incremental).
+BORDER = 0x2000
+# With BORDER: skip a step's paint when the display has not shown the last
+# frame yet (instead of waiting); the next paint catches up.
+SKIP_BUSY = 0x4000
+# Report the time spent in the progress paints of the run instead of the
+# whole run (with PROGRESS).
+PAINT_TIME = 0x8000
 _KERNEL, _SECMON = 1, 2
 LAST_RESULT = "crypto/slh-dsa/last-result"
 
@@ -77,7 +96,47 @@ OPS = (
     ("sign-cached-usb-masked", SIGN | USB_MASKED),
     ("sign-usb-stopped", SIGN_FULL | USB_STOPPED),
     ("sign-cached-usb-stopped", SIGN | USB_STOPPED),
+    ("sign-cached-stepped", SIGN | STEPPED),
+    ("sign-cached-stepped-usb-masked", SIGN | STEPPED | USB_MASKED),
+    ("sign-cached-stepped-progress", SIGN | STEPPED | PROGRESS),
+    ("sign-cached-stepped-progress-usb-masked", SIGN | STEPPED | PROGRESS | USB_MASKED),
+    (
+        "sign-cached-stepped-border-usb-masked",
+        SIGN | STEPPED | PROGRESS | BORDER | USB_MASKED,
+    ),
+    (
+        "sign-cached-stepped-border-skip-usb-masked",
+        SIGN | STEPPED | PROGRESS | BORDER | SKIP_BUSY | USB_MASKED,
+    ),
+    (
+        "sign-cached-stepped-progress-painttime-usb-masked",
+        SIGN | STEPPED | PROGRESS | PAINT_TIME | USB_MASKED,
+    ),
+    (
+        "sign-cached-stepped-border-painttime-usb-masked",
+        SIGN | STEPPED | PROGRESS | BORDER | PAINT_TIME | USB_MASKED,
+    ),
 )
+# Signing in steps (FORS sets only, not SHRIMPS's PORS+FP) is registered
+# for 128s and SHRINCS on the HASH backends only: every name goes into one
+# BenchmarkNames reply, which must fit THP's 8,704-byte protobuf buffer
+# (trezor/wire/thp/memory_manager.py); all of them would not.
+_STEPPED_PARAMS = ("128s", "shrincs")
+# Steps of a stepped signature: k FORS trees, then d layers (slh_sign_step).
+# The progress bar advances one of these per step.
+_STEPS = {
+    "128s": 14 + 7,
+    "128f": 33 + 22,
+    "shrincs": 10 + 5,
+    "bonsai": 18 + 3,
+    "lean": 16 + 3,
+}
+_STEPPED_VARIANTS = ("sha2-hw-opt5", "sha2-hw-ctx")
+if __debug__:
+    from trezor import utils
+
+    if utils.EMULATOR:  # no HASH backends there: the software one
+        _STEPPED_VARIANTS = ("sha2-opt",)
 
 _WHERE = {1: "kernel", 2: "secmon", 3: "emulator"}
 
@@ -106,6 +165,28 @@ def _work(variant: int, params: int) -> tuple[bytearray, int]:
     return _last["work"], _last["state"]
 
 
+def _paint_progress(
+    layout: ui.ProgressLayout,
+    value: int,
+    description: str,
+    border: bool = False,
+    skip_if_busy: bool = False,
+) -> None:
+    """The green progress loader of the screen naming the benchmark, at
+    value (0..1000), drawn now. ProgressLayout.report() draws nothing in a
+    build without animations (the -p test build the benchmarks run in)."""
+    if ui.CURRENT_LAYOUT is not layout:
+        layout.start()
+    # The description goes with every event: an empty one would replace it.
+    layout.layout.progress_event(value, description)
+    if border:
+        # Only the border, once both frame buffers hold the rest.
+        layout.layout.paint_incremental(skip_if_busy)
+    else:
+        layout.layout.paint()
+    layout.value = value
+
+
 class SlhDsaBenchmark:
     """One SLH-DSA operation of one hash backend and parameter set, run in
     the secure world where the HASH peripheral is reachable. The key comes
@@ -128,11 +209,24 @@ class SlhDsaBenchmark:
         self.where = _WHERE.get(slh_benchmark.where(variant, params, flags), "?")
 
     def screen(self) -> tuple[str, str]:
+        if self.op & PROGRESS:
+            # The progress screen has room for two lines under the title.
+            how = "sign in steps"
+            if self.op & BORDER:
+                how += ", border, skips" if self.op & SKIP_BUSY else ", border only"
+            return (
+                _TITLES[self.params],
+                VARIANTS[self.variant] + ", " + self.where + "\n" + how,
+            )
         lines = [
             VARIANTS[self.variant] + ", " + self.where,
             _networks(VARIANTS[self.variant], PARAMS[self.params]),
             _OP_LABELS[self.op & _OP_MASK],
         ]
+        if self.op & STEPPED:
+            lines.append(
+                "in steps, progress shown" if self.op & PROGRESS else "in steps"
+            )
         # Only the variants that change USB say so.
         if self.usb_stopped:
             lines.append("USB stopped")
@@ -140,8 +234,43 @@ class SlhDsaBenchmark:
             lines.append("USB IRQ masked")
         return (_TITLES[self.params], "\n".join(lines))
 
+    def _run_stepped(self, op: int) -> None:
+        flags = (op & USB_MASKED) | self.flags
+        args = (self.variant, self.params, self.work)
+        total = slh_benchmark.run_value(SIGN_BEGIN | flags, *args)
+        if not total:
+            raise ValueError("SLH-DSA operation failed")
+        steps = _STEPS[PARAMS[self.params]]
+        done = step = 0
+        while done < total:
+            done = slh_benchmark.run_value(SIGN_STEP | flags, *args)
+            if not done:
+                raise ValueError("SLH-DSA operation failed")
+            step += 1
+            if self.layout is not None:
+                # One fixed step of the bar per step of the signer.
+                t0 = utime.ticks_us()
+                _paint_progress(
+                    self.layout,
+                    step * 1000 // steps,
+                    self.description,
+                    bool(self.op & BORDER),
+                    bool(self.op & SKIP_BUSY),
+                )
+                self.paint_us += utime.ticks_diff(utime.ticks_us(), t0)
+        if self.layout is not None and self.op & SKIP_BUSY:
+            # The last paint may have been skipped: show the full bar.
+            self.layout.layout.paint_incremental(False)
+        if step != steps or not slh_benchmark.run_value(SIGN_FINISH | flags, *args):
+            raise ValueError("SLH-DSA operation failed")
+        _last["state"] |= _HAVE_SIG
+
     def _run(self, op: int) -> None:
         op &= ~USB_STOPPED
+        if op & STEPPED:
+            self._run_stepped(op)
+            return
+        op &= ~(STEPPED | PROGRESS)
         if not slh_benchmark.run(op | self.flags, self.variant, self.params, self.work):
             raise ValueError("SLH-DSA operation failed")
         op &= _OP_MASK
@@ -152,6 +281,15 @@ class SlhDsaBenchmark:
 
     def prepare(self) -> None:
         self.work, state = _work(self.variant, self.params)
+        self.layout = None
+        self.paint_us = 0
+        if self.op & PROGRESS:
+            # Drawn here, before the timer starts; its updates are timed.
+            from trezor.ui.layouts.progress import progress
+
+            title, self.description = self.screen()
+            self.layout = progress(self.description, title=title)
+            _paint_progress(self.layout, 0, self.description)
         op = self.op & _OP_MASK
         if op != KEYGEN and not state & _HAVE_KEY:
             self._run(KEYGEN)
@@ -185,8 +323,11 @@ class SlhDsaBenchmark:
         if (self.op & _OP_MASK) in (SIGN, SIGN_FULL):
             self._run(CHECK)
         del self.work
+        self.layout = None
         # Milliseconds to the microsecond the timer counts, without floats.
         us = duration_us // repetitions
+        if self.op & PAINT_TIME:
+            us = self.paint_us // repetitions
         return BenchmarkResult(value=f"{us // 1000}.{us % 1000:03d}", unit="ms")
 
 
@@ -275,6 +416,43 @@ class SlhDsaKat:
         return BenchmarkResult(value="ok", unit="")
 
 
+class SlhDsaProgressPaint:
+    """The progress screen alone: 21 steps of the progress loader (as a 128s
+    stepped signature draws them), with no signing in between, redrawing the
+    whole screen or only the border. Separates what a paint costs from what
+    it costs the signer afterwards (its caches refilled)."""
+
+    minimum_duration_us = 0
+    steps = 21
+
+    def __init__(self, border: bool) -> None:
+        self.border = border
+
+    def screen(self) -> tuple[str, str]:
+        how = "border only" if self.border else "whole screen"
+        return ("Progress paint", how + "\nno signing")
+
+    def prepare(self) -> None:
+        from trezor.ui.layouts.progress import progress
+
+        title, self.description = self.screen()
+        self.layout = progress(self.description, title=title)
+        _paint_progress(self.layout, 0, self.description)
+        # The two full paints the incremental path needs before it starts.
+        _paint_progress(self.layout, 1, self.description)
+
+    def run(self) -> None:
+        for step in range(1, self.steps + 1):
+            _paint_progress(
+                self.layout, step * 1000 // self.steps, self.description, self.border
+            )
+
+    def get_result(self, duration_us: int, repetitions: int) -> BenchmarkResult:
+        del self.layout
+        us = duration_us // repetitions
+        return BenchmarkResult(value=f"{us // 1000}.{us % 1000:03d}", unit="ms")
+
+
 class SlhDsaLastResult:
     """The result of the last "-usb-stopped" benchmark, handed out once."""
 
@@ -309,6 +487,12 @@ def _add(benchmarks: dict, v: int, built: list[int], suffix: str, flags: int) ->
                 params, (SIGN,)
             ):
                 continue
+            if op & STEPPED and (
+                params not in _STEPPED_PARAMS or VARIANTS[v] not in _STEPPED_VARIANTS
+            ):
+                continue
+            if op & PAINT_TIME and VARIANTS[v] != _STEPPED_VARIANTS[-1]:
+                continue  # one backend is enough (BenchmarkNames fits THP)
             key = "crypto/slh-dsa/" + params + "/" + variant + "/" + name
             benchmarks[key] = SlhDsaBenchmark(v, p, op, flags)
         key = "crypto/slh-dsa/" + params + "/" + variant + "/known-answers"
@@ -321,6 +505,8 @@ def add_benchmarks(benchmarks: dict) -> None:
     LAST_RESULT. A backend that the kernel runs and secmon has too also gets
     <backend>@secmon: the same code from secmon's RAM."""
     benchmarks[LAST_RESULT] = SlhDsaLastResult()
+    benchmarks["crypto/slh-dsa/ui/progress-paint"] = SlhDsaProgressPaint(False)
+    benchmarks["crypto/slh-dsa/ui/progress-paint-border"] = SlhDsaProgressPaint(True)
     for v in range(len(VARIANTS)):
         built = [
             p

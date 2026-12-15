@@ -249,6 +249,10 @@ bool display_get_frame_buffer(display_fb_info_t *fb) {
   return (bool)syscall_invoke1((uint32_t)fb, SYSCALL_DISPLAY_GET_FB_INFO);
 }
 
+bool display_frame_buffer_ready(void) {
+  return (bool)syscall_invoke0(SYSCALL_DISPLAY_FB_READY);
+}
+
 #else  // FRAMEBUFFER
 
 void display_wait_for_sync(void) {

@@ -1,3 +1,4 @@
+use core::cell::Cell;
 use core::mem;
 
 use super::super::constant::SCREEN;
@@ -24,6 +25,10 @@ pub struct ProgressScreen {
     /// Whether the progress is for Coinjoin BusyScreen
     coinjoin_progress: bool,
     coinjoin_do_not_disconnect: Option<Label<'static>>,
+    /// Full renders since the text last changed: from 2 on, both frame
+    /// buffers hold the title and description, and a progress step only
+    /// needs the border (`render_incremental`).
+    full_renders: Cell<u8>,
 }
 
 impl ProgressScreen {
@@ -45,6 +50,7 @@ impl ProgressScreen {
             }),
             coinjoin_progress: false,
             coinjoin_do_not_disconnect: None,
+            full_renders: Cell::new(0),
         }
     }
 
@@ -64,6 +70,7 @@ impl ProgressScreen {
                 Label::centered(TR::coinjoin__do_not_disconnect.into(), theme::TEXT_REGULAR)
                     .vertically_centered(),
             ),
+            full_renders: Cell::new(0),
         }
     }
 }
@@ -122,6 +129,7 @@ impl Component for ProgressScreen {
                 }
                 if self.description.text() != &new_description {
                     self.description.set_text(new_description);
+                    self.full_renders.set(0);
                     ctx.request_paint();
                 }
             }
@@ -130,7 +138,22 @@ impl Component for ProgressScreen {
         None
     }
 
+    fn incremental_ready(&self) -> bool {
+        !self.indeterminate && !self.coinjoin_progress && self.full_renders.get() >= 2
+    }
+
+    fn render_incremental<'s>(&'s self, target: &mut impl Renderer<'s>) {
+        // The whole border up to the value: the frame buffer drawn into
+        // may be two frames behind, but the value only grows.
+        render_loader(self.value.min(1000), &self.border, target);
+        // The left cover is as wide as the corner icon and reaches into the
+        // title: draw the title over it again (the description is clear).
+        self.title.render(target);
+    }
+
     fn render<'s>(&'s self, target: &mut impl Renderer<'s>) {
+        self.full_renders
+            .set(self.full_renders.get().saturating_add(1));
         let progress_val = self.value.min(1000);
         if self.indeterminate {
             render_loader_indeterminate(progress_val, &self.border, target);

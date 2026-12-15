@@ -25,6 +25,17 @@ pub fn sync() {
     }
 }
 
+/// Whether a frame buffer is free right now, so `get_frame_buffer` would
+/// not wait for the display. Always true without a frame buffer queue.
+pub fn frame_buffer_ready() -> bool {
+    #[cfg(all(feature = "framebuffer", not(feature = "test")))]
+    unsafe {
+        return ffi::display_frame_buffer_ready();
+    }
+    #[allow(unreachable_code)]
+    true
+}
+
 pub fn refresh() {
     unsafe {
         ffi::display_refresh();

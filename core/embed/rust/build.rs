@@ -200,6 +200,7 @@ fn generate_trezorhal_bindings(lib: &mut CLibrary) -> Result<()> {
             .allowlist_function("display_set_backlight")
             .allowlist_function("display_get_backlight")
             .allowlist_function("display_wait_for_sync")
+            .allowlist_function("display_frame_buffer_ready")
             .allowlist_var("DISPLAY_RESX_")
             .allowlist_var("DISPLAY_RESY_")
             .allowlist_type("display_fb_info_t")

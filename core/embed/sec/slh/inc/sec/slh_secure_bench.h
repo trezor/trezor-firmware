@@ -46,6 +46,15 @@ typedef enum {
   SLH_SECURE_OP_CHECK = 6,       // key and signature against known answers
   SLH_SECURE_OP_WHERE = 7,       // where it runs: SLH_SECURE_IN_*; 0: nowhere
   SLH_SECURE_OP_OFFICIAL = 8,    // official vectors: NIST ACVP, SHRINCS BIP
+  // Signing in steps (slh_sign_begin ..), the fixed message with the top
+  // tree cached, the signature into the work buffer: BEGIN returns the
+  // total progress in hash units, STEP the units done (the total after the
+  // last step), FINISH 1 for a complete signature; 0 on failure. The
+  // session stays in this world's RAM between the calls. (9 to 11 are
+  // taken by work in progress elsewhere.)
+  SLH_SECURE_OP_SIGN_BEGIN = 12,
+  SLH_SECURE_OP_SIGN_STEP = 13,
+  SLH_SECURE_OP_SIGN_FINISH = 14,
 } slh_secure_op;
 
 typedef enum {

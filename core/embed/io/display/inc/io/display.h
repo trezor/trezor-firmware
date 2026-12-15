@@ -138,6 +138,11 @@ typedef struct {
 // Return `false` if the framebuffer is not available.
 bool display_get_frame_buffer(display_fb_info_t *fb);
 
+// Whether display_get_frame_buffer() would return without waiting for the
+// display to release a frame buffer (a frame shown at its next refresh). A
+// caller that can skip a frame (a progress step) asks first.
+bool display_frame_buffer_ready(void);
+
 #else  // FRAMEBUFFER
 
 // Waits for the vertical synchronization pulse.
