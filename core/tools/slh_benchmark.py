@@ -28,8 +28,10 @@ from __future__ import annotations
 
 import json
 import statistics
+import sys
 import time
 import typing as t
+from pathlib import Path
 
 import click
 
@@ -42,6 +44,9 @@ from trezorlib.client import (
 )
 from trezorlib.thp.pairing import SkipPairing, default_pairing_flow
 from trezorlib.transport import get_transport
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import slh_names  # noqa: E402
 
 if t.TYPE_CHECKING:
     from trezorlib.client import Session
@@ -112,10 +117,13 @@ class Device:
         self.app = AppManifest(app_name="slh_benchmark")
         self.client, self.session = connect(path, self.app)
         self.path = self.client.transport.get_path()
+        # The firmware lists the benchmarks by number: readable name -> the
+        # name to send (slh_names.py).
+        self.listed = slh_names.readable(benchmark.list_names(self.session).names)
 
     def call(self, name: str, timeout: float = TIMEOUT) -> str:
         result = self.session.call(
-            messages.BenchmarkRun(name=name),
+            messages.BenchmarkRun(name=self.listed.get(name, name)),
             expect=messages.BenchmarkResult,
             timeout=timeout,
         )
@@ -168,17 +176,29 @@ class Device:
 @click.option("--repeat", default=3, show_default=True)
 @click.option("--json", "json_out", type=click.Path(dir_okay=False))
 @click.option("-p", "--path", help="Transport path, as trezorctl takes it.")
+@click.option(
+    "--list",
+    "list_only",
+    is_flag=True,
+    help="Print each benchmark with the name the firmware lists it by "
+    "(what trezorctl benchmark run takes), and stop.",
+)
 def main(
     params_list: tuple[str, ...],
     backend_list: tuple[str, ...],
     repeat: int,
     json_out: str | None,
     path: str | None,
+    list_only: bool,
 ) -> None:
     dev = Device(path)
-    names = [n for n in benchmark.list_names(dev.session).names if n.startswith(PREFIX)]
+    names = [n for n in dev.listed if n.startswith(PREFIX)]
     if not names:
         raise click.ClickException("firmware built without the SLH-DSA benchmarks")
+    if list_only:
+        for name in sorted(names):
+            click.echo(f"{name}  {dev.listed[name]}")
+        return
     backends = [n[len(PREFIX + "kat/") :] for n in names if "/kat/" in n]
     if backend_list:
         backends = [b for b in backends if b in backend_list]

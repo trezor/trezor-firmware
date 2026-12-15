@@ -53,11 +53,9 @@ VARIANTS = (
     "blake2",
     "sha2-hw-ctx-exact",
 )
-# Every name goes into one BenchmarkNames reply, which must fit THP's
-# 8,704-byte buffer: hence the short "slh/" in front of each, and a short
-# list for sha2-hw-ctx-exact, which differs from sha2-hw-ctx in how a digest
-# starts (keygen and the signing times of 128s show it). The cross-checked
-# signature is timed on sha2-hw-ctx.
+# sha2-hw-ctx-exact differs from sha2-hw-ctx in how a digest starts: keygen
+# and the signing times of 128s show it, so those are what it is timed on.
+# The cross-checked signature is timed on sha2-hw-ctx.
 _EXACT = "sha2-hw-ctx-exact"
 _CHECKED = "sha2-hw-ctx"
 # Backends registered for some sets only: BLAKE2 is Bonsai's hash.
@@ -618,17 +616,48 @@ class SlhDsaLastResult:
         return BenchmarkResult(value=value, unit="ms")
 
 
-def _add(
-    benchmarks: dict, v: int, built: list[int], suffix: str, flags: int, wide: bool
-) -> None:
+# The list of benchmarks goes to the host in one BenchmarkNames reply, which
+# must fit THP's 8,704-byte buffer (trezor/wire/thp/memory_manager.py).
+# Spelled out for every parameter set, backend and operation the names would
+# not, so a benchmark is listed by its numbers:
+#   slh/<params>/<backend>/<operation with its flags, hex>
+#   slh/k/<backend>/<flags, hex>      the hash-level known answers
+# (the indices of PARAMS and VARIANTS, the operations of OPS, IN_SECMON),
+# and four entries that are not benchmarks give the host the words:
+#   slh:p=128s,128f,...               the parameter sets, by number
+#   slh:v=sha2,sha2-opt,...           the backends, by number
+#   slh:o=2:keygen,4:sign,...         hex:name of every operation
+#   slh:f=400:@secmon                 hex:suffix a flag adds to the backend
+# core/tools/slh_names.py turns the list back into
+# slh/128s/sha2-hw-ctx/sign-cached-usb-masked and so on, which is what the
+# tools, the tests and the result files call a benchmark.
+def _name(p: int, v: int, code: int) -> str:
+    return "slh/%d/%d/%x" % (p, v, code)
+
+
+class SlhLegend:
+    """An entry of the list that names the numbers in the others."""
+
+    minimum_duration_us = 0
+
+    def prepare(self) -> None:
+        raise ValueError("Not a benchmark")
+
+    def run(self) -> None:
+        pass
+
+    def get_result(self, duration_us: int, repetitions: int) -> BenchmarkResult:
+        raise ValueError("Not a benchmark")
+
+
+def _add(benchmarks: dict, v: int, built: list[int], flags: int, wide: bool) -> None:
     """wide: the HASH backends run the drafts too (a secmon built for
-    n <= 20). With their names the list would not fit, so such a build
-    leaves the stepped and the USB-stopped signatures out."""
-    variant = VARIANTS[v] + suffix
-    benchmarks["slh/kat/" + variant] = SlhDsaKat(v, built[0], flags)
+    n <= 20): such a build leaves the stepped and the USB-stopped
+    signatures out, which do not concern it."""
+    benchmarks["slh/k/%d/%x" % (v, flags)] = SlhDsaKat(v, built[0], flags)
     for p in built:
         params = PARAMS[p]
-        for name, op in OPS:
+        for _, op in OPS:
             if p >= _FIPS_PARAMS and (op & _OP_MASK) not in _DRAFT_OPS.get(
                 params, (SIGN,)
             ):
@@ -638,7 +667,7 @@ def _add(
             ):
                 continue
             if op & PAINT_TIME and VARIANTS[v] != _STEPPED_VARIANTS[-1]:
-                continue  # one backend is enough (BenchmarkNames fits THP)
+                continue  # one backend is enough
             if wide and op & (STEPPED | USB_STOPPED):
                 continue
             if VARIANTS[v] == _EXACT and op not in (
@@ -648,20 +677,29 @@ def _add(
                 SIGN | USB_MASKED,
             ):
                 continue
-            key = "slh/" + params + "/" + variant + "/" + name
-            benchmarks[key] = SlhDsaBenchmark(v, p, op, flags)
+            benchmarks[_name(p, v, op | flags)] = SlhDsaBenchmark(v, p, op, flags)
         if params == "128s" and VARIANTS[v] == _CHECKED:
-            key = "slh/128s/" + variant + "/sign-checked"
-            benchmarks[key] = SlhDsaBenchmark(v, p, SIGN_CHECKED, flags)
-        key = "slh/" + params + "/" + variant + "/known-answers"
-        benchmarks[key] = SlhDsaKnownAnswers(v, p, flags)
+            benchmarks[_name(p, v, SIGN_CHECKED | flags)] = SlhDsaBenchmark(
+                v, p, SIGN_CHECKED, flags
+            )
+        benchmarks[_name(p, v, OFFICIAL | flags)] = SlhDsaKnownAnswers(v, p, flags)
 
 
 def add_benchmarks(benchmarks: dict) -> None:
-    """Register slh/<params>/<backend>/<op> and
-    slh/kat/<backend> for the backends built on this device, and
-    LAST_RESULT. A backend that the kernel runs and secmon has too also gets
-    <backend>@secmon: the same code from secmon's RAM."""
+    """Register the benchmarks of the backends built on this device under
+    their numbers (_name), the entries that name the numbers, the hash-level
+    known answers and LAST_RESULT. A backend that the kernel runs and secmon
+    has too is registered again with IN_SECMON (<backend>@secmon): the same
+    code from secmon's RAM."""
+    legend = SlhLegend()
+    benchmarks["slh:p=" + ",".join(PARAMS)] = legend
+    benchmarks["slh:v=" + ",".join(VARIANTS)] = legend
+    benchmarks[
+        "slh:o="
+        + ",".join("%x:%s" % (op, name) for name, op in OPS)
+        + ",%x:known-answers,%x:sign-checked" % (OFFICIAL, SIGN_CHECKED)
+    ] = legend
+    benchmarks["slh:f=%x:@secmon" % IN_SECMON] = legend
     benchmarks[LAST_RESULT] = SlhDsaLastResult()
     wide = slh_benchmark.work_bytes(VARIANTS.index("sha2-hw-ctx"), 3) != 0
     benchmarks["slh/ui/progress-paint"] = SlhDsaProgressPaint(False)
@@ -686,7 +724,7 @@ def add_benchmarks(benchmarks: dict) -> None:
         ]
         if not built:
             continue
-        _add(benchmarks, v, built, "", 0, wide)
+        _add(benchmarks, v, built, 0, wide)
         twins = [
             p
             for p in built
@@ -694,4 +732,4 @@ def add_benchmarks(benchmarks: dict) -> None:
             and slh_benchmark.where(v, p, IN_SECMON) == _SECMON
         ]
         if twins:
-            _add(benchmarks, v, twins, "@secmon", IN_SECMON, wide)
+            _add(benchmarks, v, twins, IN_SECMON, wide)

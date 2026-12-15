@@ -87,15 +87,7 @@ which need debuglink):
 xtask build firmware -m T3W1 --benchmark -p test     # or --emulator
 ```
 
-List and run the benchmarks with trezorctl:
-
-```sh
-trezorctl benchmark list 'slh/*'
-trezorctl benchmark run 'slh/128s/*'
-```
-
-Names are `slh/<params>/<backend>/<op>` (short, because the firmware sends
-them all in one message of at most 8,704 bytes): params `128s`, `128f`,
+Names are `slh/<params>/<backend>/<op>`: params `128s`, `128f`,
 `shrincs`, `bonsai`, `lean`, `shrimps`; op `keygen`, `sign` (every tree
 rebuilt), `sign-cached` (top tree from keygen's cache), `verify`,
 `known-answers`, and the signing variants `-usb-masked` (USB interrupt
@@ -103,6 +95,19 @@ masked by the kernel during the call) and `-usb-stopped` (`usb_stop()` ...
 `usb_start()` around it). The drafts sign with the top tree cached only.
 `slh/kat/<backend>` checks the hash-level known answers. Each
 request times one operation and returns milliseconds to the microsecond.
+
+The firmware sends the names of all its benchmarks in one message of at
+most 8,704 bytes, which these names spelled out would not fit, so it lists
+them by number, `slh/<params>/<backend>/<op and flags, hex>`, and adds four
+entries that name the numbers (`slh:p=...`, `slh:v=...`, `slh:o=...`,
+`slh:f=...`; `core/src/apps/benchmark/slh.py`). The tools and the tests
+below translate both ways (`core/tools/slh_names.py`) and show, take and
+save the names above. With trezorctl, look a benchmark up first:
+
+```sh
+core/tools/slh_benchmark.py --list       # slh/128s/sha2-hw-ctx/sign-cached  slh/0/4/3
+trezorctl benchmark run 'slh/0/4/3'
+```
 
 ### Signing in steps, with progress
 

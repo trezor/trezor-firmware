@@ -35,7 +35,9 @@ import fnmatch
 import json
 import os
 import statistics
+import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -43,6 +45,9 @@ from trezorlib import benchmark, device, messages
 from trezorlib.debuglink import DebugSession as Session
 from trezorlib.exceptions import TrezorFailure
 from trezorlib.transport import get_transport
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "core" / "tools"))
+from slh_names import readable  # noqa: E402  # pyright: ignore[reportMissingImports]
 
 pytestmark = pytest.mark.models("core")
 
@@ -87,12 +92,19 @@ HASH_CONTEXT_POISONS = 2 * 48 * 129 * (1 + 16)
 HASH_CONTEXT_RESTORED = (1 << 22) - 1
 
 
+# The firmware lists the SLH-DSA benchmarks by number (core/tools/slh_names.py):
+# readable name -> the name to send.
+LISTED: dict[str, str] = {}
+
+
 def slh_names(session: Session) -> list[str]:
     try:
-        names = benchmark.list_names(session).names
+        listed = benchmark.list_names(session).names
     except TrezorFailure:
         pytest.skip("firmware built without --benchmark")
-    names = [name for name in names if name.startswith(PREFIX)]
+    LISTED.clear()
+    LISTED.update(readable(listed))
+    names = [name for name in LISTED if name.startswith(PREFIX)]
     if not names:
         pytest.skip("firmware built without the SLH-DSA benchmarks")
     return names
@@ -113,7 +125,7 @@ def selected(names: list[str]) -> list[str]:
 
 def call(session: Session, name: str) -> messages.BenchmarkResult:
     return session.call(
-        messages.BenchmarkRun(name=name),
+        messages.BenchmarkRun(name=LISTED.get(name, name)),
         expect=messages.BenchmarkResult,
         timeout=TIMEOUT,
     )
@@ -152,7 +164,7 @@ def run_usb_stopped(
     the reply to the request is normally lost; reconnect and read the result."""
     try:
         session.call(
-            messages.BenchmarkRun(name=name),
+            messages.BenchmarkRun(name=LISTED.get(name, name)),
             expect=messages.BenchmarkResult,
             timeout=STOP_REPLY_TIMEOUT,
         )
@@ -239,7 +251,7 @@ def test_slh_backends(session: Session) -> None:
 
 def test_slh_kat(session: Session) -> None:
     for backend in selected(slh_names(session)):
-        result = benchmark.run(session, f"{PREFIX}kat/{backend}")
+        result = call(session, f"{PREFIX}kat/{backend}")
         assert result.value == "ok", backend
 
 
