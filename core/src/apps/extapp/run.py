@@ -44,6 +44,22 @@ _PATTERN_MIN_LENGTH = const(3)
 _PREFIX_MAX_VALUES = const(10)
 _ACCOUNT_MAX_VALUES = const(101)  # `account` in `PathSchema`, 0-100
 
+_HARDENED = const(0x8000_0000)
+
+# Coins and key spaces that no app may use, whatever its manifest says
+_BLACKLISTED_SLIP44 = (0, 60)  # Bitcoin, Ethereum
+_BLACKLISTED_PREFIXES = (
+    (3 | _HARDENED,),  # GreenAddress
+    (44 | _HARDENED, 0 | _HARDENED),
+    (44 | _HARDENED, 60 | _HARDENED),
+    (45 | _HARDENED,),
+    (48 | _HARDENED, 0 | _HARDENED),
+    (49 | _HARDENED, 0 | _HARDENED),
+    (84 | _HARDENED, 0 | _HARDENED),
+    (86 | _HARDENED, 0 | _HARDENED),
+    (10025 | _HARDENED,),
+)
+
 # how long the error screen stays up before the app's failure is reported
 _ERROR_POPUP_TIMEOUT_MS = const(2000)
 
@@ -133,6 +149,10 @@ async def _start_app(request: ExtAppMessage) -> Session:
             log.error(__name__, f"SLIP-44 ID {slip44} is hardened")
         raise DataError("Invalid app manifest")
     # an app with a manifest that isn't allowed doesn't start
+    if slip44 in _BLACKLISTED_SLIP44:
+        if __debug__:
+            log.error(__name__, f"SLIP-44 ID {slip44} blacklisted")
+        raise DataError("Invalid app manifest")
     schemas = _parse_schemas(patterns, slip44)
 
     try:
@@ -177,6 +197,27 @@ def _check_schema(schema: paths.PathSchema) -> None:
             raise ValueError("Path pattern prefix too broad")
 
 
+def _matches_prefix(schema: paths.PathSchema, prefix: tuple[int, ...]) -> bool:
+    """Whether `schema` allows a path starting with `prefix`. Exact for any
+    component: a constant, a range or a set."""
+    components = schema.schema
+    for i, value in enumerate(prefix):
+        if i < len(components):
+            allowed = components[i]
+        else:
+            allowed = schema.trailing_components
+        if value not in allowed:
+            return False
+    return True
+
+
+def _check_blacklist(schema: paths.PathSchema) -> None:
+    """Raise if `schema` allows a path in a blacklisted key space."""
+    for prefix in _BLACKLISTED_PREFIXES:
+        if _matches_prefix(schema, prefix):
+            raise ValueError("Path pattern blacklisted")
+
+
 def _parse_schemas(patterns: list[str], slip44: int) -> list[paths.PathSchema]:
     """Schemas of the app's path patterns, `coin_type` being `slip44`; raises
     `DataError` if any of them is invalid or not allowed."""
@@ -185,6 +226,7 @@ def _parse_schemas(patterns: list[str], slip44: int) -> list[paths.PathSchema]:
         try:
             schema = paths.PathSchema.parse(pattern, slip44)
             _check_schema(schema)
+            _check_blacklist(schema)
         except Exception as e:
             if __debug__:
                 log.error(__name__, f"Path pattern {pattern}: {describe(e)}")
