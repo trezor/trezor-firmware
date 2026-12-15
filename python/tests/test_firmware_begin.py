@@ -79,7 +79,7 @@ def test_streams_route_to_their_images() -> None:
     assert session.uploads == [CODE[0:16], CODE[16:32], NRF[8:16]]
     assert served == {"code": 32, "nrf": 8}
     assert session.begin is not None
-    assert session.begin.bootloader_code_length == len(CODE)
+    assert session.begin.boot_code_length == len(CODE)
     assert session.begin.nrf_length == len(NRF)
 
 
