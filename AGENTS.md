@@ -177,6 +177,31 @@ before any line-level findings.
   check), or in a separate file under `docs/common/` if the flow is large. A fixed sequence, such as one
   request and one response, needs no entry.
 
+## Comments
+
+These apply both when writing a change and when reviewing one. The default is no comment.
+If new code needs a comment to be understood, or the comment is hard to write, the code is probably
+unclear. Consider improving the code first (a better name, a smaller function, an assert).
+
+- A comment must tell the reader something that the code does not. The valid kinds:
+  - **Hazard**: an invariant, an ordering constraint or a security reason that a plausible edit would break.
+  - **Context**: a fact from elsewhere (another module, a spec, the hardware) that the reader needs here.
+    Cite the source (e.g. BIP-32, SLIP-39) instead of paraphrasing it.
+  - **Summary**: one line for a block that takes much longer to read than the line does.
+- Avoid a comment that goes stale when other code changes, e.g. one that names the callers of the
+  function. Nobody who edits the other code will know to update it. State what the code requires ("the
+  caller holds the lock"), not who meets the requirement today. An exception needs a strong reason.
+- Describe the code as it is. Do not write what the code was before, why it changed, which alternatives
+  were rejected or what was discussed. That belongs in the commit message. Test: the comment must make
+  sense to a reader who has seen neither the diff nor the conversation.
+- Do not restate the code. If the comment carries about the same information as the code it describes,
+  delete it.
+- Every word costs the reader time. Use the shortest text that carries the point. One line is normal;
+  more than three lines needs a reason.
+- Write in the style of Simplified Technical English: sentences of at most 20 words, active voice, present
+  tense, one statement per sentence. Use one term for one thing, namely the identifier's name.
+- Update or remove comments that the change makes stale. Leave unrelated comments alone.
+
 ## Security model
 
 The firmware protects the properties below against an attacker who may control the host completely (computer,
