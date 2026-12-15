@@ -20,6 +20,7 @@ import base64
 import json
 import logging
 import typing as t
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
@@ -31,10 +32,14 @@ from . import messages
 from .construct_helpers import Reserved, TupleAdapter
 from .firmware.sanity_struct import SanityCheckedStruct
 from .root_packet import RootPacket
+from .tools import workflow, enter_context
+from .protobuf import MessageType
 
 if t.TYPE_CHECKING:
     from .client import Session
-    from .protobuf import MessageType
+    from .mapping import ProtobufMapping
+
+    MT = t.TypeVar("MT", bound=MessageType)
 
 
 LOG = logging.getLogger(__name__)
@@ -324,6 +329,7 @@ def _handle_app_upload(session: Session, artifact: AppArtifact) -> MessageType:
     return resp
 
 
+@workflow()
 def load(
     session: Session,
     artifact: AppArtifact,
@@ -366,6 +372,91 @@ def load(
     return resp.instance_id
 
 
+@dataclass
+class Application:
+    app_id: str
+    artifact: AppArtifact
+    match_fingerprint: bool
+    mapping: ProtobufMapping
+
+    @contextmanager
+    def in_session(self, session: Session) -> t.Generator[AppSession, None, None]:
+        # TODO: this should ideally be wrapped in `with session`, or possibly
+        # be a @workflow. Otherwise there's a needless close/open between the `load`
+        # and whatever else happens on the returned AppSession.
+        # However, that causes problems in tests, where the fixture providing
+        # result of `in_session()` outlives the test function, so the last
+        # piggy-backed ACK is never sent, so after the restart core waits for
+        # retransmission.
+        # Seems like a problem that shouldn't be there in theory, but for now
+        # the needless close/open stays as a workaround.
+        instance_id = load(
+            session,
+            self.artifact,
+            match_fingerprint=self.match_fingerprint,
+        )
+        yield AppSession(self, session, instance_id)
 
 
+@dataclass
+class AppSession:
+    application: Application
+    session: Session
+    instance_id: int
 
+    def _encode_message(self, message: MessageType) -> messages.ExtAppMessage:
+        msg_id, msg_data = self.application.mapping.encode(message)
+        return messages.ExtAppMessage(
+            instance_id=self.instance_id,
+            message_id=msg_id,
+            data=msg_data,
+        )
+
+    def _decode_message(self, message: messages.ExtAppResponse) -> MessageType:
+        return self.application.mapping.decode(message.message_id, message.data)
+
+    def read(self, timeout: float | None = None) -> MessageType:
+        """Read a single message from the application."""
+        message = self.session.read(timeout)
+        extapp_message = messages.ExtAppResponse.ensure_isinstance(message)
+        return self._decode_message(extapp_message)
+
+    def write(self, message: MessageType) -> None:
+        """Write a single message to the application."""
+        self.session.write(self._encode_message(message))
+
+    def call_raw(
+        self,
+        message: MessageType,
+        timeout: float | None = None,
+    ) -> MessageType:
+        """Call a raw message to the application."""
+        self.write(message)
+        return self.read(timeout)
+
+    @enter_context
+    def call(
+        self,
+        msg: MessageType,
+        *,
+        expect: type[MT] = MessageType,
+        timeout: float | None = None,
+    ) -> MT:
+        """Call a method on this session, process and return the response."""
+        message = self._encode_message(msg)
+        response = self.session.call(message, timeout=timeout)
+        extapp_message = messages.ExtAppResponse.ensure_isinstance(response)
+        resp = self._decode_message(extapp_message)
+        return expect.ensure_isinstance(resp)
+
+    def __enter__(self) -> AppSession:
+        self.session.__enter__()
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: t.Any,
+    ) -> None:
+        self.session.__exit__(exc_type, exc_value, traceback)
