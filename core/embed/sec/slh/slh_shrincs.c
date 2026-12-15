@@ -28,6 +28,9 @@
 #include "memzero.h"
 #include "sha2.h"
 
+// Left out with the fallback (SLH_HAVE_SHRINCS=0, a build for another set).
+#if SLH_HAVE_SHRINCS
+
 #define N SHRINCS_N
 #define FX_H SHRINCS_FXMSS_HEIGHT
 #define WC_LEN SHRINCS_WOTS_C_CHAINS
@@ -588,3 +591,5 @@ bool shrincs_verify(const slh_hash_vt *vt, const uint8_t pk[48],
   return fx_root_from_sig(&hc, sig + 17 + ib, digest, height, index, root) &&
          memcmp(root, key.sf_root, N) == 0;
 }
+
+#endif  // SLH_HAVE_SHRINCS

@@ -21,19 +21,21 @@
 
 /// package: trezorcrypto.slh_benchmark
 
-/// def work_bytes(variant: int, params: int) -> int:
+/// def work_bytes(variant: int, params: int, flags: int = 0) -> int:
 ///     """Size of the work buffer run() needs for this hash backend and
 ///     parameter set, or 0 if the backend is not built on this device (the
-///     HASH peripheral backends exist only on STM32U5)."""
-static mp_obj_t mod_slh_benchmark_work_bytes(mp_obj_t variant_obj,
-                                             mp_obj_t params_obj) {
-  uint32_t variant = trezor_obj_get_uint(variant_obj);
-  uint32_t params = trezor_obj_get_uint(params_obj);
-  return mp_obj_new_int_from_uint(
-      slh_secure_bench(SLH_SECURE_OP_WORK_BYTES, variant, params, NULL, 0));
+///     HASH peripheral backends exist only on STM32U5); flags as run()'s
+///     (e.g. a kernel instance)."""
+static mp_obj_t mod_slh_benchmark_work_bytes(size_t n_args,
+                                             const mp_obj_t *args) {
+  uint32_t variant = trezor_obj_get_uint(args[0]);
+  uint32_t params = trezor_obj_get_uint(args[1]);
+  uint32_t flags = n_args > 2 ? trezor_obj_get_uint(args[2]) : 0;
+  return mp_obj_new_int_from_uint(slh_secure_bench(
+      SLH_SECURE_OP_WORK_BYTES | flags, variant, params, NULL, 0));
 }
-static MP_DEFINE_CONST_FUN_OBJ_2(mod_slh_benchmark_work_bytes_obj,
-                                 mod_slh_benchmark_work_bytes);
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mod_slh_benchmark_work_bytes_obj, 2,
+                                           3, mod_slh_benchmark_work_bytes);
 
 /// def where(variant: int, params: int, flags: int) -> int:
 ///     """Which world runs this backend and parameter set with these flags
@@ -78,14 +80,15 @@ static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mod_slh_benchmark_run_obj, 4, 4,
 /// def run_value(op: int, variant: int, params: int, work: bytearray) -> int:
 ///     """An operation whose result is a number: 12 begin a stepped
 ///     signature (returns the total progress), 13 its next step (the
-///     progress done), 14 finish it (1 if complete); 0 on failure."""
+///     progress done), 14 finish it (1 if complete); 15 to 17 the same for
+///     a stepped key generation; 0 on failure."""
 static mp_obj_t mod_slh_benchmark_run_value(size_t n_args,
                                             const mp_obj_t *args) {
   uint32_t op = trezor_obj_get_uint(args[0]);
   uint32_t variant = trezor_obj_get_uint(args[1]);
   uint32_t params = trezor_obj_get_uint(args[2]);
   uint32_t base = op & 0xFF;
-  if (base < SLH_SECURE_OP_SIGN_BEGIN || base > SLH_SECURE_OP_SIGN_FINISH) {
+  if (base < SLH_SECURE_OP_SIGN_BEGIN || base > SLH_SECURE_OP_KEYGEN_FINISH) {
     mp_raise_ValueError(MP_ERROR_TEXT("Not a stepped-signing operation"));
   }
   mp_buffer_info_t work = {0};

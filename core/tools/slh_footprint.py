@@ -54,8 +54,9 @@ BACKEND_FILES = (
 )
 
 
-def linked(map_path: Path) -> dict[str, int]:
-    """Bytes of the slh_*.o input sections the linker kept."""
+def linked(map_path: Path, objects: str = r"slh_[\w]+") -> dict[str, int]:
+    """Bytes of the slh_*.o input sections the linker kept (objects: the
+    object names, a regular expression)."""
     text = map_path.read_text()
     text = text[text.index("Linker script and memory map") :]
     out = {"flash": 0, "ram": 0}
@@ -65,7 +66,7 @@ def linked(map_path: Path) -> dict[str, int]:
     )
     for m in pat.finditer(text):
         name, addr, size, obj = m.groups()
-        if not re.search(r"\(slh_[\w]+\.o\)$", obj) or int(addr, 16) == 0:
+        if not re.search(rf"\({objects}\.o\)$", obj) or int(addr, 16) == 0:
             continue
         size = int(size, 16)
         if name.startswith((".text", ".rodata")):
@@ -167,6 +168,16 @@ def footprint(model: str) -> dict:
             cis = replay(art / f"{world}.cc.json", Path(tmp))
             if cis:
                 r.update(stack(cis))
+        # The kernel's narrow copies (SLH_KERNEL_INSTANCES), each on its own:
+        # i<n>_slh_*.o, the dispatcher slh_instances.o.
+        copies = {}
+        for n in range(1, 16):
+            c = linked(art / f"{world}.map", rf"i{n}_slh_[\w]+")
+            if c["flash"] or c["ram"]:
+                copies[n] = c
+        if copies:
+            r["instances"] = copies
+            r["dispatch"] = linked(art / f"{world}.map", "slh_instances")
         res[world] = r
     return res
 

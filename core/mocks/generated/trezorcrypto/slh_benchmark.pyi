@@ -3,10 +3,11 @@ from buffer_types import *
 
 
 # upymod/modtrezorcrypto/modtrezorcrypto-slh_benchmark.h
-def work_bytes(variant: int, params: int) -> int:
+def work_bytes(variant: int, params: int, flags: int = 0) -> int:
     """Size of the work buffer run() needs for this hash backend and
     parameter set, or 0 if the backend is not built on this device (the
-    HASH peripheral backends exist only on STM32U5)."""
+    HASH peripheral backends exist only on STM32U5); flags as run()'s
+    (e.g. a kernel instance)."""
 
 
 # upymod/modtrezorcrypto/modtrezorcrypto-slh_benchmark.h
@@ -29,7 +30,8 @@ def run(op: int, variant: int, params: int, work: bytearray | None) -> bool:
 def run_value(op: int, variant: int, params: int, work: bytearray) -> int:
     """An operation whose result is a number: 12 begin a stepped
     signature (returns the total progress), 13 its next step (the
-    progress done), 14 finish it (1 if complete); 0 on failure."""
+    progress done), 14 finish it (1 if complete); 15 to 17 the same for
+    a stepped key generation; 0 on failure."""
 
 
 # upymod/modtrezorcrypto/modtrezorcrypto-slh_benchmark.h

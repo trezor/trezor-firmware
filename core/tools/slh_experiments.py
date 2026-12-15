@@ -60,12 +60,96 @@ CORE = ROOT / "core"
 TEST = "tests/device_tests/test_benchmark_slh.py"
 
 DRAFTS_N20 = "SLH_MAX_N=20 SLH_MAX_K=18 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=53"
+# The 128s_shrincs profile narrowed to SLH-DSA-128s (h' 9, FORS a 12): the
+# SHRINCS fallback's a = 13 no longer fits.
+S128_ONLY = (
+    "SLH_MAX_N=16 SLH_MAX_D=7 SLH_MAX_K=14 SLH_MAX_TREE_H=12 SLH_MAX_WOTS_LEN=35 "
+    "SLH_HAVE_SHRINCS=0"
+)
+# Narrowed to SLH-DSA-128f (d 22, h' 3, FORS k 33 a 6).
+F128_ONLY = (
+    "SLH_MAX_N=16 SLH_MAX_D=22 SLH_MAX_K=33 SLH_MAX_TREE_H=6 SLH_MAX_WOTS_LEN=35 "
+    "SLH_HAVE_128S=0 SLH_HAVE_SHRINCS=0 SLH_HAVE_128F=1"
+)
+# 128s and the SHRINCS fallback: secmon's default profile, spelled out.
+S128_SHRINCS = (
+    "SLH_MAX_N=16 SLH_MAX_D=7 SLH_MAX_K=14 SLH_MAX_TREE_H=13 SLH_MAX_WOTS_LEN=35"
+)
+# Every parameter set (n 20, d 22, k 33, heights 18, chains 53, BLAKE2 for
+# Bonsai), on secmon's n = 16 profile widened.
+ALL_SETS = (
+    "SLH_MAX_N=20 SLH_MAX_D=22 SLH_MAX_K=33 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=53 "
+    "SLH_HAVE_128F=1 SLH_HAVE_DRAFTS=1 SLH_HASH_BLAKE2=1"
+)
+# The narrow copies of the signer the timing firmware's kernel carries
+# beside the generic one, in the order core/src/apps/benchmark/slh.py
+# _INSTANCES numbers them (filled in below the narrow limits).
+KERNEL_INSTANCES: tuple[tuple[str, str], ...] = ()
+
+# Narrowed to Bonsai (n 20, d 3, heights 16, FORS k 18 a 10, WOTS+C 53
+# chains of w 8) with its hash, BLAKE2.
+BONSAI_ONLY = (
+    "SLH_MAX_N=20 SLH_MAX_D=3 SLH_MAX_K=18 SLH_MAX_TREE_H=16 SLH_MAX_WOTS_LEN=53 "
+    "SLH_HAVE_128S=0 SLH_HAVE_SHRINCS=0 SLH_HAVE_DRAFTS=1 SLH_HAVE_LEAN=0 "
+    "SLH_HAVE_SHRIMPS=0 SLH_HASH_BLAKE2=1"
+)
+# Narrowed to leanSPHINCS (n 18, d 3, heights 18, FORS k 16 a 10, 36 chains).
+LEAN_ONLY = (
+    "SLH_MAX_N=18 SLH_MAX_D=3 SLH_MAX_K=16 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=36 "
+    "SLH_HAVE_128S=0 SLH_HAVE_SHRINCS=0 SLH_HAVE_DRAFTS=1 SLH_HAVE_BONSAI=0 "
+    "SLH_HAVE_SHRIMPS=0"
+)
+# The SHRINCS fallback and SHRIMPS (PORS+FP k 8 a 17, one layer of 12, 32
+# chains): n 16, d 5, k 10, heights 17, 35 chains.
+SHRINCS_SHRIMPS = (
+    "SLH_MAX_N=16 SLH_MAX_D=5 SLH_MAX_K=10 SLH_MAX_TREE_H=17 SLH_MAX_WOTS_LEN=35 "
+    "SLH_HAVE_128S=0 SLH_HAVE_DRAFTS=1 SLH_HAVE_BONSAI=0 SLH_HAVE_LEAN=0"
+)
+# SHRINCS fallback, SHRIMPS, Bonsai, leanSPHINCS: n 20, d 5, k 18, heights
+# 18, chains 53, BLAKE2 for Bonsai; and the same with SLH-DSA-128f (d 22,
+# k 33).
+SHRINCS_DRAFTS = (
+    "SLH_MAX_N=20 SLH_MAX_D=5 SLH_MAX_K=18 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=53 "
+    "SLH_HAVE_128S=0 SLH_HAVE_DRAFTS=1 SLH_HASH_BLAKE2=1"
+)
+SHRINCS_DRAFTS_128F = (
+    "SLH_MAX_N=20 SLH_MAX_D=22 SLH_MAX_K=33 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=53 "
+    "SLH_HAVE_128S=0 SLH_HAVE_DRAFTS=1 SLH_HASH_BLAKE2=1 SLH_HAVE_128F=1"
+)
+KERNEL_INSTANCES = (
+    ("128s", "S128_ONLY"),
+    ("128f", "F128_ONLY"),
+    ("shrincs", "SHRINCS_ONLY"),
+    ("128s-shrincs", "S128_SHRINCS"),
+    ("bonsai", "BONSAI_ONLY"),
+    ("lean", "LEAN_ONLY"),
+    ("shrincs-shrimps", "SHRINCS_SHRIMPS"),
+    ("shrincs-drafts", "SHRINCS_DRAFTS"),
+    ("shrincs-drafts-128f", "SHRINCS_DRAFTS_128F"),
+)
+
+# Narrowed to the SHRINCS fallback (d 5, h' 9, FORS k 10 a 13): no 128s.
+SHRINCS_ONLY = (
+    "SLH_MAX_N=16 SLH_MAX_D=5 SLH_MAX_K=10 SLH_MAX_TREE_H=13 SLH_MAX_WOTS_LEN=35 "
+    "SLH_HAVE_128S=0"
+)
 
 
 @dataclass
 class Variant:
     what: str
     env: dict[str, str] = field(default_factory=dict)
+    # Where the software backends run in this build, for the tables (""
+    # where the default build runs them: the kernel where it has the set).
+    world: str = ""
+
+
+KERNEL_INSTANCES = tuple((n, globals()[d]) for n, d in KERNEL_INSTANCES)
+
+
+def kernel_instances_spec() -> str:
+    """SLH_KERNEL_INSTANCES (sec/slh/build.rs): name:defines;..."""
+    return ";".join(f"{n}:{d}" for n, d in KERNEL_INSTANCES)
 
 
 VARIANTS: dict[str, Variant] = {
@@ -90,6 +174,238 @@ VARIANTS: dict[str, Variant] = {
             "SLH_DEFINES_SECURE": "SLH_MAX_D=22 SLH_MAX_K=33 SLH_HAVE_128F=1",
             "SLH_DEFINES_NONSECURE": "SLH_MAX_D=22 SLH_MAX_K=33 SLH_HAVE_128F=1",
         },
+    ),
+    "128f-secmon": Variant(
+        "SLH-DSA-128f in secmon only (d <= 22, k <= 33; n = 16 digests as the "
+        "default): the software backends and every HASH backend from SRAM2; "
+        "benchmarks limited to 128f (SLH_BENCH_PARAMS) so the list fits THP",
+        {
+            "SLH_DEFINES_SECURE": "SLH_MAX_D=22 SLH_MAX_K=33 SLH_HAVE_128F=1",
+            "SLH_DEFINES": "SLH_BENCH_PARAMS=0x2",
+        },
+        world="secmon (SRAM2)",
+    ),
+    "128f-kernel": Variant(
+        "SLH-DSA-128f in the kernel only (all_but_128f with d <= 22, k <= 33): "
+        "the software backends from SRAM5, no HASH peripheral there; "
+        "benchmarks limited to 128f",
+        {
+            "SLH_DEFINES_NONSECURE": "SLH_MAX_D=22 SLH_MAX_K=33 SLH_HAVE_128F=1",
+            "SLH_DEFINES": "SLH_BENCH_PARAMS=0x2",
+        },
+        world="kernel (SRAM5)",
+    ),
+    "128s-secmon": Variant(
+        "SLH-DSA-128s only in secmon (128s_shrincs narrowed to 128s: n = 16, "
+        "d <= 7, k <= 14, heights <= 12, chains <= 35; no SHRINCS fallback "
+        "(a = 13), 128f, Bonsai, leanSPHINCS): the software backends and every "
+        "HASH backend from SRAM2; the kernel offers no benchmark",
+        {
+            "SLH_DEFINES_SECURE": f"{S128_ONLY} SLH_BENCH_PARAMS=0x1",
+            "SLH_DEFINES_NONSECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="secmon (SRAM2)",
+    ),
+    "128s-kernel": Variant(
+        "SLH-DSA-128s only in the kernel (the same limits, no SHAKE): the "
+        "software backends from SRAM5, no HASH peripheral there; secmon offers "
+        "no benchmark",
+        {
+            "SLH_PROFILE_NONSECURE": "128s_shrincs",
+            "SLH_DEFINES_NONSECURE": f"{S128_ONLY} SLH_HASH_KECCAK=0 "
+            "SLH_BENCH_PARAMS=0x1",
+            "SLH_DEFINES_SECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="kernel (SRAM5)",
+    ),
+    "shrincs-secmon": Variant(
+        "the SHRINCS fallback only in secmon (n = 16, d <= 5, k <= 10, heights "
+        "<= 13, chains <= 35, SLH_HAVE_128S=0: no other set fits): the software "
+        "backends and every HASH backend from SRAM2; the kernel offers no "
+        "benchmark",
+        {
+            "SLH_DEFINES_SECURE": f"{SHRINCS_ONLY} SLH_BENCH_PARAMS=0x4",
+            "SLH_DEFINES_NONSECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="secmon (SRAM2)",
+    ),
+    "shrincs-kernel": Variant(
+        "the SHRINCS fallback only in the kernel (the same limits, no SHAKE): "
+        "the software backends from SRAM5; secmon offers no benchmark",
+        {
+            "SLH_PROFILE_NONSECURE": "128s_shrincs",
+            "SLH_DEFINES_NONSECURE": f"{SHRINCS_ONLY} SLH_HASH_KECCAK=0 "
+            "SLH_BENCH_PARAMS=0x4",
+            "SLH_DEFINES_SECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="kernel (SRAM5)",
+    ),
+    "all-secmon": Variant(
+        "every parameter set in secmon (n <= 20, d <= 22, k <= 33, heights <= "
+        "18, chains <= 53, BLAKE2 on): the software and HASH backends from "
+        "SRAM2; the kernel offers no benchmark",
+        {
+            "SLH_DEFINES_SECURE": ALL_SETS,
+            "SLH_DEFINES_NONSECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="secmon (SRAM2)",
+    ),
+    "all-both": Variant(
+        "every parameter set in both worlds, one firmware: the software "
+        "backends in the kernel (SRAM5) and as <backend>@secmon in secmon "
+        "(SRAM2), the HASH backends in secmon",
+        {
+            "SLH_DEFINES_SECURE": ALL_SETS,
+            "SLH_DEFINES_NONSECURE": "SLH_MAX_D=22 SLH_MAX_K=33 SLH_HAVE_128F=1",
+        },
+    ),
+    "suite-one": Variant(
+        "the suite's timing firmware: in the kernel the generic signer (every "
+        "set) and a narrow copy per set (KERNEL_INSTANCES), in secmon "
+        "SLH-DSA-128s alone with every backend",
+        {
+            "SLH_DEFINES_SECURE": S128_ONLY,
+            "SLH_DEFINES_NONSECURE": "SLH_MAX_D=22 SLH_MAX_K=33 SLH_HAVE_128F=1",
+            "SLH_KERNEL_INSTANCES": kernel_instances_spec(),
+        },
+    ),
+    "all-kernel": Variant(
+        "every parameter set in the kernel (all_but_128f with 128f: d <= 22, "
+        "k <= 33): the software backends from SRAM5; secmon offers no "
+        "benchmark",
+        {
+            "SLH_DEFINES_NONSECURE": "SLH_MAX_D=22 SLH_MAX_K=33 SLH_HAVE_128F=1",
+            "SLH_DEFINES_SECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="kernel (SRAM5)",
+    ),
+    "bonsai-secmon": Variant(
+        "Bonsai only in secmon (n = 20, d <= 3, k <= 18, heights <= 16, chains "
+        "<= 53, BLAKE2 on): BLAKE2 and the SHA-2 backends (the HASH "
+        "peripheral's generic n routine) from SRAM2; the kernel offers no "
+        "benchmark",
+        {
+            "SLH_DEFINES_SECURE": f"{BONSAI_ONLY} SLH_BENCH_PARAMS=0x8",
+            "SLH_DEFINES_NONSECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="secmon (SRAM2)",
+    ),
+    "bonsai-kernel": Variant(
+        "Bonsai only in the kernel (the same limits, no SHAKE): BLAKE2 and "
+        "sha2-opt from SRAM5; secmon offers no benchmark",
+        {
+            "SLH_PROFILE_NONSECURE": "128s_shrincs",
+            "SLH_DEFINES_NONSECURE": f"{BONSAI_ONLY} SLH_HASH_KECCAK=0 "
+            "SLH_BENCH_PARAMS=0x8",
+            "SLH_DEFINES_SECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="kernel (SRAM5)",
+    ),
+    "lean-secmon": Variant(
+        "leanSPHINCS only in secmon (n = 18, d <= 3, k <= 16, heights <= 18, "
+        "chains <= 36): the software and HASH backends from SRAM2; the kernel "
+        "offers no benchmark",
+        {
+            "SLH_DEFINES_SECURE": f"{LEAN_ONLY} SLH_BENCH_PARAMS=0x10",
+            "SLH_DEFINES_NONSECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="secmon (SRAM2)",
+    ),
+    "lean-kernel": Variant(
+        "leanSPHINCS only in the kernel (the same limits, no SHAKE): sha2-opt "
+        "from SRAM5; secmon offers no benchmark",
+        {
+            "SLH_PROFILE_NONSECURE": "128s_shrincs",
+            "SLH_DEFINES_NONSECURE": f"{LEAN_ONLY} SLH_HASH_KECCAK=0 "
+            "SLH_BENCH_PARAMS=0x10",
+            "SLH_DEFINES_SECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="kernel (SRAM5)",
+    ),
+    "shrincs-shrimps-secmon": Variant(
+        "the SHRINCS fallback and SHRIMPS in secmon (n = 16, d <= 5, k <= 10, "
+        "heights <= 17, chains <= 35): the software and HASH backends from "
+        "SRAM2; the kernel offers no benchmark",
+        {
+            "SLH_DEFINES_SECURE": f"{SHRINCS_SHRIMPS} SLH_BENCH_PARAMS=0x24",
+            "SLH_DEFINES_NONSECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="secmon (SRAM2)",
+    ),
+    "shrincs-shrimps-kernel": Variant(
+        "the SHRINCS fallback and SHRIMPS in the kernel (the same limits, no "
+        "SHAKE): sha2-opt from SRAM5; secmon offers no benchmark",
+        {
+            "SLH_PROFILE_NONSECURE": "128s_shrincs",
+            "SLH_DEFINES_NONSECURE": f"{SHRINCS_SHRIMPS} SLH_HASH_KECCAK=0 "
+            "SLH_BENCH_PARAMS=0x24",
+            "SLH_DEFINES_SECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="kernel (SRAM5)",
+    ),
+    "shrincs-drafts-secmon": Variant(
+        "the SHRINCS fallback, SHRIMPS, Bonsai and leanSPHINCS in secmon (n <= "
+        "20, d <= 5, k <= 18, heights <= 18, chains <= 53, BLAKE2 on): the "
+        "software and HASH backends from SRAM2; the kernel offers no benchmark",
+        {
+            "SLH_DEFINES_SECURE": f"{SHRINCS_DRAFTS} SLH_BENCH_PARAMS=0x3C",
+            "SLH_DEFINES_NONSECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="secmon (SRAM2)",
+    ),
+    "shrincs-drafts-kernel": Variant(
+        "the SHRINCS fallback, SHRIMPS, Bonsai and leanSPHINCS in the kernel "
+        "(the same limits, no SHAKE); secmon offers no benchmark",
+        {
+            "SLH_PROFILE_NONSECURE": "128s_shrincs",
+            "SLH_DEFINES_NONSECURE": f"{SHRINCS_DRAFTS} SLH_HASH_KECCAK=0 "
+            "SLH_BENCH_PARAMS=0x3C",
+            "SLH_DEFINES_SECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="kernel (SRAM5)",
+    ),
+    "shrincs-drafts-128f-secmon": Variant(
+        "the SHRINCS fallback, SHRIMPS, Bonsai, leanSPHINCS and SLH-DSA-128f in "
+        "secmon (n <= 20, d <= 22, k <= 33, heights <= 18, chains <= 53, BLAKE2 "
+        "on); the kernel offers no benchmark",
+        {
+            "SLH_DEFINES_SECURE": f"{SHRINCS_DRAFTS_128F} SLH_BENCH_PARAMS=0x3E",
+            "SLH_DEFINES_NONSECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="secmon (SRAM2)",
+    ),
+    "shrincs-drafts-128f-kernel": Variant(
+        "the SHRINCS fallback, SHRIMPS, Bonsai, leanSPHINCS and SLH-DSA-128f in "
+        "the kernel (the same limits, no SHAKE); secmon offers no benchmark",
+        {
+            "SLH_PROFILE_NONSECURE": "128s_shrincs",
+            "SLH_DEFINES_NONSECURE": f"{SHRINCS_DRAFTS_128F} SLH_HASH_KECCAK=0 "
+            "SLH_BENCH_PARAMS=0x3E",
+            "SLH_DEFINES_SECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="kernel (SRAM5)",
+    ),
+    "128s-shrincs-secmon": Variant(
+        "SLH-DSA-128s and the SHRINCS fallback in secmon: its default profile "
+        "128s_shrincs (n = 16, d <= 7, k <= 14, heights <= 13, chains <= 35), "
+        "the software backends and every HASH backend from SRAM2; the kernel "
+        "offers no benchmark",
+        {
+            "SLH_DEFINES_SECURE": "SLH_BENCH_PARAMS=0x5",
+            "SLH_DEFINES_NONSECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="secmon (SRAM2)",
+    ),
+    "128s-shrincs-kernel": Variant(
+        "SLH-DSA-128s and the SHRINCS fallback in the kernel (128s_shrincs, "
+        "no SHAKE): the software backends from SRAM5; secmon offers no "
+        "benchmark",
+        {
+            "SLH_PROFILE_NONSECURE": "128s_shrincs",
+            "SLH_DEFINES_NONSECURE": "SLH_HASH_KECCAK=0 SLH_BENCH_PARAMS=0x5",
+            "SLH_DEFINES_SECURE": "SLH_BENCH_PARAMS=0x0",
+        },
+        world="kernel (SRAM5)",
     ),
     "eshrincs-kernel": Variant(
         "E-SHRINCS limits in the kernel: EIP-8504 root key (k <= 24), w = 256",
@@ -234,6 +550,14 @@ class ExperimentSet:
     names: str
     repeat: int = 1
     build_args: str = ""  # added to every build of the set
+    # Parameter sets: per set, a table of every backend over all builds of
+    # the experiment, the first build's `reference` backend in absolute
+    # values, the others against it.
+    backends: tuple[str, ...] = ()
+    reference: str = "sha2-opt"
+    # Built (not flashed) first, for their footprint: the reference rows of
+    # the footprint table.
+    footprint_refs: tuple[str, ...] = ()
 
 
 SETS: dict[str, ExperimentSet] = {
@@ -328,6 +652,152 @@ SETS: dict[str, ExperimentSet] = {
         # them off; ProgressScreen then ignores progress events).
         build_args="--disable-animation false",
     ),
+    "128f": ExperimentSet(
+        "SLH-DSA-SHA2-128f in secmon, then in the kernel: the fastest software "
+        "(sha2-opt) and, in secmon, every HASH peripheral backend (the kernel "
+        "has none, those names are absent there); keygen, sign, sign with "
+        "the top tree cached, verify, signing with USB on, masked and "
+        "stopped, in 23 steps (FORS, then 22 layers) with and without the "
+        "progress screen (and the "
+        "time in its paints), the NIST ACVP vectors and the hash KATs; SLH "
+        "flash, RAM and worst stack per world against the default build",
+        ("128f-secmon", "128f-kernel"),
+        "128f/sha2-opt/*,128f/sha2-hw-*/*,kat/sha2-opt,kat/sha2-hw-*,"
+        "ui/progress-paint*",
+        repeat=2,
+        backends=("128f",),
+        footprint_refs=("baseline",),
+        # The progress screen moves only with animations on.
+        build_args="--disable-animation false",
+    ),
+    "128s": ExperimentSet(
+        "SLH-DSA-SHA2-128s with each world limited to 128s alone, in secmon, "
+        "then in the kernel: the fastest software (sha2-opt) and, in secmon, "
+        "every HASH peripheral backend (none in the kernel); keygen, sign, "
+        "sign with the top tree cached, verify, signing with USB on, masked "
+        "and stopped, in 8 steps (FORS, then 7 layers) with and without the "
+        "progress screen (and "
+        "the time in its paints), the NIST ACVP vectors and the hash KATs; "
+        "SLH flash, RAM and worst stack per world against the default build",
+        ("128s-secmon", "128s-kernel"),
+        "128s/sha2-opt/*,128s/sha2-hw-*/*,kat/sha2-opt,kat/sha2-hw-*,"
+        "ui/progress-paint*",
+        repeat=2,
+        backends=("128s",),
+        footprint_refs=("baseline",),
+        build_args="--disable-animation false",
+    ),
+    "shrincs": ExperimentSet(
+        "the SHRINCS stateless fallback (SHA-256) with each world limited to "
+        "it alone, in secmon, then in the kernel: the fastest software "
+        "(sha2-opt) and, in secmon, every HASH peripheral backend; sign, sign "
+        "with the top tree cached, signing with USB on, masked and stopped, in "
+        "6 steps (FORS, then 5 layers) with and without the progress screen "
+        "(and the time in its "
+        "paints), the SHRINCS BIP vectors and the hash KATs; SLH flash, RAM and "
+        "worst stack per world against the default build",
+        ("shrincs-secmon", "shrincs-kernel"),
+        "shrincs/sha2-opt/*,shrincs/sha2-hw-*/*,kat/sha2-opt,kat/sha2-hw-*,"
+        "ui/progress-paint*",
+        repeat=2,
+        backends=("shrincs",),
+        footprint_refs=("baseline",),
+        build_args="--disable-animation false",
+    ),
+    "128s-shrincs": ExperimentSet(
+        "SLH-DSA-SHA2-128s and the SHRINCS fallback with each world limited to "
+        "the two (secmon's default profile), in secmon, then in the kernel: as "
+        "the sets 128s and shrincs, both in one build",
+        ("128s-shrincs-secmon", "128s-shrincs-kernel"),
+        "128s/sha2-opt/*,128s/sha2-hw-*/*,shrincs/sha2-opt/*,shrincs/sha2-hw-*/*,"
+        "kat/sha2-opt,kat/sha2-hw-*,ui/progress-paint*",
+        repeat=2,
+        backends=("128s", "shrincs"),
+        footprint_refs=("baseline",),
+        build_args="--disable-animation false",
+    ),
+    "bonsai": ExperimentSet(
+        "Bonsai with each world limited to it alone, in secmon, then in the "
+        "kernel: its hash BLAKE2 (the reference), sha2-opt and, in secmon, "
+        "every HASH peripheral backend; signing with the top tree cached "
+        "(USB on, masked, stopped), in steps with and without the progress "
+        "screen in both FORS modes, the hash KATs; SLH flash, RAM and worst "
+        "stack per world against the default build",
+        ("bonsai-secmon", "bonsai-kernel"),
+        "bonsai/blake2/*,bonsai/sha2-opt/*,bonsai/sha2-hw-*/*,kat/blake2,"
+        "kat/sha2-opt,kat/sha2-hw-*,ui/progress-paint*",
+        repeat=2,
+        backends=("bonsai",),
+        reference="blake2",
+        footprint_refs=("baseline",),
+        build_args="--disable-animation false",
+    ),
+    "leansphincs": ExperimentSet(
+        "leanSPHINCS with each world limited to it alone, in secmon, then in "
+        "the kernel: sha2-opt and, in secmon, every HASH peripheral backend; "
+        "as the set bonsai",
+        ("lean-secmon", "lean-kernel"),
+        "lean/sha2-opt/*,lean/sha2-hw-*/*,kat/sha2-opt,kat/sha2-hw-*,"
+        "ui/progress-paint*",
+        repeat=2,
+        backends=("lean",),
+        footprint_refs=("baseline",),
+        build_args="--disable-animation false",
+    ),
+    "shrincs-shrimps": ExperimentSet(
+        "the SHRINCS fallback and SHRIMPS with each world limited to the two, "
+        "in secmon, then in the kernel: sha2-opt and, in secmon, every HASH "
+        "peripheral backend; the SHRINCS fallback as the set shrincs, SHRIMPS "
+        "(PORS+FP, not steppable) signing with the top tree cached, USB on, "
+        "masked, stopped",
+        ("shrincs-shrimps-secmon", "shrincs-shrimps-kernel"),
+        "shrincs/sha2-opt/*,shrincs/sha2-hw-*/*,shrimps/sha2-opt/*,"
+        "shrimps/sha2-hw-*/*,kat/sha2-opt,kat/sha2-hw-*,ui/progress-paint*",
+        repeat=2,
+        backends=("shrincs", "shrimps"),
+        footprint_refs=("baseline",),
+        build_args="--disable-animation false",
+    ),
+    "shrincs-drafts": ExperimentSet(
+        "the SHRINCS fallback with SHRIMPS, Bonsai and leanSPHINCS, each world "
+        "limited to them, in secmon, then in the kernel",
+        ("shrincs-drafts-secmon", "shrincs-drafts-kernel"),
+        "shrincs/*/*,shrimps/*/*,bonsai/*/*,lean/*/*,kat/*,ui/progress-paint*",
+        repeat=2,
+        backends=("shrincs", "shrimps", "bonsai", "lean"),
+        footprint_refs=("baseline",),
+        build_args="--disable-animation false",
+    ),
+    "shrincs-drafts-128f": ExperimentSet(
+        "as shrincs-drafts with SLH-DSA-128f",
+        ("shrincs-drafts-128f-secmon", "shrincs-drafts-128f-kernel"),
+        "shrincs/*/*,shrimps/*/*,bonsai/*/*,lean/*/*,128f/*/*,kat/*,ui/progress-paint*",
+        repeat=2,
+        backends=("shrincs", "shrimps", "bonsai", "lean", "128f"),
+        footprint_refs=("baseline",),
+        build_args="--disable-animation false",
+    ),
+    "all": ExperimentSet(
+        "every parameter set in one build per world, secmon, then the kernel: "
+        "the same benchmarks as the per-set builds, to see what narrowing a "
+        "world to its sets changes",
+        ("all-secmon", "all-kernel"),
+        "*/sha2-opt/*,*/blake2/*,*/sha2-hw-*/*,kat/*,ui/progress-paint*",
+        repeat=2,
+        backends=("128s", "128f", "shrincs", "bonsai", "lean", "shrimps"),
+        footprint_refs=("baseline",),
+        build_args="--disable-animation false",
+    ),
+    "all-in-one": ExperimentSet(
+        "every parameter set in both worlds of one firmware (a single flash): "
+        "the same benchmarks as the set all",
+        ("all-both",),
+        "*/sha2-opt*/*,*/blake2*/*,*/sha2-hw-*/*,kat/*,ui/progress-paint*",
+        repeat=2,
+        backends=("128s", "128f", "shrincs", "bonsai", "lean", "shrimps"),
+        footprint_refs=("baseline",),
+        build_args="--disable-animation false",
+    ),
     "default-check": ExperimentSet(
         "the default build (C digests) against the previous one (assembly, -Os)",
         ("asm", "baseline", "asm"),
@@ -393,7 +863,9 @@ SETS: dict[str, ExperimentSet] = {
 def sh(args: t.Sequence[str], cwd: Path, env: dict[str, str] | None = None, log=None):
     e = dict(os.environ)
     for k in list(e):
-        if k.startswith(("SLH_PROFILE_", "SLH_DEFINES", "SLH_HW_CFLAGS")):
+        if k.startswith(
+            ("SLH_PROFILE_", "SLH_DEFINES", "SLH_HW_CFLAGS", "SLH_KERNEL_INSTANCES")
+        ):
             del e[k]  # only the variant's own
     e.update(env or {})
     r = subprocess.run(args, cwd=cwd, env=e, stdout=log, stderr=subprocess.STDOUT)
@@ -401,7 +873,9 @@ def sh(args: t.Sequence[str], cwd: Path, env: dict[str, str] | None = None, log=
         raise click.ClickException(f"{' '.join(args)} failed ({r.returncode})")
 
 
-def build(name: str, model: str, build_args: str, out: Path) -> Path:
+def build(
+    name: str, model: str, build_args: str, out: Path, keep_maps: bool = True
+) -> Path:
     v = VARIANTS[name]
     click.echo(f"[{name}] build: {v.env or 'default'}")
     with open(out / f"{name}.build.log", "w") as log:
@@ -415,7 +889,7 @@ def build(name: str, model: str, build_args: str, out: Path) -> Path:
     fw = out / f"{name}.bin"
     fw.write_bytes((art / "firmware.bin").read_bytes())
     # The maps, to trace a footprint difference to its sections.
-    for world in slh_footprint.WORLDS:
+    for world in slh_footprint.WORLDS if keep_maps else ():
         if (art / f"{world}.map").exists():
             (out / f"{name}.{world}.map").write_bytes(
                 (art / f"{world}.map").read_bytes()
@@ -474,7 +948,33 @@ def flash(fw: Path, out: Path) -> None:
     time.sleep(5)
 
 
-def bench(label: str, names: str, repeat: int, out: Path) -> dict:
+def fw_hash(fw: Path) -> str:
+    """Short hash of a firmware image: the key of its cached results."""
+    import hashlib
+
+    return hashlib.sha256(fw.read_bytes()).hexdigest()[:8]
+
+
+def finished(fw: Path, names: str, repeat: int, out: Path) -> bool:
+    """Whether every benchmark the patterns selected on this firmware has
+    its cached result (then it needs neither flashing nor running)."""
+    import hashlib
+
+    h = fw_hash(fw)
+    key = hashlib.sha256(f"{names}|{repeat}".encode()).hexdigest()[:8]
+    sel = out / "results" / f"{h}__selected__{key}.json"
+    if not sel.exists():
+        return False
+    chosen = json.loads(sel.read_text())["names"]
+    return all(
+        (out / "results" / f"{h}__{('slh/' + n).replace('/', '_')}.json").exists()
+        for n in chosen
+    )
+
+
+def bench(
+    label: str, names: str, repeat: int, out: Path, fw: Path | None = None
+) -> dict:
     """The benchmarks into <label>.json. A failed attempt (the device not
     found right after flashing, a lost link) is retried; results already
     saved are kept (test_slh_names resumes)."""
@@ -500,6 +1000,8 @@ def bench(label: str, names: str, repeat: int, out: Path) -> dict:
                         "SLH_BENCH_NAMES": names,
                         "SLH_BENCH_REPEAT": str(repeat),
                         "SLH_BENCH_JSON": str(path),
+                        "SLH_BENCH_CACHE_DIR": str((out / "results").resolve()),
+                        "SLH_BENCH_FW_HASH": fw_hash(fw) if fw else "",
                         "PYTEST_TIMEOUT": "14400",
                     },
                     log,
@@ -525,11 +1027,30 @@ def report(out: Path) -> str:
         if fp.exists():
             r["footprint"] = json.loads(fp.read_text())
         exps.append((label, VARIANTS[name].what, r))
-    text = [f"# {meta['set']}: {SETS[meta['set']].what}\n", f"{meta['model']}\n"]
-    text.append(slh_tables.experiments_report(exps))
-    for label, _, r in exps:
-        text.append(f"## {label}\n")
-        text.append(slh_tables.scheme_report(r, meta["model"]))
+    s = SETS[meta["set"]]
+    text = [f"# {meta['set']}: {s.what}\n", f"{meta['model']}\n"]
+    if s.backends:
+        names = dict(meta["runs"])
+        runs = [(lbl, VARIANTS[names[lbl]].world, r) for lbl, _, r in exps]
+        for params in s.backends:
+            text.append(
+                slh_tables.backend_table(runs, params, s.reference, meta["model"])
+                + "\n"
+            )
+            text.append(slh_tables.stepped_table(runs, params, meta["model"]))
+    fps = []
+    for name in [*s.footprint_refs, *(n for _, n in meta["runs"])]:
+        fp = out / f"{name}.footprint.json"
+        if fp.exists() and name not in [f[0] for f in fps]:
+            fps.append((name, VARIANTS[name].what, json.loads(fp.read_text())))
+    if s.footprint_refs and fps:
+        text.append(slh_tables.footprint_table(fps) + "\n")
+    if not s.backends:  # its own tables above instead of the generic summary
+        text.append(slh_tables.experiments_report(exps))
+    if not s.backends:  # its own tables above, with the world of each build
+        for label, _, r in exps:
+            text.append(f"## {label}\n")
+            text.append(slh_tables.scheme_report(r, meta["model"]))
     md = "\n".join(text)
     (out / "report.md").write_text(md)
     return md
@@ -593,6 +1114,11 @@ def run_cmd(set_name, model, build_args, out, repeat, no_flash, restore, start) 
     o.mkdir(parents=True, exist_ok=True)
     runs: list[tuple[str, str]] = []
     built: dict[str, Path] = {}
+    for name in s.footprint_refs:
+        if start is None or not (o / f"{name}.footprint.json").exists():
+            built[name] = build(name, model, f"{build_args} {s.build_args}", o)
+            fp = slh_footprint.footprint(model)
+            (o / f"{name}.footprint.json").write_text(json.dumps(fp, indent=2))
     for i, name in enumerate(s.variants):
         label = name if name not in [n for _, n in runs] else f"{name}-{i}"
         runs.append((label, name))
@@ -611,7 +1137,7 @@ def run_cmd(set_name, model, build_args, out, repeat, no_flash, restore, start) 
         click.echo(f"[{label}] flash")
         flash(built[name], o)
         click.echo(f"[{label}] benchmarks: {s.names} x{repeat or s.repeat}")
-        bench(label, s.names, repeat or s.repeat, o)
+        bench(label, s.names, repeat or s.repeat, o, built[name])
         report(o)
     if restore and not no_flash and s.variants[-1] != "baseline":
         fw = built.get("baseline") or build(
@@ -619,6 +1145,164 @@ def run_cmd(set_name, model, build_args, out, repeat, no_flash, restore, start) 
         )
         flash(fw, o)
     click.echo(report(o) if not no_flash else f"built in {o}")
+
+
+# The suite. Phase 1 builds every set's narrow firmware (both worlds), the
+# whole-set ones and the default one for their footprint; phase 2 flashes
+# one firmware, suite-one, whose kernel carries the generic signer and a
+# narrow copy per set and whose secmon carries SLH-DSA-128s.
+SUITE_SETS = (
+    "128s",
+    "128f",
+    "shrincs",
+    "128s-shrincs",
+    "bonsai",
+    "leansphincs",
+    "shrincs-shrimps",
+    "shrincs-drafts",
+    "shrincs-drafts-128f",
+    "all",
+    "all-in-one",
+)
+SUITE_TIMING = "suite-one"
+SUITE_PARAMS = ("128s", "128f", "shrincs", "bonsai", "lean", "shrimps")
+SUITE_BUILD_ARGS = "--benchmark --bootloader-devel -p test --disable-animation false"
+
+
+def suite_names() -> str:
+    """Keygen and signing with progress (USB on and masked) on every
+    backend and copy of the signer, SHRIMPS signing in one call (PORS+FP
+    has no steps), the hash KATs."""
+    pats = []
+    for params in SUITE_PARAMS:
+        pats += [
+            f"{params}/*/keygen-progress*",
+            f"{params}/*/sign-progress*",
+            f"{params}/*/sign-cached-progress*",
+        ]
+    pats += ["shrimps/*/sign-cached", "shrimps/*/sign-cached-usb-masked"]
+    return ",".join(pats + ["kat/*"])
+
+
+def suite_report(out: Path, model: str) -> str:
+    builds = json.loads((out / "suite.json").read_text())["builds"]
+    fps = []
+    for name in builds:
+        fp = out / f"{name}.footprint.json"
+        if fp.exists():
+            fps.append((name, VARIANTS[name].what, json.loads(fp.read_text())))
+    text = [
+        "# SLH suite: footprint of every build, then keygen and signing with "
+        "the progress bar\n",
+        f"{model}; progress: border only, skipped while the display is busy, "
+        "FORS in one step\n",
+    ]
+    if fps:
+        text.append(slh_tables.footprint_table(fps) + "\n")
+    one = out / f"{SUITE_TIMING}.footprint.json"
+    copies = (
+        json.loads(one.read_text()).get("kernel", {}).get("instances", {})
+        if one.exists()
+        else {}
+    )
+    if copies:
+        rows = [
+            "The kernel's narrow copies in the timing firmware (each beside the "
+            "generic signer; stack as its narrow kernel build):\n",
+            "| copy | flash | RAM | narrow kernel build |",
+            "|---|---:|---:|---|",
+        ]
+        for n, (name, _) in enumerate(KERNEL_INSTANCES, 1):
+            c = copies.get(str(n))
+            if c:
+                rows.append(
+                    f"| {name} | {c['flash']:,} B | {c['ram']:,} B | {name}-kernel |"
+                )
+        text.append("\n".join(rows) + "\n")
+    res = out / f"{SUITE_TIMING}.json"
+    if res.exists():
+        r = json.loads(res.read_text())
+        text.append(
+            f"## Timings ({SUITE_TIMING}: {VARIANTS[SUITE_TIMING].what})\n\n"
+            "Per set: the kernel's generic signer (sha2-opt) in absolute values, "
+            "its narrow copies (~<copy>), secmon (@secmon, the HASH backends: "
+            "128s only) against it.\n"
+        )
+        for params in SUITE_PARAMS:
+            text.append(
+                slh_tables.backend_table(
+                    [(SUITE_TIMING, "", r)],
+                    params,
+                    "sha2-opt",
+                    model,
+                    slh_tables.SUITE_COLS,
+                )
+                + "\n"
+            )
+    md = "\n".join(text)
+    (out / "report.md").write_text(md)
+    return md
+
+
+@cli.command("suite")
+@click.option("-m", "--model", default="T3W1", show_default=True)
+@click.option("--build-args", default=SUITE_BUILD_ARGS, show_default=True)
+@click.option("-o", "--out", type=click.Path(file_okay=False), default="slh-suite")
+@click.option("--repeat", type=int, default=2, show_default=True)
+@click.option(
+    "--footprint-only", is_flag=True, help="Phase 1 only: builds, footprint table."
+)
+@click.option("--rebuild", is_flag=True, help="Build again what is already built.")
+def suite_cmd(model, build_args, out, repeat, footprint_only, rebuild):
+    """Phase 1: build the default firmware, every set's narrow firmware
+    (SUITE_SETS) and the timing firmware, measure each one's SLH flash, RAM
+    and stack, print the footprint table. Phase 2: flash the timing
+    firmware (one flash) and time keygen and signing with the progress bar
+    on every backend and copy of the signer; then flash the default
+    firmware back. Keeps the firmware files, footprints, results and
+    report.md; deletes maps and logs once done with them (a failed step
+    keeps its log). Results are saved as they arrive; a rerun resumes."""
+    o = Path(out)
+    o.mkdir(parents=True, exist_ok=True)
+    builds = ["baseline"]
+    for name in SUITE_SETS:
+        builds += [v for v in SETS[name].variants if v not in builds]
+    builds.append(SUITE_TIMING)
+    (o / "suite.json").write_text(json.dumps({"builds": builds}))
+
+    def done_with(path: Path) -> None:
+        path.unlink(missing_ok=True)
+
+    # Phase 1: every build and its footprint, before the device is touched.
+    for name in builds:
+        fw = o / f"{name}.bin"
+        if rebuild or not fw.exists() or not (o / f"{name}.footprint.json").exists():
+            build(name, model, build_args, o, keep_maps=False)
+            fp = slh_footprint.footprint(model)
+            (o / f"{name}.footprint.json").write_text(json.dumps(fp, indent=2))
+            done_with(o / f"{name}.build.log")
+    click.echo(suite_report(o, model))
+    if footprint_only:
+        return
+    # Phase 2: one flash, every timing; results cached per firmware image
+    # and benchmark (<out>/results), so a rerun continues where it stopped
+    # and a finished firmware is neither flashed nor run again.
+    fw = o / f"{SUITE_TIMING}.bin"
+    names = suite_names()
+    if finished(fw, names, repeat, o):
+        click.echo(f"[{SUITE_TIMING}] {fw_hash(fw)}: every result cached")
+    else:
+        click.echo(f"[{SUITE_TIMING}] flash ({fw_hash(fw)})")
+        flash(fw, o)
+        done_with(o / "flash.log")
+        click.echo(f"[{SUITE_TIMING}] benchmarks: {names} x{repeat}")
+        bench(SUITE_TIMING, names, repeat, o, fw)
+        done_with(o / f"{SUITE_TIMING}.bench.log")
+        click.echo("[baseline] flash")
+        flash(o / "baseline.bin", o)
+        done_with(o / "flash.log")
+    click.echo(suite_report(o, model))
+    click.echo(f"report: {o / 'report.md'}")
 
 
 @cli.command("report")

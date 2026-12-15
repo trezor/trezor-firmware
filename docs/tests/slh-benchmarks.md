@@ -62,7 +62,9 @@ editing sources (`sec/slh/build.rs`):
 
 Defines: the limits `SLH_MAX_N`, `SLH_MAX_D`, `SLH_MAX_K`, `SLH_MAX_TREE_H`,
 `SLH_MAX_WOTS_LEN`, the sets `SLH_HAVE_128F`, `SLH_HAVE_DRAFTS`,
-`SLH_HAVE_EIP8504`, the hashes `SLH_HASH_KECCAK`, `SLH_HASH_BLAKE2`, and
+`SLH_HAVE_EIP8504`, `SLH_HAVE_128S`, `SLH_HAVE_SHRINCS` (0: a build
+without that set), `SLH_HAVE_BONSAI`, `SLH_HAVE_LEAN`, `SLH_HAVE_SHRIMPS`
+(each draft, by default with `SLH_HAVE_DRAFTS`), the hashes `SLH_HASH_KECCAK`, `SLH_HASH_BLAKE2`, and
 `SLH_WOTS_W256` (w = 256), `SLH_HW_ANY_N`, `SLH_HW_TOPS16`,
 `SLH_HW_GENERIC_N16`, `SLH_HW_C` (1, the default: the HASH digests in C;
 0: from `slh_hw_chain_thumb2.S`), `SLH_HW_C_ASM_RESTORE` and
@@ -70,7 +72,9 @@ Defines: the limits `SLH_MAX_N`, `SLH_MAX_D`, `SLH_MAX_K`, `SLH_MAX_TREE_H`,
 block as inline assembly), how a HASH digest starts (`SLH_HW_CR_ONCE=0`,
 `SLH_HW_SEED_ZEROS=0`, `SLH_HW_CTX_EXACT=0`, `SLH_HW_CTX_SELFCHECK_WIDE`,
 see the README), and for measurements only `SLH_HW_LAYOUT_PAD`,
-`SLH_BENCH_STACK_PAD`. `SLH_HW_CFLAGS` replaces the HASH driver's `-O2`
+`SLH_BENCH_STACK_PAD`, `SLH_BENCH_PARAMS` (a bit per parameter set of
+`slh_secure_bench.h`: the sets offered as benchmarks, e.g. `0x2` 128f
+only). `SLH_HW_CFLAGS` replaces the HASH driver's `-O2`
 (empty: the firmware's `-Os`). For example a kernel as specialised as secmon, to
 time the same code in SRAM5 and SRAM2:
 
@@ -98,9 +102,12 @@ request times one operation and returns milliseconds to the microsecond.
 
 The firmware sends the names of all its benchmarks in one message of at
 most 8,704 bytes, which these names spelled out would not fit, so it lists
-them by number, `slh/<params>/<backend>/<op and flags, hex>`, and adds four
-entries that name the numbers (`slh:p=...`, `slh:v=...`, `slh:o=...`,
-`slh:f=...`; `core/src/apps/benchmark/slh.py`). The tools and the tests
+them in groups, one entry per parameter set, backend and world or kernel
+copy, `slh/<params>/<backend>/<flags, hex>:<operations, a hex bit mask>`
+(bit i: the i-th operation of `slh:o=`), and adds four entries that name
+the numbers (`slh:p=...`, `slh:v=...`, `slh:o=...`, `slh:f=...`;
+`core/src/apps/benchmark/slh.py`). A benchmark is run by its number,
+`slh/<params>/<backend>/<op and flags, hex>`, and built on request. The tools and the tests
 below translate both ways (`core/tools/slh_names.py`) and show, take and
 save the names above. With trezorctl, look a benchmark up first:
 
@@ -112,8 +119,9 @@ trezorctl benchmark run 'slh/0/4/3'
 ### Signing in steps, with progress
 
 `slh_sign_begin` / `slh_sign_step` / `slh_sign_finish` (`slh_sign.h`) sign
-in k + d steps, one FORS tree or one layer each (21 for 128s, 15 for the
-SHRINCS fallback), so a UI can show progress between them without
+in 1 + d steps, FORS (all its trees) and then one layer each (8 for 128s,
+6 for the SHRINCS fallback, 23 for 128f), so a UI can show progress between
+them, moved by the work each step did, without
 callbacks; the session stays in the signing world's RAM (secmon for the
 HASH backends) and the bytes equal `slh_sign`'s. The benchmarks
 `sign-cached-stepped*` (128s and SHRINCS on the HASH backends) time it:
@@ -131,7 +139,11 @@ moves only with animations on: the set `stepped` builds with
 - `tests/device_tests/test_benchmark_slh.py`: all benchmarks of a set
   (`test_slh_128s`, ...), or the ones named by `SLH_BENCH_NAMES` (globs over
   `<params>/<backend>/<op>`, `test_slh_names`) `SLH_BENCH_REPEAT` times.
-  `SLH_BENCH_JSON=<file>` saves every result as it arrives.
+  `SLH_BENCH_JSON=<file>` saves every result as it arrives;
+  `SLH_BENCH_CACHE_DIR=<dir>` with `SLH_BENCH_FW_HASH=<hash>` also keeps
+  each result in a file of its own, `<hash>__<benchmark>.json`, and the
+  benchmarks the patterns selected in `<hash>__selected__<key>.json`: a
+  benchmark with a result for that firmware image is not run again.
 - `core/tools/slh_tables.py results.json`: the tables, one set per scheme,
   every value with its change against the row above: operations by backend
   and world, signing with USB on, masked and stopped, the test vectors.
@@ -142,10 +154,50 @@ moves only with animations on: the set `stepped` builds with
   writes `report.md` with all tables. `list` shows the variants and the
   experiment sets (`baseline`, `placement`, `support`, `secmon-n20`,
   `c-vs-asm`, `c-vs-asm-2`, `c-final`, `layout`, `isolation`, `stepped`,
-  `start`); `run <set>`
+  `start`, `128f`, `128s`, `shrincs`, `128s-shrincs`, `bonsai`,
+  `leansphincs`, `shrincs-shrimps`); `run <set>`
   runs one (`--from <label>` resumes), `build <variant>` only builds. The
   report starts with a summary: the baseline in absolute values, every
   other variant against it.
+
+`suite` first builds the default firmware, every set's narrow builds
+(both worlds) and the timing firmware `suite-one`, and prints their SLH
+flash, RAM and worst stack per world, and the kernel's narrow copies in
+`suite-one` (`--footprint-only` stops there). `suite-one` carries in the
+kernel the generic signer and a narrow copy per set
+(`SLH_KERNEL_INSTANCES`, sec/slh/build.rs: each copy compiled with its own
+limits and its symbols renamed, reached with the instance bits of the
+benchmark operation; its benchmarks are `<backend>~<copy>`), in secmon
+SLH-DSA-128s alone. Then the suite flashes `suite-one` once and times
+keygen and signing (and signing with the top tree cached), USB on and
+masked, on every backend and copy, all with the progress bar at its cheapest:
+key generation and signing in steps (`slh_keygen_begin ..`,
+`slh_sign_begin ..` with FORS in one step), only the border redrawn, a
+paint skipped while the display still shows the last frame. SHRIMPS signs
+in one call (PORS+FP has no steps). It keeps the firmware files, the
+footprints, the results and `report.md`, and deletes maps and logs once
+done with them (a failed step keeps its log). Each result is kept per
+firmware image and benchmark (`<out>/results`), so a rerun continues where
+it stopped, and a firmware whose benchmarks all have results is neither
+flashed nor run again.
+
+`run 128f` measures SLH-DSA-SHA2-128f in two builds, one after the other:
+128f in secmon (`sha2-opt` from SRAM2 and every HASH backend), then 128f in
+the kernel (`sha2-opt` from SRAM5; the HASH backends do not exist there).
+Each build offers only the 128f benchmarks (`SLH_BENCH_PARAMS=0x2`): every
+operation and USB state, signing in 23 steps with and without the progress
+screen, the known answers. The report starts with one table of every
+backend (secmon `sha2-opt` in absolute values, the rest against it), the
+stepped signing, and the SLH footprint of both builds against the default.
+`run 128s` does the same for SLH-DSA-SHA2-128s, each world's profile
+narrowed to 128s alone (heights <= 12: no SHRINCS fallback, no other set)
+and the other world offering no benchmark (`SLH_BENCH_PARAMS=0x0`);
+`run shrincs` for the SHRINCS fallback alone (d <= 5, k <= 10,
+`SLH_HAVE_128S=0`), `run 128s-shrincs` for both in secmon's default
+profile; `run bonsai`, `run leansphincs` for one draft each (Bonsai with
+BLAKE2, its reference row), `run shrincs-shrimps` for the fallback and
+SHRIMPS together (SHRIMPS alone, 32 WOTS chains, cannot hold the hash
+self-test's 35-chain reference shape).
 
 ```sh
 core/tools/slh_experiments.py run placement -o results/placement

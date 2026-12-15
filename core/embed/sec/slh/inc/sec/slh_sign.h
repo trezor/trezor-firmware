@@ -68,14 +68,22 @@ typedef enum {
 } slh_msg_mode;
 
 // The sets built depend on the profile (slh_config.h).
-extern const slh_params slh_params_128s;     // FIPS 205 SLH-DSA-*-128s
+#if SLH_HAVE_128S
+extern const slh_params slh_params_128s;  // FIPS 205 SLH-DSA-*-128s
+#endif
+#if SLH_HAVE_SHRINCS
 extern const slh_params slh_params_shrincs;  // SHRINCS stateless fallback
+#endif
 #if SLH_HAVE_128F
 extern const slh_params slh_params_128f;  // FIPS 205 SLH-DSA-*-128f
 #endif
-#if SLH_HAVE_DRAFTS
-extern const slh_params slh_params_bonsai;   // Bonsai regular (pruned) key
-extern const slh_params slh_params_lean;     // leanSPHINCS standard profile
+#if SLH_HAVE_BONSAI
+extern const slh_params slh_params_bonsai;  // Bonsai regular (pruned) key
+#endif
+#if SLH_HAVE_LEAN
+extern const slh_params slh_params_lean;  // leanSPHINCS standard profile
+#endif
+#if SLH_HAVE_SHRIMPS
 extern const slh_params slh_params_shrimps;  // SHRIMPS compact instance
 #endif
 #if SLH_HAVE_EIP8504
@@ -131,8 +139,9 @@ size_t slh_sign(const slh_params *p, const slh_hash_vt *vt, const slh_key *key,
 
 // Signing in steps, so a UI can show progress between them without
 // callbacks. slh_sign_begin computes R and the digest (writing R to sig);
-// each slh_sign_step builds one FORS tree, or signs one hypertree layer and
-// builds its tree, writing its part of sig; slh_sign_finish returns the
+// each slh_sign_step signs FORS trees (one per step, or all k in the first
+// step: slh_sign_steps) or one hypertree layer and builds its tree, writing
+// its part of sig; slh_sign_finish returns the
 // signature length (the same bytes as slh_sign) and zeroes the session.
 // Progress: done of total, in hash units (a WOTS leaf counts its chain
 // steps, a FORS leaf 2, a tree node 1), so it advances evenly in time.
@@ -144,6 +153,14 @@ size_t slh_sign(const slh_params *p, const slh_hash_vt *vt, const slh_key *key,
 // back). One session per signature; slh_sign_abort zeroes an unfinished
 // one.
 #define SLH_SIGN_MAX_DIGEST 96
+
+// How the steps cut FORS. Its trees are 4 to 7% of the work (128f, 128s),
+// a layer 30 to 35 times a tree: one point per tree gives progress inside
+// FORS at the cost of k more screen updates.
+typedef enum {
+  SLH_STEPS_FORS_TREES = 0,  // a step per FORS tree, then per layer: k + d
+  SLH_STEPS_FORS_ONCE = 1,   // all of FORS in one step, then layers: 1 + d
+} slh_sign_steps;
 
 typedef struct {
   const slh_params *p;
@@ -157,6 +174,7 @@ typedef struct {
   uint8_t *sig;
   size_t off;  // bytes of sig written
   uint16_t step, steps;
+  uint16_t fors_steps;   // steps FORS takes: k, or 1
   uint32_t done, total;  // progress, hash units
   bool active;
 } slh_sign_session;
@@ -164,7 +182,8 @@ typedef struct {
 bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
                     const slh_hash_vt *vt, const slh_key *key,
                     const uint8_t *msg, size_t msg_len, const uint8_t *opt_rand,
-                    const uint8_t *top_cache, uint8_t *sig);
+                    const uint8_t *top_cache, uint8_t *sig,
+                    slh_sign_steps steps);
 
 // 1: more steps, 0: the last one done, -1: no session or the step failed
 // (the session is zeroed).
@@ -173,6 +192,36 @@ int slh_sign_step(slh_sign_session *s);
 size_t slh_sign_finish(slh_sign_session *s);
 
 void slh_sign_abort(slh_sign_session *s);
+
+// Key generation in steps, for progress as above: slh_keygen_begin
+// derives the key but PK.root; each slh_keygen_step computes a slice of
+// the top layer's kept leaves into top_cache (required; 8 steps, fewer
+// with fewer leaves), the last also hashing PK.root from them;
+// slh_keygen_finish hands out the key (the same as slh_keygen's, the cache
+// filled alike) and zeroes the session. Progress: done of total, hash
+// units. The session holds the secret key: keep it in the signer's world.
+typedef struct {
+  const slh_params *p;
+  slh_hash_ctx hc;
+  slh_key key;
+  uint8_t *top_cache;
+  uint32_t next;  // the next leaf to compute
+  uint16_t step, steps;
+  uint32_t done, total;  // progress, hash units
+  bool active;
+} slh_keygen_session;
+
+bool slh_keygen_begin(slh_keygen_session *s, const slh_params *p,
+                      const slh_hash_vt *vt, const uint8_t *seed,
+                      uint8_t *top_cache);
+
+// 1: more steps, 0: the last one done, -1: no session.
+int slh_keygen_step(slh_keygen_session *s);
+
+// The key once every step is done (true); the session is zeroed.
+bool slh_keygen_finish(slh_keygen_session *s, slh_key *key);
+
+void slh_keygen_abort(slh_keygen_session *s);
 
 // Cache of the layer below the top, indexed by the top-layer leaf a
 // signature uses. That layer's tree under top leaf i and the top WOTS

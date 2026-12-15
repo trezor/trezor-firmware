@@ -56,6 +56,7 @@ static void prof_target(uint64_t *leaf, uint64_t *node, uint64_t *prf,
 // Parameter sets (layers bottom to top)
 // ---------------------------------------------------------------------------
 
+#if SLH_HAVE_128S
 const slh_params slh_params_128s = {
     .name = "128s",
     .n = 16,
@@ -67,6 +68,7 @@ const slh_params slh_params_128s = {
     .k = 14,
     .a = 12,
 };
+#endif
 
 #if SLH_HAVE_128F
 // FIPS 205 SLH-DSA-*-128f: 22 layers of 3, FORS 33 x 2^6. Fast signing,
@@ -86,6 +88,7 @@ const slh_params slh_params_128f = {
 #endif
 
 // SHRINCS BIP 5a6878a stateless fallback: h 45, d 5, k 10, a 13.
+#if SLH_HAVE_SHRINCS
 const slh_params slh_params_shrincs = {
     .name = "shrincs",
     .n = 16,
@@ -97,8 +100,9 @@ const slh_params slh_params_shrincs = {
     .k = 10,
     .a = 13,
 };
+#endif
 
-#if SLH_HAVE_DRAFTS
+#if SLH_HAVE_BONSAI
 // zpq-blake2-160 a501c23, regular key: layers 8/8/16 of which 7/7/9 are
 // kept, WOTS+C with 53 3-bit digits after one zero bit, digit sum 232.
 const slh_params slh_params_bonsai = {
@@ -116,7 +120,7 @@ const slh_params slh_params_bonsai = {
 };
 #endif
 
-#if SLH_HAVE_DRAFTS
+#if SLH_HAVE_LEAN
 // leanSPHINCS (scripts/scheme.py): layers 5/5/18, standard users keep the
 // first 2^10 top leaves; WOTS+C v 36, w 16, T 340; FORS k 16, a 10.
 const slh_params slh_params_lean = {
@@ -133,7 +137,7 @@ const slh_params slh_params_lean = {
 };
 #endif
 
-#if SLH_HAVE_DRAFTS
+#if SLH_HAVE_SHRIMPS
 // SHRIMPS compact instance (q10-size): PORS+FP k 8, a 17 with at most 106
 // octopus nodes, one XMSS layer of height 12 with WOTS+C (32 chains, sum
 // 240), and a 16-byte stand-in for the sibling root.
@@ -190,13 +194,23 @@ void slh_eip8504_seed(const uint8_t seed[32], uint8_t out[80]) {
 #endif  // SLH_HAVE_EIP8504
 
 const slh_params *const slh_params_all[] = {
+#if SLH_HAVE_128S
     &slh_params_128s,
+#endif
 #if SLH_HAVE_128F
     &slh_params_128f,
 #endif
+#if SLH_HAVE_SHRINCS
     &slh_params_shrincs,
-#if SLH_HAVE_DRAFTS
-    &slh_params_bonsai,  &slh_params_lean, &slh_params_shrimps,
+#endif
+#if SLH_HAVE_BONSAI
+    &slh_params_bonsai,
+#endif
+#if SLH_HAVE_LEAN
+    &slh_params_lean,
+#endif
+#if SLH_HAVE_SHRIMPS
+    &slh_params_shrimps,
 #endif
 };
 const size_t slh_params_count =
@@ -1277,8 +1291,9 @@ static void fts_pk(const slh_params *p, const slh_hash_ctx *hc,
 // Keygen, sign, verify
 // ---------------------------------------------------------------------------
 
-static bool keygen_body(const slh_params *p, const slh_hash_vt *vt,
-                        slh_key *key, const uint8_t *seed, uint8_t *top_cache) {
+// The key but PK.root, and the hash context for its top layer.
+static bool keygen_key(const slh_params *p, const slh_hash_vt *vt, slh_key *key,
+                       slh_hash_ctx *ctx, const uint8_t *seed) {
   size_t n = p->n;
   memset(key, 0, sizeof(*key));
   if (!slh_params_valid(p)) return false;
@@ -1311,6 +1326,15 @@ static bool keygen_body(const slh_params *p, const slh_hash_vt *vt,
     memcpy(key->pk_seed, pk_seed, n);
     key_ctx(&hc, p, vt, key);
   }
+  *ctx = hc;
+  memzero(&hc, sizeof(hc));
+  return true;
+}
+
+static bool keygen_body(const slh_params *p, const slh_hash_vt *vt,
+                        slh_key *key, const uint8_t *seed, uint8_t *top_cache) {
+  slh_hash_ctx hc;
+  if (!keygen_key(p, vt, key, &hc, seed)) return false;
   layer_root(p, &hc, p->d - 1, 0, 0, NULL, key->pk_root, top_cache, NULL);
   memzero(&hc, sizeof(hc));
   return true;
@@ -1704,13 +1728,17 @@ static uint32_t tree_units(unsigned live, unsigned height, uint32_t leaf) {
   return leaves * leaf + (leaves - 1) + 2 * (height - live);
 }
 
+// Steps 0 .. fors_steps - 1 are FORS: a tree each (the last also hashing
+// the roots), or all k trees and the roots in one (SLH_STEPS_FORS_ONCE);
+// then the layers.
 static uint32_t step_units(const slh_sign_session *s, unsigned step) {
   const slh_params *p = s->p;
-  if (step < p->k) {
-    uint32_t u = tree_units(p->a, p->a, 2);
-    return step + 1u == p->k ? u + p->k : u;  // the last also hashes the roots
+  uint32_t tree = tree_units(p->a, p->a, 2);
+  if (step < s->fors_steps) {
+    if (s->fors_steps == 1) return p->k * tree + p->k;
+    return step + 1u == p->k ? tree + p->k : tree;
   }
-  unsigned j = step - p->k;
+  unsigned j = step - s->fors_steps;
   bool cached = j + 1u == p->d && s->top_cache != NULL;
   uint32_t sign = p->wots.len * (p->wots.w - 1) / 2;
   return sign +
@@ -1720,9 +1748,13 @@ static uint32_t step_units(const slh_sign_session *s, unsigned step) {
 bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
                     const slh_hash_vt *vt, const slh_key *key,
                     const uint8_t *msg, size_t msg_len, const uint8_t *opt_rand,
-                    const uint8_t *top_cache, uint8_t *sig) {
+                    const uint8_t *top_cache, uint8_t *sig,
+                    slh_sign_steps steps) {
   memzero(s, sizeof(*s));
   if (!slh_params_valid(p) || p->fts != SLH_FTS_FORS) return false;
+  if (steps != SLH_STEPS_FORS_TREES && steps != SLH_STEPS_FORS_ONCE) {
+    return false;
+  }
   if (!key_ctx(&s->hc, p, vt, key)) return false;
   size_t n = p->n, m = digest_bytes(p);
   positions pos;
@@ -1755,7 +1787,8 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
   s->top_cache = top_cache;
   s->sig = sig;
   s->off = n + p->sibling_root;
-  s->steps = (uint16_t)(p->k + p->d);
+  s->fors_steps = steps == SLH_STEPS_FORS_ONCE ? 1 : p->k;
+  s->steps = (uint16_t)(s->fors_steps + p->d);
   for (unsigned i = 0; i < s->steps; i++) s->total += step_units(s, i);
   s->active = true;
   return true;
@@ -1800,10 +1833,14 @@ int slh_sign_step(slh_sign_session *s) {
   unsigned step = s->step;
   bool ok = true;
   quiet_enter();
-  if (step < p->k) {
-    sign_step_fors(s, step);
+  if (step < s->fors_steps) {
+    if (s->fors_steps == 1) {
+      for (unsigned i = 0; i < p->k; i++) sign_step_fors(s, i);
+    } else {
+      sign_step_fors(s, step);
+    }
   } else {
-    unsigned j = step - p->k;
+    unsigned j = step - s->fors_steps;
     bool top = j + 1u == p->d;
     ok = wots_sign(p, &s->hc, j, s->tree[j], s->leaf[j], s->node,
                    s->sig + s->off);
@@ -1831,6 +1868,79 @@ size_t slh_sign_finish(slh_sign_session *s) {
 }
 
 void slh_sign_abort(slh_sign_session *s) { memzero(s, sizeof(*s)); }
+
+// ---------------------------------------------------------------------------
+// Key generation in steps (slh_sign.h): the top layer's kept leaves into
+// the cache, a slice per step, the last also hashing the root from it.
+// ---------------------------------------------------------------------------
+
+#define KEYGEN_STEPS 8
+
+// Leaves [first, end) of step i of s->steps, over the 2^live kept leaves.
+static uint32_t keygen_slice_end(const slh_keygen_session *s, unsigned i) {
+  uint32_t leaves = (uint32_t)1 << s->p->live[s->p->d - 1];
+  return (uint32_t)(((uint64_t)leaves * (i + 1)) / s->steps);
+}
+
+static uint32_t keygen_step_units(const slh_keygen_session *s, unsigned i) {
+  const slh_params *p = s->p;
+  uint32_t first = i == 0 ? 0 : keygen_slice_end(s, i - 1);
+  uint32_t u = (keygen_slice_end(s, i) - first) * wots_leaf_units(p);
+  if (i + 1u == s->steps) {
+    u += tree_units(p->live[p->d - 1], p->height[p->d - 1], 0);
+  }
+  return u;
+}
+
+bool slh_keygen_begin(slh_keygen_session *s, const slh_params *p,
+                      const slh_hash_vt *vt, const uint8_t *seed,
+                      uint8_t *top_cache) {
+  memzero(s, sizeof(*s));
+  if (top_cache == NULL) return false;
+  quiet_enter();
+  bool ok = keygen_key(p, vt, &s->key, &s->hc, seed);
+  quiet_leave();
+  if (!ok) {
+    memzero(s, sizeof(*s));
+    return false;
+  }
+  uint32_t leaves = (uint32_t)1 << p->live[p->d - 1];
+  s->p = p;
+  s->top_cache = top_cache;
+  s->steps = (uint16_t)(leaves < KEYGEN_STEPS ? leaves : KEYGEN_STEPS);
+  for (unsigned i = 0; i < s->steps; i++) s->total += keygen_step_units(s, i);
+  s->active = true;
+  return true;
+}
+
+int slh_keygen_step(slh_keygen_session *s) {
+  if (!s->active || s->step >= s->steps) return -1;
+  const slh_params *p = s->p;
+  unsigned top = p->d - 1u;
+  uint32_t end = keygen_slice_end(s, s->step);
+  quiet_enter();
+  for (uint32_t idx = s->next; idx < end; idx++) {
+    slh_wots_leaf(&s->hc, s->top_cache + (size_t)idx * p->n, &p->wots, top, 0,
+                  idx);
+  }
+  if (s->step + 1u == s->steps) {
+    layer_root(p, &s->hc, top, 0, 0, NULL, s->key.pk_root, NULL, s->top_cache);
+  }
+  quiet_leave();
+  s->next = end;
+  s->done += keygen_step_units(s, s->step);
+  s->step++;
+  return s->step < s->steps ? 1 : 0;
+}
+
+bool slh_keygen_finish(slh_keygen_session *s, slh_key *key) {
+  bool ok = s->active && s->step == s->steps;
+  if (ok) *key = s->key;
+  memzero(s, sizeof(*s));
+  return ok;
+}
+
+void slh_keygen_abort(slh_keygen_session *s) { memzero(s, sizeof(*s)); }
 
 size_t slh_sign_checked(const slh_params *p, const slh_hash_vt *vt,
                         const slh_hash_vt *vt2, slh_sign_mode mode,

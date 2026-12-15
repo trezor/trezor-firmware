@@ -32,6 +32,7 @@ makes the tables, core/tools/slh_experiments.py runs whole experiments.
 """
 
 import fnmatch
+import hashlib
 import json
 import os
 import statistics
@@ -421,10 +422,34 @@ def test_slh_drafts(session: Session, params: str) -> None:
     run_params(session, params)
 
 
+def _cache_path(name: str) -> str | None:
+    """SLH_BENCH_CACHE_DIR/<SLH_BENCH_FW_HASH>__<name>.json: one benchmark's
+    result for one firmware image, so a restarted run skips it."""
+    cache = os.environ.get("SLH_BENCH_CACHE_DIR")
+    fw = os.environ.get("SLH_BENCH_FW_HASH")
+    if not cache or not fw:
+        return None
+    return os.path.join(cache, f"{fw}__{name.replace('/', '_')}.json")
+
+
+def _cache_write(path: str | None, data: dict) -> None:
+    if path is None:
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w") as f:
+        json.dump(data, f, indent=2, sort_keys=True)
+    os.replace(path + ".tmp", path)
+
+
 def test_slh_names(session: Session) -> None:
     """The benchmarks named by SLH_BENCH_NAMES: comma-separated globs over
     "<params>/<backend>/<op>" (or "kat/<backend>"), each SLH_BENCH_REPEAT
-    times (default 1); the mean in "ms", every run in "samples"."""
+    times (default 1); the mean in "ms", every run in "samples". With
+    SLH_BENCH_CACHE_DIR and SLH_BENCH_FW_HASH every result is also kept in a
+    file of its own per firmware image, and a benchmark that has one is not
+    run again; the benchmarks the patterns select are recorded too
+    (<hash>__selected__<patterns hash>.json), so a caller can tell a
+    finished firmware without asking the device."""
     patterns = os.environ.get("SLH_BENCH_NAMES")
     if not patterns:
         pytest.skip("SLH_BENCH_NAMES not set")
@@ -451,8 +476,23 @@ def test_slh_names(session: Session) -> None:
         n for n in short if any(fnmatch.fnmatchcase(n, p) for p in patterns.split(","))
     ]
     assert chosen, f"no benchmark matches {patterns}"
+    selected = _cache_path(
+        "selected__" + hashlib.sha256(f"{patterns}|{repeat}".encode()).hexdigest()[:8]
+    )
+    _cache_write(selected, {"patterns": patterns, "repeat": repeat, "names": chosen})
     for short_name in chosen:
         name = PREFIX + short_name
+        cached = _cache_path(name)
+        if cached and os.path.exists(cached):
+            with open(cached) as f:
+                c = json.load(f)
+            if "vector" in c:
+                VECTORS[short_name.removesuffix("/known-answers")] = c["vector"]
+            elif len(c.get("samples", ())) >= repeat:
+                RESULTS[name] = c["ms"]
+                SAMPLES[name] = c["samples"]
+            save()
+            continue  # this firmware's result, kept from an earlier run
         if short_name.removesuffix("/known-answers") in VECTORS or (
             len(SAMPLES.get(name, ())) >= repeat
         ):
@@ -462,6 +502,7 @@ def test_slh_names(session: Session) -> None:
             assert result.value is not None and result.value.endswith("ok"), name
             key = short_name.removesuffix("/known-answers")
             VECTORS[key] = result.value
+            _cache_write(cached, {"name": name, "vector": result.value})
             save()
             continue
         runs = []
@@ -471,6 +512,7 @@ def test_slh_names(session: Session) -> None:
             runs.append(float(result.value))
         RESULTS[name] = sum(runs) / len(runs)
         SAMPLES[name] = runs
+        _cache_write(cached, {"name": name, "ms": RESULTS[name], "samples": runs})
         save()
 
 

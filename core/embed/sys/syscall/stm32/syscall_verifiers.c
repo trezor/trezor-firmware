@@ -1743,8 +1743,9 @@ uint32_t slh_secure_bench__verified(uint32_t op, uint32_t variant,
   // This world's signer if it has the variant and parameter set (each
   // world builds its own profile), else secmon's.
   if ((op & SLH_SECURE_FLAG_IN_SECMON) == 0 &&
-      slh_bench_local(SLH_SECURE_OP_WORK_BYTES, variant, params, NULL, 0) !=
-          0) {
+      slh_bench_local(
+          SLH_SECURE_OP_WORK_BYTES | (op & SLH_SECURE_INSTANCE_MASK), variant,
+          params, NULL, 0) != 0) {
     result = slh_bench_local(op, variant, params, work, work_len);
   } else {
     result = slh_bench_secmon(op, variant, params, work, work_len);

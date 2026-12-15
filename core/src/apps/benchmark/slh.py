@@ -1,8 +1,12 @@
 import utime
 from trezorcrypto import slh_benchmark
+from typing import TYPE_CHECKING
 
 from trezor import ui
 from trezor.messages import BenchmarkResult
+
+if TYPE_CHECKING:
+    from .benchmark import Benchmark
 
 # Operations of slh_secure_bench (core/embed/sec/slh/inc/sec/slh_secure_bench.h).
 KAT, KEYGEN, SIGN, SIGN_FULL, VERIFY, CHECK = 1, 2, 3, 4, 5, 6
@@ -15,6 +19,8 @@ SIGN_CHECKED = 10
 HASH_PREEMPTION_TEST = 11
 HASH_LIVENESS_TEST = 15
 HASH_START_BENCH = 16
+# Key generation in steps, as signing.
+KEYGEN_BEGIN, KEYGEN_STEP, KEYGEN_FINISH = 17, 18, 19
 _OP_MASK = 0xFF
 # Flag for the signing operations: the kernel masks the USB interrupt for
 # the whole call (no effect on the emulator).
@@ -39,6 +45,46 @@ SKIP_BUSY = 0x4000
 # Report the time spent in the progress paints of the run instead of the
 # whole run (with PROGRESS).
 PAINT_TIME = 0x8000
+# With STEPPED: all of FORS in one step (SLH_STEPS_FORS_ONCE, 1 + d steps)
+# instead of a step per tree (k + d); passed to the signer as
+# SLH_SECURE_FLAG_FORS_ONCE.
+FORS_ONCE = 0x10000
+_C_FORS_ONCE = 0x200
+# SLH_SECURE_FLAG_NO_CACHE: a stepped signature rebuilding every tree.
+_C_NO_CACHE = 0x800
+# The kernel's narrowly parametrized copies of the signer (SLH_KERNEL_INSTANCES
+# at build time, in this order: core/tools/slh_experiments.py
+# KERNEL_INSTANCES), next to the generic one. In a benchmark's number, copy i
+# is flag bit _INSTANCE_BIT << i and its backend gets "~<name>"; the signer
+# gets i + 1 in SLH_SECURE_INSTANCE_MASK (bits 12..15).
+_INSTANCES = (
+    "128s",
+    "128f",
+    "shrincs",
+    "128s-shrincs",
+    "bonsai",
+    "lean",
+    "shrincs-shrimps",
+    "shrincs-drafts",
+    "shrincs-drafts-128f",
+)
+_INSTANCE_BIT = 0x100000
+
+
+def _cflags(flags: int) -> int:
+    """The signer's flags for a benchmark's flags: IN_SECMON and the
+    instance number."""
+    c = flags & IN_SECMON
+    for i in range(len(_INSTANCES)):
+        if flags & (_INSTANCE_BIT << i):
+            c |= (i + 1) << 12
+    return c
+
+
+# The progress bar at its cheapest (measured): only the border redrawn, a
+# paint skipped while the display still shows the last frame, FORS in one
+# step.
+_PROGRESS = STEPPED | PROGRESS | BORDER | SKIP_BUSY | FORS_ONCE
 _KERNEL, _SECMON = 1, 2
 LAST_RESULT = "slh/last-result"
 
@@ -106,6 +152,14 @@ _DRAFT_OPS = {"shrincs": (SIGN, SIGN_FULL)}
 
 # Benchmark name suffix of each timed operation.
 OPS = (
+    # Keygen and signing showing their progress, the cheapest way (the
+    # suite: core/tools/slh_experiments.py suite).
+    ("keygen-progress", KEYGEN | _PROGRESS),
+    ("keygen-progress-usb-masked", KEYGEN | _PROGRESS | USB_MASKED),
+    ("sign-progress", SIGN_FULL | _PROGRESS),
+    ("sign-progress-usb-masked", SIGN_FULL | _PROGRESS | USB_MASKED),
+    ("sign-cached-progress", SIGN | _PROGRESS),
+    ("sign-cached-progress-usb-masked", SIGN | _PROGRESS | USB_MASKED),
     ("keygen", KEYGEN),
     ("sign", SIGN_FULL),
     ("sign-cached", SIGN),
@@ -134,20 +188,42 @@ OPS = (
         "sign-cached-stepped-border-painttime-usb-masked",
         SIGN | STEPPED | PROGRESS | BORDER | PAINT_TIME | USB_MASKED,
     ),
+    # FORS in one step: the same, USB interrupt masked.
+    ("sign-cached-stepped-fors1-usb-masked", SIGN | STEPPED | FORS_ONCE | USB_MASKED),
+    (
+        "sign-cached-stepped-fors1-progress-usb-masked",
+        SIGN | STEPPED | FORS_ONCE | PROGRESS | USB_MASKED,
+    ),
+    (
+        "sign-cached-stepped-fors1-border-usb-masked",
+        SIGN | STEPPED | FORS_ONCE | PROGRESS | BORDER | USB_MASKED,
+    ),
+    (
+        "sign-cached-stepped-fors1-progress-painttime-usb-masked",
+        SIGN | STEPPED | FORS_ONCE | PROGRESS | PAINT_TIME | USB_MASKED,
+    ),
+    (
+        "sign-cached-stepped-fors1-border-painttime-usb-masked",
+        SIGN | STEPPED | FORS_ONCE | PROGRESS | BORDER | PAINT_TIME | USB_MASKED,
+    ),
 )
 # Signing in steps (FORS sets only, not SHRIMPS's PORS+FP) is registered
 # for 128s and SHRINCS on the HASH backends only: every name goes into one
 # BenchmarkNames reply, which must fit THP's 8,704-byte protobuf buffer
-# (trezor/wire/thp/memory_manager.py); all of them would not.
+# (trezor/wire/thp/memory_manager.py); all of them would not. A build that
+# offers one or two parameter sets (SLH_BENCH_PARAMS, e.g. 128f, or 128s
+# and SHRINCS) has room: those sets in steps on every backend, with the
+# USB interrupt masked, in both FORS modes.
 _STEPPED_PARAMS = ("128s", "shrincs")
-# Steps of a stepped signature: k FORS trees, then d layers (slh_sign_step).
-# The progress bar advances one of these per step.
+# FORS trees k and layers d of the FORS sets: a stepped signature takes
+# k + d steps, or 1 + d with FORS in one (slh_sign_step). The progress bar
+# moves by the work each step did.
 _STEPS = {
-    "128s": 14 + 7,
-    "128f": 33 + 22,
-    "shrincs": 10 + 5,
-    "bonsai": 18 + 3,
-    "lean": 16 + 3,
+    "128s": (14, 7),
+    "128f": (33, 22),
+    "shrincs": (10, 5),
+    "bonsai": (18, 3),
+    "lean": (16, 3),
 }
 _STEPPED_VARIANTS = ("sha2-hw-seed-replay-236c", "sha2-hw-ctx")
 if __debug__:
@@ -160,9 +236,9 @@ _WHERE = {1: "kernel", 2: "secmon", 3: "emulator"}
 
 _OP_LABELS = {
     KEYGEN: "keygen",
-    SIGN_FULL: "sign",
-    SIGN: "sign, top tree cached",
-    SIGN_CHECKED: "sign, software cross-check",
+    SIGN_FULL: "signing",
+    SIGN: "signing, top tree cached",
+    SIGN_CHECKED: "signing, software cross-check",
     VERIFY: "verify",
 }
 
@@ -228,19 +304,18 @@ class SlhDsaBenchmark:
         self.where = _WHERE.get(slh_benchmark.where(variant, params, flags), "?")
 
     def screen(self) -> tuple[str, str]:
+        # The operation first: the lines below it may not fit.
+        what = _OP_LABELS[self.op & _OP_MASK]
         if self.op & PROGRESS:
             # The progress screen has room for two lines under the title.
-            how = "sign in steps"
-            if self.op & BORDER:
-                how += ", border, skips" if self.op & SKIP_BUSY else ", border only"
             return (
                 _TITLES[self.params],
-                VARIANTS[self.variant] + ", " + self.where + "\n" + how,
+                what + "\n" + VARIANTS[self.variant] + ", " + self.where,
             )
         lines = [
+            what,
             VARIANTS[self.variant] + ", " + self.where,
             _networks(VARIANTS[self.variant], PARAMS[self.params]),
-            _OP_LABELS[self.op & _OP_MASK],
         ]
         if self.op & STEPPED:
             lines.append(
@@ -256,22 +331,31 @@ class SlhDsaBenchmark:
     def _run_stepped(self, op: int) -> None:
         flags = (op & USB_MASKED) | self.flags
         args = (self.variant, self.params, self.work)
-        total = slh_benchmark.run_value(SIGN_BEGIN | flags, *args)
+        keygen = op & _OP_MASK == KEYGEN
+        once = _C_FORS_ONCE if op & FORS_ONCE else 0
+        if keygen:
+            begin, step_op, finish = KEYGEN_BEGIN, KEYGEN_STEP, KEYGEN_FINISH
+            steps = 0  # by the top tree's size (up to 8)
+        else:
+            begin, step_op, finish = SIGN_BEGIN, SIGN_STEP, SIGN_FINISH
+            begin |= once | (_C_NO_CACHE if op & _OP_MASK == SIGN_FULL else 0)
+            k, d = _STEPS[PARAMS[self.params]]
+            steps = (1 if once else k) + d
+        total = slh_benchmark.run_value(begin | flags, *args)
         if not total:
             raise ValueError("SLH-DSA operation failed")
-        steps = _STEPS[PARAMS[self.params]]
         done = step = 0
         while done < total:
-            done = slh_benchmark.run_value(SIGN_STEP | flags, *args)
+            done = slh_benchmark.run_value(step_op | flags, *args)
             if not done:
                 raise ValueError("SLH-DSA operation failed")
             step += 1
             if self.layout is not None:
-                # One fixed step of the bar per step of the signer.
+                # The bar by work done (FORS ~5%, each layer its share).
                 t0 = utime.ticks_us()
                 _paint_progress(
                     self.layout,
-                    step * 1000 // steps,
+                    done * 1000 // total,
                     self.description,
                     bool(self.op & BORDER),
                     bool(self.op & SKIP_BUSY),
@@ -280,9 +364,11 @@ class SlhDsaBenchmark:
         if self.layout is not None and self.op & SKIP_BUSY:
             # The last paint may have been skipped: show the full bar.
             self.layout.layout.paint_incremental(False)
-        if step != steps or not slh_benchmark.run_value(SIGN_FINISH | flags, *args):
+        if (steps and step != steps) or not slh_benchmark.run_value(
+            finish | flags, *args
+        ):
             raise ValueError("SLH-DSA operation failed")
-        _last["state"] |= _HAVE_SIG
+        _last["state"] |= _HAVE_KEY if keygen else _HAVE_SIG
 
     def _run(self, op: int) -> None:
         op &= ~USB_STOPPED
@@ -635,6 +721,43 @@ def _name(p: int, v: int, code: int) -> str:
     return "slh/%d/%d/%x" % (p, v, code)
 
 
+# The operations a (parameter set, backend, flags) offers: bit i the i-th of
+# OPS, then OFFICIAL and SIGN_CHECKED, the order of the slh:o= entry.
+_OFFICIAL_BIT = len(OPS)
+_CHECKED_BIT = len(OPS) + 1
+_GROUPS: dict[tuple[int, int, int], int] = {}
+# The flag bits of a benchmark's number (the rest is the operation).
+_FLAG_BITS = IN_SECMON | sum(_INSTANCE_BIT << i for i in range(len(_INSTANCES)))
+
+
+def resolve(name: str) -> "Benchmark | None":
+    """The benchmark slh/<params>/<backend>/<operation and flags, hex>, if
+    this device offers it: the list names them by groups, so they are
+    built on request."""
+    parts = name.split("/")
+    if len(parts) != 4 or parts[0] != "slh" or not parts[1].isdigit():
+        return None
+    try:
+        p, v, code = int(parts[1]), int(parts[2]), int(parts[3], 16)
+    except ValueError:
+        return None
+    flags = code & _FLAG_BITS
+    op = code & ~_FLAG_BITS
+    mask = _GROUPS.get((p, v, flags), 0)
+    cf = _cflags(flags)
+    if op == OFFICIAL:
+        return SlhDsaKnownAnswers(v, p, cf) if mask >> _OFFICIAL_BIT & 1 else None
+    if op == SIGN_CHECKED:
+        return SlhDsaBenchmark(v, p, op, cf) if mask >> _CHECKED_BIT & 1 else None
+    for bit, (_, o) in enumerate(OPS):
+        if o == op and mask >> bit & 1:
+            return SlhDsaBenchmark(v, p, op, cf)
+    return None
+
+
+_LEGEND: object = None
+
+
 class SlhLegend:
     """An entry of the list that names the numbers in the others."""
 
@@ -650,48 +773,77 @@ class SlhLegend:
         raise ValueError("Not a benchmark")
 
 
-def _add(benchmarks: dict, v: int, built: list[int], flags: int, wide: bool) -> None:
+def _add(
+    benchmarks: dict,
+    v: int,
+    built: list[int],
+    flags: int,
+    wide: bool,
+    focused: bool,
+) -> None:
     """wide: the HASH backends run the drafts too (a secmon built for
     n <= 20): such a build leaves the stepped and the USB-stopped
-    signatures out, which do not concern it."""
-    benchmarks["slh/k/%d/%x" % (v, flags)] = SlhDsaKat(v, built[0], flags)
+    signatures out, which do not concern it. focused: one or two parameter
+    sets offered (SLH_BENCH_PARAMS), every stepped benchmark of them is
+    registered, the suite's (keygen and signing with progress) included."""
+    cf = _cflags(flags)
+    benchmarks["slh/k/%d/%x" % (v, flags)] = SlhDsaKat(v, built[0], cf)
     for p in built:
         params = PARAMS[p]
-        for _, op in OPS:
-            if p >= _FIPS_PARAMS and (op & _OP_MASK) not in _DRAFT_OPS.get(
-                params, (SIGN,)
+        mask = 0
+        for bit, (_, op) in enumerate(OPS):
+            base = op & _OP_MASK
+            suite = op & _PROGRESS == _PROGRESS
+            if suite:
+                # Keygen for every set, signing for the steppable ones as
+                # far as the set signs that way.
+                if base != KEYGEN and params not in _STEPS:
+                    continue
+                if (
+                    base == SIGN_FULL
+                    and p >= _FIPS_PARAMS
+                    and SIGN_FULL not in _DRAFT_OPS.get(params, ())
+                ):
+                    continue
+            elif p >= _FIPS_PARAMS and base not in _DRAFT_OPS.get(params, (SIGN,)):
+                continue
+            if op & STEPPED and not suite:
+                if focused:
+                    if params not in _STEPS or not op & USB_MASKED:
+                        continue
+                elif (
+                    op & FORS_ONCE
+                    or params not in _STEPPED_PARAMS
+                    or VARIANTS[v] not in _STEPPED_VARIANTS
+                    or op & PAINT_TIME
+                    and VARIANTS[v] != _STEPPED_VARIANTS[-1]
+                ):
+                    continue  # one backend is enough
+            if wide and not (focused or suite) and op & (STEPPED | USB_STOPPED):
+                continue
+            if (
+                VARIANTS[v] == _EXACT
+                and not suite
+                and op not in (KEYGEN, SIGN_FULL, SIGN, SIGN | USB_MASKED)
             ):
                 continue
-            if op & STEPPED and (
-                params not in _STEPPED_PARAMS or VARIANTS[v] not in _STEPPED_VARIANTS
-            ):
-                continue
-            if op & PAINT_TIME and VARIANTS[v] != _STEPPED_VARIANTS[-1]:
-                continue  # one backend is enough
-            if wide and op & (STEPPED | USB_STOPPED):
-                continue
-            if VARIANTS[v] == _EXACT and op not in (
-                KEYGEN,
-                SIGN_FULL,
-                SIGN,
-                SIGN | USB_MASKED,
-            ):
-                continue
-            benchmarks[_name(p, v, op | flags)] = SlhDsaBenchmark(v, p, op, flags)
+            mask |= 1 << bit
         if params == "128s" and VARIANTS[v] == _CHECKED:
-            benchmarks[_name(p, v, SIGN_CHECKED | flags)] = SlhDsaBenchmark(
-                v, p, SIGN_CHECKED, flags
-            )
-        benchmarks[_name(p, v, OFFICIAL | flags)] = SlhDsaKnownAnswers(v, p, flags)
+            mask |= 1 << _CHECKED_BIT
+        mask |= 1 << _OFFICIAL_BIT
+        # One entry for all of them (resolve() builds each when run).
+        _GROUPS[(p, v, flags)] = mask
+        benchmarks["slh/%d/%d/%x:%x" % (p, v, flags, mask)] = _LEGEND
 
 
 def add_benchmarks(benchmarks: dict) -> None:
+    global _LEGEND
     """Register the benchmarks of the backends built on this device under
     their numbers (_name), the entries that name the numbers, the hash-level
     known answers and LAST_RESULT. A backend that the kernel runs and secmon
     has too is registered again with IN_SECMON (<backend>@secmon): the same
     code from secmon's RAM."""
-    legend = SlhLegend()
+    legend = _LEGEND = SlhLegend()
     benchmarks["slh:p=" + ",".join(PARAMS)] = legend
     benchmarks["slh:v=" + ",".join(VARIANTS)] = legend
     benchmarks[
@@ -699,7 +851,12 @@ def add_benchmarks(benchmarks: dict) -> None:
         + ",".join("%x:%s" % (op, name) for name, op in OPS)
         + ",%x:known-answers,%x:sign-checked" % (OFFICIAL, SIGN_CHECKED)
     ] = legend
-    benchmarks["slh:f=%x:@secmon" % IN_SECMON] = legend
+    benchmarks[
+        "slh:f=%x:@secmon" % IN_SECMON
+        + "".join(
+            ",%x:~%s" % (_INSTANCE_BIT << i, name) for i, name in enumerate(_INSTANCES)
+        )
+    ] = legend
     benchmarks[LAST_RESULT] = SlhDsaLastResult()
     wide = slh_benchmark.work_bytes(VARIANTS.index("sha2-hw-ctx"), 3) != 0
     benchmarks["slh/ui/progress-paint"] = SlhDsaProgressPaint(False)
@@ -715,6 +872,13 @@ def add_benchmarks(benchmarks: dict) -> None:
             HASH_PREEMPTION_TEST, VARIANTS.index("sha2-hw-ctx"), 0, None
         ):
             benchmarks["slh/hash-preemption"] = SlhHashPreemptionTest(0)
+    # One or two parameter sets offered: every stepped benchmark of them.
+    offered = [
+        p
+        for p in range(len(PARAMS))
+        if any(slh_benchmark.work_bytes(v, p) for v in range(len(VARIANTS)))
+    ]
+    focused = len(offered) <= 2
     for v in range(len(VARIANTS)):
         built = [
             p
@@ -724,7 +888,7 @@ def add_benchmarks(benchmarks: dict) -> None:
         ]
         if not built:
             continue
-        _add(benchmarks, v, built, 0, wide)
+        _add(benchmarks, v, built, 0, wide, focused)
         twins = [
             p
             for p in built
@@ -732,4 +896,15 @@ def add_benchmarks(benchmarks: dict) -> None:
             and slh_benchmark.where(v, p, IN_SECMON) == _SECMON
         ]
         if twins:
-            _add(benchmarks, v, twins, IN_SECMON, wide)
+            _add(benchmarks, v, twins, IN_SECMON, wide, focused)
+        # The kernel's narrow copies, each with the sets it was built for.
+        for i in range(len(_INSTANCES)):
+            cf = (i + 1) << 12
+            mine = [
+                p
+                for p in range(len(PARAMS))
+                if slh_benchmark.work_bytes(v, p, cf) != 0
+                and PARAMS[p] in _ONLY.get(VARIANTS[v], PARAMS)
+            ]
+            if mine:
+                _add(benchmarks, v, mine, _INSTANCE_BIT << i, False, False)

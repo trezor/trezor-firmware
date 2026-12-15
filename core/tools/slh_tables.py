@@ -186,6 +186,206 @@ def scheme_report(res: dict, model: str = "T3W1") -> str:
     return "\n".join(out)
 
 
+BACKEND_COLS = (
+    ("keygen", "keygen"),
+    ("sign", "sign"),
+    ("sign-cached", "sign, top tree cached"),
+    ("verify", "verify"),
+    ("sign-usb-masked", "sign, USB IRQ masked"),
+    ("sign-cached-usb-masked", "sign cached, USB IRQ masked"),
+    ("sign-usb-stopped", "sign, USB stopped"),
+    ("sign-cached-usb-stopped", "sign cached, USB stopped"),
+)
+
+
+def backend_table(
+    runs: t.Sequence[tuple[str, str, dict]],
+    params: str,
+    reference: str,
+    model: str = "T3W1",
+    columns: t.Sequence[tuple[str, str]] = BACKEND_COLS,
+) -> str:
+    """Every backend of one parameter set over one or more builds (runs:
+    (build, world where its software backends run or "", result)): the
+    reference backend of the first build first, in absolute values, every
+    other row as its change against it (its time in brackets), then the
+    known-answer checks."""
+    rows: list[tuple[str, str, dict[str, float]]] = []  # build, label, ms
+    vectors: list[str] = []
+    for build, world, res in runs:
+        ms: dict[str, dict[str, float]] = {}
+        for k, v in res.get("ms", {}).items():
+            s = split(k)
+            if s and s[0] == params:
+                ms.setdefault(s[1], {})[s[2]] = float(v)
+        order = sorted(
+            ms,
+            key=lambda b: (
+                b != reference,
+                BACKEND_ORDER.index(b) if b in BACKEND_ORDER else 99,
+            ),
+        )
+        for b in order:
+            w = where(b, model) if b.startswith("sha2-hw") or not world else world
+            rows.append((build, f"{b.split('@')[0]}, {w}", ms[b]))
+            vec = res.get("vectors", {}).get(f"{params}/{b}")
+            if vec:
+                vectors.append(f"{b}, {w}: {vec}")
+    if not rows or not runs:
+        return f"(no {params} results)"
+    cols = [c for c in columns if any(c[0] in r[2] for r in rows)]
+    dev = MODELS.get(model, model)
+    out = [
+        f"### {TITLES.get(params, params)}, {dev}: {PARAM_INFO.get(params, '')}\n",
+        "Mean of the runs. First row: the reference, absolute values; every "
+        "other row: its change against the first (its time in brackets).\n",
+        "| backend | build | " + " | ".join(h for _, h in cols) + " |",
+        "|---|---|" + "---:|" * len(cols),
+    ]
+    ref = rows[0][2]
+    for i, (build, name, ms_b) in enumerate(rows):
+        cells = [f"**reference, absolute: {name}**" if i == 0 else name, build]
+        for k, _ in cols:
+            v, r = ms_b.get(k), ref.get(k)
+            if v is None:
+                cells.append("–")
+            elif i == 0 or not r:
+                cells.append(f"{v:,.3f} ms")
+            else:
+                cells.append(f"{(v / r - 1) * 100:+.2f}% ({v:,.3f} ms)")
+        out.append("| " + " | ".join(cells) + " |")
+    if vectors:
+        out.append("\nKnown answers: " + "; ".join(vectors))
+    return "\n".join(out)
+
+
+# The suite: keygen and signing with the progress bar at its cheapest
+# (border only, skipped while the display is busy, FORS in one step);
+# SHRIMPS (PORS+FP) signs in one call, without progress.
+SUITE_COLS = (
+    ("keygen-progress", "keygen"),
+    ("sign-progress", "sign"),
+    ("sign-cached-progress", "sign, top tree cached"),
+    ("keygen-progress-usb-masked", "keygen, USB IRQ masked"),
+    ("sign-progress-usb-masked", "sign, USB IRQ masked"),
+    ("sign-cached-progress-usb-masked", "sign cached, USB IRQ masked"),
+    ("sign-cached", "sign cached, no progress (PORS+FP)"),
+    ("sign-cached-usb-masked", "sign cached, USB IRQ masked, no progress"),
+)
+
+STEPPED_COLS = (
+    ("stepped-usb-masked", "in steps"),
+    ("stepped-progress-usb-masked", "progress screen"),
+    ("stepped-border-usb-masked", "border only"),
+    ("stepped-border-skip-usb-masked", "border, skipped while busy"),
+    ("stepped-progress-painttime-usb-masked", "time in the paints"),
+    ("stepped-border-painttime-usb-masked", "time in border paints"),
+)
+# Steps: FORS trees k and layers d.
+KD = {
+    "128s": (14, 7),
+    "128f": (33, 22),
+    "shrincs": (10, 5),
+    "bonsai": (18, 3),
+    "lean": (16, 3),
+}
+
+
+def stepped_table(
+    runs: t.Sequence[tuple[str, str, dict]], params: str, model: str = "T3W1"
+) -> str:
+    """Signing with the top tree cached, USB interrupt masked: per backend
+    one call in absolute values, then a row per FORS mode (a step per tree,
+    FORS in one step) with the stepped runs against that call (the paint
+    times absolute)."""
+    k, d = KD.get(params, (0, 0))
+    modes = (
+        ("cached-", f"a step per FORS tree ({k} + {d})"),
+        ("cached-", f"FORS in one step (1 + {d})"),
+    )
+    rows = []
+    for build, world, res in runs:
+        ms: dict[str, dict[str, float]] = {}
+        for key, v in res.get("ms", {}).items():
+            sp = split(key)
+            if sp and sp[0] == params:
+                ms.setdefault(sp[1], {})[sp[2]] = float(v)
+        for b in sorted(
+            ms, key=lambda b: BACKEND_ORDER.index(b) if b in BACKEND_ORDER else 99
+        ):
+            if not any("stepped" in op for op in ms[b]):
+                continue
+            w = where(b, model) if b.startswith("sha2-hw") or not world else world
+            one = ms[b].get("sign-cached-usb-masked")
+            for i, (_, label_) in enumerate(modes):
+                vals = {}
+                for col, _ in STEPPED_COLS:
+                    op = "sign-cached-" + (
+                        col if i == 0 else col.replace("stepped-", "stepped-fors1-", 1)
+                    )
+                    if op == "sign-cached-stepped-fors1-border-skip-usb-masked":
+                        op = "sign-cached-progress-usb-masked"  # the suite's
+                    vals[col] = ms[b].get(op)
+                if any(v is not None for v in vals.values()):
+                    rows.append((f"{b.split('@')[0]}, {w}", build, label_, one, vals))
+    if not rows:
+        return ""
+    cols = [c for c in STEPPED_COLS if any(r[4].get(c[0]) is not None for r in rows)]
+    out = [
+        f"Signing in steps, {TITLES.get(params, params)} (top tree cached, USB "
+        "interrupt masked). Per row: one call in absolute values, the stepped "
+        "runs as their change against it, the time inside the paints "
+        "absolute.\n",
+        "| backend | build | steps | one call | "
+        + " | ".join(h for _, h in cols)
+        + " |",
+        "|---|---|---|---:|" + "---:|" * len(cols),
+    ]
+    for name, build, mode, one, vals in rows:
+        cells = [name, build, mode, f"{one:,.3f} ms" if one else "–"]
+        for col, _ in cols:
+            v = vals.get(col)
+            if v is None:
+                cells.append("–")
+            elif "painttime" in col or not one:
+                cells.append(f"{v:,.3f} ms")
+            else:
+                cells.append(f"{(v / one - 1) * 100:+.2f}% ({v - one:+,.1f} ms)")
+        out.append("| " + " | ".join(cells) + " |")
+    return "\n".join(out) + "\n"
+
+
+def footprint_table(builds: t.Sequence[tuple[str, str, dict]]) -> str:
+    """builds: (name, description, footprint {world: {flash, ram, stack}}).
+    Per world: the first build in absolute values, the others as their
+    change against it."""
+    worlds = [w for w in ("secmon", "kernel") if any(w in fp for _, _, fp in builds)]
+    out = [
+        "SLH footprint (core/tools/slh_footprint.py: flash and RAM as linked, "
+        "worst static stack of the SLH entry). First row: the reference "
+        "build, absolute values; every other row: its change against it.\n",
+        "| build | "
+        + " | ".join(f"{w} {k}" for w in worlds for k in ("flash", "RAM", "stack"))
+        + " |",
+        "|---|" + "---:|" * (3 * len(worlds)),
+    ]
+    base = builds[0][2]
+    for i, (name, what, fp) in enumerate(builds):
+        cells = [f"**reference, absolute: {name}** ({what})" if i == 0 else name]
+        for w in worlds:
+            for k in ("flash", "ram", "stack"):
+                v = fp.get(w, {}).get(k)
+                b = base.get(w, {}).get(k)
+                if v is None:
+                    cells.append("–")
+                elif i == 0 or b is None:
+                    cells.append(f"{v:,} B")
+                else:
+                    cells.append(f"{v - b:+,} B")
+        out.append("| " + " | ".join(cells) + " |")
+    return "\n".join(out)
+
+
 def short_name(name: str) -> str:
     """slh/128s/sha2-hw-ctx/sign-cached-usb-masked -> 128s ctx
     sign-cached masked"""

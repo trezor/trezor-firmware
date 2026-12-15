@@ -45,18 +45,34 @@ static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
 
 // By slh_secure_params; NULL where this world's profile leaves a set out.
 static const slh_params *const params_list[SLH_SECURE_PARAMS_COUNT] = {
+#if SLH_HAVE_128S
     &slh_params_128s,
+#else
+    NULL,
+#endif
 #if SLH_HAVE_128F
     &slh_params_128f,
 #else
     NULL,
 #endif
+#if SLH_HAVE_SHRINCS
     &slh_params_shrincs,
-#if SLH_HAVE_DRAFTS
-    &slh_params_bonsai,  &slh_params_lean, &slh_params_shrimps,
 #else
     NULL,
+#endif
+#if SLH_HAVE_BONSAI
+    &slh_params_bonsai,
+#else
     NULL,
+#endif
+#if SLH_HAVE_LEAN
+    &slh_params_lean,
+#else
+    NULL,
+#endif
+#if SLH_HAVE_SHRIMPS
+    &slh_params_shrimps,
+#else
     NULL,
 #endif
 };
@@ -105,6 +121,9 @@ static const uint8_t MSG[] = "SLH-DSA benchmark message";
 // world's RAM: the caller can start, continue or end it, not change it.
 static slh_sign_session g_steps;
 static uint32_t g_steps_id;  // variant and parameter set + 1; 0: none
+// The stepped key generation in progress, as g_steps.
+static slh_keygen_session g_keygen;
+static uint32_t g_keygen_id;
 
 static void fixed_seed(uint8_t *seed, size_t len) {
   for (size_t i = 0; i < len; i++) seed[i] = (uint8_t)(i * 13 + 5);
@@ -141,8 +160,10 @@ static void key_store(uint8_t *w, const slh_key *key, size_t n) {
   memcpy(w + 3 * n, key->pk_root, n);
 }
 
+#if SLH_HAVE_SHRINCS
 static uint8_t sk_shape(const uint8_t sk[82]) { return sk[64]; }
 static uint8_t sk_depth(const uint8_t sk[82]) { return sk[65]; }
+#endif
 
 // A signature that verifies, and fails to once one byte is changed.
 static bool verifies_and_rejects(bool (*check)(const void *, uint8_t *, size_t),
@@ -166,6 +187,7 @@ static bool acvp_check(const void *arg, uint8_t *sig, size_t len) {
                     a->v->msg_len, sig, len);
 }
 
+#if SLH_HAVE_SHRINCS
 typedef struct {
   const slh_hash_vt *vt;
   uint8_t pk[48];
@@ -176,6 +198,7 @@ static bool shrincs_check(const void *arg, uint8_t *sig, size_t len) {
   return shrincs_verify(a->vt, a->pk, (const uint8_t *)"hello", 5, NULL, 0, sig,
                         len);
 }
+#endif
 
 // The official vectors of a set on one backend; work holds the signature.
 static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
@@ -204,7 +227,9 @@ static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
     ok = ok && len == v->sig_len &&
          memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
          verifies_and_rejects(acvp_check, &arg, work, len);
-  } else if (params == SLH_SECURE_SHRINCS) {
+  }
+#if SLH_HAVE_SHRINCS
+  else if (params == SLH_SECURE_SHRINCS) {
     if (variant_family[variant] != 0) return 0;
     const shrincs_vector *v = &shrincs_official;
     if (work_len < v->sig_len) return 0;
@@ -227,8 +252,20 @@ static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
          memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
          verifies_and_rejects(shrincs_check, &arg, work, len);
   }
+#endif
   return ok;
 }
+
+// SLH_BENCH_PARAMS (experiments only): the parameter sets offered, one bit
+// per slh_secure_params (default: every set the profile builds). The
+// others report unavailable, so the firmware lists only these benchmarks:
+// a profile with SLH-DSA-128f in secmon adds more names than THP's
+// BenchmarkNames buffer holds. 0x2: 128f only. Read at run time, so the
+// compiler keeps every set's code and the footprint is the unmasked one.
+#ifndef SLH_BENCH_PARAMS
+#define SLH_BENCH_PARAMS 0xFFFFFFFFu
+#endif
+static volatile const uint32_t bench_params = SLH_BENCH_PARAMS;
 
 // SLH_BENCH_STACK_PAD (experiments only): moves the signer's stack down by
 // at least that many bytes, to see what the placement of its stack data
@@ -260,11 +297,23 @@ __attribute__((noinline)) static uint32_t bench_local(uint32_t op,
 uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
                          uint8_t *work, size_t work_len) {
 #endif
+  if ((op & SLH_SECURE_INSTANCE_MASK) != 0) {
+#if SLH_KERNEL_INSTANCES && !defined(SLH_INSTANCE)
+    return slh_bench_instance(op, variant, params, work, work_len);
+#else
+    return 0;  // no such copy here
+#endif
+  }
   // The kernel's business.
-  op &= ~(SLH_SECURE_FLAG_USB_MASKED | SLH_SECURE_FLAG_IN_SECMON);
+  slh_sign_steps steps = (op & SLH_SECURE_FLAG_FORS_ONCE) != 0
+                             ? SLH_STEPS_FORS_ONCE
+                             : SLH_STEPS_FORS_TREES;
+  bool no_cache = (op & SLH_SECURE_FLAG_NO_CACHE) != 0;
+  op &= ~(SLH_SECURE_FLAG_USB_MASKED | SLH_SECURE_FLAG_IN_SECMON |
+          SLH_SECURE_FLAG_FORS_ONCE | SLH_SECURE_FLAG_NO_CACHE);
   const slh_hash_vt *vt = find_vt(variant);
   if (vt == NULL || params >= SLH_SECURE_PARAMS_COUNT ||
-      params_list[params] == NULL) {
+      params_list[params] == NULL || (bench_params & (1u << params)) == 0) {
     return 0;
   }
   const slh_params *p = params_list[params];
@@ -372,11 +421,46 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
       slh_sign_abort(&g_steps);
       g_steps_id = 0;
       if (slh_sign_begin(&g_steps, p, vt, &key, MSG, sizeof(MSG) - 1,
-                         key.pk_seed, cache, sig)) {
+                         key.pk_seed, no_cache ? NULL : cache, sig, steps)) {
         g_steps_id = (variant << 8 | params) + 1;
         ok = g_steps.total;
       }
     } break;
+
+    case SLH_SECURE_OP_KEYGEN_BEGIN: {
+      uint8_t seed[3 * SLH_MAX_N];
+      fixed_seed(seed, 3 * n);
+      slh_keygen_abort(&g_keygen);
+      g_keygen_id = 0;
+      if (slh_keygen_begin(&g_keygen, p, vt, seed, cache)) {
+        g_keygen_id = (variant << 8 | params) + 1;
+        ok = g_keygen.total;
+      }
+      memzero(seed, sizeof(seed));
+    } break;
+
+    case SLH_SECURE_OP_KEYGEN_STEP:
+      if (g_keygen_id == (variant << 8 | params) + 1) {
+        g_keygen.top_cache = cache;  // the caller's buffer, as given now
+        int r = slh_keygen_step(&g_keygen);
+        if (r < 0) {
+          g_keygen_id = 0;
+        } else {
+          ok = g_keygen.done;
+        }
+      }
+      break;
+
+    case SLH_SECURE_OP_KEYGEN_FINISH:
+      if (g_keygen_id == (variant << 8 | params) + 1 &&
+          slh_keygen_finish(&g_keygen, &key)) {
+        key_store(work, &key, n);
+        ok = 1;
+      } else {
+        slh_keygen_abort(&g_keygen);
+      }
+      g_keygen_id = 0;
+      break;
 
     case SLH_SECURE_OP_SIGN_STEP:
       if (g_steps_id == (variant << 8 | params) + 1) {

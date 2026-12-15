@@ -92,8 +92,29 @@
 #ifndef SLH_HAVE_128F
 #define SLH_HAVE_128F SLH_PROF_128F
 #endif
+// SLH-DSA-128s is in every profile; 0 leaves it out, for a build sized to
+// another set alone (the SHRINCS fallback: d <= 5, k <= 10).
+#ifndef SLH_HAVE_128S
+#define SLH_HAVE_128S 1
+#endif
 #ifndef SLH_HAVE_DRAFTS
 #define SLH_HAVE_DRAFTS SLH_PROF_DRAFTS
+#endif
+// The SHRINCS fallback and each draft can be left out on its own, for a
+// build sized to a few sets: every set built must fit the limits (its
+// layer table has SLH_MAX_D entries: Bonsai and leanSPHINCS have 3, the
+// fallback 5, 128s 7).
+#ifndef SLH_HAVE_SHRINCS
+#define SLH_HAVE_SHRINCS 1
+#endif
+#ifndef SLH_HAVE_BONSAI
+#define SLH_HAVE_BONSAI SLH_HAVE_DRAFTS
+#endif
+#ifndef SLH_HAVE_LEAN
+#define SLH_HAVE_LEAN SLH_HAVE_DRAFTS
+#endif
+#ifndef SLH_HAVE_SHRIMPS
+#define SLH_HAVE_SHRIMPS SLH_HAVE_DRAFTS
 #endif
 #ifndef SLH_HAVE_EIP8504
 #define SLH_HAVE_EIP8504 SLH_PROF_EIP8504

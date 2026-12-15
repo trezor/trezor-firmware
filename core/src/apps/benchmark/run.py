@@ -26,11 +26,17 @@ async def run(msg: BenchmarkRun) -> BenchmarkResult:
     from trezor.ui.layouts.progress import progress
 
     benchmark_name = msg.name
-
-    if benchmark_name not in benchmarks:
+    if benchmark_name is None:
         raise ValueError("Benchmark not found")
 
-    benchmark = benchmarks[benchmark_name]
+    benchmark = benchmarks.get(benchmark_name)
+    if benchmark is None and benchmark_name.startswith("slh/"):
+        # Listed by groups, built on request (slh.resolve).
+        from .slh import resolve
+
+        benchmark = resolve(benchmark_name)
+    if benchmark is None:
+        raise ValueError("Benchmark not found")
 
     # Shown for as long as the benchmark runs; drawn before the timer
     # starts, so it does not count.
@@ -38,6 +44,6 @@ async def run(msg: BenchmarkRun) -> BenchmarkResult:
     progress(text, title=title).report(0)
 
     run_usb_stopped = getattr(benchmark, "run_usb_stopped", None)
-    if run_usb_stopped is not None and benchmark.usb_stopped:
+    if run_usb_stopped is not None and getattr(benchmark, "usb_stopped", False):
         return run_usb_stopped(benchmark_name)
     return run_benchmark(benchmark)

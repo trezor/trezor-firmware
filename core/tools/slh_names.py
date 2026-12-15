@@ -59,6 +59,24 @@ def readable(listed: t.Iterable[str]) -> dict[str, str]:
         for bit, text in (item.split(":", 1) for item in legend.get("f", []))
     ]
 
+    order = [item.split(":", 1) for item in legend.get("o", [])]
+
+    def group(name: str) -> dict[str, str]:
+        """slh/<p>/<v>/<flags>:<mask>: one benchmark per mask bit, the
+        i-th operation of the slh:o= entry."""
+        head, _, mask_hex = name.rpartition(":")
+        parts = head.split("/")
+        try:
+            fl, mask = int(parts[3], 16), int(mask_hex, 16)
+        except (ValueError, IndexError):
+            return {}
+        out = {}
+        for bit, (code, _) in enumerate(order):
+            if mask >> bit & 1:
+                listed = "slh/%s/%s/%x" % (parts[1], parts[2], int(code, 16) | fl)
+                out[one(listed)] = listed
+        return out
+
     def one(name: str) -> str:
         parts = name.split("/")
         if len(parts) != 4 or parts[0] != "slh":
@@ -72,4 +90,12 @@ def readable(listed: t.Iterable[str]) -> dict[str, str]:
         except (ValueError, IndexError, KeyError):
             return name
 
-    return {one(name): name for name in listed if not name.startswith(LEGEND)}
+    out: dict[str, str] = {}
+    for name in listed:
+        if name.startswith(LEGEND):
+            continue
+        if name.startswith(PREFIX) and ":" in name:
+            out.update(group(name))
+        else:
+            out[one(name)] = name
+    return out

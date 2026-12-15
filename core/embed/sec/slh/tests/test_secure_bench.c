@@ -109,13 +109,51 @@ int main(int argc, char **argv) {
       ok &= slh_bench_local(SLH_SECURE_OP_SIGN, v, p, w, need) == 1;
       ok &= memcmp(full, w + sig_off, need - sig_off) == 0;
       ok &= slh_bench_local(SLH_SECURE_OP_VERIFY, v, p, w, need) == 1;
-      // Signing in steps gives the same signature, progress ending at the
-      // total; PORS+FP (SHRIMPS) and a step without a session are refused.
+      // Key generation in steps gives the same key and cache, progress
+      // ending at the total.
       {
+        uint8_t *kg = malloc(need);
+        memcpy(kg, w, need);
+        uint32_t total =
+            slh_bench_local(SLH_SECURE_OP_KEYGEN_BEGIN, v, p, kg, need);
+        uint32_t done = 0, steps = 0;
+        while (total != 0 && done < total && steps < 100) {
+          uint32_t d =
+              slh_bench_local(SLH_SECURE_OP_KEYGEN_STEP, v, p, kg, need);
+          ok &= d > done;
+          done = d;
+          steps++;
+          if (d == 0) break;
+        }
+        ok &= total != 0 && done == total;
+        ok &= slh_bench_local(SLH_SECURE_OP_KEYGEN_FINISH, v, p, kg, need) == 1;
+        ok &= memcmp(kg, w, sig_off) == 0;  // key and cache
+        free(kg);
+      }
+      // Signing in steps without the cache gives the full signature.
+      if (plist[p]->fts == SLH_FTS_FORS) {
+        uint32_t total = slh_bench_local(
+            SLH_SECURE_OP_SIGN_BEGIN | SLH_SECURE_FLAG_NO_CACHE, v, p, w, need);
+        uint32_t done = 0, steps = 0;
+        while (total != 0 && done < total && steps < 100) {
+          uint32_t d = slh_bench_local(SLH_SECURE_OP_SIGN_STEP, v, p, w, need);
+          done = d;
+          steps++;
+          if (d == 0) break;
+        }
+        ok &= total != 0 && done == total;
+        ok &= slh_bench_local(SLH_SECURE_OP_SIGN_FINISH, v, p, w, need) == 1;
+        ok &= memcmp(full, w + sig_off, need - sig_off) == 0;
+      }
+      // Signing in steps gives the same signature, progress ending at the
+      // total, a step per FORS tree (k + d) or FORS once (1 + d); PORS+FP
+      // (SHRIMPS) and a step without a session are refused.
+      for (int once = 0; once < 2; once++) {
         bool fors = plist[p]->fts == SLH_FTS_FORS;
         ok &= slh_bench_local(SLH_SECURE_OP_SIGN_STEP, v, p, w, need) == 0;
-        uint32_t total =
-            slh_bench_local(SLH_SECURE_OP_SIGN_BEGIN, v, p, w, need);
+        uint32_t total = slh_bench_local(
+            SLH_SECURE_OP_SIGN_BEGIN | (once ? SLH_SECURE_FLAG_FORS_ONCE : 0),
+            v, p, w, need);
         ok &= fors ? total != 0 : total == 0;
         uint32_t done = 0, steps = 0;
         while (fors && total != 0 && done < total && steps < 100) {
@@ -126,7 +164,8 @@ int main(int argc, char **argv) {
           if (d == 0) break;
         }
         if (fors) {
-          ok &= done == total && steps == plist[p]->k + plist[p]->d;
+          ok &=
+              done == total && steps == (once ? 1u : plist[p]->k) + plist[p]->d;
           ok &= slh_bench_local(SLH_SECURE_OP_SIGN_FINISH, v, p, w, need) == 1;
           ok &= memcmp(full, w + sig_off, need - sig_off) == 0;
         }

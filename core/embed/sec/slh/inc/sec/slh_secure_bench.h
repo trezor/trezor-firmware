@@ -59,6 +59,12 @@ typedef enum {
   SLH_SECURE_OP_SIGN_FINISH = 14,
   SLH_SECURE_OP_HASH_LIVENESS_TEST = 15,  // context registers a restore writes
   SLH_SECURE_OP_HASH_START_BENCH = 16,    // cycles of the HASH digests
+  // Key generation in steps (slh_keygen_begin ..), the fixed seed, the
+  // cache and key into the work buffer as SLH_SECURE_OP_KEYGEN: BEGIN
+  // returns the total, STEP the units done, FINISH 1 with the key stored.
+  SLH_SECURE_OP_KEYGEN_BEGIN = 17,
+  SLH_SECURE_OP_KEYGEN_STEP = 18,
+  SLH_SECURE_OP_KEYGEN_FINISH = 19,
 } slh_secure_op;
 
 typedef enum {
@@ -77,6 +83,25 @@ typedef enum {
 // the variant too, to time the same code from both worlds' RAM. Ignored
 // where there is one world.
 #define SLH_SECURE_FLAG_IN_SECMON 0x400u
+
+// Flag ORed into SLH_SECURE_OP_SIGN_BEGIN: all of FORS in the first step
+// (SLH_STEPS_FORS_ONCE) instead of a step per tree.
+#define SLH_SECURE_FLAG_FORS_ONCE 0x200u
+
+// Flag ORed into SLH_SECURE_OP_SIGN_BEGIN: no top tree cache, every tree
+// rebuilt (as SLH_SECURE_OP_SIGN_FULL).
+#define SLH_SECURE_FLAG_NO_CACHE 0x800u
+
+// Bits ORed into any operation: the kernel's narrowly parametrized copy of
+// the signer to run it (1 .. 15, SLH_KERNEL_INSTANCES at build time; 0:
+// the generic signer). A build without such copies reports them absent.
+#define SLH_SECURE_INSTANCE_SHIFT 12
+#define SLH_SECURE_INSTANCE_MASK 0xF000u
+
+#if SLH_KERNEL_INSTANCES && !defined(SLH_INSTANCE)
+uint32_t slh_bench_instance(uint32_t op, uint32_t variant, uint32_t params,
+                            uint8_t *work, size_t work_len);
+#endif
 
 typedef enum {
   SLH_SECURE_SHA2 = 0,      // FIPS 205 SHA-2, trezor-crypto
