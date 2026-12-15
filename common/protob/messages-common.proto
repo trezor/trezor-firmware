@@ -46,6 +46,7 @@ message Failure {
         reserved 18;
         Failure_InProgress = 19;
         Failure_AppError = 20;
+        Failure_InvalidAppInstance = 21;
         Failure_FirmwareError = 99;
     }
 }

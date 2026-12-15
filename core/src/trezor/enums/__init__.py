@@ -27,6 +27,7 @@ if TYPE_CHECKING:
         InvalidProtocol = 17
         InProgress = 19
         AppError = 20
+        InvalidAppInstance = 21
         FirmwareError = 99
 
     class ButtonRequestType(IntEnum):
