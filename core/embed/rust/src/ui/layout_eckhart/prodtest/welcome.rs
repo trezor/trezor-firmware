@@ -242,3 +242,10 @@ impl Component for Welcome {
         }
     }
 }
+
+#[cfg(feature = "ui_debug")]
+impl crate::trace::Trace for Welcome {
+    fn trace(&self, t: &mut dyn crate::trace::Tracer) {
+        t.component("Welcome");
+    }
+}
