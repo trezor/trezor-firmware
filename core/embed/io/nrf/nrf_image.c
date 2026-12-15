@@ -25,11 +25,8 @@
 // (bootloader/mcuboot/boot/bootutil/src/image_pq.c) and the host signer
 // (tools/trezor_core_tools/nrf_tree.py) byte for byte.
 
-// Secure-mode only on device; a host test build compiles it too.
-#if defined(SECURE_MODE) || defined(SEC_IMAGE_SHIMMED)
+#ifdef SECURE_MODE
 
-// A host test build supplies these through its shim header.
-#ifndef SEC_IMAGE_SHIMMED
 #include <trezor_model.h>
 #include <trezor_rtl.h>
 
@@ -39,18 +36,15 @@
 #include <sec/root_keys.h>
 
 #include <ed25519-donna/ed25519.h>
-#endif
 
 #include <io/nrf_image.h>
 
 #include "nrf_image_internal.h"
 
-#ifndef SEC_IMAGE_SHIMMED
 _Static_assert(NRF_PQ_SLH_SIG_LEN == BOOT_HEADER_PQ_SIGNATURE_LEN,
                "nRF PQ signature record must match the boot header's");
 _Static_assert(NRF_PQ_EC_SIG_LEN == BOOT_HEADER_EC_SIGNATURE_LEN,
                "nRF EC signature record must match the boot header's");
-#endif
 
 // Fold a slot built around an image hash the caller already holds (the
 // update-required hint arrives before the image). Builds the 44-byte TRZP slot
@@ -215,8 +209,7 @@ static secbool nrf_image_pq_material_present(const uint8_t* image,
   return secfalse;
 }
 
-// Also compiled in host tests, which cross-check the mapping.
-#if defined(MODEL_NRF_LEGACY_KEYS_PRODUCTION) || defined(SEC_IMAGE_SHIMMED)
+#ifdef MODEL_NRF_LEGACY_KEYS_PRODUCTION
 // Which two pool keys a classic sigmask names. A bespoke 2-of-3 map mirroring
 // the nRF's image_validate.c, not the founder "i-th set bit" rule; must match.
 secbool nrf_image_legacy_sig_slots(uint8_t sigmask, uint32_t key_count,
@@ -243,16 +236,7 @@ secbool nrf_image_legacy_sig_slots(uint8_t sigmask, uint32_t key_count,
   out_idx[1] = i1;
   return sectrue;
 }
-#endif  // legacy sigmask mapping needed
 
-// Classic acceptance needs the model's key pool and an Ed25519 implementation;
-// a host test build opts in with NRF_LEGACY_ED25519_HOST.
-#if defined(MODEL_NRF_LEGACY_KEYS_PRODUCTION) && \
-    (!defined(SEC_IMAGE_SHIMMED) || defined(NRF_LEGACY_ED25519_HOST))
-#define NRF_LEGACY_PREDICATE_AVAILABLE 1
-#endif
-
-#ifdef NRF_LEGACY_PREDICATE_AVAILABLE
 // This model's nRF Ed25519 key pool (MODEL_NRF_LEGACY_KEYS_* in model_<M>.h);
 // absent for a model whose nRF is PQ-native.
 static const uint8_t* const NRF_LEGACY_KEYS[] = {
@@ -263,7 +247,7 @@ static const uint8_t* const NRF_LEGACY_KEYS[] = {
 #endif
 };
 #define NRF_LEGACY_KEY_N (sizeof(NRF_LEGACY_KEYS) / sizeof(NRF_LEGACY_KEYS[0]))
-#endif  // NRF_LEGACY_PREDICATE_AVAILABLE
+#endif  // MODEL_NRF_LEGACY_KEYS_PRODUCTION
 
 // Locate one TLV in the protected area only: an unprotected copy is outside
 // the image hash, hence attacker-controlled.
@@ -478,7 +462,7 @@ static secbool nrf_image_legacy_shape_ok(const uint8_t* image,
       (uint32_t)(sizeof(expected) / sizeof(expected[0])));
 }
 
-#ifdef NRF_LEGACY_PREDICATE_AVAILABLE
+#ifdef MODEL_NRF_LEGACY_KEYS_PRODUCTION
 // Predict the nRF's verdict on a classic image: verify both Ed25519 records
 // over the image hash with the keys the protected sigmask names.
 static secbool nrf_image_legacy_accept_ok(const uint8_t* image,
@@ -515,7 +499,7 @@ static secbool nrf_image_legacy_accept_ok(const uint8_t* image,
   }
   return sectrue;
 }
-#endif  // NRF_LEGACY_PREDICATE_AVAILABLE
+#endif  // MODEL_NRF_LEGACY_KEYS_PRODUCTION
 
 // TLV 0x10 must carry the computed hash. The fold does not reach it, and
 // nrf_update_required compares the live chip against it, so a corrupt record
@@ -555,11 +539,8 @@ secbool nrf_image_verify_for_push(const uint8_t* image, size_t image_len,
     if (nrf_image_hash_tlv_ok(image, image_len) != sectrue) {
       return secfalse;
     }
-#ifdef NRF_LEGACY_PREDICATE_AVAILABLE
+#ifdef MODEL_NRF_LEGACY_KEYS_PRODUCTION
     return nrf_image_legacy_accept_ok(image, image_len);
-#elif defined(SEC_IMAGE_SHIMMED)
-    // Host build without Ed25519: the shape layer is all that can be checked.
-    return sectrue;
 #else
     // PQ-native nRF: no classic key pool, so refuse rather than guess.
     return secfalse;
@@ -567,9 +548,8 @@ secbool nrf_image_verify_for_push(const uint8_t* image, size_t image_len,
   }
 
   // Founder image on a classic-nRF model: its MCUboot would refuse it, so
-  // refuse here too (the mirror of the classic branch above). Not in the host
-  // harness, which runs both schemes' vectors against one key pool.
-#if defined(MODEL_NRF_LEGACY_KEYS_PRODUCTION) && !defined(SEC_IMAGE_SHIMMED)
+  // refuse here too (the mirror of the classic branch above).
+#ifdef MODEL_NRF_LEGACY_KEYS_PRODUCTION
   return secfalse;
 #endif
 
@@ -621,4 +601,4 @@ secbool nrf_image_verify_for_push(const uint8_t* image, size_t image_len,
   return sectrue;
 }
 
-#endif  // SECURE_MODE || shimmed
+#endif  // SECURE_MODE

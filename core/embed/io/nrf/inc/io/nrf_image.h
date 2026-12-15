@@ -26,12 +26,9 @@
 
 #pragma once
 
-/* A host test build supplies these. */
-#ifndef SEC_IMAGE_SHIMMED
 #include <trezor_types.h>
 
 #include <sec/merkle.h>
-#endif
 
 /** Length of an image's model tag ("T3W1"), the custom TLV 0x00A3 payload. */
 #define NRF_IMAGE_MODEL_ID_LEN 4
