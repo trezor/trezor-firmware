@@ -126,6 +126,12 @@ void pm_process_state_machine(void) {
   }
 }
 
+void pm_enter_initial_state(pm_driver_t* drv) {
+  if (state_handlers[drv->state].enter != NULL) {
+    state_handlers[drv->state].enter(drv);
+  }
+}
+
 // State handler implementations
 
 static pm_power_status_t pm_handle_state_hibernate(pm_driver_t* drv) {
@@ -277,18 +283,21 @@ static void pm_enter_charging(pm_driver_t* drv) {}
 #endif /* USE_CHARGER */
 
 static void pm_enter_shutting_down(pm_driver_t* drv) {
+  // Running out of battery, keep the power save backlight limit
+  backlight_set_max_level(PM_BACKLIGHT_MAX_LEVEL_POWER_SAVE);
+
   // Set shutdown timer
   systimer_set(drv->shutdown_timer, PM_SHUTDOWN_TIMEOUT_MS);
 }
 
 static void pm_enter_power_save(pm_driver_t* drv) {
   // Limit backlight
-  backlight_set_max_level(130);
+  backlight_set_max_level(PM_BACKLIGHT_MAX_LEVEL_POWER_SAVE);
 }
 
 static void pm_enter_active(pm_driver_t* drv) {
   // Set unlimited backlight
-  backlight_set_max_level(255);
+  backlight_set_max_level(PM_BACKLIGHT_MAX_LEVEL_ACTIVE);
 }
 
 static void pm_exit_shutting_down(pm_driver_t* drv) {

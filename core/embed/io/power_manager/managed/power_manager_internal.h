@@ -46,6 +46,10 @@
 // mechanism depends on the cell and the gauge's precision.
 #define PM_BATTERY_LOW_THRESHOLD_SOC 15
 
+// Backlight level limits per power state
+#define PM_BACKLIGHT_MAX_LEVEL_ACTIVE 255
+#define PM_BACKLIGHT_MAX_LEVEL_POWER_SAVE 130
+
 #ifdef USE_CHARGER
 // Charging-current bounds are a property of the charger, so they come from the
 // selected PMIC's charger extension rather than being restated by the policy.
@@ -175,6 +179,10 @@ void pm_monitor_power_sources(void);
 // Power manager state machine automat driving internal state machine
 // transitions.
 void pm_process_state_machine(void);
+
+// Runs the enter handler of the current state. Used for a state set without
+// a transition, i.e. the state inherited in pm_init().
+void pm_enter_initial_state(pm_driver_t* drv);
 
 // PMIC callback function called when PMIC measurement acquisition is ready.
 void pm_pmic_data_ready(void* context, pmic_report_t* report);

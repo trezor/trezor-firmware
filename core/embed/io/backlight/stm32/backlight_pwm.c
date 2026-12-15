@@ -51,8 +51,6 @@ typedef struct {
   bool initialized;
   // Current backlight level in range 0-255
   uint8_t current_level;
-  // Maximal allowed backlight level
-  uint8_t max_level;
   // Gamma correction exponent
   float gamma_exp;
   // PWM timer handle
@@ -63,6 +61,11 @@ typedef struct {
 static backlight_driver_t g_backlight_driver = {
     .initialized = false,
 };
+
+// Maximal allowed backlight level, set by backlight_set_max_level().
+// Kept outside the driver struct so it survives the memset in
+// backlight_init() and can be set before the driver is initialized.
+static uint8_t g_backlight_max_level = BACKLIGHT_MAX_LEVEL_DEFAULT;
 
 bool backlight_init(backlight_action_t action, float gamma_exp) {
   backlight_driver_t *drv = &g_backlight_driver;
@@ -91,7 +94,6 @@ bool backlight_init(backlight_action_t action, float gamma_exp) {
 
   memset(drv, 0, sizeof(backlight_driver_t));
   drv->gamma_exp = gamma_exp;
-  drv->max_level = BACKLIGHT_MAX_LEVEL;
 
   // Enable peripheral clocks
   BACKLIGHT_PWM_PORT_CLK_EN();
@@ -187,7 +189,7 @@ bool backlight_set(uint8_t val) {
     return false;
   }
 
-  uint8_t level = MIN(val, drv->max_level);
+  uint8_t level = MIN(val, g_backlight_max_level);
 
   uint32_t pulse = 0;
   if (level >= INPUT_OFFSET) {
@@ -227,11 +229,12 @@ uint8_t backlight_get(void) {
 bool backlight_set_max_level(uint8_t max_level) {
   backlight_driver_t *drv = &g_backlight_driver;
 
-  if (!drv->initialized) {
-    return false;
-  }
+  g_backlight_max_level = max_level;
 
-  drv->max_level = max_level;
+  if (!drv->initialized) {
+    // Applied by the first backlight_set() after backlight_init()
+    return true;
+  }
 
   // Reapply the current level with the new limit
   return backlight_set(drv->current_level);
