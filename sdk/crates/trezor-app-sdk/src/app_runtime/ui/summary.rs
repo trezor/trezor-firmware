@@ -1,4 +1,4 @@
-//! The last yes before signing a transfer, in the shape of core's own summary.
+//! The last yes before signing a transfer, in the shape of Core's own summary.
 //! The public docs live on [`summary`] and [`Summary`].
 
 use alloc::vec::Vec;
@@ -56,7 +56,7 @@ pub struct Summary<'a> {
 
 impl<'a> Summary<'a> {
     /// The amount that leaves: its label, its number and its ticker, as
-    /// [`Field::amount`] takes them.
+    /// [`Field::amount`](Field#method.amount) takes them.
     pub fn amount(mut self, label: &'a str, value: &'a str, ticker: &'a str) -> Self {
         self.amount = Some(Field::amount(label, value, ticker));
         self

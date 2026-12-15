@@ -16,11 +16,12 @@ pub type Result<T> = core::result::Result<T, Error>;
 /// entry point ends the app: [`Error::Stopped`] quietly, any other as a fatal
 /// error.
 pub enum Error {
-    /// A call to a Core service failed.
+    /// A call to Core failed, or Core refused it, such as for a path the
+    /// manifest does not allow or a wrong address MAC.
     ServiceError,
     /// The request's data is invalid; the text says why.
     DataError(&'static str),
-    /// The user cancelled the action.
+    /// The person cancelled the action.
     Cancelled,
     /// A message could not be decoded.
     InvalidMessage,
@@ -33,7 +34,7 @@ pub enum Error {
     Stopped,
     #[cfg(feature = "debug")]
     /// Another error with the source location where it was propagated, see
-    /// [`ResultExt::c`]. Only with the `debug` feature.
+    /// [`ResultExt::c`].
     Context {
         /// Source file of the location.
         file: &'static str,

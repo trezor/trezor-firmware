@@ -35,8 +35,8 @@ pub(crate) enum Decision {
 /// Shows one request and returns the person's answer.
 ///
 /// A refusal is `Err(Error::Cancelled)`, or the text source's own error when a
-/// read failed and core stopped the screen. Core asking the app to stop is
-/// `Err(Error::Stopped)`, and a request that cannot reach core is
+/// read failed and Core stopped the screen. Core asking the app to stop is
+/// `Err(Error::Stopped)`, and a request that cannot reach Core is
 /// `Err(Error::ServiceError)`; both unwind to the app's entry point.
 pub(crate) fn call(request: TrezorUiEnumV1<'_>) -> Result<Decision> {
     // A source that failed on the last call must not fail this one.
@@ -50,7 +50,7 @@ pub(crate) fn call(request: TrezorUiEnumV1<'_>) -> Result<Decision> {
 
 /// Reads an answer that can only be a yes.
 ///
-/// "Show all" is an answer to a request that did not offer it: core's fault,
+/// "Show all" is an answer to a request that did not offer it: Core's fault,
 /// not the person's or the app's.
 pub(crate) fn confirmed(decision: Decision) -> Result<()> {
     match decision {

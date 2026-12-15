@@ -24,7 +24,7 @@ pub struct WireMessage {
 pub enum FailureKind {
     /// The request's data is invalid.
     DataError,
-    /// The user cancelled the action.
+    /// The person cancelled the action.
     ActionCancelled,
     /// Processing failed for another reason.
     ProcessError,

@@ -3,31 +3,28 @@
 use crate::traits::ui::{DoneRequest, TrezorUiEnumV1};
 use crate::ui::call::call;
 
-/// Tells the person the flow is finished, such as "Transaction signed".
+/// Tells the person the flow is finished, such as "Transaction signed"; the
+/// screen goes away by itself.
 ///
-/// Returns when the screen goes away, by itself after a timeout on every
-/// model. It takes a step name, so hosts and tests can see it.
+/// - `step`: the [step name](crate::ui#step-names), such as `"signed"`.
+/// - `text`: what the screen says.
 ///
-/// - `step` — the step name, relative to the app, such as `"signed"`; see
-///   [step names](crate::ui#step-names).
-/// - `text` — what the screen says.
-///
-/// There is nothing to refuse, so nothing to return. A stop from core is not
-/// lost: it sticks, and the app's next call, such as sending its response,
-/// returns [`Error::Stopped`](crate::Error::Stopped).
+/// Returns nothing: if Core asks the app to stop meanwhile, the app's next
+/// call returns [`Error::Stopped`](crate::Error::Stopped).
 ///
 /// # Example
 ///
 /// ```
-/// use trezor_app_sdk::ui;
+/// use trezor_app_sdk::{Result, ui, wire_send};
 ///
-/// fn sign() -> trezor_app_sdk::Result<u8> {
-///     let signature = 0u8;
+/// const MSG_SIGNATURE: u16 = 3;
+///
+/// fn finish(signature: &[u8]) -> Result<()> {
 ///     ui::done("signed", "Transaction signed");
-///     Ok(signature)
+///     wire_send(MSG_SIGNATURE, signature)
 /// }
 /// # trezor_app_sdk::mock::sdk_init();
-/// # assert!(matches!(sign(), Ok(0)));
+/// # assert!(finish(&[0; 64]).is_err());
 /// ```
 pub fn done(step: &str, text: &str) {
     let request = DoneRequest {

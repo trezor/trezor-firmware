@@ -1,7 +1,7 @@
 //! Screens: one call per decision the app asks of the person holding the
 //! device.
 //!
-//! The app says what each screen asks and in which order; core decides how it
+//! The app says what each screen asks and in which order; Core decides how it
 //! looks and behaves on each model.
 //!
 //! | Function | Shows |
@@ -13,7 +13,7 @@
 //! | [`progress`], [`Progress`] | a progress bar while the app works |
 //!
 //! Their content is [`Field`]s: a constructor says what a value is, such as an
-//! address or an amount, and core decides how that looks.
+//! address or an amount, and Core decides how that looks.
 //!
 //! # Outcomes
 //!
@@ -34,12 +34,12 @@
 //!
 //! Besides [`Error::Cancelled`](crate::Error::Cancelled):
 //!
-//! - [`Error::DataError`](crate::Error::DataError): a request core cannot
+//! - [`Error::DataError`](crate::Error::DataError): a request Core cannot
 //!   draw, such as a review with no facts or more extras than its menu holds.
-//!   A mistake in the app; a request past core's own checks ends the app.
+//!   A mistake in the app; a request past Core's own checks ends the app.
 //! - [`Error::ServiceError`](crate::Error::ServiceError): the request did not
-//!   reach core, or its answer could not be read.
-//! - [`Error::Stopped`](crate::Error::Stopped): core asked the app to stop.
+//!   reach Core, or its answer could not be read.
+//! - [`Error::Stopped`](crate::Error::Stopped): Core asked the app to stop.
 //!
 //! # Example
 //!

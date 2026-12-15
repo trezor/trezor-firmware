@@ -1,7 +1,7 @@
 //! One fact for the person to read. The public docs live on [`Field`].
 //!
 //! A fact is what it is, never how it looks: the constructor names the kind of
-//! value, and core decides the styling, the grouping and the paging of that kind
+//! value, and Core decides the styling, the grouping and the paging of that kind
 //! on every model. Nothing here holds behaviour.
 
 use stabby::slice::SliceMut;
@@ -21,7 +21,7 @@ use crate::{Error, Result};
 /// | [`text`](Field::text) | Words or a number, shown as written. | `Field::text("Resource", "Energy")` |
 /// | [`amount`](Field::amount) | A sum, formatted by the app, and its unit. | `Field::amount("Amount", "1.5", "TRX")` |
 /// | [`address`](Field::address) | Something compared character by character. | `Field::address("Recipient", &to)` |
-/// | [`text_source`](Field::text_source) | Long text the app hands out while core pages it. | `Field::text_source("Message", len, &source)` |
+/// | [`text_source`](Field::text_source) | Long text the app hands out while Core pages it. | `Field::text_source("Message", len, &source)` |
 /// | [`note`](Field::note) | A sentence with no label: a question or an explanation. | `Field::note("Allow access to your balance?")` |
 /// | [`warning`](Field::warning) | A sentence to weigh before confirming. | `Field::warning("This address is not yours.")` |
 ///
@@ -38,13 +38,13 @@ use crate::{Error, Result};
 /// ```
 pub type Field<'a> = WireField<'a>;
 
-/// The text of a [`text_source`](Field::text_source) field, which core reads
+/// The text of a [`text_source`](Field::text_source) field, which Core reads
 /// while the person pages.
 ///
 /// - Core reads from offset 0, in contiguous ranges, each once, so a source may
 ///   hash what it hands out. It stops at the end or when the person refuses.
 /// - The bytes are UTF-8; a range may end inside a character.
-/// - `read` runs inside the review's call to core, so it must not call core or
+/// - `read` runs inside the review's call to Core, so it must not call Core or
 ///   the host: a wire, crypto or UI call from it stops the app. The text has to
 ///   come from the app itself.
 /// - `read` takes `&self` so that a [`Field`] stays `Copy`; keep state in a
@@ -94,7 +94,7 @@ impl<'a> Field<'a> {
     ///
     /// Core does not do the arithmetic or pick the unit; the app writes the
     /// number as the person should read it, sign included (`"-1,000"`), and
-    /// names its ticker apart. How the two are drawn together is core's.
+    /// names its ticker apart. How the two are drawn together is Core's.
     ///
     /// # Example
     ///
@@ -131,7 +131,7 @@ impl<'a> Field<'a> {
         }
     }
 
-    /// Long text that core pulls from `source` while the person pages, such as a
+    /// Long text that Core pulls from `source` while the person pages, such as a
     /// message to sign; `len` is its length in UTF-8 bytes.
     ///
     /// At most one per list of facts, and never in an extra, or the answer is
@@ -216,7 +216,7 @@ impl<'a> Field<'a> {
 /// [`MAX_STREAMED_FIELDS`] streamed fields, such as a
 /// [`text_source`](Field::text_source).
 ///
-/// What they stream is not limited: core pulls it from the app, so the request
+/// What they stream is not limited: Core pulls it from the app, so the request
 /// only carries its length.
 pub(crate) fn check_fields(fields: &[WireField<'_>]) -> Result<()> {
     if fields.iter().filter(|field| field.is_streamed()).count() > MAX_STREAMED_FIELDS {

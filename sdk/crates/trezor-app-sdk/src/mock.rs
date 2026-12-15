@@ -1,5 +1,5 @@
-//! Core's services on the host, for unit tests (`test` feature). Never enable
-//! it in an app build.
+//! Core's services on the host, for unit tests. Never enable `test` in an
+//! app build.
 //!
 //! Call [`sdk_init`] at the start of each test that uses the SDK. Its panics
 //! are deliberate: a test that misuses or exceeds the mocks should fail

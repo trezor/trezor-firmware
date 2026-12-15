@@ -120,7 +120,7 @@ impl Timeout {
     }
 }
 
-/// Formats into a byte buffer without allocating, through [`ufmt::uWrite`]; a
+/// Formats into a byte buffer without allocating, through `ufmt::uWrite`; a
 /// write that does not fit fails.
 ///
 /// # Example

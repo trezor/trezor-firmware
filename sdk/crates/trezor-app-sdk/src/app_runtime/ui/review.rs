@@ -53,12 +53,12 @@ impl<'a> Extra<'a> {
     }
 }
 
-/// Refuses what core cannot draw for `answer`, before anything is sent: a
+/// Refuses what Core cannot draw for `answer`, before anything is sent: a
 /// review with no facts, more offered extras than its menu has room for, too
 /// many `text_source` fields in one list of facts, or a `text_source` field in
 /// an extra.
 ///
-/// An extra with no facts is not offered, so it does not count; core drops it.
+/// An extra with no facts is not offered, so it does not count; Core drops it.
 fn check_request(fields: &[Field<'_>], extras: &[Extra<'_>], answer: Answer) -> Result<()> {
     if fields.is_empty() {
         return Err(Error::DataError("a review needs a fact"));
@@ -86,7 +86,7 @@ fn check_request(fields: &[Field<'_>], extras: &[Extra<'_>], answer: Answer) -> 
 ///
 /// - `step`: the [step name](crate::ui#step-names), such as `"send"`.
 /// - `title`: the heading, such as `"Send"`.
-/// - `fields`: the facts, in the order shown; core pages through them.
+/// - `fields`: the facts, in the order shown; Core pages through them.
 ///
 /// # Example
 ///
@@ -227,8 +227,9 @@ impl<'a> Review<'a> {
     }
 
     /// Shows the review as a danger: refusing is the default, and going on takes a
-    /// deliberate detour. The facts say what is risky, usually a [`Field::note`]
-    /// and the value it concerns. Takes no extras.
+    /// deliberate detour. The facts say what is risky, usually a
+    /// [`Field::note`](Field#method.note) and the value it concerns. Takes no
+    /// extras.
     ///
     /// # Errors
     ///

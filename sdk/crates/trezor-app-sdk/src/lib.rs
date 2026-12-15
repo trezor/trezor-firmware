@@ -60,15 +60,14 @@
 //!
 //! | Feature | Effect |
 //! | ------- | ------ |
-//! | `app` (default) | Everything an app needs; without it, the crate only holds the ABI shared with Core |
-//! | `nightly` (default) | Nightly-only features of the panic and abort machinery; disable on a stable toolchain |
 //! | `log_level_error`, `_warn`, `_info`, `_debug` | Compile in log output up to that level; without any, logging is compiled out |
 //! | `debug` | Error context through [`ResultExt`] and file/line panic messages, at the cost of binary size |
-//! | `high_trust` | The `high_trust` module, for apps signed into ring 0 or 1; implies `app` |
-//! | `test` | [`mock`] implementations of Core's services for host-side unit tests; implies `app` |
+//! | `high_trust` | The `high_trust` module, for apps signed into ring 0 or 1 |
+//! | `test` | [`mock`] implementations of Core's services for host-side unit tests |
 //!
-//! An app needs a nightly toolchain either way: [`macro@app`] is built on
-//! `extern_item_impls`.
+//! An app keeps the default features `app` and `nightly`; Core's firmware,
+//! which shares only the ABI types, turns them off. An app needs a nightly
+//! toolchain: [`macro@app`] is built on `extern_item_impls`.
 
 #![cfg_attr(not(feature = "test"), no_std)]
 #![allow(internal_features)]
@@ -81,8 +80,9 @@
 // newer nightlies mark `extern_item_impls` incomplete; `app` is built on it
 #![cfg_attr(feature = "app", allow(incomplete_features))]
 #![warn(missing_docs)]
-// feature badges on docs.rs
+// feature badges on docs.rs, but none for `app`, which every app has
 #![cfg_attr(docsrs, feature(doc_cfg))]
+#![cfg_attr(docsrs, doc(auto_cfg(hide(feature = "app"))))]
 
 extern crate alloc;
 

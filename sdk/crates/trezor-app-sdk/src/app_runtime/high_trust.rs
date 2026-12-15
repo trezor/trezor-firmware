@@ -1,5 +1,4 @@
-//! Private keys and randomness, for apps signed into ring 0 or 1 (`high_trust`
-//! feature).
+//! Private keys and randomness, for apps signed into ring 0 or 1.
 //!
 //! Core stops any other app that calls these functions, and so does the
 //! `mock`: the examples only compile.
