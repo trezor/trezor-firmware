@@ -62,10 +62,10 @@ void merkle_node_hash(const merkle_proof_node_t* a,
  * @param expected_root  the trusted root
  * @return sectrue iff the fold reaches `expected_root`
  */
-secbool merkle_proof_verify(const merkle_proof_node_t* leaf,
-                            const merkle_proof_node_t* proof,
-                            size_t proof_count,
-                            const merkle_proof_node_t* expected_root);
+secbool merkle_tree_verify_leaf(const merkle_proof_node_t* leaf,
+                                const merkle_proof_node_t* proof,
+                                size_t proof_count,
+                                const merkle_proof_node_t* expected_root);
 
 /**
  * @brief Verifies that `data` is committed in the tree with root

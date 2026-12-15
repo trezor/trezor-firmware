@@ -55,10 +55,10 @@ void merkle_node_hash(const merkle_proof_node_t* a,
   IMAGE_HASH_FINAL(&ctx, out->bytes);
 }
 
-secbool merkle_proof_verify(const merkle_proof_node_t* leaf,
-                            const merkle_proof_node_t* proof,
-                            size_t proof_count,
-                            const merkle_proof_node_t* expected_root) {
+secbool merkle_tree_verify_leaf(const merkle_proof_node_t* leaf,
+                                const merkle_proof_node_t* proof,
+                                size_t proof_count,
+                                const merkle_proof_node_t* expected_root) {
   if (leaf == NULL || expected_root == NULL ||
       (proof == NULL && proof_count != 0)) {
     return secfalse;
@@ -81,5 +81,5 @@ secbool merkle_tree_verify(const uint8_t* data, size_t data_size,
   }
   merkle_proof_node_t leaf;
   merkle_leaf_hash(data, data_size, &leaf);
-  return merkle_proof_verify(&leaf, proof, proof_count, expected_root);
+  return merkle_tree_verify_leaf(&leaf, proof, proof_count, expected_root);
 }
