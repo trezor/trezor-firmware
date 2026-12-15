@@ -103,8 +103,8 @@ int main(void) {
   const slh_hash_vt *vts[] = {&slh_hash_sha2,    &slh_hash_sha2_opt,
                               &slh_hash_shake,   &slh_hash_keccak,
                               &slh_hash_sha2_hw, &slh_hash_sha2_hw_ctx,
-                              &slh_hash_blake2};
-  for (unsigned i = 0; i < 7; i++) {
+                              &slh_hash_blake2,  &slh_hash_sha2_hw_ctx_exact};
+  for (unsigned i = 0; i < sizeof(vts) / sizeof(vts[0]); i++) {
     run(vts[i], 16);
     run(vts[i], 20);
   }

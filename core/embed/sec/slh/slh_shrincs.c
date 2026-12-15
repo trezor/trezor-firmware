@@ -51,7 +51,10 @@ static bool is_sha256(const slh_hash_vt *vt) {
   if (vt == &slh_hash_sha2 || vt == &slh_hash_sha2_opt) return true;
 #endif
 #if SLH_HASH_SHA2_HW
-  if (vt == &slh_hash_sha2_hw_opt5 || vt == &slh_hash_sha2_hw_ctx) {
+#if SLH_HW_CTX_EXACT
+  if (vt == &slh_hash_sha2_hw_ctx_exact) return true;
+#endif
+  if (vt == &slh_hash_sha2_hw_seed_replay_236c || vt == &slh_hash_sha2_hw_ctx) {
     return true;
   }
 #if SLH_HW_STEPS

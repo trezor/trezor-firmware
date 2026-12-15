@@ -111,6 +111,7 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
             hw_attrs = hw_attrs.with_flag(flag);
         }
         lib.add_sources_in_dir_with_attrs("slh", ["stm32u5/slh_hash_sha2_hw.c"], Some(hw_attrs));
+        lib.add_sources_in_dir("slh", ["tests/slh_hw_context_probe.c"]);
     }
 
     Ok(())

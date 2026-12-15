@@ -33,14 +33,16 @@ int main(int argc, char **argv) {
     const slh_params *p = fast ? &slh_params_128f : &slh_params_128s;
     // SHA-2: the reference and its -opt slots, and the HASH peripheral
     // (host mock: the C twins of the assembly).
-    const slh_hash_vt *vts[7] = {sha2 ? &slh_hash_sha2 : &slh_hash_shake,
-                                 sha2 ? &slh_hash_sha2_opt : NULL,
-                                 sha2 ? &slh_hash_sha2_hw : NULL,
-                                 sha2 ? &slh_hash_sha2_hw_opt : NULL,
-                                 sha2 ? &slh_hash_sha2_hw_opt5 : NULL,
-                                 sha2 ? &slh_hash_sha2_hw_ctx : NULL,
-                                 NULL};
-    for (int v = 0; v < 6 && vts[v]; v++) {
+    const slh_hash_vt *vts[8] = {
+        sha2 ? &slh_hash_sha2 : &slh_hash_shake,
+        sha2 ? &slh_hash_sha2_opt : NULL,
+        sha2 ? &slh_hash_sha2_hw : NULL,
+        sha2 ? &slh_hash_sha2_hw_opt : NULL,
+        sha2 ? &slh_hash_sha2_hw_seed_replay_236c : NULL,
+        sha2 ? &slh_hash_sha2_hw_ctx : NULL,
+        sha2 ? &slh_hash_sha2_hw_ctx_exact : NULL,
+        NULL};
+    for (int v = 0; v < 7 && vts[v]; v++) {
       bool ok;
       if (strcmp(kind, "KEYGEN") == 0) {
         static char f1[64], f2[64], f3[64], f4[128];

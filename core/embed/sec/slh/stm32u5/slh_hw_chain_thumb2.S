@@ -69,42 +69,70 @@ slh_hw_layout_pad:
   .equ STR_NBLW_16, 16             /* 38 or 54 bytes after the seed block */
   .equ STR_DCAL, 0x100
 
+/* How a digest starts, the defaults being the measured best (Safe 7: an F
+ * from the seed block in 243 cycles instead of 277):
+ *   SLH_HW_CR_ONCE = 1     start the engine with one CR write
+ *                          (configuration and INIT together, as ST's HAL
+ *                          starts a hash); 0: two
+ *   SLH_HW_SEED_ZEROS = 1  n = 16 only: words 4..15 of the seed block are
+ *                          zero (PK.seed is 16 bytes), so they are written
+ *                          from a register: the same 16 data writes, 6 loads
+ *                          fewer per digest; 0: loaded with the rest */
+#ifndef SLH_HW_CR_ONCE
+#define SLH_HW_CR_ONCE 1
+#endif
+#ifndef SLH_HW_SEED_ZEROS
+#define SLH_HW_SEED_ZEROS 1
+#endif
+
 /* Register conventions inside the routines:
  *   r0 HASH base, r1 seed, r2 r3 scratch, r12 rev(hash address),
  *   r4-r7 the value (r4-r11 for H) */
 
-/* Initialise the engine and write the seed block. The engine starts on it
-   when the next word arrives. */
-.macro HW_START_SEED
+/* INIT with the algorithm and the data type. */
+.macro HW_INIT
+#if SLH_HW_CR_ONCE
+  movw r2, #:lower16:(CR_SHA256_BYTES | CR_INIT)
+  movt r2, #:upper16:(CR_SHA256_BYTES | CR_INIT)
+  str r2, [r0, #HASH_CR]
+#else
   movw r2, #:lower16:CR_SHA256_BYTES
   movt r2, #:upper16:CR_SHA256_BYTES
   str r2, [r0, #HASH_CR]
   orr r2, r2, #CR_INIT
   str r2, [r0, #HASH_CR]
-  ldrd r2, r3, [r1, #0]
+#endif
+.endm
+
+.macro HW_SEED_PAIR off
+  ldrd r2, r3, [r1, #\off]
   str r2, [r0, #HASH_DIN]
   str r3, [r0, #HASH_DIN]
-  ldrd r2, r3, [r1, #8]
+.endm
+
+/* Initialise the engine and write the seed block. The engine starts on it
+   when the next word arrives. */
+.macro HW_START_SEED
+  HW_INIT
+  .irp off, 0, 8, 16, 24, 32, 40, 48, 56
+  HW_SEED_PAIR \off
+  .endr
+.endm
+
+/* The same for n = 16, where only the first four words of the block are
+   PK.seed. Never for other n: slh_hw_digest_n keeps HW_START_SEED. */
+.macro HW_START_SEED16
+#if SLH_HW_SEED_ZEROS
+  HW_INIT
+  HW_SEED_PAIR 0
+  HW_SEED_PAIR 8
+  mov r2, #0
+  .rept 12
   str r2, [r0, #HASH_DIN]
-  str r3, [r0, #HASH_DIN]
-  ldrd r2, r3, [r1, #16]
-  str r2, [r0, #HASH_DIN]
-  str r3, [r0, #HASH_DIN]
-  ldrd r2, r3, [r1, #24]
-  str r2, [r0, #HASH_DIN]
-  str r3, [r0, #HASH_DIN]
-  ldrd r2, r3, [r1, #32]
-  str r2, [r0, #HASH_DIN]
-  str r3, [r0, #HASH_DIN]
-  ldrd r2, r3, [r1, #40]
-  str r2, [r0, #HASH_DIN]
-  str r3, [r0, #HASH_DIN]
-  ldrd r2, r3, [r1, #48]
-  str r2, [r0, #HASH_DIN]
-  str r3, [r0, #HASH_DIN]
-  ldrd r2, r3, [r1, #56]
-  str r2, [r0, #HASH_DIN]
-  str r3, [r0, #HASH_DIN]
+  .endr
+#else
+  HW_START_SEED
+#endif
 .endm
 
 /* ADRSc words 0..4 from \aw, the hash address from r12: word 0, wait until
@@ -220,7 +248,7 @@ slh_hw_chain16:
   .p2align 4
 3:
   rev r12, r9
-  HW_START_SEED
+  HW_START_SEED16
   HW_ADRS r8
   HW_DATA4
   HW_FINISH
@@ -255,11 +283,11 @@ slh_hw_fors_leaf16:
   ldr r12, [sp, #40]          /* idx */
   rev r12, r12
   ldr r0, [sp, #44]           /* HASH base */
-  HW_START_SEED
+  HW_START_SEED16
   HW_ADRS r8
   HW_DATA4
   HW_FINISH
-  HW_START_SEED
+  HW_START_SEED16
   HW_ADRS r9
   HW_DATA4
   HW_FINISH
@@ -287,7 +315,7 @@ slh_hw_h16:
   ldr r12, [sp, #40]          /* h */
   rev r12, r12
   ldr r0, [sp, #44]           /* HASH base */
-  HW_START_SEED
+  HW_START_SEED16
   HW_ADRS lr
   HW_DATA8
   HW_FINISH
@@ -312,14 +340,6 @@ slh_hw_h16:
  * `seed`.
  */
   .equ HASH_CSR0, 0xF8
-
-.macro HW_INIT
-  movw r2, #:lower16:CR_SHA256_BYTES
-  movt r2, #:upper16:CR_SHA256_BYTES
-  str r2, [r0, #HASH_CR]
-  orr r2, r2, #CR_INIT
-  str r2, [r0, #HASH_CR]
-.endm
 
 /* INIT, then CSR0..21 from the context at r1, CSR1 = ADRSc word 0. */
 .macro HW_START_CTX aw
@@ -361,19 +381,50 @@ slh_hw_h16:
   .type slh_hw_restore_ctx, %function
   .p2align 4
 slh_hw_restore_ctx:
+#if SLH_HW_CR_ONCE
+  movw r3, #:lower16:(CR_SHA256_BYTES | CR_INIT)
+  movt r3, #:upper16:(CR_SHA256_BYTES | CR_INIT)
+  str r3, [r2, #HASH_CR]
+#else
   movw r3, #:lower16:CR_SHA256_BYTES
   movt r3, #:upper16:CR_SHA256_BYTES
   str r3, [r2, #HASH_CR]
   orr r3, r3, #CR_INIT
   str r3, [r2, #HASH_CR]
+#endif
   ldr r3, [r0, #0]
+#if defined(SLH_HW_TIM6_PROBE) && SLH_HW_TIM6_PROBE && defined(SECMON) && \
+    defined(TREZOR_MODEL_T3W1) && (!defined(SLH_HW_C) || !SLH_HW_C)
+  .global slh_hw_ctx_store_begin
+slh_hw_ctx_store_begin:
+#endif
   strd r3, r1, [r2, #HASH_CSR0]
   .irp off, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80
   ldrd r3, r12, [r0, #\off]
   strd r3, r12, [r2, #(HASH_CSR0 + \off)]
   .endr
+#if defined(SLH_HW_TIM6_PROBE) && SLH_HW_TIM6_PROBE && defined(SECMON) && \
+    defined(TREZOR_MODEL_T3W1) && (!defined(SLH_HW_C) || !SLH_HW_C)
+  .global slh_hw_ctx_store_end
+slh_hw_ctx_store_end:
+#endif
   bx lr
   .size slh_hw_restore_ctx, .-slh_hw_restore_ctx
+
+#if defined(SLH_HW_TIM6_PROBE) && SLH_HW_TIM6_PROBE && defined(SECMON) && \
+    defined(TREZOR_MODEL_T3W1) && (!defined(SLH_HW_C) || !SLH_HW_C)
+  .global TIM6_IRQHandler
+  .type TIM6_IRQHandler, %function
+  .thumb_func
+TIM6_IRQHandler:
+  tst lr, #4
+  ite eq
+  mrseq r0, msp
+  mrsne r0, psp
+  mov r1, lr
+  b slh_hw_timer_irq
+  .size TIM6_IRQHandler, .-TIM6_IRQHandler
+#endif
 
 /* slh_hw_chain16 from the context. */
   .global slh_hw_chain16_ctx

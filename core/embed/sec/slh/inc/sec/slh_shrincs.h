@@ -22,7 +22,7 @@
 // SHRINCS (github.com/SHRINCS/shrincs-bip, SHRINCS.md and impl/shrincs.py
 // at 4a01ad5) on the shared SLH core: a stateful FXMSS tree of WOTS+C keys
 // and a stateless SLH-DSA fallback (slh_params_shrincs). SHA-256 backends
-// only (sha2, sha2-opt, sha2-hw-opt5, sha2-hw-ctx).
+// only (sha2, sha2-opt, sha2-hw-seed-replay-236c, sha2-hw-ctx).
 
 #include <stdbool.h>
 #include <stddef.h>

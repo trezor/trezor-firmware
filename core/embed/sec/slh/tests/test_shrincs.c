@@ -266,10 +266,15 @@ static int official(void) {
 int main(int argc, char **argv) {
   if (argc > 1 && strcmp(argv[1], "official") == 0) return official();
   // Every SHA-2 backend; the HASH-peripheral ones on the host's model.
-  const slh_hash_vt *vts[] = {&slh_hash_sha2,         &slh_hash_sha2_opt,
-                              &slh_hash_sha2_hw_opt,  &slh_hash_sha2_hw_opt2,
-                              &slh_hash_sha2_hw_opt3, &slh_hash_sha2_hw_opt4,
-                              &slh_hash_sha2_hw_opt5, &slh_hash_sha2_hw_ctx};
+  const slh_hash_vt *vts[] = {&slh_hash_sha2,
+                              &slh_hash_sha2_opt,
+                              &slh_hash_sha2_hw_opt,
+                              &slh_hash_sha2_hw_opt2,
+                              &slh_hash_sha2_hw_opt3,
+                              &slh_hash_sha2_hw_opt4,
+                              &slh_hash_sha2_hw_seed_replay_236c,
+                              &slh_hash_sha2_hw_ctx,
+                              &slh_hash_sha2_hw_ctx_exact};
   int failed = 0;
   for (size_t i = 0; i < sizeof(vts) / sizeof(vts[0]); i++) {
     if (argc > 1 && i > 0) break;

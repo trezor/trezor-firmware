@@ -23,9 +23,11 @@
 //
 // The peripheral cannot load an arbitrary midstate, so F and H re-send the
 // 64-byte seed block every call (16 extra data writes, one extra
-// compression in hardware). sha2-hw-ctx instead restores 22 saved context
-// registers in one burst, which is faster in assembly (prodtest
-// slh-hw-ctxmap); restoring all 38 from C is slower.
+// compression in hardware): sha2-hw-seed-replay-236c, the backend to use,
+// which stays within what ST documents. sha2-hw-ctx and sha2-hw-ctx-exact
+// instead restore 22 saved context registers in one burst, about 8% faster
+// on a Safe 7; they rest on undocumented behaviour of the peripheral and
+// are kept for benchmarks (README).
 //
 // T shares the single engine with the F calls nested inside it (chain ends
 // are absorbed between chain computations), so the stream suspends the
@@ -69,11 +71,37 @@
 #endif
 #define HW_ANY_N SLH_HW_ANY_N
 
+// How a digest starts. The defaults are the measured best for the seed
+// block (Safe 7: an F in 243 cycles instead of 277, 128s signing 9%
+// faster); the assembly has the first two as well (slh_hw_chain_thumb2.S).
+//   SLH_HW_CR_ONCE = 1     one CR write (configuration and INIT together,
+//                          as ST's HAL starts a hash); 0: two
+//   SLH_HW_SEED_ZEROS = 1  n = 16: words 4..15 of the seed block, which are
+//                          zero, from a register; 0: loaded with the rest
+//   SLH_HW_CTX_EXACT       (slh_hash.h) builds sha2-hw-ctx-exact
+//   SLH_HW_CTX_SELFCHECK_WIDE = 1  the per-key check of a saved context
+//                          also runs four first words and both digest
+//                          lengths, on 160 bits
+#ifndef SLH_HW_CR_ONCE
+#define SLH_HW_CR_ONCE 1
+#endif
+#ifndef SLH_HW_SEED_ZEROS
+#define SLH_HW_SEED_ZEROS 1
+#endif
+#ifndef SLH_HW_CTX_SELFCHECK_WIDE
+#define SLH_HW_CTX_SELFCHECK_WIDE 0
+#endif
+#define HW_CTX_WORDS 22
+
 #ifndef SLH_HW_MOCK
 INLINE void hw_din(uint32_t w) { HASH->DIN = w; }
 INLINE void hw_init(void) {
+#if SLH_HW_CR_ONCE
+  HASH->CR = CR_SHA256_BYTES | HASH_CR_INIT;
+#else
   HASH->CR = CR_SHA256_BYTES;
   HASH->CR |= HASH_CR_INIT;
+#endif
 }
 INLINE void hw_dcal(uint32_t nblw_bits) {
   HASH->STR = nblw_bits << HASH_STR_NBLW_Pos;
@@ -138,12 +166,86 @@ INLINE void start(const slh_hash_ctx *hc) {
 // (slh_hw_chain_thumb2.S).
 void slh_hw_restore_ctx(const uint32_t ctx[22], uint32_t w0, uintptr_t hash);
 
+#if SLH_HW_CTX_EXACT
+// sha2-hw-ctx-exact: contexts captured with a real first word, one per
+// (key, first word), so a digest gets all 22 registers back exactly as
+// they were read and nothing is substituted into CSR1. A key is the number
+// its seed function gave it (hc->pre.hw_ctx[0], which this backend does not
+// otherwise use), so a copied slh_hash_ctx finds its contexts and a new key
+// at an old address does not. The first word is the layer and the top of
+// the tree address: it changes when the signer moves to another layer, a
+// handful of times per signature.
+#define HW_CTX_SLOTS 8
+
+typedef struct {
+  uint32_t key;  // 0: free
+  uint32_t w0;
+  uint32_t ctx[HW_CTX_WORDS];
+} hw_ctx_slot;
+
+static hw_ctx_slot g_ctx_slots[HW_CTX_SLOTS];
+static hw_ctx_slot *g_ctx_last;
+static uint32_t g_ctx_next, g_ctx_key;
+
+// The table, then a capture: once per first word of a key.
+__attribute__((noinline)) static const uint32_t *ctx_exact_find(
+    const slh_hash_ctx *hc, uint32_t w0) {
+  const uint32_t key = hc->pre.hw_ctx[0];
+  hw_ctx_slot *s;
+  for (int i = 0; i < HW_CTX_SLOTS; i++) {
+    s = &g_ctx_slots[i];
+    if (s->key == key && s->w0 == w0) {
+      g_ctx_last = s;
+      return s->ctx;
+    }
+  }
+  s = &g_ctx_slots[g_ctx_next++ % HW_CTX_SLOTS];
+  s->key = 0;
+#ifdef SLH_HW_MOCK
+  // The mock's context is the seed block; the first word it was taken with
+  // follows, marked, and the mock resumes with that word, not the caller's.
+  memcpy(s->ctx, hc->pre.hw_block, sizeof(hc->pre.hw_block));
+  s->ctx[16] = w0;
+  s->ctx[17] = 1;
+#else
+  start(hc);
+  hw_din(w0);
+  while (hw_flag(HASH_FLAG_BUSY)) {
+  }
+  wait_flag(HASH_FLAG_DINIS);
+  for (int i = 0; i < HW_CTX_WORDS; i++) s->ctx[i] = hw_csr_read(i);
+#endif
+  s->w0 = w0;
+  s->key = key;
+  g_ctx_last = s;
+  return s->ctx;
+}
+
+// Nearly every call asks for the context of the call before (the signer
+// stays in one layer for thousands of digests): that check is inline.
+INLINE const uint32_t *ctx_exact(const slh_hash_ctx *hc, uint32_t w0) {
+  const hw_ctx_slot *s = g_ctx_last;
+  if (s != NULL && s->key == hc->pre.hw_ctx[0] && s->w0 == w0) return s->ctx;
+  return ctx_exact_find(hc, w0);
+}
+#endif
+
+// The saved context a digest with first data word w0 resumes from.
+INLINE const uint32_t *ctx_words(const slh_hash_ctx *hc, uint32_t w0) {
+#if SLH_HW_CTX_EXACT
+  if (hc->pre.hw_ctx_exact) return ctx_exact(hc, w0);
+#else
+  (void)w0;
+#endif
+  return hc->pre.hw_ctx;
+}
+
 // Starts a digest whose first data word after the seed block is w0, and
 // waits until the engine takes the rest: from the saved context when the
 // key has one (sha2-hw-ctx), otherwise by writing the seed block.
 INLINE void begin(const slh_hash_ctx *hc, uint32_t w0) {
   if (hc->pre.hw_ctx_ok) {
-    slh_hw_restore_ctx(hc->pre.hw_ctx, w0, HW_BASE);
+    slh_hw_restore_ctx(ctx_words(hc, w0), w0, HW_BASE);
   } else {
     start(hc);
     hw_din(w0);
@@ -187,6 +289,7 @@ static void seed(slh_hash_ctx *hc) {
   memcpy(block, hc->pk_seed, hc->n);
   memcpy(hc->pre.hw_block, block, sizeof(block));
   hc->pre.hw_ctx_ok = false;  // seed_ctx sets it for sha2-hw-ctx
+  hc->pre.hw_ctx_exact = false;
 }
 
 // ADRSc is 22 bytes, so the input that follows starts two bytes into a
@@ -760,17 +863,22 @@ const slh_hash_vt slh_hash_sha2_hw_opt2 = {
 #define C_INIT() hw_init()
 #define C_DCAL16() hw_dcal(16)
 INLINE void c_restore(const uint32_t ctx[22], uint32_t w0) {
-  // The mock's context is the seed block (seed_ctx).
+  // The mock's context is the seed block (seed_ctx); one captured with
+  // its first word (sha2-hw-ctx-exact) resumes with that word.
   hw_init();
   for (int i = 0; i < 16; i++) hw_din(ctx[i]);
-  hw_din(w0);
+  hw_din(ctx[17] != 0 ? ctx[16] : w0);
 }
+#else
+#if SLH_HW_CR_ONCE
+#define C_INIT() (HASH->CR = CR_SHA256_BYTES | HASH_CR_INIT)
 #else
 #define C_INIT()                               \
   do {                                         \
     HASH->CR = CR_SHA256_BYTES;                \
     HASH->CR = CR_SHA256_BYTES | HASH_CR_INIT; \
   } while (0)
+#endif
 #define C_DCAL16()                                         \
   do {                                                     \
     HASH->STR = 16 << HASH_STR_NBLW_Pos;                   \
@@ -783,16 +891,23 @@ INLINE void c_restore(const uint32_t ctx[22], uint32_t w0) {
   // makes a loop through the FPU registers of the same copy in C.
   volatile uint32_t *csr = &HASH->CSR[0];
   uint32_t a, b;
+  // One line per instruction, no assembler loop: the compiler sizes an asm
+  // statement by its lines, and a short branch over an underestimated one
+  // does not assemble.
+#define ASM_CSR_PAIR(off)            \
+  "ldrd %[a], %[b], [%[src], #" #off \
+  "]\n"                              \
+  "strd %[a], %[b], [%[csr], #" #off "]\n"
   __asm volatile(
       "ldr %[a], [%[src]]\n"
-      "strd %[a], %[w0], [%[csr]]\n"
-      ".irp off, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80\n"
-      "ldrd %[a], %[b], [%[src], #\\off]\n"
-      "strd %[a], %[b], [%[csr], #\\off]\n"
-      ".endr\n"
+      "strd %[a], %[w0], [%[csr]]\n" ASM_CSR_PAIR(8) ASM_CSR_PAIR(16)
+          ASM_CSR_PAIR(24) ASM_CSR_PAIR(32) ASM_CSR_PAIR(40) ASM_CSR_PAIR(48)
+              ASM_CSR_PAIR(56) ASM_CSR_PAIR(64) ASM_CSR_PAIR(72)
+                  ASM_CSR_PAIR(80)
       : [a] "=&r"(a), [b] "=&r"(b)
       : [src] "r"(ctx), [csr] "r"(csr), [w0] "r"(w0)
       : "memory");
+#undef ASM_CSR_PAIR
 #else
   // CSR0..21 in pairs (CSR1 = w0).
   volatile uint64_t *csr = (volatile uint64_t *)&HASH->CSR[0];
@@ -804,22 +919,56 @@ INLINE void c_restore(const uint32_t ctx[22], uint32_t w0) {
 }
 #endif
 
-// The 64-byte seed block into DIN.
-INLINE void c_seed(const uint32_t seed[16]) {
+// Two words of the seed block, four zero words, into DIN: one line per
+// instruction, as in c_restore.
+#define ASM_SEED_PAIR(off)           \
+  "ldrd %[a], %[b], [%[src], #" #off \
+  "]\n"                              \
+  "str %[a], [%[din]]\n"             \
+  "str %[b], [%[din]]\n"
+#define ASM_ZERO4        \
+  "str %[a], [%[din]]\n" \
+  "str %[a], [%[din]]\n" \
+  "str %[a], [%[din]]\n" \
+  "str %[a], [%[din]]\n"
+
+// The 64-byte seed block into DIN. n16: the caller is an n = 16 digest,
+// whose block is PK.seed in four words and zeros (SLH_HW_SEED_ZEROS).
+INLINE void c_seed(const uint32_t seed[16], bool n16) {
+#if SLH_HW_SEED_ZEROS
+  if (n16) {
+#if SLH_HW_C_ASM_SEED && !defined(SLH_HW_MOCK)
+    volatile uint32_t *din = &HASH->DIN;
+    uint32_t a, b;
+    __asm volatile(ASM_SEED_PAIR(0) ASM_SEED_PAIR(
+                       8) "mov %[a], #0\n" ASM_ZERO4 ASM_ZERO4 ASM_ZERO4
+                   : [a] "=&r"(a), [b] "=&r"(b)
+                   : [src] "r"(seed), [din] "r"(din)
+                   : "memory");
+#else
+    hw_din(seed[0]);
+    hw_din(seed[1]);
+    hw_din(seed[2]);
+    hw_din(seed[3]);
+#pragma GCC unroll 12
+    for (int i = 0; i < 12; i++) hw_din(0);
+#endif
+    return;
+  }
+#else
+  (void)n16;
+#endif
 #if SLH_HW_C_ASM_SEED && !defined(SLH_HW_MOCK)
   // 8 ldrd and 16 str, as the assembly: the compiler instead keeps the
   // (loop-invariant) block in a stack copy and reloads it word by word.
   volatile uint32_t *din = &HASH->DIN;
   uint32_t a, b;
-  __asm volatile(
-      ".irp off, 0, 8, 16, 24, 32, 40, 48, 56\n"
-      "ldrd %[a], %[b], [%[src], #\\off]\n"
-      "str %[a], [%[din]]\n"
-      "str %[b], [%[din]]\n"
-      ".endr\n"
-      : [a] "=&r"(a), [b] "=&r"(b)
-      : [src] "r"(seed), [din] "r"(din)
-      : "memory");
+  __asm volatile(ASM_SEED_PAIR(0) ASM_SEED_PAIR(8) ASM_SEED_PAIR(16)
+                     ASM_SEED_PAIR(24) ASM_SEED_PAIR(32) ASM_SEED_PAIR(40)
+                         ASM_SEED_PAIR(48) ASM_SEED_PAIR(56)
+                 : [a] "=&r"(a), [b] "=&r"(b)
+                 : [src] "r"(seed), [din] "r"(din)
+                 : "memory");
 #else
   // Unrolled, as the assembly writes it (-O2 keeps the loop).
 #pragma GCC unroll 16
@@ -829,13 +978,13 @@ INLINE void c_seed(const uint32_t seed[16]) {
 
 // The seed block, or the saved context with ADRSc word 0 pending; then
 // ADRSc words 1..4 (word 4 with the top half of the hash address rh).
-INLINE void c_begin(bool ctx, const uint32_t *sc, const uint32_t aw[6],
-                    uint32_t rh) {
+INLINE void c_begin(bool ctx, bool n16, const uint32_t *sc,
+                    const uint32_t aw[6], uint32_t rh) {
   if (ctx) {
     c_restore(sc, aw[0]);
   } else {
     C_INIT();
-    c_seed(sc);
+    c_seed(sc, n16);
     hw_din(aw[0]);
   }
   wait_flag(HASH_FLAG_DINIS);
@@ -859,7 +1008,7 @@ INLINE void c_begin(bool ctx, const uint32_t *sc, const uint32_t aw[6],
 // F or PRF of a 16-byte value in v0..v3, in place.
 #define C_DIGEST4(ctx, sc, aw, rh, v0, v1, v2, v3) \
   do {                                             \
-    c_begin(ctx, sc, aw, rh);                      \
+    c_begin(ctx, true, sc, aw, rh);                \
     hw_din(rh >> 16 | v0 << 16);                   \
     hw_din(v0 >> 16 | v1 << 16);                   \
     hw_din(v1 >> 16 | v2 << 16);                   \
@@ -897,7 +1046,7 @@ INLINE void c_fors_leaf16(bool ctx, uint32_t out[4], const uint32_t prf_aw[6],
 INLINE void c_h16(bool ctx, uint32_t out[4], const uint32_t aw[6],
                   const uint32_t pair[8], const uint32_t *sc, uint32_t h) {
   uint32_t rh = __REV(h);
-  c_begin(ctx, sc, aw, rh);
+  c_begin(ctx, true, sc, aw, rh);
   uint32_t carry = rh >> 16;
 #pragma GCC unroll 8
   for (int i = 0; i < 8; i++) {
@@ -920,7 +1069,7 @@ INLINE void c_digest_n(bool ctx, uint32_t *d, const uint32_t aw[6],
   uint32_t t[8] = {0};
   for (uint32_t end = h + steps; h != end; h++) {
     uint32_t rh = __REV(h);
-    c_begin(ctx, sc, aw, rh);
+    c_begin(ctx, false, sc, aw, rh);
     uint32_t carry = rh >> 16;
     for (uint32_t j = 0; j < n / 4; j++) {
       hw_din(carry | d[j] << 16);
@@ -1033,30 +1182,43 @@ void slh_hw_h16(uint32_t out[4], const uint32_t aw[6], const uint32_t pair[8],
 
 // The mock has no context registers: its context is the seed block itself
 // (seed_ctx), so the context digests are the padded ones.
+// A context of sha2-hw-ctx-exact carries the first word it was taken with
+// (ctx[16], marked by ctx[17]) and the mock resumes with that, as the
+// engine would: a context picked for the wrong address gives a wrong digest
+// here too.
+#define MOCK_CTX_AW(name, aw, ctx) \
+  uint32_t name[6];                \
+  memcpy(name, aw, sizeof(name));  \
+  if ((ctx)[17] != 0) name[0] = (ctx)[16]
+
 void slh_hw_restore_ctx(const uint32_t ctx[22], uint32_t w0, uintptr_t hash) {
   (void)hash;
   hw_init();
   for (int j = 0; j < 16; j++) hw_din(ctx[j]);
-  hw_din(w0);
+  hw_din(ctx[17] != 0 ? ctx[16] : w0);
 }
 
 void slh_hw_chain16_ctx(uint32_t d[4], const uint32_t aw[6],
                         const uint32_t ctx[22], uint32_t h, uint32_t steps,
                         uintptr_t hash) {
-  slh_hw_chain16(d, aw, ctx, h, steps, hash);
+  MOCK_CTX_AW(a, aw, ctx);
+  slh_hw_chain16(d, a, ctx, h, steps, hash);
 }
 
 void slh_hw_fors_leaf16_ctx(uint32_t out[4], const uint32_t prf_aw[6],
                             const uint32_t leaf_aw[6], const uint32_t sk[4],
                             const uint32_t ctx[22], uint32_t idx,
                             uintptr_t hash) {
-  slh_hw_fors_leaf16(out, prf_aw, leaf_aw, sk, ctx, idx, hash);
+  MOCK_CTX_AW(p, prf_aw, ctx);
+  MOCK_CTX_AW(l, leaf_aw, ctx);
+  slh_hw_fors_leaf16(out, p, l, sk, ctx, idx, hash);
 }
 
 void slh_hw_h16_ctx(uint32_t out[4], const uint32_t aw[6],
                     const uint32_t pair[8], const uint32_t ctx[22], uint32_t h,
                     uintptr_t hash) {
-  slh_hw_h16(out, aw, pair, ctx, h, hash);
+  MOCK_CTX_AW(a, aw, ctx);
+  slh_hw_h16(out, a, pair, ctx, h, hash);
 }
 
 // slh_hw_digest_n: the value shifted by two bytes after ADRSc, its last
@@ -1090,7 +1252,8 @@ void slh_hw_digest_n(uint32_t *d, const uint32_t aw_in[6],
 void slh_hw_digest_n_ctx(uint32_t *d, const uint32_t aw[6],
                          const uint32_t ctx[22], uint32_t h, uint32_t steps,
                          uintptr_t hash, uint32_t n) {
-  slh_hw_digest_n(d, aw, ctx, h, steps, hash, n);
+  MOCK_CTX_AW(a, aw, ctx);
+  slh_hw_digest_n(d, a, ctx, h, steps, hash, n);
 }
 #else
 void slh_hw_digest_n(uint32_t *d, const uint32_t aw[6], const uint32_t seed[16],
@@ -1118,22 +1281,22 @@ void slh_hw_h16_ctx(uint32_t out[4], const uint32_t aw[6],
                     uintptr_t hash);
 #endif
 
-// The assembly digests of sha2-hw-opt5 (ctx = false) or sha2-hw-ctx
-// (ctx = true: resumed from hc->pre.hw_ctx). ctx is a constant at every
-// call site of the _impl functions below, so each backend gets its own
-// straight-line copy.
+// The assembly digests of sha2-hw-seed-replay-236c (ctx = false) or
+// sha2-hw-ctx (ctx = true: resumed from hc->pre.hw_ctx). ctx is a constant
+// at every call site of the _impl functions below, so each backend gets
+// its own straight-line copy.
 INLINE void hw_chain(bool ctx, const slh_hash_ctx *hc, uint32_t d[4],
                      const uint32_t aw[6], uint32_t h, uint32_t steps) {
 #if SLH_HW_GENERIC_N16
   if (ctx) {
-    slh_hw_digest_n_ctx(d, aw, hc->pre.hw_ctx, h, steps, HW_BASE, 16);
+    slh_hw_digest_n_ctx(d, aw, ctx_words(hc, aw[0]), h, steps, HW_BASE, 16);
   } else {
     slh_hw_digest_n(d, aw, hc->pre.hw_block, h, steps, HW_BASE, 16);
   }
   return;
 #endif
   if (ctx) {
-    slh_hw_chain16_ctx(d, aw, hc->pre.hw_ctx, h, steps, HW_BASE);
+    slh_hw_chain16_ctx(d, aw, ctx_words(hc, aw[0]), h, steps, HW_BASE);
   } else {
     slh_hw_chain16(d, aw, hc->pre.hw_block, h, steps, HW_BASE);
   }
@@ -1148,9 +1311,19 @@ INLINE void hw_fors_leaf(bool ctx, const slh_hash_ctx *hc, uint32_t out[4],
   hw_chain(ctx, hc, out, leaf_aw, idx, 1);
   return;
 #endif
+#if SLH_HW_CTX_EXACT
+  // One routine, one context: both addresses are in the same layer and
+  // tree, so their first words agree. If they ever did not, two digests.
+  if (ctx && hc->pre.hw_ctx_exact && prf_aw[0] != leaf_aw[0]) {
+    for (int i = 0; i < 4; i++) out[i] = sk[i];
+    hw_chain(ctx, hc, out, prf_aw, idx, 1);
+    hw_chain(ctx, hc, out, leaf_aw, idx, 1);
+    return;
+  }
+#endif
   if (ctx) {
-    slh_hw_fors_leaf16_ctx(out, prf_aw, leaf_aw, sk, hc->pre.hw_ctx, idx,
-                           HW_BASE);
+    slh_hw_fors_leaf16_ctx(out, prf_aw, leaf_aw, sk, ctx_words(hc, prf_aw[0]),
+                           idx, HW_BASE);
   } else {
     slh_hw_fors_leaf16(out, prf_aw, leaf_aw, sk, hc->pre.hw_block, idx,
                        HW_BASE);
@@ -1160,7 +1333,7 @@ INLINE void hw_fors_leaf(bool ctx, const slh_hash_ctx *hc, uint32_t out[4],
 INLINE void hw_h(bool ctx, const slh_hash_ctx *hc, uint32_t out[4],
                  const uint32_t aw[6], const uint32_t pair[8], uint32_t h) {
   if (ctx) {
-    slh_hw_h16_ctx(out, aw, pair, hc->pre.hw_ctx, h, HW_BASE);
+    slh_hw_h16_ctx(out, aw, pair, ctx_words(hc, aw[0]), h, HW_BASE);
   } else {
     slh_hw_h16(out, aw, pair, hc->pre.hw_block, h, HW_BASE);
   }
@@ -1177,7 +1350,7 @@ INLINE bool hw_n_asm(const slh_hash_ctx *hc) {
 INLINE void hw_digest_n(bool ctx, const slh_hash_ctx *hc, uint32_t *d,
                         const uint32_t aw[6], uint32_t h, uint32_t steps) {
   if (ctx) {
-    slh_hw_digest_n_ctx(d, aw, hc->pre.hw_ctx, h, steps, HW_BASE, hc->n);
+    slh_hw_digest_n_ctx(d, aw, ctx_words(hc, aw[0]), h, steps, HW_BASE, hc->n);
   } else {
     slh_hw_digest_n(d, aw, hc->pre.hw_block, h, steps, HW_BASE, hc->n);
   }
@@ -1377,10 +1550,10 @@ const slh_hash_vt slh_hash_sha2_hw_opt4 = {
 #endif
 
 // ---------------------------------------------------------------------------
-// sha2-hw-opt5: sha2-hw-opt4 with the FORS / PORS+FP leaves and tree nodes
-// in assembly too (slh_hw_fors_leaf16, slh_hw_h16). The tree walk stays in
-// C: it picks the next node and copies the auth path and Octopus nodes out.
-// Same outputs as sha2-hw-opt3.
+// sha2-hw-seed-replay-236c: sha2-hw-opt4 with the FORS / PORS+FP leaves and
+// tree nodes in assembly too (slh_hw_fors_leaf16, slh_hw_h16). The tree
+// walk stays in C: it picks the next node and copies the auth path and
+// Octopus nodes out. Same outputs as sha2-hw-opt3.
 // ---------------------------------------------------------------------------
 
 INLINE void fors_leaf_asm_impl(bool ctx, const slh_hash_ctx *hc, uint8_t *out,
@@ -1468,8 +1641,8 @@ static bool fors_tree_asm(const slh_hash_ctx *hc, uint8_t *root,
                             bulk);
 }
 
-const slh_hash_vt slh_hash_sha2_hw_opt5 = {
-    .name = "sha2-hw-opt5",
+const slh_hash_vt slh_hash_sha2_hw_seed_replay_236c = {
+    .name = "sha2-hw-seed-replay-236c",
     .adrs_layout = SLH_ADRS_COMPRESSED,
     .seed = seed,
     .thash = thash,
@@ -1484,40 +1657,110 @@ const slh_hash_vt slh_hash_sha2_hw_opt5 = {
 };
 
 // ---------------------------------------------------------------------------
-// sha2-hw-ctx: sha2-hw-opt5 with the assembly digests (chain steps, FORS
-// leaves, tree nodes) resumed from a saved HASH context instead of the
-// re-sent seed block. Same outputs as sha2-hw-opt5 (FIPS 205). The PRF of
-// each WOTS chain, T and the message hash still re-send the block.
+// sha2-hw-ctx: sha2-hw-seed-replay-236c with the assembly digests (chain
+// steps, FORS leaves, tree nodes) resumed from a saved HASH context instead
+// of the re-sent seed block. Same outputs (FIPS 205). The PRF of each WOTS
+// chain, T and the message hash still re-send the block.
 //
 // The context is CSR0..21 after the seed block and one data word; the
 // layout is undocumented (prodtest slh-hw-ctxmap found it), so seed_ctx
 // checks it against the padded path and falls back to that on a mismatch.
 // ---------------------------------------------------------------------------
 
-#define HW_CTX_WORDS 22
+#if SLH_HW_CTX_SELFCHECK_WIDE
+// One digest of ADRSc || xw words from the seed block and from the context,
+// compared on 160 bits (HR0..HR4).
+static bool ctx_check_digest(slh_hash_ctx *hc, const uint32_t aw[6],
+                             const uint32_t *x, size_t xw) {
+  const size_t len = SLH_ADRS_COMPRESSED + 4 * xw;
+  uint32_t a[5], b[5];
+  hc->pre.hw_ctx_ok = false;
+  write_adrs_and_words(hc, aw, x, xw);
+  finish(len, a, 5);
+  hc->pre.hw_ctx_ok = true;
+  write_adrs_and_words(hc, aw, x, xw);
+  finish(len, b, 5);
+  return memcmp(a, b, sizeof(a)) == 0;
+}
 
-static void seed_ctx(slh_hash_ctx *hc) {
+// Four first words (a bottom layer with a tree address, the top layer, all
+// ones, alternating bits), each with the F and the H length.
+static void ctx_selfcheck_wide(slh_hash_ctx *hc) {
+  static const uint32_t first[4] = {0xa5c33c00, 0x00000006, 0xffffffff,
+                                    0x55aa55aa};
+  static const uint32_t x[8] = {0x01234567, 0x89abcdef, 0xfedcba98, 0x76543210,
+                                0x0f1e2d3c, 0x4b5a6978, 0x8796a5b4, 0xc3d2e1f0};
+  uint32_t aw[6] = {0,          0x07060504, 0x0b0a0908,
+                    0x0f0e0d0c, 0x13121110, 0x17161514};
+  bool ok = true;
+  for (size_t i = 0; i < 4; i++) {
+    aw[0] = first[i];
+    ok &= ctx_check_digest(hc, aw, x, 4);
+    ok &= ctx_check_digest(hc, aw, x, 8);
+  }
+  hc->pre.hw_ctx_ok = ok;
+}
+#endif
+
+// exact: contexts per first word (sha2-hw-ctx-exact) instead of the one
+// with a pending word to substitute.
+static void seed_ctx_any(slh_hash_ctx *hc, bool exact) {
   seed(hc);
+#if SLH_HW_CTX_EXACT
+  hc->pre.hw_ctx_exact = exact;
+  if (exact) {
+    // Captured on demand (ctx_exact), under this number.
+    if (++g_ctx_key == 0) {
+      memzero(g_ctx_slots, sizeof(g_ctx_slots));
+      g_ctx_key = 1;
+    }
+    hc->pre.hw_ctx[0] = g_ctx_key;
+  }
+#endif
+  if (!exact) {
 #ifdef SLH_HW_MOCK
-  memcpy(hc->pre.hw_ctx, hc->pre.hw_block, sizeof(hc->pre.hw_block));
+    memcpy(hc->pre.hw_ctx, hc->pre.hw_block, sizeof(hc->pre.hw_block));
+    hc->pre.hw_ctx[17] = 0;  // resumes with the caller's first word
+#else
+    start(hc);
+    hw_din(0);  // the pending word; each digest writes its own into CSR1
+    while (hw_flag(HASH_FLAG_BUSY)) {
+    }
+    wait_flag(HASH_FLAG_DINIS);
+    for (int i = 0; i < HW_CTX_WORDS; i++) hc->pre.hw_ctx[i] = hw_csr_read(i);
+#endif
+  }
+#ifdef SLH_HW_MOCK
   hc->pre.hw_ctx_ok = true;
 #else
-  start(hc);
-  hw_din(0);  // the pending word; each digest writes its own into CSR1
-  while (hw_flag(HASH_FLAG_BUSY)) {
-  }
-  wait_flag(HASH_FLAG_DINIS);
-  for (int i = 0; i < HW_CTX_WORDS; i++) hc->pre.hw_ctx[i] = hw_csr_read(i);
   // Known answer: two chain steps both ways, from a fixed address and value.
   static const uint32_t aw[6] = {0x03020100, 0x07060504, 0x0b0a0908,
                                  0x0f0e0d0c, 0x13121110, 0x17161514};
   uint32_t a[4] = {1, 2, 3, 4}, b[4] = {1, 2, 3, 4};
   hc->pre.hw_ctx_ok = true;
-  hw_chain(false, hc, a, aw, 7, 2);
-  hw_chain(true, hc, b, aw, 7, 2);
+#if HW_ANY_N && SLH_HW_SEED_ZEROS
+  // slh_hw_chain16 then takes the n = 16 seed block for granted.
+  if (hc->n != 16) {
+    slh_hw_digest_n(a, aw, hc->pre.hw_block, 7, 2, HW_BASE, 16);
+    slh_hw_digest_n_ctx(b, aw, ctx_words(hc, aw[0]), 7, 2, HW_BASE, 16);
+  } else
+#endif
+  {
+    hw_chain(false, hc, a, aw, 7, 2);
+    hw_chain(true, hc, b, aw, 7, 2);
+  }
   hc->pre.hw_ctx_ok = memcmp(a, b, sizeof(a)) == 0;
 #endif
+#if SLH_HW_CTX_SELFCHECK_WIDE
+  if (hc->pre.hw_ctx_ok) ctx_selfcheck_wide(hc);
+#endif
 }
+
+static void seed_ctx(slh_hash_ctx *hc) { seed_ctx_any(hc, false); }
+
+#if SLH_HW_CTX_EXACT
+static void seed_ctx_exact(slh_hash_ctx *hc) { seed_ctx_any(hc, true); }
+#endif
 
 static void chain_ctx(const slh_hash_ctx *hc, uint8_t *out, const uint8_t *in,
                       const slh_adrs *adrs, uint32_t start_idx,
@@ -1574,6 +1817,25 @@ const slh_hash_vt slh_hash_sha2_hw_ctx = {
     .fors_tree = fors_tree_ctx,
     .opt_tree = true,
 };
+
+#if SLH_HW_CTX_EXACT
+// sha2-hw-ctx with a context per first ADRS word (ctx_exact): the same
+// slots, another seed function.
+const slh_hash_vt slh_hash_sha2_hw_ctx_exact = {
+    .name = "sha2-hw-ctx-exact",
+    .adrs_layout = SLH_ADRS_COMPRESSED,
+    .seed = seed_ctx_exact,
+    .thash = thash,
+    .t_begin = t_begin,
+    .t_absorb = t_absorb,
+    .t_finish = t_finish,
+    .chain = chain_ctx,
+    .wots_leaf = wots_leaf_ctx,
+    .fors_leaf = fors_leaf_ctx,
+    .fors_tree = fors_tree_ctx,
+    .opt_tree = true,
+};
+#endif
 
 #endif
 #endif

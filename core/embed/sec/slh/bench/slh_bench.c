@@ -25,8 +25,9 @@
 
 // The backends the benchmarks run: FIPS 205 SHA-2 (with the chain and leaf
 // slots) and SHAKE in software (trezor-crypto), and SHA-2 on the STM32U5
-// HASH peripheral, re-sending the seed block (opt5) or resuming from a saved
-// context (ctx). The plain sha2 backend is the host tests' reference.
+// HASH peripheral, re-sending the seed block (seed-replay) or resuming from a
+// saved context (ctx, ctx-exact). The plain sha2 backend is the host tests'
+// reference.
 const slh_bench_variant slh_bench_variants[] = {
 #if SLH_HASH_SHA2
     {"sha2-opt", &slh_hash_sha2_opt, 16, {35, 16, 0}},
@@ -39,8 +40,14 @@ const slh_bench_variant slh_bench_variants[] = {
     {"blake2", &slh_hash_blake2, 20, {53, 8, 0}},
 #endif
 #if SLH_HASH_SHA2_HW
-    {"sha2-hw-opt5", &slh_hash_sha2_hw_opt5, 16, {35, 16, 0}},
+    {"sha2-hw-seed-replay-236c",
+     &slh_hash_sha2_hw_seed_replay_236c,
+     16,
+     {35, 16, 0}},
     {"sha2-hw-ctx", &slh_hash_sha2_hw_ctx, 16, {35, 16, 0}},
+#if SLH_HW_CTX_EXACT
+    {"sha2-hw-ctx-exact", &slh_hash_sha2_hw_ctx_exact, 16, {35, 16, 0}},
+#endif
 #endif
 };
 

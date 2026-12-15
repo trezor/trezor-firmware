@@ -10,8 +10,9 @@ leanSPHINCS, SHRIMPS), on each hash backend of the signer in
 | `sha2-opt` | SHA-256 in software (trezor-crypto) | every model, emulator |
 | `shake` | SHAKE256 in software (trezor-crypto) | every model, emulator |
 | `blake2` | BLAKE2s / BLAKE2b in software (Bonsai's hash) | every model, emulator |
-| `sha2-hw-opt5` | SHA-256 on the HASH peripheral, seed block re-sent | STM32U5 models |
-| `sha2-hw-ctx` | SHA-256 on the HASH peripheral, saved context | STM32U5 models |
+| `sha2-hw-seed-replay-236c` | SHA-256 on the HASH peripheral, seed block re-sent | STM32U5 models |
+| `sha2-hw-ctx` | SHA-256 on the HASH peripheral, saved context (for benchmarks) | STM32U5 models |
+| `sha2-hw-ctx-exact` | SHA-256 on the HASH peripheral, a saved context per first ADRS word (for benchmarks) | STM32U5 models |
 
 Every SHA-2 backend uses the FIPS 205 form: PK.seed padded to a 64-byte
 block. The HASH backends' digests are C at -O2 with two short inline
@@ -66,7 +67,9 @@ Defines: the limits `SLH_MAX_N`, `SLH_MAX_D`, `SLH_MAX_K`, `SLH_MAX_TREE_H`,
 `SLH_HW_GENERIC_N16`, `SLH_HW_C` (1, the default: the HASH digests in C;
 0: from `slh_hw_chain_thumb2.S`), `SLH_HW_C_ASM_RESTORE` and
 `SLH_HW_C_ASM_SEED` (1, the default: the context restore and the seed
-block as inline assembly), and for measurements only `SLH_HW_LAYOUT_PAD`,
+block as inline assembly), how a HASH digest starts (`SLH_HW_CR_ONCE=0`,
+`SLH_HW_SEED_ZEROS=0`, `SLH_HW_CTX_EXACT=0`, `SLH_HW_CTX_SELFCHECK_WIDE`,
+see the README), and for measurements only `SLH_HW_LAYOUT_PAD`,
 `SLH_BENCH_STACK_PAD`. `SLH_HW_CFLAGS` replaces the HASH driver's `-O2`
 (empty: the firmware's `-Os`). For example a kernel as specialised as secmon, to
 time the same code in SRAM5 and SRAM2:
@@ -87,17 +90,18 @@ xtask build firmware -m T3W1 --benchmark -p test     # or --emulator
 List and run the benchmarks with trezorctl:
 
 ```sh
-trezorctl benchmark list 'crypto/slh-dsa/*'
-trezorctl benchmark run 'crypto/slh-dsa/128s/*'
+trezorctl benchmark list 'slh/*'
+trezorctl benchmark run 'slh/128s/*'
 ```
 
-Names are `crypto/slh-dsa/<params>/<backend>/<op>`: params `128s`, `128f`,
+Names are `slh/<params>/<backend>/<op>` (short, because the firmware sends
+them all in one message of at most 8,704 bytes): params `128s`, `128f`,
 `shrincs`, `bonsai`, `lean`, `shrimps`; op `keygen`, `sign` (every tree
 rebuilt), `sign-cached` (top tree from keygen's cache), `verify`,
 `known-answers`, and the signing variants `-usb-masked` (USB interrupt
 masked by the kernel during the call) and `-usb-stopped` (`usb_stop()` ...
 `usb_start()` around it). The drafts sign with the top tree cached only.
-`crypto/slh-dsa/kat/<backend>` checks the hash-level known answers. Each
+`slh/kat/<backend>` checks the hash-level known answers. Each
 request times one operation and returns milliseconds to the microsecond.
 
 ### Signing in steps, with progress
@@ -132,7 +136,8 @@ moves only with animations on: the set `stepped` builds with
 - `core/tools/slh_experiments.py`: builds, flashes and measures variants and
   writes `report.md` with all tables. `list` shows the variants and the
   experiment sets (`baseline`, `placement`, `support`, `secmon-n20`,
-  `c-vs-asm`, `c-vs-asm-2`, `c-final`, `layout`, `isolation`, `stepped`); `run <set>`
+  `c-vs-asm`, `c-vs-asm-2`, `c-final`, `layout`, `isolation`, `stepped`,
+  `start`); `run <set>`
   runs one (`--from <label>` resumes), `build <variant>` only builds. The
   report starts with a summary: the baseline in absolute values, every
   other variant against it.
@@ -151,3 +156,9 @@ core/tools/slh_tables.py results/placement/kernel-n16.json
 - Core unit test (emulator): `make -C core test TESTOPTS=test_apps.benchmark.slh.py`.
 - Device tests: `pytest tests/device_tests/test_benchmark_slh.py`
   (the sets are marked `slow`).
+- HASH context on the device: `pytest tests/device_tests/test_benchmark_slh.py -k hash_`
+  (the start-method matrix with USB on and masked, a soak of
+  `SLH_HASH_SOAK_ROUNDS` runs with new inputs, the register liveness map,
+  and `SLH_HASH_BENCH_BATCHES` batches of cycles per digest). Run it on
+  every MCU and silicon revision the saved context is enabled for; each
+  report names the silicon ID.

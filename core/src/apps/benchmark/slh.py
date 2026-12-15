@@ -10,6 +10,11 @@ OFFICIAL = 8  # official vectors: NIST ACVP (SLH-DSA), the SHRINCS BIP
 # Signing in steps: begin (returns the total progress), step (the progress
 # done), finish; the session stays in the secure world in between.
 SIGN_BEGIN, SIGN_STEP, SIGN_FINISH = 12, 13, 14
+HASH_CONTEXT_TEST = 9
+SIGN_CHECKED = 10
+HASH_PREEMPTION_TEST = 11
+HASH_LIVENESS_TEST = 15
+HASH_START_BENCH = 16
 _OP_MASK = 0xFF
 # Flag for the signing operations: the kernel masks the USB interrupt for
 # the whole call (no effect on the emulator).
@@ -35,13 +40,28 @@ SKIP_BUSY = 0x4000
 # whole run (with PROGRESS).
 PAINT_TIME = 0x8000
 _KERNEL, _SECMON = 1, 2
-LAST_RESULT = "crypto/slh-dsa/last-result"
+LAST_RESULT = "slh/last-result"
 
 # Hash backends and parameter sets, by their ids there. The SHA-2 backends
 # all compute SLH-DSA-SHA2, "shake" computes SLH-DSA-SHAKE.
-VARIANTS = ("sha2", "sha2-opt", "shake", "sha2-hw-opt5", "sha2-hw-ctx", "blake2")
+VARIANTS = (
+    "sha2",
+    "sha2-opt",
+    "shake",
+    "sha2-hw-seed-replay-236c",
+    "sha2-hw-ctx",
+    "blake2",
+    "sha2-hw-ctx-exact",
+)
+# Every name goes into one BenchmarkNames reply, which must fit THP's
+# 8,704-byte buffer: hence the short "slh/" in front of each, and a short
+# list for sha2-hw-ctx-exact, which differs from sha2-hw-ctx in how a digest
+# starts (keygen and the signing times of 128s show it). The cross-checked
+# signature is timed on sha2-hw-ctx.
+_EXACT = "sha2-hw-ctx-exact"
+_CHECKED = "sha2-hw-ctx"
 # Backends registered for some sets only: BLAKE2 is Bonsai's hash.
-_ONLY = {"blake2": ("bonsai",)}
+_ONLY = {"blake2": ("bonsai",), _EXACT: ("128s",)}
 PARAMS = ("128s", "128f", "shrincs", "bonsai", "lean", "shrimps")
 _TITLES = (
     "SLH-DSA-128s",
@@ -131,7 +151,7 @@ _STEPS = {
     "bonsai": 18 + 3,
     "lean": 16 + 3,
 }
-_STEPPED_VARIANTS = ("sha2-hw-opt5", "sha2-hw-ctx")
+_STEPPED_VARIANTS = ("sha2-hw-seed-replay-236c", "sha2-hw-ctx")
 if __debug__:
     from trezor import utils
 
@@ -144,6 +164,7 @@ _OP_LABELS = {
     KEYGEN: "keygen",
     SIGN_FULL: "sign",
     SIGN: "sign, top tree cached",
+    SIGN_CHECKED: "sign, software cross-check",
     VERIFY: "verify",
 }
 
@@ -276,7 +297,7 @@ class SlhDsaBenchmark:
         op &= _OP_MASK
         if op == KEYGEN:
             _last["state"] |= _HAVE_KEY
-        elif op in (SIGN, SIGN_FULL):
+        elif op in (SIGN, SIGN_FULL, SIGN_CHECKED):
             _last["state"] |= _HAVE_SIG
 
     def prepare(self) -> None:
@@ -320,7 +341,7 @@ class SlhDsaBenchmark:
         return BenchmarkResult(value="usb-stopped", unit="")
 
     def get_result(self, duration_us: int, repetitions: int) -> BenchmarkResult:
-        if (self.op & _OP_MASK) in (SIGN, SIGN_FULL):
+        if (self.op & _OP_MASK) in (SIGN, SIGN_FULL, SIGN_CHECKED):
             self._run(CHECK)
         del self.work
         self.layout = None
@@ -453,6 +474,126 @@ class SlhDsaProgressPaint:
         return BenchmarkResult(value=f"{us // 1000}.{us % 1000:03d}", unit="ms")
 
 
+class SlhHashContextTest:
+    """Compare STM32U5 HASH context restores against software SHA-256.
+
+    With soak, every run draws new inputs (seed blocks, first words, tails,
+    predecessor states); the result names the seed. Without, the inputs are
+    fixed, so a run can be repeated."""
+
+    minimum_duration_us = 0
+    # test_result in core/embed/sec/slh/tests/slh_hw_context_probe.c
+    WORDS = 13
+    UNIT = "silicon ID/digests/routines/poison kept/lost/after INIT/seed"
+
+    def __init__(self, flags: int, soak: bool = False) -> None:
+        self.flags = flags
+        self.soak = soak
+
+    def screen(self) -> tuple[str, str]:
+        detail = "HASH context soak" if self.soak else "HASH context test"
+        if self.flags & USB_MASKED:
+            detail += "\nUSB IRQ masked"
+        return ("SLH-DSA", detail)
+
+    def prepare(self) -> None:
+        self.work = bytearray(4 * self.WORDS)
+
+    def _read_word(self, index: int) -> int:
+        offset = 4 * index
+        return int.from_bytes(self.work[offset : offset + 4], "little")
+
+    def run(self) -> None:
+        variant = VARIANTS.index("sha2-hw-ctx")
+        seed = 0
+        if self.soak:
+            from trezor.crypto import random
+
+            seed = int.from_bytes(random.bytes(4), "little") or 1
+        self.work[0:4] = seed.to_bytes(4, "little")
+        if not slh_benchmark.run(HASH_CONTEXT_TEST | self.flags, variant, 0, self.work):
+            raise ValueError(
+                f"HASH context test failed on silicon {self._read_word(0):08x} "
+                f"with seed {self._read_word(8):08x} "
+                f"after {self._read_word(1)} digests and {self._read_word(9)} "
+                f"routine results (method {self._read_word(2)}, "
+                f"phase {self._read_word(6)}, history {self._read_word(7)}, "
+                f"first word {self._read_word(3):08x}, "
+                f"tail bytes {self._read_word(4)}, omitted CSR {self._read_word(5)})"
+            )
+
+    def get_result(self, duration_us: int, repetitions: int) -> BenchmarkResult:
+        return BenchmarkResult(
+            value=f"{self._read_word(0):08x}/{self._read_word(1)}"
+            f"/{self._read_word(9)}/{self._read_word(10)}/{self._read_word(11)}"
+            f"/{self._read_word(12)}/{self._read_word(8):08x}",
+            unit=self.UNIT,
+        )
+
+
+class SlhHashWords(SlhHashContextTest):
+    """A HASH probe that returns its record as decimal words."""
+
+    OP = 0
+    WORDS = 0
+    UNIT = ""
+    TITLE = ""
+
+    def screen(self) -> tuple[str, str]:
+        detail = self.TITLE
+        if self.flags & USB_MASKED:
+            detail += "\nUSB IRQ masked"
+        return ("SLH-DSA", detail)
+
+    def run(self) -> None:
+        variant = VARIANTS.index("sha2-hw-ctx")
+        if not slh_benchmark.run(self.OP | self.flags, variant, 0, self.work):
+            raise ValueError(f"{self.TITLE} failed: {self._values()}")
+
+    def _values(self) -> str:
+        return "/".join(str(self._read_word(i)) for i in range(self.WORDS))
+
+    def get_result(self, duration_us: int, repetitions: int) -> BenchmarkResult:
+        return BenchmarkResult(value=self._values(), unit=self.UNIT)
+
+
+class SlhHashLivenessTest(SlhHashWords):
+    """Which HASH context registers a restore needs (liveness_result)."""
+
+    OP = HASH_LIVENESS_TEST
+    WORDS = 12
+    UNIT = "HASH context liveness"
+    TITLE = "HASH context liveness"
+
+
+class SlhHashStartBench(SlhHashWords):
+    """Cycles of the assembly digests, results checked (bench_result)."""
+
+    OP = HASH_START_BENCH
+    WORDS = 10
+    UNIT = "HASH start cycles"
+    TITLE = "HASH start benchmark"
+
+
+class SlhHashPreemptionTest(SlhHashContextTest):
+    def screen(self) -> tuple[str, str]:
+        return ("SLH-DSA", "HASH timer preemption test")
+
+    def prepare(self) -> None:
+        self.work = bytearray(36)
+
+    def run(self) -> None:
+        variant = VARIANTS.index("sha2-hw-ctx")
+        if not slh_benchmark.run(HASH_PREEMPTION_TEST, variant, 0, self.work):
+            raise ValueError(f"HASH preemption results: {self._values()}")
+
+    def _values(self) -> str:
+        return "/".join(str(self._read_word(i)) for i in range(9))
+
+    def get_result(self, duration_us: int, repetitions: int) -> BenchmarkResult:
+        return BenchmarkResult(value=self._values(), unit="HASH timer sweep")
+
+
 class SlhDsaLastResult:
     """The result of the last "-usb-stopped" benchmark, handed out once."""
 
@@ -477,9 +618,14 @@ class SlhDsaLastResult:
         return BenchmarkResult(value=value, unit="ms")
 
 
-def _add(benchmarks: dict, v: int, built: list[int], suffix: str, flags: int) -> None:
+def _add(
+    benchmarks: dict, v: int, built: list[int], suffix: str, flags: int, wide: bool
+) -> None:
+    """wide: the HASH backends run the drafts too (a secmon built for
+    n <= 20). With their names the list would not fit, so such a build
+    leaves the stepped and the USB-stopped signatures out."""
     variant = VARIANTS[v] + suffix
-    benchmarks["crypto/slh-dsa/kat/" + variant] = SlhDsaKat(v, built[0], flags)
+    benchmarks["slh/kat/" + variant] = SlhDsaKat(v, built[0], flags)
     for p in built:
         params = PARAMS[p]
         for name, op in OPS:
@@ -493,20 +639,44 @@ def _add(benchmarks: dict, v: int, built: list[int], suffix: str, flags: int) ->
                 continue
             if op & PAINT_TIME and VARIANTS[v] != _STEPPED_VARIANTS[-1]:
                 continue  # one backend is enough (BenchmarkNames fits THP)
-            key = "crypto/slh-dsa/" + params + "/" + variant + "/" + name
+            if wide and op & (STEPPED | USB_STOPPED):
+                continue
+            if VARIANTS[v] == _EXACT and op not in (
+                KEYGEN,
+                SIGN_FULL,
+                SIGN,
+                SIGN | USB_MASKED,
+            ):
+                continue
+            key = "slh/" + params + "/" + variant + "/" + name
             benchmarks[key] = SlhDsaBenchmark(v, p, op, flags)
-        key = "crypto/slh-dsa/" + params + "/" + variant + "/known-answers"
+        if params == "128s" and VARIANTS[v] == _CHECKED:
+            key = "slh/128s/" + variant + "/sign-checked"
+            benchmarks[key] = SlhDsaBenchmark(v, p, SIGN_CHECKED, flags)
+        key = "slh/" + params + "/" + variant + "/known-answers"
         benchmarks[key] = SlhDsaKnownAnswers(v, p, flags)
 
 
 def add_benchmarks(benchmarks: dict) -> None:
-    """Register crypto/slh-dsa/<params>/<backend>/<op> and
-    crypto/slh-dsa/kat/<backend> for the backends built on this device, and
+    """Register slh/<params>/<backend>/<op> and
+    slh/kat/<backend> for the backends built on this device, and
     LAST_RESULT. A backend that the kernel runs and secmon has too also gets
     <backend>@secmon: the same code from secmon's RAM."""
     benchmarks[LAST_RESULT] = SlhDsaLastResult()
-    benchmarks["crypto/slh-dsa/ui/progress-paint"] = SlhDsaProgressPaint(False)
-    benchmarks["crypto/slh-dsa/ui/progress-paint-border"] = SlhDsaProgressPaint(True)
+    wide = slh_benchmark.work_bytes(VARIANTS.index("sha2-hw-ctx"), 3) != 0
+    benchmarks["slh/ui/progress-paint"] = SlhDsaProgressPaint(False)
+    benchmarks["slh/ui/progress-paint-border"] = SlhDsaProgressPaint(True)
+    if slh_benchmark.work_bytes(VARIANTS.index("sha2-hw-ctx"), 0):
+        benchmarks["slh/hash-context"] = SlhHashContextTest(0)
+        benchmarks["slh/hash-context-usb-masked"] = SlhHashContextTest(USB_MASKED)
+        benchmarks["slh/hash-context-soak"] = SlhHashContextTest(0, True)
+        benchmarks["slh/hash-liveness"] = SlhHashLivenessTest(0)
+        benchmarks["slh/hash-start-bench"] = SlhHashStartBench(0)
+        benchmarks["slh/hash-start-bench-usb-masked"] = SlhHashStartBench(USB_MASKED)
+        if slh_benchmark.run(
+            HASH_PREEMPTION_TEST, VARIANTS.index("sha2-hw-ctx"), 0, None
+        ):
+            benchmarks["slh/hash-preemption"] = SlhHashPreemptionTest(0)
     for v in range(len(VARIANTS)):
         built = [
             p
@@ -516,7 +686,7 @@ def add_benchmarks(benchmarks: dict) -> None:
         ]
         if not built:
             continue
-        _add(benchmarks, v, built, "", 0)
+        _add(benchmarks, v, built, "", 0, wide)
         twins = [
             p
             for p in built
@@ -524,4 +694,4 @@ def add_benchmarks(benchmarks: dict) -> None:
             and slh_benchmark.where(v, p, IN_SECMON) == _SECMON
         ]
         if twins:
-            _add(benchmarks, v, twins, "@secmon", IN_SECMON)
+            _add(benchmarks, v, twins, "@secmon", IN_SECMON, wide)

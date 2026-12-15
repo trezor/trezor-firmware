@@ -46,15 +46,19 @@ typedef enum {
   SLH_SECURE_OP_CHECK = 6,       // key and signature against known answers
   SLH_SECURE_OP_WHERE = 7,       // where it runs: SLH_SECURE_IN_*; 0: nowhere
   SLH_SECURE_OP_OFFICIAL = 8,    // official vectors: NIST ACVP, SHRINCS BIP
+  SLH_SECURE_OP_HASH_CONTEXT_TEST = 9,  // hardware-only context checks
+  SLH_SECURE_OP_SIGN_CHECKED = 10,      // software root cross-check and verify
+  SLH_SECURE_OP_HASH_PREEMPTION_TEST = 11,  // controlled timer preemption
   // Signing in steps (slh_sign_begin ..), the fixed message with the top
   // tree cached, the signature into the work buffer: BEGIN returns the
   // total progress in hash units, STEP the units done (the total after the
   // last step), FINISH 1 for a complete signature; 0 on failure. The
-  // session stays in this world's RAM between the calls. (9 to 11 are
-  // taken by work in progress elsewhere.)
+  // session stays in this world's RAM between the calls.
   SLH_SECURE_OP_SIGN_BEGIN = 12,
   SLH_SECURE_OP_SIGN_STEP = 13,
   SLH_SECURE_OP_SIGN_FINISH = 14,
+  SLH_SECURE_OP_HASH_LIVENESS_TEST = 15,  // context registers a restore writes
+  SLH_SECURE_OP_HASH_START_BENCH = 16,    // cycles of the HASH digests
 } slh_secure_op;
 
 typedef enum {
@@ -75,12 +79,15 @@ typedef enum {
 #define SLH_SECURE_FLAG_IN_SECMON 0x400u
 
 typedef enum {
-  SLH_SECURE_SHA2 = 0,          // FIPS 205 SHA-2, trezor-crypto
-  SLH_SECURE_SHA2_OPT = 1,      // the same with the chain/leaf slots
-  SLH_SECURE_SHAKE = 2,         // FIPS 205 SHAKE, trezor-crypto
-  SLH_SECURE_SHA2_HW_OPT5 = 3,  // HASH peripheral, seed block re-sent
-  SLH_SECURE_SHA2_HW_CTX = 4,   // HASH peripheral, saved context
-  SLH_SECURE_BLAKE2 = 5,        // BLAKE2s / BLAKE2b (Bonsai), trezor-crypto
+  SLH_SECURE_SHA2 = 0,      // FIPS 205 SHA-2, trezor-crypto
+  SLH_SECURE_SHA2_OPT = 1,  // the same with the chain/leaf slots
+  SLH_SECURE_SHAKE = 2,     // FIPS 205 SHAKE, trezor-crypto
+  SLH_SECURE_SHA2_HW_SEED_REPLAY_236C =
+      3,                       // HASH peripheral, seed block re-sent
+  SLH_SECURE_SHA2_HW_CTX = 4,  // HASH peripheral, saved context
+  SLH_SECURE_BLAKE2 = 5,       // BLAKE2s / BLAKE2b (Bonsai), trezor-crypto
+  SLH_SECURE_SHA2_HW_CTX_EXACT = 6,  // HASH peripheral, a saved context per
+                                     // first ADRS word
   SLH_SECURE_VARIANT_COUNT,
 } slh_secure_variant;
 

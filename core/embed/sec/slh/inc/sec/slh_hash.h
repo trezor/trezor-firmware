@@ -64,6 +64,11 @@
 #ifndef SLH_HASH_SHA2_HW
 #define SLH_HASH_SHA2_HW 0
 #endif
+// sha2-hw-ctx-exact, for benchmarks: built with the HASH backends unless
+// SLH_HW_CTX_EXACT = 0.
+#ifndef SLH_HW_CTX_EXACT
+#define SLH_HW_CTX_EXACT SLH_HASH_SHA2_HW
+#endif
 
 // ADRS in the backend's byte layout, so setting a field is one store and
 // hashing it is one copy. FIPS 205 defines both layouts.
@@ -115,6 +120,8 @@ typedef struct {
       uint32_t hw_block[16];  // seed block, ready for the HASH data register
       uint32_t hw_ctx[22];    // HASH context after it (sha2-hw-ctx)
       bool hw_ctx_ok;         // hw_ctx passed its known-answer check
+      bool hw_ctx_exact;      // a context per first ADRS word instead
+                              // (sha2-hw-ctx-exact); hw_ctx[0] numbers the key
     };
   } pre;
 } slh_hash_ctx;
@@ -291,11 +298,18 @@ extern const slh_hash_vt slh_hash_sha2_hw_opt3;
 // sha2-hw-opt3 with the WOTS chain steps in assembly.
 extern const slh_hash_vt slh_hash_sha2_hw_opt4;
 #endif  // SLH_HW_STEPS
-// sha2-hw-opt4 with the FORS / PORS+FP leaves and nodes in assembly too.
-extern const slh_hash_vt slh_hash_sha2_hw_opt5;
-// sha2-hw-opt5 with its assembly digests resumed from a saved HASH context
-// instead of the re-sent seed block; FIPS 205 output.
+// sha2-hw-opt4 with the FORS / PORS+FP leaves and nodes in assembly too:
+// the seed block re-sent before every digest, the HASH backend to use.
+// 236c: an F takes 236 cycles on a Safe 7 (silicon 0x10016476).
+extern const slh_hash_vt slh_hash_sha2_hw_seed_replay_236c;
+// sha2-hw-seed-replay-236c with its assembly digests resumed from a saved
+// HASH context instead of the re-sent seed block; FIPS 205 output.
 extern const slh_hash_vt slh_hash_sha2_hw_ctx;
+#if SLH_HW_CTX_EXACT
+// sha2-hw-ctx with a context captured for each first ADRS word, so the
+// registers go back exactly as they were read.
+extern const slh_hash_vt slh_hash_sha2_hw_ctx_exact;
+#endif
 #endif
 
 void slh_hash_init(slh_hash_ctx *hc, const slh_hash_vt *vt, uint8_t n,

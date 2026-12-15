@@ -32,8 +32,13 @@
 
 #include "sha2.h"
 
-static const char *const vnames[] = {"sha2",         "sha2-opt",    "shake",
-                                     "sha2-hw-opt5", "sha2-hw-ctx", "blake2"};
+static const char *const vnames[] = {"sha2",
+                                     "sha2-opt",
+                                     "shake",
+                                     "sha2-hw-seed-replay-236c",
+                                     "sha2-hw-ctx",
+                                     "blake2",
+                                     "sha2-hw-ctx-exact"};
 // By slh_secure_params; a profile may leave sets out (slh_config.h).
 static const char *const pnames[] = {"128s",   "128f", "shrincs",
                                      "bonsai", "lean", "shrimps"};
@@ -136,6 +141,14 @@ int main(int argc, char **argv) {
         printf("},  // %s %s\n", vnames[v], pnames[p]);
       } else {
         ok &= slh_bench_local(SLH_SECURE_OP_CHECK, v, p, w, need) == 1;
+        if (p == SLH_SECURE_128S && (v == SLH_SECURE_SHA2_HW_SEED_REPLAY_236C ||
+                                     v == SLH_SECURE_SHA2_HW_CTX ||
+                                     v == SLH_SECURE_SHA2_HW_CTX_EXACT)) {
+          ok &= slh_bench_local(SLH_SECURE_OP_SIGN_CHECKED, v, p, w,
+                                need - 1) == 0;
+          ok &= slh_bench_local(SLH_SECURE_OP_SIGN_CHECKED, v, p, w, need) == 1;
+          ok &= memcmp(full, w + sig_off, need - sig_off) == 0;
+        }
         w[sig_off + 100] ^= 1;
         ok &= slh_bench_local(SLH_SECURE_OP_VERIFY, v, p, w, need) == 0;
         ok &= slh_bench_local(SLH_SECURE_OP_CHECK, v, p, w, need) == 0;

@@ -19,7 +19,7 @@
 
 Input: the JSON that tests/device_tests/test_benchmark_slh.py writes
 (SLH_BENCH_JSON): {"ms": {name: ms}, "vectors": {...}, "samples": {...}},
-names "crypto/slh-dsa/<params>/<backend>/<op>".
+names "slh/<params>/<backend>/<op>".
 
 Every table shows each value with its change against the row above.
 
@@ -35,7 +35,7 @@ from pathlib import Path
 
 import click
 
-PREFIX = "crypto/slh-dsa/"
+PREFIX = "slh/"
 TITLES = {
     "128s": "SLH-DSA-SHA2-128s",
     "128f": "SLH-DSA-SHA2-128f",
@@ -66,8 +66,9 @@ BACKEND_ORDER = (
     "sha2-opt@secmon",
     "shake",
     "blake2",
-    "sha2-hw-opt5",
+    "sha2-hw-seed-replay-236c",
     "sha2-hw-ctx",
+    "sha2-hw-ctx-exact",
 )
 OPS = (
     ("keygen", "keygen"),
@@ -186,7 +187,7 @@ def scheme_report(res: dict, model: str = "T3W1") -> str:
 
 
 def short_name(name: str) -> str:
-    """crypto/slh-dsa/128s/sha2-hw-ctx/sign-cached-usb-masked -> 128s ctx
+    """slh/128s/sha2-hw-ctx/sign-cached-usb-masked -> 128s ctx
     sign-cached masked"""
     n = name.replace(PREFIX, "").replace("sha2-hw-", "").replace("/", " ")
     return n.replace("-usb-masked", " masked").replace("-usb-stopped", " stopped")

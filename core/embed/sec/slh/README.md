@@ -48,25 +48,94 @@ With one backend, `-DSLH_HASH_ONLY=slh_hash_x` makes the calls direct.
 | `sha2` | SHA-256 (FIPS 205 SHA2, cat. 1) | everywhere | midstate after the padded PK.seed block |
 | `sha2-opt` | same | everywhere | chain, WOTS-key and FORS-leaf slots: one compression per F from a block built once per chain |
 | `shake` | SHAKE256 (FIPS 205 SHAKE) | everywhere | one Keccak-f per F/H |
-| `sha2-hw-opt5` | SHA-256 on the HASH peripheral | STM32U5, secure world | chain steps, FORS leaves and tree nodes in C (-O2, two inline-assembly bursts; `SLH_HW_C=0`: Thumb-2 in `slh_hw_chain_thumb2.S`); re-sends the 64-byte seed block per digest |
-| `sha2-hw-ctx` | same | STM32U5, secure world | as opt5, resuming each digest from a saved context instead of the seed block |
+| `sha2-hw-seed-replay-236c` | SHA-256 on the HASH peripheral | STM32U5, secure world | chain steps, FORS leaves and tree nodes in C (-O2, two inline-assembly bursts; `SLH_HW_C=0`: Thumb-2 in `slh_hw_chain_thumb2.S`); re-sends the 64-byte seed block per digest. The one to use: documented behaviour of the peripheral only. `236c`: an F takes 236 cycles on a Safe 7 |
+| `sha2-hw-ctx` | same | STM32U5, secure world | as seed-replay, resuming each digest from a saved context instead of the seed block; kept for benchmarks |
+| `sha2-hw-ctx-exact` | same | STM32U5, secure world | as ctx, with a context captured for each first ADRS word; kept for benchmarks |
 
 Every SHA-2 backend gives the same keys and signatures. `sha2-hw`,
 `-opt`, `-opt2`, `-opt3` and `-opt4` are the steps from the C driver to
-opt5, kept for the host tests; `keccak` (SHAKE layout with Keccak-256) is
-a placeholder for an Ethereum-oriented variant.
+`sha2-hw-seed-replay-236c`, kept for the host tests; `keccak` (SHAKE
+layout with Keccak-256) is a placeholder for an Ethereum-oriented variant.
 
-### Saved HASH context (`sha2-hw-ctx`)
+### How a HASH digest starts
 
-The peripheral cannot load a midstate, but its context-swap registers can
-be restored. After the seed block and one data word, `CSR0..21` hold all a
-resume needs: the configuration, the pending first data word (`CSR1`), the
-message length and the hash state twice. `seed_ctx` saves them once per
-key; each digest writes them back in one `ldrd`/`strd` burst after INIT,
-with `CSR1` set to its own first ADRS word. On a T3W1 that makes an F 205
-cycles against 244 with the seed block re-sent, and 128s signing about 13%
-faster. The register layout is not documented, so `seed_ctx` checks two
-chain steps against the padded path and falls back to it on a mismatch.
+The peripheral cannot load a midstate, so every digest has to get past the
+64-byte seed block first. Three ways, measured on a Safe 7 (silicon
+`0x10016476`; one firmware with the C digests, its secmon built for
+n <= 20; medians of five SLH-DSA-SHA2-128s runs, signing with the top tree
+cached, USB interrupts on; cycles per F in a 512-step chain):
+
+| Backend | Start | Cycles per F | Keygen | Sign | Against seed replay |
+|---|---|---:|---:|---:|---:|
+| `sha2-hw-seed-replay-236c` | the seed block again: one `CR` write, PK.seed, twelve zero words from a register | 236.4 | 476.5 ms | 3,258.4 ms | |
+| `sha2-hw-ctx` | INIT, then 22 saved context registers with the digest's first ADRS word written into `CSR1` | 213.6 | 442.3 ms | 3,045.9 ms | -6.5% |
+| `sha2-hw-ctx-exact` | INIT, then the 22 registers of a context captured with that first word | 213.1 | 446.6 ms | 3,085.2 ms | -5.3% |
+
+`sha2-hw-seed-replay-236c` is the default, named after its cycles per F.
+With the assembly digests (`SLH_HW_C=0`), where the change was measured, it
+went from 277.2 cycles and 3,716.4 ms with two `CR` writes and the whole
+block loaded from memory (`SLH_HW_CR_ONCE=0 SLH_HW_SEED_ZEROS=0`) to 240.5
+and 3,397.7: 9% off a signature and more than half of what the saved
+context had over it. It uses the peripheral only as ST documents it, and
+keeps no state between digests.
+
+The context backends are faster by a compression of the seed block, less
+22 register writes, and rest on behaviour ST does not document:
+
+- `sha2-hw-ctx`: that `CSR1` holds the pending data word, and that
+  `CSR22..37` can be left out after the seed block. One context per key.
+- `sha2-hw-ctx-exact`: only that `CSR22..37` can be left out: the 22
+  registers go back as they were read. One context per first ADRS word
+  (the layer and the top of the tree address: one per layer of a
+  signature), captured on demand into a table of eight.
+
+Both check two chain steps against the seed block when a key is set up and
+fall back to it on a mismatch (`SLH_HW_CTX_SELFCHECK_WIDE=1`: four first
+words, both digest lengths, 160 bits). What the Safe 7 showed
+(`tests/slh_hw_context_probe.c`, software SHA-256 as the oracle):
+
+- no wrong digest in 16 million comparisons: eight ways to start a digest
+  over 48 first words (every bit alone, zero, all ones, address-like,
+  random), 129 tail lengths and seven predecessor states (a finished
+  digest, two kinds of half-fed message, another message's 38 registers,
+  the multi-part DMA bit in `CR`, the clock gated, the peripheral reset),
+  then the chain, tree node and FORS leaf digests themselves, with new
+  random inputs in each of 156 runs (144 with the assembly digests, 12
+  with the C ones);
+- other values written into `CSR22..37` read back, and INIT, which every
+  restore starts with, cleared them all; the values a context holds there
+  depend on the state, and the engine ignores them;
+- a timer interrupt swept over the restore hit every paired store, about
+  130 times per sweep, and changed no digest; USB interrupts on or masked
+  made no difference;
+- INIT already leaves in `CSR2` and `CSR5` what the context holds there:
+  20 writes would do;
+- a complemented value in one restored register froze the MCU, USB
+  included, until a power cycle. A corrupted saved context is therefore
+  not a wrong digest but a dead device, which no bounded wait recovers;
+  the seed block has no such state.
+
+A wrong digest in a tree node off the signing path goes into the
+authentication path, so the signature still verifies while a WOTS key
+signs a second root: a product on a context backend should sign with
+`SLH_SIGN_ROOTS` and `sha2-hw-seed-replay-236c` as the second backend, only on silicon
+that passed the checks above (they name the silicon ID), with a watchdog
+for the freeze. Not tested: other MCUs and revisions (STM32U585 of the
+Safe 5 and Safe 3, U5A), voltage and temperature, interrupts outside the
+restore, the real `hash_processor` in between. STM32H5 parts have 103
+context registers, not 54: nothing here carries over.
+
+On the device (benchmark firmware, run by
+`tests/device_tests/test_benchmark_slh.py -k hash_`), every wait bounded:
+
+- `hash-context`: the start-method matrix above; `hash-context-soak` draws
+  new inputs each run and names its seed;
+- `hash-liveness`: which context registers a restore has to write (the
+  ones whose captured value is not what INIT leaves), read-only;
+- `hash-start-bench`: cycles per F and per tree node of the assembly
+  digests in this build, each result checked;
+- `hash-preemption` (`SLH_HW_C=0 SLH_HW_TIM6_PROBE=1`): a timer interrupt
+  swept over the assembly restore.
 
 ## Tests
 

@@ -125,6 +125,27 @@ VARIANTS: dict[str, Variant] = {
         "secmon n = 16 through the generic assembly (one routine for all n)",
         {"SLH_DEFINES_SECURE": "SLH_HW_GENERIC_N16=1"},
     ),
+    "secmon-start-old": Variant(
+        "secmon HASH digests started as before: two CR writes, the whole seed "
+        "block loaded",
+        {"SLH_DEFINES_SECURE": "SLH_HW_CR_ONCE=0 SLH_HW_SEED_ZEROS=0"},
+    ),
+    "secmon-cr-twice": Variant(
+        "secmon HASH digests started with two CR writes instead of one",
+        {"SLH_DEFINES_SECURE": "SLH_HW_CR_ONCE=0"},
+    ),
+    "secmon-seed-loaded": Variant(
+        "secmon n = 16 seed block with its twelve zero words loaded from memory",
+        {"SLH_DEFINES_SECURE": "SLH_HW_SEED_ZEROS=0"},
+    ),
+    "secmon-no-ctx-exact": Variant(
+        "secmon without sha2-hw-ctx-exact (what building it costs the others)",
+        {"SLH_DEFINES_SECURE": "SLH_HW_CTX_EXACT=0"},
+    ),
+    "secmon-ctx-wide-check": Variant(
+        "secmon saved contexts with the wider per-key check",
+        {"SLH_DEFINES_SECURE": "SLH_HW_CTX_SELFCHECK_WIDE=1"},
+    ),
     "secmon-layout256": Variant(
         "the assembly digests (SLH_HW_C=0, -Os) moved by 256 B (code layout)",
         {
@@ -236,6 +257,25 @@ SETS: dict[str, ExperimentSet] = {
         "secmon n <= 20 with and without the n = 16 buffer sizing",
         ("baseline", "secmon-n20", "secmon-n20-tops16", "secmon-generic-n16"),
         f"{HW16},{HW_DRAFTS}",
+        repeat=2,
+    ),
+    "start": ExperimentSet(
+        "how a HASH digest starts: the seed block re-sent "
+        "(sha2-hw-seed-replay-236c, the default), a saved context "
+        "(sha2-hw-ctx) and one per first ADRS word (sha2-hw-ctx-exact) in "
+        "the default build; then two CR writes, the "
+        "seed block loaded whole, without sha2-hw-ctx-exact, the wider "
+        "per-key check; the baseline before and after",
+        (
+            "baseline",
+            "secmon-start-old",
+            "secmon-cr-twice",
+            "secmon-seed-loaded",
+            "secmon-no-ctx-exact",
+            "secmon-ctx-wide-check",
+            "baseline",
+        ),
+        HW16,
         repeat=2,
     ),
     "c-vs-asm": ExperimentSet(

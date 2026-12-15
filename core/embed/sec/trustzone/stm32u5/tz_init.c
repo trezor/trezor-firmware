@@ -318,6 +318,14 @@ void tz_init(void) {
   // Set GTZC interrupt as secure
   NVIC_ClearTargetState(GTZC_IRQn);
 
+#if defined(SLH_HW_TIM6_PROBE) && SLH_HW_TIM6_PROBE && defined(SECMON) && \
+    defined(TREZOR_MODEL_T3W1) && (!defined(SLH_HW_C) || !SLH_HW_C)
+  // Reserve the otherwise unused timer for the secure HASH preemption probe.
+  HAL_GTZC_TZSC_ConfigPeriphAttributes(
+      GTZC_PERIPH_TIM6, GTZC_TZSC_PERIPH_SEC | GTZC_TZSC_PERIPH_PRIV);
+  NVIC_ClearTargetState(TIM6_IRQn);
+#endif
+
   // System Configuration Controller accessible only from secure mode
   SYSCFG->SECCFGR |= SYSCFG_SECCFGR_FPUSEC | SYSCFG_SECCFGR_CLASSBSEC |
                      SYSCFG_SECCFGR_SYSCFGSEC;

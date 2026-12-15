@@ -34,6 +34,7 @@ makes the tables, core/tools/slh_experiments.py runs whole experiments.
 import fnmatch
 import json
 import os
+import statistics
 import time
 
 import pytest
@@ -45,7 +46,7 @@ from trezorlib.transport import get_transport
 
 pytestmark = pytest.mark.models("core")
 
-PREFIX = "crypto/slh-dsa/"
+PREFIX = "slh/"
 OPS = (
     "keygen",
     "sign",
@@ -67,6 +68,23 @@ TIMEOUT = 300
 # How long to wait for the reply of a USB-stopped run before reconnecting.
 STOP_REPLY_TIMEOUT = 5
 LAST_RESULT = PREFIX + "last-result"
+HASH_CONTEXT_TESTS = (PREFIX + "hash-context", PREFIX + "hash-context-usb-masked")
+HASH_CONTEXT_SOAK = PREFIX + "hash-context-soak"
+HASH_LIVENESS_TEST = PREFIX + "hash-liveness"
+HASH_START_BENCHES = (
+    PREFIX + "hash-start-bench",
+    PREFIX + "hash-start-bench-usb-masked",
+)
+HASH_PREEMPTION_TEST = PREFIX + "hash-preemption"
+# slh_hw_context_test (core/embed/sec/slh/tests/slh_hw_context_probe.c): two
+# seed blocks, 48 first words, 129 tails, 8 start methods; then four rounds
+# of three assembly digests, each started three ways; one register poisoned
+# in one method and sixteen in another.
+HASH_CONTEXT_DIGESTS = 2 * 48 * 129 * 8
+HASH_CONTEXT_ROUTINES = 2 * 48 * 4 * 9
+HASH_CONTEXT_POISONS = 2 * 48 * 129 * (1 + 16)
+# Context registers the driver restores (CSR0..21).
+HASH_CONTEXT_RESTORED = (1 << 22) - 1
 
 
 def slh_names(session: Session) -> list[str]:
@@ -214,13 +232,164 @@ def test_slh_backends(session: Session) -> None:
     for backend in ("sha2-opt", "shake"):
         assert backend in found
     # The HASH peripheral backends come together, or not at all.
-    assert ("sha2-hw-opt5" in found) == ("sha2-hw-ctx" in found)
+    assert ("sha2-hw-seed-replay-236c" in found) == ("sha2-hw-ctx" in found)
+    if "sha2-hw-ctx-exact" in found:
+        assert "sha2-hw-ctx" in found
 
 
 def test_slh_kat(session: Session) -> None:
     for backend in selected(slh_names(session)):
         result = benchmark.run(session, f"{PREFIX}kat/{backend}")
         assert result.value == "ok", backend
+
+
+def check_hash_context(result: messages.BenchmarkResult) -> str:
+    """Checks one slh_hw_context_test record and returns a line about it."""
+    assert result.unit == "silicon ID/digests/routines/poison kept/lost/after INIT/seed"
+    assert result.value is not None
+    silicon, digests, routines, kept, lost, survived, seed = result.value.split("/")
+    assert int(silicon, 16) != 0
+    assert int(digests) == HASH_CONTEXT_DIGESTS
+    assert int(routines) == HASH_CONTEXT_ROUTINES
+    assert int(kept) + int(lost) == HASH_CONTEXT_POISONS
+    return (
+        f"silicon {silicon}, seed {seed}: {digests} digests and {routines} routine "
+        f"results match; of {HASH_CONTEXT_POISONS} other values written into "
+        f"unrestored registers {kept} read back, {survived} survived INIT"
+    )
+
+
+@pytest.mark.parametrize("name", HASH_CONTEXT_TESTS)
+def test_slh_hash_context(session: Session, name: str) -> None:
+    names = slh_names(session)
+    if "sha2-hw-ctx" not in backends(names):
+        pytest.skip("firmware has no hardware context backend")
+    assert name in names
+    print(f"{name}: {check_hash_context(call(session, name))}")
+
+
+def test_slh_hash_context_soak(session: Session) -> None:
+    """SLH_HASH_SOAK_ROUNDS runs (default 3) of the context test, each with
+    new seed blocks, first words, tails and predecessor states. A failure
+    names its seed."""
+    names = slh_names(session)
+    if HASH_CONTEXT_SOAK not in names:
+        pytest.skip("firmware has no hardware context soak test")
+    rounds = int(os.environ.get("SLH_HASH_SOAK_ROUNDS", "3"))
+    seeds = set()
+    for i in range(rounds):
+        result = call(session, HASH_CONTEXT_SOAK)
+        line = check_hash_context(result)
+        assert result.value is not None
+        seeds.add(result.value.split("/")[-1])
+        print(f"round {i + 1}/{rounds}: {line}")
+    assert len(seeds) == rounds or rounds > 1000
+    print(
+        f"{rounds} rounds, {rounds * (HASH_CONTEXT_DIGESTS + HASH_CONTEXT_ROUTINES)} "
+        "results compared with software SHA-256"
+    )
+
+
+def test_slh_hash_liveness(session: Session) -> None:
+    """Which context registers a restore has to write: the ones whose
+    captured value is not what INIT leaves in them. Read-only on purpose (a
+    wrong value in a restored register froze a Safe 7 until a power cycle).
+    Then the digests with only those of CSR0..21 written."""
+    if HASH_LIVENESS_TEST not in slh_names(session):
+        pytest.skip("firmware has no hardware context liveness test")
+    result = call(session, HASH_LIVENESS_TEST)
+    assert result.unit == "HASH context liveness" and result.value is not None
+    words = [int(word) for word in result.value.split("/")]
+    silicon, states = words[0], words[1]
+    differs = words[2] | words[3] << 32
+    varies = words[4] | words[5] << 32
+    init_nonzero = words[6] | words[7] << 32
+    joint_cases, joint_failures, baseline_failures = words[8:11]
+
+    def registers(mask: int) -> str:
+        return ",".join(str(i) for i in range(38) if mask >> i & 1) or "none"
+
+    print(
+        f"silicon {silicon:08x}, {states} states\n"
+        f"  captured value differs from the value after INIT: CSR {registers(differs)}\n"
+        f"  captured value depends on the state: CSR {registers(varies)}\n"
+        f"  not zero after INIT: CSR {registers(init_nonzero)}\n"
+        f"  restored by the driver although INIT already leaves the value: "
+        f"CSR {registers(HASH_CONTEXT_RESTORED & ~differs)}\n"
+        f"  differ but are left out by the driver (the engine ignores them): "
+        f"CSR {registers(differs & ~HASH_CONTEXT_RESTORED)}\n"
+        f"  only the differing registers of CSR0..21 written: "
+        f"{joint_cases - joint_failures}/{joint_cases} digests match"
+    )
+    assert silicon != 0 and states == 18 and joint_cases == 18
+    assert baseline_failures == 0
+    # CSR1 is the pending data word, and none of the test's is zero.
+    assert differs >> 1 & 1
+    assert joint_failures == 0
+
+
+@pytest.mark.parametrize("name", HASH_START_BENCHES)
+def test_slh_hash_start_bench(session: Session, name: str) -> None:
+    """Cycles per F and per tree node of the assembly digests, from the
+    seed block, from the driver's context and from a context captured with
+    the first word; SLH_HASH_BENCH_BATCHES batches (default 10). The firmware
+    compares every result with software SHA-256."""
+    if name not in slh_names(session):
+        pytest.skip("firmware has no hardware start benchmark")
+    batches = int(os.environ.get("SLH_HASH_BENCH_BATCHES", "10"))
+    kinds = ("seed block", "context", "context, own first word")
+    chain: list[list[float]] = [[], [], []]
+    node: list[list[float]] = [[], [], []]
+    silicon = 0
+    for _ in range(batches):
+        result = call(session, name)
+        assert result.unit == "HASH start cycles" and result.value is not None
+        words = [int(word) for word in result.value.split("/")]
+        silicon, steps, nodes = words[0:3]
+        assert silicon != 0 and steps > 0 and nodes > 0
+        for kind in range(3):
+            chain[kind].append(words[3 + kind] / steps)
+            node[kind].append(words[6 + kind] / nodes)
+    print(f"{name}: silicon {silicon:08x}, {batches} batches, cycles per digest")
+    for title, samples in (("F", chain), ("H", node)):
+        base = statistics.median(samples[0])
+        for kind in range(3):
+            values = samples[kind]
+            median = statistics.median(values)
+            assert min(values) > 0
+            print(
+                f"  {title} {kinds[kind]:24s} median {median:7.1f}  "
+                f"min {min(values):7.1f}  max {max(values):7.1f}  "
+                f"{100 * (median / base - 1):+6.1f}% vs seed block"
+            )
+
+
+def test_slh_hash_preemption(session: Session) -> None:
+    if HASH_PREEMPTION_TEST not in slh_names(session):
+        pytest.skip("requires a T3W1 benchmark build with SLH_HW_TIM6_PROBE=1")
+    result = call(session, HASH_PREEMPTION_TEST)
+    assert result.unit == "HASH timer sweep" and result.value is not None
+    silicon, unmasked, masked, hits, masked_hits, sites, masked_sites, _, _ = map(
+        int, result.value.split("/")
+    )
+    assert silicon != 0
+    assert unmasked == masked == 2 * 384
+    assert hits > 0 and masked_hits == masked_sites == 0
+    print(f"silicon {silicon:08x}, {hits} in-burst IRQs, STRD PC bitmap {sites:03x}")
+
+
+@pytest.mark.slow
+def test_slh_checked_signing(session: Session) -> None:
+    """128s on the saved context with every signed root rebuilt in software
+    and a software verification (about a minute)."""
+    names = slh_names(session)
+    name = f"{PREFIX}128s/sha2-hw-ctx/sign-checked"
+    if name not in names:
+        pytest.skip("firmware has no hardware SHA-256 backend")
+    session, result = run_one(session, name)
+    assert result.unit == "ms" and result.value is not None
+    assert float(result.value) > 0
+    print(f"{name}: {result.value} ms")
 
 
 def test_slh_128f(session: Session) -> None:
@@ -257,7 +426,15 @@ def test_slh_names(session: Session) -> None:
         RESULTS.update(old.get("ms", {}))
         SAMPLES.update(old.get("samples", {}))
         VECTORS.update(old.get("vectors", {}))
-    short = [n[len(PREFIX) :] for n in slh_names(session) if n != LAST_RESULT]
+    untimed = (
+        LAST_RESULT,
+        HASH_PREEMPTION_TEST,
+        HASH_CONTEXT_SOAK,
+        HASH_LIVENESS_TEST,
+        *HASH_START_BENCHES,
+        *HASH_CONTEXT_TESTS,
+    )
+    short = [n[len(PREFIX) :] for n in slh_names(session) if n not in untimed]
     chosen = [
         n for n in short if any(fnmatch.fnmatchcase(n, p) for p in patterns.split(","))
     ]

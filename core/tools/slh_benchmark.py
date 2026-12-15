@@ -46,7 +46,7 @@ from trezorlib.transport import get_transport
 if t.TYPE_CHECKING:
     from trezorlib.client import Session
 
-PREFIX = "crypto/slh-dsa/"
+PREFIX = "slh/"
 OPS = (
     "keygen",
     "sign",

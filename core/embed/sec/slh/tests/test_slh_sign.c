@@ -116,6 +116,139 @@ static int fault_test(void) {
   return failed;
 }
 
+static void fault_hash_digest(uint32_t digest[8]) {
+  if (g_calls++ == g_fault_at) digest[0] ^= 0x01000000u;
+}
+
+static bool is_zero(const uint8_t *buf, size_t len) {
+  for (size_t i = 0; i < len; i++) {
+    if (buf[i] != 0) return false;
+  }
+  return true;
+}
+
+static int ctx_fault_test(const slh_hash_vt *fast, const slh_params *p,
+                          bool exhaustive) {
+  const slh_hash_vt *reference = &slh_hash_sha2;
+  const uint8_t msg[] = "SLH-DSA SHA-256 fault test";
+  uint8_t seed[48];
+  static uint8_t expected[7856], sig[7856];
+  slh_key key, candidate;
+  for (size_t i = 0; i < sizeof(seed); i++) seed[i] = (uint8_t)(13 * i + 5);
+
+  if (!slh_keygen(p, reference, &key, seed, NULL) ||
+      !slh_keygen(p, fast, &candidate, seed, NULL) ||
+      memcmp(key.pk_root, candidate.pk_root, p->n) != 0) {
+    fprintf(stderr, "%s %s: keygen differs from software\n", fast->name,
+            p->name);
+    return 1;
+  }
+  size_t len = slh_sign(p, reference, &key, msg, sizeof(msg), key.pk_seed, NULL,
+                        expected);
+  if (len != slh_sig_bytes(p)) return 1;
+
+  mock_after_digest = fault_hash_digest;
+  // Demonstrate that plain keygen can return a corrupted public root: a
+  // digest in the middle of the tree. The first digests may be the
+  // backend's own check of its saved context (SLH_HW_CTX_SELFCHECK_WIDE),
+  // where a fault only switches the context off.
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  bool unchecked_keygen = slh_keygen(p, fast, &candidate, seed, NULL);
+  g_fault_at = g_calls / 2;
+  g_calls = 0;
+  unchecked_keygen = unchecked_keygen &&
+                     slh_keygen(p, fast, &candidate, seed, NULL) &&
+                     memcmp(key.pk_root, candidate.pk_root, p->n) != 0;
+
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  size_t signed_len =
+      slh_sign(p, fast, &key, msg, sizeof(msg), key.pk_seed, NULL, sig);
+  uint64_t sign_calls = g_calls;
+  bool clean = signed_len == len && memcmp(sig, expected, len) == 0;
+  g_calls = 0;
+  size_t checked_len =
+      slh_sign_checked(p, fast, reference, SLH_SIGN_ROOTS, &key, msg,
+                       sizeof(msg), key.pk_seed, NULL, NULL, sig);
+  uint64_t checked_calls = g_calls;
+  clean &= checked_len == len && memcmp(sig, expected, len) == 0 &&
+           checked_calls > sign_calls;
+
+  unsigned verified_changes = 0, early_rejections = 0, late_rejections = 0;
+  unsigned failed = 0;
+  // Sweep every primary HASH digest, including verification, for the small
+  // tree. Sample signing and verification separately on the real set.
+  const unsigned samples = 8;
+  uint64_t cases = exhaustive ? checked_calls : 2 * samples;
+  for (uint64_t i = 0; i < cases; i++) {
+    uint64_t at = i;
+    if (!exhaustive) {
+      at = i < samples
+               ? i * sign_calls / samples
+               : sign_calls +
+                     (i - samples) * (checked_calls - sign_calls) / samples;
+    }
+    bool divergent_here = false;
+    if (exhaustive && at < sign_calls && verified_changes == 0) {
+      g_calls = 0;
+      g_fault_at = at;
+      size_t l =
+          slh_sign(p, fast, &key, msg, sizeof(msg), key.pk_seed, NULL, sig);
+      if (l == len && memcmp(sig, expected, len) != 0 &&
+          slh_verify(p, reference, key.pk_seed, key.pk_root, msg, sizeof(msg),
+                     sig, l)) {
+        divergent_here = true;
+        verified_changes++;
+      }
+    }
+
+    g_calls = 0;
+    g_fault_at = at;
+    memset(sig, 0xaa, len);
+    size_t l = slh_sign_checked(p, fast, reference, SLH_SIGN_ROOTS, &key, msg,
+                                sizeof(msg), key.pk_seed, NULL, NULL, sig);
+    bool ok =
+        g_calls > at && (l == 0 ? is_zero(sig, len)
+                                : l == len && memcmp(sig, expected, len) == 0);
+    if (divergent_here) ok &= l == 0 && g_calls < sign_calls;
+    if (!ok) {
+      fprintf(stderr, "%s: unsafe result at HASH digest %llu\n", p->name,
+              (unsigned long long)at);
+      failed++;
+      break;
+    }
+    early_rejections += l == 0 && g_calls < sign_calls;
+    late_rejections += l == 0 && at >= sign_calls;
+  }
+  g_fault_at = UINT64_MAX;
+  mock_after_digest = NULL;
+
+  // Change the serialized signature after tree construction. A tree-root
+  // comparison cannot see either of these changes.
+  size_t first_wots = p->n * (1 + p->k * (1 + p->a));
+  size_t first_auth = first_wots + p->n * p->wots.len;
+  const size_t serialized_offsets[] = {first_wots, first_auth};
+  bool detects_serialized_changes = true;
+  for (size_t i = 0;
+       i < sizeof(serialized_offsets) / sizeof(*serialized_offsets); i++) {
+    memcpy(sig, expected, len);
+    sig[serialized_offsets[i]] ^= 1;
+    detects_serialized_changes &= !slh_verify(
+        p, reference, key.pk_seed, key.pk_root, msg, sizeof(msg), sig, len);
+  }
+
+  bool ok = clean && unchecked_keygen && detects_serialized_changes &&
+            failed == 0 && early_rejections > 0 && late_rejections > 0 &&
+            (!exhaustive || verified_changes > 0);
+  printf(
+      "%s %s fault coverage: %llu cases, %u before end of signing, "
+      "%u during verification, valid divergent signature %u, %s\n",
+      fast->name, p->name, (unsigned long long)cases, early_rejections,
+      late_rejections, verified_changes, ok ? "ok" : "FAIL");
+  return !ok;
+}
+
 // The below-top cache (slh_sub_cache) backed by a plain table, one entry
 // per top leaf.
 typedef struct {
@@ -298,9 +431,9 @@ int main(int argc, char **argv) {
         .k = 10,
         .a = 6,
     };
-    const slh_hash_vt *w4vt[] = {&slh_hash_sha2, &slh_hash_sha2_hw_opt5,
-                                 &slh_hash_sha2_opt, &slh_hash_sha2_hw_ctx,
-                                 &slh_hash_shake};
+    const slh_hash_vt *w4vt[] = {
+        &slh_hash_sha2, &slh_hash_sha2_hw_seed_replay_236c, &slh_hash_sha2_opt,
+        &slh_hash_sha2_hw_ctx, &slh_hash_shake};
     bool ok = slh_params_valid(&w4);
     size_t len0 = 0;
     for (size_t b = 0; b < 5 && ok; b++) {
@@ -329,10 +462,14 @@ int main(int argc, char **argv) {
   }
 
   // FIPS 205 vs sphincsplus, deterministic (opt_rand = PK.seed).
-  const slh_hash_vt *fips[] = {&slh_hash_sha2,         &slh_hash_sha2_opt,
-                               &slh_hash_sha2_hw,      &slh_hash_sha2_hw_opt,
-                               &slh_hash_sha2_hw_opt5, &slh_hash_sha2_hw_ctx};
-  for (int b = 0; b < 6; b++) {
+  const slh_hash_vt *fips[] = {&slh_hash_sha2,
+                               &slh_hash_sha2_opt,
+                               &slh_hash_sha2_hw,
+                               &slh_hash_sha2_hw_opt,
+                               &slh_hash_sha2_hw_seed_replay_236c,
+                               &slh_hash_sha2_hw_ctx,
+                               &slh_hash_sha2_hw_ctx_exact};
+  for (int b = 0; b < 7; b++) {
     const slh_params *p = &slh_params_128s;
     slh_key key;
     uint8_t ref_pk[32];
@@ -347,11 +484,19 @@ int main(int argc, char **argv) {
     failed += !same;
   }
 
-  const slh_hash_vt *vts[] = {
-      &slh_hash_sha2,         &slh_hash_sha2_opt,     &slh_hash_shake,
-      &slh_hash_keccak,       &slh_hash_sha2_hw,      &slh_hash_sha2_hw_opt,
-      &slh_hash_sha2_hw_opt2, &slh_hash_sha2_hw_opt3, &slh_hash_sha2_hw_opt4,
-      &slh_hash_sha2_hw_opt5, &slh_hash_sha2_hw_ctx,  &slh_hash_blake2};
+  const slh_hash_vt *vts[] = {&slh_hash_sha2,
+                              &slh_hash_sha2_opt,
+                              &slh_hash_shake,
+                              &slh_hash_keccak,
+                              &slh_hash_sha2_hw,
+                              &slh_hash_sha2_hw_opt,
+                              &slh_hash_sha2_hw_opt2,
+                              &slh_hash_sha2_hw_opt3,
+                              &slh_hash_sha2_hw_opt4,
+                              &slh_hash_sha2_hw_seed_replay_236c,
+                              &slh_hash_sha2_hw_ctx,
+                              &slh_hash_blake2,
+                              &slh_hash_sha2_hw_ctx_exact};
   const char *only = argc > 1 ? argv[1] : NULL;
   for (size_t i = 0; i < slh_params_count; i++) {
     const slh_params *p = slh_params_all[i];
@@ -440,9 +585,11 @@ int main(int argc, char **argv) {
       {&slh_hash_sha2_hw_opt2, &slh_hash_sha2_hw_opt},
       {&slh_hash_sha2_hw_opt3, &slh_hash_sha2_hw_opt},
       {&slh_hash_sha2_hw_opt4, &slh_hash_sha2_hw_opt},
-      {&slh_hash_sha2_hw_opt5, &slh_hash_sha2_hw_opt},
+      {&slh_hash_sha2_hw_seed_replay_236c, &slh_hash_sha2_hw_opt},
       {&slh_hash_sha2_hw_ctx, &slh_hash_sha2_hw_opt},
       {&slh_hash_sha2_hw_ctx, &slh_hash_sha2},
+      {&slh_hash_sha2_hw_ctx_exact, &slh_hash_sha2_hw_seed_replay_236c},
+      {&slh_hash_sha2_hw_ctx_exact, &slh_hash_sha2},
       {&slh_hash_shake, NULL}};
   for (size_t i = 0; i < slh_params_count; i++) {
     const slh_params *p = slh_params_all[i];
@@ -507,6 +654,39 @@ int main(int argc, char **argv) {
     failed += sub_cache_test("shrincs", &slh_hash_sha2_hw_opt);
   }
   if (only == NULL || strcmp(only, "fault") == 0) failed += fault_test();
+  if (only == NULL || strcmp(only, "ctx-fault") == 0) {
+    const slh_params small = {
+        .name = "small",
+        .n = 16,
+        .d = 2,
+        .height = {1, 1},
+        .live = {1, 1},
+        .wots = {35, 16, 0},
+        .fts = SLH_FTS_FORS,
+        .k = 2,
+        .a = 1,
+    };
+    // Taller trees have internal nodes off the signing path: a wrong one
+    // ends up in the authentication path, the case verification cannot see.
+    const slh_params small2 = {
+        .name = "small2",
+        .n = 16,
+        .d = 2,
+        .height = {2, 2},
+        .live = {2, 2},
+        .wots = {35, 16, 0},
+        .fts = SLH_FTS_FORS,
+        .k = 2,
+        .a = 2,
+    };
+    const slh_hash_vt *fast[] = {&slh_hash_sha2_hw_ctx,
+                                 &slh_hash_sha2_hw_ctx_exact};
+    for (size_t i = 0; i < sizeof(fast) / sizeof(fast[0]); i++) {
+      failed += ctx_fault_test(fast[i], &small, true);
+      failed += ctx_fault_test(fast[i], &small2, true);
+      failed += ctx_fault_test(fast[i], &slh_params_128s, false);
+    }
+  }
   // USB guard: masked by default, released after every entry point (a
   // no-op on the host, but its nesting must still unwind).
   bool usb_ok =

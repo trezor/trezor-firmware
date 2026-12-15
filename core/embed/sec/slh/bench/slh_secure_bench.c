@@ -29,12 +29,18 @@
 
 // Backend names in slh_bench_variants, by slh_secure_variant.
 static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
-    "sha2", "sha2-opt", "shake", "sha2-hw-opt5", "sha2-hw-ctx", "blake2",
+    "sha2",
+    "sha2-opt",
+    "shake",
+    "sha2-hw-seed-replay-236c",
+    "sha2-hw-ctx",
+    "blake2",
+    "sha2-hw-ctx-exact",
 };
 
 // The hash family of each variant: 0 SHA-2, 1 SHAKE, 2 BLAKE2.
 static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
-    0, 0, 1, 0, 0, 2,
+    0, 0, 1, 0, 0, 2, 0,
 };
 
 // By slh_secure_params; NULL where this world's profile leaves a set out.
@@ -283,6 +289,26 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
     }
     return 0;
   }
+#if SLH_HASH_SHA2_HW && !defined(SLH_HW_MOCK)
+  if (variant == SLH_SECURE_SHA2_HW_CTX) {
+    if (op == SLH_SECURE_OP_HASH_CONTEXT_TEST) {
+      return slh_hw_context_test(work, work_len);
+    }
+    if (op == SLH_SECURE_OP_HASH_LIVENESS_TEST) {
+      return slh_hw_liveness_test(work, work_len);
+    }
+    if (op == SLH_SECURE_OP_HASH_START_BENCH) {
+      return slh_hw_start_bench(work, work_len);
+    }
+  }
+#endif
+#if defined(SLH_HW_TIM6_PROBE) && SLH_HW_TIM6_PROBE && defined(SECMON) && \
+    defined(TREZOR_MODEL_T3W1) && (!defined(SLH_HW_C) || !SLH_HW_C)
+  if (op == SLH_SECURE_OP_HASH_PREEMPTION_TEST &&
+      variant == SLH_SECURE_SHA2_HW_CTX) {
+    return work == NULL || slh_hw_preemption_test(work, work_len);
+  }
+#endif
   if (work == NULL || work_len < need) {
     return 0;
   }
@@ -309,6 +335,23 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
       ok = slh_sign(p, vt, &key, MSG, sizeof(MSG) - 1, key.pk_seed,
                     op == SLH_SECURE_OP_SIGN ? cache : NULL, sig) == sig_len;
       break;
+
+    case SLH_SECURE_OP_SIGN_CHECKED: {
+      const slh_hash_vt *reference = find_vt(SLH_SECURE_SHA2_OPT);
+      if (params != SLH_SECURE_128S || reference == NULL ||
+          (variant != SLH_SECURE_SHA2_HW_SEED_REPLAY_236C &&
+           variant != SLH_SECURE_SHA2_HW_CTX &&
+           variant != SLH_SECURE_SHA2_HW_CTX_EXACT)) {
+        break;
+      }
+      key_load(&key, work, n);
+      ok = slh_sign_checked(p, vt, reference, SLH_SIGN_ROOTS, &key, MSG,
+                            sizeof(MSG) - 1, key.pk_seed, NULL, NULL,
+                            sig) == sig_len &&
+           slh_verify(p, reference, key.pk_seed, key.pk_root, MSG,
+                      sizeof(MSG) - 1, sig, sig_len);
+      if (!ok) memzero(sig, sig_len);
+    } break;
 
     case SLH_SECURE_OP_VERIFY:
       key_load(&key, work, n);

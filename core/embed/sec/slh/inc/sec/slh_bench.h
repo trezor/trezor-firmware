@@ -59,3 +59,18 @@ void slh_bench_run(const slh_bench_variant *v, slh_bench_op op, uint32_t calls,
 // backend is checked against the SHA-2 vectors. Returns SLH_OP_COUNT on
 // success, else the first op that differs (or SLH_OP_F if no vectors).
 slh_bench_op slh_bench_kat(const slh_bench_variant *v);
+
+#if SLH_HASH_SHA2_HW && !defined(SLH_HW_MOCK)
+// On-device checks of the HASH context restore (tests/slh_hw_context_probe.c).
+// Each fills its record even when a digest mismatches or the engine stalls.
+// The first word of work seeds the inputs of the context test (0: the
+// fixed default).
+bool slh_hw_context_test(uint8_t *work, size_t work_len);
+bool slh_hw_liveness_test(uint8_t *work, size_t work_len);
+bool slh_hw_start_bench(uint8_t *work, size_t work_len);
+#endif
+
+#if defined(SLH_HW_TIM6_PROBE) && SLH_HW_TIM6_PROBE && defined(SECMON) && \
+    defined(TREZOR_MODEL_T3W1) && (!defined(SLH_HW_C) || !SLH_HW_C)
+bool slh_hw_preemption_test(uint8_t *work, size_t work_len);
+#endif

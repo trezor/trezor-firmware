@@ -30,6 +30,7 @@ extern uint32_t mock_nsaved;
 extern uint32_t mock_hr[8];
 extern uint32_t mock_din_writes;
 extern uint32_t mock_blocks;  // SHA-256 blocks the engine compressed
+extern void (*mock_after_digest)(uint32_t digest[8]);
 
 static inline void hw_din(uint32_t w) {
   memcpy(mock_cur.buf + mock_cur.len, &w, 4);
@@ -54,6 +55,7 @@ static inline void hw_dcal(uint32_t nblw_bits) {
     mock_hr[i] = ((uint32_t)d[4 * i] << 24) | ((uint32_t)d[4 * i + 1] << 16) |
                  ((uint32_t)d[4 * i + 2] << 8) | d[4 * i + 3];
   }
+  if (mock_after_digest != NULL) mock_after_digest(mock_hr);
 }
 
 static inline uint32_t hw_hr(int i) { return mock_hr[i]; }
