@@ -145,6 +145,42 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  rust_docs:
+    name: Rust docs
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      id-token: write  # for fetching the OIDC token for AWS
+      contents: read   # for actions/checkout
+    env:
+      BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+      DOCS_PATH: data.trezor.io/dev/firmware/docs-branches/${{ github.head_ref || github.ref_name }}
+      # OIDC token (and thus S3 access) is not available to PRs from forks
+      CAN_UPLOAD: ${{ github.repository == 'trezor/trezor-firmware' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: $/.github/actions/environment
+        with:
+          pre-download: false
+      - run: $NIX_RUN make -C rust docs
+        env:
+          EXTRA_CRATES: "../sdk/crates/trezor-app-build ../sdk/crates/trezor-app-sdk ../sdk/crates/trezor-app-tool"
+      - name: Configure aws credentials
+        if: env.CAN_UPLOAD == 'true'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd  # v6.3.0
+        with:
+          role-to-assume: arn:aws:iam::538326561891:role/gh_actions_deploy_dev_firmware_data
+          aws-region: eu-west-1
+      - name: Upload to S3
+        if: env.CAN_UPLOAD == 'true'
+        run: |
+          aws s3 sync --only-show-errors --delete docs/rustdoc "s3://$DOCS_PATH"
+          echo "[Rust docs for \`$BRANCH_NAME\`](https://$DOCS_PATH/index.html)" >> "$GITHUB_STEP_SUMMARY"
+
   docker_build:
     name: Firmware docker build
     # scheduled, manual runs, push to release branches
