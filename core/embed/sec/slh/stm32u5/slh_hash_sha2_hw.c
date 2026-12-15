@@ -494,11 +494,12 @@ MAYBE_UNUSED static void chain_from_prf(const slh_hash_ctx *hc, uint32_t *d,
 
 #define OPT_MAX_TOPS (SLH_MAX_WOTS_LEN * SLH_MAX_N / 4)
 
-// The n = 16 WOTS key's chain ends: sized by the profile's limits, or with
-// SLH_HW_TOPS16 for n = 16 alone (35 chains, 560 B), so a profile that
-// allows larger n keeps the n = 16 frame.
+// The n = 16 WOTS key's chain ends sized for n = 16 alone (35 chains,
+// 560 B) rather than the profile's limits, so a profile that allows larger
+// n keeps the n = 16 frame: measured, this removes the up to 0.4% that
+// n = 16 loses in such a profile otherwise. On wherever n > 16 is allowed.
 #ifndef SLH_HW_TOPS16
-#define SLH_HW_TOPS16 0
+#define SLH_HW_TOPS16 (SLH_MAX_N != 16)
 #endif
 #if SLH_HW_TOPS16
 #define OPT16_MAX_TOPS \
@@ -727,16 +728,22 @@ const slh_hash_vt slh_hash_sha2_hw_opt2 = {
 // Same outputs as sha2-hw-opt3.
 // ---------------------------------------------------------------------------
 
+// The digests in C (default), or with SLH_HW_C = 0 from
+// slh_hw_chain_thumb2.S. The C at -O2 (build.rs) with the two fixed
+// register bursts below as inline assembly measured 2.5 to 4.0% faster
+// than the assembly at -Os, and 1.1 to 2.9 points faster than it at -O2
+// (core/tools/slh_experiments.py, set c-final), for about 1 KB of flash.
 #ifndef SLH_HW_C
-#define SLH_HW_C 0
+#define SLH_HW_C 1
 #endif
 // With SLH_HW_C: the context restore and the seed block as inline
-// assembly (the two fixed register bursts).
+// assembly. In C, GCC copies the context through FPU registers in a loop
+// and reloads the seed block word by word from a stack copy.
 #ifndef SLH_HW_C_ASM_RESTORE
-#define SLH_HW_C_ASM_RESTORE 0
+#define SLH_HW_C_ASM_RESTORE 1
 #endif
 #ifndef SLH_HW_C_ASM_SEED
-#define SLH_HW_C_ASM_SEED 0
+#define SLH_HW_C_ASM_SEED 1
 #endif
 
 #if SLH_HW_C

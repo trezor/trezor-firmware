@@ -14,9 +14,13 @@ leanSPHINCS, SHRIMPS), on each hash backend of the signer in
 | `sha2-hw-ctx` | SHA-256 on the HASH peripheral, saved context | STM32U5 models |
 
 Every SHA-2 backend uses the FIPS 205 form: PK.seed padded to a 64-byte
-block. The HASH backends have assembly routines for n = 16 and a generic
-one for any even n up to 32 (leanSPHINCS n 18, Bonsai n 20), compiled only
-where the profile allows n > 16.
+block. The HASH backends' digests are C at -O2 with two short inline
+assembly bursts (the context restore and the seed block): routines for
+n = 16 and a generic one for any even n up to 32 (leanSPHINCS n 18, Bonsai
+n 20), the latter compiled only where the profile allows n > 16. The same
+routines in Thumb-2 assembly (`slh_hw_chain_thumb2.S`) build with
+`SLH_HW_C=0`; the C measured 2.5 to 4.0% faster for about 1.7 KB of flash
+(set `c-final` below).
 
 The key comes from a fixed seed and the message is fixed, so every run does
 the same work and every backend of a hash family gives the same signature.
@@ -59,12 +63,12 @@ Defines: the limits `SLH_MAX_N`, `SLH_MAX_D`, `SLH_MAX_K`, `SLH_MAX_TREE_H`,
 `SLH_MAX_WOTS_LEN`, the sets `SLH_HAVE_128F`, `SLH_HAVE_DRAFTS`,
 `SLH_HAVE_EIP8504`, the hashes `SLH_HASH_KECCAK`, `SLH_HASH_BLAKE2`, and
 `SLH_WOTS_W256` (w = 256), `SLH_HW_ANY_N`, `SLH_HW_TOPS16`,
-`SLH_HW_GENERIC_N16`, `SLH_HW_C` (the HASH digests in C instead of
-`slh_hw_chain_thumb2.S`, with `SLH_HW_C_ASM_RESTORE` and
-`SLH_HW_C_ASM_SEED` putting the context restore and the seed block in
-inline assembly), and for measurements only `SLH_HW_LAYOUT_PAD`,
-`SLH_BENCH_STACK_PAD`. `SLH_HW_CFLAGS` adds compiler flags for the HASH
-driver alone (e.g. `-O3`). For example a kernel as specialised as secmon, to
+`SLH_HW_GENERIC_N16`, `SLH_HW_C` (1, the default: the HASH digests in C;
+0: from `slh_hw_chain_thumb2.S`), `SLH_HW_C_ASM_RESTORE` and
+`SLH_HW_C_ASM_SEED` (1, the default: the context restore and the seed
+block as inline assembly), and for measurements only `SLH_HW_LAYOUT_PAD`,
+`SLH_BENCH_STACK_PAD`. `SLH_HW_CFLAGS` replaces the HASH driver's `-O2`
+(empty: the firmware's `-Os`). For example a kernel as specialised as secmon, to
 time the same code in SRAM5 and SRAM2:
 
 ```sh

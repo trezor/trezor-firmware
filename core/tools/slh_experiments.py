@@ -70,8 +70,14 @@ class Variant:
 
 VARIANTS: dict[str, Variant] = {
     "baseline": Variant(
-        "default build, the best measured: kernel all_but_128f (software, n <= 20), "
-        "secmon 128s_shrincs (n = 16, HASH peripheral)"
+        "the default build, the best measured: secmon 128s_shrincs (n = 16 only, "
+        "HASH digests in C at -O2 with the context restore and the seed block as "
+        "inline assembly), kernel all_but_128f (software backends, n <= 20)"
+    ),
+    "asm": Variant(
+        "the default build before the C digests: secmon HASH digests in assembly "
+        "(slh_hw_chain_thumb2.S), the driver at -Os",
+        {"SLH_DEFINES_SECURE": "SLH_HW_C=0", "SLH_HW_CFLAGS": ""},
     ),
     "kernel-n16": Variant(
         "kernel as specialised as secmon (128s_shrincs): the same code in SRAM5 "
@@ -94,6 +100,11 @@ VARIANTS: dict[str, Variant] = {
         "(generic assembly)",
         {"SLH_DEFINES_SECURE": f"{DRAFTS_N20} SLH_HAVE_DRAFTS=1"},
     ),
+    "secmon-n20-no-tops16": Variant(
+        "secmon-n20 with the n = 16 buffers sized by the profile "
+        "(SLH_HW_TOPS16 = 0; on by default where n > 16)",
+        {"SLH_DEFINES_SECURE": f"{DRAFTS_N20} SLH_HAVE_DRAFTS=1 SLH_HW_TOPS16=0"},
+    ),
     "secmon-n20-tops16": Variant(
         "secmon-n20 with the n = 16 buffers sized for n = 16",
         {"SLH_DEFINES_SECURE": f"{DRAFTS_N20} SLH_HAVE_DRAFTS=1 SLH_HW_TOPS16=1"},
@@ -115,47 +126,54 @@ VARIANTS: dict[str, Variant] = {
         {"SLH_DEFINES_SECURE": "SLH_HW_GENERIC_N16=1"},
     ),
     "secmon-layout256": Variant(
-        "secmon assembly moved by 256 B (code layout)",
-        {"SLH_DEFINES_SECURE": "SLH_HW_LAYOUT_PAD=256"},
+        "the assembly digests (SLH_HW_C=0, -Os) moved by 256 B (code layout)",
+        {
+            "SLH_DEFINES_SECURE": "SLH_HW_C=0 SLH_HW_LAYOUT_PAD=256",
+            "SLH_HW_CFLAGS": "",
+        },
     ),
     "secmon-c-os": Variant(
-        "secmon HASH digests in C (no .S), -Os as the rest of the firmware",
-        {"SLH_DEFINES_SECURE": "SLH_HW_C=1"},
+        "secmon HASH digests in plain C (no inline assembly), -Os as the rest of "
+        "the firmware",
+        {
+            "SLH_DEFINES_SECURE": "SLH_HW_C_ASM_RESTORE=0 SLH_HW_C_ASM_SEED=0",
+            "SLH_HW_CFLAGS": "",
+        },
     ),
     "secmon-c-o2": Variant(
-        "secmon HASH digests in C, the driver at -O2",
-        {"SLH_DEFINES_SECURE": "SLH_HW_C=1", "SLH_HW_CFLAGS": "-O2"},
+        "secmon HASH digests in plain C (no inline assembly), the driver at -O2",
+        {
+            "SLH_DEFINES_SECURE": "SLH_HW_C_ASM_RESTORE=0 SLH_HW_C_ASM_SEED=0",
+            "SLH_HW_CFLAGS": "-O2",
+        },
     ),
     "secmon-c-o3": Variant(
-        "secmon HASH digests in C, the driver at -O3",
-        {"SLH_DEFINES_SECURE": "SLH_HW_C=1", "SLH_HW_CFLAGS": "-O3"},
+        "secmon HASH digests in plain C (no inline assembly), the driver at -O3",
+        {
+            "SLH_DEFINES_SECURE": "SLH_HW_C_ASM_RESTORE=0 SLH_HW_C_ASM_SEED=0",
+            "SLH_HW_CFLAGS": "-O3",
+        },
     ),
     "secmon-c-o2-asm-restore": Variant(
         "secmon HASH digests in C at -O2, the context restore as inline assembly",
-        {
-            "SLH_DEFINES_SECURE": "SLH_HW_C=1 SLH_HW_C_ASM_RESTORE=1",
-            "SLH_HW_CFLAGS": "-O2",
-        },
+        {"SLH_DEFINES_SECURE": "SLH_HW_C_ASM_SEED=0", "SLH_HW_CFLAGS": "-O2"},
     ),
-    "baseline-o2": Variant(
-        "default build, the HASH driver's C (around the assembly) at -O2",
-        {"SLH_HW_CFLAGS": "-O2"},
+    "asm-o2": Variant(
+        "the HASH digests in assembly, the driver's C around them at -O2",
+        {"SLH_DEFINES_SECURE": "SLH_HW_C=0", "SLH_HW_CFLAGS": "-O2"},
     ),
-    "baseline-o3": Variant(
-        "default build, the HASH driver's C (around the assembly) at -O3",
-        {"SLH_HW_CFLAGS": "-O3"},
+    "asm-o3": Variant(
+        "the HASH digests in assembly, the driver's C around them at -O3",
+        {"SLH_DEFINES_SECURE": "SLH_HW_C=0", "SLH_HW_CFLAGS": "-O3"},
     ),
     "secmon-c-final-o2": Variant(
-        "secmon HASH digests in C at -O2, fixed loops unrolled (#pragma GCC "
-        "unroll), the context restore as inline assembly",
-        {
-            "SLH_DEFINES_SECURE": "SLH_HW_C=1 SLH_HW_C_ASM_RESTORE=1",
-            "SLH_HW_CFLAGS": "-O2",
-        },
+        "secmon HASH digests in C at -O2, fixed loops unrolled, the context "
+        "restore as inline assembly (not the seed block)",
+        {"SLH_DEFINES_SECURE": "SLH_HW_C_ASM_SEED=0", "SLH_HW_CFLAGS": "-O2"},
     ),
     "secmon-c-final2-o2": Variant(
-        "secmon-c-final-o2 with the seed block as inline assembly too "
-        "(SLH_HW_C_ASM_SEED)",
+        "secmon HASH digests in C at -O2, the context restore and the seed block "
+        "as inline assembly (the default build, its settings spelled out)",
         {
             "SLH_DEFINES_SECURE": "SLH_HW_C=1 SLH_HW_C_ASM_RESTORE=1 "
             "SLH_HW_C_ASM_SEED=1",
@@ -164,10 +182,7 @@ VARIANTS: dict[str, Variant] = {
     ),
     "secmon-c-final-o3": Variant(
         "secmon-c-final-o2 at -O3",
-        {
-            "SLH_DEFINES_SECURE": "SLH_HW_C=1 SLH_HW_C_ASM_RESTORE=1",
-            "SLH_HW_CFLAGS": "-O3",
-        },
+        {"SLH_DEFINES_SECURE": "SLH_HW_C_ASM_SEED=0", "SLH_HW_CFLAGS": "-O3"},
     ),
     **{
         f"secmon-stack{p}": Variant(
@@ -226,12 +241,12 @@ SETS: dict[str, ExperimentSet] = {
         "the n = 16 HASH digests in C (at -Os, -O2, -O3, with an inline-assembly "
         "context restore) against the assembly; the baseline before and after",
         (
-            "baseline",
+            "asm",
             "secmon-c-os",
             "secmon-c-o2",
             "secmon-c-o3",
             "secmon-c-o2-asm-restore",
-            "baseline",
+            "asm",
         ),
         HW16,
         repeat=2,
@@ -240,14 +255,20 @@ SETS: dict[str, ExperimentSet] = {
         "C against the assembly with the driver's C at the same level: the "
         "assembly at -O2 and -O3, C at -O3, the final C at -O2 and -O3",
         (
-            "baseline",
-            "baseline-o2",
-            "baseline-o3",
+            "asm",
+            "asm-o2",
+            "asm-o3",
             "secmon-c-o3",
             "secmon-c-final-o2",
             "secmon-c-final-o3",
-            "baseline",
+            "asm",
         ),
+        HW16,
+        repeat=2,
+    ),
+    "default-check": ExperimentSet(
+        "the default build (C digests) against the previous one (assembly, -Os)",
+        ("asm", "baseline", "asm"),
         HW16,
         repeat=2,
     ),
@@ -256,11 +277,11 @@ SETS: dict[str, ExperimentSet] = {
         "assembly at -O2, C at -O2 with the inline-assembly context restore, "
         "and with the seed block in inline assembly too",
         (
-            "baseline",
-            "baseline-o2",
+            "asm",
+            "asm-o2",
             "secmon-c-final-o2",
-            "secmon-c-final2-o2",
             "baseline",
+            "asm",
         ),
         HW16,
         repeat=2,
@@ -278,6 +299,13 @@ SETS: dict[str, ExperimentSet] = {
             "baseline",
         ),
         HW16,
+        repeat=2,
+    ),
+    "tops16-check": ExperimentSet(
+        "secmon n <= 20 without SLH_HW_TOPS16 (the default there) against the "
+        "baseline, before and after",
+        ("baseline", "secmon-n20-no-tops16", "baseline"),
+        f"{HW16},{HW_DRAFTS}",
         repeat=2,
     ),
     "isolation": ExperimentSet(
@@ -321,10 +349,15 @@ def build(name: str, model: str, build_args: str, out: Path) -> Path:
             v.env,
             log,
         )
+    art = CORE / "build" / "artifacts" / model.upper()
     fw = out / f"{name}.bin"
-    fw.write_bytes(
-        (CORE / "build" / "artifacts" / model.upper() / "firmware.bin").read_bytes()
-    )
+    fw.write_bytes((art / "firmware.bin").read_bytes())
+    # The maps, to trace a footprint difference to its sections.
+    for world in slh_footprint.WORLDS:
+        if (art / f"{world}.map").exists():
+            (out / f"{name}.{world}.map").write_bytes(
+                (art / f"{world}.map").read_bytes()
+            )
     return fw
 
 

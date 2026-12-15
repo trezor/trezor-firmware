@@ -50,14 +50,17 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
     } else {
         "SLH_DEFINES_NONSECURE"
     };
-    let mut hw_in_c = false;
+    // The HASH digests in C unless SLH_HW_C=0 (slh_hash_sha2_hw.c).
+    let mut hw_in_c = true;
     for var in ["SLH_DEFINES", world] {
         println!("cargo::rerun-if-env-changed={var}");
         if let Ok(defs) = std::env::var(var) {
             for def in defs.split_whitespace() {
                 match def.split_once('=') {
                     Some((name, value)) => {
-                        hw_in_c |= name == "SLH_HW_C" && value != "0";
+                        if name == "SLH_HW_C" {
+                            hw_in_c = value != "0";
+                        }
                         lib.add_define(name, Some(value))
                     }
                     None => lib.add_define(def, None),
@@ -94,18 +97,18 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         && cfg!(not(feature = "emulator"))
     {
         lib.add_define("SLH_HASH_SHA2_HW", Some("1"));
-        // The digests in assembly, or with SLH_HW_C = 1 in C (the same
-        // functions in slh_hash_sha2_hw.c). SLH_HW_CFLAGS: extra compiler
-        // flags for the driver alone, e.g. "-O2".
+        // The digests in C (slh_hash_sha2_hw.c), or with SLH_HW_C=0 in
+        // assembly (slh_hw_chain_thumb2.S). The driver builds at -O2: at the
+        // firmware's -Os the C keeps loop state on the stack and is 16 to
+        // 30% slower. SLH_HW_CFLAGS replaces the -O2 (empty: -Os).
         if !hw_in_c {
             lib.add_sources_in_dir("slh", ["stm32u5/slh_hw_chain_thumb2.S"]);
         }
         println!("cargo::rerun-if-env-changed=SLH_HW_CFLAGS");
+        let hw_flags = std::env::var("SLH_HW_CFLAGS").unwrap_or_else(|_| "-O2".into());
         let mut hw_attrs = attrs;
-        if let Ok(flags) = std::env::var("SLH_HW_CFLAGS") {
-            for flag in flags.split_whitespace() {
-                hw_attrs = hw_attrs.with_flag(flag);
-            }
+        for flag in hw_flags.split_whitespace() {
+            hw_attrs = hw_attrs.with_flag(flag);
         }
         lib.add_sources_in_dir_with_attrs("slh", ["stm32u5/slh_hash_sha2_hw.c"], Some(hw_attrs));
     }

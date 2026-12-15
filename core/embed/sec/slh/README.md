@@ -48,7 +48,7 @@ With one backend, `-DSLH_HASH_ONLY=slh_hash_x` makes the calls direct.
 | `sha2` | SHA-256 (FIPS 205 SHA2, cat. 1) | everywhere | midstate after the padded PK.seed block |
 | `sha2-opt` | same | everywhere | chain, WOTS-key and FORS-leaf slots: one compression per F from a block built once per chain |
 | `shake` | SHAKE256 (FIPS 205 SHAKE) | everywhere | one Keccak-f per F/H |
-| `sha2-hw-opt5` | SHA-256 on the HASH peripheral | STM32U5, secure world | Thumb-2 chain steps, FORS leaves and tree nodes; re-sends the 64-byte seed block per digest |
+| `sha2-hw-opt5` | SHA-256 on the HASH peripheral | STM32U5, secure world | chain steps, FORS leaves and tree nodes in C (-O2, two inline-assembly bursts; `SLH_HW_C=0`: Thumb-2 in `slh_hw_chain_thumb2.S`); re-sends the 64-byte seed block per digest |
 | `sha2-hw-ctx` | same | STM32U5, secure world | as opt5, resuming each digest from a saved context instead of the seed block |
 
 Every SHA-2 backend gives the same keys and signatures. `sha2-hw`,
@@ -75,7 +75,8 @@ chain steps against the padded path and falls back to it on a mismatch.
 - every backend's F, H, PRF, T, chain and WOTS leaf against hashlib and
   pycryptodome, and the SHA-2 leaf against the vendored sphincsplus;
 - the HASH-peripheral backends on a model of the peripheral
-  (`tests/slh_hw_mock.h`; the Thumb-2 routines as C twins);
+  (`tests/slh_hw_mock.h`: the C digests themselves, and C twins of the
+  Thumb-2 routines for `SLH_HW_C=0`);
 - 128s signatures against sphincsplus, sign / verify / tampering for every
   parameter set and backend, and identical signatures across the SHA-2
   backends;

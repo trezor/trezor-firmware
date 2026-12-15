@@ -208,8 +208,10 @@ def summary_table(exps: t.Sequence[tuple[str, str, dict]]) -> str:
     head = ["experiment"] + [short_name(k) for k in names]
     head += [f"{w} flash" for w in worlds]
     out = ["| " + " | ".join(head) + " |", "|---|" + "---:|" * (len(head) - 1)]
-    for i, (n, _, r) in enumerate(exps):
-        cells = [n]
+    for i, (n, what, r) in enumerate(exps):
+        # The reference row says what it is: the variant and that its
+        # values are absolute.
+        cells = [f"{n}: {what} (absolute)" if i == 0 else n]
         for k in names:
             v, b = r.get("ms", {}).get(k), base.get("ms", {}).get(k)
             if v is None:
@@ -240,7 +242,11 @@ def experiments_report(exps: t.Sequence[tuple[str, str, dict]]) -> str:
     out = ["| experiment | what changes |", "|---|---|"]
     out += [f"| {n} | {d} |" for n, d, _ in exps]
     out.append("")
-    out.append("Summary (first row absolute, the others against it):\n")
+    out.append(
+        "Summary. First row: the reference build, absolute values (ms: mean of "
+        "the runs, USB interrupt masked where the name says so; flash: SLH "
+        "code as linked). Every other row: its change against the first.\n"
+    )
     out.append(summary_table(exps) + "\n")
     worlds = sorted({w for _, _, r in exps for w in r.get("footprint", {})})
     for w in worlds:
