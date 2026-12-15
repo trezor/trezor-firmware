@@ -17,10 +17,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// In a host test build this comes from its shim header.
-#ifndef SEC_IMAGE_SHIMMED
 #include <sec/boot_header.h>
-#endif
 
 #ifdef SECURE_MODE
 

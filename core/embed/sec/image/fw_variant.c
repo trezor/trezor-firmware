@@ -22,8 +22,6 @@
  * secure-mode gated, and built verbatim by the host tests.
  */
 
-// In a host test build these come from its shim header.
-#ifndef SEC_IMAGE_SHIMMED
 #include <sec/fw_variant.h>
 #include <sec/image.h>
 
@@ -39,7 +37,6 @@ _Static_assert((int)FW_VARIANT_BITCOIN_ONLY == (int)VENDOR_FW_TYPE_BTC_ONLY,
                "fw variant");
 _Static_assert((int)FW_VARIANT_PRODTEST == (int)VENDOR_FW_TYPE_PRODTEST,
                "fw variant");
-#endif
 
 fw_variant_t fw_variant_to_fw_type(fw_variant_sec_t variant) {
   // INVALID and NONE narrow to FW_VARIANT_NONE: an unusable variant must not

@@ -25,8 +25,6 @@
  * tests.
  */
 
-// In a host test build these come from its shim header.
-#ifndef SEC_IMAGE_SHIMMED
 #include <trezor_model.h>
 #include <trezor_rtl.h>
 
@@ -38,7 +36,6 @@
 
 #ifndef USE_BOOT_UCB
 #error "pq_secure_boot needs boot_ucb (boot header is staged via the UCB)"
-#endif
 #endif
 
 secbool update_consent_digest(const uint8_t *auth, size_t auth_len,

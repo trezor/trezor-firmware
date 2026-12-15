@@ -24,13 +24,10 @@
  * built verbatim by the host tests.
  */
 
-// In a host test build these come from its shim header.
-#ifndef SEC_IMAGE_SHIMMED
 #include <string.h>
 
 #include <sec/image_hash_conf.h>
 #include <sec/merkle.h>
-#endif
 
 void merkle_leaf_hash(const uint8_t* data, size_t len,
                       merkle_proof_node_t* out) {

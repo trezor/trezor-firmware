@@ -24,15 +24,12 @@
  * non-static for the tests are declared in firmware_manifest_internal.h.
  */
 
-// In a host test build these come from its shim header.
-#ifndef SEC_IMAGE_SHIMMED
 #include <string.h>
 
 #include <sec/firmware_manifest.h>
 #include <sec/image_hash_conf.h>
 
 #include "firmware_manifest_internal.h"
-#endif
 
 // Variant leaf H(0x00 || manifest). For the CUSTOM variant the creator-owned
 // fields -- firmware_version and the APP entry's size + code_hash tail -- are
