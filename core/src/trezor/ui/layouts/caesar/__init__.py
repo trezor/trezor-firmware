@@ -1751,7 +1751,7 @@ if not utils.BITCOIN_ONLY:
         amount_item: StrPropertyType | None,
         fee_item: StrPropertyType,
         fee_details: Iterable[StrPropertyType],
-        blockhash_item: StrPropertyType,
+        blockhash_item: StrPropertyType | None,
         chunkify: bool,
         br_name: str = "confirm_solana_staking_tx",
         br_code: ButtonRequestType = ButtonRequestType.SignTx,
@@ -1776,7 +1776,8 @@ if not utils.BITCOIN_ONLY:
         items: list[StrPropertyType] = []
         if stake_item is not None:
             items.append(stake_item)
-        items.append(blockhash_item)
+        if blockhash_item is not None:
+            items.append(blockhash_item)
 
         intro_menu = _menu_with_cancel(
             (

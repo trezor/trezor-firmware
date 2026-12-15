@@ -148,7 +148,7 @@ async def try_confirm_token_transfer_transaction(
     transaction: Transaction,
     fee: Fee,
     signer_path: list[int],
-    blockhash: bytes,
+    blockhash: bytes | None,
     additional_info: AdditionalTxInfo,
     verified_payment_request: PaymentRequest | None,
     chunkify: bool,
@@ -223,7 +223,7 @@ async def try_confirm_predefined_transaction(
     fee: Fee | None,
     signer_path: list[int],
     signer_public_key: bytes,
-    blockhash: bytes,
+    blockhash: bytes | None,
     additional_info: AdditionalTxInfo,
     verified_payment_request: PaymentRequest | None,
     chunkify: bool,
@@ -383,7 +383,7 @@ async def try_confirm_staking_transaction(
     fee: Fee,
     signer_path: list[int],
     signer_public_key: bytes,
-    blockhash: bytes,
+    blockhash: bytes | None,
     chunkify: bool,
 ) -> bool:
     instructions = transaction.get_visible_instructions()
