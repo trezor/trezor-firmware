@@ -22,6 +22,8 @@ from . import exceptions, messages
 from .tools import workflow
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from .client import Session
 
 
@@ -66,17 +68,40 @@ def sign_tx(
     additional_info: messages.SolanaTxAdditionalInfo | None,
     payment_req: messages.PaymentRequest | None = None,
     chunkify: bool = False,
+    get_recent_blockhash: Callable[[], bytes] | None = None,
 ) -> bytes:
-    return session.call(
+    """Sign a transaction.
+
+    If `get_recent_blockhash` is given, the device asks for a blockhash right
+    before signing, after the user has reviewed the transaction, and signs the
+    transaction with the returned blockhash in place of the one in `serialized_tx`.
+
+    Do not pass `get_recent_blockhash` if the transaction uses a durable nonce or
+    if other signers have already signed it. The device does not check either: the
+    nonce would be replaced like a blockhash, which makes the transaction expire,
+    and the existing signatures would not match the signed transaction.
+
+    The device does not ask if the firmware does not support the replacement.
+    `get_recent_blockhash` is then not called and the signature covers
+    `serialized_tx` as it is.
+    """
+    resp = session.call(
         messages.SolanaSignTx(
             address_n=address_n,
             serialized_tx=serialized_tx,
             additional_info=additional_info,
             payment_req=payment_req,
             chunkify=chunkify,
-        ),
-        expect=messages.SolanaTxSignature,
-    ).signature
+            replace_blockhash=get_recent_blockhash is not None,
+        )
+    )
+
+    if get_recent_blockhash is not None and isinstance(
+        resp, messages.SolanaBlockhashRequest
+    ):
+        resp = session.call(messages.SolanaBlockhash(blockhash=get_recent_blockhash()))
+
+    return messages.SolanaTxSignature.ensure_isinstance(resp).signature
 
 
 @workflow(capability=messages.Capability.Solana)
