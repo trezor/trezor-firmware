@@ -507,6 +507,8 @@ class TrezorClient(t.Generic[SessionType], metaclass=ABCMeta):
                     raise exceptions.Cancelled
                 elif resp.code == messages.FailureType.InvalidSession:
                     raise exceptions.InvalidSessionError(session.id)
+                elif resp.code == messages.FailureType.InvalidAppInstance:
+                    raise exceptions.InvalidAppInstanceError
                 raise exceptions.TrezorFailure(resp)
             elif isinstance(resp, messages.PassphraseRequest):
                 raise exceptions.InvalidSessionError(session.id, from_message=resp)

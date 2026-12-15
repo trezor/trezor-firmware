@@ -132,6 +132,10 @@ class InvalidSessionError(TrezorException):
         super().__init__(session_id)
 
 
+class InvalidAppInstanceError(TrezorException):
+    """App instance is invalid or expired."""
+
+
 class ProtocolError(TrezorException):
     """Response from Trezor could not be understood.
 

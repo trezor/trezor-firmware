@@ -30,6 +30,7 @@ class FailureType(IntEnum):
     InvalidProtocol = 17
     InProgress = 19
     AppError = 20
+    InvalidAppInstance = 21
     FirmwareError = 99
 
 
