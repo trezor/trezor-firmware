@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 import storage.device as storage_device
 import ustruct  # type: ignore [Import "ustruct" could not be resolved]
 from storage import cache_common as cc
-from trezor import log
+from trezor import TR, log
 from trezor.crypto import random
 from trezor.messages import (
     ExtAppDataChunkAck,
@@ -34,6 +34,13 @@ def image_matches(image: app.AppImage, msg: ExtAppLoad) -> bool:
     if msg.fingerprint is not None and image.fingerprint() != msg.fingerprint:
         return False
     return True
+
+
+def app_label(image: app.AppImage) -> str:
+    """The app's name and version, e.g. "Tron 1.0.0"."""
+    # apps have semver versions, the build is always 0
+    major, minor, patch, _build = image.version()
+    return f"{image.name()} {major}.{minor}.{patch}"
 
 
 async def _load_image(msg: ExtAppLoad) -> app.AppImage:
@@ -82,7 +89,7 @@ async def _load_image(msg: ExtAppLoad) -> app.AppImage:
         image.delete()
         raise DataError("Loaded image does not match the expected app")
 
-    prog = progress("Loading app...")
+    prog = progress(TR.progress__loading_app, subtitle=app_label(image))
     chunk_size = image.chunk_size()
     chunk_count = (image.size() + chunk_size - 1) // chunk_size
     for chunk_index in range(chunk_count):

@@ -26,6 +26,7 @@ def progress(
     title: str | None = None,
     indeterminate: bool = False,
     danger: bool = False,
+    subtitle: str | None = None,
 ) -> ui.ProgressLayout:
     """
     Displays a progress layout with optional description and title.
@@ -35,6 +36,7 @@ def progress(
         title (str | None): The title text to display. Defaults to None.
         indeterminate (bool): Whether the progress is indeterminate (e.g., a spinner). Defaults to False.
         danger (bool): Whether to apply the "danger" style to indicate a critical operation, e.g. wipe device. Defaults to False.
+        subtitle (str | None): Text below the title, only shown on Eckhart. Defaults to None.
     Returns:
         ui.ProgressLayout: The configured progress layout.
     """
@@ -46,6 +48,7 @@ def progress(
             description=description,
             title=title,
             indeterminate=indeterminate,
+            subtitle=subtitle,
             danger=danger,
         )
     )
