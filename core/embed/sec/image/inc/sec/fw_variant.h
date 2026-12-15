@@ -22,17 +22,26 @@
 #include <trezor_types.h>
 
 /**
- * Firmware variant, narrow form. Only ever the OUTPUT of fw_variant_to_fw_type
- * (the storage-salt byte); everything stored or compared uses the hardened
- * fw_variant_sec_t codewords below. Values must match vendor_fw_type_t
- * (sec/image.h); static-asserted in fw_variant.c.
+ * Firmware variant, narrow form: the legacy `vendor_header.fw_type` byte and
+ * the storage-salt input (secret_key_storage_salt). With pq_secure_boot it is
+ * only ever the OUTPUT of fw_variant_to_fw_type; everything stored or compared
+ * there uses the hardened fw_variant_sec_t codewords below.
+ *
+ * !!! Do not modify existing values. Only add new ones if needed.
  */
 typedef enum {
-  FW_VARIANT_NONE = 0,       // == VENDOR_FW_TYPE_RESERVED
-  FW_VARIANT_CUSTOM = 1,     // == VENDOR_FW_TYPE_CUSTOM (unofficial app slot)
-  FW_VARIANT_UNIVERSAL = 2,  // == VENDOR_FW_TYPE_UNIVERSAL
-  FW_VARIANT_BITCOIN_ONLY = 3,  // == VENDOR_FW_TYPE_BTC_ONLY
-  FW_VARIANT_PRODTEST = 4,      // == VENDOR_FW_TYPE_PRODTEST
+  // No firmware; the reserved value in legacy vendor headers
+  FW_VARIANT_NONE = 0,
+  // Custom (unsafe) firmware; with pq_secure_boot the unofficial app slot
+  FW_VARIANT_CUSTOM = 1,
+  // Trezor Universal firmware
+  FW_VARIANT_UNIVERSAL = 2,
+  // Trezor Bitcoin-only firmware
+  FW_VARIANT_BITCOIN_ONLY = 3,
+  // Factory tester firmware
+  FW_VARIANT_PRODTEST = 4,
+  // Trezor CA firmware; legacy vendor headers only, no hardened codeword
+  FW_VARIANT_CA = 5,
 } fw_variant_t;
 
 /**

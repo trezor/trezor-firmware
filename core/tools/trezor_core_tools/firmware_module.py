@@ -99,12 +99,14 @@ def bundle_coprocessor(body: dict, kind: str = "nrf", index: int = 0) -> dict | 
     return None
 
 
-# Firmware variants (fw_variant_t, sec/fw_variant.h) == vendor_fw_type_t.
+# Firmware variants (fw_variant_t, sec/fw_variant.h), also the vendor header's
+# fw_type byte.
 FW_VARIANT_NONE = 0
 FW_VARIANT_CUSTOM = 1
 FW_VARIANT_UNIVERSAL = 2
 FW_VARIANT_BITCOIN_ONLY = 3
 FW_VARIANT_PRODTEST = 4
+FW_VARIANT_CA = 5
 
 # Hardened codewords (FW_VARIANT_SEC_*, sec/fw_variant.h): what the manifest's
 # firmware_variant and the boot header's firmware_type carry. RM(1,5): every

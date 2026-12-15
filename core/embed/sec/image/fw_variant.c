@@ -23,20 +23,6 @@
  */
 
 #include <sec/fw_variant.h>
-#include <sec/image.h>
-
-// fw_variant_t must match vendor_fw_type_t so a variant maps to the same
-// firmware_type byte in both schemes.
-_Static_assert((int)FW_VARIANT_NONE == (int)VENDOR_FW_TYPE_RESERVED,
-               "fw variant");
-_Static_assert((int)FW_VARIANT_CUSTOM == (int)VENDOR_FW_TYPE_CUSTOM,
-               "fw variant");
-_Static_assert((int)FW_VARIANT_UNIVERSAL == (int)VENDOR_FW_TYPE_UNIVERSAL,
-               "fw variant");
-_Static_assert((int)FW_VARIANT_BITCOIN_ONLY == (int)VENDOR_FW_TYPE_BTC_ONLY,
-               "fw variant");
-_Static_assert((int)FW_VARIANT_PRODTEST == (int)VENDOR_FW_TYPE_PRODTEST,
-               "fw variant");
 
 fw_variant_t fw_variant_to_fw_type(fw_variant_sec_t variant) {
   // INVALID and NONE narrow to FW_VARIANT_NONE: an unusable variant must not

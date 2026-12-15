@@ -189,7 +189,6 @@ secbool firmware_get_type(fw_variant_t* fw_type) {
   if (sectrue != read_vendor_header(data, VENDOR_HEADER_MAX_SIZE, &vhdr)) {
     return secfalse;
   }
-  // fw_variant_t takes the vendor_fw_type_t values (sec/fw_variant.h).
   *fw_type = (fw_variant_t)vhdr.fw_type;
   return sectrue;
 }
