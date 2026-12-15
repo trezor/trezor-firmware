@@ -240,6 +240,25 @@ class PeripheralDisconnected(Exception):
     pass
 
 
+def _services_resolved(device: BLEDevice) -> bool:
+    """Whether BlueZ has finished service discovery on a connected device.
+
+    bleak's BlueZ connect() skips Connect for a device that is already
+    connected, but still sends Disconnect if the service lookup that follows
+    fails or times out, which would drop a link another program holds. So a
+    connected device is used only once its services are resolved. Other
+    backends carry no BlueZ properties and are not filtered.
+    """
+    details: t.Any = device.details
+    props = details.get("props") if isinstance(details, dict) else None
+    if not isinstance(props, dict):
+        return True
+    if not props.get("ServicesResolved", False):
+        LOG.debug(f"{device.address}: services not resolved yet, skipping")
+        return False
+    return True
+
+
 async def _detach(client: BleakClient) -> None:
     """Drop this program's hold on a link without disconnecting the device.
 
@@ -377,10 +396,11 @@ class BleAsync:
     async def _connected_devices(self) -> list[BLEDevice]:
         try:
             adapter = await BleakAdapter.get()
-            return await adapter.get_connected_devices([TREZOR_SERVICE_UUID])
+            devices = await adapter.get_connected_devices([TREZOR_SERVICE_UUID])
         except (NotImplementedError, BleakError) as e:
             LOG.debug(f"cannot list devices connected to the system: {e}")
             return []
+        return [dev for dev in devices if _services_resolved(dev)]
 
     async def connect(self, address: str) -> None:
         periph = self.devices.get(address)
