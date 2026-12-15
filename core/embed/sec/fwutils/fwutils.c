@@ -119,6 +119,37 @@ cleanup:
 }
 
 #ifdef PQ_SECURE_BOOT
+// The firmware_type the bootloader stored in the boot header: write-protected
+// from the firmware, but not authenticated, so it may be any codeword. Sets
+// FW_VARIANT_SEC_INVALID and returns secfalse if the boot header is invalid.
+static secbool firmware_get_variant(fw_variant_sec_t* variant) {
+  *variant = FW_VARIANT_SEC_INVALID;
+
+  // The bootloader area is unmapped in the secmon's default MPU mode.
+  mpu_mode_t mpu_mode = mpu_reconfig(MPU_MODE_BOOTLOADER);
+  // Via the flash area, not BOOTLOADER_START: sec/ is shared with the emulator,
+  // where the raw constant is not a valid pointer.
+  const boot_header_auth_t* bl =
+      boot_header_auth_get((uintptr_t)flash_area_get_address(
+          &BOOTLOADER_AREA, 0, sizeof(boot_header_auth_t)));
+  const boot_header_unauth_t* unauth =
+      (bl != NULL) ? boot_header_unauth_get(bl) : NULL;
+  if (unauth != NULL) {
+    *variant = unauth->firmware_type;
+  }
+  mpu_restore(mpu_mode);
+
+  return (unauth != NULL) * sectrue;
+}
+
+secbool firmware_get_type(fw_variant_t* fw_type) {
+  fw_variant_sec_t variant = FW_VARIANT_SEC_INVALID;
+  secbool ret = firmware_get_variant(&variant);
+  // INVALID narrows to FW_VARIANT_NONE.
+  *fw_type = fw_variant_to_fw_type(variant);
+  return ret;
+}
+
 // Merkle-tree layout: no vendor header in the image. Report a vendor only when
 // a manifest is present, derived from the firmware_type the bootloader
 // persisted into the write-protected boot header. Must agree with the
@@ -133,18 +164,9 @@ ts_t firmware_get_vendor(char* buff, size_t buff_size) {
   TSH_CHECK(data != NULL, TS_EINVAL);
   TSH_CHECK(*(const uint32_t*)data == FW_MANIFEST_MAGIC, TS_EBADMSG);
 
-  // The bootloader area is unmapped in the secmon's default MPU mode.
-  mpu_mode_t mpu_mode = mpu_reconfig(MPU_MODE_BOOTLOADER);
-  // Via the flash area, not BOOTLOADER_START: sec/ is shared with the emulator,
-  // where the raw constant is not a valid pointer.
-  const boot_header_auth_t* bl =
-      boot_header_auth_get((uintptr_t)flash_area_get_address(
-          &BOOTLOADER_AREA, 0, sizeof(boot_header_auth_t)));
-  const boot_header_unauth_t* unauth =
-      (bl != NULL) ? boot_header_unauth_get(bl) : NULL;
-  const fw_variant_sec_t variant =
-      (unauth != NULL) ? unauth->firmware_type : FW_VARIANT_SEC_INVALID;
-  mpu_restore(mpu_mode);
+  // INVALID on an invalid boot header; firmware_vendor_str handles it.
+  fw_variant_sec_t variant = FW_VARIANT_SEC_INVALID;
+  (void)firmware_get_variant(&variant);
 
   const char* vendor = firmware_vendor_str(variant);
 
@@ -156,6 +178,22 @@ cleanup:
   TSH_RETURN;
 }
 #else
+secbool firmware_get_type(fw_variant_t* fw_type) {
+  *fw_type = FW_VARIANT_NONE;
+
+  const void* data = flash_area_get_address(&FIRMWARE_AREA, 0, 0);
+  if (data == NULL) {
+    return secfalse;
+  }
+  vendor_header vhdr = {0};
+  if (sectrue != read_vendor_header(data, VENDOR_HEADER_MAX_SIZE, &vhdr)) {
+    return secfalse;
+  }
+  // fw_variant_t takes the vendor_fw_type_t values (sec/fw_variant.h).
+  *fw_type = (fw_variant_t)vhdr.fw_type;
+  return sectrue;
+}
+
 ts_t firmware_get_vendor(char* buff, size_t buff_size) {
   TSH_DECLARE;
   const void* data = flash_area_get_address(&FIRMWARE_AREA, 0, 0);
