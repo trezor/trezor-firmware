@@ -222,8 +222,9 @@ static inline size_t boot_header_merkle_proof_size(
 }
 
 /**
- * @brief Size of a boot header's authenticated part: a TRZQ auth part that
- *        fits within `len`. Takes a full boot header, or the auth part alone.
+ * @brief Size of a boot header's authenticated part: an auth part that fits
+ *        within `len`. Takes a full boot header, or the auth part alone.
+ *        Checks only the declared size, not that the header is valid.
  *
  * @param data Start of the auth part
  * @param len Bytes available at `data`

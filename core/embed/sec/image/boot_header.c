@@ -298,9 +298,6 @@ secbool boot_header_auth_check_size(const uint8_t* data, size_t len,
   }
 
   const boot_header_auth_t* hdr = (const boot_header_auth_t*)data;
-  if (hdr->magic != BOOT_HEADER_MAGIC_TRZQ) {
-    return secfalse;
-  }
   // Same floor boot_header_auth_get enforces.
   if (hdr->auth_size < sizeof(boot_header_auth_t) || hdr->auth_size > len) {
     return secfalse;
