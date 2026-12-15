@@ -46,8 +46,10 @@ static void firmware_manifest_variant_leaf(const firmware_manifest_t* manifest,
   IMAGE_HASH_INIT(&ctx);
   IMAGE_HASH_UPDATE(&ctx, prefix0, sizeof(prefix0));
 
-  // Non-custom variants: hash the manifest verbatim.
-  if (manifest->firmware_variant != FW_VARIANT_SEC_CUSTOM) {
+  // Non-custom variants: hash the manifest verbatim. Only an exact CUSTOM
+  // match gets the zeroed creator fields below; !fw_variant_is_official()
+  // would widen that relaxation to NONE, INVALID and unknown codewords.
+  if (fw_variant_is_custom(manifest->firmware_variant) != sectrue) {
     IMAGE_HASH_UPDATE(&ctx, base, len);
     IMAGE_HASH_FINAL(&ctx, leaf->bytes);
     return;
