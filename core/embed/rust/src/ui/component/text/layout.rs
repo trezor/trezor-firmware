@@ -698,6 +698,11 @@ where
 }
 
 impl Span {
+    /// Find how much of `text` fits on the current line, `max_width` wide.
+    ///
+    /// If the line has to break, `line_ending_space` is left free at its end
+    /// (e.g. for the page-ending ellipsis). With `chunks`, the text is laid out
+    /// chunk by chunk instead of word by word.
     pub fn fit_horizontally(
         text: &str,
         max_width: i16,
@@ -706,134 +711,171 @@ impl Span {
         line_ending_space: i16,
         chunks: Option<Chunks>,
     ) -> Self {
-        const ASCII_LF: char = '\n';
-        const ASCII_SPACE: char = ' ';
-        const ASCII_HYPHEN: char = '-';
-
-        fn is_whitespace(ch: char) -> bool {
-            ch == ASCII_SPACE || ch == ASCII_LF
+        if text.is_empty() {
+            return Self::same_line(0, 0);
         }
+        match chunks {
+            Some(chunks) => Self::fit_chunk(text, max_width, &text_font, chunks),
+            None => Self::fit_words(text, max_width, &text_font, breaking, line_ending_space),
+        }
+    }
 
-        // Checking if the trimmed text fits the line - the whitespace is not being
-        // drawn, so we don't need to account for it.
-        let fits_completely = text_font.text_width(text.trim_end()) <= max_width;
-        let mut use_hyphens = !matches!(breaking, LineBreaking::BreakWordsNoHyphen);
-
-        // How much space we need to left unused at the end of the line
-        // (e.g. for the line-ending hyphen or page-ending ellipsis).
-        // Differs for incomplete and complete words (incomplete need
-        // to account for a possible hyphen).
-        let incomplete_word_end_width = if fits_completely {
-            use_hyphens = false;
-            0
-        } else if line_ending_space > 0 {
-            use_hyphens = false;
-            line_ending_space
-        } else if use_hyphens {
-            text_font.char_width(ASCII_HYPHEN)
+    /// Lay out the next `chunk_size` characters as one unbreakable chunk,
+    /// followed by a gap of `x_offset`. Break the line if the chunk doesn't
+    /// fit.
+    fn fit_chunk(text: &str, max_width: i16, font: &impl GlyphMetrics, chunks: Chunks) -> Self {
+        let length = text
+            .char_indices()
+            .nth(chunks.chunk_size.into())
+            .map_or(text.len(), |(i, _)| i);
+        let width = font.text_width(&text[..length]);
+        if width <= max_width {
+            Self::same_line(length, width + chunks.x_offset)
         } else {
-            0
-        };
-        let complete_word_end_width = if fits_completely {
-            0
+            Self::line_break(0, 0, font.line_height())
+        }
+    }
+
+    /// Lay out the text up to the last line break that fits: at whitespace if
+    /// possible, otherwise inside a word (see `LineBreaking`). Break right away
+    /// at a newline.
+    fn fit_words(
+        text: &str,
+        max_width: i16,
+        font: &impl GlyphMetrics,
+        breaking: LineBreaking,
+        line_ending_space: i16,
+    ) -> Self {
+        // Trailing whitespace isn't drawn, so it doesn't count.
+        let fits_completely = font.text_width(text.trim_end()) <= max_width;
+        let reserved = if fits_completely {
+            LineEnding::NONE
         } else {
-            line_ending_space
+            LineEnding::new(font, breaking, line_ending_space)
         };
+        let line_height = font.line_height();
 
-        // The span we return in case the line has to break. We mutate it in the
-        // possible break points, and its initial value is returned in case no text
-        // at all is fitting the constraints: zero length, zero width, full line
-        // break.
-        let mut line = Self {
-            length: 0,
-            advance: Offset::y(text_font.line_height()),
-            insert_hyphen_before_line_break: false,
-            skip_next_chars: 0,
-        };
-
-        let mut span_width = 0;
-        let mut prev_char: Option<char> = None;
+        // Where to break the line once the text stops fitting. If no text fits at
+        // all, break before the first character.
+        let mut line = Self::line_break(0, 0, line_height);
         let mut found_any_whitespace = false;
+        let mut width = 0;
 
-        let mut char_indices_iter = text.char_indices().peekable();
-        // Iterating manually because we need a reference to the iterator inside the
-        // loop.
-        while let Some((i, ch)) = char_indices_iter.next() {
-            let kern = prev_char.map_or(0, |p| text_font.get_kerning(p, ch));
-            let char_width = text_font.char_width(ch) + kern;
-
-            // All chunkification logic goes here.
-            if let Some(chunkify_config) = chunks {
-                let final_index = match text
-                    .char_indices()
-                    .nth(usize::from(chunkify_config.chunk_size))
-                {
-                    Some((index, _char)) => index,
-                    None => text.len(),
+        for c in measure_chars(text, font) {
+            if matches!(c.ch, ASCII_SPACE | ASCII_LF) && width + reserved.after_word <= max_width {
+                // Break before the whitespace and skip it.
+                line = Self {
+                    skip_next_chars: 1,
+                    ..Self::line_break(c.start, width, line_height)
                 };
-                let chunk_width = text_font.text_width(&text[..final_index]);
-                if chunk_width <= max_width {
-                    return Self {
-                        length: final_index,
-                        advance: Offset::x(chunk_width + chunkify_config.x_offset),
-                        insert_hyphen_before_line_break: false,
-                        skip_next_chars: 0,
-                    };
-                } else {
-                    // We cannot fit the chunk on this line, line break.
-                    return Self {
-                        length: 0,
-                        advance: Offset::y(text_font.line_height()),
-                        insert_hyphen_before_line_break: false,
-                        skip_next_chars: 0,
-                    };
-                }
-            }
-
-            // Consider if we could be breaking the line at this position.
-            if is_whitespace(ch) && span_width + complete_word_end_width <= max_width {
-                // Break before the whitespace, without hyphen.
-                line.length = i;
-                line.advance.x = span_width;
-                line.insert_hyphen_before_line_break = false;
-                line.skip_next_chars = 1;
-                if ch == ASCII_LF {
-                    // End of line, break immediately.
+                if c.ch == ASCII_LF {
                     return line;
                 }
                 found_any_whitespace = true;
-            } else if span_width + char_width > max_width {
-                // Cannot fit on this line. Return the last breakpoint.
+            } else if width + c.width > max_width {
+                // This character doesn't fit, break at the last breakpoint.
                 return line;
-            } else {
-                let have_space_for_break =
-                    span_width + char_width + incomplete_word_end_width <= max_width;
-                let can_break_word =
-                    !matches!(breaking, LineBreaking::BreakAtWhitespace) || !found_any_whitespace;
-                if have_space_for_break && can_break_word {
-                    // Break after this character, append hyphen.
-                    line.length = match char_indices_iter.peek() {
-                        Some((idx, _)) => *idx,
-                        None => text.len(),
-                    };
-                    line.advance.x = span_width + char_width;
-                    line.insert_hyphen_before_line_break = use_hyphens;
-                    line.skip_next_chars = 0;
-                }
+            } else if width + c.width + reserved.after_broken_word <= max_width
+                && (breaking != LineBreaking::BreakAtWhitespace || !found_any_whitespace)
+            {
+                // Break inside the word, after this character.
+                line = Self {
+                    insert_hyphen_before_line_break: reserved.hyphen,
+                    ..Self::line_break(c.end, width + c.width, line_height)
+                };
             }
-
-            span_width += char_width;
-            prev_char = Some(ch);
+            width += c.width;
         }
 
-        // The whole text is fitting on the current line.
+        // The whole text fits on the current line.
+        Self::same_line(text.len(), width)
+    }
+
+    /// Lay out `length` bytes of text, `width` pixels wide, and stay on the
+    /// same line.
+    fn same_line(length: usize, width: i16) -> Self {
         Self {
-            length: text.len(),
-            advance: Offset::x(span_width),
-            insert_hyphen_before_line_break: false,
+            length,
             skip_next_chars: 0,
+            advance: Offset::x(width),
+            insert_hyphen_before_line_break: false,
         }
     }
+
+    /// Lay out `length` bytes of text, `width` pixels wide, then break the
+    /// line.
+    fn line_break(length: usize, width: i16, line_height: i16) -> Self {
+        Self {
+            length,
+            skip_next_chars: 0,
+            advance: Offset::new(width, line_height),
+            insert_hyphen_before_line_break: false,
+        }
+    }
+}
+
+const ASCII_LF: char = '\n';
+const ASCII_SPACE: char = ' ';
+const ASCII_HYPHEN: char = '-';
+
+/// Space to leave free at the end of a line that has to break.
+struct LineEnding {
+    /// Space after a whole word, e.g. for the page-ending ellipsis.
+    after_word: i16,
+    /// Space after a broken word, for the hyphen or the ellipsis.
+    after_broken_word: i16,
+    /// Whether a broken word ends with a hyphen.
+    hyphen: bool,
+}
+
+impl LineEnding {
+    const NONE: Self = Self {
+        after_word: 0,
+        after_broken_word: 0,
+        hyphen: false,
+    };
+
+    fn new(font: &impl GlyphMetrics, breaking: LineBreaking, line_ending_space: i16) -> Self {
+        // The ellipsis takes the place of the hyphen.
+        let hyphen = line_ending_space <= 0 && breaking != LineBreaking::BreakWordsNoHyphen;
+        Self {
+            after_word: line_ending_space,
+            after_broken_word: if hyphen {
+                font.char_width(ASCII_HYPHEN)
+            } else {
+                line_ending_space
+            },
+            hyphen,
+        }
+    }
+}
+
+/// A character of the laid out text, with its position and width.
+struct MeasuredChar {
+    ch: char,
+    /// Byte offset of the character in the text.
+    start: usize,
+    /// Byte offset right after the character.
+    end: usize,
+    /// Advance width, including kerning with the preceding character.
+    width: i16,
+}
+
+fn measure_chars<'a, F: GlyphMetrics>(
+    text: &'a str,
+    font: &'a F,
+) -> impl Iterator<Item = MeasuredChar> + 'a {
+    let mut prev = None;
+    text.char_indices().map(move |(start, ch)| {
+        let kerning = prev.map_or(0, |p| font.get_kerning(p, ch));
+        prev = Some(ch);
+        MeasuredChar {
+            ch,
+            start,
+            end: start + ch.len_utf8(),
+            width: font.char_width(ch) + kerning,
+        }
+    })
 }
 
 #[cfg(test)]
