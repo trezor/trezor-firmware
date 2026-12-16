@@ -444,10 +444,13 @@ def register_policy(
     coin_name: str,
 ) -> messages.MiniscriptPolicy:
     fpr = int.from_bytes(session.get_root_fingerprint(), "big")
-    # Fail on master root fingerprint collision
-    (own_index,) = (i for i, k in enumerate(keys) if k.root_fingerprint == fpr)
+    indices = [i for i, k in enumerate(keys) if k.root_fingerprint == fpr]
+    if len(indices) != 1:
+        # Fail on master root fingerprint collision
+        raise ValueError(f"Exactly one key must match root fingerprint: {fpr:08x}")
+
     policy = messages.MiniscriptPolicy(
-        descriptor=descriptor, keys=keys, own_index=own_index
+        descriptor=descriptor, keys=keys, own_index=indices[0]
     )
     session.call(
         messages.MiniscriptRegisterPolicy(
