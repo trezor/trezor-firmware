@@ -1,4 +1,10 @@
+extern crate alloc;
+
+use alloc::vec::Vec;
+
 use miniscript::bitcoin::hashes::{hash160, ripemd160, sha256};
+use miniscript::iter::TreeLike;
+use miniscript::policy::semantic;
 use miniscript::{hash256, SerializedPublicKey, TranslateErr, Translator};
 
 use crate::micropython::buffer::{get_buffer, StrBuffer};
@@ -9,6 +15,7 @@ use crate::micropython::obj::Obj;
 use crate::micropython::qstr::Qstr;
 #[cfg(feature = "tracked_allocator")]
 use crate::micropython::tracked_allocator::with_alloc;
+use crate::micropython::tuple::Tuple;
 
 /// Allow test builds to succeed without tracked allocator.
 #[cfg(not(feature = "tracked_allocator"))]
@@ -89,6 +96,43 @@ impl KeyExpr {
     }
 }
 
+/// Convert a lifted semantic policy into nested MicroPython tuples:
+/// - `("pk", key_index)`
+/// - `("after", n)` / `("older", n)` (consensus-encoded timelocks)
+/// - `("thresh", k, (child, ...))`
+///
+/// The tree is traversed in post-order (without recursion), so the children
+/// are converted before their parent.
+fn policy_to_obj(policy: &semantic::Policy<KeyExpr>) -> Result<Obj, Error> {
+    use semantic::Policy::{After, Key, Older, Thresh};
+
+    // Converted nodes, indexed by their post-order index.
+    // Using a MicroPython list keeps them reachable by the GC.
+    let mut nodes = List::with_capacity(0)?;
+    // The root is the last node in post-order.
+    let mut root = Obj::const_none();
+    for item in policy.post_order_iter() {
+        let node: Obj = match *item.node {
+            Key(ref k) => (Qstr::MP_QSTR_pk.to_obj(), k.key).try_into()?,
+            After(t) => (Qstr::MP_QSTR_after.to_obj(), t.to_consensus_u32()).try_into()?,
+            Older(t) => (Qstr::MP_QSTR_older.to_obj(), t.to_consensus_u32()).try_into()?,
+            Thresh(ref t) => {
+                let children = item
+                    .child_indices
+                    .iter()
+                    .map(|&i| nodes.get(i))
+                    .collect::<Result<Vec<Obj>, Error>>()?;
+                let children: Obj = Tuple::alloc(&children)?.into();
+                (Qstr::MP_QSTR_thresh.to_obj(), t.k(), children).try_into()?
+            }
+            _ => return Err(Error::ValueError(c"Unsupported policy")),
+        };
+        nodes.append(node)?;
+        root = node;
+    }
+    Ok(root)
+}
+
 extern "C" fn upy_collect_keys(desc_obj: Obj) -> Obj {
     let block = || {
         let desc_str: StrBuffer = desc_obj.try_into()?;
@@ -117,6 +161,18 @@ extern "C" fn upy_compile(desc_obj: Obj, derive_cb: Obj) -> Obj {
     unsafe { util::try_or_raise(block) }
 }
 
+extern "C" fn upy_lift(desc_obj: Obj) -> Obj {
+    let block = || {
+        let desc_str: StrBuffer = desc_obj.try_into()?;
+        with_alloc(|| {
+            // Heap allocation is needed for miniscript parsing and lifting
+            let policy = Descriptor::<KeyExpr>::parse(&desc_str)?.lift()?;
+            policy_to_obj(&policy)
+        })
+    };
+    unsafe { util::try_or_raise(block) }
+}
+
 #[no_mangle]
 pub static mp_module_trezorminiscript: Module = obj_module! {
     Qstr::MP_QSTR___name__ => Qstr::MP_QSTR_trezorminiscript.to_obj(),
@@ -131,4 +187,13 @@ pub static mp_module_trezorminiscript: Module = obj_module! {
     ///     `derive_cb` is called for each KeyExpr in the descriptor, derives and returns the compressed secp256k1 public key.
     ///     """
     Qstr::MP_QSTR_compile => obj_fn_2!(upy_compile).as_obj(),
+
+    /// PolicyNode = tuple[str, int] | tuple[str, int, tuple["PolicyNode", ...]]
+    ///
+    /// def lift(descriptor: str) -> PolicyNode:
+    ///     """
+    ///     Parse the descriptor string and lift it into a semantic policy tree of nested tuples:
+    ///     `("pk", key_index)`, `("after", n)`, `("older", n)` or `("thresh", k, (child, ...))`.
+    ///     """
+    Qstr::MP_QSTR_lift => obj_fn_1!(upy_lift).as_obj(),
 };

@@ -87,6 +87,47 @@ vectors = [
         (1, 1, "bc1qu9qpnlll7mx7d4rg6vq9pxar548tew84jt42z5km0qh7ecayspzsq6hgdv"),
     )
 ]
+
+_KEYS_10 = ",".join(f"pk(@{i})" for i in range(10))
+
+# (descriptor, lifted policy)
+lift_vectors = [
+    ("wsh(pk(@0/<0;1>/*))", "pk(@0)"),
+    ("wsh(pkh(@0/<0;1>/*))", "pk(@0)"),
+    ("wsh(or_b(pk(@0/<0;1>/*),s:pk(@1/<0;1>/*)))", "or(pk(@0),pk(@1))"),
+    ("wsh(sortedmulti(2,@0/<0;1>/*,@1/<0;1>/*))", "and(pk(@0),pk(@1))"),
+    ("wsh(and_v(v:pk(@0/<0;1>/*),pk(@1/<0;1>/*)))", "and(pk(@0),pk(@1))"),
+    ("wsh(sortedmulti(2,@0/<0;1>/*,@1/<0;1>/*,@2/<0;1>/*))", "thresh(2,pk(@0),pk(@1),pk(@2))"),
+    ("wsh(sortedmulti(1,@0/<0;1>/*,@1/<0;1>/*,@2/<0;1>/*))", "or(pk(@0),pk(@1),pk(@2))"),
+    (
+        "wsh(thresh(3,pk(@0/<0;1>/*),s:pk(@1/<0;1>/*),s:pk(@2/<0;1>/*),sln:older(12960)))",
+        "thresh(3,pk(@0),pk(@1),pk(@2),older(12960))",
+    ),
+    (
+        "wsh(or_d(pk(@0/<0;1>/*),and_v(v:pkh(@1/<0;1>/*),older(123))))",
+        "or(pk(@0),and(pk(@1),older(123)))",
+    ),
+    (
+        "wsh(or_d(pk(@0/<0;1>/*),and_v(v:multi(2,@1/<0;1>/*,@2/<0;1>/*,@3/<0;1>/*),older(65535))))",
+        "or(pk(@0),and(thresh(2,pk(@1),pk(@2),pk(@3)),older(65535)))",
+    ),
+    (
+        "wsh(and_v(v:multi(2,@0/<0;1>/*,@1/<0;1>/*,@2/<0;1>/*),after(1893456000)))",
+        "and(thresh(2,pk(@0),pk(@1),pk(@2)),after(1893456000))",
+    ),
+    (
+        "wsh(and_v(v:pk(@0/<0;1>/*),older(4194305)))",  # time-based relative timelock
+        "and(pk(@0),older(4194305))",
+    ),
+    (
+        vectors[5][0],
+        "or(and(thresh(2,pk(@0),pk(@1),pk(@2)),older(52596)),and(pk(@0),pk(@1)))",
+    ),
+    (
+        vectors[7][0],  # nested and/or fragments are flattened
+        f"or(and(or({_KEYS_10}),older(2016)),and(thresh(3,{_KEYS_10}),older(720)),and(thresh(5,{_KEYS_10}),older(60)),and(thresh(7,{_KEYS_10}),older(3)),and({_KEYS_10}))",
+    ),
+]
 # fmt: on
 
 
@@ -143,6 +184,48 @@ class TestMiniscript(TestCaseWithSeed):
 
         keys = collect_keys("wsh(sortedmulti(2,@0/<1;2>/*,@3/<4;5>/*,@6/<7;8>/*))")
         self.assertEqual(keys, [(0, 1, 2), (3, 4, 5), (6, 7, 8)])
+
+    def test_lift(self):
+        from trezorminiscript import lift
+
+        policy = lift(
+            "wsh(or_d(pk(@0/<0;1>/*),and_v(v:multi(2,@1/<0;1>/*,@2/<0;1>/*,@3/<0;1>/*),older(65535))))"
+        )
+        expected = (
+            "thresh",
+            1,
+            (
+                ("pk", 0),
+                (
+                    "thresh",
+                    2,
+                    (
+                        ("thresh", 2, (("pk", 1), ("pk", 2), ("pk", 3))),
+                        ("older", 65535),
+                    ),
+                ),
+            ),
+        )
+        self.assertEqual(policy, expected)
+
+        # timelock larger than MicroPython small int
+        policy = lift("wsh(and_v(v:pk(@0/<0;1>/*),after(1893456000)))")
+        self.assertEqual(policy, ("thresh", 2, (("pk", 0), ("after", 1893456000))))
+
+        for descriptor in (
+            "wsh(and_v(v:pk(@0/<0;1>/*),sha256(e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855)))",
+            "wsh(and_v(v:pk(@0/<0;1>/*),pk(@0/<0;1>/*)))",  # repeated keys
+            "tr(pk(@0/<0;1>/*))",
+        ):
+            with self.assertRaises(ValueError):
+                lift(descriptor)
+
+    def test_format_policy(self):
+        from trezorminiscript import lift
+
+        for descriptor, expected in lift_vectors:
+            policy = miniscript.format_policy(lift(descriptor))
+            self.assertEqual(policy, expected)
 
     def test_raise_during_compile(self):
         from trezorminiscript import compile
@@ -213,6 +296,13 @@ class TestMiniscript(TestCaseWithSeed):
 
         with self.assertRaises(DataError) as exc:
             self.register("wsh(true)", keys=0)
+        self.assertEqual(exc.value.message, "Invalid descriptor")
+
+        with self.assertRaises(DataError) as exc:
+            self.register(
+                "wsh(and_v(v:pk(@0/<0;1>/*),sha256(e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855)))",
+                keys=1,
+            )
         self.assertEqual(exc.value.message, "Invalid descriptor")
 
         with self.assertRaises(DataError) as exc:

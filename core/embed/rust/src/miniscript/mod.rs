@@ -3,6 +3,7 @@ use core::str::FromStr;
 use miniscript::bitcoin::ScriptBuf;
 use miniscript::descriptor::Wsh;
 use miniscript::expression::{FromTree, Tree};
+use miniscript::iter::TreeLike;
 use miniscript::policy::{semantic, Liftable};
 use miniscript::{
     ForEachKey, FromStrKey, MiniscriptKey, SerializedPublicKey, TranslateErr, Translator,
@@ -38,7 +39,7 @@ impl<Pk: FromStrKey + MiniscriptKey> Descriptor<Pk> {
         let ret = Descriptor::Wsh(Wsh::from_tree(root)?);
         ret.sanity_check()?;
         // Make sure lifting works during parsing.
-        // Also exclude `expr_raw_pkh` fragments.
+        // Also exclude `expr_raw_pkh` and other unsupported fragments.
         ret.lift()?;
         Ok(ret)
     }
@@ -51,10 +52,21 @@ impl<Pk: FromStrKey + MiniscriptKey> Descriptor<Pk> {
     }
 
     /// Lifts descriptor into semantic policy.
-    fn lift(&self) -> Result<semantic::Policy<Pk>, Error> {
-        Ok(match *self {
+    /// Only keys, thresholds and timelocks are supported.
+    pub fn lift(&self) -> Result<semantic::Policy<Pk>, Error> {
+        use semantic::Policy::{After, Key, Older, Thresh};
+
+        let policy = match *self {
             Self::Wsh(ref wsh) => wsh.lift()?,
-        })
+        };
+        // Reject hashes, `TRIVIAL` and `UNSATISFIABLE` policy fragments.
+        if !policy
+            .pre_order_iter()
+            .all(|p| matches!(p, Key(_) | After(_) | Older(_) | Thresh(_)))
+        {
+            return Err(Error::Invalid);
+        }
+        Ok(policy)
     }
 
     /// Converts a descriptor using one kind of keys to another kind of key.
@@ -241,7 +253,9 @@ mod tests {
             ("wsh(or_b(pk(A),s:pk(B)))", "or(pk(A),pk(B))"),
             ("wsh(sortedmulti(2,A,B))", "and(pk(A),pk(B))"),
             ("wsh(and_v(v:pk(A),pk(B)))", "and(pk(A),pk(B))"),
-            ("wsh(and_v(v:pk(A),sha256(H)))", "and(pk(A),sha256(H))"),
+            // TRIVIAL and UNSATISFIABLE are removed by normalization
+            ("wsh(and_v(v:pk(A),1))", "pk(A)"),
+            ("wsh(or_d(pk(A),0))", "pk(A)"),
             ("wsh(sortedmulti(2,A,B,C))", "thresh(2,pk(A),pk(B),pk(C))"),
             ("wsh(sortedmulti(1,A,B,C))", "or(pk(A),pk(B),pk(C))"),
             (
@@ -261,9 +275,22 @@ mod tests {
                 "and(thresh(2,pk(A),pk(B),pk(C)),after(1893456000))",
             ),
         ] {
-            // key expressions and hashes are passed into lifted policy as-is.
+            // key expressions are passed into lifted policy as-is.
             let d = Descriptor::<String>::parse(desc).unwrap();
             assert_eq!(d.lift().unwrap().to_string(), lifted);
+        }
+    }
+
+    #[test]
+    fn test_lift_not_supported() {
+        for s in [
+            "wsh(and_v(v:pk(A),sha256(H)))",
+            "wsh(and_v(v:pk(A),hash256(H)))",
+            "wsh(and_v(v:pk(A),ripemd160(H)))",
+            "wsh(and_v(v:pk(A),hash160(H)))",
+            "wsh(or_d(pk(A),and_v(v:pk(B),sha256(H))))",
+        ] {
+            assert_eq!(Descriptor::<String>::parse(s), Err(Error::Invalid));
         }
     }
 

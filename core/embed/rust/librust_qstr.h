@@ -156,6 +156,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_address_details__title_receive_address;
   MP_QSTR_address_label;
   MP_QSTR_address_qr;
+  MP_QSTR_after;
   MP_QSTR_allow_cancel;
   MP_QSTR_allow_empty;
   MP_QSTR_allow_pairing;
@@ -547,6 +548,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_led__title;
   MP_QSTR_led_enabled;
   MP_QSTR_length;
+  MP_QSTR_lift;
   MP_QSTR_lines;
   MP_QSTR_load_from_flash;
   MP_QSTR_lockable;
@@ -591,6 +593,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_next_timeout;
   MP_QSTR_notification;
   MP_QSTR_offset;
+  MP_QSTR_older;
   MP_QSTR_packet_in;
   MP_QSTR_packet_in_channel;
   MP_QSTR_packet_out;
@@ -657,6 +660,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_pin__wipe_code_exists_title;
   MP_QSTR_pin__wrong_pin;
   MP_QSTR_pin_enabled;
+  MP_QSTR_pk;
   MP_QSTR_plurals__contains_x_keys;
   MP_QSTR_plurals__days;
   MP_QSTR_plurals__hours;
@@ -984,6 +988,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_thp__pair_new_device;
   MP_QSTR_thp__pair_title;
   MP_QSTR_thp__qr_title;
+  MP_QSTR_thresh;
   MP_QSTR_time_ms;
   MP_QSTR_timer;
   MP_QSTR_title;

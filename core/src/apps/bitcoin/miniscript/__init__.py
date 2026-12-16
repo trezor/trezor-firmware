@@ -12,6 +12,7 @@ if TYPE_CHECKING:
         MiniscriptKey,
         MiniscriptPolicy,
     )
+    from trezorminiscript import PolicyNode
 
     from apps.common.coininfo import CoinInfo
     from apps.common.keychain import Keychain
@@ -106,6 +107,25 @@ def validate_policy(
             raise DataError("Own key derivation mismatch")
 
     return MiniscriptRegisteredInfo(name=name)
+
+
+def format_policy(node: PolicyNode) -> str:
+    """Stringify a lifted semantic policy (see `trezorminiscript.lift()`)."""
+    if len(node) == 3:
+        # ("thresh", k, (child, ...))
+        _, k, children = node
+        args = ",".join(format_policy(child) for child in children)
+        if k == len(children):
+            return f"and({args})"
+        if k == 1:
+            return f"or({args})"
+        return f"thresh({k},{args})"
+
+    # ("pk", key_index), ("after", n) or ("older", n)
+    name, value = node
+    if name == "pk":
+        return f"pk(@{value})"
+    return f"{name}({value})"
 
 
 class RegisteredPolicy:
