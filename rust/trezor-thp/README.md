@@ -21,6 +21,8 @@ you need to assemble to get a high-level abstraction of THP sessions.
 Crates that provide a higher-level interface:
 - [trezor-client](https://crates.io/crates/trezor-client) (work in progress)
 
+C++ applications can use [trezor-thp-cpp](https://github.com/trezor/trezor-firmware/tree/main/rust/trezor-thp-cpp/).
+
 ## Examples
 
 The examples assume Trezor emulator available through UDP.
