@@ -126,6 +126,12 @@ void pm_process_state_machine(void) {
   }
 }
 
+void pm_enter_initial_state(pm_driver_t* drv) {
+  if (state_handlers[drv->state].enter != NULL) {
+    state_handlers[drv->state].enter(drv);
+  }
+}
+
 // State handler implementations
 
 static pm_power_status_t pm_handle_state_hibernate(pm_driver_t* drv) {
@@ -277,34 +283,21 @@ static void pm_enter_charging(pm_driver_t* drv) {}
 #endif /* USE_CHARGER */
 
 static void pm_enter_shutting_down(pm_driver_t* drv) {
-  pm_apply_backlight_limit(drv);
+  // Running out of battery, keep the power save backlight limit
+  backlight_set_max_level(PM_BACKLIGHT_MAX_LEVEL_POWER_SAVE);
 
   // Set shutdown timer
   systimer_set(drv->shutdown_timer, PM_SHUTDOWN_TIMEOUT_MS);
 }
 
 static void pm_enter_power_save(pm_driver_t* drv) {
-  pm_apply_backlight_limit(drv);
+  // Limit backlight
+  backlight_set_max_level(PM_BACKLIGHT_MAX_LEVEL_POWER_SAVE);
 }
 
-static void pm_enter_active(pm_driver_t* drv) { pm_apply_backlight_limit(drv); }
-
-// Applies the backlight limit of the current state.
-//
-// The backlight driver keeps the limit across its re-initialization and
-// accepts it before it is initialized, so applying it on a state entry and
-// once in pm_init() (for a state inherited without a transition) is enough.
-void pm_apply_backlight_limit(pm_driver_t* drv) {
-  if (drv->state == PM_STATE_ACTIVE) {
-    backlight_set_max_level(PM_BACKLIGHT_MAX_LEVEL_ACTIVE);
-  } else if (drv->state == PM_STATE_POWER_SAVE) {
-    backlight_set_max_level(PM_BACKLIGHT_MAX_LEVEL_POWER_SAVE);
-  } else if (drv->state == PM_STATE_SHUTTING_DOWN) {
-    // Running out of battery, keep the power-save limit
-    backlight_set_max_level(PM_BACKLIGHT_MAX_LEVEL_POWER_SAVE);
-  } else {
-    // Keep the limit of the previous state
-  }
+static void pm_enter_active(pm_driver_t* drv) {
+  // Set unlimited backlight
+  backlight_set_max_level(PM_BACKLIGHT_MAX_LEVEL_ACTIVE);
 }
 
 static void pm_exit_shutting_down(pm_driver_t* drv) {

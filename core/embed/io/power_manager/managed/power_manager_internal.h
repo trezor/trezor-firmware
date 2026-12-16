@@ -180,8 +180,9 @@ void pm_monitor_power_sources(void);
 // transitions.
 void pm_process_state_machine(void);
 
-// Applies the backlight limit of the current power state
-void pm_apply_backlight_limit(pm_driver_t* drv);
+// Runs the enter handler of the current state. Used for a state set without
+// a transition, i.e. the state inherited in pm_init().
+void pm_enter_initial_state(pm_driver_t* drv);
 
 // PMIC callback function called when PMIC measurement acquisition is ready.
 void pm_pmic_data_ready(void* context, pmic_report_t* report);
