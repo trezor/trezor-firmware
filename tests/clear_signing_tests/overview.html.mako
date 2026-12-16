@@ -72,6 +72,9 @@ table.models td.bar-cell { width: 34%; }
 table.models tr.toggle { cursor: pointer; user-select: none; }
 table.models tr.toggle:hover { background: var(--hover); }
 table.models tr.toggle .caret { color: var(--text-2); font-size: 11px; }
+table.models .toggle-button {
+  padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
+}
 table.models tr.nested td:first-child { padding-left: 28px; }
 
 .bar {
