@@ -39,8 +39,11 @@ jobs:
             echo "::error::PR has $PR_COMMITS commits, only the first 250 can be checked."
             exit 1
           fi
+          # Build the subject as git does: the first paragraph, each line
+          # stripped of trailing whitespace, joined with spaces.
           subjects=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/commits" \
-            --jq '.[].commit.message | split("\n")[0]')
+            --jq '.[].commit.message | split("\n") | map(sub("\\s+$"; ""))
+              | (index("") // length) as $n | .[:$n] | join(" ")')
           if found=$(printf '%s\n' "$subjects" | grep -E '^(fixup|squash|amend)! '); then
             echo "::error::Squash these commits before merging (git rebase -i --autosquash):"
             printf '%s\n' "$found"
