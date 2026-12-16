@@ -254,14 +254,9 @@ static uint8_t usb_webusb_class_data_out(USBD_HandleTypeDef *dev,
                              state->max_packet_len);
       return USBD_OK;
     }
-    // The reader takes full reports only and rejects a short one, which
-    // stops the wire protocol for good. Pad a short packet with zeros.
-    if (len < state->max_packet_len) {
-      memset(&state->rx_buffer[len], 0, state->max_packet_len - len);
-    }
     // Save the report length to indicate we have read something, but don't
     // schedule next reading until user reads this one
-    state->last_read_len = state->max_packet_len;
+    state->last_read_len = len;
 #ifdef USE_SUSPEND
     wakeup_flags_set(WAKEUP_FLAG_USB);
 #endif
