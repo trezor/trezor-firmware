@@ -388,8 +388,15 @@ static void ep0_in_cancel(PCD_HandleTypeDef *hpcd)
   }
   (void)USB_FlushTxFifo(USBx, 0U);
 
-  /* No completion of the cancelled transfer may count for the new one */
-  USBx_INEP(0U)->DIEPINT = 0xFB7FU;
+  /* No completion of the cancelled transfer may count for the new one:
+     clear every pending EP0 IN interrupt flag (write 1 to clear). TXFE is
+     left out, it is a read-only FIFO status, not an event. */
+  CLEAR_IN_EP_INTR(0U, USB_OTG_DIEPINT_XFRC | USB_OTG_DIEPINT_EPDISD |
+                           USB_OTG_DIEPINT_TOC | USB_OTG_DIEPINT_ITTXFE |
+                           USB_OTG_DIEPINT_INEPNE |
+                           USB_OTG_DIEPINT_TXFIFOUDRN |
+                           USB_OTG_DIEPINT_BNA | USB_OTG_DIEPINT_PKTDRPSTS |
+                           USB_OTG_DIEPINT_BERR | USB_OTG_DIEPINT_NAK);
   USBx_DEVICE->DIEPEMPMSK &= ~1U;
   hpcd->IN_ep[0].xfer_len = 0U;
   hpcd->IN_ep[0].xfer_count = 0U;
