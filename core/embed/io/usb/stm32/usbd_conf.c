@@ -419,11 +419,10 @@ static bool ep0_setup_pending(PCD_HandleTypeDef *hpcd)
          ((sts & USB_OTG_GRXSTSP_EPNUM) == 0U);
 }
 
-/* The core reports a SETUP as done only once the host sends the next
-   token, and it answers an IN token from whatever EP0 IN has armed: data
-   armed for a transfer the host has since abandoned would still go out
-   ahead of the cancel in HAL_PCD_SetupStageCallback. A received SETUP
-   shows in the RX FIFO as soon as it arrives, so cancel there already. */
+/* Cancels EP0 IN if a new SETUP already waits in the RX FIFO. A SETUP shows
+   there, and raises RXFLVL, as soon as it arrives, ahead of the host's next
+   token. Too late if that token has already come: the core answers an IN
+   on its own from whatever EP0 IN has armed. */
 static void ep0_in_cancel_on_setup(PCD_HandleTypeDef *hpcd)
 {
   if (ep0_setup_pending(hpcd))
@@ -973,6 +972,11 @@ void OTG_FS_IRQHandler(void) {
     IRQ_LOG_ENTER();
     mpu_mode_t mpu_mode = mpu_reconfig(MPU_MODE_DEFAULT);
     if (pcd_fs_handle.Instance) {
+        /* Before the HAL: the core reports a SETUP as done (and the HAL
+           calls HAL_PCD_SetupStageCallback, which cancels EP0 IN too) only
+           at the host's next token, usually the data stage IN, and answers
+           that IN from whatever EP0 IN still has armed. Data armed for an
+           abandoned transfer would go out first. */
         ep0_in_cancel_on_setup(&pcd_fs_handle);
         HAL_PCD_IRQHandler(&pcd_fs_handle);
     }
@@ -985,6 +989,7 @@ void OTG_HS_IRQHandler(void) {
     IRQ_LOG_ENTER();
     mpu_mode_t mpu_mode = mpu_reconfig(MPU_MODE_DEFAULT);
     if (pcd_hs_handle.Instance) {
+        /* Before the HAL, see the USE_USB_FS handler above */
         ep0_in_cancel_on_setup(&pcd_hs_handle);
         HAL_PCD_IRQHandler(&pcd_hs_handle);
     }
