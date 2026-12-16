@@ -42,7 +42,29 @@
 // backup-RAM recovery path) is consistent.
 static float g_soc = 1.0f;
 
-void bat_init(void) { g_soc = 1.0f; }
+ts_t bat_init(void) {
+  g_soc = 1.0f;
+  return TS_OK;
+}
+
+void bat_deinit(void) {}
+  
+ts_t bat_fg_recovery(const bat_fg_recovery_data_t* data) {
+  if (data == NULL) {
+    return TS_EINVAL;
+  }
+  return bat_fg_set_soc(data->soc, data->P);
+}
+
+ts_t bat_fg_get_recovery_data(bat_fg_recovery_data_t* data) {
+  if (data == NULL) {
+    return TS_EINVAL;
+  }
+  data->soc = g_soc;
+  data->P = 0.0f;
+
+  return TS_OK;
+}
 
 ts_t bat_fg_set_soc(float soc, float P) {
   (void)P;
@@ -68,6 +90,7 @@ ts_t bat_fg_get_state(bat_fg_state_t* data) {
   data->soc = g_soc;
   data->soc_latched = g_soc;
   data->P = 0.0f;
+
   return TS_OK;
 }
 
@@ -90,14 +113,15 @@ ts_t bat_fg_compensate_soc(float* soc, uint32_t elapsed_s,
 }
 
 bool bat_eval_critical(bool currently_critical, float voltage_V,
-                       float current_mA, float temp_C) {
+                       float current_mA, float temp_C, bool* battery_critical) {
   (void)currently_critical;
   (void)voltage_V;
   (void)current_mA;
   (void)temp_C;
   // No gauged battery - never assert the brownout-critical condition. The
   // external-power override is handled by the caller.
-  return false;
+  *battery_critical = false;
+  return true;  // the battery_critical_ready flag is always true
 }
 
 float bat_fetch_cycle_increment(void) { return 0.0f; }

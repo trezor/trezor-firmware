@@ -137,6 +137,7 @@ typedef struct {
   bool fully_charged;
   bool battery_low;
   bool battery_critical;
+  bool battery_critical_ready;
 
   // Power mode request flags
   bool request_suspend;

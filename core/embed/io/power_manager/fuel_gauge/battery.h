@@ -27,19 +27,24 @@
  * never reaches into an implementation's directory. Current implementations:
  *   - `fuel_gauge/lifepo4/` - Extended Kalman Filter estimator for LiFePO4
  *     cells (the reference implementation; `P` below is its error covariance).
+ *   - `fuel_gauge/alkaline/` - Kalman filter for alkaline primary cells on the
+ *     SoC from a periodic dummy load pulse, the bootloader pulse weighing more
+ *     than the application ones; no cell capacity is used (`P` is the
+ *     variance of the SoC error).
  *   - `fuel_gauge/mock/`    - trivial stub for boards with no gauged battery
  *     (e.g. a latch board); reports a fixed healthy state.
  *
- * `P` is treated as opaque estimator state by the policy: it is persisted to
- * backup RAM and handed back verbatim, but never interpreted. An estimator that
- * has no covariance (e.g. the mock) simply ignores it.
+ * The estimator state that has to survive a reset is collected in
+ * `bat_fg_recovery_data_t`, whose layout is chemistry specific. The policy
+ * persists it to backup RAM and hands it back verbatim; apart from `soc`
+ * (common to every layout) it never interprets its contents.
  *
  * ## Usage:
  * 1. Initialize the driver with `bat_init()`
  * 2. Set the initial fuel gauge state using one of two approaches:
  *    - **If SOC is already known** (e.g., from persistent storage): Use
- * `bat_fg_set_soc()` to directly set the fuel gauge state and lock it for
- * operation
+ * `bat_fg_recovery()` (state from backup RAM) or `bat_fg_set_soc()` to
+ * directly set the fuel gauge state and lock it for operation
  *    - **If SOC is unknown**: Feed several measurement samples using
  * `bat_fg_feed_sample()`, then call `bat_fg_initial_guess()` to estimate the
  * initial SOC based on the collected voltage, current, and temperature data
@@ -56,8 +61,6 @@
 
 #include <trezor_rtl.h>
 
-#define BAT_FG_SAMPLE_BUF_SIZE 10
-
 /** @brief Bat fuel gauge state structure */
 typedef struct {
   float soc;          ///< State of charge estimate (0.0 to 1.0)
@@ -66,9 +69,67 @@ typedef struct {
 } bat_fg_state_t;
 
 /**
- * @brief Initialize the battery module
+ * @brief Fuel gauge state persisted in backup RAM across resets
+ *
+ * The layout is specific to the selected fuel gauge implementation. Every
+ * layout starts with `soc`, the only member the policy reads directly.
+ *
+ * This structure is part of the versioned backup-RAM recovery format
+ * (`PM_RECOVERY_DATA_VERSION`), so changing a layout requires a version bump.
  */
-void bat_init(void);
+#if defined(USE_FUEL_GAUGE_LIFEPO4) || defined(USE_FUEL_GAUGE_MOCK)
+// Current version of the power management recovery data structure
+#define PM_RECOVERY_DATA_VERSION 0x0001
+
+typedef struct {
+  /** Fuel gauge state of charge <0, 1> */
+  float soc;
+  /** Fuel gauge covariance */
+  float P;
+} bat_fg_recovery_data_t;
+#elif defined(USE_FUEL_GAUGE_ALKALINE)
+// Current version of the power management recovery data structure
+#define PM_RECOVERY_DATA_VERSION 0x0002
+
+typedef struct {
+  /** Fuel gauge state of charge <0, 1> */
+  float soc;
+  /** Initial voltage measurement [V] */
+  float voltage_V;
+  /** Initial current measurement [A] */
+  float current_mA;
+} bat_fg_recovery_data_t;
+#else
+#error "Unknown fuel gauge implementation"
+#endif
+
+/**
+ * @brief Initialize the battery module
+ * @return TS_OK on success, error code otherwise
+ */
+ts_t bat_init(void);
+
+/** @brief Deinitialize the battery module */
+void bat_deinit(void);
+
+/**
+ * @brief Restore the fuel gauge state from recovery data
+ *
+ * Sets the fuel gauge state from data previously obtained with
+ * `bat_fg_get_recovery_data()` (e.g. stored in backup RAM) and locks it.
+ *
+ * @param data Pointer to the recovery data
+ * @return TS_OK on success, error code otherwise
+ */
+ts_t bat_fg_recovery(const bat_fg_recovery_data_t* data);
+
+/**
+ * @brief Get the fuel gauge state to be persisted across resets
+ *
+ * @param data Pointer to the recovery data structure to be filled
+ * @return TS_OK on success, error code otherwise
+ */
+ts_t bat_fg_get_recovery_data(bat_fg_recovery_data_t* data);
 
 /**
  * @brief Set the fuel gauge state to given SOC value
@@ -162,32 +223,33 @@ ts_t bat_fg_compensate_soc(float* soc, uint32_t elapsed_s,
                            float avg_bat_current_mA, float avg_temp_C);
 
 /**
- * @brief Evaluate the battery-critical (brownout) condition for this chemistry.
+ * @brief Evaluate the battery-critical (brownout) condition.
  *
- * Brownout protection is a *voltage-domain* concern and deliberately does NOT
- * depend on fuel-gauge precision the chemistry may not be able to deliver. Each
- * gauge implements the set/clear with hysteresis appropriate to its cell:
- *   - LiFePO4 (this impl): undervoltage sets it and snaps the SoC estimate to
- *     empty; recovery is SOC-based, because the flat discharge curve and large
- *     voltage relaxation make raw voltage misleading at rest, and the persisted
- *     SoC is what prevents a false boot after hibernation. Only a genuine SoC
- *     rise (recharge) clears it.
- *   - Primary cells (future, low-precision gauge): voltage hysteresis + a
- *     sustained-time debounce, ideally on a load-compensated voltage. There,
- *     "recovery" means the dip was a transient load sag, not a recharge - which
- *     needs no SoC precision.
+ * Decides whether the battery is too depleted to keep the device running. The
+ * set/clear rule (thresholds, hysteresis, which inputs are used) depends on the
+ * cell chemistry and on the precision of its gauge, so each implementation
+ * defines it; see `bat_eval_critical()` in `fuel_gauge/<impl>/battery.c`.
+ * An implementation may ignore any of the measurement arguments.
  *
- * The caller handles the external-power (USB) override separately, as that is
- * chemistry-agnostic.
+ * May change the fuel-gauge state (e.g. snap the SoC estimate to empty on
+ * undervoltage). The caller handles the external-power (USB) override itself
+ * and calls this only when USB is absent.
  *
- * @param currently_critical Latched critical state (for hysteresis)
+ * @param currently_critical Result of the previous evaluation (for
+ *        implementations with hysteresis)
  * @param voltage_V Latest battery voltage [V]
  * @param current_mA Latest battery current [mA] (positive for discharge)
  * @param temp_C Latest battery temperature [°C]
- * @return New critical state
+ * @param[out] battery_critical New critical state. Always written; set to
+ *        `currently_critical` when the function returns false.
+ * @return true if `*battery_critical` is a valid evaluation; false if the
+ *         gauge cannot evaluate yet (e.g. its SoC is not yet locked by
+ *         `bat_fg_initial_guess()`, `bat_fg_recovery()` or
+ *         `bat_fg_set_soc()`). The caller must not act on the state until
+ *         this returns true.
  */
 bool bat_eval_critical(bool currently_critical, float voltage_V,
-                       float current_mA, float temp_C);
+                       float current_mA, float temp_C, bool* battery_critical);
 
 /**
  * @brief Fetch battery cycle count increment from the fuel gauge.
