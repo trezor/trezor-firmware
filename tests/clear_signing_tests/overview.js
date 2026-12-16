@@ -40,6 +40,10 @@ const state = {
   disagreeOnly: false,
   enabled: new Set(STATUSES.map((s) => s[0])),
   expanded: new Set(),
+  // Collapsed by the user although a search would expand them; forgotten when the search changes.
+  collapsed: new Set(),
+  // A search expands the groups with its matches, until "Collapse all".
+  autoExpand: true,
   open: new Set(),
 };
 
@@ -67,6 +71,23 @@ function swatch(status, cls) {
   return el("span", { class: cls || "swatch", style: "background:" + color(status) });
 }
 
+// The attributes of a div that opens and closes like a button, with the mouse or the keyboard.
+// render() replaces it, so it carries a key under which render() gives it the focus back.
+function toggle(focusKey, expanded, onToggle) {
+  return {
+    role: "button",
+    tabindex: "0",
+    "aria-expanded": String(expanded),
+    "data-focus": focusKey,
+    onclick: onToggle,
+    onkeydown: (event) => {
+      if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+      event.preventDefault();
+      onToggle();
+    },
+  };
+}
+
 function link(href, text) {
   return href ? el("a", { href: href, target: "_blank", rel: "noopener" }, text) : text;
 }
@@ -81,6 +102,7 @@ function modelStatus(c, model) {
 function caseStatus(c, model) {
   if (c.skip) return "skipped";
   if (model) return modelStatus(c, model);
+  if (!MODELS.length) return "not_run";
   let worst = "clear_signed";
   for (const m of MODELS) {
     const s = modelStatus(c, m);
@@ -178,7 +200,10 @@ function renderModels() {
   if (collapsible) {
     const differ = DATA.cases.filter(modelsDiffer).length;
     const caret = el("span", { class: "caret" }, "▶");
-    const tr = modelRow([caret, " All models"], countStatuses(DATA.cases, ""), false);
+    // The row is clicked with the mouse, the button in it also with the keyboard.
+    const button = el("button", { type: "button", class: "toggle-button", "aria-expanded": "false" },
+      caret, " All models");
+    const tr = modelRow(button, countStatuses(DATA.cases, ""), false);
     tr.className = "toggle";
     tr.title = "Show or hide the results of each model";
     tr.append(el("td", { class: "note", colspan: "2" },
@@ -189,6 +214,7 @@ function renderModels() {
       const open = modelRows[0].hidden;
       for (const row of modelRows) row.hidden = !open;
       caret.textContent = open ? "▼" : "▶";
+      button.setAttribute("aria-expanded", String(open));
     });
     body.append(tr);
   }
@@ -225,6 +251,8 @@ function renderLegend(candidates) {
   for (const [status, label] of STATUSES) {
     legend.append(el("button", {
       class: state.enabled.has(status) ? "" : "off",
+      "aria-pressed": String(state.enabled.has(status)),
+      "data-focus": "status:" + status,
       title: "Show or hide: " + label,
       onclick: () => {
         if (state.enabled.has(status)) state.enabled.delete(status);
@@ -243,7 +271,12 @@ function setupControls() {
   const sort = document.getElementById("sort");
   sort.addEventListener("change", () => { state.sort = sort.value; render(); });
   const query = document.getElementById("query");
-  query.addEventListener("input", () => { state.query = query.value.trim().toLowerCase(); render(); });
+  query.addEventListener("input", () => {
+    state.query = query.value.trim().toLowerCase();
+    state.collapsed.clear();
+    state.autoExpand = true;
+    render();
+  });
   const changed = document.getElementById("changed");
   changed.addEventListener("change", () => { state.changedOnly = changed.checked; render(); });
   if (!DATA.cases.some((c) => MODELS.some((m) => (c.models[m] || {}).ui))) changed.parentNode.hidden = true;
@@ -255,10 +288,13 @@ function setupControls() {
       state.expanded.add(c.entity);
       state.expanded.add(c.entity + "/" + c.contract);
     }
+    state.collapsed.clear();
     render();
   });
   document.getElementById("collapse").addEventListener("click", () => {
     state.expanded.clear();
+    state.collapsed.clear();
+    state.autoExpand = false;
     state.open.clear();
     render();
   });
@@ -289,15 +325,21 @@ function group(cases, key) {
 function groupRow(level, key, node, renderChildren) {
   const total = node.cases.length;
   // A filter by text shows its matches without clicking through.
-  const expanded = state.expanded.has(key) || (state.query && total <= 200);
+  const autoExpanded = Boolean(state.autoExpand && state.query && total <= 200);
+  const expanded = !state.collapsed.has(key) && (state.expanded.has(key) || autoExpanded);
   const wrapper = el("div");
   const row = el("div", {
     class: "row level-" + level,
-    onclick: () => {
-      if (state.expanded.has(key)) state.expanded.delete(key);
-      else state.expanded.add(key);
+    ...toggle("group:" + key, expanded, () => {
+      if (expanded) {
+        state.expanded.delete(key);
+        state.collapsed.add(key);
+      } else {
+        state.expanded.add(key);
+        state.collapsed.delete(key);
+      }
       render();
-    },
+    }),
   },
   el("span", { class: "caret" }, expanded ? "▼" : "▶"),
   el("span", { class: "name", title: node.name }, node.name),
@@ -330,11 +372,11 @@ function caseRow(c) {
   wrapper.append(el("div", {
     class: "case",
     title: c.id,
-    onclick: () => {
+    ...toggle("case:" + c.id, isOpen, () => {
       if (state.open.has(c.id)) state.open.delete(c.id);
       else state.open.add(c.id);
       render();
-    },
+    }),
   }, chips, el("span", { class: "desc" }, c.description || c.id), tags));
   if (isOpen) wrapper.append(caseDetails(c));
   return wrapper;
@@ -377,6 +419,15 @@ function caseDetails(c) {
 }
 
 function render() {
+  const focused = document.activeElement && document.activeElement.getAttribute("data-focus");
+  renderTree();
+  if (focused) {
+    const node = document.querySelector('[data-focus="' + CSS.escape(focused) + '"]');
+    if (node) node.focus();
+  }
+}
+
+function renderTree() {
   const candidates = DATA.cases.filter(matchesOthers);
   renderLegend(candidates);
   const cases = candidates.filter((c) => state.enabled.has(caseStatus(c, state.model)));
