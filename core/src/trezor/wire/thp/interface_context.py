@@ -187,9 +187,11 @@ class InterfaceContext:
             try:
                 self._iface.read(packet_buffer, 0)
             except RuntimeError:
-                # The interface was reset (SET_CONFIGURATION, bus reset)
-                # between the read event and the read, and the packet went
-                # with it: wait for the next one instead of ending the loop
+                # No full packet to read: it was shorter than a THP packet,
+                # or the interface was reset (SET_CONFIGURATION, bus reset)
+                # between the read event and the read and the packet went
+                # with it. Drop it and wait for the next one instead of
+                # ending the loop.
                 continue
             if __debug__ and _TRACE:
                 log.debug(
