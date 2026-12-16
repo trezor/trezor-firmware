@@ -362,7 +362,9 @@ static void ep0_in_cancel(PCD_HandleTypeDef *hpcd)
   USB_OTG_GlobalTypeDef *USBx = hpcd->Instance;
   uint32_t USBx_BASE = (uint32_t)USBx;
   uint32_t n;
-  (void)USBx_BASE;  /* some HAL versions address the registers via USBx */
+  /* The U5 and H5 HALs' USBx_INEP/USBx_DEVICE use USBx_BASE, the F4 HAL's
+     use USBx directly, which would leave USBx_BASE unused there */
+  (void)USBx_BASE;
 
   if ((USBx_INEP(0U)->DIEPCTL & USB_OTG_DIEPCTL_EPENA) != 0U)
   {
