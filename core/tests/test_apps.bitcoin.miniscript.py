@@ -323,10 +323,9 @@ class _approve_path_warning:
         return self.mock
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        if not self.mock.calls:
-            raise AssertionError("No path warning shown")
-
         self._patch.__exit__(exc_type, exc_val, exc_tb)
+        if exc_type is None and not self.mock.calls:
+            raise AssertionError("No path warning shown")
 
 
 if __name__ == "__main__":
