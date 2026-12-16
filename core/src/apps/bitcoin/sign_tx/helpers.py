@@ -179,6 +179,8 @@ def sanitize_sign_tx(tx: SignTx, coin: CoinInfo) -> SignTx:
             raise DataError("Miniscript is disabled.")
         if tx.serialize:
             raise DataError("No serialization with Miniscript.")
+        if tx.coinjoin_request:
+            raise DataError("No coinjoin with Miniscript.")
 
     return tx
 
