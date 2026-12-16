@@ -130,15 +130,12 @@ def _find_message_handler_module(msg_type: int) -> str:
         return "apps.evolu.sign_registration_request"
 
     if not utils.BITCOIN_ONLY:
-        # When promoting the Nostr app to production-level
-        # and removing the "if" guard don't forget to also remove
-        # the corresponding guards (PYOPT == '0') in Sconscript.*
-        if __debug__:
-            # nostr
-            if msg_type == MessageType.NostrGetPubkey:
-                return "apps.nostr.get_pubkey"
-            if msg_type == MessageType.NostrSignEvent:
-                return "apps.nostr.sign_event"
+        # nostr: all its messages are experimental, so the device refuses them
+        # unless experimental features are enabled
+        if msg_type == MessageType.NostrGetPubkey:
+            return "apps.nostr.get_pubkey"
+        if msg_type == MessageType.NostrSignEvent:
+            return "apps.nostr.sign_event"
 
         # tron
         if msg_type == MessageType.TronGetAddress:
