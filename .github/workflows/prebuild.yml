@@ -25,11 +25,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
-        with:
-          persist-credentials: true  # zizmor: ignore[artipacked] action fetches from origin
-      - name: Block Fixup Commit Merge
-        uses: 13rac1/block-fixup-merge-action@bd5504fb9ca0253e109d98eb86b7debc01970cdc  # v2.0.0
+      # Block every subject marker `git rebase --autosquash` acts on:
+      # `fixup!`, `squash!` and `amend!` (`--fixup=amend:` / `--fixup=reword:`).
+      - name: Block autosquash commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_COMMITS: ${{ github.event.pull_request.commits }}
+        run: |
+          # The PR commits endpoint lists at most 250 commits.
+          if [ "$PR_COMMITS" -gt 250 ]; then
+            echo "::error::PR has $PR_COMMITS commits, only the first 250 can be checked."
+            exit 1
+          fi
+          subjects=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/commits" \
+            --jq '.[].commit.message | split("\n")[0]')
+          if found=$(printf '%s\n' "$subjects" | grep -E '^(fixup|squash|amend)! '); then
+            echo "::error::Squash these commits before merging (git rebase -i --autosquash):"
+            printf '%s\n' "$found"
+            exit 1
+          fi
+          echo "No fixup!/squash!/amend! commits."
 
   # Check the code for style correctness and perform some static code analysis.
   # Biggest part is the python one - using `ruff`, `flake8`, `pylint` and `pyright`,
