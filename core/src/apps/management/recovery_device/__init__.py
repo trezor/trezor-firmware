@@ -34,6 +34,7 @@ async def recovery_device(msg: RecoveryDevice) -> Success:
     from trezor.wire.context import try_get_ctx_ids
 
     from apps.common import mnemonic
+    from apps.common.lock_manager import reload_settings_from_storage
     from apps.common.request_pin import (
         error_pin_invalid,
         request_pin_and_sd_salt,
@@ -86,6 +87,7 @@ async def recovery_device(msg: RecoveryDevice) -> Success:
 
         # wipe storage to make sure the device is in a clear state (except protocol cache)
         storage.reset(excluded=try_get_ctx_ids())
+        reload_settings_from_storage()
 
         # set up pin if requested
         if msg.pin_protection:

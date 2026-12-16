@@ -768,7 +768,7 @@ impl FirmwareUI for UIBolt {
             Some(value) => {
                 // Set the brightness immediately so it is applied in the `_first_paint` UI
                 // layout function
-                unwrap!(storage::set_brightness(value));
+                storage::set_brightness(value);
                 value
             }
             None => theme::backlight::get_backlight_normal(),

@@ -34,7 +34,7 @@ impl Component for SetBrightnessDialog {
             }
             Some(NumberInputSliderDialogMsg::Cancelled) => Some(CancelConfirmMsg::Cancelled),
             Some(NumberInputSliderDialogMsg::Confirmed) => {
-                unwrap!(storage::set_brightness(self.0.value() as _));
+                storage::set_brightness(self.0.value() as _);
                 Some(CancelConfirmMsg::Confirmed)
             }
             None => None,
