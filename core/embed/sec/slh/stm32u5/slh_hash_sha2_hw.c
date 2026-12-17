@@ -523,6 +523,7 @@ static void t_finish(slh_stream *st, uint8_t *out) {
 
 #if SLH_HW_STEPS
 const slh_hash_vt slh_hash_sha2_hw = {
+    .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = "sha2-hw",
     .adrs_layout = SLH_ADRS_COMPRESSED,
     .seed = seed,
@@ -686,6 +687,7 @@ MAYBE_UNUSED static void fors_leaf_opt(const slh_hash_ctx *hc, uint8_t *out,
 
 #if SLH_HW_STEPS
 const slh_hash_vt slh_hash_sha2_hw_opt = {
+    .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = "sha2-hw-opt",
     .adrs_layout = SLH_ADRS_COMPRESSED,
     .seed = seed,
@@ -792,6 +794,7 @@ MAYBE_UNUSED static bool fors_tree_opt(const slh_hash_ctx *hc, uint8_t *root,
 #if SLH_HW_STEPS
 // sha2-hw-opt2 with the fors_tree slot.
 const slh_hash_vt slh_hash_sha2_hw_opt3 = {
+    .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = "sha2-hw-opt3",
     .adrs_layout = SLH_ADRS_COMPRESSED,
     .seed = seed,
@@ -810,6 +813,7 @@ const slh_hash_vt slh_hash_sha2_hw_opt3 = {
 #if SLH_HW_STEPS
 // sha2-hw-opt with the core's streamlined treehash (opt_tree).
 const slh_hash_vt slh_hash_sha2_hw_opt2 = {
+    .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = "sha2-hw-opt2",
     .adrs_layout = SLH_ADRS_COMPRESSED,
     .seed = seed,
@@ -1534,6 +1538,7 @@ static void wots_leaf_asm(const slh_hash_ctx *hc, uint8_t *out,
 
 #if SLH_HW_STEPS
 const slh_hash_vt slh_hash_sha2_hw_opt4 = {
+    .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = "sha2-hw-opt4",
     .adrs_layout = SLH_ADRS_COMPRESSED,
     .seed = seed,
@@ -1642,6 +1647,7 @@ static bool fors_tree_asm(const slh_hash_ctx *hc, uint8_t *root,
 }
 
 const slh_hash_vt slh_hash_sha2_hw_seed_replay_236c = {
+    .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = "sha2-hw-seed-replay-236c",
     .adrs_layout = SLH_ADRS_COMPRESSED,
     .seed = seed,
@@ -1804,6 +1810,7 @@ static bool fors_tree_ctx(const slh_hash_ctx *hc, uint8_t *root,
 }
 
 const slh_hash_vt slh_hash_sha2_hw_ctx = {
+    .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = "sha2-hw-ctx",
     .adrs_layout = SLH_ADRS_COMPRESSED,
     .seed = seed_ctx,
@@ -1822,6 +1829,7 @@ const slh_hash_vt slh_hash_sha2_hw_ctx = {
 // sha2-hw-ctx with a context per first ADRS word (ctx_exact): the same
 // slots, another seed function.
 const slh_hash_vt slh_hash_sha2_hw_ctx_exact = {
+    .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = "sha2-hw-ctx-exact",
     .adrs_layout = SLH_ADRS_COMPRESSED,
     .seed = seed_ctx_exact,

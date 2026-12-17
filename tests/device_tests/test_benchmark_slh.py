@@ -68,9 +68,12 @@ OPS = (
 RESULTS: dict[str, float] = {}
 SAMPLES: dict[str, list[float]] = {}
 VECTORS: dict[str, str] = {}
-# One operation per request, at most about 75 s on hardware (SHA-2 128s in
-# software; SHAKE takes longer).
-TIMEOUT = 300
+# "-steptimes" benchmarks: per run, [begin us, [step us, ...], finish us].
+STEPS: dict[str, list] = {}
+# One operation per request; the device replies only when it is done. SHA-2
+# 128s in software takes about 75 s, on SHAKE (6.5 times slower) a signature
+# about 8 min and a cached redundant one about 14 min.
+TIMEOUT = 900
 # How long to wait for the reply of a USB-stopped run before reconnecting.
 STOP_REPLY_TIMEOUT = 5
 LAST_RESULT = PREFIX + "last-result"
@@ -197,7 +200,12 @@ def save() -> None:
     if out:
         with open(out, "w") as f:
             json.dump(
-                {"ms": RESULTS, "samples": SAMPLES, "vectors": VECTORS},
+                {
+                    "ms": RESULTS,
+                    "samples": SAMPLES,
+                    "vectors": VECTORS,
+                    "steps": STEPS,
+                },
                 f,
                 indent=2,
                 sort_keys=True,
@@ -463,6 +471,7 @@ def test_slh_names(session: Session) -> None:
         RESULTS.update(old.get("ms", {}))
         SAMPLES.update(old.get("samples", {}))
         VECTORS.update(old.get("vectors", {}))
+        STEPS.update(old.get("steps", {}))
     untimed = (
         LAST_RESULT,
         HASH_PREEMPTION_TEST,
@@ -475,10 +484,14 @@ def test_slh_names(session: Session) -> None:
     chosen = [
         n for n in short if any(fnmatch.fnmatchcase(n, p) for p in patterns.split(","))
     ]
-    assert chosen, f"no benchmark matches {patterns}"
     selected = _cache_path(
         "selected__" + hashlib.sha256(f"{patterns}|{repeat}".encode()).hexdigest()[:8]
     )
+    if not chosen and os.environ.get("SLH_BENCH_OPTIONAL") == "1":
+        # Recorded too: a caller sees this firmware is done with them.
+        _cache_write(selected, {"patterns": patterns, "repeat": repeat, "names": []})
+        pytest.skip(f"no benchmark matches {patterns}")
+    assert chosen, f"no benchmark matches {patterns}"
     _cache_write(selected, {"patterns": patterns, "repeat": repeat, "names": chosen})
     for short_name in chosen:
         name = PREFIX + short_name
@@ -491,6 +504,8 @@ def test_slh_names(session: Session) -> None:
             elif len(c.get("samples", ())) >= repeat:
                 RESULTS[name] = c["ms"]
                 SAMPLES[name] = c["samples"]
+                if "steps" in c:
+                    STEPS[name] = c["steps"]
             save()
             continue  # this firmware's result, kept from an earlier run
         if short_name.removesuffix("/known-answers") in VECTORS or (
@@ -506,13 +521,24 @@ def test_slh_names(session: Session) -> None:
             save()
             continue
         runs = []
+        steps = []
         for _ in range(repeat):
             session, result = run_one(session, name)
             assert result.unit == "ms" and result.value is not None
-            runs.append(float(result.value))
+            # "-steptimes": "<ms>;<begin us>;<step us>,...;<finish us>".
+            ms, *parts = result.value.split(";")
+            runs.append(float(ms))
+            if parts:
+                begin, each, finish = parts
+                steps.append(
+                    [int(begin), [int(x) for x in each.split(",")], int(finish)]
+                )
         RESULTS[name] = sum(runs) / len(runs)
         SAMPLES[name] = runs
-        _cache_write(cached, {"name": name, "ms": RESULTS[name], "samples": runs})
+        entry = {"name": name, "ms": RESULTS[name], "samples": runs}
+        if steps:
+            STEPS[name] = entry["steps"] = steps
+        _cache_write(cached, entry)
         save()
 
 

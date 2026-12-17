@@ -56,23 +56,29 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         "SLH_DEFINES_NONSECURE"
     };
     // The HASH digests in C unless SLH_HW_C=0 (slh_hash_sha2_hw.c).
+    // A later definition of a name replaces an earlier one, so a variant
+    // can turn off what its base turns on.
     let mut hw_in_c = true;
+    let mut defines: Vec<(String, Option<String>)> = Vec::new();
     for var in ["SLH_DEFINES", world] {
         println!("cargo::rerun-if-env-changed={var}");
         if let Ok(defs) = std::env::var(var) {
             for def in defs.split_whitespace() {
-                world_defines.push(def.split('=').next().unwrap_or(def).to_string());
-                match def.split_once('=') {
-                    Some((name, value)) => {
-                        if name == "SLH_HW_C" {
-                            hw_in_c = value != "0";
-                        }
-                        lib.add_define(name, Some(value))
-                    }
-                    None => lib.add_define(def, None),
-                }
+                let (name, value) = match def.split_once('=') {
+                    Some((n, v)) => (n.to_string(), Some(v.to_string())),
+                    None => (def.to_string(), None),
+                };
+                defines.retain(|(n, _)| *n != name);
+                defines.push((name, value));
             }
         }
+    }
+    for (name, value) in &defines {
+        world_defines.push(name.clone());
+        if name == "SLH_HW_C" {
+            hw_in_c = value.as_deref() != Some("0");
+        }
+        lib.add_define(name, value.as_deref());
     }
 
     // Same flags as the crypto library.
@@ -201,6 +207,9 @@ fn slh_kernel_instances(
     let mut cases = String::new();
     for (index, item) in spec.split(';').filter(|s| !s.trim().is_empty()).enumerate() {
         let (name, defs) = item.split_once(':').unwrap_or((item, ""));
+        if defs.trim() == "-" {
+            continue; // a copy left out of this build; the numbers stay
+        }
         let tag: String = name
             .chars()
             .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })

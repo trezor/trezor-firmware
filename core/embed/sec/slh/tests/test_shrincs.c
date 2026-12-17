@@ -17,11 +17,14 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// SHRINCS against the BIP (github.com/SHRINCS/shrincs-bip at 4a01ad5): the
-// test-vector generator (tools/gen_test_vectors.py) writes vectors/*.csv and
-// commits only their SHA-256 (vectors/*.csv.fp). This test writes the same
-// CSV files byte for byte from slh_shrincs and compares the fingerprints,
-// then checks caching, verification before release and the state hook.
+// SHRINCS against the BIP (github.com/SHRINCS/shrincs-bip at 4a01ad5), its
+// stateless path: the test-vector generator (tools/gen_test_vectors.py)
+// writes vectors/*.csv and commits only their SHA-256 (vectors/*.csv.fp).
+// This test writes keygen.csv byte for byte from slh_shrincs and compares
+// its fingerprint. signatures_valid.csv also holds stateful signatures,
+// which the framework no longer makes; its stateless vector 4 is checked by
+// its length and SHA-256 (taken while the whole CSV still matched). Then
+// the top-tree cache, tampering and the refusal of stateful signatures.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,8 +36,10 @@
 
 static const char *KEYGEN_FP =
     "bb95274a3fdcca72c7743fe0f4336827e62bab92f8a048320edacfc0548f672a";
-static const char *SIGS_FP =
-    "d63891b6bbc7076b8e7b2b7e8c8e6a8ed346d45f1b2f77c2d37f49a9e21c364a";
+// signatures_valid.csv, vector 4: the stateless signature of "hello".
+static const size_t SL_SIG_LEN = 5777;
+static const char *SL_SIG_SHA256 =
+    "662c2051f9ba88a95391d3b232f72ccab4179aaa99d6e0410b0e62d8629f65e7";
 
 // For `official`: the keygen seed of uxmss-6 and the stateless vector.
 static uint8_t g_u6_seed[48], g_u6_sk[82];
@@ -100,8 +105,7 @@ static int keygen_vectors(const slh_hash_vt *vt) {
     buf[l] = '2';
     sha256_Raw(buf, l + 1, derived + 32);
     shrincs_key key;
-    if (!shrincs_keygen(vt, derived, in[i].shape, in[i].depth, &key, NULL,
-                        NULL)) {
+    if (!shrincs_keygen(vt, derived, in[i].shape, in[i].depth, &key, NULL)) {
       printf("keygen rejected %s\n", in[i].seed);
       return 1;
     }
@@ -128,116 +132,84 @@ static const char *SK_U6 =
     "9808b8a20a3985fe718939c9346d8965d46620508f040f53774de8070795a061"
     "759a6b5e090187b5ec68cd47e03b7339b001fdf281e15e0cdf8f43c54ebc8a96"
     "000608aaad9493ab2c607c3c3addfa746b6b";
-static const char *SK_B5 =
-    "659f1db58b8e2d879fc3915ba778c93b62262cbc144bf4707d0705780ba2e2e8"
-    "fd88bc133af444b91aa77bcd01bd27dda8750154f486a3e00a563d51d96729ad"
-    "0105d5dab9e1d2e67006791e40f0a8e5f1a9";
-static const char *SK_U255 =
-    "da5224d25101b32ec768fe5d206ec439c1fd6eedad5b4f07ead77a8a36b1158b"
-    "18c9d2e2458f0582e6c6b00c8730d32e4f1e1570c8dba6513f40863fb1182bd0"
-    "00ff3f9abe47a311611b9c19528571e21f23";
-
 static uint8_t g_sig[SHRINCS_SL_SIG_BYTES];
 
-static int sig_vectors(const slh_hash_vt *vt) {
-  static const struct {
-    const char **sk;
-    long ctr;  // -1: stateless
-  } in[] = {{&SK_U6, 0},  {&SK_U6, 2},    {&SK_B5, 22},
-            {&SK_U6, -1}, {&SK_U255, 64}, {&SK_U255, 254}};
+static void hex32(const uint8_t d[32], char out[65]) {
+  for (int i = 0; i < 32; i++) snprintf(out + 2 * i, 3, "%02x", d[i]);
+}
+
+// The BIP's stateless vector: deterministic signature of "hello" with
+// uxmss-6's secret key, no context.
+static int stateless_vector(const slh_hash_vt *vt) {
+  uint8_t sk[82], pk[48];
+  unhex(SK_U6, sk);
+  shrincs_key key;
+  shrincs_key_parse(&key, sk);
+  shrincs_pubkey(&key, pk);
   static const uint8_t msg[] = "hello";
-  g_len = 0;
-  put("seckey,pubkey,message,ctx,opt_rand,state_ctr,signature\r\n");
-  int bad = 0;
-  for (size_t i = 0; i < sizeof(in) / sizeof(in[0]); i++) {
-    uint8_t sk[82], pk[48];
-    unhex(*in[i].sk, sk);
-    shrincs_key key;
-    shrincs_key_parse(&key, sk);
-    shrincs_pubkey(&key, pk);
-    size_t len =
-        in[i].ctr < 0
-            ? shrincs_sign_stateless(vt, &key, msg, 5, NULL, 0, NULL, NULL,
-                                     SLH_SIGN_FAST, g_sig)
-            : shrincs_sign_stateful(vt, &key, (uint64_t)in[i].ctr, NULL, msg, 5,
-                                    NULL, 0, NULL, true, g_sig);
-    bool ok = len > 0 && shrincs_verify(vt, pk, msg, 5, NULL, 0, g_sig, len);
-    if (!ok) {
-      printf("vector %zu: signing or verification failed\n", i + 1);
-      bad = 1;
-    }
-    if (in[i].ctr < 0) {
-      sha256_Raw(g_sig, len, g_sl_sig_sha256);
-      g_sl_sig_len = len;
-    }
-    char c[24];
-    put_hex(sk, 82);
-    put(",");
-    put_hex(pk, 48);
-    put(",");
-    put_hex(msg, 5);
-    put(",,,");
-    if (in[i].ctr >= 0) {
-      snprintf(c, sizeof(c), "%ld", in[i].ctr);
-      put(c);
-    }
-    put(",");
-    put_hex(g_sig, len);
-    put("\r\n");
-  }
-  return bad | check_fp("signatures_valid.csv", SIGS_FP);
+  size_t len = shrincs_sign_stateless(vt, &key, msg, 5, NULL, 0, NULL, NULL,
+                                      SLH_SIGN_FAST, g_sig);
+  sha256_Raw(g_sig, len, g_sl_sig_sha256);
+  g_sl_sig_len = len;
+  char got[65];
+  hex32(g_sl_sig_sha256, got);
+  int bad = len != SL_SIG_LEN || strcmp(got, SL_SIG_SHA256) != 0 ||
+            !shrincs_verify(vt, pk, msg, 5, NULL, 0, g_sig, len);
+  printf("%-22s %zu B, SHA-256 %s  %s\n", "stateless vector 4", len, got,
+         bad ? "DIFFERS" : "matches the BIP");
+  return bad;
 }
 
-// Caching, verification before release, tampering and the state hook.
-static uint64_t g_reserved;
-static int g_sign_calls_before_reserve;
-
-static bool reserve(void *ctx, uint64_t next) {
-  (void)ctx;
-  g_reserved = next;
-  return next != 7;  // storage "fails" for counter 6
-}
-
+// The top-tree cache, context, tampering, and what verify refuses.
 static int behaviour(const slh_hash_vt *vt) {
   uint8_t seed[48];
   for (int i = 0; i < 48; i++) seed[i] = (uint8_t)(i * 13 + 5);
-  static uint8_t spine[32][16], right[32][16];
-  shrincs_sf_cache cache = {spine, right, NULL};
+  static uint8_t top[1 << 14], s1[SHRINCS_SL_SIG_BYTES],
+      s2[SHRINCS_SL_SIG_BYTES];
+  int bad = slh_top_cache_bytes(&slh_params_shrincs) > sizeof(top);
   shrincs_key a, b;
-  shrincs_keygen(vt, seed, SHRINCS_SHAPE_UNBALANCED, 31, &a, NULL, &cache);
-  shrincs_keygen(vt, seed, SHRINCS_SHAPE_UNBALANCED, 31, &b, NULL, NULL);
-  int bad = memcmp(a.sf_root, b.sf_root, 16) != 0;
+  bad |= !shrincs_keygen(vt, seed, SHRINCS_SHAPE_UNBALANCED, 31, &a, top);
+  bad |= !shrincs_keygen(vt, seed, SHRINCS_SHAPE_UNBALANCED, 31, &b, NULL);
+  bad |= memcmp(&a, &b, sizeof(a)) != 0;
   uint8_t pk[48];
   shrincs_pubkey(&a, pk);
-  static uint8_t s1[SHRINCS_SF_SIG_MAX_BYTES], s2[SHRINCS_SF_SIG_MAX_BYTES];
   static const uint8_t msg[] = "SPHINCS-family benchmark message";
-  shrincs_state st = {reserve, NULL};
-  for (uint64_t ctr = 0; ctr <= 32; ctr++) {
-    g_reserved = 0;
-    size_t l1 =
-        shrincs_sign_stateful(vt, &a, ctr, &st, msg, sizeof(msg),
-                              (const uint8_t *)"trezor", 6, &cache, true, s1);
-    size_t l2 =
-        shrincs_sign_stateful(vt, &a, ctr, NULL, msg, sizeof(msg),
-                              (const uint8_t *)"trezor", 6, NULL, false, s2);
-    if (ctr == 32) {
-      bad |= l1 != 0 || l2 != 0;  // past the last leaf
-      continue;
-    }
-    if (ctr == 6) {
-      bad |= l1 != 0 || g_reserved != 7;  // reserve failed: nothing signed
-      continue;
-    }
-    bad |= g_reserved != ctr + 1 || l1 == 0 || l1 != l2 ||
-           memcmp(s1, s2, l1) != 0 ||
-           !shrincs_verify(vt, pk, msg, sizeof(msg), (const uint8_t *)"trezor",
-                           6, s1, l1);
-    s1[l1 / 2] ^= 1;
-    bad |= shrincs_verify(vt, pk, msg, sizeof(msg), (const uint8_t *)"trezor",
-                          6, s1, l1);
+  static const uint8_t ctx[] = "trezor";
+  size_t l1 = shrincs_sign_stateless(vt, &a, msg, sizeof(msg), ctx, 6, NULL,
+                                     top, SLH_SIGN_FAST, s1);
+  size_t l2 = shrincs_sign_stateless(vt, &a, msg, sizeof(msg), ctx, 6, NULL,
+                                     NULL, SLH_SIGN_FAST, s2);
+  bad |= l1 != SHRINCS_SL_SIG_BYTES || l1 != l2 || memcmp(s1, s2, l1) != 0;
+  bad |= !shrincs_verify(vt, pk, msg, sizeof(msg), ctx, 6, s1, l1);
+  // Another context, a changed byte.
+  bad |= shrincs_verify(vt, pk, msg, sizeof(msg), ctx, 5, s1, l1);
+  s1[l1 / 2] ^= 1;
+  bad |= shrincs_verify(vt, pk, msg, sizeof(msg), ctx, 6, s1, l1);
+  s1[l1 / 2] ^= 1;
+  // A stateful indicator (a leaf height), or another length: refused.
+  s1[0] = SHRINCS_FXMSS_HEIGHT - 1;
+  bad |= shrincs_verify(vt, pk, msg, sizeof(msg), ctx, 6, s1, l1);
+  s1[0] = SHRINCS_FXMSS_HEIGHT;
+  bad |= shrincs_verify(vt, pk, msg, sizeof(msg), ctx, 6, s1, l1 - 1);
+  // A message longer than the framing buffer: neither signed nor verified.
+  static uint8_t big[513];
+  bad |= shrincs_sign_stateless(vt, &a, big, sizeof(big), NULL, 0, NULL, NULL,
+                                SLH_SIGN_FAST, s2) != 0;
+  bad |= shrincs_verify(vt, pk, big, sizeof(big), NULL, 0, s1, l1);
+  // A buffer of SLH_MAX_SIG_BYTES holds a SHRINCS signature, indicator
+  // included: tight where SHRINCS is the only set (test_shrincs_only).
+  static struct {
+    uint8_t sig[SLH_MAX_SIG_BYTES];
+    uint8_t guard[16];
+  } tight;
+  memset(tight.guard, 0xA5, sizeof(tight.guard));
+  size_t l3 = shrincs_sign_stateless(vt, &a, msg, sizeof(msg), ctx, 6, NULL,
+                                     NULL, SLH_SIGN_FAST, tight.sig);
+  bad |= l3 != SHRINCS_SL_SIG_BYTES;
+  for (size_t i = 0; i < sizeof(tight.guard); i++) {
+    bad |= tight.guard[i] != 0xA5;
   }
-  (void)g_sign_calls_before_reserve;
-  printf("%-22s cache, store-then-sign, tampering  %s\n", "behaviour",
+  printf("%-22s cache, tampering, stateful refused  %s\n", "behaviour",
          bad ? "FAIL" : "ok");
   return bad;
 }
@@ -245,10 +217,11 @@ static int behaviour(const slh_hash_vt *vt) {
 // The device's SHRINCS vectors (bench/slh_secure_bench_official.h, via
 // official_vectors.py): keygen.csv's uxmss-6 row (seed, secret key), and
 // signatures_valid.csv's stateless vector 4 (its secret key, the
-// signature's length and SHA-256), printed only when both CSVs match the
-// BIP.
+// signature's length and SHA-256), printed only when both match the BIP.
 static int official(void) {
-  if (keygen_vectors(&slh_hash_sha2) || sig_vectors(&slh_hash_sha2)) return 1;
+  if (keygen_vectors(&slh_hash_sha2) || stateless_vector(&slh_hash_sha2)) {
+    return 1;
+  }
   uint8_t sk[82];
   unhex(SK_U6, sk);
   printf("SHRINCS ");
@@ -280,7 +253,7 @@ int main(int argc, char **argv) {
     if (argc > 1 && i > 0) break;
     printf("== %s\n", vts[i]->name);
     failed += keygen_vectors(vts[i]);
-    failed += sig_vectors(vts[i]);
+    failed += stateless_vector(vts[i]);
     failed += behaviour(vts[i]);
   }
   printf(failed ? "FAILED\n" : "all ok\n");

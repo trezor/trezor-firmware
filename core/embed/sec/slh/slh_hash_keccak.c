@@ -93,7 +93,7 @@ static void prf_next(slh_stream *st, uint8_t *out) {
   }
 }
 
-#define VARIANT(NAME, PAD)                                           \
+#define VARIANT(NAME, PAD, FAMILY)                                   \
   static void NAME##_thash(const slh_hash_ctx *hc, uint8_t *out,     \
                            const slh_adrs *adrs, const uint8_t *in,  \
                            size_t inlen) {                           \
@@ -110,6 +110,7 @@ static void prf_next(slh_stream *st, uint8_t *out) {
   const slh_hash_vt slh_hash_##NAME = {                              \
       .name = #NAME,                                                 \
       .adrs_layout = SLH_ADRS_FULL,                                  \
+      .msg_family = FAMILY,                                          \
       .seed = seed,                                                  \
       .thash = NAME##_thash,                                         \
       .t_begin = NAME##_t_begin,                                     \
@@ -128,7 +129,7 @@ static void t_finish(slh_stream *st, uint8_t *out) {
   sponge_finish(&st->u.keccak, out, st->hc->n);
 }
 
-VARIANT(shake, 0x1f)
-VARIANT(keccak, 0x01)
+VARIANT(shake, 0x1f, SLH_MSG_FAMILY_SHAKE)
+VARIANT(keccak, 0x01, SLH_MSG_FAMILY_T)
 
 #endif

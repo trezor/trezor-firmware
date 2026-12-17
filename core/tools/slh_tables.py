@@ -269,6 +269,11 @@ SUITE_COLS = (
     ("keygen-progress-usb-masked", "keygen, USB IRQ masked"),
     ("sign-progress-usb-masked", "sign, USB IRQ masked"),
     ("sign-cached-progress-usb-masked", "sign cached, USB IRQ masked"),
+    ("sign-redundant-progress-usb-masked", "sign redundant, USB IRQ masked"),
+    (
+        "sign-cached-redundant-progress-usb-masked",
+        "sign cached redundant, USB IRQ masked",
+    ),
     ("sign-cached", "sign cached, no progress (PORS+FP)"),
     ("sign-cached-usb-masked", "sign cached, USB IRQ masked, no progress"),
 )
@@ -383,6 +388,39 @@ def footprint_table(builds: t.Sequence[tuple[str, str, dict]]) -> str:
                 else:
                     cells.append(f"{v - b:+,} B")
         out.append("| " + " | ".join(cells) + " |")
+    return "\n".join(out)
+
+
+def parts_table(builds: t.Sequence[tuple[str, str, dict]]) -> str:
+    """Secmon builds of one configuration, each leaving a part out: the
+    first (all parts) in absolute values, the others against it. The
+    framework (the signer and its hash backends) apart from the benchmark
+    harness (entry, known-answer tables, probes)."""
+
+    def cols(fp: dict) -> list[int]:
+        w = fp.get("secmon", {})
+        h = w.get("harness", {})
+        return [
+            w.get("flash", 0) - h.get("flash", 0),
+            w.get("ram", 0) - h.get("ram", 0),
+            h.get("flash", 0),
+            w.get("stack", 0),
+        ]
+
+    out = [
+        "SLH in secmon by part (128s alone): framework = signer and hash "
+        "backends, harness = benchmark entry, known-answer tables, probes; "
+        "stack: worst static stack of the SLH entry. First row: every part, "
+        "absolute values; every other row: its change against it.\n",
+        "| build | framework flash | framework RAM | harness flash | stack |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    base = cols(builds[0][2])
+    for i, (_, what, fp) in enumerate(builds):
+        c = cols(fp)
+        label = f"**reference, absolute: {what}**" if i == 0 else what
+        cells = [f"{v:,} B" if i == 0 else f"{v - b:+,} B" for v, b in zip(c, base)]
+        out.append(f"| {label} | " + " | ".join(cells) + " |")
     return "\n".join(out)
 
 

@@ -113,6 +113,73 @@ static int fault_test(void) {
         ok ? "ok" : "FAIL");
     failed += !ok;
   }
+  // Stepped redundant signing (SLH_STEPS_REDUNDANT): the plain signature,
+  // and a fault in either pass releases nothing (step -1, sig zeroed).
+  {
+    bool ok = true;
+    for (int fault = -1; fault < 2; fault++) {
+      static const unsigned permille[] = {300, 700};
+      for (size_t i = 0; i < (fault < 0 ? 1 : 2); i++) {
+        slh_sign_session st;
+        memset(sig, 0xaa, sizeof(sig));
+        g_calls = 0;
+        g_fault_at = fault < 0
+                         ? UINT64_MAX
+                         : calls * permille[i] / 1000 + (uint64_t)fault * calls;
+        bool begun = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg),
+                                    seed, NULL, sig,
+                                    SLH_STEPS_FORS_ONCE | SLH_STEPS_REDUNDANT);
+        int r = begun ? 1 : -1;
+        unsigned steps = 0;
+        while (r == 1) {
+          r = slh_sign_step(&st);
+          steps++;
+        }
+        size_t l = slh_sign_finish(&st);
+        g_fault_at = UINT64_MAX;
+        if (fault < 0) {
+          ok &= r == 0 && steps == 2u * (1 + p->d) + 1 && l == len &&
+                memcmp(sig, good, len) == 0;
+        } else {
+          bool zeroed = true;
+          for (size_t j = 0; j < len; j++) zeroed &= sig[j] == 0;
+          ok &= r == -1 && l == 0 && zeroed;
+        }
+      }
+    }
+    printf(
+        "stepped redundant: same signature, faults in either pass caught: "
+        "%s\n",
+        ok ? "ok" : "FAIL");
+    failed += !ok;
+  }
+  // A fault on state the passes would share (the digest, stored once):
+  // the second pass derives it again, the passes differ, and nothing is
+  // released.
+  {
+    slh_sign_session st;
+    uint8_t want[SLH_SIGN_MAX_DIGEST];
+    memset(sig, 0xaa, sizeof(sig));
+    g_fault_at = UINT64_MAX;
+    bool ok =
+        slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
+                       sig, SLH_STEPS_FORS_ONCE | SLH_STEPS_REDUNDANT);
+    memcpy(want, st.digest, sizeof(want));
+    st.digest[0] ^= 0x80;  // the first FORS tree's leaf index
+    int r = ok ? 1 : -1;
+    for (unsigned i = 0; r == 1 && i < st.pass_steps; i++) {
+      r = slh_sign_step(&st);
+    }
+    ok &= r == 1 && memcmp(st.digest, want, sizeof(want)) == 0;
+    while (r == 1) r = slh_sign_step(&st);
+    size_t l = slh_sign_finish(&st);
+    bool zeroed = true;
+    for (size_t j = 0; j < len; j++) zeroed &= sig[j] == 0;
+    ok &= r == -1 && l == 0 && zeroed;
+    printf("stepped redundant: shared digest fault caught by the passes: %s\n",
+           ok ? "ok" : "FAIL");
+    failed += !ok;
+  }
   return failed;
 }
 
@@ -573,7 +640,7 @@ int main(int argc, char **argv) {
     slh_keygen(&slh_params_128s, &slh_hash_sha2, &key, seed, NULL);
     ok &=
         !slh_sign_begin(&st, &slh_params_128s, &slh_hash_sha2, &key, msg,
-                        sizeof(msg), key.pk_seed, NULL, sig, (slh_sign_steps)2);
+                        sizeof(msg), key.pk_seed, NULL, sig, (slh_sign_steps)4);
     ok &= slh_sign_begin(&st, &slh_params_128s, &slh_hash_sha2, &key, msg,
                          sizeof(msg), key.pk_seed, NULL, sig,
                          SLH_STEPS_FORS_TREES);

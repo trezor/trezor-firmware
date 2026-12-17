@@ -65,6 +65,12 @@ typedef enum {
   SLH_SECURE_OP_KEYGEN_BEGIN = 17,
   SLH_SECURE_OP_KEYGEN_STEP = 18,
   SLH_SECURE_OP_KEYGEN_FINISH = 19,
+  // What this world (or kernel copy) is built with: SLH_SECURE_FEATURE_*.
+  SLH_SECURE_OP_FEATURES = 20,
+  // Bus cost of the Tropic chip (secmon only): `variant` L3 Pings of
+  // `params` bytes (1..4096), the message and its echo in the work buffer.
+  // Returns the pings done; with variant 0, 1 if this world has the chip.
+  SLH_SECURE_OP_TROPIC_PING = 21,
 } slh_secure_op;
 
 typedef enum {
@@ -91,6 +97,17 @@ typedef enum {
 // Flag ORed into SLH_SECURE_OP_SIGN_BEGIN: no top tree cache, every tree
 // rebuilt (as SLH_SECURE_OP_SIGN_FULL).
 #define SLH_SECURE_FLAG_NO_CACHE 0x800u
+
+// Flag ORed into SLH_SECURE_OP_SIGN_BEGIN: SLH_STEPS_REDUNDANT, the
+// signature twice and verified.
+#define SLH_SECURE_FLAG_REDUNDANT 0x10000u
+
+// SLH_SECURE_OP_FEATURES bits.
+#define SLH_SECURE_FEATURE_VERIFY 0x1u
+#define SLH_SECURE_FEATURE_REDUNDANT 0x2u  // the redundant computation
+#define SLH_SECURE_FEATURE_ROOTS 0x4u      // SLH_SIGN_ROOTS, the sub cache
+#define SLH_SECURE_FEATURE_STEPS 0x8u
+#define SLH_SECURE_FEATURE_PROBES 0x10u
 
 // Bits ORed into any operation: the kernel's narrowly parametrized copy of
 // the signer to run it (1 .. 15, SLH_KERNEL_INSTANCES at build time; 0:

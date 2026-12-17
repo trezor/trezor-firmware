@@ -66,8 +66,22 @@
 #endif
 // sha2-hw-ctx-exact, for benchmarks: built with the HASH backends unless
 // SLH_HW_CTX_EXACT = 0.
+// The backends the benchmark tables (and so a benchmark build) contain;
+// each 0 leaves one out: SLH_HASH_SHA2_OPT software sha2-opt,
+// SLH_HW_SEED_REPLAY sha2-hw-seed-replay-236c, SLH_HW_CTX sha2-hw-ctx (and
+// sha2-hw-ctx-exact). A build without the benchmarks links only what its
+// callers pass.
+#ifndef SLH_HASH_SHA2_OPT
+#define SLH_HASH_SHA2_OPT SLH_HASH_SHA2
+#endif
+#ifndef SLH_HW_SEED_REPLAY
+#define SLH_HW_SEED_REPLAY SLH_HASH_SHA2_HW
+#endif
+#ifndef SLH_HW_CTX
+#define SLH_HW_CTX SLH_HASH_SHA2_HW
+#endif
 #ifndef SLH_HW_CTX_EXACT
-#define SLH_HW_CTX_EXACT SLH_HASH_SHA2_HW
+#define SLH_HW_CTX_EXACT SLH_HW_CTX
 #endif
 
 // ADRS in the backend's byte layout, so setting a field is one store and
@@ -200,9 +214,19 @@ typedef struct {
   uint8_t *sk_out;
 } slh_tree_out;
 
+// How a backend hashes messages (H_msg, PRF_msg): FIPS 205 SHA-2 or SHAKE,
+// else with its own T. Read from the table, so the signer refers to no
+// backend and a build links only the backends its callers use.
+enum {
+  SLH_MSG_FAMILY_T = 0,
+  SLH_MSG_FAMILY_SHA2 = 1,
+  SLH_MSG_FAMILY_SHAKE = 2,
+};
+
 struct slh_hash_vt {
   const char *name;
   uint8_t adrs_layout;
+  uint8_t msg_family;  // SLH_MSG_FAMILY_*
   // Precompute from hc->pk_seed. Called once per key.
   void (*seed)(slh_hash_ctx *hc);
   // out = Hash(PK.seed || ADRS || in)[:n]; inlen <= 2n.

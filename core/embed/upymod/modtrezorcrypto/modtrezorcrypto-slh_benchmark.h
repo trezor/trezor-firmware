@@ -37,6 +37,21 @@ static mp_obj_t mod_slh_benchmark_work_bytes(size_t n_args,
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mod_slh_benchmark_work_bytes_obj, 2,
                                            3, mod_slh_benchmark_work_bytes);
 
+/// def features(variant: int, params: int, flags: int = 0) -> int:
+///     """What the world (or kernel copy, in flags) running this backend
+///     and parameter set is built with: 1 verify, 2 redundant
+///     computation, 4 per-root checks, 8 steps, 16 probes."""
+static mp_obj_t mod_slh_benchmark_features(size_t n_args,
+                                           const mp_obj_t *args) {
+  uint32_t variant = trezor_obj_get_uint(args[0]);
+  uint32_t params = trezor_obj_get_uint(args[1]);
+  uint32_t flags = n_args > 2 ? trezor_obj_get_uint(args[2]) : 0;
+  return mp_obj_new_int_from_uint(slh_secure_bench(
+      SLH_SECURE_OP_FEATURES | flags, variant, params, NULL, 0));
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mod_slh_benchmark_features_obj, 2, 3,
+                                           mod_slh_benchmark_features);
+
 /// def where(variant: int, params: int, flags: int) -> int:
 ///     """Which world runs this backend and parameter set with these flags
 ///     (0x400: secmon if it has them): 1 kernel, 2 secmon, 3 emulator,
@@ -80,15 +95,17 @@ static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mod_slh_benchmark_run_obj, 4, 4,
 /// def run_value(op: int, variant: int, params: int, work: bytearray) -> int:
 ///     """An operation whose result is a number: 12 begin a stepped
 ///     signature (returns the total progress), 13 its next step (the
-///     progress done), 14 finish it (1 if complete); 15 to 17 the same for
-///     a stepped key generation; 0 on failure."""
+///     progress done), 14 finish it (1 if complete); 17 to 19 the same for
+///     a stepped key generation; 21 Tropic pings (the number done); 0 on
+///     failure."""
 static mp_obj_t mod_slh_benchmark_run_value(size_t n_args,
                                             const mp_obj_t *args) {
   uint32_t op = trezor_obj_get_uint(args[0]);
   uint32_t variant = trezor_obj_get_uint(args[1]);
   uint32_t params = trezor_obj_get_uint(args[2]);
   uint32_t base = op & 0xFF;
-  if (base < SLH_SECURE_OP_SIGN_BEGIN || base > SLH_SECURE_OP_KEYGEN_FINISH) {
+  if ((base < SLH_SECURE_OP_SIGN_BEGIN || base > SLH_SECURE_OP_KEYGEN_FINISH) &&
+      base != SLH_SECURE_OP_TROPIC_PING) {
     mp_raise_ValueError(MP_ERROR_TEXT("Not a stepped-signing operation"));
   }
   mp_buffer_info_t work = {0};
@@ -135,6 +152,8 @@ static const mp_rom_map_elem_t mod_slh_benchmark_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR_work_bytes),
      MP_ROM_PTR(&mod_slh_benchmark_work_bytes_obj)},
     {MP_ROM_QSTR(MP_QSTR_where), MP_ROM_PTR(&mod_slh_benchmark_where_obj)},
+    {MP_ROM_QSTR(MP_QSTR_features),
+     MP_ROM_PTR(&mod_slh_benchmark_features_obj)},
     {MP_ROM_QSTR(MP_QSTR_run), MP_ROM_PTR(&mod_slh_benchmark_run_obj)},
     {MP_ROM_QSTR(MP_QSTR_run_value),
      MP_ROM_PTR(&mod_slh_benchmark_run_value_obj)},

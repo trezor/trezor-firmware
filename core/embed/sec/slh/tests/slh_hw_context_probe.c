@@ -26,6 +26,9 @@
 
 #include "sha2.h"
 
+// The HASH context probes of the benchmarks (SLH_HW_PROBES).
+#if SLH_HW_PROBES
+
 // On-device checks of how a HASH digest is started after the seed block
 // (benchmark firmware only). Software SHA-256 is the oracle throughout, and
 // every wait on the engine is bounded, so a stalled engine is reported
@@ -891,3 +894,5 @@ done:
   return ok;
 }
 #endif
+
+#endif  // SLH_HW_PROBES

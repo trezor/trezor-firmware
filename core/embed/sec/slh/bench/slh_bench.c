@@ -29,7 +29,7 @@
 // saved context (ctx, ctx-exact). The plain sha2 backend is the host tests'
 // reference.
 const slh_bench_variant slh_bench_variants[] = {
-#if SLH_HASH_SHA2
+#if SLH_HASH_SHA2 && SLH_HASH_SHA2_OPT
     {"sha2-opt", &slh_hash_sha2_opt, 16, {35, 16, 0}},
 #endif
 #if SLH_HASH_KECCAK
@@ -39,11 +39,13 @@ const slh_bench_variant slh_bench_variants[] = {
     // Bonsai's shape: n = 20, WOTS w 8 with 53 chains.
     {"blake2", &slh_hash_blake2, 20, {53, 8, 0}},
 #endif
-#if SLH_HASH_SHA2_HW
+#if SLH_HASH_SHA2_HW && SLH_HW_SEED_REPLAY
     {"sha2-hw-seed-replay-236c",
      &slh_hash_sha2_hw_seed_replay_236c,
      16,
      {35, 16, 0}},
+#endif
+#if SLH_HASH_SHA2_HW && SLH_HW_CTX
     {"sha2-hw-ctx", &slh_hash_sha2_hw_ctx, 16, {35, 16, 0}},
 #if SLH_HW_CTX_EXACT
     {"sha2-hw-ctx-exact", &slh_hash_sha2_hw_ctx_exact, 16, {35, 16, 0}},

@@ -168,6 +168,27 @@ def footprint(model: str) -> dict:
             cis = replay(art / f"{world}.cc.json", Path(tmp))
             if cis:
                 r.update(stack(cis))
+        # The whole world's image (text + data, bss), to see what a build
+        # switch costs including the shared crypto library code.
+        elf = art / f"{world}.elf"
+        if elf.exists():
+            out = subprocess.run(
+                ["arm-none-eabi-size", str(elf)], capture_output=True, text=True
+            ).stdout.splitlines()
+            if len(out) > 1:
+                text, data, bss = (int(x) for x in out[1].split()[:3])
+                r["image"] = {"flash": text + data, "ram": data + bss}
+        # The hash code of the crypto library the signer pulls in (not SLH's
+        # own files, so not in flash/ram above), per file.
+        r["crypto"] = {
+            name: linked(art / f"{world}.map", name)
+            for name in ("blake2s", "blake2b", "sha3", "sha2", "hmac")
+        }
+        # The benchmark harness (entry, known-answer tables, probes), apart
+        # from the framework it runs.
+        r["harness"] = linked(
+            art / f"{world}.map", "slh_(?:secure_bench|bench|hw_context_probe)"
+        )
         # The kernel's narrow copies (SLH_KERNEL_INSTANCES), each on its own:
         # i<n>_slh_*.o, the dispatcher slh_instances.o.
         copies = {}

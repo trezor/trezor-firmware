@@ -52,6 +52,17 @@ FORS_ONCE = 0x10000
 _C_FORS_ONCE = 0x200
 # SLH_SECURE_FLAG_NO_CACHE: a stepped signature rebuilding every tree.
 _C_NO_CACHE = 0x800
+# With STEPPED: as SLH_SIGN_REDUNDANT, the signature twice, compared, then
+# verified (SLH_SECURE_FLAG_REDUNDANT).
+REDUNDANT = 0x20000
+_C_REDUNDANT = 0x10000
+# Not passed down: with STEPPED, time every call apart too. The result is
+# "<ms>;<begin us>;<step us>,<step us>,...;<finish us>": signing's steps
+# are FORS tree 1..k then layer 1..d (bottom up), keygen's the parts of the
+# top tree.
+STEP_TIMES = 0x40000
+# What a world or kernel copy is built with (slh_benchmark.features).
+_F_VERIFY, _F_REDUNDANT, _F_ROOTS, _F_STEPS, _F_PROBES = 1, 2, 4, 8, 16
 # The kernel's narrowly parametrized copies of the signer (SLH_KERNEL_INSTANCES
 # at build time, in this order: core/tools/slh_experiments.py
 # KERNEL_INSTANCES), next to the generic one. In a benchmark's number, copy i
@@ -67,6 +78,9 @@ _INSTANCES = (
     "shrincs-shrimps",
     "shrincs-drafts",
     "shrincs-drafts-128f",
+    "128s-shrincs-lean-bonsai",
+    "128s-shrincs-lean-bonsai-shake-blake2",
+    "shrimps-shrincs-128s-lean-bonsai-shake-blake2",
 )
 _INSTANCE_BIT = 0x100000
 
@@ -160,6 +174,24 @@ OPS = (
     ("sign-progress-usb-masked", SIGN_FULL | _PROGRESS | USB_MASKED),
     ("sign-cached-progress", SIGN | _PROGRESS),
     ("sign-cached-progress-usb-masked", SIGN | _PROGRESS | USB_MASKED),
+    # The same as SLH_SIGN_REDUNDANT: twice, compared, verified.
+    ("sign-redundant-progress", SIGN_FULL | _PROGRESS | REDUNDANT),
+    (
+        "sign-redundant-progress-usb-masked",
+        SIGN_FULL | _PROGRESS | REDUNDANT | USB_MASKED,
+    ),
+    ("sign-cached-redundant-progress", SIGN | _PROGRESS | REDUNDANT),
+    (
+        "sign-cached-redundant-progress-usb-masked",
+        SIGN | _PROGRESS | REDUNDANT | USB_MASKED,
+    ),
+    # Every step timed apart (STEP_TIMES), FORS a step per tree.
+    ("keygen-steptimes-usb-masked", KEYGEN | STEPPED | STEP_TIMES | USB_MASKED),
+    ("sign-steptimes-usb-masked", SIGN_FULL | STEPPED | STEP_TIMES | USB_MASKED),
+    (
+        "sign-cached-steptimes-usb-masked",
+        SIGN | STEPPED | STEP_TIMES | USB_MASKED,
+    ),
     ("keygen", KEYGEN),
     ("sign", SIGN_FULL),
     ("sign-cached", SIGN),
@@ -306,6 +338,8 @@ class SlhDsaBenchmark:
     def screen(self) -> tuple[str, str]:
         # The operation first: the lines below it may not fit.
         what = _OP_LABELS[self.op & _OP_MASK]
+        if self.op & REDUNDANT:
+            what += ", redundant"
         if self.op & PROGRESS:
             # The progress screen has room for two lines under the title.
             return (
@@ -341,14 +375,25 @@ class SlhDsaBenchmark:
             begin |= once | (_C_NO_CACHE if op & _OP_MASK == SIGN_FULL else 0)
             k, d = _STEPS[PARAMS[self.params]]
             steps = (1 if once else k) + d
+            if op & REDUNDANT:
+                begin |= _C_REDUNDANT
+                steps = 2 * steps + 1  # two passes and the verification
+        times = op & STEP_TIMES
+        t = utime.ticks_us()
         total = slh_benchmark.run_value(begin | flags, *args)
         if not total:
             raise ValueError("SLH-DSA operation failed")
+        if times:
+            self.begin_us = utime.ticks_diff(utime.ticks_us(), t)
+            self.step_us = []
         done = step = 0
         while done < total:
+            t = utime.ticks_us()
             done = slh_benchmark.run_value(step_op | flags, *args)
             if not done:
                 raise ValueError("SLH-DSA operation failed")
+            if times:
+                self.step_us.append(utime.ticks_diff(utime.ticks_us(), t))
             step += 1
             if self.layout is not None:
                 # The bar by work done (FORS ~5%, each layer its share).
@@ -364,10 +409,13 @@ class SlhDsaBenchmark:
         if self.layout is not None and self.op & SKIP_BUSY:
             # The last paint may have been skipped: show the full bar.
             self.layout.layout.paint_incremental(False)
+        t = utime.ticks_us()
         if (steps and step != steps) or not slh_benchmark.run_value(
             finish | flags, *args
         ):
             raise ValueError("SLH-DSA operation failed")
+        if times:
+            self.finish_us = utime.ticks_diff(utime.ticks_us(), t)
         _last["state"] |= _HAVE_KEY if keygen else _HAVE_SIG
 
     def _run(self, op: int) -> None:
@@ -433,7 +481,13 @@ class SlhDsaBenchmark:
         us = duration_us // repetitions
         if self.op & PAINT_TIME:
             us = self.paint_us // repetitions
-        return BenchmarkResult(value=f"{us // 1000}.{us % 1000:03d}", unit="ms")
+        value = f"{us // 1000}.{us % 1000:03d}"
+        if self.op & STEP_TIMES:
+            # One repetition (minimum_duration_us 0): its own steps.
+            steps = ",".join(str(x) for x in self.step_us)
+            value += f";{self.begin_us};{steps};{self.finish_us}"
+            del self.step_us
+        return BenchmarkResult(value=value, unit="ms")
 
 
 def _official(variant: str, params: str) -> str | None:
@@ -790,10 +844,18 @@ def _add(
     benchmarks["slh/k/%d/%x" % (v, flags)] = SlhDsaKat(v, built[0], cf)
     for p in built:
         params = PARAMS[p]
+        feat = slh_benchmark.features(v, p, cf)
         mask = 0
         for bit, (_, op) in enumerate(OPS):
             base = op & _OP_MASK
-            suite = op & _PROGRESS == _PROGRESS
+            # The suite's and the per-step timings: every steppable set.
+            suite = op & _PROGRESS == _PROGRESS or bool(op & STEP_TIMES)
+            if (
+                (op & STEPPED and not feat & _F_STEPS)
+                or (op & REDUNDANT and not feat & _F_REDUNDANT)
+                or (base == VERIFY and not feat & _F_VERIFY)
+            ):
+                continue  # not built in that world or copy
             if suite:
                 # Keygen for every set, signing for the steppable ones as
                 # far as the set signs that way.
@@ -828,12 +890,47 @@ def _add(
             ):
                 continue
             mask |= 1 << bit
-        if params == "128s" and VARIANTS[v] == _CHECKED:
+        if params == "128s" and VARIANTS[v] == _CHECKED and feat & _F_ROOTS:
             mask |= 1 << _CHECKED_BIT
         mask |= 1 << _OFFICIAL_BIT
         # One entry for all of them (resolve() builds each when run).
         _GROUPS[(p, v, flags)] = mask
         benchmarks["slh/%d/%d/%x:%x" % (p, v, flags, mask)] = _LEGEND
+
+
+TROPIC_PING = 21
+# Pings per call into secmon: the call's own cost spread over them.
+_TROPIC_PINGS = 10
+
+
+class TropicPing:
+    """L3 Pings of the Tropic chip from secmon (the only world that reaches
+    it) with a message of size bytes, echoed back: the cost of moving data
+    over the bus, for offloading work to the chip. ms per ping, the mean of
+    1 s of them; "-usb-masked" masks the USB interrupt meanwhile."""
+
+    def __init__(self, size: int, masked: bool) -> None:
+        self.size = size
+        self.flags = IN_SECMON | (USB_MASKED if masked else 0)
+
+    def prepare(self) -> None:
+        self.work = bytearray(2 * self.size)
+        self.work[: self.size] = b"x" * self.size
+
+    def run(self) -> None:
+        n = slh_benchmark.run_value(
+            TROPIC_PING | self.flags, _TROPIC_PINGS, self.size, self.work
+        )
+        if n != _TROPIC_PINGS:
+            raise ValueError("Tropic ping failed")
+
+    def get_result(self, duration_us: int, repetitions: int) -> BenchmarkResult:
+        ns = duration_us * 1000 // (repetitions * _TROPIC_PINGS)
+        del self.work
+        return BenchmarkResult(value=f"{ns // 1000000}.{ns % 1000000:06d}", unit="ms")
+
+
+TROPIC_PING_SIZES = (1, 32, 128, 512, 1024, 2048, 4096)
 
 
 def add_benchmarks(benchmarks: dict) -> None:
@@ -858,10 +955,14 @@ def add_benchmarks(benchmarks: dict) -> None:
         )
     ] = legend
     benchmarks[LAST_RESULT] = SlhDsaLastResult()
+    if slh_benchmark.run_value(TROPIC_PING | IN_SECMON, 0, 1, bytearray(2)):
+        for size in TROPIC_PING_SIZES:
+            benchmarks[f"slh/tropic/ping-{size}"] = TropicPing(size, False)
+            benchmarks[f"slh/tropic/ping-{size}-usb-masked"] = TropicPing(size, True)
     wide = slh_benchmark.work_bytes(VARIANTS.index("sha2-hw-ctx"), 3) != 0
     benchmarks["slh/ui/progress-paint"] = SlhDsaProgressPaint(False)
     benchmarks["slh/ui/progress-paint-border"] = SlhDsaProgressPaint(True)
-    if slh_benchmark.work_bytes(VARIANTS.index("sha2-hw-ctx"), 0):
+    if slh_benchmark.features(VARIANTS.index("sha2-hw-ctx"), 0) & _F_PROBES:
         benchmarks["slh/hash-context"] = SlhHashContextTest(0)
         benchmarks["slh/hash-context-usb-masked"] = SlhHashContextTest(USB_MASKED)
         benchmarks["slh/hash-context-soak"] = SlhHashContextTest(0, True)

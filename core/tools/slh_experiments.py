@@ -86,6 +86,30 @@ ALL_SETS = (
 # _INSTANCES numbers them (filled in below the narrow limits).
 KERNEL_INSTANCES: tuple[tuple[str, str], ...] = ()
 
+# The parts of 128s alone in secmon a build can leave out, one at a time
+# and together (the set secmon-parts: their footprint).
+_MIN = (
+    "SLH_HASH_SHA2_OPT=0 SLH_HW_SEED_REPLAY=0 SLH_HW_CTX_EXACT=0 SLH_HW_PROBES=0 "
+    "SLH_HAVE_VERIFY=0 SLH_HAVE_REDUNDANT=0"
+)
+SECMON_PARTS = (
+    ("ref", "", ""),
+    ("no-sha2-opt", "without the software sha2-opt", "SLH_HASH_SHA2_OPT=0"),
+    ("no-seed-replay", "without the HASH seed replay", "SLH_HW_SEED_REPLAY=0"),
+    ("no-ctx", "without the HASH ctx and ctx-exact", "SLH_HW_CTX=0"),
+    ("no-ctx-exact", "without the HASH ctx-exact", "SLH_HW_CTX_EXACT=0"),
+    ("no-probes", "without the HASH context probes", "SLH_HW_PROBES=0"),
+    ("no-checked", "without the redundant computation", "SLH_HAVE_REDUNDANT=0"),
+    (
+        "no-verify",
+        "without verify (and checked signing)",
+        "SLH_HAVE_VERIFY=0 SLH_HAVE_REDUNDANT=0",
+    ),
+    ("no-steps", "without stepped signing and keygen", "SLH_HAVE_STEPS=0"),
+    ("min-progress", "only the HASH ctx backend, with steps", _MIN),
+    ("min", "only the HASH ctx backend, no steps", f"{_MIN} SLH_HAVE_STEPS=0"),
+)
+
 # Narrowed to Bonsai (n 20, d 3, heights 16, FORS k 18 a 10, WOTS+C 53
 # chains of w 8) with its hash, BLAKE2.
 BONSAI_ONLY = (
@@ -116,6 +140,21 @@ SHRINCS_DRAFTS_128F = (
     "SLH_MAX_N=20 SLH_MAX_D=22 SLH_MAX_K=33 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=53 "
     "SLH_HAVE_128S=0 SLH_HAVE_DRAFTS=1 SLH_HASH_BLAKE2=1 SLH_HAVE_128F=1"
 )
+# 128s, the SHRINCS fallback, leanSPHINCS and Bonsai (BLAKE2): n 20, d 7,
+# k 18, heights 18, chains 53.
+S128_SHRINCS_LEAN_BONSAI = (
+    "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=53 "
+    "SLH_HAVE_DRAFTS=1 SLH_HAVE_SHRIMPS=0 SLH_HASH_BLAKE2=1"
+)
+# 128s, SHRINCS fallback, leanSPHINCS, Bonsai on Keccak (SHAKE) and BLAKE2,
+# not sha2-opt: the limits of S128_SHRINCS_LEAN_BONSAI.
+S128_SHRINCS_LEAN_BONSAI_SB = (
+    S128_SHRINCS_LEAN_BONSAI + " SLH_HASH_KECCAK=1 SLH_HASH_SHA2_OPT=0"
+)
+# The same with SHRIMPS (PORS+FP k 8 a 17 fits the limits).
+SHRIMPS_S128_SHRINCS_LEAN_BONSAI_SB = S128_SHRINCS_LEAN_BONSAI_SB.replace(
+    "SLH_HAVE_SHRIMPS=0", "SLH_HAVE_SHRIMPS=1"
+)
 KERNEL_INSTANCES = (
     ("128s", "S128_ONLY"),
     ("128f", "F128_ONLY"),
@@ -126,6 +165,12 @@ KERNEL_INSTANCES = (
     ("shrincs-shrimps", "SHRINCS_SHRIMPS"),
     ("shrincs-drafts", "SHRINCS_DRAFTS"),
     ("shrincs-drafts-128f", "SHRINCS_DRAFTS_128F"),
+    ("128s-shrincs-lean-bonsai", "S128_SHRINCS_LEAN_BONSAI"),
+    ("128s-shrincs-lean-bonsai-shake-blake2", "S128_SHRINCS_LEAN_BONSAI_SB"),
+    (
+        "shrimps-shrincs-128s-lean-bonsai-shake-blake2",
+        "SHRIMPS_S128_SHRINCS_LEAN_BONSAI_SB",
+    ),
 )
 
 # Narrowed to the SHRINCS fallback (d 5, h' 9, FORS k 10 a 13): no 128s.
@@ -147,10 +192,75 @@ class Variant:
 KERNEL_INSTANCES = tuple((n, globals()[d]) for n, d in KERNEL_INSTANCES)
 
 
-def kernel_instances_spec() -> str:
-    """SLH_KERNEL_INSTANCES (sec/slh/build.rs): name:defines;..."""
-    return ";".join(f"{n}:{d}" for n, d in KERNEL_INSTANCES)
+def kernel_instances_spec(extra: str = "", only: tuple[str, ...] = ()) -> str:
+    """SLH_KERNEL_INSTANCES (sec/slh/build.rs): name:defines;... (extra:
+    defines added to every copy; only: build just these copies, the others
+    "-", so that each keeps its number)."""
+    return ";".join(
+        f"{n}:{d} {extra}".strip() if not only or n in only else f"{n}:-"
+        for n, d in KERNEL_INSTANCES
+    )
 
+
+# The kernel copies of the checked timing firmwares: the sets their secmon
+# carries, and the Keccak and BLAKE2 ones (the kernel's RAM holds no more
+# copies with checked signing; the 128s-only and SHRINCS-only copies are
+# measured in suite-one and suite-opt).
+CHECKED_COPIES = (
+    "128s-shrincs",
+    "bonsai",
+    "lean",
+    "128s-shrincs-lean-bonsai",
+    "128s-shrincs-lean-bonsai-shake-blake2",
+    "shrimps-shrincs-128s-lean-bonsai-shake-blake2",
+)
+
+
+# The optimized signers: without verify and checked signing; secmon also
+# with the HASH ctx backend alone (the kernel copies keep their software
+# backends, the only ones they have).
+OPT_SIGNER = "SLH_HAVE_VERIFY=0 SLH_HAVE_REDUNDANT=0"
+# The checked signers: the HASH seed replay (and sha2-opt) only, steps,
+# verify and SLH_SIGN_REDUNDANT, no per-root checks, no probes.
+CHECKED_SIGNER = "SLH_HW_CTX=0 SLH_HW_PROBES=0 SLH_HAVE_ROOTS=0"
+
+
+# Every set but 128f, every backend, steps, verify and the redundant
+# computation (no ROOTS, probes or ctx-exact), for leave-one-out footprints.
+FULL_SECMON = (
+    "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=53 "
+    "SLH_HAVE_DRAFTS=1 SLH_HAVE_SHRIMPS=1 SLH_HASH_BLAKE2=1 SLH_HASH_KECCAK=1 "
+    "SLH_HASH_SHA2_OPT=1 SLH_HW_SEED_REPLAY=1 SLH_HW_CTX=1 SLH_HW_CTX_EXACT=0 "
+    "SLH_HW_PROBES=0 SLH_HAVE_ROOTS=0 SLH_HAVE_STEPS=1 SLH_HAVE_VERIFY=1 "
+    "SLH_HAVE_REDUNDANT=1"
+)
+FULL_DROPS = (
+    ("", ""),
+    ("128s", "SLH_HAVE_128S=0"),
+    ("shrincs", "SLH_HAVE_SHRINCS=0"),
+    ("lean", "SLH_HAVE_LEAN=0"),
+    ("bonsai", "SLH_HAVE_BONSAI=0"),
+    ("lean-bonsai", "SLH_HAVE_LEAN=0 SLH_HAVE_BONSAI=0"),
+    # The same with the limits narrowed to the sets left (n 16): the n > 16
+    # HASH digests follow SLH_MAX_N, not a set's switch.
+    (
+        "lean-bonsai-n16",
+        "SLH_HAVE_LEAN=0 SLH_HAVE_BONSAI=0 SLH_MAX_N=16 SLH_MAX_K=14 "
+        "SLH_MAX_TREE_H=17 SLH_MAX_WOTS_LEN=35",
+    ),
+    ("shrimps", "SLH_HAVE_SHRIMPS=0"),
+    ("wotsc", "SLH_HAVE_WOTSC=0"),
+    ("pruning", "SLH_HAVE_PRUNING=0"),
+    ("sha2-opt", "SLH_HASH_SHA2_OPT=0"),
+    ("blake2", "SLH_HASH_BLAKE2=0"),
+    ("keccak", "SLH_HASH_KECCAK=0"),
+    ("ctx", "SLH_HW_CTX=0"),
+    ("ctx-sha2-opt", "SLH_HW_CTX=0 SLH_HASH_SHA2_OPT=0"),
+    ("seed-replay", "SLH_HW_SEED_REPLAY=0"),
+    ("steps", "SLH_HAVE_STEPS=0"),
+    ("verify", "SLH_HAVE_VERIFY=0"),
+    ("redundant", "SLH_HAVE_REDUNDANT=0"),
+)
 
 VARIANTS: dict[str, Variant] = {
     "baseline": Variant(
@@ -269,6 +379,265 @@ VARIANTS: dict[str, Variant] = {
             "SLH_KERNEL_INSTANCES": kernel_instances_spec(),
         },
     ),
+    "suite-opt": Variant(
+        "the suite's timing firmware, optimized: in secmon SLH-DSA-128s alone "
+        "with the HASH ctx backend and sha2-opt (to compare with the kernel "
+        "copy), steps, no verify or checked signing; "
+        "in the kernel the generic signer as suite-one and the narrow copies "
+        "without verify and checked signing",
+        {
+            # sha2-opt kept in secmon (as in the kernel copies), so that
+            # sha2-opt@secmon and sha2-opt~128s are the same signer on the
+            # same backend, one world apart.
+            "SLH_DEFINES_SECURE": f"{S128_ONLY} "
+            + _MIN.replace("SLH_HASH_SHA2_OPT=0 ", ""),
+            "SLH_DEFINES_NONSECURE": "SLH_MAX_D=22 SLH_MAX_K=33 SLH_HAVE_128F=1",
+            "SLH_KERNEL_INSTANCES": kernel_instances_spec(OPT_SIGNER),
+        },
+    ),
+    **{
+        name: Variant(
+            f"the suite's timing firmware with checked signing: in secmon {sets} "
+            f"with the HASH seed replay and {soft} (as the kernel copy of the "
+            "same sets), steps, verify, SLH_SIGN_VERIFIED and _REDUNDANT (not "
+            "_ROOTS), no probes; in the kernel the generic signer of every set "
+            "but 128f and narrow copies with the same features",
+            {
+                "SLH_DEFINES_SECURE": f"{limits} {CHECKED_SIGNER}".strip(),
+                # The kernel's default profile, every set but 128f: neither
+                # secmon nor a copy here has 128f, and its signature
+                # buffer (17 KB) would not fit the kernel's RAM.
+                "SLH_DEFINES_NONSECURE": "",
+                "SLH_KERNEL_INSTANCES": kernel_instances_spec(
+                    "SLH_HAVE_ROOTS=0", CHECKED_COPIES
+                ),
+            },
+        )
+        for name, sets, soft, limits in (
+            ("suite-checked", "128s and the SHRINCS fallback", "sha2-opt", ""),
+            (
+                "suite-checked-drafts",
+                "128s, the SHRINCS fallback, leanSPHINCS and Bonsai",
+                "Keccak (SHAKE) and BLAKE2, no sha2-opt",
+                S128_SHRINCS_LEAN_BONSAI_SB,
+            ),
+            (
+                "suite-checked-shrimps",
+                "SHRIMPS, the SHRINCS fallback, 128s, leanSPHINCS and Bonsai",
+                "Keccak (SHAKE) and BLAKE2, no sha2-opt",
+                SHRIMPS_S128_SHRINCS_LEAN_BONSAI_SB,
+            ),
+        )
+    },
+    **{
+        f"checked-drafts-{name}": Variant(
+            "as suite-checked-drafts with sha2-opt and BLAKE2 in secmon, " + what,
+            {
+                "SLH_DEFINES_SECURE": f"{S128_SHRINCS_LEAN_BONSAI} {CHECKED_SIGNER} "
+                + defs,
+                "SLH_DEFINES_NONSECURE": "",
+                "SLH_KERNEL_INSTANCES": kernel_instances_spec(
+                    "SLH_HAVE_ROOTS=0", CHECKED_COPIES
+                ),
+            },
+        )
+        for name, what, defs in (
+            ("no-blake2", "without BLAKE2", "SLH_HASH_BLAKE2=0"),
+            ("blake2", "with BLAKE2, without Keccak", ""),
+            ("keccak", "with Keccak (SHAKE) too", "SLH_HASH_KECCAK=1"),
+        )
+    },
+    # Footprint only: leanSPHINCS and Bonsai apart, each on suite-checked's
+    # secmon (128s + SHRINCS, checked) with its own limits, no BLAKE2.
+    **{
+        f"checked-{name}": Variant(
+            f"as suite-checked with {what} in secmon (no BLAKE2)",
+            {
+                "SLH_DEFINES_SECURE": f"{limits} SLH_HAVE_DRAFTS=1 "
+                f"SLH_HAVE_SHRIMPS=0 SLH_HASH_BLAKE2=0 {CHECKED_SIGNER}",
+                "SLH_DEFINES_NONSECURE": "",
+                "SLH_KERNEL_INSTANCES": kernel_instances_spec(
+                    "SLH_HAVE_ROOTS=0", CHECKED_COPIES
+                ),
+            },
+        )
+        for name, what, limits in (
+            (
+                "lean",
+                "leanSPHINCS",
+                "SLH_MAX_N=18 SLH_MAX_D=7 SLH_MAX_K=16 SLH_MAX_TREE_H=18 "
+                "SLH_MAX_WOTS_LEN=36 SLH_HAVE_BONSAI=0",
+            ),
+            (
+                "bonsai",
+                "Bonsai",
+                "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=16 "
+                "SLH_MAX_WOTS_LEN=53 SLH_HAVE_LEAN=0",
+            ),
+        )
+    },
+    "checked-drafts-ctx": Variant(
+        "as suite-checked-drafts (Keccak and BLAKE2), with the HASH ctx restore "
+        "instead of the seed replay",
+        {
+            "SLH_DEFINES_SECURE": f"{S128_SHRINCS_LEAN_BONSAI_SB} "
+            "SLH_HW_SEED_REPLAY=0 SLH_HW_CTX_EXACT=0 SLH_HW_PROBES=0 "
+            "SLH_HAVE_ROOTS=0",
+            "SLH_DEFINES_NONSECURE": "",
+            "SLH_KERNEL_INSTANCES": kernel_instances_spec(
+                "SLH_HAVE_ROOTS=0", CHECKED_COPIES
+            ),
+        },
+    ),
+    # Footprint only: the kernel copies missing from the timing firmwares at
+    # the other feature level (the kernel's RAM holds a few checked copies
+    # per firmware; the 128f ones need a generic signer with 128f for the
+    # shared signature buffer).
+    **{
+        name: Variant(
+            f"kernel copies for their footprint: {what}",
+            {
+                "SLH_DEFINES_NONSECURE": generic,
+                "SLH_KERNEL_INSTANCES": kernel_instances_spec(extra, copies),
+            },
+        )
+        for name, what, extra, copies, generic in (
+            (
+                "copies-opt-b",
+                "the five-set ones, steps only",
+                OPT_SIGNER,
+                (
+                    "shrincs-drafts",
+                    "128s-shrincs-lean-bonsai",
+                    "128s-shrincs-lean-bonsai-shake-blake2",
+                    "shrimps-shrincs-128s-lean-bonsai-shake-blake2",
+                ),
+                "",
+            ),
+            (
+                "copies-checked-b",
+                "the single and SHRIMPS ones, steps, verify, redundant",
+                "SLH_HAVE_ROOTS=0",
+                ("128s", "shrincs", "shrincs-shrimps", "shrincs-drafts"),
+                "",
+            ),
+            (
+                "copies-checked-c",
+                "the 128f ones, steps, verify, redundant",
+                "SLH_HAVE_ROOTS=0",
+                ("128f", "shrincs-drafts-128f"),
+                "SLH_MAX_D=22 SLH_MAX_K=33 SLH_HAVE_128F=1",
+            ),
+        )
+    },
+    # Footprint only: suite-opt's kernel copies from the current code, its
+    # own timing firmware left as it was measured.
+    # Footprint only: suite-opt's kernel copies from the current code, its
+    # own timing firmware left as it was measured; split as the checked ones
+    # (every copy with a 128f generic signer overflows the kernel's RAM).
+    # Footprint only: suite-opt's secmon, the kernel default (no copies).
+    "secmon-opt": Variant(
+        "suite-opt's secmon (128s alone, HASH ctx and sha2-opt, steps); "
+        "the default kernel",
+        {
+            "SLH_DEFINES_SECURE": f"{S128_ONLY} "
+            + _MIN.replace("SLH_HASH_SHA2_OPT=0 ", ""),
+        },
+    ),
+    # Footprint only: suite-checked's secmon, no kernel copies.
+    "secmon-checked": Variant(
+        "suite-checked's secmon (128s + SHRINCS, checked); the default "
+        "kernel, no copies",
+        {"SLH_DEFINES_SECURE": CHECKED_SIGNER},
+    ),
+    # Footprint only, no kernel copies: leanSPHINCS + Bonsai in the checked
+    # secmon, whole and without WOTS+C or pruning (the shared parts apart).
+    **{
+        f"drafts-secmon{suffix}": Variant(
+            f"secmon 128s + SHRINCS + leanSPHINCS + Bonsai, checked, no BLAKE2{what}",
+            {
+                "SLH_DEFINES_SECURE": f"{S128_SHRINCS_LEAN_BONSAI} {CHECKED_SIGNER} "
+                f"SLH_HASH_BLAKE2=0 {defs}".strip()
+            },
+        )
+        for suffix, what, defs in (
+            ("", "", ""),
+            ("-no-wotsc", ", without WOTS+C", "SLH_HAVE_WOTSC=0"),
+            ("-no-pruning", ", without pruning", "SLH_HAVE_PRUNING=0"),
+            ("-shrimps", ", with SHRIMPS", "SLH_HAVE_SHRIMPS=1"),
+        )
+    },
+    # Footprint only, secmon: one framework with every part, then the same
+    # without one part each (its cost in the whole); the default kernel.
+    **{
+        f"full{'' if not name else '-no-' + name}": Variant(
+            "secmon with every set, backend and extra"
+            + (f", without {name}" if name else ""),
+            {"SLH_DEFINES_SECURE": f"{FULL_SECMON} {drop}".strip()},
+        )
+        for name, drop in FULL_DROPS
+    },
+    "copies-opt-a": Variant(
+        "kernel copies for their footprint: the 128s-sized ones, steps only",
+        {
+            "SLH_DEFINES_NONSECURE": "",
+            "SLH_KERNEL_INSTANCES": kernel_instances_spec(
+                OPT_SIGNER,
+                (
+                    "128s",
+                    "shrincs",
+                    "128s-shrincs",
+                    "bonsai",
+                    "lean",
+                    "shrincs-shrimps",
+                ),
+            ),
+        },
+    ),
+    # Footprint only: the copies of copies-opt-a/-b with verify but without
+    # checked signing, to split its cost into verify and the second pass.
+    **{
+        f"copies-verify-{x}": Variant(
+            f"kernel copies for their footprint: as copies-opt-{x}, with verify",
+            {
+                "SLH_DEFINES_NONSECURE": "",
+                "SLH_KERNEL_INSTANCES": kernel_instances_spec(
+                    "SLH_HAVE_REDUNDANT=0 SLH_HAVE_ROOTS=0", only
+                ),
+            },
+        )
+        for x, only in (
+            (
+                "a",
+                (
+                    "128s",
+                    "shrincs",
+                    "128s-shrincs",
+                    "bonsai",
+                    "lean",
+                    "shrincs-shrimps",
+                ),
+            ),
+            (
+                "b",
+                (
+                    "shrincs-drafts",
+                    "128s-shrincs-lean-bonsai",
+                    "128s-shrincs-lean-bonsai-shake-blake2",
+                    "shrimps-shrincs-128s-lean-bonsai-shake-blake2",
+                ),
+            ),
+        )
+    },
+    "copies-opt-c": Variant(
+        "kernel copies for their footprint: the 128f ones, steps only",
+        {
+            "SLH_DEFINES_NONSECURE": "SLH_MAX_D=22 SLH_MAX_K=33 SLH_HAVE_128F=1",
+            "SLH_KERNEL_INSTANCES": kernel_instances_spec(
+                OPT_SIGNER, ("128f", "shrincs-drafts-128f")
+            ),
+        },
+    ),
     "all-kernel": Variant(
         "every parameter set in the kernel (all_but_128f with 128f: d <= 22, "
         "k <= 33): the software backends from SRAM5; secmon offers no "
@@ -279,6 +648,18 @@ VARIANTS: dict[str, Variant] = {
         },
         world="kernel (SRAM5)",
     ),
+    **{
+        f"part-{name}": Variant(
+            "SLH-DSA-128s alone in secmon (as 128s-secmon)"
+            + (", " + what if what else ""),
+            {
+                "SLH_DEFINES_SECURE": f"{S128_ONLY} SLH_BENCH_PARAMS=0x1 {defs}".strip(),
+                "SLH_DEFINES_NONSECURE": "SLH_BENCH_PARAMS=0x0",
+            },
+            world="secmon (SRAM2)",
+        )
+        for name, what, defs in SECMON_PARTS
+    },
     "bonsai-secmon": Variant(
         "Bonsai only in secmon (n = 20, d <= 3, k <= 18, heights <= 16, chains "
         "<= 53, BLAKE2 on): BLAKE2 and the SHA-2 backends (the HASH "
@@ -777,6 +1158,21 @@ SETS: dict[str, ExperimentSet] = {
         footprint_refs=("baseline",),
         build_args="--disable-animation false",
     ),
+    "secmon-parts": ExperimentSet(
+        "what each part of SLH-DSA-128s alone in secmon costs: every hash "
+        "backend, verify, checked signing, steps, the probes, one at a time "
+        "and all but the HASH ctx backend (footprint)",
+        tuple(f"part-{name}" for name, _, _ in SECMON_PARTS)
+        + ("checked-drafts-no-blake2", "checked-drafts-keccak", "checked-drafts-ctx")
+        + (
+            "copies-opt-a",
+            "copies-opt-b",
+            "copies-checked-b",
+        ),
+        "128s/*/*",
+        footprint_refs=("baseline",),
+        build_args="--disable-animation false",
+    ),
     "all": ExperimentSet(
         "every parameter set in one build per world, secmon, then the kernel: "
         "the same benchmarks as the per-set builds, to see what narrowing a "
@@ -973,7 +1369,12 @@ def finished(fw: Path, names: str, repeat: int, out: Path) -> bool:
 
 
 def bench(
-    label: str, names: str, repeat: int, out: Path, fw: Path | None = None
+    label: str,
+    names: str,
+    repeat: int,
+    out: Path,
+    fw: Path | None = None,
+    optional: bool = False,
 ) -> dict:
     """The benchmarks into <label>.json. A failed attempt (the device not
     found right after flashing, a lost link) is retried; results already
@@ -1003,6 +1404,8 @@ def bench(
                         "SLH_BENCH_CACHE_DIR": str((out / "results").resolve()),
                         "SLH_BENCH_FW_HASH": fw_hash(fw) if fw else "",
                         "PYTEST_TIMEOUT": "14400",
+                        # Patterns matching nothing on this firmware: skip.
+                        "SLH_BENCH_OPTIONAL": "1" if optional else "",
                     },
                     log,
                 )
@@ -1012,7 +1415,7 @@ def bench(
                 raise
             click.echo(f"[{label}] benchmarks failed, retrying")
             time.sleep(15)
-    return json.loads(path.read_text())
+    return json.loads(path.read_text()) if path.exists() else {}
 
 
 def report(out: Path) -> str:
@@ -1163,25 +1566,63 @@ SUITE_SETS = (
     "shrincs-drafts-128f",
     "all",
     "all-in-one",
+    "secmon-parts",
 )
-SUITE_TIMING = "suite-one"
+# The timing firmwares, run one after the other: the reference, then the
+# optimized signers.
+SUITE_TIMINGS = (
+    "suite-one",
+    "suite-opt",
+    "suite-checked",
+    "suite-checked-drafts",
+    "suite-checked-shrimps",
+)
+SUITE_TIMING = SUITE_TIMINGS[0]
 SUITE_PARAMS = ("128s", "128f", "shrincs", "bonsai", "lean", "shrimps")
+# The backends the suite compares: the fastest software (sha2-opt, also
+# @secmon and the kernel copies ~<copy>), Bonsai's BLAKE2, the HASH
+# peripheral, and SHAKE of the kernel copies (not the generic signer's: a
+# 128s signature takes over 5 minutes there).
+SUITE_BACKENDS = ("sha2-opt*", "blake2*", "sha2-hw-*", "shake~*")
 SUITE_BUILD_ARGS = "--benchmark --bootloader-devel -p test --disable-animation false"
 
 
-def suite_names() -> str:
+def suite_names(shake: bool = False) -> str:
     """Keygen and signing with progress (USB on and masked) on every
     backend and copy of the signer, SHRIMPS signing in one call (PORS+FP
-    has no steps), the hash KATs."""
+    has no steps), the hash KATs. Signing on SHAKE (6.5 times sha2-opt,
+    minutes a signature) is apart: shake=True gives it, USB interrupt
+    masked only (run once, SUITE_SHAKE_REPEAT)."""
     pats = []
+    masked = "-usb-masked" if shake else "*"
+    backends = [b for b in SUITE_BACKENDS if b.startswith("shake") == shake]
     for params in SUITE_PARAMS:
-        pats += [
-            f"{params}/*/keygen-progress*",
-            f"{params}/*/sign-progress*",
-            f"{params}/*/sign-cached-progress*",
-        ]
-    pats += ["shrimps/*/sign-cached", "shrimps/*/sign-cached-usb-masked"]
-    return ",".join(pats + ["kat/*"])
+        for backend in SUITE_BACKENDS:
+            if not shake:
+                pats.append(f"{params}/{backend}/keygen-progress*")
+            if backend not in backends:
+                continue
+            pats += [
+                f"{params}/{backend}/sign-progress{masked}",
+                f"{params}/{backend}/sign-cached-progress{masked}",
+            ]
+            # A redundant 128s signature on SHAKE (two passes of 7 to 8 min,
+            # cached or not) exceeds the 900 s USB read timeout
+            # (test_benchmark_slh.TIMEOUT); redundant signing takes 2.00 times
+            # signing on every backend.
+            if not (backend.startswith("shake") and params == "128s"):
+                pats += [
+                    f"{params}/{backend}/sign-redundant-progress{masked}",
+                    f"{params}/{backend}/sign-cached-redundant-progress{masked}",
+                ]
+    for backend in backends:
+        pats.append(f"shrimps/{backend}/sign-cached-usb-masked")
+        if not shake:
+            pats.append(f"shrimps/{backend}/sign-cached")
+    return ",".join(pats if shake else pats + ["kat/*"])
+
+
+SUITE_SHAKE_REPEAT = 1
 
 
 def suite_report(out: Path, model: str) -> str:
@@ -1199,6 +1640,15 @@ def suite_report(out: Path, model: str) -> str:
     ]
     if fps:
         text.append(slh_tables.footprint_table(fps) + "\n")
+    parts = []
+    for name, what, _ in SECMON_PARTS:
+        fp = out / f"part-{name}.footprint.json"
+        if fp.exists():
+            parts.append(
+                (name, what or "128s alone in secmon", json.loads(fp.read_text()))
+            )
+    if parts:
+        text.append(slh_tables.parts_table(parts) + "\n")
     one = out / f"{SUITE_TIMING}.footprint.json"
     copies = (
         json.loads(one.read_text()).get("kernel", {}).get("instances", {})
@@ -1219,19 +1669,24 @@ def suite_report(out: Path, model: str) -> str:
                     f"| {name} | {c['flash']:,} B | {c['ram']:,} B | {name}-kernel |"
                 )
         text.append("\n".join(rows) + "\n")
-    res = out / f"{SUITE_TIMING}.json"
-    if res.exists():
-        r = json.loads(res.read_text())
+    runs = [
+        (t, "", json.loads((out / f"{t}.json").read_text()))
+        for t in SUITE_TIMINGS
+        if (out / f"{t}.json").exists()
+    ]
+    if runs:
         text.append(
-            f"## Timings ({SUITE_TIMING}: {VARIANTS[SUITE_TIMING].what})\n\n"
-            "Per set: the kernel's generic signer (sha2-opt) in absolute values, "
-            "its narrow copies (~<copy>), secmon (@secmon, the HASH backends: "
-            "128s only) against it.\n"
+            "## Timings\n\n"
+            + "".join(f"- {t}: {VARIANTS[t].what}\n" for t, _, _ in runs)
+            + "\nPer set: the kernel's generic signer (sha2-opt) of the first "
+            "firmware in absolute values; its narrow copies (~<copy>), secmon "
+            "(@secmon, the HASH backends: 128s only) and the other firmware's "
+            "rows against it.\n"
         )
         for params in SUITE_PARAMS:
             text.append(
                 slh_tables.backend_table(
-                    [(SUITE_TIMING, "", r)],
+                    runs,
                     params,
                     "sha2-opt",
                     model,
@@ -1253,7 +1708,34 @@ def suite_report(out: Path, model: str) -> str:
     "--footprint-only", is_flag=True, help="Phase 1 only: builds, footprint table."
 )
 @click.option("--rebuild", is_flag=True, help="Build again what is already built.")
-def suite_cmd(model, build_args, out, repeat, footprint_only, rebuild):
+@click.option(
+    "--no-build",
+    is_flag=True,
+    help="Skip phase 1: time the firmware files as they are.",
+)
+@click.option(
+    "--flashed",
+    is_flag=True,
+    help="The device already runs the timing firmware: do not flash it.",
+)
+@click.option(
+    "--timing",
+    "timings",
+    multiple=True,
+    type=click.Choice(SUITE_TIMINGS),
+    help="Only these timing firmwares (default: all, in order).",
+)
+def suite_cmd(
+    model,
+    build_args,
+    out,
+    repeat,
+    footprint_only,
+    rebuild,
+    no_build,
+    flashed,
+    timings,
+):
     """Phase 1: build the default firmware, every set's narrow firmware
     (SUITE_SETS) and the timing firmware, measure each one's SLH flash, RAM
     and stack, print the footprint table. Phase 2: flash the timing
@@ -1267,42 +1749,137 @@ def suite_cmd(model, build_args, out, repeat, footprint_only, rebuild):
     builds = ["baseline"]
     for name in SUITE_SETS:
         builds += [v for v in SETS[name].variants if v not in builds]
-    builds.append(SUITE_TIMING)
+    builds += list(SUITE_TIMINGS)
     (o / "suite.json").write_text(json.dumps({"builds": builds}))
 
     def done_with(path: Path) -> None:
         path.unlink(missing_ok=True)
 
     # Phase 1: every build and its footprint, before the device is touched.
-    for name in builds:
+    # A build is redone when its configuration changed (<name>.config.json:
+    # the variant's environment and the build arguments).
+    for name in [] if no_build else builds:
         fw = o / f"{name}.bin"
-        if rebuild or not fw.exists() or not (o / f"{name}.footprint.json").exists():
+        config = json.dumps(
+            {"env": VARIANTS[name].env, "args": build_args}, sort_keys=True
+        )
+        cfg = o / f"{name}.config.json"
+        stale = not cfg.exists() or cfg.read_text() != config
+        if (
+            rebuild
+            or stale
+            or not fw.exists()
+            or not (o / f"{name}.footprint.json").exists()
+        ):
             build(name, model, build_args, o, keep_maps=False)
+            cfg.write_text(config)
             fp = slh_footprint.footprint(model)
             (o / f"{name}.footprint.json").write_text(json.dumps(fp, indent=2))
             done_with(o / f"{name}.build.log")
     click.echo(suite_report(o, model))
     if footprint_only:
         return
-    # Phase 2: one flash, every timing; results cached per firmware image
-    # and benchmark (<out>/results), so a rerun continues where it stopped
-    # and a finished firmware is neither flashed nor run again.
-    fw = o / f"{SUITE_TIMING}.bin"
+    # Phase 2: each timing firmware flashed once, every timing; results
+    # cached per firmware image and benchmark (<out>/results), so a rerun
+    # continues where it stopped and a finished firmware is neither flashed
+    # nor run again.
     names = suite_names()
-    if finished(fw, names, repeat, o):
-        click.echo(f"[{SUITE_TIMING}] {fw_hash(fw)}: every result cached")
-    else:
-        click.echo(f"[{SUITE_TIMING}] flash ({fw_hash(fw)})")
-        flash(fw, o)
-        done_with(o / "flash.log")
-        click.echo(f"[{SUITE_TIMING}] benchmarks: {names} x{repeat}")
-        bench(SUITE_TIMING, names, repeat, o, fw)
-        done_with(o / f"{SUITE_TIMING}.bench.log")
+    shake = suite_names(shake=True)
+    ran = False
+    for timing in timings or SUITE_TIMINGS:
+        fw = o / f"{timing}.bin"
+        if finished(fw, names, repeat, o) and finished(
+            fw, shake, SUITE_SHAKE_REPEAT, o
+        ):
+            click.echo(f"[{timing}] {fw_hash(fw)}: every result cached")
+            continue
+        if flashed:
+            click.echo(f"[{timing}] already on the device ({fw_hash(fw)})")
+            flashed = False  # only the first unfinished one
+        else:
+            click.echo(f"[{timing}] flash ({fw_hash(fw)})")
+            flash(fw, o)
+            done_with(o / "flash.log")
+        click.echo(f"[{timing}] benchmarks: {names} x{repeat}")
+        bench(timing, names, repeat, o, fw)
+        # SHAKE signing: minutes each, USB masked only, once (same JSON).
+        click.echo(f"[{timing}] SHAKE signing: {shake} x{SUITE_SHAKE_REPEAT}")
+        bench(timing, shake, SUITE_SHAKE_REPEAT, o, fw, optional=True)
+        done_with(o / f"{timing}.bench.log")
+        click.echo(suite_report(o, model))
+        ran = True
+    if ran:
         click.echo("[baseline] flash")
         flash(o / "baseline.bin", o)
         done_with(o / "flash.log")
     click.echo(suite_report(o, model))
     click.echo(f"report: {o / 'report.md'}")
+
+
+# Per-step timings of the secure world's signer: every set that signs in
+# steps, on the HASH backend (seed replay) and the software ones secmon has.
+STEPTIMES_NAMES = (
+    "*/sha2-hw-seed-replay-236c/*steptimes*,*/sha2-opt@secmon/*steptimes*,"
+    "lean/shake@secmon/*steptimes*,bonsai/blake2*/*steptimes*"
+)
+
+
+def steptimes_report(path: Path) -> str:
+    """Per benchmark, every step's time (mean of the runs, ms): signing's
+    FORS trees and layers (bottom up), keygen's parts of the top tree."""
+    data = json.loads(path.read_text())
+    out = []
+    for name, runs in sorted(data.get("steps", {}).items()):
+        _, params, backend, op = name.split("/")
+        n = len(runs[0][1])
+        each = [sum(r[1][i] for r in runs) / len(runs) / 1000 for i in range(n)]
+        if op.startswith("keygen"):
+            labels = [f"top tree part {i + 1}" for i in range(n)]
+        else:
+            k, d = n - STEPS_D[params], STEPS_D[params]
+            labels = [f"FORS tree {i + 1}" for i in range(k)] + [
+                f"layer {j + 1}" for j in range(d)
+            ]
+        begin = sum(r[0] for r in runs) / len(runs) / 1000
+        finish = sum(r[2] for r in runs) / len(runs) / 1000
+        out.append(f"### {params} {backend} {op}: {data['ms'][name]:.1f} ms\n")
+        out.append("| step | ms |\n|---|---:|")
+        out.append(f"| begin | {begin:.2f} |")
+        out += [f"| {lab} | {ms:.2f} |" for lab, ms in zip(labels, each)]
+        out.append(f"| finish | {finish:.2f} |\n")
+    return "\n".join(out)
+
+
+# Hypertree layers d of the steppable sets (slh.py _STEPS).
+STEPS_D = {"128s": 7, "128f": 22, "shrincs": 5, "bonsai": 3, "lean": 3}
+
+
+@cli.command("steptimes")
+@click.option("-m", "--model", default="T3W1", show_default=True)
+@click.option("-o", "--out", type=click.Path(file_okay=False), default="slh-suite")
+@click.option("--variant", default="full", show_default=True)
+@click.option("--names", default=STEPTIMES_NAMES, show_default=True)
+@click.option("--repeat", type=int, default=2, show_default=True)
+@click.option("--no-build", is_flag=True, help="Time <out>/<variant>.bin as it is.")
+@click.option("--flashed", is_flag=True, help="The device already runs it.")
+def steptimes_cmd(model, out, variant, names, repeat, no_build, flashed):
+    """Time every step of keygen and signing (USB interrupt masked) on one
+    firmware (default: the full secmon framework), then flash the default
+    firmware back; per-step tables into <out>/<variant>-steptimes.md."""
+    o = Path(out)
+    o.mkdir(parents=True, exist_ok=True)
+    fw = o / f"{variant}.bin"
+    if not no_build:
+        build(variant, model, SUITE_BUILD_ARGS, o, keep_maps=False)
+    label = f"{variant}-steptimes"
+    if not finished(fw, names, repeat, o):
+        if not flashed:
+            flash(fw, o)
+        bench(label, names, repeat, o, fw)
+        flash(o / "baseline.bin", o)
+    md = steptimes_report(o / f"{label}.json")
+    (o / f"{label}.md").write_text(md)
+    click.echo(md)
 
 
 @cli.command("report")

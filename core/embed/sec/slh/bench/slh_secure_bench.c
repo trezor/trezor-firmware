@@ -17,6 +17,9 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#if defined(SECMON) && defined(USE_TROPIC)
+#include <sec/tropic.h>
+#endif
 #include <string.h>
 
 #include <sec/slh_bench.h>
@@ -119,11 +122,35 @@ static const uint8_t MSG[] = "SLH-DSA benchmark message";
 
 // The stepped signature in progress (SLH_SECURE_OP_SIGN_BEGIN ..), in this
 // world's RAM: the caller can start, continue or end it, not change it.
+#if SLH_HAVE_REDUNDANT && (SLH_HAVE_STEPS || SLH_HAVE_ROOTS)
+#define CHECKED_SIG 1
+// A checked signature (slh_sign_checked, SLH_STEPS_REDUNDANT) is built here,
+// in this world's RAM, out of the caller's reach, and copied to the caller's
+// buffer only once checked: an unchecked, possibly faulty signature never
+// leaves this world. The kernel's narrow copies share the generic signer's
+// buffer (one signer runs at a time), sized for the largest signature of
+// any copy.
+// (The generic signer's sets are to cover the copies'; a copy whose
+// signature would not fit refuses checked signing.)
+#if defined(SLH_INSTANCE)
+extern uint8_t checked_sig_shared[];
+extern const size_t checked_sig_shared_bytes;
+#define CHECKED_SIG_BYTES checked_sig_shared_bytes
+#else
+uint8_t checked_sig_shared[SLH_MAX_SIG_BYTES];
+const size_t checked_sig_shared_bytes = sizeof(checked_sig_shared);
+#define CHECKED_SIG_BYTES sizeof(checked_sig_shared)
+#endif
+#define g_checked_sig checked_sig_shared
+#endif
+
+#if SLH_HAVE_STEPS
 static slh_sign_session g_steps;
 static uint32_t g_steps_id;  // variant and parameter set + 1; 0: none
 // The stepped key generation in progress, as g_steps.
 static slh_keygen_session g_keygen;
 static uint32_t g_keygen_id;
+#endif
 
 static void fixed_seed(uint8_t *seed, size_t len) {
   for (size_t i = 0; i < len; i++) seed[i] = (uint8_t)(i * 13 + 5);
@@ -165,6 +192,20 @@ static uint8_t sk_shape(const uint8_t sk[82]) { return sk[64]; }
 static uint8_t sk_depth(const uint8_t sk[82]) { return sk[65]; }
 #endif
 
+typedef struct {
+  const slh_params *p;
+  const slh_hash_vt *vt;
+  const acvp_vector *v;
+} acvp_check_arg;
+
+#if SLH_HAVE_SHRINCS
+typedef struct {
+  const slh_hash_vt *vt;
+  uint8_t pk[48];
+} shrincs_check_arg;
+#endif
+
+#if SLH_HAVE_VERIFY
 // A signature that verifies, and fails to once one byte is changed.
 static bool verifies_and_rejects(bool (*check)(const void *, uint8_t *, size_t),
                                  const void *arg, uint8_t *sig, size_t len) {
@@ -175,12 +216,6 @@ static bool verifies_and_rejects(bool (*check)(const void *, uint8_t *, size_t),
   return !forged;
 }
 
-typedef struct {
-  const slh_params *p;
-  const slh_hash_vt *vt;
-  const acvp_vector *v;
-} acvp_check_arg;
-
 static bool acvp_check(const void *arg, uint8_t *sig, size_t len) {
   const acvp_check_arg *a = arg;
   return slh_verify(a->p, a->vt, a->v->sk + 32, a->v->sk + 48, a->v->msg,
@@ -188,17 +223,16 @@ static bool acvp_check(const void *arg, uint8_t *sig, size_t len) {
 }
 
 #if SLH_HAVE_SHRINCS
-typedef struct {
-  const slh_hash_vt *vt;
-  uint8_t pk[48];
-} shrincs_check_arg;
-
 static bool shrincs_check(const void *arg, uint8_t *sig, size_t len) {
   const shrincs_check_arg *a = arg;
   return shrincs_verify(a->vt, a->pk, (const uint8_t *)"hello", 5, NULL, 0, sig,
                         len);
 }
 #endif
+#else
+// Without slh_verify the official vectors are checked by their digests.
+#define verifies_and_rejects(check, arg, sig, len) ((void)(arg), true)
+#endif  // SLH_HAVE_VERIFY
 
 // The official vectors of a set on one backend; work holds the signature.
 static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
@@ -236,7 +270,7 @@ static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
     shrincs_key key;
     uint8_t sk[82];
     ok = shrincs_keygen(vt, v->seed, sk_shape(v->keygen_sk),
-                        sk_depth(v->keygen_sk), &key, NULL, NULL);
+                        sk_depth(v->keygen_sk), &key, NULL);
     shrincs_key_serialize(&key, sk);
     ok = ok && memcmp(sk, v->keygen_sk, sizeof(sk)) == 0;
     shrincs_check_arg arg = {vt, {0}};
@@ -305,12 +339,33 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
 #endif
   }
   // The kernel's business.
-  slh_sign_steps steps = (op & SLH_SECURE_FLAG_FORS_ONCE) != 0
-                             ? SLH_STEPS_FORS_ONCE
-                             : SLH_STEPS_FORS_TREES;
+#if SLH_HAVE_STEPS
   bool no_cache = (op & SLH_SECURE_FLAG_NO_CACHE) != 0;
+  slh_sign_steps steps = (slh_sign_steps)(((op & SLH_SECURE_FLAG_FORS_ONCE) != 0
+                                               ? SLH_STEPS_FORS_ONCE
+                                               : 0) |
+                                          ((op & SLH_SECURE_FLAG_REDUNDANT) != 0
+                                               ? SLH_STEPS_REDUNDANT
+                                               : 0));
+#endif
   op &= ~(SLH_SECURE_FLAG_USB_MASKED | SLH_SECURE_FLAG_IN_SECMON |
-          SLH_SECURE_FLAG_FORS_ONCE | SLH_SECURE_FLAG_NO_CACHE);
+          SLH_SECURE_FLAG_FORS_ONCE | SLH_SECURE_FLAG_NO_CACHE |
+          SLH_SECURE_FLAG_REDUNDANT);
+  if (op == SLH_SECURE_OP_TROPIC_PING) {
+#if defined(SECMON) && defined(USE_TROPIC)
+    if (variant == 0) return 1;
+    if (work == NULL || params == 0 || params > 4096 ||
+        work_len < 2 * (size_t)params) {
+      return 0;
+    }
+    for (uint32_t i = 0; i < variant; i++) {
+      if (!tropic_ping(work, work + params, (uint16_t)params)) return i;
+    }
+    return variant;
+#else
+    return 0;
+#endif
+  }
   const slh_hash_vt *vt = find_vt(variant);
   if (vt == NULL || params >= SLH_SECURE_PARAMS_COUNT ||
       params_list[params] == NULL || (bench_params & (1u << params)) == 0) {
@@ -320,6 +375,13 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
   size_t need = work_bytes(p);
   if (op == SLH_SECURE_OP_WORK_BYTES) {
     return (uint32_t)need;
+  }
+  if (op == SLH_SECURE_OP_FEATURES) {
+    return (SLH_HAVE_VERIFY ? SLH_SECURE_FEATURE_VERIFY : 0) |
+           (SLH_HAVE_REDUNDANT ? SLH_SECURE_FEATURE_REDUNDANT : 0) |
+           (SLH_HAVE_ROOTS ? SLH_SECURE_FEATURE_ROOTS : 0) |
+           (SLH_HAVE_STEPS ? SLH_SECURE_FEATURE_STEPS : 0) |
+           (SLH_HW_PROBES ? SLH_SECURE_FEATURE_PROBES : 0);
   }
   if (op == SLH_SECURE_OP_WHERE) {
 #if defined(SECMON)
@@ -338,7 +400,7 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
     }
     return 0;
   }
-#if SLH_HASH_SHA2_HW && !defined(SLH_HW_MOCK)
+#if SLH_HASH_SHA2_HW && SLH_HW_CTX && SLH_HW_PROBES && !defined(SLH_HW_MOCK)
   if (variant == SLH_SECURE_SHA2_HW_CTX) {
     if (op == SLH_SECURE_OP_HASH_CONTEXT_TEST) {
       return slh_hw_context_test(work, work_len);
@@ -385,6 +447,7 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
                     op == SLH_SECURE_OP_SIGN ? cache : NULL, sig) == sig_len;
       break;
 
+#if SLH_HAVE_ROOTS && SLH_HAVE_VERIFY
     case SLH_SECURE_OP_SIGN_CHECKED: {
       const slh_hash_vt *reference = find_vt(SLH_SECURE_SHA2_OPT);
       if (params != SLH_SECURE_128S || reference == NULL ||
@@ -393,20 +456,26 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
            variant != SLH_SECURE_SHA2_HW_CTX_EXACT)) {
         break;
       }
+      if (sig_len > CHECKED_SIG_BYTES) break;
       key_load(&key, work, n);
       ok = slh_sign_checked(p, vt, reference, SLH_SIGN_ROOTS, &key, MSG,
                             sizeof(MSG) - 1, key.pk_seed, NULL, NULL,
-                            sig) == sig_len &&
+                            g_checked_sig) == sig_len &&
            slh_verify(p, reference, key.pk_seed, key.pk_root, MSG,
-                      sizeof(MSG) - 1, sig, sig_len);
-      if (!ok) memzero(sig, sig_len);
+                      sizeof(MSG) - 1, g_checked_sig, sig_len);
+      // Released only now, checked.
+      if (ok) memcpy(sig, g_checked_sig, sig_len);
+      memzero(g_checked_sig, CHECKED_SIG_BYTES);
     } break;
+#endif
 
+#if SLH_HAVE_VERIFY
     case SLH_SECURE_OP_VERIFY:
       key_load(&key, work, n);
       ok = slh_verify(p, vt, key.pk_seed, key.pk_root, MSG, sizeof(MSG) - 1,
                       sig, sig_len);
       break;
+#endif
 
     case SLH_SECURE_OP_CHECK: {
       const known_answer *ka = &known_answers[variant_family[variant]][params];
@@ -416,12 +485,20 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
            memcmp(digest, ka->sig_sha256, sizeof(digest)) == 0;
     } break;
 
+#if SLH_HAVE_STEPS
     case SLH_SECURE_OP_SIGN_BEGIN: {
       key_load(&key, work, n);
       slh_sign_abort(&g_steps);
       g_steps_id = 0;
+      uint8_t *out = sig;
+#if SLH_HAVE_REDUNDANT
+      if (steps & SLH_STEPS_REDUNDANT) {
+        if (sig_len > CHECKED_SIG_BYTES) break;
+        out = g_checked_sig;
+      }
+#endif
       if (slh_sign_begin(&g_steps, p, vt, &key, MSG, sizeof(MSG) - 1,
-                         key.pk_seed, no_cache ? NULL : cache, sig, steps)) {
+                         key.pk_seed, no_cache ? NULL : cache, out, steps)) {
         g_steps_id = (variant << 8 | params) + 1;
         ok = g_steps.total;
       }
@@ -464,7 +541,9 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
 
     case SLH_SECURE_OP_SIGN_STEP:
       if (g_steps_id == (variant << 8 | params) + 1) {
-        g_steps.sig = sig;  // the caller's buffer, as given now
+        if (!g_steps.redundant) {
+          g_steps.sig = sig;  // the caller's buffer, as given now
+        }
         int r = slh_sign_step(&g_steps);
         if (r < 0) {
           g_steps_id = 0;
@@ -476,12 +555,24 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
 
     case SLH_SECURE_OP_SIGN_FINISH:
       if (g_steps_id == (variant << 8 | params) + 1) {
+        bool redundant = g_steps.redundant;
         ok = slh_sign_finish(&g_steps) == sig_len;
+#if SLH_HAVE_REDUNDANT
+        // Released only now, checked.
+        if (redundant && ok) memcpy(sig, g_checked_sig, sig_len);
+        if (redundant) memzero(g_checked_sig, CHECKED_SIG_BYTES);
+#endif
+        (void)redundant;
       } else {
         slh_sign_abort(&g_steps);
+#if SLH_HAVE_REDUNDANT
+        memzero(g_checked_sig, CHECKED_SIG_BYTES);
+#endif
       }
       g_steps_id = 0;
       break;
+
+#endif  // SLH_HAVE_STEPS
 
     case SLH_SECURE_OP_OFFICIAL:
       ok = official(p, vt, variant, params, work, work_len);

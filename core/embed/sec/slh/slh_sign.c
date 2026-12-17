@@ -52,6 +52,13 @@ static void prof_target(uint64_t *leaf, uint64_t *node, uint64_t *prf,
 #define WOTSC_MAX_TRIES (1u << 20)
 #define R_MAX_TRIES (1u << 16)  // grinding R: PORS+FP, pruned layers
 
+// The features only some sets use, as constants where no built set needs
+// them (slh_config.h), so their code drops out.
+#define IS_PORS(p) (SLH_HAVE_PORS && (p)->fts == SLH_FTS_PORS)
+#define WOTSC_SUM(p) (SLH_HAVE_WOTSC ? (p)->wotsc_sum : 0)
+#define WOTSC_ZERO(p) (SLH_HAVE_WOTSC ? (p)->wotsc_zero : 0)
+#define BULK(p) (SLH_HAVE_BULK && (p)->wots.bulk)
+
 // ---------------------------------------------------------------------------
 // Parameter sets (layers bottom to top)
 // ---------------------------------------------------------------------------
@@ -252,11 +259,11 @@ static inline void ncpy(uint8_t *d, const uint8_t *s, size_t n) {
 }
 
 static size_t wots_sig_bytes(const slh_params *p) {
-  return (p->wotsc_sum ? 4 : 0) + (size_t)p->wots.len * p->n;
+  return (WOTSC_SUM(p) ? 4 : 0) + (size_t)p->wots.len * p->n;
 }
 
 static size_t fts_sig_bytes(const slh_params *p) {
-  if (p->fts == SLH_FTS_PORS) {
+  if (IS_PORS(p)) {
     return (size_t)(p->k + p->pors_nodes) * p->n;
   }
   return (size_t)p->k * (p->a + 1) * p->n;
@@ -292,7 +299,7 @@ size_t slh_sub_cache_sig_bytes(const slh_params *p) {
 // index of the bottom layer. PORS+FP reads twice as many index bits, so
 // duplicates rarely exhaust them.
 static size_t fts_digest_bytes(const slh_params *p) {
-  unsigned b = p->k * p->a * (p->fts == SLH_FTS_PORS ? 2 : 1);
+  unsigned b = p->k * p->a * (IS_PORS(p) ? 2 : 1);
   return (b + 7) / 8;
 }
 
@@ -319,12 +326,19 @@ static bool key_ctx(slh_hash_ctx *hc, const slh_params *p,
 }
 
 bool slh_params_valid(const slh_params *p) {
+  // A set needing code this build leaves out (slh_config.h).
+  if ((!SLH_HAVE_WOTSC && p->wotsc_sum != 0) ||
+      (!SLH_HAVE_PORS && p->fts == SLH_FTS_PORS) ||
+      (!SLH_HAVE_BULK && p->wots.bulk)) {
+    return false;
+  }
   if (p->n < 16 || p->n > SLH_MAX_N || p->d < 1 || p->d > SLH_MAX_D) {
     return false;
   }
   for (unsigned j = 0; j < p->d; j++) {
     if (p->height[j] < 1 || p->height[j] > SLH_MAX_TREE_H || p->live[j] < 1 ||
-        p->live[j] > p->height[j]) {
+        p->live[j] > p->height[j] ||
+        (!SLH_HAVE_PRUNING && p->live[j] < p->height[j])) {
       return false;
     }
   }
@@ -368,30 +382,19 @@ bool slh_params_valid(const slh_params *p) {
 typedef enum { FAMILY_SHA2, FAMILY_SHAKE, FAMILY_T } msg_family;
 
 static msg_family family(const slh_hash_vt *vt) {
-#if SLH_HASH_SHA2
-  if (vt == &slh_hash_sha2 || vt == &slh_hash_sha2_opt) return FAMILY_SHA2;
-#endif
-#if SLH_HASH_SHA2_HW
-#if SLH_HW_CTX_EXACT
-  if (vt == &slh_hash_sha2_hw_ctx_exact) return FAMILY_SHA2;
-#endif
-  if (vt == &slh_hash_sha2_hw_seed_replay_236c || vt == &slh_hash_sha2_hw_ctx) {
-    return FAMILY_SHA2;
-  }
-#if SLH_HW_STEPS
-  if (vt == &slh_hash_sha2_hw || vt == &slh_hash_sha2_hw_opt ||
-      vt == &slh_hash_sha2_hw_opt2 || vt == &slh_hash_sha2_hw_opt3 ||
-      vt == &slh_hash_sha2_hw_opt4) {
-    return FAMILY_SHA2;
-  }
-#endif
-#endif
+  switch (vt->msg_family) {
+    case SLH_MSG_FAMILY_SHA2:
+      return FAMILY_SHA2;
 #if SLH_HASH_KECCAK
-  if (vt == &slh_hash_shake) return FAMILY_SHAKE;
+    case SLH_MSG_FAMILY_SHAKE:
+      return FAMILY_SHAKE;
 #endif
-  return FAMILY_T;
+    default:
+      return FAMILY_T;
+  }
 }
 
+#if SLH_HASH_KECCAK
 typedef struct {
   uint64_t s[25];
   unsigned pos;
@@ -421,6 +424,7 @@ static void shake_squeeze(shake_t *k, uint8_t *out, size_t len) {
     out[i] = (uint8_t)(k->s[pos / 8] >> (8 * (pos % 8)));
   }
 }
+#endif  // SLH_HASH_KECCAK
 
 // EIP-8504: M' = 0x00 || 0x0b || "leanSPHINCS" || M (Digest.lean).
 static const uint8_t EIP8504_TAG[13] = {0x00, 0x0b, 'l', 'e', 'a', 'n', 'S',
@@ -430,7 +434,7 @@ static void prf_msg(const slh_params *p, const slh_hash_ctx *hc,
                     const slh_key *key, const uint8_t *opt_rand,
                     const uint8_t *msg, size_t msg_len, uint8_t *r) {
   size_t n = p->n;
-  if (p->msg_mode == SLH_MSG_EIP8504) {
+  if (SLH_HAVE_EIP8504 && p->msg_mode == SLH_MSG_EIP8504) {
     // R = Keccak-256(SK.prf[32] || PK.seed || M')[:n], deterministic.
     SHA3_CTX k;
     uint8_t out[32];
@@ -456,6 +460,7 @@ static void prf_msg(const slh_params *p, const slh_hash_ctx *hc,
       memcpy(r, out, n);
       break;
     }
+#if SLH_HASH_KECCAK
     case FAMILY_SHAKE: {
       shake_t k = {0};
       shake_absorb(&k, key->sk_prf, n);
@@ -464,6 +469,7 @@ static void prf_msg(const slh_params *p, const slh_hash_ctx *hc,
       shake_squeeze(&k, r, n);
       break;
     }
+#endif
     default: {
       slh_adrs a;
       slh_adrs_init(&a, hc->vt->adrs_layout);
@@ -483,7 +489,7 @@ static void h_msg(const slh_params *p, const slh_hash_ctx *hc, const uint8_t *r,
                   const uint8_t *pk_root, const uint8_t *msg, size_t msg_len,
                   uint8_t *out, size_t m) {
   size_t n = p->n;
-  if (p->msg_mode == SLH_MSG_EIP8504) {
+  if (SLH_HAVE_EIP8504 && p->msg_mode == SLH_MSG_EIP8504) {
     // Keccak-256(R || PK.seed || PK.root || M || BE32(i)), i = 0, 1, ...
     for (uint32_t i = 0; i * 32 < m; i++) {
       SHA3_CTX k;
@@ -523,6 +529,7 @@ static void h_msg(const slh_params *p, const slh_hash_ctx *hc, const uint8_t *r,
       }
       break;
     }
+#if SLH_HASH_KECCAK
     case FAMILY_SHAKE: {
       shake_t k = {0};
       shake_absorb(&k, r, n);
@@ -532,6 +539,7 @@ static void h_msg(const slh_params *p, const slh_hash_ctx *hc, const uint8_t *r,
       shake_squeeze(&k, out, m);
       break;
     }
+#endif
     default: {
       for (uint32_t i = 0; i * n < m; i++) {
         slh_adrs a;
@@ -732,6 +740,7 @@ static void tree_build(const slh_hash_ctx *hc, uint8_t *root, unsigned height,
   }
 }
 
+#if SLH_HAVE_VERIFY  // only verification climbs to a root
 // Root from a node at leaf, climbing height levels with the path.
 static void climb(const slh_hash_ctx *hc, uint8_t *node, uint32_t leaf,
                   const uint8_t *auth, unsigned height, slh_adrs *adrs,
@@ -749,6 +758,7 @@ static void climb(const slh_hash_ctx *hc, uint8_t *node, uint32_t leaf,
     tree_node(hc, node, pair, adrs, z + 1, offset, leaf >> (z + 1));
   }
 }
+#endif
 
 // ---------------------------------------------------------------------------
 // WOTS and WOTS+C
@@ -771,7 +781,7 @@ static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
                         const uint8_t *msg, uint8_t *ctr, uint8_t *digits) {
   unsigned lw = log2_w(p);
   unsigned len = p->wots.len;
-  if (p->wotsc_sum == 0) {
+  if (WOTSC_SUM(p) == 0) {
     unsigned len1 = 8 * p->n / lw;
     unsigned len2 = len - len1;
     uint32_t csum = 0;
@@ -796,13 +806,13 @@ static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
   for (uint32_t c = 0; c < WOTSC_MAX_TRIES; c++) {
     slh_store32(in + p->n, c);
     slh_thash(hc, enc, &a, in, p->n + 4);
-    if (p->wotsc_zero && bits(enc, 0, p->wotsc_zero) != 0) continue;
+    if (WOTSC_ZERO(p) && bits(enc, 0, WOTSC_ZERO(p)) != 0) continue;
     unsigned sum = 0;
     for (unsigned i = 0; i < len; i++) {
-      digits[i] = (uint8_t)bits(enc, p->wotsc_zero + i * lw, lw);
+      digits[i] = (uint8_t)bits(enc, WOTSC_ZERO(p) + i * lw, lw);
       sum += digits[i];
     }
-    if (sum == p->wotsc_sum) {
+    if (sum == WOTSC_SUM(p)) {
       memcpy(ctr, in + p->n, 4);
       return true;
     }
@@ -816,14 +826,14 @@ static bool wots_sign(const slh_params *p, const slh_hash_ctx *hc,
                       unsigned layer, uint64_t tree, uint32_t keypair,
                       const uint8_t *msg, uint8_t *sig) {
   uint8_t digits[64];
-  uint8_t *chains = sig + (p->wotsc_sum ? 4 : 0);
+  uint8_t *chains = sig + (WOTSC_SUM(p) ? 4 : 0);
   if (!wots_digits(p, hc, layer, tree, keypair, msg, sig, digits)) {
     return false;
   }
   slh_adrs sk, a;
   wots_adrs(hc, &sk, SLH_ADRS_WOTS_PRF, layer, tree, keypair);
   wots_adrs(hc, &a, SLH_ADRS_WOTS_HASH, layer, tree, keypair);
-  bool bulk = p->wots.bulk && hc->vt->prf_begin != NULL;
+  bool bulk = BULK(p) && hc->vt->prf_begin != NULL;
   slh_stream ps;
   if (bulk) hc->vt->prf_begin(&ps, hc, &sk);
   for (unsigned i = 0; i < p->wots.len; i++) {
@@ -847,8 +857,8 @@ static bool wots_pk_from_sig(const slh_params *p, const slh_hash_ctx *hc,
                              const uint8_t *msg, const uint8_t *sig,
                              uint8_t *leaf) {
   uint8_t digits[64];
-  const uint8_t *chains = sig + (p->wotsc_sum ? 4 : 0);
-  if (p->wotsc_sum == 0) {
+  const uint8_t *chains = sig + (WOTSC_SUM(p) ? 4 : 0);
+  if (WOTSC_SUM(p) == 0) {
     wots_digits(p, hc, layer, tree, keypair, msg, NULL, digits);
   } else {
     // Recompute the encoding at the signed counter only.
@@ -859,12 +869,12 @@ static bool wots_pk_from_sig(const slh_params *p, const slh_hash_ctx *hc,
     memcpy(in + p->n, sig, 4);
     slh_thash(hc, enc, &a, in, p->n + 4);
     unsigned lw = log2_w(p), sum = 0;
-    if (p->wotsc_zero && bits(enc, 0, p->wotsc_zero) != 0) return false;
+    if (WOTSC_ZERO(p) && bits(enc, 0, WOTSC_ZERO(p)) != 0) return false;
     for (unsigned i = 0; i < p->wots.len; i++) {
-      digits[i] = (uint8_t)bits(enc, p->wotsc_zero + i * lw, lw);
+      digits[i] = (uint8_t)bits(enc, WOTSC_ZERO(p) + i * lw, lw);
       sum += digits[i];
     }
-    if (sum != p->wotsc_sum) return false;
+    if (sum != WOTSC_SUM(p)) return false;
   }
   slh_adrs a, pk;
   wots_adrs(hc, &a, SLH_ADRS_WOTS_HASH, layer, tree, keypair);
@@ -919,7 +929,7 @@ static void layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
   slh_adrs_set_tree(&a, tree);
   slh_adrs_set_type(&a, SLH_ADRS_TREE);
   tree_build(hc, root, p->live[j], &a, 0, xmss_leaf, &x, auth, leaf);
-  if (p->live[j] < p->height[j]) {
+  if (SLH_HAVE_PRUNING && p->live[j] < p->height[j]) {
     uint64_t t0 = slh_prof_now();
     slh_adrs s;
     slh_adrs_init(&s, hc->vt->adrs_layout);
@@ -927,7 +937,7 @@ static void layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
     slh_adrs_set_tree(&s, tree);
     slh_adrs_set_type(&s, ADRS_SURROGATE);
     // Bulk schemes draw all surrogates from one stream, as leanSPHINCS.
-    bool bulk = p->wots.bulk && hc->vt->prf_begin != NULL;
+    bool bulk = BULK(p) && hc->vt->prf_begin != NULL;
     slh_stream st;
     if (bulk) {
       slh_adrs_set_word(&s, 3, p->live[j]);
@@ -974,6 +984,7 @@ static void fts_secret(const slh_hash_ctx *hc, uint64_t tree, uint32_t keypair,
   slh_prf(hc, out, &a);
 }
 
+#if SLH_HAVE_VERIFY  // a FORS leaf from a revealed secret
 static void fts_leaf_from_secret(const slh_hash_ctx *hc, uint64_t tree,
                                  uint32_t keypair, uint32_t idx,
                                  const uint8_t *sk, uint8_t *out) {
@@ -982,6 +993,7 @@ static void fts_leaf_from_secret(const slh_hash_ctx *hc, uint64_t tree,
   slh_adrs_set_word(&a, 3, idx);
   slh_thash(hc, out, &a, sk, hc->n);
 }
+#endif
 
 typedef struct {
   const slh_hash_ctx *hc;
@@ -999,7 +1011,7 @@ typedef struct {
 // leanSPHINCS-style bulk secrets for FORS trees (not PORS+FP, whose
 // signature needs secrets out of leaf order).
 static bool fts_bulk(const slh_params *p, const slh_hash_ctx *hc) {
-  return p->wots.bulk && p->fts == SLH_FTS_FORS && hc->vt->prf_begin != NULL;
+  return BULK(p) && p->fts == SLH_FTS_FORS && hc->vt->prf_begin != NULL;
 }
 
 static void fts_leaf_init(fts_leaf_ctx *f, const slh_hash_ctx *hc,
@@ -1135,6 +1147,7 @@ static void save_octopus(void *ctx, unsigned level, uint32_t node,
   }
 }
 
+#if SLH_HAVE_VERIFY  // only verification climbs to a root
 // PORS root from the revealed leaves and octopus nodes.
 static void pors_root(const slh_params *p, const slh_hash_ctx *hc,
                       uint64_t tree, uint32_t keypair, const uint32_t *idx,
@@ -1173,6 +1186,7 @@ static void pors_root(const slh_params *p, const slh_hash_ctx *hc,
   }
   memcpy(root, val, n);
 }
+#endif
 
 // ---------------------------------------------------------------------------
 // Index layout
@@ -1218,6 +1232,7 @@ static void parse_positions(const slh_params *p, const uint8_t *digest,
 // Whether every layer's leaf lies in its kept subtree. A pruned signer
 // grinds R until it does; the verifier reads full indices and never knows.
 static bool in_kept(const slh_params *p, const positions *pos) {
+  if (!SLH_HAVE_PRUNING) return true;
   for (unsigned j = 0; j < p->d; j++) {
     if (pos->leaf[j] >> p->live[j]) return false;
   }
@@ -1225,6 +1240,7 @@ static bool in_kept(const slh_params *p, const positions *pos) {
 }
 
 static bool pruned(const slh_params *p) {
+  if (!SLH_HAVE_PRUNING) return false;
   for (unsigned j = 0; j < p->d; j++) {
     if (p->live[j] < p->height[j]) return true;
   }
@@ -1260,7 +1276,7 @@ static void fts_pk(const slh_params *p, const slh_hash_ctx *hc,
   slh_adrs a;
   fts_adrs(hc, &a, SLH_ADRS_FORS_TREE, pos->tree[0], pos->leaf[0]);
   fts_leaf_ctx f;
-  if (p->fts == SLH_FTS_PORS) {
+  if (IS_PORS(p)) {
     if (!fts_tree_slot(hc, pk, p->a, pos->tree[0], pos->leaf[0], 0, false, NULL,
                        0, NULL, NULL)) {
       fts_leaf_init(&f, hc, pos->tree[0], pos->leaf[0], 0, false);
@@ -1349,6 +1365,11 @@ static size_t sign_impl(const slh_params *p, const slh_hash_vt *vt,
                         const uint8_t *msg, size_t msg_len,
                         const uint8_t *opt_rand, const uint8_t *top_cache,
                         slh_sub_cache *sub, uint8_t *sig) {
+#if !SLH_HAVE_ROOTS
+  // No second backend, no sub cache: their code drops out.
+  vt2 = NULL;
+  sub = NULL;
+#endif
   if (!slh_params_valid(p)) return 0;
   size_t n = p->n;
   slh_hash_ctx hc, hc2;
@@ -1379,9 +1400,8 @@ static size_t sign_impl(const slh_params *p, const slh_hash_vt *vt,
     h_msg(p, &hc, rc, key->pk_root, msg, msg_len, digest, m);
     parse_positions(p, digest, &pos);
     if (in_kept(p, &pos) &&
-        (p->fts == SLH_FTS_FORS ||
-         (pors_indices(p, digest, idx) &&
-          octopus_count(idx, p->k, p->a) <= p->pors_nodes))) {
+        (!IS_PORS(p) || (pors_indices(p, digest, idx) &&
+                         octopus_count(idx, p->k, p->a) <= p->pors_nodes))) {
       memcpy(out, rc, n);
       break;
     }
@@ -1394,7 +1414,9 @@ static size_t sign_impl(const slh_params *p, const slh_hash_vt *vt,
   uint8_t node[SLH_MAX_N];
 
   uint64_t t_fts = slh_prof_now();
-  if (p->fts == SLH_FTS_FORS) {
+  // IS_PORS folds to false without SLH_HAVE_PORS (slh_params_valid refuses
+  // PORS sets then), so the PORS+FP code is left out of such builds.
+  if (!IS_PORS(p)) {
     slh_adrs roots;
     fts_adrs(&hc, &roots, SLH_ADRS_FORS_ROOTS, pos.tree[0], pos.leaf[0]);
     slh_stream st;
@@ -1540,10 +1562,12 @@ fail:
   return 0;
 }
 
+#if SLH_HAVE_VERIFY
 static bool verify_body(const slh_params *p, const slh_hash_vt *vt,
                         const uint8_t *pk_seed, const uint8_t *pk_root,
                         const uint8_t *msg, size_t msg_len, const uint8_t *sig,
                         size_t sig_len);
+#endif
 
 static size_t sign_checked_body(const slh_params *p, const slh_hash_vt *vt,
                                 const slh_hash_vt *vt2, slh_sign_mode mode,
@@ -1553,13 +1577,27 @@ static size_t sign_checked_body(const slh_params *p, const slh_hash_vt *vt,
                                 uint8_t *sig) {
   // An invalid set has no defined signature size to wipe on failure.
   if (!slh_params_valid(p)) return 0;
+#if !SLH_HAVE_REDUNDANT && !SLH_HAVE_VERIFY
+  // Only the fast mode in this build.
+  (void)vt2;
+  if (mode != SLH_SIGN_FAST) return 0;
+  return sign_impl(p, vt, NULL, key, msg, msg_len, opt_rand, top_cache, sub,
+                   sig);
+#else
+  // The modes this build has: SLH_SIGN_VERIFIED needs verify, the
+  // redundant ones the redundant computation.
+  if ((mode == SLH_SIGN_VERIFIED && !SLH_HAVE_VERIFY) ||
+      (mode == SLH_SIGN_REDUNDANT && !SLH_HAVE_REDUNDANT) ||
+      (mode == SLH_SIGN_ROOTS && !SLH_HAVE_ROOTS)) {
+    return 0;
+  }
   size_t len =
       sign_impl(p, vt, mode == SLH_SIGN_ROOTS ? (vt2 != NULL ? vt2 : vt) : NULL,
                 key, msg, msg_len, opt_rand, top_cache, sub, sig);
   if (mode == SLH_SIGN_FAST) return len;
   if (len == 0) goto fail;
   uint8_t d1[SHA256_DIGEST_LENGTH] = {0}, d2[SHA256_DIGEST_LENGTH] = {0};
-  if (mode == SLH_SIGN_REDUNDANT) {
+  if (SLH_HAVE_REDUNDANT && mode == SLH_SIGN_REDUNDANT) {
     // The second pass overwrites the first; a fault in either changes its
     // digest. Equal digests of different signatures would need a SHA-256
     // collision.
@@ -1569,17 +1607,21 @@ static size_t sign_checked_body(const slh_params *p, const slh_hash_vt *vt,
     sha256_Raw(sig, len, d2);
     if (len2 != len || memcmp(d1, d2, sizeof(d1)) != 0) goto fail;
   }
+#if SLH_HAVE_VERIFY
   if (!verify_body(p, vt, key->pk_seed, key->pk_root, msg, msg_len, sig, len)) {
     goto fail;
   }
+#endif
   // Again, so that one skipped branch above does not release a signature.
   if (mode == SLH_SIGN_REDUNDANT && memcmp(d1, d2, sizeof(d1)) != 0) goto fail;
   return len;
 fail:
   memzero(sig, slh_sig_bytes(p));
   return 0;
+#endif
 }
 
+#if SLH_HAVE_VERIFY
 static bool verify_body(const slh_params *p, const slh_hash_vt *vt,
                         const uint8_t *pk_seed, const uint8_t *pk_root,
                         const uint8_t *msg, size_t msg_len, const uint8_t *sig,
@@ -1595,7 +1637,7 @@ static bool verify_body(const slh_params *p, const slh_hash_vt *vt,
   parse_positions(p, digest, &pos);
   uint8_t node[SLH_MAX_N];
 
-  if (p->fts == SLH_FTS_FORS) {
+  if (!IS_PORS(p)) {
     slh_adrs roots;
     fts_adrs(&hc, &roots, SLH_ADRS_FORS_ROOTS, pos.tree[0], pos.leaf[0]);
     slh_stream st;
@@ -1641,6 +1683,7 @@ static bool verify_body(const slh_params *p, const slh_hash_vt *vt,
   }
   return memcmp(node, pk_root, n) == 0;
 }
+#endif  // SLH_HAVE_VERIFY
 
 // ---------------------------------------------------------------------------
 // USB during computation
@@ -1710,6 +1753,7 @@ size_t slh_sign(const slh_params *p, const slh_hash_vt *vt, const slh_key *key,
   return len;
 }
 
+#if SLH_HAVE_STEPS
 // ---------------------------------------------------------------------------
 // Signing in steps (slh_sign.h): the same work as sign_impl's FORS and
 // plain-layer paths, cut at FORS trees and layers.
@@ -1731,7 +1775,27 @@ static uint32_t tree_units(unsigned live, unsigned height, uint32_t leaf) {
 // Steps 0 .. fors_steps - 1 are FORS: a tree each (the last also hashing
 // the roots), or all k trees and the roots in one (SLH_STEPS_FORS_ONCE);
 // then the layers.
+// Hash units of a verification: FORS leaves and paths, the roots' hash,
+// each layer's chains (half on average) and path.
+static uint32_t verify_units(const slh_params *p) {
+  uint32_t u = p->k * (p->a + 2u) + 1;
+  for (unsigned j = 0; j < p->d; j++) {
+    u += p->wots.len * (p->wots.w - 1) / 2 + 1 + p->height[j];
+  }
+  return u;
+}
+
+static uint32_t pass_units(const slh_sign_session *s, unsigned step);
+
 static uint32_t step_units(const slh_sign_session *s, unsigned step) {
+  if (s->redundant) {
+    if (step == 2u * s->pass_steps) return verify_units(s->p);
+    return pass_units(s, step % s->pass_steps);
+  }
+  return pass_units(s, step);
+}
+
+static uint32_t pass_units(const slh_sign_session *s, unsigned step) {
   const slh_params *p = s->p;
   uint32_t tree = tree_units(p->a, p->a, 2);
   if (step < s->fors_steps) {
@@ -1745,22 +1809,14 @@ static uint32_t step_units(const slh_sign_session *s, unsigned step) {
          tree_units(p->live[j], p->height[j], cached ? 0 : wots_leaf_units(p));
 }
 
-bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
-                    const slh_hash_vt *vt, const slh_key *key,
-                    const uint8_t *msg, size_t msg_len, const uint8_t *opt_rand,
-                    const uint8_t *top_cache, uint8_t *sig,
-                    slh_sign_steps steps) {
-  memzero(s, sizeof(*s));
-  if (!slh_params_valid(p) || p->fts != SLH_FTS_FORS) return false;
-  if (steps != SLH_STEPS_FORS_TREES && steps != SLH_STEPS_FORS_ONCE) {
-    return false;
-  }
-  if (!key_ctx(&s->hc, p, vt, key)) return false;
+// R, the message digest and the positions into the session, R into sig.
+static bool steps_digest(slh_sign_session *s, const slh_params *p,
+                         const slh_key *key, const uint8_t *msg, size_t msg_len,
+                         const uint8_t *opt_rand, uint8_t *sig) {
   size_t n = p->n, m = digest_bytes(p);
   positions pos;
   uint8_t r[SLH_MAX_N];
   bool found = false;
-  quiet_enter();
   prf_msg(p, &s->hc, key, opt_rand, msg, msg_len, r);
   for (uint32_t c = 0; c < R_MAX_TRIES; c++) {
     uint8_t rc[SLH_MAX_N];
@@ -1775,20 +1831,69 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
       break;
     }
   }
+  memzero(r, sizeof(r));
+  if (!found) return false;
+  memcpy(s->tree, pos.tree, sizeof(s->tree));
+  memcpy(s->leaf, pos.leaf, sizeof(s->leaf));
+  return true;
+}
+
+#if SLH_HAVE_REDUNDANT
+// The message digest and the positions derived again from R in sig, for a
+// redundant second pass: a fault on the ones the first pass used shows as
+// a difference between the passes. (R itself is not derived again: a
+// fault on it before the digest gives a valid signature with another
+// randomizer, after it a digest that verify rejects.)
+static bool steps_redigest(slh_sign_session *s) {
+  const slh_params *p = s->p;
+  positions pos;
+  h_msg(p, &s->hc, s->sig, s->pk_root, s->msg, s->msg_len, s->digest,
+        digest_bytes(p));
+  parse_positions(p, s->digest, &pos);
+  if (!in_kept(p, &pos)) return false;
+  memcpy(s->tree, pos.tree, sizeof(s->tree));
+  memcpy(s->leaf, pos.leaf, sizeof(s->leaf));
+  return true;
+}
+#endif
+
+bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
+                    const slh_hash_vt *vt, const slh_key *key,
+                    const uint8_t *msg, size_t msg_len, const uint8_t *opt_rand,
+                    const uint8_t *top_cache, uint8_t *sig,
+                    slh_sign_steps steps) {
+  memzero(s, sizeof(*s));
+  if (!slh_params_valid(p) || p->fts != SLH_FTS_FORS) return false;
+  if ((steps & ~(SLH_STEPS_FORS_ONCE | SLH_STEPS_REDUNDANT)) != 0 ||
+      ((steps & SLH_STEPS_REDUNDANT) && !SLH_HAVE_REDUNDANT)) {
+    return false;
+  }
+  if (!key_ctx(&s->hc, p, vt, key)) return false;
+  size_t n = p->n;
+  quiet_enter();
+  bool found = steps_digest(s, p, key, msg, msg_len, opt_rand, sig);
   quiet_leave();
   if (!found) {
     memzero(s, sizeof(*s));
     return false;
   }
   memset(sig + n, 0, p->sibling_root);
-  memcpy(s->tree, pos.tree, sizeof(s->tree));
-  memcpy(s->leaf, pos.leaf, sizeof(s->leaf));
   s->p = p;
   s->top_cache = top_cache;
   s->sig = sig;
   s->off = n + p->sibling_root;
-  s->fors_steps = steps == SLH_STEPS_FORS_ONCE ? 1 : p->k;
-  s->steps = (uint16_t)(s->fors_steps + p->d);
+  s->fors_steps = (steps & SLH_STEPS_FORS_ONCE) ? 1 : p->k;
+  s->pass_steps = (uint16_t)(s->fors_steps + p->d);
+  s->steps = s->pass_steps;
+#if SLH_HAVE_REDUNDANT
+  if (steps & SLH_STEPS_REDUNDANT) {
+    s->redundant = true;
+    s->steps = (uint16_t)(2 * s->pass_steps + 1);
+    memcpy(s->pk_root, key->pk_root, n);
+    s->msg = msg;
+    s->msg_len = msg_len;
+  }
+#endif
   for (unsigned i = 0; i < s->steps; i++) s->total += step_units(s, i);
   s->active = true;
   return true;
@@ -1832,6 +1937,34 @@ int slh_sign_step(slh_sign_session *s) {
   const slh_params *p = s->p;
   unsigned step = s->step;
   bool ok = true;
+#if SLH_HAVE_REDUNDANT
+  if (s->redundant) {
+    if (step == 2u * s->pass_steps) {
+      // Both passes equal, and (with SLH_HAVE_VERIFY) the signature
+      // verifies.
+      uint8_t second[32];
+      sha256_Raw(s->sig, s->off, second);
+      quiet_enter();
+      ok = memcmp(second, s->first, sizeof(second)) == 0;
+#if SLH_HAVE_VERIFY
+      ok = ok && verify_body(p, s->hc.vt, s->hc.pk_seed, s->pk_root, s->msg,
+                             s->msg_len, s->sig, s->off);
+#endif
+      quiet_leave();
+      ok = ok && memcmp(second, s->first, sizeof(second)) == 0;
+      memzero(second, sizeof(second));
+      if (!ok) {
+        memzero(s->sig, s->off);
+        memzero(s, sizeof(*s));
+        return -1;
+      }
+      s->done += step_units(s, step);
+      s->step++;
+      return 0;
+    }
+    step %= s->pass_steps;  // the second pass repeats the first
+  }
+#endif
   quiet_enter();
   if (step < s->fors_steps) {
     if (s->fors_steps == 1) {
@@ -1856,8 +1989,26 @@ int slh_sign_step(slh_sign_session *s) {
     memzero(s, sizeof(*s));
     return -1;
   }
-  s->done += step_units(s, step);
+  s->done += step_units(s, s->step);
   s->step++;
+#if SLH_HAVE_REDUNDANT
+  if (s->redundant && s->step == s->pass_steps) {
+    // First pass done: keep its digest, sign again into the same buffer,
+    // from the message digest and the positions derived again (a message
+    // changed in between fails the comparison).
+    sha256_Raw(s->sig, s->off, s->first);
+    quiet_enter();
+    bool again = steps_redigest(s);
+    quiet_leave();
+    if (!again) {
+      memzero(s->sig, s->off);
+      memzero(s, sizeof(*s));
+      return -1;
+    }
+    memset(s->sig + p->n, 0, p->sibling_root);
+    s->off = p->n + p->sibling_root;
+  }
+#endif
   return s->step < s->steps ? 1 : 0;
 }
 
@@ -1942,6 +2093,8 @@ bool slh_keygen_finish(slh_keygen_session *s, slh_key *key) {
 
 void slh_keygen_abort(slh_keygen_session *s) { memzero(s, sizeof(*s)); }
 
+#endif  // SLH_HAVE_STEPS
+
 size_t slh_sign_checked(const slh_params *p, const slh_hash_vt *vt,
                         const slh_hash_vt *vt2, slh_sign_mode mode,
                         const slh_key *key, const uint8_t *msg, size_t msg_len,
@@ -1954,6 +2107,7 @@ size_t slh_sign_checked(const slh_params *p, const slh_hash_vt *vt,
   return len;
 }
 
+#if SLH_HAVE_VERIFY
 bool slh_verify(const slh_params *p, const slh_hash_vt *vt,
                 const uint8_t *pk_seed, const uint8_t *pk_root,
                 const uint8_t *msg, size_t msg_len, const uint8_t *sig,
@@ -1963,3 +2117,4 @@ bool slh_verify(const slh_params *p, const slh_hash_vt *vt,
   quiet_leave();
   return ok;
 }
+#endif  // SLH_HAVE_VERIFY

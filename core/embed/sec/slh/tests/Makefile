@@ -23,10 +23,12 @@ SIGN_REF_SRCS := ref_sign.c $(REF)/address.c $(REF)/fors.c \
 	$(REF)/wots.c $(REF)/wotsx1.c
 PYTHON ?= python3
 
-test: test_slh_hash test_slh_sign test_shrincs test_secure_bench profiles
+test: test_slh_hash test_slh_sign test_shrincs test_shrincs_only \
+		test_secure_bench profiles
 	./test_slh_hash | $(PYTHON) check_slh_hash.py
 	./test_slh_sign
 	./test_shrincs
+	./test_shrincs_only x
 	./test_secure_bench
 
 ref_sign.o: $(SIGN_REF_SRCS)
@@ -49,6 +51,11 @@ SHRINCS_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
 test_shrincs: $(SHRINCS_SRCS) ../inc/sec/slh_shrincs.h ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -o $@ $(SHRINCS_SRCS)
 
+# SHRINCS as the only set: SLH_MAX_SIG_BYTES is then one SHRINCS signature.
+test_shrincs_only: $(SHRINCS_SRCS) ../inc/sec/slh_shrincs.h ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) -DSLH_HAVE_128S=0 -DSLH_HAVE_128F=0 -DSLH_HAVE_DRAFTS=0 \
+		-DSLH_HAVE_EIP8504=0 -o $@ $(SHRINCS_SRCS)
+
 # The benchmark app's secure entry point; `vectors` regenerates its known
 # answers (bench/slh_secure_bench_vectors.h).
 SECURE_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
@@ -70,9 +77,15 @@ test_secure_bench_128s_shrincs: $(SECURE_SRCS)
 test_secure_bench_all_but_128f: $(SECURE_SRCS)
 	$(CC) $(CFLAGS) -DSLH_PROFILE_ALL_BUT_128F -o $@ $(SECURE_SRCS)
 
-profiles: test_secure_bench_128s_shrincs test_secure_bench_all_but_128f
+# The redundant computation without verify: the passes compared only.
+test_secure_bench_no_verify: $(SECURE_SRCS)
+	$(CC) $(CFLAGS) -DSLH_HAVE_VERIFY=0 -o $@ $(SECURE_SRCS)
+
+profiles: test_secure_bench_128s_shrincs test_secure_bench_all_but_128f \
+		test_secure_bench_no_verify
 	./test_secure_bench_128s_shrincs
 	./test_secure_bench_all_but_128f
+	./test_secure_bench_no_verify
 
 # Official FIPS 205 vectors: ACVP_DIR holds keyGen.json, sigGen.json and
 # sigVer.json from usnistgov/ACVP-Server gen-val/json-files/SLH-DSA-*-FIPS205

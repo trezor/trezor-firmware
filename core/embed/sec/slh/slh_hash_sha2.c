@@ -238,6 +238,7 @@ static void t_finish(slh_stream *st, uint8_t *out) {
 }
 
 const slh_hash_vt SLH_SHA2_VT = {
+    .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = SLH_SHA2_NAME,
     .adrs_layout = SLH_ADRS_COMPRESSED,
     .seed = seed,
@@ -372,6 +373,7 @@ static void fors_leaf(const slh_hash_ctx *hc, uint8_t *out, slh_adrs *prf,
 }
 
 const slh_hash_vt SLH_SHA2_VT_OPT = {
+    .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = SLH_SHA2_NAME_OPT,
     .adrs_layout = SLH_ADRS_COMPRESSED,
     .seed = seed,

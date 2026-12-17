@@ -11,6 +11,13 @@ def work_bytes(variant: int, params: int, flags: int = 0) -> int:
 
 
 # upymod/modtrezorcrypto/modtrezorcrypto-slh_benchmark.h
+def features(variant: int, params: int, flags: int = 0) -> int:
+    """What the world (or kernel copy, in flags) running this backend
+    and parameter set is built with: 1 verify, 2 redundant
+    computation, 4 per-root checks, 8 steps, 16 probes."""
+
+
+# upymod/modtrezorcrypto/modtrezorcrypto-slh_benchmark.h
 def where(variant: int, params: int, flags: int) -> int:
     """Which world runs this backend and parameter set with these flags
     (0x400: secmon if it has them): 1 kernel, 2 secmon, 3 emulator,
@@ -30,8 +37,9 @@ def run(op: int, variant: int, params: int, work: bytearray | None) -> bool:
 def run_value(op: int, variant: int, params: int, work: bytearray) -> int:
     """An operation whose result is a number: 12 begin a stepped
     signature (returns the total progress), 13 its next step (the
-    progress done), 14 finish it (1 if complete); 15 to 17 the same for
-    a stepped key generation; 0 on failure."""
+    progress done), 14 finish it (1 if complete); 17 to 19 the same for
+    a stepped key generation; 21 Tropic pings (the number done); 0 on
+    failure."""
 
 
 # upymod/modtrezorcrypto/modtrezorcrypto-slh_benchmark.h

@@ -120,6 +120,68 @@
 #define SLH_HAVE_EIP8504 SLH_PROF_EIP8504
 #endif
 
+// Code only some sets need, compiled when one of them is built (or set
+// to 0 to leave it out; a set that needs it is then refused).
+#ifndef SLH_HAVE_PORS  // PORS+FP few-time signatures: SHRIMPS
+#define SLH_HAVE_PORS SLH_HAVE_SHRIMPS
+#endif
+#ifndef SLH_HAVE_WOTSC  // WOTS+C: the drafts and EIP-8504
+#define SLH_HAVE_WOTSC \
+  (SLH_HAVE_BONSAI || SLH_HAVE_LEAN || SLH_HAVE_SHRIMPS || SLH_HAVE_EIP8504)
+#endif
+#ifndef SLH_HAVE_PRUNING  // trees with fewer kept leaves: Bonsai, leanSPHINCS
+#define SLH_HAVE_PRUNING (SLH_HAVE_BONSAI || SLH_HAVE_LEAN)
+#endif
+#ifndef SLH_HAVE_BULK  // secrets from one stream per tree: leanSPHINCS
+#define SLH_HAVE_BULK SLH_HAVE_LEAN
+#endif
+
+// Parts of the signer a build can leave out (each 1 by default):
+// SLH_HAVE_VERIFY slh_verify, and verification before release in
+// slh_sign_checked (SLH_SIGN_VERIFIED; the last check of the redundant
+// modes); SLH_HAVE_REDUNDANT the redundant computation (SLH_SIGN_REDUNDANT,
+// SLH_STEPS_REDUNDANT: the signature twice, the passes compared, then
+// verified when SLH_HAVE_VERIFY), SLH_HAVE_ROOTS of it SLH_SIGN_ROOTS and
+// the sub cache;
+// SLH_HAVE_STEPS the stepped signing and key
+// generation; SLH_HW_PROBES the HASH context probes of the benchmarks.
+#ifndef SLH_HAVE_VERIFY
+#define SLH_HAVE_VERIFY 1
+#endif
+
+// The largest signature of the sets built (slh_sig_bytes), for a buffer
+// that holds one inside the signer's world. SHRINCS counts its indicator
+// byte: shrincs_sign_stateless writes 1 + 5,776 B (SHRINCS_SL_SIG_BYTES).
+#define SLH_SIG_MAX_(a, b) ((a) > (b) ? (a) : (b))
+#define SLH_MAX_SIG_BYTES                                              \
+  SLH_SIG_MAX_(SLH_SIG_MAX_(SLH_SIG_MAX_(SLH_HAVE_128S ? 7856 : 0,     \
+                                         SLH_HAVE_128F ? 17088 : 0),   \
+                            SLH_SIG_MAX_(SLH_HAVE_SHRINCS ? 5777 : 0,  \
+                                         SLH_HAVE_BONSAI ? 7812 : 0)), \
+               SLH_SIG_MAX_(SLH_HAVE_LEAN ? 5646 : 0,                  \
+                            SLH_SIG_MAX_(SLH_HAVE_SHRIMPS ? 2564 : 0,  \
+                                         SLH_HAVE_EIP8504 ? 7740 : 0)))
+#ifdef SLH_HAVE_CHECKED
+#error "SLH_HAVE_CHECKED is now SLH_HAVE_REDUNDANT (and SLH_HAVE_VERIFY)"
+#endif
+#ifndef SLH_HAVE_REDUNDANT
+#define SLH_HAVE_REDUNDANT 1
+#endif
+// SLH_SIGN_ROOTS (each signed root built a second time) and the sub cache,
+// apart from SLH_SIGN_REDUNDANT.
+#ifndef SLH_HAVE_ROOTS
+#define SLH_HAVE_ROOTS SLH_HAVE_REDUNDANT
+#endif
+#if SLH_HAVE_ROOTS && !SLH_HAVE_REDUNDANT
+#error "SLH_HAVE_ROOTS needs SLH_HAVE_REDUNDANT"
+#endif
+#ifndef SLH_HAVE_STEPS
+#define SLH_HAVE_STEPS 1
+#endif
+#ifndef SLH_HW_PROBES
+#define SLH_HW_PROBES 1
+#endif
+
 // WOTS with w = 256 (E-SHRINCS's L2 rolling key, SHRINCS-B): w becomes a
 // 16-bit field. Off by default.
 #ifndef SLH_WOTS_W256

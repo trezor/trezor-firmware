@@ -108,7 +108,8 @@ int main(int argc, char **argv) {
       memcpy(full, w + sig_off, need - sig_off);
       ok &= slh_bench_local(SLH_SECURE_OP_SIGN, v, p, w, need) == 1;
       ok &= memcmp(full, w + sig_off, need - sig_off) == 0;
-      ok &= slh_bench_local(SLH_SECURE_OP_VERIFY, v, p, w, need) == 1;
+      ok &= slh_bench_local(SLH_SECURE_OP_VERIFY, v, p, w, need) ==
+            (SLH_HAVE_VERIFY ? 1u : 0u);
       // Key generation in steps gives the same key and cache, progress
       // ending at the total.
       {
@@ -129,6 +130,26 @@ int main(int argc, char **argv) {
         ok &= slh_bench_local(SLH_SECURE_OP_KEYGEN_FINISH, v, p, kg, need) == 1;
         ok &= memcmp(kg, w, sig_off) == 0;  // key and cache
         free(kg);
+      }
+      // Redundant signing in steps (twice, compared, verified): the same
+      // signature, 2 (1 + d) + 1 steps.
+      if (plist[p]->fts == SLH_FTS_FORS) {
+        uint32_t total = slh_bench_local(SLH_SECURE_OP_SIGN_BEGIN |
+                                             SLH_SECURE_FLAG_FORS_ONCE |
+                                             SLH_SECURE_FLAG_REDUNDANT,
+                                         v, p, w, need);
+        uint32_t done = 0, steps = 0;
+        while (total != 0 && done < total && steps < 200) {
+          uint32_t d = slh_bench_local(SLH_SECURE_OP_SIGN_STEP, v, p, w, need);
+          ok &= d > done;
+          done = d;
+          steps++;
+          if (d == 0) break;
+        }
+        ok &=
+            total != 0 && done == total && steps == 2u * (1 + plist[p]->d) + 1;
+        ok &= slh_bench_local(SLH_SECURE_OP_SIGN_FINISH, v, p, w, need) == 1;
+        ok &= memcmp(full, w + sig_off, need - sig_off) == 0;
       }
       // Signing in steps without the cache gives the full signature.
       if (plist[p]->fts == SLH_FTS_FORS) {
@@ -180,9 +201,10 @@ int main(int argc, char **argv) {
         printf("},  // %s %s\n", vnames[v], pnames[p]);
       } else {
         ok &= slh_bench_local(SLH_SECURE_OP_CHECK, v, p, w, need) == 1;
-        if (p == SLH_SECURE_128S && (v == SLH_SECURE_SHA2_HW_SEED_REPLAY_236C ||
-                                     v == SLH_SECURE_SHA2_HW_CTX ||
-                                     v == SLH_SECURE_SHA2_HW_CTX_EXACT)) {
+        if (SLH_HAVE_ROOTS && SLH_HAVE_VERIFY && p == SLH_SECURE_128S &&
+            (v == SLH_SECURE_SHA2_HW_SEED_REPLAY_236C ||
+             v == SLH_SECURE_SHA2_HW_CTX ||
+             v == SLH_SECURE_SHA2_HW_CTX_EXACT)) {
           ok &= slh_bench_local(SLH_SECURE_OP_SIGN_CHECKED, v, p, w,
                                 need - 1) == 0;
           ok &= slh_bench_local(SLH_SECURE_OP_SIGN_CHECKED, v, p, w, need) == 1;
