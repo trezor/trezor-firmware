@@ -168,7 +168,7 @@ of known types requires only a re-sign, not a firmware-code change.
 
 The co-path from the variant leaf up to `firmwareRoot` is stored **in the
 firmware image itself**, in the manifest region immediately after the manifest
-(`firmware_manifest_proof_t`: a node count plus up to `FW_MANIFEST_PROOF_MAX_NODES`
+(`firmware_proof_t`: a node count plus up to `FW_MANIFEST_PROOF_MAX_NODES`
 nodes). It sits outside the variant leaf (the leaf covers only the manifest), so
 there is no circularity, and it is unauthenticated storage because it is verified
 by recomputation against the signed `firmware_root`.

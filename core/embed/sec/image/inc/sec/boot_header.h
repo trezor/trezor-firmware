@@ -163,7 +163,7 @@ typedef struct __attribute__((packed)) {
   fw_variant_sec_t firmware_type;
 
   /* The firmware Merkle proof is NOT stored here; it lives in the firmware
-   * image (firmware_manifest_proof_t). New unauth fields go at the END. */
+   * image (firmware_proof_t). New unauth fields go at the END. */
 
 } boot_header_unauth_t;
 

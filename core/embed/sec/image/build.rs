@@ -20,6 +20,7 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         lib.add_sources([
             "image/firmware_manifest.c",
             "image/fw_variant.c",
+            "image/hash_chain.c",
             "image/merkle.c",
             "image/update_consent.c",
         ]);

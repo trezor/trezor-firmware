@@ -90,12 +90,6 @@ typedef struct __attribute__((packed)) {
   firmware_module_t modules[];           /**< module_count modules */
 } firmware_manifest_t;
 
-/** Total size of a manifest (fixed part + modules) -- the span the variant
- *  leaf covers. An out-of-range `module_count` saturates to SIZE_MAX, so a
- *  size comparison rejects it instead of the product wrapping in 32 bits;
- *  modules may still only be read after a bound check. */
-size_t firmware_manifest_size(const firmware_manifest_t* m);
-
 /**
  * Firmware Merkle proof: co-path from the variant leaf to firmware_root, placed
  * right after the manifest within FW_MANIFEST_REGION (outside the leaf).
@@ -105,7 +99,7 @@ size_t firmware_manifest_size(const firmware_manifest_t* m);
 typedef struct __attribute__((packed)) {
   uint32_t node_count; /**< proof nodes (<= FW_MANIFEST_PROOF_MAX_NODES) */
   merkle_proof_node_t nodes[]; /**< node_count co-path nodes */
-} firmware_manifest_proof_t;
+} firmware_proof_t;
 
 /** Bytes of the manifest region taken by a manifest with `n` modules plus a
  *  proof of FW_MANIFEST_PROOF_MAX_NODES nodes. The image build emits only the
@@ -114,36 +108,27 @@ typedef struct __attribute__((packed)) {
  *  the signer fills in place. */
 #define FW_MANIFEST_REGION_USED(n)                                 \
   (sizeof(firmware_manifest_t) + (n) * sizeof(firmware_module_t) + \
-   sizeof(firmware_manifest_proof_t) +                             \
+   sizeof(firmware_proof_t) +                                      \
    FW_MANIFEST_PROOF_MAX_NODES * sizeof(merkle_proof_node_t))
 
 /** A linker-defined absolute symbol's value (e.g. a module offset or size) as
  *  a manifest field initializer. Device builds only: needs 32-bit pointers. */
 #define FW_MANIFEST_LINKER_VALUE(sym) ((uint32_t)(uintptr_t)(sym))
 
-/**
- * Bounds-checked read of the embedded proof; `avail` is the number of bytes
- * available from the manifest start. Fails closed with cleared outputs;
- * *out_nodes is NULL when node_count == 0.
- */
-secbool firmware_manifest_read_proof(const firmware_manifest_t* m, size_t avail,
-                                     const merkle_proof_node_t** out_nodes,
-                                     size_t* out_count);
-
-/**
- * A manifest received on its own: valid magic and module count, and exactly
- * `len` bytes (firmware_manifest_size).
- */
-secbool firmware_manifest_check_size(const uint8_t* data, size_t len);
+// ----------------------------------------------------------------------------
+// Firmware Merkle proof
 
 /**
  * Bounds-checked parse of a firmware Merkle proof received on its own, not
  * embedded after its manifest: node_count + nodes, exactly `len` bytes. Fails
  * closed with cleared outputs; *out_nodes is NULL when node_count == 0.
  */
-secbool firmware_manifest_proof_parse(const uint8_t* data, size_t len,
-                                      const merkle_proof_node_t** out_nodes,
-                                      size_t* out_count);
+secbool firmware_proof_parse(const uint8_t* data, size_t len,
+                             const merkle_proof_node_t** out_nodes,
+                             size_t* out_count);
+
+// ----------------------------------------------------------------------------
+// Manifest
 
 /**
  * Header-only manifest authenticity: variant leaf folded through `proof` must
@@ -163,6 +148,31 @@ secbool firmware_manifest_authentic(const firmware_manifest_t* manifest,
                                     const merkle_proof_node_t* proof,
                                     size_t proof_count,
                                     const merkle_proof_node_t* trusted_root);
+
+/**
+ * Bounds-checked read of the embedded proof; `avail` is the number of bytes
+ * available from the manifest start. Fails closed with cleared outputs;
+ * *out_nodes is NULL when node_count == 0.
+ */
+secbool firmware_manifest_read_proof(const firmware_manifest_t* m, size_t avail,
+                                     const merkle_proof_node_t** out_nodes,
+                                     size_t* out_count);
+
+/** The manifest's firmware_version packed as major | minor << 8 | patch << 16
+ *  | build << 24, the form fw_ui_info_t and the confirm screens take. */
+uint32_t firmware_manifest_version(const firmware_manifest_t* manifest);
+
+/** Total size of a manifest (fixed part + modules) -- the span the variant
+ *  leaf covers. An out-of-range `module_count` saturates to SIZE_MAX, so a
+ *  size comparison rejects it instead of the product wrapping in 32 bits;
+ *  modules may still only be read after a bound check. */
+size_t firmware_manifest_size(const firmware_manifest_t* m);
+
+/**
+ * A manifest received on its own: valid magic and module count, and exactly
+ * `len` bytes (firmware_manifest_size).
+ */
+secbool firmware_manifest_check_size(const uint8_t* data, size_t len);
 
 /**
  * @brief Checks the module layout: >= 1 module; non-zero chunk_size and size;
@@ -204,9 +214,22 @@ secbool firmware_manifest_block_aligned(const firmware_manifest_t* manifest,
 secbool firmware_manifest_release_version_ok(
     const firmware_manifest_t* manifest, const uint8_t release_version[4]);
 
-/** The manifest's firmware_version packed as major | minor << 8 | patch << 16
- *  | build << 24, the form fw_ui_info_t and the confirm screens take. */
-uint32_t firmware_manifest_version(const firmware_manifest_t* manifest);
+// ----------------------------------------------------------------------------
+// Module
+
+/**
+ * Integrity check of ONE module: `size` bytes at `firmware_base +
+ * addr` must hash to `code_hash`. The manifest must already be authenticated.
+ *
+ * @param module One (authenticated) module of the manifest
+ * @param firmware_base Base address the module `addr` offset is relative to
+ * @return sectrue iff the module code matches its code_hash
+ */
+secbool firmware_module_verify(const firmware_module_t* module,
+                               uintptr_t firmware_base);
+
+// ----------------------------------------------------------------------------
+// Firmware
 
 /**
  * @brief Full firmware verification: firmware_manifest_authentic, then every
@@ -226,22 +249,3 @@ secbool firmware_verify_manifest(const firmware_manifest_t* manifest,
                                  const merkle_proof_node_t* proof,
                                  size_t proof_count,
                                  const merkle_proof_node_t* trusted_root);
-
-/**
- * Integrity check of ONE module: `size` bytes at `firmware_base +
- * addr` must hash to `code_hash`. The manifest must already be authenticated.
- *
- * @param module One (authenticated) module of the manifest
- * @param firmware_base Base address the module `addr` offset is relative to
- * @return sectrue iff the module code matches its code_hash
- */
-secbool firmware_module_verify(const firmware_module_t* module,
-                               uintptr_t firmware_base);
-
-/** Smart-hashing chain primitives (whole-module recompute + streaming
- *  installer): seed = H(0x01 || size_le32), step = H(0x02 || h || chunk),
- *  folded last chunk -> first (docs/core/embed-arch/firmware-merkle-tree.md).
- */
-void firmware_module_chain_seed(uint32_t size, uint8_t* out);
-void firmware_module_chain_step(const uint8_t* h_prev, const uint8_t* data,
-                                size_t len, uint8_t* out);

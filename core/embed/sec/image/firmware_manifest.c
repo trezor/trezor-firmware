@@ -26,23 +26,17 @@
 #include <string.h>
 
 #include <sec/firmware_manifest.h>
+#include <sec/hash_chain.h>
 #include <sec/image_hash_conf.h>
 
-// Layout helpers, declared in sec/firmware_manifest.h.
-
-size_t firmware_manifest_size(const firmware_manifest_t* m) {
-  if (m->module_count == 0 || m->module_count > FW_MANIFEST_MAX_MODULES) {
-    return SIZE_MAX;
-  }
-  return sizeof(firmware_manifest_t) +
-         (size_t)m->module_count * sizeof(firmware_module_t);
-}
+// ----------------------------------------------------------------------------
+// Firmware Merkle proof
 
 // Reads a firmware Merkle proof (node_count, then the nodes) from the start of
 // `data`. The proof must fit within `len` bytes; any bytes after it are
 // ignored. On success, *out_size is the proof's size in bytes. On failure, all
 // outputs are cleared.
-static secbool manifest_proof_read(const uint8_t* data, size_t len,
+static secbool firmware_proof_read(const uint8_t* data, size_t len,
                                    const merkle_proof_node_t** out_nodes,
                                    size_t* out_count, size_t* out_size) {
   *out_nodes = NULL;
@@ -51,7 +45,7 @@ static secbool manifest_proof_read(const uint8_t* data, size_t len,
   if (data == NULL || len < sizeof(uint32_t)) {
     return secfalse;
   }
-  const firmware_manifest_proof_t* p = (const firmware_manifest_proof_t*)data;
+  const firmware_proof_t* p = (const firmware_proof_t*)data;
   uint32_t count = p->node_count;
   // Bound the count before the size product.
   if (count > FW_MANIFEST_PROOF_MAX_NODES) {
@@ -67,42 +61,12 @@ static secbool manifest_proof_read(const uint8_t* data, size_t len,
   return sectrue;
 }
 
-secbool firmware_manifest_read_proof(const firmware_manifest_t* m, size_t avail,
-                                     const merkle_proof_node_t** out_nodes,
-                                     size_t* out_count) {
-  *out_nodes = NULL;
-  *out_count = 0;
-  // Bound module_count before firmware_manifest_size can wrap.
-  if (m->module_count == 0 || m->module_count > FW_MANIFEST_MAX_MODULES) {
-    return secfalse;
-  }
-  size_t manifest_len = firmware_manifest_size(m);
-  if (avail < manifest_len) {
-    return secfalse;
-  }
-  // The proof follows the manifest; the rest of the region is padding.
-  size_t size = 0;
-  return manifest_proof_read((const uint8_t*)m + manifest_len,
-                             avail - manifest_len, out_nodes, out_count, &size);
-}
-
-secbool firmware_manifest_check_size(const uint8_t* data, size_t len) {
-  if (data == NULL || len < sizeof(firmware_manifest_t)) {
-    return secfalse;
-  }
-  const firmware_manifest_t* m = (const firmware_manifest_t*)data;
-  if (m->magic != FW_MANIFEST_MAGIC || firmware_manifest_size(m) != len) {
-    return secfalse;
-  }
-  return sectrue;
-}
-
-secbool firmware_manifest_proof_parse(const uint8_t* data, size_t len,
-                                      const merkle_proof_node_t** out_nodes,
-                                      size_t* out_count) {
+secbool firmware_proof_parse(const uint8_t* data, size_t len,
+                             const merkle_proof_node_t** out_nodes,
+                             size_t* out_count) {
   // Received on its own: the proof must fill `len` exactly.
   size_t size = 0;
-  if (sectrue != manifest_proof_read(data, len, out_nodes, out_count, &size) ||
+  if (sectrue != firmware_proof_read(data, len, out_nodes, out_count, &size) ||
       size != len) {
     *out_nodes = NULL;
     *out_count = 0;
@@ -111,12 +75,8 @@ secbool firmware_manifest_proof_parse(const uint8_t* data, size_t len,
   return sectrue;
 }
 
-uint32_t firmware_manifest_version(const firmware_manifest_t* manifest) {
-  return (uint32_t)manifest->firmware_version[0] |
-         ((uint32_t)manifest->firmware_version[1] << 8) |
-         ((uint32_t)manifest->firmware_version[2] << 16) |
-         ((uint32_t)manifest->firmware_version[3] << 24);
-}
+// ----------------------------------------------------------------------------
+// Manifest
 
 // Variant leaf H(0x00 || manifest). For the CUSTOM variant the creator-owned
 // fields -- firmware_version and the APP module's size + code_hash tail -- are
@@ -192,63 +152,49 @@ secbool firmware_manifest_authentic(const firmware_manifest_t* manifest,
   return merkle_tree_verify_leaf(&leaf, proof, proof_count, trusted_root);
 }
 
-// Smart-hashing chain (must match firmware_module.module_code_hash() in the
-// Python signer byte-for-byte):
-//   seed = H(0x01 || size_le32);  H = seed
-//   for k = n-1 .. 0:  H = H(0x02 || H || chunk_k)   (n = ceil(size/cs))
-//   code_hash = H
-// Folded last -> first so chunk 0 is outermost and an OTA can verify forward.
-void firmware_module_chain_seed(uint32_t size, uint8_t* out) {
-  static const uint8_t tag[1] = {0x01};
-  const uint8_t size_le[4] = {(uint8_t)size, (uint8_t)(size >> 8),
-                              (uint8_t)(size >> 16), (uint8_t)(size >> 24)};
-  IMAGE_HASH_CTX ctx;
-  IMAGE_HASH_INIT(&ctx);
-  IMAGE_HASH_UPDATE(&ctx, tag, sizeof(tag));
-  IMAGE_HASH_UPDATE(&ctx, size_le, sizeof(size_le));
-  IMAGE_HASH_FINAL(&ctx, out);
-}
-
-// One chain fold: out = H(0x02 || h_prev || data). In-place safe (out ==
-// h_prev).
-void firmware_module_chain_step(const uint8_t* h_prev, const uint8_t* data,
-                                size_t len, uint8_t* out) {
-  static const uint8_t tag[1] = {0x02};
-  IMAGE_HASH_CTX ctx;
-  IMAGE_HASH_INIT(&ctx);
-  IMAGE_HASH_UPDATE(&ctx, tag, sizeof(tag));
-  IMAGE_HASH_UPDATE(&ctx, h_prev, IMAGE_HASH_DIGEST_LENGTH);
-  IMAGE_HASH_UPDATE(&ctx, data, len);
-  IMAGE_HASH_FINAL(&ctx, out);
-}
-
-static void firmware_module_code_hash(uintptr_t base, uint32_t addr,
-                                      uint32_t size, uint32_t chunk_size,
-                                      uint8_t* out) {
-  firmware_module_chain_seed(size, out);
-  // ceil(size / chunk_size) without the (size + chunk_size - 1) form, which
-  // overflows uint32_t for a large chunk_size. k * chunk_size < size, no wrap.
-  uint32_t n = (chunk_size != 0)
-                   ? size / chunk_size + ((size % chunk_size != 0) ? 1u : 0u)
-                   : 0;
-  for (uint32_t k = n; k-- > 0;) {
-    uint32_t off = k * chunk_size;
-    uint32_t clen = (size - off < chunk_size) ? (size - off) : chunk_size;
-    firmware_module_chain_step(out, (const uint8_t*)(base + addr + off), clen,
-                               out);
+secbool firmware_manifest_read_proof(const firmware_manifest_t* m, size_t avail,
+                                     const merkle_proof_node_t** out_nodes,
+                                     size_t* out_count) {
+  *out_nodes = NULL;
+  *out_count = 0;
+  // Bound module_count before firmware_manifest_size can wrap.
+  if (m->module_count == 0 || m->module_count > FW_MANIFEST_MAX_MODULES) {
+    return secfalse;
   }
+  size_t manifest_len = firmware_manifest_size(m);
+  if (avail < manifest_len) {
+    return secfalse;
+  }
+  // The proof follows the manifest; the rest of the region is padding.
+  size_t size = 0;
+  return firmware_proof_read((const uint8_t*)m + manifest_len,
+                             avail - manifest_len, out_nodes, out_count, &size);
 }
 
-secbool firmware_module_verify(const firmware_module_t* module,
-                               uintptr_t firmware_base) {
-  // For the CUSTOM app the code_hash is the creator's, so this is a corruption
-  // check only; every other module is founder-authenticated by the manifest.
-  uint8_t digest[IMAGE_HASH_DIGEST_LENGTH];
-  firmware_module_code_hash(firmware_base, module->addr, module->size,
-                            module->chunk_size, digest);
-  return (memcmp(digest, module->code_hash.bytes, sizeof(digest)) == 0)
-             ? sectrue
-             : secfalse;
+uint32_t firmware_manifest_version(const firmware_manifest_t* manifest) {
+  return (uint32_t)manifest->firmware_version[0] |
+         ((uint32_t)manifest->firmware_version[1] << 8) |
+         ((uint32_t)manifest->firmware_version[2] << 16) |
+         ((uint32_t)manifest->firmware_version[3] << 24);
+}
+
+size_t firmware_manifest_size(const firmware_manifest_t* m) {
+  if (m->module_count == 0 || m->module_count > FW_MANIFEST_MAX_MODULES) {
+    return SIZE_MAX;
+  }
+  return sizeof(firmware_manifest_t) +
+         (size_t)m->module_count * sizeof(firmware_module_t);
+}
+
+secbool firmware_manifest_check_size(const uint8_t* data, size_t len) {
+  if (data == NULL || len < sizeof(firmware_manifest_t)) {
+    return secfalse;
+  }
+  const firmware_manifest_t* m = (const firmware_manifest_t*)data;
+  if (m->magic != FW_MANIFEST_MAGIC || firmware_manifest_size(m) != len) {
+    return secfalse;
+  }
+  return sectrue;
 }
 
 secbool firmware_manifest_layout_valid(const firmware_manifest_t* manifest,
@@ -301,6 +247,40 @@ secbool firmware_manifest_release_version_ok(
              ? sectrue
              : secfalse;
 }
+
+// ----------------------------------------------------------------------------
+// Module
+
+static void firmware_module_code_hash(uintptr_t base, uint32_t addr,
+                                      uint32_t size, uint32_t chunk_size,
+                                      uint8_t* out) {
+  hash_chain_seed(size, out);
+  // ceil(size / chunk_size) without the (size + chunk_size - 1) form, which
+  // overflows uint32_t for a large chunk_size. k * chunk_size < size, no wrap.
+  uint32_t n = (chunk_size != 0)
+                   ? size / chunk_size + ((size % chunk_size != 0) ? 1u : 0u)
+                   : 0;
+  for (uint32_t k = n; k-- > 0;) {
+    uint32_t off = k * chunk_size;
+    uint32_t clen = (size - off < chunk_size) ? (size - off) : chunk_size;
+    hash_chain_step(out, (const uint8_t*)(base + addr + off), clen, out);
+  }
+}
+
+secbool firmware_module_verify(const firmware_module_t* module,
+                               uintptr_t firmware_base) {
+  // For the CUSTOM app the code_hash is the creator's, so this is a corruption
+  // check only; every other module is founder-authenticated by the manifest.
+  uint8_t digest[IMAGE_HASH_DIGEST_LENGTH];
+  firmware_module_code_hash(firmware_base, module->addr, module->size,
+                            module->chunk_size, digest);
+  return (memcmp(digest, module->code_hash.bytes, sizeof(digest)) == 0)
+             ? sectrue
+             : secfalse;
+}
+
+// ----------------------------------------------------------------------------
+// Firmware
 
 secbool firmware_verify_manifest(const firmware_manifest_t* manifest,
                                  size_t manifest_len, uintptr_t firmware_base,
