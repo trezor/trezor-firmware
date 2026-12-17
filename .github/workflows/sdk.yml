@@ -6,7 +6,9 @@ name: SDK
 # from core/embed/xtask, which just spawns it), the `trezor-app-build` crate
 # (sdk/crates/trezor-app-build), the build-script helpers the apps use for
 # protobuf, translation and linker setup, and the `trezor-app-sdk` crate
-# (sdk/crates/trezor-app-sdk), the no_std runtime library the apps link against.
+# (sdk/crates/trezor-app-sdk), the no_std runtime library the apps link against,
+# and the apps themselves (sdk/apps), which must build for firmware and pass
+# their device tests on the emulator.
 # See sdk/doc/development.md for background on their roles.
 
 on:
@@ -37,7 +39,7 @@ concurrency:
 permissions:
   contents: read        # for actions/checkout
 
-# Each job runs over all crates, one step per crate.
+# Each job runs over all crates and the apps workspace, one step each.
 jobs:
   lint:
     name: Lint (fmt, clippy, doc)
@@ -52,6 +54,7 @@ jobs:
       - run: nix-shell --run "cd sdk/crates/trezor-app-tool && cargo fmt --check && cargo clippy --all-targets -- -D warnings && RUSTDOCFLAGS='-D warnings' cargo doc --no-deps"
       - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo fmt --check && cargo clippy --all-targets -- -D warnings && RUSTDOCFLAGS='-D warnings' cargo doc --no-deps"
       - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo fmt --check && cargo clippy --no-default-features -- -D warnings && cargo clippy --all-features --all-targets -- -D warnings && RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --all-features"
+      - run: nix-shell --run "uv run bash -c 'cd sdk/apps && cargo app-tool fmt --check && cargo app-tool clippy -m t3w1 --lang en'"
 
   docs:
     name: Docs build
@@ -85,6 +88,7 @@ jobs:
       - run: nix-shell --run "cd sdk/crates/trezor-app-tool && cargo test"
       - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo test"
       - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo test --features test,high_trust"
+      - run: nix-shell --run "cd sdk/apps && cargo app-tool test -m t3w1 --lang en && cargo app-tool build -m t3w1 --lang en"
 
   deps_check:
     name: Dependency check (audit, vet)
@@ -99,3 +103,59 @@ jobs:
       - run: nix-shell --run "cd sdk/crates/trezor-app-tool && cargo audit && cargo vet --locked"
       - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo audit && cargo vet --locked"
       - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo audit && cargo vet --locked"
+      - run: nix-shell --run "cd sdk/apps && cargo audit && cargo vet --locked"
+
+  device_test:
+    name: Device tests (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [testapp]
+    env:
+      APP: ${{ matrix.app }}
+    permissions:
+      id-token: write  # for fetching the OIDC token for AWS
+      contents: read   # for actions/checkout
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: $/.github/actions/environment
+      # universal emulator with app loading and debuglink
+      - run: nix-shell --run "uv run xtask build firmware --emulator -m T3W1 -p test --apps true"
+      - run: nix-shell --run "uv run core/emu.py --headless --temporary-profile -q -c env -C sdk/apps cargo app-tool device-test -p $APP -m t3w1 -e --ui test"
+      - uses: $/.github/actions/ui-report
+        with:
+          model: t3w1
+          lang: en
+          status: ${{ job.status }}
+          app-root: sdk/apps/${{ matrix.app }}
+          job-name: extapp_device_test_${{ matrix.app }}
+        if: always()
+        continue-on-error: true
+
+  # like core_ui_comment in core.yml, with the apps as columns
+  ui_comment:
+    name: Post comment with UI diff URLs
+    # run UI comment job only for 'trezor/trezor-firmware' scheduled workflows and internal PRs (see #5381)
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.repository == 'trezor/trezor-firmware'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PULL_COMMENT_PATH: ${{ github.workspace }}/tests/extapp-pull-comment.md
+    permissions:
+      contents: read        # for actions/checkout
+      pull-requests: write  # for comments on PR
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
+      - run: sleep 1m  # try avoiding github api rate limit
+      - run: |
+          python ci/make_extapp_pull_comment.py "${{ github.run_id }}" > ${PULL_COMMENT_PATH}
+          cat ${PULL_COMMENT_PATH} >> $GITHUB_STEP_SUMMARY
+      - uses: $/.github/actions/ui-comment
+        if: github.event_name == 'pull_request'
