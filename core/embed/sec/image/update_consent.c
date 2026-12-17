@@ -38,10 +38,11 @@
 #error "pq_secure_boot needs boot_ucb (boot header is staged via the UCB)"
 #endif
 
-secbool update_consent_digest(const uint8_t *auth, size_t auth_len,
-                              const uint8_t *proof, size_t proof_len,
-                              const uint8_t *manifest, size_t manifest_len,
-                              merkle_proof_node_t *out) {
+secbool update_consent_compute_digest(const uint8_t *auth, size_t auth_len,
+                                      const uint8_t *proof, size_t proof_len,
+                                      const uint8_t *manifest,
+                                      size_t manifest_len,
+                                      update_consent_digest_t *out) {
   if (auth == NULL || auth_len == 0 || proof == NULL || proof_len == 0 ||
       manifest == NULL || manifest_len == 0 || out == NULL) {
     return secfalse;
@@ -57,10 +58,9 @@ secbool update_consent_digest(const uint8_t *auth, size_t auth_len,
   return sectrue;
 }
 
-secbool update_consent_digest_from_header(const boot_header_auth_t *hdr,
-                                          const uint8_t *manifest,
-                                          size_t manifest_len,
-                                          merkle_proof_node_t *out) {
+secbool update_consent_compute_digest_from_header(
+    const boot_header_auth_t *hdr, const uint8_t *manifest, size_t manifest_len,
+    update_consent_digest_t *out) {
   if (hdr == NULL) {
     return secfalse;
   }
@@ -74,8 +74,8 @@ secbool update_consent_digest_from_header(const boot_header_auth_t *hdr,
                                               &proof_len)) {
     return secfalse;
   }
-  return update_consent_digest(data, auth_len, data + auth_len, proof_len,
-                               manifest, manifest_len, out);
+  return update_consent_compute_digest(data, auth_len, data + auth_len,
+                                       proof_len, manifest, manifest_len, out);
 }
 
 secbool update_consent_prepare(const uint8_t *auth, size_t auth_len,

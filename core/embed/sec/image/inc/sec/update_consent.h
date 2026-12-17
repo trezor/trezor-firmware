@@ -22,6 +22,7 @@
 #include <trezor_types.h>
 
 #include <sec/boot_header.h>
+#include <sec/image_hash_conf.h>
 #include <sec/merkle.h>
 
 // Firmware-update consent: the digest an interaction-less upgrade is bound
@@ -29,6 +30,11 @@
 // user. Not secure-mode gated: the firmware computes the digest from the
 // parts the host sends, the bootloader from the full header it received, and
 // both must get bit-identical results.
+
+/** Consent digest: H(boot header auth || boot header proof || manifest). */
+typedef struct {
+  uint8_t bytes[IMAGE_HASH_DIGEST_LENGTH];
+} update_consent_digest_t;
 
 /**
  * @brief Consent digest of an interaction-less upgrade:
@@ -48,13 +54,14 @@
  * @param out Receives the digest
  * @return sectrue on success
  */
-secbool update_consent_digest(const uint8_t* auth, size_t auth_len,
-                              const uint8_t* proof, size_t proof_len,
-                              const uint8_t* manifest, size_t manifest_len,
-                              merkle_proof_node_t* out);
+secbool update_consent_compute_digest(const uint8_t* auth, size_t auth_len,
+                                      const uint8_t* proof, size_t proof_len,
+                                      const uint8_t* manifest,
+                                      size_t manifest_len,
+                                      update_consent_digest_t* out);
 
 /**
- * @brief update_consent_digest over a full boot header, as the
+ * @brief update_consent_compute_digest over a full boot header, as the
  *        bootloader holds it: cuts the auth part and the proof from it.
  *
  * @param hdr Boot header (auth part, proof, then the unauth part)
@@ -63,10 +70,10 @@ secbool update_consent_digest(const uint8_t* auth, size_t auth_len,
  * @param out Receives the digest
  * @return sectrue on success
  */
-secbool update_consent_digest_from_header(const boot_header_auth_t* hdr,
-                                          const uint8_t* manifest,
-                                          size_t manifest_len,
-                                          merkle_proof_node_t* out);
+secbool update_consent_compute_digest_from_header(const boot_header_auth_t* hdr,
+                                                  const uint8_t* manifest,
+                                                  size_t manifest_len,
+                                                  update_consent_digest_t* out);
 
 /** What the firmware shows and returns for an offered Merkle-tree release. */
 typedef struct {
