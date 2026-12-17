@@ -110,10 +110,11 @@ secbool update_consent_prepare(const uint8_t *auth, size_t auth_len,
     return secfalse;
   }
 
-  // Only the manifest is hashed, not its proof -- same as the bootloader.
-  if (sectrue != update_consent_compute_digest(auth, auth_len, proof, proof_len,
-                                               manifest_bytes, manifest_len,
-                                               &info->consent_digest)) {
+  // Only the manifest is hashed, not its proof -- same as the bootloader. Each
+  // part was checked above to be exactly its declared size.
+  if (sectrue != update_consent_compute_digest(
+                     hdr, (const boot_header_merkle_proof_t *)proof, manifest,
+                     &info->consent_digest)) {
     return secfalse;
   }
 
