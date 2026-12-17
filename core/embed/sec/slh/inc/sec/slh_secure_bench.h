@@ -71,6 +71,14 @@ typedef enum {
   // `params` bytes (1..4096), the message and its echo in the work buffer.
   // Returns the pings done; with variant 0, 1 if this world has the chip.
   SLH_SECURE_OP_TROPIC_PING = 21,
+  // Cycle profile of one signature (secmon, SLH_PROFILING): PROFILE signs
+  // a message varied by the op's top byte (top tree cached unless
+  // SLH_SECURE_FLAG_NO_CACHE), PROFILE_GET returns field (top byte) of it
+  // in 16-cycle units: 0 total, 1 digest with R grinding, 2 few-time
+  // signature, 3 + j layer j whole, 10 + j its WOTS signature (with WOTS+C
+  // grinding), 17 + j its tree.
+  SLH_SECURE_OP_PROFILE = 22,
+  SLH_SECURE_OP_PROFILE_GET = 23,
 } slh_secure_op;
 
 typedef enum {

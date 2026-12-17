@@ -191,10 +191,16 @@
 // The default profile also keeps the measurement scaffolding: the HASH
 // driver's intermediate backends (sha2-hw .. sha2-hw-opt4) and the cycle
 // profile of slh_sign (slh_profile.h).
+// SLH_PROFILING=1 also keeps the cycle profile in a narrower profile (e.g.
+// secmon's, for the grinding benchmark).
 #if !defined(SLH_PROFILE_128S_SHRINCS) && !defined(SLH_PROFILE_ALL_BUT_128F)
 #define SLH_HW_STEPS 1
+#ifndef SLH_PROFILING
 #define SLH_PROFILING 1
+#endif
 #else
 #define SLH_HW_STEPS 0
+#ifndef SLH_PROFILING
 #define SLH_PROFILING 0
+#endif
 #endif

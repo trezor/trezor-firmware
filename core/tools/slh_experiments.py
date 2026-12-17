@@ -1830,6 +1830,8 @@ def steptimes_report(path: Path) -> str:
     data = json.loads(path.read_text())
     out = []
     for name, runs in sorted(data.get("steps", {}).items()):
+        if "-grind" in name:
+            continue  # profiles per message, not steps (analysed apart)
         _, params, backend, op = name.split("/")
         n = len(runs[0][1])
         each = [sum(r[1][i] for r in runs) / len(runs) / 1000 for i in range(n)]

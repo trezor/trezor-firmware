@@ -290,6 +290,31 @@ static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
   return ok;
 }
 
+#if SLH_PROFILING && defined(SECMON)
+#include <trezor_bsp.h>
+
+#include <sec/slh_profile.h>
+
+// The cycle counter for slh_profile_clock, extended past its 32 bits (it
+// wraps after 26.8 s at 160 MHz; the hooks run every few milliseconds).
+static uint32_t prof_last;
+static uint64_t prof_high;
+
+static void prof_start(void) {
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+  prof_last = DWT->CYCCNT;
+  prof_high = 0;
+}
+
+static uint64_t prof_clock(void) {
+  uint32_t now = DWT->CYCCNT;
+  if (now < prof_last) prof_high += 1ull << 32;
+  prof_last = now;
+  return prof_high | now;
+}
+#endif
+
 // SLH_BENCH_PARAMS (experiments only): the parameter sets offered, one bit
 // per slh_secure_params (default: every set the profile builds). The
 // others report unavailable, so the firmware lists only these benchmarks:
@@ -348,9 +373,14 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
                                                ? SLH_STEPS_REDUNDANT
                                                : 0));
 #endif
+  // The top byte: a message variant (PROFILE) or a field (PROFILE_GET).
+  const uint32_t arg8 = op >> 24;
+  const bool no_cache_flag = (op & SLH_SECURE_FLAG_NO_CACHE) != 0;
+  (void)arg8;
+  (void)no_cache_flag;
   op &= ~(SLH_SECURE_FLAG_USB_MASKED | SLH_SECURE_FLAG_IN_SECMON |
           SLH_SECURE_FLAG_FORS_ONCE | SLH_SECURE_FLAG_NO_CACHE |
-          SLH_SECURE_FLAG_REDUNDANT);
+          SLH_SECURE_FLAG_REDUNDANT | 0xFF000000u);
   if (op == SLH_SECURE_OP_TROPIC_PING) {
 #if defined(SECMON) && defined(USE_TROPIC)
     if (variant == 0) return 1;
@@ -439,6 +469,38 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
       memzero(seed, sizeof(seed));
       key_store(work, &key, n);
     } break;
+
+#if SLH_PROFILING && defined(SECMON)
+    case SLH_SECURE_OP_PROFILE: {
+      uint8_t msg[sizeof(MSG) - 1];
+      memcpy(msg, MSG, sizeof(msg));
+      msg[0] ^= (uint8_t)arg8;
+      key_load(&key, work, n);
+      memset(&slh_prof, 0, sizeof(slh_prof));
+      prof_start();
+      slh_profile_clock = prof_clock;
+      ok = slh_sign(p, vt, &key, msg, sizeof(msg), key.pk_seed,
+                    no_cache_flag ? NULL : cache, sig) == sig_len;
+      slh_profile_clock = NULL;
+    } break;
+
+    case SLH_SECURE_OP_PROFILE_GET: {
+      uint64_t c = 0;
+      if (arg8 == 0)
+        c = slh_prof.total;
+      else if (arg8 == 1)
+        c = slh_prof.msg;
+      else if (arg8 == 2)
+        c = slh_prof.fts_total;
+      else if (arg8 < 10)
+        c = slh_prof.ht_total[(arg8 - 3) % SLH_PROF_LAYERS];
+      else if (arg8 < 17)
+        c = slh_prof.ht_wsign[(arg8 - 10) % SLH_PROF_LAYERS];
+      else if (arg8 < 24)
+        c = slh_prof.ht_tree[(arg8 - 17) % SLH_PROF_LAYERS];
+      return (uint32_t)(c >> 4);
+    }
+#endif
 
     case SLH_SECURE_OP_SIGN:
     case SLH_SECURE_OP_SIGN_FULL:

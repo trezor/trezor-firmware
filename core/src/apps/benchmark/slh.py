@@ -61,6 +61,16 @@ _C_REDUNDANT = 0x10000
 # are FORS tree 1..k then layer 1..d (bottom up), keygen's the parts of the
 # top tree.
 STEP_TIMES = 0x40000
+# Not passed down: sign _GRIND_MESSAGES messages (the benchmark message and
+# variants of it) with the cycle profile on, in secmon, top tree cached.
+# The result is "<mean ms>;<message>;<message>..." with each message's
+# fields in microseconds: total, digest (R grinding), few-time signature,
+# then per layer (bottom up) whole, WOTS signature (WOTS+C grinding), tree.
+GRIND = 0x80000
+PROFILE, PROFILE_GET = 22, 23
+_GRIND_MESSAGES = 20
+# Hypertree layers d of each set, for the profile's per-layer fields.
+_LAYERS = {"128s": 7, "128f": 22, "shrincs": 5, "bonsai": 3, "lean": 3, "shrimps": 1}
 # What a world or kernel copy is built with (slh_benchmark.features).
 _F_VERIFY, _F_REDUNDANT, _F_ROOTS, _F_STEPS, _F_PROBES = 1, 2, 4, 8, 16
 # The kernel's narrowly parametrized copies of the signer (SLH_KERNEL_INSTANCES
@@ -192,6 +202,8 @@ OPS = (
         "sign-cached-steptimes-usb-masked",
         SIGN | STEPPED | STEP_TIMES | USB_MASKED,
     ),
+    # Grinding across messages, cycle profile (GRIND).
+    ("sign-cached-grind-usb-masked", SIGN | GRIND | USB_MASKED),
     ("keygen", KEYGEN),
     ("sign", SIGN_FULL),
     ("sign-cached", SIGN),
@@ -418,8 +430,32 @@ class SlhDsaBenchmark:
             self.finish_us = utime.ticks_diff(utime.ticks_us(), t)
         _last["state"] |= _HAVE_KEY if keygen else _HAVE_SIG
 
+    def _run_grind(self, op: int) -> None:
+        flags = (op & USB_MASKED) | self.flags
+        args = (self.variant, self.params, self.work)
+        d = _LAYERS[PARAMS[self.params]]
+        fields = [0, 1, 2]
+        for base in (3, 10, 17):
+            fields += [base + j for j in range(d)]
+        self.messages = []
+        for i in range(_GRIND_MESSAGES):
+            if not slh_benchmark.run_value(PROFILE | flags | (i << 24), *args):
+                raise ValueError("SLH-DSA operation failed")
+            # 16-cycle units, 160 MHz: tenths of a microsecond.
+            self.messages.append(
+                [
+                    slh_benchmark.run_value(PROFILE_GET | self.flags | (f << 24), *args)
+                    // 10
+                    for f in fields
+                ]
+            )
+        _last["state"] |= _HAVE_SIG
+
     def _run(self, op: int) -> None:
         op &= ~USB_STOPPED
+        if op & GRIND:
+            self._run_grind(op)
+            return
         if op & STEPPED:
             self._run_stepped(op)
             return
@@ -473,7 +509,10 @@ class SlhDsaBenchmark:
         return BenchmarkResult(value="usb-stopped", unit="")
 
     def get_result(self, duration_us: int, repetitions: int) -> BenchmarkResult:
-        if (self.op & _OP_MASK) in (SIGN, SIGN_FULL, SIGN_CHECKED):
+        # The known answers are of the benchmark message (GRIND signs others).
+        if (self.op & _OP_MASK) in (SIGN, SIGN_FULL, SIGN_CHECKED) and not (
+            self.op & GRIND
+        ):
             self._run(CHECK)
         del self.work
         self.layout = None
@@ -482,7 +521,15 @@ class SlhDsaBenchmark:
         if self.op & PAINT_TIME:
             us = self.paint_us // repetitions
         value = f"{us // 1000}.{us % 1000:03d}"
-        if self.op & STEP_TIMES:
+        if self.op & GRIND:
+            # The mean signature, then every message's fields.
+            totals = [m[0] for m in self.messages]
+            mean = sum(totals) // len(totals)
+            value = f"{mean // 1000}.{mean % 1000:03d}"
+            for m in self.messages:
+                value += ";" + ",".join(str(x) for x in m)
+            del self.messages
+        elif self.op & STEP_TIMES:
             # One repetition (minimum_duration_us 0): its own steps.
             steps = ",".join(str(x) for x in self.step_us)
             value += f";{self.begin_us};{steps};{self.finish_us}"
@@ -848,6 +895,11 @@ def _add(
         mask = 0
         for bit, (_, op) in enumerate(OPS):
             base = op & _OP_MASK
+            if op & GRIND:
+                # Secmon only (its profile clock), every set.
+                if slh_benchmark.where(v, p, cf) == _SECMON:
+                    mask |= 1 << bit
+                continue
             # The suite's and the per-step timings: every steppable set.
             suite = op & _PROGRESS == _PROGRESS or bool(op & STEP_TIMES)
             if (

@@ -528,11 +528,14 @@ def test_slh_names(session: Session) -> None:
             # "-steptimes": "<ms>;<begin us>;<step us>,...;<finish us>".
             ms, *parts = result.value.split(";")
             runs.append(float(ms))
-            if parts:
+            if len(parts) == 3:
                 begin, each, finish = parts
                 steps.append(
                     [int(begin), [int(x) for x in each.split(",")], int(finish)]
                 )
+            elif parts:
+                # "-grind": every message's profile fields.
+                steps.append([[int(x) for x in m.split(",")] for m in parts])
         RESULTS[name] = sum(runs) / len(runs)
         SAMPLES[name] = runs
         entry = {"name": name, "ms": RESULTS[name], "samples": runs}

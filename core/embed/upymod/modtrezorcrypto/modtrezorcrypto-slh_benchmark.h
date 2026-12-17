@@ -96,8 +96,8 @@ static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mod_slh_benchmark_run_obj, 4, 4,
 ///     """An operation whose result is a number: 12 begin a stepped
 ///     signature (returns the total progress), 13 its next step (the
 ///     progress done), 14 finish it (1 if complete); 17 to 19 the same for
-///     a stepped key generation; 21 Tropic pings (the number done); 0 on
-///     failure."""
+///     a stepped key generation; 21 Tropic pings (the number done); 22 a
+///     profiled signature, 23 a field of its profile; 0 on failure."""
 static mp_obj_t mod_slh_benchmark_run_value(size_t n_args,
                                             const mp_obj_t *args) {
   uint32_t op = trezor_obj_get_uint(args[0]);
@@ -105,7 +105,7 @@ static mp_obj_t mod_slh_benchmark_run_value(size_t n_args,
   uint32_t params = trezor_obj_get_uint(args[2]);
   uint32_t base = op & 0xFF;
   if ((base < SLH_SECURE_OP_SIGN_BEGIN || base > SLH_SECURE_OP_KEYGEN_FINISH) &&
-      base != SLH_SECURE_OP_TROPIC_PING) {
+      (base < SLH_SECURE_OP_TROPIC_PING || base > SLH_SECURE_OP_PROFILE_GET)) {
     mp_raise_ValueError(MP_ERROR_TEXT("Not a stepped-signing operation"));
   }
   mp_buffer_info_t work = {0};
