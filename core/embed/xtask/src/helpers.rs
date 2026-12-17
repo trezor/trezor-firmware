@@ -24,7 +24,7 @@ pub fn elf_path(args: &ResolvedBuildArgs) -> Result<PathBuf> {
 pub fn target_triple(args: &ResolvedBuildArgs) -> Result<Option<String>> {
     if !args.emulator {
         let model_config = args.model.config()?;
-        return Ok(Some(model_config.target_triple()?.to_owned()));
+        return Ok(Some(model_config.mcu.info().target_triple.to_owned()));
     }
     if args.asan {
         return Ok(Some(host_triple()?));

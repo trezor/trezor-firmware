@@ -5,6 +5,7 @@ use serde::Deserialize;
 
 use crate::args::Project;
 use crate::helpers::workspace_dir;
+use crate::mcu::Mcu;
 use crate::options::OptionsMap;
 
 #[derive(Deserialize)]
@@ -13,7 +14,7 @@ pub struct ModelConfig {
     /// [`ModelConfig::load`] from the directory the config was read from.
     #[serde(skip)]
     pub model_id: String,
-    pub mcu: String,
+    pub mcu: Mcu,
     pub default_board: String,
     pub features: Vec<String>,
     #[serde(default)]
@@ -39,36 +40,8 @@ impl ModelConfig {
         Ok(config)
     }
 
-    pub fn is_stm32f4(&self) -> bool {
-        matches!(self.mcu.as_str(), "stm32f427" | "stm32f429")
-    }
-
     pub fn mcu_feature(&self) -> String {
         format!("mcu_{}", self.mcu)
-    }
-
-    pub fn target_triple(&self) -> Result<&'static str> {
-        match self.mcu.as_str() {
-            "stm32f427" | "stm32f429" => Ok("thumbv7em-none-eabihf"),
-            "stm32u58" | "stm32u5g" | "stm32u5a" => Ok("thumbv8m.main-none-eabihf"),
-            mcu => Err(anyhow!("Unknown MCU: {mcu}")),
-        }
-    }
-
-    /// The address of the MCU's `DBGMCU_IDCODE` register, and the `DEV_ID`
-    /// (its bits 11:0) this model's MCU reports there.
-    pub fn mcu_dev_id(&self) -> Result<(u32, u16)> {
-        match self.mcu.as_str() {
-            // STM32F42x/43x
-            "stm32f427" | "stm32f429" => Ok((0xE004_2000, 0x419)),
-            // STM32U575/585
-            "stm32u58" => Ok((0xE004_4000, 0x482)),
-            // STM32U59x/5Ax
-            "stm32u5a" => Ok((0xE004_4000, 0x481)),
-            // STM32U5Fx/5Gx
-            "stm32u5g" => Ok((0xE004_4000, 0x476)),
-            mcu => Err(anyhow!("Unknown MCU: {mcu}")),
-        }
     }
 }
 

@@ -42,6 +42,8 @@ xtask build <project> -m <model> [options]
   boardloader address.
 - `xtask flash-erase [section] -m <model>` — erase a flash section (`all`,
   `boardloader`, `bootloader`, `firmware`, `storage`).
+- `xtask flash-prepare -m <model>` — prepare a blank MCU for its first flash
+  (see [Preparing a blank device](#preparing-a-blank-device)).
 - `xtask reset -m <model>` — reset the connected device.
 - `xtask upload <project> -m <model>` — upload firmware/prodtest to a running
   device.
@@ -330,6 +332,27 @@ so their absence does not rule out another model. A blank device, or one with
 a boardloader too old to have them, therefore needs `--skip-device-check`, as
 does moving a board to another model on purpose. `xtask reset` does not check,
 since it writes nothing.
+
+### Preparing a blank device
+
+A factory-fresh U5 has TrustZone disabled and boots from the start of flash,
+so it cannot run a Trezor boardloader yet. `xtask flash-prepare -m <model>`
+programs the two option bytes that fixes:
+
+- `TZEN`, enabling TrustZone, and
+- `SECBOOTADD0`, the secure boot address, set to the model's
+  `BOARDLOADER_START`.
+
+The boardloader programs the rest of the option bytes on its first boot. Steps
+already done are skipped, so running it on a prepared device changes nothing.
+Only the MCU is checked first, as a blank device has no board capabilities;
+for the same reason, the first `xtask flash boardloader` needs
+`--skip-device-check`. F4 models need no preparation.
+
+```sh
+xtask flash-prepare -m t3w1
+xtask flash boardloader -m t3w1 --skip-device-check
+```
 
 ## Tips and common pitfalls
 

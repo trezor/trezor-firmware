@@ -6,7 +6,18 @@ New Trezor models are built on the STM32U5 series microcontrollers, which are ba
 
 When building firmware for such a device (Blank Trezor device or DISC2 evaluation kit), you need to ensure that TrustZone is enabled in the STM32 microcontroller’s option bytes.
 
-## Enable TrustZone in STM32 Option Bytes
+## Enable TrustZone with xtask
+
+With an ST-Link connected and the device powered, run:
+
+```sh
+xtask flash-prepare -m <model>
+```
+
+It enables TZEN and sets SECBOOTADD0 to the model's boardloader address. See
+[Preparing a blank device](../build/xtask.md#preparing-a-blank-device).
+
+## Enable TrustZone with STM32CubeProgrammer
 
 1.  Download and install [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html#st-get-software).
 

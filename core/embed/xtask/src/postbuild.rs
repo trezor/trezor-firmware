@@ -6,6 +6,7 @@ use anyhow::{Context, Result, ensure};
 use crate::args::Project;
 use crate::config::{ModelConfig, ProjectConfig};
 use crate::helpers;
+use crate::mcu::McuFamily;
 use crate::model::Model;
 
 /// Extracts appropriate sections from the ELF file and creates a raw unsigned
@@ -21,7 +22,7 @@ pub fn elf_to_bin(
 
     match project {
         Project::Firmware => {
-            if model_config.is_stm32f4() {
+            if model_config.mcu.family() == McuFamily::Stm32f4 {
                 // STM32F4 firmware flash is non-contiguous — two banks separated
                 // by the storage area must be extracted and concatenated.
                 // Part1 uses the same elf_sections as the flat (non-split) path.
