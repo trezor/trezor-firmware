@@ -1145,6 +1145,8 @@ impl<'a> MpyBuilder<'a> {
         files.add(src, "apps/common/*.py")?;
 
         files.remove(src, "apps/common/definitions.py");
+        // pay-to-contact is not in Bitcoin-only firmware
+        files.remove(src, "apps/common/contacts.py");
 
         if cfg!(not(feature = "sd_card")) {
             files.remove(src, "apps/common/sdcard.py");
@@ -1230,6 +1232,8 @@ impl<'a> MpyBuilder<'a> {
         if cfg!(feature = "universal_fw") {
             files.add(src, "apps/common/definitions.py")?;
             files.add(src, "trezor/enums/DefinitionType.py")?;
+
+            files.add(src, "apps/common/contacts.py")?;
 
             files.add(src, "apps/cardano/*.py")?;
             files.add(src, "apps/cardano/*/*.py")?;
