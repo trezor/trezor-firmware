@@ -124,10 +124,9 @@ secbool update_consent_prepare(const uint8_t *auth, size_t auth_len,
   // firmware_root; reads no module code.
   const firmware_manifest_t *manifest =
       (const firmware_manifest_t *)manifest_bytes;
-  merkle_proof_node_t root;
-  memcpy(root.bytes, hdr->firmware_root.bytes, sizeof(root.bytes));
   if (sectrue != firmware_manifest_authentic(manifest, manifest_len, fw_proof,
-                                             fw_proof_count, &root)) {
+                                             fw_proof_count,
+                                             &hdr->firmware_root)) {
     return secfalse;
   }
 
@@ -156,7 +155,7 @@ secbool update_consent_prepare(const uint8_t *auth, size_t auth_len,
   memcpy(info->release_version, &hdr->version, sizeof(info->release_version));
   memcpy(info->firmware_version, manifest->firmware_version,
          sizeof(info->firmware_version));
-  info->firmware_root = root;
+  info->firmware_root = hdr->firmware_root;
 
   return sectrue;
 }
