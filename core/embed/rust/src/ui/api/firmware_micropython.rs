@@ -1814,7 +1814,9 @@ pub static mp_module_trezorui_api: Module = obj_module! {
     ///     current: int,
     /// ) -> LayoutContext[int | UiResult]:
     ///     """Select an item from a menu. Each item is its label and its
-    ///     `MenuItemIntent`. Returns index in range `0..len(items)`."""
+    ///     `MenuItemIntent`. Returns index in range `0..len(items)`.
+    ///     At most 32 items (`MAX_MENU_ITEMS`), more raise `OverflowError`;
+    ///     Bolt shows at most 3 and raises `NotImplementedError` above that."""
     Qstr::MP_QSTR_select_menu => obj_fn_kw!(0, new_select_menu).as_obj(),
 
     /// def select_word(
