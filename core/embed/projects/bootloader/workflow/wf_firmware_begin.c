@@ -312,10 +312,11 @@ static workflow_result_t fw_begin_check_manifest(protob_io_t *iface,
   // CUSTOM is a founder-signed slot with the app code_hash zeroed in the
   // leaf: authenticated variant, integrity-only app, storage-isolated via
   // firmware_type, allowed only on an unlocked bootloader.
-  // FIH: two independent reads, both must be positively official.
-  const fw_variant_sec_t variant = manifest->firmware_variant;
-  const secbool official_1 = fw_variant_is_official(variant);
-  const secbool official_2 = fw_variant_is_official(manifest->firmware_variant);
+  // FIH: two independent reads of the manifest field, both must be positively
+  // official. Volatile so neither the reads nor the checks can be merged.
+  const volatile firmware_manifest_t *vm = manifest;
+  volatile secbool official_1 = fw_variant_is_official(vm->firmware_variant);
+  volatile secbool official_2 = fw_variant_is_official(vm->firmware_variant);
   if ((official_1 != sectrue || official_2 != sectrue) &&
       secret_bootloader_locked() != secfalse) {
     return fw_begin_fail(
