@@ -107,13 +107,6 @@ secbool update_consent_prepare(const uint8_t *auth, size_t auth_len,
   if (sectrue != firmware_manifest_check_size(manifest_bytes, manifest_len)) {
     return secfalse;
   }
-  const merkle_proof_node_t *fw_proof = NULL;
-  size_t fw_proof_count = 0;
-  if (sectrue != firmware_manifest_proof_parse(manifest_proof,
-                                               manifest_proof_len, &fw_proof,
-                                               &fw_proof_count)) {
-    return secfalse;
-  }
 
   const boot_header_auth_t *hdr = (const boot_header_auth_t *)auth;
   if (hdr->hw_model != HW_MODEL || hdr->hw_revision != HW_REVISION) {
@@ -124,6 +117,13 @@ secbool update_consent_prepare(const uint8_t *auth, size_t auth_len,
   // firmware_root; reads no module code.
   const firmware_manifest_t *manifest =
       (const firmware_manifest_t *)manifest_bytes;
+  const merkle_proof_node_t *fw_proof = NULL;
+  size_t fw_proof_count = 0;
+  if (sectrue != firmware_manifest_proof_parse(manifest_proof,
+                                               manifest_proof_len, &fw_proof,
+                                               &fw_proof_count)) {
+    return secfalse;
+  }
   if (sectrue != firmware_manifest_authentic(manifest, manifest_len, fw_proof,
                                              fw_proof_count,
                                              &hdr->firmware_root)) {
