@@ -262,8 +262,8 @@ static workflow_result_t fw_begin_check_consent(protob_io_t *iface,
                                                 fw_begin_ctx_t *ctx) {
   static bool consent_consumed = false;
 
-  merkle_proof_node_t consent = {0};
-  if (sectrue != update_consent_digest_from_header(
+  update_consent_digest_t consent = {0};
+  if (sectrue != update_consent_compute_digest_from_header(
                      ctx->hdr, g_manifest, ctx->manifest_len, &consent)) {
     return fw_begin_fail(iface, "Invalid boot header");
   }
