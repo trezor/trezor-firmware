@@ -216,10 +216,22 @@ def parse_output(output: dict) -> OutputWithData:
             format=serialization_format,
             inline_datum_size=inline_datum_size,
             reference_script_size=reference_script_size,
+            contact=_parse_contact(output.get("contact")),
         ),
         token_bundle,
         inline_datum_chunks,
         reference_script_chunks,
+    )
+
+
+def _parse_contact(contact: dict | None) -> m.ContactInfo | None:
+    if contact is None:
+        return None
+    return m.ContactInfo(
+        pubkey=bytes.fromhex(contact["pubkey"]),
+        signature=bytes.fromhex(contact["signature"]),
+        name=contact.get("name"),
+        mac=parse_optional_bytes(contact.get("mac")),
     )
 
 
@@ -839,6 +851,7 @@ def get_authenticated_address(
     show_display: bool = False,
     derivation_type: m.CardanoDerivationType = m.CardanoDerivationType.ICARUS,
     chunkify: bool = False,
+    contact_attestation: bool = False,
 ) -> m.CardanoAddress:
     return session.call(
         m.CardanoGetAddress(
@@ -848,6 +861,8 @@ def get_authenticated_address(
             show_display=show_display,
             derivation_type=derivation_type,
             chunkify=chunkify,
+            # experimental: a device without experimental features refuses the field
+            contact_attestation=contact_attestation or None,
         ),
         expect=m.CardanoAddress,
     )

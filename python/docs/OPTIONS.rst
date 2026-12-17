@@ -372,8 +372,9 @@ Nostr commands.
     --help  Show this message and exit.
 
   Commands:
-    get-pubkey  Return the pubkey derived by the given path.
-    sign-event  Sign an event using the key derived by the given path.
+    authorize-contact  Authorize a contact name for a contact identity (experimental).
+    get-pubkey         Return the pubkey derived by the given path.
+    sign-event         Sign an event using the key derived by the given path.
 
 Ripple commands.
 ~~~~~~~~~~~~~~~~
