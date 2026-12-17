@@ -11,7 +11,7 @@ from ..properties import with_colon
 if TYPE_CHECKING:
     from buffer_types import AnyBytes, StrOrBytes
     from collections.abc import Awaitable, Callable, Iterable, Sequence
-    from typing import NoReturn
+    from typing import Any, NoReturn
 
     from typing_extensions import TypeVar
 
@@ -906,20 +906,31 @@ def confirm_address(
     br_code: ButtonRequestType = BR_CODE_OTHER,
     info_items: Iterable[StrPropertyType] | None = None,
     info_title: str | None = None,
+    qr: bool = False,
+    qr_address: str | None = None,
+    qr_case_sensitive: bool = True,
 ) -> Awaitable[None]:
+    """`qr` adds a "QR code" menu entry, of `qr_address` if given, else `address`."""
+    from trezor.ui.layouts.menu import qr_leaf
+
     br_name = br_name or "confirm_address"  # def_arg
+    menu_items: list[MenuLeaf[Any]] = []
+    if qr:
+        menu_items.append(qr_leaf(title, qr_address or address, qr_case_sensitive))
     if info_items:
+        menu_items.append(
+            create_info_menu_leaf(
+                info_title or TR.words__title_information,
+                with_colon(info_items),
+            )
+        )
+    if menu_items:
         return _confirm_value_with_menu(
             br_name,
             br_code,
             subtitle or title,
             address,
-            [
-                create_info_menu_leaf(
-                    info_title or TR.words__title_information,
-                    with_colon(info_items),
-                )
-            ],
+            menu_items,
             description=with_colon(description),
             verb=verb or TR.buttons__confirm,
             chunkify=chunkify,
