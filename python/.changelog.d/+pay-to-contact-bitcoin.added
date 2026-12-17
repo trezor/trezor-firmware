@@ -1,0 +1,1 @@
+Add `contact_attestation` to `btc.get_authenticated_address` and `trezorctl btc get-address` (bitcoin testnets only).
