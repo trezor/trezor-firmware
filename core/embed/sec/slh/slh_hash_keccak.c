@@ -31,10 +31,32 @@
 
 #define RATE 136
 
+#if SLH_KECCAK_ETH
+// Local benchmarking only (eth/ORIGIN.md): the vendored Keccak-f[1600]
+// (Thumb-2 on the device). Its state is bit-interleaved there, so each
+// permutation converts the 25 lanes in and out.
+#include "eth/eth_names.h"
+// After the renames, so its declarations take the eth_ names.
+#include "eth/keccak.h"
+
+static inline void permute(uint64_t *s) {
+  static bool ready = false;
+  if (!ready) {
+    keccak_setup();
+    ready = true;
+  }
+  slh_keccak_permutations++;
+  uint32_t e[50] = {0};
+  keccak_absorb(e, (const uint32_t *)s, 50);
+  keccak_permute(e);
+  keccak_squeeze((uint32_t *)s, e, 50);
+}
+#else
 static inline void permute(uint64_t *s) {
   slh_keccak_permutations++;
   keccak_f1600(s);
 }
+#endif
 
 static void sponge_absorb(slh_keccak_state *k, const uint8_t *in,
                           size_t inlen) {

@@ -99,6 +99,19 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
     ];
     lib.add_sources_in_dir_with_attrs("slh", SOURCES, Some(attrs.clone()));
 
+    // Local benchmarking only (eth/ORIGIN.md, not in the repository):
+    // SLH_KECCAK_ETH=1 runs the SHAKE and Keccak permutation on the vendored
+    // Thumb-2 Keccak-f[1600].
+    if defines
+        .iter()
+        .any(|(n, v)| n == "SLH_KECCAK_ETH" && v.as_deref() != Some("0"))
+    {
+        lib.add_sources_in_dir_with_attrs("slh", ["eth/eth_keccak.c"], Some(attrs.clone()));
+        if cfg!(not(feature = "emulator")) {
+            lib.add_sources_in_dir("slh", ["eth/keccak_thumb2.S"]);
+        }
+    }
+
     // Measurements: narrowly parametrized copies of the signer in the
     // kernel beside the generic one (slh_kernel_instances), e.g.
     // SLH_KERNEL_INSTANCES="128s:SLH_MAX_D=7 ...;bonsai:SLH_MAX_N=20 ...",
