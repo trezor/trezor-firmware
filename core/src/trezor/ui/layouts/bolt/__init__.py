@@ -594,7 +594,6 @@ async def confirm_output(
     address: str,
     amount: str,
     title: str | None = None,
-    hold: bool = False,
     br_code: ButtonRequestType = ButtonRequestType.ConfirmOutput,
     address_label: str | None = None,
     output_index: int | None = None,
@@ -637,10 +636,9 @@ async def confirm_output(
                 value=amount,
                 description=None,
                 subtitle=None,
-                verb=None if hold else TR.buttons__confirm,
+                verb=TR.buttons__confirm,
                 verb_cancel="^",
                 info=False,
-                hold=hold,
             ) as layout:
                 await interact(
                     layout,
