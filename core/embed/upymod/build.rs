@@ -1202,6 +1202,7 @@ impl<'a> MpyBuilder<'a> {
             files.remove(src, "apps/bitcoin/miniscript/*.py");
         }
 
+        files.remove(src, "apps/bitcoin/contact.py");
         files.remove(src, "apps/bitcoin/sign_tx/decred.py");
         files.remove(src, "apps/bitcoin/sign_tx/bitcoinlike.py");
         files.remove(src, "apps/bitcoin/sign_tx/zcash_v4.py");
@@ -1234,6 +1235,7 @@ impl<'a> MpyBuilder<'a> {
             files.add(src, "trezor/enums/DefinitionType.py")?;
 
             files.add(src, "apps/common/contacts.py")?;
+            files.add(src, "apps/bitcoin/contact.py")?;
 
             files.add(src, "apps/cardano/*.py")?;
             files.add(src, "apps/cardano/*/*.py")?;
