@@ -2,6 +2,8 @@ from typing import TYPE_CHECKING
 
 from apps.common.readers import read_uint64_le
 
+from ..constants import BLOCKHASH_SIZE
+
 if TYPE_CHECKING:
     from trezor.utils import BufferReader
 
@@ -27,7 +29,7 @@ def parse_var_int(serialized_tx: BufferReader) -> int:
 
 
 def parse_block_hash(serialized_tx: BufferReader) -> bytes:
-    return bytes(serialized_tx.read_memoryview(32))
+    return bytes(serialized_tx.read_memoryview(BLOCKHASH_SIZE))
 
 
 def parse_pubkey(serialized_tx: BufferReader) -> bytes:

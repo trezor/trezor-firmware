@@ -16,7 +16,7 @@ from common import unittest, utils
 
 if not utils.BITCOIN_ONLY:
     from apps.solana.constants import SOLANA_BASE_FEE_LAMPORTS
-    from apps.solana.transaction import Transaction
+    from apps.solana.transaction import Transaction, replace_blockhash
     from apps.solana.transaction.parse import parse_var_int
     from apps.solana.types import AddressType
 
@@ -722,21 +722,19 @@ class TestSolanaTransactionBlockhash(unittest.TestCase):
         tx = ((1, 0, 1), TRANSFER_ACCOUNTS, [TRANSFER_INSTRUCTION])
         # The blockhash is at a different offset in each transaction version.
         for version in (None, 0, 1):
-            transaction = Transaction(build_tx(*tx, BLOCKHASH, version))
+            serialized_tx = build_tx(*tx, BLOCKHASH, version)
+            offset = Transaction(serialized_tx).blockhash_offset
             self.assertEqual(
-                bytes(transaction.serialized_with_blockhash(new_blockhash)),
+                bytes(replace_blockhash(serialized_tx, offset, new_blockhash)),
                 build_tx(*tx, new_blockhash, version),
             )
-            # The transaction itself stays as parsed.
-            self.assertEqual(transaction.blockhash, BLOCKHASH)
 
     def test_replace_invalid_length(self):
-        transaction = Transaction(
-            build_tx((1, 0, 1), TRANSFER_ACCOUNTS, [TRANSFER_INSTRUCTION])
-        )
+        serialized_tx = build_tx((1, 0, 1), TRANSFER_ACCOUNTS, [TRANSFER_INSTRUCTION])
+        offset = Transaction(serialized_tx).blockhash_offset
         for length in (0, 31, 33):
             with self.assertRaises(DataError):
-                transaction.serialized_with_blockhash(bytes(length))
+                replace_blockhash(serialized_tx, offset, bytes(length))
 
 
 if __name__ == "__main__":

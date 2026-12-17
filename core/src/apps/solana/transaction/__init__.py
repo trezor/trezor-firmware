@@ -8,6 +8,7 @@ from trezor.wire import DataError
 from apps.common.readers import read_uint16_le, read_uint32_le, read_uint64_le
 
 from ..constants import (
+    BLOCKHASH_SIZE,
     MICROLAMPORTS_PER_LAMPORT,
     SOLANA_BASE_FEE_LAMPORTS,
     SOLANA_BUILTIN_INSTRUCTION_COMPUTE_UNIT_LIMIT,
@@ -71,6 +72,8 @@ class Transaction:
     addresses: list[Address]
 
     blockhash: bytes
+    # Offset of the blockhash in the serialized transaction.
+    blockhash_offset: int
 
     raw_instructions: list[RawInstruction]
     instructions: list[Instruction]
@@ -82,7 +85,6 @@ class Transaction:
     config_priority_fee: int
 
     def __init__(self, serialized_tx: AnyBytes) -> None:
-        self._serialized_tx = serialized_tx
         self._parse_transaction(serialized_tx)
         self._create_instructions()
         self._check_compute_budget_instructions()
@@ -140,7 +142,7 @@ class Transaction:
         self.address_lookup_tables_ro_addresses = []
 
     def _parse_blockhash(self, serialized_tx_reader: BufferReader) -> None:
-        self._blockhash_offset = serialized_tx_reader.offset
+        self.blockhash_offset = serialized_tx_reader.offset
         self.blockhash = parse_block_hash(serialized_tx_reader)
 
     def _parse_addresses(
@@ -314,20 +316,6 @@ class Transaction:
                 self.blind_signing = True
                 break
 
-    def serialized_with_blockhash(self, blockhash: AnyBytes) -> AnyBytes:
-        """
-        Returns a copy of the serialized transaction with the blockhash replaced.
-        The transaction itself stays as parsed.
-        """
-        from trezor.utils import memcpy
-
-        if len(blockhash) != len(self.blockhash):
-            raise DataError("Invalid blockhash")
-
-        serialized_tx = bytearray(self._serialized_tx)
-        memcpy(serialized_tx, self._blockhash_offset, blockhash, 0)
-        return serialized_tx
-
     def get_visible_instructions(self) -> list[Instruction]:
         return [
             instruction
@@ -466,3 +454,20 @@ class Transaction:
         )
 
         return rent_exemption
+
+
+def replace_blockhash(
+    serialized_tx: AnyBytes, blockhash_offset: int, blockhash: AnyBytes
+) -> AnyBytes:
+    """
+    Returns a copy of the serialized transaction with the blockhash at the given
+    offset replaced.
+    """
+    from trezor.utils import memcpy
+
+    if len(blockhash) != BLOCKHASH_SIZE:
+        raise DataError("Invalid blockhash")
+
+    serialized_tx = bytearray(serialized_tx)
+    memcpy(serialized_tx, blockhash_offset, blockhash, 0)
+    return serialized_tx
