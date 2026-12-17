@@ -117,7 +117,7 @@ def _sha256(data: bytes) -> bytes:
 
 
 def module_code_hash(code: bytes, chunk_size: int = DEFAULT_CHUNK_SIZE) -> bytes:
-    """The manifest's ``code_hash``; must match ``firmware_module_code_hash()``.
+    """The manifest's ``code_hash``, the chain the bootloader recomputes.
 
     ``H = H(0x01 || size_le32)``, then ``H = H(0x02 || H || chunk_k)`` for
     k = n-1 .. 0, so chunk 0 is outermost and verifiable first.
