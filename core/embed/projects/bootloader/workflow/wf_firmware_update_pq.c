@@ -29,6 +29,7 @@
 
 #include <sec/boot_header.h>
 #include <sec/firmware_manifest.h>
+#include <sec/hash_chain.h>
 #include <sec/image_hash_conf.h>
 #include <sys/bootargs.h>
 #include <sys/flash.h>
@@ -222,7 +223,7 @@ static upload_status_t fwt_on_chunk(image_upload_handler_t *base,
   // Chain value after this block: derived seed for the tail, inline otherwise.
   uint8_t e_end[IMAGE_HASH_DIGEST_LENGTH];
   if (tail) {
-    firmware_module_chain_seed(e->size, e_end);
+    hash_chain_seed(e->size, e_end);
   } else {
     if (prev_hash == NULL) {
       send_msg_failure(iface, FailureType_Failure_ProcessError,
@@ -237,7 +238,7 @@ static upload_status_t fwt_on_chunk(image_upload_handler_t *base,
   for (uint32_t j = mchunks; j-- > 0;) {
     const uint32_t coff = off + j * cs;  // module-relative chunk offset
     const uint32_t clen = (e->size - coff < cs) ? (e->size - coff) : cs;
-    firmware_module_chain_step(chain, data + (size_t)j * cs, clen, chain);
+    hash_chain_step(chain, data + (size_t)j * cs, clen, chain);
   }
   if (memcmp(chain, h->expected, sizeof(chain)) != 0) {
     // Retryable: terminal once the engine's retries are spent.

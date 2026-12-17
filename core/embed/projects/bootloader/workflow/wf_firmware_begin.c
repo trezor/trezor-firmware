@@ -94,7 +94,7 @@ typedef struct {
 // engine's chunk_buffer instead, valid only until the streams reuse it.
 static uint8_t g_manifest[FW_MANIFEST_REGION];
 static uint8_t
-    g_manifest_proof[sizeof(firmware_manifest_proof_t) +
+    g_manifest_proof[sizeof(firmware_proof_t) +
                      FW_MANIFEST_PROOF_MAX_NODES * sizeof(merkle_proof_node_t)];
 
 // What phase 1 learns about the offered release, filled in step by step by
@@ -238,9 +238,8 @@ static workflow_result_t fw_begin_verify_manifest(protob_io_t *iface,
   const firmware_manifest_t *manifest = (const firmware_manifest_t *)g_manifest;
   const merkle_proof_node_t *proof = NULL;
   size_t proof_count = 0;
-  if (sectrue != firmware_manifest_proof_parse(g_manifest_proof,
-                                               ctx->manifest_proof_len, &proof,
-                                               &proof_count)) {
+  if (sectrue != firmware_proof_parse(g_manifest_proof, ctx->manifest_proof_len,
+                                      &proof, &proof_count)) {
     return fw_begin_fail(iface, "Invalid firmware manifest proof");
   }
   if (sectrue != firmware_manifest_authentic(manifest, ctx->manifest_len, proof,
