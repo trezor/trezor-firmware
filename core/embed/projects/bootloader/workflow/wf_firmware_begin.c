@@ -262,9 +262,14 @@ static workflow_result_t fw_begin_check_consent(protob_io_t *iface,
                                                 fw_begin_ctx_t *ctx) {
   static bool consent_consumed = false;
 
+  // The header and the manifest are verified by now (fw_begin_check_header,
+  // fw_begin_verify_header, fw_begin_verify_manifest).
   update_consent_digest_t consent = {0};
-  if (sectrue != update_consent_compute_digest_from_header(
-                     ctx->hdr, g_manifest, ctx->manifest_len, &consent)) {
+  const boot_header_merkle_proof_t *proof =
+      boot_header_get_merkle_proof(ctx->hdr);
+  if (proof == NULL ||
+      sectrue != update_consent_compute_digest(ctx->hdr, proof, ctx->manifest,
+                                               &consent)) {
     return fw_begin_fail(iface, "Invalid boot header");
   }
   if (consent_consumed ||
