@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 - Lowered the maximum auto-lock delay to 149 hours to match the core firmware.  [#8304]
+- Ask for confirmation before updating the bootloader.  [#8432]
 
 ### Removed
 - Remove NEM support.  [#7969]
@@ -732,3 +733,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 [#8293]: https://github.com/trezor/trezor-firmware/pull/8293
 [#8295]: https://github.com/trezor/trezor-firmware/pull/8295
 [#8304]: https://github.com/trezor/trezor-firmware/pull/8304
+[#8432]: https://github.com/trezor/trezor-firmware/pull/8432
