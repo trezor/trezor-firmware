@@ -123,7 +123,8 @@ void zkp_context_release_writable(void) {
 // Creates an unrandomized context in `local`, independent of the shared one.
 // Only for verification and public key recovery, never for signing.
 // returns NULL on failure
-const secp256k1_context *zkp_context_create_local(zkp_local_context_t *local) {
+const secp256k1_context *zkp_context_create_unrandomized(
+    zkp_local_context_t *local) {
   const size_t context_size =
       secp256k1_context_preallocated_size(SECP256K1_CONTEXT_NONE);
   if (context_size == 0 || context_size > sizeof(local->buffer)) {

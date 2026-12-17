@@ -19,7 +19,8 @@ void zkp_context_destroy(void);
 const secp256k1_context *zkp_context_get_read_only(void);
 secp256k1_context *zkp_context_acquire_writable(void);
 void zkp_context_release_writable(void);
-const secp256k1_context *zkp_context_create_local(zkp_local_context_t *local);
+const secp256k1_context *zkp_context_create_unrandomized(
+    zkp_local_context_t *local);
 void zkp_context_destroy_local(zkp_local_context_t *local);
 
 #endif

@@ -293,7 +293,7 @@ int zkp_ecdsa_recover_pub_from_sig(const ecdsa_curve *curve,
   zkp_local_context_t local_context;
   const secp256k1_context *context_read_only = NULL;
   if (result == 0) {
-    context_read_only = zkp_context_create_local(&local_context);
+    context_read_only = zkp_context_create_unrandomized(&local_context);
     if (context_read_only == NULL) {
       result = 1;
     }
@@ -374,7 +374,7 @@ int zkp_ecdsa_verify_digest(const ecdsa_curve *curve,
   zkp_local_context_t local_context;
   const secp256k1_context *context_read_only = NULL;
   if (result == 0) {
-    context_read_only = zkp_context_create_local(&local_context);
+    context_read_only = zkp_context_create_unrandomized(&local_context);
     if (context_read_only == NULL) {
       result = 1;
     }
