@@ -68,7 +68,7 @@ jobs:
       - run: nix-shell --run "cd core/embed && cargo clippy -p xtask -p xbuild --all-targets -- -D warnings"
 
   core_firmware:
-    name: Build firmware (${{ matrix.model }}, ${{ matrix.coins }}, ${{ matrix.type }}${{ matrix.miniscript && ', miniscript' || '' }}${{matrix.k1n1 && ', k1n1' || '' }})
+    name: Build firmware (${{ matrix.model }}, ${{ matrix.coins }}, ${{ matrix.type }}${{ matrix.miniscript && ', miniscript' || '' }}${{matrix.k1n1 && ', k1n1' || '' }}${{ matrix.apps && ', apps' || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -79,6 +79,7 @@ jobs:
         type: ${{ fromJSON(github.event_name == 'schedule' && '["normal", "debuglink", "production"]' || '["normal", "debuglink"]') }}
         miniscript: [false]
         k1n1: [false]
+        apps: [false]
         include:
           - model: D001
             coins: universal
@@ -97,6 +98,10 @@ jobs:
             coins: universal
             type: debuglink
             k1n1: true  # currently K1N1 is not supported for normal builds
+          - model: T3W1
+            coins: universal
+            type: debuglink
+            apps: true  # extapp loading, debuglink for hardware device tests
         exclude:
           - model: T3W1
             type: production
@@ -106,6 +111,7 @@ jobs:
       PYOPT: ${{ matrix.type == 'debuglink' && '0' || '1' }}
       MINISCRIPT: ${{ matrix.miniscript && '1' || '0' }}
       K1N1: ${{ matrix.k1n1 && '1' || '0' }}
+      APPS: ${{ matrix.apps && '1' || '0' }}
       PRODUCTION: ${{ matrix.type == 'production' && '1' || '0' }}
       BOOTLOADER_DEVEL: ${{ matrix.model == 'T3W1' && '1' || '0' }}
     steps:
@@ -133,7 +139,7 @@ jobs:
         if: matrix.coins == 'btconly' && matrix.type != 'debuglink'
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         with:
-          name: core-firmware-${{ matrix.model }}-${{ matrix.coins }}-${{ matrix.type }}${{ matrix.miniscript && '-miniscript' || '' }}${{ matrix.k1n1 && '-k1n1' || '' }}
+          name: core-firmware-${{ matrix.model }}-${{ matrix.coins }}-${{ matrix.type }}${{ matrix.miniscript && '-miniscript' || '' }}${{ matrix.k1n1 && '-k1n1' || '' }}${{ matrix.apps && '-apps' || '' }}
           path: |
             core/build/artifacts/latest/*.bin
             core/build/artifacts/latest/*.elf

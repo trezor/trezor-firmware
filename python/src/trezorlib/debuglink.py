@@ -31,7 +31,7 @@ from pathlib import Path
 
 from mnemonic import Mnemonic
 
-from . import client, mapping, messages, models, protobuf, protocol_v1
+from . import client, extapp, mapping, messages, models, protobuf, protocol_v1
 from .exceptions import DeviceLockedError, TrezorFailure
 from .log import DUMP_BYTES
 from .messages import DebugTouchEventType, DebugWaitType
@@ -1938,6 +1938,13 @@ def load_device(
         expect=messages.Success,
     )
     session.refresh_features()
+
+
+def load_extapp(session: client.Session, tapp_file: Path) -> int:
+    # Tests always want the freshly built binary: without `match_fingerprint`, the
+    # device keeps serving an already installed app with the same id/version.
+    # With it, the installed app is reused only if its fingerprint matches.
+    return extapp.load_tapp(session, tapp_file, match_fingerprint=True)
 
 
 # keep the old name for compatibility

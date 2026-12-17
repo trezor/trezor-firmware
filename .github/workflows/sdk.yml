@@ -55,6 +55,10 @@ jobs:
       - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo fmt --check && cargo clippy --all-targets -- -D warnings && RUSTDOCFLAGS='-D warnings' cargo doc --no-deps"
       - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo fmt --check && cargo clippy --no-default-features -- -D warnings && cargo clippy --all-features --all-targets -- -D warnings && RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --all-features"
       - run: nix-shell --run "uv run bash -c 'cd sdk/apps && cargo app-tool fmt --check && cargo app-tool clippy --lang en'"
+        env:
+          RUSTFLAGS: -D warnings  # app-tool's clippy takes no `-- -D warnings`
+      # app-tool lints the firmware build only, not the unit tests
+      - run: nix-shell --run "cd sdk/apps && cargo clippy --locked -p testapp --features test,lang_en --tests -- -D warnings"
 
   docs:
     name: Docs build
@@ -166,18 +170,15 @@ jobs:
           if-no-files-found: error
 
   device_test:
-    name: Device tests (${{ matrix.app }}${{ matrix.ui && ', ui' || '' }})
+    name: Device tests (${{ matrix.app }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         app: [testapp]
-        # without UI fixtures, and against them
-        ui: [false, true]
     env:
       APP: ${{ matrix.app }}
-      UI_ARGS: ${{ matrix.ui && '--ui test' || '' }}
     permissions:
       id-token: write  # for fetching the OIDC token for AWS
       contents: read   # for actions/checkout
@@ -189,7 +190,8 @@ jobs:
       - uses: $/.github/actions/environment
       # universal emulator with app loading and debuglink
       - run: nix-shell --run "uv run xtask build firmware --emulator -m T3W1 -p test --apps"
-      - run: nix-shell --run "uv run core/emu.py --headless --temporary-profile -q -c env -C sdk/apps cargo app-tool device-test -p $APP -e $UI_ARGS"
+      # emulator runs always check the UI; runs without it are for hardware
+      - run: nix-shell --run "uv run core/emu.py --headless --temporary-profile -q -c env -C sdk/apps cargo app-tool device-test -p $APP -e --lang en --ui test"
       - uses: $/.github/actions/ui-report
         with:
           model: t3w1
@@ -197,5 +199,5 @@ jobs:
           status: ${{ job.status }}
           app-root: sdk/apps/${{ matrix.app }}
           job-name: extapp_device_test_${{ matrix.app }}
-        if: always() && matrix.ui
+        if: always()
         continue-on-error: true
