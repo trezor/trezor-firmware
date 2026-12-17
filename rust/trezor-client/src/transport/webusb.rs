@@ -9,6 +9,7 @@ use crate::{
 };
 use rusb::*;
 use std::{fmt, result::Result, time::Duration};
+use tracing::warn;
 
 // A collection of constants related to the WebUsb protocol.
 mod constants {
@@ -26,7 +27,7 @@ mod constants {
 /// The chunk size for the serial protocol.
 const CHUNK_SIZE: usize = 64;
 
-const WRITE_TIMEOUT: Duration = Duration::from_secs(1);
+const WRITE_TIMEOUT: Duration = Duration::from_millis(300);
 
 /// An available transport for connecting with a device.
 #[derive(Debug)]
@@ -50,10 +51,15 @@ pub struct WebUsbLink {
 impl Link for WebUsbLink {
     fn write_chunk(&mut self, chunk: Vec<u8>) -> Result<(), Error> {
         debug_assert_eq!(CHUNK_SIZE, chunk.len());
-        if let Err(e) = self.handle.write_interrupt(self.endpoint, &chunk, WRITE_TIMEOUT) {
-            return Err(e.into());
+        loop {
+            match self.handle.write_interrupt(self.endpoint, &chunk, WRITE_TIMEOUT) {
+                Ok(_) => return Ok(()),
+                Err(rusb::Error::Timeout) => {
+                    warn!("Device did not accept the chunk within {WRITE_TIMEOUT:?}, retrying.")
+                }
+                Err(e) => return Err(e.into()),
+            }
         }
-        Ok(())
     }
 
     fn read_chunk(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, Error> {
