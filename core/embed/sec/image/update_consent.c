@@ -38,44 +38,24 @@
 #error "pq_secure_boot needs boot_ucb (boot header is staged via the UCB)"
 #endif
 
-secbool update_consent_compute_digest(const uint8_t *auth, size_t auth_len,
-                                      const uint8_t *proof, size_t proof_len,
-                                      const uint8_t *manifest,
-                                      size_t manifest_len,
+secbool update_consent_compute_digest(const boot_header_auth_t *auth,
+                                      const boot_header_merkle_proof_t *proof,
+                                      const firmware_manifest_t *manifest,
                                       update_consent_digest_t *out) {
-  if (auth == NULL || auth_len == 0 || proof == NULL || proof_len == 0 ||
-      manifest == NULL || manifest_len == 0 || out == NULL) {
+  if (auth == NULL || proof == NULL || manifest == NULL || out == NULL) {
     return secfalse;
   }
 
   IMAGE_HASH_CTX ctx;
   IMAGE_HASH_INIT(&ctx);
-  IMAGE_HASH_UPDATE(&ctx, auth, auth_len);
-  IMAGE_HASH_UPDATE(&ctx, proof, proof_len);
-  IMAGE_HASH_UPDATE(&ctx, manifest, manifest_len);
+  IMAGE_HASH_UPDATE(&ctx, (const uint8_t *)auth, auth->auth_size);
+  IMAGE_HASH_UPDATE(&ctx, (const uint8_t *)proof,
+                    boot_header_merkle_proof_size(proof));
+  IMAGE_HASH_UPDATE(&ctx, (const uint8_t *)manifest,
+                    firmware_manifest_size(manifest));
   IMAGE_HASH_FINAL(&ctx, out->bytes);
 
   return sectrue;
-}
-
-secbool update_consent_compute_digest_from_header(
-    const boot_header_auth_t *hdr, const uint8_t *manifest, size_t manifest_len,
-    update_consent_digest_t *out) {
-  if (hdr == NULL) {
-    return secfalse;
-  }
-  const uint8_t *data = (const uint8_t *)hdr;
-  size_t auth_len = 0;
-  size_t proof_len = 0;
-  if (sectrue !=
-          boot_header_auth_check_size(data, hdr->header_size, &auth_len) ||
-      sectrue != boot_header_proof_check_size(data + auth_len,
-                                              hdr->header_size - auth_len,
-                                              &proof_len)) {
-    return secfalse;
-  }
-  return update_consent_compute_digest(data, auth_len, data + auth_len,
-                                       proof_len, manifest, manifest_len, out);
 }
 
 secbool update_consent_prepare(const uint8_t *auth, size_t auth_len,

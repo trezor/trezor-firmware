@@ -22,6 +22,7 @@
 #include <trezor_types.h>
 
 #include <sec/boot_header.h>
+#include <sec/firmware_manifest.h>
 #include <sec/image_hash_conf.h>
 #include <sec/merkle.h>
 
@@ -45,35 +46,21 @@ typedef struct {
  *        is pinned through the proof: it folds to the signed root only from
  *        the leaf over that exact code.
  *
- * @param auth Boot header authenticated part
- * @param auth_len Its length (`auth_size`)
- * @param proof Boot header Merkle proof
- * @param proof_len Its length (`boot_header_merkle_proof_size`)
- * @param manifest Firmware manifest bytes as received
- * @param manifest_len Manifest length (`firmware_manifest_size`)
- * @param out Receives the digest
- * @return sectrue on success
- */
-secbool update_consent_compute_digest(const uint8_t* auth, size_t auth_len,
-                                      const uint8_t* proof, size_t proof_len,
-                                      const uint8_t* manifest,
-                                      size_t manifest_len,
-                                      update_consent_digest_t* out);
-
-/**
- * @brief update_consent_compute_digest over a full boot header, as the
- *        bootloader holds it: cuts the auth part and the proof from it.
+ * Each part is hashed at the size its own structure declares, so the caller
+ * must pass parts it has already checked: the auth part at `auth_size`, the
+ * proof at `boot_header_merkle_proof_size`, the manifest at
+ * `firmware_manifest_size`.
  *
- * @param hdr Boot header (auth part, proof, then the unauth part)
- * @param manifest Firmware manifest bytes
- * @param manifest_len Manifest length (`firmware_manifest_size`)
+ * @param auth Boot header authenticated part
+ * @param proof Boot header Merkle proof
+ * @param manifest Firmware manifest
  * @param out Receives the digest
  * @return sectrue on success
  */
-secbool update_consent_compute_digest_from_header(const boot_header_auth_t* hdr,
-                                                  const uint8_t* manifest,
-                                                  size_t manifest_len,
-                                                  update_consent_digest_t* out);
+secbool update_consent_compute_digest(const boot_header_auth_t* auth,
+                                      const boot_header_merkle_proof_t* proof,
+                                      const firmware_manifest_t* manifest,
+                                      update_consent_digest_t* out);
 
 /** What the firmware shows and returns for an offered Merkle-tree release. */
 typedef struct {

@@ -178,6 +178,17 @@ typedef struct __attribute__((packed)) {
 const boot_header_auth_t* boot_header_auth_get(uintptr_t header);
 
 /**
+ * Gets pointer to the Merkle proof of the boot header, right after its
+ * authenticated part.
+ *
+ * @param hdr Pointer to the authenticated part of the boot header
+ * @return Pointer to the Merkle proof, or NULL if it does not fit within
+ *         `header_size`.
+ */
+const boot_header_merkle_proof_t* boot_header_get_merkle_proof(
+    const boot_header_auth_t* hdr);
+
+/**
  * Gets pointer to the unauthenticated part of the boot header.
  *
  * @param hdr Pointer to the authenticated part of the boot header
