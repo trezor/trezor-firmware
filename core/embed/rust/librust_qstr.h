@@ -225,6 +225,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_bitcoin__policy_keys;
   MP_QSTR_bitcoin__policy_name;
   MP_QSTR_bitcoin__policy_registered;
+  MP_QSTR_bitcoin__receiving_to_policy;
   MP_QSTR_bitcoin__ticket_amount;
   MP_QSTR_bitcoin__title_confirm_details;
   MP_QSTR_bitcoin__title_finalize_transaction;
@@ -1131,6 +1132,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_words__disconnected;
   MP_QSTR_words__enabled;
   MP_QSTR_words__error;
+  MP_QSTR_words__external;
   MP_QSTR_words__fee;
   MP_QSTR_words__fee_limit;
   MP_QSTR_words__from;
@@ -1139,6 +1141,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_words__important;
   MP_QSTR_words__instructions;
   MP_QSTR_words__intent;
+  MP_QSTR_words__internal;
   MP_QSTR_words__keep_it_safe;
   MP_QSTR_words__know_what_your_doing;
   MP_QSTR_words__led;

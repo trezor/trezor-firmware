@@ -1344,5 +1344,8 @@
   "1342": "buttons__join",
   "1343": "misc__join_refer_a_friend",
   "1344": "misc__title_refer_a_friend",
-  "1345": "confirm_total__min_fee_rate"
+  "1345": "confirm_total__min_fee_rate",
+  "1346": "bitcoin__receiving_to_policy",
+  "1347": "words__external",
+  "1348": "words__internal"
 }

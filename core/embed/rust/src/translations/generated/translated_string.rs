@@ -1530,6 +1530,9 @@ pub enum TranslatedString {
     misc__join_refer_a_friend = 1343,  // "Join the Refer a Friend program?"
     misc__title_refer_a_friend = 1344,  // "Refer a Friend"
     confirm_total__min_fee_rate = 1345,  // "Min. fee rate"
+    bitcoin__receiving_to_policy = 1346,  // "Receiving to a policy address."
+    words__external = 1347,  // "External"
+    words__internal = 1348,  // "Internal"
 }
 
 impl TranslatedString {
@@ -2883,6 +2886,9 @@ impl TranslatedString {
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
                 "Min. fee rate",
+                "Receiving to a policy address.",
+                "External",
+                "Internal",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -4234,6 +4240,9 @@ impl TranslatedString {
                 18200,
                 18214,
                 18227,
+                18257,
+                18265,
+                18273,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -5584,6 +5593,9 @@ impl TranslatedString {
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
                 "Min. fee rate",
+                "Receiving to a policy address.",
+                "External",
+                "Internal",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -6935,6 +6947,9 @@ impl TranslatedString {
                 18200,
                 18214,
                 18227,
+                18257,
+                18265,
+                18273,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -8285,6 +8300,9 @@ impl TranslatedString {
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
                 "Min. fee rate",
+                "Receiving to a policy address.",
+                "External",
+                "Internal",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -9636,6 +9654,9 @@ impl TranslatedString {
                 18200,
                 18214,
                 18227,
+                18257,
+                18265,
+                18273,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -10986,6 +11007,9 @@ impl TranslatedString {
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
                 "Min. fee rate",
+                "Receiving to a policy address.",
+                "External",
+                "Internal",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -12337,6 +12361,9 @@ impl TranslatedString {
                 18200,
                 18214,
                 18227,
+                18257,
+                18265,
+                18273,
             ];
 
         } else if #[cfg(feature = "layout_caesar")] {
@@ -13688,6 +13715,9 @@ impl TranslatedString {
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
                 "Min. fee rate",
+                "Receiving to a policy address.",
+                "External",
+                "Internal",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -15039,6 +15069,9 @@ impl TranslatedString {
                 17459,
                 17473,
                 17486,
+                17516,
+                17524,
+                17532,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -16389,6 +16422,9 @@ impl TranslatedString {
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
                 "Min. fee rate",
+                "Receiving to a policy address.",
+                "External",
+                "Internal",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -17740,6 +17776,9 @@ impl TranslatedString {
                 17459,
                 17473,
                 17486,
+                17516,
+                17524,
+                17532,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -19090,6 +19129,9 @@ impl TranslatedString {
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
                 "Min. fee rate",
+                "Receiving to a policy address.",
+                "External",
+                "Internal",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -20441,6 +20483,9 @@ impl TranslatedString {
                 17459,
                 17473,
                 17486,
+                17516,
+                17524,
+                17532,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -21791,6 +21836,9 @@ impl TranslatedString {
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
                 "Min. fee rate",
+                "Receiving to a policy address.",
+                "External",
+                "Internal",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -23142,6 +23190,9 @@ impl TranslatedString {
                 17459,
                 17473,
                 17486,
+                17516,
+                17524,
+                17532,
             ];
 
         } else if #[cfg(feature = "layout_delizia")] {
@@ -24493,6 +24544,9 @@ impl TranslatedString {
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
                 "Min. fee rate",
+                "Receiving to a policy address.",
+                "External",
+                "Internal",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -25844,6 +25898,9 @@ impl TranslatedString {
                 19692,
                 19706,
                 19719,
+                19749,
+                19757,
+                19765,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -27194,6 +27251,9 @@ impl TranslatedString {
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
                 "Min. fee rate",
+                "Receiving to a policy address.",
+                "External",
+                "Internal",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -28545,6 +28605,9 @@ impl TranslatedString {
                 19692,
                 19706,
                 19719,
+                19749,
+                19757,
+                19765,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -29895,6 +29958,9 @@ impl TranslatedString {
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
                 "Min. fee rate",
+                "Receiving to a policy address.",
+                "External",
+                "Internal",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -31246,6 +31312,9 @@ impl TranslatedString {
                 19692,
                 19706,
                 19719,
+                19749,
+                19757,
+                19765,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -32596,6 +32665,9 @@ impl TranslatedString {
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
                 "Min. fee rate",
+                "Receiving to a policy address.",
+                "External",
+                "Internal",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -33947,6 +34019,9 @@ impl TranslatedString {
                 19692,
                 19706,
                 19719,
+                19749,
+                19757,
+                19765,
             ];
 
         } else if #[cfg(feature = "layout_eckhart")] {
@@ -35298,6 +35373,9 @@ impl TranslatedString {
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
                 "Min. fee rate",
+                "Receiving to a policy address.",
+                "External",
+                "Internal",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -36649,6 +36727,9 @@ impl TranslatedString {
                 20791,
                 20805,
                 20818,
+                20848,
+                20856,
+                20864,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -37999,6 +38080,9 @@ impl TranslatedString {
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
                 "Min. fee rate",
+                "Receiving to a policy address.",
+                "External",
+                "Internal",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -39350,6 +39434,9 @@ impl TranslatedString {
                 20791,
                 20805,
                 20818,
+                20848,
+                20856,
+                20864,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -40700,6 +40787,9 @@ impl TranslatedString {
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
                 "Min. fee rate",
+                "Receiving to a policy address.",
+                "External",
+                "Internal",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -42051,6 +42141,9 @@ impl TranslatedString {
                 20791,
                 20805,
                 20818,
+                20848,
+                20856,
+                20864,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -43401,6 +43494,9 @@ impl TranslatedString {
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
                 "Min. fee rate",
+                "Receiving to a policy address.",
+                "External",
+                "Internal",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -44752,6 +44848,9 @@ impl TranslatedString {
                 20791,
                 20805,
                 20818,
+                20848,
+                20856,
+                20864,
             ];
 
         }
@@ -44836,6 +44935,7 @@ impl TranslatedString {
         (Qstr::MP_QSTR_bitcoin__policy_keys, Self::bitcoin__policy_keys),
         (Qstr::MP_QSTR_bitcoin__policy_name, Self::bitcoin__policy_name),
         (Qstr::MP_QSTR_bitcoin__policy_registered, Self::bitcoin__policy_registered),
+        (Qstr::MP_QSTR_bitcoin__receiving_to_policy, Self::bitcoin__receiving_to_policy),
         (Qstr::MP_QSTR_bitcoin__ticket_amount, Self::bitcoin__ticket_amount),
         (Qstr::MP_QSTR_bitcoin__title_confirm_details, Self::bitcoin__title_confirm_details),
         (Qstr::MP_QSTR_bitcoin__title_finalize_transaction, Self::bitcoin__title_finalize_transaction),
@@ -46215,6 +46315,7 @@ impl TranslatedString {
         (Qstr::MP_QSTR_words__disconnected, Self::words__disconnected),
         (Qstr::MP_QSTR_words__enabled, Self::words__enabled),
         (Qstr::MP_QSTR_words__error, Self::words__error),
+        (Qstr::MP_QSTR_words__external, Self::words__external),
         (Qstr::MP_QSTR_words__fee, Self::words__fee),
         (Qstr::MP_QSTR_words__fee_limit, Self::words__fee_limit),
         (Qstr::MP_QSTR_words__from, Self::words__from),
@@ -46223,6 +46324,7 @@ impl TranslatedString {
         (Qstr::MP_QSTR_words__important, Self::words__important),
         (Qstr::MP_QSTR_words__instructions, Self::words__instructions),
         (Qstr::MP_QSTR_words__intent, Self::words__intent),
+        (Qstr::MP_QSTR_words__internal, Self::words__internal),
         (Qstr::MP_QSTR_words__keep_it_safe, Self::words__keep_it_safe),
         (Qstr::MP_QSTR_words__know_what_your_doing, Self::words__know_what_your_doing),
         (Qstr::MP_QSTR_words__led, Self::words__led),
