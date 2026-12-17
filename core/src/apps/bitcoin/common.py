@@ -1,7 +1,7 @@
 from micropython import const
 from typing import TYPE_CHECKING
 
-from trezor import wire
+from trezor import utils, wire
 from trezor.crypto import bech32
 from trezor.crypto.curve import bip340
 from trezor.enums import InputScriptType, OutputScriptType
@@ -22,6 +22,11 @@ else:
 
 
 BITCOIN_NAMES = ("Bitcoin", "Regtest", "Testnet", "Signet")
+
+# Pay-to-contact (experimental, apps.bitcoin.contact) is enabled only on these
+# bitcoin test networks. Bitcoin-only firmware has no nostr app and does not
+# contain the pay-to-contact code.
+_CONTACT_COIN_NAMES = ("Regtest", "Testnet", "Signet")
 
 
 class SigHashType(IntEnum):
@@ -293,3 +298,8 @@ def multisig_uses_single_path(multisig: MultisigRedeemScriptType) -> bool:
         return all(
             [hd.address_n == multisig.pubkeys[0].address_n for hd in multisig.pubkeys]
         )
+
+
+def contacts_enabled(coin: CoinInfo) -> bool:
+    """Whether pay-to-contact is enabled for `coin`: never on mainnet."""
+    return not utils.BITCOIN_ONLY and coin.coin_name in _CONTACT_COIN_NAMES

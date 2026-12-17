@@ -294,6 +294,14 @@ def _sanitize_tx_output(txo: TxOutput, coin: CoinInfo) -> TxOutput:
         if not address_n and not txo.address:
             raise DataError("Missing address")
 
+    if txo.contact is not None:
+        # pay-to-contact (experimental, bitcoin testnets only)
+        if not common.contacts_enabled(coin):
+            raise DataError("Contacts are not supported for this coin.")
+        from ..contact import sanitize_output
+
+        sanitize_output(txo)
+
     if txo.orig_hash and txo.orig_index is None:
         raise DataError("Missing orig_index field.")
 
