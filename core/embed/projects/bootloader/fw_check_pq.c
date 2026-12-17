@@ -114,18 +114,18 @@ secbool firmware_verify_tree(firmware_tree_info_t* info) {
   }
 
   // The variant is authenticated. The version is too, except for CUSTOM,
-  // whose leaf zeroes firmware_version (and the app entry's size and
+  // whose leaf zeroes firmware_version (and the app module's size and
   // code_hash): reported as-is, never used for a decision. FIH: official
   // only on a positive check.
   info->variant = manifest->firmware_variant;
   info->is_official = fw_variant_is_official(info->variant);
   info->firmware_version = firmware_manifest_version(manifest);
-  // Exactly one entry must carry FW_MANIFEST_ENTRY_FLAG_BOOT.
+  // Exactly one module must carry FW_MODULE_FLAG_BOOT.
   info->entry_address = 0;
   size_t boot_entries = 0;
   for (size_t i = 0; i < manifest->module_count; i++) {
-    const firmware_manifest_entry_t* e = &manifest->entries[i];
-    if ((e->flags & FW_MANIFEST_ENTRY_FLAG_BOOT) != 0) {
+    const firmware_module_t* e = &manifest->modules[i];
+    if ((e->flags & FW_MODULE_FLAG_BOOT) != 0) {
       info->entry_address = FIRMWARE_START + e->addr;
       boot_entries++;
     }

@@ -134,14 +134,14 @@ static upload_status_t fwt_on_headers(image_upload_handler_t *base,
   }
   // Hash chunk size: FLASH_BLOCK_SIZE-aligned, fits the staging buffer, and
   // the same for every module (the transport uses a single block size).
-  const uint32_t cs = h->manifest->entries[0].chunk_size;
+  const uint32_t cs = h->manifest->modules[0].chunk_size;
   if (cs == 0 || cs > IMAGE_CHUNK_SIZE || (cs % FLASH_BLOCK_SIZE) != 0) {
     send_msg_failure(iface, FailureType_Failure_ProcessError,
                      "Invalid firmware manifest");
     return UPLOAD_ERR_INVALID_IMAGE_HEADER;
   }
   for (size_t i = 1; i < h->manifest->module_count; i++) {
-    if (h->manifest->entries[i].chunk_size != cs) {
+    if (h->manifest->modules[i].chunk_size != cs) {
       send_msg_failure(iface, FailureType_Failure_ProcessError,
                        "Mixed module chunk sizes not supported");
       return UPLOAD_ERR_INVALID_IMAGE_HEADER;
@@ -169,7 +169,7 @@ static upload_status_t fwt_on_headers(image_upload_handler_t *base,
   }
   h->cur_module = 0;
   h->cur_chunk = 0;
-  memcpy(h->expected, h->manifest->entries[0].code_hash.bytes,
+  memcpy(h->expected, h->manifest->modules[0].code_hash.bytes,
          sizeof(h->expected));
 
   // Pre-confirmed in phase 1.
@@ -191,7 +191,7 @@ static upload_status_t fwt_on_chunk(image_upload_handler_t *base,
   const firmware_manifest_t *m = h->manifest;
 
   // The manifest region (segment 0) is authenticated by the leaf fold.
-  if (image_offset < m->entries[0].addr) {
+  if (image_offset < m->modules[0].addr) {
     return UPLOAD_OK;
   }
 
@@ -201,7 +201,7 @@ static upload_status_t fwt_on_chunk(image_upload_handler_t *base,
                      "vtree: unexpected chunk");
     return UPLOAD_ERR_INVALID_IMAGE_HEADER_SIG;
   }
-  const firmware_manifest_entry_t *e = &m->entries[h->cur_module];
+  const firmware_module_t *e = &m->modules[h->cur_module];
   const uint32_t cs = e->chunk_size;  // != 0 (validated in on_headers)
   const uint32_t n =
       (e->size + cs - 1) / cs;             // chunk count (last may be partial)
@@ -250,7 +250,7 @@ static upload_status_t fwt_on_chunk(image_upload_handler_t *base,
     h->cur_module++;
     h->cur_chunk = 0;
     if (h->cur_module < m->module_count) {
-      memcpy(h->expected, m->entries[h->cur_module].code_hash.bytes,
+      memcpy(h->expected, m->modules[h->cur_module].code_hash.bytes,
              sizeof(h->expected));
     }
   }
@@ -259,7 +259,7 @@ static upload_status_t fwt_on_chunk(image_upload_handler_t *base,
 
 // Segment 0 is the manifest region (== init_chunk_size), segments 1.. one per
 // module so every block starts on a chunk boundary. Returns 0 (flat stream)
-// if the count exceeds `max`. Entry ranges were validated in fwt_on_headers.
+// if the count exceeds `max`. Module ranges were validated in fwt_on_headers.
 static size_t fwt_plan_segments(image_upload_handler_t *base,
                                 uint32_t image_size, image_segment_t *out,
                                 size_t max) {
@@ -273,8 +273,8 @@ static size_t fwt_plan_segments(image_upload_handler_t *base,
   out[0].offset = 0;
   out[0].length = FW_MANIFEST_REGION;
   for (size_t i = 0; i < m->module_count; i++) {
-    out[i + 1].offset = m->entries[i].addr;
-    out[i + 1].length = m->entries[i].size;
+    out[i + 1].offset = m->modules[i].addr;
+    out[i + 1].length = m->modules[i].size;
   }
   return n;
 }
@@ -296,8 +296,8 @@ static upload_status_t fwt_on_finish(image_upload_handler_t *base,
         (const firmware_manifest_t *)(uintptr_t)FIRMWARE_START;
     for (size_t i = 0; man->magic == FW_MANIFEST_MAGIC && i < man->module_count;
          i++) {
-      const firmware_manifest_entry_t *e = &man->entries[i];
-      if (sectrue != firmware_verify_manifest_entry(e, FIRMWARE_START)) {
+      const firmware_module_t *e = &man->modules[i];
+      if (sectrue != firmware_module_verify(e, FIRMWARE_START)) {
         send_msg_failure(iface, FailureType_Failure_ProcessError,
                          e->module_type == FW_MODULE_SECMON
                              ? "vtree: secmon module bad"
