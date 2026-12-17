@@ -20,16 +20,13 @@
 /*
  * Firmware manifest authentication, layout and module integrity, shared
  * verbatim by the device build and host tests. Pure layout and hash math over
- * caller-supplied buffers, so not secure-mode gated. The internals kept
- * non-static for the tests are declared in firmware_manifest_internal.h.
+ * caller-supplied buffers, so not secure-mode gated.
  */
 
 #include <string.h>
 
 #include <sec/firmware_manifest.h>
 #include <sec/image_hash_conf.h>
-
-#include "firmware_manifest_internal.h"
 
 // Variant leaf H(0x00 || manifest). For the CUSTOM variant the creator-owned
 // fields -- firmware_version and the APP entry's size + code_hash tail -- are
@@ -135,8 +132,9 @@ void firmware_module_chain_step(const uint8_t* h_prev, const uint8_t* data,
   IMAGE_HASH_FINAL(&ctx, out);
 }
 
-void firmware_module_code_hash(uintptr_t base, uint32_t addr, uint32_t size,
-                               uint32_t chunk_size, uint8_t* out) {
+static void firmware_module_code_hash(uintptr_t base, uint32_t addr,
+                                      uint32_t size, uint32_t chunk_size,
+                                      uint8_t* out) {
   firmware_module_chain_seed(size, out);
   // ceil(size / chunk_size) without the (size + chunk_size - 1) form, which
   // overflows uint32_t for a large chunk_size. k * chunk_size < size, no wrap.
