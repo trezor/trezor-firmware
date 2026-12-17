@@ -64,7 +64,8 @@ pub(crate) struct AppHeader {
     /// launch. Always resolved here -- a 0 in the manifest is replaced by
     /// `metadata::IPC_BUFFER_DEFAULT_SIZE`, so the header never carries 0.
     pub(super) ipc_buffer_size: U32<LittleEndian>,
-    /// SLIP-44 coin type of the app (unhardened)
+    /// SLIP-44 coin type of the app (unhardened), the only one
+    /// `get_address_mac` accepts
     pub(super) slip44: U32<LittleEndian>,
     // TODO logo
 }

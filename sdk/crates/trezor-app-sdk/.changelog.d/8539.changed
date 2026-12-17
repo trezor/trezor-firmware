@@ -1,0 +1,1 @@
+`get_address_mac` accepts only the `slip44` from the app manifest.

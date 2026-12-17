@@ -64,11 +64,15 @@ class RandomBytesMessage:
 
 
 class FakeImage:
-    def __init__(self, high_trust):
+    def __init__(self, high_trust, slip44=1):
         self._high_trust = high_trust
+        self._slip44 = slip44
 
     def high_trust(self):
         return self._high_trust
+
+    def slip44(self):
+        return self._slip44
 
 
 @unittest.skipUnless(utils.USE_APP_LOADING, "built without app loading")
@@ -241,6 +245,40 @@ class TestCryptoHandle(unittest.TestCase):
         # canonical signatures are secp256k1 only
         with self.assertRaises(ValueError):
             self.sign(1, crypto._CANONICAL_ETHEREUM, b"\x01" * 32)
+
+    def address_mac(self, manifest_slip44, slip44):
+        from apps.common.address_mac import get_address_mac
+        from apps.extapp.session import _SLIP24_NAMESPACE
+
+        seed = bip39.seed(" ".join(["all"] * 12), "")
+        keychain = Keychain(seed, "", [], [_SLIP24_NAMESPACE])
+
+        async def address_mac_keychain():
+            return keychain
+
+        session = KeychainSession(seed)
+        session.image = FakeImage(False, manifest_slip44)
+        address_n = [H_(44), H_(195), H_(0), 0, 0]
+        address = "TKZ8y8C1iSm3QtzCHrmq7f9gEqLtiwgJ9W"
+        get_keychain = crypto._address_mac_keychain
+        crypto._address_mac_keychain = address_mac_keychain
+        try:
+            mac = await_result(
+                crypto._get_address_mac(session, (address_n, address, slip44))
+            )
+        finally:
+            crypto._address_mac_keychain = get_keychain
+        self.assertEqual(mac, get_address_mac(address, slip44, address_n, keychain))
+
+    def test_address_mac_manifest_slip44(self):
+        self.address_mac(195, 195)
+
+    def test_address_mac_other_slip44_forbidden(self):
+        # e.g. a MAC that passes for a Bitcoin address of the same path
+        with self.assertRaises(ValueError):
+            self.address_mac(195, 0)
+        with self.assertRaises(ValueError):
+            self.address_mac(195, H_(195))
 
 
 if __name__ == "__main__":
