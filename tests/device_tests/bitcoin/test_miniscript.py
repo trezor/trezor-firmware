@@ -21,7 +21,9 @@ from embit.descriptor import Key
 
 from trezorlib import btc, messages
 from trezorlib.debuglink import DebugSession as Session
+from trezorlib.debuglink import LayoutType
 from trezorlib.exceptions import TrezorFailure
+from trezorlib.testing import translations as TR
 from trezorlib.tools import parse_path
 
 from ...tx_cache import TxCache
@@ -125,25 +127,99 @@ def test_miniscript_get_address(
     vectors: list[tuple[int, int, str]],
 ):
     key_indices = set(map(int, re.findall("@(\\d+)", desc)))
-    keys = list(map(_to_protobuf, TEST_XPUBS[: len(key_indices)]))
+    keys = TEST_XPUBS[: len(key_indices)]
 
     policy = btc.register_policy(
         session,
         name=name,
         descriptor=desc,
-        keys=keys,
+        keys=list(map(_to_protobuf, keys)),
         coin_name=coin,
     )
 
+    debug = session.debug
+    # wallet policy collection below works only for these layouts:
+    assert debug.layout_type in (LayoutType.Delizia, LayoutType.Eckhart)
+
+    def flow(expected: str):
+        """A special input flow for miniscript address context menu traversal."""
+        assert (yield).name == "warning_policy"
+        debug.press_yes()
+
+        assert (yield).name == "confirm_policy"
+        # go to context menu
+        debug.click(debug.screen_buttons.menu())
+        # show the descriptor
+        debug.button_actions.navigate_to_menu_item(0)
+        assert (yield).name == "confirm_descriptor"
+        layout = debug.read_layout()
+        assert TR.bitcoin__descriptor in layout.title()
+        # paginate and collect BIP-388 wallet policy string:
+        content = layout.text_content()
+        for _ in range(layout.page_count() - 1):
+            debug.click(debug.screen_buttons.actionbar_right())
+            layout = debug.read_layout()
+            content += layout.text_content()
+
+        assert desc in content.replace(" ", "")
+        debug.press_yes()
+        for i, key in enumerate(keys):
+            assert (yield).name == "confirm_xpub"
+            layout = debug.read_layout()
+            title = layout.title()
+            # first key is always ours
+            label = TR.address__title_yours if i == 0 else TR.address__title_cosigner
+            assert title == f"{TR.bitcoin__title_key_template.format(i)} {label}"
+            # extract and compare xpub
+            xpub = layout.text_content().replace(" ", "")
+            assert xpub == key.key.to_string()
+            debug.press_yes()
+        # close context menu
+        debug.click(debug.screen_buttons.menu())
+        debug.press_yes()  # confirm policy
+
+        assert (yield).name == "confirm_address"
+        layout = debug.read_layout()
+        assert TR.address__title_receive_address in layout.title()
+        assert layout.text_content().replace(" ", "") == expected
+        # go to context menu
+        debug.click(debug.screen_buttons.menu())
+        # show the QR code
+        debug.button_actions.navigate_to_menu_item(0)
+        assert "Qr" in debug.read_layout().all_components()
+        debug.click(debug.screen_buttons.menu())
+        # close context menu
+        debug.click(debug.screen_buttons.menu())
+        debug.press_yes()  # confirm address
+
+    assert vectors
     for internal, index, expected in vectors:
-        address = btc.get_miniscript_address(
-            session,
-            policy,
-            messages.MiniscriptDerivation(internal=bool(internal), index=index),
-            coin_name=coin,
-            show_display=True,
-        ).address
-        assert address == expected
+        derivation = messages.MiniscriptDerivation(internal=bool(internal), index=index)
+
+        assert (
+            btc.get_miniscript_address(
+                session,
+                policy,
+                derivation,
+                coin_name=coin,
+                show_display=False,
+            ).address
+            == expected
+        )
+
+    # check last derivation with display=True
+    with session.test_ctx as client:
+        client.set_input_flow(flow(expected))
+        assert (
+            btc.get_miniscript_address(
+                session,
+                policy,
+                derivation,
+                coin_name=coin,
+                show_display=True,
+            ).address
+            == expected
+        )
 
 
 SIGNET_COIN = "Signet"

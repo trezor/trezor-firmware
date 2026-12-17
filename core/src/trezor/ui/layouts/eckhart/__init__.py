@@ -14,7 +14,7 @@ from ..common import (
 
 if TYPE_CHECKING:
     from buffer_types import AnyBytes, StrOrBytes
-    from collections.abc import Awaitable, Iterable, Sequence
+    from collections.abc import Awaitable, Callable, Iterable, Sequence
     from typing import Any, NoReturn, TypeVar
 
     from trezor.ui.layouts.menu import MenuLeaf
@@ -917,15 +917,20 @@ async def confirm_properties(
     hold: bool = False,
     br_code: ButtonRequestType = ButtonRequestType.ConfirmOutput,
     verb: str | None = None,
-    info_items: Sequence[tuple[str, str, str | None]] | None = None,
+    info_items: Sequence[tuple[str, str | Callable[[], Awaitable[None]], str | None]]
+    | None = None,
 ) -> None:
     """`info_items` are menu entries: (menu label, content, page title)."""
+    from ..menu import MenuLeaf
 
     assert props
     from trezor.ui.layouts.menu import Menu, cancel_leaf, confirm_with_menu
 
     menu_items = []
     for name, value, page_title in info_items or ():
+        if callable(value):
+            menu_items.append(MenuLeaf(name, value))
+            continue
         page_title = page_title or name
         # A property labelled with the page title is drawn in plain monospace
         # without the label; a bare string would be chunked like an address.

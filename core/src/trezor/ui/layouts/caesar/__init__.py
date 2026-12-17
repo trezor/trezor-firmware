@@ -972,7 +972,8 @@ async def confirm_properties(
     hold: bool = False,
     br_code: ButtonRequestType = ButtonRequestType.ConfirmOutput,
     verb: str | None = None,
-    info_items: Sequence[tuple[str, str, str | None]] | None = None,
+    info_items: Sequence[tuple[str, str | Callable[[], Awaitable[None]], str | None]]
+    | None = None,
 ) -> None:
 
     assert props

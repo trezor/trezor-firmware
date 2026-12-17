@@ -87,6 +87,6 @@ impl Swipable for QrScreen {
 #[cfg(feature = "ui_debug")]
 impl crate::trace::Trace for QrScreen {
     fn trace(&self, t: &mut dyn crate::trace::Tracer) {
-        t.component("QrScreen");
+        t.component("Qr");
     }
 }

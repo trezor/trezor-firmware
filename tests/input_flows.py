@@ -994,7 +994,7 @@ class InputFlowShowMultisigXPUBs(InputFlowBase):
         self.debug.button_actions.navigate_to_menu_item(0)
         self.debug.synchronize_at("Qr")
         # qr code
-        assert "QrScreen" in self.all_components()
+        assert "Qr" in self.all_components()
         self.debug.click(self.debug.screen_buttons.menu())
         # menu
         assert "VerticalMenu" in self.all_components()
@@ -1172,7 +1172,7 @@ class InputFlowShowXpubQRCode(InputFlowBase):
         self.debug.button_actions.navigate_to_menu_item(0)
         self.debug.synchronize_at("Qr")
         # qr code
-        assert "QrScreen" in self.all_components()
+        assert "Qr" in self.all_components()
         self.debug.click(self.debug.screen_buttons.menu())
         # menu
         assert "VerticalMenu" in self.all_components()

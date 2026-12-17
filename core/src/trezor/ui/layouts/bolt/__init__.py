@@ -11,7 +11,7 @@ from ..properties import with_colon
 
 if TYPE_CHECKING:
     from buffer_types import AnyBytes, StrOrBytes
-    from collections.abc import Awaitable, Iterable, Sequence
+    from collections.abc import Awaitable, Callable, Iterable, Sequence
     from typing import NoReturn
 
     from apps.stellar.tokens import StellarToken
@@ -909,7 +909,8 @@ async def confirm_properties(
     hold: bool = False,
     br_code: ButtonRequestType = ButtonRequestType.ConfirmOutput,
     verb: str | None = None,
-    info_items: Sequence[tuple[str, str, str | None]] | None = None,
+    info_items: Sequence[tuple[str, str | Callable[[], Awaitable[None]], str | None]]
+    | None = None,
 ) -> None:
 
     assert props

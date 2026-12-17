@@ -24,7 +24,9 @@ from . import (
 )
 
 if TYPE_CHECKING:
-    from trezor.messages import MiniscriptRegisterPolicy
+    from collections.abc import Awaitable
+
+    from trezor.messages import MiniscriptPolicy, MiniscriptRegisterPolicy
 
     from apps.common.coininfo import CoinInfo
     from apps.common.keychain import Keychain
@@ -78,28 +80,8 @@ async def register_policy(
         button=TR.buttons__continue,
         danger=False,
     )
-
-    for i, key in enumerate(policy.keys):
-        fpr = key.root_fingerprint
-        origin = address_n_to_str(key.derivation_path, prefix=f"{fpr:08x}")
-        xpub = derive_node(key).serialize_public(coin.xpub_magic)
-
-        if i == policy.own_index:
-            label = TR.address__title_yours
-            hint = TR.bitcoin__key_matches_this_trezor
-        else:
-            label = TR.address__title_cosigner
-            hint = TR.bitcoin__key_compare_with_cosigner
-        await confirm_address(
-            f"{TR.bitcoin__title_key_template.format(i)} {label}",
-            xpub,
-            verb=TR.buttons__continue,
-            footer=(hint, False),
-            chunkify=False,
-            br_name="register_policy",
-            info_items=[(TR.bitcoin__key_origin, origin, None)],
-            info_title=TR.bitcoin__key_origin,
-        )
+    for i in range(len(policy.keys)):
+        await confirm_xpub(i, policy, coin)
 
     await confirm_properties(
         title=TR.bitcoin__title_register_policy,
@@ -112,3 +94,29 @@ async def register_policy(
     await store_policy(coin, policy, info, ward)
     show_continue_in_app(TR.bitcoin__policy_registered)
     return Success()
+
+
+def confirm_xpub(
+    index: int, policy: MiniscriptPolicy, coin: CoinInfo
+) -> Awaitable[None]:
+    key = policy.keys[index]
+    fpr = key.root_fingerprint
+    origin = address_n_to_str(key.derivation_path, prefix=f"{fpr:08x}")
+    xpub = derive_node(key).serialize_public(coin.xpub_magic)
+
+    if index == policy.own_index:
+        label = TR.address__title_yours
+        hint = TR.bitcoin__key_matches_this_trezor
+    else:
+        label = TR.address__title_cosigner
+        hint = TR.bitcoin__key_compare_with_cosigner
+    return confirm_address(
+        f"{TR.bitcoin__title_key_template.format(index)} {label}",
+        xpub,
+        verb=TR.buttons__continue,
+        footer=(hint, False),
+        chunkify=False,
+        br_name="confirm_xpub",
+        info_items=[(TR.bitcoin__key_origin, origin, None)],
+        info_title=TR.bitcoin__key_origin,
+    )

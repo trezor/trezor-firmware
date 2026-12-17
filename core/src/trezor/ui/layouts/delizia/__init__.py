@@ -14,7 +14,7 @@ from ..common import (
 
 if TYPE_CHECKING:
     from buffer_types import AnyBytes, StrOrBytes
-    from collections.abc import Awaitable, Iterable, Sequence
+    from collections.abc import Awaitable, Callable, Iterable, Sequence
     from typing import Any, NoReturn, TypeVar
 
     from apps.stellar.tokens import StellarToken
@@ -919,9 +919,11 @@ async def confirm_properties(
     hold: bool = False,
     br_code: ButtonRequestType = ButtonRequestType.ConfirmOutput,
     verb: str | None = None,
-    info_items: Sequence[tuple[str, str, str | None]] | None = None,
+    info_items: Sequence[tuple[str, str | Callable[[], Awaitable[None]], str | None]]
+    | None = None,
 ) -> None:
     """`info_items` are menu entries: (menu label, content, page title)."""
+    from ..menu import MenuLeaf
 
     assert props
 
@@ -941,13 +943,17 @@ async def confirm_properties(
 
         from trezor.ui.layouts.menu import Menu, cancel_leaf, confirm_with_menu
 
-        menu = Menu(
-            [
-                create_info_menu_leaf(name, value, page_title)
-                for name, value, page_title in info_items
-            ]
-            + [cancel_leaf(TR.buttons__cancel, confirm=trezorui_api.confirm_cancel)]
+        items = []
+        for name, value, page_title in info_items:
+            if callable(value):
+                items.append(MenuLeaf(name, value))
+            else:
+                items.append(create_info_menu_leaf(name, value, page_title))
+        items.append(
+            cancel_leaf(TR.buttons__cancel, confirm=trezorui_api.confirm_cancel)
         )
+        menu = Menu(items)
+
         return await confirm_with_menu(layout, menu, br_name, br_code)
 
 
