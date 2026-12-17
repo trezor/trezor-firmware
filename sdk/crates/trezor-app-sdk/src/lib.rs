@@ -27,7 +27,12 @@
 #![allow(internal_features)]
 #![allow(dead_code)]
 #![cfg_attr(
-    all(feature = "debug", not(feature = "test"), feature = "nightly"),
+    all(
+        feature = "debug",
+        not(feature = "test"),
+        feature = "nightly",
+        not(target_os = "none")
+    ),
     feature(lang_items)
 )]
 #![cfg_attr(feature = "app", feature(extern_item_impls))]
