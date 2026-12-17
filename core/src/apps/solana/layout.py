@@ -44,6 +44,10 @@ def _format_path(path: list[int]) -> str:
     return f"Solana #{unharden(account_index) + 1}"
 
 
+def _blockhash_item(blockhash: bytes) -> StrPropertyType:
+    return (TR.words__blockhash, base58.encode(blockhash), True)
+
+
 def _get_address_reference_props(
     address: AddressReference, display_name: str
 ) -> Sequence[StrPropertyType]:
@@ -321,7 +325,7 @@ async def confirm_system_transfer(
     transfer_instruction: SystemProgramTransferInstruction,
     fee: Fee,
     signer_path: list[int],
-    blockhash: bytes,
+    blockhash: bytes | None,
     verified_payment_request: PaymentRequest | None,
     chunkify: bool,
 ) -> None:
@@ -345,7 +349,7 @@ async def confirm_system_transfer(
             await confirm_solana_recipient(
                 recipient=base58.encode(recipient_account[0]),
                 title=TR.words__recipient,
-                items=[(TR.words__blockhash, base58.encode(blockhash), True)],
+                items=[_blockhash_item(blockhash)] if blockhash else [],
                 chunkify=chunkify,
             )
         else:
@@ -366,7 +370,7 @@ async def confirm_token_transfer(
     amount: int,
     decimals: int,
     fee: Fee,
-    blockhash: bytes,
+    blockhash: bytes | None,
     chunkify: bool,
 ) -> None:
     items: list[StrPropertyType] = []
@@ -374,7 +378,8 @@ async def confirm_token_transfer(
         items.append(
             (TR.solana__associated_token_account, base58.encode(token_account), True)
         )
-    items.append((TR.words__blockhash, base58.encode(blockhash), True))
+    if blockhash:
+        items.append(_blockhash_item(blockhash))
 
     await confirm_solana_recipient(
         recipient=base58.encode(destination_account),
@@ -467,7 +472,7 @@ async def confirm_claim_recipient(recipient_account: bytes, chunkify: bool) -> N
 async def confirm_stake_transaction(
     fee: Fee,
     signer_path: list[int],
-    blockhash: bytes,
+    blockhash: bytes | None,
     create: Instruction,
     delegate: Instruction,
     chunkify: bool,
@@ -506,7 +511,7 @@ async def confirm_stake_transaction(
         ),
         fee_item=(fee_title, fee_str, True),
         fee_details=fee_items,
-        blockhash_item=(TR.words__blockhash, base58.encode(blockhash), True),
+        blockhash_item=_blockhash_item(blockhash) if blockhash else None,
         chunkify=chunkify,
     )
 
@@ -514,7 +519,7 @@ async def confirm_stake_transaction(
 async def confirm_unstake_transaction(
     fee: Fee,
     signer_path: list[int],
-    blockhash: bytes,
+    blockhash: bytes | None,
     chunkify: bool,
 ) -> None:
     from trezor.ui.layouts import confirm_solana_staking_tx
@@ -531,7 +536,7 @@ async def confirm_unstake_transaction(
         amount_item=None,
         fee_item=(fee_title, fee_str, True),
         fee_details=fee_items,
-        blockhash_item=(TR.words__blockhash, base58.encode(blockhash), True),
+        blockhash_item=_blockhash_item(blockhash) if blockhash else None,
         chunkify=chunkify,
     )
 
@@ -539,7 +544,7 @@ async def confirm_unstake_transaction(
 async def confirm_claim_transaction(
     fee: Fee,
     signer_path: list[int],
-    blockhash: bytes,
+    blockhash: bytes | None,
     total_amount: int,
     chunkify: bool,
 ) -> None:
@@ -560,17 +565,18 @@ async def confirm_claim_transaction(
         ),
         fee_item=(fee_title, fee_str, True),
         fee_details=fee_items,
-        blockhash_item=(TR.words__blockhash, base58.encode(blockhash), True),
+        blockhash_item=_blockhash_item(blockhash) if blockhash else None,
         chunkify=chunkify,
     )
 
 
 async def confirm_transaction(
-    blockhash: bytes,
+    blockhash: bytes | None,
     fee: Fee | None,
 ) -> None:
     fee_title, fee_str, fee_items = _fee_ui_info(fee)
-    fee_items.append((TR.words__blockhash, base58.encode(blockhash), True))
+    if blockhash:
+        fee_items.append(_blockhash_item(blockhash))
     await confirm_solana_tx(
         amount="",
         amount_title="",

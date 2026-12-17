@@ -1989,7 +1989,7 @@ if not utils.BITCOIN_ONLY:
         amount_item: StrPropertyType | None,
         fee_item: StrPropertyType,
         fee_details: Iterable[StrPropertyType],
-        blockhash_item: StrPropertyType,
+        blockhash_item: StrPropertyType | None,
         chunkify: bool,
         br_name: str = "confirm_solana_staking_tx",
         br_code: ButtonRequestType = ButtonRequestType.SignTx,
@@ -2011,10 +2011,14 @@ if not utils.BITCOIN_ONLY:
                 )
             )
 
-        summary_menu_items = [
-            create_info_menu_leaf(blockhash_item[0] or "", [blockhash_item], None),
-            create_info_menu_leaf(TR.confirm_total__title_fee, list(fee_details), None),
-        ]
+        summary_menu_items = []
+        if blockhash_item:
+            summary_menu_items.append(
+                create_info_menu_leaf(blockhash_item[0] or "", [blockhash_item], None)
+            )
+        summary_menu_items.append(
+            create_info_menu_leaf(TR.confirm_total__title_fee, list(fee_details), None)
+        )
 
         menu_items.append(cancel_leaf(TR.buttons__cancel_sign))
         summary_menu_items.append(cancel_leaf(TR.buttons__cancel))

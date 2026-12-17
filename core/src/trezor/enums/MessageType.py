@@ -269,6 +269,8 @@ if not utils.BITCOIN_ONLY:
     SolanaSignMessage = 906
     SolanaMessageSignature = 907
     SolanaVerifyMessage = 908
+    SolanaBlockhashRequest = 909
+    SolanaBlockhash = 910
     NostrGetPubkey = 2001
     NostrPubkey = 2002
     NostrSignEvent = 2003

@@ -1289,6 +1289,8 @@ pub struct SolanaSignTx {
     pub payment_req: ::protobuf::MessageField<super::messages_common::PaymentRequest>,
     // @@protoc_insertion_point(field:hw.trezor.messages.solana.SolanaSignTx.chunkify)
     pub chunkify: ::std::option::Option<bool>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.solana.SolanaSignTx.replace_blockhash)
+    pub replace_blockhash: ::std::option::Option<bool>,
     // special fields
     // @@protoc_insertion_point(special_field:hw.trezor.messages.solana.SolanaSignTx.special_fields)
     pub special_fields: ::protobuf::SpecialFields,
@@ -1360,8 +1362,27 @@ impl SolanaSignTx {
         self.chunkify = ::std::option::Option::Some(v);
     }
 
+    // optional bool replace_blockhash = 6;
+
+    pub fn replace_blockhash(&self) -> bool {
+        self.replace_blockhash.unwrap_or(false)
+    }
+
+    pub fn clear_replace_blockhash(&mut self) {
+        self.replace_blockhash = ::std::option::Option::None;
+    }
+
+    pub fn has_replace_blockhash(&self) -> bool {
+        self.replace_blockhash.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_replace_blockhash(&mut self, v: bool) {
+        self.replace_blockhash = ::std::option::Option::Some(v);
+    }
+
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(5);
+        let mut fields = ::std::vec::Vec::with_capacity(6);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
         fields.push(::protobuf::reflect::rt::v2::make_vec_simpler_accessor::<_, _>(
             "address_n",
@@ -1387,6 +1408,11 @@ impl SolanaSignTx {
             "chunkify",
             |m: &SolanaSignTx| { &m.chunkify },
             |m: &mut SolanaSignTx| { &mut m.chunkify },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "replace_blockhash",
+            |m: &SolanaSignTx| { &m.replace_blockhash },
+            |m: &mut SolanaSignTx| { &mut m.replace_blockhash },
         ));
         ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<SolanaSignTx>(
             "SolanaSignTx",
@@ -1437,6 +1463,9 @@ impl ::protobuf::Message for SolanaSignTx {
                 40 => {
                     self.chunkify = ::std::option::Option::Some(is.read_bool()?);
                 },
+                48 => {
+                    self.replace_blockhash = ::std::option::Option::Some(is.read_bool()?);
+                },
                 tag => {
                     ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
                 },
@@ -1466,6 +1495,9 @@ impl ::protobuf::Message for SolanaSignTx {
         if let Some(v) = self.chunkify {
             my_size += 1 + 1;
         }
+        if let Some(v) = self.replace_blockhash {
+            my_size += 1 + 1;
+        }
         my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
         self.special_fields.cached_size().set(my_size as u32);
         my_size
@@ -1486,6 +1518,9 @@ impl ::protobuf::Message for SolanaSignTx {
         }
         if let Some(v) = self.chunkify {
             os.write_bool(5, v)?;
+        }
+        if let Some(v) = self.replace_blockhash {
+            os.write_bool(6, v)?;
         }
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
@@ -1509,6 +1544,7 @@ impl ::protobuf::Message for SolanaSignTx {
         self.additional_info.clear();
         self.payment_req.clear();
         self.chunkify = ::std::option::Option::None;
+        self.replace_blockhash = ::std::option::Option::None;
         self.special_fields.clear();
     }
 
@@ -1519,6 +1555,7 @@ impl ::protobuf::Message for SolanaSignTx {
             additional_info: ::protobuf::MessageField::none(),
             payment_req: ::protobuf::MessageField::none(),
             chunkify: ::std::option::Option::None,
+            replace_blockhash: ::std::option::Option::None,
             special_fields: ::protobuf::SpecialFields::new(),
         };
         &instance
@@ -1539,6 +1576,270 @@ impl ::std::fmt::Display for SolanaSignTx {
 }
 
 impl ::protobuf::reflect::ProtobufValue for SolanaSignTx {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.solana.SolanaBlockhashRequest)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct SolanaBlockhashRequest {
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.solana.SolanaBlockhashRequest.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a SolanaBlockhashRequest {
+    fn default() -> &'a SolanaBlockhashRequest {
+        <SolanaBlockhashRequest as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl SolanaBlockhashRequest {
+    pub fn new() -> SolanaBlockhashRequest {
+        ::std::default::Default::default()
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(0);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<SolanaBlockhashRequest>(
+            "SolanaBlockhashRequest",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for SolanaBlockhashRequest {
+    const NAME: &'static str = "SolanaBlockhashRequest";
+
+    fn is_initialized(&self) -> bool {
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> SolanaBlockhashRequest {
+        SolanaBlockhashRequest::new()
+    }
+
+    fn clear(&mut self) {
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static SolanaBlockhashRequest {
+        static instance: SolanaBlockhashRequest = SolanaBlockhashRequest {
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for SolanaBlockhashRequest {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("SolanaBlockhashRequest").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for SolanaBlockhashRequest {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for SolanaBlockhashRequest {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.solana.SolanaBlockhash)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct SolanaBlockhash {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.solana.SolanaBlockhash.blockhash)
+    pub blockhash: ::std::option::Option<::std::vec::Vec<u8>>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.solana.SolanaBlockhash.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a SolanaBlockhash {
+    fn default() -> &'a SolanaBlockhash {
+        <SolanaBlockhash as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl SolanaBlockhash {
+    pub fn new() -> SolanaBlockhash {
+        ::std::default::Default::default()
+    }
+
+    // required bytes blockhash = 1;
+
+    pub fn blockhash(&self) -> &[u8] {
+        match self.blockhash.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_blockhash(&mut self) {
+        self.blockhash = ::std::option::Option::None;
+    }
+
+    pub fn has_blockhash(&self) -> bool {
+        self.blockhash.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_blockhash(&mut self, v: ::std::vec::Vec<u8>) {
+        self.blockhash = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_blockhash(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.blockhash.is_none() {
+            self.blockhash = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.blockhash.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_blockhash(&mut self) -> ::std::vec::Vec<u8> {
+        self.blockhash.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(1);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "blockhash",
+            |m: &SolanaBlockhash| { &m.blockhash },
+            |m: &mut SolanaBlockhash| { &mut m.blockhash },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<SolanaBlockhash>(
+            "SolanaBlockhash",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for SolanaBlockhash {
+    const NAME: &'static str = "SolanaBlockhash";
+
+    fn is_initialized(&self) -> bool {
+        if self.blockhash.is_none() {
+            return false;
+        }
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                10 => {
+                    self.blockhash = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.blockhash.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(1, &v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.blockhash.as_ref() {
+            os.write_bytes(1, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> SolanaBlockhash {
+        SolanaBlockhash::new()
+    }
+
+    fn clear(&mut self) {
+        self.blockhash = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static SolanaBlockhash {
+        static instance: SolanaBlockhash = SolanaBlockhash {
+            blockhash: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for SolanaBlockhash {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("SolanaBlockhash").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for SolanaBlockhash {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for SolanaBlockhash {
     type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
 }
 
@@ -2488,26 +2789,29 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     \x04\x20\x02(\tR\x0ctokenAccount\"\xa4\x01\n\x16SolanaTxAdditionalInfo\
     \x12e\n\x14token_accounts_infos\x18\x01\x20\x03(\x0b23.hw.trezor.message\
     s.solana.SolanaTxTokenAccountInfoR\x12tokenAccountsInfos\x12#\n\rencoded\
-    _token\x18\x02\x20\x01(\x0cR\x0cencodedToken\"\x94\x02\n\x0cSolanaSignTx\
+    _token\x18\x02\x20\x01(\x0cR\x0cencodedToken\"\xc1\x02\n\x0cSolanaSignTx\
     \x12\x1b\n\taddress_n\x18\x01\x20\x03(\rR\x08addressN\x12#\n\rserialized\
     _tx\x18\x02\x20\x02(\x0cR\x0cserializedTx\x12Z\n\x0fadditional_info\x18\
     \x03\x20\x01(\x0b21.hw.trezor.messages.solana.SolanaTxAdditionalInfoR\
     \x0eadditionalInfo\x12J\n\x0bpayment_req\x18\x04\x20\x01(\x0b2).hw.trezo\
     r.messages.common.PaymentRequestR\npaymentReq\x12\x1a\n\x08chunkify\x18\
-    \x05\x20\x01(\x08R\x08chunkify\"1\n\x11SolanaTxSignature\x12\x1c\n\tsign\
-    ature\x18\x01\x20\x02(\x0cR\tsignature\"M\n\x17SolanaOffchainMessageV1\
-    \x12\x18\n\x07message\x18\x01\x20\x02(\tR\x07message\x12\x18\n\x07signer\
-    s\x18\x02\x20\x03(\x0cR\x07signers\"\xa0\x01\n\x11SolanaSignMessage\x12\
-    \x1b\n\taddress_n\x18\x01\x20\x03(\rR\x08addressN\x12\x1a\n\x08chunkify\
-    \x18\x03\x20\x01(\x08R\x08chunkify\x12L\n\x07message\x18\x04\x20\x02(\
-    \x0b22.hw.trezor.messages.solana.SolanaOffchainMessageV1R\x07messageJ\
-    \x04\x08\x02\x10\x03\"W\n\x16SolanaMessageSignature\x12\x1c\n\tsignature\
-    \x18\x01\x20\x02(\x0cR\tsignature\x12\x1f\n\x0bsigned_data\x18\x02\x20\
-    \x01(\x0cR\nsignedData\"\xa5\x01\n\x13SolanaVerifyMessage\x12\x1a\n\x08c\
-    hunkify\x18\x02\x20\x01(\x08R\x08chunkify\x12L\n\x07message\x18\x03\x20\
-    \x02(\x0b22.hw.trezor.messages.solana.SolanaOffchainMessageV1R\x07messag\
-    e\x12\x1e\n\nsignatures\x18\x04\x20\x03(\x0cR\nsignaturesJ\x04\x08\x01\
-    \x10\x02B:\n#com.satoshilabs.trezor.lib.protobufB\x13TrezorMessageSolana\
+    \x05\x20\x01(\x08R\x08chunkify\x12+\n\x11replace_blockhash\x18\x06\x20\
+    \x01(\x08R\x10replaceBlockhash\"\x18\n\x16SolanaBlockhashRequest\"/\n\
+    \x0fSolanaBlockhash\x12\x1c\n\tblockhash\x18\x01\x20\x02(\x0cR\tblockhas\
+    h\"1\n\x11SolanaTxSignature\x12\x1c\n\tsignature\x18\x01\x20\x02(\x0cR\t\
+    signature\"M\n\x17SolanaOffchainMessageV1\x12\x18\n\x07message\x18\x01\
+    \x20\x02(\tR\x07message\x12\x18\n\x07signers\x18\x02\x20\x03(\x0cR\x07si\
+    gners\"\xa0\x01\n\x11SolanaSignMessage\x12\x1b\n\taddress_n\x18\x01\x20\
+    \x03(\rR\x08addressN\x12\x1a\n\x08chunkify\x18\x03\x20\x01(\x08R\x08chun\
+    kify\x12L\n\x07message\x18\x04\x20\x02(\x0b22.hw.trezor.messages.solana.\
+    SolanaOffchainMessageV1R\x07messageJ\x04\x08\x02\x10\x03\"W\n\x16SolanaM\
+    essageSignature\x12\x1c\n\tsignature\x18\x01\x20\x02(\x0cR\tsignature\
+    \x12\x1f\n\x0bsigned_data\x18\x02\x20\x01(\x0cR\nsignedData\"\xa5\x01\n\
+    \x13SolanaVerifyMessage\x12\x1a\n\x08chunkify\x18\x02\x20\x01(\x08R\x08c\
+    hunkify\x12L\n\x07message\x18\x03\x20\x02(\x0b22.hw.trezor.messages.sola\
+    na.SolanaOffchainMessageV1R\x07message\x12\x1e\n\nsignatures\x18\x04\x20\
+    \x03(\x0cR\nsignaturesJ\x04\x08\x01\x10\x02B:\n#com.satoshilabs.trezor.l\
+    ib.protobufB\x13TrezorMessageSolana\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file
@@ -2526,7 +2830,7 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
         let generated_file_descriptor = generated_file_descriptor_lazy.get(|| {
             let mut deps = ::std::vec::Vec::with_capacity(1);
             deps.push(super::messages_common::file_descriptor().clone());
-            let mut messages = ::std::vec::Vec::with_capacity(12);
+            let mut messages = ::std::vec::Vec::with_capacity(14);
             messages.push(SolanaGetPublicKey::generated_message_descriptor_data());
             messages.push(SolanaPublicKey::generated_message_descriptor_data());
             messages.push(SolanaGetAddress::generated_message_descriptor_data());
@@ -2534,6 +2838,8 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
             messages.push(SolanaTxTokenAccountInfo::generated_message_descriptor_data());
             messages.push(SolanaTxAdditionalInfo::generated_message_descriptor_data());
             messages.push(SolanaSignTx::generated_message_descriptor_data());
+            messages.push(SolanaBlockhashRequest::generated_message_descriptor_data());
+            messages.push(SolanaBlockhash::generated_message_descriptor_data());
             messages.push(SolanaTxSignature::generated_message_descriptor_data());
             messages.push(SolanaOffchainMessageV1::generated_message_descriptor_data());
             messages.push(SolanaSignMessage::generated_message_descriptor_data());

@@ -5539,6 +5539,7 @@ if TYPE_CHECKING:
         additional_info: "SolanaTxAdditionalInfo | None"
         payment_req: "PaymentRequest | None"
         chunkify: "bool | None"
+        replace_blockhash: "bool | None"
 
         def __init__(
             self,
@@ -5548,11 +5549,32 @@ if TYPE_CHECKING:
             additional_info: "SolanaTxAdditionalInfo | None" = None,
             payment_req: "PaymentRequest | None" = None,
             chunkify: "bool | None" = None,
+            replace_blockhash: "bool | None" = None,
         ) -> None:
             pass
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["SolanaSignTx"]:
+            return isinstance(msg, cls)
+
+    class SolanaBlockhashRequest(protobuf.MessageType):
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["SolanaBlockhashRequest"]:
+            return isinstance(msg, cls)
+
+    class SolanaBlockhash(protobuf.MessageType):
+        blockhash: "AnyBytes"
+
+        def __init__(
+            self,
+            *,
+            blockhash: "AnyBytes",
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["SolanaBlockhash"]:
             return isinstance(msg, cls)
 
     class SolanaTxSignature(protobuf.MessageType):

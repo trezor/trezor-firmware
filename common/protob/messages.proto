@@ -368,6 +368,8 @@ enum MessageType {
     MessageType_SolanaSignMessage = 906 [(wire_in) = true];
     MessageType_SolanaMessageSignature = 907 [(wire_out) = true];
     MessageType_SolanaVerifyMessage = 908 [(wire_in) = true];
+    MessageType_SolanaBlockhashRequest = 909 [(wire_out) = true];
+    MessageType_SolanaBlockhash = 910 [(wire_in) = true];
 
     // THP
     MessageType_ThpCreateNewSession = 1000 [(wire_in) = true, (bitcoin_only) = true];

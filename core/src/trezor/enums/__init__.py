@@ -715,6 +715,8 @@ if TYPE_CHECKING:
         SolanaSignMessage = 906
         SolanaMessageSignature = 907
         SolanaVerifyMessage = 908
+        SolanaBlockhashRequest = 909
+        SolanaBlockhash = 910
         ThpCreateNewSession = 1000
         ThpCredentialRequest = 1016
         ThpCredentialResponse = 1017

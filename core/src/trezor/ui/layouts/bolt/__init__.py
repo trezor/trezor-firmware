@@ -1711,7 +1711,7 @@ if not utils.BITCOIN_ONLY:
             amount_title,
             fee,
             fee_title,
-            extra_items=items,
+            extra_items=items or None,
             extra_title=TR.confirm_total__title_fee,
             br_name=br_name,
             br_code=br_code,
@@ -1727,7 +1727,7 @@ if not utils.BITCOIN_ONLY:
         amount_item: StrPropertyType | None,
         fee_item: StrPropertyType,
         fee_details: Iterable[StrPropertyType],
-        blockhash_item: StrPropertyType,
+        blockhash_item: StrPropertyType | None,
         chunkify: bool,
         br_name: str = "confirm_solana_staking_tx",
         br_code: ButtonRequestType = ButtonRequestType.SignTx,
@@ -1754,12 +1754,13 @@ if not utils.BITCOIN_ONLY:
         if stake_item is not None:
             stake_property: StrPropertyType = (stake_item[0], stake_item[1], None)
             items.append(stake_property)
-        blockhash_property: StrPropertyType = (
-            blockhash_item[0],
-            blockhash_item[1],
-            None,
-        )
-        items.append(blockhash_property)
+        if blockhash_item is not None:
+            blockhash_property: StrPropertyType = (
+                blockhash_item[0],
+                blockhash_item[1],
+                None,
+            )
+            items.append(blockhash_property)
 
         info_ctx = trezorui_api.show_info_with_cancel(
             title=title,

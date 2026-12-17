@@ -778,6 +778,8 @@ class MessageType(IntEnum):
     SolanaSignMessage = 906
     SolanaMessageSignature = 907
     SolanaVerifyMessage = 908
+    SolanaBlockhashRequest = 909
+    SolanaBlockhash = 910
     ThpCreateNewSession = 1000
     ThpCredentialRequest = 1016
     ThpCredentialResponse = 1017
@@ -7262,6 +7264,7 @@ class SolanaSignTx(protobuf.MessageType):
         3: protobuf.Field("additional_info", "SolanaTxAdditionalInfo", repeated=False, required=False, default=None),
         4: protobuf.Field("payment_req", "PaymentRequest", repeated=False, required=False, default=None),
         5: protobuf.Field("chunkify", "bool", repeated=False, required=False, default=None),
+        6: protobuf.Field("replace_blockhash", "bool", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -7272,12 +7275,32 @@ class SolanaSignTx(protobuf.MessageType):
         additional_info: SolanaTxAdditionalInfo | None = None,
         payment_req: PaymentRequest | None = None,
         chunkify: bool | None = None,
+        replace_blockhash: bool | None = None,
     ) -> None:
         self.address_n: Sequence[int] = address_n if address_n is not None else []
         self.serialized_tx = serialized_tx
         self.additional_info = additional_info
         self.payment_req = payment_req
         self.chunkify = chunkify
+        self.replace_blockhash = replace_blockhash
+
+
+class SolanaBlockhashRequest(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 909
+
+
+class SolanaBlockhash(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 910
+    FIELDS = {
+        1: protobuf.Field("blockhash", "bytes", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        blockhash: bytes,
+    ) -> None:
+        self.blockhash = blockhash
 
 
 class SolanaTxSignature(protobuf.MessageType):
