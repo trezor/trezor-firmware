@@ -30,9 +30,9 @@ def image_matches(image: app.AppImage, msg: ExtAppLoad) -> bool:
         return False
     if image.version() < (v.major, v.minor, v.patch, v.build):
         return False
-    if __debug__:
-        if msg.fingerprint is not None and image.fingerprint() != msg.fingerprint:
-            return False
+    # a fingerprint pins one build, even a lower version than the cached one
+    if msg.fingerprint is not None and image.fingerprint() != msg.fingerprint:
+        return False
     return True
 
 
