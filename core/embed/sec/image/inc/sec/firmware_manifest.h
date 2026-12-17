@@ -38,13 +38,13 @@
 #define FW_MANIFEST_REGION 0x400
 
 /** Smart-hashing chunk size (== COREAPP_ALIGNMENT) the image build stamps into
- *  every manifest entry (manifest_header.c). Modules are not padded to it.
+ *  every module (manifest_header.c). Modules are not padded to it.
  *  Must match DEFAULT_CHUNK_SIZE in tools/trezor_core_tools/firmware_module.py.
  */
 #define FW_CHUNK_SIZE 0x2000
 
-/** Firmware module role, authenticated in the manifest entry. Only APP may
- *  deviate from the founder manifest in a CUSTOM install. */
+/** Firmware module role, authenticated in the manifest. Only APP may deviate
+ *  from the founder manifest in a CUSTOM install. */
 typedef enum {
   FW_MODULE_SECMON = 1,
   FW_MODULE_APP = 2,  // non-secure application (kernel+coreapp)
@@ -54,26 +54,26 @@ typedef enum {
 /** Magic at the start of a firmware manifest ('TRZD', little-endian u32). */
 #define FW_MANIFEST_MAGIC 0x445A5254
 
-/** Manifest entry `flags` bits. */
-// The module the bootloader jumps to in secure mode; exactly one entry per
+/** Module `flags` bits. */
+// The module the bootloader jumps to in secure mode; exactly one module per
 // manifest must set it (authenticated).
-#define FW_MANIFEST_ENTRY_FLAG_BOOT 0x1
+#define FW_MODULE_FLAG_BOOT 0x1
 
 /**
- * One entry of a firmware manifest's module directory. `code_hash` is the
- * smart-hashing chain over `size` bytes at `addr` (offset from the firmware
- * region start), chunked by `chunk_size`. `chunk_size` precedes `size` so the
- * CUSTOM variant's zeroed tail (`size` + `code_hash`) leaves it authenticated.
+ * One module of a firmware manifest. `code_hash` is the smart-hashing chain
+ * over `size` bytes at `addr` (offset from the firmware region start), chunked
+ * by `chunk_size`. `chunk_size` precedes `size` so the CUSTOM variant's zeroed
+ * tail (`size` + `code_hash`) leaves it authenticated.
  */
 typedef struct __attribute__((packed)) {
   uint32_t module_type; /**< fw_module_type_t (role) */
-  uint32_t flags;       /**< FW_MANIFEST_ENTRY_FLAG_* */
+  uint32_t flags;       /**< FW_MODULE_FLAG_* */
   uint32_t addr;       /**< module code offset from the firmware region start */
   uint32_t chunk_size; /**< smart-hashing chunk size; bounded only at install */
   uint32_t size;       /**< module code size */
   merkle_proof_node_t
       code_hash; /**< smart-hashing chain over the module code */
-} firmware_manifest_entry_t;
+} firmware_module_t;
 
 /**
  * Firmware manifest -- the variant leaf H(0x00 || manifest), placed at the
@@ -86,14 +86,14 @@ typedef struct __attribute__((packed)) {
   fw_variant_sec_t firmware_variant;     /**< hardened variant codeword */
   uint8_t firmware_version[4];           /**< major, minor, patch, build */
   merkle_proof_node_t translations_root; /**< translations root, or 0 */
-  uint32_t module_count;                 /**< number of directory entries */
-  firmware_manifest_entry_t entries[];   /**< module_count directory entries */
+  uint32_t module_count;                 /**< number of modules */
+  firmware_module_t modules[];           /**< module_count modules */
 } firmware_manifest_t;
 
-/** Total size of a manifest (fixed part + entries) -- the span the variant
+/** Total size of a manifest (fixed part + modules) -- the span the variant
  *  leaf covers. An out-of-range `module_count` saturates to SIZE_MAX, so a
  *  size comparison rejects it instead of the product wrapping in 32 bits;
- *  entries may still only be read after a bound check. */
+ *  modules may still only be read after a bound check. */
 size_t firmware_manifest_size(const firmware_manifest_t* m);
 
 /**
@@ -107,14 +107,14 @@ typedef struct __attribute__((packed)) {
   merkle_proof_node_t nodes[]; /**< node_count co-path nodes */
 } firmware_manifest_proof_t;
 
-/** Bytes of the manifest region taken by a manifest with `n` entries plus a
+/** Bytes of the manifest region taken by a manifest with `n` modules plus a
  *  proof of FW_MANIFEST_PROOF_MAX_NODES nodes. The image build emits only the
  *  manifest (manifest_header.c); the linker pads `.manifest` to
  *  FW_MANIFEST_REGION, and the zeroed gap is the empty proof (node_count 0)
  *  the signer fills in place. */
-#define FW_MANIFEST_REGION_USED(n)                                         \
-  (sizeof(firmware_manifest_t) + (n) * sizeof(firmware_manifest_entry_t) + \
-   sizeof(firmware_manifest_proof_t) +                                     \
+#define FW_MANIFEST_REGION_USED(n)                                 \
+  (sizeof(firmware_manifest_t) + (n) * sizeof(firmware_module_t) + \
+   sizeof(firmware_manifest_proof_t) +                             \
    FW_MANIFEST_PROOF_MAX_NODES * sizeof(merkle_proof_node_t))
 
 /** A linker-defined absolute symbol's value (e.g. a module offset or size) as
@@ -148,7 +148,7 @@ secbool firmware_manifest_proof_parse(const uint8_t* data, size_t len,
 /**
  * Header-only manifest authenticity: variant leaf folded through `proof` must
  * equal `trusted_root`. Reads no module code. For CUSTOM the leaf hashes
- * firmware_version and the APP entry's size + code_hash as zero.
+ * firmware_version and the APP module's size + code_hash as zero.
  *
  * @param manifest Manifest bytes
  * @param manifest_len Manifest length (firmware_manifest_size)
@@ -210,7 +210,7 @@ uint32_t firmware_manifest_version(const firmware_manifest_t* manifest);
 
 /**
  * @brief Full firmware verification: firmware_manifest_authentic, then every
- *        module's code must hash to its entry's code_hash (for the CUSTOM app
+ *        module's code must hash to its code_hash (for the CUSTOM app
  *        that is the creator's hash -- integrity only).
  *
  * @param manifest Manifest at the start of the firmware image
@@ -228,15 +228,15 @@ secbool firmware_verify_manifest(const firmware_manifest_t* manifest,
                                  const merkle_proof_node_t* trusted_root);
 
 /**
- * Integrity check of ONE manifest entry: `size` bytes at `firmware_base +
+ * Integrity check of ONE module: `size` bytes at `firmware_base +
  * addr` must hash to `code_hash`. The manifest must already be authenticated.
  *
- * @param entry One (authenticated) manifest directory entry
- * @param firmware_base Base address the entry `addr` offset is relative to
- * @return sectrue iff the module code matches the entry's code_hash
+ * @param module One (authenticated) module of the manifest
+ * @param firmware_base Base address the module `addr` offset is relative to
+ * @return sectrue iff the module code matches its code_hash
  */
-secbool firmware_verify_manifest_entry(const firmware_manifest_entry_t* entry,
-                                       uintptr_t firmware_base);
+secbool firmware_module_verify(const firmware_module_t* module,
+                               uintptr_t firmware_base);
 
 /** Smart-hashing chain primitives (whole-module recompute + streaming
  *  installer): seed = H(0x01 || size_le32), step = H(0x02 || h || chunk),

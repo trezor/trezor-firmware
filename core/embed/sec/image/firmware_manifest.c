@@ -35,7 +35,7 @@ size_t firmware_manifest_size(const firmware_manifest_t* m) {
     return SIZE_MAX;
   }
   return sizeof(firmware_manifest_t) +
-         (size_t)m->module_count * sizeof(firmware_manifest_entry_t);
+         (size_t)m->module_count * sizeof(firmware_module_t);
 }
 
 // Reads a firmware Merkle proof (node_count, then the nodes) from the start of
@@ -119,17 +119,17 @@ uint32_t firmware_manifest_version(const firmware_manifest_t* manifest) {
 }
 
 // Variant leaf H(0x00 || manifest). For the CUSTOM variant the creator-owned
-// fields -- firmware_version and the APP entry's size + code_hash tail -- are
+// fields -- firmware_version and the APP module's size + code_hash tail -- are
 // hashed as zero, so any creator app folds to the one founder-signed custom
 // slot. The only place this substitution happens; must match the Python
 // signer.
 static void firmware_manifest_variant_leaf(const firmware_manifest_t* manifest,
                                            size_t len,
                                            merkle_proof_node_t* leaf) {
-  const firmware_manifest_entry_t* app = NULL;
+  const firmware_module_t* app = NULL;
   for (size_t i = 0; i < manifest->module_count; i++) {
-    if (manifest->entries[i].module_type == FW_MODULE_APP) {
-      app = &manifest->entries[i];
+    if (manifest->modules[i].module_type == FW_MODULE_APP) {
+      app = &manifest->modules[i];
       break;
     }
   }
@@ -139,10 +139,10 @@ static void firmware_manifest_variant_leaf(const firmware_manifest_t* manifest,
   IMAGE_HASH_INIT(&ctx);
   IMAGE_HASH_UPDATE(&ctx, prefix0, sizeof(prefix0));
 
-  // Hash the manifest verbatim unless it is CUSTOM with an APP entry. Only an
+  // Hash the manifest verbatim unless it is CUSTOM with an APP module. Only an
   // exact CUSTOM match gets the zeroed creator fields below;
   // !fw_variant_is_official() would widen that relaxation to NONE, INVALID and
-  // unknown codewords. A CUSTOM manifest without an APP entry is malformed:
+  // unknown codewords. A CUSTOM manifest without an APP module is malformed:
   // hashed verbatim, it won't match any signed leaf.
   if (fw_variant_is_custom(manifest->firmware_variant) != sectrue ||
       app == NULL) {
@@ -152,19 +152,19 @@ static void firmware_manifest_variant_leaf(const firmware_manifest_t* manifest,
   }
 
   // Zero the creator-owned fields in copies: firmware_version, and the first
-  // APP entry's size + code_hash. The caller has checked that `len` covers
-  // exactly the fixed part and module_count entries.
+  // APP module's size + code_hash. The caller has checked that `len` covers
+  // exactly the fixed part and module_count modules.
   firmware_manifest_t hdr =
-      *manifest;  // fixed part only; entries[] is flexible
+      *manifest;  // fixed part only; modules[] is flexible
   memset(hdr.firmware_version, 0, sizeof(hdr.firmware_version));
   IMAGE_HASH_UPDATE(&ctx, (const uint8_t*)&hdr, sizeof(hdr));
   for (size_t i = 0; i < manifest->module_count; i++) {
-    firmware_manifest_entry_t entry = manifest->entries[i];
-    if (&manifest->entries[i] == app) {
-      entry.size = 0;
-      memset(&entry.code_hash, 0, sizeof(entry.code_hash));
+    firmware_module_t module = manifest->modules[i];
+    if (&manifest->modules[i] == app) {
+      module.size = 0;
+      memset(&module.code_hash, 0, sizeof(module.code_hash));
     }
-    IMAGE_HASH_UPDATE(&ctx, (const uint8_t*)&entry, sizeof(entry));
+    IMAGE_HASH_UPDATE(&ctx, (const uint8_t*)&module, sizeof(module));
   }
   IMAGE_HASH_FINAL(&ctx, leaf->bytes);
 }
@@ -239,14 +239,14 @@ static void firmware_module_code_hash(uintptr_t base, uint32_t addr,
   }
 }
 
-secbool firmware_verify_manifest_entry(const firmware_manifest_entry_t* entry,
-                                       uintptr_t firmware_base) {
+secbool firmware_module_verify(const firmware_module_t* module,
+                               uintptr_t firmware_base) {
   // For the CUSTOM app the code_hash is the creator's, so this is a corruption
-  // check only; every other entry is founder-authenticated by the manifest.
+  // check only; every other module is founder-authenticated by the manifest.
   uint8_t digest[IMAGE_HASH_DIGEST_LENGTH];
-  firmware_module_code_hash(firmware_base, entry->addr, entry->size,
-                            entry->chunk_size, digest);
-  return (memcmp(digest, entry->code_hash.bytes, IMAGE_HASH_DIGEST_LENGTH) == 0)
+  firmware_module_code_hash(firmware_base, module->addr, module->size,
+                            module->chunk_size, digest);
+  return (memcmp(digest, module->code_hash.bytes, sizeof(digest)) == 0)
              ? sectrue
              : secfalse;
 }
@@ -255,7 +255,7 @@ secbool firmware_manifest_layout_valid(const firmware_manifest_t* manifest,
                                        uint32_t capacity) {
   // The CUSTOM app size is zeroed for the fold, so a tampered on-flash size
   // still authenticates -- bound every region before anything hashes or
-  // writes it. Bound module_count first: entries[] is read below.
+  // writes it. Bound module_count first: modules[] is read below.
   // Alignment is not checked here (FLASH_BLOCK_SIZE is MCU-specific).
   if (manifest->module_count == 0 ||
       manifest->module_count > FW_MANIFEST_MAX_MODULES) {
@@ -264,7 +264,7 @@ secbool firmware_manifest_layout_valid(const firmware_manifest_t* manifest,
   uint32_t prev_end =
       FW_MANIFEST_REGION;  // first module starts after the header
   for (size_t i = 0; i < manifest->module_count; i++) {
-    const firmware_manifest_entry_t* e = &manifest->entries[i];
+    const firmware_module_t* e = &manifest->modules[i];
     const uint32_t cs = e->chunk_size;  // per-module chunk size (chain modulus)
     if (cs == 0 || e->size == 0 || e->addr < prev_end || e->addr > capacity ||
         e->size > capacity - e->addr) {
@@ -281,7 +281,7 @@ secbool firmware_manifest_block_aligned(const firmware_manifest_t* manifest,
     return secfalse;
   }
   for (size_t i = 0; i < manifest->module_count; i++) {
-    const firmware_manifest_entry_t* e = &manifest->entries[i];
+    const firmware_module_t* e = &manifest->modules[i];
     if ((e->addr % block_size) != 0 || (e->size % block_size) != 0) {
       return secfalse;
     }
@@ -313,11 +313,11 @@ secbool firmware_verify_manifest(const firmware_manifest_t* manifest,
     return secfalse;
   }
 
-  // 2. Integrity: every module hashes to its entry's code_hash (the custom app
-  //    against the creator's hash -- no entry is skipped).
+  // 2. Integrity: every module hashes to its code_hash (the custom app
+  //    against the creator's hash -- no module is skipped).
   for (size_t i = 0; i < manifest->module_count; i++) {
-    const firmware_manifest_entry_t* e = &manifest->entries[i];
-    if (sectrue != firmware_verify_manifest_entry(e, firmware_base)) {
+    const firmware_module_t* e = &manifest->modules[i];
+    if (sectrue != firmware_module_verify(e, firmware_base)) {
       return secfalse;
     }
   }

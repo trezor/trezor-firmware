@@ -136,7 +136,7 @@ Each firmware variant is described by a **manifest** placed at the very start of
 the firmware image, before the module code. The manifest is the variant leaf of
 the firmware sub-tree (`variant_leaf = SHA256(0x00 || manifest)`) and doubles as
 a directory of the modules that make up the image. There is no separate
-per-module header — each manifest entry commits its module's code directly.
+per-module header — each module in the manifest commits its code directly.
 
 Manifest (little-endian):
 
@@ -147,14 +147,14 @@ Manifest (little-endian):
 | 8 | `firmware_version` | 4×u8 | major, minor, patch, build |
 | 12 | `translations_root` | 32 | root of translations (zero until present) |
 | 44 | `module_count` | u32 | |
-| 48 | `entry[module_count]` | — | 52 bytes each |
+| 48 | `modules[module_count]` | — | 52 bytes each |
 
-Entry:
+Module (`firmware_module_t`):
 
 | offset | field | type | notes |
 | --- | --- | --- | --- |
 | 0 | `module_type` | u32 | role: secmon / app (`fw_module_type_t`) |
-| 4 | `flags` | u32 | `FW_MANIFEST_ENTRY_FLAG_*` (e.g. the boot entry) |
+| 4 | `flags` | u32 | `FW_MODULE_FLAG_*` (e.g. the boot module) |
 | 8 | `addr` | u32 | module code offset from the firmware region start |
 | 12 | `chunk_size` | u32 | smart-hashing chunk size for `code_hash` |
 | 16 | `size` | u32 | module code size |
@@ -208,7 +208,7 @@ firmware.bin:
   [ app:    code ]                (kernel + coreapp)
 ```
 
-The manifest region is a fixed reserved size at the image start; each entry's
+The manifest region is a fixed reserved size at the image start; each module's
 `addr` is the authenticated offset of its module code. Modules keep their natural
 flash-write alignment and are not padded to the hash chunk size.
 
@@ -236,8 +236,8 @@ changing the signed commitment.
 Custom firmware is a first-class variant, `FW_VARIANT_CUSTOM`, not a flag. The
 founder signs one custom slot into `firmwareRoot` whose variant leaf is computed
 with everything the creator controls set to zero — the manifest
-`firmware_version` and the app (`FW_MODULE_APP`) entry's `size` and `code_hash`.
-The app entry's role/placement and the entire secmon entry stay real, so the
+`firmware_version` and the app (`FW_MODULE_APP`) module's `size` and `code_hash`.
+The app module's role/placement and the entire secmon module stay real, so the
 founder still binds the secmon and the app's position. Because the creator-owned
 fields fold as zero, the one signed slot accepts any creator app; the creator's
 real values are kept on flash for integrity and display only.
@@ -270,8 +270,8 @@ treated as official.
    `firmware_type` — this pins the running variant to its storage domain, so a
    genuine but different variant cannot boot against another domain's secrets, and
    an empty device stays unbootable until an install stamps the variant.
-   Finally, each module's code is verified against its entry's `code_hash`, and
-   the boot entry module (the secmon) is launched.
+   Finally, each module's code is verified against its `code_hash`, and
+   the boot module (the secmon) is launched.
 
 ## Storage summary
 
