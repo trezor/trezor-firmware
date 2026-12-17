@@ -99,9 +99,8 @@ secbool update_consent_prepare(const uint8_t *auth, size_t auth_len,
       (const firmware_manifest_t *)manifest_bytes;
   const merkle_proof_node_t *fw_proof = NULL;
   size_t fw_proof_count = 0;
-  if (sectrue != firmware_manifest_proof_parse(manifest_proof,
-                                               manifest_proof_len, &fw_proof,
-                                               &fw_proof_count)) {
+  if (sectrue != firmware_proof_parse(manifest_proof, manifest_proof_len,
+                                      &fw_proof, &fw_proof_count)) {
     return secfalse;
   }
   if (sectrue != firmware_manifest_authentic(manifest, manifest_len, fw_proof,

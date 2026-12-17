@@ -98,7 +98,7 @@ typedef struct {
  * @param proof_len Its length
  * @param manifest_bytes Firmware manifest (firmware_manifest_t)
  * @param manifest_len Its length, must equal firmware_manifest_size
- * @param manifest_proof Firmware Merkle proof (firmware_manifest_proof_t)
+ * @param manifest_proof Firmware Merkle proof (firmware_proof_t)
  * @param manifest_proof_len Its length
  * @param info Filled on success
  * @return sectrue if all parts are well-formed, target this model and the
