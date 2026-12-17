@@ -23,7 +23,11 @@ message ExtAppLoad {
     required string id = 1;
     /// Minimal required version
     required common.Version version = 2;
-    /// Fingerprint of the app to load (optional)
+    /// Fingerprint of the app to load: SHA-256 of its header (optional)
+    ///
+    /// Pins one build: a cached app with another fingerprint is replaced, e.g.
+    /// - development: a new build under the same version
+    /// - production: a lower version, when the higher ones are vulnerable
     optional bytes fingerprint = 3;
 }
 
