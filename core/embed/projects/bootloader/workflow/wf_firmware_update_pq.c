@@ -231,7 +231,7 @@ static upload_status_t fwt_on_chunk(image_upload_handler_t *base,
     }
     memcpy(e_end, prev_hash, sizeof(e_end));
   }
-  // Fold last->first; mirrors firmware_module_code_hash.
+  // Fold last->first, the same chain as the manifest's code_hash.
   uint8_t chain[IMAGE_HASH_DIGEST_LENGTH];
   memcpy(chain, e_end, sizeof(chain));
   for (uint32_t j = mchunks; j-- > 0;) {
