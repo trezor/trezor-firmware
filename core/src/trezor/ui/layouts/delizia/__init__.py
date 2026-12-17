@@ -15,7 +15,7 @@ from ..common import (
 if TYPE_CHECKING:
     from buffer_types import AnyBytes, StrOrBytes
     from collections.abc import Awaitable, Iterable, Sequence
-    from typing import NoReturn, TypeVar
+    from typing import Any, NoReturn, TypeVar
 
     from apps.stellar.tokens import StellarToken
 
@@ -810,7 +810,14 @@ def confirm_address(
     br_code: ButtonRequestType = BR_CODE_OTHER,
     info_items: Iterable[StrPropertyType] | None = None,
     info_title: str | None = None,
+    qr: bool = False,
+    qr_address: str | None = None,
+    qr_case_sensitive: bool = True,
 ) -> Awaitable[ui.UiResult]:
+    """`qr` adds a "QR code" menu entry, of `qr_address` if given, else `address`."""
+    from trezor.ui.layouts.menu import qr_leaf
+
+    qr_items = [qr_leaf(title, qr_address or address, qr_case_sensitive)] if qr else []
 
     menu_info_items = (
         [(info_title or TR.words__title_information, list(info_items), None)]
@@ -827,6 +834,10 @@ def confirm_address(
         verb=(verb or TR.buttons__confirm),
         chunkify=chunkify,
         info_items=menu_info_items,
+        extra_menu_items=qr_items,
+        # An address with a QR code is a receive address: end with the tap
+        # prompt, as `show_address` does.
+        prompt_screen=qr,
     )
 
 
@@ -865,6 +876,8 @@ async def confirm_value(
     ) = None,
     cancel: bool = False,
     cancel_text: str | None = None,
+    extra_menu_items: Sequence[MenuLeaf[Any]] = (),
+    prompt_screen: bool = False,
 ) -> ui.UiResult:
     """General confirmation dialog, used by many other confirm_* functions."""
 
@@ -879,6 +892,7 @@ async def confirm_value(
         verb=verb,
         hold=hold,
         chunkify=chunkify,
+        prompt_screen=prompt_screen,
         cancel=cancel,
         back_button=can_go_back,
         external_menu=True,
@@ -892,6 +906,7 @@ async def confirm_value(
     ]
     for name, p, page_title in info_items or []:
         menu_items.append(create_info_menu_leaf(name, p, page_title))
+    menu_items[:0] = extra_menu_items
     menu = Menu(menu_items)
     with main_ctx as main_layout:
         return await interact_with_menu(main_layout, menu, br_name, br_code)

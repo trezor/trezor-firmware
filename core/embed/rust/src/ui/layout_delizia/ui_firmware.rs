@@ -30,7 +30,7 @@ use crate::ui::component::text::paragraphs::{
 };
 use crate::ui::component::text::TextStyle;
 use crate::ui::component::{
-    CachedJpeg, ComponentExt, Empty, FormattedText, MsgMap, Never, Timeout,
+    CachedJpeg, ComponentExt, Empty, FormattedText, MsgMap, Never, Qr, Timeout,
 };
 use crate::ui::flow::FlowMsg;
 use crate::ui::geometry::{self, Direction, Offset};
@@ -789,15 +789,24 @@ impl FirmwareUI for UIDelizia {
     }
 
     fn show_address_details(
-        _qr_title: TString<'static>,
-        _address: TString<'static>,
-        _case_sensitive: bool,
+        qr_title: TString<'static>,
+        address: TString<'static>,
+        case_sensitive: bool,
         _details_title: TString<'static>,
         _account: Option<(TString<'static>, TString<'static>)>,
         _path: Option<(TString<'static>, TString<'static>)>,
         _xpubs: Obj,
     ) -> Result<impl LayoutMaybeTrace, Error> {
-        Err::<RootComponent<Empty, ModelUI>, Error>(Error::NotImplementedError)
+        // Only the QR code. Account, path and xpubs are not shown here: unlike
+        // Bolt, this layout gives them their own "Account info" menu entry next
+        // to the QR code (see `flow::receive`), as Caesar does.
+        let qr = address.map(|s| Qr::new(s, case_sensitive))?;
+        let screen = Frame::with_header(
+            Header::left_aligned(qr_title).with_cancel_button(),
+            qr.with_border(4),
+        )
+        .map(|_| Some(FlowMsg::Cancelled));
+        flow::util::single_page(screen)
     }
 
     fn show_checklist(
