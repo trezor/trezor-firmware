@@ -94,13 +94,7 @@ typedef struct __attribute__((packed)) {
  *  leaf covers. An out-of-range `module_count` saturates to SIZE_MAX, so a
  *  size comparison rejects it instead of the product wrapping in 32 bits;
  *  entries may still only be read after a bound check. */
-static inline size_t firmware_manifest_size(const firmware_manifest_t* m) {
-  if (m->module_count == 0 || m->module_count > FW_MANIFEST_MAX_MODULES) {
-    return SIZE_MAX;
-  }
-  return sizeof(firmware_manifest_t) +
-         (size_t)m->module_count * sizeof(firmware_manifest_entry_t);
-}
+size_t firmware_manifest_size(const firmware_manifest_t* m);
 
 /**
  * Firmware Merkle proof: co-path from the variant leaf to firmware_root, placed
@@ -127,85 +121,29 @@ typedef struct __attribute__((packed)) {
  *  a manifest field initializer. Device builds only: needs 32-bit pointers. */
 #define FW_MANIFEST_LINKER_VALUE(sym) ((uint32_t)(uintptr_t)(sym))
 
-/** Pointer to the embedded proof. No bounds check -- use
- *  firmware_manifest_read_proof for untrusted input. */
-static inline const firmware_manifest_proof_t* firmware_manifest_proof(
-    const firmware_manifest_t* m) {
-  return (const firmware_manifest_proof_t*)((const uint8_t*)m +
-                                            firmware_manifest_size(m));
-}
-
 /**
  * Bounds-checked read of the embedded proof; `avail` is the number of bytes
  * available from the manifest start. Fails closed with cleared outputs;
  * *out_nodes is NULL when node_count == 0.
  */
-static inline secbool firmware_manifest_read_proof(
-    const firmware_manifest_t* m, size_t avail,
-    const merkle_proof_node_t** out_nodes, size_t* out_count) {
-  *out_nodes = NULL;
-  *out_count = 0;
-  // Bound module_count before firmware_manifest_size can wrap.
-  if (m->module_count == 0 || m->module_count > FW_MANIFEST_MAX_MODULES) {
-    return secfalse;
-  }
-  size_t manifest_len = firmware_manifest_size(m);
-  if (avail < manifest_len + sizeof(uint32_t)) {
-    return secfalse;
-  }
-  const firmware_manifest_proof_t* p = firmware_manifest_proof(m);
-  uint32_t count = p->node_count;
-  if (count > FW_MANIFEST_PROOF_MAX_NODES) {
-    return secfalse;
-  }
-  if (avail < manifest_len + sizeof(uint32_t) +
-                  (size_t)count * sizeof(merkle_proof_node_t)) {
-    return secfalse;
-  }
-  *out_count = count;
-  *out_nodes = (count > 0) ? p->nodes : NULL;
-  return sectrue;
-}
+secbool firmware_manifest_read_proof(const firmware_manifest_t* m, size_t avail,
+                                     const merkle_proof_node_t** out_nodes,
+                                     size_t* out_count);
 
 /**
  * A manifest received on its own: valid magic and module count, and exactly
  * `len` bytes (firmware_manifest_size).
  */
-static inline secbool firmware_manifest_check_size(const uint8_t* data,
-                                                   size_t len) {
-  if (data == NULL || len < sizeof(firmware_manifest_t)) {
-    return secfalse;
-  }
-  const firmware_manifest_t* m = (const firmware_manifest_t*)data;
-  if (m->magic != FW_MANIFEST_MAGIC || firmware_manifest_size(m) != len) {
-    return secfalse;
-  }
-  return sectrue;
-}
+secbool firmware_manifest_check_size(const uint8_t* data, size_t len);
 
 /**
  * Bounds-checked parse of a firmware Merkle proof received on its own, not
  * embedded after its manifest: node_count + nodes, exactly `len` bytes. Fails
  * closed with cleared outputs; *out_nodes is NULL when node_count == 0.
  */
-static inline secbool firmware_manifest_proof_parse(
-    const uint8_t* data, size_t len, const merkle_proof_node_t** out_nodes,
-    size_t* out_count) {
-  *out_nodes = NULL;
-  *out_count = 0;
-  if (data == NULL || len < sizeof(uint32_t)) {
-    return secfalse;
-  }
-  const firmware_manifest_proof_t* p = (const firmware_manifest_proof_t*)data;
-  uint32_t count = p->node_count;
-  if (count > FW_MANIFEST_PROOF_MAX_NODES ||
-      len != sizeof(uint32_t) + (size_t)count * sizeof(merkle_proof_node_t)) {
-    return secfalse;
-  }
-  *out_count = count;
-  *out_nodes = (count > 0) ? p->nodes : NULL;
-  return sectrue;
-}
+secbool firmware_manifest_proof_parse(const uint8_t* data, size_t len,
+                                      const merkle_proof_node_t** out_nodes,
+                                      size_t* out_count);
 
 /**
  * Header-only manifest authenticity: variant leaf folded through `proof` must
@@ -268,13 +206,7 @@ secbool firmware_manifest_release_version_ok(
 
 /** The manifest's firmware_version packed as major | minor << 8 | patch << 16
  *  | build << 24, the form fw_ui_info_t and the confirm screens take. */
-static inline uint32_t firmware_manifest_version(
-    const firmware_manifest_t* manifest) {
-  return (uint32_t)manifest->firmware_version[0] |
-         ((uint32_t)manifest->firmware_version[1] << 8) |
-         ((uint32_t)manifest->firmware_version[2] << 16) |
-         ((uint32_t)manifest->firmware_version[3] << 24);
-}
+uint32_t firmware_manifest_version(const firmware_manifest_t* manifest);
 
 /**
  * @brief Full firmware verification: firmware_manifest_authentic, then every

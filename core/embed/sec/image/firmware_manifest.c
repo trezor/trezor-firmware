@@ -28,6 +28,88 @@
 #include <sec/firmware_manifest.h>
 #include <sec/image_hash_conf.h>
 
+// Layout helpers, declared in sec/firmware_manifest.h.
+
+size_t firmware_manifest_size(const firmware_manifest_t* m) {
+  if (m->module_count == 0 || m->module_count > FW_MANIFEST_MAX_MODULES) {
+    return SIZE_MAX;
+  }
+  return sizeof(firmware_manifest_t) +
+         (size_t)m->module_count * sizeof(firmware_manifest_entry_t);
+}
+
+// Pointer to the embedded proof. No bounds check -- callers go through
+// firmware_manifest_read_proof.
+static const firmware_manifest_proof_t* firmware_manifest_proof(
+    const firmware_manifest_t* m) {
+  return (const firmware_manifest_proof_t*)((const uint8_t*)m +
+                                            firmware_manifest_size(m));
+}
+
+secbool firmware_manifest_read_proof(const firmware_manifest_t* m, size_t avail,
+                                     const merkle_proof_node_t** out_nodes,
+                                     size_t* out_count) {
+  *out_nodes = NULL;
+  *out_count = 0;
+  // Bound module_count before firmware_manifest_size can wrap.
+  if (m->module_count == 0 || m->module_count > FW_MANIFEST_MAX_MODULES) {
+    return secfalse;
+  }
+  size_t manifest_len = firmware_manifest_size(m);
+  if (avail < manifest_len + sizeof(uint32_t)) {
+    return secfalse;
+  }
+  const firmware_manifest_proof_t* p = firmware_manifest_proof(m);
+  uint32_t count = p->node_count;
+  if (count > FW_MANIFEST_PROOF_MAX_NODES) {
+    return secfalse;
+  }
+  if (avail < manifest_len + sizeof(uint32_t) +
+                  (size_t)count * sizeof(merkle_proof_node_t)) {
+    return secfalse;
+  }
+  *out_count = count;
+  *out_nodes = (count > 0) ? p->nodes : NULL;
+  return sectrue;
+}
+
+secbool firmware_manifest_check_size(const uint8_t* data, size_t len) {
+  if (data == NULL || len < sizeof(firmware_manifest_t)) {
+    return secfalse;
+  }
+  const firmware_manifest_t* m = (const firmware_manifest_t*)data;
+  if (m->magic != FW_MANIFEST_MAGIC || firmware_manifest_size(m) != len) {
+    return secfalse;
+  }
+  return sectrue;
+}
+
+secbool firmware_manifest_proof_parse(const uint8_t* data, size_t len,
+                                      const merkle_proof_node_t** out_nodes,
+                                      size_t* out_count) {
+  *out_nodes = NULL;
+  *out_count = 0;
+  if (data == NULL || len < sizeof(uint32_t)) {
+    return secfalse;
+  }
+  const firmware_manifest_proof_t* p = (const firmware_manifest_proof_t*)data;
+  uint32_t count = p->node_count;
+  if (count > FW_MANIFEST_PROOF_MAX_NODES ||
+      len != sizeof(uint32_t) + (size_t)count * sizeof(merkle_proof_node_t)) {
+    return secfalse;
+  }
+  *out_count = count;
+  *out_nodes = (count > 0) ? p->nodes : NULL;
+  return sectrue;
+}
+
+uint32_t firmware_manifest_version(const firmware_manifest_t* manifest) {
+  return (uint32_t)manifest->firmware_version[0] |
+         ((uint32_t)manifest->firmware_version[1] << 8) |
+         ((uint32_t)manifest->firmware_version[2] << 16) |
+         ((uint32_t)manifest->firmware_version[3] << 24);
+}
+
 // Variant leaf H(0x00 || manifest). For the CUSTOM variant the creator-owned
 // fields -- firmware_version and the APP entry's size + code_hash tail -- are
 // hashed as zero, so any creator app folds to the one founder-signed custom
