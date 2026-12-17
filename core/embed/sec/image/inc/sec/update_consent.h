@@ -90,7 +90,7 @@ typedef struct {
   // firmware_root, as the bootloader's confirm screen shows it
   merkle_proof_node_t firmware_root;
   // consent digest for reboot_and_upgrade
-  merkle_proof_node_t consent_digest;
+  update_consent_digest_t consent_digest;
 } update_consent_info_t;
 
 /**
