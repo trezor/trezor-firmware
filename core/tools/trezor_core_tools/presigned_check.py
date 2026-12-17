@@ -190,12 +190,12 @@ def check_model(
                 "so they travel together"
             )
         parsed = pq_secure.PqSecureManifest.parse(manifest)
-        entries = [
-            e for e in parsed.entries if e.module_type == pq_secure.ModuleType.SECMON
+        secmons = [
+            e for e in parsed.modules if e.module_type == pq_secure.ModuleType.SECMON
         ]
-        if not entries:
-            raise Mismatch(f"{model}'s custom manifest has no SECMON entry")
-        secmon_entry = entries[0]
+        if not secmons:
+            raise Mismatch(f"{model}'s custom manifest has no SECMON module")
+        secmon_entry = secmons[0]
         code = secmon_bin.read_bytes()
         actual = pq_secure.module_code_hash(code, secmon_entry.chunk_size)
         if len(code) != secmon_entry.size or actual != secmon_entry.code_hash:

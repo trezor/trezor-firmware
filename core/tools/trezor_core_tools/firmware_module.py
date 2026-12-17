@@ -140,8 +140,9 @@ FW_MODULE_SECMON = 1
 FW_MODULE_APP = 2
 FW_MODULE_PRODTEST = 3
 
-# firmware_manifest_entry_t.flags; BOOT marks the entry module (exactly one).
-FW_MANIFEST_ENTRY_FLAG_BOOT = 0x1
+# firmware_module_t.flags; BOOT marks the module the bootloader jumps to
+# (exactly one).
+FW_MODULE_FLAG_BOOT = 0x1
 
 
 def _sha256(b: bytes | bytearray) -> bytes:
@@ -168,15 +169,15 @@ def boot_header_model_id(header: Any) -> str:
 #
 # Layout (little-endian), must byte-match the on-device manifest:
 #   magic 'TRZD' | firmware_variant u32 | firmware_version[4]
-#   | translations_root[32] | module_count u32 | entry[module_count]
-#   entry: module_type u32 | flags u32 | addr u32 | chunk_size u32 | size u32
+#   | translations_root[32] | module_count u32 | module[module_count]
+#   module: module_type u32 | flags u32 | addr u32 | chunk_size u32 | size u32
 #          | code_hash[32]
 # chunk_size precedes size+code_hash so the custom variant's zeroed-for-fold
 # tail leaves it authenticated.
 
 MANIFEST_MAGIC = b"TRZD"
 _MANIFEST_FIXED = struct.Struct("<4sI4s32sI")
-_MANIFEST_ENTRY = struct.Struct("<IIIII32s")
+_MANIFEST_MODULE = struct.Struct("<IIIII32s")
 # firmware_manifest_proof_t: u32 node_count + nodes, right after the manifest,
 # outside the variant leaf.
 _PROOF_COUNT = struct.Struct("<I")
@@ -204,21 +205,21 @@ def module_chain_intermediates(code: bytes | bytearray, chunk_size: int) -> list
 
 def build_manifest(
     firmware_variant: int,
-    entries: list[dict],
+    modules: list[dict],
     translations_root: bytes = _ZERO32,
     firmware_version: bytes = _ZERO4,
 ) -> bytes:
     """Serialize a manifest. `firmware_variant` is the FW_VARIANT_SEC_* codeword;
-    entries carry module_type, flags, addr, chunk_size, size, code_hash."""
+    modules carry module_type, flags, addr, chunk_size, size, code_hash."""
     buf = _MANIFEST_FIXED.pack(
         MANIFEST_MAGIC,
         firmware_variant,
         firmware_version,
         translations_root,
-        len(entries),
+        len(modules),
     )
-    for e in entries:
-        buf += _MANIFEST_ENTRY.pack(
+    for e in modules:
+        buf += _MANIFEST_MODULE.pack(
             e["module_type"],
             e.get("flags", 0),
             e["addr"],
@@ -234,7 +235,7 @@ def read_manifest(fw: bytes | bytearray) -> bytes:
     magic, _v, _ver, _tr, mc = _MANIFEST_FIXED.unpack_from(fw, 0)
     if magic != MANIFEST_MAGIC:
         raise ValueError("no manifest at the firmware image start")
-    return bytes(fw[0 : _MANIFEST_FIXED.size + mc * _MANIFEST_ENTRY.size])
+    return bytes(fw[0 : _MANIFEST_FIXED.size + mc * _MANIFEST_MODULE.size])
 
 
 def _manifest_len(fw: bytes | bytearray) -> int:
@@ -242,7 +243,7 @@ def _manifest_len(fw: bytes | bytearray) -> int:
     magic, _v, _ver, _tr, mc = _MANIFEST_FIXED.unpack_from(fw, 0)
     if magic != MANIFEST_MAGIC:
         raise ValueError("no manifest at the firmware image start")
-    return _MANIFEST_FIXED.size + mc * _MANIFEST_ENTRY.size
+    return _MANIFEST_FIXED.size + mc * _MANIFEST_MODULE.size
 
 
 def build_manifest_proof(proof_nodes: list[bytes]) -> bytes:
@@ -277,18 +278,18 @@ def install_manifest_proof(fw: bytearray, proof_nodes: list[bytes]) -> bytearray
     return fw
 
 
-def manifest_entries(fw: bytes | bytearray) -> list[dict]:
-    """Parse the manifest directory into entry dicts, in manifest order."""
+def manifest_modules(fw: bytes | bytearray) -> list[dict]:
+    """Parse the manifest's modules into dicts, in manifest order."""
     magic, _v, _ver, _tr, mc = _MANIFEST_FIXED.unpack_from(fw, 0)
     if magic != MANIFEST_MAGIC:
         raise ValueError("no manifest at the firmware image start")
-    entries = []
+    modules = []
     for i in range(mc):
-        eoff = _MANIFEST_FIXED.size + i * _MANIFEST_ENTRY.size
-        mtype, flags, addr, chunk_size, size, code_hash = _MANIFEST_ENTRY.unpack_from(
+        eoff = _MANIFEST_FIXED.size + i * _MANIFEST_MODULE.size
+        mtype, flags, addr, chunk_size, size, code_hash = _MANIFEST_MODULE.unpack_from(
             fw, eoff
         )
-        entries.append(
+        modules.append(
             {
                 "module_type": mtype,
                 "flags": flags,
@@ -298,7 +299,7 @@ def manifest_entries(fw: bytes | bytearray) -> list[dict]:
                 "code_hash": code_hash,
             }
         )
-    return entries
+    return modules
 
 
 def format_manifest(manifest: bytes) -> str:
@@ -320,11 +321,11 @@ def format_manifest(manifest: bytes) -> str:
         f"  module_count     : {mc}",
     ]
     for i in range(mc):
-        eoff = _MANIFEST_FIXED.size + i * _MANIFEST_ENTRY.size
-        mtype, flags, addr, cs, size, ch = _MANIFEST_ENTRY.unpack_from(manifest, eoff)
+        eoff = _MANIFEST_FIXED.size + i * _MANIFEST_MODULE.size
+        mtype, flags, addr, cs, size, ch = _MANIFEST_MODULE.unpack_from(manifest, eoff)
         tname = TYPE_NAMES.get(mtype, f"type{mtype}")
         ch_s = "ZEROED (custom/wildcard)" if not any(ch) else bytes(ch).hex()
-        boot = " BOOT" if flags & FW_MANIFEST_ENTRY_FLAG_BOOT else ""
+        boot = " BOOT" if flags & FW_MODULE_FLAG_BOOT else ""
         lines.append(
             f"  [{i}] {tname:14} flags 0x{flags:x}{boot} addr 0x{addr:06x} "
             f"chunk {cs} size {size:>8}  code_hash {ch_s}"
@@ -355,7 +356,7 @@ def build_chunk_prev_hashes(fw: bytes | bytearray) -> dict[int, bytes]:
     innermost chunk has no entry (the device derives the seed).
     """
     out: dict[int, bytes] = {}
-    for e in manifest_entries(fw):
+    for e in manifest_modules(fw):
         cs = e["chunk_size"]
         code = bytes(fw[e["addr"] : e["addr"] + e["size"]])
         for k, h in enumerate(module_chain_intermediates(code, cs)):
@@ -372,7 +373,7 @@ def is_custom_firmware(fw: bytes | bytearray) -> bool:
 
 
 def fill_manifest(fw: bytearray) -> bytearray:
-    """Fill each entry's code_hash in the compile-time manifest template in place.
+    """Fill each module's code_hash in the compile-time manifest template in place.
 
     Always the real hash, including a CUSTOM variant's app: the founder-zeroing
     happens only in the authenticity fold (variant_leaf), never on flash.
@@ -383,9 +384,9 @@ def fill_manifest(fw: bytearray) -> bytearray:
             "no manifest template at the image start (manifest_header.c missing?)"
         )
     for i in range(mc):
-        eoff = _MANIFEST_FIXED.size + i * _MANIFEST_ENTRY.size
-        # code_hash is at entry offset +20 (after type, flags, addr, chunk_size, size).
-        _mtype, _flags, addr, chunk_size, size, _ch = _MANIFEST_ENTRY.unpack_from(
+        eoff = _MANIFEST_FIXED.size + i * _MANIFEST_MODULE.size
+        # code_hash is at module offset +20 (after type, flags, addr, chunk_size, size).
+        _mtype, _flags, addr, chunk_size, size, _ch = _MANIFEST_MODULE.unpack_from(
             fw, eoff
         )
         code = bytes(fw[addr : addr + size])
@@ -532,7 +533,7 @@ def check_bundle_images(
             raise BundleImageMismatch(f"{model}: {name}: {e}") from e
         out.append(
             f"{name}: folds to firmware_root ({len(baked)} node(s)), "
-            f"{len(fw.manifest.entries)} module hash(es) match"
+            f"{len(fw.manifest.modules)} module hash(es) match"
         )
 
     for c in body.get("coprocessors", []):

@@ -53,7 +53,7 @@ def _check_sigmask(mask: int, signing_inline: bool) -> None:
 
 def _variant_info(firmware: Path) -> dict:
     fw = bytearray(firmware.read_bytes())
-    if not firmware_module.manifest_entries(fw):
+    if not firmware_module.manifest_modules(fw):
         raise SystemExit(f"{firmware}: no manifest modules found")
     # The build emits a template with zero code_hashes; fill them here.
     firmware_module.fill_manifest(fw)
@@ -61,7 +61,7 @@ def _variant_info(firmware: Path) -> dict:
     return {
         "path": firmware,
         "fw": bytes(fw),
-        "entries": firmware_module.manifest_entries(fw),
+        "modules": firmware_module.manifest_modules(fw),
         "manifest": manifest,
         "leaf": firmware_module.variant_leaf(manifest),
         "variant": firmware_module.manifest_variant(manifest),

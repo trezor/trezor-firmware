@@ -124,7 +124,7 @@ def main() -> int:
     proof = [bytes.fromhex(n) for n in entry["proof"]]
 
     fw = bytearray(args.firmware.read_bytes())
-    if not firmware_module.manifest_entries(fw):
+    if not firmware_module.manifest_modules(fw):
         raise SystemExit(f"{args.firmware}: no manifest modules found")
 
     # 1. real code hashes over the placed code, at each entry's chunk_size.

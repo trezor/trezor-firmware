@@ -40,8 +40,8 @@ def _fill_module_image(
         click.echo(leaf.hex())
         return
 
-    entries = firmware_module.manifest_entries(fw)
-    echo(f"Detected image type: firmware manifest (TRZD), {len(entries)} modules")
+    modules = firmware_module.manifest_modules(fw)
+    echo(f"Detected image type: firmware manifest (TRZD), {len(modules)} modules")
     echo(firmware_module.format_manifest(manifest))
     if firmware_module.is_custom_firmware(fw):
         echo(
