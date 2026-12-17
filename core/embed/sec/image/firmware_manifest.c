@@ -38,12 +38,33 @@ size_t firmware_manifest_size(const firmware_manifest_t* m) {
          (size_t)m->module_count * sizeof(firmware_manifest_entry_t);
 }
 
-// Pointer to the embedded proof. No bounds check -- callers go through
-// firmware_manifest_read_proof.
-static const firmware_manifest_proof_t* firmware_manifest_proof(
-    const firmware_manifest_t* m) {
-  return (const firmware_manifest_proof_t*)((const uint8_t*)m +
-                                            firmware_manifest_size(m));
+// Reads a firmware Merkle proof (node_count, then the nodes) from the start of
+// `data`. The proof must fit within `len` bytes; any bytes after it are
+// ignored. On success, *out_size is the proof's size in bytes. On failure, all
+// outputs are cleared.
+static secbool manifest_proof_read(const uint8_t* data, size_t len,
+                                   const merkle_proof_node_t** out_nodes,
+                                   size_t* out_count, size_t* out_size) {
+  *out_nodes = NULL;
+  *out_count = 0;
+  *out_size = 0;
+  if (data == NULL || len < sizeof(uint32_t)) {
+    return secfalse;
+  }
+  const firmware_manifest_proof_t* p = (const firmware_manifest_proof_t*)data;
+  uint32_t count = p->node_count;
+  // Bound the count before the size product.
+  if (count > FW_MANIFEST_PROOF_MAX_NODES) {
+    return secfalse;
+  }
+  size_t size = sizeof(uint32_t) + (size_t)count * sizeof(merkle_proof_node_t);
+  if (size > len) {
+    return secfalse;
+  }
+  *out_size = size;
+  *out_count = count;
+  *out_nodes = (count > 0) ? p->nodes : NULL;
+  return sectrue;
 }
 
 secbool firmware_manifest_read_proof(const firmware_manifest_t* m, size_t avail,
@@ -56,21 +77,13 @@ secbool firmware_manifest_read_proof(const firmware_manifest_t* m, size_t avail,
     return secfalse;
   }
   size_t manifest_len = firmware_manifest_size(m);
-  if (avail < manifest_len + sizeof(uint32_t)) {
+  if (avail < manifest_len) {
     return secfalse;
   }
-  const firmware_manifest_proof_t* p = firmware_manifest_proof(m);
-  uint32_t count = p->node_count;
-  if (count > FW_MANIFEST_PROOF_MAX_NODES) {
-    return secfalse;
-  }
-  if (avail < manifest_len + sizeof(uint32_t) +
-                  (size_t)count * sizeof(merkle_proof_node_t)) {
-    return secfalse;
-  }
-  *out_count = count;
-  *out_nodes = (count > 0) ? p->nodes : NULL;
-  return sectrue;
+  // The proof follows the manifest; the rest of the region is padding.
+  size_t size = 0;
+  return manifest_proof_read((const uint8_t*)m + manifest_len,
+                             avail - manifest_len, out_nodes, out_count, &size);
 }
 
 secbool firmware_manifest_check_size(const uint8_t* data, size_t len) {
@@ -87,19 +100,14 @@ secbool firmware_manifest_check_size(const uint8_t* data, size_t len) {
 secbool firmware_manifest_proof_parse(const uint8_t* data, size_t len,
                                       const merkle_proof_node_t** out_nodes,
                                       size_t* out_count) {
-  *out_nodes = NULL;
-  *out_count = 0;
-  if (data == NULL || len < sizeof(uint32_t)) {
+  // Received on its own: the proof must fill `len` exactly.
+  size_t size = 0;
+  if (sectrue != manifest_proof_read(data, len, out_nodes, out_count, &size) ||
+      size != len) {
+    *out_nodes = NULL;
+    *out_count = 0;
     return secfalse;
   }
-  const firmware_manifest_proof_t* p = (const firmware_manifest_proof_t*)data;
-  uint32_t count = p->node_count;
-  if (count > FW_MANIFEST_PROOF_MAX_NODES ||
-      len != sizeof(uint32_t) + (size_t)count * sizeof(merkle_proof_node_t)) {
-    return secfalse;
-  }
-  *out_count = count;
-  *out_nodes = (count > 0) ? p->nodes : NULL;
   return sectrue;
 }
 
