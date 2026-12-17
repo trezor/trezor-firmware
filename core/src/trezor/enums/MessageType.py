@@ -273,6 +273,8 @@ if not utils.BITCOIN_ONLY:
     NostrPubkey = 2002
     NostrSignEvent = 2003
     NostrEventSignature = 2004
+    NostrAuthorizeContact = 2005
+    NostrContactAuthorization = 2006
     TronGetAddress = 2200
     TronAddress = 2201
     TronSignTx = 2202
