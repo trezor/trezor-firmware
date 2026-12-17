@@ -175,6 +175,12 @@ fi
 
 VARIANTS=("${variants[@]}")
 
+# A single override suffix cannot safely represent both variants at once.
+if [ -n "${DIRSUFFIX_OVERRIDE:-}" ] && [ "$OPT_BUILD_NORMAL" -eq 1 ] && [ "$OPT_BUILD_BITCOINONLY" -eq 1 ]; then
+  echo "DIRSUFFIX_OVERRIDE requires selecting exactly one variant (--skip-normal or --skip-bitcoinonly)."
+  exit 1
+fi
+
 TAG="$1"
 COMMIT_HASH="$(git rev-parse "$TAG^{commit}")"
 COMMIT_SHORT="${COMMIT_HASH:0:8}"
@@ -342,13 +348,14 @@ GROUP=$(stat -c "%g" . 2>/dev/null || stat -f "%g" .)
 
 DIR=$(pwd)
 
-# Name of an output directory in build/: <component>-<model>-<short hash>[-btconly]
+# Name of an output directory in build/:
+# <component>-<model>-<short hash>[-btconly | $DIRSUFFIX_OVERRIDE]
 function outname() {  # component model bitcoin_only
   local suffix=""
   if [ "$3" = "1" ]; then
     suffix="-btconly"
   fi
-  echo "$1-$2-${COMMIT_SHORT}${suffix}"
+  echo "$1-$2-${COMMIT_SHORT}${DIRSUFFIX_OVERRIDE:-$suffix}"
 }
 
 # build core
