@@ -52,12 +52,12 @@ __attribute__((section(".manifest"),
     .firmware_version = {VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH,
                          VERSION_BUILD},
     .module_count = 2,
-    .entries =
+    .modules =
         {
-            // The secure boot/entry module.
+            // The module the bootloader jumps to in secure mode.
             {
                 .module_type = FW_MODULE_SECMON,
-                .flags = FW_MANIFEST_ENTRY_FLAG_BOOT,
+                .flags = FW_MODULE_FLAG_BOOT,
                 .addr = FW_MANIFEST_LINKER_VALUE(_manifest_secmon_addr),
                 .chunk_size = FW_CHUNK_SIZE,
                 .size = FW_MANIFEST_LINKER_VALUE(_manifest_secmon_size),

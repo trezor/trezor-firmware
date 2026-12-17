@@ -44,11 +44,11 @@ __attribute__((section(".manifest"),
     .firmware_version = {VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH,
                          VERSION_BUILD},
     .module_count = 1,
-    .entries =
+    .modules =
         {
             {
                 .module_type = FW_MODULE_PRODTEST,
-                .flags = FW_MANIFEST_ENTRY_FLAG_BOOT,
+                .flags = FW_MODULE_FLAG_BOOT,
                 .addr = FW_MANIFEST_LINKER_VALUE(_manifest_module_addr),
                 .chunk_size = FW_CHUNK_SIZE,
                 .size = FW_MANIFEST_LINKER_VALUE(_manifest_module_size),

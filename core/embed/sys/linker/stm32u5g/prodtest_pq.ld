@@ -26,7 +26,7 @@ _bss_section_end = ADDR(.bss) + SIZEOF(.bss);
 _bootargs_ram_start = BOOTARGS_START;
 _bootargs_ram_end = BOOTARGS_START + BOOTARGS_SIZE;
 
-/* Module code size covered by the manifest entry; mirrors firmware_pq.ld. */
+/* Module code size recorded in the manifest; mirrors firmware_pq.ld. */
 _codelen = SIZEOF(.padding) + SIZEOF(.flash) + SIZEOF(.data);
 
 /* The single module's code region, for the manifest_header.c entry. */
