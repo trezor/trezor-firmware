@@ -1338,5 +1338,6 @@
   "1336": "bitcoin__policy_registered",
   "1337": "bitcoin__title_key_template",
   "1338": "bitcoin__title_register_policy",
-  "1339": "bitcoin__view_descriptor"
+  "1339": "bitcoin__view_descriptor",
+  "1340": "bitcoin__receiving_to_policy"
 }

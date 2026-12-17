@@ -1524,6 +1524,7 @@ pub enum TranslatedString {
     bitcoin__title_key_template = 1337,  // "Key @{0}"
     bitcoin__title_register_policy = 1338,  // "Register policy"
     bitcoin__view_descriptor = 1339,  // "View descriptor"
+    bitcoin__receiving_to_policy = 1340,  // "Receiving to a policy address."
 }
 
 impl TranslatedString {
@@ -2871,6 +2872,7 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Receiving to a policy address.",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -4216,6 +4218,7 @@ impl TranslatedString {
                 18101,
                 18116,
                 18131,
+                18161,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -5560,6 +5563,7 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Receiving to a policy address.",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -6905,6 +6909,7 @@ impl TranslatedString {
                 18101,
                 18116,
                 18131,
+                18161,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -8249,6 +8254,7 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Receiving to a policy address.",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -9594,6 +9600,7 @@ impl TranslatedString {
                 18101,
                 18116,
                 18131,
+                18161,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -10938,6 +10945,7 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Receiving to a policy address.",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -12283,6 +12291,7 @@ impl TranslatedString {
                 18101,
                 18116,
                 18131,
+                18161,
             ];
 
         } else if #[cfg(feature = "layout_caesar")] {
@@ -13628,6 +13637,7 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Receiving to a policy address.",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -14973,6 +14983,7 @@ impl TranslatedString {
                 17360,
                 17375,
                 17390,
+                17420,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -16317,6 +16328,7 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Receiving to a policy address.",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -17662,6 +17674,7 @@ impl TranslatedString {
                 17360,
                 17375,
                 17390,
+                17420,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -19006,6 +19019,7 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Receiving to a policy address.",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -20351,6 +20365,7 @@ impl TranslatedString {
                 17360,
                 17375,
                 17390,
+                17420,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -21695,6 +21710,7 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Receiving to a policy address.",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -23040,6 +23056,7 @@ impl TranslatedString {
                 17360,
                 17375,
                 17390,
+                17420,
             ];
 
         } else if #[cfg(feature = "layout_delizia")] {
@@ -24385,6 +24402,7 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Receiving to a policy address.",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -25730,6 +25748,7 @@ impl TranslatedString {
                 19593,
                 19608,
                 19623,
+                19653,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -27074,6 +27093,7 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Receiving to a policy address.",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -28419,6 +28439,7 @@ impl TranslatedString {
                 19593,
                 19608,
                 19623,
+                19653,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -29763,6 +29784,7 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Receiving to a policy address.",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -31108,6 +31130,7 @@ impl TranslatedString {
                 19593,
                 19608,
                 19623,
+                19653,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -32452,6 +32475,7 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Receiving to a policy address.",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -33797,6 +33821,7 @@ impl TranslatedString {
                 19593,
                 19608,
                 19623,
+                19653,
             ];
 
         } else if #[cfg(feature = "layout_eckhart")] {
@@ -35142,6 +35167,7 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Receiving to a policy address.",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -36487,6 +36513,7 @@ impl TranslatedString {
                 20692,
                 20707,
                 20722,
+                20752,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -37831,6 +37858,7 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Receiving to a policy address.",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -39176,6 +39204,7 @@ impl TranslatedString {
                 20692,
                 20707,
                 20722,
+                20752,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -40520,6 +40549,7 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Receiving to a policy address.",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -41865,6 +41895,7 @@ impl TranslatedString {
                 20692,
                 20707,
                 20722,
+                20752,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -43209,6 +43240,7 @@ impl TranslatedString {
                 "Key @{0}",
                 "Register policy",
                 "View descriptor",
+                "Receiving to a policy address.",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -44554,6 +44586,7 @@ impl TranslatedString {
                 20692,
                 20707,
                 20722,
+                20752,
             ];
 
         }
@@ -44638,6 +44671,7 @@ impl TranslatedString {
         (Qstr::MP_QSTR_bitcoin__policy_keys, Self::bitcoin__policy_keys),
         (Qstr::MP_QSTR_bitcoin__policy_name, Self::bitcoin__policy_name),
         (Qstr::MP_QSTR_bitcoin__policy_registered, Self::bitcoin__policy_registered),
+        (Qstr::MP_QSTR_bitcoin__receiving_to_policy, Self::bitcoin__receiving_to_policy),
         (Qstr::MP_QSTR_bitcoin__ticket_amount, Self::bitcoin__ticket_amount),
         (Qstr::MP_QSTR_bitcoin__title_confirm_details, Self::bitcoin__title_confirm_details),
         (Qstr::MP_QSTR_bitcoin__title_finalize_transaction, Self::bitcoin__title_finalize_transaction),
