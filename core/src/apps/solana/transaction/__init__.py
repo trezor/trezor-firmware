@@ -314,7 +314,7 @@ class Transaction:
                 self.blind_signing = True
                 break
 
-    def serialized_with_blockhash(self, blockhash: AnyBytes) -> bytearray:
+    def serialized_with_blockhash(self, blockhash: AnyBytes) -> AnyBytes:
         """
         Returns a copy of the serialized transaction with the blockhash replaced.
         The transaction itself stays as parsed.
