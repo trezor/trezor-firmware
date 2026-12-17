@@ -409,6 +409,21 @@ static mp_obj_t mod_trezorapp_AppImage_stop(mp_obj_t self) {
 static MP_DEFINE_CONST_FUN_OBJ_1(mod_trezorapp_AppImage_stop_obj,
                                  mod_trezorapp_AppImage_stop);
 
+/// def slip44(self) -> int:
+///     """
+///     Return the SLIP-44 coin type of the application (unhardened).
+///     """
+static mp_obj_t mod_trezorapp_AppImage_slip44(mp_obj_t self) {
+  mp_obj_AppImage_t *o = MP_OBJ_TO_PTR(self);
+
+  app_image_info_t info;
+  app_image_get_info_or_raise(o->handle, &info);
+
+  return mp_obj_new_int_from_uint(info.slip44);
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(mod_trezorapp_AppImage_slip44_obj,
+                                 mod_trezorapp_AppImage_slip44);
+
 typedef struct {
   mp_obj_base_t base;
   // Handle of the AppImage being iterated over
@@ -546,6 +561,8 @@ static const mp_rom_map_elem_t mod_trezorapp_AppImage_locals_dict_table[] = {
      MP_ROM_PTR(&mod_trezorapp_allowed_curves_obj)},
     {MP_ROM_QSTR(MP_QSTR_allowed_paths),
      MP_ROM_PTR(&mod_trezorapp_allowed_paths_obj)},
+    {MP_ROM_QSTR(MP_QSTR_slip44),
+     MP_ROM_PTR(&mod_trezorapp_AppImage_slip44_obj)},
 };
 static MP_DEFINE_CONST_DICT(mod_trezorapp_AppImage_locals_dict,
                             mod_trezorapp_AppImage_locals_dict_table);

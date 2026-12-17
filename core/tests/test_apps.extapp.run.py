@@ -12,16 +12,21 @@ _INSTANCE_ID = 42
 
 
 class FakeImage:
-    def __init__(self, exits=False, task_id_fails=False):
+    def __init__(self, exits=False, task_id_fails=False, paths=(), slip44=1):
         self.exits = exits
         self.task_id_fails = task_id_fails
+        self.paths = paths
+        self._slip44 = slip44
         self.running = False
 
     def allowed_curves(self):
         return iter(())
 
     def allowed_paths(self):
-        return iter(())
+        return iter(self.paths)
+
+    def slip44(self):
+        return self._slip44
 
     def run(self):
         # an app that exits or crashes before its first yield
@@ -95,6 +100,20 @@ class TestStartApp(unittest.TestCase):
         session = self.start()
         self.assertIs(session.image, self.image)
         self.assertEqual(session.instance_id, _INSTANCE_ID)
+
+    def test_coin_type_is_manifest_slip44(self):
+        self.image = FakeImage(paths=["m/44'/coin_type'/account'/0/0"], slip44=195)
+        schema = self.start().schemas[0]
+        self.assertTrue(schema.match([H_(44), H_(195), H_(0), 0, 0]))
+        # not the testnet ID
+        self.assertFalse(schema.match([H_(44), H_(1), H_(0), 0, 0]))
+
+    def test_hardened_slip44_not_started(self):
+        self.image = FakeImage(slip44=H_(195))
+        with self.assertRaises(DataError):
+            self.start()
+        self.assertFalse(self.image.running)
+        self.assertEqual(self.cleanups, 1)
 
     def test_exit_during_startup(self):
         self.image = FakeImage(exits=True)

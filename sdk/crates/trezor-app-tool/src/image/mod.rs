@@ -155,6 +155,7 @@ pub fn convert_elf_to_bin(
         paths: pack_str_array(&metadata::paths(package)?, "paths")?,
         reserved2: [0; 2],
         ipc_buffer_size: U32::new(ipc_buffer_size),
+        slip44: U32::new(metadata::slip44(package)?),
     };
 
     let bin_path = elf_path.with_extension("bin");
