@@ -178,7 +178,7 @@ def boot_header_model_id(header: Any) -> str:
 MANIFEST_MAGIC = b"TRZD"
 _MANIFEST_FIXED = struct.Struct("<4sI4s32sI")
 _MANIFEST_MODULE = struct.Struct("<IIIII32s")
-# firmware_manifest_proof_t: u32 node_count + nodes, right after the manifest,
+# firmware_proof_t: u32 node_count + nodes, right after the manifest,
 # outside the variant leaf.
 _PROOF_COUNT = struct.Struct("<I")
 _ZERO32 = b"\x00" * 32
@@ -247,7 +247,7 @@ def _manifest_len(fw: bytes | bytearray) -> int:
 
 
 def build_manifest_proof(proof_nodes: list[bytes]) -> bytes:
-    """Serialize firmware_manifest_proof_t (empty proof = zero count)."""
+    """Serialize firmware_proof_t (empty proof = zero count)."""
     if len(proof_nodes) > FW_MANIFEST_PROOF_MAX_NODES:
         raise ValueError(
             f"proof {len(proof_nodes)} > {FW_MANIFEST_PROOF_MAX_NODES} nodes"
