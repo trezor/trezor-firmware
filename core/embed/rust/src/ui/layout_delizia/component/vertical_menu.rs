@@ -314,7 +314,7 @@ impl crate::trace::Trace for VerticalMenu {
     }
 }
 
-pub const VERTICAL_MENU_ITEMS: usize = 6;
+pub const VERTICAL_MENU_ITEMS: usize = 32;
 
 /// `select_menu()` builds these out of a list already bounded by
 /// `MAX_MENU_ITEMS`, pushing with `unwrap!`, which panics on overflow rather

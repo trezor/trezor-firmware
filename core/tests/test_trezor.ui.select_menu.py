@@ -7,6 +7,9 @@ from trezor import io, utils
 STANDARD = trezorui_api.MenuItemIntent.STANDARD
 DANGER = trezorui_api.MenuItemIntent.DANGER
 
+# `MAX_MENU_ITEMS` in Rust (`ui_firmware.rs`)
+MAX_MENU_ITEMS = 32
+
 
 def click(layout, x, y):
     layout.touch_event(io.TOUCH_START, x, y)
@@ -105,7 +108,7 @@ class TestSelectMenu(unittest.TestCase):
         # beyond MAX_MENU_ITEMS the list is rejected before it reaches the layout,
         # so this is an OverflowError rather than this model's NotImplementedError
         with self.assertRaises(OverflowError):
-            self.make_menu(items=[("Item", STANDARD)] * 7)
+            self.make_menu(items=[("Item", STANDARD)] * (MAX_MENU_ITEMS + 1))
 
     def test_unknown_intent(self):
         with self.assertRaises(OverflowError):
