@@ -114,7 +114,7 @@ def print_firmware_version(
         _print_firmware_model(fw.bootloader.header.hw_model)
         modules = ", ".join(
             getattr(e.module_type, "name", str(e.module_type)).lower()
-            for e in fw.firmware.manifest.entries
+            for e in fw.firmware.manifest.modules
         )
         variant = getattr(
             fw.firmware.manifest.firmware_variant,
@@ -335,7 +335,7 @@ def _verify_one_model(
                 sys.exit(4)
         modules = ", ".join(
             getattr(e.module_type, "name", str(e.module_type)).lower()
-            for e in bundle.firmware.manifest.entries
+            for e in bundle.firmware.manifest.modules
         )
         click.echo(f"  {name}: folds to firmware_root, code intact ({modules})")
 

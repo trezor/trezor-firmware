@@ -49,7 +49,7 @@ __all__ = [
     "FW_MANIFEST_PROOF_MAX_NODES",
     "FW_MANIFEST_REGION",
     "FirmwareVariant",
-    "ManifestEntry",
+    "FirmwareModule",
     "ModuleType",
     "PqSecureBundle",
     "PqSecureFirmware",
@@ -81,7 +81,7 @@ DEFAULT_CHUNK_SIZE = 0x2000
 CHAIN_SEED_TAG = b"\x01"
 CHAIN_STEP_TAG = b"\x02"
 
-# Manifest header/entry sizes; SUBCON has no fixed size (length-prefixed array).
+# Manifest header/module sizes; SUBCON has no fixed size (length-prefixed array).
 _MANIFEST_HEADER_SIZE = 4 + 4 + 4 + 32 + 4  # magic, variant, version, tr_root, count
 _MANIFEST_ENTRY_SIZE = 4 * 5 + 32
 _MANIFEST_COUNT_OFFSET = 4 + 4 + 4 + 32  # module_count, the last header field
@@ -108,7 +108,7 @@ class ModuleType(IntEnum):
     PRODTEST = 3
 
 
-#: The entry the bootloader hands control to; exactly one per manifest.
+#: The module the bootloader hands control to; exactly one per manifest.
 ENTRY_FLAG_BOOT = 0x1
 
 
@@ -153,7 +153,7 @@ def authenticity_bytes(manifest: bytes) -> bytes:
     """The manifest bytes a variant leaf hashes; must match
     ``firmware_manifest_variant_leaf()`` (firmware_manifest.c) byte for byte.
 
-    Custom variant only: firmware_version and the APP entry's size + code_hash
+    Custom variant only: firmware_version and the APP module's size + code_hash
     are zeroed; a malformed custom manifest is hashed verbatim.
     """
     (variant,) = struct.unpack_from("<I", manifest, 4)
@@ -183,8 +183,8 @@ def variant_leaf(manifest: bytes) -> bytes:
     return merkle_tree.leaf_hash(authenticity_bytes(manifest))
 
 
-class ManifestEntry(SanityCheckedStruct):
-    """One module in the manifest directory (``firmware_manifest_entry_t``)."""
+class FirmwareModule(SanityCheckedStruct):
+    """One module in the manifest directory (``firmware_module_t``)."""
 
     module_type: ModuleType | int
     flags: int
@@ -216,7 +216,7 @@ class PqSecureManifest(SanityCheckedStruct):
     firmware_variant: FirmwareVariant | int
     firmware_version: tuple[int, int, int, int]
     translations_root: bytes
-    entries: list[ManifestEntry] = subcon(ManifestEntry)
+    modules: list[FirmwareModule] = subcon(FirmwareModule)
 
     # fmt: off
     SUBCON = c.Struct(
@@ -224,7 +224,7 @@ class PqSecureManifest(SanityCheckedStruct):
         "firmware_variant" / EnumAdapter(c.Int32ul, FirmwareVariant),
         "firmware_version" / TupleAdapter(c.Int8ul, c.Int8ul, c.Int8ul, c.Int8ul),
         "translations_root" / c.Bytes(32),
-        "entries" / c.PrefixedArray(c.Int32ul, ManifestEntry.SUBCON),
+        "modules" / c.PrefixedArray(c.Int32ul, FirmwareModule.SUBCON),
     )
     # fmt: on
 
@@ -232,16 +232,16 @@ class PqSecureManifest(SanityCheckedStruct):
     def is_custom(self) -> bool:
         return self.firmware_variant == FirmwareVariant.CUSTOM
 
-    def boot_entry(self) -> ManifestEntry:
-        boot = [e for e in self.entries if e.is_boot]
+    def boot_module(self) -> FirmwareModule:
+        boot = [e for e in self.modules if e.is_boot]
         if len(boot) != 1:
             raise FirmwareIntegrityError(
-                f"manifest has {len(boot)} boot entries, expected exactly 1"
+                f"manifest has {len(boot)} boot modules, expected exactly 1"
             )
         return boot[0]
 
-    def entry(self, module_type: ModuleType) -> ManifestEntry | None:
-        return next((e for e in self.entries if e.module_type == module_type), None)
+    def module(self, module_type: ModuleType) -> FirmwareModule | None:
+        return next((e for e in self.modules if e.module_type == module_type), None)
 
 
 class PqSecureFirmware:
@@ -319,21 +319,21 @@ class PqSecureFirmware:
         """Fold this variant's leaf through its embedded co-path."""
         return merkle_tree.evaluate_proof(self.authenticity_bytes(), self.proof)
 
-    def module_code(self, entry: ManifestEntry) -> bytes:
-        code = self.data[entry.addr : entry.addr + entry.size]
-        if len(code) != entry.size:
+    def module_code(self, module: FirmwareModule) -> bytes:
+        code = self.data[module.addr : module.addr + module.size]
+        if len(code) != module.size:
             raise FirmwareIntegrityError(
-                f"module at 0x{entry.addr:x} runs past the image "
-                f"({len(code)} of {entry.size} B present)"
+                f"module at 0x{module.addr:x} runs past the image "
+                f"({len(code)} of {module.size} B present)"
             )
         return code
 
     def validate_code_hashes(self) -> None:
         """Check every module's code against its authenticated ``code_hash``."""
-        for entry in self.manifest.entries:
-            actual = module_code_hash(self.module_code(entry), entry.chunk_size)
-            if actual != entry.code_hash:
-                name = getattr(entry.module_type, "name", entry.module_type)
+        for module in self.manifest.modules:
+            actual = module_code_hash(self.module_code(module), module.chunk_size)
+            if actual != module.code_hash:
+                name = getattr(module.module_type, "name", module.module_type)
                 raise FirmwareIntegrityError(f"code_hash mismatch for module {name}")
 
     def chunk_prev_hashes(self) -> dict[int, bytes]:
@@ -341,10 +341,10 @@ class PqSecureFirmware:
         a block is looked up by ``offset + length``. Absent keys are expected
         (innermost chunk of a module, manifest region)."""
         out: dict[int, bytes] = {}
-        for entry in self.manifest.entries:
-            code = self.module_code(entry)
-            for k, h in enumerate(module_chain_intermediates(code, entry.chunk_size)):
-                out[entry.addr + (k + 1) * entry.chunk_size] = h
+        for module in self.manifest.modules:
+            code = self.module_code(module)
+            for k, h in enumerate(module_chain_intermediates(code, module.chunk_size)):
+                out[module.addr + (k + 1) * module.chunk_size] = h
         return out
 
 
