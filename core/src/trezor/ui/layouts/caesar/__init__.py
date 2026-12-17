@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
     from apps.stellar.tokens import StellarToken
 
-    from ..common import ExceptionType, PropertyType, StrPropertyType
+    from ..common import ExceptionType, InfoMenuItem, PropertyType, StrPropertyType
     from ..menu import Menu, MenuLeaf
     from ..properties import AboveThreshold
     from ..slip24 import Refund, Trade
@@ -973,7 +973,7 @@ async def confirm_properties(
     hold: bool = False,
     br_code: ButtonRequestType = ButtonRequestType.ConfirmOutput,
     verb: str | None = None,
-    info_items: Sequence[tuple[str, str, str | None]] | None = None,
+    info_items: Sequence[InfoMenuItem] | None = None,
 ) -> None:
 
     assert props

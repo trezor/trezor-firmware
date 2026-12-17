@@ -17,12 +17,12 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Iterable, Sequence
     from typing import Any, NoReturn, TypeVar
 
-    from trezor.ui.layouts.menu import MenuLeaf
+    from trezor.ui.layouts.menu import MenuLeaf, MenuNode
     from trezorui_api import PropertyType, StrPropertyType
 
     from apps.stellar.tokens import StellarToken
 
-    from ..common import ExceptionType
+    from ..common import ExceptionType, InfoMenuItem
     from ..properties import AboveThreshold
     from ..slip24 import Refund, Trade
 
@@ -918,21 +918,17 @@ async def confirm_properties(
     hold: bool = False,
     br_code: ButtonRequestType = ButtonRequestType.ConfirmOutput,
     verb: str | None = None,
-    info_items: Sequence[tuple[str, str, str | None]] | None = None,
+    info_items: Sequence[InfoMenuItem] | None = None,
 ) -> None:
-    """`info_items` are menu entries: (menu label, content, page title)."""
+    """`info_items` are menu entries: (menu label, content, page title).
+    A sequence of entries as the content makes the entry a submenu."""
 
     assert props
     from trezor.ui.layouts.menu import Menu, cancel_leaf, confirm_with_menu
 
-    menu_items = []
-    for name, value, page_title in info_items or ():
-        page_title = page_title or name
-        # A property labelled with the page title is drawn in plain monospace
-        # without the label; a bare string would be chunked like an address.
-        menu_items.append(
-            create_info_menu_leaf(name, [(page_title, value, True)], page_title)
-        )
+    menu_items: list[MenuNode[None]] = [
+        _info_menu_node(*item) for item in info_items or ()
+    ]
     menu_items.append(cancel_leaf(TR.buttons__cancel))
     menu = Menu(menu_items)
 
@@ -945,6 +941,19 @@ async def confirm_properties(
         external_menu=True,
     ) as layout:
         await confirm_with_menu(layout, menu, br_name, br_code)
+
+
+def _info_menu_node(
+    name: str, content: str | Sequence[InfoMenuItem], page_title: str | None
+) -> MenuNode[None]:
+    from trezor.ui.layouts.menu import Menu
+
+    if not isinstance(content, str):
+        return Menu([_info_menu_node(*item) for item in content], name)
+    page_title = page_title or name
+    # A property labelled with the page title is drawn in plain monospace
+    # without the label; a bare string would be chunked like an address.
+    return create_info_menu_leaf(name, [(page_title, content, True)], page_title)
 
 
 async def confirm_total(

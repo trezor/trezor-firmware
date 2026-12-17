@@ -19,8 +19,8 @@ if TYPE_CHECKING:
 
     from apps.stellar.tokens import StellarToken
 
-    from ..common import ExceptionType, PropertyType, StrPropertyType
-    from ..menu import MenuLeaf
+    from ..common import ExceptionType, InfoMenuItem, PropertyType, StrPropertyType
+    from ..menu import MenuLeaf, MenuNode
     from ..properties import AboveThreshold
     from ..slip24 import Refund, Trade
 
@@ -920,9 +920,10 @@ async def confirm_properties(
     hold: bool = False,
     br_code: ButtonRequestType = ButtonRequestType.ConfirmOutput,
     verb: str | None = None,
-    info_items: Sequence[tuple[str, str, str | None]] | None = None,
+    info_items: Sequence[InfoMenuItem] | None = None,
 ) -> None:
-    """`info_items` are menu entries: (menu label, content, page title)."""
+    """`info_items` are menu entries: (menu label, content, page title).
+    A sequence of entries as the content makes the entry a submenu."""
 
     assert props
 
@@ -943,13 +944,20 @@ async def confirm_properties(
         from trezor.ui.layouts.menu import Menu, cancel_leaf, confirm_with_menu
 
         menu = Menu(
-            [
-                create_info_menu_leaf(name, value, page_title)
-                for name, value, page_title in info_items
-            ]
+            [_info_menu_node(*item) for item in info_items]
             + [cancel_leaf(TR.buttons__cancel, confirm=trezorui_api.confirm_cancel)]
         )
         return await confirm_with_menu(layout, menu, br_name, br_code)
+
+
+def _info_menu_node(
+    name: str, content: str | Sequence[InfoMenuItem], page_title: str | None
+) -> MenuNode[None]:
+    from trezor.ui.layouts.menu import Menu
+
+    if not isinstance(content, str):
+        return Menu([_info_menu_node(*item) for item in content], name)
+    return create_info_menu_leaf(name, content, page_title)
 
 
 async def confirm_total(
