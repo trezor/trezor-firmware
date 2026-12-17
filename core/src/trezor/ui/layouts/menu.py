@@ -8,7 +8,7 @@ from trezor.wire import ActionCancelled
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable, Sequence
-    from typing import Generic, TypeAlias, overload
+    from typing import Any, Generic, TypeAlias, overload
 
     from typing_extensions import TypeVar
 
@@ -140,6 +140,24 @@ def cancel_leaf(
         raise RuntimeError  # unexpected result from the confirmation layout
 
     return MenuLeaf(name, _interact, intent=trezorui_api.MenuItemIntent.DANGER)
+
+
+def qr_leaf(title: str, data: str, case_sensitive: bool) -> "MenuLeaf[Any]":
+    """A menu entry showing `data` as a QR code, without any address details."""
+    from trezor import TR
+
+    return leaf_from_layout(
+        TR.address__qr_code,
+        lambda: trezorui_api.show_address_details(
+            qr_title=title,
+            address=data,
+            case_sensitive=case_sensitive,
+            details_title="",
+            account=None,
+            path=None,
+            xpubs=[],
+        ),
+    )
 
 
 class MenuResult(Generic[R]):

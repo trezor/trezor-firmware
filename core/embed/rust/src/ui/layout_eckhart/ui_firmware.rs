@@ -6,9 +6,9 @@ use super::component::Button;
 use super::firmware::{
     ActionBar, Bip39Input, ConfirmHomescreen, DeviceMenuScreen, DurationInput, Header, HeaderMsg,
     Hint, Homescreen, LabelInput, MnemonicKeyboard, NumberInput, PinKeyboard, ProgressScreen,
-    SelectWordCountScreen, SelectWordScreen, SetBrightnessScreen, ShortMenuVec, Slip39Input,
-    StringKeyboard, TextScreen, TextScreenMsg, ValueInputScreen, ValueInputScreenMsg, VerticalMenu,
-    VerticalMenuScreen, VerticalMenuScreenMsg,
+    QrScreen, SelectWordCountScreen, SelectWordScreen, SetBrightnessScreen, ShortMenuVec,
+    Slip39Input, StringKeyboard, TextScreen, TextScreenMsg, ValueInputScreen, ValueInputScreenMsg,
+    VerticalMenu, VerticalMenuScreen, VerticalMenuScreenMsg,
 };
 use super::theme::firmware::{button_actionbar_danger, button_confirm};
 use super::theme::gradient::Gradient;
@@ -30,7 +30,7 @@ use crate::ui::component::text::paragraphs::{
 use crate::ui::component::text::TextStyle;
 #[cfg(feature = "ble")]
 use crate::ui::component::{BLEHandler, BLEHandlerMode};
-use crate::ui::component::{ComponentExt as _, Empty, FormattedText, Timeout};
+use crate::ui::component::{ComponentExt as _, Empty, FormattedText, Qr, Timeout};
 use crate::ui::flow::FlowMsg;
 use crate::ui::geometry::{Alignment, LinearPlacement, Offset};
 use crate::ui::layout::menu_item_intent::MenuItemIntent;
@@ -971,15 +971,22 @@ impl FirmwareUI for UIEckhart {
     }
 
     fn show_address_details(
-        _qr_title: TString<'static>,
-        _address: TString<'static>,
-        _case_sensitive: bool,
+        qr_title: TString<'static>,
+        address: TString<'static>,
+        case_sensitive: bool,
         _details_title: TString<'static>,
         _account: Option<(TString<'static>, TString<'static>)>,
         _path: Option<(TString<'static>, TString<'static>)>,
         _xpubs: Obj,
     ) -> Result<impl LayoutMaybeTrace, Error> {
-        Err::<RootComponent<Empty, ModelUI>, Error>(Error::NotImplementedError)
+        // Only the QR code. Account, path and xpubs are not shown here: unlike
+        // Bolt, this layout gives them their own "Account info" menu entry next
+        // to the QR code (see `flow::receive`), as Caesar does.
+        let qr = address
+            .map(|s| Qr::new(s, case_sensitive))
+            .map_err(|_| Error::ValueError(c"Invalid QR code"))?;
+        let screen = QrScreen::new(qr_title, qr).map(|_| Some(FlowMsg::Cancelled));
+        flow::util::single_page(screen)
     }
 
     fn show_checklist(

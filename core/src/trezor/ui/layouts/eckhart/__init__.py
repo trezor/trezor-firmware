@@ -15,7 +15,7 @@ from ..common import (
 if TYPE_CHECKING:
     from buffer_types import AnyBytes, StrOrBytes
     from collections.abc import Awaitable, Iterable, Sequence
-    from typing import NoReturn, TypeVar
+    from typing import Any, NoReturn, TypeVar
 
     from trezor.ui.layouts.menu import MenuLeaf
     from trezorui_api import PropertyType, StrPropertyType
@@ -816,7 +816,14 @@ def confirm_address(
     br_code: ButtonRequestType = BR_CODE_OTHER,
     info_items: Iterable[StrPropertyType] | None = None,
     info_title: str | None = None,
+    qr: bool = False,
+    qr_address: str | None = None,
+    qr_case_sensitive: bool = True,
 ) -> Awaitable[None]:
+    """`qr` adds a "QR code" menu entry, of `qr_address` if given, else `address`."""
+    from trezor.ui.layouts.menu import qr_leaf
+
+    qr_items = [qr_leaf(title, qr_address or address, qr_case_sensitive)] if qr else []
     return confirm_value(
         title,
         address,
@@ -829,6 +836,7 @@ def confirm_address(
         footer=footer,
         info_items=info_items,
         info_title=info_title,
+        extra_menu_items=qr_items,
     )
 
 
@@ -863,6 +871,7 @@ async def confirm_value(
     info_items: Iterable[StrPropertyType] | None = None,
     info_title: str | None = None,
     footer: tuple[str, bool] | None = None,
+    extra_menu_items: Sequence[MenuLeaf[Any]] = (),
 ) -> None:
     """General confirmation dialog, used by many other confirm_* functions."""
     from trezor.ui.layouts.menu import Menu, cancel_leaf, confirm_with_menu
@@ -876,6 +885,7 @@ async def confirm_value(
         if info_items
         else []
     )
+    menu_items[:0] = extra_menu_items
     menu_items.append(cancel_leaf(TR.buttons__cancel))
     menu = Menu(menu_items)
 
