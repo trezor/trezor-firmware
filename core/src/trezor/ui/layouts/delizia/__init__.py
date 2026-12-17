@@ -943,8 +943,6 @@ async def confirm_total(
     title: str | None = None,
     total_label: str | None = None,
     fee_label: str | None = None,
-    source_account: str | None = None,
-    source_account_path: str | None = None,
     account_title: str | None = None,
     account_items: Iterable[StrPropertyType] | None = None,
     fee_items: Iterable[StrPropertyType] | None = None,
