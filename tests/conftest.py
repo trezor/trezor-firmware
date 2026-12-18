@@ -24,7 +24,6 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
-import xdist
 
 from trezorlib import messages
 from trezorlib._internal.emulator import TropicModel
