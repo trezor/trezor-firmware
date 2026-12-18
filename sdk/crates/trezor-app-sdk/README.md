@@ -261,8 +261,8 @@ SDK functions backed by Core.
 The `test` feature provides no entry point, so the app keeps its own
 `#[trezor_app_sdk::app]` without a `cfg`.
 
-The SDK's own tests and doctests have no app, so they need `test_app`, which
-adds an entry point: `cargo test --features test_app`.
+The SDK's own tests and doctests have no app, so they need `stub_app`, which
+adds a stub entry point: `cargo test --features stub_app`.
 
 ## The App ABI
 

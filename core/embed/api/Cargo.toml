@@ -26,9 +26,9 @@ io.workspace = true
 
 [dev-dependencies]
 hex.workspace = true
-# the fixtures build requests with `ui`, as an app does; `test_app` as the
+# the fixtures build requests with `ui`, as an app does; `stub_app` as the
 # tests have no app entry point
-trezor-app-sdk = { workspace = true, features = ["test_app"] }
+trezor-app-sdk = { workspace = true, features = ["stub_app"] }
 
 [features]
 

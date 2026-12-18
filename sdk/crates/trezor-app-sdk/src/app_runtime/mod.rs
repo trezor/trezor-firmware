@@ -41,7 +41,7 @@ pub fn app() -> crate::error::Result<()>;
 
 /// The SDK's own implementation, so its unit tests and doctests link without
 /// an app.
-#[cfg(any(test, feature = "test_app"))]
+#[cfg(any(test, feature = "stub_app"))]
 #[app]
 fn app_test_impl() -> crate::error::Result<()> {
     // tests never run the app, so a call is a bug in the test
