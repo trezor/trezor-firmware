@@ -11,7 +11,7 @@ from apps.bitcoin.keychain import validate_path_against_script_type
 from apps.common.paths import validate_path
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Awaitable, Sequence
 
     from trezor.messages import (
         MiniscriptDerivation,
@@ -118,22 +118,28 @@ async def validate_policy(
         path_suffix = [change_idx, 0]
         path = own_derivation_path + path_suffix
 
-        await validate_path(
-            keychain,
-            path,
-            validate_path_against_script_type(
-                coin,
-                msg=None,
-                address_n=path,
-                script_type=script_type,
-                miniscript=True,
-            ),
-        )
+        await validate_miniscript_path(keychain, coin, path, script_type)
         from_root = keychain.derive(path).public_key()
         if from_root != derive_node(own_key, *path_suffix).public_key():
             raise DataError("Own key derivation mismatch")
 
     return MiniscriptRegisteredInfo(name=name)
+
+
+def validate_miniscript_path(
+    keychain: Keychain, coin: CoinInfo, path: Bip32Path, script_type: InputScriptType
+) -> Awaitable[None]:
+    return validate_path(
+        keychain,
+        path,
+        validate_path_against_script_type(
+            coin,
+            msg=None,
+            address_n=path,
+            script_type=script_type,
+            miniscript=True,
+        ),
+    )
 
 
 class RegisteredPolicy:
