@@ -798,6 +798,8 @@ class MessageType(IntEnum):
     ContactIdentity = 2301
     ContactAuthorize = 2302
     ContactAuthorization = 2303
+    ContactAttestMessagingKey = 2304
+    ContactMessagingKeyAttestation = 2305
     TronGetAddress = 2200
     TronAddress = 2201
     TronSignTx = 2202
@@ -3281,6 +3283,37 @@ class ContactAuthorization(protobuf.MessageType):
         mac: bytes,
     ) -> None:
         self.mac = mac
+
+
+class ContactAttestMessagingKey(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2304
+    FIELDS = {
+        1: protobuf.Field("messaging_pubkey", "bytes", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        messaging_pubkey: bytes,
+    ) -> None:
+        self.messaging_pubkey = messaging_pubkey
+
+
+class ContactMessagingKeyAttestation(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2305
+    FIELDS = {
+        1: protobuf.Field("pubkey", "bytes", repeated=False, required=True),
+        2: protobuf.Field("signature", "bytes", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        pubkey: bytes,
+        signature: bytes,
+    ) -> None:
+        self.pubkey = pubkey
+        self.signature = signature
 
 
 class CipherKeyValue(protobuf.MessageType):
