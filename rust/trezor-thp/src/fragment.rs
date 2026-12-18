@@ -281,7 +281,7 @@ mod test {
 
     #[test]
     fn test_roundtrip() {
-        const DATA: &'static [u8] = b"The Quick Brown Fox Jumps Over the Lazy Dog The Quick Brown Fox Jumps Over the Lazy Dog";
+        const DATA: &[u8] = b"The Quick Brown Fox Jumps Over the Lazy Dog The Quick Brown Fox Jumps Over the Lazy Dog";
         const PACKET_SIZE: usize = 13;
 
         for i in 0..DATA.len() {
@@ -302,7 +302,7 @@ mod test {
 
     #[test]
     fn test_reassemble_single_roundtrip() {
-        const DATA: &'static [u8] = b"The Quick Brown Fox Jumps Over the Lazy Dog The Quick Brown Fox Jumps Over the Lazy Dog";
+        const DATA: &[u8] = b"The Quick Brown Fox Jumps Over the Lazy Dog The Quick Brown Fox Jumps Over the Lazy Dog";
 
         for i in 0..DATA.len() {
             let source = &DATA[..i];

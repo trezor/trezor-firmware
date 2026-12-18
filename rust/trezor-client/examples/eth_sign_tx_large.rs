@@ -9,7 +9,7 @@ fn main() {
     let signature = trezor
         .ethereum_sign_tx(
             // default ETH path
-            vec![44 + (1 << 31), 60 + (1 << 31), 0 + (1 << 31), 0, 0],
+            vec![44 + (1 << 31), 60 + (1 << 31), 1 << 31, 0, 0],
             vec![],
             vec![],
             vec![],

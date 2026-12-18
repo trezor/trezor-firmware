@@ -65,6 +65,21 @@ trezor_message_impl! {
     FirmwareRequest => MessageType_FirmwareRequest,
     ProdTestT1 => MessageType_ProdTestT1,
     BleUnpair => MessageType_BleUnpair,
+    GetPublicKey => MessageType_GetPublicKey,
+    PublicKey => MessageType_PublicKey,
+    SignTx => MessageType_SignTx,
+    TxRequest => MessageType_TxRequest,
+    TxAck => MessageType_TxAck,
+    GetAddress => MessageType_GetAddress,
+    Address => MessageType_Address,
+    SignMessage => MessageType_SignMessage,
+    VerifyMessage => MessageType_VerifyMessage,
+    MessageSignature => MessageType_MessageSignature,
+    GetOwnershipId => MessageType_GetOwnershipId,
+    OwnershipId => MessageType_OwnershipId,
+    GetOwnershipProof => MessageType_GetOwnershipProof,
+    OwnershipProof => MessageType_OwnershipProof,
+    AuthorizeCoinJoin => MessageType_AuthorizeCoinJoin,
     CipherKeyValue => MessageType_CipherKeyValue,
     CipheredKeyValue => MessageType_CipheredKeyValue,
     SignIdentity => MessageType_SignIdentity,
@@ -117,25 +132,6 @@ trezor_message_impl! {
     ExtAppDataChunkAck => MessageType_ExtAppDataChunkAck,
     ExtAppMessage => MessageType_ExtAppMessage,
     ExtAppResponse => MessageType_ExtAppResponse,
-}
-
-#[cfg(feature = "bitcoin")]
-trezor_message_impl! {
-    GetPublicKey => MessageType_GetPublicKey,
-    PublicKey => MessageType_PublicKey,
-    SignTx => MessageType_SignTx,
-    TxRequest => MessageType_TxRequest,
-    TxAck => MessageType_TxAck,
-    GetAddress => MessageType_GetAddress,
-    Address => MessageType_Address,
-    SignMessage => MessageType_SignMessage,
-    VerifyMessage => MessageType_VerifyMessage,
-    MessageSignature => MessageType_MessageSignature,
-    GetOwnershipId => MessageType_GetOwnershipId,
-    OwnershipId => MessageType_OwnershipId,
-    GetOwnershipProof => MessageType_GetOwnershipProof,
-    OwnershipProof => MessageType_OwnershipProof,
-    AuthorizeCoinJoin => MessageType_AuthorizeCoinJoin,
 }
 
 #[cfg(feature = "cardano")]

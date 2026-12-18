@@ -166,6 +166,24 @@ jobs:
       - run: echo "${PULL_COMMENT}" >> $GITHUB_STEP_SUMMARY
         if: ${{ always() && matrix.coins == 'universal' }}
 
+  legacy_rust_client_test:
+    name: Rust trezor-client tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: legacy_emu
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3  # v8.0.0
+        with:
+          name: legacy-emu-universal-debuglink-noasan
+          path: legacy/firmware
+      - run: chmod +x legacy/firmware/*.elf
+      - uses: $/.github/actions/environment
+      - run: $UV_RUN legacy/script/run_with_emulator.py cargo test --manifest-path rust/trezor-client/Cargo.toml
+
   legacy_upgrade_test:
     name: Upgrade test
     runs-on: ubuntu-latest

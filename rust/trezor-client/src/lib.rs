@@ -1,162 +1,99 @@
 //! # Trezor API library
 //!
-//! ## Connecting
+//! ## Features
 //!
-//! Use the public top-level methods `find_devices()` and `unique()` to find devices.  When using
-//! `find_devices()`, a list of different available devices is returned.  To connect to one or more
-//! of them, use their `connect()` method. Connecting requires a [`Config`] with the name of the
-//! application.
+//! - `client` (default): blocking client communicating with the devices, see below.
+//! - `webusb` (default): connecting to devices over USB, requires libusb.
+//! - `bitcoin`, `ethereum` and `solana` (default): protobuf messages and client implementations for
+//!   the coins. Other coins, e.g. `cardano`, only have protobuf messages.
 //!
-//! Operations that need the seed require a session, see [`Trezor::new_session`].
-//!
-//! ## Logging
-//!
-//! We use the log package interface, so any logger that supports log can be attached.
-//! Please be aware that `trace` logging can contain sensitive data.
+//! Without `client`, the crate provides the protobuf messages ([`protos`] and
+//! [`TrezorMessage`]), the protocol v1 codec ([`protocol::v1`]), builders of requests
+//! ([`requests`]) and parsers of responses ([`responses`]), e.g. for applications that handle
+//! the communication with the device themselves.
+#![cfg_attr(
+    feature = "client",
+    doc = r#"
+## Connecting
 
+Use the public top-level methods `find_devices()` and `unique()` to find devices.  When using
+`find_devices()`, a list of different available devices is returned.  To connect to one or more
+of them, use their `connect()` method. Connecting requires a [`Config`] with the name of the
+application. [`find_devices_by_path()`] selects devices by their path, e.g. `udp:127.0.0.1:21324`
+for the emulator.
+
+The DebugLink of the emulator or of a device with debug firmware is available using
+[`AvailableDevice::connect_debuglink`] or [`Trezor::debuglink`].
+
+Operations that need the seed require a session, see [`Trezor::new_session`].
+
+## Logging
+
+We use the [`tracing`] crate, so any subscriber that supports it can be attached.
+Please be aware that `trace` logging can contain sensitive data.
+"#
+)]
 #![warn(unreachable_pub, rustdoc::all)]
 #![cfg_attr(not(test), warn(unused_crate_dependencies))]
 #![deny(unused_must_use, rust_2018_idioms)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+#[cfg(feature = "client")]
 mod config;
+#[cfg(feature = "client")]
+mod device;
 mod messages;
 
+#[cfg(feature = "client")]
 pub mod client;
 pub mod error;
+pub mod protocol;
 pub mod protos;
+pub mod requests;
+pub mod responses;
+#[cfg(feature = "client")]
 pub mod thp;
+#[cfg(feature = "client")]
 pub mod transport;
 #[cfg(feature = "bitcoin")]
 pub mod utils;
 
+#[cfg(all(feature = "client", feature = "bitcoin"))]
 mod flows {
-    #[cfg(feature = "bitcoin")]
     pub(crate) mod sign_tx;
 }
 
+#[cfg(feature = "client")]
 pub use client::{
-    ButtonRequest, ButtonRequestType, CodeEntryPairing, EntropyRequest, Features, Passphrase,
-    PinMatrixRequestType, Trezor, TrezorResponse, WordCount,
+    ButtonRequestType, CodeEntryPairing, EntropyRequest, Features, PinMatrixRequestType, Trezor,
 };
+#[cfg(feature = "client")]
 pub use config::Config;
-pub use error::{Error, Result, ThpError};
+#[cfg(feature = "client")]
+pub use device::{find_devices, find_devices_by_path, unique, AvailableDevice};
+#[cfg(feature = "client")]
+pub use error::ThpError;
+pub use error::{Error, Result};
 pub use messages::TrezorMessage;
+#[cfg(feature = "client")]
+pub use protocol::ProtocolVersion;
+pub use requests::{Passphrase, WordCount};
+#[cfg(feature = "client")]
 pub use thp::PairingCredential;
-pub use transport::ProtocolVersion;
 
-#[cfg(feature = "bitcoin")]
+#[cfg(all(feature = "client", feature = "bitcoin"))]
 pub use flows::sign_tx::SignTxProgress;
 #[cfg(feature = "bitcoin")]
 pub use protos::InputScriptType;
 
-use std::fmt;
-use tracing::{debug, warn};
-use transport::{udp::UdpTransport, webusb::WebUsbTransport};
-
-/// The different kind of Trezor device models.
-#[derive(PartialEq, Eq, Clone, Debug, Copy)]
-pub enum Model {
-    TrezorLegacy,
-    Trezor,
-    TrezorBootloader,
-    TrezorEmulator,
-}
-
-impl fmt::Display for Model {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-impl Model {
-    pub const fn as_str(&self) -> &'static str {
-        match self {
-            Model::TrezorLegacy => "Trezor (legacy)",
-            Model::Trezor => "Trezor",
-            Model::TrezorBootloader => "Trezor (bootloader)",
-            Model::TrezorEmulator => "Trezor Emulator",
-        }
-    }
-}
-
-/// A device found by the `find_devices()` method.  It can be connected to using the `connect()`
-/// method.
-#[derive(Debug)]
-pub struct AvailableDevice {
-    pub model: Model,
-    pub debug: bool,
-    transport: transport::AvailableDeviceTransport,
-}
-
-impl fmt::Display for AvailableDevice {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} (transport: {}) (debug: {})", self.model, &self.transport, self.debug)
-    }
-}
-
-impl AvailableDevice {
-    /// Connect to the device.
-    ///
-    /// To detect the protocol, a `Cancel` message is sent to the device, unless it is a debug
-    /// link. On a device using protocol v1, this aborts any operation in progress, e.g. one
-    /// started by another application.
-    ///
-    /// For THP devices, this allocates a new channel and performs the handshake, using a
-    /// matching credential from `config` if there is one. If the device is locked, the user
-    /// may be asked to unlock it, see [`Config::try_to_unlock`].
-    pub fn connect(self, config: &Config) -> Result<Trezor> {
-        let transport = transport::connect(&self, config).map_err(Error::TransportConnect)?;
-        Ok(client::trezor_with_transport(self.model, transport))
-    }
-}
-
-/// Search for all available devices.
-/// Most devices will show up twice both either debugging enables or disabled.
-pub fn find_devices(debug: bool) -> Vec<AvailableDevice> {
-    let mut devices = vec![];
-
-    match WebUsbTransport::find_devices(debug) {
-        Ok(usb) => devices.extend(usb),
-        Err(err) => {
-            warn!("{}", Error::TransportConnect(err))
-        }
-    };
-
-    match UdpTransport::find_devices(debug, None) {
-        Ok(udp) => devices.extend(udp),
-        Err(err) => {
-            warn!("{}", Error::TransportConnect(err))
-        }
-    };
-
-    devices
-}
-
-/// Try to get a single device.  Optionally specify whether debug should be enabled or not.
-/// Can error if there are multiple or no devices available.
-/// For more fine-grained device selection, use `find_devices()`.
-/// When using USB mode, the device will show up both with debug and without debug, so it's
-/// necessary to specify the debug option in order to find a unique one.
-pub fn unique(debug: bool, config: &Config) -> Result<Trezor> {
-    let mut devices = find_devices(debug);
-    match devices.len() {
-        0 => Err(Error::NoDeviceFound),
-        1 => Ok(devices.remove(0).connect(config)?),
-        _ => {
-            debug!("Trezor devices found: {:?}", devices);
-            Err(Error::DeviceNotUnique)
-        }
-    }
-}
-
-#[cfg(test)]
+// The emulator tests use the default features.
+#[cfg(all(test, feature = "client", feature = "bitcoin", feature = "ethereum"))]
 mod tests {
     use std::{
         str::FromStr,
         sync::{
-            atomic::{AtomicBool, Ordering},
-            Arc,
+            atomic::{AtomicBool, AtomicUsize, Ordering},
+            Arc, Mutex,
         },
         thread,
         time::{Duration, Instant},
@@ -165,13 +102,10 @@ mod tests {
     use bitcoin::{bip32::DerivationPath, hex::FromHex};
     use serial_test::serial;
 
-    use crate::{
-        client::handle_interaction,
-        protos::{
-            debug_link_decision::DebugButton, debug_link_get_state::DebugWaitType,
-            DebugLinkDecision, DebugLinkGetPairingInfo, DebugLinkGetState, DebugLinkPairingInfo,
-            DebugLinkState, IdentityType,
-        },
+    use crate::protos::{
+        debug_link_decision::DebugButton, debug_link_get_state::DebugWaitType, DebugLinkDecision,
+        DebugLinkGetPairingInfo, DebugLinkGetState, DebugLinkPairingInfo, DebugLinkState,
+        IdentityType,
     };
 
     use super::*;
@@ -180,29 +114,45 @@ mod tests {
         Config::new("trezor-client tests")
     }
 
+    /// Devices selected by `TREZOR_PATH`, so that the tests can use an emulator on any port.
+    fn find_test_devices() -> Vec<AvailableDevice> {
+        find_devices_by_path(std::env::var("TREZOR_PATH").ok().as_deref())
+    }
+
+    fn find_emulator() -> AvailableDevice {
+        find_test_devices().into_iter().find(|t| t.is_emulator()).expect("No emulator found")
+    }
+
     fn connect_emulator(config: &Config) -> Trezor {
-        find_devices(false)
-            .into_iter()
-            .find(|t| t.model == Model::TrezorEmulator)
-            .expect("No emulator found")
-            .connect(config)
-            .expect("Failed to connect to emulator")
+        find_emulator().connect(config).expect("Failed to connect to emulator")
     }
 
     fn connect_debuglink() -> Trezor {
-        find_devices(true)
-            .into_iter()
-            .find(|t| t.model == Model::TrezorEmulator)
-            .expect("No debug emulator found")
-            .connect(&test_config())
-            .expect("Failed to connect to debug emulator")
+        find_emulator().connect_debuglink().expect("Failed to connect to DebugLink")
     }
 
-    /// Connect to the emulator, pairing if needed.
+    /// Confirm on the emulator using the DebugLink whenever the user needs to, i.e. when the
+    /// emulator sends a button request. Returns the number of confirmations so far.
+    fn confirm_with_debuglink(emulator: &mut Trezor) -> Arc<AtomicUsize> {
+        let debuglink = Mutex::new(connect_debuglink());
+        let confirmations = Arc::new(AtomicUsize::new(0));
+        let counter = confirmations.clone();
+        emulator.set_button_callback(move |_| {
+            let mut decision = DebugLinkDecision::new();
+            decision.set_button(DebugButton::YES);
+            debuglink.lock().unwrap().send_message(decision).expect("Failed to confirm");
+            counter.fetch_add(1, Ordering::Relaxed);
+        });
+        confirmations
+    }
+
+    /// Connect to the emulator, pairing if needed. Confirmations on the device are done using
+    /// the DebugLink, see [`confirm_with_debuglink`].
     fn connect_paired() -> Trezor {
         let mut emulator = connect_emulator(&test_config());
+        confirm_with_debuglink(&mut emulator);
         if emulator.needs_pairing() {
-            with_auto_approve(|| emulator.pair_skip()).expect("Failed to pair");
+            emulator.pair_skip().expect("Failed to pair");
         }
         emulator
     }
@@ -213,41 +163,23 @@ mod tests {
         emulator
     }
 
-    /// Spawn a background thread that continuously sends a "YES" decision to the debug link.
-    fn with_auto_approve<F, T>(f: F) -> T
-    where
-        F: FnOnce() -> T,
-    {
-        let mut debuglink = connect_debuglink();
-
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_clone = stop.clone();
-
-        let mut req = DebugLinkDecision::new();
-        req.set_button(DebugButton::YES);
-
-        thread::scope(|scope| {
-            scope.spawn(move || {
-                while !stop_clone.load(Ordering::Relaxed) {
-                    // DebugLinkDecision has no response; send fire-and-forget then poll
-                    // state (which returns when the firmware has processed the decision).
-                    let _ = debuglink.send_message(req.clone());
-                    let _ = debuglink
-                        .call(DebugLinkGetState::new(), Box::new(|_, m: DebugLinkState| Ok(m)));
-                }
-            });
-            let res = f();
-            stop.store(true, Ordering::Relaxed);
-            res
-        })
+    #[test]
+    #[serial]
+    fn test_emulator_find() {
+        let trezors = find_test_devices();
+        assert!(!trezors.is_empty());
+        assert!(trezors.iter().any(|t| t.is_emulator()));
     }
 
     #[test]
     #[serial]
-    fn test_emulator_find() {
-        let trezors = find_devices(false);
-        assert!(!trezors.is_empty());
-        assert!(trezors.iter().any(|t| t.model == Model::TrezorEmulator));
+    fn test_debuglink() {
+        let emulator = connect_paired();
+        let mut debuglink = emulator.debuglink().expect("Failed to connect to DebugLink");
+        let state: DebugLinkState =
+            debuglink.call(DebugLinkGetState::new()).expect("Failed to read state");
+        // The SLIP-14 seed, also the Trezor One shows no layout tokens.
+        assert_eq!(state.mnemonic_secret(), ["all"; 12].join(" ").as_bytes());
     }
 
     #[test]
@@ -261,7 +193,7 @@ mod tests {
         assert!(features.initialized());
         assert!(!features.pin_protection());
         assert!(!features.passphrase_protection());
-        assert!(["T", "Safe 3", "Safe 5", "Safe 7"].contains(&features.model()));
+        assert!(["1", "T", "Safe 3", "Safe 5", "Safe 7"].contains(&features.model()));
     }
 
     /// Thread started by [`confirm_next_dialog`]. If dropped before [`DialogConfirmer::join`],
@@ -292,10 +224,7 @@ mod tests {
     fn read_layout(debuglink: &mut Trezor) -> String {
         let mut req = DebugLinkGetState::new();
         req.set_wait_layout(DebugWaitType::CURRENT_LAYOUT);
-        let state = debuglink
-            .call(req, Box::new(|_, m: DebugLinkState| Ok(m)))
-            .and_then(|r| r.ok())
-            .expect("Failed to read layout");
+        let state: DebugLinkState = debuglink.call(req).expect("Failed to read layout");
         state.tokens.concat()
     }
 
@@ -303,8 +232,8 @@ mod tests {
     /// different from the current one that is not the homescreen. Call it before the request
     /// that shows the dialog.
     ///
-    /// Unlike `with_auto_approve`, this doesn't confirm any further screens, e.g. the pairing
-    /// code screen, which would cancel pairing when confirmed.
+    /// Unlike [`confirm_with_debuglink`], this doesn't confirm any further screens, e.g. the
+    /// pairing code screen, which would cancel pairing when confirmed.
     fn confirm_next_dialog() -> DialogConfirmer {
         confirm_dialog(true)
     }
@@ -348,11 +277,7 @@ mod tests {
         let mut debuglink = connect_debuglink();
         let mut req = DebugLinkGetPairingInfo::new();
         req.set_channel_id(channel_id.to_be_bytes().to_vec());
-        let info = debuglink
-            .call(req, Box::new(|_, m: DebugLinkPairingInfo| Ok(m)))
-            .expect("Failed to get pairing info")
-            .ok()
-            .expect("Failed to get pairing info");
+        let info: DebugLinkPairingInfo = debuglink.call(req).expect("Failed to get pairing info");
         format!("{:06}", info.code_entry_code())
     }
 
@@ -402,9 +327,9 @@ mod tests {
         config.credentials.push(credential);
         let mut emulator = connect_emulator(&config);
         assert!(!emulator.needs_pairing());
-        with_auto_approve(|| emulator.new_session(Passphrase::Standard))
-            .expect("Failed to open the wallet");
-        assert!(matches!(emulator.ping("hello").unwrap(), TrezorResponse::Ok(())));
+        confirm_with_debuglink(&mut emulator);
+        emulator.new_session(Passphrase::Standard).expect("Failed to open the wallet");
+        emulator.ping("hello").unwrap();
 
         // A message that is too long is rejected, the channel remains usable.
         assert!(matches!(
@@ -413,7 +338,7 @@ mod tests {
                 transport::error::ThpChannelError::InvalidMessage(_)
             )))
         ));
-        assert!(matches!(emulator.ping("hello").unwrap(), TrezorResponse::Ok(())));
+        emulator.ping("hello").unwrap();
     }
 
     #[test]
@@ -472,29 +397,24 @@ mod tests {
         emulator
             .get_address(&path, InputScriptType::SPENDADDRESS, bitcoin::Network::Testnet, false)
             .unwrap()
-            .ok()
-            .unwrap()
     }
 
     fn set_passphrase_protection(emulator: &mut Trezor, enabled: bool) {
-        with_auto_approve(|| {
-            let mut response = emulator.apply_settings(None, Some(enabled), None, None)?;
-            loop {
-                response = match response {
-                    TrezorResponse::ButtonRequest(req) => req.ack()?,
-                    response => return response.ok(),
-                };
-            }
-        })
-        .expect("Failed to change passphrase protection");
+        emulator
+            .apply_settings(None, Some(enabled), None, None)
+            .expect("Failed to change passphrase protection");
     }
 
     /// Opening a passphrase wallet works the same regardless of the protocol.
     #[test]
     #[serial]
     fn test_new_session() {
+        /// The fingerprint of the root key of the SLIP-14 wallet of the emulator.
+        const STANDARD_FINGERPRINT: [u8; 4] = [0x5c, 0x9e, 0x22, 0x8d];
+
         let mut emulator = init_emulator();
         let standard = get_test_address(&mut emulator);
+        assert_eq!(emulator.root_fingerprint().unwrap(), STANDARD_FINGERPRINT);
 
         // Passphrase protection is disabled.
         assert!(matches!(
@@ -514,12 +434,25 @@ mod tests {
         }
         let _restore = Restore;
 
-        with_auto_approve(|| emulator.new_session(Passphrase::Host("TREZOR".to_owned()))).unwrap();
+        emulator.new_session(Passphrase::Host("TREZOR".to_owned())).unwrap();
         let hidden = get_test_address(&mut emulator);
         assert_ne!(hidden, standard);
+        let hidden_fingerprint = emulator.root_fingerprint().unwrap();
+        assert_ne!(hidden_fingerprint, STANDARD_FINGERPRINT);
+
+        // The passphrase is normalized, "é" as a single character opens the same wallet as "e"
+        // with a combining accent.
+        let composed = Passphrase::Host("caf\u{e9}".to_owned());
+        emulator.new_session(composed).unwrap();
+        let address = get_test_address(&mut emulator);
+        let decomposed = Passphrase::Host("cafe\u{301}".to_owned());
+        emulator.new_session(decomposed).unwrap();
+        assert_eq!(get_test_address(&mut emulator), address);
+        assert_ne!(address, hidden);
 
         emulator.new_session(Passphrase::Standard).unwrap();
         assert_eq!(get_test_address(&mut emulator), standard);
+        assert_eq!(emulator.root_fingerprint().unwrap(), STANDARD_FINGERPRINT);
     }
 
     #[test]
@@ -538,14 +471,15 @@ mod tests {
                 bitcoin::Network::Testnet,
                 false
             ),
-            Ok(TrezorResponse::Failure(_))
+            Err(Error::FailureResponse(_))
         ));
         emulator.new_session(Passphrase::Standard).expect("Failed to open the wallet");
         let standard = get_test_address(&mut emulator);
 
         // Passphrase wallet has different addresses. Unlike `new_session`, this does not check
         // that passphrase protection is enabled, which the firmware ignores.
-        with_auto_approve(|| emulator.thp_create_session(Some("TREZOR".to_owned()), false))
+        emulator
+            .thp_create_session(Some("TREZOR".to_owned()), false)
             .expect("Failed to create session");
         let hidden = get_test_address(&mut emulator);
         assert_ne!(standard, hidden);
@@ -567,7 +501,321 @@ mod tests {
         let address = emulator
             .get_address(&path, InputScriptType::SPENDADDRESS, bitcoin::Network::Testnet, false)
             .expect("Failed to get address");
-        assert_eq!(address.ok().unwrap().to_string(), "mvbu1Gdy8SUjTenqerxUaZyYjmveZvt33q");
+        assert_eq!(address.to_string(), "mvbu1Gdy8SUjTenqerxUaZyYjmveZvt33q");
+    }
+
+    /// The button callback is called when the user needs to confirm on the device.
+    #[test]
+    #[serial]
+    fn test_button_callback() {
+        let mut emulator = init_emulator();
+        let confirmations = confirm_with_debuglink(&mut emulator);
+        let path = DerivationPath::from_str("m/44'/1'/0'/0/0").unwrap();
+        let address = emulator
+            .get_address(&path, InputScriptType::SPENDADDRESS, bitcoin::Network::Testnet, true)
+            .unwrap();
+        assert_eq!(address.to_string(), "mvbu1Gdy8SUjTenqerxUaZyYjmveZvt33q");
+        assert!(confirmations.load(Ordering::Relaxed) > 0);
+    }
+
+    #[test]
+    #[serial]
+    fn test_sign_message() {
+        use bitcoin::{
+            hashes::Hash, secp256k1::Secp256k1, sign_message::signed_msg_hash, Address,
+            CompressedPublicKey, Network,
+        };
+
+        let mut emulator = init_emulator();
+        // "é" as "e" with a combining accent, signed normalized to a single character.
+        let message = "Hello, world! e\u{301}";
+        let digest = signed_msg_hash("Hello, world! \u{e9}").to_byte_array();
+        let digest = bitcoin::secp256k1::Message::from_digest(digest);
+        for (path, script_type) in [
+            ("m/44h/1h/0h/0/0", InputScriptType::SPENDADDRESS),
+            ("m/49h/1h/0h/0/0", InputScriptType::SPENDP2SHWITNESS),
+            ("m/84h/1h/0h/0/0", InputScriptType::SPENDWITNESS),
+        ] {
+            let path = DerivationPath::from_str(path).unwrap();
+            let (address, signature) = emulator
+                .sign_message(message.to_owned(), &path, script_type, Network::Testnet)
+                .expect("Failed to sign message");
+            // The key recovered from the signature belongs to the address.
+            let key = Secp256k1::verification_only().recover_ecdsa(&digest, &signature).unwrap();
+            let key = CompressedPublicKey(key);
+            let expected = match script_type {
+                InputScriptType::SPENDADDRESS => Address::p2pkh(key, Network::Testnet),
+                InputScriptType::SPENDP2SHWITNESS => Address::p2shwpkh(&key, Network::Testnet),
+                _ => Address::p2wpkh(&key, Network::Testnet),
+            };
+            assert_eq!(address, expected, "{script_type:?}");
+        }
+    }
+
+    /// The key of the emulator at `path`.
+    fn device_key(
+        emulator: &mut Trezor,
+        path: &str,
+    ) -> (DerivationPath, bitcoin::CompressedPublicKey) {
+        let path = DerivationPath::from_str(path).unwrap();
+        let xpub = emulator.get_public_key(&path, bitcoin::Network::Testnet, false).unwrap();
+        (path, bitcoin::CompressedPublicKey(xpub.public_key))
+    }
+
+    /// Sign `psbt` for the testnet.
+    fn sign_psbt(emulator: &mut Trezor, psbt: &bitcoin::Psbt) -> bitcoin::Transaction {
+        let network = bitcoin::Network::Testnet;
+        let mut serialized = Vec::new();
+        let mut progress = emulator.sign_tx(psbt, network).unwrap();
+        loop {
+            serialized.extend(progress.get_serialized_tx_part().unwrap_or_default());
+            if progress.finished() {
+                break;
+            }
+            progress = progress.ack_psbt(psbt, network).unwrap();
+        }
+        bitcoin::consensus::deserialize(&serialized).unwrap()
+    }
+
+    #[test]
+    #[serial]
+    fn test_sign_tx() {
+        use bitcoin::{
+            bip32::Fingerprint,
+            ecdsa,
+            hashes::Hash,
+            psbt::Psbt,
+            script::PushBytes,
+            secp256k1::{schnorr, Message, Secp256k1, XOnlyPublicKey},
+            sighash::{Prevouts, SighashCache, TapSighashType},
+            Amount, CompressedPublicKey, Network, OutPoint, ScriptBuf, Transaction, TxIn, TxOut,
+        };
+
+        let mut emulator = init_emulator();
+        let secp = Secp256k1::new();
+        let mut key = |path: &str| device_key(&mut emulator, path);
+        let (wpkh_path, wpkh_key) = key("m/84h/1h/0h/0/0");
+        let (sh_path, sh_key) = key("m/49h/1h/0h/0/0");
+        let (tr_path, tr_key) = key("m/86h/1h/0h/0/0");
+        let (pkh_change_path, pkh_change_key) = key("m/44h/1h/0h/1/0");
+        let (wpkh_change_path, wpkh_change_key) = key("m/84h/1h/0h/1/0");
+        let (sh_change_path, sh_change_key) = key("m/49h/1h/0h/1/0");
+        let (tr_change_path, tr_change_key) = key("m/86h/1h/0h/1/0");
+        let wpkh_script = ScriptBuf::new_p2wpkh(&wpkh_key.wpubkey_hash());
+        let redeem_script = ScriptBuf::new_p2wpkh(&sh_key.wpubkey_hash());
+        let sh_script = ScriptBuf::new_p2sh(&redeem_script.script_hash());
+        let tr_internal_key = XOnlyPublicKey::from(tr_key.0);
+        let tr_script = ScriptBuf::new_p2tr(&secp, tr_internal_key, None);
+        let sh_change_redeem_script = ScriptBuf::new_p2wpkh(&sh_change_key.wpubkey_hash());
+        let tr_change_key = XOnlyPublicKey::from(tr_change_key.0);
+
+        // A made-up previous transaction paying to the three input scripts.
+        let output = |sat, script_pubkey| TxOut { value: Amount::from_sat(sat), script_pubkey };
+        let prev_tx = Transaction {
+            version: bitcoin::transaction::Version::TWO,
+            lock_time: bitcoin::absolute::LockTime::ZERO,
+            input: vec![TxIn { previous_output: OutPoint::null(), ..Default::default() }],
+            output: vec![
+                output(100_000, wpkh_script.clone()),
+                output(100_000, sh_script),
+                output(100_000, tr_script.clone()),
+            ],
+        };
+        let payment = get_test_address(&mut emulator).script_pubkey();
+        let op_return = ScriptBuf::new_op_return(<&PushBytes>::try_from(&b"hello"[..]).unwrap());
+        let tx = Transaction {
+            version: bitcoin::transaction::Version::TWO,
+            lock_time: bitcoin::absolute::LockTime::ZERO,
+            input: (0..3)
+                .map(|vout| TxIn {
+                    previous_output: OutPoint::new(prev_tx.compute_txid(), vout),
+                    ..Default::default()
+                })
+                .collect(),
+            output: vec![
+                output(160_000, payment),
+                output(0, op_return),
+                output(20_000, ScriptBuf::new_p2pkh(&pkh_change_key.pubkey_hash())),
+                output(50_000, ScriptBuf::new_p2wpkh(&wpkh_change_key.wpubkey_hash())),
+                output(20_000, ScriptBuf::new_p2sh(&sh_change_redeem_script.script_hash())),
+                output(40_000, ScriptBuf::new_p2tr(&secp, tr_change_key, None)),
+            ],
+        };
+        let mut psbt = Psbt::from_unsigned_tx(tx).unwrap();
+        for (input, utxo) in psbt.inputs.iter_mut().zip(&prev_tx.output) {
+            input.non_witness_utxo = Some(prev_tx.clone());
+            input.witness_utxo = Some(utxo.clone());
+        }
+        let fingerprint = Fingerprint::from(emulator.root_fingerprint().unwrap());
+        let origin = |path: &DerivationPath| (fingerprint, path.clone());
+        psbt.inputs[0].bip32_derivation.insert(wpkh_key.0, origin(&wpkh_path));
+        psbt.inputs[1].bip32_derivation.insert(sh_key.0, origin(&sh_path));
+        psbt.inputs[1].redeem_script = Some(redeem_script.clone());
+        psbt.inputs[2].tap_key_origins.insert(tr_internal_key, (vec![], origin(&tr_path)));
+        psbt.outputs[2].bip32_derivation.insert(pkh_change_key.0, origin(&pkh_change_path));
+        psbt.outputs[3].bip32_derivation.insert(wpkh_change_key.0, origin(&wpkh_change_path));
+        psbt.outputs[4].bip32_derivation.insert(sh_change_key.0, origin(&sh_change_path));
+        psbt.outputs[4].redeem_script = Some(sh_change_redeem_script);
+        psbt.outputs[5].tap_key_origins.insert(tr_change_key, (vec![], origin(&tr_change_path)));
+
+        // The inputs are in different accounts, so the device would not hide any change. The
+        // outputs paying to the device are sent as addresses.
+        let account = flows::sign_tx::change_account(&mut emulator, &psbt, Network::Testnet);
+        assert!(account.unwrap().is_none());
+
+        let signed = sign_psbt(&mut emulator, &psbt);
+        // The device created the outputs from the data it received.
+        assert_eq!(signed.output, psbt.unsigned_tx.output);
+
+        let mut sighashes = SighashCache::new(&signed);
+        let verify_ecdsa = |sighashes: &mut SighashCache<&Transaction>,
+                            index: usize,
+                            key: CompressedPublicKey,
+                            script: &ScriptBuf| {
+            let witness = &signed.input[index].witness;
+            let signature = ecdsa::Signature::from_slice(witness.nth(0).unwrap()).unwrap();
+            assert_eq!(witness.nth(1).unwrap(), key.to_bytes());
+            let sighash = sighashes
+                .p2wpkh_signature_hash(
+                    index,
+                    script,
+                    Amount::from_sat(100_000),
+                    signature.sighash_type,
+                )
+                .unwrap();
+            let message = Message::from_digest(sighash.to_byte_array());
+            secp.verify_ecdsa(&message, &signature.signature, &key.0).unwrap();
+        };
+        verify_ecdsa(&mut sighashes, 0, wpkh_key, &wpkh_script);
+        verify_ecdsa(&mut sighashes, 1, sh_key, &redeem_script);
+        assert_eq!(&signed.input[1].script_sig.as_bytes()[1..], redeem_script.as_bytes());
+
+        let sighash = sighashes
+            .taproot_key_spend_signature_hash(
+                2,
+                &Prevouts::All(&prev_tx.output),
+                TapSighashType::Default,
+            )
+            .unwrap();
+        let signature =
+            schnorr::Signature::from_slice(signed.input[2].witness.nth(0).unwrap()).unwrap();
+        let output_key = XOnlyPublicKey::from_slice(&tr_script.as_bytes()[2..]).unwrap();
+        let message = Message::from_digest(sighash.to_byte_array());
+        secp.verify_schnorr(&signature, &message, &output_key).unwrap();
+    }
+
+    /// Outputs in the account of the inputs whose keys the PSBT attributes to the device are
+    /// change if they pay to the device.
+    #[test]
+    #[serial]
+    fn test_sign_tx_change() {
+        use bitcoin::{
+            bip32::Fingerprint,
+            psbt::Psbt,
+            secp256k1::{PublicKey, Secp256k1, SecretKey},
+            Amount, CompressedPublicKey, Network, OutPoint, ScriptBuf, Transaction, TxIn, TxOut,
+            XOnlyPublicKey,
+        };
+        use std::collections::BTreeMap;
+
+        let mut emulator = init_emulator();
+        let secp = Secp256k1::new();
+        let fingerprint = Fingerprint::from(emulator.root_fingerprint().unwrap());
+        let payment = get_test_address(&mut emulator).script_pubkey();
+        let other_key = CompressedPublicKey(PublicKey::from_secret_key(
+            &secp,
+            &SecretKey::from_slice(&[1; 32]).unwrap(),
+        ));
+        let other_wallet = Fingerprint::from([1, 2, 3, 4]);
+
+        for purpose in [44, 49, 84, 86] {
+            // The output script for `key` and its redeem script.
+            let script = |key: CompressedPublicKey| match purpose {
+                44 => (ScriptBuf::new_p2pkh(&key.pubkey_hash()), None),
+                49 => {
+                    let redeem_script = ScriptBuf::new_p2wpkh(&key.wpubkey_hash());
+                    (ScriptBuf::new_p2sh(&redeem_script.script_hash()), Some(redeem_script))
+                }
+                84 => (ScriptBuf::new_p2wpkh(&key.wpubkey_hash()), None),
+                _ => (ScriptBuf::new_p2tr(&secp, XOnlyPublicKey::from(key.0), None), None),
+            };
+            // The origin of `key` in a PSBT input or output.
+            let origins =
+                |key: CompressedPublicKey, fingerprint: Fingerprint, path: &DerivationPath| {
+                    let origin = (fingerprint, path.clone());
+                    let (mut bip32_derivation, mut tap_key_origins) =
+                        (BTreeMap::new(), BTreeMap::new());
+                    if purpose == 86 {
+                        tap_key_origins.insert(XOnlyPublicKey::from(key.0), (vec![], origin));
+                    } else {
+                        bip32_derivation.insert(key.0, origin);
+                    }
+                    (bip32_derivation, tap_key_origins)
+                };
+            let (input_path, input_key) =
+                device_key(&mut emulator, &format!("m/{purpose}h/1h/0h/0/0"));
+            let (change_path, change_key) =
+                device_key(&mut emulator, &format!("m/{purpose}h/1h/0h/1/0"));
+            let (other_account_path, other_account_key) =
+                device_key(&mut emulator, &format!("m/{purpose}h/1h/1h/1/0"));
+            let other_path = DerivationPath::from_str(&format!("m/{purpose}h/1h/0h/1/1")).unwrap();
+
+            let output = |sat, script_pubkey| TxOut { value: Amount::from_sat(sat), script_pubkey };
+            let (input_script, input_redeem_script) = script(input_key);
+            let prev_tx = Transaction {
+                version: bitcoin::transaction::Version::TWO,
+                lock_time: bitcoin::absolute::LockTime::ZERO,
+                input: vec![TxIn { previous_output: OutPoint::null(), ..Default::default() }],
+                output: vec![output(100_000, input_script)],
+            };
+            // Change, a key of another wallet at a path of a change output of the device, and
+            // the device in another account.
+            let outputs = [
+                (30_000, change_key, fingerprint, &change_path),
+                (10_000, other_key, other_wallet, &other_path),
+                (5_000, other_account_key, fingerprint, &other_account_path),
+            ];
+            let tx = Transaction {
+                version: bitcoin::transaction::Version::TWO,
+                lock_time: bitcoin::absolute::LockTime::ZERO,
+                input: vec![TxIn {
+                    previous_output: OutPoint::new(prev_tx.compute_txid(), 0),
+                    ..Default::default()
+                }],
+                output: [output(50_000, payment.clone())]
+                    .into_iter()
+                    .chain(outputs.iter().map(|(sat, key, ..)| output(*sat, script(*key).0)))
+                    .collect(),
+            };
+            let mut psbt = Psbt::from_unsigned_tx(tx).unwrap();
+            psbt.inputs[0].non_witness_utxo = Some(prev_tx);
+            psbt.inputs[0].redeem_script = input_redeem_script;
+            (psbt.inputs[0].bip32_derivation, psbt.inputs[0].tap_key_origins) =
+                origins(input_key, fingerprint, &input_path);
+            for (psbt_output, (_, key, fingerprint, path)) in
+                psbt.outputs[1..].iter_mut().zip(outputs)
+            {
+                psbt_output.redeem_script = script(key).1;
+                (psbt_output.bip32_derivation, psbt_output.tap_key_origins) =
+                    origins(key, fingerprint, path);
+            }
+
+            let account = flows::sign_tx::change_account(&mut emulator, &psbt, Network::Testnet);
+            let account = account.unwrap().unwrap();
+            let change: Vec<_> = (0..psbt.outputs.len())
+                .filter(|index| account.change_output(&psbt, *index).unwrap().is_some())
+                .collect();
+            assert_eq!(change, [1], "{purpose}");
+            let signed = sign_psbt(&mut emulator, &psbt);
+            // The device created the change output from its path, the same as in the PSBT.
+            assert_eq!(signed.output, psbt.unsigned_tx.output, "{purpose}");
+
+            // The PSBT attributes the key of the other wallet to the device.
+            (psbt.outputs[2].bip32_derivation, psbt.outputs[2].tap_key_origins) =
+                origins(other_key, fingerprint, &other_path);
+            let account = flows::sign_tx::change_account(&mut emulator, &psbt, Network::Testnet);
+            assert!(matches!(account, Err(Error::InvalidPsbt(_))), "{purpose}");
+        }
     }
 
     #[test]
@@ -587,14 +835,9 @@ mod tests {
         let peer_public_key = Vec::from_hex("0407f2c6e5becf3213c1d07df0cfbe8e39f70a8c643df7575e5c56859ec52c45ca950499c019719dae0fda04248d851e52cf9d66eeb211d89a77be40de22b6c89d").unwrap();
         let curve_name = "secp256k1".to_owned();
 
-        let response = with_auto_approve(|| {
-            handle_interaction(
-                emulator
-                    .get_ecdh_session_key(ident, peer_public_key, curve_name)
-                    .expect("Failed to get ECDH shared secret"),
-            )
-        })
-        .unwrap();
+        let response = emulator
+            .get_ecdh_session_key(ident, peer_public_key, curve_name)
+            .expect("Failed to get ECDH shared secret");
 
         let expected_session_key = Vec::from_hex("048125883b086746244b0d2c548860ecc723346e14c87e51dc7ba32791bc780d132dbd814fbee77134f318afac6ad6db3c5334efe6a8798628a1038195b96e82e2").unwrap();
         assert_eq!(response.session_key(), &expected_session_key);
@@ -611,10 +854,10 @@ mod tests {
         let mut emulator = init_emulator();
         assert_eq!(emulator.features().expect("Failed to get features").label(), "SLIP-0014");
 
-        let signature = with_auto_approve(|| {
-            emulator.ethereum_sign_tx(
+        let signature = emulator
+            .ethereum_sign_tx(
                 // default ETH path
-                vec![44 + (1 << 31), 60 + (1 << 31), 0 + (1 << 31), 0, 0],
+                vec![44 + (1 << 31), 60 + (1 << 31), 1 << 31, 0, 0],
                 vec![],
                 vec![],
                 vec![],
@@ -624,8 +867,7 @@ mod tests {
                 vec![0; 10 * 1024],
                 Some(1u64),
             )
-        })
-        .unwrap();
+            .unwrap();
 
         assert_eq!(signature.r.len(), 32);
         assert_eq!(signature.s.len(), 32);
