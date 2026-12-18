@@ -984,6 +984,48 @@ class TropicPing:
 
 TROPIC_PING_SIZES = (1, 32, 128, 512, 1024, 2048, 4096)
 
+MEM_BENCH = 24
+_MEM_TESTS = {"alu": 0, "read": 1, "rmw": 2, "sha256": 3}
+_MEM_AT = {"stack": 0, "work": 1}
+_MEM_WORK = 4096
+
+
+class SlhMemBench:
+    """The same loop in secmon on different memories (experiments):
+    registers only, reads or read-modify-writes of 2 KB, or SHA-256
+    compressions with the schedule there; at secmon's stack (SRAM2) or the
+    caller's buffer. ms per call, USB interrupt masked."""
+
+    def __init__(self, test: str, at: str) -> None:
+        self.args = (_MEM_TESTS[test], _MEM_AT[at])
+        self.flags = USB_MASKED | IN_SECMON
+
+    def prepare(self) -> None:
+        self.work = bytearray(_MEM_WORK)
+
+    def run(self) -> None:
+        if not slh_benchmark.run_value(MEM_BENCH | self.flags, *self.args, self.work):
+            raise ValueError("memory benchmark failed")
+
+    def get_result(self, duration_us: int, repetitions: int) -> BenchmarkResult:
+        us = duration_us * 1000 // repetitions
+        del self.work
+        return BenchmarkResult(value=f"{us // 1000000}.{us % 1000000:06d}", unit="ms")
+
+
+class SlhMemAddr:
+    """Where the caller's work buffer lies (decimal), to name its SRAM."""
+
+    def prepare(self) -> None:
+        self.work = bytearray(_MEM_WORK)
+
+    def run(self) -> None:
+        self.addr = slh_benchmark.run_value(MEM_BENCH | IN_SECMON, 9, 0, self.work)
+
+    def get_result(self, duration_us: int, repetitions: int) -> BenchmarkResult:
+        del self.work
+        return BenchmarkResult(value=str(self.addr), unit="address")
+
 
 def add_benchmarks(benchmarks: dict) -> None:
     global _LEGEND
@@ -1007,6 +1049,13 @@ def add_benchmarks(benchmarks: dict) -> None:
         )
     ] = legend
     benchmarks[LAST_RESULT] = SlhDsaLastResult()
+    if slh_benchmark.run_value(MEM_BENCH | IN_SECMON, 255, 0, bytearray(2)):
+        benchmarks["slh/mem/work-address"] = SlhMemAddr()
+        for test in _MEM_TESTS:
+            for at in _MEM_AT:
+                if test == "alu" and at != "stack":
+                    continue
+                benchmarks[f"slh/mem/{test}-{at}"] = SlhMemBench(test, at)
     if slh_benchmark.run_value(TROPIC_PING | IN_SECMON, 0, 1, bytearray(2)):
         for size in TROPIC_PING_SIZES:
             benchmarks[f"slh/tropic/ping-{size}"] = TropicPing(size, False)

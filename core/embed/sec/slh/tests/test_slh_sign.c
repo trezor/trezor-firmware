@@ -631,7 +631,7 @@ int main(int argc, char **argv) {
     slh_key key;
     slh_sign_session st;
     bool ok = true;
-#if SLH_HAVE_DRAFTS
+#if SLH_HAVE_SHRIMPS
     slh_keygen(&slh_params_shrimps, &slh_hash_sha2, &key, seed, NULL);
     ok &= !slh_sign_begin(&st, &slh_params_shrimps, &slh_hash_sha2, &key, msg,
                           sizeof(msg), key.pk_seed, NULL, sig,

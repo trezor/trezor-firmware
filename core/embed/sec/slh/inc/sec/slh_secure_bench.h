@@ -79,12 +79,31 @@ typedef enum {
   // grinding), 17 + j its tree.
   SLH_SECURE_OP_PROFILE = 22,
   SLH_SECURE_OP_PROFILE_GET = 23,
+  // Memory speed in secmon (experiments): `variant` is the test
+  // (SLH_MEM_*), `params` the memory (SLH_MEM_AT_*); returns a checksum,
+  // the caller times the call. SLH_MEM_ADDR returns the work buffer's
+  // address.
+  SLH_SECURE_OP_MEM_BENCH = 24,
 } slh_secure_op;
+
+enum {
+  SLH_MEM_ALU = 0,      // registers only
+  SLH_MEM_READ = 1,     // 32-bit reads over 2 KB
+  SLH_MEM_RMW = 2,      // read-modify-write over 2 KB (writable memory only)
+  SLH_MEM_SHA256 = 3,   // SHA-256 compressions, state on this world's stack
+  SLH_MEM_ADDR = 9,     // the work buffer's address
+  SLH_MEM_PROBE = 255,  // 1: this world has the op
+};
+enum {
+  SLH_MEM_AT_STACK = 0,  // secmon's stack (SRAM2)
+  SLH_MEM_AT_WORK = 1,   // the caller's work buffer
+};
 
 typedef enum {
   SLH_SECURE_IN_KERNEL = 1,
   SLH_SECURE_IN_SECMON = 2,
   SLH_SECURE_IN_EMULATOR = 3,
+  SLH_SECURE_IN_APP = 4,  // the coreapp of a model without secmon
 } slh_secure_where;
 
 // Flag ORed into SLH_SECURE_OP_SIGN or SLH_SECURE_OP_SIGN_FULL: the

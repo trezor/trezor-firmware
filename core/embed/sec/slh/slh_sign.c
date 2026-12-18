@@ -28,10 +28,15 @@
 #include "sha3.h"
 #include "slh_hash_internal.h"
 
+// Helpers of the one-call path that a build may leave without callers
+// (SLH_ONE_ENGINE, no PORS+FP, no verify): the linker drops them.
+#define SLH_MAYBE_UNUSED __attribute__((unused))
+
 // Points the shared helpers at one part's accumulators, or at none.
-static void prof_target(uint64_t *leaf, uint64_t *node, uint64_t *prf,
-                        uint64_t *chain, uint64_t *t, uint64_t *f,
-                        uint32_t *nleaf, uint32_t *nnode) {
+SLH_MAYBE_UNUSED static void prof_target(uint64_t *leaf, uint64_t *node,
+                                         uint64_t *prf, uint64_t *chain,
+                                         uint64_t *t, uint64_t *f,
+                                         uint32_t *nleaf, uint32_t *nnode) {
   slh_prof_leaf = leaf;
   slh_prof_node = node;
   slh_prof_prf = prf;
@@ -406,7 +411,7 @@ static void shake_absorb(shake_t *k, const uint8_t *in, size_t len) {
   for (size_t i = 0; i < len; i++) {
     k->s[k->pos / 8] ^= (uint64_t)in[i] << (8 * (k->pos % 8));
     if (++k->pos == SHAKE_RATE) {
-      keccak_f1600(k->s);
+      slh_keccak_f1600(k->s);
       k->pos = 0;
     }
   }
@@ -415,10 +420,10 @@ static void shake_absorb(shake_t *k, const uint8_t *in, size_t len) {
 static void shake_squeeze(shake_t *k, uint8_t *out, size_t len) {
   k->s[k->pos / 8] ^= (uint64_t)0x1f << (8 * (k->pos % 8));
   k->s[(SHAKE_RATE - 1) / 8] ^= (uint64_t)0x80 << (8 * ((SHAKE_RATE - 1) % 8));
-  keccak_f1600(k->s);
+  slh_keccak_f1600(k->s);
   for (size_t i = 0, pos = 0; i < len; i++, pos++) {
     if (pos == SHAKE_RATE) {
-      keccak_f1600(k->s);
+      slh_keccak_f1600(k->s);
       pos = 0;
     }
     out[i] = (uint8_t)(k->s[pos / 8] >> (8 * (pos % 8)));
@@ -633,8 +638,9 @@ typedef struct {
 
 // False if there are more than SLH_MAX_OCT nodes (never for an accepted
 // PORS+FP index set, which has at most p->pors_nodes).
-static bool oct_list_init(oct_list *o, const uint32_t *idx, unsigned k,
-                          unsigned a, uint8_t *out, size_t n) {
+SLH_MAYBE_UNUSED static bool oct_list_init(oct_list *o, const uint32_t *idx,
+                                           unsigned k, unsigned a, uint8_t *out,
+                                           size_t n) {
   uint32_t cur[SLH_MAX_K];
   memcpy(cur, idx, k * sizeof(uint32_t));
   unsigned c = 0;
@@ -852,10 +858,9 @@ static bool wots_sign(const slh_params *p, const slh_hash_ctx *hc,
 }
 
 // The leaf (WOTS public key) that sig commits msg to.
-static bool wots_pk_from_sig(const slh_params *p, const slh_hash_ctx *hc,
-                             unsigned layer, uint64_t tree, uint32_t keypair,
-                             const uint8_t *msg, const uint8_t *sig,
-                             uint8_t *leaf) {
+SLH_MAYBE_UNUSED static bool wots_pk_from_sig(
+    const slh_params *p, const slh_hash_ctx *hc, unsigned layer, uint64_t tree,
+    uint32_t keypair, const uint8_t *msg, const uint8_t *sig, uint8_t *leaf) {
   uint8_t digits[64];
   const uint8_t *chains = sig + (WOTSC_SUM(p) ? 4 : 0);
   if (WOTSC_SUM(p) == 0) {
@@ -1063,8 +1068,8 @@ static void fts_leaf(void *ctx, uint32_t idx, uint8_t *out) {
 }
 
 // k distinct sorted a-bit indices from the digest, or false if it runs out.
-static bool pors_indices(const slh_params *p, const uint8_t *md,
-                         uint32_t *idx) {
+SLH_MAYBE_UNUSED static bool pors_indices(const slh_params *p,
+                                          const uint8_t *md, uint32_t *idx) {
   unsigned found = 0;
   for (unsigned c = 0; c < 2u * p->k && found < p->k; c++) {
     uint32_t v = (uint32_t)bits(md, c * p->a, p->a);
@@ -1092,7 +1097,8 @@ static bool active(const uint32_t *idx, unsigned k, unsigned level,
 
 // Octopus nodes: siblings of active nodes that are not active, level by
 // level, index order within a level. *count gets their number.
-static uint32_t octopus_count(const uint32_t *idx, unsigned k, unsigned a) {
+SLH_MAYBE_UNUSED static uint32_t octopus_count(const uint32_t *idx, unsigned k,
+                                               unsigned a) {
   uint32_t cur[SLH_MAX_K];
   memcpy(cur, idx, k * sizeof(uint32_t));
   uint32_t count = 0;
@@ -1137,8 +1143,8 @@ typedef struct {
   size_t n;
 } octopus_visit;
 
-static void save_octopus(void *ctx, unsigned level, uint32_t node,
-                         const uint8_t *value) {
+SLH_MAYBE_UNUSED static void save_octopus(void *ctx, unsigned level,
+                                          uint32_t node, const uint8_t *value) {
   octopus_visit *o = ctx;
   if (!active(o->idx, o->k, level, node) &&
       active(o->idx, o->k, level, node ^ 1)) {
@@ -1271,8 +1277,8 @@ static bool fts_tree_slot(const slh_hash_ctx *hc, uint8_t *root,
 
 // The FORS (or PORS+FP) public key once more, roots only: the second build
 // of per-root redundancy.
-static void fts_pk(const slh_params *p, const slh_hash_ctx *hc,
-                   const positions *pos, uint8_t *pk) {
+SLH_MAYBE_UNUSED static void fts_pk(const slh_params *p, const slh_hash_ctx *hc,
+                                    const positions *pos, uint8_t *pk) {
   slh_adrs a;
   fts_adrs(hc, &a, SLH_ADRS_FORS_TREE, pos->tree[0], pos->leaf[0]);
   fts_leaf_ctx f;
@@ -1356,6 +1362,33 @@ static bool keygen_body(const slh_params *p, const slh_hash_vt *vt,
   return true;
 }
 
+// One signing engine: with steps built, and none of what only the
+// one-call path has (PORS+FP, per-root checks, the cycle profile), a
+// signature in one call runs the steps in a loop instead of a second copy
+// of the digest, FORS and layer code.
+#define SLH_ONE_ENGINE \
+  (SLH_HAVE_STEPS && !SLH_HAVE_PORS && !SLH_HAVE_ROOTS && !SLH_PROFILING)
+
+#if SLH_ONE_ENGINE
+static size_t sign_impl(const slh_params *p, const slh_hash_vt *vt,
+                        const slh_hash_vt *vt2, const slh_key *key,
+                        const uint8_t *msg, size_t msg_len,
+                        const uint8_t *opt_rand, const uint8_t *top_cache,
+                        slh_sub_cache *sub, uint8_t *sig) {
+  (void)vt2;
+  (void)sub;
+  slh_sign_session s;
+  if (!slh_sign_begin(&s, p, vt, key, msg, msg_len, opt_rand, top_cache, sig,
+                      SLH_STEPS_FORS_ONCE)) {
+    return 0;
+  }
+  int r;
+  while ((r = slh_sign_step(&s)) > 0) {
+  }
+  if (r < 0) return 0;  // the step zeroed the session
+  return slh_sign_finish(&s);
+}
+#else
 // With vt2, per-root redundancy: every root a WOTS key will sign (the FORS
 // public key and the roots of layers 0 .. d - 2) is built a second time
 // with vt2 and compared before it is signed. The top root is signed by no
@@ -1561,6 +1594,7 @@ fail:
   memzero(&hc2, sizeof(hc2));
   return 0;
 }
+#endif  // SLH_ONE_ENGINE
 
 #if SLH_HAVE_VERIFY
 static bool verify_body(const slh_params *p, const slh_hash_vt *vt,
@@ -1761,6 +1795,7 @@ size_t slh_sign(const slh_params *p, const slh_hash_vt *vt, const slh_key *key,
 
 _Static_assert(SLH_SIGN_MAX_DIGEST == MAX_DIGEST, "digest buffer");
 
+#if !SLH_STEPS_UNIFORM
 // Hash units of one WOTS leaf (secrets, chains, T) and of a tree with
 // 2^live leaves of `leaf` units each, plus the pruned levels' surrogates.
 static uint32_t wots_leaf_units(const slh_params *p) {
@@ -1808,6 +1843,14 @@ static uint32_t pass_units(const slh_sign_session *s, unsigned step) {
   return sign +
          tree_units(p->live[j], p->height[j], cached ? 0 : wots_leaf_units(p));
 }
+#else
+// SLH_STEPS_UNIFORM: the progress counts steps, not the hash work in them.
+static uint32_t step_units(const slh_sign_session *s, unsigned step) {
+  (void)s;
+  (void)step;
+  return 1;
+}
+#endif
 
 // R, the message digest and the positions into the session, R into sig.
 static bool steps_digest(slh_sign_session *s, const slh_params *p,
@@ -1882,7 +1925,8 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
   s->top_cache = top_cache;
   s->sig = sig;
   s->off = n + p->sibling_root;
-  s->fors_steps = (steps & SLH_STEPS_FORS_ONCE) ? 1 : p->k;
+  s->fors_steps =
+      (SLH_STEPS_FORS_ONE || (steps & SLH_STEPS_FORS_ONCE)) ? 1 : p->k;
   s->pass_steps = (uint16_t)(s->fors_steps + p->d);
   s->steps = s->pass_steps;
 #if SLH_HAVE_REDUNDANT
@@ -1967,7 +2011,7 @@ int slh_sign_step(slh_sign_session *s) {
 #endif
   quiet_enter();
   if (step < s->fors_steps) {
-    if (s->fors_steps == 1) {
+    if (SLH_STEPS_FORS_ONE || s->fors_steps == 1) {
       for (unsigned i = 0; i < p->k; i++) sign_step_fors(s, i);
     } else {
       sign_step_fors(s, step);
@@ -2034,6 +2078,11 @@ static uint32_t keygen_slice_end(const slh_keygen_session *s, unsigned i) {
 }
 
 static uint32_t keygen_step_units(const slh_keygen_session *s, unsigned i) {
+#if SLH_STEPS_UNIFORM
+  (void)s;
+  (void)i;
+  return 1;
+#else
   const slh_params *p = s->p;
   uint32_t first = i == 0 ? 0 : keygen_slice_end(s, i - 1);
   uint32_t u = (keygen_slice_end(s, i) - first) * wots_leaf_units(p);
@@ -2041,6 +2090,7 @@ static uint32_t keygen_step_units(const slh_keygen_session *s, unsigned i) {
     u += tree_units(p->live[p->d - 1], p->height[p->d - 1], 0);
   }
   return u;
+#endif
 }
 
 bool slh_keygen_begin(slh_keygen_session *s, const slh_params *p,

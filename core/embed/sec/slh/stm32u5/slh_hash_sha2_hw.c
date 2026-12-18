@@ -52,6 +52,41 @@
 
 #if SLH_HASH_SHA2_HW
 
+// Built twice: here the framework's part (sha2-hw-seed-replay-236c and the
+// shared driver), and from bench/slh_bench_sha2_hw_ctx.c, with
+// SLH_HW_CTX_PART, the benchmark-only context restore (sha2-hw-ctx,
+// sha2-hw-ctx-exact).
+#ifdef SLH_HW_CTX_PART
+#define HW_MAIN 0
+#else
+#define HW_MAIN 1
+#endif
+// The digests either part calls, wherever they are defined.
+void slh_hw_chain16(uint32_t d[4], const uint32_t aw[6],
+                    const uint32_t seed[16], uint32_t h, uint32_t steps,
+                    uintptr_t hash);
+void slh_hw_chain16_ctx(uint32_t d[4], const uint32_t aw[6],
+                        const uint32_t ctx[22], uint32_t h, uint32_t steps,
+                        uintptr_t hash);
+void slh_hw_digest_n(uint32_t *d, const uint32_t aw[6], const uint32_t seed[16],
+                     uint32_t h, uint32_t steps, uintptr_t hash, uint32_t n);
+void slh_hw_digest_n_ctx(uint32_t *d, const uint32_t aw[6],
+                         const uint32_t ctx[22], uint32_t h, uint32_t steps,
+                         uintptr_t hash, uint32_t n);
+void slh_hw_fors_leaf16(uint32_t out[4], const uint32_t prf_aw[6],
+                        const uint32_t leaf_aw[6], const uint32_t sk[4],
+                        const uint32_t seed[16], uint32_t idx, uintptr_t hash);
+void slh_hw_fors_leaf16_ctx(uint32_t out[4], const uint32_t prf_aw[6],
+                            const uint32_t leaf_aw[6], const uint32_t sk[4],
+                            const uint32_t ctx[22], uint32_t idx,
+                            uintptr_t hash);
+void slh_hw_h16(uint32_t out[4], const uint32_t aw[6], const uint32_t pair[8],
+                const uint32_t seed[16], uint32_t h, uintptr_t hash);
+void slh_hw_h16_ctx(uint32_t out[4], const uint32_t aw[6],
+                    const uint32_t pair[8], const uint32_t ctx[22], uint32_t h,
+                    uintptr_t hash);
+void slh_hw_restore_ctx(const uint32_t ctx[22], uint32_t w0, uintptr_t hash);
+
 #define CR_SHA256_BYTES (HASH_CR_ALGO_0 | HASH_CR_ALGO_1 | HASH_CR_DATATYPE_1)
 #define CSR_WORDS 38
 #define INLINE static inline __attribute__((always_inline))
@@ -164,9 +199,8 @@ INLINE void start(const slh_hash_ctx *hc) {
 // sha2-hw-ctx (below): INIT, then the HASH context saved after the seed
 // block (CSR0..21) with the pending first data word set to w0
 // (slh_hw_chain_thumb2.S).
-void slh_hw_restore_ctx(const uint32_t ctx[22], uint32_t w0, uintptr_t hash);
 
-#if SLH_HW_CTX_EXACT
+#if SLH_HW_CTX_EXACT && !HW_MAIN
 // sha2-hw-ctx-exact: contexts captured with a real first word, one per
 // (key, first word), so a digest gets all 22 registers back exactly as
 // they were read and nothing is substituted into CSR1. A key is the number
@@ -232,7 +266,7 @@ INLINE const uint32_t *ctx_exact(const slh_hash_ctx *hc, uint32_t w0) {
 
 // The saved context a digest with first data word w0 resumes from.
 INLINE const uint32_t *ctx_words(const slh_hash_ctx *hc, uint32_t w0) {
-#if SLH_HW_CTX_EXACT
+#if SLH_HW_CTX_EXACT && !HW_MAIN
   if (hc->pre.hw_ctx_exact) return ctx_exact(hc, w0);
 #else
   (void)w0;
@@ -522,6 +556,7 @@ static void t_finish(slh_stream *st, uint8_t *out) {
 }
 
 #if SLH_HW_STEPS
+#if HW_MAIN
 const slh_hash_vt slh_hash_sha2_hw = {
     .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = "sha2-hw",
@@ -533,6 +568,7 @@ const slh_hash_vt slh_hash_sha2_hw = {
     .t_finish = t_finish,
     .chain = chain,
 };
+#endif
 #endif
 
 // ---------------------------------------------------------------------------
@@ -686,6 +722,7 @@ MAYBE_UNUSED static void fors_leaf_opt(const slh_hash_ctx *hc, uint8_t *out,
 }
 
 #if SLH_HW_STEPS
+#if HW_MAIN
 const slh_hash_vt slh_hash_sha2_hw_opt = {
     .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = "sha2-hw-opt",
@@ -699,6 +736,7 @@ const slh_hash_vt slh_hash_sha2_hw_opt = {
     .wots_leaf = wots_leaf_opt,
     .fors_leaf = fors_leaf_opt,
 };
+#endif
 #endif
 
 // Tree height in ADRSc bytes 14..17 (top of word 3, bottom of word 4).
@@ -793,6 +831,7 @@ MAYBE_UNUSED static bool fors_tree_opt(const slh_hash_ctx *hc, uint8_t *root,
 
 #if SLH_HW_STEPS
 // sha2-hw-opt2 with the fors_tree slot.
+#if HW_MAIN
 const slh_hash_vt slh_hash_sha2_hw_opt3 = {
     .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = "sha2-hw-opt3",
@@ -809,9 +848,11 @@ const slh_hash_vt slh_hash_sha2_hw_opt3 = {
     .opt_tree = true,
 };
 #endif
+#endif
 
 #if SLH_HW_STEPS
 // sha2-hw-opt with the core's streamlined treehash (opt_tree).
+#if HW_MAIN
 const slh_hash_vt slh_hash_sha2_hw_opt2 = {
     .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = "sha2-hw-opt2",
@@ -826,6 +867,7 @@ const slh_hash_vt slh_hash_sha2_hw_opt2 = {
     .fors_leaf = fors_leaf_opt,
     .opt_tree = true,
 };
+#endif
 #endif
 
 // ---------------------------------------------------------------------------
@@ -1087,24 +1129,31 @@ INLINE void c_digest_n(bool ctx, uint32_t *d, const uint32_t aw[6],
   }
 }
 
+#if HW_MAIN
 void slh_hw_chain16(uint32_t d[4], const uint32_t aw[6],
                     const uint32_t seed[16], uint32_t h, uint32_t steps,
                     uintptr_t hash) {
   (void)hash;
   c_chain16(false, d, aw, seed, h, steps);
 }
+#endif
+#if !HW_MAIN
 void slh_hw_chain16_ctx(uint32_t d[4], const uint32_t aw[6],
                         const uint32_t ctx[22], uint32_t h, uint32_t steps,
                         uintptr_t hash) {
   (void)hash;
   c_chain16(true, d, aw, ctx, h, steps);
 }
+#endif
+#if HW_MAIN
 void slh_hw_fors_leaf16(uint32_t out[4], const uint32_t prf_aw[6],
                         const uint32_t leaf_aw[6], const uint32_t sk[4],
                         const uint32_t seed[16], uint32_t idx, uintptr_t hash) {
   (void)hash;
   c_fors_leaf16(false, out, prf_aw, leaf_aw, sk, seed, idx);
 }
+#endif
+#if !HW_MAIN
 void slh_hw_fors_leaf16_ctx(uint32_t out[4], const uint32_t prf_aw[6],
                             const uint32_t leaf_aw[6], const uint32_t sk[4],
                             const uint32_t ctx[22], uint32_t idx,
@@ -1112,35 +1161,47 @@ void slh_hw_fors_leaf16_ctx(uint32_t out[4], const uint32_t prf_aw[6],
   (void)hash;
   c_fors_leaf16(true, out, prf_aw, leaf_aw, sk, ctx, idx);
 }
+#endif
+#if HW_MAIN
 void slh_hw_h16(uint32_t out[4], const uint32_t aw[6], const uint32_t pair[8],
                 const uint32_t seed[16], uint32_t h, uintptr_t hash) {
   (void)hash;
   c_h16(false, out, aw, pair, seed, h);
 }
+#endif
+#if !HW_MAIN
 void slh_hw_h16_ctx(uint32_t out[4], const uint32_t aw[6],
                     const uint32_t pair[8], const uint32_t ctx[22], uint32_t h,
                     uintptr_t hash) {
   (void)hash;
   c_h16(true, out, aw, pair, ctx, h);
 }
+#endif
+#if !HW_MAIN
 void slh_hw_restore_ctx(const uint32_t ctx[22], uint32_t w0, uintptr_t hash) {
   (void)hash;
   c_restore(ctx, w0);
 }
+#endif
+#if HW_MAIN
 void slh_hw_digest_n(uint32_t *d, const uint32_t aw[6], const uint32_t seed[16],
                      uint32_t h, uint32_t steps, uintptr_t hash, uint32_t n) {
   (void)hash;
   c_digest_n(false, d, aw, seed, h, steps, n);
 }
+#endif
+#if !HW_MAIN
 void slh_hw_digest_n_ctx(uint32_t *d, const uint32_t aw[6],
                          const uint32_t ctx[22], uint32_t h, uint32_t steps,
                          uintptr_t hash, uint32_t n) {
   (void)hash;
   c_digest_n(true, d, aw, ctx, h, steps, n);
 }
+#endif
 
 #elif defined(SLH_HW_MOCK)
 // The host has no Thumb-2: the same steps in C, on the mock.
+#if HW_MAIN
 void slh_hw_chain16(uint32_t d[4], const uint32_t aw_in[6],
                     const uint32_t seed[16], uint32_t h, uint32_t steps,
                     uintptr_t hash) {
@@ -1155,6 +1216,7 @@ void slh_hw_chain16(uint32_t d[4], const uint32_t aw_in[6],
     finish(SLH_ADRS_COMPRESSED + 16, d, 4);
   }
 }
+#endif
 
 // One digest of seed block || ADRSc (hash address h) || xw words of data.
 static void mock_digest(const uint32_t aw_in[6], const uint32_t seed[16],
@@ -1169,6 +1231,7 @@ static void mock_digest(const uint32_t aw_in[6], const uint32_t seed[16],
   finish(SLH_ADRS_COMPRESSED + 4 * xw, d, 4);
 }
 
+#if HW_MAIN
 void slh_hw_fors_leaf16(uint32_t out[4], const uint32_t prf_aw[6],
                         const uint32_t leaf_aw[6], const uint32_t sk[4],
                         const uint32_t seed[16], uint32_t idx, uintptr_t hash) {
@@ -1177,12 +1240,15 @@ void slh_hw_fors_leaf16(uint32_t out[4], const uint32_t prf_aw[6],
   mock_digest(prf_aw, seed, idx, sk, 4, t);
   mock_digest(leaf_aw, seed, idx, t, 4, out);
 }
+#endif
 
+#if HW_MAIN
 void slh_hw_h16(uint32_t out[4], const uint32_t aw[6], const uint32_t pair[8],
                 const uint32_t seed[16], uint32_t h, uintptr_t hash) {
   (void)hash;
   mock_digest(aw, seed, h, pair, 8, out);
 }
+#endif
 
 // The mock has no context registers: its context is the seed block itself
 // (seed_ctx), so the context digests are the padded ones.
@@ -1195,20 +1261,25 @@ void slh_hw_h16(uint32_t out[4], const uint32_t aw[6], const uint32_t pair[8],
   memcpy(name, aw, sizeof(name));  \
   if ((ctx)[17] != 0) name[0] = (ctx)[16]
 
+#if !HW_MAIN
 void slh_hw_restore_ctx(const uint32_t ctx[22], uint32_t w0, uintptr_t hash) {
   (void)hash;
   hw_init();
   for (int j = 0; j < 16; j++) hw_din(ctx[j]);
   hw_din(ctx[17] != 0 ? ctx[16] : w0);
 }
+#endif
 
+#if !HW_MAIN
 void slh_hw_chain16_ctx(uint32_t d[4], const uint32_t aw[6],
                         const uint32_t ctx[22], uint32_t h, uint32_t steps,
                         uintptr_t hash) {
   MOCK_CTX_AW(a, aw, ctx);
   slh_hw_chain16(d, a, ctx, h, steps, hash);
 }
+#endif
 
+#if !HW_MAIN
 void slh_hw_fors_leaf16_ctx(uint32_t out[4], const uint32_t prf_aw[6],
                             const uint32_t leaf_aw[6], const uint32_t sk[4],
                             const uint32_t ctx[22], uint32_t idx,
@@ -1217,16 +1288,20 @@ void slh_hw_fors_leaf16_ctx(uint32_t out[4], const uint32_t prf_aw[6],
   MOCK_CTX_AW(l, leaf_aw, ctx);
   slh_hw_fors_leaf16(out, p, l, sk, ctx, idx, hash);
 }
+#endif
 
+#if !HW_MAIN
 void slh_hw_h16_ctx(uint32_t out[4], const uint32_t aw[6],
                     const uint32_t pair[8], const uint32_t ctx[22], uint32_t h,
                     uintptr_t hash) {
   MOCK_CTX_AW(a, aw, ctx);
   slh_hw_h16(out, a, pair, ctx, h, hash);
 }
+#endif
 
 // slh_hw_digest_n: the value shifted by two bytes after ADRSc, its last
 // word the carry alone (n % 4 = 0) or the carry and the last two bytes.
+#if HW_MAIN
 void slh_hw_digest_n(uint32_t *d, const uint32_t aw_in[6],
                      const uint32_t seed[16], uint32_t h, uint32_t steps,
                      uintptr_t hash, uint32_t n) {
@@ -1252,37 +1327,18 @@ void slh_hw_digest_n(uint32_t *d, const uint32_t aw_in[6],
     if (n % 4 != 0) d[n / 4] = (d[n / 4] & 0xffff0000) | (t[n / 4] & 0xffff);
   }
 }
+#endif
 
+#if !HW_MAIN
 void slh_hw_digest_n_ctx(uint32_t *d, const uint32_t aw[6],
                          const uint32_t ctx[22], uint32_t h, uint32_t steps,
                          uintptr_t hash, uint32_t n) {
   MOCK_CTX_AW(a, aw, ctx);
   slh_hw_digest_n(d, a, ctx, h, steps, hash, n);
 }
+#endif
 #else
-void slh_hw_digest_n(uint32_t *d, const uint32_t aw[6], const uint32_t seed[16],
-                     uint32_t h, uint32_t steps, uintptr_t hash, uint32_t n);
-void slh_hw_digest_n_ctx(uint32_t *d, const uint32_t aw[6],
-                         const uint32_t ctx[22], uint32_t h, uint32_t steps,
-                         uintptr_t hash, uint32_t n);
-void slh_hw_chain16(uint32_t d[4], const uint32_t aw[6],
-                    const uint32_t seed[16], uint32_t h, uint32_t steps,
-                    uintptr_t hash);
-void slh_hw_fors_leaf16(uint32_t out[4], const uint32_t prf_aw[6],
-                        const uint32_t leaf_aw[6], const uint32_t sk[4],
-                        const uint32_t seed[16], uint32_t idx, uintptr_t hash);
-void slh_hw_h16(uint32_t out[4], const uint32_t aw[6], const uint32_t pair[8],
-                const uint32_t seed[16], uint32_t h, uintptr_t hash);
-void slh_hw_chain16_ctx(uint32_t d[4], const uint32_t aw[6],
-                        const uint32_t ctx[22], uint32_t h, uint32_t steps,
-                        uintptr_t hash);
-void slh_hw_fors_leaf16_ctx(uint32_t out[4], const uint32_t prf_aw[6],
-                            const uint32_t leaf_aw[6], const uint32_t sk[4],
-                            const uint32_t ctx[22], uint32_t idx,
-                            uintptr_t hash);
-void slh_hw_h16_ctx(uint32_t out[4], const uint32_t aw[6],
-                    const uint32_t pair[8], const uint32_t ctx[22], uint32_t h,
-                    uintptr_t hash);
+// The assembly (slh_hw_chain_thumb2.S); declared at the top.
 #endif
 
 // The assembly digests of sha2-hw-seed-replay-236c (ctx = false) or
@@ -1537,6 +1593,7 @@ static void wots_leaf_asm(const slh_hash_ctx *hc, uint8_t *out,
 }
 
 #if SLH_HW_STEPS
+#if HW_MAIN
 const slh_hash_vt slh_hash_sha2_hw_opt4 = {
     .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = "sha2-hw-opt4",
@@ -1552,6 +1609,7 @@ const slh_hash_vt slh_hash_sha2_hw_opt4 = {
     .fors_tree = fors_tree_opt,
     .opt_tree = true,
 };
+#endif
 #endif
 
 // ---------------------------------------------------------------------------
@@ -1646,6 +1704,7 @@ static bool fors_tree_asm(const slh_hash_ctx *hc, uint8_t *root,
                             bulk);
 }
 
+#if HW_MAIN
 const slh_hash_vt slh_hash_sha2_hw_seed_replay_236c = {
     .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = "sha2-hw-seed-replay-236c",
@@ -1661,7 +1720,9 @@ const slh_hash_vt slh_hash_sha2_hw_seed_replay_236c = {
     .fors_tree = fors_tree_asm,
     .opt_tree = true,
 };
+#endif
 
+#if !HW_MAIN
 // ---------------------------------------------------------------------------
 // sha2-hw-ctx: sha2-hw-seed-replay-236c with the assembly digests (chain
 // steps, FORS leaves, tree nodes) resumed from a saved HASH context instead
@@ -1845,5 +1906,6 @@ const slh_hash_vt slh_hash_sha2_hw_ctx_exact = {
 };
 #endif
 
+#endif
 #endif
 #endif

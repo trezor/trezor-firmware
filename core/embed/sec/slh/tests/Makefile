@@ -4,8 +4,8 @@
 ROOT := ../../../../..
 CRYPTO := $(ROOT)/crypto
 REF := $(ROOT)/vendor/sphincsplus/ref
-SRCS := ../slh_hash.c ../slh_hash_sha2.c ../slh_hash_keccak.c \
-	../slh_hash_blake2.c ../slh_wots.c ../stm32u5/slh_hash_sha2_hw.c \
+SRCS := ../slh_hash.c ../bench/slh_bench_sha2.c ../slh_hash_keccak.c \
+	../slh_hash_blake2.c ../slh_wots.c ../stm32u5/slh_hash_sha2_hw.c ../bench/slh_bench_sha2_hw_ctx.c \
 	../bench/slh_bench.c test_slh_hash.c mock_state.c \
 	$(CRYPTO)/sha2.c $(CRYPTO)/sha3.c $(CRYPTO)/blake2s.c \
 	$(CRYPTO)/blake2b.c $(CRYPTO)/memzero.c

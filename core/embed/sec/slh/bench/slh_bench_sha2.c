@@ -25,9 +25,9 @@
 
 #include <sec/slh_hash.h>
 
+#include "../slh_hash_internal.h"
 #include "memzero.h"
 #include "sha2.h"
-#include "slh_hash_internal.h"
 
 #if SLH_HASH_SHA2 || defined(SLH_SHA2_COMPRESS_EXT)
 

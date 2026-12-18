@@ -333,6 +333,116 @@ static volatile const uint32_t bench_params = SLH_BENCH_PARAMS;
 #define SLH_BENCH_STACK_PAD 0
 #endif
 
+// SLH_SECURE_OP_MEM_BENCH (secmon): the same loops on different memories,
+// so that their times differ only by the memory they use.
+#define MEM_SPAN 2048u
+#define ROR32(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
+static const uint32_t MEM_K[64] = {
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
+    0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+    0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+    0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+    0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+    0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
+static uint32_t mem_loop_read(const volatile uint32_t *p, unsigned reps) {
+  uint32_t sum = 0;
+  for (unsigned r = 0; r < reps; r++) {
+    for (unsigned i = 0; i < MEM_SPAN / 4; i++) sum += p[i];
+  }
+  return sum | 1u;
+}
+
+static uint32_t mem_loop_rmw(volatile uint32_t *p, unsigned reps) {
+  for (unsigned r = 0; r < reps; r++) {
+    for (unsigned i = 0; i < MEM_SPAN / 4; i++) p[i] = p[i] + i;
+  }
+  return p[0] | 1u;
+}
+
+static uint32_t mem_bench(uint32_t test, uint32_t at, uint8_t *work,
+                          size_t work_len) {
+  if (test == SLH_MEM_PROBE) return 1;
+  if (test == SLH_MEM_ADDR) return (uint32_t)(uintptr_t)work;
+  if (test == SLH_MEM_ALU) {
+    uint32_t x = 1;
+    for (unsigned i = 0; i < 2000000u; i++) {
+      x = x * 1664525u + 1013904223u;
+      x ^= x >> 13;
+    }
+    return x | 1u;
+  }
+  uint32_t stack_buf[MEM_SPAN / 4];
+  volatile uint32_t *p = NULL;
+  bool writable = false;
+  // Only memory secmon may touch: its stack and the caller's buffer (the
+  // fixed addresses of other SRAMs fault in secmon).
+  switch (at) {
+    case SLH_MEM_AT_STACK:
+      memset(stack_buf, 0, sizeof(stack_buf));
+      p = stack_buf;
+      writable = true;
+      break;
+    case SLH_MEM_AT_WORK:
+      if (work == NULL || work_len < MEM_SPAN) return 0;
+      p = (volatile uint32_t *)(void *)work;
+      writable = true;
+      break;
+    default:
+      return 0;
+  }
+  uint32_t r = 0;
+  if (test == SLH_MEM_SHA256 && writable) {
+    // SHA-256 compressions with the message schedule (the signer's busiest
+    // memory) where p points.
+    uint32_t st[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    for (unsigned n = 0; n < 4000u; n++) {
+      for (unsigned i = 0; i < 16; i++) p[i] = n + i;
+      for (unsigned i = 16; i < 64; i++) {
+        uint32_t w15 = p[i - 15], w2 = p[i - 2];
+        uint32_t s0 = ROR32(w15, 7) ^ ROR32(w15, 18) ^ (w15 >> 3);
+        uint32_t s1 = ROR32(w2, 17) ^ ROR32(w2, 19) ^ (w2 >> 10);
+        p[i] = p[i - 16] + s0 + p[i - 7] + s1;
+      }
+      uint32_t a = st[0], b = st[1], c = st[2], d = st[3], e = st[4], f = st[5],
+               g = st[6], h = st[7];
+      for (unsigned i = 0; i < 64; i++) {
+        uint32_t t1 = h + (ROR32(e, 6) ^ ROR32(e, 11) ^ ROR32(e, 25)) +
+                      ((e & f) ^ (~e & g)) + MEM_K[i] + p[i];
+        uint32_t t2 = (ROR32(a, 2) ^ ROR32(a, 13) ^ ROR32(a, 22)) +
+                      ((a & b) ^ (a & c) ^ (b & c));
+        h = g;
+        g = f;
+        f = e;
+        e = d + t1;
+        d = c;
+        c = b;
+        b = a;
+        a = t1 + t2;
+      }
+      st[0] += a;
+      st[1] += b;
+      st[2] += c;
+      st[3] += d;
+      st[4] += e;
+      st[5] += f;
+      st[6] += g;
+      st[7] += h;
+    }
+    r = st[0] | 1u;
+  } else if (test == SLH_MEM_READ) {
+    r = mem_loop_read(p, 1000u);
+  } else if (test == SLH_MEM_RMW && writable) {
+    r = mem_loop_rmw(p, 1000u);
+  }
+  if (p == stack_buf) memzero(stack_buf, sizeof(stack_buf));
+  return r;
+}
+
 #if SLH_BENCH_STACK_PAD > 0
 static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
                             uint8_t *work, size_t work_len);
@@ -381,6 +491,9 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
   op &= ~(SLH_SECURE_FLAG_USB_MASKED | SLH_SECURE_FLAG_IN_SECMON |
           SLH_SECURE_FLAG_FORS_ONCE | SLH_SECURE_FLAG_NO_CACHE |
           SLH_SECURE_FLAG_REDUNDANT | 0xFF000000u);
+  if (op == SLH_SECURE_OP_MEM_BENCH) {
+    return mem_bench(variant, params, work, work_len);
+  }
   if (op == SLH_SECURE_OP_TROPIC_PING) {
 #if defined(SECMON) && defined(USE_TROPIC)
     if (variant == 0) return 1;
@@ -418,10 +531,27 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
     return SLH_SECURE_IN_SECMON;
 #elif defined(TREZOR_EMULATOR)
     return SLH_SECURE_IN_EMULATOR;
+#elif defined(SLH_IN_APP)
+  return SLH_SECURE_IN_APP;
 #else
   return SLH_SECURE_IN_KERNEL;
 #endif
   }
+#if SLH_BENCH_VERIFY_ONLY
+  // Footprint of a verifier alone (measurements): only verify is
+  // reachable, so the linker drops signing, keygen and the hash-level
+  // known answers.
+  if (op != SLH_SECURE_OP_VERIFY || work == NULL || work_len < need) {
+    return 0;
+  }
+  {
+    slh_key vkey;
+    key_load(&vkey, work, p->n);
+    const uint8_t *vsig = work + 4 * p->n + slh_top_cache_bytes(p);
+    return slh_verify(p, vt, vkey.pk_seed, vkey.pk_root, MSG, sizeof(MSG) - 1,
+                      vsig, slh_sig_bytes(p));
+  }
+#endif
   if (op == SLH_SECURE_OP_KAT) {
     for (size_t i = 0; i < slh_bench_variant_count; i++) {
       if (slh_bench_variants[i].vt == vt) {
@@ -647,8 +777,9 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
   return ok;
 }
 
-#ifdef TREZOR_EMULATOR
-// The emulator has one world: the coreapp calls the signer directly.
+#if defined(TREZOR_EMULATOR) || defined(SLH_IN_APP)
+// The emulator, and a model without secmon: the coreapp runs the signer and
+// calls it directly.
 uint32_t slh_secure_bench(uint32_t op, uint32_t variant, uint32_t params,
                           uint8_t *work, size_t work_len) {
   return slh_bench_local(op, variant, params, work, work_len);

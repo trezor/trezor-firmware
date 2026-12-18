@@ -31,6 +31,10 @@
 
 #define RATE 136
 
+static inline void permute(uint64_t *s);
+
+void slh_keccak_f1600(uint64_t s[25]) { permute(s); }
+
 #if SLH_KECCAK_ETH
 // Local benchmarking only (eth/ORIGIN.md): the vendored Keccak-f[1600]
 // (Thumb-2 on the device). Its state is bit-interleaved there, so each

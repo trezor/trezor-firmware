@@ -39,7 +39,8 @@ def run_value(op: int, variant: int, params: int, work: bytearray) -> int:
     signature (returns the total progress), 13 its next step (the
     progress done), 14 finish it (1 if complete); 17 to 19 the same for
     a stepped key generation; 21 Tropic pings (the number done); 22 a
-    profiled signature, 23 a field of its profile; 0 on failure."""
+    profiled signature, 23 a field of its profile; 24 a memory test
+    (a checksum, or the work buffer's address); 0 on failure."""
 
 
 # upymod/modtrezorcrypto/modtrezorcrypto-slh_benchmark.h

@@ -148,6 +148,20 @@
 #ifndef SLH_HAVE_VERIFY
 #define SLH_HAVE_VERIFY 1
 #endif
+// Measurements: the benchmark harness reaches only slh_verify, so a build
+// links the verifier alone (its footprint without signing and keygen).
+// Progress of stepped signing and keygen: SLH_STEPS_UNIFORM=1 counts steps
+// instead of weighting each by its hash work (a coarser bar, less code);
+// SLH_STEPS_FORS_ONE=1 always signs FORS in one step.
+#ifndef SLH_STEPS_UNIFORM
+#define SLH_STEPS_UNIFORM 0
+#endif
+#ifndef SLH_STEPS_FORS_ONE
+#define SLH_STEPS_FORS_ONE 0
+#endif
+#ifndef SLH_BENCH_VERIFY_ONLY
+#define SLH_BENCH_VERIFY_ONLY 0
+#endif
 
 // The largest signature of the sets built (slh_sig_bytes), for a buffer
 // that holds one inside the signer's world. SHRINCS counts its indicator

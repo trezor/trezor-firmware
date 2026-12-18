@@ -57,6 +57,11 @@ secmon_verification = []
 secret = []
 secure_aes = []
 slh_bench = []
+# The signer itself (sec/slh): only where it runs, secmon (or the coreapp of
+# a model without secmon); the kernel only forwards the calls to secmon.
+slh_signer = ["slh_bench"]
+# The model has secmon (its signer); without, the coreapp runs it.
+secmon_layout = []
 slh_profile_128s_shrincs = []
 slh_profile_all_but_128f = []
 storage = ["time_estimate"]

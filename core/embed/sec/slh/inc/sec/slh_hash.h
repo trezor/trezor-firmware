@@ -52,6 +52,19 @@
 
 // Backends compiled in. Each one enlarges the stream union below only if
 // enabled, so a single-backend build pays only for its own state.
+#ifndef SLH_HASH_SHA2_HW
+#define SLH_HASH_SHA2_HW 0
+#endif
+// The software SHA-2 backends, sha2 and sha2-opt (bench/slh_bench_sha2.c),
+// are benchmark code, and only where SHA-2 has no hardware: a build with
+// the HASH backend never has them, whatever it asks for (the host tests'
+// mock keeps them as the reference).
+#if SLH_HASH_SHA2_HW && !defined(SLH_HW_MOCK)
+#undef SLH_HASH_SHA2
+#define SLH_HASH_SHA2 0
+#undef SLH_HASH_SHA2_OPT
+#define SLH_HASH_SHA2_OPT 0
+#endif
 #ifndef SLH_HASH_SHA2
 #define SLH_HASH_SHA2 1
 #endif
@@ -60,9 +73,6 @@
 #endif
 #ifndef SLH_HASH_BLAKE2
 #define SLH_HASH_BLAKE2 1
-#endif
-#ifndef SLH_HASH_SHA2_HW
-#define SLH_HASH_SHA2_HW 0
 #endif
 // sha2-hw-ctx-exact, for benchmarks: built with the HASH backends unless
 // SLH_HW_CTX_EXACT = 0.
@@ -285,6 +295,12 @@ struct slh_hash_vt {
 // Keccak-f[1600] permutations run by the Keccak backends, for comparing
 // with permutation-count cost models.
 extern uint32_t slh_keccak_permutations;
+#if SLH_HASH_KECCAK
+// The Keccak-f[1600] of the SHAKE and Keccak backends (trezor-crypto's, or
+// the vendored Thumb-2 one with SLH_KECCAK_ETH), also for the message
+// hashes in slh_sign.c, so one permutation serves all of SLH-DSA-SHAKE.
+void slh_keccak_f1600(uint64_t s[25]);
+#endif
 
 // Other primitive calls, for cost models. [0]: SHA-256 compressions in
 // software, digests on the HASH peripheral. [1]: on the HASH peripheral,

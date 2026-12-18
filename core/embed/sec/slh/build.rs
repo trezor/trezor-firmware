@@ -4,25 +4,42 @@ use xbuild::{CLibrary, CompileAttrs, Result};
 // benchmark entry point the firmware's benchmark app reaches through a
 // syscall (and an smcall on secmon models).
 //
-// A signer runs in the kernel and in secmon, each built with its own
-// profile (slh_config.h): secmon "128s_shrincs", the kernel
-// "all_but_128f", the emulator every set; the kernel hands secmon what it
-// lacks. The HASH-peripheral backends only where the secure world is:
-// secmon, the kernel of a model without secmon. The coreapp gets the
-// header and the syscall stub.
+// The signer runs only in secmon (profile "128s_shrincs", slh_config.h),
+// built where the sec crate has the slh_signer feature; the emulator, one
+// world, runs every set. The kernel has no signer: it gets the header and
+// forwards the syscall to secmon. The coreapp gets the header and the
+// syscall stub.
 pub fn def_module(lib: &mut CLibrary) -> Result<()> {
-    lib.add_include("slh/inc");
-    lib.add_define("USE_SLH_BENCH", Some("1"));
-
-    if !cfg!(feature = "secure_mode") && !cfg!(feature = "kernel_mode") {
+    // Where the signer runs: secmon (slh_signer), the emulator, or the
+    // coreapp of a model without secmon. A secmon model's kernel only
+    // forwards the calls (syscall_verifiers.c) and its coreapp has the
+    // syscall stub; another model's kernel has nothing of it.
+    let in_app = !cfg!(feature = "kernel_mode")
+        && !cfg!(feature = "secmon_layout")
+        && !cfg!(feature = "emulator");
+    let signer = cfg!(feature = "slh_signer") || cfg!(feature = "emulator") || in_app;
+    if cfg!(feature = "kernel_mode") && !signer && !cfg!(feature = "secmon_layout") {
         return Ok(());
     }
+    lib.add_include("slh/inc");
+    lib.add_define("USE_SLH_BENCH", Some("1"));
+    if !signer {
+        return Ok(());
+    }
+    if in_app {
+        // Unprivileged: software backends only, no HASH peripheral, no
+        // interrupt masking, no cycle counter.
+        lib.add_define("SLH_IN_APP", Some("1"));
+    }
+    // The world the signer runs in reads the _SECURE variables (secmon, the
+    // coreapp of a model without secmon).
+    let signer_world = cfg!(feature = "secure_mode") || in_app;
 
     // The world's profile (slh_config.h): its project's feature, or
     // SLH_PROFILE_SECURE / SLH_PROFILE_NONSECURE = 128s_shrincs,
     // all_but_128f or full. E.g. a kernel as specialised as secmon
     // (128s_shrincs), to compare the same code in SRAM5 and SRAM2.
-    let profile_var = if cfg!(feature = "secure_mode") {
+    let profile_var = if signer_world {
         "SLH_PROFILE_SECURE"
     } else {
         "SLH_PROFILE_NONSECURE"
@@ -32,6 +49,9 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         Ok(p) => p,
         Err(_) if cfg!(feature = "slh_profile_128s_shrincs") => "128s_shrincs".into(),
         Err(_) if cfg!(feature = "slh_profile_all_but_128f") => "all_but_128f".into(),
+        // The coreapp as secmon: the full profile's cycle profile needs the
+        // privileged cycle counter.
+        Err(_) if in_app => "128s_shrincs".into(),
         Err(_) => "full".into(),
     };
     match profile.as_str() {
@@ -50,7 +70,7 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
     // environment, e.g. SLH_DEFINES_SECURE="SLH_MAX_N=20 SLH_HAVE_DRAFTS=1"
     // for the secure world only (secmon, or the kernel of a model without
     // secmon); SLH_DEFINES for both. See slh_config.h.
-    let world = if cfg!(feature = "secure_mode") {
+    let world = if signer_world {
         "SLH_DEFINES_SECURE"
     } else {
         "SLH_DEFINES_NONSECURE"
@@ -88,7 +108,7 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
 
     const SOURCES: [&str; 9] = [
         "slh_hash.c",
-        "slh_hash_sha2.c",
+        "bench/slh_bench_sha2.c",
         "slh_hash_keccak.c",
         "slh_hash_blake2.c",
         "slh_wots.c",
@@ -124,8 +144,10 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         }
     }
 
-    // SHA-2 on the STM32U5 HASH peripheral, C driver and Thumb-2 digests.
+    // SHA-2 on the STM32U5 HASH peripheral, C driver and Thumb-2 digests
+    // (privileged code only).
     if cfg!(feature = "secure_mode")
+        && cfg!(feature = "kernel_mode")
         && cfg!(feature = "hash_processor")
         && cfg!(feature = "mcu_stm32u5")
         && cfg!(not(feature = "emulator"))
@@ -144,7 +166,13 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         for flag in hw_flags.split_whitespace() {
             hw_attrs = hw_attrs.with_flag(flag);
         }
-        lib.add_sources_in_dir_with_attrs("slh", ["stm32u5/slh_hash_sha2_hw.c"], Some(hw_attrs));
+        lib.add_sources_in_dir_with_attrs(
+            "slh",
+            ["stm32u5/slh_hash_sha2_hw.c"],
+            Some(hw_attrs.clone()),
+        );
+        // The context restore (sha2-hw-ctx, -exact): benchmark code.
+        lib.add_sources_in_dir_with_attrs("slh", ["bench/slh_bench_sha2_hw_ctx.c"], Some(hw_attrs));
         lib.add_sources_in_dir("slh", ["tests/slh_hw_context_probe.c"]);
     }
 
