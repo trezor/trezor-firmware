@@ -1374,6 +1374,8 @@ pub struct CardanoGetAddress {
     pub derivation_type: ::std::option::Option<::protobuf::EnumOrUnknown<CardanoDerivationType>>,
     // @@protoc_insertion_point(field:hw.trezor.messages.cardano.CardanoGetAddress.chunkify)
     pub chunkify: ::std::option::Option<bool>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.cardano.CardanoGetAddress.contact_attestation)
+    pub contact_attestation: ::std::option::Option<bool>,
     // special fields
     // @@protoc_insertion_point(special_field:hw.trezor.messages.cardano.CardanoGetAddress.special_fields)
     pub special_fields: ::protobuf::SpecialFields,
@@ -1488,8 +1490,27 @@ impl CardanoGetAddress {
         self.chunkify = ::std::option::Option::Some(v);
     }
 
+    // optional bool contact_attestation = 8;
+
+    pub fn contact_attestation(&self) -> bool {
+        self.contact_attestation.unwrap_or(false)
+    }
+
+    pub fn clear_contact_attestation(&mut self) {
+        self.contact_attestation = ::std::option::Option::None;
+    }
+
+    pub fn has_contact_attestation(&self) -> bool {
+        self.contact_attestation.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_contact_attestation(&mut self, v: bool) {
+        self.contact_attestation = ::std::option::Option::Some(v);
+    }
+
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(6);
+        let mut fields = ::std::vec::Vec::with_capacity(7);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "show_display",
@@ -1520,6 +1541,11 @@ impl CardanoGetAddress {
             "chunkify",
             |m: &CardanoGetAddress| { &m.chunkify },
             |m: &mut CardanoGetAddress| { &mut m.chunkify },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "contact_attestation",
+            |m: &CardanoGetAddress| { &m.contact_attestation },
+            |m: &mut CardanoGetAddress| { &mut m.contact_attestation },
         ));
         ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<CardanoGetAddress>(
             "CardanoGetAddress",
@@ -1574,6 +1600,9 @@ impl ::protobuf::Message for CardanoGetAddress {
                 56 => {
                     self.chunkify = ::std::option::Option::Some(is.read_bool()?);
                 },
+                64 => {
+                    self.contact_attestation = ::std::option::Option::Some(is.read_bool()?);
+                },
                 tag => {
                     ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
                 },
@@ -1605,6 +1634,9 @@ impl ::protobuf::Message for CardanoGetAddress {
         if let Some(v) = self.chunkify {
             my_size += 1 + 1;
         }
+        if let Some(v) = self.contact_attestation {
+            my_size += 1 + 1;
+        }
         my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
         self.special_fields.cached_size().set(my_size as u32);
         my_size
@@ -1629,6 +1661,9 @@ impl ::protobuf::Message for CardanoGetAddress {
         if let Some(v) = self.chunkify {
             os.write_bool(7, v)?;
         }
+        if let Some(v) = self.contact_attestation {
+            os.write_bool(8, v)?;
+        }
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
     }
@@ -1652,6 +1687,7 @@ impl ::protobuf::Message for CardanoGetAddress {
         self.address_parameters.clear();
         self.derivation_type = ::std::option::Option::None;
         self.chunkify = ::std::option::Option::None;
+        self.contact_attestation = ::std::option::Option::None;
         self.special_fields.clear();
     }
 
@@ -1663,6 +1699,7 @@ impl ::protobuf::Message for CardanoGetAddress {
             address_parameters: ::protobuf::MessageField::none(),
             derivation_type: ::std::option::Option::None,
             chunkify: ::std::option::Option::None,
+            contact_attestation: ::std::option::Option::None,
             special_fields: ::protobuf::SpecialFields::new(),
         };
         &instance
@@ -1694,6 +1731,8 @@ pub struct CardanoAddress {
     pub address: ::std::option::Option<::std::string::String>,
     // @@protoc_insertion_point(field:hw.trezor.messages.cardano.CardanoAddress.mac)
     pub mac: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.cardano.CardanoAddress.contact)
+    pub contact: ::protobuf::MessageField<super::messages_common::ContactInfo>,
     // special fields
     // @@protoc_insertion_point(special_field:hw.trezor.messages.cardano.CardanoAddress.special_fields)
     pub special_fields: ::protobuf::SpecialFields,
@@ -1783,7 +1822,7 @@ impl CardanoAddress {
     }
 
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(2);
+        let mut fields = ::std::vec::Vec::with_capacity(3);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "address",
@@ -1794,6 +1833,11 @@ impl CardanoAddress {
             "mac",
             |m: &CardanoAddress| { &m.mac },
             |m: &mut CardanoAddress| { &mut m.mac },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_message_field_accessor::<_, super::messages_common::ContactInfo>(
+            "contact",
+            |m: &CardanoAddress| { &m.contact },
+            |m: &mut CardanoAddress| { &mut m.contact },
         ));
         ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<CardanoAddress>(
             "CardanoAddress",
@@ -1810,6 +1854,11 @@ impl ::protobuf::Message for CardanoAddress {
         if self.address.is_none() {
             return false;
         }
+        for v in &self.contact {
+            if !v.is_initialized() {
+                return false;
+            }
+        };
         true
     }
 
@@ -1821,6 +1870,9 @@ impl ::protobuf::Message for CardanoAddress {
                 },
                 18 => {
                     self.mac = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                26 => {
+                    ::protobuf::rt::read_singular_message_into_field(is, &mut self.contact)?;
                 },
                 tag => {
                     ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
@@ -1840,6 +1892,10 @@ impl ::protobuf::Message for CardanoAddress {
         if let Some(v) = self.mac.as_ref() {
             my_size += ::protobuf::rt::bytes_size(2, &v);
         }
+        if let Some(v) = self.contact.as_ref() {
+            let len = v.compute_size();
+            my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
+        }
         my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
         self.special_fields.cached_size().set(my_size as u32);
         my_size
@@ -1851,6 +1907,9 @@ impl ::protobuf::Message for CardanoAddress {
         }
         if let Some(v) = self.mac.as_ref() {
             os.write_bytes(2, v)?;
+        }
+        if let Some(v) = self.contact.as_ref() {
+            ::protobuf::rt::write_message_field_with_cached_size(3, v, os)?;
         }
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
@@ -1871,6 +1930,7 @@ impl ::protobuf::Message for CardanoAddress {
     fn clear(&mut self) {
         self.address = ::std::option::Option::None;
         self.mac = ::std::option::Option::None;
+        self.contact.clear();
         self.special_fields.clear();
     }
 
@@ -1878,6 +1938,7 @@ impl ::protobuf::Message for CardanoAddress {
         static instance: CardanoAddress = CardanoAddress {
             address: ::std::option::Option::None,
             mac: ::std::option::Option::None,
+            contact: ::protobuf::MessageField::none(),
             special_fields: ::protobuf::SpecialFields::new(),
         };
         &instance
@@ -3559,6 +3620,8 @@ pub struct CardanoTxOutput {
     pub inline_datum_size: ::std::option::Option<u32>,
     // @@protoc_insertion_point(field:hw.trezor.messages.cardano.CardanoTxOutput.reference_script_size)
     pub reference_script_size: ::std::option::Option<u32>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.cardano.CardanoTxOutput.contact)
+    pub contact: ::protobuf::MessageField<super::messages_common::ContactInfo>,
     // special fields
     // @@protoc_insertion_point(special_field:hw.trezor.messages.cardano.CardanoTxOutput.special_fields)
     pub special_fields: ::protobuf::SpecialFields,
@@ -3746,7 +3809,7 @@ impl CardanoTxOutput {
     }
 
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(8);
+        let mut fields = ::std::vec::Vec::with_capacity(9);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "address",
@@ -3788,6 +3851,11 @@ impl CardanoTxOutput {
             |m: &CardanoTxOutput| { &m.reference_script_size },
             |m: &mut CardanoTxOutput| { &mut m.reference_script_size },
         ));
+        fields.push(::protobuf::reflect::rt::v2::make_message_field_accessor::<_, super::messages_common::ContactInfo>(
+            "contact",
+            |m: &CardanoTxOutput| { &m.contact },
+            |m: &mut CardanoTxOutput| { &mut m.contact },
+        ));
         ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<CardanoTxOutput>(
             "CardanoTxOutput",
             fields,
@@ -3807,6 +3875,11 @@ impl ::protobuf::Message for CardanoTxOutput {
             return false;
         }
         for v in &self.address_parameters {
+            if !v.is_initialized() {
+                return false;
+            }
+        };
+        for v in &self.contact {
             if !v.is_initialized() {
                 return false;
             }
@@ -3840,6 +3913,9 @@ impl ::protobuf::Message for CardanoTxOutput {
                 },
                 64 => {
                     self.reference_script_size = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                74 => {
+                    ::protobuf::rt::read_singular_message_into_field(is, &mut self.contact)?;
                 },
                 tag => {
                     ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
@@ -3878,6 +3954,10 @@ impl ::protobuf::Message for CardanoTxOutput {
         if let Some(v) = self.reference_script_size {
             my_size += ::protobuf::rt::uint32_size(8, v);
         }
+        if let Some(v) = self.contact.as_ref() {
+            let len = v.compute_size();
+            my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
+        }
         my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
         self.special_fields.cached_size().set(my_size as u32);
         my_size
@@ -3908,6 +3988,9 @@ impl ::protobuf::Message for CardanoTxOutput {
         if let Some(v) = self.reference_script_size {
             os.write_uint32(8, v)?;
         }
+        if let Some(v) = self.contact.as_ref() {
+            ::protobuf::rt::write_message_field_with_cached_size(9, v, os)?;
+        }
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
     }
@@ -3933,6 +4016,7 @@ impl ::protobuf::Message for CardanoTxOutput {
         self.format = ::std::option::Option::None;
         self.inline_datum_size = ::std::option::Option::None;
         self.reference_script_size = ::std::option::Option::None;
+        self.contact.clear();
         self.special_fields.clear();
     }
 
@@ -3946,6 +4030,7 @@ impl ::protobuf::Message for CardanoTxOutput {
             format: ::std::option::Option::None,
             inline_datum_size: ::std::option::Option::None,
             reference_script_size: ::std::option::Option::None,
+            contact: ::protobuf::MessageField::none(),
             special_fields: ::protobuf::SpecialFields::new(),
         };
         &instance
@@ -11480,204 +11565,208 @@ impl CardanoTxWitnessType {
 
 static file_descriptor_proto_data: &'static [u8] = b"\
     \n\x16messages-cardano.proto\x12\x1ahw.trezor.messages.cardano\x1a\x15me\
-    ssages-common.proto\"\x87\x01\n\x1cCardanoBlockchainPointerType\x12\x1f\
-    \n\x0bblock_index\x18\x01\x20\x02(\rR\nblockIndex\x12\x19\n\x08tx_index\
-    \x18\x02\x20\x02(\rR\x07txIndex\x12+\n\x11certificate_index\x18\x03\x20\
-    \x02(\rR\x10certificateIndex\"\xef\x02\n\x13CardanoNativeScript\x12G\n\
-    \x04type\x18\x01\x20\x02(\x0e23.hw.trezor.messages.cardano.CardanoNative\
-    ScriptTypeR\x04type\x12I\n\x07scripts\x18\x02\x20\x03(\x0b2/.hw.trezor.m\
-    essages.cardano.CardanoNativeScriptR\x07scripts\x12\x19\n\x08key_hash\
-    \x18\x03\x20\x01(\x0cR\x07keyHash\x12\x19\n\x08key_path\x18\x04\x20\x03(\
-    \rR\x07keyPath\x12:\n\x19required_signatures_count\x18\x05\x20\x01(\rR\
-    \x17requiredSignaturesCount\x12%\n\x0einvalid_before\x18\x06\x20\x01(\
-    \x04R\rinvalidBefore\x12+\n\x11invalid_hereafter\x18\x07\x20\x01(\x04R\
-    \x10invalidHereafter\"\xaa\x02\n\x1aCardanoGetNativeScriptHash\x12G\n\
-    \x06script\x18\x01\x20\x02(\x0b2/.hw.trezor.messages.cardano.CardanoNati\
-    veScriptR\x06script\x12g\n\x0edisplay_format\x18\x02\x20\x02(\x0e2@.hw.t\
-    rezor.messages.cardano.CardanoNativeScriptHashDisplayFormatR\rdisplayFor\
-    mat\x12Z\n\x0fderivation_type\x18\x03\x20\x02(\x0e21.hw.trezor.messages.\
-    cardano.CardanoDerivationTypeR\x0ederivationType\":\n\x17CardanoNativeSc\
-    riptHash\x12\x1f\n\x0bscript_hash\x18\x01\x20\x02(\x0cR\nscriptHash\"\
-    \xaf\x03\n\x1cCardanoAddressParametersType\x12Q\n\x0caddress_type\x18\
-    \x01\x20\x02(\x0e2..hw.trezor.messages.cardano.CardanoAddressTypeR\x0bad\
-    dressType\x12\x1b\n\taddress_n\x18\x02\x20\x03(\rR\x08addressN\x12*\n\
-    \x11address_n_staking\x18\x03\x20\x03(\rR\x0faddressNStaking\x12(\n\x10s\
-    taking_key_hash\x18\x04\x20\x01(\x0cR\x0estakingKeyHash\x12i\n\x13certif\
-    icate_pointer\x18\x05\x20\x01(\x0b28.hw.trezor.messages.cardano.CardanoB\
-    lockchainPointerTypeR\x12certificatePointer\x12.\n\x13script_payment_has\
-    h\x18\x06\x20\x01(\x0cR\x11scriptPaymentHash\x12.\n\x13script_staking_ha\
-    sh\x18\x07\x20\x01(\x0cR\x11scriptStakingHash\"\xe4\x02\n\x11CardanoGetA\
-    ddress\x12(\n\x0cshow_display\x18\x02\x20\x01(\x08:\x05falseR\x0bshowDis\
-    play\x12%\n\x0eprotocol_magic\x18\x03\x20\x02(\rR\rprotocolMagic\x12\x1d\
-    \n\nnetwork_id\x18\x04\x20\x02(\rR\tnetworkId\x12g\n\x12address_paramete\
-    rs\x18\x05\x20\x02(\x0b28.hw.trezor.messages.cardano.CardanoAddressParam\
-    etersTypeR\x11addressParameters\x12Z\n\x0fderivation_type\x18\x06\x20\
-    \x02(\x0e21.hw.trezor.messages.cardano.CardanoDerivationTypeR\x0ederivat\
-    ionType\x12\x1a\n\x08chunkify\x18\x07\x20\x01(\x08R\x08chunkify\"<\n\x0e\
-    CardanoAddress\x12\x18\n\x07address\x18\x01\x20\x02(\tR\x07address\x12\
-    \x10\n\x03mac\x18\x02\x20\x01(\x0cR\x03mac\"\xb1\x01\n\x13CardanoGetPubl\
-    icKey\x12\x1b\n\taddress_n\x18\x01\x20\x03(\rR\x08addressN\x12!\n\x0csho\
-    w_display\x18\x02\x20\x01(\x08R\x0bshowDisplay\x12Z\n\x0fderivation_type\
-    \x18\x03\x20\x02(\x0e21.hw.trezor.messages.cardano.CardanoDerivationType\
-    R\x0ederivationType\"a\n\x10CardanoPublicKey\x12\x12\n\x04xpub\x18\x01\
-    \x20\x02(\tR\x04xpub\x129\n\x04node\x18\x02\x20\x02(\x0b2%.hw.trezor.mes\
-    sages.common.HDNodeTypeR\x04node\"\xaa\t\n\x11CardanoSignTxInit\x12S\n\
-    \x0csigning_mode\x18\x01\x20\x02(\x0e20.hw.trezor.messages.cardano.Carda\
-    noTxSigningModeR\x0bsigningMode\x12%\n\x0eprotocol_magic\x18\x02\x20\x02\
-    (\rR\rprotocolMagic\x12\x1d\n\nnetwork_id\x18\x03\x20\x02(\rR\tnetworkId\
-    \x12!\n\x0cinputs_count\x18\x04\x20\x02(\rR\x0binputsCount\x12#\n\routpu\
-    ts_count\x18\x05\x20\x02(\rR\x0coutputsCount\x12\x10\n\x03fee\x18\x06\
-    \x20\x02(\x04R\x03fee\x12\x10\n\x03ttl\x18\x07\x20\x01(\x04R\x03ttl\x12-\
-    \n\x12certificates_count\x18\x08\x20\x02(\rR\x11certificatesCount\x12+\n\
-    \x11withdrawals_count\x18\t\x20\x02(\rR\x10withdrawalsCount\x12,\n\x12ha\
-    s_auxiliary_data\x18\n\x20\x02(\x08R\x10hasAuxiliaryData\x126\n\x17valid\
-    ity_interval_start\x18\x0b\x20\x01(\x04R\x15validityIntervalStart\x124\n\
-    \x16witness_requests_count\x18\x0c\x20\x02(\rR\x14witnessRequestsCount\
-    \x12;\n\x1aminting_asset_groups_count\x18\r\x20\x02(\rR\x17mintingAssetG\
-    roupsCount\x12Z\n\x0fderivation_type\x18\x0e\x20\x02(\x0e21.hw.trezor.me\
-    ssages.cardano.CardanoDerivationTypeR\x0ederivationType\x123\n\x12includ\
-    e_network_id\x18\x0f\x20\x01(\x08:\x05falseR\x10includeNetworkId\x12(\n\
-    \x10script_data_hash\x18\x10\x20\x01(\x0cR\x0escriptDataHash\x126\n\x17c\
-    ollateral_inputs_count\x18\x11\x20\x02(\rR\x15collateralInputsCount\x124\
-    \n\x16required_signers_count\x18\x12\x20\x02(\rR\x14requiredSignersCount\
-    \x129\n\x15has_collateral_return\x18\x13\x20\x01(\x08:\x05falseR\x13hasC\
-    ollateralReturn\x12)\n\x10total_collateral\x18\x14\x20\x01(\x04R\x0ftota\
-    lCollateral\x127\n\x16reference_inputs_count\x18\x15\x20\x01(\r:\x010R\
-    \x14referenceInputsCount\x12\x1a\n\x08chunkify\x18\x16\x20\x01(\x08R\x08\
-    chunkify\x12)\n\rtag_cbor_sets\x18\x17\x20\x01(\x08:\x05falseR\x0btagCbo\
-    rSets\x12J\n\x0bpayment_req\x18\x18\x20\x01(\x0b2).hw.trezor.messages.co\
-    mmon.PaymentRequestR\npaymentReq\"L\n\x0eCardanoTxInput\x12\x1b\n\tprev_\
-    hash\x18\x01\x20\x02(\x0cR\x08prevHash\x12\x1d\n\nprev_index\x18\x02\x20\
-    \x02(\rR\tprevIndex\"\xc5\x03\n\x0fCardanoTxOutput\x12\x18\n\x07address\
-    \x18\x01\x20\x01(\tR\x07address\x12g\n\x12address_parameters\x18\x02\x20\
-    \x01(\x0b28.hw.trezor.messages.cardano.CardanoAddressParametersTypeR\x11\
-    addressParameters\x12\x16\n\x06amount\x18\x03\x20\x02(\x04R\x06amount\
-    \x12,\n\x12asset_groups_count\x18\x04\x20\x02(\rR\x10assetGroupsCount\
-    \x12\x1d\n\ndatum_hash\x18\x05\x20\x01(\x0cR\tdatumHash\x12d\n\x06format\
-    \x18\x06\x20\x01(\x0e2>.hw.trezor.messages.cardano.CardanoTxOutputSerial\
-    izationFormat:\x0cARRAY_LEGACYR\x06format\x12-\n\x11inline_datum_size\
-    \x18\x07\x20\x01(\r:\x010R\x0finlineDatumSize\x125\n\x15reference_script\
-    _size\x18\x08\x20\x01(\r:\x010R\x13referenceScriptSize\"S\n\x11CardanoAs\
-    setGroup\x12\x1b\n\tpolicy_id\x18\x01\x20\x02(\x0cR\x08policyId\x12!\n\
-    \x0ctokens_count\x18\x02\x20\x02(\rR\x0btokensCount\"q\n\x0cCardanoToken\
-    \x12(\n\x10asset_name_bytes\x18\x01\x20\x02(\x0cR\x0eassetNameBytes\x12\
-    \x16\n\x06amount\x18\x02\x20\x01(\x04R\x06amount\x12\x1f\n\x0bmint_amoun\
-    t\x18\x03\x20\x01(\x12R\nmintAmount\"/\n\x19CardanoTxInlineDatumChunk\
-    \x12\x12\n\x04data\x18\x01\x20\x02(\x0cR\x04data\"3\n\x1dCardanoTxRefere\
-    nceScriptChunk\x12\x12\n\x04data\x18\x01\x20\x02(\x0cR\x04data\"f\n\x10C\
-    ardanoPoolOwner\x12(\n\x10staking_key_path\x18\x01\x20\x03(\rR\x0estakin\
-    gKeyPath\x12(\n\x10staking_key_hash\x18\x02\x20\x01(\x0cR\x0estakingKeyH\
-    ash\"\xd9\x01\n\x1aCardanoPoolRelayParameters\x12D\n\x04type\x18\x01\x20\
-    \x02(\x0e20.hw.trezor.messages.cardano.CardanoPoolRelayTypeR\x04type\x12\
-    !\n\x0cipv4_address\x18\x02\x20\x01(\x0cR\x0bipv4Address\x12!\n\x0cipv6_\
-    address\x18\x03\x20\x01(\x0cR\x0bipv6Address\x12\x1b\n\thost_name\x18\
-    \x04\x20\x01(\tR\x08hostName\x12\x12\n\x04port\x18\x05\x20\x01(\rR\x04po\
-    rt\"?\n\x17CardanoPoolMetadataType\x12\x10\n\x03url\x18\x01\x20\x02(\tR\
-    \x03url\x12\x12\n\x04hash\x18\x02\x20\x02(\x0cR\x04hash\"\x9a\x03\n\x19C\
-    ardanoPoolParametersType\x12\x17\n\x07pool_id\x18\x01\x20\x02(\x0cR\x06p\
-    oolId\x12\x20\n\x0cvrf_key_hash\x18\x02\x20\x02(\x0cR\nvrfKeyHash\x12\
-    \x16\n\x06pledge\x18\x03\x20\x02(\x04R\x06pledge\x12\x12\n\x04cost\x18\
-    \x04\x20\x02(\x04R\x04cost\x12)\n\x10margin_numerator\x18\x05\x20\x02(\
-    \x04R\x0fmarginNumerator\x12-\n\x12margin_denominator\x18\x06\x20\x02(\
-    \x04R\x11marginDenominator\x12%\n\x0ereward_account\x18\x07\x20\x02(\tR\
-    \rrewardAccount\x12O\n\x08metadata\x18\n\x20\x01(\x0b23.hw.trezor.messag\
-    es.cardano.CardanoPoolMetadataTypeR\x08metadata\x12!\n\x0cowners_count\
-    \x18\x0b\x20\x02(\rR\x0bownersCount\x12!\n\x0crelays_count\x18\x0c\x20\
-    \x02(\rR\x0brelaysCount\"\x8a\x01\n\x0bCardanoDRep\x12?\n\x04type\x18\
-    \x01\x20\x02(\x0e2+.hw.trezor.messages.cardano.CardanoDRepTypeR\x04type\
-    \x12\x19\n\x08key_hash\x18\x02\x20\x01(\x0cR\x07keyHash\x12\x1f\n\x0bscr\
-    ipt_hash\x18\x03\x20\x01(\x0cR\nscriptHash\"\xf9\x02\n\x14CardanoTxCerti\
-    ficate\x12F\n\x04type\x18\x01\x20\x02(\x0e22.hw.trezor.messages.cardano.\
-    CardanoCertificateTypeR\x04type\x12\x12\n\x04path\x18\x02\x20\x03(\rR\
-    \x04path\x12\x12\n\x04pool\x18\x03\x20\x01(\x0cR\x04pool\x12^\n\x0fpool_\
-    parameters\x18\x04\x20\x01(\x0b25.hw.trezor.messages.cardano.CardanoPool\
-    ParametersTypeR\x0epoolParameters\x12\x1f\n\x0bscript_hash\x18\x05\x20\
-    \x01(\x0cR\nscriptHash\x12\x19\n\x08key_hash\x18\x06\x20\x01(\x0cR\x07ke\
-    yHash\x12\x18\n\x07deposit\x18\x07\x20\x01(\x04R\x07deposit\x12;\n\x04dr\
-    ep\x18\x08\x20\x01(\x0b2'.hw.trezor.messages.cardano.CardanoDRepR\x04dre\
-    p\"}\n\x13CardanoTxWithdrawal\x12\x12\n\x04path\x18\x01\x20\x03(\rR\x04p\
-    ath\x12\x16\n\x06amount\x18\x02\x20\x02(\x04R\x06amount\x12\x1f\n\x0bscr\
-    ipt_hash\x18\x03\x20\x01(\x0cR\nscriptHash\x12\x19\n\x08key_hash\x18\x04\
-    \x20\x01(\x0cR\x07keyHash\"d\n\"CardanoCVoteRegistrationDelegation\x12&\
-    \n\x0fvote_public_key\x18\x01\x20\x02(\x0cR\rvotePublicKey\x12\x16\n\x06\
-    weight\x18\x02\x20\x02(\rR\x06weight\"\x8e\x04\n&CardanoCVoteRegistratio\
-    nParametersType\x12&\n\x0fvote_public_key\x18\x01\x20\x01(\x0cR\rvotePub\
-    licKey\x12!\n\x0cstaking_path\x18\x02\x20\x03(\rR\x0bstakingPath\x12v\n\
-    \x1apayment_address_parameters\x18\x03\x20\x01(\x0b28.hw.trezor.messages\
-    .cardano.CardanoAddressParametersTypeR\x18paymentAddressParameters\x12\
-    \x14\n\x05nonce\x18\x04\x20\x02(\x04R\x05nonce\x12Y\n\x06format\x18\x05\
-    \x20\x01(\x0e2:.hw.trezor.messages.cardano.CardanoCVoteRegistrationForma\
-    t:\x05CIP15R\x06format\x12`\n\x0bdelegations\x18\x06\x20\x03(\x0b2>.hw.t\
-    rezor.messages.cardano.CardanoCVoteRegistrationDelegationR\x0bdelegation\
-    s\x12%\n\x0evoting_purpose\x18\x07\x20\x01(\x04R\rvotingPurpose\x12'\n\
-    \x0fpayment_address\x18\x08\x20\x01(\tR\x0epaymentAddress\"\xb5\x01\n\
-    \x16CardanoTxAuxiliaryData\x12\x86\x01\n\x1dcvote_registration_parameter\
-    s\x18\x01\x20\x01(\x0b2B.hw.trezor.messages.cardano.CardanoCVoteRegistra\
-    tionParametersTypeR\x1bcvoteRegistrationParameters\x12\x12\n\x04hash\x18\
-    \x02\x20\x01(\x0cR\x04hash\"=\n\rCardanoTxMint\x12,\n\x12asset_groups_co\
-    unt\x18\x01\x20\x02(\rR\x10assetGroupsCount\"V\n\x18CardanoTxCollateralI\
-    nput\x12\x1b\n\tprev_hash\x18\x01\x20\x02(\x0cR\x08prevHash\x12\x1d\n\np\
-    rev_index\x18\x02\x20\x02(\rR\tprevIndex\"O\n\x17CardanoTxRequiredSigner\
-    \x12\x19\n\x08key_hash\x18\x01\x20\x01(\x0cR\x07keyHash\x12\x19\n\x08key\
-    _path\x18\x02\x20\x03(\rR\x07keyPath\"U\n\x17CardanoTxReferenceInput\x12\
-    \x1b\n\tprev_hash\x18\x01\x20\x02(\x0cR\x08prevHash\x12\x1d\n\nprev_inde\
-    x\x18\x02\x20\x02(\rR\tprevIndex\"\x12\n\x10CardanoTxItemAck\"\xea\x01\n\
-    \x20CardanoTxAuxiliaryDataSupplement\x12T\n\x04type\x18\x01\x20\x02(\x0e\
-    2@.hw.trezor.messages.cardano.CardanoTxAuxiliaryDataSupplementTypeR\x04t\
-    ype\x12.\n\x13auxiliary_data_hash\x18\x02\x20\x01(\x0cR\x11auxiliaryData\
-    Hash\x12@\n\x1ccvote_registration_signature\x18\x03\x20\x01(\x0cR\x1acvo\
-    teRegistrationSignature\"-\n\x17CardanoTxWitnessRequest\x12\x12\n\x04pat\
-    h\x18\x01\x20\x03(\rR\x04path\"\xb6\x01\n\x18CardanoTxWitnessResponse\
-    \x12D\n\x04type\x18\x01\x20\x02(\x0e20.hw.trezor.messages.cardano.Cardan\
-    oTxWitnessTypeR\x04type\x12\x17\n\x07pub_key\x18\x02\x20\x02(\x0cR\x06pu\
-    bKey\x12\x1c\n\tsignature\x18\x03\x20\x02(\x0cR\tsignature\x12\x1d\n\nch\
-    ain_code\x18\x04\x20\x01(\x0cR\tchainCode\"\x12\n\x10CardanoTxHostAck\",\
-    \n\x11CardanoTxBodyHash\x12\x17\n\x07tx_hash\x18\x01\x20\x02(\x0cR\x06tx\
-    Hash\"\x17\n\x15CardanoSignTxFinished\"\x97\x03\n\x16CardanoSignMessageI\
-    nit\x12%\n\x0eprotocol_magic\x18\x01\x20\x01(\rR\rprotocolMagic\x12\x1d\
-    \n\nnetwork_id\x18\x02\x20\x01(\rR\tnetworkId\x12!\n\x0csigning_path\x18\
-    \x03\x20\x03(\rR\x0bsigningPath\x12!\n\x0cpayload_size\x18\x04\x20\x02(\
-    \rR\x0bpayloadSize\x12,\n\x12prefer_hex_display\x18\x05\x20\x02(\x08R\
-    \x10preferHexDisplay\x12g\n\x12address_parameters\x18\x06\x20\x01(\x0b28\
-    .hw.trezor.messages.cardano.CardanoAddressParametersTypeR\x11addressPara\
-    meters\x12Z\n\x0fderivation_type\x18\x07\x20\x02(\x0e21.hw.trezor.messag\
-    es.cardano.CardanoDerivationTypeR\x0ederivationType\"K\n\x19CardanoMessa\
-    geDataRequest\x12\x16\n\x06length\x18\x01\x20\x02(\rR\x06length\x12\x16\
-    \n\x06offset\x18\x02\x20\x02(\rR\x06offset\"0\n\x1aCardanoMessageDataRes\
-    ponse\x12\x12\n\x04data\x18\x01\x20\x02(\x0cR\x04data\"j\n\x17CardanoMes\
-    sageSignature\x12\x1c\n\tsignature\x18\x01\x20\x02(\x0cR\tsignature\x12\
-    \x18\n\x07address\x18\x02\x20\x02(\x0cR\x07address\x12\x17\n\x07pub_key\
-    \x18\x03\x20\x02(\x0cR\x06pubKey*B\n\x15CardanoDerivationType\x12\n\n\
-    \x06LEDGER\x10\0\x12\n\n\x06ICARUS\x10\x01\x12\x11\n\rICARUS_TREZOR\x10\
-    \x02*\xd2\x01\n\x12CardanoAddressType\x12\x08\n\x04BASE\x10\0\x12\x13\n\
-    \x0fBASE_SCRIPT_KEY\x10\x01\x12\x13\n\x0fBASE_KEY_SCRIPT\x10\x02\x12\x16\
-    \n\x12BASE_SCRIPT_SCRIPT\x10\x03\x12\x0b\n\x07POINTER\x10\x04\x12\x12\n\
-    \x0ePOINTER_SCRIPT\x10\x05\x12\x0e\n\nENTERPRISE\x10\x06\x12\x15\n\x11EN\
-    TERPRISE_SCRIPT\x10\x07\x12\t\n\x05BYRON\x10\x08\x12\n\n\x06REWARD\x10\
-    \x0e\x12\x11\n\rREWARD_SCRIPT\x10\x0f*o\n\x17CardanoNativeScriptType\x12\
-    \x0b\n\x07PUB_KEY\x10\0\x12\x07\n\x03ALL\x10\x01\x12\x07\n\x03ANY\x10\
-    \x02\x12\n\n\x06N_OF_K\x10\x03\x12\x12\n\x0eINVALID_BEFORE\x10\x04\x12\
-    \x15\n\x11INVALID_HEREAFTER\x10\x05*K\n$CardanoNativeScriptHashDisplayFo\
-    rmat\x12\x08\n\x04HIDE\x10\0\x12\n\n\x06BECH32\x10\x01\x12\r\n\tPOLICY_I\
-    D\x10\x02*G\n\"CardanoTxOutputSerializationFormat\x12\x10\n\x0cARRAY_LEG\
-    ACY\x10\0\x12\x0f\n\x0bMAP_BABBAGE\x10\x01*\xd2\x01\n\x16CardanoCertific\
-    ateType\x12\x16\n\x12STAKE_REGISTRATION\x10\0\x12\x18\n\x14STAKE_DEREGIS\
-    TRATION\x10\x01\x12\x14\n\x10STAKE_DELEGATION\x10\x02\x12\x1b\n\x17STAKE\
-    _POOL_REGISTRATION\x10\x03\x12\x1d\n\x19STAKE_REGISTRATION_CONWAY\x10\
-    \x07\x12\x1f\n\x1bSTAKE_DEREGISTRATION_CONWAY\x10\x08\x12\x13\n\x0fVOTE_\
-    DELEGATION\x10\t*P\n\x0fCardanoDRepType\x12\x0c\n\x08KEY_HASH\x10\0\x12\
-    \x0f\n\x0bSCRIPT_HASH\x10\x01\x12\x0b\n\x07ABSTAIN\x10\x02\x12\x11\n\rNO\
-    _CONFIDENCE\x10\x03*X\n\x14CardanoPoolRelayType\x12\x12\n\x0eSINGLE_HOST\
-    _IP\x10\0\x12\x14\n\x10SINGLE_HOST_NAME\x10\x01\x12\x16\n\x12MULTIPLE_HO\
-    ST_NAME\x10\x02*R\n$CardanoTxAuxiliaryDataSupplementType\x12\x08\n\x04NO\
-    NE\x10\0\x12\x20\n\x1cCVOTE_REGISTRATION_SIGNATURE\x10\x01*6\n\x1eCardan\
-    oCVoteRegistrationFormat\x12\t\n\x05CIP15\x10\0\x12\t\n\x05CIP36\x10\x01\
-    *\x82\x01\n\x14CardanoTxSigningMode\x12\x18\n\x14ORDINARY_TRANSACTION\
-    \x10\0\x12\x1e\n\x1aPOOL_REGISTRATION_AS_OWNER\x10\x01\x12\x18\n\x14MULT\
-    ISIG_TRANSACTION\x10\x02\x12\x16\n\x12PLUTUS_TRANSACTION\x10\x03*>\n\x14\
-    CardanoTxWitnessType\x12\x11\n\rBYRON_WITNESS\x10\0\x12\x13\n\x0fSHELLEY\
-    _WITNESS\x10\x01B;\n#com.satoshilabs.trezor.lib.protobufB\x14TrezorMessa\
-    geCardano\
+    ssages-common.proto\x1a\roptions.proto\"\x87\x01\n\x1cCardanoBlockchainP\
+    ointerType\x12\x1f\n\x0bblock_index\x18\x01\x20\x02(\rR\nblockIndex\x12\
+    \x19\n\x08tx_index\x18\x02\x20\x02(\rR\x07txIndex\x12+\n\x11certificate_\
+    index\x18\x03\x20\x02(\rR\x10certificateIndex\"\xef\x02\n\x13CardanoNati\
+    veScript\x12G\n\x04type\x18\x01\x20\x02(\x0e23.hw.trezor.messages.cardan\
+    o.CardanoNativeScriptTypeR\x04type\x12I\n\x07scripts\x18\x02\x20\x03(\
+    \x0b2/.hw.trezor.messages.cardano.CardanoNativeScriptR\x07scripts\x12\
+    \x19\n\x08key_hash\x18\x03\x20\x01(\x0cR\x07keyHash\x12\x19\n\x08key_pat\
+    h\x18\x04\x20\x03(\rR\x07keyPath\x12:\n\x19required_signatures_count\x18\
+    \x05\x20\x01(\rR\x17requiredSignaturesCount\x12%\n\x0einvalid_before\x18\
+    \x06\x20\x01(\x04R\rinvalidBefore\x12+\n\x11invalid_hereafter\x18\x07\
+    \x20\x01(\x04R\x10invalidHereafter\"\xaa\x02\n\x1aCardanoGetNativeScript\
+    Hash\x12G\n\x06script\x18\x01\x20\x02(\x0b2/.hw.trezor.messages.cardano.\
+    CardanoNativeScriptR\x06script\x12g\n\x0edisplay_format\x18\x02\x20\x02(\
+    \x0e2@.hw.trezor.messages.cardano.CardanoNativeScriptHashDisplayFormatR\
+    \rdisplayFormat\x12Z\n\x0fderivation_type\x18\x03\x20\x02(\x0e21.hw.trez\
+    or.messages.cardano.CardanoDerivationTypeR\x0ederivationType\":\n\x17Car\
+    danoNativeScriptHash\x12\x1f\n\x0bscript_hash\x18\x01\x20\x02(\x0cR\nscr\
+    iptHash\"\xaf\x03\n\x1cCardanoAddressParametersType\x12Q\n\x0caddress_ty\
+    pe\x18\x01\x20\x02(\x0e2..hw.trezor.messages.cardano.CardanoAddressTypeR\
+    \x0baddressType\x12\x1b\n\taddress_n\x18\x02\x20\x03(\rR\x08addressN\x12\
+    *\n\x11address_n_staking\x18\x03\x20\x03(\rR\x0faddressNStaking\x12(\n\
+    \x10staking_key_hash\x18\x04\x20\x01(\x0cR\x0estakingKeyHash\x12i\n\x13c\
+    ertificate_pointer\x18\x05\x20\x01(\x0b28.hw.trezor.messages.cardano.Car\
+    danoBlockchainPointerTypeR\x12certificatePointer\x12.\n\x13script_paymen\
+    t_hash\x18\x06\x20\x01(\x0cR\x11scriptPaymentHash\x12.\n\x13script_staki\
+    ng_hash\x18\x07\x20\x01(\x0cR\x11scriptStakingHash\"\x9b\x03\n\x11Cardan\
+    oGetAddress\x12(\n\x0cshow_display\x18\x02\x20\x01(\x08:\x05falseR\x0bsh\
+    owDisplay\x12%\n\x0eprotocol_magic\x18\x03\x20\x02(\rR\rprotocolMagic\
+    \x12\x1d\n\nnetwork_id\x18\x04\x20\x02(\rR\tnetworkId\x12g\n\x12address_\
+    parameters\x18\x05\x20\x02(\x0b28.hw.trezor.messages.cardano.CardanoAddr\
+    essParametersTypeR\x11addressParameters\x12Z\n\x0fderivation_type\x18\
+    \x06\x20\x02(\x0e21.hw.trezor.messages.cardano.CardanoDerivationTypeR\
+    \x0ederivationType\x12\x1a\n\x08chunkify\x18\x07\x20\x01(\x08R\x08chunki\
+    fy\x125\n\x13contact_attestation\x18\x08\x20\x01(\x08R\x12contactAttesta\
+    tionB\x04\xc8\xf0\x19\x01\"\x84\x01\n\x0eCardanoAddress\x12\x18\n\x07add\
+    ress\x18\x01\x20\x02(\tR\x07address\x12\x10\n\x03mac\x18\x02\x20\x01(\
+    \x0cR\x03mac\x12F\n\x07contact\x18\x03\x20\x01(\x0b2&.hw.trezor.messages\
+    .common.ContactInfoR\x07contactB\x04\xc8\xf0\x19\x01\"\xb1\x01\n\x13Card\
+    anoGetPublicKey\x12\x1b\n\taddress_n\x18\x01\x20\x03(\rR\x08addressN\x12\
+    !\n\x0cshow_display\x18\x02\x20\x01(\x08R\x0bshowDisplay\x12Z\n\x0fderiv\
+    ation_type\x18\x03\x20\x02(\x0e21.hw.trezor.messages.cardano.CardanoDeri\
+    vationTypeR\x0ederivationType\"a\n\x10CardanoPublicKey\x12\x12\n\x04xpub\
+    \x18\x01\x20\x02(\tR\x04xpub\x129\n\x04node\x18\x02\x20\x02(\x0b2%.hw.tr\
+    ezor.messages.common.HDNodeTypeR\x04node\"\xaa\t\n\x11CardanoSignTxInit\
+    \x12S\n\x0csigning_mode\x18\x01\x20\x02(\x0e20.hw.trezor.messages.cardan\
+    o.CardanoTxSigningModeR\x0bsigningMode\x12%\n\x0eprotocol_magic\x18\x02\
+    \x20\x02(\rR\rprotocolMagic\x12\x1d\n\nnetwork_id\x18\x03\x20\x02(\rR\tn\
+    etworkId\x12!\n\x0cinputs_count\x18\x04\x20\x02(\rR\x0binputsCount\x12#\
+    \n\routputs_count\x18\x05\x20\x02(\rR\x0coutputsCount\x12\x10\n\x03fee\
+    \x18\x06\x20\x02(\x04R\x03fee\x12\x10\n\x03ttl\x18\x07\x20\x01(\x04R\x03\
+    ttl\x12-\n\x12certificates_count\x18\x08\x20\x02(\rR\x11certificatesCoun\
+    t\x12+\n\x11withdrawals_count\x18\t\x20\x02(\rR\x10withdrawalsCount\x12,\
+    \n\x12has_auxiliary_data\x18\n\x20\x02(\x08R\x10hasAuxiliaryData\x126\n\
+    \x17validity_interval_start\x18\x0b\x20\x01(\x04R\x15validityIntervalSta\
+    rt\x124\n\x16witness_requests_count\x18\x0c\x20\x02(\rR\x14witnessReques\
+    tsCount\x12;\n\x1aminting_asset_groups_count\x18\r\x20\x02(\rR\x17mintin\
+    gAssetGroupsCount\x12Z\n\x0fderivation_type\x18\x0e\x20\x02(\x0e21.hw.tr\
+    ezor.messages.cardano.CardanoDerivationTypeR\x0ederivationType\x123\n\
+    \x12include_network_id\x18\x0f\x20\x01(\x08:\x05falseR\x10includeNetwork\
+    Id\x12(\n\x10script_data_hash\x18\x10\x20\x01(\x0cR\x0escriptDataHash\
+    \x126\n\x17collateral_inputs_count\x18\x11\x20\x02(\rR\x15collateralInpu\
+    tsCount\x124\n\x16required_signers_count\x18\x12\x20\x02(\rR\x14required\
+    SignersCount\x129\n\x15has_collateral_return\x18\x13\x20\x01(\x08:\x05fa\
+    lseR\x13hasCollateralReturn\x12)\n\x10total_collateral\x18\x14\x20\x01(\
+    \x04R\x0ftotalCollateral\x127\n\x16reference_inputs_count\x18\x15\x20\
+    \x01(\r:\x010R\x14referenceInputsCount\x12\x1a\n\x08chunkify\x18\x16\x20\
+    \x01(\x08R\x08chunkify\x12)\n\rtag_cbor_sets\x18\x17\x20\x01(\x08:\x05fa\
+    lseR\x0btagCborSets\x12J\n\x0bpayment_req\x18\x18\x20\x01(\x0b2).hw.trez\
+    or.messages.common.PaymentRequestR\npaymentReq\"L\n\x0eCardanoTxInput\
+    \x12\x1b\n\tprev_hash\x18\x01\x20\x02(\x0cR\x08prevHash\x12\x1d\n\nprev_\
+    index\x18\x02\x20\x02(\rR\tprevIndex\"\x8d\x04\n\x0fCardanoTxOutput\x12\
+    \x18\n\x07address\x18\x01\x20\x01(\tR\x07address\x12g\n\x12address_param\
+    eters\x18\x02\x20\x01(\x0b28.hw.trezor.messages.cardano.CardanoAddressPa\
+    rametersTypeR\x11addressParameters\x12\x16\n\x06amount\x18\x03\x20\x02(\
+    \x04R\x06amount\x12,\n\x12asset_groups_count\x18\x04\x20\x02(\rR\x10asse\
+    tGroupsCount\x12\x1d\n\ndatum_hash\x18\x05\x20\x01(\x0cR\tdatumHash\x12d\
+    \n\x06format\x18\x06\x20\x01(\x0e2>.hw.trezor.messages.cardano.CardanoTx\
+    OutputSerializationFormat:\x0cARRAY_LEGACYR\x06format\x12-\n\x11inline_d\
+    atum_size\x18\x07\x20\x01(\r:\x010R\x0finlineDatumSize\x125\n\x15referen\
+    ce_script_size\x18\x08\x20\x01(\r:\x010R\x13referenceScriptSize\x12F\n\
+    \x07contact\x18\t\x20\x01(\x0b2&.hw.trezor.messages.common.ContactInfoR\
+    \x07contactB\x04\xc8\xf0\x19\x01\"S\n\x11CardanoAssetGroup\x12\x1b\n\tpo\
+    licy_id\x18\x01\x20\x02(\x0cR\x08policyId\x12!\n\x0ctokens_count\x18\x02\
+    \x20\x02(\rR\x0btokensCount\"q\n\x0cCardanoToken\x12(\n\x10asset_name_by\
+    tes\x18\x01\x20\x02(\x0cR\x0eassetNameBytes\x12\x16\n\x06amount\x18\x02\
+    \x20\x01(\x04R\x06amount\x12\x1f\n\x0bmint_amount\x18\x03\x20\x01(\x12R\
+    \nmintAmount\"/\n\x19CardanoTxInlineDatumChunk\x12\x12\n\x04data\x18\x01\
+    \x20\x02(\x0cR\x04data\"3\n\x1dCardanoTxReferenceScriptChunk\x12\x12\n\
+    \x04data\x18\x01\x20\x02(\x0cR\x04data\"f\n\x10CardanoPoolOwner\x12(\n\
+    \x10staking_key_path\x18\x01\x20\x03(\rR\x0estakingKeyPath\x12(\n\x10sta\
+    king_key_hash\x18\x02\x20\x01(\x0cR\x0estakingKeyHash\"\xd9\x01\n\x1aCar\
+    danoPoolRelayParameters\x12D\n\x04type\x18\x01\x20\x02(\x0e20.hw.trezor.\
+    messages.cardano.CardanoPoolRelayTypeR\x04type\x12!\n\x0cipv4_address\
+    \x18\x02\x20\x01(\x0cR\x0bipv4Address\x12!\n\x0cipv6_address\x18\x03\x20\
+    \x01(\x0cR\x0bipv6Address\x12\x1b\n\thost_name\x18\x04\x20\x01(\tR\x08ho\
+    stName\x12\x12\n\x04port\x18\x05\x20\x01(\rR\x04port\"?\n\x17CardanoPool\
+    MetadataType\x12\x10\n\x03url\x18\x01\x20\x02(\tR\x03url\x12\x12\n\x04ha\
+    sh\x18\x02\x20\x02(\x0cR\x04hash\"\x9a\x03\n\x19CardanoPoolParametersTyp\
+    e\x12\x17\n\x07pool_id\x18\x01\x20\x02(\x0cR\x06poolId\x12\x20\n\x0cvrf_\
+    key_hash\x18\x02\x20\x02(\x0cR\nvrfKeyHash\x12\x16\n\x06pledge\x18\x03\
+    \x20\x02(\x04R\x06pledge\x12\x12\n\x04cost\x18\x04\x20\x02(\x04R\x04cost\
+    \x12)\n\x10margin_numerator\x18\x05\x20\x02(\x04R\x0fmarginNumerator\x12\
+    -\n\x12margin_denominator\x18\x06\x20\x02(\x04R\x11marginDenominator\x12\
+    %\n\x0ereward_account\x18\x07\x20\x02(\tR\rrewardAccount\x12O\n\x08metad\
+    ata\x18\n\x20\x01(\x0b23.hw.trezor.messages.cardano.CardanoPoolMetadataT\
+    ypeR\x08metadata\x12!\n\x0cowners_count\x18\x0b\x20\x02(\rR\x0bownersCou\
+    nt\x12!\n\x0crelays_count\x18\x0c\x20\x02(\rR\x0brelaysCount\"\x8a\x01\n\
+    \x0bCardanoDRep\x12?\n\x04type\x18\x01\x20\x02(\x0e2+.hw.trezor.messages\
+    .cardano.CardanoDRepTypeR\x04type\x12\x19\n\x08key_hash\x18\x02\x20\x01(\
+    \x0cR\x07keyHash\x12\x1f\n\x0bscript_hash\x18\x03\x20\x01(\x0cR\nscriptH\
+    ash\"\xf9\x02\n\x14CardanoTxCertificate\x12F\n\x04type\x18\x01\x20\x02(\
+    \x0e22.hw.trezor.messages.cardano.CardanoCertificateTypeR\x04type\x12\
+    \x12\n\x04path\x18\x02\x20\x03(\rR\x04path\x12\x12\n\x04pool\x18\x03\x20\
+    \x01(\x0cR\x04pool\x12^\n\x0fpool_parameters\x18\x04\x20\x01(\x0b25.hw.t\
+    rezor.messages.cardano.CardanoPoolParametersTypeR\x0epoolParameters\x12\
+    \x1f\n\x0bscript_hash\x18\x05\x20\x01(\x0cR\nscriptHash\x12\x19\n\x08key\
+    _hash\x18\x06\x20\x01(\x0cR\x07keyHash\x12\x18\n\x07deposit\x18\x07\x20\
+    \x01(\x04R\x07deposit\x12;\n\x04drep\x18\x08\x20\x01(\x0b2'.hw.trezor.me\
+    ssages.cardano.CardanoDRepR\x04drep\"}\n\x13CardanoTxWithdrawal\x12\x12\
+    \n\x04path\x18\x01\x20\x03(\rR\x04path\x12\x16\n\x06amount\x18\x02\x20\
+    \x02(\x04R\x06amount\x12\x1f\n\x0bscript_hash\x18\x03\x20\x01(\x0cR\nscr\
+    iptHash\x12\x19\n\x08key_hash\x18\x04\x20\x01(\x0cR\x07keyHash\"d\n\"Car\
+    danoCVoteRegistrationDelegation\x12&\n\x0fvote_public_key\x18\x01\x20\
+    \x02(\x0cR\rvotePublicKey\x12\x16\n\x06weight\x18\x02\x20\x02(\rR\x06wei\
+    ght\"\x8e\x04\n&CardanoCVoteRegistrationParametersType\x12&\n\x0fvote_pu\
+    blic_key\x18\x01\x20\x01(\x0cR\rvotePublicKey\x12!\n\x0cstaking_path\x18\
+    \x02\x20\x03(\rR\x0bstakingPath\x12v\n\x1apayment_address_parameters\x18\
+    \x03\x20\x01(\x0b28.hw.trezor.messages.cardano.CardanoAddressParametersT\
+    ypeR\x18paymentAddressParameters\x12\x14\n\x05nonce\x18\x04\x20\x02(\x04\
+    R\x05nonce\x12Y\n\x06format\x18\x05\x20\x01(\x0e2:.hw.trezor.messages.ca\
+    rdano.CardanoCVoteRegistrationFormat:\x05CIP15R\x06format\x12`\n\x0bdele\
+    gations\x18\x06\x20\x03(\x0b2>.hw.trezor.messages.cardano.CardanoCVoteRe\
+    gistrationDelegationR\x0bdelegations\x12%\n\x0evoting_purpose\x18\x07\
+    \x20\x01(\x04R\rvotingPurpose\x12'\n\x0fpayment_address\x18\x08\x20\x01(\
+    \tR\x0epaymentAddress\"\xb5\x01\n\x16CardanoTxAuxiliaryData\x12\x86\x01\
+    \n\x1dcvote_registration_parameters\x18\x01\x20\x01(\x0b2B.hw.trezor.mes\
+    sages.cardano.CardanoCVoteRegistrationParametersTypeR\x1bcvoteRegistrati\
+    onParameters\x12\x12\n\x04hash\x18\x02\x20\x01(\x0cR\x04hash\"=\n\rCarda\
+    noTxMint\x12,\n\x12asset_groups_count\x18\x01\x20\x02(\rR\x10assetGroups\
+    Count\"V\n\x18CardanoTxCollateralInput\x12\x1b\n\tprev_hash\x18\x01\x20\
+    \x02(\x0cR\x08prevHash\x12\x1d\n\nprev_index\x18\x02\x20\x02(\rR\tprevIn\
+    dex\"O\n\x17CardanoTxRequiredSigner\x12\x19\n\x08key_hash\x18\x01\x20\
+    \x01(\x0cR\x07keyHash\x12\x19\n\x08key_path\x18\x02\x20\x03(\rR\x07keyPa\
+    th\"U\n\x17CardanoTxReferenceInput\x12\x1b\n\tprev_hash\x18\x01\x20\x02(\
+    \x0cR\x08prevHash\x12\x1d\n\nprev_index\x18\x02\x20\x02(\rR\tprevIndex\"\
+    \x12\n\x10CardanoTxItemAck\"\xea\x01\n\x20CardanoTxAuxiliaryDataSuppleme\
+    nt\x12T\n\x04type\x18\x01\x20\x02(\x0e2@.hw.trezor.messages.cardano.Card\
+    anoTxAuxiliaryDataSupplementTypeR\x04type\x12.\n\x13auxiliary_data_hash\
+    \x18\x02\x20\x01(\x0cR\x11auxiliaryDataHash\x12@\n\x1ccvote_registration\
+    _signature\x18\x03\x20\x01(\x0cR\x1acvoteRegistrationSignature\"-\n\x17C\
+    ardanoTxWitnessRequest\x12\x12\n\x04path\x18\x01\x20\x03(\rR\x04path\"\
+    \xb6\x01\n\x18CardanoTxWitnessResponse\x12D\n\x04type\x18\x01\x20\x02(\
+    \x0e20.hw.trezor.messages.cardano.CardanoTxWitnessTypeR\x04type\x12\x17\
+    \n\x07pub_key\x18\x02\x20\x02(\x0cR\x06pubKey\x12\x1c\n\tsignature\x18\
+    \x03\x20\x02(\x0cR\tsignature\x12\x1d\n\nchain_code\x18\x04\x20\x01(\x0c\
+    R\tchainCode\"\x12\n\x10CardanoTxHostAck\",\n\x11CardanoTxBodyHash\x12\
+    \x17\n\x07tx_hash\x18\x01\x20\x02(\x0cR\x06txHash\"\x17\n\x15CardanoSign\
+    TxFinished\"\x97\x03\n\x16CardanoSignMessageInit\x12%\n\x0eprotocol_magi\
+    c\x18\x01\x20\x01(\rR\rprotocolMagic\x12\x1d\n\nnetwork_id\x18\x02\x20\
+    \x01(\rR\tnetworkId\x12!\n\x0csigning_path\x18\x03\x20\x03(\rR\x0bsignin\
+    gPath\x12!\n\x0cpayload_size\x18\x04\x20\x02(\rR\x0bpayloadSize\x12,\n\
+    \x12prefer_hex_display\x18\x05\x20\x02(\x08R\x10preferHexDisplay\x12g\n\
+    \x12address_parameters\x18\x06\x20\x01(\x0b28.hw.trezor.messages.cardano\
+    .CardanoAddressParametersTypeR\x11addressParameters\x12Z\n\x0fderivation\
+    _type\x18\x07\x20\x02(\x0e21.hw.trezor.messages.cardano.CardanoDerivatio\
+    nTypeR\x0ederivationType\"K\n\x19CardanoMessageDataRequest\x12\x16\n\x06\
+    length\x18\x01\x20\x02(\rR\x06length\x12\x16\n\x06offset\x18\x02\x20\x02\
+    (\rR\x06offset\"0\n\x1aCardanoMessageDataResponse\x12\x12\n\x04data\x18\
+    \x01\x20\x02(\x0cR\x04data\"j\n\x17CardanoMessageSignature\x12\x1c\n\tsi\
+    gnature\x18\x01\x20\x02(\x0cR\tsignature\x12\x18\n\x07address\x18\x02\
+    \x20\x02(\x0cR\x07address\x12\x17\n\x07pub_key\x18\x03\x20\x02(\x0cR\x06\
+    pubKey*B\n\x15CardanoDerivationType\x12\n\n\x06LEDGER\x10\0\x12\n\n\x06I\
+    CARUS\x10\x01\x12\x11\n\rICARUS_TREZOR\x10\x02*\xd2\x01\n\x12CardanoAddr\
+    essType\x12\x08\n\x04BASE\x10\0\x12\x13\n\x0fBASE_SCRIPT_KEY\x10\x01\x12\
+    \x13\n\x0fBASE_KEY_SCRIPT\x10\x02\x12\x16\n\x12BASE_SCRIPT_SCRIPT\x10\
+    \x03\x12\x0b\n\x07POINTER\x10\x04\x12\x12\n\x0ePOINTER_SCRIPT\x10\x05\
+    \x12\x0e\n\nENTERPRISE\x10\x06\x12\x15\n\x11ENTERPRISE_SCRIPT\x10\x07\
+    \x12\t\n\x05BYRON\x10\x08\x12\n\n\x06REWARD\x10\x0e\x12\x11\n\rREWARD_SC\
+    RIPT\x10\x0f*o\n\x17CardanoNativeScriptType\x12\x0b\n\x07PUB_KEY\x10\0\
+    \x12\x07\n\x03ALL\x10\x01\x12\x07\n\x03ANY\x10\x02\x12\n\n\x06N_OF_K\x10\
+    \x03\x12\x12\n\x0eINVALID_BEFORE\x10\x04\x12\x15\n\x11INVALID_HEREAFTER\
+    \x10\x05*K\n$CardanoNativeScriptHashDisplayFormat\x12\x08\n\x04HIDE\x10\
+    \0\x12\n\n\x06BECH32\x10\x01\x12\r\n\tPOLICY_ID\x10\x02*G\n\"CardanoTxOu\
+    tputSerializationFormat\x12\x10\n\x0cARRAY_LEGACY\x10\0\x12\x0f\n\x0bMAP\
+    _BABBAGE\x10\x01*\xd2\x01\n\x16CardanoCertificateType\x12\x16\n\x12STAKE\
+    _REGISTRATION\x10\0\x12\x18\n\x14STAKE_DEREGISTRATION\x10\x01\x12\x14\n\
+    \x10STAKE_DELEGATION\x10\x02\x12\x1b\n\x17STAKE_POOL_REGISTRATION\x10\
+    \x03\x12\x1d\n\x19STAKE_REGISTRATION_CONWAY\x10\x07\x12\x1f\n\x1bSTAKE_D\
+    EREGISTRATION_CONWAY\x10\x08\x12\x13\n\x0fVOTE_DELEGATION\x10\t*P\n\x0fC\
+    ardanoDRepType\x12\x0c\n\x08KEY_HASH\x10\0\x12\x0f\n\x0bSCRIPT_HASH\x10\
+    \x01\x12\x0b\n\x07ABSTAIN\x10\x02\x12\x11\n\rNO_CONFIDENCE\x10\x03*X\n\
+    \x14CardanoPoolRelayType\x12\x12\n\x0eSINGLE_HOST_IP\x10\0\x12\x14\n\x10\
+    SINGLE_HOST_NAME\x10\x01\x12\x16\n\x12MULTIPLE_HOST_NAME\x10\x02*R\n$Car\
+    danoTxAuxiliaryDataSupplementType\x12\x08\n\x04NONE\x10\0\x12\x20\n\x1cC\
+    VOTE_REGISTRATION_SIGNATURE\x10\x01*6\n\x1eCardanoCVoteRegistrationForma\
+    t\x12\t\n\x05CIP15\x10\0\x12\t\n\x05CIP36\x10\x01*\x82\x01\n\x14CardanoT\
+    xSigningMode\x12\x18\n\x14ORDINARY_TRANSACTION\x10\0\x12\x1e\n\x1aPOOL_R\
+    EGISTRATION_AS_OWNER\x10\x01\x12\x18\n\x14MULTISIG_TRANSACTION\x10\x02\
+    \x12\x16\n\x12PLUTUS_TRANSACTION\x10\x03*>\n\x14CardanoTxWitnessType\x12\
+    \x11\n\rBYRON_WITNESS\x10\0\x12\x13\n\x0fSHELLEY_WITNESS\x10\x01B;\n#com\
+    .satoshilabs.trezor.lib.protobufB\x14TrezorMessageCardano\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file
@@ -11694,8 +11783,9 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
     static file_descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::FileDescriptor> = ::protobuf::rt::Lazy::new();
     file_descriptor.get(|| {
         let generated_file_descriptor = generated_file_descriptor_lazy.get(|| {
-            let mut deps = ::std::vec::Vec::with_capacity(1);
+            let mut deps = ::std::vec::Vec::with_capacity(2);
             deps.push(super::messages_common::file_descriptor().clone());
+            deps.push(super::options::file_descriptor().clone());
             let mut messages = ::std::vec::Vec::with_capacity(41);
             messages.push(CardanoBlockchainPointerType::generated_message_descriptor_data());
             messages.push(CardanoNativeScript::generated_message_descriptor_data());
