@@ -33,7 +33,7 @@ Commands accept `-p <app>` to select the target app (e.g. `-p ethereum`); it may
 Emulator debug build with English language for T3W1 model:
 
 ```bash
-cargo app-tool build -p ethereum -m t3w1 --lang en -d -e
+cargo app-tool build -p ethereum --lang en -d -e
 ```
 
 Besides the app image (`<app>.elf`), the build writes everything needed to load the app into the app tree: the app's Merkle proof (`<app>.proof`) and the dev-signed root packet of its ring (`root-packets/rootpacket_ring0.tmr` for ring 0, `root-packets/rootpacket_ring12.tmr` for rings 1 and 2).
@@ -61,7 +61,7 @@ cargo app-tool test --help
 ```
 
 ```bash
-cargo app-tool test -p ethereum --lang en -m t3t1
+cargo app-tool test -p ethereum --lang en
 ```
 
 ### Device Tests
@@ -85,7 +85,7 @@ cargo app-tool device-test --help
 ```
 
 ```bash
-cargo app-tool device-test -p ethereum -m t3w1 -e -t 'tests/test_getpublickey.py::test_getpublickey'
+cargo app-tool device-test -p ethereum -e -t 'tests/test_getpublickey.py::test_getpublickey'
 ```
 
 > The model and emulator flags must match the existing build, otherwise the artifact will not be found.
@@ -154,7 +154,7 @@ _min_level = 0
 Enable debug build and set the log level:
 
 ```bash
-cargo app-tool build -p ethereum -m t3w1 --lang en -d -e --log-level trace
+cargo app-tool build -p ethereum --lang en -d -e --log-level trace
 ```
 
 Logs are printed directly to the terminal where the emulator is running.
