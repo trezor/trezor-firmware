@@ -5,10 +5,11 @@ use sys::time::Duration;
 use super::component::Button;
 use super::firmware::{
     ActionBar, Bip39Input, ConfirmHomescreen, DeviceMenuScreen, DurationInput, Header, HeaderMsg,
-    Hint, Homescreen, LabelInput, MnemonicKeyboard, NumberInput, PinKeyboard, ProgressScreen,
-    SelectWordCountScreen, SelectWordScreen, SetBrightnessScreen, ShortMenuVec, Slip39Input,
-    StringKeyboard, TextScreen, TextScreenMsg, ValueInputScreen, ValueInputScreenMsg, VerticalMenu,
-    VerticalMenuScreen, VerticalMenuScreenMsg,
+    Hint, Homescreen, LabelInput, LongMenuGc, MediumMenuVec, MenuItems, MnemonicKeyboard,
+    NumberInput, PinKeyboard, ProgressScreen, QrScreen, SelectWordCountScreen, SelectWordScreen,
+    SetBrightnessScreen, ShortMenuVec, Slip39Input, StringKeyboard, TextScreen, TextScreenMsg,
+    ValueInputScreen, ValueInputScreenMsg, VerticalMenu, VerticalMenuScreen, VerticalMenuScreenMsg,
+    MEDIUM_MENU_ITEMS, SHORT_MENU_ITEMS,
 };
 use super::theme::firmware::{button_actionbar_danger, button_confirm};
 use super::theme::gradient::Gradient;
@@ -30,8 +31,8 @@ use crate::ui::component::text::paragraphs::{
 use crate::ui::component::text::TextStyle;
 #[cfg(feature = "ble")]
 use crate::ui::component::{BLEHandler, BLEHandlerMode};
-use crate::ui::component::{ComponentExt as _, Empty, FormattedText, Timeout};
-use crate::ui::flow::FlowMsg;
+use crate::ui::component::{ComponentExt as _, Empty, FormattedText, Qr, Timeout};
+use crate::ui::flow::{FlowMsg, SwipeFlow};
 use crate::ui::geometry::{Alignment, LinearPlacement, Offset};
 use crate::ui::layout::menu_item_intent::MenuItemIntent;
 use crate::ui::layout::obj::{LayoutMaybeTrace, LayoutObj, RootComponent};
@@ -898,28 +899,43 @@ impl FirmwareUI for UIEckhart {
         items: heapless::Vec<SelectMenuItem, MAX_MENU_ITEMS>,
         _current: usize,
     ) -> Result<impl LayoutMaybeTrace, Error> {
-        let mut menu = VerticalMenu::<ShortMenuVec>::empty();
-        for item in &items {
-            menu.item(match item.intent {
-                // TODO: reusing the cancel button to render a dangerous entry is
-                // temporary - `Danger` describes how the entry looks, while
-                // `new_cancel_menu_item` names what it used to do. The styling
-                // should be lifted out of the cancel-specific constructor.
-                MenuItemIntent::Danger => Button::new_cancel_menu_item(item.text),
-                MenuItemIntent::Standard => {
-                    Button::new_menu_item(item.text, theme::menu_item_title())
-                }
-            });
-        }
-        let screen = VerticalMenuScreen::new(menu)
-            .with_header(Header::new(TString::empty()).with_close_button())
-            .map(move |msg| match msg {
-                VerticalMenuScreenMsg::Selected(i) => Some(FlowMsg::Choice(i)),
-                VerticalMenuScreenMsg::Close => Some(FlowMsg::Confirmed),
-                _ => None,
-            });
+        /// The menu screen with the given menu storage.
+        fn screen<T: MenuItems + 'static>(items: &[SelectMenuItem]) -> Result<SwipeFlow, Error> {
+            let mut menu = VerticalMenu::<T>::empty();
+            for item in items {
+                menu.item(match item.intent {
+                    // TODO: reusing the cancel button to render a dangerous entry is
+                    // temporary - `Danger` describes how the entry looks, while
+                    // `new_cancel_menu_item` names what it used to do. The styling
+                    // should be lifted out of the cancel-specific constructor.
+                    MenuItemIntent::Danger => Button::new_cancel_menu_item(item.text),
+                    MenuItemIntent::Standard => {
+                        Button::new_menu_item(item.text, theme::menu_item_title())
+                    }
+                });
+            }
+            let screen = VerticalMenuScreen::new(menu)
+                .with_header(Header::new(TString::empty()).with_close_button())
+                .map(move |msg| match msg {
+                    VerticalMenuScreenMsg::Selected(i) => Some(FlowMsg::Choice(i)),
+                    VerticalMenuScreenMsg::Close => Some(FlowMsg::Confirmed),
+                    _ => None,
+                });
 
-        flow::util::single_page(screen)
+            flow::util::single_page(screen)
+        }
+
+        // Each menu storage is a separate copy of the menu code, so use the
+        // ones already linked in: the short and medium ones inline, the long
+        // one on the GC heap only for menus that need it.
+        let len = items.len();
+        if len <= SHORT_MENU_ITEMS {
+            screen::<ShortMenuVec>(&items)
+        } else if len <= MEDIUM_MENU_ITEMS {
+            screen::<MediumMenuVec>(&items)
+        } else {
+            screen::<LongMenuGc>(&items)
+        }
     }
 
     fn select_word(
@@ -971,15 +987,22 @@ impl FirmwareUI for UIEckhart {
     }
 
     fn show_address_details(
-        _qr_title: TString<'static>,
-        _address: TString<'static>,
-        _case_sensitive: bool,
+        qr_title: TString<'static>,
+        address: TString<'static>,
+        case_sensitive: bool,
         _details_title: TString<'static>,
         _account: Option<(TString<'static>, TString<'static>)>,
         _path: Option<(TString<'static>, TString<'static>)>,
         _xpubs: Obj,
     ) -> Result<impl LayoutMaybeTrace, Error> {
-        Err::<RootComponent<Empty, ModelUI>, Error>(Error::NotImplementedError)
+        // Only the QR code. Account, path and xpubs are not shown here: unlike
+        // Bolt, this layout gives them their own "Account info" menu entry next
+        // to the QR code (see `flow::receive`), as Caesar does.
+        let qr = address
+            .map(|s| Qr::new(s, case_sensitive))
+            .map_err(|_| Error::ValueError(c"Invalid QR code"))?;
+        let screen = QrScreen::new(qr_title, qr).map(|_| Some(FlowMsg::Cancelled));
+        flow::util::single_page(screen)
     }
 
     fn show_checklist(

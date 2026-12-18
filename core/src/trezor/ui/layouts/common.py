@@ -6,12 +6,17 @@ from trezor.enums import ButtonRequestType
 from trezor.wire import ActionCancelled
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Coroutine
-    from typing import Any, Literal, TypeVar, overload
+    from collections.abc import Awaitable, Callable, Coroutine, Sequence
+    from typing import Any, Literal, TypeAlias, TypeVar, overload
 
     from trezorui_api import PropertyType, StrPropertyType  # noqa: F401
 
     ExceptionType = BaseException | type[BaseException]
+
+    # an information-only menu entry, as `confirm_properties` takes them:
+    # (menu label, content, page title); a sequence of entries as the content
+    # makes it a submenu
+    InfoMenuItem: TypeAlias = "tuple[str, str | Sequence[InfoMenuItem], str | None]"
 
     InfoFunc = Callable[[], Awaitable[None]]
 

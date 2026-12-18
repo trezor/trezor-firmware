@@ -15,14 +15,14 @@ from ..common import (
 if TYPE_CHECKING:
     from buffer_types import AnyBytes, StrOrBytes
     from collections.abc import Awaitable, Iterable, Sequence
-    from typing import NoReturn, TypeVar
+    from typing import Any, NoReturn, TypeVar
 
-    from trezor.ui.layouts.menu import MenuLeaf
+    from trezor.ui.layouts.menu import MenuLeaf, MenuNode
     from trezorui_api import PropertyType, StrPropertyType
 
     from apps.stellar.tokens import StellarToken
 
-    from ..common import ExceptionType
+    from ..common import ExceptionType, InfoMenuItem
     from ..properties import AboveThreshold
     from ..slip24 import Refund, Trade
 
@@ -816,7 +816,14 @@ def confirm_address(
     br_code: ButtonRequestType = BR_CODE_OTHER,
     info_items: Iterable[StrPropertyType] | None = None,
     info_title: str | None = None,
+    qr: bool = False,
+    qr_address: str | None = None,
+    qr_case_sensitive: bool = True,
 ) -> Awaitable[None]:
+    """`qr` adds a "QR code" menu entry, of `qr_address` if given, else `address`."""
+    from trezor.ui.layouts.menu import qr_leaf
+
+    qr_items = [qr_leaf(title, qr_address or address, qr_case_sensitive)] if qr else []
     return confirm_value(
         title,
         address,
@@ -829,6 +836,7 @@ def confirm_address(
         footer=footer,
         info_items=info_items,
         info_title=info_title,
+        extra_menu_items=qr_items,
     )
 
 
@@ -863,6 +871,7 @@ async def confirm_value(
     info_items: Iterable[StrPropertyType] | None = None,
     info_title: str | None = None,
     footer: tuple[str, bool] | None = None,
+    extra_menu_items: Sequence[MenuLeaf[Any]] = (),
 ) -> None:
     """General confirmation dialog, used by many other confirm_* functions."""
     from trezor.ui.layouts.menu import Menu, cancel_leaf, confirm_with_menu
@@ -876,6 +885,7 @@ async def confirm_value(
         if info_items
         else []
     )
+    menu_items[:0] = extra_menu_items
     menu_items.append(cancel_leaf(TR.buttons__cancel))
     menu = Menu(menu_items)
 
@@ -908,21 +918,17 @@ async def confirm_properties(
     hold: bool = False,
     br_code: ButtonRequestType = ButtonRequestType.ConfirmOutput,
     verb: str | None = None,
-    info_items: Sequence[tuple[str, str, str | None]] | None = None,
+    info_items: Sequence[InfoMenuItem] | None = None,
 ) -> None:
-    """`info_items` are menu entries: (menu label, content, page title)."""
+    """`info_items` are menu entries: (menu label, content, page title).
+    A sequence of entries as the content makes the entry a submenu."""
 
     assert props
     from trezor.ui.layouts.menu import Menu, cancel_leaf, confirm_with_menu
 
-    menu_items = []
-    for name, value, page_title in info_items or ():
-        page_title = page_title or name
-        # A property labelled with the page title is drawn in plain monospace
-        # without the label; a bare string would be chunked like an address.
-        menu_items.append(
-            create_info_menu_leaf(name, [(page_title, value, True)], page_title)
-        )
+    menu_items: list[MenuNode[None]] = [
+        _info_menu_node(*item) for item in info_items or ()
+    ]
     menu_items.append(cancel_leaf(TR.buttons__cancel))
     menu = Menu(menu_items)
 
@@ -935,6 +941,19 @@ async def confirm_properties(
         external_menu=True,
     ) as layout:
         await confirm_with_menu(layout, menu, br_name, br_code)
+
+
+def _info_menu_node(
+    name: str, content: str | Sequence[InfoMenuItem], page_title: str | None
+) -> MenuNode[None]:
+    from trezor.ui.layouts.menu import Menu
+
+    if not isinstance(content, str):
+        return Menu([_info_menu_node(*item) for item in content], name)
+    page_title = page_title or name
+    # A property labelled with the page title is drawn in plain monospace
+    # without the label; a bare string would be chunked like an address.
+    return create_info_menu_leaf(name, [(page_title, content, True)], page_title)
 
 
 async def confirm_total(

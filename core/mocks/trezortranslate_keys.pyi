@@ -77,6 +77,7 @@ class TR:
     bitcoin__policy_keys: str = "Keys"
     bitcoin__policy_name: str = "Policy name"
     bitcoin__policy_registered: str = "Policy registered."
+    bitcoin__receiving_to_policy: str = "Receiving to a policy address."
     bitcoin__ticket_amount: str = "Ticket amount"
     bitcoin__title_confirm_details: str = "Confirm details"
     bitcoin__title_finalize_transaction: str = "Finalize transaction"

@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
     from apps.stellar.tokens import StellarToken
 
-    from ..common import ExceptionType, PropertyType, StrPropertyType
+    from ..common import ExceptionType, InfoMenuItem, PropertyType, StrPropertyType
     from ..properties import AboveThreshold
     from ..slip24 import Refund, Trade
 
@@ -812,7 +812,14 @@ def confirm_address(
     br_code: ButtonRequestType = BR_CODE_OTHER,
     info_items: Iterable[StrPropertyType] | None = None,
     info_title: str | None = None,
+    qr: bool = False,
+    qr_address: str | None = None,
+    qr_case_sensitive: bool = True,
 ) -> Awaitable[None]:
+    if qr:
+        # Intentionally missing: Bolt has no menu here, only the info button,
+        # which already opens `info_items`. Its QR lives in `show_address`.
+        raise NotImplementedError
     return confirm_value(
         title,
         address,
@@ -904,7 +911,7 @@ async def confirm_properties(
     hold: bool = False,
     br_code: ButtonRequestType = ButtonRequestType.ConfirmOutput,
     verb: str | None = None,
-    info_items: Sequence[tuple[str, str, str | None]] | None = None,
+    info_items: Sequence[InfoMenuItem] | None = None,
 ) -> None:
 
     assert props

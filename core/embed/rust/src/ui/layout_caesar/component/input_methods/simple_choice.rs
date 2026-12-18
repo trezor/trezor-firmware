@@ -12,7 +12,7 @@ use crate::ui::shape::Renderer;
 // So that there is only one implementation, and not multiple generic ones
 // as would be via `const N: usize` generics. Callers must size their `Vec`
 // with this constant rather than repeating the literal.
-pub const MAX_LENGTH: usize = 6;
+pub const MAX_LENGTH: usize = 32;
 
 /// `select_menu()` renders through `SimpleChoice`, handing it a list already
 /// bounded by `MAX_MENU_ITEMS`. Keep the capacity at or above that bound so

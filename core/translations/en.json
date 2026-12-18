@@ -214,6 +214,7 @@
     "bitcoin__policy_keys": "Keys",
     "bitcoin__policy_name": "Policy name",
     "bitcoin__policy_registered": "Policy registered.",
+    "bitcoin__receiving_to_policy": "Receiving to a policy address.",
     "bitcoin__ticket_amount": "Ticket amount",
     "bitcoin__title_confirm_details": "Confirm details",
     "bitcoin__title_finalize_transaction": "Finalize transaction",

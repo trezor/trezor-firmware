@@ -22,8 +22,11 @@ pub enum SelectMenuMsg {
 
 /// Simple vertical menu of buttons, with a close button in the top-right
 /// corner. An entry asking for `MenuItemIntent::Danger` is styled accordingly.
+///
+/// Holds only as many buttons as fit on the screen, independently of the
+/// global `MAX_MENU_ITEMS`: a longer menu is rejected in `new()`.
 pub struct SelectMenu {
-    choice_buttons: Vec<Button, MAX_MENU_ITEMS>,
+    choice_buttons: Vec<Button, MAX_VISIBLE_BUTTONS>,
     close_button: Button,
 }
 
