@@ -1,4 +1,8 @@
 
 # cargo-vet audits file
 
-[audits]
+[[audits.fips204]]
+who = "Lukas Bielesch <bielesch.lukas@gmail.com>"
+criteria = "safe-to-run"
+delta = "0.5.0 -> 0.5.1"
+notes = "Bump for RUSTSEC-2026-0682. Reviewed for safe-to-run only: no unsafe, I/O, build script or new dependencies; the changes harden the ML-DSA arithmetic, whose cryptographic correctness was not checked."
