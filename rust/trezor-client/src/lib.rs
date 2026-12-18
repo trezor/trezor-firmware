@@ -176,7 +176,10 @@ mod tests {
     fn test_debuglink() {
         let emulator = connect_paired();
         let mut debuglink = emulator.debuglink().expect("Failed to connect to DebugLink");
-        assert!(!read_layout(&mut debuglink).is_empty());
+        let state: DebugLinkState =
+            debuglink.call(DebugLinkGetState::new()).expect("Failed to read state");
+        // The SLIP-14 seed, also the Trezor One shows no layout tokens.
+        assert_eq!(state.mnemonic_secret(), ["all"; 12].join(" ").as_bytes());
     }
 
     #[test]
@@ -190,7 +193,7 @@ mod tests {
         assert!(features.initialized());
         assert!(!features.pin_protection());
         assert!(!features.passphrase_protection());
-        assert!(["T", "Safe 3", "Safe 5", "Safe 7"].contains(&features.model()));
+        assert!(["1", "T", "Safe 3", "Safe 5", "Safe 7"].contains(&features.model()));
     }
 
     /// Thread started by [`confirm_next_dialog`]. If dropped before [`DialogConfirmer::join`],
