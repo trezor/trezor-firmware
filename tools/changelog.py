@@ -286,8 +286,13 @@ def release_bump(old: str, new: str) -> Bump:
 
 
 def fragment_type(fragment: Path) -> str:
-    # `1234.fixed` or `1234.fixed.1`
-    return fragment.name.split(".")[1]
+    # `1234.fixed`, `1234.fixed.1` or `+api.v2.removed`
+    types = BREAKING_TYPES + FEATURE_TYPES + ("fixed", "security")
+    parts = fragment.name.split(".")
+    for part in reversed(parts[1:]):
+        if part in types:
+            return part
+    raise click.ClickException(f"No changelog type in fragment name: {fragment.name}")
 
 
 def required_bump(fragment_types: Iterable[str]) -> Bump:
