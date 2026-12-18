@@ -24,13 +24,10 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
-import xdist
 
 from trezorlib import messages
 from trezorlib._internal.emulator import TropicModel
 from trezorlib.debuglink import TrezorTestContext
-from trezorlib.testing import translations
-from trezorlib.testing.pytest_plugin import check_protocol
 from trezorlib.transport.ble import BleTransport
 
 from . import ui_tests
@@ -47,6 +44,7 @@ if t.TYPE_CHECKING:
     from _pytest.config.argparsing import Parser
 
     from trezorlib._internal.emulator import Emulator
+    from trezorlib.testing.pytest_plugin import PrepareTestCtx
 
 pytest_plugins = ["trezorlib.testing.pytest_plugin"]
 
@@ -73,30 +71,22 @@ def _emulator_wrapper_main_args() -> list[str]:
         return ["-m", "main"]
 
 
-def _get_worker_id(request: pytest.FixtureRequest) -> int:
-    worker_id = xdist.get_xdist_worker_id(request)
-    if worker_id == "master":
-        return 0
-    assert worker_id.startswith("gw")
-    return 1 + int(worker_id[2:])
-
-
 @pytest.fixture(scope="session")
-def tropic_model_port(request: pytest.FixtureRequest) -> t.Iterator[int | None]:
+def tropic_model_port(
+    request: pytest.FixtureRequest, worker_index: int
+) -> t.Iterator[int | None]:
     """Fixture that starts Tropic01 model and returns the TCP port it's running on.
     It returns None if the currently tested emulator does not need it."""
-    worker_id = _get_worker_id(request)
-
     emulator_wrapper = EmulatorWrapper(
         request.session.config.getoption("model") or "core"
     )
     if not emulator_wrapper.executable_is_tropic_capable():
-        LOG.debug(f"Not starting tropic model (worker {worker_id})")
+        LOG.debug(f"Not starting tropic model (worker {worker_index})")
         yield None
         return
 
-    logfile = get_logfile(f"trezor-tropic-model-{worker_id}.log")
-    port = get_tropic_model_port(worker_id)
+    logfile = get_logfile(f"trezor-tropic-model-{worker_index}.log")
+    port = get_tropic_model_port(worker_index)
 
     with tempfile.TemporaryDirectory(
         prefix="trezor-tropic-model-", delete=delete_profile()
@@ -116,28 +106,26 @@ def tropic_model_port(request: pytest.FixtureRequest) -> t.Iterator[int | None]:
 
 @pytest.fixture
 def core_emulator(
-    tropic_model_port: int | None, request: pytest.FixtureRequest
+    tropic_model_port: int | None, prepare_test_ctx: PrepareTestCtx
 ) -> t.Iterator[Emulator]:
-    """Fixture returning default core emulator with possibility of screen recording."""
+    """Fresh core emulator for the test, prepared like `test_ctx` (see `prepare_test_ctx`).
+
+    The device is not locked.
+    """
     with EmulatorWrapper(
         "core",
         main_args=_emulator_wrapper_main_args(),
         tropic_model_port=tropic_model_port,
     ) as emu:
-        # Modifying emu.client to add screen recording (when --ui=test is used)
-        check_protocol(request, emu.client)
-        # core_emulator bypasses the client/session fixtures that normally sync
-        # TR's per-thread layout type, so TR.translate() would otherwise resolve
-        # per-model strings against the default (Bolt) instead of this emulator's
-        # actual layout.
-        translations.set_layout_type_and_lang(emu.client.debug.layout_type, "en")
-        with ui_tests.screen_recording(emu.client, request, lambda: emu.client) as _:
+        with prepare_test_ctx(emu.client):
             yield emu
 
 
 @pytest.fixture(scope="session")
 def emulator(
-    tropic_model_port: int | None, request: pytest.FixtureRequest
+    tropic_model_port: int | None,
+    request: pytest.FixtureRequest,
+    worker_index: int,
 ) -> t.Generator[Emulator, None, None]:
     """Fixture for getting emulator connection in case tests should operate it on their own.
 
@@ -169,7 +157,7 @@ def emulator(
 
     with EmulatorWrapper(
         model,
-        worker_id=_get_worker_id(request),
+        worker_id=worker_index,
         headless=True,
         auto_interact=not interact,
         main_args=_emulator_wrapper_main_args(),
@@ -241,12 +229,6 @@ def pytest_addoption(parser: Parser) -> None:
         default=False,
         help="Saving debugging traces for each screen change. "
         "Will generate a report with text from all test-cases.",
-    )
-    parser.addoption(
-        "--warn-on-gc-leak",
-        action="store_true",
-        default=False,
-        help="Issue a warning when GC leak detected (otherwise, fail the test)",
     )
     parser.addoption(
         "--ble",
