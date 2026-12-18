@@ -443,8 +443,12 @@ mod tests {
     #[test]
     #[serial]
     fn test_new_session() {
+        /// The fingerprint of the root key of the SLIP-14 wallet of the emulator.
+        const STANDARD_FINGERPRINT: [u8; 4] = [0x5c, 0x9e, 0x22, 0x8d];
+
         let mut emulator = init_emulator();
         let standard = get_test_address(&mut emulator);
+        assert_eq!(emulator.root_fingerprint().unwrap(), STANDARD_FINGERPRINT);
 
         // Passphrase protection is disabled.
         assert!(matches!(
@@ -467,6 +471,8 @@ mod tests {
         with_auto_approve(|| emulator.new_session(Passphrase::Host("TREZOR".to_owned()))).unwrap();
         let hidden = get_test_address(&mut emulator);
         assert_ne!(hidden, standard);
+        let hidden_fingerprint = emulator.root_fingerprint().unwrap();
+        assert_ne!(hidden_fingerprint, STANDARD_FINGERPRINT);
 
         // The passphrase is normalized, "é" as a single character opens the same wallet as "e"
         // with a combining accent.
@@ -480,6 +486,7 @@ mod tests {
 
         emulator.new_session(Passphrase::Standard).unwrap();
         assert_eq!(get_test_address(&mut emulator), standard);
+        assert_eq!(emulator.root_fingerprint().unwrap(), STANDARD_FINGERPRINT);
     }
 
     #[test]
@@ -602,6 +609,7 @@ mod tests {
     #[serial]
     fn test_sign_tx() {
         use bitcoin::{
+            bip32::Fingerprint,
             ecdsa,
             hashes::Hash,
             psbt::Psbt,
@@ -666,7 +674,7 @@ mod tests {
             input.non_witness_utxo = Some(prev_tx.clone());
             input.witness_utxo = Some(utxo.clone());
         }
-        let fingerprint = flows::sign_tx::root_fingerprint(&mut emulator).unwrap().unwrap();
+        let fingerprint = Fingerprint::from(emulator.root_fingerprint().unwrap());
         let origin = |path: &DerivationPath| (fingerprint, path.clone());
         psbt.inputs[0].bip32_derivation.insert(wpkh_key.0, origin(&wpkh_path));
         psbt.inputs[1].bip32_derivation.insert(sh_key.0, origin(&sh_path));
@@ -740,7 +748,7 @@ mod tests {
 
         let mut emulator = init_emulator();
         let secp = Secp256k1::new();
-        let fingerprint = flows::sign_tx::root_fingerprint(&mut emulator).unwrap().unwrap();
+        let fingerprint = Fingerprint::from(emulator.root_fingerprint().unwrap());
         let payment = get_test_address(&mut emulator).script_pubkey();
         let other_key = CompressedPublicKey(PublicKey::from_secret_key(
             &secp,

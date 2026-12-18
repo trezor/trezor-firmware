@@ -79,6 +79,13 @@ impl<R: TrezorMessage> Response<R> {
     }
 }
 
+/// The fingerprint of the root key of the wallet in a response to
+/// [`crate::requests::get_root_fingerprint`], as in the key origins of a PSBT.
+pub fn root_fingerprint(response: &protos::PublicKey) -> [u8; 4] {
+    // The parent fingerprint of `m/0'`.
+    response.node.fingerprint().to_be_bytes()
+}
+
 #[cfg(feature = "bitcoin")]
 pub use self::bitcoin::*;
 

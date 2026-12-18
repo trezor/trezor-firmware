@@ -22,7 +22,7 @@ use crate::{
     messages::TrezorMessage,
     protocol::{ProtoMessage, Protocol},
     protos, requests,
-    responses::{InteractionType, Response},
+    responses::{self, InteractionType, Response},
     transport::Link,
     AvailableDevice, Config, Passphrase, WordCount,
 };
@@ -40,6 +40,25 @@ pub struct Trezor {
     /// Answer to the passphrase request expected while opening a wallet with protocol v1, see
     /// [`Trezor::new_session`].
     pending_passphrase: Option<Passphrase>,
+    /// The fingerprint of the root key of the wallet in the current session, see
+    /// [`Trezor::root_fingerprint`].
+    root_fingerprint: Option<[u8; 4]>,
+}
+
+/// Whether sending a message of `message_type` may change the wallet used by the next requests, by
+/// starting or ending a session or by changing the seed, see [`Trezor::root_fingerprint`].
+fn changes_wallet(message_type: protos::MessageType) -> bool {
+    use protos::MessageType::*;
+    matches!(
+        message_type,
+        MessageType_Initialize |
+            MessageType_EndSession |
+            MessageType_ThpCreateNewSession |
+            MessageType_WipeDevice |
+            MessageType_LoadDevice |
+            MessageType_ResetDevice |
+            MessageType_RecoveryDevice
+    )
 }
 
 /// Asks the user for the PIN, see [`Trezor::set_pin_callback`].
@@ -55,7 +74,14 @@ pub fn trezor_with_link(link: Box<dyn Link>, config: &Config) -> Result<Trezor> 
 }
 
 pub(crate) fn new_trezor(device: Option<AvailableDevice>, protocol: Protocol) -> Trezor {
-    Trezor { device, protocol, features: None, pin_callback: None, pending_passphrase: None }
+    Trezor {
+        device,
+        protocol,
+        features: None,
+        pin_callback: None,
+        pending_passphrase: None,
+        root_fingerprint: None,
+    }
 }
 
 impl Trezor {
@@ -109,9 +135,7 @@ impl Trezor {
     /// This method is only exported for users that want to expand the features of this library
     /// f.e. for supporting additional coins etc.
     pub fn call_raw<S: TrezorMessage>(&mut self, message: S) -> Result<ProtoMessage> {
-        self.thp_ensure_ready()?;
-        let proto_msg = ProtoMessage(S::MESSAGE_TYPE, message.write_to_bytes()?);
-        self.protocol.write(proto_msg).map_err(Error::TransportSendMessage)?;
+        self.send_message(message)?;
         self.protocol.read().map_err(Error::TransportReceiveMessage)
     }
 
@@ -120,6 +144,10 @@ impl Trezor {
     /// firmware may not reply to.
     pub fn send_message<S: TrezorMessage>(&mut self, message: S) -> Result<()> {
         self.thp_ensure_ready()?;
+        if changes_wallet(S::MESSAGE_TYPE) {
+            // Also if the request fails, e.g. `Initialize` ends the session anyway.
+            self.root_fingerprint = None;
+        }
         let proto_msg = ProtoMessage(S::MESSAGE_TYPE, message.write_to_bytes()?);
         self.protocol.write(proto_msg).map_err(Error::TransportSendMessage)
     }
@@ -198,29 +226,47 @@ impl Trezor {
                 passphrase => self.thp_create_session(None, passphrase == Passphrase::OnDevice),
             };
         }
+        self.root_fingerprint = None;
         let features = self.initialize()?.ok()?;
         let passphrase = passphrase.resolve(&features);
         let always_on_device = features.passphrase_always_on_device();
         self.features = Some(features);
         let passphrase = passphrase?;
 
-        // Any request that needs the seed.
-        let mut req = protos::CipherKeyValue::new();
-        req.set_key("trezor-client new_session".to_owned());
-        req.set_value(vec![0; 16]);
-        req.set_encrypt(true);
+        // The fingerprint needs the seed, so this opens the wallet, like trezorlib does.
         self.pending_passphrase = Some(passphrase.clone());
         let result = self
-            .call(req, Box::new(|_, _: protos::CipheredKeyValue| Ok(())))
+            .call(
+                requests::get_root_fingerprint(),
+                Box::new(|_, key| Ok(responses::root_fingerprint(&key))),
+            )
             .and_then(handle_interaction);
         // Taken by `call` when the device asked for the passphrase.
         let requested = self.pending_passphrase.take().is_none();
-        result?;
+        let fingerprint = result?;
         // Make sure the device did not open the standard wallet instead.
         if !requested && passphrase != Passphrase::Standard && !always_on_device {
             return Err(Error::Passphrase("device did not ask for the passphrase"));
         }
+        self.root_fingerprint = Some(fingerprint);
         Ok(())
+    }
+
+    /// The fingerprint of the root key of the wallet in the current session, as in the key
+    /// origins of a PSBT. Asked for once per session, with protocol v1 already by
+    /// [`Trezor::new_session`].
+    pub fn root_fingerprint(&mut self) -> Result<[u8; 4]> {
+        if let Some(fingerprint) = self.root_fingerprint {
+            return Ok(fingerprint);
+        }
+        let fingerprint = self
+            .call(
+                requests::get_root_fingerprint(),
+                Box::new(|_, key| Ok(responses::root_fingerprint(&key))),
+            )?
+            .ok()?;
+        self.root_fingerprint = Some(fingerprint);
+        Ok(fingerprint)
     }
 
     pub fn ping(&mut self, message: &str) -> Result<TrezorResponse<'_, (), protos::Success>> {
@@ -236,6 +282,8 @@ impl Trezor {
     }
 
     pub fn wipe_device(&mut self) -> Result<TrezorResponse<'_, (), protos::Success>> {
+        // The wallet of the current session goes away.
+        self.root_fingerprint = None;
         let req = protos::WipeDevice::new();
         self.call(req, Box::new(|_, _| Ok(())))
     }
@@ -248,6 +296,8 @@ impl Trezor {
         label: String,
         dry_run: bool,
     ) -> Result<TrezorResponse<'_, (), protos::Success>> {
+        // The wallet of the current session may change.
+        self.root_fingerprint = None;
         let req = requests::recover_device(
             word_count,
             passphrase_protection,
@@ -268,6 +318,8 @@ impl Trezor {
         skip_backup: bool,
         no_backup: bool,
     ) -> Result<TrezorResponse<'_, EntropyRequest<'_>, protos::EntropyRequest>> {
+        // The wallet of the current session changes.
+        self.root_fingerprint = None;
         let req = requests::reset_device(
             strength,
             passphrase_protection,

@@ -319,7 +319,9 @@ impl Trezor {
         let result = self
             .call(request, Box::new(|_, _: protos::Success| Ok(())))
             .and_then(handle_interaction);
-        if result.is_err() {
+        if result.is_ok() {
+            self.root_fingerprint = None;
+        } else {
             debug!("Session {session_id} was not created, using session {previous_session_id}.");
             self.thp_mut()?.set_session_id(previous_session_id);
         }

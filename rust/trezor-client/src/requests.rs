@@ -95,6 +95,19 @@ pub fn passphrase_ack(passphrase: &Passphrase) -> protos::PassphraseAck {
     ack
 }
 
+/// Get the public key of `m/0'`, whose parent is the root key of the wallet. The device responds
+/// with `PublicKey`, see [`crate::responses::root_fingerprint`]. Like
+/// `GET_ROOT_FINGERPRINT_MESSAGE` in trezorlib, `PublicKey.root_fingerprint` is missing in older
+/// firmware.
+pub fn get_root_fingerprint() -> protos::GetPublicKey {
+    let mut req = protos::GetPublicKey::new();
+    req.address_n = vec![0x8000_0000];
+    req.set_show_display(false);
+    req.set_ignore_xpub_magic(true);
+    req.set_ecdsa_curve_name("secp256k1".to_owned());
+    req
+}
+
 /// Answer to an `EntropyRequest` while creating a new wallet. The entropy must be 32 bytes long.
 pub fn entropy_ack(entropy: Vec<u8>) -> Result<protos::EntropyAck> {
     if entropy.len() != 32 {

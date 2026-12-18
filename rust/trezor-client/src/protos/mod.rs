@@ -24,12 +24,13 @@ mod generated {
         messages_definitions
         messages_management
         messages_benchmark
+        // Needed to open a session, see `Trezor::new_session`.
+        messages_bitcoin
         messages_thp
         messages_telemetry
         messages_extapp
         options
 
-        "bitcoin" => messages_bitcoin
         "ethereum" => messages_ethereum
         "ethereum" => messages_ethereum_eip712
         "cardano" => messages_cardano

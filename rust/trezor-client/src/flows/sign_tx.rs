@@ -83,9 +83,7 @@ pub(crate) fn change_account(
     if fingerprints.is_empty() {
         return Ok(None);
     }
-    let Some(fingerprint) = root_fingerprint(client)? else {
-        return Ok(None);
-    };
+    let fingerprint = Fingerprint::from(client.root_fingerprint()?);
     if !fingerprints.contains(&fingerprint) {
         return Ok(None);
     }
@@ -163,20 +161,6 @@ fn account_output<'a>(
         path,
         relative_path,
     })
-}
-
-/// The fingerprint of the root key of the device, `None` if the device does not provide it.
-///
-/// Like `GET_ROOT_FINGERPRINT_MESSAGE` in trezorlib, this is the parent fingerprint of `m/0'`,
-/// `PublicKey.root_fingerprint` is missing in older firmware.
-pub(crate) fn root_fingerprint(client: &mut Trezor) -> Result<Option<Fingerprint>> {
-    let mut req = protos::GetPublicKey::new();
-    req.address_n = vec![ChildNumber::from_hardened_idx(0)?.into()];
-    req.set_show_display(false);
-    req.set_ignore_xpub_magic(true);
-    req.set_ecdsa_curve_name("secp256k1".to_owned());
-    let key = device_public_key(client, req)?;
-    Ok(key.and_then(|key| key.node.fingerprint).map(|f| Fingerprint::from(f.to_be_bytes())))
 }
 
 /// The extended public key of the device for `account`, `None` if the device does not provide
