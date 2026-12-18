@@ -160,8 +160,9 @@ Multiple emulators coexist only if each has its own port block and profile. Each
 - **Changelog entries** for user-facing changes (features, fixes, behavior changes): a one-line file
   `<component>/.changelog.d/<issue>.<type>` ending with a period, types
   `added|changed|deprecated|removed|fixed|security|incompatible`; model-specific entries start with `[T2T1]`
-  etc.; use `noissue` if there is no issue number. Refactors, tests and internal changes instead put
-  `[no changelog]` in the commit message (conventionally as the last line). See `docs/misc/changelog.md`.
+  etc.; if there is no issue number, name the file `+<name>.<type>` (an orphan fragment). Refactors, tests and
+  internal changes instead put `[no changelog]` in the commit message (conventionally as the last line).
+  See `docs/misc/changelog.md`.
 - Fixup commits are blocked from merging (CI `block-fixup`).
 - New pytest markers must be registered in `tests/REGISTERED_MARKERS`. Scope tests to models with
   `@pytest.mark.models(...)`; shortcuts (`MODEL_SHORTCUTS` in `tests/conftest.py`): `core`, `legacy`, `t1`,

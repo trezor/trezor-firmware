@@ -27,8 +27,10 @@ create.
 Furthermore every changelog entry should be linked to a GitHub issue or pull
 request number. If you don't want to create an issue just to satisfy this rule
 you can use self-reference to your change's pull request number by first
-creating the PR and then adding the entry. If this is not suitable, the word
-`noissue` can be used in place of the issue number.
+creating the PR and then adding the entry. If this is not suitable, create an
+orphan fragment: use a `+` prefix and a short descriptive name instead of the
+issue number, e.g. `core/.changelog.d/+show-timeout.fixed`. Orphan fragments are
+rendered without a linked issue.
 
 There are a few types of changelog entries, as described by the [Keep a
 Changelog](https://keepachangelog.com/en/1.0.0/) format:
@@ -42,15 +44,16 @@ Changelog](https://keepachangelog.com/en/1.0.0/) format:
 * `incompatible` (for backwards incompatible changes)
 
 Entries are added by creating files in the `.changelog.d` directory where the
-file name is `<number>.<type>` and contains single line describing the change,
-ending with a period.
+file name is `<number>.<type>` (or `+<name>.<type>` when there is no issue
+number) and contains single line describing the change, ending with a period.
 As an example, an entry describing bug fix for issue 1234 in Trezor T firmware
 is added by creating file `core/.changelog.d/1234.fixed`. The file can be
 formatted with markdown. If more entries are desired for single issue number and
 type you can add numeral suffix, e.g. `1234.fixed.1`, `1234.fixed.2`, etc.
 
 You can also add this entry using your `$VISUAL` editor by running `towncrier
-create --edit 1234.fixed` in the `core` directory.
+create --edit 1234.fixed` in the `core` directory. For an orphan fragment, use
+`towncrier create --edit +.fixed`; it generates a random name for you.
 
 ### Changes that only affect a subset of hardware models
 
