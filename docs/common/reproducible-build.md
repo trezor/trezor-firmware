@@ -12,20 +12,38 @@ command on usual x86 Linux system.
 ## Building
 
 First you need to determine which *version tag* you want to build:
-* for Trezor One it is `legacy/vX.Y.Z`, e.g. `legacy/v1.10.3`,
-* for newer models, it is `core/vX.Y.Z`, e.g. `core/v2.4.2`.
+* for Trezor One it is `legacy/vX.Y.Z`, e.g. `legacy/v1.15.0`,
+* for newer models, it is `core/vX.Y.Z`, e.g. `core/v2.13.2`.
 
-Assuming you want to build `core/v2.8.3`:
+Assuming you want to build `core/v2.13.2`:
 
 1. install [Docker](https://www.docker.com/)
 2. clone the firmware repository: `git clone https://github.com/trezor/trezor-firmware.git`
 3. go into the firmware directory: `cd trezor-firmware`
-4. checkout the version tag: `git checkout core/v2.8.3`
-5. run: `bash build-docker.sh core/v2.8.3`
+4. checkout the version tag: `git checkout core/v2.13.2`
+5. run: `bash build-docker.sh core/v2.13.2`
 
-After the build finishes the firmware images are located in:
-* `build/legacy/firmware/firmware.bin` and `build/legacy-bitcoinonly/firmware/firmware.bin` for Trezor One,
-* `build/core-<model>/firmware/firmware.bin` and `build/core-<model>-bitcoinonly/firmware/firmware.bin` for later models.
+After the build finishes, the firmware image is located in `<build-dir>/firmware/firmware.bin`.
+The name of `<build-dir>` is determined by the `build-docker.sh` in the checked-out tag:
+
+| Tag | Core models | Trezor One |
+|-----|-------------|------------|
+| newer than `core/v2.13.2` and `legacy/v1.15.0` | `build/core-<model>-<commit>[-btconly]` | `build/legacy-T1B1-<commit>[-btconly]` |
+| `core/v2.8.8` – `core/v2.13.2`, `legacy/v1.13.0` – `legacy/v1.15.0` | `build/core-<model>[-bitcoinonly]` | `build/legacy-T1B1[-bitcoinonly]` |
+| `core/v2.6.2` – `core/v2.8.7`, `legacy/v1.12.x` | `build/core-<model>[-bitcoinonly]` | `build/legacy[-bitcoinonly]` |
+| `core/v2.6.0` and older, `legacy/v1.11.x` and older | `build/core[-bitcoinonly]` | `build/legacy[-bitcoinonly]` |
+
+Here `<model>` is a [model identifier](#model-identifiers), `<commit>` is the first 8
+characters of the built commit hash (`git rev-parse --short=8 HEAD`), and the
+`-btconly`/`-bitcoinonly` suffix marks the Bitcoin-only variant.
+
+With the commit-qualified layout, builds of different commits go to separate directories.
+Rebuilding the same commit and variant, e.g. with a different `PRODUCTION` setting,
+overwrites its previous output. With the older layouts, each build overwrites the
+previous output of the same model and variant.
+
+In the commands below, replace `<…>` placeholders with your values, e.g. `<build-dir>`
+with `build/core-T3T1-1a2b3c4d` or `build/core-T3T1`.
 
 ### Model identifiers
 
@@ -45,8 +63,8 @@ The following models are supported:
 Examples:
 
 ```sh
-bash build-docker.sh --models=T1B1 legacy/v1.10.3  # build only for Trezor One
-bash build-docker.sh --models=T3T1 core/v2.8.3  # build only for Trezor Safe 5
+bash build-docker.sh --models T1B1 legacy/v1.15.0  # build only for Trezor One
+bash build-docker.sh --models T3T1 core/v2.13.2  # build only for Trezor Safe 5
 ```
 
 ## Verifying
@@ -64,7 +82,7 @@ comparison across all image formats.
 You can use `trezorctl` to download the official firmware image for your device:
 
 ```sh
-trezorctl firmware download --model t3t1 --version 2.8.3
+trezorctl firmware download --model t3t1 --version 2.13.2
 ```
 
 Or locate the firmware image in the [Trezor Data repository](https://github.com/trezor/data/tree/master/firmware).
@@ -91,11 +109,11 @@ Zero out the signature data to obtain an image identical to the one built locall
 ```sh
 OFFSET=<your offset here>
 # the following line removes 65 bytes of signature data from the official firmware
-dd if=/dev/zero of=trezor-t3t1-2.8.3.bin bs=1 seek=$OFFSET count=65 conv=notrunc
+dd if=/dev/zero of=trezor-t3t1-2.13.2.bin bs=1 seek=$OFFSET count=65 conv=notrunc
 
 # the following two lines print out the hashes of the firmwares
-sha256sum trezor-t3t1-2.8.3.bin
-sha256sum build/core-T3T1/firmware/firmware.bin
+sha256sum trezor-t3t1-2.13.2.bin
+sha256sum <build-dir>/firmware/firmware.bin
 ```
 
 ### Trezor One
@@ -125,7 +143,7 @@ identical to the one built locally.
 dd if=/dev/zero of=trezor-1.10.3-nolegacyhdr.bin bs=1 seek=544 count=195 conv=notrunc
 
 sha256sum trezor-1.10.3-nolegacyhdr.bin
-sha256sum build/legacy/firmware/firmware.bin
+sha256sum <build-dir>/firmware/firmware.bin
 ```
 
 _Note: Fingerprints displayed for T1 at the end of `build-docker.sh` do not match fingerprints of
