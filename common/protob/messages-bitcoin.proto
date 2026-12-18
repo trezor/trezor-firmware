@@ -171,6 +171,8 @@ message GetAddress {
         [default = SPENDADDRESS];  // used to distinguish between various address formats (non-segwit, segwit, etc.)
     optional bool ignore_xpub_magic = 6;  // ignore SLIP-0132 XPUB magic, use xpub/tpub prefix for all account types
     optional bool chunkify = 7;           // display the address in chunks of 4 characters
+    optional bool contact_attestation = 11
+        [(experimental_field) = true];    // attest the address in Address.contact, without a screen
 }
 
 /**
@@ -178,8 +180,10 @@ message GetAddress {
  * @end
  */
 message Address {
-    required string address = 1;  // Coin address in Base58 encoding
-    optional bytes mac = 2;       // Address authentication code
+    required string address = 1;        // Coin address in Base58 encoding
+    optional bytes mac = 2;             // Address authentication code
+    optional common.ContactInfo contact = 3
+        [(experimental_field) = true];  // attestation, if GetAddress.contact_attestation
 }
 
 /**
@@ -426,6 +430,8 @@ message TxAck {
             optional uint32 orig_index = 11;  // index of the output in the original transaction
                                               // (used when creating a replacement transaction)
             optional uint32 payment_req_index = 12;  // index of the PaymentRequest containing this output
+            optional common.ContactInfo contact = 14
+                [(experimental_field) = true];       // pay-to-contact
         }
     }
 }
@@ -477,6 +483,7 @@ message TxOutput {
     optional uint32 orig_index = 11;    // index of the output in the original transaction (used when
                                         // creating a replacement transaction)
     optional uint32 payment_req_index = 12;  // index of the PaymentRequest containing this output
+    optional common.ContactInfo contact = 14 [(experimental_field) = true];  // pay-to-contact
 }
 
 /** Data type for metadata about previous transaction which contains the UTXO being spent.
