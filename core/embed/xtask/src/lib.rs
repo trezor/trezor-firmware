@@ -7,6 +7,7 @@ pub mod config;
 pub mod device;
 pub mod features;
 pub mod flash;
+pub mod generate;
 pub mod helpers;
 pub mod memusage;
 pub mod model;

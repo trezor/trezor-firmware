@@ -63,7 +63,7 @@ MessageType_HelloWorldRequest = 2900 [(wire_in) = true];
 MessageType_HelloWorldResponse = 2901 [(wire_out) = true];
 ```
 
-After this, we are almost done with `protobuf`! The only thing left is to run `make gen` in the root directory to create all the auto-generated files. By running this, the `protobuf` definitions will be translated into `python` classes in `core`, `python` and `rust` sub-repositories, so that they can understand these messages. Files under `core/src/trezor`, `python/src/trezorlib` and `rust/trezor-client/src` should be modified by this.
+After this, we are almost done with `protobuf`! The only thing left is to run `xtask gen` to create all the auto-generated files. By running this, the `protobuf` definitions will be translated into `python` classes in `core`, `python` and `rust` sub-repositories, so that they can understand these messages. Files under `core/src/trezor`, `python/src/trezorlib` and `rust/trezor-client/src` should be modified by this.
 
 #### Optional step
 This feature will be implemented only in Trezor Core and not for the legacy `T1` model. If we want to be compatible with CI, we need to define these messages as unused for `T1`. That is done in `legacy/firmware/protob/Makefile`, where we will extend the `SKIPPED_MESSAGES` variable:
@@ -128,7 +128,7 @@ if msg_type == MessageType.HelloWorldRequest:
 
 The above will make sure that the `msg` (of type `HelloWorldRequest`) will be supplied into the `hello_world` function we created.
 
-Lastly, running `make gen` in the root directory makes sure the new `misc/hello_world.py` module will be discovered.
+Lastly, running `xtask gen` makes sure the new `misc/hello_world.py` module will be discovered.
 
 These are all the necessary code changes in `core`. For this code to work, we will still need to build it, but that will be done in Part 4. Next, we will focus on the client implementation.
 
