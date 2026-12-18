@@ -191,24 +191,27 @@ class RegisteredPolicy:
         )
 
 
+def subscope(ward: WardStore, coin: CoinInfo) -> WardStore:
+    """Per-coin miniscript specific WARD scope."""
+    return ward.subscope(coin.coin_name.encode()).subscope(b"miniscript")
+
+
 async def store_policy(
     coin: CoinInfo,
     policy: MiniscriptPolicy,
     info: MiniscriptRegisteredInfo,
     ward: WardStore,
 ) -> None:
-    ward = ward.subscope(coin.coin_name.encode())
     key = dump_message_buffer(policy)
     value = dump_message_buffer(info)
-    await ward.set(key, value)
+    await subscope(ward, coin).set(key, value)
 
 
 async def load_policy(
     coin: CoinInfo, policy: MiniscriptPolicy, ward: WardStore
 ) -> RegisteredPolicy:
-    ward = ward.subscope(coin.coin_name.encode())
     key = dump_message_buffer(policy)
-    if (value := await ward.get(key)) is None:
+    if (value := await subscope(ward, coin).get(key)) is None:
         raise UnregisteredPolicy
 
     from trezor.protobuf import decode
