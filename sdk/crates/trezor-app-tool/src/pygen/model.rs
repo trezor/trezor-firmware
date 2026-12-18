@@ -23,6 +23,8 @@ pub struct Enum {
 
 pub struct Message {
     pub name: String,
+    /// Wire type from the `MessageType` enum, if one has a matching value.
+    pub wire_type: Option<i32>,
     pub fields: Vec<Field>,
 }
 
@@ -73,6 +75,7 @@ impl Definitions {
         if defs.messages.is_empty() && defs.enums.is_empty() {
             bail!("No messages and no enums found.");
         }
+        defs.assign_wire_types();
         defs.check_references()?;
         defs.check_keywords()?;
         Ok(defs)
@@ -128,6 +131,21 @@ impl Definitions {
             }
         }
         Ok(())
+    }
+
+    /// Sets each message's wire type from the `MessageType` enum, if present,
+    /// by matching the message name to a (prefix-stripped) enum value name.
+    fn assign_wire_types(&mut self) {
+        let Some(message_type) = self.enums.iter().find(|e| e.name == "MessageType") else {
+            return;
+        };
+        for message in &mut self.messages {
+            message.wire_type = message_type
+                .values
+                .iter()
+                .find(|(name, _)| *name == message.name)
+                .map(|(_, number)| *number);
+        }
     }
 
     fn add_enums(&mut self, enums: &[EnumDescriptorProto]) {
@@ -190,6 +208,7 @@ impl Message {
             .collect::<Result<_>>()?;
         Ok(Message {
             name: m.name().to_string(),
+            wire_type: None,
             fields,
         })
     }

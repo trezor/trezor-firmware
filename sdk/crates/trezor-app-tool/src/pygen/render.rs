@@ -36,11 +36,11 @@ pub fn render(defs: &Definitions) -> Result<String, fmt::Error> {
 }
 
 fn render_message(out: &mut String, message: &Message) -> fmt::Result {
-    write!(
-        out,
-        "\n\nclass {}(protobuf.MessageType):\n    MESSAGE_WIRE_TYPE = None\n",
-        message.name
-    )?;
+    write!(out, "\n\nclass {}(protobuf.MessageType):\n", message.name)?;
+    match message.wire_type {
+        Some(wire_type) => writeln!(out, "    MESSAGE_WIRE_TYPE = {wire_type}")?,
+        None => out.push_str("    MESSAGE_WIRE_TYPE = None\n"),
+    }
 
     if message.fields.is_empty() {
         return Ok(());

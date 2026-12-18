@@ -130,6 +130,33 @@ message M {
     }
 
     #[test]
+    fn generate_sets_message_wire_types_from_message_type_enum() {
+        let root = std::env::temp_dir().join(format!("app-tool-wire-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join(PROTOB_DIR)).unwrap();
+        let proto = r#"syntax = "proto2";
+enum MessageType {
+  MessageType_Foo = 42;
+  MessageType_Bar = 7;
+}
+message Foo {}
+message Baz {}
+"#;
+        fs::write(root.join(PROTOB_DIR).join("m.proto"), proto).unwrap();
+        generate(&root).unwrap();
+        let python = fs::read_to_string(root.join(OUT_FILE)).unwrap();
+        let _ = fs::remove_dir_all(&root);
+        assert!(
+            python.contains("class Foo(protobuf.MessageType):\n    MESSAGE_WIRE_TYPE = 42\n"),
+            "{python}"
+        );
+        assert!(
+            python.contains("class Baz(protobuf.MessageType):\n    MESSAGE_WIRE_TYPE = None\n"),
+            "{python}"
+        );
+    }
+
+    #[test]
     fn generate_skips_apps_without_protos() {
         let root = std::env::temp_dir().join(format!("app-tool-pygen-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
