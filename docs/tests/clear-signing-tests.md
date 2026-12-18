@@ -3,8 +3,8 @@
 Nightly UI tests of Ethereum clear signing (ERC-7730). They sign the test transactions of
 the [clear-signing registry](https://github.com/ethereum/clear-signing-erc7730-registry)
 on the emulator, with the display formats of the unsigned dev definitions of
-[trezor/definitions](https://github.com/trezor/definitions). Only mainnet, only English,
-on all core models.
+[trezor/definitions](https://github.com/trezor/definitions). Only the chains in
+`CHAIN_IDS` of `tests/clear_signing_tests/registry.py`, only English, on all core models.
 
 They are separate from the [device tests](device-tests.md): they live in
 `tests/clear_signing_tests/`, run in their own workflow
@@ -20,6 +20,9 @@ definitions" workflow (from any branch).
 
 - **Definitions:** that deploy, `s3://dev.firmware.sldev.cz/unsigned/v2/definitions/`
   (from the internal network also `https://dev.firmware.sldev.cz/unsigned/v2/definitions/`).
+  The workflow downloads `eth/chain-id/<id>/` of each chain that `nightly.py chain-ids`
+  prints, so a chain added to `CHAIN_IDS` gets its definitions without changing the
+  workflow. Without them, all of its cases would blind-sign.
 - **Test cases:** the `registry/*/testsv2/calldata-*.tests.json` files of the registry
   commit that this trezor/definitions commit pins as a submodule.
 
@@ -28,21 +31,22 @@ So the tests change exactly when someone deploys the unsigned dev definitions.
 last deploy did not succeed, since a failed deploy may have left the bucket half-synced.
 `nightly.py check-definitions` fails when the deployed definitions are older than the
 minimum that the firmware accepts
-(`common/defs/ethereum/released-definitions-timestamp.json`). In both cases, re-run the
-deploy.
+(`common/defs/ethereum/released-definitions-timestamp.json`), and when a chain has no
+network definition. In these cases, re-run the deploy.
 
 ## What fails
 
-Each registry case with a chain ID 1 transaction is one test, of every provider, whether
-trezor/definitions supports it or not. A case is skipped only when its calldata is longer
-than the firmware clear-signs (6144 bytes), or when the test cannot sign its transaction
-(e.g. contract creation, transaction types other than legacy and EIP-1559).
+Each registry case with a transaction on one of these chains is one test, of every
+provider, whether trezor/definitions supports it or not. A case is skipped only when its
+calldata is longer than the firmware clear-signs (6144 bytes), or when the test cannot sign
+its transaction (e.g. contract creation, transaction types other than legacy and
+EIP-1559).
 
 A case runs even when the dev definitions have no display format for its contract and
 function: trezor/definitions does not convert that provider, the converter dropped the
 format (an unsupported feature, an override by another descriptor), or the descriptor does
-not cover that contract on mainnet. The firmware then clear-signs it only with a built-in
-display format (ERC-20 `approve` and `transfer`), and otherwise blind-signs it. The summary
+not cover that contract on that chain. The firmware then clear-signs it only with a
+built-in display format (ERC-20 `approve` and `transfer`), and otherwise blind-signs it. The summary
 lists the latter as "Blind-signed, no format": the cases that the definitions do
 not cover.
 

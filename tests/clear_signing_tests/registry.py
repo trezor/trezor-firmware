@@ -50,8 +50,8 @@ DEV_DEFINITIONS_URL = "https://dev.firmware.sldev.cz/unsigned/v2/definitions/"
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
-# Only mainnet for now.
-CHAIN_IDS = (1,)
+# mainnet, optimism, flare, unichain, polygon, core, base, arbitrum, celo, avalanche
+CHAIN_IDS = (1, 10, 14, 130, 137, 1116, 8453, 42161, 42220, 43114)
 
 # Calldata longer than this is never clear-signed: see `_MAX_DATA_STORED` in
 # core/src/apps/ethereum/sign_tx.py.
@@ -294,7 +294,8 @@ def _skip_reason(tx: Transaction) -> str | None:
 
 
 def load_cases(registry_root: Path, source: Source) -> list[RegistryCase]:
-    """Load the mainnet calldata test cases of all providers, in a stable order.
+    """Load the calldata test cases of all providers on the chains in `CHAIN_IDS`, in a
+    stable order.
 
     A case that cannot run gets a `skip_reason`. Cases on other chains are left out. A
     case without a display format in the dev definitions runs too (and blind-signs,
