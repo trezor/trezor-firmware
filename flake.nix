@@ -52,7 +52,7 @@
           '';
         # NOTE: don't forget to update Minimum Supported Rust Version in docs/core/build/emulator.md
         # NOTE: don't forget to update trezor-ward/flake.lock: nix flake update --flake ./rust/trezor-ward
-        rustProfiles = pkgs.rust-bin.nightly."2026-03-16";
+        rustProfiles = pkgs.rust-bin.nightly."2026-12-18";
         rustNightly = rustProfiles.minimal.override {
           targets = [
             "thumbv8m.main-none-eabihf" # T3
