@@ -472,6 +472,7 @@ def authenticate(
         models.D001,
         models.D002,
         models.D003,
+        models.D004,
     )
     if session.model in UNSUPPORTED_MODELS:
         raise click.ClickException(

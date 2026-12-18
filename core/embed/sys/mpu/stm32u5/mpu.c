@@ -31,7 +31,11 @@
 #include <sys/irq.h>
 #include <sys/mpu.h>
 
+#ifdef STM32H5
+#include "stm32h5xx_ll_cortex.h"
+#else
 #include "stm32u5xx_ll_cortex.h"
+#endif
 
 // region type
 #define MPUX_TYPE_FLASH_CODE 0
@@ -177,7 +181,12 @@ static inline bool is_flash_address(uint32_t addr) {
 #endif
 #endif
 
+#ifdef STM32H5
+// OTP (2K) followed by the RO area with UID
+#define OTP_AND_ID_SIZE 0x1000
+#else
 #define OTP_AND_ID_SIZE 0x800
+#endif
 
 #ifdef SECMON
 extern uint32_t _secmon_size;

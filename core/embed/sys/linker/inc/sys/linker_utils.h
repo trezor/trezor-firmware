@@ -107,6 +107,16 @@ typedef struct {
             },                                    \
     };                                            \
   })
+#elif defined(STM32H5F4xx) || defined(STM32H5F5xx)
+#define MEMREGION_ALL_STARTUP_RAM                 \
+  ({                                              \
+    (memregion_t){                                \
+        .block =                                  \
+            {                                     \
+                MEMBLOCK(SRAM1_BASE, SIZE_1536K), \
+            },                                    \
+    };                                            \
+  })
 #else
 #error "Unknown STM32 family"
 #endif
