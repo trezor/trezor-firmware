@@ -1,11 +1,11 @@
 [package]
 name = "trezor-app-build"
-version = "0.9.0"
+version = "0.9.1"
 edition = "2024"
 description = "Build-script helpers for Trezor external apps"
 license = "LGPL-3.0-only WITH LGPL-3.0-linking-exception"
 repository = "https://github.com/trezor/trezor-firmware"
-exclude = [".changelog.d/", "towncrier.toml", ".towncrier.template.md"]
+exclude = ["supply-chain/", ".changelog.d/", "towncrier.toml", ".towncrier.template.md"]
 
 [dependencies]
 anyhow = "1.0.71"
