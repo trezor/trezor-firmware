@@ -523,34 +523,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "stabby"
-version = "72.1.16"
-dependencies = [
- "rustversion",
- "stabby-abi",
-]
-
-[[package]]
-name = "stabby-abi"
-version = "72.1.16"
-dependencies = [
- "rustc_version",
- "rustversion",
- "sha2-const-stable",
- "stabby-macros",
-]
-
-[[package]]
-name = "stabby-macros"
-version = "72.1.16"
-dependencies = [
- "proc-macro-crate",
- "proc-macro2",
- "quote",
- "syn 2.0.117",
-]
-
-[[package]]
 name = "syn"
 version = "1.0.109"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -639,7 +611,7 @@ dependencies = [
 
 [[package]]
 name = "trezor-app-build"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "prost-build",
@@ -649,7 +621,7 @@ dependencies = [
 
 [[package]]
 name = "trezor-app-sdk"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "cty",
  "hmac-sha256",
@@ -657,8 +629,36 @@ dependencies = [
  "num_enum",
  "sha3",
  "spin",
- "stabby",
+ "trezor-stabby",
  "ufmt",
+]
+
+[[package]]
+name = "trezor-stabby"
+version = "72.2.3-trezor.0"
+dependencies = [
+ "rustversion",
+ "trezor-stabby-abi",
+]
+
+[[package]]
+name = "trezor-stabby-abi"
+version = "72.2.3-trezor.0"
+dependencies = [
+ "rustc_version",
+ "rustversion",
+ "sha2-const-stable",
+ "trezor-stabby-macros",
+]
+
+[[package]]
+name = "trezor-stabby-macros"
+version = "72.2.3-trezor.0"
+dependencies = [
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.117",
 ]
 
 [[package]]

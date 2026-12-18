@@ -59,6 +59,6 @@ emulator, then run the tests:
 ```sh
 xtask build firmware -e -m T3W1 -p test-live --apps true
 cd sdk/apps
-cargo app-tool build -p testapp -m t3w1 --lang en -d -e
-cargo app-tool device-test -p testapp -m t3w1 -e
+cargo app-tool build -p testapp --lang en -d -e
+cargo app-tool device-test -p testapp -e
 ```
