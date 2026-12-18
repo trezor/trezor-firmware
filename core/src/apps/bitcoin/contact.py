@@ -1,7 +1,8 @@
-"""Pay-to-contact in the bitcoin app (experimental).
+"""Pay-to-contact in the bitcoin app (experimental, bitcoin testnets only).
 
-The contact model itself is shared with the other coin apps
-(apps.common.contacts); this module only adds the bitcoin rules.
+The bitcoin app calls this module only for a coin that `common.contacts_enabled`
+accepts, so mainnet never gets here. The contact model itself is shared with the
+other coin apps (apps.common.contacts); this module only adds the bitcoin rules.
 """
 
 from typing import TYPE_CHECKING
@@ -61,6 +62,8 @@ def sanitize_output(txo: TxOutput) -> None:
 
 async def output_label(txo: TxOutput, coin: CoinInfo) -> str | None:
     """The contact name to show for `txo`, or None (`contacts.contact_label`)."""
-    if txo.contact is None or txo.address is None:
+    from .common import contacts_enabled
+
+    if not contacts_enabled(coin) or txo.contact is None or txo.address is None:
         return None
     return await contacts.contact_label(txo.contact, coin.slip44, txo.address)

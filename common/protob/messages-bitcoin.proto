@@ -173,6 +173,7 @@ message GetAddress {
     optional bool chunkify = 7;           // display the address in chunks of 4 characters
     optional bool contact_attestation = 11
         [(experimental_field) = true];    // attest the address in Address.contact, without a screen
+                                          // (experimental, bitcoin testnets only)
 }
 
 /**
@@ -431,7 +432,7 @@ message TxAck {
                                               // (used when creating a replacement transaction)
             optional uint32 payment_req_index = 12;  // index of the PaymentRequest containing this output
             optional common.ContactInfo contact = 14
-                [(experimental_field) = true];       // pay-to-contact
+                [(experimental_field) = true];       // pay-to-contact, bitcoin testnets only
         }
     }
 }
@@ -483,7 +484,7 @@ message TxOutput {
     optional uint32 orig_index = 11;    // index of the output in the original transaction (used when
                                         // creating a replacement transaction)
     optional uint32 payment_req_index = 12;  // index of the PaymentRequest containing this output
-    optional common.ContactInfo contact = 14 [(experimental_field) = true];  // pay-to-contact
+    optional common.ContactInfo contact = 14 [(experimental_field) = true];  // pay-to-contact, bitcoin testnets only
 }
 
 /** Data type for metadata about previous transaction which contains the UTXO being spent.

@@ -23,6 +23,10 @@ else:
 
 BITCOIN_NAMES = ("Bitcoin", "Regtest", "Testnet", "Signet")
 
+# Pay-to-contact (experimental, apps.bitcoin.contact) is enabled only on these
+# bitcoin test networks.
+_CONTACT_COIN_NAMES = ("Regtest", "Testnet", "Signet")
+
 
 class SigHashType(IntEnum):
     """Enumeration type listing the supported signature hash types.
@@ -293,3 +297,8 @@ def multisig_uses_single_path(multisig: MultisigRedeemScriptType) -> bool:
         return all(
             [hd.address_n == multisig.pubkeys[0].address_n for hd in multisig.pubkeys]
         )
+
+
+def contacts_enabled(coin: CoinInfo) -> bool:
+    """Whether pay-to-contact is enabled for `coin`: never on mainnet."""
+    return coin.coin_name in _CONTACT_COIN_NAMES
