@@ -14,7 +14,8 @@
 # You should have received a copy of the License along with this library.
 # If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.
 
-"""Contacts (experimental): a wallet's contact identity and contact names."""
+"""Contacts (experimental): a wallet's contact identity, contact names and the
+messaging key that other wallets send this wallet messages to."""
 
 from __future__ import annotations
 
@@ -48,3 +49,17 @@ def authorize(session: "Session", pubkey: bytes, name: str) -> bytes:
         messages.ContactAuthorize(pubkey=pubkey, name=name),
         expect=messages.ContactAuthorization,
     ).mac
+
+
+@workflow()
+def attest_messaging_key(
+    session: "Session", messaging_pubkey: bytes
+) -> messages.ContactMessagingKeyAttestation:
+    """Ask the user to let contacts send messages to `messaging_pubkey`.
+
+    Returns the identity pubkey and its BIP-340 signature of the messaging key.
+    """
+    return session.call(
+        messages.ContactAttestMessagingKey(messaging_pubkey=messaging_pubkey),
+        expect=messages.ContactMessagingKeyAttestation,
+    )

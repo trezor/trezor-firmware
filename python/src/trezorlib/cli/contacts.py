@@ -68,3 +68,20 @@ def authorize(session: "Session", pubkey: str, name: str) -> dict[str, str]:
         "contact_name": name,
         "contact_mac": mac.hex(),
     }
+
+
+@cli.command()
+@click.argument("messaging_pubkey")
+@with_session
+def attest_messaging_key(session: "Session", messaging_pubkey: str) -> dict[str, str]:
+    """Let contacts send messages to a messaging key.
+
+    MESSAGING_PUBKEY is the x-only public key, in hex, that the host keeps.
+    """
+    attestation = contacts.attest_messaging_key(
+        session, _parse_pubkey(messaging_pubkey, "MESSAGING_PUBKEY")
+    )
+    return {
+        "pubkey": attestation.pubkey.hex(),
+        "signature": attestation.signature.hex(),
+    }
