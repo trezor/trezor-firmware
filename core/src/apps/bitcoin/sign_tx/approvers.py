@@ -267,7 +267,7 @@ class BasicApprover(Approver):
                     source_path,
                 )
             else:
-                # pay-to-contact (experimental, see helpers)
+                # pay-to-contact (experimental, bitcoin testnets only, see helpers)
                 from ..contact import output_label
 
                 await layout.confirm_output(

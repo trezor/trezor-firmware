@@ -4,7 +4,7 @@ from trezor.enums import MultisigPubkeysOrder
 
 from apps.common import safety_checks
 
-from .common import multisig_uses_single_path
+from .common import contacts_enabled, multisig_uses_single_path
 from .keychain import with_keychain
 
 if TYPE_CHECKING:
@@ -167,8 +167,8 @@ async def get_address(msg: GetAddress, keychain: Keychain, coin: CoinInfo) -> Ad
             )
 
     contact = None
-    if msg.contact_attestation:
-        # pay-to-contact (experimental)
+    if msg.contact_attestation and contacts_enabled(coin):
+        # pay-to-contact (experimental, bitcoin testnets only)
         from .contact import attest_address
 
         contact = await attest_address(msg, keychain, coin, address)
