@@ -28,6 +28,7 @@ The examples assume Trezor emulator available through UDP.
 ```console
 cargo run --example transport-level-ping
 cargo run --example host-cli
+cargo run --example host-cli -- --code-entry
 ```
 
 ## Features
@@ -36,6 +37,9 @@ cargo run --example host-cli
   - `channel::buffered`: manages send and receive buffers.
   - `channel::blocking`: blocking I/O for the host side of a channel: acknowledgements,
     retransmissions, opening a channel.
+- `pairing_code`: host side of the code entry (CPace) pairing method. It needs SHA-512 and
+  Elligator2 from the application. SHA-512 is available in `trezor-noise-rust-crypto`.
+- `pairing_code_elligator2`: Elligator2 for code entry implemented using `crypto-bigint`.
 
 ## Other implementations
 
