@@ -547,6 +547,18 @@ pub enum MessageType {
     MessageType_EvoluIndexManagement = 2106,
     // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_EvoluIndexManagementResponse)
     MessageType_EvoluIndexManagementResponse = 2107,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_ContactGetIdentity)
+    MessageType_ContactGetIdentity = 2300,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_ContactIdentity)
+    MessageType_ContactIdentity = 2301,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_ContactAuthorize)
+    MessageType_ContactAuthorize = 2302,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_ContactAuthorization)
+    MessageType_ContactAuthorization = 2303,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_ContactAttestMessagingKey)
+    MessageType_ContactAttestMessagingKey = 2304,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_ContactMessagingKeyAttestation)
+    MessageType_ContactMessagingKeyAttestation = 2305,
     // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_TronGetAddress)
     MessageType_TronGetAddress = 2200,
     // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_TronAddress)
@@ -878,6 +890,12 @@ impl ::protobuf::Enum for MessageType {
             2105 => ::std::option::Option::Some(MessageType::MessageType_EvoluDelegatedIdentityKey),
             2106 => ::std::option::Option::Some(MessageType::MessageType_EvoluIndexManagement),
             2107 => ::std::option::Option::Some(MessageType::MessageType_EvoluIndexManagementResponse),
+            2300 => ::std::option::Option::Some(MessageType::MessageType_ContactGetIdentity),
+            2301 => ::std::option::Option::Some(MessageType::MessageType_ContactIdentity),
+            2302 => ::std::option::Option::Some(MessageType::MessageType_ContactAuthorize),
+            2303 => ::std::option::Option::Some(MessageType::MessageType_ContactAuthorization),
+            2304 => ::std::option::Option::Some(MessageType::MessageType_ContactAttestMessagingKey),
+            2305 => ::std::option::Option::Some(MessageType::MessageType_ContactMessagingKeyAttestation),
             2200 => ::std::option::Option::Some(MessageType::MessageType_TronGetAddress),
             2201 => ::std::option::Option::Some(MessageType::MessageType_TronAddress),
             2202 => ::std::option::Option::Some(MessageType::MessageType_TronSignTx),
@@ -1174,6 +1192,12 @@ impl ::protobuf::Enum for MessageType {
             "MessageType_EvoluDelegatedIdentityKey" => ::std::option::Option::Some(MessageType::MessageType_EvoluDelegatedIdentityKey),
             "MessageType_EvoluIndexManagement" => ::std::option::Option::Some(MessageType::MessageType_EvoluIndexManagement),
             "MessageType_EvoluIndexManagementResponse" => ::std::option::Option::Some(MessageType::MessageType_EvoluIndexManagementResponse),
+            "MessageType_ContactGetIdentity" => ::std::option::Option::Some(MessageType::MessageType_ContactGetIdentity),
+            "MessageType_ContactIdentity" => ::std::option::Option::Some(MessageType::MessageType_ContactIdentity),
+            "MessageType_ContactAuthorize" => ::std::option::Option::Some(MessageType::MessageType_ContactAuthorize),
+            "MessageType_ContactAuthorization" => ::std::option::Option::Some(MessageType::MessageType_ContactAuthorization),
+            "MessageType_ContactAttestMessagingKey" => ::std::option::Option::Some(MessageType::MessageType_ContactAttestMessagingKey),
+            "MessageType_ContactMessagingKeyAttestation" => ::std::option::Option::Some(MessageType::MessageType_ContactMessagingKeyAttestation),
             "MessageType_TronGetAddress" => ::std::option::Option::Some(MessageType::MessageType_TronGetAddress),
             "MessageType_TronAddress" => ::std::option::Option::Some(MessageType::MessageType_TronAddress),
             "MessageType_TronSignTx" => ::std::option::Option::Some(MessageType::MessageType_TronSignTx),
@@ -1469,6 +1493,12 @@ impl ::protobuf::Enum for MessageType {
         MessageType::MessageType_EvoluDelegatedIdentityKey,
         MessageType::MessageType_EvoluIndexManagement,
         MessageType::MessageType_EvoluIndexManagementResponse,
+        MessageType::MessageType_ContactGetIdentity,
+        MessageType::MessageType_ContactIdentity,
+        MessageType::MessageType_ContactAuthorize,
+        MessageType::MessageType_ContactAuthorization,
+        MessageType::MessageType_ContactAttestMessagingKey,
+        MessageType::MessageType_ContactMessagingKeyAttestation,
         MessageType::MessageType_TronGetAddress,
         MessageType::MessageType_TronAddress,
         MessageType::MessageType_TronSignTx,
@@ -1770,36 +1800,42 @@ impl ::protobuf::EnumFull for MessageType {
             MessageType::MessageType_EvoluDelegatedIdentityKey => 257,
             MessageType::MessageType_EvoluIndexManagement => 258,
             MessageType::MessageType_EvoluIndexManagementResponse => 259,
-            MessageType::MessageType_TronGetAddress => 260,
-            MessageType::MessageType_TronAddress => 261,
-            MessageType::MessageType_TronSignTx => 262,
-            MessageType::MessageType_TronSignature => 263,
-            MessageType::MessageType_TronContractRequest => 264,
-            MessageType::MessageType_TronTransferContract => 265,
-            MessageType::MessageType_TronTriggerSmartContract => 266,
-            MessageType::MessageType_TronFreezeBalanceV2Contract => 267,
-            MessageType::MessageType_TronUnfreezeBalanceV2Contract => 268,
-            MessageType::MessageType_TronWithdrawUnfreeze => 269,
-            MessageType::MessageType_TronVoteWitnessContract => 270,
-            MessageType::MessageType_TronDelegateResourceContract => 271,
-            MessageType::MessageType_TronUnDelegateResourceContract => 272,
-            MessageType::MessageType_TronWithdrawBalance => 273,
-            MessageType::MessageType_BenchmarkListNames => 274,
-            MessageType::MessageType_BenchmarkNames => 275,
-            MessageType::MessageType_BenchmarkRun => 276,
-            MessageType::MessageType_BenchmarkResult => 277,
-            MessageType::MessageType_TelemetryGet => 278,
-            MessageType::MessageType_Telemetry => 279,
-            MessageType::MessageType_ExtAppLoad => 280,
-            MessageType::MessageType_ExtAppLoaded => 281,
-            MessageType::MessageType_ExtAppHeaderRequest => 282,
-            MessageType::MessageType_ExtAppHeaderAck => 283,
-            MessageType::MessageType_ExtAppRootPacketRequest => 284,
-            MessageType::MessageType_ExtAppRootPacketAck => 285,
-            MessageType::MessageType_ExtAppDataChunkRequest => 286,
-            MessageType::MessageType_ExtAppDataChunkAck => 287,
-            MessageType::MessageType_ExtAppMessage => 288,
-            MessageType::MessageType_ExtAppResponse => 289,
+            MessageType::MessageType_ContactGetIdentity => 260,
+            MessageType::MessageType_ContactIdentity => 261,
+            MessageType::MessageType_ContactAuthorize => 262,
+            MessageType::MessageType_ContactAuthorization => 263,
+            MessageType::MessageType_ContactAttestMessagingKey => 264,
+            MessageType::MessageType_ContactMessagingKeyAttestation => 265,
+            MessageType::MessageType_TronGetAddress => 266,
+            MessageType::MessageType_TronAddress => 267,
+            MessageType::MessageType_TronSignTx => 268,
+            MessageType::MessageType_TronSignature => 269,
+            MessageType::MessageType_TronContractRequest => 270,
+            MessageType::MessageType_TronTransferContract => 271,
+            MessageType::MessageType_TronTriggerSmartContract => 272,
+            MessageType::MessageType_TronFreezeBalanceV2Contract => 273,
+            MessageType::MessageType_TronUnfreezeBalanceV2Contract => 274,
+            MessageType::MessageType_TronWithdrawUnfreeze => 275,
+            MessageType::MessageType_TronVoteWitnessContract => 276,
+            MessageType::MessageType_TronDelegateResourceContract => 277,
+            MessageType::MessageType_TronUnDelegateResourceContract => 278,
+            MessageType::MessageType_TronWithdrawBalance => 279,
+            MessageType::MessageType_BenchmarkListNames => 280,
+            MessageType::MessageType_BenchmarkNames => 281,
+            MessageType::MessageType_BenchmarkRun => 282,
+            MessageType::MessageType_BenchmarkResult => 283,
+            MessageType::MessageType_TelemetryGet => 284,
+            MessageType::MessageType_Telemetry => 285,
+            MessageType::MessageType_ExtAppLoad => 286,
+            MessageType::MessageType_ExtAppLoaded => 287,
+            MessageType::MessageType_ExtAppHeaderRequest => 288,
+            MessageType::MessageType_ExtAppHeaderAck => 289,
+            MessageType::MessageType_ExtAppRootPacketRequest => 290,
+            MessageType::MessageType_ExtAppRootPacketAck => 291,
+            MessageType::MessageType_ExtAppDataChunkRequest => 292,
+            MessageType::MessageType_ExtAppDataChunkAck => 293,
+            MessageType::MessageType_ExtAppMessage => 294,
+            MessageType::MessageType_ExtAppResponse => 295,
         };
         Self::enum_descriptor().value_by_index(index)
     }
@@ -1818,7 +1854,7 @@ impl MessageType {
 }
 
 static file_descriptor_proto_data: &'static [u8] = b"\
-    \n\x0emessages.proto\x12\x12hw.trezor.messages\x1a\roptions.proto*\xf3g\
+    \n\x0emessages.proto\x12\x12hw.trezor.messages\x1a\roptions.proto*\x9dj\
     \n\x0bMessageType\x12(\n\x16MessageType_Initialize\x10\0\x1a\x0c\xb0\xb5\
     \x18\x01\x80\xa6\x1d\x01\x90\xb5\x18\x01\x12\x1e\n\x10MessageType_Ping\
     \x10\x01\x1a\x08\x80\xa6\x1d\x01\x90\xb5\x18\x01\x12%\n\x13MessageType_S\
@@ -2121,6 +2157,14 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     y\x10\xb9\x10\x1a\x08\x80\xa6\x1d\x01\x98\xb5\x18\x01\x12/\n\x20MessageT\
     ype_EvoluIndexManagement\x10\xba\x10\x1a\x08\x80\xa6\x1d\x01\x90\xb5\x18\
     \x01\x127\n(MessageType_EvoluIndexManagementResponse\x10\xbb\x10\x1a\x08\
+    \x80\xa6\x1d\x01\x98\xb5\x18\x01\x12-\n\x1eMessageType_ContactGetIdentit\
+    y\x10\xfc\x11\x1a\x08\x80\xa6\x1d\x01\x90\xb5\x18\x01\x12*\n\x1bMessageT\
+    ype_ContactIdentity\x10\xfd\x11\x1a\x08\x80\xa6\x1d\x01\x98\xb5\x18\x01\
+    \x12+\n\x1cMessageType_ContactAuthorize\x10\xfe\x11\x1a\x08\x80\xa6\x1d\
+    \x01\x90\xb5\x18\x01\x12/\n\x20MessageType_ContactAuthorization\x10\xff\
+    \x11\x1a\x08\x80\xa6\x1d\x01\x98\xb5\x18\x01\x124\n%MessageType_ContactA\
+    ttestMessagingKey\x10\x80\x12\x1a\x08\x80\xa6\x1d\x01\x90\xb5\x18\x01\
+    \x129\n*MessageType_ContactMessagingKeyAttestation\x10\x81\x12\x1a\x08\
     \x80\xa6\x1d\x01\x98\xb5\x18\x01\x12%\n\x1aMessageType_TronGetAddress\
     \x10\x98\x11\x1a\x04\x90\xb5\x18\x01\x12\"\n\x17MessageType_TronAddress\
     \x10\x99\x11\x1a\x04\x98\xb5\x18\x01\x12!\n\x16MessageType_TronSignTx\
