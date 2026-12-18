@@ -103,6 +103,23 @@ class TestContacts(unittest.TestCase):
         with self.assertRaises(DataError):
             contacts.encode_contact_id(OTHER_PUBKEY[:31])
 
+    def test_messaging_key_digest(self):
+        # SHA256(SHA256(tag) || SHA256(tag) || messaging_pubkey), computed with
+        # Python's hashlib
+        self.assertEqual(
+            contacts.messaging_key_digest(OTHER_PUBKEY),
+            bytes.fromhex(
+                "0f15a54848d4bfb9074cb813ed1d94d3f332a13c45e338fdb774107537f7c30f"
+            ),
+        )
+
+    def test_messaging_key_digest_is_not_an_address_digest(self):
+        # The same bytes under the other tag give another digest.
+        self.assertNotEqual(
+            contacts.messaging_key_digest(OTHER_PUBKEY),
+            contacts.attestation_digest(0, OTHER_PUBKEY.hex()),
+        )
+
     def test_is_attestable_address(self):
         self.assertTrue(contacts.is_attestable_address(ADDRESS))
         self.assertTrue(contacts.is_attestable_address(TESTNET_ADDRESS))

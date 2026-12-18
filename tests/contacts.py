@@ -95,5 +95,9 @@ def attestation_digest(slip44: int, address: str) -> bytes:
     )
 
 
+def messaging_key_digest(messaging_pubkey: bytes) -> bytes:
+    return _tagged_hash(b"trezor/contact-messaging-key/v1", messaging_pubkey)
+
+
 def shows(reviewed: list[LayoutContent], text: str) -> bool:
     return any(text in layout.json_str for layout in reviewed)
