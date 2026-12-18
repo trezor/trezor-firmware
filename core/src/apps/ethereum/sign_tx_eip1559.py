@@ -211,22 +211,13 @@ async def _handle_eip7702(
     if msg.auth7702 is None:
         return []  # no EIP-7702 authorization tuples
 
-    from trezor import TR
-    from trezor.ui import layouts
     from trezor.wire import DataError
 
     from apps.common import paths
 
-    from .helpers import bytes_from_address, get_account_and_path
-    from .networks import UNKNOWN_NETWORK
-    from .sc_constants import lookup_eip7702_address
-
     address_n = msg.address_n
     await paths.validate_path(keychain, address_n)
 
-    chain_id = msg.chain_id
-    if chain_id == 0:
-        raise DataError("EIP-7702: cross-chain delegation")
     if not msg.to:
         raise DataError("EIP-7702: empty destination")
     if msg.data_length:
@@ -236,11 +227,41 @@ async def _handle_eip7702(
     if int.from_bytes(msg.value, "big") != 0:
         raise DataError("EIP-7702: non-zero value")
 
-    if defs.network is UNKNOWN_NETWORK:
-        raise DataError("EIP-7702: unknown network")
-
     # authorization tuple nonce must be (tx.nonce + 1)
     nonce = int.from_bytes(msg.nonce, "big") + 1
+    delegate_bytes = await confirm_eip7702(
+        defs, address_n, msg.chain_id, msg.auth7702.delegate, nonce
+    )
+    return [
+        _sign_eip7702_tuple(
+            keychain.derive(address_n), msg.chain_id, delegate_bytes, nonce
+        )
+    ]
+
+
+async def confirm_eip7702(
+    defs: Definitions,
+    address_n: list[int],
+    chain_id: int,
+    delegate_addr: str,
+    nonce: int,
+) -> bytes:
+    """Check and confirm an EIP-7702 authorization, return the delegate address bytes.
+
+    The caller must validate `address_n`.
+    """
+    from trezor import TR
+    from trezor.ui import layouts
+    from trezor.wire import DataError
+
+    from .helpers import bytes_from_address, get_account_and_path
+    from .networks import UNKNOWN_NETWORK
+    from .sc_constants import lookup_eip7702_address
+
+    if chain_id == 0:
+        raise DataError("EIP-7702: cross-chain delegation")
+    if defs.network is UNKNOWN_NETWORK:
+        raise DataError("EIP-7702: unknown network")
     if nonce >= 0xFFFFFFFFFFFFFFFF:
         raise DataError("EIP-7702: invalid nonce")
 
@@ -249,7 +270,6 @@ async def _handle_eip7702(
         raise DataError("Unknown account")
 
     network_item = (TR.words__network, defs.network.name, None)
-    delegate_addr = msg.auth7702.delegate
     delegate_bytes = bytes_from_address(delegate_addr)
     if delegate_bytes == b"\x00" * 20:  # -> revocation
         await layouts.confirm_ethereum_eip7702_revoke(
@@ -272,16 +292,14 @@ async def _handle_eip7702(
             nonce=nonce,
         )
 
-    return [
-        _sign_eip7702_tuple(keychain.derive(address_n), chain_id, delegate_bytes, nonce)
-    ]
+    return delegate_bytes
 
 
-def _sign_eip7702_tuple(
+def sign_eip7702(
     node: bip32.HDNode, chain_id: int, delegate_bytes: bytes, nonce: int
-) -> EthereumAuth7702Tuple:
+) -> bytes:
+    """Sign an EIP-7702 authorization, return the 65-byte (v, r, s) signature."""
     from trezor.crypto.curve import secp256k1
-    from trezor.messages import EthereumAuth7702Tuple
 
     from .helpers import keccak256
 
@@ -292,9 +310,17 @@ def _sign_eip7702_tuple(
     rlp.write(sha, fields)
     digest = sha.get_digest()
 
-    signature = secp256k1.sign(
+    return secp256k1.sign(
         node.private_key(), digest, False, secp256k1.CANONICAL_SIG_ETHEREUM
     )
+
+
+def _sign_eip7702_tuple(
+    node: bip32.HDNode, chain_id: int, delegate_bytes: bytes, nonce: int
+) -> EthereumAuth7702Tuple:
+    from trezor.messages import EthereumAuth7702Tuple
+
+    signature = sign_eip7702(node, chain_id, delegate_bytes, nonce)
     # EIP-7702 authorization tuple: [chain_id, delegate, nonce, y_parity, r, s]
     # type SetCodeAuthorization struct {
     #   ChainID uint256.Int
