@@ -807,6 +807,8 @@ class MessageType(IntEnum):
     TronDelegateResourceContract = 2211
     TronUnDelegateResourceContract = 2212
     TronWithdrawBalance = 2213
+    MiniscriptRegisterPolicy = 2301
+    MiniscriptGetAddress = 2302
     BenchmarkListNames = 9100
     BenchmarkNames = 9101
     BenchmarkRun = 9102
@@ -1185,6 +1187,23 @@ class MultisigRedeemScriptType(protobuf.MessageType):
         self.pubkeys_order = pubkeys_order
 
 
+class MiniscriptRedeemPolicyType(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("policy_index", "uint32", repeated=False, required=True),
+        2: protobuf.Field("derivation", "MiniscriptDerivation", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        policy_index: int,
+        derivation: MiniscriptDerivation,
+    ) -> None:
+        self.policy_index = policy_index
+        self.derivation = derivation
+
+
 class GetPublicKey(protobuf.MessageType):
     MESSAGE_WIRE_TYPE = 11
     FIELDS = {
@@ -1235,6 +1254,26 @@ class PublicKey(protobuf.MessageType):
         self.xpub = xpub
         self.root_fingerprint = root_fingerprint
         self.descriptor = descriptor
+
+
+class MiniscriptRegisterPolicy(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2301
+    FIELDS = {
+        1: protobuf.Field("policy", "MiniscriptPolicy", repeated=False, required=True),
+        2: protobuf.Field("name", "string", repeated=False, required=True),
+        3: protobuf.Field("coin_name", "string", repeated=False, required=False, default='Bitcoin'),
+    }
+
+    def __init__(
+        self,
+        *,
+        policy: MiniscriptPolicy,
+        name: str,
+        coin_name: str | None = 'Bitcoin',
+    ) -> None:
+        self.policy = policy
+        self.name = name
+        self.coin_name = coin_name
 
 
 class MiniscriptPolicy(protobuf.MessageType):
@@ -1337,6 +1376,32 @@ class GetAddress(protobuf.MessageType):
         self.multisig = multisig
         self.script_type = script_type
         self.ignore_xpub_magic = ignore_xpub_magic
+        self.chunkify = chunkify
+
+
+class MiniscriptGetAddress(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2302
+    FIELDS = {
+        1: protobuf.Field("policy", "MiniscriptPolicy", repeated=False, required=True),
+        2: protobuf.Field("derivation", "MiniscriptDerivation", repeated=False, required=True),
+        3: protobuf.Field("coin_name", "string", repeated=False, required=False, default='Bitcoin'),
+        4: protobuf.Field("show_display", "bool", repeated=False, required=False, default=None),
+        5: protobuf.Field("chunkify", "bool", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        policy: MiniscriptPolicy,
+        derivation: MiniscriptDerivation,
+        coin_name: str | None = 'Bitcoin',
+        show_display: bool | None = None,
+        chunkify: bool | None = None,
+    ) -> None:
+        self.policy = policy
+        self.derivation = derivation
+        self.coin_name = coin_name
+        self.show_display = show_display
         self.chunkify = chunkify
 
 
@@ -1484,6 +1549,7 @@ class SignTx(protobuf.MessageType):
         13: protobuf.Field("serialize", "bool", repeated=False, required=False, default=True),
         14: protobuf.Field("coinjoin_request", "CoinJoinRequest", repeated=False, required=False, default=None),
         15: protobuf.Field("chunkify", "bool", repeated=False, required=False, default=None),
+        16: protobuf.Field("policies", "MiniscriptPolicy", repeated=True, required=False, default=None),
     }
 
     def __init__(
@@ -1491,6 +1557,7 @@ class SignTx(protobuf.MessageType):
         *,
         outputs_count: int,
         inputs_count: int,
+        policies: Sequence[MiniscriptPolicy] | None = None,
         coin_name: str | None = 'Bitcoin',
         version: int | None = 1,
         lock_time: int | None = 0,
@@ -1505,6 +1572,7 @@ class SignTx(protobuf.MessageType):
         coinjoin_request: CoinJoinRequest | None = None,
         chunkify: bool | None = None,
     ) -> None:
+        self.policies: Sequence[MiniscriptPolicy] = policies if policies is not None else []
         self.outputs_count = outputs_count
         self.inputs_count = inputs_count
         self.coin_name = coin_name
@@ -1566,6 +1634,7 @@ class TxInput(protobuf.MessageType):
         5: protobuf.Field("sequence", "uint32", repeated=False, required=False, default=4294967295),
         6: protobuf.Field("script_type", "InputScriptType", repeated=False, required=False, default=InputScriptType.SPENDADDRESS),
         7: protobuf.Field("multisig", "MultisigRedeemScriptType", repeated=False, required=False, default=None),
+        21: protobuf.Field("miniscript", "MiniscriptRedeemPolicyType", repeated=False, required=False, default=None),
         8: protobuf.Field("amount", "uint64", repeated=False, required=True),
         9: protobuf.Field("decred_tree", "uint32", repeated=False, required=False, default=None),
         13: protobuf.Field("witness", "bytes", repeated=False, required=False, default=None),
@@ -1589,6 +1658,7 @@ class TxInput(protobuf.MessageType):
         sequence: int | None = 4294967295,
         script_type: InputScriptType | None = InputScriptType.SPENDADDRESS,
         multisig: MultisigRedeemScriptType | None = None,
+        miniscript: MiniscriptRedeemPolicyType | None = None,
         decred_tree: int | None = None,
         witness: bytes | None = None,
         ownership_proof: bytes | None = None,
@@ -1607,6 +1677,7 @@ class TxInput(protobuf.MessageType):
         self.sequence = sequence
         self.script_type = script_type
         self.multisig = multisig
+        self.miniscript = miniscript
         self.decred_tree = decred_tree
         self.witness = witness
         self.ownership_proof = ownership_proof
@@ -1626,6 +1697,7 @@ class TxOutput(protobuf.MessageType):
         3: protobuf.Field("amount", "uint64", repeated=False, required=True),
         4: protobuf.Field("script_type", "OutputScriptType", repeated=False, required=False, default=OutputScriptType.PAYTOADDRESS),
         5: protobuf.Field("multisig", "MultisigRedeemScriptType", repeated=False, required=False, default=None),
+        13: protobuf.Field("miniscript", "MiniscriptRedeemPolicyType", repeated=False, required=False, default=None),
         6: protobuf.Field("op_return_data", "bytes", repeated=False, required=False, default=None),
         10: protobuf.Field("orig_hash", "bytes", repeated=False, required=False, default=None),
         11: protobuf.Field("orig_index", "uint32", repeated=False, required=False, default=None),
@@ -1640,6 +1712,7 @@ class TxOutput(protobuf.MessageType):
         address: str | None = None,
         script_type: OutputScriptType | None = OutputScriptType.PAYTOADDRESS,
         multisig: MultisigRedeemScriptType | None = None,
+        miniscript: MiniscriptRedeemPolicyType | None = None,
         op_return_data: bytes | None = None,
         orig_hash: bytes | None = None,
         orig_index: int | None = None,
@@ -1650,6 +1723,7 @@ class TxOutput(protobuf.MessageType):
         self.address = address
         self.script_type = script_type
         self.multisig = multisig
+        self.miniscript = miniscript
         self.op_return_data = op_return_data
         self.orig_hash = orig_hash
         self.orig_index = orig_index
@@ -2057,6 +2131,7 @@ class TxInputType(protobuf.MessageType):
         5: protobuf.Field("sequence", "uint32", repeated=False, required=False, default=4294967295),
         6: protobuf.Field("script_type", "InputScriptType", repeated=False, required=False, default=InputScriptType.SPENDADDRESS),
         7: protobuf.Field("multisig", "MultisigRedeemScriptType", repeated=False, required=False, default=None),
+        21: protobuf.Field("miniscript", "MiniscriptRedeemPolicyType", repeated=False, required=False, default=None),
         8: protobuf.Field("amount", "uint64", repeated=False, required=False, default=None),
         9: protobuf.Field("decred_tree", "uint32", repeated=False, required=False, default=None),
         13: protobuf.Field("witness", "bytes", repeated=False, required=False, default=None),
@@ -2079,6 +2154,7 @@ class TxInputType(protobuf.MessageType):
         sequence: int | None = 4294967295,
         script_type: InputScriptType | None = InputScriptType.SPENDADDRESS,
         multisig: MultisigRedeemScriptType | None = None,
+        miniscript: MiniscriptRedeemPolicyType | None = None,
         amount: int | None = None,
         decred_tree: int | None = None,
         witness: bytes | None = None,
@@ -2097,6 +2173,7 @@ class TxInputType(protobuf.MessageType):
         self.sequence = sequence
         self.script_type = script_type
         self.multisig = multisig
+        self.miniscript = miniscript
         self.amount = amount
         self.decred_tree = decred_tree
         self.witness = witness
@@ -2137,6 +2214,7 @@ class TxOutputType(protobuf.MessageType):
         3: protobuf.Field("amount", "uint64", repeated=False, required=True),
         4: protobuf.Field("script_type", "OutputScriptType", repeated=False, required=False, default=OutputScriptType.PAYTOADDRESS),
         5: protobuf.Field("multisig", "MultisigRedeemScriptType", repeated=False, required=False, default=None),
+        13: protobuf.Field("miniscript", "MiniscriptRedeemPolicyType", repeated=False, required=False, default=None),
         6: protobuf.Field("op_return_data", "bytes", repeated=False, required=False, default=None),
         10: protobuf.Field("orig_hash", "bytes", repeated=False, required=False, default=None),
         11: protobuf.Field("orig_index", "uint32", repeated=False, required=False, default=None),
@@ -2151,6 +2229,7 @@ class TxOutputType(protobuf.MessageType):
         address: str | None = None,
         script_type: OutputScriptType | None = OutputScriptType.PAYTOADDRESS,
         multisig: MultisigRedeemScriptType | None = None,
+        miniscript: MiniscriptRedeemPolicyType | None = None,
         op_return_data: bytes | None = None,
         orig_hash: bytes | None = None,
         orig_index: int | None = None,
@@ -2161,6 +2240,7 @@ class TxOutputType(protobuf.MessageType):
         self.address = address
         self.script_type = script_type
         self.multisig = multisig
+        self.miniscript = miniscript
         self.op_return_data = op_return_data
         self.orig_hash = orig_hash
         self.orig_index = orig_index
