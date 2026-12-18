@@ -5,7 +5,7 @@ use core::alloc::{GlobalAlloc, Layout};
 
 use crate::traits::allocator::{GlobalAllocatorV1Dyn as _, GlobalAllocatorV1Ref};
 
-// Under `test`, this crate is a normal `std` build running as one of many
+// Under `test`, this crate is linked into a `std` test binary running many
 // independent unit tests in a shared process — most of them never call
 // `applet_main`/`mock::sdk_init` at all, so routing every allocation through
 // `get_api_or_die()` would panic on the very first allocation the test

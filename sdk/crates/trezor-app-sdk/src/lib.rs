@@ -23,11 +23,16 @@
 //! what Core's side of the API needs. The app-facing API lives in
 //! [`app_runtime`] and is re-exported at the crate root.
 
-#![cfg_attr(not(feature = "test"), no_std)]
+#![cfg_attr(not(test), no_std)]
 #![allow(internal_features)]
 #![allow(dead_code)]
 #![cfg_attr(
-    all(feature = "debug", not(feature = "test"), feature = "nightly"),
+    all(
+        feature = "debug",
+        not(feature = "test"),
+        feature = "nightly",
+        not(target_os = "none")
+    ),
     feature(lang_items)
 )]
 #![cfg_attr(feature = "app", feature(extern_item_impls))]

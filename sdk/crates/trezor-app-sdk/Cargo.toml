@@ -54,3 +54,6 @@ default = ["app", "nightly"]
 # Selectable features
 # --------------------------------------------------------------------------
 test = ["app", "mock_sha3", "mock_hmac_sha256", "mock_hmac_sha512"]
+# internal: `test` plus a stub entry point, so tests without an app link (the
+# SDK's doctests, Core's `api`)
+stub_app = ["test"]

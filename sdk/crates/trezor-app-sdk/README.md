@@ -258,16 +258,11 @@ With the `test` feature, the SDK runs on the host with mocked Core services.
 Call `trezor_app_sdk::mock::sdk_init()` at the start of a test that uses
 SDK functions backed by Core.
 
-The `test` feature also implements the app entry point, so an app leaves its
-own `#[trezor_app_sdk::app]` out when it enables `test`:
+The `test` feature provides no entry point, so the app keeps its own
+`#[trezor_app_sdk::app]` without a `cfg`.
 
-```rust,ignore
-#[cfg(not(feature = "test"))]
-#[trezor_app_sdk::app]
-fn app() -> Result<()> {
-    // ...
-}
-```
+The SDK's own tests and doctests have no app, so they need `stub_app`, which
+adds a stub entry point: `cargo test --features stub_app`.
 
 ## The App ABI
 

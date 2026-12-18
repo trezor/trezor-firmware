@@ -66,12 +66,35 @@ pub fn is_unit_test() -> bool {
     env::var("CARGO_FEATURE_TEST").is_ok()
 }
 
+pub fn is_emulator() -> bool {
+    env::var("CARGO_FEATURE_EMULATOR").is_ok()
+}
+
+/// Cargo directives that link an emulator app for the host; none otherwise,
+/// so a plain `cargo test` links a normal executable.
+pub fn host_link_directives() -> &'static [&'static str] {
+    if !is_emulator() || is_unit_test() {
+        &[]
+    } else if is_macos() {
+        // System framework for memcpy, memset, etc.
+        &[
+            "cargo:rustc-link-lib=System",
+            "cargo:rustc-link-arg=-Wl,-export_dynamic",
+        ]
+    } else if is_linux() {
+        // C library for __libc_start_main, memcpy, etc.
+        &["cargo:rustc-link-lib=c", "cargo:rustc-link-arg=-shared"]
+    } else {
+        &[]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::{Mutex, MutexGuard};
 
-    const VARS: [&str; 9] = [
+    const VARS: [&str; 10] = [
         "CARGO_FEATURE_LANG_EN",
         "CARGO_FEATURE_LANG_CS",
         "CARGO_FEATURE_LANG_DE",
@@ -80,6 +103,7 @@ mod tests {
         "CARGO_FEATURE_LANG_ID",
         "CARGO_FEATURE_LANG_PT",
         "CARGO_FEATURE_TEST",
+        "CARGO_FEATURE_EMULATOR",
         "CARGO_CFG_TARGET_OS",
     ];
 
@@ -174,5 +198,19 @@ mod tests {
         assert!(!is_unit_test());
         env.set(&[("CARGO_FEATURE_TEST", "1")]);
         assert!(is_unit_test());
+    }
+
+    #[test]
+    fn host_link_only_for_emulator_builds() {
+        let env = Env::new();
+        // plain `cargo test` on Linux
+        env.set(&[("CARGO_CFG_TARGET_OS", "linux")]);
+        assert!(host_link_directives().is_empty());
+
+        env.set(&[("CARGO_FEATURE_EMULATOR", "1")]);
+        assert!(host_link_directives().contains(&"cargo:rustc-link-arg=-shared"));
+
+        env.set(&[("CARGO_FEATURE_TEST", "1")]);
+        assert!(host_link_directives().is_empty());
     }
 }

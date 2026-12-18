@@ -35,14 +35,13 @@ const API_VERSION: u32 = 1;
 /// The app's entry point, implemented by the app as
 /// `#[trezor_app_sdk::app] fn app() -> Result<()>`.
 ///
-/// The `test` feature implements it already, so an app leaves its own out
-/// when it enables `test`, e.g. with `#[cfg(not(feature = "test"))]`.
+/// The app keeps it in its unit tests too: the `test` feature brings none.
 #[eii]
 pub fn app() -> crate::error::Result<()>;
 
-/// The `test` feature's implementation, so unit tests and doctests link
-/// without an app.
-#[cfg(any(test, doctest, feature = "test"))]
+/// The SDK's own implementation, so its unit tests and doctests link without
+/// an app.
+#[cfg(any(test, feature = "stub_app"))]
 #[app]
 fn app_test_impl() -> crate::error::Result<()> {
     // tests never run the app, so a call is a bug in the test
@@ -142,13 +141,28 @@ pub(crate) fn system_exit_fatal(message: &str, file: &str, line: u32) -> ! {
         .system_exit_fatal(Str::from(message), Str::from(file), line)
 }
 
-#[cfg(all(feature = "debug", not(feature = "test"), feature = "nightly"))]
+// - emulator debug builds link the prebuilt `core`, built with unwinding, so
+//   the app's `.so` needs these two, or Core's `dlopen` fails
+// - never called: apps build with `panic = "abort"`
+#[cfg(all(
+    feature = "debug",
+    not(feature = "test"),
+    feature = "nightly",
+    not(target_os = "none")
+))]
 #[lang = "eh_personality"]
 fn eh_personality() -> ! {
-    loop {}
+    loop {
+        core::hint::spin_loop()
+    }
 }
 
-#[cfg(all(feature = "debug", not(feature = "test"), feature = "nightly"))]
+#[cfg(all(
+    feature = "debug",
+    not(feature = "test"),
+    feature = "nightly",
+    not(target_os = "none")
+))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn _Unwind_Resume() {
     unsafe { core::hint::unreachable_unchecked() };

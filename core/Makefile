@@ -74,6 +74,9 @@ endif
 ifeq ($(K1N1),1)
 XTASK_BUILD_OPTS += --k1n1
 endif
+ifeq ($(APPS),1)
+XTASK_BUILD_OPTS += --apps
+endif
 ifeq ($(PRODUCTION),1)
 XTASK_BUILD_OPTS += --production
 endif

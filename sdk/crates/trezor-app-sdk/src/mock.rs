@@ -12,8 +12,6 @@
 //! - **Stub** — always returns a fixed error value, zero, `false`, or `null`; does not perform
 //!   any real computation.
 
-use std::alloc::{GlobalAlloc, System};
-
 use mock_hmac_sha256::{HMAC as HMAC256_impl, Hash as Sha256_impl};
 use mock_hmac_sha512::{HMAC as HMAC512_impl, Hash as Sha512_impl};
 use mock_sha3::digest::FixedOutput;
@@ -94,18 +92,19 @@ impl TrezorApiV1 for DummyApi {
 
 struct DummyAllocator;
 
-// SAFETY: forwards to `std::alloc::System`, a real, correct allocator.
+// SAFETY: forwards to the global allocator, which in a test binary is
+// `std`'s (the SDK's own is off under `test`)
 unsafe impl GlobalAllocatorV1 for DummyAllocator {
     unsafe extern "C" fn alloc(&self, layout: FfiLayout) -> *mut u8 {
-        unsafe { System.alloc(layout.into()) }
+        unsafe { alloc::alloc::alloc(layout.into()) }
     }
 
     unsafe extern "C" fn dealloc(&self, ptr: *mut u8, layout: FfiLayout) {
-        unsafe { System.dealloc(ptr, layout.into()) }
+        unsafe { alloc::alloc::dealloc(ptr, layout.into()) }
     }
 
     unsafe extern "C" fn alloc_zeroed(&self, layout: FfiLayout) -> *mut u8 {
-        unsafe { System.alloc_zeroed(layout.into()) }
+        unsafe { alloc::alloc::alloc_zeroed(layout.into()) }
     }
 
     unsafe extern "C" fn realloc(
@@ -114,7 +113,7 @@ unsafe impl GlobalAllocatorV1 for DummyAllocator {
         layout: FfiLayout,
         new_size: usize,
     ) -> *mut u8 {
-        unsafe { System.realloc(ptr, layout.into(), new_size) }
+        unsafe { alloc::alloc::realloc(ptr, layout.into(), new_size) }
     }
 }
 
@@ -245,21 +244,18 @@ impl CryptoV1 for DummyCrypto {
 
 struct DummySyslog;
 
+// logs are formatted but discarded, so the mock needs no `std`
 impl LogRecord for DummySyslog {
-    extern "C" fn write<'a>(&self, string: Str<'a>) -> FastResult<(), ()> {
-        print!("{}", string.as_str());
+    extern "C" fn write<'a>(&self, _string: Str<'a>) -> FastResult<(), ()> {
         Ok(()).into()
     }
 }
 
 impl SyslogV1 for DummySyslog {
-    extern "C" fn log_simple<'a>(&self, _level: LogLevel, message: Str<'a>) {
-        println!("{}", message.as_str());
-    }
+    extern "C" fn log_simple<'a>(&self, _level: LogLevel, _message: Str<'a>) {}
 
     extern "C" fn log<'a>(&self, _level: LogLevel, callback: LogCallbackRef<'a>) {
         callback.call(self.into());
-        println!();
     }
 }
 
