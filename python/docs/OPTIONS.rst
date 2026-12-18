@@ -43,6 +43,7 @@ on one page here.
     btc                Bitcoin and Bitcoin-like coins commands.
     cardano            Cardano commands.
     clear-session      Clear current session and lock the device.
+    contacts           Contacts commands (experimental).
     crypto             Miscellaneous cryptography features.
     debug              Miscellaneous debug features.
     device             Device management commands - setup, recover seed, wipe, etc.
@@ -152,6 +153,27 @@ Cardano commands.
     get-public-key          Get Cardano public key.
     sign-message            Sign Cardano message containing arbitrary data.
     sign-tx                 Sign Cardano transaction.
+
+Contacts commands (experimental).
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. code::
+
+  trezorctl contacts --help
+
+.. code::
+
+  Usage: trezorctl contacts [OPTIONS] COMMAND [ARGS]...
+
+    Contacts commands (experimental).
+
+  Options:
+    --help  Show this message and exit.
+
+  Commands:
+    attest-messaging-key  Let contacts send messages to a messaging key.
+    authorize             Authorize a contact name for a contact identity.
+    get-identity          Return this wallet's contact identity pubkey, in hex.
 
 Miscellaneous cryptography features.
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
