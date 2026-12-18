@@ -1,18 +1,19 @@
-import io
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from enum import Enum
-from typing import TYPE_CHECKING, Any
+import typing as t
 
 import pytest
 
-from trezorlib import exceptions, protobuf
-from trezorlib.messages import ExtAppMessage, ExtAppResponse, Failure, FailureType
+from trezorlib import exceptions, mapping, extapp
+from trezorlib.messages import FailureType
 
 from .generated import messages as m
 
-if TYPE_CHECKING:
-    from trezorlib.client import Session
+EXTAPP_MAPPING = mapping.ProtobufMapping.from_module(m)
+print(EXTAPP_MAPPING, type(EXTAPP_MAPPING))
+
+if t.TYPE_CHECKING:
     from trezorlib.tools import Address
 
 # Testnet BIP-44 path, the one the testapp's manifest allows.
@@ -70,93 +71,32 @@ def assert_fails(
         pytest.fail(f"{what} didn't fail")
 
 
-def message_id(msg: type[protobuf.MessageType] | protobuf.MessageType) -> int:
-    """Return app-specific numeric message ID for a message class or instance."""
-    if isinstance(msg, type):
-        name = msg.__name__
-    else:
-        name = msg.__class__.__name__
-
-    try:
-        return int(m.MessageType[name])
-    except KeyError as e:
-        raise ValueError(f"Unknown message type: {name}") from e
-
-
-def call_ext(
-    session: "Session",
-    instance_id: int,
-    *,
-    msg_data: protobuf.MessageType,
-    expect: list[type[protobuf.MessageType]],
-    timeout: float | None = None,
-) -> Any:
-    """Call a method on this session, process and return the response."""
-
-    # Serialize to bytes
-    buf = io.BytesIO()
-    protobuf.dump_message(buf, msg_data)
-
-    msg = ExtAppMessage(
-        instance_id=instance_id,
-        message_id=message_id(msg_data),
-        data=buf.getvalue(),
-    )
-    if session.is_invalid:
-        raise exceptions.InvalidSessionError(session.id)
-    with session:
-        resp = session.client._call(
-            session, msg, expect=ExtAppResponse, timeout=timeout
-        )
-        buf = io.BytesIO(resp.data)
-
-        assert isinstance(expect, list)
-        assert len(expect) > 0
-
-        expect_ids = [message_id(cls) for cls in expect]
-        try:
-            # Find the index of the matching message ID
-            idx = expect_ids.index(resp.message_id)
-
-            return protobuf.load_message(buf, expect[idx])
-        except Exception:
-            raise exceptions.TrezorFailure(
-                failure=Failure(message="Unexpected response type")
-            )
-
-
 # ============================================================================
 # Hashing
 # ============================================================================
 
 
 def hash(
-    session: "Session",
-    instance_id: int,
+    instance: extapp.AppSession,
     algorithm: m.HashAlgorithm,
     chunks: Sequence[bytes],
 ) -> bytes:
-    res = call_ext(
-        session,
-        instance_id,
-        msg_data=m.Hash(algorithm=algorithm, chunks=list(chunks)),
-        expect=[m.Digest],
+    res = instance.call(
+        m.Hash(algorithm=algorithm, chunks=list(chunks)),
+        expect=m.Digest,
     )
     return res.digest
 
 
 def hmac(
-    session: "Session",
-    instance_id: int,
+    instance: extapp.AppSession,
     algorithm: m.HmacAlgorithm,
     key: bytes,
     chunks: Sequence[bytes],
 ) -> bytes:
-    res = call_ext(
-        session,
-        instance_id,
-        msg_data=m.Hmac(algorithm=algorithm, key=key, chunks=list(chunks)),
-        expect=[m.Digest],
+    res = instance.call(
+        m.Hmac(algorithm=algorithm, key=key, chunks=list(chunks)),
+        expect=m.Digest,
     )
     return res.digest
 
@@ -167,100 +107,81 @@ def hmac(
 
 
 def get_public_node(
-    session: "Session",
-    instance_id: int,
+    instance: extapp.AppSession,
     address_n: "Address",
     curve: m.Curve = m.Curve.CurveSecp256k1,
     xpub_magic: int | None = None,
 ) -> m.PublicNode:
-    return call_ext(
-        session,
-        instance_id,
-        msg_data=m.GetPublicNode(
-            curve=curve, address_n=list(address_n), xpub_magic=xpub_magic
-        ),
-        expect=[m.PublicNode],
+    return instance.call(
+        m.GetPublicNode(curve=curve, address_n=list(address_n), xpub_magic=xpub_magic),
+        expect=m.PublicNode,
     )
 
 
 def get_xpub(
-    session: "Session",
-    instance_id: int,
+    instance: extapp.AppSession,
     address_n: "Address",
     xpub_magic: int,
     curve: m.Curve = m.Curve.CurveSecp256k1,
 ) -> str:
-    node = get_public_node(session, instance_id, address_n, curve, xpub_magic)
+    node = get_public_node(instance, address_n, curve, xpub_magic)
     assert node.xpub is not None
     return node.xpub
 
 
 def ecdsa_sign_digest(
-    session: "Session",
-    instance_id: int,
+    instance: extapp.AppSession,
     address_n: "Address",
     digest: bytes,
     canonical: m.CanonicalSig = m.CanonicalSig.Any,
     curve: m.EcdsaCurve = m.EcdsaCurve.Secp256k1,
 ) -> m.RecoverableSignature:
-    return call_ext(
-        session,
-        instance_id,
-        msg_data=m.EcdsaSignDigest(
+    return instance.call(
+        m.EcdsaSignDigest(
             curve=curve,
             address_n=list(address_n),
             digest=digest,
             canonical=canonical,
         ),
-        expect=[m.RecoverableSignature],
+        expect=m.RecoverableSignature,
     )
 
 
 def ed25519_sign(
-    session: "Session", instance_id: int, address_n: "Address", message: bytes
+    instance: extapp.AppSession, address_n: "Address", message: bytes
 ) -> bytes:
-    res = call_ext(
-        session,
-        instance_id,
-        msg_data=m.Ed25519Sign(address_n=list(address_n), message=message),
-        expect=[m.Signature],
+    res = instance.call(
+        m.Ed25519Sign(address_n=list(address_n), message=message),
+        expect=m.Signature,
     )
     return res.signature
 
 
 def get_address_mac(
-    session: "Session",
-    instance_id: int,
+    instance: extapp.AppSession,
     address_n: "Address",
     address: str,
     slip44: int,
 ) -> bytes:
-    res = call_ext(
-        session,
-        instance_id,
-        msg_data=m.GetAddressMac(
-            address_n=list(address_n), address=address, slip44=slip44
-        ),
-        expect=[m.AddressMac],
+    res = instance.call(
+        m.GetAddressMac(address_n=list(address_n), address=address, slip44=slip44),
+        expect=m.AddressMac,
     )
     return res.mac
 
 
 def check_address_mac(
-    session: "Session",
-    instance_id: int,
+    instance: extapp.AppSession,
     address_n: "Address",
     mac: bytes,
     address: str,
     slip44: int,
 ) -> None:
-    call_ext(
-        session,
-        instance_id,
-        msg_data=m.CheckAddressMac(
+    instance.call(
+        m.CheckAddressMac(
             address_n=list(address_n), mac=mac, address=address, slip44=slip44
         ),
-        expect=[m.Success],
+        expect=m.Success,
     )
 
 
@@ -270,86 +191,69 @@ def check_address_mac(
 
 
 def ecdsa_verify(
-    session: "Session",
-    instance_id: int,
+    instance: extapp.AppSession,
     curve: m.EcdsaCurve,
     public_key: bytes,
     signature: bytes,
     message: bytes,
 ) -> None:
-    call_ext(
-        session,
-        instance_id,
-        msg_data=m.EcdsaVerify(
+    instance.call(
+        m.EcdsaVerify(
             curve=curve, public_key=public_key, signature=signature, message=message
         ),
-        expect=[m.Success],
+        expect=m.Success,
     )
 
 
 def ecdsa_verify_digest(
-    session: "Session",
-    instance_id: int,
+    instance: extapp.AppSession,
     curve: m.EcdsaCurve,
     public_key: bytes,
     signature: bytes,
     digest: bytes,
 ) -> None:
-    call_ext(
-        session,
-        instance_id,
-        msg_data=m.EcdsaVerifyDigest(
+    instance.call(
+        m.EcdsaVerifyDigest(
             curve=curve, public_key=public_key, signature=signature, digest=digest
         ),
-        expect=[m.Success],
+        expect=m.Success,
     )
 
 
 def ecdsa_recover_pubkey(
-    session: "Session",
-    instance_id: int,
+    instance: extapp.AppSession,
     curve: m.EcdsaCurve,
     signature: bytes,
     digest: bytes,
 ) -> bytes:
-    res = call_ext(
-        session,
-        instance_id,
-        msg_data=m.EcdsaRecoverPubkey(curve=curve, signature=signature, digest=digest),
-        expect=[m.PublicKey],
+    res = instance.call(
+        m.EcdsaRecoverPubkey(curve=curve, signature=signature, digest=digest),
+        expect=m.PublicKey,
     )
     return res.public_key
 
 
 def ecdsa_uncompress_pubkey(
-    session: "Session",
-    instance_id: int,
+    instance: extapp.AppSession,
     public_key: bytes,
     curve: m.EcdsaCurve = m.EcdsaCurve.Secp256k1,
 ) -> bytes:
-    res = call_ext(
-        session,
-        instance_id,
-        msg_data=m.EcdsaUncompressPubkey(curve=curve, public_key=public_key),
-        expect=[m.PublicKey],
+    res = instance.call(
+        m.EcdsaUncompressPubkey(curve=curve, public_key=public_key),
+        expect=m.PublicKey,
     )
     return res.public_key
 
 
 def ed25519_verify(
-    session: "Session",
-    instance_id: int,
+    instance: extapp.AppSession,
     public_key: bytes,
     signature: bytes,
     message: bytes,
 ) -> None:
-    call_ext(
-        session,
-        instance_id,
-        msg_data=m.Ed25519Verify(
-            public_key=public_key, signature=signature, message=message
-        ),
-        expect=[m.Success],
+    instance.call(
+        m.Ed25519Verify(public_key=public_key, signature=signature, message=message),
+        expect=m.Success,
     )
 
 
@@ -358,42 +262,34 @@ def ed25519_verify(
 # ============================================================================
 
 
-def base58_encode(session: "Session", instance_id: int, data: bytes) -> str:
-    res = call_ext(
-        session,
-        instance_id,
-        msg_data=m.Base58Encode(data=data),
-        expect=[m.Base58],
+def base58_encode(instance: extapp.AppSession, data: bytes) -> str:
+    res = instance.call(
+        m.Base58Encode(data=data),
+        expect=m.Base58,
     )
     return res.encoded
 
 
-def base58_decode(session: "Session", instance_id: int, encoded: str) -> bytes:
-    res = call_ext(
-        session,
-        instance_id,
-        msg_data=m.Base58Decode(encoded=encoded),
-        expect=[m.Data],
+def base58_decode(instance: extapp.AppSession, encoded: str) -> bytes:
+    res = instance.call(
+        m.Base58Decode(encoded=encoded),
+        expect=m.Data,
     )
     return res.data
 
 
-def base58check_encode(session: "Session", instance_id: int, data: bytes) -> str:
-    res = call_ext(
-        session,
-        instance_id,
-        msg_data=m.Base58CheckEncode(data=data),
-        expect=[m.Base58],
+def base58check_encode(instance: extapp.AppSession, data: bytes) -> str:
+    res = instance.call(
+        m.Base58CheckEncode(data=data),
+        expect=m.Base58,
     )
     return res.encoded
 
 
-def base58check_decode(session: "Session", instance_id: int, encoded: str) -> bytes:
-    res = call_ext(
-        session,
-        instance_id,
-        msg_data=m.Base58CheckDecode(encoded=encoded),
-        expect=[m.Data],
+def base58check_decode(instance: extapp.AppSession, encoded: str) -> bytes:
+    res = instance.call(
+        m.Base58CheckDecode(encoded=encoded),
+        expect=m.Data,
     )
     return res.data
 
@@ -404,25 +300,20 @@ def base58check_decode(session: "Session", instance_id: int, encoded: str) -> by
 
 
 def get_private_node(
-    session: "Session",
-    instance_id: int,
+    instance: extapp.AppSession,
     address_n: "Address",
     curve: m.Curve = m.Curve.CurveSecp256k1,
 ) -> m.PrivateNode:
-    return call_ext(
-        session,
-        instance_id,
-        msg_data=m.GetPrivateNode(curve=curve, address_n=list(address_n)),
-        expect=[m.PrivateNode],
+    return instance.call(
+        m.GetPrivateNode(curve=curve, address_n=list(address_n)),
+        expect=m.PrivateNode,
     )
 
 
-def fill_random_buffer(session: "Session", instance_id: int, length: int) -> bytes:
-    res = call_ext(
-        session,
-        instance_id,
-        msg_data=m.FillRandomBuffer(length=length),
-        expect=[m.Data],
+def fill_random_buffer(instance: extapp.AppSession, length: int) -> bytes:
+    res = instance.call(
+        m.FillRandomBuffer(length=length),
+        expect=m.Data,
     )
     return res.data
 
@@ -432,6 +323,6 @@ def fill_random_buffer(session: "Session", instance_id: int, length: int) -> byt
 # ============================================================================
 
 
-def crash(session: "Session", instance_id: int) -> None:
+def crash(instance: extapp.AppSession) -> None:
     """Make the app crash; it never responds."""
-    call_ext(session, instance_id, msg_data=m.Crash(), expect=[m.Data])
+    instance.call(m.Crash(), expect=m.Data)

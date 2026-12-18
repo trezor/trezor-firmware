@@ -16,7 +16,7 @@
 
 import pytest
 
-from trezorlib import btc
+from trezorlib import btc, extapp
 from trezorlib.debuglink import DebugSession as Session
 from trezorlib.tools import parse_path
 
@@ -28,28 +28,28 @@ ADDRESS = "mvbu1Gdy8SUjTenqerxUaZyYjmveZvt33q"
 SLIP44 = 1
 
 
-def get_mac(session: Session, instance_id: int, **kw) -> bytes:
+def get_mac(instance: extapp.AppSession, **kw) -> bytes:
     args = {"address_n": ADDRESS_N, "address": ADDRESS, "slip44": SLIP44, **kw}
     return testapp_ext.get_address_mac(
-        session, instance_id, args["address_n"], args["address"], args["slip44"]
+        instance, args["address_n"], args["address"], args["slip44"]
     )
 
 
-def check_mac(session: Session, instance_id: int, mac: bytes, **kw) -> None:
+def check_mac(instance: extapp.AppSession, mac: bytes, **kw) -> None:
     args = {"address_n": ADDRESS_N, "address": ADDRESS, "slip44": SLIP44, **kw}
     testapp_ext.check_address_mac(
-        session, instance_id, args["address_n"], mac, args["address"], args["slip44"]
+        instance, args["address_n"], mac, args["address"], args["slip44"]
     )
 
 
-def test_address_mac_roundtrip(session: Session, instance_id: int):
-    mac = get_mac(session, instance_id)
+def test_address_mac_roundtrip(instance: extapp.AppSession):
+    mac = get_mac(instance)
     assert len(mac) == 32
-    check_mac(session, instance_id, mac)
+    check_mac(instance, mac)
 
 
-def test_address_mac_deterministic(session: Session, instance_id: int):
-    assert get_mac(session, instance_id) == get_mac(session, instance_id)
+def test_address_mac_deterministic(instance: extapp.AppSession):
+    assert get_mac(instance) == get_mac(instance)
 
 
 @pytest.mark.parametrize(
@@ -62,41 +62,43 @@ def test_address_mac_deterministic(session: Session, instance_id: int):
         pytest.param({"address_n": parse_path("m/44h/1h/0h/0/1")}, id="path"),
     ],
 )
-def test_address_mac_binds_inputs(session: Session, instance_id: int, change: dict):
+def test_address_mac_binds_inputs(instance: extapp.AppSession, change: dict):
     """The MAC covers the address, the coin type and the path: changing any of
     them gives a different MAC, under which the original doesn't check."""
-    mac = get_mac(session, instance_id)
-    other = get_mac(session, instance_id, **change)
+    mac = get_mac(instance)
+    other = get_mac(instance, **change)
     assert other != mac
-    check_mac(session, instance_id, other, **change)
+    check_mac(instance, other, **change)
     with raises(SdkError.ServiceError):
-        check_mac(session, instance_id, mac, **change)
+        check_mac(instance, mac, **change)
 
 
-def test_check_address_mac_wrong_mac(session: Session, instance_id: int):
-    mac = bytearray(get_mac(session, instance_id))
+def test_check_address_mac_wrong_mac(instance: extapp.AppSession):
+    mac = bytearray(get_mac(instance))
     for i in (0, 31):
         corrupted = bytearray(mac)
         corrupted[i] ^= 0x01
         with raises(SdkError.ServiceError):
-            check_mac(session, instance_id, bytes(corrupted))
+            check_mac(instance, bytes(corrupted))
     with raises(SdkError.ServiceError):
-        check_mac(session, instance_id, b"\x00" * 32)
+        check_mac(instance, b"\x00" * 32)
 
 
-def test_address_mac_long_address(session: Session, instance_id: int):
+def test_address_mac_long_address(instance: extapp.AppSession):
     address = "a" * 1000
-    mac = get_mac(session, instance_id, address=address)
-    check_mac(session, instance_id, mac, address=address)
+    mac = get_mac(instance, address=address)
+    check_mac(instance, mac, address=address)
 
 
-def test_check_address_mac_other_app_path(session: Session, instance_id: int):
+def test_check_address_mac_other_app_path(
+    session: Session, instance: extapp.AppSession
+):
     """A MAC from another app checks, as in a coin purchase memo, while a wrong
     one on the same path still fails."""
     address_n = parse_path("m/44h/0h/0h/0/0")
     resp = btc.get_authenticated_address(session, "Bitcoin", address_n)
     assert resp.mac is not None
     kw = {"address_n": address_n, "address": resp.address, "slip44": 0}
-    check_mac(session, instance_id, resp.mac, **kw)
+    check_mac(instance, resp.mac, **kw)
     with raises(SdkError.ServiceError):
-        check_mac(session, instance_id, b"\x00" * 32, **kw)
+        check_mac(instance, b"\x00" * 32, **kw)

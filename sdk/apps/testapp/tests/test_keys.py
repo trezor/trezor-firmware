@@ -16,7 +16,7 @@
 
 import pytest
 
-from trezorlib import btc, messages, tools
+from trezorlib import btc, extapp, messages, tools
 from trezorlib.debuglink import DebugSession as Session
 from trezorlib.tools import parse_path
 
@@ -46,27 +46,19 @@ def assert_node_matches(node: m.PublicNode, core: messages.HDNodeType) -> None:
 
 
 @parametrize_using_common_fixtures("keys.json")
-def test_get_public_node(session: Session, instance_id: int, parameters, result):
+def test_get_public_node(instance: extapp.AppSession, parameters, result):
     address_n = parse_path(parameters["path"])
-    node = testapp_ext.get_public_node(session, instance_id, address_n)
+    node = testapp_ext.get_public_node(instance, address_n)
     assert node.public_key.hex() == result["public_key_compressed"]
     assert node.xpub is None
-    assert (
-        testapp_ext.get_xpub(session, instance_id, address_n, TPUB_MAGIC)
-        == result["tpub"]
-    )
-    assert (
-        testapp_ext.get_xpub(session, instance_id, address_n, XPUB_MAGIC)
-        == result["xpub"]
-    )
+    assert testapp_ext.get_xpub(instance, address_n, TPUB_MAGIC) == result["tpub"]
+    assert testapp_ext.get_xpub(instance, address_n, XPUB_MAGIC) == result["xpub"]
 
 
-def test_get_public_node_matches_core(session: Session, instance_id: int):
+def test_get_public_node_matches_core(session: Session, instance: extapp.AppSession):
     """The app gets the same node Core's own GetPublicKey returns."""
     core = btc.get_public_node(session, ACCOUNT_N, coin_name="Testnet")
-    node = testapp_ext.get_public_node(
-        session, instance_id, ACCOUNT_N, xpub_magic=TPUB_MAGIC
-    )
+    node = testapp_ext.get_public_node(instance, ACCOUNT_N, xpub_magic=TPUB_MAGIC)
     assert_node_matches(node, core.node)
     assert node.xpub == core.xpub
 
@@ -80,13 +72,13 @@ def test_get_public_node_matches_core(session: Session, instance_id: int):
     ],
 )
 def test_get_public_node_curve_matches_core(
-    session: Session, instance_id: int, curve: m.Curve, curve_name: str
+    session: Session, instance: extapp.AppSession, curve: m.Curve, curve_name: str
 ):
     """Ed25519 keys keep SLIP-10's 0x00 prefix, like Core's."""
     core = btc.get_public_node(
         session, ACCOUNT_N, ecdsa_curve_name=curve_name, coin_name="Testnet"
     )
-    node = testapp_ext.get_public_node(session, instance_id, ACCOUNT_N, curve)
+    node = testapp_ext.get_public_node(instance, ACCOUNT_N, curve)
     assert_node_matches(node, core.node)
 
 
@@ -95,11 +87,11 @@ def test_get_public_node_curve_matches_core(
     [0x00000000, 0x0488B21E, 0x00174921, 0x8F1DAEB8, 0xFFFFFFFF],
     ids=["zero_110", "xpub_111", "florincoin_112", "particl_112", "max_112"],
 )
-def test_get_xpub_any_version(session: Session, instance_id: int, xpub_magic: int):
+def test_get_xpub_any_version(instance: extapp.AppSession, xpub_magic: int):
     """The version bytes set the xpub's length, from 110 to 112 characters."""
     node = tools.b58check_decode(ACCOUNT_TPUB)[4:]
     expected = tools.b58check_encode(xpub_magic.to_bytes(4, "big") + node)
-    assert testapp_ext.get_xpub(session, instance_id, ACCOUNT_N, xpub_magic) == expected
+    assert testapp_ext.get_xpub(instance, ACCOUNT_N, xpub_magic) == expected
 
 
 # ============================================================================
@@ -108,14 +100,10 @@ def test_get_xpub_any_version(session: Session, instance_id: int, xpub_magic: in
 
 
 @parametrize_using_common_fixtures("keys.json")
-def test_ecdsa_uncompress_pubkey(
-    session: Session, instance_id: int, parameters, result
-):
+def test_ecdsa_uncompress_pubkey(instance: extapp.AppSession, parameters, result):
     address_n = parse_path(parameters["path"])
-    node = testapp_ext.get_public_node(session, instance_id, address_n)
-    uncompressed = testapp_ext.ecdsa_uncompress_pubkey(
-        session, instance_id, node.public_key
-    )
+    node = testapp_ext.get_public_node(instance, address_n)
+    uncompressed = testapp_ext.ecdsa_uncompress_pubkey(instance, node.public_key)
     assert uncompressed.hex() == result["public_key_uncompressed"]
 
 
@@ -128,15 +116,14 @@ def test_ecdsa_uncompress_pubkey(
 )
 @pytest.mark.parametrize("secret", [1, 2, 0xC0FFEE])
 def test_ecdsa_uncompress_pubkey_curves(
-    session: Session, instance_id: int, curve: m.EcdsaCurve, secret: int
+    instance: extapp.AppSession, curve: m.EcdsaCurve, secret: int
 ):
     """Both y parities (0x02 and 0x03) on both curves."""
     key = signing.ecdsa_key(curve, secret)
     compressed = signing.public_key(key, True)
     uncompressed = signing.public_key(key, False)
     assert (
-        testapp_ext.ecdsa_uncompress_pubkey(session, instance_id, compressed, curve)
-        == uncompressed
+        testapp_ext.ecdsa_uncompress_pubkey(instance, compressed, curve) == uncompressed
     )
 
 
@@ -150,16 +137,14 @@ def test_ecdsa_uncompress_pubkey_curves(
     ],
 )
 def test_ecdsa_uncompress_pubkey_invalid(
-    session: Session, instance_id: int, public_key: bytes
+    instance: extapp.AppSession, public_key: bytes
 ):
     with raises(SdkError.DataError, INVALID_PUBLIC_KEY):
-        testapp_ext.ecdsa_uncompress_pubkey(session, instance_id, public_key)
+        testapp_ext.ecdsa_uncompress_pubkey(instance, public_key)
 
 
 @pytest.mark.parametrize("length", [0, 32, 34, 65])
-def test_ecdsa_uncompress_pubkey_wrong_length(
-    session: Session, instance_id: int, length: int
-):
+def test_ecdsa_uncompress_pubkey_wrong_length(instance: extapp.AppSession, length: int):
     """Refused by the app before the call: the SDK takes exactly 33 bytes."""
     with raises(SdkError.InvalidArgument):
-        testapp_ext.ecdsa_uncompress_pubkey(session, instance_id, b"\x02" * length)
+        testapp_ext.ecdsa_uncompress_pubkey(instance, b"\x02" * length)

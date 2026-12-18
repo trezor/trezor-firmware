@@ -26,7 +26,7 @@ from functools import partial
 
 import pytest
 
-from trezorlib.debuglink import DebugSession as Session
+from trezorlib import extapp
 from trezorlib.tools import parse_path
 
 from . import testapp_ext
@@ -79,62 +79,58 @@ FORBIDDEN_HARDENED_PATHS = [
 
 
 def ecdsa_calls(
-    session: Session, instance_id: int, path: str
+    instance: extapp.AppSession, path: str
 ) -> dict[str, Callable[[], object]]:
     """Every function that takes a path, on the ECDSA curves."""
     address_n = parse_path(path)
     calls: dict[str, Callable[[], object]] = {}
     for curve, ecdsa_curve in ECDSA_CURVES:
         calls[f"get_public_node {curve.name}"] = partial(
-            testapp_ext.get_public_node, session, instance_id, address_n, curve
+            testapp_ext.get_public_node, instance, address_n, curve
         )
         calls[f"get_private_node {curve.name}"] = partial(
-            testapp_ext.get_private_node, session, instance_id, address_n, curve
+            testapp_ext.get_private_node, instance, address_n, curve
         )
         calls[f"ecdsa_sign_digest {curve.name}"] = partial(
             testapp_ext.ecdsa_sign_digest,
-            session,
-            instance_id,
+            instance,
             address_n,
             DIGEST,
             curve=ecdsa_curve,
         )
     calls["ecdsa_sign_digest Ethereum"] = partial(
         testapp_ext.ecdsa_sign_digest,
-        session,
-        instance_id,
+        instance,
         address_n,
         DIGEST,
         m.CanonicalSig.Ethereum,
     )
     calls["get_address_mac"] = partial(
-        testapp_ext.get_address_mac, session, instance_id, address_n, ADDRESS, SLIP44
+        testapp_ext.get_address_mac, instance, address_n, ADDRESS, SLIP44
     )
     return calls
 
 
 def ed25519_calls(
-    session: Session, instance_id: int, path: str
+    instance: extapp.AppSession, path: str
 ) -> dict[str, Callable[[], object]]:
     """Every function that takes a path, on Ed25519."""
     address_n = parse_path(path)
     return {
         "get_public_node": partial(
             testapp_ext.get_public_node,
-            session,
-            instance_id,
+            instance,
             address_n,
             m.Curve.CurveEd25519,
         ),
         "get_private_node": partial(
             testapp_ext.get_private_node,
-            session,
-            instance_id,
+            instance,
             address_n,
             m.Curve.CurveEd25519,
         ),
         "ed25519_sign": partial(
-            testapp_ext.ed25519_sign, session, instance_id, address_n, b"message"
+            testapp_ext.ed25519_sign, instance, address_n, b"message"
         ),
     }
 
@@ -147,35 +143,35 @@ def succeeds(what: str, call: Callable[[], object]) -> None:
 
 
 @pytest.mark.parametrize("path", ALLOWED_PATHS)
-def test_allowed_path(session: Session, instance_id: int, path: str):
-    for what, call in ecdsa_calls(session, instance_id, path).items():
+def test_allowed_path(instance: extapp.AppSession, path: str):
+    for what, call in ecdsa_calls(instance, path).items():
         succeeds(what, call)
 
 
-def test_allowed_path_ed25519(session: Session, instance_id: int):
-    for what, call in ed25519_calls(session, instance_id, "m/44h/1h/100h").items():
+def test_allowed_path_ed25519(instance: extapp.AppSession):
+    for what, call in ed25519_calls(instance, "m/44h/1h/100h").items():
         succeeds(what, call)
 
 
 @pytest.mark.parametrize("path", FORBIDDEN_PATHS)
-def test_forbidden_path(session: Session, instance_id: int, path: str):
-    for what, call in ecdsa_calls(session, instance_id, path).items():
+def test_forbidden_path(instance: extapp.AppSession, path: str):
+    for what, call in ecdsa_calls(instance, path).items():
         assert_fails(what, call, SdkError.ServiceError)
 
 
 @pytest.mark.parametrize("path", FORBIDDEN_HARDENED_PATHS)
-def test_forbidden_path_ed25519(session: Session, instance_id: int, path: str):
-    for what, call in ed25519_calls(session, instance_id, path).items():
+def test_forbidden_path_ed25519(instance: extapp.AppSession, path: str):
+    for what, call in ed25519_calls(instance, path).items():
         assert_fails(what, call, SdkError.ServiceError)
 
 
-def test_ed25519_unhardened(session: Session, instance_id: int):
+def test_ed25519_unhardened(instance: extapp.AppSession):
     """Ed25519 keys only exist on hardened paths, even inside the manifest."""
-    for what, call in ed25519_calls(session, instance_id, DEFAULT_BIP32_PATH).items():
+    for what, call in ed25519_calls(instance, DEFAULT_BIP32_PATH).items():
         assert_fails(what, call, SdkError.ServiceError)
 
 
-def test_curve_not_allowed(session: Session, instance_id: int):
+def test_curve_not_allowed(instance: extapp.AppSession):
     """Curve25519 isn't in the app's manifest."""
     address_n = parse_path("m/44h/1h/0h")
     curve = m.Curve.CurveCurve25519
@@ -185,6 +181,6 @@ def test_curve_not_allowed(session: Session, instance_id: int):
     }.items():
         assert_fails(
             what,
-            partial(call, session, instance_id, address_n, curve),
+            partial(call, instance, address_n, curve),
             SdkError.ServiceError,
         )

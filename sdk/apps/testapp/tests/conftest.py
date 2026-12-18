@@ -18,14 +18,12 @@ from __future__ import annotations
 
 import typing as t
 
-import pytest
-
-from . import ui_tests
+from . import ui_tests, testapp_ext
 
 if t.TYPE_CHECKING:
     from _pytest.config import Config
-    from _pytest.config.argparsing import Parser
     from trezorlib.testing.pytest_plugin import UiTests
+    from trezorlib.mapping import ProtobufMapping
 
 pytest_plugins = ["trezorlib.testing.pytest_plugin"]
 
@@ -34,19 +32,5 @@ def pytest_trezor_ui(config: Config) -> UiTests:
     return ui_tests
 
 
-def pytest_addoption(parser: Parser) -> None:
-    parser.addoption(
-        "--app",
-        action="store",
-        help="Path to the application to load",
-    )
-
-
-@pytest.fixture(scope="function")
-def instance() -> t.NoReturn:
-    """Instance of the loaded modular app.
-
-    TODO: define what the fixture represents; app tests use `instance`
-    instead of `session`.
-    """
-    raise NotImplementedError("`instance` fixture is not implemented yet")
+def pytest_trezor_extapp_mapping() -> ProtobufMapping:
+    return testapp_ext.EXTAPP_MAPPING

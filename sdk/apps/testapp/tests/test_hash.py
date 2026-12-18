@@ -18,7 +18,7 @@ import json
 
 import pytest
 
-from trezorlib.debuglink import DebugSession as Session
+from trezorlib import extapp
 
 from . import testapp_ext
 from .common import COMMON_FIXTURES_DIR
@@ -53,21 +53,21 @@ def expected(algorithm: m.HashAlgorithm, data: bytes) -> bytes:
 
 
 @pytest.mark.parametrize("algorithm", ALGORITHMS, ids=lambda a: a.name)
-def test_hash(session: Session, instance_id: int, algorithm: m.HashAlgorithm):
+def test_hash(instance: extapp.AppSession, algorithm: m.HashAlgorithm):
     for data, digest in VECTORS[algorithm.name]:
-        result = testapp_ext.hash(session, instance_id, algorithm, [data])
+        result = testapp_ext.hash(instance, algorithm, [data])
         assert result == digest, f"{len(data)} bytes"
 
 
 @pytest.mark.parametrize("algorithm", ALGORITHMS, ids=lambda a: a.name)
-def test_hash_no_update(session: Session, instance_id: int, algorithm: m.HashAlgorithm):
+def test_hash_no_update(instance: extapp.AppSession, algorithm: m.HashAlgorithm):
     """Finalizing without a single update is the digest of no data."""
-    result = testapp_ext.hash(session, instance_id, algorithm, [])
+    result = testapp_ext.hash(instance, algorithm, [])
     assert result == expected(algorithm, b"")
 
 
 @pytest.mark.parametrize("algorithm", ALGORITHMS, ids=lambda a: a.name)
-def test_hash_chunked(session: Session, instance_id: int, algorithm: m.HashAlgorithm):
+def test_hash_chunked(instance: extapp.AppSession, algorithm: m.HashAlgorithm):
     """Any split of the data into updates gives the digest of the whole."""
     data = next(v for v, _ in VECTORS[algorithm.name] if len(v) == 1000)
     digest = expected(algorithm, data)
@@ -81,5 +81,5 @@ def test_hash_chunked(session: Session, instance_id: int, algorithm: m.HashAlgor
     }
     for name, chunks in splits.items():
         assert b"".join(chunks) == data
-        result = testapp_ext.hash(session, instance_id, algorithm, chunks)
+        result = testapp_ext.hash(instance, algorithm, chunks)
         assert result == digest, name

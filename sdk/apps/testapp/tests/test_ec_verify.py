@@ -18,7 +18,7 @@ import hashlib
 
 import pytest
 
-from trezorlib.debuglink import DebugSession as Session
+from trezorlib import extapp
 
 from . import signing, testapp_ext
 from .generated import messages as m
@@ -63,15 +63,14 @@ def flip(data: bytes, i: int) -> bytes:
     "compressed", [True, False], ids=["compressed", "uncompressed"]
 )
 def test_ecdsa_verify(
-    session: Session,
-    instance_id: int,
+    instance: extapp.AppSession,
     curve: m.EcdsaCurve,
     message: bytes,
     compressed: bool,
 ):
     key, _, rs = ecdsa_case(curve, message)
     pubkey = signing.public_key(key, compressed)
-    testapp_ext.ecdsa_verify(session, instance_id, curve, pubkey, rs, message)
+    testapp_ext.ecdsa_verify(instance, curve, pubkey, rs, message)
 
 
 @pytest.mark.parametrize("curve", ECDSA_CURVES)
@@ -79,75 +78,67 @@ def test_ecdsa_verify(
     "compressed", [True, False], ids=["compressed", "uncompressed"]
 )
 def test_ecdsa_verify_digest(
-    session: Session, instance_id: int, curve: m.EcdsaCurve, compressed: bool
+    instance: extapp.AppSession, curve: m.EcdsaCurve, compressed: bool
 ):
     for secret in SECRETS:
         key, digest, rs = ecdsa_case(curve, b"digest %d" % secret, secret)
         pubkey = signing.public_key(key, compressed)
-        testapp_ext.ecdsa_verify_digest(session, instance_id, curve, pubkey, rs, digest)
+        testapp_ext.ecdsa_verify_digest(instance, curve, pubkey, rs, digest)
 
 
 @pytest.mark.parametrize("curve", ECDSA_CURVES)
-def test_ecdsa_verify_hashes_message(
-    session: Session, instance_id: int, curve: m.EcdsaCurve
-):
+def test_ecdsa_verify_hashes_message(instance: extapp.AppSession, curve: m.EcdsaCurve):
     """ecdsa_verify hashes the message itself: a signature over the
     message's digest verifies as the message, not as the digest."""
     key, digest, rs = ecdsa_case(curve, b"hash me")
     pubkey = signing.public_key(key, True)
     with raises(SdkError.DataError, INVALID_SIGNATURE):
-        testapp_ext.ecdsa_verify(session, instance_id, curve, pubkey, rs, digest)
+        testapp_ext.ecdsa_verify(instance, curve, pubkey, rs, digest)
 
 
 @pytest.mark.parametrize("curve", ECDSA_CURVES)
-def test_ecdsa_verify_wrong_key(
-    session: Session, instance_id: int, curve: m.EcdsaCurve
-):
+def test_ecdsa_verify_wrong_key(instance: extapp.AppSession, curve: m.EcdsaCurve):
     _, digest, rs = ecdsa_case(curve, b"message")
     other = signing.public_key(signing.ecdsa_key(curve, 0xBEEF), True)
     with raises(SdkError.DataError, INVALID_SIGNATURE):
-        testapp_ext.ecdsa_verify_digest(session, instance_id, curve, other, rs, digest)
+        testapp_ext.ecdsa_verify_digest(instance, curve, other, rs, digest)
 
 
-def test_ecdsa_verify_wrong_curve(session: Session, instance_id: int):
+def test_ecdsa_verify_wrong_curve(instance: extapp.AppSession):
     """A secp256k1 signature doesn't verify as NIST P-256."""
     key, digest, rs = ecdsa_case(m.EcdsaCurve.Secp256k1, b"message")
     pubkey = signing.public_key(key, True)
     with raises(SdkError.DataError, INVALID_SIGNATURE):
         testapp_ext.ecdsa_verify_digest(
-            session, instance_id, m.EcdsaCurve.Nist256p1, pubkey, rs, digest
+            instance, m.EcdsaCurve.Nist256p1, pubkey, rs, digest
         )
 
 
 @pytest.mark.parametrize("curve", ECDSA_CURVES)
-def test_ecdsa_verify_tampered(session: Session, instance_id: int, curve: m.EcdsaCurve):
+def test_ecdsa_verify_tampered(instance: extapp.AppSession, curve: m.EcdsaCurve):
     key, digest, rs = ecdsa_case(curve, b"message")
     pubkey = signing.public_key(key, True)
     for i in (0, 31, 32, 63):
         with raises(SdkError.DataError, INVALID_SIGNATURE):
             testapp_ext.ecdsa_verify_digest(
-                session, instance_id, curve, pubkey, flip(rs, i), digest
+                instance, curve, pubkey, flip(rs, i), digest
             )
     with raises(SdkError.DataError, INVALID_SIGNATURE):
-        testapp_ext.ecdsa_verify_digest(
-            session, instance_id, curve, pubkey, rs, flip(digest, 0)
-        )
+        testapp_ext.ecdsa_verify_digest(instance, curve, pubkey, rs, flip(digest, 0))
 
 
 @pytest.mark.parametrize("curve", ECDSA_CURVES)
-def test_ecdsa_verify_high_s(session: Session, instance_id: int, curve: m.EcdsaCurve):
+def test_ecdsa_verify_high_s(instance: extapp.AppSession, curve: m.EcdsaCurve):
     """A signature with s > n/2 verifies too: low s isn't enforced."""
     key, digest, rs = ecdsa_case(curve, b"message")
     n = signing.CURVES[curve].order
     high_s = rs[:32] + (n - int.from_bytes(rs[32:], "big")).to_bytes(32, "big")
     pubkey = signing.public_key(key, True)
-    testapp_ext.ecdsa_verify_digest(session, instance_id, curve, pubkey, high_s, digest)
+    testapp_ext.ecdsa_verify_digest(instance, curve, pubkey, high_s, digest)
 
 
 @pytest.mark.parametrize("curve", ECDSA_CURVES)
-def test_ecdsa_verify_out_of_range(
-    session: Session, instance_id: int, curve: m.EcdsaCurve
-):
+def test_ecdsa_verify_out_of_range(instance: extapp.AppSession, curve: m.EcdsaCurve):
     """r and s outside [1, n-1] never verify."""
     key, digest, rs = ecdsa_case(curve, b"message")
     pubkey = signing.public_key(key, True)
@@ -156,14 +147,12 @@ def test_ecdsa_verify_out_of_range(
     zero, order = b"\x00" * 32, n.to_bytes(32, "big")
     for bad in (zero + s, r + zero, order + s, r + order, b"\xff" * 64):
         with raises(SdkError.DataError, INVALID_SIGNATURE):
-            testapp_ext.ecdsa_verify_digest(
-                session, instance_id, curve, pubkey, bad, digest
-            )
+            testapp_ext.ecdsa_verify_digest(instance, curve, pubkey, bad, digest)
 
 
 @pytest.mark.parametrize("curve", ECDSA_CURVES)
 def test_ecdsa_verify_digest_zero_digest(
-    session: Session, instance_id: int, curve: m.EcdsaCurve
+    instance: extapp.AppSession, curve: m.EcdsaCurve
 ):
     """With an all-zero digest, `r = s = Q.x` verifies for any key `Q`: such a
     forgery is refused."""
@@ -171,41 +160,37 @@ def test_ecdsa_verify_digest_zero_digest(
     n = signing.CURVES[curve].order
     x = (int.from_bytes(pubkey[1:], "big") % n).to_bytes(32, "big")
     with raises(SdkError.DataError, INVALID_SIGNATURE):
-        testapp_ext.ecdsa_verify_digest(
-            session, instance_id, curve, pubkey, x + x, b"\x00" * 32
-        )
+        testapp_ext.ecdsa_verify_digest(instance, curve, pubkey, x + x, b"\x00" * 32)
 
 
 @pytest.mark.parametrize("curve", ECDSA_CURVES)
 @pytest.mark.parametrize("length", [0, 63, 65])
 def test_ecdsa_verify_signature_length(
-    session: Session, instance_id: int, curve: m.EcdsaCurve, length: int
+    instance: extapp.AppSession, curve: m.EcdsaCurve, length: int
 ):
     key, digest, rs = ecdsa_case(curve, b"message")
     pubkey = signing.public_key(key, True)
     signature = (rs + b"\x00")[:length]
     with raises(SdkError.DataError, INVALID_ENCODING):
-        testapp_ext.ecdsa_verify_digest(
-            session, instance_id, curve, pubkey, signature, digest
-        )
+        testapp_ext.ecdsa_verify_digest(instance, curve, pubkey, signature, digest)
 
 
 @pytest.mark.parametrize("curve", ECDSA_CURVES)
 @pytest.mark.parametrize("length", [0, 31, 33])
 def test_ecdsa_verify_digest_length(
-    session: Session, instance_id: int, curve: m.EcdsaCurve, length: int
+    instance: extapp.AppSession, curve: m.EcdsaCurve, length: int
 ):
     key, digest, rs = ecdsa_case(curve, b"message")
     pubkey = signing.public_key(key, True)
     with raises(SdkError.DataError, INVALID_ENCODING):
         testapp_ext.ecdsa_verify_digest(
-            session, instance_id, curve, pubkey, rs, (digest + b"\x00")[:length]
+            instance, curve, pubkey, rs, (digest + b"\x00")[:length]
         )
 
 
 @pytest.mark.parametrize("curve", ECDSA_CURVES)
 def test_ecdsa_verify_public_key_format(
-    session: Session, instance_id: int, curve: m.EcdsaCurve
+    instance: extapp.AppSession, curve: m.EcdsaCurve
 ):
     """Only SEC1 keys are accepted: 33 bytes with 02/03, or 65 bytes with 04."""
     key, digest, rs = ecdsa_case(curve, b"message")
@@ -221,13 +206,11 @@ def test_ecdsa_verify_public_key_format(
         b"\x06" + uncompressed[1:],  # hybrid form
     ):
         with raises(SdkError.DataError, INVALID_ENCODING):
-            testapp_ext.ecdsa_verify_digest(
-                session, instance_id, curve, bad, rs, digest
-            )
+            testapp_ext.ecdsa_verify_digest(instance, curve, bad, rs, digest)
     # a valid key, just not the signer's
     other = bytes([compressed[0] ^ 1]) + compressed[1:]
     with raises(SdkError.DataError, INVALID_SIGNATURE):
-        testapp_ext.ecdsa_verify_digest(session, instance_id, curve, other, rs, digest)
+        testapp_ext.ecdsa_verify_digest(instance, curve, other, rs, digest)
 
 
 # ============================================================================
@@ -236,13 +219,13 @@ def test_ecdsa_verify_public_key_format(
 
 
 @pytest.mark.parametrize("message", MESSAGES)
-def test_ed25519_verify(session: Session, instance_id: int, message: bytes):
+def test_ed25519_verify(instance: extapp.AppSession, message: bytes):
     key = signing.ed25519_key(b"\x01" * 32)
     pubkey = signing.ed25519_public_key(key)
-    testapp_ext.ed25519_verify(session, instance_id, pubkey, key.sign(message), message)
+    testapp_ext.ed25519_verify(instance, pubkey, key.sign(message), message)
 
 
-def test_ed25519_verify_invalid(session: Session, instance_id: int):
+def test_ed25519_verify_invalid(instance: extapp.AppSession):
     key = signing.ed25519_key(b"\x01" * 32)
     pubkey = signing.ed25519_public_key(key)
     other = signing.ed25519_public_key(signing.ed25519_key(b"\x02" * 32))
@@ -255,10 +238,10 @@ def test_ed25519_verify_invalid(session: Session, instance_id: int):
         (pubkey, flip(signature, 63), b"message"),
     ):
         with raises(SdkError.DataError, INVALID_SIGNATURE):
-            testapp_ext.ed25519_verify(session, instance_id, pk, sig, msg)
+            testapp_ext.ed25519_verify(instance, pk, sig, msg)
 
 
-def test_ed25519_verify_non_canonical_s(session: Session, instance_id: int):
+def test_ed25519_verify_non_canonical_s(instance: extapp.AppSession):
     """S + L is the same scalar, but only S < L is accepted, so a signature
     can't be altered into another valid one."""
     key = signing.ed25519_key(b"\x01" * 32)
@@ -267,8 +250,7 @@ def test_ed25519_verify_non_canonical_s(session: Session, instance_id: int):
     malleated = signature[:32] + s.to_bytes(32, "little")
     with raises(SdkError.DataError, INVALID_SIGNATURE):
         testapp_ext.ed25519_verify(
-            session,
-            instance_id,
+            instance,
             signing.ed25519_public_key(key),
             malleated,
             b"message",
@@ -276,25 +258,20 @@ def test_ed25519_verify_non_canonical_s(session: Session, instance_id: int):
 
 
 @pytest.mark.parametrize("length", [0, 31, 33])
-def test_ed25519_verify_public_key_length(
-    session: Session, instance_id: int, length: int
-):
+def test_ed25519_verify_public_key_length(instance: extapp.AppSession, length: int):
     key = signing.ed25519_key(b"\x01" * 32)
     pubkey = (signing.ed25519_public_key(key) + b"\x00")[:length]
     with raises(SdkError.DataError, INVALID_PUBLIC_KEY):
-        testapp_ext.ed25519_verify(session, instance_id, pubkey, key.sign(b"m"), b"m")
+        testapp_ext.ed25519_verify(instance, pubkey, key.sign(b"m"), b"m")
 
 
 @pytest.mark.parametrize("length", [0, 63, 65])
-def test_ed25519_verify_signature_length(
-    session: Session, instance_id: int, length: int
-):
+def test_ed25519_verify_signature_length(instance: extapp.AppSession, length: int):
     key = signing.ed25519_key(b"\x01" * 32)
     signature = (key.sign(b"m") + b"\x00")[:length]
     with raises(SdkError.DataError, INVALID_ENCODING):
         testapp_ext.ed25519_verify(
-            session,
-            instance_id,
+            instance,
             signing.ed25519_public_key(key),
             signature,
             b"m",
@@ -307,7 +284,7 @@ def test_ed25519_verify_signature_length(
 
 
 @pytest.mark.parametrize("curve", ECDSA_CURVES)
-def test_ecdsa_recover_pubkey(session: Session, instance_id: int, curve: m.EcdsaCurve):
+def test_ecdsa_recover_pubkey(instance: extapp.AppSession, curve: m.EcdsaCurve):
     """Recovers the uncompressed key with the right recovery id, and some other
     key with the other one."""
     for secret in SECRETS:
@@ -315,11 +292,11 @@ def test_ecdsa_recover_pubkey(session: Session, instance_id: int, curve: m.Ecdsa
         pubkey = signing.public_key(key, False)
         recid = signing.recovery_id(curve, pubkey, rs, digest)
         result = testapp_ext.ecdsa_recover_pubkey(
-            session, instance_id, curve, bytes([recid]) + rs, digest
+            instance, curve, bytes([recid]) + rs, digest
         )
         assert result == pubkey
         other = testapp_ext.ecdsa_recover_pubkey(
-            session, instance_id, curve, bytes([recid ^ 1]) + rs, digest
+            instance, curve, bytes([recid ^ 1]) + rs, digest
         )
         assert other != pubkey and len(other) == 65
 
@@ -327,19 +304,17 @@ def test_ecdsa_recover_pubkey(session: Session, instance_id: int, curve: m.Ecdsa
 @pytest.mark.parametrize("curve", ECDSA_CURVES)
 @pytest.mark.parametrize("recid", [4, 27, 255])
 def test_ecdsa_recover_pubkey_bad_recid(
-    session: Session, instance_id: int, curve: m.EcdsaCurve, recid: int
+    instance: extapp.AppSession, curve: m.EcdsaCurve, recid: int
 ):
     """Only recovery ids 0-3 are valid; a header byte (27+) is not."""
     _, digest, rs = ecdsa_case(curve, b"message")
     with raises(SdkError.DataError, INVALID_ENCODING):
-        testapp_ext.ecdsa_recover_pubkey(
-            session, instance_id, curve, bytes([recid]) + rs, digest
-        )
+        testapp_ext.ecdsa_recover_pubkey(instance, curve, bytes([recid]) + rs, digest)
 
 
 @pytest.mark.parametrize("curve", ECDSA_CURVES)
 def test_ecdsa_recover_pubkey_overflow_recid(
-    session: Session, instance_id: int, curve: m.EcdsaCurve
+    instance: extapp.AppSession, curve: m.EcdsaCurve
 ):
     """Recovery ids 2 and 3 (x = r + n) only exist for r < p - n, which an
     ordinary signature practically never has."""
@@ -347,21 +322,19 @@ def test_ecdsa_recover_pubkey_overflow_recid(
     for recid in (2, 3):
         with raises(SdkError.DataError, INVALID_SIGNATURE):
             testapp_ext.ecdsa_recover_pubkey(
-                session, instance_id, curve, bytes([recid]) + rs, digest
+                instance, curve, bytes([recid]) + rs, digest
             )
 
 
 @pytest.mark.parametrize("curve", ECDSA_CURVES)
 def test_ecdsa_recover_pubkey_invalid_signature(
-    session: Session, instance_id: int, curve: m.EcdsaCurve
+    instance: extapp.AppSession, curve: m.EcdsaCurve
 ):
     _, digest, _ = ecdsa_case(curve, b"message")
     n = signing.CURVES[curve].order
     for rs in (b"\x00" * 64, b"\x01" * 32 + b"\x00" * 32, n.to_bytes(32, "big") * 2):
         with raises(SdkError.DataError, INVALID_SIGNATURE):
-            testapp_ext.ecdsa_recover_pubkey(
-                session, instance_id, curve, b"\x00" + rs, digest
-            )
+            testapp_ext.ecdsa_recover_pubkey(instance, curve, b"\x00" + rs, digest)
 
 
 @pytest.mark.parametrize("curve", ECDSA_CURVES)
@@ -370,8 +343,7 @@ def test_ecdsa_recover_pubkey_invalid_signature(
     [(0, 32), (64, 32), (66, 32), (65, 0), (65, 31), (65, 33)],
 )
 def test_ecdsa_recover_pubkey_lengths(
-    session: Session,
-    instance_id: int,
+    instance: extapp.AppSession,
     curve: m.EcdsaCurve,
     signature_length: int,
     digest_length: int,
@@ -382,8 +354,7 @@ def test_ecdsa_recover_pubkey_lengths(
     signature = (bytes([recid]) + rs + b"\x00")[:signature_length]
     with raises(SdkError.DataError, INVALID_ENCODING):
         testapp_ext.ecdsa_recover_pubkey(
-            session,
-            instance_id,
+            instance,
             curve,
             signature,
             (digest + b"\x00")[:digest_length],

@@ -19,8 +19,7 @@ the testapp is ring 1. `test_paths` checks which paths and curves it covers."""
 
 import pytest
 
-from trezorlib import tools
-from trezorlib.debuglink import DebugSession as Session
+from trezorlib import extapp, tools
 from trezorlib.tools import parse_path
 
 from . import signing, testapp_ext
@@ -40,10 +39,8 @@ RANDOM_BYTES_MAX = 64
 
 
 @parametrize_using_common_fixtures("keys.json")
-def test_get_private_node(session: Session, instance_id: int, parameters, result):
-    node = testapp_ext.get_private_node(
-        session, instance_id, parse_path(parameters["path"])
-    )
+def test_get_private_node(instance: extapp.AppSession, parameters, result):
+    node = testapp_ext.get_private_node(instance, parse_path(parameters["path"]))
     assert node.private_key.hex() == result["private_key"]
     # version, depth, fingerprint, child number, chain code, public key
     tpub = tools.b58check_decode(result["tpub"])
@@ -58,10 +55,10 @@ def test_get_private_node(session: Session, instance_id: int, parameters, result
     [m.Curve.CurveNist256p1, m.Curve.CurveEd25519],
     ids=["nist256p1", "ed25519"],
 )
-def test_get_private_node_curve(session: Session, instance_id: int, curve: m.Curve):
+def test_get_private_node_curve(instance: extapp.AppSession, curve: m.Curve):
     """The private key of the public node on the same curve."""
-    node = testapp_ext.get_private_node(session, instance_id, ACCOUNT_N, curve)
-    public = testapp_ext.get_public_node(session, instance_id, ACCOUNT_N, curve)
+    node = testapp_ext.get_private_node(instance, ACCOUNT_N, curve)
+    public = testapp_ext.get_public_node(instance, ACCOUNT_N, curve)
     if curve == m.Curve.CurveEd25519:
         # SLIP-10's 0x00 prefix, as in the public node
         key = signing.ed25519_key(node.private_key)
@@ -85,8 +82,8 @@ def test_get_private_node_curve(session: Session, instance_id: int, curve: m.Cur
 
 
 @pytest.mark.parametrize("length", [1, RANDOM_BYTES_MAX, RANDOM_BYTES_MAX + 1, 4096])
-def test_fill_random_buffer(session: Session, instance_id: int, length: int):
-    data = testapp_ext.fill_random_buffer(session, instance_id, length)
+def test_fill_random_buffer(instance: extapp.AppSession, length: int):
+    data = testapp_ext.fill_random_buffer(instance, length)
     assert len(data) == length
     # a request's bytes that weren't filled stay zero; random ones are zero
     # with a chance of 2^-512
@@ -94,12 +91,12 @@ def test_fill_random_buffer(session: Session, instance_id: int, length: int):
         assert any(data[i : i + RANDOM_BYTES_MAX])
 
 
-def test_fill_random_buffer_empty(session: Session, instance_id: int):
+def test_fill_random_buffer_empty(instance: extapp.AppSession):
     """An empty buffer needs no request, which Core would refuse."""
-    assert testapp_ext.fill_random_buffer(session, instance_id, 0) == b""
+    assert testapp_ext.fill_random_buffer(instance, 0) == b""
 
 
-def test_fill_random_buffer_differs(session: Session, instance_id: int):
-    a = testapp_ext.fill_random_buffer(session, instance_id, 32)
-    b = testapp_ext.fill_random_buffer(session, instance_id, 32)
+def test_fill_random_buffer_differs(instance: extapp.AppSession):
+    a = testapp_ext.fill_random_buffer(instance, 32)
+    b = testapp_ext.fill_random_buffer(instance, 32)
     assert a != b

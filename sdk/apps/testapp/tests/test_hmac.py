@@ -19,7 +19,7 @@ import hmac
 
 import pytest
 
-from trezorlib.debuglink import DebugSession as Session
+from trezorlib import extapp
 
 from . import testapp_ext
 from .common import parametrize_using_common_fixtures
@@ -32,12 +32,11 @@ HASHES = {
 
 
 @parametrize_using_common_fixtures("hmac.json")
-def test_hmac(session: Session, instance_id: int, parameters, result):
+def test_hmac(instance: extapp.AppSession, parameters, result):
     """RFC 4231 test cases, and keys shorter than, equal to and longer than
     the hash's block size."""
     digest = testapp_ext.hmac(
-        session,
-        instance_id,
+        instance,
         m.HmacAlgorithm[parameters["algorithm"]],
         bytes.fromhex(parameters["key"]),
         [bytes.fromhex(parameters["data"])],
@@ -46,7 +45,7 @@ def test_hmac(session: Session, instance_id: int, parameters, result):
 
 
 @pytest.mark.parametrize("algorithm", list(m.HmacAlgorithm), ids=lambda a: a.name)
-def test_hmac_chunked(session: Session, instance_id: int, algorithm: m.HmacAlgorithm):
+def test_hmac_chunked(instance: extapp.AppSession, algorithm: m.HmacAlgorithm):
     """Any split of the data into updates gives the HMAC of the whole."""
     key = b"chunked key"
     data = bytes(range(256)) * 4
@@ -57,6 +56,4 @@ def test_hmac_chunked(session: Session, instance_id: int, algorithm: m.HmacAlgor
         [data[i : i + 7] for i in range(0, len(data), 7)],
     ):
         expected = hmac.new(key, b"".join(chunks), HASHES[algorithm]).digest()
-        assert (
-            testapp_ext.hmac(session, instance_id, algorithm, key, chunks) == expected
-        )
+        assert testapp_ext.hmac(instance, algorithm, key, chunks) == expected

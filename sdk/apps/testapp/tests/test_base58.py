@@ -16,8 +16,7 @@
 
 import pytest
 
-from trezorlib import tools
-from trezorlib.debuglink import DebugSession as Session
+from trezorlib import extapp, tools
 
 from . import testapp_ext
 from .common import parametrize_using_common_fixtures
@@ -49,28 +48,28 @@ INVALID_STRINGS = [
 
 
 @parametrize_using_common_fixtures("base58.json")
-def test_base58_encode(session: Session, instance_id: int, parameters, result):
+def test_base58_encode(instance: extapp.AppSession, parameters, result):
     data = bytes.fromhex(parameters["data"])
-    assert testapp_ext.base58_encode(session, instance_id, data) == result["encoded"]
+    assert testapp_ext.base58_encode(instance, data) == result["encoded"]
 
 
 @parametrize_using_common_fixtures("base58.json")
-def test_base58_decode(session: Session, instance_id: int, parameters, result):
-    data = testapp_ext.base58_decode(session, instance_id, result["encoded"])
+def test_base58_decode(instance: extapp.AppSession, parameters, result):
+    data = testapp_ext.base58_decode(instance, result["encoded"])
     assert data.hex() == parameters["data"]
 
 
 @pytest.mark.parametrize("data", LONG_DATA)
-def test_base58_long(session: Session, instance_id: int, data: bytes):
-    encoded = testapp_ext.base58_encode(session, instance_id, data)
+def test_base58_long(instance: extapp.AppSession, data: bytes):
+    encoded = testapp_ext.base58_encode(instance, data)
     assert encoded == tools.b58encode(data)
-    assert testapp_ext.base58_decode(session, instance_id, encoded) == data
+    assert testapp_ext.base58_decode(instance, encoded) == data
 
 
 @pytest.mark.parametrize("encoded", INVALID_STRINGS)
-def test_base58_decode_invalid(session: Session, instance_id: int, encoded: str):
+def test_base58_decode_invalid(instance: extapp.AppSession, encoded: str):
     with raises(SdkError.DataError, INVALID_ENCODING):
-        testapp_ext.base58_decode(session, instance_id, encoded)
+        testapp_ext.base58_decode(instance, encoded)
 
 
 # ============================================================================
@@ -79,30 +78,28 @@ def test_base58_decode_invalid(session: Session, instance_id: int, encoded: str)
 
 
 @parametrize_using_common_fixtures("base58check.json")
-def test_base58check_encode(session: Session, instance_id: int, parameters, result):
+def test_base58check_encode(instance: extapp.AppSession, parameters, result):
     data = bytes.fromhex(parameters["data"])
-    assert (
-        testapp_ext.base58check_encode(session, instance_id, data) == result["encoded"]
-    )
+    assert testapp_ext.base58check_encode(instance, data) == result["encoded"]
 
 
 @parametrize_using_common_fixtures("base58check.json")
-def test_base58check_decode(session: Session, instance_id: int, parameters, result):
-    data = testapp_ext.base58check_decode(session, instance_id, result["encoded"])
+def test_base58check_decode(instance: extapp.AppSession, parameters, result):
+    data = testapp_ext.base58check_decode(instance, result["encoded"])
     assert data.hex() == parameters["data"]
 
 
 @pytest.mark.parametrize("data", LONG_DATA)
-def test_base58check_long(session: Session, instance_id: int, data: bytes):
-    encoded = testapp_ext.base58check_encode(session, instance_id, data)
+def test_base58check_long(instance: extapp.AppSession, data: bytes):
+    encoded = testapp_ext.base58check_encode(instance, data)
     assert encoded == tools.b58check_encode(data)
-    assert testapp_ext.base58check_decode(session, instance_id, encoded) == data
+    assert testapp_ext.base58check_decode(instance, encoded) == data
 
 
 @pytest.mark.parametrize("encoded", INVALID_STRINGS)
-def test_base58check_decode_invalid(session: Session, instance_id: int, encoded: str):
+def test_base58check_decode_invalid(instance: extapp.AppSession, encoded: str):
     with raises(SdkError.DataError, INVALID_ENCODING):
-        testapp_ext.base58check_decode(session, instance_id, encoded)
+        testapp_ext.base58check_decode(instance, encoded)
 
 
 @pytest.mark.parametrize(
@@ -115,35 +112,31 @@ def test_base58check_decode_invalid(session: Session, instance_id: int, encoded:
         pytest.param(tools.b58encode(b"hello world"), id="no_checksum"),
     ],
 )
-def test_base58check_decode_malformed(session: Session, instance_id: int, encoded: str):
+def test_base58check_decode_malformed(instance: extapp.AppSession, encoded: str):
     with raises(SdkError.DataError, INVALID_ENCODING):
-        testapp_ext.base58check_decode(session, instance_id, encoded)
+        testapp_ext.base58check_decode(instance, encoded)
 
 
-def test_base58check_decode_bad_checksum(session: Session, instance_id: int):
+def test_base58check_decode_bad_checksum(instance: extapp.AppSession):
     """Every single corrupted checksum byte is caught."""
     raw = b"payload" + tools.btc_hash(b"payload")[:4]
     for i in range(len(b"payload"), len(raw)):
         corrupted = bytearray(raw)
         corrupted[i] ^= 0x01
         with raises(SdkError.DataError, INVALID_ENCODING):
-            testapp_ext.base58check_decode(
-                session, instance_id, tools.b58encode(bytes(corrupted))
-            )
+            testapp_ext.base58check_decode(instance, tools.b58encode(bytes(corrupted)))
 
 
-def test_base58check_decode_bad_payload(session: Session, instance_id: int):
+def test_base58check_decode_bad_payload(instance: extapp.AppSession):
     """A corrupted payload byte no longer matches the checksum."""
     raw = bytearray(b"payload" + tools.btc_hash(b"payload")[:4])
     raw[0] ^= 0x01
     with raises(SdkError.DataError, INVALID_ENCODING):
-        testapp_ext.base58check_decode(
-            session, instance_id, tools.b58encode(bytes(raw))
-        )
+        testapp_ext.base58check_decode(instance, tools.b58encode(bytes(raw)))
 
 
-def test_base58check_decode_extra_leading_one(session: Session, instance_id: int):
+def test_base58check_decode_extra_leading_one(instance: extapp.AppSession):
     """A leading '1' is a leading zero byte, which breaks the checksum."""
     encoded = "1" + tools.b58check_encode(b"payload")
     with raises(SdkError.DataError, INVALID_ENCODING):
-        testapp_ext.base58check_decode(session, instance_id, encoded)
+        testapp_ext.base58check_decode(instance, encoded)

@@ -27,6 +27,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass
 from enum import Enum, IntEnum
 from types import ModuleType
+from pathlib import Path
 
 import pytest
 import xdist
@@ -41,6 +42,7 @@ from ..transport import _get_transport_prefer_full, enumerate_devices
 from ..transport.ble import BleTransport
 from . import translations
 from .device_handler import BackgroundDeviceHandler
+from ..extapp import AppArtifact, AppSession, Application
 
 if t.TYPE_CHECKING:
     from _pytest.config import Config, PytestPluginManager
@@ -51,6 +53,7 @@ if t.TYPE_CHECKING:
 
     from ..client import Session
     from ..transport import Transport
+    from ..mapping import ProtobufMapping
 
 LOG = logging.getLogger(__name__)
 
@@ -99,6 +102,11 @@ class TrezorPytestHooks:
     @pytest.hookspec(firstresult=True)
     def pytest_trezor_ui(self, config: Config) -> ModuleType:
         """Return the `ui_tests` module for the current test suite."""
+        raise NotImplementedError
+
+    @pytest.hookspec(firstresult=True)
+    def pytest_trezor_extapp_mapping(self) -> ProtobufMapping:
+        """Return the `ProtobufMapping` for the current test suite."""
         raise NotImplementedError
 
     @pytest.hookspec
@@ -575,10 +583,17 @@ def pytest_addoption(parser: Parser) -> None:
         default=None,
         help="File path for verbose logging",
     )
+    parser.addoption(
+        "--app",
+        action="store",
+        help="Path to the application to load for the `instance` fixture",
+    )
 
 
 def pytest_configure(config: Config) -> None:
     """Register shared markers, configure pytest ID formatting, set up logging verbosity."""
+    global _GC_LEAK_POLICY
+
     # register known markers
     config.addinivalue_line(
         "markers",
@@ -697,3 +712,20 @@ def device_handler(
     finalized_ok = device_handler.check_finalize()
     if test_res and not finalized_ok:
         raise RuntimeError("Test did not check result of background task")
+
+
+@pytest.fixture(scope="function")
+def artifact(request: pytest.FixtureRequest) -> AppArtifact:
+    tapp_path = Path(request.config.getoption("app"))
+    return AppArtifact.from_tapp(tapp_path)
+
+
+@pytest.fixture(scope="function")
+def instance(
+    request: pytest.FixtureRequest, artifact: AppArtifact, session: Session
+) -> t.Generator[AppSession, None, None]:
+    """Instance of the loaded modular app."""
+    mapping = request.config.hook.pytest_trezor_extapp_mapping()
+    app = Application(artifact.id, artifact, match_fingerprint=True, mapping=mapping)
+    with app.in_session(session) as instance:
+        yield instance

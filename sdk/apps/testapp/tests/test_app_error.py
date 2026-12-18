@@ -20,24 +20,29 @@ from functools import partial
 
 import pytest
 
-from trezorlib import device, exceptions, messages, protobuf
+from trezorlib import device, exceptions, messages, protobuf, extapp
 from trezorlib.debuglink import DebugSession as Session
 from trezorlib.tools import parse_path
 
 from . import testapp_ext
 from .generated import messages as m
-from .testapp_ext import DEFAULT_BIP32_PATH, SdkError, assert_fails, raises
+from .testapp_ext import (
+    DEFAULT_BIP32_PATH,
+    SdkError,
+    assert_fails,
+    raises,
+    EXTAPP_MAPPING,
+)
+
+_, VALID_MESSAGE_BYTES = EXTAPP_MAPPING.encode(
+    m.Hash(algorithm=m.HashAlgorithm.Sha256, chunks=[b"abc"])
+)
 
 
-def hash_request(instance_id: int, message_id: int) -> messages.ExtAppMessage:
-    """A valid `Hash` request, addressed to `instance_id` as `message_id`."""
-    buf = io.BytesIO()
-    protobuf.dump_message(
-        buf, m.Hash(algorithm=m.HashAlgorithm.Sha256, chunks=[b"abc"])
-    )
-    return messages.ExtAppMessage(
-        instance_id=instance_id, message_id=message_id, data=buf.getvalue()
-    )
+def _message_id(msg: type[protobuf.MessageType]) -> int:
+    """Get the message ID for a protobuf class."""
+    assert msg.MESSAGE_WIRE_TYPE is not None
+    return msg.MESSAGE_WIRE_TYPE
 
 
 @pytest.mark.parametrize(
@@ -49,15 +54,13 @@ def hash_request(instance_id: int, message_id: int) -> messages.ExtAppMessage:
     ids=["prompt_temporarily", "prompt_always"],
 )
 def test_lowered_safety_checks(
-    session: Session, instance_id: int, level: messages.SafetyCheckLevel
+    session: Session, instance: extapp.AppSession, level: messages.SafetyCheckLevel
 ):
     """Apps run with lowered safety checks too, but they can't see the level,
     so Core keeps their paths strict."""
     device.apply_settings(session, safety_checks=level)
     try:
-        digest = testapp_ext.hash(
-            session, instance_id, m.HashAlgorithm.Sha256, [b"abc"]
-        )
+        digest = testapp_ext.hash(instance, m.HashAlgorithm.Sha256, [b"abc"])
         assert digest == hashlib.sha256(b"abc").digest()
 
         # a mainnet path, outside the manifest
@@ -68,18 +71,18 @@ def test_lowered_safety_checks(
         }.items():
             assert_fails(
                 what,
-                partial(call, session, instance_id, address_n),
+                partial(call, instance, address_n),
                 SdkError.ServiceError,
             )
     finally:
         device.apply_settings(session, safety_checks=messages.SafetyCheckLevel.Strict)
 
 
-def test_malformed_request(session: Session, instance_id: int):
+def test_malformed_request(session: Session, instance: extapp.AppSession):
     """A request that doesn't decode is the host's error, not a crash."""
     request = messages.ExtAppMessage(
-        instance_id=instance_id,
-        message_id=testapp_ext.message_id(m.Hash),
+        instance_id=instance.instance_id,
+        message_id=_message_id(m.Hash),
         # a varint longer than 10 bytes
         data=b"\xff" * 11,
     )
@@ -89,70 +92,74 @@ def test_malformed_request(session: Session, instance_id: int):
 
 @pytest.mark.parametrize(
     "message_id",
-    [testapp_ext.message_id(m.Digest), 0xFFFF],
+    [_message_id(m.Digest), 0xFFFF],
     ids=["response_type", "unknown"],
 )
-def test_unknown_request(session: Session, instance_id: int, message_id: int):
+def test_unknown_request(instance: extapp.AppSession, message_id: int):
     """The app answers a message id it doesn't handle with its own `Failure`:
     the host's mistake, neither a crash nor a Core failure."""
-    response = session.call(
-        hash_request(instance_id, message_id), expect=messages.ExtAppResponse
+    message = messages.ExtAppMessage(
+        instance_id=instance.instance_id,
+        message_id=message_id,
+        data=VALID_MESSAGE_BYTES,
     )
-    assert response.message_id == testapp_ext.message_id(m.Failure)
-    failure = protobuf.load_message(io.BytesIO(response.data), m.Failure)
-    assert failure.code == m.FailureType.UnexpectedMessage
-    assert failure.message == "Unexpected message"
+    response = instance.session.call(message, expect=messages.ExtAppResponse)
+    failure_data = EXTAPP_MAPPING.decode(response.message_id, response.data)
+    assert isinstance(failure_data, m.Failure)
+    assert failure_data.code == m.FailureType.UnexpectedMessage
+    assert failure_data.message == "Unexpected message"
 
 
-def test_crashed_app_reports_app_error(session: Session, instance_id: int):
+def test_crashed_app_reports_app_error(instance: extapp.AppSession):
     """A crashed app reaches the host as a detail-less `AppError`."""
     with pytest.raises(exceptions.TrezorFailure) as e:
-        testapp_ext.crash(session, instance_id)
+        testapp_ext.crash(instance)
     assert e.value.code == messages.FailureType.AppError
     # the app's own error text stays in the log
     assert e.value.message == "Application error"
 
 
-def test_restarted_after_crash(session: Session, instance_id: int):
+def test_restarted_after_crash(instance: extapp.AppSession):
     """Core starts the app anew for every request, also after a crash."""
     with pytest.raises(exceptions.TrezorFailure):
-        testapp_ext.crash(session, instance_id)
-    digest = testapp_ext.hash(session, instance_id, m.HashAlgorithm.Sha256, [b"abc"])
+        testapp_ext.crash(instance)
+    digest = testapp_ext.hash(instance, m.HashAlgorithm.Sha256, [b"abc"])
     assert digest == hashlib.sha256(b"abc").digest()
 
 
-def test_wrong_instance_id(session: Session, instance_id: int):
-    request = hash_request(instance_id ^ 1, testapp_ext.message_id(m.Hash))
-    with pytest.raises(exceptions.TrezorFailure) as e:
-        session.call(request, expect=messages.ExtAppResponse)
-    assert e.value.code == messages.FailureType.DataError
-    assert e.value.message == "Invalid instance ID"
+def test_wrong_instance_id(instance: extapp.AppSession):
+    instance.instance_id ^= 1
+    with pytest.raises(exceptions.InvalidAppInstanceError):
+        testapp_ext.hash(instance, m.HashAlgorithm.Sha256, [b"abc"])
 
 
-def test_message_id_out_of_range(session: Session, instance_id: int):
+def test_message_id_out_of_range(instance: extapp.AppSession):
     """App message ids are 16 bits."""
-    request = hash_request(instance_id, 0x10000 | testapp_ext.message_id(m.Hash))
+    message = messages.ExtAppMessage(
+        instance_id=instance.instance_id,
+        message_id=0x10000 | _message_id(m.Hash),
+        data=VALID_MESSAGE_BYTES,
+    )
     with pytest.raises(exceptions.TrezorFailure) as e:
-        session.call(request, expect=messages.ExtAppResponse)
+        instance.session.call(message, expect=messages.ExtAppResponse)
     assert e.value.code == messages.FailureType.DataError
     assert e.value.message == "Invalid message ID"
 
 
-def test_unrepresentable_argument(session: Session, instance_id: int):
+def test_unrepresentable_argument(instance: extapp.AppSession):
     """The testapp refuses a parameter the SDK function's types can't hold, or
     one its heap can't, before calling the function: this checks the testapp,
     not the SDK."""
     calls = {
         "digest of 31 bytes": partial(
             testapp_ext.ecdsa_sign_digest,
-            session,
-            instance_id,
+            instance,
             parse_path(DEFAULT_BIP32_PATH),
             b"\x01" * 31,
         ),
         # the testapp's own limit, so the buffer fits in its heap
         "random buffer over 4 KiB": partial(
-            testapp_ext.fill_random_buffer, session, instance_id, 4097
+            testapp_ext.fill_random_buffer, instance, 4097
         ),
     }
     for what, call in calls.items():

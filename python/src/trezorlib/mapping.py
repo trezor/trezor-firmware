@@ -86,7 +86,7 @@ class ProtobufMapping:
         mapping = cls()
 
         message_types = getattr(module, "MessageType")
-        thp_message_types = getattr(module, "ThpMessageType")
+        thp_message_types = getattr(module, "ThpMessageType", ())
 
         for entry in (*message_types, *thp_message_types):
             msg_class = getattr(module, entry.name, None)
