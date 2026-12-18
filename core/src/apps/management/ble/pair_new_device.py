@@ -54,7 +54,14 @@ async def pair_new_device() -> None:
         ) as layout:
             result = await interact(layout, None)
         if result is CONFIRMED:
-            ble.allow_pairing(code)
+            try:
+                ble.allow_pairing(code)
+            except RuntimeError:
+                if ble.is_pairing_requested():
+                    raise
+                # the host cancelled the pairing before it was confirmed
+                result = None
+                raise ActionCancelled
 
         # wait for the host code confirmation
         with trezorui_api.wait_ble_host_confirmation() as layout:
