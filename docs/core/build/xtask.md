@@ -88,7 +88,12 @@ cannot be used bare:
 - `--benchmark` — include crypto benchmarks.
 - `--log-stack-usage` — log stack usage.
 - `--block-on-vcp` — blocking VCP writes for reliable debug output.
-- `--emit-memory-analysis` — emit type/stack size analysis.
+- `--emit-memory-analysis` — write Rust type sizes (`-Zprint-type-sizes`) to
+  `build/artifacts/<MODEL>/<project>.type-sizes.log`, for
+  `tools/print-rust-type-sizes.sh` (hardware builds only). Only crates compiled
+  by that build are listed: turning the option on rebuilds everything, later
+  builds only what changed. Rust stack sizes need no option: they are always in
+  the ELF, see `tools/print-rust-stack-sizes.py`.
 - `--timings` — output cargo timings.
 - `--verbose` — verbose cargo output.
 - `--xbuild-trace` — log build script progress (executed commands and timings).

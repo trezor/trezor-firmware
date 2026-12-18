@@ -1,7 +1,7 @@
 use std::io::IsTerminal;
 use std::{env, io, process};
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 
 use crate::options::ResolvedBuildArgs;
 use crate::{config, helpers};
@@ -22,6 +22,14 @@ pub struct ResolvedBuildFeatures {
 /// features tied to build mechanics (model selection, emulator, asan) are
 /// added directly here.
 pub fn resolve_features(args: &ResolvedBuildArgs) -> Result<ResolvedBuildFeatures> {
+    if args.emulator && args.emit_memory_analysis {
+        // The emulator's type sizes are not the device's (64-bit pointers).
+        // Also, ASAN emulator builds have a host triple, whose
+        // `target.<triple>.rustflags` would make cargo drop the ASAN
+        // `build.rustflags` (see `configure_cargo`).
+        bail!("emit_memory_analysis cannot be used in emulator builds");
+    }
+
     if args.production {
         if args.storage_insecure_testing_mode {
             bail!("storage_insecure_testing_mode cannot be used in production builds");
@@ -126,18 +134,25 @@ pub fn configure_cargo(args: &ResolvedBuildArgs, cmd: &mut process::Command) -> 
     }
 
     if args.emit_memory_analysis {
-        // See https://nnethercote.github.io/perf-book/type-sizes.html#measuring-type-sizes for more details
-        // Also adds an ELF section with Rust functions' stack sizes. See:
-        // - https://doc.rust-lang.org/nightly/unstable-book/compiler-flags/emit-stack-sizes.html
-        // - https://blog.japaric.io/stack-analysis/
-        // - https://github.com/japaric/stack-sizes/
+        // Print type sizes, which `cargo::run_with_type_sizes` collects. See
+        // https://nnethercote.github.io/perf-book/type-sizes.html#measuring-type-sizes
+        // (Stack sizes need nothing here: `.cargo/config.toml` always passes
+        // `-Zemit-stack-sizes`, see `tools/print-rust-stack-sizes.py`.)
         //
-        // Use --config instead of RUSTFLAGS env so that rustflags in .cargo/config.toml
-        // are not overridden (RUSTFLAGS env has higher precedence and replaces
-        // them entirely).
+        // Cargo takes rustflags from the first non-empty of `RUSTFLAGS`,
+        // `target.<triple>.rustflags` and `build.rustflags`, and
+        // `.cargo/config.toml` sets the target's. So `RUSTFLAGS` would replace
+        // those, and `build.rustflags` would be ignored. Extend the target's
+        // own key instead: `--config` arrays are appended to the config
+        // file's. Cargo splits the key at every dot, so the triple must stay
+        // unquoted, as `[target.thumbv8m.main-none-eabihf]` in that file is.
+        let triple = resolved
+            .target_triple
+            .as_deref()
+            .context("emit_memory_analysis requires a target triple")?;
         cmd.args([
             "--config",
-            "build.rustflags=[\"-Zprint-type-sizes\", \"-Zemit-stack-sizes\"]",
+            &format!("target.{triple}.rustflags=[\"-Zprint-type-sizes\"]"),
         ]);
     }
 
@@ -222,6 +237,18 @@ mod tests {
 
         let error = resolve_features(&args).unwrap_err();
         assert!(error.to_string().contains("production"));
+    }
+
+    #[test]
+    fn rejects_memory_analysis_in_emulator_builds() {
+        let args = ResolvedBuildArgs {
+            emulator: true,
+            emit_memory_analysis: true,
+            ..ResolvedBuildArgs::default()
+        };
+
+        let error = resolve_features(&args).unwrap_err();
+        assert!(error.to_string().contains("emulator"));
     }
 
     #[test]

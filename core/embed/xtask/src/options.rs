@@ -272,7 +272,7 @@ build_options! {
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     map storage_insecure_testing_mode: bool,
 
-    /// Emits memory analysis output (type sizes and stack sizes)
+    /// Write Rust type sizes to `artifacts/<MODEL>/<project>.type-sizes.log`
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     opt emit_memory_analysis: bool,
 
