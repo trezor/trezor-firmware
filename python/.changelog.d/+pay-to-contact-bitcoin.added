@@ -1,0 +1,1 @@
+Added experimental bitcoin pay-to-contact: `--contact-attestation` in `trezorctl btc get-address` and `contact` in a transaction output.
