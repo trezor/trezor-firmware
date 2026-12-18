@@ -170,7 +170,9 @@ DebugLink interface supports polling the device for its current [GC-related info
 
 On every test setup/teardown, we check for whether the free memory has decreased (indicating that the GC didn't free all allocated heap memory).
 
-By default, the test will fail if a leak is detected. In order to issue a warning instead, use `--warn-on-gc-leak` CLI flag.
+By default, the test will fail if a leak is detected. Use `--gc-leaks=warn` to
+issue a warning instead, or `--gc-leaks=ignore` to skip the check. A test suite
+can change its default with the `trezor_emu_gc_leaks` ini setting.
 
 ## 5. Running tests on hardware over BLE
 

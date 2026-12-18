@@ -18,11 +18,14 @@
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 import typing as t
+import warnings
+from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass
-from enum import IntEnum
+from enum import Enum, IntEnum
 from types import ModuleType
 
 import pytest
@@ -31,7 +34,7 @@ from _pytest.python import IdMaker
 from _pytest.reports import TestReport
 
 from .. import client as client_module
-from .. import debuglink, log, messages, models
+from .. import debuglink, log, models
 from ..debuglink import TrezorTestContext
 from ..device import apply_settings
 from ..transport import _get_transport_prefer_full, enumerate_devices
@@ -52,6 +55,18 @@ if t.TYPE_CHECKING:
 LOG = logging.getLogger(__name__)
 
 
+class GcLeakPolicy(Enum):
+    """What to do when free GC heap memory decreases between tests."""
+
+    FAIL = "fail"
+    WARN = "warn"
+    IGNORE = "ignore"
+
+
+_GC_LEAK_POLICY = GcLeakPolicy.IGNORE
+"""Global GC leak policy."""
+
+
 class UiTests(t.Protocol):
     """The surface of a test suite's `ui_tests` module."""
 
@@ -59,9 +74,8 @@ class UiTests(t.Protocol):
 
     def screen_recording(
         self,
-        client: TrezorTestContext,
-        request: pytest.FixtureRequest,
-        client_callback: t.Callable[[], TrezorTestContext] | None = None,
+        test_ctx: TrezorTestContext,
+        item: pytest.Item,
     ) -> t.ContextManager[None]: ...
 
     def sessionfinish(
@@ -106,12 +120,32 @@ def pytest_addhooks(pluginmanager: PytestPluginManager) -> None:
     pluginmanager.add_hookspecs(TrezorPytestHooks)
 
 
-def check_protocol(request: pytest.FixtureRequest, test_ctx: TrezorTestContext) -> None:
-    protocol_marker = request.node.get_closest_marker("protocol")
-    if not protocol_marker:
-        return
+PrepareTestCtx = t.Callable[[TrezorTestContext], t.ContextManager[TrezorTestContext]]
+"""Type of the `prepare_test_ctx` fixture."""
 
-    if test_ctx.protocol_version.value not in protocol_marker.args:
+_TEST_CTX_KEY = pytest.StashKey[TrezorTestContext]()
+"""Stash key under which a test item keeps the getter of its `TrezorTestContext`.
+
+Set by `_prepare_test_ctx`. The value is a getter rather than the context itself,
+because an emulator restart replaces the context mid-test.
+"""
+
+
+def _check_requirements(
+    request: pytest.FixtureRequest, test_ctx: TrezorTestContext
+) -> None:
+    """Skip the test if the device does not match the test's markers."""
+    models_filter = ModelsFilter(request.node)
+    if not models_filter:
+        raise RuntimeError("Don't skip tests for all trezor models!")
+    if test_ctx.model not in models_filter:
+        pytest.skip(f"Skipping test for model {test_ctx.model.internal_name}")
+
+    if request.node.get_closest_marker("emulator") and not test_ctx.is_emulator:
+        pytest.skip("Skipping emulator-only test")
+
+    protocol_marker = request.node.get_closest_marker("protocol")
+    if protocol_marker and test_ctx.protocol_version.value not in protocol_marker.args:
         pytest.skip(
             f"Test does not support protocol '{test_ctx.protocol_version.value}'."
         )
@@ -311,37 +345,40 @@ def setup_params(request: pytest.FixtureRequest) -> SetupParams:
     return SetupParams.from_request(request)
 
 
-def _maybe_fail_on_gc_leak(
-    request: pytest.FixtureRequest, test_ctx: TrezorTestContext
-) -> None:
-    fail_on_gc_leak = not request.config.getoption("warn_on_gc_leak")
-    # Make sure there are no GC leaks from previous tests
-    # Also wait for the event loop restart after wipe
-    test_ctx.debug.check_gc_info(fail_on_gc_leak)
+def _check_gc_leak(test_ctx: TrezorTestContext) -> None:
+    # Query even when ignoring leaks: this also waits for the event loop
+    # restart after wipe.
+    leak = test_ctx.debug.check_gc_info()
+    if leak is None:
+        return
+    if _GC_LEAK_POLICY is GcLeakPolicy.FAIL:
+        pytest.fail(str(leak), pytrace=False)
+    elif _GC_LEAK_POLICY is GcLeakPolicy.WARN:
+        warnings.warn(str(leak))
 
 
-@pytest.fixture(scope="function")
-def _prepared_test_ctx(
+@contextmanager
+def _prepare_test_ctx(
     request: pytest.FixtureRequest,
-    _raw_test_ctx: TrezorTestContext,
-    setup_params: SetupParams,
-) -> t.Generator[TrezorTestContext, None, None]:
-    """TrezorTestContext fixture.
+    test_ctx: TrezorTestContext,
+) -> t.Iterator[TrezorTestContext]:
+    """Prepare the device for the current test.
 
-    Every test function that requires a client instance will get it from here.
-    If we can't connect to a debuggable device, the test will fail.
-    If 'skip_t2t1' is used and TT is connected, the test is skipped. Vice versa with T1
-    and 'skip_t1b1'. Same with T2B1, T3T1.
+    Every fixture that hands a `TrezorTestContext` to a test should go through here,
+    via the `prepare_test_ctx` fixture:
 
-    The client instance is wiped and preconfigured with "all all all..." mnemonic, no
-    password and no pin. It is possible to customize this with the `setup_client`
-    marker.
+    * skips the test if the device does not match its markers (`models`,
+      `emulator`, `protocol`, plus whatever `pytest_trezor_test_setup` checks),
+    * wipes the device and configures it according to the `setup_client` marker,
+    * registers the context on the test item, so that the screen of the test
+      body gets recorded when `--ui` is used.
 
-    To specify a custom mnemonic and/or custom pin and/or enable passphrase:
+    By default, the device is loaded with the "all all all..." mnemonic, no PIN
+    and no passphrase. To customize, use the `setup_client` marker:
 
     @pytest.mark.setup_client(mnemonic=MY_MNEMONIC, pin="9999", passphrase=True)
 
-    To receive a client instance that was not initialized:
+    To receive a device that was not initialized:
 
     @pytest.mark.setup_client(uninitialized=True)
 
@@ -349,62 +386,72 @@ def _prepared_test_ctx(
 
     @pytest.mark.experimental
     """
-    # Early exit, if the test cannot be run:
-    models_filter = ModelsFilter(request.node)
-    if _raw_test_ctx.model not in models_filter:
-        pytest.skip(f"Skipping test for model {_raw_test_ctx.model.internal_name}")
-
-    if request.node.get_closest_marker("emulator") and not _raw_test_ctx.is_emulator:
-        pytest.skip("Skipping emulator-only test")
-
-    check_protocol(request, _raw_test_ctx)
+    _check_requirements(request, test_ctx)
 
     # First, make sure the device is responsive:
-    _raw_test_ctx.reset_debug_features()
+    test_ctx.reset_debug_features()
     try:
-        _raw_test_ctx.sync_responses()
+        test_ctx.sync_responses()
     except Exception:
         msg = "Failed to communicate with Trezor"
         LOG.exception(msg)
         request.session.shouldstop = msg
         pytest.fail(msg)
 
-    request.config.hook.pytest_trezor_test_setup(
-        request=request, test_ctx=_raw_test_ctx
-    )
+    request.config.hook.pytest_trezor_test_setup(request=request, test_ctx=test_ctx)
 
     # Use DebugLink to wipe (since THP channel requires unlocked device)
-    _raw_test_ctx.wipe_device()
-    _maybe_fail_on_gc_leak(request, _raw_test_ctx)
+    test_ctx.wipe_device()
+    _check_gc_leak(test_ctx)
 
-    session = _raw_test_ctx.get_session(passphrase=None)
+    session = test_ctx.get_session(passphrase=None)
 
-    if not _raw_test_ctx.features.bootloader_mode:
-        _raw_test_ctx.refresh_features()
+    if not test_ctx.features.bootloader_mode:
+        test_ctx.refresh_features()
 
     # Load language again, as it got erased in wipe
-    if _raw_test_ctx.model is not models.T1B1:
+    if test_ctx.model is not models.T1B1:
         lang = request.session.config.getoption("lang") or "en"
         assert isinstance(lang, str)
         translations.set_language(session, lang)
 
-    setup_params.configure_client(session)
+    SetupParams.from_request(request).configure_client(session)
     session.close()
 
+    if _TEST_CTX_KEY in request.node.stash:
+        raise RuntimeError("Test requests more than one TrezorTestContext source")
+    request.node.stash[_TEST_CTX_KEY] = test_ctx
+
     try:
-        yield _raw_test_ctx
+        yield test_ctx
     finally:
-        _maybe_fail_on_gc_leak(request, _raw_test_ctx)
+        _check_gc_leak(test_ctx)
+
+
+@pytest.fixture(scope="function")
+def prepare_test_ctx(request: pytest.FixtureRequest) -> PrepareTestCtx:
+    """Prepare a `TrezorTestContext` from a custom source for the current test.
+
+    For fixtures that provide their own device, e.g. a per-test emulator:
+
+        with prepare_test_ctx(lambda: emu.client) as test_ctx:
+            yield ...
+
+    See `_prepare_test_ctx` for what it does. Provided as a fixture so that
+    conftest files do not need to import this module, which would bypass
+    pytest's assertion rewriting of the plugin.
+    """
+    return functools.partial(_prepare_test_ctx, request)
 
 
 @pytest.fixture(scope="function")
 def test_ctx(
-    request: pytest.FixtureRequest, _prepared_test_ctx: TrezorTestContext
+    request: pytest.FixtureRequest,
+    _raw_test_ctx: TrezorTestContext,
 ) -> t.Generator[TrezorTestContext, None, None]:
-    _prepared_test_ctx.lock()
-    ui = _get_ui(request.config)
-    with ui.screen_recording(_prepared_test_ctx, request):
-        yield _prepared_test_ctx
+    with _prepare_test_ctx(request, _raw_test_ctx) as test_ctx:
+        test_ctx.lock()
+        yield test_ctx
 
 
 @pytest.fixture(scope="function")
@@ -415,22 +462,30 @@ def client(test_ctx: TrezorTestContext) -> t.Generator[TrezorTestContext, None, 
 @pytest.fixture(scope="function")
 def session(
     request: pytest.FixtureRequest,
-    _prepared_test_ctx: TrezorTestContext,
+    _raw_test_ctx: TrezorTestContext,
     setup_params: SetupParams,
 ) -> t.Generator[Session, None, None]:
     derive_cardano = bool(request.node.get_closest_marker("cardano"))
-    if setup_params.pin:
-        _prepared_test_ctx.use_pin_sequence([setup_params.pin])
-    session = _prepared_test_ctx.get_session(
-        derive_cardano=derive_cardano, passphrase=setup_params.passphrase_value()
-    )
+    with _prepare_test_ctx(request, _raw_test_ctx) as test_ctx:
+        if setup_params.pin:
+            test_ctx.use_pin_sequence([setup_params.pin])
 
-    if setup_params.pin:
-        session.lock()
-    ui = _get_ui(request.config)
-    with ui.screen_recording(_prepared_test_ctx, request):
+        session = test_ctx.get_session(
+            derive_cardano=derive_cardano, passphrase=setup_params.passphrase_value()
+        )
+
+        if setup_params.pin:
+            session.lock()
         yield session
-    # Calling session.end() is not needed since the device gets wiped later anyway.
+        # Calling session.end() is not needed since the device gets wiped later anyway.
+
+
+@pytest.fixture(scope="session")
+def worker_idx(worker_id: str) -> int:
+    if worker_id == "master":
+        return 0
+    assert worker_id.startswith("gw")
+    return 1 + int(worker_id[2:])
 
 
 def _is_main_runner(session_or_request: pytest.Session | pytest.FixtureRequest) -> bool:
@@ -476,6 +531,18 @@ def pytest_terminal_summary(
 
 
 def pytest_addoption(parser: Parser) -> None:
+    gc_leak_choices = [policy.value for policy in GcLeakPolicy]
+    parser.addini(
+        "trezor_emu_gc_leaks",
+        help=f"Default reaction to GC leaks between tests: {', '.join(gc_leak_choices)}",
+        default=GcLeakPolicy.IGNORE.value,
+    )
+    parser.addoption(
+        "--gc-leaks",
+        choices=gc_leak_choices,
+        dest="gc_leaks",
+        help="Reaction to GC leaks between tests (overrides `trezor_emu_gc_leaks` ini setting)",
+    )
     parser.addoption(
         "--ui",
         action="store",
@@ -534,6 +601,12 @@ def pytest_configure(config: Config) -> None:
 
     IdMaker._idval_from_value = idval_from_value
 
+    gc_leaks = config.getoption("gc_leaks") or config.getini("trezor_emu_gc_leaks")
+    try:
+        _GC_LEAK_POLICY = GcLeakPolicy(gc_leaks)
+    except ValueError:
+        raise pytest.UsageError(f"Invalid trezor_emu_gc_leaks setting: {gc_leaks!r}")
+
     # enable debug if `-v` flag is passed (use multiple times for higher verbosity)
     verbosity = config.getoption("verbose")
     if verbosity:
@@ -552,27 +625,45 @@ def pytest_configure(config: Config) -> None:
         logger.addHandler(handler)
 
 
-def pytest_runtest_setup(item: pytest.Item) -> None:
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_setup(item: pytest.Item) -> t.Generator[None, None, None]:
     """Called for each test item (class, individual tests).
 
-    Ensures that altcoin tests are skipped, and that no test is skipped for all models.
+    Ensures that no test is skipped for all models.
+
+    When `--ui` is used, starts the screen recording once all fixtures are set up.
+    Recording stops before fixture teardown.
     """
-    models_filter = ModelsFilter(item)
-    if not models_filter:
-        raise RuntimeError("Don't skip tests for all trezor models!")
+    result = yield
+
+    if not item.config.getoption("ui"):
+        return result
+
+    test_ctx = item.stash.get(_TEST_CTX_KEY, None)
+    if test_ctx is None:
+        return result
+
+    recording = ExitStack()
+    ui = _get_ui(item.config)
+    recording.enter_context(ui.screen_recording(test_ctx, item))
+    # Finalizers run in reverse order of registration, so the recording
+    # stops before any fixture is torn down.
+    item.addfinalizer(recording.close)
+
+    return result
 
 
-@pytest.hookimpl(tryfirst=True, hookwrapper=True)
+@pytest.hookimpl(tryfirst=True, wrapper=True)
 def pytest_runtest_makereport(
     item: pytest.Item, call: t.Any
-) -> t.Generator[t.Any, None, None]:
+) -> t.Generator[None, TestReport, TestReport]:
     # Make test results available in fixtures.
     # See https://docs.pytest.org/en/latest/example/simple.html#making-test-result-information-available-in-fixtures
     # The device_handler fixture uses this as 'request.node.rep_call.passed' attribute,
     # in order to raise error only if the test passed.
-    outcome = yield
-    rep = outcome.get_result()
+    rep = yield
     setattr(item, f"rep_{rep.when}", rep)
+    return rep
 
 
 @pytest.hookimpl(tryfirst=True)
