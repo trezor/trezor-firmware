@@ -184,10 +184,11 @@ def footprint(model: str) -> dict:
             name: linked(art / f"{world}.map", name)
             for name in ("blake2s", "blake2b", "sha3", "sha2", "hmac")
         }
-        # The benchmark harness (entry, known-answer tables, probes), apart
-        # from the framework it runs.
+        # The benchmark code, apart from the framework it runs: the entry,
+        # known-answer tables, probes, and the benchmark-only backends
+        # (bench/slh_bench_*: software SHA-2, the HASH context restore).
         r["harness"] = linked(
-            art / f"{world}.map", "slh_(?:secure_bench|bench|hw_context_probe)"
+            art / f"{world}.map", r"slh_(?:secure_bench|bench\w*|hw_context_probe)"
         )
         # The kernel's narrow copies (SLH_KERNEL_INSTANCES), each on its own:
         # i<n>_slh_*.o, the dispatcher slh_instances.o.

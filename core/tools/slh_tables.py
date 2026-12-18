@@ -86,10 +86,8 @@ USB = (
 def where(backend: str, model: str) -> str:
     """The world and RAM a backend runs from (core/embed/sec/slh)."""
     if model != "T3W1":
-        return "kernel" if model else ""
-    if backend.endswith("@secmon") or backend.startswith("sha2-hw"):
-        return "secmon (SRAM2)"
-    return "kernel (SRAM5)"
+        return "app" if model else ""
+    return "secmon (SRAM2)"
 
 
 def label(backend: str, model: str) -> str:
