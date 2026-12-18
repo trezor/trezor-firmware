@@ -1,3 +1,5 @@
+from typing import Any
+
 def mount(fsobj: Any = None, mount_point: str | None = None, *args: Any) -> list: ...
 
 class VfsPosix:

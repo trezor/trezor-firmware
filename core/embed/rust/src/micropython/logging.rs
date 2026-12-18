@@ -71,25 +71,25 @@ pub static mp_module_trezorlog: Module = obj_module! {
 
     /// mock:global
 
-    /// def debug(name: str, msg: str, *args: Any, *, iface: WireInterface | None = None) -> bool:
+    /// def debug(name: str, msg: str, *args: Any, iface: WireInterface | None = None) -> bool:
     ///     """
     ///     Returns True if the message passed the log filter.
     ///     """
     Qstr::MP_QSTR_debug => obj_fn_kw!(2, py_debug).as_obj(),
 
-    /// def info(name: str, msg: str, *args: Any, *, iface: WireInterface | None = None) -> bool:
+    /// def info(name: str, msg: str, *args: Any, iface: WireInterface | None = None) -> bool:
     ///     """
     ///     Returns True if the message passed the log filter.
     ///     """
     Qstr::MP_QSTR_info => obj_fn_kw!(2, py_info).as_obj(),
 
-    /// def warning(name: str, msg: str, *args: Any, *, iface: WireInterface | None = None) -> bool:
+    /// def warning(name: str, msg: str, *args: Any, iface: WireInterface | None = None) -> bool:
     ///     """
     ///     Returns True if the message passed the log filter.
     ///     """
     Qstr::MP_QSTR_warning => obj_fn_kw!(2, py_warning).as_obj(),
 
-    /// def error(name: str, msg: str, *args: Any, *, iface: WireInterface | None = None) -> bool:
+    /// def error(name: str, msg: str, *args: Any, iface: WireInterface | None = None) -> bool:
     ///     """
     ///     Returns True if the message passed the log filter.
     ///     """
