@@ -14867,14 +14867,14 @@
 "T2T1_pt_zcash-test_sign_tx.py::test_version_group_id_missing": "020b255e04b59e53d2aa87ae960038f4538d350de28df15a1ac41b376e9d04f2"
 },
 "persistence_tests": {
-"T2T1_en_test_safety_checks.py::test_safety_checks_level_after_reboot[SafetyCheckLevel.PromptAlways-SafetyCheckLevel.PromptAlways]": "f41dbb4649c4707fadae70b8b698d502891febe5fc59a739ec0438f8a38ba861",
-"T2T1_en_test_safety_checks.py::test_safety_checks_level_after_reboot[SafetyCheckLevel.PromptTemporarily-SafetyCheckLevel.Strict]": "b8ba4fc54a9a76f674579dd7b61300f04fdfb7e119d3fe489f6499c46ea78342",
-"T2T1_en_test_safety_checks.py::test_safety_checks_level_after_reboot[SafetyCheckLevel.Strict-SafetyCheckLevel.Strict]": "cba37c45cc1ffb1b23cbb620ad2860183764a43ffac0afd4e8ed0f158f3ade8a",
+"T2T1_en_test_safety_checks.py::test_safety_checks_level_after_reboot[SafetyCheckLevel.PromptAlways-SafetyCheckLevel.PromptAlways]": "3bdeecfd7507479f64c242a12e69cf099ffd62cd4bb80d3e09fa6d8e2aa083df",
+"T2T1_en_test_safety_checks.py::test_safety_checks_level_after_reboot[SafetyCheckLevel.PromptTemporarily-SafetyCheckLevel.Strict]": "4626f28b0e42255b630434ec499ee7da35b0081bc9faf1b21116d25a8a3d04e7",
+"T2T1_en_test_safety_checks.py::test_safety_checks_level_after_reboot[SafetyCheckLevel.Strict-SafetyCheckLevel.Strict]": "f150f90090425d0db5ec7da92e1e6ef7017ad194b5d0479dc458d46f050cebce",
 "T2T1_en_test_shamir_persistence.py::test_abort": "41207accfb7177590ab300bf606c723af6c84c703ca68bc6232c9c46cb7da56e",
 "T2T1_en_test_shamir_persistence.py::test_recovery_multiple_resets": "3f66f58e05922f79f21a38941cb1c6b5109b83a158792735ba596203fe8490b8",
 "T2T1_en_test_shamir_persistence.py::test_recovery_on_old_wallet": "719110020e389d8c19c16e6008d30a4885e3d9272f9b5b05d6dfe1e1e73c93e3",
 "T2T1_en_test_shamir_persistence.py::test_recovery_single_reset": "381cd79fdf3f502a056a490f101bedf6f776d5ea97df76b039dfd0f4705dc66e",
-"T2T1_en_test_wipe_code.py::test_wipe_code_activate_core": "25a818c189ebc24bdb9ab89754974834a296070264f8b73a0a0dbef5c5d43319"
+"T2T1_en_test_wipe_code.py::test_wipe_code_activate_core": "11ca4484736ab66a9608e4e4a66e3f9226da38721b580d3fd0ffd1d2cde66694"
 }
 },
 "T3B1": {

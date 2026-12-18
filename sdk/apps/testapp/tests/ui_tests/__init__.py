@@ -9,7 +9,7 @@ import pytest
 from _pytest.nodes import Node
 from _pytest.outcomes import Failed
 
-from trezorlib.debuglink import TrezorTestContext as Client
+from trezorlib.debuglink import TrezorTestContext
 
 LOG = logging.getLogger(__name__)
 
@@ -43,16 +43,20 @@ def _process_tested(result: TestResult, item: Node | None = None) -> None:
 
 @contextmanager
 def screen_recording(
-    client: Client,
-    request: pytest.FixtureRequest,
-    client_callback: t.Callable[[], Client] | None = None,
+    test_ctx: TrezorTestContext,
+    item: pytest.Item,
 ) -> t.Generator[None, None, None]:
-    test_ui = request.config.getoption("ui")
+    """Record the screens shown while the context is active and file the result.
+
+    `get_client` is called again when the recording stops, as the client may
+    have been replaced in the meantime (e.g. after an emulator restart).
+    """
+    test_ui = item.config.getoption("ui")
     if not test_ui:
         yield
         return
 
-    testcase = TestCase.build(client, request)
+    testcase = TestCase.build(test_ctx, item)
     testcase.dir.mkdir(exist_ok=True, parents=True)
 
     # remove previous files
@@ -61,26 +65,23 @@ def screen_recording(
 
     # Make sure the device is ready - otherwise, the next `DebugLinkRecordScreen` request
     # may be lost due to an event loop restart.
-    client.sync_responses()
+    test_ctx.sync_responses()
     try:
         # reseed right before recording to ensure consistent randomness.
-        client.debug.reseed(0)
-        client.debug.start_recording(str(testcase.actual_dir))
+        test_ctx.debug.reseed(0)
+        test_ctx.debug.start_recording(str(testcase.actual_dir))
         yield
     finally:
-        if client_callback:
-            client = client_callback()
-
         # Wait for response, which gives the emulator time to catch up and redraw the homescreen.
         # Otherwise there's a race condition between that and stopping recording.
-        client.sync_responses()
-        client.debug.stop_recording()
+        test_ctx.sync_responses()
+        test_ctx.debug.stop_recording()
 
-    result = testcase.build_result(request)
+    result = testcase.build_result(item)
     if test_ui == "record":
         _process_recorded(result)
     else:
-        _process_tested(result, request.node)
+        _process_tested(result, item)
 
 
 def setup(main_runner: bool) -> None:
