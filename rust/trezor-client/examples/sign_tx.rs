@@ -13,7 +13,7 @@ use bitcoin::{
     transaction::Version,
     Address, Amount, Network, OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut, Witness,
 };
-use trezor_client::{client::common::handle_interaction, Error, SignTxProgress};
+use trezor_client::{Error, SignTxProgress};
 
 mod common;
 
@@ -27,7 +27,7 @@ fn tx_progress(
     }
 
     if !progress.finished() {
-        let progress = handle_interaction(progress.ack_psbt(psbt, Network::Testnet)?)?;
+        let progress = progress.ack_psbt(psbt, Network::Testnet)?;
         tx_progress(psbt, progress, raw_tx)
     } else {
         Ok(())
@@ -50,7 +50,7 @@ fn main() -> Result<(), Error> {
     trezor.new_session(trezor_client::Passphrase::Auto)?;
 
     let path = DerivationPath::from_str("m/44h/1h/0h/0/0").unwrap();
-    let pubkey = handle_interaction(trezor.get_public_key(&path, Network::Testnet, false)?)?;
+    let pubkey = trezor.get_public_key(&path, Network::Testnet, false)?;
     let addr = Address::p2pkh(pubkey.to_pub(), Network::Testnet);
     println!("address: {}", addr);
 
@@ -89,7 +89,7 @@ fn main() -> Result<(), Error> {
     );
 
     let mut raw_tx = Vec::new();
-    let progress = handle_interaction(trezor.sign_tx(&psbt, Network::Testnet)?)?;
+    let progress = trezor.sign_tx(&psbt, Network::Testnet)?;
     tx_progress(&mut psbt, progress, &mut raw_tx)?;
 
     println!("signed tx: {}", hex::encode(raw_tx));

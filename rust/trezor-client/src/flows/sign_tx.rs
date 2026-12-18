@@ -21,7 +21,7 @@ use tracing::{debug, trace};
 /// The device only hides outputs in the account of all inputs, see `change_detector.py` in core
 /// and `is_change_output` in legacy. All other outputs are sent as addresses for the user to
 /// confirm, also those that pay to the device in another account.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(crate) struct ChangeAccount {
     /// The fingerprint of the root key of the device.
     fingerprint: Fingerprint,
@@ -163,36 +163,21 @@ fn account_output<'a>(
     })
 }
 
-/// The extended public key of the device for `account`, `None` if the device does not provide
+/// The extended public key of the device for `account`, `None` if the device refuses to provide
 /// it.
 fn account_xpub(
     client: &mut Trezor,
     account: &DerivationPath,
     network: Network,
 ) -> Result<Option<Xpub>> {
-    let req = requests::get_public_key(account, network, false);
-    device_public_key(client, req)?.map(|key| responses::public_key(&key)).transpose()
-}
-
-/// The response of the device to `req`, `None` if the device refuses it or the user would need
-/// to confirm it.
-fn device_public_key(
-    client: &mut Trezor,
-    req: protos::GetPublicKey,
-) -> Result<Option<protos::PublicKey>> {
-    let confirm = match client.call(req, Box::new(|_, key: protos::PublicKey| Ok(key)))? {
-        TrezorResponse::Ok(key) => return Ok(Some(key)),
-        TrezorResponse::Failure(failure) => {
+    match client.call(requests::get_public_key(account, network, false)) {
+        Ok(key) => Ok(Some(responses::public_key(&key)?)),
+        Err(Error::FailureResponse(failure)) => {
             debug!("Device did not provide the public key: {failure:?}");
-            false
+            Ok(None)
         }
-        // E.g. the user would need to confirm an unusual path.
-        TrezorResponse::ButtonRequest(_) => true,
-    };
-    if confirm {
-        client.call_raw(protos::Cancel::new())?;
+        Err(e) => Err(e),
     }
-    Ok(None)
 }
 
 /// The output script that the device creates from its `key` for `script_type`. For Taproot, the
@@ -436,24 +421,17 @@ impl<'a> SignTxProgress<'a> {
     ///
     /// This method will panic if `finished()` returned true,
     /// so it should always be checked in advance.
-    pub fn ack_msg(
-        self,
-        ack: protos::TxAck,
-    ) -> Result<TrezorResponse<'a, SignTxProgress<'a>, protos::TxRequest>> {
+    pub fn ack_msg(self, ack: protos::TxAck) -> Result<SignTxProgress<'a>> {
         assert!(!self.finished());
-        let change = self.change;
-        self.client.call(ack, Box::new(move |c, m| Ok(SignTxProgress::new(c, m, change.clone()))))
+        let req = self.client.call(ack)?;
+        Ok(SignTxProgress::new(self.client, req, self.change))
     }
 
     /// Provide additional PSBT information to the device.
     ///
     /// This method will panic if `apply()` returned true,
     /// so it should always be checked in advance.
-    pub fn ack_psbt(
-        self,
-        psbt: &psbt::Psbt,
-        network: Network,
-    ) -> Result<TrezorResponse<'a, SignTxProgress<'a>, protos::TxRequest>> {
+    pub fn ack_psbt(self, psbt: &psbt::Psbt, network: Network) -> Result<SignTxProgress<'a>> {
         assert!(!self.finished());
         let ack = tx_ack(&self.req, psbt, network, self.change.as_ref())?;
         self.ack_msg(ack)

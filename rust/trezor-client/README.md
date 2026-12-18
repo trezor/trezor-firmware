@@ -17,7 +17,7 @@ See the [Trezor guide](https://trezor.io/learn/a/os-requirements-for-trezor) on 
 
 ```rust
 use bitcoin::{bip32::DerivationPath, Network};
-use trezor_client::{client::common::handle_interaction, Config, InputScriptType, Passphrase};
+use trezor_client::{Config, InputScriptType, Passphrase};
 
 let mut trezor = trezor_client::unique(&Config::new("My App"))?;
 if trezor.needs_pairing() {
@@ -27,16 +27,13 @@ if trezor.needs_pairing() {
 }
 // Only the Trezor One asks for the PIN on the host.
 trezor.set_pin_callback(|_| Some(read_pin()));
+// Tell the user when they need to confirm something on the device.
+trezor.set_button_callback(|_| println!("Confirm on the device."));
 // Open the standard wallet, or ask for the passphrase on the device if it is enabled.
 trezor.new_session(Passphrase::Auto)?;
 
 let path: DerivationPath = "m/84h/0h/0h/0/0".parse()?;
-let address = handle_interaction(trezor.get_address(
-    &path,
-    InputScriptType::SPENDWITNESS,
-    Network::Bitcoin,
-    false,
-)?)?;
+let address = trezor.get_address(&path, InputScriptType::SPENDWITNESS, Network::Bitcoin, false)?;
 println!("{address}");
 ```
 

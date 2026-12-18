@@ -65,8 +65,7 @@ mod flows {
 
 #[cfg(feature = "client")]
 pub use client::{
-    ButtonRequest, ButtonRequestType, CodeEntryPairing, EntropyRequest, Features,
-    PinMatrixRequestType, Trezor, TrezorResponse,
+    ButtonRequestType, CodeEntryPairing, EntropyRequest, Features, PinMatrixRequestType, Trezor,
 };
 #[cfg(feature = "client")]
 pub use config::Config;
@@ -93,8 +92,8 @@ mod tests {
     use std::{
         str::FromStr,
         sync::{
-            atomic::{AtomicBool, Ordering},
-            Arc,
+            atomic::{AtomicBool, AtomicUsize, Ordering},
+            Arc, Mutex,
         },
         thread,
         time::{Duration, Instant},
@@ -103,13 +102,10 @@ mod tests {
     use bitcoin::{bip32::DerivationPath, hex::FromHex};
     use serial_test::serial;
 
-    use crate::{
-        client::handle_interaction,
-        protos::{
-            debug_link_decision::DebugButton, debug_link_get_state::DebugWaitType,
-            DebugLinkDecision, DebugLinkGetPairingInfo, DebugLinkGetState, DebugLinkPairingInfo,
-            DebugLinkState, IdentityType,
-        },
+    use crate::protos::{
+        debug_link_decision::DebugButton, debug_link_get_state::DebugWaitType, DebugLinkDecision,
+        DebugLinkGetPairingInfo, DebugLinkGetState, DebugLinkPairingInfo, DebugLinkState,
+        IdentityType,
     };
 
     use super::*;
@@ -135,11 +131,28 @@ mod tests {
         find_emulator().connect_debuglink().expect("Failed to connect to DebugLink")
     }
 
-    /// Connect to the emulator, pairing if needed.
+    /// Confirm on the emulator using the DebugLink whenever the user needs to, i.e. when the
+    /// emulator sends a button request. Returns the number of confirmations so far.
+    fn confirm_with_debuglink(emulator: &mut Trezor) -> Arc<AtomicUsize> {
+        let debuglink = Mutex::new(connect_debuglink());
+        let confirmations = Arc::new(AtomicUsize::new(0));
+        let counter = confirmations.clone();
+        emulator.set_button_callback(move |_| {
+            let mut decision = DebugLinkDecision::new();
+            decision.set_button(DebugButton::YES);
+            debuglink.lock().unwrap().send_message(decision).expect("Failed to confirm");
+            counter.fetch_add(1, Ordering::Relaxed);
+        });
+        confirmations
+    }
+
+    /// Connect to the emulator, pairing if needed. Confirmations on the device are done using
+    /// the DebugLink, see [`confirm_with_debuglink`].
     fn connect_paired() -> Trezor {
         let mut emulator = connect_emulator(&test_config());
+        confirm_with_debuglink(&mut emulator);
         if emulator.needs_pairing() {
-            with_auto_approve(|| emulator.pair_skip()).expect("Failed to pair");
+            emulator.pair_skip().expect("Failed to pair");
         }
         emulator
     }
@@ -148,40 +161,6 @@ mod tests {
         let mut emulator = connect_paired();
         emulator.new_session(Passphrase::Standard).expect("Failed to open the wallet");
         emulator
-    }
-
-    /// Spawn a background thread that continuously sends a "YES" decision to the DebugLink.
-    fn with_auto_approve<F, T>(f: F) -> T
-    where
-        F: FnOnce() -> T,
-    {
-        /// Stops the thread when dropped, also when `f` panics, so that the test fails rather
-        /// than waits for the thread forever.
-        struct Stop<'a>(&'a AtomicBool);
-        impl Drop for Stop<'_> {
-            fn drop(&mut self) {
-                self.0.store(true, Ordering::Relaxed);
-            }
-        }
-
-        let mut debuglink = connect_debuglink();
-        let stop = AtomicBool::new(false);
-        let mut req = DebugLinkDecision::new();
-        req.set_button(DebugButton::YES);
-
-        thread::scope(|scope| {
-            scope.spawn(|| {
-                while !stop.load(Ordering::Relaxed) {
-                    // DebugLinkDecision has no response; send fire-and-forget then poll
-                    // state (which returns when the firmware has processed the decision).
-                    let _ = debuglink.send_message(req.clone());
-                    let _ = debuglink
-                        .call(DebugLinkGetState::new(), Box::new(|_, m: DebugLinkState| Ok(m)));
-                }
-            });
-            let _stop = Stop(&stop);
-            f()
-        })
     }
 
     #[test]
@@ -242,10 +221,7 @@ mod tests {
     fn read_layout(debuglink: &mut Trezor) -> String {
         let mut req = DebugLinkGetState::new();
         req.set_wait_layout(DebugWaitType::CURRENT_LAYOUT);
-        let state = debuglink
-            .call(req, Box::new(|_, m: DebugLinkState| Ok(m)))
-            .and_then(|r| r.ok())
-            .expect("Failed to read layout");
+        let state: DebugLinkState = debuglink.call(req).expect("Failed to read layout");
         state.tokens.concat()
     }
 
@@ -253,8 +229,8 @@ mod tests {
     /// different from the current one that is not the homescreen. Call it before the request
     /// that shows the dialog.
     ///
-    /// Unlike `with_auto_approve`, this doesn't confirm any further screens, e.g. the pairing
-    /// code screen, which would cancel pairing when confirmed.
+    /// Unlike [`confirm_with_debuglink`], this doesn't confirm any further screens, e.g. the
+    /// pairing code screen, which would cancel pairing when confirmed.
     fn confirm_next_dialog() -> DialogConfirmer {
         confirm_dialog(true)
     }
@@ -298,11 +274,7 @@ mod tests {
         let mut debuglink = connect_debuglink();
         let mut req = DebugLinkGetPairingInfo::new();
         req.set_channel_id(channel_id.to_be_bytes().to_vec());
-        let info = debuglink
-            .call(req, Box::new(|_, m: DebugLinkPairingInfo| Ok(m)))
-            .expect("Failed to get pairing info")
-            .ok()
-            .expect("Failed to get pairing info");
+        let info: DebugLinkPairingInfo = debuglink.call(req).expect("Failed to get pairing info");
         format!("{:06}", info.code_entry_code())
     }
 
@@ -352,9 +324,9 @@ mod tests {
         config.credentials.push(credential);
         let mut emulator = connect_emulator(&config);
         assert!(!emulator.needs_pairing());
-        with_auto_approve(|| emulator.new_session(Passphrase::Standard))
-            .expect("Failed to open the wallet");
-        assert!(matches!(emulator.ping("hello").unwrap(), TrezorResponse::Ok(())));
+        confirm_with_debuglink(&mut emulator);
+        emulator.new_session(Passphrase::Standard).expect("Failed to open the wallet");
+        emulator.ping("hello").unwrap();
 
         // A message that is too long is rejected, the channel remains usable.
         assert!(matches!(
@@ -363,7 +335,7 @@ mod tests {
                 transport::error::ThpChannelError::InvalidMessage(_)
             )))
         ));
-        assert!(matches!(emulator.ping("hello").unwrap(), TrezorResponse::Ok(())));
+        emulator.ping("hello").unwrap();
     }
 
     #[test]
@@ -422,21 +394,12 @@ mod tests {
         emulator
             .get_address(&path, InputScriptType::SPENDADDRESS, bitcoin::Network::Testnet, false)
             .unwrap()
-            .ok()
-            .unwrap()
     }
 
     fn set_passphrase_protection(emulator: &mut Trezor, enabled: bool) {
-        with_auto_approve(|| {
-            let mut response = emulator.apply_settings(None, Some(enabled), None, None)?;
-            loop {
-                response = match response {
-                    TrezorResponse::ButtonRequest(req) => req.ack()?,
-                    response => return response.ok(),
-                };
-            }
-        })
-        .expect("Failed to change passphrase protection");
+        emulator
+            .apply_settings(None, Some(enabled), None, None)
+            .expect("Failed to change passphrase protection");
     }
 
     /// Opening a passphrase wallet works the same regardless of the protocol.
@@ -468,7 +431,7 @@ mod tests {
         }
         let _restore = Restore;
 
-        with_auto_approve(|| emulator.new_session(Passphrase::Host("TREZOR".to_owned()))).unwrap();
+        emulator.new_session(Passphrase::Host("TREZOR".to_owned())).unwrap();
         let hidden = get_test_address(&mut emulator);
         assert_ne!(hidden, standard);
         let hidden_fingerprint = emulator.root_fingerprint().unwrap();
@@ -477,10 +440,10 @@ mod tests {
         // The passphrase is normalized, "é" as a single character opens the same wallet as "e"
         // with a combining accent.
         let composed = Passphrase::Host("caf\u{e9}".to_owned());
-        with_auto_approve(|| emulator.new_session(composed)).unwrap();
+        emulator.new_session(composed).unwrap();
         let address = get_test_address(&mut emulator);
         let decomposed = Passphrase::Host("cafe\u{301}".to_owned());
-        with_auto_approve(|| emulator.new_session(decomposed)).unwrap();
+        emulator.new_session(decomposed).unwrap();
         assert_eq!(get_test_address(&mut emulator), address);
         assert_ne!(address, hidden);
 
@@ -505,14 +468,15 @@ mod tests {
                 bitcoin::Network::Testnet,
                 false
             ),
-            Ok(TrezorResponse::Failure(_))
+            Err(Error::FailureResponse(_))
         ));
         emulator.new_session(Passphrase::Standard).expect("Failed to open the wallet");
         let standard = get_test_address(&mut emulator);
 
         // Passphrase wallet has different addresses. Unlike `new_session`, this does not check
         // that passphrase protection is enabled, which the firmware ignores.
-        with_auto_approve(|| emulator.thp_create_session(Some("TREZOR".to_owned()), false))
+        emulator
+            .thp_create_session(Some("TREZOR".to_owned()), false)
             .expect("Failed to create session");
         let hidden = get_test_address(&mut emulator);
         assert_ne!(standard, hidden);
@@ -534,7 +498,21 @@ mod tests {
         let address = emulator
             .get_address(&path, InputScriptType::SPENDADDRESS, bitcoin::Network::Testnet, false)
             .expect("Failed to get address");
-        assert_eq!(address.ok().unwrap().to_string(), "mvbu1Gdy8SUjTenqerxUaZyYjmveZvt33q");
+        assert_eq!(address.to_string(), "mvbu1Gdy8SUjTenqerxUaZyYjmveZvt33q");
+    }
+
+    /// The button callback is called when the user needs to confirm on the device.
+    #[test]
+    #[serial]
+    fn test_button_callback() {
+        let mut emulator = init_emulator();
+        let confirmations = confirm_with_debuglink(&mut emulator);
+        let path = DerivationPath::from_str("m/44'/1'/0'/0/0").unwrap();
+        let address = emulator
+            .get_address(&path, InputScriptType::SPENDADDRESS, bitcoin::Network::Testnet, true)
+            .unwrap();
+        assert_eq!(address.to_string(), "mvbu1Gdy8SUjTenqerxUaZyYjmveZvt33q");
+        assert!(confirmations.load(Ordering::Relaxed) > 0);
     }
 
     #[test]
@@ -556,14 +534,9 @@ mod tests {
             ("m/84h/1h/0h/0/0", InputScriptType::SPENDWITNESS),
         ] {
             let path = DerivationPath::from_str(path).unwrap();
-            let (address, signature) = with_auto_approve(|| {
-                handle_interaction(
-                    emulator
-                        .sign_message(message.to_owned(), &path, script_type, Network::Testnet)
-                        .unwrap(),
-                )
-            })
-            .expect("Failed to sign message");
+            let (address, signature) = emulator
+                .sign_message(message.to_owned(), &path, script_type, Network::Testnet)
+                .expect("Failed to sign message");
             // The key recovered from the signature belongs to the address.
             let key = Secp256k1::verification_only().recover_ecdsa(&digest, &signature).unwrap();
             let key = CompressedPublicKey(key);
@@ -583,25 +556,21 @@ mod tests {
     ) -> (DerivationPath, bitcoin::CompressedPublicKey) {
         let path = DerivationPath::from_str(path).unwrap();
         let xpub = emulator.get_public_key(&path, bitcoin::Network::Testnet, false).unwrap();
-        (path, bitcoin::CompressedPublicKey(xpub.ok().unwrap().public_key))
+        (path, bitcoin::CompressedPublicKey(xpub.public_key))
     }
 
-    /// Sign `psbt` for the testnet, approving everything on the emulator.
+    /// Sign `psbt` for the testnet.
     fn sign_psbt(emulator: &mut Trezor, psbt: &bitcoin::Psbt) -> bitcoin::Transaction {
         let network = bitcoin::Network::Testnet;
         let mut serialized = Vec::new();
-        with_auto_approve(|| {
-            let mut progress =
-                handle_interaction(emulator.sign_tx(psbt, network).unwrap()).unwrap();
-            loop {
-                serialized.extend(progress.get_serialized_tx_part().unwrap_or_default());
-                if progress.finished() {
-                    break;
-                }
-                let response = progress.ack_psbt(psbt, network).unwrap();
-                progress = handle_interaction(response).unwrap();
+        let mut progress = emulator.sign_tx(psbt, network).unwrap();
+        loop {
+            serialized.extend(progress.get_serialized_tx_part().unwrap_or_default());
+            if progress.finished() {
+                break;
             }
-        });
+            progress = progress.ack_psbt(psbt, network).unwrap();
+        }
         bitcoin::consensus::deserialize(&serialized).unwrap()
     }
 
@@ -863,14 +832,9 @@ mod tests {
         let peer_public_key = Vec::from_hex("0407f2c6e5becf3213c1d07df0cfbe8e39f70a8c643df7575e5c56859ec52c45ca950499c019719dae0fda04248d851e52cf9d66eeb211d89a77be40de22b6c89d").unwrap();
         let curve_name = "secp256k1".to_owned();
 
-        let response = with_auto_approve(|| {
-            handle_interaction(
-                emulator
-                    .get_ecdh_session_key(ident, peer_public_key, curve_name)
-                    .expect("Failed to get ECDH shared secret"),
-            )
-        })
-        .unwrap();
+        let response = emulator
+            .get_ecdh_session_key(ident, peer_public_key, curve_name)
+            .expect("Failed to get ECDH shared secret");
 
         let expected_session_key = Vec::from_hex("048125883b086746244b0d2c548860ecc723346e14c87e51dc7ba32791bc780d132dbd814fbee77134f318afac6ad6db3c5334efe6a8798628a1038195b96e82e2").unwrap();
         assert_eq!(response.session_key(), &expected_session_key);
@@ -887,8 +851,8 @@ mod tests {
         let mut emulator = init_emulator();
         assert_eq!(emulator.features().expect("Failed to get features").label(), "SLIP-0014");
 
-        let signature = with_auto_approve(|| {
-            emulator.ethereum_sign_tx(
+        let signature = emulator
+            .ethereum_sign_tx(
                 // default ETH path
                 vec![44 + (1 << 31), 60 + (1 << 31), 1 << 31, 0, 0],
                 vec![],
@@ -900,8 +864,7 @@ mod tests {
                 vec![0; 10 * 1024],
                 Some(1u64),
             )
-        })
-        .unwrap();
+            .unwrap();
 
         assert_eq!(signature.r.len(), 32);
         assert_eq!(signature.s.len(), 32);

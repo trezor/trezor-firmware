@@ -37,6 +37,7 @@ pub struct Trezor {
     features: Option<protos::Features>,
     protocol: Protocol,
     pin_callback: Option<Box<PinCallback>>,
+    button_callback: Option<Box<ButtonCallback>>,
     /// Answer to the passphrase request expected while opening a wallet with protocol v1, see
     /// [`Trezor::new_session`].
     pending_passphrase: Option<Passphrase>,
@@ -64,6 +65,9 @@ fn changes_wallet(message_type: protos::MessageType) -> bool {
 /// Asks the user for the PIN, see [`Trezor::set_pin_callback`].
 type PinCallback = dyn FnMut(PinMatrixRequestType) -> Option<String> + Send + Sync;
 
+/// Tells the user to confirm an action on the device, see [`Trezor::set_button_callback`].
+type ButtonCallback = dyn FnMut(&protos::ButtonRequest) + Send + Sync;
+
 /// Connect to a device over a custom [`Link`], e.g. over a medium not supported by this crate.
 ///
 /// Like [`AvailableDevice::connect`], this detects the protocol the device uses and, for THP
@@ -79,6 +83,7 @@ pub(crate) fn new_trezor(device: Option<AvailableDevice>, protocol: Protocol) ->
         protocol,
         features: None,
         pin_callback: None,
+        button_callback: None,
         pending_passphrase: None,
         root_fingerprint: None,
     }
@@ -98,8 +103,7 @@ impl Trezor {
     /// The callback gets the type of the request, e.g. the current or a new PIN, and returns the
     /// PIN encoded using the scrambled matrix shown on the device: each digit is replaced by its
     /// position in the matrix, numbered like a numeric keypad (7 8 9 in the top row). Return
-    /// `None` to cancel, the device then responds with [`TrezorResponse::Failure`], which
-    /// [`TrezorResponse::ok`] turns into [`Error::FailureResponse`].
+    /// `None` to cancel, the operation then fails with [`Error::FailureResponse`].
     ///
     /// Without a callback, operations for which the device asks for the PIN fail with
     /// [`Error::UnexpectedInteractionRequest`].
@@ -108,6 +112,17 @@ impl Trezor {
         callback: impl FnMut(PinMatrixRequestType) -> Option<String> + Send + Sync + 'static,
     ) {
         self.pin_callback = Some(Box::new(callback));
+    }
+
+    /// Set the callback that is called when the user needs to confirm an action on the device,
+    /// e.g. to tell the user to look at the device. The operation continues when the user
+    /// responds on the device, which may take a while. Without a callback, the user is not
+    /// told.
+    pub fn set_button_callback(
+        &mut self,
+        callback: impl FnMut(&protos::ButtonRequest) + Send + Sync + 'static,
+    ) {
+        self.button_callback = Some(Box::new(callback));
     }
 
     /// Features of the device, read the first time they are needed. With the Trezor Host
@@ -128,7 +143,7 @@ impl Trezor {
     }
 
     fn read_features(&mut self) -> Result<protos::Features> {
-        self.call(protos::GetFeatures::new(), Box::new(|_, m: protos::Features| Ok(m)))?.ok()
+        self.call(protos::GetFeatures::new())
     }
 
     /// Sends a message and returns the raw ProtoMessage struct that was responded by the device.
@@ -152,58 +167,70 @@ impl Trezor {
         self.protocol.write(proto_msg).map_err(Error::TransportSendMessage)
     }
 
-    /// Sends a message and returns a TrezorResponse with either the expected response message,
-    /// a failure or an interaction request.
+    /// Send `message` and return the response `R` of the device. Interaction that the device asks
+    /// for on the way is handled: button requests are acknowledged and passed to the callback
+    /// set by [`Trezor::set_button_callback`], the PIN is asked for by the callback set by
+    /// [`Trezor::set_pin_callback`] and the passphrase is sent while opening a wallet, see
+    /// [`Trezor::new_session`]. A failure is returned as [`Error::FailureResponse`].
+    ///
     /// This method is only exported for users that want to expand the features of this library
     /// f.e. for supporting additional coins etc.
-    pub fn call<'a, T, S: TrezorMessage, R: TrezorMessage>(
-        &'a mut self,
-        message: S,
-        result_handler: Box<ResultHandler<'a, T, R>>,
-    ) -> Result<TrezorResponse<'a, T, R>> {
+    pub fn call<S: TrezorMessage, R: TrezorMessage>(&mut self, message: S) -> Result<R> {
         trace!("Sending {:?} msg: {:?}", S::MESSAGE_TYPE, message);
-        let resp = self.call_raw(message)?;
-        let resp = Response::<R>::parse(resp.message_type() as u16, resp.payload())?;
-        trace!("Received {:?}", resp);
-        match resp {
-            Response::Ok(message) => Ok(TrezorResponse::Ok(result_handler(self, message)?)),
-            Response::Failure(failure) => {
-                debug!("Received failure: {:?}", failure);
-                Ok(TrezorResponse::Failure(failure))
-            }
-            Response::ButtonRequest(message) => Ok(TrezorResponse::ButtonRequest(ButtonRequest {
-                message,
-                client: self,
-                result_handler,
-            })),
-            Response::PinMatrixRequest(request) => {
-                let Some(callback) = self.pin_callback.as_mut() else {
-                    // Do not leave the device waiting for the PIN.
-                    let _ = self.call_raw(protos::Cancel::new());
-                    return Err(Error::UnexpectedInteractionRequest(InteractionType::PinMatrix));
-                };
-                match callback(request.type_()) {
-                    Some(pin) => self.call(requests::pin_matrix_ack(pin), result_handler),
-                    // The device responds with a failure.
-                    None => self.call(protos::Cancel::new(), result_handler),
+        let mut resp = self.call_raw(message)?;
+        loop {
+            let parsed = Response::<R>::parse(resp.message_type() as u16, resp.payload())?;
+            trace!("Received {:?}", parsed);
+            resp = match parsed {
+                Response::Ok(message) => return Ok(message),
+                Response::Failure(failure) => {
+                    debug!("Received failure: {:?}", failure);
+                    return Err(Error::FailureResponse(failure));
                 }
-            }
-            Response::PassphraseRequest(_) => {
-                // Only expected while opening a wallet. Otherwise, the device is using a
-                // session other than the one opened by `new_session`, e.g. because another
-                // application started a new one.
-                let Some(passphrase) = self.pending_passphrase.take() else {
-                    let _ = self.call_raw(protos::Cancel::new());
-                    return Err(Error::UnexpectedInteractionRequest(InteractionType::Passphrase));
-                };
-                self.call(requests::passphrase_ack(&passphrase), result_handler)
-            }
+                Response::ButtonRequest(request) => {
+                    // Like trezorlib, let the device continue before telling the user.
+                    self.send_message(protos::ButtonAck::new())?;
+                    if let Some(callback) = self.button_callback.as_mut() {
+                        callback(&request);
+                    }
+                    self.protocol.read().map_err(Error::TransportReceiveMessage)?
+                }
+                Response::PinMatrixRequest(request) => {
+                    let Some(callback) = self.pin_callback.as_mut() else {
+                        // Do not leave the device waiting for the PIN.
+                        let _ = self.call_raw(protos::Cancel::new());
+                        return Err(Error::UnexpectedInteractionRequest(InteractionType::PinMatrix));
+                    };
+                    match callback(request.type_()) {
+                        Some(pin) => self.call_raw(requests::pin_matrix_ack(pin))?,
+                        // The device responds with a failure.
+                        None => self.call_raw(protos::Cancel::new())?,
+                    }
+                }
+                Response::PassphraseRequest(_) => {
+                    // Only expected while opening a wallet. Otherwise, the device is using a
+                    // session other than the one opened by `new_session`, e.g. because another
+                    // application started a new one.
+                    let Some(passphrase) = self.pending_passphrase.take() else {
+                        let _ = self.call_raw(protos::Cancel::new());
+                        return Err(Error::UnexpectedInteractionRequest(
+                            InteractionType::Passphrase,
+                        ));
+                    };
+                    self.call_raw(requests::passphrase_ack(&passphrase))?
+                }
+            };
         }
     }
 
+    /// Send `message`, to which the device responds with `Success`.
+    pub(crate) fn call_success<S: TrezorMessage>(&mut self, message: S) -> Result<()> {
+        self.call::<_, protos::Success>(message).map(drop)
+    }
+
     /// Send the `Initialize` message, which starts a new session with protocol v1.
-    pub(crate) fn initialize(&mut self) -> Result<TrezorResponse<'_, Features, Features>> {
-        self.call(protos::Initialize::new(), Box::new(|_, m| Ok(m)))
+    pub(crate) fn initialize(&mut self) -> Result<Features> {
+        self.call(protos::Initialize::new())
     }
 
     /// Open the wallet for `passphrase` in a new session, regardless of the protocol used by the
@@ -226,8 +253,7 @@ impl Trezor {
                 passphrase => self.thp_create_session(None, passphrase == Passphrase::OnDevice),
             };
         }
-        self.root_fingerprint = None;
-        let features = self.initialize()?.ok()?;
+        let features = self.initialize()?;
         let passphrase = passphrase.resolve(&features);
         let always_on_device = features.passphrase_always_on_device();
         self.features = Some(features);
@@ -235,15 +261,10 @@ impl Trezor {
 
         // The fingerprint needs the seed, so this opens the wallet, like trezorlib does.
         self.pending_passphrase = Some(passphrase.clone());
-        let result = self
-            .call(
-                requests::get_root_fingerprint(),
-                Box::new(|_, key| Ok(responses::root_fingerprint(&key))),
-            )
-            .and_then(handle_interaction);
+        let result = self.call(requests::get_root_fingerprint());
         // Taken by `call` when the device asked for the passphrase.
         let requested = self.pending_passphrase.take().is_none();
-        let fingerprint = result?;
+        let fingerprint = responses::root_fingerprint(&result?);
         // Make sure the device did not open the standard wallet instead.
         if !requested && passphrase != Passphrase::Standard && !always_on_device {
             return Err(Error::Passphrase("device did not ask for the passphrase"));
@@ -259,33 +280,26 @@ impl Trezor {
         if let Some(fingerprint) = self.root_fingerprint {
             return Ok(fingerprint);
         }
-        let fingerprint = self
-            .call(
-                requests::get_root_fingerprint(),
-                Box::new(|_, key| Ok(responses::root_fingerprint(&key))),
-            )?
-            .ok()?;
+        let fingerprint =
+            responses::root_fingerprint(&self.call(requests::get_root_fingerprint())?);
         self.root_fingerprint = Some(fingerprint);
         Ok(fingerprint)
     }
 
-    pub fn ping(&mut self, message: &str) -> Result<TrezorResponse<'_, (), protos::Success>> {
+    pub fn ping(&mut self, message: &str) -> Result<()> {
         let mut req = protos::Ping::new();
         req.set_message(message.to_owned());
-        self.call(req, Box::new(|_, _| Ok(())))
+        self.call_success(req)
     }
 
-    pub fn change_pin(&mut self, remove: bool) -> Result<TrezorResponse<'_, (), protos::Success>> {
+    pub fn change_pin(&mut self, remove: bool) -> Result<()> {
         let mut req = protos::ChangePin::new();
         req.set_remove(remove);
-        self.call(req, Box::new(|_, _| Ok(())))
+        self.call_success(req)
     }
 
-    pub fn wipe_device(&mut self) -> Result<TrezorResponse<'_, (), protos::Success>> {
-        // The wallet of the current session goes away.
-        self.root_fingerprint = None;
-        let req = protos::WipeDevice::new();
-        self.call(req, Box::new(|_, _| Ok(())))
+    pub fn wipe_device(&mut self) -> Result<()> {
+        self.call_success(protos::WipeDevice::new())
     }
 
     pub fn recover_device(
@@ -295,9 +309,7 @@ impl Trezor {
         pin_protection: bool,
         label: String,
         dry_run: bool,
-    ) -> Result<TrezorResponse<'_, (), protos::Success>> {
-        // The wallet of the current session may change.
-        self.root_fingerprint = None;
+    ) -> Result<()> {
         let req = requests::recover_device(
             word_count,
             passphrase_protection,
@@ -305,7 +317,7 @@ impl Trezor {
             label,
             dry_run,
         );
-        self.call(req, Box::new(|_, _| Ok(())))
+        self.call_success(req)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -317,9 +329,7 @@ impl Trezor {
         label: String,
         skip_backup: bool,
         no_backup: bool,
-    ) -> Result<TrezorResponse<'_, EntropyRequest<'_>, protos::EntropyRequest>> {
-        // The wallet of the current session changes.
-        self.root_fingerprint = None;
+    ) -> Result<EntropyRequest<'_>> {
         let req = requests::reset_device(
             strength,
             passphrase_protection,
@@ -328,12 +338,12 @@ impl Trezor {
             skip_backup,
             no_backup,
         );
-        self.call(req, Box::new(|c, _| Ok(EntropyRequest { client: c })))
+        self.call::<_, protos::EntropyRequest>(req)?;
+        Ok(EntropyRequest { client: self })
     }
 
-    pub fn backup(&mut self) -> Result<TrezorResponse<'_, (), protos::Success>> {
-        let req = protos::BackupDevice::new();
-        self.call(req, Box::new(|_, _| Ok(())))
+    pub fn backup(&mut self) -> Result<()> {
+        self.call_success(protos::BackupDevice::new())
     }
 
     //TODO(stevenroose) support U2F stuff? currently ignored all
@@ -344,9 +354,9 @@ impl Trezor {
         use_passphrase: Option<bool>,
         homescreen: Option<Vec<u8>>,
         auto_lock_delay_ms: Option<u32>,
-    ) -> Result<TrezorResponse<'_, (), protos::Success>> {
+    ) -> Result<()> {
         let req = requests::apply_settings(label, use_passphrase, homescreen, auto_lock_delay_ms);
-        self.call(req, Box::new(|_, _| Ok(())))
+        self.call_success(req)
     }
 
     pub fn sign_identity(
@@ -354,13 +364,14 @@ impl Trezor {
         identity: protos::IdentityType,
         digest: Vec<u8>,
         curve: String,
-    ) -> Result<TrezorResponse<'_, Vec<u8>, protos::SignedIdentity>> {
+    ) -> Result<Vec<u8>> {
         let mut req = protos::SignIdentity::new();
         req.identity = MessageField::some(identity);
         req.set_challenge_hidden(digest);
         req.set_challenge_visual("".to_owned());
         req.set_ecdsa_curve_name(curve);
-        self.call(req, Box::new(|_, m| Ok(m.signature().to_owned())))
+        let identity: protos::SignedIdentity = self.call(req)?;
+        Ok(identity.signature().to_owned())
     }
 
     pub fn get_ecdh_session_key(
@@ -368,11 +379,11 @@ impl Trezor {
         identity: protos::IdentityType,
         peer_public_key: Vec<u8>,
         curve: String,
-    ) -> Result<TrezorResponse<'_, protos::ECDHSessionKey, protos::ECDHSessionKey>> {
+    ) -> Result<protos::ECDHSessionKey> {
         let mut req = protos::GetECDHSessionKey::new();
         req.identity = MessageField::some(identity);
         req.set_peer_public_key(peer_public_key);
         req.set_ecdsa_curve_name(curve);
-        self.call(req, Box::new(|_, m| Ok(m)))
+        self.call(req)
     }
 }

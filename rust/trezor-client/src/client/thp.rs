@@ -1,6 +1,6 @@
 //! Trezor Host Protocol specific functionality: pairing, credentials and sessions.
 
-use super::{handle_interaction, Trezor};
+use super::Trezor;
 use crate::{
     error::{Error, Result, ThpError},
     protocol::{blocking::thp::ThpProtocol, ProtocolVersion},
@@ -106,7 +106,8 @@ impl Trezor {
         expected: ThpMessageType,
     ) -> Result<R> {
         let payload = message.write_to_bytes()?;
-        let thp = self.thp_mut()?;
+        // Not `thp_mut`, the button callback is borrowed as well.
+        let thp = self.protocol.as_thp_mut().ok_or(Error::Thp(ThpError::NotThpDevice))?;
         debug!("Sending {:?}.", message_type);
         thp.write_raw(SEEDLESS_SESSION, thp_type(message_type), &payload)
             .map_err(Error::TransportSendMessage)?;
@@ -124,6 +125,9 @@ impl Trezor {
                     &[],
                 )
                 .map_err(Error::TransportSendMessage)?;
+                if let Some(callback) = self.button_callback.as_mut() {
+                    callback(&protos::ButtonRequest::parse_from_bytes(&response)?);
+                }
             } else if response_type == MessageType::MessageType_Failure as u16 {
                 let failure = protos::Failure::parse_from_bytes(&response)?;
                 debug!("Received failure: {:?}", failure);
@@ -316,12 +320,8 @@ impl Trezor {
         if on_device {
             request.set_on_device(true);
         }
-        let result = self
-            .call(request, Box::new(|_, _: protos::Success| Ok(())))
-            .and_then(handle_interaction);
-        if result.is_ok() {
-            self.root_fingerprint = None;
-        } else {
+        let result = self.call_success(request);
+        if result.is_err() {
             debug!("Session {session_id} was not created, using session {previous_session_id}.");
             self.thp_mut()?.set_session_id(previous_session_id);
         }
