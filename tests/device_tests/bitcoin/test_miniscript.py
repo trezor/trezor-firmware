@@ -158,16 +158,19 @@ def test_register_policy_same(session: Session):
             session, name=name, descriptor=desc, keys=keys, coin_name=SIGNET_COIN
         )
 
-    _register("wsh(sortedmulti(2,@0/<0;1>/*,@1/<0;1>/*))", "2-of-2")
+    DESC_2of2 = "wsh(sortedmulti(2,@0/<0;1>/*,@1/<0;1>/*))"
+    DESC_1of2 = "wsh(sortedmulti(1,@0/<0;1>/*,@1/<0;1>/*))"
+
+    _register(DESC_2of2, "2-of-2")
 
     # same policy cannot be re-registered
     with pytest.raises(TrezorFailure, match="Policy already registered"):
-        _register("wsh(sortedmulti(2,@0/<0;1>/*,@1/<0;1>/*))", "2-of-2")
+        _register(DESC_2of2, "2-of-2")
     with pytest.raises(TrezorFailure, match="Policy already registered"):
-        _register("wsh(sortedmulti(2,@0/<0;1>/*,@1/<0;1>/*))", "two-of-two")
+        _register(DESC_2of2, "two-of-two")
 
     # different policy can
-    _register("wsh(sortedmulti(1,@0/<0;1>/*,@1/<0;1>/*))", "one-of-two")
+    _register(DESC_1of2, "one-of-two")
 
 
 # Current limit on number of registered Miniscript policies
