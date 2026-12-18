@@ -2472,6 +2472,7 @@ class CardanoGetAddress(protobuf.MessageType):
         5: protobuf.Field("address_parameters", "CardanoAddressParametersType", repeated=False, required=True),
         6: protobuf.Field("derivation_type", "CardanoDerivationType", repeated=False, required=True),
         7: protobuf.Field("chunkify", "bool", repeated=False, required=False, default=None),
+        8: protobuf.Field("contact_attestation", "bool", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -2483,6 +2484,7 @@ class CardanoGetAddress(protobuf.MessageType):
         derivation_type: CardanoDerivationType,
         show_display: bool | None = False,
         chunkify: bool | None = None,
+        contact_attestation: bool | None = None,
     ) -> None:
         self.protocol_magic = protocol_magic
         self.network_id = network_id
@@ -2490,6 +2492,7 @@ class CardanoGetAddress(protobuf.MessageType):
         self.derivation_type = derivation_type
         self.show_display = show_display
         self.chunkify = chunkify
+        self.contact_attestation = contact_attestation
 
 
 class CardanoAddress(protobuf.MessageType):
@@ -2497,6 +2500,7 @@ class CardanoAddress(protobuf.MessageType):
     FIELDS = {
         1: protobuf.Field("address", "string", repeated=False, required=True),
         2: protobuf.Field("mac", "bytes", repeated=False, required=False, default=None),
+        3: protobuf.Field("contact", "ContactInfo", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -2504,9 +2508,11 @@ class CardanoAddress(protobuf.MessageType):
         *,
         address: str,
         mac: bytes | None = None,
+        contact: ContactInfo | None = None,
     ) -> None:
         self.address = address
         self.mac = mac
+        self.contact = contact
 
 
 class CardanoGetPublicKey(protobuf.MessageType):
@@ -2657,6 +2663,7 @@ class CardanoTxOutput(protobuf.MessageType):
         6: protobuf.Field("format", "CardanoTxOutputSerializationFormat", repeated=False, required=False, default=CardanoTxOutputSerializationFormat.ARRAY_LEGACY),
         7: protobuf.Field("inline_datum_size", "uint32", repeated=False, required=False, default=0),
         8: protobuf.Field("reference_script_size", "uint32", repeated=False, required=False, default=0),
+        9: protobuf.Field("contact", "ContactInfo", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -2670,6 +2677,7 @@ class CardanoTxOutput(protobuf.MessageType):
         format: CardanoTxOutputSerializationFormat | None = CardanoTxOutputSerializationFormat.ARRAY_LEGACY,
         inline_datum_size: int | None = 0,
         reference_script_size: int | None = 0,
+        contact: ContactInfo | None = None,
     ) -> None:
         self.amount = amount
         self.asset_groups_count = asset_groups_count
@@ -2679,6 +2687,7 @@ class CardanoTxOutput(protobuf.MessageType):
         self.format = format
         self.inline_datum_size = inline_datum_size
         self.reference_script_size = reference_script_size
+        self.contact = contact
 
 
 class CardanoAssetGroup(protobuf.MessageType):
