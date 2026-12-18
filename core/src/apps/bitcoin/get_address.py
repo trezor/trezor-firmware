@@ -166,4 +166,11 @@ async def get_address(msg: GetAddress, keychain: Keychain, coin: CoinInfo) -> Ad
                 chunkify=bool(msg.chunkify),
             )
 
-    return Address(address=address, mac=mac)
+    contact = None
+    if msg.contact_attestation:
+        # pay-to-contact (experimental)
+        from .contact import attest_address
+
+        contact = await attest_address(msg, keychain, coin, address)
+
+    return Address(address=address, mac=mac, contact=contact)
