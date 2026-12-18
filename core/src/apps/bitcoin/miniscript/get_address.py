@@ -4,11 +4,10 @@ from trezor import TR
 from trezor.messages import Address
 from trezor.ui.layouts import show_address
 
-from apps.common.paths import validate_path
 from apps.ward import WardApp, with_ward
 
-from ..keychain import validate_path_against_script_type, with_keychain
-from . import derive_node, load_policy
+from ..keychain import with_keychain
+from . import derive_node, load_policy, validate_miniscript_path
 
 if TYPE_CHECKING:
     from trezor.messages import MiniscriptGetAddress
@@ -28,17 +27,7 @@ async def get_address(
 
     for path in registered.own_paths(derivation):
         if msg.show_display:
-            await validate_path(
-                keychain,
-                path,
-                validate_path_against_script_type(
-                    coin,
-                    msg=None,
-                    address_n=path,
-                    script_type=registered.script_type,
-                    miniscript=True,
-                ),
-            )
+            await validate_miniscript_path(keychain, coin, path, registered.script_type)
         else:
             keychain.verify_path(path)
 
