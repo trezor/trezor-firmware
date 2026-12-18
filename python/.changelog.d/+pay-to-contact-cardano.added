@@ -1,0 +1,1 @@
+Added experimental Cardano pay-to-contact: `--contact-attestation` in `trezorctl cardano get-address` and `contact` in a transaction output.
