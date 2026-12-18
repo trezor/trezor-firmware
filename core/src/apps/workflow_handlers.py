@@ -125,6 +125,8 @@ def _find_message_handler_module(msg_type: int) -> str:
         return "apps.contacts.get_identity"
     if msg_type == MessageType.ContactAuthorize:
         return "apps.contacts.authorize"
+    if msg_type == MessageType.ContactAttestMessagingKey:
+        return "apps.contacts.attest_messaging_key"
 
     # evolu
     if msg_type == MessageType.EvoluGetNode:
