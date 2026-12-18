@@ -63,8 +63,8 @@ The following models are supported:
 Examples:
 
 ```sh
-bash build-docker.sh --models=T1B1 legacy/v1.15.0  # build only for Trezor One
-bash build-docker.sh --models=T3T1 core/v2.13.2  # build only for Trezor Safe 5
+bash build-docker.sh --models T1B1 legacy/v1.15.0  # build only for Trezor One
+bash build-docker.sh --models T3T1 core/v2.13.2  # build only for Trezor Safe 5
 ```
 
 ## Verifying
