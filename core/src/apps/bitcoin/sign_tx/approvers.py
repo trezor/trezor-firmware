@@ -257,14 +257,28 @@ class BasicApprover(Approver):
             source_path = (
                 tx_info.change_detector.wallet_path.get_path() if tx_info else None
             )
-            await layout.confirm_output(
-                txo,
-                self.coin,
-                self.amount_unit,
-                self.external_output_index,
-                self.chunkify,
-                source_path,
-            )
+            if txo.contact is None:
+                await layout.confirm_output(
+                    txo,
+                    self.coin,
+                    self.amount_unit,
+                    self.external_output_index,
+                    self.chunkify,
+                    source_path,
+                )
+            else:
+                # pay-to-contact (experimental, see helpers)
+                from ..contact import output_label
+
+                await layout.confirm_output(
+                    txo,
+                    self.coin,
+                    self.amount_unit,
+                    self.external_output_index,
+                    self.chunkify,
+                    source_path,
+                    contact_label=await output_label(txo, self.coin),
+                )
             self.external_output_index += 1
         else:
             # This is an external output in a standard transaction referencing a payment request,
