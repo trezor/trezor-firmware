@@ -103,6 +103,27 @@ jobs:
       - run: nix-shell --run "cd sdk/crates/trezor-app-tool && cargo audit && cargo vet --locked"
       - run: nix-shell --run "cd sdk/crates/trezor-app-build && cargo audit && cargo vet --locked"
       - run: nix-shell --run "cd sdk/crates/trezor-app-sdk && cargo audit && cargo vet --locked"
+      - run: nix-shell --run "cd sdk/apps && cargo audit && cargo vet --locked"
+
+  device_test:
+    name: Device tests (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [testapp]
+    env:
+      APP: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: $/.github/actions/environment
+      # universal emulator with app loading and debuglink
+      - run: nix-shell --run "uv run xtask build firmware --emulator -m T3W1 -p test --apps true"
+      - run: nix-shell --run "uv run core/emu.py --headless --temporary-profile -q -c env -C sdk/apps cargo app-tool device-test -p $APP -m t3w1 -e"
 
   # Builds the .crate files `cargo publish` would upload and compiles them
   # standalone, against crates.io dependencies only.
