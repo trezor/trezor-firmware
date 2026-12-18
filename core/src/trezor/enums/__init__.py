@@ -244,6 +244,7 @@ if TYPE_CHECKING:
         TouchWakeup = 26
         Ethereum_EIP7702 = 28
         Miniscript = 29
+        ExtApps = 30
 
     class SdProtectOperationType(IntEnum):
         DISABLE = 0
@@ -360,6 +361,11 @@ if TYPE_CHECKING:
         ADDRESS = 6
         ARRAY = 7
         STRUCT = 8
+
+    class ExtAppAbiPlatform(IntEnum):
+        ARMV8M = 0
+        LINUX_X86_64 = 1
+        MACOS_AARCH64 = 2
 
     class MoneroNetworkType(IntEnum):
         MAINNET = 0
@@ -760,3 +766,5 @@ if TYPE_CHECKING:
         ExtAppDataChunkAck = 9207
         ExtAppMessage = 9208
         ExtAppResponse = 9209
+        GetExtAppEnvInfo = 9210
+        ExtAppEnvInfo = 9211

@@ -38,7 +38,7 @@ const app_header_t* app_header_verify(const void* header_ptr,
 
   TSH_CHECK(header->magic == APP_HEADER_MAGIC, TS_EBADMSG);
   TSH_CHECK(header->header_size == header_size, TS_EBADMSG);
-  TSH_CHECK(header->abi_version == 1, TS_EBADMSG);
+  TSH_CHECK(header->abi_version == APP_ABI_VERSION, TS_EBADMSG);
   TSH_CHECK(header->app_ring < APP_RING_COUNT, TS_EBADMSG);
 
   // Must be accepted by the kernel (`ipc_register()`)

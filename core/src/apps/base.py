@@ -141,6 +141,8 @@ def get_features() -> Features:
             Capability.Solana,
             Capability.Translations,
         ]
+        if utils.USE_APP_LOADING:
+            f.capabilities.append(Capability.ExtApps)
 
     if utils.USE_HAPTIC:
         f.haptic_feedback = storage_device.get_haptic_feedback()

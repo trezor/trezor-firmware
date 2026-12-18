@@ -180,6 +180,9 @@ class AppRootState:
         """
         Serializes the AppRootState object to bytes.
         """
+from trezor.enums import ExtAppAbiPlatform
+ABI_PLATFORM: ExtAppAbiPlatform  # platform of the apps this firmware runs
+ABI_VERSION: int  # app header ABI version this firmware accepts
 
 
 # upymod/modtrezorapp/modtrezorapp.c

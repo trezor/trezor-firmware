@@ -1907,6 +1907,574 @@ impl ::protobuf::reflect::ProtobufValue for ExtAppResponse {
     type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
 }
 
+// @@protoc_insertion_point(message:hw.trezor.messages.extapp.GetExtAppEnvInfo)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct GetExtAppEnvInfo {
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.extapp.GetExtAppEnvInfo.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a GetExtAppEnvInfo {
+    fn default() -> &'a GetExtAppEnvInfo {
+        <GetExtAppEnvInfo as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl GetExtAppEnvInfo {
+    pub fn new() -> GetExtAppEnvInfo {
+        ::std::default::Default::default()
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(0);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<GetExtAppEnvInfo>(
+            "GetExtAppEnvInfo",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for GetExtAppEnvInfo {
+    const NAME: &'static str = "GetExtAppEnvInfo";
+
+    fn is_initialized(&self) -> bool {
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> GetExtAppEnvInfo {
+        GetExtAppEnvInfo::new()
+    }
+
+    fn clear(&mut self) {
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static GetExtAppEnvInfo {
+        static instance: GetExtAppEnvInfo = GetExtAppEnvInfo {
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for GetExtAppEnvInfo {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("GetExtAppEnvInfo").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for GetExtAppEnvInfo {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for GetExtAppEnvInfo {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.extapp.ExtAppEnvInfo)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct ExtAppEnvInfo {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.extapp.ExtAppEnvInfo.abi_platform)
+    pub abi_platform: ::std::option::Option<::protobuf::EnumOrUnknown<ExtAppAbiPlatform>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.extapp.ExtAppEnvInfo.abi_version)
+    pub abi_version: ::std::option::Option<u32>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.extapp.ExtAppEnvInfo.sdk_versions)
+    pub sdk_versions: ::std::vec::Vec<ext_app_env_info::ExtAppSdkVersion>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.extapp.ExtAppEnvInfo.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a ExtAppEnvInfo {
+    fn default() -> &'a ExtAppEnvInfo {
+        <ExtAppEnvInfo as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl ExtAppEnvInfo {
+    pub fn new() -> ExtAppEnvInfo {
+        ::std::default::Default::default()
+    }
+
+    // required .hw.trezor.messages.extapp.ExtAppAbiPlatform abi_platform = 1;
+
+    pub fn abi_platform(&self) -> ExtAppAbiPlatform {
+        match self.abi_platform {
+            Some(e) => e.enum_value_or(ExtAppAbiPlatform::ARMV8M),
+            None => ExtAppAbiPlatform::ARMV8M,
+        }
+    }
+
+    pub fn clear_abi_platform(&mut self) {
+        self.abi_platform = ::std::option::Option::None;
+    }
+
+    pub fn has_abi_platform(&self) -> bool {
+        self.abi_platform.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_abi_platform(&mut self, v: ExtAppAbiPlatform) {
+        self.abi_platform = ::std::option::Option::Some(::protobuf::EnumOrUnknown::new(v));
+    }
+
+    // required uint32 abi_version = 2;
+
+    pub fn abi_version(&self) -> u32 {
+        self.abi_version.unwrap_or(0)
+    }
+
+    pub fn clear_abi_version(&mut self) {
+        self.abi_version = ::std::option::Option::None;
+    }
+
+    pub fn has_abi_version(&self) -> bool {
+        self.abi_version.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_abi_version(&mut self, v: u32) {
+        self.abi_version = ::std::option::Option::Some(v);
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(3);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "abi_platform",
+            |m: &ExtAppEnvInfo| { &m.abi_platform },
+            |m: &mut ExtAppEnvInfo| { &mut m.abi_platform },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "abi_version",
+            |m: &ExtAppEnvInfo| { &m.abi_version },
+            |m: &mut ExtAppEnvInfo| { &mut m.abi_version },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_vec_simpler_accessor::<_, _>(
+            "sdk_versions",
+            |m: &ExtAppEnvInfo| { &m.sdk_versions },
+            |m: &mut ExtAppEnvInfo| { &mut m.sdk_versions },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<ExtAppEnvInfo>(
+            "ExtAppEnvInfo",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for ExtAppEnvInfo {
+    const NAME: &'static str = "ExtAppEnvInfo";
+
+    fn is_initialized(&self) -> bool {
+        if self.abi_platform.is_none() {
+            return false;
+        }
+        if self.abi_version.is_none() {
+            return false;
+        }
+        for v in &self.sdk_versions {
+            if !v.is_initialized() {
+                return false;
+            }
+        };
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                8 => {
+                    self.abi_platform = ::std::option::Option::Some(is.read_enum_or_unknown()?);
+                },
+                16 => {
+                    self.abi_version = ::std::option::Option::Some(is.read_uint32()?);
+                },
+                26 => {
+                    self.sdk_versions.push(is.read_message()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.abi_platform {
+            my_size += ::protobuf::rt::int32_size(1, v.value());
+        }
+        if let Some(v) = self.abi_version {
+            my_size += ::protobuf::rt::uint32_size(2, v);
+        }
+        for value in &self.sdk_versions {
+            let len = value.compute_size();
+            my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
+        };
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.abi_platform {
+            os.write_enum(1, ::protobuf::EnumOrUnknown::value(&v))?;
+        }
+        if let Some(v) = self.abi_version {
+            os.write_uint32(2, v)?;
+        }
+        for v in &self.sdk_versions {
+            ::protobuf::rt::write_message_field_with_cached_size(3, v, os)?;
+        };
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> ExtAppEnvInfo {
+        ExtAppEnvInfo::new()
+    }
+
+    fn clear(&mut self) {
+        self.abi_platform = ::std::option::Option::None;
+        self.abi_version = ::std::option::Option::None;
+        self.sdk_versions.clear();
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static ExtAppEnvInfo {
+        static instance: ExtAppEnvInfo = ExtAppEnvInfo {
+            abi_platform: ::std::option::Option::None,
+            abi_version: ::std::option::Option::None,
+            sdk_versions: ::std::vec::Vec::new(),
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for ExtAppEnvInfo {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("ExtAppEnvInfo").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for ExtAppEnvInfo {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for ExtAppEnvInfo {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+/// Nested message and enums of message `ExtAppEnvInfo`
+pub mod ext_app_env_info {
+    // @@protoc_insertion_point(message:hw.trezor.messages.extapp.ExtAppEnvInfo.ExtAppSdkVersion)
+    #[derive(PartialEq,Clone,Default,Debug)]
+    pub struct ExtAppSdkVersion {
+        // message fields
+        // @@protoc_insertion_point(field:hw.trezor.messages.extapp.ExtAppEnvInfo.ExtAppSdkVersion.major)
+        pub major: ::std::option::Option<u32>,
+        // @@protoc_insertion_point(field:hw.trezor.messages.extapp.ExtAppEnvInfo.ExtAppSdkVersion.minor)
+        pub minor: ::std::option::Option<u32>,
+        // special fields
+        // @@protoc_insertion_point(special_field:hw.trezor.messages.extapp.ExtAppEnvInfo.ExtAppSdkVersion.special_fields)
+        pub special_fields: ::protobuf::SpecialFields,
+    }
+
+    impl<'a> ::std::default::Default for &'a ExtAppSdkVersion {
+        fn default() -> &'a ExtAppSdkVersion {
+            <ExtAppSdkVersion as ::protobuf::Message>::default_instance()
+        }
+    }
+
+    impl ExtAppSdkVersion {
+        pub fn new() -> ExtAppSdkVersion {
+            ::std::default::Default::default()
+        }
+
+        // required uint32 major = 1;
+
+        pub fn major(&self) -> u32 {
+            self.major.unwrap_or(0)
+        }
+
+        pub fn clear_major(&mut self) {
+            self.major = ::std::option::Option::None;
+        }
+
+        pub fn has_major(&self) -> bool {
+            self.major.is_some()
+        }
+
+        // Param is passed by value, moved
+        pub fn set_major(&mut self, v: u32) {
+            self.major = ::std::option::Option::Some(v);
+        }
+
+        // required uint32 minor = 2;
+
+        pub fn minor(&self) -> u32 {
+            self.minor.unwrap_or(0)
+        }
+
+        pub fn clear_minor(&mut self) {
+            self.minor = ::std::option::Option::None;
+        }
+
+        pub fn has_minor(&self) -> bool {
+            self.minor.is_some()
+        }
+
+        // Param is passed by value, moved
+        pub fn set_minor(&mut self, v: u32) {
+            self.minor = ::std::option::Option::Some(v);
+        }
+
+        pub(in super) fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+            let mut fields = ::std::vec::Vec::with_capacity(2);
+            let mut oneofs = ::std::vec::Vec::with_capacity(0);
+            fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+                "major",
+                |m: &ExtAppSdkVersion| { &m.major },
+                |m: &mut ExtAppSdkVersion| { &mut m.major },
+            ));
+            fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+                "minor",
+                |m: &ExtAppSdkVersion| { &m.minor },
+                |m: &mut ExtAppSdkVersion| { &mut m.minor },
+            ));
+            ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<ExtAppSdkVersion>(
+                "ExtAppEnvInfo.ExtAppSdkVersion",
+                fields,
+                oneofs,
+            )
+        }
+    }
+
+    impl ::protobuf::Message for ExtAppSdkVersion {
+        const NAME: &'static str = "ExtAppSdkVersion";
+
+        fn is_initialized(&self) -> bool {
+            if self.major.is_none() {
+                return false;
+            }
+            if self.minor.is_none() {
+                return false;
+            }
+            true
+        }
+
+        fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+            while let Some(tag) = is.read_raw_tag_or_eof()? {
+                match tag {
+                    8 => {
+                        self.major = ::std::option::Option::Some(is.read_uint32()?);
+                    },
+                    16 => {
+                        self.minor = ::std::option::Option::Some(is.read_uint32()?);
+                    },
+                    tag => {
+                        ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                    },
+                };
+            }
+            ::std::result::Result::Ok(())
+        }
+
+        // Compute sizes of nested messages
+        #[allow(unused_variables)]
+        fn compute_size(&self) -> u64 {
+            let mut my_size = 0;
+            if let Some(v) = self.major {
+                my_size += ::protobuf::rt::uint32_size(1, v);
+            }
+            if let Some(v) = self.minor {
+                my_size += ::protobuf::rt::uint32_size(2, v);
+            }
+            my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+            self.special_fields.cached_size().set(my_size as u32);
+            my_size
+        }
+
+        fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+            if let Some(v) = self.major {
+                os.write_uint32(1, v)?;
+            }
+            if let Some(v) = self.minor {
+                os.write_uint32(2, v)?;
+            }
+            os.write_unknown_fields(self.special_fields.unknown_fields())?;
+            ::std::result::Result::Ok(())
+        }
+
+        fn special_fields(&self) -> &::protobuf::SpecialFields {
+            &self.special_fields
+        }
+
+        fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+            &mut self.special_fields
+        }
+
+        fn new() -> ExtAppSdkVersion {
+            ExtAppSdkVersion::new()
+        }
+
+        fn clear(&mut self) {
+            self.major = ::std::option::Option::None;
+            self.minor = ::std::option::Option::None;
+            self.special_fields.clear();
+        }
+
+        fn default_instance() -> &'static ExtAppSdkVersion {
+            static instance: ExtAppSdkVersion = ExtAppSdkVersion {
+                major: ::std::option::Option::None,
+                minor: ::std::option::Option::None,
+                special_fields: ::protobuf::SpecialFields::new(),
+            };
+            &instance
+        }
+    }
+
+    impl ::protobuf::MessageFull for ExtAppSdkVersion {
+        fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+            static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+            descriptor.get(|| super::file_descriptor().message_by_package_relative_name("ExtAppEnvInfo.ExtAppSdkVersion").unwrap()).clone()
+        }
+    }
+
+    impl ::std::fmt::Display for ExtAppSdkVersion {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            ::protobuf::text_format::fmt(self, f)
+        }
+    }
+
+    impl ::protobuf::reflect::ProtobufValue for ExtAppSdkVersion {
+        type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+    }
+}
+
+#[derive(Clone,Copy,PartialEq,Eq,Debug,Hash)]
+// @@protoc_insertion_point(enum:hw.trezor.messages.extapp.ExtAppAbiPlatform)
+pub enum ExtAppAbiPlatform {
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.extapp.ExtAppAbiPlatform.ARMV8M)
+    ARMV8M = 0,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.extapp.ExtAppAbiPlatform.LINUX_X86_64)
+    LINUX_X86_64 = 1,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.extapp.ExtAppAbiPlatform.MACOS_AARCH64)
+    MACOS_AARCH64 = 2,
+}
+
+impl ::protobuf::Enum for ExtAppAbiPlatform {
+    const NAME: &'static str = "ExtAppAbiPlatform";
+
+    fn value(&self) -> i32 {
+        *self as i32
+    }
+
+    fn from_i32(value: i32) -> ::std::option::Option<ExtAppAbiPlatform> {
+        match value {
+            0 => ::std::option::Option::Some(ExtAppAbiPlatform::ARMV8M),
+            1 => ::std::option::Option::Some(ExtAppAbiPlatform::LINUX_X86_64),
+            2 => ::std::option::Option::Some(ExtAppAbiPlatform::MACOS_AARCH64),
+            _ => ::std::option::Option::None
+        }
+    }
+
+    fn from_str(str: &str) -> ::std::option::Option<ExtAppAbiPlatform> {
+        match str {
+            "ARMV8M" => ::std::option::Option::Some(ExtAppAbiPlatform::ARMV8M),
+            "LINUX_X86_64" => ::std::option::Option::Some(ExtAppAbiPlatform::LINUX_X86_64),
+            "MACOS_AARCH64" => ::std::option::Option::Some(ExtAppAbiPlatform::MACOS_AARCH64),
+            _ => ::std::option::Option::None
+        }
+    }
+
+    const VALUES: &'static [ExtAppAbiPlatform] = &[
+        ExtAppAbiPlatform::ARMV8M,
+        ExtAppAbiPlatform::LINUX_X86_64,
+        ExtAppAbiPlatform::MACOS_AARCH64,
+    ];
+}
+
+impl ::protobuf::EnumFull for ExtAppAbiPlatform {
+    fn enum_descriptor() -> ::protobuf::reflect::EnumDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::EnumDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().enum_by_package_relative_name("ExtAppAbiPlatform").unwrap()).clone()
+    }
+
+    fn descriptor(&self) -> ::protobuf::reflect::EnumValueDescriptor {
+        let index = *self as usize;
+        Self::enum_descriptor().value_by_index(index)
+    }
+}
+
+impl ::std::default::Default for ExtAppAbiPlatform {
+    fn default() -> Self {
+        ExtAppAbiPlatform::ARMV8M
+    }
+}
+
+impl ExtAppAbiPlatform {
+    fn generated_enum_descriptor_data() -> ::protobuf::reflect::GeneratedEnumDescriptorData {
+        ::protobuf::reflect::GeneratedEnumDescriptorData::new::<ExtAppAbiPlatform>("ExtAppAbiPlatform")
+    }
+}
+
 static file_descriptor_proto_data: &'static [u8] = b"\
     \n\x15messages-extapp.proto\x12\x19hw.trezor.messages.extapp\x1a\x15mess\
     ages-common.proto\"|\n\nExtAppLoad\x12\x0e\n\x02id\x18\x01\x20\x02(\tR\
@@ -1927,8 +2495,16 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     R\ninstanceId\x12\x1d\n\nmessage_id\x18\x02\x20\x02(\rR\tmessageId\x12\
     \x12\n\x04data\x18\x03\x20\x02(\x0cR\x04data\"C\n\x0eExtAppResponse\x12\
     \x1d\n\nmessage_id\x18\x01\x20\x02(\rR\tmessageId\x12\x12\n\x04data\x18\
-    \x02\x20\x02(\x0cR\x04dataB4\n#com.satoshilabs.trezor.lib.protobufB\rMes\
-    sageExtApp\
+    \x02\x20\x02(\x0cR\x04data\"\x12\n\x10GetExtAppEnvInfo\"\x9f\x02\n\rExtA\
+    ppEnvInfo\x12O\n\x0cabi_platform\x18\x01\x20\x02(\x0e2,.hw.trezor.messag\
+    es.extapp.ExtAppAbiPlatformR\x0babiPlatform\x12\x1f\n\x0babi_version\x18\
+    \x02\x20\x02(\rR\nabiVersion\x12\\\n\x0csdk_versions\x18\x03\x20\x03(\
+    \x0b29.hw.trezor.messages.extapp.ExtAppEnvInfo.ExtAppSdkVersionR\x0bsdkV\
+    ersions\x1a>\n\x10ExtAppSdkVersion\x12\x14\n\x05major\x18\x01\x20\x02(\r\
+    R\x05major\x12\x14\n\x05minor\x18\x02\x20\x02(\rR\x05minor*D\n\x11ExtApp\
+    AbiPlatform\x12\n\n\x06ARMV8M\x10\0\x12\x10\n\x0cLINUX_X86_64\x10\x01\
+    \x12\x11\n\rMACOS_AARCH64\x10\x02B4\n#com.satoshilabs.trezor.lib.protobu\
+    fB\rMessageExtApp\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file
@@ -1947,7 +2523,7 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
         let generated_file_descriptor = generated_file_descriptor_lazy.get(|| {
             let mut deps = ::std::vec::Vec::with_capacity(1);
             deps.push(super::messages_common::file_descriptor().clone());
-            let mut messages = ::std::vec::Vec::with_capacity(10);
+            let mut messages = ::std::vec::Vec::with_capacity(13);
             messages.push(ExtAppLoad::generated_message_descriptor_data());
             messages.push(ExtAppLoaded::generated_message_descriptor_data());
             messages.push(ExtAppHeaderRequest::generated_message_descriptor_data());
@@ -1958,7 +2534,11 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
             messages.push(ExtAppDataChunkAck::generated_message_descriptor_data());
             messages.push(ExtAppMessage::generated_message_descriptor_data());
             messages.push(ExtAppResponse::generated_message_descriptor_data());
-            let mut enums = ::std::vec::Vec::with_capacity(0);
+            messages.push(GetExtAppEnvInfo::generated_message_descriptor_data());
+            messages.push(ExtAppEnvInfo::generated_message_descriptor_data());
+            messages.push(ext_app_env_info::ExtAppSdkVersion::generated_message_descriptor_data());
+            let mut enums = ::std::vec::Vec::with_capacity(1);
+            enums.push(ExtAppAbiPlatform::generated_enum_descriptor_data());
             ::protobuf::reflect::GeneratedFileDescriptor::new_generated(
                 file_descriptor_proto(),
                 deps,

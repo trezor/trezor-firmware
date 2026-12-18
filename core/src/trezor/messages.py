@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from trezor.enums import EthereumDataType  # noqa: F401
     from trezor.enums import EthereumERC7730ContainerPath  # noqa: F401
     from trezor.enums import EthereumERC7730FieldFormatterType  # noqa: F401
+    from trezor.enums import ExtAppAbiPlatform  # noqa: F401
     from trezor.enums import FailureType  # noqa: F401
     from trezor.enums import HomescreenFormat  # noqa: F401
     from trezor.enums import InputScriptType  # noqa: F401
@@ -4381,6 +4382,46 @@ if TYPE_CHECKING:
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["ExtAppResponse"]:
+            return isinstance(msg, cls)
+
+    class GetExtAppEnvInfo(protobuf.MessageType):
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["GetExtAppEnvInfo"]:
+            return isinstance(msg, cls)
+
+    class ExtAppEnvInfo(protobuf.MessageType):
+        abi_platform: "ExtAppAbiPlatform"
+        abi_version: "int"
+        sdk_versions: "list[ExtAppSdkVersion]"
+
+        def __init__(
+            self,
+            *,
+            abi_platform: "ExtAppAbiPlatform",
+            abi_version: "int",
+            sdk_versions: "list[ExtAppSdkVersion] | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["ExtAppEnvInfo"]:
+            return isinstance(msg, cls)
+
+    class ExtAppSdkVersion(protobuf.MessageType):
+        major: "int"
+        minor: "int"
+
+        def __init__(
+            self,
+            *,
+            major: "int",
+            minor: "int",
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["ExtAppSdkVersion"]:
             return isinstance(msg, cls)
 
     class MoneroTransactionSourceEntry(protobuf.MessageType):
