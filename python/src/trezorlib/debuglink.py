@@ -22,16 +22,16 @@ import re
 import textwrap
 import time
 import typing as t
-import warnings
 from contextlib import contextmanager
 from copy import deepcopy
+from dataclasses import dataclass
 from enum import Enum, IntEnum, auto
 from itertools import zip_longest
 from pathlib import Path
 
 from mnemonic import Mnemonic
 
-from . import client, mapping, messages, models, protobuf, protocol_v1
+from . import client, extapp, mapping, messages, models, protobuf, protocol_v1
 from .exceptions import DeviceLockedError, TrezorFailure
 from .log import DUMP_BYTES
 from .messages import DebugTouchEventType, DebugWaitType
@@ -527,6 +527,52 @@ def _make_input_func(
     return input_func  # type: ignore [Parameter name mismatch]
 
 
+@dataclass(frozen=True)
+class GcInfo:
+    """GC heap statistics reported by the firmware, in bytes."""
+
+    free: int
+    total: int
+    max_free: int | None = None
+    used: int | None = None
+    # Since the previous fetch:
+    count: int | None = None
+    used_min: int | None = None
+    used_max: int | None = None
+
+    @classmethod
+    def from_items(cls, items: t.Iterable[messages.DebugLinkGcInfoItem]) -> GcInfo:
+        known = cls.__dataclass_fields__
+        return cls(**{item.name: item.value for item in items if item.name in known})
+
+    def __str__(self) -> str:
+        if not self.total:
+            # older firmware doesn't report GC stats
+            return f"free={self.free}"
+        parts = [f"free={100 * self.free / self.total:.2f}%"]
+        if self.max_free is not None:
+            parts.append(f"max_free={100 * self.max_free / self.total:.2f}%")
+        parts.append(f"total={self.total}")
+        for key in ("count", "used_min", "used_max"):
+            if (value := getattr(self, key)) is not None:
+                parts.append(f"{key}={value}")
+        return " ".join(parts)
+
+
+@dataclass(frozen=True)
+class GcLeak:
+    """Free GC heap memory decreased between two checks."""
+
+    before: GcInfo
+    after: GcInfo
+
+    def __str__(self) -> str:
+        return (
+            f"GC leak found: free {self.before.free} -> {self.after.free} bytes "
+            f"({self.before} -> {self.after})"
+        )
+
+
 class DebugLink:
     def __init__(self, transport: Transport, auto_interact: bool = True) -> None:
         transport.open(reopen=True)
@@ -552,7 +598,7 @@ class DebugLink:
         self.input_wait_type = DebugWaitType.IMMEDIATE
 
         # For detecting GC leaks / heap fragmentation
-        self.prev_gc_info: dict[str, int] = {}
+        self.prev_gc_info: GcInfo | None = None
 
     @property
     def legacy_ui(self) -> bool:
@@ -984,42 +1030,39 @@ class DebugLink:
         im.save(img_location)
         self.t1_screenshot_counter += 1
 
-    def check_gc_info(self, fail_on_gc_leak: bool = True) -> None:
-        """Fetch GC heap information and check for leaks."""
+    def get_gc_info(self) -> GcInfo | None:
+        """Fetch GC heap information, or None if the firmware does not support it.
+
+        Note that the firmware resets the `count` and `used_{min,max}` statistics
+        on every call.
+        """
         if not self.has_gc_info:
-            return
+            return None
 
         resp = self._call(
             messages.DebugLinkGetGcInfo(), expect=messages.DebugLinkGcInfo
         )
-        info = dict(sorted((item.name, item.value) for item in resp.items))
-        if info["total"]:
-            # older firmware doesn't report GC stats
-            stats = "".join(
-                f" {key}={info[key]}"
-                for key in ("count", "used_min", "used_max")
-                if key in info
-            )
-            LOG.debug(
-                "GC info: free=%.2f%% max_free=%.2f%% total=%d%s",
-                100 * info["free"] / info["total"],
-                100 * info["max_free"] / info["total"],
-                info["total"],
-                stats,
-            )
+        info = GcInfo.from_items(resp.items)
+        LOG.debug("GC info: %s", info)
+        return info
+
+    def check_gc_info(self) -> GcLeak | None:
+        """Fetch GC heap information and compare it with the previous check.
+
+        Returns the leak if free heap memory decreased since the previous check.
+        What to do about it is up to the caller.
+        """
+        info = self.get_gc_info()
+        if info is None:
+            return None
 
         prev_info = self.prev_gc_info
         self.prev_gc_info = info
 
-        if not prev_info:
-            return
         # Free heap memory should not decrease
-        if info["free"] < prev_info["free"]:
-            msg = f"GC leak found: {prev_info} -> {info}"
-            if fail_on_gc_leak:
-                raise AssertionError(msg)
-            else:
-                warnings.warn(msg)
+        if prev_info is not None and info.free < prev_info.free:
+            return GcLeak(before=prev_info, after=info)
+        return None
 
 
 del _make_input_func
@@ -1528,7 +1571,7 @@ class TrezorTestContext:
         self.transport.open(reopen=True)
 
         # debug-specific initialization
-        self.ui: DebugUI = DebugUI(self.debug)
+        self.ui: t.Any = DebugUI(self.debug)
         self.app.pin_callback = self.ui.get_pin
         self.app.button_callback = self.ui.button_request
         self.reset_debug_features()
@@ -1550,6 +1593,13 @@ class TrezorTestContext:
         self.expected_responses: list[MessageFilter] | None = None
         self.actual_responses: list[protobuf.MessageType] = []
         self.filters: dict[
+            type[protobuf.MessageType],
+            t.Callable[[protobuf.MessageType], protobuf.MessageType],
+        ] = {}
+        self.reset_resp_mappings()
+
+    def reset_resp_mappings(self) -> None:
+        self.resp_mappings: dict[
             type[protobuf.MessageType],
             t.Callable[[protobuf.MessageType], protobuf.MessageType],
         ] = {}
@@ -1744,9 +1794,46 @@ class TrezorTestContext:
         else:
             self.filters[message_type] = callback
 
+    def set_resp_mapping(
+        self,
+        message_type: type[protobuf.MessageType],
+        callback: t.Callable[[protobuf.MessageType], protobuf.MessageType] | None,
+    ) -> None:
+        """Map received messages of `message_type` before they are checked against
+        `set_expected_responses` at the end of the `with` block.
+
+        The `callback` accepts a message and returns the message to compare instead.
+        It does not change what is sent or what `session.call` returns.
+
+        Useful when a response wraps the message to check, e.g. an `ExtAppResponse`
+        carrying an app's own message.
+        """
+        if not self.in_with_statement:
+            raise RuntimeError("Must be called inside 'with' statement")
+
+        if callback is None:
+            del self.resp_mappings[message_type]
+        else:
+            self.resp_mappings[message_type] = callback
+
     def _filter_message(self, msg: protobuf.MessageType) -> protobuf.MessageType:
         message_type = msg.__class__
         callback = self.filters.get(message_type)
+        if callable(callback):
+            return callback(deepcopy(msg))
+        else:
+            return msg
+
+    @staticmethod
+    def _map_resp_message(
+        msg: protobuf.MessageType,
+        resp_mappings: dict[
+            type[protobuf.MessageType],
+            t.Callable[[protobuf.MessageType], protobuf.MessageType],
+        ],
+    ) -> protobuf.MessageType:
+        message_type = msg.__class__
+        callback = resp_mappings.get(message_type)
         if callable(callback):
             return callback(deepcopy(msg))
         else:
@@ -1762,9 +1849,10 @@ class TrezorTestContext:
     def __exit__(self, exc_type: t.Any, value: t.Any, _traceback: t.Any) -> None:
         __tracebackhide__ = True  # for pytest # pylint: disable=W0612
 
-        # copy expected/actual responses before clearing them
+        # copy expected/actual responses and mappings before clearing them
         expected_responses = self.expected_responses
         actual_responses = self.actual_responses
+        resp_mappings = self.resp_mappings
 
         # grab a copy of the inputflow generator to raise an exception through it
         if isinstance(self.ui, DebugUI):
@@ -1777,7 +1865,7 @@ class TrezorTestContext:
         if exc_type is None:
             # If no other exception was raised, evaluate missed responses
             # (raises AssertionError on mismatch)
-            self._verify_responses(expected_responses, actual_responses)
+            self._verify_responses(expected_responses, actual_responses, resp_mappings)
         elif isinstance(input_flow, t.Generator):
             # Propagate the exception through the input flow, so that we see in
             # traceback where it is stuck.
@@ -1789,6 +1877,10 @@ class TrezorTestContext:
         cls,
         expected: list[MessageFilter] | None,
         actual: list[protobuf.MessageType],
+        resp_mappings: dict[
+            type[protobuf.MessageType],
+            t.Callable[[protobuf.MessageType], protobuf.MessageType],
+        ],
     ) -> None:
         __tracebackhide__ = True  # for pytest # pylint: disable=W0612
 
@@ -1805,12 +1897,13 @@ class TrezorTestContext:
                     )
                 raise AssertionError("\n".join(output))
 
-            if act is None:
+            act_mapped = cls._map_resp_message(act, resp_mappings)
+            if act_mapped is None:
                 output = cls._expectation_lines(expected, i)
                 output.append("This and the following message was not received.")
                 raise AssertionError("\n".join(output))
 
-            if not exp.match(act):
+            if not exp.match(act_mapped):
                 output = cls._expectation_lines(expected, i)
                 output.append("Actually received:")
                 output.append(textwrap.indent(protobuf.format_message(act), "    "))
@@ -1938,6 +2031,13 @@ def load_device(
         expect=messages.Success,
     )
     session.refresh_features()
+
+
+def load_extapp(session: client.Session, tapp_file: Path) -> int:
+    # Tests always want the freshly built binary: without `match_fingerprint`, the
+    # device keeps serving an already installed app with the same id/version.
+    # With it, the installed app is reused only if its fingerprint matches.
+    return extapp.load_tapp(session, tapp_file, match_fingerprint=True)
 
 
 # keep the old name for compatibility
