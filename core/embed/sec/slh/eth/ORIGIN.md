@@ -1,5 +1,8 @@
 # Origin and licence: internal benchmarking only
 
+> **TODO: licence to be clarified.** These files have no licence. Downloaded from
+> <https://github.com/TomWambsgans/hardware-wallet-benchmark/tree/6b92def295e1e4b1d17a5131702601dd59b3a63d/ledger-app/src/crypto>.
+
 `keccak*`, `sha256*` and `blake2s*` here are copied, unchanged apart from an attribution
 header in each file, from
 [TomWambsgans/hardware-wallet-benchmark](https://github.com/TomWambsgans/hardware-wallet-benchmark)
