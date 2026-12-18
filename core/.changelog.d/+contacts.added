@@ -1,0 +1,1 @@
+Experimental contacts: a wallet's contact identity, contact names and an attested messaging key (ContactGetIdentity, ContactAuthorize, ContactAttestMessagingKey).
