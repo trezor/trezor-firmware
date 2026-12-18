@@ -36,12 +36,18 @@ typedef enum : uint64_t {
   BOOT_COMMAND_STOP_AND_WAIT = 0x0FC35A96,
   // Stop in the bootloader and bring up the host link immediately
   BOOT_COMMAND_STOP_AND_CONNECT = 0x3B7E1C64,
-  // Do not ask anything, install an upgrade
+  // Do not ask anything, install an upgrade the user confirmed in firmware
   BOOT_COMMAND_INSTALL_UPGRADE = 0xFA4A5C8D,
+  // Continue a two-phase install staged by the bootloader itself (set by the
+  // bootloader only; the firmware body may be invalid at this point)
+  BOOT_COMMAND_CONTINUE_UPGRADE = 0x6D2F84B1,
   // Show RSOD and wait for user input
   BOOT_COMMAND_SHOW_RSOD = 0x7CD945A0,
   // Wipe the device
   BOOT_COMMAND_WIPE = 0xD965CE36,
+  // Factory reset without asking (as the bootloader menu's): erase the
+  // firmware and all user data, leaving an empty device; no arguments
+  BOOT_COMMAND_FACTORY_RESET = 0xFA541ADC,
   // Reboot the device as if it was powered on
   BOOT_COMMAND_REBOOT = 0xA5C3D4E2,
   // Power off the device

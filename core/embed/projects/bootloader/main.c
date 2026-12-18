@@ -42,6 +42,10 @@
 #include <sec/boot_ucb.h>
 #endif
 
+#ifdef PQ_SECURE_BOOT
+#include <sec/boot_header.h>
+#endif
+
 #ifdef USE_PVD
 #include <sys/pvd.h>
 #endif
@@ -104,6 +108,7 @@
 #include "ui_helpers.h"
 #include "version_check.h"
 #include "wire/wire_iface_usb.h"
+#include "workflow/wf_nrf_ota.h"
 #include "workflow/workflow.h"
 
 #ifdef DEBUGLINK
@@ -123,6 +128,20 @@ void (*volatile firmware_jump_fn)(void) = failed_jump_to_firmware;
 static secbool is_manufacturing_mode(void) {
   unit_properties_init();
 
+#ifdef PQ_SECURE_BOOT
+  // Tree layout: manufacturing mode is the prodtest variant recorded in the
+  // write-protected boot header firmware_type.
+  // FIH: the is_custom test is redundant on purpose -- a second independent
+  // compare of the same value; do not simplify it away.
+  const boot_header_auth_t *bl = boot_header_auth_get(BOOTLOADER_START);
+  const boot_header_unauth_t *unauth =
+      (bl != NULL) ? boot_header_unauth_get(bl) : NULL;
+  if (unauth == NULL ||
+      fw_variant_is_custom(unauth->firmware_type) != secfalse ||
+      unauth->firmware_type != FW_VARIANT_SEC_PRODTEST) {
+    return secfalse;
+  }
+#else
   vendor_header vhdr;
   memset(&vhdr, 0, sizeof(vhdr));
   (void)!read_vendor_header((const uint8_t *)FIRMWARE_START,
@@ -131,6 +150,7 @@ static secbool is_manufacturing_mode(void) {
   if ((vhdr.vtrust & VTRUST_ALLOW_PROVISIONING) != VTRUST_ALLOW_PROVISIONING) {
     return secfalse;
   }
+#endif
 
 #if (defined TREZOR_MODEL_T3T1 || defined TREZOR_MODEL_T3W1)
   // on T3T1 and T3W1, tester needs to run without touch and tamper, so making
@@ -546,12 +566,30 @@ int bootloader_main(void) {
     reboot_or_halt_after_rsod();
   }
 
+  if (bootargs_get_command() == BOOT_COMMAND_FACTORY_RESET) {
+#ifdef LAZY_DISPLAY_INIT
+    // Only a failure shows anything.
+    display_init(DISPLAY_RESET_CONTENT);
+#endif
+    // The bootloader menu's factory reset, without asking. No screen: an
+    // empty device is a state, not an event.
+    if (sectrue != factory_reset(NULL, NULL)) {
+      error_shutdown("Factory reset failed");
+    }
+    reboot_device();
+  }
+
   ui_screen_boot_stage_1(false);
 
 #ifdef TREZOR_EMULATOR
   // wait a bit so that the empty lock icon is visible
   // (on a real device, we are waiting for touch init which takes longer)
   hal_delay(400);
+#endif
+
+#if defined(PQ_SECURE_BOOT) && defined(USE_SMP)
+  // Push a staged nRF image before any BLE use (no-op on a normal boot).
+  nrf_ota_resume_boot();
 #endif
 
   volatile secbool auto_upgrade = secfalse;
@@ -583,8 +621,16 @@ int bootloader_main(void) {
       connect_to_host = sectrue;
       break;
     case BOOT_COMMAND_INSTALL_UPGRADE:
+      // Consent obtained in the firmware UI (hash in bootargs); firmware was
+      // running, so its body must still be valid.
       if (fw.firmware_present == sectrue) {
-        // continue without user interaction
+        auto_upgrade = sectrue;
+      }
+      break;
+    case BOOT_COMMAND_CONTINUE_UPGRADE:
+      // Phase 2 of the bootloader's own install: the firmware body may be
+      // invalid after the bootloader swap, so only a valid header is required.
+      if (fw.header_present == sectrue) {
         auto_upgrade = sectrue;
       }
       break;
@@ -649,7 +695,8 @@ int bootloader_main(void) {
 #endif
 
     if (fw.header_present == sectrue) {
-      if (auto_upgrade == sectrue && fw.firmware_present == sectrue) {
+      // A pre-authorized update continues even with an invalid firmware body.
+      if (auto_upgrade == sectrue) {
         result = workflow_auto_update(&fw);
       } else {
         result = workflow_bootloader(&fw, connect_to_host);

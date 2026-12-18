@@ -23,7 +23,7 @@
 #include <trezor_model.h>
 #include <trezor_rtl.h>
 
-#include <sec/image.h>
+#include <sec/fwutils.h>
 #include <sec/secret_keys.h>
 #include <sys/flash_otp.h>
 #include <sys/mpu.h>
@@ -36,13 +36,12 @@
 void storage_salt_get(storage_salt_t* salt) {
   memset(salt, 0, sizeof(*salt));
 
-  vendor_header vhdr = {0};
-  ensure(read_vendor_header((const uint8_t*)FIRMWARE_START,
-                            VENDOR_HEADER_MAX_SIZE, &vhdr),
-         NULL);
+  // The storage-domain identity.
+  fw_variant_t fw_type = FW_VARIANT_NONE;
+  ensure(firmware_get_type(&fw_type), "Invalid firmware header");
 
   _Static_assert(SECRET_KEY_STORAGE_SALT_SIZE <= sizeof(salt->bytes));
-  secbool retval = secret_key_storage_salt(vhdr.fw_type, salt->bytes);
+  secbool retval = secret_key_storage_salt(fw_type, salt->bytes);
 
 #if PRODUCTION
   ensure(retval, "Failed to get storage salt");

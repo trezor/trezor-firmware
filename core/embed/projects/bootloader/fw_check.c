@@ -155,7 +155,7 @@ void fw_check(fw_check_info_t *fw_info) {
 
   // Layout-agnostic display info for the bootloader intro screen.
   if (hdr != NULL) {
-    fw_info->ui.version = hdr->version;
+    fw_info->ui.firmware_version = hdr->version;
     fw_info->ui.vendor_str = vhdr.vstr;
     fw_info->ui.vendor_str_len = vhdr.vstr_len;
     fw_info->ui.vendor_img = vhdr.vimg;
@@ -252,7 +252,7 @@ void fw_run_prepare(fw_run_info_t *info) {
       ((vhdr.vtrust & VTRUST_NO_CLICK) == VTRUST_NO_CLICK) * sectrue;
 
   bool show_string = (vhdr.vtrust & VTRUST_NO_STRING) == 0;
-  info->ui.version = hdr->version;
+  info->ui.firmware_version = hdr->version;
   info->ui.vendor_str = show_string ? vhdr.vstr : NULL;
   info->ui.vendor_str_len = show_string ? vhdr.vstr_len : 0;
   info->ui.vendor_img = vhdr.vimg;

@@ -66,6 +66,11 @@ void __attribute__((noreturn)) reboot_and_connect(void);
 // with the firmware installation.
 void __attribute__((noreturn)) reboot_and_upgrade(const uint8_t hash[32]);
 
+// Reboots the device and continues a two-phase install staged by the
+// bootloader itself. Bootloader-internal, no syscall/smcall bridge; what
+// phase 2 installs is pinned in the staged boot header, not in bootargs.
+void __attribute__((noreturn)) reboot_and_continue_upgrade(void);
+
 #ifdef USE_BOOTARGS_RSOD
 // Resets the device with post-mortem information in bootargs
 // so that the bootloader can display it.
@@ -77,6 +82,11 @@ void __attribute__((noreturn)) reboot_with_rsod(
 // RSOD with wipe information is displayed.
 void __attribute__((noreturn)) reboot_and_wipe(
     const bootutils_wipe_info_t *info);
+
+// Resets the device into a factory reset, as the bootloader menu's but without
+// asking: erases the firmware and all user data, leaving an empty device that
+// boots into the bootloader (end of factory testing). No screen is shown.
+void __attribute__((noreturn)) reboot_and_factory_reset(void);
 
 // Allows the user to read the displayed error message and then
 // reboots the device or waits for power-off.
