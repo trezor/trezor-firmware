@@ -61,6 +61,8 @@ prodtest = []
 
 asan = []
 emulator = []
+# ARM emulator: the emulator (with `emulator`) or its coreapp (without)
+arm_emu = []
 production = []
 
 # --------------------------------------------------------------------------

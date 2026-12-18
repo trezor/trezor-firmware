@@ -959,7 +959,7 @@ impl<'a> MpyBuilder<'a> {
         let ble = py_bool(cfg!(feature = "ble"));
         let btc_only = py_bool(cfg!(not(feature = "universal_fw")));
         let button = py_bool(cfg!(feature = "button"));
-        let emulator = py_bool(cfg!(feature = "emulator"));
+        let emulator = py_bool(cfg!(any(feature = "emulator", feature = "arm_emu")));
         let haptic = py_bool(cfg!(feature = "haptic"));
         let mcu_attestation = py_bool(cfg!(feature = "mcu_attestation"));
         let miniscript = py_bool(cfg!(feature = "miniscript"));

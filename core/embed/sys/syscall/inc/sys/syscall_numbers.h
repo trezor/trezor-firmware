@@ -222,6 +222,18 @@ typedef enum {
   SYSCALL_TELEMETRY_GET,
   SYSCALL_TROPIC_ENSURE_FW_UPDATED,
   SYSCALL_TROPIC_GET_UPDATE_STATE,
+
+#ifdef TREZOR_ARM_EMU
+  // ARM emulator's debugging facilities, numbered apart so that the device
+  // syscalls keep their numbers
+  SYSCALL_RNG_RESEED = 0x10000,
+  SYSCALL_PM_SET_EMU_BATTERY_STATE,
+  SYSCALL_DISPLAY_RECORD_START,
+  SYSCALL_DISPLAY_RECORD_STOP,
+  SYSCALL_DISPLAY_IS_RECORDING,
+  SYSCALL_DISPLAY_RECORD_SCREEN,
+#endif
+
   // ------------------------------------------------------
   // Following syscalls are executed in kernel thread mode
 

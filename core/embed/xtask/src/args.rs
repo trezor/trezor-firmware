@@ -195,6 +195,9 @@ pub struct TestArgs {
     /// Filter tests to run
     #[arg(long, num_args = 1..)]
     pub filter: Vec<String>,
+    /// Features to enable besides `test` (e.g. `test_arm_emu` of `sys`)
+    #[arg(long, num_args = 1..)]
+    pub features: Vec<String>,
 }
 
 #[derive(Args, Debug)]
@@ -322,5 +325,16 @@ mod tests {
             };
             assert_eq!(args.args, [flag]);
         }
+    }
+
+    #[test]
+    fn test_takes_extra_features() {
+        let cli =
+            Cli::try_parse_from(["xtask", "test", "sys", "--features", "test_arm_emu"]).unwrap();
+        let Cmd::Test(args) = cli.command else {
+            panic!("expected the test command");
+        };
+        assert_eq!(args.packages, ["sys"]);
+        assert_eq!(args.features, ["test_arm_emu"]);
     }
 }

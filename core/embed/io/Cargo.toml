@@ -48,6 +48,8 @@ button = []
 display = []
 dma2d = []
 emulator = ["sec/emulator"]
+# ARM emulator: the emulator (with `emulator`) or its coreapp (without)
+arm_emu = ["sys/arm_emu"]
 fancy_fatal_error = []
 haptic = ["sys/i2c_bus"]
 hw_jpeg_decoder = []
@@ -133,6 +135,18 @@ test = [
     "sec/secret",
     "display_panel_lx250a2401a",
     "smp",
+]
+# Also the ARM emulator's syscall handler tests, which need Unicorn
+test_arm_emu = [
+    "test",
+    "arm_emu",
+    "models/arm_emu",
+    "framebuffer",
+    "ipc",
+    "usb_iface_wire",
+    "sec/storage",
+    "sys/applets",
+    "sys/dbg_console",
 ]
 
 # --------------------------------------------------------------------------

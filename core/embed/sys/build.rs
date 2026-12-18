@@ -1,5 +1,7 @@
 use xbuild::{Result, build_mods};
 
+#[path = "arm_emu/build.rs"]
+mod arm_emu;
 #[path = "bsp/build.rs"]
 mod bsp;
 #[path = "cpuid/build.rs"]
@@ -65,6 +67,7 @@ fn main() -> Result<()> {
         build_mods!(
             lib,
             [
+                arm_emu if cfg!(feature = "arm_emu"),
                 bsp,
                 cpuid,
                 dbg if cfg!(feature = "dbg_console"),

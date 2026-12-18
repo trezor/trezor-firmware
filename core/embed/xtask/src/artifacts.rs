@@ -3,6 +3,7 @@ use std::os::unix;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
+use owo_colors::OwoColorize;
 
 use crate::args::Project;
 use crate::helpers;
@@ -57,9 +58,74 @@ fn copy_if_newer(src: &Path, dst: &Path) -> Result<bool> {
         }
     }
 
+    // Replace rather than overwrite: an emulator still running from `dst`
+    // keeps its file, instead of failing the copy with ETXTBSY
+    if path_entry_exists(dst)? {
+        fs::remove_file(dst).with_context(|| format!("Failed to remove `{}`", dst.display()))?;
+    }
     fs::copy(src, dst)
         .with_context(|| format!("Failed to copy `{}` -> `{}`", src.display(), dst.display()))?;
     Ok(true)
+}
+
+/// Suffix of the ARM emulator's artifacts (`firmware-emu-arm`)
+const ARM_EMU_SUFFIX: &str = "-arm";
+
+/// Name of the ARM coreapp ELF next to the ARM emulator executable, where
+/// `emu.py` looks for it (and passes it as `TREZOR_ARM_COREAPP`)
+const ARM_COREAPP_NAME: &str = "arm-emu-coreapp.elf";
+
+/// Path of the ARM coreapp ELF in `build/artifacts/{MODEL_ID}/`.
+fn arm_coreapp_path(args: &ResolvedBuildArgs) -> Result<PathBuf> {
+    Ok(helpers::build_dir()?
+        .join("artifacts")
+        .join(args.model.model_id())
+        .join(ARM_COREAPP_NAME))
+}
+
+/// Copies the ELF of the ARM firmware build `args` next to the ARM emulator
+/// in `build/artifacts/{MODEL_ID}/`.
+pub fn collect_arm_coreapp(args: &ResolvedBuildArgs) -> Result<()> {
+    let elf = helpers::elf_path(args)?;
+    ensure!(elf.exists(), "ARM coreapp `{}` not found", elf.display());
+    copy_if_newer(&elf, &arm_coreapp_path(args)?)?;
+    Ok(())
+}
+
+/// Warns when an ARM emulator build reuses an ARM coreapp
+/// (`--skip-arm-coreapp`) that was never built for the model.
+pub fn check_arm_coreapp(args: &ResolvedBuildArgs) -> Result<()> {
+    let coreapp = arm_coreapp_path(args)?;
+    if !coreapp.exists() {
+        println!(
+            "{}",
+            format!(
+                "No ARM coreapp `{}` to reuse: build without --skip-arm-coreapp, \
+                 or set TREZOR_ARM_COREAPP when running the emulator",
+                coreapp.display()
+            )
+            .yellow()
+            .bold()
+        );
+    }
+    Ok(())
+}
+
+/// Removes the ARM emulator (`{name}-arm`, its compile commands and its
+/// coreapp) from `artifact_dir`.
+fn remove_arm_emu(artifact_dir: &Path, name: &str) -> Result<()> {
+    for file in [
+        format!("{name}{ARM_EMU_SUFFIX}"),
+        format!("{name}{ARM_EMU_SUFFIX}.cc.json"),
+        ARM_COREAPP_NAME.to_owned(),
+    ] {
+        let path = artifact_dir.join(file);
+        if path_entry_exists(&path)? {
+            fs::remove_file(&path)
+                .with_context(|| format!("Failed to remove `{}`", path.display()))?;
+        }
+    }
+    Ok(())
 }
 
 /// Collects build artifacts into `build/artifacts/{MODEL_ID}/`.
@@ -72,7 +138,14 @@ pub fn collect_artifacts(args: &ResolvedBuildArgs, is_dependency: bool) -> Resul
 
     helpers::ensure_directory(&artifact_dir)?;
 
-    let name = args.project.artifact_name(args.emulator);
+    let mut name = args.project.artifact_name(args.emulator);
+    if args.arm_emu {
+        name.push_str(ARM_EMU_SUFFIX);
+    } else if args.emulator && args.project == Project::Firmware {
+        // `emu.py` runs the ARM emulator when present: a host emulator build
+        // replaces it
+        remove_arm_emu(&artifact_dir, &name)?;
+    }
     let binary_name = args.project.binary_name();
     let profile_dir = helpers::profile_dir(args)?;
     let elf = helpers::elf_path(args)?;

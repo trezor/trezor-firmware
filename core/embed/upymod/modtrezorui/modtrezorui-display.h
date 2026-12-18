@@ -79,7 +79,7 @@ static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mod_trezorui_Display_orientation_obj,
 static mp_obj_t mod_trezorui_Display_record_start(mp_obj_t self,
                                                   mp_obj_t target_directory,
                                                   mp_obj_t refresh_index) {
-#ifdef TREZOR_EMULATOR
+#if defined(TREZOR_EMULATOR) || defined(TREZOR_ARM_EMU)
   mp_buffer_info_t target_dir;
   mp_int_t refresh_idx = mp_obj_get_int(refresh_index);
   // the recording API takes a uint32_t: reject what would not round-trip
@@ -99,7 +99,7 @@ static MP_DEFINE_CONST_FUN_OBJ_3(mod_trezorui_Display_record_start_obj,
 ///     Stops screen recording.
 ///     """
 static mp_obj_t mod_trezorui_Display_record_stop(mp_obj_t self) {
-#ifdef TREZOR_EMULATOR
+#if defined(TREZOR_EMULATOR) || defined(TREZOR_ARM_EMU)
   display_record_stop();
 #endif
   return mp_const_none;

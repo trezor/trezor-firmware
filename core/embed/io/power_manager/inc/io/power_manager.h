@@ -264,7 +264,7 @@ bool pm_driver_resume(void);
  */
 bool pm_driver_is_suspended(void);
 
-#ifdef TREZOR_EMULATOR
+#if defined(TREZOR_EMULATOR) || defined(TREZOR_ARM_EMU)
 /**
  * @brief Set emulated battery state with fine-grained control (emulator only).
  * Pass -1 for any parameter to leave it unchanged.

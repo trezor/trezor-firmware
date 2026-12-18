@@ -16,8 +16,11 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
     }
 
     if cfg!(feature = "emulator") {
+        if cfg!(not(feature = "arm_emu")) {
+            // The ARM emulator runs the ARM coreapp image instead
+            lib.add_source("task/unix/coreapp.c");
+        }
         lib.add_sources([
-            "task/unix/coreapp.c",
             "task/unix/sdl_event.c",
             "task/unix/systask.c",
             "task/unix/system.c",
