@@ -21,7 +21,7 @@ SKIPPED_MESSAGES := Cardano DebugMonero Monero Ontology Ripple SdProtect Tron We
 	StellarSignSorobanAuthorization StellarSorobanAuthorizationSignature SetBrightness \
 	ChangeLanguage DataChunkRequest DataChunkAck Thp \
 	BenchmarkListNames BenchmarkRun BenchmarkNames BenchmarkResult \
-	NostrGetPubkey NostrPubkey NostrSignEvent NostrEventSignature \
+	Nostr \
 	BleUnpair PaymentNotification Evolu \
 	GetSerialNumber SerialNumber \
 	TelemetryGet Telemetry \
