@@ -52,7 +52,7 @@ impl Component for SetBrightnessScreen {
 
     fn event(&mut self, ctx: &mut EventCtx, event: Event) -> Option<Self::Msg> {
         if let Some(HeaderMsg::Cancelled) = self.header.event(ctx, event) {
-            unwrap!(storage::set_brightness(self.brightness));
+            storage::set_brightness(self.brightness);
             return Some(BrightnessScreenMsg::Close);
         }
 
