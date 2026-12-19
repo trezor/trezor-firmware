@@ -5,6 +5,7 @@ from trezor import utils
 from ..keychain import with_keychain
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from typing import Protocol
 
     from trezor.messages import SignTx, TxRequest
@@ -35,6 +36,23 @@ if TYPE_CHECKING:
 
         from ..miniscript import RegisteredPolicy
 
+
+class RegisteredPolicies:
+    def __init__(self, registered_policies: Sequence[RegisteredPolicy]) -> None:
+        self.registered_policies = registered_policies
+
+    def __getitem__(self, i: int) -> RegisteredPolicy:
+        if 0 <= i < len(self.registered_policies):
+            return self.registered_policies[i]
+
+        from trezor.wire import DataError
+
+        raise DataError("Invalid policy index")
+
+
+NO_POLICIES = RegisteredPolicies(())  # always raises on access
+
+
 if utils.USE_MINISCRIPT:
     from apps.ward import WardApp, with_ward
 
@@ -45,14 +63,14 @@ if utils.USE_MINISCRIPT:
         coin: CoinInfo,
         policies: list[MiniscriptPolicy],
         ward: WardStore,
-    ) -> list[RegisteredPolicy]:
+    ) -> RegisteredPolicies:
 
         # Async comprehensions (PEP-530) are not supported:
         # https://docs.micropython.org/en/v1.28.0/differences/python_36.html
         registered = []
         for policy in policies:
             registered.append(await load_policy(coin, policy, ward))
-        return registered
+        return RegisteredPolicies(registered)
 
 
 @with_keychain

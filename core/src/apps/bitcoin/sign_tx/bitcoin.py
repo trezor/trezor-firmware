@@ -13,7 +13,7 @@ from .. import addresses, common, multisig, scripts, writers
 from ..common import ExternalInputType, SigHashType, ecdsa_sign, input_is_external
 from ..ownership import verify_nonownership
 from ..verification import SignatureVerifier
-from . import helpers
+from . import NO_POLICIES, helpers
 from .approvers import CoinJoinApprover
 from .helpers import request_tx_input, request_tx_output
 from .progress import Progress
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from .tx_info import TxInfo
 
     if utils.USE_MINISCRIPT:
-        from ..miniscript import RegisteredPolicy
+        from . import RegisteredPolicies
 
 
 # the number of bytes to preallocate for serialized transaction chunks
@@ -109,7 +109,7 @@ class Bitcoin:
         keychain: Keychain,
         coin: CoinInfo,
         approver: approvers.Approver | None,
-        registered_policies: Sequence[RegisteredPolicy] = (),
+        registered_policies: RegisteredPolicies = NO_POLICIES,
     ) -> None:
         from trezor.messages import (
             TxRequest,
