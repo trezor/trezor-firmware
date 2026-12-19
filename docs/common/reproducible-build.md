@@ -12,26 +12,36 @@ command on usual x86 Linux system.
 ## Building
 
 First you need to determine which *version tag* you want to build:
-* for Trezor One it is `legacy/vX.Y.Z`, e.g. `legacy/v1.10.3`,
-* for newer models, it is `core/vX.Y.Z`, e.g. `core/v2.4.2`.
+* for Trezor One it is `legacy/vX.Y.Z`, e.g. `legacy/v1.14.3`,
+* for newer models, it is `core/vX.Y.Z`, e.g. `core/v2.13.2`.
 
-Assuming you want to build `core/v2.8.3`:
+Assuming you want to build `core/v2.13.2`:
 
 1. install [Docker](https://www.docker.com/)
 2. clone the firmware repository: `git clone https://github.com/trezor/trezor-firmware.git`
 3. go into the firmware directory: `cd trezor-firmware`
-4. checkout the version tag: `git checkout core/v2.8.3`
-5. run: `bash build-docker.sh core/v2.8.3`
+4. checkout the version tag: `git checkout core/v2.13.2`
+5. run: `bash build-docker.sh core/v2.13.2`
 
 After the build finishes the firmware images are located in:
-* `build/legacy/firmware/firmware.bin` and `build/legacy-bitcoinonly/firmware/firmware.bin` for Trezor One,
+* `build/legacy-T1B1/firmware/firmware.bin` and `build/legacy-T1B1-bitcoinonly/firmware/firmware.bin` for Trezor One
+  (`build/legacy/...` and `build/legacy-bitcoinonly/...` for versions before `legacy/v1.13.0`),
 * `build/core-<model>/firmware/firmware.bin` and `build/core-<model>-bitcoinonly/firmware/firmware.bin` for later models.
 
 ### Model identifiers
 
 You can speed up the build process by adding options to the script:
 
-* `--models=A,B,C` to only build for specific model(s) which are not Trezor One.
+* `--models A,B,C` to only build for specific model(s), including Trezor One. Note the space:
+  `--models=A,B,C` is not recognized.
+
+Run `bash build-docker.sh --help` for all options supported by the version you checked out.
+The above applies to `core/v2.9.0` and `legacy/v1.13.0` and later. In older versions:
+
+* `core/v2.8.x`: `--models` selects only the models that are not Trezor One; use `--skip-legacy`
+  or `--skip-core` to skip Trezor One or the other models.
+* `legacy/v1.12.x` and earlier: `--models` is not supported; use `--skip-core` to build only Trezor One.
+* before `legacy/v1.12.1`: `--help` is not supported either; read the script for the available options.
 
 The following models are supported:
 
@@ -45,8 +55,8 @@ The following models are supported:
 Examples:
 
 ```sh
-bash build-docker.sh --models=T1B1 legacy/v1.10.3  # build only for Trezor One
-bash build-docker.sh --models=T3T1 core/v2.8.3  # build only for Trezor Safe 5
+bash build-docker.sh --models T1B1 legacy/v1.14.3  # build only for Trezor One
+bash build-docker.sh --models T3T1 core/v2.13.2  # build only for Trezor Safe 5
 ```
 
 ## Verifying
