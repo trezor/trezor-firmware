@@ -33,9 +33,15 @@ if TYPE_CHECKING:
 # an Authorization object to verify that the user authorized a transaction with
 # these parameters to be executed.
 class Approver:
-    def __init__(self, tx: SignTx, coin: CoinInfo) -> None:
+    def __init__(
+        self,
+        tx: SignTx,
+        coin: CoinInfo,
+        registered_policies: RegisteredPolicies = NO_POLICIES,
+    ) -> None:
         self.coin = coin
-        self.weight = tx_weight.TxWeightCalculator()
+        self.registered_policies = registered_policies
+        self.weight = tx_weight.TxWeightCalculator(registered_policies)
         self.payment_req_verifier: PaymentRequestVerifier | None = None
 
         # amounts in the current transaction
@@ -161,11 +167,10 @@ class BasicApprover(Approver):
         coin: CoinInfo,
         registered_policies: RegisteredPolicies = NO_POLICIES,
     ) -> None:
-        super().__init__(tx, coin)
+        super().__init__(tx, coin, registered_policies)
         self.change_count = 0  # the number of change-outputs
         self.foreign_address_confirmed = False
         self.chunkify = bool(tx.chunkify)
-        self.registered_policies = registered_policies
 
     async def add_internal_input(self, txi: TxInput, node: bip32.HDNode) -> None:
         if not validate_path_against_script_type(self.coin, txi):
@@ -366,15 +371,12 @@ class BasicApprover(Approver):
 
         total = self.total_in - self.change_out
         spending = total - self.external_in
-        try:
-            tx_size_vB = self.weight.get_virtual_size()
-            fee_rate = fee / tx_size_vB
-            # fee_threshold = (coin.maxfee per byte * tx size)
-            fee_threshold = (coin.maxfee_kb / 1000) * tx_size_vB
-        except tx_weight.UnknownWeight:
-            # use a static threshold if weight cannot be estimated
-            fee_threshold = coin.maxfee_kb
-            fee_rate = -1  # will not be shown during confirmation
+        # can be over-estimated in Miniscript
+        tx_size_vB = self.weight.get_virtual_size()
+        # can be under-estimated in Miniscript
+        fee_rate = fee / tx_size_vB
+        # fee_threshold = (coin.maxfee per byte * tx size)
+        fee_threshold = (coin.maxfee_kb / 1000) * tx_size_vB
 
         # fee > (coin.maxfee per byte * tx size)
         if fee > fee_threshold:
@@ -489,6 +491,7 @@ class CoinJoinApprover(Approver):
         self.coordination_fee_base = 0
 
         # Upper bound on the user's contribution to the weight of the transaction.
+        # Doesn't support Miniscript.
         self.our_weight = tx_weight.TxWeightCalculator()
 
     async def add_internal_input(self, txi: TxInput, node: bip32.HDNode) -> None:
