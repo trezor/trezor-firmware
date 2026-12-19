@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+# This file is part of the Trezor project.
+#
+# Copyright (C) SatoshiLabs and contributors
+#
+# This library is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Lesser General Public License version 3
+# as published by the Free Software Foundation.
+#
+# This library is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Lesser General Public License for more details.
+#
+# You should have received the License along with this library.
+# If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.
+
+"""Speed per operation from an SLH benchmark run (SLH_BENCH_JSON of
+tests/device_tests/test_benchmark_slh.py), as a Markdown table: mean, fastest,
+slowest and spread of the runs, and the known-answer check of each set.
+
+With --baseline, a second run (e.g. the artifact of an earlier run) is
+compared operation by operation; --max-slowdown fails the command when an
+operation got slower by more than that many percent.
+
+    core/tools/slh_bench_summary.py slh-bench.json
+    core/tools/slh_bench_summary.py slh-bench.json --baseline old.json --max-slowdown 2
+"""
+
+from __future__ import annotations
+
+import json
+import statistics
+import sys
+from pathlib import Path
+
+import click
+
+
+def load(path: Path) -> dict:
+    return json.loads(path.read_text())
+
+
+def fmt_ms(ms: float) -> str:
+    return f"{ms / 1000:,.2f} s" if ms >= 10_000 else f"{ms:,.1f} ms"
+
+
+@click.command()
+@click.argument("results", type=click.Path(exists=True, path_type=Path))
+@click.option("--baseline", type=click.Path(exists=True, path_type=Path))
+@click.option("--max-slowdown", type=float, help="Fail above this many percent.")
+def cli(results: Path, baseline: Path | None, max_slowdown: float | None) -> None:
+    res = load(results)
+    base = load(baseline)["ms"] if baseline else {}
+    samples = res.get("samples", {})
+    rows = []
+    worst = 0.0
+    head = "| operation | mean | fastest | slowest | spread | runs |"
+    rule = "| --- | ---: | ---: | ---: | ---: | ---: |"
+    if base:
+        head += " baseline | change |"
+        rule += " ---: | ---: |"
+    for name in sorted(res.get("ms", {})):
+        ms = res["ms"][name]
+        s = samples.get(name) or [ms]
+        spread = statistics.pstdev(s) / ms * 100 if len(s) > 1 and ms else 0.0
+        row = (
+            f"| `{name.removeprefix('slh/')}` | {fmt_ms(ms)} | {fmt_ms(min(s))} | "
+            f"{fmt_ms(max(s))} | {spread:.2f}% | {len(s)} |"
+        )
+        if base:
+            b = base.get(name)
+            if b:
+                change = (ms - b) / b * 100
+                worst = max(worst, change)
+                row += f" {fmt_ms(b)} | {change:+.2f}% |"
+            else:
+                row += " — | — |"
+        rows.append(row)
+    print("### Speed per operation\n")
+    print(head)
+    print(rule)
+    print("\n".join(rows) if rows else "| (no results) |")
+    vectors = res.get("vectors", {})
+    if vectors:
+        print("\n### Known answers\n")
+        print("| set / backend | result |")
+        print("| --- | --- |")
+        for k in sorted(vectors):
+            print(f"| `{k}` | {vectors[k]} |")
+    if base and max_slowdown is not None and worst > max_slowdown:
+        print(f"\nSlower than the baseline by {worst:.2f}% (limit {max_slowdown}%).")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    cli()

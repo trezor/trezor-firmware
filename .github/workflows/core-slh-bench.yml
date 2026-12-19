@@ -1,0 +1,174 @@
+name: SLH benchmarks
+run-name: SLH benchmarks on ${{ join(fromJSON(inputs.models_json), ', ') }}
+
+# Signs, verifies and checks the known answers of the SLH signing framework
+# (core/embed/sec/slh) on physical Trezors, and records its footprint.
+# Started by hand: the runs take tens of minutes per model and need the
+# hardware runners of the "Hardware tests" workflow (core-hw.yml), whose
+# devices carry the CI bootloader that flashes without confirmation.
+#
+# Results: per model an artifact with the timings (slh-bench.json), the
+# footprint (slh-footprint.json) and the logs; the tables also go to the
+# job summary. The host tests of the framework run first, on a GitHub runner.
+
+on:
+  workflow_dispatch:
+    inputs:
+      models_json:
+        description: models as a JSON list (T3W1 and T3T2 sign in secmon on the HASH peripheral, the others in the coreapp)
+        type: string
+        required: true
+        default: "[\"T3W1\"]"
+      benchmarks:
+        description: "operations, comma-separated (each run as <set>/<backend>/<op> for every set)"
+        type: string
+        required: true
+        default: "keygen,sign,sign-cached,sign-redundant-progress,sign-cached-redundant-progress,verify,known-answers"
+      sets:
+        description: parameter sets, comma-separated
+        type: string
+        required: true
+        default: "128s,shrincs,bonsai,lean"
+      backend:
+        description: "hash backend; empty: sha2-hw-reseed on T3W1/T3T2, sha2-opt elsewhere"
+        type: string
+        required: false
+        default: ""
+      repeat:
+        description: runs of each benchmark (the result is their mean)
+        type: string
+        required: true
+        default: "3"
+      slh_defines_secure:
+        description: "SLH build switches for secmon (SLH_DEFINES_SECURE), e.g. the full framework with every scheme"
+        type: string
+        required: false
+        default: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=53 SLH_HAVE_DRAFTS=1 SLH_HASH_BLAKE2=1 SLH_HASH_KECCAK=1"
+      slh_defines:
+        description: "SLH build switches for every world (SLH_DEFINES), e.g. SLH_REDUNDANT_PER_STEP=1"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read        # for actions/checkout
+
+jobs:
+  host_tests:
+    name: Host tests of the framework
+    runs-on: ubuntu-latest
+    timeout-minutes: 240  # the fault tests run every redundancy mode
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/environment
+        with:
+          nix-dev-shell: default
+      # Vectors, sphincsplus, the SHRINCS BIP, the fault tests and the
+      # fuzzer, on the default and on every redundancy mode; then the
+      # official ACVP and Bonsai known answers.
+      - run: $NIX_RUN make -C core/embed/sec/slh/tests test test_steps_fuzz profiles PYTHON="uv run python"
+      - run: $NIX_RUN core/embed/sec/slh/tests/test_steps_fuzz
+      # Reference vectors, pinned and checked by SHA-256: NIST ACVP SLH-DSA
+      # (the 128s sets: keyGen, sigGen, sigVer) and the ZIP 274 (Bonsai) KATs.
+      - name: Fetch the reference vectors
+        run: core/embed/sec/slh/tests/fetch_vectors.sh "$RUNNER_TEMP/slh-vectors"
+      - name: ACVP and Bonsai known answers
+        run: |
+          $NIX_RUN make -C core/embed/sec/slh/tests acvp bonsai \
+            ACVP_DIR="$RUNNER_TEMP/slh-vectors" \
+            BONSAI_KAT="$RUNNER_TEMP/slh-vectors/bonsai_kat.json" \
+            PYTHON="uv run python"
+
+  device_bench:
+    name: Benchmarks
+    needs: host_tests
+    runs-on:
+      - self-hosted
+      - ${{ matrix.model == 'T2B1' && 'hw-t2b1' || matrix.model == 'T3T1' && 'hw-t3t1' || matrix.model == 'T3B1' && 'hw-t3b1' || matrix.model == 'T3W1' && 'hw-t3w1' || 'hw-t2t1' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.models_json) }}
+    env:
+      TREZOR_MODEL: ${{ matrix.model }}
+      BOOTLOADER_DEVEL: ${{ matrix.model == 'T2T1' && '0' || '1' }}
+      TT_UHUB_PORT: all
+      # One pytest test runs every selected benchmark, so no per-test limit;
+      # each benchmark call has its own (SLH_BENCH_TIMEOUT, 2 h), the job 12 h.
+      PYTEST_TIMEOUT: 0
+      SLH_BENCH_TIMEOUT: 7200
+      SLH_DEFINES_SECURE: ${{ inputs.slh_defines_secure }}
+      SLH_DEFINES: ${{ inputs.slh_defines }}
+      BENCH_OPS: ${{ inputs.benchmarks }}
+      BENCH_SETS: ${{ inputs.sets }}
+      BENCH_BACKEND: ${{ inputs.backend }}
+      SLH_BENCH_REPEAT: ${{ inputs.repeat }}
+      SLH_BENCH_JSON: slh-bench.json
+    timeout-minutes: 720
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/environment
+        with:
+          nix-dev-shell: default
+      - name: uhubctl
+        run: |
+          $UV_RUN core/tools/check-usb-permissions.py |& tee check-usb-permissions.log
+          $NIX_RUN uhubctl
+      # The benchmark firmware: frozen, debuglink (the tests pair over it),
+      # the SLH benchmark and its switches.
+      - name: Build
+        run: |
+          ARGS="firmware -m $TREZOR_MODEL --benchmark -p test"
+          if [ "$BOOTLOADER_DEVEL" = 1 ]; then ARGS="$ARGS --bootloader-devel"; fi
+          $UV_RUN xtask build $ARGS
+      - name: Footprint
+        run: $UV_RUN core/tools/slh_footprint.py -m "$TREZOR_MODEL" --json slh-footprint.json | tee slh-footprint.txt
+      - run: $UV_RUN ci/hardware_tests/bootstrap.py "$TREZOR_MODEL" core/build/artifacts/latest/firmware.bin
+      - name: Benchmarks
+        run: |
+          if [ -z "$BENCH_BACKEND" ]; then
+            case "$TREZOR_MODEL" in
+              T3W1|T3T2) BENCH_BACKEND=sha2-hw-reseed ;;
+              *) BENCH_BACKEND=sha2-opt ;;
+            esac
+          fi
+          NAMES=""
+          for s in ${BENCH_SETS//,/ }; do
+            for o in ${BENCH_OPS//,/ }; do
+              NAMES="$NAMES,$s/$BENCH_BACKEND/$o"
+            done
+          done
+          export SLH_BENCH_NAMES="${NAMES#,}"
+          echo "benchmarks: $SLH_BENCH_NAMES"
+          $NIX_RUN bash -c "./tools/read-device-log.sh /dev/ttyTREZOR &> trezor.log" &
+          $UV_RUN pytest -v --verbose-log-file pytest.log \
+            tests/device_tests/test_benchmark_slh.py -k test_slh_names -o addopts=
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## SLH benchmarks on $TREZOR_MODEL"
+            echo
+            echo '```'
+            cat slh-footprint.txt 2>/dev/null || true
+            echo '```'
+            $UV_RUN core/tools/slh_bench_summary.py slh-bench.json || echo "(no timings)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
+        with:
+          name: slh-bench-${{ matrix.model }}
+          path: |
+            slh-bench.json
+            slh-footprint.json
+            slh-footprint.txt
+            pytest.log
+            trezor.log
+            check-usb-permissions.log
+          retention-days: 30
+        if: always()
