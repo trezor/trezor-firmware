@@ -103,6 +103,7 @@ SRCS  += script.c
 SRCS  += ripemd160.c
 SRCS  += sha2.c
 SRCS  += sha3.c
+SRCS  += lean_sphincs.c
 SRCS  += hasher.c
 SRCS  += aes/aesccm.c aes/aescrypt.c aes/aesgcm.c aes/aeskey.c aes/aestab.c aes/aes_modes.c aes/gf128mul.c
 SRCS  += ed25519-donna/curve25519-donna-32bit.c ed25519-donna/curve25519-donna-helpers.c ed25519-donna/modm-donna-32bit.c
