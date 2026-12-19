@@ -60,7 +60,8 @@ test_shrincs_only: $(SHRINCS_SRCS) ../inc/sec/slh_shrincs.h ../inc/sec/slh_sign.
 # The benchmark app's secure entry point; `vectors` regenerates its known
 # answers (bench/slh_secure_bench_vectors.h).
 SECURE_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
-	../slh_shrincs.c ../bench/slh_secure_bench.c test_secure_bench.c
+	../slh_shrincs.c ../slh_bonsai.c ../slh_eip8504.c ../bench/slh_secure_bench.c \
+	test_secure_bench.c
 
 test_secure_bench: $(SECURE_SRCS) ../inc/sec/slh_secure_bench.h \
 		../bench/slh_secure_bench_vectors.h \
@@ -126,11 +127,14 @@ acvp: test_slh_acvp
 	$(PYTHON) acvp_vectors.py $(ACVP_DIR) > acvp_vectors.txt
 	./test_slh_acvp acvp_vectors.txt
 
-# The device's official vectors (known-answers): ACVP and the SHRINCS BIP.
+# The device's official vectors (known-answers): ACVP, the SHRINCS BIP,
+# ZIP 274 and EIP-8504 (ACVP_DIR, BONSAI_KAT, EIP8504_DIR: fetch_vectors.sh).
 official: test_shrincs
 	test -f acvp_vectors.txt || $(PYTHON) acvp_vectors.py $(ACVP_DIR) > acvp_vectors.txt
+	test -f bonsai_kat.txt || $(PYTHON) bonsai_vectors.py $(BONSAI_KAT) > bonsai_kat.txt
+	test -f eip8504_vectors.txt || $(PYTHON) eip8504_vectors.py $(EIP8504_DIR) > eip8504_vectors.txt
 	$(PYTHON) official_vectors.py acvp_vectors.txt "$$(./test_shrincs official)" \
-		> ../bench/slh_secure_bench_official.h
+		bonsai_kat.txt eip8504_vectors.txt > ../bench/slh_secure_bench_official.h
 	clang-format -i ../bench/slh_secure_bench_official.h
 
 # ZIP 274 (Bonsai) reference vectors: BONSAI_KAT is valargroup/bonsai's
@@ -145,11 +149,23 @@ bonsai: test_bonsai
 	$(PYTHON) bonsai_vectors.py $(BONSAI_KAT) > bonsai_kat.txt
 	./test_bonsai bonsai_kat.txt
 
+# EIP-8504 (leanSPHINCS) vectors: EIP8504_DIR is ethereum/EthLib's
+# tests/cryptography/sphincs at the commit the EIP names (fetch_vectors.sh).
+EIP8504_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
+	../slh_eip8504.c test_eip8504.c
+
+test_eip8504: $(EIP8504_SRCS) ../inc/sec/slh_eip8504.h ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) -o $@ $(EIP8504_SRCS)
+
+eip8504: test_eip8504
+	$(PYTHON) eip8504_vectors.py $(EIP8504_DIR) > eip8504_vectors.txt
+	./test_eip8504 eip8504_vectors.txt
+
 test_slh_acvp: $(ACVP_SRCS) ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -o $@ $(ACVP_SRCS)
 
 clean:
-	rm -f test_slh_hash test_slh_sign test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai bonsai_kat.txt acvp_vectors.txt ref.o ref_sign.o
+	rm -f test_slh_hash test_slh_sign test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_eip8504 bonsai_kat.txt eip8504_vectors.txt acvp_vectors.txt ref.o ref_sign.o
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
 # entry point: every combination must give the same known answers.
@@ -175,4 +191,4 @@ switches: $(SECURE_SRCS)
 	  echo ok; \
 	done; rm -f test_secure_bench_sw
 
-.PHONY: test acvp bonsai official vectors profiles switches clean
+.PHONY: test acvp bonsai eip8504 official vectors profiles switches clean

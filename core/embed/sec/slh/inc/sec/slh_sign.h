@@ -91,18 +91,11 @@ extern const slh_params *const slh_params_all[];
 extern const size_t slh_params_count;
 
 typedef struct {
-  uint8_t sk_seed[SLH_MAX_N];
-  uint8_t sk_prf[SLH_MAX_N];
+  uint8_t sk_seed[SLH_MAX_SK];
+  uint8_t sk_prf[SLH_MAX_SK];
   uint8_t pk_seed[SLH_MAX_N];
   uint8_t pk_root[SLH_MAX_N];
 } slh_key;
-
-// EIP-8504 key material from its 32-byte seed, as the seed argument of
-// slh_keygen: SK.seed (the seed) || SK.prf = Keccak-256("leanSPHINCS" ||
-// seed || 0x01) || PK.seed = Keccak-256("leanSPHINCS" || seed || 0x00)[:16].
-#if SLH_HAVE_EIP8504
-void slh_eip8504_seed(const uint8_t seed[32], uint8_t out[80]);
-#endif
 
 size_t slh_sig_bytes(const slh_params *p);
 // Bytes of the top-layer cache: the 2^live leaves of the top tree.
@@ -119,8 +112,14 @@ size_t slh_top_cache_bytes(const slh_params *p);
 // bits, for example, would be silently wrong).
 bool slh_params_valid(const slh_params *p);
 
-// seed is SK.seed || SK.prf || PK.seed (3n bytes). Fills top_cache when
-// it is not NULL, so signing can skip rebuilding the top tree, as the
+// Whether backend vt computes set p as specified: within the backend's n
+// and SK.seed length, ZIP 274 (Bonsai) on BLAKE2 alone and EIP-8504
+// (leanSPHINCS) on Keccak-256 alone, the hashes they specify; those two
+// backends compute no other set.
+bool slh_backend_fits(const slh_params *p, const slh_hash_vt *vt);
+
+// seed is SK.seed || SK.prf || PK.seed (2 sk_len + n bytes). Fills top_cache
+// when it is not NULL, so signing can skip rebuilding the top tree, as the
 // Bonsai and leanSPHINCS signers keep it. False for an invalid parameter
 // set (slh_params_valid), with the key zeroed.
 bool slh_keygen(const slh_params *p, const slh_hash_vt *vt, slh_key *key,

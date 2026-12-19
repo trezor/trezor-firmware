@@ -85,6 +85,14 @@
 #define SLH_HASH_SHA2_SMALL (SLH_HASH_SHA2 && SLH_SMALL)
 #endif
 
+// The core's generic chain and WOTS key: for the backends without those
+// slots (all but the HASH peripheral's) and WOTS keys longer than the HASH
+// driver's frame (35 chains). A build with the HASH backend alone has none.
+#ifndef SLH_GENERIC_WOTS
+#define SLH_GENERIC_WOTS \
+  (SLH_HASH_SHA2 || SLH_HASH_KECCAK || SLH_HASH_BLAKE2 || SLH_MAX_WOTS_LEN > 35)
+#endif
+
 // ADRS in the backend's byte layout, so setting a field is one store and
 // hashing it is one copy. FIPS 205 defines both layouts.
 //   compressed, 22 B (SHA-2, Bonsai): layer 1 | tree 8 | type 1 | w1 w2 w3 4
@@ -123,7 +131,7 @@ typedef struct {
   const slh_hash_vt *vt;
   uint8_t n;
   uint8_t pk_seed[SLH_MAX_N];
-  uint8_t sk_seed[SLH_MAX_N];
+  uint8_t sk_seed[SLH_MAX_SK];
   uint8_t sk_len;  // bytes of SK.seed that PRF takes: n, or 32 (EIP-8504)
 #if SLH_HAVE_BONSAI
   uint8_t sk_prf[SLH_MAX_N];  // ZIP 274: keys the derived siblings

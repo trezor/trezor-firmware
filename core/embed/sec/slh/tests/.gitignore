@@ -21,3 +21,5 @@ test_slh_sign_hash1
 test_slh_sign_per_step
 test_slh_sign_unitck
 test_steps_fuzz
+test_eip8504
+eip8504_vectors.txt

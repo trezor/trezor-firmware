@@ -529,6 +529,10 @@ int main(int argc, char **argv) {
     uint8_t *cache = malloc(slh_top_cache_bytes(p));
     for (size_t b = 0; b < sizeof(vts) / sizeof(vts[0]); b++) {
       slh_key key;
+      if (!slh_backend_fits(p, vts[b])) {  // refused, not computed
+        failed += slh_keygen(p, vts[b], &key, seed, cache);
+        continue;
+      }
       memcpy(opt, seed + 7, p->n);
       double t0 = now();
       slh_keygen(p, vts[b], &key, seed, cache);
@@ -607,11 +611,12 @@ int main(int argc, char **argv) {
   }
   // Every mode releases the plain signature.
   const slh_hash_vt *modes_vt[] = {&slh_hash_sha2_opt, &slh_hash_sha2_hw_reseed,
-                                   &slh_hash_shake};
+                                   &slh_hash_shake, &slh_hash_blake2};
   for (size_t i = 0; i < slh_params_count; i++) {
     const slh_params *p = slh_params_all[i];
     if (only && strcmp(only, p->name) != 0) continue;
     for (size_t b = 0; b < sizeof(modes_vt) / sizeof(modes_vt[0]); b++) {
+      if (!slh_backend_fits(p, modes_vt[b])) continue;
       static uint8_t plain[17408];
       slh_key key;
       memcpy(opt, seed + 7, p->n);
@@ -645,8 +650,9 @@ int main(int argc, char **argv) {
     }
     if (!is_pruned) continue;
     const slh_hash_vt *pv[] = {&slh_hash_sha2_opt, &slh_hash_sha2_hw_reseed,
-                               &slh_hash_keccak};
-    for (size_t b = 0; b < 3; b++) {
+                               &slh_hash_keccak, &slh_hash_blake2};
+    for (size_t b = 0; b < 4; b++) {
+      if (!slh_backend_fits(p, pv[b])) continue;
       slh_key key;
       slh_keygen(p, pv[b], &key, seed, NULL);
       bool ok = true;

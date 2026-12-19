@@ -90,6 +90,9 @@
 #ifndef SLH_HAVE_EIP8504
 #define SLH_HAVE_EIP8504 SLH_PROF_EIP8504
 #endif
+// SK.seed and SK.prf: n bytes, 32 in EIP-8504.
+#define SLH_MAX_SK (SLH_HAVE_EIP8504 && SLH_MAX_N < 32 ? 32 : SLH_MAX_N)
+
 // Building blocks of the sets above (0: left out, those sets refused).
 #ifndef SLH_HAVE_WOTSC  // WOTS+C: the drafts and EIP-8504
 #define SLH_HAVE_WOTSC (SLH_HAVE_BONSAI || SLH_HAVE_LEAN || SLH_HAVE_EIP8504)

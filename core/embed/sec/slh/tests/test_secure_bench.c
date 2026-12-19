@@ -33,7 +33,8 @@
 #include "sha2.h"
 
 static const char *const vnames[SLH_SECURE_VARIANT_COUNT] = {
-    "sha2", "sha2-opt", "shake", "sha2-hw-reseed", "blake2", "sha2-small"};
+    "sha2",   "sha2-opt",   "shake", "sha2-hw-reseed",
+    "blake2", "sha2-small", "keccak"};
 // By slh_secure_params; a profile may leave sets out (slh_config.h).
 static const char *const pnames[] = {"128s", "shrincs", "bonsai", "lean"};
 static const slh_params *plist[SLH_SECURE_PARAMS_COUNT];
@@ -47,6 +48,12 @@ static void find_params(void) {
       }
     }
   }
+  // leanSPHINCS is EIP-8504's set, not the draft named "lean".
+#if SLH_HAVE_EIP8504
+  plist[SLH_SECURE_LEAN] = &slh_params_eip8504;
+#else
+  plist[SLH_SECURE_LEAN] = NULL;
+#endif
 }
 
 static void hexline(const uint8_t *b, size_t len) {
@@ -62,14 +69,14 @@ int main(int argc, char **argv) {
   int failed = 0;
   if (gen) {
     printf(
-        "static const known_answer known_answers[3][SLH_SECURE_PARAMS_COUNT] = "
+        "static const known_answer known_answers[4][SLH_SECURE_PARAMS_COUNT] = "
         "{\n");
   }
   for (uint32_t v = 0; v < SLH_SECURE_VARIANT_COUNT; v++) {
     // One backend per family: the SHA-2 ones all agree (the plain sha2 is
     // not in the benchmark list).
     if (gen && v != SLH_SECURE_SHA2_OPT && v != SLH_SECURE_SHAKE &&
-        v != SLH_SECURE_BLAKE2) {
+        v != SLH_SECURE_BLAKE2 && v != SLH_SECURE_KECCAK) {
       continue;
     }
     if (gen) printf("    {\n");
@@ -77,7 +84,11 @@ int main(int argc, char **argv) {
       uint32_t need = slh_bench_local(SLH_SECURE_OP_WORK_BYTES, v, p, NULL, 0);
       if (need == 0) {
         // Not in this profile: the set or the backend.
-        bool absent = plist[p] == NULL ||
+        // Bonsai with BLAKE2 and leanSPHINCS with Keccak, only together
+        // (slh_backend_fits).
+        bool unfit = (p == SLH_SECURE_BONSAI) != (v == SLH_SECURE_BLAKE2) ||
+                     (p == SLH_SECURE_LEAN) != (v == SLH_SECURE_KECCAK);
+        bool absent = plist[p] == NULL || unfit ||
                       slh_bench_local(SLH_SECURE_OP_KAT, v, p, NULL, 0) == 0;
         if (gen) {
           printf("        {{0}, {0}},  // %s %s: not built\n", vnames[v],
@@ -196,7 +207,9 @@ int main(int argc, char **argv) {
         uint8_t digest[32];
         sha256_Raw(w + sig_off, need - sig_off, digest);
         printf("        {");
-        hexline(w + 3 * plist[p]->n, plist[p]->n);
+        // PK.root after SK.seed, SK.prf and PK.seed (slh_secure_bench.c).
+        size_t sk = plist[p]->sk_len ? plist[p]->sk_len : plist[p]->n;
+        hexline(w + 2 * sk + plist[p]->n, plist[p]->n);
         printf(",\n         ");
         hexline(digest, 32);
         printf("},  // %s %s\n", vnames[v], pnames[p]);
@@ -207,9 +220,12 @@ int main(int argc, char **argv) {
         ok &= slh_bench_local(SLH_SECURE_OP_CHECK, v, p, w, need) == 0;
         // Official vectors: NIST ACVP for SLH-DSA (SHA-2, SHAKE), the BIP
         // for SHRINCS (SHA-2); none for the drafts' cost models.
-        bool sha2 = v != SLH_SECURE_SHAKE && v != SLH_SECURE_BLAKE2;
+        bool sha2 = v != SLH_SECURE_SHAKE && v != SLH_SECURE_BLAKE2 &&
+                    v != SLH_SECURE_KECCAK;
         bool has = (p == SLH_SECURE_128S && v != SLH_SECURE_BLAKE2) ||
-                   (p == SLH_SECURE_SHRINCS && sha2);
+                   (p == SLH_SECURE_SHRINCS && sha2) ||
+                   (p == SLH_SECURE_BONSAI && v == SLH_SECURE_BLAKE2) ||
+                   (p == SLH_SECURE_LEAN && v == SLH_SECURE_KECCAK);
         bool official =
             slh_bench_local(SLH_SECURE_OP_OFFICIAL, v, p, w, need) == 1;
         ok &= official == has;

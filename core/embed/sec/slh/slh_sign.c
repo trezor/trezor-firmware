@@ -727,7 +727,7 @@ static bool verify_body(const slh_params *p, const slh_hash_vt *vt,
                         size_t sig_len) {
   size_t n = p->n;
   if (!slh_params_valid(p) || sig_len != slh_sig_bytes(p)) return false;
-  if (vt->max_n != 0 && p->n > vt->max_n) return false;
+  if (!slh_backend_fits(p, vt)) return false;
   slh_hash_ctx hc;
   slh_hash_init(&hc, vt, p->n, pk_seed, NULL);
   uint8_t digest[MAX_DIGEST];

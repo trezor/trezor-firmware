@@ -20,6 +20,8 @@
 #include <string.h>
 
 #include <sec/slh_bench.h>
+#include <sec/slh_bonsai.h>
+#include <sec/slh_eip8504.h>
 #include <sec/slh_secure_bench.h>
 #include <sec/slh_shrincs.h>
 #include <sec/slh_sign.h>
@@ -29,12 +31,13 @@
 
 // Backend names in slh_bench_variants, by slh_secure_variant.
 static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
-    "sha2", "sha2-opt", "shake", "sha2-hw-reseed", "blake2", "sha2-small",
+    "sha2",   "sha2-opt",   "shake",  "sha2-hw-reseed",
+    "blake2", "sha2-small", "keccak",
 };
 
-// The hash family of each variant: 0 SHA-2, 1 SHAKE, 2 BLAKE2.
+// The hash family of each variant: 0 SHA-2, 1 SHAKE, 2 BLAKE2, 3 Keccak.
 static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
-    0, 0, 1, 0, 2, 0,
+    0, 0, 1, 0, 2, 0, 3,
 };
 
 // By slh_secure_params; NULL where this world's profile leaves a set out.
@@ -54,8 +57,8 @@ static const slh_params *const params_list[SLH_SECURE_PARAMS_COUNT] = {
 #else
     NULL,
 #endif
-#if SLH_HAVE_LEAN
-    &slh_params_lean,
+#if SLH_HAVE_EIP8504
+    &slh_params_eip8504,
 #else
     NULL,
 #endif
@@ -96,6 +99,28 @@ typedef struct {
   uint16_t sig_len;
   uint8_t sig_sha256[32];
 } shrincs_vector;
+
+// EIP-8504 (leanSPHINCS): the key of a 32-byte seed and its signature of a
+// 32-byte message (EthLib's known answers).
+typedef struct {
+  uint8_t seed[32];
+  uint8_t pk[32];
+  uint8_t msg[32];
+  uint8_t sig_sha256[32];
+} eip8504_vector;
+
+// ZIP 274 (Bonsai): the regular key of the secret K and PK.seed S, and its
+// (deterministic) signature of msg under ctx.
+typedef struct {
+  uint8_t secret[40];
+  uint8_t pk_seed[20];
+  uint8_t pk[40];
+  const uint8_t *msg;
+  uint16_t msg_len;
+  const uint8_t *ctx;
+  uint16_t ctx_len;
+  uint8_t sig_sha256[32];
+} bonsai_vector;
 
 #include "slh_secure_bench_official.h"
 
@@ -151,23 +176,35 @@ static const slh_hash_vt *find_vt(uint32_t variant) {
 
 // Work buffer layout: SK.seed || SK.prf || PK.seed || PK.root (4n bytes),
 // the top-tree cache, the signature.
+// The work buffer: the key (SK.seed, SK.prf of sk_bytes each, PK.seed,
+// PK.root of n), the top-tree cache, the signature.
+static size_t sk_bytes(const slh_params *p) {
+  return p->sk_len != 0 ? p->sk_len : p->n;
+}
+
+static size_t key_bytes(const slh_params *p) {
+  return 2 * sk_bytes(p) + 2u * p->n;
+}
+
 static size_t work_bytes(const slh_params *p) {
-  return 4u * p->n + slh_top_cache_bytes(p) + slh_sig_bytes(p);
+  return key_bytes(p) + slh_top_cache_bytes(p) + slh_sig_bytes(p);
 }
 
-static void key_load(slh_key *key, const uint8_t *w, size_t n) {
+static void key_load(slh_key *key, const uint8_t *w, const slh_params *p) {
+  size_t sk = sk_bytes(p), n = p->n;
   memset(key, 0, sizeof(*key));
-  memcpy(key->sk_seed, w, n);
-  memcpy(key->sk_prf, w + n, n);
-  memcpy(key->pk_seed, w + 2 * n, n);
-  memcpy(key->pk_root, w + 3 * n, n);
+  memcpy(key->sk_seed, w, sk);
+  memcpy(key->sk_prf, w + sk, sk);
+  memcpy(key->pk_seed, w + 2 * sk, n);
+  memcpy(key->pk_root, w + 2 * sk + n, n);
 }
 
-static void key_store(uint8_t *w, const slh_key *key, size_t n) {
-  memcpy(w, key->sk_seed, n);
-  memcpy(w + n, key->sk_prf, n);
-  memcpy(w + 2 * n, key->pk_seed, n);
-  memcpy(w + 3 * n, key->pk_root, n);
+static void key_store(uint8_t *w, const slh_key *key, const slh_params *p) {
+  size_t sk = sk_bytes(p), n = p->n;
+  memcpy(w, key->sk_seed, sk);
+  memcpy(w + sk, key->sk_prf, sk);
+  memcpy(w + 2 * sk, key->pk_seed, n);
+  memcpy(w + 2 * sk + n, key->pk_root, n);
 }
 
 #if SLH_HAVE_SHRINCS
@@ -204,6 +241,21 @@ static bool acvp_check(const void *arg, uint8_t *sig, size_t len) {
   return slh_verify(a->p, a->vt, a->v->sk + 32, a->v->sk + 48, a->v->msg,
                     a->v->msg_len, sig, len);
 }
+
+#if SLH_HAVE_BONSAI && SLH_HASH_BLAKE2
+static bool bonsai_check(const void *arg, uint8_t *sig, size_t len) {
+  const bonsai_vector *v = arg;
+  return bonsai_verify(v->pk, sizeof(v->pk), v->msg, v->msg_len, v->ctx,
+                       v->ctx_len, sig, len);
+}
+#endif
+
+#if SLH_HAVE_EIP8504 && SLH_HASH_KECCAK
+static bool eip8504_check(const void *arg, uint8_t *sig, size_t len) {
+  const eip8504_vector *v = arg;
+  return eip8504_verify(v->pk, sizeof(v->pk), v->msg, sizeof(v->msg), sig, len);
+}
+#endif
 
 #if SLH_HAVE_SHRINCS
 static bool shrincs_check(const void *arg, uint8_t *sig, size_t len) {
@@ -270,6 +322,42 @@ static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
          verifies_and_rejects(shrincs_check, &arg, work, len);
   }
 #endif
+#if SLH_HAVE_EIP8504 && SLH_HASH_KECCAK
+  else if (params == SLH_SECURE_LEAN) {
+    const eip8504_vector *v = &eip8504_official;
+    if (variant_family[variant] != 3 || work_len < EIP8504_SIG_BYTES) return 0;
+    slh_key key;
+    uint8_t pk[EIP8504_PK_BYTES];
+    ok = eip8504_keygen(v->seed, sizeof(v->seed), &key, NULL);
+    eip8504_pubkey(&key, pk);
+    ok = ok && memcmp(pk, v->pk, sizeof(pk)) == 0;
+    size_t len =
+        eip8504_sign(&key, v->msg, sizeof(v->msg), NULL, SLH_SIGN_FAST, work);
+    memzero(&key, sizeof(key));
+    sha256_Raw(work, len, digest);
+    ok = ok && len == EIP8504_SIG_BYTES &&
+         memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
+         verifies_and_rejects(eip8504_check, v, work, len);
+  }
+#endif
+#if SLH_HAVE_BONSAI && SLH_HASH_BLAKE2
+  else if (params == SLH_SECURE_BONSAI) {
+    const bonsai_vector *v = &bonsai_official;
+    if (variant_family[variant] != 2 || work_len < BONSAI_SIG_BYTES) return 0;
+    slh_key key;
+    uint8_t pk[BONSAI_PK_BYTES];
+    ok = bonsai_keygen(v->secret, v->pk_seed, BONSAI_REGULAR, &key, NULL);
+    bonsai_pubkey(&key, pk);
+    ok = ok && memcmp(pk, v->pk, sizeof(pk)) == 0;
+    size_t len = bonsai_sign(BONSAI_REGULAR, &key, v->msg, v->msg_len, v->ctx,
+                             v->ctx_len, NULL, SLH_SIGN_FAST, work);
+    memzero(&key, sizeof(key));
+    sha256_Raw(work, len, digest);
+    ok = ok && len == BONSAI_SIG_BYTES &&
+         memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
+         verifies_and_rejects(bonsai_check, v, work, len);
+  }
+#endif
   return ok;
 }
 
@@ -328,7 +416,8 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
           SLH_SECURE_FLAG_NO_CACHE | SLH_SECURE_FLAG_REDUNDANT);
   const slh_hash_vt *vt = find_vt(variant);
   if (vt == NULL || params >= SLH_SECURE_PARAMS_COUNT ||
-      params_list[params] == NULL || (bench_params & (1u << params)) == 0) {
+      params_list[params] == NULL || (bench_params & (1u << params)) == 0 ||
+      !slh_backend_fits(params_list[params], vt)) {
     return 0;
   }
   const slh_params *p = params_list[params];
@@ -370,7 +459,7 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
   if (checked_len < need) return 0;
 
   const size_t n = p->n;
-  uint8_t *cache = work + 4 * n;
+  uint8_t *cache = work + key_bytes(p);
   uint8_t *sig = cache + slh_top_cache_bytes(p);
   const size_t sig_len = slh_sig_bytes(p);
   slh_key key;
@@ -378,23 +467,23 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
 
   switch (op) {
     case SLH_SECURE_OP_KEYGEN: {
-      uint8_t seed[3 * SLH_MAX_N];
-      fixed_seed(seed, 3 * n);
+      uint8_t seed[2 * SLH_MAX_SK + SLH_MAX_N];
+      fixed_seed(seed, 2 * sk_bytes(p) + n);
       ok = slh_keygen(p, vt, &key, seed, cache);
       memzero(seed, sizeof(seed));
-      key_store(work, &key, n);
+      key_store(work, &key, p);
     } break;
 
     case SLH_SECURE_OP_SIGN:
     case SLH_SECURE_OP_SIGN_FULL:
-      key_load(&key, work, n);
+      key_load(&key, work, p);
       ok = slh_sign(p, vt, &key, MSG, sizeof(MSG) - 1, key.pk_seed,
                     op == SLH_SECURE_OP_SIGN ? cache : NULL, sig) == sig_len;
       break;
 
 #if SLH_HAVE_VERIFY
     case SLH_SECURE_OP_VERIFY:
-      key_load(&key, work, n);
+      key_load(&key, work, p);
       ok = slh_verify(p, vt, key.pk_seed, key.pk_root, MSG, sizeof(MSG) - 1,
                       sig, sig_len);
       break;
@@ -404,12 +493,12 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
       const known_answer *ka = &known_answers[variant_family[variant]][params];
       uint8_t digest[32];
       sha256_Raw(sig, sig_len, digest);
-      ok = memcmp(work + 3 * n, ka->pk_root, n) == 0 &&
+      ok = memcmp(work + key_bytes(p) - n, ka->pk_root, n) == 0 &&
            memcmp(digest, ka->sig_sha256, sizeof(digest)) == 0;
     } break;
 
     case SLH_SECURE_OP_SIGN_BEGIN: {
-      key_load(&key, work, n);
+      key_load(&key, work, p);
       end_sessions();
       uint8_t *out = sig;
 #if CHECKED_SIG
@@ -426,8 +515,8 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
     } break;
 
     case SLH_SECURE_OP_KEYGEN_BEGIN: {
-      uint8_t seed[3 * SLH_MAX_N];
-      fixed_seed(seed, 3 * n);
+      uint8_t seed[2 * SLH_MAX_SK + SLH_MAX_N];
+      fixed_seed(seed, 2 * sk_bytes(p) + n);
       end_sessions();
       if (slh_keygen_begin(&g_keygen, p, vt, seed, cache)) {
         g_keygen_id = (variant << 8 | params) + 1;
@@ -451,7 +540,7 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
     case SLH_SECURE_OP_KEYGEN_FINISH:
       if (g_keygen_id == (variant << 8 | params) + 1 &&
           slh_keygen_finish(&g_keygen, &key)) {
-        key_store(work, &key, n);
+        key_store(work, &key, p);
         ok = 1;
       } else if (g_keygen_id != 0) {  // not a signature's bytes
         slh_keygen_abort(&g_keygen);

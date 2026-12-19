@@ -23,6 +23,7 @@
 
 #include "memzero.h"
 
+#if SLH_GENERIC_WOTS
 void slh_chain_generic(const slh_hash_ctx *hc, uint8_t *out, const uint8_t *in,
                        const slh_adrs *adrs, uint32_t start, uint32_t steps) {
   slh_adrs a = *adrs;
@@ -34,28 +35,32 @@ void slh_chain_generic(const slh_hash_ctx *hc, uint8_t *out, const uint8_t *in,
     slh_thash(hc, out, &a, out, hc->n);
   }
 }
+#endif
 
 void slh_chain(const slh_hash_ctx *hc, uint8_t *out, const uint8_t *in,
                slh_adrs *adrs, uint32_t start, uint32_t steps) {
-  const slh_hash_vt *vt = hc->vt;
-  if (vt->chain != NULL) {
-    vt->chain(hc, out, in, adrs, start, steps);
-  } else {
+#if SLH_GENERIC_WOTS
+  if (hc->vt->chain == NULL) {
     slh_chain_generic(hc, out, in, adrs, start, steps);
+    return;
   }
+#endif
+  hc->vt->chain(hc, out, in, adrs, start, steps);
 }
 
 void slh_wots_leaf(const slh_hash_ctx *hc, uint8_t *out,
                    const slh_wots_params *p, uint32_t layer, uint64_t tree,
                    uint32_t keypair) {
-  const slh_hash_vt *vt = hc->vt;
-  if (vt->wots_leaf != NULL) {
-    vt->wots_leaf(hc, out, p, layer, tree, keypair);
-  } else {
+#if SLH_GENERIC_WOTS
+  if (hc->vt->wots_leaf == NULL) {
     slh_wots_leaf_generic(hc, out, p, layer, tree, keypair);
+    return;
   }
+#endif
+  hc->vt->wots_leaf(hc, out, p, layer, tree, keypair);
 }
 
+#if SLH_GENERIC_WOTS
 void slh_wots_leaf_generic(const slh_hash_ctx *hc, uint8_t *out,
                            const slh_wots_params *p, uint32_t layer,
                            uint64_t tree, uint32_t keypair) {
@@ -100,3 +105,4 @@ void slh_wots_leaf_generic(const slh_hash_ctx *hc, uint8_t *out,
   memzero(node, sizeof(node));
   if (bulk) memzero(&ps, sizeof(ps));
 }
+#endif

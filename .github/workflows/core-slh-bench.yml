@@ -36,7 +36,7 @@ on:
         required: true
         default: "128s,shrincs,bonsai,lean"
       backend:
-        description: "hash backend; empty: sha2-hw-reseed on T3W1/T3T2, else sha2-opt (fast) and sha2-small (small)"
+        description: "SHA-2 backend; empty: sha2-hw-reseed on T3W1/T3T2, else sha2-opt (fast) and sha2-small (small). Bonsai runs on blake2 (ZIP 274), lean on keccak (EIP-8504)"
         type: string
         required: false
         default: ""
@@ -49,7 +49,7 @@ on:
         description: "SLH build switches for secmon (SLH_DEFINES_SECURE), e.g. the full framework with every scheme"
         type: string
         required: false
-        default: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=53 SLH_HAVE_DRAFTS=1 SLH_HASH_BLAKE2=1 SLH_HASH_KECCAK=1"
+        default: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=24 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=64 SLH_HAVE_BONSAI=1 SLH_HAVE_EIP8504=1 SLH_HASH_BLAKE2=1 SLH_HASH_KECCAK=1"
       slh_defines:
         description: "SLH build switches for every world (SLH_DEFINES), e.g. SLH_REDUNDANT_PER_STEP=1"
         type: string
@@ -107,7 +107,7 @@ jobs:
       # each benchmark call has its own (SLH_BENCH_TIMEOUT, 2 h), the job 12 h.
       PYTEST_TIMEOUT: 0
       SLH_BENCH_TIMEOUT: 7200
-      SLH_DEFINES_SECURE: ${{ inputs.slh_defines_secure || 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=53 SLH_HAVE_DRAFTS=1 SLH_HASH_BLAKE2=1 SLH_HASH_KECCAK=1' }}
+      SLH_DEFINES_SECURE: ${{ inputs.slh_defines_secure || 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=24 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=64 SLH_HAVE_BONSAI=1 SLH_HAVE_EIP8504=1 SLH_HASH_BLAKE2=1 SLH_HASH_KECCAK=1' }}
       SLH_DEFINES: ${{ inputs.slh_defines }}
       BENCH_OPS: ${{ inputs.benchmarks || 'keygen,sign,sign-cached,sign-redundant-progress,sign-cached-redundant-progress,verify,known-answers' }}
       BENCH_SETS: ${{ inputs.sets || '128s,shrincs,bonsai,lean' }}
@@ -149,7 +149,13 @@ jobs:
             fi
             NAMES=""
             for s in ${BENCH_SETS//,/ }; do
-              for o in ${BENCH_OPS//,/ }; do NAMES="$NAMES,$s/$BACKEND/$o"; done
+              # Bonsai is ZIP 274 on BLAKE2, leanSPHINCS EIP-8504 on Keccak.
+              case "$s" in
+                bonsai) B=blake2 ;;
+                lean) B=keccak ;;
+                *) B="$BACKEND" ;;
+              esac
+              for o in ${BENCH_OPS//,/ }; do NAMES="$NAMES,$s/$B/$o"; done
             done
             echo "== $IMPL: $SLH_DEFINES_SECURE; $NAMES"
             $UV_RUN xtask build $ARGS

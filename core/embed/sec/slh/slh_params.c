@@ -119,22 +119,7 @@ const slh_params slh_params_eip8504 = {
     .sk_len = 32,
     .msg_mode = SLH_MSG_EIP8504,
 };
-
-void slh_eip8504_seed(const uint8_t seed[32], uint8_t out[80]) {
-  static const char tag[] = "leanSPHINCS";
-  uint8_t buf[sizeof(tag) - 1 + 33], h[32];
-  memcpy(buf, tag, sizeof(tag) - 1);
-  memcpy(buf + sizeof(tag) - 1, seed, 32);
-  memcpy(out, seed, 32);
-  buf[sizeof(buf) - 1] = 0x01;
-  keccak_256(buf, sizeof(buf), out + 32);
-  buf[sizeof(buf) - 1] = 0x00;
-  keccak_256(buf, sizeof(buf), h);
-  memcpy(out + 64, h, 16);
-  memzero(buf, sizeof(buf));
-  memzero(h, sizeof(h));
-}
-#endif  // SLH_HAVE_EIP8504
+#endif
 
 const slh_params *const slh_params_all[] = {
 #if SLH_HAVE_128S
@@ -169,12 +154,28 @@ size_t slh_top_cache_bytes(const slh_params *p) {
   return ((size_t)1 << p->live[p->d - 1]) * p->n;
 }
 
-// A hash context with the key's seeds; false where the backend cannot take
-// an SK.seed longer than n.
-static bool key_ctx(slh_hash_ctx *hc, const slh_params *p,
-                    const slh_hash_vt *vt, const slh_key *key) {
+bool slh_backend_fits(const slh_params *p, const slh_hash_vt *vt) {
   if (sk_len(p) != p->n && !vt->long_sk) return false;
   if (vt->max_n != 0 && p->n > vt->max_n) return false;
+#if SLH_HASH_BLAKE2
+  if (zip274(p) != (vt == &slh_hash_blake2)) return false;
+#else
+  if (zip274(p)) return false;
+#endif
+  bool eip8504 = SLH_HAVE_EIP8504 && p->msg_mode == SLH_MSG_EIP8504;
+#if SLH_HASH_KECCAK
+  if (eip8504 != (vt == &slh_hash_keccak)) return false;
+#else
+  if (eip8504) return false;
+#endif
+  return true;
+}
+
+// A hash context with the key's seeds; false where the backend does not
+// compute the set (slh_backend_fits).
+static bool key_ctx(slh_hash_ctx *hc, const slh_params *p,
+                    const slh_hash_vt *vt, const slh_key *key) {
+  if (!slh_backend_fits(p, vt)) return false;
   slh_hash_init(hc, vt, p->n, key->pk_seed, key->sk_seed);
   slh_hash_set_sk(hc, key->sk_seed, (uint8_t)sk_len(p));
 #if SLH_HAVE_BONSAI
@@ -219,7 +220,7 @@ bool slh_params_valid(const slh_params *p) {
   if (p->k < 1 || p->k > SLH_MAX_K || p->a < 1 || p->a > SLH_MAX_TREE_H) {
     return false;
   }
-  if (p->sk_len != 0 && (p->sk_len < p->n || p->sk_len > SLH_MAX_N)) {
+  if (p->sk_len != 0 && (p->sk_len < p->n || p->sk_len > SLH_MAX_SK)) {
     return false;
   }
   if (p->msg_mode > SLH_MSG_ZIP274 ||

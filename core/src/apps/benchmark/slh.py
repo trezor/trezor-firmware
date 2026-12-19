@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 # Operations of slh_secure_bench (core/embed/sec/slh/inc/sec/slh_secure_bench.h).
 KAT, KEYGEN, SIGN, SIGN_FULL, VERIFY, CHECK = 1, 2, 3, 4, 5, 6
-OFFICIAL = 8  # official vectors: NIST ACVP (SLH-DSA), the SHRINCS BIP
+OFFICIAL = 8  # official vectors: ACVP, the SHRINCS BIP, ZIP 274, EIP-8504
 # Signing in steps: begin (returns the total progress), step (the progress
 # done), finish; the session stays in the secure world in between.
 SIGN_BEGIN, SIGN_STEP, SIGN_FINISH = 12, 13, 14
@@ -65,7 +65,8 @@ _PROGRESS = STEPPED | PROGRESS | BORDER | SKIP_BUSY | FORS_ONCE
 LAST_RESULT = "slh/last-result"
 
 # Hash backends and parameter sets, by their ids there. The SHA-2 backends
-# all compute SLH-DSA-SHA2, "shake" computes SLH-DSA-SHAKE.
+# all compute SLH-DSA-SHA2, "shake" computes SLH-DSA-SHAKE; "lean" is
+# leanSPHINCS as EIP-8504 specifies it.
 VARIANTS = (
     "sha2",
     "sha2-opt",
@@ -73,9 +74,11 @@ VARIANTS = (
     "sha2-hw-reseed",
     "blake2",
     "sha2-small",
+    "keccak",
 )
-# Backends registered for some sets only: BLAKE2 is Bonsai's hash.
-_ONLY = {"blake2": ("bonsai",)}
+# Backends of one set only: BLAKE2 is Bonsai's (ZIP 274), Keccak-256
+# leanSPHINCS's (EIP-8504).
+_ONLY = {"blake2": ("bonsai",), "keccak": ("lean",)}
 PARAMS = ("128s", "shrincs", "bonsai", "lean")
 _TITLES = (
     "SLH-DSA-128s",
@@ -93,7 +96,7 @@ _NETWORKS = {
     ),
     "shrincs": (("sha2", "Bitcoin, Lightning, XRPL, Chia", "SHA-256"),),
     "bonsai": (("blake2", "Zcash", "BLAKE2"),),
-    "lean": (("shake", "Ethereum", "Keccak/SHAKE"),),
+    "lean": (("keccak", "Ethereum", "Keccak-256"),),
 }
 
 
@@ -205,7 +208,7 @@ _STEPS = {
     "128s": (14, 7),
     "shrincs": (10, 5),
     "bonsai": (18, 3),
-    "lean": (16, 3),
+    "lean": (24, 3),
 }
 # The world's SHA-2 backend: the HASH one, or where there is none (the
 # coreapp, the emulator) the software one of the build (SLH_SMALL).
@@ -443,6 +446,10 @@ def _official(variant: str, params: str) -> str | None:
         return "ACVP"
     if params == "shrincs" and variant.startswith("sha2"):
         return "BIP"
+    if params == "bonsai" and variant == "blake2":
+        return "ZIP 274"
+    if params == "lean" and variant == "keccak":
+        return "EIP-8504"
     return None
 
 

@@ -12,14 +12,14 @@ backends. A parameter set is a table entry, not new code. Built into
 |---|---|---|
 | entry | `bench/slh_secure_bench.c` | one operation per call: keygen, sign (whole or in steps), verify, known answers |
 | steps | `slh_steps.c` | signing and keygen in steps: the one signing engine, the redundant computation and its hardening |
-| core | `slh_sign.c`, `slh_msg.c`, `slh_params.c`, `slh_core.h` | trees, WOTS, FORS, positions, one-call keygen / sign / verify; message hashing (FIPS 205, ZIP 274); parameter sets |
-
-The steps and core modules build as one translation unit, `slh_signer.c`,
-so their shared internals stay static and inline across modules.
-| schemes | `slh_shrincs.c`, `slh_bonsai.c` | SHRINCS and Bonsai on the core |
+| core | `slh_sign.c`, `slh_msg.c`, `slh_params.c`, `slh_core.h` | trees, WOTS, FORS, positions, one-call keygen / sign / verify; message hashing (FIPS 205, ZIP 274, EIP-8504); parameter sets |
+| schemes | `slh_shrincs.c`, `slh_bonsai.c`, `slh_eip8504.c` | SHRINCS, Bonsai (ZIP 274) and leanSPHINCS (EIP-8504) on the core |
 | WOTS | `slh_wots.c` | chains, keys, WOTS+C |
 | hash interface | `inc/sec/slh_hash.h`, `slh_hash.c` | `slh_hash_vt`: the backend slots |
 | backends | `stm32u5/slh_hash_sha2_hw.c`, `bench/slh_bench_sha2*.c`, `slh_hash_keccak.c`, `slh_hash_blake2.c` | the hashes |
+
+The steps and core modules build as one translation unit, `slh_signer.c`,
+so their shared internals stay static and inline across modules.
 
 The signer runs in one world: secmon on models that have it (T3W1, T3T2;
 the HASH peripheral is secure-only), else the coreapp (software SHA-2), and
@@ -49,8 +49,9 @@ H_msg and PRF_msg run once per signature, in the scheme layer.
 | `sha2-small` | SHA-256 on trezor-crypto's compression, generic paths | coreapp (small) |
 | `sha2` | SHA-256, plain | host tests' reference |
 | `shake` | SHAKE256 (on ML-DSA's sponge where ML-DSA is linked) | where built |
-| `blake2` | BLAKE2s / BLAKE2b | Bonsai |
-| `shake128`, `keccak` | comparisons only | host |
+| `blake2` | BLAKE2s / BLAKE2b | Bonsai (ZIP 274) |
+| `keccak` | Keccak-256 | leanSPHINCS (EIP-8504) |
+| `shake128` | comparisons only | host |
 
 Every SHA-2 backend gives the same keys and signatures.
 
@@ -58,8 +59,10 @@ Every SHA-2 backend gives the same keys and signatures.
 
 - **Profile** (per world, `build.rs`): `128s_shrincs` (secmon, coreapp) or
   every set; the limits size stack frames and per-key state.
-- **Implementation**: `SLH_SMALL=0` fast, `1` small (the HASH driver at
-  -Os without its FORS walk, `sha2-small`, progress by steps).
+- **Implementation**: `SLH_SMALL=0` fast (shortest signing time), `1`
+  small (least flash: the HASH driver at -Os with one shared PRF digest and
+  without its FORS walk, `sha2-small`, progress by steps). Results in
+  [docs/tests/slh-benchmarks.md](../../../../docs/tests/slh-benchmarks.md).
 - **Redundancy**: per-root recomputation by default; signature
   recomputation and interleaved subtree recomputation as options.
 - **Hardening**: comparison hardening, FORS and WOTS shuffles (on);

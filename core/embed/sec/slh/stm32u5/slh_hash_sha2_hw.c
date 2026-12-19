@@ -23,6 +23,10 @@
 // seed block (PK.seed, zero padded), as ST documents its use. Register
 // sequences after cepetr/slh-dsa-hw-sha.
 //
+// The SHA-2 sets are n = 16 (SLH-DSA-128s, SHRINCS); Bonsai is ZIP 274 on
+// BLAKE2 and leanSPHINCS is on Keccak, so this backend takes n = 16 alone
+// (max_n: slh_backend_fits refuses other n) and builds its routines for it.
+//
 // Fast (SLH_SMALL = 0): built at -O2 (build.rs), with the FORS tree walk
 // here. Small: built at -Os; the core walks FORS trees through fors_leaf.
 
@@ -45,12 +49,7 @@
 #define CSR_WORDS 38
 #define INLINE static inline __attribute__((always_inline))
 
-// n other than 16 (Bonsai, leanSPHINCS) only where the profile allows it.
-#define HW_ANY_N (SLH_MAX_N != 16)
 #define HW_FORS_TREE (!SLH_SMALL)
-// The n = 16 WOTS key keeps a frame for 35 chains even where the profile
-// allows more: a larger frame costs n = 16 up to 0.4% (measured).
-#define WOTS16_LEN ((HW_ANY_N && SLH_MAX_WOTS_LEN > 35) ? 35 : SLH_MAX_WOTS_LEN)
 
 // ---------------------------------------------------------------------------
 // Peripheral access
@@ -126,27 +125,19 @@ INLINE void begin(const slh_hash_ctx *hc, uint32_t w0) {
 
 // The same for the hot digests (chains, FORS leaves, tree nodes), the seed
 // block as inline assembly: in C, GCC reloads the loop-invariant block word
-// by word from a stack copy. n16: PK.seed is four words and the rest
-// zeros, written from a register.
-INLINE void begin_hot(const uint32_t block[16], bool n16, uint32_t w0) {
+// by word from a stack copy. PK.seed is four words, the rest zeros,
+// written from a register.
+INLINE void begin_hot(const uint32_t block[16], uint32_t w0) {
   hw_init();
 #ifdef SLH_HW_MOCK
-  for (int i = 0; i < 16; i++) hw_din(n16 && i >= 4 ? 0 : block[i]);
+  for (unsigned i = 0; i < 16; i++) hw_din(i < 4 ? block[i] : 0);
 #else
   volatile uint32_t *din = &HASH->DIN;
   uint32_t a, b;
-  if (n16) {
-    __asm volatile(SEED_PAIR(0) SEED_PAIR(8) "mov %[a], #0\n" ZERO4 ZERO4 ZERO4
-                   : [a] "=&r"(a), [b] "=&r"(b)
-                   : [src] "r"(block), [din] "r"(din)
-                   : "memory");
-  } else {
-    __asm volatile(SEED_PAIR(0) SEED_PAIR(8) SEED_PAIR(16) SEED_PAIR(24)
-                       SEED_PAIR(32) SEED_PAIR(40) SEED_PAIR(48) SEED_PAIR(56)
-                   : [a] "=&r"(a), [b] "=&r"(b)
-                   : [src] "r"(block), [din] "r"(din)
-                   : "memory");
-  }
+  __asm volatile(SEED_PAIR(0) SEED_PAIR(8) "mov %[a], #0\n" ZERO4 ZERO4 ZERO4
+                 : [a] "=&r"(a), [b] "=&r"(b)
+                 : [src] "r"(block), [din] "r"(din)
+                 : "memory");
 #endif
   hw_din(w0);
   wait_flag(HASH_FLAG_DINIS);
@@ -189,10 +180,6 @@ INLINE void adrs_words_height(uint32_t aw[6], uint32_t z) {
   aw[3] =
       (aw[3] & 0xffff) | ((z >> 24) & 0xff) << 16 | ((z >> 16) & 0xff) << 24;
   aw[4] = (aw[4] & 0xffff0000u) | ((z >> 8) & 0xff) | (z & 0xff) << 8;
-}
-
-INLINE void store_words(uint8_t *out, const uint32_t *w, size_t nw) {
-  for (size_t i = 0; i < nw; i++) store_le32(out + 4 * i, w[i]);
 }
 
 // ADRSc is 22 bytes, so the data after it starts two bytes into a word:
@@ -356,200 +343,208 @@ static void hash_long(const slh_hash_ctx *hc, const uint32_t aw[6],
 }
 
 // ---------------------------------------------------------------------------
-// n = 16 digests: the value in scalars (v0..v3), so the compiler keeps it
-// in registers across the engine runs. One copy each (not inlined): the
-// slots share them. They take the seed block, not the hash context: with
-// the context, the loop runs out of registers and reloads the DIN address
-// and the first ADRS word every digest (2.6% of a signature, measured).
+// Digests of an n-byte value. Each routine is written once, with n a
+// parameter, and built for n = 16 (DEFINE_N): with n a constant the value
+// stays in registers across the engine runs. The routines take the seed
+// block, not the hash context: with the context the chain loop runs out of
+// registers (2.6% of a signature, measured).
 // ---------------------------------------------------------------------------
 
-// Seed block, ADRSc words 0..4 with the hash address rh (big-endian) in the
-// top half of word 4; the data then starts with rh's bottom half.
-INLINE void begin16(const uint32_t seed[16], const uint32_t aw[6],
-                    uint32_t rh) {
-  begin_hot(seed, true, aw[0]);
+#define WORDS(n) (((n) + 3) / 4)  // n % 4 = 2: the last word half used
+#define MAX_WORDS 4
+#define FOR_EACH_N(X) X(16)
+
+// The n-byte value v as data after ADRSc, which is 22 bytes: each value
+// word is split across two writes, after carry (the hash address's bottom
+// half). Then the digest back into v.
+INLINE void value_digest(unsigned n, uint32_t carry, uint32_t v[MAX_WORDS]) {
+#pragma GCC unroll 5
+  for (unsigned i = 0; i < n / 4; i++) {
+    hw_din(carry | v[i] << 16);
+    carry = v[i] >> 16;
+  }
+  // n % 4 = 2: the half word ends the message on a whole word.
+  hw_din(n % 4 != 0 ? carry | v[n / 4] << 16 : carry);
+  hw_dcal(8 * ((SLH_ADRS_COMPRESSED + n) % 4));
+  wait_flag(HASH_FLAG_DCIS);
+#pragma GCC unroll 5
+  for (unsigned i = 0; i < WORDS(n); i++) v[i] = __REV(hw_hr(i));
+}
+
+// Seed block and ADRSc words 0..4, the hash address rh (big-endian) in the
+// top half of word 4; returns rh's bottom half, the first data half word.
+INLINE uint32_t begin_adrs(const uint32_t seed[16], const uint32_t aw[6],
+                           uint32_t h) {
+  uint32_t rh = __REV(h);
+  begin_hot(seed, aw[0]);
   hw_din(aw[1]);
   hw_din(aw[2]);
   hw_din(aw[3]);
   hw_din((aw[4] & 0xffff) | rh << 16);
+  return rh >> 16;
 }
 
-#define FINISH16(v0, v1, v2, v3) \
-  do {                           \
-    hw_dcal(16);                 \
-    wait_flag(HASH_FLAG_DCIS);   \
-    v0 = __REV(hw_hr(0));        \
-    v1 = __REV(hw_hr(1));        \
-    v2 = __REV(hw_hr(2));        \
-    v3 = __REV(hw_hr(3));        \
-  } while (0)
+// F or PRF of v, in place, at hash address h.
+INLINE void digest(const uint32_t seed[16], unsigned n, const uint32_t aw[6],
+                   uint32_t h, uint32_t v[MAX_WORDS]) {
+  value_digest(n, begin_adrs(seed, aw, h), v);
+}
 
-// F or PRF of the 16-byte value v0..v3, in place.
-#define DIGEST16(seed, aw, rh, v0, v1, v2, v3) \
-  do {                                         \
-    begin16(seed, aw, rh);                     \
-    hw_din(rh >> 16 | v0 << 16);               \
-    hw_din(v0 >> 16 | v1 << 16);               \
-    hw_din(v1 >> 16 | v2 << 16);               \
-    hw_din(v2 >> 16 | v3 << 16);               \
-    hw_din(v3 >> 16);                          \
-    FINISH16(v0, v1, v2, v3);                  \
-  } while (0)
+INLINE void chain_tmpl(const uint32_t seed[16], unsigned n, uint32_t d[],
+                       const uint32_t aw[6], uint32_t h, uint32_t steps) {
+  uint32_t v[MAX_WORDS];
+#pragma GCC unroll 5
+  for (unsigned i = 0; i < WORDS(n); i++) v[i] = d[i];
+  for (uint32_t end = h + steps; h != end; h++) digest(seed, n, aw, h, v);
+#pragma GCC unroll 5
+  for (unsigned i = 0; i < WORDS(n); i++) d[i] = v[i];
+}
 
-__attribute__((noinline)) static void chain16(const uint32_t seed[16],
-                                              uint32_t d[4],
-                                              const uint32_t aw[6], uint32_t h,
-                                              uint32_t steps) {
-  uint32_t v0 = d[0], v1 = d[1], v2 = d[2], v3 = d[3];
-  for (uint32_t end = h + steps; h != end; h++) {
-    uint32_t rh = __REV(h);
-    DIGEST16(seed, aw, rh, v0, v1, v2, v3);
-  }
-  d[0] = v0;
-  d[1] = v1;
-  d[2] = v2;
-  d[3] = v3;
+// The PRF and FORS-leaf digests: inline (fast) or one shared copy (small:
+// 332 B less, signing 5 to 7% slower).
+#if SLH_SMALL
+__attribute__((noinline)) static void digest_leaf(const uint32_t seed[16],
+                                                  unsigned n,
+                                                  const uint32_t aw[6],
+                                                  uint32_t h,
+                                                  uint32_t v[MAX_WORDS]) {
+  digest(seed, n, aw, h, v);
+}
+#else
+#define digest_leaf digest
+#endif
+
+// A WOTS chain's secret, PRF(SK.seed) at prf_aw.
+INLINE void prf_tmpl(const uint32_t seed[16], unsigned n, uint32_t d[],
+                     const uint32_t sk[], const uint32_t prf_aw[6]) {
+  uint32_t v[MAX_WORDS];
+#pragma GCC unroll 5
+  for (unsigned i = 0; i < WORDS(n); i++) v[i] = sk[i];
+  digest_leaf(seed, n, prf_aw, 0, v);
+#pragma GCC unroll 5
+  for (unsigned i = 0; i < WORDS(n); i++) d[i] = v[i];
 }
 
 // F(PRF(SK.seed)) at FORS index idx.
-__attribute__((noinline)) static void fors_leaf16(
-    const uint32_t seed[16], uint32_t out[4], const uint32_t prf_aw[6],
-    const uint32_t leaf_aw[6], const uint32_t sk[4], uint32_t idx) {
-  uint32_t v0 = sk[0], v1 = sk[1], v2 = sk[2], v3 = sk[3];
-  uint32_t rh = __REV(idx);
-  DIGEST16(seed, prf_aw, rh, v0, v1, v2, v3);
-  DIGEST16(seed, leaf_aw, rh, v0, v1, v2, v3);
-  out[0] = v0;
-  out[1] = v1;
-  out[2] = v2;
-  out[3] = v3;
+INLINE void fors_leaf_tmpl(const uint32_t seed[16], unsigned n, uint32_t d[],
+                           const uint32_t sk[], const uint32_t prf_aw[6],
+                           const uint32_t leaf_aw[6], uint32_t idx) {
+  uint32_t v[MAX_WORDS];
+#pragma GCC unroll 5
+  for (unsigned i = 0; i < WORDS(n); i++) v[i] = sk[i];
+  digest_leaf(seed, n, prf_aw, idx, v);
+  digest_leaf(seed, n, leaf_aw, idx, v);
+#pragma GCC unroll 5
+  for (unsigned i = 0; i < WORDS(n); i++) d[i] = v[i];
 }
 
-#if HW_FORS_TREE
-// H of a pair of 16-byte nodes.
-__attribute__((noinline)) static void h16(const uint32_t seed[16],
-                                          uint32_t out[4], const uint32_t aw[6],
-                                          const uint32_t pair[8], uint32_t h) {
-  uint32_t rh = __REV(h);
-  begin16(seed, aw, rh);
-  uint32_t carry = rh >> 16;
-#pragma GCC unroll 8
-  for (int i = 0; i < 8; i++) {
-    hw_din(carry | pair[i] << 16);
-    carry = pair[i] >> 16;
+// H of the nodes left || right (2n bytes, a whole number of words).
+INLINE void h_tmpl(const uint32_t seed[16], unsigned n, uint32_t d[],
+                   const uint32_t aw[6], const uint32_t left[],
+                   const uint32_t right[], uint32_t h) {
+  uint32_t carry = begin_adrs(seed, aw, h);
+  if (n % 4 == 0) {
+#pragma GCC unroll 5
+    for (unsigned i = 0; i < n / 4; i++) {
+      hw_din(carry | left[i] << 16);
+      carry = left[i] >> 16;
+    }
+#pragma GCC unroll 5
+    for (unsigned i = 0; i < n / 4; i++) {
+      hw_din(carry | right[i] << 16);
+      carry = right[i] >> 16;
+    }
+  } else {  // right starts in the middle of a word
+    uint32_t x[2 * MAX_WORDS];
+#pragma GCC unroll 5
+    for (unsigned i = 0; i < n / 4; i++) x[i] = left[i];
+    x[n / 4] = (left[n / 4] & 0xffff) | right[0] << 16;
+#pragma GCC unroll 5
+    for (unsigned i = 0; i < n / 4; i++) {
+      x[n / 4 + 1 + i] = right[i] >> 16 | right[i + 1] << 16;
+    }
+#pragma GCC unroll 10
+    for (unsigned i = 0; i < 2 * n / 4; i++) {
+      hw_din(carry | x[i] << 16);
+      carry = x[i] >> 16;
+    }
   }
   hw_din(carry);
-  uint32_t v0, v1, v2, v3;
-  FINISH16(v0, v1, v2, v3);
-  out[0] = v0;
-  out[1] = v1;
-  out[2] = v2;
-  out[3] = v3;
-}
-#endif
-
-// ---------------------------------------------------------------------------
-// Other even n (16 < n <= 32): the value through memory
-// ---------------------------------------------------------------------------
-
-#if HW_ANY_N
-INLINE bool n_supported(const slh_hash_ctx *hc) {
-  return hc->n % 2 == 0 && hc->n <= 32;
+  hw_dcal(16);  // 22 + 2n bytes end on a half word
+  wait_flag(HASH_FLAG_DCIS);
+#pragma GCC unroll 5
+  for (unsigned i = 0; i < WORDS(n); i++) d[i] = __REV(hw_hr(i));
 }
 
-// `steps` digests of the n-byte value d, in place, hash addresses h...
-static void digest_n(const slh_hash_ctx *hc, uint32_t *d, const uint32_t aw[6],
-                     uint32_t h, uint32_t steps) {
-  const uint32_t n = hc->n;
-  uint32_t t[8] = {0};
-  for (uint32_t end = h + steps; h != end; h++) {
-    uint32_t rh = __REV(h);
-    begin_hot(hc->pre.hw_block, false, aw[0]);
-    hw_din(aw[1]);
-    hw_din(aw[2]);
-    hw_din(aw[3]);
-    hw_din((aw[4] & 0xffff) | rh << 16);
-    uint32_t carry = rh >> 16;
-    for (uint32_t j = 0; j < n / 4; j++) {
-      hw_din(carry | d[j] << 16);
-      carry = d[j] >> 16;
-    }
-    if (n % 4 != 0) carry |= (d[n / 4] & 0xffff) << 16;
-    hw_din(carry);
-    finish(SLH_ADRS_COMPRESSED + n, t, (n + 3) / 4);
-    for (uint32_t j = 0; j < n / 4; j++) d[j] = t[j];
-    if (n % 4 != 0) d[n / 4] = (d[n / 4] & 0xffff0000) | (t[n / 4] & 0xffff);
+// One build of each routine per n, not inlined: the slots share them.
+#if HW_FORS_TREE
+#define DEFINE_H(n)                                                \
+  __attribute__((noinline)) static void h_##n(                     \
+      const uint32_t seed[16], uint32_t d[], const uint32_t aw[6], \
+      const uint32_t left[], const uint32_t right[], uint32_t h) { \
+    h_tmpl(seed, n, d, aw, left, right, h);                        \
   }
-}
+#else
+#define DEFINE_H(n)
+#endif
+#define DEFINE_N(n)                                                            \
+  __attribute__((noinline)) static void chain_##n(                             \
+      const uint32_t seed[16], uint32_t d[], const uint32_t aw[6], uint32_t h, \
+      uint32_t steps) {                                                        \
+    chain_tmpl(seed, n, d, aw, h, steps);                                      \
+  }                                                                            \
+  __attribute__((noinline)) static void prf_chain_##n(                         \
+      const uint32_t seed[16], uint32_t d[], const uint32_t sk[],              \
+      const uint32_t prf_aw[6], const uint32_t aw[6], uint32_t steps) {        \
+    prf_tmpl(seed, n, d, sk, prf_aw);                                          \
+    chain_##n(seed, d, aw, 0, steps);                                          \
+  }                                                                            \
+  __attribute__((noinline)) static void fors_leaf_##n(                         \
+      const uint32_t seed[16], uint32_t d[], const uint32_t sk[],              \
+      const uint32_t prf_aw[6], const uint32_t leaf_aw[6], uint32_t idx) {     \
+    fors_leaf_tmpl(seed, n, d, sk, prf_aw, leaf_aw, idx);                      \
+  }                                                                            \
+  DEFINE_H(n)
+FOR_EACH_N(DEFINE_N)
 
-// n bytes as digest_n's words (n % 4 = 2: the last half word low).
+// n bytes as value words (n % 4 = 2: the last half word low).
 INLINE void load_n(uint32_t *d, const uint8_t *in, size_t n) {
   for (size_t i = 0; i < n / 4; i++) d[i] = load_le32(in + 4 * i);
   if (n % 4 != 0) d[n / 4] = (uint32_t)in[n - 2] | (uint32_t)in[n - 1] << 8;
 }
 
-__attribute__((noinline)) static void chain_n(const slh_hash_ctx *hc,
-                                              uint8_t *out, const uint8_t *in,
-                                              const slh_adrs *adrs,
-                                              uint32_t start_idx,
-                                              uint32_t steps) {
-  if (adrs->len != SLH_ADRS_COMPRESSED || !n_supported(hc)) {
-    slh_chain_generic(hc, out, in, adrs, start_idx, steps);
-    return;
-  }
-  uint32_t aw[6], d[(SLH_MAX_N + 3) / 4];
-  adrs_words(adrs, aw);
-  load_n(d, in, hc->n);
-  count(steps, SLH_ADRS_COMPRESSED + hc->n);
-  digest_n(hc, d, aw, start_idx, steps);
-  store_digest(out, d, hc->n);
-  memzero(d, sizeof(d));
-}
-
-__attribute__((noinline)) static void fors_leaf_n(const slh_hash_ctx *hc,
-                                                  uint8_t *out, slh_adrs *prf,
-                                                  slh_adrs *leaf,
-                                                  uint32_t idx) {
-  slh_adrs_set_word(prf, 3, idx);
-  slh_adrs_set_word(leaf, 3, idx);
-  uint32_t d[(SLH_MAX_N + 3) / 4];
-  if (prf->len != SLH_ADRS_COMPRESSED || !n_supported(hc)) {
-    uint8_t *sk = (uint8_t *)d;
-    thash(hc, sk, prf, hc->sk_seed, hc->n);
-    thash(hc, out, leaf, sk, hc->n);
-  } else {
-    uint32_t prf_aw[6], leaf_aw[6];
-    adrs_words(prf, prf_aw);
-    adrs_words(leaf, leaf_aw);
-    load_n(d, hc->sk_seed, hc->n);
-    count(2, SLH_ADRS_COMPRESSED + hc->n);
-    digest_n(hc, d, prf_aw, idx, 1);
-    digest_n(hc, d, leaf_aw, idx, 1);
-    store_digest(out, d, hc->n);
-  }
-  memzero(d, sizeof(d));
-}
-#endif  // HW_ANY_N
-
 // ---------------------------------------------------------------------------
 // The backend's slots
 // ---------------------------------------------------------------------------
 
+INLINE void chain_slot(const slh_hash_ctx *hc, unsigned n, uint8_t *out,
+                       const uint8_t *in, const uint32_t aw[6],
+                       uint32_t start_idx, uint32_t steps,
+                       void (*chain_n)(const uint32_t *, uint32_t *,
+                                       const uint32_t *, uint32_t, uint32_t)) {
+  uint32_t d[MAX_WORDS];
+  load_n(d, in, n);
+  count(steps, SLH_ADRS_COMPRESSED + n);
+  chain_n(hc->pre.hw_block, d, aw, start_idx, steps);
+  store_digest(out, d, n);
+  memzero(d, sizeof(d));
+}
+
 static void chain(const slh_hash_ctx *hc, uint8_t *out, const uint8_t *in,
                   const slh_adrs *adrs, uint32_t start_idx, uint32_t steps) {
-#if HW_ANY_N
-  if (hc->n != 16 || adrs->len != SLH_ADRS_COMPRESSED) {
-    chain_n(hc, out, in, adrs, start_idx, steps);
-    return;
-  }
-#endif
-  uint32_t aw[6], d[4];
+  uint32_t aw[6];
   adrs_words(adrs, aw);
-  for (size_t i = 0; i < 4; i++) d[i] = load_le32(in + 4 * i);
-  count(steps, SLH_ADRS_COMPRESSED + 16);
-  chain16(hc->pre.hw_block, d, aw, start_idx, steps);
-  for (size_t i = 0; i < 4; i++) store_le32(out + 4 * i, d[i]);
-  memzero(d, sizeof(d));
+  switch (hc->n) {
+#define CASE(n)                                                  \
+  case n:                                                        \
+    chain_slot(hc, n, out, in, aw, start_idx, steps, chain_##n); \
+    return;
+    FOR_EACH_N(CASE)
+#undef CASE
+  }
+#if SLH_GENERIC_WOTS  // other n: not through the core (max_n), the tests
+  slh_chain_generic(hc, out, in, adrs, start_idx, steps);
+#endif
 }
 
 // The WOTS key's three addresses: chain (a), PRF (sk) and T_len (pk).
@@ -568,150 +563,176 @@ INLINE void wots_adrs(uint32_t layer, uint64_t tree, uint32_t keypair,
   slh_adrs_set_word(a, 1, keypair);
 }
 
-#if HW_ANY_N
-// Other n: the chain ends packed as bytes, T_len through the stream. Its
-// own frame, so the n = 16 path keeps a small one.
-__attribute__((noinline)) static void wots_leaf_n(const slh_hash_ctx *hc,
-                                                  uint8_t *out,
-                                                  const slh_wots_params *p,
-                                                  uint32_t layer, uint64_t tree,
-                                                  uint32_t keypair) {
-  const size_t n = hc->n;
-  slh_adrs a, sk, pk;
-  wots_adrs(layer, tree, keypair, &a, &sk, &pk);
-  SLH_UNINIT uint32_t tops[SLH_MAX_WOTS_LEN * SLH_MAX_N / 4];
-  uint32_t prf_aw[6], chain_aw[6], d[(SLH_MAX_N + 3) / 4];
-  count(p->len * p->w, SLH_ADRS_COMPRESSED + n);
-  for (unsigned i = 0; i < p->len; i++) {
-    slh_adrs_set_word(&sk, 2, i);
-    slh_adrs_set_word(&a, 2, i);
-    adrs_words(&sk, prf_aw);
-    adrs_words(&a, chain_aw);
-    load_n(d, hc->sk_seed, n);
-    digest_n(hc, d, prf_aw, 0, 1);
-    digest_n(hc, d, chain_aw, 0, p->w - 1);
-    store_digest((uint8_t *)tops + i * n, d, n);
-  }
-  memzero(d, sizeof(d));
-  slh_stream st;
-  t_begin(&st, hc, &pk);
-  t_absorb(&st, (const uint8_t *)tops, p->len * n);
-  t_finish(&st, out);
-}
-#endif
+// Chain ends of the WOTS key, packed: a frame for 35 chains even where the
+// profile allows more (a larger frame costs up to 0.4%, measured).
+#define TOPS_LEN (SLH_MAX_WOTS_LEN > 35 ? 35 : SLH_MAX_WOTS_LEN)
+#define TOPS_WORDS(n) ((TOPS_LEN * (n) + 3) / 4)
 
-// The WOTS public key: per chain the PRF secret and the chain, the chain
-// ends kept as words, then T_len in one pass.
-static void wots_leaf(const slh_hash_ctx *hc, uint8_t *out,
-                      const slh_wots_params *p, uint32_t layer, uint64_t tree,
-                      uint32_t keypair) {
-  const unsigned len = p->len, w = p->w;
-  if (hc->n != 16 || len > WOTS16_LEN) {
-#if HW_ANY_N
-    if (n_supported(hc)) {
-      wots_leaf_n(hc, out, p, layer, tree, keypair);
-      return;
-    }
-#endif
-    slh_wots_leaf_generic(hc, out, p, layer, tree, keypair);
-    return;
-  }
+// The WOTS public key: each chain from its secret, the chain ends packed,
+// then T_len in one pass. false: the core's generic key.
+INLINE bool wots_leaf_tmpl(
+    const slh_hash_ctx *hc, unsigned n, uint8_t *out, const slh_wots_params *p,
+    uint32_t layer, uint64_t tree, uint32_t keypair, uint32_t tops[],
+    void (*prf_chain_n)(const uint32_t *, uint32_t *, const uint32_t *,
+                        const uint32_t *, const uint32_t *, uint32_t)) {
+  const unsigned len = p->len;
+  if (len > TOPS_LEN || len * n % 4 != 0) return false;
   slh_adrs a, sk, pk;
   wots_adrs(layer, tree, keypair, &a, &sk, &pk);
-  SLH_UNINIT uint32_t tops[WOTS16_LEN * 4];
-  uint32_t prf_aw[6], chain_aw[6], pk_aw[6], x[4];
-  for (size_t i = 0; i < 4; i++) x[i] = load_le32(hc->sk_seed + 4 * i);
-  count(len * w, SLH_ADRS_COMPRESSED + 16);
+  uint32_t prf_aw[6], chain_aw[6], pk_aw[6], x[MAX_WORDS], d[MAX_WORDS];
+  load_n(x, hc->sk_seed, n);
+  count(len * p->w, SLH_ADRS_COMPRESSED + n);
   for (unsigned i = 0; i < len; i++) {
     slh_adrs_set_word(&sk, 2, i);
     slh_adrs_set_word(&a, 2, i);
     adrs_words(&sk, prf_aw);
     adrs_words(&a, chain_aw);
-    uint32_t *d = tops + i * 4;
-    begin(hc, prf_aw[0]);
-    write_adrs_after(prf_aw, x, 4);
-    finish(SLH_ADRS_COMPRESSED + 16, d, 4);
-    chain16(hc->pre.hw_block, d, chain_aw, 0, w - 1);
+    if (n % 4 == 0) {  // straight into place
+      prf_chain_n(hc->pre.hw_block, tops + i * n / 4, x, prf_aw, chain_aw,
+                  p->w - 1);
+    } else {
+      prf_chain_n(hc->pre.hw_block, d, x, prf_aw, chain_aw, p->w - 1);
+      store_digest((uint8_t *)tops + i * n, d, n);
+    }
   }
   memzero(x, sizeof(x));
   adrs_words(&pk, pk_aw);
-  uint32_t d[4];
-  hash_long(hc, pk_aw, tops, len * 4, d, 4);
-  store_digest(out, d, 16);
+  hash_long(hc, pk_aw, tops, len * n / 4, d, WORDS(n));
+  store_digest(out, d, n);
+  return true;
+}
+
+#define DEFINE_WOTS(n)                                                \
+  __attribute__((noinline)) static bool wots_leaf_##n(                \
+      const slh_hash_ctx *hc, uint8_t *out, const slh_wots_params *p, \
+      uint32_t layer, uint64_t tree, uint32_t keypair) {              \
+    SLH_UNINIT uint32_t tops[TOPS_WORDS(n)];                          \
+    return wots_leaf_tmpl(hc, n, out, p, layer, tree, keypair, tops,  \
+                          prf_chain_##n);                             \
+  }
+FOR_EACH_N(DEFINE_WOTS)
+
+static void wots_leaf(const slh_hash_ctx *hc, uint8_t *out,
+                      const slh_wots_params *p, uint32_t layer, uint64_t tree,
+                      uint32_t keypair) {
+  switch (hc->n) {
+#define CASE(n)                                                  \
+  case n:                                                        \
+    if (wots_leaf_##n(hc, out, p, layer, tree, keypair)) return; \
+    break;
+    FOR_EACH_N(CASE)
+#undef CASE
+  }
+#if SLH_GENERIC_WOTS  // longer keys; other n (the tests)
+  slh_wots_leaf_generic(hc, out, p, layer, tree, keypair);
+#endif
+}
+
+INLINE void fors_leaf_slot(const slh_hash_ctx *hc, unsigned n, uint8_t *out,
+                           const uint32_t prf_aw[6], const uint32_t leaf_aw[6],
+                           uint32_t idx,
+                           void (*leaf_n)(const uint32_t *, uint32_t *,
+                                          const uint32_t *, const uint32_t *,
+                                          const uint32_t *, uint32_t)) {
+  uint32_t sk[MAX_WORDS], d[MAX_WORDS];
+  load_n(sk, hc->sk_seed, n);
+  count(2, SLH_ADRS_COMPRESSED + n);
+  leaf_n(hc->pre.hw_block, d, sk, prf_aw, leaf_aw, idx);
+  store_digest(out, d, n);
+  memzero(sk, sizeof(sk));
 }
 
 static void fors_leaf(const slh_hash_ctx *hc, uint8_t *out, slh_adrs *prf,
                       slh_adrs *leaf, uint32_t idx) {
-#if HW_ANY_N
-  if (hc->n != 16 || prf->len != SLH_ADRS_COMPRESSED) {
-    fors_leaf_n(hc, out, prf, leaf, idx);
-    return;
-  }
-#endif
   slh_adrs_set_word(prf, 3, idx);
   slh_adrs_set_word(leaf, 3, idx);
-  uint32_t prf_aw[6], leaf_aw[6], sk[4], d[4];
+  uint32_t prf_aw[6], leaf_aw[6];
   adrs_words(prf, prf_aw);
   adrs_words(leaf, leaf_aw);
-  for (size_t i = 0; i < 4; i++) sk[i] = load_le32(hc->sk_seed + 4 * i);
-  count(2, SLH_ADRS_COMPRESSED + 16);
-  fors_leaf16(hc->pre.hw_block, d, prf_aw, leaf_aw, sk, idx);
-  for (size_t i = 0; i < 4; i++) store_le32(out + 4 * i, d[i]);
+  switch (hc->n) {
+#define CASE(n)                                                      \
+  case n:                                                            \
+    fors_leaf_slot(hc, n, out, prf_aw, leaf_aw, idx, fors_leaf_##n); \
+    return;
+    FOR_EACH_N(CASE)
+#undef CASE
+  }
+#if SLH_GENERIC_WOTS  // other n: not through the core (max_n), the tests
+  uint8_t sk[SLH_MAX_N];
+  thash(hc, sk, prf, hc->sk_seed, hc->sk_len);
+  thash(hc, out, leaf, sk, hc->n);
   memzero(sk, sizeof(sk));
+#endif
 }
 
 #if HW_FORS_TREE
-// A whole FORS tree (n = 16): leaves and nodes on a stack of one node per
-// level, the auth path copied out on the way. false: the core walks it.
-static bool fors_tree(const slh_hash_ctx *hc, uint8_t *root, unsigned height,
-                      uint32_t offset, const slh_adrs *prf,
-                      const slh_adrs *node, const slh_tree_out *out,
-                      bool bulk) {
-  if (bulk || hc->n != 16 || prf->len != SLH_ADRS_COMPRESSED || height > 24) {
-    return false;
-  }
-  const size_t n = 16, nw = 4;
+// A whole FORS tree: leaves and nodes on a stack of one node per level,
+// the auth path copied out on the way.
+INLINE void fors_tree_tmpl(
+    const slh_hash_ctx *hc, unsigned n, uint8_t *root, unsigned height,
+    uint32_t offset, const slh_adrs *prf, const slh_adrs *node,
+    const slh_tree_out *out,
+    void (*leaf_n)(const uint32_t *, uint32_t *, const uint32_t *,
+                   const uint32_t *, const uint32_t *, uint32_t),
+    void (*h_n)(const uint32_t *, uint32_t *, const uint32_t *,
+                const uint32_t *, const uint32_t *, uint32_t)) {
+  const uint32_t *seed = hc->pre.hw_block;
   uint32_t prf_aw[6], leaf_aw[6], node_aw[6];
   adrs_words(prf, prf_aw);
   adrs_words(node, node_aw);
   adrs_words_height(node_aw, 0);
   memcpy(leaf_aw, node_aw, sizeof(leaf_aw));
-  SLH_UNINIT uint32_t sk[4], pair[8], stack[24][4];
-  for (size_t i = 0; i < nw; i++) sk[i] = load_le32(hc->sk_seed + 4 * i);
+  SLH_UNINIT uint32_t sk[MAX_WORDS], cur[MAX_WORDS], stack[24][MAX_WORDS];
+  load_n(sk, hc->sk_seed, n);
   uint32_t leaves = 1u << height;
   count(2 * leaves, SLH_ADRS_COMPRESSED + n);
   count(leaves - 1, SLH_ADRS_COMPRESSED + 2 * n);
   for (uint32_t i = 0; i < leaves; i++) {
-    fors_leaf16(hc->pre.hw_block, pair + nw, prf_aw, leaf_aw, sk, offset + i);
+    leaf_n(seed, cur, sk, prf_aw, leaf_aw, offset + i);
     uint32_t idx = i;
     for (unsigned level = 0;; level++, idx >>= 1) {
-      const uint32_t *cur = pair + nw;
       if (out->auth != NULL && idx == ((out->auth_leaf >> level) ^ 1)) {
-        store_words(out->auth + level * n, cur, nw);
+        store_digest(out->auth + level * n, cur, n);
       }
       if (level == height) {
-        store_words(root, cur, nw);
+        store_digest(root, cur, n);
         memzero(sk, sizeof(sk));
-        return true;
+        return;
       }
       if ((idx & 1) == 0) {
-        memcpy(stack[level], cur, 16);
+        memcpy(stack[level], cur, 4 * WORDS(n));
         break;
       }
-      memcpy(pair, stack[level], 16);
       adrs_words_height(node_aw, level + 1);
-      h16(hc->pre.hw_block, pair + nw, node_aw, pair,
+      h_n(seed, cur, node_aw, stack[level], cur,
           (offset >> (level + 1)) + (idx >> 1));
     }
   }
-  return false;  // not reached: the last leaf returns at level == height
+}
+
+// false: the core walks it (bulk secrets, another n, a full ADRS).
+static bool fors_tree(const slh_hash_ctx *hc, uint8_t *root, unsigned height,
+                      uint32_t offset, const slh_adrs *prf,
+                      const slh_adrs *node, const slh_tree_out *out,
+                      bool bulk) {
+  if (bulk || prf->len != SLH_ADRS_COMPRESSED || height > 24) return false;
+  switch (hc->n) {
+#define CASE(n)                                                                \
+  case n:                                                                      \
+    fors_tree_tmpl(hc, n, root, height, offset, prf, node, out, fors_leaf_##n, \
+                   h_##n);                                                     \
+    return true;
+    FOR_EACH_N(CASE)
+#undef CASE
+  }
+  return false;
 }
 #endif
 
 const slh_hash_vt slh_hash_sha2_hw_reseed = {
     .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = "sha2-hw-reseed",
-    .max_n = 20,  // HR0..HR4 hold the digest's first five words
+    .max_n = 16,
     .adrs_layout = SLH_ADRS_COMPRESSED,
     .seed = seed,
     .thash = thash,

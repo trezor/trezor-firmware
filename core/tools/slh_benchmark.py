@@ -70,28 +70,21 @@ STOP_REPLY_TIMEOUT = 5
 LAST_RESULT = PREFIX + "last-result"
 TITLES = {
     "128s": "SLH-DSA-128s",
-    "128f": "SLH-DSA-128f",
     "shrincs": "SHRINCS fallback",
     "bonsai": "Bonsai",
     "lean": "leanSPHINCS",
-    "shrimps": "SHRIMPS",
 }
 # The parameters behind each set (core/embed/sec/slh/slh_params.c).
 PARAM_INFO = {
     "128s": "n 16, h 63, d 7, h' 9, FORS k 14 a 12, WOTS w 16, sig 7,856 B",
-    "128f": "n 16, h 66, d 22, h' 3, FORS k 33 a 6, WOTS w 16, sig 17,088 B",
     "shrincs": "n 16, h 45, d 5, h' 9, FORS k 10 a 13, WOTS w 16, sig 5,776 B",
     "bonsai": (
         "n 20, layers 8/8/16 (kept 7/7/9), FORS k 18 a 10, "
         "WOTS+C w 8 (53 chains, sum 232), sig 7,812 B"
     ),
     "lean": (
-        "n 18, layers 5/5/18 (kept 5/5/10), FORS k 16 a 10, "
-        "WOTS+C w 16 (36 chains, sum 340), sig 5,646 B"
-    ),
-    "shrimps": (
-        "n 16, one layer h 12, PORS+FP k 8 a 17 (<= 106 nodes), "
-        "WOTS+C w 16 (32 chains, sum 240), sig 2,564 B"
+        "EIP-8504: n 16, layers 8/8/10, FORS k 24 a 10, "
+        "WOTS+C w 4 (64 chains, sum 128), Keccak-256, sig 7,740 B"
     ),
 }
 
@@ -171,7 +164,7 @@ class Device:
 
 
 @click.command()
-@click.option("--params", "params_list", multiple=True, default=("128f", "128s"))
+@click.option("--params", "params_list", multiple=True, default=("128s",))
 @click.option("--backend", "backend_list", multiple=True, help="Default: all.")
 @click.option("--repeat", default=3, show_default=True)
 @click.option("--json", "json_out", type=click.Path(dir_okay=False))
