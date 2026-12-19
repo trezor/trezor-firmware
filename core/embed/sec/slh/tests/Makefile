@@ -4,7 +4,8 @@
 ROOT := ../../../../..
 CRYPTO := $(ROOT)/crypto
 REF := $(ROOT)/vendor/sphincsplus/ref
-SRCS := ../slh_hash.c ../bench/slh_bench_sha2.c ../slh_hash_keccak.c \
+SRCS := ../slh_hash.c ../bench/slh_bench_sha2.c ../bench/slh_bench_sha2_small.c \
+	../slh_hash_keccak.c \
 	../slh_hash_blake2.c ../slh_wots.c ../stm32u5/slh_hash_sha2_hw.c \
 	../bench/slh_bench.c test_slh_hash.c mock_state.c \
 	$(CRYPTO)/sha2.c $(CRYPTO)/sha3.c $(CRYPTO)/blake2s.c \
@@ -13,9 +14,9 @@ REF_SRCS := ref_leaf.c $(REF)/address.c $(REF)/hash_sha2.c $(REF)/sha2.c \
 	$(REF)/thash_sha2_simple.c $(REF)/utils.c $(REF)/utilsx1.c \
 	$(REF)/wots.c $(REF)/wotsx1.c
 CFLAGS := -std=gnu11 -O2 -Wall -Wextra -Werror -DSLH_TEST_HOOKS -I../inc -I.. -I. \
-	-I$(CRYPTO) -DSLH_HASH_SHA2_HW=1 -DSLH_HW_MOCK
+	-I$(CRYPTO) -DSLH_HASH_SHA2_HW=1 -DSLH_HW_MOCK -DSLH_HASH_SHA2_SMALL=1
 REF_CFLAGS := -std=gnu11 -O2 -I$(REF) -DPARAMS=sphincs-sha2-128s
-SIGN_SRCS := $(filter-out test_slh_hash.c,$(SRCS)) ../slh_sign.c \
+SIGN_SRCS := $(filter-out test_slh_hash.c,$(SRCS)) ../slh_signer.c \
 	test_slh_sign.c $(CRYPTO)/hmac.c $(CRYPTO)/options.h
 SIGN_REF_SRCS := ref_sign.c $(REF)/address.c $(REF)/fors.c \
 	$(REF)/hash_sha2.c $(REF)/merkle.c $(REF)/sha2.c $(REF)/sign.c \
@@ -161,13 +162,9 @@ SWITCHES := \
 	"-DSLH_HAVE_VERIFY=0 -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0" \
 	"-DSLH_PROFILE_128S_SHRINCS -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_PASS1_HASH=1" \
 	"-DSLH_PROFILE_128S_SHRINCS -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=1" \
-	"-DSLH_HW_C_ASM_SEED=0" \
-	"-DSLH_HW_TOPS16=1" \
-	"-DSLH_PROFILE_128S_SHRINCS -DSLH_HW_ANY_N=1" \
-	"-DSLH_PROFILE_128S_SHRINCS -DSLH_HW_TOPS16=1" \
-	"-DSLH_PROFILE_128S_SHRINCS -DSLH_MAX_N=20 -DSLH_MAX_K=18 -DSLH_MAX_TREE_H=18 -DSLH_MAX_WOTS_LEN=53 -DSLH_HAVE_DRAFTS=1 -DSLH_HW_TOPS16=1" \
-	"-DSLH_HW_SEED_ZEROS=0 -DSLH_HW_CR_ONCE=0" \
-	"-DSLH_STEPS_UNIFORM=1" \
+	"-DSLH_PROFILE_128S_SHRINCS -DSLH_MAX_N=20 -DSLH_MAX_K=18 -DSLH_MAX_TREE_H=18 -DSLH_MAX_WOTS_LEN=53 -DSLH_HAVE_DRAFTS=1" \
+	"-DSLH_SMALL=1" \
+	"-DSLH_PROFILE_128S_SHRINCS -DSLH_SMALL=1" \
 	"-DSLH_HAVE_REDUNDANT=0"
 
 switches: $(SECURE_SRCS)

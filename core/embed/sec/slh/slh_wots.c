@@ -37,7 +37,7 @@ void slh_chain_generic(const slh_hash_ctx *hc, uint8_t *out, const uint8_t *in,
 
 void slh_chain(const slh_hash_ctx *hc, uint8_t *out, const uint8_t *in,
                slh_adrs *adrs, uint32_t start, uint32_t steps) {
-  const slh_hash_vt *vt = SLH_VT(hc);
+  const slh_hash_vt *vt = hc->vt;
   if (vt->chain != NULL) {
     vt->chain(hc, out, in, adrs, start, steps);
   } else {
@@ -48,7 +48,7 @@ void slh_chain(const slh_hash_ctx *hc, uint8_t *out, const uint8_t *in,
 void slh_wots_leaf(const slh_hash_ctx *hc, uint8_t *out,
                    const slh_wots_params *p, uint32_t layer, uint64_t tree,
                    uint32_t keypair) {
-  const slh_hash_vt *vt = SLH_VT(hc);
+  const slh_hash_vt *vt = hc->vt;
   if (vt->wots_leaf != NULL) {
     vt->wots_leaf(hc, out, p, layer, tree, keypair);
   } else {
@@ -60,7 +60,7 @@ void slh_wots_leaf_generic(const slh_hash_ctx *hc, uint8_t *out,
                            const slh_wots_params *p, uint32_t layer,
                            uint64_t tree, uint32_t keypair) {
   slh_adrs a;
-  slh_adrs_init(&a, SLH_VT(hc)->adrs_layout);
+  slh_adrs_init(&a, hc->vt->adrs_layout);
   slh_adrs_set_layer(&a, layer);
   slh_adrs_set_tree(&a, tree);
 
@@ -76,7 +76,7 @@ void slh_wots_leaf_generic(const slh_hash_ctx *hc, uint8_t *out,
   slh_adrs_set_type(&a, SLH_ADRS_WOTS_HASH);
   slh_adrs_set_word(&a, 1, keypair);
 
-  const slh_hash_vt *vt = SLH_VT(hc);
+  const slh_hash_vt *vt = hc->vt;
   bool bulk = p->bulk && vt->prf_begin != NULL;
   slh_stream ps;
   if (bulk) {

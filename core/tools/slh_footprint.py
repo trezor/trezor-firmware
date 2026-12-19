@@ -24,7 +24,7 @@ stack: the worst static stack from slh_bench_local, the entry of every
     operation. The build's own compile commands (<world>.cc.json) are
     replayed with -fstack-usage -fcallgraph-info=su; a call through a hash
     backend slot (an indirect call) adds the deepest backend function.
-    Also the frames of the signing path (sign_steps, tree_build,
+    Also the frames of the signing path (sign_steps, slh_tree_build,
     slh_wots_leaf), the one the backends spend their time in.
 
 Usage: slh_footprint.py [-m T3W1] [--json out.json]
@@ -44,9 +44,10 @@ import click
 
 CORE = Path(__file__).resolve().parent.parent
 WORLDS = ("kernel", "secmon", "firmware")
-SIGN_PATH = ("sign_steps", "tree_build", "slh_wots_leaf")
+SIGN_PATH = ("sign_steps", "slh_tree_build", "slh_wots_leaf")
 BACKEND_FILES = (
-    "slh_hash_sha2",
+    "slh_bench_sha2",
+    "slh_bench_sha2_small",
     "slh_hash_keccak",
     "slh_hash_blake2",
     "slh_hash_sha2_hw",

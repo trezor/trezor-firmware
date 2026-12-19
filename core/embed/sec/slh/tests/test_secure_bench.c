@@ -32,8 +32,8 @@
 
 #include "sha2.h"
 
-static const char *const vnames[] = {"sha2", "sha2-opt", "shake",
-                                     "sha2-hw-reseed", "blake2"};
+static const char *const vnames[SLH_SECURE_VARIANT_COUNT] = {
+    "sha2", "sha2-opt", "shake", "sha2-hw-reseed", "blake2", "sha2-small"};
 // By slh_secure_params; a profile may leave sets out (slh_config.h).
 static const char *const pnames[] = {"128s", "shrincs", "bonsai", "lean"};
 static const slh_params *plist[SLH_SECURE_PARAMS_COUNT];
@@ -125,9 +125,15 @@ int main(int argc, char **argv) {
         ok &= memcmp(kg, w, sig_off) == 0;  // key and cache
         free(kg);
       }
-      // Redundant signing in steps: the same signature, 2 (1 + d) + 1
-      // steps (whole signature) or 1 + d (per step).
-      {
+      // Redundant signing in steps: the same signature, 2 (1 + d) steps
+      // (whole signature) or 1 + d (per step); refused in a build without
+      // the redundant computation.
+      if (!SLH_HAVE_REDUNDANT) {
+        ok &= slh_bench_local(SLH_SECURE_OP_SIGN_BEGIN |
+                                  SLH_SECURE_FLAG_FORS_ONCE |
+                                  SLH_SECURE_FLAG_REDUNDANT,
+                              v, p, w, need) == 0;
+      } else {
         uint32_t total = slh_bench_local(SLH_SECURE_OP_SIGN_BEGIN |
                                              SLH_SECURE_FLAG_FORS_ONCE |
                                              SLH_SECURE_FLAG_REDUNDANT,

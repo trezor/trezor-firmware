@@ -101,6 +101,7 @@ typedef enum {
   SLH_SECURE_SHAKE = 2,           // FIPS 205 SHAKE, trezor-crypto
   SLH_SECURE_SHA2_HW_RESEED = 3,  // HASH peripheral, seed block
   SLH_SECURE_BLAKE2 = 4,          // BLAKE2s / BLAKE2b (Bonsai), trezor-crypto
+  SLH_SECURE_SHA2_SMALL = 5,  // FIPS 205 SHA-2 on trezor-crypto's compression
   SLH_SECURE_VARIANT_COUNT,
 } slh_secure_variant;
 

@@ -23,14 +23,16 @@
 
 #include "slh_bench_vectors.h"
 
-// The backends the benchmarks run: FIPS 205 SHA-2 (with the chain and leaf
-// slots) and SHAKE in software (trezor-crypto), and SHA-2 on the STM32U5
-// HASH peripheral, re-sending the seed block (reseed) or resuming from a
-// saved context (ctx, ctx-exact). The plain sha2 backend is the host tests'
-// reference.
+// The backends the benchmarks run: FIPS 205 SHA-2 in software, fast
+// (sha2-opt) or small (sha2-small, SLH_SMALL), SHAKE and BLAKE2 in software,
+// and SHA-2 on the STM32U5 HASH peripheral (sha2-hw-reseed). The plain sha2
+// backend is the host tests' reference.
 const slh_bench_variant slh_bench_variants[] = {
 #if SLH_HASH_SHA2 && SLH_HASH_SHA2_OPT
     {"sha2-opt", &slh_hash_sha2_opt, 16, {35, 16, 0}},
+#endif
+#if SLH_HASH_SHA2 && SLH_HASH_SHA2_SMALL
+    {"sha2-small", &slh_hash_sha2_small, 16, {35, 16, 0}},
 #endif
 #if SLH_HASH_KECCAK
     {"shake", &slh_hash_shake, 16, {35, 16, 0}},
@@ -39,14 +41,8 @@ const slh_bench_variant slh_bench_variants[] = {
     // Bonsai's shape: n = 20, WOTS w 8 with 53 chains.
     {"blake2", &slh_hash_blake2, 20, {53, 8, 0}},
 #endif
-#if SLH_HASH_SHA2_HW && SLH_HW_RESEED
+#if SLH_HASH_SHA2_HW
     {"sha2-hw-reseed", &slh_hash_sha2_hw_reseed, 16, {35, 16, 0}},
-#endif
-#if SLH_HASH_SHA2_HW && SLH_HW_CTX
-    {"sha2-hw-ctx", &slh_hash_sha2_hw_ctx, 16, {35, 16, 0}},
-#if SLH_HW_CTX_EXACT
-    {"sha2-hw-ctx-exact", &slh_hash_sha2_hw_ctx_exact, 16, {35, 16, 0}},
-#endif
 #endif
 };
 

@@ -55,15 +55,16 @@
 #ifndef SLH_HASH_SHA2_HW
 #define SLH_HASH_SHA2_HW 0
 #endif
-// The software SHA-2 backends, sha2 and sha2-opt (bench/slh_bench_sha2.c),
-// are benchmark code, and only where SHA-2 has no hardware: a build with
-// the HASH backend never has them, whatever it asks for (the host tests'
-// mock keeps them as the reference).
+// The software SHA-2 backends (bench/slh_bench_sha2.c) only where SHA-2
+// has no hardware: a build with the HASH backend never has them, whatever
+// it asks for (the host tests' mock keeps them as the reference).
 #if SLH_HASH_SHA2_HW && !defined(SLH_HW_MOCK)
 #undef SLH_HASH_SHA2
 #define SLH_HASH_SHA2 0
 #undef SLH_HASH_SHA2_OPT
 #define SLH_HASH_SHA2_OPT 0
+#undef SLH_HASH_SHA2_SMALL
+#define SLH_HASH_SHA2_SMALL 0
 #endif
 #ifndef SLH_HASH_SHA2
 #define SLH_HASH_SHA2 1
@@ -74,15 +75,14 @@
 #ifndef SLH_HASH_BLAKE2
 #define SLH_HASH_BLAKE2 1
 #endif
-// The backends the benchmark tables (and so a benchmark build) contain;
-// each 0 leaves one out: SLH_HASH_SHA2_OPT software sha2-opt,
-// SLH_HW_RESEED sha2-hw-reseed. A build without the
-// benchmarks links only what its callers pass.
+// Software SHA-2 in the benchmark tables: sha2-opt (fast) or sha2-small
+// (SLH_SMALL); both can be set, to compare them. The plain sha2 instance
+// is the host tests' reference.
 #ifndef SLH_HASH_SHA2_OPT
-#define SLH_HASH_SHA2_OPT SLH_HASH_SHA2
+#define SLH_HASH_SHA2_OPT (SLH_HASH_SHA2 && !SLH_SMALL)
 #endif
-#ifndef SLH_HW_RESEED
-#define SLH_HW_RESEED SLH_HASH_SHA2_HW
+#ifndef SLH_HASH_SHA2_SMALL
+#define SLH_HASH_SHA2_SMALL (SLH_HASH_SHA2 && SLH_SMALL)
 #endif
 
 // ADRS in the backend's byte layout, so setting a field is one store and
@@ -314,6 +314,9 @@ extern const slh_hash_vt slh_hash_sha2;
 // The same with the chain, WOTS-key and FORS-leaf slots filled: one
 // compression per F or PRF from a block built once per chain. Same outputs.
 extern const slh_hash_vt slh_hash_sha2_opt;
+// The plain instance on trezor-crypto's sha256_Transform (no compression of
+// its own). Same outputs.
+extern const slh_hash_vt slh_hash_sha2_small;
 // FIPS 205 SLH-DSA-SHAKE: SHAKE256 everywhere.
 extern const slh_hash_vt slh_hash_shake;
 // SHAKE128 (rate 168) for F, H, T and PRF, SHAKE256 for the message hashes:
@@ -340,38 +343,30 @@ void slh_hash_init(slh_hash_ctx *hc, const slh_hash_vt *vt, uint8_t n,
 // SK.seed of len bytes (> n where a parameter set says so).
 void slh_hash_set_sk(slh_hash_ctx *hc, const uint8_t *sk_seed, uint8_t len);
 
-// Direct dispatch when only one backend is built, so the compiler can
-// inline it; otherwise one indirect call per hash.
-#ifdef SLH_HASH_ONLY
-#define SLH_VT(hc) (&SLH_HASH_ONLY)
-#else
-#define SLH_VT(hc) ((hc)->vt)
-#endif
-
 static inline void slh_thash(const slh_hash_ctx *hc, uint8_t *out,
                              const slh_adrs *adrs, const uint8_t *in,
                              size_t inlen) {
-  SLH_VT(hc)->thash(hc, out, adrs, in, inlen);
+  hc->vt->thash(hc, out, adrs, in, inlen);
 }
 
 // PRF(PK.seed, SK.seed, ADRS) has the same shape as F in every variant.
 static inline void slh_prf(const slh_hash_ctx *hc, uint8_t *out,
                            const slh_adrs *adrs) {
-  SLH_VT(hc)->thash(hc, out, adrs, hc->sk_seed, hc->sk_len);
+  hc->vt->thash(hc, out, adrs, hc->sk_seed, hc->sk_len);
 }
 
 static inline void slh_t_begin(slh_stream *st, const slh_hash_ctx *hc,
                                const slh_adrs *adrs) {
-  SLH_VT(hc)->t_begin(st, hc, adrs);
+  hc->vt->t_begin(st, hc, adrs);
 }
 
 static inline void slh_t_absorb(slh_stream *st, const uint8_t *in,
                                 size_t inlen) {
-  SLH_VT(st->hc)->t_absorb(st, in, inlen);
+  st->hc->vt->t_absorb(st, in, inlen);
 }
 
 static inline void slh_t_finish(slh_stream *st, uint8_t *out) {
-  SLH_VT(st->hc)->t_finish(st, out);
+  st->hc->vt->t_finish(st, out);
 }
 
 // F^steps(in) along one WOTS chain. in and out may alias.

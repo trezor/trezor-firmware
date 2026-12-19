@@ -19,18 +19,17 @@
 
 #pragma once
 
-// Compile-time limits of the signer and the parameter sets built, by
-// profile (sec/slh/build.rs sets it per project). Stack frames and the
-// per-key state are sized by these limits, so a smaller profile needs
-// less RAM:
-//
-//   (default)                 every parameter set: n <= 32, d <= 7,
-//                             k <= 24, tree heights <= 24, WOTS chains <= 53
-//                             (the emulator, the host tests)
-//   SLH_PROFILE_128S_SHRINCS  SLH-DSA-128s and the SHRINCS fallback only:
-//                             n = 16, d <= 7, k <= 14, heights <= 13,
-//                             chains <= 35 (secmon, a coreapp signer)
+// Build configuration of the signer. build.rs picks the profile per world;
+// any name below can be set from the build (SLH_DEFINES,
+// SLH_DEFINES_SECURE).
 
+// Profiles: the limits that size stack frames and per-key state.
+//   (default)                 every set: n <= 32, d <= 7, k <= 24,
+//                             heights <= 24, WOTS chains <= 53
+//                             (the emulator, the host tests)
+//   SLH_PROFILE_128S_SHRINCS  SLH-DSA-128s and the SHRINCS fallback: n = 16,
+//                             d <= 7, k <= 14, heights <= 13, chains <= 35
+//                             (secmon, a coreapp signer)
 #if defined(SLH_PROFILE_128S_SHRINCS)
 #define SLH_PROF_N 16
 #define SLH_PROF_D 7
@@ -39,12 +38,11 @@
 #define SLH_PROF_WOTS_LEN 35
 #define SLH_PROF_DRAFTS 0  // Bonsai, leanSPHINCS
 #define SLH_PROF_EIP8504 0
-// With the HASH peripheral, no SHAKE.
 #if SLH_HASH_SHA2_HW && !defined(SLH_HASH_KECCAK)
-#define SLH_HASH_KECCAK 0
+#define SLH_HASH_KECCAK 0  // the HASH peripheral: no SHAKE
 #endif
 #ifndef SLH_HASH_BLAKE2
-#define SLH_HASH_BLAKE2 0  // Bonsai's hash; no Bonsai here
+#define SLH_HASH_BLAKE2 0  // Bonsai's hash
 #endif
 #else
 #define SLH_PROF_N 32
@@ -56,9 +54,6 @@
 #define SLH_PROF_EIP8504 1
 #endif
 
-// Each limit can be set from the build instead (sec/slh/build.rs:
-// SLH_DEFINES, SLH_DEFINES_SECURE), to measure what a larger profile costs;
-// core/tools/slh_experiments.py does.
 #ifndef SLH_MAX_N
 #define SLH_MAX_N SLH_PROF_N
 #endif
@@ -74,20 +69,17 @@
 #ifndef SLH_MAX_WOTS_LEN
 #define SLH_MAX_WOTS_LEN SLH_PROF_WOTS_LEN
 #endif
-// SLH-DSA-128s is in every profile; 0 leaves it out, for a build sized to
-// another set alone (the SHRINCS fallback: d <= 5, k <= 10).
+
+// Parameter sets. Each set built must fit the limits (128s has 7 layers,
+// the SHRINCS fallback 5, Bonsai and leanSPHINCS 3).
 #ifndef SLH_HAVE_128S
 #define SLH_HAVE_128S 1
 #endif
-#ifndef SLH_HAVE_DRAFTS
-#define SLH_HAVE_DRAFTS SLH_PROF_DRAFTS
-#endif
-// The SHRINCS fallback and each draft can be left out on its own, for a
-// build sized to a few sets: every set built must fit the limits (its
-// layer table has SLH_MAX_D entries: Bonsai and leanSPHINCS have 3, the
-// fallback 5, 128s 7).
 #ifndef SLH_HAVE_SHRINCS
 #define SLH_HAVE_SHRINCS 1
+#endif
+#ifndef SLH_HAVE_DRAFTS
+#define SLH_HAVE_DRAFTS SLH_PROF_DRAFTS
 #endif
 #ifndef SLH_HAVE_BONSAI
 #define SLH_HAVE_BONSAI SLH_HAVE_DRAFTS
@@ -98,90 +90,80 @@
 #ifndef SLH_HAVE_EIP8504
 #define SLH_HAVE_EIP8504 SLH_PROF_EIP8504
 #endif
-
-// Code only some sets need, compiled when one of them is built (or set
-// to 0 to leave it out; a set that needs it is then refused).
+// Building blocks of the sets above (0: left out, those sets refused).
 #ifndef SLH_HAVE_WOTSC  // WOTS+C: the drafts and EIP-8504
 #define SLH_HAVE_WOTSC (SLH_HAVE_BONSAI || SLH_HAVE_LEAN || SLH_HAVE_EIP8504)
 #endif
-#ifndef SLH_HAVE_PRUNING  // trees with fewer kept leaves: Bonsai, leanSPHINCS
+#ifndef SLH_HAVE_PRUNING  // trees with fewer kept leaves: the drafts
 #define SLH_HAVE_PRUNING (SLH_HAVE_BONSAI || SLH_HAVE_LEAN)
 #endif
 #ifndef SLH_HAVE_BULK  // secrets from one stream per tree: leanSPHINCS
 #define SLH_HAVE_BULK SLH_HAVE_LEAN
 #endif
 
-// Parts of the signer a build can leave out (each 1 by default):
-// SLH_HAVE_VERIFY slh_verify, and verification before release in
-// slh_sign_checked (SLH_SIGN_VERIFIED; the last check of the redundant
-// mode); SLH_HAVE_REDUNDANT the redundant computation (SLH_SIGN_REDUNDANT,
-// SLH_STEPS_REDUNDANT: the signature twice, the passes compared, then
-// verified when SLH_HAVE_VERIFY). A shipped signer keeps
-// SLH_HAVE_REDUNDANT: BIP 363 requires a fault countermeasure.
+// Implementation: fast (0, the default) or small (1); the same signatures.
+//            HASH peripheral              software SHA-2      progress
+//   fast     -O2, its own FORS tree walk  sha2-opt            by hash work
+//   small    -Os, the core's FORS walk    sha2-small          by steps
+// sha2-opt has an unrolled compression and the chain and WOTS-key slots;
+// sha2-small uses trezor-crypto's compression and the generic paths.
+#ifndef SLH_SMALL
+#define SLH_SMALL 0
+#endif
+
+// Signer parts: slh_verify (also the check before release of
+// SLH_SIGN_VERIFIED) and the redundant computation. BIP 363 requires a
+// fault countermeasure, so a shipped signer keeps SLH_HAVE_REDUNDANT and
+// sets SLH_REQUIRE_REDUNDANT (refuses single-pass signing).
 #ifndef SLH_HAVE_VERIFY
 #define SLH_HAVE_VERIFY 1
 #endif
 #ifndef SLH_HAVE_REDUNDANT
 #define SLH_HAVE_REDUNDANT 1
 #endif
-// The redundant computation, named after the work it follows:
-//  - signature recomputation (Genet, "On Protecting SPHINCS+ Against Fault
-//    Attacks", TCHES 2023(2); RFC 9814, section 5): the whole signature
-//    twice, compared at the end (SLH_REDUNDANT_PER_STEP=0 with
-//    SLH_WHOLE_UNIT_CHECK=0; SLH_WHOLE_PASS1_HASH: the first pass hashed
-//    only);
-//  - recomputation with per-root comparison, the default: Genet's two
-//    passes, a pass apart, with each subtree root compared before it is
-//    released, as Castelnovi, Martinelli, Prest ("Grafting Trees",
-//    PQCrypto 2018) and BIP 363 ("computing intermediate XMSS roots twice
-//    and comparing the results") ask (SLH_WHOLE_UNIT_CHECK);
-//  - interleaved subtree recomputation (Castelnovi, Martinelli, Prest 2018;
-//    BIP 363): each part twice, back to back (SLH_REDUNDANT_PER_STEP=1).
-// All three release through a randomized infective computation (after
-// Gierlichs, Schmidt, Tunstall, LATINCRYPT 2012, keyed with a fresh nonce
-// because the deterministic schemes fell to Lomne, Roche, Thillard,
-// FDTC 2012 and Battistello, Giraud, FDTC 2013): SLH_FAULT_HARDENING.
-//
-// How the redundant computation checks (slh_sign.h, SLH_STEPS_REDUNDANT):
-// 0 the whole signature (by default checked per unit,
-// SLH_WHOLE_UNIT_CHECK), built in a buffer of the signer's world
-// (SLH_MAX_SIG_BYTES) and verified; 1 each FORS tree and layer, through a
-// scratch of SLH_SIGN_PART_MAX bytes in the session (a part of a unit at a
-// time), written straight to
-// the caller's buffer once checked (the same time; no verification).
+#ifndef SLH_REQUIRE_REDUNDANT
+#define SLH_REQUIRE_REDUNDANT 0
+#endif
+
+// Redundant computation, three modes:
+//   per-root recomputation (default, SLH_WHOLE_UNIT_CHECK): two passes a
+//     pass apart; pass 1 keeps a SHA-256 per unit (FORS tree, layer), pass 2
+//     recomputes each unit and releases it only if it matches. Genet (TCHES
+//     2023) with the per-root comparison of Castelnovi, Martinelli, Prest
+//     (PQCrypto 2018) and BIP 363.
+//   signature recomputation (SLH_WHOLE_UNIT_CHECK=0): the whole signature
+//     twice in a buffer of the signer's world, compared at the end (Genet;
+//     RFC 9814, section 5); SLH_WHOLE_PASS1_HASH: pass 1 only hashed.
+//   interleaved subtree recomputation (SLH_REDUNDANT_PER_STEP=1): each part
+//     twice, back to back (Castelnovi, Martinelli, Prest; BIP 363).
 #ifndef SLH_REDUNDANT_PER_STEP
 #define SLH_REDUNDANT_PER_STEP 0
 #endif
-// Whole-signature mode (SLH_REDUNDANT_PER_STEP=0): the first pass only
-// hashes its units, part by part through a scratch of SLH_SIGN_PART_MAX
-// bytes, and never writes the signature buffer, which is poisoned once at
-// the start; the second pass writes it, and its hash is compared with the
-// first's. Nothing of the first pass is left in the buffer to poison or to
-// stand in for a skipped second pass.
 #ifndef SLH_WHOLE_PASS1_HASH
 #define SLH_WHOLE_PASS1_HASH 0
 #endif
-// Whole-signature mode (SLH_REDUNDANT_PER_STEP=0), checked per unit: the
-// first pass keeps only a SHA-256 of each unit (a FORS tree, a layer); the
-// second, seconds later, computes each unit again into a buffer of one
-// unit, compares it with the first pass's digest and only then writes it to
-// the caller's buffer (infected on a difference, its copy checked). The
-// passes stay apart in time; the signature is never held whole.
-// The default: the two computations a pass apart (seconds), at about 1 KB
-// of RAM over per step instead of the 7.9 KB signature buffer.
 #ifndef SLH_WHOLE_UNIT_CHECK
 #define SLH_WHOLE_UNIT_CHECK (!SLH_REDUNDANT_PER_STEP && !SLH_WHOLE_PASS1_HASH)
 #endif
 #if SLH_WHOLE_UNIT_CHECK && SLH_WHOLE_PASS1_HASH
 #error "SLH_WHOLE_UNIT_CHECK and SLH_WHOLE_PASS1_HASH exclude each other"
 #endif
-// Shuffling (Prest, Thillard, PQShield 2024): independent work done in a
-// fresh random order every pass, so the same fault at the same moment in
-// both computations lands on different work. SLH_SHUFFLE_FORS: the order of
-// the k FORS trees (whole-signature modes; each tree still goes to its own
-// place, the FORS key still hashes the roots in index order).
-// SLH_SHUFFLE_WOTS: the order of the chains of every WOTS signature.
-// Both on by default (the FORS order wherever trees are released by place).
+
+// Comparison hardening against a second fault that skips a computation or
+// the comparison: poison, unit counts, the verdict as a word checked twice,
+// release through an infective computation keyed with a per-signature nonce
+// (Gierlichs, Schmidt, Tunstall 2012), copy check, release token, and a
+// lockout after SLH_FAULT_LIMIT detected faults.
+#ifndef SLH_FAULT_HARDENING
+#define SLH_FAULT_HARDENING 1
+#endif
+#ifndef SLH_FAULT_LIMIT
+#define SLH_FAULT_LIMIT 3
+#endif
+
+// Shuffling (Prest, Thillard 2024): a fresh random order every pass, so the
+// same fault at the same moment lands on different work. FORS trees (modes
+// that release a tree by its place) and the chains of each WOTS signature.
 #ifndef SLH_SHUFFLE_FORS
 #define SLH_SHUFFLE_FORS \
   (SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && !SLH_WHOLE_PASS1_HASH)
@@ -190,62 +172,27 @@
 #define SLH_SHUFFLE_WOTS 1
 #endif
 #if SLH_SHUFFLE_FORS && (SLH_REDUNDANT_PER_STEP || SLH_WHOLE_PASS1_HASH)
-#error "SLH_SHUFFLE_FORS needs a whole-signature mode that releases by place"
+#error "SLH_SHUFFLE_FORS needs a mode that releases FORS trees by place"
 #endif
 
-// Random delays (jitter), so a second fault matching the first is harder
-// to time: dummy F calls (random input, an address type FIPS 205 does not
-// use) through the backend, so a delay draws power like real work and has
-// no edge to synchronize on. 0 .. 2^bits - 1 of them, drawn from the
-// hardware RNG: per WOTS leaf of a tree and every 16th FORS leaf
-// (SLH_JITTER_LEAF_BITS), per WOTS chain signed (1 bit), before every unit
-// of a redundant signature (SLH_JITTER_UNIT_BITS) and between the passes of
-// the whole-signature modes (SLH_JITTER_PASS_BITS). FORS trees go through
-// the core's walk (the backend's has no hook).
+// Random delays, off by default: 0 .. 2^bits - 1 dummy F calls (random input,
+// an address type FIPS 205 does not use) per WOTS leaf and every 16th FORS
+// leaf, per unit, and between passes.
 #ifndef SLH_RANDOM_DELAYS
 #define SLH_RANDOM_DELAYS 0
 #endif
 #ifndef SLH_JITTER_LEAF_BITS
-#define SLH_JITTER_LEAF_BITS 2  // 0..3 F: about 0.3% of a WOTS leaf
+#define SLH_JITTER_LEAF_BITS 2
 #endif
 #ifndef SLH_JITTER_UNIT_BITS
-#define SLH_JITTER_UNIT_BITS 8  // 0..255 F
+#define SLH_JITTER_UNIT_BITS 8
 #endif
 #ifndef SLH_JITTER_PASS_BITS
-#define SLH_JITTER_PASS_BITS 15  // 0..32767 F: up to about 50 ms
-#endif
-// Hardening of the redundant computation against two faults (one
-// corrupting a computation, one skipping the other or the comparison):
-// the second computation's buffer poisoned first, the passes' unit counts
-// checked, the decision a 32-bit word checked again at release, the
-// released bytes infected by the difference of the two digests (unchanged
-// when they agree, keyed noise when not) and the copy checked; detected
-// faults counted (SLH_FAULT_LIMIT, slh_fault_detected). 0: the PoC
-// comparison alone, to measure what the hardening costs.
-#ifndef SLH_FAULT_HARDENING
-#define SLH_FAULT_HARDENING 1
-#endif
-// A shipped signer: only redundant signing (SLH_STEPS_REDUNDANT); the fast
-// and single-pass modes are refused. 0 in benchmark builds.
-#ifndef SLH_REQUIRE_REDUNDANT
-#define SLH_REQUIRE_REDUNDANT 0
-#endif
-#ifndef SLH_FAULT_LIMIT
-#define SLH_FAULT_LIMIT 3
-#endif
-// Progress of stepped signing and keygen: SLH_STEPS_UNIFORM=1 counts steps
-// instead of weighting each by its hash work (a coarser bar, less code);
-// SLH_STEPS_FORS_ONE=1 always signs FORS in one step.
-#ifndef SLH_STEPS_UNIFORM
-#define SLH_STEPS_UNIFORM 0
-#endif
-#ifndef SLH_STEPS_FORS_ONE
-#define SLH_STEPS_FORS_ONE 0
+#define SLH_JITTER_PASS_BITS 15  // up to about 50 ms
 #endif
 
-// The largest signature of the sets built (slh_sig_bytes), for a buffer
-// that holds one inside the signer's world. SHRINCS counts its indicator
-// byte: shrincs_sign_stateless writes 1 + 5,776 B (SHRINCS_SL_SIG_BYTES).
+// The largest signature of the sets built (slh_sig_bytes). SHRINCS counts
+// its indicator byte (1 + 5,776 B).
 #define SLH_SIG_MAX_(a, b) ((a) > (b) ? (a) : (b))
 #define SLH_MAX_SIG_BYTES                                                     \
   SLH_SIG_MAX_(                                                               \

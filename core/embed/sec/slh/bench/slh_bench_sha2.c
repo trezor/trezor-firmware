@@ -29,16 +29,16 @@
 #include "memzero.h"
 #include "sha2.h"
 
-#if SLH_HASH_SHA2 || defined(SLH_SHA2_COMPRESS_EXT)
+// This file builds sha2 and sha2-opt on the compression below;
+// slh_bench_sha2_small.c includes it again for sha2-small, with
+// SLH_SHA2_TC_COMPRESS: trezor-crypto's compression and no -opt instance.
+#if SLH_HASH_SHA2 || defined(SLH_SHA2_TC_COMPRESS)
 
-// An instance with another compression function can include this file
-// with these set (SLH_SHA2_COMPRESS_EXT names the compression).
 #ifndef SLH_SHA2_VT
 #define SLH_SHA2_VT slh_hash_sha2
 #define SLH_SHA2_NAME "sha2"
 #define SLH_SHA2_VT_OPT slh_hash_sha2_opt
 #define SLH_SHA2_NAME_OPT "sha2-opt"
-#define SLH_SHA2_SETUP()
 #endif
 
 // SHA-256 compression reading the block as big-endian words directly.
@@ -46,11 +46,18 @@
 // on every call and wants host-order words, which cost an extra copy; the
 // vendored sphincsplus is fully unrolled (7 KB). Unrolling 16 rounds with a
 // rolling 16-word schedule is ~2 KB and leaves only a 3-pass loop.
-#ifdef SLH_SHA2_COMPRESS_EXT
-// block is 4-byte aligned: the assembly loads it with LDM.
+#ifdef SLH_SHA2_TC_COMPRESS
+// trezor-crypto's: big-endian words in, the state updated in place (it reads
+// all of state_in before writing state_out).
 static void compress(uint32_t state[8], const uint8_t block[64]) {
   slh_prim_calls[0]++;
-  SLH_SHA2_COMPRESS_EXT(state, block);
+  SLH_UNINIT uint32_t w[16];
+  for (int i = 0; i < 16; i++) {
+    uint32_t x;
+    __builtin_memcpy(&x, block + 4 * i, 4);
+    w[i] = __builtin_bswap32(x);
+  }
+  sha256_Transform(state, w, state);
 }
 #else
 static const uint32_t K[64] = {
@@ -132,7 +139,7 @@ static void compress(uint32_t state[8], const uint8_t block[64]) {
   state[6] += g;
   state[7] += h;
 }
-#endif  // SLH_SHA2_COMPRESS_EXT
+#endif  // SLH_SHA2_TC_COMPRESS
 
 // The first n bytes of the big-endian state.
 static void output(const uint32_t h[8], uint8_t *out, size_t n) {
@@ -147,7 +154,6 @@ static void output(const uint32_t h[8], uint8_t *out, size_t n) {
 }
 
 static void seed(slh_hash_ctx *hc) {
-  SLH_SHA2_SETUP();
   __attribute__((aligned(4))) uint8_t block[64] = {0};
   memcpy(block, hc->pk_seed, hc->n);
   memcpy(hc->pre.sha256, sha256_initial_hash_value, 32);  // IV

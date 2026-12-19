@@ -29,16 +29,15 @@ def k256(data: bytes) -> bytes:
     return keccak.new(digest_bits=256, data=data).digest()
 
 
-LAYOUT = {"sha2": "c", "sha2-hw": "c", "shake": "full", "keccak": "full", "blake2": "c"}
-# Other implementations of the same constructions.
-SAME = {
-    "sha2-opt": "sha2",
-    "sha2-hw": "sha2",
-    "sha2-hw-opt": "sha2",
-    "sha2-hw-reseed": "sha2",
-    "sha2-hw-ctx": "sha2",
-    "sha2-hw-ctx-exact": "sha2",
+LAYOUT = {
+    "sha2": "c",
+    "shake": "full",
+    "shake128": "full",
+    "keccak": "full",
+    "blake2": "c",
 }
+# Other implementations of the same constructions.
+SAME = {"sha2-opt": "sha2", "sha2-small": "sha2", "sha2-hw-reseed": "sha2"}
 
 
 def thash(name: str, pk: bytes, a: bytes, msg: bytes, n: int, t: bool = False) -> bytes:
@@ -46,6 +45,8 @@ def thash(name: str, pk: bytes, a: bytes, msg: bytes, n: int, t: bool = False) -
         return hashlib.sha256(pk.ljust(64, b"\0") + a + msg).digest()[:n]
     if name == "shake":
         return hashlib.shake_256(pk + a + msg).digest(n)
+    if name == "shake128":
+        return hashlib.shake_128(pk + a + msg).digest(n)
     if name == "keccak":
         return k256(pk + a + msg)[:n]
     if name == "blake2":

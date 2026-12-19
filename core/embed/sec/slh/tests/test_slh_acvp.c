@@ -31,12 +31,13 @@ int main(int argc, char **argv) {
     bool sha2 = strncmp(set, "sha2", 4) == 0;
     if (strstr(set, "128f") != NULL) continue;  // no 128f signer
     const slh_params *p = &slh_params_128s;
-    // SHA-2: the reference, its -opt slots, and the HASH peripheral (host
-    // mock).
-    const slh_hash_vt *vts[4] = {sha2 ? &slh_hash_sha2 : &slh_hash_shake,
+    // SHA-2: the reference, sha2-opt, sha2-small and the HASH peripheral
+    // (host mock).
+    const slh_hash_vt *vts[5] = {sha2 ? &slh_hash_sha2 : &slh_hash_shake,
                                  sha2 ? &slh_hash_sha2_opt : NULL,
+                                 sha2 ? &slh_hash_sha2_small : NULL,
                                  sha2 ? &slh_hash_sha2_hw_reseed : NULL, NULL};
-    for (int v = 0; v < 3 && vts[v]; v++) {
+    for (int v = 0; v < 4 && vts[v]; v++) {
       bool ok;
       if (strcmp(kind, "KEYGEN") == 0) {
         static char f1[64], f2[64], f3[64], f4[128];

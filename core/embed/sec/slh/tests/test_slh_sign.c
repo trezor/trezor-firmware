@@ -502,8 +502,8 @@ int main(int argc, char **argv) {
 
   // FIPS 205 vs sphincsplus, deterministic (opt_rand = PK.seed).
   const slh_hash_vt *fips[] = {&slh_hash_sha2, &slh_hash_sha2_opt,
-                               &slh_hash_sha2_hw_reseed};
-  for (int b = 0; b < 3; b++) {
+                               &slh_hash_sha2_small, &slh_hash_sha2_hw_reseed};
+  for (int b = 0; b < 4; b++) {
     const slh_params *p = &slh_params_128s;
     slh_key key;
     uint8_t ref_pk[32];
@@ -518,10 +518,10 @@ int main(int argc, char **argv) {
     failed += !same;
   }
 
-  const slh_hash_vt *vts[] = {&slh_hash_sha2,          &slh_hash_sha2_opt,
-                              &slh_hash_shake,         &slh_hash_shake128,
-                              &slh_hash_keccak,        &slh_hash_blake2,
-                              &slh_hash_sha2_hw_reseed};
+  const slh_hash_vt *vts[] = {&slh_hash_sha2,       &slh_hash_sha2_opt,
+                              &slh_hash_sha2_small, &slh_hash_shake,
+                              &slh_hash_shake128,   &slh_hash_keccak,
+                              &slh_hash_blake2,     &slh_hash_sha2_hw_reseed};
   const char *only = argc > 1 ? argv[1] : NULL;
   for (size_t i = 0; i < slh_params_count; i++) {
     const slh_params *p = slh_params_all[i];

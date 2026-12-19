@@ -1,14 +1,8 @@
 use xbuild::{CLibrary, CompileAttrs, Result};
 
-// SPHINCS-family signer (SLH-DSA) with pluggable hash backends, and the
-// benchmark entry point the firmware's benchmark app reaches through a
-// syscall (and an smcall on secmon models).
-//
-// The signer runs only in secmon (profile "128s_shrincs", slh_config.h),
-// built where the sec crate has the slh_signer feature; the emulator, one
-// world, runs every set. The kernel has no signer: it gets the header and
-// forwards the syscall to secmon. The coreapp gets the header and the
-// syscall stub.
+// The SLH signer (README.md) and its benchmark entry point. It runs in one
+// world: secmon where the model has it (the kernel only forwards the
+// syscall), else the coreapp; the emulator runs every set.
 pub fn def_module(lib: &mut CLibrary) -> Result<()> {
     // Where the signer runs: secmon (slh_signer), the emulator, or the
     // coreapp of a model without secmon. A secmon model's kernel only
@@ -55,10 +49,9 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         "full" => {}
         other => color_eyre::eyre::bail!("{profile_var}: unknown SLH profile {other:?}"),
     }
-    // Experiments (core/tools/slh_experiments.py): extra defines from the
-    // environment, e.g. SLH_DEFINES_SECURE="SLH_MAX_N=20 SLH_HAVE_DRAFTS=1"
-    // for the secure world only (secmon, or the kernel of a model without
-    // secmon); SLH_DEFINES for both. See slh_config.h.
+    // Defines from the environment (slh_config.h): SLH_DEFINES for every
+    // world, SLH_DEFINES_SECURE for the signer's, SLH_DEFINES_NONSECURE for
+    // the other, e.g. SLH_DEFINES_SECURE="SLH_SMALL=1".
     let world = if signer_world {
         "SLH_DEFINES_SECURE"
     } else {
@@ -89,13 +82,14 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         .with_flag("-ftrivial-auto-var-init=zero")
         .with_flag("-ffreestanding");
 
-    const SOURCES: [&str; 9] = [
+    const SOURCES: [&str; 10] = [
         "slh_hash.c",
         "bench/slh_bench_sha2.c",
+        "bench/slh_bench_sha2_small.c",
         "slh_hash_keccak.c",
         "slh_hash_blake2.c",
         "slh_wots.c",
-        "slh_sign.c",
+        "slh_signer.c",
         "slh_shrincs.c",
         "bench/slh_bench.c",
         "bench/slh_secure_bench.c",
@@ -124,24 +118,29 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         lib.add_define("SLH_KECCAK_MLDSA", Some("1"));
     }
 
-    // SHA-2 on the STM32U5 HASH peripheral (privileged code only).
+    // SHA-2 on the STM32U5 HASH peripheral (privileged code only), unless
+    // the defines turn it off (SLH_HASH_SHA2_HW=0: the software backends,
+    // to measure them). The driver builds at -O2, or -Os with SLH_SMALL=1:
+    // at -Os the C keeps loop state on the stack and is slower.
+    let define_is = |name: &str, value: &str| {
+        defines
+            .iter()
+            .any(|(n, v)| n == name && v.as_deref() == Some(value))
+    };
     if cfg!(feature = "secure_mode")
         && cfg!(feature = "kernel_mode")
         && cfg!(feature = "hash_processor")
         && cfg!(feature = "mcu_stm32u5")
         && cfg!(not(feature = "emulator"))
+        && !define_is("SLH_HASH_SHA2_HW", "0")
     {
         lib.add_define("SLH_HASH_SHA2_HW", Some("1"));
-        // The driver builds at -O2: at the firmware's -Os the C keeps loop
-        // state on the stack and is 16 to 30% slower. SLH_HW_CFLAGS replaces
-        // the -O2 (empty: -Os).
-        println!("cargo::rerun-if-env-changed=SLH_HW_CFLAGS");
-        let hw_flags = std::env::var("SLH_HW_CFLAGS").unwrap_or_else(|_| "-O2".into());
-        let mut hw_attrs = attrs;
-        for flag in hw_flags.split_whitespace() {
-            hw_attrs = hw_attrs.with_flag(flag);
-        }
-        lib.add_sources_in_dir_with_attrs("slh", ["stm32u5/slh_hash_sha2_hw.c"], Some(hw_attrs));
+        let opt = if define_is("SLH_SMALL", "1") { "-Os" } else { "-O2" };
+        lib.add_sources_in_dir_with_attrs(
+            "slh",
+            ["stm32u5/slh_hash_sha2_hw.c"],
+            Some(attrs.with_flag(opt)),
+        );
     }
 
     Ok(())

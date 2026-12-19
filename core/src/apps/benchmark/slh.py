@@ -72,6 +72,7 @@ VARIANTS = (
     "shake",
     "sha2-hw-reseed",
     "blake2",
+    "sha2-small",
 )
 # Backends registered for some sets only: BLAKE2 is Bonsai's hash.
 _ONLY = {"blake2": ("bonsai",)}
@@ -118,8 +119,7 @@ _DRAFT_OPS = {"shrincs": (SIGN, SIGN_FULL)}
 
 # Benchmark name suffix of each timed operation.
 OPS = (
-    # Keygen and signing showing their progress, the cheapest way (the
-    # suite: core/tools/slh_experiments.py suite).
+    # Keygen and signing showing their progress, the cheapest way.
     ("keygen-progress", KEYGEN | _PROGRESS),
     ("keygen-progress-usb-masked", KEYGEN | _PROGRESS | USB_MASKED),
     ("sign-progress", SIGN_FULL | _PROGRESS),
@@ -207,12 +207,9 @@ _STEPS = {
     "bonsai": (18, 3),
     "lean": (16, 3),
 }
-_STEPPED_VARIANTS = ("sha2-hw-reseed",)
-if __debug__:
-    from trezor import utils
-
-    if utils.EMULATOR:  # no HASH backends there: the software one
-        _STEPPED_VARIANTS = ("sha2-opt",)
+# The world's SHA-2 backend: the HASH one, or where there is none (the
+# coreapp, the emulator) the software one of the build (SLH_SMALL).
+_STEPPED_VARIANTS = ("sha2-hw-reseed", "sha2-opt", "sha2-small")
 
 _WHERE = {1: "kernel", 2: "secmon", 3: "emulator", 4: "coreapp"}
 

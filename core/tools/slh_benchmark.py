@@ -76,7 +76,7 @@ TITLES = {
     "lean": "leanSPHINCS",
     "shrimps": "SHRIMPS",
 }
-# The parameters behind each set (core/embed/sec/slh/slh_sign.c).
+# The parameters behind each set (core/embed/sec/slh/slh_params.c).
 PARAM_INFO = {
     "128s": "n 16, h 63, d 7, h' 9, FORS k 14 a 12, WOTS w 16, sig 7,856 B",
     "128f": "n 16, h 66, d 22, h' 3, FORS k 33 a 6, WOTS w 16, sig 17,088 B",

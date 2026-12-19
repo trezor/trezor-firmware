@@ -29,12 +29,12 @@
 
 // Backend names in slh_bench_variants, by slh_secure_variant.
 static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
-    "sha2", "sha2-opt", "shake", "sha2-hw-reseed", "blake2",
+    "sha2", "sha2-opt", "shake", "sha2-hw-reseed", "blake2", "sha2-small",
 };
 
 // The hash family of each variant: 0 SHA-2, 1 SHAKE, 2 BLAKE2.
 static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
-    0, 0, 1, 0, 2,
+    0, 0, 1, 0, 2, 0,
 };
 
 // By slh_secure_params; NULL where this world's profile leaves a set out.
