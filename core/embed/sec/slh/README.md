@@ -48,13 +48,13 @@ With one backend, `-DSLH_HASH_ONLY=slh_hash_x` makes the calls direct.
 | `sha2` | SHA-256 (FIPS 205 SHA2, cat. 1) | everywhere | midstate after the padded PK.seed block |
 | `sha2-opt` | same | everywhere | chain, WOTS-key and FORS-leaf slots: one compression per F from a block built once per chain |
 | `shake` | SHAKE256 (FIPS 205 SHAKE) | everywhere | one Keccak-f per F/H |
-| `sha2-hw-seed-replay-236c` | SHA-256 on the HASH peripheral | STM32U5, secure world | chain steps, FORS leaves and tree nodes in C (-O2, two inline-assembly bursts; `SLH_HW_C=0`: Thumb-2 in `slh_hw_chain_thumb2.S`); re-sends the 64-byte seed block per digest. The one to use: documented behaviour of the peripheral only. `236c`: an F takes 236 cycles on a Safe 7 |
-| `sha2-hw-ctx` | same | STM32U5, secure world | as seed-replay, resuming each digest from a saved context instead of the seed block; kept for benchmarks |
+| `sha2-hw-reseed` | SHA-256 on the HASH peripheral | STM32U5, secure world | chain steps, FORS leaves and tree nodes in C (-O2, the seed block as an inline-assembly burst); re-sends the 64-byte seed block per digest (an F takes 236 cycles on a Safe 7). Documented behaviour of the peripheral only |
+| `sha2-hw-ctx` | same | STM32U5, secure world | as reseed, resuming each digest from a saved context instead of the seed block; kept for benchmarks |
 | `sha2-hw-ctx-exact` | same | STM32U5, secure world | as ctx, with a context captured for each first ADRS word; kept for benchmarks |
 
 Every SHA-2 backend gives the same keys and signatures. `sha2-hw`,
 `-opt`, `-opt2`, `-opt3` and `-opt4` are the steps from the C driver to
-`sha2-hw-seed-replay-236c`, kept for the host tests; `keccak` (SHAKE
+`sha2-hw-reseed`, kept for the host tests; `keccak` (SHAKE
 layout with Keccak-256) is a placeholder for an Ethereum-oriented variant.
 
 ### How a HASH digest starts
@@ -65,13 +65,13 @@ The peripheral cannot load a midstate, so every digest has to get past the
 n <= 20; medians of five SLH-DSA-SHA2-128s runs, signing with the top tree
 cached, USB interrupts on; cycles per F in a 512-step chain):
 
-| Backend | Start | Cycles per F | Keygen | Sign | Against seed replay |
+| Backend | Start | Cycles per F | Keygen | Sign | Against reseed |
 |---|---|---:|---:|---:|---:|
-| `sha2-hw-seed-replay-236c` | the seed block again: one `CR` write, PK.seed, twelve zero words from a register | 236.4 | 476.5 ms | 3,258.4 ms | |
+| `sha2-hw-reseed` | the seed block again: one `CR` write, PK.seed, twelve zero words from a register | 236.4 | 476.5 ms | 3,258.4 ms | |
 | `sha2-hw-ctx` | INIT, then 22 saved context registers with the digest's first ADRS word written into `CSR1` | 213.6 | 442.3 ms | 3,045.9 ms | -6.5% |
 | `sha2-hw-ctx-exact` | INIT, then the 22 registers of a context captured with that first word | 213.1 | 446.6 ms | 3,085.2 ms | -5.3% |
 
-`sha2-hw-seed-replay-236c` is the default, named after its cycles per F.
+`sha2-hw-reseed` is the default: it re-sends the seed block for every digest.
 With the assembly digests (`SLH_HW_C=0`), where the change was measured, it
 went from 277.2 cycles and 3,716.4 ms with two `CR` writes and the whole
 block loaded from memory (`SLH_HW_CR_ONCE=0 SLH_HW_SEED_ZEROS=0`) to 240.5
@@ -118,7 +118,7 @@ words, both digest lengths, 160 bits). What the Safe 7 showed
 A wrong digest in a tree node off the signing path goes into the
 authentication path, so the signature still verifies while a WOTS key
 signs a second root: a product on a context backend should sign with
-`SLH_SIGN_ROOTS` and `sha2-hw-seed-replay-236c` as the second backend, only on silicon
+`SLH_SIGN_ROOTS` and `sha2-hw-reseed` as the second backend, only on silicon
 that passed the checks above (they name the silicon ID), with a watchdog
 for the freeze. Not tested: other MCUs and revisions (STM32U585 of the
 Safe 5 and Safe 3, U5A), voltage and temperature, interrupts outside the

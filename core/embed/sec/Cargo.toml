@@ -63,7 +63,6 @@ slh_signer = ["slh_bench"]
 # The model has secmon (its signer); without, the coreapp runs it.
 secmon_layout = []
 slh_profile_128s_shrincs = []
-slh_profile_all_but_128f = []
 storage = ["time_estimate"]
 storage_insecure_testing_mode = []
 suspend = []

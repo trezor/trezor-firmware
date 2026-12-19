@@ -91,7 +91,6 @@ const slh_hash_vt slh_hash_blake2 = {
     .t_begin = t_begin,
     .t_absorb = t_absorb,
     .t_finish = t_finish,
-    .opt_tree = true,
 };
 
 #endif

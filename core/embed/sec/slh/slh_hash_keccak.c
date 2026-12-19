@@ -17,9 +17,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// SHAKE256 (FIPS 205) and Keccak-256 share one in-place sponge with rate
-// 136; only the padding byte differs. PK.seed (n bytes) is shorter than the
-// rate, so there is no midstate to precompute: F and H are one permutation.
+// SHAKE256 (FIPS 205), SHAKE128 and Keccak-256 share one in-place sponge:
+// rate 136 (168 for SHAKE128) and the padding byte differ. SHAKE128 is not
+// a FIPS 205 instance: its F, H, T and PRF are SHAKE128, H_msg and PRF_msg
+// stay SHAKE256 (SLH_MSG_FAMILY_SHAKE), for comparing the permutation count.
+// PK.seed (n bytes) is shorter than the rate, so there is no midstate to
+// precompute: F and H are one permutation.
 
 #include <string.h>
 
@@ -28,8 +31,6 @@
 #include "sha3.h"
 
 #if SLH_HASH_KECCAK
-
-#define RATE 136
 
 static inline void permute(uint64_t *s);
 
@@ -55,6 +56,16 @@ static inline void permute(uint64_t *s) {
   keccak_permute(e);
   keccak_squeeze((uint32_t *)s, e, 50);
 }
+#elif SLH_KECCAK_MLDSA
+// ML-DSA's Keccak-f[1600] (mldsa-native, linked for ML-DSA in the same
+// image), so the image has one Keccak. Its state is 25 little-endian lanes,
+// the same as ours.
+void mldsa_keccakf1600_permute(uint64_t *state);
+
+static inline void permute(uint64_t *s) {
+  slh_keccak_permutations++;
+  mldsa_keccakf1600_permute(s);
+}
 #else
 static inline void permute(uint64_t *s) {
   slh_keccak_permutations++;
@@ -66,27 +77,32 @@ static void sponge_absorb(slh_keccak_state *k, const uint8_t *in,
                           size_t inlen) {
   for (size_t i = 0; i < inlen; i++) {
     k->s[k->pos / 8] ^= (uint64_t)in[i] << (8 * (k->pos % 8));
-    if (++k->pos == RATE) {
+    if (++k->pos == k->rate) {
       permute(k->s);
       k->pos = 0;
     }
   }
 }
 
-static void sponge_begin(slh_keccak_state *k, uint8_t pad,
+static void sponge_begin(slh_keccak_state *k, uint8_t pad, uint8_t rate,
                          const slh_hash_ctx *hc, const slh_adrs *adrs) {
   memset(k->s, 0, sizeof(k->s));
   k->pos = 0;
   k->pad = pad;
+  k->rate = rate;
   sponge_absorb(k, hc->pk_seed, hc->n);
   sponge_absorb(k, adrs->b, adrs->len);
 }
 
-// n <= RATE, so one squeeze block suffices.
-static void sponge_finish(slh_keccak_state *k, uint8_t *out, size_t n) {
+static void sponge_pad(slh_keccak_state *k) {
   k->s[k->pos / 8] ^= (uint64_t)k->pad << (8 * (k->pos % 8));
-  k->s[(RATE - 1) / 8] ^= (uint64_t)0x80 << (8 * ((RATE - 1) % 8));
+  k->s[(k->rate - 1u) / 8] ^= (uint64_t)0x80 << (8 * ((k->rate - 1u) % 8));
   permute(k->s);
+}
+
+// n <= rate, so one squeeze block suffices.
+static void sponge_finish(slh_keccak_state *k, uint8_t *out, size_t n) {
+  sponge_pad(k);
   for (size_t i = 0; i < n; i++) {
     out[i] = (uint8_t)(k->s[i / 8] >> (8 * (i % 8)));
   }
@@ -94,23 +110,22 @@ static void sponge_finish(slh_keccak_state *k, uint8_t *out, size_t n) {
 
 static void seed(slh_hash_ctx *hc) { (void)hc; }
 
-// SHAKE256(PK.seed || ADRS || SK.seed), squeezed n bytes at a time.
-static void prf_begin(slh_stream *st, const slh_hash_ctx *hc,
+// SHAKE(PK.seed || ADRS || SK.seed), squeezed n bytes at a time: SHAKE256,
+// or SHAKE128 for the shake128 backend.
+static void prf_start(slh_stream *st, uint8_t rate, const slh_hash_ctx *hc,
                       const slh_adrs *adrs) {
   st->hc = hc;
   slh_keccak_state *k = &st->u.keccak;
-  sponge_begin(k, 0x1f, hc, adrs);
+  sponge_begin(k, 0x1f, rate, hc, adrs);
   sponge_absorb(k, hc->sk_seed, hc->sk_len);
-  k->s[k->pos / 8] ^= (uint64_t)0x1f << (8 * (k->pos % 8));
-  k->s[(RATE - 1) / 8] ^= (uint64_t)0x80 << (8 * ((RATE - 1) % 8));
-  permute(k->s);
+  sponge_pad(k);
   k->pos = 0;
 }
 
 static void prf_next(slh_stream *st, uint8_t *out) {
   slh_keccak_state *k = &st->u.keccak;
   for (size_t i = 0; i < st->hc->n; i++) {
-    if (k->pos == RATE) {
+    if (k->pos == k->rate) {
       permute(k->s);
       k->pos = 0;
     }
@@ -119,32 +134,36 @@ static void prf_next(slh_stream *st, uint8_t *out) {
   }
 }
 
-#define VARIANT(NAME, PAD, FAMILY)                                   \
-  static void NAME##_thash(const slh_hash_ctx *hc, uint8_t *out,     \
-                           const slh_adrs *adrs, const uint8_t *in,  \
-                           size_t inlen) {                           \
-    slh_keccak_state k;                                              \
-    sponge_begin(&k, PAD, hc, adrs);                                 \
-    sponge_absorb(&k, in, inlen);                                    \
-    sponge_finish(&k, out, hc->n);                                   \
-  }                                                                  \
-  static void NAME##_t_begin(slh_stream *st, const slh_hash_ctx *hc, \
-                             const slh_adrs *adrs) {                 \
-    st->hc = hc;                                                     \
-    sponge_begin(&st->u.keccak, PAD, hc, adrs);                      \
-  }                                                                  \
-  const slh_hash_vt slh_hash_##NAME = {                              \
-      .name = #NAME,                                                 \
-      .adrs_layout = SLH_ADRS_FULL,                                  \
-      .msg_family = FAMILY,                                          \
-      .seed = seed,                                                  \
-      .thash = NAME##_thash,                                         \
-      .t_begin = NAME##_t_begin,                                     \
-      .t_absorb = t_absorb,                                          \
-      .t_finish = t_finish,                                          \
-      .prf_begin = prf_begin,                                        \
-      .prf_next = prf_next,                                          \
-      .long_sk = true,                                               \
+#define VARIANT(NAME, PAD, RATE, PRF_RATE, FAMILY)                     \
+  static void NAME##_thash(const slh_hash_ctx *hc, uint8_t *out,       \
+                           const slh_adrs *adrs, const uint8_t *in,    \
+                           size_t inlen) {                             \
+    slh_keccak_state k;                                                \
+    sponge_begin(&k, PAD, RATE, hc, adrs);                             \
+    sponge_absorb(&k, in, inlen);                                      \
+    sponge_finish(&k, out, hc->n);                                     \
+  }                                                                    \
+  static void NAME##_t_begin(slh_stream *st, const slh_hash_ctx *hc,   \
+                             const slh_adrs *adrs) {                   \
+    st->hc = hc;                                                       \
+    sponge_begin(&st->u.keccak, PAD, RATE, hc, adrs);                  \
+  }                                                                    \
+  static void NAME##_prf_begin(slh_stream *st, const slh_hash_ctx *hc, \
+                               const slh_adrs *adrs) {                 \
+    prf_start(st, PRF_RATE, hc, adrs);                                 \
+  }                                                                    \
+  const slh_hash_vt slh_hash_##NAME = {                                \
+      .name = #NAME,                                                   \
+      .adrs_layout = SLH_ADRS_FULL,                                    \
+      .msg_family = FAMILY,                                            \
+      .seed = seed,                                                    \
+      .thash = NAME##_thash,                                           \
+      .t_begin = NAME##_t_begin,                                       \
+      .t_absorb = t_absorb,                                            \
+      .t_finish = t_finish,                                            \
+      .prf_begin = NAME##_prf_begin,                                   \
+      .prf_next = prf_next,                                            \
+      .long_sk = true,                                                 \
   };
 
 static void t_absorb(slh_stream *st, const uint8_t *in, size_t inlen) {
@@ -155,7 +174,78 @@ static void t_finish(slh_stream *st, uint8_t *out) {
   sponge_finish(&st->u.keccak, out, st->hc->n);
 }
 
-VARIANT(shake, 0x1f, SLH_MSG_FAMILY_SHAKE)
-VARIANT(keccak, 0x01, SLH_MSG_FAMILY_T)
+#if SLH_SHAKE_MLDSA
+// FIPS 205 SHAKE256 on ML-DSA's sponge: F, H, T and the PRF stream. The
+// stream keeps ML-DSA's context in place of ours (the same leading fields).
+static slh_mldsa_shake256ctx *mctx(slh_keccak_state *k) {
+  return (slh_mldsa_shake256ctx *)(void *)k;
+}
+
+static void shake_thash(const slh_hash_ctx *hc, uint8_t *out,
+                        const slh_adrs *adrs, const uint8_t *in, size_t inlen) {
+  slh_mldsa_shake256ctx c;
+  mldsa_shake256_init(&c);
+  mldsa_shake256_absorb(&c, hc->pk_seed, hc->n);
+  mldsa_shake256_absorb(&c, adrs->b, adrs->len);
+  mldsa_shake256_absorb(&c, in, inlen);
+  mldsa_shake256_finalize(&c);
+  mldsa_shake256_squeeze(out, hc->n, &c);
+  mldsa_shake256_release(&c);
+}
+
+static void shake_t_begin(slh_stream *st, const slh_hash_ctx *hc,
+                          const slh_adrs *adrs) {
+  st->hc = hc;
+  slh_mldsa_shake256ctx *c = mctx(&st->u.keccak);
+  mldsa_shake256_init(c);
+  mldsa_shake256_absorb(c, hc->pk_seed, hc->n);
+  mldsa_shake256_absorb(c, adrs->b, adrs->len);
+}
+
+static void shake_t_absorb(slh_stream *st, const uint8_t *in, size_t inlen) {
+  mldsa_shake256_absorb(mctx(&st->u.keccak), in, inlen);
+}
+
+static void shake_t_finish(slh_stream *st, uint8_t *out) {
+  slh_mldsa_shake256ctx *c = mctx(&st->u.keccak);
+  mldsa_shake256_finalize(c);
+  mldsa_shake256_squeeze(out, st->hc->n, c);
+  mldsa_shake256_release(c);
+}
+
+// SHAKE256(PK.seed || ADRS || SK.seed), squeezed n bytes at a time.
+static void shake_prf_begin(slh_stream *st, const slh_hash_ctx *hc,
+                            const slh_adrs *adrs) {
+  st->hc = hc;
+  slh_mldsa_shake256ctx *c = mctx(&st->u.keccak);
+  mldsa_shake256_init(c);
+  mldsa_shake256_absorb(c, hc->pk_seed, hc->n);
+  mldsa_shake256_absorb(c, adrs->b, adrs->len);
+  mldsa_shake256_absorb(c, hc->sk_seed, hc->sk_len);
+  mldsa_shake256_finalize(c);
+}
+
+static void shake_prf_next(slh_stream *st, uint8_t *out) {
+  mldsa_shake256_squeeze(out, st->hc->n, mctx(&st->u.keccak));
+}
+
+const slh_hash_vt slh_hash_shake = {
+    .name = "shake",
+    .adrs_layout = SLH_ADRS_FULL,
+    .msg_family = SLH_MSG_FAMILY_SHAKE,
+    .seed = seed,
+    .thash = shake_thash,
+    .t_begin = shake_t_begin,
+    .t_absorb = shake_t_absorb,
+    .t_finish = shake_t_finish,
+    .prf_begin = shake_prf_begin,
+    .prf_next = shake_prf_next,
+    .long_sk = true,
+};
+#else
+VARIANT(shake, 0x1f, 136, 136, SLH_MSG_FAMILY_SHAKE)
+#endif
+VARIANT(shake128, 0x1f, 168, 168, SLH_MSG_FAMILY_SHAKE)
+VARIANT(keccak, 0x01, 136, 136, SLH_MSG_FAMILY_T)
 
 #endif

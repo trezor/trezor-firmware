@@ -35,7 +35,7 @@
 #define WC_LEN SHRINCS_WOTS_C_CHAINS
 #define WC_W 16
 
-// Stateful address types (SHRINCS.md, "Addresses"): keygen computes the
+// Stateful address types (bip-0363.md, "ADRS Types"): keygen computes the
 // stateful tree's root, which the public key carries.
 #define SF_WOTS_C_HASH 16
 #define SF_WOTS_C_PK 17
@@ -54,7 +54,10 @@ static bool valid_structure(uint8_t shape, uint8_t depth) {
     return false;
   }
   if (depth == 0) return false;
-  if (shape == SHRINCS_SHAPE_BALANCED && depth > SHRINCS_BXMSS_MAX_DEPTH) {
+  // The BIP's limit, then what keygen can afford.
+  if (shape == SHRINCS_SHAPE_BALANCED &&
+      (depth > SHRINCS_BXMSS_MAX_DEPTH ||
+       depth > SHRINCS_BXMSS_AFFORDABLE_DEPTH)) {
     return false;
   }
   return true;
@@ -118,7 +121,7 @@ static void fx_parent(const slh_hash_ctx *hc, uint8_t height, uint64_t index,
 }
 
 // Node (index, height); unbalanced trees iterate down the left spine,
-// balanced ones recurse (depth <= 64, cost 2^depth anyway).
+// balanced ones recurse (depth <= SHRINCS_BXMSS_AFFORDABLE_DEPTH).
 static void fx_node(const sf_ctx *c, uint64_t index, uint8_t height,
                     uint8_t out[N]) {
   unsigned depth = FX_H - height;
@@ -181,7 +184,9 @@ bool shrincs_keygen(const slh_hash_vt *vt, const uint8_t seed[48],
                     uint8_t *sl_top_cache) {
   if (!is_sha256(vt) || !valid_structure(shape, depth)) return false;
   slh_key sl;
-  slh_keygen(&slh_params_shrincs, vt, &sl, seed, sl_top_cache);
+  if (!slh_keygen(&slh_params_shrincs, vt, &sl, seed, sl_top_cache)) {
+    return false;
+  }
   memcpy(key->sk_seed, seed, 16);
   memcpy(key->sk_prf, seed + 16, 16);
   memcpy(key->pk_seed, seed + 32, 16);
@@ -213,11 +218,11 @@ size_t shrincs_sign_stateless(const slh_hash_vt *vt, const shrincs_key *key,
   size_t m = 0;
   g_framed[m++] = 0;
   g_framed[m++] = (uint8_t)ctx_len;
-  memcpy(g_framed + m, ctx, ctx_len);
+  if (ctx_len) memcpy(g_framed + m, ctx, ctx_len);
   m += ctx_len;
   memcpy(g_framed + m, key->sf_root, 16);
   m += 16;
-  memcpy(g_framed + m, msg, msg_len);
+  if (msg_len) memcpy(g_framed + m, msg, msg_len);
   m += msg_len;
   slh_key sl;
   memcpy(sl.sk_seed, key->sk_seed, 16);
@@ -225,9 +230,9 @@ size_t shrincs_sign_stateless(const slh_hash_vt *vt, const shrincs_key *key,
   memcpy(sl.pk_seed, key->pk_seed, 16);
   memcpy(sl.pk_root, key->sl_root, 16);
   sig[0] = FX_H;
-  size_t len = slh_sign_checked(
-      &slh_params_shrincs, vt, NULL, mode, &sl, g_framed, m,
-      opt_rand != NULL ? opt_rand : key->pk_seed, top_cache, NULL, sig + 1);
+  size_t len = slh_sign_checked(&slh_params_shrincs, vt, mode, &sl, g_framed, m,
+                                opt_rand != NULL ? opt_rand : key->pk_seed,
+                                top_cache, sig + 1);
   memzero(&sl, sizeof(sl));
   return len == 0 ? 0 : len + 1;
 }
@@ -245,11 +250,11 @@ bool shrincs_verify(const slh_hash_vt *vt, const uint8_t pk[48],
   size_t m = 0;
   g_framed[m++] = 0;
   g_framed[m++] = (uint8_t)ctx_len;
-  memcpy(g_framed + m, ctx, ctx_len);
+  if (ctx_len) memcpy(g_framed + m, ctx, ctx_len);
   m += ctx_len;
   memcpy(g_framed + m, pk + 32, 16);  // sf_root
   m += 16;
-  memcpy(g_framed + m, msg, msg_len);
+  if (msg_len) memcpy(g_framed + m, msg, msg_len);
   m += msg_len;
   return slh_verify(&slh_params_shrincs, vt, pk, pk + 16, g_framed, m, sig + 1,
                     sig_len - 1);

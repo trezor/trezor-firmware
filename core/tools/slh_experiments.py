@@ -89,13 +89,13 @@ KERNEL_INSTANCES: tuple[tuple[str, str], ...] = ()
 # The parts of 128s alone in secmon a build can leave out, one at a time
 # and together (the set secmon-parts: their footprint).
 _MIN = (
-    "SLH_HASH_SHA2_OPT=0 SLH_HW_SEED_REPLAY=0 SLH_HW_CTX_EXACT=0 SLH_HW_PROBES=0 "
+    "SLH_HASH_SHA2_OPT=0 SLH_HW_RESEED=0 SLH_HW_CTX_EXACT=0 SLH_HW_PROBES=0 "
     "SLH_HAVE_VERIFY=0 SLH_HAVE_REDUNDANT=0"
 )
 SECMON_PARTS = (
     ("ref", "", ""),
     ("no-sha2-opt", "without the software sha2-opt", "SLH_HASH_SHA2_OPT=0"),
-    ("no-seed-replay", "without the HASH seed replay", "SLH_HW_SEED_REPLAY=0"),
+    ("no-reseed", "without the HASH reseed", "SLH_HW_RESEED=0"),
     ("no-ctx", "without the HASH ctx and ctx-exact", "SLH_HW_CTX=0"),
     ("no-ctx-exact", "without the HASH ctx-exact", "SLH_HW_CTX_EXACT=0"),
     ("no-probes", "without the HASH context probes", "SLH_HW_PROBES=0"),
@@ -223,7 +223,7 @@ CHECKED_COPIES = (
 # with the HASH ctx backend alone (the kernel copies keep their software
 # backends, the only ones they have).
 OPT_SIGNER = "SLH_HAVE_VERIFY=0 SLH_HAVE_REDUNDANT=0"
-# The checked signers: the HASH seed replay (and sha2-opt) only, steps,
+# The checked signers: the HASH reseed (and sha2-opt) only, steps,
 # verify and SLH_SIGN_REDUNDANT, no per-root checks, no probes.
 CHECKED_SIGNER = "SLH_HW_CTX=0 SLH_HW_PROBES=0 SLH_HAVE_ROOTS=0"
 
@@ -233,7 +233,7 @@ CHECKED_SIGNER = "SLH_HW_CTX=0 SLH_HW_PROBES=0 SLH_HAVE_ROOTS=0"
 FULL_SECMON = (
     "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=53 "
     "SLH_HAVE_DRAFTS=1 SLH_HAVE_SHRIMPS=1 SLH_HASH_BLAKE2=1 SLH_HASH_KECCAK=1 "
-    "SLH_HASH_SHA2_OPT=1 SLH_HW_SEED_REPLAY=1 SLH_HW_CTX=1 SLH_HW_CTX_EXACT=0 "
+    "SLH_HASH_SHA2_OPT=1 SLH_HW_RESEED=1 SLH_HW_CTX=1 SLH_HW_CTX_EXACT=0 "
     "SLH_HW_PROBES=0 SLH_HAVE_ROOTS=0 SLH_HAVE_STEPS=1 SLH_HAVE_VERIFY=1 "
     "SLH_HAVE_REDUNDANT=1"
 )
@@ -259,7 +259,7 @@ FULL_DROPS = (
     ("keccak", "SLH_HASH_KECCAK=0"),
     ("ctx", "SLH_HW_CTX=0"),
     ("ctx-sha2-opt", "SLH_HW_CTX=0 SLH_HASH_SHA2_OPT=0"),
-    ("seed-replay", "SLH_HW_SEED_REPLAY=0"),
+    ("reseed", "SLH_HW_RESEED=0"),
     ("steps", "SLH_HAVE_STEPS=0"),
     ("verify", "SLH_HAVE_VERIFY=0"),
     ("redundant", "SLH_HAVE_REDUNDANT=0"),
@@ -396,7 +396,7 @@ VARIANTS: dict[str, Variant] = {
     **{
         name: Variant(
             f"the suite's timing firmware with checked signing: in secmon {sets} "
-            f"with the HASH seed replay and {soft} (as the kernel copy of the "
+            f"with the HASH reseed and {soft} (as the kernel copy of the "
             "same sets), steps, verify, SLH_SIGN_VERIFIED and _REDUNDANT (not "
             "_ROOTS), no probes; nothing timed in the kernel",
             {
@@ -466,10 +466,10 @@ VARIANTS: dict[str, Variant] = {
     },
     "checked-drafts-ctx": Variant(
         "as suite-checked-drafts (Keccak and BLAKE2), with the HASH ctx restore "
-        "instead of the seed replay",
+        "instead of the reseed",
         {
             "SLH_DEFINES_SECURE": f"{S128_SHRINCS_LEAN_BONSAI_SB} "
-            "SLH_HW_SEED_REPLAY=0 SLH_HW_CTX_EXACT=0 SLH_HW_PROBES=0 "
+            "SLH_HW_RESEED=0 SLH_HW_CTX_EXACT=0 SLH_HW_PROBES=0 "
             "SLH_HAVE_ROOTS=0",
             "SLH_DEFINES_NONSECURE": "",
             "SLH_KERNEL_INSTANCES": kernel_instances_spec(
@@ -951,7 +951,7 @@ SETS: dict[str, ExperimentSet] = {
     ),
     "start": ExperimentSet(
         "how a HASH digest starts: the seed block re-sent "
-        "(sha2-hw-seed-replay-236c, the default), a saved context "
+        "(sha2-hw-reseed, the default), a saved context "
         "(sha2-hw-ctx) and one per first ADRS word (sha2-hw-ctx-exact) in "
         "the default build; then two CR writes, the "
         "seed block loaded whole, without sha2-hw-ctx-exact, the wider "
@@ -1797,9 +1797,9 @@ def suite_cmd(
 
 
 # Per-step timings of the secure world's signer: every set that signs in
-# steps, on the HASH backend (seed replay) and the software ones secmon has.
+# steps, on the HASH backend (reseed) and the software ones secmon has.
 STEPTIMES_NAMES = (
-    "*/sha2-hw-seed-replay-236c/*steptimes*,*/sha2-opt/*steptimes*,"
+    "*/sha2-hw-reseed/*steptimes*,*/sha2-opt/*steptimes*,"
     "lean/shake/*steptimes*,bonsai/blake2/*steptimes*"
 )
 

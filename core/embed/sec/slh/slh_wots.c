@@ -20,17 +20,8 @@
 #include <string.h>
 
 #include <sec/slh_hash.h>
-#include <sec/slh_profile.h>
 
 #include "memzero.h"
-
-// The profile of slh_sign (slh_profile.h); here because every build that
-// signs or builds a WOTS key links this file.
-slh_profile slh_prof;
-uint64_t (*slh_profile_clock)(void);
-uint64_t *slh_prof_leaf, *slh_prof_node, *slh_prof_prf, *slh_prof_chain,
-    *slh_prof_t, *slh_prof_f;
-uint32_t *slh_prof_nleaf, *slh_prof_nnode;
 
 void slh_chain_generic(const slh_hash_ctx *hc, uint8_t *out, const uint8_t *in,
                        const slh_adrs *adrs, uint32_t start, uint32_t steps) {
@@ -77,9 +68,7 @@ void slh_wots_leaf_generic(const slh_hash_ctx *hc, uint8_t *out,
   slh_adrs_set_type(&pk, SLH_ADRS_WOTS_PK);
   slh_adrs_set_word(&pk, 1, keypair);
   slh_stream st;
-  uint64_t tt = slh_prof_now();
   slh_t_begin(&st, hc, &pk);
-  slh_prof_add(slh_prof_t, tt);
 
   slh_adrs sk = a;
   slh_adrs_set_type(&sk, SLH_ADRS_WOTS_PRF);
@@ -91,33 +80,23 @@ void slh_wots_leaf_generic(const slh_hash_ctx *hc, uint8_t *out,
   bool bulk = p->bulk && vt->prf_begin != NULL;
   slh_stream ps;
   if (bulk) {
-    uint64_t t0 = slh_prof_now();
     slh_adrs_set_word(&sk, 2, 0);
     vt->prf_begin(&ps, hc, &sk);
-    slh_prof_add(slh_prof_prf, t0);
   }
 
   uint8_t node[SLH_MAX_N];
   for (uint32_t i = 0; i < p->len; i++) {
-    uint64_t t0 = slh_prof_now();
     if (bulk) {
       vt->prf_next(&ps, node);
     } else {
       slh_adrs_set_word(&sk, 2, i);
       slh_prf(hc, node, &sk);
     }
-    slh_prof_add(slh_prof_prf, t0);
     slh_adrs_set_word(&a, 2, i);
-    t0 = slh_prof_now();
     slh_chain(hc, node, node, &a, 0, p->w - 1);
-    slh_prof_add(slh_prof_chain, t0);
-    t0 = slh_prof_now();
     slh_t_absorb(&st, node, hc->n);
-    slh_prof_add(slh_prof_t, t0);
   }
-  tt = slh_prof_now();
   slh_t_finish(&st, out);
-  slh_prof_add(slh_prof_t, tt);
   memzero(node, sizeof(node));
   if (bulk) memzero(&ps, sizeof(ps));
 }

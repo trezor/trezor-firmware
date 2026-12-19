@@ -19,13 +19,13 @@
 
 #pragma once
 
-// SHRINCS (github.com/SHRINCS/shrincs-bip, SHRINCS.md and impl/shrincs.py
-// at 4a01ad5) on the shared SLH core, its stateless path only: the SLH-DSA
-// fallback (slh_params_shrincs). The framework neither signs with the
-// stateful FXMSS tree of WOTS+C keys nor accepts its signatures; keygen
-// still computes that tree's root, which the public key carries and the
-// stateless path binds, so keys are the BIP's. SHA-256 backends only (sha2,
-// sha2-opt, sha2-hw-seed-replay-236c, sha2-hw-ctx).
+// SHRINCS (BIP 363 v0.2.0, bitcoin/bips#2407 at 0e04c85: bip-0363.md and
+// bip-0363/impl/shrincs.py) on the shared SLH core, its stateless path
+// only: the SLH-DSA fallback (slh_params_shrincs). The framework neither
+// signs with the stateful FXMSS tree of WOTS+C keys nor accepts its
+// signatures; keygen still computes that tree's root, which the public key
+// carries and the stateless path binds, so keys are the BIP's. SHA-256
+// backends only.
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -38,7 +38,15 @@
 #define SHRINCS_FXMSS_HEIGHT 255
 #define SHRINCS_SHAPE_UNBALANCED 0
 #define SHRINCS_SHAPE_BALANCED 1
-#define SHRINCS_BXMSS_MAX_DEPTH 64
+#define SHRINCS_BXMSS_MAX_DEPTH 32
+// The deepest balanced tree keygen computes: 2^depth WOTS+C keys, so the
+// BIP's limit is out of reach. 8 is 256 keys, as many as the deepest
+// unbalanced tree (depth 255) needs.
+#ifndef SHRINCS_BXMSS_AFFORDABLE_DEPTH
+#define SHRINCS_BXMSS_AFFORDABLE_DEPTH 8
+#endif
+_Static_assert(SHRINCS_BXMSS_AFFORDABLE_DEPTH <= SHRINCS_BXMSS_MAX_DEPTH,
+               "within the BIP's limit");
 #define SHRINCS_SECKEY_BYTES 82
 #define SHRINCS_PUBKEY_BYTES 48
 #define SHRINCS_WOTS_C_CHAINS 32
@@ -64,7 +72,8 @@ void shrincs_key_parse(shrincs_key *key, const uint8_t sk[82]);
 void shrincs_key_serialize(const shrincs_key *key, uint8_t sk[82]);
 void shrincs_pubkey(const shrincs_key *key, uint8_t pk[48]);
 
-// seed: sk_seed || sk_prf || pk_seed. False for an invalid structure.
+// seed: sk_seed || sk_prf || pk_seed. False for an invalid structure or a
+// balanced one deeper than SHRINCS_BXMSS_AFFORDABLE_DEPTH.
 // sl_top_cache (slh_top_cache_bytes(&slh_params_shrincs)) is an optional
 // output. The stateful tree's root costs one WOTS+C key per leaf it needs
 // (unbalanced of depth d: d + 1; balanced: 2^d).

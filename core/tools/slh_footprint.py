@@ -24,8 +24,8 @@ stack: the worst static stack from slh_bench_local, the entry of every
     operation. The build's own compile commands (<world>.cc.json) are
     replayed with -fstack-usage -fcallgraph-info=su; a call through a hash
     backend slot (an indirect call) adds the deepest backend function.
-    Also the frames of the n = 16 signing path (sign_impl, treehash_opt,
-    wots_leaf_ctx), the one the HASH backends spend their time in.
+    Also the frames of the signing path (sign_steps, tree_build,
+    slh_wots_leaf), the one the backends spend their time in.
 
 Usage: slh_footprint.py [-m T3W1] [--json out.json]
 """
@@ -43,8 +43,8 @@ from pathlib import Path
 import click
 
 CORE = Path(__file__).resolve().parent.parent
-WORLDS = ("kernel", "secmon")
-SIGN_PATH = ("sign_impl", "treehash_opt", "wots_leaf_ctx")
+WORLDS = ("kernel", "secmon", "firmware")
+SIGN_PATH = ("sign_steps", "tree_build", "slh_wots_leaf")
 BACKEND_FILES = (
     "slh_hash_sha2",
     "slh_hash_keccak",
@@ -185,21 +185,9 @@ def footprint(model: str) -> dict:
             for name in ("blake2s", "blake2b", "sha3", "sha2", "hmac")
         }
         # The benchmark code, apart from the framework it runs: the entry,
-        # known-answer tables, probes, and the benchmark-only backends
-        # (bench/slh_bench_*: software SHA-2, the HASH context restore).
-        r["harness"] = linked(
-            art / f"{world}.map", r"slh_(?:secure_bench|bench\w*|hw_context_probe)"
-        )
-        # The kernel's narrow copies (SLH_KERNEL_INSTANCES), each on its own:
-        # i<n>_slh_*.o, the dispatcher slh_instances.o.
-        copies = {}
-        for n in range(1, 16):
-            c = linked(art / f"{world}.map", rf"i{n}_slh_[\w]+")
-            if c["flash"] or c["ram"]:
-                copies[n] = c
-        if copies:
-            r["instances"] = copies
-            r["dispatch"] = linked(art / f"{world}.map", "slh_instances")
+        # known-answer tables, and the benchmark-only backend
+        # (bench/slh_bench_sha2: software SHA-2).
+        r["harness"] = linked(art / f"{world}.map", r"slh_(?:secure_bench|bench\w*)")
         res[world] = r
     return res
 

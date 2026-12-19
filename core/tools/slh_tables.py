@@ -66,7 +66,7 @@ BACKEND_ORDER = (
     "sha2-opt@secmon",
     "shake",
     "blake2",
-    "sha2-hw-seed-replay-236c",
+    "sha2-hw-reseed",
     "sha2-hw-ctx",
     "sha2-hw-ctx-exact",
 )

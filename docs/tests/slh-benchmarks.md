@@ -10,7 +10,7 @@ leanSPHINCS, SHRIMPS), on each hash backend of the signer in
 | `sha2-opt` | SHA-256 in software (trezor-crypto) | every model, emulator |
 | `shake` | SHAKE256 in software (trezor-crypto) | every model, emulator |
 | `blake2` | BLAKE2s / BLAKE2b in software (Bonsai's hash) | every model, emulator |
-| `sha2-hw-seed-replay-236c` | SHA-256 on the HASH peripheral, seed block re-sent | STM32U5 models |
+| `sha2-hw-reseed` | SHA-256 on the HASH peripheral, seed block re-sent | STM32U5 models |
 | `sha2-hw-ctx` | SHA-256 on the HASH peripheral, saved context (for benchmarks) | STM32U5 models |
 | `sha2-hw-ctx-exact` | SHA-256 on the HASH peripheral, a saved context per first ADRS word (for benchmarks) | STM32U5 models |
 

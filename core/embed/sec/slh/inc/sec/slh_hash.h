@@ -74,24 +74,15 @@
 #ifndef SLH_HASH_BLAKE2
 #define SLH_HASH_BLAKE2 1
 #endif
-// sha2-hw-ctx-exact, for benchmarks: built with the HASH backends unless
-// SLH_HW_CTX_EXACT = 0.
 // The backends the benchmark tables (and so a benchmark build) contain;
 // each 0 leaves one out: SLH_HASH_SHA2_OPT software sha2-opt,
-// SLH_HW_SEED_REPLAY sha2-hw-seed-replay-236c, SLH_HW_CTX sha2-hw-ctx (and
-// sha2-hw-ctx-exact). A build without the benchmarks links only what its
-// callers pass.
+// SLH_HW_RESEED sha2-hw-reseed. A build without the
+// benchmarks links only what its callers pass.
 #ifndef SLH_HASH_SHA2_OPT
 #define SLH_HASH_SHA2_OPT SLH_HASH_SHA2
 #endif
-#ifndef SLH_HW_SEED_REPLAY
-#define SLH_HW_SEED_REPLAY SLH_HASH_SHA2_HW
-#endif
-#ifndef SLH_HW_CTX
-#define SLH_HW_CTX SLH_HASH_SHA2_HW
-#endif
-#ifndef SLH_HW_CTX_EXACT
-#define SLH_HW_CTX_EXACT SLH_HW_CTX
+#ifndef SLH_HW_RESEED
+#define SLH_HW_RESEED SLH_HASH_SHA2_HW
 #endif
 
 // ADRS in the backend's byte layout, so setting a field is one store and
@@ -134,19 +125,16 @@ typedef struct {
   uint8_t pk_seed[SLH_MAX_N];
   uint8_t sk_seed[SLH_MAX_N];
   uint8_t sk_len;  // bytes of SK.seed that PRF takes: n, or 32 (EIP-8504)
+#if SLH_HAVE_BONSAI
+  uint8_t sk_prf[SLH_MAX_N];  // ZIP 274: keys the derived siblings
+#endif
   union {
     uint32_t sha256[8];  // SHA-256 state after the padded seed block
     struct {
       uint32_t s[8];  // BLAKE2s-256 state after the seed block
       uint64_t b[8];  // BLAKE2b-512 state after the seed block
     } blake2;
-    struct {
-      uint32_t hw_block[16];  // seed block, ready for the HASH data register
-      uint32_t hw_ctx[22];    // HASH context after it (sha2-hw-ctx)
-      bool hw_ctx_ok;         // hw_ctx passed its known-answer check
-      bool hw_ctx_exact;      // a context per first ADRS word instead
-                              // (sha2-hw-ctx-exact); hw_ctx[0] numbers the key
-    };
+    uint32_t hw_block[16];  // seed block, ready for the HASH data register
   } pre;
 } slh_hash_ctx;
 
@@ -163,6 +151,7 @@ typedef struct {
   uint64_t s[25];
   uint32_t pos;      // byte position in the current rate block
   uint8_t pad;       // 0x1f SHAKE, 0x01 Keccak
+  uint8_t rate;      // 136 SHAKE256 and Keccak-256, 168 SHAKE128
 } slh_keccak_state;  // 208 B, absorbed in place
 
 #if SLH_HASH_BLAKE2
@@ -198,27 +187,17 @@ typedef struct {
 } slh_stream;
 
 typedef struct {
-  uint8_t len;  // chains: 35 for SLH-DSA-128s, 53 for Bonsai
-#if SLH_WOTS_W256
-  uint16_t w;  // Winternitz parameter: 4, 8, 16 or 256
-#else
-  uint8_t w;  // Winternitz parameter: 4, 8 or 16 (16 for SLH-DSA)
-#endif
+  uint8_t len;   // chains: 35 for SLH-DSA-128s, 53 for Bonsai
+  uint8_t w;     // Winternitz parameter: 4, 8 or 16 (16 for SLH-DSA)
   uint8_t bulk;  // secrets from one stream per key and FORS tree, if the
                  // backend has prf_begin (leanSPHINCS)
 } slh_wots_params;
 
 // What a tree build hands out besides the root: the authentication path
-// of one leaf, and the Octopus nodes of PORS+FP, given per level as the
-// indices to copy out, in signature order (oct_first has height + 1
-// entries; oct_next, height entries starting at oct_first, advances).
+// of one leaf.
 typedef struct {
   uint8_t *auth;  // NULL: none
   uint32_t auth_leaf;
-  uint8_t *oct_out;  // NULL: none
-  const uint32_t *oct_node;
-  const uint16_t *oct_first;
-  uint16_t *oct_next;
   // Bulk secrets (FORS of leanSPHINCS): the secret of auth_leaf, which the
   // signature carries and only the tree build sees. NULL: not wanted.
   uint8_t *sk_out;
@@ -282,24 +261,45 @@ struct slh_hash_vt {
   void (*prf_begin)(slh_stream *st, const slh_hash_ctx *hc,
                     const slh_adrs *adrs);
   void (*prf_next)(slh_stream *st, uint8_t *out);
-  // Benchmarks: the core builds this backend's Merkle trees (XMSS, FORS,
-  // PORS+FP) with its streamlined treehash (no profile hooks, address
-  // words patched in place, Octopus nodes from a list made once). The
-  // plain backends keep the original treehash, for comparison.
-  bool opt_tree;
   // PRF takes an SK.seed longer than n (hc->sk_len) on every path; the
   // others are refused for keygen and signing of such a parameter set.
   bool long_sk;
+  // The largest n the backend computes; 0: any the profile allows.
+  uint8_t max_n;
 };
 
 // Keccak-f[1600] permutations run by the Keccak backends, for comparing
 // with permutation-count cost models.
 extern uint32_t slh_keccak_permutations;
 #if SLH_HASH_KECCAK
-// The Keccak-f[1600] of the SHAKE and Keccak backends (trezor-crypto's, or
+// The Keccak-f[1600] of the SHAKE and Keccak backends (trezor-crypto's,
+// ML-DSA's with SLH_KECCAK_MLDSA, set by build.rs where ML-DSA is linked, or
 // the vendored Thumb-2 one with SLH_KECCAK_ETH), also for the message
 // hashes in slh_sign.c, so one permutation serves all of SLH-DSA-SHAKE.
 void slh_keccak_f1600(uint64_t s[25]);
+
+// SHAKE256 through ML-DSA's incremental API (mldsa-native, linked for ML-DSA
+// in the same image): one sponge for both. Its context, as mld_shake256ctx.
+#ifndef SLH_SHAKE_MLDSA
+#if defined(SLH_KECCAK_MLDSA) && SLH_KECCAK_MLDSA
+#define SLH_SHAKE_MLDSA 1
+#else
+#define SLH_SHAKE_MLDSA 0
+#endif
+#endif
+#if SLH_SHAKE_MLDSA
+typedef struct {
+  uint64_t s[25];
+  unsigned int pos;
+} slh_mldsa_shake256ctx;
+void mldsa_shake256_init(slh_mldsa_shake256ctx *state);
+void mldsa_shake256_absorb(slh_mldsa_shake256ctx *state, const uint8_t *in,
+                           size_t inlen);
+void mldsa_shake256_finalize(slh_mldsa_shake256ctx *state);
+void mldsa_shake256_squeeze(uint8_t *out, size_t outlen,
+                            slh_mldsa_shake256ctx *state);
+void mldsa_shake256_release(slh_mldsa_shake256ctx *state);
+#endif
 #endif
 
 // Other primitive calls, for cost models. [0]: SHA-256 compressions in
@@ -316,6 +316,9 @@ extern const slh_hash_vt slh_hash_sha2;
 extern const slh_hash_vt slh_hash_sha2_opt;
 // FIPS 205 SLH-DSA-SHAKE: SHAKE256 everywhere.
 extern const slh_hash_vt slh_hash_shake;
+// SHAKE128 (rate 168) for F, H, T and PRF, SHAKE256 for the message hashes:
+// not a FIPS 205 instance, for comparing costs.
+extern const slh_hash_vt slh_hash_shake128;
 // SHAKE layout with Keccak-256 (0x01 padding), output truncated to n.
 // Placeholder for an Ethereum-oriented variant until a spec is chosen.
 extern const slh_hash_vt slh_hash_keccak;
@@ -325,31 +328,10 @@ extern const slh_hash_vt slh_hash_keccak;
 extern const slh_hash_vt slh_hash_blake2;
 #endif
 #if SLH_HASH_SHA2_HW
-#if SLH_HW_STEPS
-// SHA-2 category 1 on the STM32U5 HASH peripheral. Secure mode only.
-extern const slh_hash_vt slh_hash_sha2_hw;
-// The same backend with the wots_leaf and fors_leaf slots filled.
-extern const slh_hash_vt slh_hash_sha2_hw_opt;
-// sha2-hw-opt with the core's streamlined treehash.
-extern const slh_hash_vt slh_hash_sha2_hw_opt2;
-// sha2-hw-opt2 with the fors_tree slot: FORS and PORS+FP trees inside the
-// driver.
-extern const slh_hash_vt slh_hash_sha2_hw_opt3;
-// sha2-hw-opt3 with the WOTS chain steps in assembly.
-extern const slh_hash_vt slh_hash_sha2_hw_opt4;
-#endif  // SLH_HW_STEPS
-// sha2-hw-opt4 with the FORS / PORS+FP leaves and nodes in assembly too:
-// the seed block re-sent before every digest, the HASH backend to use.
-// 236c: an F takes 236 cycles on a Safe 7 (silicon 0x10016476).
-extern const slh_hash_vt slh_hash_sha2_hw_seed_replay_236c;
-// sha2-hw-seed-replay-236c with its assembly digests resumed from a saved
-// HASH context instead of the re-sent seed block; FIPS 205 output.
-extern const slh_hash_vt slh_hash_sha2_hw_ctx;
-#if SLH_HW_CTX_EXACT
-// sha2-hw-ctx with a context captured for each first ADRS word, so the
-// registers go back exactly as they were read.
-extern const slh_hash_vt slh_hash_sha2_hw_ctx_exact;
-#endif
+// SHA-2 category 1 on the STM32U5 HASH peripheral (privileged code): the
+// WOTS chains, FORS leaves and trees in the driver, the seed block re-sent
+// before every digest (an F takes 236 cycles on a Safe 7).
+extern const slh_hash_vt slh_hash_sha2_hw_reseed;
 #endif
 
 void slh_hash_init(slh_hash_ctx *hc, const slh_hash_vt *vt, uint8_t n,

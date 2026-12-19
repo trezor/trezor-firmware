@@ -31,6 +31,10 @@
 #include <sys/irq.h>
 #include <sys/system.h>
 
+#ifdef USE_SLH_BENCH
+#include <sec/slh_secure_bench.h>
+#endif
+
 #ifdef USE_SECRET
 #include <sec/secret.h>
 #endif
@@ -505,6 +509,20 @@ __attribute__((cmse_nonsecure_entry)) void smcall_invoke(
   if (!probe_write_access(args, sizeof(*args))) {
     system_exit_fatal("Invalid smcall args", __FILE__, __LINE__);
   }
+
+#ifdef USE_SLH_BENCH
+  // A signer operation owns the HASH engine and the signer's state until it
+  // returns. A non-secure interrupt may call in meanwhile (the USB
+  // interrupt refreshes the random delays on every packet): calls that do
+  // not touch the HASH engine run; one that would (image hashing) is
+  // refused, and the signer's own entry refuses itself (its busy word).
+  if (slh_bench_active() && (smcall == SMCALL_BOOT_IMAGE_CHECK ||
+                             smcall == SMCALL_BOOT_IMAGE_REPLACE ||
+                             smcall == SMCALL_FIRMWARE_HASH_START ||
+                             smcall == SMCALL_FIRMWARE_HASH_CONTINUE)) {
+    system_exit_fatal("HASH call during signing", __FILE__, __LINE__);
+  }
+#endif
 
   // FIH: check caller privilege again
   if (!is_caller_privileged()) {

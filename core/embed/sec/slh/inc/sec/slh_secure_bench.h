@@ -23,14 +23,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// SLH-DSA benchmark operations, run where the HASH peripheral is
-// reachable: secmon on T3W1, the kernel on the other STM32U5 models, the
-// emulator process. Benchmark builds only (USE_SLH_BENCH).
+// SLH-DSA benchmark operations, run by the signer: secmon on models with
+// one, the coreapp on the others, the emulator process. Benchmark builds
+// only (USE_SLH_BENCH).
 //
 // The caller lends a work buffer that holds the key, the top-tree cache
 // and the last signature, so the secure side keeps no state between calls
-// and needs no RAM of its own beyond the signer's stack. The key comes
-// from a fixed seed: it is a test key, not a secret.
+// beyond a stepped session. The key comes from a fixed seed: it is a test
+// key, not a secret.
 //
 // All backends of one hash family compute the same FIPS 205 function, so
 // they produce the same key and signature; SLH_SECURE_OP_CHECK compares
@@ -46,9 +46,6 @@ typedef enum {
   SLH_SECURE_OP_CHECK = 6,       // key and signature against known answers
   SLH_SECURE_OP_WHERE = 7,       // where it runs: SLH_SECURE_IN_*; 0: nowhere
   SLH_SECURE_OP_OFFICIAL = 8,    // official vectors: NIST ACVP, SHRINCS BIP
-  SLH_SECURE_OP_HASH_CONTEXT_TEST = 9,  // hardware-only context checks
-  SLH_SECURE_OP_SIGN_CHECKED = 10,      // software root cross-check and verify
-  SLH_SECURE_OP_HASH_PREEMPTION_TEST = 11,  // controlled timer preemption
   // Signing in steps (slh_sign_begin ..), the fixed message with the top
   // tree cached, the signature into the work buffer: BEGIN returns the
   // total progress in hash units, STEP the units done (the total after the
@@ -57,47 +54,15 @@ typedef enum {
   SLH_SECURE_OP_SIGN_BEGIN = 12,
   SLH_SECURE_OP_SIGN_STEP = 13,
   SLH_SECURE_OP_SIGN_FINISH = 14,
-  SLH_SECURE_OP_HASH_LIVENESS_TEST = 15,  // context registers a restore writes
-  SLH_SECURE_OP_HASH_START_BENCH = 16,    // cycles of the HASH digests
   // Key generation in steps (slh_keygen_begin ..), the fixed seed, the
   // cache and key into the work buffer as SLH_SECURE_OP_KEYGEN: BEGIN
   // returns the total, STEP the units done, FINISH 1 with the key stored.
   SLH_SECURE_OP_KEYGEN_BEGIN = 17,
   SLH_SECURE_OP_KEYGEN_STEP = 18,
   SLH_SECURE_OP_KEYGEN_FINISH = 19,
-  // What this world (or kernel copy) is built with: SLH_SECURE_FEATURE_*.
+  // What this world is built with: SLH_SECURE_FEATURE_*.
   SLH_SECURE_OP_FEATURES = 20,
-  // Bus cost of the Tropic chip (secmon only): `variant` L3 Pings of
-  // `params` bytes (1..4096), the message and its echo in the work buffer.
-  // Returns the pings done; with variant 0, 1 if this world has the chip.
-  SLH_SECURE_OP_TROPIC_PING = 21,
-  // Cycle profile of one signature (secmon, SLH_PROFILING): PROFILE signs
-  // a message varied by the op's top byte (top tree cached unless
-  // SLH_SECURE_FLAG_NO_CACHE), PROFILE_GET returns field (top byte) of it
-  // in 16-cycle units: 0 total, 1 digest with R grinding, 2 few-time
-  // signature, 3 + j layer j whole, 10 + j its WOTS signature (with WOTS+C
-  // grinding), 17 + j its tree.
-  SLH_SECURE_OP_PROFILE = 22,
-  SLH_SECURE_OP_PROFILE_GET = 23,
-  // Memory speed in secmon (experiments): `variant` is the test
-  // (SLH_MEM_*), `params` the memory (SLH_MEM_AT_*); returns a checksum,
-  // the caller times the call. SLH_MEM_ADDR returns the work buffer's
-  // address.
-  SLH_SECURE_OP_MEM_BENCH = 24,
 } slh_secure_op;
-
-enum {
-  SLH_MEM_ALU = 0,      // registers only
-  SLH_MEM_READ = 1,     // 32-bit reads over 2 KB
-  SLH_MEM_RMW = 2,      // read-modify-write over 2 KB (writable memory only)
-  SLH_MEM_SHA256 = 3,   // SHA-256 compressions, state on this world's stack
-  SLH_MEM_ADDR = 9,     // the work buffer's address
-  SLH_MEM_PROBE = 255,  // 1: this world has the op
-};
-enum {
-  SLH_MEM_AT_STACK = 0,  // secmon's stack (SRAM2)
-  SLH_MEM_AT_WORK = 1,   // the caller's work buffer
-};
 
 typedef enum {
   SLH_SECURE_IN_KERNEL = 1,
@@ -112,11 +77,6 @@ typedef enum {
 // signature. Ignored by slh_secure_bench() itself and on the emulator.
 #define SLH_SECURE_FLAG_USB_MASKED 0x100u
 
-// Flag ORed into any operation: run it in secmon even if the kernel has
-// the variant too, to time the same code from both worlds' RAM. Ignored
-// where there is one world.
-#define SLH_SECURE_FLAG_IN_SECMON 0x400u
-
 // Flag ORed into SLH_SECURE_OP_SIGN_BEGIN: all of FORS in the first step
 // (SLH_STEPS_FORS_ONCE) instead of a step per tree.
 #define SLH_SECURE_FLAG_FORS_ONCE 0x200u
@@ -126,50 +86,32 @@ typedef enum {
 #define SLH_SECURE_FLAG_NO_CACHE 0x800u
 
 // Flag ORed into SLH_SECURE_OP_SIGN_BEGIN: SLH_STEPS_REDUNDANT, the
-// signature twice and verified.
+// signature checked as SLH_REDUNDANT_PER_STEP builds it.
 #define SLH_SECURE_FLAG_REDUNDANT 0x10000u
 
 // SLH_SECURE_OP_FEATURES bits.
 #define SLH_SECURE_FEATURE_VERIFY 0x1u
 #define SLH_SECURE_FEATURE_REDUNDANT 0x2u  // the redundant computation
-#define SLH_SECURE_FEATURE_ROOTS 0x4u      // SLH_SIGN_ROOTS, the sub cache
-#define SLH_SECURE_FEATURE_STEPS 0x8u
-#define SLH_SECURE_FEATURE_PROBES 0x10u
-
-// Bits ORed into any operation: the kernel's narrowly parametrized copy of
-// the signer to run it (1 .. 15, SLH_KERNEL_INSTANCES at build time; 0:
-// the generic signer). A build without such copies reports them absent.
-#define SLH_SECURE_INSTANCE_SHIFT 12
-#define SLH_SECURE_INSTANCE_MASK 0xF000u
-
-#if SLH_KERNEL_INSTANCES && !defined(SLH_INSTANCE)
-uint32_t slh_bench_instance(uint32_t op, uint32_t variant, uint32_t params,
-                            uint8_t *work, size_t work_len);
-#endif
+#define SLH_SECURE_FEATURE_STEPS 0x8u      // always
+#define SLH_SECURE_FEATURE_PER_STEP 0x20u  // SLH_REDUNDANT_PER_STEP
 
 typedef enum {
-  SLH_SECURE_SHA2 = 0,      // FIPS 205 SHA-2, trezor-crypto
-  SLH_SECURE_SHA2_OPT = 1,  // the same with the chain/leaf slots
-  SLH_SECURE_SHAKE = 2,     // FIPS 205 SHAKE, trezor-crypto
-  SLH_SECURE_SHA2_HW_SEED_REPLAY_236C =
-      3,                       // HASH peripheral, seed block re-sent
-  SLH_SECURE_SHA2_HW_CTX = 4,  // HASH peripheral, saved context
-  SLH_SECURE_BLAKE2 = 5,       // BLAKE2s / BLAKE2b (Bonsai), trezor-crypto
-  SLH_SECURE_SHA2_HW_CTX_EXACT = 6,  // HASH peripheral, a saved context per
-                                     // first ADRS word
+  SLH_SECURE_SHA2 = 0,            // FIPS 205 SHA-2, trezor-crypto
+  SLH_SECURE_SHA2_OPT = 1,        // the same with the chain/leaf slots
+  SLH_SECURE_SHAKE = 2,           // FIPS 205 SHAKE, trezor-crypto
+  SLH_SECURE_SHA2_HW_RESEED = 3,  // HASH peripheral, seed block
+  SLH_SECURE_BLAKE2 = 4,          // BLAKE2s / BLAKE2b (Bonsai), trezor-crypto
   SLH_SECURE_VARIANT_COUNT,
 } slh_secure_variant;
 
-// FIPS 205 parameter sets, then cost models of the SPHINCS-family drafts
-// on the same signer (same trees, one-time and few-time signatures and
+// FIPS 205 SLH-DSA-128s, then cost models of the SPHINCS-family drafts on
+// the same signer (same trees, one-time and few-time signatures and
 // signature size; not their message framing or key derivation).
 typedef enum {
   SLH_SECURE_128S = 0,     // SLH-DSA-*-128s
-  SLH_SECURE_128F = 1,     // SLH-DSA-*-128f
-  SLH_SECURE_SHRINCS = 2,  // SHRINCS stateless fallback
-  SLH_SECURE_BONSAI = 3,   // Bonsai regular (pruned) key, n = 20
-  SLH_SECURE_LEAN = 4,     // leanSPHINCS standard profile, n = 18
-  SLH_SECURE_SHRIMPS = 5,  // SHRIMPS compact instance (64 KB top cache)
+  SLH_SECURE_SHRINCS = 1,  // SHRINCS stateless fallback
+  SLH_SECURE_BONSAI = 2,   // Bonsai regular (pruned) key, n = 20
+  SLH_SECURE_LEAN = 3,     // leanSPHINCS standard profile, n = 18
   SLH_SECURE_PARAMS_COUNT,
 } slh_secure_params;
 
@@ -179,11 +121,15 @@ typedef enum {
 // success and 0 on failure: unknown or unavailable ids, a short buffer, a
 // signature that does not verify, a known answer that differs.
 //
-// The coreapp's entry (a syscall). The kernel runs the operation with its
-// own signer when that has the variant and parameter set (each world
-// builds its own profile, slh_config.h), else hands it to secmon.
+// The coreapp's entry: a syscall the kernel hands to secmon, or the signer
+// itself where the coreapp runs it.
 uint32_t slh_secure_bench(uint32_t op, uint32_t variant, uint32_t params,
                           uint8_t *work, size_t work_len);
+
+// Whether an operation is running in this world: secmon refuses every other
+// secure call meanwhile (a non-secure interrupt calling in would otherwise
+// reach the HASH engine or the signer's state mid-signature).
+bool slh_bench_active(void);
 
 // The signer of this world (bench/slh_secure_bench.c).
 uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,

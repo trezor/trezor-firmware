@@ -384,7 +384,6 @@ const slh_hash_vt SLH_SHA2_VT_OPT = {
     .chain = chain,
     .wots_leaf = wots_leaf,
     .fors_leaf = fors_leaf,
-    .opt_tree = true,
 };
 #endif
 

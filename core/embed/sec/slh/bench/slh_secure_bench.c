@@ -17,9 +17,6 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#if defined(SECMON) && defined(USE_TROPIC)
-#include <sec/tropic.h>
-#endif
 #include <string.h>
 
 #include <sec/slh_bench.h>
@@ -32,29 +29,18 @@
 
 // Backend names in slh_bench_variants, by slh_secure_variant.
 static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
-    "sha2",
-    "sha2-opt",
-    "shake",
-    "sha2-hw-seed-replay-236c",
-    "sha2-hw-ctx",
-    "blake2",
-    "sha2-hw-ctx-exact",
+    "sha2", "sha2-opt", "shake", "sha2-hw-reseed", "blake2",
 };
 
 // The hash family of each variant: 0 SHA-2, 1 SHAKE, 2 BLAKE2.
 static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
-    0, 0, 1, 0, 0, 2, 0,
+    0, 0, 1, 0, 2,
 };
 
 // By slh_secure_params; NULL where this world's profile leaves a set out.
 static const slh_params *const params_list[SLH_SECURE_PARAMS_COUNT] = {
 #if SLH_HAVE_128S
     &slh_params_128s,
-#else
-    NULL,
-#endif
-#if SLH_HAVE_128F
-    &slh_params_128f,
 #else
     NULL,
 #endif
@@ -70,11 +56,6 @@ static const slh_params *const params_list[SLH_SECURE_PARAMS_COUNT] = {
 #endif
 #if SLH_HAVE_LEAN
     &slh_params_lean,
-#else
-    NULL,
-#endif
-#if SLH_HAVE_SHRIMPS
-    &slh_params_shrimps,
 #else
     NULL,
 #endif
@@ -120,37 +101,39 @@ typedef struct {
 
 static const uint8_t MSG[] = "SLH-DSA benchmark message";
 
-// The stepped signature in progress (SLH_SECURE_OP_SIGN_BEGIN ..), in this
-// world's RAM: the caller can start, continue or end it, not change it.
-#if SLH_HAVE_REDUNDANT && (SLH_HAVE_STEPS || SLH_HAVE_ROOTS)
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && !SLH_WHOLE_UNIT_CHECK
+// A checked signature (SLH_STEPS_REDUNDANT, the whole signature) is built
+// here, in this world's RAM, out of the caller's reach, and copied to the
+// caller's buffer only once checked: an unchecked, possibly faulty
+// signature never leaves this world. Per step (SLH_REDUNDANT_PER_STEP) the
+// signer writes only checked units, straight to the caller's buffer, as
+// does the whole-signature mode checked per unit (SLH_WHOLE_UNIT_CHECK).
 #define CHECKED_SIG 1
-// A checked signature (slh_sign_checked, SLH_STEPS_REDUNDANT) is built here,
-// in this world's RAM, out of the caller's reach, and copied to the caller's
-// buffer only once checked: an unchecked, possibly faulty signature never
-// leaves this world. The kernel's narrow copies share the generic signer's
-// buffer (one signer runs at a time), sized for the largest signature of
-// any copy.
-// (The generic signer's sets are to cover the copies'; a copy whose
-// signature would not fit refuses checked signing.)
-#if defined(SLH_INSTANCE)
-extern uint8_t checked_sig_shared[];
-extern const size_t checked_sig_shared_bytes;
-#define CHECKED_SIG_BYTES checked_sig_shared_bytes
-#else
-uint8_t checked_sig_shared[SLH_MAX_SIG_BYTES];
-const size_t checked_sig_shared_bytes = sizeof(checked_sig_shared);
-#define CHECKED_SIG_BYTES sizeof(checked_sig_shared)
-#endif
-#define g_checked_sig checked_sig_shared
+static uint8_t g_checked_sig[SLH_MAX_SIG_BYTES];
 #endif
 
-#if SLH_HAVE_STEPS
-static slh_sign_session g_steps;
+// The stepped signature in progress (SLH_SECURE_OP_SIGN_BEGIN ..), in this
+// world's RAM: the caller can start, continue or end it, not change it.
+// The stepped key generation in progress shares its memory: one session
+// at a time, the ID saying which (starting either ends the other).
+static union {
+  slh_sign_session sign;
+  slh_keygen_session keygen;
+} g_session;
+#define g_steps g_session.sign
+#define g_keygen g_session.keygen
 static uint32_t g_steps_id;  // variant and parameter set + 1; 0: none
-// The stepped key generation in progress, as g_steps.
-static slh_keygen_session g_keygen;
 static uint32_t g_keygen_id;
-#endif
+
+// Ends whichever session is in progress (by its ID: the other's bytes are
+// not a session) and zeroes the shared memory.
+static void end_sessions(void) {
+  if (g_steps_id != 0) slh_sign_abort(&g_steps);
+  if (g_keygen_id != 0) slh_keygen_abort(&g_keygen);
+  g_steps_id = 0;
+  g_keygen_id = 0;
+  memzero(&g_session, sizeof(g_session));
+}
 
 static void fixed_seed(uint8_t *seed, size_t len) {
   for (size_t i = 0; i < len; i++) seed[i] = (uint8_t)(i * 13 + 5);
@@ -240,9 +223,9 @@ static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
                          size_t work_len) {
   uint8_t digest[32];
   bool ok = false;
-  if (params == SLH_SECURE_128S || params == SLH_SECURE_128F) {
+  if (params == SLH_SECURE_128S) {
     if (variant_family[variant] > 1) return 0;
-    const acvp_vector *v = &acvp_vectors[variant_family[variant]][params];
+    const acvp_vector *v = &acvp_vectors[variant_family[variant]][0];
     if (work_len < v->sig_len) return 0;
     slh_key key;
     slh_keygen(p, vt, &key, v->seed, NULL);
@@ -290,191 +273,50 @@ static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
   return ok;
 }
 
-#if SLH_PROFILING && defined(SECMON)
-#include <trezor_bsp.h>
-
-#include <sec/slh_profile.h>
-
-// The cycle counter for slh_profile_clock, extended past its 32 bits (it
-// wraps after 26.8 s at 160 MHz; the hooks run every few milliseconds).
-static uint32_t prof_last;
-static uint64_t prof_high;
-
-static void prof_start(void) {
-  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
-  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
-  prof_last = DWT->CYCCNT;
-  prof_high = 0;
-}
-
-static uint64_t prof_clock(void) {
-  uint32_t now = DWT->CYCCNT;
-  if (now < prof_last) prof_high += 1ull << 32;
-  prof_last = now;
-  return prof_high | now;
-}
-#endif
-
 // SLH_BENCH_PARAMS (experiments only): the parameter sets offered, one bit
 // per slh_secure_params (default: every set the profile builds). The
-// others report unavailable, so the firmware lists only these benchmarks:
-// a profile with SLH-DSA-128f in secmon adds more names than THP's
-// BenchmarkNames buffer holds. 0x2: 128f only. Read at run time, so the
-// compiler keeps every set's code and the footprint is the unmasked one.
+// others report unavailable. Read at run time, so the compiler keeps every
+// set's code and the footprint is the unmasked one.
 #ifndef SLH_BENCH_PARAMS
 #define SLH_BENCH_PARAMS 0xFFFFFFFFu
 #endif
 static volatile const uint32_t bench_params = SLH_BENCH_PARAMS;
 
-// SLH_BENCH_STACK_PAD (experiments only): moves the signer's stack down by
-// at least that many bytes, to see what the placement of its stack data
-// costs. Not set, slh_bench_local is the function below itself.
-#ifndef SLH_BENCH_STACK_PAD
-#define SLH_BENCH_STACK_PAD 0
-#endif
-
-// SLH_SECURE_OP_MEM_BENCH (secmon): the same loops on different memories,
-// so that their times differ only by the memory they use.
-#define MEM_SPAN 2048u
-#define ROR32(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
-static const uint32_t MEM_K[64] = {
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
-    0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
-    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
-    0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
-    0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
-    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
-    0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
-    0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
-    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
-static uint32_t mem_loop_read(const volatile uint32_t *p, unsigned reps) {
-  uint32_t sum = 0;
-  for (unsigned r = 0; r < reps; r++) {
-    for (unsigned i = 0; i < MEM_SPAN / 4; i++) sum += p[i];
-  }
-  return sum | 1u;
-}
-
-static uint32_t mem_loop_rmw(volatile uint32_t *p, unsigned reps) {
-  for (unsigned r = 0; r < reps; r++) {
-    for (unsigned i = 0; i < MEM_SPAN / 4; i++) p[i] = p[i] + i;
-  }
-  return p[0] | 1u;
-}
-
-static uint32_t mem_bench(uint32_t test, uint32_t at, uint8_t *work,
-                          size_t work_len) {
-  if (test == SLH_MEM_PROBE) return 1;
-  if (test == SLH_MEM_ADDR) return (uint32_t)(uintptr_t)work;
-  if (test == SLH_MEM_ALU) {
-    uint32_t x = 1;
-    for (unsigned i = 0; i < 2000000u; i++) {
-      x = x * 1664525u + 1013904223u;
-      x ^= x >> 13;
-    }
-    return x | 1u;
-  }
-  uint32_t stack_buf[MEM_SPAN / 4];
-  volatile uint32_t *p = NULL;
-  bool writable = false;
-  // Only memory secmon may touch: its stack and the caller's buffer (the
-  // fixed addresses of other SRAMs fault in secmon).
-  switch (at) {
-    case SLH_MEM_AT_STACK:
-      memset(stack_buf, 0, sizeof(stack_buf));
-      p = stack_buf;
-      writable = true;
-      break;
-    case SLH_MEM_AT_WORK:
-      if (work == NULL || work_len < MEM_SPAN) return 0;
-      p = (volatile uint32_t *)(void *)work;
-      writable = true;
-      break;
-    default:
-      return 0;
-  }
-  uint32_t r = 0;
-  if (test == SLH_MEM_SHA256 && writable) {
-    // SHA-256 compressions with the message schedule (the signer's busiest
-    // memory) where p points.
-    uint32_t st[8] = {1, 2, 3, 4, 5, 6, 7, 8};
-    for (unsigned n = 0; n < 4000u; n++) {
-      for (unsigned i = 0; i < 16; i++) p[i] = n + i;
-      for (unsigned i = 16; i < 64; i++) {
-        uint32_t w15 = p[i - 15], w2 = p[i - 2];
-        uint32_t s0 = ROR32(w15, 7) ^ ROR32(w15, 18) ^ (w15 >> 3);
-        uint32_t s1 = ROR32(w2, 17) ^ ROR32(w2, 19) ^ (w2 >> 10);
-        p[i] = p[i - 16] + s0 + p[i - 7] + s1;
-      }
-      uint32_t a = st[0], b = st[1], c = st[2], d = st[3], e = st[4], f = st[5],
-               g = st[6], h = st[7];
-      for (unsigned i = 0; i < 64; i++) {
-        uint32_t t1 = h + (ROR32(e, 6) ^ ROR32(e, 11) ^ ROR32(e, 25)) +
-                      ((e & f) ^ (~e & g)) + MEM_K[i] + p[i];
-        uint32_t t2 = (ROR32(a, 2) ^ ROR32(a, 13) ^ ROR32(a, 22)) +
-                      ((a & b) ^ (a & c) ^ (b & c));
-        h = g;
-        g = f;
-        f = e;
-        e = d + t1;
-        d = c;
-        c = b;
-        b = a;
-        a = t1 + t2;
-      }
-      st[0] += a;
-      st[1] += b;
-      st[2] += c;
-      st[3] += d;
-      st[4] += e;
-      st[5] += f;
-      st[6] += g;
-      st[7] += h;
-    }
-    r = st[0] | 1u;
-  } else if (test == SLH_MEM_READ) {
-    r = mem_loop_read(p, 1000u);
-  } else if (test == SLH_MEM_RMW && writable) {
-    r = mem_loop_rmw(p, 1000u);
-  }
-  if (p == stack_buf) memzero(stack_buf, sizeof(stack_buf));
-  return r;
-}
-
-#if SLH_BENCH_STACK_PAD > 0
 static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
                             uint8_t *work, size_t work_len);
 
-uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
-                         uint8_t *work, size_t work_len) {
-  // An array the compiler must keep in this frame, below which the
-  // signer's frames then start.
-  volatile uint8_t pad[SLH_BENCH_STACK_PAD];
-  pad[0] = 0;
-  uint32_t r = bench_local(op, variant, params, work, work_len);
-  return r + pad[0];
+// One operation at a time: a non-secure interrupt that calls in again while
+// an operation runs (and would replace the session under it) is refused.
+// The signer's deepest stack (slh_footprint.py: 4.2 KB) plus margin: what
+// its frames left of secrets (hash states, PRF outputs, chain values) is
+// overwritten after every operation.
+#ifndef SLH_STACK_SCRUB
+#define SLH_STACK_SCRUB 6144
+#endif
+
+__attribute__((noinline)) static void stack_scrub(void) {
+  volatile uint8_t below[SLH_STACK_SCRUB];
+  for (size_t i = 0; i < sizeof(below); i++) below[i] = 0;
 }
 
-__attribute__((noinline)) static uint32_t bench_local(uint32_t op,
-                                                      uint32_t variant,
-                                                      uint32_t params,
-                                                      uint8_t *work,
-                                                      size_t work_len) {
-#else
+#define BUSY_W 0xB5A3C61Eu
+static volatile uint32_t g_busy;  // BUSY_W while an operation runs
+
+bool slh_bench_active(void) { return g_busy != 0; }
+
 uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
                          uint8_t *work, size_t work_len) {
-#endif
-  if ((op & SLH_SECURE_INSTANCE_MASK) != 0) {
-#if SLH_KERNEL_INSTANCES && !defined(SLH_INSTANCE)
-    return slh_bench_instance(op, variant, params, work, work_len);
-#else
-    return 0;  // no such copy here
-#endif
-  }
-  // The kernel's business.
-#if SLH_HAVE_STEPS
+  if (g_busy != 0) return 0;
+  if (g_busy != 0) return 0;  // checked twice: one skip does not enter
+  g_busy = BUSY_W;
+  uint32_t r = bench_local(op, variant, params, work, work_len);
+  stack_scrub();
+  g_busy = 0;
+  return r;
+}
+
+static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
+                            uint8_t *work, size_t work_len) {
   bool no_cache = (op & SLH_SECURE_FLAG_NO_CACHE) != 0;
   slh_sign_steps steps = (slh_sign_steps)(((op & SLH_SECURE_FLAG_FORS_ONCE) != 0
                                                ? SLH_STEPS_FORS_ONCE
@@ -482,33 +324,8 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
                                           ((op & SLH_SECURE_FLAG_REDUNDANT) != 0
                                                ? SLH_STEPS_REDUNDANT
                                                : 0));
-#endif
-  // The top byte: a message variant (PROFILE) or a field (PROFILE_GET).
-  const uint32_t arg8 = op >> 24;
-  const bool no_cache_flag = (op & SLH_SECURE_FLAG_NO_CACHE) != 0;
-  (void)arg8;
-  (void)no_cache_flag;
-  op &= ~(SLH_SECURE_FLAG_USB_MASKED | SLH_SECURE_FLAG_IN_SECMON |
-          SLH_SECURE_FLAG_FORS_ONCE | SLH_SECURE_FLAG_NO_CACHE |
-          SLH_SECURE_FLAG_REDUNDANT | 0xFF000000u);
-  if (op == SLH_SECURE_OP_MEM_BENCH) {
-    return mem_bench(variant, params, work, work_len);
-  }
-  if (op == SLH_SECURE_OP_TROPIC_PING) {
-#if defined(SECMON) && defined(USE_TROPIC)
-    if (variant == 0) return 1;
-    if (work == NULL || params == 0 || params > 4096 ||
-        work_len < 2 * (size_t)params) {
-      return 0;
-    }
-    for (uint32_t i = 0; i < variant; i++) {
-      if (!tropic_ping(work, work + params, (uint16_t)params)) return i;
-    }
-    return variant;
-#else
-    return 0;
-#endif
-  }
+  op &= ~(SLH_SECURE_FLAG_USB_MASKED | SLH_SECURE_FLAG_FORS_ONCE |
+          SLH_SECURE_FLAG_NO_CACHE | SLH_SECURE_FLAG_REDUNDANT);
   const slh_hash_vt *vt = find_vt(variant);
   if (vt == NULL || params >= SLH_SECURE_PARAMS_COUNT ||
       params_list[params] == NULL || (bench_params & (1u << params)) == 0) {
@@ -522,9 +339,8 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
   if (op == SLH_SECURE_OP_FEATURES) {
     return (SLH_HAVE_VERIFY ? SLH_SECURE_FEATURE_VERIFY : 0) |
            (SLH_HAVE_REDUNDANT ? SLH_SECURE_FEATURE_REDUNDANT : 0) |
-           (SLH_HAVE_ROOTS ? SLH_SECURE_FEATURE_ROOTS : 0) |
-           (SLH_HAVE_STEPS ? SLH_SECURE_FEATURE_STEPS : 0) |
-           (SLH_HW_PROBES ? SLH_SECURE_FEATURE_PROBES : 0);
+           SLH_SECURE_FEATURE_STEPS |
+           (SLH_REDUNDANT_PER_STEP ? SLH_SECURE_FEATURE_PER_STEP : 0);
   }
   if (op == SLH_SECURE_OP_WHERE) {
 #if defined(SECMON)
@@ -532,26 +348,11 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
 #elif defined(TREZOR_EMULATOR)
     return SLH_SECURE_IN_EMULATOR;
 #elif defined(SLH_IN_APP)
-  return SLH_SECURE_IN_APP;
+    return SLH_SECURE_IN_APP;
 #else
-  return SLH_SECURE_IN_KERNEL;
+    return SLH_SECURE_IN_KERNEL;
 #endif
   }
-#if SLH_BENCH_VERIFY_ONLY
-  // Footprint of a verifier alone (measurements): only verify is
-  // reachable, so the linker drops signing, keygen and the hash-level
-  // known answers.
-  if (op != SLH_SECURE_OP_VERIFY || work == NULL || work_len < need) {
-    return 0;
-  }
-  {
-    slh_key vkey;
-    key_load(&vkey, work, p->n);
-    const uint8_t *vsig = work + 4 * p->n + slh_top_cache_bytes(p);
-    return slh_verify(p, vt, vkey.pk_seed, vkey.pk_root, MSG, sizeof(MSG) - 1,
-                      vsig, slh_sig_bytes(p));
-  }
-#endif
   if (op == SLH_SECURE_OP_KAT) {
     for (size_t i = 0; i < slh_bench_variant_count; i++) {
       if (slh_bench_variants[i].vt == vt) {
@@ -560,29 +361,13 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
     }
     return 0;
   }
-#if SLH_HASH_SHA2_HW && SLH_HW_CTX && SLH_HW_PROBES && !defined(SLH_HW_MOCK)
-  if (variant == SLH_SECURE_SHA2_HW_CTX) {
-    if (op == SLH_SECURE_OP_HASH_CONTEXT_TEST) {
-      return slh_hw_context_test(work, work_len);
-    }
-    if (op == SLH_SECURE_OP_HASH_LIVENESS_TEST) {
-      return slh_hw_liveness_test(work, work_len);
-    }
-    if (op == SLH_SECURE_OP_HASH_START_BENCH) {
-      return slh_hw_start_bench(work, work_len);
-    }
-  }
-#endif
-#if defined(SLH_HW_TIM6_PROBE) && SLH_HW_TIM6_PROBE && defined(SECMON) && \
-    defined(TREZOR_MODEL_T3W1) && (!defined(SLH_HW_C) || !SLH_HW_C)
-  if (op == SLH_SECURE_OP_HASH_PREEMPTION_TEST &&
-      variant == SLH_SECURE_SHA2_HW_CTX) {
-    return work == NULL || slh_hw_preemption_test(work, work_len);
-  }
-#endif
   if (work == NULL || work_len < need) {
     return 0;
   }
+  // Again, through a volatile read: one skipped check does not let the
+  // writes below run past the caller's buffer.
+  volatile size_t checked_len = work_len;
+  if (checked_len < need) return 0;
 
   const size_t n = p->n;
   uint8_t *cache = work + 4 * n;
@@ -600,66 +385,12 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
       key_store(work, &key, n);
     } break;
 
-#if SLH_PROFILING && defined(SECMON)
-    case SLH_SECURE_OP_PROFILE: {
-      uint8_t msg[sizeof(MSG) - 1];
-      memcpy(msg, MSG, sizeof(msg));
-      msg[0] ^= (uint8_t)arg8;
-      key_load(&key, work, n);
-      memset(&slh_prof, 0, sizeof(slh_prof));
-      prof_start();
-      slh_profile_clock = prof_clock;
-      ok = slh_sign(p, vt, &key, msg, sizeof(msg), key.pk_seed,
-                    no_cache_flag ? NULL : cache, sig) == sig_len;
-      slh_profile_clock = NULL;
-    } break;
-
-    case SLH_SECURE_OP_PROFILE_GET: {
-      uint64_t c = 0;
-      if (arg8 == 0)
-        c = slh_prof.total;
-      else if (arg8 == 1)
-        c = slh_prof.msg;
-      else if (arg8 == 2)
-        c = slh_prof.fts_total;
-      else if (arg8 < 10)
-        c = slh_prof.ht_total[(arg8 - 3) % SLH_PROF_LAYERS];
-      else if (arg8 < 17)
-        c = slh_prof.ht_wsign[(arg8 - 10) % SLH_PROF_LAYERS];
-      else if (arg8 < 24)
-        c = slh_prof.ht_tree[(arg8 - 17) % SLH_PROF_LAYERS];
-      return (uint32_t)(c >> 4);
-    }
-#endif
-
     case SLH_SECURE_OP_SIGN:
     case SLH_SECURE_OP_SIGN_FULL:
       key_load(&key, work, n);
       ok = slh_sign(p, vt, &key, MSG, sizeof(MSG) - 1, key.pk_seed,
                     op == SLH_SECURE_OP_SIGN ? cache : NULL, sig) == sig_len;
       break;
-
-#if SLH_HAVE_ROOTS && SLH_HAVE_VERIFY
-    case SLH_SECURE_OP_SIGN_CHECKED: {
-      const slh_hash_vt *reference = find_vt(SLH_SECURE_SHA2_OPT);
-      if (params != SLH_SECURE_128S || reference == NULL ||
-          (variant != SLH_SECURE_SHA2_HW_SEED_REPLAY_236C &&
-           variant != SLH_SECURE_SHA2_HW_CTX &&
-           variant != SLH_SECURE_SHA2_HW_CTX_EXACT)) {
-        break;
-      }
-      if (sig_len > CHECKED_SIG_BYTES) break;
-      key_load(&key, work, n);
-      ok = slh_sign_checked(p, vt, reference, SLH_SIGN_ROOTS, &key, MSG,
-                            sizeof(MSG) - 1, key.pk_seed, NULL, NULL,
-                            g_checked_sig) == sig_len &&
-           slh_verify(p, reference, key.pk_seed, key.pk_root, MSG,
-                      sizeof(MSG) - 1, g_checked_sig, sig_len);
-      // Released only now, checked.
-      if (ok) memcpy(sig, g_checked_sig, sig_len);
-      memzero(g_checked_sig, CHECKED_SIG_BYTES);
-    } break;
-#endif
 
 #if SLH_HAVE_VERIFY
     case SLH_SECURE_OP_VERIFY:
@@ -677,15 +408,13 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
            memcmp(digest, ka->sig_sha256, sizeof(digest)) == 0;
     } break;
 
-#if SLH_HAVE_STEPS
     case SLH_SECURE_OP_SIGN_BEGIN: {
       key_load(&key, work, n);
-      slh_sign_abort(&g_steps);
-      g_steps_id = 0;
+      end_sessions();
       uint8_t *out = sig;
-#if SLH_HAVE_REDUNDANT
+#if CHECKED_SIG
       if (steps & SLH_STEPS_REDUNDANT) {
-        if (sig_len > CHECKED_SIG_BYTES) break;
+        if (sig_len > sizeof(g_checked_sig)) break;
         out = g_checked_sig;
       }
 #endif
@@ -699,8 +428,7 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
     case SLH_SECURE_OP_KEYGEN_BEGIN: {
       uint8_t seed[3 * SLH_MAX_N];
       fixed_seed(seed, 3 * n);
-      slh_keygen_abort(&g_keygen);
-      g_keygen_id = 0;
+      end_sessions();
       if (slh_keygen_begin(&g_keygen, p, vt, seed, cache)) {
         g_keygen_id = (variant << 8 | params) + 1;
         ok = g_keygen.total;
@@ -725,7 +453,7 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
           slh_keygen_finish(&g_keygen, &key)) {
         key_store(work, &key, n);
         ok = 1;
-      } else {
+      } else if (g_keygen_id != 0) {  // not a signature's bytes
         slh_keygen_abort(&g_keygen);
       }
       g_keygen_id = 0;
@@ -733,12 +461,17 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
 
     case SLH_SECURE_OP_SIGN_STEP:
       if (g_steps_id == (variant << 8 | params) + 1) {
-        if (!g_steps.redundant) {
-          g_steps.sig = sig;  // the caller's buffer, as given now
-        }
+        // The caller's buffer as given now (refused for a session writing
+        // to g_checked_sig).
+        slh_sign_set_output(&g_steps, sig);
+        // The cache too (it is checked against PK.root before release).
+        if (g_steps.top_cache != NULL) g_steps.top_cache = cache;
         int r = slh_sign_step(&g_steps);
         if (r < 0) {
           g_steps_id = 0;
+#if CHECKED_SIG
+          memzero(g_checked_sig, sizeof(g_checked_sig));
+#endif
         } else {
           ok = g_steps.done;
         }
@@ -748,23 +481,26 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
     case SLH_SECURE_OP_SIGN_FINISH:
       if (g_steps_id == (variant << 8 | params) + 1) {
         bool redundant = g_steps.redundant;
-        ok = slh_sign_finish(&g_steps) == sig_len;
-#if SLH_HAVE_REDUNDANT
-        // Released only now, checked.
-        if (redundant && ok) memcpy(sig, g_checked_sig, sig_len);
-        if (redundant) memzero(g_checked_sig, CHECKED_SIG_BYTES);
+        size_t got = slh_sign_finish(&g_steps);
+        ok = got == sig_len;
+#if CHECKED_SIG
+        // Released only now, checked: an unfinished signature is wiped
+        // before the decision, which is made twice.
+        if (redundant && !ok) memzero(g_checked_sig, sizeof(g_checked_sig));
+        if (redundant && ok && got == sig_len) {
+          memcpy(sig, g_checked_sig, sig_len);
+        }
+        if (redundant) memzero(g_checked_sig, sizeof(g_checked_sig));
 #endif
         (void)redundant;
-      } else {
+      } else if (g_steps_id != 0) {  // not a keygen's bytes
         slh_sign_abort(&g_steps);
-#if SLH_HAVE_REDUNDANT
-        memzero(g_checked_sig, CHECKED_SIG_BYTES);
+#if CHECKED_SIG
+        memzero(g_checked_sig, sizeof(g_checked_sig));
 #endif
       }
       g_steps_id = 0;
       break;
-
-#endif  // SLH_HAVE_STEPS
 
     case SLH_SECURE_OP_OFFICIAL:
       ok = official(p, vt, variant, params, work, work_len);
