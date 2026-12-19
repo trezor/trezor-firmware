@@ -1,11 +1,13 @@
 name: SLH benchmarks
-run-name: SLH benchmarks on ${{ join(fromJSON(inputs.models_json), ', ') }}
+run-name: SLH benchmarks on ${{ join(fromJSON(inputs.models_json || '["T2B1","T2T1","T3B1","T3T1","T3W1"]'), ', ') }}
 
 # Signs, verifies and checks the known answers of the SLH signing framework
 # (core/embed/sec/slh) on physical Trezors, and records its footprint.
-# Started by hand: the runs take tens of minutes per model and need the
-# hardware runners of the "Hardware tests" workflow (core-hw.yml), whose
-# devices carry the CI bootloader that flashes without confirmation.
+# Started by hand, or by a push to an SLH branch whose commit message
+# contains [slh-bench] (every model, the defaults below): the runs take
+# hours and need the hardware runners of the "Hardware tests" workflow
+# (core-hw.yml), whose devices carry the CI bootloader that flashes without
+# confirmation.
 #
 # Each model runs both implementations of the hash code (SLH_SMALL=0 fast,
 # 1 small), one after the other on the same device, and compares them.
@@ -14,6 +16,8 @@ run-name: SLH benchmarks on ${{ join(fromJSON(inputs.models_json), ', ') }}
 # go to the job summary. The host tests run first, on a GitHub runner.
 
 on:
+  push:
+    branches: ["petrsusil/slh-*"]
   workflow_dispatch:
     inputs:
       models_json:
@@ -58,6 +62,7 @@ permissions:
 jobs:
   host_tests:
     name: Host tests of the framework
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[slh-bench]')
     runs-on: ubuntu-latest
     timeout-minutes: 240  # the fault tests run every redundancy mode
     steps:
@@ -93,7 +98,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: ${{ fromJSON(inputs.models_json) }}
+        model: ${{ fromJSON(inputs.models_json || '["T2B1","T2T1","T3B1","T3T1","T3W1"]') }}
     env:
       TREZOR_MODEL: ${{ matrix.model }}
       BOOTLOADER_DEVEL: ${{ matrix.model == 'T2T1' && '0' || '1' }}
@@ -102,12 +107,12 @@ jobs:
       # each benchmark call has its own (SLH_BENCH_TIMEOUT, 2 h), the job 12 h.
       PYTEST_TIMEOUT: 0
       SLH_BENCH_TIMEOUT: 7200
-      SLH_DEFINES_SECURE: ${{ inputs.slh_defines_secure }}
+      SLH_DEFINES_SECURE: ${{ inputs.slh_defines_secure || 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=53 SLH_HAVE_DRAFTS=1 SLH_HASH_BLAKE2=1 SLH_HASH_KECCAK=1' }}
       SLH_DEFINES: ${{ inputs.slh_defines }}
-      BENCH_OPS: ${{ inputs.benchmarks }}
-      BENCH_SETS: ${{ inputs.sets }}
+      BENCH_OPS: ${{ inputs.benchmarks || 'keygen,sign,sign-cached,sign-redundant-progress,sign-cached-redundant-progress,verify,known-answers' }}
+      BENCH_SETS: ${{ inputs.sets || '128s,shrincs,bonsai,lean' }}
       BENCH_BACKEND: ${{ inputs.backend }}
-      SLH_BENCH_REPEAT: ${{ inputs.repeat }}
+      SLH_BENCH_REPEAT: ${{ inputs.repeat || '3' }}
     timeout-minutes: 1440  # two firmwares, each up to 12 h of benchmarks
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
