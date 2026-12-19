@@ -61,6 +61,11 @@ wakeup_flags_t system_suspend(void) {
   // sets a wakeup flag causes this function to return.
   wakeup_flags_reset();
 
+  // Data that arrived just before the reset lost its wakeup flag, and it
+  // waits unread: nothing would set the flag again (USB NAKs the next
+  // packet until this one is read). Wake up for it.
+  wakeup_flags_set(suspend_drivers_pending());
+
   power_save_wakeup_params_t wakeup_params = {0};
 
   // Deinitialize drivers that are not required in low-power charging phase

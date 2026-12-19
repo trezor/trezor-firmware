@@ -140,3 +140,11 @@ usb_event_t usb_get_event(void);
  * current state.
  */
 void usb_get_state(usb_state_t *state);
+
+/**
+ * @brief Checks whether any interface holds received data that has not been
+ * read yet.
+ *
+ * @return true if an interface has data waiting to be read.
+ */
+bool usb_rx_pending(void);

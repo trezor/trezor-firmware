@@ -19,6 +19,8 @@
 
 #pragma once
 
+#include <io/suspend.h>
+
 #ifdef USE_DISPLAY
 #include <io/display.h>
 #endif
@@ -80,3 +82,13 @@ void suspend_drivers_phase2(void);
  *                      drivers before entering low-power mode.
  */
 void resume_drivers(const power_save_wakeup_params_t *wakeup_params);
+
+/**
+ * @brief Returns the wakeup flags of drivers that hold received data the
+ *        application has not read yet.
+ *
+ * A driver sets its wakeup flag when data arrives. Data that arrived just
+ * before the suspend started had its flag cleared with all the others, and
+ * nothing will set it again while the data waits unread.
+ */
+wakeup_flags_t suspend_drivers_pending(void);

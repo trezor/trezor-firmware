@@ -91,6 +91,21 @@ void suspend_drivers_phase1(power_save_wakeup_params_t *wakeup_params) {
 #endif  // USE_DISPLAY
 }
 
+wakeup_flags_t suspend_drivers_pending(void) {
+  wakeup_flags_t flags = 0;
+#ifdef USE_USB
+  if (usb_rx_pending()) {
+    flags |= WAKEUP_FLAG_USB;
+  }
+#endif
+#ifdef USE_BLE
+  if (ble_can_read()) {
+    flags |= WAKEUP_FLAG_BLE;
+  }
+#endif
+  return flags;
+}
+
 void suspend_drivers_phase2(void) {
 #ifdef USE_USB
   usb_stop();
