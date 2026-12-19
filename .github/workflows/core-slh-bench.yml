@@ -7,9 +7,11 @@ run-name: SLH benchmarks on ${{ join(fromJSON(inputs.models_json), ', ') }}
 # hardware runners of the "Hardware tests" workflow (core-hw.yml), whose
 # devices carry the CI bootloader that flashes without confirmation.
 #
-# Results: per model an artifact with the timings (slh-bench.json), the
-# footprint (slh-footprint.json) and the logs; the tables also go to the
-# job summary. The host tests of the framework run first, on a GitHub runner.
+# Each model runs both implementations of the hash code (SLH_SMALL=0 fast,
+# 1 small), one after the other on the same device, and compares them.
+# Results: per model an artifact with the timings (slh-bench-{fast,small}.json),
+# the footprints (slh-footprint-{fast,small}.json) and the logs; the tables
+# go to the job summary. The host tests run first, on a GitHub runner.
 
 on:
   workflow_dispatch:
@@ -30,7 +32,7 @@ on:
         required: true
         default: "128s,shrincs,bonsai,lean"
       backend:
-        description: "hash backend; empty: sha2-hw-reseed on T3W1/T3T2, sha2-opt elsewhere"
+        description: "hash backend; empty: sha2-hw-reseed on T3W1/T3T2, else sha2-opt (fast) and sha2-small (small)"
         type: string
         required: false
         default: ""
@@ -106,8 +108,7 @@ jobs:
       BENCH_SETS: ${{ inputs.sets }}
       BENCH_BACKEND: ${{ inputs.backend }}
       SLH_BENCH_REPEAT: ${{ inputs.repeat }}
-      SLH_BENCH_JSON: slh-bench.json
-    timeout-minutes: 720
+    timeout-minutes: 1440  # two firmwares, each up to 12 h of benchmarks
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
@@ -120,54 +121,65 @@ jobs:
         run: |
           $UV_RUN core/tools/check-usb-permissions.py |& tee check-usb-permissions.log
           $NIX_RUN uhubctl
-      # The benchmark firmware: frozen, debuglink (the tests pair over it),
-      # the SLH benchmark and its switches.
-      - name: Build
+      # Both implementations, one after the other on the same device: the
+      # benchmark firmware (frozen, debuglink for pairing) with SLH_SMALL=0
+      # (fast) and 1 (small), its footprint, then the benchmarks.
+      - name: Fast and small
         run: |
           ARGS="firmware -m $TREZOR_MODEL --benchmark -p test"
           if [ "$BOOTLOADER_DEVEL" = 1 ]; then ARGS="$ARGS --bootloader-devel"; fi
-          $UV_RUN xtask build $ARGS
-      - name: Footprint
-        run: $UV_RUN core/tools/slh_footprint.py -m "$TREZOR_MODEL" --json slh-footprint.json | tee slh-footprint.txt
-      - run: $UV_RUN ci/hardware_tests/bootstrap.py "$TREZOR_MODEL" core/build/artifacts/latest/firmware.bin
-      - name: Benchmarks
-        run: |
-          if [ -z "$BENCH_BACKEND" ]; then
-            case "$TREZOR_MODEL" in
-              T3W1|T3T2) BENCH_BACKEND=sha2-hw-reseed ;;
-              *) BENCH_BACKEND=sha2-opt ;;
-            esac
-          fi
-          NAMES=""
-          for s in ${BENCH_SETS//,/ }; do
-            for o in ${BENCH_OPS//,/ }; do
-              NAMES="$NAMES,$s/$BENCH_BACKEND/$o"
-            done
-          done
-          export SLH_BENCH_NAMES="${NAMES#,}"
-          echo "benchmarks: $SLH_BENCH_NAMES"
+          BASE_DEFINES="$SLH_DEFINES_SECURE"
           $NIX_RUN bash -c "./tools/read-device-log.sh /dev/ttyTREZOR &> trezor.log" &
-          $UV_RUN pytest -v --verbose-log-file pytest.log \
-            tests/device_tests/test_benchmark_slh.py -k test_slh_names -o addopts=
+          for IMPL in fast small; do
+            SMALL=$([ "$IMPL" = small ] && echo 1 || echo 0)
+            export SLH_DEFINES_SECURE="$BASE_DEFINES SLH_SMALL=$SMALL"
+            # The signer's SHA-2 backend: the HASH peripheral, or software.
+            BACKEND="$BENCH_BACKEND"
+            if [ -z "$BACKEND" ]; then
+              case "$TREZOR_MODEL:$IMPL" in
+                T3W1:*|T3T2:*) BACKEND=sha2-hw-reseed ;;
+                *:fast) BACKEND=sha2-opt ;;
+                *:small) BACKEND=sha2-small ;;
+              esac
+            fi
+            NAMES=""
+            for s in ${BENCH_SETS//,/ }; do
+              for o in ${BENCH_OPS//,/ }; do NAMES="$NAMES,$s/$BACKEND/$o"; done
+            done
+            echo "== $IMPL: $SLH_DEFINES_SECURE; $NAMES"
+            $UV_RUN xtask build $ARGS
+            $UV_RUN core/tools/slh_footprint.py -m "$TREZOR_MODEL" \
+              --json "slh-footprint-$IMPL.json" | tee "slh-footprint-$IMPL.txt"
+            $UV_RUN ci/hardware_tests/bootstrap.py "$TREZOR_MODEL" \
+              core/build/artifacts/latest/firmware.bin
+            SLH_BENCH_NAMES="${NAMES#,}" SLH_BENCH_JSON="slh-bench-$IMPL.json" \
+              $UV_RUN pytest -v --verbose-log-file "pytest-$IMPL.log" \
+              tests/device_tests/test_benchmark_slh.py -k test_slh_names -o addopts=
+          done
       - name: Summary
         if: always()
         run: |
           {
-            echo "## SLH benchmarks on $TREZOR_MODEL"
-            echo
-            echo '```'
-            cat slh-footprint.txt 2>/dev/null || true
-            echo '```'
-            $UV_RUN core/tools/slh_bench_summary.py slh-bench.json || echo "(no timings)"
+            echo "## SLH benchmarks on $TREZOR_MODEL: fast and small"
+            for IMPL in fast small; do
+              echo; echo "### Footprint, $IMPL"; echo; echo '```'
+              cat "slh-footprint-$IMPL.txt" 2>/dev/null || echo "(none)"
+              echo '```'
+            done
+            echo; echo "### Fast"; echo
+            $UV_RUN core/tools/slh_bench_summary.py slh-bench-fast.json || echo "(no timings)"
+            echo; echo "### Small against fast"; echo
+            $UV_RUN core/tools/slh_bench_summary.py slh-bench-small.json \
+              --baseline slh-bench-fast.json --any-backend || echo "(no timings)"
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         with:
           name: slh-bench-${{ matrix.model }}
           path: |
-            slh-bench.json
-            slh-footprint.json
-            slh-footprint.txt
-            pytest.log
+            slh-bench-*.json
+            slh-footprint-*.json
+            slh-footprint-*.txt
+            pytest-*.log
             trezor.log
             check-usb-permissions.log
           retention-days: 30

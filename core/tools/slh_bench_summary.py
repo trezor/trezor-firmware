@@ -19,12 +19,14 @@
 tests/device_tests/test_benchmark_slh.py), as a Markdown table: mean, fastest,
 slowest and spread of the runs, and the known-answer check of each set.
 
-With --baseline, a second run (e.g. the artifact of an earlier run) is
-compared operation by operation; --max-slowdown fails the command when an
-operation got slower by more than that many percent.
+With --baseline, a second run (an earlier run, or the other implementation)
+is compared operation by operation; --any-backend matches the operations by
+set and operation alone (sha2-small against sha2-opt); --max-slowdown fails
+the command when an operation got slower by more than that many percent.
 
     core/tools/slh_bench_summary.py slh-bench.json
-    core/tools/slh_bench_summary.py slh-bench.json --baseline old.json --max-slowdown 2
+    core/tools/slh_bench_summary.py slh-bench-small.json \
+        --baseline slh-bench-fast.json --any-backend
 """
 
 from __future__ import annotations
@@ -41,6 +43,12 @@ def load(path: Path) -> dict:
     return json.loads(path.read_text())
 
 
+def op_key(name: str) -> str:
+    """slh/<set>/<backend>/<op> without the backend."""
+    parts = name.split("/")
+    return "/".join(parts[:2] + parts[3:]) if len(parts) == 4 else name
+
+
 def fmt_ms(ms: float) -> str:
     return f"{ms / 1000:,.2f} s" if ms >= 10_000 else f"{ms:,.1f} ms"
 
@@ -48,10 +56,14 @@ def fmt_ms(ms: float) -> str:
 @click.command()
 @click.argument("results", type=click.Path(exists=True, path_type=Path))
 @click.option("--baseline", type=click.Path(exists=True, path_type=Path))
+@click.option("--any-backend", is_flag=True, help="Match by set and operation.")
 @click.option("--max-slowdown", type=float, help="Fail above this many percent.")
-def cli(results: Path, baseline: Path | None, max_slowdown: float | None) -> None:
+def cli(
+    results: Path, baseline: Path | None, any_backend: bool, max_slowdown: float | None
+) -> None:
     res = load(results)
-    base = load(baseline)["ms"] if baseline else {}
+    key = op_key if any_backend else (lambda name: name)
+    base = {key(k): v for k, v in load(baseline)["ms"].items()} if baseline else {}
     samples = res.get("samples", {})
     rows = []
     worst = 0.0
@@ -69,7 +81,7 @@ def cli(results: Path, baseline: Path | None, max_slowdown: float | None) -> Non
             f"{fmt_ms(max(s))} | {spread:.2f}% | {len(s)} |"
         )
         if base:
-            b = base.get(name)
+            b = base.get(key(name))
             if b:
                 change = (ms - b) / b * 100
                 worst = max(worst, change)
