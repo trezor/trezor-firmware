@@ -172,6 +172,10 @@ jobs:
         run: |
           {
             echo "## SLH benchmarks on $TREZOR_MODEL: fast and small"
+            echo; echo "### Flash per part"; echo
+            $UV_RUN core/tools/slh_footprint.py \
+              --summary slh-footprint-fast.json slh-footprint-small.json \
+              || echo "(no footprint)"
             for IMPL in fast small; do
               echo; echo "### Footprint, $IMPL"; echo; echo '```'
               cat "slh-footprint-$IMPL.txt" 2>/dev/null || echo "(none)"
