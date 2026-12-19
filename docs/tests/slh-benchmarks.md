@@ -65,6 +65,19 @@ What each build switch adds to the secmon default:
 | `SLH_HAVE_EIP8504=1` | leanSPHINCS, EIP-8504 | +4,113 B | +4,117 B |
 | `SLH_HAVE_128_24=1` | SLH-DSA-SHA2-128-24 | +8 B | +8 B |
 
+With THP the benchmark firmware still fits on T3T1 and T3T2 (CI default
+suite; T3T1 with `thp` added to its model features), the firmware flash
+region used:
+
+| model, THP on | no benchmark | suite, fast | suite, small |
+|---|--:|--:|--:|
+| T3T1 (1,664 KB) | 1,604.5 KB (96.4%) | 1,655.5 KB (99.5%) | 1,650.0 KB (99.2%) |
+| T3T2 (1,640 KB) | 1,582.5 KB (96.5%) | 1,640.0 KB (100.0%) | 1,632.0 KB (99.5%) |
+
+On T3T1 the signer is in that region (26,979 B fast, 21,136 B small, plus
+the 7.2 KB harness); on T3T2 it is in secmon's, and the region holds the
+benchmark app. T3T2's fast build has under 0.5 KB left.
+
 Static RAM is 801 B (default), 1,574 B with Bonsai, in both; the worst
 static stack is 6.5 KB. Fault hardening is about 1.7 KB of each build;
 fast's progress by hash work 328 B. The leanSPHINCS EIPs' Keccak-256 runs

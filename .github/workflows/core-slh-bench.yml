@@ -79,15 +79,55 @@ jobs:
       - run: $NIX_RUN make -C core/embed/sec/slh/tests test test_steps_fuzz profiles PYTHON="uv run python"
       - run: $NIX_RUN core/embed/sec/slh/tests/test_steps_fuzz
       # Reference vectors, pinned and checked by SHA-256: NIST ACVP SLH-DSA
-      # (the 128s sets: keyGen, sigGen, sigVer) and the ZIP 274 (Bonsai) KATs.
+      # (the 128s sets: keyGen, sigGen, sigVer), the ZIP 274 (Bonsai) KATs,
+      # EthLib's EIP-8504 vectors and lean-sphincs's EIP-8141 vectors.
       - name: Fetch the reference vectors
         run: core/embed/sec/slh/tests/fetch_vectors.sh "$RUNNER_TEMP/slh-vectors"
-      - name: ACVP and Bonsai known answers
+      - name: ACVP (FIPS 205), ZIP 274, EIP-8504 and EIP-8141 known answers
         run: |
-          $NIX_RUN make -C core/embed/sec/slh/tests acvp bonsai \
+          $NIX_RUN make -C core/embed/sec/slh/tests acvp bonsai eip8504 eip8141 \
             ACVP_DIR="$RUNNER_TEMP/slh-vectors" \
             BONSAI_KAT="$RUNNER_TEMP/slh-vectors/bonsai_kat.json" \
+            EIP8504_DIR="$RUNNER_TEMP/slh-vectors/eip8504" \
+            EIP8141_DIR="$RUNNER_TEMP/slh-vectors/eip8141" \
             PYTHON="uv run python"
+
+  # What each scheme switch adds to secmon's flash, fast and small: a build
+  # with the default sets (FIPS 205 128s, BIP SHRINCS), one per switch (ZIP
+  # 274, EIP-8141, EIP-8504, SP 800-230 128-24), one with all of them.
+  feature_footprint:
+    name: Footprint per feature (T3W1 secmon)
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[slh-bench]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/environment
+        with:
+          nix-dev-shell: default
+      - name: Build per feature
+        run: |
+          $UV_RUN core/tools/slh_feature_footprint.py -m T3W1 \
+            --json slh-feature-footprint.json | tee slh-feature-footprint.md
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## SLH footprint per feature (T3W1 secmon, fast and small)"
+            echo
+            cat slh-feature-footprint.md 2>/dev/null || echo "(none)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
+        with:
+          name: slh-feature-footprint
+          path: |
+            slh-feature-footprint.json
+            slh-feature-footprint.md
+          retention-days: 30
+        if: always()
 
   device_bench:
     name: Benchmarks (${{ matrix.model }}, ${{ matrix.schemes == 'all' && 'FIPS 205 128s, BIP SHRINCS, ZIP 274, EIP-8141, EIP-8504, SP 800-230 128-24' || 'FIPS 205 128s, BIP SHRINCS, ZIP 274, EIP-8141' }})
