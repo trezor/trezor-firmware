@@ -1075,9 +1075,13 @@ extern "C" fn new_show_progress(n_args: usize, args: *const Obj, kwargs: *mut Ma
             .get(Qstr::MP_QSTR_title)
             .and_then(Obj::try_into_option)
             .unwrap_or(None);
+        let subtitle: Option<TString> = kwargs
+            .get(Qstr::MP_QSTR_subtitle)
+            .and_then(Obj::try_into_option)
+            .unwrap_or(None);
         let danger: bool = kwargs.get_or(Qstr::MP_QSTR_danger, false)?;
 
-        let layout = ModelUI::show_progress(description, indeterminate, title, danger)?;
+        let layout = ModelUI::show_progress(description, indeterminate, title, subtitle, danger)?;
         Ok(LayoutObj::new_root(layout)?.into())
     };
     unsafe { util::try_with_args_and_kwargs(n_args, args, kwargs, block) }
@@ -2022,11 +2026,13 @@ pub static mp_module_trezorui_api: Module = obj_module! {
     ///     description: str,
     ///     indeterminate: bool = False,
     ///     title: str | None = None,
+    ///     subtitle: str | None = None,
     ///     danger: bool = False,
     /// ) -> LayoutObj[UiResult]:
     ///     """Show progress loader. Please note that the number of lines reserved on screen for
     ///     description is determined at construction time. If you want multiline descriptions
-    ///     make sure the initial description has at least that amount of lines."""
+    ///     make sure the initial description has at least that amount of lines.
+    ///     `subtitle` is shown below the title, only on Eckhart."""
     Qstr::MP_QSTR_show_progress => obj_fn_kw!(0, new_show_progress).as_obj(),
 
     /// def show_progress_coinjoin(

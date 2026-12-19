@@ -765,11 +765,13 @@ def show_progress(
     description: str,
     indeterminate: bool = False,
     title: str | None = None,
+    subtitle: str | None = None,
     danger: bool = False,
 ) -> LayoutObj[UiResult]:
     """Show progress loader. Please note that the number of lines reserved on screen for
     description is determined at construction time. If you want multiline descriptions
-    make sure the initial description has at least that amount of lines."""
+    make sure the initial description has at least that amount of lines.
+    `subtitle` is shown below the title, only on Eckhart."""
 
 
 # rust/src/ui/api/firmware_micropython.rs

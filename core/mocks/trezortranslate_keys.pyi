@@ -605,6 +605,7 @@ class TR:
     plurals__x_shares_needed: str = "share|shares"
     progress__authenticity_check: str = "Checking authenticity..."
     progress__done: str = "Done"
+    progress__loading_app: str = "Loading app..."
     progress__loading_transaction: str = "Loading transaction..."
     progress__locking_device: str = "Locking the device..."
     progress__one_second_left: str = "1 second left"

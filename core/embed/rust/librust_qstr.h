@@ -673,6 +673,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_production_year;
   MP_QSTR_progress__authenticity_check;
   MP_QSTR_progress__done;
+  MP_QSTR_progress__loading_app;
   MP_QSTR_progress__loading_transaction;
   MP_QSTR_progress__locking_device;
   MP_QSTR_progress__one_second_left;

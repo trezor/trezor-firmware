@@ -5,6 +5,7 @@ use super::super::cshape::{render_loader, render_loader_indeterminate, ScreenBor
 use super::super::theme;
 use crate::strutil::TString;
 use crate::translations::TR;
+use crate::ui::component::text::TextStyle;
 use crate::ui::component::{Component, Event, EventCtx, Label, Never};
 use crate::ui::geometry::{Alignment2D, Offset, Rect};
 use crate::ui::shape::Renderer;
@@ -16,6 +17,8 @@ pub struct ProgressScreen {
     indeterminate: bool,
     /// Title of the progress screen, e.g. "Signing transaction..."
     title: Label<'static>,
+    /// Optional text below the title, e.g. the name of the loaded app
+    subtitle: Option<Label<'static>>,
     /// Description of the current progress, e.g. "Please wait"
     description: Label<'static>,
     /// Current value of the progress bar.
@@ -27,6 +30,9 @@ pub struct ProgressScreen {
 }
 
 impl ProgressScreen {
+    const SUBTITLE_STYLE: TextStyle = theme::TEXT_MEDIUM;
+    const SUBTITLE_SPACING: i16 = 10; // [px]
+
     pub fn new_progress(
         title: TString<'static>,
         indeterminate: bool,
@@ -36,6 +42,7 @@ impl ProgressScreen {
         Self {
             indeterminate,
             title: Label::left_aligned(title, theme::TEXT_NORMAL),
+            subtitle: None,
             description: Label::centered(description, theme::TEXT_SMALL_GREY).vertically_centered(),
             value: 0,
             border: ScreenBorder::new(if danger {
@@ -48,6 +55,11 @@ impl ProgressScreen {
         }
     }
 
+    pub fn with_subtitle(mut self, subtitle: TString<'static>) -> Self {
+        self.subtitle = Some(Label::left_aligned(subtitle, Self::SUBTITLE_STYLE));
+        self
+    }
+
     pub fn new_coinjoin_progress(
         title: TString<'static>,
         indeterminate: bool,
@@ -56,6 +68,7 @@ impl ProgressScreen {
         Self {
             indeterminate,
             title: Label::left_aligned(title, theme::TEXT_NORMAL),
+            subtitle: None,
             description: Label::centered(description, theme::TEXT_SMALL_GREY).vertically_centered(),
             value: 0,
             border: ScreenBorder::new(theme::GREEN_LIME),
@@ -95,6 +108,13 @@ impl Component for ProgressScreen {
 
         self.coinjoin_do_not_disconnect.place(middle_text_area);
         self.title.place(main_text_area);
+        // the title is fixed, so the subtitle area is computed only once
+        let title_height = self.title.text_height(main_text_area.width());
+        self.subtitle.place(
+            main_text_area
+                .split_top(title_height + Self::SUBTITLE_SPACING)
+                .1,
+        );
         self.description.place(action_bar_area);
         bounds
     }
@@ -138,6 +158,7 @@ impl Component for ProgressScreen {
             render_loader(progress_val, &self.border, target);
         }
         self.title.render(target);
+        self.subtitle.render(target);
         self.description.render(target);
         if self.coinjoin_progress {
             self.coinjoin_do_not_disconnect.render(target);

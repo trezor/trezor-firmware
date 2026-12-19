@@ -1344,6 +1344,7 @@ impl FirmwareUI for UIEckhart {
         description: TString<'static>,
         indeterminate: bool,
         title: Option<TString<'static>>,
+        subtitle: Option<TString<'static>>,
         danger: bool,
     ) -> Result<impl LayoutMaybeTrace, Error> {
         let (title, description) = if let Some(title) = title {
@@ -1352,12 +1353,11 @@ impl FirmwareUI for UIEckhart {
             (description, "".into())
         };
 
-        let layout = RootComponent::new(ProgressScreen::new_progress(
-            title,
-            indeterminate,
-            description,
-            danger,
-        ));
+        let mut progress = ProgressScreen::new_progress(title, indeterminate, description, danger);
+        if let Some(subtitle) = subtitle {
+            progress = progress.with_subtitle(subtitle);
+        }
+        let layout = RootComponent::new(progress);
         Ok(layout)
     }
 
