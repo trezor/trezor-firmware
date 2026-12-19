@@ -388,29 +388,28 @@ class Descriptor:
         ]
 
     def _get_extension(self, something, extension_name, default=None):
+        return self.get_extensions(something).get(extension_name, default)
+
+    def get_extensions(self, something):
         if something is None:
-            return default
-        if extension_name not in self.extensions:
-            return default
+            return {}
 
         # There doesn't seem to be a sane way to access extensions on a descriptor
         # via the google.protobuf API.
         # We do have access to descriptors of the extensions...
-        extension_num = self.extensions[extension_name]
         # ...and the "options" descriptor _does_ include the extension data. But while
         # the API provides access to unknown fields, it hides the extensions.
         # What we do is re-encode the options descriptor...
         options_bytes = something.options.SerializeToString()
+        if not options_bytes:
+            return {}
         # ...and re-parse it as a dict of uvarints/strings...
         simple_values = parse_protobuf_simple(options_bytes)
-        # ...and extract the value corresponding to the extension we care about.
-        return simple_values.get(extension_num, default)
-
-    def get_extensions(self, something):
+        # ...and extract the values corresponding to the extensions we know.
         return {
-            extension: self._get_extension(something, extension)
-            for extension in self.extensions
-            if self._get_extension(something, extension) is not None
+            name: simple_values[number]
+            for name, number in self.extensions.items()
+            if number in simple_values
         }
 
     def _nested_types_from_message(self, message):
