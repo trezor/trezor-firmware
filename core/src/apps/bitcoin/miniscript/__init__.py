@@ -147,7 +147,7 @@ class RegisteredPolicy:
         self, policy: MiniscriptPolicy, info: MiniscriptRegisteredInfo, coin: CoinInfo
     ) -> None:
         """MUST be created via registration flow or `load_policy()` below."""
-        from trezorminiscript import collect_keys
+        from trezorminiscript import collect_keys, max_weight_to_satisfy
 
         if coin.bech32_prefix is None:
             raise DataError("Unsupported coin")
@@ -169,6 +169,7 @@ class RegisteredPolicy:
         ]
         if not self.own_children:
             raise DataError("Missing own key expression")
+        self.max_weight_to_satisfy = max_weight_to_satisfy(descriptor)
 
     def own_paths(self, derivation: MiniscriptDerivation) -> Sequence[Bip32Path]:
         return [

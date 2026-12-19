@@ -12,11 +12,14 @@ from trezor import wire
 from trezor.enums import InputScriptType
 
 from .. import common
+from . import NO_POLICIES
 
 if TYPE_CHECKING:
     from buffer_types import AnyBytes
 
     from trezor.messages import TxInput
+
+    from . import RegisteredPolicies
 
 # transaction header size: 4 byte version
 _TXSIZE_HEADER = const(4)
@@ -44,15 +47,14 @@ _TXSIZE_WITNESSSCRIPT = const(34)
 
 
 class TxWeightCalculator:
-    def __init__(self) -> None:
+    def __init__(self, registered_policies: RegisteredPolicies = NO_POLICIES) -> None:
         self.inputs_count = 0
         self.outputs_count = 0
         self.counter = 0
         self.segwit_inputs_count = 0
-        self.unknown = False
+        self.registered_policies = registered_policies
 
-    @classmethod
-    def input_script_size(cls, i: TxInput) -> int:
+    def input_script_size(self, i: TxInput) -> int:
         script_type = i.script_type  # local_cache_attribute
         script_pubkey = i.script_pubkey  # local_cache_attribute
         multisig = i.multisig  # local_cache_attribute
@@ -81,15 +83,17 @@ class TxWeightCalculator:
             n = len(multisig.nodes) if multisig.nodes else len(multisig.pubkeys)
             multisig_script_size = _TXSIZE_MULTISIGSCRIPT + n * (1 + _TXSIZE_PUBKEY)
             if script_type in common.SEGWIT_INPUT_SCRIPT_TYPES:
-                multisig_script_size += cls.compact_size_len(multisig_script_size)
+                multisig_script_size += self.compact_size_len(multisig_script_size)
             else:
-                multisig_script_size += cls.op_push_len(multisig_script_size)
+                multisig_script_size += self.op_push_len(multisig_script_size)
 
             return (
                 1  # the OP_FALSE bug in multisig
                 + multisig.m * (1 + _TXSIZE_DER_SIGNATURE)
                 + multisig_script_size
             )
+        elif (redeem := i.miniscript) is not None:
+            return self.registered_policies[redeem.policy_index].max_weight_to_satisfy
         elif script_type == IST.SPENDTAPROOT:
             return 1 + _TXSIZE_SCHNORR_SIGNATURE
         else:
@@ -97,10 +101,6 @@ class TxWeightCalculator:
 
     def add_input(self, i: TxInput) -> None:
         from .. import ownership
-
-        if i.miniscript:
-            # We don't know the exact witness size for miniscript inputs since there may be multiple spending paths.
-            self.unknown = True
 
         script_type = i.script_type  # local_cache_attribute
 
@@ -159,9 +159,6 @@ class TxWeightCalculator:
         return base_weight
 
     def get_weight(self) -> int:
-        if self.unknown:
-            raise UnknownWeight
-
         total = self.counter
         total += self.get_base_weight()
         if self.segwit_inputs_count:
@@ -193,9 +190,3 @@ class TxWeightCalculator:
         if length < 0x1_0000:
             return 3
         return 5
-
-
-class UnknownWeight(Exception):
-    """Transaction weight estimation is not available."""
-
-    pass
