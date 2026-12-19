@@ -19,9 +19,12 @@ void ref_slh_sign(unsigned char *pk, unsigned char *sig,
 // of the output of hash call number g_fault_at. Keccak's message hashing
 // does not depend on the backend's identity, so without a fault the
 // wrapper signs exactly as Keccak does.
-static uint64_t g_calls, g_fault_at = UINT64_MAX;
+static uint64_t g_calls, g_fault_at = UINT64_MAX, g_fired;
 static void fault(uint8_t *out) {
-  if (g_calls++ == g_fault_at) out[0] ^= 1;
+  if (g_calls++ == g_fault_at) {
+    out[0] ^= 1;
+    g_fired++;
+  }
 }
 static void f_seed(slh_hash_ctx *hc) { slh_hash_keccak.seed(hc); }
 static void f_thash(const slh_hash_ctx *hc, uint8_t *out, const slh_adrs *a,
@@ -49,9 +52,56 @@ static slh_hash_vt fault_vt = {
     .t_finish = f_t_finish,
 };
 
-// One fault per signature at fractions of the hash calls of one pass:
-// the fast path releases a faulty signature that, off the signing path,
-// still verifies; the redundant path releases nothing.
+// Faults whose output is all-zero or untouched, or the plain signature.
+static bool zero_or(const uint8_t *sig, const uint8_t *good, size_t len) {
+  bool zero = true, same = memcmp(sig, good, len) == 0;
+  for (size_t j = 0; j < len; j++) zero &= sig[j] == 0;
+  return zero || same;
+}
+
+// Stepped redundant signing with a fault at hash call `at`: whether the
+// caller's buffer ever held a byte other than the plain signature's (with
+// SLH_REDUNDANT_PER_STEP, checked after every step; otherwise sig is the
+// signer's own buffer and only the end counts), and the step result.
+static bool stepped_released(const slh_params *p, const slh_key *key,
+                             const uint8_t *msg, size_t msg_len,
+                             const uint8_t *opt, const uint8_t *good,
+                             size_t len, uint64_t at, uint8_t *sig, int *res,
+                             unsigned *steps) {
+  slh_sign_session st;
+  memset(sig, 0, len);
+  g_calls = 0;
+  g_fault_at = at;
+  bool released = false;
+  slh_fault_reset();
+  int r = slh_sign_begin(&st, p, &fault_vt, key, msg, msg_len, opt, NULL, sig,
+                         SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
+              ? 1
+              : -1;
+  *steps = 0;
+  while (r == 1) {
+    r = slh_sign_step(&st);
+    (*steps)++;
+#if SLH_REDUNDANT_PER_STEP
+    // What the caller can read between steps.
+    for (size_t j = 0; j < len; j++) {
+      released |= sig[j] != 0 && sig[j] != good[j];
+    }
+#endif
+  }
+  size_t l = slh_sign_finish(&st);
+  g_fault_at = UINT64_MAX;
+  released |= l != 0 && (l != len || memcmp(sig, good, len) != 0);
+  released |= !zero_or(sig, good, len);
+  *res = r;
+  return released;
+}
+
+// One fault per signature at fractions of its hash calls: the fast path
+// releases a faulty signature that, off the signing path, still verifies;
+// the redundant path (either way, SLH_REDUNDANT_PER_STEP) releases nothing
+// but the plain signature, and catches faults on the state a step hands to
+// the next.
 static int fault_test(void) {
   int failed = 0;
   const slh_params *p = &slh_params_128s;
@@ -64,373 +114,297 @@ static int fault_test(void) {
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   g_calls = 0;
   g_fault_at = UINT64_MAX;
+  slh_fault_reset();
   size_t len = slh_sign(p, &fault_vt, &key, msg, sizeof(msg), seed, NULL, good);
   uint64_t calls = g_calls;
-  g_calls = 0;
-  slh_sign_checked(p, &fault_vt, NULL, SLH_SIGN_ROOTS, &key, msg, sizeof(msg),
-                   seed, NULL, NULL, sig);
-  uint64_t roots_calls = g_calls;
-  static const unsigned permille[] = {20, 120, 300, 500, 700, 860, 950};
+  // A redundant signature without faults: the plain one, in the steps
+  // expected; and its hash calls.
+  int r;
+  unsigned steps;
+  bool released = stepped_released(p, &key, msg, sizeof(msg), seed, good, len,
+                                   UINT64_MAX, sig, &r, &steps);
+  uint64_t rcalls = g_calls;
+  unsigned want = SLH_REDUNDANT_PER_STEP ? p->k + p->d : 2 * (p->k + p->d);
+  bool ok = !released && r == 0 && steps == want &&
+            memcmp(sig, good, len) == 0 && rcalls + 1 >= 2 * calls;  // R once
+  printf("redundant (%s): %u steps, %llu hash calls (plain %llu): %s\n",
+         SLH_REDUNDANT_PER_STEP ? "per step" : "whole signature", steps,
+         (unsigned long long)rcalls, (unsigned long long)calls,
+         ok ? "same signature" : "FAIL");
+  failed += !ok;
+  static const unsigned permille[] = {1,   20,  120, 300, 450, 500,
+                                      550, 700, 860, 950, 999};
   for (size_t i = 0; i < sizeof(permille) / sizeof(*permille); i++) {
     uint64_t at = calls * permille[i] / 1000;
     g_calls = 0;
     g_fault_at = at;
+    slh_fault_reset();
     size_t l = slh_sign(p, &fault_vt, &key, msg, sizeof(msg), seed, NULL, sig);
     bool differs = l != len || memcmp(sig, good, len) != 0;
     g_fault_at = UINT64_MAX;
     bool verifies = slh_verify(p, &fault_vt, key.pk_seed, key.pk_root, msg,
                                sizeof(msg), sig, l);
-    bool released[2];
-    for (int pass = 0; pass < 2; pass++) {
-      g_calls = 0;
-      g_fault_at = at + (uint64_t)pass * calls;
-      memset(sig, 0xaa, sizeof(sig));
-      size_t r = slh_sign_checked(p, &fault_vt, NULL, SLH_SIGN_REDUNDANT, &key,
-                                  msg, sizeof(msg), seed, NULL, NULL, sig);
-      bool zeroed = true;
-      for (size_t j = 0; j < len; j++) zeroed &= sig[j] == 0;
-      released[pass] = r != 0 || !zeroed;
-    }
-    // Per root: a fault anywhere in the per-root run, second builds and
-    // verification included, releases nothing but the plain signature.
+    // The same fraction of the redundant run's calls, so the fault lands
+    // in either pass (per step: in either computation of a unit).
+    uint64_t rat = rcalls * permille[i] / 1000;
+    bool rel = stepped_released(p, &key, msg, sizeof(msg), seed, good, len, rat,
+                                sig, &r, &steps);
+    // One call (slh_sign_checked): nothing or the plain signature.
     g_calls = 0;
-    g_fault_at = roots_calls * permille[i] / 1000;
-    memset(sig, 0xaa, sizeof(sig));
-    size_t r = slh_sign_checked(p, &fault_vt, NULL, SLH_SIGN_ROOTS, &key, msg,
-                                sizeof(msg), seed, NULL, NULL, sig);
-    bool roots_bad = r != 0 && memcmp(sig, good, len) != 0;
+    g_fault_at = rat;
+    memset(sig, 0xaa, len);
+    slh_fault_reset();
+    size_t c = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
+                                sizeof(msg), seed, NULL, sig);
     g_fault_at = UINT64_MAX;
-    bool ok = differs && !released[0] && !released[1] && !roots_bad;
+    bool crel = (c != 0 && memcmp(sig, good, len) != 0) ||
+                (c == 0 && !zero_or(sig, good, len));
+    bool fok = differs && !rel && r == -1 && !crel && c == 0;
     printf(
-        "fault at call %8llu of %llu (%4.1f%%): fast %s, %s; redundant: "
-        "pass 1 %s, pass 2 %s; per root %s  %s\n",
-        (unsigned long long)at, (unsigned long long)calls, permille[i] / 10.0,
-        differs ? "faulty" : "UNCHANGED",
+        "fault at %4.1f%%: fast %s, %s; redundant stepped %s, one call "
+        "%s  %s\n",
+        permille[i] / 10.0, differs ? "faulty" : "UNCHANGED",
         verifies ? "verifies" : "does not verify",
-        released[0] ? "RELEASED" : "caught",
-        released[1] ? "RELEASED" : "caught",
-        roots_bad ? "RELEASED" : (r == 0 ? "caught" : "no effect"),
-        ok ? "ok" : "FAIL");
-    failed += !ok;
+        rel ? "RELEASED" : (r == -1 ? "caught" : "no effect"),
+        crel ? "RELEASED" : (c == 0 ? "caught" : "no effect"),
+        fok ? "ok" : "FAIL");
+    failed += !fok;
   }
-  // Stepped redundant signing (SLH_STEPS_REDUNDANT): the plain signature,
-  // and a fault in either pass releases nothing (step -1, sig zeroed).
-  {
-    bool ok = true;
-    for (int fault = -1; fault < 2; fault++) {
-      static const unsigned permille[] = {300, 700};
-      for (size_t i = 0; i < (fault < 0 ? 1 : 2); i++) {
-        slh_sign_session st;
-        memset(sig, 0xaa, sizeof(sig));
-        g_calls = 0;
-        g_fault_at = fault < 0
-                         ? UINT64_MAX
-                         : calls * permille[i] / 1000 + (uint64_t)fault * calls;
-        bool begun = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg),
-                                    seed, NULL, sig,
-                                    SLH_STEPS_FORS_ONCE | SLH_STEPS_REDUNDANT);
-        int r = begun ? 1 : -1;
-        unsigned steps = 0;
-        while (r == 1) {
-          r = slh_sign_step(&st);
-          steps++;
-        }
-        size_t l = slh_sign_finish(&st);
-        g_fault_at = UINT64_MAX;
-        if (fault < 0) {
-          ok &= r == 0 && steps == 2u * (1 + p->d) + 1 && l == len &&
-                memcmp(sig, good, len) == 0;
-        } else {
-          bool zeroed = true;
-          for (size_t j = 0; j < len; j++) zeroed &= sig[j] == 0;
-          ok &= r == -1 && l == 0 && zeroed;
-        }
-      }
-    }
-    printf(
-        "stepped redundant: same signature, faults in either pass caught: "
-        "%s\n",
-        ok ? "ok" : "FAIL");
-    failed += !ok;
-  }
-  // A fault on state the passes would share (the digest, stored once):
-  // the second pass derives it again, the passes differ, and nothing is
-  // released.
-  {
+  // A fault on state a step hands to the next, stored once per pass: the
+  // digest (FORS leaf indices) after begin, the node the next layer signs
+  // after the FORS steps. The other pass keeps its own copy (per step) or
+  // derives it again (whole signature), so the passes differ.
+  for (int what = 0; what < 2; what++) {
     slh_sign_session st;
-    uint8_t want[SLH_SIGN_MAX_DIGEST];
-    memset(sig, 0xaa, sizeof(sig));
+    memset(sig, 0, len);
     g_fault_at = UINT64_MAX;
-    bool ok =
-        slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
-                       sig, SLH_STEPS_FORS_ONCE | SLH_STEPS_REDUNDANT);
-    memcpy(want, st.digest, sizeof(want));
-    st.digest[0] ^= 0x80;  // the first FORS tree's leaf index
-    int r = ok ? 1 : -1;
-    for (unsigned i = 0; r == 1 && i < st.pass_steps; i++) {
+    slh_fault_reset();
+    r = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
+                       sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
+            ? 1
+            : -1;
+    bool leaked = false;
+    for (unsigned s2 = 0; r == 1; s2++) {
+      if (what == 0 && s2 == 0) st.a.digest[0] ^= 0x80;
+      if (what == 1 && s2 == p->k) st.a.node[0] ^= 0x01;
       r = slh_sign_step(&st);
+#if SLH_REDUNDANT_PER_STEP
+      for (size_t j = 0; j < len; j++)
+        leaked |= sig[j] != 0 && sig[j] != good[j];
+#endif
     }
-    ok &= r == 1 && memcmp(st.digest, want, sizeof(want)) == 0;
-    while (r == 1) r = slh_sign_step(&st);
     size_t l = slh_sign_finish(&st);
-    bool zeroed = true;
-    for (size_t j = 0; j < len; j++) zeroed &= sig[j] == 0;
-    ok &= r == -1 && l == 0 && zeroed;
-    printf("stepped redundant: shared digest fault caught by the passes: %s\n",
+    bool sok = r == -1 && l == 0 && !leaked && zero_or(sig, good, len);
+    printf("redundant: a fault on the stored %s caught: %s\n",
+           what == 0 ? "digest" : "signed node", sok ? "ok" : "FAIL");
+    failed += !sok;
+  }
+  // One fault on the control: the session's step not advanced after a
+  // layer (a skipped s->step++), or a pass's own unit count moved. Neither
+  // may make the passes repeat or skip a unit alike: nothing but the plain
+  // signature reaches the caller's buffer, and signing fails.
+  for (int what = 0; what < 2; what++) {
+    bool ok = true;
+    for (unsigned L = 0; L + 1 < p->d; L++) {
+      slh_sign_session st;
+      memset(sig, 0, len + 1024);
+      g_fault_at = UINT64_MAX;
+      slh_fault_reset();
+      r = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
+                         sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
+              ? 1
+              : -1;
+      bool leaked = false;
+      for (unsigned s2 = 0; r == 1; s2++) {
+        r = slh_sign_step(&st);
+        if (r == 1 && s2 == p->k + L) {
+          if (what == 0) st.step--;
+          if (what == 1) st.a.unit--;
+        }
+#if SLH_REDUNDANT_PER_STEP
+        for (size_t j = 0; j < len + 1024; j++) {
+          leaked |= sig[j] != 0 && (j >= len || sig[j] != good[j]);
+        }
+#endif
+      }
+      size_t l = slh_sign_finish(&st);
+      for (size_t j = 0; j < len + 1024; j++) {
+        leaked |= sig[j] != 0 && (j >= len || sig[j] != good[j]);
+      }
+      ok &= r == -1 && l == 0 && !leaked;
+    }
+    printf("redundant: a fault on the %s caught: %s\n",
+           what == 0 ? "step count (a layer again)" : "pass's unit count",
            ok ? "ok" : "FAIL");
     failed += !ok;
   }
   return failed;
 }
 
-static void fault_hash_digest(uint32_t digest[8]) {
-  if (g_calls++ == g_fault_at) digest[0] ^= 0x01000000u;
+// Two faults: the hash wrapper corrupts one output (in the first
+// computation), and a test hook skips the second computation (bit 1) or
+// the verdict (bit 2), or both. What reaches the caller is classified per
+// unit: the plain bytes, noise (most bytes differ: infected), or a leak
+// (few bytes differ: a faulty computation's structured output, what an
+// attacker wants). With SLH_FAULT_HARDENING no leak may occur; without
+// it the test reports what leaks.
+extern uint32_t slh_test_skip;
+
+#if !SLH_REDUNDANT_PER_STEP
+// Units of a signature in order: R, k FORS trees, d layers.
+static size_t unit_len(const slh_params *p, unsigned u) {
+  if (u == 0) return p->n;
+  if (u <= p->k) return (size_t)(p->a + 1) * p->n;
+  unsigned j = u - 1 - p->k;
+  size_t w = (size_t)p->wots.len * p->n + (p->wotsc_sum ? 4 : 0);
+  return w + (size_t)p->height[j] * p->n;
 }
 
-static bool is_zero(const uint8_t *buf, size_t len) {
-  for (size_t i = 0; i < len; i++) {
-    if (buf[i] != 0) return false;
-  }
-  return true;
-}
-
-static int ctx_fault_test(const slh_hash_vt *fast, const slh_params *p,
-                          bool exhaustive) {
-  const slh_hash_vt *reference = &slh_hash_sha2;
-  const uint8_t msg[] = "SLH-DSA SHA-256 fault test";
-  uint8_t seed[48];
-  static uint8_t expected[7856], sig[7856];
-  slh_key key, candidate;
-  for (size_t i = 0; i < sizeof(seed); i++) seed[i] = (uint8_t)(13 * i + 5);
-
-  if (!slh_keygen(p, reference, &key, seed, NULL) ||
-      !slh_keygen(p, fast, &candidate, seed, NULL) ||
-      memcmp(key.pk_root, candidate.pk_root, p->n) != 0) {
-    fprintf(stderr, "%s %s: keygen differs from software\n", fast->name,
-            p->name);
-    return 1;
-  }
-  size_t len = slh_sign(p, reference, &key, msg, sizeof(msg), key.pk_seed, NULL,
-                        expected);
-  if (len != slh_sig_bytes(p)) return 1;
-
-  mock_after_digest = fault_hash_digest;
-  // Demonstrate that plain keygen can return a corrupted public root: a
-  // digest in the middle of the tree. The first digests may be the
-  // backend's own check of its saved context (SLH_HW_CTX_SELFCHECK_WIDE),
-  // where a fault only switches the context off.
-  g_calls = 0;
-  g_fault_at = UINT64_MAX;
-  bool unchecked_keygen = slh_keygen(p, fast, &candidate, seed, NULL);
-  g_fault_at = g_calls / 2;
-  g_calls = 0;
-  unchecked_keygen = unchecked_keygen &&
-                     slh_keygen(p, fast, &candidate, seed, NULL) &&
-                     memcmp(key.pk_root, candidate.pk_root, p->n) != 0;
-
-  g_calls = 0;
-  g_fault_at = UINT64_MAX;
-  size_t signed_len =
-      slh_sign(p, fast, &key, msg, sizeof(msg), key.pk_seed, NULL, sig);
-  uint64_t sign_calls = g_calls;
-  bool clean = signed_len == len && memcmp(sig, expected, len) == 0;
-  g_calls = 0;
-  size_t checked_len =
-      slh_sign_checked(p, fast, reference, SLH_SIGN_ROOTS, &key, msg,
-                       sizeof(msg), key.pk_seed, NULL, NULL, sig);
-  uint64_t checked_calls = g_calls;
-  clean &= checked_len == len && memcmp(sig, expected, len) == 0 &&
-           checked_calls > sign_calls;
-
-  unsigned verified_changes = 0, early_rejections = 0, late_rejections = 0;
-  unsigned failed = 0;
-  // Sweep every primary HASH digest, including verification, for the small
-  // tree. Sample signing and verification separately on the real set.
-  const unsigned samples = 8;
-  uint64_t cases = exhaustive ? checked_calls : 2 * samples;
-  for (uint64_t i = 0; i < cases; i++) {
-    uint64_t at = i;
-    if (!exhaustive) {
-      at = i < samples
-               ? i * sign_calls / samples
-               : sign_calls +
-                     (i - samples) * (checked_calls - sign_calls) / samples;
+// 0: plain or zero, 1: noise, 2: leak.
+static int classify(const slh_params *p, const uint8_t *got,
+                    const uint8_t *good) {
+  int worst = 0;
+  size_t off = 0;
+  for (unsigned u = 0; u < 1u + p->k + p->d; off += unit_len(p, u), u++) {
+    size_t len = unit_len(p, u), diff = 0, zero = 0;
+    for (size_t i = 0; i < len; i++) {
+      diff += got[off + i] != good[off + i];
+      zero += got[off + i] == 0;
     }
-    bool divergent_here = false;
-    if (exhaustive && at < sign_calls && verified_changes == 0) {
-      g_calls = 0;
-      g_fault_at = at;
-      size_t l =
-          slh_sign(p, fast, &key, msg, sizeof(msg), key.pk_seed, NULL, sig);
-      if (l == len && memcmp(sig, expected, len) != 0 &&
-          slh_verify(p, reference, key.pk_seed, key.pk_root, msg, sizeof(msg),
-                     sig, l)) {
-        divergent_here = true;
-        verified_changes++;
+    if (diff == 0 || zero == len) continue;
+    int c = diff * 10 >= len * 8 ? 1 : 2;
+    if (c > worst) worst = c;
+  }
+  return worst;
+}
+#endif
+
+#if SLH_REDUNDANT_PER_STEP
+// Per step: 2 if a part released equals a faulty computation's bytes (the
+// signer recorded both versions of every part they differed on), 1 if
+// anything else differs from the good signature (noise), 0 if nothing.
+static int classify_parts(const slh_params *p, const uint8_t *got,
+                          const uint8_t *good) {
+  int worst = 0;
+  for (uint32_t t = 0; t < slh_test_nparts; t++) {
+    const slh_test_part *r = &slh_test_parts[t];
+    const uint8_t *g = got + r->off, *ok = good + r->off;
+    bool a_faulty = memcmp(r->a, ok, r->len) != 0;
+    bool b_faulty = memcmp(r->b, ok, r->len) != 0;
+    if ((a_faulty && memcmp(g, r->a, r->len) == 0) ||
+        (b_faulty && memcmp(g, r->b, r->len) == 0)) {
+      worst = 2;
+    }
+  }
+  if (worst == 0) {
+    size_t len = slh_sig_bytes(p);
+    for (size_t i = 0; i < len; i++) {
+      if (got[i] != 0 && got[i] != good[i]) {
+        worst = 1;
+        break;
       }
     }
-
-    g_calls = 0;
-    g_fault_at = at;
-    memset(sig, 0xaa, len);
-    size_t l = slh_sign_checked(p, fast, reference, SLH_SIGN_ROOTS, &key, msg,
-                                sizeof(msg), key.pk_seed, NULL, NULL, sig);
-    bool ok =
-        g_calls > at && (l == 0 ? is_zero(sig, len)
-                                : l == len && memcmp(sig, expected, len) == 0);
-    if (divergent_here) ok &= l == 0 && g_calls < sign_calls;
-    if (!ok) {
-      fprintf(stderr, "%s: unsafe result at HASH digest %llu\n", p->name,
-              (unsigned long long)at);
-      failed++;
-      break;
-    }
-    early_rejections += l == 0 && g_calls < sign_calls;
-    late_rejections += l == 0 && at >= sign_calls;
   }
-  g_fault_at = UINT64_MAX;
-  mock_after_digest = NULL;
-
-  // Change the serialized signature after tree construction. A tree-root
-  // comparison cannot see either of these changes.
-  size_t first_wots = p->n * (1 + p->k * (1 + p->a));
-  size_t first_auth = first_wots + p->n * p->wots.len;
-  const size_t serialized_offsets[] = {first_wots, first_auth};
-  bool detects_serialized_changes = true;
-  for (size_t i = 0;
-       i < sizeof(serialized_offsets) / sizeof(*serialized_offsets); i++) {
-    memcpy(sig, expected, len);
-    sig[serialized_offsets[i]] ^= 1;
-    detects_serialized_changes &= !slh_verify(
-        p, reference, key.pk_seed, key.pk_root, msg, sizeof(msg), sig, len);
-  }
-
-  bool ok = clean && unchecked_keygen && detects_serialized_changes &&
-            failed == 0 && early_rejections > 0 && late_rejections > 0 &&
-            (!exhaustive || verified_changes > 0);
-  printf(
-      "%s %s fault coverage: %llu cases, %u before end of signing, "
-      "%u during verification, valid divergent signature %u, %s\n",
-      fast->name, p->name, (unsigned long long)cases, early_rejections,
-      late_rejections, verified_changes, ok ? "ok" : "FAIL");
-  return !ok;
+  return worst;
 }
+#define classify(p, got, good) classify_parts(p, got, good)
+#endif
 
-// The below-top cache (slh_sub_cache) backed by a plain table, one entry
-// per top leaf.
-typedef struct {
-  uint8_t **entry;  // leaves || top signature, or NULL
-  size_t leaves_bytes, sig_bytes;
-} sub_store;
-
-static bool store_get(void *ctx, uint32_t top_leaf, const uint8_t **leaves,
-                      const uint8_t **top_sig) {
-  sub_store *st = ctx;
-  if (st->entry[top_leaf] == NULL) return false;
-  *leaves = st->entry[top_leaf];
-  *top_sig = st->entry[top_leaf] + st->leaves_bytes;
-  return true;
-}
-
-static void store_put(void *ctx, uint32_t top_leaf, const uint8_t *leaves,
-                      const uint8_t *top_sig) {
-  sub_store *st = ctx;
-  free(st->entry[top_leaf]);
-  st->entry[top_leaf] = malloc(st->leaves_bytes + st->sig_bytes);
-  memcpy(st->entry[top_leaf], leaves, st->leaves_bytes);
-  memcpy(st->entry[top_leaf] + st->leaves_bytes, top_sig, st->sig_bytes);
-}
-
-// Signatures with the cache equal those without it; a per-root signature
-// fills an entry, later ones hit it; a corrupted or swapped entry is
-// refused and refilled.
-static int sub_cache_test(const char *name, const slh_hash_vt *vt) {
-  const slh_params *p = NULL;
-  for (size_t i = 0; i < slh_params_count; i++) {
-    if (strcmp(slh_params_all[i]->name, name) == 0) p = slh_params_all[i];
-  }
-  uint8_t seed[3 * SLH_MAX_N], opt[SLH_MAX_N];
+static int two_fault_test(void) {
+  int failed = 0;
+  const slh_params *p = &slh_params_128s;
+  fault_vt.adrs_layout = slh_hash_keccak.adrs_layout;
+  uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
-  memcpy(opt, seed + 7, SLH_MAX_N);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t ref[17408], sig[17408];
-  uint8_t *top = malloc(slh_top_cache_bytes(p));
+  static uint8_t good[17408], sig[17408];
   slh_key key;
-  slh_keygen(p, vt, &key, seed, top);
-  size_t tops = slh_top_cache_bytes(p) / p->n;
-  sub_store st = {calloc(tops, sizeof(uint8_t *)),
-                  slh_sub_cache_leaves_bytes(p), slh_sub_cache_sig_bytes(p)};
-  uint8_t *fl = malloc(st.leaves_bytes), *fs = malloc(st.sig_bytes);
-  slh_sub_cache sub = {store_get, store_put, &st, fl, fs, false, false};
-  bool ok = true;
-  int hits = 0;
-  for (int m = 0; m < 3; m++) {
-    opt[0] = (uint8_t)m;
-    size_t len = slh_sign(p, vt, &key, msg, sizeof(msg), opt, top, ref);
-    // Fill (per-root), then hit with the fast path and with per-root.
-    static const slh_sign_mode modes[] = {SLH_SIGN_ROOTS, SLH_SIGN_FAST,
-                                          SLH_SIGN_ROOTS, SLH_SIGN_REDUNDANT};
-    for (int k = 0; k < 4; k++) {
-      size_t l = slh_sign_checked(p, vt, NULL, modes[k], &key, msg, sizeof(msg),
-                                  opt, top, &sub, sig);
-      ok &= l == len && memcmp(sig, ref, len) == 0 && sub.hit == (k > 0) &&
-            !sub.rejected;
-      hits += sub.hit;
-    }
-  }
-  // Corrupt one stored leaf, then swap in another entry's signature: both
-  // are refused, nothing is released; dropping the entry refills it.
-  opt[0] = 0;
-  size_t len = slh_sign(p, vt, &key, msg, sizeof(msg), opt, top, ref);
-  bool refused = true;
-  for (int attack = 0; attack < 2; attack++) {
-    for (uint32_t i = 0; i < tops; i++) {
-      if (st.entry[i] == NULL) continue;
-      if (attack == 0) {
-        st.entry[i][0] ^= 1;
-      } else {
-        uint32_t other = (i + 1) % tops;
-        while (st.entry[other] == NULL) other = (other + 1) % tops;
-        if (other != i) {
-          memcpy(st.entry[i] + st.leaves_bytes,
-                 st.entry[other] + st.leaves_bytes, st.sig_bytes);
-        } else {
-          st.entry[i][st.leaves_bytes + 5] ^= 1;
-        }
+  slh_keygen(p, &fault_vt, &key, seed, NULL);
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  slh_fault_reset();
+  size_t len = slh_sign(p, &fault_vt, &key, msg, sizeof(msg), seed, NULL, good);
+  uint64_t calls = g_calls;
+  static const char *what[] = {"", "skip the second computation",
+                               "skip the verdict", "skip both"};
+  static const unsigned permille[] = {50, 300, 700, 950};
+  for (uint32_t skip = 1; skip <= 3; skip++) {
+    int worst = 0, caught = 0;
+    for (size_t i = 0; i < sizeof(permille) / sizeof(*permille); i++) {
+      slh_fault_reset();
+      slh_sign_session st;
+      memset(sig, 0, len);
+      g_calls = 0;
+      // In the first computation: per step, half the run's calls are A's
+      // (B skipped or not); whole signature, the first pass's.
+      g_fault_at = calls * permille[i] / 1000;
+      slh_test_skip = skip;
+#if SLH_REDUNDANT_PER_STEP
+      slh_test_nparts = 0;
+#endif
+      int r =
+          slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
+                         sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
+              ? 1
+              : -1;
+      int seen = 0;
+      while (r == 1) {
+        r = slh_sign_step(&st);
+#if SLH_REDUNDANT_PER_STEP || SLH_WHOLE_UNIT_CHECK
+        int c = classify(p, sig, good);  // the caller's buffer, every step
+        if (c > seen) seen = c;
+#endif
       }
+      size_t l = slh_sign_finish(&st);
+      slh_test_skip = 0;
+      g_fault_at = UINT64_MAX;
+      if (l != 0) {
+        int c = classify(p, sig, good);  // released
+        if (c > seen) seen = c;
+      }
+      caught += r == -1 && l == 0;
+      if (seen > worst) worst = seen;
     }
-    for (int m = 0; m < 3; m++) {
-      opt[0] = (uint8_t)m;
-      memset(sig, 0xaa, sizeof(sig));
-      size_t l = slh_sign_checked(p, vt, NULL, SLH_SIGN_FAST, &key, msg,
-                                  sizeof(msg), opt, top, &sub, sig);
-      refused &= l == 0 && sub.rejected;
-    }
-    for (uint32_t i = 0; i < tops; i++) {
-      free(st.entry[i]);
-      st.entry[i] = NULL;
-    }
-    for (int m = 0; m < 3; m++) {
-      opt[0] = (uint8_t)m;
-      slh_sign_checked(p, vt, NULL, SLH_SIGN_ROOTS, &key, msg, sizeof(msg), opt,
-                       top, &sub, sig);
+    bool ok = !SLH_FAULT_HARDENING || worst < 2;
+    printf("two faults (%s, %s): %s; %d of 4 caught  %s\n",
+           SLH_REDUNDANT_PER_STEP ? "per step"
+           : SLH_WHOLE_UNIT_CHECK ? "whole signature, per unit"
+                                  : "whole signature",
+           what[skip],
+           worst == 2 ? "LEAKS a faulty output"
+                      : (worst == 1 ? "noise released" : "nothing released"),
+           caught, ok ? "ok" : "FAIL");
+    failed += !ok;
+  }
+  // The detections count, and the limit stops signing.
+  slh_fault_reset();
+  bool ok = true;
+  for (unsigned i = 0; i < SLH_FAULT_LIMIT; i++) {
+    g_calls = 0;
+    g_fault_at = calls / 2;
+    size_t fl = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
+                                 sizeof(msg), seed, NULL, sig);
+    g_fault_at = UINT64_MAX;
+    if (getenv("SLH_DEBUG")) {
+      printf(
+          "  faulted signature %u: len %zu, calls %llu, at %llu, fired %llu, "
+          "count %u\n",
+          i, fl, (unsigned long long)g_calls, (unsigned long long)(calls / 2),
+          (unsigned long long)g_fired, (unsigned)slh_fault_count());
     }
   }
-  opt[0] = 0;
-  size_t l = slh_sign_checked(p, vt, NULL, SLH_SIGN_FAST, &key, msg,
-                              sizeof(msg), opt, top, &sub, sig);
-  bool refilled = sub.hit && l == len && memcmp(sig, ref, len) == 0;
-  printf(
-      "%-8s %-11s below-top cache: identical signatures %s, %d hits, "
-      "corrupted and swapped entries refused %s, refilled %s  %s\n",
-      p->name, vt->name, ok ? "yes" : "NO", hits, refused ? "yes" : "NO",
-      refilled ? "yes" : "NO", ok && refused && refilled ? "ok" : "FAIL");
-  for (uint32_t i = 0; i < tops; i++) free(st.entry[i]);
-  free(st.entry);
-  free(fl);
-  free(fs);
-  free(top);
-  return !(ok && refused && refilled);
+  uint32_t counted = slh_fault_count();
+  ok &= counted >= SLH_FAULT_LIMIT;
+  size_t l = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
+                              sizeof(msg), seed, NULL, sig);
+  ok &= SLH_FAULT_HARDENING ? l == 0 : l == len;
+  slh_fault_reset();
+  printf("fault count %u after %u faulted signatures, then signing %s  %s\n",
+         (unsigned)counted, (unsigned)SLH_FAULT_LIMIT,
+         SLH_FAULT_HARDENING ? "refused" : "allowed (no hardening)",
+         ok ? "ok" : "FAIL");
+  failed += !ok;
+  return failed;
 }
 
 static double now(void) {
@@ -470,9 +444,9 @@ int main(int argc, char **argv) {
       key = (slh_key){0};
       refused &= slh_sign(&bad[i], &slh_hash_sha2, &key, msg, sizeof(msg),
                           key.pk_seed, NULL, sig) == 0;
-      refused &= slh_sign_checked(&bad[i], &slh_hash_sha2, NULL,
-                                  SLH_SIGN_VERIFIED, &key, msg, sizeof(msg),
-                                  key.pk_seed, NULL, NULL, sig) == 0;
+      refused &=
+          slh_sign_checked(&bad[i], &slh_hash_sha2, SLH_SIGN_VERIFIED, &key,
+                           msg, sizeof(msg), key.pk_seed, NULL, sig) == 0;
       refused &= !slh_verify(&bad[i], &slh_hash_sha2, key.pk_seed, key.pk_root,
                              msg, sizeof(msg), sig, 7856);
       ok &= refused;
@@ -494,16 +468,14 @@ int main(int argc, char **argv) {
         .live = {5, 5},
         .wots = {64, 4, 0},
         .wotsc_sum = 96,
-        .fts = SLH_FTS_FORS,
         .k = 10,
         .a = 6,
     };
-    const slh_hash_vt *w4vt[] = {
-        &slh_hash_sha2, &slh_hash_sha2_hw_seed_replay_236c, &slh_hash_sha2_opt,
-        &slh_hash_sha2_hw_ctx, &slh_hash_shake};
+    const slh_hash_vt *w4vt[] = {&slh_hash_sha2, &slh_hash_sha2_hw_reseed,
+                                 &slh_hash_sha2_opt, &slh_hash_shake};
     bool ok = slh_params_valid(&w4);
     size_t len0 = 0;
-    for (size_t b = 0; b < 5 && ok; b++) {
+    for (size_t b = 0; b < 4 && ok; b++) {
       slh_key key;
       ok &= slh_keygen(&w4, w4vt[b], &key, seed, NULL);
       size_t len = slh_sign(&w4, w4vt[b], &key, msg, sizeof(msg), key.pk_seed,
@@ -519,24 +491,19 @@ int main(int argc, char **argv) {
       if (b == 0) {
         memcpy(ref_sig, sig, len);
         len0 = len;
-      } else if (b < 4) {
+      } else if (b < 3) {
         ok &= len == len0 && memcmp(sig, ref_sig, len) == 0;
       }
     }
-    printf("w = 4 (64 chains, WOTS+C) on five backends: %s\n",
+    printf("w = 4 (64 chains, WOTS+C) on four backends: %s\n",
            ok ? "ok" : "FAIL");
     failed += !ok;
   }
 
   // FIPS 205 vs sphincsplus, deterministic (opt_rand = PK.seed).
-  const slh_hash_vt *fips[] = {&slh_hash_sha2,
-                               &slh_hash_sha2_opt,
-                               &slh_hash_sha2_hw,
-                               &slh_hash_sha2_hw_opt,
-                               &slh_hash_sha2_hw_seed_replay_236c,
-                               &slh_hash_sha2_hw_ctx,
-                               &slh_hash_sha2_hw_ctx_exact};
-  for (int b = 0; b < 7; b++) {
+  const slh_hash_vt *fips[] = {&slh_hash_sha2, &slh_hash_sha2_opt,
+                               &slh_hash_sha2_hw_reseed};
+  for (int b = 0; b < 3; b++) {
     const slh_params *p = &slh_params_128s;
     slh_key key;
     uint8_t ref_pk[32];
@@ -551,19 +518,10 @@ int main(int argc, char **argv) {
     failed += !same;
   }
 
-  const slh_hash_vt *vts[] = {&slh_hash_sha2,
-                              &slh_hash_sha2_opt,
-                              &slh_hash_shake,
-                              &slh_hash_keccak,
-                              &slh_hash_sha2_hw,
-                              &slh_hash_sha2_hw_opt,
-                              &slh_hash_sha2_hw_opt2,
-                              &slh_hash_sha2_hw_opt3,
-                              &slh_hash_sha2_hw_opt4,
-                              &slh_hash_sha2_hw_seed_replay_236c,
-                              &slh_hash_sha2_hw_ctx,
-                              &slh_hash_blake2,
-                              &slh_hash_sha2_hw_ctx_exact};
+  const slh_hash_vt *vts[] = {&slh_hash_sha2,          &slh_hash_sha2_opt,
+                              &slh_hash_shake,         &slh_hash_shake128,
+                              &slh_hash_keccak,        &slh_hash_blake2,
+                              &slh_hash_sha2_hw_reseed};
   const char *only = argc > 1 ? argv[1] : NULL;
   for (size_t i = 0; i < slh_params_count; i++) {
     const slh_params *p = slh_params_all[i];
@@ -584,7 +542,7 @@ int main(int argc, char **argv) {
       // The same signature in steps, a step per FORS tree (k + d steps) or
       // FORS in one (1 + d): with the top cache on every backend, without
       // it on one; progress ends at the total.
-      if (p->fts == SLH_FTS_FORS) {
+      {
         static uint8_t step_sig[17408];
         bool cached_too = vts[b] == &slh_hash_sha2_opt;
         for (int pass = 0; pass < (cached_too ? 4 : 2); pass++) {
@@ -625,18 +583,12 @@ int main(int argc, char **argv) {
     }
     free(cache);
   }
-  // Steps: PORS+FP refused; an aborted session is zeroed and refuses to
-  // continue.
+  // Steps: an unknown mode refused; an aborted session is zeroed and
+  // refuses to continue.
   {
     slh_key key;
     slh_sign_session st;
     bool ok = true;
-#if SLH_HAVE_SHRIMPS
-    slh_keygen(&slh_params_shrimps, &slh_hash_sha2, &key, seed, NULL);
-    ok &= !slh_sign_begin(&st, &slh_params_shrimps, &slh_hash_sha2, &key, msg,
-                          sizeof(msg), key.pk_seed, NULL, sig,
-                          SLH_STEPS_FORS_TREES);
-#endif
     slh_keygen(&slh_params_128s, &slh_hash_sha2, &key, seed, NULL);
     ok &=
         !slh_sign_begin(&st, &slh_params_128s, &slh_hash_sha2, &key, msg,
@@ -649,45 +601,33 @@ int main(int argc, char **argv) {
     static const slh_sign_session zero;
     ok &= memcmp(&st, &zero, sizeof(st)) == 0;
     ok &= slh_sign_step(&st) == -1 && slh_sign_finish(&st) == 0;
-    printf(
-        "stepped signing: PORS+FP and an unknown mode refused, abort "
-        "zeroes: %s\n",
-        ok ? "ok" : "FAIL");
+    printf("stepped signing: an unknown mode refused, abort zeroes: %s\n",
+           ok ? "ok" : "FAIL");
     failed += !ok;
   }
-  // Every mode, and redundancy over two implementations of one function,
-  // releases the plain signature.
-  const slh_hash_vt *pairs[][2] = {
-      {&slh_hash_sha2_opt, &slh_hash_sha2},
-      {&slh_hash_sha2_hw, &slh_hash_sha2},
-      {&slh_hash_sha2_hw_opt, &slh_hash_sha2_hw},
-      {&slh_hash_sha2_hw_opt2, &slh_hash_sha2_hw_opt},
-      {&slh_hash_sha2_hw_opt3, &slh_hash_sha2_hw_opt},
-      {&slh_hash_sha2_hw_opt4, &slh_hash_sha2_hw_opt},
-      {&slh_hash_sha2_hw_seed_replay_236c, &slh_hash_sha2_hw_opt},
-      {&slh_hash_sha2_hw_ctx, &slh_hash_sha2_hw_opt},
-      {&slh_hash_sha2_hw_ctx, &slh_hash_sha2},
-      {&slh_hash_sha2_hw_ctx_exact, &slh_hash_sha2_hw_seed_replay_236c},
-      {&slh_hash_sha2_hw_ctx_exact, &slh_hash_sha2},
-      {&slh_hash_shake, NULL}};
+  // Every mode releases the plain signature.
+  const slh_hash_vt *modes_vt[] = {&slh_hash_sha2_opt, &slh_hash_sha2_hw_reseed,
+                                   &slh_hash_shake};
   for (size_t i = 0; i < slh_params_count; i++) {
     const slh_params *p = slh_params_all[i];
     if (only && strcmp(only, p->name) != 0) continue;
-    for (size_t b = 0; b < sizeof(pairs) / sizeof(pairs[0]); b++) {
+    for (size_t b = 0; b < sizeof(modes_vt) / sizeof(modes_vt[0]); b++) {
       static uint8_t plain[17408];
       slh_key key;
       memcpy(opt, seed + 7, p->n);
-      slh_keygen(p, pairs[b][0], &key, seed, NULL);
+      slh_keygen(p, modes_vt[b], &key, seed, NULL);
       size_t len =
-          slh_sign(p, pairs[b][0], &key, msg, sizeof(msg), opt, NULL, plain);
+          slh_sign(p, modes_vt[b], &key, msg, sizeof(msg), opt, NULL, plain);
       bool ok = len != 0;
-      for (int mode = SLH_SIGN_FAST; mode <= SLH_SIGN_ROOTS; mode++) {
-        size_t l = slh_sign_checked(p, pairs[b][0], pairs[b][1], mode, &key,
-                                    msg, sizeof(msg), opt, NULL, NULL, sig);
+      static const slh_sign_mode modes[] = {SLH_SIGN_REDUNDANT,
+                                            SLH_SIGN_VERIFIED, SLH_SIGN_FAST};
+      for (int m = 0; m < 3; m++) {
+        size_t l = slh_sign_checked(p, modes_vt[b], modes[m], &key, msg,
+                                    sizeof(msg), opt, NULL, sig);
         ok &= l == len && memcmp(sig, plain, len) == 0;
       }
-      printf("%-8s %-11s redundant with %-11s %s\n", p->name, pairs[b][0]->name,
-             pairs[b][1] ? pairs[b][1]->name : "itself", ok ? "ok" : "FAIL");
+      printf("%-8s %-11s every mode: %s\n", p->name, modes_vt[b]->name,
+             ok ? "ok" : "FAIL");
       failed += !ok;
     }
   }
@@ -704,7 +644,7 @@ int main(int argc, char **argv) {
       full.live[j] = p->height[j];
     }
     if (!is_pruned) continue;
-    const slh_hash_vt *pv[] = {&slh_hash_sha2_hw_opt, &slh_hash_sha2_hw_ctx,
+    const slh_hash_vt *pv[] = {&slh_hash_sha2_opt, &slh_hash_sha2_hw_reseed,
                                &slh_hash_keccak};
     for (size_t b = 0; b < 3; b++) {
       slh_key key;
@@ -718,64 +658,25 @@ int main(int argc, char **argv) {
       }
       slh_key unpruned;
       slh_keygen(&full, pv[b], &unpruned, seed, NULL);
+      // ZIP 274 binds its fixed paramHash and the mode (regular or
+      // custody), not the profile, so an unpruned copy of its set has the
+      // same key; test_bonsai checks the modes' keys against the reference.
+      bool zip = p->msg_mode == SLH_MSG_ZIP274;
       bool separate = memcmp(unpruned.pk_seed, key.pk_seed, p->n) != 0;
       printf(
           "%-8s %-11s pruned signatures verify unpruned: %s, key separate "
           "from the unpruned profile: %s\n",
-          p->name, pv[b]->name, ok ? "yes" : "NO", separate ? "yes" : "NO");
-      failed += !ok || !separate;
+          p->name, pv[b]->name, ok ? "yes" : "NO",
+          zip        ? "n/a (ZIP 274: by mode)"
+          : separate ? "yes"
+                     : "NO");
+      failed += !ok || (!zip && !separate);
     }
   }
-  if (only == NULL || strcmp(only, "sub") == 0) {
-    failed += sub_cache_test("128s", &slh_hash_sha2);
-    failed += sub_cache_test("bonsai", &slh_hash_sha2_opt);
-    failed += sub_cache_test("lean", &slh_hash_keccak);
-    failed += sub_cache_test("shrincs", &slh_hash_sha2_hw_opt);
+  if (only == NULL || strcmp(only, "fault") == 0) {
+    failed += fault_test();
+    failed += two_fault_test();
   }
-  if (only == NULL || strcmp(only, "fault") == 0) failed += fault_test();
-  if (only == NULL || strcmp(only, "ctx-fault") == 0) {
-    const slh_params small = {
-        .name = "small",
-        .n = 16,
-        .d = 2,
-        .height = {1, 1},
-        .live = {1, 1},
-        .wots = {35, 16, 0},
-        .fts = SLH_FTS_FORS,
-        .k = 2,
-        .a = 1,
-    };
-    // Taller trees have internal nodes off the signing path: a wrong one
-    // ends up in the authentication path, the case verification cannot see.
-    const slh_params small2 = {
-        .name = "small2",
-        .n = 16,
-        .d = 2,
-        .height = {2, 2},
-        .live = {2, 2},
-        .wots = {35, 16, 0},
-        .fts = SLH_FTS_FORS,
-        .k = 2,
-        .a = 2,
-    };
-    const slh_hash_vt *fast[] = {&slh_hash_sha2_hw_ctx,
-                                 &slh_hash_sha2_hw_ctx_exact};
-    for (size_t i = 0; i < sizeof(fast) / sizeof(fast[0]); i++) {
-      failed += ctx_fault_test(fast[i], &small, true);
-      failed += ctx_fault_test(fast[i], &small2, true);
-      failed += ctx_fault_test(fast[i], &slh_params_128s, false);
-    }
-  }
-  // USB guard: masked by default, released after every entry point (a
-  // no-op on the host, but its nesting must still unwind).
-  bool usb_ok =
-      slh_get_usb_policy() == SLH_USB_MASKED && !slh_usb_quiet_active();
-  slh_set_usb_policy(SLH_USB_ON);
-  usb_ok &= slh_get_usb_policy() == SLH_USB_ON;
-  slh_set_usb_policy(SLH_USB_MASKED);
-  printf("usb policy default masked, guard released %s\n",
-         usb_ok ? "ok" : "FAIL");
-  failed += !usb_ok;
   printf("%s\n", failed ? "FAILED" : "all ok");
   return failed != 0;
 }

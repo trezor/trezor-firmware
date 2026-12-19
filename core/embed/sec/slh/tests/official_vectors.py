@@ -17,7 +17,7 @@
 
 """Official test vectors for the device (bench/slh_secure_bench_official.h).
 
-SLH-DSA-128s and -128f, SHA-2 and SHAKE: the first ACVP keygen vector and
+SLH-DSA-128s, SHA-2 and SHAKE: the first ACVP keygen vector and
 the ACVP signing vector with the shortest message (acvp_vectors.txt, from
 NIST's ACVP-Server JSON by acvp_vectors.py). SHRINCS: the BIP's uxmss-6
 key and its stateless signature vector (`test_shrincs official`, printed
@@ -30,7 +30,7 @@ Usage: official_vectors.py acvp_vectors.txt "$(./test_shrincs official)"
 import hashlib
 import sys
 
-SETS = (("sha2", "sha2-128f"), ("shake", "shake-128f"))  # [family][128s, 128f]
+SETS = (("sha2",), ("shake",))  # [family][128s]
 
 
 def c_bytes(b: bytes, indent: str) -> str:
@@ -67,7 +67,7 @@ def main() -> None:
             print(c_bytes(msg, "    "))
             print("};")
     print()
-    print("static const acvp_vector acvp_vectors[2][2] = {")
+    print("static const acvp_vector acvp_vectors[2][1] = {")
     for fam, sets in enumerate(SETS):
         print("    {")
         for p, name in enumerate(sets):

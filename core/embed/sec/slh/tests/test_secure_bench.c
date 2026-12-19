@@ -32,20 +32,14 @@
 
 #include "sha2.h"
 
-static const char *const vnames[] = {"sha2",
-                                     "sha2-opt",
-                                     "shake",
-                                     "sha2-hw-seed-replay-236c",
-                                     "sha2-hw-ctx",
-                                     "blake2",
-                                     "sha2-hw-ctx-exact"};
+static const char *const vnames[] = {"sha2", "sha2-opt", "shake",
+                                     "sha2-hw-reseed", "blake2"};
 // By slh_secure_params; a profile may leave sets out (slh_config.h).
-static const char *const pnames[] = {"128s",   "128f", "shrincs",
-                                     "bonsai", "lean", "shrimps"};
-static const slh_params *plist[6];
+static const char *const pnames[] = {"128s", "shrincs", "bonsai", "lean"};
+static const slh_params *plist[SLH_SECURE_PARAMS_COUNT];
 
 static void find_params(void) {
-  for (size_t i = 0; i < 6; i++) {
+  for (size_t i = 0; i < SLH_SECURE_PARAMS_COUNT; i++) {
     plist[i] = NULL;
     for (size_t j = 0; j < slh_params_count; j++) {
       if (strcmp(slh_params_all[j]->name, pnames[i]) == 0) {
@@ -131,9 +125,9 @@ int main(int argc, char **argv) {
         ok &= memcmp(kg, w, sig_off) == 0;  // key and cache
         free(kg);
       }
-      // Redundant signing in steps (twice, compared, verified): the same
-      // signature, 2 (1 + d) + 1 steps.
-      if (plist[p]->fts == SLH_FTS_FORS) {
+      // Redundant signing in steps: the same signature, 2 (1 + d) + 1
+      // steps (whole signature) or 1 + d (per step).
+      {
         uint32_t total = slh_bench_local(SLH_SECURE_OP_SIGN_BEGIN |
                                              SLH_SECURE_FLAG_FORS_ONCE |
                                              SLH_SECURE_FLAG_REDUNDANT,
@@ -146,13 +140,14 @@ int main(int argc, char **argv) {
           steps++;
           if (d == 0) break;
         }
-        ok &=
-            total != 0 && done == total && steps == 2u * (1 + plist[p]->d) + 1;
+        unsigned want =
+            SLH_REDUNDANT_PER_STEP ? 1u + plist[p]->d : 2u * (1 + plist[p]->d);
+        ok &= total != 0 && done == total && steps == want;
         ok &= slh_bench_local(SLH_SECURE_OP_SIGN_FINISH, v, p, w, need) == 1;
         ok &= memcmp(full, w + sig_off, need - sig_off) == 0;
       }
       // Signing in steps without the cache gives the full signature.
-      if (plist[p]->fts == SLH_FTS_FORS) {
+      {
         uint32_t total = slh_bench_local(
             SLH_SECURE_OP_SIGN_BEGIN | SLH_SECURE_FLAG_NO_CACHE, v, p, w, need);
         uint32_t done = 0, steps = 0;
@@ -167,10 +162,10 @@ int main(int argc, char **argv) {
         ok &= memcmp(full, w + sig_off, need - sig_off) == 0;
       }
       // Signing in steps gives the same signature, progress ending at the
-      // total, a step per FORS tree (k + d) or FORS once (1 + d); PORS+FP
-      // (SHRIMPS) and a step without a session are refused.
+      // total, a step per FORS tree (k + d) or FORS once (1 + d); a step
+      // without a session is refused.
       for (int once = 0; once < 2; once++) {
-        bool fors = plist[p]->fts == SLH_FTS_FORS;
+        bool fors = true;
         ok &= slh_bench_local(SLH_SECURE_OP_SIGN_STEP, v, p, w, need) == 0;
         uint32_t total = slh_bench_local(
             SLH_SECURE_OP_SIGN_BEGIN | (once ? SLH_SECURE_FLAG_FORS_ONCE : 0),
@@ -201,23 +196,13 @@ int main(int argc, char **argv) {
         printf("},  // %s %s\n", vnames[v], pnames[p]);
       } else {
         ok &= slh_bench_local(SLH_SECURE_OP_CHECK, v, p, w, need) == 1;
-        if (SLH_HAVE_ROOTS && SLH_HAVE_VERIFY && p == SLH_SECURE_128S &&
-            (v == SLH_SECURE_SHA2_HW_SEED_REPLAY_236C ||
-             v == SLH_SECURE_SHA2_HW_CTX ||
-             v == SLH_SECURE_SHA2_HW_CTX_EXACT)) {
-          ok &= slh_bench_local(SLH_SECURE_OP_SIGN_CHECKED, v, p, w,
-                                need - 1) == 0;
-          ok &= slh_bench_local(SLH_SECURE_OP_SIGN_CHECKED, v, p, w, need) == 1;
-          ok &= memcmp(full, w + sig_off, need - sig_off) == 0;
-        }
         w[sig_off + 100] ^= 1;
         ok &= slh_bench_local(SLH_SECURE_OP_VERIFY, v, p, w, need) == 0;
         ok &= slh_bench_local(SLH_SECURE_OP_CHECK, v, p, w, need) == 0;
         // Official vectors: NIST ACVP for SLH-DSA (SHA-2, SHAKE), the BIP
         // for SHRINCS (SHA-2); none for the drafts' cost models.
         bool sha2 = v != SLH_SECURE_SHAKE && v != SLH_SECURE_BLAKE2;
-        bool has = ((p == SLH_SECURE_128S || p == SLH_SECURE_128F) &&
-                    v != SLH_SECURE_BLAKE2) ||
+        bool has = (p == SLH_SECURE_128S && v != SLH_SECURE_BLAKE2) ||
                    (p == SLH_SECURE_SHRINCS && sha2);
         bool official =
             slh_bench_local(SLH_SECURE_OP_OFFICIAL, v, p, w, need) == 1;

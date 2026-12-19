@@ -35,7 +35,7 @@ SAME = {
     "sha2-opt": "sha2",
     "sha2-hw": "sha2",
     "sha2-hw-opt": "sha2",
-    "sha2-hw-seed-replay-236c": "sha2",
+    "sha2-hw-reseed": "sha2",
     "sha2-hw-ctx": "sha2",
     "sha2-hw-ctx-exact": "sha2",
 }

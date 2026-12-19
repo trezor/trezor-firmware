@@ -5,14 +5,14 @@ ROOT := ../../../../..
 CRYPTO := $(ROOT)/crypto
 REF := $(ROOT)/vendor/sphincsplus/ref
 SRCS := ../slh_hash.c ../bench/slh_bench_sha2.c ../slh_hash_keccak.c \
-	../slh_hash_blake2.c ../slh_wots.c ../stm32u5/slh_hash_sha2_hw.c ../bench/slh_bench_sha2_hw_ctx.c \
+	../slh_hash_blake2.c ../slh_wots.c ../stm32u5/slh_hash_sha2_hw.c \
 	../bench/slh_bench.c test_slh_hash.c mock_state.c \
 	$(CRYPTO)/sha2.c $(CRYPTO)/sha3.c $(CRYPTO)/blake2s.c \
 	$(CRYPTO)/blake2b.c $(CRYPTO)/memzero.c
 REF_SRCS := ref_leaf.c $(REF)/address.c $(REF)/hash_sha2.c $(REF)/sha2.c \
 	$(REF)/thash_sha2_simple.c $(REF)/utils.c $(REF)/utilsx1.c \
 	$(REF)/wots.c $(REF)/wotsx1.c
-CFLAGS := -std=gnu11 -O2 -Wall -Wextra -Werror -I../inc -I.. -I. \
+CFLAGS := -std=gnu11 -O2 -Wall -Wextra -Werror -DSLH_TEST_HOOKS -I../inc -I.. -I. \
 	-I$(CRYPTO) -DSLH_HASH_SHA2_HW=1 -DSLH_HW_MOCK
 REF_CFLAGS := -std=gnu11 -O2 -I$(REF) -DPARAMS=sphincs-sha2-128s
 SIGN_SRCS := $(filter-out test_slh_hash.c,$(SRCS)) ../slh_sign.c \
@@ -66,25 +66,54 @@ test_secure_bench: $(SECURE_SRCS) ../inc/sec/slh_secure_bench.h \
 		../bench/slh_secure_bench_official.h
 	$(CC) $(CFLAGS) -o $@ $(SECURE_SRCS)
 
+# Adversarial call sequences against the secure entry.
+test_steps_fuzz: $(filter-out test_secure_bench.c,$(SECURE_SRCS)) test_steps_fuzz.c
+	$(CC) $(CFLAGS) -o $@ $(filter-out test_secure_bench.c,$(SECURE_SRCS)) test_steps_fuzz.c
+
 vectors: test_secure_bench
 	./test_secure_bench gen
 
-# The secure entry point under the smaller profiles (slh_config.h):
-# 128S_SHRINCS as secmon builds it, ALL_BUT_128F as the kernel does.
+# The secure entry point under secmon's profile (slh_config.h).
 test_secure_bench_128s_shrincs: $(SECURE_SRCS)
 	$(CC) $(CFLAGS) -DSLH_PROFILE_128S_SHRINCS -o $@ $(filter-out ../slh_hash_keccak.c ../slh_hash_blake2.c,$(SECURE_SRCS))
 
-test_secure_bench_all_but_128f: $(SECURE_SRCS)
-	$(CC) $(CFLAGS) -DSLH_PROFILE_ALL_BUT_128F -o $@ $(SECURE_SRCS)
+# The redundant computation of the whole signature, buffered.
+test_secure_bench_whole: $(SECURE_SRCS)
+	$(CC) $(CFLAGS) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0 -o $@ $(SECURE_SRCS)
 
-# The redundant computation without verify: the passes compared only.
+# The redundant computation per step (SLH_REDUNDANT_PER_STEP=1).
+test_secure_bench_per_step: $(SECURE_SRCS)
+	$(CC) $(CFLAGS) -DSLH_REDUNDANT_PER_STEP=1 -o $@ $(SECURE_SRCS)
+
+test_slh_sign_per_step: $(SIGN_SRCS) ref_sign.o
+	$(CC) $(CFLAGS) -DSLH_REDUNDANT_PER_STEP=1 -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
+
+# The whole signature, its first pass hashed only (SLH_WHOLE_PASS1_HASH).
+test_secure_bench_hash1: $(SECURE_SRCS)
+	$(CC) $(CFLAGS) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_PASS1_HASH=1 -o $@ $(SECURE_SRCS)
+
+test_slh_sign_hash1: $(SIGN_SRCS) ref_sign.o
+	$(CC) $(CFLAGS) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_PASS1_HASH=1 -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
+
+# The whole signature, checked per unit (SLH_WHOLE_UNIT_CHECK).
+test_secure_bench_unitck: $(SECURE_SRCS)
+	$(CC) $(CFLAGS) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=1 -o $@ $(SECURE_SRCS)
+
+test_slh_sign_unitck: $(SIGN_SRCS) ref_sign.o
+	$(CC) $(CFLAGS) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=1 -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
+
+# The whole signature without verify: the passes compared only.
 test_secure_bench_no_verify: $(SECURE_SRCS)
-	$(CC) $(CFLAGS) -DSLH_HAVE_VERIFY=0 -o $@ $(SECURE_SRCS)
+	$(CC) $(CFLAGS) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0 -DSLH_HAVE_VERIFY=0 -o $@ $(SECURE_SRCS)
 
-profiles: test_secure_bench_128s_shrincs test_secure_bench_all_but_128f \
+profiles: test_secure_bench_128s_shrincs test_secure_bench_whole \
+		test_secure_bench_hash1 test_secure_bench_unitck test_secure_bench_per_step \
 		test_secure_bench_no_verify
 	./test_secure_bench_128s_shrincs
-	./test_secure_bench_all_but_128f
+	./test_secure_bench_per_step
+	./test_secure_bench_whole
+	./test_secure_bench_hash1
+	./test_secure_bench_unitck
 	./test_secure_bench_no_verify
 
 # Official FIPS 205 vectors: ACVP_DIR holds keyGen.json, sigGen.json and
@@ -103,33 +132,43 @@ official: test_shrincs
 		> ../bench/slh_secure_bench_official.h
 	clang-format -i ../bench/slh_secure_bench_official.h
 
+# ZIP 274 (Bonsai) reference vectors: BONSAI_KAT is valargroup/bonsai's
+# vectors/kat.json.
+BONSAI_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
+	../slh_bonsai.c test_bonsai.c
+
+test_bonsai: $(BONSAI_SRCS) ../inc/sec/slh_bonsai.h ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) -o $@ $(BONSAI_SRCS)
+
+bonsai: test_bonsai
+	$(PYTHON) bonsai_vectors.py $(BONSAI_KAT) > bonsai_kat.txt
+	./test_bonsai bonsai_kat.txt
+
 test_slh_acvp: $(ACVP_SRCS) ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -o $@ $(ACVP_SRCS)
 
 clean:
-	rm -f test_slh_hash test_slh_sign test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_all_but_128f acvp_vectors.txt ref.o ref_sign.o
+	rm -f test_slh_hash test_slh_sign test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai bonsai_kat.txt acvp_vectors.txt ref.o ref_sign.o
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
 # entry point: every combination must give the same known answers.
 SWITCHES := \
-	"-DSLH_HW_GENERIC_N16=1" \
-	"-DSLH_HW_C=0" \
-	"-DSLH_HW_C=0 -DSLH_PROFILE_128S_SHRINCS" \
-	"-DSLH_HW_C=0 -DSLH_PROFILE_ALL_BUT_128F" \
-	"-DSLH_HW_C_ASM_RESTORE=0 -DSLH_HW_C_ASM_SEED=0" \
+	"-DSLH_PROFILE_128S_SHRINCS" \
+	"-DSLH_PROFILE_128S_SHRINCS -DSLH_REDUNDANT_PER_STEP=1" \
+	"-DSLH_PROFILE_128S_SHRINCS -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0" \
+	"-DSLH_RANDOM_DELAYS=1" \
+	"-DSLH_RANDOM_DELAYS=1 -DSLH_REDUNDANT_PER_STEP=1" \
+	"-DSLH_HAVE_VERIFY=0 -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0" \
+	"-DSLH_PROFILE_128S_SHRINCS -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_PASS1_HASH=1" \
+	"-DSLH_PROFILE_128S_SHRINCS -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=1" \
+	"-DSLH_HW_C_ASM_SEED=0" \
 	"-DSLH_HW_TOPS16=1" \
-	"-DSLH_WOTS_W256=1" \
 	"-DSLH_PROFILE_128S_SHRINCS -DSLH_HW_ANY_N=1" \
 	"-DSLH_PROFILE_128S_SHRINCS -DSLH_HW_TOPS16=1" \
 	"-DSLH_PROFILE_128S_SHRINCS -DSLH_MAX_N=20 -DSLH_MAX_K=18 -DSLH_MAX_TREE_H=18 -DSLH_MAX_WOTS_LEN=53 -DSLH_HAVE_DRAFTS=1 -DSLH_HW_TOPS16=1" \
-	"-DSLH_PROFILE_128S_SHRINCS -DSLH_MAX_D=22 -DSLH_MAX_K=33 -DSLH_HAVE_128F=1" \
-	"-DSLH_PROFILE_ALL_BUT_128F -DSLH_MAX_K=24 -DSLH_HAVE_EIP8504=1 -DSLH_WOTS_W256=1" \
-	"-DSLH_HW_CTX_EXACT=0" \
-	"-DSLH_HW_CTX_EXACT=0 -DSLH_HW_C=0 -DSLH_PROFILE_128S_SHRINCS" \
 	"-DSLH_HW_SEED_ZEROS=0 -DSLH_HW_CR_ONCE=0" \
-	"-DSLH_HW_SEED_ZEROS=0 -DSLH_HW_C=0" \
-	"-DSLH_HW_CTX_SELFCHECK_WIDE=1" \
-	"-DSLH_HW_CTX_SELFCHECK_WIDE=1 -DSLH_HW_C=0 -DSLH_PROFILE_ALL_BUT_128F"
+	"-DSLH_STEPS_UNIFORM=1" \
+	"-DSLH_HAVE_REDUNDANT=0"
 
 switches: $(SECURE_SRCS)
 	@for sw in $(SWITCHES); do \
@@ -139,4 +178,4 @@ switches: $(SECURE_SRCS)
 	  echo ok; \
 	done; rm -f test_secure_bench_sw
 
-.PHONY: test acvp official vectors profiles switches clean
+.PHONY: test acvp bonsai official vectors profiles switches clean

@@ -25,24 +25,18 @@ int main(int argc, char **argv) {
   static char line[1 << 17];
   static uint8_t a[64], b[64], c[64], d[64], msg[1 << 15], sig[17408],
       got[17408];
-  int passed = 0, failed = 0, pass_f = 0, all_f = 0;
+  int passed = 0, failed = 0;
   while (fgets(line, sizeof(line), f)) {
     char *kind = strtok(line, " \n"), *set = strtok(NULL, " \n");
     bool sha2 = strncmp(set, "sha2", 4) == 0;
-    bool fast = strstr(set, "128f") != NULL;
-    const slh_params *p = fast ? &slh_params_128f : &slh_params_128s;
-    // SHA-2: the reference and its -opt slots, and the HASH peripheral
-    // (host mock: the C twins of the assembly).
-    const slh_hash_vt *vts[8] = {
-        sha2 ? &slh_hash_sha2 : &slh_hash_shake,
-        sha2 ? &slh_hash_sha2_opt : NULL,
-        sha2 ? &slh_hash_sha2_hw : NULL,
-        sha2 ? &slh_hash_sha2_hw_opt : NULL,
-        sha2 ? &slh_hash_sha2_hw_seed_replay_236c : NULL,
-        sha2 ? &slh_hash_sha2_hw_ctx : NULL,
-        sha2 ? &slh_hash_sha2_hw_ctx_exact : NULL,
-        NULL};
-    for (int v = 0; v < 7 && vts[v]; v++) {
+    if (strstr(set, "128f") != NULL) continue;  // no 128f signer
+    const slh_params *p = &slh_params_128s;
+    // SHA-2: the reference, its -opt slots, and the HASH peripheral (host
+    // mock).
+    const slh_hash_vt *vts[4] = {sha2 ? &slh_hash_sha2 : &slh_hash_shake,
+                                 sha2 ? &slh_hash_sha2_opt : NULL,
+                                 sha2 ? &slh_hash_sha2_hw_reseed : NULL, NULL};
+    for (int v = 0; v < 3 && vts[v]; v++) {
       bool ok;
       if (strcmp(kind, "KEYGEN") == 0) {
         static char f1[64], f2[64], f3[64], f4[128];
@@ -87,7 +81,6 @@ int main(int argc, char **argv) {
         }
         ok = slh_verify(p, vts[v], c, c + 16, msg, mlen, sig, slen) == expect;
       }
-      if (fast) all_f++, pass_f += ok;
       if (ok) {
         passed++;
       } else {
@@ -96,7 +89,6 @@ int main(int argc, char **argv) {
       }
     }
   }
-  printf("ACVP SLH-DSA-128s and -128f: %d/%d pass (128f: %d/%d)\n", passed,
-         passed + failed, pass_f, all_f);
+  printf("ACVP SLH-DSA-128s: %d/%d pass\n", passed, passed + failed);
   return failed != 0;
 }

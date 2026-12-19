@@ -93,17 +93,17 @@ static void run(const slh_hash_vt *vt, uint8_t n) {
     printf("%s sphincsplus leaf %s\n", vt->name,
            memcmp(ref, out, 16) == 0 ? "match" : "MISMATCH");
   }
-  if (vt == &slh_hash_sha2_hw) {
+  if (vt == &slh_hash_sha2_hw_reseed) {
     printf("busstats %s n=%u F %u DIN writes, chain %u per step\n", vt->name, n,
            f_din, chain_din / 15);
   }
 }
 
 int main(void) {
-  const slh_hash_vt *vts[] = {&slh_hash_sha2,    &slh_hash_sha2_opt,
-                              &slh_hash_shake,   &slh_hash_keccak,
-                              &slh_hash_sha2_hw, &slh_hash_sha2_hw_ctx,
-                              &slh_hash_blake2,  &slh_hash_sha2_hw_ctx_exact};
+  const slh_hash_vt *vts[] = {&slh_hash_sha2,          &slh_hash_sha2_opt,
+                              &slh_hash_shake,         &slh_hash_shake128,
+                              &slh_hash_keccak,        &slh_hash_blake2,
+                              &slh_hash_sha2_hw_reseed};
   for (unsigned i = 0; i < sizeof(vts) / sizeof(vts[0]); i++) {
     run(vts[i], 16);
     run(vts[i], 20);

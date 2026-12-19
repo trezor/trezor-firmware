@@ -73,7 +73,9 @@ STEPS: dict[str, list] = {}
 # One operation per request; the device replies only when it is done. SHA-2
 # 128s in software takes about 75 s, on SHAKE (6.5 times slower) a signature
 # about 8 min and a cached redundant one about 14 min.
-TIMEOUT = 900
+# One benchmark call: a redundant signature on software SHAKE runs well past
+# 15 min. SLH_BENCH_TIMEOUT (seconds) overrides.
+TIMEOUT = int(os.environ.get("SLH_BENCH_TIMEOUT", "7200"))
 # How long to wait for the reply of a USB-stopped run before reconnecting.
 STOP_REPLY_TIMEOUT = 5
 LAST_RESULT = PREFIX + "last-result"
@@ -253,7 +255,7 @@ def test_slh_backends(session: Session) -> None:
     for backend in ("sha2-opt", "shake"):
         assert backend in found
     # The HASH peripheral backends come together, or not at all.
-    assert ("sha2-hw-seed-replay-236c" in found) == ("sha2-hw-ctx" in found)
+    assert ("sha2-hw-reseed" in found) == ("sha2-hw-ctx" in found)
     if "sha2-hw-ctx-exact" in found:
         assert "sha2-hw-ctx" in found
 

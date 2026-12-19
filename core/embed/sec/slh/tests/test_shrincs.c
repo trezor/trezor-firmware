@@ -17,8 +17,9 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// SHRINCS against the BIP (github.com/SHRINCS/shrincs-bip at 4a01ad5), its
-// stateless path: the test-vector generator (tools/gen_test_vectors.py)
+// SHRINCS against the BIP, its stateless path. BIP 363 (bitcoin/bips#2407
+// at 0e04c85) has no vectors yet; these are from shrincs-bip at 4a01ad5,
+// whose test-vector generator (tools/gen_test_vectors.py)
 // writes vectors/*.csv and commits only their SHA-256 (vectors/*.csv.fp).
 // This test writes keygen.csv byte for byte from slh_shrincs and compares
 // its fingerprint. signatures_valid.csv also holds stateful signatures,
@@ -171,6 +172,15 @@ static int behaviour(const slh_hash_vt *vt) {
   bad |= !shrincs_keygen(vt, seed, SHRINCS_SHAPE_UNBALANCED, 31, &a, top);
   bad |= !shrincs_keygen(vt, seed, SHRINCS_SHAPE_UNBALANCED, 31, &b, NULL);
   bad |= memcmp(&a, &b, sizeof(a)) != 0;
+  // Structures keygen refuses: the BIP's (a reserved shape, depth 0, a
+  // balanced tree deeper than BXMSS_MAX_DEPTH = 32), and balanced trees
+  // deeper than it computes.
+  bad |= shrincs_keygen(vt, seed, 2, 5, &b, NULL);
+  bad |= shrincs_keygen(vt, seed, SHRINCS_SHAPE_UNBALANCED, 0, &b, NULL);
+  bad |= shrincs_keygen(vt, seed, SHRINCS_SHAPE_BALANCED, 0, &b, NULL);
+  bad |= shrincs_keygen(vt, seed, SHRINCS_SHAPE_BALANCED, 33, &b, NULL);
+  bad |= shrincs_keygen(vt, seed, SHRINCS_SHAPE_BALANCED,
+                        SHRINCS_BXMSS_AFFORDABLE_DEPTH + 1, &b, NULL);
   uint8_t pk[48];
   shrincs_pubkey(&a, pk);
   static const uint8_t msg[] = "SPHINCS-family benchmark message";
@@ -239,15 +249,8 @@ static int official(void) {
 int main(int argc, char **argv) {
   if (argc > 1 && strcmp(argv[1], "official") == 0) return official();
   // Every SHA-2 backend; the HASH-peripheral ones on the host's model.
-  const slh_hash_vt *vts[] = {&slh_hash_sha2,
-                              &slh_hash_sha2_opt,
-                              &slh_hash_sha2_hw_opt,
-                              &slh_hash_sha2_hw_opt2,
-                              &slh_hash_sha2_hw_opt3,
-                              &slh_hash_sha2_hw_opt4,
-                              &slh_hash_sha2_hw_seed_replay_236c,
-                              &slh_hash_sha2_hw_ctx,
-                              &slh_hash_sha2_hw_ctx_exact};
+  const slh_hash_vt *vts[] = {&slh_hash_sha2, &slh_hash_sha2_opt,
+                              &slh_hash_sha2_hw_reseed};
   int failed = 0;
   for (size_t i = 0; i < sizeof(vts) / sizeof(vts[0]); i++) {
     if (argc > 1 && i > 0) break;
