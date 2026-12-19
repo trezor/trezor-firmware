@@ -33,10 +33,11 @@
 #include "sha2.h"
 
 static const char *const vnames[SLH_SECURE_VARIANT_COUNT] = {
-    "sha2",   "sha2-opt",   "shake", "sha2-hw-reseed",
-    "blake2", "sha2-small", "keccak"};
+    "sha2",   "sha2-opt",   "shake",  "sha2-hw-reseed",
+    "blake2", "sha2-small", "keccak", "keccak-c"};
 // By slh_secure_params; a profile may leave sets out (slh_config.h).
-static const char *const pnames[] = {"128s", "shrincs", "bonsai", "lean"};
+static const char *const pnames[] = {"128s", "shrincs", "bonsai", "eip8504",
+                                     "eip8141"};
 static const slh_params *plist[SLH_SECURE_PARAMS_COUNT];
 
 static void find_params(void) {
@@ -48,11 +49,11 @@ static void find_params(void) {
       }
     }
   }
-  // leanSPHINCS is EIP-8504's set, not the draft named "lean".
+  // EIP-8504's set is not in slh_params_all.
 #if SLH_HAVE_EIP8504
-  plist[SLH_SECURE_LEAN] = &slh_params_eip8504;
+  plist[SLH_SECURE_EIP8504] = &slh_params_eip8504;
 #else
-  plist[SLH_SECURE_LEAN] = NULL;
+  plist[SLH_SECURE_EIP8504] = NULL;
 #endif
 }
 
@@ -69,14 +70,15 @@ int main(int argc, char **argv) {
   int failed = 0;
   if (gen) {
     printf(
-        "static const known_answer known_answers[4][SLH_SECURE_PARAMS_COUNT] = "
+        "static const known_answer known_answers[5][SLH_SECURE_PARAMS_COUNT] = "
         "{\n");
   }
   for (uint32_t v = 0; v < SLH_SECURE_VARIANT_COUNT; v++) {
     // One backend per family: the SHA-2 ones all agree (the plain sha2 is
     // not in the benchmark list).
     if (gen && v != SLH_SECURE_SHA2_OPT && v != SLH_SECURE_SHAKE &&
-        v != SLH_SECURE_BLAKE2 && v != SLH_SECURE_KECCAK) {
+        v != SLH_SECURE_BLAKE2 && v != SLH_SECURE_KECCAK &&
+        v != SLH_SECURE_KECCAK_C) {
       continue;
     }
     if (gen) printf("    {\n");
@@ -84,10 +86,11 @@ int main(int argc, char **argv) {
       uint32_t need = slh_bench_local(SLH_SECURE_OP_WORK_BYTES, v, p, NULL, 0);
       if (need == 0) {
         // Not in this profile: the set or the backend.
-        // Bonsai with BLAKE2 and leanSPHINCS with Keccak, only together
-        // (slh_backend_fits).
+        // Bonsai with BLAKE2 and the leanSPHINCS sets with their Keccak
+        // backends, only together (slh_backend_fits).
         bool unfit = (p == SLH_SECURE_BONSAI) != (v == SLH_SECURE_BLAKE2) ||
-                     (p == SLH_SECURE_LEAN) != (v == SLH_SECURE_KECCAK);
+                     (p == SLH_SECURE_EIP8504) != (v == SLH_SECURE_KECCAK) ||
+                     (p == SLH_SECURE_EIP8141) != (v == SLH_SECURE_KECCAK_C);
         bool absent = plist[p] == NULL || unfit ||
                       slh_bench_local(SLH_SECURE_OP_KAT, v, p, NULL, 0) == 0;
         if (gen) {
@@ -221,11 +224,12 @@ int main(int argc, char **argv) {
         // Official vectors: NIST ACVP for SLH-DSA (SHA-2, SHAKE), the BIP
         // for SHRINCS (SHA-2); none for the drafts' cost models.
         bool sha2 = v != SLH_SECURE_SHAKE && v != SLH_SECURE_BLAKE2 &&
-                    v != SLH_SECURE_KECCAK;
+                    v != SLH_SECURE_KECCAK && v != SLH_SECURE_KECCAK_C;
         bool has = (p == SLH_SECURE_128S && v != SLH_SECURE_BLAKE2) ||
                    (p == SLH_SECURE_SHRINCS && sha2) ||
                    (p == SLH_SECURE_BONSAI && v == SLH_SECURE_BLAKE2) ||
-                   (p == SLH_SECURE_LEAN && v == SLH_SECURE_KECCAK);
+                   (p == SLH_SECURE_EIP8504 && v == SLH_SECURE_KECCAK) ||
+                   (p == SLH_SECURE_EIP8141 && v == SLH_SECURE_KECCAK_C);
         bool official =
             slh_bench_local(SLH_SECURE_OP_OFFICIAL, v, p, w, need) == 1;
         ok &= official == has;

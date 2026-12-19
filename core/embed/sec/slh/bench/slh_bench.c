@@ -36,7 +36,12 @@ const slh_bench_variant slh_bench_variants[] = {
 #endif
 #if SLH_HASH_KECCAK
     {"shake", &slh_hash_shake, 16, {35, 16, 0}},
+#if SLH_HAVE_EIP8504
     {"keccak", &slh_hash_keccak, 16, {35, 16, 0}},
+#endif
+#if SLH_HAVE_EIP8141
+    {"keccak-c", &slh_hash_keccak_c, 16, {35, 16, 0}},
+#endif
 #endif
 #if SLH_HASH_BLAKE2
     // Bonsai's shape: n = 20, WOTS w 8 with 53 chains.

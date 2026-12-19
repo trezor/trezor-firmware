@@ -256,7 +256,7 @@ static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
 static bool wots_sign(const slh_params *p, const slh_hash_ctx *hc,
                       unsigned layer, uint64_t tree, uint32_t keypair,
                       const uint8_t *msg, uint8_t *sig) {
-  uint8_t digits[64];
+  uint8_t digits[WOTS_MAX_LEN];
   uint8_t *chains = sig + (WOTSC_SUM(p) ? 4 : 0);
   if (!wots_digits(p, hc, layer, tree, keypair, msg, sig, digits)) {
     return false;
@@ -274,7 +274,7 @@ static bool wots_sign(const slh_params *p, const slh_hash_ctx *hc,
 #if SLH_SHUFFLE_WOTS
   // The chains in a fresh order (bulk secrets come from one stream: in
   // order).
-  uint8_t order[64];
+  uint8_t order[WOTS_MAX_LEN];
   if (!bulk) shuffle(order, p->wots.len);
 #endif
   for (unsigned c = 0; c < p->wots.len; c++) {
@@ -332,7 +332,7 @@ static bool wots_pk_from_sig(const slh_params *p, const slh_hash_ctx *hc,
                              unsigned layer, uint64_t tree, uint32_t keypair,
                              const uint8_t *msg, const uint8_t *sig,
                              uint8_t *leaf) {
-  uint8_t digits[64];
+  uint8_t digits[WOTS_MAX_LEN];
   const uint8_t *chains = sig + (WOTSC_SUM(p) ? 4 : 0);
   if (WOTSC_SUM(p) == 0) {
     wots_digits(p, hc, layer, tree, keypair, msg, NULL, digits);
@@ -439,10 +439,7 @@ static void prune_up(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
     // Bulk schemes draw all surrogates from one stream, as leanSPHINCS.
     bool bulk = BULK(p) && hc->vt->prf_begin != NULL;
     slh_stream st;
-    if (bulk) {
-      slh_adrs_set_word(&s, 3, p->live[j]);
-      hc->vt->prf_begin(&st, hc, &s);
-    }
+    if (bulk) hc->vt->prf_begin(&st, hc, &s);
     uint8_t pair[2 * SLH_MAX_N];
     for (unsigned z = p->live[j]; z < p->height[j]; z++) {
       memcpy(pair, root, n);
@@ -593,14 +590,6 @@ static bool in_kept(const slh_params *p, const positions *pos) {
   return true;
 }
 
-static bool pruned(const slh_params *p) {
-  if (!SLH_HAVE_PRUNING) return false;
-  for (unsigned j = 0; j < p->d; j++) {
-    if (p->live[j] < p->height[j]) return true;
-  }
-  return false;
-}
-
 // A FORS tree through the backend's fors_tree slot, when it has one and
 // the secrets are not drawn in bulk. False: build it with tree_build.
 static bool fts_tree_slot(const slh_hash_ctx *hc, uint8_t *root,
@@ -635,26 +624,6 @@ static bool keygen_key(const slh_params *p, const slh_hash_vt *vt, slh_key *key,
   if (!key_ctx(&hc, p, vt, key)) {
     memzero(key, sizeof(*key));
     return false;
-  }
-  if (pruned(p) && p->msg_mode != SLH_MSG_ZIP274) {
-    // As leanSPHINCS, the pruning profile enters key derivation: PK.seed
-    // and SK.prf come from SK.seed and the kept heights, so one seed gives
-    // a separate key per profile and never reuses a WOTS key across them.
-    slh_adrs a;
-    slh_adrs_init(&a, vt->adrs_layout);
-    slh_adrs_set_type(&a, ADRS_KEYS);
-    uint32_t kept = 0;
-    for (unsigned j = 0; j + 1 < p->d && j < 4; j++)
-      kept |= p->live[j] << (8 * j);
-    slh_adrs_set_word(&a, 1, p->live[p->d - 1]);
-    slh_adrs_set_word(&a, 2, kept);
-    uint8_t pk_seed[SLH_MAX_N];
-    slh_adrs_set_word(&a, 3, 0);
-    slh_prf(&hc, pk_seed, &a);
-    slh_adrs_set_word(&a, 3, 1);
-    slh_prf(&hc, key->sk_prf, &a);
-    memcpy(key->pk_seed, pk_seed, n);
-    key_ctx(&hc, p, vt, key);
   }
   *ctx = hc;
   memzero(&hc, sizeof(hc));

@@ -207,10 +207,29 @@ static const uint8_t EIP8504_TAG[13] = {0x00, 0x0b, 'l', 'e', 'a', 'n', 'S',
                                         'P',  'H',  'I', 'N', 'C', 'S'};
 #endif
 
+#if SLH_HAVE_EIP8141 && SLH_HASH_KECCAK
+// EIP-8141: FIPS 205's framing of M under the context "leanSPHINCS:160-v1".
+static const uint8_t EIP8141_FRAME[20] = {0x00, 0x12, 'l', 'e', 'a', 'n', 'S',
+                                          'P',  'H',  'I', 'N', 'C', 'S', ':',
+                                          '1',  '6',  '0', '-', 'v', '1'};
+#endif
+
 static void prf_msg(const slh_params *p, const slh_hash_ctx *hc,
                     const slh_key *key, const uint8_t *opt_rand,
                     const uint8_t *msg, size_t msg_len, uint8_t *r) {
   size_t n = p->n;
+#if SLH_HAVE_EIP8141 && SLH_HASH_KECCAK
+  if (p->msg_mode == SLH_MSG_EIP8141) {
+    // R0 = Keccak-256(SK.prf[32] || PK.seed || FRAME || M)[:n].
+    const uint8_t *parts[] = {key->sk_prf, hc->pk_seed, EIP8141_FRAME, msg};
+    const size_t lens[] = {sk_len(p), n, sizeof(EIP8141_FRAME), msg_len};
+    uint8_t out[32];
+    slh_keccak256(parts, lens, 4, out);
+    memcpy(r, out, n);
+    memzero(out, sizeof(out));
+    return;
+  }
+#endif
 #if EIP8504
   if (p->msg_mode == SLH_MSG_EIP8504) {
     // R = Keccak-256(SK.prf[32] || PK.seed || M')[:n], deterministic.
@@ -266,6 +285,18 @@ static void h_msg(const slh_params *p, const slh_hash_ctx *hc, const uint8_t *r,
                   const uint8_t *pk_root, const uint8_t *msg, size_t msg_len,
                   uint8_t *out, size_t m) {
   size_t n = p->n;
+#if SLH_HAVE_EIP8141 && SLH_HASH_KECCAK
+  if (p->msg_mode == SLH_MSG_EIP8141) {
+    // Keccak-256(R || PK.seed || PK.root || FRAME || M): the FORS indices,
+    // then the index as FIPS 205 lays it out (m <= 32 bytes).
+    const uint8_t *parts[] = {r, hc->pk_seed, pk_root, EIP8141_FRAME, msg};
+    const size_t lens[] = {n, n, n, sizeof(EIP8141_FRAME), msg_len};
+    uint8_t d[32];
+    slh_keccak256(parts, lens, 5, d);
+    memcpy(out, d, m);
+    return;
+  }
+#endif
 #if SLH_HAVE_BONSAI
   if (zip274(p)) {
     uint8_t d[64];

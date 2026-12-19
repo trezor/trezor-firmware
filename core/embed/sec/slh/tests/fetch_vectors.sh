@@ -10,20 +10,25 @@
 #     names, tests/cryptography/sphincs), saved under <dir>/eip8504
 #     (EIP8504_DIR of `make eip8504`); EthLib's SHA256SUMS, pinned here,
 #     checks each file
+#   - EIP-8141 (leanSPHINCS) vectors (ethereum/lean-sphincs at the commit
+#     EIP-8141 pins: formal/Tests/Spec.lean, evm/test/LeanSphincs.t.sol),
+#     saved under <dir>/eip8141 (EIP8141_DIR of `make eip8141`)
 #
 # Usage: fetch_vectors.sh <dir>
 #   make acvp ACVP_DIR=<dir>; make bonsai BONSAI_KAT=<dir>/bonsai_kat.json
-#   make eip8504 EIP8504_DIR=<dir>/eip8504
+#   make eip8504 EIP8504_DIR=<dir>/eip8504; make eip8141 EIP8141_DIR=<dir>/eip8141
 set -euo pipefail
 
 DIR=${1:?usage: fetch_vectors.sh <dir>}
 ACVP_COMMIT=c719d09ba78c58c8a2083f0967c23fafb2e088bc
 BONSAI_COMMIT=d3d4d433e81c008ceb383270b7be3a92a6582aac
 ETHLIB_COMMIT=c4474ed422d83b6b735ef802ee43960abe1b788f
+LEAN_COMMIT=27c690a43fef4df2077002ab50bbbd0fd5c79f49
 
 ACVP_URL=https://raw.githubusercontent.com/usnistgov/ACVP-Server/$ACVP_COMMIT/gen-val/json-files
 BONSAI_URL=https://raw.githubusercontent.com/valargroup/bonsai/$BONSAI_COMMIT/vectors
 ETHLIB_URL=https://raw.githubusercontent.com/ethereum/EthLib/$ETHLIB_COMMIT/tests/cryptography/sphincs
+LEAN_URL=https://raw.githubusercontent.com/ethereum/lean-sphincs/$LEAN_COMMIT
 
 mkdir -p "$DIR"
 cd "$DIR"
@@ -49,3 +54,13 @@ grep -v '^#' SHA256SUMS | while read -r _ f; do
   curl -sSfL --retry 3 -o "$f" "$ETHLIB_URL/$f"
 done
 sha256sum -c --quiet SHA256SUMS
+
+cd "$DIR"
+mkdir -p eip8141
+cd eip8141
+curl -sSfL --retry 3 -o Spec.lean "$LEAN_URL/formal/Tests/Spec.lean"
+curl -sSfL --retry 3 -o LeanSphincs.t.sol "$LEAN_URL/evm/test/LeanSphincs.t.sol"
+sha256sum -c - <<'EOF'
+3d3938965e5c052a1d9aa66d55d1e87500d3311381b67447d70e0ded9b8b9c2c  Spec.lean
+b2164bb9356582df576a12c7a04f98b29e17da8577120bf967eeec28b377abc5  LeanSphincs.t.sol
+EOF

@@ -39,12 +39,13 @@
 #include "blake2s.h"
 #endif
 
-// Address types beyond FIPS 205, for the cost models only.
+// Address types beyond FIPS 205: leanSPHINCS's (7, 8; 9 is its key
+// derivation, slh_eip8141.c), then the message
+// hashes of a Keccak or BLAKE2 backend outside ZIP 274 and the EIPs.
 #define ADRS_WOTSC_ENCODE 7
-#define ADRS_MSG_DIGEST 8
-#define ADRS_MSG_RANDOM 9
-#define ADRS_SURROGATE 10  // pruned levels: word 3 = the level
-#define ADRS_KEYS 11       // key derivation of a pruned profile
+#define ADRS_SURROGATE 8  // pruned levels: word 3 = the level (non-bulk)
+#define ADRS_MSG_DIGEST 10
+#define ADRS_MSG_RANDOM 11
 
 #define WOTSC_MAX_TRIES (1u << 20)
 #define R_MAX_TRIES (1u << 16)  // grinding R: pruned layers
@@ -54,6 +55,9 @@
 #define WOTSC_SUM(p) (SLH_HAVE_WOTSC ? (p)->wotsc_sum : 0)
 #define WOTSC_ZERO(p) (SLH_HAVE_WOTSC ? (p)->wotsc_zero : 0)
 #define BULK(p) (SLH_HAVE_BULK && (p)->wots.bulk)
+// Chains of one WOTS key: 64 (WOTS+C sets), more where the profile allows
+// (SLH-DSA-*-128-24: 68).
+#define WOTS_MAX_LEN (SLH_MAX_WOTS_LEN > 64 ? SLH_MAX_WOTS_LEN : 64)
 
 static inline unsigned log2_w(const slh_params *p) {
   return p->wots.w == 4 ? 2 : p->wots.w == 8 ? 3 : 4;

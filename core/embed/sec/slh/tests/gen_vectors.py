@@ -5,7 +5,13 @@ from pathlib import Path
 
 from check_slh_hash import reference
 
-VARIANTS = (("sha2", 16), ("shake", 16), ("keccak", 16), ("blake2", 20))
+VARIANTS = (
+    ("sha2", 16),
+    ("shake", 16),
+    ("keccak", 16),
+    ("keccak-c", 16),
+    ("blake2", 20),
+)
 KINDS = ("F", "H", "PRF", "T35", "CHAIN", "LEAF")
 
 out = [

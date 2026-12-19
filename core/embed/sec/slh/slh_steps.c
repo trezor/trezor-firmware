@@ -195,8 +195,18 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
 #endif
     {
       memcpy(rc, r, n);
-      for (unsigned i = 0; i < 4 && c; i++)
-        rc[n - 1 - i] ^= (uint8_t)(c >> (8 * i));
+      if (SLH_HAVE_EIP8141 && p->msg_mode == SLH_MSG_EIP8141) {
+        // EIP-8141: R0 + c, a big-endian number modulo 2^(8 n).
+        uint32_t carry = c;
+        for (unsigned i = n; i-- > 0 && carry;) {
+          carry += rc[i];
+          rc[i] = (uint8_t)carry;
+          carry >>= 8;
+        }
+      } else {
+        for (unsigned i = 0; i < 4 && c; i++)
+          rc[n - 1 - i] ^= (uint8_t)(c >> (8 * i));
+      }
     }
     h_msg(p, &s->hc, rc, key->pk_root, msg, msg_len, s->a.digest, m);
     parse_positions(p, s->a.digest, &pos);
@@ -618,7 +628,7 @@ static bool run_unit_hashed(slh_sign_session *s, size_t room) {
   unsigned u = s->a.unit;
   if (u >= p->k + p->d) return false;  // every unit done: none repeats
   unsigned parts = unit_parts(p, u);
-  uint8_t digits[64];
+  uint8_t digits[WOTS_MAX_LEN];
   size_t total = 0;
   bool ok = true;
   JITTER(&s->hc, SLH_JITTER_UNIT_BITS);
@@ -723,7 +733,8 @@ static bool run_unit(slh_sign_session *s) {
     unsigned u = s->a.unit;
     if (u >= p->k + p->d) return false;  // every unit done: none repeats
     unsigned parts = unit_parts(p, u);
-    uint8_t da[64], db[64];  // each pass's chain lengths, for this layer
+    uint8_t da[WOTS_MAX_LEN],
+        db[WOTS_MAX_LEN];  // each pass's chain lengths, for this layer
     bool ok = true;
     for (unsigned i = 0; i < parts && ok; i++) {
       ok = check_part(s, i, da, db, i + 1 == parts);

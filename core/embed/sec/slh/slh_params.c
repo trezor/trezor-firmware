@@ -38,6 +38,21 @@ const slh_params slh_params_128s = {
 };
 #endif
 
+#if SLH_HAVE_128_24
+// NIST SP 800-230 (initial public draft) SLH-DSA-*-128-24: one tree of
+// height 22, FORS 6 x 2^24, w 4; at most 2^24 signatures per key.
+const slh_params slh_params_128_24 = {
+    .name = "128-24",
+    .n = 16,
+    .d = 1,
+    .height = {22},
+    .live = {22},
+    .wots = {68, 4, 0},
+    .k = 6,
+    .a = 24,
+};
+#endif
+
 // SHRINCS BIP 5a6878a stateless fallback: h 45, d 5, k 10, a 13.
 #if SLH_HAVE_SHRINCS
 const slh_params slh_params_shrincs = {
@@ -85,19 +100,23 @@ const slh_params slh_params_bonsai_custody = {
 };
 #endif
 
-#if SLH_HAVE_LEAN
-// leanSPHINCS (scripts/scheme.py): layers 5/5/18, standard users keep the
-// first 2^10 top leaves; WOTS+C v 36, w 16, T 340; FORS k 16, a 10.
-const slh_params slh_params_lean = {
-    .name = "lean",
-    .n = 18,
+#if SLH_HAVE_EIP8141
+// EIP-8141 leanSPHINCS (ethereum/lean-sphincs 27c690a, Scheme/Spec.lean):
+// n 20, layers 5/5/20 of which the standard profile keeps 5/5/10, WOTS+C
+// with 40 4-bit digits summing to 375 and secrets in one SHAKE256 stream
+// per key, FORS 17 x 2^10, SK.seed and SK.prf of 32 bytes.
+const slh_params slh_params_eip8141 = {
+    .name = "eip8141",
+    .n = 20,
     .d = 3,
-    .height = {5, 5, 18},
+    .height = {5, 5, 20},
     .live = {5, 5, 10},
-    .wots = {36, 16, 1},  // secrets in bulk, as leanSPHINCS
-    .wotsc_sum = 340,
-    .k = 16,
+    .wots = {40, 16, 1},
+    .wotsc_sum = 375,
+    .k = 17,
     .a = 10,
+    .sk_len = 32,
+    .msg_mode = SLH_MSG_EIP8141,
 };
 #endif
 
@@ -125,14 +144,17 @@ const slh_params *const slh_params_all[] = {
 #if SLH_HAVE_128S
     &slh_params_128s,
 #endif
+#if SLH_HAVE_128_24
+    &slh_params_128_24,
+#endif
 #if SLH_HAVE_SHRINCS
     &slh_params_shrincs,
 #endif
 #if SLH_HAVE_BONSAI
     &slh_params_bonsai,
 #endif
-#if SLH_HAVE_LEAN
-    &slh_params_lean,
+#if SLH_HAVE_EIP8141
+    &slh_params_eip8141,
 #endif
 };
 const size_t slh_params_count =
@@ -162,11 +184,18 @@ bool slh_backend_fits(const slh_params *p, const slh_hash_vt *vt) {
 #else
   if (zip274(p)) return false;
 #endif
+  // The leanSPHINCS sets on the Keccak backend of their address layout.
   bool eip8504 = SLH_HAVE_EIP8504 && p->msg_mode == SLH_MSG_EIP8504;
-#if SLH_HASH_KECCAK
+  bool eip8141 = SLH_HAVE_EIP8141 && p->msg_mode == SLH_MSG_EIP8141;
+#if SLH_HASH_KECCAK && SLH_HAVE_EIP8504
   if (eip8504 != (vt == &slh_hash_keccak)) return false;
 #else
   if (eip8504) return false;
+#endif
+#if SLH_HASH_KECCAK && SLH_HAVE_EIP8141
+  if (eip8141 != (vt == &slh_hash_keccak_c)) return false;
+#else
+  if (eip8141) return false;
 #endif
   return true;
 }
@@ -204,7 +233,7 @@ bool slh_params_valid(const slh_params *p) {
   unsigned w = p->wots.w, len = p->wots.len;
   if (w != 4 && w != 8 && w != 16) return false;
   unsigned lw = log2_w(p);
-  if (len < 1 || len > 64) return false;
+  if (len < 1 || len > WOTS_MAX_LEN) return false;
   // The buffers sized by the profile hold a WOTS key of len chains of n.
   if ((size_t)len * p->n > (size_t)SLH_MAX_WOTS_LEN * SLH_MAX_N) return false;
   if (p->wotsc_sum == 0) {
@@ -223,7 +252,7 @@ bool slh_params_valid(const slh_params *p) {
   if (p->sk_len != 0 && (p->sk_len < p->n || p->sk_len > SLH_MAX_SK)) {
     return false;
   }
-  if (p->msg_mode > SLH_MSG_ZIP274 ||
+  if (p->msg_mode > SLH_MSG_EIP8141 ||
       (p->msg_mode == SLH_MSG_ZIP274 &&
        (!SLH_HAVE_BONSAI || p->n != 20 || digest_bytes(p) > 64 ||
         total_height(p) > 32))) {

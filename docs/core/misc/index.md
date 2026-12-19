@@ -10,3 +10,5 @@ Topics that do not fit elsewhere:
 - [Translation data format](translations.md)
 - [Optiga configuration](optiga.md)
 - [Tropic configurations](tropic_configs.md)
+- [SLH signing framework](slh-signing-framework.md)
+- [SLH fault countermeasures](slh-fault-countermeasures.md)

@@ -34,6 +34,7 @@ LAYOUT = {
     "shake": "full",
     "shake128": "full",
     "keccak": "full",
+    "keccak-c": "c",
     "blake2": "c",
 }
 # Other implementations of the same constructions.
@@ -47,7 +48,7 @@ def thash(name: str, pk: bytes, a: bytes, msg: bytes, n: int, t: bool = False) -
         return hashlib.shake_256(pk + a + msg).digest(n)
     if name == "shake128":
         return hashlib.shake_128(pk + a + msg).digest(n)
-    if name == "keccak":
+    if name in ("keccak", "keccak-c"):
         return k256(pk + a + msg)[:n]
     if name == "blake2":
         if t:

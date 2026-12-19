@@ -1,0 +1,142 @@
+# SLH signing framework
+
+One signer for FIPS 205 SLH-DSA and the SPHINCS-family schemes built on it,
+in `core/embed/sec/slh`. A parameter set is a table entry and a hash is a
+backend behind one interface, so every scheme shares the same trees, WOTS,
+FORS, stepped signing and fault countermeasures
+([SLH fault countermeasures](slh-fault-countermeasures.md)). It is built
+into `--benchmark` firmware only; the code-level guide is the
+[README](../../../core/embed/sec/slh/README.md), the measurements are in
+[SLH-DSA benchmarks](../../tests/slh-benchmarks.md).
+
+## Schemes
+
+| scheme | specification | build | n | layers (kept) | WOTS | FORS | hash | signature |
+|---|---|---|--:|---|---|---|---|--:|
+| **SLH-DSA-128s** | FIPS 205 (NIST ACVP vectors) | always | 16 | 7 × 9 | w 16, 35 chains | 14 × 2^12 | SHA-256, SHAKE256 | 7,856 B |
+| SHRINCS fallback | BIP (SHRINCS), stateless part | always | 16 | 5 × 9 | w 16, 35 chains | 10 × 2^13 | SHA-256 | 5,777 B |
+| leanSPHINCS | EIP-8141 (ethereum/lean-sphincs 27c690a: Lean and Solidity vectors) | `SLH_HAVE_EIP8141` | 20 | 5/5/20 (5/5/10) | WOTS+C, w 16, 40 chains | 17 × 2^10 | Keccak-256 over ADRSc | 6,772 B |
+| Bonsai | ZIP 274 (valargroup KATs) | `SLH_HAVE_BONSAI` | 20 | 8/8/16 (7/7/9) | WOTS+C, 53 × 3 bits | 18 × 2^10 | BLAKE2s, BLAKE2b for T | 7,812 B |
+| leanSPHINCS | EIP-8504 (EthLib vectors) | `SLH_HAVE_EIP8504` | 16 | 8/8/10 | WOTS+C, w 4, 64 chains | 24 × 2^10 | Keccak-256 | 7,740 B |
+| SLH-DSA-SHA2-128-24 | NIST SP 800-230 draft (sphincsplus with its parameters) | `SLH_HAVE_128_24` | 16 | 1 × 22 | w 4, 68 chains | 6 × 2^24 | SHA-256 | 3,856 B |
+
+Each scheme passes its official vectors on the host and as a known-answer
+check on the device (128-24: on the host, against the reference).
+`slh_backend_fits` ties each scheme to its hash: ZIP 274 to BLAKE2, EIP-8141
+to Keccak over ADRSc, EIP-8504 to Keccak over ADRS, the rest to SHA-2 or
+SHAKE. Builds leave out the schemes behind a switch (`slh_config.h`);
+secmon builds the FIPS 205 sets and SHRINCS, CI also ZIP 274 and EIP-8141.
+
+## Architecture
+
+```
+ benchmark app (core/src/apps/benchmark/slh.py)
+        │ syscall
+        ▼
+ kernel ──smcall──► secmon (T3W1, T3T2)    or the coreapp itself (other models)
+                     │
+   entry             ▼  bench/slh_secure_bench.c: one operation per call,
+                     │  busy word, known answers
+   schemes           ├─ slh_shrincs.c  slh_bonsai.c  slh_eip8141.c  slh_eip8504.c
+                     ▼
+   steps          slh_steps.c: keygen and signing in steps (progress bar),
+                     │  the two passes, comparison and release
+   core           slh_sign.c  slh_msg.c  slh_params.c: trees, FORS,
+                     │  positions, message hashing, parameter sets
+   WOTS           slh_wots.c: chains, keys, WOTS+C
+                     ▼
+   hash interface slh_hash.h  slh_hash_vt: seed, thash, T stream,
+                     │  optional chain / WOTS-leaf / FORS slots
+        ┌────────────┼──────────────┬──────────────┐
+        ▼            ▼              ▼              ▼
+   HASH driver   software SHA-2   Keccak         BLAKE2
+   (STM32U5,     sha2-opt /       (ML-DSA's      (own compression in fast,
+    secmon)      sha2-small       permutation)    trezor-crypto in small)
+```
+
+- **One translation unit.** The steps and core modules build as
+  `slh_signer.c`, so their shared internals stay static and inline.
+- **One world.** The signer runs in secmon where the HASH peripheral is
+  (secure-only), else in the coreapp. In secmon, while the signer runs,
+  smcalls that would use the HASH engine are refused.
+- **Steps.** Keygen and signing run a step at a time (a FORS tree, a layer),
+  so the caller draws the progress bar between steps and no step holds the
+  CPU for long.
+
+## Two implementations
+
+`SLH_SMALL` picks one at build time; both make the same signatures.
+
+| | fast (`SLH_SMALL=0`, default) | small (`SLH_SMALL=1`) |
+|---|---|---|
+| goal | shortest signing time | least flash |
+| HASH driver | -O2, every digest inline, its own FORS walk | -Os, one shared PRF digest, the core walks FORS |
+| BLAKE2 | one compression per hash, own code at -O2 | trezor-crypto, which secmon already links |
+| software SHA-2 | `sha2-opt`: unrolled compression, chain slots | `sha2-small`: trezor-crypto's compression |
+| progress bar | by hash work | by steps |
+
+On a Safe 7 (secmon, HASH peripheral, the CI default: 128s, SHRINCS, ZIP
+274, EIP-8141; the progress bar drawn):
+
+| | fast | small |
+|---|--:|--:|
+| **framework flash** | **26,463 B** | **23,292 B** |
+| secmon default flash (128s and SHRINCS only) | 17,283 B | 15,360 B |
+| static RAM, worst stack | 1,574 B, 6.5 KB | 1,574 B, 6.5 KB |
+| 128s sign | 3,629.1 ms | 4,472.9 ms |
+| SHRINCS sign | 2,855.4 ms | 3,861.6 ms |
+| Bonsai (ZIP 274) sign, top tree cached | 5,782.3 ms | 9,134.5 ms |
+| leanSPHINCS (EIP-8141) sign, top tree cached | 10.80 s | 10.96 s |
+
+Redundant signing, the mode to ship, takes about twice these times. The
+full tables, the coreapp numbers and each optimization's measured cost are in
+[SLH-DSA benchmarks](../../tests/slh-benchmarks.md).
+
+## Trade-offs
+
+- **Speed against flash.** Anything that buys speed with flash goes into
+  fast only, anything that saves flash at a speed cost into small only. Code
+  that is neither faster nor smaller is not kept: the bit-interleaved Keccak
+  permutation in C was 7.9% slower than ML-DSA's, and unrolling the BLAKE2s
+  rounds cost 4.8 KB for nothing.
+- **Shared code.** The signer reuses what the image already links:
+  ML-DSA's Keccak-f[1600], trezor-crypto's SHA-256 and BLAKE2s. EIP-8504's
+  Keccak-256 runs on the Keccak backend's sponge, so no SHA-3 is linked.
+- **Software hashes stay slow.** The leanSPHINCS sets spend 85% of their
+  time in the Keccak permutation (EIP-8141 about 83,000 per signature,
+  EIP-8504 about 260,000); only an assembly permutation would speed them up.
+- **Schemes behind switches.** A build pays only for the schemes it turns
+  on: ZIP 274 adds about 6 KB fast (5 KB small) plus BLAKE2b, EIP-8141 about
+  5 KB, EIP-8504 about 4 KB, 128-24 8 bytes.
+- **Security over speed.** Fault hardening costs about 1.7 KB of flash and
+  about 1% of time on top of the second pass. Redundant signing doubles the
+  time and is what BIP 363 requires.
+- **Pruned and cached trees.** The drafts keep fewer leaves per tree
+  (Bonsai, leanSPHINCS) and keygen caches the top tree, which signing reuses
+  after checking its path against PK.root.
+
+## Configuration
+
+`inc/sec/slh_config.h` holds every switch; set them per build with
+`SLH_DEFINES` (every world) or `SLH_DEFINES_SECURE` (the signer's world).
+
+- **Profile**: the default profile has every scheme; `SLH_PROFILE_128S_SHRINCS`
+  (secmon, coreapp) limits n, layers, FORS trees and WOTS chains to those
+  two schemes and sizes the state for them.
+- **Schemes**: `SLH_HAVE_EIP8141`, `SLH_HAVE_BONSAI`, `SLH_HAVE_EIP8504`,
+  `SLH_HAVE_128_24` (off in secmon's profile), with the hash they need
+  (`SLH_HASH_KECCAK`; BLAKE2 follows Bonsai) and the limits `SLH_MAX_*`.
+- **Implementation**: `SLH_SMALL`.
+- **Countermeasures**: see
+  [SLH fault countermeasures](slh-fault-countermeasures.md#configuration).
+
+## Tests
+
+- Host (`make -C core/embed/sec/slh/tests test switches profiles`): hash
+  vectors for every backend, signing against the sphincsplus reference, every
+  build switch and profile, fault injection, step fuzzing.
+- Official vectors (`fetch_vectors.sh`, `make acvp bonsai eip8504`): NIST
+  ACVP for 128s, the ZIP 274 KATs, the EIP-8504 EthLib vectors.
+- Device: `tests/device_tests/test_benchmark_slh.py`, and the CI workflow
+  `.github/workflows/core-slh-bench.yml`, which builds, flashes and times fast
+  and small on each model and prints the flash per part.

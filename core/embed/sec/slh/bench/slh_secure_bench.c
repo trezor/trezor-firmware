@@ -21,6 +21,7 @@
 
 #include <sec/slh_bench.h>
 #include <sec/slh_bonsai.h>
+#include <sec/slh_eip8141.h>
 #include <sec/slh_eip8504.h>
 #include <sec/slh_secure_bench.h>
 #include <sec/slh_shrincs.h>
@@ -32,12 +33,13 @@
 // Backend names in slh_bench_variants, by slh_secure_variant.
 static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
     "sha2",   "sha2-opt",   "shake",  "sha2-hw-reseed",
-    "blake2", "sha2-small", "keccak",
+    "blake2", "sha2-small", "keccak", "keccak-c",
 };
 
-// The hash family of each variant: 0 SHA-2, 1 SHAKE, 2 BLAKE2, 3 Keccak.
+// The hash family of each variant: 0 SHA-2, 1 SHAKE, 2 BLAKE2, 3 Keccak
+// over ADRS, 4 Keccak over ADRSc.
 static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
-    0, 0, 1, 0, 2, 0, 3,
+    0, 0, 1, 0, 2, 0, 3, 4,
 };
 
 // By slh_secure_params; NULL where this world's profile leaves a set out.
@@ -59,6 +61,11 @@ static const slh_params *const params_list[SLH_SECURE_PARAMS_COUNT] = {
 #endif
 #if SLH_HAVE_EIP8504
     &slh_params_eip8504,
+#else
+    NULL,
+#endif
+#if SLH_HAVE_EIP8141
+    &slh_params_eip8141,
 #else
     NULL,
 #endif
@@ -108,6 +115,15 @@ typedef struct {
   uint8_t msg[32];
   uint8_t sig_sha256[32];
 } eip8504_vector;
+
+// EIP-8141 (leanSPHINCS): the standard-profile key of a 32-byte seed and
+// its signature of a 40-byte message (lean-sphincs's Tests/Spec.lean).
+typedef struct {
+  uint8_t seed[32];
+  uint8_t pk[40];
+  uint8_t msg[40];
+  uint8_t sig_sha256[32];
+} eip8141_vector;
 
 // ZIP 274 (Bonsai): the regular key of the secret K and PK.seed S, and its
 // (deterministic) signature of msg under ctx.
@@ -250,6 +266,13 @@ static bool bonsai_check(const void *arg, uint8_t *sig, size_t len) {
 }
 #endif
 
+#if SLH_HAVE_EIP8141 && SLH_HASH_KECCAK
+static bool eip8141_check(const void *arg, uint8_t *sig, size_t len) {
+  const eip8141_vector *v = arg;
+  return eip8141_verify(v->pk, sizeof(v->pk), v->msg, sizeof(v->msg), sig, len);
+}
+#endif
+
 #if SLH_HAVE_EIP8504 && SLH_HASH_KECCAK
 static bool eip8504_check(const void *arg, uint8_t *sig, size_t len) {
   const eip8504_vector *v = arg;
@@ -323,7 +346,7 @@ static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
   }
 #endif
 #if SLH_HAVE_EIP8504 && SLH_HASH_KECCAK
-  else if (params == SLH_SECURE_LEAN) {
+  else if (params == SLH_SECURE_EIP8504) {
     const eip8504_vector *v = &eip8504_official;
     if (variant_family[variant] != 3 || work_len < EIP8504_SIG_BYTES) return 0;
     slh_key key;
@@ -338,6 +361,27 @@ static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
     ok = ok && len == EIP8504_SIG_BYTES &&
          memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
          verifies_and_rejects(eip8504_check, v, work, len);
+  }
+#endif
+#if SLH_HAVE_EIP8141 && SLH_HASH_KECCAK
+  else if (params == SLH_SECURE_EIP8141) {
+    const eip8141_vector *v = &eip8141_official;
+    if (variant_family[variant] != 4 || work_len < EIP8141_SIG_BYTES) return 0;
+    // The standard profile's keygen builds 2^10 one-time keys.
+    uint8_t *cache = work + EIP8141_SIG_BYTES;
+    if (work_len < EIP8141_SIG_BYTES + slh_top_cache_bytes(p)) return 0;
+    slh_key key;
+    uint8_t pk[EIP8141_PK_BYTES];
+    ok = eip8141_keygen(v->seed, sizeof(v->seed), &key, cache);
+    eip8141_pubkey(&key, pk);
+    ok = ok && memcmp(pk, v->pk, sizeof(pk)) == 0;
+    size_t len =
+        eip8141_sign(&key, v->msg, sizeof(v->msg), cache, SLH_SIGN_FAST, work);
+    memzero(&key, sizeof(key));
+    sha256_Raw(work, len, digest);
+    ok = ok && len == EIP8141_SIG_BYTES &&
+         memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
+         verifies_and_rejects(eip8141_check, v, work, len);
   }
 #endif
 #if SLH_HAVE_BONSAI && SLH_HASH_BLAKE2

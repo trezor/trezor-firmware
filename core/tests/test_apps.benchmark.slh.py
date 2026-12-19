@@ -18,15 +18,22 @@ if slh_benchmark:
         VERIFY,
     )
 
-# Key (4n) + top-tree cache + signature.
+# Key (SK.seed, SK.prf, PK.seed, PK.root) + top-tree cache + signature.
 WORK_BYTES = {
     "128s": 64 + 512 * 16 + 7856,
-    "128f": 64 + 8 * 16 + 17088,
     "shrincs": 64 + 512 * 16 + 5776,
     "bonsai": 80 + 512 * 20 + 7812,
-    "lean": 72 + 1024 * 18 + 5646,
-    "shrimps": 64 + 4096 * 16 + 2564,
+    "eip8504": 96 + 1024 * 16 + 7740,
+    "eip8141": 104 + 1024 * 20 + 6772,
 }
+# The sets with a hash of their own, and their backend (slh_backend_fits).
+OWN = {"bonsai": "blake2", "eip8504": "keccak", "eip8141": "keccak-c"}
+
+
+def fits(variant: str, params: str) -> bool:
+    if params in OWN:
+        return OWN[params] == variant
+    return variant not in OWN.values()
 
 
 @unittest.skipUnless(slh_benchmark, "requires a --benchmark build")
@@ -40,7 +47,8 @@ class TestSlhBenchmark(unittest.TestCase):
                     # only the host tests' reference.
                     self.assertEqual(size, 0, variant)
                 else:
-                    self.assertEqual(size, WORK_BYTES[params], variant)
+                    want = WORK_BYTES[params] if fits(variant, params) else 0
+                    self.assertEqual(size, want, (variant, params))
         self.assertEqual(slh_benchmark.work_bytes(len(VARIANTS), 0), 0)
         self.assertEqual(slh_benchmark.work_bytes(0, len(PARAMS)), 0)
 
@@ -49,8 +57,8 @@ class TestSlhBenchmark(unittest.TestCase):
             if slh_benchmark.work_bytes(v, 0):
                 self.assertTrue(slh_benchmark.run(KAT, v, 0, None), variant)
 
-    def test_128f(self):
-        p = PARAMS.index("128f")
+    def test_sign_verify(self):
+        p = PARAMS.index("shrincs")
         for v, variant in enumerate(VARIANTS):
             if not slh_benchmark.work_bytes(v, p):
                 continue

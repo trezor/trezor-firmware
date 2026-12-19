@@ -68,6 +68,7 @@ PARTS = (
     ("SHRINCS (BIP)", r"slh_shrincs"),
     ("Bonsai (ZIP 274)", r"slh_bonsai"),
     ("leanSPHINCS (EIP-8504)", r"slh_eip8504"),
+    ("leanSPHINCS (EIP-8141)", r"slh_eip8141"),
     ("HASH peripheral driver", r"slh_hash_sha2_hw"),
     ("software SHA-2 (sha2-opt, sha2-small)", r"slh_bench_sha2(?:_small)?"),
     ("Keccak backend", r"slh_hash_keccak"),

@@ -1,7 +1,8 @@
 # SLH signing framework
 
 One signer for FIPS 205 SLH-DSA and the SPHINCS-family drafts (SHRINCS
-fallback, Bonsai / ZIP 274, leanSPHINCS, EIP-8504) on pluggable hash
+fallback, Bonsai / ZIP 274, leanSPHINCS as EIP-8141 and EIP-8504, the
+SP 800-230 draft's SLH-DSA-SHA2-128-24) on pluggable hash
 backends. A parameter set is a table entry, not new code. Built into
 `--benchmark` firmware only; see
 [docs/tests/slh-benchmarks.md](../../../../docs/tests/slh-benchmarks.md).
@@ -13,7 +14,7 @@ backends. A parameter set is a table entry, not new code. Built into
 | entry | `bench/slh_secure_bench.c` | one operation per call: keygen, sign (whole or in steps), verify, known answers |
 | steps | `slh_steps.c` | signing and keygen in steps: the one signing engine, the redundant computation and its hardening |
 | core | `slh_sign.c`, `slh_msg.c`, `slh_params.c`, `slh_core.h` | trees, WOTS, FORS, positions, one-call keygen / sign / verify; message hashing (FIPS 205, ZIP 274, EIP-8504); parameter sets |
-| schemes | `slh_shrincs.c`, `slh_bonsai.c`, `slh_eip8504.c` | SHRINCS, Bonsai (ZIP 274) and leanSPHINCS (EIP-8504) on the core |
+| schemes | `slh_shrincs.c`, `slh_bonsai.c`, `slh_eip8141.c`, `slh_eip8504.c` | SHRINCS, Bonsai (ZIP 274) and leanSPHINCS (EIP-8141, EIP-8504) on the core |
 | WOTS | `slh_wots.c` | chains, keys, WOTS+C |
 | hash interface | `inc/sec/slh_hash.h`, `slh_hash.c` | `slh_hash_vt`: the backend slots |
 | backends | `stm32u5/slh_hash_sha2_hw.c`, `bench/slh_bench_sha2*.c`, `slh_hash_keccak.c`, `slh_hash_blake2.c` | the hashes |
@@ -50,7 +51,8 @@ H_msg and PRF_msg run once per signature, in the scheme layer.
 | `sha2` | SHA-256, plain | host tests' reference |
 | `shake` | SHAKE256 (on ML-DSA's sponge where ML-DSA is linked) | where built |
 | `blake2` | BLAKE2s / BLAKE2b | Bonsai (ZIP 274) |
-| `keccak` | Keccak-256 | leanSPHINCS (EIP-8504) |
+| `keccak` | Keccak-256 over ADRS | leanSPHINCS (EIP-8504) |
+| `keccak-c` | Keccak-256 over ADRSc | leanSPHINCS (EIP-8141) |
 | `shake128` | comparisons only | host |
 
 Every SHA-2 backend gives the same keys and signatures.
@@ -59,6 +61,8 @@ Every SHA-2 backend gives the same keys and signatures.
 
 - **Profile** (per world, `build.rs`): `128s_shrincs` (secmon, coreapp) or
   every set; the limits size stack frames and per-key state.
+- **Schemes**: SLH-DSA-128s and SHRINCS always; `SLH_HAVE_EIP8141`,
+  `SLH_HAVE_BONSAI`, `SLH_HAVE_EIP8504`, `SLH_HAVE_128_24` add the others.
 - **Implementation**: `SLH_SMALL=0` fast (shortest signing time: the HASH
   driver and the BLAKE2 backend at -O2, BLAKE2s as one compression per
   hash), `1` small (least flash: the HASH driver at -Os with one shared PRF

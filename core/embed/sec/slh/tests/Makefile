@@ -14,7 +14,8 @@ REF_SRCS := ref_leaf.c $(REF)/address.c $(REF)/hash_sha2.c $(REF)/sha2.c \
 	$(REF)/thash_sha2_simple.c $(REF)/utils.c $(REF)/utilsx1.c \
 	$(REF)/wots.c $(REF)/wotsx1.c
 CFLAGS := -std=gnu11 -O2 -Wall -Wextra -Werror -DSLH_TEST_HOOKS -I../inc -I.. -I. \
-	-I$(CRYPTO) -DSLH_HASH_SHA2_HW=1 -DSLH_HW_MOCK -DSLH_HASH_SHA2_SMALL=1
+	-I$(CRYPTO) -DSLH_HASH_SHA2_HW=1 -DSLH_HW_MOCK -DSLH_HASH_SHA2_SMALL=1 \
+	-DSLH_HAVE_BONSAI=1 -DSLH_HAVE_EIP8504=1
 REF_CFLAGS := -std=gnu11 -O2 -I$(REF) -DPARAMS=sphincs-sha2-128s
 SIGN_SRCS := $(filter-out test_slh_hash.c,$(SRCS)) ../slh_signer.c \
 	test_slh_sign.c $(CRYPTO)/hmac.c $(CRYPTO)/options.h
@@ -54,14 +55,16 @@ test_shrincs: $(SHRINCS_SRCS) ../inc/sec/slh_shrincs.h ../inc/sec/slh_sign.h
 
 # SHRINCS as the only set: SLH_MAX_SIG_BYTES is then one SHRINCS signature.
 test_shrincs_only: $(SHRINCS_SRCS) ../inc/sec/slh_shrincs.h ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) -DSLH_HAVE_128S=0 -DSLH_HAVE_128F=0 -DSLH_HAVE_DRAFTS=0 \
-		-DSLH_HAVE_EIP8504=0 -o $@ $(SHRINCS_SRCS)
+	$(CC) $(CFLAGS) -DSLH_HAVE_128S=0 -USLH_HAVE_BONSAI -USLH_HAVE_EIP8504 \
+		-DSLH_HAVE_EIP8141=0 -o $@ $(SHRINCS_SRCS)
 
 # The benchmark app's secure entry point; `vectors` regenerates its known
-# answers (bench/slh_secure_bench_vectors.h).
+# answers (bench/slh_secure_bench_vectors.h). The tests build Bonsai and
+# EIP-8504 (CFLAGS), which builds leave out by default; the switches
+# include those defaults.
 SECURE_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
-	../slh_shrincs.c ../slh_bonsai.c ../slh_eip8504.c ../bench/slh_secure_bench.c \
-	test_secure_bench.c
+	../slh_shrincs.c ../slh_bonsai.c ../slh_eip8504.c ../slh_eip8141.c \
+	../bench/slh_secure_bench.c test_secure_bench.c
 
 test_secure_bench: $(SECURE_SRCS) ../inc/sec/slh_secure_bench.h \
 		../bench/slh_secure_bench_vectors.h \
@@ -77,7 +80,8 @@ vectors: test_secure_bench
 
 # The secure entry point under secmon's profile (slh_config.h).
 test_secure_bench_128s_shrincs: $(SECURE_SRCS)
-	$(CC) $(CFLAGS) -DSLH_PROFILE_128S_SHRINCS -o $@ $(filter-out ../slh_hash_keccak.c ../slh_hash_blake2.c,$(SECURE_SRCS))
+	$(CC) $(CFLAGS) $(SECURE_PROFILE) \
+		-o $@ $(filter-out ../slh_hash_keccak.c ../slh_hash_blake2.c,$(SECURE_SRCS))
 
 # The redundant computation of the whole signature, buffered.
 test_secure_bench_whole: $(SECURE_SRCS)
@@ -128,13 +132,15 @@ acvp: test_slh_acvp
 	./test_slh_acvp acvp_vectors.txt
 
 # The device's official vectors (known-answers): ACVP, the SHRINCS BIP,
-# ZIP 274 and EIP-8504 (ACVP_DIR, BONSAI_KAT, EIP8504_DIR: fetch_vectors.sh).
+# ZIP 274, EIP-8504 and EIP-8141 (ACVP_DIR, BONSAI_KAT, EIP8504_DIR,
+# EIP8141_DIR: fetch_vectors.sh).
 official: test_shrincs
 	test -f acvp_vectors.txt || $(PYTHON) acvp_vectors.py $(ACVP_DIR) > acvp_vectors.txt
 	test -f bonsai_kat.txt || $(PYTHON) bonsai_vectors.py $(BONSAI_KAT) > bonsai_kat.txt
 	test -f eip8504_vectors.txt || $(PYTHON) eip8504_vectors.py $(EIP8504_DIR) > eip8504_vectors.txt
+	test -f eip8141_vectors.txt || $(PYTHON) eip8141_vectors.py $(EIP8141_DIR) > eip8141_vectors.txt
 	$(PYTHON) official_vectors.py acvp_vectors.txt "$$(./test_shrincs official)" \
-		bonsai_kat.txt eip8504_vectors.txt > ../bench/slh_secure_bench_official.h
+		bonsai_kat.txt eip8504_vectors.txt eip8141_vectors.txt > ../bench/slh_secure_bench_official.h
 	clang-format -i ../bench/slh_secure_bench_official.h
 
 # ZIP 274 (Bonsai) reference vectors: BONSAI_KAT is valargroup/bonsai's
@@ -161,26 +167,56 @@ eip8504: test_eip8504
 	$(PYTHON) eip8504_vectors.py $(EIP8504_DIR) > eip8504_vectors.txt
 	./test_eip8504 eip8504_vectors.txt
 
+# SLH-DSA-SHA2-128-24 (NIST SP 800-230 ipd) against the vendored
+# sphincsplus with the draft's parameters (ref_params/): long, about half
+# an hour; not in `test`.
+ref_sign_128_24.o: $(SIGN_REF_SRCS) ref_params/params/params-sphincs-sha2-128-24.h
+	$(CC) -std=gnu11 -O2 -I$(REF) -Iref_params -DPARAMS=sphincs-sha2-128-24 \
+		-r -nostdlib -o $@ $(SIGN_REF_SRCS)
+
+P128_24_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
+	test_128_24.c
+
+test_128_24: $(P128_24_SRCS) ref_sign_128_24.o ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) -DSLH_HAVE_128_24=1 -DSLH_MAX_WOTS_LEN=68 -o $@ \
+		$(P128_24_SRCS) ref_sign_128_24.o
+
+# EIP-8141 (leanSPHINCS) vectors: EIP8141_DIR holds ethereum/lean-sphincs's
+# formal/Tests/Spec.lean and evm/test/LeanSphincs.t.sol at the commit the
+# EIP pins (fetch_vectors.sh).
+EIP8141_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
+	../slh_eip8141.c test_eip8141.c
+
+test_eip8141: $(EIP8141_SRCS) ../inc/sec/slh_eip8141.h ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) -o $@ $(EIP8141_SRCS)
+
+eip8141: test_eip8141
+	$(PYTHON) eip8141_vectors.py $(EIP8141_DIR) > eip8141_vectors.txt
+	./test_eip8141 eip8141_vectors.txt
+
 test_slh_acvp: $(ACVP_SRCS) ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -o $@ $(ACVP_SRCS)
 
 clean:
-	rm -f test_slh_hash test_slh_sign test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_eip8504 bonsai_kat.txt eip8504_vectors.txt acvp_vectors.txt ref.o ref_sign.o
+	rm -f test_slh_hash test_slh_sign test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_eip8504 test_eip8141 test_128_24 ref_sign_128_24.o bonsai_kat.txt eip8504_vectors.txt eip8141_vectors.txt acvp_vectors.txt ref.o ref_sign.o
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
 # entry point: every combination must give the same known answers.
+# secmon's profile, without the schemes CFLAGS turns on for the tests.
+SECURE_PROFILE := -DSLH_PROFILE_128S_SHRINCS -USLH_HAVE_BONSAI -USLH_HAVE_EIP8504
 SWITCHES := \
-	"-DSLH_PROFILE_128S_SHRINCS" \
-	"-DSLH_PROFILE_128S_SHRINCS -DSLH_REDUNDANT_PER_STEP=1" \
-	"-DSLH_PROFILE_128S_SHRINCS -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0" \
+	"-USLH_HAVE_BONSAI -USLH_HAVE_EIP8504" \
+	"$(SECURE_PROFILE)" \
+	"$(SECURE_PROFILE) -DSLH_REDUNDANT_PER_STEP=1" \
+	"$(SECURE_PROFILE) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0" \
 	"-DSLH_RANDOM_DELAYS=1" \
 	"-DSLH_RANDOM_DELAYS=1 -DSLH_REDUNDANT_PER_STEP=1" \
 	"-DSLH_HAVE_VERIFY=0 -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0" \
-	"-DSLH_PROFILE_128S_SHRINCS -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_PASS1_HASH=1" \
-	"-DSLH_PROFILE_128S_SHRINCS -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=1" \
-	"-DSLH_PROFILE_128S_SHRINCS -DSLH_MAX_N=20 -DSLH_MAX_K=18 -DSLH_MAX_TREE_H=18 -DSLH_MAX_WOTS_LEN=53 -DSLH_HAVE_DRAFTS=1" \
+	"$(SECURE_PROFILE) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_PASS1_HASH=1" \
+	"$(SECURE_PROFILE) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=1" \
+	"$(SECURE_PROFILE) -DSLH_MAX_N=20 -DSLH_MAX_K=18 -DSLH_MAX_TREE_H=18 -DSLH_MAX_WOTS_LEN=53 -DSLH_HAVE_BONSAI=1" \
 	"-DSLH_SMALL=1" \
-	"-DSLH_PROFILE_128S_SHRINCS -DSLH_SMALL=1" \
+	"$(SECURE_PROFILE) -DSLH_SMALL=1" \
 	"-DSLH_HAVE_REDUNDANT=0"
 
 switches: $(SECURE_SRCS)
@@ -191,4 +227,4 @@ switches: $(SECURE_SRCS)
 	  echo ok; \
 	done; rm -f test_secure_bench_sw
 
-.PHONY: test acvp bonsai eip8504 official vectors profiles switches clean
+.PHONY: test acvp bonsai eip8504 eip8141 official vectors profiles switches clean

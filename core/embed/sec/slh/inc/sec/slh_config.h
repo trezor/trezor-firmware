@@ -36,13 +36,9 @@
 #define SLH_PROF_K 14
 #define SLH_PROF_TREE_H 13
 #define SLH_PROF_WOTS_LEN 35
-#define SLH_PROF_DRAFTS 0  // Bonsai, leanSPHINCS
-#define SLH_PROF_EIP8504 0
+#define SLH_PROF_EIP8141 0  // leanSPHINCS as EIP-8141 pins it
 #if SLH_HASH_SHA2_HW && !defined(SLH_HASH_KECCAK)
 #define SLH_HASH_KECCAK 0  // the HASH peripheral: no SHAKE
-#endif
-#ifndef SLH_HASH_BLAKE2
-#define SLH_HASH_BLAKE2 0  // Bonsai's hash
 #endif
 #else
 #define SLH_PROF_N 32
@@ -50,8 +46,7 @@
 #define SLH_PROF_K 24
 #define SLH_PROF_TREE_H 24
 #define SLH_PROF_WOTS_LEN 53
-#define SLH_PROF_DRAFTS 1
-#define SLH_PROF_EIP8504 1
+#define SLH_PROF_EIP8141 1
 #endif
 
 #ifndef SLH_MAX_N
@@ -78,30 +73,42 @@
 #ifndef SLH_HAVE_SHRINCS
 #define SLH_HAVE_SHRINCS 1
 #endif
-#ifndef SLH_HAVE_DRAFTS
-#define SLH_HAVE_DRAFTS SLH_PROF_DRAFTS
-#endif
+// Bonsai (ZIP 274) and leanSPHINCS as EIP-8504 specifies it (EthLib):
+// off in every profile, SLH_HAVE_BONSAI=1 and SLH_HAVE_EIP8504=1 build
+// them (Bonsai with its BLAKE2 backend).
 #ifndef SLH_HAVE_BONSAI
-#define SLH_HAVE_BONSAI SLH_HAVE_DRAFTS
+#define SLH_HAVE_BONSAI 0
 #endif
-#ifndef SLH_HAVE_LEAN
-#define SLH_HAVE_LEAN SLH_HAVE_DRAFTS
+// SLH-DSA-SHA2-128-24 (NIST SP 800-230 initial public draft): at most 2^24
+// signatures per key, one tree of height 22, FORS 6 x 2^24, w 4. Off in
+// every profile; SLH_HAVE_128_24=1 with SLH_MAX_WOTS_LEN=68 builds it (and
+// SLH_MAX_TREE_H=24 in secmon's profile). Signing rebuilds the 2^22-leaf
+// tree unless the caller keeps keygen's 64 MB cache.
+#ifndef SLH_HAVE_128_24
+#define SLH_HAVE_128_24 0
+#endif
+#if SLH_HAVE_128_24 && (SLH_MAX_WOTS_LEN < 68 || SLH_MAX_TREE_H < 24)
+#error "SLH_HAVE_128_24 needs SLH_MAX_WOTS_LEN >= 68 and SLH_MAX_TREE_H >= 24"
+#endif
+#ifndef SLH_HAVE_EIP8141
+#define SLH_HAVE_EIP8141 SLH_PROF_EIP8141
 #endif
 #ifndef SLH_HAVE_EIP8504
-#define SLH_HAVE_EIP8504 SLH_PROF_EIP8504
+#define SLH_HAVE_EIP8504 0
 #endif
-// SK.seed and SK.prf: n bytes, 32 in EIP-8504.
-#define SLH_MAX_SK (SLH_HAVE_EIP8504 && SLH_MAX_N < 32 ? 32 : SLH_MAX_N)
+// SK.seed and SK.prf: n bytes, 32 in both leanSPHINCS sets.
+#define SLH_MAX_SK \
+  ((SLH_HAVE_EIP8504 || SLH_HAVE_EIP8141) && SLH_MAX_N < 32 ? 32 : SLH_MAX_N)
 
 // Building blocks of the sets above (0: left out, those sets refused).
 #ifndef SLH_HAVE_WOTSC  // WOTS+C: the drafts and EIP-8504
-#define SLH_HAVE_WOTSC (SLH_HAVE_BONSAI || SLH_HAVE_LEAN || SLH_HAVE_EIP8504)
+#define SLH_HAVE_WOTSC (SLH_HAVE_BONSAI || SLH_HAVE_EIP8504 || SLH_HAVE_EIP8141)
 #endif
 #ifndef SLH_HAVE_PRUNING  // trees with fewer kept leaves: the drafts
-#define SLH_HAVE_PRUNING (SLH_HAVE_BONSAI || SLH_HAVE_LEAN)
+#define SLH_HAVE_PRUNING (SLH_HAVE_BONSAI || SLH_HAVE_EIP8141)
 #endif
 #ifndef SLH_HAVE_BULK  // secrets from one stream per tree: leanSPHINCS
-#define SLH_HAVE_BULK SLH_HAVE_LEAN
+#define SLH_HAVE_BULK SLH_HAVE_EIP8141
 #endif
 
 // Implementation: fast (0, the default) or small (1); the same signatures.
@@ -197,9 +204,9 @@
 // The largest signature of the sets built (slh_sig_bytes). SHRINCS counts
 // its indicator byte (1 + 5,776 B).
 #define SLH_SIG_MAX_(a, b) ((a) > (b) ? (a) : (b))
-#define SLH_MAX_SIG_BYTES                                                     \
-  SLH_SIG_MAX_(                                                               \
-      SLH_SIG_MAX_(SLH_HAVE_128S ? 7856 : 0, SLH_HAVE_SHRINCS ? 5777 : 0),    \
-      SLH_SIG_MAX_(                                                           \
-          SLH_SIG_MAX_(SLH_HAVE_BONSAI ? 7812 : 0, SLH_HAVE_LEAN ? 5646 : 0), \
-          SLH_HAVE_EIP8504 ? 7740 : 0))
+#define SLH_MAX_SIG_BYTES                                                  \
+  SLH_SIG_MAX_(                                                            \
+      SLH_SIG_MAX_(SLH_HAVE_128S ? 7856 : 0, SLH_HAVE_SHRINCS ? 5777 : 0), \
+      SLH_SIG_MAX_(SLH_SIG_MAX_(SLH_HAVE_BONSAI ? 7812 : 0,                \
+                                SLH_HAVE_EIP8141 ? 6772 : 0),              \
+                   SLH_HAVE_EIP8504 ? 7740 : 0))

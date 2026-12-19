@@ -63,11 +63,18 @@ typedef enum {
   // derived siblings of the ZIP, on BLAKE2 whatever the backend; msg is M'
   // (slh_bonsai.c frames it); opt_rand is ignored, signing is deterministic.
   SLH_MSG_ZIP274 = 2,
+  // EIP-8141 leanSPHINCS (ethereum/lean-sphincs): FIPS 205's framing of M
+  // under its context, R0 from SK.prf counted up until the top leaf is
+  // kept, the digest Keccak-256 (Keccak backend with ADRSc).
+  SLH_MSG_EIP8141 = 3,
 } slh_msg_mode;
 
 // The sets built depend on the profile (slh_config.h).
 #if SLH_HAVE_128S
 extern const slh_params slh_params_128s;  // FIPS 205 SLH-DSA-*-128s
+#endif
+#if SLH_HAVE_128_24
+extern const slh_params slh_params_128_24;  // SP 800-230 SLH-DSA-*-128-24
 #endif
 #if SLH_HAVE_SHRINCS
 extern const slh_params slh_params_shrincs;  // SHRINCS stateless fallback
@@ -78,8 +85,10 @@ extern const slh_params slh_params_bonsai;  // Bonsai (ZIP 274) regular key
 // Not in slh_params_all: its keygen builds 65,536 one-time keys.
 extern const slh_params slh_params_bonsai_custody;
 #endif
-#if SLH_HAVE_LEAN
-extern const slh_params slh_params_lean;  // leanSPHINCS standard profile
+#if SLH_HAVE_EIP8141
+// EIP-8141 leanSPHINCS (ethereum/lean-sphincs 27c690a), the standard
+// profile: the top tree keeps 2^10 of its 2^20 leaves.
+extern const slh_params slh_params_eip8141;
 #endif
 #if SLH_HAVE_EIP8504
 // EIP-8504 leanSPHINCS (ethereum/EthLib c4474ed): the root key of

@@ -30,6 +30,8 @@
     - [Optiga configuration](core/misc/optiga.md)
     - [Tropic configurations](core/misc/tropic_configs.md)
     - [Logging for debugging purposes](core/misc/logging.md)
+    - [SLH signing framework](core/misc/slh-signing-framework.md)
+    - [SLH fault countermeasures](core/misc/slh-fault-countermeasures.md)
 - [Legacy](legacy/index.md)
     - [Firmware format](legacy/firmware-format.md)
 - [Python](python/index.md)

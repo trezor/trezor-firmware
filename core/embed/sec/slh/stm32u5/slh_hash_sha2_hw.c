@@ -542,7 +542,7 @@ static void chain(const slh_hash_ctx *hc, uint8_t *out, const uint8_t *in,
     FOR_EACH_N(CASE)
 #undef CASE
   }
-#if SLH_GENERIC_WOTS  // other n: not through the core (max_n), the tests
+#ifdef SLH_HW_MOCK  // other n: the host tests only (the core: max_n)
   slh_chain_generic(hc, out, in, adrs, start_idx, steps);
 #endif
 }
@@ -565,7 +565,8 @@ INLINE void wots_adrs(uint32_t layer, uint64_t tree, uint32_t keypair,
 
 // Chain ends of the WOTS key, packed: a frame for 35 chains even where the
 // profile allows more (a larger frame costs up to 0.4%, measured).
-#define TOPS_LEN (SLH_MAX_WOTS_LEN > 35 ? 35 : SLH_MAX_WOTS_LEN)
+#define TOPS_LEN \
+  (SLH_MAX_WOTS_LEN > SLH_HW_WOTS_LEN ? SLH_HW_WOTS_LEN : SLH_MAX_WOTS_LEN)
 #define TOPS_WORDS(n) ((TOPS_LEN * (n) + 3) / 4)
 
 // The WOTS public key: each chain from its secret, the chain ends packed,
@@ -623,7 +624,7 @@ static void wots_leaf(const slh_hash_ctx *hc, uint8_t *out,
     FOR_EACH_N(CASE)
 #undef CASE
   }
-#if SLH_GENERIC_WOTS  // longer keys; other n (the tests)
+#if SLH_GENERIC_WOTS  // keys longer than the frame; other n (the tests)
   slh_wots_leaf_generic(hc, out, p, layer, tree, keypair);
 #endif
 }
@@ -657,7 +658,7 @@ static void fors_leaf(const slh_hash_ctx *hc, uint8_t *out, slh_adrs *prf,
     FOR_EACH_N(CASE)
 #undef CASE
   }
-#if SLH_GENERIC_WOTS  // other n: not through the core (max_n), the tests
+#ifdef SLH_HW_MOCK  // other n: the host tests only (the core: max_n)
   uint8_t sk[SLH_MAX_N];
   thash(hc, sk, prf, hc->sk_seed, hc->sk_len);
   thash(hc, out, leaf, sk, hc->n);

@@ -65,8 +65,8 @@ _PROGRESS = STEPPED | PROGRESS | BORDER | SKIP_BUSY | FORS_ONCE
 LAST_RESULT = "slh/last-result"
 
 # Hash backends and parameter sets, by their ids there. The SHA-2 backends
-# all compute SLH-DSA-SHA2, "shake" computes SLH-DSA-SHAKE; "lean" is
-# leanSPHINCS as EIP-8504 specifies it.
+# all compute SLH-DSA-SHA2, "shake" computes SLH-DSA-SHAKE; "eip8504" and
+# "eip8141" are leanSPHINCS as those EIPs specify it.
 VARIANTS = (
     "sha2",
     "sha2-opt",
@@ -75,16 +75,18 @@ VARIANTS = (
     "blake2",
     "sha2-small",
     "keccak",
+    "keccak-c",
 )
-# Backends of one set only: BLAKE2 is Bonsai's (ZIP 274), Keccak-256
-# leanSPHINCS's (EIP-8504).
-_ONLY = {"blake2": ("bonsai",), "keccak": ("lean",)}
-PARAMS = ("128s", "shrincs", "bonsai", "lean")
+# Backends of one set only: BLAKE2 is Bonsai's (ZIP 274), Keccak-256 over
+# ADRS leanSPHINCS's of EIP-8504, over ADRSc that of EIP-8141.
+_ONLY = {"blake2": ("bonsai",), "keccak": ("eip8504",), "keccak-c": ("eip8141",)}
+PARAMS = ("128s", "shrincs", "bonsai", "eip8504", "eip8141")
 _TITLES = (
     "SLH-DSA-128s",
     "SHRINCS fallback",
     "Bonsai",
-    "leanSPHINCS",
+    "leanSPHINCS (EIP-8504)",
+    "leanSPHINCS (EIP-8141)",
 )
 # Networks using each scheme, by parameter set and the hash family they
 # use it with, and that hash's name ("draft of SLH-DSA variants": which
@@ -96,7 +98,8 @@ _NETWORKS = {
     ),
     "shrincs": (("sha2", "Bitcoin, Lightning, XRPL, Chia", "SHA-256"),),
     "bonsai": (("blake2", "Zcash", "BLAKE2"),),
-    "lean": (("keccak", "Ethereum", "Keccak-256"),),
+    "eip8504": (("keccak", "Ethereum", "Keccak-256"),),
+    "eip8141": (("keccak-c", "Ethereum", "Keccak-256"),),
 }
 
 
@@ -208,7 +211,8 @@ _STEPS = {
     "128s": (14, 7),
     "shrincs": (10, 5),
     "bonsai": (18, 3),
-    "lean": (24, 3),
+    "eip8504": (24, 3),
+    "eip8141": (17, 3),
 }
 # The world's SHA-2 backend: the HASH one, or where there is none (the
 # coreapp, the emulator) the software one of the build (SLH_SMALL).
@@ -448,8 +452,10 @@ def _official(variant: str, params: str) -> str | None:
         return "BIP"
     if params == "bonsai" and variant == "blake2":
         return "ZIP 274"
-    if params == "lean" and variant == "keccak":
+    if params == "eip8504" and variant == "keccak":
         return "EIP-8504"
+    if params == "eip8141" and variant == "keccak-c":
+        return "EIP-8141"
     return None
 
 

@@ -244,7 +244,7 @@ def test_slh_128s(session: Session) -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("params", ("shrincs", "bonsai", "lean"))
+@pytest.mark.parametrize("params", ("shrincs", "bonsai", "eip8504", "eip8141"))
 def test_slh_drafts(session: Session, params: str) -> None:
     """SPHINCS-family drafts (cost models): signing with the top tree cached;
     the SHRINCS fallback also without it."""

@@ -102,17 +102,19 @@ typedef enum {
   SLH_SECURE_SHA2_HW_RESEED = 3,  // HASH peripheral, seed block
   SLH_SECURE_BLAKE2 = 4,          // BLAKE2s / BLAKE2b (Bonsai), trezor-crypto
   SLH_SECURE_SHA2_SMALL = 5,  // FIPS 205 SHA-2 on trezor-crypto's compression
-  SLH_SECURE_KECCAK = 6,      // Keccak-256 (EIP-8504), trezor-crypto
+  SLH_SECURE_KECCAK = 6,      // Keccak-256 over ADRS (EIP-8504)
+  SLH_SECURE_KECCAK_C = 7,    // Keccak-256 over ADRSc (EIP-8141)
   SLH_SECURE_VARIANT_COUNT,
 } slh_secure_variant;
 
 // FIPS 205 SLH-DSA-128s, the SHRINCS fallback, Bonsai (ZIP 274, on BLAKE2)
-// and leanSPHINCS (EIP-8504, on Keccak-256).
+// and the two leanSPHINCS sets (EIP-8504 and EIP-8141, on Keccak-256).
 typedef enum {
   SLH_SECURE_128S = 0,     // SLH-DSA-*-128s
   SLH_SECURE_SHRINCS = 1,  // SHRINCS stateless fallback
   SLH_SECURE_BONSAI = 2,   // Bonsai regular (pruned) key, n = 20
-  SLH_SECURE_LEAN = 3,     // leanSPHINCS as EIP-8504 specifies it
+  SLH_SECURE_EIP8504 = 3,  // leanSPHINCS as EIP-8504 specifies it
+  SLH_SECURE_EIP8141 = 4,  // leanSPHINCS as EIP-8141 pins it, standard
   SLH_SECURE_PARAMS_COUNT,
 } slh_secure_params;
 

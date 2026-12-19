@@ -34,9 +34,9 @@ on:
         description: parameter sets, comma-separated
         type: string
         required: true
-        default: "128s,shrincs,bonsai,lean"
+        default: "128s,shrincs,bonsai,eip8141"
       backend:
-        description: "SHA-2 backend; empty: sha2-hw-reseed on T3W1/T3T2, else sha2-opt (fast) and sha2-small (small). Bonsai runs on blake2 (ZIP 274), lean on keccak (EIP-8504)"
+        description: "SHA-2 backend; empty: sha2-hw-reseed on T3W1/T3T2, else sha2-opt (fast) and sha2-small (small). Bonsai runs on blake2 (ZIP 274), eip8504 on keccak, eip8141 on keccak-c"
         type: string
         required: false
         default: ""
@@ -49,7 +49,7 @@ on:
         description: "SLH build switches for secmon (SLH_DEFINES_SECURE), e.g. the full framework with every scheme"
         type: string
         required: false
-        default: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=24 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=64 SLH_HAVE_BONSAI=1 SLH_HAVE_EIP8504=1 SLH_HASH_BLAKE2=1 SLH_HASH_KECCAK=1"
+        default: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1"
       slh_defines:
         description: "SLH build switches for every world (SLH_DEFINES), e.g. SLH_REDUNDANT_PER_STEP=1"
         type: string
@@ -90,7 +90,7 @@ jobs:
             PYTHON="uv run python"
 
   device_bench:
-    name: Benchmarks
+    name: Benchmarks (${{ matrix.model }}, ${{ matrix.schemes == 'all' && 'FIPS 205 128s, BIP SHRINCS, ZIP 274, EIP-8141, EIP-8504, SP 800-230 128-24' || 'FIPS 205 128s, BIP SHRINCS, ZIP 274, EIP-8141' }})
     needs: host_tests
     runs-on:
       - self-hosted
@@ -99,6 +99,11 @@ jobs:
       fail-fast: false
       matrix:
         model: ${{ fromJSON(inputs.models_json || '["T2B1","T2T1","T3B1","T3T1","T3W1"]') }}
+        schemes: [default]
+        # An extra run on T3W1: every scheme behind a flag.
+        include:
+          - model: T3W1
+            schemes: all
     env:
       TREZOR_MODEL: ${{ matrix.model }}
       BOOTLOADER_DEVEL: ${{ matrix.model == 'T2T1' && '0' || '1' }}
@@ -107,10 +112,19 @@ jobs:
       # each benchmark call has its own (SLH_BENCH_TIMEOUT, 2 h), the job 12 h.
       PYTEST_TIMEOUT: 0
       SLH_BENCH_TIMEOUT: 7200
-      SLH_DEFINES_SECURE: ${{ inputs.slh_defines_secure || 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=24 SLH_MAX_TREE_H=18 SLH_MAX_WOTS_LEN=64 SLH_HAVE_BONSAI=1 SLH_HAVE_EIP8504=1 SLH_HASH_BLAKE2=1 SLH_HASH_KECCAK=1' }}
+      SLH_DEFINES_SECURE: ${{ inputs.slh_defines_secure || 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1' }}
       SLH_DEFINES: ${{ inputs.slh_defines }}
       BENCH_OPS: ${{ inputs.benchmarks || 'keygen,sign,sign-cached,sign-redundant-progress,sign-cached-redundant-progress,verify,known-answers' }}
-      BENCH_SETS: ${{ inputs.sets || '128s,shrincs,bonsai,lean' }}
+      BENCH_SETS: ${{ inputs.sets || '128s,shrincs,bonsai,eip8141' }}
+      # Every model: SLH-DSA-SHA2-128s, SHRINCS (BIP), Bonsai (ZIP 274) and
+      # leanSPHINCS (EIP-8141). The extra T3W1 run (schemes: all) adds the
+      # sets behind the other flags (EIP-8504, SLH-DSA-*-128-24) and times
+      # the ones a device can run: SLH-DSA-*-128-24 is in for its
+      # flash, but its keygen takes about half an hour and its cache does
+      # not fit, so it is not timed.
+      SLH_SCHEMES: ${{ matrix.schemes }}
+      SLH_DEFINES_ALL: 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=24 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HAVE_EIP8504=1 SLH_HAVE_128_24=1 SLH_HASH_KECCAK=1'
+      BENCH_SETS_ALL: '128s,shrincs,bonsai,eip8504,eip8141'
       BENCH_BACKEND: ${{ inputs.backend }}
       SLH_BENCH_REPEAT: ${{ inputs.repeat || '3' }}
     timeout-minutes: 1440  # two firmwares, each up to 12 h of benchmarks
@@ -128,31 +142,39 @@ jobs:
           $NIX_RUN uhubctl
       # Both implementations, one after the other on the same device: the
       # benchmark firmware (frozen, debuglink for pairing) with SLH_SMALL=0
-      # (fast) and 1 (small), its footprint, then the benchmarks.
+      # (fast) and 1 (small), its footprint, then the benchmarks; the extra
+      # run with every scheme as all-fast and all-small.
       - name: Fast and small
         run: |
           ARGS="firmware -m $TREZOR_MODEL --benchmark -p test"
           if [ "$BOOTLOADER_DEVEL" = 1 ]; then ARGS="$ARGS --bootloader-devel"; fi
           BASE_DEFINES="$SLH_DEFINES_SECURE"
           $NIX_RUN bash -c "./tools/read-device-log.sh /dev/ttyTREZOR &> trezor.log" &
-          for IMPL in fast small; do
-            SMALL=$([ "$IMPL" = small ] && echo 1 || echo 0)
-            export SLH_DEFINES_SECURE="$BASE_DEFINES SLH_SMALL=$SMALL"
+          IMPLS="fast small"
+          if [ "$SLH_SCHEMES" = all ]; then IMPLS="all-fast all-small"; fi
+          for IMPL in $IMPLS; do
+            SMALL=$([ "${IMPL#all-}" = small ] && echo 1 || echo 0)
+            DEFINES="$BASE_DEFINES" SETS="$BENCH_SETS"
+            if [ "${IMPL#all-}" != "$IMPL" ]; then
+              DEFINES="$SLH_DEFINES_ALL" SETS="$BENCH_SETS_ALL"
+            fi
+            export SLH_DEFINES_SECURE="$DEFINES SLH_SMALL=$SMALL"
             # The signer's SHA-2 backend: the HASH peripheral, or software.
             BACKEND="$BENCH_BACKEND"
             if [ -z "$BACKEND" ]; then
-              case "$TREZOR_MODEL:$IMPL" in
+              case "$TREZOR_MODEL:$SMALL" in
                 T3W1:*|T3T2:*) BACKEND=sha2-hw-reseed ;;
-                *:fast) BACKEND=sha2-opt ;;
-                *:small) BACKEND=sha2-small ;;
+                *:0) BACKEND=sha2-opt ;;
+                *:1) BACKEND=sha2-small ;;
               esac
             fi
             NAMES=""
-            for s in ${BENCH_SETS//,/ }; do
-              # Bonsai is ZIP 274 on BLAKE2, leanSPHINCS EIP-8504 on Keccak.
+            for s in ${SETS//,/ }; do
+              # Bonsai is ZIP 274 on BLAKE2, the leanSPHINCS EIPs on Keccak.
               case "$s" in
                 bonsai) B=blake2 ;;
-                lean) B=keccak ;;
+                eip8504) B=keccak ;;
+                eip8141) B=keccak-c ;;
                 *) B="$BACKEND" ;;
               esac
               for o in ${BENCH_OPS//,/ }; do NAMES="$NAMES,$s/$B/$o"; done
@@ -171,25 +193,56 @@ jobs:
         if: always()
         run: |
           {
-            echo "## SLH benchmarks on $TREZOR_MODEL: fast and small"
-            echo; echo "### Flash per part"; echo
-            $UV_RUN core/tools/slh_footprint.py \
-              --summary slh-footprint-fast.json slh-footprint-small.json \
-              || echo "(no footprint)"
-            for IMPL in fast small; do
-              echo; echo "### Footprint, $IMPL"; echo; echo '```'
-              cat "slh-footprint-$IMPL.txt" 2>/dev/null || echo "(none)"
-              echo '```'
-            done
-            echo; echo "### Fast"; echo
-            $UV_RUN core/tools/slh_bench_summary.py slh-bench-fast.json || echo "(no timings)"
-            echo; echo "### Small against fast"; echo
-            $UV_RUN core/tools/slh_bench_summary.py slh-bench-small.json \
-              --baseline slh-bench-fast.json --any-backend || echo "(no timings)"
+            # What each set name in the tables stands for.
+            legend() {
+              echo
+              echo "| set | standard | hash backend |"
+              echo "|---|---|---|"
+              echo "| \`128s\` | FIPS 205 SLH-DSA-SHA2-128s (NIST ACVP vectors) | SHA-256: the HASH peripheral on T3W1, software elsewhere |"
+              echo "| \`shrincs\` | SHRINCS stateless fallback (Bitcoin BIP vectors) | SHA-256, as 128s |"
+              echo "| \`bonsai\` | Bonsai, Zcash ZIP 274 (valargroup KATs) | \`blake2\`: BLAKE2s, BLAKE2b |"
+              echo "| \`eip8141\` | leanSPHINCS, Ethereum EIP-8141 (ethereum/lean-sphincs 27c690a vectors) | \`keccak-c\`: Keccak-256 over ADRSc |"
+              if [ "$SLH_SCHEMES" = all ]; then
+                echo "| \`eip8504\` | leanSPHINCS, Ethereum EIP-8504 (EthLib c4474ed vectors) | \`keccak\`: Keccak-256 over ADRS |"
+                echo "| (128-24) | NIST SP 800-230 draft SLH-DSA-SHA2-128-24: flash only, not timed | SHA-256 |"
+              fi
+              echo
+            }
+            if [ "$SLH_SCHEMES" != all ]; then
+              echo "## SLH benchmarks on $TREZOR_MODEL: FIPS 205, BIP, ZIP 274, EIP-8141 (fast and small)"
+              legend
+              echo; echo "### Flash per part"; echo
+              $UV_RUN core/tools/slh_footprint.py \
+                --summary slh-footprint-fast.json slh-footprint-small.json \
+                || echo "(no footprint)"
+              for IMPL in fast small; do
+                echo; echo "### Footprint, $IMPL"; echo; echo '```'
+                cat "slh-footprint-$IMPL.txt" 2>/dev/null || echo "(none)"
+                echo '```'
+              done
+              echo; echo "### Fast"; echo
+              $UV_RUN core/tools/slh_bench_summary.py slh-bench-fast.json || echo "(no timings)"
+              echo; echo "### Small against fast"; echo
+              $UV_RUN core/tools/slh_bench_summary.py slh-bench-small.json \
+                --baseline slh-bench-fast.json --any-backend || echo "(no timings)"
+            else
+              echo "## SLH benchmarks on $TREZOR_MODEL: every scheme, adding EIP-8504 and SP 800-230 (fast and small)"
+              legend
+              echo; echo "### Flash per part"; echo
+              $UV_RUN core/tools/slh_footprint.py --summary \
+                slh-footprint-all-fast.json slh-footprint-all-small.json \
+                || echo "(no footprint)"
+              echo; echo "### Fast"; echo
+              $UV_RUN core/tools/slh_bench_summary.py slh-bench-all-fast.json \
+                || echo "(no timings)"
+              echo; echo "### Small against fast"; echo
+              $UV_RUN core/tools/slh_bench_summary.py slh-bench-all-small.json \
+                --baseline slh-bench-all-fast.json --any-backend || echo "(no timings)"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         with:
-          name: slh-bench-${{ matrix.model }}
+          name: slh-bench-${{ matrix.model }}${{ matrix.schemes == 'all' && '-all' || '' }}
           path: |
             slh-bench-*.json
             slh-footprint-*.json

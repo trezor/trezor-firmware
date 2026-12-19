@@ -73,7 +73,7 @@
 #define SLH_HASH_KECCAK 1
 #endif
 #ifndef SLH_HASH_BLAKE2
-#define SLH_HASH_BLAKE2 1
+#define SLH_HASH_BLAKE2 SLH_HAVE_BONSAI  // Bonsai's hash only
 #endif
 // Software SHA-2 in the benchmark tables: sha2-opt (fast) or sha2-small
 // (SLH_SMALL); both can be set, to compare them. The plain sha2 instance
@@ -85,12 +85,17 @@
 #define SLH_HASH_SHA2_SMALL (SLH_HASH_SHA2 && SLH_SMALL)
 #endif
 
+// The HASH driver's WOTS frame: 35 chains (SLH-DSA-128s, SHRINCS), 68 with
+// SLH-DSA-*-128-24 (w 4).
+#define SLH_HW_WOTS_LEN (SLH_HAVE_128_24 ? 68 : 35)
+
 // The core's generic chain and WOTS key: for the backends without those
 // slots (all but the HASH peripheral's) and WOTS keys longer than the HASH
-// driver's frame (35 chains). A build with the HASH backend alone has none.
+// driver's frame. A build with the HASH backend alone has none.
 #ifndef SLH_GENERIC_WOTS
-#define SLH_GENERIC_WOTS \
-  (SLH_HASH_SHA2 || SLH_HASH_KECCAK || SLH_HASH_BLAKE2 || SLH_MAX_WOTS_LEN > 35)
+#define SLH_GENERIC_WOTS                                  \
+  (SLH_HASH_SHA2 || SLH_HASH_KECCAK || SLH_HASH_BLAKE2 || \
+   SLH_MAX_WOTS_LEN > SLH_HW_WOTS_LEN)
 #endif
 
 // ADRS in the backend's byte layout, so setting a field is one store and
@@ -290,6 +295,10 @@ void slh_keccak_f1600(uint64_t s[25]);
 // same permutation: EIP-8504's key derivation and message hashes.
 void slh_keccak256(const uint8_t *const *parts, const size_t *lens,
                    size_t count, uint8_t out[32]);
+// SHAKE256 of the concatenated parts, out_len bytes: EIP-8141's key
+// derivation.
+void slh_shake256(const uint8_t *const *parts, const size_t *lens, size_t count,
+                  uint8_t *out, size_t out_len);
 
 // SHAKE256 through ML-DSA's incremental API (mldsa-native, linked for ML-DSA
 // in the same image): one sponge for both. Its context, as mld_shake256ctx.
@@ -337,7 +346,13 @@ extern const slh_hash_vt slh_hash_shake;
 extern const slh_hash_vt slh_hash_shake128;
 // SHAKE layout with Keccak-256 (0x01 padding), output truncated to n.
 // Placeholder for an Ethereum-oriented variant until a spec is chosen.
+#if SLH_HAVE_EIP8504
 extern const slh_hash_vt slh_hash_keccak;
+#endif
+#if SLH_HAVE_EIP8141
+// The same over ADRSc, the 22-byte compressed address (EIP-8141).
+extern const slh_hash_vt slh_hash_keccak_c;
+#endif
 #if SLH_HASH_BLAKE2
 // Bonsai (ZIP 274): BLAKE2s-256 for F/H/PRF, BLAKE2b-512 for T, both from
 // a midstate over the padded PK.seed block.
