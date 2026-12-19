@@ -134,6 +134,41 @@ int blake2b_InitPersonal(blake2b_state *S, size_t outlen, const void *personal,
   return blake2b_init_param(S, P);
 }
 
+// Keyed and personalized at once (RFC 7693 parameter block: key length and
+// personalization), e.g. for ZIP 274's randomizer and derived siblings.
+int blake2b_InitKeyPersonal(blake2b_state *S, size_t outlen, const void *key,
+                            size_t keylen, const void *personal,
+                            size_t personal_len) {
+  blake2b_param P[1] = {0};
+
+  if ((!outlen) || (outlen > BLAKE2B_OUTBYTES)) return -1;
+  if (!key || !keylen || keylen > BLAKE2B_KEYBYTES) return -1;
+  if ((!personal) || (personal_len != BLAKE2B_PERSONALBYTES)) return -1;
+
+  P->digest_length = (uint8_t)outlen;
+  P->key_length = (uint8_t)keylen;
+  P->fanout = 1;
+  P->depth = 1;
+  store32(&P->leaf_length, 0);
+  store32(&P->node_offset, 0);
+  store32(&P->xof_length, 0);
+  P->node_depth = 0;
+  P->inner_length = 0;
+  memzero(P->reserved, sizeof(P->reserved));
+  memzero(P->salt, sizeof(P->salt));
+  memcpy(P->personal, personal, BLAKE2B_PERSONALBYTES);
+
+  if (blake2b_init_param(S, P) < 0) return -1;
+
+  {
+    uint8_t block[BLAKE2B_BLOCKBYTES] = {0};
+    memcpy(block, key, keylen);
+    blake2b_Update(S, block, BLAKE2B_BLOCKBYTES);
+    memzero(block, BLAKE2B_BLOCKBYTES); /* Burn the key from stack */
+  }
+  return 0;
+}
+
 int blake2b_InitKey(blake2b_state *S, size_t outlen, const void *key,
                     size_t keylen) {
   blake2b_param P[1] = {0};
