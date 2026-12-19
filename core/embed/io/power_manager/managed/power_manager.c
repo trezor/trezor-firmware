@@ -158,6 +158,11 @@ pm_status_t pm_init(bool inherit_state) {
       drv->state = recovery.bootloader_exit_state;
     }
 
+    // The initial state is set without a transition, so run its enter
+    // handler here (e.g. backlight limit before the display driver is
+    // initialized, shutdown timer in the shutting-down state).
+    pm_enter_initial_state(drv);
+
   } else {
     // Start in lowest state and wait for the bootup sequence to
     // finish (call of pm_turn_on())
