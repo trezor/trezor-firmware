@@ -82,12 +82,11 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         .with_flag("-ftrivial-auto-var-init=zero")
         .with_flag("-ffreestanding");
 
-    const SOURCES: [&str; 12] = [
+    const SOURCES: [&str; 11] = [
         "slh_hash.c",
         "bench/slh_bench_sha2.c",
         "bench/slh_bench_sha2_small.c",
         "slh_hash_keccak.c",
-        "slh_hash_blake2.c",
         "slh_wots.c",
         "slh_signer.c",
         "slh_shrincs.c",
@@ -97,6 +96,22 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         "bench/slh_secure_bench.c",
     ];
     lib.add_sources_in_dir_with_attrs("slh", SOURCES, Some(attrs.clone()));
+
+    // Hash code that gains from -O2 builds at -O2 (fast) or -Os
+    // (SLH_SMALL=1): the BLAKE2 backend here, the HASH driver below. The
+    // Keccak backend spends its time in ML-DSA's permutation and gains
+    // nothing.
+    let define_is = |name: &str, value: &str| {
+        defines
+            .iter()
+            .any(|(n, v)| n == name && v.as_deref() == Some(value))
+    };
+    let opt = if define_is("SLH_SMALL", "1") { "-Os" } else { "-O2" };
+    lib.add_sources_in_dir_with_attrs(
+        "slh",
+        ["slh_hash_blake2.c"],
+        Some(attrs.clone().with_flag(opt)),
+    );
 
     // Local benchmarking only (eth/ORIGIN.md, not in the repository):
     // SLH_KECCAK_ETH=1 runs the SHAKE and Keccak permutation on the vendored
@@ -122,13 +137,8 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
 
     // SHA-2 on the STM32U5 HASH peripheral (privileged code only), unless
     // the defines turn it off (SLH_HASH_SHA2_HW=0: the software backends,
-    // to measure them). The driver builds at -O2, or -Os with SLH_SMALL=1:
-    // at -Os the C keeps loop state on the stack and is slower.
-    let define_is = |name: &str, value: &str| {
-        defines
-            .iter()
-            .any(|(n, v)| n == name && v.as_deref() == Some(value))
-    };
+    // to measure them). At -Os the driver keeps loop state on the stack and
+    // is slower.
     if cfg!(feature = "secure_mode")
         && cfg!(feature = "kernel_mode")
         && cfg!(feature = "hash_processor")
@@ -137,7 +147,6 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         && !define_is("SLH_HASH_SHA2_HW", "0")
     {
         lib.add_define("SLH_HASH_SHA2_HW", Some("1"));
-        let opt = if define_is("SLH_SMALL", "1") { "-Os" } else { "-O2" };
         lib.add_sources_in_dir_with_attrs(
             "slh",
             ["stm32u5/slh_hash_sha2_hw.c"],

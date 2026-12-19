@@ -28,6 +28,7 @@
 
 #include <sec/slh_hash.h>
 
+#include "memzero.h"
 #include "sha3.h"
 
 #if SLH_HASH_KECCAK
@@ -109,6 +110,17 @@ static void sponge_finish(slh_keccak_state *k, uint8_t *out, size_t n) {
 }
 
 static void seed(slh_hash_ctx *hc) { (void)hc; }
+
+void slh_keccak256(const uint8_t *const *parts, const size_t *lens,
+                   size_t count, uint8_t out[32]) {
+  slh_keccak_state k;
+  memset(&k, 0, sizeof(k));
+  k.pad = 0x01;
+  k.rate = 136;
+  for (size_t i = 0; i < count; i++) sponge_absorb(&k, parts[i], lens[i]);
+  sponge_finish(&k, out, 32);
+  memzero(&k, sizeof(k));
+}
 
 // SHAKE(PK.seed || ADRS || SK.seed), squeezed n bytes at a time: SHAKE256,
 // or SHAKE128 for the shake128 backend.

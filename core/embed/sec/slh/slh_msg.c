@@ -200,29 +200,29 @@ static void zip_digit_hash(zip_digits *z, uint32_t c, uint8_t g[32]) {
 }
 #endif  // SLH_HAVE_BONSAI
 
+#define EIP8504 (SLH_HAVE_EIP8504 && SLH_HASH_KECCAK)
+#if EIP8504
 // EIP-8504: M' = 0x00 || 0x0b || "leanSPHINCS" || M (Digest.lean).
 static const uint8_t EIP8504_TAG[13] = {0x00, 0x0b, 'l', 'e', 'a', 'n', 'S',
                                         'P',  'H',  'I', 'N', 'C', 'S'};
+#endif
 
 static void prf_msg(const slh_params *p, const slh_hash_ctx *hc,
                     const slh_key *key, const uint8_t *opt_rand,
                     const uint8_t *msg, size_t msg_len, uint8_t *r) {
   size_t n = p->n;
-  if (SLH_HAVE_EIP8504 && p->msg_mode == SLH_MSG_EIP8504) {
+#if EIP8504
+  if (p->msg_mode == SLH_MSG_EIP8504) {
     // R = Keccak-256(SK.prf[32] || PK.seed || M')[:n], deterministic.
-    SHA3_CTX k;
+    const uint8_t *parts[] = {key->sk_prf, hc->pk_seed, EIP8504_TAG, msg};
+    const size_t lens[] = {sk_len(p), n, sizeof(EIP8504_TAG), msg_len};
     uint8_t out[32];
-    keccak_256_Init(&k);
-    keccak_Update(&k, key->sk_prf, sk_len(p));
-    keccak_Update(&k, hc->pk_seed, n);
-    keccak_Update(&k, EIP8504_TAG, sizeof(EIP8504_TAG));
-    keccak_Update(&k, msg, msg_len);
-    keccak_Final(&k, out);
+    slh_keccak256(parts, lens, 4, out);
     memcpy(r, out, n);
     memzero(out, sizeof(out));
-    memzero(&k, sizeof(k));
     return;
   }
+#endif
   switch (family(hc->vt)) {
     case FAMILY_SHA2: {
       HMAC_SHA256_CTX h;
@@ -274,24 +274,21 @@ static void h_msg(const slh_params *p, const slh_hash_ctx *hc, const uint8_t *r,
     return;
   }
 #endif
-  if (SLH_HAVE_EIP8504 && p->msg_mode == SLH_MSG_EIP8504) {
+#if EIP8504
+  if (p->msg_mode == SLH_MSG_EIP8504) {
     // Keccak-256(R || PK.seed || PK.root || M || BE32(i)), i = 0, 1, ...
     for (uint32_t i = 0; i * 32 < m; i++) {
-      SHA3_CTX k;
       uint8_t block[32], ib[4];
       slh_store32(ib, i);
-      keccak_256_Init(&k);
-      keccak_Update(&k, r, n);
-      keccak_Update(&k, hc->pk_seed, n);
-      keccak_Update(&k, pk_root, n);
-      keccak_Update(&k, msg, msg_len);
-      keccak_Update(&k, ib, 4);
-      keccak_Final(&k, block);
+      const uint8_t *parts[] = {r, hc->pk_seed, pk_root, msg, ib};
+      const size_t lens[] = {n, n, n, msg_len, 4};
+      slh_keccak256(parts, lens, 5, block);
       size_t take = m - i * 32 < 32 ? m - i * 32 : 32;
       memcpy(out + i * 32, block, take);
     }
     return;
   }
+#endif
   switch (family(hc->vt)) {
     case FAMILY_SHA2: {
       // MGF1-SHA-256(R || PK.seed || SHA-256(R || PK.seed || PK.root || M))

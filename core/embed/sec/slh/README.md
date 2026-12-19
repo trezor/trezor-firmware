@@ -59,9 +59,11 @@ Every SHA-2 backend gives the same keys and signatures.
 
 - **Profile** (per world, `build.rs`): `128s_shrincs` (secmon, coreapp) or
   every set; the limits size stack frames and per-key state.
-- **Implementation**: `SLH_SMALL=0` fast (shortest signing time), `1`
-  small (least flash: the HASH driver at -Os with one shared PRF digest and
-  without its FORS walk, `sha2-small`, progress by steps). Results in
+- **Implementation**: `SLH_SMALL=0` fast (shortest signing time: the HASH
+  driver and the BLAKE2 backend at -O2, BLAKE2s as one compression per
+  hash), `1` small (least flash: the HASH driver at -Os with one shared PRF
+  digest and without its FORS walk, BLAKE2s through trezor-crypto,
+  `sha2-small`, progress by steps). Results and the trade-offs in
   [docs/tests/slh-benchmarks.md](../../../../docs/tests/slh-benchmarks.md).
 - **Redundancy**: per-root recomputation by default; signature
   recomputation and interleaved subtree recomputation as options.

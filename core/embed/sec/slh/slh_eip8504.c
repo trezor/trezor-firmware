@@ -24,7 +24,6 @@
 #include <sec/slh_eip8504.h>
 
 #include "memzero.h"
-#include "sha3.h"
 
 #if SLH_HAVE_EIP8504 && SLH_HASH_KECCAK
 
@@ -39,10 +38,12 @@ bool eip8504_keygen(const uint8_t *seed, size_t seed_len, slh_key *key,
   memcpy(buf, tag, sizeof(tag) - 1);
   memcpy(buf + sizeof(tag) - 1, seed, EIP8504_SEED_BYTES);
   memcpy(material, seed, 32);
+  const uint8_t *part = buf;
+  const size_t len = sizeof(buf);
   buf[sizeof(buf) - 1] = 0x01;
-  keccak_256(buf, sizeof(buf), material + 32);
+  slh_keccak256(&part, &len, 1, material + 32);
   buf[sizeof(buf) - 1] = 0x00;
-  keccak_256(buf, sizeof(buf), h);
+  slh_keccak256(&part, &len, 1, h);
   memcpy(material + 64, h, 16);
   bool ok = slh_keygen(&slh_params_eip8504, &slh_hash_keccak, key, material,
                        top_cache);

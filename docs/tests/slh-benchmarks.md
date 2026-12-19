@@ -53,14 +53,14 @@ benchmark harness or trezor-crypto's hash code:
 | build | fast | small |
 |---|--:|--:|
 | **secmon, default profile: 128s, SHRINCS (T3W1, T3T2)** | **17,279 B** | **15,356 B** |
-| secmon, every scheme: ACVP 128s, BIP, ZIP 274, EIP-8504 | 24,972 B | 23,037 B |
+| secmon, every scheme: ACVP 128s, BIP, ZIP 274, EIP-8504 | 26,288 B | 23,097 B |
 | coreapp, default profile (T3T1, T3B1, T2B1, T2T1) | 20,000 B | 15,668 B |
 
 Static RAM is 801 B (default secmon), 1,574 B (every scheme) and 805 B
 (coreapp) in both; the worst static stack is 6.6-6.7 KB. Fault hardening
 is about 1.7 KB of each build; fast's progress by hash work 328 B.
-Bonsai and leanSPHINCS also link trezor-crypto's BLAKE2b and SHA-3
-(4,936 B).
+Bonsai also links trezor-crypto's BLAKE2b (2,464 B); EIP-8504's
+Keccak-256 runs on the Keccak backend's sponge, so no SHA-3 is linked.
 
 Times in secmon on the HASH peripheral, every scheme built, USB on, mean
 of 3 runs (spread under 0.1%); every set passed its known answers in both
@@ -76,12 +76,32 @@ builds:
 | SHRINCS | sign | 2,859.3 ms | 3,862.3 ms | +35.1% |
 | SHRINCS | sign, cached | 2,396.6 ms | 3,361.7 ms | +40.3% |
 | SHRINCS | redundant, cached | 4,882.1 ms | 6,811.4 ms | +39.5% |
-| Bonsai (BLAKE2) | sign, cached | 9,218.4 ms | 9,142.8 ms | -0.8% |
-| leanSPHINCS (Keccak) | sign, cached | 31,729.7 ms | 31,894.1 ms | +0.5% |
+| Bonsai (ZIP 274, BLAKE2) | sign, cached | 5,786.3 ms | 9,132.8 ms | +57.8% |
+| Bonsai (ZIP 274, BLAKE2) | redundant, cached | 11,674.3 ms | 18,373.3 ms | +57.4% |
+| leanSPHINCS (EIP-8504, Keccak) | sign, cached | 31,771.5 ms | 32,056.0 ms | +0.9% |
+| leanSPHINCS (EIP-8504, Keccak) | redundant, cached | 63,674.9 ms | 64,180.4 ms | +0.8% |
 
 Small loses most where FORS trees are large (SHRINCS 2^13 leaves, 128s
-2^12). Bonsai and leanSPHINCS run on software hashes shared by both builds
-and sign the benchmark's one fixed message (they grind).
+2^12) and on Bonsai, whose fast build has its own BLAKE2s compression.
+Bonsai and leanSPHINCS sign the benchmark's one fixed message (they grind).
+
+### What each build has, and what was tried
+
+| change | flash | speed | in |
+|---|--:|--:|---|
+| HASH driver: per-n routines, every digest inline | +508 B | 128s sign -2.4% | both |
+| generic WOTS code only where a backend needs it | -768 B | none | both |
+| one shared PRF and FORS-leaf digest | -332 B | 128s sign +2.5% (fast: +5.1%) | small |
+| driver's cold paths built for size | -148 B | +0.1% | neither |
+| BLAKE2s: one compression per F, H, PRF from the midstate, rounds as a loop | +1,271 B | Bonsai -37.2% | fast |
+| the same with the rounds unrolled | +6,056 B | Bonsai -36.4% | neither |
+| Keccak-256 on the backend's sponge instead of trezor-crypto's SHA-3 | -2,252 B | none | both |
+| Keccak-f[1600] bit-interleaved in C (32-bit words) | +4,067 B | EIP-8504 +7.9% | neither |
+| Keccak: one-block F absorbed by lanes, backend at -O2 | +683 B | EIP-8504 +0.3% | neither |
+
+EIP-8504 spends 85% of its time in the permutation (about 250,000 per
+signature, 127 µs each on the ML-DSA one): only an assembly Keccak-f[1600]
+would make it faster.
 
 ## Tools
 

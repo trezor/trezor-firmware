@@ -33,7 +33,6 @@
 #include "hmac.h"
 #include "memzero.h"
 #include "sha2.h"
-#include "sha3.h"
 #include "slh_hash_internal.h"
 #if SLH_HAVE_BONSAI
 #include "blake2b.h"
