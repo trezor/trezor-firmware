@@ -9,6 +9,7 @@ from ..writers import (
     write_uint32,
     write_uint64,
 )
+from . import NO_POLICIES, RegisteredPolicies
 
 if TYPE_CHECKING:
     from buffer_types import AnyBytes
@@ -20,7 +21,6 @@ if TYPE_CHECKING:
     from apps.common import coininfo
 
     from ..common import SigHashType
-    from ..miniscript import RegisteredPolicy
 
     class SigHasher(Protocol):
         def add_input(self, txi: TxInput, script_pubkey: AnyBytes) -> None: ...
@@ -53,7 +53,7 @@ if TYPE_CHECKING:
 
 # BIP-0143 hash
 class BitcoinSigHasher:
-    def __init__(self, registered_policies: Sequence[RegisteredPolicy] = ()) -> None:
+    def __init__(self, registered_policies: RegisteredPolicies = NO_POLICIES) -> None:
         from trezor.crypto.hashlib import sha256
         from trezor.utils import HashWriter
 

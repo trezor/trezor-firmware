@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from .writers import Writer
 
     if utils.USE_MINISCRIPT:
-        from .miniscript import RegisteredPolicy
+        from .sign_tx import RegisteredPolicies
 
 
 def write_input_script_prefixed(
@@ -134,9 +134,12 @@ def write_bip143_script_code_prefixed(
     public_keys: Sequence[AnyBytes],
     threshold: int,
     coin: CoinInfo,
-    registered_policies: Sequence[RegisteredPolicy] = (),
+    registered_policies: RegisteredPolicies | None = None,
 ) -> None:
     if utils.USE_MINISCRIPT and (redeem := txi.miniscript) is not None:
+        if registered_policies is None:
+            raise DataError("No registered policies")
+
         policy = registered_policies[redeem.policy_index]
         if txi.script_type != policy.script_type:
             raise DataError("Miniscript script_type mismatch")

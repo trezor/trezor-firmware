@@ -9,12 +9,11 @@ from apps.common import safety_checks
 
 from ..common import CHANGE_OUTPUT_TO_INPUT_SCRIPT_TYPES, input_is_external_unverified
 from ..keychain import validate_path_against_script_type
-from . import layout, tx_weight
+from . import NO_POLICIES, layout, tx_weight
 from .tx_info import OriginalTxInfo
 
 if TYPE_CHECKING:
     from buffer_types import AnyBytes
-    from collections.abc import Sequence
 
     from trezor.crypto import bip32
     from trezor.messages import PaymentRequest, SignTx, TxInput, TxOutput
@@ -24,7 +23,7 @@ if TYPE_CHECKING:
     from apps.common.payment_request import PaymentRequestVerifier
 
     from ..authorization import CoinJoinAuthorization
-    from ..miniscript import RegisteredPolicy
+    from . import RegisteredPolicies
     from .bitcoin import Bitcoin
     from .tx_info import TxInfo
 
@@ -160,14 +159,13 @@ class BasicApprover(Approver):
         self,
         tx: SignTx,
         coin: CoinInfo,
-        registered_policies: Sequence[RegisteredPolicy] = (),
+        registered_policies: RegisteredPolicies = NO_POLICIES,
     ) -> None:
         super().__init__(tx, coin)
         self.change_count = 0  # the number of change-outputs
         self.foreign_address_confirmed = False
         self.chunkify = bool(tx.chunkify)
-        if utils.USE_MINISCRIPT:
-            self.registered_policies = registered_policies
+        self.registered_policies = registered_policies
 
     async def add_internal_input(self, txi: TxInput, node: bip32.HDNode) -> None:
         if not validate_path_against_script_type(self.coin, txi):
