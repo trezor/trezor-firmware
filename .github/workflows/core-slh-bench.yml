@@ -235,7 +235,7 @@ jobs:
       # Both implementations, one after the other on the same device: the
       # benchmark firmware (frozen, debuglink for pairing) with SLH_SMALL=0
       # (fast) and 1 (small), its footprint, then the benchmarks; where the
-      # HASH peripheral signs (T3W1, T3T2), small also as sha2-sw (no HASH
+      # HASH peripheral signs (T3W1, T3T2, T3B1), small also as sha2-sw (no HASH
       # driver, the software backend signing). The extra run with every
       # scheme as all-fast and all-small.
       - name: Fast and small
@@ -247,7 +247,7 @@ jobs:
           IMPLS="fast small"
           # Where the HASH peripheral signs, small also without it (sha2-sw:
           # the software backend, no HASH driver): the smallest build.
-          case "$TREZOR_MODEL" in T3W1|T3T2) IMPLS="fast small small-sw" ;; esac
+          case "$TREZOR_MODEL" in T3W1|T3T2|T3B1) IMPLS="fast small small-sw" ;; esac
           if [ "$SLH_SCHEMES" = all ]; then IMPLS="all-fast all-small"; fi
           for IMPL in $IMPLS; do
             case "${IMPL#all-}" in small*) SMALL=1 ;; *) SMALL=0 ;; esac
