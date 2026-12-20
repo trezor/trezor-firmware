@@ -58,6 +58,7 @@ fn main() -> Result<()> {
                 "cmd",
                 [
                     "prodtest_ble.c",
+                    "prodtest_boot_header.c",
                     "prodtest_bootloader.c",
                     "prodtest_nfc.c",
                     "prodtest_nfc_backup.c",

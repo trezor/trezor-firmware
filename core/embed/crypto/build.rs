@@ -349,14 +349,31 @@ fn add_sphincsplus(lib: &mut CLibrary, attrs: &CompileAttrs) -> Result<()> {
             "address.c",
             "fors.c",
             "hash_sha2.c",
-            "sha2.c",
             "sign.c",
-            "thash_sha2_simple.c",
             "utils.c",
             "wots.c",
         ],
-        Some(attrs),
+        Some(attrs.clone()),
     );
+
+    // SHA-256 and thash weak, so that a platform with a hash peripheral can
+    // link its own (sec/hash_processor/stm32u5/sphincsplus_hash.c).
+    let inc = format!("{}/inc", std::env::var("CARGO_MANIFEST_DIR")?);
+    for (src, weak) in [
+        ("sha2.c", "sphincsplus_weak_sha2.h"),
+        ("thash_sha2_simple.c", "sphincsplus_weak_thash.h"),
+    ] {
+        lib.add_sources_in_dir_with_attrs(
+            SPHINCSPLUS_PATH,
+            [src],
+            Some(
+                attrs
+                    .clone()
+                    .with_flag("-include")
+                    .with_flag(&format!("{inc}/{weak}")),
+            ),
+        );
+    }
     Ok(())
 }
 

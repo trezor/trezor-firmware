@@ -1,0 +1,1 @@
+Added the `boot-header-bench` command, timing the boot header signature check.
