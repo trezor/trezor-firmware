@@ -48,13 +48,13 @@ fault that skips it or forces its verdict.
 |---|---|---|---|
 | **Recomputation with per-root comparison**: two passes, each unit compared before release (Genêt; Castelnovi, Martinelli, Prest; BIP 363) | one faulty computation | `slh_steps.c`: `unit`, `final_check` | `SLH_HAVE_REDUNDANT`, `SLH_WHOLE_UNIT_CHECK`: on |
 | Digest and positions derived again in pass 2 | a fault on the digest or the positions pass 1 used | `slh_steps.c`: second pass re-derives from R in the signature | with the above |
-| **Verdict as a word**: a difference changes the word arithmetically, not by a branch; read twice | a skipped compare or a flipped flag reading as "agree" | `agree_word`, `final_check` | `SLH_FAULT_HARDENING`: on |
+| **Verdict as a word**: a difference changes the word arithmetically, not by a branch; checked twice, the second check (and the copy check) against `OK_WORD` read from memory | a skipped compare or a flipped flag reading as "agree" | `agree_word`, `run_unit_checked`, `final_check` | `SLH_FAULT_HARDENING`: on |
 | **Randomized infective release**: the bytes XORed with K(x) ^ K(y), keyed with SK.seed and a per-signature nonce (Gierlichs, Schmidt, Tunstall; randomized after Lomné, Roche, Thillard and Battistello, Giraud) | a skipped verdict releasing a faulty unit: it releases noise | `infect` | `SLH_FAULT_HARDENING`: on |
 | **Poison**: buffers filled with a fixed byte before pass 2 writes | a skipped second computation leaving pass 1's bytes | `POISON` in `slh_steps.c` | always |
 | **Unit counts**: each pass counts its units; the final check wants every unit exactly once | skipped or repeated units, a skipped step counter | `units_done`, `final_check` | always |
 | Copy check: the unit compared again after copying to the caller | a fault during the copy | `unit` | `SLH_FAULT_HARDENING`: on |
 | **Release token**: finish releases only with the token the final check sets, read twice | jumping straight to finish | `slh_sign_finish` | always |
-| Mode and parameter pointer kept as words and checked each step | a flipped bit switching the session to single-pass mode | `slh_steps.c`: session words | always |
+| Mode and parameter pointer kept as words and checked each step; per unit only a session confirmed single-pass (mode and flag read again, the constant from memory) takes the unchecked path, none with `SLH_REQUIRE_REDUNDANT` | a flipped bit or a faulted dispatch switching the session to single-pass mode | `slh_steps.c`: session words, `run_unit`, `single_confirmed` | always |
 | **Verify before release**: the signature verifies against PK.root | a fault common to both passes, a wrong cached top tree | `final_check`, `verify_body` | `SLH_HAVE_VERIFY`: on |
 | Top layer's path checked against PK.root | a wrong cached node from keygen's cache | `unit` (top layer) | always |
 | **Shuffles**: the FORS trees and each WOTS signature's chains in a fresh order every pass (after Prest, Thillard, IHP talk 2024, at a coarser grain) | the same fault at the same moment hitting the same work in both passes | `shuffle`; `slh_steps.c`, `slh_sign.c` | `SLH_SHUFFLE_FORS`, `SLH_SHUFFLE_WOTS`: on |
@@ -243,9 +243,31 @@ On the host, against the real signing code with the HASH peripheral mocked
 - `test_steps_fuzz` drives the steps API with random calls; the
   `profiles` and `switches` targets build every mode and switch.
 
-Not covered: instruction-level glitches on the device, and the same fault
-repeated in both passes (the shuffles and the final verification are the
-answer to that one).
+Instruction-level faults on the compiled T3W1 secmon
+(`core/embed/sec/slh/tests/fisim`, CI job `fault_sim` on every push): a fault
+simulator (tigger1005/fault_simulator, on Unicorn) starts from a snapshot
+just before a pass-2 release step whose unit is corrupted, and tries every
+single glitch (1 to 8 instructions skipped), register bit flip, register
+flood and instruction bit flip, and every pair of one-instruction skips. The
+job fails if one glitch, register bit flip or flood leaves the corrupted unit
+in the caller's buffer. It found two places where the compiled code was
+weaker than the C:
+
+- the per-unit dispatch sent everything but a redundant session down the
+  unchecked path, so one skipped load of `mode_w` released a pass-2 unit
+  unchecked;
+- the second verdict check and the copy check were compiled against the first
+  check's register instead of `OK_WORD`, so with the infection skipped one
+  more skip (or one 5-instruction glitch) released the corrupted bytes.
+
+Both are fixed (`single_confirmed`; `ok_word` read from memory): neither one
+fault nor two one-instruction skips beyond the corruption leak it. A detected
+fault can still go uncounted: one glitch in `msg_unchanged`'s SHA-256 makes a
+mismatch look like a changed message (reported by the job, not gated).
+
+Not covered: faults inside the unit computation and the hash backends
+(stubbed in the simulation), and the same fault repeated in both passes (the
+shuffles and the final verification are the answer to that one).
 
 ## Configuration
 

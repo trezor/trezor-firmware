@@ -645,6 +645,21 @@ static bool session_intact(const slh_sign_session *s) {
          ((uintptr_t)s->sig ^ s->sig_inv) == UINTPTR_MAX;
 }
 
+#if WHOLE_UNITCK
+// Whether the session is single-pass, read again from memory. Only this lets
+// run_unit take its unchecked path, so a fault on the dispatch's load or
+// compare ends in the checked path or a refusal, not there. The constant is
+// read from memory: as a literal the optimizer compares the second read with
+// the register the dispatch compared (equal on that path), which a skipped
+// compare leaves holding the other mode.
+static bool single_confirmed(const slh_sign_session *s) {
+  static const volatile uint32_t single = SINGLE_W;
+  volatile const uint32_t *mode = &s->mode_w;
+  volatile const bool *redundant = &s->redundant;
+  return *mode == single && !*redundant;
+}
+#endif
+
 #if WHOLE_HASH1
 // The next unit of the first pass, part by part through the scratch into
 // the running digest; nothing is written to sig, only its length counted.
@@ -678,7 +693,7 @@ static bool run_unit_hashed(slh_sign_session *s, size_t room) {
 static bool msg_unchanged(const slh_sign_session *s);
 
 // A unit of either pass through the unit buffer. The first pass keeps its
-// digest; the second compares its own with it (the verdict a word, read
+// digest; the second compares its own with it (the verdict a word, checked
 // twice; the bytes infected by any difference) and only then writes the
 // unit to sig, checking the copy.
 static bool run_unit_checked(slh_sign_session *s, size_t room) {
@@ -730,18 +745,25 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   infect(&s->hc, s->nonce, s->unit_sha[id], h, s->unit_buf, l);
 #endif
   if (TEST_SKIP(2)) w = OK_WORD;
+  // The second verdict and the copy check compare with OK_WORD read from
+  // memory. As a literal the optimizer compares them with the register the
+  // first check used (equal on that path), so one skipped branch, or a skipped
+  // load of the literal, made all three agree on a faulty unit.
+  static const volatile uint32_t ok_word = OK_WORD;
   volatile uint32_t w2 = w;  // checked again, from memory
+  bool copy_bad = false;
   ok = ok && w == OK_WORD;
-  if (ok && w2 == OK_WORD) {
+  if (ok && w2 == ok_word) {
     uint8_t *dst = s->sig + place;
     memcpy(dst, s->unit_buf, l);
 #if SLH_HARDEN_COPY
     // The bytes released are the ones compared.
     uint8_t hc2[32];
     unit_digest(id, 0, dst, l, hc2);
-    if (agree_word(hc2, s->unit_sha[id]) != OK_WORD && !TEST_SKIP(2)) {
+    if (agree_word(hc2, s->unit_sha[id]) != ok_word && !TEST_SKIP(2)) {
       memzero(dst, l);
       ok = false;
+      copy_bad = true;
     }
     memzero(hc2, sizeof(hc2));
 #endif
@@ -749,8 +771,10 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   } else {
     ok = false;
   }
-  // A message the caller changed between the passes is not a fault.
-  if (!ok && w != OK_WORD && g_faults == faults && msg_unchanged(s)) {
+  // A message the caller changed between the passes is not a fault; a copy
+  // that differs from what was compared always is.
+  if (!ok && g_faults == faults &&
+      (copy_bad || ((w != OK_WORD || w2 != ok_word) && msg_unchanged(s)))) {
     fault_detected();
   }
   memzero(s->unit_buf, sizeof(s->unit_buf));
@@ -786,7 +810,16 @@ static bool run_unit(slh_sign_session *s) {
   }
 #endif
 #if WHOLE_UNITCK
-  if (s->mode_w == REDUNDANT_W) return run_unit_checked(s, total - s->off);
+  // Anything but a confirmed single-pass session goes the checked way, a
+  // faulted load or compare of the mode included: the old test (redundant
+  // checked, everything else unchecked) let one skipped load of mode_w
+  // release a pass-2 unit unchecked. A signer that requires redundancy has no
+  // unchecked path at all.
+  if (s->mode_w != SINGLE_W) return run_unit_checked(s, total - s->off);
+  if (SLH_REQUIRE_REDUNDANT || !single_confirmed(s)) {
+    fault_detected();
+    return false;
+  }
 #endif
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
   if (TEST_SKIP(1) && s->redundant && s->step >= s->pass_steps) {
