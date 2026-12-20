@@ -134,6 +134,61 @@ EIP-8504 spends 85% of its time in the permutation (about 250,000 per
 signature, 127 µs each on the ML-DSA one): only an assembly Keccak-f[1600]
 would make it faster.
 
+## Results (Safe 3, T3B1)
+
+T3B1 has no secmon. Its kernel runs the signer on the HASH peripheral
+(`slh_kernel_signer`, since `b23f292337`); its coreapp calls it through the
+benchmark syscall, as T3W1's does. Before, the coreapp signed in software.
+Flash of the SLH framework in the kernel from `slh_footprint.py`, CI default
+suite:
+
+| build | fast | small |
+|---|--:|--:|
+| kernel, HASH (`sha2-hw-reseed`) | 34,936 B | 31,745 B |
+| before: coreapp, software SHA-2 | 35,372 B | 29,521 B |
+
+Static RAM is 5,774 B; the worst static stack is 7,400 B (9,976 B in the
+`small-sw` build, the kernel signing with `sha2-small`), so these kernel
+builds take a 16 KB stack instead of 8 KB. With the CI's switches the
+kernel uses about 29 of its 32 KB RAM, the firmware 85% of its flash.
+
+Times of the CI default in the kernel on the HASH peripheral (`b23f292337`),
+the same conditions as on the Safe 7 (progress bar drawn, animations on, USB
+on, mean of 3 runs, spread under 0.2%); every set passed its known answers
+in both builds (ACVP, BIP 363, ZIP 274, EIP-8141):
+
+| set | operation | fast | small | small against fast |
+|---|---|--:|--:|--:|
+| **SLH-DSA-SHA2-128s** | **sign** | **3,395.4 ms** | **4,190.8 ms** | **+23.4%** |
+| SLH-DSA-SHA2-128s | sign, top tree cached | 2,963.6 ms | 3,724.3 ms | +25.7% |
+| SLH-DSA-SHA2-128s | redundant, progress | 6,902.4 ms | 8,498.9 ms | +23.1% |
+| SLH-DSA-SHA2-128s | keygen | 433.9 ms | 472.4 ms | +8.9% |
+| SLH-DSA-SHA2-128s | verify | 7.2 ms | 8.0 ms | +10.0% |
+| SHRINCS | sign | 2,668.5 ms | 3,615.5 ms | +35.5% |
+| SHRINCS | redundant, progress | 5,417.4 ms | 7,309.3 ms | +34.9% |
+| Bonsai (ZIP 274, BLAKE2) | sign, cached | 5,416.9 ms | 8,586.0 ms | +58.5% |
+| Bonsai (ZIP 274, BLAKE2) | redundant, cached | 10.92 s | 17.27 s | +58.1% |
+| leanSPHINCS (EIP-8141, Keccak) | sign, cached | 15.74 s | 15.77 s | +0.1% |
+| leanSPHINCS (EIP-8141, Keccak) | redundant, cached | 31.50 s | 31.54 s | +0.1% |
+
+The HASH peripheral against the coreapp's software SHA-2 on the same device
+(the coreapp at `6f57759090`):
+
+| operation | fast: coreapp `sha2-opt` | fast: kernel HASH | small: coreapp `sha2-small` | small: kernel HASH |
+|---|--:|--:|--:|--:|
+| 128s sign | 58.10 s | 3,395.4 ms (17.1×) | 76.63 s | 4,190.8 ms (18.3×) |
+| 128s redundant, progress | 116.36 s | 6,902.4 ms (16.9×) | 153.42 s | 8,498.9 ms (18.1×) |
+| 128s keygen | 7,541.1 ms | 433.9 ms (17.4×) | 10.06 s | 472.4 ms (21.3×) |
+| 128s verify | 68.1 ms | 7.2 ms (9.4×) | 87.0 ms | 8.0 ms (10.9×) |
+| SHRINCS sign | 45.28 s | 2,668.5 ms (17.0×) | 59.12 s | 3,615.5 ms (16.4×) |
+| SHRINCS redundant, progress | 90.60 s | 5,417.4 ms (16.7×) | 118.30 s | 7,309.3 ms (16.2×) |
+
+Against the Safe 7's secmon, the SHA-2 sets and Bonsai take 6-8% less time
+(128s redundant 6.90 s against 7.51 s); leanSPHINCS takes 44-46% more: the
+T3B1 kernel links no ML-DSA, so its Keccak runs on trezor-crypto's
+permutation (`SLH_KECCAK_MLDSA` off). Bonsai and leanSPHINCS hash in
+software in either world, so their times did not move with the signer.
+
 ## Tools
 
 - `tests/device_tests/test_benchmark_slh.py`: every benchmark of a set, or
