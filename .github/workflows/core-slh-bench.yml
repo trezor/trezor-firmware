@@ -131,7 +131,10 @@ jobs:
 
   device_bench:
     name: Benchmarks (${{ matrix.model }}, ${{ matrix.schemes == 'all' && 'FIPS 205 128s, BIP SHRINCS, ZIP 274, EIP-8141, EIP-8504, SP 800-230 128-24' || 'FIPS 205 128s, BIP SHRINCS, ZIP 274, EIP-8141' }})
-    needs: host_tests
+    # The feature job's leave-one-out builds split the signer's flash by
+    # feature in the summary; the benchmarks run without them if it fails.
+    needs: [host_tests, feature_footprint]
+    if: ${{ !cancelled() && needs.host_tests.result == 'success' }}
     runs-on:
       - self-hosted
       - ${{ matrix.model == 'T2B1' && 'hw-t2b1' || matrix.model == 'T3T1' && 'hw-t3t1' || matrix.model == 'T3B1' && 'hw-t3b1' || matrix.model == 'T3W1' && 'hw-t3w1' || 'hw-t2t1' }}
@@ -229,9 +232,17 @@ jobs:
               $UV_RUN pytest -v --verbose-log-file "pytest-$IMPL.log" \
               tests/device_tests/test_benchmark_slh.py -k test_slh_names -o addopts=
           done
+      - uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3  # v8.0.0
+        if: always()
+        continue-on-error: true
+        with:
+          name: slh-feature-footprint
       - name: Summary
         if: always()
         run: |
+          # The signer's flash per included feature, when the feature job ran.
+          FEATURES=""
+          if [ -f slh-feature-footprint.json ]; then FEATURES="--features slh-feature-footprint.json"; fi
           {
             # What each set name in the tables stands for.
             legend() {
@@ -254,7 +265,7 @@ jobs:
               echo; echo "### Flash per part"; echo
               $UV_RUN core/tools/slh_footprint.py \
                 --summary slh-footprint-fast.json slh-footprint-small.json \
-                || echo "(no footprint)"
+                $FEATURES --defines "$SLH_DEFINES_SECURE" || echo "(no footprint)"
               for IMPL in fast small; do
                 echo; echo "### Footprint, $IMPL"; echo; echo '```'
                 cat "slh-footprint-$IMPL.txt" 2>/dev/null || echo "(none)"
@@ -271,7 +282,7 @@ jobs:
               echo; echo "### Flash per part"; echo
               $UV_RUN core/tools/slh_footprint.py --summary \
                 slh-footprint-all-fast.json slh-footprint-all-small.json \
-                || echo "(no footprint)"
+                $FEATURES --defines "$SLH_DEFINES_ALL" || echo "(no footprint)"
               echo; echo "### Fast"; echo
               $UV_RUN core/tools/slh_bench_summary.py slh-bench-all-fast.json \
                 || echo "(no timings)"

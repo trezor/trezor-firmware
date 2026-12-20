@@ -37,66 +37,9 @@ import sys
 from pathlib import Path
 
 import click
-from slh_footprint import CRYPTO, PARTS, linked
+from slh_footprint import BUILT_IN, CRYPTO, FEATURES, OPTIONAL, PARTS, linked
 
 CORE = Path(__file__).resolve().parent.parent
-
-# (label, standard, the switches with the limits the set needs).
-FEATURES = (
-    (
-        "EIP-8141",
-        "leanSPHINCS (Ethereum EIP-8141)",
-        "SLH_HAVE_EIP8141=1 SLH_HASH_KECCAK=1 SLH_MAX_N=20 SLH_MAX_K=17 "
-        "SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=40",
-    ),
-    (
-        "ZIP 274",
-        "Bonsai (Zcash ZIP 274)",
-        "SLH_HAVE_BONSAI=1 SLH_MAX_N=20 SLH_MAX_K=18 SLH_MAX_TREE_H=16 "
-        "SLH_MAX_WOTS_LEN=53",
-    ),
-    (
-        "EIP-8504",
-        "leanSPHINCS (Ethereum EIP-8504)",
-        "SLH_HAVE_EIP8504=1 SLH_HASH_KECCAK=1 SLH_MAX_K=24 SLH_MAX_WOTS_LEN=64",
-    ),
-    (
-        "SP 800-230",
-        "SLH-DSA-SHA2-128-24 (NIST SP 800-230 draft)",
-        "SLH_HAVE_128_24=1 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68",
-    ),
-)
-# (label, what it is, the switches that leave it out).
-BUILT_IN = (
-    (
-        "progress",
-        "progress by hash work (fast; small counts steps)",
-        "SLH_PROGRESS_BY_WORK=0",
-    ),
-    (
-        "hardening",
-        "comparison hardening: verdict word, infective release, copy check, "
-        "token, lockout",
-        "SLH_FAULT_HARDENING=0",
-    ),
-    (
-        "shuffles",
-        "FORS-tree and WOTS-chain shuffles per pass",
-        "SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0",
-    ),
-    (
-        "verify",
-        "verification (slh_verify, and before release)",
-        "SLH_HAVE_VERIFY=0",
-    ),
-    (
-        "redundant",
-        "redundant computation: the second pass and its per-unit comparison",
-        "SLH_HAVE_REDUNDANT=0",
-    ),
-)
-# Off by default: what turning it on adds.
-OPTIONAL = (("delays", "random delays (dummy hash calls)", "SLH_RANDOM_DELAYS=1"),)
 
 ALL = (
     "SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HAVE_EIP8504=1 SLH_HAVE_128_24=1 "
@@ -129,7 +72,8 @@ def build(model: str, defines: str) -> dict:
     m = CORE / "build" / "artifacts" / model.upper() / "secmon.map"
     framework = sum(linked(m, objs)["flash"] for _, objs in PARTS)
     crypto = sum(linked(m, name)["flash"] for name in CRYPTO)
-    return {"framework": framework, "crypto": crypto}
+    signer = linked(m, "slh_signer")["flash"]
+    return {"framework": framework, "crypto": crypto, "signer": signer}
 
 
 def table(res: dict) -> str:

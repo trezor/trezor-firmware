@@ -75,6 +75,64 @@ PARTS = (
     ("BLAKE2 backend", r"slh_hash_blake2"),
 )
 CRYPTO = ("blake2s", "blake2b", "sha3", "sha2", "hmac")
+
+# (label, standard, the switches with the limits the set needs).
+FEATURES = (
+    (
+        "EIP-8141",
+        "leanSPHINCS (Ethereum EIP-8141)",
+        "SLH_HAVE_EIP8141=1 SLH_HASH_KECCAK=1 SLH_MAX_N=20 SLH_MAX_K=17 "
+        "SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=40",
+    ),
+    (
+        "ZIP 274",
+        "Bonsai (Zcash ZIP 274)",
+        "SLH_HAVE_BONSAI=1 SLH_MAX_N=20 SLH_MAX_K=18 SLH_MAX_TREE_H=16 "
+        "SLH_MAX_WOTS_LEN=53",
+    ),
+    (
+        "EIP-8504",
+        "leanSPHINCS (Ethereum EIP-8504)",
+        "SLH_HAVE_EIP8504=1 SLH_HASH_KECCAK=1 SLH_MAX_K=24 SLH_MAX_WOTS_LEN=64",
+    ),
+    (
+        "SP 800-230",
+        "SLH-DSA-SHA2-128-24 (NIST SP 800-230 draft)",
+        "SLH_HAVE_128_24=1 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68",
+    ),
+)
+# (label, what it is, the switches that leave it out).
+BUILT_IN = (
+    (
+        "progress",
+        "progress by hash work (fast; small counts steps)",
+        "SLH_PROGRESS_BY_WORK=0",
+    ),
+    (
+        "hardening",
+        "comparison hardening: verdict word, infective release, copy check, "
+        "token, lockout",
+        "SLH_FAULT_HARDENING=0",
+    ),
+    (
+        "shuffles",
+        "FORS-tree and WOTS-chain shuffles per pass",
+        "SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0",
+    ),
+    (
+        "verify",
+        "verification (slh_verify, and before release)",
+        "SLH_HAVE_VERIFY=0",
+    ),
+    (
+        "redundant",
+        "redundant computation: the second pass and its per-unit comparison",
+        "SLH_HAVE_REDUNDANT=0",
+    ),
+)
+# Off by default: what turning it on adds.
+OPTIONAL = (("delays", "random delays (dummy hash calls)", "SLH_RANDOM_DELAYS=1"),)
+
 HARNESS = r"slh_(?:secure_bench|bench)"
 
 
@@ -215,8 +273,35 @@ def footprint(model: str) -> dict:
     return res
 
 
-def parts_table(fast: dict, small: dict) -> str:
-    """Flash per part of the signer's world, fast against small."""
+def included(defines: str) -> tuple[list, list]:
+    """The built-in features and schemes a build with these SLH defines has."""
+    on = set(defines.split())
+    built_in = [f for f in BUILT_IN if not set(f[2].split()) <= on]
+    schemes = [f for f in FEATURES if f[2].split()[0] in on]
+    return built_in, schemes
+
+
+def signer_rows(features: dict, defines: str) -> list[tuple[str, int, int]]:
+    """The signer's flash per included feature (slh_feature_footprint.py's
+    leave-one-out builds): (label, fast, small)."""
+    base = {i: features[f"default/{i}"]["signer"] for i in ("fast", "small")}
+    built_in, schemes = included(defines)
+    out = []
+    for label, what, _ in built_in:
+        a, b = (base[i] - features[f"{label}/{i}"]["signer"] for i in ("fast", "small"))
+        out.append((what, a, b))
+    for label, what, _ in schemes:
+        a, b = (features[f"{label}/{i}"]["signer"] - base[i] for i in ("fast", "small"))
+        out.append((f"{label} code in the signer", a, b))
+    return out
+
+
+def parts_table(
+    fast: dict, small: dict, features: dict | None = None, defines: str = ""
+) -> str:
+    """Flash per part of the signer's world, fast against small; with
+    features (slh_feature_footprint.py --json), the signer's share of each
+    feature the build includes as sub-rows."""
     world = max(fast, key=lambda w: sum(fast[w].get("parts", {}).values()))
     f, s = fast[world], small.get(world, {})
     rows = ["| part | fast | small | small - fast |", "|---|--:|--:|--:|"]
@@ -231,6 +316,15 @@ def parts_table(fast: dict, small: dict) -> str:
     fp, sp = f.get("parts", {}), s.get("parts", {})
     for label, _ in PARTS:
         row(label, fp.get(label, 0), sp.get(label, 0))
+        if label == PARTS[0][0] and features:
+            sub = signer_rows(features, defines)
+            for what, a, b in sub:
+                row(f"&nbsp;&nbsp;of which {what}", a, b)
+            core = (
+                fp.get(label, 0) - sum(a for _, a, _ in sub),
+                sp.get(label, 0) - sum(b for _, _, b in sub),
+            )
+            row("&nbsp;&nbsp;of which the rest: trees, FORS, WOTS, steps", *core)
     framework = (sum(fp.values()), sum(sp.values()))
     row(f"framework ({world})", *framework, bold=True)
     for name in CRYPTO:
@@ -251,6 +345,14 @@ def parts_table(fast: dict, small: dict) -> str:
         "with the rest of the image (SHA-2, BLAKE2s). Software SHA-2 signs in "
         "the coreapp; where the HASH peripheral signs it is benchmark code."
     )
+    if features:
+        rows.append(
+            "The signer's sub-rows come from builds of T3W1 secmon that leave "
+            "each feature out (or, for a scheme, add it alone): what that "
+            "feature adds to the signer. They overlap (the redundant "
+            "computation's includes part of the hardening and shuffles), so "
+            "the rest is approximate."
+        )
     return "\n".join(rows)
 
 
@@ -263,11 +365,24 @@ def parts_table(fast: dict, small: dict) -> str:
     type=click.Path(exists=True),
     help="Two --json results (fast, small): print the parts as a table.",
 )
-def cli(model: str, json_out: str | None, summary: tuple[str, str] | None) -> None:
+@click.option(
+    "--features",
+    type=click.Path(exists=True),
+    help="slh_feature_footprint.py --json: the signer's features as sub-rows.",
+)
+@click.option("--defines", default="", help="The build's SLH defines (--features).")
+def cli(
+    model: str,
+    json_out: str | None,
+    summary: tuple[str, str] | None,
+    features: str | None,
+    defines: str,
+) -> None:
     """SLH flash, RAM and stack in the last build (see the module doc)."""
     if summary:
         fast, small = (json.loads(Path(p).read_text()) for p in summary)
-        click.echo(parts_table(fast, small))
+        feats = json.loads(Path(features).read_text()) if features else None
+        click.echo(parts_table(fast, small, feats, defines))
         return
     res = footprint(model)
     if not res:
