@@ -60,6 +60,9 @@ slh_bench = []
 # The signer itself (sec/slh): only where it runs, secmon (or the coreapp of
 # a model without secmon); the kernel only forwards the calls to secmon.
 slh_signer = ["slh_bench"]
+# A model without secmon whose kernel runs the signer on the HASH peripheral;
+# its coreapp then calls it through the syscall, as on a secmon model.
+slh_kernel_signer = []
 # The model has secmon (its signer); without, the coreapp runs it.
 secmon_layout = []
 slh_profile_128s_shrincs = []

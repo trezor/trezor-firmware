@@ -1742,6 +1742,12 @@ uint32_t slh_secure_bench__verified(uint32_t op, uint32_t variant,
 #ifdef USE_SECMON_LAYOUT
   // The signer runs only in secmon; the kernel has none.
   result = slh_bench_secmon(op, variant, params, work, work_len);
+#elif defined(USE_SLH_KERNEL_SIGNER)
+  // No secmon: this kernel runs the signer, on the HASH peripheral. Nothing
+  // else uses the HASH engine meanwhile: no interrupt handler does, and no
+  // other syscall runs while this one does; the signer's busy word refuses
+  // re-entry.
+  result = slh_bench_local(op, variant, params, work, work_len);
 #else
   // No secmon: no signer reachable from here.
   (void)op;

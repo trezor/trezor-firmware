@@ -51,7 +51,9 @@ SECTIONS {
   } >FLASH AT>FLASH
 
   .stack : ALIGN(8) {
-    . += 8K; /* Overflow causes UsageFault */
+    /* 8K unless the kernel build defines a size (projects/kernel/build.rs:
+       an SLH benchmark kernel that runs the signer) */
+    . += DEFINED(KERNEL_STACK_SIZE) ? KERNEL_STACK_SIZE : 8K; /* Overflow causes UsageFault */
   } >MAIN_RAM
 
   .data : ALIGN(4) {

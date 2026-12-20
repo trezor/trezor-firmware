@@ -2,21 +2,33 @@ use xbuild::{CLibrary, CompileAttrs, Result};
 
 // The SLH signer (README.md) and its benchmark entry point. It runs in one
 // world: secmon where the model has it (the kernel only forwards the
-// syscall), else the coreapp; the emulator runs every set.
+// syscall), the kernel of a model without secmon that opts in
+// (slh_kernel_signer, on the HASH peripheral), else the coreapp; the
+// emulator runs every set.
 pub fn def_module(lib: &mut CLibrary) -> Result<()> {
-    // Where the signer runs: secmon (slh_signer), the emulator, or the
-    // coreapp of a model without secmon. A secmon model's kernel only
-    // forwards the calls (syscall_verifiers.c) and its coreapp has the
-    // syscall stub; another model's kernel has nothing of it.
-    let in_app = !cfg!(feature = "kernel_mode")
+    // Where the signer runs: secmon (slh_signer), the emulator, the kernel
+    // (slh_kernel_signer), or the coreapp of a model without secmon. A
+    // secmon or kernel-signer model's coreapp has the syscall stub; a secmon
+    // model's kernel forwards the calls (syscall_verifiers.c); another
+    // model's kernel has nothing of it.
+    let kernel_signer = cfg!(feature = "slh_kernel_signer")
         && !cfg!(feature = "secmon_layout")
         && !cfg!(feature = "emulator");
-    let signer = cfg!(feature = "slh_signer") || cfg!(feature = "emulator") || in_app;
+    let in_app = !cfg!(feature = "kernel_mode")
+        && !cfg!(feature = "secmon_layout")
+        && !cfg!(feature = "emulator")
+        && !kernel_signer;
+    let in_kernel = kernel_signer && cfg!(feature = "kernel_mode");
+    let signer = cfg!(feature = "slh_signer") || cfg!(feature = "emulator") || in_app || in_kernel;
     if cfg!(feature = "kernel_mode") && !signer && !cfg!(feature = "secmon_layout") {
         return Ok(());
     }
     lib.add_include("slh/inc");
     lib.add_define("USE_SLH_BENCH", Some("1"));
+    if kernel_signer {
+        // Both worlds: the kernel runs the signer, the coreapp calls it.
+        lib.add_define("USE_SLH_KERNEL_SIGNER", Some("1"));
+    }
     if !signer {
         return Ok(());
     }
@@ -25,8 +37,8 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         // interrupt masking, no cycle counter.
         lib.add_define("SLH_IN_APP", Some("1"));
     }
-    // The world the signer runs in reads the _SECURE variables (secmon, the
-    // coreapp of a model without secmon).
+    // The world the signer runs in reads the _SECURE variables (secmon, a
+    // kernel signer, the coreapp of a model without secmon).
     let signer_world = cfg!(feature = "secure_mode") || in_app;
 
     // The world's profile (slh_config.h): its project's feature, or
@@ -40,8 +52,8 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
     let profile = match std::env::var(profile_var) {
         Ok(p) => p,
         Err(_) if cfg!(feature = "slh_profile_128s_shrincs") => "128s_shrincs".into(),
-        // The coreapp as secmon.
-        Err(_) if in_app => "128s_shrincs".into(),
+        // The coreapp and a kernel signer as secmon.
+        Err(_) if in_app || in_kernel => "128s_shrincs".into(),
         Err(_) => "full".into(),
     };
     match profile.as_str() {

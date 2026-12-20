@@ -1095,7 +1095,8 @@ ts_t app_image_get_pminfo(app_image_handle_t handle,
 // slh_secure_bench.h
 // =============================================================================
 
-#if defined(USE_SLH_BENCH) && defined(USE_SECMON_LAYOUT)
+#if defined(USE_SLH_BENCH) && \
+    (defined(USE_SECMON_LAYOUT) || defined(USE_SLH_KERNEL_SIGNER))
 
 #include <sec/slh_secure_bench.h>
 

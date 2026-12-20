@@ -28,6 +28,13 @@ fn main() -> Result<()> {
             embed_secmon_binary(lib)?;
         }
 
+        // An SLH benchmark kernel that runs the signer (slh_kernel_signer):
+        // the signer's worst stack (about 6.5 KB) on top of the syscall and
+        // interrupt frames does not fit the default 8K (kernel.ld).
+        if cfg!(feature = "slh_kernel_signer") && cfg!(feature = "slh_bench") {
+            xbuild::cargo_out::rustc_link_arg("-Wl,--defsym=KERNEL_STACK_SIZE=16384");
+        }
+
         Ok(())
     })
 }

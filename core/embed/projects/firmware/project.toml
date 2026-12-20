@@ -32,6 +32,7 @@ uses = [
     "secret",
     "secure_aes",
     "serial_number",
+    "slh_kernel_signer",
     "suspend",
     "tamper",
     "telemetry",

@@ -29,6 +29,7 @@ uses = [
     "secure_mode",
     "secret",
     "secure_aes",
+    "slh_kernel_signer",
     "smp",
     "suspend",
     "tamper",

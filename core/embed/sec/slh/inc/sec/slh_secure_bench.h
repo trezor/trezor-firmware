@@ -124,8 +124,8 @@ typedef enum {
 // success and 0 on failure: unknown or unavailable ids, a short buffer, a
 // signature that does not verify, a known answer that differs.
 //
-// The coreapp's entry: a syscall the kernel hands to secmon, or the signer
-// itself where the coreapp runs it.
+// The coreapp's entry: a syscall the kernel hands to secmon or runs itself
+// (USE_SLH_KERNEL_SIGNER), or the signer itself where the coreapp runs it.
 uint32_t slh_secure_bench(uint32_t op, uint32_t variant, uint32_t params,
                           uint8_t *work, size_t work_len);
 

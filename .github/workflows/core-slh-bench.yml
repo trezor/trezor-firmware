@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       models_json:
-        description: models as a JSON list (T3W1 and T3T2 sign in secmon on the HASH peripheral, the others in the coreapp)
+        description: models as a JSON list (T3W1 and T3T2 sign in secmon and T3B1 in its kernel, on the HASH peripheral; the others in the coreapp)
         type: string
         required: true
         default: "[\"T3W1\"]"
@@ -38,7 +38,7 @@ on:
         required: true
         default: "128s,shrincs,bonsai,eip8141"
       backend:
-        description: "SHA-2 backend; empty: sha2-hw-reseed on T3W1/T3T2, else sha2-opt (fast) and sha2-small (small). Bonsai runs on blake2 (ZIP 274), eip8504 on keccak, eip8141 on keccak-c"
+        description: "SHA-2 backend; empty: sha2-hw-reseed on T3W1/T3T2/T3B1, else sha2-opt (fast) and sha2-small (small). Bonsai runs on blake2 (ZIP 274), eip8504 on keccak, eip8141 on keccak-c"
         type: string
         required: false
         default: ""
@@ -255,7 +255,7 @@ jobs:
             BACKEND="$BENCH_BACKEND"
             if [ -z "$BACKEND" ]; then
               case "$TREZOR_MODEL:$SMALL" in
-                T3W1:*|T3T2:*) BACKEND=sha2-hw-reseed ;;
+                T3W1:*|T3T2:*|T3B1:*) BACKEND=sha2-hw-reseed ;;
                 *:0) BACKEND=sha2-opt ;;
                 *:1) BACKEND=sha2-small ;;
               esac

@@ -56,9 +56,12 @@ secmon builds the FIPS 205 sets and SHRINCS, CI also ZIP 274 and EIP-8141.
 
 - **One translation unit.** The steps and core modules build as
   `slh_signer.c`, so their shared internals stay static and inline.
-- **One world.** The signer runs in secmon where the HASH peripheral is
-  (secure-only), else in the coreapp. In secmon, while the signer runs,
-  smcalls that would use the HASH engine are refused.
+- **One world.** The signer runs where the HASH peripheral is reachable
+  (secure-only): in secmon, or in the kernel of a model without secmon that
+  opts in (`slh_kernel_signer`: T3B1); else in the coreapp. In secmon, while
+  the signer runs, smcalls that would use the HASH engine are refused; in
+  the kernel nothing else can reach it meanwhile (no syscall runs during the
+  signer's, no interrupt handler uses the engine).
 - **Steps.** Keygen and signing run a step at a time (a FORS tree, a layer),
   so the caller draws the progress bar between steps and no step holds the
   CPU for long.
