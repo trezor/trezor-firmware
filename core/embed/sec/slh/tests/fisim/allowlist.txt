@@ -1,0 +1,5 @@
+# Accepted single-fault leaks of the gated campaigns (summarize.py --allow).
+# One attack per line, its faults joined by " + ", each
+# "<function>+0x<offset> <kind>" (kind: glitch, regbf, regflood), with a
+# comment saying why it is accepted. Offsets move with the code: an entry
+# names one build.
