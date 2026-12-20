@@ -1,0 +1,18 @@
+{
+  "bin_outputs": [
+    {
+      "amount": 37440,
+      "script_pubkey": "00205cdf78d896f615789f023c759d02048453b93c1346a47b80394bf63705590691"
+    }
+  ],
+  "inputs": [
+    {
+      "prev_hash": "176a03846bc47b759e25334813bcf3341d1e2e7c061d6b46127f4c49d8bf91f5",
+      "prev_index": 0,
+      "script_sig": "",
+      "sequence": 4294967293
+    }
+  ],
+  "lock_time": 324337,
+  "version": 2
+}
