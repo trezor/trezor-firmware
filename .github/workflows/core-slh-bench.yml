@@ -14,6 +14,8 @@ run-name: SLH benchmarks on ${{ join(fromJSON(inputs.models_json || '["T2B1","T2
 # Results: per model an artifact with the timings (slh-bench-{fast,small}.json),
 # the footprints (slh-footprint-{fast,small}.json) and the logs; the tables
 # go to the job summary. The host tests run first, on a GitHub runner.
+# The fault simulation of the release path runs on every push to an SLH
+# branch, with or without [slh-bench].
 
 on:
   push:
@@ -91,6 +93,53 @@ jobs:
             EIP8504_DIR="$RUNNER_TEMP/slh-vectors/eip8504" \
             EIP8141_DIR="$RUNNER_TEMP/slh-vectors/eip8141" \
             PYTHON="uv run python"
+
+  # Instruction-level faults on the compiled signer, which the host tests
+  # cannot model (core/embed/sec/slh/tests/fisim): from a snapshot of the
+  # T3W1 secmon just before a pass-2 release step whose unit is corrupted (the
+  # attacker's data fault), no single glitch, register bit flip or register
+  # flood may leave that unit in the caller's buffer. Every push to an SLH
+  # branch, a few minutes.
+  fault_sim:
+    name: Fault simulation (T3W1 secmon)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/environment
+        with:
+          nix-dev-shell: default
+      # tigger1005/fault_simulator (Rust on Unicorn), pinned, built with the
+      # runner's Rust, cmake and libclang (bindgen also gets GCC's builtin
+      # headers, which some libclang installs lack).
+      - name: Build the fault simulator
+        run: |
+          BINDGEN_EXTRA_CLANG_ARGS="-I$(gcc -print-file-name=include)" \
+            cargo install --git https://github.com/tigger1005/fault_simulator \
+            --rev 54350a62e7cbe44a37a5dc409a50d340c39fcc5b \
+            --root "$RUNNER_TEMP/fault-sim" --bin fault_simulator
+      - name: Build the T3W1 secmon
+        run: $UV_RUN xtask build secmon -m T3W1 --benchmark --bootloader-devel -p test
+      - name: Fault simulation
+        run: |
+          FAULT_SIM="$RUNNER_TEMP/fault-sim/bin/fault_simulator" OUT="$RUNNER_TEMP/fisim" \
+            $NIX_RUN core/embed/sec/slh/tests/fisim/run.sh
+      - name: Summary
+        if: always()
+        run: cat "$RUNNER_TEMP/fisim/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
+        with:
+          name: slh-fault-sim
+          path: |
+            ${{ runner.temp }}/fisim/*.log
+            ${{ runner.temp }}/fisim/*.json5
+            ${{ runner.temp }}/fisim/meta.json
+            ${{ runner.temp }}/fisim/summary.md
+          retention-days: 30
+        if: always()
 
   # What each scheme switch adds to secmon's flash, fast and small: a build
   # with the default sets (FIPS 205 128s, BIP 363 SHRINCS), one per switch (ZIP
