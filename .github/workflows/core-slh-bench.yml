@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       models_json:
-        description: models as a JSON list (T3W1 and T3T2 sign in secmon and T3B1 in its kernel, on the HASH peripheral; the others in the coreapp)
+        description: models as a JSON list (T3W1 and T3T2 sign in secmon and T3B1 and T3T1 in their kernels, on the HASH peripheral; the others in the coreapp)
         type: string
         required: true
         default: "[\"T3W1\"]"
@@ -38,7 +38,7 @@ on:
         required: true
         default: "128s,shrincs,bonsai,eip8141"
       backend:
-        description: "SHA-2 backend; empty: sha2-hw-reseed on T3W1/T3T2/T3B1, else sha2-opt (fast) and sha2-small (small). Bonsai runs on blake2 (ZIP 274), eip8504 on keccak, eip8141 on keccak-c"
+        description: "SHA-2 backend; empty: sha2-hw-reseed on T3W1/T3T2/T3B1/T3T1, else sha2-opt (fast) and sha2-small (small). Bonsai runs on blake2 (ZIP 274), eip8504 on keccak, eip8141 on keccak-c"
         type: string
         required: false
         default: ""
@@ -245,9 +245,9 @@ jobs:
       # Both implementations, one after the other on the same device: the
       # benchmark firmware (frozen, debuglink for pairing) with SLH_SMALL=0
       # (fast) and 1 (small), its footprint, then the benchmarks; where the
-      # HASH peripheral signs (T3W1, T3T2, T3B1), small also as sha2-sw (no HASH
-      # driver, the software backend signing). The extra run with every
-      # scheme as all-fast and all-small.
+      # HASH peripheral signs (T3W1, T3T2, T3B1, T3T1), small also as sha2-sw
+      # (no HASH driver, the software backend signing). The extra run with
+      # every scheme as all-fast and all-small.
       - name: Fast and small
         run: |
           ARGS="firmware -m $TREZOR_MODEL --benchmark -p test"
@@ -257,7 +257,7 @@ jobs:
           IMPLS="fast small"
           # Where the HASH peripheral signs, small also without it (sha2-sw:
           # the software backend, no HASH driver): the smallest build.
-          case "$TREZOR_MODEL" in T3W1|T3T2|T3B1) IMPLS="fast small small-sw" ;; esac
+          case "$TREZOR_MODEL" in T3W1|T3T2|T3B1|T3T1) IMPLS="fast small small-sw" ;; esac
           if [ "$SLH_SCHEMES" = all ]; then IMPLS="all-fast all-small"; fi
           for IMPL in $IMPLS; do
             case "${IMPL#all-}" in small*) SMALL=1 ;; *) SMALL=0 ;; esac
@@ -274,7 +274,7 @@ jobs:
             if [ "${IMPL%-sw}" != "$IMPL" ]; then BACKEND=sha2-small; fi
             if [ -z "$BACKEND" ]; then
               case "$TREZOR_MODEL:$SMALL" in
-                T3W1:*|T3T2:*|T3B1:*) BACKEND=sha2-hw-reseed ;;
+                T3W1:*|T3T2:*|T3B1:*|T3T1:*) BACKEND=sha2-hw-reseed ;;
                 *:0) BACKEND=sha2-opt ;;
                 *:1) BACKEND=sha2-small ;;
               esac

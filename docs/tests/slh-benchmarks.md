@@ -71,12 +71,13 @@ region used:
 
 | model, THP on | no benchmark | suite, fast | suite, small |
 |---|--:|--:|--:|
-| T3T1 (1,664 KB) | 1,604.5 KB (96.4%) | 1,655.5 KB (99.5%) | 1,650.0 KB (99.2%) |
+| T3T1 (1,664 KB) | 1,604.5 KB (96.4%) | 1,654.0 KB (99.4%) | 1,654.0 KB (99.4%) |
 | T3T2 (1,640 KB) | 1,582.5 KB (96.5%) | 1,640.0 KB (100.0%) | 1,632.0 KB (99.5%) |
 
-On T3T1 the signer is in that region (26,979 B fast, 21,136 B small, plus
-the 7.2 KB harness); on T3T2 it is in secmon's, and the region holds the
-benchmark app. T3T2's fast build has under 0.5 KB left.
+On T3T1 the signer is in that region too, in its kernel (34,988 B fast,
+31,797 B small, on the HASH peripheral since the kernel signer); on T3T2 it
+is in secmon's, and the region holds the benchmark app. T3T2's fast build
+has under 0.5 KB left.
 
 Static RAM is 801 B (default), 1,574 B with Bonsai, in both; the worst
 static stack is 6.5 KB. Fault hardening is about 1.7 KB of each build;
@@ -151,6 +152,12 @@ Static RAM is 5,774 B; the worst static stack is 7,400 B (9,976 B in the
 `small-sw` build, the kernel signing with `sha2-small`), so these kernel
 builds take a 16 KB stack instead of 8 KB. With the CI's switches the
 kernel uses about 29 of its 32 KB RAM, the firmware 85% of its flash.
+
+T3T1 (Safe 5) runs the signer in its kernel the same way, with a 13 KB
+stack: its kernel has 28 KB of RAM. With the CI's switches about 1.2 KB of
+it is left (212 B with every scheme), the firmware uses 96.4% of its flash;
+the stack keeps 3.3 KB over `small-sw`'s 9,976 B. Not yet timed on the
+device.
 
 Times of the CI default in the kernel on the HASH peripheral (`b23f292337`),
 the same conditions as on the Safe 7 (progress bar drawn, animations on, USB

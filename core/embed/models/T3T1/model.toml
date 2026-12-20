@@ -14,6 +14,8 @@ features = [
     "tamper",
     "layout_delizia",
     "display_rgb565",
+    # SLH benchmark builds: the kernel runs the signer on the HASH peripheral
+    "slh_kernel_signer",
 ]
 
 [project_overrides.bootloader]

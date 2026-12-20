@@ -45,7 +45,7 @@ H_msg and PRF_msg run once per signature, in the scheme layer.
 
 | Backend | Hash | Where |
 |---|---|---|
-| `sha2-hw-reseed` | SHA-256 on the HASH peripheral, the seed block re-sent per digest | secmon (STM32U5), the T3B1 kernel (`slh_kernel_signer`) |
+| `sha2-hw-reseed` | SHA-256 on the HASH peripheral, the seed block re-sent per digest | secmon (STM32U5), the T3B1 and T3T1 kernels (`slh_kernel_signer`) |
 | `sha2-opt` | SHA-256, unrolled compression, chain and WOTS-key slots | coreapp, emulator (fast) |
 | `sha2-small` | SHA-256 on trezor-crypto's compression, generic paths | coreapp (small) |
 | `sha2` | SHA-256, plain | host tests' reference |

@@ -29,10 +29,16 @@ fn main() -> Result<()> {
         }
 
         // An SLH benchmark kernel that runs the signer (slh_kernel_signer):
-        // the signer's worst stack (about 6.5 KB) on top of the syscall and
-        // interrupt frames does not fit the default 8K (kernel.ld).
+        // the signer's worst stack (7.4 KB, 10 KB in the small-sw build) on
+        // top of the syscall and interrupt frames does not fit the default
+        // 8K (kernel.ld). T3T1's kernel has 28 KB of RAM (T3B1's 32 KB):
+        // 13K fits its every-scheme build and leaves 3 KB over small-sw.
         if cfg!(feature = "slh_kernel_signer") && cfg!(feature = "slh_bench") {
-            xbuild::cargo_out::rustc_link_arg("-Wl,--defsym=KERNEL_STACK_SIZE=16384");
+            let stack = match xbuild::current_model_id()?.as_str() {
+                "T3T1" => 13 * 1024,
+                _ => 16 * 1024,
+            };
+            xbuild::cargo_out::rustc_link_arg(format!("-Wl,--defsym=KERNEL_STACK_SIZE={stack}"));
         }
 
         Ok(())

@@ -58,7 +58,7 @@ secmon builds the FIPS 205 sets and SHRINCS, CI also ZIP 274 and EIP-8141.
   `slh_signer.c`, so their shared internals stay static and inline.
 - **One world.** The signer runs where the HASH peripheral is reachable
   (secure-only): in secmon, or in the kernel of a model without secmon that
-  opts in (`slh_kernel_signer`: T3B1); else in the coreapp. In secmon, while
+  opts in (`slh_kernel_signer`: T3B1, T3T1); else in the coreapp. In secmon, while
   the signer runs, smcalls that would use the HASH engine are refused; in
   the kernel nothing else can reach it meanwhile (no syscall runs during the
   signer's, no interrupt handler uses the engine).
