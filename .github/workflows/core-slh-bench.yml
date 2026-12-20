@@ -151,11 +151,14 @@ jobs:
           retention-days: 30
         if: always()
 
-  # What each scheme switch adds to secmon's flash, fast and small: a build
-  # with the default sets (FIPS 205 128s, BIP 363 SHRINCS), one per switch (ZIP
-  # 274, EIP-8141, EIP-8504, SP 800-230 128-24), one with all of them.
+  # What each scheme switch and built-in feature adds to the signer's flash,
+  # in each SHA-2 variant a model signs with (sha2-hw fast and small,
+  # sha2-sw-opt, sha2-sw-small; the models' table says which): a build with
+  # the default sets (FIPS 205 128s, BIP 363 SHRINCS), one per switch (ZIP
+  # 274, EIP-8141, EIP-8504, SP 800-230 128-24), one with all of them, one
+  # without each built-in feature. Measured in T3W1 secmon.
   feature_footprint:
-    name: Footprint per feature (T3W1 secmon)
+    name: Footprint per feature and SHA-2 variant
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[slh-bench]')
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -175,7 +178,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "## SLH footprint per feature (T3W1 secmon, fast and small)"
+            echo "## SLH footprint per feature and SHA-2 variant (T3W1 secmon)"
             echo
             cat slh-feature-footprint.md 2>/dev/null || echo "(none)"
           } >> "$GITHUB_STEP_SUMMARY"

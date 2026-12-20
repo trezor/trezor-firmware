@@ -208,6 +208,11 @@ software in either world, so their times did not move with the signer.
   with an earlier run.
 - `core/tools/slh_footprint.py`: SLH flash and RAM from the linker map and
   the worst static stack, per world.
+- `core/tools/slh_feature_footprint.py`: the flash each scheme switch and
+  built-in feature adds, per SHA-2 variant (sha2-hw fast and small,
+  sha2-sw-opt, sha2-sw-small; built in T3W1 secmon), and which variants
+  each model's signer uses (from its `model.toml`). The CI's footprint job
+  runs it.
 - CI: `.github/workflows/core-slh-bench.yml` (manual) runs the host tests,
   then builds, flashes and times the chosen benchmarks on a hardware runner.
 
