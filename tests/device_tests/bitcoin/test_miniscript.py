@@ -17,15 +17,14 @@
 import re
 
 import pytest
-from embit.bip32 import HDKey
 from embit.descriptor import Key
-from embit.networks import NETWORKS
-from embit.psbt import PSBT
 
 from trezorlib import btc, messages
 from trezorlib.debuglink import DebugSession as Session
 from trezorlib.exceptions import TrezorFailure
 from trezorlib.tools import parse_path
+
+from ...tx_cache import TxCache
 
 pytestmark = [
     pytest.mark.capabilities(messages.Capability.Miniscript),
@@ -147,8 +146,18 @@ def test_miniscript_get_address(
         assert address == expected
 
 
-SIGNET_COIN = "Signet"  # for trezorlib
-SIGNET_NETWORK = NETWORKS["signet"]  # for embit
+SIGNET_COIN = "Signet"
+TX_API_SIGNET = TxCache(SIGNET_COIN)
+
+TXHASH_23226f = bytes.fromhex(
+    "23226fb045a90ea1f613ae4873b1182e496edc69f8b834b11ceb5c30ed9d8e7c"
+)
+TXHASH_e3b01d = bytes.fromhex(
+    "e3b01dca905ce2dd469c16255cc95a701a6125b8c4dfd48c4d68fe83952ecf6b"
+)
+TXHASH_b0fe9c = bytes.fromhex(
+    "b0fe9c7fd6545c8dc696041b85b229ef109f3275d44156edaa17289aa688e13e"
+)
 
 
 def test_register_policy_same(session: Session):
@@ -209,53 +218,42 @@ def test_miniscript_spend_liana_decay(session: Session):
     # 2-of-2, decays to 1-of-2, ALL x 12, passphrase: 'a', ''
     keys = [_to_protobuf(key) for key in (TEST_XPUBS[1], TEST_XPUBS[0])]
 
-    psbt = PSBT.from_base64(
-        "cHNidP8BAFICAAAAAXyOne0wXOscsTS4+GncbkkuGLFzSK4T9qEOqUWwbyIjAAAAAAD9////AQ6RAAAAAAAAFgAUaV+EASSGwwZoFhIeQkYzOzU0mPX18gQAAAEA/XUBAgAAAAABAfWRv9hJTH8SRmsdBnwuHh0087wTSDMlnnV7xGuEA2oXAAAAAAD9////AUCSAAAAAAAAIgAgXN942Jb2FXifAjx1nQIEhFO5PBNGpHuAOUv2NwVZBpEERzBEAiBxO+Z54gXs3ytEdTWq/6EbQfa5VFK3ZmAqYgiibuytJAIgPt2nUO1RzejG8ggPAf1wwEPYy0DMQoz0YfRTWrHFy+4BRzBEAiAcleadRZ7sN3u8GRDWl0x0oPtPKNWu8CO8EWFdgXBf1AIgZpbDHd5fg+Lp0p8qj9hdwvj0T5N3udKVOpMgiajHOHkBAIJjdqkUrKiKs4B3N/MFLvz11vcz58EC2uWIrGt2qRTdQZogjRRuHOlnFm46z4jGvGdaA4isbJNRiFGyZyEC1+ob/8bj7o+fvkFEtOWHZrW3PMTzoAOgeqwZ281FTh2tIQPOCNaDT42SS6WZWO6AJlak2/tTxxJhjND4D5gdMefXkqxo8fIEAAEBK0CSAAAAAAAAIgAgXN942Jb2FXifAjx1nQIEhFO5PBNGpHuAOUv2NwVZBpEBBYJjdqkU5XDtpADQ39N3zjj+1sog4QTd0ryIrGt2qRTYJ95XtGyxmy9pjDjSk6xyYbWWLIisbJNRiFGyZyEC0N4J/5X26M8VlBImRxsPrtTK5ho87nF4BDDahFrkSNetIQIhVyz2EZeB0isIf8pl8/PkLsK7xA4MSoTgArJEs/fsAKxoIgYCIVcs9hGXgdIrCH/KZfPz5C7Cu8QODEqE4AKyRLP37AAcbZa8jzAAAIABAACAAAAAgAIAAIABAAAAAwAAACIGAiiG/jdVlWgumZ7Zp7x+ahJnabNyGTqawhxWw+F7RDQTHFyeIo0wAACAAQAAgAAAAIACAACAAwAAAAMAAAAiBgK+qEQ8m+Nzh08Lf4T9x9/0iO/NVC7ZH0M6TcpoQor9aBxtlryPMAAAgAEAAIAAAACAAgAAgAMAAAADAAAAIgYC0N4J/5X26M8VlBImRxsPrtTK5ho87nF4BDDahFrkSNccXJ4ijTAAAIABAACAAAAAgAIAAIABAAAAAwAAAAAA"
-    )
-
     node = btc.get_public_node(
         session, parse_path("m/48h/1h/0h/2h"), coin_name=SIGNET_COIN
     )
     assert node.node == keys[1].node
-    pubkey = HDKey.from_string(node.xpub).derive("m/1/3").key
 
     policy = btc.register_policy(
         session, name="Liana", descriptor=DESC, keys=keys, coin_name=SIGNET_COIN
     )
 
     # Spend from primary path
-    derivation = messages.MiniscriptDerivation(internal=True, index=3)
-    redeem = messages.MiniscriptRedeemPolicyType(policy_index=0, derivation=derivation)
-
-    inputs = [
-        messages.TxInputType(
-            address_n=i.bip32_derivations[pubkey].derivation,
-            prev_hash=i.vin.txid,
-            prev_index=i.vin.vout,
-            script_type=messages.InputScriptType.SPENDWITNESS,
-            miniscript=redeem,
-            amount=i.utxo.value,
-            sequence=i.vin.sequence,
-        )
-        for i in psbt.inputs
-    ]
-    outputs = [
-        messages.TxOutputType(
-            address=o.vout.script_pubkey.address(SIGNET_NETWORK),
-            amount=o.vout.value,
-            script_type=messages.OutputScriptType.PAYTOWITNESS,
-        )
-        for o in psbt.outputs
-    ]
+    inp1 = messages.TxInputType(
+        address_n=parse_path("m/48h/1h/0h/2h/1/3"),
+        amount=37_440,
+        prev_hash=TXHASH_23226f,
+        prev_index=0,
+        script_type=messages.InputScriptType.SPENDWITNESS,
+        miniscript=messages.MiniscriptRedeemPolicyType(
+            policy_index=0,
+            derivation=messages.MiniscriptDerivation(internal=True, index=3),
+        ),
+        sequence=0xFFFF_FFFD,
+    )
+    out1 = messages.TxOutputType(
+        address="tb1qd90cgqfysmpsv6qkzg0yy33n8v6nfx84957q8c",
+        amount=37_134,
+        script_type=messages.OutputScriptType.PAYTOWITNESS,
+    )
     signatures, _serialized = btc.sign_tx(
         session,
         SIGNET_COIN,
-        inputs,
-        outputs,
-        version=psbt.tx_version,
-        lock_time=psbt.locktime,
+        [inp1],
+        [out1],
+        version=2,
+        lock_time=324_341,
         serialize=False,
-        prev_txes=prev_txs(psbt),
+        prev_txes=TX_API_SIGNET,
         policies=[policy],
     )
     assert len(signatures) == 1
@@ -264,46 +262,37 @@ def test_miniscript_spend_liana_decay(session: Session):
         == "3045022100c6e2d81a8b4f03371f0e7687fe1a45ac128beaf79afba8725b849e0807cadb2402202f464a9a9d14b959262179f52afe1874391a7556e887a083a1091aa44c7b89ab"
     )
 
-    # Spend from recovery path
-    psbt = PSBT.from_base64(
-        "cHNidP8BAF4CAAAAAWvPLpWD/mhNjNTfxLglYRpwWslcJRacRt3iXJDKHbDjAAAAAAABAAAAAfaUAAAAAAAAIgAgXzNTvMOhzyC5mf2nwsAxC4SbM03GUaH1bRe7Wc2laMLu8gQAAAEA/XMBAgAAAAABAQeZd9F9/iwEVyzp9escCB+AJjcCwlN0ApImeCjSqbOUAAAAAAABAAAAAWKWAAAAAAAAIgAghTirS5bAqgDBvgtrWzAy8PwdDleldBa1Xh51x/pRB3EGACEDv6ZPbO53GoGbzm20Ep3OZRbBt+UXWsatFw7JY3YQFGNHMEQCIDkSloyvQ2xdWnE4TI4KBiHCgMf3k71ywVnZrdo/Jj6dAiBuM9mVS+feZ6k4yTFOqbn8tvEm/0CDR3SH1NwIMODu5gEhA+vzxif8IU5Mu/vpCmdDOq4930IfIEd0nMFyohfrLT9aAQGCY3apFP9a03jShyZuwFvqYyR/UbujiyVRiKxrdqkUIDckcXamVhBNo8voc1L7k4cRmIKIrGyTUYhRsmchAqv/gRHz0YDd8QRUWkGI4FrW4qOj/5Wni/iWZ1XW3SjLrSED4Lan74+icUpfyYmvfitBggXCSMb6CME1RlS3sn5LdpSsaOryBAABAStilgAAAAAAACIAIIU4q0uWwKoAwb4La1swMvD8HQ5XpXQWtV4edcf6UQdxAQWCY3apFBSNDLQwSLJUCnNjpdXg0NX6slzPiKxrdqkUL+35XV12M/lYjfdBgrNqApTuKQGIrGyTUYhRsmchAmhz6kzA4CPeNriOYLiX0MYQuTz2YiMNGSEPLTHVzYLJrSEDhLTzre37aePGwzGGD0Q6jsAmoiveprYzNfp9P/ekIMCsaCIGAmhz6kzA4CPeNriOYLiX0MYQuTz2YiMNGSEPLTHVzYLJHFyeIo0wAACAAQAAgAAAAIACAACAAAAAAAIAAAAiBgJxXQBmEl34zNWubu1uGHVdVatlBulafLg4N+6V0xCVMRxtlryPMAAAgAEAAIAAAACAAgAAgAIAAAACAAAAIgYCy1mVhKOs0tydmYNdBHYn/9TaFMWP3MCgrJOYBvolB4wcXJ4ijTAAAIABAACAAAAAgAIAAIACAAAAAgAAACIGA4S0863t+2njxsMxhg9EOo7AJqIr3qa2MzX6fT/3pCDAHG2WvI8wAACAAQAAgAAAAIACAACAAAAAAAIAAAAAIgICGG89/Jb3Zg9uN2N4zluawTnXViphVrcCxkYszWspwZUcbZa8jzAAAIABAACAAAAAgAIAAIACAAAAAwAAACICAtfqG//G4+6Pn75BRLTlh2a1tzzE86ADoHqsGdvNRU4dHFyeIo0wAACAAQAAgAAAAIACAACAAAAAAAMAAAAiAgM9fbrnhHARl+uWy5NrsOd8E4ZnlbtoOxTqs86khtdyZhxcniKNMAAAgAEAAIAAAACAAgAAgAIAAAADAAAAIgIDzgjWg0+NkkulmVjugCZWpNv7U8cSYYzQ+A+YHTHn15IcbZa8jzAAAIABAACAAAAAgAIAAIAAAAAAAwAAAAA="
+    # Spend from recovery path (after the relative timelock)
+    inp1 = messages.TxInputType(
+        address_n=parse_path("m/48h/1h/0h/2h/2/2"),
+        amount=38_498,
+        prev_hash=TXHASH_e3b01d,
+        prev_index=0,
+        script_type=messages.InputScriptType.SPENDWITNESS,
+        miniscript=messages.MiniscriptRedeemPolicyType(
+            policy_index=0,
+            derivation=messages.MiniscriptDerivation(internal=False, index=2),
+        ),
+        sequence=1,
     )
-    pubkey = HDKey.from_string(node.xpub).derive("m/2/2").key
-    inputs = [
-        messages.TxInputType(
-            address_n=i.bip32_derivations[pubkey].derivation,
-            prev_hash=i.vin.txid,
-            prev_index=i.vin.vout,
-            script_type=messages.InputScriptType.SPENDWITNESS,
-            miniscript=messages.MiniscriptRedeemPolicyType(
-                policy_index=0,
-                derivation=messages.MiniscriptDerivation(internal=False, index=2),
-            ),
-            amount=i.utxo.value,
-            sequence=i.vin.sequence,
-        )
-        for i in psbt.inputs
-    ]
-    outputs = [
-        messages.TxOutputType(
-            amount=o.vout.value,
-            script_type=messages.OutputScriptType.PAYTOWITNESS,
-            miniscript=messages.MiniscriptRedeemPolicyType(
-                policy_index=0,
-                derivation=messages.MiniscriptDerivation(internal=False, index=3),
-            ),
-        )
-        for o in psbt.outputs
-    ]
+    # Send to the same policy
+    out1 = messages.TxOutputType(
+        amount=38_134,
+        script_type=messages.OutputScriptType.PAYTOWITNESS,
+        miniscript=messages.MiniscriptRedeemPolicyType(
+            policy_index=0,
+            derivation=messages.MiniscriptDerivation(internal=False, index=3),
+        ),
+    )
     signatures, _serialized = btc.sign_tx(
         session,
         SIGNET_COIN,
-        inputs,
-        outputs,
-        version=psbt.tx_version,
-        lock_time=psbt.locktime,
+        [inp1],
+        [out1],
+        version=2,
+        lock_time=324_334,
         serialize=False,
-        prev_txes=prev_txs(psbt),
+        prev_txes=TX_API_SIGNET,
         policies=[policy],
     )
     assert len(signatures) == 1
@@ -325,8 +314,23 @@ def test_miniscript_spend_sparrow(session: Session):
         "3044022023924b17e02e72172270562f92442eb17dba63f4bb87b1edd57515bda66ca56a0220413abaf216b5f5adb955242dd1b43a2f0ac02a05a0a783d2611bd855307ea4ab",
         "3045022100c50d7f39af5bffac21c8249e340455e7b038b3e5d509632932db06ba7ac53ccb02204f7323e8d4c7e82e8211d02abcab24634686c74be3ff915f457fbc395f0bdcd4",
     ]
-    psbt = PSBT.from_base64(
-        "cHNidP8BAF4CAAAAAT7hiKaaKBeq7VZB1HUynxDvKbKFGwSWxo1cVNZ/nP6wAAAAAAD9////AayPAAAAAAAAIgAgzCs0nB3ja77h+YFmRYrPtYitE202q7nzV3TjbZvJq5P58gQATwEENYfPBDH8vcyAAAACP8N64hBDZxUueKl7mJ5lAnlVEAdZ4ad+BzmeHEsahzQCLscxG1LFIk2oYODSS//lfME9yKWcp4oLoXnvxXs4o88UXJ4ijTAAAIABAACAAAAAgAIAAIBPAQQ1h88ExuBP2YAAAAL+L+YczMjTx5UMTXTnfT75BSNsLqA6NTtpF7gQZOAzSgNUeD2qOp9CSxSjqz80ivIowlWxHG6ieqQMcADYwcvEJxRtlryPMAAAgAEAAIAAAACAAgAAgE8BBDWHzwRdbaTwgAAAAtTu3N4SVtHIdFsD24TvDAD6o8KfOObgOrV33zalySwaA5eEjTcfmIb3BeoTMldtlhOeXjDwyP89GHl5t1iogn84FMq1EnIwAACAAQAAgAAAAIACAACAAAEAXgIAAAABi1EYWmpmVTNbn9zxdWUZ2w1uZoOJXvMGIag4KOGjCbgAAAAAAP3///8BV5AAAAAAAAAiACCrhzbes9ihWO8NZrHnJW3unF4MSWAXGJv6v72JkXy0DPnyBAABAStXkAAAAAAAACIAIKuHNt6z2KFY7w1mseclbe6cXgxJYBcYm/q/vYmRfLQMAQMEAQAAAAEFaVIhAvPBEdutUs+A8nkluwzJo01Huh+HjHM0xo7rOuoSqSRKIQNzQgkSodhiRDiGeiiW1aPXth6Y4NgUk5k9zxnYLAVu4SED8YQRoqx2GPXlgq0iT+5NqE4MxtKcA4MdTT4JQQG4MWxTriIGAvPBEdutUs+A8nkluwzJo01Huh+HjHM0xo7rOuoSqSRKHFyeIo0wAACAAQAAgAAAAIACAACAAAAAAAAAAAAiBgPxhBGirHYY9eWCrSJP7k2oTgzG0pwDgx1NPglBAbgxbBxtlryPMAAAgAEAAIAAAACAAgAAgAAAAAAAAAAAIgYDc0IJEqHYYkQ4hnooltWj17YemODYFJOZPc8Z2CwFbuEcyrUScjAAAIABAACAAAAAgAIAAIAAAAAAAAAAAAABAWlSIQMLvluFREpuxjVrUUkWxDEPqSITNTPiKeWYp9KpmUPklSEDb6dXrxks+icpQ7cwPIw1HlzjmxJ+pvoYBA4aGdV8ULAhA5mS7fFoBW9veimPQ7NaT6yyjXP0UC3AZetccFUCnafCU64iAgMLvluFREpuxjVrUUkWxDEPqSITNTPiKeWYp9KpmUPklRxcniKNMAAAgAEAAIAAAACAAgAAgAAAAAABAAAAIgIDmZLt8WgFb296KY9Ds1pPrLKNc/RQLcBl61xwVQKdp8IcbZa8jzAAAIABAACAAAAAgAIAAIAAAAAAAQAAACICA2+nV68ZLPonKUO3MDyMNR5c45sSfqb6GAQOGhnVfFCwHMq1EnIwAACAAQAAgAAAAIACAACAAAAAAAEAAAAA"
+
+    inp1 = messages.TxInputType(
+        address_n=parse_path("m/48h/1h/0h/2h/0/0"),
+        amount=36_951,
+        prev_hash=TXHASH_b0fe9c,
+        prev_index=0,
+        script_type=messages.InputScriptType.SPENDWITNESS,
+        miniscript=messages.MiniscriptRedeemPolicyType(
+            policy_index=0,
+            derivation=messages.MiniscriptDerivation(internal=False, index=0),
+        ),
+        sequence=0xFFFF_FFFD,
+    )
+    out1 = messages.TxOutputType(
+        address="tb1qes4nf8qaud4mac0es9nytzk0kky26ymdx64mnu6hwn3kmx7f4wfs8q7cnz",
+        amount=36_780,
+        script_type=messages.OutputScriptType.PAYTOWITNESS,
     )
 
     for i, passphrase in enumerate(("", "a", "d")):
@@ -340,68 +344,17 @@ def test_miniscript_spend_sparrow(session: Session):
         )
         assert node.node == keys[i].node
 
-        pubkey = HDKey.from_string(node.xpub).derive("m/0/0").key
-        inputs = [
-            messages.TxInputType(
-                address_n=i.bip32_derivations[pubkey].derivation,
-                prev_hash=i.vin.txid,
-                prev_index=i.vin.vout,
-                script_type=messages.InputScriptType.SPENDWITNESS,
-                miniscript=messages.MiniscriptRedeemPolicyType(
-                    policy_index=0,
-                    derivation=messages.MiniscriptDerivation(internal=False, index=0),
-                ),
-                amount=i.utxo.value,
-                sequence=i.vin.sequence,
-            )
-            for i in psbt.inputs
-        ]
-        outputs = [
-            messages.TxOutputType(
-                address=o.vout.script_pubkey.address(SIGNET_NETWORK),
-                amount=o.vout.value,
-                script_type=messages.OutputScriptType.PAYTOWITNESS,
-            )
-            for o in psbt.outputs
-        ]
         signatures, _serialized = btc.sign_tx(
             session,
             SIGNET_COIN,
-            inputs,
-            outputs,
-            version=psbt.tx_version,
-            lock_time=psbt.locktime,
+            [inp1],
+            [out1],
+            version=2,
+            lock_time=324_345,
             serialize=False,
-            prev_txes=prev_txs(psbt),
+            prev_txes=TX_API_SIGNET,
             policies=[policy],
         )
         # https://mempool.space/signet/tx/9805d1cd6fe5cf8206d34a9f346ba105d3043931f610b7ed657e144c8b522df1
         assert len(signatures) == 1
         assert signatures[0].hex() == expected_sigs[i]
-
-
-def prev_txs(psbt: PSBT) -> dict[bytes, messages.TransactionType]:
-    res = {}
-    for i in psbt.inputs:
-        if (prev := i.non_witness_utxo) is None:
-            continue
-        res[prev.txid()] = messages.TransactionType(
-            version=prev.version,
-            lock_time=prev.locktime,
-            inputs=[
-                messages.TxInputType(
-                    prev_hash=vin.txid,
-                    prev_index=vin.vout,
-                    script_sig=vin.script_sig.data,
-                    sequence=vin.sequence,
-                )
-                for vin in prev.vin
-            ],
-            bin_outputs=[
-                messages.TxOutputBinType(
-                    amount=vout.value, script_pubkey=vout.script_pubkey.data
-                )
-                for vout in prev.vout
-            ],
-        )
-    return res
