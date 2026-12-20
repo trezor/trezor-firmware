@@ -16,12 +16,7 @@ from trezor.messages import (
 from trezor.wire import DataError
 
 from apps.bitcoin import miniscript
-from apps.bitcoin.keychain import (
-    SLIP44_BITCOIN,
-    SLIP44_TESTNET,
-    _get_coin_by_name,
-    _get_keychain_for_coin,
-)
+from apps.bitcoin.keychain import _get_coin_by_name, _get_keychain_for_coin
 from apps.common import paths, safety_checks
 from apps.common.coininfo import CoinInfo
 from apps.common.keychain import ForbiddenKeyPath, get_keychain
@@ -122,17 +117,17 @@ vectors = [
 
 def _bip48_mainnet_liana(account: int) -> Bip32Path:
     """Mainnet BIP48 path - used for the positive tests below."""
-    return [H_(48), H_(SLIP44_BITCOIN), H_(account), H_(2)]
+    return [H_(48), H_(0), H_(account), H_(2)]
 
 
 def _bip48_testnet_liana(account: int) -> Bip32Path:
     """Testnet BIP48 path - is not in mainnet keychain."""
-    return [H_(48), H_(SLIP44_TESTNET), H_(account), H_(2)]
+    return [H_(48), H_(1), H_(account), H_(2)]
 
 
 def _bip84_mainnet(account: int) -> Bip32Path:
     """Mainnet BIP84 single-sig path - not supported by Miniscript."""
-    return [H_(84), H_(SLIP44_BITCOIN), H_(account)]
+    return [H_(84), H_(0), H_(account)]
 
 
 @unittest.skipUnless(utils.USE_MINISCRIPT, "miniscript")
