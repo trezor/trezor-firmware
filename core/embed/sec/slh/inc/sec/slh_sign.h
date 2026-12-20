@@ -196,6 +196,9 @@ typedef struct {
   // own count says what it computes, not the session's step, so one fault
   // on the step cannot make both passes repeat or skip a unit.
   uint16_t unit;
+  // The FORS trees this pass computed (bit t: tree t), so a faulted order
+  // can neither repeat a tree nor leave one out.
+  uint32_t fors_done;
 } slh_sign_pass;
 
 // The largest part a redundant step stages: a FORS tree's secret leaf and
@@ -252,7 +255,7 @@ typedef struct {
 #if SLH_SHUFFLE_FORS
   uint8_t fors_perm[SLH_MAX_K];  // the pass's order of the FORS trees
 #endif
-#if SLH_HAVE_REDUNDANT && SLH_FAULT_HARDENING
+#if SLH_HAVE_REDUNDANT && SLH_HARDEN_INFECT
   // Fresh from the RNG per signature, in every infection mask and
   // keystream, never released: no mask repeats across signatures, so two
   // releases cannot cancel one.
@@ -292,7 +295,7 @@ int slh_sign_step(slh_sign_session *s);
 size_t slh_sign_finish(slh_sign_session *s);
 
 // Faults the redundant computation detected since boot. At SLH_FAULT_LIMIT
-// (SLH_FAULT_HARDENING) signing is refused: slh_sign_begin returns false.
+// (SLH_HARDEN_LOCKOUT) signing is refused: slh_sign_begin returns false.
 // slh_fault_detected, weak, is called with the new count on every
 // detection: the firmware can persist it across reboots and lock or wipe
 // (a count kept only in RAM restarts at every reset).

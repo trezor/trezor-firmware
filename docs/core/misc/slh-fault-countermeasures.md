@@ -57,10 +57,158 @@ fault that skips it or forces its verdict.
 | Mode and parameter pointer kept as words and checked each step | a flipped bit switching the session to single-pass mode | `slh_steps.c`: session words | always |
 | **Verify before release**: the signature verifies against PK.root | a fault common to both passes, a wrong cached top tree | `final_check`, `verify_body` | `SLH_HAVE_VERIFY`: on |
 | Top layer's path checked against PK.root | a wrong cached node from keygen's cache | `unit` (top layer) | always |
-| **Shuffles**: the FORS trees and each WOTS signature's chains in a fresh order every pass (Prest, Thillard) | the same fault at the same moment hitting the same work in both passes | `shuffle`; `slh_steps.c`, `slh_sign.c` | `SLH_SHUFFLE_FORS`, `SLH_SHUFFLE_WOTS`: on |
+| **Shuffles**: the FORS trees and each WOTS signature's chains in a fresh order every pass (after Prest, Thillard, IHP talk 2024, at a coarser grain) | the same fault at the same moment hitting the same work in both passes | `shuffle`; `slh_steps.c`, `slh_sign.c` | `SLH_SHUFFLE_FORS`, `SLH_SHUFFLE_WOTS`: on |
 | **Lockout**: after `SLH_FAULT_LIMIT` detected faults signing is refused until reset | an attacker calibrating the glitch over many tries | `fault_detected`, begin | `SLH_FAULT_LIMIT=3` |
 | HASH guard: while signing, smcalls that use the HASH engine stop the device, and the signer refuses to re-enter | a second user of the HASH engine changing its state mid-signature | `smcall_dispatch.c`, `slh_secure_bench.c` busy word | always in secmon |
 | Message changed between the passes: refused, not counted as a fault | a caller who edits the message turning a refusal into a lockout | `msg_unchanged` | always |
+
+## Infective release
+
+A faulty unit leaves only as noise, even when a second fault skips the
+comparison. Before release, `infect()` (`slh_steps.c`) XORs the unit's
+bytes with a mask from both passes' digests x and y:
+
+```
+buf ^= K(x) ^ K(y),  K(d) = HMAC-SHA256(SK.seed, nonce || d || block#), per 32-byte block
+```
+
+Equal digests give a zero mask and the bytes are released unchanged;
+different digests give a pseudorandom mask that nobody without SK.seed can
+remove. It is arithmetic, not a branch, so skipping a check does not bypass
+it. The nonce is fresh per signature (hardware RNG), because deterministic
+infection was broken (Lomné, Roche, Thillard 2012; Battistello, Giraud
+2013); the scheme follows Gierlichs, Schmidt, Tunstall (2012). It costs
+276 B of flash (`SLH_HARDEN_INFECT`), 32 B of RAM and two HMACs per 32
+bytes of each unit: 1.2-1.4% of a redundant signature on the Safe 7
+(128s 7,381 → 7,292 ms without it). Without it the copy check still stops a skipped verdict
+in the host tests; infection is what holds when that check is skipped too.
+
+## Shuffles
+
+The attack that defeats redundancy is the same fault on the same work in
+both passes, so the two computations agree. A glitch is timed from a
+trigger; each pass therefore draws a fresh order of its independent work
+(Fisher-Yates on the hardware RNG; after Prest and Thillard, see below),
+and the same
+delay in pass 2 hits different work:
+
+- FORS trees (`SLH_SHUFFLE_FORS`): each pass computes the k trees in its
+  own order; a tree is compared by its index and released at its place, so
+  the output is the same. Another tree with probability 1 - 1/k (13 in 14
+  for 128s). Needs a mode that releases trees by place (the default
+  per-unit check, signature recomputation).
+- WOTS chains (`SLH_SHUFFLE_WOTS`): every WOTS signature's chains in a fresh
+  order, in every mode (34 in 35 for 128s); not with secrets drawn in bulk
+  from one stream (EIP-8141), whose chains follow the stream.
+- Layer-tree leaves (`SLH_SHUFFLE_LEAVES`): signing builds each layer tree
+  in a random two-level order. The tree is cut into 2^5 parts, built in a
+  random order, each cut the same way down to the leaves; then each cut
+  level's H calls in a random order. Every slot of the build holds a
+  uniformly random leaf (1/512 for 128s), for 2^5 nodes per cut level
+  instead of a whole level (8 KB). Keygen keeps the plain order.
+- Layer-tree chains (`SLH_SHUFFLE_CHAINS`): each leaf's WOTS key runs its
+  chains in a random cyclic order, a uniform start and a stride coprime to
+  len, from one RNG word per leaf (a hardware draw per chain would cost
+  about 0.25 s a signature). The chain ends still enter T_len in index
+  order. Every backend takes the order (`slh_wots_params.start`, `stride`).
+- Layers stay in order: each signs the root of the one below.
+
+The shuffles themselves are guarded, because their indices say where bytes
+go:
+
+- a draw outside the order (a fault skipping the reduction) fails the
+  shuffle before the swap;
+- each FORS tree is checked at use: in range and not yet computed in this
+  pass (a bitmask per pass), before it indexes a digest; its place is
+  checked inside the signature and the room counted from there;
+- each WOTS chain likewise: in range and not yet done, before it reads a
+  digit or writes a chain;
+- each layer-tree part and H pair likewise, per cut level;
+- a leaf's chain order is in range by construction (start and stride
+  reduced mod len); a stride sharing a factor with len repeats chains, the
+  key comes out wrong in that pass and the comparison catches it.
+
+A faulted order is refused and counted as a detection; it can neither
+write outside the signature nor repeat a unit and leave another
+unwritten. Skipping the shuffle only returns the signer to plain
+redundancy. An attacker who watches the order (power analysis) can still
+aim the fault in each pass; the redundancy checks, infection and the
+final verification remain. Host tests (`test_slh_sign fault`) inject
+each fault in each pass.
+
+The layer-tree shuffles cost 704 B of flash (T3W1 secmon, fast) and 0.6%
+of a signature on the Safe 7 (128s redundant 7,406 → 7,451 ms, SHRINCS
+cached redundant 4,887 → 4,919 ms, progress bar on, 3 runs). The FORS and
+WOTS-signature shuffles cost 244 B of flash (248 B small), 14 B of session RAM for the FORS
+order, up to 64 B of stack for a chain order, and k RNG draws per pass plus
+len - 1 per WOTS signature.
+
+## Shuffling compared with Prest and Thillard
+
+The idea comes from a talk, not a paper: T. Prest, A. Thillard
+(PQShield), "Attacking and Protecting SLH-DSA against Fault Injections",
+IHP, Paris, 11 October 2024
+([slides](https://tprest.github.io/pdf/slides/fault-ihp-2024.pdf),
+video DOI 10.57987/IHP.2024.T3.WS1.015).
+
+Their attacker sees which operation runs (not its operands) and injects
+the same fault on the same operation in every computation; comparisons
+are assumed secure. Plain redundancy then fails every time (their gdb
+proof of concept: 100%). With a random order, a fault slot holds the same
+operation in two runs with probability 1/N for a pool of N interchangeable
+operations: randomizing 168 FORS leaf operations in sloth, they measured
+55 successes in 10k for r = 2 (1/168 expected) and 2 in 200k for r = 3.
+
+| | Prest, Thillard | this signer |
+|---|---|---|
+| shuffled | every level of each FORS and hypertree tree (leaves up), every step of the WOTS chains; dummies where few operations remain | the k FORS trees; the chains of each WOTS signature; the layer trees' leaves (two-level), their H calls per level, each leaf's chains (cyclic) |
+| run in order | the roots | inside a FORS tree; the steps of a chain; the layers |
+| same fault succeeds (128s, r = 2) | 5.5e-6 (PRF) to 4.5e-2 (their H0 pool) | layer-tree F and PRF 1/(512 * 35) = 5.6e-5; T_len 1/512 = 2.0e-3; H from 1/256 at the leaves to 1 at the root; FORS work 1/14 = 7.1e-2; WOTS signing 1/35 = 2.9e-2 |
+| share of the hashes (128s, no cache) | all | layer trees 92% (now shuffled), FORS 8% (tree order only), WOTS signing 0.1% |
+| computations | r | 2 |
+| checks | assumed secure | hardened: verdict word, infection, copy check, counts, lockout, index guards |
+
+Before the layer-tree shuffles, this shuffle protected little against
+their attacker: the same fault in both passes of a layer tree build (92%
+of the work) made both passes agree, and the unit was released. A faulty node off the signing leaf's path
+enters the authentication path and the root the next layer signs, so the
+signature can even verify; the default per-unit mode runs no full
+verification anyway. The seconds between the passes do not stop an
+attacker who triggers on operation patterns. The lockout bounds detected
+attempts, but its count is in RAM and a reset clears it.
+
+The layer-tree leaves and chains are now shuffled (above): a fault on a
+chain or leaf of a layer tree hits the same work in both passes with
+probability 5.6e-5 or 2.0e-3, not 1. Remaining, against their attacker:
+
+- the chain order is cyclic (35 * 24 orders per leaf, not 35!): the same
+  1/35 for one fault, but one chain seen fixes the rest;
+- the H calls near each root: 1/2 one level below, 1 at the root (no
+  order can change; dummies, or computing those few nodes a third time);
+- the same two-level order inside each FORS tree (1/57,344 over the k
+  trees for 128s, today 1/14), through the backends' own FORS walk;
+- dummy operations near the roots, where the pools are small.
+
+## Hardening parts
+
+`SLH_FAULT_HARDENING` (on) turns on five parts, each with its own switch
+(T3W1 secmon flash, fast; time on the Safe 7 with the progress bar,
+interrupts on, 3 runs, 128s redundant signature 7,381 ms and SHRINCS
+cached 4,880 ms with all parts on):
+
+| part | switch | flash | 128s time | SHRINCS time |
+|---|---|--:|--:|--:|
+| infective release | `SLH_HARDEN_INFECT` | 276 B | 89.6 ms (1.2%) | 70.2 ms (1.4%) |
+| copy check: the released bytes hashed again | `SLH_HARDEN_COPY` | 112 B | noise | noise |
+| unit counts and lengths in the verdict word | `SLH_HARDEN_COUNTS` | 52 B | noise | noise |
+| lockout after `SLH_FAULT_LIMIT` detections | `SLH_HARDEN_LOCKOUT` | 12 B | noise | noise |
+| poison before the second computation (only the signature-recomputation and per-step modes; the default per-unit check releases nothing from pass 1) | `SLH_HARDEN_POISON` | 0 B in the default mode | - | - |
+| all of them | `SLH_FAULT_HARDENING` | 476 B | 102.2 ms (1.4%) | 75.0 ms (1.5%) |
+
+Noise: the poison-off firmware is byte-identical to the default one and
+timed within 0.1% of it.
+
+The verdict word read twice and the release token are always on.
 
 ## Modes
 

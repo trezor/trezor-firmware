@@ -204,7 +204,23 @@ typedef struct {
   uint8_t w;     // Winternitz parameter: 4, 8 or 16 (16 for SLH-DSA)
   uint8_t bulk;  // secrets from one stream per key and FORS tree, if the
                  // backend has prf_begin (leanSPHINCS)
+  // A key's chains in a cyclic order: chain (start + c * stride) mod len at
+  // step c (0 and 0: index order). The chain ends still enter T_len in
+  // index order, so the key is the same.
+  uint8_t start, stride;
 } slh_wots_params;
+
+// The order's first chain and the one after i: below len whatever start
+// and stride hold. A stride sharing a factor with len repeats chains; the
+// key then comes out wrong, which the redundant computation catches.
+static inline unsigned slh_wots_first(const slh_wots_params *p) {
+  return p->start % p->len;
+}
+static inline unsigned slh_wots_next(const slh_wots_params *p, unsigned i) {
+  unsigned s = p->stride % p->len;
+  i += s != 0 ? s : 1;
+  return i >= p->len ? i - p->len : i;
+}
 
 // What a tree build hands out besides the root: the authentication path
 // of one leaf.

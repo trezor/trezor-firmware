@@ -89,20 +89,26 @@ void slh_wots_leaf_generic(const slh_hash_ctx *hc, uint8_t *out,
     vt->prf_begin(&ps, hc, &sk);
   }
 
-  uint8_t node[SLH_MAX_N];
-  for (uint32_t i = 0; i < p->len; i++) {
-    if (bulk) {
-      vt->prf_next(&ps, node);
-    } else {
+  // The chain ends in index order, the chains run in p's order. Bulk
+  // secrets come from one stream: all drawn first, in order.
+  size_t n = hc->n;
+  uint8_t tops[SLH_MAX_WOTS_LEN * SLH_MAX_N];
+  if (bulk) {
+    for (uint32_t i = 0; i < p->len; i++) vt->prf_next(&ps, tops + i * n);
+  }
+  unsigned i = slh_wots_first(p);
+  for (uint32_t c = 0; c < p->len; c++, i = slh_wots_next(p, i)) {
+    uint8_t *node = tops + i * n;
+    if (!bulk) {
       slh_adrs_set_word(&sk, 2, i);
       slh_prf(hc, node, &sk);
     }
     slh_adrs_set_word(&a, 2, i);
     slh_chain(hc, node, node, &a, 0, p->w - 1);
-    slh_t_absorb(&st, node, hc->n);
   }
+  slh_t_absorb(&st, tops, p->len * n);
   slh_t_finish(&st, out);
-  memzero(node, sizeof(node));
+  memzero(tops, sizeof(tops));
   if (bulk) memzero(&ps, sizeof(ps));
 }
 #endif

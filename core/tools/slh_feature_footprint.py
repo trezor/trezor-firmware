@@ -106,7 +106,8 @@ def table(res: dict) -> str:
         f, s = res[f"{label}/fast"], res[f"{label}/small"]
         cf = base["fast"]["framework"] - f["framework"]
         cs = base["small"]["framework"] - s["framework"]
-        rows.append(f"| {what} | `{defines}` | {cf:,} B | {cs:,} B |")
+        label = f"{'&nbsp;' * 4}{what.strip()}" if what.startswith("  ") else what
+        rows.append(f"| {label} | `{defines}` | {cf:,} B | {cs:,} B |")
     for label, what, defines in OPTIONAL:
         f, s = res[f"{label}/fast"], res[f"{label}/small"]
         cf = f["framework"] - base["fast"]["framework"]

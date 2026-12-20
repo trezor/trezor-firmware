@@ -81,22 +81,9 @@ static uint32_t slh_rand32(void) { return rng_get(); }
 #endif
 #endif
 
-#if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS
-// A fresh random order of 0 .. n - 1 (Fisher-Yates, hardware RNG).
-static void shuffle(uint8_t *perm, unsigned n) {
-  for (unsigned i = 0; i < n; i++) perm[i] = (uint8_t)i;
-  for (unsigned i = n - 1; i > 0 && i < n; i--) {
-    unsigned j = slh_rand32() % (i + 1u);
-    uint8_t t = perm[i];
-    perm[i] = perm[j];
-    perm[j] = t;
-  }
-}
-#endif
-
-#if SLH_RANDOM_DELAYS
-
-// Random bits from the hardware RNG, 32 per draw.
+#if SLH_SHUFFLE_ANY || SLH_RANDOM_DELAYS
+// Random bits from the hardware RNG, k <= 16 at a time from 32-bit words
+// (the RNG waits for every word).
 static uint32_t g_pool, g_pool_bits;
 static uint32_t rand_bits(unsigned k) {
   if (g_pool_bits < k) {
@@ -108,6 +95,59 @@ static uint32_t rand_bits(unsigned k) {
   g_pool_bits -= k;
   return r;
 }
+#endif
+
+#if SLH_SHUFFLE_ANY
+#ifdef SLH_TEST_HOOKS
+// Host tests: faults on the orders. slh_test_draw_raw leaves the next
+// draw unreduced. The slh_test_order_at-th order (from 1) of the kind in
+// slh_test_order (1 FORS, 2 WOTS, 3 a layer tree's parts) gets its last
+// index out of range (slh_test_order_fault 1) or equal to its first (2).
+// The slh_test_stride_at-th shuffled leaf (from 1) gets a stride sharing a
+// factor with len. slh_test_leaf_log records the first leaves signing
+// builds, index and chain order.
+uint32_t slh_test_draw_raw, slh_test_order, slh_test_order_at,
+    slh_test_order_fault, slh_test_stride_at;
+uint32_t slh_test_leaf_log[1024], slh_test_leaf_n;
+static void test_order(uint32_t kind, uint8_t *perm, unsigned n) {
+  if (slh_test_order != kind || slh_test_order_at == 0 ||
+      --slh_test_order_at != 0) {
+    return;
+  }
+  perm[n - 1] = slh_test_order_fault == 1 ? 200 : perm[0];
+}
+#define TEST_ORDER(kind, perm, n) test_order(kind, perm, n)
+#else
+#define TEST_ORDER(kind, perm, n) ((void)0)
+#endif
+
+// A fresh random order of 0 .. n - 1 (Fisher-Yates, hardware RNG, 16 bits
+// a draw: a bias below 2^-10 for n <= 64). False if a draw falls outside
+// the order: a fault that skips the reduction would otherwise swap with a
+// byte anywhere in memory.
+static bool shuffle(uint8_t *perm, unsigned n) {
+  for (unsigned i = 0; i < n; i++) perm[i] = (uint8_t)i;
+  for (unsigned i = n - 1; i > 0 && i < n; i--) {
+    uint32_t r = rand_bits(16);
+    // Checked as stored, not as derived.
+    volatile unsigned j = (r * (i + 1u)) >> 16;
+#ifdef SLH_TEST_HOOKS
+    if (slh_test_draw_raw) {
+      j = r | 0x100u;
+      slh_test_draw_raw = 0;
+    }
+#endif
+    unsigned jj = j;
+    if (jj > i) return false;
+    uint8_t t = perm[i];
+    perm[i] = perm[jj];
+    perm[jj] = t;
+  }
+  return true;
+}
+#endif
+
+#if SLH_RANDOM_DELAYS
 
 // 0 .. 2^k - 1 dummy F calls on random input, the output dropped.
 __attribute__((noinline)) static void jitter(const slh_hash_ctx *hc,
@@ -251,6 +291,10 @@ static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
   return false;
 }
 
+#if SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES
+static void fault_detected(void);  // with the steps
+#endif
+
 // Signs msg with key pair (layer, tree, keypair); sig gets [counter] and
 // the chain values.
 static bool wots_sign(const slh_params *p, const slh_hash_ctx *hc,
@@ -273,14 +317,31 @@ static bool wots_sign(const slh_params *p, const slh_hash_ctx *hc,
   uint8_t v[SLH_MAX_N];
 #if SLH_SHUFFLE_WOTS
   // The chains in a fresh order (bulk secrets come from one stream: in
-  // order).
+  // order). Each chain is checked at use, in range and not yet done: a
+  // faulted order fails before it reads a digit or writes a chain outside
+  // the signature, and cannot leave a chain unwritten.
   uint8_t order[WOTS_MAX_LEN];
-  if (!bulk) shuffle(order, p->wots.len);
+  uint32_t done[(WOTS_MAX_LEN + 31) / 32] = {0};
+  if (!bulk) {
+    if (!shuffle(order, p->wots.len)) {
+      fault_detected();
+      return false;
+    }
+    TEST_ORDER(2, order, p->wots.len);
+  }
 #endif
   for (unsigned c = 0; c < p->wots.len; c++) {
     unsigned i = c;
 #if SLH_SHUFFLE_WOTS
-    if (!bulk) i = order[c];
+    if (!bulk) {
+      i = order[c];
+      if (i >= p->wots.len || ((done[i / 32] >> (i % 32)) & 1u)) {
+        fault_detected();
+        memzero(v, sizeof(v));
+        return false;
+      }
+      done[i / 32] |= 1u << (i % 32);
+    }
 #endif
     if (bulk) {
       hc->vt->prf_next(&ps, v);
@@ -386,19 +447,137 @@ typedef struct {
   uint64_t tree;
   uint8_t *cache_out;       // keygen: record the top leaves
   const uint8_t *cache_in;  // signing: read the top leaves
+  bool sign;                // the shuffled orders
 } xmss_ctx;
+
+#if SLH_SHUFFLE_CHAINS
+static unsigned gcd(unsigned a, unsigned b) {
+  while (b != 0) {
+    unsigned t = a % b;
+    a = b;
+    b = t;
+  }
+  return a;
+}
+
+// A random cyclic order of a key's chains (Prest, Thillard: the chains are
+// independent): a uniform start and a stride coprime to len, so each chain
+// once. One RNG word per leaf, not one per chain.
+static void chain_order(slh_wots_params *w) {
+  unsigned len = w->len;
+  if (len < 2) return;
+  uint32_t r = rand_bits(16), q = rand_bits(16);
+  unsigned stride = 1 + ((q * (len - 1u)) >> 16);
+  while (gcd(stride, len) != 1) stride = stride + 1 < len ? stride + 1 : 1;
+  w->start = (uint8_t)((r * len) >> 16);
+  w->stride = (uint8_t)stride;
+#ifdef SLH_TEST_HOOKS
+  if (slh_test_stride_at != 0 && --slh_test_stride_at == 0) {
+    for (unsigned s = 2; s < len; s++) {
+      if (gcd(s, len) != 1) {
+        w->stride = (uint8_t)s;
+        break;
+      }
+    }
+  }
+#endif
+}
+#endif
 
 static void xmss_leaf(void *ctx, uint32_t idx, uint8_t *out) {
   xmss_ctx *x = ctx;
   size_t n = x->p->n;
+  slh_wots_params w = x->p->wots;
+#if SLH_SHUFFLE_CHAINS
+  if (x->sign && x->cache_in == NULL) chain_order(&w);
+#endif
+#if defined(SLH_TEST_HOOKS) && SLH_SHUFFLE_ANY
+  if (x->sign && slh_test_leaf_n < 1024) {
+    slh_test_leaf_log[slh_test_leaf_n++] =
+        idx | (uint32_t)w.start << 16 | (uint32_t)w.stride << 24;
+  }
+#endif
   if (x->cache_in != NULL) {
     memcpy(out, x->cache_in + idx * n, n);
     return;
   }
   JITTER(x->hc, SLH_JITTER_LEAF_BITS);
-  slh_wots_leaf(x->hc, out, &x->p->wots, x->layer, x->tree, idx);
+  slh_wots_leaf(x->hc, out, &w, x->layer, x->tree, idx);
   if (x->cache_out != NULL) memcpy(x->cache_out + idx * n, out, n);
 }
+
+#if SLH_SHUFFLE_LEAVES
+// Parts per level of the cut: 2^CUT_BITS nodes are kept, not the 2^h
+// leaves a whole random order would keep.
+#define CUT_BITS 5
+
+// Root of the subtree of 2^height leaves from first (a multiple of
+// 2^height), with auth's nodes inside it (Prest, Thillard: a fault at a
+// fixed point of the build should hit random work). The subtree is cut
+// into 2^f parts (f <= CUT_BITS), built in a random order, each the same
+// way down to the leaves; then the cut's levels, each level's H calls in a
+// random order too. Every slot of the build holds a uniformly random leaf.
+// False on a faulted order (counted).
+static bool tree_shuffled(const slh_hash_ctx *hc, uint8_t *root,
+                          unsigned height, uint32_t first, slh_adrs *adrs,
+                          leaf_fn leaf, void *lctx, uint8_t *auth,
+                          uint32_t auth_leaf) {
+  size_t n = hc->n;
+  unsigned f = height < CUT_BITS ? height : CUT_BITS, sub = height - f;
+  unsigned count = 1u << f;
+  uint8_t nodes[(1u << CUT_BITS) * SLH_MAX_N];
+  uint8_t up[(1u << (CUT_BITS - 1)) * SLH_MAX_N];
+  uint8_t order[1u << CUT_BITS];
+  bool ok = shuffle(order, count);
+  if (!ok) fault_detected();
+  TEST_ORDER(3, order, count);
+  uint32_t done = 0;
+  for (unsigned c = 0; c < count && ok; c++) {
+    unsigned part = order[c];
+    // Each part once, and only this subtree's.
+    if (part >= count || ((done >> part) & 1u)) {
+      fault_detected();
+      ok = false;
+      break;
+    }
+    done |= 1u << part;
+    uint32_t at = first + ((uint32_t)part << sub);
+    if (sub == 0) {
+      leaf(lctx, at, nodes + part * n);
+    } else {
+      ok = tree_shuffled(hc, nodes + part * n, sub, at, adrs, leaf, lctx, auth,
+                         auth_leaf);
+    }
+  }
+  bool path = auth != NULL && (auth_leaf >> height) == (first >> height);
+  for (unsigned l = 0; l < f && ok; l++) {
+    unsigned level = sub + l, pairs = count >> (l + 1);
+    if (path) {
+      unsigned sib = (((auth_leaf - first) >> level) ^ 1u) & (2 * pairs - 1);
+      memcpy(auth + level * n, nodes + sib * n, n);
+    }
+    ok = shuffle(order, pairs);
+    if (!ok) fault_detected();
+    done = 0;
+    for (unsigned c = 0; c < pairs && ok; c++) {
+      unsigned k = order[c];
+      if (k >= pairs || ((done >> k) & 1u)) {
+        fault_detected();
+        ok = false;
+        break;
+      }
+      done |= 1u << k;
+      tree_node(hc, up + k * n, nodes + 2 * k * n, adrs, level + 1, 0,
+                (first >> (level + 1)) + k);
+    }
+    memcpy(nodes, up, pairs * n);
+  }
+  if (ok) memcpy(root, nodes, n);
+  memzero(nodes, sizeof(nodes));
+  memzero(up, sizeof(up));
+  return ok;
+}
+#endif
 
 // Root of layer j's tree and, with auth, the path of leaf. The kept
 // subtree (2^live leaves, the first ones) is built; above it the root is
@@ -406,18 +585,29 @@ static void xmss_leaf(void *ctx, uint32_t idx, uint8_t *out) {
 // from SK.seed, as leanSPHINCS does: the authentication path carries the
 // surrogates like any node, so a verifier cannot tell a pruned tree.
 
-static void layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
+static bool layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
                        uint64_t tree, uint32_t leaf, uint8_t *auth,
                        uint8_t *root, uint8_t *cache_out,
-                       const uint8_t *cache_in) {
-  xmss_ctx x = {p, hc, j, tree, cache_out, cache_in};
+                       const uint8_t *cache_in, bool sign) {
+  xmss_ctx x = {p, hc, j, tree, cache_out, cache_in, sign};
   slh_adrs a;
   slh_adrs_init(&a, hc->vt->adrs_layout);
   slh_adrs_set_layer(&a, j);
   slh_adrs_set_tree(&a, tree);
   slh_adrs_set_type(&a, SLH_ADRS_TREE);
-  tree_build(hc, root, p->live[j], &a, 0, xmss_leaf, &x, auth, leaf);
+#if SLH_SHUFFLE_LEAVES
+  if (sign) {
+    if (!tree_shuffled(hc, root, p->live[j], 0, &a, xmss_leaf, &x, auth,
+                       leaf)) {
+      return false;
+    }
+  } else
+#endif
+  {
+    tree_build(hc, root, p->live[j], &a, 0, xmss_leaf, &x, auth, leaf);
+  }
   prune_up(p, hc, j, tree, root, auth);
+  return true;
 }
 
 // Above a pruned tree's kept subtree: root hashed with one sibling per
@@ -634,7 +824,8 @@ static bool keygen_body(const slh_params *p, const slh_hash_vt *vt,
                         slh_key *key, const uint8_t *seed, uint8_t *top_cache) {
   slh_hash_ctx hc;
   if (!keygen_key(p, vt, key, &hc, seed)) return false;
-  layer_root(p, &hc, p->d - 1, 0, 0, NULL, key->pk_root, top_cache, NULL);
+  layer_root(p, &hc, p->d - 1, 0, 0, NULL, key->pk_root, top_cache, NULL,
+             false);
   memzero(&hc, sizeof(hc));
   return true;
 }

@@ -173,14 +173,17 @@ static void zip_digit_hash(zip_digits *z, uint32_t c, uint8_t g[32]);
 // ---------------------------------------------------------------------------
 
 // The hardware RNG for nonces, shuffles and random delays.
-#if SLH_RANDOM_DELAYS || (SLH_HAVE_REDUNDANT && SLH_FAULT_HARDENING) || \
-    SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS
+#define SLH_SHUFFLE_ANY                                          \
+  (SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
+   SLH_SHUFFLE_CHAINS)
+#if SLH_RANDOM_DELAYS || (SLH_HAVE_REDUNDANT && SLH_HARDEN_INFECT) || \
+    SLH_SHUFFLE_ANY
 #define SLH_NEED_RNG 1
 static uint32_t slh_rand32(void);
 #endif
-#if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS
-// A fresh random order of 0 .. n - 1.
-static void shuffle(uint8_t *perm, unsigned n);
+#if SLH_SHUFFLE_ANY
+// A fresh random order of 0 .. n - 1; false on a faulted draw.
+static bool shuffle(uint8_t *perm, unsigned n);
 #endif
 #if SLH_RANDOM_DELAYS
 // 0 .. 2^k - 1 dummy F calls.
@@ -200,11 +203,13 @@ static void tree_build(const slh_hash_ctx *hc, uint8_t *root, unsigned height,
                        slh_adrs *adrs, uint32_t offset, leaf_fn leaf,
                        void *lctx, uint8_t *auth, uint32_t auth_leaf);
 // Layer j's root over the kept leaves (pruned levels on top), its auth path
-// of leaf; the top layer's leaves from or into the cache.
-static void layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
+// of leaf; the top layer's leaves from or into the cache. sign: in the
+// shuffled orders (SLH_SHUFFLE_LEAVES, SLH_SHUFFLE_CHAINS). False on a
+// faulted order (counted).
+static bool layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
                        uint64_t tree, uint32_t leaf, uint8_t *auth,
                        uint8_t *root, uint8_t *cache_out,
-                       const uint8_t *cache_in);
+                       const uint8_t *cache_in, bool sign);
 static void prune_up(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
                      uint64_t tree, uint8_t *root, uint8_t *auth);
 

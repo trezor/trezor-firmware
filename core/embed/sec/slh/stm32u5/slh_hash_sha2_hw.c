@@ -583,7 +583,9 @@ INLINE bool wots_leaf_tmpl(
   uint32_t prf_aw[6], chain_aw[6], pk_aw[6], x[MAX_WORDS], d[MAX_WORDS];
   load_n(x, hc->sk_seed, n);
   count(len * p->w, SLH_ADRS_COMPRESSED + n);
-  for (unsigned i = 0; i < len; i++) {
+  // The chains in p's order, each end at its index.
+  unsigned i = slh_wots_first(p);
+  for (unsigned c = 0; c < len; c++, i = slh_wots_next(p, i)) {
     slh_adrs_set_word(&sk, 2, i);
     slh_adrs_set_word(&a, 2, i);
     adrs_words(&sk, prf_aw);

@@ -172,19 +172,57 @@
 #ifndef SLH_FAULT_HARDENING
 #define SLH_FAULT_HARDENING 1
 #endif
+// Its parts, each on with it; a build can leave one out:
+//   SLH_HARDEN_INFECT   release through the infective computation (nonce)
+//   SLH_HARDEN_COUNTS   unit counts and lengths folded into the verdict word
+//   SLH_HARDEN_COPY     the released bytes hashed again after the copy
+//   SLH_HARDEN_POISON   the buffer poisoned before the second computation
+//   SLH_HARDEN_LOCKOUT  signing refused after SLH_FAULT_LIMIT detections
+// The verdict as a word read twice and the release token are always on.
+#ifndef SLH_HARDEN_INFECT
+#define SLH_HARDEN_INFECT SLH_FAULT_HARDENING
+#endif
+#ifndef SLH_HARDEN_COUNTS
+#define SLH_HARDEN_COUNTS SLH_FAULT_HARDENING
+#endif
+#ifndef SLH_HARDEN_COPY
+#define SLH_HARDEN_COPY SLH_FAULT_HARDENING
+#endif
+#ifndef SLH_HARDEN_POISON
+#define SLH_HARDEN_POISON SLH_FAULT_HARDENING
+#endif
+#ifndef SLH_HARDEN_LOCKOUT
+#define SLH_HARDEN_LOCKOUT SLH_FAULT_HARDENING
+#endif
 #ifndef SLH_FAULT_LIMIT
 #define SLH_FAULT_LIMIT 3
 #endif
 
-// Shuffling (Prest, Thillard 2024): a fresh random order every pass, so the
-// same fault at the same moment lands on different work. FORS trees (modes
-// that release a tree by its place) and the chains of each WOTS signature.
+// Shuffling: a fresh random order every pass, so the same fault at the same
+// moment lands on different work. After T. Prest and A. Thillard
+// (PQShield), "Attacking and Protecting SLH-DSA against Fault Injections",
+// IHP talk, Oct. 2024 (slides only:
+// https://tprest.github.io/pdf/slides/fault-ihp-2024.pdf), who shuffle every
+// independent operation; this is coarser: the FORS trees (modes that
+// release a tree by its place) and the chains of each WOTS signature.
 #ifndef SLH_SHUFFLE_FORS
 #define SLH_SHUFFLE_FORS \
   (SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && !SLH_WHOLE_PASS1_HASH)
 #endif
 #ifndef SLH_SHUFFLE_WOTS
 #define SLH_SHUFFLE_WOTS 1
+#endif
+// The layer trees as signing builds them: the leaves in a random two-level
+// order (the tree cut into 2^5 subtrees built in a random order, each the
+// same way; every slot of the build then holds a uniformly random leaf, for
+// 2^5 nodes per cut level instead of a whole level), and the chains of each
+// leaf's WOTS key in a random cyclic order (a random start and a stride
+// coprime to len, one RNG word per leaf). Keygen keeps the plain order.
+#ifndef SLH_SHUFFLE_LEAVES
+#define SLH_SHUFFLE_LEAVES 1
+#endif
+#ifndef SLH_SHUFFLE_CHAINS
+#define SLH_SHUFFLE_CHAINS 1
 #endif
 #if SLH_SHUFFLE_FORS && (SLH_REDUNDANT_PER_STEP || SLH_WHOLE_PASS1_HASH)
 #error "SLH_SHUFFLE_FORS needs a mode that releases FORS trees by place"

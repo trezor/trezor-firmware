@@ -29,26 +29,26 @@
 // backend is the host tests' reference.
 const slh_bench_variant slh_bench_variants[] = {
 #if SLH_HASH_SHA2 && SLH_HASH_SHA2_OPT
-    {"sha2-opt", &slh_hash_sha2_opt, 16, {35, 16, 0}},
+    {"sha2-opt", &slh_hash_sha2_opt, 16, {35, 16, 0, 0, 0}},
 #endif
 #if SLH_HASH_SHA2 && SLH_HASH_SHA2_SMALL
-    {"sha2-small", &slh_hash_sha2_small, 16, {35, 16, 0}},
+    {"sha2-small", &slh_hash_sha2_small, 16, {35, 16, 0, 0, 0}},
 #endif
 #if SLH_HASH_KECCAK
-    {"shake", &slh_hash_shake, 16, {35, 16, 0}},
+    {"shake", &slh_hash_shake, 16, {35, 16, 0, 0, 0}},
 #if SLH_HAVE_EIP8504
-    {"keccak", &slh_hash_keccak, 16, {35, 16, 0}},
+    {"keccak", &slh_hash_keccak, 16, {35, 16, 0, 0, 0}},
 #endif
 #if SLH_HAVE_EIP8141
-    {"keccak-c", &slh_hash_keccak_c, 16, {35, 16, 0}},
+    {"keccak-c", &slh_hash_keccak_c, 16, {35, 16, 0, 0, 0}},
 #endif
 #endif
 #if SLH_HASH_BLAKE2
     // Bonsai's shape: n = 20, WOTS w 8 with 53 chains.
-    {"blake2", &slh_hash_blake2, 20, {53, 8, 0}},
+    {"blake2", &slh_hash_blake2, 20, {53, 8, 0, 0, 0}},
 #endif
 #if SLH_HASH_SHA2_HW
-    {"sha2-hw-reseed", &slh_hash_sha2_hw_reseed, 16, {35, 16, 0}},
+    {"sha2-hw-reseed", &slh_hash_sha2_hw_reseed, 16, {35, 16, 0, 0, 0}},
 #endif
 };
 

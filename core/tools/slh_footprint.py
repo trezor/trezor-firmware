@@ -110,14 +110,50 @@ BUILT_IN = (
     ),
     (
         "hardening",
-        "comparison hardening: verdict word, infective release, copy check, "
-        "token, lockout",
+        "comparison hardening, all its parts",
         "SLH_FAULT_HARDENING=0",
     ),
     (
+        "infect",
+        "  infective release (keyed with a per-signature nonce)",
+        "SLH_HARDEN_INFECT=0",
+    ),
+    (
+        "counts",
+        "  unit counts and lengths in the verdict word",
+        "SLH_HARDEN_COUNTS=0",
+    ),
+    ("copy", "  copy check (the released bytes hashed again)", "SLH_HARDEN_COPY=0"),
+    (
+        "poison",
+        "  poison before the second computation (not in the per-unit check)",
+        "SLH_HARDEN_POISON=0",
+    ),
+    (
+        "lockout",
+        "  lockout after SLH_FAULT_LIMIT detections",
+        "SLH_HARDEN_LOCKOUT=0",
+    ),
+    (
         "shuffles",
-        "FORS-tree and WOTS-chain shuffles per pass",
+        "shuffles per pass, all of them",
+        "SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0 SLH_SHUFFLE_LEAVES=0 "
+        "SLH_SHUFFLE_CHAINS=0",
+    ),
+    (
+        "shuffle_fors_wots",
+        "  FORS-tree order, WOTS-signature chain order",
         "SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0",
+    ),
+    (
+        "shuffle_leaves",
+        "  layer-tree leaf order (two-level)",
+        "SLH_SHUFFLE_LEAVES=0",
+    ),
+    (
+        "shuffle_chains",
+        "  chain order in each layer-tree leaf",
+        "SLH_SHUFFLE_CHAINS=0",
     ),
     (
         "verify",
@@ -319,10 +355,14 @@ def parts_table(
         if label == PARTS[0][0] and features:
             sub = signer_rows(features, defines)
             for what, a, b in sub:
-                row(f"&nbsp;&nbsp;of which {what}", a, b)
+                if what.startswith("  "):  # a part of the row above
+                    row(f"{'&nbsp;' * 6}{what.strip()}", a, b)
+                else:
+                    row(f"&nbsp;&nbsp;of which {what}", a, b)
+            top = [(a, b) for what, a, b in sub if not what.startswith("  ")]
             core = (
-                fp.get(label, 0) - sum(a for _, a, _ in sub),
-                sp.get(label, 0) - sum(b for _, _, b in sub),
+                fp.get(label, 0) - sum(a for a, _ in top),
+                sp.get(label, 0) - sum(b for _, b in top),
             )
             row("&nbsp;&nbsp;of which the rest: trees, FORS, WOTS, steps", *core)
     framework = (sum(fp.values()), sum(sp.values()))

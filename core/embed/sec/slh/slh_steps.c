@@ -133,7 +133,7 @@ static uint32_t agree_word(const uint8_t x[32], const uint8_t y[32]) {
   return OK_WORD + d * 0x01000193u;
 }
 
-#if SLH_FAULT_HARDENING
+#if SLH_HARDEN_INFECT
 // Randomized infective computation (Gierlichs, Schmidt, Tunstall 2012; the
 // nonce answers the breaks of deterministic infection, Lomne, Roche,
 // Thillard 2012 and Battistello, Giraud 2013).
@@ -163,7 +163,7 @@ static void infect(const slh_hash_ctx *hc, const uint8_t nonce[32],
 // What the second computation finds where a skipped first one would leave
 // its bytes: never a computation's output.
 #define POISON 0x5C
-#endif  // SLH_FAULT_HARDENING
+#endif  // SLH_HARDEN_INFECT
 
 #endif  // SLH_HAVE_REDUNDANT
 
@@ -248,7 +248,7 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
                     slh_sign_steps steps) {
   memzero(s, sizeof(*s));
   if (!slh_params_valid(p)) return false;
-#if SLH_FAULT_HARDENING
+#if SLH_HARDEN_LOCKOUT
   if (g_faults >= SLH_FAULT_LIMIT) return false;  // too many detected
 #endif
   // A build that ships a signer can refuse anything but redundant signing.
@@ -311,7 +311,7 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
   }
 #endif
 #ifdef SLH_NEED_RNG
-#if SLH_HAVE_REDUNDANT && SLH_FAULT_HARDENING
+#if SLH_HAVE_REDUNDANT && SLH_HARDEN_INFECT
   if (s->redundant) {
     for (size_t i = 0; i < sizeof(s->nonce); i += 4) {
       slh_store32(s->nonce + i, slh_rand32());
@@ -320,7 +320,12 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
 #endif
 #endif
 #if SLH_SHUFFLE_FORS
-  shuffle(s->fors_perm, p->k);  // the first pass's order
+  if (!shuffle(s->fors_perm, p->k)) {  // the first pass's order
+    fault_detected();
+    memzero(s, sizeof(*s));
+    return false;
+  }
+  TEST_ORDER(1, s->fors_perm, p->k);
 #endif
   s->mode_w = s->redundant ? REDUNDANT_W : SINGLE_W;
   s->p_inv = ~(uintptr_t)p;
@@ -376,8 +381,13 @@ static void fors_unit(slh_sign_session *s, slh_sign_pass *ps, unsigned i,
   }
 }
 
+#if SLH_SHUFFLE_FORS
+_Static_assert(SLH_MAX_K <= 32, "fors_done has a bit per tree");
+#endif
+
 // The FORS tree a pass computes as its unit u (u < k): the pass's
-// shuffled order with SLH_SHUFFLE_FORS, else u.
+// shuffled order with SLH_SHUFFLE_FORS, else u. Not range checked: each
+// use checks it.
 static unsigned fors_tree_of(const slh_sign_session *s, unsigned u) {
 #if SLH_SHUFFLE_FORS
   return s->fors_perm[u];
@@ -419,7 +429,17 @@ __attribute__((noinline)) static bool unit(slh_sign_session *s,
   ps->unit = (uint16_t)(u + 1);
   *len = l;
   if (u < p->k) {
-    fors_unit(s, ps, fors_tree_of(s, u), out, u + 1u == p->k);
+    unsigned t = fors_tree_of(s, u);
+#if SLH_SHUFFLE_FORS
+    // Each tree once per pass, and only the signature's: a faulted order
+    // fails before it computes or writes anything.
+    if (t >= p->k || ((ps->fors_done >> t) & 1u)) {
+      fault_detected();
+      return false;
+    }
+    ps->fors_done |= 1u << t;
+#endif
+    fors_unit(s, ps, t, out, u + 1u == p->k);
     return true;
   }
   unsigned j = u - p->k;
@@ -431,15 +451,15 @@ __attribute__((noinline)) static bool unit(slh_sign_session *s,
     return false;
   }
   uint8_t *auth = out + wots_sig_bytes(p);
-  if (!top) {
-    layer_root(p, &s->hc, j, tree, leaf, auth, ps->node, NULL, NULL);
-    return true;
-  }
+  if (!top)
+    return layer_root(p, &s->hc, j, tree, leaf, auth, ps->node, NULL, NULL,
+                      true);
   // The top layer: its path (from the cache, or rebuilt) is released only
   // if it leads to PK.root, so a wrong cached node never leaves.
   uint8_t path[SLH_MAX_TREE_H * SLH_MAX_N];
-  layer_root(p, &s->hc, j, tree, leaf, path, ps->node, NULL, s->top_cache);
-  bool ok = memcmp(ps->node, s->pk_root, p->n) == 0;
+  bool ok = layer_root(p, &s->hc, j, tree, leaf, path, ps->node, NULL,
+                       s->top_cache, true) &&
+            memcmp(ps->node, s->pk_root, p->n) == 0;
   if (ok) memcpy(auth, path, (size_t)p->height[j] * p->n);
   // Not counted as a fault: the cache, or PK.root itself, may be the
   // caller's.
@@ -507,8 +527,11 @@ __attribute__((noinline)) static bool part(slh_sign_session *s,
     return true;
   }
   *len = (size_t)p->height[j] * n;
-  layer_root(p, &s->hc, j, tree, leaf, out, ps->node, NULL,
-             top ? s->top_cache : NULL);
+  if (!layer_root(p, &s->hc, j, tree, leaf, out, ps->node, NULL,
+                  top ? s->top_cache : NULL, true)) {
+    memzero(out, *len);
+    return false;
+  }
   ps->unit = (uint16_t)(u + 1);
   // The top layer's path is released only if it leads to PK.root, so a
   // wrong cached node never leaves (not counted as a fault: the cache, or
@@ -542,7 +565,7 @@ static bool check_part(slh_sign_session *s, unsigned i, uint8_t *da,
   static uint8_t test_a[SLH_SIGN_PART_MAX];
   memcpy(test_a, s->scratch, sizeof(test_a));
 #endif
-#if SLH_FAULT_HARDENING
+#if SLH_HARDEN_POISON
   // A skipped second computation leaves poison, not the first's bytes.
   memset(s->scratch, POISON, sizeof(s->scratch));
 #endif
@@ -564,13 +587,15 @@ static bool check_part(slh_sign_session *s, unsigned i, uint8_t *da,
   }
 #endif
   uint32_t w = agree_word(h[0], h[1]);
-#if SLH_FAULT_HARDENING
+#if SLH_HARDEN_COUNTS
   // Both passes on the same part, of one length; each count moved by one
   // with the unit's last part, else not at all.
   uint16_t step = last ? 1 : 0;
   w += (uint32_t)(la ^ lb) + (uint32_t)(ua ^ ub) +
        (uint32_t)(s->a.unit ^ (uint16_t)(ua + step)) +
        (uint32_t)(s->b.unit ^ (uint16_t)(ub + step));
+#endif
+#if SLH_HARDEN_INFECT
   infect(&s->hc, s->nonce, h[0], h[1], s->scratch, lb);
 #endif
   if (TEST_SKIP(2)) w = OK_WORD;
@@ -579,7 +604,7 @@ static bool check_part(slh_sign_session *s, unsigned i, uint8_t *da,
   if (ok && w2 == OK_WORD) {
     uint8_t *dst = s->sig + s->off;
     memcpy(dst, s->scratch, lb);
-#if SLH_FAULT_HARDENING
+#if SLH_HARDEN_COPY
     // The bytes released are the ones compared.
     uint8_t hc2[32];
     unit_digest(ub, (uint16_t)i, dst, lb, hc2);
@@ -664,7 +689,14 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   // The unit's identity, the same in both passes whatever their order: a
   // FORS tree's index, else the unit's.
   uint16_t id = u < p->k ? (uint16_t)fors_tree_of(s, u) : u;
-  size_t place = unit_place(s, u);
+  size_t place = unit_place(s, u), total = slh_sig_bytes(p);
+  // A faulted FORS order indexes no digest and places no byte outside the
+  // signature.
+  if ((u < p->k && id >= p->k) || place > total) {
+    fault_detected();
+    return false;
+  }
+  uint32_t faults = g_faults;  // one fault, counted once
   size_t l = 0;
   bool ok;
   JITTER(&s->hc, SLH_JITTER_UNIT_BITS);
@@ -677,7 +709,7 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   } else {
     ok = unit(s, &s->a, s->unit_buf, sizeof(s->unit_buf), &l);
   }
-  ok = ok && l <= room && l <= sizeof(s->unit_buf);
+  ok = ok && l <= room && l <= sizeof(s->unit_buf) && l <= total - place;
   if (!second) {
     if (ok) {
       unit_digest(id, 0, s->unit_buf, l, s->unit_sha[id]);
@@ -689,10 +721,12 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   uint8_t h[32];
   unit_digest(id, 0, s->unit_buf, l, h);
   uint32_t w = agree_word(h, s->unit_sha[id]);
-#if SLH_FAULT_HARDENING
+#if SLH_HARDEN_COUNTS
   // The pass moved by exactly one unit, of the unit's length.
   w += (uint32_t)(s->a.unit ^ (uint16_t)(u + 1)) +
        (uint32_t)(l ^ unit_bytes(p, u));
+#endif
+#if SLH_HARDEN_INFECT
   infect(&s->hc, s->nonce, s->unit_sha[id], h, s->unit_buf, l);
 #endif
   if (TEST_SKIP(2)) w = OK_WORD;
@@ -701,7 +735,7 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   if (ok && w2 == OK_WORD) {
     uint8_t *dst = s->sig + place;
     memcpy(dst, s->unit_buf, l);
-#if SLH_FAULT_HARDENING
+#if SLH_HARDEN_COPY
     // The bytes released are the ones compared.
     uint8_t hc2[32];
     unit_digest(id, 0, dst, l, hc2);
@@ -716,7 +750,9 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
     ok = false;
   }
   // A message the caller changed between the passes is not a fault.
-  if (!ok && w != OK_WORD && msg_unchanged(s)) fault_detected();
+  if (!ok && w != OK_WORD && g_faults == faults && msg_unchanged(s)) {
+    fault_detected();
+  }
   memzero(s->unit_buf, sizeof(s->unit_buf));
   memzero(h, sizeof(h));
   return ok;
@@ -726,7 +762,6 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
 static bool run_unit(slh_sign_session *s) {
   size_t total = slh_sig_bytes(s->p);
   if (s->off > total) return false;
-  size_t room = total - s->off;
 #if SLH_HAVE_REDUNDANT && SLH_REDUNDANT_PER_STEP
   if (s->mode_w == REDUNDANT_W) {
     const slh_params *p = s->p;
@@ -747,11 +782,11 @@ static bool run_unit(slh_sign_session *s) {
   size_t l = 0;
 #if WHOLE_HASH1
   if (s->mode_w == REDUNDANT_W && s->step < s->pass_steps) {
-    return run_unit_hashed(s, room);
+    return run_unit_hashed(s, total - s->off);
   }
 #endif
 #if WHOLE_UNITCK
-  if (s->mode_w == REDUNDANT_W) return run_unit_checked(s, room);
+  if (s->mode_w == REDUNDANT_W) return run_unit_checked(s, total - s->off);
 #endif
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
   if (TEST_SKIP(1) && s->redundant && s->step >= s->pass_steps) {
@@ -762,7 +797,13 @@ static bool run_unit(slh_sign_session *s) {
   }
 #endif
   if (s->redundant) JITTER(&s->hc, SLH_JITTER_UNIT_BITS);
-  if (!unit(s, &s->a, s->sig + unit_place(s, s->a.unit), room, &l)) {
+  // A shuffled FORS tree goes to its place: the room is counted from there.
+  size_t place = unit_place(s, s->a.unit);
+  if (place > total) {
+    fault_detected();
+    return false;
+  }
+  if (!unit(s, &s->a, s->sig + place, total - place, &l)) {
     return false;
   }
   s->off += l;
@@ -798,11 +839,14 @@ static bool final_check(slh_sign_session *s) {
   uint8_t second[32];
   sha256_Raw(s->sig, s->off, second);
   uint32_t w = agree_word(second, s->first);
-#if SLH_FAULT_HARDENING
-  // The second pass did every unit once; the buffer is the signature
-  // infected by any difference, so a skipped verdict releases noise.
+#if SLH_HARDEN_COUNTS
+  // The second pass did every unit once.
   w += (uint32_t)(s->a.unit ^ (uint16_t)(p->k + p->d)) +
        (uint32_t)(s->off ^ slh_sig_bytes(p));
+#endif
+#if SLH_HARDEN_INFECT
+  // The buffer is the signature infected by any difference, so a skipped
+  // verdict releases noise.
   infect(&s->hc, s->nonce, s->first, second, s->sig, s->off);
 #endif
   if (TEST_SKIP(2)) w = OK_WORD;
@@ -876,7 +920,7 @@ int slh_sign_step(slh_sign_session *s) {
     const uint8_t *r = s->sig;
 #else
     sha256_Raw(s->sig, s->off, s->first);
-#if SLH_FAULT_HARDENING
+#if SLH_HARDEN_POISON
     // A unit the second pass skips leaves poison, not the first's bytes.
     memset(s->sig + p->n, POISON, s->off - p->n);
 #endif
@@ -889,10 +933,13 @@ int slh_sign_step(slh_sign_session *s) {
     memzero(s->a.roots, sizeof(s->a.roots));
     memzero(s->a.node, sizeof(s->a.node));
     s->a.unit = 0;
+    s->a.fors_done = 0;
+    bool drawn = true;
 #if SLH_SHUFFLE_FORS
-    shuffle(s->fors_perm, p->k);  // the second pass's own order
+    drawn = shuffle(s->fors_perm, p->k);  // the second pass's own order
+    TEST_ORDER(1, s->fors_perm, p->k);
 #endif
-    bool again = first_done &&
+    bool again = drawn && first_done &&
                  steps_redigest(s, &s->a, r, s->pk_root, s->msg, s->msg_len);
     if (!again) {
       if (msg_unchanged(s)) fault_detected();
