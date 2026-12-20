@@ -358,25 +358,43 @@ def signer_rows(features: dict, defines: str) -> list[tuple[str, int, int]]:
 
 
 def parts_table(
-    fast: dict, small: dict, features: dict | None = None, defines: str = ""
+    fast: dict,
+    small: dict,
+    features: dict | None = None,
+    defines: str = "",
+    small_sw: dict | None = None,
 ) -> str:
     """Flash per part of the signer's world, fast against small; with
     features (slh_feature_footprint.py --json), the signer's share of each
-    feature the build includes as sub-rows."""
+    feature the build includes as sub-rows; with small_sw, small without the
+    HASH peripheral (SLH_HASH_SHA2_HW=0) as a second small column."""
     world = max(fast, key=lambda w: sum(fast[w].get("parts", {}).values()))
     f, s = fast[world], small.get(world, {})
-    rows = ["| part | fast | small | small - fast |", "|---|--:|--:|--:|"]
+    w = small_sw.get(world, {}) if small_sw else None
+    if w is None:
+        rows = ["| part | fast | small | small - fast |", "|---|--:|--:|--:|"]
+    else:
+        rows = [
+            "| part | fast | small, sha2-hw | small - fast "
+            "| small, sha2-sw | small - fast |",
+            "|---|--:|--:|--:|--:|--:|",
+        ]
 
-    def row(label: str, a: int, b: int, bold: bool = False) -> None:
-        if a or b:
+    def row(
+        label: str, a: int, b: int, c: int | None = None, bold: bool = False
+    ) -> None:
+        if a or b or c:
             cells = [label, f"{a:,} B", f"{b:,} B", f"{b - a:+,} B"]
+            if w is not None:
+                cells += [f"{c:,} B", f"{c - a:+,} B"] if c is not None else ["", ""]
             if bold:
-                cells = [f"**{c}**" for c in cells]
+                cells = [f"**{x}**" if x else x for x in cells]
             rows.append("| " + " | ".join(cells) + " |")
 
     fp, sp = f.get("parts", {}), s.get("parts", {})
+    wp = w.get("parts", {}) if w is not None else {}
     for label, _ in PARTS:
-        row(label, fp.get(label, 0), sp.get(label, 0))
+        row(label, fp.get(label, 0), sp.get(label, 0), wp.get(label, 0))
         if label == PARTS[0][0] and features:
             sub = signer_rows(features, defines)
             for what, a, b in sub:
@@ -390,19 +408,30 @@ def parts_table(
                 sp.get(label, 0) - sum(b for _, b in top),
             )
             row("&nbsp;&nbsp;of which the rest: trees, FORS, WOTS, steps", *core)
-    framework = (sum(fp.values()), sum(sp.values()))
+    framework = (sum(fp.values()), sum(sp.values()), sum(wp.values()))
     row(f"framework ({world})", *framework, bold=True)
     for label, _, _ in CRYPTO:
-        a = f.get("crypto", {}).get(label, {}).get("flash", 0)
-        b = s.get("crypto", {}).get(label, {}).get("flash", 0)
-        row(f"trezor-crypto {label}", a, b)
-    h = f.get("harness", {}).get("flash", 0), s.get("harness", {}).get("flash", 0)
+        a, b, c = (
+            r.get("crypto", {}).get(label, {}).get("flash", 0)
+            for r in (f, s, w if w is not None else {})
+        )
+        row(f"trezor-crypto {label}", a, b, c)
+    h = (
+        r.get("harness", {}).get("flash", 0) for r in (f, s, w if w is not None else {})
+    )
     row("benchmark harness (not shipped)", *h)
 
     def ram(r: dict) -> int:
         return r.get("ram", 0) - r.get("harness", {}).get("ram", 0)
 
     rows.append("")
+    if w is not None:
+        rows.append(
+            "small, sha2-sw: small without the HASH peripheral "
+            "(SLH_HASH_SHA2_HW=0), the software backend (sha2-small) signing; "
+            "the feature sub-rows are measured with sha2-hw. Framework RAM "
+            f"{ram(w):,} B, worst stack {w.get('stack', 0):,} B."
+        )
     rows.append(
         f"Framework RAM {ram(f):,} / {ram(s):,} B, worst stack "
         f"{f.get('stack', 0):,} / {s.get('stack', 0):,} B (fast / small). "
@@ -440,18 +469,25 @@ def parts_table(
     help="slh_feature_footprint.py --json: the signer's features as sub-rows.",
 )
 @click.option("--defines", default="", help="The build's SLH defines (--features).")
+@click.option(
+    "--small-sw",
+    type=click.Path(exists=True),
+    help="A --json result of small without the HASH peripheral (--summary).",
+)
 def cli(
     model: str,
     json_out: str | None,
     summary: tuple[str, str] | None,
     features: str | None,
     defines: str,
+    small_sw: str | None,
 ) -> None:
     """SLH flash, RAM and stack in the last build (see the module doc)."""
     if summary:
         fast, small = (json.loads(Path(p).read_text()) for p in summary)
         feats = json.loads(Path(features).read_text()) if features else None
-        click.echo(parts_table(fast, small, feats, defines))
+        sw = json.loads(Path(small_sw).read_text()) if small_sw else None
+        click.echo(parts_table(fast, small, feats, defines, sw))
         return
     res = footprint(model)
     if not res:

@@ -219,7 +219,7 @@ jobs:
       BENCH_SETS_ALL: '128s,shrincs,bonsai,eip8504,eip8141'
       BENCH_BACKEND: ${{ inputs.backend }}
       SLH_BENCH_REPEAT: ${{ inputs.repeat || '3' }}
-    timeout-minutes: 1440  # two firmwares, each up to 12 h of benchmarks
+    timeout-minutes: 1440  # two or three firmwares (fast, small, small-sw)
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
@@ -234,8 +234,10 @@ jobs:
           $NIX_RUN uhubctl
       # Both implementations, one after the other on the same device: the
       # benchmark firmware (frozen, debuglink for pairing) with SLH_SMALL=0
-      # (fast) and 1 (small), its footprint, then the benchmarks; the extra
-      # run with every scheme as all-fast and all-small.
+      # (fast) and 1 (small), its footprint, then the benchmarks; where the
+      # HASH peripheral signs (T3W1, T3T2), small also as sha2-sw (no HASH
+      # driver, the software backend signing). The extra run with every
+      # scheme as all-fast and all-small.
       - name: Fast and small
         run: |
           ARGS="firmware -m $TREZOR_MODEL --benchmark -p test"
@@ -243,16 +245,23 @@ jobs:
           BASE_DEFINES="$SLH_DEFINES_SECURE"
           $NIX_RUN bash -c "./tools/read-device-log.sh /dev/ttyTREZOR &> trezor.log" &
           IMPLS="fast small"
+          # Where the HASH peripheral signs, small also without it (sha2-sw:
+          # the software backend, no HASH driver): the smallest build.
+          case "$TREZOR_MODEL" in T3W1|T3T2) IMPLS="fast small small-sw" ;; esac
           if [ "$SLH_SCHEMES" = all ]; then IMPLS="all-fast all-small"; fi
           for IMPL in $IMPLS; do
-            SMALL=$([ "${IMPL#all-}" = small ] && echo 1 || echo 0)
+            case "${IMPL#all-}" in small*) SMALL=1 ;; *) SMALL=0 ;; esac
             DEFINES="$BASE_DEFINES" SETS="$BENCH_SETS"
             if [ "${IMPL#all-}" != "$IMPL" ]; then
               DEFINES="$SLH_DEFINES_ALL" SETS="$BENCH_SETS_ALL"
             fi
             export SLH_DEFINES_SECURE="$DEFINES SLH_SMALL=$SMALL"
+            if [ "${IMPL%-sw}" != "$IMPL" ]; then
+              export SLH_DEFINES_SECURE="$SLH_DEFINES_SECURE SLH_HASH_SHA2_HW=0"
+            fi
             # The signer's SHA-2 backend: the HASH peripheral, or software.
             BACKEND="$BENCH_BACKEND"
+            if [ "${IMPL%-sw}" != "$IMPL" ]; then BACKEND=sha2-small; fi
             if [ -z "$BACKEND" ]; then
               case "$TREZOR_MODEL:$SMALL" in
                 T3W1:*|T3T2:*|T3B1:*) BACKEND=sha2-hw-reseed ;;
@@ -311,17 +320,28 @@ jobs:
             if [ "$SLH_SCHEMES" != all ]; then
               echo "## SLH benchmarks on $TREZOR_MODEL: FIPS 205, BIP 363, ZIP 274, EIP-8141 (fast and small)"
               legend
+              # Small without the HASH peripheral, where it ran.
+              SW="" SMALL_HW="small"
+              if [ -f slh-footprint-small-sw.json ]; then
+                SW="--small-sw slh-footprint-small-sw.json" SMALL_HW="small (sha2-hw)"
+              fi
               echo; echo "### Flash per part"; echo
               $UV_RUN core/tools/slh_footprint.py \
-                --summary slh-footprint-fast.json slh-footprint-small.json \
+                --summary slh-footprint-fast.json slh-footprint-small.json $SW \
                 $FEATURES --defines "$SLH_DEFINES_SECURE" || echo "(no footprint)"
               # What small's flash saving costs in time, right below it.
-              echo; echo "### Speed: small against fast"; echo
+              echo; echo "### Speed: $SMALL_HW against fast"; echo
               $UV_RUN core/tools/slh_bench_summary.py slh-bench-small.json \
                 --baseline slh-bench-fast.json --any-backend || echo "(no timings)"
+              if [ -n "$SW" ]; then
+                echo; echo "### Speed: small (sha2-sw) against fast"; echo
+                $UV_RUN core/tools/slh_bench_summary.py slh-bench-small-sw.json \
+                  --baseline slh-bench-fast.json --any-backend || echo "(no timings)"
+              fi
               echo; echo "### Fast"; echo
               $UV_RUN core/tools/slh_bench_summary.py slh-bench-fast.json || echo "(no timings)"
-              for IMPL in fast small; do
+              for IMPL in fast small small-sw; do
+                [ -f "slh-footprint-$IMPL.txt" ] || continue
                 echo; echo "### Footprint, $IMPL"; echo; echo '```'
                 cat "slh-footprint-$IMPL.txt" 2>/dev/null || echo "(none)"
                 echo '```'
