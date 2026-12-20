@@ -26,7 +26,7 @@
 // then FORS (a tree per step, or all at once), then a layer per step.
 // ---------------------------------------------------------------------------
 
-#if !SLH_SMALL
+#if SLH_PROGRESS_BY_WORK
 // Hash units of one WOTS leaf (secrets, chains, T) and of a tree with
 // 2^live leaves of `leaf` units each, plus the pruned levels' surrogates.
 static uint32_t wots_leaf_units(const slh_params *p) {
@@ -62,7 +62,7 @@ static uint32_t pass_units(const slh_sign_session *s, unsigned step) {
          tree_units(p->live[j], p->height[j], cached ? 0 : wots_leaf_units(p));
 }
 #else
-// Small build: the progress counts steps, not the hash work in them.
+// Progress by steps, not the hash work in them (the small build).
 static uint32_t step_units(const slh_sign_session *s, unsigned step) {
   (void)s;
   (void)step;
@@ -963,7 +963,7 @@ static uint32_t keygen_slice_end(const slh_keygen_session *s, unsigned i) {
 }
 
 static uint32_t keygen_step_units(const slh_keygen_session *s, unsigned i) {
-#if SLH_SMALL
+#if !SLH_PROGRESS_BY_WORK
   (void)s;
   (void)i;
   return 1;

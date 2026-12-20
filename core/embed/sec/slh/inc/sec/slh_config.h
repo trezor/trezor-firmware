@@ -120,6 +120,11 @@
 #ifndef SLH_SMALL
 #define SLH_SMALL 0
 #endif
+// The progress the steps report: by the hash work each step does (fast),
+// or one unit per step (small).
+#ifndef SLH_PROGRESS_BY_WORK
+#define SLH_PROGRESS_BY_WORK (!SLH_SMALL)
+#endif
 
 // Signer parts: slh_verify (also the check before release of
 // SLH_SIGN_VERIFIED) and the redundant computation. BIP 363 requires a
