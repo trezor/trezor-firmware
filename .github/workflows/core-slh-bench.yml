@@ -311,16 +311,23 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          # The signer's flash per included feature, when the feature job ran.
+          # The signer's flash per included feature, when the feature job ran,
+          # in the model's SHA-2 variant: the HASH peripheral, or software.
           FEATURES=""
-          if [ -f slh-feature-footprint.json ]; then FEATURES="--features slh-feature-footprint.json"; fi
+          if [ -f slh-feature-footprint.json ]; then
+            FEATURES="--features slh-feature-footprint.json"
+            case "$TREZOR_MODEL" in
+              T3W1|T3T2|T3B1|T3T1) ;;
+              *) FEATURES="$FEATURES --features-variants fast-sw,small-sw" ;;
+            esac
+          fi
           {
             # What each set name in the tables stands for.
             legend() {
               echo
               echo "| set | standard | hash backend |"
               echo "|---|---|---|"
-              echo "| \`128s\` | FIPS 205 SLH-DSA-SHA2-128s (NIST ACVP vectors) | SHA-256: the HASH peripheral on T3W1, software elsewhere |"
+              echo "| \`128s\` | FIPS 205 SLH-DSA-SHA2-128s (NIST ACVP vectors) | SHA-256: the HASH peripheral on T3W1, T3T2, T3B1, T3T1, software elsewhere |"
               echo "| \`shrincs\` | SHRINCS stateless fallback (Bitcoin BIP 363 vectors) | SHA-256, as 128s |"
               echo "| \`bonsai\` | Bonsai, Zcash ZIP 274 (valargroup KATs) | \`blake2\`: BLAKE2s, BLAKE2b |"
               echo "| \`eip8141\` | leanSPHINCS, Ethereum EIP-8141 (ethereum/lean-sphincs 27c690a vectors) | \`keccak-c\`: Keccak-256 over ADRSc |"

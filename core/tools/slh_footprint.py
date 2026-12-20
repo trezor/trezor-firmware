@@ -342,17 +342,23 @@ def included(defines: str) -> tuple[list, list]:
     return built_in, schemes
 
 
-def signer_rows(features: dict, defines: str) -> list[tuple[str, int, int]]:
+def signer_rows(
+    features: dict, defines: str, keys: tuple[str, str] = ("fast", "small")
+) -> list[tuple[str, int, int]]:
     """The signer's flash per included feature (slh_feature_footprint.py's
-    leave-one-out builds): (label, fast, small)."""
-    base = {i: features[f"default/{i}"]["signer"] for i in ("fast", "small")}
+    leave-one-out builds): (label, fast, small). keys: the variants of the
+    model's fast and small builds (fast-sw, small-sw where it signs in
+    software); an older JSON without them falls back to fast, small."""
+    if f"default/{keys[0]}" not in features:
+        keys = ("fast", "small")
+    base = {i: features[f"default/{i}"]["signer"] for i in keys}
     built_in, schemes = included(defines)
     out = []
     for label, what, _ in built_in:
-        a, b = (base[i] - features[f"{label}/{i}"]["signer"] for i in ("fast", "small"))
+        a, b = (base[i] - features[f"{label}/{i}"]["signer"] for i in keys)
         out.append((what, a, b))
     for label, what, _ in schemes:
-        a, b = (features[f"{label}/{i}"]["signer"] - base[i] for i in ("fast", "small"))
+        a, b = (features[f"{label}/{i}"]["signer"] - base[i] for i in keys)
         out.append((f"{label} code in the signer", a, b))
     return out
 
@@ -363,6 +369,7 @@ def parts_table(
     features: dict | None = None,
     defines: str = "",
     small_sw: dict | None = None,
+    feature_keys: tuple[str, str] = ("fast", "small"),
 ) -> str:
     """Flash per part of the signer's world, fast against small; with
     features (slh_feature_footprint.py --json), the signer's share of each
@@ -396,7 +403,7 @@ def parts_table(
     for label, _ in PARTS:
         row(label, fp.get(label, 0), sp.get(label, 0), wp.get(label, 0))
         if label == PARTS[0][0] and features:
-            sub = signer_rows(features, defines)
+            sub = signer_rows(features, defines, feature_keys)
             for what, a, b in sub:
                 if what.startswith("  "):  # a part of the row above
                     row(f"{'&nbsp;' * 6}{what.strip()}", a, b)
@@ -470,6 +477,13 @@ def parts_table(
 )
 @click.option("--defines", default="", help="The build's SLH defines (--features).")
 @click.option(
+    "--features-variants",
+    default="fast,small",
+    show_default=True,
+    help="The --features variants of the fast and small builds (fast-sw,small-sw "
+    "where the model signs in software).",
+)
+@click.option(
     "--small-sw",
     type=click.Path(exists=True),
     help="A --json result of small without the HASH peripheral (--summary).",
@@ -480,6 +494,7 @@ def cli(
     summary: tuple[str, str] | None,
     features: str | None,
     defines: str,
+    features_variants: str,
     small_sw: str | None,
 ) -> None:
     """SLH flash, RAM and stack in the last build (see the module doc)."""
@@ -487,7 +502,8 @@ def cli(
         fast, small = (json.loads(Path(p).read_text()) for p in summary)
         feats = json.loads(Path(features).read_text()) if features else None
         sw = json.loads(Path(small_sw).read_text()) if small_sw else None
-        click.echo(parts_table(fast, small, feats, defines, sw))
+        fk, sk = (features_variants.split(",") + ["small"])[:2]
+        click.echo(parts_table(fast, small, feats, defines, sw, (fk, sk)))
         return
     res = footprint(model)
     if not res:
