@@ -350,6 +350,7 @@ class BasicApprover(Approver):
         orig_txs: list[OriginalTxInfo],
         signer: Bitcoin | None,
     ) -> None:
+        from trezor import TR
         from trezor.wire import NotEnoughFunds
 
         coin = self.coin  # local_cache_attribute
@@ -371,10 +372,14 @@ class BasicApprover(Approver):
 
         total = self.total_in - self.change_out
         spending = total - self.external_in
-        # can be over-estimated in Miniscript
+        # tx size can be over-estimated in Miniscript
         tx_size_vB = self.weight.get_virtual_size()
-        # can be under-estimated in Miniscript
         fee_rate = fee / tx_size_vB
+        fee_rate_label = (
+            TR.confirm_total__min_fee_rate
+            if self.registered_policies
+            else TR.confirm_total__fee_rate
+        )
         # fee_threshold = (coin.maxfee per byte * tx size)
         fee_threshold = (coin.maxfee_kb / 1000) * tx_size_vB
 
@@ -455,7 +460,7 @@ class BasicApprover(Approver):
                 await layout.confirm_total(
                     total,
                     fee,
-                    fee_rate,
+                    (fee_rate_label, fee_rate),
                     coin,
                     amount_unit,
                     tx_info.change_detector.wallet_path.get_path(),

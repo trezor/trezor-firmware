@@ -371,6 +371,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_confirm_summary;
   MP_QSTR_confirm_thp_pairing;
   MP_QSTR_confirm_total__fee_rate;
+  MP_QSTR_confirm_total__min_fee_rate;
   MP_QSTR_confirm_total__title_fee;
   MP_QSTR_confirm_total__title_sending_from;
   MP_QSTR_confirm_trade;

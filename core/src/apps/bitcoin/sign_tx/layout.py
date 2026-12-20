@@ -267,7 +267,7 @@ def confirm_joint_total(
 def confirm_total(
     spending: int,
     fee: int,
-    fee_rate: float,
+    fee_rate_item: tuple[str, float],
     coin: CoinInfo,
     amount_unit: AmountUnit,
     address_n: Bip32Path | None,
@@ -278,12 +278,13 @@ def confirm_total(
     if account_path and account_path != account:
         account_items.append((TR.address_details__derivation_path, account_path, None))
 
+    fee_rate_label, fee_rate = fee_rate_item
     return layouts.confirm_total(
         format_coin_amount(spending, coin, amount_unit),
         format_coin_amount(fee, coin, amount_unit),
         account_items=account_items,
         fee_items=(
-            [(TR.confirm_total__fee_rate, format_fee_rate(fee_rate, coin), None)]
+            [(fee_rate_label, format_fee_rate(fee_rate, coin), None)]
             if fee_rate >= 0
             else None
         ),

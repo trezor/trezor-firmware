@@ -1343,5 +1343,6 @@
   "1341": "bitcoin__view_descriptor",
   "1342": "buttons__join",
   "1343": "misc__join_refer_a_friend",
-  "1344": "misc__title_refer_a_friend"
+  "1344": "misc__title_refer_a_friend",
+  "1345": "confirm_total__min_fee_rate"
 }
