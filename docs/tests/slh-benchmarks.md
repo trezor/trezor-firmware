@@ -52,7 +52,7 @@ benchmark harness or trezor-crypto's hash code:
 
 | build | fast | small |
 |---|--:|--:|
-| secmon default: SLH-DSA-SHA2-128s (FIPS 205), SHRINCS (BIP) | 17,283 B | 15,360 B |
+| secmon default: SLH-DSA-SHA2-128s (FIPS 205), SHRINCS (BIP 363) | 17,283 B | 15,360 B |
 | **CI default: those, Bonsai (ZIP 274), leanSPHINCS (EIP-8141)** | **26,463 B** | **23,292 B** |
 | every scheme: also EIP-8504, SLH-DSA-SHA2-128-24 (SP 800-230 draft) | 27,388 B | 24,213 B |
 
@@ -85,7 +85,7 @@ on the Keccak backend's sponge (ML-DSA's permutation): no SHA-3 is linked.
 
 Times of the CI default in secmon on the HASH peripheral, the progress bar
 drawn (animations on), USB on, mean of 3 runs (spread under 0.1%); every
-set passed its known answers in both builds (ACVP, BIP, ZIP 274,
+set passed its known answers in both builds (ACVP, BIP 363, ZIP 274,
 EIP-8141):
 
 | set | operation | fast | small | small against fast |

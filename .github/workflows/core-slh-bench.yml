@@ -73,7 +73,7 @@ jobs:
       - uses: ./.github/actions/environment
         with:
           nix-dev-shell: default
-      # Vectors, sphincsplus, the SHRINCS BIP, the fault tests and the
+      # Vectors, sphincsplus, BIP 363 (SHRINCS), the fault tests and the
       # fuzzer, on the default and on every redundancy mode; then the
       # official ACVP and Bonsai known answers.
       - run: $NIX_RUN make -C core/embed/sec/slh/tests test test_steps_fuzz profiles PYTHON="uv run python"
@@ -93,7 +93,7 @@ jobs:
             PYTHON="uv run python"
 
   # What each scheme switch adds to secmon's flash, fast and small: a build
-  # with the default sets (FIPS 205 128s, BIP SHRINCS), one per switch (ZIP
+  # with the default sets (FIPS 205 128s, BIP 363 SHRINCS), one per switch (ZIP
   # 274, EIP-8141, EIP-8504, SP 800-230 128-24), one with all of them.
   feature_footprint:
     name: Footprint per feature (T3W1 secmon)
@@ -130,7 +130,7 @@ jobs:
         if: always()
 
   device_bench:
-    name: Benchmarks (${{ matrix.model }}, ${{ matrix.schemes == 'all' && 'FIPS 205 128s, BIP SHRINCS, ZIP 274, EIP-8141, EIP-8504, SP 800-230 128-24' || 'FIPS 205 128s, BIP SHRINCS, ZIP 274, EIP-8141' }})
+    name: Benchmarks (${{ matrix.model }}, ${{ matrix.schemes == 'all' && 'FIPS 205 128s, BIP 363 SHRINCS, ZIP 274, EIP-8141, EIP-8504, SP 800-230 128-24' || 'FIPS 205 128s, BIP 363 SHRINCS, ZIP 274, EIP-8141' }})
     # The feature job's leave-one-out builds split the signer's flash by
     # feature in the summary; the benchmarks run without them if it fails.
     needs: [host_tests, feature_footprint]
@@ -159,7 +159,7 @@ jobs:
       SLH_DEFINES: ${{ inputs.slh_defines }}
       BENCH_OPS: ${{ inputs.benchmarks || 'keygen,sign,sign-cached,sign-redundant-progress,sign-cached-redundant-progress,verify,known-answers' }}
       BENCH_SETS: ${{ inputs.sets || '128s,shrincs,bonsai,eip8141' }}
-      # Every model: SLH-DSA-SHA2-128s, SHRINCS (BIP), Bonsai (ZIP 274) and
+      # Every model: SLH-DSA-SHA2-128s, SHRINCS (BIP 363), Bonsai (ZIP 274) and
       # leanSPHINCS (EIP-8141). The extra T3W1 run (schemes: all) adds the
       # sets behind the other flags (EIP-8504, SLH-DSA-*-128-24) and times
       # the ones a device can run: SLH-DSA-*-128-24 is in for its
@@ -250,7 +250,7 @@ jobs:
               echo "| set | standard | hash backend |"
               echo "|---|---|---|"
               echo "| \`128s\` | FIPS 205 SLH-DSA-SHA2-128s (NIST ACVP vectors) | SHA-256: the HASH peripheral on T3W1, software elsewhere |"
-              echo "| \`shrincs\` | SHRINCS stateless fallback (Bitcoin BIP vectors) | SHA-256, as 128s |"
+              echo "| \`shrincs\` | SHRINCS stateless fallback (Bitcoin BIP 363 vectors) | SHA-256, as 128s |"
               echo "| \`bonsai\` | Bonsai, Zcash ZIP 274 (valargroup KATs) | \`blake2\`: BLAKE2s, BLAKE2b |"
               echo "| \`eip8141\` | leanSPHINCS, Ethereum EIP-8141 (ethereum/lean-sphincs 27c690a vectors) | \`keccak-c\`: Keccak-256 over ADRSc |"
               if [ "$SLH_SCHEMES" = all ]; then
@@ -260,22 +260,23 @@ jobs:
               echo
             }
             if [ "$SLH_SCHEMES" != all ]; then
-              echo "## SLH benchmarks on $TREZOR_MODEL: FIPS 205, BIP, ZIP 274, EIP-8141 (fast and small)"
+              echo "## SLH benchmarks on $TREZOR_MODEL: FIPS 205, BIP 363, ZIP 274, EIP-8141 (fast and small)"
               legend
               echo; echo "### Flash per part"; echo
               $UV_RUN core/tools/slh_footprint.py \
                 --summary slh-footprint-fast.json slh-footprint-small.json \
                 $FEATURES --defines "$SLH_DEFINES_SECURE" || echo "(no footprint)"
+              # What small's flash saving costs in time, right below it.
+              echo; echo "### Speed: small against fast"; echo
+              $UV_RUN core/tools/slh_bench_summary.py slh-bench-small.json \
+                --baseline slh-bench-fast.json --any-backend || echo "(no timings)"
+              echo; echo "### Fast"; echo
+              $UV_RUN core/tools/slh_bench_summary.py slh-bench-fast.json || echo "(no timings)"
               for IMPL in fast small; do
                 echo; echo "### Footprint, $IMPL"; echo; echo '```'
                 cat "slh-footprint-$IMPL.txt" 2>/dev/null || echo "(none)"
                 echo '```'
               done
-              echo; echo "### Fast"; echo
-              $UV_RUN core/tools/slh_bench_summary.py slh-bench-fast.json || echo "(no timings)"
-              echo; echo "### Small against fast"; echo
-              $UV_RUN core/tools/slh_bench_summary.py slh-bench-small.json \
-                --baseline slh-bench-fast.json --any-backend || echo "(no timings)"
             else
               echo "## SLH benchmarks on $TREZOR_MODEL: every scheme, adding EIP-8504 and SP 800-230 (fast and small)"
               legend
@@ -283,12 +284,12 @@ jobs:
               $UV_RUN core/tools/slh_footprint.py --summary \
                 slh-footprint-all-fast.json slh-footprint-all-small.json \
                 $FEATURES --defines "$SLH_DEFINES_ALL" || echo "(no footprint)"
+              echo; echo "### Speed: small against fast"; echo
+              $UV_RUN core/tools/slh_bench_summary.py slh-bench-all-small.json \
+                --baseline slh-bench-all-fast.json --any-backend || echo "(no timings)"
               echo; echo "### Fast"; echo
               $UV_RUN core/tools/slh_bench_summary.py slh-bench-all-fast.json \
                 || echo "(no timings)"
-              echo; echo "### Small against fast"; echo
-              $UV_RUN core/tools/slh_bench_summary.py slh-bench-all-small.json \
-                --baseline slh-bench-all-fast.json --any-backend || echo "(no timings)"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0

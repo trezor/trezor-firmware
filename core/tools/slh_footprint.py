@@ -65,7 +65,7 @@ PARTS = (
     ("signer: steps, trees, parameters, messages", r"slh_signer"),
     ("WOTS", r"slh_wots"),
     ("hash interface", r"slh_hash"),
-    ("SHRINCS (BIP)", r"slh_shrincs"),
+    ("SHRINCS (BIP 363)", r"slh_shrincs"),
     ("Bonsai (ZIP 274)", r"slh_bonsai"),
     ("leanSPHINCS (EIP-8504)", r"slh_eip8504"),
     ("leanSPHINCS (EIP-8141)", r"slh_eip8141"),
@@ -74,7 +74,22 @@ PARTS = (
     ("Keccak backend", r"slh_hash_keccak"),
     ("BLAKE2 backend", r"slh_hash_blake2"),
 )
-CRYPTO = ("blake2s", "blake2b", "sha3", "sha2", "hmac")
+# trezor-crypto hash code the signer links: (label, object, the functions
+# and tables it calls, None: the whole object). sha2.o is two objects in one
+# archive (trezor-crypto's and the boot-header SPHINCS+ verifier's), and
+# holds SHA-512 too: the signer calls SHA-256 only.
+CRYPTO = (
+    (
+        "SHA-256",
+        "sha2",
+        r"sha256_(?:Init|Update|Final|Raw|Transform)(?:\.part\.\d+)?"
+        r"|K256|sha256_initial_hash_value",
+    ),
+    ("HMAC-SHA-256", "hmac", None),
+    ("BLAKE2s", "blake2s", None),
+    ("BLAKE2b", "blake2b", None),
+    ("SHA-3", "sha3", None),
+)
 
 # (label, standard, the switches with the limits the set needs).
 FEATURES = (
@@ -172,9 +187,12 @@ OPTIONAL = (("delays", "random delays (dummy hash calls)", "SLH_RANDOM_DELAYS=1"
 HARNESS = r"slh_(?:secure_bench|bench)"
 
 
-def linked(map_path: Path, objects: str = r"slh_[\w]+") -> dict[str, int]:
+def linked(
+    map_path: Path, objects: str = r"slh_[\w]+", sections: str | None = None
+) -> dict[str, int]:
     """Bytes of the slh_*.o input sections the linker kept (objects: the
-    object names, a regular expression)."""
+    object names, a regular expression; sections: the function or table
+    names to count, a regular expression, None: all)."""
     text = map_path.read_text()
     text = text[text.index("Linker script and memory map") :]
     out = {"flash": 0, "ram": 0}
@@ -185,6 +203,10 @@ def linked(map_path: Path, objects: str = r"slh_[\w]+") -> dict[str, int]:
     for m in pat.finditer(text):
         name, addr, size, obj = m.groups()
         if not re.search(rf"\({objects}\.o\)$", obj) or int(addr, 16) == 0:
+            continue
+        if sections is not None and not re.fullmatch(
+            rf"\.(?:text|rodata|data|bss)\.(?:{sections})", name
+        ):
             continue
         size = int(size, 16)
         if name.startswith((".text", ".rodata")):
@@ -301,7 +323,10 @@ def footprint(model: str) -> dict:
         }
         # The hash code of the crypto library the signer pulls in (not SLH's
         # own files, so not in flash/ram above), per file.
-        r["crypto"] = {name: linked(art / f"{world}.map", name) for name in CRYPTO}
+        r["crypto"] = {
+            label: linked(art / f"{world}.map", obj, secs)
+            for label, obj, secs in CRYPTO
+        }
         # The benchmark code, apart from the framework it runs: the entry and
         # the known-answer tables.
         r["harness"] = linked(art / f"{world}.map", HARNESS)
@@ -367,10 +392,10 @@ def parts_table(
             row("&nbsp;&nbsp;of which the rest: trees, FORS, WOTS, steps", *core)
     framework = (sum(fp.values()), sum(sp.values()))
     row(f"framework ({world})", *framework, bold=True)
-    for name in CRYPTO:
-        a = f.get("crypto", {}).get(name, {}).get("flash", 0)
-        b = s.get("crypto", {}).get(name, {}).get("flash", 0)
-        row(f"trezor-crypto {name}", a, b)
+    for label, _, _ in CRYPTO:
+        a = f.get("crypto", {}).get(label, {}).get("flash", 0)
+        b = s.get("crypto", {}).get(label, {}).get("flash", 0)
+        row(f"trezor-crypto {label}", a, b)
     h = f.get("harness", {}).get("flash", 0), s.get("harness", {}).get("flash", 0)
     row("benchmark harness (not shipped)", *h)
 
@@ -381,9 +406,13 @@ def parts_table(
     rows.append(
         f"Framework RAM {ram(f):,} / {ram(s):,} B, worst stack "
         f"{f.get('stack', 0):,} / {s.get('stack', 0):,} B (fast / small). "
-        "trezor-crypto rows: the hash code the signer links, some of it shared "
-        "with the rest of the image (SHA-2, BLAKE2s). Software SHA-2 signs in "
-        "the coreapp; where the HASH peripheral signs it is benchmark code."
+        "trezor-crypto rows: the hash functions the signer calls, some of "
+        "them shared with the rest of the image (SHA-256, BLAKE2s); SHA-512 "
+        "and the boot-header SPHINCS+ verifier, in the same objects, are not "
+        "counted. The signer hashes its small digests (unit checks, "
+        "infection, H_msg) in software also where the HASH peripheral runs "
+        "F, H and T. Software SHA-2 signs in the coreapp; where the HASH "
+        "peripheral signs it is benchmark code."
     )
     if features:
         rows.append(

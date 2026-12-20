@@ -71,7 +71,7 @@ def build(model: str, defines: str) -> dict:
         raise click.ClickException(f"{defines}:\n{r.stderr[-2000:]}")
     m = CORE / "build" / "artifacts" / model.upper() / "secmon.map"
     framework = sum(linked(m, objs)["flash"] for _, objs in PARTS)
-    crypto = sum(linked(m, name)["flash"] for name in CRYPTO)
+    crypto = sum(linked(m, obj, secs)["flash"] for _, obj, secs in CRYPTO)
     signer = linked(m, "slh_signer")["flash"]
     return {"framework": framework, "crypto": crypto, "signer": signer}
 
@@ -83,7 +83,7 @@ def table(res: dict) -> str:
     ]
     base = {impl: res[f"default/{impl}"] for impl in ("fast", "small")}
     rows.append(
-        f"| **default**: SLH-DSA-SHA2-128s (FIPS 205), SHRINCS (BIP) | - | "
+        f"| **default**: SLH-DSA-SHA2-128s (FIPS 205), SHRINCS (BIP 363) | - | "
         f"**{base['fast']['framework']:,} B** | "
         f"**{base['small']['framework']:,} B** | - |"
     )

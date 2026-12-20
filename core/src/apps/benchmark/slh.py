@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 # Operations of slh_secure_bench (core/embed/sec/slh/inc/sec/slh_secure_bench.h).
 KAT, KEYGEN, SIGN, SIGN_FULL, VERIFY, CHECK = 1, 2, 3, 4, 5, 6
-OFFICIAL = 8  # official vectors: ACVP, the SHRINCS BIP, ZIP 274, EIP-8504
+OFFICIAL = 8  # official vectors: ACVP, BIP 363 (SHRINCS), ZIP 274, EIP-8504
 # Signing in steps: begin (returns the total progress), step (the progress
 # done), finish; the session stays in the secure world in between.
 SIGN_BEGIN, SIGN_STEP, SIGN_FINISH = 12, 13, 14
@@ -449,7 +449,7 @@ def _official(variant: str, params: str) -> str | None:
     if params == "128s" and variant != "blake2":
         return "ACVP"
     if params == "shrincs" and variant.startswith("sha2"):
-        return "BIP"
+        return "BIP 363"
     if params == "bonsai" and variant == "blake2":
         return "ZIP 274"
     if params == "eip8504" and variant == "keccak":
