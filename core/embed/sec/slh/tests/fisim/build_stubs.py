@@ -2,7 +2,7 @@
 """Compile stubs.c with secmon's slh_signer.c flags; extract each stub's bytes.
 
 Usage: build_stubs.py <secmon.cc.json> <out_dir>
-Writes <out_dir>/<name>.bin for unit_stub, digest_stub, hmac_stub, rng_stub and
+Writes <out_dir>/<name>.bin for unit_stub, digest_stub, hmac_stub, rng_fill_stub and
 checks that none of them carries a relocation (they must be position
 independent, since they are copied over other functions).
 """
@@ -16,7 +16,7 @@ import shutil
 
 # arm-none-eabi-* from PATH (nix-shell), or ARM_TOOLCHAIN=<dir with the binaries>/
 TOOLCHAIN = os.environ.get("ARM_TOOLCHAIN") or str(pathlib.Path(shutil.which("arm-none-eabi-gcc") or "").parent) + "/"
-STUBS = ["unit_stub", "digest_stub", "hmac_stub", "rng_stub"]
+STUBS = ["unit_stub", "digest_stub", "hmac_stub", "rng_fill_stub"]
 
 cc_json, out_dir = sys.argv[1], pathlib.Path(sys.argv[2])
 out_dir.mkdir(parents=True, exist_ok=True)

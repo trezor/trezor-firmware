@@ -28,6 +28,21 @@
 #include "memzero.h"
 #include "sha2.h"
 
+#if defined(USE_SLH_BENCH) && defined(SLH_HASH_SHA2_HW) && SLH_HASH_SHA2_HW
+#include <sec/slh_secure_bench.h>
+// The SLH signer of this world (secmon, or a kernel signer) drives the HASH
+// engine itself while an operation runs; any other use meanwhile would
+// change its state mid-signature. Nothing does today (secmon refuses the
+// smcalls that hash; in a kernel no other syscall runs during the signer's
+// and no interrupt handler hashes): this keeps it so.
+#define HASH_NOT_SIGNING() \
+  ensure(slh_bench_active() ? secfalse : sectrue, "HASH used by SLH signer")
+#else
+#define HASH_NOT_SIGNING() \
+  do {                     \
+  } while (0)
+#endif
+
 HASH_HandleTypeDef hhash = {0};
 DMA_HandleTypeDef DMA_Handle = {0};
 
@@ -94,6 +109,7 @@ static void hash_processor_sha256_calc_dma(const uint8_t *data, uint32_t len,
 
 void hash_processor_sha256_calc(const uint8_t *data, uint32_t len,
                                 uint8_t *hash) {
+  HASH_NOT_SIGNING();
   if (((uint32_t)data & 0x3) == 0) {
     hash_processor_sha256_calc_dma(data, len, hash);
   } else {
@@ -107,6 +123,7 @@ void hash_processor_sha256_init(hash_sha256_context_t *ctx) {
 
 void hash_processor_sha256_update(hash_sha256_context_t *ctx,
                                   const uint8_t *data, uint32_t len) {
+  HASH_NOT_SIGNING();
   if (ctx->length > 0) {
     uint32_t chunk = HASH_SHA256_BUFFER_SIZE - ctx->length;
     if (chunk > len) {
@@ -141,6 +158,7 @@ void hash_processor_sha256_update(hash_sha256_context_t *ctx,
 }
 
 void hash_processor_sha256_final(hash_sha256_context_t *ctx, uint8_t *output) {
+  HASH_NOT_SIGNING();
   uint32_t tmp_out[SHA256_DIGEST_LENGTH / sizeof(uint32_t)] = {0};
   memzero(ctx->buffer + ctx->length, HASH_SHA256_BUFFER_SIZE - ctx->length);
   HAL_HASHEx_SHA256_Accmlt_End(&hhash, (uint8_t *)ctx->buffer, ctx->length,

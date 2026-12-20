@@ -22,7 +22,7 @@ elf = ELFFile(open(meta["elf"], "rb"))
 segs = [(s["p_vaddr"], s["p_memsz"], s.data()) for s in elf.iter_segments() if s["p_type"] == "PT_LOAD"]
 syms = {s.name: s["st_value"] & ~1 for s in elf.get_section_by_name(".symtab").iter_symbols() if s.name}
 STUB = {"unit.constprop.0": "unit_stub", "unit_digest.constprop.0": "digest_stub",
-        "hmac_sha256": "hmac_stub", "rng_get_u32": "rng_stub"}
+        "hmac_sha256": "hmac_stub", "rng_fill_buffer": "rng_fill_stub"}
 HARN, TRAP, SP0 = 0x60000000, 0x6003F000, 0x6002FF00
 
 
@@ -37,8 +37,10 @@ def run(nops):
             merged.append([lo, hi])
     for lo, hi in merged:
         uc.mem_map(lo, hi - lo, UC_PROT_ALL)
+    for a, n, d in segs:  # zero-fill first, then file bytes (as the simulator)
+        uc.mem_write(a + len(d), bytes(n - len(d)))
     for a, n, d in segs:
-        uc.mem_write(a, d + bytes(n - len(d)))
+        uc.mem_write(a, d)
     uc.mem_map(HARN, 0x40000, UC_PROT_ALL)
     for f in out_dir.glob("snap/ram_*.bin"):
         if not f.name.endswith("_pos.bin"):

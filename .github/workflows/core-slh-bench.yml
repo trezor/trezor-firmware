@@ -96,14 +96,24 @@ jobs:
 
   # Instruction-level faults on the compiled signer, which the host tests
   # cannot model (core/embed/sec/slh/tests/fisim): from a snapshot of the
-  # T3W1 secmon just before a pass-2 release step whose unit is corrupted (the
-  # attacker's data fault), no single glitch, register bit flip or register
-  # flood may leave that unit in the caller's buffer. Every push to an SLH
-  # branch, a few minutes.
+  # signer's world (T3W1 secmon, T3B1 kernel) just before a pass-2 release
+  # step whose unit is corrupted (the attacker's data fault), no single
+  # glitch, register bit flip or register flood may leave that unit in the
+  # caller's buffer. Every push to an SLH branch, a few minutes.
   fault_sim:
-    name: Fault simulation (T3W1 secmon)
+    name: Fault simulation (${{ matrix.model }} ${{ matrix.world }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - model: T3W1
+            world: secmon
+            build: secmon -m T3W1 --benchmark --bootloader-devel -p test
+          - model: T3B1
+            world: kernel
+            build: firmware -m T3B1 --benchmark -p test
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
@@ -121,18 +131,18 @@ jobs:
             cargo install --git https://github.com/tigger1005/fault_simulator \
             --rev 54350a62e7cbe44a37a5dc409a50d340c39fcc5b \
             --root "$RUNNER_TEMP/fault-sim" --bin fault_simulator
-      - name: Build the T3W1 secmon
-        run: $UV_RUN xtask build secmon -m T3W1 --benchmark --bootloader-devel -p test
+      - name: Build the ${{ matrix.model }} ${{ matrix.world }}
+        run: $UV_RUN xtask build ${{ matrix.build }}
       - name: Fault simulation
         run: |
-          FAULT_SIM="$RUNNER_TEMP/fault-sim/bin/fault_simulator" OUT="$RUNNER_TEMP/fisim" \
-            $NIX_RUN core/embed/sec/slh/tests/fisim/run.sh
+          MODEL=${{ matrix.model }} FAULT_SIM="$RUNNER_TEMP/fault-sim/bin/fault_simulator" \
+            OUT="$RUNNER_TEMP/fisim" $NIX_RUN core/embed/sec/slh/tests/fisim/run.sh
       - name: Summary
         if: always()
         run: cat "$RUNNER_TEMP/fisim/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         with:
-          name: slh-fault-sim
+          name: slh-fault-sim-${{ matrix.model }}
           path: |
             ${{ runner.temp }}/fisim/*.log
             ${{ runner.temp }}/fisim/*.json5

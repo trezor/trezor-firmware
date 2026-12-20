@@ -11,7 +11,8 @@
 //            equal outputs exactly when inputs are equal (for our patterns).
 // hmac_stub  replaces hmac_sha256(): fold of key and message (keeps
 //            K(x) ^ K(y) == 0 exactly when x == y, so infection still works).
-// rng_stub   replaces rng_get_u32(): xorshift32 with state in CTL.
+// rng_fill_stub replaces rng_fill_buffer(): xorshift32 with state in CTL
+//            (rng_get() is an inline wrapper around it).
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -81,11 +82,17 @@ __attribute__((section(".text.hmac_stub"), used)) void hmac_stub(
   }
 }
 
-__attribute__((section(".text.rng_stub"), used)) uint32_t rng_stub(void) {
+__attribute__((section(".text.rng_fill_stub"), used)) void rng_fill_stub(
+    void *buffer, size_t size) {
+  uint8_t *b = buffer;
   uint32_t x = CTL->rng_state;
-  x ^= x << 13;
-  x ^= x >> 17;
-  x ^= x << 5;
+  for (size_t i = 0; i < size; i++) {
+    if ((i & 3) == 0) {
+      x ^= x << 13;
+      x ^= x >> 17;
+      x ^= x << 5;
+    }
+    b[i] = (uint8_t)(x >> (8 * (i & 3)));
+  }
   CTL->rng_state = x;
-  return x;
 }

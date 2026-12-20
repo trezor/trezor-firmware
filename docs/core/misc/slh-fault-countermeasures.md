@@ -59,7 +59,7 @@ fault that skips it or forces its verdict.
 | Top layer's path checked against PK.root | a wrong cached node from keygen's cache | `unit` (top layer) | always |
 | **Shuffles**: the FORS trees and each WOTS signature's chains in a fresh order every pass (after Prest, Thillard, IHP talk 2024, at a coarser grain) | the same fault at the same moment hitting the same work in both passes | `shuffle`; `slh_steps.c`, `slh_sign.c` | `SLH_SHUFFLE_FORS`, `SLH_SHUFFLE_WOTS`: on |
 | **Lockout**: after `SLH_FAULT_LIMIT` detected faults signing is refused until reset | an attacker calibrating the glitch over many tries | `fault_detected`, begin | `SLH_FAULT_LIMIT=3` |
-| HASH guard: while signing, smcalls that use the HASH engine stop the device, and the signer refuses to re-enter | a second user of the HASH engine changing its state mid-signature | `smcall_dispatch.c`, `slh_secure_bench.c` busy word | always in secmon |
+| HASH guard: while signing, smcalls that use the HASH engine stop the device, the HASH driver stops it on any use, and the signer refuses to re-enter | a second user of the HASH engine changing its state mid-signature | `smcall_dispatch.c`, `hash_processor.c`, `slh_secure_bench.c` busy word | always where the signer drives HASH (secmon, T3B1 kernel) |
 | Message changed between the passes: refused, not counted as a fault | a caller who edits the message turning a refusal into a lockout | `msg_unchanged` | always |
 
 ## Infective release
@@ -243,7 +243,8 @@ On the host, against the real signing code with the HASH peripheral mocked
 - `test_steps_fuzz` drives the steps API with random calls; the
   `profiles` and `switches` targets build every mode and switch.
 
-Instruction-level faults on the compiled T3W1 secmon
+Instruction-level faults on the compiled signer in each world that runs it on
+the HASH peripheral, T3W1's secmon and T3B1's kernel
 (`core/embed/sec/slh/tests/fisim`, CI job `fault_sim` on every push): a fault
 simulator (tigger1005/fault_simulator, on Unicorn) starts from a snapshot
 just before a pass-2 release step whose unit is corrupted, and tries every

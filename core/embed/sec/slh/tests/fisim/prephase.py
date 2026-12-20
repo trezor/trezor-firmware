@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Snapshot of T3W1 secmon just before a pass-2 SLH signing step, plus baselines
-and simulator configs.
+"""Snapshot of the SLH signer's world (T3W1 secmon, T3B1 kernel) just before a
+pass-2 signing step, plus baselines and simulator configs.
 
-Runs the real secmon code (slh_sign_begin, slh_sign_step) in Unicorn with the
-same stubs the fault campaign uses (unit, unit_digest, hmac_sha256,
-rng_get_u32), stops before the step that releases pass-2 FORS unit J, and
-dumps RAM. Then checks three baselines from that snapshot:
+Runs the real code (slh_sign_begin, slh_sign_step) of the ELF in Unicorn with
+the same stubs the fault campaign uses (unit, unit_digest, hmac_sha256,
+rng_fill_buffer), stops before the step that releases pass-2 FORS unit J, and
+dumps RAM. The session layout comes from the ELF's DWARF. Then checks three
+baselines from that snapshot:
   clean     the unit as pass 1 computed it: released, plain bytes in sig
   fault     pass 2 corrupted (the attacker's data fault): refused, counted,
             nothing of it in sig
@@ -13,7 +14,7 @@ dumps RAM. Then checks three baselines from that snapshot:
             corrupted bytes in sig (proves the leak oracle can fire)
 and writes simulator configs for the leak and silent-refusal properties.
 
-usage: prephase.py <secmon.elf> <stubs_dir> <out_dir> [J]
+usage: prephase.py <secmon.elf|kernel.elf> <stubs_dir> <out_dir> [J]
 """
 import json
 import pathlib
@@ -39,18 +40,33 @@ SP0 = STACK_TOP - 0x100
 TRAP = HARN + 0x3F000       # return address for Python-driven calls
 NONE = 0xFFFFFFFF
 
-PATCHES = {  # secmon function -> stub
+PATCHES = {  # signer-world function -> stub
     "unit.constprop.0": "unit_stub",
     "unit_digest.constprop.0": "digest_stub",
     "hmac_sha256": "hmac_stub",
-    "rng_get_u32": "rng_stub",
+    "rng_fill_buffer": "rng_fill_stub",
 }
 
-# Session layout (DWARF of this build)
-OFF = dict(p=0, a=144, sig=432, off=436, step=440, steps=442, pass_steps=446,
-           mode_w=452, fors_perm=484, unit_sha=604, unit_buf=1276, active=2072)
-
 elf = ELFFile(open(elf_path, "rb"))
+
+
+def session_layout():
+    """slh_sign_session's member offsets and size, from slh_signer.c's DWARF."""
+    for cu in elf.get_dwarf_info().iter_CUs():
+        if "slh_signer.c" not in cu.get_top_DIE().get_full_path():
+            continue
+        for die in cu.iter_DIEs():
+            name = die.attributes.get("DW_AT_name")
+            if die.tag != "DW_TAG_typedef" or name is None or name.value != b"slh_sign_session":
+                continue
+            t = die.get_DIE_from_attribute("DW_AT_type")
+            off = {m.attributes["DW_AT_name"].value.decode(): m.attributes["DW_AT_data_member_location"].value
+                   for m in t.iter_children() if m.tag == "DW_TAG_member"}
+            return off, t.attributes["DW_AT_byte_size"].value
+    sys.exit("no slh_sign_session in the DWARF of slh_signer.c")
+
+
+OFF, SESSION_SIZE = session_layout()
 syms, sizes = {}, {}
 for s in elf.get_section_by_name(".symtab").iter_symbols():
     if s.name and s["st_info"]["type"] in ("STT_FUNC", "STT_OBJECT"):
@@ -89,8 +105,12 @@ def new_uc():
     uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
     for lo, hi in page_ranges([(a, n) for a, n, _, _ in segs]):
         uc.mem_map(lo, hi - lo, UC_PROT_ALL)
+    # As the simulator loads them: every segment's zero-fill first, then the
+    # file-backed bytes (a zero-fill segment may span another's .data).
     for a, n, data, _ in segs:
-        uc.mem_write(a, data + bytes(n - len(data)))
+        uc.mem_write(a + len(data), bytes(n - len(data)))
+    for a, n, data, _ in segs:
+        uc.mem_write(a, data)
     uc.mem_map(HARN, HARN_SIZE, UC_PROT_ALL)
     for page in (0x520C0000, 0x420C0000, 0x56020000, 0x46020000):  # HASH, RCC (S, NS)
         uc.mmio_map(page, 0x1000, mmio_read, page, mmio_write, page)
@@ -141,7 +161,7 @@ uc = new_uc()
 S = syms["g_session"]
 P = syms["slh_params_128s"]
 uc.mem_write(KEY, bytes((i * 11 + 3) & 0xFF for i in range(64)))
-uc.mem_write(MSG, b"SLH fault simulation, T3W1 secm.")
+uc.mem_write(MSG, b"SLH fault simulation message 32.")
 uc.mem_write(OPTR, bytes(range(16)))
 uc.mem_write(CTL, struct.pack("<6I", NONE, 0xA5, 0, 0, 0x12345678, 0))
 
@@ -206,7 +226,7 @@ res["fault"] = dict(ret=r, leak=got == F, any_f_word=any(got[i:i + 4] == F[i:i +
 restore(uc)
 w32(uc, CTL, J)
 uc.mem_write(S + OFF["unit_sha"] + 32 * uid, fnv_digest(uid, F))
-pos_ram_session = bytes(uc.mem_read(S, 2080))
+pos_ram_session = bytes(uc.mem_read(S, SESSION_SIZE))
 r = call(uc, syms["slh_sign_step"], S)
 got = bytes(uc.mem_read(SIG + place, ln))
 res["positive"] = dict(ret=r, leak=got == F, faults=u32(uc, syms["g_faults"]) - g0)
@@ -229,7 +249,7 @@ harn_fault[CTL - HARN:CTL - HARN + 4] = struct.pack("<I", J)
 # positive control: same, with pass 1's digest of the unit set to the corrupted bytes
 lo_s = max(p for p in snap_ram if p <= S)
 ram_pos = bytearray(snap_ram[lo_s])
-ram_pos[S - lo_s:S - lo_s + 2080] = pos_ram_session
+ram_pos[S - lo_s:S - lo_s + SESSION_SIZE] = pos_ram_session
 (snap / f"ram_{lo_s:08x}_pos.bin").write_bytes(ram_pos)
 
 meta = dict(elf=str(elf_path), session=S, sig=SIG, place=place, unit_len=ln, unit_id=uid, J=J,

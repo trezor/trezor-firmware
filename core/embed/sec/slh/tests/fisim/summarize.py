@@ -28,6 +28,7 @@ ap.add_argument("--gate", action="append", default=[])
 ap.add_argument("--report", action="append", default=[])
 ap.add_argument("--allow")
 ap.add_argument("--markdown")
+ap.add_argument("--title", default="T3W1 secmon")
 args = ap.parse_args()
 
 meta = json.load(open(args.meta))
@@ -112,7 +113,7 @@ for log in args.gate + args.report:
 
 if args.markdown:
     with open(args.markdown, "w") as f:
-        f.write("## SLH fault simulation (T3W1 secmon)\n\n")
+        f.write(f"## SLH fault simulation ({args.title})\n\n")
         f.write("A pass-2 unit is corrupted (the attacker's data fault); one more "
                 "fault of a gated kind must not leak it to the caller.\n\n")
         f.write("\n".join(md) + "\n\n")
