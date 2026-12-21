@@ -35,7 +35,7 @@ use trezor_app_sdk::{Error, Result, ResultExt, WireEncode, wire_call};
 use trezor_app_sdk::{
     crypto,
     crypto::{HasherExt as _, HashingAlgorithm},
-    ui::{self, Field},
+    ui,
 };
 
 // Maximum chain_id which returns the full signature_v (which must fit into an uint32).
@@ -280,7 +280,7 @@ fn process_contract(
             if c.votes.len() > 9 {
                 return Err(Error::DataError("Tron: too many votes"));
             }
-            confirm_votes(&c).c()?;
+            confirm_tron_voting(&c.votes).c()?;
             c.encode_to_vec()
         }
         // never requested, see `request_contract`
@@ -394,24 +394,6 @@ fn process_known_trc20_contract(
     .c()?;
 
     Ok(true)
-}
-
-fn confirm_votes(contract: &TronVoteWitnessContract) -> Result<()> {
-    let mut addresses = Vec::with_capacity(contract.votes.len());
-    let mut counts = Vec::with_capacity(contract.votes.len());
-    for vote in &contract.votes {
-        addresses.push(get_encoded_address(&vote.address)?);
-        counts.push(uformat!("{}", vote.count));
-    }
-
-    let mut voting_list = Vec::with_capacity(contract.votes.len() * 2);
-    for (address, count) in addresses.iter().zip(counts.iter()) {
-        voting_list.push(Field::address(tr!("words__address"), address));
-        voting_list.push(Field::text(tr!("words__votes"), count));
-    }
-
-    confirm_tron_voting(&voting_list).c()?;
-    Ok(())
 }
 
 #[cfg(test)]

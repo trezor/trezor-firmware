@@ -5,7 +5,10 @@ use crate::{
         SUN, TRX, chunkify_number, format_blocks_as_time, format_energy_amount,
         format_token_amount, format_trx_amount,
     },
-    proto::tron::{TronResourceCode, TronTransferContract, TronTriggerSmartContract},
+    proto::tron::{
+        TronResourceCode, TronTransferContract, TronTriggerSmartContract,
+        tron_vote_witness_contract::TronVote,
+    },
     strutil::hex_encode,
     uformat,
 };
@@ -261,8 +264,21 @@ fn confirm_tron_approve(
     confirm_fee_summary("approve/summary", title, native_amount_str, maximum_fee)
 }
 
-pub fn confirm_tron_voting<'a>(items: &'a [Field<'a>]) -> Result<()> {
-    ui::review("vote", tr!("words__voting"), items)
+pub fn confirm_tron_voting(votes: &[TronVote]) -> Result<()> {
+    let mut addresses = Vec::with_capacity(votes.len());
+    let mut counts = Vec::with_capacity(votes.len());
+    for vote in votes {
+        addresses.push(get_encoded_address(&vote.address).c()?);
+        counts.push(uformat!("{}", vote.count));
+    }
+
+    let mut items = Vec::with_capacity(votes.len() * 2);
+    for (address, count) in addresses.iter().zip(counts.iter()) {
+        items.push(Field::address(tr!("words__address"), address));
+        items.push(Field::text(tr!("words__votes"), count));
+    }
+
+    ui::review("vote", tr!("words__voting"), &items)
         .confirm_strong()
         .c()
 }
