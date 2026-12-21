@@ -104,7 +104,8 @@ void display_record_screen(void) {
   display_save(prefix);
 }
 
-#else
+#elif !defined(TREZOR_ARM_EMU)
+// (the ARM emulator's coreapp makes syscalls instead, see syscall_stubs.c)
 void display_record_start(uint8_t *target_dir, size_t target_dir_len,
                           uint32_t refresh_index) {}
 void display_record_stop(void) {}

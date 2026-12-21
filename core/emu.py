@@ -26,7 +26,17 @@ except Exception:
 
 
 HERE = Path(__file__).resolve().parent
-MICROPYTHON = HERE / "build" / "artifacts" / "latest" / "firmware-emu"
+ARTIFACTS = HERE / "build" / "artifacts" / "latest"
+# The ARM emulator (`xtask build firmware --emulator --arm-emu`) if built,
+# otherwise the host emulator
+MICROPYTHON = next(
+    (
+        p
+        for p in (ARTIFACTS / "firmware-emu-arm", ARTIFACTS / "firmware-emu")
+        if p.exists()
+    ),
+    ARTIFACTS / "firmware-emu",
+)
 TROPIC_MODEL_CONFIG = (
     HERE.parent / "tests" / "tropic_model" / "firmware_config" / "current.yml"
 )
@@ -433,6 +443,13 @@ def cli(
     os.environ.update(emulator_env)
     for k, v in emulator_env.items():
         click.echo(f"{k}={v}")
+
+    # The ARM emulator runs the coreapp that xtask builds next to it, unless
+    # TREZOR_ARM_COREAPP picks another one
+    arm_coreapp = Path(executable).resolve().parent / "arm-emu-coreapp.elf"
+    if "TREZOR_ARM_COREAPP" not in os.environ and arm_coreapp.exists():
+        os.environ["TREZOR_ARM_COREAPP"] = str(arm_coreapp)
+        click.echo(f"TREZOR_ARM_COREAPP={arm_coreapp}")
 
     if log_memory:
         os.environ["TREZOR_LOG_MEMORY"] = "1"

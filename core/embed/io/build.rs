@@ -76,10 +76,25 @@ fn main() -> Result<()> {
             lib.add_source("../sys/syscall/stm32/syscall_stubs.c");
         }
 
+        if cfg!(all(feature = "arm_emu", not(feature = "emulator"))) {
+            // The ARM firmware behind the ARM emulator checks the emulator's
+            // mirrors of its struct layouts
+            lib.add_source("../sys/arm_emu/armguest_layout_check.c");
+        }
+
         if cfg!(feature = "test") {
             // Add syscall stubs when linking in the emulator, which doesn't have a
             // real kernel to link against.
             lib.add_source("src/test_setup.c");
+        }
+
+        if cfg!(feature = "test_arm_emu") {
+            // The ARM emulator's syscall handler, which the firmware project
+            // builds, and its tests (src/arm_emu_tests.rs)
+            lib.add_sources([
+                "../projects/firmware/src/unix/arm_emu_syscall.c",
+                "../projects/firmware/src/unix/arm_emu_syscall_test.c",
+            ]);
         }
 
         Ok(())

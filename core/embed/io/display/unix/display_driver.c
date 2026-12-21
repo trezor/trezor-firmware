@@ -27,6 +27,7 @@
 
 #include <io/display.h>
 #include <io/unix/sdl_display.h>
+#include <rtl/sizedefs.h>
 #include <sys/logging.h>
 #include <sys/profile.h>
 #include <sys/systask.h>
@@ -92,7 +93,10 @@ typedef struct {
 #if DISPLAY_MONO
   // SDL2 does not support 8bit surface/texture
   // and we have to simulate it
-  uint8_t mono_framebuf[DISPLAY_RESX * DISPLAY_RESY];
+  uint8_t *mono_framebuf;
+#else
+  // Pixels of `buffer` (see `framebuffer_alloc()`)
+  void *pixels;
 #endif
 
 #ifdef USE_RGB_LED
@@ -131,6 +135,17 @@ static float emulator_scale(void) {
   return scale;
 }
 #endif
+
+// Zeroed framebuffer memory in whole 4 KiB pages, the ARM emulator's page
+// size: shared with its coreapp (`armguest_expose()`), it shares no other host
+// memory, as the device's MPU gives the coreapp only its framebuffer
+static void *framebuffer_alloc(size_t size) {
+  size = ALIGN_UP(size, 4096);
+  void *ptr = aligned_alloc(4096, size);
+  ensure(sectrue * (ptr != NULL), "framebuffer allocation failed");
+  memset(ptr, 0, size);
+  return ptr;
+}
 
 bool display_init(display_content_mode_t mode) {
   display_driver_t *drv = &g_display_driver;
@@ -217,10 +232,16 @@ bool display_init(display_content_mode_t mode) {
   SDL_SetRenderDrawColor(drv->renderer, 0, 0, 0, 255);
   SDL_RenderClear(drv->renderer);
 
-  drv->buffer = SDL_CreateSurface(
-      DISPLAY_RESX, DISPLAY_RESY,
-      SDL_GetPixelFormatForMasks(COLOR_DEPTH, COLOR_MASK_R, COLOR_MASK_G,
-                                 COLOR_MASK_B, COLOR_MASK_A));
+  SDL_PixelFormat format = SDL_GetPixelFormatForMasks(
+      COLOR_DEPTH, COLOR_MASK_R, COLOR_MASK_G, COLOR_MASK_B, COLOR_MASK_A);
+#if DISPLAY_MONO
+  drv->mono_framebuf = framebuffer_alloc(DISPLAY_RESX * DISPLAY_RESY);
+  drv->buffer = SDL_CreateSurface(DISPLAY_RESX, DISPLAY_RESY, format);
+#else
+  drv->pixels = framebuffer_alloc(DISPLAY_RESX * DISPLAY_RESY * PIXEL_SIZE);
+  drv->buffer = SDL_CreateSurfaceFrom(DISPLAY_RESX, DISPLAY_RESY, format,
+                                      drv->pixels, DISPLAY_RESX * PIXEL_SIZE);
+#endif
   drv->texture = SDL_CreateTexture(drv->renderer, PIXEL_FORMAT,
                                    SDL_TEXTUREACCESS_STREAMING, DISPLAY_RESX,
                                    DISPLAY_RESY);
@@ -380,6 +401,13 @@ void display_deinit(display_content_mode_t mode) {
   SDL_DestroySurface(drv->prev_saved);
   drv->prev_saved = NULL;
   SDL_DestroySurface(drv->buffer);
+#if DISPLAY_MONO
+  free(drv->mono_framebuf);
+  drv->mono_framebuf = NULL;
+#else
+  free(drv->pixels);
+  drv->pixels = NULL;
+#endif
   if (drv->background != NULL) {
     SDL_DestroyTexture(drv->background);
   }

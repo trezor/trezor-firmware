@@ -110,6 +110,12 @@ macro_rules! build_options {
 
         impl ResolvedBuildArgs {
             pub fn from_build_args(args: &BuildArgs) -> Result<Self> {
+                // `--arm-emu` selects the ARM emulator, an emulator build
+                // (also for the presets' `emulator` filter)
+                let args = &BuildArgs {
+                    emulator: args.emulator || args.options.arm_emu == Some(true),
+                    ..args.clone()
+                };
                 let preset_options = presets::resolve(args)?;
                 let o = preset_options
                     .overlay(args.options.clone());
@@ -255,6 +261,18 @@ build_options! {
     /// Enable external app loading
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     map apps: bool,
+
+    /// Build the ARM emulator (firmware only; implies `--emulator`), which
+    /// runs the coreapp and extapps as ARMv8-M code in Unicorn, instead of
+    /// the host emulator. Also builds the ARM firmware whose coreapp it runs.
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    opt arm_emu: bool,
+
+    /// With `--arm-emu`, build only the emulator: it keeps running the ARM
+    /// coreapp built before (or the one in `TREZOR_ARM_COREAPP`), e.g. after
+    /// changes to the native kernel only.
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    opt skip_arm_coreapp: bool,
 
     /// Disable OPTIGA support
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
