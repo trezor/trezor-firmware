@@ -1,8 +1,4 @@
 {
-  "header": {
-    "language": "id-ID",
-    "version": "2.13.3.0"
-  },
   "translations": {
     "address__warning_not_yours": "Ini BUKAN alamat Anda.",
     "address_details__account_info": "Info akun",

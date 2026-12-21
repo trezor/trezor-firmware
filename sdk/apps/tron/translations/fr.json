@@ -1,8 +1,4 @@
 {
-  "header": {
-    "language": "fr-FR",
-    "version": "2.13.3.0"
-  },
   "translations": {
     "address__warning_not_yours": "Ce n'est PAS votre adresse.",
     "address_details__account_info": "Infos du compte",

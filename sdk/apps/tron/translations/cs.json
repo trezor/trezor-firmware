@@ -1,8 +1,4 @@
 {
-  "header": {
-    "language": "cs-CZ",
-    "version": "2.13.3.0"
-  },
   "translations": {
     "address__warning_not_yours": "To NENÍ vaše adresa.",
     "address_details__account_info": "Informace o účtu",
