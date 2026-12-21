@@ -9,7 +9,7 @@ from trezor.messages import ExtAppMessage
 from trezor.ui import Shutdown as ui_shutdown
 from trezor.ui.layouts import error_popup, interact_simple
 from trezor.wire import context
-from trezor.wire.errors import AppError, DataError, Error
+from trezor.wire.errors import AppError, DataError, Error, InvalidAppInstance
 
 from apps.common import paths
 
@@ -108,10 +108,10 @@ async def _start_app(request: ExtAppMessage) -> Session:
 
     instance_ids = context.cache_get(cc.APP_EXTAPP_IDS)
     if instance_ids is None:
-        raise DataError("Invalid instance ID")
+        raise InvalidAppInstance
     image_handle, instance_id = ustruct.unpack("<II", instance_ids)
     if instance_id != request.instance_id:
-        raise DataError("Invalid instance ID")
+        raise InvalidAppInstance
 
     image = app.image_by_handle(image_handle)
     image.stop()

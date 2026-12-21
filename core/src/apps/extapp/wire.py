@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 from trezor.enums import FailureType
 from trezor.messages import ExtAppResponse
 from trezor.wire import context
-from trezor.wire.errors import DataError, Error
+from trezor.wire.errors import DataError, Error, InvalidAppInstance
 
 from .session import SERVICE_WIRE
 
@@ -47,7 +47,7 @@ def final_response(session: Session, msg: IpcMessage) -> ExtAppResponse:
 def handle_host_message(session: Session, msg: ExtAppMessage) -> None:
     """Forward the host's message to the app."""
     if msg.instance_id != session.instance_id:
-        raise DataError("Invalid instance ID")
+        raise InvalidAppInstance
     if msg.message_id > 0xFFFF:
         # the host's fault, not the app's
         session.die(

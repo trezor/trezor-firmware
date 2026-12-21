@@ -89,6 +89,11 @@ class AppError(Error):
         super().__init__(FailureType.AppError, message)
 
 
+class InvalidAppInstance(Error):
+    def __init__(self, message: str = "Invalid app instance ID") -> None:
+        super().__init__(FailureType.InvalidAppInstance, message)
+
+
 class FirmwareError(Error):
     def __init__(self, message: str) -> None:
         super().__init__(FailureType.FirmwareError, message)
