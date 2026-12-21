@@ -138,7 +138,13 @@ pub fn confirm_claim(
         ui::review("claim/owner", title, &owner).confirm().c()?;
     }
 
-    confirm_tron_claim(title, intro_question, account_details.0, account_details.1)
+    let account = account_facts(account_details.0, account_details.1);
+    let question = [Field::note(intro_question)];
+
+    ui::review("claim", title, &question)
+        .extras(&[Extra::new(tr!("address_details__account_info"), &account)])
+        .confirm_strong()
+        .c()
 }
 
 pub fn confirm_trx_transfer(
@@ -161,21 +167,6 @@ pub fn confirm_trx_transfer(
         None,
         Some(account_details),
     )
-}
-
-pub fn confirm_tron_claim(
-    title: &str,
-    intro_question: &str,
-    account: Option<&str>,
-    account_path: &str,
-) -> Result<()> {
-    let account = account_facts(account, account_path);
-    let question = [Field::note(intro_question)];
-
-    ui::review("claim", title, &question)
-        .extras(&[Extra::new(tr!("address_details__account_info"), &account)])
-        .confirm_strong()
-        .c()
 }
 
 /// An amount as Tron passes it on: the number, then its ticker.
