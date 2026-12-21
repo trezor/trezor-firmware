@@ -3,7 +3,6 @@ use trezor_app_sdk::crypto::{self, CanonicalSig, HasherExt as _, HashingAlgorith
 use trezor_app_sdk::{Error, Result, ResultExt};
 
 pub const COIN: &str = "Tron";
-pub const CURVE: &str = "secp256k1";
 pub const SLIP44_ID: u32 = 195;
 
 /// The uncompressed public key at `address_n` on Tron's curve.

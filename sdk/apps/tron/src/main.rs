@@ -2,15 +2,12 @@
 #![cfg_attr(not(test), no_main)]
 #![allow(clippy::too_many_arguments)]
 #![allow(clippy::type_complexity)]
-#![allow(dead_code)]
 
 #[cfg(not(test))]
 extern crate alloc;
 
 use prost::Message;
-use trezor_app_sdk::{
-    Error, Result, ResultExt, WireDecode, WireEncode, error, wire_call, wire_handler, wire_send,
-};
+use trezor_app_sdk::{Error, Result, WireDecode, WireEncode, error, wire_handler, wire_send};
 
 // Include generated code
 pub(crate) mod proto;
@@ -34,15 +31,6 @@ use proto::{
     messages::MessageType,
     tron::{TronGetAddress, TronSignTx},
 };
-
-pub(crate) fn wire_request<Req, Resp>(req: &Req, id: MessageType) -> Result<Resp>
-where
-    Req: Message,
-    Resp: Message + Default,
-{
-    let (_id, resp_bytes) = wire_call(id as u16, &req.encode_to_vec()).c()?;
-    Resp::decode(resp_bytes.as_ref()).map_err(|_| Error::InvalidMessage)
-}
 
 /// Wire codec for [`wire_handler!`] — encodes/decodes messages via [`prost`].
 ///
@@ -83,6 +71,8 @@ wire_handler!(
 #[cfg(not(feature = "test"))]
 #[trezor_app_sdk::app]
 fn app() -> Result<()> {
+    use trezor_app_sdk::ResultExt as _;
+
     let (id, data) = trezor_app_sdk::wire_receive().c()?;
     handle_wire_message(id as i32, data.as_ref()).c()
 }

@@ -38,11 +38,6 @@ use trezor_app_sdk::{
     ui,
 };
 
-// Maximum chain_id which returns the full signature_v (which must fit into an uint32).
-// chain_ids larger than this will only return one bit and the caller must recalculate
-// the full value: v = 2 * chain_id + 35 + v_bit
-const MAX_CHAIN_ID: u64 = (0xFFFF_FFFF - 36) / 2;
-
 const INT64_MAX: u64 = i64::MAX as u64;
 
 // https://github.com/tronprotocol/java-tron/blob/1691fddbd4f8df35df31713cc7772273d7d03360/actuator/src/main/java/org/tron/core/actuator/DelegateResourceActuator.java#L149

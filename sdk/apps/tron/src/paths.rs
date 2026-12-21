@@ -1,25 +1,9 @@
-use crate::{
-    alloc_types::{String, ToString, Vec},
-    common::COIN,
-};
+use crate::alloc_types::{String, ToString, Vec};
 use core::convert::AsRef;
-
-// https://github.com/bitcoin/bips/blob/master/bip-0044.mediawiki
-// The BIP44 pattern, overloaded to be used for ETH accounts, as described above
-const PATTERN_BIP44_ETH: &str = "m/44'/coin_type'/0'/0/account";
 
 // BIP-44 for basic (legacy) Bitcoin accounts, and widely used for other currencies:
 // https://github.com/bitcoin/bips/blob/master/bip-0044.mediawiki
 const PATTERN_BIP44: &str = "m/44'/coin_type'/account'/change/address_index";
-// SEP-0005 for non-UTXO-based currencies, defined by Stellar:
-// https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0005.md
-const PATTERN_SEP5: &str = "m/44'/coin_type'/account'";
-// SEP-0005 Ledger Live legacy path
-// https://github.com/trezor/trezor-firmware/issues/1749
-const PATTERN_SEP5_LEDGER_LIVE_LEGACY: &str = "m/44'/coin_type'/0'/account";
-
-const PATTERN_CASA: &str = "m/45'/coin_type/account/change/address_index";
-
 pub const PATTERNS_ADDRESS: [&str; 1] = [PATTERN_BIP44];
 
 const HARDENED: u32 = 0x8000_0000;
@@ -93,37 +77,10 @@ impl Bip32Path {
             None
         }
     }
-
-    pub fn slip44(&self) -> Option<u32> {
-        if self.path.len() < 2 {
-            return None;
-        }
-
-        if self.path[0] == 45 | HARDENED && self.path[1] & HARDENED == 0 {
-            return Some(self.path[1]);
-        }
-        Some(self.path[1] & !HARDENED)
-    }
-
-    pub fn account_and_path(&self) -> (Option<String>, Option<String>) {
-        if self.path.len() < 2 {
-            return (None, None);
-        }
-
-        let slip44_id = self.path[1]; //it depends on the network (ETH vs ETC...)
-        let account = self.get_account_name(COIN, &PATTERNS_ADDRESS, slip44_id);
-        let path = self.format_path();
-
-        (account, Some(path))
-    }
 }
 
 impl AsRef<[u32]> for Bip32Path {
     fn as_ref(&self) -> &[u32] {
         &self.path
     }
-}
-
-pub fn unharden(item: u32) -> u32 {
-    item ^ (item & HARDENED)
 }
