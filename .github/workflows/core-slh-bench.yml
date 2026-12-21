@@ -211,10 +211,10 @@ jobs:
   # sha2-sw-opt, sha2-sw-small; the models' table says which): a build with
   # the default sets (FIPS 205 128s, BIP 363 SHRINCS), one per switch (ZIP
   # 274, EIP-8141, EIP-8504, SP 800-230 128-24), one with all of them, one
-  # without each built-in feature. Measured in T3W1 secmon.
+  # without each built-in feature. Measured in T3W1 secmon. Every push to an
+  # SLH branch (no hardware, about 12 minutes).
   feature_footprint:
     name: Footprint per feature and SHA-2 variant
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[slh-bench]')
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -230,8 +230,13 @@ jobs:
         # it off).
         env:
           SLH_DEFINES: SLH_COUNT_REFUSALS=1
+        # `python`, not the script path: uv runs a script under core/tools in
+        # that project's own environment, whose trezorlib lacks slhdsa, and
+        # the builds' headertool fails there. pipefail: a failing build fails
+        # the step instead of an empty table.
         run: |
-          $UV_RUN core/tools/slh_feature_footprint.py -m T3W1 \
+          set -o pipefail
+          $UV_RUN python core/tools/slh_feature_footprint.py -m T3W1 \
             --json slh-feature-footprint.json | tee slh-feature-footprint.md
       - name: Summary
         if: always()
