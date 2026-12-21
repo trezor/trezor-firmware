@@ -320,6 +320,8 @@ impl Trezor {
         self.call_success(req)
     }
 
+    /// Create a new wallet. The device also uses `entropy` from the host to generate the seed,
+    /// which must be at least `strength` bits long.
     #[allow(clippy::too_many_arguments)]
     pub fn reset_device(
         &mut self,
@@ -329,7 +331,8 @@ impl Trezor {
         label: String,
         skip_backup: bool,
         no_backup: bool,
-    ) -> Result<EntropyRequest<'_>> {
+        entropy: Vec<u8>,
+    ) -> Result<()> {
         let req = requests::reset_device(
             strength,
             passphrase_protection,
@@ -339,7 +342,7 @@ impl Trezor {
             no_backup,
         );
         self.call::<_, protos::EntropyRequest>(req)?;
-        Ok(EntropyRequest { client: self })
+        self.call_success(requests::entropy_ack(entropy))
     }
 
     pub fn backup(&mut self) -> Result<()> {

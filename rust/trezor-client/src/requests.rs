@@ -108,14 +108,12 @@ pub fn get_root_fingerprint() -> protos::GetPublicKey {
     req
 }
 
-/// Answer to an `EntropyRequest` while creating a new wallet. The entropy must be 32 bytes long.
-pub fn entropy_ack(entropy: Vec<u8>) -> Result<protos::EntropyAck> {
-    if entropy.len() != 32 {
-        return Err(Error::InvalidEntropy);
-    }
+/// Answer to an `EntropyRequest` while creating a new wallet. The entropy must be at least
+/// `strength` bits long, see [`reset_device`], otherwise the device fails.
+pub fn entropy_ack(entropy: Vec<u8>) -> protos::EntropyAck {
     let mut ack = protos::EntropyAck::new();
     ack.set_entropy(entropy);
-    Ok(ack)
+    ack
 }
 
 /// Create a new wallet. The device then asks for entropy, see [`entropy_ack`].
@@ -441,10 +439,7 @@ mod tests {
         assert_eq!((ack.has_passphrase(), ack.passphrase()), (true, ""));
         let ack = passphrase_ack(&Passphrase::OnDevice);
         assert_eq!((ack.has_passphrase(), ack.on_device()), (false, true));
-        assert_eq!(entropy_ack(vec![7; 32]).unwrap().entropy(), [7; 32]);
-        for len in [0, 31, 33] {
-            assert!(matches!(entropy_ack(vec![0; len]), Err(Error::InvalidEntropy)));
-        }
+        assert_eq!(entropy_ack(vec![7; 32]).entropy(), [7; 32]);
     }
 
     #[test]

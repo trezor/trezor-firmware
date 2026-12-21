@@ -64,9 +64,7 @@ mod flows {
 }
 
 #[cfg(feature = "client")]
-pub use client::{
-    ButtonRequestType, CodeEntryPairing, EntropyRequest, Features, PinMatrixRequestType, Trezor,
-};
+pub use client::{ButtonRequestType, CodeEntryPairing, Features, PinMatrixRequestType, Trezor};
 #[cfg(feature = "client")]
 pub use config::Config;
 #[cfg(feature = "client")]
