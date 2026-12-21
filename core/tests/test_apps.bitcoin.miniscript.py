@@ -8,16 +8,22 @@ from storage import cache
 from trezor.crypto import bip32
 from trezor.enums import SafetyCheckLevel
 from trezor.messages import (
+    CoinJoinRequest,
     HDNodeType,
     MiniscriptDerivation,
     MiniscriptKey,
     MiniscriptPolicy,
+    MiniscriptRedeemPolicyType,
+    SignTx,
+    TxInput,
 )
 from trezor.wire import DataError
 
 from apps.bitcoin import miniscript
 from apps.bitcoin.keychain import _get_coin_by_name, _get_keychain_for_coin
 from apps.bitcoin.miniscript.get_address import _derive_address
+from apps.bitcoin.sign_tx import RegisteredPolicies
+from apps.bitcoin.sign_tx.bitcoin import Bitcoin
 from apps.common import paths, safety_checks
 from apps.common.coininfo import CoinInfo
 from apps.common.keychain import ForbiddenKeyPath, get_keychain
@@ -342,6 +348,70 @@ class TestMiniscript(TestCaseWithSeed):
             self.derive_address(registered, derivation, display=True)
         # no confirmation
         self.derive_address(registered, derivation, display=False)
+
+    def test_signtx_sanity(self):
+        registered = self.register("wsh(pk(@0/<0;1>/*))", keys=1)
+        policies = RegisteredPolicies([registered.policy])
+        tx = SignTx(
+            version=2,
+            inputs_count=1,
+            outputs_count=1,
+            serialize=True,  # not supported
+            policies=policies,
+        )
+        with self.assertRaises(DataError) as exc:
+            Bitcoin(tx, self.keychain, self.coin, None, [registered])
+        self.assertEqual(exc.value.message, "No serialization with Miniscript.")
+
+        tx = SignTx(
+            version=2,
+            inputs_count=1,
+            outputs_count=1,
+            serialize=False,
+            coinjoin_request=CoinJoinRequest(  # not supported
+                fee_rate=0, no_fee_threshold=0, min_registrable_amount=0
+            ),
+            policies=policies,
+        )
+        with self.assertRaises(DataError) as exc:
+            Bitcoin(tx, self.keychain, self.coin, None, [registered])
+        self.assertEqual(exc.value.message, "No coinjoin with Miniscript.")
+
+    def test_derivation_checks(self):
+        # first key can
+        registered = self.register(
+            "wsh(sortedmulti(2,@0/<0;1>/*,@1/<4;5>/*,@0/<2;3>/*))", keys=2
+        )
+        path = registered.policy.keys[0].derivation_path
+        policies = RegisteredPolicies([registered.policy])
+        tx = SignTx(
+            version=2,
+            inputs_count=1,
+            outputs_count=1,
+            serialize=False,
+            policies=policies,
+        )
+
+        signer = Bitcoin(tx, self.keychain, self.coin, None, [registered])
+
+        # make sure address_n matches Miniscript derivation
+        kwargs = dict(
+            prev_hash=bytes(32),
+            prev_index=0,
+            amount=100,
+            miniscript=MiniscriptRedeemPolicyType(
+                policy_index=0,
+                derivation=MiniscriptDerivation(internal=True, index=7),
+            ),
+        )
+        for change in [1, 3]:
+            # allowed change indices
+            signer.input_derive_script(TxInput(address_n=path + [change, 7], **kwargs))
+
+        for suffix in ([0, 7], [2, 7], [1, 0], [3, 0]):
+            # test external vs. internal, and also other indices
+            with self.assertRaises(DataError):
+                signer.input_derive_script(TxInput(address_n=path + suffix, **kwargs))
 
 
 class _approve_path_warning:

@@ -3,7 +3,15 @@ from common import *  # isort:skip
 
 from trezor.enums import InputScriptType, MultisigPubkeysOrder, OutputScriptType
 from trezor.enums.MultisigPubkeysOrder import LEXICOGRAPHIC, PRESERVED
-from trezor.messages import HDNodeType, MultisigRedeemScriptType, TxInput, TxOutput
+from trezor.messages import (
+    HDNodeType,
+    MiniscriptDerivation,
+    MiniscriptRedeemPolicyType,
+    MultisigRedeemScriptType,
+    TxInput,
+    TxOutput,
+)
+from trezor.wire import ProcessError
 
 from apps.bitcoin.sign_tx.change_detector import ChangeDetector
 
@@ -108,6 +116,43 @@ def get_external_singlesig_output():
         amount=1_000_000,
         script_type=OutputScriptType.PAYTOADDRESS,
     )
+
+
+def get_miniscript(path: list[int], policy_index: int) -> MiniscriptRedeemPolicyType:
+    assert len(path) >= 2
+    derivation = MiniscriptDerivation(
+        # Liana uses BIP-48 with even/odd change indices for external/internal addresses
+        internal=(path[-2] % 2 == 1),
+        index=path[-1],
+    )
+    return MiniscriptRedeemPolicyType(policy_index=policy_index, derivation=derivation)
+
+
+def get_miniscript_input(path: list[int], policy_index: int) -> TxInput:
+    return TxInput(
+        address_n=path,
+        amount=1_000_000,
+        prev_hash=bytes(32),
+        prev_index=0,
+        script_type=InputScriptType.SPENDWITNESS,
+        miniscript=get_miniscript(path, policy_index),
+    )
+
+
+def get_miniscript_output(path: list[int], policy_index: int) -> TxInput:
+    return TxOutput(
+        address_n=[],
+        amount=1_000_000,
+        script_type=OutputScriptType.PAYTOWITNESS,
+        miniscript=get_miniscript(path, policy_index),
+    )
+
+
+def _iter_paths():
+    """Test a few Liana-like derivation paths."""
+    for i in range(4):
+        for j in range(4):
+            yield [H_(48), H_(0), H_(0), H_(2), i, j]
 
 
 class TestChangeDetector(unittest.TestCase):
@@ -640,6 +685,31 @@ class TestChangeDetector(unittest.TestCase):
 
         # External output
         assert self.d.output_is_change(get_external_singlesig_output()) is False
+
+    @unittest.skipUnless(utils.USE_MINISCRIPT, "miniscript")
+    def test_miniscript_match(self):
+        for path in _iter_paths():
+            self.d.add_input(get_miniscript_input(path, policy_index=0))
+
+        for path in _iter_paths():
+            for k in range(2):
+                out = get_miniscript_output(path, policy_index=k)
+                self.assertEqual(self.d.output_is_change(out), k == 0)
+
+        for path in _iter_paths():
+            self.d.check_input(get_miniscript_input(path, policy_index=0))
+            with self.assertRaises(ProcessError):
+                self.d.check_input(get_miniscript_input(path, policy_index=1))
+
+    def test_miniscript_mismatch(self):
+        for path in _iter_paths():
+            for k in range(2):
+                self.d.add_input(get_miniscript_input(path, policy_index=k))
+
+        for path in _iter_paths():
+            for k in range(2):
+                out = get_miniscript_output(path, policy_index=k)
+                self.assertFalse(self.d.output_is_change(out))
 
 
 if __name__ == "__main__":
