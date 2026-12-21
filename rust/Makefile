@@ -1,8 +1,12 @@
+EXTRA_CRATES ?=
 # trezor-client needs running emulator for test, handled in core.yml
-CRATES_TEST = trezor-thp trezor-tjpgdec trezor-ward
+CRATES_TEST = trezor-thp trezor-tjpgdec trezor-ward ${EXTRA_CRATES}
 CRATES = ${CRATES_TEST} trezor-client
 
-.PHONY: check audit
+DOC_DIR ?= $(abspath ../docs/rustdoc)
+TARGET_DIR ?= $(abspath ./target)
+
+.PHONY: check audit doc
 
 check: clippy test audit
 
@@ -40,3 +44,18 @@ audit:
 		cd $$D; \
 		cargo audit --deny warnings \
 	); done
+
+docs:
+	@set -e; for D in $(CRATES); do ( \
+		echo "[DOC $$D]"; \
+		cd $$D; \
+		RUSTDOCFLAGS="-Zunstable-options --enable-index-page" \
+			cargo doc --no-deps --all-features --target-dir $(TARGET_DIR) \
+	); done
+	mkdir -p "$(DOC_DIR)"
+	cp -r "$(TARGET_DIR)/doc/." "$(DOC_DIR)"
+	@echo
+	@echo "DOCS: file://$(DOC_DIR)/index.html"
+	@echo
+
+doc: docs
