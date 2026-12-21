@@ -1,5 +1,6 @@
+use alloc::{string::String, vec::Vec};
+
 use crate::{
-    alloc_types::{String, Vec},
     common::get_encoded_address,
     helpers::{
         SUN, TRX, chunkify_number, format_blocks_as_time, format_energy_amount,

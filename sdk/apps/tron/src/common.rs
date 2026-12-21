@@ -1,4 +1,4 @@
-use crate::alloc_types::String;
+use alloc::string::String;
 use trezor_app_sdk::crypto::{self, CanonicalSig, HasherExt as _, HashingAlgorithm};
 use trezor_app_sdk::{Error, Result, ResultExt};
 

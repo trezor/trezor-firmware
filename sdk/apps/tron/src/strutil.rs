@@ -1,4 +1,4 @@
-use crate::alloc_types::String;
+use alloc::string::String;
 use core::{convert::Infallible, result::Result};
 use ufmt::uWrite;
 pub struct StringWriter(String);

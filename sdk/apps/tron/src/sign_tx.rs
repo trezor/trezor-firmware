@@ -1,10 +1,11 @@
+use alloc::{string::String, vec, vec::Vec};
+
 use crate::ProstCodec;
 use crate::sc_constants::{
     SC_ARGUMENT_ADDRESS_BYTES, SC_ARGUMENT_BYTES, SC_FUNC_SIG_APPROVE, SC_FUNC_SIG_BYTES,
     SC_FUNC_SIG_TRANSFER,
 };
 use crate::{
-    alloc_types::{String, Vec, vec},
     common::derive_address,
     common::{ecdsa_sign_digest, get_encoded_address},
     consts::{TYPE_URL_TEMPLATE, token_by_address},

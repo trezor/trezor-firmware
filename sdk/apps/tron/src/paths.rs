@@ -1,7 +1,5 @@
-use crate::{
-    alloc_types::{String, ToString},
-    common::COIN,
-};
+use crate::common::COIN;
+use alloc::string::{String, ToString};
 
 const HARDENED: u32 = 0x8000_0000;
 

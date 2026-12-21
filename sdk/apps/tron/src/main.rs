@@ -3,7 +3,6 @@
 #![allow(clippy::too_many_arguments)]
 #![allow(clippy::type_complexity)]
 
-#[cfg(not(test))]
 extern crate alloc;
 
 use prost::Message;
@@ -15,7 +14,6 @@ pub(crate) mod proto;
 #[macro_use]
 pub(crate) mod translations;
 
-pub(crate) mod alloc_types;
 mod common;
 mod consts;
 mod get_address;
@@ -45,7 +43,7 @@ impl<T: Message + Default> WireDecode<T> for ProstCodec {
 }
 
 impl<T: Message> WireEncode<T> for ProstCodec {
-    fn encode(val: &T) -> crate::alloc_types::Vec<u8> {
+    fn encode(val: &T) -> alloc::vec::Vec<u8> {
         val.encode_to_vec()
     }
 }

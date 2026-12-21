@@ -1,4 +1,7 @@
-use crate::alloc_types::{String, ToString, Vec};
+use alloc::{
+    string::{String, ToString},
+    vec::Vec,
+};
 
 /// The ticker of a TRX amount.
 pub const TRX: &str = "TRX";
