@@ -1,10 +1,8 @@
 use super::Trezor;
-use crate::{
-    error::Result,
-    flows::sign_tx::{self, SignTxProgress},
-    requests, responses,
+use crate::{error::Result, flows::sign_tx, requests, responses};
+use bitcoin::{
+    bip32, network::Network, psbt, secp256k1::ecdsa::RecoverableSignature, Address, Transaction,
 };
-use bitcoin::{bip32, network::Network, psbt, secp256k1::ecdsa::RecoverableSignature, Address};
 
 pub use crate::protos::InputScriptType;
 
@@ -31,10 +29,14 @@ impl Trezor {
         responses::address(&self.call(req)?)
     }
 
-    pub fn sign_tx(&mut self, psbt: &psbt::Psbt, network: Network) -> Result<SignTxProgress<'_>> {
-        let change = sign_tx::change_account(self, psbt, network)?;
-        let tx_request = self.call(requests::sign_tx(&psbt.unsigned_tx, network))?;
-        Ok(SignTxProgress::new(self, tx_request, change))
+    /// Sign the transaction of `psbt` and return it. The device signs every input with the key at
+    /// the path that the PSBT gives for it.
+    ///
+    /// Outputs in the account of the inputs that the PSBT attributes to the device are change,
+    /// which the user does not need to confirm. Fails with [`crate::Error::InvalidPsbt`] if
+    /// such an output does not pay to the device.
+    pub fn sign_tx(&mut self, psbt: &psbt::Psbt, network: Network) -> Result<Transaction> {
+        sign_tx::sign_tx(self, psbt, network)
     }
 
     /// Sign `message`, normalized to Unicode NFC, with the key at `path`.

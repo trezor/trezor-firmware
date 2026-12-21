@@ -91,7 +91,7 @@ pub(crate) fn change_account(
         return Ok(None);
     };
     let account = ChangeAccount { fingerprint, path, xpub };
-    // The outputs are checked again when the device requests them, see `tx_ack`.
+    // Fail before the device shows anything to the user.
     for index in outputs {
         account.change_output(psbt, index)?;
     }
@@ -234,7 +234,6 @@ fn tx_ack(
             let index = index()?;
             let output =
                 psbt.unsigned_tx.output.get(index).ok_or(Error::TxRequestInvalidIndex(index))?;
-            // Checked again, `psbt` may differ from the one that `change` was found for.
             let change = change.map(|account| account.change_output(psbt, index)).transpose()?;
             match change.flatten() {
                 Some((path, script_type)) => {
@@ -347,94 +346,24 @@ fn single<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
     }
 }
 
-/// Object to track the progress in the transaction signing flow.  The device will ask for various
-/// parts of the transaction and dependent transactions and can at any point also ask for user
-/// interaction.  The information asked for by the device is provided based on a PSBT object and the
-/// resulting extra signatures are also added to the PSBT file.
-///
-/// It's important to always first check with the `finished()` method if more data is requested by
-/// the device.  If you're not yet finished you must call the `ack_psbt()` method to send more
-/// information to the device.
-pub struct SignTxProgress<'a> {
-    client: &'a mut Trezor,
-    req: protos::TxRequest,
-    change: Option<ChangeAccount>,
-}
-
-impl<'a> SignTxProgress<'a> {
-    pub(crate) fn new(
-        client: &mut Trezor,
-        req: protos::TxRequest,
-        change: Option<ChangeAccount>,
-    ) -> SignTxProgress<'_> {
-        SignTxProgress { client, req, change }
-    }
-
-    /// Inspector to the request message received from the device.
-    pub fn tx_request(&self) -> &protos::TxRequest {
-        &self.req
-    }
-
-    /// Check whether or not the signing process is finished.
-    pub fn finished(&self) -> bool {
-        self.req.request_type() == TxRequestType::TXFINISHED
-    }
-
-    /// Check if a signature is provided by the device.
-    pub fn has_signature(&self) -> bool {
-        let serialized = &self.req.serialized;
-        serialized.is_some() && serialized.has_signature_index() && serialized.has_signature()
-    }
-
-    /// Get the signature provided from the device along with the input index of the signature.
-    pub fn get_signature(&self) -> Option<(usize, &[u8])> {
-        if self.has_signature() {
-            let serialized = &self.req.serialized;
-            Some((serialized.signature_index() as usize, serialized.signature()))
-        } else {
-            None
+/// Sign `psbt` and return the signed transaction, see [`Trezor::sign_tx`].
+pub(crate) fn sign_tx(
+    client: &mut Trezor,
+    psbt: &psbt::Psbt,
+    network: Network,
+) -> Result<Transaction> {
+    let change = change_account(client, psbt, network)?;
+    let mut req: protos::TxRequest = client.call(requests::sign_tx(&psbt.unsigned_tx, network))?;
+    // The device sends the signed transaction in parts along with its requests.
+    let mut signed_tx = Vec::new();
+    loop {
+        if let Some(serialized) = req.serialized.as_ref() {
+            signed_tx.extend_from_slice(serialized.serialized_tx());
         }
-    }
-
-    //TODO(stevenroose) We used to have a method here `apply_signature(&mut psbt)` that would put
-    // the received signature in the correct PSBT input.  However, since the signature is just a raw
-    // signature instead of a scriptSig, this is harder.  It can be done, but then we'd have to have
-    // the pubkey provided in the PSBT (possible thought HD path) and we'd have to do some Script
-    // inspection to see if we should put it as a p2pkh sciptSig or witness data.
-
-    /// Check if a part of the serialized signed tx is provided by the device.
-    pub fn has_serialized_tx_part(&self) -> bool {
-        let serialized = &self.req.serialized;
-        serialized.is_some() && serialized.has_serialized_tx()
-    }
-
-    /// Get the part of the serialized signed tx from the device.
-    pub fn get_serialized_tx_part(&self) -> Option<&[u8]> {
-        if self.has_serialized_tx_part() {
-            Some(self.req.serialized.serialized_tx())
-        } else {
-            None
+        if req.request_type() == TxRequestType::TXFINISHED {
+            return Ok(bitcoin::consensus::deserialize(&signed_tx)?);
         }
-    }
-
-    /// Manually provide a TxAck message to the device.
-    ///
-    /// This method will panic if `finished()` returned true,
-    /// so it should always be checked in advance.
-    pub fn ack_msg(self, ack: protos::TxAck) -> Result<SignTxProgress<'a>> {
-        assert!(!self.finished());
-        let req = self.client.call(ack)?;
-        Ok(SignTxProgress::new(self.client, req, self.change))
-    }
-
-    /// Provide additional PSBT information to the device.
-    ///
-    /// This method will panic if `apply()` returned true,
-    /// so it should always be checked in advance.
-    pub fn ack_psbt(self, psbt: &psbt::Psbt, network: Network) -> Result<SignTxProgress<'a>> {
-        assert!(!self.finished());
-        let ack = tx_ack(&self.req, psbt, network, self.change.as_ref())?;
-        self.ack_msg(ack)
+        req = client.call(tx_ack(&req, psbt, network, change.as_ref())?)?;
     }
 }
 

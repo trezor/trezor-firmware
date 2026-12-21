@@ -4,35 +4,19 @@
 //! device's testnet account, so that the example works with any seed. The device does not know
 //! whether the previous transaction exists, the signed transaction is valid only if it does.
 
-use std::{io::Write, str::FromStr};
+use std::str::FromStr;
 
 use bitcoin::{
     absolute::LockTime,
     bip32::{DerivationPath, Fingerprint},
+    consensus::encode::serialize_hex,
     psbt,
     transaction::Version,
     Address, Amount, Network, OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut, Witness,
 };
-use trezor_client::{Error, SignTxProgress};
+use trezor_client::Error;
 
 mod common;
-
-fn tx_progress(
-    psbt: &mut psbt::Psbt,
-    progress: SignTxProgress,
-    raw_tx: &mut Vec<u8>,
-) -> Result<(), Error> {
-    if let Some(part) = progress.get_serialized_tx_part() {
-        raw_tx.write_all(part).unwrap();
-    }
-
-    if !progress.finished() {
-        let progress = progress.ack_psbt(psbt, Network::Testnet)?;
-        tx_progress(psbt, progress, raw_tx)
-    } else {
-        Ok(())
-    }
-}
 
 fn input(previous_output: OutPoint) -> TxIn {
     TxIn {
@@ -83,15 +67,9 @@ fn main() -> Result<(), Error> {
     psbt.inputs[0].bip32_derivation.insert(pubkey.public_key, (Fingerprint::default(), path));
 
     println!("unsigned txid: {}", psbt.unsigned_tx.compute_txid());
-    println!(
-        "unsigned tx: {}",
-        hex::encode(bitcoin::consensus::encode::serialize(&psbt.unsigned_tx))
-    );
+    println!("unsigned tx: {}", serialize_hex(&psbt.unsigned_tx));
 
-    let mut raw_tx = Vec::new();
-    let progress = trezor.sign_tx(&psbt, Network::Testnet)?;
-    tx_progress(&mut psbt, progress, &mut raw_tx)?;
-
-    println!("signed tx: {}", hex::encode(raw_tx));
+    let signed_tx = trezor.sign_tx(&psbt, Network::Testnet)?;
+    println!("signed tx: {}", serialize_hex(&signed_tx));
     Ok(())
 }

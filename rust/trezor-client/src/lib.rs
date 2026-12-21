@@ -81,8 +81,6 @@ pub use requests::{Passphrase, WordCount};
 #[cfg(feature = "client")]
 pub use thp::PairingCredential;
 
-#[cfg(all(feature = "client", feature = "bitcoin"))]
-pub use flows::sign_tx::SignTxProgress;
 #[cfg(feature = "bitcoin")]
 pub use protos::InputScriptType;
 
@@ -562,21 +560,6 @@ mod tests {
         (path, bitcoin::CompressedPublicKey(xpub.public_key))
     }
 
-    /// Sign `psbt` for the testnet.
-    fn sign_psbt(emulator: &mut Trezor, psbt: &bitcoin::Psbt) -> bitcoin::Transaction {
-        let network = bitcoin::Network::Testnet;
-        let mut serialized = Vec::new();
-        let mut progress = emulator.sign_tx(psbt, network).unwrap();
-        loop {
-            serialized.extend(progress.get_serialized_tx_part().unwrap_or_default());
-            if progress.finished() {
-                break;
-            }
-            progress = progress.ack_psbt(psbt, network).unwrap();
-        }
-        bitcoin::consensus::deserialize(&serialized).unwrap()
-    }
-
     #[test]
     #[serial]
     fn test_sign_tx() {
@@ -663,7 +646,7 @@ mod tests {
         let account = flows::sign_tx::change_account(&mut emulator, &psbt, Network::Testnet);
         assert!(account.unwrap().is_none());
 
-        let signed = sign_psbt(&mut emulator, &psbt);
+        let signed = emulator.sign_tx(&psbt, Network::Testnet).unwrap();
         // The device created the outputs from the data it received.
         assert_eq!(signed.output, psbt.unsigned_tx.output);
 
@@ -806,7 +789,7 @@ mod tests {
                 .filter(|index| account.change_output(&psbt, *index).unwrap().is_some())
                 .collect();
             assert_eq!(change, [1], "{purpose}");
-            let signed = sign_psbt(&mut emulator, &psbt);
+            let signed = emulator.sign_tx(&psbt, Network::Testnet).unwrap();
             // The device created the change output from its path, the same as in the PSBT.
             assert_eq!(signed.output, psbt.unsigned_tx.output, "{purpose}");
 
