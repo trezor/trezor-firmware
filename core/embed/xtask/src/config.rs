@@ -51,6 +51,7 @@ impl ModelConfig {
         match self.mcu.as_str() {
             "stm32f427" | "stm32f429" => Ok("thumbv7em-none-eabihf"),
             "stm32u58" | "stm32u5g" | "stm32u5a" => Ok("thumbv8m.main-none-eabihf"),
+            "stm32h5f4" | "stm32h5f5" => Ok("thumbv8m.main-none-eabihf"),
             mcu => Err(anyhow!("Unknown MCU: {mcu}")),
         }
     }
@@ -67,6 +68,8 @@ impl ModelConfig {
             "stm32u5a" => Ok((0xE004_4000, 0x481)),
             // STM32U5Fx/5Gx
             "stm32u5g" => Ok((0xE004_4000, 0x476)),
+            // STM32H5Ex/5Fx
+            "stm32h5f4" | "stm32h5f5" => Ok((0x4402_4000, 0x47A)),
             mcu => Err(anyhow!("Unknown MCU: {mcu}")),
         }
     }

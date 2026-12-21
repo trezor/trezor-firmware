@@ -17,6 +17,8 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         lib.add_source("secret_keys/stm32f4/secret_keys.c");
     } else if cfg!(feature = "mcu_stm32u5") {
         lib.add_source("secret_keys/stm32u5/secret_keys.c");
+    } else if cfg!(feature = "mcu_stm32h5") {
+        // Key slots come with the SAES stage
     } else {
         bail_unsupported!();
     }

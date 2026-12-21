@@ -29,20 +29,30 @@ pub fn write(model: Model, segments: &[(u32, &[u8])]) -> Result<()> {
         files.push((path, *address));
     }
 
-    run(model, &build_write_script(&files)?)
+    run(
+        model,
+        &build_write_script(target(model)?.post_halt, &files)?,
+    )
 }
 
 /// Erases the whole flash.
 pub fn erase_all(model: Model) -> Result<()> {
+    let post_halt = target(model)?.post_halt;
     run(
         model,
-        "init; reset halt; flash info 0; flash erase_sector 0 0 last; flash erase_check 0; exit",
+        &format!(
+            "init; reset halt; {post_halt}flash info 0; flash erase_sector 0 0 last; \
+             flash erase_check 0; exit"
+        ),
     )
 }
 
 /// Erases the given ranges of flash sectors.
 pub fn erase_sectors(model: Model, sectors: &[RangeInclusive<u32>]) -> Result<()> {
-    run(model, &build_erase_script(sectors))
+    run(
+        model,
+        &build_erase_script(target(model)?.post_halt, sectors),
+    )
 }
 
 /// Resets the device and lets it run.
@@ -61,7 +71,7 @@ pub fn read_memory(model: Model, address: u32, size: u32) -> Result<Vec<u8>> {
     let data = dir.0.join("read.bin");
     let error = dir.0.join("read.err");
 
-    let script = build_read_script(address, size, &data, &error)?;
+    let script = build_read_script(target(model)?.post_halt, address, size, &data, &error)?;
     // The log is only shown if OpenOCD itself fails; the result is in files.
     run_captured(model, &script)?;
 
@@ -77,13 +87,38 @@ pub fn read_memory(model: Model, address: u32, size: u32) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// OpenOCD's target config for the model's MCU.
-fn target_config(model: Model) -> Result<&'static str> {
-    match model.config()?.mcu.as_str() {
-        "stm32f427" | "stm32f429" => Ok("target/stm32f4x.cfg"),
-        "stm32u58" | "stm32u5g" | "stm32u5a" => Ok("target/stm32u5x.cfg"),
-        mcu => Err(anyhow!("Unknown MCU: {mcu}")),
-    }
+/// How OpenOCD connects to the model's MCU.
+struct Target {
+    interface: &'static str,
+    transport: &'static str,
+    config: &'static str,
+    /// Commands run right after `reset halt`.
+    post_halt: &'static str,
+}
+
+const STLINK_HLA: (&str, &str) = ("interface/stlink.cfg", "hla_swd");
+// `stm32h5x.cfg` rejects `hla_swd`
+const STLINK_DAP: (&str, &str) = ("interface/stlink-dap.cfg", "dapdirect_swd");
+
+fn target(model: Model) -> Result<Target> {
+    let ((interface, transport), config, post_halt) = match model.config()?.mcu.as_str() {
+        "stm32f427" | "stm32f429" => (STLINK_HLA, "target/stm32f4x.cfg", ""),
+        "stm32u58" | "stm32u5g" | "stm32u5a" => (STLINK_HLA, "target/stm32u5x.cfg", ""),
+        // OpenOCD marks only FLASH_SECBBxR1..R4 secure; R5..R8 (sectors 128..255
+        // of each bank) must be secure too to write them with TrustZone enabled.
+        "stm32h5f4" | "stm32h5f5" => (
+            STLINK_DAP,
+            "target/stm32h5x.cfg",
+            "mww 0x500220B0 0xffffffff 4; mww 0x500221B0 0xffffffff 4; ",
+        ),
+        mcu => return Err(anyhow!("Unknown MCU: {mcu}")),
+    };
+    Ok(Target {
+        interface,
+        transport,
+        config,
+        post_halt,
+    })
 }
 
 /// Runs an OpenOCD script against the connected device for the given model.
@@ -117,11 +152,12 @@ fn run_captured(model: Model, script: &str) -> Result<String> {
 }
 
 fn command(model: Model, script: &str) -> Result<process::Command> {
+    let target = target(model)?;
     let mut command = process::Command::new("openocd");
     command
-        .args(["-f", "interface/stlink.cfg"])
-        .args(["-c", "transport select hla_swd"])
-        .args(["-f", target_config(model)?])
+        .args(["-f", target.interface])
+        .args(["-c", &format!("transport select {}", target.transport)])
+        .args(["-f", target.config])
         .arg("-c")
         .arg(script);
     Ok(command)
@@ -198,8 +234,8 @@ fn tcl_quote_path(path: &Path) -> Result<String> {
     Ok(format!("{{{path}}}"))
 }
 
-fn build_write_script(files: &[(PathBuf, u32)]) -> Result<String> {
-    let mut script = String::from("init; reset halt; ");
+fn build_write_script(post_halt: &str, files: &[(PathBuf, u32)]) -> Result<String> {
+    let mut script = format!("init; reset halt; {post_halt}");
     for (path, address) in files {
         script.push_str(&format!(
             "flash write_image erase {} 0x{:X}; ",
@@ -211,8 +247,8 @@ fn build_write_script(files: &[(PathBuf, u32)]) -> Result<String> {
     Ok(script)
 }
 
-fn build_erase_script(sectors: &[RangeInclusive<u32>]) -> String {
-    let mut script = String::from("init; reset halt; flash info 0; ");
+fn build_erase_script(post_halt: &str, sectors: &[RangeInclusive<u32>]) -> String {
+    let mut script = format!("init; reset halt; {post_halt}flash info 0; ");
     for range in sectors {
         script.push_str(&format!(
             "flash erase_sector 0 {} {}; ",
@@ -229,9 +265,15 @@ fn build_erase_script(sectors: &[RangeInclusive<u32>]) -> String {
 ///
 /// The target is resumed before exiting: OpenOCD leaves it halted otherwise,
 /// and a refused device would stay frozen until power-cycled.
-fn build_read_script(address: u32, size: u32, data: &Path, error: &Path) -> Result<String> {
+fn build_read_script(
+    post_halt: &str,
+    address: u32,
+    size: u32,
+    data: &Path,
+    error: &Path,
+) -> Result<String> {
     Ok(format!(
-        "init; reset halt; \
+        "init; reset halt; {post_halt}\
          if {{[catch {{dump_image {} 0x{address:X} {size}}} e]}} \
          {{set f [open {} w]; puts -nonewline $f $e; close $f}}; \
          resume; exit",
@@ -248,7 +290,8 @@ mod tests {
 
     #[test]
     fn builds_write_script() {
-        let script = build_write_script(&[(PathBuf::from("/tmp/fw.bin"), 0x0800_4000)]).unwrap();
+        let script =
+            build_write_script("", &[(PathBuf::from("/tmp/fw.bin"), 0x0800_4000)]).unwrap();
 
         assert_eq!(
             script,
@@ -258,10 +301,13 @@ mod tests {
 
     #[test]
     fn builds_write_script_for_several_segments() {
-        let script = build_write_script(&[
-            (PathBuf::from("/tmp/p1.bin"), 0x0804_0000),
-            (PathBuf::from("/tmp/p2.bin"), 0x0812_0000),
-        ])
+        let script = build_write_script(
+            "",
+            &[
+                (PathBuf::from("/tmp/p1.bin"), 0x0804_0000),
+                (PathBuf::from("/tmp/p2.bin"), 0x0812_0000),
+            ],
+        )
         .unwrap();
 
         assert_eq!(
@@ -276,8 +322,11 @@ mod tests {
     /// words and `[...]` would be command substitution.
     #[test]
     fn quotes_paths_that_tcl_would_otherwise_reparse() {
-        let script =
-            build_write_script(&[(PathBuf::from("/my builds/fw [v2].bin"), 0x0800_4000)]).unwrap();
+        let script = build_write_script(
+            "",
+            &[(PathBuf::from("/my builds/fw [v2].bin"), 0x0800_4000)],
+        )
+        .unwrap();
 
         assert_eq!(
             script,
@@ -326,9 +375,24 @@ mod tests {
     }
 
     #[test]
+    fn inserts_post_halt_commands() {
+        let script = build_write_script(
+            "mww 0x500220B0 0xffffffff 4; ",
+            &[(PathBuf::from("/tmp/fw.bin"), 0x0C00_4000)],
+        )
+        .unwrap();
+
+        assert_eq!(
+            script,
+            "init; reset halt; mww 0x500220B0 0xffffffff 4; \
+             flash write_image erase {/tmp/fw.bin} 0xC004000; exit"
+        );
+    }
+
+    #[test]
     fn builds_erase_script() {
         assert_eq!(
-            build_erase_script(&[5..=10, 11..=18]),
+            build_erase_script("", &[5..=10, 11..=18]),
             "init; reset halt; flash info 0; \
              flash erase_sector 0 5 10; flash erase_sector 0 11 18; exit"
         );
@@ -338,6 +402,7 @@ mod tests {
     fn builds_read_script() {
         assert_eq!(
             build_read_script(
+                "",
                 0x0C01_BF00,
                 0x100,
                 Path::new("/tmp/read.bin"),
