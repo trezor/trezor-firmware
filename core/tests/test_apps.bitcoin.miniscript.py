@@ -5,22 +5,53 @@ from common import *  # isort:skip
 from mock import MockAsync, patch
 from mock_storage import mock_storage
 from storage import cache
-from trezor.crypto import bip32
-from trezor.enums import SafetyCheckLevel
+from trezor.crypto import bip32, bip39
+from trezor.enums import (
+    AmountUnit,
+    InputScriptType,
+    OutputScriptType,
+    RequestType,
+    SafetyCheckLevel,
+)
+from trezor.enums.RequestType import TXFINISHED, TXINPUT, TXMETA, TXOUTPUT
 from trezor.messages import (
     HDNodeType,
     MiniscriptDerivation,
     MiniscriptKey,
     MiniscriptPolicy,
+    MiniscriptRedeemPolicyType,
+    PrevInput,
+    PrevOutput,
+    PrevTx,
+    SignTx,
+    TxAckInput,
+    TxAckInputWrapper,
+    TxAckOutput,
+    TxAckOutputWrapper,
+    TxAckPrevInput,
+    TxAckPrevInputWrapper,
+    TxAckPrevMeta,
+    TxAckPrevOutput,
+    TxAckPrevOutputWrapper,
+    TxInput,
+    TxOutput,
+    TxRequest,
+    TxRequestDetailsType,
+    TxRequestSerializedType,
 )
 from trezor.wire import DataError
 
 from apps.bitcoin import miniscript
-from apps.bitcoin.keychain import _get_coin_by_name, _get_keychain_for_coin
+from apps.bitcoin.keychain import (
+    _get_coin_by_name,
+    _get_keychain_for_coin,
+    _get_schemas_for_coin,
+)
 from apps.bitcoin.miniscript.get_address import _derive_address
+from apps.bitcoin.sign_tx import RegisteredPolicies, bitcoin
 from apps.common import paths, safety_checks
 from apps.common.coininfo import CoinInfo
-from apps.common.keychain import ForbiddenKeyPath, get_keychain
+from apps.common.keychain import ForbiddenKeyPath, Keychain, get_keychain
 from apps.common.paths import AlwaysMatchingSchema
 
 if TYPE_CHECKING:
@@ -357,6 +388,366 @@ class _approve_path_warning:
         self._patch.__exit__(exc_type, exc_val, exc_tb)
         if exc_type is None and not self.mock.calls:
             raise AssertionError("No path warning shown")
+
+
+# Signing tests, adapted from `tests/device_tests/bitcoin/test_miniscript.py`.
+
+_SLIP14_MNEMONIC = " ".join(["all"] * 12)
+
+# BIP-48 P2WSH account for testnets: m/48'/1'/0'/2'
+_ACCOUNT_PATH = [H_(48), H_(1), H_(0), H_(2)]
+
+# Root fingerprints of SLIP-14 seed with the following passphrases
+# (matching `TEST_XPUBS` in the device tests).
+_ROOT_FINGERPRINTS = {
+    "": 0x5C9E228D,
+    "a": 0x6D96BC8F,
+    "d": 0xCAB51272,
+}
+
+_EMPTY_SERIALIZED = TxRequestSerializedType(serialized_tx=bytearray())
+
+# Previous transactions (from `tests/txcache/signet/`)
+TXHASH_23226f = bytes.fromhex(
+    "23226fb045a90ea1f613ae4873b1182e496edc69f8b834b11ceb5c30ed9d8e7c"
+)
+TXHASH_e3b01d = bytes.fromhex(
+    "e3b01dca905ce2dd469c16255cc95a701a6125b8c4dfd48c4d68fe83952ecf6b"
+)
+TXHASH_b0fe9c = bytes.fromhex(
+    "b0fe9c7fd6545c8dc696041b85b229ef109f3275d44156edaa17289aa688e13e"
+)
+
+# Each previous transaction has a single input and a single output.
+_PREV_TXS = {
+    TXHASH_23226f: (
+        PrevTx(
+            version=2,
+            lock_time=324_337,
+            inputs_count=1,
+            outputs_count=1,
+            extra_data_len=0,
+        ),
+        PrevInput(
+            prev_hash=bytes.fromhex(
+                "176a03846bc47b759e25334813bcf3341d1e2e7c061d6b46127f4c49d8bf91f5"
+            ),
+            prev_index=0,
+            script_sig=b"",
+            sequence=0xFFFF_FFFD,
+        ),
+        PrevOutput(
+            amount=37_440,
+            script_pubkey=bytes.fromhex(
+                "00205cdf78d896f615789f023c759d02048453b93c1346a47b80394bf63705590691"
+            ),
+        ),
+    ),
+    TXHASH_e3b01d: (
+        PrevTx(
+            version=2,
+            lock_time=324_330,
+            inputs_count=1,
+            outputs_count=1,
+            extra_data_len=0,
+        ),
+        PrevInput(
+            prev_hash=bytes.fromhex(
+                "94b3a9d228782692027453c2023726801f081cebf5e92c57042cfe7dd1779907"
+            ),
+            prev_index=0,
+            script_sig=b"",
+            sequence=1,
+        ),
+        PrevOutput(
+            amount=38_498,
+            script_pubkey=bytes.fromhex(
+                "00208538ab4b96c0aa00c1be0b6b5b3032f0fc1d0e57a57416b55e1e75c7fa510771"
+            ),
+        ),
+    ),
+    TXHASH_b0fe9c: (
+        PrevTx(
+            version=2,
+            lock_time=324_345,
+            inputs_count=1,
+            outputs_count=1,
+            extra_data_len=0,
+        ),
+        PrevInput(
+            prev_hash=bytes.fromhex(
+                "b809a3e12838a82106f35e8983666e0ddb196575f1dc9f5b3355666a5a18518b"
+            ),
+            prev_index=0,
+            script_sig=b"",
+            sequence=0xFFFF_FFFD,
+        ),
+        PrevOutput(
+            amount=36_951,
+            script_pubkey=bytes.fromhex(
+                "0020ab8736deb3d8a158ef0d66b1e7256dee9c5e0c496017189bfabfbd89917cb40c"
+            ),
+        ),
+    ),
+}
+
+
+def _redeem(internal: bool, index: int) -> MiniscriptRedeemPolicyType:
+    return MiniscriptRedeemPolicyType(
+        policy_index=0,
+        derivation=MiniscriptDerivation(internal=internal, index=index),
+    )
+
+
+def _tx_request(
+    request_type: RequestType,
+    request_index: int | None = None,
+    tx_hash: bytes | None = None,
+) -> TxRequest:
+    return TxRequest(
+        request_type=request_type,
+        details=TxRequestDetailsType(request_index=request_index, tx_hash=tx_hash),
+        serialized=_EMPTY_SERIALIZED,
+    )
+
+
+def _signing_messages(
+    inp: TxInput, out: TxOutput, ui_calls: list, signature: bytes
+) -> list:
+    """Expected messages for signing a non-serialized 1-input 1-output transaction."""
+    prev_tx, prev_inp, prev_out = _PREV_TXS[inp.prev_hash]
+    return (
+        [
+            # approve inputs & outputs
+            _tx_request(TXINPUT, 0),
+            TxAckInput(tx=TxAckInputWrapper(input=inp)),
+            _tx_request(TXOUTPUT, 0),
+            TxAckOutput(tx=TxAckOutputWrapper(output=out)),
+        ]
+        + ui_calls
+        + [
+            # verify previous transaction
+            _tx_request(TXINPUT, 0),
+            TxAckInput(tx=TxAckInputWrapper(input=inp)),
+            _tx_request(TXMETA, tx_hash=inp.prev_hash),
+            TxAckPrevMeta(tx=prev_tx),
+            _tx_request(TXINPUT, 0, tx_hash=inp.prev_hash),
+            TxAckPrevInput(tx=TxAckPrevInputWrapper(input=prev_inp)),
+            _tx_request(TXOUTPUT, 0, tx_hash=inp.prev_hash),
+            TxAckPrevOutput(tx=TxAckPrevOutputWrapper(output=prev_out)),
+            # sign segwit input (no serialization)
+            _tx_request(TXINPUT, 0),
+            TxAckInput(tx=TxAckInputWrapper(input=inp)),
+            TxRequest(
+                request_type=TXFINISHED,
+                details=TxRequestDetailsType(),
+                serialized=TxRequestSerializedType(
+                    serialized_tx=bytearray(),
+                    signature_index=0,
+                    signature=signature,
+                ),
+            ),
+        ]
+    )
+
+
+@unittest.skipUnless(utils.USE_MINISCRIPT, "miniscript")
+class TestMiniscriptSignTx(unittest.TestCase):
+    def setUp(self):
+        self.coin = _get_coin_by_name("Signet")
+
+    def keychain(self, passphrase: str) -> Keychain:
+        seed = bip39.seed(_SLIP14_MNEMONIC, passphrase)
+        keychain = Keychain(
+            seed, self.coin.curve_name, _get_schemas_for_coin(self.coin)
+        )
+        self.assertEqual(keychain.root_fingerprint(), _ROOT_FINGERPRINTS[passphrase])
+        return keychain
+
+    def account_key(self, passphrase: str) -> MiniscriptKey:
+        """BIP-48 account xpub (from `TEST_XPUBS` in the device tests)."""
+        seed = bip39.seed(_SLIP14_MNEMONIC, passphrase)
+        keychain = Keychain(seed, self.coin.curve_name, [AlwaysMatchingSchema])
+        return MiniscriptKey(
+            node=_to_protobuf(keychain.derive(_ACCOUNT_PATH)),
+            derivation_path=_ACCOUNT_PATH,
+            root_fingerprint=_ROOT_FINGERPRINTS[passphrase],
+        )
+
+    def register(
+        self,
+        keychain: Keychain,
+        name: str,
+        descriptor: str,
+        keys: list[MiniscriptKey],
+    ) -> tuple[MiniscriptPolicy, RegisteredPolicies]:
+        """Emulate registration process (without storage)."""
+        # Like `btc.register_policy()`, own key is found by its root fingerprint
+        fingerprints = [key.root_fingerprint for key in keys]
+        own_index = fingerprints.index(keychain.root_fingerprint())
+        policy = MiniscriptPolicy(descriptor=descriptor, keys=keys, own_index=own_index)
+        info = await_result(
+            miniscript.validate_policy(keychain, self.coin, policy, name)
+        )
+        registered = miniscript.RegisteredPolicy(policy, info, self.coin)
+        return policy, RegisteredPolicies([registered])
+
+    def sign_tx(
+        self,
+        keychain: Keychain,
+        policy: MiniscriptPolicy,
+        registered: RegisteredPolicies,
+        lock_time: int,
+        messages: list,
+    ) -> None:
+        tx = SignTx(
+            coin_name=self.coin.coin_name,
+            version=2,
+            lock_time=lock_time,
+            inputs_count=1,
+            outputs_count=1,
+            serialize=False,
+            policies=[policy],
+        )
+        signer = bitcoin.Bitcoin(tx, keychain, self.coin, None, registered)
+        run_signer(self, signer, messages)
+
+    def test_spend_liana_decay(self):
+        DESC = "wsh(or_i(and_v(v:thresh(1,pkh(@0/<2;3>/*),a:pkh(@1/<2;3>/*)),older(1)),and_v(v:pk(@1/<0;1>/*),pk(@0/<0;1>/*))))"
+        # 2-of-2, decays to 1-of-2, ALL x 12, passphrase: 'a', ''
+        keys = [self.account_key("a"), self.account_key("")]
+        keychain = self.keychain("")
+        policy, registered = self.register(keychain, "Liana", DESC, keys)
+
+        # Spend from primary path
+        inp1 = TxInput(
+            address_n=_ACCOUNT_PATH + [1, 3],
+            amount=37_440,
+            prev_hash=TXHASH_23226f,
+            prev_index=0,
+            script_type=InputScriptType.SPENDWITNESS,
+            miniscript=_redeem(internal=True, index=3),
+            sequence=0xFFFF_FFFD,
+        )
+        out1 = TxOutput(
+            address="tb1qd90cgqfysmpsv6qkzg0yy33n8v6nfx84957q8c",
+            amount=37_134,
+            script_type=OutputScriptType.PAYTOWITNESS,
+        )
+        fee = 37_440 - 37_134
+        # precomputed tx size is 153 vB (using policy's max satisfaction weight)
+        fee_rate = fee / 153
+        ui_calls = [
+            ui.confirm_output(
+                out1, self.coin, AmountUnit.BITCOIN, 0, False, _ACCOUNT_PATH
+            ),
+            ui.confirm_nondefault_locktime(324_341, False),
+            ui.confirm_total(
+                37_440, fee, fee_rate, self.coin, AmountUnit.BITCOIN, _ACCOUNT_PATH
+            ),
+        ]
+        signature = bytes.fromhex(
+            "3045022100c6e2d81a8b4f03371f0e7687fe1a45ac128beaf79afba8725b849e0807cadb2402202f464a9a9d14b959262179f52afe1874391a7556e887a083a1091aa44c7b89ab"
+        )
+        self.sign_tx(
+            keychain,
+            policy,
+            registered,
+            lock_time=324_341,
+            messages=_signing_messages(inp1, out1, ui_calls, signature),
+        )
+
+        # Spend from recovery path (after the relative timelock)
+        inp1 = TxInput(
+            address_n=_ACCOUNT_PATH + [2, 2],
+            amount=38_498,
+            prev_hash=TXHASH_e3b01d,
+            prev_index=0,
+            script_type=InputScriptType.SPENDWITNESS,
+            miniscript=_redeem(internal=False, index=2),
+            sequence=1,
+        )
+        # Send to the same policy (as change)
+        out1 = TxOutput(
+            amount=38_134,
+            script_type=OutputScriptType.PAYTOWITNESS,
+            miniscript=_redeem(internal=False, index=3),
+        )
+        fee = 38_498 - 38_134
+        # precomputed tx size is 165 vB (using policy's max satisfaction weight)
+        fee_rate = fee / 165
+        ui_calls = [
+            # no output confirmation (change)
+            ui.confirm_nondefault_locktime(324_334, False),
+            ui.confirm_total(
+                fee, fee, fee_rate, self.coin, AmountUnit.BITCOIN, _ACCOUNT_PATH
+            ),
+        ]
+        signature = bytes.fromhex(
+            "3045022100a0189c2c2b57aeb522c2737c52039e8d4f3d197c31a28330822c0aa0ae01d15f022023020852beec45a2052e4c54822825d530a5bfc9bdfb88a3c38669bfea4657a2"
+        )
+        self.sign_tx(
+            keychain,
+            policy,
+            registered,
+            lock_time=324_334,
+            messages=_signing_messages(inp1, out1, ui_calls, signature),
+        )
+
+    def test_spend_sparrow(self):
+        DESC = "wsh(sortedmulti(2,@0/<0;1>/*,@1/<0;1>/*,@2/<0;1>/*))"
+        # 2-of-3 multisig, ALL x 12, passphrase: '', 'a', 'd'
+        passphrases = ("", "a", "d")
+        keys = [self.account_key(p) for p in passphrases]
+
+        expected_sigs = [
+            "304402202ef958e880e7b4941983ecd2be4aec62c4160e81971992c2ddc87caec76435bf02207ee489081cfa2c0bed32feeaf1554683435ffa8ecb2caa42c80d1d626cef4b54",
+            "3044022023924b17e02e72172270562f92442eb17dba63f4bb87b1edd57515bda66ca56a0220413abaf216b5f5adb955242dd1b43a2f0ac02a05a0a783d2611bd855307ea4ab",
+            "3045022100c50d7f39af5bffac21c8249e340455e7b038b3e5d509632932db06ba7ac53ccb02204f7323e8d4c7e82e8211d02abcab24634686c74be3ff915f457fbc395f0bdcd4",
+        ]
+
+        inp1 = TxInput(
+            address_n=_ACCOUNT_PATH + [0, 0],
+            amount=36_951,
+            prev_hash=TXHASH_b0fe9c,
+            prev_index=0,
+            script_type=InputScriptType.SPENDWITNESS,
+            miniscript=_redeem(internal=False, index=0),
+            sequence=0xFFFF_FFFD,
+        )
+        out1 = TxOutput(
+            address="tb1qes4nf8qaud4mac0es9nytzk0kky26ymdx64mnu6hwn3kmx7f4wfs8q7cnz",
+            amount=36_780,
+            script_type=OutputScriptType.PAYTOWITNESS,
+        )
+        fee = 36_951 - 36_780
+        # precomputed tx size is 158 vB (using policy's max satisfaction weight)
+        fee_rate = fee / 158
+
+        for i, passphrase in enumerate(passphrases):
+            # Each passphrase is a different wallet (registering its own policy)
+            keychain = self.keychain(passphrase)
+            policy, registered = self.register(keychain, "2-of-3", DESC, keys)
+            self.assertEqual(policy.own_index, i)
+
+            ui_calls = [
+                ui.confirm_output(
+                    out1, self.coin, AmountUnit.BITCOIN, 0, False, _ACCOUNT_PATH
+                ),
+                ui.confirm_nondefault_locktime(324_345, False),
+                ui.confirm_total(
+                    36_951, fee, fee_rate, self.coin, AmountUnit.BITCOIN, _ACCOUNT_PATH
+                ),
+            ]
+            # https://mempool.space/signet/tx/9805d1cd6fe5cf8206d34a9f346ba105d3043931f610b7ed657e144c8b522df1
+            signature = bytes.fromhex(expected_sigs[i])
+            self.sign_tx(
+                keychain,
+                policy,
+                registered,
+                lock_time=324_345,
+                messages=_signing_messages(inp1, out1, ui_calls, signature),
+            )
 
 
 if __name__ == "__main__":
