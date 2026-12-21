@@ -29,3 +29,6 @@ test_128_24
 ref_sign_128_24.o
 eip8504_vectors.txt
 eip8141_vectors.txt
+slip27_keygen
+slip28_vectors.json
+slip28_vectors.md

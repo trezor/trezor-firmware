@@ -163,6 +163,49 @@ jobs:
           retention-days: 30
         if: always()
 
+  # SLIP 27 / SLIP 28 test vectors with keys by this framework, on the
+  # summary page: SLH-DSA-*-128s (the SLIP 27 registry), ZIP 274 as
+  # satoshilabs/slips#2145 adds it, and BIP 363, EIP-8141 and EIP-8504 with
+  # provisional labels; checked against SLIP 27's published vectors and
+  # #2145's (pinned by commit and SHA-256). Every push, like fault_sim.
+  slip_vectors:
+    name: SLIP 27 / SLIP 28 test vectors
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/environment
+        with:
+          nix-dev-shell: default
+      - name: Fetch the published SLIP 27 vectors
+        run: |
+          D="$RUNNER_TEMP/slip27"; mkdir -p "$D/slips" "$D/slips-2145"
+          curl -sSfL --retry 3 -o "$D/slips/vectors.json" \
+            https://raw.githubusercontent.com/satoshilabs/slips/151c75c6389cad2ec5649fa6ff9a174ad7da7472/slip-0027/vectors.json
+          curl -sSfL --retry 3 -o "$D/slips-2145/vectors.json" \
+            https://raw.githubusercontent.com/anchupin/slips/7ded855d82b239fe502d3e63ac188c286e1e4147/slip-0027/vectors.json
+          echo "34bc44c04c256c28c6de7314795b9f60d38a745f4c25dfc56c179f00b944de4d  $D/slips/vectors.json" | sha256sum -c
+          echo "9ec223ea849bdf9cd49612930ac969be97538fcaead72f5dee7cdef9959a290d  $D/slips-2145/vectors.json" | sha256sum -c
+      - name: Vectors
+        run: |
+          D="$RUNNER_TEMP/slip27"
+          $NIX_RUN make -C core/embed/sec/slh/tests slip28 PYTHON="uv run python" \
+            SLIP27_VECTORS="$D/slips/vectors.json $D/slips-2145/vectors.json"
+      - name: Summary
+        if: always()
+        run: cat core/embed/sec/slh/tests/slip28_vectors.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
+        if: always()
+        with:
+          name: slip28-vectors
+          path: |
+            core/embed/sec/slh/tests/slip28_vectors.json
+            core/embed/sec/slh/tests/slip28_vectors.md
+          retention-days: 30
+
   # What each scheme switch and built-in feature adds to the signer's flash,
   # in each SHA-2 variant a model signs with (sha2-hw fast and small,
   # sha2-sw-opt, sha2-sw-small; the models' table says which): a build with

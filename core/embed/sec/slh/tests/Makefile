@@ -210,7 +210,7 @@ test_slh_acvp: $(ACVP_SRCS) ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -o $@ $(ACVP_SRCS)
 
 clean:
-	rm -f test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_eip8504 test_eip8141 test_128_24 ref_sign_128_24.o bonsai_kat.txt eip8504_vectors.txt eip8141_vectors.txt acvp_vectors.txt ref.o ref_sign.o
+	rm -f slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_eip8504 test_eip8141 test_128_24 ref_sign_128_24.o bonsai_kat.txt eip8504_vectors.txt eip8141_vectors.txt acvp_vectors.txt ref.o ref_sign.o
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
 # entry point: every combination must give the same known answers.
@@ -250,4 +250,16 @@ switches: $(SECURE_SRCS)
 	  echo ok; \
 	done; rm -f test_secure_bench_sw
 
-.PHONY: test acvp bonsai eip8504 eip8141 official vectors profiles switches clean
+# SLIP 27 / SLIP 28 test vectors (slip28_vectors.py), public keys by this
+# framework's key generation, into slip28_vectors.json and .md;
+# SLIP27_VECTORS="<vectors.json> ..." also checks published SLIP 27 vectors.
+slip27_keygen: $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
+		../slh_shrincs.c ../slh_bonsai.c ../slh_eip8141.c ../slh_eip8504.c \
+		slip27_keygen.c
+	$(CC) $(CFLAGS) -o $@ $(filter %.c,$^)
+
+slip28: slip27_keygen
+	$(PYTHON) slip28_vectors.py --markdown slip28_vectors.md \
+		$(foreach v,$(SLIP27_VECTORS),--check-slip27 $(v)) > slip28_vectors.json
+
+.PHONY: test slip28 acvp bonsai eip8504 eip8141 official vectors profiles switches clean
