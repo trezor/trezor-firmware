@@ -1432,6 +1432,7 @@
     "plurals__x_shares_needed": "share|shares",
     "progress__authenticity_check": "Checking authenticity...",
     "progress__done": "Done",
+    "progress__loading_app": "Loading app...",
     "progress__loading_transaction": "Loading transaction...",
     "progress__locking_device": {
       "Bolt": "Locking the device...",
