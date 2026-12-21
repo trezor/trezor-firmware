@@ -1,5 +1,5 @@
 use crate::{
-    common::{COIN, SLIP44_ID, get_encoded_address, get_pubkey_hash},
+    common::{COIN, SLIP44_ID, derive_address},
     paths::{Bip32Path, PATTERNS_ADDRESS},
     proto::tron::{TronAddress, TronGetAddress},
 };
@@ -8,11 +8,7 @@ use trezor_app_sdk::{Result, ResultExt, crypto, ui};
 pub(crate) fn get_address(msg: TronGetAddress) -> Result<TronAddress> {
     let dp: Bip32Path = Bip32Path::from_slice(&msg.address_n);
 
-    let mut address_bytes = [0u8; 21];
-    address_bytes[0] = 0x41;
-    address_bytes[1..].copy_from_slice(&get_pubkey_hash(&dp).c()?);
-
-    let address = get_encoded_address(&address_bytes).c()?;
+    let address = derive_address(&dp).c()?;
     let mac = crypto::get_address_mac(dp.as_ref(), &address, SLIP44_ID).c()?;
 
     if msg.show_display {

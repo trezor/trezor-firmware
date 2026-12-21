@@ -29,6 +29,14 @@ pub(crate) fn get_pubkey_hash(dp: &Bip32Path) -> Result<[u8; 20]> {
     Ok(hash.as_ref()[12..].try_into().unwrap())
 }
 
+/// The address at `dp`: the `0x41` prefix and the public key hash, encoded.
+pub(crate) fn derive_address(dp: &Bip32Path) -> Result<String> {
+    let mut address_bytes = [0u8; 21];
+    address_bytes[0] = 0x41;
+    address_bytes[1..].copy_from_slice(&get_pubkey_hash(dp).c()?);
+    get_encoded_address(&address_bytes).c()
+}
+
 pub(crate) fn get_encoded_address(address_bytes: &[u8]) -> Result<String> {
     let address = crypto::base58check_encode(address_bytes);
 

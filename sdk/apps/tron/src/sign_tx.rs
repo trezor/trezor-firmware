@@ -5,7 +5,7 @@ use crate::sc_constants::{
 };
 use crate::{
     alloc_types::{String, Vec, vec},
-    common::get_pubkey_hash,
+    common::derive_address,
     common::{COIN, SLIP44_ID, ecdsa_sign_digest, get_encoded_address},
     consts::{TYPE_URL_TEMPLATE, token_by_address},
     layout::{
@@ -59,9 +59,7 @@ pub fn sign_tx(msg: TronSignTx) -> Result<TronSignature> {
     let account_name = dp.get_account_name(COIN, &PATTERNS_ADDRESS, SLIP44_ID);
     let account_str = dp.format_path();
 
-    let mut signer_address = [0u8; 21];
-    signer_address[0] = 0x41;
-    signer_address[1..].copy_from_slice(&get_pubkey_hash(&dp).c()?);
+    let signer_address = derive_address(&dp).c()?;
 
     let fee_limit = msg.fee_limit;
     let raw_contract = process_contract(
@@ -69,7 +67,7 @@ pub fn sign_tx(msg: TronSignTx) -> Result<TronSignature> {
         contract_bytes,
         fee_limit,
         (account_name.as_deref(), account_str.as_str()),
-        &get_encoded_address(&signer_address).c()?,
+        &signer_address,
     )
     .c()?;
 
