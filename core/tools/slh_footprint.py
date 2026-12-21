@@ -147,11 +147,6 @@ BUILT_IN = (
     ),
     ("copy", "  copy check (the released bytes hashed again)", "SLH_HARDEN_COPY=0"),
     (
-        "poison",
-        "  poison before the second computation (not in the per-unit check)",
-        "SLH_HARDEN_POISON=0",
-    ),
-    (
         "lockout",
         "  lockout after SLH_FAULT_LIMIT detections",
         "SLH_HARDEN_LOCKOUT=0",
@@ -200,6 +195,23 @@ OPTIONAL = (
         "fault_store",
         "detections kept in the Optiga, refused at 10 until a wipe",
         "SLH_FAULT_STORE=1",
+    ),
+)
+# Built-in features only other redundancy modes compile, none in the default
+# per-unit check: (label, what, the mode's switches, left out with). Their
+# cost: the mode's build minus the same build without the feature.
+IN_MODE = (
+    (
+        "poison_whole",
+        "  poison before the second computation, signature recomputation",
+        "SLH_WHOLE_UNIT_CHECK=0",
+        "SLH_HARDEN_POISON=0",
+    ),
+    (
+        "poison_step",
+        "  poison before the second computation, per-step recomputation",
+        "SLH_REDUNDANT_PER_STEP=1",
+        "SLH_HARDEN_POISON=0",
     ),
 )
 

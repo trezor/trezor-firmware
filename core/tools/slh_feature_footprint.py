@@ -43,7 +43,15 @@ from pathlib import Path
 
 import click
 import tomllib
-from slh_footprint import BUILT_IN, CRYPTO, FEATURES, OPTIONAL, PARTS, linked
+from slh_footprint import (
+    BUILT_IN,
+    CRYPTO,
+    FEATURES,
+    IN_MODE,
+    OPTIONAL,
+    PARTS,
+    linked,
+)
 
 CORE = Path(__file__).resolve().parent.parent
 
@@ -168,12 +176,40 @@ def table(res: dict, variants: list[tuple[str, str, str]]) -> str:
         + " |"
     )
     rows.append("|---|---|" + right)
+
+    def in_mode_rows() -> list[str]:
+        # Measured in the mode that compiles them: that build minus the same
+        # without the feature.
+        out = []
+        for label, what, mode, off in IN_MODE:
+            if f"{label}/{k0}" not in res or f"{label}_off/{k0}" not in res:
+                continue
+            cells = []
+            for k in keys:
+                d = (
+                    res[f"{label}/{k}"]["framework"]
+                    - res[f"{label}_off/{k}"]["framework"]
+                )
+                cells.append(f"{d:,} B")
+            out.append(
+                f"| {'&nbsp;' * 4}{what.strip()} | `{off}` in `{mode}` | "
+                + " | ".join(cells)
+                + " |"
+            )
+        return out
+
+    in_mode_done = False
     for label, what, defines in BUILT_IN:
         if f"{label}/{k0}" not in res:
             continue
         label_txt = f"{'&nbsp;' * 4}{what.strip()}" if what.startswith("  ") else what
         cells = [c.lstrip("+") for c in diff(label, -1)]
         rows.append(f"| {label_txt} | `{defines}` | " + " | ".join(cells) + " |")
+        if label == "copy":  # poison sits with the other hardening parts
+            rows += in_mode_rows()
+            in_mode_done = True
+    if not in_mode_done:
+        rows += in_mode_rows()
     for label, what, defines in OPTIONAL:
         if f"{label}/{k0}" not in res:
             continue
@@ -192,7 +228,10 @@ def table(res: dict, variants: list[tuple[str, str, str]]) -> str:
         "built-in feature's cost is the default build's flash minus the "
         "build without it. The rows overlap: leaving out the redundant "
         "computation also drops the parts of the hardening and shuffles that "
-        "act on it. Measured in T3W1 secmon (Cortex-M33); a kernel signer "
+        "act on it. Poison is only in the signature-recomputation and "
+        "per-step modes (the default per-unit check keeps no first-pass bytes "
+        "to poison): its rows are that mode's build minus the same build "
+        "without it. Measured in T3W1 secmon (Cortex-M33); a kernel signer "
         "builds the same code, the Cortex-M4 coreapps (T2T1, T2B1) differ "
         "by their compiler target."
     )
@@ -206,7 +245,8 @@ def table(res: dict, variants: list[tuple[str, str, str]]) -> str:
     "--configs",
     default="",
     help="Comma-separated configurations to build (default, a feature's or "
-    "built-in's label, all); empty: every one.",
+    "built-in's label, all; an in-mode label builds it on and off); empty: "
+    "every one.",
 )
 @click.option(
     "--variants",
@@ -221,11 +261,13 @@ def cli(model: str, json_out: str | None, configs: str, variant_keys: str) -> No
         + [(f[0], f[2]) for f in FEATURES]
         + [("all", ALL)]
         + [(f[0], f[2]) for f in BUILT_IN + OPTIONAL]
+        + [(f[0], f[2]) for f in IN_MODE]
+        + [(f"{f[0]}_off", f"{f[2]} {f[3]}") for f in IN_MODE]
     )
     wanted = {c.strip() for c in configs.split(",") if c.strip()}
     if wanted:
         wanted.add("default")  # every row is a difference from it
-    chosen = [c for c in every if not wanted or c[0] in wanted]
+    chosen = [c for c in every if not wanted or c[0].removesuffix("_off") in wanted]
     keys = {v.strip() for v in variant_keys.split(",") if v.strip()}
     variants = [v for v in VARIANTS if not keys or v[0] in keys]
     res = {}
