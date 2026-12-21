@@ -463,19 +463,28 @@ static int order_fault_test(void) {
         (cases[c].plain && SLH_REQUIRE_REDUNDANT)) {
       continue;
     }
+    // Redundant passes that sign the WOTS chains part by part, in index
+    // order, draw no WOTS order: both passes in the per-step mode, the
+    // first with SLH_WHOLE_PASS1_HASH.
+    if (kind == 2 && !cases[c].plain &&
+        (SLH_REDUNDANT_PER_STEP ||
+         (SLH_WHOLE_PASS1_HASH && !cases[c].second))) {
+      continue;
+    }
     slh_fault_reset();
     memset(sig, 0, len);
     memset(sig + len, 0xA5, GUARD);
     slh_test_draw_raw = kind == 0;
     slh_test_order = kind == 4 ? 0 : kind;
     // The second pass's first order: FORS the second drawn, WOTS the one
-    // after the first pass's d layers, a tree's the one after the first
+    // after the first pass's d layers (the first, where the first pass
+    // draws none: SLH_WHOLE_PASS1_HASH), a tree's the one after the first
     // pass's trees (the per-step mode interleaves the passes: some order
     // of either).
     slh_test_order_at = !cases[c].second ? 1
                         : kind == 1      ? 2
-                        : kind == 2      ? p->d + 1u
-                                         : frames + 1;
+                        : kind == 2 ? (SLH_WHOLE_PASS1_HASH ? 1 : p->d + 1u)
+                                    : frames + 1;
     slh_test_stride_at = kind != 4 ? 0 : !cases[c].second ? 1 : leaves + 1;
     if (kind == 4) slh_test_order_at = 0;
     slh_test_order_fault = cases[c].fault;

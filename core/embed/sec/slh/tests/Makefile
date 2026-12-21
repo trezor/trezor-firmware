@@ -26,11 +26,15 @@ SIGN_REF_SRCS := ref_sign.c $(REF)/address.c $(REF)/fors.c \
 PYTHON ?= python3
 
 test: test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_shrincs \
+		test_slh_sign_per_step test_slh_sign_hash1 test_slh_sign_unitck \
 		test_shrincs_only test_secure_bench profiles
 	./test_slh_hash | $(PYTHON) check_slh_hash.py
 	./test_slh_sign
 	./test_slh_sign_count fault
 	./test_slh_sign_store store
+	./test_slh_sign_per_step fault
+	./test_slh_sign_hash1 fault
+	./test_slh_sign_unitck fault
 	./test_shrincs
 	./test_shrincs_only x
 	./test_secure_bench
