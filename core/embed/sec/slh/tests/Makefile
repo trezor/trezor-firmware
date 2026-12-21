@@ -25,7 +25,7 @@ SIGN_REF_SRCS := ref_sign.c $(REF)/address.c $(REF)/fors.c \
 	$(REF)/wots.c $(REF)/wotsx1.c
 PYTHON ?= python3
 
-test: test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store \
+test: test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_shrincs \
 		test_shrincs_only test_secure_bench profiles
 	./test_slh_hash | $(PYTHON) check_slh_hash.py
 	./test_slh_sign
