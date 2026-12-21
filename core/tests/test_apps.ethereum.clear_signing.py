@@ -53,7 +53,6 @@ if not utils.BITCOIN_ONLY:
         parse_string,
         parse_uint256,
     )
-    from apps.ethereum.tokens import UNKNOWN_TOKEN
 
     parse_bytes4 = make_fixed_bytes_parser(4)
     parse_bytes8 = make_fixed_bytes_parser(8)
@@ -88,6 +87,12 @@ def pad_right(value: bytes) -> bytes:
 
 # `EthereumABIValueInfo` builders, to keep the descriptor trees below readable.
 # Exactly one variant may be set on each node.
+
+
+def _row(field) -> tuple:
+    """(label, text) of a rendered field."""
+    label, value = field
+    return label, value.formatted_value
 
 
 def p_atomic(abi_type: "EthereumABIType") -> "EthereumABIValueInfo":
@@ -839,55 +844,63 @@ class TestEthereumClearSigning(unittest.TestCase):
             (291, "291"),
             (big, str(big)),
         ):
-            formatted, token, addr = await_result(fmt.format(value, None, None, None))
+            fv = await_result(fmt.format(value, None, None, None))
+            formatted = fv.formatted_value
             self.assertEqual(formatted, expected)
-            self.assertIsNone(token)
-            self.assertIsNone(addr)
+            self.assertIsNone(fv.token)
+            self.assertIsNone(fv.token_address)
 
         # string -> passed through unchanged
-        formatted, _, _ = await_result(fmt.format("Trezor", None, None, None))
+        formatted = await_result(fmt.format("Trezor", None, None, None)).formatted_value
         self.assertEqual(formatted, "Trezor")
 
         # bytes -> hex-encoded string
-        formatted, _, _ = await_result(
+        formatted = await_result(
             fmt.format(b"\x12\x34\x56\x78\x9a", None, None, None)
-        )
+        ).formatted_value
         self.assertEqual(formatted, "123456789a")
 
         # None -> None
-        formatted, _, _ = await_result(fmt.format(None, None, None, None))
+        formatted = await_result(fmt.format(None, None, None, None)).formatted_value
         self.assertIsNone(formatted)
 
     def test_date_formatter(self):
         fmt = DateFormatter()
 
         # unix timestamp (seconds) -> human-readable date
-        formatted, token, addr = await_result(fmt.format(1616051824, None, None, None))
+        fv = await_result(fmt.format(1616051824, None, None, None))
+        formatted = fv.formatted_value
         self.assertEqual(formatted, "2021-03-18 07:17:04")
-        self.assertIsNone(token)
-        self.assertIsNone(addr)
+        self.assertIsNone(fv.token)
+        self.assertIsNone(fv.token_address)
 
-        formatted, _, _ = await_result(fmt.format(0, None, None, None))
+        formatted = await_result(fmt.format(0, None, None, None)).formatted_value
         self.assertEqual(formatted, "1970-01-01 00:00:00")
 
         # None -> None
-        formatted, _, _ = await_result(fmt.format(None, None, None, None))
+        formatted = await_result(fmt.format(None, None, None, None)).formatted_value
         self.assertIsNone(formatted)
 
         # a sliced word, e.g. `goodUntil.[-4:]`: big-endian seconds
-        formatted, _, _ = await_result(
+        formatted = await_result(
             fmt.format((1616051824).to_bytes(4, "big"), None, None, None)
-        )
+        ).formatted_value
         self.assertEqual(formatted, "2021-03-18 07:17:04")
 
         # a timestamp out of the date range is shown as a note and the number
-        formatted, _, _ = await_result(fmt.format(2069909121600, None, None, None))
+        formatted = await_result(
+            fmt.format(2069909121600, None, None, None)
+        ).formatted_value
         self.assertEqual(formatted, "After year 9999:\n2 069 909 121 600")
-        formatted, _, _ = await_result(fmt.format(2**256 - 1, None, None, None))
+        formatted = await_result(
+            fmt.format(2**256 - 1, None, None, None)
+        ).formatted_value
         self.assertEqual(formatted, "After year 9999:\n" + chunkify_number(2**256 - 1))
-        formatted, _, _ = await_result(fmt.format(-1, None, None, None))
+        formatted = await_result(fmt.format(-1, None, None, None)).formatted_value
         self.assertEqual(formatted, "Before year 1970:\n-1")
-        formatted, _, _ = await_result(fmt.format(-(2**159), None, None, None))
+        formatted = await_result(
+            fmt.format(-(2**159), None, None, None)
+        ).formatted_value
         self.assertEqual(formatted, "Before year 1970:\n-" + chunkify_number(2**159))
 
         # non-timestamp value is rejected
@@ -898,28 +911,29 @@ class TestEthereumClearSigning(unittest.TestCase):
         fmt = DurationFormatter()
 
         # seconds -> HH:MM:ss (example from the ERC-7730 spec)
-        formatted, token, addr = await_result(fmt.format(8250, None, None, None))
+        fv = await_result(fmt.format(8250, None, None, None))
+        formatted = fv.formatted_value
         self.assertEqual(formatted, "02:17:30")
-        self.assertIsNone(token)
-        self.assertIsNone(addr)
+        self.assertIsNone(fv.token)
+        self.assertIsNone(fv.token_address)
 
-        formatted, _, _ = await_result(fmt.format(0, None, None, None))
+        formatted = await_result(fmt.format(0, None, None, None)).formatted_value
         self.assertEqual(formatted, "00:00:00")
 
         # durations longer than a day keep counting hours
-        formatted, _, _ = await_result(
+        formatted = await_result(
             fmt.format(100 * 3600 + 59 * 60 + 59, None, None, None)
-        )
+        ).formatted_value
         self.assertEqual(formatted, "100:59:59")
 
         # None -> None
-        formatted, _, _ = await_result(fmt.format(None, None, None, None))
+        formatted = await_result(fmt.format(None, None, None, None)).formatted_value
         self.assertIsNone(formatted)
 
         # a sliced word, e.g. `deadline.[-4:]`: big-endian seconds
-        formatted, _, _ = await_result(
+        formatted = await_result(
             fmt.format((8250).to_bytes(4, "big"), None, None, None)
-        )
+        ).formatted_value
         self.assertEqual(formatted, "02:17:30")
 
         # a negative duration is rejected
@@ -941,7 +955,7 @@ class TestEthereumClearSigning(unittest.TestCase):
         )
         raw_fmt = FieldDefinition.from_proto(raw_info).get_formatter()
         self.assertIsInstance(raw_fmt, RawFormatter)
-        formatted, _, _ = await_result(raw_fmt.format(42, None, None, None))
+        formatted = await_result(raw_fmt.format(42, None, None, None)).formatted_value
         self.assertEqual(formatted, "42")
 
         date_info = EthereumERC7730FieldInfo(
@@ -951,7 +965,9 @@ class TestEthereumClearSigning(unittest.TestCase):
         )
         date_fmt = FieldDefinition.from_proto(date_info).get_formatter()
         self.assertIsInstance(date_fmt, DateFormatter)
-        formatted, _, _ = await_result(date_fmt.format(1616051824, None, None, None))
+        formatted = await_result(
+            date_fmt.format(1616051824, None, None, None)
+        ).formatted_value
         self.assertEqual(formatted, "2021-03-18 07:17:04")
 
     # --- enum formatter ---
@@ -961,16 +977,17 @@ class TestEthereumClearSigning(unittest.TestCase):
         # in Aave's supply/borrow calls.
         fmt = EnumFormatter({1: "stable", 2: "variable"})
 
-        formatted, token, addr = await_result(fmt.format(1, None, None, None))
+        fv = await_result(fmt.format(1, None, None, None))
+        formatted = fv.formatted_value
         self.assertEqual(formatted, "stable")
-        self.assertIsNone(token)
-        self.assertIsNone(addr)
+        self.assertIsNone(fv.token)
+        self.assertIsNone(fv.token_address)
 
-        formatted, _, _ = await_result(fmt.format(2, None, None, None))
+        formatted = await_result(fmt.format(2, None, None, None)).formatted_value
         self.assertEqual(formatted, "variable")
 
         # None -> None
-        formatted, _, _ = await_result(fmt.format(None, None, None, None))
+        formatted = await_result(fmt.format(None, None, None, None)).formatted_value
         self.assertIsNone(formatted)
 
         # a key missing from the mapping fails clear signing
@@ -982,9 +999,9 @@ class TestEthereumClearSigning(unittest.TestCase):
             await_result(fmt.format("stable", None, None, None))
 
         # an enum pointed at an array renders one entry per line
-        formatted, _, _ = await_result(
+        formatted = await_result(
             _format_field_value(fmt, [2, 1], None, None, None)
-        )
+        ).formatted_value
         self.assertEqual(formatted, "variable\nstable")
 
     def test_from_proto_enum_dispatch(self):
@@ -999,7 +1016,7 @@ class TestEthereumClearSigning(unittest.TestCase):
         )
         fmt = FieldDefinition.from_proto(info).get_formatter()
         self.assertIsInstance(fmt, EnumFormatter)
-        formatted, _, _ = await_result(fmt.format(2, None, None, None))
+        formatted = await_result(fmt.format(2, None, None, None)).formatted_value
         self.assertEqual(formatted, "variable")
 
         # an enum field without its mapping is rejected at decode time
@@ -1032,11 +1049,12 @@ class TestEthereumClearSigning(unittest.TestCase):
             make_display_format().parse_calldata(memoryview(to_bytes(2)), None, None)
         )
         self.assertEqual(parameters, [2])
-        (label, formatted, _), token, token_address = fields[0]
+        label, fv = fields[0]
+        formatted = fv.formatted_value
         self.assertEqual(label, "Rate mode")
         self.assertEqual(formatted, "variable")
-        self.assertIsNone(token)
-        self.assertIsNone(token_address)
+        self.assertIsNone(fv.token)
+        self.assertIsNone(fv.token_address)
 
         # a calldata value outside the mapping fails the parse (blind signing)
         with self.assertRaises(InvalidFormatDefinition):
@@ -1053,34 +1071,39 @@ class TestEthereumClearSigning(unittest.TestCase):
         # rendered values with newlines (one value per line).
         fmt = RawFormatter()
 
-        formatted, token, addr = await_result(
-            _format_field_value(fmt, [10, 20, 30], None, None, None)
-        )
+        fv = await_result(_format_field_value(fmt, [10, 20, 30], None, None, None))
+        formatted = fv.formatted_value
         self.assertEqual(formatted, "10\n20\n30")
-        self.assertIsNone(token)
-        self.assertIsNone(addr)
+        self.assertIsNone(fv.token)
+        self.assertIsNone(fv.token_address)
 
         # works for any leaf type the formatter supports
-        formatted, _, _ = await_result(
+        formatted = await_result(
             _format_field_value(fmt, ["alice", "bob"], None, None, None)
-        )
+        ).formatted_value
         self.assertEqual(formatted, "alice\nbob")
 
     def test_multi_value_scalar_passthrough(self):
         # A non-list value is formatted directly (no newline wrapping).
         fmt = RawFormatter()
-        formatted, _, _ = await_result(_format_field_value(fmt, 42, None, None, None))
+        formatted = await_result(
+            _format_field_value(fmt, 42, None, None, None)
+        ).formatted_value
         self.assertEqual(formatted, "42")
 
     def test_multi_value_empty_and_single(self):
         fmt = RawFormatter()
 
         # empty array renders as an empty string
-        formatted, _, _ = await_result(_format_field_value(fmt, [], None, None, None))
+        formatted = await_result(
+            _format_field_value(fmt, [], None, None, None)
+        ).formatted_value
         self.assertEqual(formatted, "")
 
         # a single-element array still renders the element (no trailing newline)
-        formatted, _, _ = await_result(_format_field_value(fmt, [7], None, None, None))
+        formatted = await_result(
+            _format_field_value(fmt, [7], None, None, None)
+        ).formatted_value
         self.assertEqual(formatted, "7")
 
     def test_multi_value_nested_array_rejected(self):
@@ -1107,9 +1130,9 @@ class TestEthereumClearSigning(unittest.TestCase):
         addr1 = bytes.fromhex("d8da6bf26964af9d7eed9e03e53415d37aa96045")
         addr2 = bytes.fromhex("71c7656ec7ab88b098defb751b7401b5f6d8976f")
 
-        formatted, _, _ = await_result(
+        formatted = await_result(
             _format_field_value(fmt, [addr1, addr2], None, _Defs(), None)
-        )
+        ).formatted_value
         line1, line2 = formatted.split("\n")
         self.assertEqual(
             line1.lower(), "0x" + "d8da6bf26964af9d7eed9e03e53415d37aa96045"
@@ -1130,22 +1153,22 @@ class TestEthereumClearSigning(unittest.TestCase):
                 return make_eth_token(symbol="TST", decimals=6, address=address)
 
         fmt = TokenAmountFormatter(const_token_address=token_addr)
-        formatted, token, addr = await_result(
+        fv = await_result(
             _format_field_value(fmt, [1_000_000, 2_000_000], None, _Defs(), None)
         )
+        formatted = fv.formatted_value
         self.assertEqual(formatted, "1 TST\n2 TST")
-        self.assertEqual(token.symbol, "TST")
-        self.assertEqual(addr, token_addr)
+        self.assertEqual(fv.token.symbol, "TST")
+        self.assertEqual(fv.token_address, token_addr)
 
     def test_multi_value_date(self):
         # Multi-value with DateFormatter: a list of timestamps -> one date per line.
         fmt = DateFormatter()
-        formatted, token, addr = await_result(
-            _format_field_value(fmt, [1616051824, 0], None, None, None)
-        )
+        fv = await_result(_format_field_value(fmt, [1616051824, 0], None, None, None))
+        formatted = fv.formatted_value
         self.assertEqual(formatted, "2021-03-18 07:17:04\n1970-01-01 00:00:00")
-        self.assertIsNone(token)
-        self.assertIsNone(addr)
+        self.assertIsNone(fv.token)
+        self.assertIsNone(fv.token_address)
 
     def test_multi_value_end_to_end(self):
         # Full path: calldata -> parse a `uint256[]` parameter -> the field path
@@ -1173,11 +1196,12 @@ class TestEthereumClearSigning(unittest.TestCase):
 
         self.assertEqual(parameters, [[10, 20, 30]])
         self.assertEqual(len(fields), 1)
-        (label, formatted, _), token, token_address = fields[0]
+        label, fv = fields[0]
+        formatted = fv.formatted_value
         self.assertEqual(label, "Values")
         self.assertEqual(formatted, "10\n20\n30")
-        self.assertIsNone(token)
-        self.assertIsNone(token_address)
+        self.assertIsNone(fv.token)
+        self.assertIsNone(fv.token_address)
 
     # --- constant (non-calldata) value fields ---
 
@@ -1213,11 +1237,12 @@ class TestEthereumClearSigning(unittest.TestCase):
 
         self.assertEqual(parameters, [])
         self.assertEqual(len(fields), 1)
-        (label, formatted, _), token, token_address = fields[0]
+        label, fv = fields[0]
+        formatted = fv.formatted_value
         self.assertEqual(label, "Share ticker")
         self.assertEqual(formatted, "kmgcEURC")
-        self.assertIsNone(token)
-        self.assertIsNone(token_address)
+        self.assertIsNone(fv.token)
+        self.assertIsNone(fv.token_address)
 
     # --- conditional visibility (`ifNotIn` / `mustMatch`) ---
 
@@ -1287,7 +1312,7 @@ class TestEthereumClearSigning(unittest.TestCase):
             _, fields = await_result(
                 display_format.parse_calldata(calldata, None, None)
             )
-            return [label for (label, _, _), _, _ in fields]
+            return [label for label, _ in fields]
 
         self.assertEqual(labels(3, 7), ["Fee"])
         self.assertEqual(labels(0, 7), [])
@@ -1353,11 +1378,11 @@ class TestEthereumClearSigning(unittest.TestCase):
         # the parsed parameter keeps the full packed value
         self.assertEqual(parameters[0], packed_address)
 
-        (label, formatted, _), _, _ = fields[0]
+        label, formatted = _row(fields[0])
         self.assertEqual(label, "Beneficiary")
         self.assertEqual(formatted.lower(), "0x" + addr_hex)
 
-        (label, formatted, _), _, _ = fields[1]
+        label, formatted = _row(fields[1])
         self.assertEqual(label, "Expires")
         self.assertEqual(formatted, "2021-03-18 07:17:04")
 
@@ -1406,11 +1431,10 @@ class TestEthereumClearSigning(unittest.TestCase):
                 return make_eth_token(symbol="stETH", decimals=18, address=address)
 
         fmt = TokenAmountFormatter(const_token_address=token_addr)
-        formatted, token, addr = await_result(
-            fmt.format(2 * 10**18, None, _Defs(), None)
-        )
-        self.assertEqual(addr, token_addr)
-        self.assertEqual(token.symbol, "stETH")
+        fv = await_result(fmt.format(2 * 10**18, None, _Defs(), None))
+        formatted = fv.formatted_value
+        self.assertEqual(fv.token_address, token_addr)
+        self.assertEqual(fv.token.symbol, "stETH")
         self.assertIn("stETH", formatted)
         self.assertIn("2", formatted)
 
@@ -1445,12 +1469,11 @@ class TestEthereumClearSigning(unittest.TestCase):
         # Rendered as the raw integer with the unknown-token ticker, and no
         # token address, so the confirm screen cannot claim a token contract.
         fmt = TokenAmountFormatter()
-        formatted, token, addr = await_result(
-            fmt.format(995 * 10**15, None, self._eth_defs(), None)
-        )
+        fv = await_result(fmt.format(995 * 10**15, None, self._eth_defs(), None))
+        formatted = fv.formatted_value
         self.assertEqual(formatted, "995,000,000,000,000,000 Wei UNKN")
-        self.assertIs(token, UNKNOWN_TOKEN)
-        self.assertIsNone(addr)
+        self.assertTrue(fv.is_unknown_token())
+        self.assertIsNone(fv.token_address)
 
     def test_token_amount_without_token_is_never_native(self):
         # Even when the descriptor lists the zero address as native currency,
@@ -1458,40 +1481,38 @@ class TestEthereumClearSigning(unittest.TestCase):
         fmt = TokenAmountFormatter(
             native_currency_address=[self.ZERO_ADDRESS, self.NATIVE_SENTINEL]
         )
-        formatted, token, addr = await_result(
-            fmt.format(995 * 10**15, None, self._eth_defs(), None)
-        )
+        fv = await_result(fmt.format(995 * 10**15, None, self._eth_defs(), None))
+        formatted = fv.formatted_value
         self.assertEqual(formatted, "995,000,000,000,000,000 Wei UNKN")
-        self.assertIs(token, UNKNOWN_TOKEN)
-        self.assertIsNone(addr)
+        self.assertTrue(fv.is_unknown_token())
+        self.assertIsNone(fv.token_address)
 
     def test_token_amount_without_token_threshold(self):
         # `threshold` is compared against the raw amount, independent of
         # decimals: above it the message is shown, below it the raw value.
         fmt = TokenAmountFormatter(threshold=1000, threshold_message="Unlimited")
-        formatted, token, addr = await_result(
-            fmt.format(1000, None, self._eth_defs(), None)
-        )
+        fv = await_result(fmt.format(1000, None, self._eth_defs(), None))
+        formatted = fv.formatted_value
         self.assertIsInstance(formatted, AboveThreshold)
         self.assertEqual(formatted.message, "Unlimited")
-        self.assertIs(token, UNKNOWN_TOKEN)
-        self.assertIsNone(addr)
+        self.assertTrue(fv.is_unknown_token())
+        self.assertIsNone(fv.token_address)
 
-        formatted, token, addr = await_result(
-            fmt.format(999, None, self._eth_defs(), None)
-        )
+        fv = await_result(fmt.format(999, None, self._eth_defs(), None))
+        formatted = fv.formatted_value
         self.assertEqual(formatted, "999 Wei UNKN")
-        self.assertIs(token, UNKNOWN_TOKEN)
-        self.assertIsNone(addr)
+        self.assertTrue(fv.is_unknown_token())
+        self.assertIsNone(fv.token_address)
 
     def test_token_amount_without_token_multi_value(self):
         fmt = TokenAmountFormatter()
-        formatted, token, addr = await_result(
+        fv = await_result(
             _format_field_value(fmt, [1, 2], None, self._eth_defs(), None)
         )
+        formatted = fv.formatted_value
         self.assertEqual(formatted, "1 Wei UNKN\n2 Wei UNKN")
-        self.assertIs(token, UNKNOWN_TOKEN)
-        self.assertIsNone(addr)
+        self.assertTrue(fv.is_unknown_token())
+        self.assertIsNone(fv.token_address)
 
     def test_token_amount_explicit_zero_token_is_native(self):
         # An explicit `token: 0x000...` listed in nativeCurrencyAddress is a
@@ -1500,12 +1521,11 @@ class TestEthereumClearSigning(unittest.TestCase):
             const_token_address=self.ZERO_ADDRESS,
             native_currency_address=[self.ZERO_ADDRESS, self.NATIVE_SENTINEL],
         )
-        formatted, token, addr = await_result(
-            fmt.format(2 * 10**18, None, self._eth_defs(), None)
-        )
+        fv = await_result(fmt.format(2 * 10**18, None, self._eth_defs(), None))
+        formatted = fv.formatted_value
         self.assertEqual(formatted, "2 ETH")
-        self.assertIsNone(token)
-        self.assertIsNone(addr)
+        self.assertIsNone(fv.token)
+        self.assertIsNone(fv.token_address)
 
     # --- `calldata` fields (nested invocations) ---
 
@@ -1597,11 +1617,11 @@ class TestEthereumClearSigning(unittest.TestCase):
         # the fallback is two rows: the callee, then the raw hex blob
         callee_str = callee_str or self.CALLEE_STR
         self.assertEqual(len(fields), 2)
-        self.assertEqual(fields[0][0][:2], ("Subcall to", callee_str))
-        self.assertEqual(fields[1][0][:2], ("Wrapped call", blob.hex()))
-        for _, token, token_address in fields:
-            self.assertIsNone(token)
-            self.assertIsNone(token_address)
+        self.assertEqual(_row(fields[0]), ("Subcall to", callee_str))
+        self.assertEqual(_row(fields[1]), ("Wrapped call", blob.hex()))
+        for _, fv in fields:
+            self.assertIsNone(fv.token)
+            self.assertIsNone(fv.token_address)
 
     def test_from_proto_calldata_formatter(self):
         info = EthereumERC7730FieldInfo(
@@ -1653,16 +1673,17 @@ class TestEthereumClearSigning(unittest.TestCase):
 
         self.assertEqual(len(fields), 4)
         # built-in TRANSFER has no provider_name -> KNOWN_ADDRESSES fallback
-        self.assertEqual(fields[0][0][:2], ("(Subcall) Provider", self.CALLEE_STR))
-        self.assertEqual(fields[1][0][:2], ("(Subcall) Intent", "Send"))
-        (label, formatted, _), _, _ = fields[2]
+        self.assertEqual(_row(fields[0]), ("(Subcall) Provider", self.CALLEE_STR))
+        self.assertEqual(_row(fields[1]), ("(Subcall) Intent", "Send"))
+        label, formatted = _row(fields[2])
         self.assertEqual(label, "(Subcall) To")
         self.assertEqual(formatted.lower(), "0x" + self.RECIPIENT.hex())
-        (label, formatted, _), token, token_address = fields[3]
+        label, fv = fields[3]
+        formatted = fv.formatted_value
         self.assertEqual(label, "(Subcall) Amount")
         self.assertEqual(formatted, "2 TST")
-        self.assertEqual(token.symbol, "TST")
-        self.assertEqual(token_address, self.CALLEE)
+        self.assertEqual(fv.token.symbol, "TST")
+        self.assertEqual(fv.token_address, self.CALLEE)
         # the token was looked up by the callee address (`@.to` override)
         self.assertEqual(defs.token_requests, [self.CALLEE])
 
@@ -1674,7 +1695,7 @@ class TestEthereumClearSigning(unittest.TestCase):
         )
 
         self.assertEqual(len(fields), 4)
-        self.assertEqual(fields[1][0][:2], ("(Subcall) Intent", "Send"))
+        self.assertEqual(_row(fields[1]), ("(Subcall) Intent", "Send"))
 
     def test_calldata_scalars_descriptor(self):
         # A richer inner call: the debug-only "Trezor Test Scalars" built-in
@@ -1720,11 +1741,11 @@ class TestEthereumClearSigning(unittest.TestCase):
             ("(Subcall) Raw Bytes", "0102"),
         ]
         self.assertEqual(len(fields), len(expected))
-        for (label, value), ((got_label, got_value, _), _, _) in zip(expected, fields):
+        for (label, value), (got_label, got) in zip(expected, fields):
             self.assertEqual(got_label, label)
             if value is not None:
-                self.assertEqual(got_value, value)
-        recipient_value = fields[2][0][1]
+                self.assertEqual(got.formatted_value, value)
+        recipient_value = fields[2][1].formatted_value
         self.assertEqual(recipient_value.lower(), "0x" + self.RECIPIENT.hex())
 
     def test_calldata_no_inner_format_raw_fallback(self):
@@ -1775,18 +1796,18 @@ class TestEthereumClearSigning(unittest.TestCase):
             clear_signing_definitions.all_display_formats = original
 
         self.assertEqual(len(fields), 4)
-        self.assertEqual(fields[0][0][:2], ("(Subcall) Provider", self.CALLEE_STR))
-        self.assertEqual(fields[1][0][:2], ("(Subcall) Intent", "Middle"))
+        self.assertEqual(_row(fields[0]), ("(Subcall) Provider", self.CALLEE_STR))
+        self.assertEqual(_row(fields[1]), ("(Subcall) Intent", "Middle"))
         # the middle format's calldata field degraded to callee + raw hex
-        (label, formatted, _), _, _ = fields[2]
+        label, formatted = _row(fields[2])
         self.assertEqual(label, "(Subcall) Subcall to")
         self.assertEqual(formatted.lower(), "0x" + innermost_callee.hex())
         self.assertEqual(
-            fields[3][0][:2],
+            _row(fields[3]),
             ("(Subcall) Inner call", innermost_blob.hex()),
         )
         # the transfer was never resolved: no third-level formatting happened
-        self.assertFalse(any("Send" == f[0][1] for f in fields))
+        self.assertFalse(any("Send" == f[1].formatted_value for f in fields))
 
     def test_calldata_invalid_values_rejected(self):
         msg, defs = self._msg(), self._defs()
@@ -1836,7 +1857,7 @@ class TestEthereumClearSigning(unittest.TestCase):
                 override_callee=override,
             )
         )
-        self.assertEqual(fields[0][0][1], override.hex())
+        self.assertEqual(fields[0][1].formatted_value, override.hex())
 
         for path in (ContainerPath.From, ContainerPath.Value):
             with self.assertRaises(InvalidFormatDefinition):
@@ -1892,11 +1913,12 @@ class TestEthereumClearSigning(unittest.TestCase):
             clear_signing_definitions.all_display_formats = original
 
         self.assertEqual(len(fields), 3)
-        (label, formatted, _), token, token_address = fields[2]
+        label, fv = fields[2]
+        formatted = fv.formatted_value
         self.assertEqual(label, "(Subcall) Minimum to Receive")
         self.assertEqual(formatted, "995 Wei UNKN")
-        self.assertIs(token, UNKNOWN_TOKEN)
-        self.assertIsNone(token_address)
+        self.assertTrue(fv.is_unknown_token())
+        self.assertIsNone(fv.token_address)
 
     # --- arrays of subcalls (`bytes[] data`, e.g. a multicall) ---
 
@@ -1954,16 +1976,17 @@ class TestEthereumClearSigning(unittest.TestCase):
         self.assertEqual(len(fields), 8)
         for n, group in ((1, fields[:4]), (2, fields[4:])):
             prefix = f"(Subcall #{n}) "
-            self.assertEqual(group[0][0][:2], (prefix + "Provider", self.CALLEE_STR))
-            self.assertEqual(group[1][0][:2], (prefix + "Intent", "Send"))
-            (label, formatted, _), _, _ = group[2]
+            self.assertEqual(_row(group[0]), (prefix + "Provider", self.CALLEE_STR))
+            self.assertEqual(_row(group[1]), (prefix + "Intent", "Send"))
+            label, formatted = _row(group[2])
             self.assertEqual(label, prefix + "To")
             self.assertEqual(formatted.lower(), "0x" + self.RECIPIENT.hex())
-            (label, formatted, _), token, token_address = group[3]
+            label, fv = group[3]
+            formatted = fv.formatted_value
             self.assertEqual(label, prefix + "Amount")
             self.assertEqual(formatted, "2 TST")
-            self.assertEqual(token.symbol, "TST")
-            self.assertEqual(token_address, self.CALLEE)
+            self.assertEqual(fv.token.symbol, "TST")
+            self.assertEqual(fv.token_address, self.CALLEE)
         self.assertEqual(defs.token_requests, [self.CALLEE, self.CALLEE])
 
     def test_calldata_array_parallel_callees(self):
@@ -1976,8 +1999,8 @@ class TestEthereumClearSigning(unittest.TestCase):
         )
 
         self.assertEqual(len(fields), 8)
-        self.assertEqual(fields[0][0][:2], ("(Subcall #1) Provider", self.CALLEE_STR))
-        (label, provider, _), _, _ = fields[4]
+        self.assertEqual(_row(fields[0]), ("(Subcall #1) Provider", self.CALLEE_STR))
+        label, provider = _row(fields[4])
         self.assertEqual(label, "(Subcall #2) Provider")
         self.assertEqual(provider.lower(), "0x" + other_callee.hex())
         # each subcall's token resolves via its own callee
@@ -1991,12 +2014,12 @@ class TestEthereumClearSigning(unittest.TestCase):
         fields, _ = self._expand_array([bad_blob, good_blob])
 
         self.assertEqual(len(fields), 6)
-        self.assertEqual(fields[0][0][:2], ("(Subcall #1) To", self.CALLEE_STR))
+        self.assertEqual(_row(fields[0]), ("(Subcall #1) To", self.CALLEE_STR))
         self.assertEqual(
-            fields[1][0][:2],
+            _row(fields[1]),
             ("(Subcall #1) Wrapped call", bad_blob.hex()),
         )
-        self.assertEqual(fields[2][0][:2], ("(Subcall #2) Provider", self.CALLEE_STR))
+        self.assertEqual(_row(fields[2]), ("(Subcall #2) Provider", self.CALLEE_STR))
 
     def test_calldata_array_empty(self):
         # An empty subcall array legitimately contributes no rows.
@@ -2409,13 +2432,15 @@ class TestABIValueFromProto(unittest.TestCase):
         self.assertEqual(parameters[0][3][7], amount)
         self.assertEqual(parameters[0][3][2], [])  # empty srcReceivers
 
-        (label, formatted, _), token, token_address = fields[0]
+        label, fv = fields[0]
+
+        formatted = fv.formatted_value
         self.assertEqual(label, "Amount to Send")
-        self.assertEqual(token_address, src_token)
-        self.assertEqual(token.symbol, "TST")
+        self.assertEqual(fv.token_address, src_token)
+        self.assertEqual(fv.token.symbol, "TST")
         self.assertIn("2.5", formatted)
 
-        (label, formatted, _), _, _ = fields[1]
+        label, formatted = _row(fields[1])
         self.assertEqual(label, "Beneficiary")
         self.assertEqual(formatted.lower(), "0x" + receiver.hex())
 
