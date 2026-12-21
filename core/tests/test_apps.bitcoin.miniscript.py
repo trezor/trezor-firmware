@@ -17,6 +17,7 @@ from trezor.wire import DataError
 
 from apps.bitcoin import miniscript
 from apps.bitcoin.keychain import _get_coin_by_name, _get_keychain_for_coin
+from apps.bitcoin.miniscript.get_address import _derive_address
 from apps.common import paths, safety_checks
 from apps.common.coininfo import CoinInfo
 from apps.common.keychain import ForbiddenKeyPath, get_keychain
@@ -177,6 +178,19 @@ class TestMiniscript(TestCaseWithSeed):
         )
         return miniscript.RegisteredPolicy(policy, info, coin)
 
+    def derive_address(
+        self,
+        registered: miniscript.RegisteredPolicy,
+        derivation: MiniscriptDerivation,
+        *,
+        display: bool,
+    ):
+        return await_result(
+            _derive_address(
+                self.keychain, self.coin, registered, derivation, show_display=display
+            )
+        )
+
     def test_valid(self):
         for descriptor, keys_count, *tests in vectors:
             keys = self.derive_keys(keys_count)
@@ -289,7 +303,20 @@ class TestMiniscript(TestCaseWithSeed):
         safety_checks.apply_setting(SafetyCheckLevel.PromptTemporarily)
         self.assertFalse(safety_checks.is_strict())
         with _approve_path_warning():
-            self.register("wsh(pk(@0/<0;1>/*))", keys=keys)
+            registered = self.register("wsh(pk(@0/<0;1>/*))", keys=keys)
+
+        derivation = MiniscriptDerivation(internal=False, index=0)
+        with _approve_path_warning():
+            self.derive_address(registered, derivation, display=True)
+        # no confirmation
+        self.derive_address(registered, derivation, display=False)
+
+        # back to strict mode
+        safety_checks.apply_setting(SafetyCheckLevel.Strict)
+        with self.assertRaises(ForbiddenKeyPath):
+            self.derive_address(registered, derivation, display=True)
+        with self.assertRaises(ForbiddenKeyPath):
+            self.derive_address(registered, derivation, display=False)
 
     @mock_storage
     def test_singlesig_paths(self):
@@ -299,13 +326,22 @@ class TestMiniscript(TestCaseWithSeed):
         # warn on unknown path (same coin, BIP-84 instead of BIP-48)
         self.assertTrue(safety_checks.is_strict())
         with _approve_path_warning():
-            self.register("wsh(pk(@0/<0;1>/*))", keys=keys)
+            registered = self.register("wsh(pk(@0/<0;1>/*))", keys=keys)
+        derivation = MiniscriptDerivation(internal=False, index=0)
+        with _approve_path_warning():
+            self.derive_address(registered, derivation, display=True)
+        # no confirmation
+        self.derive_address(registered, derivation, display=False)
 
         # same with disabled safety checks
         safety_checks.apply_setting(SafetyCheckLevel.PromptTemporarily)
         self.assertFalse(safety_checks.is_strict())
         with _approve_path_warning():
             self.register("wsh(pk(@0/<0;1>/*))", keys=keys)
+        with _approve_path_warning():
+            self.derive_address(registered, derivation, display=True)
+        # no confirmation
+        self.derive_address(registered, derivation, display=False)
 
 
 class _approve_path_warning:
