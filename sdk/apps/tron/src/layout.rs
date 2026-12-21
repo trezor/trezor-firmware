@@ -145,10 +145,21 @@ pub fn confirm_trx_transfer(
     contract: &TronTransferContract,
     account_details: (Option<&str>, &str),
 ) -> Result<()> {
-    confirm_tron_send(
-        (&format_trx_amount(contract.amount), TRX),
-        account_details,
-        &get_encoded_address(&contract.to_address).c()?,
+    let address = get_encoded_address(&contract.to_address).c()?;
+    let account = account_facts(account_details.0, account_details.1);
+    let recipient = [Field::address(tr!("words__recipient"), &address)];
+
+    ui::review("send", tr!("words__send"), &recipient)
+        .extras(&[Extra::new(tr!("address_details__account_info"), &account)])
+        .confirm()
+        .c()?;
+
+    let amount = format_trx_amount(contract.amount);
+    confirm_tron_summary(
+        tr!("words__send"),
+        Some((&amount, TRX)),
+        None,
+        Some(account_details),
     )
 }
 
@@ -189,27 +200,6 @@ fn confirm_tron_summary(
         .account(tr!("address_details__account_info"), &account)
         .confirm_strong()
         .c()
-}
-
-fn confirm_tron_send(
-    amount: Amount,
-    account_details: (Option<&str>, &str),
-    address: &str,
-) -> Result<()> {
-    let account = account_facts(account_details.0, account_details.1);
-    let recipient = [Field::address(tr!("words__recipient"), address)];
-
-    ui::review("send", tr!("words__send"), &recipient)
-        .extras(&[Extra::new(tr!("address_details__account_info"), &account)])
-        .confirm()
-        .c()?;
-
-    confirm_tron_summary(
-        tr!("words__send"),
-        Some(amount),
-        None,
-        Some(account_details),
-    )
 }
 
 pub fn confirm_tron_transfer(
