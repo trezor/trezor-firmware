@@ -50,35 +50,19 @@ pub fn format_energy_amount(amount: u64) -> String {
 }
 
 fn format_amount_from_digits(digits: &str, decimals: usize) -> String {
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3 + 3);
+    let (int_part, frac_part) = digits.split_at(digits.len().saturating_sub(decimals));
+    let leading_zeros = decimals - frac_part.len();
+    let frac_part = frac_part.trim_end_matches('0');
 
-    if decimals == 0 {
-        push_grouped_digits(&mut out, digits);
-        return out;
-    }
-
-    if digits.len() <= decimals {
-        out.push('0');
+    let mut out = String::new();
+    push_grouped_digits(&mut out, if int_part.is_empty() { "0" } else { int_part });
+    if !frac_part.is_empty() {
         out.push('.');
-        for _ in 0..(decimals - digits.len()) {
+        for _ in 0..leading_zeros {
             out.push('0');
         }
-        out.push_str(digits);
-    } else {
-        let split = digits.len() - decimals;
-        let (int_part, frac_part) = digits.split_at(split);
-        push_grouped_digits(&mut out, int_part);
-        out.push('.');
         out.push_str(frac_part);
     }
-
-    while out.ends_with('0') {
-        out.pop();
-    }
-    if out.ends_with('.') {
-        out.pop();
-    }
-
     out
 }
 
@@ -149,6 +133,9 @@ mod tests {
         assert_eq!(format_token_amount(&amount(0), 6), "0");
         assert_eq!(format_token_amount(&amount(1), 6), "0.000001");
         assert_eq!(format_token_amount(&amount(1_500_000), 6), "1.5");
+        assert_eq!(format_token_amount(&amount(1_000_000), 6), "1");
+        assert_eq!(format_token_amount(&amount(100), 6), "0.0001");
+        assert_eq!(format_token_amount(&amount(10), 0), "10");
         assert_eq!(
             format_token_amount(&amount(1_234_567_000), 0),
             "1,234,567,000"
