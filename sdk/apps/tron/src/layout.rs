@@ -283,7 +283,7 @@ pub fn confirm_tron_voting(votes: &[TronVote]) -> Result<()> {
         .c()
 }
 
-fn confirm_ethereum_unknown_contract_warning() -> Result<()> {
+fn confirm_unknown_contract_warning() -> Result<()> {
     let content = uformat!(
         "{} {}",
         tr!("ethereum__unknown_contract_address"),
@@ -301,7 +301,7 @@ pub fn confirm_unknown_smart_contract(
     fee_limit: u64,
     trx_value: Option<u64>,
 ) -> Result<()> {
-    confirm_ethereum_unknown_contract_warning().c()?;
+    confirm_unknown_contract_warning().c()?;
 
     let contract_address = get_encoded_address(&contract.contract_address).c()?;
     let address = [Field::address(tr!("words__address"), &contract_address)];
