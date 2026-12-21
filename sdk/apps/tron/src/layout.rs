@@ -161,15 +161,11 @@ pub fn confirm_trx_transfer(
         .c()?;
 
     let amount = format_trx_amount(contract.amount);
-    confirm_tron_summary(
-        tr!("words__send"),
-        Some(Amount {
-            value: &amount,
-            ticker: TRX,
-        }),
-        None,
-        Some(account_details),
-    )
+    ui::summary("summary", tr!("words__send"))
+        .amount(tr!("words__amount"), &amount, TRX)
+        .account(tr!("address_details__account_info"), &account)
+        .confirm_strong()
+        .c()
 }
 
 /// A formatted amount and its ticker.
@@ -178,23 +174,19 @@ struct Amount<'a> {
     ticker: &'a str,
 }
 
-fn confirm_tron_summary(
+/// The summary of a contract call: the TRX sent along, if any, and the fee limit.
+fn confirm_fee_summary(
+    step: &str,
     title: &str,
-    amount: Option<Amount>,
-    fee: Option<Amount>,
-    account_details: Option<(Option<&str>, &str)>,
+    native_amount: Option<&str>,
+    fee: &str,
 ) -> Result<()> {
-    let account = account_details.map_or_else(Vec::new, |(name, path)| account_facts(name, path));
-
-    let mut summary = ui::summary("summary", title);
-    if let Some(Amount { value, ticker }) = amount {
-        summary = summary.amount(tr!("words__amount"), value, ticker);
-    }
-    if let Some(Amount { value, ticker }) = fee {
-        summary = summary.fee(tr!("words__fee_limit"), value, ticker);
+    let mut summary = ui::summary(step, title);
+    if let Some(native_amount) = native_amount {
+        summary = summary.amount(tr!("words__amount"), native_amount, TRX);
     }
     summary
-        .account(tr!("address_details__account_info"), &account)
+        .fee(tr!("words__fee_limit"), fee, SUN)
         .confirm_strong()
         .c()
 }
@@ -221,14 +213,7 @@ fn confirm_tron_transfer(
         .confirm()
         .c()?;
 
-    let mut summary = ui::summary("transfer/summary", title);
-    if let Some(native_amount) = native_amount_str {
-        summary = summary.amount(tr!("words__amount"), native_amount, TRX);
-    }
-    summary
-        .fee(tr!("words__fee_limit"), maximum_fee, SUN)
-        .confirm_strong()
-        .c()
+    confirm_fee_summary("transfer/summary", title, native_amount_str, maximum_fee)
 }
 
 fn confirm_tron_approve(
@@ -273,14 +258,7 @@ fn confirm_tron_approve(
     let amount = [allowance, Field::text(tr!("words__chain"), "Tron")];
     ui::review("approve/amount", title, &amount).confirm().c()?;
 
-    let mut summary = ui::summary("approve/summary", title);
-    if let Some(native_amount) = native_amount_str {
-        summary = summary.amount(tr!("words__amount"), native_amount, TRX);
-    }
-    summary
-        .fee(tr!("words__fee_limit"), maximum_fee, SUN)
-        .confirm_strong()
-        .c()
+    confirm_fee_summary("approve/summary", title, native_amount_str, maximum_fee)
 }
 
 pub fn confirm_tron_voting<'a>(items: &'a [Field<'a>]) -> Result<()> {
@@ -325,14 +303,11 @@ pub fn confirm_unknown_smart_contract(
 
     let amount = trx_value.map(format_trx_amount);
     let fee = format_energy_amount(fee_limit);
-    confirm_tron_summary(
+    confirm_fee_summary(
+        "summary",
         tr!("words__title_summary"),
-        amount.as_deref().map(|value| Amount { value, ticker: TRX }),
-        Some(Amount {
-            value: &fee,
-            ticker: SUN,
-        }),
-        None,
+        amount.as_deref(),
+        &fee,
     )
 }
 
