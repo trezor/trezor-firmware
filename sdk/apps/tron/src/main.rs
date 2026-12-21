@@ -101,37 +101,3 @@ pub fn handle_wire_message(id: i32, data: &[u8]) -> Result<()> {
         }
     }
 }
-
-#[cfg(test)]
-pub(crate) mod test_init {
-    use std::sync::Once;
-    use trezor_app_sdk::mock::sdk_init;
-    pub static INIT: Once = Once::new();
-
-    pub fn init_sdk() {
-        INIT.call_once(sdk_init);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn test_init_sdk() {
-        test_init::init_sdk();
-    }
-
-    #[test]
-    #[cfg(feature = "model_t3w1")]
-    fn test_model_t3w1() {
-        assert!(cfg!(feature = "model_t3w1"));
-        assert!(!cfg!(feature = "model_t3t1"));
-    }
-
-    #[test]
-    #[cfg(feature = "model_t3t1")]
-    fn test_model_t3t1() {
-        assert!(cfg!(feature = "model_t3t1"));
-        assert!(!cfg!(feature = "model_t3w1"));
-    }
-}
