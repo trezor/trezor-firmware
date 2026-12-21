@@ -25,15 +25,6 @@ impl uWrite for StringWriter {
 // instead of `write!`
 #[macro_export]
 macro_rules! uformat {
-    (len:$len:expr, $($tt:tt)*) => {
-        {
-            let mut s = heapless::String::<$len>::new();
-            let Ok(()) = ufmt::uwrite!(&mut s, $($tt)*) else {
-                panic!("uformat: string too long");
-            };
-            s
-        }
-    };
     ($($tt:tt)*) => {
         {
             let mut s = $crate::strutil::StringWriter::new();
