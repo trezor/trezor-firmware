@@ -442,7 +442,7 @@ def prepare_test_ctx(request: pytest.FixtureRequest) -> PrepareTestCtx:
 
     For fixtures that provide their own device, e.g. a per-test emulator:
 
-        with prepare_test_ctx(lambda: emu.client) as test_ctx:
+        with prepare_test_ctx(emu.client) as test_ctx:
             yield ...
 
     See `_prepare_test_ctx` for what it does. Provided as a fixture so that
