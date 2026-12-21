@@ -79,25 +79,22 @@ pub fn confirm_delegate_resource(
         Field::text(tr!("words__resource"), resource_name(resource)),
     ];
     let review = ui::review("delegate/resource", title, &summary);
-    if lock_period.is_none() {
-        review.confirm_strong().c()?;
-    } else {
-        review.confirm().c()?;
-    }
+    match lock_period {
+        None => review.confirm_strong().c(),
+        Some(lock_period) => {
+            review.confirm().c()?;
 
-    if let Some(lock_period) = lock_period {
-        let time = format_blocks_as_time(lock_period);
-        let blocks = chunkify_number(lock_period);
-        let lock = [
-            Field::text(tr!("tron__lockperiod_time"), &time),
-            Field::text(tr!("tron__lockperiod_blocks"), &blocks),
-        ];
-        ui::review("delegate/lock_period", tr!("tron__lock_period"), &lock)
-            .confirm_strong()
-            .c()?;
+            let time = format_blocks_as_time(lock_period);
+            let blocks = chunkify_number(lock_period);
+            let lock = [
+                Field::text(tr!("tron__lockperiod_time"), &time),
+                Field::text(tr!("tron__lockperiod_blocks"), &blocks),
+            ];
+            ui::review("delegate/lock_period", tr!("tron__lock_period"), &lock)
+                .confirm_strong()
+                .c()
+        }
     }
-
-    Ok(())
 }
 
 pub fn confirm_undelegate_resource(
