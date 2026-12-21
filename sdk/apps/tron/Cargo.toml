@@ -28,6 +28,7 @@ paths = [
 trezor-app-sdk = { path = "../../crates/trezor-app-sdk" }
 prost = { version = "0.14.1", default-features = false, features = ["derive"] }
 ufmt = { version = "0.2.0", default-features = false }
+hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
 # token table tests check the addresses against their base58check form

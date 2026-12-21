@@ -10,11 +10,10 @@ use crate::{
         TronResourceCode, TronTransferContract, TronTriggerSmartContract,
         tron_vote_witness_contract::TronVote,
     },
-    strutil::hex_encode,
     uformat,
 };
 use trezor_app_sdk::{
-    Error, Result, ResultExt,
+    Result, ResultExt,
     ui::{self, Extra, Field},
 };
 
@@ -311,7 +310,7 @@ pub fn confirm_unknown_smart_contract(
 
     // The calldata as hex: the app picks the encoding, core groups and pages it
     // like any other value to compare.
-    let data_hex = hex_encode(&contract.data).map_err(|_| Error::DataError("calldata too long"))?;
+    let data_hex = hex::encode(&contract.data);
     let data = [Field::address(tr!("ethereum__title_input_data"), &data_hex)];
     ui::review("contract/data", tr!("ethereum__title_input_data"), &data)
         .confirm()

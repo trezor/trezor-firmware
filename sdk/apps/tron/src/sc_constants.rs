@@ -13,12 +13,11 @@ pub(crate) const SC_FUNC_SIG_APPROVE: [u8; 4] = [0x09, 0x5e, 0xa7, 0xb3];
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::strutil::hex_encode;
 
     // Verify constants match the hex strings they replaced
     #[test]
     fn test_sc_func_sig_constants() {
-        assert_eq!(hex_encode(&SC_FUNC_SIG_TRANSFER).unwrap(), "a9059cbb");
-        assert_eq!(hex_encode(&SC_FUNC_SIG_APPROVE).unwrap(), "095ea7b3");
+        assert_eq!(hex::encode(SC_FUNC_SIG_TRANSFER), "a9059cbb");
+        assert_eq!(hex::encode(SC_FUNC_SIG_APPROVE), "095ea7b3");
     }
 }
