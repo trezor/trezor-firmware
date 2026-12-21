@@ -35,7 +35,7 @@ pub fn confirm_note(note: &str) -> Result<()> {
 pub fn confirm_freeze_operations(
     owner_address: &[u8],
     balance: u64,
-    resource: i32,
+    resource: TronResourceCode,
     title: &str,
 ) -> Result<()> {
     let address = get_encoded_address(owner_address).c()?;
@@ -52,18 +52,17 @@ pub fn confirm_freeze_operations(
         .c()
 }
 
-fn resource_name(resource: i32) -> &'static str {
-    if resource == TronResourceCode::Energy as i32 {
-        "Energy"
-    } else {
-        "Bandwidth"
+fn resource_name(resource: TronResourceCode) -> &'static str {
+    match resource {
+        TronResourceCode::Bandwidth => "Bandwidth",
+        TronResourceCode::Energy => "Energy",
     }
 }
 
 pub fn confirm_delegate_resource(
     receiver_address: &[u8],
     balance: u64,
-    resource: i32,
+    resource: TronResourceCode,
     lock_period: Option<u64>,
 ) -> Result<()> {
     let title = tr!("tron__delegate_resource");
@@ -104,7 +103,7 @@ pub fn confirm_delegate_resource(
 pub fn confirm_undelegate_resource(
     receiver_address: &[u8],
     balance: u64,
-    resource: i32,
+    resource: TronResourceCode,
 ) -> Result<()> {
     let title = tr!("tron__undelegate_resource");
     let address = get_encoded_address(receiver_address).c()?;

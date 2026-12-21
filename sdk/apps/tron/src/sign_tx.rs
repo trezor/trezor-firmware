@@ -296,11 +296,9 @@ fn process_contract(
     })
 }
 
-/// `resource` if it is a known `TronResourceCode`: an unknown one would show as Bandwidth.
-fn resource(resource: i32) -> Result<i32> {
-    TronResourceCode::try_from(resource)
-        .map(|_| resource)
-        .map_err(|_| Error::DataError("Tron: invalid resource"))
+/// Decodes `resource`; proto3 keeps unknown enum values as `i32`.
+fn resource(resource: i32) -> Result<TronResourceCode> {
+    TronResourceCode::try_from(resource).map_err(|_| Error::DataError("Tron: invalid resource"))
 }
 
 pub(crate) fn request_contract() -> Result<(TronRawContractType, Vec<u8>)> {
@@ -422,7 +420,7 @@ mod tests {
 
     #[test]
     fn resource_rejects_unknown_values() {
-        assert_eq!(resource(TronResourceCode::Energy as i32).unwrap(), 1);
+        assert_eq!(resource(1).unwrap(), TronResourceCode::Energy);
         // TRON_POWER: would show as Bandwidth
         assert!(resource(2).is_err());
     }
