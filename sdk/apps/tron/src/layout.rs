@@ -163,14 +163,20 @@ pub fn confirm_trx_transfer(
     let amount = format_trx_amount(contract.amount);
     confirm_tron_summary(
         tr!("words__send"),
-        Some((&amount, TRX)),
+        Some(Amount {
+            value: &amount,
+            ticker: TRX,
+        }),
         None,
         Some(account_details),
     )
 }
 
-/// An amount as Tron passes it on: the number, then its ticker.
-type Amount<'a> = (&'a str, &'a str);
+/// A formatted amount and its ticker.
+struct Amount<'a> {
+    value: &'a str,
+    ticker: &'a str,
+}
 
 fn confirm_tron_summary(
     title: &str,
@@ -181,11 +187,11 @@ fn confirm_tron_summary(
     let account = account_details.map_or_else(Vec::new, |(name, path)| account_facts(name, path));
 
     let mut summary = ui::summary("summary", title);
-    if let Some((amount, ticker)) = amount {
-        summary = summary.amount(tr!("words__amount"), amount, ticker);
+    if let Some(Amount { value, ticker }) = amount {
+        summary = summary.amount(tr!("words__amount"), value, ticker);
     }
-    if let Some((fee, ticker)) = fee {
-        summary = summary.fee(tr!("words__fee_limit"), fee, ticker);
+    if let Some(Amount { value, ticker }) = fee {
+        summary = summary.fee(tr!("words__fee_limit"), value, ticker);
     }
     summary
         .account(tr!("address_details__account_info"), &account)
@@ -193,9 +199,12 @@ fn confirm_tron_summary(
         .c()
 }
 
-pub fn confirm_tron_transfer(
+fn confirm_tron_transfer(
     recipient_addr: &str,
-    (amount_str, ticker): Amount,
+    Amount {
+        value: amount_str,
+        ticker,
+    }: Amount,
     maximum_fee: &str,
     native_amount_str: Option<&str>,
 ) -> Result<()> {
@@ -224,7 +233,10 @@ pub fn confirm_tron_transfer(
 
 fn confirm_tron_approve(
     recipient_addr: &str,
-    (amount_str, ticker): Amount,
+    Amount {
+        value: amount_str,
+        ticker,
+    }: Amount,
     is_revoke: bool,
     maximum_fee: &str,
     native_amount_str: Option<&str>,
@@ -315,8 +327,11 @@ pub fn confirm_unknown_smart_contract(
     let fee = format_energy_amount(fee_limit);
     confirm_tron_summary(
         tr!("words__title_summary"),
-        amount.as_deref().map(|amount| (amount, TRX)),
-        Some((&fee, SUN)),
+        amount.as_deref().map(|value| Amount { value, ticker: TRX }),
+        Some(Amount {
+            value: &fee,
+            ticker: SUN,
+        }),
         None,
     )
 }
@@ -346,7 +361,10 @@ pub fn confirm_known_trc20_smart_contract(
 
         confirm_tron_approve(
             &get_encoded_address(recipient_addr).c()?,
-            (&amount_str, token_symbol),
+            Amount {
+                value: &amount_str,
+                ticker: token_symbol,
+            },
             is_revoke,
             &format_energy_amount(fee_limit),
             native_amount_str,
@@ -355,10 +373,10 @@ pub fn confirm_known_trc20_smart_contract(
     } else {
         confirm_tron_transfer(
             &get_encoded_address(recipient_addr).c()?,
-            (
-                &format_token_amount(U256::from_big_endian(amount_arg), token_decimals),
-                token_symbol,
-            ),
+            Amount {
+                value: &format_token_amount(U256::from_big_endian(amount_arg), token_decimals),
+                ticker: token_symbol,
+            },
             &format_energy_amount(fee_limit),
             native_amount_str,
         )
