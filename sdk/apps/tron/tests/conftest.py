@@ -337,7 +337,7 @@ def session(
 
     if setup_params.pin:
         session.lock()
-    # the built-in app's tests call `trezorlib.tron`, which the app answers
+    # the app answers `trezorlib.tron.get_address` and the tests' own `sign_tx`
     app_session = ExtAppSession(
         session, setup_params.extapp_instance_id, app_messages.MessageType
     )
@@ -488,7 +488,8 @@ def pytest_configure(config: "Config") -> None:
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Expected differences from the built-in app, whose tests run unchanged."""
+    """Expected differences from the built-in app, whose address tests run
+    unchanged."""
     for item in items:
         if item.nodeid.endswith("tests/test_get_address.py::test_invalid_path"):
             item.add_marker(

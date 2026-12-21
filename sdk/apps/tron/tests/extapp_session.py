@@ -14,11 +14,12 @@
 # You should have received a copy of the License along with this library.
 # If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.
 
-"""A session that sends the built-in app's messages to the loaded extapp.
+"""A session that sends the app's messages to the loaded extapp.
 
-The app's messages have the same names and encoding as the firmware's
-(`TronSignTx`, ...), so the built-in app's tests and `trezorlib.tron` run
-unchanged against the app.
+A message goes to the app if the app has one of that name. `TronGetAddress`
+and the responses have the same names and encoding as the firmware's, so
+`trezorlib.tron.get_address` and the built-in app's address tests run
+unchanged against the app. Signing takes the app's own `TronSignTx`.
 """
 
 from __future__ import annotations

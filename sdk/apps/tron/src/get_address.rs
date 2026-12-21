@@ -6,7 +6,7 @@ use crate::{
 use trezor_app_sdk::{Result, ResultExt, crypto, ui};
 
 pub(crate) fn get_address(msg: TronGetAddress) -> Result<TronAddress> {
-    let address = derive_address(&msg.address_n).c()?;
+    let address = derive_address(&msg.address_n).c()?.encode();
     let mac = crypto::get_address_mac(&msg.address_n, &address, SLIP44_ID).c()?;
 
     if msg.show_display {

@@ -1,9 +1,49 @@
-use alloc::string::String;
+use alloc::{string::String, vec::Vec};
 use trezor_app_sdk::crypto::{self, CanonicalSig, HasherExt as _, HashingAlgorithm};
 use trezor_app_sdk::{Error, Result, ResultExt};
 
 pub const COIN: &str = "Tron";
 pub const SLIP44_ID: u32 = 195;
+
+/// A Tron address: the `0x41` prefix and the 20-byte hash of a public key or
+/// of a contract.
+#[derive(PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+pub(crate) struct Address([u8; Self::LEN]);
+
+impl Address {
+    const LEN: usize = 21;
+    const PREFIX: u8 = 0x41;
+
+    pub(crate) fn from_hash(hash: &[u8; 20]) -> Self {
+        let mut bytes = [Self::PREFIX; Self::LEN];
+        bytes[1..].copy_from_slice(hash);
+        Self(bytes)
+    }
+
+    pub(crate) fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    /// The address as the person reads it, in Base58Check.
+    pub(crate) fn encode(&self) -> String {
+        crypto::base58check_encode(&self.0)
+    }
+}
+
+/// Accepts what a node does: 21 bytes, the first of them the prefix.
+// `addressValid` in
+// https://github.com/tronprotocol/java-tron/blob/1691fddbd4f8df35df31713cc7772273d7d03360/common/src/main/java/org/tron/common/utils/DecodeUtil.java
+impl TryFrom<Vec<u8>> for Address {
+    type Error = Error;
+
+    fn try_from(bytes: Vec<u8>) -> Result<Self> {
+        match <[u8; Self::LEN]>::try_from(bytes) {
+            Ok(bytes) if bytes[0] == Self::PREFIX => Ok(Self(bytes)),
+            _ => Err(Error::DataError("Invalid address")),
+        }
+    }
+}
 
 /// The uncompressed public key at `address_n` on Tron's curve.
 fn get_uncompressed_public_key(address_n: &[u32]) -> Result<[u8; 65]> {
@@ -29,20 +69,33 @@ fn get_pubkey_hash(address_n: &[u32]) -> Result<[u8; 20]> {
     Ok(hash.as_ref()[12..].try_into().unwrap())
 }
 
-/// The address at `address_n`: the `0x41` prefix and the public key hash, encoded.
-pub(crate) fn derive_address(address_n: &[u32]) -> Result<String> {
-    let mut address_bytes = [0u8; 21];
-    address_bytes[0] = 0x41;
-    address_bytes[1..].copy_from_slice(&get_pubkey_hash(address_n).c()?);
-    get_encoded_address(&address_bytes).c()
+/// The address of the key at `address_n`.
+pub(crate) fn derive_address(address_n: &[u32]) -> Result<Address> {
+    Ok(Address::from_hash(&get_pubkey_hash(address_n).c()?))
 }
 
-pub(crate) fn get_encoded_address(address_bytes: &[u8]) -> Result<String> {
-    let address = crypto::base58check_encode(address_bytes);
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::vec;
 
-    if address.len() != 34 || !address.starts_with('T') {
-        return Err(Error::DataError("Invalid address"));
+    #[test]
+    fn address_is_21_bytes_with_the_prefix() {
+        let address = [vec![0x41], vec![7; 20]].concat();
+        assert_eq!(
+            Address::try_from(address.clone()).unwrap(),
+            Address::from_hash(&[7; 20])
+        );
+
+        let mut wrong_prefix = address.clone();
+        wrong_prefix[0] = 0x42;
+        for invalid in [
+            wrong_prefix,
+            address[..20].to_vec(),
+            [address.as_slice(), &[7]].concat(),
+            vec![],
+        ] {
+            assert!(Address::try_from(invalid).is_err());
+        }
     }
-
-    Ok(address)
 }

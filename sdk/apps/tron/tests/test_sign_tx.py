@@ -19,43 +19,42 @@ import json
 
 import pytest
 
-from trezorlib import messages, protobuf, tron
+from trezorlib import messages
 from trezorlib.debuglink import DebugSession as Session
 from trezorlib.debuglink import LayoutType
 from trezorlib.exceptions import Cancelled, TrezorFailure
-from trezorlib.tools import parse_path
+from trezorlib.tools import Address, parse_path
 
 from .common import COMMON_FIXTURES_DIR, parametrize_using_common_fixtures
+from .generated import messages as app_messages
 from .input_flows import InputFlowConfirmAllWarnings
 
 pytestmark = [pytest.mark.altcoin, pytest.mark.tron, pytest.mark.models("core")]
 
 
+def sign_tx(session: Session, address_n: Address, raw_data: bytes) -> bytes:
+    """Sign a transaction given as a node encodes it, its `raw_data_hex`."""
+    response = session.call(
+        app_messages.TronSignTx(address_n=address_n, raw_data=raw_data),
+        expect=messages.TronSignature,
+    )
+    return response.signature
+
+
 @parametrize_using_common_fixtures("sign_tx.json")
 def test_sign_tx(session: Session, parameters: dict, result: dict):
     address_n = parse_path(parameters["address_n"])
-    tx = protobuf.dict_to_proto(messages.TronSignTx, parameters["tx"])
-    contract = make_contract(parameters["contract"])
-
-    parsed_tx, parsed_contract = tron.from_raw_data(
-        bytes.fromhex(parameters["raw_data_hex"])
-    )
-    assert parsed_tx == tx
-    assert parsed_contract == contract
+    raw_data = bytes.fromhex(parameters["raw_data_hex"])
 
     with session.test_ctx as client:
         if not session.debug.legacy_debug:
             client.set_input_flow(InputFlowConfirmAllWarnings(client).get())
         if "signature" in result:
-            response = tron.sign_tx(
-                session, tx, contract, address_n, parameters.get("chunkify", True)
-            )
-            assert response.signature == binascii.unhexlify(result["signature"])
+            signature = sign_tx(session, address_n, raw_data)
+            assert signature == binascii.unhexlify(result["signature"])
         elif "error_message" in result:
             with pytest.raises(TrezorFailure, match=result["error_message"]):
-                tron.sign_tx(
-                    session, tx, contract, address_n, parameters.get("chunkify", True)
-                )
+                sign_tx(session, address_n, raw_data)
         else:
             assert False, "Invalid expected result"
 
@@ -72,7 +71,7 @@ def test_sign_tx(session: Session, parameters: dict, result: dict):
     ],
 )
 def test_cancel_sign_tx(session: Session, fixture: str):
-    tx, contract, address_n = build_from_fixture(fixture)
+    raw_data, address_n = build_from_fixture(fixture)
 
     def input_flow():
         yield
@@ -80,7 +79,7 @@ def test_cancel_sign_tx(session: Session, fixture: str):
 
     with pytest.raises(Cancelled), session.test_ctx as client:
         client.set_input_flow(input_flow)
-        tron.sign_tx(session, tx, contract, address_n)
+        sign_tx(session, address_n, raw_data)
 
 
 @pytest.mark.parametrize(
@@ -93,7 +92,7 @@ def test_cancel_sign_tx(session: Session, fixture: str):
     ],
 )
 def test_ui_cancel_flow(session: Session, fixture: str):
-    tx, contract, address_n = build_from_fixture(fixture)
+    raw_data, address_n = build_from_fixture(fixture)
 
     def ui_cancel_flow():
         yield
@@ -106,7 +105,7 @@ def test_ui_cancel_flow(session: Session, fixture: str):
 
     with pytest.raises(Cancelled), session.test_ctx as client:
         client.set_input_flow(ui_cancel_flow)
-        tron.sign_tx(session, tx, contract, address_n)
+        sign_tx(session, address_n, raw_data)
 
 
 @pytest.mark.parametrize(
@@ -116,7 +115,7 @@ def test_ui_cancel_flow(session: Session, fixture: str):
     ],
 )
 def test_ui_cancel_unknown_contract(session: Session, fixture: str):
-    tx, contract, address_n = build_from_fixture(fixture)
+    raw_data, address_n = build_from_fixture(fixture)
 
     def ui_cancel_flow():
         yield
@@ -128,21 +127,11 @@ def test_ui_cancel_unknown_contract(session: Session, fixture: str):
 
     with pytest.raises(Cancelled), session.test_ctx as client:
         client.set_input_flow(ui_cancel_flow)
-        tron.sign_tx(session, tx, contract, address_n)
+        sign_tx(session, address_n, raw_data)
 
 
-def make_contract(contract):
-    type_name = contract["_message_type"]
-    assert type_name.startswith("Tron")
-    cls = getattr(messages, type_name)
-    return protobuf.dict_to_proto(cls, contract)
-
-
-def build_from_fixture(name: str):
+def build_from_fixture(name: str) -> tuple[bytes, Address]:
     fixtures = json.loads((COMMON_FIXTURES_DIR / "sign_tx.json").read_text())
     entry = next(t for t in fixtures["tests"] if t.get("name") == name)
     params = entry["parameters"]
-    address_n = parse_path(params["address_n"])
-    tx = protobuf.dict_to_proto(messages.TronSignTx, params["tx"])
-    contract = make_contract(params["contract"])
-    return tx, contract, address_n
+    return bytes.fromhex(params["raw_data_hex"]), parse_path(params["address_n"])

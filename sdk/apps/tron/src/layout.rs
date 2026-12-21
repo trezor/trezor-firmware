@@ -1,15 +1,12 @@
 use alloc::{string::String, vec::Vec};
 
 use crate::{
-    common::get_encoded_address,
+    common::Address,
     helpers::{
         SUN, TRX, chunkify_number, format_blocks_as_time, format_energy_amount,
         format_token_amount, format_trx_amount,
     },
-    proto::tron::{
-        TronResourceCode, TronTransferContract, TronTriggerSmartContract,
-        tron_vote_witness_contract::TronVote,
-    },
+    proto::protocol::ResourceCode,
     uformat,
 };
 use trezor_app_sdk::{
@@ -35,12 +32,12 @@ pub fn confirm_note(note: &str) -> Result<()> {
 }
 
 pub fn confirm_freeze_operations(
-    owner_address: &[u8],
+    owner_address: &Address,
     balance: u64,
-    resource: TronResourceCode,
+    resource: ResourceCode,
     title: &str,
 ) -> Result<()> {
-    let address = get_encoded_address(owner_address).c()?;
+    let address = owner_address.encode();
     let owner = [Field::address(tr!("tron__owner_address"), &address)];
     ui::review("freeze/owner", title, &owner).confirm().c()?;
 
@@ -54,21 +51,21 @@ pub fn confirm_freeze_operations(
         .c()
 }
 
-fn resource_name(resource: TronResourceCode) -> &'static str {
+fn resource_name(resource: ResourceCode) -> &'static str {
     match resource {
-        TronResourceCode::Bandwidth => "Bandwidth",
-        TronResourceCode::Energy => "Energy",
+        ResourceCode::Bandwidth => "Bandwidth",
+        ResourceCode::Energy => "Energy",
     }
 }
 
 pub fn confirm_delegate_resource(
-    receiver_address: &[u8],
+    receiver_address: &Address,
     balance: u64,
-    resource: TronResourceCode,
+    resource: ResourceCode,
     lock_period: Option<u64>,
 ) -> Result<()> {
     let title = tr!("tron__delegate_resource");
-    let address = get_encoded_address(receiver_address).c()?;
+    let address = receiver_address.encode();
 
     let recipient = [Field::address(tr!("words__recipient"), &address)];
     ui::review("delegate/recipient", title, &recipient)
@@ -100,12 +97,12 @@ pub fn confirm_delegate_resource(
 }
 
 pub fn confirm_undelegate_resource(
-    receiver_address: &[u8],
+    receiver_address: &Address,
     balance: u64,
-    resource: TronResourceCode,
+    resource: ResourceCode,
 ) -> Result<()> {
     let title = tr!("tron__undelegate_resource");
-    let address = get_encoded_address(receiver_address).c()?;
+    let address = receiver_address.encode();
 
     let receiver = [Field::address(tr!("words__from_title"), &address)];
     ui::review("undelegate/from_address", title, &receiver)
@@ -123,7 +120,7 @@ pub fn confirm_undelegate_resource(
 }
 
 pub fn confirm_claim(
-    owner_address: Option<&str>,
+    owner_address: Option<&Address>,
     account_details: (Option<&str>, &str),
     intro_question: &str,
 ) -> Result<()> {
@@ -132,10 +129,11 @@ pub fn confirm_claim(
     // When the owner address differs from the signing address, confirm it first
     // (with a warning) so the final screen is the claim itself.
     if let Some(owner_address) = owner_address {
+        let address = owner_address.encode();
         // The warning first: each fact is a screen, and the last one confirms.
         let owner = [
             Field::warning(tr!("address__warning_not_yours")),
-            Field::address(tr!("tron__owner_address"), owner_address),
+            Field::address(tr!("tron__owner_address"), &address),
         ];
         ui::review("claim/owner", title, &owner).confirm().c()?;
     }
@@ -150,10 +148,11 @@ pub fn confirm_claim(
 }
 
 pub fn confirm_trx_transfer(
-    contract: &TronTransferContract,
+    to_address: &Address,
+    amount: u64,
     account_details: (Option<&str>, &str),
 ) -> Result<()> {
-    let address = get_encoded_address(&contract.to_address).c()?;
+    let address = to_address.encode();
     let account = account_facts(account_details.0, account_details.1);
     let recipient = [Field::address(tr!("words__recipient"), &address)];
 
@@ -162,7 +161,7 @@ pub fn confirm_trx_transfer(
         .confirm()
         .c()?;
 
-    let amount = format_trx_amount(contract.amount);
+    let amount = format_trx_amount(amount);
     ui::summary("summary", tr!("words__send"))
         .amount(tr!("words__amount"), &amount, TRX)
         .account(tr!("address_details__account_info"), &account)
@@ -263,12 +262,12 @@ fn confirm_token_approve(
     confirm_fee_summary("approve/summary", title, native_amount_str, maximum_fee)
 }
 
-pub fn confirm_voting(votes: &[TronVote]) -> Result<()> {
+pub fn confirm_voting(votes: &[(Address, u64)]) -> Result<()> {
     let mut addresses = Vec::with_capacity(votes.len());
     let mut counts = Vec::with_capacity(votes.len());
-    for vote in votes {
-        addresses.push(get_encoded_address(&vote.address).c()?);
-        counts.push(uformat!("{}", vote.count));
+    for (address, count) in votes {
+        addresses.push(address.encode());
+        counts.push(uformat!("{}", *count));
     }
 
     let mut items = Vec::with_capacity(votes.len() * 2);
@@ -296,13 +295,14 @@ fn confirm_unknown_contract_warning() -> Result<()> {
 }
 
 pub fn confirm_unknown_smart_contract(
-    contract: &TronTriggerSmartContract,
+    contract_address: &Address,
+    data: &[u8],
     fee_limit: u64,
     trx_value: Option<u64>,
 ) -> Result<()> {
     confirm_unknown_contract_warning().c()?;
 
-    let contract_address = get_encoded_address(&contract.contract_address).c()?;
+    let contract_address = contract_address.encode();
     let address = [Field::address(tr!("words__address"), &contract_address)];
     ui::review("contract", tr!("ethereum__token_contract"), &address)
         .confirm()
@@ -310,7 +310,7 @@ pub fn confirm_unknown_smart_contract(
 
     // The calldata as hex: the app picks the encoding, core groups and pages it
     // like any other value to compare.
-    let data_hex = hex::encode(&contract.data);
+    let data_hex = hex::encode(data);
     let data = [Field::address(tr!("ethereum__title_input_data"), &data_hex)];
     ui::review("contract/data", tr!("ethereum__title_input_data"), &data)
         .confirm()
@@ -328,7 +328,7 @@ pub fn confirm_unknown_smart_contract(
 
 pub fn confirm_known_trc20_smart_contract(
     is_approve: bool,
-    recipient_addr: &[u8],
+    recipient_addr: &Address,
     amount_arg: &[u8],
     fee_limit: u64,
     token_decimals: u32,
@@ -337,7 +337,7 @@ pub fn confirm_known_trc20_smart_contract(
 ) -> Result<()> {
     let native_amount_str = trx_value.map(format_trx_amount);
     let native_amount_str = native_amount_str.as_deref();
-    let recipient = get_encoded_address(recipient_addr).c()?;
+    let recipient = recipient_addr.encode();
     let fee = format_energy_amount(fee_limit);
 
     // only an approval of all ones reads as unlimited
