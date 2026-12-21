@@ -6,14 +6,14 @@ use crate::sc_constants::{
 use crate::{
     alloc_types::{String, Vec, vec},
     common::derive_address,
-    common::{COIN, SLIP44_ID, ecdsa_sign_digest, get_encoded_address},
+    common::{ecdsa_sign_digest, get_encoded_address},
     consts::{TYPE_URL_TEMPLATE, token_by_address},
     layout::{
         confirm_claim, confirm_delegate_resource, confirm_freeze_operations,
         confirm_known_trc20_smart_contract, confirm_note, confirm_tron_voting,
         confirm_trx_transfer, confirm_undelegate_resource, confirm_unknown_smart_contract,
     },
-    paths::{Bip32Path, PATTERNS_ADDRESS},
+    paths::{account_name, format_path},
     proto::{
         messages::MessageType,
         tron::{
@@ -51,15 +51,13 @@ const MAX_LOCK_PERIOD_BLOCKS: u64 = 365 * 24 * 60 * 20;
 const DEFAULT_LOCK_PERIOD_BLOCKS: u64 = 86400;
 
 pub fn sign_tx(msg: TronSignTx) -> Result<TronSignature> {
-    let dp = Bip32Path::from_slice(&msg.address_n);
-
     validate_tx_fields(&msg).c()?;
 
     let (contract_type, contract_bytes) = request_contract().c()?;
-    let account_name = dp.get_account_name(COIN, &PATTERNS_ADDRESS, SLIP44_ID);
-    let account_str = dp.format_path();
+    let account_name = account_name(&msg.address_n);
+    let account_str = format_path(&msg.address_n);
 
-    let signer_address = derive_address(&dp).c()?;
+    let signer_address = derive_address(&msg.address_n).c()?;
 
     let fee_limit = msg.fee_limit;
     let raw_contract = process_contract(

@@ -1,86 +1,62 @@
-use crate::alloc_types::{String, ToString, Vec};
-use core::convert::AsRef;
-
-// BIP-44 for basic (legacy) Bitcoin accounts, and widely used for other currencies:
-// https://github.com/bitcoin/bips/blob/master/bip-0044.mediawiki
-const PATTERN_BIP44: &str = "m/44'/coin_type'/account'/change/address_index";
-pub const PATTERNS_ADDRESS: [&str; 1] = [PATTERN_BIP44];
+use crate::{
+    alloc_types::{String, ToString},
+    common::COIN,
+};
 
 const HARDENED: u32 = 0x8000_0000;
 
-pub(crate) struct Bip32Path {
-    path: Vec<u32>,
+/// The path as the person reads it, e.g. `m/44'/195'/0'/0/0`.
+pub(crate) fn format_path(path: &[u32]) -> String {
+    let mut s = String::from("m");
+    for &segment in path {
+        s.push('/');
+        s.push_str(&(segment & !HARDENED).to_string());
+        if segment & HARDENED != 0 {
+            s.push('\'');
+        }
+    }
+    s
 }
 
-impl Bip32Path {
-    pub fn from_slice(path: &[u32]) -> Self {
-        Self {
-            path: path.to_vec(),
-        }
-    }
-
-    pub fn as_slice(&self) -> &[u32] {
-        &self.path
-    }
-
-    pub fn format_path(&self) -> String {
-        if self.path.is_empty() {
-            return String::from("m");
-        }
-
-        let mut s = String::from("m");
-        for segment in &self.path {
-            s.push('/');
-            if segment & HARDENED != 0 {
-                s.push_str(&(segment ^ HARDENED).to_string());
-                s.push('\'');
-            } else {
-                s.push_str(&segment.to_string());
-            }
-        }
-        s
-    }
-
-    pub fn get_account_name(&self, coin: &str, pattern: &[&str], slip44_id: u32) -> Option<String> {
-        let account_num = self.get_account_num(pattern, slip44_id)?;
-        let mut s = String::from(coin);
-        s.push_str(" #");
-        s.push_str(&account_num.to_string());
-        Some(s)
-    }
-
-    fn get_account_num(&self, patterns: &[&str], slip44_id: u32) -> Option<u32> {
-        for pattern in patterns {
-            if let Some(num) = self.get_account_num_single(pattern, slip44_id) {
-                return Some(num);
-            }
-        }
-        None
-    }
-
-    fn get_account_num_single(&self, pattern: &str, _slip44_id: u32) -> Option<u32> {
-        if let Some(account_pos) = pattern.find("/account") {
-            let slash_count = pattern[..account_pos].matches('/').count();
-
-            if slash_count >= self.path.len() {
-                return None;
-            }
-
-            let num = self.path[slash_count];
-
-            if num & HARDENED != 0 {
-                Some((num ^ HARDENED) + 1)
-            } else {
-                Some(num + 1)
-            }
-        } else {
-            None
-        }
-    }
+/// The account's name, e.g. `Tron #1`: BIP-44 puts the account third, as in
+/// `m/44'/195'/account'/change/address_index`.
+pub(crate) fn account_name(path: &[u32]) -> Option<String> {
+    let account = path.get(2)? & !HARDENED;
+    let mut s = String::from(COIN);
+    s.push_str(" #");
+    s.push_str(&(account + 1).to_string());
+    Some(s)
 }
 
-impl AsRef<[u32]> for Bip32Path {
-    fn as_ref(&self) -> &[u32] {
-        &self.path
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const H: u32 = HARDENED;
+
+    #[test]
+    fn test_format_path() {
+        assert_eq!(format_path(&[]), "m");
+        assert_eq!(
+            format_path(&[44 | H, 195 | H, H, 0, 5]),
+            "m/44'/195'/0'/0/5"
+        );
+    }
+
+    #[test]
+    fn test_account_name() {
+        assert_eq!(
+            account_name(&[44 | H, 195 | H, H, 0, 0]).as_deref(),
+            Some("Tron #1")
+        );
+        assert_eq!(
+            account_name(&[44 | H, 195 | H, 4 | H]).as_deref(),
+            Some("Tron #5")
+        );
+        assert_eq!(
+            account_name(&[44 | H, 195 | H, 4]).as_deref(),
+            Some("Tron #5")
+        );
+        assert_eq!(account_name(&[44 | H, 195 | H]), None);
     }
 }

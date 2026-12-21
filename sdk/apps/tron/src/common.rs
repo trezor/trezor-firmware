@@ -1,4 +1,4 @@
-use crate::{alloc_types::String, paths::Bip32Path};
+use crate::alloc_types::String;
 use trezor_app_sdk::crypto::{self, CanonicalSig, HasherExt as _, HashingAlgorithm};
 use trezor_app_sdk::{Error, Result, ResultExt};
 
@@ -20,8 +20,8 @@ pub(crate) fn ecdsa_sign_digest(
     crypto::ecdsa_sign_digest(crypto::EcdsaCurve::Secp256k1, address_n, digest, canonical)
 }
 
-fn get_pubkey_hash(dp: &Bip32Path) -> Result<[u8; 20]> {
-    let public_key = get_uncompressed_public_key(dp.as_slice()).c()?;
+fn get_pubkey_hash(address_n: &[u32]) -> Result<[u8; 20]> {
+    let public_key = get_uncompressed_public_key(address_n).c()?;
 
     let mut hasher = crypto::get_hasher(HashingAlgorithm::Keccak256);
     hasher.update(&public_key[1..]);
@@ -29,11 +29,11 @@ fn get_pubkey_hash(dp: &Bip32Path) -> Result<[u8; 20]> {
     Ok(hash.as_ref()[12..].try_into().unwrap())
 }
 
-/// The address at `dp`: the `0x41` prefix and the public key hash, encoded.
-pub(crate) fn derive_address(dp: &Bip32Path) -> Result<String> {
+/// The address at `address_n`: the `0x41` prefix and the public key hash, encoded.
+pub(crate) fn derive_address(address_n: &[u32]) -> Result<String> {
     let mut address_bytes = [0u8; 21];
     address_bytes[0] = 0x41;
-    address_bytes[1..].copy_from_slice(&get_pubkey_hash(dp).c()?);
+    address_bytes[1..].copy_from_slice(&get_pubkey_hash(address_n).c()?);
     get_encoded_address(&address_bytes).c()
 }
 
