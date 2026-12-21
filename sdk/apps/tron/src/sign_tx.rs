@@ -344,7 +344,7 @@ fn process_known_trc20_contract(
     fee_limit: u64,
     trx_value: Option<u64>,
 ) -> Result<bool> {
-    let Some((token_decimals, token_symbol)) = token_by_address(&contract.contract_address) else {
+    let Some(token) = token_by_address(&contract.contract_address) else {
         return Ok(false);
     };
     if contract.data.len() != (SC_ARGUMENT_BYTES * 2 + SC_FUNC_SIG_BYTES) {
@@ -379,8 +379,8 @@ fn process_known_trc20_contract(
         &recipient,
         amount_arg,
         fee_limit,
-        token_decimals,
-        token_symbol,
+        token.decimals,
+        token.symbol,
         trx_value,
     )
     .c()?;
