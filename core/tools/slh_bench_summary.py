@@ -49,8 +49,10 @@ def op_key(name: str) -> str:
     return "/".join(parts[:2] + parts[3:]) if len(parts) == 4 else name
 
 
-def fmt_ms(ms: float) -> str:
-    return f"{ms / 1000:,.2f} s" if ms >= 10_000 else f"{ms:,.1f} ms"
+def fmt_ms(ms: float, scale: float | None = None) -> str:
+    """ms as ms, or seconds from 10 s (scale: the value that picks the
+    unit). Seconds keep ms precision, so a change is checkable from them."""
+    return f"{ms / 1000:,.3f} s" if (scale or ms) >= 10_000 else f"{ms:,.1f} ms"
 
 
 @click.command()
@@ -63,7 +65,7 @@ def cli(
 ) -> None:
     res = load(results)
     key = op_key if any_backend else (lambda name: name)
-    base = {key(k): v for k, v in load(baseline)["ms"].items()} if baseline else {}
+    base = {key(k): (k, v) for k, v in load(baseline)["ms"].items()} if baseline else {}
     samples = res.get("samples", {})
     rows = []
     worst = 0.0
@@ -76,16 +78,24 @@ def cli(
         ms = res["ms"][name]
         s = samples.get(name) or [ms]
         spread = statistics.pstdev(s) / ms * 100 if len(s) > 1 and ms else 0.0
+        bname, b = base.get(key(name), (None, None))
+        # One unit per row, the baseline's included.
+        u = max(ms, b or 0)
         row = (
-            f"| `{name.removeprefix('slh/')}` | {fmt_ms(ms)} | {fmt_ms(min(s))} | "
-            f"{fmt_ms(max(s))} | {spread:.2f}% | {len(s)} |"
+            f"| `{name.removeprefix('slh/')}` | {fmt_ms(ms, u)} | "
+            f"{fmt_ms(min(s), u)} | {fmt_ms(max(s), u)} | {spread:.2f}% | {len(s)} |"
         )
         if base:
-            b = base.get(key(name))
             if b:
                 change = (ms - b) / b * 100
                 worst = max(worst, change)
-                row += f" {fmt_ms(b)} | {change:+.2f}% |"
+                # The baseline's backend where it is another (--any-backend).
+                other = (
+                    bname.split("/")[2]
+                    if bname != name and bname.count("/") == 3
+                    else ""
+                )
+                row += f" {fmt_ms(b, u)}{f' ({other})' if other else ''} | {change:+.2f}% |"
             else:
                 row += " — | — |"
         rows.append(row)

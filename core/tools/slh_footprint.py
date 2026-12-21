@@ -489,20 +489,29 @@ def parts_table(
         secs = r.get("crypto_sections", {}).get(label, {})
         return sum(v for k, v in secs.items() if k in have)
 
+    # With stock, the library rows count only what SLH adds: the code the
+    # stock image has too is shared, not SLH's (the table below lists it).
     stock_rows = []
+    added = [0, 0, 0]
     for label, _, _ in CRYPTO:
-        a, b, c = (
-            r.get("crypto", {}).get(label, {}).get("flash", 0)
-            for r in (f, s, w if w is not None else {})
-        )
+        rs = (f, s, w if w is not None else {})
+        a, b, c = (r.get("crypto", {}).get(label, {}).get("flash", 0) for r in rs)
         name = label if "ML-DSA" in label else f"trezor-crypto {label}"
         if st is not None and (a or b or c):
             base = sum(st.get(label, {}).values())
             sa, sb = shared(f, label), shared(s, label)
-            if sa or sb:
-                name += f" (in the stock {world} too: {base:,} B)"
             stock_rows.append((label, base, a, b, a - sa, b - sb))
+            a, b, c = (x - shared(r, label) for x, r in zip((a, b, c), rs))
+            if base:
+                name += f", beyond the stock {world}'s"
+        added = [t + x for t, x in zip(added, (a, b, c))]
         row(name, a, b, c)
+    if st is not None:
+        row(
+            "SLH in total: framework and the library code it adds",
+            *(x + y for x, y in zip(framework, added)),
+            bold=True,
+        )
     h = (
         r.get("harness", {}).get("flash", 0) for r in (f, s, w if w is not None else {})
     )
@@ -522,8 +531,14 @@ def parts_table(
     rows.append(
         f"Framework RAM {ram(f):,} / {ram(s):,} B, worst stack "
         f"{f.get('stack', 0):,} / {s.get('stack', 0):,} B (fast / small). "
-        "trezor-crypto rows: the hash functions the signer calls, some of "
-        "them shared with the rest of the image (SHA-256, BLAKE2s); SHA-512 "
+        "trezor-crypto rows: the hash functions the signer calls"
+        + (
+            f", without the code the stock {world} has too (shared, not "
+            "counted: the table below)"
+            if st is not None
+            else ", some of them shared with the rest of the image (SHA-256, BLAKE2s)"
+        )
+        + "; SHA-512 "
         "and the boot-header SPHINCS+ verifier, in the same objects, are not "
         "counted. The signer hashes its small digests (unit checks, "
         "infection, H_msg) in software also where the HASH peripheral runs "
@@ -533,8 +548,8 @@ def parts_table(
     if stock_rows:
         rows += [
             "",
-            f"trezor-crypto code the stock {world} has too (its build without "
-            "SLH, same options): what SLH adds is the rest.",
+            f"Library code the stock {world} has too (its build without SLH, "
+            "same options), not counted above: what SLH adds is the rest.",
             "",
             f"| | stock {world} | fast | small | added by SLH, fast / small |",
             "|---|--:|--:|--:|--:|",
