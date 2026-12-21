@@ -89,6 +89,13 @@ CRYPTO = (
     ("BLAKE2s", "blake2s", None),
     ("BLAKE2b", "blake2b", None),
     ("SHA-3", "sha3", None),
+    # Not trezor-crypto: ML-DSA's Keccak-f[1600] (mldsa-native), which the
+    # Keccak backend calls where ML-DSA is linked (SLH_KECCAK_MLDSA).
+    (
+        "Keccak-f[1600], ML-DSA's",
+        "keccakf1600",
+        r"mldsa_keccakf1600_permute|mld_keccakf1600_permute_c|mld_KeccakF_RoundConstants",
+    ),
 )
 
 # (label, standard, the switches with the limits the set needs).
@@ -182,7 +189,19 @@ BUILT_IN = (
     ),
 )
 # Off by default: what turning it on adds.
-OPTIONAL = (("delays", "random delays (dummy hash calls)", "SLH_RANDOM_DELAYS=1"),)
+OPTIONAL = (
+    ("delays", "random delays (dummy hash calls)", "SLH_RANDOM_DELAYS=1"),
+    (
+        "count_refusals",
+        "every refusal counted toward the lockout",
+        "SLH_COUNT_REFUSALS=1",
+    ),
+    (
+        "fault_store",
+        "detections kept in the Optiga, refused at 10 until a wipe",
+        "SLH_FAULT_STORE=1",
+    ),
+)
 
 HARNESS = r"slh_(?:secure_bench|bench)"
 
@@ -217,6 +236,44 @@ def linked(
         elif name.startswith(".bss"):
             out["ram"] += size
     return out
+
+
+def linked_sections(
+    map_path: Path, objects: str, sections: str | None = None
+) -> dict[str, int]:
+    """The flash sections of the objects the linker kept, by name (as
+    linked(), per section): to tell which code a stock build has too."""
+    text = map_path.read_text()
+    text = text[text.index("Linker script and memory map") :]
+    out: dict[str, int] = {}
+    pat = re.compile(
+        r"^ (\.[\w.$]+)\s*\n?\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)\s+(\S+)$", re.M
+    )
+    for m in pat.finditer(text):
+        name, addr, size, obj = m.groups()
+        if not re.search(rf"\({objects}\.o\)$", obj) or int(addr, 16) == 0:
+            continue
+        if sections is not None and not re.fullmatch(
+            rf"\.(?:text|rodata|data|bss)\.(?:{sections})", name
+        ):
+            continue
+        if name.startswith((".text", ".rodata", ".data")):
+            out[name] = out.get(name, 0) + int(size, 16)
+    return out
+
+
+def stock_crypto(model: str) -> dict:
+    """Per world of the last build of model (a stock one, without SLH): the
+    trezor-crypto sections the signer's rows would count, by name."""
+    art = CORE / "build" / "artifacts" / model.upper()
+    return {
+        world: {
+            label: linked_sections(art / f"{world}.map", obj, secs)
+            for label, obj, secs in CRYPTO
+        }
+        for world in WORLDS
+        if (art / f"{world}.map").exists()
+    }
 
 
 def replay(cc_path: Path, work: Path) -> list[Path]:
@@ -327,6 +384,11 @@ def footprint(model: str) -> dict:
             label: linked(art / f"{world}.map", obj, secs)
             for label, obj, secs in CRYPTO
         }
+        # The same per section, to tell what the stock image has too.
+        r["crypto_sections"] = {
+            label: linked_sections(art / f"{world}.map", obj, secs)
+            for label, obj, secs in CRYPTO
+        }
         # The benchmark code, apart from the framework it runs: the entry and
         # the known-answer tables.
         r["harness"] = linked(art / f"{world}.map", HARNESS)
@@ -370,6 +432,7 @@ def parts_table(
     defines: str = "",
     small_sw: dict | None = None,
     feature_keys: tuple[str, str] = ("fast", "small"),
+    stock: dict | None = None,
 ) -> str:
     """Flash per part of the signer's world, fast against small; with
     features (slh_feature_footprint.py --json), the signer's share of each
@@ -417,12 +480,29 @@ def parts_table(
             row("&nbsp;&nbsp;of which the rest: trees, FORS, WOTS, steps", *core)
     framework = (sum(fp.values()), sum(sp.values()), sum(wp.values()))
     row(f"framework ({world})", *framework, bold=True)
+    # With stock (the model's stock build, --stock-json): how much of each
+    # trezor-crypto row the image has without SLH.
+    st = (stock or {}).get(world)
+
+    def shared(r: dict, label: str) -> int:
+        have = (st or {}).get(label, {})
+        secs = r.get("crypto_sections", {}).get(label, {})
+        return sum(v for k, v in secs.items() if k in have)
+
+    stock_rows = []
     for label, _, _ in CRYPTO:
         a, b, c = (
             r.get("crypto", {}).get(label, {}).get("flash", 0)
             for r in (f, s, w if w is not None else {})
         )
-        row(f"trezor-crypto {label}", a, b, c)
+        name = label if "ML-DSA" in label else f"trezor-crypto {label}"
+        if st is not None and (a or b or c):
+            base = sum(st.get(label, {}).values())
+            sa, sb = shared(f, label), shared(s, label)
+            if sa or sb:
+                name += f" (in the stock {world} too: {base:,} B)"
+            stock_rows.append((label, base, a, b, a - sa, b - sb))
+        row(name, a, b, c)
     h = (
         r.get("harness", {}).get("flash", 0) for r in (f, s, w if w is not None else {})
     )
@@ -450,6 +530,20 @@ def parts_table(
         "F, H and T. Software SHA-2 signs in the coreapp; where the HASH "
         "peripheral signs it is benchmark code."
     )
+    if stock_rows:
+        rows += [
+            "",
+            f"trezor-crypto code the stock {world} has too (its build without "
+            "SLH, same options): what SLH adds is the rest.",
+            "",
+            f"| | stock {world} | fast | small | added by SLH, fast / small |",
+            "|---|--:|--:|--:|--:|",
+        ]
+        for label, base, a, b, da, db in stock_rows:
+            rows.append(
+                f"| {label} | {base:,} B | {a:,} B | {b:,} B | {da:+,} / {db:+,} B |"
+            )
+        rows.append("")
     if features:
         rows.append(
             "The signer's sub-rows come from builds of T3W1 secmon that leave "
@@ -488,6 +582,17 @@ def parts_table(
     type=click.Path(exists=True),
     help="A --json result of small without the HASH peripheral (--summary).",
 )
+@click.option(
+    "--stock-json",
+    type=click.Path(),
+    help="Write the trezor-crypto sections of the last build (a stock one, "
+    "without SLH) here.",
+)
+@click.option(
+    "--stock",
+    type=click.Path(exists=True),
+    help="A --stock-json result (--summary): mark the code it has too.",
+)
 def cli(
     model: str,
     json_out: str | None,
@@ -496,14 +601,20 @@ def cli(
     defines: str,
     features_variants: str,
     small_sw: str | None,
+    stock_json: str | None,
+    stock: str | None,
 ) -> None:
     """SLH flash, RAM and stack in the last build (see the module doc)."""
+    if stock_json:
+        Path(stock_json).write_text(json.dumps(stock_crypto(model), indent=2))
+        return
     if summary:
         fast, small = (json.loads(Path(p).read_text()) for p in summary)
         feats = json.loads(Path(features).read_text()) if features else None
         sw = json.loads(Path(small_sw).read_text()) if small_sw else None
+        base = json.loads(Path(stock).read_text()) if stock else None
         fk, sk = (features_variants.split(",") + ["small"])[:2]
-        click.echo(parts_table(fast, small, feats, defines, sw, (fk, sk)))
+        click.echo(parts_table(fast, small, feats, defines, sw, (fk, sk), base))
         return
     res = footprint(model)
     if not res:

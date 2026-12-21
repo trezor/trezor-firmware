@@ -627,6 +627,141 @@ static int layer_order_test(void) {
 }
 #endif
 
+#if SLH_COUNT_REFUSALS && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+// SLH_COUNT_REFUSALS: a refusal counts whatever its cause, the caller's
+// changed message too; a wrong top cache is refused at begin, uncounted; a
+// redundant session finished before its last step counts; a completed
+// signature does not.
+static int count_refusals_test(void) {
+  const slh_params *p = &slh_params_128s;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 5 + 3);
+  static uint8_t cache[1u << 16], sig[17408];
+  slh_key key;
+  bool ok = slh_top_cache_bytes(p) <= sizeof(cache) &&
+            slh_keygen(p, &slh_hash_sha2, &key, seed, cache);
+  uint8_t msg[32];
+  memset(msg, 0x42, sizeof(msg));
+  const slh_sign_steps steps = SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT;
+  slh_sign_session st;
+
+  // Completed: nothing counted.
+  slh_fault_reset();
+  bool clean = slh_sign_checked(p, &slh_hash_sha2, SLH_SIGN_REDUNDANT, &key,
+                                msg, sizeof(msg), seed, cache, sig) != 0 &&
+               slh_fault_count() == 0;
+
+  // The message changed after the first pass: refused, counted.
+  slh_fault_reset();
+  int r = slh_sign_begin(&st, p, &slh_hash_sha2, &key, msg, sizeof(msg), seed,
+                         cache, sig, steps)
+              ? 1
+              : -1;
+  unsigned n = 0, half = st.pass_steps;
+  while (r == 1) {
+    if (++n == half) msg[0] ^= 1;
+    r = slh_sign_step(&st);
+  }
+  slh_sign_finish(&st);
+  msg[0] = 0x42;
+  bool changed = r == -1 && slh_fault_count() == 1;
+
+  // A wrong top cache: refused at begin, not counted.
+  slh_fault_reset();
+  cache[7] ^= 1;
+  bool bad_cache = !slh_sign_begin(&st, p, &slh_hash_sha2, &key, msg,
+                                   sizeof(msg), seed, cache, sig, steps) &&
+                   slh_fault_count() == 0;
+  cache[7] ^= 1;
+
+  // Finished before the last step: counted.
+  slh_fault_reset();
+  bool early = slh_sign_begin(&st, p, &slh_hash_sha2, &key, msg, sizeof(msg),
+                              seed, cache, sig, steps) &&
+               slh_sign_step(&st) == 1 && slh_sign_finish(&st) == 0 &&
+               slh_fault_count() == 1;
+  slh_fault_reset();
+
+  ok = ok && clean && changed && bad_cache && early;
+  printf(
+      "refusals counted: completed %s, changed message %s, wrong cache "
+      "%s, early finish %s  %s\n",
+      clean ? "not counted" : "COUNTED", changed ? "counted" : "NOT COUNTED",
+      bad_cache ? "refused at begin" : "NOT REFUSED",
+      early ? "counted" : "NOT COUNTED", ok ? "ok" : "FAIL");
+  return !ok;
+}
+#endif
+
+#if SLH_FAULT_STORE
+// A simulated persistent store: what the Optiga counter would hold.
+static uint32_t g_store;
+void slh_fault_detected(uint32_t count) {
+  (void)count;
+  g_store++;
+}
+uint32_t slh_fault_persisted(void) { return g_store; }
+
+// SLH_FAULT_STORE: detections add up across reboots (slh_fault_reset clears
+// only the RAM count), signing is refused at SLH_FAULT_LIMIT_PERSISTENT,
+// and a wipe (the store reset) allows it again.
+static int fault_store_test(void) {
+  const slh_params *p = &slh_params_128s;
+  fault_vt.adrs_layout = slh_hash_keccak.adrs_layout;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
+  const uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t sig[17408];
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, NULL);
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  g_store = 0;
+  slh_fault_reset();
+  size_t len = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
+                                sizeof(msg), seed, NULL, sig);
+  uint64_t calls = g_calls;
+  bool ok = len != 0 && g_store == 0;
+  // One faulted signature per boot, until the store reaches the limit.
+  unsigned boots = 0;
+  while (g_store < SLH_FAULT_LIMIT_PERSISTENT &&
+         boots < 4 * SLH_FAULT_LIMIT_PERSISTENT) {
+    slh_fault_reset();  // a reboot: the RAM count is gone
+    g_calls = 0;
+    // A quarter in: pass 1's FORS trees, caught by pass 2's comparison (at
+    // the half, pass 1's top layer, PK.root would refuse it, a mismatch
+    // counted only with SLH_COUNT_REFUSALS).
+    g_fault_at = calls / 4;
+    size_t got = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
+                                  sizeof(msg), seed, NULL, sig);
+    if (getenv("SLH_DEBUG")) {
+      printf("  boot %u: len %zu, ram count %u, store %u, calls %llu/%llu\n",
+             boots, got, (unsigned)slh_fault_count(), (unsigned)g_store,
+             (unsigned long long)g_calls, (unsigned long long)calls);
+    }
+    g_fault_at = UINT64_MAX;
+    boots++;
+  }
+  slh_fault_reset();
+  uint32_t stored = g_store;
+  bool locked = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
+                                 sizeof(msg), seed, NULL, sig) == 0;
+  g_store = 0;  // a wipe
+  bool again = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
+                                sizeof(msg), seed, NULL, sig) == len;
+  ok = ok && stored >= SLH_FAULT_LIMIT_PERSISTENT &&
+       boots <= SLH_FAULT_LIMIT_PERSISTENT && locked && again;
+  printf(
+      "persistent count: %u detections over %u boots, then signing %s; "
+      "after a wipe %s  %s\n",
+      (unsigned)stored, boots, locked ? "refused" : "ALLOWED",
+      again ? "signs" : "REFUSED", ok ? "ok" : "FAIL");
+  g_store = 0;
+  slh_fault_reset();
+  return !ok;
+}
+#endif
+
 static double now(void) {
   struct timespec t;
   clock_gettime(CLOCK_MONOTONIC, &t);
@@ -899,9 +1034,17 @@ int main(int argc, char **argv) {
       failed += !ok || (!zip && !separate);
     }
   }
+#if SLH_FAULT_STORE
+  if (only != NULL && strcmp(only, "store") == 0) {
+    failed += fault_store_test();
+  }
+#endif
   if (only == NULL || strcmp(only, "fault") == 0) {
     failed += fault_test();
     failed += two_fault_test();
+#if SLH_COUNT_REFUSALS && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+    failed += count_refusals_test();
+#endif
 #if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
     SLH_SHUFFLE_CHAINS
     failed += order_fault_test();

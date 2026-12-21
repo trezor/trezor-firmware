@@ -1,5 +1,7 @@
 test_slh_hash
 test_slh_sign
+test_slh_sign_count
+test_slh_sign_store
 test_slh_acvp
 acvp_vectors.txt
 ref.o

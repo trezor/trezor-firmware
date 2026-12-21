@@ -299,7 +299,11 @@ leak = [f'      {{ address: {trap}, expected_memory: [ {{ address: "0x{SIG + pla
 fail = [f'      {{ address: {trap} }},']
 config("leak", leak, fail)
 config("leak_positive", leak, fail, ram_override=f"snap/ram_{lo_s:08x}_pos.bin")
+# Silent: refused, the count unchanged, and (SLH_COUNT_REFUSALS) no
+# detection left pending for the next slh_sign_begin to count.
+pending = (f', {{ address: "0x{syms["g_pending"]:08x}", data_u32: "0x00000000" }}'
+           if "g_pending" in syms else "")
 silent = [f'      {{ address: {trap}, expected_registers: {{ R0: "0xffffffff" }}, '
-          f'expected_memory: [ {{ address: "0x{syms["g_faults"]:08x}", data_u32: "0x{g0:08x}" }} ] }},']
+          f'expected_memory: [ {{ address: "0x{syms["g_faults"]:08x}", data_u32: "0x{g0:08x}" }}{pending} ] }},']
 config("silent", silent, fail + [f'      {{ address: "0x{syms["fault_detected"]:08x}" }},'])
 print(f"unit id {uid}, place {place}, {ln} B; configs in {out_dir}")

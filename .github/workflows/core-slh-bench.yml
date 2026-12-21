@@ -101,7 +101,7 @@ jobs:
   # glitch, register bit flip or register flood may leave that unit in the
   # caller's buffer. Every push to an SLH branch, a few minutes.
   fault_sim:
-    name: Fault simulation (${{ matrix.model }} ${{ matrix.world }})
+    name: Fault simulation (${{ matrix.model }} ${{ matrix.world }}${{ matrix.variant && format(', {0}', matrix.variant) || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -114,6 +114,13 @@ jobs:
           - model: T3B1
             world: kernel
             build: firmware -m T3B1 --benchmark -p test
+          # SLH_COUNT_REFUSALS=1: every refusal counted (the silent
+          # campaigns: only aborts before the attacked unit is computed).
+          - model: T3W1
+            world: secmon
+            variant: count-refusals
+            defines: SLH_COUNT_REFUSALS=1
+            build: secmon -m T3W1 --benchmark --bootloader-devel -p test
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
@@ -132,6 +139,8 @@ jobs:
             --rev 54350a62e7cbe44a37a5dc409a50d340c39fcc5b \
             --root "$RUNNER_TEMP/fault-sim" --bin fault_simulator
       - name: Build the ${{ matrix.model }} ${{ matrix.world }}
+        env:
+          SLH_DEFINES_SECURE: ${{ matrix.defines }}
         run: $UV_RUN xtask build ${{ matrix.build }}
       - name: Fault simulation
         run: |
@@ -142,7 +151,7 @@ jobs:
         run: cat "$RUNNER_TEMP/fisim/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         with:
-          name: slh-fault-sim-${{ matrix.model }}
+          name: slh-fault-sim-${{ matrix.model }}${{ matrix.variant && format('-{0}', matrix.variant) || '' }}
           path: |
             ${{ runner.temp }}/fisim/*.log
             ${{ runner.temp }}/fisim/*.json5
@@ -262,6 +271,11 @@ jobs:
           # the software backend, no HASH driver): the smallest build.
           case "$TREZOR_MODEL" in T3W1|T3T2|T3B1|T3T1) IMPLS="fast small small-sw" ;; esac
           if [ "$SLH_SCHEMES" = all ]; then IMPLS="all-fast all-small"; fi
+          # The stock firmware first (no SLH, the same options): the
+          # trezor-crypto code the image has without the signer.
+          $UV_RUN xtask build ${ARGS/ --benchmark/}
+          $UV_RUN core/tools/slh_footprint.py -m "$TREZOR_MODEL" \
+            --stock-json slh-footprint-stock.json || true
           for IMPL in $IMPLS; do
             case "${IMPL#all-}" in small*) SMALL=1 ;; *) SMALL=0 ;; esac
             DEFINES="$BASE_DEFINES" SETS="$BENCH_SETS"
@@ -313,6 +327,9 @@ jobs:
         run: |
           # The signer's flash per included feature, when the feature job ran,
           # in the model's SHA-2 variant: the HASH peripheral, or software.
+          # The code the stock firmware has too, where it was built.
+          STOCK=""
+          if [ -f slh-footprint-stock.json ]; then STOCK="--stock slh-footprint-stock.json"; fi
           FEATURES=""
           if [ -f slh-feature-footprint.json ]; then
             FEATURES="--features slh-feature-footprint.json"
@@ -348,7 +365,7 @@ jobs:
               echo; echo "### Flash per part"; echo
               $UV_RUN core/tools/slh_footprint.py \
                 --summary slh-footprint-fast.json slh-footprint-small.json $SW \
-                $FEATURES --defines "$SLH_DEFINES_SECURE" || echo "(no footprint)"
+                $FEATURES $STOCK --defines "$SLH_DEFINES_SECURE" || echo "(no footprint)"
               # What small's flash saving costs in time, right below it.
               echo; echo "### Speed: $SMALL_HW against fast"; echo
               $UV_RUN core/tools/slh_bench_summary.py slh-bench-small.json \
@@ -372,7 +389,7 @@ jobs:
               echo; echo "### Flash per part"; echo
               $UV_RUN core/tools/slh_footprint.py --summary \
                 slh-footprint-all-fast.json slh-footprint-all-small.json \
-                $FEATURES --defines "$SLH_DEFINES_ALL" || echo "(no footprint)"
+                $FEATURES $STOCK --defines "$SLH_DEFINES_ALL" || echo "(no footprint)"
               echo; echo "### Speed: small against fast"; echo
               $UV_RUN core/tools/slh_bench_summary.py slh-bench-all-small.json \
                 --baseline slh-bench-all-fast.json --any-backend || echo "(no timings)"

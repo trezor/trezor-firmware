@@ -917,6 +917,12 @@ void set_pin_time(uint32_t *time_ms, uint8_t *optiga_sec,
  * PIN_LOGS_KEY using an empty PIN. This function should be called to initialize
  * freshly wiped storage.
  */
+// Called whenever the storage starts empty: after storage_wipe(), and on
+// the first boot after the flash was erased (a bootloader wipe). State kept
+// outside the storage that a wipe must clear resets here (the SLH signer's
+// persistent fault count, SLH_FAULT_STORE). Weak: nothing by default.
+__attribute__((weak)) void storage_wiped_hook(void) {}
+
 static void init_wiped_storage(void) {
   if (sectrue != initialized) {
     // We cannot initialize the storage contents if the hardware_salt is not
@@ -937,6 +943,7 @@ static void init_wiped_storage(void) {
   ensure(pin_logs_init(0), "init_pin_logs failed");
   ensure(set_wipe_code(WIPE_CODE_EMPTY, WIPE_CODE_EMPTY_LEN),
          "set_wipe_code failed");
+  storage_wiped_hook();
 
   ui_progress_init(STORAGE_PIN_OP_SET);
   if (ui_message == NO_MSG) {

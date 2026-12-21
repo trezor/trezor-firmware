@@ -197,6 +197,44 @@
 #ifndef SLH_FAULT_LIMIT
 #define SLH_FAULT_LIMIT 3
 #endif
+// Every refusal of a started signing session counts toward the lockout,
+// fail-closed. Each step first marks a detection pending, cleared only by
+// a step that completes; a refusal counts it at once, and one whose count
+// a fault skipped is counted by the next slh_sign_begin; an unfinished
+// session counts at slh_sign_finish. No exemption: off, a mismatch the code
+// can blame on the caller (a message changed between the passes, a wrong
+// top cache) is not counted, and one more fault (fault simulation: 7% of
+// single glitches, 14% of register bit flips) can make a detection look
+// like it, a refusal the lockout never sees. On, it trusts the callers (the
+// kernel, the coreapp) not to change the message or the top cache during a
+// signature: that counts too. The top cache is checked against PK.root in
+// slh_sign_begin (a wrong one refused there, not counted). +108 B (T3W1
+// secmon, CI's default schemes), 8 B of RAM. Off by default: a decision
+// for production (docs/core/misc/slh-fault-countermeasures.md).
+#ifndef SLH_COUNT_REFUSALS
+#define SLH_COUNT_REFUSALS 0
+#endif
+// The detections kept across resets: every detection is counted in a
+// persistent store (the Optiga's monotonic counter 0xE123 where the signer
+// runs with it, slh_fault_store_optiga.c) before the refusal returns, and
+// slh_sign_begin refuses once the store holds SLH_FAULT_LIMIT_PERSISTENT;
+// a wipe resets it (storage_wiped_hook). Fails closed: a count the store
+// cannot read, or a detection it could not count, refuses signing until
+// the next wipe or reboot. The RAM limit (SLH_FAULT_LIMIT, per boot) stays.
+// Off by default: a decision for production, with the counter's access
+// conditions provisioned as the PIN counters' are.
+#ifndef SLH_FAULT_STORE
+#define SLH_FAULT_STORE 0
+#endif
+#ifndef SLH_FAULT_LIMIT_PERSISTENT
+#define SLH_FAULT_LIMIT_PERSISTENT 10
+#endif
+#if SLH_FAULT_STORE && !SLH_HARDEN_LOCKOUT
+#error "SLH_FAULT_STORE keeps the lockout's count (SLH_HARDEN_LOCKOUT)"
+#endif
+#if SLH_COUNT_REFUSALS && !SLH_HARDEN_LOCKOUT
+#error "SLH_COUNT_REFUSALS counts for the lockout (SLH_HARDEN_LOCKOUT)"
+#endif
 
 // Shuffling: a fresh random order every pass, so the same fault at the same
 // moment lands on different work. After T. Prest and A. Thillard

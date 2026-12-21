@@ -84,9 +84,35 @@ static uint32_t g_faults;  // detections since boot
 
 __attribute__((weak)) void slh_fault_detected(uint32_t count) { (void)count; }
 
-uint32_t slh_fault_count(void) { return g_faults; }
+__attribute__((weak)) uint32_t slh_fault_persisted(void) { return 0; }
 
-void slh_fault_reset(void) { g_faults = 0; }
+#if SLH_COUNT_REFUSALS
+// A detection marked at the start of every step, cleared by a step that
+// completes or by the detection counted.
+#define PENDING_W 0xA53C5AC3u
+static uint32_t g_pending;
+// Set by the detection a step (or slh_sign_begin) counted, cleared when
+// either starts: each counts at most once, and a glitch on that check can
+// only count twice, never not at all.
+#define COUNTED_W 0x3CA55AC3u
+static uint32_t g_counted;
+#endif
+
+uint32_t slh_fault_count(void) {
+#if SLH_COUNT_REFUSALS
+  return g_faults + (g_pending != 0);
+#else
+  return g_faults;
+#endif
+}
+
+void slh_fault_reset(void) {
+  g_faults = 0;
+#if SLH_COUNT_REFUSALS
+  g_pending = 0;
+  g_counted = 0;
+#endif
+}
 
 // The count lives in RAM, so a reset clears it. It could instead be kept
 // as a persistent detection (written only when a fault is detected, never
@@ -94,6 +120,11 @@ void slh_fault_reset(void) { g_faults = 0; }
 // (not yet specified or agreed; possibly a wipe); slh_fault_detected is
 // the place for that.
 static void fault_detected(void) {
+#if SLH_COUNT_REFUSALS
+  g_pending = 0;                       // this detection is the pending one
+  if (g_counted == COUNTED_W) return;  // this step counted already
+  g_counted = COUNTED_W;
+#endif
   g_faults++;
   slh_fault_detected(g_faults);
 }
@@ -247,9 +278,19 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
                     const uint8_t *top_cache, uint8_t *sig,
                     slh_sign_steps steps) {
   memzero(s, sizeof(*s));
+#if SLH_COUNT_REFUSALS
+  // A refusal whose count a fault skipped.
+  g_counted = 0;
+  if (g_pending != 0) fault_detected();
+  g_counted = 0;
+#endif
   if (!slh_params_valid(p)) return false;
 #if SLH_HARDEN_LOCKOUT
   if (g_faults >= SLH_FAULT_LIMIT) return false;  // too many detected
+#endif
+#if SLH_FAULT_STORE
+  // Too many detected since the last wipe (or the store unreadable).
+  if (slh_fault_persisted() >= SLH_FAULT_LIMIT_PERSISTENT) return false;
 #endif
   // A build that ships a signer can refuse anything but redundant signing.
   if (SLH_REQUIRE_REDUNDANT && !(steps & SLH_STEPS_REDUNDANT)) return false;
@@ -268,6 +309,21 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
   s->p = p;
   s->top_cache = top_cache;
   memcpy(s->pk_root, key->pk_root, n);
+#if SLH_COUNT_REFUSALS
+  // The top cache leads to PK.root before anything is signed: a wrong one
+  // is refused here, uncounted, and a mismatch later counts.
+  if (top_cache != NULL) {
+    uint8_t root[SLH_MAX_N];
+    bool good = layer_root(p, &s->hc, p->d - 1, 0, 0, NULL, root, NULL,
+                           top_cache, false) &&
+                memcmp(root, key->pk_root, n) == 0;
+    memzero(root, sizeof(root));
+    if (!good) {
+      memzero(s, sizeof(*s));
+      return false;
+    }
+  }
+#endif
   s->sig = sig;
   s->off = n;
   s->fors_steps = (steps & SLH_STEPS_FORS_ONCE) ? 1 : p->k;
@@ -296,7 +352,9 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
     s->steps = (uint16_t)(2 * s->pass_steps);
     s->msg = msg;
     s->msg_len = msg_len;
+#if !SLH_COUNT_REFUSALS
     sha256_Raw(msg, msg_len, s->msg_sha);  // to tell a changed message
+#endif
 #if SLH_WHOLE_UNIT_CHECK
     memcpy(s->r, r, n);
 #endif
@@ -690,7 +748,9 @@ static bool run_unit_hashed(slh_sign_session *s, size_t room) {
 // Recomputation with per-root comparison: Genet's two passes (TCHES 2023),
 // each unit's root compared before release (Castelnovi, Martinelli, Prest
 // 2018; BIP 363).
+#if !SLH_COUNT_REFUSALS
 static bool msg_unchanged(const slh_sign_session *s);
+#endif
 
 // A unit of either pass through the unit buffer. The first pass keeps its
 // digest; the second compares its own with it (the verdict a word, checked
@@ -773,10 +833,16 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   }
   // A message the caller changed between the passes is not a fault; a copy
   // that differs from what was compared always is.
+#if SLH_COUNT_REFUSALS
+  // A copy that differs from what was compared; any other refusal the step
+  // counts.
+  if (!ok && g_faults == faults && copy_bad) fault_detected();
+#else
   if (!ok && g_faults == faults &&
       (copy_bad || ((w != OK_WORD || w2 != ok_word) && msg_unchanged(s)))) {
     fault_detected();
   }
+#endif
   memzero(s->unit_buf, sizeof(s->unit_buf));
   memzero(h, sizeof(h));
   return ok;
@@ -844,6 +910,7 @@ static bool run_unit(slh_sign_session *s) {
 }
 
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+#if !SLH_COUNT_REFUSALS
 // Whether the caller's message is still the one begin hashed.
 static bool msg_unchanged(const slh_sign_session *s) {
   uint8_t d[32];
@@ -852,6 +919,7 @@ static bool msg_unchanged(const slh_sign_session *s) {
   memzero(d, sizeof(d));
   return same;
 }
+#endif
 
 // The final comparison, run by the step that completes the second pass (no
 // step of its own a caller could leave out): both passes equal and (with
@@ -893,13 +961,24 @@ static bool final_check(slh_sign_session *s) {
   // Checked again: one skipped comparison does not release it.
   ok = ok && units_done(s, &s->a) && w2 == OK_WORD;
   memzero(second, sizeof(second));
+#if SLH_COUNT_REFUSALS
+  (void)faulty;  // the step counts the refusal
+#else
   // A message the caller changed between the passes also differs: that is
   // not counted as a fault.
   if (faulty && msg_unchanged(s)) fault_detected();
+#endif
   if (ok) s->checked_w = CHECKED_W ^ w2 ^ OK_WORD;
   return ok;
 #endif
 }
+#endif
+
+// A refusal of a started session: counted (once per step).
+#if SLH_COUNT_REFUSALS
+#define REFUSED() fault_detected()
+#else
+#define REFUSED() ((void)0)
 #endif
 
 int slh_sign_step(slh_sign_session *s) {
@@ -913,6 +992,10 @@ int slh_sign_step(slh_sign_session *s) {
     return -1;
   }
   const slh_params *p = s->p;
+#if SLH_COUNT_REFUSALS
+  g_counted = 0;
+  g_pending = PENDING_W;  // cleared only by a step that completes
+#endif
   unsigned step = s->step;
   bool ok = true;
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
@@ -927,6 +1010,7 @@ int slh_sign_step(slh_sign_session *s) {
     ok = run_unit(s);
   }
   if (!ok) {
+    REFUSED();
     memzero(s->sig, slh_sig_bytes(p));
     memzero(s, sizeof(*s));
     return -1;
@@ -935,6 +1019,7 @@ int slh_sign_step(slh_sign_session *s) {
   s->step++;
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
   if (s->mode_w == REDUNDANT_W && s->step == s->steps && !final_check(s)) {
+    REFUSED();
     memzero(s->sig, slh_sig_bytes(p));
     memzero(s, sizeof(*s));
     return -1;
@@ -975,13 +1060,20 @@ int slh_sign_step(slh_sign_session *s) {
     bool again = drawn && first_done &&
                  steps_redigest(s, &s->a, r, s->pk_root, s->msg, s->msg_len);
     if (!again) {
+#if SLH_COUNT_REFUSALS
+      REFUSED();
+#else
       if (msg_unchanged(s)) fault_detected();
+#endif
       memzero(s->sig, slh_sig_bytes(p));
       memzero(s, sizeof(*s));
       return -1;
     }
     s->off = p->n;
   }
+#endif
+#if SLH_COUNT_REFUSALS
+  g_pending = 0;  // the step completed
 #endif
   return s->step < s->steps ? 1 : 0;
 }
@@ -1001,6 +1093,13 @@ size_t slh_sign_finish(slh_sign_session *s) {
   // An unfinished signature in the signer's own buffer is wiped; a
   // caller's buffer (single or per-step mode) holds only what steps
   // released, and its pointer may be stale by now.
+#if SLH_COUNT_REFUSALS
+  // Finished before its last step (slh_sign_abort cancels): a refusal.
+  if (!done && s->active) {
+    g_counted = 0;
+    fault_detected();
+  }
+#endif
   if (!done && s->active && secure_output(s)) {
     memzero(s->sig, slh_sig_bytes(s->p));
   }

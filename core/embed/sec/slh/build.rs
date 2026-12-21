@@ -148,6 +148,16 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         lib.add_define("SLH_KECCAK_MLDSA", Some("1"));
     }
 
+    // SLH_FAULT_STORE=1: the detection count in the Optiga's monotonic
+    // counter, where the signer's world drives the Optiga.
+    if define_is("SLH_FAULT_STORE", "1")
+        && cfg!(feature = "secure_mode")
+        && cfg!(feature = "optiga")
+        && cfg!(not(feature = "emulator"))
+    {
+        lib.add_sources_in_dir_with_attrs("slh", ["slh_fault_store_optiga.c"], Some(attrs.clone()));
+    }
+
     // SHA-2 on the STM32U5 HASH peripheral (privileged code only), unless
     // the defines turn it off (SLH_HASH_SHA2_HW=0: the software backends,
     // to measure them). At -Os the driver keeps loop state on the stack and

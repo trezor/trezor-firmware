@@ -301,6 +301,11 @@ size_t slh_sign_finish(slh_sign_session *s);
 // (a count kept only in RAM restarts at every reset).
 uint32_t slh_fault_count(void);
 void slh_fault_detected(uint32_t count);
+// SLH_FAULT_STORE: the detections the persistent store holds (weak, 0 by
+// default; the Optiga counter's value where the signer runs with one;
+// UINT32_MAX when it cannot be read). slh_sign_begin refuses at
+// SLH_FAULT_LIMIT_PERSISTENT.
+uint32_t slh_fault_persisted(void);
 // Host tests only.
 void slh_fault_reset(void);
 

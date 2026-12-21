@@ -289,8 +289,70 @@ In `inc/sec/slh_config.h`; set per build with `SLH_DEFINES_SECURE`.
 
 ## Not done
 
-- **A persistent lockout.** The count lives in RAM, so a reset clears it;
-  `slh_fault_detected` is the hook for keeping it, once the event that
-  clears it is agreed.
+- **A persistent lockout: implemented, off by default (`SLH_FAULT_STORE`).**
+  Without it the count lives in RAM and a reset clears it. With it, every
+  detection is counted in the Optiga's monotonic counter 0xE123 (the PIN
+  code uses 0xE120..0xE122) before the refusal returns
+  (`slh_fault_store_optiga.c`, through the `slh_fault_detected` hook), and
+  `slh_sign_begin` refuses once it holds `SLH_FAULT_LIMIT_PERSISTENT` (10).
+  A wipe resets it: `storage_wiped_hook()`, a weak hook at the end of
+  `init_wiped_storage()`, runs after `storage_wipe()` and on the first boot
+  after a bootloader wipe. It fails closed: an unreadable counter, or a
+  detection the Optiga did not count, refuses signing. The per-boot RAM
+  limit (`SLH_FAULT_LIMIT`, 3) stays. Built where the signer's world drives
+  the Optiga (T3W1 secmon; T3B1 and T3T1 kernels); not on T2T1 or the
+  emulator. Before production: the counter's access conditions provisioned
+  as the PIN counters' are (change from the secure world only, metadata
+  locked); they are not written here, since Optiga metadata writes can be
+  irreversible. Host test: `test_slh_sign_store store` (a simulated store;
+  10 detections over 10 boots lock signing, a wipe unlocks it). With
+  `SLH_COUNT_REFUSALS` off, some faults refuse without a detection (the
+  silent refusals below) and never reach the store.
+- **Silent refusals (known gap, to decide for production).** A refused
+  signature is not always counted toward the lockout: a mismatch is exempt
+  when `msg_unchanged()` says the caller changed the message between the
+  passes, a wrong top-tree cache is exempt as the caller's, and some early
+  refusals in `run_unit` return without counting. One more fault (a glitch
+  in `msg_unchanged`'s SHA-256 or `memcmp`, or in `run_unit`'s first
+  instructions) turns a detected fault into an uncounted refusal: nothing
+  leaks, but the attempt does not move the lockout. Harmless while the
+  count is in RAM (a reset clears it anyway); it matters once the lockout
+  is persistent.
+
+  Fix implemented behind `SLH_COUNT_REFUSALS` (off by default, the
+  production decision; the last variant below), host tests
+  (`test_slh_sign_count fault`) and its own CI fault simulation. Measured
+  on a scratch build of 2a31b617be, CI's default schemes, fault simulation
+  as in CI:
+
+  | variant | flash fast / small | silent: glitch, reg. bit flip, reg. flood, instr. bit flip (T3W1 secmon) |
+  |---|--:|---|
+  | none (today) | 27,691 / 24,500 B | 596, 5,814, 303, 376 |
+  | exempt a changed message, two checks | +304 / +308 B | 61, 66, 3, 47 |
+  | the same, checks nested | +344 / +348 B | 41, 51, 1, 34 |
+  | **no exemption: every refusal counts** | **+108 / +112 B** | **20, 15, 1, 9** |
+
+  Every variant: each step marks a detection pending, cleared by a step
+  that completes; any refusal counts once (`fault_detected` counts at most
+  once per step); a refusal whose count a fault skipped is counted by the
+  next `slh_sign_begin`; an unfinished redundant session counts at
+  `slh_sign_finish`; the top cache is checked against PK.root in
+  `slh_sign_begin` (a wrong one refused there, not counted). +8 B RAM. The
+  T3B1 kernel gives the same: 704, 5,773, 303, 1,187 without, 20, 15, 1, 9
+  with the last variant (+108 B). No variant leaks (leak campaigns 0,
+  including 240k-625k two-glitch tests).
+
+  Any exemption is a branch a glitch can jump: the simulator's glitches
+  skip up to 8 instructions, enough for both checks and the call between
+  them. Without one, the only silent refusals left are in
+  `slh_sign_step`'s first two lines (`!s->active`, `session_intact`): the
+  step returns before the unit, and the attacker's fault, is computed, so
+  no detection is hidden; a silent property that requires the attacked
+  unit computed would make the campaigns 0 and gateable.
+
+  Recommended: no exemption. It assumes the callers are trusted: a
+  message or top cache the coreapp or the kernel changes during a
+  signature then counts as a detection. Both hold the inputs (the
+  coreapp's work buffer, between steps), and both are trusted for this.
 - **Smaller per-unit state.** 16-byte unit digests would halve the unit
   digests' RAM (336 B saved for 128s and SHRINCS) at the same security.

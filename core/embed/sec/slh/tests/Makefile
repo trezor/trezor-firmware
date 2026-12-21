@@ -25,10 +25,12 @@ SIGN_REF_SRCS := ref_sign.c $(REF)/address.c $(REF)/fors.c \
 	$(REF)/wots.c $(REF)/wotsx1.c
 PYTHON ?= python3
 
-test: test_slh_hash test_slh_sign test_shrincs test_shrincs_only \
-		test_secure_bench profiles
+test: test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store \
+		test_shrincs_only test_secure_bench profiles
 	./test_slh_hash | $(PYTHON) check_slh_hash.py
 	./test_slh_sign
+	./test_slh_sign_count fault
+	./test_slh_sign_store store
 	./test_shrincs
 	./test_shrincs_only x
 	./test_secure_bench
@@ -38,6 +40,16 @@ ref_sign.o: $(SIGN_REF_SRCS)
 
 test_slh_sign: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
+
+# SLH_FAULT_STORE=1: the count kept across reboots (a simulated store).
+test_slh_sign_store: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) -DSLH_FAULT_STORE=1 -o $@ $(filter %.c,$(SIGN_SRCS)) \
+		ref_sign.o
+
+# SLH_COUNT_REFUSALS=1: every refusal of a started session counted.
+test_slh_sign_count: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) -DSLH_COUNT_REFUSALS=1 -o $@ $(filter %.c,$(SIGN_SRCS)) \
+		ref_sign.o
 
 ref.o: $(REF_SRCS)
 	$(CC) $(REF_CFLAGS) -r -nostdlib -o $@ $(REF_SRCS)
@@ -198,7 +210,7 @@ test_slh_acvp: $(ACVP_SRCS) ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -o $@ $(ACVP_SRCS)
 
 clean:
-	rm -f test_slh_hash test_slh_sign test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_eip8504 test_eip8141 test_128_24 ref_sign_128_24.o bonsai_kat.txt eip8504_vectors.txt eip8141_vectors.txt acvp_vectors.txt ref.o ref_sign.o
+	rm -f test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_eip8504 test_eip8141 test_128_24 ref_sign_128_24.o bonsai_kat.txt eip8504_vectors.txt eip8141_vectors.txt acvp_vectors.txt ref.o ref_sign.o
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
 # entry point: every combination must give the same known answers.
@@ -210,6 +222,9 @@ SWITCHES := \
 	"$(SECURE_PROFILE) -DSLH_REDUNDANT_PER_STEP=1" \
 	"$(SECURE_PROFILE) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0" \
 	"-DSLH_RANDOM_DELAYS=1" \
+	"-DSLH_COUNT_REFUSALS=1" \
+	"$(SECURE_PROFILE) -DSLH_COUNT_REFUSALS=1" \
+	"$(SECURE_PROFILE) -DSLH_FAULT_STORE=1" \
 	"-DSLH_SHUFFLE_LEAVES=0" \
 	"-DSLH_SHUFFLE_CHAINS=0" \
 	"-DSLH_RANDOM_DELAYS=1 -DSLH_REDUNDANT_PER_STEP=1" \
