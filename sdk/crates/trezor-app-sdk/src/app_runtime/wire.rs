@@ -45,9 +45,8 @@ pub fn wire_error(kind: FailureKind, message: &str) -> Result<()> {
 /// Encoding/decoding of `req`/the response is left to the caller, so this
 /// primitive has no serializer dependency. Returning the id alongside the
 /// bytes (rather than assuming a single fixed response type) lets a request
-/// with more than one possible response dispatch on it — see e.g. Tron's
-/// `request_contract`, which can get back any one of several contract
-/// message types. Prefer [`wire_request`](crate::wire_request) for the common single-response
+/// with more than one possible response dispatch on it. Prefer
+/// [`wire_request`](crate::wire_request) for the common single-response
 /// case; use this directly only when you need that dispatch, or need to
 /// bypass [`WireRequest`](crate::WireRequest)/[`WireEncode`](crate::WireEncode)/
 /// [`WireDecode`](crate::WireDecode) entirely.
