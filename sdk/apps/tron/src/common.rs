@@ -6,7 +6,7 @@ pub const COIN: &str = "Tron";
 pub const SLIP44_ID: u32 = 195;
 
 /// The uncompressed public key at `address_n` on Tron's curve.
-pub(crate) fn get_uncompressed_public_key(address_n: &[u32]) -> Result<[u8; 65]> {
+fn get_uncompressed_public_key(address_n: &[u32]) -> Result<[u8; 65]> {
     let node = crypto::get_public_node(crypto::Curve::Secp256k1, address_n)?;
     crypto::ecdsa_uncompress_pubkey(crypto::EcdsaCurve::Secp256k1, &node.public_key)
 }
@@ -20,7 +20,7 @@ pub(crate) fn ecdsa_sign_digest(
     crypto::ecdsa_sign_digest(crypto::EcdsaCurve::Secp256k1, address_n, digest, canonical)
 }
 
-pub(crate) fn get_pubkey_hash(dp: &Bip32Path) -> Result<[u8; 20]> {
+fn get_pubkey_hash(dp: &Bip32Path) -> Result<[u8; 20]> {
     let public_key = get_uncompressed_public_key(dp.as_slice()).c()?;
 
     let mut hasher = crypto::get_hasher(HashingAlgorithm::Keccak256);
