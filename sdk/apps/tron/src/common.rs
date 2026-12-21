@@ -30,7 +30,7 @@ pub(crate) fn get_pubkey_hash(dp: &Bip32Path) -> Result<[u8; 20]> {
 }
 
 pub(crate) fn get_encoded_address(address_bytes: &[u8]) -> Result<String> {
-    let address = bs58::encode(address_bytes).with_check().into_string();
+    let address = crypto::base58check_encode(address_bytes);
 
     if address.len() != 34 || !address.starts_with('T') {
         return Err(Error::DataError("Tron: Invalid address"));
