@@ -203,3 +203,209 @@ impl Parser<'_> {
         String::from_utf8(out).expect("utf8")
     }
 }
+
+use trezor_slh::{Backend, Error, Key, Params, Platform, SignMode, State, config};
+
+/// A test platform: an xorshift RNG (any sequence will do), the signer's
+/// state, and a simulated persistent store counting every detection.
+pub struct Mock {
+    pub state: State,
+    x: u32,
+    /// What the persistent store (the Optiga counter) would hold.
+    pub store: u32,
+}
+
+impl Mock {
+    pub fn new() -> Box<Self> {
+        Box::new(Mock {
+            state: State::new(),
+            x: 0x9E37_79B9,
+            store: 0,
+        })
+    }
+
+    pub fn seeded(x: u32) -> Box<Self> {
+        let mut m = Self::new();
+        m.x = x | 1;
+        m
+    }
+}
+
+impl Platform for Mock {
+    fn rand32(&mut self) -> u32 {
+        self.x ^= self.x << 13;
+        self.x ^= self.x >> 17;
+        self.x ^= self.x << 5;
+        self.x
+    }
+    fn state(&mut self) -> &mut State {
+        &mut self.state
+    }
+    fn fault_detected(&mut self, _count: u32) {
+        self.store += 1;
+    }
+    fn fault_persisted(&mut self) -> u32 {
+        self.store
+    }
+}
+
+/// One-call signing as the build allows it: `sign`, or the redundant
+/// signature where the build requires it.
+#[allow(clippy::too_many_arguments)]
+pub fn sign1(
+    p: &Params,
+    b: &dyn Backend,
+    plat: &mut Mock,
+    key: &Key,
+    msg: &[u8],
+    opt_rand: Option<&[u8]>,
+    top_cache: Option<&[u8]>,
+    sig: &mut [u8],
+) -> Result<usize, Error> {
+    if config::REQUIRE_REDUNDANT {
+        trezor_slh::sign_checked(
+            p,
+            b,
+            plat,
+            SignMode::Redundant,
+            key,
+            msg,
+            opt_rand,
+            top_cache,
+            sig,
+        )
+    } else {
+        trezor_slh::sign(p, b, plat, key, msg, opt_rand, top_cache, sig)
+    }
+}
+
+use std::cell::Cell;
+use trezor_slh::hash::{HashCtx, MsgFamily, Stream};
+use trezor_slh::{Adrs, AdrsLayout};
+
+/// Fault injection: a backend behind a wrapper that flips one bit of the
+/// output of hash call number `fault_at` (thash and T; no slots, so every
+/// F goes through it), as test_slh_sign.c's keccak-fault.
+pub struct FaultBackend<'a> {
+    pub inner: &'a dyn Backend,
+    pub calls: Cell<u64>,
+    pub fault_at: Cell<u64>,
+    pub fired: Cell<u64>,
+}
+
+impl<'a> FaultBackend<'a> {
+    pub fn new(inner: &'a dyn Backend) -> Self {
+        FaultBackend {
+            inner,
+            calls: Cell::new(0),
+            fault_at: Cell::new(u64::MAX),
+            fired: Cell::new(0),
+        }
+    }
+
+    /// Counting from zero, the fault at call `at` (u64::MAX: none).
+    pub fn arm(&self, at: u64) {
+        self.calls.set(0);
+        self.fault_at.set(at);
+    }
+
+    /// No fault from now on; the count goes on.
+    pub fn disarm(&self) {
+        self.fault_at.set(u64::MAX);
+    }
+
+    fn fault(&self, out: &mut [u8]) {
+        let c = self.calls.get();
+        self.calls.set(c + 1);
+        if c == self.fault_at.get() {
+            out[0] ^= 1;
+            self.fired.set(self.fired.get() + 1);
+        }
+    }
+}
+
+impl Backend for FaultBackend<'_> {
+    fn name(&self) -> &'static str {
+        "fault"
+    }
+    fn adrs_layout(&self) -> AdrsLayout {
+        self.inner.adrs_layout()
+    }
+    fn msg_family(&self) -> MsgFamily {
+        self.inner.msg_family()
+    }
+    fn long_sk(&self) -> bool {
+        self.inner.long_sk()
+    }
+    fn seed(&self, hc: &mut HashCtx) {
+        self.inner.seed(hc);
+    }
+    fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]) {
+        self.inner.thash(hc, out, adrs, input);
+        self.fault(out);
+    }
+    fn t_begin(&self, st: &mut Stream, hc: &HashCtx, adrs: &Adrs) {
+        self.inner.t_begin(st, hc, adrs);
+    }
+    fn t_absorb(&self, st: &mut Stream, input: &[u8]) {
+        self.inner.t_absorb(st, input);
+    }
+    fn t_finish(&self, st: &mut Stream, out: &mut [u8]) {
+        self.inner.t_finish(st, out);
+        self.fault(out);
+    }
+}
+
+/// A signature in steps: the steps taken, the result of the last, the
+/// length finish returned, and whether progress grew to its total.
+pub struct Stepped {
+    pub steps: u32,
+    pub last: Result<trezor_slh::Step, Error>,
+    pub len: usize,
+    pub progress_ok: bool,
+}
+
+/// Runs a stepped signature; `each` sees sig after every step.
+#[allow(clippy::too_many_arguments)]
+pub fn stepped<'a>(
+    p: &'a Params,
+    b: &'a dyn Backend,
+    plat: &mut Mock,
+    key: &Key,
+    msg: &[u8],
+    opt: Option<&[u8]>,
+    tc: Option<&'a [u8]>,
+    sig: &mut [u8],
+    mode: trezor_slh::Steps,
+    mut each: impl FnMut(u32, &mut trezor_slh::SignSession<'a, dyn Backend + 'a>, &[u8]),
+) -> Stepped {
+    let mut s = trezor_slh::SignSession::new(p, b);
+    let mut out = Stepped {
+        steps: 0,
+        last: Ok(trezor_slh::Step::More),
+        len: 0,
+        progress_ok: true,
+    };
+    if let Err(e) = s.begin(plat, key, msg, opt, tc, sig, mode) {
+        out.last = Err(e);
+        out.len = s.finish(plat, sig);
+        return out;
+    }
+    let mut prev = 0;
+    while out.last == Ok(trezor_slh::Step::More) {
+        each(out.steps, &mut s, sig);
+        out.last = s.step(plat, msg, sig);
+        out.steps += 1;
+        let (done, total) = s.progress();
+        if out.last.is_ok() {
+            out.progress_ok &= done > prev && done <= total;
+            if out.last == Ok(trezor_slh::Step::Done) {
+                out.progress_ok &= done == total;
+            }
+        }
+        prev = done;
+    }
+    each(out.steps, &mut s, sig);
+    out.len = s.finish(plat, sig);
+    out
+}

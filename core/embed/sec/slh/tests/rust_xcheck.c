@@ -2,8 +2,9 @@
 // each parameter set and backend, public keys, top caches and the SHA-256
 // of signatures over pattern messages, plus slh_params_valid and
 // slh_backend_fits of a list of sets. Every signature is checked with
-// slh_verify, and the SHA-2 instances (sha2, sha2-opt, sha2-small, the HASH
-// peripheral on the mock) must agree, before a line is written.
+// slh_verify, the SHA-2 instances (sha2, sha2-opt, sha2-small, the HASH
+// peripheral on the mock) must agree, and the stepped, redundant and
+// verified modes must release the same bytes, before a line is written.
 //   ./rust_xcheck > ../../../../../rust/trezor-slh/tests/data/xcheck.txt
 //   ./rust_xcheck bench   (host timings of 128s keygen, sign, verify)
 
@@ -159,8 +160,38 @@ static void fail(const char *what, const slh_params *p, const char *fam) {
   exit(1);
 }
 
+// The signature in every mode: stepped (a step per FORS tree), redundant
+// and verified (slh_sign_checked), the same bytes as slh_sign's.
+static void check_modes(const slh_params *p, const slh_hash_vt *vt,
+                        const slh_key *key, const uint8_t *msg, size_t len,
+                        const uint8_t *opt, const uint8_t *tc,
+                        const uint8_t *want, size_t want_len) {
+  static const slh_sign_mode modes[] = {SLH_SIGN_REDUNDANT, SLH_SIGN_VERIFIED};
+  for (int m = 0; m < 2; m++) {
+    memset(sig2, 0xAA, sizeof(sig2));
+    size_t l = slh_sign_checked(p, vt, modes[m], key, msg, len, opt, tc, sig2);
+    if (l != want_len || memcmp(sig2, want, l) != 0) {
+      fail(m == 0 ? "redundant mode" : "verified mode", p, vt->name);
+    }
+  }
+  static const slh_sign_steps steps[] = {
+      SLH_STEPS_FORS_TREES, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT};
+  for (int m = 0; m < 2; m++) {
+    slh_sign_session st;
+    memset(sig2, 0xAA, sizeof(sig2));
+    int r = slh_sign_begin(&st, p, vt, key, msg, len, opt, tc, sig2, steps[m])
+                ? 1
+                : -1;
+    while (r == 1) r = slh_sign_step(&st);
+    size_t l = slh_sign_finish(&st);
+    if (r != 0 || l != want_len || memcmp(sig2, want, l) != 0) {
+      fail("stepped", p, vt->name);
+    }
+  }
+}
+
 static void run_set(const slh_params *p, unsigned seeds, const msg_case *mc,
-                    size_t nmc) {
+                    size_t nmc, size_t modes_upto) {
   for (size_t f = 0; f < sizeof(families) / sizeof(families[0]); f++) {
     const family *fm = &families[f];
     for (unsigned s = 0; s < seeds; s++) {
@@ -211,6 +242,9 @@ static void run_set(const slh_params *p, unsigned seeds, const msg_case *mc,
             fail("sign instances differ", p, fm->vt[v]->name);
           }
         }
+        if (m < modes_upto) {
+          check_modes(p, fm->vt[0], &key, msgbuf, mc[m].len, opt, tc, sig, len);
+        }
         uint8_t h[32];
         sha256_Raw(sig, len, h);
         printf("SIG %s %s %u %zu %u %d %d %zu ", p->name, fm->name, s,
@@ -246,9 +280,23 @@ static void bench(const slh_hash_vt *vt, int iters) {
     ok &= slh_verify(p, vt, key.pk_seed, key.pk_root, msgbuf, 32, sig, len);
   }
   double t3 = now();
-  printf("C %-10s 128s keygen %7.2f ms  sign %8.2f ms  verify %6.3f ms%s\n",
-         vt->name, (t1 - t0) * 1e3 / iters, (t2 - t1) * 1e3 / iters,
-         (t3 - t2) * 1e3 / (10 * iters), ok ? "" : "  VERIFY FAILED");
+  // Stepped redundant signing (a step per FORS tree), as a UI runs it.
+  for (int i = 0; i < iters; i++) {
+    slh_sign_session st;
+    int r = slh_sign_begin(&st, p, vt, &key, msgbuf, 32, key.pk_seed, NULL, sig,
+                           SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
+                ? 1
+                : -1;
+    while (r == 1) r = slh_sign_step(&st);
+    ok &= slh_sign_finish(&st) == len;
+  }
+  double t4 = now();
+  printf(
+      "C %-10s 128s keygen %7.2f ms  sign %8.2f ms  stepped redundant %8.2f "
+      "ms  verify %6.3f ms%s\n",
+      vt->name, (t1 - t0) * 1e3 / iters, (t2 - t1) * 1e3 / iters,
+      (t4 - t3) * 1e3 / iters, (t3 - t2) * 1e3 / (10 * iters),
+      ok ? "" : "  FAILED");
 }
 
 int main(int argc, char **argv) {
@@ -291,9 +339,9 @@ int main(int argc, char **argv) {
       {200, 2, false, true},
       {70000, 3, true, false},
   };
-  run_set(&slh_params_128s, 2, m128s, 4);
+  run_set(&slh_params_128s, 2, m128s, 4, 1);
   static const msg_case mshr[] = {{33, 4, false, true}, {0, 5, true, false}};
-  run_set(&slh_params_shrincs, 1, mshr, 2);
+  run_set(&slh_params_shrincs, 1, mshr, 2, 1);
   static const msg_case mtiny[] = {
       {0, 0, false, false},
       {1, 1, true, true},
@@ -301,7 +349,7 @@ int main(int argc, char **argv) {
       {1000, 3, true, false},
   };
   for (size_t i = 0; i < sizeof(sets) / sizeof(sets[0]); i++) {
-    run_set(&sets[i], 3, mtiny, 4);
+    run_set(&sets[i], 3, mtiny, 4, 4);
   }
   return 0;
 }

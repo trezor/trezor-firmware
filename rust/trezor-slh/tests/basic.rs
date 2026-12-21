@@ -1,5 +1,6 @@
 //! Round trips, tampering, invalid parameters and argument checks.
 
+mod common;
 use trezor_slh::{
     Backend, Error, MAX_D, MsgMode, PARAMS_128_24, PARAMS_128S, PARAMS_ALL, PARAMS_BONSAI,
     PARAMS_BONSAI_CUSTODY, PARAMS_EIP8141, PARAMS_EIP8504, PARAMS_SHRINCS, Params, Sha2, Shake,
@@ -71,9 +72,10 @@ fn tamper(p: &Params, b: &dyn Backend, cache: bool) {
     let msg = b"tamper test message";
     let mut sig = vec![0u8; p.sig_bytes()];
     let rnd = [0x5au8; 32];
-    let len = trezor_slh::sign(
+    let len = common::sign1(
         p,
         b,
+        &mut common::Mock::new(),
         &key,
         msg,
         Some(&rnd[..n]),
@@ -147,11 +149,22 @@ fn deterministic_and_randomized() {
     let key = trezor_slh::keygen(&p, &Shake, &seed(&p), None).unwrap();
     let mut s1 = vec![0u8; p.sig_bytes()];
     let mut s2 = s1.clone();
-    trezor_slh::sign(&p, &Shake, &key, b"m", None, None, &mut s1).unwrap();
-    // Deterministic: opt_rand = PK.seed.
-    trezor_slh::sign(
+    common::sign1(
         &p,
         &Shake,
+        &mut common::Mock::new(),
+        &key,
+        b"m",
+        None,
+        None,
+        &mut s1,
+    )
+    .unwrap();
+    // Deterministic: opt_rand = PK.seed.
+    common::sign1(
+        &p,
+        &Shake,
+        &mut common::Mock::new(),
         &key,
         b"m",
         Some(&key.pk_seed[..16]),
@@ -160,7 +173,17 @@ fn deterministic_and_randomized() {
     )
     .unwrap();
     assert_eq!(s1, s2);
-    trezor_slh::sign(&p, &Shake, &key, b"m", Some(&[1; 16]), None, &mut s2).unwrap();
+    common::sign1(
+        &p,
+        &Shake,
+        &mut common::Mock::new(),
+        &key,
+        b"m",
+        Some(&[1; 16]),
+        None,
+        &mut s2,
+    )
+    .unwrap();
     assert_ne!(s1[..16], s2[..16]);
 }
 
@@ -219,7 +242,16 @@ fn invalid_params_refused() {
                 Some(Error::InvalidParams)
             );
             assert_eq!(
-                trezor_slh::sign(p, b, &key, b"x", None, None, &mut sig),
+                common::sign1(
+                    p,
+                    b,
+                    &mut common::Mock::new(),
+                    &key,
+                    b"x",
+                    None,
+                    None,
+                    &mut sig
+                ),
                 Err(Error::InvalidParams)
             );
             assert!(!trezor_slh::verify(
@@ -276,28 +308,74 @@ fn argument_checks() {
     let mut sig = vec![0u8; p.sig_bytes()];
     let short = p.sig_bytes() - 1;
     assert_eq!(
-        trezor_slh::sign(&p, b, &key, b"m", None, None, &mut sig[..short]),
+        common::sign1(
+            &p,
+            b,
+            &mut common::Mock::new(),
+            &key,
+            b"m",
+            None,
+            None,
+            &mut sig[..short]
+        ),
         Err(Error::BufferTooSmall)
     );
     assert_eq!(
-        trezor_slh::sign(&p, b, &key, b"m", None, Some(&tc[1..]), &mut sig),
+        common::sign1(
+            &p,
+            b,
+            &mut common::Mock::new(),
+            &key,
+            b"m",
+            None,
+            Some(&tc[1..]),
+            &mut sig
+        ),
         Err(Error::BufferTooSmall)
     );
     assert_eq!(
-        trezor_slh::sign(&p, b, &key, b"m", Some(&[0; 15]), None, &mut sig),
+        common::sign1(
+            &p,
+            b,
+            &mut common::Mock::new(),
+            &key,
+            b"m",
+            Some(&[0; 15]),
+            None,
+            &mut sig
+        ),
         Err(Error::BadLength)
     );
     // A wrong top cache never releases a signature.
     tc[5] ^= 1;
     sig.fill(0xee);
     assert_eq!(
-        trezor_slh::sign(&p, b, &key, b"m", None, Some(&tc), &mut sig),
+        common::sign1(
+            &p,
+            b,
+            &mut common::Mock::new(),
+            &key,
+            b"m",
+            None,
+            Some(&tc),
+            &mut sig
+        ),
         Err(Error::RootMismatch)
     );
     assert!(sig.iter().all(|&x| x == 0));
     // A larger buffer: the length returned, the rest untouched.
     let mut big = vec![0xabu8; p.sig_bytes() + 10];
-    let len = trezor_slh::sign(&p, b, &key, b"m", None, None, &mut big).unwrap();
+    let len = common::sign1(
+        &p,
+        b,
+        &mut common::Mock::new(),
+        &key,
+        b"m",
+        None,
+        None,
+        &mut big,
+    )
+    .unwrap();
     assert_eq!(len, p.sig_bytes());
     assert!(big[len..].iter().all(|&x| x == 0xab));
     assert!(trezor_slh::verify(

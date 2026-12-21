@@ -2,12 +2,18 @@
 //! digest H_msg(R, PK.seed, PK.root, M). FIPS 205 SHA-2 or SHAKE by the
 //! backend's family, else its T. Only the default message mode for now.
 
+// Items some configurations leave unused (the default one uses them all).
+#![cfg_attr(
+    not(all(slh_unit_check, slh_harden_infect, slh_shuffle_fors)),
+    allow(dead_code, unused_imports, unused_variables, unused_mut)
+)]
+
 use crate::Error;
 use crate::adrs::{Adrs, types};
 #[cfg(feature = "shake")]
 use crate::hash::keccak::Sponge;
 #[cfg(feature = "sha2")]
-use crate::hash::sha256::Sha256;
+use crate::hash::sha256::{Sha256, hmac_sha256};
 use crate::hash::{Backend, HashCtx, MsgFamily, Stream};
 use crate::params::{MsgMode, Params};
 #[allow(unused_imports)]
@@ -30,28 +36,9 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
         #[cfg(feature = "sha2")]
         MsgFamily::Sha2 => {
             // HMAC-SHA-256(SK.prf, opt_rand || M); the key is n < 64 bytes.
-            let mut pad = [0x36u8; 64];
-            for (x, k) in pad.iter_mut().zip(sk_prf) {
-                *x ^= k;
-            }
-            let mut inner = [0u8; 32];
-            let mut h = Sha256::new();
-            h.update(&pad);
-            h.update(opt_rand);
-            h.update(msg);
-            h.finalize_into(&mut inner);
-            for x in pad.iter_mut() {
-                *x ^= 0x36 ^ 0x5c;
-            }
             let mut out = [0u8; 32];
-            h = Sha256::new();
-            h.update(&pad);
-            h.update(&inner);
-            h.finalize_into(&mut out);
+            hmac_sha256(sk_prf, &[opt_rand, msg], &mut out);
             r.copy_from_slice(&out[..r.len()]);
-            h.wipe();
-            wipe(&mut pad);
-            wipe(&mut inner);
             wipe(&mut out);
         }
         #[cfg(feature = "shake")]

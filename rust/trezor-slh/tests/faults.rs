@@ -1,0 +1,686 @@
+//! The fault tests of test_slh_sign.c: one fault per signature (caught,
+//! never released), faults on a step's state and on the control, two
+//! faults against the hardening, the lockout, refusal counting, the
+//! persistent store, and faults on the shuffled orders.
+
+mod common;
+use common::{FaultBackend, Mock, stepped};
+use trezor_slh::{
+    Backend, Error, Key, PARAMS_128S, Params, SessionFault, Sha2, SignMode, Step, Steps, config,
+};
+
+const MSG: &[u8] = b"SPHINCS-family benchmark message\0";
+
+fn seed() -> Vec<u8> {
+    (0..48).map(|i| (i * 13 + 5) as u8).collect()
+}
+
+/// The setup of the C's tests: 128s on the fault wrapper, the plain
+/// signature and its hash calls.
+fn setup(fb: &FaultBackend<'_>) -> (Key, Vec<u8>, u64) {
+    let p = &PARAMS_128S;
+    let s = seed();
+    let key = trezor_slh::keygen(p, fb, &s, None).unwrap();
+    let mut good = vec![0u8; p.sig_bytes()];
+    fb.arm(u64::MAX);
+    let mut plat = Mock::new();
+    // The plain signature: the one-call `sign` (or, where only redundant
+    // signing is built, the redundant one; its calls halved below).
+    let r = if config::REQUIRE_REDUNDANT {
+        trezor_slh::sign_checked(
+            p,
+            fb,
+            &mut *plat,
+            SignMode::Redundant,
+            &key,
+            MSG,
+            Some(&s[..16]),
+            None,
+            &mut good,
+        )
+    } else {
+        trezor_slh::sign(
+            p,
+            fb,
+            &mut *plat,
+            &key,
+            MSG,
+            Some(&s[..16]),
+            None,
+            &mut good,
+        )
+    };
+    assert_eq!(r, Ok(good.len()));
+    let mut calls = fb.calls.get();
+    if config::REQUIRE_REDUNDANT {
+        calls /= 2;
+    }
+    (key, good, calls)
+}
+
+/// Faults whose output is all-zero or untouched, or the plain signature.
+fn zero_or(sig: &[u8], good: &[u8]) -> bool {
+    sig.iter().all(|&x| x == 0) || sig == good
+}
+
+/// Stepped redundant signing with a fault at call `at`: whether the
+/// caller's buffer ever held a byte other than the plain signature's
+/// (checked after every step, which matters per step), the steps and the
+/// result.
+fn stepped_released(
+    fb: &FaultBackend<'_>,
+    key: &Key,
+    good: &[u8],
+    at: u64,
+    sig: &mut [u8],
+) -> (bool, common::Stepped) {
+    let p = &PARAMS_128S;
+    let s = seed();
+    sig.fill(0);
+    fb.arm(at);
+    let mut plat = Mock::new();
+    let mut released = false;
+    let mode = Steps::FORS_TREES | Steps::REDUNDANT;
+    let r = stepped(
+        p,
+        fb,
+        &mut plat,
+        key,
+        MSG,
+        Some(&s[..16]),
+        None,
+        sig,
+        mode,
+        |_, _, sig| {
+            if config::REDUNDANT_PER_STEP {
+                released |= sig.iter().zip(good).any(|(&x, &g)| x != 0 && x != g);
+            }
+        },
+    );
+    fb.disarm();
+    released |= r.len != 0 && (r.len != good.len() || sig != good);
+    released |= !zero_or(sig, good);
+    (released, r)
+}
+
+#[test]
+fn one_fault() {
+    if !config::HAVE_REDUNDANT {
+        return;
+    }
+    let fb = FaultBackend::new(&Sha2);
+    let p = &PARAMS_128S;
+    let (key, good, calls) = setup(&fb);
+    let len = good.len();
+    let s = seed();
+    let mut sig = vec![0u8; len];
+    // A redundant signature without faults: the plain one, in the steps
+    // expected; and its hash calls.
+    let (released, r) = stepped_released(&fb, &key, &good, u64::MAX, &mut sig);
+    let rcalls = fb.calls.get();
+    let kd = u32::from(p.k) + u32::from(p.d);
+    let want = if config::REDUNDANT_PER_STEP {
+        kd
+    } else {
+        2 * kd
+    };
+    assert!(!released && r.last == Ok(Step::Done) && r.steps == want && sig == good);
+    assert!(rcalls + 1 >= 2 * calls, "{rcalls} {calls}"); // R once
+    for permille in [1u64, 20, 120, 300, 450, 500, 550, 700, 860, 950, 999] {
+        let mut differs = true;
+        if !config::REQUIRE_REDUNDANT {
+            fb.arm(calls * permille / 1000);
+            let mut plat = Mock::new();
+            let l = trezor_slh::sign(
+                p,
+                &fb,
+                &mut *plat,
+                &key,
+                MSG,
+                Some(&s[..16]),
+                None,
+                &mut sig,
+            );
+            fb.disarm();
+            differs = l != Ok(len) || sig != good;
+        }
+        // The same fraction of the redundant run: the fault in either pass.
+        let rat = rcalls * permille / 1000;
+        let (rel, r) = stepped_released(&fb, &key, &good, rat, &mut sig);
+        // One call: nothing or the plain signature.
+        fb.arm(rat);
+        sig.fill(0xaa);
+        let mut plat = Mock::new();
+        let c = trezor_slh::sign_checked(
+            p,
+            &fb,
+            &mut *plat,
+            SignMode::Redundant,
+            &key,
+            MSG,
+            Some(&s[..16]),
+            None,
+            &mut sig,
+        );
+        fb.disarm();
+        let crel = (c.is_ok() && sig != good) || (c.is_err() && !zero_or(&sig, &good));
+        // With random delays the fault may land on a dummy call: then
+        // nothing changes, and the plain signature is released.
+        let jit = config::RANDOM_DELAYS;
+        assert!(
+            differs || jit,
+            "fault at {permille}/1000: the plain signature unchanged"
+        );
+        let caught = r.last.is_err() && r.len == 0;
+        let untouched = r.len == len && sig == good;
+        assert!(
+            !rel && (caught || (jit && untouched)),
+            "fault at {permille}/1000: stepped"
+        );
+        assert!(
+            !crel && (c.is_err() || jit),
+            "fault at {permille}/1000: one call"
+        );
+    }
+}
+
+#[test]
+fn state_and_control_faults() {
+    if !config::HAVE_REDUNDANT {
+        return;
+    }
+    let fb = FaultBackend::new(&Sha2);
+    let p = &PARAMS_128S;
+    let (key, good, _) = setup(&fb);
+    let len = good.len();
+    let s = seed();
+    let k = u32::from(p.k);
+    let mode = Steps::FORS_TREES | Steps::REDUNDANT;
+    // A fault on state a step hands to the next: the digest after begin, the
+    // node the next layer signs after the FORS steps.
+    for (f, at) in [(SessionFault::DigestBit, 0), (SessionFault::NodeBit, k)] {
+        let mut sig = vec![0u8; len];
+        let mut plat = Mock::new();
+        let mut leaked = false;
+        let r = stepped(
+            p,
+            &fb,
+            &mut plat,
+            &key,
+            MSG,
+            Some(&s[..16]),
+            None,
+            &mut sig,
+            mode,
+            |i, st, sig| {
+                if i == at {
+                    st.test_fault(f);
+                }
+                if config::REDUNDANT_PER_STEP {
+                    leaked |= sig.iter().zip(&good).any(|(&x, &g)| x != 0 && x != g);
+                }
+            },
+        );
+        assert!(
+            r.last.is_err() && r.len == 0 && !leaked && zero_or(&sig, &good),
+            "{f:?}"
+        );
+    }
+    // One fault on the control: the step not advanced after a layer, or a
+    // pass's own unit count moved back. Nothing but the plain signature
+    // reaches the buffer (nor past it), and signing fails.
+    for f in [SessionFault::StepBack, SessionFault::UnitBack] {
+        for l in 0..u32::from(p.d) - 1 {
+            let mut sig = vec![0u8; len + 1024];
+            let mut plat = Mock::new();
+            let mut leaked = false;
+            let check = |sig: &[u8]| {
+                sig.iter()
+                    .enumerate()
+                    .any(|(j, &x)| x != 0 && (j >= len || x != good[j]))
+            };
+            let r = stepped(
+                p,
+                &fb,
+                &mut plat,
+                &key,
+                MSG,
+                Some(&s[..16]),
+                None,
+                &mut sig,
+                mode,
+                |i, st, sig| {
+                    if i == k + l + 1 {
+                        st.test_fault(f);
+                    }
+                    if config::REDUNDANT_PER_STEP {
+                        leaked |= check(sig);
+                    }
+                },
+            );
+            leaked |= check(&sig);
+            assert!(
+                r.last.is_err() && r.len == 0 && !leaked,
+                "{f:?} after layer {l}"
+            );
+        }
+    }
+}
+
+/// Units of a signature in order: R, k FORS trees, d layers.
+fn unit_len(p: &Params, u: usize) -> usize {
+    let (n, k) = (p.n as usize, p.k as usize);
+    if u == 0 {
+        return n;
+    }
+    if u <= k {
+        return (p.a as usize + 1) * n;
+    }
+    let j = u - 1 - k;
+    p.wots.len as usize * n + if p.wotsc_sum != 0 { 4 } else { 0 } + p.height[j] as usize * n
+}
+
+/// 0: plain or zero, 1: noise, 2: leak (few bytes differ: a faulty
+/// computation's structured output).
+fn classify(p: &Params, got: &[u8], good: &[u8], plat: &Mock) -> u32 {
+    if config::REDUNDANT_PER_STEP {
+        // A part released equal to a faulty computation's bytes.
+        let h = &plat.state.hooks;
+        for t in &h.parts[..h.nparts] {
+            let (g, ok) = (&got[t.off..t.off + t.len], &good[t.off..t.off + t.len]);
+            let (a, b) = (&t.a[..t.len], &t.b[..t.len]);
+            if (a != ok && g == a) || (b != ok && g == b) {
+                return 2;
+            }
+        }
+        return u32::from(got.iter().zip(good).any(|(&x, &y)| x != 0 && x != y));
+    }
+    let mut worst = 0;
+    let mut off = 0;
+    for u in 0..1 + p.k as usize + p.d as usize {
+        let len = unit_len(p, u);
+        let (g, ok) = (&got[off..off + len], &good[off..off + len]);
+        let diff = g.iter().zip(ok).filter(|(x, y)| x != y).count();
+        let zero = g.iter().all(|&x| x == 0);
+        if diff != 0 && !zero {
+            worst = worst.max(if diff * 10 >= len * 8 { 1 } else { 2 });
+        }
+        off += len;
+    }
+    worst
+}
+
+#[test]
+fn two_faults_and_lockout() {
+    if !config::HAVE_REDUNDANT {
+        return;
+    }
+    let fb = FaultBackend::new(&Sha2);
+    let p = &PARAMS_128S;
+    let (key, good, calls) = setup(&fb);
+    let len = good.len();
+    let s = seed();
+    let mode = Steps::FORS_TREES | Steps::REDUNDANT;
+    let hardened = config::HARDEN_POISON && config::HARDEN_COUNTS && config::HARDEN_INFECT;
+    // Bit 1 skips the second computation, bit 2 the verdict, 3 both.
+    for skip in 1..=3u32 {
+        let mut worst = 0;
+        for permille in [50u64, 300, 700, 950] {
+            let mut sig = vec![0u8; len];
+            let mut plat = Mock::new();
+            plat.state.hooks.skip = skip;
+            fb.arm(calls * permille / 1000);
+            let mut seen = 0;
+            let mut steps_seen = vec![];
+            let r = stepped(
+                p,
+                &fb,
+                &mut plat,
+                &key,
+                MSG,
+                Some(&s[..16]),
+                None,
+                &mut sig,
+                mode,
+                |_, _, sig| {
+                    steps_seen.push(sig.to_vec());
+                },
+            );
+            fb.disarm();
+            if config::REDUNDANT_PER_STEP || config::WHOLE_UNIT_CHECK {
+                for g in &steps_seen {
+                    seen = seen.max(classify(p, g, &good, &plat));
+                }
+            }
+            if r.len != 0 {
+                seen = seen.max(classify(p, &sig, &good, &plat));
+            }
+            worst = worst.max(seen);
+        }
+        assert!(
+            !hardened || worst < 2,
+            "two faults (skip {skip}): a faulty output leaks"
+        );
+    }
+    // The detections count, and the limit stops signing.
+    let mut plat = Mock::new();
+    let mut sig = vec![0u8; len];
+    // (With random delays a fault may land on a dummy call: tries until
+    // the limit.)
+    for _ in 0..4 * config::FAULT_LIMIT {
+        if plat.state.fault_count() >= config::FAULT_LIMIT {
+            break;
+        }
+        fb.arm(calls / 2);
+        let r = trezor_slh::sign_checked(
+            p,
+            &fb,
+            &mut *plat,
+            SignMode::Redundant,
+            &key,
+            MSG,
+            Some(&s[..16]),
+            None,
+            &mut sig,
+        );
+        fb.arm(u64::MAX);
+        assert!(r.is_err() || config::RANDOM_DELAYS);
+    }
+    assert!(plat.state.fault_count() >= config::FAULT_LIMIT);
+    let r = trezor_slh::sign_checked(
+        p,
+        &fb,
+        &mut *plat,
+        SignMode::Redundant,
+        &key,
+        MSG,
+        Some(&s[..16]),
+        None,
+        &mut sig,
+    );
+    if config::HARDEN_LOCKOUT {
+        assert_eq!(r, Err(Error::Locked));
+    } else {
+        assert_eq!(r, Ok(len));
+    }
+    plat.state.reset();
+    let r = trezor_slh::sign_checked(
+        p,
+        &fb,
+        &mut *plat,
+        SignMode::Redundant,
+        &key,
+        MSG,
+        Some(&s[..16]),
+        None,
+        &mut sig,
+    );
+    assert_eq!(r, Ok(len));
+}
+
+/// count-refusals: a refusal counts whatever its cause, the caller's
+/// changed message too; a wrong top cache is refused at begin, uncounted; a
+/// redundant session finished before its last step counts; a completed
+/// signature does not.
+#[test]
+fn count_refusals() {
+    if !(config::COUNT_REFUSALS && config::HAVE_REDUNDANT && !config::REDUNDANT_PER_STEP) {
+        return;
+    }
+    let p = &PARAMS_128S;
+    let s: Vec<u8> = (0..48).map(|i| (i * 5 + 3) as u8).collect();
+    let mut cache = vec![0u8; p.top_cache_bytes()];
+    let key = trezor_slh::keygen(p, &Sha2, &s, Some(&mut cache)).unwrap();
+    let msg = [0x42u8; 32];
+    let mut sig = vec![0u8; p.sig_bytes()];
+    let mode = Steps::FORS_TREES | Steps::REDUNDANT;
+    let opt = Some(&s[..16]);
+
+    // Completed: nothing counted.
+    let mut plat = Mock::new();
+    let r = trezor_slh::sign_checked(
+        p,
+        &Sha2,
+        &mut *plat,
+        SignMode::Redundant,
+        &key,
+        &msg,
+        opt,
+        Some(&cache),
+        &mut sig,
+    );
+    assert!(
+        r.is_ok() && plat.state.fault_count() == 0,
+        "completed: not counted"
+    );
+
+    // The message changed after the first pass: refused, counted.
+    let mut plat = Mock::new();
+    let mut st = trezor_slh::SignSession::new(p, &Sha2 as &dyn Backend);
+    st.begin(&mut *plat, &key, &msg, opt, Some(&cache), &mut sig, mode)
+        .unwrap();
+    let half = st.steps() / 2;
+    let mut changed = msg;
+    changed[0] ^= 1;
+    let mut r = Ok(Step::More);
+    let mut i = 0;
+    while r == Ok(Step::More) {
+        i += 1;
+        let m = if i >= half { &changed } else { &msg };
+        r = st.step(&mut *plat, m, &mut sig);
+    }
+    st.finish(&mut *plat, &mut sig);
+    assert!(
+        r.is_err() && plat.state.fault_count() == 1,
+        "changed message: counted"
+    );
+
+    // A wrong top cache: refused at begin, not counted.
+    let mut plat = Mock::new();
+    let mut bad = cache.clone();
+    bad[7] ^= 1;
+    let mut st = trezor_slh::SignSession::new(p, &Sha2 as &dyn Backend);
+    let r = st.begin(&mut *plat, &key, &msg, opt, Some(&bad), &mut sig, mode);
+    assert_eq!(r, Err(Error::RootMismatch));
+    assert_eq!(plat.state.fault_count(), 0, "wrong cache: not counted");
+
+    // Finished before the last step: counted.
+    let mut plat = Mock::new();
+    let mut st = trezor_slh::SignSession::new(p, &Sha2 as &dyn Backend);
+    st.begin(&mut *plat, &key, &msg, opt, Some(&cache), &mut sig, mode)
+        .unwrap();
+    assert_eq!(st.step(&mut *plat, &msg, &mut sig), Ok(Step::More));
+    assert_eq!(st.finish(&mut *plat, &mut sig), 0);
+    assert_eq!(plat.state.fault_count(), 1, "early finish: counted");
+}
+
+/// fault-store: detections add up across reboots (reset clears only the RAM
+/// count), signing is refused at the persistent limit, and a wipe (the
+/// store reset) allows it again.
+#[test]
+fn fault_store() {
+    if !config::FAULT_STORE || !config::HAVE_REDUNDANT {
+        return;
+    }
+    let fb = FaultBackend::new(&Sha2);
+    let p = &PARAMS_128S;
+    let (key, good, calls) = setup(&fb);
+    let s = seed();
+    let mut sig = vec![0u8; good.len()];
+    let mut plat = Mock::new();
+    let mut boots = 0;
+    while plat.store < config::FAULT_LIMIT_PERSISTENT && boots < 4 * config::FAULT_LIMIT_PERSISTENT
+    {
+        plat.state.reset(); // a reboot: the RAM count is gone
+        // A quarter in: pass 1's FORS trees, caught by pass 2.
+        fb.arm(calls / 4);
+        let r = trezor_slh::sign_checked(
+            p,
+            &fb,
+            &mut *plat,
+            SignMode::Redundant,
+            &key,
+            MSG,
+            Some(&s[..16]),
+            None,
+            &mut sig,
+        );
+        fb.arm(u64::MAX);
+        assert!(r.is_err() || config::RANDOM_DELAYS);
+        boots += 1;
+    }
+    plat.state.reset();
+    assert!(
+        plat.store >= config::FAULT_LIMIT_PERSISTENT
+            && (boots <= config::FAULT_LIMIT_PERSISTENT || config::RANDOM_DELAYS)
+    );
+    let r = trezor_slh::sign_checked(
+        p,
+        &fb,
+        &mut *plat,
+        SignMode::Redundant,
+        &key,
+        MSG,
+        Some(&s[..16]),
+        None,
+        &mut sig,
+    );
+    assert_eq!(r, Err(Error::Locked));
+    plat.store = 0; // a wipe
+    let r = trezor_slh::sign_checked(
+        p,
+        &fb,
+        &mut *plat,
+        SignMode::Redundant,
+        &key,
+        MSG,
+        Some(&s[..16]),
+        None,
+        &mut sig,
+    );
+    assert_eq!(r, Ok(good.len()));
+}
+
+/// Part orders drawn for a tree of 2^h leaves (cut 2^5 at a time).
+fn tree_frames(h: u32) -> u32 {
+    if h <= 5 {
+        1
+    } else {
+        1 + 32 * tree_frames(h - 5)
+    }
+}
+
+/// A fault on a shuffled order: the draw's reduction skipped, or an index
+/// out of range or repeated, in either pass, for FORS trees, WOTS chains
+/// and layer trees, or a chain stride sharing a factor with len. Each must
+/// be refused and counted, with nothing written past the signature.
+#[test]
+fn order_faults() {
+    let any = config::SHUFFLE_FORS
+        || config::SHUFFLE_WOTS
+        || config::SHUFFLE_LEAVES
+        || config::SHUFFLE_CHAINS;
+    if !any {
+        return;
+    }
+    let fb = FaultBackend::new(&Sha2);
+    let p = &PARAMS_128S;
+    let s = seed();
+    let key = trezor_slh::keygen(p, &fb, &s, None).unwrap();
+    let len = p.sig_bytes();
+    const GUARD: usize = 4096;
+    // kind 0: the first draw unreduced; 1 a FORS order, 2 a WOTS order, 3 a
+    // layer tree's part order, 4 a leaf's chain stride.
+    let cases: [(u32, u32, bool, bool); 18] = [
+        (0, 0, false, false),
+        (1, 1, false, false),
+        (1, 1, true, false),
+        (1, 2, false, false),
+        (1, 2, true, false),
+        (2, 1, false, false),
+        (2, 1, true, false),
+        (2, 2, false, false),
+        (2, 2, true, false),
+        (2, 1, false, true),
+        (2, 2, false, true),
+        (3, 1, false, false),
+        (3, 1, true, false),
+        (3, 2, false, false),
+        (3, 2, true, false),
+        (3, 1, false, true),
+        (4, 0, false, false),
+        (4, 0, true, false),
+    ];
+    let d = u32::from(p.d);
+    let frames: u32 = (0..p.d as usize)
+        .map(|j| tree_frames(u32::from(p.live[j])))
+        .sum();
+    let leaves: u32 = (0..p.d as usize).map(|j| 1u32 << p.live[j]).sum();
+    for (kind, fault, second, plain) in cases {
+        let off = (kind == 1 && !config::SHUFFLE_FORS)
+            || (kind == 2 && !config::SHUFFLE_WOTS)
+            // Per step, a redundant layer's chains run one per part: no
+            // WOTS order is drawn (the C's case list fails here).
+            || (kind == 2 && !plain && config::REDUNDANT_PER_STEP)
+            || (kind == 3 && !config::SHUFFLE_LEAVES)
+            || (kind == 4 && !config::SHUFFLE_CHAINS)
+            || (!plain && !config::HAVE_REDUNDANT)
+            || (plain && config::REQUIRE_REDUNDANT);
+        if off {
+            continue;
+        }
+        let mut plat = Mock::new();
+        let h = &mut plat.state.hooks;
+        h.draw_raw = kind == 0;
+        h.order = if kind == 4 { 0 } else { kind };
+        h.order_at = match (second, kind) {
+            (false, _) => 1,
+            (true, 1) => 2,
+            // Pass-1 hash: the first pass signs its chains part by part,
+            // so the second pass draws the first WOTS order.
+            (true, 2) if config::WHOLE_PASS1_HASH => 1,
+            (true, 2) => d + 1,
+            _ => frames + 1,
+        };
+        h.stride_at = match (kind, second) {
+            (4, false) => 1,
+            (4, true) => leaves + 1,
+            _ => 0,
+        };
+        if kind == 4 {
+            h.order_at = 0;
+        }
+        h.order_fault = fault;
+        let mut sig = vec![0u8; len + GUARD];
+        sig[len..].fill(0xa5);
+        let mode = if plain {
+            Steps::FORS_TREES
+        } else {
+            Steps::FORS_TREES | Steps::REDUNDANT
+        };
+        let r = stepped(
+            p,
+            &fb,
+            &mut plat,
+            &key,
+            MSG,
+            Some(&s[..16]),
+            None,
+            &mut sig,
+            mode,
+            |_, _, _| {},
+        );
+        let h = &plat.state.hooks;
+        let fired = match kind {
+            0 => !h.draw_raw,
+            4 => h.stride_at == 0,
+            _ => h.order_at == 0,
+        };
+        let guard = sig[len..].iter().all(|&x| x == 0xa5);
+        let what = format!("kind {kind} fault {fault} second {second} plain {plain}");
+        assert!(fired, "{what}: fault not injected");
+        assert!(r.last.is_err() && r.len == 0, "{what}: not refused");
+        assert!(plat.state.fault_count() >= 1, "{what}: not counted");
+        assert!(guard, "{what}: written past the signature");
+    }
+}

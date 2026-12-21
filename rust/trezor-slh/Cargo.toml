@@ -6,16 +6,71 @@ license = "GPL-3.0-or-later"
 description = "SPHINCS-family signing framework (SLH-DSA core), a port of core/embed/sec/slh"
 publish = false
 
+# The C's build switches (slh_config.h) as features; build.rs derives the
+# effective switches as the C does, and src/config.rs documents the mapping.
 [features]
-default = ["sha2", "shake"]
-# Minimum flash: one copy of the core behind `&dyn Backend`, a rolled
-# SHA-256 compression and no backend slot specializations. Same outputs.
+default = [
+    "sha2",
+    "shake",
+    "verify",
+    "redundant",
+    "unit-check",
+    "harden-infect",
+    "harden-counts",
+    "harden-copy",
+    "harden-poison",
+    "harden-lockout",
+    "shuffle-fors",
+    "shuffle-wots",
+    "shuffle-leaves",
+    "shuffle-chains",
+]
+# Minimum flash (SLH_SMALL): one copy of the core behind `&dyn Backend` and
+# `&dyn Platform`, a rolled SHA-256 compression, no backend slots, progress
+# by steps. Same outputs.
 small = []
 # Backends (and their FIPS 205 message hashes).
 sha2 = []
 shake = []
+# SLH_HAVE_VERIFY: verify, SignMode::Verified, the whole-signature check.
+verify = []
+# SLH_HAVE_REDUNDANT: the redundant computation (Steps::REDUNDANT).
+redundant = []
+# SLH_REQUIRE_REDUNDANT: refuse single-pass signing.
+require-redundant = []
+# SLH_REDUNDANT_PER_STEP: each part twice, back to back.
+redundant-per-step = []
+# SLH_WHOLE_PASS1_HASH: whole signature, the first pass only hashed.
+whole-pass1-hash = []
+# SLH_WHOLE_UNIT_CHECK: whole signature, compared per unit (the default
+# mode; without it and the two above, the whole signature is compared).
+unit-check = []
+# SLH_HARDEN_*: the hardening of the comparisons.
+harden-infect = []
+harden-counts = []
+harden-copy = []
+harden-poison = []
+harden-lockout = []
+# SLH_COUNT_REFUSALS: every refusal of a started session counts.
+count-refusals = []
+# SLH_FAULT_STORE: signing refused at the persistent store's limit.
+fault-store = []
+# SLH_SHUFFLE_*: random orders.
+shuffle-fors = []
+shuffle-wots = []
+shuffle-leaves = []
+shuffle-chains = []
+# SLH_RANDOM_DELAYS: dummy hash calls.
+random-delays = []
+# SLH_PROGRESS_BY_WORK=0 in a fast build: progress by steps.
+progress-by-steps = []
+# SLH_TEST_HOOKS: fault injection for host tests; never in a release.
+test-hooks = []
 
 [dependencies]
+
+[dev-dependencies]
+trezor-slh = { path = ".", default-features = false, features = ["test-hooks"] }
 
 # The tests sign many 128s signatures: optimize them, keep overflow checks.
 [profile.test]

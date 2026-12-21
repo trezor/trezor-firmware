@@ -1,5 +1,6 @@
-# Flash size of keygen + sign + verify for SLH-DSA-SHA2-128s on the
-# Cortex-M33 (not part of the crate's build):
+# Flash size of keygen, stepped redundant signing and verify for
+# SLH-DSA-SHA2-128s on the Cortex-M33, the default countermeasures on (not
+# part of the crate's build):
 #   cargo build --release --target thumbv8m.main-none-eabihf [--features small]
 #   arm-none-eabi-size target/thumbv8m.main-none-eabihf/release/trezor-slh-size-probe
 # Fast with opt-level 3 (below), small with CARGO_PROFILE_RELEASE_OPT_LEVEL=z.
@@ -14,8 +15,25 @@ publish = false
 [features]
 small = ["trezor-slh/small"]
 
-[dependencies]
-trezor-slh = { path = "..", default-features = false, features = ["sha2"] }
+[dependencies.trezor-slh]
+path = ".."
+default-features = false
+# The crate's defaults without SHAKE.
+features = [
+    "sha2",
+    "verify",
+    "redundant",
+    "unit-check",
+    "harden-infect",
+    "harden-counts",
+    "harden-copy",
+    "harden-poison",
+    "harden-lockout",
+    "shuffle-fors",
+    "shuffle-wots",
+    "shuffle-leaves",
+    "shuffle-chains",
+]
 
 [profile.release]
 opt-level = 3

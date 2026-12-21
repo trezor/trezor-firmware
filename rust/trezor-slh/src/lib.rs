@@ -14,19 +14,31 @@
 //! - feature `small`: one copy of the core behind `&dyn Backend`, a rolled
 //!   SHA-256 compression and no slots (as sha2-small).
 //!
-//! Not yet ported (later stages): stepped signing and the fault
-//! countermeasures (redundant passes, shuffling, lockout), the HASH
-//! peripheral backend, BLAKE2 and Keccak-256 backends, and the schemes on
-//! top (SHRINCS, Bonsai / ZIP 274, EIP-8141, EIP-8504, SP 800-230).
+//! Signing runs in steps ([`SignSession`], `slh_steps.c`), with the fault
+//! countermeasures of the C behind the same switches (cargo features, see
+//! [`config`] for the mapping): the redundant computation (whole signature
+//! compared per unit by default, or whole, or with its first pass hashed, or
+//! per step), its hardening (infection, verdict words, counts, poison, copy
+//! check), the lockout after [`config::FAULT_LIMIT`] detections, refusal
+//! counting and the persistent store, shuffled orders and random delays.
+//! The platform (RNG, fault hooks, the signer's state) is a trait the caller
+//! implements ([`Platform`]).
+//!
+//! Not yet ported (later stages): the HASH peripheral backend, BLAKE2 and
+//! Keccak-256 backends, and the schemes on top (SHRINCS, Bonsai / ZIP 274,
+//! EIP-8141, EIP-8504, SP 800-230).
 
 #![no_std]
 #![forbid(unsafe_code)]
 
 pub mod adrs;
+pub mod config;
 mod core;
 pub mod hash;
 mod msg;
 pub mod params;
+pub mod platform;
+mod steps;
 mod util;
 
 pub use adrs::{Adrs, AdrsLayout};
@@ -39,6 +51,12 @@ pub use params::{
     MsgMode, PARAMS_128_24, PARAMS_128S, PARAMS_ALL, PARAMS_BONSAI, PARAMS_BONSAI_CUSTODY,
     PARAMS_EIP8141, PARAMS_EIP8504, PARAMS_SHRINCS, Params,
 };
+pub use platform::{Platform, State};
+#[cfg(slh_test_hooks)]
+pub use platform::{TestHooks, TestPart};
+#[cfg(slh_test_hooks)]
+pub use steps::SessionFault;
+pub use steps::{KeygenSession, SignMode, SignSession, Step, Steps};
 
 /// Largest hash output n.
 pub const MAX_N: usize = 32;
@@ -58,6 +76,16 @@ pub const MAX_DIGEST: usize =
     (MAX_K * MAX_TREE_H).div_ceil(8) + (MAX_D * MAX_TREE_H).div_ceil(8) + MAX_TREE_H.div_ceil(8);
 /// The largest signature of the ported parameter sets (128s).
 pub const MAX_SIG_BYTES: usize = 7856;
+/// The largest part a per-step redundant step stages: a FORS tree's secret
+/// leaf and auth path (`SLH_SIGN_PART_MAX`).
+pub const PART_MAX: usize = (MAX_TREE_H + 1) * MAX_N;
+/// The largest unit: a layer's WOTS+C counter, WOTS signature and auth
+/// path, or a FORS tree (`SLH_SIGN_UNIT_MAX`).
+pub const UNIT_MAX: usize = if 4 + (MAX_WOTS_LEN + MAX_TREE_H) * MAX_N > PART_MAX {
+    4 + (MAX_WOTS_LEN + MAX_TREE_H) * MAX_N
+} else {
+    PART_MAX
+};
 
 /// Why an operation was refused.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -77,6 +105,14 @@ pub enum Error {
     Grinding,
     /// The top layer's root is not PK.root: a wrong top cache or key.
     RootMismatch,
+    /// A check failed (a fault detected, or the passes differ): refused.
+    Fault,
+    /// Signing refused: too many faults detected (the lockout).
+    Locked,
+    /// Single-pass signing in a build that requires the redundant one.
+    NotRedundant,
+    /// The session is not active.
+    Inactive,
 }
 
 /// A key pair. The secret parts are zeroed when dropped.
@@ -125,9 +161,9 @@ impl Drop for Key {
     }
 }
 
-/// The backend type the public functions take: any (fast), or a trait
-/// object (small, one copy of the core).
-#[cfg(not(feature = "small"))]
+/// The backend and platform types the public functions take: any (fast),
+/// or trait objects (small, one copy of the core).
+#[cfg(not(slh_small))]
 macro_rules! api {
     ($(#[$m:meta])* pub fn $name:ident($($arg:ident: $t:ty),*) -> $ret:ty) => {
         $(#[$m])*
@@ -135,13 +171,37 @@ macro_rules! api {
             core::$name(params, backend, $($arg),*)
         }
     };
+    ($(#[$m:meta])* pub fn $name:ident(plat; $($arg:ident: $t:ty),*) -> $ret:ty = $($path:ident)::+) => {
+        $(#[$m])*
+        #[allow(clippy::too_many_arguments)]
+        pub fn $name<B: Backend + ?Sized, P: Platform + ?Sized>(
+            params: &Params,
+            backend: &B,
+            platform: &mut P,
+            $($arg: $t),*
+        ) -> $ret {
+            $($path)::+(params, backend, platform, $($arg),*)
+        }
+    };
 }
-#[cfg(feature = "small")]
+#[cfg(slh_small)]
 macro_rules! api {
     ($(#[$m:meta])* pub fn $name:ident($($arg:ident: $t:ty),*) -> $ret:ty) => {
         $(#[$m])*
         pub fn $name(params: &Params, backend: &dyn Backend, $($arg: $t),*) -> $ret {
             core::$name::<dyn Backend>(params, backend, $($arg),*)
+        }
+    };
+    ($(#[$m:meta])* pub fn $name:ident(plat; $($arg:ident: $t:ty),*) -> $ret:ty = $($path:ident)::+) => {
+        $(#[$m])*
+        #[allow(clippy::too_many_arguments)]
+        pub fn $name(
+            params: &Params,
+            backend: &dyn Backend,
+            platform: &mut dyn Platform,
+            $($arg: $t),*
+        ) -> $ret {
+            $($path)::+::<dyn Backend, dyn Platform>(params, backend, platform, $($arg),*)
         }
     };
 }
@@ -150,25 +210,48 @@ api! {
     /// Key generation. `seed` is SK.seed || SK.prf || PK.seed (2 sk_bytes +
     /// n bytes). Fills `top_cache` (at least [`top_cache_bytes`]) with the
     /// top tree's kept leaves when given, so signing can skip rebuilding
-    /// the top tree.
+    /// the top tree. [`KeygenSession`] does the same in steps.
     pub fn keygen(seed: &[u8], top_cache: Option<&mut [u8]>) -> Result<Key, Error>
 }
 
 api! {
     /// Signs `msg` (the raw message M, FIPS 205's internal interface) into
-    /// `sig` (at least [`sig_bytes`]); returns the signature length. With
-    /// `opt_rand` (n bytes) the signature is randomized, without it
-    /// deterministic (PK.seed, as FIPS 205). `top_cache` is keygen's. On
-    /// error `sig` is zeroed.
+    /// `sig` (at least [`sig_bytes`]) in one pass (`slh_sign`: the steps
+    /// with all of FORS in the first, no check); returns the signature
+    /// length. With `opt_rand` (n bytes) the signature is randomized,
+    /// without it deterministic (PK.seed, as FIPS 205). `top_cache` is
+    /// keygen's. On error `sig` is zeroed.
     pub fn sign(
+        plat;
         key: &Key,
         msg: &[u8],
         opt_rand: Option<&[u8]>,
         top_cache: Option<&[u8]>,
         sig: &mut [u8]
-    ) -> Result<usize, Error>
+    ) -> Result<usize, Error> = steps::sign
 }
 
+api! {
+    /// [`sign`] with the checks of `mode` (`slh_sign_checked`):
+    /// [`SignMode::Redundant`] is the stepped redundant signature in one
+    /// call. On failure (but in `Fast` mode) `sig` is zeroed. In the
+    /// whole-signature mode without unit checks and in `Verified` mode,
+    /// `sig` must be memory of the signer's world: the unchecked signature
+    /// is written there first.
+    pub fn sign_checked(
+        plat;
+        mode: SignMode,
+        key: &Key,
+        msg: &[u8],
+        opt_rand: Option<&[u8]>,
+        top_cache: Option<&[u8]>,
+        sig: &mut [u8]
+    ) -> Result<usize, Error> = steps::sign_checked
+}
+
+// Without `verify` the signer has no verifier (`SLH_HAVE_VERIFY=0`); host
+// tests (`test-hooks`) keep it to check what the signer makes.
+#[cfg(any(slh_verify, slh_test_hooks))]
 api! {
     /// Verifies `sig` on `msg` under PK.seed and PK.root (n bytes each).
     pub fn verify(pk_seed: &[u8], pk_root: &[u8], msg: &[u8], sig: &[u8]) -> bool

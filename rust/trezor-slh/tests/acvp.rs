@@ -91,8 +91,17 @@ fn acvp_siggen() {
             let key = Key::from_bytes(&PARAMS_128S, &unhex(t.get("sk").unwrap().str())).unwrap();
             let rnd = (!det).then(|| unhex(t.get("additionalRandomness").unwrap().str()));
             let want = unhex(t.get("signature").unwrap().str());
-            let len = trezor_slh::sign(&PARAMS_128S, b, &key, &m, rnd.as_deref(), None, &mut sig)
-                .unwrap();
+            let len = common::sign1(
+                &PARAMS_128S,
+                b,
+                &mut common::Mock::new(),
+                &key,
+                &m,
+                rnd.as_deref(),
+                None,
+                &mut sig,
+            )
+            .unwrap();
             assert_eq!(len, want.len());
             assert!(
                 sig[..len] == want[..],

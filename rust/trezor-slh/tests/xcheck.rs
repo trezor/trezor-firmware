@@ -216,7 +216,17 @@ fn keys_and_signatures() {
             let msg = pattern(len, salt);
             let rnd = (g[5] == "1").then(|| rand_of(n, s + usize::from(salt)));
             let tc = (g[6] == "1").then_some(&cache[..]);
-            let l = trezor_slh::sign(&p, b, &key, &msg, rnd.as_deref(), tc, &mut sig).unwrap();
+            let l = common::sign1(
+                &p,
+                b,
+                &mut common::Mock::new(),
+                &key,
+                &msg,
+                rnd.as_deref(),
+                tc,
+                &mut sig,
+            )
+            .unwrap();
             assert_eq!(l.to_string(), g[7]);
             assert_eq!(
                 hex(&Sha256::digest(&sig[..l])),
@@ -239,4 +249,61 @@ fn keys_and_signatures() {
     eprintln!("cross-check: {keys} keys, {sigs} signatures byte-exact with the C");
     assert_eq!(sigs, lines(&text, "SIG").len());
     assert!(sigs >= 170);
+}
+
+/// Stepped signing (a step per FORS tree; redundant where built) releases
+/// the C's bytes: every small set's signature and 128s's first.
+#[test]
+fn stepped_signatures() {
+    let text = data();
+    let mut sigs = 0;
+    for f in lines(&text, "KEY") {
+        let p = find(&f[0]);
+        let b = backend(&f[1]);
+        let s: usize = f[2].parse().unwrap();
+        let n = p.n as usize;
+        let seed = seed_of(2 * p.sk_bytes() + n, s);
+        let mut cache = vec![0u8; trezor_slh::top_cache_bytes(&p)];
+        let key = trezor_slh::keygen(&p, b, &seed, Some(&mut cache)).unwrap();
+        let mut sig = vec![0u8; trezor_slh::sig_bytes(&p)];
+        for g in lines(&text, "SIG")
+            .into_iter()
+            .filter(|g| g[0] == f[0] && g[1] == f[1] && g[2] == f[2])
+            .filter(|g| p.name.starts_with("tiny") || g[3] == "0")
+        {
+            let (len, salt): (usize, u8) = (g[3].parse().unwrap(), g[4].parse().unwrap());
+            let msg = pattern(len, salt);
+            let rnd = (g[5] == "1").then(|| rand_of(n, s + usize::from(salt)));
+            let tc = (g[6] == "1").then_some(&cache[..]);
+            let mut mode = trezor_slh::Steps::FORS_TREES;
+            if trezor_slh::config::HAVE_REDUNDANT {
+                mode = mode | trezor_slh::Steps::REDUNDANT;
+            }
+            let mut plat = common::Mock::new();
+            let r = common::stepped(
+                &p,
+                b,
+                &mut plat,
+                &key,
+                &msg,
+                rnd.as_deref(),
+                tc,
+                &mut sig,
+                mode,
+                |_, _, _| {},
+            );
+            assert_eq!(r.last, Ok(trezor_slh::Step::Done));
+            assert_eq!(r.len.to_string(), g[7]);
+            assert_eq!(
+                hex(&Sha256::digest(&sig)),
+                g[8],
+                "{} {} stepped",
+                p.name,
+                f[1]
+            );
+            sigs += 1;
+        }
+    }
+    eprintln!("stepped: {sigs} signatures byte-exact with the C");
+    assert!(sigs >= 160);
 }

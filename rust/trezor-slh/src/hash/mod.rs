@@ -112,6 +112,26 @@ impl HashCtx {
         hc
     }
 
+    /// An empty context (an inactive session's).
+    pub(crate) const fn empty() -> Self {
+        HashCtx {
+            n: 0,
+            pk_seed: [0; MAX_N],
+            sk_seed: [0; MAX_SK],
+            sk_len: 0,
+            pre: [0; 8],
+        }
+    }
+
+    /// Zeroes the context.
+    pub(crate) fn wipe(&mut self) {
+        wipe(&mut self.sk_seed);
+        wipe(&mut self.pk_seed);
+        wipe_words(&mut self.pre);
+        self.n = 0;
+        self.sk_len = 0;
+    }
+
     /// Sets SK.seed (`n` bytes, or longer where a parameter set says so).
     pub fn set_sk(&mut self, sk_seed: &[u8]) {
         self.sk_seed[..sk_seed.len()].copy_from_slice(sk_seed);

@@ -251,3 +251,28 @@ impl Sha256 {
         self.len = 0;
     }
 }
+
+/// HMAC-SHA-256 with a key of at most 64 bytes over the concatenated parts.
+pub fn hmac_sha256(key: &[u8], parts: &[&[u8]], out: &mut [u8; 32]) {
+    let mut pad = [0x36u8; 64];
+    for (x, k) in pad.iter_mut().zip(key) {
+        *x ^= k;
+    }
+    let mut inner = [0u8; 32];
+    let mut h = Sha256::new();
+    h.update(&pad);
+    for part in parts {
+        h.update(part);
+    }
+    h.finalize_into(&mut inner);
+    for x in pad.iter_mut() {
+        *x ^= 0x36 ^ 0x5c;
+    }
+    h = Sha256::new();
+    h.update(&pad);
+    h.update(&inner);
+    h.finalize_into(out);
+    h.wipe();
+    wipe(&mut pad);
+    wipe(&mut inner);
+}
