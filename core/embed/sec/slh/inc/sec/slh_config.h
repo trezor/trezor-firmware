@@ -233,7 +233,9 @@
 #error "SLH_FAULT_STORE keeps the lockout's count (SLH_HARDEN_LOCKOUT)"
 #endif
 #if SLH_COUNT_REFUSALS && !SLH_HARDEN_LOCKOUT
-#error "SLH_COUNT_REFUSALS counts for the lockout (SLH_HARDEN_LOCKOUT)"
+// Counting is for the lockout: without it, there is nothing to count for.
+#undef SLH_COUNT_REFUSALS
+#define SLH_COUNT_REFUSALS 0
 #endif
 
 // Shuffling: a fresh random order every pass, so the same fault at the same

@@ -157,6 +157,11 @@ BUILT_IN = (
         "SLH_HARDEN_LOCKOUT=0",
     ),
     (
+        "count_refusals",
+        "  every refusal counted (SLH_COUNT_REFUSALS; on in CI, off by default)",
+        "SLH_COUNT_REFUSALS=0",
+    ),
+    (
         "shuffles",
         "shuffles per pass, all of them",
         "SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0 SLH_SHUFFLE_LEAVES=0 "
@@ -191,11 +196,6 @@ BUILT_IN = (
 # Off by default: what turning it on adds.
 OPTIONAL = (
     ("delays", "random delays (dummy hash calls)", "SLH_RANDOM_DELAYS=1"),
-    (
-        "count_refusals",
-        "every refusal counted toward the lockout",
-        "SLH_COUNT_REFUSALS=1",
-    ),
     (
         "fault_store",
         "detections kept in the Optiga, refused at 10 until a wipe",

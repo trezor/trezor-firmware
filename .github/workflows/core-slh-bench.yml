@@ -108,18 +108,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # CI runs with SLH_COUNT_REFUSALS=1 (every refusal counted: the
+          # silent campaigns find only aborts before the attacked unit is
+          # computed); the code's default, off, as the extra variant.
           - model: T3W1
             world: secmon
+            defines: SLH_COUNT_REFUSALS=1
             build: secmon -m T3W1 --benchmark --bootloader-devel -p test
           - model: T3B1
             world: kernel
+            defines: SLH_COUNT_REFUSALS=1
             build: firmware -m T3B1 --benchmark -p test
-          # SLH_COUNT_REFUSALS=1: every refusal counted (the silent
-          # campaigns: only aborts before the attacked unit is computed).
           - model: T3W1
             world: secmon
-            variant: count-refusals
-            defines: SLH_COUNT_REFUSALS=1
+            variant: count-refusals-off
+            defines: SLH_COUNT_REFUSALS=0
             build: secmon -m T3W1 --benchmark --bootloader-devel -p test
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
@@ -180,6 +183,10 @@ jobs:
         with:
           nix-dev-shell: default
       - name: Build per feature
+        # CI's setting for every build: SLH_COUNT_REFUSALS on (its row turns
+        # it off).
+        env:
+          SLH_DEFINES: SLH_COUNT_REFUSALS=1
         run: |
           $UV_RUN core/tools/slh_feature_footprint.py -m T3W1 \
             --json slh-feature-footprint.json | tee slh-feature-footprint.md
@@ -226,7 +233,7 @@ jobs:
       # each benchmark call has its own (SLH_BENCH_TIMEOUT, 2 h), the job 12 h.
       PYTEST_TIMEOUT: 0
       SLH_BENCH_TIMEOUT: 7200
-      SLH_DEFINES_SECURE: ${{ inputs.slh_defines_secure || 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1' }}
+      SLH_DEFINES_SECURE: ${{ inputs.slh_defines_secure || 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1' }}
       SLH_DEFINES: ${{ inputs.slh_defines }}
       BENCH_OPS: ${{ inputs.benchmarks || 'keygen,sign,sign-cached,sign-redundant-progress,sign-cached-redundant-progress,verify,known-answers' }}
       BENCH_SETS: ${{ inputs.sets || '128s,shrincs,bonsai,eip8141' }}
@@ -237,7 +244,7 @@ jobs:
       # flash, but its keygen takes about half an hour and its cache does
       # not fit, so it is not timed.
       SLH_SCHEMES: ${{ matrix.schemes }}
-      SLH_DEFINES_ALL: 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=24 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HAVE_EIP8504=1 SLH_HAVE_128_24=1 SLH_HASH_KECCAK=1'
+      SLH_DEFINES_ALL: 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=24 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HAVE_EIP8504=1 SLH_HAVE_128_24=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1'
       BENCH_SETS_ALL: '128s,shrincs,bonsai,eip8504,eip8141'
       BENCH_BACKEND: ${{ inputs.backend }}
       SLH_BENCH_REPEAT: ${{ inputs.repeat || '3' }}
