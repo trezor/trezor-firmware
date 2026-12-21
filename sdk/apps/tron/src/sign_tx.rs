@@ -11,8 +11,8 @@ use crate::{
     consts::{TYPE_URL_TEMPLATE, token_by_address},
     layout::{
         confirm_claim, confirm_delegate_resource, confirm_freeze_operations,
-        confirm_known_trc20_smart_contract, confirm_note, confirm_tron_voting,
-        confirm_trx_transfer, confirm_undelegate_resource, confirm_unknown_smart_contract,
+        confirm_known_trc20_smart_contract, confirm_note, confirm_trx_transfer,
+        confirm_undelegate_resource, confirm_unknown_smart_contract, confirm_voting,
     },
     paths::{account_name, format_path},
     proto::{
@@ -105,14 +105,14 @@ fn validate_tx_fields(msg: &TronSignTx) -> Result<()> {
 
     //  https://developers.tron.network/docs/set-feelimit
     if msg.fee_limit > _MAX_FEE_LIMIT {
-        return Err(Error::DataError("Tron: fees too high"));
+        return Err(Error::DataError("fees too high"));
     }
 
     // It is not necessary for it to be UTF-8 encoded but all applications using it use it as a Note to be attached with the transaction.
     let data = &msg.data;
     if !data.is_empty() {
         if data.len() > _MAX_DATA_LENGTH {
-            return Err(Error::DataError("Tron: data field too long"));
+            return Err(Error::DataError("data field too long"));
         }
 
         confirm_note(String::from_utf8_lossy(data).as_ref()).c()?;
@@ -132,17 +132,17 @@ fn process_contract(
     let value = match contract_type {
         TronRawContractType::TransferContract => {
             let c = TronTransferContract::decode(contract_bytes.as_slice())
-                .map_err(|_| Error::DataError("Tron: failed to decode TransferContract"))
+                .map_err(|_| Error::DataError("failed to decode TransferContract"))
                 .c()?;
             if c.amount > INT64_MAX {
-                return Err(Error::DataError("Tron: invalid transfer amount"));
+                return Err(Error::DataError("invalid transfer amount"));
             }
             confirm_trx_transfer(&c, account_details)?;
             c.encode_to_vec()
         }
         TronRawContractType::TriggerSmartContract => {
             let c = TronTriggerSmartContract::decode(contract_bytes.as_slice())
-                .map_err(|_| Error::DataError("Tron: failed to decode TriggerSmartContract"))
+                .map_err(|_| Error::DataError("failed to decode TriggerSmartContract"))
                 .c()?;
             process_smart_contract(&c, fee_limit)?;
             c.encode_to_vec()
@@ -150,7 +150,7 @@ fn process_contract(
 
         TronRawContractType::FreezeBalanceV2Contract => {
             let c = TronFreezeBalanceV2Contract::decode(contract_bytes.as_slice())
-                .map_err(|_| Error::DataError("Tron: failed to decode FreezeBalanceV2Contract"))
+                .map_err(|_| Error::DataError("failed to decode FreezeBalanceV2Contract"))
                 .c()?;
 
             confirm_freeze_operations(
@@ -165,7 +165,7 @@ fn process_contract(
 
         TronRawContractType::UnfreezeBalanceV2Contract => {
             let c = TronUnfreezeBalanceV2Contract::decode(contract_bytes.as_slice())
-                .map_err(|_| Error::DataError("Tron: failed to decode UnfreezeBalanceV2Contract"))
+                .map_err(|_| Error::DataError("failed to decode UnfreezeBalanceV2Contract"))
                 .c()?;
 
             confirm_freeze_operations(
@@ -180,7 +180,7 @@ fn process_contract(
 
         TronRawContractType::WithdrawExpireUnfreezeContract => {
             let c = TronWithdrawUnfreeze::decode(contract_bytes.as_slice())
-                .map_err(|_| Error::DataError("Tron: failed to decode WithdrawUnfreeze"))
+                .map_err(|_| Error::DataError("failed to decode WithdrawUnfreeze"))
                 .c()?;
             let owner_address = get_encoded_address(&c.owner_address).c()?;
             let is_different_owner = owner_address != signer_address;
@@ -200,7 +200,7 @@ fn process_contract(
 
         TronRawContractType::WithdrawBalanceContract => {
             let c = TronWithdrawBalance::decode(contract_bytes.as_slice())
-                .map_err(|_| Error::DataError("Tron: failed to decode WithdrawBalance"))
+                .map_err(|_| Error::DataError("failed to decode WithdrawBalance"))
                 .c()?;
             let owner_address = get_encoded_address(&c.owner_address).c()?;
             let is_different_owner = owner_address != signer_address;
@@ -219,7 +219,7 @@ fn process_contract(
 
         TronRawContractType::DelegateResourceContract => {
             let c = TronDelegateResourceContract::decode(contract_bytes.as_slice())
-                .map_err(|_| Error::DataError("Tron: failed to decode DelegateResourceContract"))
+                .map_err(|_| Error::DataError("failed to decode DelegateResourceContract"))
                 .c()?;
 
             let mut lock_period = None;
@@ -230,18 +230,18 @@ fn process_contract(
                     period => period,
                 };
                 if period > MAX_LOCK_PERIOD_BLOCKS {
-                    return Err(Error::DataError("Tron: Invalid lock period (Max 365d)"));
+                    return Err(Error::DataError("Invalid lock period (Max 365d)"));
                 }
                 lock_period = Some(period);
             } else if c.lock_period != 0 {
                 // Tron technically allows this (rejects the lock, encodes the value) but we would
                 // rather the host not send inconsistent values.
                 return Err(Error::DataError(
-                    "Tron: lock_period should not be set when lock is false",
+                    "lock_period should not be set when lock is false",
                 ));
             }
             if c.balance < MINIMUM_DELEGATION_BALANCE {
-                return Err(Error::DataError("Tron: Amount too low (Min 1 TRX)"));
+                return Err(Error::DataError("Amount too low (Min 1 TRX)"));
             }
 
             confirm_delegate_resource(
@@ -257,7 +257,7 @@ fn process_contract(
 
         TronRawContractType::UnDelegateResourceContract => {
             let c = TronUnDelegateResourceContract::decode(contract_bytes.as_slice())
-                .map_err(|_| Error::DataError("Tron: failed to decode UnDelegateResourceContract"))
+                .map_err(|_| Error::DataError("failed to decode UnDelegateResourceContract"))
                 .c()?;
 
             confirm_undelegate_resource(&c.receiver_address, c.balance, resource(c.resource)?)
@@ -267,12 +267,12 @@ fn process_contract(
 
         TronRawContractType::VoteWitnessContract => {
             let c = TronVoteWitnessContract::decode(contract_bytes.as_slice())
-                .map_err(|_| Error::DataError("Tron: failed to decode VoteWitnessContract"))
+                .map_err(|_| Error::DataError("failed to decode VoteWitnessContract"))
                 .c()?;
             if c.votes.len() > 9 {
-                return Err(Error::DataError("Tron: too many votes"));
+                return Err(Error::DataError("too many votes"));
             }
-            confirm_tron_voting(&c.votes).c()?;
+            confirm_voting(&c.votes).c()?;
             c.encode_to_vec()
         }
         // never requested, see `request_contract`
@@ -290,7 +290,7 @@ fn process_contract(
 
 /// Decodes `resource`; proto3 keeps unknown enum values as `i32`.
 fn resource(resource: i32) -> Result<TronResourceCode> {
-    TronResourceCode::try_from(resource).map_err(|_| Error::DataError("Tron: invalid resource"))
+    TronResourceCode::try_from(resource).map_err(|_| Error::DataError("invalid resource"))
 }
 
 pub(crate) fn request_contract() -> Result<(TronRawContractType, Vec<u8>)> {
@@ -328,7 +328,7 @@ fn process_smart_contract(contract: &TronTriggerSmartContract, fee_limit: u64) -
     let call_value = contract.call_value;
     if call_value != 0 {
         if call_value > INT64_MAX {
-            return Err(Error::DataError("Tron: invalid call value"));
+            return Err(Error::DataError("invalid call value"));
         }
         trx_value = Some(call_value);
     }

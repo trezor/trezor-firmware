@@ -6,7 +6,7 @@ pub(crate) struct Token {
     pub decimals: u32,
 }
 
-const TRON_TOKENS: &[Token] = &[
+const TOKENS: &[Token] = &[
     // SHASTA_USDT_ADDRESS
     Token {
         address:
@@ -136,14 +136,14 @@ const TRON_TOKENS: &[Token] = &[
 ];
 
 pub(crate) fn token_by_address(address: &[u8]) -> Option<&'static Token> {
-    TRON_TOKENS.iter().find(|token| address == token.address)
+    TOKENS.iter().find(|token| address == token.address)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// `TRON_TOKENS` as tronscan lists them, in the same order: the address at
+    /// `TOKENS` as tronscan lists them, in the same order: the address at
     /// https://tronscan.org/#/token20/<address> (tUSDT on shasta.tronscan.org),
     /// the symbol and the decimals.
     const TRONSCAN: &[(&str, &str, u32)] = &[
@@ -169,10 +169,8 @@ mod tests {
 
     #[test]
     fn token_table_matches_tronscan() {
-        assert_eq!(TRON_TOKENS.len(), TRONSCAN.len());
-        for (token, (expected, expected_symbol, expected_decimals)) in
-            TRON_TOKENS.iter().zip(TRONSCAN)
-        {
+        assert_eq!(TOKENS.len(), TRONSCAN.len());
+        for (token, (expected, expected_symbol, expected_decimals)) in TOKENS.iter().zip(TRONSCAN) {
             let encoded = bs58::encode(token.address).with_check().into_string();
             assert_eq!(encoded, *expected, "{}", token.symbol);
             assert_eq!(token.symbol, *expected_symbol);
@@ -182,8 +180,7 @@ mod tests {
 
     #[test]
     fn token_by_address_finds_known_tokens_only() {
-        let usdt =
-            token_by_address(TRON_TOKENS[1].address).map(|token| (token.decimals, token.symbol));
+        let usdt = token_by_address(TOKENS[1].address).map(|token| (token.decimals, token.symbol));
         assert_eq!(usdt, Some((6, "USDT")));
         assert!(token_by_address(&[0x41; 21]).is_none());
     }

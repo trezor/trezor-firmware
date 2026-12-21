@@ -193,7 +193,7 @@ fn confirm_fee_summary(
         .c()
 }
 
-fn confirm_tron_transfer(
+fn confirm_token_transfer(
     recipient_addr: &str,
     Amount {
         value: amount_str,
@@ -218,7 +218,7 @@ fn confirm_tron_transfer(
     confirm_fee_summary("transfer/summary", title, native_amount_str, maximum_fee)
 }
 
-fn confirm_tron_approve(
+fn confirm_token_approve(
     recipient_addr: &str,
     Amount {
         value: amount_str,
@@ -263,7 +263,7 @@ fn confirm_tron_approve(
     confirm_fee_summary("approve/summary", title, native_amount_str, maximum_fee)
 }
 
-pub fn confirm_tron_voting(votes: &[TronVote]) -> Result<()> {
+pub fn confirm_voting(votes: &[TronVote]) -> Result<()> {
     let mut addresses = Vec::with_capacity(votes.len());
     let mut counts = Vec::with_capacity(votes.len());
     for vote in votes {
@@ -353,8 +353,8 @@ pub fn confirm_known_trc20_smart_contract(
 
     if is_approve {
         let is_revoke = amount_arg.iter().all(|&byte| byte == 0);
-        confirm_tron_approve(&recipient, amount, is_revoke, &fee, native_amount_str).c()
+        confirm_token_approve(&recipient, amount, is_revoke, &fee, native_amount_str).c()
     } else {
-        confirm_tron_transfer(&recipient, amount, &fee, native_amount_str).c()
+        confirm_token_transfer(&recipient, amount, &fee, native_amount_str).c()
     }
 }

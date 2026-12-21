@@ -262,7 +262,7 @@
         }
       },
       "result": {
-        "error_message": "Tron: data field too long"
+        "error_message": "data field too long"
       }
     },
     {
@@ -902,7 +902,7 @@
         }
       },
       "result": {
-        "error_message": "Tron: fees too high"
+        "error_message": "fees too high"
       }
     },
     {
@@ -1368,7 +1368,7 @@
         }
       },
       "result": {
-        "error_message": "Tron: too many votes"
+        "error_message": "too many votes"
       }
     },
     {
