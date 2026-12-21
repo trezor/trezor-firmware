@@ -29,7 +29,7 @@ from enum import Enum, IntEnum
 from types import ModuleType
 
 import pytest
-import xdist
+import xdist  # noqa: I900  # the dependency is called pytest-xdist
 from _pytest.python import IdMaker
 from _pytest.reports import TestReport
 
@@ -163,7 +163,7 @@ def _get_ui(config: Config) -> UiTests:
 def _get_last_call_test_result(request: pytest.FixtureRequest) -> bool | None:
     if not hasattr(request.node, "rep_call"):
         return None
-    return t.cast(bool, request.node.rep_call.passed)  # type: ignore[attr-defined]
+    return t.cast(bool, request.node.rep_call.passed)
 
 
 @pytest.fixture(scope="session")
@@ -603,6 +603,7 @@ def pytest_configure(config: Config) -> None:
 
     gc_leaks = config.getoption("gc_leaks") or config.getini("trezor_emu_gc_leaks")
     try:
+        global _GC_LEAK_POLICY
         _GC_LEAK_POLICY = GcLeakPolicy(gc_leaks)
     except ValueError:
         raise pytest.UsageError(f"Invalid trezor_emu_gc_leaks setting: {gc_leaks!r}")

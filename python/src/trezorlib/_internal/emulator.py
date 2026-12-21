@@ -29,7 +29,6 @@ from pathlib import Path
 from typing import Any, TextIO, cast
 
 from ..debuglink import DebugLinkNotFound, TrezorTestContext
-from ..transport import Transport
 from ..transport.udp import UdpTransport
 
 LOG = logging.getLogger(__name__)
