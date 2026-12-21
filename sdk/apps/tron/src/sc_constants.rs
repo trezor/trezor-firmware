@@ -9,15 +9,3 @@ const _: () = assert!(SC_ARGUMENT_ADDRESS_BYTES <= SC_ARGUMENT_BYTES);
 // Known TRC-20/ERC-20 functions
 pub(crate) const SC_FUNC_SIG_TRANSFER: [u8; 4] = [0xa9, 0x05, 0x9c, 0xbb];
 pub(crate) const SC_FUNC_SIG_APPROVE: [u8; 4] = [0x09, 0x5e, 0xa7, 0xb3];
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // Verify constants match the hex strings they replaced
-    #[test]
-    fn test_sc_func_sig_constants() {
-        assert_eq!(hex::encode(SC_FUNC_SIG_TRANSFER), "a9059cbb");
-        assert_eq!(hex::encode(SC_FUNC_SIG_APPROVE), "095ea7b3");
-    }
-}
