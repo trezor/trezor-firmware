@@ -6,7 +6,7 @@ version = "0.1.0"
 edition = "2024"
 
 [package.metadata.trezor]
-id = "tron.trezor.com"
+id = "tron.trezor.io"
 name = "Tron"
 vendor = "SatoshiLabs"
 stack-size = 16384
