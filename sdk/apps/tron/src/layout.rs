@@ -338,41 +338,24 @@ pub fn confirm_known_trc20_smart_contract(
 ) -> Result<()> {
     let native_amount_str = trx_value.map(format_trx_amount);
     let native_amount_str = native_amount_str.as_deref();
+    let recipient = get_encoded_address(recipient_addr).c()?;
+    let fee = format_energy_amount(fee_limit);
+
+    // only an approval of all ones reads as unlimited
+    let amount_str = if is_approve && amount_arg.iter().all(|&byte| byte == 255) {
+        String::from(tr!("words__unlimited"))
+    } else {
+        format_token_amount(U256::from_big_endian(amount_arg), token_decimals)
+    };
+    let amount = Amount {
+        value: &amount_str,
+        ticker: token_symbol,
+    };
 
     if is_approve {
-        let mut is_revoke = false;
-        let amount_str = if amount_arg.iter().all(|&byte| byte == 255) {
-            String::from(tr!("words__unlimited"))
-        } else {
-            if amount_arg.iter().all(|&byte| byte == 0) {
-                is_revoke = true;
-            }
-            format_token_amount(U256::from_big_endian(amount_arg), token_decimals)
-        };
-
-        confirm_tron_approve(
-            &get_encoded_address(recipient_addr).c()?,
-            Amount {
-                value: &amount_str,
-                ticker: token_symbol,
-            },
-            is_revoke,
-            &format_energy_amount(fee_limit),
-            native_amount_str,
-        )
-        .c()?;
+        let is_revoke = amount_arg.iter().all(|&byte| byte == 0);
+        confirm_tron_approve(&recipient, amount, is_revoke, &fee, native_amount_str).c()
     } else {
-        confirm_tron_transfer(
-            &get_encoded_address(recipient_addr).c()?,
-            Amount {
-                value: &format_token_amount(U256::from_big_endian(amount_arg), token_decimals),
-                ticker: token_symbol,
-            },
-            &format_energy_amount(fee_limit),
-            native_amount_str,
-        )
-        .c()?;
+        confirm_tron_transfer(&recipient, amount, &fee, native_amount_str).c()
     }
-
-    Ok(())
 }
