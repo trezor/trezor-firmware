@@ -1,0 +1,25 @@
+# Flash size of keygen + sign + verify for SLH-DSA-SHA2-128s on the
+# Cortex-M33 (not part of the crate's build):
+#   cargo build --release --target thumbv8m.main-none-eabihf [--features small]
+#   arm-none-eabi-size target/thumbv8m.main-none-eabihf/release/trezor-slh-size-probe
+# Fast with opt-level 3 (below), small with CARGO_PROFILE_RELEASE_OPT_LEVEL=z.
+[package]
+name = "trezor-slh-size-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[features]
+small = ["trezor-slh/small"]
+
+[dependencies]
+trezor-slh = { path = "..", default-features = false, features = ["sha2"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false

@@ -1,0 +1,29 @@
+[package]
+name = "trezor-slh"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "SPHINCS-family signing framework (SLH-DSA core), a port of core/embed/sec/slh"
+publish = false
+
+[features]
+default = ["sha2", "shake"]
+# Minimum flash: one copy of the core behind `&dyn Backend`, a rolled
+# SHA-256 compression and no backend slot specializations. Same outputs.
+small = []
+# Backends (and their FIPS 205 message hashes).
+sha2 = []
+shake = []
+
+[dependencies]
+
+# The tests sign many 128s signatures: optimize them, keep overflow checks.
+[profile.test]
+opt-level = 3
+
+[profile.dev]
+opt-level = 3
+
+[lints.rust]
+missing_docs = "warn"
+unreachable_pub = "warn"

@@ -209,8 +209,20 @@ eip8141: test_eip8141
 test_slh_acvp: $(ACVP_SRCS) ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -o $@ $(ACVP_SRCS)
 
+# Known answers for the Rust port (rust/trezor-slh/tests/data/xcheck.txt,
+# compared by its tests/xcheck.rs), under the Rust crate's limits: no
+# Bonsai or EIP-8504, WOTS keys of up to 68 chains. `rust_xcheck bench`
+# times 128s on the software SHA-2 instances.
+RUST_XCHECK_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) rust_xcheck.c
+RUST_XCHECK_OUT := $(ROOT)/rust/trezor-slh/tests/data/xcheck.txt
+
+rust_xcheck: $(RUST_XCHECK_SRCS) ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) -USLH_HAVE_BONSAI -USLH_HAVE_EIP8504 -DSLH_MAX_WOTS_LEN=68 \
+		-o $@ $(RUST_XCHECK_SRCS)
+	./rust_xcheck > $(RUST_XCHECK_OUT)
+
 clean:
-	rm -f slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_eip8504 test_eip8141 test_128_24 ref_sign_128_24.o bonsai_kat.txt eip8504_vectors.txt eip8141_vectors.txt acvp_vectors.txt ref.o ref_sign.o
+	rm -f rust_xcheck slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_eip8504 test_eip8141 test_128_24 ref_sign_128_24.o bonsai_kat.txt eip8504_vectors.txt eip8141_vectors.txt acvp_vectors.txt ref.o ref_sign.o
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
 # entry point: every combination must give the same known answers.
@@ -262,4 +274,4 @@ slip28: slip27_keygen
 	$(PYTHON) slip28_vectors.py --markdown slip28_vectors.md \
 		$(foreach v,$(SLIP27_VECTORS),--check-slip27 $(v)) > slip28_vectors.json
 
-.PHONY: test slip28 acvp bonsai eip8504 eip8141 official vectors profiles switches clean
+.PHONY: test slip28 acvp bonsai eip8504 eip8141 official vectors profiles switches clean rust_xcheck

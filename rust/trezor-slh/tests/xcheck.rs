@@ -1,0 +1,242 @@
+//! Byte-exact cross-check against the C framework: tests/data/xcheck.txt
+//! holds its public keys, top caches and signature hashes (written by
+//! `make -C core/embed/sec/slh/tests rust_xcheck`, rust_xcheck.c; every C
+//! signature passed slh_verify there). SLH_XCHECK overrides the file.
+
+mod common;
+use common::{hex, pattern};
+use trezor_slh::hash::sha256::Sha256;
+use trezor_slh::{
+    Backend, Error, MAX_D, MsgMode, PARAMS_128S, PARAMS_EIP8141, PARAMS_SHRINCS, Params, Sha2,
+    Shake, WotsParams,
+};
+
+#[allow(clippy::too_many_arguments)]
+const fn set(
+    name: &'static str,
+    n: u8,
+    hl: &[(u8, u8)],
+    len: u8,
+    w: u8,
+    bulk: bool,
+    sum: u16,
+    zero: u8,
+    k: u8,
+    a: u8,
+    sk_len: u8,
+    msg_mode: MsgMode,
+) -> Params {
+    let mut height = [0; MAX_D];
+    let mut live = [0; MAX_D];
+    let mut i = 0;
+    while i < hl.len() {
+        height[i] = hl[i].0;
+        live[i] = hl[i].1;
+        i += 1;
+    }
+    Params {
+        name,
+        n,
+        d: hl.len() as u8,
+        height,
+        live,
+        wots: WotsParams {
+            len,
+            w,
+            bulk,
+            start: 0,
+            stride: 0,
+        },
+        wotsc_sum: sum,
+        wotsc_zero: zero,
+        k,
+        a,
+        sk_len,
+        msg_mode,
+    }
+}
+
+use MsgMode::Default as D;
+
+/// rust_xcheck.c's `sets` and `checks`, in its order.
+#[rustfmt::skip]
+fn sets() -> Vec<Params> {
+    vec![
+        // sets
+        set("tiny-w4", 16, &[(3, 3), (3, 3)], 68, 4, false, 0, 0, 4, 4, 0, D),
+        set("tiny-wotsc-prune-bulk", 16, &[(3, 3), (4, 3), (5, 3)], 32, 16, true, 240, 0, 5, 4, 0, D),
+        set("tiny-wotsc-zero-sk32", 16, &[(3, 3), (4, 4)], 31, 16, false, 232, 4, 3, 6, 32, D),
+        set("tiny-n20", 20, &[(4, 4), (4, 4)], 43, 16, false, 0, 0, 4, 5, 0, D),
+        set("tiny-n24-prune-top", 24, &[(3, 3), (6, 4)], 51, 16, false, 0, 0, 6, 3, 0, D),
+        set("tiny-n32-wotsc8", 32, &[(2, 2), (3, 3)], 68, 8, false, 238, 0, 3, 3, 0, D),
+        set("tiny-n32", 32, &[(2, 2), (3, 3)], 67, 16, false, 0, 0, 3, 3, 0, D),
+        // checks
+        set("ok-128-24", 16, &[(22, 22)], 68, 4, false, 0, 0, 6, 24, 0, D),
+        set("n15", 15, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 4, 4, 0, D),
+        set("n33", 33, &[(3, 3), (3, 3)], 69, 16, false, 0, 0, 4, 4, 0, D),
+        Params { d: 0, ..set("d0", 16, &[(3, 3)], 35, 16, false, 0, 0, 4, 4, 0, D) },
+        set("h0", 16, &[(3, 3), (0, 0)], 35, 16, false, 0, 0, 4, 4, 0, D),
+        set("h25", 16, &[(3, 3), (25, 25)], 35, 16, false, 0, 0, 4, 4, 0, D),
+        set("live0", 16, &[(3, 3), (3, 0)], 35, 16, false, 0, 0, 4, 4, 0, D),
+        set("live-above", 16, &[(3, 3), (3, 4)], 35, 16, false, 0, 0, 4, 4, 0, D),
+        set("tree-bits-65", 16, &[(9, 9), (22, 22), (22, 22), (21, 21)], 35, 16, false, 0, 0, 4, 4, 0, D),
+        set("tree-bits-64", 16, &[(9, 9), (22, 22), (22, 22), (20, 20)], 35, 16, false, 0, 0, 4, 4, 0, D),
+        set("w2", 16, &[(3, 3), (3, 3)], 35, 2, false, 0, 0, 4, 4, 0, D),
+        set("len34", 16, &[(3, 3), (3, 3)], 34, 16, false, 0, 0, 4, 4, 0, D),
+        set("len0", 16, &[(3, 3), (3, 3)], 0, 16, false, 0, 0, 4, 4, 0, D),
+        set("w8-checksum-n16", 16, &[(3, 3), (3, 3)], 46, 8, false, 0, 0, 4, 4, 0, D),
+        set("zero-with-checksum", 16, &[(3, 3), (3, 3)], 35, 16, false, 0, 1, 4, 4, 0, D),
+        set("wotsc-too-long", 16, &[(3, 3), (3, 3)], 32, 16, false, 240, 1, 4, 4, 0, D),
+        set("wotsc-sum-unreachable", 16, &[(3, 3), (3, 3)], 32, 16, false, 481, 0, 4, 4, 0, D),
+        set("wotsc-sum-max", 16, &[(3, 3), (3, 3)], 32, 16, false, 480, 0, 4, 4, 0, D),
+        set("k0", 16, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 0, 4, 0, D),
+        set("k25", 16, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 25, 4, 0, D),
+        set("a0", 16, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 4, 0, 0, D),
+        set("a25", 16, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 4, 25, 0, D),
+        set("sk15", 16, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 4, 4, 15, D),
+        set("sk33", 16, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 4, 4, 33, D),
+        set("sk32", 16, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 4, 4, 32, D),
+        set("mode-zip274", 20, &[(8, 7), (8, 7), (16, 9)], 53, 8, false, 232, 1, 18, 10, 0, MsgMode::Zip274),
+        set("mode-eip8504", 16, &[(8, 8), (8, 8), (10, 10)], 64, 4, false, 128, 0, 24, 10, 32, MsgMode::Eip8504),
+        set("mode-eip8141", 20, &[(5, 5), (5, 5), (20, 10)], 40, 16, true, 375, 0, 17, 10, 32, MsgMode::Eip8141),
+        PARAMS_128S,
+        PARAMS_SHRINCS,
+        PARAMS_EIP8141,
+    ]
+}
+
+fn find(name: &str) -> Params {
+    *sets()
+        .iter()
+        .find(|p| p.name == name)
+        .unwrap_or_else(|| panic!("no set {name}"))
+}
+
+fn backend(name: &str) -> &'static dyn Backend {
+    match name {
+        "sha2" => &Sha2,
+        "shake" => &Shake,
+        _ => panic!("backend {name}"),
+    }
+}
+
+fn seed_of(len: usize, s: usize) -> Vec<u8> {
+    (0..len).map(|i| (i * 17 + s * 29 + 3) as u8).collect()
+}
+
+fn rand_of(len: usize, s: usize) -> Vec<u8> {
+    (0..len).map(|i| (i * 5 + s * 11 + 9) as u8).collect()
+}
+
+fn data() -> String {
+    match std::env::var_os("SLH_XCHECK") {
+        Some(p) => std::fs::read_to_string(p).unwrap(),
+        None => include_str!("data/xcheck.txt").to_string(),
+    }
+}
+
+/// The lines of `kind`, split.
+fn lines(text: &str, kind: &str) -> Vec<Vec<String>> {
+    text.lines()
+        .filter(|l| l.split(' ').next() == Some(kind))
+        .map(|l| l.split(' ').skip(1).map(str::to_string).collect())
+        .collect()
+}
+
+#[test]
+fn params_valid_and_backend_fits() {
+    let text = data();
+    let v = lines(&text, "VALID");
+    assert_eq!(v.len(), sets().len());
+    for f in v {
+        let p = find(&f[0]);
+        assert_eq!(p.is_valid(), f[1] == "1", "params_valid({})", p.name);
+        assert_eq!(trezor_slh::params_valid(&p), p.is_valid());
+        // A set whose message mode the C build left out (EIP-8504) is a
+        // cost model there, on FIPS 205 message hashing; the port refuses
+        // every mode it has not ported.
+        let refused = p.msg_mode != MsgMode::Default;
+        for (b, c) in [(&Sha2 as &dyn Backend, &f[2]), (&Shake, &f[3])] {
+            let want = c == "1" && !refused;
+            assert_eq!(
+                p.backend_fits(b),
+                want,
+                "backend_fits({}, {})",
+                p.name,
+                b.name()
+            );
+        }
+    }
+}
+
+#[test]
+fn keys_and_signatures() {
+    let text = data();
+    let mut keys = 0;
+    for f in lines(&text, "KEYFAIL") {
+        let p = find(&f[0]);
+        let seed = seed_of(2 * p.sk_bytes() + p.n as usize, f[2].parse().unwrap());
+        let r = trezor_slh::keygen(&p, backend(&f[1]), &seed, None);
+        assert_eq!(r.err(), Some(Error::BackendMismatch), "{} {}", p.name, f[1]);
+    }
+    let mut sigs = 0;
+    for f in lines(&text, "KEY") {
+        let p = find(&f[0]);
+        let b = backend(&f[1]);
+        let s: usize = f[2].parse().unwrap();
+        let n = p.n as usize;
+        let seed = seed_of(2 * p.sk_bytes() + n, s);
+        let mut cache = vec![0u8; trezor_slh::top_cache_bytes(&p)];
+        let key = trezor_slh::keygen(&p, b, &seed, Some(&mut cache)).unwrap();
+        assert_eq!(hex(&key.pk_seed[..n]), f[3], "{} {} pk_seed", p.name, f[1]);
+        assert_eq!(
+            hex(&key.pk_root[..n]),
+            f[4],
+            "{} {} {s} pk_root",
+            p.name,
+            f[1]
+        );
+        assert_eq!(
+            hex(&Sha256::digest(&cache)),
+            f[5],
+            "{} {} cache",
+            p.name,
+            f[1]
+        );
+        // The same key without a cache.
+        let k2 = trezor_slh::keygen(&p, b, &seed, None).unwrap();
+        assert_eq!(k2.pk_root, key.pk_root);
+        keys += 1;
+        let mut sig = vec![0u8; trezor_slh::sig_bytes(&p)];
+        for g in lines(&text, "SIG")
+            .into_iter()
+            .filter(|g| g[0] == f[0] && g[1] == f[1] && g[2] == f[2])
+        {
+            let (len, salt): (usize, u8) = (g[3].parse().unwrap(), g[4].parse().unwrap());
+            let msg = pattern(len, salt);
+            let rnd = (g[5] == "1").then(|| rand_of(n, s + usize::from(salt)));
+            let tc = (g[6] == "1").then_some(&cache[..]);
+            let l = trezor_slh::sign(&p, b, &key, &msg, rnd.as_deref(), tc, &mut sig).unwrap();
+            assert_eq!(l.to_string(), g[7]);
+            assert_eq!(
+                hex(&Sha256::digest(&sig[..l])),
+                g[8],
+                "{} {} seed {s} msg {len}",
+                p.name,
+                f[1]
+            );
+            assert!(trezor_slh::verify(
+                &p,
+                b,
+                &key.pk_seed[..n],
+                &key.pk_root[..n],
+                &msg,
+                &sig[..l]
+            ));
+            sigs += 1;
+        }
+    }
+    eprintln!("cross-check: {keys} keys, {sigs} signatures byte-exact with the C");
+    assert_eq!(sigs, lines(&text, "SIG").len());
+    assert!(sigs >= 170);
+}

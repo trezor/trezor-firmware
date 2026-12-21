@@ -1,0 +1,333 @@
+//! Round trips, tampering, invalid parameters and argument checks.
+
+use trezor_slh::{
+    Backend, Error, MAX_D, MsgMode, PARAMS_128_24, PARAMS_128S, PARAMS_ALL, PARAMS_BONSAI,
+    PARAMS_BONSAI_CUSTODY, PARAMS_EIP8141, PARAMS_EIP8504, PARAMS_SHRINCS, Params, Sha2, Shake,
+    WotsParams,
+};
+
+/// A small pruned WOTS+C set with bulk secrets (as rust_xcheck.c's).
+fn tiny() -> Params {
+    let mut height = [0; MAX_D];
+    let mut live = [0; MAX_D];
+    height[..3].copy_from_slice(&[3, 4, 5]);
+    live[..3].copy_from_slice(&[3, 3, 3]);
+    Params {
+        name: "tiny",
+        n: 16,
+        d: 3,
+        height,
+        live,
+        wots: WotsParams {
+            len: 32,
+            w: 16,
+            bulk: true,
+            start: 0,
+            stride: 0,
+        },
+        wotsc_sum: 240,
+        wotsc_zero: 0,
+        k: 5,
+        a: 4,
+        sk_len: 0,
+        msg_mode: MsgMode::Default,
+    }
+}
+
+fn seed(p: &Params) -> Vec<u8> {
+    (0..2 * p.sk_bytes() + p.n as usize)
+        .map(|i| (i * 7 + 1) as u8)
+        .collect()
+}
+
+fn backends() -> [&'static dyn Backend; 2] {
+    [&Sha2, &Shake]
+}
+
+#[test]
+fn table_sizes() {
+    // The C's sizes (slh_config.h, slh_params.c).
+    assert_eq!(trezor_slh::sig_bytes(&PARAMS_128S), 7856);
+    assert_eq!(trezor_slh::sig_bytes(&PARAMS_SHRINCS), 5776);
+    assert_eq!(trezor_slh::sig_bytes(&PARAMS_EIP8141), 6772);
+    assert_eq!(trezor_slh::sig_bytes(&PARAMS_EIP8504), 7740);
+    assert_eq!(trezor_slh::sig_bytes(&PARAMS_128_24), 3856);
+    assert_eq!(trezor_slh::top_cache_bytes(&PARAMS_128S), 512 * 16);
+    assert!(
+        PARAMS_ALL
+            .iter()
+            .all(|p| p.sig_bytes() <= trezor_slh::MAX_SIG_BYTES)
+    );
+    // ZIP 274 is not ported: its sets are invalid, as the C without Bonsai.
+    assert!(!PARAMS_BONSAI.is_valid() && !PARAMS_BONSAI_CUSTODY.is_valid());
+    assert_eq!(trezor_slh::sig_bytes(&PARAMS_BONSAI), 0);
+}
+
+fn tamper(p: &Params, b: &dyn Backend, cache: bool) {
+    let n = p.n as usize;
+    let mut tc = vec![0u8; p.top_cache_bytes()];
+    let key = trezor_slh::keygen(p, b, &seed(p), Some(&mut tc)).unwrap();
+    let (pks, pkr) = (&key.pk_seed[..n], &key.pk_root[..n]);
+    let msg = b"tamper test message";
+    let mut sig = vec![0u8; p.sig_bytes()];
+    let rnd = [0x5au8; 32];
+    let len = trezor_slh::sign(
+        p,
+        b,
+        &key,
+        msg,
+        Some(&rnd[..n]),
+        cache.then_some(&tc[..]),
+        &mut sig,
+    )
+    .unwrap();
+    assert_eq!(len, sig.len());
+    assert!(trezor_slh::verify(p, b, pks, pkr, msg, &sig));
+    // Every part of the signature: R, FORS, each layer, the last byte.
+    let mut at = vec![0, n - 1, n, n + 7 * n + 3];
+    let fors = p.k as usize * (p.a as usize + 1) * n;
+    let mut off = n + fors;
+    for j in 0..p.d as usize {
+        at.extend([off, off + 2, off + 5 * n + 1]);
+        off += (if p.wotsc_sum != 0 { 4 } else { 0 }) + p.wots.len as usize * n;
+        at.push(off + (p.height[j] as usize - 1) * n);
+        off += p.height[j] as usize * n;
+    }
+    at.push(len - 1);
+    for &i in &at {
+        for bit in [0, 7] {
+            let mut s = sig.clone();
+            s[i] ^= 1 << bit;
+            assert!(
+                !trezor_slh::verify(p, b, pks, pkr, msg, &s),
+                "{} byte {i}",
+                p.name
+            );
+        }
+    }
+    let mut m = msg.to_vec();
+    m[3] ^= 0x10;
+    assert!(!trezor_slh::verify(p, b, pks, pkr, &m, &sig));
+    assert!(!trezor_slh::verify(
+        p,
+        b,
+        pks,
+        pkr,
+        &msg[..msg.len() - 1],
+        &sig
+    ));
+    let mut k = pks.to_vec();
+    k[0] ^= 1;
+    assert!(!trezor_slh::verify(p, b, &k, pkr, msg, &sig));
+    let mut r = pkr.to_vec();
+    r[n - 1] ^= 0x80;
+    assert!(!trezor_slh::verify(p, b, pks, &r, msg, &sig));
+    assert!(!trezor_slh::verify(p, b, pks, pkr, msg, &sig[..len - 1]));
+    assert!(!trezor_slh::verify(p, b, &pks[..n - 1], pkr, msg, &sig));
+}
+
+#[test]
+fn tamper_128s() {
+    for b in backends() {
+        tamper(&PARAMS_128S, b, true);
+    }
+}
+
+#[test]
+fn tamper_wotsc_pruned_bulk() {
+    for b in backends() {
+        tamper(&tiny(), b, false);
+        tamper(&tiny(), b, true);
+    }
+}
+
+#[test]
+fn deterministic_and_randomized() {
+    let p = tiny();
+    let key = trezor_slh::keygen(&p, &Shake, &seed(&p), None).unwrap();
+    let mut s1 = vec![0u8; p.sig_bytes()];
+    let mut s2 = s1.clone();
+    trezor_slh::sign(&p, &Shake, &key, b"m", None, None, &mut s1).unwrap();
+    // Deterministic: opt_rand = PK.seed.
+    trezor_slh::sign(
+        &p,
+        &Shake,
+        &key,
+        b"m",
+        Some(&key.pk_seed[..16]),
+        None,
+        &mut s2,
+    )
+    .unwrap();
+    assert_eq!(s1, s2);
+    trezor_slh::sign(&p, &Shake, &key, b"m", Some(&[1; 16]), None, &mut s2).unwrap();
+    assert_ne!(s1[..16], s2[..16]);
+}
+
+#[test]
+fn invalid_params_refused() {
+    let base = tiny();
+    let bad = [
+        Params { n: 15, ..base },
+        Params { n: 33, ..base },
+        Params { d: 0, ..base },
+        Params { d: 8, ..base },
+        Params { k: 0, ..base },
+        Params { k: 25, ..base },
+        Params { a: 0, ..base },
+        Params { a: 25, ..base },
+        Params {
+            wotsc_sum: 481,
+            ..base
+        },
+        Params {
+            wotsc_zero: 1,
+            ..base
+        },
+        Params { sk_len: 8, ..base },
+        Params {
+            wots: WotsParams { w: 2, ..base.wots },
+            ..base
+        },
+        Params {
+            wots: WotsParams {
+                len: 69,
+                ..base.wots
+            },
+            ..base
+        },
+        Params {
+            msg_mode: MsgMode::Zip274,
+            ..base
+        },
+        Params {
+            wotsc_sum: 0,
+            ..base
+        },
+        PARAMS_BONSAI,
+    ];
+    let mut sig = vec![0u8; 8192];
+    let key = trezor_slh::keygen(&base, &Sha2, &seed(&base), None).unwrap();
+    for p in &bad {
+        assert!(!p.is_valid(), "{p:?}");
+        assert_eq!(p.sig_bytes(), 0);
+        assert_eq!(p.top_cache_bytes(), 0);
+        for b in backends() {
+            let s = [0u8; 2 * 33 + 33];
+            assert_eq!(
+                trezor_slh::keygen(p, b, &s[..2 * p.sk_bytes() + p.n as usize], None).err(),
+                Some(Error::InvalidParams)
+            );
+            assert_eq!(
+                trezor_slh::sign(p, b, &key, b"x", None, None, &mut sig),
+                Err(Error::InvalidParams)
+            );
+            assert!(!trezor_slh::verify(
+                p,
+                b,
+                &[0; 16],
+                &[0; 16],
+                b"x",
+                &sig[..100]
+            ));
+        }
+    }
+}
+
+#[test]
+fn modes_not_ported_refused() {
+    // Valid sets whose message modes need backends not ported yet.
+    for p in [&PARAMS_EIP8141, &PARAMS_EIP8504] {
+        assert!(p.is_valid());
+        for b in backends() {
+            assert!(!p.backend_fits(b));
+            let r = trezor_slh::keygen(p, b, &seed(p), None);
+            assert_eq!(r.err(), Some(Error::BackendMismatch), "{}", p.name);
+        }
+    }
+    // A longer SK.seed needs a backend whose PRF takes it.
+    let p = Params {
+        sk_len: 32,
+        ..tiny()
+    };
+    assert_eq!(
+        trezor_slh::keygen(&p, &Sha2, &seed(&p), None).err(),
+        Some(Error::BackendMismatch)
+    );
+    assert!(trezor_slh::keygen(&p, &Shake, &seed(&p), None).is_ok());
+}
+
+#[test]
+fn argument_checks() {
+    let p = tiny();
+    let b = &Sha2;
+    let s = seed(&p);
+    assert_eq!(
+        trezor_slh::keygen(&p, b, &s[1..], None).err(),
+        Some(Error::BadLength)
+    );
+    let mut small = vec![0u8; p.top_cache_bytes() - 1];
+    assert_eq!(
+        trezor_slh::keygen(&p, b, &s, Some(&mut small)).err(),
+        Some(Error::BufferTooSmall)
+    );
+    let mut tc = vec![0u8; p.top_cache_bytes()];
+    let key = trezor_slh::keygen(&p, b, &s, Some(&mut tc)).unwrap();
+    let mut sig = vec![0u8; p.sig_bytes()];
+    let short = p.sig_bytes() - 1;
+    assert_eq!(
+        trezor_slh::sign(&p, b, &key, b"m", None, None, &mut sig[..short]),
+        Err(Error::BufferTooSmall)
+    );
+    assert_eq!(
+        trezor_slh::sign(&p, b, &key, b"m", None, Some(&tc[1..]), &mut sig),
+        Err(Error::BufferTooSmall)
+    );
+    assert_eq!(
+        trezor_slh::sign(&p, b, &key, b"m", Some(&[0; 15]), None, &mut sig),
+        Err(Error::BadLength)
+    );
+    // A wrong top cache never releases a signature.
+    tc[5] ^= 1;
+    sig.fill(0xee);
+    assert_eq!(
+        trezor_slh::sign(&p, b, &key, b"m", None, Some(&tc), &mut sig),
+        Err(Error::RootMismatch)
+    );
+    assert!(sig.iter().all(|&x| x == 0));
+    // A larger buffer: the length returned, the rest untouched.
+    let mut big = vec![0xabu8; p.sig_bytes() + 10];
+    let len = trezor_slh::sign(&p, b, &key, b"m", None, None, &mut big).unwrap();
+    assert_eq!(len, p.sig_bytes());
+    assert!(big[len..].iter().all(|&x| x == 0xab));
+    assert!(trezor_slh::verify(
+        &p,
+        b,
+        &key.pk_seed[..16],
+        &key.pk_root[..16],
+        b"m",
+        &big[..len]
+    ));
+}
+
+#[test]
+fn key_from_bytes() {
+    let p = PARAMS_128S;
+    let key = trezor_slh::keygen(&p, &Sha2, &seed(&p), None).unwrap();
+    let mut sk = Vec::new();
+    for part in [
+        &key.sk_seed[..16],
+        &key.sk_prf[..16],
+        &key.pk_seed[..16],
+        &key.pk_root[..16],
+    ] {
+        sk.extend_from_slice(part);
+    }
+    let k2 = trezor_slh::Key::from_bytes(&p, &sk).unwrap();
+    assert_eq!(k2.pk_root, key.pk_root);
+    assert_eq!(k2.sk_prf, key.sk_prf);
+    assert_eq!(
+        trezor_slh::Key::from_bytes(&p, &sk[1..]).err(),
+        Some(Error::BadLength)
+    );
+}

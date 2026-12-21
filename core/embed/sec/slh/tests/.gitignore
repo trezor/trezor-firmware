@@ -32,3 +32,4 @@ eip8141_vectors.txt
 slip27_keygen
 slip28_vectors.json
 slip28_vectors.md
+rust_xcheck

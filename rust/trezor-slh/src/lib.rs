@@ -1,0 +1,195 @@
+//! A SPHINCS-family signer over a pluggable hash layer, ported from the C
+//! framework in `core/embed/sec/slh` (stage 1: the generic core, the SHA-2
+//! and SHAKE backends, FIPS 205 message hashing).
+//!
+//! The structure is run-time parameters ([`Params`]): per-layer tree heights
+//! with pruning, WOTS with a checksum or WOTS+C, bulk secrets, FORS. With
+//! [`PARAMS_128S`] and the [`Sha2`] or [`Shake`] backend this is FIPS 205
+//! SLH-DSA (internal interface: the raw message, no context framing).
+//!
+//! Two configurations, the same keys and signatures:
+//! - default (fast): the core is generic over the backend, monomorphized
+//!   and inlined; the SHA-2 backend has an unrolled compression and the
+//!   chain, WOTS-key and FORS-leaf slots (as the C's sha2-opt);
+//! - feature `small`: one copy of the core behind `&dyn Backend`, a rolled
+//!   SHA-256 compression and no slots (as sha2-small).
+//!
+//! Not yet ported (later stages): stepped signing and the fault
+//! countermeasures (redundant passes, shuffling, lockout), the HASH
+//! peripheral backend, BLAKE2 and Keccak-256 backends, and the schemes on
+//! top (SHRINCS, Bonsai / ZIP 274, EIP-8141, EIP-8504, SP 800-230).
+
+#![no_std]
+#![forbid(unsafe_code)]
+
+pub mod adrs;
+mod core;
+pub mod hash;
+mod msg;
+pub mod params;
+mod util;
+
+pub use adrs::{Adrs, AdrsLayout};
+#[cfg(feature = "sha2")]
+pub use hash::Sha2;
+#[cfg(feature = "shake")]
+pub use hash::Shake;
+pub use hash::{Backend, HashCtx, MsgFamily, Stream, TreeOut, WotsParams};
+pub use params::{
+    MsgMode, PARAMS_128_24, PARAMS_128S, PARAMS_ALL, PARAMS_BONSAI, PARAMS_BONSAI_CUSTODY,
+    PARAMS_EIP8141, PARAMS_EIP8504, PARAMS_SHRINCS, Params,
+};
+
+/// Largest hash output n.
+pub const MAX_N: usize = 32;
+/// Largest SK.seed / SK.prf (leanSPHINCS: 32 bytes).
+pub const MAX_SK: usize = 32;
+/// Most hypertree layers (128s: 7).
+pub const MAX_D: usize = 7;
+/// Most FORS trees (EIP-8504: 24).
+pub const MAX_K: usize = 24;
+/// Largest tree height, hypertree layer or FORS (SP 800-230 128-24: 24).
+pub const MAX_TREE_H: usize = 24;
+/// Most WOTS chains (SP 800-230 128-24: 68).
+pub const MAX_WOTS_LEN: usize = 68;
+/// The largest message digest the limits allow: the few-time indices, the
+/// tree index and the bottom leaf index (FIPS 205 layout).
+pub const MAX_DIGEST: usize =
+    (MAX_K * MAX_TREE_H).div_ceil(8) + (MAX_D * MAX_TREE_H).div_ceil(8) + MAX_TREE_H.div_ceil(8);
+/// The largest signature of the ported parameter sets (128s).
+pub const MAX_SIG_BYTES: usize = 7856;
+
+/// Why an operation was refused.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Error {
+    /// The parameter set is not one the core implements
+    /// ([`Params::is_valid`]).
+    InvalidParams,
+    /// The backend does not compute this set ([`Params::backend_fits`]).
+    BackendMismatch,
+    /// A message mode not ported yet.
+    Unsupported,
+    /// A seed, randomizer or key of the wrong length.
+    BadLength,
+    /// The signature or top-cache buffer is too small.
+    BufferTooSmall,
+    /// Grinding (R for pruned sets, a WOTS+C counter) gave up.
+    Grinding,
+    /// The top layer's root is not PK.root: a wrong top cache or key.
+    RootMismatch,
+}
+
+/// A key pair. The secret parts are zeroed when dropped.
+pub struct Key {
+    /// SK.seed (`sk_bytes` bytes used).
+    pub sk_seed: [u8; MAX_SK],
+    /// SK.prf (`sk_bytes` bytes used).
+    pub sk_prf: [u8; MAX_SK],
+    /// PK.seed (n bytes used).
+    pub pk_seed: [u8; MAX_N],
+    /// PK.root (n bytes used).
+    pub pk_root: [u8; MAX_N],
+}
+
+impl Key {
+    /// An all-zero key.
+    pub const fn zero() -> Self {
+        Key {
+            sk_seed: [0; MAX_SK],
+            sk_prf: [0; MAX_SK],
+            pk_seed: [0; MAX_N],
+            pk_root: [0; MAX_N],
+        }
+    }
+
+    /// A key from its FIPS 205 encoding SK.seed || SK.prf || PK.seed ||
+    /// PK.root.
+    pub fn from_bytes(p: &Params, sk: &[u8]) -> Result<Self, Error> {
+        let (n, sl) = (usize::from(p.n), p.sk_bytes());
+        if n > MAX_N || sl > MAX_SK || sk.len() != 2 * sl + 2 * n {
+            return Err(Error::BadLength);
+        }
+        let mut k = Key::zero();
+        k.sk_seed[..sl].copy_from_slice(&sk[..sl]);
+        k.sk_prf[..sl].copy_from_slice(&sk[sl..2 * sl]);
+        k.pk_seed[..n].copy_from_slice(&sk[2 * sl..2 * sl + n]);
+        k.pk_root[..n].copy_from_slice(&sk[2 * sl + n..]);
+        Ok(k)
+    }
+}
+
+impl Drop for Key {
+    fn drop(&mut self) {
+        util::wipe(&mut self.sk_seed);
+        util::wipe(&mut self.sk_prf);
+    }
+}
+
+/// The backend type the public functions take: any (fast), or a trait
+/// object (small, one copy of the core).
+#[cfg(not(feature = "small"))]
+macro_rules! api {
+    ($(#[$m:meta])* pub fn $name:ident($($arg:ident: $t:ty),*) -> $ret:ty) => {
+        $(#[$m])*
+        pub fn $name<B: Backend + ?Sized>(params: &Params, backend: &B, $($arg: $t),*) -> $ret {
+            core::$name(params, backend, $($arg),*)
+        }
+    };
+}
+#[cfg(feature = "small")]
+macro_rules! api {
+    ($(#[$m:meta])* pub fn $name:ident($($arg:ident: $t:ty),*) -> $ret:ty) => {
+        $(#[$m])*
+        pub fn $name(params: &Params, backend: &dyn Backend, $($arg: $t),*) -> $ret {
+            core::$name::<dyn Backend>(params, backend, $($arg),*)
+        }
+    };
+}
+
+api! {
+    /// Key generation. `seed` is SK.seed || SK.prf || PK.seed (2 sk_bytes +
+    /// n bytes). Fills `top_cache` (at least [`top_cache_bytes`]) with the
+    /// top tree's kept leaves when given, so signing can skip rebuilding
+    /// the top tree.
+    pub fn keygen(seed: &[u8], top_cache: Option<&mut [u8]>) -> Result<Key, Error>
+}
+
+api! {
+    /// Signs `msg` (the raw message M, FIPS 205's internal interface) into
+    /// `sig` (at least [`sig_bytes`]); returns the signature length. With
+    /// `opt_rand` (n bytes) the signature is randomized, without it
+    /// deterministic (PK.seed, as FIPS 205). `top_cache` is keygen's. On
+    /// error `sig` is zeroed.
+    pub fn sign(
+        key: &Key,
+        msg: &[u8],
+        opt_rand: Option<&[u8]>,
+        top_cache: Option<&[u8]>,
+        sig: &mut [u8]
+    ) -> Result<usize, Error>
+}
+
+api! {
+    /// Verifies `sig` on `msg` under PK.seed and PK.root (n bytes each).
+    pub fn verify(pk_seed: &[u8], pk_root: &[u8], msg: &[u8], sig: &[u8]) -> bool
+}
+
+/// Signature bytes of `params` (0 for an invalid set).
+pub fn sig_bytes(params: &Params) -> usize {
+    params.sig_bytes()
+}
+
+/// Bytes of the top-layer cache of `params` (0 for an invalid set).
+pub fn top_cache_bytes(params: &Params) -> usize {
+    params.top_cache_bytes()
+}
+
+/// Whether the core implements `params` (`slh_params_valid`).
+pub fn params_valid(params: &Params) -> bool {
+    params.is_valid()
+}
+
+/// Whether `backend` computes `params` (`slh_backend_fits`).
+pub fn backend_fits<B: Backend + ?Sized>(params: &Params, backend: &B) -> bool {
+    params.backend_fits(backend)
+}

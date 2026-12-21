@@ -1,0 +1,385 @@
+//! Parameter sets as run-time data (`slh_params.c`): per-layer tree heights
+//! with pruning, WOTS with a checksum or WOTS+C, FORS.
+
+use crate::hash::{Backend, WotsParams};
+use crate::{MAX_D, MAX_DIGEST, MAX_K, MAX_N, MAX_SK, MAX_TREE_H, MAX_WOTS_LEN};
+
+/// How R and the message digest are computed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MsgMode {
+    /// By hash family: FIPS 205 SHA-2 / SHAKE (raw message, no context
+    /// framing), else the backend's T.
+    Default,
+    /// EIP-8504 leanSPHINCS framing (Keccak-256). Not implemented yet.
+    Eip8504,
+    /// ZIP 274 Bonsai (BLAKE2). Not implemented yet: such sets are invalid.
+    Zip274,
+    /// EIP-8141 leanSPHINCS (Keccak-256 over ADRSc). Not implemented yet.
+    Eip8141,
+}
+
+/// A parameter set. Layers are indexed bottom (0) to top.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Params {
+    /// Name, for reports.
+    pub name: &'static str,
+    /// Hash output bytes.
+    pub n: u8,
+    /// Hypertree layers.
+    pub d: u8,
+    /// Tree height per layer.
+    pub height: [u8; MAX_D],
+    /// Kept height per layer; below `height` if the tree is pruned.
+    pub live: [u8; MAX_D],
+    /// WOTS parameters.
+    pub wots: WotsParams,
+    /// 0: WOTS with checksum; else the WOTS+C digit sum.
+    pub wotsc_sum: u16,
+    /// WOTS+C: leading digest bits that must be zero.
+    pub wotsc_zero: u8,
+    /// FORS: k trees of 2^a leaves.
+    pub k: u8,
+    /// See `k`.
+    pub a: u8,
+    /// SK.seed and SK.prf bytes; 0: n.
+    pub sk_len: u8,
+    /// R and message digest.
+    pub msg_mode: MsgMode,
+}
+
+const fn heights<const L: usize>(h: [u8; L]) -> [u8; MAX_D] {
+    let mut o = [0; MAX_D];
+    let mut i = 0;
+    while i < L {
+        o[i] = h[i];
+        i += 1;
+    }
+    o
+}
+
+const fn wots(len: u8, w: u8, bulk: bool) -> WotsParams {
+    WotsParams {
+        len,
+        w,
+        bulk,
+        start: 0,
+        stride: 0,
+    }
+}
+
+const BASE: Params = Params {
+    name: "",
+    n: 16,
+    d: 1,
+    height: [0; MAX_D],
+    live: [0; MAX_D],
+    wots: wots(35, 16, false),
+    wotsc_sum: 0,
+    wotsc_zero: 0,
+    k: 1,
+    a: 1,
+    sk_len: 0,
+    msg_mode: MsgMode::Default,
+};
+
+/// FIPS 205 SLH-DSA-*-128s.
+pub const PARAMS_128S: Params = Params {
+    name: "128s",
+    n: 16,
+    d: 7,
+    height: heights([9; 7]),
+    live: heights([9; 7]),
+    wots: wots(35, 16, false),
+    k: 14,
+    a: 12,
+    ..BASE
+};
+
+/// NIST SP 800-230 (initial public draft) SLH-DSA-*-128-24: one tree of
+/// height 22, FORS 6 x 2^24, w 4; at most 2^24 signatures per key.
+pub const PARAMS_128_24: Params = Params {
+    name: "128-24",
+    n: 16,
+    d: 1,
+    height: heights([22]),
+    live: heights([22]),
+    wots: wots(68, 4, false),
+    k: 6,
+    a: 24,
+    ..BASE
+};
+
+/// SHRINCS (BIP 5a6878a) stateless fallback: h 45, d 5, k 10, a 13.
+pub const PARAMS_SHRINCS: Params = Params {
+    name: "shrincs",
+    n: 16,
+    d: 5,
+    height: heights([9; 5]),
+    live: heights([9; 5]),
+    wots: wots(35, 16, false),
+    k: 10,
+    a: 13,
+    ..BASE
+};
+
+/// Bonsai, ZIP 274 regular key: layers 8/8/16 keeping 7/7/9, WOTS+C with
+/// 53 3-bit digits after one zero bit, digit sum 232, FORS 18 x 2^10.
+/// Invalid until ZIP 274 message hashing is ported.
+pub const PARAMS_BONSAI: Params = Params {
+    name: "bonsai",
+    n: 20,
+    d: 3,
+    height: heights([8, 8, 16]),
+    live: heights([7, 7, 9]),
+    wots: wots(53, 8, false),
+    wotsc_sum: 232,
+    wotsc_zero: 1,
+    k: 18,
+    a: 10,
+    msg_mode: MsgMode::Zip274,
+    ..BASE
+};
+
+/// Bonsai high-volume ("custody") key: every tree in full.
+pub const PARAMS_BONSAI_CUSTODY: Params = Params {
+    name: "bonsai-custody",
+    live: heights([8, 8, 16]),
+    ..PARAMS_BONSAI
+};
+
+/// EIP-8141 leanSPHINCS (ethereum/lean-sphincs 27c690a): layers 5/5/20
+/// keeping 5/5/10, WOTS+C with 40 4-bit digits summing to 375, bulk
+/// secrets, FORS 17 x 2^10, 32-byte SK.seed and SK.prf. Needs the
+/// Keccak-256 ADRSc backend (not ported yet).
+pub const PARAMS_EIP8141: Params = Params {
+    name: "eip8141",
+    n: 20,
+    d: 3,
+    height: heights([5, 5, 20]),
+    live: heights([5, 5, 10]),
+    wots: wots(40, 16, true),
+    wotsc_sum: 375,
+    k: 17,
+    a: 10,
+    sk_len: 32,
+    msg_mode: MsgMode::Eip8141,
+    ..BASE
+};
+
+/// EIP-8504 leanSPHINCS (ethereum/EthLib c4474ed): layers 8/8/10, WOTS+C
+/// with 64 2-bit digits summing to 128, FORS 24 x 2^10, 32-byte SK.seed and
+/// SK.prf. Needs the Keccak-256 backend (not ported yet).
+pub const PARAMS_EIP8504: Params = Params {
+    name: "eip8504",
+    n: 16,
+    d: 3,
+    height: heights([8, 8, 10]),
+    live: heights([8, 8, 10]),
+    wots: wots(64, 4, false),
+    wotsc_sum: 128,
+    k: 24,
+    a: 10,
+    sk_len: 32,
+    msg_mode: MsgMode::Eip8504,
+    ..BASE
+};
+
+/// The sets of the C's `slh_params_all` (all profiles' sets but the
+/// custody key and EIP-8504).
+pub const PARAMS_ALL: [&Params; 5] = [
+    &PARAMS_128S,
+    &PARAMS_128_24,
+    &PARAMS_SHRINCS,
+    &PARAMS_BONSAI,
+    &PARAMS_EIP8141,
+];
+
+impl Params {
+    #[inline]
+    pub(crate) fn n(&self) -> usize {
+        usize::from(self.n)
+    }
+
+    #[inline]
+    pub(crate) fn d(&self) -> usize {
+        usize::from(self.d)
+    }
+
+    #[inline]
+    pub(crate) fn h(&self, j: usize) -> u32 {
+        u32::from(self.height[j])
+    }
+
+    #[inline]
+    pub(crate) fn k(&self) -> usize {
+        usize::from(self.k)
+    }
+
+    #[inline]
+    pub(crate) fn a(&self) -> u32 {
+        u32::from(self.a)
+    }
+
+    #[inline]
+    pub(crate) fn wots_len(&self) -> usize {
+        usize::from(self.wots.len)
+    }
+
+    #[inline]
+    pub(crate) fn log2_w(&self) -> usize {
+        match self.wots.w {
+            4 => 2,
+            8 => 3,
+            _ => 4,
+        }
+    }
+
+    /// Bytes of SK.seed and SK.prf.
+    #[inline]
+    pub fn sk_bytes(&self) -> usize {
+        if self.sk_len != 0 {
+            usize::from(self.sk_len)
+        } else {
+            self.n()
+        }
+    }
+
+    #[inline]
+    pub(crate) fn wotsc(&self) -> bool {
+        self.wotsc_sum != 0
+    }
+
+    #[inline]
+    pub(crate) fn wots_sig_bytes(&self) -> usize {
+        (if self.wotsc() { 4 } else { 0 }) + self.wots_len() * self.n()
+    }
+
+    #[inline]
+    pub(crate) fn fors_sig_bytes(&self) -> usize {
+        self.k() * (self.a() as usize + 1) * self.n()
+    }
+
+    pub(crate) fn total_height(&self) -> usize {
+        self.height[..self.d()]
+            .iter()
+            .map(|&h| usize::from(h))
+            .sum()
+    }
+
+    /// FORS index bytes of the digest.
+    #[inline]
+    pub(crate) fn fors_digest_bytes(&self) -> usize {
+        (self.k() * self.a() as usize).div_ceil(8)
+    }
+
+    /// Digest bytes, laid out as FIPS 205: few-time indices, then the tree
+    /// and leaf index of the bottom layer.
+    pub(crate) fn digest_bytes(&self) -> usize {
+        let tree_bits = self.total_height() - usize::from(self.height[0]);
+        self.fors_digest_bytes() + tree_bits.div_ceil(8) + usize::from(self.height[0]).div_ceil(8)
+    }
+
+    /// Whether the core implements this set and its buffers hold it (the
+    /// C's `slh_params_valid`): n 16..MAX_N; 1..MAX_D layers of height
+    /// 1..MAX_TREE_H with kept heights 1..height and at most 64 tree-index
+    /// bits; WOTS with w 4, 8 or 16, the FIPS 205 chain count for plain WOTS,
+    /// and for WOTS+C an encoding that fits n bytes and a reachable target
+    /// sum; k 1..MAX_K and a 1..MAX_TREE_H; a digest of at most MAX_DIGEST
+    /// bytes. Keygen, signing and verification refuse any other set.
+    pub fn is_valid(&self) -> bool {
+        let n = self.n();
+        let d = self.d();
+        if !(16..=MAX_N).contains(&n) || !(1..=MAX_D).contains(&d) {
+            return false;
+        }
+        for j in 0..d {
+            let (h, l) = (self.height[j], self.live[j]);
+            if h < 1 || usize::from(h) > MAX_TREE_H || l < 1 || l > h {
+                return false;
+            }
+        }
+        if self.total_height() - usize::from(self.height[0]) > 64 {
+            return false;
+        }
+        let (w, len) = (usize::from(self.wots.w), self.wots_len());
+        if w != 4 && w != 8 && w != 16 {
+            return false;
+        }
+        let lw = self.log2_w();
+        if !(1..=MAX_WOTS_LEN).contains(&len) || len * n > MAX_WOTS_LEN * MAX_N {
+            return false;
+        }
+        if self.wotsc_sum == 0 {
+            // FIPS 205: len1 digits of the message, len2 of the checksum.
+            if self.wotsc_zero != 0 || !(8 * n).is_multiple_of(lw) {
+                return false;
+            }
+            let len1 = 8 * n / lw;
+            let mut len2 = 0;
+            let mut v = len1 * (w - 1);
+            while v > 0 {
+                len2 += 1;
+                v >>= lw;
+            }
+            if len != len1 + len2 || len2 * lw > 32 {
+                return false;
+            }
+        } else {
+            if usize::from(self.wotsc_zero) + len * lw > 8 * n {
+                return false;
+            }
+            if usize::from(self.wotsc_sum) > len * (w - 1) {
+                return false;
+            }
+        }
+        if self.k < 1 || self.k() > MAX_K || self.a < 1 || self.a() as usize > MAX_TREE_H {
+            return false;
+        }
+        if self.sk_len != 0 && (usize::from(self.sk_len) < n || usize::from(self.sk_len) > MAX_SK) {
+            return false;
+        }
+        // ZIP 274 needs the Bonsai message hashing, not built (as the C
+        // without SLH_HAVE_BONSAI).
+        if self.msg_mode == MsgMode::Zip274 {
+            return false;
+        }
+        self.digest_bytes() <= MAX_DIGEST
+    }
+
+    /// Signature bytes (0 for an invalid set).
+    pub fn sig_bytes(&self) -> usize {
+        if !self.is_valid() {
+            return 0;
+        }
+        let mut len = self.n() + self.fors_sig_bytes();
+        for j in 0..self.d() {
+            len += self.wots_sig_bytes() + self.h(j) as usize * self.n();
+        }
+        len
+    }
+
+    /// Bytes of the top-layer cache: the 2^live leaves of the top tree (0
+    /// for an invalid set).
+    pub fn top_cache_bytes(&self) -> usize {
+        if !self.is_valid() {
+            return 0;
+        }
+        (1usize << self.live[self.d() - 1]) * self.n()
+    }
+
+    /// Whether `backend` computes this set as specified: within its n and
+    /// SK.seed length, and a set with a scheme's own message mode only on
+    /// that scheme's backend (which computes no other set).
+    pub fn backend_fits<B: Backend + ?Sized>(&self, backend: &B) -> bool {
+        if self.sk_bytes() != self.n() && !backend.long_sk() {
+            return false;
+        }
+        if backend.max_n() != 0 && self.n() > backend.max_n() {
+            return false;
+        }
+        match backend.dedicated_mode() {
+            Some(m) => self.msg_mode == m,
+            None => self.msg_mode == MsgMode::Default,
+        }
+    }
+}

@@ -1,0 +1,287 @@
+//! The pluggable tweakable hash (`slh_hash.h`). The core above this layer
+//! never names a hash function.
+//!
+//! Every hot hash in these schemes is Hash(PK.seed || ADRS || data). The
+//! backend owns that framing, including the ADRS layout and any
+//! precomputation over PK.seed:
+//!
+//! - `thash`: F, H and PRF; short input, one call
+//! - `t_*`: T_len and T_k, streamed, so the caller never buffers all chain
+//!   ends or FORS roots
+//!
+//! Optional slots (`chain`, `wots_leaf`, `fors_leaf`, `fors_tree`, the PRF
+//! stream) let a backend take over a whole loop; their default declines
+//! and the core runs its generic code, as a NULL slot in the C table.
+
+pub mod keccak;
+#[cfg(feature = "sha2")]
+mod sha2;
+pub mod sha256;
+#[cfg(feature = "shake")]
+mod shake;
+
+#[cfg(feature = "sha2")]
+pub use sha2::Sha2;
+#[cfg(feature = "shake")]
+pub use shake::Shake;
+
+use crate::adrs::{Adrs, AdrsLayout};
+use crate::params::MsgMode;
+use crate::util::{wipe, wipe_words};
+use crate::{MAX_N, MAX_SK};
+
+/// How a backend hashes messages (H_msg, PRF_msg) in the default message
+/// mode.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MsgFamily {
+    /// With its own T (address types 10 and 11).
+    T,
+    /// FIPS 205 SLH-DSA-SHA2 category 1: HMAC-SHA-256 and MGF1-SHA-256.
+    Sha2,
+    /// FIPS 205 SLH-DSA-SHAKE: SHAKE256.
+    Shake,
+}
+
+/// WOTS parameters as the backend's `wots_leaf` slot sees them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct WotsParams {
+    /// Chains: 35 for SLH-DSA-128s.
+    pub len: u8,
+    /// Winternitz parameter: 4, 8 or 16.
+    pub w: u8,
+    /// Secrets from one PRF stream per key and FORS tree, if the backend
+    /// has one (leanSPHINCS).
+    pub bulk: bool,
+    /// A key's chains in a cyclic order: chain (start + c * stride) mod len
+    /// at step c (0 and 0: index order). The chain ends still enter T_len in
+    /// index order, so the key is the same.
+    pub start: u8,
+    /// See `start`.
+    pub stride: u8,
+}
+
+impl WotsParams {
+    /// The order's first chain.
+    #[inline]
+    pub fn first(&self) -> usize {
+        usize::from(self.start) % usize::from(self.len)
+    }
+
+    /// The chain after `i` in the order.
+    #[inline]
+    pub fn next(&self, i: usize) -> usize {
+        let s = usize::from(self.stride) % usize::from(self.len);
+        let i = i + if s != 0 { s } else { 1 };
+        if i >= usize::from(self.len) {
+            i - usize::from(self.len)
+        } else {
+            i
+        }
+    }
+}
+
+/// Per-key hash context: the seeds plus what the backend precomputes from
+/// PK.seed. Zeroed when dropped.
+pub struct HashCtx {
+    n: usize,
+    pk_seed: [u8; MAX_N],
+    sk_seed: [u8; MAX_SK],
+    sk_len: usize,
+    /// Backend precomputation over PK.seed (SHA-2: the SHA-256 state after
+    /// the padded seed block).
+    pub pre: [u32; 8],
+}
+
+impl HashCtx {
+    /// A context for PK.seed (`n` bytes) and SK.seed (`sk_seed`, empty for
+    /// verification), precomputed by `backend`.
+    pub fn new<B: Backend + ?Sized>(backend: &B, pk_seed: &[u8], sk_seed: &[u8]) -> Self {
+        let n = pk_seed.len();
+        let mut hc = HashCtx {
+            n,
+            pk_seed: [0; MAX_N],
+            sk_seed: [0; MAX_SK],
+            sk_len: n,
+            pre: [0; 8],
+        };
+        hc.pk_seed[..n].copy_from_slice(pk_seed);
+        if !sk_seed.is_empty() {
+            hc.set_sk(sk_seed);
+        }
+        backend.seed(&mut hc);
+        hc
+    }
+
+    /// Sets SK.seed (`n` bytes, or longer where a parameter set says so).
+    pub fn set_sk(&mut self, sk_seed: &[u8]) {
+        self.sk_seed[..sk_seed.len()].copy_from_slice(sk_seed);
+        self.sk_len = sk_seed.len();
+    }
+
+    /// The hash output length n.
+    #[inline]
+    pub fn n(&self) -> usize {
+        self.n
+    }
+
+    /// PK.seed.
+    #[inline]
+    pub fn pk_seed(&self) -> &[u8] {
+        &self.pk_seed[..self.n]
+    }
+
+    /// SK.seed, as PRF takes it.
+    #[inline]
+    pub fn sk_seed(&self) -> &[u8] {
+        &self.sk_seed[..self.sk_len]
+    }
+}
+
+impl Drop for HashCtx {
+    fn drop(&mut self) {
+        wipe(&mut self.sk_seed);
+        wipe_words(&mut self.pre);
+    }
+}
+
+/// State of one streamed hash (T, or a PRF stream), sized by the largest
+/// backend's.
+#[derive(Clone, Default)]
+pub enum Stream {
+    /// Not started.
+    #[default]
+    Empty,
+    /// A SHA-256 stream.
+    Sha256(sha256::Sha256),
+    /// A Keccak sponge.
+    Keccak(keccak::Sponge),
+}
+
+impl Stream {
+    /// Zeroes the state.
+    pub fn wipe(&mut self) {
+        match self {
+            Stream::Empty => {}
+            Stream::Sha256(s) => s.wipe(),
+            Stream::Keccak(s) => s.wipe(),
+        }
+        *self = Stream::Empty;
+    }
+}
+
+/// What a whole-tree slot hands out besides the root.
+pub struct TreeOut<'a> {
+    /// The authentication path of `auth_leaf` (height n-byte nodes).
+    pub auth: Option<&'a mut [u8]>,
+    /// The leaf whose path is wanted.
+    pub auth_leaf: u32,
+    /// Bulk secrets: the secret of `auth_leaf`, which the signature carries.
+    pub sk_out: Option<&'a mut [u8]>,
+}
+
+/// A tweakable hash backend (`slh_hash_vt`).
+///
+/// Output lengths are the length of `out` (n bytes).
+pub trait Backend {
+    /// Name, for reports.
+    fn name(&self) -> &'static str;
+    /// Address layout.
+    fn adrs_layout(&self) -> AdrsLayout;
+    /// Message hashing family in the default message mode.
+    fn msg_family(&self) -> MsgFamily;
+    /// The message mode the backend is dedicated to (a scheme's own hash);
+    /// `None`: FIPS 205's default mode only.
+    fn dedicated_mode(&self) -> Option<MsgMode> {
+        None
+    }
+    /// Whether PRF takes an SK.seed longer than n on every path.
+    fn long_sk(&self) -> bool {
+        false
+    }
+    /// The largest n the backend computes; 0: any.
+    fn max_n(&self) -> usize {
+        0
+    }
+
+    /// Precomputes from `hc.pk_seed()`; once per key.
+    fn seed(&self, hc: &mut HashCtx) {
+        let _ = hc;
+    }
+    /// out = Hash(PK.seed || ADRS || input)[:n]; input at most 2n bytes
+    /// (n + 4 for the WOTS+C encoding).
+    fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]);
+    /// Starts T over PK.seed || ADRS.
+    fn t_begin(&self, st: &mut Stream, hc: &HashCtx, adrs: &Adrs);
+    /// Absorbs into T.
+    fn t_absorb(&self, st: &mut Stream, input: &[u8]);
+    /// Finishes T into `out`.
+    fn t_finish(&self, st: &mut Stream, out: &mut [u8]);
+
+    /// Optional: `x` = F applied `steps` times to `x`, with hash addresses
+    /// start .. start + steps - 1 in word 3; adrs holds the rest. False:
+    /// declined, the core loops over `thash`.
+    fn chain(&self, hc: &HashCtx, x: &mut [u8], adrs: &Adrs, start: u32, steps: u32) -> bool {
+        let _ = (hc, x, adrs, start, steps);
+        false
+    }
+    /// Optional: a whole WOTS key of (layer, tree, keypair) as an XMSS leaf.
+    /// False: declined.
+    fn wots_leaf(
+        &self,
+        hc: &HashCtx,
+        out: &mut [u8],
+        p: &WotsParams,
+        layer: u32,
+        tree: u64,
+        keypair: u32,
+    ) -> bool {
+        let _ = (hc, out, p, layer, tree, keypair);
+        false
+    }
+    /// Optional: the FORS leaf at idx, F(PRF(SK.seed)). `prf` and `leaf`
+    /// hold the FORS_PRF and FORS_TREE addresses with layer, tree and key
+    /// pair; the slot sets their tree index. False: declined.
+    fn fors_leaf(
+        &self,
+        hc: &HashCtx,
+        out: &mut [u8],
+        prf: &mut Adrs,
+        leaf: &mut Adrs,
+        idx: u32,
+    ) -> bool {
+        let _ = (hc, out, prf, leaf, idx);
+        false
+    }
+    /// Optional: a whole FORS tree of 2^height leaves at offset, built as
+    /// the core's treehash builds it: the root, and the nodes `out` asks
+    /// for. With `bulk`, the secrets come from one PRF stream per tree
+    /// (word 3 = offset), in leaf order. False: declined.
+    #[allow(clippy::too_many_arguments)]
+    fn fors_tree(
+        &self,
+        hc: &HashCtx,
+        root: &mut [u8],
+        height: u32,
+        offset: u32,
+        prf: &Adrs,
+        node: &Adrs,
+        out: TreeOut<'_>,
+        bulk: bool,
+    ) -> bool {
+        let _ = (hc, root, height, offset, prf, node, out, bulk);
+        false
+    }
+    /// Whether the backend has the bulk PRF stream (`prf_begin`,
+    /// `prf_next`).
+    fn has_prf_stream(&self) -> bool {
+        false
+    }
+    /// Starts a PRF stream over PK.seed || ADRS || SK.seed.
+    fn prf_begin(&self, st: &mut Stream, hc: &HashCtx, adrs: &Adrs) {
+        let _ = (st, hc, adrs);
+    }
+    /// The stream's next `out.len()` bytes.
+    fn prf_next(&self, st: &mut Stream, out: &mut [u8]) {
+        let _ = (st, out);
+    }
+}
