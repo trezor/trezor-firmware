@@ -152,7 +152,7 @@ enum ExtAppAbiPlatform {
  * @start
  * @next ExtAppEnvInfo
  */
-message GetExtAppEnvInfo {}
+message ExtAppGetEnvInfo {}
 
 /**
  * Response: Environment external applications run in.

@@ -1,14 +1,14 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from trezor.messages import ExtAppEnvInfo, GetExtAppEnvInfo
+    from trezor.messages import ExtAppEnvInfo, ExtAppGetEnvInfo
 
 # SDK versions (major, minor) of the apps this firmware runs
 # - keep in sync with `sdk-version` in sdk/crates/trezor-app-sdk/Cargo.toml
 SDK_VERSIONS = ((0, 1),)
 
 
-async def get_env_info(msg: GetExtAppEnvInfo) -> ExtAppEnvInfo:
+async def get_env_info(msg: ExtAppGetEnvInfo) -> ExtAppEnvInfo:
     """Report the environment external apps run in"""
     from trezor import app
     from trezor.messages import ExtAppEnvInfo, ExtAppSdkVersion

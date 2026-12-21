@@ -429,6 +429,6 @@ enum MessageType {
     MessageType_ExtAppDataChunkAck = 9207 [(wire_in) = true];
     MessageType_ExtAppMessage = 9208 [(wire_in) = true];
     MessageType_ExtAppResponse = 9209 [(wire_out) = true];
-    MessageType_GetExtAppEnvInfo = 9210 [(wire_in) = true];
+    MessageType_ExtAppGetEnvInfo = 9210 [(wire_in) = true];
     MessageType_ExtAppEnvInfo = 9211 [(wire_out) = true];
 }

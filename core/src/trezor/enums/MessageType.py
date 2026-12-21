@@ -297,5 +297,5 @@ if not utils.BITCOIN_ONLY:
     ExtAppDataChunkAck = 9207
     ExtAppMessage = 9208
     ExtAppResponse = 9209
-    GetExtAppEnvInfo = 9210
+    ExtAppGetEnvInfo = 9210
     ExtAppEnvInfo = 9211

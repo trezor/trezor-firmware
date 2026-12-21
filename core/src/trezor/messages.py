@@ -4384,10 +4384,10 @@ if TYPE_CHECKING:
         def is_type_of(cls, msg: Any) -> TypeGuard["ExtAppResponse"]:
             return isinstance(msg, cls)
 
-    class GetExtAppEnvInfo(protobuf.MessageType):
+    class ExtAppGetEnvInfo(protobuf.MessageType):
 
         @classmethod
-        def is_type_of(cls, msg: Any) -> TypeGuard["GetExtAppEnvInfo"]:
+        def is_type_of(cls, msg: Any) -> TypeGuard["ExtAppGetEnvInfo"]:
             return isinstance(msg, cls)
 
     class ExtAppEnvInfo(protobuf.MessageType):

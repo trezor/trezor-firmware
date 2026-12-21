@@ -117,7 +117,7 @@ trezor_message_impl! {
     ExtAppDataChunkAck => MessageType_ExtAppDataChunkAck,
     ExtAppMessage => MessageType_ExtAppMessage,
     ExtAppResponse => MessageType_ExtAppResponse,
-    GetExtAppEnvInfo => MessageType_GetExtAppEnvInfo,
+    ExtAppGetEnvInfo => MessageType_ExtAppGetEnvInfo,
     ExtAppEnvInfo => MessageType_ExtAppEnvInfo,
 }
 

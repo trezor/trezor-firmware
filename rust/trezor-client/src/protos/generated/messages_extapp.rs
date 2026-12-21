@@ -1907,38 +1907,38 @@ impl ::protobuf::reflect::ProtobufValue for ExtAppResponse {
     type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
 }
 
-// @@protoc_insertion_point(message:hw.trezor.messages.extapp.GetExtAppEnvInfo)
+// @@protoc_insertion_point(message:hw.trezor.messages.extapp.ExtAppGetEnvInfo)
 #[derive(PartialEq,Clone,Default,Debug)]
-pub struct GetExtAppEnvInfo {
+pub struct ExtAppGetEnvInfo {
     // special fields
-    // @@protoc_insertion_point(special_field:hw.trezor.messages.extapp.GetExtAppEnvInfo.special_fields)
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.extapp.ExtAppGetEnvInfo.special_fields)
     pub special_fields: ::protobuf::SpecialFields,
 }
 
-impl<'a> ::std::default::Default for &'a GetExtAppEnvInfo {
-    fn default() -> &'a GetExtAppEnvInfo {
-        <GetExtAppEnvInfo as ::protobuf::Message>::default_instance()
+impl<'a> ::std::default::Default for &'a ExtAppGetEnvInfo {
+    fn default() -> &'a ExtAppGetEnvInfo {
+        <ExtAppGetEnvInfo as ::protobuf::Message>::default_instance()
     }
 }
 
-impl GetExtAppEnvInfo {
-    pub fn new() -> GetExtAppEnvInfo {
+impl ExtAppGetEnvInfo {
+    pub fn new() -> ExtAppGetEnvInfo {
         ::std::default::Default::default()
     }
 
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
         let mut fields = ::std::vec::Vec::with_capacity(0);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
-        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<GetExtAppEnvInfo>(
-            "GetExtAppEnvInfo",
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<ExtAppGetEnvInfo>(
+            "ExtAppGetEnvInfo",
             fields,
             oneofs,
         )
     }
 }
 
-impl ::protobuf::Message for GetExtAppEnvInfo {
-    const NAME: &'static str = "GetExtAppEnvInfo";
+impl ::protobuf::Message for ExtAppGetEnvInfo {
+    const NAME: &'static str = "ExtAppGetEnvInfo";
 
     fn is_initialized(&self) -> bool {
         true
@@ -1977,36 +1977,36 @@ impl ::protobuf::Message for GetExtAppEnvInfo {
         &mut self.special_fields
     }
 
-    fn new() -> GetExtAppEnvInfo {
-        GetExtAppEnvInfo::new()
+    fn new() -> ExtAppGetEnvInfo {
+        ExtAppGetEnvInfo::new()
     }
 
     fn clear(&mut self) {
         self.special_fields.clear();
     }
 
-    fn default_instance() -> &'static GetExtAppEnvInfo {
-        static instance: GetExtAppEnvInfo = GetExtAppEnvInfo {
+    fn default_instance() -> &'static ExtAppGetEnvInfo {
+        static instance: ExtAppGetEnvInfo = ExtAppGetEnvInfo {
             special_fields: ::protobuf::SpecialFields::new(),
         };
         &instance
     }
 }
 
-impl ::protobuf::MessageFull for GetExtAppEnvInfo {
+impl ::protobuf::MessageFull for ExtAppGetEnvInfo {
     fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
         static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
-        descriptor.get(|| file_descriptor().message_by_package_relative_name("GetExtAppEnvInfo").unwrap()).clone()
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("ExtAppGetEnvInfo").unwrap()).clone()
     }
 }
 
-impl ::std::fmt::Display for GetExtAppEnvInfo {
+impl ::std::fmt::Display for ExtAppGetEnvInfo {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         ::protobuf::text_format::fmt(self, f)
     }
 }
 
-impl ::protobuf::reflect::ProtobufValue for GetExtAppEnvInfo {
+impl ::protobuf::reflect::ProtobufValue for ExtAppGetEnvInfo {
     type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
 }
 
@@ -2495,7 +2495,7 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     R\ninstanceId\x12\x1d\n\nmessage_id\x18\x02\x20\x02(\rR\tmessageId\x12\
     \x12\n\x04data\x18\x03\x20\x02(\x0cR\x04data\"C\n\x0eExtAppResponse\x12\
     \x1d\n\nmessage_id\x18\x01\x20\x02(\rR\tmessageId\x12\x12\n\x04data\x18\
-    \x02\x20\x02(\x0cR\x04data\"\x12\n\x10GetExtAppEnvInfo\"\x9f\x02\n\rExtA\
+    \x02\x20\x02(\x0cR\x04data\"\x12\n\x10ExtAppGetEnvInfo\"\x9f\x02\n\rExtA\
     ppEnvInfo\x12O\n\x0cabi_platform\x18\x01\x20\x02(\x0e2,.hw.trezor.messag\
     es.extapp.ExtAppAbiPlatformR\x0babiPlatform\x12\x1f\n\x0babi_version\x18\
     \x02\x20\x02(\rR\nabiVersion\x12\\\n\x0csdk_versions\x18\x03\x20\x03(\
@@ -2534,7 +2534,7 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
             messages.push(ExtAppDataChunkAck::generated_message_descriptor_data());
             messages.push(ExtAppMessage::generated_message_descriptor_data());
             messages.push(ExtAppResponse::generated_message_descriptor_data());
-            messages.push(GetExtAppEnvInfo::generated_message_descriptor_data());
+            messages.push(ExtAppGetEnvInfo::generated_message_descriptor_data());
             messages.push(ExtAppEnvInfo::generated_message_descriptor_data());
             messages.push(ext_app_env_info::ExtAppSdkVersion::generated_message_descriptor_data());
             let mut enums = ::std::vec::Vec::with_capacity(1);

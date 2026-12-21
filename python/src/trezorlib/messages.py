@@ -830,7 +830,7 @@ class MessageType(IntEnum):
     ExtAppDataChunkAck = 9207
     ExtAppMessage = 9208
     ExtAppResponse = 9209
-    GetExtAppEnvInfo = 9210
+    ExtAppGetEnvInfo = 9210
     ExtAppEnvInfo = 9211
 
 
@@ -5977,7 +5977,7 @@ class ExtAppResponse(protobuf.MessageType):
         self.data = data
 
 
-class GetExtAppEnvInfo(protobuf.MessageType):
+class ExtAppGetEnvInfo(protobuf.MessageType):
     MESSAGE_WIRE_TYPE = 9210
 
 
