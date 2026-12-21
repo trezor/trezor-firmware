@@ -249,6 +249,11 @@
 #define SLH_SHUFFLE_FORS \
   (SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && !SLH_WHOLE_PASS1_HASH)
 #endif
+// SLH_SHUFFLE_WOTS shuffles a WOTS signature signed whole: not in the
+// per-step mode (each chain a part of its own, computed twice back to
+// back, where the order would not move the second computation) nor the
+// first pass of SLH_WHOLE_PASS1_HASH; random delays cover those
+// (docs/core/misc/slh-fault-countermeasures.md, Shuffles).
 #ifndef SLH_SHUFFLE_WOTS
 #define SLH_SHUFFLE_WOTS 1
 #endif

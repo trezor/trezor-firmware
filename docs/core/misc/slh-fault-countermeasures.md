@@ -98,8 +98,9 @@ delay in pass 2 hits different work:
   for 128s). Needs a mode that releases trees by place (the default
   per-unit check, signature recomputation).
 - WOTS chains (`SLH_SHUFFLE_WOTS`): every WOTS signature's chains in a fresh
-  order, in every mode (34 in 35 for 128s); not with secrets drawn in bulk
-  from one stream (EIP-8141), whose chains follow the stream.
+  order (34 in 35 for 128s), in the passes that sign a WOTS signature
+  whole (see below); not with secrets drawn in bulk from one stream
+  (EIP-8141), whose chains follow the stream.
 - Layer-tree leaves (`SLH_SHUFFLE_LEAVES`): signing builds each layer tree
   in a random two-level order. The tree is cut into 2^5 parts, built in a
   random order, each cut the same way down to the leaves; then each cut
@@ -112,6 +113,23 @@ delay in pass 2 hits different work:
   about 0.25 s a signature). The chain ends still enter T_len in index
   order. Every backend takes the order (`slh_wots_params.start`, `stride`).
 - Layers stay in order: each signs the root of the one below.
+
+Where the two computations of the same work run back to back, the
+order of the work does not help: in the per-step mode
+(`SLH_REDUNDANT_PER_STEP`) every part (a WOTS chain value, an auth path, a
+FORS tree's secret and path) is computed twice in a row and compared, so a
+second glitch at a fixed offset from the first hits the same part
+whichever part it is. That mode signs each WOTS chain as a part of its
+own, in index order: `SLH_SHUFFLE_WOTS` has no effect there (nor in the
+first pass of `SLH_WHOLE_PASS1_HASH`, which signs part by part; its second
+pass is shuffled), and `SLH_SHUFFLE_FORS` is off. The layer-tree shuffles
+still apply: each computation of an auth path builds its tree in a fresh
+order, so the same offset in the second lands on another leaf. Against
+the repeated glitch on a WOTS chain the per-step mode relies on time:
+random delays (`SLH_RANDOM_DELAYS`, off by default) make the distance
+between the two computations unpredictable. The default and CI mode (the
+whole signature, checked per unit) has passes far apart, each with its
+own orders.
 
 The shuffles themselves are guarded, because their indices say where bytes
 go:
