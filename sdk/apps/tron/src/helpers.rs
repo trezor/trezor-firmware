@@ -1,6 +1,4 @@
-use crate::alloc_types::{String, ToString};
-
-use primitive_types::U256;
+use crate::alloc_types::{String, ToString, Vec};
 
 /// The ticker of a TRX amount.
 pub const TRX: &str = "TRX";
@@ -18,8 +16,28 @@ pub fn format_trx_amount(amount: u64) -> String {
 
 /// A token amount as the person reads it: the number alone, its ticker is the
 /// token's symbol.
-pub fn format_token_amount(amount: U256, token_decimals: u32) -> String {
-    format_amount_from_digits(&amount.to_string(), token_decimals as usize)
+pub fn format_token_amount(amount: &[u8], token_decimals: u32) -> String {
+    format_amount_from_digits(&be_bytes_to_decimal(amount), token_decimals as usize)
+}
+
+/// The decimal digits of a big-endian unsigned integer, e.g. a TRC-20 uint256.
+fn be_bytes_to_decimal(bytes: &[u8]) -> String {
+    let mut number = bytes.to_vec();
+    let mut digits = Vec::new();
+    loop {
+        // divide by 10 in place, keeping the remainder as the next digit
+        let mut remainder = 0u32;
+        for byte in number.iter_mut() {
+            let current = (remainder << 8) | u32::from(*byte);
+            *byte = (current / 10) as u8;
+            remainder = current % 10;
+        }
+        digits.push(char::from(b'0' + remainder as u8));
+        if number.iter().all(|&byte| byte == 0) {
+            break;
+        }
+    }
+    digits.iter().rev().collect()
 }
 
 /// An amount in SUN as the person reads it: the number alone, its ticker is
@@ -116,6 +134,30 @@ mod tests {
         assert_eq!(format_blocks_as_time(20), "1m");
         assert_eq!(format_blocks_as_time(86400), "3d");
         assert_eq!(format_blocks_as_time(86400 + 1201), "3d 1h 3s");
+    }
+
+    #[test]
+    fn test_format_token_amount() {
+        let amount = |value: u64| {
+            let mut bytes = [0u8; 32];
+            bytes[24..].copy_from_slice(&value.to_be_bytes());
+            bytes
+        };
+        assert_eq!(format_token_amount(&amount(0), 6), "0");
+        assert_eq!(format_token_amount(&amount(1), 6), "0.000001");
+        assert_eq!(format_token_amount(&amount(1_500_000), 6), "1.5");
+        assert_eq!(
+            format_token_amount(&amount(1_234_567_000), 0),
+            "1,234,567,000"
+        );
+        assert_eq!(
+            format_token_amount(&amount(u64::MAX), 0),
+            "18,446,744,073,709,551,615"
+        );
+        assert_eq!(
+            format_token_amount(&[0xff; 32], 18),
+            "115,792,089,237,316,195,423,570,985,008,687,907,853,269,984,665,640,564,039,457.584007913129639935"
+        );
     }
 
     #[test]

@@ -12,7 +12,6 @@ use crate::{
     strutil::hex_encode,
     uformat,
 };
-use primitive_types::U256;
 use trezor_app_sdk::{
     Error, Result, ResultExt,
     ui::{self, Extra, Field},
@@ -345,7 +344,7 @@ pub fn confirm_known_trc20_smart_contract(
     let amount_str = if is_approve && amount_arg.iter().all(|&byte| byte == 255) {
         String::from(tr!("words__unlimited"))
     } else {
-        format_token_amount(U256::from_big_endian(amount_arg), token_decimals)
+        format_token_amount(amount_arg, token_decimals)
     };
     let amount = Amount {
         value: &amount_str,
