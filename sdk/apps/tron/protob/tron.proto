@@ -1,5 +1,7 @@
-syntax = "proto2";
+syntax = "proto3";
 package hw.trezor.tron;
+
+// proto3, as TRON: encoding omits default values, so re-encoded contracts hash as on chain.
 
 // All uint64 are actually int64 in TRON. int64 is not supported on our firmware.
 
@@ -13,9 +15,9 @@ package hw.trezor.tron;
  * @next Failure
  */
 message TronGetAddress {
-    repeated uint32 address_n = 1;   // BIP-32 path to derive the key from master node
-    optional bool show_display = 2;  // Optionally show on display before sending the result
-    optional bool chunkify = 3;      // Display the address in chunks of 4 characters
+    repeated uint32 address_n = 1;  // BIP-32 path to derive the key from master node
+    bool show_display = 2;          // Optionally show on display before sending the result
+    bool chunkify = 3;              // Display the address in chunks of 4 characters
 }
 
 /**
@@ -23,8 +25,8 @@ message TronGetAddress {
  * @end
  */
 message TronAddress {
-    required string address = 1;  // Tron address in Base58Check encoding
-    optional bytes mac = 2;       // Address authentication code
+    string address = 1;  // Tron address in Base58Check encoding
+    bytes mac = 2;       // Address authentication code
 }
 
 /**
@@ -33,17 +35,17 @@ message TronAddress {
  * @next TronContractRequest
  */
 message TronSignTx {
-    repeated uint32 address_n = 1;       // BIP-32 path to derive the key from master node
-    required bytes ref_block_bytes = 2;  // The height of the transaction reference block, using the 6th to 8th
-                                         // (exclusive) bytes of the reference block height, a total of 2 bytes
-    required bytes ref_block_hash = 3;   // The hash of the transaction reference block
-    required uint64 expiration = 4;      // Transaction expiration time, beyond which the transaction
-                                         // will no longer be packed
-    optional bytes data = 5;             // Transaction memo. (256 bytes maximum, this is a Trezor limitation,
-                                         // not a Tron protocol limitation)
-    required uint64 timestamp = 6;       // Transaction timestamp, set as the transaction creation time
-    optional uint64 fee_limit = 7;  // Not TRX. Maximum Energy cost. Only for deploying or triggering smart contracts.
-    optional bool chunkify = 8;     // Display the address in chunks of 4 characters
+    repeated uint32 address_n = 1;  // BIP-32 path to derive the key from master node
+    bytes ref_block_bytes = 2;      // The height of the transaction reference block, using the 6th to 8th
+                                    // (exclusive) bytes of the reference block height, a total of 2 bytes
+    bytes ref_block_hash = 3;       // The hash of the transaction reference block
+    uint64 expiration = 4;          // Transaction expiration time, beyond which the transaction
+                                    // will no longer be packed
+    bytes data = 5;                 // Transaction memo. (256 bytes maximum, this is a Trezor limitation,
+                                    // not a Tron protocol limitation)
+    uint64 timestamp = 6;           // Transaction timestamp, set as the transaction creation time
+    uint64 fee_limit = 7;           // Not TRX. Maximum Energy cost. Only for deploying or triggering smart contracts.
+    bool chunkify = 8;              // Display the address in chunks of 4 characters
 }
 
 /**
@@ -67,9 +69,9 @@ message TronContractRequest {}
 // https://github.com/tronprotocol/protocol/blob/37bb922a9967bbbef1e84de1c9e5cda56a2d7998/core/contract/balance_contract.proto#L32-L36
 message TronTransferContract {
     // https://developers.tron.network/docs/tron-contracttype#2-transfercontract
-    required bytes owner_address = 1;  // Sender's address, Base58Check encoding
-    required bytes to_address = 2;     // Recipient's address, Base58Check encoding
-    required uint64 amount = 3;        // Transfer amount (in SUN)
+    bytes owner_address = 1;  // Sender's address, Base58Check encoding
+    bytes to_address = 2;     // Recipient's address, Base58Check encoding
+    uint64 amount = 3;        // Transfer amount (in SUN)
 }
 
 /**
@@ -79,12 +81,12 @@ message TronTransferContract {
 // https://github.com/tronprotocol/protocol/blob/4c726956542b8dff5a4bd5c54aa07cd9da257d08/core/contract/witness_contract.proto#L19-L27
 message TronVoteWitnessContract {
     message TronVote {
-        required bytes address = 1;  // SR address to vote for
-        required uint64 count = 2;   // Number of votes assigned to SR
+        bytes address = 1;  // SR address to vote for
+        uint64 count = 2;   // Number of votes assigned to SR
     }
 
-    required bytes owner_address = 1;  // Voter address
-    repeated TronVote votes = 2;       // Votes split among SR addresses (max 9)
+    bytes owner_address = 1;      // Voter address
+    repeated TronVote votes = 2;  // Votes split among SR addresses (max 9)
 }
 
 /**
@@ -93,10 +95,10 @@ message TronVoteWitnessContract {
  */
 // https://github.com/tronprotocol/protocol/blob/37bb922a9967bbbef1e84de1c9e5cda56a2d7998/core/contract/smart_contract.proto#L74
 message TronTriggerSmartContract {
-    required bytes owner_address = 1;     // Sender account, signs transaction
-    required bytes contract_address = 2;  // Target smart contract address
-    optional uint64 call_value = 3;       // native TRX to be transferred
-    required bytes data = 4;              // ABI-encoded function call data
+    bytes owner_address = 1;     // Sender account, signs transaction
+    bytes contract_address = 2;  // Target smart contract address
+    uint64 call_value = 3;       // native TRX to be transferred
+    bytes data = 4;              // ABI-encoded function call data
 }
 
 /**
@@ -105,10 +107,9 @@ message TronTriggerSmartContract {
  */
 // https://github.com/tronprotocol/protocol/blob/37bb922a9967bbbef1e84de1c9e5cda56a2d7998/core/contract/balance_contract.proto#L84-L88
 message TronFreezeBalanceV2Contract {
-    required bytes owner_address = 1;                              // Account whose TRX has to be frozen
-    required uint64 balance = 2;                                   // Amount to be frozen (in SUN)
-    optional TronResourceCode resource = 3 [default = BANDWIDTH];  // Resource obtained against freezing.
-                                                                   // Optional with default required in proto2
+    bytes owner_address = 1;        // Account whose TRX has to be frozen
+    uint64 balance = 2;             // Amount to be frozen (in SUN)
+    TronResourceCode resource = 3;  // Resource obtained against freezing.
 }
 
 /**
@@ -117,9 +118,9 @@ message TronFreezeBalanceV2Contract {
  */
 // https://github.com/tronprotocol/protocol/blob/37bb922a9967bbbef1e84de1c9e5cda56a2d7998/core/contract/balance_contract.proto#L90-L94
 message TronUnfreezeBalanceV2Contract {
-    required bytes owner_address = 1;                              // Account whose TRX has to be unfrozen
-    required uint64 balance = 2;                                   // Amount to be unfrozen (in SUN)
-    optional TronResourceCode resource = 3 [default = BANDWIDTH];  // Resource being forfeited.
+    bytes owner_address = 1;        // Account whose TRX has to be unfrozen
+    uint64 balance = 2;             // Amount to be unfrozen (in SUN)
+    TronResourceCode resource = 3;  // Resource being forfeited.
 }
 
 /**
@@ -128,7 +129,7 @@ message TronUnfreezeBalanceV2Contract {
  */
 // https://github.com/tronprotocol/protocol/blob/4c726956542b8dff5a4bd5c54aa07cd9da257d08/core/contract/balance_contract.proto#L96
 message TronWithdrawUnfreeze {
-    required bytes owner_address = 1;
+    bytes owner_address = 1;
 }
 
 /**
@@ -137,7 +138,7 @@ message TronWithdrawUnfreeze {
  */
 // https://github.com/tronprotocol/protocol/blob/4c726956542b8dff5a4bd5c54aa07cd9da257d08/core/contract/balance_contract.proto#L28
 message TronWithdrawBalance {
-    required bytes owner_address = 1;
+    bytes owner_address = 1;
 }
 
 /**
@@ -146,12 +147,12 @@ message TronWithdrawBalance {
  */
 // https://github.com/tronprotocol/protocol/blob/master/core/contract/balance_contract.proto
 message TronDelegateResourceContract {
-    required bytes owner_address = 1;                              // Account delegating the resource
-    optional TronResourceCode resource = 2 [default = BANDWIDTH];  // Resource type to delegate
-    required uint64 balance = 3;                                   // Amount to delegate (in SUN)
-    required bytes receiver_address = 4;                           // Account receiving the delegated resource
-    optional bool lock = 5;                                        // Whether the delegation is time-locked
-    optional uint64 lock_period = 6;  // Lock duration in blocks. Defaults to equiv. of 3 days if lock is set.
+    bytes owner_address = 1;        // Account delegating the resource
+    TronResourceCode resource = 2;  // Resource type to delegate
+    uint64 balance = 3;             // Amount to delegate (in SUN)
+    bytes receiver_address = 4;     // Account receiving the delegated resource
+    bool lock = 5;                  // Whether the delegation is time-locked
+    uint64 lock_period = 6;         // Lock duration in blocks. Defaults to equiv. of 3 days if lock is set.
 }
 
 /**
@@ -160,10 +161,10 @@ message TronDelegateResourceContract {
  */
 // https://github.com/tronprotocol/protocol/blob/master/core/contract/balance_contract.proto
 message TronUnDelegateResourceContract {
-    required bytes owner_address = 1;                              // Account reclaiming the delegated resource
-    optional TronResourceCode resource = 2 [default = BANDWIDTH];  // Resource type to undelegate
-    required uint64 balance = 3;                                   // Amount to undelegate (in SUN)
-    required bytes receiver_address = 4;                           // Account from which to reclaim
+    bytes owner_address = 1;        // Account reclaiming the delegated resource
+    TronResourceCode resource = 2;  // Resource type to undelegate
+    uint64 balance = 3;             // Amount to undelegate (in SUN)
+    bytes receiver_address = 4;     // Account from which to reclaim
 }
 
 // https://github.com/tronprotocol/protocol/blob/37bb922a9967bbbef1e84de1c9e5cda56a2d7998/core/contract/common.proto#L9C1-L13C2
@@ -179,7 +180,7 @@ enum TronResourceCode {
  * @end
  */
 message TronSignature {
-    required bytes signature = 1;  // Signature of the transaction
+    bytes signature = 1;  // Signature of the transaction
 }
 
 /**
@@ -189,22 +190,23 @@ message TronSignature {
  */
 // https://github.com/tronprotocol/protocol/blob/37bb922a9967bbbef1e84de1c9e5cda56a2d7998/core/Tron.proto#L431-L445
 message TronRawTransaction {
-    required bytes ref_block_bytes = 1;
-    required bytes ref_block_hash = 4;
-    required uint64 expiration = 8;
-    optional bytes data = 10;
+    bytes ref_block_bytes = 1;
+    bytes ref_block_hash = 4;
+    uint64 expiration = 8;
+    bytes data = 10;
     repeated TronRawContract contract = 11;
-    required uint64 timestamp = 14;
-    optional uint64 fee_limit = 18;
+    uint64 timestamp = 14;
+    uint64 fee_limit = 18;
 
     // https://github.com/tronprotocol/protocol/blob/37bb922a9967bbbef1e84de1c9e5cda56a2d7998/core/Tron.proto#L337-L385
     message TronRawContract {
         message TronRawParameter {
-            required string type_url = 1;  // e.g., "type.googleapis.com/protocol.TransferContract"
-            required bytes value = 2;      // The serialized value of the contract parameter, e.g., TronTransferContract
+            string type_url = 1;  // e.g., "type.googleapis.com/protocol.TransferContract"
+            bytes value = 2;      // The serialized value of the contract parameter, e.g., TronTransferContract
         }
 
         enum TronRawContractType {
+            AccountCreateContract = 0;  // proto3 needs a zero value; not supported
             TransferContract = 1;
             VoteWitnessContract = 4;
             WithdrawBalanceContract = 13;
@@ -216,7 +218,7 @@ message TronRawTransaction {
             UnDelegateResourceContract = 58;
         }
 
-        required TronRawContractType type = 1;
-        required TronRawParameter parameter = 2;
+        TronRawContractType type = 1;
+        TronRawParameter parameter = 2;
     }
 }

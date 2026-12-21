@@ -68,7 +68,7 @@ pub fn sign_tx(msg: TronSignTx) -> Result<TronSignature> {
     signer_address[0] = 0x41;
     signer_address[1..].copy_from_slice(&get_pubkey_hash(&dp).c()?);
 
-    let fee_limit = msg.fee_limit.unwrap_or(0);
+    let fee_limit = msg.fee_limit;
     let raw_contract = process_contract(
         contract_type,
         contract_bytes,
@@ -112,16 +112,13 @@ fn validate_tx_fields(msg: &TronSignTx) -> Result<()> {
     const _MAX_FEE_LIMIT: u64 = 15_000_000_000; // TRON: Maximum Fee limit in SUN.
 
     //  https://developers.tron.network/docs/set-feelimit
-    if let Some(fee_limit) = msg.fee_limit
-        && fee_limit > _MAX_FEE_LIMIT
-    {
+    if msg.fee_limit > _MAX_FEE_LIMIT {
         return Err(Error::DataError("Tron: fees too high"));
     }
 
     // It is not necessary for it to be UTF-8 encoded but all applications using it use it as a Note to be attached with the transaction.
-    if let Some(data) = &msg.data
-        && !data.is_empty()
-    {
+    let data = &msg.data;
+    if !data.is_empty() {
         if data.len() > _MAX_DATA_LENGTH {
             return Err(Error::DataError("Tron: data field too long"));
         }
@@ -139,6 +136,7 @@ fn process_contract(
     account_details: (Option<&str>, &str),
     signer_address: &str,
 ) -> Result<TronRawContract> {
+    // re-encoded, so the signature covers only the fields shown; proto3 omits defaults as TRON does
     let value = match contract_type {
         TronRawContractType::TransferContract => {
             let c = TronTransferContract::decode(contract_bytes.as_slice())
@@ -148,57 +146,44 @@ fn process_contract(
                 return Err(Error::DataError("Tron: invalid transfer amount"));
             }
             confirm_trx_transfer(&c, account_details)?;
-            contract_bytes
+            c.encode_to_vec()
         }
         TronRawContractType::TriggerSmartContract => {
             let c = TronTriggerSmartContract::decode(contract_bytes.as_slice())
                 .map_err(|_| Error::DataError("Tron: failed to decode TriggerSmartContract"))
                 .c()?;
             process_smart_contract(&c, fee_limit)?;
-            contract_bytes
+            c.encode_to_vec()
         }
 
         TronRawContractType::FreezeBalanceV2Contract => {
-            let mut c = TronFreezeBalanceV2Contract::decode(contract_bytes.as_slice())
+            let c = TronFreezeBalanceV2Contract::decode(contract_bytes.as_slice())
                 .map_err(|_| Error::DataError("Tron: failed to decode FreezeBalanceV2Contract"))
                 .c()?;
 
             confirm_freeze_operations(
                 &c.owner_address,
                 c.balance,
-                c.resource().into(),
+                resource(c.resource)?,
                 tr!("ethereum__staking_stake"),
             )
             .c()?;
-
-            // TRON protocol uses proto3, which omits fields with default values from
-            // serialization. Since BANDWIDTH=0 is the default, we must set resource=None
-            // to match proto3 encoding and produce the correct transaction hash.
-            if c.resource() == TronResourceCode::Bandwidth {
-                c.resource = None;
-            }
-            TronFreezeBalanceV2Contract::encode_to_vec(&c)
+            c.encode_to_vec()
         }
 
         TronRawContractType::UnfreezeBalanceV2Contract => {
-            let mut c = TronUnfreezeBalanceV2Contract::decode(contract_bytes.as_slice())
+            let c = TronUnfreezeBalanceV2Contract::decode(contract_bytes.as_slice())
                 .map_err(|_| Error::DataError("Tron: failed to decode UnfreezeBalanceV2Contract"))
                 .c()?;
 
             confirm_freeze_operations(
                 &c.owner_address,
                 c.balance,
-                c.resource().into(),
+                resource(c.resource)?,
                 tr!("ethereum__staking_unstake"),
             )
             .c()?;
-            // TRON protocol uses proto3, which omits fields with default values from
-            // serialization. Since BANDWIDTH=0 is the default, we must set resource=None
-            // to match proto3 encoding and produce the correct transaction hash.
-            if c.resource() == TronResourceCode::Bandwidth {
-                c.resource = None;
-            }
-            TronUnfreezeBalanceV2Contract::encode_to_vec(&c)
+            c.encode_to_vec()
         }
 
         TronRawContractType::WithdrawExpireUnfreezeContract => {
@@ -218,7 +203,7 @@ fn process_contract(
                 tr!("tron__claim_unfrozen_balance"),
             )
             .c()?;
-            contract_bytes
+            c.encode_to_vec()
         }
 
         TronRawContractType::WithdrawBalanceContract => {
@@ -237,29 +222,26 @@ fn process_contract(
                 tr!("tron__claim_voting_rewards"),
             )
             .c()?;
-            contract_bytes
+            c.encode_to_vec()
         }
 
         TronRawContractType::DelegateResourceContract => {
-            let mut c = TronDelegateResourceContract::decode(contract_bytes.as_slice())
+            let c = TronDelegateResourceContract::decode(contract_bytes.as_slice())
                 .map_err(|_| Error::DataError("Tron: failed to decode DelegateResourceContract"))
                 .c()?;
 
-            let lock = c.lock.unwrap_or(false);
-            let raw_lock_period = c.lock_period;
-
             let mut lock_period = None;
             // Contract specific validation
-            if lock {
-                let period = match raw_lock_period {
-                    None | Some(0) => DEFAULT_LOCK_PERIOD_BLOCKS,
-                    Some(period) => period,
+            if c.lock {
+                let period = match c.lock_period {
+                    0 => DEFAULT_LOCK_PERIOD_BLOCKS,
+                    period => period,
                 };
                 if period > MAX_LOCK_PERIOD_BLOCKS {
                     return Err(Error::DataError("Tron: Invalid lock period (Max 365d)"));
                 }
                 lock_period = Some(period);
-            } else if raw_lock_period.is_some() {
+            } else if c.lock_period != 0 {
                 // Tron technically allows this (rejects the lock, encodes the value) but we would
                 // rather the host not send inconsistent values.
                 return Err(Error::DataError(
@@ -273,34 +255,22 @@ fn process_contract(
             confirm_delegate_resource(
                 &c.receiver_address,
                 c.balance,
-                c.resource().into(),
+                resource(c.resource)?,
                 lock_period,
             )
             .c()?;
 
-            // Match proto3 encoding: omit fields that equal their default values
-            if c.resource() == TronResourceCode::Bandwidth {
-                c.resource = None;
-            }
-            c.lock = if lock { Some(true) } else { None };
-            if !lock {
-                c.lock_period = None;
-            }
-            TronDelegateResourceContract::encode_to_vec(&c)
+            c.encode_to_vec()
         }
 
         TronRawContractType::UnDelegateResourceContract => {
-            let mut c = TronUnDelegateResourceContract::decode(contract_bytes.as_slice())
+            let c = TronUnDelegateResourceContract::decode(contract_bytes.as_slice())
                 .map_err(|_| Error::DataError("Tron: failed to decode UnDelegateResourceContract"))
                 .c()?;
 
-            confirm_undelegate_resource(&c.receiver_address, c.balance, c.resource().into()).c()?;
-
-            // Match proto3 encoding: omit fields that equal their default values
-            if c.resource() == TronResourceCode::Bandwidth {
-                c.resource = None;
-            }
-            TronUnDelegateResourceContract::encode_to_vec(&c)
+            confirm_undelegate_resource(&c.receiver_address, c.balance, resource(c.resource)?)
+                .c()?;
+            c.encode_to_vec()
         }
 
         TronRawContractType::VoteWitnessContract => {
@@ -311,17 +281,26 @@ fn process_contract(
                 return Err(Error::DataError("Tron: too many votes"));
             }
             confirm_votes(&c).c()?;
-            contract_bytes
+            c.encode_to_vec()
         }
+        // never requested, see `request_contract`
+        TronRawContractType::AccountCreateContract => return Err(Error::InvalidMessage),
     };
 
     Ok(TronRawContract {
         r#type: contract_type as i32,
-        parameter: TronRawParameter {
+        parameter: Some(TronRawParameter {
             type_url: uformat!("{}{}", TYPE_URL_TEMPLATE, contract_type.as_str_name()),
             value,
-        },
+        }),
     })
+}
+
+/// `resource` if it is a known `TronResourceCode`: an unknown one would show as Bandwidth.
+fn resource(resource: i32) -> Result<i32> {
+    TronResourceCode::try_from(resource)
+        .map(|_| resource)
+        .map_err(|_| Error::DataError("Tron: invalid resource"))
 }
 
 pub(crate) fn request_contract() -> Result<(TronRawContractType, Vec<u8>)> {
@@ -356,7 +335,8 @@ pub(crate) fn request_contract() -> Result<(TronRawContractType, Vec<u8>)> {
 
 fn process_smart_contract(contract: &TronTriggerSmartContract, fee_limit: u64) -> Result<()> {
     let mut trx_value = None;
-    if let Some(call_value) = contract.call_value.filter(|&value| value != 0) {
+    let call_value = contract.call_value;
+    if call_value != 0 {
         if call_value > INT64_MAX {
             return Err(Error::DataError("Tron: invalid call value"));
         }
@@ -434,4 +414,56 @@ fn confirm_votes(contract: &TronVoteWitnessContract) -> Result<()> {
 
     confirm_tron_voting(&voting_list).c()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resource_rejects_unknown_values() {
+        assert_eq!(resource(TronResourceCode::Energy as i32).unwrap(), 1);
+        // TRON_POWER: would show as Bandwidth
+        assert!(resource(2).is_err());
+    }
+
+    #[test]
+    fn contracts_omit_default_values() {
+        let freeze = TronFreezeBalanceV2Contract {
+            owner_address: vec![0x41],
+            balance: 1,
+            resource: TronResourceCode::Bandwidth as i32,
+        };
+        // no `resource`, as TRON encodes it
+        assert_eq!(freeze.encode_to_vec(), [0x0a, 0x01, 0x41, 0x10, 0x01]);
+
+        let delegate = TronDelegateResourceContract {
+            owner_address: vec![0x41],
+            resource: TronResourceCode::Energy as i32,
+            balance: 1,
+            receiver_address: vec![0x42],
+            lock: false,
+            lock_period: 0,
+        };
+        // no `lock` and `lock_period`
+        assert_eq!(
+            delegate.encode_to_vec(),
+            [0x0a, 0x01, 0x41, 0x10, 0x01, 0x18, 0x01, 0x22, 0x01, 0x42]
+        );
+    }
+
+    #[test]
+    fn reencoding_drops_unknown_fields() {
+        let contract = TronTriggerSmartContract {
+            owner_address: vec![0x41],
+            contract_address: vec![0x42],
+            call_value: 0,
+            data: vec![0xa9],
+        };
+        let shown = contract.encode_to_vec();
+        // TRON's `call_token_value = 5`, which Trezor's proto lacks
+        let sent = [shown.as_slice(), &[0x28, 0x07]].concat();
+        let decoded = TronTriggerSmartContract::decode(sent.as_slice()).unwrap();
+        assert_eq!(decoded.encode_to_vec(), shown);
+    }
 }
