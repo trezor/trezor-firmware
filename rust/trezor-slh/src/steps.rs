@@ -172,12 +172,21 @@ fn infect(hc: &HashCtx, nonce: &[u8; 32], x: &[u8; 32], y: &[u8; 32], buf: &mut 
 // The session
 // ---------------------------------------------------------------------------
 
+/// A bit per FORS tree (the C's `slh_fors_set`): 32, or 64 in a build whose
+/// limit allows more trees (SLH-DSA-*-128f has 33).
+#[cfg(not(slh_fors64))]
+type ForsSet = u32;
+#[cfg(slh_fors64)]
+type ForsSet = u64;
+// fors_done has a bit per tree.
+const _: () = assert!(MAX_K <= ForsSet::BITS as usize);
+
 /// What one pass of a signature carries from step to step: plain data.
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
 struct Pass {
     // The FORS trees this pass computed (bit t: tree t).
-    fors_done: u32,
+    fors_done: ForsSet,
     // The pass's next unit (FORS tree u < k, else layer u - k): the pass's
     // own count says what it computes, not the session's step.
     unit: u16,

@@ -233,6 +233,14 @@ typedef enum {
   SLH_STEPS_REDUNDANT = 2,
 } slh_sign_steps;
 
+// A bit per FORS tree: 32, or 64 in a build whose limit allows more trees
+// (SLH-DSA-*-128f has 33).
+#if SLH_MAX_K > 32
+typedef uint64_t slh_fors_set;
+#else
+typedef uint32_t slh_fors_set;
+#endif
+
 // What one pass of a signature carries from step to step.
 typedef struct {
   uint8_t digest[SLH_SIGN_MAX_DIGEST];  // the positions are read from it
@@ -244,7 +252,7 @@ typedef struct {
   uint16_t unit;
   // The FORS trees this pass computed (bit t: tree t), so a faulted order
   // can neither repeat a tree nor leave one out.
-  uint32_t fors_done;
+  slh_fors_set fors_done;
 } slh_sign_pass;
 
 // The largest part a redundant step stages: a FORS tree's secret leaf and

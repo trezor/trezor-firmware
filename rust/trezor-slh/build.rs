@@ -203,6 +203,9 @@ fn main() {
         ("slh_leansphincs160", leansphincs160),
         ("slh_leansphincs128", leansphincs128),
         ("slh_p128_24", p128_24),
+        // The set of FORS trees a pass has done: 64 bits where the limit
+        // allows more than 32 trees (steps.rs).
+        ("slh_fors64", limit("SLH_MAX_K", pick(24, 14)) > 32),
         ("slh_stm32_hash", stm32_hash),
         // Per primitive: SLH_RUST_EXTERN=1 shares SHA-256 and Keccak (BLAKE2
         // stays the crate's: the shim through trezor-crypto's streaming API
