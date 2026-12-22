@@ -667,9 +667,14 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// compared mode_w already, so `black_box(self.mode_w)` is handed the
     /// constant it was found equal to and nothing is read again. The
     /// constant comes from memory too, not from the dispatch's literal.
+    /// The session data goes through the black box first, so the fields'
+    /// addresses are derived from it at each call: otherwise the compiler
+    /// keeps them in registers from the dispatch, and code reached by a
+    /// skipped branch dereferences whatever those registers hold then.
     #[cfg(slh_unit_check)]
     fn single_confirmed(&self) -> bool {
-        *black_box(&self.d.mode_w) == *black_box(&SINGLE_MEM) && !*black_box(&self.d.redundant)
+        let d = black_box(&self.d);
+        *black_box(&d.mode_w) == *black_box(&SINGLE_MEM) && !*black_box(&d.redundant)
     }
 
     /// Whether the caller's message is still the one begin hashed.
@@ -898,8 +903,29 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if self.d.redundant {
             self.pause(plat, config::JITTER_UNIT_BITS);
         }
+        self.run_unit_single(plat, sig, total)
+    }
+
+    /// The unchecked single-pass write: confirmed again, then the next unit
+    /// straight into sig. Out of line, so the confirmation reads the
+    /// session through this call's own argument, after its own prologue:
+    /// code reached by one skipped branch elsewhere in run_unit (laid out
+    /// before this call) confirms the session itself, not whatever the
+    /// registers of run_unit's dispatch hold then (fault simulation).
+    #[inline(never)]
+    fn run_unit_single<P: Platform + ?Sized>(
+        &mut self,
+        plat: &mut P,
+        sig: &mut [u8],
+        total: usize,
+    ) -> bool {
+        #[cfg(slh_unit_check)]
+        if !self.single_confirmed() {
+            fault_detected(plat);
+            return false;
+        }
         // A shuffled FORS tree goes to its place: the room counted from it.
-        let place = self.unit_place(u);
+        let place = self.unit_place(usize::from(self.d.a.unit));
         if place > total {
             fault_detected(plat);
             return false;
