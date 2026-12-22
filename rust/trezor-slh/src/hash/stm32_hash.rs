@@ -301,26 +301,6 @@ impl<R: HashRegs> Stm32Hash<R> {
         *d = v;
     }
 
-    /// A WOTS chain from its secret, PRF(SK.seed) at prf_aw.
-    #[cfg(not(slh_hw_wots_one))]
-    #[inline(never)]
-    #[cfg_attr(slh_hot, optimize(speed))]
-    fn prf_chain_n(
-        &self,
-        seed: &[u32; NW],
-        d: &mut [u32; NW],
-        sk: &[u32; NW],
-        prf_aw: &[u32; 6],
-        aw: &[u32; 6],
-        steps: u32,
-    ) {
-        let mut v = *sk;
-        self.digest_leaf(seed, prf_aw, 0, &mut v);
-        *d = v;
-        wipe_words(&mut v);
-        self.chain_n(seed, d, aw, 0, steps);
-    }
-
     /// One digest of [`Self::wots_chains_run`]: the next value, as the engine
     /// returns it (HR0..3), from the value r in that form: H(seed block ||
     /// ADRSc || value), [`Self::digest`]'s register sequence. `start`: the
@@ -338,7 +318,6 @@ impl<R: HashRegs> Stm32Hash<R> {
     /// place: a load stays where it is written, while arithmetic moves to
     /// its use, and a value kept across the loop is reloaded from the stack
     /// where it is used.
-    #[cfg(slh_hw_wots_one)]
     #[inline(always)]
     fn wots_digest<const A: usize, T>(
         &self,
@@ -399,8 +378,7 @@ impl<R: HashRegs> Stm32Hash<R> {
         )
     }
 
-    /// A WOTS key's chains in one routine (`hw-wots-one`,
-    /// SLH_RUST_HW_WOTS_ONE=1): what the firmware assembly's
+    /// A WOTS key's chains in one routine: what the firmware assembly's
     /// slh_asm_wots_chains16 does ([`HashRegs::wots_chains16`], the same
     /// ctx), in safe Rust. For each i of `order`: v = PRF(SK.seed) at the PRF
     /// ADRSc with word 2 = i, then ctx\[21\] F steps at the chain ADRSc with
@@ -424,9 +402,11 @@ impl<R: HashRegs> Stm32Hash<R> {
     /// there is no buffer of them here. Whether a register is spilled to
     /// the stack is the compiler's choice, so the frame is wiped afterwards
     /// ([`Self::wots_chains`]).
-    #[cfg(slh_hw_wots_one)]
+    ///
+    /// Built for speed on the device whatever the crate's opt-level: in a
+    /// build for size the outliner cuts calls into the digest.
     #[inline(never)]
-    #[optimize(speed)]
+    #[cfg_attr(target_os = "none", optimize(speed))]
     fn wots_chains_run(&self, ctx: &mut [u32; 22], order: &[u8], tops: &mut [u32]) {
         /// ctx: the PRF and chain ADRSc.
         const PRF: usize = 8;
@@ -488,7 +468,6 @@ impl<R: HashRegs> Stm32Hash<R> {
     /// [`Self::wots_chains_run`], then its stack wiped: zeros in a frame in
     /// its place and larger than its own (which holds a few pointers and
     /// counts, and whatever the compiler spilled of the value).
-    #[cfg(slh_hw_wots_one)]
     #[inline(never)]
     fn wots_chains(&self, ctx: &mut [u32; 22], order: &[u8], tops: &mut [u32]) {
         #[inline(never)]
@@ -639,7 +618,6 @@ fn sk_words(hc: &HashCtx) -> [u32; NW] {
 /// SK.seed's words into `out`, in a function of its own: the caller's
 /// registers do not hold them afterwards (what a caller leaves in its
 /// registers, the functions it calls next save on the stack).
-#[cfg(slh_hw_wots_one)]
 #[inline(never)]
 fn sk_words_to(hc: &HashCtx, out: &mut [u32]) {
     for (w, c) in out.iter_mut().zip(hc.sk_seed().chunks_exact(4)) {
@@ -792,10 +770,8 @@ impl<R: HashRegs> Backend for Stm32Hash<R> {
         a.set_type(types::WOTS_HASH);
         a.set_word(1, keypair);
         let seed = seed_words(hc);
-        #[cfg(not(slh_hw_wots_one))]
-        let mut x = sk_words(hc);
         let mut tops = [0u32; TOPS_LEN * NW];
-        // The register sequence in one routine where the platform has it.
+        // The chains in p's order, each end at its index.
         let mut order = [0u8; TOPS_LEN];
         let mut i = p.first();
         for o in order[..len].iter_mut() {
@@ -804,44 +780,19 @@ impl<R: HashRegs> Backend for Stm32Hash<R> {
         }
         let mut ctx = [0u32; 22];
         ctx[..4].copy_from_slice(&seed);
-        #[cfg(not(slh_hw_wots_one))]
-        ctx[4..8].copy_from_slice(&x);
-        #[cfg(slh_hw_wots_one)]
         sk_words_to(hc, &mut ctx[4..8]);
         ctx[8..14].copy_from_slice(&adrs_words(&sk));
         ctx[14..20].copy_from_slice(&adrs_words(&a));
         ctx[20] = len as u32;
         ctx[21] = u32::from(p.w) - 1;
-        let done = self
+        // In the platform's routine where it has one, else in this one.
+        if !self
             .regs
-            .wots_chains16(&mut ctx, &order[..len], &mut tops[..len * NW]);
-        // Else in one Rust routine where the build has it.
-        #[cfg(slh_hw_wots_one)]
-        if !done {
+            .wots_chains16(&mut ctx, &order[..len], &mut tops[..len * NW])
+        {
             self.wots_chains(&mut ctx, &order[..len], &mut tops[..len * NW]);
         }
         wipe_words(&mut ctx);
-        // Else the chains in p's order, each end at its index.
-        #[cfg(not(slh_hw_wots_one))]
-        {
-            let mut i = p.first();
-            for _ in 0..if done { 0 } else { len } {
-                sk.set_word(2, i as u32);
-                a.set_word(2, i as u32);
-                let mut d = [0u32; NW];
-                self.prf_chain_n(
-                    &seed,
-                    &mut d,
-                    &x,
-                    &adrs_words(&sk),
-                    &adrs_words(&a),
-                    u32::from(p.w) - 1,
-                );
-                tops[i * NW..i * NW + NW].copy_from_slice(&d);
-                i = p.next(i);
-            }
-            wipe_words(&mut x);
-        }
         let mut d = [0u32; NW];
         self.hash_long(&seed, &adrs_words(&pk), &tops[..len * NW], &mut d);
         store(out, &d);
@@ -1175,7 +1126,6 @@ mod tests {
     /// specification (the model's wots_chains16): any words (the hash
     /// address and word 2's top bytes of the ADRSc given are not kept, as
     /// the assembly's), shuffled orders, any step count, short keys.
-    #[cfg(slh_hw_wots_one)]
     #[test]
     fn wots_chains_as_the_assembly() {
         use super::{HashRegs, Stm32Hash, model::EngineModel};
@@ -1218,7 +1168,6 @@ mod tests {
     }
 
     /// An index outside `tops` stops the routine.
-    #[cfg(slh_hw_wots_one)]
     #[test]
     #[should_panic]
     fn wots_chains_index_outside_tops() {
@@ -1232,7 +1181,6 @@ mod tests {
 
     /// Before its chain: the chains before it are computed, no digest
     /// more.
-    #[cfg(slh_hw_wots_one)]
     #[test]
     fn wots_chains_stops_before_the_chain() {
         extern crate std;
@@ -1252,7 +1200,6 @@ mod tests {
     }
 
     /// More steps than a byte's w has: refused.
-    #[cfg(slh_hw_wots_one)]
     #[test]
     #[should_panic]
     fn wots_chains_steps_of_a_byte() {

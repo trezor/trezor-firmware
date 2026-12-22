@@ -38,7 +38,12 @@
 //! (leanSPHINCS, on Keccak-256), and SP 800-230's 128-24 set (`p128-24`).
 //! Not ported: the STM32 HASH-peripheral backend.
 
-#![cfg_attr(any(slh_hot, slh_hw_wots_one), feature(optimize_attribute))]
+// Nightly's optimize attribute: `hot`, and the HASH backend's WOTS-key routine
+// on a bare-metal target (the firmware; a host build compiles on stable).
+#![cfg_attr(
+    any(slh_hot, all(slh_stm32_hash, target_os = "none")),
+    feature(optimize_attribute)
+)]
 #![no_std]
 #![forbid(unsafe_code)]
 

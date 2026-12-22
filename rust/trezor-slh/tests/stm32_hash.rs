@@ -66,12 +66,11 @@ fn wots_chains_routine() {
     assert!(s1 == s2);
 }
 
-/// The WOTS key in one Rust routine (`hw-wots-one`, the register sequence
-/// on the engine model): the same keys and signatures as the software
+/// The WOTS key in one Rust routine (the register sequence on the engine
+/// model): the same keys and signatures as the software
 /// backend and as the assembly's specification, the chains in shuffled
 /// orders too (the signer's own, from the platform's randomness, and every
 /// start and stride here).
-#[cfg(slh_hw_wots_one)]
 #[test]
 fn wots_one_routine() {
     let hw = hw();
