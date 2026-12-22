@@ -442,18 +442,39 @@ unsafe fn opt_mut<'a>(p: *mut u8, len: usize) -> Option<&'a mut [u8]> {
     }
 }
 
-/// The key as the work buffer holds it: SK.seed || SK.prf || PK.seed ||
-/// PK.root.
-fn key_bytes(p: &Params) -> usize {
-    2 * p.sk_bytes() + 2 * usize::from(p.n)
+// The key at the C boundary is trezor-slh's Key itself, in the caller's
+// storage (slh_rust.h: SLH_RUST_KEY_MAX bytes), as the C signer's slh_key
+// is: the dispatcher packs and unpacks it by KEY_SK and KEY_N (INFO). Key
+// is not repr(C), so its layout is asserted here, not assumed.
+const KEY_SK: usize = trezor_slh::MAX_SK;
+const KEY_N: usize = trezor_slh::MAX_N;
+const _: () = {
+    use core::mem::{align_of, offset_of, size_of};
+    assert!(size_of::<Key>() == 2 * KEY_SK + 2 * KEY_N && align_of::<Key>() == 1);
+    assert!(size_of::<Key>() <= 128); // SLH_RUST_KEY_MAX
+    assert!(offset_of!(Key, sk_seed) == 0);
+    assert!(offset_of!(Key, sk_prf) == KEY_SK);
+    assert!(offset_of!(Key, pk_seed) == 2 * KEY_SK);
+    assert!(offset_of!(Key, pk_root) == 2 * KEY_SK + KEY_N);
+};
+
+/// The caller's key.
+unsafe fn key_in<'a>(key: *const u8) -> &'a Key {
+    // SAFETY: the caller's SLH_RUST_KEY_MAX bytes, all written; a Key is
+    // bytes at the offsets asserted above.
+    unsafe { &*(key as *const Key) }
 }
 
-fn key_store(key: &Key, p: &Params, out: &mut [u8]) {
-    let (sk, n) = (p.sk_bytes(), usize::from(p.n));
-    out[..sk].copy_from_slice(&key.sk_seed[..sk]);
-    out[sk..2 * sk].copy_from_slice(&key.sk_prf[..sk]);
-    out[2 * sk..2 * sk + n].copy_from_slice(&key.pk_seed[..n]);
-    out[2 * sk + n..2 * sk + 2 * n].copy_from_slice(&key.pk_root[..n]);
+/// A key into the caller's storage; ours is dropped (its secrets zeroed).
+unsafe fn key_out(k: Key, out: *mut u8) {
+    // SAFETY: as key_in.
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            &k as *const Key as *const u8,
+            out,
+            core::mem::size_of::<Key>(),
+        )
+    };
 }
 
 /// Runs `$e` with `$b` the set's backend: concrete in `xxl` builds (their
@@ -554,11 +575,8 @@ fn signing<'a>(slot: &'a mut MaybeUninit<Signing>, set: &'static Set) -> Option<
 
 /// An inactive keygen session for `set`, in `slot`.
 #[cfg(not(any(slh_rust_xxl, slh_rust_min)))]
-fn keygen<'a>(
-    slot: &'a mut MaybeUninit<(Keygen, &'static Params)>,
-    set: &'static Set,
-) -> Option<&'a mut Keygen> {
-    Some(&mut slot.write((keygen_session(set.p, set.backend()), set.p)).0)
+fn keygen<'a>(slot: &'a mut MaybeUninit<Keygen>, set: &'static Set) -> Option<&'a mut Keygen> {
+    Some(slot.write(keygen_session(set.p, set.backend())))
 }
 
 #[cfg(slh_rust_xxl)]
@@ -688,11 +706,8 @@ fn signing<'a>(slot: &'a mut MaybeUninit<Signing>, set: &'static Set) -> Option<
     Some(slot.write(Signing::new(u32::from(set.variant), set.p)?))
 }
 #[cfg(all(slh_rust_xxl, not(slh_rust_min)))]
-fn keygen<'a>(
-    slot: &'a mut MaybeUninit<(Keygen, &'static Params)>,
-    set: &'static Set,
-) -> Option<&'a mut Keygen> {
-    Some(&mut slot.write((Keygen::new(u32::from(set.variant), set.p)?, set.p)).0)
+fn keygen<'a>(slot: &'a mut MaybeUninit<Keygen>, set: &'static Set) -> Option<&'a mut Keygen> {
+    Some(slot.write(Keygen::new(u32::from(set.variant), set.p)?))
 }
 
 /// This instance's id for the shared session storage (the generator sets
@@ -711,7 +726,7 @@ struct Sessions {
     keygen: u32,
     sign: MaybeUninit<Signing>,
     #[cfg(not(slh_rust_min))]
-    kg: MaybeUninit<(Keygen, &'static Params)>,
+    kg: MaybeUninit<Keygen>,
 }
 
 const _: () = assert!(super::slh_rust_shared::fits::<Sessions>());
@@ -814,15 +829,26 @@ pub extern "C" fn slh_rust_note(op: u32, why: u32, step: u32) {
     note(op, why, step, (0, 0));
 }
 
-/// What the signer is built with: SLH_SECURE_FEATURE_* bits.
-#[unsafe(no_mangle)]
-pub extern "C" fn slh_rust_features() -> u32 {
-    use trezor_slh::config as c;
-    (if c::HAVE_VERIFY { 1 } else { 0 })
-        | (if c::HAVE_REDUNDANT { 2 } else { 0 })
-        | 8
-        | (if c::REDUNDANT_PER_STEP { 0x20 } else { 0 })
+/// What this instance is built with (slh_rust.h: slh_rust_info):
+/// SLH_SECURE_FEATURE_* bits, and its key's layout (KEY_SK, KEY_N).
+#[repr(C)]
+pub struct Info {
+    features: u32,
+    key_sk: u8,
+    key_n: u8,
 }
+
+const INFO: Info = {
+    use trezor_slh::config as c;
+    Info {
+        features: (if c::HAVE_VERIFY { 1 } else { 0 })
+            | (if c::HAVE_REDUNDANT { 2 } else { 0 })
+            | 8
+            | (if c::REDUNDANT_PER_STEP { 0x20 } else { 0 }),
+        key_sk: KEY_SK as u8,
+        key_n: KEY_N as u8,
+    }
+};
 
 /// The set of (variant, params) as this signer computes it, for the entry
 /// points below; NULL: none.
@@ -909,8 +935,8 @@ fn kat(b: &backend_arg!(), out: &mut [[u8; 20]]) -> u32 {
     n as u32
 }
 
-/// Keygen from seed into the packed key, the top cache filled (cache NULL:
-/// none). 1, or 0.
+/// Keygen from seed into the key, the top cache filled (cache NULL: none).
+/// 1, or 0.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_keygen(
     set: &'static Set,
@@ -921,12 +947,12 @@ pub unsafe extern "C" fn slh_rust_keygen(
     cache_len: usize,
 ) -> u32 {
     let p = set.p;
-    let (seed, out) = unsafe { (sl(seed, seed_len), sl_mut(key, key_bytes(p))) };
+    let seed = unsafe { sl(seed, seed_len) };
     let cache = unsafe { opt_mut(cache, cache_len) };
     let r = with_backend!(set, b => trezor_slh::keygen(p, b, seed, cache), return 0);
     match r {
         Ok(k) => {
-            key_store(&k, p, out);
+            unsafe { key_out(k, key) };
             1
         }
         Err(e) => {
@@ -936,8 +962,8 @@ pub unsafe extern "C" fn slh_rust_keygen(
     }
 }
 
-/// One-call signing of msg with the packed key (mode 0 fast, 1 redundant,
-/// 2 verified; opt_rand NULL: deterministic); the length, or 0.
+/// One-call signing of msg with the key (mode 0 fast, 1 redundant, 2
+/// verified; opt_rand NULL: deterministic); the length, or 0.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_sign(
     set: &'static Set,
@@ -956,10 +982,7 @@ pub unsafe extern "C" fn slh_rust_sign(
     }
     let p = set.p;
     let n = usize::from(p.n);
-    let Ok(k) = Key::from_bytes(p, unsafe { sl(key, key_bytes(p)) }) else {
-        note(E_OP_SIGN, E_ARGS, 0, (0, 0));
-        return 0;
-    };
+    let k = unsafe { key_in(key) };
     let (msg, rnd, tc, sig) = unsafe {
         (
             sl(msg, msg_len),
@@ -975,7 +998,7 @@ pub unsafe extern "C" fn slh_rust_sign(
     };
     let pl = plat();
     let r = with_backend!(
-        set, b => trezor_slh::sign_checked(p, b, pl, m, &k, msg, rnd, tc, sig),
+        set, b => trezor_slh::sign_checked(p, b, pl, m, k, msg, rnd, tc, sig),
         return 0
     );
     match r {
@@ -1021,8 +1044,8 @@ pub unsafe extern "C" fn slh_rust_verify(
     u32::from(ok)
 }
 
-/// Starts a stepped signature (steps: SLH_STEPS_* bits) with the packed
-/// key; the total progress, or 0.
+/// Starts a stepped signature (steps: SLH_STEPS_* bits) with the key; the
+/// total progress, or 0.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_sign_begin(
     set: &'static Set,
@@ -1036,11 +1059,7 @@ pub unsafe extern "C" fn slh_rust_sign_begin(
     steps: u32,
 ) -> u32 {
     unsafe { slh_rust_sign_abort(sig, sig_len) };
-    let p = set.p;
-    let Ok(k) = Key::from_bytes(p, unsafe { sl(key, key_bytes(p)) }) else {
-        note(E_OP_SIGN_BEGIN, E_ARGS, 0, (0, 0));
-        return 0;
-    };
+    let k = unsafe { key_in(key) };
     *steps_run() = 0;
     // SAFETY: the caller's message and cache stay where they are while the
     // session runs (the step calls repoint the cache, as the C does).
@@ -1056,7 +1075,7 @@ pub unsafe extern "C" fn slh_rust_sign_begin(
         return 0;
     };
     s.signing = 1;
-    match x.begin(plat(), &k, msg, None, tc, sig, Steps(steps as u8 & 3)) {
+    match x.begin(plat(), k, msg, None, tc, sig, Steps(steps as u8 & 3)) {
         Ok(_) => return x.progress().1,
         Err(e) => note(E_OP_SIGN_BEGIN, err_code(e), 0, (0, 0)),
     }
@@ -1191,7 +1210,7 @@ pub unsafe extern "C" fn slh_rust_keygen_step(cache: *mut u8, cache_len: usize) 
         let s = sessions();
         let r = if s.keygen != 0 {
             // SAFETY: the mark says a session is there.
-            let (x, _) = unsafe { s.kg.assume_init_mut() };
+            let x = unsafe { s.kg.assume_init_mut() };
             let at = x.progress();
             match x.step(cache) {
                 Ok(_) => x.progress().0,
@@ -1210,34 +1229,23 @@ pub unsafe extern "C" fn slh_rust_keygen_step(cache: *mut u8, cache_len: usize) 
     }
 }
 
-/// The key into the packed buffer once every step is done: 1, else 0.
+/// The key once every step is done: 1, else 0.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn slh_rust_keygen_finish(key: *mut u8, key_len: usize) -> u32 {
+pub unsafe extern "C" fn slh_rust_keygen_finish(key: *mut u8) -> u32 {
     #[cfg(slh_rust_min)]
     {
-        let _ = (key, key_len);
+        let _ = key;
         0 // production-shaped glue: not built
     }
     #[cfg(not(slh_rust_min))]
     {
-        let out = unsafe { sl_mut(key, key_len) };
         let s = sessions();
         let r = if s.keygen != 0 {
             // SAFETY: the mark says a session is there.
-            let (x, p) = unsafe { s.kg.assume_init_mut() };
-            match x.finish() {
-                Ok(key) if out.len() >= key_bytes(p) => {
-                    key_store(&key, p, out);
+            match unsafe { s.kg.assume_init_mut() }.finish() {
+                Ok(k) => {
+                    unsafe { key_out(k, key) };
                     1
-                }
-                Ok(_) => {
-                    note(
-                        E_OP_KEYGEN_FINISH,
-                        err_code(trezor_slh::Error::BufferTooSmall),
-                        0,
-                        (0, 0),
-                    );
-                    0
                 }
                 Err(e) => {
                     note(E_OP_KEYGEN_FINISH, err_code(e), 0, (0, 0));
@@ -1260,7 +1268,7 @@ pub extern "C" fn slh_rust_keygen_abort() {
         let s = sessions();
         if s.keygen != 0 {
             // SAFETY: the mark says a session is there.
-            unsafe { s.kg.assume_init_mut() }.0.abort();
+            unsafe { s.kg.assume_init_mut() }.abort();
         }
         keygen_end(s);
     }
@@ -1282,10 +1290,8 @@ pub unsafe extern "C" fn slh_rust_shrincs_keygen(
     if cfg!(slh_rust_min) {
         return 0; // production-shaped glue: not built
     }
-    let (seed, out) = unsafe { (sl(seed, 48), sl_mut(sk, shrincs::SECKEY_BYTES)) };
-    let Ok(seed) = <&[u8; 48]>::try_from(seed) else {
-        return 0;
-    };
+    // SAFETY: the caller's uint8_t seed[48] and sk[82].
+    let (seed, out) = unsafe { (&*(seed as *const [u8; 48]), sl_mut(sk, shrincs::SECKEY_BYTES)) };
     match shrincs::keygen(sha2(), seed, shape, depth, None) {
         Ok(k) => {
             out.copy_from_slice(&k.serialize());
@@ -1309,15 +1315,13 @@ pub unsafe extern "C" fn slh_rust_shrincs_sign(
     if cfg!(slh_rust_min) {
         return 0; // production-shaped glue: not built
     }
+    // SAFETY: the caller's uint8_t sk[82].
     let (sk, msg, sig) = unsafe {
         (
-            sl(sk, shrincs::SECKEY_BYTES),
+            &*(sk as *const [u8; shrincs::SECKEY_BYTES]),
             sl(msg, msg_len),
             sl_mut(sig, sig_len),
         )
-    };
-    let Ok(sk) = <&[u8; 82]>::try_from(sk) else {
-        return 0;
     };
     let key = shrincs::ShrincsKey::parse(sk);
     let pl = plat();
@@ -1364,7 +1368,7 @@ pub unsafe extern "C" fn slh_rust_shrincs_verify(
     }
 }
 
-/// Bonsai regular keygen of (K, S) into the packed key.
+/// Bonsai regular keygen of (K, S) into the key.
 #[cfg(slh_rust_bonsai)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_bonsai_keygen(
@@ -1375,27 +1379,19 @@ pub unsafe extern "C" fn slh_rust_bonsai_keygen(
     if cfg!(slh_rust_min) {
         return 0; // production-shaped glue: not built
     }
-    let (secret, s, out) = unsafe {
-        (
-            sl(secret, 40),
-            sl(s, 20),
-            sl_mut(key, key_bytes(&PARAMS_BONSAI)),
-        )
-    };
-    let (Ok(secret), Ok(s)) = (<&[u8; 40]>::try_from(secret), <&[u8; 20]>::try_from(s)) else {
-        return 0;
-    };
+    // SAFETY: the caller's uint8_t secret[40] and s[20].
+    let (secret, s) = unsafe { (&*(secret as *const [u8; 40]), &*(s as *const [u8; 20])) };
     match bonsai::keygen(secret, s, bonsai::Mode::Regular, None) {
         Ok(k) => {
-            key_store(&k, &PARAMS_BONSAI, out);
+            unsafe { key_out(k, key) };
             1
         }
         Err(_) => 0,
     }
 }
 
-/// The Bonsai regular signature of msg under ctx with the packed key,
-/// fast; the length, or 0.
+/// The Bonsai regular signature of msg under ctx with the key, fast; the
+/// length, or 0.
 #[cfg(slh_rust_bonsai)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_bonsai_sign(
@@ -1410,23 +1406,19 @@ pub unsafe extern "C" fn slh_rust_bonsai_sign(
     if cfg!(slh_rust_min) {
         return 0; // production-shaped glue: not built
     }
-    let p = &PARAMS_BONSAI;
-    let (key, msg, ctx, sig) = unsafe {
+    let (k, msg, ctx, sig) = unsafe {
         (
-            sl(key, key_bytes(p)),
+            key_in(key),
             sl(msg, msg_len),
             sl(ctx, ctx_len),
             sl_mut(sig, sig_len),
         )
     };
-    let Ok(k) = Key::from_bytes(p, key) else {
-        return 0;
-    };
     let pl = plat();
     bonsai::sign(
         pl,
         bonsai::Mode::Regular,
-        &k,
+        k,
         msg,
         ctx,
         None,
@@ -1468,8 +1460,7 @@ pub unsafe extern "C" fn slh_rust_bonsai_verify(
     }
 }
 
-/// EIP-8141 keygen of the 32-byte seed into the packed key, the top cache
-/// filled.
+/// EIP-8141 keygen of the 32-byte seed into the key, the top cache filled.
 #[cfg(slh_rust_eip8141)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_eip8141_keygen(
@@ -1481,24 +1472,17 @@ pub unsafe extern "C" fn slh_rust_eip8141_keygen(
     if cfg!(slh_rust_min) {
         return 0; // production-shaped glue: not built
     }
-    let (seed, out, cache) = unsafe {
-        (
-            sl(seed, 32),
-            sl_mut(key, key_bytes(&PARAMS_EIP8141)),
-            sl_mut(cache, cache_len),
-        )
-    };
+    let (seed, cache) = unsafe { (sl(seed, 32), sl_mut(cache, cache_len)) };
     match eip8141::keygen(seed, Some(cache)) {
         Ok(k) => {
-            key_store(&k, &PARAMS_EIP8141, out);
+            unsafe { key_out(k, key) };
             1
         }
         Err(_) => 0,
     }
 }
 
-/// EIP-8504 keygen of the 32-byte seed into the packed key, the top cache
-/// filled.
+/// EIP-8504 keygen of the 32-byte seed into the key, the top cache filled.
 #[cfg(slh_rust_eip8504)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_eip8504_keygen(
@@ -1510,16 +1494,10 @@ pub unsafe extern "C" fn slh_rust_eip8504_keygen(
     if cfg!(slh_rust_min) {
         return 0; // production-shaped glue: not built
     }
-    let (seed, out, cache) = unsafe {
-        (
-            sl(seed, 32),
-            sl_mut(key, key_bytes(&PARAMS_EIP8504)),
-            sl_mut(cache, cache_len),
-        )
-    };
+    let (seed, cache) = unsafe { (sl(seed, 32), sl_mut(cache, cache_len)) };
     match eip8504::keygen(seed, Some(cache)) {
         Ok(k) => {
-            key_store(&k, &PARAMS_EIP8504, out);
+            unsafe { key_out(k, key) };
             1
         }
         Err(_) => 0,
@@ -1613,11 +1591,11 @@ use no_shrincs::*;
 /// The entry points, in slh_rust_vt's order.
 #[repr(C)]
 pub struct Vt {
+    info: Info,
     stat: unsafe extern "C" fn(u32) -> u32,
     stat_add: unsafe extern "C" fn(u32, u32),
     last_error: unsafe extern "C" fn() -> u32,
     note: unsafe extern "C" fn(u32, u32, u32),
-    features: unsafe extern "C" fn() -> u32,
     set: unsafe extern "C" fn(u32, u32) -> Option<&'static Set>,
     kat: unsafe extern "C" fn(&'static Set, *mut [u8; 20]) -> u32,
     keygen: unsafe extern "C" fn(&'static Set, *const u8, usize, *mut u8, *mut u8, usize) -> u32,
@@ -1650,7 +1628,7 @@ pub struct Vt {
     sign_abort: unsafe extern "C" fn(*mut u8, usize),
     keygen_begin: unsafe extern "C" fn(&'static Set, *const u8, usize) -> u32,
     keygen_step: unsafe extern "C" fn(*mut u8, usize) -> u32,
-    keygen_finish: unsafe extern "C" fn(*mut u8, usize) -> u32,
+    keygen_finish: unsafe extern "C" fn(*mut u8) -> u32,
     keygen_abort: unsafe extern "C" fn(),
     shrincs_keygen: unsafe extern "C" fn(*const u8, u8, u8, *mut u8) -> u32,
     shrincs_sign: unsafe extern "C" fn(*const u8, *const u8, usize, *mut u8, usize) -> usize,
@@ -1681,11 +1659,11 @@ pub struct Vt {
 /// This instance's table (renamed per instance by the generator).
 #[unsafe(export_name = "SLH_RUST_VT_INSTANCE")]
 pub static SLH_RUST_VT_INSTANCE: Vt = Vt {
+    info: INFO,
     stat: slh_rust_stat,
     stat_add: slh_rust_stat_add,
     last_error: slh_rust_last_error,
     note: slh_rust_note,
-    features: slh_rust_features,
     set: slh_rust_set,
     kat: slh_rust_kat,
     keygen: slh_rust_keygen,

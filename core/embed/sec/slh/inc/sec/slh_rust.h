@@ -24,9 +24,11 @@
 // the C signer's is (slh_sign.h): a pointer is valid for its length and
 // not NULL, but where noted (a cache: none; opt_rand: deterministic; an
 // abort's signature: none to wipe). Variants and sets are the
-// slh_secure_variant and slh_secure_params ids; keys are packed as the work
-// buffer holds them: SK.seed || SK.prf || PK.seed || PK.root; pk is PK.seed
-// || PK.root. 0 on failure.
+// slh_secure_variant and slh_secure_params ids. A key is the signer's own
+// (trezor_slh::Key, as the C signer's slh_key) in SLH_RUST_KEY_MAX bytes of
+// the caller's: SK.seed and SK.prf in key_sk bytes each, then PK.seed and
+// PK.root in key_n bytes each (slh_rust_info), the rest of each zero. pk is
+// PK.seed || PK.root. 0 on failure.
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -60,13 +62,23 @@
 // (slh_rust.rs, Set): from set() (NULL: none), for the calls that take it.
 typedef struct slh_rust_set slh_rust_set;
 
+// What an instance is built with: SLH_SECURE_FEATURE_* bits, and its key's
+// layout.
+typedef struct {
+  uint32_t features;
+  uint8_t key_sk;
+  uint8_t key_n;
+} slh_rust_info;
+
+#define SLH_RUST_KEY_MAX 128
+
 // One Rust signer instance's entry points (sec/src/slh_rust.rs, Vt).
 typedef struct {
+  slh_rust_info info;
   uint32_t (*stat)(uint32_t);
   void (*stat_add)(uint32_t, uint32_t);
   uint32_t (*last_error)(void);
   void (*note)(uint32_t, uint32_t, uint32_t);
-  uint32_t (*features)(void);
   const slh_rust_set *(*set)(uint32_t, uint32_t);
   uint32_t (*kat)(const slh_rust_set *, uint8_t (*)[20]);
   uint32_t (*keygen)(const slh_rust_set *, const uint8_t *, size_t, uint8_t *,
@@ -85,7 +97,7 @@ typedef struct {
   void (*sign_abort)(uint8_t *, size_t);
   uint32_t (*keygen_begin)(const slh_rust_set *, const uint8_t *, size_t);
   uint32_t (*keygen_step)(uint8_t *, size_t);
-  uint32_t (*keygen_finish)(uint8_t *, size_t);
+  uint32_t (*keygen_finish)(uint8_t *);
   void (*keygen_abort)(void);
   uint32_t (*shrincs_keygen)(const uint8_t *, uint8_t, uint8_t, uint8_t *);
   size_t (*shrincs_sign)(const uint8_t *, const uint8_t *, size_t, uint8_t *,

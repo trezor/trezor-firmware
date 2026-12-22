@@ -802,6 +802,31 @@ static const slh_rust_vt *rust_instance(uint32_t *variant) {
 #endif
 }
 
+// The Rust signer's key (slh_rust.h): the instance's own layout, from and to
+// the work buffer's packed one, as key_load and key_store for the C
+// signer's. False for a set the layout does not hold.
+static bool rust_key_load(uint8_t *key, const uint8_t *w, const slh_params *p) {
+  size_t sk = sk_bytes(p), n = p->n;
+  size_t ks = R->info.key_sk, kn = R->info.key_n;
+  memzero(key, SLH_RUST_KEY_MAX);
+  if (sk > ks || n > kn) return false;
+  memcpy(key, w, sk);
+  memcpy(key + ks, w + sk, sk);
+  memcpy(key + 2 * ks, w + 2 * sk, n);
+  memcpy(key + 2 * ks + kn, w + 2 * sk + n, n);
+  return true;
+}
+
+static void rust_key_store(uint8_t *w, const uint8_t *key,
+                           const slh_params *p) {
+  size_t sk = sk_bytes(p), n = p->n;
+  size_t ks = R->info.key_sk, kn = R->info.key_n;
+  memcpy(w, key, sk);
+  memcpy(w + sk, key + ks, sk);
+  memcpy(w + 2 * sk, key + 2 * ks, n);
+  memcpy(w + 2 * sk + n, key + 2 * ks + kn, n);
+}
+
 static uint32_t g_rust_steps_id;  // variant and parameter set + 1; 0: none
 static uint32_t g_rust_keygen_id;
 
@@ -870,16 +895,21 @@ static bool rust_bonsai_check(const void *arg, uint8_t *sig, size_t len) {
 static uint32_t rust_official(const slh_params *p, const slh_rust_set *set,
                               uint32_t variant, uint32_t params, uint8_t *work,
                               size_t work_len) {
-  uint8_t digest[32], key[2 * 32 + 2 * 32];
+  // The key packed (SK.seed || SK.prf || PK.seed || PK.root) and the Rust
+  // signer's own.
+  uint8_t digest[32], key[2 * 32 + 2 * 32], rkey[SLH_RUST_KEY_MAX] = {0};
   bool ok = false;
   size_t len = 0;
   if (params == SLH_SECURE_128S && variant_family[variant] == 0) {
     const acvp_vector *v = &acvp_vectors[0][0];
     if (work_len < v->sig_len) return 0;
-    ok = R->keygen(set, v->seed, 48, key, NULL, 0) &&
-         memcmp(key + 32, v->pk, 32) == 0;
-    len = R->sign(set, v->sk, v->msg, v->msg_len, v->opt_rand, NULL, 0, 0, work,
-                  work_len);
+    ok = R->keygen(set, v->seed, 48, rkey, NULL, 0);
+    rust_key_store(key, rkey, p);
+    ok = ok && memcmp(key + 32, v->pk, 32) == 0;
+    len = rust_key_load(rkey, v->sk, p)
+              ? R->sign(set, rkey, v->msg, v->msg_len, v->opt_rand, NULL, 0, 0,
+                        work, work_len)
+              : 0;
     sha256_Raw(work, len, digest);
     rust_check_arg arg = {set, v->sk + 32, v->msg, v->msg_len};
     ok = ok && len == v->sig_len &&
@@ -913,9 +943,10 @@ static uint32_t rust_official(const slh_params *p, const slh_rust_set *set,
     size_t cache_len = slh_top_cache_bytes(p);
     if (work_len < EIP8141_SIG_BYTES + cache_len) return 0;
     // SK.seed and SK.prf of 32 bytes, PK.seed and PK.root of 20.
-    ok = R->eip8141_keygen(v->seed, key, cache, cache_len) &&
-         memcmp(key + 64, v->pk, 40) == 0;
-    len = R->sign(set, key, v->msg, sizeof(v->msg), NULL, cache, cache_len, 0,
+    ok = R->eip8141_keygen(v->seed, rkey, cache, cache_len);
+    rust_key_store(key, rkey, p);
+    ok = ok && memcmp(key + 64, v->pk, 40) == 0;
+    len = R->sign(set, rkey, v->msg, sizeof(v->msg), NULL, cache, cache_len, 0,
                   work, EIP8141_SIG_BYTES);
     sha256_Raw(work, len, digest);
     rust_check_arg arg = {set, v->pk, v->msg, sizeof(v->msg)};
@@ -931,9 +962,10 @@ static uint32_t rust_official(const slh_params *p, const slh_rust_set *set,
     size_t cache_len = slh_top_cache_bytes(p);
     if (work_len < EIP8504_SIG_BYTES + cache_len) return 0;
     // SK.seed and SK.prf of 32 bytes, PK.seed and PK.root of 16.
-    ok = R->eip8504_keygen(v->seed, key, cache, cache_len) &&
-         memcmp(key + 64, v->pk, 32) == 0;
-    len = R->sign(set, key, v->msg, sizeof(v->msg), NULL, cache, cache_len, 0,
+    ok = R->eip8504_keygen(v->seed, rkey, cache, cache_len);
+    rust_key_store(key, rkey, p);
+    ok = ok && memcmp(key + 64, v->pk, 32) == 0;
+    len = R->sign(set, rkey, v->msg, sizeof(v->msg), NULL, cache, cache_len, 0,
                   work, EIP8504_SIG_BYTES);
     sha256_Raw(work, len, digest);
     rust_check_arg arg = {set, v->pk, v->msg, sizeof(v->msg)};
@@ -946,9 +978,10 @@ static uint32_t rust_official(const slh_params *p, const slh_rust_set *set,
   else if (params == SLH_SECURE_BONSAI && variant_family[variant] == 2) {
     const bonsai_vector *v = &bonsai_official;
     if (work_len < BONSAI_SIG_BYTES) return 0;
-    ok = R->bonsai_keygen(v->secret, v->pk_seed, key) &&
-         memcmp(key + 40, v->pk, 40) == 0;
-    len = R->bonsai_sign(key, v->msg, v->msg_len, v->ctx, v->ctx_len, work,
+    ok = R->bonsai_keygen(v->secret, v->pk_seed, rkey);
+    rust_key_store(key, rkey, p);
+    ok = ok && memcmp(key + 40, v->pk, 40) == 0;
+    len = R->bonsai_sign(rkey, v->msg, v->msg_len, v->ctx, v->ctx_len, work,
                          work_len);
     sha256_Raw(work, len, digest);
     ok = ok && len == BONSAI_SIG_BYTES &&
@@ -957,6 +990,7 @@ static uint32_t rust_official(const slh_params *p, const slh_rust_set *set,
   }
 #endif
   memzero(key, sizeof(key));
+  memzero(rkey, sizeof(rkey));
   (void)p;
   (void)set;
   return ok;
@@ -986,7 +1020,7 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
   const slh_params *p = params_list[params];
   size_t need = work_bytes(p);
   if (op == SLH_SECURE_OP_WORK_BYTES) return (uint32_t)need;
-  if (op == SLH_SECURE_OP_FEATURES) return R->features();
+  if (op == SLH_SECURE_OP_FEATURES) return R->info.features;
   if (op == SLH_SECURE_OP_WHERE) return where();
   if (op == SLH_SECURE_OP_LAST_ERROR) return R->last_error();
   R->note(0, 0, 0);  // cleared: the code says why this one fails
@@ -1006,6 +1040,7 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
   const size_t n = p->n;
   const uint8_t *pk_seed = work + 2 * sk_bytes(p);
   (void)pk_seed;  // verify only (SLH_HAVE_VERIFY)
+  uint8_t key[SLH_RUST_KEY_MAX] = {0};  // the Rust signer's own layout
   uint32_t ok = 0;
   if (op == SLH_SECURE_OP_SIGN_BEGIN || op == SLH_SECURE_OP_KEYGEN_BEGIN) {
     g_rust_last = R;
@@ -1018,14 +1053,19 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
     case SLH_SECURE_OP_KEYGEN: {
       uint8_t seed[2 * 32 + 32];
       fixed_seed(seed, 2 * sk_bytes(p) + n);
-      ok = R->keygen(set, seed, 2 * sk_bytes(p) + n, work, cache, cache_len);
+      ok = R->keygen(set, seed, 2 * sk_bytes(p) + n, key, cache, cache_len);
       memzero(seed, sizeof(seed));
+      if (ok) rust_key_store(work, key, p);
     } break;
 
     case SLH_SECURE_OP_SIGN:
     case SLH_SECURE_OP_SIGN_FULL:
       // Deterministic (opt_rand = PK.seed), as the C variants sign.
-      ok = R->sign(set, work, MSG, sizeof(MSG) - 1, NULL,
+      if (!rust_key_load(key, work, p)) {
+        R->note(2, 0, 0);  // refused before signing
+        break;
+      }
+      ok = R->sign(set, key, MSG, sizeof(MSG) - 1, NULL,
                    op == SLH_SECURE_OP_SIGN ? cache : NULL, cache_len, 0, sig,
                    sig_len) == sig_len;
       break;
@@ -1048,9 +1088,13 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
       break;
 
     case SLH_SECURE_OP_SIGN_BEGIN:
-      ok = R->sign_begin(set, work, MSG, sizeof(MSG) - 1,
-                         no_cache ? NULL : cache, cache_len, sig, sig_len,
-                         steps);
+      if (rust_key_load(key, work, p)) {
+        ok = R->sign_begin(set, key, MSG, sizeof(MSG) - 1,
+                           no_cache ? NULL : cache, cache_len, sig, sig_len,
+                           steps);
+      } else {
+        R->note(4, 0, 0);  // refused before signing
+      }
       g_rust_steps_id = ok != 0 ? id : 0;
       break;
 
@@ -1088,7 +1132,8 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
 
     case SLH_SECURE_OP_KEYGEN_FINISH:
       if (g_rust_keygen_id == id) {
-        ok = R->keygen_finish(work, key_bytes(p));
+        ok = R->keygen_finish(key);
+        if (ok) rust_key_store(work, key, p);
       } else {
         end_rust_sessions();
       }
@@ -1106,6 +1151,7 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
 #if SLH_RUST_HW_STATS && SLH_HASH_SHA2_HW && !defined(SLH_HW_MOCK)
   R->stat_add(0, DWT->CYCCNT - t0);
 #endif
+  memzero(key, sizeof(key));
   return ok;
 }
 #endif  // SLH_RUST
