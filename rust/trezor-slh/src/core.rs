@@ -1230,7 +1230,14 @@ pub(crate) fn parse_positions(p: &Params, digest: &[u8]) -> Positions {
 /// Whether every layer's leaf lies in its kept subtree (a pruned signer
 /// grinds R until it does).
 pub(crate) fn in_kept(p: &Params, pos: &Positions) -> bool {
-    (0..p.d()).all(|j| pos.leaf[j] >> p.live(j) == 0)
+    // Without pruned sets in the build, every leaf is kept.
+    !cfg!(slh_pruning)
+        || pos
+            .leaf
+            .iter()
+            .zip(&p.live)
+            .take(p.d())
+            .all(|(&leaf, &live)| leaf >> live == 0)
 }
 
 // ---------------------------------------------------------------------------

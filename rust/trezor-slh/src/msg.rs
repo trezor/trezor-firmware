@@ -256,14 +256,19 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
         _ => return Err(Error::Unsupported),
     }
     // FIPS 205 takes n bytes of SK.prf, also where it is longer (as the C).
-    let sk_prf = &sk_prf[..n];
+    let Some(sk_prf) = sk_prf.get(..n) else {
+        return Err(Error::BadLength);
+    };
     match MsgFamily::of(b) {
         #[cfg(feature = "sha2")]
         MsgFamily::Sha2 => {
             // HMAC-SHA-256(SK.prf, opt_rand || M); the key is n < 64 bytes.
             let mut out = [0u8; 32];
             hmac_sha256(sk_prf, &[opt_rand, msg], &mut out);
-            r.copy_from_slice(&out[..r.len()]);
+            let Some(r0) = out.get(..n) else {
+                return Err(Error::BadLength);
+            };
+            r.copy_from_slice(r0);
             wipe(&mut out);
         }
         #[cfg(feature = "shake")]
@@ -304,7 +309,6 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
     msg: &[u8],
     out: &mut [u8],
 ) -> Result<(), Error> {
-    let n = r.len();
     match p.msg_mode {
         MsgMode::Default => {}
         #[cfg(slh_eip8141)]
@@ -341,19 +345,30 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
         #[cfg(feature = "sha2")]
         MsgFamily::Sha2 => {
             // MGF1-SHA-256(R || PK.seed || SHA-256(R || PK.seed || PK.root || M))
+            let n = hc.n();
+            let pk_seed = hc.pk_seed();
+            if r.len() != n || pk_seed.len() != n {
+                return Err(Error::BadLength);
+            }
             let mut seed = [0u8; 2 * crate::MAX_N + 36];
             let mut h = Sha256::new();
             h.update(r);
-            h.update(hc.pk_seed());
+            h.update(pk_seed);
             h.update(pk_root);
             h.update(msg);
             seed[..n].copy_from_slice(r);
-            seed[n..2 * n].copy_from_slice(hc.pk_seed());
+            seed[n..2 * n].copy_from_slice(pk_seed);
             h.finalize_into(&mut seed[2 * n..2 * n + 32]);
-            for (i, chunk) in out.chunks_mut(32).enumerate() {
-                seed[2 * n + 32..2 * n + 36].copy_from_slice(&(i as u32).to_be_bytes());
+            // A block of 32 bytes per counter, the last one cut.
+            let mut rest = out;
+            let mut i = 0u32;
+            while !rest.is_empty() {
+                seed[2 * n + 32..2 * n + 36].copy_from_slice(&i.to_be_bytes());
                 let block = Sha256::digest(&seed[..2 * n + 36]);
+                let (chunk, tail) = rest.split_at_mut(rest.len().min(32));
                 chunk.copy_from_slice(&block[..chunk.len()]);
+                rest = tail;
+                i += 1;
             }
         }
         #[cfg(feature = "shake")]
@@ -368,6 +383,7 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
         }
         #[cfg(any(slh_bonsai, slh_eip8141, slh_eip8504))]
         MsgFamily::T => {
+            let n = r.len();
             for (i, chunk) in out.chunks_mut(n).enumerate() {
                 let mut a = Adrs::of(b);
                 a.set_type(types::MSG_DIGEST);
