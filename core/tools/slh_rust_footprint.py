@@ -36,10 +36,13 @@ Matrices (--matrix):
   at both baselines and opt-levels 3 and z;
 - countermeasures: each countermeasure left out (and the off-by-default
   ones on), at both baselines, with the C's numbers from the same builds.
+The small baseline is the default variant with the production-shaped glue;
+--bases limits the matrices to one baseline (the workflow's push job: small).
 One JSON per variant in --out, and a Markdown summary (--summary).
 
 Usage: slh_rust_footprint.py --matrix switches,schemes,countermeasures
-         --out DIR [--summary FILE] [--only NAME,...] [--list]
+         --out DIR [--summary FILE] [--bases fast,small] [--only NAME,...]
+         [--list]
        slh_rust_footprint.py --map secmon.map --out parts.json  (one image)
 """
 
@@ -68,8 +71,8 @@ DEFAULT_SCHEMES = "SLH_COUNT_REFUSALS=1"
 # The two baselines every switch is measured against.
 FAST = ("SLH_SMALL=0 SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1", "3")
 SMALL = (
-    "SLH_SMALL=1 SLH_RUST_EXTERN=1 SLH_RUST_HW_FORS_TREE=1 SLH_RUST_TRIM=1 "
-    "SLH_RUST_GLUE=min",
+    "SLH_SMALL=1 SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1 SLH_RUST_HW_FORS_TREE=1 "
+    "SLH_RUST_TRIM=1 SLH_RUST_GLUE=min",
     "z",
 )
 SWITCHES = {
@@ -126,10 +129,10 @@ COUNTERMEASURES = {
 }
 
 
-def matrix(kinds: list[str]) -> dict[str, tuple[str, str]]:
-    """name -> (SLH_DEFINES_SECURE, opt-level)."""
+def matrix(kinds: list[str], which: list[str]) -> dict[str, tuple[str, str]]:
+    """name -> (SLH_DEFINES_SECURE, opt-level), for the baselines in which."""
     out: dict[str, tuple[str, str]] = {}
-    bases = {"fast": FAST, "small": SMALL}
+    bases = {b: d for b, d in (("fast", FAST), ("small", SMALL)) if b in which}
     if "switches" in kinds:
         for b, (d, opt) in bases.items():
             out[f"{b}"] = (f"{BASE} {d}", opt)
@@ -142,6 +145,8 @@ def matrix(kinds: list[str]) -> dict[str, tuple[str, str]]:
             ("build-small", "SLH_SMALL=1"),
             ("build-xxl", "SLH_SMALL=0 SLH_RUST_XXL=1"),
         ):
+            if build.split("-")[1] not in which and build != "build-xxl":
+                continue
             for o in ("3", "2", "s", "z"):
                 out[f"{build}/opt-{o}"] = (f"{BASE} {d}", o)
     if "schemes" in kinds:
@@ -230,6 +235,11 @@ def build(defines: str, opt: str, log: Path) -> Path:
 @click.option("--matrix", "kinds", default="switches,schemes,countermeasures")
 @click.option("--out", "out_dir", type=click.Path(), required=True)
 @click.option("--summary", type=click.Path())
+@click.option(
+    "--bases",
+    default="fast,small",
+    help="The baselines to measure against: fast, small or both.",
+)
 @click.option("--only", default="", help="Comma-separated variant names.")
 @click.option("--list", "list_only", is_flag=True)
 @click.option(
@@ -242,6 +252,7 @@ def cli(
     kinds: str,
     out_dir: str,
     summary: str | None,
+    bases: str,
     only: str,
     list_only: bool,
     map_path: str | None,
@@ -251,7 +262,10 @@ def cli(
         # rust_total (that needs the build without the Rust signer).
         Path(out_dir).write_text(json.dumps(measure(Path(map_path)), indent=1))
         return
-    variants = matrix([k.strip() for k in kinds.split(",") if k.strip()])
+    variants = matrix(
+        [k.strip() for k in kinds.split(",") if k.strip()],
+        [b.strip() for b in bases.split(",") if b.strip()],
+    )
     if only:
         wanted = {o.strip() for o in only.split(",")}
         variants = {k: v for k, v in variants.items() if k in wanted}
@@ -261,7 +275,7 @@ def cli(
         return
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    bases: dict[tuple[str, str], int] = {}
+    without: dict[tuple[str, str], int] = {}
     results = {}
     for name, (defines, opt) in variants.items():
         safe = name.replace("/", "__")
@@ -272,16 +286,16 @@ def cli(
         # The same image without the Rust signer, once per C configuration.
         c_defs = " ".join(w for w in defines.split() if not w.startswith("SLH_RUST_"))
         key = (c_defs, opt)
-        if key not in bases:
+        if key not in without:
             m = build(f"{c_defs} SLH_RUST=0", opt, out / f"{safe}.base.log")
-            bases[key] = measure(m)["flash"]
+            without[key] = measure(m)["flash"]
         m = build(defines, opt, out / f"{safe}.log")
         r = measure(m)
         r.update(
             name=name,
             defines=defines,
             opt=opt,
-            rust_total=r["flash"] - bases[key],
+            rust_total=r["flash"] - without[key],
             log=f"{safe}.log",
         )
         (out / f"{safe}.map").write_text(m.read_text())

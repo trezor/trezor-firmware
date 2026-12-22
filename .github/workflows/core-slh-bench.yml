@@ -335,7 +335,7 @@ jobs:
   # without each built-in feature. Measured in T3W1 secmon. Every push to an
   # SLH branch (no hardware, about 12 minutes).
   feature_footprint:
-    name: Footprint per feature and SHA-2 variant
+    name: "C: footprint per feature and SHA-2 variant"
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -363,7 +363,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "## SLH footprint per feature and SHA-2 variant (T3W1 secmon)"
+            echo "## C: SLH footprint per feature and SHA-2 variant (T3W1 secmon)"
             echo
             cat slh-feature-footprint.md 2>/dev/null || echo "(none)"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -373,6 +373,52 @@ jobs:
           path: |
             slh-feature-footprint.json
             slh-feature-footprint.md
+          retention-days: 30
+        if: always()
+
+  # The same for the Rust signer (rust/trezor-slh in T3W1 secmon): flash per
+  # scheme and per countermeasure, each as the difference from the default
+  # variant (small, the image's primitives, HASH unrolled, FORS tree slot,
+  # opt-level z) with the production-shaped glue, next to the C's numbers of
+  # the same builds. Every variant is two secmon builds (with and without the
+  # Rust signer), so a push measures the default variant's baseline only; the
+  # fast baseline and the build switches: slh_rust_footprint.py --bases, --matrix.
+  rust_feature_footprint:
+    name: "Rust: footprint per feature"
+    runs-on: ubuntu-latest
+    timeout-minutes: 480
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/environment
+        with:
+          nix-dev-shell: default
+      - name: Build per scheme and countermeasure
+        # `python`, as for the C's job above. The table is written at the
+        # end: a failing build fails the step.
+        run: |
+          set -o pipefail
+          $UV_RUN python core/tools/slh_rust_footprint.py \
+            --matrix schemes,countermeasures --bases small \
+            --out slh-rust-feature-footprint \
+            --summary slh-rust-feature-footprint.md |& tee slh-rust-feature-footprint.log
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Rust: SLH footprint per feature (T3W1 secmon)"
+            echo
+            cat slh-rust-feature-footprint.md 2>/dev/null || echo "(none)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
+        with:
+          name: slh-rust-feature-footprint
+          path: |
+            slh-rust-feature-footprint.md
+            slh-rust-feature-footprint.log
+            slh-rust-feature-footprint/*.json
           retention-days: 30
         if: always()
 
