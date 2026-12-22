@@ -142,24 +142,27 @@ impl HashCtx {
     // then copied (the backend's seed call takes its address).
     #[inline(never)]
     pub fn new<B: Backend + ?Sized>(backend: &B, pk_seed: &[u8], sk_seed: &[u8]) -> Self {
-        let n = pk_seed.len();
-        let mut hc = HashCtx {
-            n,
-            pk_seed: [0; MAX_N],
-            sk_seed: [0; MAX_SK],
-            sk_len: n,
-            pre: [0; 8],
-            #[cfg(slh_bonsai)]
-            pre_b: [0; 8],
-            #[cfg(slh_bonsai)]
-            sk_prf: [0; MAX_N],
-        };
-        hc.pk_seed[..n].copy_from_slice(pk_seed);
-        if !sk_seed.is_empty() {
-            hc.set_sk(sk_seed);
-        }
-        backend.seed(&mut hc);
+        let mut hc = HashCtx::empty();
+        hc.init(backend, pk_seed, sk_seed);
         hc
+    }
+
+    /// Sets the context (an empty one) up in place, as [`Self::new`] makes
+    /// it.
+    pub(crate) fn init<B: Backend + ?Sized>(
+        &mut self,
+        backend: &B,
+        pk_seed: &[u8],
+        sk_seed: &[u8],
+    ) {
+        let n = pk_seed.len();
+        self.n = n;
+        self.sk_len = n;
+        self.pk_seed[..n].copy_from_slice(pk_seed);
+        if !sk_seed.is_empty() {
+            self.set_sk(sk_seed);
+        }
+        backend.seed(self);
     }
 
     /// An empty context (an inactive session's).
