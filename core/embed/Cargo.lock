@@ -1105,6 +1105,16 @@ dependencies = [
  "models",
  "rtl",
  "sys",
+ "trezor-slh",
+ "trezor-slh-ext",
+ "trezor-slh-ext-cut",
+ "trezor-slh-hotz",
+ "trezor-slh-hotz-cut",
+ "trezor-slh-lean",
+ "trezor-slh-o2",
+ "trezor-slh-smallft",
+ "trezor-slh-smallft-cut",
+ "trezor-slh-xxl",
  "xbuild",
 ]
 
@@ -1440,6 +1450,74 @@ checksum = "d23e260001c4bb916c2710f5c80af007f4a760bce38302c2176dbb2053f051a5"
 dependencies = [
  "heapless",
 ]
+
+[[package]]
+name = "trezor-slh"
+version = "0.1.0"
+dependencies = [
+ "trezor-slh-ffi",
+]
+
+[[package]]
+name = "trezor-slh-ext"
+version = "0.1.0"
+dependencies = [
+ "trezor-slh-ffi",
+]
+
+[[package]]
+name = "trezor-slh-ext-cut"
+version = "0.1.0"
+dependencies = [
+ "trezor-slh-ffi",
+]
+
+[[package]]
+name = "trezor-slh-ffi"
+version = "0.1.0"
+
+[[package]]
+name = "trezor-slh-hotz"
+version = "0.1.0"
+dependencies = [
+ "trezor-slh-ffi",
+]
+
+[[package]]
+name = "trezor-slh-hotz-cut"
+version = "0.1.0"
+dependencies = [
+ "trezor-slh-ffi",
+]
+
+[[package]]
+name = "trezor-slh-lean"
+version = "0.1.0"
+
+[[package]]
+name = "trezor-slh-o2"
+version = "0.1.0"
+dependencies = [
+ "trezor-slh-ffi",
+]
+
+[[package]]
+name = "trezor-slh-smallft"
+version = "0.1.0"
+dependencies = [
+ "trezor-slh-ffi",
+]
+
+[[package]]
+name = "trezor-slh-smallft-cut"
+version = "0.1.0"
+dependencies = [
+ "trezor-slh-ffi",
+]
+
+[[package]]
+name = "trezor-slh-xxl"
+version = "0.1.0"
 
 [[package]]
 name = "trezor-stabby"

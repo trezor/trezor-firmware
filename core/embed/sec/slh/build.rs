@@ -25,6 +25,19 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
     }
     lib.add_include("slh/inc");
     lib.add_define("USE_SLH_BENCH", Some("1"));
+    // SLH_RUST=0 in SLH_DEFINES_SECURE: without it (the footprint's base).
+    let rust_off = std::env::var("SLH_DEFINES_SECURE")
+        .is_ok_and(|d| d.split_whitespace().any(|x| x == "SLH_RUST=0"));
+    if cfg!(feature = "slh_rust") && cfg!(feature = "secure_mode") && !rust_off {
+        // The Rust signer's variants in this world's dispatcher.
+        if cfg!(feature = "slh_rust_multi") {
+            // Several instances (SLH_RUST_MULTI=1, sec/src/slh_rust_cfg.rs).
+            lib.add_define("SLH_RUST_MULTI", Some("1"));
+            // slh_rust_instances.h: the instances built (sec/build.rs).
+            lib.add_include(std::env::var("OUT_DIR").unwrap());
+        }
+        lib.add_define("SLH_RUST", Some("1"));
+    }
     if kernel_signer {
         // Both worlds: the kernel runs the signer, the coreapp calls it.
         lib.add_define("USE_SLH_KERNEL_SIGNER", Some("1"));
@@ -109,6 +122,16 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         "bench/slh_secure_bench.c",
     ];
     lib.add_sources_in_dir_with_attrs("slh", SOURCES, Some(attrs.clone()));
+    if cfg!(feature = "slh_rust") && cfg!(feature = "secure_mode") {
+        // The image's primitives for the Rust signer (SLH_RUST_EXTERN=1);
+        // unreferenced otherwise, so not linked.
+        lib.add_sources_in_dir_with_attrs("slh", ["slh_rust_prims.c"], Some(attrs.clone()));
+        if cfg!(not(feature = "emulator")) {
+            // The Rust signer's assembly (SLH_RUST_ASM_*); unreferenced
+            // otherwise.
+            lib.add_sources_in_dir("slh", ["slh_rust_asm.S"]);
+        }
+    }
 
     // Hash code that gains from -O2 builds at -O2 (fast) or -Os
     // (SLH_SMALL=1): the BLAKE2 backend here, the HASH driver below. The
@@ -119,7 +142,11 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
             .iter()
             .any(|(n, v)| n == name && v.as_deref() == Some(value))
     };
-    let opt = if define_is("SLH_SMALL", "1") { "-Os" } else { "-O2" };
+    let opt = if define_is("SLH_SMALL", "1") {
+        "-Os"
+    } else {
+        "-O2"
+    };
     lib.add_sources_in_dir_with_attrs(
         "slh",
         ["slh_hash_blake2.c"],
@@ -143,7 +170,9 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
     // instead of a second one; SLH_KECCAK_MLDSA=0 in the defines keeps
     // trezor-crypto's.
     if (cfg!(feature = "mldsa44") || cfg!(feature = "mcu_attestation"))
-        && !defines.iter().any(|(n, _)| n == "SLH_KECCAK_MLDSA" || n == "SLH_KECCAK_ETH")
+        && !defines
+            .iter()
+            .any(|(n, _)| n == "SLH_KECCAK_MLDSA" || n == "SLH_KECCAK_ETH")
     {
         lib.add_define("SLH_KECCAK_MLDSA", Some("1"));
     }
@@ -175,6 +204,35 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
             ["stm32u5/slh_hash_sha2_hw.c"],
             Some(attrs.with_flag(opt)),
         );
+        if cfg!(feature = "slh_rust_multi") {
+            // The small C signer next to the image's own, every global
+            // renamed slh_small_* (slh/small/, SLH_SMALL=1, -Os).
+            lib.add_sources_in_dir_with_attrs(
+                "slh",
+                [
+                    "small/slh_hash.c",
+                    "small/slh_bench_sha2.c",
+                    "small/slh_bench_sha2_small.c",
+                    "small/slh_hash_keccak.c",
+                    "small/slh_wots.c",
+                    "small/slh_signer.c",
+                    "small/slh_shrincs.c",
+                    "small/slh_bonsai.c",
+                    "small/slh_eip8504.c",
+                    "small/slh_eip8141.c",
+                    "small/slh_bench.c",
+                    "small/slh_secure_bench.c",
+                    "small/slh_hash_blake2.c",
+                    "small/slh_hash_sha2_hw.c",
+                ],
+                Some(
+                    CompileAttrs::new()
+                        .with_flag("-ftrivial-auto-var-init=zero")
+                        .with_flag("-ffreestanding")
+                        .with_flag("-Os"),
+                ),
+            );
+        }
     }
 
     Ok(())

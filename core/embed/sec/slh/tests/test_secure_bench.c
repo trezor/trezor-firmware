@@ -33,8 +33,103 @@
 #include "sha2.h"
 
 static const char *const vnames[SLH_SECURE_VARIANT_COUNT] = {
-    "sha2",   "sha2-opt",   "shake",  "sha2-hw-reseed",
-    "blake2", "sha2-small", "keccak", "keccak-c"};
+    "sha2",
+    "sha2-opt",
+    "shake",
+    "sha2-hw-reseed",
+    "blake2",
+    "sha2-small",
+    "keccak",
+    "keccak-c",
+    "rust-sha2",
+    "rust-blake2",
+    "rust-keccak-c",
+    "rust-sha2-hw",
+    "rust-keccak",
+    "rust-lean-sha2-hw",
+    "rust-lean-blake2",
+    "rust-lean-keccak-c",
+    "rust-ext-sha2-hw",
+    "rust-ext-blake2",
+    "rust-ext-keccak-c",
+    "rust-ext-asm-sha2-hw",
+    "rust-ext-asm-blake2",
+    "rust-ext-asm-keccak-c",
+    "rust-hotz-sha2-hw",
+    "rust-hotz-blake2",
+    "rust-hotz-keccak-c",
+    "rust-o2-sha2-hw",
+    "rust-o2-blake2",
+    "rust-o2-keccak-c",
+    "rust-smallft-sha2-hw",
+    "rust-smallft-blake2",
+    "rust-smallft-keccak-c",
+    "rust-smallft-asm-sha2-hw",
+    "rust-smallft-asm-blake2",
+    "rust-smallft-asm-keccak-c",
+    "rust-xxl-sha2-hw",
+    "rust-xxl-blake2",
+    "rust-xxl-keccak-c",
+    "rust-ext-stats-sha2-hw",
+    "rust-ext-stats-blake2",
+    "rust-ext-stats-keccak-c",
+    "rust-smallft-stats-sha2-hw",
+    "rust-smallft-stats-blake2",
+    "rust-smallft-stats-keccak-c",
+    "rust-smallft-asm-cut-sha2-hw",
+    "rust-smallft-asm-cut-blake2",
+    "rust-smallft-asm-cut-keccak-c",
+    "rust-ext-asm-cut-sha2-hw",
+    "rust-ext-asm-cut-blake2",
+    "rust-ext-asm-cut-keccak-c",
+    "rust-hotz-asm-cut-sha2-hw",
+    "rust-hotz-asm-cut-blake2",
+    "rust-hotz-asm-cut-keccak-c",
+    "c-small-sha2-hw",
+    "c-small-blake2",
+    "c-small-keccak-c"};
+
+// A Rust variant (SLH_RUST) as the C variant of its hash, for what a
+// variant offers.
+static uint32_t base(uint32_t v) {
+  if (v >= SLH_SECURE_C_SMALL_FIRST) {
+    static const uint32_t c[3] = {SLH_SECURE_SHA2_HW_RESEED, SLH_SECURE_BLAKE2,
+                                  SLH_SECURE_KECCAK_C};
+    return c[v - SLH_SECURE_C_SMALL_FIRST];
+  }
+  if (v >= SLH_SECURE_RUST_MULTI_FIRST) {
+    static const uint32_t b[3] = {SLH_SECURE_SHA2_HW_RESEED, SLH_SECURE_BLAKE2,
+                                  SLH_SECURE_KECCAK_C};
+    return b[(v - SLH_SECURE_RUST_MULTI_FIRST) % 3];
+  }
+  switch (v) {
+    case SLH_SECURE_RUST_SHA2:
+      return SLH_SECURE_SHA2_OPT;
+    case SLH_SECURE_RUST_BLAKE2:
+      return SLH_SECURE_BLAKE2;
+    case SLH_SECURE_RUST_KECCAK_C:
+      return SLH_SECURE_KECCAK_C;
+    case SLH_SECURE_RUST_SHA2_HW:
+      return SLH_SECURE_SHA2_HW_RESEED;
+    case SLH_SECURE_RUST_KECCAK:
+      return SLH_SECURE_KECCAK;
+    default:
+      return v;
+  }
+}
+
+#if SLH_RUST
+// The Rust signer's RNG (shuffles, nonces): any sequence will do here.
+void rng_fill_buffer(void *buf, size_t len) {
+  static uint32_t x = 0x2545F491u;
+  for (size_t i = 0; i < len; i++) {
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    ((uint8_t *)buf)[i] = (uint8_t)x;
+  }
+}
+#endif
 // By slh_secure_params; a profile may leave sets out (slh_config.h).
 static const char *const pnames[] = {"128s", "shrincs", "bonsai", "eip8504",
                                      "eip8141"};
@@ -88,9 +183,10 @@ int main(int argc, char **argv) {
         // Not in this profile: the set or the backend.
         // Bonsai with BLAKE2 and the leanSPHINCS sets with their Keccak
         // backends, only together (slh_backend_fits).
-        bool unfit = (p == SLH_SECURE_BONSAI) != (v == SLH_SECURE_BLAKE2) ||
-                     (p == SLH_SECURE_EIP8504) != (v == SLH_SECURE_KECCAK) ||
-                     (p == SLH_SECURE_EIP8141) != (v == SLH_SECURE_KECCAK_C);
+        uint32_t b = base(v);
+        bool unfit = (p == SLH_SECURE_BONSAI) != (b == SLH_SECURE_BLAKE2) ||
+                     (p == SLH_SECURE_EIP8504) != (b == SLH_SECURE_KECCAK) ||
+                     (p == SLH_SECURE_EIP8141) != (b == SLH_SECURE_KECCAK_C);
         bool absent = plist[p] == NULL || unfit ||
                       slh_bench_local(SLH_SECURE_OP_KAT, v, p, NULL, 0) == 0;
         if (gen) {
@@ -220,16 +316,44 @@ int main(int argc, char **argv) {
         ok &= slh_bench_local(SLH_SECURE_OP_CHECK, v, p, w, need) == 1;
         w[sig_off + 100] ^= 1;
         ok &= slh_bench_local(SLH_SECURE_OP_VERIFY, v, p, w, need) == 0;
+#if SLH_RUST
+        // The Rust variants say why: verify rejected, check's signature.
+        if (v >= SLH_SECURE_RUST_SHA2 && v < SLH_SECURE_C_SMALL_FIRST) {
+          ok &=
+              slh_bench_local(SLH_SECURE_OP_LAST_ERROR, v, p, w, need) >> 24 ==
+              (3u << 4 | 15u);
+        }
+#endif
         ok &= slh_bench_local(SLH_SECURE_OP_CHECK, v, p, w, need) == 0;
+#if SLH_RUST
+        if (v >= SLH_SECURE_RUST_SHA2 && v < SLH_SECURE_C_SMALL_FIRST) {
+          ok &=
+              slh_bench_local(SLH_SECURE_OP_LAST_ERROR, v, p, w, need) >> 24 ==
+              (10u << 4 | 13u);
+          // A zeroed signature (what a refused signing leaves) and one of
+          // all ones do not verify.
+          uint8_t *keep = malloc(need - sig_off);
+          memcpy(keep, w + sig_off, need - sig_off);
+          for (int fill = 0; fill < 2; fill++) {
+            memset(w + sig_off, fill ? 0xff : 0, need - sig_off);
+            ok &= slh_bench_local(SLH_SECURE_OP_VERIFY, v, p, w, need) == 0;
+          }
+          // A step with no session: refused, and said so.
+          ok &= slh_bench_local(SLH_SECURE_OP_SIGN_STEP, v, p, w, need) == 0;
+          memcpy(w + sig_off, keep, need - sig_off);
+          free(keep);
+        }
+#endif
         // Official vectors: NIST ACVP for SLH-DSA (SHA-2, SHAKE), the BIP
         // for SHRINCS (SHA-2); none for the drafts' cost models.
-        bool sha2 = v != SLH_SECURE_SHAKE && v != SLH_SECURE_BLAKE2 &&
-                    v != SLH_SECURE_KECCAK && v != SLH_SECURE_KECCAK_C;
-        bool has = (p == SLH_SECURE_128S && v != SLH_SECURE_BLAKE2) ||
+        uint32_t b = base(v);
+        bool sha2 = b != SLH_SECURE_SHAKE && b != SLH_SECURE_BLAKE2 &&
+                    b != SLH_SECURE_KECCAK && b != SLH_SECURE_KECCAK_C;
+        bool has = (p == SLH_SECURE_128S && b != SLH_SECURE_BLAKE2) ||
                    (p == SLH_SECURE_SHRINCS && sha2) ||
-                   (p == SLH_SECURE_BONSAI && v == SLH_SECURE_BLAKE2) ||
-                   (p == SLH_SECURE_EIP8504 && v == SLH_SECURE_KECCAK) ||
-                   (p == SLH_SECURE_EIP8141 && v == SLH_SECURE_KECCAK_C);
+                   (p == SLH_SECURE_BONSAI && b == SLH_SECURE_BLAKE2) ||
+                   (p == SLH_SECURE_EIP8504 && b == SLH_SECURE_KECCAK) ||
+                   (p == SLH_SECURE_EIP8141 && b == SLH_SECURE_KECCAK_C);
         bool official =
             slh_bench_local(SLH_SECURE_OP_OFFICIAL, v, p, w, need) == 1;
         ok &= official == has;

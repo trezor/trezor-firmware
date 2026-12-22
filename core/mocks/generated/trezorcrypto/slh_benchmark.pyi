@@ -36,7 +36,8 @@ def run_value(op: int, variant: int, params: int, work: bytearray) -> int:
     """An operation whose result is a number: 12 begin a stepped
     signature (returns the total progress), 13 its next step (the
     progress done), 14 finish it (1 if complete); 17 to 19 the same for
-    a stepped key generation; 0 on failure."""
+    a stepped key generation; 0 on failure. 21: why the last operation
+    of a Rust variant failed (sec/slh_rust.h), 0 none."""
 
 
 # upymod/modtrezorcrypto/modtrezorcrypto-slh_benchmark.h

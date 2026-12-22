@@ -1,0 +1,41 @@
+//! The session storage the Rust signer instances share (sec/src/slh_rust.rs,
+//! one or several generated instances): one aligned buffer and the id of
+//! the instance whose sessions it holds. Only one instance runs at a time
+//! (the dispatcher's busy word), so secmon's RAM holds one pair of
+//! sessions, whatever the number of instances.
+
+use core::ptr::{addr_of, addr_of_mut, write_bytes};
+
+/// Bytes for the largest instance's (sign session, keygen session).
+const BYTES: usize = 8192;
+
+#[repr(C, align(8))]
+struct Buf([u8; BYTES]);
+
+static mut BUF: Buf = Buf([0; BYTES]);
+static mut OWNER: u32 = 0;
+
+/// Whether T fits the buffer (asserted per instance at compile time).
+pub(crate) const fn fits<T>() -> bool {
+    core::mem::size_of::<T>() <= BYTES && core::mem::align_of::<T>() <= 8
+}
+
+/// The buffer as instance `id`'s T: when another instance (or none) held
+/// it, it is wiped (volatile) and `init()` is written first.
+///
+/// # Safety
+/// One call at a time; T fits (`fits`), and every caller with this `id`
+/// uses the same T.
+pub(crate) unsafe fn claim<T>(id: u32, init: fn() -> T) -> &'static mut T {
+    // SAFETY: the caller's contract; BUF is aligned for T and large enough.
+    unsafe {
+        let p = addr_of_mut!(BUF) as *mut T;
+        if *addr_of!(OWNER) != id {
+            write_bytes(addr_of_mut!(BUF) as *mut u8, 0, BYTES);
+            core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
+            p.write(init());
+            *addr_of_mut!(OWNER) = id;
+        }
+        &mut *p
+    }
+}

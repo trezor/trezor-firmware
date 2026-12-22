@@ -1,0 +1,76 @@
+# The Rust SLH signer's firmware glue (core/embed/sec/src/slh_rust.rs) as a
+# host static library, for test_secure_bench_rust (Makefile).
+[package]
+name = "slh-rust-glue"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+name = "slh_rust_glue"
+crate-type = ["staticlib"]
+path = "src/lib.rs"
+
+[dependencies.trezor-slh]
+path = "../../../../../../rust/trezor-slh"
+default-features = false
+# As core/embed/sec/Cargo.toml.
+features = [
+    "sha2",
+    "defines",
+    "hw-model",
+]
+
+[dependencies.trezor-slh-lean]
+path = "../../../../../../rust/trezor-slh/instances/lean"
+features = ["hw-model"]
+optional = true
+
+[dependencies.trezor-slh-ext]
+path = "../../../../../../rust/trezor-slh/instances/ext"
+features = ["hw-model"]
+optional = true
+
+[dependencies.trezor-slh-hotz]
+path = "../../../../../../rust/trezor-slh/instances/hotz"
+features = ["hw-model"]
+optional = true
+
+[dependencies.trezor-slh-o2]
+path = "../../../../../../rust/trezor-slh/instances/o2"
+features = ["hw-model"]
+optional = true
+
+[dependencies.trezor-slh-smallft]
+path = "../../../../../../rust/trezor-slh/instances/smallft"
+features = ["hw-model"]
+optional = true
+
+[dependencies.trezor-slh-xxl]
+path = "../../../../../../rust/trezor-slh/instances/xxl"
+features = ["hw-model"]
+optional = true
+
+[dependencies.trezor-slh-smallft-cut]
+path = "../../../../../../rust/trezor-slh/instances/smallft-cut"
+features = ["hw-model"]
+optional = true
+
+[dependencies.trezor-slh-ext-cut]
+path = "../../../../../../rust/trezor-slh/instances/ext-cut"
+features = ["hw-model"]
+optional = true
+
+[dependencies.trezor-slh-hotz-cut]
+path = "../../../../../../rust/trezor-slh/instances/hotz-cut"
+features = ["hw-model"]
+optional = true
+
+[features]
+# The multi-variant glue (make test_secure_bench_rust_multi).
+multi = ["dep:trezor-slh-smallft-cut", "dep:trezor-slh-ext-cut", "dep:trezor-slh-hotz-cut", "dep:trezor-slh-lean", "dep:trezor-slh-ext", "dep:trezor-slh-hotz", "dep:trezor-slh-o2", "dep:trezor-slh-smallft", "dep:trezor-slh-xxl"]
+
+[profile.release]
+panic = "abort"

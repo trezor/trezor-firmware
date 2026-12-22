@@ -33,3 +33,8 @@ slip27_keygen
 slip28_vectors.json
 slip28_vectors.md
 rust_xcheck
+test_secure_bench_rust
+rust_glue/target/
+rust_glue/Cargo.lock
+rust_glue/target-multi/
+test_secure_bench_rust_multi

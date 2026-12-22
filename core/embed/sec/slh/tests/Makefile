@@ -214,19 +214,42 @@ test_slh_acvp: $(ACVP_SRCS) ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -o $@ $(ACVP_SRCS)
 
 # Known answers for the Rust port (rust/trezor-slh/tests/data/xcheck.txt,
-# compared by its tests/xcheck.rs), under the Rust crate's limits: no
-# Bonsai or EIP-8504, WOTS keys of up to 68 chains. `rust_xcheck bench`
-# times 128s on the software SHA-2 instances.
+# compared by its tests/xcheck.rs), under the Rust crate's limits (WOTS keys
+# of up to 68 chains), every scheme built. `rust_xcheck bench` times 128s
+# and the schemes.
 RUST_XCHECK_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) rust_xcheck.c
 RUST_XCHECK_OUT := $(ROOT)/rust/trezor-slh/tests/data/xcheck.txt
 
 rust_xcheck: $(RUST_XCHECK_SRCS) ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) -USLH_HAVE_BONSAI -USLH_HAVE_EIP8504 -DSLH_MAX_WOTS_LEN=68 \
-		-o $@ $(RUST_XCHECK_SRCS)
+	$(CC) $(CFLAGS) -DSLH_MAX_WOTS_LEN=68 -o $@ $(RUST_XCHECK_SRCS) \
+		../slh_shrincs.c ../slh_bonsai.c ../slh_eip8141.c ../slh_eip8504.c
 	./rust_xcheck > $(RUST_XCHECK_OUT)
 
+# The Rust signer's benchmark variants through the C dispatcher (SLH_RUST),
+# as secmon runs them: the glue (../../src/slh_rust.rs) built for the host
+# (rust_glue/); SLH_DEFINES_SECURE picks its configuration as in firmware
+# (SLH_SMALL=1: small, SLH_RUST_XXL=1: fast-xxl).
+RUST_GLUE := rust_glue/target/release/libslh_rust_glue.a
+
+# The glue's trezor-slh selects by SLH_DEFINES_SECURE (its `defines`): the
+# schemes of this C build, then the caller's (SLH_SMALL=1, SLH_RUST_XXL=1,
+# SLH_HASH_SHA2_HW=0: rust-sha2 instead of rust-sha2-hw on the engine model).
+RUST_GLUE_DEFINES := SLH_HAVE_BONSAI=1 SLH_HAVE_EIP8141=1 SLH_HAVE_EIP8504=1 $(SLH_DEFINES_SECURE)
+rust_glue_lib:
+	cd rust_glue && SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_DEFINES)" cargo build --release -q --target-dir target
+
+# Every instance of a multi-variant image (SLH_RUST_MULTI), as secmon's.
+test_secure_bench_rust_multi: $(SECURE_SRCS)
+	mkdir -p rust_glue/target-multi && cd rust_glue && SLH_RUST_INSTANCES_COPY=$(CURDIR)/rust_glue/target-multi/slh_rust_instances.h SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_DEFINES)" cargo build --release -q --features multi --target-dir target-multi
+	$(CC) $(CFLAGS) -DSLH_RUST=1 -DSLH_RUST_MULTI=1 -Irust_glue/target-multi -o $@ $(SECURE_SRCS) ../slh_rust_prims.c $(wildcard ../small/*.c) rust_glue/target-multi/release/libslh_rust_glue.a -lpthread -ldl -lm
+	./test_secure_bench_rust_multi
+
+test_secure_bench_rust: $(SECURE_SRCS) rust_glue_lib
+	$(CC) $(CFLAGS) -DSLH_RUST=1 -o $@ $(SECURE_SRCS) ../slh_rust_prims.c $(RUST_GLUE) -lpthread -ldl -lm
+	./test_secure_bench_rust
+
 clean:
-	rm -f rust_xcheck slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_eip8504 test_eip8141 test_128_24 ref_sign_128_24.o bonsai_kat.txt eip8504_vectors.txt eip8141_vectors.txt acvp_vectors.txt ref.o ref_sign.o
+	rm -f rust_xcheck test_secure_bench_rust slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_eip8504 test_eip8141 test_128_24 ref_sign_128_24.o bonsai_kat.txt eip8504_vectors.txt eip8141_vectors.txt acvp_vectors.txt ref.o ref_sign.o
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
 # entry point: every combination must give the same known answers.
@@ -278,4 +301,4 @@ slip28: slip27_keygen
 	$(PYTHON) slip28_vectors.py --markdown slip28_vectors.md \
 		$(foreach v,$(SLIP27_VECTORS),--check-slip27 $(v)) > slip28_vectors.json
 
-.PHONY: test slip28 acvp bonsai eip8504 eip8141 official vectors profiles switches clean rust_xcheck
+.PHONY: test_secure_bench_rust_multi test slip28 acvp bonsai eip8504 eip8141 official vectors profiles switches clean rust_xcheck rust_glue_lib test_secure_bench_rust

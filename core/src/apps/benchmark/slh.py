@@ -1,4 +1,5 @@
 import utime
+from micropython import const
 from trezorcrypto import slh_benchmark
 from typing import TYPE_CHECKING
 
@@ -16,6 +17,8 @@ OFFICIAL = 8  # official vectors: ACVP, BIP 363 (SHRINCS), ZIP 274, EIP-8504
 SIGN_BEGIN, SIGN_STEP, SIGN_FINISH = 12, 13, 14
 # Key generation in steps, as signing.
 KEYGEN_BEGIN, KEYGEN_STEP, KEYGEN_FINISH = 17, 18, 19
+# Why a Rust variant's last operation failed (sec/slh_rust.h).
+LAST_ERROR = 21
 _OP_MASK = 0xFF
 # Flag for the signing operations: the kernel masks the USB interrupt for
 # the whole call (no effect on the emulator).
@@ -76,10 +79,183 @@ VARIANTS = (
     "sha2-small",
     "keccak",
     "keccak-c",
+    # The Rust signer (rust/trezor-slh) next to the C one, where the build
+    # has it (sec/src/slh_rust.rs): rust-sha2-hw where sha2-hw-reseed is,
+    # rust-sha2 where the software SHA-2 is.
+    "rust-sha2",
+    "rust-blake2",
+    "rust-keccak-c",
+    "rust-sha2-hw",
+    "rust-keccak",
+    # A multi-variant image's instances (SLH_RUST_MULTI; sec/src/slh_rust_cfg.rs).
+    "rust-lean-sha2-hw",
+    "rust-lean-blake2",
+    "rust-lean-keccak-c",
+    "rust-ext-sha2-hw",
+    "rust-ext-blake2",
+    "rust-ext-keccak-c",
+    "rust-ext-asm-sha2-hw",
+    "rust-ext-asm-blake2",
+    "rust-ext-asm-keccak-c",
+    "rust-hotz-sha2-hw",
+    "rust-hotz-blake2",
+    "rust-hotz-keccak-c",
+    "rust-o2-sha2-hw",
+    "rust-o2-blake2",
+    "rust-o2-keccak-c",
+    "rust-smallft-sha2-hw",
+    "rust-smallft-blake2",
+    "rust-smallft-keccak-c",
+    "rust-smallft-asm-sha2-hw",
+    "rust-smallft-asm-blake2",
+    "rust-smallft-asm-keccak-c",
+    "rust-xxl-sha2-hw",
+    "rust-xxl-blake2",
+    "rust-xxl-keccak-c",
+    "rust-ext-stats-sha2-hw",
+    "rust-ext-stats-blake2",
+    "rust-ext-stats-keccak-c",
+    "rust-smallft-stats-sha2-hw",
+    "rust-smallft-stats-blake2",
+    "rust-smallft-stats-keccak-c",
+    "rust-smallft-asm-cut-sha2-hw",
+    "rust-smallft-asm-cut-blake2",
+    "rust-smallft-asm-cut-keccak-c",
+    "rust-ext-asm-cut-sha2-hw",
+    "rust-ext-asm-cut-blake2",
+    "rust-ext-asm-cut-keccak-c",
+    "rust-hotz-asm-cut-sha2-hw",
+    "rust-hotz-asm-cut-blake2",
+    "rust-hotz-asm-cut-keccak-c",
+    # The multi-variant image's small C signer (sec/slh/small/).
+    "c-small-sha2-hw",
+    "c-small-blake2",
+    "c-small-keccak-c",
 )
 # Backends of one set only: BLAKE2 is Bonsai's (ZIP 274), Keccak-256 over
 # ADRS leanSPHINCS's of EIP-8504, over ADRSc that of EIP-8141.
-_ONLY = {"blake2": ("bonsai",), "keccak": ("eip8504",), "keccak-c": ("eip8141",)}
+_ONLY = {
+    "blake2": ("bonsai",),
+    "keccak": ("eip8504",),
+    "keccak-c": ("eip8141",),
+    "rust-blake2": ("bonsai",),
+    "rust-keccak-c": ("eip8141",),
+    "rust-keccak": ("eip8504",),
+}
+
+
+_ERR_OPS = (
+    "-",
+    "keygen",
+    "sign",
+    "verify",
+    "sign-begin",
+    "sign-step",
+    "sign-finish",
+    "keygen-begin",
+    "keygen-step",
+    "keygen-finish",
+    "check",
+    "kat",
+    "official",
+)
+_ERR_WHY = (
+    "refused",
+    "InvalidParams",
+    "BackendMismatch",
+    "Unsupported",
+    "BadLength",
+    "BufferTooSmall",
+    "Grinding",
+    "RootMismatch",
+    "Fault",
+    "Locked",
+    "NotRedundant",
+    "Inactive",
+    "unfinished",
+    "sig differs",
+    "PK.root differs",
+    "rejected",
+)
+
+
+def _why(variant: int, params: int, work: bytearray | None) -> str:
+    """Why a Rust variant's last operation failed, for the error message:
+    " (rust <op> <reason> step <n> at <progress>/1000)"; "" for the C."""
+    if not VARIANTS[variant].startswith("rust-"):
+        return ""
+    try:
+        code = slh_benchmark.run_value(
+            LAST_ERROR, variant, params, work if work is not None else bytearray()
+        )
+    except Exception:
+        return ""
+    if not code:
+        return ""
+    op = code >> 28
+    return " (rust %s %s step %d at %d/1000)" % (
+        _ERR_OPS[op] if op < len(_ERR_OPS) else str(op),
+        _ERR_WHY[(code >> 24) & 0xF],
+        (code >> 12) & 0xFFF,
+        code & 0xFFF,
+    )
+
+
+RUST_STATS = 22
+_STAT_NAMES = (
+    "cyc",
+    "F",
+    "thash",
+    "thash#",
+    "T",
+    "T#",
+    "chain",
+    "chain#",
+    "wots",
+    "wots#",
+    "fleaf",
+    "fleaf#",
+    "ftree",
+    "ftree#",
+    "polls",
+    "rng",
+)
+
+
+def _stats_reset(variant: int, params: int, work: bytearray) -> bool:
+    """Resets the Rust HASH backend's counters; whether the build has them."""
+    if not VARIANTS[variant].startswith("rust-"):
+        return False
+    return bool(slh_benchmark.run_value(RUST_STATS | 0xFF << 24, variant, params, work))
+
+
+def _stats(op: int, variant: int, params: int, work: bytearray) -> str:
+    """The counters as "<op>[name=value,...]"."""
+    vals = [
+        "%s=%d"
+        % (n, slh_benchmark.run_value(RUST_STATS | i << 24, variant, params, work))
+        for i, n in enumerate(_STAT_NAMES)
+    ]
+    return "%s[%s]" % (_OP_LABELS.get(op, str(op)), ",".join(vals))
+
+
+def _hash(variant: str) -> str:
+    """The backend's hash, whichever signer runs it (rust-* the Rust one,
+    rust-<instance>-* a multi-variant image's)."""
+    if variant.startswith(("rust-", "c-small-")):
+        for h in ("sha2-hw", "blake2", "keccak-c", "keccak", "sha2"):
+            if variant.endswith("-" + h):
+                return "sha2-hw-reseed" if h == "sha2-hw" else h
+    return variant
+
+
+def _only(variant: str) -> tuple:
+    """The sets a backend computes (BLAKE2: Bonsai's, Keccak: leanSPHINCS's)."""
+    if variant.startswith(("rust-", "c-small-")):
+        return _ONLY.get(_hash(variant), PARAMS)
+    return _ONLY.get(variant, PARAMS)
+
+
 PARAMS = ("128s", "shrincs", "bonsai", "eip8504", "eip8141")
 _TITLES = (
     "SLH-DSA-128s",
@@ -106,6 +282,7 @@ _NETWORKS = {
 def _networks(variant: str, params: str) -> str:
     """The networks line of the screen: the networks using this scheme with
     this backend's hash; with another hash, "<scheme> alt. candidate"."""
+    variant = _hash(variant)
     family = "sha2" if variant.startswith("sha2") else variant
     entries = _NETWORKS.get(params, ())
     for fam, networks, _ in entries:
@@ -216,7 +393,13 @@ _STEPS = {
 }
 # The world's SHA-2 backend: the HASH one, or where there is none (the
 # coreapp, the emulator) the software one of the build (SLH_SMALL).
-_STEPPED_VARIANTS = ("sha2-hw-reseed", "sha2-opt", "sha2-small")
+_STEPPED_VARIANTS = (
+    "sha2-hw-reseed",
+    "sha2-opt",
+    "sha2-small",
+    "rust-sha2-hw",
+    "rust-sha2",
+) + tuple(v for v in VARIANTS if v.endswith("-sha2-hw"))
 
 _WHERE = {1: "kernel", 2: "secmon", 3: "emulator", 4: "coreapp"}
 
@@ -243,6 +426,11 @@ def _work(variant: int, params: int) -> tuple[bytearray, int]:
         _last["work"] = bytearray(slh_benchmark.work_bytes(variant, params))
         _last["state"] = 0
     return _last["work"], _last["state"]
+
+
+# The part of the progress bar drawn before signing or keygen begins (of
+# 1000), so the bar moves at once.
+_FIRST_PART = const(20)
 
 
 def _paint_progress(
@@ -315,6 +503,9 @@ class SlhDsaBenchmark:
             lines.append("USB IRQ masked")
         return (_TITLES[self.params], "\n".join(lines))
 
+    def _why(self) -> str:
+        return _why(self.variant, self.params, self.work)
+
     def _run_stepped(self, op: int) -> None:
         flags = op & USB_MASKED
         args = (self.variant, self.params, self.work)
@@ -334,9 +525,17 @@ class SlhDsaBenchmark:
                     steps = 2 * steps  # two passes, compared in the last
         times = op & STEP_TIMES
         t = utime.ticks_us()
+        if self.layout is not None:
+            # A first part of the bar at once: begin can take long before
+            # the first step reports (leanSPHINCS grinds R there).
+            t0 = utime.ticks_us()
+            _paint_progress(
+                self.layout, _FIRST_PART, self.description, bool(self.op & BORDER)
+            )
+            self.paint_us += utime.ticks_diff(utime.ticks_us(), t0)
         total = slh_benchmark.run_value(begin | flags, *args)
         if not total:
-            raise ValueError("SLH-DSA operation failed")
+            raise ValueError("SLH-DSA operation failed" + self._why())
         if times:
             self.begin_us = utime.ticks_diff(utime.ticks_us(), t)
             self.step_us = []
@@ -345,16 +544,17 @@ class SlhDsaBenchmark:
             t = utime.ticks_us()
             done = slh_benchmark.run_value(step_op | flags, *args)
             if not done:
-                raise ValueError("SLH-DSA operation failed")
+                raise ValueError("SLH-DSA operation failed" + self._why())
             if times:
                 self.step_us.append(utime.ticks_diff(utime.ticks_us(), t))
             step += 1
             if self.layout is not None:
-                # The bar by work done (FORS ~5%, each layer its share).
+                # The bar by work done (FORS ~5%, each layer its share),
+                # after the first part.
                 t0 = utime.ticks_us()
                 _paint_progress(
                     self.layout,
-                    done * 1000 // total,
+                    _FIRST_PART + done * (1000 - _FIRST_PART) // total,
                     self.description,
                     bool(self.op & BORDER),
                     bool(self.op & SKIP_BUSY),
@@ -367,7 +567,7 @@ class SlhDsaBenchmark:
         if (steps and step != steps) or not slh_benchmark.run_value(
             finish | flags, *args
         ):
-            raise ValueError("SLH-DSA operation failed")
+            raise ValueError("SLH-DSA operation failed" + self._why())
         if times:
             self.finish_us = utime.ticks_diff(utime.ticks_us(), t)
         _last["state"] |= _HAVE_KEY if keygen else _HAVE_SIG
@@ -379,7 +579,7 @@ class SlhDsaBenchmark:
             return
         op &= ~(STEPPED | PROGRESS)
         if not slh_benchmark.run(op, self.variant, self.params, self.work):
-            raise ValueError("SLH-DSA operation failed")
+            raise ValueError("SLH-DSA operation failed" + self._why())
         op &= _OP_MASK
         if op == KEYGEN:
             _last["state"] |= _HAVE_KEY
@@ -446,6 +646,7 @@ class SlhDsaBenchmark:
 
 def _official(variant: str, params: str) -> str | None:
     """Source of the official vectors for a set and backend, if any."""
+    variant = _hash(variant)
     if params == "128s" and variant != "blake2":
         return "ACVP"
     if params == "shrincs" and variant.startswith("sha2"):
@@ -476,6 +677,7 @@ class SlhDsaKnownAnswers:
         self.variant = variant
         self.params = params
         self.where = _WHERE.get(slh_benchmark.where(variant, params, 0), "?")
+        self.stats = ""
 
     def screen(self) -> tuple[str, str]:
         return (
@@ -496,14 +698,26 @@ class SlhDsaKnownAnswers:
         ops = (KEYGEN, SIGN, CHECK, VERIFY)
         if self.official:
             ops = (OFFICIAL,) + ops
+        stats = []
         for op in ops:
+            # Rust variants built with SLH_RUST_HW_STATS=1: the HASH backend's
+            # counters per operation, in the result.
+            counted = _stats_reset(self.variant, self.params, self.work)
             if not slh_benchmark.run(op, self.variant, self.params, self.work):
-                raise ValueError("SLH-DSA test vectors differ")
+                raise ValueError(
+                    "SLH-DSA test vectors differ"
+                    + _why(self.variant, self.params, self.work)
+                )
+            if counted and op in (KEYGEN, SIGN, VERIFY):
+                stats.append(_stats(op, self.variant, self.params, self.work))
+        self.stats = " ".join(stats)
         _last["state"] |= _HAVE_KEY | _HAVE_SIG
 
     def get_result(self, duration_us: int, repetitions: int) -> BenchmarkResult:
         del self.work
         value = (self.official + " ok") if self.official else "ok"
+        if self.stats:
+            value = self.stats + " " + value
         return BenchmarkResult(value=value, unit="")
 
 
@@ -525,7 +739,9 @@ class SlhDsaKat:
 
     def run(self) -> None:
         if not slh_benchmark.run(KAT, self.variant, self.params, None):
-            raise ValueError("SLH-DSA known answers differ")
+            raise ValueError(
+                "SLH-DSA known answers differ" + _why(self.variant, self.params, None)
+            )
 
     def get_result(self, duration_us: int, repetitions: int) -> BenchmarkResult:
         return BenchmarkResult(value="ok", unit="")
@@ -730,8 +946,7 @@ def add_benchmarks(benchmarks: dict) -> None:
         built = [
             p
             for p in range(len(PARAMS))
-            if slh_benchmark.work_bytes(v, p) != 0
-            and PARAMS[p] in _ONLY.get(VARIANTS[v], PARAMS)
+            if slh_benchmark.work_bytes(v, p) != 0 and PARAMS[p] in _only(VARIANTS[v])
         ]
         if built:
             _add(benchmarks, v, built, focused)

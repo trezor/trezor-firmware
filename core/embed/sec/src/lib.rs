@@ -3,6 +3,13 @@
 #![feature(custom_test_frameworks)]
 #![reexport_test_harness_main = "test_main"]
 
+#[cfg(all(feature = "slh_rust", not(slh_rust_off)))]
+mod slh_rust_shared;
+// The Rust signer's glue, one module per instance (sec/build.rs from
+// src/slh_rust.rs; several with slh_rust_multi).
+#[cfg(all(feature = "slh_rust", not(slh_rust_off)))]
+include!(concat!(env!("OUT_DIR"), "/slh_rust_gen.rs"));
+
 #[cfg(test)]
 #[unsafe(no_mangle)]
 pub fn main() -> i32 {

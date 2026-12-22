@@ -159,6 +159,54 @@ pub fn configure_cargo(args: &ResolvedBuildArgs, cmd: &mut process::Command) -> 
         rebuild_std = true;
     }
 
+    // The Rust SLH signer (benchmark builds: rust/trezor-slh in secmon) is
+    // optimized on its own, the rest of the image unchanged: SLH_RUST_OPT
+    // (0, 1, 2, 3, s, z), else 3 in a fast build and "s" in a small one
+    // (SLH_SMALL=1 in SLH_DEFINES_SECURE), as the C signer's -O2 hot paths
+    // and -Os.
+    if args.benchmark {
+        let defines = std::env::var("SLH_DEFINES_SECURE").unwrap_or_default();
+        let small = defines
+            .split_whitespace()
+            .filter_map(|d| d.split_once('='))
+            .filter(|(n, _)| *n == "SLH_SMALL")
+            .next_back()
+            .is_some_and(|(_, v)| v == "1");
+        let opt = match std::env::var("SLH_RUST_OPT") {
+            Ok(o) if !o.is_empty() => o,
+            _ => (if small { "s" } else { "3" }).to_string(),
+        };
+        let value = match opt.as_str() {
+            "0" | "1" | "2" | "3" => opt.clone(),
+            "s" | "z" => format!("\"{opt}\""),
+            _ => bail!("SLH_RUST_OPT: unknown opt-level {opt:?}"),
+        };
+        cmd.args([
+            "--config",
+            &format!("profile.release.package.trezor-slh.opt-level={value}"),
+        ]);
+        // A multi-variant image (SLH_RUST_MULTI=1): the Rust signer in
+        // several configurations (sec's slh_rust_multi), each package at its
+        // opt-level from SLH_RUST_PKG_OPTS ("<package>=<level> ...").
+        if std::env::var("SLH_RUST_MULTI").is_ok_and(|v| v == "1") {
+            if args.project.package_name() == "secmon" {
+                cmd.args(["--features", "sec/slh_rust_multi"]);
+            }
+            let opts = std::env::var("SLH_RUST_PKG_OPTS").unwrap_or_default();
+            for (pkg, level) in opts.split_whitespace().filter_map(|x| x.split_once('=')) {
+                let level = match level {
+                    "0" | "1" | "2" | "3" => level.to_string(),
+                    "s" | "z" => format!("\"{level}\""),
+                    _ => bail!("SLH_RUST_PKG_OPTS: unknown opt-level {level:?}"),
+                };
+                cmd.args([
+                    "--config",
+                    &format!("profile.release.package.{pkg}.opt-level={level}"),
+                ]);
+            }
+        }
+    }
+
     if args.timings {
         cmd.arg("--timings");
     }

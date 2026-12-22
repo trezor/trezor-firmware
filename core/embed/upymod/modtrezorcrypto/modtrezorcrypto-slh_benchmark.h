@@ -94,14 +94,16 @@ static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mod_slh_benchmark_run_obj, 4, 4,
 ///     """An operation whose result is a number: 12 begin a stepped
 ///     signature (returns the total progress), 13 its next step (the
 ///     progress done), 14 finish it (1 if complete); 17 to 19 the same for
-///     a stepped key generation; 0 on failure."""
+///     a stepped key generation; 0 on failure. 21: why the last operation
+///     of a Rust variant failed (sec/slh_rust.h), 0 none."""
 static mp_obj_t mod_slh_benchmark_run_value(size_t n_args,
                                             const mp_obj_t *args) {
   uint32_t op = trezor_obj_get_uint(args[0]);
   uint32_t variant = trezor_obj_get_uint(args[1]);
   uint32_t params = trezor_obj_get_uint(args[2]);
   uint32_t base = op & 0xFF;
-  if (base < SLH_SECURE_OP_SIGN_BEGIN || base > SLH_SECURE_OP_KEYGEN_FINISH) {
+  if ((base < SLH_SECURE_OP_SIGN_BEGIN || base > SLH_SECURE_OP_KEYGEN_FINISH) &&
+      base != SLH_SECURE_OP_LAST_ERROR && base != SLH_SECURE_OP_RUST_STATS) {
     mp_raise_ValueError(MP_ERROR_TEXT("Not a stepped-signing operation"));
   }
   mp_buffer_info_t work = {0};

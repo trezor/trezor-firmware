@@ -14,6 +14,56 @@ models.workspace = true
 rtl.workspace = true
 sys.workspace = true
 
+# The Rust SLH signer next to the C one in benchmark builds (slh_rust),
+# configured as the C signer in the same image: the countermeasures, the
+# schemes, the HASH peripheral backend and fast / small / fast-xxl from the
+# C's defines (SLH_DEFINES_SECURE, trezor-slh's `defines`; unset, the C's
+# defaults).
+[dependencies.trezor-slh]
+path = "../../../rust/trezor-slh"
+optional = true
+default-features = false
+features = [
+    "sha2",
+    "defines",
+]
+
+[dependencies.trezor-slh-lean]
+path = "../../../rust/trezor-slh/instances/lean"
+optional = true
+
+[dependencies.trezor-slh-ext]
+path = "../../../rust/trezor-slh/instances/ext"
+optional = true
+
+[dependencies.trezor-slh-hotz]
+path = "../../../rust/trezor-slh/instances/hotz"
+optional = true
+
+[dependencies.trezor-slh-o2]
+path = "../../../rust/trezor-slh/instances/o2"
+optional = true
+
+[dependencies.trezor-slh-smallft]
+path = "../../../rust/trezor-slh/instances/smallft"
+optional = true
+
+[dependencies.trezor-slh-xxl]
+path = "../../../rust/trezor-slh/instances/xxl"
+optional = true
+
+[dependencies.trezor-slh-smallft-cut]
+path = "../../../rust/trezor-slh/instances/smallft-cut"
+optional = true
+
+[dependencies.trezor-slh-ext-cut]
+path = "../../../rust/trezor-slh/instances/ext-cut"
+optional = true
+
+[dependencies.trezor-slh-hotz-cut]
+path = "../../../rust/trezor-slh/instances/hotz-cut"
+optional = true
+
 [features]
 
 # --------------------------------------------------------------------------
@@ -57,6 +107,13 @@ secmon_verification = []
 secret = []
 secure_aes = []
 slh_bench = []
+# The Rust signer (rust/trezor-slh) next to the C one in the benchmark
+# (sec/src/slh_rust.rs): its variants rust-sha2, rust-blake2, rust-keccak-c.
+slh_rust = ["dep:trezor-slh"]
+# A multi-variant benchmark image: the Rust signer in several
+# configurations at once (rust/trezor-slh/instances, the glue instances of
+# src/slh_rust_cfg.rs; xtask: SLH_RUST_MULTI=1).
+slh_rust_multi = ["dep:trezor-slh-smallft-cut", "dep:trezor-slh-ext-cut", "dep:trezor-slh-hotz-cut", "slh_rust", "dep:trezor-slh-lean", "dep:trezor-slh-ext", "dep:trezor-slh-hotz", "dep:trezor-slh-o2", "dep:trezor-slh-smallft", "dep:trezor-slh-xxl"]
 # The signer itself (sec/slh): only where it runs, secmon (or the coreapp of
 # a model without secmon); the kernel only forwards the calls to secmon.
 slh_signer = ["slh_bench"]

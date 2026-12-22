@@ -57,7 +57,26 @@ mod trustzone;
 #[path = "unit_properties/build.rs"]
 mod unit_properties;
 
+include!("src/slh_rust_cfg.rs");
+
 fn main() -> Result<()> {
+    // The Rust SLH signer's glue (sec/src/slh_rust.rs) compiles what
+    // trezor-slh has (its build script's switches, from SLH_DEFINES_SECURE).
+    // The HASH peripheral backend where the C one is (slh/build.rs).
+    let hw = cfg!(feature = "secure_mode")
+        && cfg!(feature = "kernel_mode")
+        && cfg!(feature = "hash_processor")
+        && cfg!(feature = "mcu_stm32u5")
+        && cfg!(not(feature = "emulator"));
+    slh_rust_cfgs(hw, false);
+    if std::env::var_os("CARGO_FEATURE_SLH_RUST").is_some() {
+        slh_rust_generate(
+            "src/slh_rust.rs",
+            hw,
+            false,
+            std::env::var_os("CARGO_FEATURE_SLH_RUST_MULTI").is_some(),
+        );
+    }
     xbuild::build(|lib| {
         lib.import_lib("sys")?;
 
