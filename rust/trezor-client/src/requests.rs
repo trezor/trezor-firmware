@@ -182,6 +182,11 @@ pub fn apply_settings(
     req
 }
 
+/// Get hardened BIP-32 index.
+pub const fn h_(index: u32) -> u32 {
+    index | 0x8000_0000u32
+}
+
 #[cfg(feature = "bitcoin")]
 pub use self::bitcoin::*;
 
@@ -461,7 +466,7 @@ mod tests {
 
         let path = DerivationPath::from_str("m/84h/1h/0h/0/5").unwrap();
         let req = get_address(&path, protos::InputScriptType::SPENDWITNESS, Network::Signet, true);
-        assert_eq!(req.address_n, [84 | 1 << 31, 1 | 1 << 31, 1 << 31, 0, 5]);
+        assert_eq!(req.address_n, [h_(84), h_(1), h_(0), 0, 5]);
         assert_eq!(req.coin_name(), "Signet");
         assert!(req.show_display());
         // Not normalized, not even text.
@@ -508,7 +513,7 @@ mod tests {
         let path = DerivationPath::from_str("m/84h/1h/0h/1/0").unwrap();
         let ack = tx_ack_change_output(Amount::from_sat(5), &path, OutputScriptType::PAYTOWITNESS);
         let tx_output = &ack.tx.outputs[0];
-        assert_eq!(tx_output.address_n, [84 | 1 << 31, 1 | 1 << 31, 1 << 31, 1, 0]);
+        assert_eq!(tx_output.address_n, [h_(84), h_(1), h_(0), 1, 0]);
         assert_eq!(tx_output.script_type(), OutputScriptType::PAYTOWITNESS);
         assert!(!tx_output.has_address());
     }

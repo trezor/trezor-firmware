@@ -104,7 +104,7 @@ mod tests {
         IdentityType,
     };
 
-    use super::*;
+    use super::{requests::h_, *};
 
     fn test_config() -> Config {
         Config::new("trezor-client tests")
@@ -866,7 +866,7 @@ mod tests {
         let signature = emulator
             .ethereum_sign_tx(
                 // default ETH path
-                vec![44 + (1 << 31), 60 + (1 << 31), 1 << 31, 0, 0],
+                vec![h_(44), h_(60), h_(0), 0, 0],
                 vec![],
                 vec![],
                 vec![],
