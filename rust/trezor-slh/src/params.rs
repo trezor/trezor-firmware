@@ -296,10 +296,13 @@ impl Params {
         }
     }
 
-    /// Bytes of SK.seed and SK.prf.
+    /// Bytes of SK.seed and SK.prf (of a valid set: n..=MAX_SK, so a
+    /// constant in a build limited to 16, as n).
     #[inline]
     pub fn sk_bytes(&self) -> usize {
-        if self.sk_len != 0 {
+        if MAX_SK == 16 {
+            16
+        } else if self.sk_len != 0 {
             usize::from(self.sk_len)
         } else {
             self.n()
@@ -365,11 +368,13 @@ impl Params {
     /// and for WOTS+C an encoding that fits n bytes and a reachable target
     /// sum; k 1..MAX_K and a 1..MAX_TREE_H; a digest of at most MAX_DIGEST
     /// bytes. Keygen, signing and verification refuse any other set.
+    // Plain comparisons: a range's `contains` is a call at opt-level z.
+    #[allow(clippy::manual_range_contains)]
     pub fn is_valid(&self) -> bool {
         // The stored n: `n()` is for valid sets.
         let n = usize::from(self.n);
         let d = self.d();
-        if !(16..=MAX_N).contains(&n) || !(1..=MAX_D).contains(&d) {
+        if n < 16 || n > MAX_N || d < 1 || d > MAX_D {
             return false;
         }
         for j in 0..d {
@@ -389,7 +394,7 @@ impl Params {
             return false;
         }
         let lw = self.log2_w();
-        if !(1..=MAX_WOTS_LEN).contains(&len) || len * n > MAX_WOTS_LEN * MAX_N {
+        if len < 1 || len > MAX_WOTS_LEN || len * n > MAX_WOTS_LEN * MAX_N {
             return false;
         }
         if (!cfg!(slh_wotsc) && self.wotsc_sum != 0) || (!cfg!(slh_bulk) && self.wots.bulk) {
@@ -465,7 +470,8 @@ impl Params {
         if self.sk_bytes() != self.n() && !backend.long_sk() {
             return false;
         }
-        if backend.max_n() != 0 && self.n() > backend.max_n() {
+        let max_n = backend.max_n();
+        if max_n != 0 && self.n() > max_n {
             return false;
         }
         match backend.dedicated_mode() {

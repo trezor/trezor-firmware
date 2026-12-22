@@ -219,13 +219,15 @@ impl HashCtx {
     /// PK.seed.
     #[inline]
     pub fn pk_seed(&self) -> &[u8] {
-        &self.pk_seed[..self.n()]
+        self.pk_seed.get(..self.n()).unwrap_or_default()
     }
 
-    /// SK.seed, as PRF takes it.
+    /// SK.seed, as PRF takes it (n bytes, or the set's longer SK.seed: a
+    /// constant in a build limited to 16 bytes, as n).
     #[inline]
     pub fn sk_seed(&self) -> &[u8] {
-        &self.sk_seed[..self.sk_len]
+        let len = if MAX_SK == 16 { 16 } else { self.sk_len };
+        self.sk_seed.get(..len).unwrap_or_default()
     }
 }
 
