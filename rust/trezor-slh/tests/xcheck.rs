@@ -2,6 +2,10 @@
 //! holds its public keys, top caches and signature hashes (written by
 //! `make -C core/embed/sec/slh/tests rust_xcheck`, rust_xcheck.c; every C
 //! signature passed slh_verify there). SLH_XCHECK overrides the file.
+//!
+//! With `p128f`, tests/data/xcheck_128f.txt: the same for SLH-DSA-*-128f
+//! (`make rust_xcheck_128f`: the C built with the set, its SHA-2 keys and
+//! signatures also those of the vendored sphincsplus).
 
 mod common;
 use common::{hex, pattern};
@@ -102,7 +106,23 @@ fn sets() -> Vec<Params> {
         PARAMS_128S,
         set("shrincs", 16, &[(9, 9); 5], 35, 16, false, 0, 0, 10, 13, 0, D),
         set("leansphincs160", 20, &[(5, 5), (5, 5), (20, 10)], 40, 16, true, 375, 0, 17, 10, 32, MsgMode::LeanSphincs160),
+        // xcheck_128f.txt: the set, and rust_xcheck.c's `checks_128f`.
+        #[cfg(feature = "p128f")]
+        trezor_slh::PARAMS_128F,
+        #[cfg(feature = "p128f")]
+        set("d22", 16, &[(2, 2); 22], 35, 16, false, 0, 0, 4, 4, 0, D),
+        #[cfg(feature = "p128f")]
+        Params { d: 23, ..set("d23", 16, &[(2, 2); 22], 35, 16, false, 0, 0, 4, 4, 0, D) },
+        #[cfg(feature = "p128f")]
+        set("k33", 16, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 33, 4, 0, D),
+        #[cfg(feature = "p128f")]
+        set("k34", 16, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 34, 4, 0, D),
     ]
+}
+
+/// The sets of xcheck.txt (the rest are xcheck_128f.txt's).
+fn base_sets() -> usize {
+    sets().len() - if cfg!(feature = "p128f") { 5 } else { 0 }
 }
 
 fn find(name: &str) -> Params {
@@ -160,14 +180,10 @@ fn lines(text: &str, kind: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-#[test]
-fn params_valid_and_backend_fits() {
-    if !common::FULL_LIMITS {
-        return; // the file's verdicts are for the crate's own limits
-    }
-    let text = data();
-    let v = lines(&text, "VALID");
-    assert_eq!(v.len(), sets().len());
+/// The VALID lines of `text`: params_valid and backend_fits as the C's.
+fn valid_lines(text: &str, count: usize) {
+    let v = lines(text, "VALID");
+    assert_eq!(v.len(), count);
     for f in v {
         let p = find(&f[0]);
         // ZIP 274 sets are valid with its hashing only (`bonsai`, as the C
@@ -194,10 +210,28 @@ fn params_valid_and_backend_fits() {
 }
 
 #[test]
-fn keys_and_signatures() {
-    let text = data();
+fn params_valid_and_backend_fits() {
+    // The file's verdicts are for the crate's own limits, without `p128f`
+    // (which widens them: its verdicts are xcheck_128f.txt's).
+    if !common::FULL_LIMITS || trezor_slh::MAX_D != 7 || trezor_slh::MAX_K != 24 {
+        return;
+    }
+    valid_lines(&data(), base_sets());
+}
+
+/// SLH-DSA-*-128f and the limits it brings (22 layers, 33 FORS trees).
+#[cfg(feature = "p128f")]
+#[test]
+fn p128f_params_valid() {
+    assert_eq!((trezor_slh::MAX_D, trezor_slh::MAX_K), (22, 33));
+    valid_lines(include_str!("data/xcheck_128f.txt"), 5);
+}
+
+/// The KEY and SIG lines of `text`: (keys, signatures, keys on backends this
+/// build leaves out, keys on the HASH peripheral model).
+fn keys_and_sigs(text: &str) -> (usize, usize, usize, usize) {
     let mut keys = 0;
-    for f in lines(&text, "KEYFAIL") {
+    for f in lines(text, "KEYFAIL") {
         if !common::FULL_LIMITS {
             break;
         }
@@ -216,7 +250,7 @@ fn keys_and_signatures() {
     // Each key on its backend; the n = 16 SHA-2 ones also on the HASH
     // peripheral backend (its engine model), as the C checks sha2-hw-reseed.
     let mut jobs = vec![];
-    for f in lines(&text, "KEY") {
+    for f in lines(text, "KEY") {
         let Some(b) = backend(&f[1]) else {
             skipped += 1;
             continue;
@@ -258,7 +292,7 @@ fn keys_and_signatures() {
         assert_eq!(k2.pk_root, key.pk_root);
         keys += 1;
         let mut sig = vec![0u8; trezor_slh::sig_bytes(&p)];
-        for g in lines(&text, "SIG")
+        for g in lines(text, "SIG")
             .into_iter()
             .filter(|g| g[0] == f[0] && g[1] == f[1] && g[2] == f[2])
         {
@@ -301,6 +335,13 @@ fn keys_and_signatures() {
          signatures byte-exact with the C ({skipped} keys on backends this \
          build leaves out)"
     );
+    (keys, sigs, skipped, hw)
+}
+
+#[test]
+fn keys_and_signatures() {
+    let (_, sigs, skipped, hw) = keys_and_sigs(&data());
+    let _ = hw;
     if !common::FULL_LIMITS {
         assert!(sigs > 0);
         return;
@@ -311,14 +352,26 @@ fn keys_and_signatures() {
     assert!(sigs >= 170);
 }
 
-/// Stepped signing (a step per FORS tree; redundant where built) releases
-/// the C's bytes: every small set's signature and 128s's first.
+/// SLH-DSA-*-128f: three keys on SHA-2 and on SHAKE, four signatures each,
+/// the C's (and for SHA-2 the vendored sphincsplus's) bytes; the SHA-2 ones
+/// also on the HASH peripheral backend.
+#[cfg(feature = "p128f")]
 #[test]
-fn stepped_signatures() {
-    let text = data();
+fn p128f_keys_and_signatures() {
+    let (keys, sigs, skipped, hw) = keys_and_sigs(include_str!("data/xcheck_128f.txt"));
+    assert_eq!(skipped, 0);
+    let _ = hw;
+    #[cfg(slh_stm32_hash)]
+    assert_eq!(hw, 3);
+    assert_eq!((keys - hw, sigs - 4 * hw), (6, 24));
+}
+
+/// The SIG lines of `text` signed in steps (a step per FORS tree; redundant
+/// where built): the signatures.
+fn stepped_sigs(text: &str) -> usize {
     let mut sigs = 0;
     let mut jobs = vec![];
-    for f in lines(&text, "KEY") {
+    for f in lines(text, "KEY") {
         let Some(b) = backend(&f[1]) else { continue };
         if !common::FULL_LIMITS && !find(&f[0]).is_valid() {
             continue; // beyond a firmware profile's limits
@@ -337,10 +390,10 @@ fn stepped_signatures() {
         let mut cache = vec![0u8; trezor_slh::top_cache_bytes(&p)];
         let key = trezor_slh::keygen(&p, b, &seed, Some(&mut cache)).unwrap();
         let mut sig = vec![0u8; trezor_slh::sig_bytes(&p)];
-        for g in lines(&text, "SIG")
+        for g in lines(text, "SIG")
             .into_iter()
             .filter(|g| g[0] == f[0] && g[1] == f[1] && g[2] == f[2])
-            .filter(|g| p.name.starts_with("tiny") || g[3] == "0")
+            .filter(|g| p.name.starts_with("tiny") || p.name == "128f" || g[3] == "0")
         {
             let (len, salt): (usize, u8) = (g[3].parse().unwrap(), g[4].parse().unwrap());
             let msg = pattern(len, salt);
@@ -376,5 +429,22 @@ fn stepped_signatures() {
         }
     }
     eprintln!("stepped: {sigs} signatures byte-exact with the C");
+    sigs
+}
+
+/// Stepped signing (a step per FORS tree; redundant where built) releases
+/// the C's bytes: every small set's signature and 128s's first.
+#[test]
+fn stepped_signatures() {
+    let sigs = stepped_sigs(&data());
     assert!(sigs >= if common::FULL_LIMITS { 160 } else { 1 });
+}
+
+/// SLH-DSA-*-128f in steps (110 with the redundant computation: 33 FORS
+/// trees and 22 layers, twice): every signature of xcheck_128f.txt.
+#[cfg(feature = "p128f")]
+#[test]
+fn p128f_stepped_signatures() {
+    let sigs = stepped_sigs(include_str!("data/xcheck_128f.txt"));
+    assert_eq!(sigs, if cfg!(slh_stm32_hash) { 36 } else { 24 });
 }

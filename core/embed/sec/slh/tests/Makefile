@@ -140,12 +140,14 @@ profiles: test_secure_bench_128s_shrincs test_secure_bench_whole \
 
 # Official FIPS 205 vectors: ACVP_DIR holds keyGen.json, sigGen.json and
 # sigVer.json from usnistgov/ACVP-Server gen-val/json-files/SLH-DSA-*-FIPS205
-# (internalProjection.json).
+# (internalProjection.json). The 128s sets, then the 128f ones in a build
+# with that set (test_slh_acvp_128f, below).
 ACVP_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) test_slh_acvp.c
 
-acvp: test_slh_acvp
+acvp: test_slh_acvp test_slh_acvp_128f
 	$(PYTHON) acvp_vectors.py $(ACVP_DIR) > acvp_vectors.txt
 	./test_slh_acvp acvp_vectors.txt
+	./test_slh_acvp_128f acvp_vectors.txt 128f
 
 # The device's official vectors (known-answers): ACVP, the SHRINCS BIP,
 # ZIP 274, leanSPHINCS-128 and leanSPHINCS-160 (ACVP_DIR, BONSAI_KAT, LEANSPHINCS128_DIR,
@@ -198,9 +200,46 @@ test_128_24: $(P128_24_SRCS) ref_sign_128_24.o ../inc/sec/slh_sign.h
 		$(P128_24_SRCS) ref_sign_128_24.o
 
 # SLH-DSA-SHA2-128f (FIPS 205; SLH_HAVE_128F with the limits it needs, 22
-# layers and 33 FORS trees: P128F): the secure entry point with the set, in
-# the full profile and in secmon's.
+# layers and 33 FORS trees: P128F): `make test128f`.
+# - test_128f: against the vendored sphincsplus (sphincs-sha2-128f), keys,
+#   signatures and verification each way, on every SHA-2 backend;
+# - test_slh_sign_128f: every backend and signing mode (`128f`), and the
+#   fault tests on the set (`fault`: 33 trees, the 64-bit set of FORS trees
+#   done) in each redundancy mode: per unit (the default; with every
+#   refusal counted too), per step, whole, pass-1 hash;
+# - test_secure_bench_128f: the secure entry point with the set, in the
+#   full profile and in secmon's.
+# `make acvp` checks its NIST ACVP vectors (test_slh_acvp_128f).
 P128F := -DSLH_HAVE_128F=1 -DSLH_MAX_D=22 -DSLH_MAX_K=33
+
+ref_sign_128f.o: $(SIGN_REF_SRCS)
+	$(CC) -std=gnu11 -O2 -I$(REF) -DPARAMS=sphincs-sha2-128f -r -nostdlib \
+		-o $@ $(SIGN_REF_SRCS)
+
+P128F_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
+	test_128f.c
+
+test_128f: $(P128F_SRCS) ref_sign_128f.o ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) $(P128F) -o $@ $(P128F_SRCS) ref_sign_128f.o
+
+test_slh_sign_128f: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) $(P128F) -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
+
+test_slh_sign_128f_count: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) $(P128F) -DSLH_COUNT_REFUSALS=1 -o $@ \
+		$(filter %.c,$(SIGN_SRCS)) ref_sign.o
+
+test_slh_sign_128f_per_step: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) $(P128F) -DSLH_REDUNDANT_PER_STEP=1 -o $@ \
+		$(filter %.c,$(SIGN_SRCS)) ref_sign.o
+
+test_slh_sign_128f_whole: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) $(P128F) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0 \
+		-o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
+
+test_slh_sign_128f_hash1: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) $(P128F) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_PASS1_HASH=1 \
+		-o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
 
 test_secure_bench_128f: $(SECURE_SRCS) ../inc/sec/slh_secure_bench.h \
 		../bench/slh_secure_bench_vectors.h \
@@ -211,6 +250,23 @@ test_secure_bench_128f: $(SECURE_SRCS) ../inc/sec/slh_secure_bench.h \
 test_secure_bench_128f_secmon: $(SECURE_SRCS)
 	$(CC) $(CFLAGS) $(SECURE_PROFILE) $(P128F) -o $@ \
 		$(filter-out ../slh_hash_keccak.c ../slh_hash_blake2.c,$(SECURE_SRCS))
+
+test_slh_acvp_128f: $(ACVP_SRCS) ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) $(P128F) -o $@ $(ACVP_SRCS)
+
+test128f: test_128f test_slh_sign_128f test_slh_sign_128f_count \
+		test_slh_sign_128f_per_step test_slh_sign_128f_whole \
+		test_slh_sign_128f_hash1 test_secure_bench_128f \
+		test_secure_bench_128f_secmon
+	./test_128f
+	./test_slh_sign_128f 128f
+	./test_slh_sign_128f fault
+	./test_slh_sign_128f_count fault
+	./test_slh_sign_128f_per_step fault
+	./test_slh_sign_128f_whole fault
+	./test_slh_sign_128f_hash1 fault
+	./test_secure_bench_128f
+	./test_secure_bench_128f_secmon
 
 # leanSPHINCS-160 (EIP-8141) vectors: LEANSPHINCS160_DIR holds ethereum/lean-sphincs's
 # formal/Tests/Spec.lean and evm/test/LeanSphincs.t.sol at the commit the
@@ -239,6 +295,17 @@ rust_xcheck: $(RUST_XCHECK_SRCS) ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -DSLH_MAX_WOTS_LEN=68 -o $@ $(RUST_XCHECK_SRCS) \
 		../slh_shrincs.c ../slh_bonsai.c ../slh_leansphincs160.c ../slh_leansphincs128.c
 	./rust_xcheck > $(RUST_XCHECK_OUT)
+
+# The same for SLH-DSA-*-128f and the port's `p128f` (tests/data/
+# xcheck_128f.txt): the C built with the set, its SHA-2 keys and signatures
+# first compared with the vendored sphincsplus (sphincs-sha2-128f).
+RUST_XCHECK_128F_OUT := $(ROOT)/rust/trezor-slh/tests/data/xcheck_128f.txt
+
+rust_xcheck_128f: $(RUST_XCHECK_SRCS) ref_sign_128f.o ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) $(P128F) -DSLH_MAX_WOTS_LEN=68 -o $@ $(RUST_XCHECK_SRCS) \
+		../slh_shrincs.c ../slh_bonsai.c ../slh_leansphincs160.c ../slh_leansphincs128.c \
+		ref_sign_128f.o
+	./rust_xcheck_128f 128f > $(RUST_XCHECK_128F_OUT)
 
 # The Rust signer's benchmark variants through the C dispatcher (SLH_RUST),
 # as secmon runs them: the glue (../../src/slh_rust.rs) built for the host
@@ -287,7 +354,7 @@ hw_wots_unicorn:
 	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I hw_wots_unicorn.py $(ELF)
 
 clean:
-	rm -f rust_xcheck test_secure_bench_128f test_secure_bench_128f_secmon test_secure_bench_rust_128f test_secure_bench_rust_multi_128f test_secure_bench_rust test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt ref.o ref_sign.o
+	rm -f rust_xcheck rust_xcheck_128f test_secure_bench_rust_128f test_secure_bench_rust_multi_128f test_secure_bench_rust test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_slh_acvp_128f test_128f ref_sign_128f.o test_slh_sign_128f test_slh_sign_128f_count test_slh_sign_128f_per_step test_slh_sign_128f_whole test_slh_sign_128f_hash1 test_secure_bench_128f test_secure_bench_128f_secmon test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt ref.o ref_sign.o
 	rm -rf shuffle_fault_out
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
@@ -362,16 +429,22 @@ production_rust:
 # SLIP 27 / SLIP 28 test vectors (slip28_vectors.py), public keys by this
 # framework's key generation, into slip28_vectors.json and .md;
 # SLIP27_VECTORS="<vectors.json> ..." also checks published SLIP 27 vectors.
+# A group of its own, the Starknet L1 account keys (starknet-l1's wallet
+# key derivation, SLH-DSA-SHA2-128s and -128f: the key generation is built
+# with SLH_HAVE_128F); STARKNET_L1_VECTORS=<wallet_key_derivation_vectors.json>
+# (fetch_vectors.sh) also checks that project's vectors, from the mnemonic
+# to the public key.
 slip27_keygen: $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
 		../slh_shrincs.c ../slh_bonsai.c ../slh_leansphincs160.c ../slh_leansphincs128.c \
 		slip27_keygen.c
-	$(CC) $(CFLAGS) -o $@ $(filter %.c,$^)
+	$(CC) $(CFLAGS) $(P128F) -o $@ $(filter %.c,$^)
 
 slip28: slip27_keygen
 	$(PYTHON) slip28_vectors.py --markdown slip28_vectors.md \
-		$(foreach v,$(SLIP27_VECTORS),--check-slip27 $(v)) > slip28_vectors.json
+		$(foreach v,$(SLIP27_VECTORS),--check-slip27 $(v)) \
+		$(foreach v,$(STARKNET_L1_VECTORS),--check-starknet-l1 $(v)) > slip28_vectors.json
 
-.PHONY: hw_wots_unicorn test_secure_bench_rust_multi test_secure_bench_rust_128f test_secure_bench_rust_multi_128f test slip28 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_glue_lib test_secure_bench_rust production production_rust
+.PHONY: hw_wots_unicorn test_secure_bench_rust_multi test_secure_bench_rust_128f test_secure_bench_rust_multi_128f test test128f slip28 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust production production_rust
 
 # The shuffles against the same fault at the same pass-relative offset in
 # both redundant computations (test_slh_shuffle_fault.c): a binary per

@@ -1,4 +1,5 @@
-//! NIST ACVP SLH-DSA-SHA2-128s and SLH-DSA-SHAKE-128s vectors
+//! NIST ACVP SLH-DSA-SHA2-128s and SLH-DSA-SHAKE-128s vectors, and with
+//! `p128f` SLH-DSA-SHA2-128f's and SLH-DSA-SHAKE-128f's
 //! (usnistgov/ACVP-Server, gen-val/json-files/SLH-DSA-*-FIPS205/
 //! internalProjection.json): keyGen, sigGen and sigVer, the internal
 //! interface and the external interface's pure mode (M' framed here). The
@@ -10,7 +11,10 @@
 mod common;
 use common::{Json, parse_json, unhex};
 use std::path::PathBuf;
-use trezor_slh::{Backend, Key, PARAMS_128S, Sha2, Shake};
+use trezor_slh::{Backend, Key, PARAMS_128S, Params, Sha2, Shake};
+
+/// The parameter sets tested: 128s, and 128f where built.
+const SETS: usize = if cfg!(feature = "p128f") { 2 } else { 1 };
 
 fn load(name: &str) -> Option<Json> {
     let Some(dir) = std::env::var_os("SLH_VECTORS") else {
@@ -22,19 +26,24 @@ fn load(name: &str) -> Option<Json> {
     Some(parse_json(&text))
 }
 
-/// The 128s groups: (backend, group).
-fn groups(j: &Json) -> Vec<(&'static dyn Backend, &Json)> {
+/// The groups of the sets built: (set, backend, group).
+fn groups(j: &Json) -> Vec<(&'static Params, &'static dyn Backend, &Json)> {
     j.get("testGroups")
         .unwrap()
         .arr()
         .iter()
         .filter_map(|g| {
-            let b: &'static dyn Backend = match g.get("parameterSet").unwrap().str() {
-                "SLH-DSA-SHA2-128s" => &Sha2,
-                "SLH-DSA-SHAKE-128s" => &Shake,
-                _ => return None,
-            };
-            Some((b, g))
+            let (p, b): (&'static Params, &'static dyn Backend) =
+                match g.get("parameterSet").unwrap().str() {
+                    "SLH-DSA-SHA2-128s" => (&PARAMS_128S, &Sha2),
+                    "SLH-DSA-SHAKE-128s" => (&PARAMS_128S, &Shake),
+                    #[cfg(feature = "p128f")]
+                    "SLH-DSA-SHA2-128f" => (&trezor_slh::PARAMS_128F, &Sha2),
+                    #[cfg(feature = "p128f")]
+                    "SLH-DSA-SHAKE-128f" => (&trezor_slh::PARAMS_128F, &Shake),
+                    _ => return None,
+                };
+            Some((p, b, g))
         })
         .collect()
 }
@@ -60,19 +69,26 @@ fn m_prime(g: &Json, t: &Json) -> Option<Vec<u8>> {
 fn acvp_keygen() {
     let Some(j) = load("keyGen") else { return };
     let mut count = 0;
-    for (b, g) in groups(&j) {
+    for (p, b, g) in groups(&j) {
         for t in g.get("tests").unwrap().arr() {
             let mut seed = unhex(t.get("skSeed").unwrap().str());
             seed.extend(unhex(t.get("skPrf").unwrap().str()));
             seed.extend(unhex(t.get("pkSeed").unwrap().str()));
             let pk = unhex(t.get("pk").unwrap().str());
-            let key = trezor_slh::keygen(&PARAMS_128S, b, &seed, None).unwrap();
+            let key = trezor_slh::keygen(p, b, &seed, None).unwrap();
             assert_eq!(&key.pk_seed[..16], &pk[..16]);
-            assert_eq!(&key.pk_root[..16], &pk[16..], "keyGen {}", b.name());
+            assert_eq!(
+                &key.pk_root[..16],
+                &pk[16..],
+                "keyGen {} {}",
+                p.name,
+                b.name()
+            );
             count += 1;
         }
     }
-    assert_eq!(count, 20);
+    // 10 per set and hash.
+    assert_eq!(count, 20 * SETS);
     eprintln!("ACVP keyGen: {count} pass");
 }
 
@@ -80,19 +96,19 @@ fn acvp_keygen() {
 fn acvp_siggen() {
     let Some(j) = load("sigGen") else { return };
     let (mut count, mut skipped) = (0, 0);
-    let mut sig = vec![0u8; trezor_slh::sig_bytes(&PARAMS_128S)];
-    for (b, g) in groups(&j) {
+    let mut sig = vec![0u8; trezor_slh::MAX_SIG_BYTES];
+    for (p, b, g) in groups(&j) {
         let det = g.get("deterministic").unwrap().bool();
         for t in g.get("tests").unwrap().arr() {
             let Some(m) = m_prime(g, t) else {
                 skipped += 1;
                 continue;
             };
-            let key = Key::from_bytes(&PARAMS_128S, &unhex(t.get("sk").unwrap().str())).unwrap();
+            let key = Key::from_bytes(p, &unhex(t.get("sk").unwrap().str())).unwrap();
             let rnd = (!det).then(|| unhex(t.get("additionalRandomness").unwrap().str()));
             let want = unhex(t.get("signature").unwrap().str());
             let len = common::sign1(
-                &PARAMS_128S,
+                p,
                 b,
                 &mut common::Mock::new(),
                 &key,
@@ -105,15 +121,17 @@ fn acvp_siggen() {
             assert_eq!(len, want.len());
             assert!(
                 sig[..len] == want[..],
-                "sigGen tcId {} with {}",
+                "sigGen tcId {} {} with {}",
                 t.get("tcId").unwrap().num(),
+                p.name,
                 b.name()
             );
             count += 1;
         }
     }
-    // 7 per group: internal and pure, deterministic and randomized, two sets.
-    assert_eq!(count, 56);
+    // 7 per group: internal and pure, deterministic and randomized, two
+    // hashes, per set.
+    assert_eq!(count, 56 * SETS);
     eprintln!("ACVP sigGen: {count} pass, {skipped} pre-hash skipped");
 }
 
@@ -121,7 +139,7 @@ fn acvp_siggen() {
 fn acvp_sigver() {
     let Some(j) = load("sigVer") else { return };
     let (mut count, mut skipped, mut rejected) = (0, 0, 0);
-    for (b, g) in groups(&j) {
+    for (p, b, g) in groups(&j) {
         for t in g.get("tests").unwrap().arr() {
             let Some(m) = m_prime(g, t) else {
                 skipped += 1;
@@ -130,12 +148,13 @@ fn acvp_sigver() {
             let pk = unhex(t.get("pk").unwrap().str());
             let sig = unhex(t.get("signature").unwrap().str());
             let expect = t.get("testPassed").unwrap().bool();
-            let ok = trezor_slh::verify(&PARAMS_128S, b, &pk[..16], &pk[16..], &m, &sig);
+            let ok = trezor_slh::verify(p, b, &pk[..16], &pk[16..], &m, &sig);
             assert_eq!(
                 ok,
                 expect,
-                "sigVer tcId {} with {} ({})",
+                "sigVer tcId {} {} with {} ({})",
                 t.get("tcId").unwrap().num(),
+                p.name,
                 b.name(),
                 t.get("reason").map_or("", |r| r.str())
             );
@@ -143,7 +162,7 @@ fn acvp_sigver() {
             rejected += usize::from(!expect);
         }
     }
-    assert_eq!(count, 56);
+    assert_eq!(count, 56 * SETS);
     eprintln!(
         "ACVP sigVer: {count} pass ({rejected} invalid rejected), {skipped} pre-hash skipped"
     );

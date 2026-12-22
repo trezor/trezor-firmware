@@ -103,6 +103,15 @@ fn table_sizes() {
     assert_eq!(e8504, trezor_slh::PARAMS_LEANSPHINCS128);
     #[cfg(feature = "p128-24")]
     assert_eq!(trezor_slh::sig_bytes(&trezor_slh::PARAMS_128_24), 3856);
+    #[cfg(feature = "p128f")]
+    {
+        // FIPS 205, Table 2: 17,088-byte signatures; 2^3 top leaves.
+        let p = &trezor_slh::PARAMS_128F;
+        assert_eq!(trezor_slh::sig_bytes(p), 17088);
+        assert_eq!(trezor_slh::top_cache_bytes(p), 8 * 16);
+        assert_eq!(trezor_slh::MAX_SIG_BYTES, 17088);
+        assert!(PARAMS_ALL.iter().any(|q| q.name == "128f"));
+    }
     assert_eq!(trezor_slh::top_cache_bytes(&PARAMS_128S), 512 * 16);
     assert!(
         PARAMS_ALL
@@ -190,6 +199,15 @@ fn tamper_128s() {
     }
 }
 
+#[cfg(feature = "p128f")]
+#[test]
+fn tamper_128f() {
+    for b in backends() {
+        tamper(&trezor_slh::PARAMS_128F, b, true);
+        tamper(&trezor_slh::PARAMS_128F, b, false);
+    }
+}
+
 #[test]
 fn tamper_wotsc_pruned_bulk() {
     for b in backends() {
@@ -249,9 +267,17 @@ fn invalid_params_refused() {
         Params { n: 15, ..base },
         Params { n: 33, ..base },
         Params { d: 0, ..base },
-        Params { d: 8, ..base },
+        // One more than the build's limits (7 and 24; 22 and 33 with
+        // `p128f`).
+        Params {
+            d: (MAX_D + 1) as u8,
+            ..base
+        },
         Params { k: 0, ..base },
-        Params { k: 25, ..base },
+        Params {
+            k: (trezor_slh::MAX_K + 1) as u8,
+            ..base
+        },
         Params { a: 0, ..base },
         Params { a: 25, ..base },
         Params {

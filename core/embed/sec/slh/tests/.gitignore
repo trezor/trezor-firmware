@@ -40,8 +40,17 @@ rust_glue/target-multi/
 test_secure_bench_rust_multi
 shuffle_fault_out/
 test_slh_production
+test_128f
+ref_sign_128f.o
+test_slh_acvp_128f
+test_slh_sign_128f
+test_slh_sign_128f_count
+test_slh_sign_128f_per_step
+test_slh_sign_128f_whole
+test_slh_sign_128f_hash1
 test_secure_bench_128f
 test_secure_bench_128f_secmon
+rust_xcheck_128f
 test_secure_bench_rust_128f
 test_secure_bench_rust_multi_128f
 rust_glue/target-128f/

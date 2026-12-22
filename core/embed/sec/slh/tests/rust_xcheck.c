@@ -7,6 +7,11 @@
 // verified modes must release the same bytes, before a line is written.
 //   ./rust_xcheck > ../../../../../rust/trezor-slh/tests/data/xcheck.txt
 //   ./rust_xcheck bench   (host timings of 128s keygen, sign, verify)
+// Built with SLH-DSA-*-128f (SLH_HAVE_128F and its limits; rust_xcheck_128f)
+// and the vendored sphincsplus of that set:
+//   ./rust_xcheck_128f 128f > .../tests/data/xcheck_128f.txt
+// the set's lines for the port's `p128f`, the SHA-2 keys and signatures
+// first compared with the reference's.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -447,6 +452,92 @@ static void scheme_eip(bool e8141) {
   }
 }
 
+#if SLH_HAVE_128F
+// SLH-DSA-*-128f, for the port's `p128f` (xcheck_128f.txt).
+void ref_slh_sign(unsigned char *pk, unsigned char *sig,
+                  const unsigned char *seed, const unsigned char *optrand,
+                  const unsigned char *m, size_t mlen);
+int ref_slh_accepts(const unsigned char *pk, const unsigned char *sig,
+                    size_t siglen, const unsigned char *m, size_t mlen);
+
+#define H22(h) \
+  H(h, h, h, h, h, h, h, h, h, h, h, h, h, h, h, h, h, h, h, h, h, h)
+// slh_params_valid under the set's limits (22 layers, 33 FORS trees).
+static const slh_params checks_128f[] = {
+    P("d22", 16, 22, H22(2), H22(2), 35, 16, 0, 0, 0, 4, 4, 0, SLH_MSG_DEFAULT),
+    P("d23", 16, 23, H22(2), H22(2), 35, 16, 0, 0, 0, 4, 4, 0, SLH_MSG_DEFAULT),
+    P("k33", 16, 2, H(3, 3), H(3, 3), 35, 16, 0, 0, 0, 33, 4, 0,
+      SLH_MSG_DEFAULT),
+    P("k34", 16, 2, H(3, 3), H(3, 3), 35, 16, 0, 0, 0, 34, 4, 0,
+      SLH_MSG_DEFAULT),
+};
+
+// The SHA-2 keys and signatures run_set prints, against the vendored
+// sphincsplus (sphincs-sha2-128f) first: the same bytes, and each verifier
+// accepts the other's signature.
+static void ref_128f(unsigned seeds, const msg_case *mc, size_t nmc) {
+  const slh_params *p = &slh_params_128f;
+  static uint8_t ref_sig[17088];
+  for (unsigned s = 0; s < seeds; s++) {
+    uint8_t seed[48], ref_pk[32], rnd[16];
+    seed_of(seed, sizeof(seed), s);
+    slh_key key;
+    if (!slh_keygen(p, &slh_hash_sha2, &key, seed, cache[0])) {
+      fail("keygen", p, "sha2");
+    }
+    for (size_t m = 0; m < nmc; m++) {
+      pattern(msgbuf, mc[m].len, mc[m].salt);
+      rand_of(rnd, p->n, s + mc[m].salt);
+      const uint8_t *opt = mc[m].rand ? rnd : key.pk_seed;
+      ref_slh_sign(ref_pk, ref_sig, seed, opt, msgbuf, mc[m].len);
+      size_t len = slh_sign(p, &slh_hash_sha2, &key, msgbuf, mc[m].len, opt,
+                            mc[m].cache ? cache[0] : NULL, sig);
+      if (memcmp(ref_pk, key.pk_seed, 16) != 0 ||
+          memcmp(ref_pk + 16, key.pk_root, 16) != 0) {
+        fail("key differs from sphincsplus", p, "sha2");
+      }
+      if (len != sizeof(ref_sig) || memcmp(sig, ref_sig, len) != 0) {
+        fail("signature differs from sphincsplus", p, "sha2");
+      }
+      if (!ref_slh_accepts(ref_pk, sig, len, msgbuf, mc[m].len) ||
+          !slh_verify(p, &slh_hash_sha2, key.pk_seed, key.pk_root, msgbuf,
+                      mc[m].len, ref_sig, len)) {
+        fail("verification against sphincsplus", p, "sha2");
+      }
+    }
+  }
+}
+
+static void set_128f(void) {
+  printf(
+      "# rust_xcheck.c, SLH-DSA-*-128f (SLH_HAVE_128F, SLH_MAX_D=22, "
+      "SLH_MAX_K=33):\n");
+  printf(
+      "# KEY, SIG and VALID as xcheck.txt; the sha2 keys and signatures "
+      "are also the\n# vendored sphincsplus's (sphincs-sha2-128f)\n");
+  printf("VALID %s %d %d %d\n", slh_params_128f.name,
+         slh_params_valid(&slh_params_128f),
+         slh_backend_fits(&slh_params_128f, &slh_hash_sha2),
+         slh_backend_fits(&slh_params_128f, &slh_hash_shake));
+  for (size_t i = 0; i < sizeof(checks_128f) / sizeof(checks_128f[0]); i++) {
+    printf("VALID %s %d %d %d\n", checks_128f[i].name,
+           slh_params_valid(&checks_128f[i]),
+           slh_backend_fits(&checks_128f[i], &slh_hash_sha2),
+           slh_backend_fits(&checks_128f[i], &slh_hash_shake));
+  }
+  // As 128s: empty, short, medium and long (> 64 KiB) messages,
+  // deterministic and randomized, with and without the top cache.
+  static const msg_case m128f[] = {
+      {0, 0, false, false},
+      {3, 1, true, true},
+      {200, 2, false, true},
+      {70000, 3, true, false},
+  };
+  ref_128f(3, m128f, 4);
+  run_set(&slh_params_128f, 3, m128f, 4, 4, 3);
+}
+#endif
+
 static void schemes(void) {
   printf("# SHRINCS seed# shape depth sk pk\n");
   printf("# SHRSIG seed# case ctx_len  sig_len sha256(sig)\n");
@@ -604,6 +695,12 @@ int main(int argc, char **argv) {
     return slh_sign(&slh_params_128s, &slh_hash_sha2_opt, &key, msgbuf, 32,
                     key.pk_seed, NULL, sig) == 0;
   }
+#if SLH_HAVE_128F
+  if (argc > 1 && strcmp(argv[1], "128f") == 0) {
+    set_128f();
+    return 0;
+  }
+#endif
   if (argc > 1 && strcmp(argv[1], "bench") == 0) {
     int iters = argc > 2 ? atoi(argv[2]) : 5;
     pattern(msgbuf, 32, 0);

@@ -422,6 +422,16 @@ pub fn stepped<'a>(
     out
 }
 
+/// The set the fault tests sign: SLH-DSA-*-128s, or SLH-DSA-*-128f in a
+/// build with it (`p128f`: 33 FORS trees, so the 64-bit set of trees done;
+/// 22 layers).
+#[cfg(not(feature = "p128f"))]
+#[allow(dead_code)]
+pub const FAULT_SET: &Params = &trezor_slh::PARAMS_128S;
+#[cfg(feature = "p128f")]
+#[allow(dead_code)]
+pub const FAULT_SET: &Params = &trezor_slh::PARAMS_128F;
+
 /// Whether the build's limits are the crate's own. A firmware profile's
 /// (SLH_MAX_* in SLH_DEFINES_SECURE; switches.sh: fw-limits) are narrower:
 /// the tests then check the sets within them, on the paths such a build

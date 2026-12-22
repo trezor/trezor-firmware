@@ -102,7 +102,9 @@ static uint32_t rand_bits(unsigned k) {
 // Host tests: faults on the orders. slh_test_draw_raw leaves the next
 // draw unreduced. The slh_test_order_at-th order (from 1) of the kind in
 // slh_test_order (1 FORS, 2 WOTS, 3 a layer tree's parts) gets its last
-// index out of range (slh_test_order_fault 1) or equal to its first (2).
+// index out of range (slh_test_order_fault 1) or equal to its first (2),
+// or starts with its highest index twice (3: the last bit of a set of
+// indices done, refused at the order's second entry).
 // The slh_test_stride_at-th shuffled leaf (from 1) gets a stride sharing a
 // factor with len. slh_test_leaf_log records the first leaves signing
 // builds, index and chain order.
@@ -112,6 +114,13 @@ uint32_t slh_test_leaf_log[1024], slh_test_leaf_n;
 static void test_order(uint32_t kind, uint8_t *perm, unsigned n) {
   if (slh_test_order != kind || slh_test_order_at == 0 ||
       --slh_test_order_at != 0) {
+    return;
+  }
+  if (slh_test_order_fault == 3 && n >= 2) {
+    unsigned at = 0;
+    while (perm[at] != n - 1) at++;
+    perm[at] = perm[0];
+    perm[0] = perm[1] = (uint8_t)(n - 1);
     return;
   }
   perm[n - 1] = slh_test_order_fault == 1 ? 200 : perm[0];

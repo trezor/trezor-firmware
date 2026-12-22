@@ -26,6 +26,7 @@
 // prints, per line, the scheme's public key in hex, or "unsupported":
 //
 //   SLH-DSA-{SHA2,SHAKE}-128s  SK.seed SK.prf PK.seed  FIPS 205 Algorithm 18
+//   SLH-DSA-{SHA2,SHAKE}-128f  the same (a build with SLH_HAVE_128F)
 //   SHRINCS-{UXMSS,BXMSS}-<d>  sk_seed sk_prf pk_seed  BIP 363 (stateful tree
 //                                                      structure in the label)
 //   ZPQ-B2SB-160-{REGULAR,HIGH-VOLUME}  K S            ZIP 274 (slips#2145)
@@ -69,9 +70,16 @@ static size_t from_hex(const char *s, uint8_t *out, size_t max) {
 static bool keygen(const char *label, uint8_t in[][MAX_INPUT],
                    const size_t *len, size_t count) {
   slh_key key;
+  bool fast = strcmp(label, "SLH-DSA-SHA2-128f") == 0 ||
+              strcmp(label, "SLH-DSA-SHAKE-128f") == 0;
   if (strcmp(label, "SLH-DSA-SHA2-128s") == 0 ||
-      strcmp(label, "SLH-DSA-SHAKE-128s") == 0) {
+      strcmp(label, "SLH-DSA-SHAKE-128s") == 0 || fast) {
+#if SLH_HAVE_128F
+    const slh_params *p = fast ? &slh_params_128f : &slh_params_128s;
+#else
     const slh_params *p = &slh_params_128s;
+    if (fast) return false;
+#endif
     const slh_hash_vt *vt =
         strstr(label, "SHAKE") ? &slh_hash_shake : &slh_hash_sha2;
     uint8_t seed[3 * 16];

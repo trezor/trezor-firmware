@@ -1,7 +1,7 @@
-// NIST ACVP SLH-DSA-{SHA2,SHAKE}-128s keyGen, sigGen and sigVer vectors
-// (lines from acvp_vectors.py) against slh_keygen, slh_sign and
-// slh_verify; the SHA-2 set also through the HASH peripheral backend on
-// the mock.
+// NIST ACVP SLH-DSA-{SHA2,SHAKE}-128s keyGen, sigGen and sigVer vectors,
+// and the -128f ones in a build with that set (lines from
+// acvp_vectors.py), against slh_keygen, slh_sign and slh_verify; the SHA-2
+// sets also through the HASH peripheral backend on the mock.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,19 +18,29 @@ static size_t unhex(const char *s, uint8_t *out) {
   return n;
 }
 
+// test_slh_acvp <vectors> [128f]: the 128s lines, and in a build with
+// SLH-DSA-*-128f (SLH_HAVE_128F) its lines too; with "128f", only those.
 int main(int argc, char **argv) {
-  if (argc != 2) return 2;
+  if (argc != 2 && argc != 3) return 2;
   FILE *f = fopen(argv[1], "r");
   if (f == NULL) return 2;
+  bool only_fast = argc == 3 && strcmp(argv[2], "128f") == 0;
+  if (argc == 3 && !only_fast) return 2;
   static char line[1 << 17];
   static uint8_t a[64], b[64], c[64], d[64], msg[1 << 15], sig[17408],
       got[17408];
-  int passed = 0, failed = 0;
+  int passed = 0, failed = 0, pass_f = 0, all_f = 0;
   while (fgets(line, sizeof(line), f)) {
     char *kind = strtok(line, " \n"), *set = strtok(NULL, " \n");
     bool sha2 = strncmp(set, "sha2", 4) == 0;
-    if (strstr(set, "128f") != NULL) continue;  // no 128f signer
+    bool fast = strstr(set, "128f") != NULL;
+    if (only_fast && !fast) continue;
+#if SLH_HAVE_128F
+    const slh_params *p = fast ? &slh_params_128f : &slh_params_128s;
+#else
+    if (fast) continue;  // no 128f signer in this build
     const slh_params *p = &slh_params_128s;
+#endif
     // SHA-2: the reference, sha2-opt, sha2-small and the HASH peripheral
     // (host mock).
     const slh_hash_vt *vts[5] = {sha2 ? &slh_hash_sha2 : &slh_hash_shake,
@@ -82,6 +92,7 @@ int main(int argc, char **argv) {
         }
         ok = slh_verify(p, vts[v], c, c + 16, msg, mlen, sig, slen) == expect;
       }
+      if (fast) all_f++, pass_f += ok;
       if (ok) {
         passed++;
       } else {
@@ -90,6 +101,13 @@ int main(int argc, char **argv) {
       }
     }
   }
-  printf("ACVP SLH-DSA-128s: %d/%d pass\n", passed, passed + failed);
+  if (only_fast && all_f == 0) {
+    printf("ACVP SLH-DSA-128f: not in this build (SLH_HAVE_128F)\n");
+    return 1;
+  }
+  printf("ACVP SLH-DSA-128s: %d/%d pass", passed - pass_f,
+         passed + failed - all_f);
+  if (all_f != 0) printf(", SLH-DSA-128f: %d/%d pass", pass_f, all_f);
+  printf("\n");
   return failed != 0;
 }

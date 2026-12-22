@@ -101,7 +101,9 @@ pub struct TestHooks {
     pub order: u32,
     /// The order (from 1) of that kind that gets the fault.
     pub order_at: u32,
-    /// 1: its last index out of range; 2: equal to its first.
+    /// 1: its last index out of range; 2: equal to its first; 3: the
+    /// order starts with its highest index twice (the last bit of a set
+    /// of indices done: refused at the order's second entry).
     pub order_fault: u32,
     /// The shuffled leaf (from 1) that gets a stride sharing a factor.
     pub stride_at: u32,
@@ -180,6 +182,15 @@ pub(crate) fn test_order<P: Platform + ?Sized>(plat: &mut P, kind: u32, perm: &m
             return;
         }
         let n = perm.len();
+        if h.order_fault == 3 && n >= 2 {
+            let last = (n - 1) as u8;
+            if let Some(at) = perm.iter().position(|&x| x == last) {
+                perm[at] = perm[0];
+            }
+            perm[0] = last;
+            perm[1] = last;
+            return;
+        }
         perm[n - 1] = if h.order_fault == 1 { 200 } else { perm[0] };
     }
     #[cfg(not(slh_test_hooks))]

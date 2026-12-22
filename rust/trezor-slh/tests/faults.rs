@@ -4,10 +4,8 @@
 //! persistent store, and faults on the shuffled orders.
 
 mod common;
-use common::{FaultBackend, Mock, stepped};
-use trezor_slh::{
-    Backend, Error, Key, PARAMS_128S, Params, SessionFault, Sha2, SignMode, Step, Steps, config,
-};
+use common::{FAULT_SET, FaultBackend, Mock, stepped};
+use trezor_slh::{Backend, Error, Key, Params, SessionFault, Sha2, SignMode, Step, Steps, config};
 
 const MSG: &[u8] = b"SPHINCS-family benchmark message\0";
 
@@ -15,10 +13,10 @@ fn seed() -> Vec<u8> {
     (0..48).map(|i| (i * 13 + 5) as u8).collect()
 }
 
-/// The setup of the C's tests: 128s on the fault wrapper, the plain
-/// signature and its hash calls.
+/// The setup of the C's tests: the set (128s, or 128f where built) on the
+/// fault wrapper, the plain signature and its hash calls.
 fn setup(fb: &FaultBackend<'_>) -> (Key, Vec<u8>, u64) {
-    let p = &PARAMS_128S;
+    let p = FAULT_SET;
     let s = seed();
     let key = trezor_slh::keygen(p, fb, &s, None).unwrap();
     let mut good = vec![0u8; p.sig_bytes()];
@@ -74,7 +72,7 @@ fn stepped_released(
     at: u64,
     sig: &mut [u8],
 ) -> (bool, common::Stepped) {
-    let p = &PARAMS_128S;
+    let p = FAULT_SET;
     let s = seed();
     sig.fill(0);
     fb.arm(at);
@@ -109,7 +107,7 @@ fn one_fault() {
         return;
     }
     let fb = FaultBackend::new(&Sha2);
-    let p = &PARAMS_128S;
+    let p = FAULT_SET;
     let (key, good, calls) = setup(&fb);
     let len = good.len();
     let s = seed();
@@ -190,7 +188,7 @@ fn state_and_control_faults() {
         return;
     }
     let fb = FaultBackend::new(&Sha2);
-    let p = &PARAMS_128S;
+    let p = FAULT_SET;
     let (key, good, _) = setup(&fb);
     let len = good.len();
     let s = seed();
@@ -316,7 +314,7 @@ fn two_faults_and_lockout() {
         return;
     }
     let fb = FaultBackend::new(&Sha2);
-    let p = &PARAMS_128S;
+    let p = FAULT_SET;
     let (key, good, calls) = setup(&fb);
     let len = good.len();
     let s = seed();
@@ -427,7 +425,7 @@ fn count_refusals() {
     if !(config::COUNT_REFUSALS && config::HAVE_REDUNDANT && !config::REDUNDANT_PER_STEP) {
         return;
     }
-    let p = &PARAMS_128S;
+    let p = FAULT_SET;
     let s: Vec<u8> = (0..48).map(|i| (i * 5 + 3) as u8).collect();
     let mut cache = vec![0u8; p.top_cache_bytes()];
     let key = trezor_slh::keygen(p, &Sha2, &s, Some(&mut cache)).unwrap();
@@ -503,7 +501,7 @@ fn fault_store() {
         return;
     }
     let fb = FaultBackend::new(&Sha2);
-    let p = &PARAMS_128S;
+    let p = FAULT_SET;
     let (key, good, calls) = setup(&fb);
     let s = seed();
     let mut sig = vec![0u8; good.len()];
@@ -584,19 +582,25 @@ fn order_faults() {
         return;
     }
     let fb = FaultBackend::new(&Sha2);
-    let p = &PARAMS_128S;
+    let p = FAULT_SET;
     let s = seed();
     let key = trezor_slh::keygen(p, &fb, &s, None).unwrap();
     let len = p.sig_bytes();
     const GUARD: usize = 4096;
     // kind 0: the first draw unreduced; 1 a FORS order, 2 a WOTS order, 3 a
-    // layer tree's part order, 4 a leaf's chain stride.
-    let cases: [(u32, u32, bool, bool); 18] = [
+    // layer tree's part order, 4 a leaf's chain stride. fault 1: an index
+    // out of range; 2: one repeated; 3 (FORS): the last tree, k - 1, first
+    // and second in the order, so the pass's second unit must be the
+    // refused one: the tree's own bit of the set of trees done (bit 32 of
+    // SLH-DSA-*-128f's), not another tree's.
+    let cases: [(u32, u32, bool, bool); 20] = [
         (0, 0, false, false),
         (1, 1, false, false),
         (1, 1, true, false),
         (1, 2, false, false),
         (1, 2, true, false),
+        (1, 3, false, false),
+        (1, 3, true, false),
         (2, 1, false, false),
         (2, 1, true, false),
         (2, 2, false, false),
@@ -680,6 +684,11 @@ fn order_faults() {
         let what = format!("kind {kind} fault {fault} second {second} plain {plain}");
         assert!(fired, "{what}: fault not injected");
         assert!(r.last.is_err() && r.len == 0, "{what}: not refused");
+        if fault == 3 {
+            // The step that draws the last tree again, no other.
+            let at = if second { u32::from(p.k) + d + 2 } else { 2 };
+            assert_eq!(r.steps, at, "{what}: refused at another unit");
+        }
         assert!(plat.state.fault_count() >= 1, "{what}: not counted");
         assert!(guard, "{what}: written past the signature");
     }

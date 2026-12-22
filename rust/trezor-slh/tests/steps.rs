@@ -129,6 +129,15 @@ fn modes_128s() {
     modes(&PARAMS_128S, &Sha2, false);
 }
 
+#[cfg(feature = "p128f")]
+#[test]
+fn modes_128f() {
+    for b in [&Sha2 as &dyn Backend, &Shake] {
+        modes(&trezor_slh::PARAMS_128F, b, true);
+    }
+    modes(&trezor_slh::PARAMS_128F, &Sha2, false);
+}
+
 #[test]
 fn modes_shrincs() {
     modes(&PARAMS_SHRINCS, &Sha2, true);
@@ -151,6 +160,9 @@ fn keygen_in_steps() {
         (&PARAMS_128S, &Shake),
         (&tiny(true), &Shake),
         (&tiny(false), &Sha2),
+        // SLH-DSA-*-128f: a top tree of 2^3 leaves, a step each.
+        #[cfg(feature = "p128f")]
+        (&trezor_slh::PARAMS_128F, &Sha2),
     ] {
         let s = seed(p);
         let mut tc = vec![0u8; p.top_cache_bytes()];

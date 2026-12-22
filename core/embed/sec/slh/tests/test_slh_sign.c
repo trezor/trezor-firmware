@@ -52,6 +52,14 @@ static slh_hash_vt fault_vt = {
     .t_finish = f_t_finish,
 };
 
+// The set the fault tests sign: SLH-DSA-*-128s, or SLH-DSA-*-128f in a build
+// with it (33 FORS trees, so the 64-bit set of trees done; 22 layers).
+#if SLH_HAVE_128F
+#define FAULT_SET slh_params_128f
+#else
+#define FAULT_SET slh_params_128s
+#endif
+
 // Faults whose output is all-zero or untouched, or the plain signature.
 static bool zero_or(const uint8_t *sig, const uint8_t *good, size_t len) {
   bool zero = true, same = memcmp(sig, good, len) == 0;
@@ -104,12 +112,14 @@ static bool stepped_released(const slh_params *p, const slh_key *key,
 // the next.
 static int fault_test(void) {
   int failed = 0;
-  const slh_params *p = &slh_params_128s;
+  const slh_params *p = &FAULT_SET;
   fault_vt.adrs_layout = slh_hash_keccak.adrs_layout;
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t good[17408], sig[17408];
+  // sig: with the 1,024 bytes after the longest signature (SLH-DSA-*-128f's
+  // 17,088) that the control faults below watch.
+  static uint8_t good[17408], sig[17408 + 1024];
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   g_calls = 0;
@@ -312,7 +322,7 @@ static int classify_parts(const slh_params *p, const uint8_t *got,
 
 static int two_fault_test(void) {
   int failed = 0;
-  const slh_params *p = &slh_params_128s;
+  const slh_params *p = &FAULT_SET;
   fault_vt.adrs_layout = slh_hash_keccak.adrs_layout;
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
@@ -425,7 +435,7 @@ static uint32_t tree_frames(unsigned h) {
 
 static int order_fault_test(void) {
   int failed = 0;
-  const slh_params *p = &slh_params_128s;
+  const slh_params *p = &FAULT_SET;
   fault_vt.adrs_layout = slh_hash_keccak.adrs_layout;
   g_fault_at = UINT64_MAX;
   uint8_t seed[3 * SLH_MAX_N];
@@ -438,16 +448,21 @@ static int order_fault_test(void) {
   static uint8_t sig[17408 + GUARD];
   // kind 0: the first draw unreduced; 1 a FORS order, 2 a WOTS order, 3 a
   // layer tree's part order, 4 a leaf's chain stride (not a permutation).
+  // fault 1: an index out of range; 2: one repeated; 3 (FORS): the last
+  // tree, k - 1, first and second in the order, so the pass's second unit
+  // must be the refused one: the tree's own bit of the set of trees done
+  // (bit 32 of SLH-DSA-*-128f's), not another tree's.
   static const struct {
     uint32_t kind, fault;
     bool second, plain;
   } cases[] = {
       {0, 0, false, false}, {1, 1, false, false}, {1, 1, true, false},
-      {1, 2, false, false}, {1, 2, true, false},  {2, 1, false, false},
-      {2, 1, true, false},  {2, 2, false, false}, {2, 2, true, false},
-      {2, 1, false, true},  {2, 2, false, true},  {3, 1, false, false},
-      {3, 1, true, false},  {3, 2, false, false}, {3, 2, true, false},
-      {3, 1, false, true},  {4, 0, false, false}, {4, 0, true, false},
+      {1, 2, false, false}, {1, 2, true, false},  {1, 3, false, false},
+      {1, 3, true, false},  {2, 1, false, false}, {2, 1, true, false},
+      {2, 2, false, false}, {2, 2, true, false},  {2, 1, false, true},
+      {2, 2, false, true},  {3, 1, false, false}, {3, 1, true, false},
+      {3, 2, false, false}, {3, 2, true, false},  {3, 1, false, true},
+      {4, 0, false, false}, {4, 0, true, false},
   };
   // What one pass draws: d layer trees, each of 2^h leaves.
   uint32_t frames = 0, leaves = 0;
@@ -495,8 +510,16 @@ static int order_fault_test(void) {
                            NULL, sig, steps)
                 ? 1
                 : -1;
-    while (r == 1) r = slh_sign_step(&st);
+    unsigned steps_run = 0;
+    while (r == 1) {
+      r = slh_sign_step(&st);
+      steps_run++;
+    }
     size_t l = r == -1 ? slh_sign_finish(&st) : 0;
+    // The last tree twice: the step that draws it again is the refused one
+    // (the pass's second), not an earlier or a later one.
+    bool at_unit = cases[c].fault != 3 ||
+                   steps_run == (cases[c].second ? p->k + p->d + 2u : 2u);
     bool fired = kind == 0   ? slh_test_draw_raw == 0
                  : kind == 4 ? slh_test_stride_at == 0
                              : slh_test_order_at == 0;
@@ -505,7 +528,7 @@ static int order_fault_test(void) {
     bool guard = true;
     for (size_t i = 0; i < GUARD; i++) guard &= sig[len + i] == 0xA5;
     uint32_t counted = slh_fault_count();
-    bool ok = fired && r == -1 && l == 0 && counted >= 1 && guard;
+    bool ok = fired && r == -1 && l == 0 && counted >= 1 && guard && at_unit;
     printf("shuffle fault (%s%s%s, %s): refused %s, counted %u, %s  %s\n",
            kind == 0   ? "the first draw unreduced"
            : kind == 1 ? "FORS order"
@@ -519,7 +542,8 @@ static int order_fault_test(void) {
            kind == 0             ? "-"
            : kind == 4           ? "stride sharing a factor with len"
            : cases[c].fault == 1 ? "index out of range"
-                                 : "index repeated",
+           : cases[c].fault == 2 ? "index repeated"
+                                 : "the last tree twice, refused at its unit",
            r == -1 && l == 0 ? "yes" : "NO", (unsigned)counted,
            guard ? "nothing past the signature" : "WRITTEN PAST THE SIGNATURE",
            ok ? "ok" : (fired ? "FAIL" : "FAIL (fault not injected)"));
@@ -642,7 +666,7 @@ static int layer_order_test(void) {
 // redundant session finished before its last step counts; a completed
 // signature does not.
 static int count_refusals_test(void) {
-  const slh_params *p = &slh_params_128s;
+  const slh_params *p = &FAULT_SET;
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 5 + 3);
   static uint8_t cache[1u << 16], sig[17408];
@@ -715,7 +739,7 @@ uint32_t slh_fault_persisted(void) { return g_store; }
 // only the RAM count), signing is refused at SLH_FAULT_LIMIT_PERSISTENT,
 // and a wipe (the store reset) allows it again.
 static int fault_store_test(void) {
-  const slh_params *p = &slh_params_128s;
+  const slh_params *p = &FAULT_SET;
   fault_vt.adrs_layout = slh_hash_keccak.adrs_layout;
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
