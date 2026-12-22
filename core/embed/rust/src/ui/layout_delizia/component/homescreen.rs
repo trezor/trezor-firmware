@@ -86,11 +86,18 @@ const fn default_hs_radii() -> [i16; 5] {
     arr
 }
 
-/// Returns background color and text color
-fn level_to_style(level: NotificationLevel) -> (Color, Color) {
+/// Returns background color, text color and background alpha
+fn level_to_style(level: NotificationLevel) -> (Color, Color, u8) {
     match level {
-        NotificationLevel::Success => (theme::GREEN_DARK, theme::GREEN_LIME),
-        _ => (theme::ORANGE_DARK, theme::ORANGE_LIGHT),
+        NotificationLevel::Success => (theme::GREEN_DARK, theme::GREEN_LIME, NOTIFICATION_BG_ALPHA),
+        // Alert is a solid red pill with light text.
+        NotificationLevel::Alert => (theme::RED, theme::GREY_EXTRA_LIGHT, 255),
+        NotificationLevel::Warning => (theme::ORANGE_DARK, theme::YELLOW, NOTIFICATION_BG_ALPHA),
+        NotificationLevel::Info => (
+            theme::ORANGE_DARK,
+            theme::ORANGE_LIGHT,
+            NOTIFICATION_BG_ALPHA,
+        ),
     }
 }
 
@@ -99,7 +106,7 @@ fn render_notif<'s>(notif: Notification, top: i16, target: &mut impl Renderer<'s
         let style = theme::TEXT_BOLD;
 
         let text_width = style.text_font.text_width(t);
-        let (color_bg, color_text) = level_to_style(notif.level);
+        let (color_bg, color_text, bg_alpha) = level_to_style(notif.level);
 
         let banner = Rect::new(
             Point::new(AREA.center().x - NOTIFICATION_BORDER - text_width / 2, top),
@@ -117,7 +124,7 @@ fn render_notif<'s>(notif: Notification, top: i16, target: &mut impl Renderer<'s
         shape::Bar::new(banner)
             .with_radius(NOTIFICATION_BG_RADIUS)
             .with_bg(color_bg)
-            .with_alpha(NOTIFICATION_BG_ALPHA)
+            .with_alpha(bg_alpha)
             .render(target);
 
         shape::Text::new(text_pos, t, style.text_font)
