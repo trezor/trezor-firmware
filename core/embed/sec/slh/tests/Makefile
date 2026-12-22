@@ -75,9 +75,9 @@ test_shrincs_only: $(SHRINCS_SRCS) ../inc/sec/slh_shrincs.h ../inc/sec/slh_sign.
 		-DSLH_HAVE_LEANSPHINCS160=0 -o $@ $(SHRINCS_SRCS)
 
 # The benchmark app's secure entry point; `vectors` regenerates its known
-# answers (bench/slh_secure_bench_vectors.h). The tests build Bonsai and
-# leanSPHINCS-128 (CFLAGS), which builds leave out by default; the switches
-# include those defaults.
+# answers (bench/slh_secure_bench_vectors.h; from the build with every set,
+# SLH-DSA-*-128f too). The tests build Bonsai and leanSPHINCS-128 (CFLAGS),
+# which builds leave out by default; the switches include those defaults.
 SECURE_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
 	../slh_shrincs.c ../slh_bonsai.c ../slh_leansphincs128.c ../slh_leansphincs160.c \
 	../bench/slh_secure_bench.c test_secure_bench.c
@@ -91,8 +91,8 @@ test_secure_bench: $(SECURE_SRCS) ../inc/sec/slh_secure_bench.h \
 test_steps_fuzz: $(filter-out test_secure_bench.c,$(SECURE_SRCS)) test_steps_fuzz.c
 	$(CC) $(CFLAGS) -o $@ $(filter-out test_secure_bench.c,$(SECURE_SRCS)) test_steps_fuzz.c
 
-vectors: test_secure_bench
-	./test_secure_bench gen
+vectors: test_secure_bench_128f
+	./test_secure_bench_128f gen
 
 # The secure entry point under secmon's profile (slh_config.h).
 test_secure_bench_128s_shrincs: $(SECURE_SRCS)
@@ -197,6 +197,21 @@ test_128_24: $(P128_24_SRCS) ref_sign_128_24.o ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -DSLH_HAVE_128_24=1 -DSLH_MAX_WOTS_LEN=68 -o $@ \
 		$(P128_24_SRCS) ref_sign_128_24.o
 
+# SLH-DSA-SHA2-128f (FIPS 205; SLH_HAVE_128F with the limits it needs, 22
+# layers and 33 FORS trees: P128F): the secure entry point with the set, in
+# the full profile and in secmon's.
+P128F := -DSLH_HAVE_128F=1 -DSLH_MAX_D=22 -DSLH_MAX_K=33
+
+test_secure_bench_128f: $(SECURE_SRCS) ../inc/sec/slh_secure_bench.h \
+		../bench/slh_secure_bench_vectors.h \
+		../bench/slh_secure_bench_official.h
+	$(CC) $(CFLAGS) $(P128F) -o $@ $(SECURE_SRCS)
+
+# secmon's profile with the set, as a firmware build turns it on.
+test_secure_bench_128f_secmon: $(SECURE_SRCS)
+	$(CC) $(CFLAGS) $(SECURE_PROFILE) $(P128F) -o $@ \
+		$(filter-out ../slh_hash_keccak.c ../slh_hash_blake2.c,$(SECURE_SRCS))
+
 # leanSPHINCS-160 (EIP-8141) vectors: LEANSPHINCS160_DIR holds ethereum/lean-sphincs's
 # formal/Tests/Spec.lean and evm/test/LeanSphincs.t.sol at the commit the
 # EIP pins (fetch_vectors.sh).
@@ -248,6 +263,20 @@ test_secure_bench_rust: $(SECURE_SRCS) rust_glue_lib
 	$(CC) $(CFLAGS) -DSLH_RUST=1 -o $@ $(SECURE_SRCS) ../slh_rust_prims.c $(RUST_GLUE) -lpthread -ldl -lm
 	./test_secure_bench_rust
 
+# The same with SLH-DSA-*-128f in both signers (the defines a firmware build
+# gives: the switch and the limits), the one glue and every instance.
+RUST_GLUE_128F := $(RUST_GLUE_DEFINES) SLH_HAVE_128F=1 SLH_MAX_D=22 SLH_MAX_K=33
+
+test_secure_bench_rust_128f: $(SECURE_SRCS)
+	cd rust_glue && SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_128F)" cargo build --release -q --target-dir target-128f
+	$(CC) $(CFLAGS) $(P128F) -DSLH_RUST=1 -o $@ $(SECURE_SRCS) ../slh_rust_prims.c rust_glue/target-128f/release/libslh_rust_glue.a -lpthread -ldl -lm
+	./test_secure_bench_rust_128f
+
+test_secure_bench_rust_multi_128f: $(SECURE_SRCS)
+	mkdir -p rust_glue/target-multi-128f && cd rust_glue && SLH_RUST_INSTANCES_COPY=$(CURDIR)/rust_glue/target-multi-128f/slh_rust_instances.h SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_128F)" cargo build --release -q --features multi --target-dir target-multi-128f
+	$(CC) $(CFLAGS) $(P128F) -DSLH_RUST=1 -DSLH_RUST_MULTI=1 -Irust_glue/target-multi-128f -o $@ $(SECURE_SRCS) ../slh_rust_prims.c $(wildcard ../small/*.c) rust_glue/target-multi-128f/release/libslh_rust_glue.a -lpthread -ldl -lm
+	./test_secure_bench_rust_multi_128f
+
 # The Rust signer's WOTS-key routine on the HASH peripheral as a secmon has
 # it, in Unicorn (hw_wots_unicorn.py): its chain ends against the scheme, and
 # no secret word left on the stack. ELF: a T3W1 secmon with the Rust signer
@@ -258,7 +287,7 @@ hw_wots_unicorn:
 	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I hw_wots_unicorn.py $(ELF)
 
 clean:
-	rm -f rust_xcheck test_secure_bench_rust test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt ref.o ref_sign.o
+	rm -f rust_xcheck test_secure_bench_128f test_secure_bench_128f_secmon test_secure_bench_rust_128f test_secure_bench_rust_multi_128f test_secure_bench_rust test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt ref.o ref_sign.o
 	rm -rf shuffle_fault_out
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
@@ -342,7 +371,7 @@ slip28: slip27_keygen
 	$(PYTHON) slip28_vectors.py --markdown slip28_vectors.md \
 		$(foreach v,$(SLIP27_VECTORS),--check-slip27 $(v)) > slip28_vectors.json
 
-.PHONY: hw_wots_unicorn test_secure_bench_rust_multi test slip28 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_glue_lib test_secure_bench_rust production production_rust
+.PHONY: hw_wots_unicorn test_secure_bench_rust_multi test_secure_bench_rust_128f test_secure_bench_rust_multi_128f test slip28 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_glue_lib test_secure_bench_rust production production_rust
 
 # The shuffles against the same fault at the same pass-relative offset in
 # both redundant computations (test_slh_shuffle_fault.c): a binary per

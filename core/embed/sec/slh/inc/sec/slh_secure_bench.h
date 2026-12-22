@@ -23,6 +23,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <sec/slh_config.h>  // the sets this world builds (SLH_HAVE_128F)
+
 // SLH-DSA benchmark operations, run by the signer: secmon on models with
 // one, the coreapp on the others, the emulator process. Benchmark builds
 // only (USE_SLH_BENCH).
@@ -131,7 +133,9 @@ typedef enum {
 } slh_secure_variant;
 
 // FIPS 205 SLH-DSA-128s, the SHRINCS fallback, Bonsai (ZIP 274, on BLAKE2)
-// and leanSPHINCS-128 and leanSPHINCS-160 (on Keccak-256).
+// and leanSPHINCS-128 and leanSPHINCS-160 (on Keccak-256); FIPS 205
+// SLH-DSA-128f (id 5) in a signer built with it (SLH_HAVE_128F: the other
+// worlds pass the id on).
 typedef enum {
   SLH_SECURE_128S = 0,            // SLH-DSA-*-128s
   SLH_SECURE_SHRINCS = 1,         // SHRINCS stateless fallback
@@ -139,6 +143,9 @@ typedef enum {
   SLH_SECURE_LEANSPHINCS128 = 3,  // leanSPHINCS-128 as EIP-8504 specifies it
   SLH_SECURE_LEANSPHINCS160 =
       4,  // leanSPHINCS-160 as EIP-8141 pins it, standard
+#if SLH_HAVE_128F
+  SLH_SECURE_128F = 5,  // SLH-DSA-*-128f
+#endif
   SLH_SECURE_PARAMS_COUNT,
 } slh_secure_params;
 

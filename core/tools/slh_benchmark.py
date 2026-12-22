@@ -74,11 +74,13 @@ TITLES = {
     "bonsai": "Bonsai",
     "leansphincs128": "leanSPHINCS-128",
     "leansphincs160": "leanSPHINCS-160 standard",
+    "128f": "SLH-DSA-128f",
 }
 # The parameters behind each set (core/embed/sec/slh/slh_params.c).
 PARAM_INFO = {
     "128s": "n 16, h 63, d 7, h' 9, FORS k 14 a 12, WOTS w 16, sig 7,856 B",
     "shrincs": "n 16, h 45, d 5, h' 9, FORS k 10 a 13, WOTS w 16, sig 5,776 B",
+    "128f": "n 16, h 66, d 22, h' 3, FORS k 33 a 6, WOTS w 16, sig 17,088 B",
     "bonsai": (
         "n 20, layers 8/8/16 (kept 7/7/9), FORS k 18 a 10, "
         "WOTS+C w 8 (53 chains, sum 232), sig 7,812 B"

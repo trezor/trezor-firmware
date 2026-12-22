@@ -19,7 +19,8 @@
 
 SLH-DSA-128s, SHA-2 and SHAKE: the first ACVP keygen vector and
 the ACVP signing vector with the shortest message (acvp_vectors.txt, from
-NIST's ACVP-Server JSON by acvp_vectors.py). SHRINCS: the BIP's uxmss-6
+NIST's ACVP-Server JSON by acvp_vectors.py); the same for SLH-DSA-128f,
+for the builds that have it (SLH_HAVE_128F). SHRINCS: the BIP's uxmss-6
 key and its stateless signature vector (`test_shrincs official`, printed
 only when the CSVs match the BIP's fingerprints). Signatures go in as
 SHA-256, to keep them out of flash.
@@ -43,6 +44,7 @@ import hashlib
 import sys
 
 SETS = (("sha2",), ("shake",))  # [family][128s]
+SETS_128F = ("sha2-128f", "shake-128f")  # [family]
 BONSAI_CASE = "32-byte-message-with-context"
 
 
@@ -85,23 +87,21 @@ def main() -> None:
     for fam, sets in enumerate(SETS):
         print("    {")
         for p, name in enumerate(sets):
-            s1, s2, s3, pk = keygen[name]
-            sk, rand, msg, sig = sign[name]
-            print(f"        // {name}: keygen 1, signing a {len(msg)}-byte message")
-            print("        {")
-            for b in (s1 + s2 + s3, pk, sk, rand):
-                print("            {")
-                print(c_bytes(b, "                "))
-                print("            },")
-            print(f"            acvp_msg_{fam}_{p},")
-            print(f"            {len(msg)},")
-            print(f"            {len(sig)},")
-            print("            {")
-            print(c_bytes(hashlib.sha256(sig).digest(), "                "))
-            print("            },")
-            print("        },")
+            print_acvp(name, keygen[name], sign[name], f"acvp_msg_{fam}_{p}")
         print("    },")
     print("};")
+    print()
+    print("#if SLH_HAVE_128F")
+    print("// SLH-DSA-128f: the same ACVP vectors of its sets, [family].")
+    for fam, name in enumerate(SETS_128F):
+        print(f"static const uint8_t acvp_msg_128f_{fam}[] = {{")
+        print(c_bytes(sign[name][2], "    "))
+        print("};")
+    print("static const acvp_vector acvp_vectors_128f[2] = {")
+    for fam, name in enumerate(SETS_128F):
+        print_acvp(name, keygen[name], sign[name], f"acvp_msg_128f_{fam}")
+    print("};")
+    print("#endif")
     print()
     seed, keygen_sk, sign_sk, sig_len, digest = shr[1:6]
     print("// SHRINCS BIP: keygen.csv's uxmss-6 row; the stateless signature")
@@ -119,6 +119,27 @@ def main() -> None:
     print_bonsai(sys.argv[3])
     print_leansphincs128(sys.argv[4])
     print_leansphincs160(sys.argv[5])
+
+
+def print_acvp(
+    name: str, keygen: list[bytes], sign: list[bytes], msg_name: str
+) -> None:
+    """One acvp_vector: a set's first keygen vector and its signing vector."""
+    s1, s2, s3, pk = keygen
+    sk, rand, msg, sig = sign
+    print(f"        // {name}: keygen 1, signing a {len(msg)}-byte message")
+    print("        {")
+    for b in (s1 + s2 + s3, pk, sk, rand):
+        print("            {")
+        print(c_bytes(b, "                "))
+        print("            },")
+    print(f"            {msg_name},")
+    print(f"            {len(msg)},")
+    print(f"            {len(sig)},")
+    print("            {")
+    print(c_bytes(hashlib.sha256(sig).digest(), "                "))
+    print("            },")
+    print("        },")
 
 
 def print_leansphincs160(path: str) -> None:

@@ -229,13 +229,16 @@ def _only(variant: str) -> tuple:
     return _ONLY.get(variant, PARAMS)
 
 
-PARAMS = ("128s", "shrincs", "bonsai", "leansphincs128", "leansphincs160")
+# By slh_secure_params; a signer offers the sets it is built with (128f:
+# SLH_HAVE_128F).
+PARAMS = ("128s", "shrincs", "bonsai", "leansphincs128", "leansphincs160", "128f")
 _TITLES = (
     "SLH-DSA-128s",
     "SHRINCS fallback",
     "Bonsai",
     "leanSPHINCS-128",
     "leanSPHINCS-160 standard",
+    "SLH-DSA-128f",
 )
 # Networks using each scheme, by parameter set and the hash family they
 # use it with, and that hash's name ("draft of SLH-DSA variants": which
@@ -249,6 +252,7 @@ _NETWORKS = {
     "bonsai": (("blake2", "Zcash", "BLAKE2"),),
     "leansphincs128": (("keccak", "Ethereum", "Keccak-256"),),
     "leansphincs160": (("keccak-c", "Ethereum", "Keccak-256"),),
+    "128f": (("sha2", "Starknet L1", "SHA-2"),),
 }
 
 
@@ -270,7 +274,7 @@ def _networks(variant: str, params: str) -> str:
 # The FIPS 205 sets get every operation; the SPHINCS-family drafts (cost
 # models on the same signer) signing with the top tree cached, as their
 # signers keep it, and the SHRINCS fallback also signing without it.
-_FIPS_PARAMS = 1
+_FIPS_PARAMS = ("128s", "128f")
 _DRAFT_OPS = {"shrincs": (SIGN, SIGN_FULL)}
 
 # Benchmark name suffix of each timed operation.
@@ -363,6 +367,7 @@ _STEPS = {
     "bonsai": (18, 3),
     "leansphincs128": (24, 3),
     "leansphincs160": (17, 3),
+    "128f": (33, 22),
 }
 # The world's SHA-2 backend: the HASH one, or where there is none (the
 # coreapp, the emulator) the software one of the build (SLH_SMALL).
@@ -620,7 +625,7 @@ class SlhDsaBenchmark:
 def _official(variant: str, params: str) -> str | None:
     """Source of the official vectors for a set and backend, if any."""
     variant = _hash(variant)
-    if params == "128s" and variant != "blake2":
+    if params in _FIPS_PARAMS and variant != "blake2":
         return "ACVP"
     if params == "shrincs" and variant.startswith("sha2"):
         return "BIP 363"
@@ -869,11 +874,13 @@ def _add(benchmarks: dict, v: int, built: list[int], focused: bool) -> None:
                     continue
                 if (
                     base == SIGN_FULL
-                    and p >= _FIPS_PARAMS
+                    and params not in _FIPS_PARAMS
                     and SIGN_FULL not in _DRAFT_OPS.get(params, ())
                 ):
                     continue
-            elif p >= _FIPS_PARAMS and base not in _DRAFT_OPS.get(params, (SIGN,)):
+            elif params not in _FIPS_PARAMS and base not in _DRAFT_OPS.get(
+                params, (SIGN,)
+            ):
                 continue
             if op & STEPPED and not suite:
                 if focused:

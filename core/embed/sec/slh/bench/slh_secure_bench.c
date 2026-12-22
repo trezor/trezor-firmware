@@ -96,6 +96,9 @@ static const slh_params *const params_list[SLH_SECURE_PARAMS_COUNT] = {
 #else
     NULL,
 #endif
+#if SLH_HAVE_128F
+    &slh_params_128f,
+#endif
 };
 
 // Known answers for the fixed seed and message: PK.root, and SHA-256 of
@@ -109,9 +112,10 @@ typedef struct {
 
 #include "slh_secure_bench_vectors.h"
 
-// Official vectors (tests/official_vectors.py). ACVP: keygen from
-// SK.seed || SK.prf || PK.seed to PK.seed || PK.root, then signing msg
-// with SK and opt_rand to a signature of the given SHA-256.
+// Official vectors (tests/official_vectors.py). ACVP (SLH-DSA-128s, and
+// -128f where built): keygen from SK.seed || SK.prf || PK.seed to
+// PK.seed || PK.root, then signing msg with SK and opt_rand to a signature
+// of the given SHA-256.
 typedef struct {
   uint8_t seed[48];
   uint8_t pk[32];
@@ -333,9 +337,18 @@ static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
                          size_t work_len) {
   uint8_t digest[32];
   bool ok = false;
+#if SLH_HAVE_128F
+  if (params == SLH_SECURE_128S || params == SLH_SECURE_128F) {
+#else
   if (params == SLH_SECURE_128S) {
+#endif
     if (variant_family[variant] > 1) return 0;
     const acvp_vector *v = &acvp_vectors[variant_family[variant]][0];
+#if SLH_HAVE_128F
+    if (params == SLH_SECURE_128F) {
+      v = &acvp_vectors_128f[variant_family[variant]];
+    }
+#endif
     if (work_len < v->sig_len) return 0;
     slh_key key;
     slh_keygen(p, vt, &key, v->seed, NULL);
@@ -956,8 +969,16 @@ static uint32_t rust_official(const slh_params *p, const slh_rust_set *set,
   uint8_t digest[32], key[2 * 32 + 2 * 32], rkey[SLH_RUST_KEY_MAX] = {0};
   bool ok = false;
   size_t len = 0;
+#if SLH_HAVE_128F
+  if ((params == SLH_SECURE_128S || params == SLH_SECURE_128F) &&
+      variant_family[variant] == 0) {
+#else
   if (params == SLH_SECURE_128S && variant_family[variant] == 0) {
+#endif
     const acvp_vector *v = &acvp_vectors[0][0];
+#if SLH_HAVE_128F
+    if (params == SLH_SECURE_128F) v = &acvp_vectors_128f[0];
+#endif
     if (work_len < v->sig_len) return 0;
     ok = RUST(keygen)(set, v->seed, 48, rkey, NULL, 0) > 0;
     rust_key_store(key, rkey, p);

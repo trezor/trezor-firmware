@@ -11,7 +11,9 @@
 
 use core::ptr::{addr_of, addr_of_mut, write_bytes};
 
-/// Bytes for the largest instance's (sign session, keygen session).
+/// Bytes for the largest instance's (sign session, keygen session): each
+/// instance asserts that its own fit (slh_rust.rs), at the limits of its
+/// build (SLH-DSA-*-128f's 22 layers and 33 FORS trees included).
 const BYTES: usize = 8192;
 
 #[repr(C, align(8))]

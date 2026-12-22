@@ -26,6 +26,8 @@
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 
+#[cfg(slh_rust_p128f)]
+use trezor_slh::PARAMS_128F;
 #[cfg(slh_rust_shrincs)]
 use trezor_slh::PARAMS_SHRINCS;
 #[cfg(not(slh_rust_hw))]
@@ -77,6 +79,8 @@ const P_BONSAI: u32 = 2;
 const P_LEANSPHINCS128: u32 = 3;
 #[cfg(slh_rust_leansphincs160)]
 const P_LEANSPHINCS160: u32 = 4;
+#[cfg(slh_rust_p128f)]
+const P_128F: u32 = 5;
 
 /// This build's SHA-2 variant.
 #[cfg(not(slh_rust_hw))]
@@ -111,6 +115,9 @@ static SETS: &[Set] = &[
     set(&PARAMS_LEANSPHINCS128, RUST_KECCAK, P_LEANSPHINCS128),
     #[cfg(slh_rust_leansphincs160)]
     set(&PARAMS_LEANSPHINCS160, RUST_KECCAK_C, P_LEANSPHINCS160),
+    // SLH-DSA-SHA2-128f, on this build's SHA-2 as 128s.
+    #[cfg(slh_rust_p128f)]
+    set(&PARAMS_128F, SHA2, P_128F),
 ];
 
 // ---------------------------------------------------------------------------

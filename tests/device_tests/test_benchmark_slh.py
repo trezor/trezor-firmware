@@ -193,6 +193,10 @@ def save() -> None:
             )
 
 
+# The FIPS 205 sets: official (ACVP) vectors and every operation.
+FIPS_PARAMS = ("128s", "128f")
+
+
 def run_params(session: Session, params: str) -> None:
     names = slh_names(session)
     if not any(name.startswith(f"{PREFIX}{params}/") for name in names):
@@ -207,7 +211,9 @@ def run_params(session: Session, params: str) -> None:
             session, result = run_one(session, name)
             # "ACVP ok" / "BIP 363 ok": also the official vectors.
             assert result.value.endswith("ok"), name
-            if params == "128s" or (params == "shrincs" and backend.startswith("sha2")):
+            if params in FIPS_PARAMS or (
+                params == "shrincs" and backend.startswith("sha2")
+            ):
                 assert result.value != "ok", f"{name}: no official vectors"
             VECTORS[f"{params}/{backend}"] = result.value
             save()
@@ -215,7 +221,7 @@ def run_params(session: Session, params: str) -> None:
             name = f"{PREFIX}{params}/{backend}/{op}"
             if name not in names:
                 # The drafts have only the cached-top-tree signing.
-                assert params != "128s", name
+                assert params not in FIPS_PARAMS, name
                 continue
             session, result = run_one(session, name)
             assert result.unit == "ms" and result.value is not None
@@ -241,6 +247,12 @@ def test_slh_kat(session: Session) -> None:
 @pytest.mark.slow
 def test_slh_128s(session: Session) -> None:
     run_params(session, "128s")
+
+
+@pytest.mark.slow
+def test_slh_128f(session: Session) -> None:
+    """SLH-DSA-128f, in a build with it (SLH_HAVE_128F); skipped otherwise."""
+    run_params(session, "128f")
 
 
 @pytest.mark.slow

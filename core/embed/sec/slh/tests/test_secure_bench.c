@@ -21,7 +21,8 @@
 // secure world: every variant (the HASH peripheral ones on the mock) and
 // parameter set through the operation sequence the app runs, the cached
 // and full signatures equal, and the known answers. `gen` prints the known
-// answers for slh_secure_bench_vectors.h instead.
+// answers for slh_secure_bench_vectors.h instead (in a build with every
+// set: `make vectors`).
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -104,9 +105,11 @@ void rng_fill_buffer(void *buf, size_t len) {
 }
 #endif
 // By slh_secure_params; a profile may leave sets out (slh_config.h).
-static const char *const pnames[] = {"128s", "shrincs", "bonsai",
-                                     "leansphincs128", "leansphincs160"};
+static const char *const pnames[] = {
+    "128s", "shrincs", "bonsai", "leansphincs128", "leansphincs160", "128f"};
 static const slh_params *plist[SLH_SECURE_PARAMS_COUNT];
+// SLH_SECURE_128F, the id of SLH-DSA-128f in the builds that have it.
+#define P_128F 5
 
 static void find_params(void) {
   for (size_t i = 0; i < SLH_SECURE_PARAMS_COUNT; i++) {
@@ -164,8 +167,11 @@ int main(int argc, char **argv) {
         bool absent = plist[p] == NULL || unfit ||
                       slh_bench_local(SLH_SECURE_OP_KAT, v, p, NULL, 0) == 0;
         if (gen) {
+          // SLH-DSA-128f's column: only in the builds that have the set.
+          if (p == P_128F) printf("#if SLH_HAVE_128F\n");
           printf("        {{0}, {0}},  // %s %s: not built\n", vnames[v],
                  pnames[p]);
+          if (p == P_128F) printf("#endif\n");
           continue;
         }
         if (!gen) {
@@ -279,6 +285,7 @@ int main(int argc, char **argv) {
       if (gen) {
         uint8_t digest[32];
         sha256_Raw(w + sig_off, need - sig_off, digest);
+        if (p == P_128F) printf("#if SLH_HAVE_128F\n");
         printf("        {");
         // PK.root after SK.seed, SK.prf and PK.seed (slh_secure_bench.c).
         size_t sk = plist[p]->sk_len ? plist[p]->sk_len : plist[p]->n;
@@ -286,6 +293,7 @@ int main(int argc, char **argv) {
         printf(",\n         ");
         hexline(digest, 32);
         printf("},  // %s %s\n", vnames[v], pnames[p]);
+        if (p == P_128F) printf("#endif\n");
       } else {
         ok &= slh_bench_local(SLH_SECURE_OP_CHECK, v, p, w, need) == 1;
         w[sig_off + 100] ^= 1;
@@ -323,11 +331,12 @@ int main(int argc, char **argv) {
         uint32_t b = base(v);
         bool sha2 = b != SLH_SECURE_SHAKE && b != SLH_SECURE_BLAKE2 &&
                     b != SLH_SECURE_KECCAK && b != SLH_SECURE_KECCAK_C;
-        bool has = (p == SLH_SECURE_128S && b != SLH_SECURE_BLAKE2) ||
-                   (p == SLH_SECURE_SHRINCS && sha2) ||
-                   (p == SLH_SECURE_BONSAI && b == SLH_SECURE_BLAKE2) ||
-                   (p == SLH_SECURE_LEANSPHINCS128 && b == SLH_SECURE_KECCAK) ||
-                   (p == SLH_SECURE_LEANSPHINCS160 && b == SLH_SECURE_KECCAK_C);
+        bool has =
+            ((p == SLH_SECURE_128S || p == P_128F) && b != SLH_SECURE_BLAKE2) ||
+            (p == SLH_SECURE_SHRINCS && sha2) ||
+            (p == SLH_SECURE_BONSAI && b == SLH_SECURE_BLAKE2) ||
+            (p == SLH_SECURE_LEANSPHINCS128 && b == SLH_SECURE_KECCAK) ||
+            (p == SLH_SECURE_LEANSPHINCS160 && b == SLH_SECURE_KECCAK_C);
         bool official =
             slh_bench_local(SLH_SECURE_OP_OFFICIAL, v, p, w, need) == 1;
         ok &= official == has;

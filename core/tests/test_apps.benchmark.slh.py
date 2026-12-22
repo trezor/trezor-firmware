@@ -25,7 +25,10 @@ WORK_BYTES = {
     "bonsai": 80 + 512 * 20 + 7812,
     "leansphincs128": 96 + 1024 * 16 + 7740,
     "leansphincs160": 104 + 1024 * 20 + 6772,
+    "128f": 64 + 8 * 16 + 17088,
 }
+# Sets a build has only with their switch (SLH-DSA-128f: SLH_HAVE_128F).
+OPTIONAL = ("128f",)
 # The sets with a hash of their own, and their backend (slh_backend_fits).
 OWN = {"bonsai": "blake2", "leansphincs128": "keccak", "leansphincs160": "keccak-c"}
 
@@ -46,7 +49,7 @@ class TestSlhBenchmark(unittest.TestCase):
                     # The emulator has no HASH peripheral; plain sha2 is
                     # only the host tests' reference.
                     self.assertEqual(size, 0, variant)
-                else:
+                elif size != 0 or params not in OPTIONAL:
                     want = WORK_BYTES[params] if fits(variant, params) else 0
                     self.assertEqual(size, want, (variant, params))
         self.assertEqual(slh_benchmark.work_bytes(len(VARIANTS), 0), 0)

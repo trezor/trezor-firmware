@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn NIST ACVP SLH-DSA vectors (usnistgov/ACVP-Server, gen-val/json-files/
 SLH-DSA-{keyGen,sigGen,sigVer}-FIPS205/internalProjection.json) for the 128s
-sets into lines for test_slh_acvp.c, with FIPS 205's M' built here:
+and 128f sets into lines for test_slh_acvp.c, with FIPS 205's M' built here:
 
   KEYGEN <set> <sk_seed> <sk_prf> <pk_seed> <pk>
   SIGN   <set> <sk> <opt_rand> <M'> <sig>
@@ -28,6 +28,8 @@ from Crypto.Hash import (
 SETS = {
     "SLH-DSA-SHA2-128s": "sha2",
     "SLH-DSA-SHAKE-128s": "shake",
+    "SLH-DSA-SHA2-128f": "sha2-128f",
+    "SLH-DSA-SHAKE-128f": "shake-128f",
 }
 PH = {
     "SHA2-224": ("4", lambda m: SHA224.new(m).digest()),
