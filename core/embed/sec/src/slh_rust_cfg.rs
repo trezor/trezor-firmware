@@ -112,9 +112,10 @@ fn slh_rust_multi_set() -> Vec<usize> {
 
 /// Writes OUT_DIR/slh_rust_gen.rs: the glue (template: sec/src/slh_rust.rs)
 /// as one module per instance, its cfgs resolved from the instance's
-/// trezor-slh switches (DEP_<links>_*), its table exported as SLH_RUST_VT
-/// (one instance) or SLH_RUST_VT_<n> (multi). hw: the HASH peripheral is
-/// there; model: the engine model stands in.
+/// trezor-slh switches (DEP_<links>_*). One instance keeps its entry points'
+/// names (slh_rust_*); of several, each exports only its table,
+/// SLH_RUST_VT_<n>. hw: the HASH peripheral is there; model: the engine
+/// model stands in.
 fn slh_rust_generate(template: &str, hw: bool, model: bool, multi: bool) {
     println!("cargo::rerun-if-changed={template}");
     let src = std::fs::read_to_string(template).unwrap();
@@ -129,8 +130,14 @@ fn slh_rust_generate(template: &str, hw: bool, model: bool, multi: bool) {
             format!("{}{}", &src[..start], &src[end..]),
         )
     };
+    // One of several instances has no global names: its table is its
+    // interface.
+    let body = if multi {
+        body.replace("#[unsafe(no_mangle)]\n", "")
+    } else {
+        body
+    };
     let body: String = body
-        .replace("#[unsafe(no_mangle)]\n", "")
         .lines()
         .filter(|l| !l.starts_with("//!"))
         .map(|l| format!("{l}\n"))
@@ -186,12 +193,7 @@ fn slh_rust_generate(template: &str, hw: bool, model: bool, multi: bool) {
             out.push_str(rest);
             b = out;
         }
-        let vt = if multi {
-            format!("SLH_RUST_VT_{}", n)
-        } else {
-            "SLH_RUST_VT".to_string()
-        };
-        b = b.replace("SLH_RUST_VT_INSTANCE", &vt).replace(
+        b = b.replace("SLH_RUST_VT_INSTANCE", &format!("SLH_RUST_VT_{}", n)).replace(
             "const INSTANCE_ID: u32 = 1;",
             &format!("const INSTANCE_ID: u32 = {};", n + 1),
         );

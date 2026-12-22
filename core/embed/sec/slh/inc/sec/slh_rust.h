@@ -40,33 +40,22 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// F, H, PRF, T35, chain and WOTS leaf of slh_bench_run's fixed inputs into
-// out[op]; n.
-
-// mode: 0 fast, 1 redundant, 2 verified; the signature's length.
-
-// Signing in steps (steps: SLH_STEPS_* bits): the total progress, the
-// progress done after a step, the signature's length at the end (0:
-// unfinished). Keygen in steps alike; its step and finish give 0 with no
-// session.
-
-// The schemes, for their official vectors.
-
-// Why a Rust variant's last operation failed (SLH_SECURE_OP_LAST_ERROR; the
-// dispatcher makes it of the results): bits 28..31 the operation (1 keygen,
-// 2 sign, 3 verify, 4..6 sign begin, step, finish, 7..9 keygen begin, step,
-// finish, 10 check, 11 hash-level known answers, 12 official vectors),
-// 24..27 the reason (1..11 as above; 0 refused before signing, 12
-// unfinished, 13 signature differs, 14 PK.root differs, 15 rejected /
-// differs), 12..23 the step (stepped: steps run; known answers: the
-// operation), 0..11 the progress then, per mille. 0: none.
-// SLH_RUST_HW_STATS=1: the HASH backend's counters (slh_rust.rs, stats):
-// 0 operation cycles, 1 digests, 2/3 thash cycles/calls, 4/5 T stream,
-// 6/7 chain slot, 8/9 WOTS leaf, 10/11 FORS leaf, 12/13 FORS tree, 14 SR
-// polls, 15 RNG cycles; 0xff resets.
+// SLH_RUST_GLUE=min in the defines: the production-shaped glue of an image
+// with one instance (keygen, signing in steps, verify; SLH_RUST_MIN marks
+// their entry points below), to measure the signer alone. The dispatcher
+// refuses the rest.
+#define SLH_RUST_GLUE_min 1
+#define SLH_RUST_GLUE_IS_(x) SLH_RUST_GLUE_##x
+#define SLH_RUST_GLUE_IS(x) SLH_RUST_GLUE_IS_(x)
+#if defined(SLH_RUST_GLUE) && !SLH_RUST_MULTI && SLH_RUST_GLUE_IS(SLH_RUST_GLUE)
+#define SLH_RUST_MIN 1
+#else
+#define SLH_RUST_MIN 0
+#endif
 
 // A parameter set on its hash backend as an instance computes it
-// (slh_rust.rs, Set): from set() (NULL: none), for the calls that take it.
+// (slh_rust.rs, Set): from set_of() (NULL: none), for the calls that take
+// it.
 typedef struct slh_rust_set slh_rust_set;
 
 // What an instance is built with: SLH_SECURE_FEATURE_* bits, and its key's
@@ -79,48 +68,96 @@ typedef struct {
 
 #define SLH_RUST_KEY_MAX 128
 
-// One Rust signer instance's entry points (sec/src/slh_rust.rs, Vt).
-typedef struct {
-  slh_rust_info info;
-  uint32_t (*stat)(uint32_t);
-  void (*stat_add)(uint32_t, uint32_t);
-  const slh_rust_set *(*set)(uint32_t, uint32_t);
-  uint32_t (*kat)(const slh_rust_set *, uint8_t (*)[20]);
-  int32_t (*keygen)(const slh_rust_set *, const uint8_t *, size_t, uint8_t *,
-                    uint8_t *, size_t);
-  int32_t (*sign)(const slh_rust_set *, const uint8_t *, const uint8_t *,
-                  size_t, const uint8_t *, const uint8_t *, size_t, uint32_t,
-                  uint8_t *, size_t);
-  uint32_t (*verify)(const slh_rust_set *, const uint8_t *, const uint8_t *,
-                     size_t, const uint8_t *, size_t);
-  int32_t (*sign_begin)(const slh_rust_set *, const uint8_t *, const uint8_t *,
-                        size_t, const uint8_t *, size_t, uint8_t *, size_t,
-                        uint32_t);
-  int32_t (*sign_step)(const uint8_t *, size_t, const uint8_t *, size_t,
-                       uint8_t *, size_t);
-  int32_t (*sign_finish)(uint8_t *, size_t);
-  void (*sign_abort)(uint8_t *, size_t);
-  int32_t (*keygen_begin)(const slh_rust_set *, const uint8_t *, size_t);
-  int32_t (*keygen_step)(uint8_t *, size_t);
-  int32_t (*keygen_finish)(uint8_t *);
-  void (*keygen_abort)(void);
-  uint32_t (*shrincs_keygen)(const uint8_t *, uint8_t, uint8_t, uint8_t *);
-  size_t (*shrincs_sign)(const uint8_t *, const uint8_t *, size_t, uint8_t *,
-                         size_t);
-  uint32_t (*shrincs_verify)(const uint8_t *, const uint8_t *, size_t,
-                             const uint8_t *, size_t);
-  uint32_t (*bonsai_keygen)(const uint8_t *, const uint8_t *, uint8_t *);
-  size_t (*bonsai_sign)(const uint8_t *, const uint8_t *, size_t,
-                        const uint8_t *, size_t, uint8_t *, size_t);
-  uint32_t (*bonsai_verify)(const uint8_t *, const uint8_t *, size_t,
-                            const uint8_t *, size_t, const uint8_t *, size_t);
-  uint32_t (*eip8141_keygen)(const uint8_t *, uint8_t *, uint8_t *, size_t);
-  uint32_t (*eip8504_keygen)(const uint8_t *, uint8_t *, uint8_t *, size_t);
-} slh_rust_vt;
+// The entry points, F(result, name, parameters); in SLH_RUST_MIN builds
+// only those of SLH_RUST_ENTRIES_MIN exist.
+//
+// stat, stat_add: the HASH backend's counters with SLH_RUST_HW_STATS=1
+// (slh_rust.rs, stats): 0 operation cycles, 1 digests, 2/3 thash
+// cycles/calls, 4/5 T stream, 6/7 chain slot, 8/9 WOTS leaf, 10/11 FORS
+// leaf, 12/13 FORS tree, 14 SR polls, 15 RNG cycles; stat(0xff) resets.
+// kat: F, H, PRF, T35, chain and WOTS leaf of slh_bench_run's fixed inputs
+// into out[op]; n.
+// keygen: the key of seed, the top cache filled (cache NULL: none); 1.
+// sign: mode 0 fast, 1 redundant, 2 verified; the signature's length.
+// sign_begin, _step, _finish, _abort: signing in steps (steps: SLH_STEPS_*
+// bits): the total progress, the progress done after a step, the
+// signature's length at the end (0: unfinished).
+// keygen_begin, _step, _finish, _abort: keygen in steps alike; its step and
+// finish give 0 with no session.
+// shrincs_*, bonsai_*, eip8141_keygen, eip8504_keygen: the schemes, for
+// their official vectors.
+#define SLH_RUST_ENTRIES_MIN(F)                                            \
+  F(const slh_rust_set *, set_of, (uint32_t variant, uint32_t params))     \
+  F(int32_t, keygen,                                                       \
+    (const slh_rust_set *set, const uint8_t *seed, size_t seed_len,        \
+     uint8_t *key, uint8_t *cache, size_t cache_len))                      \
+  F(uint32_t, verify,                                                      \
+    (const slh_rust_set *set, const uint8_t *pk, const uint8_t *msg,       \
+     size_t msg_len, const uint8_t *sig, size_t sig_len))                  \
+  F(int32_t, sign_begin,                                                   \
+    (const slh_rust_set *set, const uint8_t *key, const uint8_t *msg,      \
+     size_t msg_len, const uint8_t *cache, size_t cache_len, uint8_t *sig, \
+     size_t sig_len, uint32_t steps))                                      \
+  F(int32_t, sign_step,                                                    \
+    (const uint8_t *msg, size_t msg_len, const uint8_t *cache,             \
+     size_t cache_len, uint8_t *sig, size_t sig_len))                      \
+  F(int32_t, sign_finish, (uint8_t *sig, size_t sig_len))                  \
+  F(void, sign_abort, (uint8_t *sig, size_t sig_len))
+
+#define SLH_RUST_ENTRIES_FULL(F)                                              \
+  F(uint32_t, stat, (uint32_t i))                                             \
+  F(void, stat_add, (uint32_t i, uint32_t v))                                 \
+  F(uint32_t, kat, (const slh_rust_set *set, uint8_t (*out)[20]))             \
+  F(int32_t, sign,                                                            \
+    (const slh_rust_set *set, const uint8_t *key, const uint8_t *msg,         \
+     size_t msg_len, const uint8_t *opt_rand, const uint8_t *cache,           \
+     size_t cache_len, uint32_t mode, uint8_t *sig, size_t sig_len))          \
+  F(int32_t, keygen_begin,                                                    \
+    (const slh_rust_set *set, const uint8_t *seed, size_t seed_len))          \
+  F(int32_t, keygen_step, (uint8_t *cache, size_t cache_len))                 \
+  F(int32_t, keygen_finish, (uint8_t *key))                                   \
+  F(void, keygen_abort, (void))                                               \
+  F(uint32_t, shrincs_keygen,                                                 \
+    (const uint8_t *seed, uint8_t shape, uint8_t depth, uint8_t *sk))         \
+  F(size_t, shrincs_sign,                                                     \
+    (const uint8_t *sk, const uint8_t *msg, size_t msg_len, uint8_t *sig,     \
+     size_t sig_len))                                                         \
+  F(uint32_t, shrincs_verify,                                                 \
+    (const uint8_t *pk, const uint8_t *msg, size_t msg_len,                   \
+     const uint8_t *sig, size_t sig_len))                                     \
+  F(uint32_t, bonsai_keygen,                                                  \
+    (const uint8_t *secret, const uint8_t *s, uint8_t *key))                  \
+  F(size_t, bonsai_sign,                                                      \
+    (const uint8_t *key, const uint8_t *msg, size_t msg_len,                  \
+     const uint8_t *ctx, size_t ctx_len, uint8_t *sig, size_t sig_len))       \
+  F(uint32_t, bonsai_verify,                                                  \
+    (const uint8_t *pk, const uint8_t *msg, size_t msg_len,                   \
+     const uint8_t *ctx, size_t ctx_len, const uint8_t *sig, size_t sig_len)) \
+  F(uint32_t, eip8141_keygen,                                                 \
+    (const uint8_t *seed, uint8_t *key, uint8_t *cache, size_t cache_len))    \
+  F(uint32_t, eip8504_keygen,                                                 \
+    (const uint8_t *seed, uint8_t *key, uint8_t *cache, size_t cache_len))
+
+// Why a Rust variant's last operation failed (SLH_SECURE_OP_LAST_ERROR; the
+// dispatcher makes it of the results): bits 28..31 the operation (1 keygen,
+// 2 sign, 3 verify, 4..6 sign begin, step, finish, 7..9 keygen begin, step,
+// finish, 10 check, 11 hash-level known answers, 12 official vectors),
+// 24..27 the reason (1..11 as above; 0 refused before signing, 12
+// unfinished, 13 signature differs, 14 PK.root differs, 15 rejected /
+// differs), 12..23 the step (stepped: steps run; known answers: the
+// operation), 0..11 the progress then, per mille. 0: none.
 
 #if SLH_RUST_MULTI
-// The instances of a multi-variant image (slh_rust_cfg.rs's catalogue; the
-// image builds those slh_rust_instances.h names).
+// One of the instances of a multi-variant image (slh_rust_cfg.rs's
+// catalogue; the image builds those slh_rust_instances.h names): its entry
+// points in a table (sec/src/slh_rust.rs, Vt).
+typedef struct {
+  slh_rust_info info;
+#define SLH_RUST_F(result, name, parameters) result(*name) parameters;
+  SLH_RUST_ENTRIES_MIN(SLH_RUST_F) SLH_RUST_ENTRIES_FULL(SLH_RUST_F)
+#undef SLH_RUST_F
+} slh_rust_vt;
+
 #include "slh_rust_instances.h"
 #if SLH_RUST_HAVE_0
 extern const slh_rust_vt SLH_RUST_VT_0;
@@ -141,7 +178,14 @@ extern const slh_rust_vt SLH_RUST_VT_4;
 extern const slh_rust_vt SLH_RUST_VT_5;
 #endif
 #else
-extern const slh_rust_vt SLH_RUST_VT;
+// The image's one instance: its entry points by name.
+extern const slh_rust_info SLH_RUST_INFO;
+#define SLH_RUST_F(result, name, parameters) result slh_rust_##name parameters;
+SLH_RUST_ENTRIES_MIN(SLH_RUST_F)
+#if !SLH_RUST_MIN
+SLH_RUST_ENTRIES_FULL(SLH_RUST_F)
+#endif
+#undef SLH_RUST_F
 #endif
 
 // The HASH peripheral's clock (slh_secure_bench.c), for the Rust backend.
