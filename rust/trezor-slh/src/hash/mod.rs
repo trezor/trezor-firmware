@@ -120,6 +120,9 @@ pub struct HashCtx {
 impl HashCtx {
     /// A context for PK.seed (`n` bytes) and SK.seed (`sk_seed`, empty for
     /// verification), precomputed by `backend`.
+    // Not inlined: built in the caller's place, not in a temporary that is
+    // then copied (the backend's seed call takes its address).
+    #[inline(never)]
     pub fn new<B: Backend + ?Sized>(backend: &B, pk_seed: &[u8], sk_seed: &[u8]) -> Self {
         let n = pk_seed.len();
         let mut hc = HashCtx {

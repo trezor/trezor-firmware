@@ -277,45 +277,53 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
     }
 }
 
-/// Root from a node at leaf, climbing height levels with the path.
-#[allow(clippy::too_many_arguments)]
+/// Root from a node at leaf, climbing the path's levels (auth: a node per
+/// level).
 fn climb<B: Backend + ?Sized>(
     b: &B,
     hc: &HashCtx,
     node: &mut [u8],
     leaf: u32,
     auth: &[u8],
-    height: u32,
     adrs: &mut Adrs,
     offset: u32,
 ) {
     let n = hc.n();
     let mut pair = [0u8; 2 * MAX_N];
-    for z in 0..height {
-        let a = &auth[z as usize * n..z as usize * n + n];
-        if (leaf >> z) & 1 != 0 {
-            pair[..n].copy_from_slice(a);
-            pair[n..2 * n].copy_from_slice(node);
+    let mut idx = leaf;
+    for (z, a) in auth.chunks_exact(n).enumerate() {
+        let (left, right) = pair[..2 * n].split_at_mut(n);
+        let (mine, other) = if idx & 1 != 0 {
+            (right, left)
         } else {
-            pair[..n].copy_from_slice(node);
-            pair[n..2 * n].copy_from_slice(a);
-        }
-        tree_node(
-            b,
-            hc,
-            node,
-            &pair[..2 * n],
-            adrs,
-            z + 1,
-            offset,
-            leaf >> (z + 1),
-        );
+            (left, right)
+        };
+        mine.copy_from_slice(node);
+        other.copy_from_slice(a);
+        idx >>= 1;
+        tree_node(b, hc, node, &pair[..2 * n], adrs, z as u32 + 1, offset, idx);
     }
+}
+
+/// The first len bytes of input, taken off it; None if it is shorter.
+#[inline]
+fn take<'a>(input: &mut &'a [u8], len: usize) -> Option<&'a [u8]> {
+    let (head, rest) = input.split_at_checked(len)?;
+    *input = rest;
+    Some(head)
 }
 
 // ---------------------------------------------------------------------------
 // WOTS and WOTS+C
 // ---------------------------------------------------------------------------
+
+/// Another type for an address of the same layer, tree and key pair
+/// (words 2 and 3 cleared).
+#[inline(never)]
+fn retype(a: &mut Adrs, t: u32, keypair: u32) {
+    a.set_type(t);
+    a.set_word(1, keypair);
+}
 
 pub(crate) fn wots_adrs<B: Backend + ?Sized>(
     b: &B,
@@ -633,8 +641,9 @@ pub(crate) fn wots_chain<B: Backend + ?Sized, P: Platform + ?Sized>(
     wipe(&mut v);
 }
 
-/// The leaf (WOTS public key) that sig commits msg to; false for a WOTS+C
-/// counter whose encoding is not acceptable.
+/// The leaf (WOTS public key) that sig commits the message in `node` to,
+/// into `node`; false for a WOTS+C counter whose encoding is not
+/// acceptable. sig: [counter], then the chain values.
 #[allow(clippy::too_many_arguments)]
 fn wots_pk_from_sig<B: Backend + ?Sized>(
     p: &Params,
@@ -643,51 +652,52 @@ fn wots_pk_from_sig<B: Backend + ?Sized>(
     layer: u32,
     tree: u64,
     keypair: u32,
-    msg: &[u8],
+    node: &mut [u8],
     sig: &[u8],
-    leaf: &mut [u8],
 ) -> bool {
     let n = p.n();
     let mut digits = [0u8; MAX_WOTS_LEN];
     let chains = if !p.wotsc() {
-        wots_digits(p, b, hc, layer, tree, keypair, msg, &mut digits);
+        wots_digits(p, b, hc, layer, tree, keypair, node, &mut digits);
         sig
     } else {
         // The encoding at the signed counter only.
+        let Some((ctr, chains)) = sig.split_first_chunk::<4>() else {
+            return false;
+        };
         let mut enc = [0u8; MAX_N];
         let zip = cfg!(slh_bonsai) && p.msg_mode == crate::MsgMode::Zip274;
         if zip {
             #[cfg(slh_bonsai)]
             {
-                let c = u32::from_be_bytes([sig[0], sig[1], sig[2], sig[3]]);
-                crate::msg::ZipDigits::new(hc, layer, tree, keypair, msg).hash(c, &mut enc);
+                let c = u32::from_be_bytes(*ctr);
+                crate::msg::ZipDigits::new(hc, layer, tree, keypair, node).hash(c, &mut enc);
             }
         } else {
             let a = wots_adrs(b, types::WOTSC_ENCODE, layer, tree, keypair);
             let mut input = [0u8; MAX_N + 4];
-            input[..n].copy_from_slice(msg);
-            input[n..n + 4].copy_from_slice(&sig[..4]);
+            input[..n].copy_from_slice(node);
+            input[n..n + 4].copy_from_slice(ctr);
             b.thash(hc, &mut enc[..n], &a, &input[..n + 4]);
         }
         if !wotsc_encode(p, &enc, &mut digits) {
             return false;
         }
-        &sig[4..]
+        chains
     };
-    let mut a = wots_adrs(b, types::WOTS_HASH, layer, tree, keypair);
-    let pk = wots_adrs(b, types::WOTS_PK, layer, tree, keypair);
+    let mut a = wots_adrs(b, types::WOTS_PK, layer, tree, keypair);
     let mut st = Stream::default();
-    b.t_begin(&mut st, hc, &pk);
-    let mut node = [0u8; MAX_N];
+    b.t_begin(&mut st, hc, &a);
+    retype(&mut a, types::WOTS_HASH, keypair);
     let w1 = u32::from(p.wots.w) - 1;
-    for (i, c) in chains[..p.wots_len() * n].chunks_exact(n).enumerate() {
+    // A chain per value of sig (wots_len of them), each from its digit.
+    for (i, (c, &d)) in chains.chunks_exact(n).zip(&digits).enumerate() {
         a.set_word(2, i as u32);
-        node[..n].copy_from_slice(c);
-        let d = u32::from(digits[i]);
-        chain(b, hc, &mut node[..n], &a, d, w1 - d);
-        b.t_absorb(&mut st, &node[..n]);
+        node.copy_from_slice(c);
+        chain(b, hc, node, &a, u32::from(d), w1 - u32::from(d));
+        b.t_absorb(&mut st, node);
     }
-    b.t_finish(&mut st, leaf);
+    b.t_finish(&mut st, node);
     true
 }
 
@@ -906,7 +916,7 @@ pub(crate) fn fors_sign_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
 ) {
     let n = p.n();
     let a = p.a();
-    let want = bits(digest, i * a as usize, a as usize) as u32;
+    let want = bits(digest, i * a as usize, a as usize);
     let offset = (i as u32) << a;
     let bulk = p.bulk() && b.has_prf_stream();
     let (sk_part, auth) = out.split_at_mut(n);
@@ -976,22 +986,6 @@ pub(crate) fn fors_sign_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
     ps.wipe();
 }
 
-/// A FORS leaf from a revealed secret.
-#[cfg_attr(slh_hot, optimize(speed))]
-fn fors_leaf_from_secret<B: Backend + ?Sized>(
-    b: &B,
-    hc: &HashCtx,
-    tree: u64,
-    keypair: u32,
-    idx: u32,
-    sk: &[u8],
-    out: &mut [u8],
-) {
-    let mut a = wots_adrs(b, types::FORS_TREE, 0, tree, keypair);
-    a.set_word(3, idx);
-    b.thash(hc, out, &a, sk);
-}
-
 // ---------------------------------------------------------------------------
 // Positions
 // ---------------------------------------------------------------------------
@@ -1013,7 +1007,7 @@ pub(crate) fn parse_positions(p: &Params, digest: &[u8]) -> Positions {
     if p.msg_mode == crate::MsgMode::Zip274 {
         // ZIP 274: J from bits [k a, k a + h) of D; each layer takes its
         // leaf from J's low bits and hands the rest up as the tree.
-        let mut j = bits(digest, p.k() * p.a() as usize, p.total_height());
+        let mut j = u64::from(bits(digest, p.k() * p.a() as usize, p.total_height()));
         for l in 0..p.d() {
             pos.leaf[l] = (j & ((1u64 << p.h(l)) - 1)) as u32;
             j >>= p.h(l);
@@ -1155,7 +1149,7 @@ pub(crate) fn keygen<B: Backend + ?Sized>(
     Ok(key)
 }
 
-/// Verification (`verify_body`).
+/// Verification (`slh_verify`).
 #[cfg_attr(not(slh_verify), allow(dead_code))]
 pub(crate) fn verify<B: Backend + ?Sized>(
     p: &Params,
@@ -1166,72 +1160,65 @@ pub(crate) fn verify<B: Backend + ?Sized>(
     sig: &[u8],
 ) -> bool {
     let n = p.n();
-    if !p.is_valid() || sig.len() != p.sig_bytes() || !p.backend_fits(b) {
-        return false;
-    }
-    if pk_seed.len() != n || pk_root.len() != n {
+    if !p.is_valid()
+        || sig.len() != p.sig_bytes()
+        || !p.backend_fits(b)
+        || pk_seed.len() != n
+        || pk_root.len() != n
+    {
         return false;
     }
     let hc = HashCtx::new(b, pk_seed, &[]);
-    let mut digest = [0u8; MAX_DIGEST];
-    let m = p.digest_bytes();
-    if h_msg(p, b, &hc, &sig[..n], pk_root, msg, &mut digest[..m]).is_err() {
-        return false;
-    }
-    let pos = parse_positions(p, &digest[..m]);
-    let mut input = &sig[n..];
+    verify_body(p, b, &hc, pk_root, msg, sig).is_some()
+}
 
+/// The root sig commits msg to, compared with pk_root; None: not this
+/// key's signature (or one cut short: every part is taken off sig by its
+/// length).
+#[cfg_attr(not(slh_verify), allow(dead_code))]
+fn verify_body<B: Backend + ?Sized>(
+    p: &Params,
+    b: &B,
+    hc: &HashCtx,
+    pk_root: &[u8],
+    msg: &[u8],
+    mut sig: &[u8],
+) -> Option<()> {
+    let n = p.n();
+    let mut digest = [0u8; MAX_DIGEST];
+    let d = digest.get_mut(..p.digest_bytes())?;
+    h_msg(p, b, hc, take(&mut sig, n)?, pk_root, msg, d).ok()?;
+    let pos = parse_positions(p, d);
+
+    // FORS: each tree's root from its secret and path, the roots into T_k.
     let a = p.a();
-    let roots_a = wots_adrs(b, types::FORS_ROOTS, 0, pos.tree[0], pos.leaf[0]);
+    let (t0, l0) = (pos.tree[0], pos.leaf[0]);
+    let mut adrs = wots_adrs(b, types::FORS_ROOTS, 0, t0, l0);
     let mut st = Stream::default();
-    b.t_begin(&mut st, &hc, &roots_a);
+    b.t_begin(&mut st, hc, &adrs);
+    retype(&mut adrs, types::FORS_TREE, l0);
     let mut node = [0u8; MAX_N];
     for i in 0..p.k() {
-        let leaf = bits(&digest, i * a as usize, a as usize) as u32;
+        let leaf = bits(&digest, i * a as usize, a as usize);
         let offset = (i as u32) << a;
-        let mut root = [0u8; MAX_N];
-        let (t0, l0) = (pos.tree[0], pos.leaf[0]);
-        fors_leaf_from_secret(b, &hc, t0, l0, offset + leaf, &input[..n], &mut root[..n]);
-        let mut fa = wots_adrs(b, types::FORS_TREE, 0, t0, l0);
-        climb(
-            b,
-            &hc,
-            &mut root[..n],
-            leaf,
-            &input[n..],
-            a,
-            &mut fa,
-            offset,
-        );
-        b.t_absorb(&mut st, &root[..n]);
-        input = &input[(a as usize + 1) * n..];
+        let secret = take(&mut sig, n)?;
+        tree_node(b, hc, &mut node[..n], secret, &mut adrs, 0, 0, offset + leaf);
+        let auth = take(&mut sig, a as usize * n)?;
+        climb(b, hc, &mut node[..n], leaf, auth, &mut adrs, offset);
+        b.t_absorb(&mut st, &node[..n]);
     }
     b.t_finish(&mut st, &mut node[..n]);
 
-    for j in 0..p.d() {
-        let mut leaf_node = [0u8; MAX_N];
+    // The hypertree: each layer's WOTS key from its signature, then up.
+    for j in 0..p.d().min(MAX_D) {
         let (tree, leaf) = (pos.tree[j], pos.leaf[j]);
-        if !wots_pk_from_sig(
-            p,
-            b,
-            &hc,
-            j as u32,
-            tree,
-            leaf,
-            &node[..n],
-            input,
-            &mut leaf_node[..n],
-        ) {
-            return false;
+        let wots = take(&mut sig, p.wots_sig_bytes())?;
+        if !wots_pk_from_sig(p, b, hc, j as u32, tree, leaf, &mut node[..n], wots) {
+            return None;
         }
-        input = &input[p.wots_sig_bytes()..];
-        let mut ta = Adrs::of(b);
-        ta.set_layer(j as u32);
-        ta.set_tree(tree);
-        ta.set_type(types::TREE);
-        climb(b, &hc, &mut leaf_node[..n], leaf, input, p.h(j), &mut ta, 0);
-        node = leaf_node;
-        input = &input[p.h(j) as usize * n..];
+        let auth = take(&mut sig, p.h(j) as usize * n)?;
+        adrs = wots_adrs(b, types::TREE, j as u32, tree, 0);
+        climb(b, hc, &mut node[..n], leaf, auth, &mut adrs, 0);
     }
-    node[..n] == *pk_root
+    (node[..n] == *pk_root).then_some(())
 }

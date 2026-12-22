@@ -18,12 +18,13 @@ pub(crate) fn wipe_words<T: Copy + Default>(b: &mut [T]) {
     compiler_fence(Ordering::SeqCst);
 }
 
-/// Reads `count` bits from bit offset `start`, most significant bit first.
+/// Reads `count` (at most 32) bits from bit offset `start`, most
+/// significant bit first.
 #[inline]
-pub(crate) fn bits(data: &[u8], start: usize, count: usize) -> u64 {
-    let mut v = 0u64;
+pub(crate) fn bits(data: &[u8], start: usize, count: usize) -> u32 {
+    let mut v = 0u32;
     for b in start..start + count {
-        v = (v << 1) | u64::from((data[b / 8] >> (7 - b % 8)) & 1);
+        v = (v << 1) | u32::from((data[b / 8] >> (7 - b % 8)) & 1);
     }
     v
 }
