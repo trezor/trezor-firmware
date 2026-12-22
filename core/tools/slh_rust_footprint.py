@@ -32,10 +32,12 @@ measured from secmon.map:
 Matrices (--matrix):
 - switches: every switch against the best fast and the best small
   baseline (one changed at a time), every build × opt-level;
-- schemes: the default (128s, SHRINCS), each scheme added, every scheme,
-  at both baselines and opt-levels 3 and z;
-- countermeasures: each countermeasure left out (and the off-by-default
-  ones on), at both baselines, with the C's numbers from the same builds.
+- schemes: minimal (128s, SHRINCS), default (128s, leanSPHINCS-128,
+  Bonsai), each scheme added to minimal, every scheme, at both baselines
+  and opt-levels 3 and z;
+- countermeasures: each countermeasure left out of minimal (and the
+  off-by-default ones on), at both baselines, with the C's numbers from the
+  same builds.
 The small baseline is the default variant with the production-shaped glue;
 --bases limits the matrices to one baseline (the workflow's push job: small).
 One JSON per variant in --out, and a Markdown summary (--summary).
@@ -87,20 +89,26 @@ SWITCHES = {
     "glue-min": "SLH_RUST_GLUE=min",
     "xxl": "SLH_RUST_XXL=1 SLH_SMALL=0",
 }
+# minimal: the sets every build has (128s, SHRINCS). default: the sets a
+# wallet build is expected to carry, 128s with leanSPHINCS-128 and Bonsai.
 SCHEMES = {
-    "default": "",
+    "minimal": "",
+    "default": "SLH_HAVE_SHRINCS=0 SLH_HAVE_LEANSPHINCS128=1 SLH_HAVE_BONSAI=1 "
+    "SLH_HASH_KECCAK=1 SLH_MAX_N=20 SLH_MAX_K=24 SLH_MAX_TREE_H=16 "
+    "SLH_MAX_WOTS_LEN=64",
     "+leansphincs160": "SLH_HAVE_LEANSPHINCS160=1 SLH_HASH_KECCAK=1 SLH_MAX_N=20 SLH_MAX_K=17 "
     "SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=40",
     "+bonsai": "SLH_HAVE_BONSAI=1 SLH_MAX_N=20 SLH_MAX_K=18 SLH_MAX_TREE_H=20 "
     "SLH_MAX_WOTS_LEN=53",
-    "+leansphincs128": "SLH_HAVE_LEANSPHINCS128=1 SLH_HASH_KECCAK=1 SLH_MAX_K=24 SLH_MAX_TREE_H=24",
+    "+leansphincs128": "SLH_HAVE_LEANSPHINCS128=1 SLH_HASH_KECCAK=1 SLH_MAX_K=24 "
+    "SLH_MAX_WOTS_LEN=64",
     "+128-24": "SLH_HAVE_128_24=1 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68",
     "all": "SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HAVE_LEANSPHINCS128=1 "
     "SLH_HAVE_128_24=1 SLH_HASH_KECCAK=1 SLH_MAX_N=20 SLH_MAX_K=24 "
     "SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68",
 }
 COUNTERMEASURES = {
-    "default": "",
+    "minimal": "",
     "verify-off": "SLH_HAVE_VERIFY=0",
     "redundant-off": "SLH_HAVE_REDUNDANT=0",
     "unit-check-off": "SLH_WHOLE_UNIT_CHECK=0",
@@ -333,13 +341,13 @@ def tables(res: dict) -> str:
             continue
         rows += [
             "",
-            f"### {title} (difference from the default of the same build)",
+            f"### {title} (difference from the minimal row of the same build)",
             "",
             "| variant | Rust | Rust Δ | C | C Δ |",
             "|---|--:|--:|--:|--:|",
         ]
         for name, r in sub.items():
-            base = res.get(name.rsplit("/", 1)[0] + "/default")
+            base = res.get(name.rsplit("/", 1)[0] + "/minimal")
             dr = r["rust_total"] - base["rust_total"] if base else 0
             dc = r["c_framework"] - base["c_framework"] if base else 0
             rows.append(
