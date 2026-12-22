@@ -30,6 +30,21 @@
 //   = v. Each digest is the seed block, ADRSc, n = 16 bytes (the register
 //   sequence of the C's slh_hash_sha2_hw.c and the Rust backend's digest).
 //   ctx's ADRS words are modified (word 2 left at the last chain).
+//
+// Why in assembly: the WOTS keys are 99% of keygen and 85 to 88% of a
+// signature's hashing, and the Rust loop over a key's chains is slower
+// than the C driver's. SLH-DSA-SHA2-128s keygen (512 WOTS keys, 287,743
+// digests) on a Safe 7 (T3W1 secmon, 160 MHz), measured 2026-12-22 in one
+// image, small builds with the FORS-tree slot (smallft):
+//
+//   signer                        keygen   cycles per digest
+//   C fast (slh_hash_sha2_hw.c)   468 ms   about 260
+//   Rust smallft (Rust loop)      545 ms   about 303
+//   Rust smallft-asm (this file)  467 ms   about 260
+//
+// A chain step of the Rust loop is the C's instruction for instruction;
+// its extra cost is per chain (about 700 cycles per 16-digest chain) and
+// not explained yet.
 
     .syntax unified
     .cpu cortex-m33
