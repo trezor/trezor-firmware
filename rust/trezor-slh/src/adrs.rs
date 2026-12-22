@@ -3,13 +3,17 @@
 //!
 //! - compressed, 22 B (SHA-2): layer 1 | tree 8 | type 1 | w1 w2 w3 4
 //! - full, 32 B (SHAKE):       layer 4 | tree 12 | type 4 | w1 w2 w3 4
+//!
+//! The full layout exists only in a build with a backend that hashes it
+//! (`shake`, `eip8504`): without one, every offset below is a constant.
 
 /// Address byte layout of a backend.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AdrsLayout {
     /// ADRSc, 22 bytes (SLH-DSA-SHA2).
     Compressed,
-    /// The full 32-byte address (SLH-DSA-SHAKE).
+    /// The full 32-byte address (SLH-DSA-SHAKE, EIP-8504).
+    #[cfg(any(feature = "shake", slh_eip8504))]
     Full,
 }
 
@@ -19,6 +23,7 @@ impl AdrsLayout {
     pub const fn len(self) -> usize {
         match self {
             AdrsLayout::Compressed => 22,
+            #[cfg(any(feature = "shake", slh_eip8504))]
             AdrsLayout::Full => 32,
         }
     }
@@ -54,6 +59,7 @@ pub mod types {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Adrs {
     b: [u8; 32],
+    #[cfg(any(feature = "shake", slh_eip8504))]
     full: bool,
 }
 
@@ -61,17 +67,42 @@ impl Adrs {
     /// A zero address in `layout`.
     #[inline]
     pub const fn new(layout: AdrsLayout) -> Self {
+        #[cfg(not(any(feature = "shake", slh_eip8504)))]
+        let AdrsLayout::Compressed = layout;
         Adrs {
             b: [0; 32],
+            #[cfg(any(feature = "shake", slh_eip8504))]
             full: matches!(layout, AdrsLayout::Full),
         }
+    }
+
+    /// A zero address in `backend`'s layout (a build with one layout does
+    /// not ask it).
+    #[inline]
+    pub fn of<B: crate::hash::Backend + ?Sized>(backend: &B) -> Self {
+        #[cfg(any(feature = "shake", slh_eip8504))]
+        return Adrs::new(backend.adrs_layout());
+        #[cfg(not(any(feature = "shake", slh_eip8504)))]
+        {
+            let _ = backend;
+            Adrs::new(AdrsLayout::Compressed)
+        }
+    }
+
+    /// Whether the layout is the full one.
+    #[inline(always)]
+    const fn full(&self) -> bool {
+        #[cfg(any(feature = "shake", slh_eip8504))]
+        return self.full;
+        #[cfg(not(any(feature = "shake", slh_eip8504)))]
+        false
     }
 
     /// Bytes of the address (22 or 32).
     #[inline]
     #[allow(clippy::len_without_is_empty)]
     pub const fn len(&self) -> usize {
-        if self.full { 32 } else { 22 }
+        if self.full() { 32 } else { 22 }
     }
 
     /// The address as hashed.
@@ -90,7 +121,7 @@ impl Adrs {
     /// Sets the layer address.
     #[inline]
     pub fn set_layer(&mut self, layer: u32) {
-        if self.full {
+        if self.full() {
             self.b[..4].copy_from_slice(&layer.to_be_bytes());
         } else {
             self.b[0] = layer as u8;
@@ -101,14 +132,14 @@ impl Adrs {
     /// stay zero).
     #[inline]
     pub fn set_tree(&mut self, tree: u64) {
-        let o = if self.full { 8 } else { 1 };
+        let o = if self.full() { 8 } else { 1 };
         self.b[o..o + 8].copy_from_slice(&tree.to_be_bytes());
     }
 
     /// Sets the type and clears words 1 to 3.
     #[inline]
     pub fn set_type(&mut self, t: u32) {
-        let w = if self.full {
+        let w = if self.full() {
             self.b[16..20].copy_from_slice(&t.to_be_bytes());
             20
         } else {

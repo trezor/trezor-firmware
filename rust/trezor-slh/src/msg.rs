@@ -272,7 +272,7 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
             k.wipe(); // invertible: SK.prf would come back
         }
         MsgFamily::T => {
-            let mut a = Adrs::new(b.adrs_layout());
+            let mut a = Adrs::of(b);
             a.set_type(types::MSG_RANDOM);
             let mut st = Stream::default();
             b.t_begin(&mut st, hc, &a);
@@ -362,7 +362,7 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
         }
         MsgFamily::T => {
             for (i, chunk) in out.chunks_mut(n).enumerate() {
-                let mut a = Adrs::new(b.adrs_layout());
+                let mut a = Adrs::of(b);
                 a.set_type(types::MSG_DIGEST);
                 a.set_word(3, i as u32);
                 let mut st = Stream::default();

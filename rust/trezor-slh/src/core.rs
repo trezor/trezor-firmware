@@ -78,7 +78,7 @@ fn jitter_run<B: Backend + ?Sized, P: Platform + ?Sized>(
         return;
     }
     let n = hc.n();
-    let mut a = Adrs::new(b.adrs_layout());
+    let mut a = Adrs::of(b);
     a.set_type(types::WOTSC_ENCODE); // no FIPS 205 address type
     let mut input = [0u8; MAX_N];
     let mut out = [0u8; MAX_N];
@@ -337,7 +337,7 @@ pub(crate) fn wots_adrs<B: Backend + ?Sized>(
     tree: u64,
     keypair: u32,
 ) -> Adrs {
-    let mut a = Adrs::new(b.adrs_layout());
+    let mut a = Adrs::of(b);
     a.set_layer(layer);
     a.set_tree(tree);
     a.set_type(t);
@@ -748,7 +748,7 @@ pub(crate) fn layer_root<B: Backend + ?Sized, P: Platform + ?Sized>(
 ) -> bool {
     let n = p.n();
     let layer = j as u32;
-    let mut a = Adrs::new(b.adrs_layout());
+    let mut a = Adrs::of(b);
     a.set_layer(layer);
     a.set_tree(tree);
     a.set_type(types::TREE);
@@ -828,7 +828,7 @@ pub(crate) fn prune_up<B: Backend + ?Sized>(
         return;
     }
     let n = p.n();
-    let mut a = Adrs::new(b.adrs_layout());
+    let mut a = Adrs::of(b);
     a.set_layer(j as u32);
     a.set_tree(tree);
     a.set_type(types::TREE);
@@ -1201,7 +1201,7 @@ pub(crate) fn verify<B: Backend + ?Sized>(
             return false;
         }
         input = &input[p.wots_sig_bytes()..];
-        let mut ta = Adrs::new(b.adrs_layout());
+        let mut ta = Adrs::of(b);
         ta.set_layer(j as u32);
         ta.set_tree(tree);
         ta.set_type(types::TREE);
