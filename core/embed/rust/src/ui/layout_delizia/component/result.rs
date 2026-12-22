@@ -67,7 +67,7 @@ impl ResultFooter<'_> {
 }
 
 impl Component for ResultFooter<'_> {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.area = bounds;

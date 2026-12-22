@@ -1,5 +1,5 @@
 use super::theme;
-use crate::ui::component::{Component, Event, EventCtx, Never, Paginate};
+use crate::ui::component::{Component, Event, EventCtx, Paginate};
 use crate::ui::display::toif::Icon;
 use crate::ui::geometry::{Alignment2D, Axis, LinearPlacement, Offset, Rect};
 use crate::ui::shape::{self, Renderer};
@@ -57,7 +57,7 @@ impl ScrollBar {
 }
 
 impl Component for ScrollBar {
-    type Msg = Never;
+    type Msg = !;
 
     fn event(&mut self, _ctx: &mut EventCtx, _event: Event) -> Option<Self::Msg> {
         None

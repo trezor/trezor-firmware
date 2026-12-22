@@ -9,7 +9,7 @@ use crate::strutil::ShortString;
 use crate::trezorhal::power_manager::{self, ChargingState};
 #[cfg(feature = "micropython")]
 use crate::ui::component::Timer;
-use crate::ui::component::{Component, Event, EventCtx, Never};
+use crate::ui::component::{Component, Event, EventCtx};
 use crate::ui::display::{Color, Font, Icon};
 use crate::ui::geometry::{Alignment, Alignment2D, Offset, Point, Rect};
 use crate::ui::shape::{self, Renderer};
@@ -157,7 +157,7 @@ impl FuelGauge {
 }
 
 impl Component for FuelGauge {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.area = bounds;

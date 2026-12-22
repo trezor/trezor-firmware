@@ -1,7 +1,7 @@
 use super::super::theme;
 use crate::strutil::TString;
 use crate::ui::component::paginated::SinglePage;
-use crate::ui::component::{Bar, Component, Event, EventCtx, Label, Never};
+use crate::ui::component::{Bar, Component, Event, EventCtx, Label};
 use crate::ui::geometry::{Insets, Rect};
 use crate::ui::shape::Renderer;
 
@@ -26,7 +26,7 @@ impl TradeScreen {
 impl SinglePage for TradeScreen {}
 
 impl Component for TradeScreen {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         let (top, bottom) = bounds.split_top(bounds.height() / 2);

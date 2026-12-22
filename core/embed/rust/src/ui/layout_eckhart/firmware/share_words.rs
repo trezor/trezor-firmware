@@ -8,7 +8,7 @@ use crate::strutil::TString;
 use crate::translations::TR;
 use crate::ui::component::swipe_detect::SwipeConfig;
 use crate::ui::component::text::TextStyle;
-use crate::ui::component::{Component, Event, EventCtx, Label, Never, Paginate, Swipe};
+use crate::ui::component::{Component, Event, EventCtx, Label, Paginate, Swipe};
 use crate::ui::flow::Swipable;
 use crate::ui::geometry::{Alignment, Direction, Insets, Offset, Rect};
 use crate::ui::shape::{Bar, Renderer, Text};
@@ -264,7 +264,7 @@ impl<'a> Paginate for ShareWords<'a> {
 }
 
 impl<'a> Component for ShareWords<'a> {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.area = bounds;

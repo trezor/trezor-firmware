@@ -15,7 +15,7 @@ use crate::ui::component::placed::GridPlaced;
 use crate::ui::component::text::paragraphs::{ParagraphSource, Paragraphs};
 #[cfg(not(feature = "clippy"))]
 use crate::ui::component::Timeout;
-use crate::ui::component::{Component, FlowMsg, FormattedText, MsgMap, Never, Paginate};
+use crate::ui::component::{Component, FlowMsg, FormattedText, MsgMap, Paginate};
 use crate::ui::layout::obj::ComponentMsgObj;
 use crate::ui::layout::result::{BACK, CANCELLED, CONFIRMED, INFO};
 
@@ -295,7 +295,7 @@ impl ComponentMsgObj for AddressDetails {
 
 impl<U> ComponentMsgObj for CoinJoinProgress<U>
 where
-    U: Component<Msg = Never>,
+    U: Component<Msg = !>,
 {
     fn msg_try_into_obj(&self, _msg: Self::Msg) -> Result<Obj, Error> {
         unreachable!();

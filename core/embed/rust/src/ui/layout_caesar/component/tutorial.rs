@@ -9,7 +9,7 @@ use crate::strutil::TString;
 use crate::translations::TR;
 use crate::ui::component::base::AttachType;
 use crate::ui::component::text::op::OpTextLayout;
-use crate::ui::component::{Component, Event, EventCtx, FormattedText, Never, Pad, PageMsg};
+use crate::ui::component::{Component, Event, EventCtx, FormattedText, Pad, PageMsg};
 use crate::ui::event::{ButtonEvent, PhysicalButton};
 use crate::ui::geometry::Rect;
 use crate::ui::shape::Renderer;
@@ -54,7 +54,7 @@ enum Content {
 }
 
 enum ContentMsg {
-    Page(PageMsg<Never>),
+    Page(PageMsg<!>),
     Menu(ChoiceMsg<usize>),
 }
 

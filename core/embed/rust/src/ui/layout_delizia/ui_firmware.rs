@@ -29,9 +29,7 @@ use crate::ui::component::text::paragraphs::{
     Checklist, Paragraph, ParagraphSource, ParagraphVecLong, ParagraphVecShort, Paragraphs, VecExt,
 };
 use crate::ui::component::text::TextStyle;
-use crate::ui::component::{
-    CachedJpeg, ComponentExt, Empty, FormattedText, MsgMap, Never, Qr, Timeout,
-};
+use crate::ui::component::{CachedJpeg, ComponentExt, Empty, FormattedText, MsgMap, Qr, Timeout};
 use crate::ui::flow::FlowMsg;
 use crate::ui::geometry::{self, Direction, Offset};
 use crate::ui::layout::menu_item_intent::MenuItemIntent;
@@ -1110,7 +1108,7 @@ impl FirmwareUI for UIDelizia {
         time_ms: u32,
         skip_first_paint: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
-        let progress = CoinJoinProgress::<Never>::new(title, indeterminate)?;
+        let progress = CoinJoinProgress::<!>::new(title, indeterminate)?;
         let obj = if time_ms > 0 && indeterminate {
             let timeout = Timeout::new(time_ms);
             LayoutObj::new((timeout, progress.map(|_msg| None)))?

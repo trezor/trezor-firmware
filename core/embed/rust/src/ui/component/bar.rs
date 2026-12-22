@@ -1,4 +1,4 @@
-use crate::ui::component::{Component, Event, EventCtx, Never};
+use crate::ui::component::{Component, Event, EventCtx};
 use crate::ui::display::Color;
 use crate::ui::geometry::Rect;
 use crate::ui::shape;
@@ -23,7 +23,7 @@ impl Bar {
 }
 
 impl Component for Bar {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.area = bounds;
