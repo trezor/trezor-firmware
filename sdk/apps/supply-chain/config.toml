@@ -17,7 +17,15 @@ version = "2.12.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.block-buffer]]
+version = "0.10.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.block-buffer]]
 version = "0.12.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.bs58]]
+version = "0.5.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.bytes]]
@@ -33,7 +41,15 @@ version = "0.10.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.cpufeatures]]
+version = "0.2.17"
+criteria = "safe-to-deploy"
+
+[[exemptions.cpufeatures]]
 version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.crypto-common]]
+version = "0.1.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.crypto-common]]
@@ -42,6 +58,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.cty]]
 version = "0.2.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.digest]]
+version = "0.10.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.digest]]
@@ -72,6 +92,10 @@ criteria = "safe-to-deploy"
 version = "0.1.5"
 criteria = "safe-to-deploy"
 
+[[exemptions.generic-array]]
+version = "0.14.7"
+criteria = "safe-to-deploy"
+
 [[exemptions.getrandom]]
 version = "0.3.4"
 criteria = "safe-to-deploy"
@@ -86,6 +110,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.heck]]
 version = "0.5.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.hex]]
+version = "0.4.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.hmac-sha256]]
@@ -240,6 +268,10 @@ criteria = "safe-to-deploy"
 version = "1.0.157"
 criteria = "safe-to-deploy"
 
+[[exemptions.sha2]]
+version = "0.10.9"
+criteria = "safe-to-deploy"
+
 [[exemptions.sha2-const-stable]]
 version = "0.1.0"
 criteria = "safe-to-deploy"
@@ -266,6 +298,14 @@ criteria = "safe-to-deploy"
 
 [[exemptions.tempfile]]
 version = "3.27.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.tinyvec]]
+version = "1.11.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.tinyvec_macros]]
+version = "0.1.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.toml_datetime]]
@@ -298,6 +338,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.unicode-ident]]
 version = "1.0.24"
+criteria = "safe-to-deploy"
+
+[[exemptions.version_check]]
+version = "0.9.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.wasip2]]

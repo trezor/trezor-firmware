@@ -1,0 +1,27 @@
+syntax = "proto2";
+package hw.trezor.messages;
+
+/**
+ * Messages for Trezor communication
+ */
+
+/**
+ * Mapping between Trezor wire identifier (uint) and a protobuf message
+ */
+enum MessageType {
+    MessageType_TronGetAddress = 0;
+    MessageType_TronAddress = 1;
+    MessageType_TronSignTx = 2;
+    MessageType_TronSignature = 3;
+    MessageType_TronContractRequest = 4;
+    MessageType_TronTransferContract = 5;
+    MessageType_TronTriggerSmartContract = 6;
+    MessageType_TronFreezeBalanceV2Contract = 7;
+    MessageType_TronUnfreezeBalanceV2Contract = 8;
+    MessageType_TronWithdrawUnfreeze = 9;
+    MessageType_TronVoteWitnessContract = 10;
+    MessageType_TronWithdrawBalance = 11;
+    MessageType_TronDelegateResourceContract = 12;
+    MessageType_TronUnDelegateResourceContract = 13;
+    MessageType_Failure = 14;
+}

@@ -1,0 +1,101 @@
+#![cfg_attr(not(test), no_std)]
+#![cfg_attr(not(test), no_main)]
+#![allow(clippy::too_many_arguments)]
+#![allow(clippy::type_complexity)]
+
+extern crate alloc;
+
+use prost::Message;
+use trezor_app_sdk::{Error, Result, WireDecode, WireEncode, error, wire_handler, wire_send};
+
+// Include generated code
+pub(crate) mod proto;
+
+#[macro_use]
+pub(crate) mod translations;
+
+mod common;
+mod consts;
+mod get_address;
+mod helpers;
+mod layout;
+mod paths;
+mod sc_constants;
+mod sign_tx;
+mod strutil;
+
+use proto::common::{Failure, failure::FailureType};
+use proto::{
+    messages::MessageType,
+    tron::{TronGetAddress, TronSignTx},
+};
+
+/// Wire codec for [`wire_handler!`] — encodes/decodes messages via [`prost`].
+///
+/// This is the only place in the app that ties the SDK's serializer-agnostic
+/// `wire_handler!` macro to prost; the SDK crate itself has no prost dependency.
+pub(crate) struct ProstCodec;
+
+impl<T: Message + Default> WireDecode<T> for ProstCodec {
+    fn decode(data: &[u8]) -> Result<T> {
+        T::decode(data).map_err(|_| Error::InvalidMessage)
+    }
+}
+
+impl<T: Message> WireEncode<T> for ProstCodec {
+    fn encode(val: &T) -> alloc::vec::Vec<u8> {
+        val.encode_to_vec()
+    }
+}
+
+// Generate all handler functions
+wire_handler!(
+    handle_get_address,
+    ProstCodec,
+    TronGetAddress,
+    MessageType::TronAddress,
+    get_address::get_address
+);
+wire_handler!(
+    handle_sign_tx,
+    ProstCodec,
+    TronSignTx,
+    MessageType::TronSignature,
+    sign_tx::sign_tx
+);
+
+// Application entry point - receives raw bytes, returns raw bytes; the SDK's
+// `test` feature implements it instead
+#[cfg(not(feature = "test"))]
+#[trezor_app_sdk::app]
+fn app() -> Result<()> {
+    use trezor_app_sdk::ResultExt as _;
+
+    let (id, data) = trezor_app_sdk::wire_receive().c()?;
+    handle_wire_message(id as i32, data.as_ref()).c()
+}
+
+/// Answers a request this app doesn't handle with its own `Failure`; it's the
+/// host's mistake, so the app neither fails nor crashes.
+fn unexpected_message() -> Result<()> {
+    let failure = Failure {
+        code: Some(FailureType::UnexpectedMessage as i32),
+        message: Some("Unexpected message".into()),
+    };
+    wire_send(MessageType::Failure as u16, &failure.encode_to_vec())
+}
+
+/// Entry point for handling protobuf function calls
+/// fn_id: function identifier
+/// data: serialized protobuf request
+/// Returns: serialized protobuf response
+pub fn handle_wire_message(id: i32, data: &[u8]) -> Result<()> {
+    match id.try_into() {
+        Ok(MessageType::TronGetAddress) => handle_get_address(data),
+        Ok(MessageType::TronSignTx) => handle_sign_tx(data),
+        _ => {
+            error!("Unexpected message: {:?}", id);
+            unexpected_message()
+        }
+    }
+}
