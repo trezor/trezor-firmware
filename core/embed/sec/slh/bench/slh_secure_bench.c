@@ -748,6 +748,30 @@ void slh_rust_hash_clock_enable(void) { __HAL_RCC_HASH_CLK_ENABLE(); }
 static const slh_rust_vt *R;
 static const slh_rust_vt *g_rust_last;  // the one whose sessions may be open
 
+// Per instance, by its place (0 in an image of one): why its last operation
+// failed (SLH_SECURE_OP_LAST_ERROR, the code of slh_rust.h; 0: none) and
+// the steps its signing session ran.
+#if SLH_RUST_MULTI
+#define RUST_INSTANCES 13
+#else
+#define RUST_INSTANCES 1
+#endif
+static struct {
+  uint32_t error, steps;
+} g_rust_diag[RUST_INSTANCES];
+static uint32_t g_rust_inst;  // the place of R
+
+// Records why an operation failed: op, reason, step, progress (done of
+// total).
+static void rust_note(uint32_t op, uint32_t why, uint32_t step, uint32_t done,
+                      uint32_t total) {
+  uint32_t permille =
+      total == 0 ? 0 : (uint32_t)((uint64_t)done * 1000 / total);
+  if (permille > 0xfff) permille = 0xfff;
+  g_rust_diag[g_rust_inst].error =
+      op << 28 | (why & 0xf) << 24 | (step & 0xfff) << 12 | permille;
+}
+
 #if SLH_RUST_MULTI
 static const slh_rust_vt *const rust_instances[6] = {
 #if SLH_RUST_HAVE_0
@@ -796,6 +820,7 @@ static const slh_rust_vt *rust_instance(uint32_t *variant) {
                                    SLH_SECURE_RUST_BLAKE2,
                                    SLH_SECURE_RUST_KECCAK_C};
   *variant = local[k % 3];
+  g_rust_inst = k / 3;
   return rust_instances[k / 3];
 #else
   return *variant < SLH_SECURE_RUST_MULTI_FIRST ? &SLH_RUST_VT : NULL;
@@ -829,6 +854,9 @@ static void rust_key_store(uint8_t *w, const uint8_t *key,
 
 static uint32_t g_rust_steps_id;  // variant and parameter set + 1; 0: none
 static uint32_t g_rust_keygen_id;
+// The sessions' progress (done, total) as their calls gave it.
+static uint32_t g_rust_done, g_rust_total;
+static uint32_t g_rust_kg_done, g_rust_kg_total;
 
 static void end_rust_sessions(void) {
   if (g_rust_last != NULL && g_rust_steps_id != 0)
@@ -851,16 +879,19 @@ static uint32_t rust_kat(const slh_rust_set *set, uint32_t variant) {
       for (int op = 0; op < 6; op++) {
         // The first that differs: F, H, PRF, T, chain, WOTS leaf.
         if (memcmp(out[op], slh_bench_vectors[i].out[op], n) != 0) {
-          R->note(11, 15, (uint32_t)op);
+          rust_note(11, 15, (uint32_t)op, 0, 0);
           return 0;
         }
       }
       return 1;
     }
   }
-  R->note(11, 0, 0);
+  rust_note(11, 0, 0, 0, 0);
   return 0;
 }
+
+// A signing result as a length: 0 for a refusal.
+static size_t rust_len(int32_t r) { return r > 0 ? (size_t)r : 0; }
 
 typedef struct {
   const slh_rust_set *set;
@@ -870,9 +901,18 @@ typedef struct {
 
 #if SLH_HAVE_VERIFY
 
+// Verification, a rejection recorded.
+static uint32_t rust_verify(const slh_rust_set *set, const uint8_t *pk,
+                            const uint8_t *msg, size_t msg_len,
+                            const uint8_t *sig, size_t sig_len) {
+  uint32_t ok = R->verify(set, pk, msg, msg_len, sig, sig_len);
+  if (!ok) rust_note(3, 15, 0, 0, 0);
+  return ok;
+}
+
 static bool rust_check(const void *arg, uint8_t *sig, size_t len) {
   const rust_check_arg *a = arg;
-  return R->verify(a->set, a->pk, a->msg, a->msg_len, sig, len) != 0;
+  return rust_verify(a->set, a->pk, a->msg, a->msg_len, sig, len) != 0;
 }
 
 #if SLH_HAVE_SHRINCS
@@ -903,12 +943,12 @@ static uint32_t rust_official(const slh_params *p, const slh_rust_set *set,
   if (params == SLH_SECURE_128S && variant_family[variant] == 0) {
     const acvp_vector *v = &acvp_vectors[0][0];
     if (work_len < v->sig_len) return 0;
-    ok = R->keygen(set, v->seed, 48, rkey, NULL, 0);
+    ok = R->keygen(set, v->seed, 48, rkey, NULL, 0) > 0;
     rust_key_store(key, rkey, p);
     ok = ok && memcmp(key + 32, v->pk, 32) == 0;
     len = rust_key_load(rkey, v->sk, p)
-              ? R->sign(set, rkey, v->msg, v->msg_len, v->opt_rand, NULL, 0, 0,
-                        work, work_len)
+              ? rust_len(R->sign(set, rkey, v->msg, v->msg_len, v->opt_rand,
+                                 NULL, 0, 0, work, work_len))
               : 0;
     sha256_Raw(work, len, digest);
     rust_check_arg arg = {set, v->sk + 32, v->msg, v->msg_len};
@@ -946,8 +986,8 @@ static uint32_t rust_official(const slh_params *p, const slh_rust_set *set,
     ok = R->eip8141_keygen(v->seed, rkey, cache, cache_len);
     rust_key_store(key, rkey, p);
     ok = ok && memcmp(key + 64, v->pk, 40) == 0;
-    len = R->sign(set, rkey, v->msg, sizeof(v->msg), NULL, cache, cache_len, 0,
-                  work, EIP8141_SIG_BYTES);
+    len = rust_len(R->sign(set, rkey, v->msg, sizeof(v->msg), NULL, cache,
+                           cache_len, 0, work, EIP8141_SIG_BYTES));
     sha256_Raw(work, len, digest);
     rust_check_arg arg = {set, v->pk, v->msg, sizeof(v->msg)};
     ok = ok && len == EIP8141_SIG_BYTES &&
@@ -965,8 +1005,8 @@ static uint32_t rust_official(const slh_params *p, const slh_rust_set *set,
     ok = R->eip8504_keygen(v->seed, rkey, cache, cache_len);
     rust_key_store(key, rkey, p);
     ok = ok && memcmp(key + 64, v->pk, 32) == 0;
-    len = R->sign(set, rkey, v->msg, sizeof(v->msg), NULL, cache, cache_len, 0,
-                  work, EIP8504_SIG_BYTES);
+    len = rust_len(R->sign(set, rkey, v->msg, sizeof(v->msg), NULL, cache,
+                           cache_len, 0, work, EIP8504_SIG_BYTES));
     sha256_Raw(work, len, digest);
     rust_check_arg arg = {set, v->pk, v->msg, sizeof(v->msg)};
     ok = ok && len == EIP8504_SIG_BYTES &&
@@ -1022,8 +1062,8 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
   if (op == SLH_SECURE_OP_WORK_BYTES) return (uint32_t)need;
   if (op == SLH_SECURE_OP_FEATURES) return R->info.features;
   if (op == SLH_SECURE_OP_WHERE) return where();
-  if (op == SLH_SECURE_OP_LAST_ERROR) return R->last_error();
-  R->note(0, 0, 0);  // cleared: the code says why this one fails
+  if (op == SLH_SECURE_OP_LAST_ERROR) return g_rust_diag[g_rust_inst].error;
+  g_rust_diag[g_rust_inst].error = 0;  // the code says why this one fails
   if (op == SLH_SECURE_OP_KAT) return rust_kat(set, variant);
   if (work == NULL || work_len < need) return 0;
   volatile size_t checked_len = work_len;
@@ -1042,6 +1082,7 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
   (void)pk_seed;  // verify only (SLH_HAVE_VERIFY)
   uint8_t key[SLH_RUST_KEY_MAX] = {0};  // the Rust signer's own layout
   uint32_t ok = 0;
+  int32_t r = 0;  // the signer's result: above 0, or minus why not
   if (op == SLH_SECURE_OP_SIGN_BEGIN || op == SLH_SECURE_OP_KEYGEN_BEGIN) {
     g_rust_last = R;
   }
@@ -1053,8 +1094,10 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
     case SLH_SECURE_OP_KEYGEN: {
       uint8_t seed[2 * 32 + 32];
       fixed_seed(seed, 2 * sk_bytes(p) + n);
-      ok = R->keygen(set, seed, 2 * sk_bytes(p) + n, key, cache, cache_len);
+      r = R->keygen(set, seed, 2 * sk_bytes(p) + n, key, cache, cache_len);
       memzero(seed, sizeof(seed));
+      if (r < 0) rust_note(1, -r, 0, 0, 0);
+      ok = r > 0;
       if (ok) rust_key_store(work, key, p);
     } break;
 
@@ -1062,17 +1105,19 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
     case SLH_SECURE_OP_SIGN_FULL:
       // Deterministic (opt_rand = PK.seed), as the C variants sign.
       if (!rust_key_load(key, work, p)) {
-        R->note(2, 0, 0);  // refused before signing
+        rust_note(2, 0, 0, 0, 0);  // refused before signing
         break;
       }
-      ok = R->sign(set, key, MSG, sizeof(MSG) - 1, NULL,
-                   op == SLH_SECURE_OP_SIGN ? cache : NULL, cache_len, 0, sig,
-                   sig_len) == sig_len;
+      r = R->sign(set, key, MSG, sizeof(MSG) - 1, NULL,
+                  op == SLH_SECURE_OP_SIGN ? cache : NULL, cache_len, 0, sig,
+                  sig_len);
+      if (r < 0) rust_note(2, -r, 0, 0, 0);
+      ok = rust_len(r) == sig_len;
       break;
 
 #if SLH_HAVE_VERIFY
     case SLH_SECURE_OP_VERIFY:
-      ok = R->verify(set, pk_seed, MSG, sizeof(MSG) - 1, sig, sig_len);
+      ok = rust_verify(set, pk_seed, MSG, sizeof(MSG) - 1, sig, sig_len);
       break;
 #endif
 
@@ -1083,32 +1128,53 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
         const known_answer *ka =
             &known_answers[variant_family[variant]][params];
         bool root = memcmp(work + key_bytes(p) - n, ka->pk_root, n) == 0;
-        R->note(10, root ? 13 : 14, 0);
+        rust_note(10, root ? 13 : 14, 0, 0, 0);
       }
       break;
 
     case SLH_SECURE_OP_SIGN_BEGIN:
       if (rust_key_load(key, work, p)) {
-        ok = R->sign_begin(set, key, MSG, sizeof(MSG) - 1,
-                           no_cache ? NULL : cache, cache_len, sig, sig_len,
-                           steps);
+        g_rust_diag[g_rust_inst].steps = 0;
+        r = R->sign_begin(set, key, MSG, sizeof(MSG) - 1,
+                          no_cache ? NULL : cache, cache_len, sig, sig_len,
+                          steps);
+        if (r < 0) rust_note(4, -r, 0, 0, 0);
       } else {
-        R->note(4, 0, 0);  // refused before signing
+        rust_note(4, 0, 0, 0, 0);  // refused before signing
       }
+      ok = r > 0 ? (uint32_t)r : 0;
       g_rust_steps_id = ok != 0 ? id : 0;
+      g_rust_done = 0;
+      g_rust_total = ok;
       break;
 
     case SLH_SECURE_OP_SIGN_STEP:
       if (g_rust_steps_id == id) {
+        uint32_t step = ++g_rust_diag[g_rust_inst].steps;
         // The caller's buffers as given now.
-        ok = R->sign_step(MSG, sizeof(MSG) - 1, cache, cache_len, sig, sig_len);
-        if (ok == 0) g_rust_steps_id = 0;
+        r = R->sign_step(MSG, sizeof(MSG) - 1, cache, cache_len, sig, sig_len);
+        if (r > 0) {
+          ok = g_rust_done = (uint32_t)r;
+        } else {
+          // The progress before the step; a session that is not active has
+          // none (reason 11).
+          bool at = r != -11;
+          rust_note(5, -r, step, at ? g_rust_done : 0, at ? g_rust_total : 0);
+          g_rust_steps_id = 0;
+        }
       }
       break;
 
     case SLH_SECURE_OP_SIGN_FINISH:
       if (g_rust_steps_id == id) {
-        ok = R->sign_finish(sig, sig_len) == sig_len;
+        r = R->sign_finish(sig, sig_len);
+        if (r == 0) {  // unfinished
+          rust_note(6, 12, g_rust_diag[g_rust_inst].steps, g_rust_done,
+                    g_rust_total);
+        } else if (r < 0) {
+          rust_note(6, -r, g_rust_diag[g_rust_inst].steps, 0, 0);
+        }
+        ok = rust_len(r) == sig_len;
       } else {
         end_rust_sessions();
       }
@@ -1118,21 +1184,33 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
     case SLH_SECURE_OP_KEYGEN_BEGIN: {
       uint8_t seed[2 * 32 + 32];
       fixed_seed(seed, 2 * sk_bytes(p) + n);
-      ok = R->keygen_begin(set, seed, 2 * sk_bytes(p) + n);
+      r = R->keygen_begin(set, seed, 2 * sk_bytes(p) + n);
       memzero(seed, sizeof(seed));
+      if (r < 0) rust_note(7, -r, 0, 0, 0);
+      ok = r > 0 ? (uint32_t)r : 0;
       g_rust_keygen_id = ok != 0 ? id : 0;
+      g_rust_kg_done = 0;
+      g_rust_kg_total = ok;
     } break;
 
     case SLH_SECURE_OP_KEYGEN_STEP:
       if (g_rust_keygen_id == id) {
-        ok = R->keygen_step(cache, cache_len);
-        if (ok == 0) g_rust_keygen_id = 0;
+        r = R->keygen_step(cache, cache_len);
+        if (r > 0) {
+          ok = g_rust_kg_done = (uint32_t)r;
+        } else {
+          // The progress before the step.
+          if (r < 0) rust_note(8, -r, 0, g_rust_kg_done, g_rust_kg_total);
+          g_rust_keygen_id = 0;
+        }
       }
       break;
 
     case SLH_SECURE_OP_KEYGEN_FINISH:
       if (g_rust_keygen_id == id) {
-        ok = R->keygen_finish(key);
+        r = R->keygen_finish(key);
+        if (r < 0) rust_note(9, -r, 0, 0, 0);
+        ok = r > 0;
         if (ok) rust_key_store(work, key, p);
       } else {
         end_rust_sessions();
@@ -1142,7 +1220,7 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
 
     case SLH_SECURE_OP_OFFICIAL:
       ok = rust_official(p, set, variant, params, work, work_len);
-      if (!ok) R->note(12, 15, 0);
+      if (!ok) rust_note(12, 15, 0, 0, 0);
       break;
 
     default:

@@ -28,7 +28,13 @@
 // (trezor_slh::Key, as the C signer's slh_key) in SLH_RUST_KEY_MAX bytes of
 // the caller's: SK.seed and SK.prf in key_sk bytes each, then PK.seed and
 // PK.root in key_n bytes each (slh_rust_info), the rest of each zero. pk is
-// PK.seed || PK.root. 0 on failure.
+// PK.seed || PK.root.
+//
+// An int32_t result is above 0 when done (1, a length or a progress), else
+// the refusal: minus its reason (1..11, trezor_slh::Error in order:
+// InvalidParams, BackendMismatch, Unsupported, BadLength, BufferTooSmall,
+// Grinding, RootMismatch, Fault, Locked, NotRedundant, Inactive), or 0 with
+// none to give. Other results are 0 on failure.
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -40,19 +46,20 @@
 // mode: 0 fast, 1 redundant, 2 verified; the signature's length.
 
 // Signing in steps (steps: SLH_STEPS_* bits): the total progress, the
-// progress done after a step, the signature's length at the end.
+// progress done after a step, the signature's length at the end (0:
+// unfinished). Keygen in steps alike; its step and finish give 0 with no
+// session.
 
 // The schemes, for their official vectors.
 
-// Why the last operation failed: bits 28..31 the operation (1 keygen,
+// Why a Rust variant's last operation failed (SLH_SECURE_OP_LAST_ERROR; the
+// dispatcher makes it of the results): bits 28..31 the operation (1 keygen,
 // 2 sign, 3 verify, 4..6 sign begin, step, finish, 7..9 keygen begin, step,
 // finish, 10 check, 11 hash-level known answers, 12 official vectors),
-// 24..27 the reason (1..11 trezor_slh::Error in order: InvalidParams,
-// BackendMismatch, Unsupported, BadLength, BufferTooSmall, Grinding,
-// RootMismatch, Fault, Locked, NotRedundant, Inactive; 0 refused before
-// signing, 12 unfinished, 13 signature differs, 14 PK.root differs, 15
-// rejected / differs), 12..23 the step (stepped: steps run; known answers:
-// the operation), 0..11 the progress then, per mille. 0: none.
+// 24..27 the reason (1..11 as above; 0 refused before signing, 12
+// unfinished, 13 signature differs, 14 PK.root differs, 15 rejected /
+// differs), 12..23 the step (stepped: steps run; known answers: the
+// operation), 0..11 the progress then, per mille. 0: none.
 // SLH_RUST_HW_STATS=1: the HASH backend's counters (slh_rust.rs, stats):
 // 0 operation cycles, 1 digests, 2/3 thash cycles/calls, 4/5 T stream,
 // 6/7 chain slot, 8/9 WOTS leaf, 10/11 FORS leaf, 12/13 FORS tree, 14 SR
@@ -77,27 +84,25 @@ typedef struct {
   slh_rust_info info;
   uint32_t (*stat)(uint32_t);
   void (*stat_add)(uint32_t, uint32_t);
-  uint32_t (*last_error)(void);
-  void (*note)(uint32_t, uint32_t, uint32_t);
   const slh_rust_set *(*set)(uint32_t, uint32_t);
   uint32_t (*kat)(const slh_rust_set *, uint8_t (*)[20]);
-  uint32_t (*keygen)(const slh_rust_set *, const uint8_t *, size_t, uint8_t *,
-                     uint8_t *, size_t);
-  size_t (*sign)(const slh_rust_set *, const uint8_t *, const uint8_t *,
-                 size_t, const uint8_t *, const uint8_t *, size_t, uint32_t,
-                 uint8_t *, size_t);
+  int32_t (*keygen)(const slh_rust_set *, const uint8_t *, size_t, uint8_t *,
+                    uint8_t *, size_t);
+  int32_t (*sign)(const slh_rust_set *, const uint8_t *, const uint8_t *,
+                  size_t, const uint8_t *, const uint8_t *, size_t, uint32_t,
+                  uint8_t *, size_t);
   uint32_t (*verify)(const slh_rust_set *, const uint8_t *, const uint8_t *,
                      size_t, const uint8_t *, size_t);
-  uint32_t (*sign_begin)(const slh_rust_set *, const uint8_t *,
-                         const uint8_t *, size_t, const uint8_t *, size_t,
-                         uint8_t *, size_t, uint32_t);
-  uint32_t (*sign_step)(const uint8_t *, size_t, const uint8_t *, size_t,
-                        uint8_t *, size_t);
-  size_t (*sign_finish)(uint8_t *, size_t);
+  int32_t (*sign_begin)(const slh_rust_set *, const uint8_t *, const uint8_t *,
+                        size_t, const uint8_t *, size_t, uint8_t *, size_t,
+                        uint32_t);
+  int32_t (*sign_step)(const uint8_t *, size_t, const uint8_t *, size_t,
+                       uint8_t *, size_t);
+  int32_t (*sign_finish)(uint8_t *, size_t);
   void (*sign_abort)(uint8_t *, size_t);
-  uint32_t (*keygen_begin)(const slh_rust_set *, const uint8_t *, size_t);
-  uint32_t (*keygen_step)(uint8_t *, size_t);
-  uint32_t (*keygen_finish)(uint8_t *);
+  int32_t (*keygen_begin)(const slh_rust_set *, const uint8_t *, size_t);
+  int32_t (*keygen_step)(uint8_t *, size_t);
+  int32_t (*keygen_finish)(uint8_t *);
   void (*keygen_abort)(void);
   uint32_t (*shrincs_keygen)(const uint8_t *, uint8_t, uint8_t, uint8_t *);
   size_t (*shrincs_sign)(const uint8_t *, const uint8_t *, size_t, uint8_t *,

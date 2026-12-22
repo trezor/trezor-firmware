@@ -765,68 +765,15 @@ fn keygen_end(s: &mut Sessions) {
 }
 
 // ---------------------------------------------------------------------------
-// Why the last operation failed (SLH_SECURE_OP_LAST_ERROR): bits 28..31 the
-// operation (E_OP_*), 24..27 the reason (an Error's place + 1, or E_*),
-// 12..23 the step (stepped signing: the steps run; known answers: the
-// operation that differs), 0..11 the progress then, per mille of the
-// total. 0: none in the last operation (the dispatcher clears it before
-// each). The dispatcher adds 10 check (13 signature, 14 PK.root differs),
-// 11 hash-level known answers, 12 official vectors (slh_rust.h);
-// core/src/apps/benchmark/slh.py decodes it.
+// Results, for the C caller (slh_rust.h): above 0 done, with what the entry
+// point says; 0 or below refused, minus the reason: an Error's place + 1,
+// or 0 with none to give. The dispatcher makes the code of the last
+// failure (SLH_SECURE_OP_LAST_ERROR) of them.
 // ---------------------------------------------------------------------------
 
-const E_OP_KEYGEN: u32 = 1;
-const E_OP_SIGN: u32 = 2;
-const E_OP_VERIFY: u32 = 3;
-const E_OP_SIGN_BEGIN: u32 = 4;
-const E_OP_SIGN_STEP: u32 = 5;
-const E_OP_SIGN_FINISH: u32 = 6;
-const E_OP_KEYGEN_BEGIN: u32 = 7;
-const E_OP_KEYGEN_STEP: u32 = 8;
-const E_OP_KEYGEN_FINISH: u32 = 9;
-/// Not an Error: unfinished (finish before the last step).
-const E_INCOMPLETE: u32 = 12;
-/// Not an Error: the signature does not verify.
-const E_REJECTED: u32 = 15;
-/// Not an Error: refused before the signer ran (set, key or buffer).
-const E_ARGS: u32 = 0;
-
-static mut LAST_ERROR: u32 = 0;
-static mut STEPS_RUN: u32 = 0;
-
-fn err_code(e: trezor_slh::Error) -> u32 {
-    e as u32 + 1
-}
-
-/// Records a failure: op, reason, step, progress (done, total).
-fn note(op: u32, why: u32, step: u32, progress: (u32, u32)) {
-    let permille = if progress.1 == 0 {
-        0
-    } else {
-        (u64::from(progress.0) * 1000 / u64::from(progress.1)) as u32
-    };
-    let code = op << 28 | (why & 0xf) << 24 | (step & 0xfff) << 12 | permille.min(0xfff);
-    // SAFETY: one call at a time.
-    unsafe { *addr_of_mut!(LAST_ERROR) = code };
-}
-
-fn steps_run() -> &'static mut u32 {
-    // SAFETY: one call at a time.
-    unsafe { &mut *addr_of_mut!(STEPS_RUN) }
-}
-
-/// The last failure's code (see above); 0: none.
-#[unsafe(no_mangle)]
-pub extern "C" fn slh_rust_last_error() -> u32 {
-    // SAFETY: one call at a time.
-    unsafe { *addr_of_mut!(LAST_ERROR) }
-}
-
-/// A failure the C dispatcher found (its known-answer checks): op, reason
-/// and detail as the code's fields.
-#[unsafe(no_mangle)]
-pub extern "C" fn slh_rust_note(op: u32, why: u32, step: u32) {
-    note(op, why, step, (0, 0));
+/// A refusal: minus (the Error's place + 1).
+fn refused(e: trezor_slh::Error) -> i32 {
+    -(e as i32 + 1)
 }
 
 /// What this instance is built with (slh_rust.h: slh_rust_info):
@@ -936,7 +883,7 @@ fn kat(b: &backend_arg!(), out: &mut [[u8; 20]]) -> u32 {
 }
 
 /// Keygen from seed into the key, the top cache filled (cache NULL: none).
-/// 1, or 0.
+/// 1, or the refusal.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_keygen(
     set: &'static Set,
@@ -945,7 +892,7 @@ pub unsafe extern "C" fn slh_rust_keygen(
     key: *mut u8,
     cache: *mut u8,
     cache_len: usize,
-) -> u32 {
+) -> i32 {
     let p = set.p;
     let seed = unsafe { sl(seed, seed_len) };
     let cache = unsafe { opt_mut(cache, cache_len) };
@@ -955,15 +902,12 @@ pub unsafe extern "C" fn slh_rust_keygen(
             unsafe { key_out(k, key) };
             1
         }
-        Err(e) => {
-            note(E_OP_KEYGEN, err_code(e), 0, (0, 0));
-            0
-        }
+        Err(e) => refused(e),
     }
 }
 
 /// One-call signing of msg with the key (mode 0 fast, 1 redundant, 2
-/// verified; opt_rand NULL: deterministic); the length, or 0.
+/// verified; opt_rand NULL: deterministic); the length, or the refusal.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_sign(
     set: &'static Set,
@@ -976,7 +920,7 @@ pub unsafe extern "C" fn slh_rust_sign(
     mode: u32,
     sig: *mut u8,
     sig_len: usize,
-) -> usize {
+) -> i32 {
     if cfg!(slh_rust_min) {
         return 0; // production-shaped glue: not built
     }
@@ -1002,11 +946,8 @@ pub unsafe extern "C" fn slh_rust_sign(
         return 0
     );
     match r {
-        Ok(len) => len,
-        Err(e) => {
-            note(E_OP_SIGN, err_code(e), 0, (0, 0));
-            0
-        }
+        Ok(len) => len as i32,
+        Err(e) => refused(e),
     }
 }
 
@@ -1038,14 +979,11 @@ pub unsafe extern "C" fn slh_rust_verify(
         let _ = (set, s, r, m, g);
         false
     };
-    if !ok {
-        note(E_OP_VERIFY, E_REJECTED, 0, (0, 0));
-    }
     u32::from(ok)
 }
 
 /// Starts a stepped signature (steps: SLH_STEPS_* bits) with the key; the
-/// total progress, or 0.
+/// total progress, or the refusal.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_sign_begin(
     set: &'static Set,
@@ -1057,10 +995,9 @@ pub unsafe extern "C" fn slh_rust_sign_begin(
     sig: *mut u8,
     sig_len: usize,
     steps: u32,
-) -> u32 {
+) -> i32 {
     unsafe { slh_rust_sign_abort(sig, sig_len) };
     let k = unsafe { key_in(key) };
-    *steps_run() = 0;
     // SAFETY: the caller's message and cache stay where they are while the
     // session runs (the step calls repoint the cache, as the C does).
     let (msg, tc, sig): (&[u8], Option<&'static [u8]>, &mut [u8]) = unsafe {
@@ -1076,14 +1013,15 @@ pub unsafe extern "C" fn slh_rust_sign_begin(
     };
     s.signing = 1;
     match x.begin(plat(), k, msg, None, tc, sig, Steps(steps as u8 & 3)) {
-        Ok(_) => return x.progress().1,
-        Err(e) => note(E_OP_SIGN_BEGIN, err_code(e), 0, (0, 0)),
+        Ok(_) => x.progress().1 as i32,
+        Err(e) => {
+            sign_end(s);
+            refused(e)
+        }
     }
-    sign_end(s);
-    0
 }
 
-/// The next step; the progress done, or 0 (the session ended).
+/// The next step; the progress done, or the refusal (the session ended).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_sign_step(
     msg: *const u8,
@@ -1092,7 +1030,7 @@ pub unsafe extern "C" fn slh_rust_sign_step(
     cache_len: usize,
     sig: *mut u8,
     sig_len: usize,
-) -> u32 {
+) -> i32 {
     let (msg, sig) = unsafe { (sl(msg, msg_len), sl_mut(sig, sig_len)) };
     let tc: Option<&'static [u8]> = unsafe { opt(cache, cache_len) };
     let s = sessions();
@@ -1102,53 +1040,30 @@ pub unsafe extern "C" fn slh_rust_sign_step(
         if let Some(c) = tc {
             x.set_top_cache(c);
         }
-        *steps_run() += 1;
-        let at = x.progress();
         match x.step(plat(), msg, sig) {
-            Ok(_) => x.progress().0,
-            Err(e) => {
-                note(E_OP_SIGN_STEP, err_code(e), *steps_run(), at);
-                0
-            }
+            Ok(_) => x.progress().0 as i32,
+            Err(e) => refused(e),
         }
     } else {
-        note(
-            E_OP_SIGN_STEP,
-            err_code(trezor_slh::Error::Inactive),
-            *steps_run(),
-            (0, 0),
-        );
-        0
+        refused(trezor_slh::Error::Inactive)
     };
-    if r == 0 {
+    if r <= 0 {
         sign_end(s);
     }
     r
 }
 
-/// The signature's length once every step is done, else 0; the session
-/// ends.
+/// The signature's length once every step is done, else 0, or the refusal
+/// (no session); the session ends.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn slh_rust_sign_finish(sig: *mut u8, sig_len: usize) -> usize {
+pub unsafe extern "C" fn slh_rust_sign_finish(sig: *mut u8, sig_len: usize) -> i32 {
     let sig = unsafe { sl_mut(sig, sig_len) };
     let s = sessions();
     let r = if s.signing != 0 {
         // SAFETY: the mark says a session is there.
-        let x = unsafe { s.sign.assume_init_mut() };
-        let at = x.progress();
-        let r = x.finish(plat(), sig);
-        if r == 0 {
-            note(E_OP_SIGN_FINISH, E_INCOMPLETE, *steps_run(), at);
-        }
-        r
+        unsafe { s.sign.assume_init_mut() }.finish(plat(), sig) as i32
     } else {
-        note(
-            E_OP_SIGN_FINISH,
-            err_code(trezor_slh::Error::Inactive),
-            *steps_run(),
-            (0, 0),
-        );
-        0
+        refused(trezor_slh::Error::Inactive)
     };
     sign_end(s);
     r
@@ -1166,13 +1081,13 @@ pub unsafe extern "C" fn slh_rust_sign_abort(sig: *mut u8, sig_len: usize) {
     sign_end(s);
 }
 
-/// Starts a stepped keygen from seed; the total progress, or 0.
+/// Starts a stepped keygen from seed; the total progress, or the refusal.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_keygen_begin(
     set: &'static Set,
     seed: *const u8,
     seed_len: usize,
-) -> u32 {
+) -> i32 {
     #[cfg(slh_rust_min)]
     {
         let _ = (set, seed, seed_len);
@@ -1188,17 +1103,19 @@ pub unsafe extern "C" fn slh_rust_keygen_begin(
         };
         s.keygen = 1;
         match x.begin(seed) {
-            Ok(_) => return x.progress().1,
-            Err(e) => note(E_OP_KEYGEN_BEGIN, err_code(e), 0, (0, 0)),
+            Ok(_) => x.progress().1 as i32,
+            Err(e) => {
+                keygen_end(s);
+                refused(e)
+            }
         }
-        keygen_end(s);
-        0
     }
 }
 
-/// The next slice of the top tree into the cache; the progress done, or 0.
+/// The next slice of the top tree into the cache; the progress done, the
+/// refusal, or 0 (no session).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn slh_rust_keygen_step(cache: *mut u8, cache_len: usize) -> u32 {
+pub unsafe extern "C" fn slh_rust_keygen_step(cache: *mut u8, cache_len: usize) -> i32 {
     #[cfg(slh_rust_min)]
     {
         let _ = (cache, cache_len);
@@ -1211,27 +1128,24 @@ pub unsafe extern "C" fn slh_rust_keygen_step(cache: *mut u8, cache_len: usize) 
         let r = if s.keygen != 0 {
             // SAFETY: the mark says a session is there.
             let x = unsafe { s.kg.assume_init_mut() };
-            let at = x.progress();
             match x.step(cache) {
-                Ok(_) => x.progress().0,
-                Err(e) => {
-                    note(E_OP_KEYGEN_STEP, err_code(e), 0, at);
-                    0
-                }
+                Ok(_) => x.progress().0 as i32,
+                Err(e) => refused(e),
             }
         } else {
             0
         };
-        if r == 0 {
+        if r <= 0 {
             keygen_end(s);
         }
         r
     }
 }
 
-/// The key once every step is done: 1, else 0.
+/// The key once every step is done: 1, else the refusal, or 0 (no
+/// session).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn slh_rust_keygen_finish(key: *mut u8) -> u32 {
+pub unsafe extern "C" fn slh_rust_keygen_finish(key: *mut u8) -> i32 {
     #[cfg(slh_rust_min)]
     {
         let _ = key;
@@ -1247,10 +1161,7 @@ pub unsafe extern "C" fn slh_rust_keygen_finish(key: *mut u8) -> u32 {
                     unsafe { key_out(k, key) };
                     1
                 }
-                Err(e) => {
-                    note(E_OP_KEYGEN_FINISH, err_code(e), 0, (0, 0));
-                    0
-                }
+                Err(e) => refused(e),
             }
         } else {
             0
@@ -1594,11 +1505,9 @@ pub struct Vt {
     info: Info,
     stat: unsafe extern "C" fn(u32) -> u32,
     stat_add: unsafe extern "C" fn(u32, u32),
-    last_error: unsafe extern "C" fn() -> u32,
-    note: unsafe extern "C" fn(u32, u32, u32),
     set: unsafe extern "C" fn(u32, u32) -> Option<&'static Set>,
     kat: unsafe extern "C" fn(&'static Set, *mut [u8; 20]) -> u32,
-    keygen: unsafe extern "C" fn(&'static Set, *const u8, usize, *mut u8, *mut u8, usize) -> u32,
+    keygen: unsafe extern "C" fn(&'static Set, *const u8, usize, *mut u8, *mut u8, usize) -> i32,
     sign: unsafe extern "C" fn(
         &'static Set,
         *const u8,
@@ -1610,7 +1519,7 @@ pub struct Vt {
         u32,
         *mut u8,
         usize,
-    ) -> usize,
+    ) -> i32,
     verify: unsafe extern "C" fn(&'static Set, *const u8, *const u8, usize, *const u8, usize) -> u32,
     sign_begin: unsafe extern "C" fn(
         &'static Set,
@@ -1622,13 +1531,13 @@ pub struct Vt {
         *mut u8,
         usize,
         u32,
-    ) -> u32,
-    sign_step: unsafe extern "C" fn(*const u8, usize, *const u8, usize, *mut u8, usize) -> u32,
-    sign_finish: unsafe extern "C" fn(*mut u8, usize) -> usize,
+    ) -> i32,
+    sign_step: unsafe extern "C" fn(*const u8, usize, *const u8, usize, *mut u8, usize) -> i32,
+    sign_finish: unsafe extern "C" fn(*mut u8, usize) -> i32,
     sign_abort: unsafe extern "C" fn(*mut u8, usize),
-    keygen_begin: unsafe extern "C" fn(&'static Set, *const u8, usize) -> u32,
-    keygen_step: unsafe extern "C" fn(*mut u8, usize) -> u32,
-    keygen_finish: unsafe extern "C" fn(*mut u8) -> u32,
+    keygen_begin: unsafe extern "C" fn(&'static Set, *const u8, usize) -> i32,
+    keygen_step: unsafe extern "C" fn(*mut u8, usize) -> i32,
+    keygen_finish: unsafe extern "C" fn(*mut u8) -> i32,
     keygen_abort: unsafe extern "C" fn(),
     shrincs_keygen: unsafe extern "C" fn(*const u8, u8, u8, *mut u8) -> u32,
     shrincs_sign: unsafe extern "C" fn(*const u8, *const u8, usize, *mut u8, usize) -> usize,
@@ -1662,8 +1571,6 @@ pub static SLH_RUST_VT_INSTANCE: Vt = Vt {
     info: INFO,
     stat: slh_rust_stat,
     stat_add: slh_rust_stat_add,
-    last_error: slh_rust_last_error,
-    note: slh_rust_note,
     set: slh_rust_set,
     kat: slh_rust_kat,
     keygen: slh_rust_keygen,
