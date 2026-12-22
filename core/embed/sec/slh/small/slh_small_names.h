@@ -54,6 +54,7 @@
 #define slh_keygen_finish slh_small_slh_keygen_finish
 #define slh_keygen_step slh_small_slh_keygen_step
 #define slh_params_128s slh_small_slh_params_128s
+#define slh_params_128f slh_small_slh_params_128f
 #define slh_params_all slh_small_slh_params_all
 #define slh_params_bonsai slh_small_slh_params_bonsai
 #define slh_params_bonsai_custody slh_small_slh_params_bonsai_custody

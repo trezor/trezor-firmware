@@ -74,6 +74,9 @@ typedef enum {
 #if SLH_HAVE_128S
 extern const slh_params slh_params_128s;  // FIPS 205 SLH-DSA-*-128s
 #endif
+#if SLH_HAVE_128F
+extern const slh_params slh_params_128f;  // FIPS 205 SLH-DSA-*-128f
+#endif
 #if SLH_HAVE_128_24
 extern const slh_params slh_params_128_24;  // SP 800-230 SLH-DSA-*-128-24
 #endif
@@ -100,12 +103,13 @@ extern const slh_params slh_params_leansphincs128;
 extern const slh_params *const slh_params_all[];
 extern const size_t slh_params_count;
 
-// Signature limits. Every set but 128s is designed for a limited number of
-// signatures per key. The limit holds over every copy of the key (each
-// device restored from the same seed), and no verifier can enforce it:
+// Signature limits. Every set but 128s and 128f is designed for a limited
+// number of signatures per key. The limit holds over every copy of the key
+// (each device restored from the same seed), and no verifier can enforce it:
 //
 //   slh_params_      limit per key                  source
 //   128s             2^64 signatures                FIPS 205
+//   128f             2^64 signatures                FIPS 205
 //   128_24           2^24 signatures ("strict")     SP 800-230 (draft)
 //   shrincs          2^40 signatures                BIP 363, stateless path
 //   bonsai           2^21 signatures                ZIP 274, regular key

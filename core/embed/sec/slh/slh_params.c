@@ -42,6 +42,22 @@ const slh_params slh_params_128s = {
 };
 #endif
 
+#if SLH_HAVE_128F
+// FIPS 205 SLH-DSA-*-128f: 22 layers of height 3, FORS 33 x 2^6; up to
+// 2^64 signatures per key.
+const slh_params slh_params_128f = {
+    .name = "128f",
+    .n = 16,
+    .d = 22,
+    .height = {3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
+               3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3},
+    .live = {3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3},
+    .wots = {35, 16, 0},
+    .k = 33,
+    .a = 6,
+};
+#endif
+
 #if SLH_HAVE_128_24
 // NIST SP 800-230 (initial public draft) SLH-DSA-*-128-24: one tree of
 // height 22, FORS 6 x 2^24, w 4; at most 2^24 signatures per key.
@@ -151,6 +167,9 @@ const slh_params slh_params_leansphincs128 = {
 const slh_params *const slh_params_all[] = {
 #if SLH_HAVE_128S
     &slh_params_128s,
+#endif
+#if SLH_HAVE_128F
+    &slh_params_128f,
 #endif
 #if SLH_HAVE_128_24
     &slh_params_128_24,

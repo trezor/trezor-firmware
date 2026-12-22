@@ -24,9 +24,9 @@
 // SLH_DEFINES_SECURE).
 
 // Profiles: the limits that size stack frames and per-key state.
-//   (default)                 every set: n <= 32, d <= 7, k <= 24,
-//                             heights <= 24, WOTS chains <= 53
-//                             (the emulator, the host tests)
+//   (default)                 every set but 128-24 and 128f: n <= 32,
+//                             d <= 7, k <= 24, heights <= 24, WOTS chains
+//                             <= 53 (the emulator, the host tests)
 //   SLH_PROFILE_128S_SHRINCS  SLH-DSA-128s and the SHRINCS fallback: n = 16,
 //                             d <= 7, k <= 14, heights <= 13, chains <= 35
 //                             (secmon, a coreapp signer)
@@ -66,7 +66,9 @@
 #endif
 
 // Parameter sets. Each set built must fit the limits (128s has 7 layers,
-// the SHRINCS fallback 5, Bonsai and leanSPHINCS 3).
+// the SHRINCS fallback 5, Bonsai and leanSPHINCS 3, 128f 22). A set's
+// switch raises no limit: a build that turns on a set beyond its profile's
+// limits sets them too (SLH_MAX_*), and does not compile otherwise.
 #ifndef SLH_HAVE_128S
 #define SLH_HAVE_128S 1
 #endif
@@ -89,6 +91,17 @@
 #endif
 #if SLH_HAVE_128_24 && (SLH_MAX_WOTS_LEN < 68 || SLH_MAX_TREE_H < 24)
 #error "SLH_HAVE_128_24 needs SLH_MAX_WOTS_LEN >= 68 and SLH_MAX_TREE_H >= 24"
+#endif
+// SLH-DSA-*-128f (FIPS 205): 22 layers of height 3, FORS 33 x 2^6, w 16,
+// on the hash backends of 128s; 17,088-byte signatures, up to 2^64 per key.
+// Off in every profile; SLH_HAVE_128F=1 with SLH_MAX_D=22 and SLH_MAX_K=33
+// builds it. With more than 32 FORS trees a pass's set of trees done is 64
+// bits wide (slh_fors_set, slh_sign.h).
+#ifndef SLH_HAVE_128F
+#define SLH_HAVE_128F 0
+#endif
+#if SLH_HAVE_128F && (SLH_MAX_D < 22 || SLH_MAX_K < 33)
+#error "SLH_HAVE_128F needs SLH_MAX_D >= 22 and SLH_MAX_K >= 33"
 #endif
 #ifndef SLH_HAVE_LEANSPHINCS160
 #define SLH_HAVE_LEANSPHINCS160 SLH_PROF_LEANSPHINCS160
@@ -310,11 +323,13 @@
 #endif
 
 // The largest signature of the sets built (slh_sig_bytes). SHRINCS counts
-// its indicator byte (1 + 5,776 B).
+// its indicator byte (1 + 5,776 B); 128f's is 17,088 B.
 #define SLH_SIG_MAX_(a, b) ((a) > (b) ? (a) : (b))
-#define SLH_MAX_SIG_BYTES                                                  \
+#define SLH_MAX_SIG_BYTES_                                                 \
   SLH_SIG_MAX_(                                                            \
       SLH_SIG_MAX_(SLH_HAVE_128S ? 7856 : 0, SLH_HAVE_SHRINCS ? 5777 : 0), \
       SLH_SIG_MAX_(SLH_SIG_MAX_(SLH_HAVE_BONSAI ? 7812 : 0,                \
                                 SLH_HAVE_LEANSPHINCS160 ? 6772 : 0),       \
                    SLH_HAVE_LEANSPHINCS128 ? 7740 : 0))
+#define SLH_MAX_SIG_BYTES \
+  SLH_SIG_MAX_(SLH_HAVE_128F ? 17088 : 0, SLH_MAX_SIG_BYTES_)
