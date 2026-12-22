@@ -3,6 +3,7 @@
 # function: `./sizes.sh <config> [modules|funcs|all]`. Configurations:
 #   small, fast-z      the firmware's (defines, the HASH backend, opt z)
 #   bare-small, bare-fast-z   the same without any countermeasure
+#   bonsai-small, bonsai-fast-z, eip8141-small   the same with the scheme
 #   sw-small, sw-fast-z, sw-bare-small   the same on the software SHA-2
 #   feat-small, feat-fast     the crate's default features (opt z / 3)
 # EXTRA="SLH_...=..." adds defines. The ELF is kept as target/probes/<config>.elf.
@@ -14,6 +15,10 @@ T=thumbv8m.main-none-eabihf
 SMALL="SLH_COUNT_REFUSALS=1 SLH_SMALL=1 SLH_RUST_EXTERN=1 SLH_RUST_TRIM=1"
 FAST="SLH_COUNT_REFUSALS=1 SLH_SMALL=0 SLH_RUST_EXTERN=1 SLH_RUST_HOT=1 SLH_RUST_HW_UNROLL=1"
 OFF="SLH_HAVE_VERIFY=0 SLH_HAVE_REDUNDANT=0 SLH_FAULT_HARDENING=0 SLH_COUNT_REFUSALS=0 SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0 SLH_SHUFFLE_LEAVES=0 SLH_SHUFFLE_CHAINS=0 SLH_PROGRESS_BY_WORK=0"
+# A scheme on top (the HASH backend stays for SHA-2), its limits as the
+# firmware's matrix sets them.
+BONSAI="SLH_HAVE_BONSAI=1 SLH_MAX_N=20 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53"
+EIP8141="SLH_HAVE_EIP8141=1 SLH_HASH_KECCAK=1 SLH_MAX_N=20 SLH_MAX_K=17 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=40"
 opt=z
 feats="--no-default-features --features defines,hw"
 case "$cfg" in
@@ -24,6 +29,9 @@ case "$cfg" in
   sw-small) defs="$SMALL"; feats="--no-default-features --features defines" ;;
   sw-fast-z) defs="$FAST"; feats="--no-default-features --features defines" ;;
   sw-bare-small) defs="$SMALL $OFF"; feats="--no-default-features --features defines" ;;
+  bonsai-small) defs="$SMALL $BONSAI" ;;
+  bonsai-fast-z) defs="$FAST $BONSAI" ;;
+  eip8141-small) defs="$SMALL $EIP8141" ;;
   feat-small) defs=""; feats="--features small" ;;
   feat-fast) defs=""; feats=""; opt=3 ;;
   *) echo "unknown config $cfg" >&2; exit 2 ;;

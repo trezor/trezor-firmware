@@ -177,8 +177,7 @@ pub extern "C" fn _start() -> ! {
     }
     #[cfg(slh_shrincs)]
     shrincs(&mut plat, &mut sig);
-    #[cfg(feature = "all")]
-    others(&mut plat, &mut sig, &mut cache);
+    others(&mut plat, &mut sig);
     loop {}
 }
 
@@ -202,31 +201,67 @@ fn shrincs(plat: &mut Plat, sig: &mut [u8]) {
     }
 }
 
-/// Bonsai, EIP-8141, EIP-8504: keygen, a redundant signature, verify.
-#[cfg(feature = "all")]
-fn others(plat: &mut Plat, sig: &mut [u8], cache: &mut [u8]) {
-    use trezor_slh::{SignMode, bonsai, eip8141, eip8504};
-    let mode = black_box(SignMode::Redundant);
+/// A scheme's signing mode: redundant where built.
+#[cfg(any(slh_bonsai, slh_eip8141, slh_eip8504))]
+fn scheme_mode() -> trezor_slh::SignMode {
+    #[cfg(slh_redundant)]
+    return black_box(trezor_slh::SignMode::Redundant);
+    #[cfg(not(slh_redundant))]
+    black_box(trezor_slh::SignMode::Fast)
+}
+
+/// Bonsai, EIP-8141, EIP-8504 (those the crate has): keygen, a signature,
+/// verify.
+fn others(plat: &mut Plat, sig: &mut [u8]) {
+    let _ = (&plat, &sig);
+    #[cfg(any(slh_bonsai, slh_eip8141, slh_eip8504))]
     let msg = black_box([3u8; 40]);
-    if let Ok(k) = bonsai::keygen(
-        &black_box([1; 40]),
-        &black_box([2; 20]),
-        bonsai::Mode::Regular,
-        None,
-    ) {
-        if let Ok(l) = bonsai::sign(plat, bonsai::Mode::Regular, &k, &msg, b"", None, mode, sig) {
-            black_box(bonsai::verify(&bonsai::pubkey(&k), &msg, b"", &sig[..l]));
+    #[cfg(slh_bonsai)]
+    {
+        use trezor_slh::bonsai;
+        if let Ok(k) = bonsai::keygen(
+            &black_box([1; 40]),
+            &black_box([2; 20]),
+            bonsai::Mode::Regular,
+            None,
+        ) {
+            let r = bonsai::sign(
+                plat,
+                bonsai::Mode::Regular,
+                &k,
+                &msg,
+                b"",
+                None,
+                scheme_mode(),
+                sig,
+            );
+            if let Ok(l) = r {
+                #[cfg(slh_verify)]
+                black_box(bonsai::verify(&bonsai::pubkey(&k), &msg, b"", &sig[..l]));
+                black_box(l);
+            }
         }
     }
-    let _ = cache;
-    if let Ok(k) = eip8141::keygen(&black_box([4; 32]), None) {
-        if let Ok(l) = eip8141::sign(plat, &k, &msg, None, mode, sig) {
-            black_box(eip8141::verify(&eip8141::pubkey(&k), &msg, &sig[..l]));
+    #[cfg(slh_eip8141)]
+    {
+        use trezor_slh::eip8141;
+        if let Ok(k) = eip8141::keygen(&black_box([4; 32]), None) {
+            if let Ok(l) = eip8141::sign(plat, &k, &msg, None, scheme_mode(), sig) {
+                #[cfg(slh_verify)]
+                black_box(eip8141::verify(&eip8141::pubkey(&k), &msg, &sig[..l]));
+                black_box(l);
+            }
         }
     }
-    if let Ok(k) = eip8504::keygen(&black_box([6; 32]), None) {
-        if let Ok(l) = eip8504::sign(plat, &k, &msg[..32], None, mode, sig) {
-            black_box(eip8504::verify(&eip8504::pubkey(&k), &msg[..32], &sig[..l]));
+    #[cfg(slh_eip8504)]
+    {
+        use trezor_slh::eip8504;
+        if let Ok(k) = eip8504::keygen(&black_box([6; 32]), None) {
+            if let Ok(l) = eip8504::sign(plat, &k, &msg[..32], None, scheme_mode(), sig) {
+                #[cfg(slh_verify)]
+                black_box(eip8504::verify(&eip8504::pubkey(&k), &msg[..32], &sig[..l]));
+                black_box(l);
+            }
         }
     }
 }
