@@ -6,7 +6,83 @@
 #![no_main]
 
 use core::hint::black_box;
-use trezor_slh::{PARAMS_128S, Platform, Sha2, SignSession, State, Step, Steps};
+use trezor_slh::{PARAMS_128S, Platform, SignSession, State, Step, Steps};
+
+/// The SHA-2 backend: in software, or (`hw`) the HASH peripheral's over
+/// stand-in registers.
+#[cfg(not(feature = "hw"))]
+static SHA2: trezor_slh::Sha2 = trezor_slh::Sha2;
+#[cfg(feature = "hw")]
+static SHA2: trezor_slh::hash::stm32_hash::Stm32Hash<Regs> =
+    trezor_slh::hash::stm32_hash::Stm32Hash::new(Regs);
+
+/// The backend as the firmware's sessions hold it: a trait object the
+/// optimizer cannot resolve (`xxl`: the type itself).
+#[cfg(not(feature = "xxl"))]
+fn backend() -> &'static dyn trezor_slh::Backend {
+    black_box(&SHA2)
+}
+#[cfg(all(feature = "xxl", not(feature = "hw")))]
+fn backend() -> &'static trezor_slh::Sha2 {
+    &SHA2
+}
+#[cfg(all(feature = "xxl", feature = "hw"))]
+fn backend() -> &'static trezor_slh::hash::stm32_hash::Stm32Hash<Regs> {
+    &SHA2
+}
+
+/// Registers the optimizer cannot see through.
+#[cfg(feature = "hw")]
+struct Regs;
+
+#[cfg(feature = "hw")]
+impl trezor_slh::hash::stm32_hash::HashRegs for Regs {
+    #[inline(always)]
+    fn read(&self, offset: usize) -> u32 {
+        black_box(offset) as u32
+    }
+    #[inline(always)]
+    fn write(&self, offset: usize, value: u32) {
+        black_box((offset, value));
+    }
+}
+
+/// The image's primitives (`defines` with SLH_RUST_EXTERN=1): stand-ins.
+#[cfg(feature = "defines")]
+mod prims {
+    use core::hint::black_box;
+    #[unsafe(no_mangle)]
+    extern "C" fn slh_prim_sha256_compress(state: *mut u32, block: *const u8) {
+        black_box((state, block));
+    }
+    #[unsafe(no_mangle)]
+    extern "C" fn slh_prim_blake2b_compress(h: *mut u64, block: *const u8, t: u64, last: u32) {
+        black_box((h, block, t, last));
+    }
+    #[unsafe(no_mangle)]
+    extern "C" fn slh_prim_blake2s_compress(h: *mut u32, block: *const u8, t: u64, last: u32) {
+        black_box((h, block, t, last));
+    }
+    #[unsafe(no_mangle)]
+    extern "C" fn slh_keccak_f1600(state: *mut u64) {
+        black_box(state);
+    }
+    #[unsafe(no_mangle)]
+    #[allow(clippy::too_many_arguments)]
+    extern "C" fn slh_prim_hmac_sha256(
+        key: *const u8,
+        key_len: usize,
+        a: *const u8,
+        a_len: usize,
+        b: *const u8,
+        b_len: usize,
+        c: *const u8,
+        c_len: usize,
+        out: *mut u8,
+    ) {
+        black_box((key, key_len, a, a_len, b, b_len, c, c_len, out));
+    }
+}
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo<'_>) -> ! {
@@ -33,11 +109,14 @@ pub extern "C" fn _start() -> ! {
     let mut cache = [0u8; 512 * 16];
     let mut sig = [0u8; 7856];
     let mut plat = Plat(State::new());
-    if let Ok(key) = trezor_slh::keygen(p, &Sha2, &seed, black_box(Some(&mut cache[..]))) {
+    if let Ok(key) = trezor_slh::keygen(p, backend(), &seed, black_box(Some(&mut cache[..]))) {
         let msg = black_box([1u8; 32]);
         let tc = black_box(Some(&cache[..]));
-        let mut s = SignSession::new(p, &Sha2);
+        let mut s = SignSession::new(p, backend());
+        #[cfg(slh_redundant)]
         let steps = black_box(Steps::FORS_TREES | Steps::REDUNDANT);
+        #[cfg(not(slh_redundant))]
+        let steps = black_box(Steps::FORS_TREES);
         if s.begin(&mut plat, &key, &msg, black_box(None), tc, &mut sig, steps)
             .is_ok()
         {
@@ -45,17 +124,22 @@ pub extern "C" fn _start() -> ! {
                 black_box(s.progress());
             }
             let len = s.finish(&mut plat, &mut sig);
-            let (pk_seed, pk_root) = (&key.pk_seed[..16], &key.pk_root[..16]);
-            black_box(trezor_slh::verify(
-                p,
-                &Sha2,
-                pk_seed,
-                pk_root,
-                &msg,
-                &sig[..len],
-            ));
+            #[cfg(slh_verify)]
+            {
+                let (pk_seed, pk_root) = (&key.pk_seed[..16], &key.pk_root[..16]);
+                black_box(trezor_slh::verify(
+                    p,
+                    backend(),
+                    pk_seed,
+                    pk_root,
+                    &msg,
+                    &sig[..len],
+                ));
+            }
+            black_box(len);
         }
     }
+    #[cfg(slh_shrincs)]
     shrincs(&mut plat, &mut sig);
     #[cfg(feature = "all")]
     others(&mut plat, &mut sig, &mut cache);
@@ -63,15 +147,21 @@ pub extern "C" fn _start() -> ! {
 }
 
 /// SHRINCS: keygen, a redundant stateless signature, verify.
+#[cfg(slh_shrincs)]
 fn shrincs(plat: &mut Plat, sig: &mut [u8]) {
     use trezor_slh::shrincs;
     let seed = black_box([5u8; 48]);
     let (shape, depth) = black_box((0u8, 31u8));
-    if let Ok(k) = shrincs::keygen(&Sha2, &seed, shape, depth, None) {
+    if let Ok(k) = shrincs::keygen(backend(), &seed, shape, depth, None) {
         let msg = black_box([2u8; 32]);
+        #[cfg(slh_redundant)]
         let mode = black_box(trezor_slh::SignMode::Redundant);
-        if let Ok(l) = shrincs::sign_stateless(&Sha2, plat, &k, &msg, b"", None, None, mode, sig) {
-            black_box(shrincs::verify(&Sha2, &k.pubkey(), &msg, b"", &sig[..l]));
+        #[cfg(not(slh_redundant))]
+        let mode = black_box(trezor_slh::SignMode::Fast);
+        if let Ok(l) = shrincs::sign_stateless(backend(), plat, &k, &msg, b"", None, None, mode, sig) {
+            #[cfg(slh_verify)]
+            black_box(shrincs::verify(backend(), &k.pubkey(), &msg, b"", &sig[..l]));
+            black_box(l);
         }
     }
 }
