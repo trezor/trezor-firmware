@@ -19,13 +19,18 @@ into `--benchmark` firmware only; the code-level guide is the
 | Bonsai | ZIP 274 (valargroup KATs) | `SLH_HAVE_BONSAI` | 20 | 8/8/16 (7/7/9) | WOTS+C, 53 × 3 bits | 18 × 2^10 | BLAKE2s, BLAKE2b for T | 7,812 B |
 | leanSPHINCS-128 | EIP-8504 draft (EthLib vectors) | `SLH_HAVE_LEANSPHINCS128` | 16 | 8/8/10 | WOTS+C, w 4, 64 chains | 24 × 2^10 | Keccak-256 | 7,740 B |
 | SLH-DSA-SHA2-128-24 | NIST SP 800-230 draft (sphincsplus with its parameters) | `SLH_HAVE_128_24` | 16 | 1 × 22 | w 4, 68 chains | 6 × 2^24 | SHA-256 | 3,856 B |
+| SLH-DSA-128f | FIPS 205 (NIST ACVP vectors; sphincsplus) | `SLH_HAVE_128F` | 16 | 22 × 3 | w 16, 35 chains | 33 × 2^6 | SHA-256, SHAKE256 | 17,088 B |
 
 Each scheme passes its official vectors on the host and as a known-answer
 check on the device (128-24: on the host, against the reference).
+SLH-DSA-128f is the 128s signer with other numbers (and a 64-bit set of
+FORS trees done, for its 33): a build turns it on with the limits it
+needs, `SLH_HAVE_128F=1 SLH_MAX_D=22 SLH_MAX_K=33`, and without the switch
+is the same image as before.
 `slh_backend_fits` ties each scheme to its hash: ZIP 274 to BLAKE2, leanSPHINCS-160
 to Keccak over ADRSc, leanSPHINCS-128 to Keccak over ADRS, the rest to SHA-2 or
 SHAKE. Builds leave out the schemes behind a switch (`slh_config.h`);
-secmon builds the FIPS 205 sets and SHRINCS, CI also ZIP 274 and leanSPHINCS-160.
+secmon builds SLH-DSA-128s and SHRINCS, CI also ZIP 274 and leanSPHINCS-160.
 
 ## Architecture
 
@@ -127,8 +132,10 @@ full tables, the coreapp numbers and each optimization's measured cost are in
   (secmon, coreapp) limits n, layers, FORS trees and WOTS chains to those
   two schemes and sizes the state for them.
 - **Schemes**: `SLH_HAVE_LEANSPHINCS160`, `SLH_HAVE_BONSAI`, `SLH_HAVE_LEANSPHINCS128`,
-  `SLH_HAVE_128_24` (off in secmon's profile), with the hash they need
-  (`SLH_HASH_KECCAK`; BLAKE2 follows Bonsai) and the limits `SLH_MAX_*`.
+  `SLH_HAVE_128_24`, `SLH_HAVE_128F` (off in secmon's profile), with the
+  hash they need (`SLH_HASH_KECCAK`; BLAKE2 follows Bonsai) and the limits
+  `SLH_MAX_*`. A scheme's switch raises no limit: a build names the limits
+  its schemes need, and does not compile if one is too small.
 - **Implementation**: `SLH_SMALL`.
 - **Countermeasures**: see
   [SLH fault countermeasures](slh-fault-countermeasures.md#configuration).
@@ -139,7 +146,9 @@ full tables, the coreapp numbers and each optimization's measured cost are in
   vectors for every backend, signing against the sphincsplus reference, every
   build switch and profile, fault injection, step fuzzing.
 - Official vectors (`fetch_vectors.sh`, `make acvp bonsai leansphincs128`): NIST
-  ACVP for 128s, the ZIP 274 KATs, the leanSPHINCS-128 EthLib vectors.
+  ACVP for 128s and 128f, the ZIP 274 KATs, the leanSPHINCS-128 EthLib vectors.
+- SLH-DSA-128f (`make test128f`): against sphincsplus, every backend and
+  mode, the fault tests in each redundancy mode.
 - Device: `tests/device_tests/test_benchmark_slh.py`, and the CI workflow
   `.github/workflows/core-slh-bench.yml`, which builds, flashes and times fast
   and small on each model and prints the flash per part.

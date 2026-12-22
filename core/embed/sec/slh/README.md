@@ -1,9 +1,9 @@
 # SLH signing framework
 
-One signer for FIPS 205 SLH-DSA and the SPHINCS-family drafts (SHRINCS
-fallback, Bonsai / ZIP 274, leanSPHINCS-160 and leanSPHINCS-128, the
-SP 800-230 draft's SLH-DSA-SHA2-128-24) on pluggable hash
-backends. A parameter set is a table entry, not new code. Built into
+One signer for FIPS 205 SLH-DSA (128s, and 128f behind a switch) and the
+SPHINCS-family drafts (SHRINCS fallback, Bonsai / ZIP 274, leanSPHINCS-160
+and leanSPHINCS-128, the SP 800-230 draft's SLH-DSA-SHA2-128-24) on
+pluggable hash backends. A parameter set is a table entry, not new code. Built into
 `--benchmark` firmware only; see
 [docs/tests/slh-benchmarks.md](../../../../docs/tests/slh-benchmarks.md).
 
@@ -62,7 +62,10 @@ Every SHA-2 backend gives the same keys and signatures.
 - **Profile** (per world, `build.rs`): `128s_shrincs` (secmon, coreapp) or
   every set; the limits size stack frames and per-key state.
 - **Schemes**: SLH-DSA-128s and SHRINCS always; `SLH_HAVE_LEANSPHINCS160`,
-  `SLH_HAVE_BONSAI`, `SLH_HAVE_LEANSPHINCS128`, `SLH_HAVE_128_24` add the others.
+  `SLH_HAVE_BONSAI`, `SLH_HAVE_LEANSPHINCS128`, `SLH_HAVE_128_24`,
+  `SLH_HAVE_128F` add the others. A set beyond the profile's limits is
+  built with them (SLH-DSA-128f: `SLH_HAVE_128F=1 SLH_MAX_D=22
+  SLH_MAX_K=33`); with too small a limit the build stops.
 - **Implementation**: `SLH_SMALL=0` fast (shortest signing time: the HASH
   driver and the BLAKE2 backend at -O2, BLAKE2s as one compression per
   hash), `1` small (least flash: the HASH driver at -Os with one shared PRF
@@ -89,5 +92,8 @@ HASH peripheral on a model, `tests/slh_hw_mock.h`):
 - the secure entry point in every profile and switch (`profiles`,
   `switches`); the stepped API fuzzer (`test_steps_fuzz`);
 - official vectors: `fetch_vectors.sh <dir>`, then
-  `make acvp ACVP_DIR=<dir>` (NIST ACVP) and
-  `make bonsai BONSAI_KAT=<dir>/bonsai_kat.json` (ZIP 274).
+  `make acvp ACVP_DIR=<dir>` (NIST ACVP, 128s and 128f) and
+  `make bonsai BONSAI_KAT=<dir>/bonsai_kat.json` (ZIP 274);
+- SLH-DSA-128f: `make test128f` (the vendored sphincsplus, every backend
+  and mode, the fault tests in each redundancy mode, the secure entry
+  point).

@@ -97,7 +97,11 @@ delay in pass 2 hits different work:
   own order; a tree is compared by its index and released at its place, so
   the output is the same. Another tree with probability 1 - 1/k (13 in 14
   for 128s). Needs a mode that releases trees by place (the default
-  per-unit check, signature recomputation).
+  per-unit check, signature recomputation). A pass keeps the set of trees
+  it has done, a bit per tree (64 bits in a build that allows more than 32
+  trees: SLH-DSA-128f has 33), so a faulted order that repeats a tree or
+  names one outside the signature is refused before it computes or writes
+  anything.
 - WOTS chains (`SLH_SHUFFLE_WOTS`): every WOTS signature's chains in a fresh
   order (34 in 35 for 128s), in the passes that sign a WOTS signature
   whole (see below); not with secrets drawn in bulk from one stream
