@@ -91,6 +91,9 @@ fn table_sizes() {
     // The C's sizes (slh_config.h, slh_params.c).
     assert_eq!(trezor_slh::sig_bytes(&PARAMS_128S), 7856);
     assert_eq!(trezor_slh::sig_bytes(&PARAMS_SHRINCS), 5776);
+    if !common::FULL_LIMITS {
+        return; // the other sets are beyond a firmware profile's limits
+    }
     let [e8141, e8504] = eip_sets();
     assert_eq!(trezor_slh::sig_bytes(&e8141), 6772);
     assert_eq!(trezor_slh::sig_bytes(&e8504), 7740);
@@ -319,6 +322,9 @@ fn invalid_params_refused() {
 
 #[test]
 fn scheme_modes_need_their_backends() {
+    if !common::FULL_LIMITS {
+        return; // these sets are beyond a firmware profile's limits
+    }
     // Valid sets whose message modes need their schemes' own backends.
     for p in &eip_sets() {
         assert!(p.is_valid());

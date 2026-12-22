@@ -421,3 +421,13 @@ pub fn stepped<'a>(
     out.len = s.finish(plat, sig);
     out
 }
+
+/// Whether the build's limits are the crate's own. A firmware profile's
+/// (SLH_MAX_* in SLH_DEFINES_SECURE; switches.sh: fw-limits) are narrower:
+/// the tests then check the sets within them, on the paths such a build
+/// has (n a constant, no generic WOTS behind the HASH backend's slots).
+#[allow(dead_code)]
+pub const FULL_LIMITS: bool = trezor_slh::MAX_N >= 32
+    && trezor_slh::MAX_K >= 24
+    && trezor_slh::MAX_TREE_H >= 24
+    && trezor_slh::MAX_WOTS_LEN >= 68;

@@ -74,3 +74,67 @@ fn keccak_known_answers() {
     let again = sponge(RATE_256, 0x1f, b"", 168);
     assert_eq!(long, again);
 }
+
+/// A backend whose chain slot declines.
+struct Declines;
+
+impl trezor_slh::Backend for Declines {
+    fn name(&self) -> &'static str {
+        "declines"
+    }
+    fn adrs_layout(&self) -> trezor_slh::AdrsLayout {
+        trezor_slh::Sha2.adrs_layout()
+    }
+    fn msg_family(&self) -> trezor_slh::MsgFamily {
+        trezor_slh::Sha2.msg_family()
+    }
+    fn seed(&self, hc: &mut trezor_slh::HashCtx) {
+        trezor_slh::Sha2.seed(hc);
+    }
+    fn thash(&self, hc: &trezor_slh::HashCtx, out: &mut [u8], a: &trezor_slh::Adrs, x: &[u8]) {
+        trezor_slh::Sha2.thash(hc, out, a, x);
+    }
+    fn t_begin(&self, st: &mut trezor_slh::Stream, hc: &trezor_slh::HashCtx, a: &trezor_slh::Adrs) {
+        trezor_slh::Sha2.t_begin(st, hc, a);
+    }
+    fn t_absorb(&self, st: &mut trezor_slh::Stream, x: &[u8]) {
+        trezor_slh::Sha2.t_absorb(st, x);
+    }
+    fn t_finish(&self, st: &mut trezor_slh::Stream, out: &mut [u8]) {
+        trezor_slh::Sha2.t_finish(st, out);
+    }
+    fn chain(
+        &self,
+        _: &trezor_slh::HashCtx,
+        _: &mut [u8],
+        _: &trezor_slh::Adrs,
+        _: u32,
+        _: u32,
+    ) -> bool {
+        false
+    }
+}
+
+/// A chain slot that declines gets the core's generic chain where the
+/// build's limits allow a WOTS key the HASH backend declines; in a build
+/// without the generic code behind the slots it gets zeros, never its input
+/// (a chain's is its secret).
+#[test]
+fn declined_chain() {
+    use trezor_slh::Backend;
+    let (pk, sk) = ([1u8; 16], [2u8; 16]);
+    let a = trezor_slh::Adrs::new(trezor_slh::Sha2.adrs_layout());
+    let secret = [0x5au8; 16];
+    let mut want = secret;
+    let hc = trezor_slh::HashCtx::new(&trezor_slh::Sha2, &pk, &sk);
+    trezor_slh::hash_chain(&trezor_slh::Sha2, &hc, &mut want, &a, 0, 3);
+    assert_ne!(want, secret);
+    let mut got = secret;
+    let hc = trezor_slh::HashCtx::new(&Declines, &pk, &sk);
+    trezor_slh::hash_chain(&Declines, &hc, &mut got, &a, 0, 3);
+    if trezor_slh::MAX_WOTS_LEN > 35 {
+        assert_eq!(got, want);
+    } else {
+        assert_eq!(got, [0; 16]);
+    }
+}

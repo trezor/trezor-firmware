@@ -162,6 +162,9 @@ fn lines(text: &str, kind: &str) -> Vec<Vec<String>> {
 
 #[test]
 fn params_valid_and_backend_fits() {
+    if !common::FULL_LIMITS {
+        return; // the file's verdicts are for the crate's own limits
+    }
     let text = data();
     let v = lines(&text, "VALID");
     assert_eq!(v.len(), sets().len());
@@ -195,6 +198,9 @@ fn keys_and_signatures() {
     let text = data();
     let mut keys = 0;
     for f in lines(&text, "KEYFAIL") {
+        if !common::FULL_LIMITS {
+            break;
+        }
         let p = find(&f[0]);
         let seed = seed_of(2 * p.sk_bytes() + p.n as usize, f[2].parse().unwrap());
         let Some(b) = backend(&f[1]) else { continue };
@@ -215,6 +221,10 @@ fn keys_and_signatures() {
             skipped += 1;
             continue;
         };
+        if !find(&f[0]).is_valid() {
+            assert!(!common::FULL_LIMITS);
+            continue; // beyond a firmware profile's limits
+        }
         #[cfg(slh_stm32_hash)]
         if f[1] == "sha2" && find(&f[0]).n == 16 {
             jobs.push((f.clone(), hw_backend()));
@@ -292,6 +302,10 @@ fn keys_and_signatures() {
          signatures byte-exact with the C ({skipped} keys on backends this \
          build leaves out)"
     );
+    if !common::FULL_LIMITS {
+        assert!(sigs > 0);
+        return;
+    }
     #[cfg(slh_stm32_hash)]
     assert!(hw >= 3);
     assert!(sigs >= 250 || skipped > 0);
@@ -307,6 +321,10 @@ fn stepped_signatures() {
     let mut jobs = vec![];
     for f in lines(&text, "KEY") {
         let Some(b) = backend(&f[1]) else { continue };
+        if !find(&f[0]).is_valid() {
+            assert!(!common::FULL_LIMITS);
+            continue; // beyond a firmware profile's limits
+        }
         #[cfg(slh_stm32_hash)]
         if f[1] == "sha2" && find(&f[0]).n == 16 {
             jobs.push((f.clone(), hw_backend()));
@@ -360,5 +378,5 @@ fn stepped_signatures() {
         }
     }
     eprintln!("stepped: {sigs} signatures byte-exact with the C");
-    assert!(sigs >= 160);
+    assert!(sigs >= if common::FULL_LIMITS { 160 } else { 1 });
 }

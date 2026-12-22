@@ -135,17 +135,20 @@ fn hash_level() {
         trezor_slh::wots_pk(&*hw, &hh, &mut y, &w, 4, 0x0a0b0c0d0e, 77);
         assert_eq!(x, y, "WOTS key {start} {stride}");
     }
-    // w = 4, 68 chains: longer than the slot's frame, the core's key.
-    let w = WotsParams {
-        len: 68,
-        w: 4,
-        bulk: false,
-        start: 0,
-        stride: 0,
-    };
-    trezor_slh::wots_pk(&Sha2, &hs, &mut x, &w, 1, 2, 3);
-    trezor_slh::wots_pk(&*hw, &hh, &mut y, &w, 1, 2, 3);
-    assert_eq!(x, y);
+    // w = 4, 68 chains: longer than the slot's frame, the core's key
+    // (where the build's limits have such keys).
+    if trezor_slh::MAX_WOTS_LEN >= 68 {
+        let w = WotsParams {
+            len: 68,
+            w: 4,
+            bulk: false,
+            start: 0,
+            stride: 0,
+        };
+        trezor_slh::wots_pk(&Sha2, &hs, &mut x, &w, 1, 2, 3);
+        trezor_slh::wots_pk(&*hw, &hh, &mut y, &w, 1, 2, 3);
+        assert_eq!(x, y);
+    }
     assert!(hw.regs().digests() > 0);
 }
 
@@ -197,6 +200,12 @@ fn signatures() {
         ),
     ];
     for p in &sets {
+        if !p.is_valid() {
+            // Beyond a firmware profile's limits (the crate's own have
+            // every set here).
+            assert!(trezor_slh::MAX_WOTS_LEN < 68);
+            continue;
+        }
         let n = 16;
         let seed: Vec<u8> = (0..48).map(|i| (i * 13 + 5) as u8).collect();
         let mut c1 = vec![0u8; p.top_cache_bytes()];
@@ -332,8 +341,14 @@ fn only_n16() {
     let hw = hw();
     let mut p = set("n20", &[(3, 3), (3, 3)], 43, 16, 0, 4, 4);
     p.n = 20;
-    assert!(p.is_valid());
-    assert!(!p.backend_fits(&*hw));
+    // Valid within the crate's own limits (a firmware profile's: n 16).
+    assert_eq!(
+        p.is_valid(),
+        trezor_slh::MAX_N >= 20 && trezor_slh::MAX_WOTS_LEN >= 43
+    );
+    if p.is_valid() {
+        assert!(!p.backend_fits(&*hw));
+    }
     let mut p = set("sk32", &[(3, 3), (3, 3)], 35, 16, 0, 4, 4);
     p.sk_len = 32;
     assert!(!p.backend_fits(&*hw));

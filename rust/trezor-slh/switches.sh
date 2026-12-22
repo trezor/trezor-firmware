@@ -11,6 +11,7 @@ shift || true
 DEFAULTS="sha2,shake,verify,redundant,unit-check,harden-infect,harden-counts,harden-copy,harden-poison,harden-lockout,shuffle-fors,shuffle-wots,shuffle-leaves,shuffle-chains,shrincs"
 BASE="$DEFAULTS,bonsai,eip8141,eip8504,p128-24,stm32-hash"
 NOUNIT="${BASE/unit-check,/}"
+FW_LIMITS="SLH_MAX_N=16 SLH_MAX_K=14 SLH_MAX_TREE_H=13 SLH_MAX_WOTS_LEN=35"
 CONFIGS=(
   "defaults|$DEFAULTS"
   "defaults-small|$DEFAULTS,small"
@@ -61,15 +62,20 @@ CONFIGS=(
   "ci-xxl|$BASE,count-refusals,xxl"
   "require-redundant|$BASE,require-redundant"
   "per-step-small|$BASE,redundant-per-step,small"
+  # The firmware's 128s and SHRINCS profile: its limits (third field: the
+  # defines), so n is a constant and the HASH backend's slots have no
+  # generic WOTS behind them; the tests check the sets within the limits.
+  "fw-limits|$DEFAULTS,stm32-hash,count-refusals|$FW_LIMITS"
+  "fw-limits-small|$DEFAULTS,stm32-hash,count-refusals,small|$FW_LIMITS"
+  "fw-limits-extern|$DEFAULTS,stm32-hash,count-refusals,small,extern-host|$FW_LIMITS"
 )
 for c in "${CONFIGS[@]}"; do
-  name=${c%%|*}
-  feats=${c#*|}
+  IFS='|' read -r name feats defs <<<"$c"
   if [ -n "${ONLY:-}" ] && [ "$ONLY" != "$name" ]; then continue; fi
   if [ -n "${FROM:-}" ]; then
     [ "$FROM" = "$name" ] || continue
     FROM=
   fi
   echo "== $name"
-  cargo "$what" --no-default-features --features "$feats" "$@"
+  SLH_DEFINES_SECURE="$defs" cargo "$what" --no-default-features --features "$feats" "$@"
 done
