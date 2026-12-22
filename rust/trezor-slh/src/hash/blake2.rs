@@ -34,8 +34,9 @@ const SIGMA: [[u8; 16]; 10] = [
     [10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0],
 ];
 
-/// G's positions in a round: the columns, then the diagonals (`small`).
-#[cfg(slh_small)]
+/// G's positions in a round: the columns, then the diagonals (a rolled
+/// compression).
+#[cfg(not(all(slh_blake2s_unroll, slh_blake2b_unroll)))]
 const QUADS: [[u8; 4]; 8] = [
     [0, 4, 8, 12],
     [1, 5, 9, 13],
@@ -48,7 +49,7 @@ const QUADS: [[u8; 4]; 8] = [
 ];
 
 macro_rules! blake2 {
-    ($name:ident, $word:ty, $block:expr, $rounds:expr, $iv:expr, $r:expr, $compress:ident, $ffi:ident, $doc:expr) => {
+    ($name:ident, $word:ty, $block:expr, $rounds:expr, $iv:expr, $r:expr, $compress:ident, $ffi:ident, $doc:expr, $unroll:meta) => {
         /// One compression: `t` bytes in all, `last` for the final block:
         /// the image's (`extern-primitives`).
         #[cfg(slh_extern_blake2)]
@@ -92,9 +93,10 @@ macro_rules! blake2 {
                 v[c] = v[c].wrapping_add(v[d]);
                 v[b] = (v[b] ^ v[c]).rotate_right($r[3]);
             };
-            // `small`: one G, over the table of its eight positions (the
-            // columns, then the diagonals); else the eight unrolled.
-            #[cfg(slh_small)]
+            // Rolled (`blake2s-unroll` / `blake2b-unroll` off): one G, over
+            // the table of its eight positions (the columns, then the
+            // diagonals); unrolled: the eight written out.
+            #[cfg(not($unroll))]
             for r in 0..$rounds {
                 let s = &SIGMA[if r >= 10 { r - 10 } else { r }];
                 for (q, xy) in QUADS.iter().zip(s.chunks_exact(2)) {
@@ -104,7 +106,7 @@ macro_rules! blake2 {
                     g(&mut v, a, b, c, d, x, y);
                 }
             }
-            #[cfg(not(slh_small))]
+            #[cfg($unroll)]
             for r in 0..$rounds {
                 let s = &SIGMA[r % 10];
                 let x = |i: usize| m[usize::from(s[i])];
@@ -231,7 +233,8 @@ blake2!(
     [16, 12, 8, 7],
     compress_s,
     blake2s_compress,
-    "BLAKE2s."
+    "BLAKE2s.",
+    slh_blake2s_unroll
 );
 blake2!(
     Blake2b,
@@ -242,5 +245,6 @@ blake2!(
     [32, 24, 16, 63],
     compress_b,
     blake2b_compress,
-    "BLAKE2b."
+    "BLAKE2b.",
+    slh_blake2b_unroll
 );

@@ -42,6 +42,10 @@ CONFIGS=(
   "extern|$BASE,count-refusals,extern-host"
   "extern-small|$BASE,count-refusals,extern-host,small"
   "extern-xxl|$BASE,count-refusals,extern-host,xxl"
+  # The other redundancy modes with the image's primitives (a mode's
+  # session data must build with the image's SHA-256 too).
+  "pass1-hash-extern-small|$NOUNIT,whole-pass1-hash,count-refusals,extern-host,small"
+  "per-step-extern-small|$BASE,redundant-per-step,count-refusals,extern-host,small"
   "hot|$BASE,count-refusals,hot"
   "hot-extern|$BASE,count-refusals,hot,extern-host"
   "hw-unroll|$BASE,count-refusals,hw-unroll"
@@ -62,7 +66,13 @@ CONFIGS=(
   # The firmware's default variant (smallft, variants.txt) with every
   # scheme, on the host: small, the image's primitives (built from
   # trezor-crypto), the HASH backend unrolled with its FORS-tree walk.
-  "default-variant|$BASE,count-refusals,small,extern-host,hw-unroll,hw-fors-tree"
+  "default-variant|$BASE,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll"
+  # The BLAKE2 compressions rolled or unrolled, each on its own, in the
+  # default variant (Bonsai's known answers: `--test official`).
+  "blake2-rolled|$BASE,count-refusals,small,extern-host,hw-unroll,hw-fors-tree"
+  "blake2-s|$BASE,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll"
+  "blake2-b|$BASE,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2b-unroll"
+  "blake2-both|$BASE,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll,blake2b-unroll"
   "ci-xxl|$BASE,count-refusals,xxl"
   "require-redundant|$BASE,require-redundant"
   "per-step-small|$BASE,redundant-per-step,small"

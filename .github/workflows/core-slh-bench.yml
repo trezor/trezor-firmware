@@ -135,17 +135,27 @@ jobs:
           set -o pipefail
           $NIX_RUN bash -c 'cd rust/trezor-slh && cargo fmt --check' |& tee rust-fmt.log
           for f in stm32-hash 'stm32-hash,small' 'stm32-hash,xxl' 'stm32-hash,extern-host,hot' \
-              'stm32-hash,small,extern-host,hw-unroll,hw-fors-tree'; do
+              'stm32-hash,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll' \
+              'stm32-hash,whole-pass1-hash,count-refusals,extern-host,small' \
+              'stm32-hash,redundant-per-step,count-refusals,extern-host,small'; do
             $NIX_RUN bash -c "cd rust/trezor-slh && cargo clippy --all-targets --features '$f' -- -D warnings"
           done |& tee rust-clippy.log
       - name: Countermeasure anchors, fast and small, with the official vectors
         run: |
           set -o pipefail
           for c in defaults defaults-small all-on all-on-small all-off all-off-small ci ci-small \
-              default-variant production; do
+              default-variant production pass1-hash-extern-small; do
             echo "== $c"
             $NIX_RUN bash -c "cd rust/trezor-slh && ONLY=$c SLH_VECTORS=$RUNNER_TEMP/slh-vectors ./switches.sh test"
           done |& tee rust-switches.log
+      - name: BLAKE2 rolled and unrolled, each on its own, against Bonsai's known answers
+        run: |
+          set -o pipefail
+          for c in blake2-rolled blake2-s blake2-b blake2-both; do
+            echo "== $c"
+            $NIX_RUN bash -c "cd rust/trezor-slh && ONLY=$c ./switches.sh clippy --all-targets -- -D warnings"
+            $NIX_RUN bash -c "cd rust/trezor-slh && ONLY=$c SLH_VECTORS=$RUNNER_TEMP/slh-vectors ./switches.sh test --test official --test primitives"
+          done |& tee rust-blake2.log
       - name: C against Rust (rust_xcheck) and the dispatcher (test_secure_bench_rust)
         run: |
           set -o pipefail

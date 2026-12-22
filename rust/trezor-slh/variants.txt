@@ -13,16 +13,20 @@
 # variant <name> <opt-level> <switches>
 #   smallft: the default; small core, the image's SHA-256, Keccak and
 #            HMAC, the HASH backend's register writes unrolled and its
-#            FORS-tree walk.
-#   ext:     the fast core with the same primitives.
+#            FORS-tree walk; BLAKE2s unrolled (Bonsai's F, H, PRF), BLAKE2b
+#            rolled (its T); trimmed (no WOTS+C, pruning or bulk code no
+#            built scheme uses, as the C's SLH_HAVE_*).
+#   ext:     the fast core with the same primitives, both BLAKE2 unrolled,
+#            trimmed.
 #   none:    no preset: only the switches given (SLH_SMALL selects small).
-variant smallft z SLH_RUST_SMALL=1 SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1 SLH_RUST_HW_FORS_TREE=1
-variant ext     3 SLH_RUST_SMALL=0 SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1
+variant smallft z SLH_RUST_SMALL=1 SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1 SLH_RUST_HW_FORS_TREE=1 SLH_RUST_TRIM=1 SLH_RUST_BLAKE2S_UNROLL=1 SLH_RUST_BLAKE2B_UNROLL=0
+variant ext     3 SLH_RUST_SMALL=0 SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1 SLH_RUST_TRIM=1 SLH_RUST_BLAKE2S_UNROLL=1 SLH_RUST_BLAKE2B_UNROLL=1
 variant none    -
 #
 # model <ID> <variant> [<switches>]: a model's variant and the switches it
-# sets on top of it. To change a model, edit its row, e.g.
-#   model T3W1 smallft SLH_RUST_HW_UNROLL=0
+# sets on top of it. To change a model, edit its row, e.g. BLAKE2b unrolled
+# too on T3W1:
+#   model T3W1 smallft SLH_RUST_BLAKE2B_UNROLL=1
 model T2T1 smallft
 model T2B1 smallft
 model T3B1 smallft
