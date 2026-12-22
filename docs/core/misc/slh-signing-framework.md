@@ -115,7 +115,9 @@ full tables, the coreapp numbers and each optimization's measured cost are in
   leanSPHINCS-128 about 260,000); only an assembly permutation would speed them up.
 - **Schemes behind switches.** A build pays only for the schemes it turns
   on: ZIP 274 adds about 6 KB fast (5 KB small) plus BLAKE2b, leanSPHINCS-160 about
-  5 KB, leanSPHINCS-128 about 4 KB, 128-24 8 bytes.
+  5 KB, leanSPHINCS-128 about 4 KB, 128-24 8 bytes, 128f about 0.4 KB (its
+  limits, 22 layers and 33 FORS trees, are most of it, and 1.5 KB of the
+  session's RAM).
 - **Security over speed.** Fault hardening costs about 1.7 KB of flash and
   about 1% of time on top of the second pass. Redundant signing doubles the
   time and is what BIP 363 requires.
