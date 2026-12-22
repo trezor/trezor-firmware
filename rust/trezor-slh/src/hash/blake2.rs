@@ -34,6 +34,19 @@ const SIGMA: [[u8; 16]; 10] = [
     [10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0],
 ];
 
+/// G's positions in a round: the columns, then the diagonals (`small`).
+#[cfg(slh_small)]
+const QUADS: [[u8; 4]; 8] = [
+    [0, 4, 8, 12],
+    [1, 5, 9, 13],
+    [2, 6, 10, 14],
+    [3, 7, 11, 15],
+    [0, 5, 10, 15],
+    [1, 6, 11, 12],
+    [2, 7, 8, 13],
+    [3, 4, 9, 14],
+];
+
 macro_rules! blake2 {
     ($name:ident, $word:ty, $block:expr, $rounds:expr, $iv:expr, $r:expr, $compress:ident, $ffi:ident, $doc:expr) => {
         /// One compression: `t` bytes in all, `last` for the final block:
@@ -79,6 +92,19 @@ macro_rules! blake2 {
                 v[c] = v[c].wrapping_add(v[d]);
                 v[b] = (v[b] ^ v[c]).rotate_right($r[3]);
             };
+            // `small`: one G, over the table of its eight positions (the
+            // columns, then the diagonals); else the eight unrolled.
+            #[cfg(slh_small)]
+            for r in 0..$rounds {
+                let s = &SIGMA[if r >= 10 { r - 10 } else { r }];
+                for (q, xy) in QUADS.iter().zip(s.chunks_exact(2)) {
+                    let [a, b, c, d] = q.map(|i| usize::from(i) % 16);
+                    let x = m[usize::from(xy[0]) % 16];
+                    let y = m[usize::from(xy[1]) % 16];
+                    g(&mut v, a, b, c, d, x, y);
+                }
+            }
+            #[cfg(not(slh_small))]
             for r in 0..$rounds {
                 let s = &SIGMA[r % 10];
                 let x = |i: usize| m[usize::from(s[i])];
