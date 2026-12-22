@@ -138,6 +138,18 @@ fn modes_128f() {
     modes(&trezor_slh::PARAMS_128F, &Sha2, false);
 }
 
+/// Starknet L1's BLAKE2s (`blake2s`): SLH-BLAKE2s-128s and, with `p128f`,
+/// SLH-BLAKE2s-128f, with and without the top cache.
+#[cfg(slh_hash_blake2s)]
+#[test]
+fn modes_blake2s() {
+    for cache in [true, false] {
+        modes(&PARAMS_128S, &trezor_slh::SlhBlake2s, cache);
+        #[cfg(feature = "p128f")]
+        modes(&trezor_slh::PARAMS_128F, &trezor_slh::SlhBlake2s, cache);
+    }
+}
+
 #[test]
 fn modes_shrincs() {
     modes(&PARAMS_SHRINCS, &Sha2, true);
@@ -163,6 +175,10 @@ fn keygen_in_steps() {
         // SLH-DSA-*-128f: a top tree of 2^3 leaves, a step each.
         #[cfg(feature = "p128f")]
         (&trezor_slh::PARAMS_128F, &Sha2),
+        #[cfg(slh_hash_blake2s)]
+        (&PARAMS_128S, &trezor_slh::SlhBlake2s),
+        #[cfg(all(slh_hash_blake2s, feature = "p128f"))]
+        (&trezor_slh::PARAMS_128F, &trezor_slh::SlhBlake2s),
     ] {
         let s = seed(p);
         let mut tc = vec![0u8; p.top_cache_bytes()];

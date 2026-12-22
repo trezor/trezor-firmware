@@ -27,6 +27,8 @@
 //
 //   SLH-DSA-{SHA2,SHAKE}-128s  SK.seed SK.prf PK.seed  FIPS 205 Algorithm 18
 //   SLH-DSA-{SHA2,SHAKE}-128f  the same (a build with SLH_HAVE_128F)
+//   SLH-BLAKE2s-{128s,128f}    the same on Starknet L1's BLAKE2s (a build
+//                              with SLH_HASH_BLAKE2S)
 //   SHRINCS-{UXMSS,BXMSS}-<d>  sk_seed sk_prf pk_seed  BIP 363 (stateful tree
 //                                                      structure in the label)
 //   ZPQ-B2SB-160-{REGULAR,HIGH-VOLUME}  K S            ZIP 274 (slips#2145)
@@ -71,9 +73,15 @@ static bool keygen(const char *label, uint8_t in[][MAX_INPUT],
                    const size_t *len, size_t count) {
   slh_key key;
   bool fast = strcmp(label, "SLH-DSA-SHA2-128f") == 0 ||
-              strcmp(label, "SLH-DSA-SHAKE-128f") == 0;
+              strcmp(label, "SLH-DSA-SHAKE-128f") == 0 ||
+              strcmp(label, "SLH-BLAKE2s-128f") == 0;
+  bool blake2s = strncmp(label, "SLH-BLAKE2s-", 12) == 0;
+#if !SLH_HASH_BLAKE2S
+  if (blake2s) return false;
+#endif
   if (strcmp(label, "SLH-DSA-SHA2-128s") == 0 ||
-      strcmp(label, "SLH-DSA-SHAKE-128s") == 0 || fast) {
+      strcmp(label, "SLH-DSA-SHAKE-128s") == 0 ||
+      strcmp(label, "SLH-BLAKE2s-128s") == 0 || fast) {
 #if SLH_HAVE_128F
     const slh_params *p = fast ? &slh_params_128f : &slh_params_128s;
 #else
@@ -82,6 +90,9 @@ static bool keygen(const char *label, uint8_t in[][MAX_INPUT],
 #endif
     const slh_hash_vt *vt =
         strstr(label, "SHAKE") ? &slh_hash_shake : &slh_hash_sha2;
+#if SLH_HASH_BLAKE2S
+    if (blake2s) vt = &slh_hash_blake2s;
+#endif
     uint8_t seed[3 * 16];
     if (count != 3 || len[0] != 16 || len[1] != 16 || len[2] != 16) {
       return false;

@@ -4,7 +4,7 @@
 //! persistent store, and faults on the shuffled orders.
 
 mod common;
-use common::{FAULT_SET, FaultBackend, Mock, stepped};
+use common::{FAULT_INNER, FAULT_SET, FaultBackend, Mock, stepped};
 use trezor_slh::{Backend, Error, Key, Params, SessionFault, Sha2, SignMode, Step, Steps, config};
 
 const MSG: &[u8] = b"SPHINCS-family benchmark message\0";
@@ -106,7 +106,7 @@ fn one_fault() {
     if !config::HAVE_REDUNDANT {
         return;
     }
-    let fb = FaultBackend::new(&Sha2);
+    let fb = FaultBackend::new(FAULT_INNER);
     let p = FAULT_SET;
     let (key, good, calls) = setup(&fb);
     let len = good.len();
@@ -187,7 +187,7 @@ fn state_and_control_faults() {
     if !config::HAVE_REDUNDANT {
         return;
     }
-    let fb = FaultBackend::new(&Sha2);
+    let fb = FaultBackend::new(FAULT_INNER);
     let p = FAULT_SET;
     let (key, good, _) = setup(&fb);
     let len = good.len();
@@ -313,7 +313,7 @@ fn two_faults_and_lockout() {
     if !config::HAVE_REDUNDANT {
         return;
     }
-    let fb = FaultBackend::new(&Sha2);
+    let fb = FaultBackend::new(FAULT_INNER);
     let p = FAULT_SET;
     let (key, good, calls) = setup(&fb);
     let len = good.len();
@@ -500,7 +500,7 @@ fn fault_store() {
     if !config::FAULT_STORE || !config::HAVE_REDUNDANT {
         return;
     }
-    let fb = FaultBackend::new(&Sha2);
+    let fb = FaultBackend::new(FAULT_INNER);
     let p = FAULT_SET;
     let (key, good, calls) = setup(&fb);
     let s = seed();
@@ -581,7 +581,7 @@ fn order_faults() {
     if !any {
         return;
     }
-    let fb = FaultBackend::new(&Sha2);
+    let fb = FaultBackend::new(FAULT_INNER);
     let p = FAULT_SET;
     let s = seed();
     let key = trezor_slh::keygen(p, &fb, &s, None).unwrap();

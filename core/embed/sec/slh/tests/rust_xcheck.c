@@ -165,6 +165,10 @@ static const family families[] = {
     {"blake2", {&slh_hash_blake2, NULL, NULL, NULL}},
     {"keccak", {&slh_hash_keccak, NULL, NULL, NULL}},
     {"keccak-c", {&slh_hash_keccak_c, NULL, NULL, NULL}},
+#if SLH_HASH_BLAKE2S
+    {"blake2s", {&slh_hash_blake2s, NULL, NULL, NULL}},
+#define FAMILY_BLAKE2S (1u << 6)
+#endif
 };
 
 typedef struct {
@@ -538,6 +542,36 @@ static void set_128f(void) {
 }
 #endif
 
+#if SLH_HASH_BLAKE2S
+// Starknet L1's BLAKE2s instantiation, for the port's `blake2s`
+// (xcheck_blake2s.txt): SLH-BLAKE2s-128s, and SLH-BLAKE2s-128f in a build
+// with that set. No outside reference signs these (slh_blake2s_ref.py's
+// vectors are test_blake2s's), so the two signers are compared on keys
+// and messages of every kind: empty, short, medium and long (> 64 KiB),
+// deterministic and randomized, with and without the top cache.
+static void set_blake2s(void) {
+  printf(
+      "# rust_xcheck.c, Starknet L1's BLAKE2s instantiation "
+      "(SLH_HASH_BLAKE2S;\n# SLH_HAVE_128F, SLH_MAX_D=22, SLH_MAX_K=33): "
+      "SLH-BLAKE2s-128s and\n# SLH-BLAKE2s-128f, KEY and SIG as "
+      "xcheck.txt; FITS: the backend on a set\n");
+  static const msg_case m[] = {
+      {0, 0, false, false},
+      {3, 1, true, true},
+      {200, 2, false, true},
+      {70000, 3, true, false},
+  };
+  printf("FITS %s %d\n", slh_params_128s.name,
+         slh_backend_fits(&slh_params_128s, &slh_hash_blake2s));
+  run_set(&slh_params_128s, 3, m, 4, 4, FAMILY_BLAKE2S);
+#if SLH_HAVE_128F
+  printf("FITS %s %d\n", slh_params_128f.name,
+         slh_backend_fits(&slh_params_128f, &slh_hash_blake2s));
+  run_set(&slh_params_128f, 4, m, 4, 4, FAMILY_BLAKE2S);
+#endif
+}
+#endif
+
 static void schemes(void) {
   printf("# SHRINCS seed# shape depth sk pk\n");
   printf("# SHRSIG seed# case ctx_len  sig_len sha256(sig)\n");
@@ -698,6 +732,12 @@ int main(int argc, char **argv) {
 #if SLH_HAVE_128F
   if (argc > 1 && strcmp(argv[1], "128f") == 0) {
     set_128f();
+    return 0;
+  }
+#endif
+#if SLH_HASH_BLAKE2S
+  if (argc > 1 && strcmp(argv[1], "blake2s") == 0) {
+    set_blake2s();
     return 0;
   }
 #endif

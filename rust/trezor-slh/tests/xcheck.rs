@@ -6,6 +6,10 @@
 //! With `p128f`, tests/data/xcheck_128f.txt: the same for SLH-DSA-*-128f
 //! (`make rust_xcheck_128f`: the C built with the set, its SHA-2 keys and
 //! signatures also those of the vendored sphincsplus).
+//!
+//! With `blake2s`, tests/data/xcheck_blake2s.txt: SLH-BLAKE2s-128s and (with
+//! `p128f`) SLH-BLAKE2s-128f, Starknet L1's BLAKE2s instantiation (`make
+//! rust_xcheck_blake2s`), where the C signer is the only other signer.
 
 mod common;
 use common::{hex, pattern};
@@ -144,8 +148,10 @@ fn backend(name: &str) -> Option<&'static dyn Backend> {
         "keccak" => Some(&trezor_slh::Keccak),
         #[cfg(feature = "leansphincs160")]
         "keccak-c" => Some(&trezor_slh::KeccakC),
+        #[cfg(slh_hash_blake2s)]
+        "blake2s" => Some(&trezor_slh::SlhBlake2s),
         #[allow(unreachable_patterns)]
-        "blake2" | "keccak" | "keccak-c" => None,
+        "blake2" | "keccak" | "keccak-c" | "blake2s" => None,
         _ => panic!("backend {name}"),
     }
 }
@@ -364,6 +370,43 @@ fn p128f_keys_and_signatures() {
     #[cfg(slh_stm32_hash)]
     assert_eq!(hw, 3);
     assert_eq!((keys - hw, sigs - 4 * hw), (6, 24));
+}
+
+/// xcheck_blake2s.txt, the lines of the sets this build has.
+#[cfg(slh_hash_blake2s)]
+fn blake2s_data() -> String {
+    include_str!("data/xcheck_blake2s.txt")
+        .lines()
+        .filter(|l| cfg!(feature = "p128f") || l.split(' ').nth(1) != Some("128f"))
+        .map(|l| format!("{l}\n"))
+        .collect()
+}
+
+/// SLH-BLAKE2s-128s (three keys) and SLH-BLAKE2s-128f (four), four
+/// signatures each: the C's bytes.
+#[cfg(slh_hash_blake2s)]
+#[test]
+fn blake2s_keys_and_signatures() {
+    let text = blake2s_data();
+    for f in lines(&text, "FITS") {
+        assert_eq!(
+            find(&f[0]).backend_fits(&trezor_slh::SlhBlake2s),
+            f[1] == "1"
+        );
+    }
+    let (keys, sigs, skipped, hw) = keys_and_sigs(&text);
+    assert_eq!((skipped, hw), (0, 0));
+    let want = if cfg!(feature = "p128f") { 7 } else { 3 };
+    assert_eq!((keys, sigs), (want, 4 * want));
+}
+
+/// In steps: every 128f signature, and the 128s keys' first (as the other
+/// 128s lines).
+#[cfg(slh_hash_blake2s)]
+#[test]
+fn blake2s_stepped_signatures() {
+    let sigs = stepped_sigs(&blake2s_data());
+    assert_eq!(sigs, if cfg!(feature = "p128f") { 3 + 16 } else { 3 });
 }
 
 /// The SIG lines of `text` signed in steps (a step per FORS tree; redundant

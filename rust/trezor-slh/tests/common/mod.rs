@@ -432,6 +432,15 @@ pub const FAULT_SET: &Params = &trezor_slh::PARAMS_128S;
 #[allow(dead_code)]
 pub const FAULT_SET: &Params = &trezor_slh::PARAMS_128F;
 
+/// The backend behind the fault tests' wrapper: SHA-2, or Starknet L1's
+/// BLAKE2s in a build with it (`blake2s`), as the C's FAULT_BACKEND.
+#[cfg(not(slh_hash_blake2s))]
+#[allow(dead_code)]
+pub const FAULT_INNER: &dyn Backend = &trezor_slh::Sha2;
+#[cfg(slh_hash_blake2s)]
+#[allow(dead_code)]
+pub const FAULT_INNER: &dyn Backend = &trezor_slh::SlhBlake2s;
+
 /// Whether the build's limits are the crate's own. A firmware profile's
 /// (SLH_MAX_* in SLH_DEFINES_SECURE; switches.sh: fw-limits) are narrower:
 /// the tests then check the sets within them, on the paths such a build

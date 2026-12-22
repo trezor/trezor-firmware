@@ -15,9 +15,10 @@ input_values, public_key_hash = SHA-256 of the public key).
 A group of its own, not SLIP 27: the keys of Starknet L1 accounts
 (starkware-libs/starknet-l1, docs/WALLET_KEY_DERIVATION.md), whose keygen
 seed is HMAC-SHA512 under the key of one SLIP 21 node, at the label
-"Starknet L1 account:<scheme>:<index>"; for its two SHA-2 schemes,
-SLH-DSA-SHA2-128s and SLH-DSA-SHA2-128f (slip27_keygen built with
-SLH_HAVE_128F).
+"Starknet L1 account:<scheme>:<index>"; for its four schemes,
+SLH-DSA-SHA2-128s and SLH-DSA-SHA2-128f, and SLH-BLAKE2s-128s and
+SLH-BLAKE2s-128f on Starknet's own BLAKE2s instantiation (slip27_keygen
+built with SLH_HAVE_128F and SLH_HASH_BLAKE2S).
 
 Usage:
 
@@ -29,7 +30,7 @@ Usage:
 schemes the framework implements (their public key hashes come from other
 implementations) and fails on any difference; --check-starknet-l1 does the
 same for starknet-l1's wallet key derivation vectors (fetch_vectors.sh),
-every step from the mnemonic, the public keys of the SHA-2 schemes;
+every step from the mnemonic, the public keys of all four schemes;
 --markdown writes the checks and the vectors as tables (the CI summary).
 """
 
@@ -251,9 +252,15 @@ EXTRA = [(s, ["SLIP-9999", "0", s], s) for s in sorted(PROVISIONAL)] + [
 # = SK.seed || SK.prf || PK.seed for FIPS 205's slh_keygen_internal, the
 # public key PK.seed || PK.root.
 STARKNET_L1 = "Starknet L1 account"
-# Its schemes this framework generates keys for (its other two,
-# SLH-BLAKE2s-128s and SLH-BLAKE2s-128f, are not built here).
-STARKNET_L1_SCHEMES = ("SLH-DSA-SHA2-128s", "SLH-DSA-SHA2-128f")
+# Its four schemes: the two FIPS 205 SHA-2 sets, and the same two sets on
+# Starknet's own BLAKE2s instantiation (not FIPS 205; slip27_keygen built
+# with SLH_HASH_BLAKE2S).
+STARKNET_L1_SCHEMES = (
+    "SLH-DSA-SHA2-128s",
+    "SLH-DSA-SHA2-128f",
+    "SLH-BLAKE2s-128s",
+    "SLH-BLAKE2s-128f",
+)
 STARKNET_L1_INDICES = (0, 1, 2147483647)
 
 
@@ -331,7 +338,7 @@ def check_starknet_l1(path: Path) -> list[tuple[str, int, str, bool, str]]:
             file=sys.stderr,
         )
         rows.append((scheme, index, v["passphrase"], derived, pk))
-    # Every account of the two SHA-2 schemes is there: four each.
+    # Every account of the four schemes is there: four each.
     for s in STARKNET_L1_SCHEMES:
         if sum(1 for r in rows if r[0] == s) != 4:
             sys.exit(f"{path}: not four accounts of {s}")
@@ -420,9 +427,10 @@ def markdown(
             "account:<scheme>:<index>`, the keygen seed "
             '`HMAC-SHA512(K, "<scheme> keygen")[0:48]` = SK.seed, SK.prf, '
             "PK.seed, the public key PK.seed and PK.root by this framework's "
-            "key generation (FIPS 205 `slh_keygen_internal`). Its two SHA-2 "
-            "schemes; SLH-BLAKE2s-128s and SLH-BLAKE2s-128f are not built "
-            "here.",
+            "key generation (FIPS 205 `slh_keygen_internal`). Its four "
+            "schemes: SLH-DSA-SHA2-128s and SLH-DSA-SHA2-128f, and "
+            "SLH-BLAKE2s-128s and SLH-BLAKE2s-128f, the same two sets on "
+            "Starknet's own BLAKE2s instantiation (not FIPS 205).",
             "",
         ]
     if starknet:

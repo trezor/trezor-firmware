@@ -108,6 +108,9 @@ int main(void) {
     run(vts[i], 16);
     run(vts[i], 20);
   }
+#if SLH_HASH_BLAKE2S
+  run(&slh_hash_blake2s, 16);  // Starknet L1's BLAKE2s: n = 16 only
+#endif
   // The device benchmarks' fixtures must give the same answers.
   for (size_t i = 0; i < slh_bench_variant_count; i++) {
     const slh_bench_variant *v = &slh_bench_variants[i];

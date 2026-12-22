@@ -18,11 +18,21 @@
 #     of its four schemes, from the mnemonic to the public key), saved as
 #     <dir>/starknet_l1/wallet_key_derivation_vectors.json
 #     (STARKNET_L1_VECTORS of `make slip28`; the Rust tests' SLH_VECTORS)
+#   - what starknet-l1 has for its signature schemes at the same commit
+#     (crates/ledger_core): the FIPS 205 known answers its SLH-DSA code is
+#     tested with (vectors/slh_dsa_shake_128{s,f}.txt, a subset of NIST
+#     ACVP; STARKNET_L1_DIR of `make starknet_l1`), and, as the definition
+#     of its BLAKE2s instantiation (SLH-BLAKE2s-128s, -128f), the sources
+#     and tests slh_blake2s.rs, slh_dsa.rs, hash.rs, slh_blake2s_test.rs and
+#     slh_dsa_test.rs. No vector of that instantiation exists upstream
+#     (slh_blake2s_ref.py is written after these sources); all of them
+#     under <dir>/starknet_l1
 #
 # Usage: fetch_vectors.sh <dir>
 #   make acvp ACVP_DIR=<dir>; make bonsai BONSAI_KAT=<dir>/bonsai_kat.json
 #   make leansphincs128 LEANSPHINCS128_DIR=<dir>/leansphincs128; make leansphincs160 LEANSPHINCS160_DIR=<dir>/leansphincs160
 #   make slip28 STARKNET_L1_VECTORS=<dir>/starknet_l1/wallet_key_derivation_vectors.json
+#   make starknet_l1 STARKNET_L1_DIR=<dir>/starknet_l1
 set -euo pipefail
 
 DIR=${1:?usage: fetch_vectors.sh <dir>}
@@ -78,6 +88,19 @@ mkdir -p starknet_l1
 cd starknet_l1
 curl -sSfL --retry 3 -o wallet_key_derivation_vectors.json \
   "$STARKNET_L1_URL/wallet_key_derivation_vectors.json"
+STARKNET_L1_CORE=https://raw.githubusercontent.com/starkware-libs/starknet-l1/$STARKNET_L1_COMMIT/crates/ledger_core
+for f in vectors/slh_dsa_shake_128s.txt vectors/slh_dsa_shake_128f.txt \
+  src/slh_blake2s.rs src/slh_dsa.rs src/hash.rs src/slh_blake2s_test.rs \
+  src/slh_dsa_test.rs; do
+  curl -sSfL --retry 3 -o "$(basename "$f")" "$STARKNET_L1_CORE/$f"
+done
 sha256sum -c - <<'EOF'
 5632e9162af3e43cb5a681fc048e601e7ca160dab2db41370101cff1f8438fc2  wallet_key_derivation_vectors.json
+dbbba1b9056c164642fad00e1d14d8f0d6535b2c358a77f9e34e953a2b67a5d9  slh_dsa_shake_128s.txt
+4088c5dd9d17248f1166c1c5a734178231feae6435a435d25f98cbb7665d8540  slh_dsa_shake_128f.txt
+c92e6c289198010b547c045e37531be96a4e882a152cd7c179bc206bc7029988  slh_blake2s.rs
+85637268d7ba018f4b097e67605dc3a2cff953320b0b934a7c472a9cd41de615  slh_dsa.rs
+2bd555d8e0dac806d7d0d541f269ee135a106553e3bf50c5b8239f8103dcda47  hash.rs
+34bbc233f169aa2a67fd5c5efdbd3f17b9849863a6465338b31df27f9891a552  slh_blake2s_test.rs
+39d7e100fb549b1c319b381d171982df8ed354394eb56eb6d21eb0489d164a48  slh_dsa_test.rs
 EOF

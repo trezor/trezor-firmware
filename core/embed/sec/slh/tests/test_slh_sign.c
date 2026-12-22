@@ -18,7 +18,16 @@ void ref_slh_sign(unsigned char *pk, unsigned char *sig,
 // Fault injection: the Keccak backend behind a wrapper that flips one bit
 // of the output of hash call number g_fault_at. Keccak's message hashing
 // does not depend on the backend's identity, so without a fault the
-// wrapper signs exactly as Keccak does.
+// wrapper signs exactly as Keccak does. In a build with Starknet L1's
+// BLAKE2s (SLH_HASH_BLAKE2S) the wrapper is around that backend, with its
+// address layout and message hashing: the fault tests on SLH-BLAKE2s.
+#if SLH_HASH_BLAKE2S
+#define FAULT_BACKEND slh_hash_blake2s
+#define FAULT_NAME "blake2s-fault"
+#else
+#define FAULT_BACKEND slh_hash_keccak
+#define FAULT_NAME "keccak-fault"
+#endif
 static uint64_t g_calls, g_fault_at = UINT64_MAX, g_fired;
 static void fault(uint8_t *out) {
   if (g_calls++ == g_fault_at) {
@@ -26,25 +35,25 @@ static void fault(uint8_t *out) {
     g_fired++;
   }
 }
-static void f_seed(slh_hash_ctx *hc) { slh_hash_keccak.seed(hc); }
+static void f_seed(slh_hash_ctx *hc) { FAULT_BACKEND.seed(hc); }
 static void f_thash(const slh_hash_ctx *hc, uint8_t *out, const slh_adrs *a,
                     const uint8_t *in, size_t inlen) {
-  slh_hash_keccak.thash(hc, out, a, in, inlen);
+  FAULT_BACKEND.thash(hc, out, a, in, inlen);
   fault(out);
 }
 static void f_t_begin(slh_stream *st, const slh_hash_ctx *hc,
                       const slh_adrs *a) {
-  slh_hash_keccak.t_begin(st, hc, a);
+  FAULT_BACKEND.t_begin(st, hc, a);
 }
 static void f_t_absorb(slh_stream *st, const uint8_t *in, size_t inlen) {
-  slh_hash_keccak.t_absorb(st, in, inlen);
+  FAULT_BACKEND.t_absorb(st, in, inlen);
 }
 static void f_t_finish(slh_stream *st, uint8_t *out) {
-  slh_hash_keccak.t_finish(st, out);
+  FAULT_BACKEND.t_finish(st, out);
   fault(out);
 }
 static slh_hash_vt fault_vt = {
-    .name = "keccak-fault",
+    .name = FAULT_NAME,
     .seed = f_seed,
     .thash = f_thash,
     .t_begin = f_t_begin,
@@ -113,7 +122,9 @@ static bool stepped_released(const slh_params *p, const slh_key *key,
 static int fault_test(void) {
   int failed = 0;
   const slh_params *p = &FAULT_SET;
-  fault_vt.adrs_layout = slh_hash_keccak.adrs_layout;
+  printf("fault tests: %s on %s\n", p->name, FAULT_NAME);
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
@@ -323,7 +334,8 @@ static int classify_parts(const slh_params *p, const uint8_t *got,
 static int two_fault_test(void) {
   int failed = 0;
   const slh_params *p = &FAULT_SET;
-  fault_vt.adrs_layout = slh_hash_keccak.adrs_layout;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
@@ -436,7 +448,8 @@ static uint32_t tree_frames(unsigned h) {
 static int order_fault_test(void) {
   int failed = 0;
   const slh_params *p = &FAULT_SET;
-  fault_vt.adrs_layout = slh_hash_keccak.adrs_layout;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
   g_fault_at = UINT64_MAX;
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
@@ -629,6 +642,9 @@ static int layer_order_test(void) {
 #if SLH_HAVE_LEANSPHINCS160
       {&slh_hash_keccak_c, 20, {40, 16, 1, 0, 0}},
 #endif
+#if SLH_HASH_BLAKE2S
+      {&slh_hash_blake2s, 16, {35, 16, 0, 0, 0}},
+#endif
   };
   ok = true;
   for (size_t b = 0; b < sizeof(keys) / sizeof(*keys); b++) {
@@ -740,7 +756,8 @@ uint32_t slh_fault_persisted(void) { return g_store; }
 // and a wipe (the store reset) allows it again.
 static int fault_store_test(void) {
   const slh_params *p = &FAULT_SET;
-  fault_vt.adrs_layout = slh_hash_keccak.adrs_layout;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
@@ -906,10 +923,14 @@ int main(int argc, char **argv) {
     failed += !same;
   }
 
-  const slh_hash_vt *vts[] = {&slh_hash_sha2,       &slh_hash_sha2_opt,
-                              &slh_hash_sha2_small, &slh_hash_shake,
-                              &slh_hash_shake128,   &slh_hash_keccak,
-                              &slh_hash_blake2,     &slh_hash_sha2_hw_reseed};
+  const slh_hash_vt *vts[] = {
+      &slh_hash_sha2,    &slh_hash_sha2_opt,       &slh_hash_sha2_small,
+      &slh_hash_shake,   &slh_hash_shake128,       &slh_hash_keccak,
+      &slh_hash_blake2,  &slh_hash_sha2_hw_reseed,
+#if SLH_HASH_BLAKE2S
+      &slh_hash_blake2s,
+#endif
+  };
   const char *only = argc > 1 ? argv[1] : NULL;
   for (size_t i = 0; i < slh_params_count; i++) {
     const slh_params *p = slh_params_all[i];
@@ -998,8 +1019,13 @@ int main(int argc, char **argv) {
     failed += !ok;
   }
   // Every mode releases the plain signature.
-  const slh_hash_vt *modes_vt[] = {&slh_hash_sha2_opt, &slh_hash_sha2_hw_reseed,
-                                   &slh_hash_shake, &slh_hash_blake2};
+  const slh_hash_vt *modes_vt[] = {
+      &slh_hash_sha2_opt, &slh_hash_sha2_hw_reseed,
+      &slh_hash_shake,    &slh_hash_blake2,
+#if SLH_HASH_BLAKE2S
+      &slh_hash_blake2s,
+#endif
+  };
   for (size_t i = 0; i < slh_params_count; i++) {
     const slh_params *p = slh_params_all[i];
     if (only && strcmp(only, p->name) != 0) continue;

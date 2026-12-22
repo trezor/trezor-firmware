@@ -106,6 +106,23 @@ CONFIGS=(
   "default-variant-128f|$BASE,p128f,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll"
   "fw-limits-128f|$DEFAULTS,stm32-hash,count-refusals,p128f|$FW_LIMITS_128F"
   "fw-limits-128f-smallft|$DEFAULTS,stm32-hash,count-refusals,small,hw-unroll,hw-fors-tree,extern-host,p128f|$FW_LIMITS_128F"
+  # Starknet L1's BLAKE2s instantiation (`blake2s`: SLH-BLAKE2s-128s, and
+  # with `p128f` SLH-BLAKE2s-128f; the fault tests then sign on that
+  # backend): alone (no Bonsai, so no BLAKE2b), with the 128f set, CI's set
+  # (every scheme, the compression shared with Bonsai) fast and small, each
+  # redundancy mode, the image's primitives, the compression unrolled, the
+  # firmware's default variant, and the firmware's profile with the limits.
+  "blake2s|$DEFAULTS,stm32-hash,blake2s"
+  "blake2s-128f|$DEFAULTS,stm32-hash,blake2s,p128f"
+  "ci-blake2s|$BASE,blake2s,p128f,count-refusals"
+  "ci-blake2s-small|$BASE,blake2s,p128f,count-refusals,small"
+  "per-step-blake2s|$BASE,blake2s,p128f,redundant-per-step"
+  "whole-blake2s|$NOUNIT,blake2s,p128f"
+  "pass1-hash-blake2s|$NOUNIT,blake2s,p128f,whole-pass1-hash"
+  "extern-blake2s|$BASE,blake2s,p128f,count-refusals,extern-host"
+  "blake2s-unroll|$DEFAULTS,stm32-hash,blake2s,p128f,blake2s-unroll"
+  "default-variant-blake2s|$BASE,blake2s,p128f,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll"
+  "fw-limits-blake2s|$DEFAULTS,stm32-hash,count-refusals,blake2s,p128f|$FW_LIMITS_128F"
 )
 for c in "${CONFIGS[@]}"; do
   IFS='|' read -r name feats defs <<<"$c"
