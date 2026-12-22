@@ -156,24 +156,6 @@ mod hw {
             // SAFETY: an RCC bit set, as the C does.
             unsafe { slh_rust_hash_clock_enable() }
         }
-        /// SLH_RUST_ASM_WOTS=1: the WOTS chains in one assembly routine
-        /// (sec/slh/slh_rust_asm.S).
-        #[cfg(slh_rust_asm_wots)]
-        fn wots_chains16(&self, ctx: &mut [u32; 22], order: &[u8], tops: &mut [u32]) -> bool {
-            unsafe extern "C" {
-                fn slh_asm_wots_chains16(ctx: *mut u32, order: *const u8, tops: *mut u32);
-            }
-            if order.len() != ctx[20] as usize || tops.len() < 4 * order.len() {
-                return false;
-            }
-            if order.iter().any(|&i| usize::from(i) >= order.len()) {
-                return false;
-            }
-            // SAFETY: ctx is 22 words, order holds ctx[20] indices below its
-            // length, and tops their 4 words each (checked above).
-            unsafe { slh_asm_wots_chains16(ctx.as_mut_ptr(), order.as_ptr(), tops.as_mut_ptr()) };
-            true
-        }
     }
 
     #[cfg(not(slh_rust_hw_stats))]

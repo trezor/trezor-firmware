@@ -171,12 +171,6 @@ extern const slh_rust_vt SLH_RUST_VT_2;
 #if SLH_RUST_HAVE_3
 extern const slh_rust_vt SLH_RUST_VT_3;
 #endif
-#if SLH_RUST_HAVE_4
-extern const slh_rust_vt SLH_RUST_VT_4;
-#endif
-#if SLH_RUST_HAVE_5
-extern const slh_rust_vt SLH_RUST_VT_5;
-#endif
 #else
 // The image's one instance: its entry points by name.
 extern const slh_rust_info SLH_RUST_INFO;

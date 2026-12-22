@@ -1,8 +1,8 @@
 diff --git a/.github/workflows/core-slh-bench.yml b/.github/workflows/core-slh-bench.yml
-index 9513a14e28..f189b9cc05 100644
+index cc0e9f3cab..094f10555c 100644
 --- a/.github/workflows/core-slh-bench.yml
 +++ b/.github/workflows/core-slh-bench.yml
-@@ -639,7 +639,7 @@ jobs:
+@@ -677,7 +677,7 @@ jobs:
        SLH_BENCH_REPEAT: ${{ inputs.repeat || '1' }}
        SLH_RUST_MULTI: "1"
        SLH_RUST_MULTI_SET: ${{ inputs.rust_multi_set }}
@@ -36,10 +36,10 @@ index 2ec8a6127a..c0bd5614d6 100644
  # a model without secmon); the kernel only forwards the calls to secmon.
  slh_signer = ["slh_bench"]
 diff --git a/core/embed/sec/slh/bench/slh_secure_bench.c b/core/embed/sec/slh/bench/slh_secure_bench.c
-index 3c795632ab..8e99a71ca2 100644
+index 7ea2c82ee3..9be3d0366c 100644
 --- a/core/embed/sec/slh/bench/slh_secure_bench.c
 +++ b/core/embed/sec/slh/bench/slh_secure_bench.c
-@@ -63,6 +63,9 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
+@@ -57,6 +57,9 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
      "rust-smallft-stats-sha2-hw",
      "rust-smallft-stats-blake2",
      "rust-smallft-stats-keccak-c",
@@ -49,32 +49,32 @@ index 3c795632ab..8e99a71ca2 100644
      "c-small-sha2-hw",
      "c-small-blake2",
      "c-small-keccak-c",
-@@ -71,8 +74,8 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
+@@ -65,8 +68,8 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
  // The hash family of each variant: 0 SHA-2, 1 SHAKE, 2 BLAKE2, 3 Keccak
  // over ADRS, 4 Keccak over ADRSc.
  static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
--    0, 0, 1, 0, 2, 0, 3, 4, 0, 2, 4, 0, 3, 0, 2, 4, 0,
--    2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4,
-+    0, 0, 1, 0, 2, 0, 3, 4, 0, 2, 4, 0, 3, 0, 2, 4, 0, 2, 4,
-+    0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4,
+-    0, 0, 1, 0, 2, 0, 3, 4, 0, 2, 4, 0, 3, 0,
+-    2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4,
++    0, 0, 1, 0, 2, 0, 3, 4, 0, 2, 4, 0, 3, 0, 2, 4,
++    0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4,
  };
  
  // By slh_secure_params; NULL where this world's profile leaves a set out.
-@@ -749,7 +752,7 @@ static const slh_rust_vt *R;
- static const slh_rust_vt *g_rust_last;  // the one whose sessions may be open
+@@ -778,7 +781,7 @@ static void rust_note(uint32_t op, uint32_t why, uint32_t step, uint32_t done,
+ }
  
  #if SLH_RUST_MULTI
--static const slh_rust_vt *const rust_instances[6] = {
-+static const slh_rust_vt *const rust_instances[7] = {
+-static const slh_rust_vt *const rust_instances[4] = {
++static const slh_rust_vt *const rust_instances[5] = {
  #if SLH_RUST_HAVE_0
      &SLH_RUST_VT_0,
  #else
-@@ -780,6 +783,11 @@ static const slh_rust_vt *const rust_instances[6] = {
+@@ -799,6 +802,11 @@ static const slh_rust_vt *const rust_instances[4] = {
  #else
      NULL,
  #endif
-+#if SLH_RUST_HAVE_6
-+    &SLH_RUST_VT_6,
++#if SLH_RUST_HAVE_4
++    &SLH_RUST_VT_4,
 +#else
 +    NULL,
 +#endif
@@ -82,35 +82,35 @@ index 3c795632ab..8e99a71ca2 100644
  #endif
  
 diff --git a/core/embed/sec/slh/inc/sec/slh_rust.h b/core/embed/sec/slh/inc/sec/slh_rust.h
-index 9443ed907c..0669d481ee 100644
+index 2a298deb09..dc37147940 100644
 --- a/core/embed/sec/slh/inc/sec/slh_rust.h
 +++ b/core/embed/sec/slh/inc/sec/slh_rust.h
-@@ -117,6 +117,9 @@ extern const slh_rust_vt SLH_RUST_VT_4;
- #if SLH_RUST_HAVE_5
- extern const slh_rust_vt SLH_RUST_VT_5;
+@@ -171,6 +171,9 @@ extern const slh_rust_vt SLH_RUST_VT_2;
+ #if SLH_RUST_HAVE_3
+ extern const slh_rust_vt SLH_RUST_VT_3;
  #endif
-+#if SLH_RUST_HAVE_6
-+extern const slh_rust_vt SLH_RUST_VT_6;
++#if SLH_RUST_HAVE_4
++extern const slh_rust_vt SLH_RUST_VT_4;
 +#endif
  #else
- extern const slh_rust_vt SLH_RUST_VT;
- #endif
+ // The image's one instance: its entry points by name.
+ extern const slh_rust_info SLH_RUST_INFO;
 diff --git a/core/embed/sec/slh/inc/sec/slh_secure_bench.h b/core/embed/sec/slh/inc/sec/slh_secure_bench.h
-index 3c23d45ce5..2badef8417 100644
+index 146e012448..e604c6191d 100644
 --- a/core/embed/sec/slh/inc/sec/slh_secure_bench.h
 +++ b/core/embed/sec/slh/inc/sec/slh_secure_bench.h
 @@ -122,11 +122,11 @@ typedef enum {
    // peripheral, BLAKE2 and Keccak-c at FIRST + 3 i + 0, 1, 2 (the instances
    // of sec/src/slh_rust_cfg.rs, in order).
    SLH_SECURE_RUST_MULTI_FIRST = 13,
--  SLH_SECURE_RUST_MULTI_LAST = 13 + 3 * 6 - 1,
-+  SLH_SECURE_RUST_MULTI_LAST = 13 + 3 * 7 - 1,
+-  SLH_SECURE_RUST_MULTI_LAST = 13 + 3 * 4 - 1,
++  SLH_SECURE_RUST_MULTI_LAST = 13 + 3 * 5 - 1,
    // The multi-variant image's small C signer (slh/small/): SHA-2 on the
    // HASH peripheral, BLAKE2, Keccak-c.
--  SLH_SECURE_C_SMALL_FIRST = 31,
--  SLH_SECURE_C_SMALL_LAST = 33,
-+  SLH_SECURE_C_SMALL_FIRST = 34,
-+  SLH_SECURE_C_SMALL_LAST = 36,
+-  SLH_SECURE_C_SMALL_FIRST = 25,
+-  SLH_SECURE_C_SMALL_LAST = 27,
++  SLH_SECURE_C_SMALL_FIRST = 28,
++  SLH_SECURE_C_SMALL_LAST = 30,
    SLH_SECURE_VARIANT_COUNT,
  } slh_secure_variant;
  
@@ -135,10 +135,10 @@ index 70d263b353..7447014797 100644
  [profile.release]
  panic = "abort"
 diff --git a/core/embed/sec/slh/tests/test_secure_bench.c b/core/embed/sec/slh/tests/test_secure_bench.c
-index 8884552f8c..0cbc19ddc1 100644
+index 93cc086c14..31a856b6b6 100644
 --- a/core/embed/sec/slh/tests/test_secure_bench.c
 +++ b/core/embed/sec/slh/tests/test_secure_bench.c
-@@ -64,6 +64,9 @@ static const char *const vnames[SLH_SECURE_VARIANT_COUNT] = {
+@@ -58,6 +58,9 @@ static const char *const vnames[SLH_SECURE_VARIANT_COUNT] = {
      "rust-smallft-stats-sha2-hw",
      "rust-smallft-stats-blake2",
      "rust-smallft-stats-keccak-c",
@@ -149,22 +149,22 @@ index 8884552f8c..0cbc19ddc1 100644
      "c-small-blake2",
      "c-small-keccak-c"};
 diff --git a/core/embed/sec/src/slh_rust_cfg.rs b/core/embed/sec/src/slh_rust_cfg.rs
-index f1ceda0b2e..8ecab25a9d 100644
+index 312b8786b1..919805ba8d 100644
 --- a/core/embed/sec/src/slh_rust_cfg.rs
 +++ b/core/embed/sec/src/slh_rust_cfg.rs
-@@ -90,6 +90,7 @@ const SLH_RUST_MULTI: &[(&str, &str, &str, bool, bool)] = &[
-         false,
+@@ -65,6 +65,7 @@ const SLH_RUST_MULTI: &[(&str, &str, &str, bool)] = &[
+         "TREZOR_SLH_SMALLFT",
          true,
      ),
-+    ("hotz", "trezor_slh_hotz", "TREZOR_SLH_HOTZ", false, false),
++    ("hotz", "trezor_slh_hotz", "TREZOR_SLH_HOTZ", false),
  ];
  
  /// The instances an image builds: SLH_RUST_MULTI_SET (names, comma
 diff --git a/core/src/apps/benchmark/slh.py b/core/src/apps/benchmark/slh.py
-index f203bb83ea..c2b27a7d3c 100644
+index 94c0d61e48..335e37cf8a 100644
 --- a/core/src/apps/benchmark/slh.py
 +++ b/core/src/apps/benchmark/slh.py
-@@ -106,6 +106,9 @@ VARIANTS = (
+@@ -100,6 +100,9 @@ VARIANTS = (
      "rust-smallft-stats-sha2-hw",
      "rust-smallft-stats-blake2",
      "rust-smallft-stats-keccak-c",

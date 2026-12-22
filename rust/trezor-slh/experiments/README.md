@@ -9,6 +9,9 @@ but they are in no catalogue, table, image or CI job of the main tree.
   build passes in `SLH_RUST_PKG_OPTS`).
 - `<package>.patch`: the lines that put the package back into the
   multi-variant benchmark image (see [Re-enabling](#re-enabling-an-instance)).
+- `asm-wots.patch`: the HASH backend's WOTS chains in assembly, a switch of
+  the firmware glue and not a package, with its two instances (see
+  [The WOTS chains in assembly](#the-wots-chains-in-assembly)).
 - [`xxl-feature.md`](xxl-feature.md), [`hot-feature.md`](hot-feature.md): the
   crate's `xxl` and `hot` features, refused as well but not removed yet: what
   their removal has to touch.
@@ -18,7 +21,10 @@ but they are in no catalogue, table, image or CI job of the main tree.
 Flash is the signer and its primitives without the glue, in an image with
 four schemes (128s, SHRINCS, Bonsai, EIP-8141). Times are SLH-DSA-SHA2-128s
 on the HASH peripheral, in ms: `keygen` / `sign-cached-redundant-progress` /
-`verify`. The default variant is `smallft-asm` at opt-level z.
+`verify`. The default variant is `smallft` at opt-level z. Until the HASH
+backend's WOTS key became one Rust routine it was `smallft-asm`, the same
+package with the WOTS chains in assembly, refused since (the last two rows):
+"the default" in the reasons of the rows before them is that one.
 
 | instance | package, opt-level | configuration | flash | times | why refused |
 |---|---|---|--:|---|---|
@@ -29,10 +35,13 @@ on the HASH peripheral, in ms: `keygen` / `sign-cached-redundant-progress` /
 | `smallft-asm-cut` | `smallft-cut`, z | as `smallft-asm`, with `trim` and `extern-hmac`, 128s and SHRINCS only | not measured | 467 / 6,682 / 10.7 | the "cuts" these packages were made for were reverted: they are now the code of `smallft`, `ext` and `hotz` with two switches set (`trim`, `extern-hmac`), and the names mislead |
 | `ext-asm-cut` | `ext-cut`, 3 | as `ext-asm`, likewise | not measured | 458 / 6,484 / 10.0 | as above |
 | `hotz-asm-cut` | `hotz-cut`, z | as `hotz` with the WOTS chains in assembly, likewise | not measured | 458 / 6,555 / 10.3 | as above |
+| `smallft-asm` | `smallft`, z | as `smallft`, the WOTS chains in the glue's assembly routine (`SLH_RUST_ASM_WOTS=1`) | the WOTS-key path alone: 1,380 B, against 1,138 B | 468 / 6,674 / 10.6 | the Rust routine that replaced it is faster (409 / 5,962 / 10.6: keygen takes 12.6% less) and smaller, and it leaves no assembly to maintain |
+| `ext-asm` | `ext`, 3 | as `ext`, likewise | not measured | 457 / 6,465 / 10.9 | as above (`ext` has not been measured with the routine yet) |
 
 The times of the three `-cut` instances are from a second image (below),
-where the default measured 468 / 6,682 / 11.0 and `ext-asm` 458 / 6,466 /
-10.0; the others are from the first.
+where the default of then measured 468 / 6,682 / 11.0 and `ext-asm` 458 /
+6,466 / 10.0; those of `smallft-asm` from the third, next to the routine;
+the others are from the first.
 
 What stays in the main tree, for comparison:
 
@@ -40,8 +49,13 @@ What stays in the main tree, for comparison:
 |---|--:|---|
 | C fast | 30,415 B | 468 / 6,662 / 7.6 |
 | C small | 27,228 B | 505 / 8,221 / 8.8 |
-| Rust `ext-asm` | 54,975 B | 457 / 6,465 / 10.9 |
-| Rust `smallft-asm` (the default) | 31,749 B | 467 / 6,663 / 10.8 |
+| Rust `ext` | 54,975 B as `ext-asm` | not measured with the routine (first image: 573 / 7,872 / 10.3 with the Rust loop over the chains, 457 / 6,465 / 10.9 with the assembly) |
+| Rust `smallft` (the default) | 31,749 B as `smallft-asm`; with the routine about 250 B less | 409 / 5,962 / 10.6 (third image, as `smallft-one`) |
+
+The 250 B are of the 128s and SHRINCS image with the production-shaped glue
+(`SLH_RUST_GLUE=min SLH_RUST_TRIM=1`, opt-level z): the Rust signer is
+12,909 B there with the routine, 13,159 B with the assembly and 12,491 B
+with the loop over the chains that both replaced.
 
 The crate's switches stay (`extern-*`, `hw-unroll`, `hw-fors-tree`, `trim`,
 `defines` ...): what is refused is these combinations of them, and the two
@@ -131,6 +145,29 @@ SLH-DSA-SHA2-128s and SHRINCS on the HASH peripheral:
 | C fast | 468 | 3,201 | 6,645 | 7,577 | 7.6 | 2,415 | 5,025 |
 | C small | 505 | 3,982 | 8,214 | 9,212 | 8.8 | 3,362 | 6,917 |
 
+### Third image
+
+C fast, C small and the Rust instances `smallft` (then a loop over a WOTS
+key's chains, a call per chain), `smallft-asm` (the chains in assembly) and
+`smallft-one` (the chains in one Rust routine, then behind a feature; now it
+is the HASH backend's only WOTS-key path, and `smallft` is this instance),
+and the stats twins of the first and the last, not timed. All 76 benchmarks
+of the run passed. SLH-DSA-SHA2-128s and SHRINCS on the HASH peripheral:
+
+| signer | 128s `keygen` | 128s `sign-cached` | 128s `sign-cached-redundant-progress` | 128s `sign-redundant-progress` | 128s `verify` | SHRINCS `sign-cached` | SHRINCS `sign-cached-redundant-progress` |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| smallft (the loop) | 529.1 | 3,573.6 | 7,398.0 | 8,438.3 | 10.6 | 2,667.0 | 5,523.3 |
+| **smallft-asm** | 468.0 | 3,208.3 | 6,673.8 | 7,583.4 | 10.6 | 2,423.7 | 5,033.5 |
+| smallft-one (the routine) | 409.1 | 2,855.7 | 5,961.7 | 6,762.0 | 10.6 | 2,188.4 | 4,571.5 |
+| C fast | 468.4 | 3,204.1 | 6,647.6 | 7,574.5 | 7.7 | 2,419.5 | 5,027.5 |
+| C small | 506.4 | 3,981.2 | 8,232.1 | 9,228.9 | 8.7 | 3,364.5 | 6,915.1 |
+
+The HASH backend's own counters (the stats twins; a counted poll is slower
+than a plain one, so their totals are above the timed instances'): a 128s
+keygen is 512 WOTS keys and 287,743 digests; in the WOTS-key slot the loop
+took 88,165,081 cycles and 3,757,208 polls of the status register, the
+routine 67,238,316 cycles and 3,489,321 polls.
+
 ## Building a package on its own
 
 Each package builds from here with the features it declares (the repository's
@@ -150,10 +187,14 @@ below, which builds them from trezor-crypto.
 Move the package back and apply its patch, from the repository root:
 
 ```sh
-P=lean  # or o2, xxl, hotz, smallft-cut, ext-cut, hotz-cut
+P=lean  # or o2, xxl, hotz
 git mv rust/trezor-slh/experiments/instances/$P rust/trezor-slh/instances/$P
 git apply rust/trezor-slh/experiments/$P.patch
 ```
+
+The three `-cut` instances (`smallft-cut`, `ext-cut`, `hotz-cut`) run the
+WOTS chains in assembly: apply `asm-wots.patch` first (below); their patches
+are made against the tree with it, and with nothing else.
 
 The patch sets the package's relative paths back, adds it to the
 dependencies and the multi feature (`core/embed/sec/Cargo.toml`, the host
@@ -169,15 +210,16 @@ Then, for example (the host test runs every instance of the catalogue
 unless `SLH_RUST_MULTI_SET` names some):
 
 ```sh
-SLH_RUST_MULTI_SET=ext-asm,lean make -C core/embed/sec/slh/tests test_secure_bench_rust_multi
-cd core/embed && SLH_RUST_MULTI=1 SLH_RUST_MULTI_SET=ext-asm,lean \
+SLH_RUST_MULTI_SET=ext,lean make -C core/embed/sec/slh/tests test_secure_bench_rust_multi
+cd core/embed && SLH_RUST_MULTI=1 SLH_RUST_MULTI_SET=ext,lean \
   SLH_RUST_PKG_OPTS="trezor-slh-ext=3 trezor-slh-lean=3" \
   SLH_DEFINES_SECURE="SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1 SLH_SMALL=0" \
   cargo xtask build firmware -m T3W1 --benchmark --bootloader-devel -p test
 ```
 
-Each patch is made against the tree without any refused instance, and the
-tables are positional: the catalogue index is the instance's table
+Each patch is made against the tree without any refused instance (those of
+the `-cut` instances: with `asm-wots.patch` alone), and the tables are
+positional: the catalogue index is the instance's table
 (`SLH_RUST_VT_<n>`) and the place of its three names in C and Python. A
 second patch therefore does not apply on top of the first: use
 `git apply --3way` and resolve, or add its lines by hand after the first's
@@ -189,3 +231,74 @@ them all back at once, revert the commits that moved them here
 `hot` feature: once one is removed ([`xxl-feature.md`](xxl-feature.md),
 [`hot-feature.md`](hot-feature.md)), apply `xxl-feature.patch` or
 `hot-feature.patch` first.
+
+## The WOTS chains in assembly
+
+`slh_asm_wots_chains16` (`core/embed/sec/slh/slh_rust_asm.S`, Cortex-M33)
+computed all chains of a WOTS key on the HASH peripheral in one routine: the
+value in registers, ADRSc as words patched in place. The HASH backend asked
+the platform for it through `HashRegs::wots_chains16`, which the firmware
+glue implemented with `SLH_RUST_ASM_WOTS=1` (or `SLH_RUST_ASM=1`) in
+`SLH_DEFINES_SECURE`, and which the instances `ext-asm` and `smallft-asm`
+had in a combined image. `smallft-asm` was the default variant.
+
+Why it was written, from the file's header:
+
+> the WOTS keys are 99% of keygen and 85 to 88% of a signature's hashing,
+> and the Rust loop over a key's chains is slower than the C driver's.
+> SLH-DSA-SHA2-128s keygen (512 WOTS keys, 287,743 digests) on a Safe 7
+> (T3W1 secmon, 160 MHz), measured 2026-12-22 in one image, small builds
+> with the FORS-tree slot (smallft):
+>
+> | signer | keygen | cycles per digest |
+> |---|--:|--:|
+> | C fast (`slh_hash_sha2_hw.c`) | 468 ms | about 260 |
+> | Rust smallft (Rust loop) | 545 ms | about 303 |
+> | Rust smallft-asm (this file) | 467 ms | about 260 |
+>
+> A chain step of the Rust loop is the C's instruction for instruction;
+> its extra cost is per chain (about 700 cycles per 16-digest chain) and
+> not explained yet.
+
+What the cost was: about 300 instructions per chain around its PRF (the
+ADRS turned from bytes into words twice, a wipe through `memset`, the
+prologues and outlined helpers of three calls, the order's next index by a
+division). And the engine hashes a block for longer than a digest takes to
+prepare, which neither the loop, the C nor the assembly used: they compute
+the data words and step the address between the engine's waits, while it is
+idle.
+
+Why it was refused: the Rust routine that does both
+(`Stm32Hash::wots_chains` in `src/hash/stm32_hash.rs`: no call per chain,
+what a digest reads and steps done while the engine hashes) is the faster
+one, on the same device in one image (the third above): 128s keygen 409 ms
+against the assembly's 468 ms (12.6% less; 228 cycles per digest against
+260), and the same in signing. Its WOTS-key path is 1,138 B against 1,380 B
+with the assembly (which kept the loop as its fallback). And it is safe
+Rust, tested on the host against the engine model, where the assembly had
+to be kept in step by hand.
+
+`asm-wots.patch` is the reverse of the change that removed it: the `.S`
+and its line in `sec/slh/build.rs`, the glue's hook and the `slh_rust_asm_wots`
+cfg with the catalogue's asm column (`sec/src/slh_rust.rs`,
+`slh_rust_cfg.rs`), the trait's `wots_chains16` with its call in `wots_leaf`
+and its specification in the engine model (`EngineModel::with_asm`, with the
+tests on it), the instances `ext-asm` and `smallft-asm` in the C tables and
+the benchmark app, the switch in the workflow's device images and in
+`core/tools/slh_rust_footprint.py`. From the repository root:
+
+```sh
+git apply rust/trezor-slh/experiments/asm-wots.patch
+(cd rust/trezor-slh && cargo test --features stm32-hash --lib --test stm32_hash)
+SLH_RUST_MULTI_SET=smallft,smallft-asm make -C core/embed/sec/slh/tests test_secure_bench_rust_multi
+```
+
+With it the platform's routine is asked first and the Rust routine runs
+where it declines (a host build, or without the switch), so both are in the
+image: to time the assembly against the routine, build `smallft` and
+`smallft-asm` side by side as the third image did (the instance patches
+above then need `--3way`, as any second patch). The assembly has no test of
+its own in the tree: it was checked in Unicorn against the specification
+that `make -C core/embed/sec/slh/tests hw_wots_unicorn` now checks the Rust
+routine against (`hw_wots_unicorn.py`: `chains_spec`), with the same
+calling convention but for the lengths (`ctx`, `order`, `tops`).

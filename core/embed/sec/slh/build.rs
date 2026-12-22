@@ -126,11 +126,6 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         // The image's primitives for the Rust signer (SLH_RUST_EXTERN=1);
         // unreferenced otherwise, so not linked.
         lib.add_sources_in_dir_with_attrs("slh", ["slh_rust_prims.c"], Some(attrs.clone()));
-        if cfg!(not(feature = "emulator")) {
-            // The Rust signer's assembly (SLH_RUST_ASM_*); unreferenced
-            // otherwise.
-            lib.add_sources_in_dir("slh", ["slh_rust_asm.S"]);
-        }
     }
 
     // Hash code that gains from -O2 builds at -O2 (fast) or -Os

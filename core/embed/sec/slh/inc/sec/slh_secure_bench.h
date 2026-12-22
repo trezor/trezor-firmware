@@ -122,11 +122,11 @@ typedef enum {
   // peripheral, BLAKE2 and Keccak-c at FIRST + 3 i + 0, 1, 2 (the instances
   // of sec/src/slh_rust_cfg.rs, in order).
   SLH_SECURE_RUST_MULTI_FIRST = 13,
-  SLH_SECURE_RUST_MULTI_LAST = 13 + 3 * 6 - 1,
+  SLH_SECURE_RUST_MULTI_LAST = 13 + 3 * 4 - 1,
   // The multi-variant image's small C signer (slh/small/): SHA-2 on the
   // HASH peripheral, BLAKE2, Keccak-c.
-  SLH_SECURE_C_SMALL_FIRST = 31,
-  SLH_SECURE_C_SMALL_LAST = 33,
+  SLH_SECURE_C_SMALL_FIRST = 25,
+  SLH_SECURE_C_SMALL_LAST = 27,
   SLH_SECURE_VARIANT_COUNT,
 } slh_secure_variant;
 

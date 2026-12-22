@@ -16,8 +16,7 @@ T=thumbv8m.main-none-eabihf
 SMALL="SLH_COUNT_REFUSALS=1 SLH_SMALL=1 SLH_RUST_EXTERN=1 SLH_RUST_TRIM=1"
 FAST="SLH_COUNT_REFUSALS=1 SLH_SMALL=0 SLH_RUST_EXTERN=1 SLH_RUST_TRIM=1 SLH_RUST_HOT=1 SLH_RUST_HW_UNROLL=1"
 # smallft: small with the HASH backend's unrolled register writes and its
-# FORS-tree walk (the firmware's default variant; its assembly WOTS routine
-# is the glue's).
+# FORS-tree walk (the firmware's default variant).
 FT="SLH_RUST_HW_UNROLL=1 SLH_RUST_HW_FORS_TREE=1"
 OFF="SLH_HAVE_VERIFY=0 SLH_HAVE_REDUNDANT=0 SLH_FAULT_HARDENING=0 SLH_COUNT_REFUSALS=0 SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0 SLH_SHUFFLE_LEAVES=0 SLH_SHUFFLE_CHAINS=0 SLH_PROGRESS_BY_WORK=0"
 # A scheme on top (the HASH backend stays for SHA-2), its limits as the

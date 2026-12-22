@@ -48,15 +48,9 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
     "rust-ext-sha2-hw",
     "rust-ext-blake2",
     "rust-ext-keccak-c",
-    "rust-ext-asm-sha2-hw",
-    "rust-ext-asm-blake2",
-    "rust-ext-asm-keccak-c",
     "rust-smallft-sha2-hw",
     "rust-smallft-blake2",
     "rust-smallft-keccak-c",
-    "rust-smallft-asm-sha2-hw",
-    "rust-smallft-asm-blake2",
-    "rust-smallft-asm-keccak-c",
     "rust-ext-stats-sha2-hw",
     "rust-ext-stats-blake2",
     "rust-ext-stats-keccak-c",
@@ -71,8 +65,8 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
 // The hash family of each variant: 0 SHA-2, 1 SHAKE, 2 BLAKE2, 3 Keccak
 // over ADRS, 4 Keccak over ADRSc.
 static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
-    0, 0, 1, 0, 2, 0, 3, 4, 0, 2, 4, 0, 3, 0, 2, 4, 0,
-    2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4,
+    0, 0, 1, 0, 2, 0, 3, 4, 0, 2, 4, 0, 3, 0,
+    2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4,
 };
 
 // By slh_secure_params; NULL where this world's profile leaves a set out.
@@ -784,7 +778,7 @@ static void rust_note(uint32_t op, uint32_t why, uint32_t step, uint32_t done,
 }
 
 #if SLH_RUST_MULTI
-static const slh_rust_vt *const rust_instances[6] = {
+static const slh_rust_vt *const rust_instances[4] = {
 #if SLH_RUST_HAVE_0
     &SLH_RUST_VT_0,
 #else
@@ -802,16 +796,6 @@ static const slh_rust_vt *const rust_instances[6] = {
 #endif
 #if SLH_RUST_HAVE_3
     &SLH_RUST_VT_3,
-#else
-    NULL,
-#endif
-#if SLH_RUST_HAVE_4
-    &SLH_RUST_VT_4,
-#else
-    NULL,
-#endif
-#if SLH_RUST_HAVE_5
-    &SLH_RUST_VT_5,
 #else
     NULL,
 #endif

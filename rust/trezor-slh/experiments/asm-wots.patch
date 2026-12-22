@@ -1,0 +1,948 @@
+diff --git a/.github/workflows/core-slh-bench.yml b/.github/workflows/core-slh-bench.yml
+index cc0e9f3cab..3acbda6da3 100644
+--- a/.github/workflows/core-slh-bench.yml
++++ b/.github/workflows/core-slh-bench.yml
+@@ -53,7 +53,7 @@ on:
+         required: false
+         default: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1"
+       rust_multi_set:
+-        description: "T3W1 combined Rust image (rust_multi job): its Rust instances (core/embed/sec/src/slh_rust_cfg.rs), e.g. smallft,ext; empty: no such job"
++        description: "T3W1 combined Rust image (rust_multi job): its Rust instances (core/embed/sec/src/slh_rust_cfg.rs), e.g. smallft-asm,ext-asm; empty: no such job"
+         type: string
+         required: false
+         default: ""
+@@ -463,14 +463,14 @@ jobs:
+           for IMPL in $IMPLS; do
+             case "${IMPL#all-}" in small*) SMALL=1 ;; *) SMALL=0 ;; esac
+             DEFINES="$BASE_DEFINES" SETS="$BENCH_SETS"
+-            # The Rust signer's configuration (T3W1): ext with fast,
+-            # smallft with small, hotz with fast-hotz.
++            # The Rust signer's configuration (T3W1): ext-asm with fast,
++            # smallft-asm with small, hotz-asm with fast-hotz.
+             RUST="" RUST_OPT=""
+             if [ "$TREZOR_MODEL" = T3W1 ]; then
+               case "${IMPL#all-}" in
+-                fast) RUST="SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1" RUST_OPT=3 ;;
+-                small) RUST="SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1 SLH_RUST_HW_FORS_TREE=1" RUST_OPT=z ;;
+-                fast-hotz) RUST="SLH_RUST_HOT=1 SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1" RUST_OPT=z ;;
++                fast) RUST="SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1 SLH_RUST_ASM_WOTS=1" RUST_OPT=3 ;;
++                small) RUST="SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1 SLH_RUST_HW_FORS_TREE=1 SLH_RUST_ASM_WOTS=1" RUST_OPT=z ;;
++                fast-hotz) RUST="SLH_RUST_HOT=1 SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1 SLH_RUST_ASM_WOTS=1" RUST_OPT=z ;;
+               esac
+             fi
+             export SLH_RUST_OPT="$RUST_OPT"
+diff --git a/core/embed/sec/slh/bench/slh_secure_bench.c b/core/embed/sec/slh/bench/slh_secure_bench.c
+index 7ea2c82ee3..48a08367ae 100644
+--- a/core/embed/sec/slh/bench/slh_secure_bench.c
++++ b/core/embed/sec/slh/bench/slh_secure_bench.c
+@@ -48,9 +48,15 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
+     "rust-ext-sha2-hw",
+     "rust-ext-blake2",
+     "rust-ext-keccak-c",
++    "rust-ext-asm-sha2-hw",
++    "rust-ext-asm-blake2",
++    "rust-ext-asm-keccak-c",
+     "rust-smallft-sha2-hw",
+     "rust-smallft-blake2",
+     "rust-smallft-keccak-c",
++    "rust-smallft-asm-sha2-hw",
++    "rust-smallft-asm-blake2",
++    "rust-smallft-asm-keccak-c",
+     "rust-ext-stats-sha2-hw",
+     "rust-ext-stats-blake2",
+     "rust-ext-stats-keccak-c",
+@@ -65,8 +71,8 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
+ // The hash family of each variant: 0 SHA-2, 1 SHAKE, 2 BLAKE2, 3 Keccak
+ // over ADRS, 4 Keccak over ADRSc.
+ static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
+-    0, 0, 1, 0, 2, 0, 3, 4, 0, 2, 4, 0, 3, 0,
+-    2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4,
++    0, 0, 1, 0, 2, 0, 3, 4, 0, 2, 4, 0, 3, 0, 2, 4, 0,
++    2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4,
+ };
+ 
+ // By slh_secure_params; NULL where this world's profile leaves a set out.
+@@ -778,7 +784,7 @@ static void rust_note(uint32_t op, uint32_t why, uint32_t step, uint32_t done,
+ }
+ 
+ #if SLH_RUST_MULTI
+-static const slh_rust_vt *const rust_instances[4] = {
++static const slh_rust_vt *const rust_instances[6] = {
+ #if SLH_RUST_HAVE_0
+     &SLH_RUST_VT_0,
+ #else
+@@ -799,6 +805,16 @@ static const slh_rust_vt *const rust_instances[4] = {
+ #else
+     NULL,
+ #endif
++#if SLH_RUST_HAVE_4
++    &SLH_RUST_VT_4,
++#else
++    NULL,
++#endif
++#if SLH_RUST_HAVE_5
++    &SLH_RUST_VT_5,
++#else
++    NULL,
++#endif
+ };
+ #endif
+ 
+diff --git a/core/embed/sec/slh/build.rs b/core/embed/sec/slh/build.rs
+index 5c43ee178c..9b924a635b 100644
+--- a/core/embed/sec/slh/build.rs
++++ b/core/embed/sec/slh/build.rs
+@@ -126,6 +126,11 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
+         // The image's primitives for the Rust signer (SLH_RUST_EXTERN=1);
+         // unreferenced otherwise, so not linked.
+         lib.add_sources_in_dir_with_attrs("slh", ["slh_rust_prims.c"], Some(attrs.clone()));
++        if cfg!(not(feature = "emulator")) {
++            // The Rust signer's assembly (SLH_RUST_ASM_*); unreferenced
++            // otherwise.
++            lib.add_sources_in_dir("slh", ["slh_rust_asm.S"]);
++        }
+     }
+ 
+     // Hash code that gains from -O2 builds at -O2 (fast) or -Os
+diff --git a/core/embed/sec/slh/inc/sec/slh_rust.h b/core/embed/sec/slh/inc/sec/slh_rust.h
+index 2a298deb09..7a00221b88 100644
+--- a/core/embed/sec/slh/inc/sec/slh_rust.h
++++ b/core/embed/sec/slh/inc/sec/slh_rust.h
+@@ -171,6 +171,12 @@ extern const slh_rust_vt SLH_RUST_VT_2;
+ #if SLH_RUST_HAVE_3
+ extern const slh_rust_vt SLH_RUST_VT_3;
+ #endif
++#if SLH_RUST_HAVE_4
++extern const slh_rust_vt SLH_RUST_VT_4;
++#endif
++#if SLH_RUST_HAVE_5
++extern const slh_rust_vt SLH_RUST_VT_5;
++#endif
+ #else
+ // The image's one instance: its entry points by name.
+ extern const slh_rust_info SLH_RUST_INFO;
+diff --git a/core/embed/sec/slh/inc/sec/slh_secure_bench.h b/core/embed/sec/slh/inc/sec/slh_secure_bench.h
+index 146e012448..3c23d45ce5 100644
+--- a/core/embed/sec/slh/inc/sec/slh_secure_bench.h
++++ b/core/embed/sec/slh/inc/sec/slh_secure_bench.h
+@@ -122,11 +122,11 @@ typedef enum {
+   // peripheral, BLAKE2 and Keccak-c at FIRST + 3 i + 0, 1, 2 (the instances
+   // of sec/src/slh_rust_cfg.rs, in order).
+   SLH_SECURE_RUST_MULTI_FIRST = 13,
+-  SLH_SECURE_RUST_MULTI_LAST = 13 + 3 * 4 - 1,
++  SLH_SECURE_RUST_MULTI_LAST = 13 + 3 * 6 - 1,
+   // The multi-variant image's small C signer (slh/small/): SHA-2 on the
+   // HASH peripheral, BLAKE2, Keccak-c.
+-  SLH_SECURE_C_SMALL_FIRST = 25,
+-  SLH_SECURE_C_SMALL_LAST = 27,
++  SLH_SECURE_C_SMALL_FIRST = 31,
++  SLH_SECURE_C_SMALL_LAST = 33,
+   SLH_SECURE_VARIANT_COUNT,
+ } slh_secure_variant;
+ 
+diff --git a/core/embed/sec/slh/slh_rust_asm.S b/core/embed/sec/slh/slh_rust_asm.S
+new file mode 100644
+index 0000000000..e81590e2fb
+--- /dev/null
++++ b/core/embed/sec/slh/slh_rust_asm.S
+@@ -0,0 +1,190 @@
++/*
++ * This file is part of the Trezor project, https://trezor.io/
++ *
++ * Copyright (c) SatoshiLabs
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++// Assembly for the Rust SLH signer's HASH peripheral backend
++// (rust/trezor-slh, hash::stm32_hash; SLH_RUST_ASM_WOTS=1), Cortex-M33.
++//
++// slh_asm_wots_chains16(const uint32_t ctx[22], const uint8_t *order,
++//                       uint32_t *tops)
++//   ctx: seed[4] (PK.seed words), sk[4] (SK.seed words), prf_aw[6] and
++//   chain_aw[6] (ADRSc as little-endian words, word 2 patched here), len,
++//   w1 (steps per chain). For c < len, chain i = order[c] (i < 256):
++//   v = PRF(SK.seed) at prf_aw with word 2 = i, then w1 F steps at
++//   chain_aw with word 2 = i and hash address 0 .. w1 - 1; tops[4i..4i+4]
++//   = v. Each digest is the seed block, ADRSc, n = 16 bytes (the register
++//   sequence of the C's slh_hash_sha2_hw.c and the Rust backend's digest).
++//   ctx's ADRS words are modified (word 2 left at the last chain).
++//
++// Why in assembly: the WOTS keys are 99% of keygen and 85 to 88% of a
++// signature's hashing, and the Rust loop over a key's chains is slower
++// than the C driver's. SLH-DSA-SHA2-128s keygen (512 WOTS keys, 287,743
++// digests) on a Safe 7 (T3W1 secmon, 160 MHz), measured 2026-12-22 in one
++// image, small builds with the FORS-tree slot (smallft):
++//
++//   signer                        keygen   cycles per digest
++//   C fast (slh_hash_sha2_hw.c)   468 ms   about 260
++//   Rust smallft (Rust loop)      545 ms   about 303
++//   Rust smallft-asm (this file)  467 ms   about 260
++//
++// A chain step of the Rust loop is the C's instruction for instruction;
++// its extra cost is per chain (about 700 cycles per 16-digest chain) and
++// not explained yet.
++
++    .syntax unified
++    .cpu cortex-m33
++    .thumb
++
++    .equ HASH_BASE, 0x520C0400
++    .equ CR, 0x00
++    .equ DIN, 0x04
++    .equ STR, 0x08
++    .equ HR0, 0x0C
++    .equ SR, 0x24
++    .equ CR_INIT_SHA256_BYTES, 0x00060024
++
++// One digest: v (r2..r5) = H(seed || ADRSc(aw at r8, hash address r6) || v).
++// Uses r9..r12, lr; r0 = ctx, r1 = HASH base, r7 = CR value.
++.macro DIGEST
++    str     r7, [r1, #CR]
++    ldm     r0, {r9, r10, r11, r12}
++    str     r9, [r1, #DIN]
++    str     r10, [r1, #DIN]
++    str     r11, [r1, #DIN]
++    str     r12, [r1, #DIN]
++    movs    r9, #0
++    .rept 12
++    str     r9, [r1, #DIN]
++    .endr
++    ldr     r10, [r8, #0]
++    str     r10, [r1, #DIN]
++1:  ldr     r10, [r1, #SR]
++    lsls    r10, r10, #31
++    beq     1b
++    ldr     r10, [r8, #4]
++    str     r10, [r1, #DIN]
++    ldr     r10, [r8, #8]
++    str     r10, [r1, #DIN]
++    ldr     r10, [r8, #12]
++    str     r10, [r1, #DIN]
++    ldrh    r10, [r8, #16]
++    rev     r11, r6
++    orr     r10, r10, r11, lsl #16
++    str     r10, [r1, #DIN]
++    lsr     r11, r11, #16
++    orr     r10, r11, r2, lsl #16
++    str     r10, [r1, #DIN]
++    lsr     r11, r2, #16
++    orr     r10, r11, r3, lsl #16
++    str     r10, [r1, #DIN]
++    lsr     r11, r3, #16
++    orr     r10, r11, r4, lsl #16
++    str     r10, [r1, #DIN]
++    lsr     r11, r4, #16
++    orr     r10, r11, r5, lsl #16
++    str     r10, [r1, #DIN]
++    lsr     r11, r5, #16
++    str     r11, [r1, #DIN]
++    movs    r10, #16
++    str     r10, [r1, #STR]
++    mov     r10, #0x110
++    str     r10, [r1, #STR]
++2:  ldr     r10, [r1, #SR]
++    lsls    r10, r10, #30
++    bpl     2b
++    ldr     r2, [r1, #HR0]
++    ldr     r3, [r1, #HR0 + 4]
++    ldr     r4, [r1, #HR0 + 8]
++    ldr     r5, [r1, #HR0 + 12]
++    rev     r2, r2
++    rev     r3, r3
++    rev     r4, r4
++    rev     r5, r5
++.endm
++
++// Word 2 of the ADRSc at r8 := r9 (< 256): bytes 14..17, the top half of
++// word 3 and the bottom half of word 4. Uses r10.
++.macro SET_WORD2
++    ldrh    r10, [r8, #12]
++    str     r10, [r8, #12]
++    ldr     r10, [r8, #16]
++    bic     r10, r10, #0xff
++    bic     r10, r10, #0xff00
++    orr     r10, r10, r9, lsl #8
++    str     r10, [r8, #16]
++.endm
++
++    .section .text.slh_asm_wots_chains16, "ax", %progbits
++    .global slh_asm_wots_chains16
++    .type slh_asm_wots_chains16, %function
++    .p2align 2
++slh_asm_wots_chains16:
++    push    {r4-r11, lr}
++    sub     sp, #16                 // [0] order, [4] tops, [8] c, [12] &tops[4i]
++    str     r1, [sp, #0]
++    str     r2, [sp, #4]
++    movs    r3, #0
++    str     r3, [sp, #8]
++    ldr     r1, =HASH_BASE
++    ldr     r7, =CR_INIT_SHA256_BYTES
++.Lchain:
++    ldr     r3, [sp, #8]
++    ldr     r9, [r0, #80]           // len
++    cmp     r3, r9
++    bhs     .Ldone
++    ldr     r9, [sp, #0]
++    ldrb    r9, [r9, r3]            // i = order[c]
++    add     r8, r0, #32             // prf_aw
++    SET_WORD2
++    add     r8, r0, #56             // chain_aw
++    SET_WORD2
++    ldr     r10, [sp, #4]
++    add     r10, r10, r9, lsl #4    // &tops[4i]
++    str     r10, [sp, #12]
++    ldr     r2, [r0, #16]           // v = SK.seed
++    ldr     r3, [r0, #20]
++    ldr     r4, [r0, #24]
++    ldr     r5, [r0, #28]
++    add     r8, r0, #32
++    movs    r6, #0
++    DIGEST                          // PRF, hash address 0
++    add     r8, r0, #56
++    movs    r6, #0
++.Lstep:
++    ldr     r9, [r0, #84]           // w1
++    cmp     r6, r9
++    bhs     .Lstore
++    DIGEST
++    adds    r6, #1
++    b       .Lstep
++.Lstore:
++    ldr     r9, [sp, #12]
++    stm     r9, {r2, r3, r4, r5}
++    movs    r2, #0                  // the last chain end leaves no copy
++    movs    r3, #0
++    movs    r4, #0
++    movs    r5, #0
++    ldr     r3, [sp, #8]
++    adds    r3, #1
++    str     r3, [sp, #8]
++    b       .Lchain
++.Ldone:
++    add     sp, #16
++    pop     {r4-r11, pc}
++    .size slh_asm_wots_chains16, . - slh_asm_wots_chains16
++    .ltorg
+diff --git a/core/embed/sec/slh/tests/test_secure_bench.c b/core/embed/sec/slh/tests/test_secure_bench.c
+index 93cc086c14..8884552f8c 100644
+--- a/core/embed/sec/slh/tests/test_secure_bench.c
++++ b/core/embed/sec/slh/tests/test_secure_bench.c
+@@ -49,9 +49,15 @@ static const char *const vnames[SLH_SECURE_VARIANT_COUNT] = {
+     "rust-ext-sha2-hw",
+     "rust-ext-blake2",
+     "rust-ext-keccak-c",
++    "rust-ext-asm-sha2-hw",
++    "rust-ext-asm-blake2",
++    "rust-ext-asm-keccak-c",
+     "rust-smallft-sha2-hw",
+     "rust-smallft-blake2",
+     "rust-smallft-keccak-c",
++    "rust-smallft-asm-sha2-hw",
++    "rust-smallft-asm-blake2",
++    "rust-smallft-asm-keccak-c",
+     "rust-ext-stats-sha2-hw",
+     "rust-ext-stats-blake2",
+     "rust-ext-stats-keccak-c",
+diff --git a/core/embed/sec/src/slh_rust.rs b/core/embed/sec/src/slh_rust.rs
+index d8ef88244c..e1672cfc56 100644
+--- a/core/embed/sec/src/slh_rust.rs
++++ b/core/embed/sec/src/slh_rust.rs
+@@ -156,6 +156,24 @@ mod hw {
+             // SAFETY: an RCC bit set, as the C does.
+             unsafe { slh_rust_hash_clock_enable() }
+         }
++        /// SLH_RUST_ASM_WOTS=1: the WOTS chains in one assembly routine
++        /// (sec/slh/slh_rust_asm.S).
++        #[cfg(slh_rust_asm_wots)]
++        fn wots_chains16(&self, ctx: &mut [u32; 22], order: &[u8], tops: &mut [u32]) -> bool {
++            unsafe extern "C" {
++                fn slh_asm_wots_chains16(ctx: *mut u32, order: *const u8, tops: *mut u32);
++            }
++            if order.len() != ctx[20] as usize || tops.len() < 4 * order.len() {
++                return false;
++            }
++            if order.iter().any(|&i| usize::from(i) >= order.len()) {
++                return false;
++            }
++            // SAFETY: ctx is 22 words, order holds ctx[20] indices below its
++            // length, and tops their 4 words each (checked above).
++            unsafe { slh_asm_wots_chains16(ctx.as_mut_ptr(), order.as_ptr(), tops.as_mut_ptr()) };
++            true
++        }
+     }
+ 
+     #[cfg(not(slh_rust_hw_stats))]
+diff --git a/core/embed/sec/src/slh_rust_cfg.rs b/core/embed/sec/src/slh_rust_cfg.rs
+index 312b8786b1..f02e261b83 100644
+--- a/core/embed/sec/src/slh_rust_cfg.rs
++++ b/core/embed/sec/src/slh_rust_cfg.rs
+@@ -26,6 +26,16 @@ fn slh_rust_cfgs(hw: bool, model: bool) {
+                 && std::env::var("SLH_DEFINES_SECURE")
+                     .is_ok_and(|d| d.split_whitespace().any(|x| x == "SLH_RUST_HW_STATS=1")),
+         ),
++        // SLH_RUST_ASM_WOTS=1 (or SLH_RUST_ASM=1): the HASH backend's WOTS
++        // chains in assembly (sec/slh/slh_rust_asm.S), on the device.
++        (
++            "slh_rust_asm_wots",
++            hw && on("slh_stm32_hash")
++                && std::env::var("SLH_DEFINES_SECURE").is_ok_and(|d| {
++                    d.split_whitespace()
++                        .any(|x| x == "SLH_RUST_ASM_WOTS=1" || x == "SLH_RUST_ASM=1")
++                }),
++        ),
+         // SLH_RUST_GLUE=min: a production-shaped glue (keygen, stepped
+         // signing, verify), the rest refused, to measure the signer alone.
+         (
+@@ -50,19 +60,34 @@ fn slh_rust_cfgs(hw: bool, model: bool) {
+ }
+ 
+ // The glue instances of a multi-variant benchmark image (SLH_RUST_MULTI=1:
+-// sec's slh_rust_multi): (name, trezor-slh package, its links key, stats).
+-// The C side lists the same names in this order (slh_secure_bench.c,
+-// SLH_RUST_INSTANCES; core/src/apps/benchmark/slh.py). The refused
+-// configurations are in rust/trezor-slh/experiments (its README says how to
+-// bring one back).
+-const SLH_RUST_MULTI: &[(&str, &str, &str, bool)] = &[
+-    ("ext", "trezor_slh_ext", "TREZOR_SLH_EXT", false),
+-    ("smallft", "trezor_slh_smallft", "TREZOR_SLH_SMALLFT", false),
+-    ("ext-stats", "trezor_slh_ext", "TREZOR_SLH_EXT", true),
++// sec's slh_rust_multi): (name, trezor-slh package, its links key, asm,
++// stats). The C side lists the same names in this order
++// (slh_secure_bench.c, SLH_RUST_INSTANCES; core/src/apps/benchmark/slh.py).
++// The refused configurations are in rust/trezor-slh/experiments (its README
++// says how to bring one back).
++const SLH_RUST_MULTI: &[(&str, &str, &str, bool, bool)] = &[
++    ("ext", "trezor_slh_ext", "TREZOR_SLH_EXT", false, false),
++    ("ext-asm", "trezor_slh_ext", "TREZOR_SLH_EXT", true, false),
++    (
++        "smallft",
++        "trezor_slh_smallft",
++        "TREZOR_SLH_SMALLFT",
++        false,
++        false,
++    ),
++    (
++        "smallft-asm",
++        "trezor_slh_smallft",
++        "TREZOR_SLH_SMALLFT",
++        true,
++        false,
++    ),
++    ("ext-stats", "trezor_slh_ext", "TREZOR_SLH_EXT", false, true),
+     (
+         "smallft-stats",
+         "trezor_slh_smallft",
+         "TREZOR_SLH_SMALLFT",
++        false,
+         true,
+     ),
+ ];
+@@ -117,7 +142,7 @@ fn slh_rust_generate(template: &str, hw: bool, model: bool, multi: bool) {
+         .filter(|l| !l.starts_with("//!"))
+         .map(|l| format!("{l}\n"))
+         .collect();
+-    let one = |n: usize, name: &str, krate: &str, links: &str, stats: bool| {
++    let one = |n: usize, name: &str, krate: &str, links: &str, asm: bool, stats: bool| {
+         let on = |c: &str| {
+             std::env::var(format!("DEP_{links}_{}", c.to_uppercase())).is_ok_and(|v| v == "1")
+         };
+@@ -138,6 +163,11 @@ fn slh_rust_generate(template: &str, hw: bool, model: bool, multi: bool) {
+                 hw && stm && (stats || (!multi && def("SLH_RUST_HW_STATS=1"))),
+             ),
+             ("slh_rust_hw", (hw || model) && stm),
++            (
++                "slh_rust_asm_wots",
++                hw && stm
++                    && (asm || (!multi && (def("SLH_RUST_ASM_WOTS=1") || def("SLH_RUST_ASM=1")))),
++            ),
+             ("slh_rust_min", !multi && def("SLH_RUST_GLUE=min")),
+             // Several instances share the session storage.
+             ("slh_rust_multi", multi),
+@@ -179,12 +209,12 @@ fn slh_rust_generate(template: &str, hw: bool, model: bool, multi: bool) {
+     let mut have = String::from("// Generated by sec/build.rs (slh_rust_cfg.rs).\n");
+     if multi {
+         for n in slh_rust_multi_set() {
+-            let (name, krate, links, stats) = SLH_RUST_MULTI[n];
+-            out.push_str(&one(n, name, krate, links, stats));
++            let (name, krate, links, asm, stats) = SLH_RUST_MULTI[n];
++            out.push_str(&one(n, name, krate, links, asm, stats));
+             have.push_str(&format!("#define SLH_RUST_HAVE_{n} 1\n"));
+         }
+     } else {
+-        out.push_str(&one(0, "single", "trezor_slh", "TREZOR_SLH", false));
++        out.push_str(&one(0, "single", "trezor_slh", "TREZOR_SLH", false, false));
+     }
+     let dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
+     std::fs::write(dir.join("slh_rust_gen.rs"), out).unwrap();
+diff --git a/core/src/apps/benchmark/slh.py b/core/src/apps/benchmark/slh.py
+index 94c0d61e48..f203bb83ea 100644
+--- a/core/src/apps/benchmark/slh.py
++++ b/core/src/apps/benchmark/slh.py
+@@ -91,9 +91,15 @@ VARIANTS = (
+     "rust-ext-sha2-hw",
+     "rust-ext-blake2",
+     "rust-ext-keccak-c",
++    "rust-ext-asm-sha2-hw",
++    "rust-ext-asm-blake2",
++    "rust-ext-asm-keccak-c",
+     "rust-smallft-sha2-hw",
+     "rust-smallft-blake2",
+     "rust-smallft-keccak-c",
++    "rust-smallft-asm-sha2-hw",
++    "rust-smallft-asm-blake2",
++    "rust-smallft-asm-keccak-c",
+     "rust-ext-stats-sha2-hw",
+     "rust-ext-stats-blake2",
+     "rust-ext-stats-keccak-c",
+diff --git a/core/tools/slh_rust_footprint.py b/core/tools/slh_rust_footprint.py
+index de4139e8cb..4418d56d7d 100644
+--- a/core/tools/slh_rust_footprint.py
++++ b/core/tools/slh_rust_footprint.py
+@@ -22,11 +22,11 @@ A variant is SLH_DEFINES_SECURE switches plus the Rust opt-level
+ (SLH_RUST_OPT). Each is built (`cargo xtask build secmon --benchmark`) and
+ measured from secmon.map:
+ - rust_total: the image minus the same build with SLH_RUST=0 (the
+-  dispatcher's Rust branches, the glue and the shim included), the number
+-  to compare;
++  dispatcher's Rust branches, the glue, the shim and the assembly
++  included), the number to compare;
+ - rust parts by section name: signer (trezor_slh modules), primitives
+   (hash::sha256, blake2, keccak), glue (sec's slh_rust_*), shim (the C
+-  primitives shim), anonymous rodata and builtins;
++  primitives shim and the assembly), anonymous rodata and builtins;
+ - c: the C framework parts (slh_footprint.PARTS) of the same image.
+ 
+ Matrices (--matrix):
+@@ -81,6 +81,7 @@ SWITCHES = {
+     "hw-fors-tree": "SLH_RUST_HW_FORS_TREE=1",
+     "trim": "SLH_RUST_TRIM=1",
+     "hot": "SLH_RUST_HOT=1",
++    "asm-wots": "SLH_RUST_ASM_WOTS=1",
+     "glue-min": "SLH_RUST_GLUE=min",
+     "xxl": "SLH_RUST_XXL=1 SLH_SMALL=0",
+ }
+@@ -178,7 +179,7 @@ def measure(map_path: Path) -> dict:
+             continue
+         size = int(size, 16)
+         flash += size
+-        if "slh_rust_prims" in obj:
++        if "slh_rust_prims" in obj or "slh_rust_asm" in obj:
+             add("shim", size)
+         elif "rcgu.o" in obj:
+             i = name.find("10trezor_slh")
+diff --git a/rust/trezor-slh/instances/README b/rust/trezor-slh/instances/README
+index ac195abe79..44aafa9f6a 100644
+--- a/rust/trezor-slh/instances/README
++++ b/rust/trezor-slh/instances/README
+@@ -3,10 +3,10 @@ image (SLH_RUST_MULTI=1): each builds ../../src with its own features (see
+ its Cargo.toml) and its own opt-level (xtask: SLH_RUST_PKG_OPTS). The glue
+ instances that use them are listed in core/embed/sec/src/slh_rust_cfg.rs.
+ 
+-  package  opt  instances               features on the common set
+-  ext      3    ext, ext-stats          hw-unroll, extern-sha256, extern-keccak
+-  smallft  z    smallft, smallft-stats  ext's, small and hw-fors-tree
++  package  opt  instances                            features on the common set
++  ext      3    ext, ext-asm, ext-stats              hw-unroll, extern-sha256, extern-keccak
++  smallft  z    smallft, smallft-asm, smallft-stats  ext's, small and hw-fors-tree
+ 
+-The refused configurations (lean, o2, xxl, hotz, the three -cut packages and
+-the WOTS chains in assembly, with its -asm instances) are in ../experiments:
+-its README has their measurements and how to bring one back.
++The refused configurations (lean, o2, xxl, hotz and the three -cut packages)
++are in ../experiments: its README has their measurements and how to bring
++one back.
+diff --git a/rust/trezor-slh/size-probe/sizes.sh b/rust/trezor-slh/size-probe/sizes.sh
+index c5c9e0b012..4b76d0bdd2 100755
+--- a/rust/trezor-slh/size-probe/sizes.sh
++++ b/rust/trezor-slh/size-probe/sizes.sh
+@@ -16,7 +16,8 @@ T=thumbv8m.main-none-eabihf
+ SMALL="SLH_COUNT_REFUSALS=1 SLH_SMALL=1 SLH_RUST_EXTERN=1 SLH_RUST_TRIM=1"
+ FAST="SLH_COUNT_REFUSALS=1 SLH_SMALL=0 SLH_RUST_EXTERN=1 SLH_RUST_TRIM=1 SLH_RUST_HOT=1 SLH_RUST_HW_UNROLL=1"
+ # smallft: small with the HASH backend's unrolled register writes and its
+-# FORS-tree walk (the firmware's default variant).
++# FORS-tree walk (the firmware's default variant; its assembly WOTS routine
++# is the glue's).
+ FT="SLH_RUST_HW_UNROLL=1 SLH_RUST_HW_FORS_TREE=1"
+ OFF="SLH_HAVE_VERIFY=0 SLH_HAVE_REDUNDANT=0 SLH_FAULT_HARDENING=0 SLH_COUNT_REFUSALS=0 SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0 SLH_SHUFFLE_LEAVES=0 SLH_SHUFFLE_CHAINS=0 SLH_PROGRESS_BY_WORK=0"
+ # A scheme on top (the HASH backend stays for SHA-2), its limits as the
+diff --git a/rust/trezor-slh/src/hash/stm32_hash.rs b/rust/trezor-slh/src/hash/stm32_hash.rs
+index 9658e6f8f0..6d45ce401a 100644
+--- a/rust/trezor-slh/src/hash/stm32_hash.rs
++++ b/rust/trezor-slh/src/hash/stm32_hash.rs
+@@ -28,6 +28,15 @@ pub trait HashRegs {
+     /// Enables the peripheral's clock (the C's `hw_clock_enable`, once per
+     /// key).
+     fn clock_enable(&self) {}
++    /// Optional: a WOTS key's chains in one routine (the firmware's
++    /// assembly, SLH_RUST_ASM_WOTS): ctx = PK.seed words, SK.seed words,
++    /// the PRF and chain ADRSc words, len, w - 1; chain order\[c\] for c <
++    /// len, its end into tops\[4i..4i + 4\]. False: declined (the Rust
++    /// loop runs).
++    fn wots_chains16(&self, ctx: &mut [u32; 22], order: &[u8], tops: &mut [u32]) -> bool {
++        let _ = (ctx, order, tops);
++        false
++    }
+ }
+ 
+ /// Register offsets (STM32U5 reference manual, HASH).
+@@ -369,12 +378,11 @@ impl<R: HashRegs> Stm32Hash<R> {
+         )
+     }
+ 
+-    /// A WOTS key's chains in one routine. ctx: the words of PK.seed (4),
+-    /// SK.seed (4), the PRF ADRSc (6) and the chain ADRSc (6), the chain
+-    /// count (not read here: `order` carries it) and the steps of a chain
+-    /// (w - 1). For each i of `order`: v = PRF(SK.seed) at the PRF ADRSc
+-    /// with word 2 = i, then ctx\[21\] F steps at the chain ADRSc with word
+-    /// 2 = i and hash address 0, 1, ..; v into tops\[4i..4i + 4\].
++    /// A WOTS key's chains in one routine: what the firmware assembly's
++    /// slh_asm_wots_chains16 does ([`HashRegs::wots_chains16`], the same
++    /// ctx), in safe Rust. For each i of `order`: v = PRF(SK.seed) at the PRF
++    /// ADRSc with word 2 = i, then ctx\[21\] F steps at the chain ADRSc with
++    /// word 2 = i and hash address 0, 1, ..; v into tops\[4i..4i + 4\].
+     ///
+     /// No call per chain or digest. The value stays in registers, as the
+     /// engine's digest words. Everything else is ctx's words, read as a
+@@ -777,7 +785,13 @@ impl<R: HashRegs> Backend for Stm32Hash<R> {
+         ctx[14..20].copy_from_slice(&adrs_words(&a));
+         ctx[20] = len as u32;
+         ctx[21] = u32::from(p.w) - 1;
+-        self.wots_chains(&mut ctx, &order[..len], &mut tops[..len * NW]);
++        // In the platform's routine where it has one, else in this one.
++        if !self
++            .regs
++            .wots_chains16(&mut ctx, &order[..len], &mut tops[..len * NW])
++        {
++            self.wots_chains(&mut ctx, &order[..len], &mut tops[..len * NW]);
++        }
+         wipe_words(&mut ctx);
+         let mut d = [0u32; NW];
+         self.hash_long(&seed, &adrs_words(&pk), &tops[..len * NW], &mut d);
+@@ -904,8 +918,9 @@ pub mod model {
+         configured: bool,
+     }
+ 
+-    /// The model.
+-    pub struct EngineModel(RefCell<Engine>);
++    /// The model; with `asm`, also the firmware assembly's WOTS-chains
++    /// routine (its specification in Rust).
++    pub struct EngineModel(RefCell<Engine>, bool);
+ 
+     impl Default for EngineModel {
+         fn default() -> Self {
+@@ -916,21 +931,33 @@ pub mod model {
+     impl EngineModel {
+         /// A fresh engine.
+         pub const fn new() -> Self {
++            EngineModel::make(false)
++        }
++
++        /// The model with the WOTS-chains routine (`HashRegs::wots_chains16`).
++        pub const fn with_asm() -> Self {
++            EngineModel::make(true)
++        }
++
++        const fn make(asm: bool) -> Self {
+             let run = Run {
+                 buf: [0; 4096],
+                 len: 0,
+                 words: 0,
+             };
+-            EngineModel(RefCell::new(Engine {
+-                cur: run,
+-                saved: [run; 8],
+-                nsaved: 0,
+-                hr: [0; 8],
+-                nblw: 0,
+-                digests: 0,
+-                stuck: 0,
+-                configured: false,
+-            }))
++            EngineModel(
++                RefCell::new(Engine {
++                    cur: run,
++                    saved: [run; 8],
++                    nsaved: 0,
++                    hr: [0; 8],
++                    nblw: 0,
++                    digests: 0,
++                    stuck: 0,
++                    configured: false,
++                }),
++                asm,
++            )
+         }
+ 
+         /// Digests computed so far.
+@@ -940,6 +967,56 @@ pub mod model {
+     }
+ 
+     impl HashRegs for EngineModel {
++        /// slh_asm_wots_chains16's specification (slh_rust_asm.S).
++        fn wots_chains16(&self, ctx: &mut [u32; 22], order: &[u8], tops: &mut [u32]) -> bool {
++            if !self.1 {
++                return false;
++            }
++            let mut sb = [0u8; 64];
++            for (c, w) in sb.chunks_exact_mut(4).zip(&ctx[..4]) {
++                c.copy_from_slice(&w.to_le_bytes());
++            }
++            let dig = |aw: &[u32], h: u32, v: &mut [u8; 16]| {
++                let mut m = [0u8; 64 + 22 + 16];
++                m[..64].copy_from_slice(&sb);
++                for (k, w) in aw.iter().enumerate() {
++                    let b = w.to_le_bytes();
++                    for (j, x) in b.iter().enumerate() {
++                        if 4 * k + j < 22 {
++                            m[64 + 4 * k + j] = *x;
++                        }
++                    }
++                }
++                m[64 + 18..64 + 22].copy_from_slice(&h.to_be_bytes());
++                m[64 + 22..].copy_from_slice(v);
++                let d = Sha256::digest(&m);
++                v.copy_from_slice(&d[..16]);
++                self.0.borrow_mut().digests += 1;
++            };
++            let (len, w1) = (ctx[20] as usize, ctx[21]);
++            for &i in &order[..len] {
++                let i = u32::from(i);
++                for base in [8, 14] {
++                    ctx[base + 3] &= 0xffff;
++                    ctx[base + 4] =
++                        (ctx[base + 4] & 0xffff_0000) | (i >> 8 & 0xff) | (i & 0xff) << 8;
++                }
++                let mut v = [0u8; 16];
++                for (c, w) in v.chunks_exact_mut(4).zip(&ctx[4..8]) {
++                    c.copy_from_slice(&w.to_le_bytes());
++                }
++                dig(&ctx[8..14], 0, &mut v);
++                for h in 0..w1 {
++                    dig(&ctx[14..20], h, &mut v);
++                }
++                let at = 4 * i as usize;
++                for (k, c) in v.chunks_exact(4).enumerate() {
++                    tops[at + k] = u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
++                }
++            }
++            true
++        }
++
+         fn read(&self, offset: usize) -> u32 {
+             let mut e = self.0.borrow_mut();
+             match offset {
+@@ -1045,58 +1122,13 @@ mod tests {
+         assert_eq!(super::CR_SHA256_BYTES | super::CR_INIT, 0x0006_0024);
+     }
+ 
+-    /// The specification of [`super::Stm32Hash::wots_chains`], straight
+-    /// from the scheme (it was the specification of the assembly routine
+-    /// this one replaced, experiments/README.md): for each i of `order`, the
+-    /// SHA-256 chain of PRF(SK.seed) at the PRF ADRSc with word 2 = i and
+-    /// hash address 0, then ctx\[21\] F steps at the chain ADRSc with word 2
+-    /// = i and hash address 0, 1, ..; its end into tops\[4i..4i + 4\].
+-    /// Returns the digests.
+-    fn chains_spec(ctx: &[u32; 22], order: &[u8], tops: &mut [u32]) -> u32 {
+-        use crate::hash::sha256::Sha256;
+-        let mut digests = 0;
+-        let mut dig = |aw: &[u32], i: u32, h: u32, v: &mut [u8; 16]| {
+-            // The seed block, ADRSc (22 bytes: word 2 at 14, the hash
+-            // address at 18, both big-endian), the value.
+-            let mut m = [0u8; 64 + 22 + 16];
+-            for (c, w) in m[..16].chunks_exact_mut(4).zip(&ctx[..4]) {
+-                c.copy_from_slice(&w.to_le_bytes());
+-            }
+-            let mut a = [0u8; 24];
+-            for (c, w) in a.chunks_exact_mut(4).zip(aw) {
+-                c.copy_from_slice(&w.to_le_bytes());
+-            }
+-            a[14..18].copy_from_slice(&i.to_be_bytes());
+-            a[18..22].copy_from_slice(&h.to_be_bytes());
+-            m[64..64 + 22].copy_from_slice(&a[..22]);
+-            m[64 + 22..].copy_from_slice(v);
+-            v.copy_from_slice(&Sha256::digest(&m)[..16]);
+-            digests += 1;
+-        };
+-        for &i in order {
+-            let i = u32::from(i);
+-            let mut v = [0u8; 16];
+-            for (c, w) in v.chunks_exact_mut(4).zip(&ctx[4..8]) {
+-                c.copy_from_slice(&w.to_le_bytes());
+-            }
+-            dig(&ctx[8..14], i, 0, &mut v);
+-            for h in 0..ctx[21] {
+-                dig(&ctx[14..20], i, h, &mut v);
+-            }
+-            let at = 4 * i as usize;
+-            for (k, c) in v.chunks_exact(4).enumerate() {
+-                tops[at + k] = u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+-            }
+-        }
+-        digests
+-    }
+-
+-    /// The WOTS-key routine on the engine model against its specification:
+-    /// any words (the hash address and word 2's top bytes of the ADRSc
+-    /// given are not kept), shuffled orders, any step count, short keys.
++    /// The WOTS-key routine on the engine model against the assembly's
++    /// specification (the model's wots_chains16): any words (the hash
++    /// address and word 2's top bytes of the ADRSc given are not kept, as
++    /// the assembly's), shuffled orders, any step count, short keys.
+     #[test]
+-    fn wots_chains_as_specified() {
+-        use super::{Stm32Hash, model::EngineModel};
++    fn wots_chains_as_the_assembly() {
++        use super::{HashRegs, Stm32Hash, model::EngineModel};
+         let mut x = 0x1234_5678u32;
+         let mut rnd = move || {
+             x ^= x << 13;
+@@ -1106,6 +1138,7 @@ mod tests {
+         };
+         for (len, steps) in [(35, 15), (35, 0), (5, 1), (7, 3), (1, 255), (16, 16)] {
+             let hw = Stm32Hash::new(EngineModel::new());
++            let spec = EngineModel::with_asm();
+             let mut ctx = [0u32; 22];
+             for w in ctx[..20].iter_mut() {
+                 *w = rnd();
+@@ -1119,13 +1152,13 @@ mod tests {
+             for i in (1..len).rev() {
+                 order.swap(i, rnd() as usize % (i + 1));
+             }
+-            let mut c1 = ctx;
++            let (mut c1, mut c2) = (ctx, ctx);
+             let (mut t1, mut t2) = ([0u32; 140], [0u32; 140]);
+             hw.wots_chains(&mut c1, &order[..len], &mut t1[..4 * len]);
+-            let digests = chains_spec(&ctx, &order[..len], &mut t2[..4 * len]);
++            assert!(spec.wots_chains16(&mut c2, &order[..len], &mut t2[..4 * len]));
+             assert_eq!(t1, t2, "{len} chains of {steps} steps");
+-            assert_eq!(digests, len as u32 * (steps + 1));
+-            assert_eq!(hw.regs().digests(), digests);
++            assert_eq!(hw.regs().digests(), len as u32 * (steps + 1));
++            assert_eq!(hw.regs().digests(), spec.digests());
+             // PK.seed, SK.seed, the counts and the ADRSc bytes before word
+             // 2 are as given.
+             assert_eq!(c1[..11], ctx[..11]);
+diff --git a/rust/trezor-slh/tests/stm32_hash.rs b/rust/trezor-slh/tests/stm32_hash.rs
+index f8eccc42a4..8e28e93aa8 100644
+--- a/rust/trezor-slh/tests/stm32_hash.rs
++++ b/rust/trezor-slh/tests/stm32_hash.rs
+@@ -20,24 +20,74 @@ fn hw() -> Box<Stm32Hash<EngineModel>> {
+     Box::new(Stm32Hash::new(EngineModel::new()))
+ }
+ 
+-/// The WOTS key in one routine (its register sequence on the engine model):
+-/// the same keys and signatures as the software backend, the chains in
+-/// shuffled orders too (the signer's own, from the platform's randomness,
+-/// and every start and stride here).
++/// Keys and signatures through the WOTS-chains routine's specification
++/// (the firmware assembly, slh_rust_asm.S, tested against the same in
++/// Unicorn): the same bytes as the software backend.
+ #[test]
+-fn wots_key_routine() {
++fn wots_chains_routine() {
++    let hw = Box::new(Stm32Hash::new(EngineModel::with_asm()));
++    let p = &PARAMS_128S;
++    let seed: Vec<u8> = (0..48).map(|i| (i * 13 + 5) as u8).collect();
++    let k1 = trezor_slh::keygen(p, &Sha2, &seed, None).unwrap();
++    let k2 = trezor_slh::keygen(p, &*hw, &seed, None).unwrap();
++    assert_eq!(k1.pk_root, k2.pk_root);
++    let msg = pattern(40, 1);
++    let mut s1 = vec![0u8; p.sig_bytes()];
++    let mut s2 = s1.clone();
++    let m = if config::REQUIRE_REDUNDANT {
++        SignMode::Redundant
++    } else {
++        SignMode::Fast
++    };
++    trezor_slh::sign_checked(
++        p,
++        &Sha2,
++        &mut *Mock::new(),
++        m,
++        &k1,
++        &msg,
++        None,
++        None,
++        &mut s1,
++    )
++    .unwrap();
++    trezor_slh::sign_checked(
++        p,
++        &*hw,
++        &mut *Mock::new(),
++        m,
++        &k1,
++        &msg,
++        None,
++        None,
++        &mut s2,
++    )
++    .unwrap();
++    assert!(s1 == s2);
++}
++
++/// The WOTS key in one Rust routine (the register sequence on the engine
++/// model): the same keys and signatures as the software
++/// backend and as the assembly's specification, the chains in shuffled
++/// orders too (the signer's own, from the platform's randomness, and every
++/// start and stride here).
++#[test]
++fn wots_one_routine() {
+     let hw = hw();
++    let spec = Box::new(Stm32Hash::new(EngineModel::with_asm()));
+     let p = &PARAMS_128S;
+     let seed: Vec<u8> = (0..48).map(|i| (i * 29 + 11) as u8).collect();
+     let mut c1 = vec![0u8; p.top_cache_bytes()];
+-    let mut c2 = c1.clone();
++    let (mut c2, mut c3) = (c1.clone(), c1.clone());
+     let k1 = trezor_slh::keygen(p, &Sha2, &seed, Some(&mut c1)).unwrap();
+     let before = hw.regs().digests();
+     let k2 = trezor_slh::keygen(p, &*hw, &seed, Some(&mut c2)).unwrap();
+     // 512 WOTS keys of 35 chains (a PRF and 15 F each) and T_len, 511 nodes.
+     assert_eq!(hw.regs().digests() - before, 512 * (35 * 16 + 1) + 511);
++    let k3 = trezor_slh::keygen(p, &*spec, &seed, Some(&mut c3)).unwrap();
+     assert_eq!(k1.pk_root, k2.pk_root);
+-    assert!(c1 == c2);
++    assert_eq!(k1.pk_root, k3.pk_root);
++    assert!(c1 == c2 && c1 == c3);
+     let msg = pattern(57, 4);
+     let mut s1 = vec![0u8; p.sig_bytes()];
+     let mut s2 = s1.clone();
+@@ -74,8 +124,12 @@ fn wots_key_routine() {
+     }
+     let pk: Vec<u8> = (0..16).map(|i| 3 * i + 1).collect();
+     let sk: Vec<u8> = (0..16).map(|i| 0xf0 - 5 * i).collect();
+-    let (hs, hh) = (HashCtx::new(&Sha2, &pk, &sk), HashCtx::new(&*hw, &pk, &sk));
+-    let (mut x, mut y) = ([0u8; 16], [0u8; 16]);
++    let (hs, hh, ha) = (
++        HashCtx::new(&Sha2, &pk, &sk),
++        HashCtx::new(&*hw, &pk, &sk),
++        HashCtx::new(&*spec, &pk, &sk),
++    );
++    let (mut x, mut y, mut z) = ([0u8; 16], [0u8; 16], [0u8; 16]);
+     let mut orders = 0;
+     for (len, w) in [(35u8, 16u8), (32, 16), (1, 2), (20, 255), (35, 1)] {
+         for start in [0u8, 1, 17, 34, 99, 255] {
+@@ -94,7 +148,9 @@ fn wots_key_routine() {
+                 let (layer, tree, keypair) = (u32::from(start % 7), 0x1122334455667788, 300);
+                 trezor_slh::wots_pk(&Sha2, &hs, &mut x, &wp, layer, tree, keypair);
+                 trezor_slh::wots_pk(&*hw, &hh, &mut y, &wp, layer, tree, keypair);
++                trezor_slh::wots_pk(&*spec, &ha, &mut z, &wp, layer, tree, keypair);
+                 assert_eq!(x, y, "WOTS key {len} {w} {start} {stride}");
++                assert_eq!(x, z, "WOTS key {len} {w} {start} {stride} (spec)");
+             }
+         }
+     }

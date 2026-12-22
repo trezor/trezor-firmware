@@ -28,15 +28,6 @@ pub trait HashRegs {
     /// Enables the peripheral's clock (the C's `hw_clock_enable`, once per
     /// key).
     fn clock_enable(&self) {}
-    /// Optional: a WOTS key's chains in one routine (the firmware's
-    /// assembly, SLH_RUST_ASM_WOTS): ctx = PK.seed words, SK.seed words,
-    /// the PRF and chain ADRSc words, len, w - 1; chain order\[c\] for c <
-    /// len, its end into tops\[4i..4i + 4\]. False: declined (the Rust
-    /// loop runs).
-    fn wots_chains16(&self, ctx: &mut [u32; 22], order: &[u8], tops: &mut [u32]) -> bool {
-        let _ = (ctx, order, tops);
-        false
-    }
 }
 
 /// Register offsets (STM32U5 reference manual, HASH).
@@ -378,11 +369,12 @@ impl<R: HashRegs> Stm32Hash<R> {
         )
     }
 
-    /// A WOTS key's chains in one routine: what the firmware assembly's
-    /// slh_asm_wots_chains16 does ([`HashRegs::wots_chains16`], the same
-    /// ctx), in safe Rust. For each i of `order`: v = PRF(SK.seed) at the PRF
-    /// ADRSc with word 2 = i, then ctx\[21\] F steps at the chain ADRSc with
-    /// word 2 = i and hash address 0, 1, ..; v into tops\[4i..4i + 4\].
+    /// A WOTS key's chains in one routine. ctx: the words of PK.seed (4),
+    /// SK.seed (4), the PRF ADRSc (6) and the chain ADRSc (6), the chain
+    /// count (not read here: `order` carries it) and the steps of a chain
+    /// (w - 1). For each i of `order`: v = PRF(SK.seed) at the PRF ADRSc
+    /// with word 2 = i, then ctx\[21\] F steps at the chain ADRSc with word
+    /// 2 = i and hash address 0, 1, ..; v into tops\[4i..4i + 4\].
     ///
     /// No call per chain or digest. The value stays in registers, as the
     /// engine's digest words. Everything else is ctx's words, read as a
@@ -785,13 +777,7 @@ impl<R: HashRegs> Backend for Stm32Hash<R> {
         ctx[14..20].copy_from_slice(&adrs_words(&a));
         ctx[20] = len as u32;
         ctx[21] = u32::from(p.w) - 1;
-        // In the platform's routine where it has one, else in this one.
-        if !self
-            .regs
-            .wots_chains16(&mut ctx, &order[..len], &mut tops[..len * NW])
-        {
-            self.wots_chains(&mut ctx, &order[..len], &mut tops[..len * NW]);
-        }
+        self.wots_chains(&mut ctx, &order[..len], &mut tops[..len * NW]);
         wipe_words(&mut ctx);
         let mut d = [0u32; NW];
         self.hash_long(&seed, &adrs_words(&pk), &tops[..len * NW], &mut d);
@@ -918,9 +904,8 @@ pub mod model {
         configured: bool,
     }
 
-    /// The model; with `asm`, also the firmware assembly's WOTS-chains
-    /// routine (its specification in Rust).
-    pub struct EngineModel(RefCell<Engine>, bool);
+    /// The model.
+    pub struct EngineModel(RefCell<Engine>);
 
     impl Default for EngineModel {
         fn default() -> Self {
@@ -931,33 +916,21 @@ pub mod model {
     impl EngineModel {
         /// A fresh engine.
         pub const fn new() -> Self {
-            EngineModel::make(false)
-        }
-
-        /// The model with the WOTS-chains routine (`HashRegs::wots_chains16`).
-        pub const fn with_asm() -> Self {
-            EngineModel::make(true)
-        }
-
-        const fn make(asm: bool) -> Self {
             let run = Run {
                 buf: [0; 4096],
                 len: 0,
                 words: 0,
             };
-            EngineModel(
-                RefCell::new(Engine {
-                    cur: run,
-                    saved: [run; 8],
-                    nsaved: 0,
-                    hr: [0; 8],
-                    nblw: 0,
-                    digests: 0,
-                    stuck: 0,
-                    configured: false,
-                }),
-                asm,
-            )
+            EngineModel(RefCell::new(Engine {
+                cur: run,
+                saved: [run; 8],
+                nsaved: 0,
+                hr: [0; 8],
+                nblw: 0,
+                digests: 0,
+                stuck: 0,
+                configured: false,
+            }))
         }
 
         /// Digests computed so far.
@@ -967,56 +940,6 @@ pub mod model {
     }
 
     impl HashRegs for EngineModel {
-        /// slh_asm_wots_chains16's specification (slh_rust_asm.S).
-        fn wots_chains16(&self, ctx: &mut [u32; 22], order: &[u8], tops: &mut [u32]) -> bool {
-            if !self.1 {
-                return false;
-            }
-            let mut sb = [0u8; 64];
-            for (c, w) in sb.chunks_exact_mut(4).zip(&ctx[..4]) {
-                c.copy_from_slice(&w.to_le_bytes());
-            }
-            let dig = |aw: &[u32], h: u32, v: &mut [u8; 16]| {
-                let mut m = [0u8; 64 + 22 + 16];
-                m[..64].copy_from_slice(&sb);
-                for (k, w) in aw.iter().enumerate() {
-                    let b = w.to_le_bytes();
-                    for (j, x) in b.iter().enumerate() {
-                        if 4 * k + j < 22 {
-                            m[64 + 4 * k + j] = *x;
-                        }
-                    }
-                }
-                m[64 + 18..64 + 22].copy_from_slice(&h.to_be_bytes());
-                m[64 + 22..].copy_from_slice(v);
-                let d = Sha256::digest(&m);
-                v.copy_from_slice(&d[..16]);
-                self.0.borrow_mut().digests += 1;
-            };
-            let (len, w1) = (ctx[20] as usize, ctx[21]);
-            for &i in &order[..len] {
-                let i = u32::from(i);
-                for base in [8, 14] {
-                    ctx[base + 3] &= 0xffff;
-                    ctx[base + 4] =
-                        (ctx[base + 4] & 0xffff_0000) | (i >> 8 & 0xff) | (i & 0xff) << 8;
-                }
-                let mut v = [0u8; 16];
-                for (c, w) in v.chunks_exact_mut(4).zip(&ctx[4..8]) {
-                    c.copy_from_slice(&w.to_le_bytes());
-                }
-                dig(&ctx[8..14], 0, &mut v);
-                for h in 0..w1 {
-                    dig(&ctx[14..20], h, &mut v);
-                }
-                let at = 4 * i as usize;
-                for (k, c) in v.chunks_exact(4).enumerate() {
-                    tops[at + k] = u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
-                }
-            }
-            true
-        }
-
         fn read(&self, offset: usize) -> u32 {
             let mut e = self.0.borrow_mut();
             match offset {
@@ -1122,13 +1045,58 @@ mod tests {
         assert_eq!(super::CR_SHA256_BYTES | super::CR_INIT, 0x0006_0024);
     }
 
-    /// The WOTS-key routine on the engine model against the assembly's
-    /// specification (the model's wots_chains16): any words (the hash
-    /// address and word 2's top bytes of the ADRSc given are not kept, as
-    /// the assembly's), shuffled orders, any step count, short keys.
+    /// The specification of [`super::Stm32Hash::wots_chains`], straight
+    /// from the scheme (it was the specification of the assembly routine
+    /// this one replaced, experiments/README.md): for each i of `order`, the
+    /// SHA-256 chain of PRF(SK.seed) at the PRF ADRSc with word 2 = i and
+    /// hash address 0, then ctx\[21\] F steps at the chain ADRSc with word 2
+    /// = i and hash address 0, 1, ..; its end into tops\[4i..4i + 4\].
+    /// Returns the digests.
+    fn chains_spec(ctx: &[u32; 22], order: &[u8], tops: &mut [u32]) -> u32 {
+        use crate::hash::sha256::Sha256;
+        let mut digests = 0;
+        let mut dig = |aw: &[u32], i: u32, h: u32, v: &mut [u8; 16]| {
+            // The seed block, ADRSc (22 bytes: word 2 at 14, the hash
+            // address at 18, both big-endian), the value.
+            let mut m = [0u8; 64 + 22 + 16];
+            for (c, w) in m[..16].chunks_exact_mut(4).zip(&ctx[..4]) {
+                c.copy_from_slice(&w.to_le_bytes());
+            }
+            let mut a = [0u8; 24];
+            for (c, w) in a.chunks_exact_mut(4).zip(aw) {
+                c.copy_from_slice(&w.to_le_bytes());
+            }
+            a[14..18].copy_from_slice(&i.to_be_bytes());
+            a[18..22].copy_from_slice(&h.to_be_bytes());
+            m[64..64 + 22].copy_from_slice(&a[..22]);
+            m[64 + 22..].copy_from_slice(v);
+            v.copy_from_slice(&Sha256::digest(&m)[..16]);
+            digests += 1;
+        };
+        for &i in order {
+            let i = u32::from(i);
+            let mut v = [0u8; 16];
+            for (c, w) in v.chunks_exact_mut(4).zip(&ctx[4..8]) {
+                c.copy_from_slice(&w.to_le_bytes());
+            }
+            dig(&ctx[8..14], i, 0, &mut v);
+            for h in 0..ctx[21] {
+                dig(&ctx[14..20], i, h, &mut v);
+            }
+            let at = 4 * i as usize;
+            for (k, c) in v.chunks_exact(4).enumerate() {
+                tops[at + k] = u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+            }
+        }
+        digests
+    }
+
+    /// The WOTS-key routine on the engine model against its specification:
+    /// any words (the hash address and word 2's top bytes of the ADRSc
+    /// given are not kept), shuffled orders, any step count, short keys.
     #[test]
-    fn wots_chains_as_the_assembly() {
-        use super::{HashRegs, Stm32Hash, model::EngineModel};
+    fn wots_chains_as_specified() {
+        use super::{Stm32Hash, model::EngineModel};
         let mut x = 0x1234_5678u32;
         let mut rnd = move || {
             x ^= x << 13;
@@ -1138,7 +1106,6 @@ mod tests {
         };
         for (len, steps) in [(35, 15), (35, 0), (5, 1), (7, 3), (1, 255), (16, 16)] {
             let hw = Stm32Hash::new(EngineModel::new());
-            let spec = EngineModel::with_asm();
             let mut ctx = [0u32; 22];
             for w in ctx[..20].iter_mut() {
                 *w = rnd();
@@ -1152,13 +1119,13 @@ mod tests {
             for i in (1..len).rev() {
                 order.swap(i, rnd() as usize % (i + 1));
             }
-            let (mut c1, mut c2) = (ctx, ctx);
+            let mut c1 = ctx;
             let (mut t1, mut t2) = ([0u32; 140], [0u32; 140]);
             hw.wots_chains(&mut c1, &order[..len], &mut t1[..4 * len]);
-            assert!(spec.wots_chains16(&mut c2, &order[..len], &mut t2[..4 * len]));
+            let digests = chains_spec(&ctx, &order[..len], &mut t2[..4 * len]);
             assert_eq!(t1, t2, "{len} chains of {steps} steps");
-            assert_eq!(hw.regs().digests(), len as u32 * (steps + 1));
-            assert_eq!(hw.regs().digests(), spec.digests());
+            assert_eq!(digests, len as u32 * (steps + 1));
+            assert_eq!(hw.regs().digests(), digests);
             // PK.seed, SK.seed, the counts and the ADRSc bytes before word
             // 2 are as given.
             assert_eq!(c1[..11], ctx[..11]);

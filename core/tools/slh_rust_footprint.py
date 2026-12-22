@@ -22,11 +22,11 @@ A variant is SLH_DEFINES_SECURE switches plus the Rust opt-level
 (SLH_RUST_OPT). Each is built (`cargo xtask build secmon --benchmark`) and
 measured from secmon.map:
 - rust_total: the image minus the same build with SLH_RUST=0 (the
-  dispatcher's Rust branches, the glue, the shim and the assembly
-  included), the number to compare;
+  dispatcher's Rust branches, the glue and the shim included), the number
+  to compare;
 - rust parts by section name: signer (trezor_slh modules), primitives
   (hash::sha256, blake2, keccak), glue (sec's slh_rust_*), shim (the C
-  primitives shim and the assembly), anonymous rodata and builtins;
+  primitives shim), anonymous rodata and builtins;
 - c: the C framework parts (slh_footprint.PARTS) of the same image.
 
 Matrices (--matrix):
@@ -81,7 +81,6 @@ SWITCHES = {
     "hw-fors-tree": "SLH_RUST_HW_FORS_TREE=1",
     "trim": "SLH_RUST_TRIM=1",
     "hot": "SLH_RUST_HOT=1",
-    "asm-wots": "SLH_RUST_ASM_WOTS=1",
     "glue-min": "SLH_RUST_GLUE=min",
     "xxl": "SLH_RUST_XXL=1 SLH_SMALL=0",
 }
@@ -179,7 +178,7 @@ def measure(map_path: Path) -> dict:
             continue
         size = int(size, 16)
         flash += size
-        if "slh_rust_prims" in obj or "slh_rust_asm" in obj:
+        if "slh_rust_prims" in obj:
             add("shim", size)
         elif "rcgu.o" in obj:
             i = name.find("10trezor_slh")
