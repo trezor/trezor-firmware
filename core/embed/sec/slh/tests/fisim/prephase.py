@@ -50,23 +50,25 @@ PATCHES = {  # signer-world function -> stub
 elf = ELFFile(open(elf_path, "rb"))
 
 
-def session_layout():
-    """slh_sign_session's member offsets and size, from slh_signer.c's DWARF."""
+def layout(typedef):
+    """A typedef'd struct's member offsets and size, from slh_signer.c's DWARF."""
     for cu in elf.get_dwarf_info().iter_CUs():
         if "slh_signer.c" not in cu.get_top_DIE().get_full_path():
             continue
         for die in cu.iter_DIEs():
             name = die.attributes.get("DW_AT_name")
-            if die.tag != "DW_TAG_typedef" or name is None or name.value != b"slh_sign_session":
+            if die.tag != "DW_TAG_typedef" or name is None or name.value != typedef.encode():
                 continue
             t = die.get_DIE_from_attribute("DW_AT_type")
             off = {m.attributes["DW_AT_name"].value.decode(): m.attributes["DW_AT_data_member_location"].value
                    for m in t.iter_children() if m.tag == "DW_TAG_member"}
             return off, t.attributes["DW_AT_byte_size"].value
-    sys.exit("no slh_sign_session in the DWARF of slh_signer.c")
+    sys.exit(f"no {typedef} in the DWARF of slh_signer.c")
 
 
-OFF, SESSION_SIZE = session_layout()
+OFF, SESSION_SIZE = layout("slh_sign_session")
+# slh_params' layout moves with the limits (height[SLH_MAX_D], live[SLH_MAX_D])
+PARAMS_OFF, _ = layout("slh_params")
 syms, sizes = {}, {}
 for s in elf.get_section_by_name(".symtab").iter_symbols():
     if s.name and s["st_info"]["type"] in ("STT_FUNC", "STT_OBJECT"):
@@ -167,7 +169,7 @@ uc.mem_write(CTL, struct.pack("<6I", NONE, 0xA5, 0, 0, 0x12345678, 0))
 
 ok = call(uc, syms["slh_sign_begin"], S, P, syms["slh_hash_sha2_hw_reseed"], KEY, MSG, 32, OPTR, 0, SIG, 2)
 assert ok & 0xFF == 1, "slh_sign_begin refused"
-n, d, k, a = (uc.mem_read(P + o, 1)[0] for o in (4, 5, 29, 30))
+n, d, k, a = (uc.mem_read(P + PARAMS_OFF[f], 1)[0] for f in ("n", "d", "k", "a"))
 pass_steps, steps = u16(uc, S + OFF["pass_steps"]), u16(uc, S + OFF["steps"])
 print(f"128s: n={n} k={k} a={a} d={d}; pass_steps={pass_steps} steps={steps}; mode_w=0x{u32(uc, S + OFF['mode_w']):08x}")
 target_step = pass_steps + J
