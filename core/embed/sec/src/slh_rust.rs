@@ -358,10 +358,11 @@ mod hw {
     }
 }
 
-/// The signer's state between calls (the C's globals).
-static mut STATE: State = State::new();
+/// The platform: the firmware's RNG over the signer's state between calls
+/// (the C's globals: the detections, the refusal marks, the RNG pool).
+struct Plat(State);
 
-struct Plat(&'static mut State);
+static mut PLAT: Plat = Plat(State::new());
 
 impl Platform for Plat {
     fn rand32(&mut self) -> u32 {
@@ -376,13 +377,13 @@ impl Platform for Plat {
         u32::from_le_bytes(r)
     }
     fn state(&mut self) -> &mut State {
-        self.0
+        &mut self.0
     }
 }
 
-fn plat() -> Plat {
+fn plat() -> &'static mut Plat {
     // SAFETY: one call at a time (the dispatcher's busy word).
-    Plat(unsafe { &mut *addr_of_mut!(STATE) })
+    unsafe { &mut *addr_of_mut!(PLAT) }
 }
 
 /// The build's SHA-2 backend (SHRINCS's official vectors).
@@ -795,9 +796,9 @@ pub unsafe extern "C" fn slh_rust_sign(
         2 => SignMode::Verified,
         _ => SignMode::Fast,
     };
-    let mut pl = plat();
+    let pl = plat();
     let r = with_backend!(
-        variant, b => trezor_slh::sign_checked(p, b, &mut pl, m, &k, msg, rnd, tc, sig),
+        variant, b => trezor_slh::sign_checked(p, b, pl, m, &k, msg, rnd, tc, sig),
         return 0
     );
     match r {
@@ -880,14 +881,14 @@ pub unsafe extern "C" fn slh_rust_sign_begin(
             sl_mut(sig, sig_len),
         )
     };
-    let mut pl = plat();
+    let pl = plat();
     let st = Steps(steps as u8 & 3);
     let s = sess();
     macro_rules! begin {
         ($v:ident, $b:expr) => {{
             *s = Sess::$v(SignSession::new(p, $b));
             if let Sess::$v(x) = s {
-                match x.begin(&mut pl, &k, msg, None, tc, sig, st) {
+                match x.begin(pl, &k, msg, None, tc, sig, st) {
                     Ok(_) => return x.progress().1,
                     Err(e) => note(E_OP_SIGN_BEGIN, err_code(e), 0, (0, 0)),
                 }
@@ -923,7 +924,7 @@ pub unsafe extern "C" fn slh_rust_sign_step(
 ) -> u32 {
     let (msg, sig) = unsafe { (sl(msg, msg_len), sl_mut(sig, sig_len)) };
     let tc: Option<&'static [u8]> = unsafe { opt(cache, cache_len) };
-    let mut pl = plat();
+    let pl = plat();
     let s = sess();
     let r = with_sess!(s, x => {
         if let Some(c) = tc {
@@ -931,7 +932,7 @@ pub unsafe extern "C" fn slh_rust_sign_step(
         }
         *steps_run() += 1;
         let at = x.progress();
-        match x.step(&mut pl, msg, sig) {
+        match x.step(pl, msg, sig) {
             Ok(_) => x.progress().0,
             Err(e) => {
                 note(E_OP_SIGN_STEP, err_code(e), *steps_run(), at);
@@ -953,11 +954,11 @@ pub unsafe extern "C" fn slh_rust_sign_step(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_sign_finish(sig: *mut u8, sig_len: usize) -> usize {
     let sig = unsafe { sl_mut(sig, sig_len) };
-    let mut pl = plat();
+    let pl = plat();
     let s = sess();
     let r = with_sess!(s, x => {
         let at = x.progress();
-        let r = x.finish(&mut pl, sig);
+        let r = x.finish(pl, sig);
         if r == 0 {
             note(E_OP_SIGN_FINISH, E_INCOMPLETE, *steps_run(), at);
         }
@@ -1136,10 +1137,10 @@ pub unsafe extern "C" fn slh_rust_shrincs_sign(
         return 0;
     };
     let key = shrincs::ShrincsKey::parse(sk);
-    let mut pl = plat();
+    let pl = plat();
     shrincs::sign_stateless(
         sha2(),
-        &mut pl,
+        pl,
         &key,
         msg,
         &[],
@@ -1238,9 +1239,9 @@ pub unsafe extern "C" fn slh_rust_bonsai_sign(
     let Ok(k) = Key::from_bytes(p, key) else {
         return 0;
     };
-    let mut pl = plat();
+    let pl = plat();
     bonsai::sign(
-        &mut pl,
+        pl,
         bonsai::Mode::Regular,
         &k,
         msg,
