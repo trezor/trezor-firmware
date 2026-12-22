@@ -26,7 +26,7 @@ impl Trezor {
         show_display: bool,
     ) -> Result<Address> {
         let req = requests::get_address(path, script_type, network, show_display);
-        responses::address(&self.call(req)?)
+        responses::address(&self.call(req)?, network)
     }
 
     /// Sign the transaction of `psbt` and return it. The device signs every input with the key at
@@ -49,6 +49,6 @@ impl Trezor {
     ) -> Result<(Address, RecoverableSignature)> {
         let message = crate::utils::nfc_normalize(&message);
         let req = requests::sign_message(message.as_bytes(), path, script_type, network);
-        responses::message_signature(&self.call(req)?)
+        responses::message_signature(&self.call(req)?, network)
     }
 }

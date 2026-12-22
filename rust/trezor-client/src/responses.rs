@@ -93,7 +93,8 @@ pub use self::bitcoin::*;
 mod bitcoin {
     use crate::{error::Result, protos, utils};
     use bitcoin::{
-        address::NetworkUnchecked, bip32::Xpub, secp256k1::ecdsa::RecoverableSignature, Address,
+        address::NetworkUnchecked, bip32::Xpub, network::Network,
+        secp256k1::ecdsa::RecoverableSignature, Address,
     };
 
     /// The extended public key in a response to `GetPublicKey`.
@@ -102,21 +103,22 @@ mod bitcoin {
     }
 
     /// The address in a response to `GetAddress`.
-    pub fn address(response: &protos::Address) -> Result<Address> {
-        parse_address(response.address())
+    pub fn address(response: &protos::Address, network: Network) -> Result<Address> {
+        parse_address(response.address(), network)
     }
 
     /// The address and the signature in a response to `SignMessage`.
     pub fn message_signature(
         response: &protos::MessageSignature,
+        network: Network,
     ) -> Result<(Address, RecoverableSignature)> {
-        let address = parse_address(response.address())?;
+        let address = parse_address(response.address(), network)?;
         let signature = utils::parse_recoverable_signature(response.signature())?;
         Ok((address, signature))
     }
 
-    fn parse_address(address: &str) -> Result<Address> {
-        Ok(address.parse::<Address<NetworkUnchecked>>()?.assume_checked())
+    fn parse_address(address: &str, network: Network) -> Result<Address> {
+        Ok(address.parse::<Address<NetworkUnchecked>>()?.require_network(network)?)
     }
 }
 
@@ -167,11 +169,15 @@ mod tests {
     #[cfg(feature = "bitcoin")]
     #[test]
     fn test_bitcoin() {
+        use ::bitcoin::Network;
+
         let mut response = protos::Address::new();
         response.set_address("tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx".to_owned());
-        assert_eq!(address(&response).unwrap().to_string(), response.address());
+        let parsed = address(&response, Network::Testnet).unwrap();
+        assert_eq!(parsed.to_string(), response.address());
+        assert!(matches!(address(&response, Network::Bitcoin), Err(Error::Address(_))));
         response.set_address("invalid".to_owned());
-        assert!(matches!(address(&response), Err(Error::Address(_))));
+        assert!(matches!(address(&response, Network::Testnet), Err(Error::Address(_))));
 
         let mut response = protos::PublicKey::new();
         response.set_xpub("invalid".to_owned());
@@ -182,9 +188,9 @@ mod tests {
         let mut signature = vec![1; 65];
         signature[0] = 32; // compressed key, recovery ID 1
         response.set_signature(signature);
-        let (_, signature) = message_signature(&response).unwrap();
+        let (_, signature) = message_signature(&response, Network::Bitcoin).unwrap();
         assert_eq!(signature.serialize_compact().0.to_i32(), 1);
         response.set_signature(vec![1; 64]);
-        assert!(matches!(message_signature(&response), Err(Error::Secp256k1(_))));
+        assert!(matches!(message_signature(&response, Network::Bitcoin), Err(Error::Secp256k1(_))));
     }
 }
