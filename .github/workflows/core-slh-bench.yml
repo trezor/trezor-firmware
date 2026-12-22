@@ -96,16 +96,29 @@ jobs:
       # trees done), the secure entry point. About three minutes.
       - name: SLH-DSA-128f
         run: $NIX_RUN make -C core/embed/sec/slh/tests test128f PYTHON="uv run python"
+      # Starknet L1's BLAKE2s instantiation (SLH_HASH_BLAKE2S, off in every
+      # build; SLH-BLAKE2s-128s and -128f): the reference vectors again from
+      # hashlib (slh_blake2s_ref.py; the committed file must be its output),
+      # then the hash level, keys and signatures against them, fast and
+      # small, the fault and step tests on the backend in each redundancy
+      # mode, the secure entry point. About three minutes.
+      - name: SLH-BLAKE2s-128s and SLH-BLAKE2s-128f
+        run: |
+          $NIX_RUN make -C core/embed/sec/slh/tests blake2s_ref PYTHON="uv run python"
+          git diff --exit-code rust/trezor-slh/tests/data/blake2s_ref.txt
+          $NIX_RUN make -C core/embed/sec/slh/tests testblake2s PYTHON="uv run python"
       # Reference vectors, pinned and checked by SHA-256: NIST ACVP SLH-DSA
       # (the 128s sets, and the 128f ones in a build with that set: keyGen,
       # sigGen, sigVer), the ZIP 274 (Bonsai) KATs, EthLib's leanSPHINCS-128
-      # vectors and lean-sphincs's leanSPHINCS-160 vectors.
+      # vectors and lean-sphincs's leanSPHINCS-160 vectors, and the FIPS 205
+      # known answers starknet-l1 tests its SLH-DSA code with.
       - name: Fetch the reference vectors
         run: core/embed/sec/slh/tests/fetch_vectors.sh "$RUNNER_TEMP/slh-vectors"
       - name: ACVP (FIPS 205), ZIP 274, leanSPHINCS-128 and leanSPHINCS-160 known answers
         run: |
-          $NIX_RUN make -C core/embed/sec/slh/tests acvp bonsai leansphincs128 leansphincs160 \
+          $NIX_RUN make -C core/embed/sec/slh/tests acvp bonsai leansphincs128 leansphincs160 starknet_l1 \
             ACVP_DIR="$RUNNER_TEMP/slh-vectors" \
+            STARKNET_L1_DIR="$RUNNER_TEMP/slh-vectors/starknet_l1" \
             BONSAI_KAT="$RUNNER_TEMP/slh-vectors/bonsai_kat.json" \
             LEANSPHINCS128_DIR="$RUNNER_TEMP/slh-vectors/leansphincs128" \
             LEANSPHINCS160_DIR="$RUNNER_TEMP/slh-vectors/leansphincs160" \
@@ -145,14 +158,16 @@ jobs:
               'stm32-hash,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll' \
               'stm32-hash,whole-pass1-hash,count-refusals,extern-host,small' \
               'stm32-hash,redundant-per-step,count-refusals,extern-host,small' \
-              'stm32-hash,p128f'; do
+              'stm32-hash,p128f' 'stm32-hash,blake2s,p128f'; do
             $NIX_RUN bash -c "cd rust/trezor-slh && cargo clippy --all-targets --features '$f' -- -D warnings"
           done |& tee rust-clippy.log
+          # Starknet L1's BLAKE2s without Bonsai (BLAKE2s alone, no BLAKE2b).
+          $NIX_RUN bash -c "cd rust/trezor-slh && ONLY=blake2s ./switches.sh clippy --all-targets -- -D warnings" |& tee -a rust-clippy.log
       - name: Countermeasure anchors, fast and small, with the official vectors
         run: |
           set -o pipefail
           for c in defaults defaults-small all-on all-on-small all-off all-off-small ci ci-small \
-              default-variant production pass1-hash-extern-small ci-128f; do
+              default-variant production pass1-hash-extern-small ci-128f ci-blake2s; do
             echo "== $c"
             $NIX_RUN bash -c "cd rust/trezor-slh && ONLY=$c SLH_VECTORS=$RUNNER_TEMP/slh-vectors ./switches.sh test"
           done |& tee rust-switches.log
@@ -173,6 +188,12 @@ jobs:
           git diff --exit-code rust/trezor-slh/tests/data/xcheck_128f.txt |& tee -a rust-xcheck.log
           $NIX_RUN make -C core/embed/sec/slh/tests test_secure_bench_rust |& tee rust-secure-bench.log
           $NIX_RUN make -C core/embed/sec/slh/tests test_secure_bench_rust_128f |& tee rust-secure-bench-128f.log
+          # Starknet L1's BLAKE2s: no outside signer, so the C's keys and
+          # signatures are the Rust signer's reference (and both signers
+          # are checked against slh_blake2s_ref.py's vectors).
+          $NIX_RUN make -C core/embed/sec/slh/tests rust_xcheck_blake2s |& tee -a rust-xcheck.log
+          git diff --exit-code rust/trezor-slh/tests/data/xcheck_blake2s.txt |& tee -a rust-xcheck.log
+          $NIX_RUN make -C core/embed/sec/slh/tests test_secure_bench_rust_blake2s |& tee rust-secure-bench-blake2s.log
           $NIX_RUN make -C core/embed/sec/slh/tests production_rust |& tee rust-production.log
       - name: Summary
         if: always()
@@ -323,7 +344,8 @@ jobs:
 
   # SLIP 27 / SLIP 28 test vectors with keys by this framework, on the
   # summary page (and, a group of its own, the Starknet L1 account keys of
-  # SLH-DSA-SHA2-128s and -128f, checked against starknet-l1's vectors):
+  # SLH-DSA-SHA2-128s and -128f and of SLH-BLAKE2s-128s and -128f, checked
+  # against starknet-l1's vectors):
   # SLH-DSA-*-128s (the SLIP 27 registry), ZIP 274 as
   # satoshilabs/slips#2145 adds it, and BIP 363, leanSPHINCS-160 and leanSPHINCS-128 with
   # provisional labels; checked against SLIP 27's published vectors and
