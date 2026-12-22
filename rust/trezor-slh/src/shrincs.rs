@@ -11,7 +11,7 @@
 //! after `sig[0] = FXMSS_HEIGHT`.
 
 use crate::adrs::{Adrs, AdrsLayout};
-use crate::core::{chain, prf};
+use crate::core::{chain, prf, retype};
 use crate::hash::{Backend, HashCtx, MsgFamily, Stream};
 use crate::params::PARAMS_SHRINCS;
 use crate::steps::{SignMode, sign_checked};
@@ -139,6 +139,8 @@ fn valid_structure(shape: u8, depth: u8) -> bool {
     !(shape == SHAPE_BALANCED && (depth > BXMSS_MAX_DEPTH || depth > BXMSS_AFFORDABLE_DEPTH))
 }
 
+// Out of line: a call where three inlined copies were 40 stores.
+#[inline(never)]
 fn sf_adrs(t: u32, height: u8, index: u64) -> Adrs {
     let mut a = Adrs::new(AdrsLayout::Compressed);
     a.set_layer(u32::from(height));
@@ -159,12 +161,18 @@ struct Sf<'h, B: ?Sized> {
 impl<B: Backend + ?Sized> Sf<'_, B> {
     /// The WOTS+C public key of the leaf at (height, index).
     fn wc_leaf(&self, height: u8, index: u64, out: &mut [u8]) {
-        let mut ch = sf_adrs(SF_WOTS_C_HASH, height, index);
-        let pk = sf_adrs(SF_WOTS_C_PK, height, index);
-        let mut sk = sf_adrs(SF_WOTS_C_PRF, height, index);
-        sk.set_word(1, u32::from(self.shape) << 24 | u32::from(self.depth) << 16);
+        // One address, its type changed for the key, the secrets and the
+        // chains.
+        let mut ch = sf_adrs(SF_WOTS_C_PK, height, index);
         let mut st = Stream::default();
-        self.b.t_begin(&mut st, self.hc, &pk);
+        self.b.t_begin(&mut st, self.hc, &ch);
+        let mut sk = ch;
+        retype(
+            &mut sk,
+            SF_WOTS_C_PRF,
+            u32::from(self.shape) << 24 | u32::from(self.depth) << 16,
+        );
+        retype(&mut ch, SF_WOTS_C_HASH, 0);
         let mut v = [0u8; N];
         for i in 0..WOTS_C_CHAINS {
             sk.set_word(2, i);
@@ -236,13 +244,19 @@ pub fn keygen(
         return Err(Error::InvalidParams);
     }
     let sl = crate::core::keygen(&PARAMS_SHRINCS, backend, seed, sl_top_cache)?;
-    let mut key = ShrincsKey::parse(&[0; SECKEY_BYTES]);
-    key.sk_seed.copy_from_slice(&seed[..16]);
-    key.sk_prf.copy_from_slice(&seed[16..32]);
-    key.pk_seed.copy_from_slice(&seed[32..]);
+    let mut key = ShrincsKey {
+        sk_seed: [0; 16],
+        sk_prf: [0; 16],
+        pk_seed: [0; 16],
+        sl_root: [0; 16],
+        shape,
+        depth,
+        sf_root: [0; 16],
+    };
+    key.sk_seed.copy_from_slice(&sl.sk_seed[..16]);
+    key.sk_prf.copy_from_slice(&sl.sk_prf[..16]);
+    key.pk_seed.copy_from_slice(&sl.pk_seed[..16]);
     key.sl_root.copy_from_slice(&sl.pk_root[..16]);
-    key.shape = shape;
-    key.depth = depth;
     let hc = HashCtx::new(backend, &key.pk_seed, &key.sk_seed);
     let sf = Sf {
         b: backend,
@@ -250,9 +264,7 @@ pub fn keygen(
         shape,
         depth,
     };
-    let mut root = [0u8; N];
-    sf.node(0, FXMSS_HEIGHT, &mut root);
-    key.sf_root = root;
+    sf.node(0, FXMSS_HEIGHT, &mut key.sf_root);
     Ok(key)
 }
 
