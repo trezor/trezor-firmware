@@ -8,6 +8,7 @@
     allow(dead_code, unused_imports, unused_variables, unused_mut)
 )]
 
+pub use crate::steps::SessionData;
 use crate::{MAX_N, config};
 
 /// The signer's state that the C keeps in globals: the detections since
@@ -77,6 +78,15 @@ pub trait Platform {
     /// `u32::MAX` when it cannot be read). Read with `fault-store`.
     fn fault_persisted(&mut self) -> u32 {
         0
+    }
+    /// Zeroes a signing session's data: at the session's end, and on every
+    /// refusal. The default zeroes it in one call the optimizer keeps
+    /// ([`SessionData::zero`]). A platform with a hardened memzero may zero
+    /// the `size_of::<SessionData>()` bytes at `data` with it instead: the
+    /// data is integers, flags and byte arrays, and all-zero bytes are the
+    /// inactive session.
+    fn wipe_session(&mut self, data: &mut SessionData) {
+        data.zero();
     }
 }
 
