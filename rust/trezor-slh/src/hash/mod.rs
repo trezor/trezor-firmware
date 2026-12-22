@@ -185,16 +185,17 @@ impl HashCtx {
         &self.sk_prf[..self.n]
     }
 
-    /// The hash output length n.
+    /// The hash output length n (of a valid set: a constant in a build
+    /// limited to n = 16, `params::n_of`).
     #[inline]
     pub fn n(&self) -> usize {
-        self.n
+        crate::params::n_of(self.n)
     }
 
     /// PK.seed.
     #[inline]
     pub fn pk_seed(&self) -> &[u8] {
-        &self.pk_seed[..self.n]
+        &self.pk_seed[..self.n()]
     }
 
     /// SK.seed, as PRF takes it.

@@ -246,10 +246,20 @@ pub const PARAMS_ALL: &[&Params] = &[
     &PARAMS_EIP8141,
 ];
 
+/// The hash bytes of a stored n: every valid set has n in 16..=MAX_N, so a
+/// build limited to 16 (the firmware's 128s and SHRINCS profile) has one n,
+/// a constant: its n-byte copies are fixed-size and the offsets of nodes
+/// need no bounds checks.
+#[inline(always)]
+pub(crate) const fn n_of(stored: usize) -> usize {
+    if MAX_N == 16 { 16 } else { stored }
+}
+
 impl Params {
+    /// Hash bytes of a valid set ([`n_of`]).
     #[inline]
     pub(crate) fn n(&self) -> usize {
-        usize::from(self.n)
+        n_of(usize::from(self.n))
     }
 
     #[inline]
@@ -356,7 +366,8 @@ impl Params {
     /// sum; k 1..MAX_K and a 1..MAX_TREE_H; a digest of at most MAX_DIGEST
     /// bytes. Keygen, signing and verification refuse any other set.
     pub fn is_valid(&self) -> bool {
-        let n = self.n();
+        // The stored n: `n()` is for valid sets.
+        let n = usize::from(self.n);
         let d = self.d();
         if !(16..=MAX_N).contains(&n) || !(1..=MAX_D).contains(&d) {
             return false;
