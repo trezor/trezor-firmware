@@ -36,8 +36,9 @@ fault that skips it or forces its verdict.
    │         copy to the caller's signature, copy checked
    │       a difference: wipe, count a fault, refuse
    ▼
- final check ── every unit done once, the signature's length reached,
-   │            the signature verifies against PK.root; sets the token
+ final check ── every unit done once, the signature's length reached
+   │            (the whole-signature modes also verify it against
+   │            PK.root; the default per-unit mode does not); sets the token
    ▼
  finish ── releases only with the token, read twice
 ```
@@ -55,7 +56,7 @@ fault that skips it or forces its verdict.
 | Copy check: the unit compared again after copying to the caller | a fault during the copy | `unit` | `SLH_FAULT_HARDENING`: on |
 | **Release token**: finish releases only with the token the final check sets, read twice | jumping straight to finish | `slh_sign_finish` | always |
 | Mode and parameter pointer kept as words and checked each step; per unit only a session confirmed single-pass (mode and flag read again, the constant from memory) takes the unchecked path, none with `SLH_REQUIRE_REDUNDANT` | a flipped bit or a faulted dispatch switching the session to single-pass mode | `slh_steps.c`: session words, `run_unit`, `single_confirmed` | always |
-| **Verify before release**: the signature verifies against PK.root | a fault common to both passes, a wrong cached top tree | `final_check`, `verify_body` | `SLH_HAVE_VERIFY`: on |
+| **Verify before release** (the whole-signature modes only; the default per-unit mode runs no full verification): the signature verifies against PK.root | a result that does not verify: a WOTS signature's chain cut short in both passes, a wrong cached top tree. Not a tree faulted alike in both passes: that signature verifies | `final_check`, `verify_body` | `SLH_HAVE_VERIFY`: on |
 | Top layer's path checked against PK.root | a wrong cached node from keygen's cache | `unit` (top layer) | always |
 | **Shuffles**: the FORS trees and each WOTS signature's chains in a fresh order every pass (after Prest, Thillard, IHP talk 2024, at a coarser grain) | the same fault at the same moment hitting the same work in both passes | `shuffle`; `slh_steps.c`, `slh_sign.c` | `SLH_SHUFFLE_FORS`, `SLH_SHUFFLE_WOTS`: on |
 | **Lockout**: after `SLH_FAULT_LIMIT` detected faults signing is refused until reset | an attacker calibrating the glitch over many tries | `fault_detected`, begin | `SLH_FAULT_LIMIT=3` |
@@ -150,9 +151,10 @@ A faulted order is refused and counted as a detection; it can neither
 write outside the signature nor repeat a unit and leave another
 unwritten. Skipping the shuffle only returns the signer to plain
 redundancy. An attacker who watches the order (power analysis) can still
-aim the fault in each pass; the redundancy checks, infection and the
-final verification remain. Host tests (`test_slh_sign fault`) inject
-each fault in each pass.
+aim the fault at the same work in each pass: the passes then agree, the
+result verifies, and nothing else stops it; the lockout only bounds the
+misses. Host tests (`test_slh_sign fault`) inject each fault in each
+pass.
 
 The layer-tree shuffles cost 704 B of flash (T3W1 secmon, fast) and 0.6%
 of a signature on the Safe 7 (128s redundant 7,406 → 7,451 ms, SHRINCS
@@ -160,6 +162,73 @@ cached redundant 4,887 → 4,919 ms, progress bar on, 3 runs). The FORS and
 WOTS-signature shuffles cost 244 B of flash (248 B small), 14 B of session RAM for the FORS
 order, up to 64 B of stack for a chain order, and k RNG draws per pass plus
 len - 1 per WOTS signature.
+
+### What each shuffle buys
+
+Measured on the host (`tests/test_slh_shuffle_fault.c`, `make
+shuffle_fault`; the C signer, SLH-DSA-SHA2-128s, 1,000 fault pairs per
+build, 2026-12-22): the same fault at the same hash call of both passes,
+the call drawn uniformly over a pass. The fault is a flipped bit in a hash
+output, a skipped hash, or a skipped chain step. A leak is a released
+signature that is invalid, or in which a WOTS key signs another value than
+in the fault-free signature. Without shuffles 883 of 886 leaked signatures
+verify: a node faulted alike in both passes enters the authentication path
+and the root the next layer signs.
+
+The chance that the second fault lands on the work of the first, by where
+it lands (measured as leaks of draws in that place):
+
+| the fault lands in | share of a pass | shuffle | without it | with it |
+|---|--:|---|--:|--:|
+| a FORS tree | 7.7% | FORS-tree order | 1 (154 of 154) | 1/14 (10 of 154) |
+| a WOTS signature of a root | 0.3% | WOTS chain order | 1 (82 of 82 chain-step skips) | 1/35 (2 of 82) |
+| a layer-tree leaf | 91.8% | leaf order, the chain order on | 1/35 (50 of 1,836) | 1/17,920 (0 of 1,836) |
+| | | chain order in a leaf, the leaf order on | 1/512 (4 of 1,836) | 1/17,920 (0 of 1,836) |
+| | | both | 1 (1,610 of 1,836; the rest are top-layer faults, refused against PK.root) | 1/17,920 |
+
+Leaks per fault pair, by build (the default per-unit mode unless named):
+
+| build | a hash flipped or skipped | a chain step skipped |
+|---|--:|--:|
+| no shuffles (reference) | 88.6% | 88.6% |
+| all four (the default) | 0.5% (95%: 0.2 to 1.2) | 0.2% |
+| without the FORS-tree order | 7.8% | 0.2% |
+| without the WOTS chain order | 1.1% | 8.2% |
+| without the leaf order | 2.8% | 1.8% |
+| without the chain order in a leaf | 0.8% | 0.4% |
+| no shuffles, random delays (`SLH_RANDOM_DELAYS`) | 0.0% (95%: 0 to 0.4) | 0.2% |
+| per-step mode, its shuffles (no FORS order; the WOTS order has no effect) | 8.0% | 8.2% |
+| per-step mode, no shuffles | 88.6% | 88.6% |
+| per-step mode, no shuffles, random delays | 1.5 to 2.2% | 5.9% |
+| signature recomputation with verification, all four | 0.3% | 0.0% |
+| signature recomputation with verification, no shuffles | 88.3% | 80.6% |
+| signature recomputation without verification, no shuffles | 88.6% | 88.6% |
+
+- All four together make the second fault about 175 times harder (88.6%
+  to 0.5%; predicted from the places and chances above: 0.57%, the FORS
+  trees' 7.7% x 1/14 dominating).
+- Verification does not stop the attack: the leaked signatures verify.
+  Where it runs (the whole-signature modes) it catches the results that
+  do not, the chain steps skipped in a WOTS signature (80.6% against
+  88.6%).
+- Every miss is a detection: the passes disagree, the unit is refused and
+  counted, and `SLH_FAULT_LIMIT` detections refuse signing until a reset.
+  The count is in RAM unless `SLH_FAULT_STORE` keeps it, so without the
+  store the chances above are all an attacker has to overcome.
+- The places differ in what a hit is worth. A layer-tree fault makes a
+  WOTS key of the layer above sign another root; the higher the layer,
+  the more messages pass through that key (1 in 512 at the top of 128s).
+  A FORS fault makes a bottom-layer WOTS key sign another FORS key, which
+  serves only messages that land on the same bottom leaf (1 in 2^63).
+  The leaf and chain orders guard the first at 1/17,920; the FORS order
+  guards the second at 1/14.
+- Random delays alone did as well as the four shuffles here, but the
+  model favors them: it repeats the fault at the same call count. An
+  attacker who triggers on a leaf's power pattern re-synchronizes past a
+  delay, not past a shuffle.
+- Limits: a host model of the C signer with faults at hash calls; tree-node
+  hashes had 4 draws a build (2 of 4 leak without the leaf order, 0 of 4
+  with it).
 
 ## Shuffling compared with Prest and Thillard
 
@@ -260,6 +329,11 @@ On the host, against the real signing code with the HASH peripheral mocked
   three detections refuse further signing.
 - `test_steps_fuzz` drives the steps API with random calls; the
   `profiles` and `switches` targets build every mode and switch.
+- `make shuffle_fault` (`test_slh_shuffle_fault.c`) repeats one fault at
+  the same hash call of both passes, in builds with each shuffle off, each
+  redundancy mode, with and without verification and random delays; the
+  results are under "What each shuffle buys". Not part of `make test`
+  (19 builds, three fault models of 1,000 signatures each).
 
 Instruction-level faults on the compiled signer in each world that runs it on
 the HASH peripheral, T3W1's secmon and T3B1's kernel
@@ -294,12 +368,26 @@ one instruction bit flip) released the unit unchecked. `black_box(value)`
 does not force a re-read after a dominating comparison on that value. Where
 the intent is to read memory again (the C's `volatile`), use
 `*black_box(&place)`: the pointer is opaque, so the load is real. This is
-fixed in `single_confirmed` and in finish's `checked_w` token, and the
-Rust campaigns now find no leak of any kind.
+fixed in `single_confirmed` and in finish's `checked_w` token.
+
+A later run found the second weakness in Rust's form as well: both verdict
+checks compared with one loaded `OK_WORD`, so one glitch of three or four
+instructions that also skipped the infection released the corrupted unit.
+`black_box(OK_WORD)` has the flaw described above; every check after the
+first now loads the constant from memory (`ok_word()`).
+
+That leak showed in one simulator run and not in the next. The simulator
+mapped secmon's code writable, and a derailed run's write left stale
+translated blocks behind for the runs after it. The campaigns now run on a
+copy of the ELF with read-only code, and a deterministic sweep
+(`fisim/glitch_sweep.py`: every glitch of 1 to 8 instructions at every
+address of the attacked step, gated; pairs of single skips, reported) runs
+next to the simulator. Neither finds a leak in the Rust or the C signer.
 
 Not covered: faults inside the unit computation and the hash backends
 (stubbed in the simulation), and the same fault repeated in both passes (the
-shuffles and the final verification are the answer to that one).
+shuffles are the answer to that one, measured under "What each shuffle
+buys"; the final verification is not: such a signature verifies).
 
 ## Configuration
 
