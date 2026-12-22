@@ -8,9 +8,13 @@ use crate::{
 };
 use bitcoin::{
     bip32::{ChildNumber, DerivationPath, Fingerprint, KeySource, Xpub},
+    ecdsa,
+    hashes::Hash,
     psbt,
-    secp256k1::{PublicKey, Secp256k1, VerifyOnly},
-    CompressedPublicKey, Network, Script, ScriptBuf, TapLeafHash, Transaction, TxIn, TxOut,
+    secp256k1::{Message, PublicKey, Secp256k1, VerifyOnly, XOnlyPublicKey},
+    sighash::{EcdsaSighashType, Prevouts, SighashCache, TapSighashType},
+    taproot, CompressedPublicKey, Network, Script, ScriptBuf, TapLeafHash, Transaction, TxIn,
+    TxOut,
 };
 use std::collections::BTreeMap;
 use tracing::{debug, trace};
@@ -360,27 +364,195 @@ pub(crate) fn sign_tx(
     psbt: &psbt::Psbt,
     network: Network,
 ) -> Result<Transaction> {
+    let (signed_tx, _) = sign(client, psbt, network, true)?;
+    Ok(bitcoin::consensus::deserialize(&signed_tx)?)
+}
+
+/// Sign `psbt` and add the signatures to it, see [`Trezor::sign_psbt`].
+pub(crate) fn sign_psbt(
+    client: &mut Trezor,
+    psbt: &mut psbt::Psbt,
+    network: Network,
+) -> Result<()> {
+    check_sighash_types(psbt)?;
+    let (_, signatures) = sign(client, psbt, network, false)?;
+    // Only change the PSBT once every signature is valid.
+    let signatures = input_signatures(psbt, signatures)?;
+    for (psbt_input, signature) in psbt.inputs.iter_mut().zip(signatures) {
+        match signature {
+            InputSignature::Ecdsa(key, signature) => {
+                psbt_input.partial_sigs.insert(key, signature);
+            }
+            InputSignature::Taproot(signature) => psbt_input.tap_key_sig = Some(signature),
+        }
+    }
+    Ok(())
+}
+
+/// Signatures of inputs with the indexes of the inputs, as the device sends them.
+type DeviceSignatures = Vec<(usize, Vec<u8>)>;
+
+/// Sign the transaction of `psbt`. Returns the signed transaction serialized by the device, empty
+/// unless `serialize`, and the signatures of the inputs.
+fn sign(
+    client: &mut Trezor,
+    psbt: &psbt::Psbt,
+    network: Network,
+    serialize: bool,
+) -> Result<(Vec<u8>, DeviceSignatures)> {
     let change = change_account(client, psbt, network)?;
-    let mut req: protos::TxRequest = client.call(requests::sign_tx(&psbt.unsigned_tx, network))?;
-    // The device sends the signed transaction in parts along with its requests.
-    let mut signed_tx = Vec::new();
+    let mut sign_tx = requests::sign_tx(&psbt.unsigned_tx, network);
+    if !serialize {
+        sign_tx.set_serialize(false);
+    }
+    let mut req: protos::TxRequest = client.call(sign_tx)?;
+    // The device sends the signatures and the signed transaction in parts along with its
+    // requests.
+    let (mut signed_tx, mut signatures) = (Vec::new(), Vec::new());
     loop {
         if let Some(serialized) = req.serialized.as_ref() {
             signed_tx.extend_from_slice(serialized.serialized_tx());
+            if serialized.has_signature_index() && serialized.has_signature() {
+                let index = serialized.signature_index() as usize;
+                signatures.push((index, serialized.signature().to_vec()));
+            }
         }
         if req.request_type() == TxRequestType::TXFINISHED {
-            return Ok(bitcoin::consensus::deserialize(&signed_tx)?);
+            return Ok((signed_tx, signatures));
         }
         req = client.call(tx_ack(&req, psbt, network, change.as_ref())?)?;
     }
+}
+
+/// Check that the device can sign the inputs of `psbt` with the signature hash types that the
+/// PSBT requests. It only signs with `SIGHASH_ALL`, or `SIGHASH_DEFAULT` for Taproot.
+fn check_sighash_types(psbt: &psbt::Psbt) -> Result<()> {
+    for (index, psbt_input) in psbt.inputs.iter().enumerate() {
+        let Some(requested) = psbt_input.sighash_type else {
+            continue;
+        };
+        let (_, _, spent) = input_with_utxo(psbt, index)?;
+        let supported = match spent.script_pubkey.is_p2tr() {
+            true => psbt::PsbtSighashType::from(TapSighashType::Default),
+            false => psbt::PsbtSighashType::from(EcdsaSighashType::All),
+        };
+        if requested != supported {
+            return Err(Error::InvalidPsbt(format!(
+                "input {index} requests sighash type {requested}, the device signs with {supported}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// A signature of the device for an input of a PSBT.
+#[derive(Debug)]
+enum InputSignature {
+    /// ECDSA signature by the key.
+    Ecdsa(bitcoin::PublicKey, ecdsa::Signature),
+    /// Taproot key path signature.
+    Taproot(taproot::Signature),
+}
+
+/// The signatures of the inputs of `psbt` in their order, from the input indexes and signatures
+/// the device sent. Each input must have exactly one signature, which is valid for the
+/// transaction of the PSBT and the output that the input spends according to the PSBT.
+fn input_signatures(
+    psbt: &psbt::Psbt,
+    signatures: DeviceSignatures,
+) -> Result<Vec<InputSignature>> {
+    let count = psbt.unsigned_tx.input.len();
+    let mut by_input = vec![None; count];
+    for (index, signature) in signatures {
+        let slot = by_input.get_mut(index).ok_or(Error::InvalidSignature(index))?;
+        if slot.replace(signature).is_some() {
+            return Err(Error::InvalidSignature(index));
+        }
+    }
+    let spent = (0..count)
+        .map(|index| Ok(input_with_utxo(psbt, index)?.2.clone()))
+        .collect::<Result<Vec<_>>>()?;
+    let mut sighashes = SighashCache::new(&psbt.unsigned_tx);
+    let secp = Secp256k1::verification_only();
+    let mut verified = Vec::with_capacity(count);
+    for (index, signature) in by_input.into_iter().enumerate() {
+        let signature = signature
+            .and_then(|s| input_signature(psbt, index, &s, &spent, &mut sighashes, &secp))
+            .ok_or(Error::InvalidSignature(index))?;
+        verified.push(signature);
+    }
+    Ok(verified)
+}
+
+/// The `signature` of input `index` of `psbt` that the device sent, if it is valid. `spent` are
+/// the outputs that the inputs spend.
+fn input_signature(
+    psbt: &psbt::Psbt,
+    index: usize,
+    signature: &[u8],
+    spent: &[TxOut],
+    sighashes: &mut SighashCache<&Transaction>,
+    secp: &Secp256k1<VerifyOnly>,
+) -> Option<InputSignature> {
+    let psbt_input = &psbt.inputs[index];
+    let utxo = &spent[index];
+    let script = &utxo.script_pubkey;
+    let redeem_script = psbt_input.redeem_script.as_ref();
+    let (script_type, _) = script_types(script, redeem_script)?;
+    if script_type == InputScriptType::SPENDTAPROOT {
+        let signature = taproot::Signature::from_slice(signature).ok()?;
+        if signature.sighash_type != TapSighashType::Default {
+            return None;
+        }
+        let prevouts = Prevouts::All(spent);
+        let sighash = sighashes
+            .taproot_key_spend_signature_hash(index, &prevouts, signature.sighash_type)
+            .ok()?;
+        // The key of the output, i.e. the tweaked key that the device signs with. The signature
+        // of an input spending an output with script leaves is invalid, see `input_ack`.
+        let output_key = XOnlyPublicKey::from_slice(&script.as_bytes()[2..]).ok()?;
+        let message = Message::from_digest(sighash.to_byte_array());
+        secp.verify_schnorr(&signature.signature, &message, &output_key).ok()?;
+        return Some(InputSignature::Taproot(signature));
+    }
+
+    let key = *single(psbt_input.bip32_derivation.keys())?;
+    let sighash_type = EcdsaSighashType::All;
+    let sighash = match script_type {
+        InputScriptType::SPENDADDRESS => sighashes
+            .legacy_signature_hash(index, script, sighash_type.to_u32())
+            .ok()?
+            .to_byte_array(),
+        InputScriptType::SPENDWITNESS => sighashes
+            .p2wpkh_signature_hash(index, script, utxo.value, sighash_type)
+            .ok()?
+            .to_byte_array(),
+        InputScriptType::SPENDP2SHWITNESS => sighashes
+            .p2wpkh_signature_hash(index, redeem_script?, utxo.value, sighash_type)
+            .ok()?
+            .to_byte_array(),
+        _ => return None,
+    };
+    // The device sends the signature without the sighash type.
+    let signature = ecdsa::Signature {
+        signature: bitcoin::secp256k1::ecdsa::Signature::from_der(signature).ok()?,
+        sighash_type,
+    };
+    let message = Message::from_digest(sighash);
+    secp.verify_ecdsa(&message, &signature.signature, &key).ok()?;
+    Some(InputSignature::Ecdsa(bitcoin::PublicKey::new(key), signature))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use bitcoin::{
-        absolute::LockTime, bip32::Xpriv, hashes::Hash, transaction::Version, Amount, OutPoint,
-        Sequence, Txid, WPubkeyHash,
+        absolute::LockTime,
+        bip32::Xpriv,
+        key::TapTweak,
+        secp256k1::{Keypair, SecretKey},
+        transaction::Version,
+        Amount, OutPoint, Sequence, TapNodeHash, Txid, WPubkeyHash,
     };
     use protobuf::{EnumOrUnknown, MessageField};
     use protos::tx_request::TxRequestDetailsType;
@@ -616,5 +788,100 @@ mod tests {
         let mut req = request(TxRequestType::TXMETA, None, None);
         req.request_type = Some(EnumOrUnknown::from_i32(99));
         assert!(matches!(ack(&req, &psbt), Err(Error::MalformedTxRequest(_))));
+    }
+
+    /// A PSBT with a P2WPKH and a Taproot input, and their signatures in the form that the
+    /// device sends them, in reverse order. The Taproot input spends an output with the script
+    /// tree of `merkle_root`, but is signed like the device does, as if it had none.
+    fn signed_inputs(merkle_root: Option<TapNodeHash>) -> (psbt::Psbt, DeviceSignatures) {
+        let secp = Secp256k1::new();
+        let secret_key = |b| SecretKey::from_slice(&[b; 32]).unwrap();
+        let wpkh_key = CompressedPublicKey(PublicKey::from_secret_key(&secp, &secret_key(1)));
+        let keypair = Keypair::from_secret_key(&secp, &secret_key(2));
+        let tr_key = keypair.x_only_public_key().0;
+        let output = |sat, script_pubkey| TxOut { value: Amount::from_sat(sat), script_pubkey };
+        let spent = [
+            output(30_000, ScriptBuf::new_p2wpkh(&wpkh_key.wpubkey_hash())),
+            output(20_000, ScriptBuf::new_p2tr(&secp, tr_key, merkle_root)),
+        ];
+        let txid = Txid::from_byte_array([1; 32]);
+        let tx = Transaction {
+            version: Version::TWO,
+            lock_time: LockTime::ZERO,
+            input: (0..2)
+                .map(|vout| TxIn { previous_output: OutPoint { txid, vout }, ..Default::default() })
+                .collect(),
+            output: vec![output(45_000, spent[0].script_pubkey.clone())],
+        };
+        let mut psbt = psbt::Psbt::from_unsigned_tx(tx).unwrap();
+        let origin = |p| (Fingerprint::default(), DerivationPath::from_str(p).unwrap());
+        psbt.inputs[0].witness_utxo = Some(spent[0].clone());
+        psbt.inputs[0].bip32_derivation.insert(wpkh_key.0, origin("m/84h/0h/0h/0/0"));
+        psbt.inputs[1].witness_utxo = Some(spent[1].clone());
+        psbt.inputs[1].tap_key_origins.insert(tr_key, (vec![], origin("m/86h/0h/0h/0/0")));
+
+        let mut sighashes = SighashCache::new(&psbt.unsigned_tx);
+        let (script, value) = (&spent[0].script_pubkey, spent[0].value);
+        let sighash =
+            sighashes.p2wpkh_signature_hash(0, script, value, EcdsaSighashType::All).unwrap();
+        let message = Message::from_digest(sighash.to_byte_array());
+        let ecdsa = secp.sign_ecdsa(&message, &secret_key(1));
+        let prevouts = Prevouts::All(&spent);
+        let sighash = sighashes
+            .taproot_key_spend_signature_hash(1, &prevouts, TapSighashType::Default)
+            .unwrap();
+        let message = Message::from_digest(sighash.to_byte_array());
+        let tweaked = keypair.tap_tweak(&secp, None).to_keypair();
+        let schnorr = secp.sign_schnorr_no_aux_rand(&message, &tweaked);
+        let signatures =
+            vec![(1, schnorr.serialize().to_vec()), (0, ecdsa.serialize_der().to_vec())];
+        (psbt, signatures)
+    }
+
+    #[test]
+    fn test_input_signatures() {
+        let (psbt, signatures) = signed_inputs(None);
+        let verified = input_signatures(&psbt, signatures.clone()).unwrap();
+        let key = bitcoin::PublicKey::new(*psbt.inputs[0].bip32_derivation.keys().next().unwrap());
+        assert!(matches!(&verified[0], InputSignature::Ecdsa(k, _) if *k == key));
+        assert!(matches!(&verified[1], InputSignature::Taproot(_)));
+
+        let invalid = |psbt: &psbt::Psbt, signatures: DeviceSignatures| match input_signatures(
+            psbt, signatures,
+        ) {
+            Err(Error::InvalidSignature(index)) => Some(index),
+            other => panic!("unexpected result: {other:?}"),
+        };
+        // A missing, duplicate or extra signature.
+        assert_eq!(invalid(&psbt, signatures[..1].to_vec()), Some(0));
+        assert_eq!(invalid(&psbt, [&signatures[..], &signatures[..1]].concat()), Some(1));
+        assert_eq!(invalid(&psbt, [&signatures[..], &[(2, vec![])]].concat()), Some(2));
+        // The signatures of the other input.
+        let swapped = vec![(0, signatures[0].1.clone()), (1, signatures[1].1.clone())];
+        assert_eq!(invalid(&psbt, swapped), Some(0));
+        // The PSBT gives another key for the input.
+        let mut other_key = psbt.clone();
+        let origin = other_key.inputs[0].bip32_derivation.pop_first().unwrap().1;
+        let key = PublicKey::from_slice(&[2; 33]).unwrap();
+        other_key.inputs[0].bip32_derivation.insert(key, origin);
+        assert_eq!(invalid(&other_key, signatures.clone()), Some(0));
+        // The device can't sign for an output with script leaves.
+        let (psbt, signatures) = signed_inputs(Some(TapNodeHash::from_byte_array([7; 32])));
+        assert_eq!(invalid(&psbt, signatures), Some(1));
+    }
+
+    #[test]
+    fn test_sighash_types() {
+        let (mut psbt, _) = signed_inputs(None);
+        check_sighash_types(&psbt).unwrap();
+        psbt.inputs[0].sighash_type = Some(EcdsaSighashType::All.into());
+        psbt.inputs[1].sighash_type = Some(TapSighashType::Default.into());
+        check_sighash_types(&psbt).unwrap();
+
+        psbt.inputs[1].sighash_type = Some(TapSighashType::All.into());
+        assert!(matches!(check_sighash_types(&psbt), Err(Error::InvalidPsbt(_))));
+        psbt.inputs[1].sighash_type = None;
+        psbt.inputs[0].sighash_type = Some(EcdsaSighashType::SinglePlusAnyoneCanPay.into());
+        assert!(matches!(check_sighash_types(&psbt), Err(Error::InvalidPsbt(_))));
     }
 }

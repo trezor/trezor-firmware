@@ -29,14 +29,27 @@ impl Trezor {
         responses::address(&self.call(req)?, network)
     }
 
-    /// Sign the transaction of `psbt` and return it. The device signs every input with the key at
-    /// the path that the PSBT gives for it.
+    /// Sign the transaction of `psbt` and return it.
     ///
-    /// Outputs in the account of the inputs that the PSBT attributes to the device are change,
-    /// which the user does not need to confirm. Fails with [`crate::Error::InvalidPsbt`] if
-    /// such an output does not pay to the device.
+    /// Every input must be a single-sig input of the device (P2PKH, P2WPKH, P2SH-P2WPKH or BIP-86
+    /// Taproot) with exactly one key path in the PSBT. Multisig and inputs of other parties
+    /// (coinjoin, payjoin) are not supported.
+    ///
+    /// Outputs that the PSBT places in the inputs' account are change and are not shown to the
+    /// user. Fails with [`crate::Error::InvalidPsbt`] if one does not pay to the device.
     pub fn sign_tx(&mut self, psbt: &psbt::Psbt, network: Network) -> Result<Transaction> {
         sign_tx::sign_tx(self, psbt, network)
+    }
+
+    /// Like [`Trezor::sign_tx`], but add the signatures to `psbt` instead of returning the signed
+    /// transaction. Finalizing the PSBT is up to the caller.
+    ///
+    /// Signs with `SIGHASH_ALL`, or `SIGHASH_DEFAULT` for Taproot; other requested types fail with
+    /// [`crate::Error::InvalidPsbt`]. The signatures are verified against the PSBT and added to
+    /// `partial_sigs` or `tap_key_sig`. If any is missing or invalid, this fails with
+    /// [`crate::Error::InvalidSignature`] and leaves the PSBT unchanged.
+    pub fn sign_psbt(&mut self, psbt: &mut psbt::Psbt, network: Network) -> Result<()> {
+        sign_tx::sign_psbt(self, psbt, network)
     }
 
     /// Sign `message`, normalized to Unicode NFC, with the key at `path`.

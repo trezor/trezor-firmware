@@ -93,6 +93,11 @@ pub enum Error {
     #[cfg(feature = "bitcoin")]
     #[error("unsupported script: {0}")]
     UnsupportedScript(bitcoin::ScriptBuf),
+    /// The device did not provide a valid signature of the PSBT input with this index, e.g.
+    /// because the PSBT does not describe the input or the output it spends consistently.
+    #[cfg(feature = "bitcoin")]
+    #[error("no valid signature of input {0}")]
+    InvalidSignature(usize),
     /// Error encoding/decoding a Bitcoin data structure.
     #[cfg(feature = "bitcoin")]
     #[error(transparent)]

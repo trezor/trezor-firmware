@@ -571,6 +571,7 @@ mod tests {
             sighash::{Prevouts, SighashCache, TapSighashType},
             Amount, CompressedPublicKey, Network, OutPoint, ScriptBuf, Transaction, TxIn, TxOut,
         };
+        use std::collections::BTreeMap;
 
         let mut emulator = init_emulator();
         let secp = Secp256k1::new();
@@ -683,6 +684,22 @@ mod tests {
         let output_key = XOnlyPublicKey::from_slice(&tr_script.as_bytes()[2..]).unwrap();
         let message = Message::from_digest(sighash.to_byte_array());
         secp.verify_schnorr(&signature, &message, &output_key).unwrap();
+
+        // Signing the PSBT adds the same ECDSA signatures, which are deterministic, under the keys
+        // of the inputs, and a valid Taproot signature.
+        let mut signed_psbt = psbt.clone();
+        emulator.sign_psbt(&mut signed_psbt, Network::Testnet).unwrap();
+        for (index, key) in [(0, wpkh_key), (1, sh_key)] {
+            let witness = &signed.input[index].witness;
+            let signature = ecdsa::Signature::from_slice(witness.nth(0).unwrap()).unwrap();
+            let expected = BTreeMap::from([(bitcoin::PublicKey::from(key), signature)]);
+            assert_eq!(signed_psbt.inputs[index].partial_sigs, expected);
+            assert_eq!(signed_psbt.inputs[index].tap_key_sig, None);
+        }
+        let signature = signed_psbt.inputs[2].tap_key_sig.unwrap();
+        assert_eq!(signature.sighash_type, TapSighashType::Default);
+        secp.verify_schnorr(&signature.signature, &message, &output_key).unwrap();
+        assert!(signed_psbt.inputs[2].partial_sigs.is_empty());
     }
 
     /// Outputs in the account of the inputs whose keys the PSBT attributes to the device are
@@ -790,12 +807,22 @@ mod tests {
             let signed = emulator.sign_tx(&psbt, Network::Testnet).unwrap();
             // The device created the change output from its path, the same as in the PSBT.
             assert_eq!(signed.output, psbt.unsigned_tx.output, "{purpose}");
+            // The signature added to the PSBT is valid for its outputs.
+            let mut signed_psbt = psbt.clone();
+            emulator.sign_psbt(&mut signed_psbt, Network::Testnet).unwrap();
+            let input = &signed_psbt.inputs[0];
+            let signatures = input.partial_sigs.len() + usize::from(input.tap_key_sig.is_some());
+            assert_eq!(signatures, 1, "{purpose}");
 
             // The PSBT attributes the key of the other wallet to the device.
             (psbt.outputs[2].bip32_derivation, psbt.outputs[2].tap_key_origins) =
                 origins(other_key, fingerprint, &other_path);
             let account = flows::sign_tx::change_account(&mut emulator, &psbt, Network::Testnet);
             assert!(matches!(account, Err(Error::InvalidPsbt(_))), "{purpose}");
+            let unsigned = psbt.clone();
+            let result = emulator.sign_psbt(&mut psbt, Network::Testnet);
+            assert!(matches!(result, Err(Error::InvalidPsbt(_))), "{purpose}");
+            assert_eq!(psbt, unsigned, "{purpose}");
         }
     }
 
@@ -805,9 +832,10 @@ mod tests {
     #[serial]
     fn test_sign_tx_p2pkh() {
         use bitcoin::{
-            bip32::Fingerprint, consensus::encode::deserialize_hex, psbt::Psbt, Network, ScriptBuf,
-            Transaction,
+            bip32::Fingerprint, consensus::encode::deserialize_hex, ecdsa, psbt::Psbt, Network,
+            ScriptBuf, Transaction,
         };
+        use std::collections::BTreeMap;
 
         let mut emulator = init_emulator();
         // Transaction b893aeed4b12227b6f5348d7f6cb84ba2cda2ba70a41933a25f363b9d2fc2cf9.
@@ -825,6 +853,15 @@ mod tests {
         psbt.inputs[0].bip32_derivation.insert(xpub.public_key, (fingerprint, path));
 
         assert_eq!(emulator.sign_tx(&psbt, Network::Bitcoin).unwrap(), tx);
+
+        // Signing the PSBT gives the signature in the transaction, the first push of its input
+        // script.
+        emulator.sign_psbt(&mut psbt, Network::Bitcoin).unwrap();
+        let push = tx.input[0].script_sig.instructions().next().unwrap().unwrap();
+        let signature = ecdsa::Signature::from_slice(push.push_bytes().unwrap().as_bytes());
+        let key = bitcoin::PublicKey::new(xpub.public_key);
+        let expected = BTreeMap::from([(key, signature.unwrap())]);
+        assert_eq!(psbt.inputs[0].partial_sigs, expected);
     }
 
     #[test]
