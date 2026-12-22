@@ -42,8 +42,8 @@ small = []
 xxl = []
 # The firmware's selection (SLH_DEFINES_SECURE, as the C signer reads it in
 # the same image), on top of the features: SLH_HAVE_SHRINCS (default 1),
-# SLH_HAVE_BONSAI, SLH_HAVE_LEANSPHINCS160, SLH_HAVE_LEANSPHINCS128, SLH_HAVE_128_24
-# (default 0; leanSPHINCS-160 1 in SLH_PROFILE_SECURE=full), SLH_HASH_SHA2_HW
+# SLH_HAVE_BONSAI, SLH_HAVE_LEANSPHINCS160, SLH_HAVE_LEANSPHINCS128, SLH_HAVE_128_24,
+# SLH_HAVE_128F (default 0; leanSPHINCS-160 1 in SLH_PROFILE_SECURE=full), SLH_HASH_SHA2_HW
 # (stm32-hash, default 1); the SLH_RUST_* switches from a variant and the
 # model's row (variants.txt: smallft unless SLH_RUST_VARIANT names another).
 # SLH_SMALL, SLH_RUST_XXL and SLH_MAX_* apply without it.
@@ -137,6 +137,12 @@ bonsai = []
 leansphincs160 = []
 leansphincs128 = []
 p128-24 = []
+# SLH_HAVE_128F: FIPS 205's SLH-DSA-*-128f parameter set (22 layers, 33
+# FORS trees), on the backends of 128s. With it the crate's own limits are
+# 22 layers and 33 trees (build.rs), and the set of FORS trees a pass has
+# done is 64 bits wide; a firmware build (`defines`) states those limits
+# itself (SLH_MAX_D=22 SLH_MAX_K=33) or does not compile.
+p128f = []
 # SLH_TEST_HOOKS: fault injection for host tests; never in a release.
 test-hooks = []
 

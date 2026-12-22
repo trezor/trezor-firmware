@@ -34,7 +34,8 @@ xxl = []
 # SLH_HAVE_BONSAI, SLH_HAVE_LEANSPHINCS160, SLH_HAVE_LEANSPHINCS128, SLH_HAVE_128_24
 # (default 0; leanSPHINCS-160 1 in SLH_PROFILE_SECURE=full), SLH_HASH_SHA2_HW
 # (stm32-hash, default 1). SLH_SMALL, SLH_RUST_XXL and SLH_MAX_* apply
-# without it.
+# without it, and SLH_HAVE_128F=1 adds SLH-DSA-*-128f to this package (with
+# SLH_MAX_D=22 SLH_MAX_K=33; build.rs).
 defines = ["dep:trezor-slh-ffi"]
 # The image's SHA-256 compression, BLAKE2 and Keccak-f[1600] instead of the
 # crate's own (SLH_RUST_EXTERN=1 with `defines`): through ffi/ (the C side
@@ -112,6 +113,7 @@ bonsai = []
 leansphincs160 = []
 leansphincs128 = []
 p128-24 = []
+p128f = []
 # SLH_TEST_HOOKS: fault injection for host tests; never in a release.
 test-hooks = []
 

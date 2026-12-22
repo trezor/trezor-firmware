@@ -3,13 +3,14 @@
 //!
 //! # Signature limits
 //!
-//! Every set but 128s is designed for a limited number of signatures per
-//! key. The limit holds over every copy of the key (each device restored
-//! from the same seed), and no verifier can enforce it:
+//! Every set but 128s and 128f is designed for a limited number of
+//! signatures per key. The limit holds over every copy of the key (each
+//! device restored from the same seed), and no verifier can enforce it:
 //!
 //! | set | limit per key | source |
 //! |---|---|---|
 //! | `PARAMS_128S` | 2^64 signatures | FIPS 205 |
+//! | `PARAMS_128F` | 2^64 signatures | FIPS 205 |
 //! | `PARAMS_128_24` | 2^24 signatures ("strict") | SP 800-230 (draft) |
 //! | `PARAMS_SHRINCS` | 2^40 signatures | BIP 363, stateless path |
 //! | `PARAMS_BONSAI` | 2^21 signatures | ZIP 274, regular key |
@@ -134,6 +135,21 @@ pub const PARAMS_128S: Params = Params {
     ..BASE
 };
 
+#[cfg(slh_p128f)]
+/// FIPS 205 SLH-DSA-*-128f: 22 layers of height 3, FORS 33 x 2^6; up to
+/// 2^64 signatures per key.
+pub const PARAMS_128F: Params = Params {
+    name: "128f",
+    n: 16,
+    d: 22,
+    height: heights([3; 22]),
+    live: heights([3; 22]),
+    wots: wots(35, 16, false),
+    k: 33,
+    a: 6,
+    ..BASE
+};
+
 #[cfg(slh_p128_24)]
 /// NIST SP 800-230 (initial public draft) SLH-DSA-*-128-24: one tree of
 /// height 22, FORS 6 x 2^24, w 4; at most 2^24 signatures per key.
@@ -236,6 +252,8 @@ pub const PARAMS_LEANSPHINCS128: Params = Params {
 /// custody key and leanSPHINCS-128).
 pub const PARAMS_ALL: &[&Params] = &[
     &PARAMS_128S,
+    #[cfg(slh_p128f)]
+    &PARAMS_128F,
     #[cfg(slh_p128_24)]
     &PARAMS_128_24,
     #[cfg(slh_shrincs)]

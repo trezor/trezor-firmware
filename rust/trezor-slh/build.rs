@@ -9,7 +9,7 @@ fn main() {
     // The firmware's benchmark build selects the C signer by its defines
     // (SLH_DEFINES_SECURE, core/embed/sec/slh/build.rs); the Rust one in the
     // same image follows them: SLH_SMALL=1 is `small`, SLH_RUST_XXL=1 is
-    // `xxl`, SLH_MAX_* set the limits.
+    // `xxl`, SLH_MAX_* set the limits (SLH-DSA-*-128f's too: below).
     println!("cargo::rerun-if-env-changed=SLH_DEFINES_SECURE");
     let defines = std::env::var("SLH_DEFINES_SECURE").unwrap_or_default();
     let define = |name: &str| -> Option<String> {
@@ -53,6 +53,22 @@ fn main() {
     let profile = f("defines") && std::env::var("SLH_PROFILE_SECURE").map_or(true, |p| p != "full");
     let pick = |full: usize, prof: usize| if profile { prof } else { full };
     let n = limit("SLH_MAX_N", pick(32, 16));
+    // SLH-DSA-*-128f: the feature, or with `defines` SLH_HAVE_128F=1 as the
+    // other schemes (below); in a multi-variant image's instance packages
+    // (instances/, whose features are fixed) SLH_HAVE_128F=1 too, so every
+    // signer of an image has the set. Its limits (22 layers, 33 FORS trees)
+    // are no profile's and no other set's: a firmware build states them
+    // next to the switch (SLH_MAX_D=22 SLH_MAX_K=33), as for the C signer
+    // (slh_config.h), and lib.rs stops a build where they are too small.
+    // Only the crate's own builds (the feature, no `defines`) take them as
+    // defaults; without the feature the limits stay 7 and 24, and the set
+    // of FORS trees done 32 bits wide.
+    let instance = std::env::var("CARGO_PKG_NAME").is_ok_and(|p| p != "trezor-slh");
+    let p128f = f("p128f")
+        || ((f("defines") || instance) && define("SLH_HAVE_128F").is_some_and(|v| v != "0"));
+    let own_128f = f("p128f") && !f("defines");
+    let max_d = limit("SLH_MAX_D", if own_128f { 22 } else { 7 });
+    let max_k = limit("SLH_MAX_K", pick(if own_128f { 33 } else { 24 }, 14));
     // The schemes and the HASH peripheral backend: the features, or with
     // `defines` the C's switches.
     let from_defines = f("defines");
@@ -94,13 +110,12 @@ fn main() {
         format!(
             "/// Largest hash output n.\npub const MAX_N: usize = {n};\n\
              /// Largest SK.seed / SK.prf (leanSPHINCS: 32 bytes).\npub const MAX_SK: usize = {sk};\n\
-             /// Most hypertree layers (128s: 7).\npub const MAX_D: usize = {};\n\
-             /// Most FORS trees (leanSPHINCS-128: 24).\npub const MAX_K: usize = {};\n\
+             /// Most hypertree layers (128s: 7; 128f: 22).\npub const MAX_D: usize = {max_d};\n\
+             /// Most FORS trees (leanSPHINCS-128: 24; 128f: 33).\n\
+             pub const MAX_K: usize = {max_k};\n\
              /// Largest tree height, hypertree layer or FORS (SP 800-230 128-24: 24).\n\
              pub const MAX_TREE_H: usize = {};\n\
              /// Most WOTS chains (SP 800-230 128-24: 68).\npub const MAX_WOTS_LEN: usize = {};\n",
-            limit("SLH_MAX_D", 7),
-            limit("SLH_MAX_K", pick(24, 14)),
             limit("SLH_MAX_TREE_H", pick(24, 13)),
             limit("SLH_MAX_WOTS_LEN", pick(68, 35)),
         ),
@@ -203,9 +218,10 @@ fn main() {
         ("slh_leansphincs160", leansphincs160),
         ("slh_leansphincs128", leansphincs128),
         ("slh_p128_24", p128_24),
+        ("slh_p128f", p128f),
         // The set of FORS trees a pass has done: 64 bits where the limit
         // allows more than 32 trees (steps.rs).
-        ("slh_fors64", limit("SLH_MAX_K", pick(24, 14)) > 32),
+        ("slh_fors64", max_k > 32),
         ("slh_stm32_hash", stm32_hash),
         // Per primitive: SLH_RUST_EXTERN=1 shares SHA-256 and Keccak (BLAKE2
         // stays the crate's: the shim through trezor-crypto's streaming API

@@ -35,7 +35,8 @@
 //! The schemes on top, each behind its feature (`shrincs` on by default):
 //! `shrincs` (BIP 363, stateless path), `bonsai` (ZIP 274, regular and
 //! custody keys, on BLAKE2), `leansphincs160` and `leansphincs128`
-//! (leanSPHINCS, on Keccak-256), and SP 800-230's 128-24 set (`p128-24`).
+//! (leanSPHINCS, on Keccak-256), SP 800-230's 128-24 set (`p128-24`) and
+//! FIPS 205's SLH-DSA-*-128f (`p128f`).
 //! Not ported: the STM32 HASH-peripheral backend.
 
 // Nightly's optimize attribute: `hot`, and the HASH backend's WOTS-key routine
@@ -129,6 +130,8 @@ pub use hash::Shake128;
 pub use hash::{Backend, HashCtx, MsgFamily, Stream, TreeOut, WotsParams};
 #[cfg(slh_p128_24)]
 pub use params::PARAMS_128_24;
+#[cfg(slh_p128f)]
+pub use params::PARAMS_128F;
 #[cfg(slh_leansphincs128)]
 pub use params::PARAMS_LEANSPHINCS128;
 #[cfg(slh_leansphincs160)]
@@ -150,8 +153,17 @@ include!(concat!(env!("OUT_DIR"), "/limits.rs"));
 /// tree index and the bottom leaf index (FIPS 205 layout).
 pub const MAX_DIGEST: usize =
     (MAX_K * MAX_TREE_H).div_ceil(8) + (MAX_D * MAX_TREE_H).div_ceil(8) + MAX_TREE_H.div_ceil(8);
-/// The largest signature of the ported parameter sets (128s).
-pub const MAX_SIG_BYTES: usize = 7856;
+// SLH-DSA-*-128f needs the limits of its 22 layers and 33 FORS trees: the
+// crate's own builds have them with `p128f`, a firmware build states them
+// (the rule of slh_config.h, where the C stops with #error).
+#[cfg(slh_p128f)]
+const _: () = assert!(
+    MAX_D >= 22 && MAX_K >= 33,
+    "`p128f` (SLH_HAVE_128F) needs SLH_MAX_D >= 22 and SLH_MAX_K >= 33"
+);
+/// The largest signature of the ported parameter sets (128s; 128f where
+/// built).
+pub const MAX_SIG_BYTES: usize = if cfg!(slh_p128f) { 17088 } else { 7856 };
 /// The largest part a per-step redundant step stages: a FORS tree's secret
 /// leaf and auth path (`SLH_SIGN_PART_MAX`).
 pub const PART_MAX: usize = (MAX_TREE_H + 1) * MAX_N;
