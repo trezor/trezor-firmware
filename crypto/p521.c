@@ -1054,7 +1054,13 @@ static int scalar_wnaf(int8_t digits[WNAF_DIGITS],
       if (digit > 0) {
         k[0] -= (uint32_t)digit;
       } else {
-        k[0] += (uint32_t)-digit;
+        // Add with carry: k[0] may be near 0xffffffff.
+        uint32_t add = (uint32_t)-digit;
+        for (int i = 0; i < 18 && add; i++) {
+          uint64_t cur = (uint64_t)k[i] + add;
+          k[i] = (uint32_t)cur;
+          add = (uint32_t)(cur >> 32);
+        }
       }
     }
     digits[pos++] = (int8_t)digit;

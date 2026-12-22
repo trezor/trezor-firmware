@@ -40,6 +40,7 @@
 #include "messages.h"
 #include "messages.pb.h"
 #include "oled.h"
+#include "p384.h"
 #include "p521.h"
 #include "pinmatrix.h"
 #include "protect.h"
