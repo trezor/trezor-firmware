@@ -36,7 +36,7 @@
 #define SLH_PROF_K 14
 #define SLH_PROF_TREE_H 13
 #define SLH_PROF_WOTS_LEN 35
-#define SLH_PROF_EIP8141 0  // leanSPHINCS as EIP-8141 pins it
+#define SLH_PROF_LEANSPHINCS160 0  // leanSPHINCS-160 as EIP-8141 pins it
 #if SLH_HASH_SHA2_HW && !defined(SLH_HASH_KECCAK)
 #define SLH_HASH_KECCAK 0  // the HASH peripheral: no SHAKE
 #endif
@@ -46,7 +46,7 @@
 #define SLH_PROF_K 24
 #define SLH_PROF_TREE_H 24
 #define SLH_PROF_WOTS_LEN 53
-#define SLH_PROF_EIP8141 1
+#define SLH_PROF_LEANSPHINCS160 1
 #endif
 
 #ifndef SLH_MAX_N
@@ -73,8 +73,8 @@
 #ifndef SLH_HAVE_SHRINCS
 #define SLH_HAVE_SHRINCS 1
 #endif
-// Bonsai (ZIP 274) and leanSPHINCS as EIP-8504 specifies it (EthLib):
-// off in every profile, SLH_HAVE_BONSAI=1 and SLH_HAVE_EIP8504=1 build
+// Bonsai (ZIP 274) and leanSPHINCS-128 as EIP-8504 specifies it (EthLib):
+// off in every profile, SLH_HAVE_BONSAI=1 and SLH_HAVE_LEANSPHINCS128=1 build
 // them (Bonsai with its BLAKE2 backend).
 #ifndef SLH_HAVE_BONSAI
 #define SLH_HAVE_BONSAI 0
@@ -90,25 +90,28 @@
 #if SLH_HAVE_128_24 && (SLH_MAX_WOTS_LEN < 68 || SLH_MAX_TREE_H < 24)
 #error "SLH_HAVE_128_24 needs SLH_MAX_WOTS_LEN >= 68 and SLH_MAX_TREE_H >= 24"
 #endif
-#ifndef SLH_HAVE_EIP8141
-#define SLH_HAVE_EIP8141 SLH_PROF_EIP8141
+#ifndef SLH_HAVE_LEANSPHINCS160
+#define SLH_HAVE_LEANSPHINCS160 SLH_PROF_LEANSPHINCS160
 #endif
-#ifndef SLH_HAVE_EIP8504
-#define SLH_HAVE_EIP8504 0
+#ifndef SLH_HAVE_LEANSPHINCS128
+#define SLH_HAVE_LEANSPHINCS128 0
 #endif
 // SK.seed and SK.prf: n bytes, 32 in both leanSPHINCS sets.
-#define SLH_MAX_SK \
-  ((SLH_HAVE_EIP8504 || SLH_HAVE_EIP8141) && SLH_MAX_N < 32 ? 32 : SLH_MAX_N)
+#define SLH_MAX_SK                                                        \
+  ((SLH_HAVE_LEANSPHINCS128 || SLH_HAVE_LEANSPHINCS160) && SLH_MAX_N < 32 \
+       ? 32                                                               \
+       : SLH_MAX_N)
 
 // Building blocks of the sets above (0: left out, those sets refused).
-#ifndef SLH_HAVE_WOTSC  // WOTS+C: the drafts and EIP-8504
-#define SLH_HAVE_WOTSC (SLH_HAVE_BONSAI || SLH_HAVE_EIP8504 || SLH_HAVE_EIP8141)
+#ifndef SLH_HAVE_WOTSC  // WOTS+C: the drafts and leanSPHINCS-128
+#define SLH_HAVE_WOTSC \
+  (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS128 || SLH_HAVE_LEANSPHINCS160)
 #endif
 #ifndef SLH_HAVE_PRUNING  // trees with fewer kept leaves: the drafts
-#define SLH_HAVE_PRUNING (SLH_HAVE_BONSAI || SLH_HAVE_EIP8141)
+#define SLH_HAVE_PRUNING (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS160)
 #endif
 #ifndef SLH_HAVE_BULK  // secrets from one stream per tree: leanSPHINCS
-#define SLH_HAVE_BULK SLH_HAVE_EIP8141
+#define SLH_HAVE_BULK SLH_HAVE_LEANSPHINCS160
 #endif
 
 // Implementation: fast (0, the default) or small (1); the same signatures.
@@ -311,5 +314,5 @@
   SLH_SIG_MAX_(                                                            \
       SLH_SIG_MAX_(SLH_HAVE_128S ? 7856 : 0, SLH_HAVE_SHRINCS ? 5777 : 0), \
       SLH_SIG_MAX_(SLH_SIG_MAX_(SLH_HAVE_BONSAI ? 7812 : 0,                \
-                                SLH_HAVE_EIP8141 ? 6772 : 0),              \
-                   SLH_HAVE_EIP8504 ? 7740 : 0))
+                                SLH_HAVE_LEANSPHINCS160 ? 6772 : 0),       \
+                   SLH_HAVE_LEANSPHINCS128 ? 7740 : 0))

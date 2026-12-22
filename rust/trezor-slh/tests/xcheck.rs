@@ -94,14 +94,14 @@ fn sets() -> Vec<Params> {
         set("sk33", 16, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 4, 4, 33, D),
         set("sk32", 16, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 4, 4, 32, D),
         set("mode-zip274", 20, &[(8, 7), (8, 7), (16, 9)], 53, 8, false, 232, 1, 18, 10, 0, MsgMode::Zip274),
-        set("mode-eip8504", 16, &[(8, 8), (8, 8), (10, 10)], 64, 4, false, 128, 0, 24, 10, 32, MsgMode::Eip8504),
-        set("mode-eip8141", 20, &[(5, 5), (5, 5), (20, 10)], 40, 16, true, 375, 0, 17, 10, 32, MsgMode::Eip8141),
+        set("mode-leansphincs128", 16, &[(8, 8), (8, 8), (10, 10)], 64, 4, false, 128, 0, 24, 10, 32, MsgMode::LeanSphincs128),
+        set("mode-leansphincs160", 20, &[(5, 5), (5, 5), (20, 10)], 40, 16, true, 375, 0, 17, 10, 32, MsgMode::LeanSphincs160),
         set("tiny-zip", 20, &[(4, 4), (6, 4)], 53, 8, false, 186, 1, 4, 5, 0, MsgMode::Zip274),
-        set("tiny-8141", 20, &[(3, 3), (6, 4)], 40, 16, true, 300, 0, 4, 5, 32, MsgMode::Eip8141),
-        set("tiny-8504", 16, &[(3, 3), (4, 4)], 64, 4, false, 96, 0, 4, 5, 32, MsgMode::Eip8504),
+        set("tiny-8141", 20, &[(3, 3), (6, 4)], 40, 16, true, 300, 0, 4, 5, 32, MsgMode::LeanSphincs160),
+        set("tiny-8504", 16, &[(3, 3), (4, 4)], 64, 4, false, 96, 0, 4, 5, 32, MsgMode::LeanSphincs128),
         PARAMS_128S,
         set("shrincs", 16, &[(9, 9); 5], 35, 16, false, 0, 0, 10, 13, 0, D),
-        set("eip8141", 20, &[(5, 5), (5, 5), (20, 10)], 40, 16, true, 375, 0, 17, 10, 32, MsgMode::Eip8141),
+        set("leansphincs160", 20, &[(5, 5), (5, 5), (20, 10)], 40, 16, true, 375, 0, 17, 10, 32, MsgMode::LeanSphincs160),
     ]
 }
 
@@ -120,9 +120,9 @@ fn backend(name: &str) -> Option<&'static dyn Backend> {
         "shake128" => Some(&trezor_slh::Shake128),
         #[cfg(feature = "bonsai")]
         "blake2" => Some(&trezor_slh::Blake2),
-        #[cfg(feature = "eip8504")]
+        #[cfg(feature = "leansphincs128")]
         "keccak" => Some(&trezor_slh::Keccak),
-        #[cfg(feature = "eip8141")]
+        #[cfg(feature = "leansphincs160")]
         "keccak-c" => Some(&trezor_slh::KeccakC),
         #[allow(unreachable_patterns)]
         "blake2" | "keccak" | "keccak-c" => None,

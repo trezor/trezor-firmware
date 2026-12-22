@@ -23,7 +23,7 @@ mod b2;
 #[cfg(slh_bonsai)]
 pub mod blake2;
 pub mod keccak;
-#[cfg(any(feature = "shake", slh_eip8141, slh_eip8504))]
+#[cfg(any(feature = "shake", slh_leansphincs160, slh_leansphincs128))]
 mod keccak_backends;
 #[cfg(feature = "sha2")]
 mod sha2;
@@ -35,9 +35,9 @@ pub mod stm32_hash;
 
 #[cfg(slh_bonsai)]
 pub use b2::Blake2;
-#[cfg(slh_eip8504)]
+#[cfg(slh_leansphincs128)]
 pub use keccak_backends::Keccak;
-#[cfg(slh_eip8141)]
+#[cfg(slh_leansphincs160)]
 pub use keccak_backends::KeccakC;
 #[cfg(feature = "shake")]
 pub use keccak_backends::Shake128;
@@ -57,7 +57,7 @@ use crate::{MAX_N, MAX_SK};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MsgFamily {
     /// With its own T (address types 10 and 11): the schemes' backends.
-    #[cfg(any(slh_bonsai, slh_eip8141, slh_eip8504))]
+    #[cfg(any(slh_bonsai, slh_leansphincs160, slh_leansphincs128))]
     T,
     /// FIPS 205 SLH-DSA-SHA2 category 1: HMAC-SHA-256 and MGF1-SHA-256.
     Sha2,
@@ -71,9 +71,9 @@ impl MsgFamily {
     /// backend for it).
     #[inline]
     pub(crate) fn of<B: Backend + ?Sized>(backend: &B) -> Self {
-        #[cfg(any(feature = "shake", slh_bonsai, slh_eip8141, slh_eip8504))]
+        #[cfg(any(feature = "shake", slh_bonsai, slh_leansphincs160, slh_leansphincs128))]
         return backend.msg_family();
-        #[cfg(not(any(feature = "shake", slh_bonsai, slh_eip8141, slh_eip8504)))]
+        #[cfg(not(any(feature = "shake", slh_bonsai, slh_leansphincs160, slh_leansphincs128)))]
         {
             let _ = backend;
             MsgFamily::Sha2
@@ -252,7 +252,7 @@ pub enum Stream {
     /// A SHA-256 stream.
     Sha256(sha256::Sha256),
     /// A Keccak sponge.
-    #[cfg(any(feature = "shake", slh_eip8141, slh_eip8504))]
+    #[cfg(any(feature = "shake", slh_leansphincs160, slh_leansphincs128))]
     Keccak(keccak::Sponge),
     /// A BLAKE2b stream.
     #[cfg(slh_bonsai)]
@@ -268,7 +268,7 @@ impl Stream {
         match self {
             Stream::Empty => {}
             Stream::Sha256(s) => s.wipe(),
-            #[cfg(any(feature = "shake", slh_eip8141, slh_eip8504))]
+            #[cfg(any(feature = "shake", slh_leansphincs160, slh_leansphincs128))]
             Stream::Keccak(s) => s.wipe(),
             #[cfg(slh_bonsai)]
             Stream::Blake2b(s) => s.wipe(),

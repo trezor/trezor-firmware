@@ -101,7 +101,7 @@ delay in pass 2 hits different work:
 - WOTS chains (`SLH_SHUFFLE_WOTS`): every WOTS signature's chains in a fresh
   order (34 in 35 for 128s), in the passes that sign a WOTS signature
   whole (see below); not with secrets drawn in bulk from one stream
-  (EIP-8141), whose chains follow the stream.
+  (leanSPHINCS-160), whose chains follow the stream.
 - Layer-tree leaves (`SLH_SHUFFLE_LEAVES`): signing builds each layer tree
   in a random two-level order. The tree is cut into 2^5 parts, built in a
   random order, each cut the same way down to the leaves; then each cut

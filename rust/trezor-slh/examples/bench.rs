@@ -205,35 +205,35 @@ fn schemes(iters: u32) {
         });
         row("bonsai", k, s, r);
     }
-    #[cfg(feature = "eip8141")]
+    #[cfg(feature = "leansphincs160")]
     {
-        use trezor_slh::eip8141;
+        use trezor_slh::leansphincs160;
         let mut key = None;
         let k = per(iters, || {
-            key = Some(eip8141::keygen(&seed[..32], Some(&mut cache)).unwrap())
+            key = Some(leansphincs160::keygen(&seed[..32], Some(&mut cache)).unwrap())
         });
         let key = key.unwrap();
         let s = per(iters, || {
-            eip8141::sign(&mut plat, &key, &msg, Some(&cache), Fast, &mut sig)
+            leansphincs160::sign(&mut plat, &key, &msg, Some(&cache), Fast, &mut sig)
         });
         let r = per(iters, || {
-            eip8141::sign(&mut plat, &key, &msg, Some(&cache), Redundant, &mut sig)
+            leansphincs160::sign(&mut plat, &key, &msg, Some(&cache), Redundant, &mut sig)
         });
-        row("eip8141", k, s, r);
+        row("leansphincs160", k, s, r);
     }
-    #[cfg(feature = "eip8504")]
+    #[cfg(feature = "leansphincs128")]
     {
-        use trezor_slh::eip8504;
+        use trezor_slh::leansphincs128;
         let mut key = None;
         let k = per(iters, || {
-            key = Some(eip8504::keygen(&seed[..32], Some(&mut cache)).unwrap())
+            key = Some(leansphincs128::keygen(&seed[..32], Some(&mut cache)).unwrap())
         });
         let key = key.unwrap();
         let s = per(iters, || {
-            eip8504::sign(&mut plat, &key, &msg[..32], Some(&cache), Fast, &mut sig)
+            leansphincs128::sign(&mut plat, &key, &msg[..32], Some(&cache), Fast, &mut sig)
         });
         let r = per(iters, || {
-            eip8504::sign(
+            leansphincs128::sign(
                 &mut plat,
                 &key,
                 &msg[..32],
@@ -242,6 +242,6 @@ fn schemes(iters: u32) {
                 &mut sig,
             )
         });
-        row("eip8504", k, s, r);
+        row("leansphincs128", k, s, r);
     }
 }

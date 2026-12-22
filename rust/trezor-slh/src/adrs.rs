@@ -5,15 +5,15 @@
 //! - full, 32 B (SHAKE):       layer 4 | tree 12 | type 4 | w1 w2 w3 4
 //!
 //! The full layout exists only in a build with a backend that hashes it
-//! (`shake`, `eip8504`): without one, every offset below is a constant.
+//! (`shake`, `leansphincs128`): without one, every offset below is a constant.
 
 /// Address byte layout of a backend.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AdrsLayout {
     /// ADRSc, 22 bytes (SLH-DSA-SHA2).
     Compressed,
-    /// The full 32-byte address (SLH-DSA-SHAKE, EIP-8504).
-    #[cfg(any(feature = "shake", slh_eip8504))]
+    /// The full 32-byte address (SLH-DSA-SHAKE, leanSPHINCS-128).
+    #[cfg(any(feature = "shake", slh_leansphincs128))]
     Full,
 }
 
@@ -23,7 +23,7 @@ impl AdrsLayout {
     pub const fn len(self) -> usize {
         match self {
             AdrsLayout::Compressed => 22,
-            #[cfg(any(feature = "shake", slh_eip8504))]
+            #[cfg(any(feature = "shake", slh_leansphincs128))]
             AdrsLayout::Full => 32,
         }
     }
@@ -59,7 +59,7 @@ pub mod types {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Adrs {
     b: [u8; 32],
-    #[cfg(any(feature = "shake", slh_eip8504))]
+    #[cfg(any(feature = "shake", slh_leansphincs128))]
     full: bool,
 }
 
@@ -67,11 +67,11 @@ impl Adrs {
     /// A zero address in `layout`.
     #[inline]
     pub const fn new(layout: AdrsLayout) -> Self {
-        #[cfg(not(any(feature = "shake", slh_eip8504)))]
+        #[cfg(not(any(feature = "shake", slh_leansphincs128)))]
         let AdrsLayout::Compressed = layout;
         Adrs {
             b: [0; 32],
-            #[cfg(any(feature = "shake", slh_eip8504))]
+            #[cfg(any(feature = "shake", slh_leansphincs128))]
             full: matches!(layout, AdrsLayout::Full),
         }
     }
@@ -80,9 +80,9 @@ impl Adrs {
     /// not ask it).
     #[inline]
     pub fn of<B: crate::hash::Backend + ?Sized>(backend: &B) -> Self {
-        #[cfg(any(feature = "shake", slh_eip8504))]
+        #[cfg(any(feature = "shake", slh_leansphincs128))]
         return Adrs::new(backend.adrs_layout());
-        #[cfg(not(any(feature = "shake", slh_eip8504)))]
+        #[cfg(not(any(feature = "shake", slh_leansphincs128)))]
         {
             let _ = backend;
             Adrs::new(AdrsLayout::Compressed)
@@ -92,9 +92,9 @@ impl Adrs {
     /// Whether the layout is the full one.
     #[inline(always)]
     const fn full(&self) -> bool {
-        #[cfg(any(feature = "shake", slh_eip8504))]
+        #[cfg(any(feature = "shake", slh_leansphincs128))]
         return self.full;
-        #[cfg(not(any(feature = "shake", slh_eip8504)))]
+        #[cfg(not(any(feature = "shake", slh_leansphincs128)))]
         false
     }
 

@@ -1,4 +1,4 @@
-// slh_eip8504.c as the multi-variant image's small C signer
+// slh_leansphincs128.c as the multi-variant image's small C signer
 // (slh_small_names.h).
 #include "slh_small_names.h"
 #undef SLH_SMALL
@@ -7,4 +7,4 @@
 #define SLH_RUST 0
 #undef SLH_RUST_MULTI
 #define SLH_RUST_MULTI 0
-#include "../slh_eip8504.c"
+#include "../slh_leansphincs128.c"

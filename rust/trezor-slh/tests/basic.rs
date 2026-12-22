@@ -20,7 +20,7 @@ fn eip_sets() -> [Params; 2] {
         stride: 0,
     };
     let e8141 = Params {
-        name: "eip8141",
+        name: "leansphincs160",
         n: 20,
         d: 3,
         height: h,
@@ -31,18 +31,18 @@ fn eip_sets() -> [Params; 2] {
         k: 17,
         a: 10,
         sk_len: 32,
-        msg_mode: MsgMode::Eip8141,
+        msg_mode: MsgMode::LeanSphincs160,
     };
     h[..3].copy_from_slice(&[8, 8, 10]);
     let e8504 = Params {
-        name: "eip8504",
+        name: "leansphincs128",
         n: 16,
         height: h,
         live: h,
         wots: w(64, 4, false),
         wotsc_sum: 128,
         k: 24,
-        msg_mode: MsgMode::Eip8504,
+        msg_mode: MsgMode::LeanSphincs128,
         ..e8141
     };
     [e8141, e8504]
@@ -97,10 +97,10 @@ fn table_sizes() {
     let [e8141, e8504] = eip_sets();
     assert_eq!(trezor_slh::sig_bytes(&e8141), 6772);
     assert_eq!(trezor_slh::sig_bytes(&e8504), 7740);
-    #[cfg(feature = "eip8141")]
-    assert_eq!(e8141, trezor_slh::PARAMS_EIP8141);
-    #[cfg(feature = "eip8504")]
-    assert_eq!(e8504, trezor_slh::PARAMS_EIP8504);
+    #[cfg(feature = "leansphincs160")]
+    assert_eq!(e8141, trezor_slh::PARAMS_LEANSPHINCS160);
+    #[cfg(feature = "leansphincs128")]
+    assert_eq!(e8504, trezor_slh::PARAMS_LEANSPHINCS128);
     #[cfg(feature = "p128-24")]
     assert_eq!(trezor_slh::sig_bytes(&trezor_slh::PARAMS_128_24), 3856);
     assert_eq!(trezor_slh::top_cache_bytes(&PARAMS_128S), 512 * 16);

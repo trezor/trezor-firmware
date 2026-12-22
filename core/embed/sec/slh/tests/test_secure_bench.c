@@ -104,8 +104,8 @@ void rng_fill_buffer(void *buf, size_t len) {
 }
 #endif
 // By slh_secure_params; a profile may leave sets out (slh_config.h).
-static const char *const pnames[] = {"128s", "shrincs", "bonsai", "eip8504",
-                                     "eip8141"};
+static const char *const pnames[] = {"128s", "shrincs", "bonsai",
+                                     "leansphincs128", "leansphincs160"};
 static const slh_params *plist[SLH_SECURE_PARAMS_COUNT];
 
 static void find_params(void) {
@@ -117,11 +117,11 @@ static void find_params(void) {
       }
     }
   }
-  // EIP-8504's set is not in slh_params_all.
-#if SLH_HAVE_EIP8504
-  plist[SLH_SECURE_EIP8504] = &slh_params_eip8504;
+  // leanSPHINCS-128's set is not in slh_params_all.
+#if SLH_HAVE_LEANSPHINCS128
+  plist[SLH_SECURE_LEANSPHINCS128] = &slh_params_leansphincs128;
 #else
-  plist[SLH_SECURE_EIP8504] = NULL;
+  plist[SLH_SECURE_LEANSPHINCS128] = NULL;
 #endif
 }
 
@@ -157,9 +157,10 @@ int main(int argc, char **argv) {
         // Bonsai with BLAKE2 and the leanSPHINCS sets with their Keccak
         // backends, only together (slh_backend_fits).
         uint32_t b = base(v);
-        bool unfit = (p == SLH_SECURE_BONSAI) != (b == SLH_SECURE_BLAKE2) ||
-                     (p == SLH_SECURE_EIP8504) != (b == SLH_SECURE_KECCAK) ||
-                     (p == SLH_SECURE_EIP8141) != (b == SLH_SECURE_KECCAK_C);
+        bool unfit =
+            (p == SLH_SECURE_BONSAI) != (b == SLH_SECURE_BLAKE2) ||
+            (p == SLH_SECURE_LEANSPHINCS128) != (b == SLH_SECURE_KECCAK) ||
+            (p == SLH_SECURE_LEANSPHINCS160) != (b == SLH_SECURE_KECCAK_C);
         bool absent = plist[p] == NULL || unfit ||
                       slh_bench_local(SLH_SECURE_OP_KAT, v, p, NULL, 0) == 0;
         if (gen) {
@@ -325,8 +326,8 @@ int main(int argc, char **argv) {
         bool has = (p == SLH_SECURE_128S && b != SLH_SECURE_BLAKE2) ||
                    (p == SLH_SECURE_SHRINCS && sha2) ||
                    (p == SLH_SECURE_BONSAI && b == SLH_SECURE_BLAKE2) ||
-                   (p == SLH_SECURE_EIP8504 && b == SLH_SECURE_KECCAK) ||
-                   (p == SLH_SECURE_EIP8141 && b == SLH_SECURE_KECCAK_C);
+                   (p == SLH_SECURE_LEANSPHINCS128 && b == SLH_SECURE_KECCAK) ||
+                   (p == SLH_SECURE_LEANSPHINCS160 && b == SLH_SECURE_KECCAK_C);
         bool official =
             slh_bench_local(SLH_SECURE_OP_OFFICIAL, v, p, w, need) == 1;
         ok &= official == has;

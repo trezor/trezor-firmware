@@ -14,8 +14,8 @@
 //! | `PARAMS_SHRINCS` | 2^40 signatures | BIP 363, stateless path |
 //! | `PARAMS_BONSAI` | 2^21 signatures | ZIP 274, regular key |
 //! | `PARAMS_BONSAI_CUSTODY` | 2^28 signatures | ZIP 274, high-volume key |
-//! | `PARAMS_EIP8141` | 130,687 signing requests | leanSPHINCS (EIP-8141), standard profile |
-//! | `PARAMS_EIP8504` | 2^30 signatures | leanSPHINCS (EthLib) |
+//! | `PARAMS_LEANSPHINCS160` | 130,687 signing requests | leanSPHINCS-160 (EIP-8141), standard profile |
+//! | `PARAMS_LEANSPHINCS128` | 2^30 signatures | leanSPHINCS (EthLib) |
 //!
 //! For leanSPHINCS every request counts, repeats and requests that return
 //! no signature included, and signers must track the total across all
@@ -47,14 +47,14 @@ pub enum MsgMode {
     /// By hash family: FIPS 205 SHA-2 / SHAKE (raw message, no context
     /// framing), else the backend's T.
     Default,
-    /// EIP-8504 leanSPHINCS framing (Keccak-256; feature `eip8504`).
-    Eip8504,
+    /// leanSPHINCS-128 (EIP-8504) framing (Keccak-256; feature `leansphincs128`).
+    LeanSphincs128,
     /// ZIP 274 Bonsai (BLAKE2; feature `bonsai`, else such sets are
     /// invalid): the randomizer, digest, positions, digit hash and derived
     /// siblings of the ZIP; opt_rand is ignored, signing is deterministic.
     Zip274,
-    /// EIP-8141 leanSPHINCS (Keccak-256 over ADRSc; feature `eip8141`).
-    Eip8141,
+    /// leanSPHINCS-160 (EIP-8141; Keccak-256 over ADRSc; feature `leansphincs160`).
+    LeanSphincs160,
 }
 
 /// A parameter set. Layers are indexed bottom (0) to top.
@@ -192,14 +192,14 @@ pub const PARAMS_BONSAI_CUSTODY: Params = Params {
     ..PARAMS_BONSAI
 };
 
-#[cfg(slh_eip8141)]
-/// EIP-8141 leanSPHINCS (ethereum/lean-sphincs 27c690a): layers 5/5/20
+#[cfg(slh_leansphincs160)]
+/// leanSPHINCS-160 (EIP-8141; ethereum/lean-sphincs 27c690a): layers 5/5/20
 /// keeping 5/5/10, WOTS+C with 40 4-bit digits summing to 375, bulk
 /// secrets, FORS 17 x 2^10, 32-byte SK.seed and SK.prf, on the Keccak-256
 /// ADRSc backend. At most 130,687 signing requests per key of the standard
 /// profile (the one built).
-pub const PARAMS_EIP8141: Params = Params {
-    name: "eip8141",
+pub const PARAMS_LEANSPHINCS160: Params = Params {
+    name: "leansphincs160",
     n: 20,
     d: 3,
     height: heights([5, 5, 20]),
@@ -209,16 +209,16 @@ pub const PARAMS_EIP8141: Params = Params {
     k: 17,
     a: 10,
     sk_len: 32,
-    msg_mode: MsgMode::Eip8141,
+    msg_mode: MsgMode::LeanSphincs160,
     ..BASE
 };
 
-#[cfg(slh_eip8504)]
-/// EIP-8504 leanSPHINCS (ethereum/EthLib c4474ed): layers 8/8/10, WOTS+C
+#[cfg(slh_leansphincs128)]
+/// leanSPHINCS-128 (EIP-8504; ethereum/EthLib c4474ed): layers 8/8/10, WOTS+C
 /// with 64 2-bit digits summing to 128, FORS 24 x 2^10, 32-byte SK.seed and
 /// SK.prf, on the Keccak-256 backend. At most 2^30 signatures per key.
-pub const PARAMS_EIP8504: Params = Params {
-    name: "eip8504",
+pub const PARAMS_LEANSPHINCS128: Params = Params {
+    name: "leansphincs128",
     n: 16,
     d: 3,
     height: heights([8, 8, 10]),
@@ -228,12 +228,12 @@ pub const PARAMS_EIP8504: Params = Params {
     k: 24,
     a: 10,
     sk_len: 32,
-    msg_mode: MsgMode::Eip8504,
+    msg_mode: MsgMode::LeanSphincs128,
     ..BASE
 };
 
 /// The sets of the C's `slh_params_all` that the build has (all but the
-/// custody key and EIP-8504).
+/// custody key and leanSPHINCS-128).
 pub const PARAMS_ALL: &[&Params] = &[
     &PARAMS_128S,
     #[cfg(slh_p128_24)]
@@ -242,8 +242,8 @@ pub const PARAMS_ALL: &[&Params] = &[
     &PARAMS_SHRINCS,
     #[cfg(slh_bonsai)]
     &PARAMS_BONSAI,
-    #[cfg(slh_eip8141)]
-    &PARAMS_EIP8141,
+    #[cfg(slh_leansphincs160)]
+    &PARAMS_LEANSPHINCS160,
 ];
 
 /// The hash bytes of a stored n: every valid set has n in 16..=MAX_N, so a

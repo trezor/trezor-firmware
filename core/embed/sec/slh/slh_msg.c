@@ -200,29 +200,31 @@ static void zip_digit_hash(zip_digits *z, uint32_t c, uint8_t g[32]) {
 }
 #endif  // SLH_HAVE_BONSAI
 
-#define EIP8504 (SLH_HAVE_EIP8504 && SLH_HASH_KECCAK)
-#if EIP8504
-// EIP-8504: M' = 0x00 || 0x0b || "leanSPHINCS" || M (Digest.lean).
-static const uint8_t EIP8504_TAG[13] = {0x00, 0x0b, 'l', 'e', 'a', 'n', 'S',
-                                        'P',  'H',  'I', 'N', 'C', 'S'};
+#define LEANSPHINCS128 (SLH_HAVE_LEANSPHINCS128 && SLH_HASH_KECCAK)
+#if LEANSPHINCS128
+// leanSPHINCS-128: M' = 0x00 || 0x0b || "leanSPHINCS" || M (Digest.lean).
+static const uint8_t LEANSPHINCS128_TAG[13] = {
+    0x00, 0x0b, 'l', 'e', 'a', 'n', 'S', 'P', 'H', 'I', 'N', 'C', 'S'};
 #endif
 
-#if SLH_HAVE_EIP8141 && SLH_HASH_KECCAK
-// EIP-8141: FIPS 205's framing of M under the context "leanSPHINCS:160-v1".
-static const uint8_t EIP8141_FRAME[20] = {0x00, 0x12, 'l', 'e', 'a', 'n', 'S',
-                                          'P',  'H',  'I', 'N', 'C', 'S', ':',
-                                          '1',  '6',  '0', '-', 'v', '1'};
+#if SLH_HAVE_LEANSPHINCS160 && SLH_HASH_KECCAK
+// leanSPHINCS-160: FIPS 205's framing of M under the context
+// "leanSPHINCS:160-v1".
+static const uint8_t LEANSPHINCS160_FRAME[20] = {
+    0x00, 0x12, 'l', 'e', 'a', 'n', 'S', 'P', 'H', 'I',
+    'N',  'C',  'S', ':', '1', '6', '0', '-', 'v', '1'};
 #endif
 
 static void prf_msg(const slh_params *p, const slh_hash_ctx *hc,
                     const slh_key *key, const uint8_t *opt_rand,
                     const uint8_t *msg, size_t msg_len, uint8_t *r) {
   size_t n = p->n;
-#if SLH_HAVE_EIP8141 && SLH_HASH_KECCAK
-  if (p->msg_mode == SLH_MSG_EIP8141) {
+#if SLH_HAVE_LEANSPHINCS160 && SLH_HASH_KECCAK
+  if (p->msg_mode == SLH_MSG_LEANSPHINCS160) {
     // R0 = Keccak-256(SK.prf[32] || PK.seed || FRAME || M)[:n].
-    const uint8_t *parts[] = {key->sk_prf, hc->pk_seed, EIP8141_FRAME, msg};
-    const size_t lens[] = {sk_len(p), n, sizeof(EIP8141_FRAME), msg_len};
+    const uint8_t *parts[] = {key->sk_prf, hc->pk_seed, LEANSPHINCS160_FRAME,
+                              msg};
+    const size_t lens[] = {sk_len(p), n, sizeof(LEANSPHINCS160_FRAME), msg_len};
     uint8_t out[32];
     slh_keccak256(parts, lens, 4, out);
     memcpy(r, out, n);
@@ -230,11 +232,12 @@ static void prf_msg(const slh_params *p, const slh_hash_ctx *hc,
     return;
   }
 #endif
-#if EIP8504
-  if (p->msg_mode == SLH_MSG_EIP8504) {
+#if LEANSPHINCS128
+  if (p->msg_mode == SLH_MSG_LEANSPHINCS128) {
     // R = Keccak-256(SK.prf[32] || PK.seed || M')[:n], deterministic.
-    const uint8_t *parts[] = {key->sk_prf, hc->pk_seed, EIP8504_TAG, msg};
-    const size_t lens[] = {sk_len(p), n, sizeof(EIP8504_TAG), msg_len};
+    const uint8_t *parts[] = {key->sk_prf, hc->pk_seed, LEANSPHINCS128_TAG,
+                              msg};
+    const size_t lens[] = {sk_len(p), n, sizeof(LEANSPHINCS128_TAG), msg_len};
     uint8_t out[32];
     slh_keccak256(parts, lens, 4, out);
     memcpy(r, out, n);
@@ -285,12 +288,13 @@ static void h_msg(const slh_params *p, const slh_hash_ctx *hc, const uint8_t *r,
                   const uint8_t *pk_root, const uint8_t *msg, size_t msg_len,
                   uint8_t *out, size_t m) {
   size_t n = p->n;
-#if SLH_HAVE_EIP8141 && SLH_HASH_KECCAK
-  if (p->msg_mode == SLH_MSG_EIP8141) {
+#if SLH_HAVE_LEANSPHINCS160 && SLH_HASH_KECCAK
+  if (p->msg_mode == SLH_MSG_LEANSPHINCS160) {
     // Keccak-256(R || PK.seed || PK.root || FRAME || M): the FORS indices,
     // then the index as FIPS 205 lays it out (m <= 32 bytes).
-    const uint8_t *parts[] = {r, hc->pk_seed, pk_root, EIP8141_FRAME, msg};
-    const size_t lens[] = {n, n, n, sizeof(EIP8141_FRAME), msg_len};
+    const uint8_t *parts[] = {r, hc->pk_seed, pk_root, LEANSPHINCS160_FRAME,
+                              msg};
+    const size_t lens[] = {n, n, n, sizeof(LEANSPHINCS160_FRAME), msg_len};
     uint8_t d[32];
     slh_keccak256(parts, lens, 5, d);
     memcpy(out, d, m);
@@ -305,8 +309,8 @@ static void h_msg(const slh_params *p, const slh_hash_ctx *hc, const uint8_t *r,
     return;
   }
 #endif
-#if EIP8504
-  if (p->msg_mode == SLH_MSG_EIP8504) {
+#if LEANSPHINCS128
+  if (p->msg_mode == SLH_MSG_LEANSPHINCS128) {
     // Keccak-256(R || PK.seed || PK.root || M || BE32(i)), i = 0, 1, ...
     for (uint32_t i = 0; i * 32 < m; i++) {
       uint8_t block[32], ib[4];

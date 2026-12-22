@@ -596,13 +596,13 @@ static int layer_order_test(void) {
 #if SLH_HASH_SHA2_HW
       {&slh_hash_sha2_hw_reseed, 16, {35, 16, 0, 0, 0}},
 #endif
-#if SLH_HAVE_EIP8504
+#if SLH_HAVE_LEANSPHINCS128
       {&slh_hash_keccak, 16, {35, 16, 0, 0, 0}},
 #endif
 #if SLH_HASH_BLAKE2
       {&slh_hash_blake2, 20, {53, 8, 0, 0, 0}},
 #endif
-#if SLH_HAVE_EIP8141
+#if SLH_HAVE_LEANSPHINCS160
       {&slh_hash_keccak_c, 20, {40, 16, 1, 0, 0}},
 #endif
   };

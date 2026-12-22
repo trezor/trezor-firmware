@@ -84,8 +84,8 @@ typedef struct {
 // signature's length at the end (0: unfinished).
 // keygen_begin, _step, _finish, _abort: keygen in steps alike; its step and
 // finish give 0 with no session.
-// shrincs_*, bonsai_*, eip8141_keygen, eip8504_keygen: the schemes, for
-// their official vectors.
+// shrincs_*, bonsai_*, leansphincs160_keygen, leansphincs128_keygen: the
+// schemes, for their official vectors.
 #define SLH_RUST_ENTRIES_MIN(F)                                            \
   F(const slh_rust_set *, set_of, (uint32_t variant, uint32_t params))     \
   F(int32_t, keygen,                                                       \
@@ -133,9 +133,9 @@ typedef struct {
   F(uint32_t, bonsai_verify,                                                  \
     (const uint8_t *pk, const uint8_t *msg, size_t msg_len,                   \
      const uint8_t *ctx, size_t ctx_len, const uint8_t *sig, size_t sig_len)) \
-  F(uint32_t, eip8141_keygen,                                                 \
+  F(uint32_t, leansphincs160_keygen,                                          \
     (const uint8_t *seed, uint8_t *key, uint8_t *cache, size_t cache_len))    \
-  F(uint32_t, eip8504_keygen,                                                 \
+  F(uint32_t, leansphincs128_keygen,                                          \
     (const uint8_t *seed, uint8_t *key, uint8_t *cache, size_t cache_len))
 
 // Why a Rust variant's last operation failed (SLH_SECURE_OP_LAST_ERROR; the

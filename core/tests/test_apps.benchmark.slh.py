@@ -23,11 +23,11 @@ WORK_BYTES = {
     "128s": 64 + 512 * 16 + 7856,
     "shrincs": 64 + 512 * 16 + 5776,
     "bonsai": 80 + 512 * 20 + 7812,
-    "eip8504": 96 + 1024 * 16 + 7740,
-    "eip8141": 104 + 1024 * 20 + 6772,
+    "leansphincs128": 96 + 1024 * 16 + 7740,
+    "leansphincs160": 104 + 1024 * 20 + 6772,
 }
 # The sets with a hash of their own, and their backend (slh_backend_fits).
-OWN = {"bonsai": "blake2", "eip8504": "keccak", "eip8141": "keccak-c"}
+OWN = {"bonsai": "blake2", "leansphincs128": "keccak", "leansphincs160": "keccak-c"}
 
 
 def fits(variant: str, params: str) -> bool:

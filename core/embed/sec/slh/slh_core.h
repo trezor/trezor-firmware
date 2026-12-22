@@ -40,7 +40,7 @@
 #endif
 
 // Address types beyond FIPS 205: leanSPHINCS's (7, 8; 9 is its key
-// derivation, slh_eip8141.c), then the message
+// derivation, slh_leansphincs160.c), then the message
 // hashes of a Keccak or BLAKE2 backend outside ZIP 274 and the EIPs.
 #define ADRS_WOTSC_ENCODE 7
 #define ADRS_SURROGATE 8  // pruned levels: word 3 = the level (non-bulk)

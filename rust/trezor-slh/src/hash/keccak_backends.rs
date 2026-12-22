@@ -1,5 +1,5 @@
 //! The other Keccak backends (`slh_hash_keccak.c`): Keccak-256 over the
-//! full ADRS (EIP-8504), over ADRSc (EIP-8141), and SHAKE128 (not a FIPS
+//! full ADRS (leanSPHINCS-128), over ADRSc (leanSPHINCS-160), and SHAKE128 (not a FIPS
 //! 205 instance: F, H, T and PRF on SHAKE128, the message hashes SHAKE256,
 //! for comparing costs). Their PRF streams are SHAKE256 (SHAKE128 for
 //! SHAKE128) over PK.seed || ADRS || SK.seed.
@@ -81,18 +81,18 @@ macro_rules! variant {
     };
 }
 
-#[cfg(slh_eip8504)]
+#[cfg(slh_leansphincs128)]
 variant!(
-    /// EIP-8504: Keccak-256 (padding 0x01) over the full ADRS, output
-    /// truncated to n; computes the EIP-8504 sets only.
+    /// leanSPHINCS-128: Keccak-256 (padding 0x01) over the full ADRS, output
+    /// truncated to n; computes the leanSPHINCS-128 sets only.
     Keccak, "keccak", PAD_KECCAK, RATE_256, MsgFamily::T, AdrsLayout::Full,
-    Some(MsgMode::Eip8504)
+    Some(MsgMode::LeanSphincs128)
 );
-#[cfg(slh_eip8141)]
+#[cfg(slh_leansphincs160)]
 variant!(
-    /// EIP-8141: Keccak-256 over ADRSc; computes the EIP-8141 sets only.
+    /// leanSPHINCS-160: Keccak-256 over ADRSc; computes the leanSPHINCS-160 sets only.
     KeccakC, "keccak-c", PAD_KECCAK, RATE_256, MsgFamily::T, AdrsLayout::Compressed,
-    Some(MsgMode::Eip8141)
+    Some(MsgMode::LeanSphincs160)
 );
 #[cfg(feature = "shake")]
 variant!(

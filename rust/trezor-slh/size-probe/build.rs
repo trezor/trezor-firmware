@@ -8,8 +8,8 @@ fn main() {
         "slh_redundant",
         "slh_shrincs",
         "slh_bonsai",
-        "slh_eip8141",
-        "slh_eip8504",
+        "slh_leansphincs160",
+        "slh_leansphincs128",
     ] {
         println!("cargo:rustc-check-cfg=cfg({name})");
         let var = format!("DEP_TREZOR_SLH_{}", name.to_uppercase());

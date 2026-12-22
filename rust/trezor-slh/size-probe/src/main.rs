@@ -210,7 +210,7 @@ fn shrincs(plat: &mut Plat, sig: &mut [u8]) {
 }
 
 /// A scheme's signing mode: redundant where built.
-#[cfg(any(slh_bonsai, slh_eip8141, slh_eip8504))]
+#[cfg(any(slh_bonsai, slh_leansphincs160, slh_leansphincs128))]
 fn scheme_mode() -> trezor_slh::SignMode {
     #[cfg(slh_redundant)]
     return black_box(trezor_slh::SignMode::Redundant);
@@ -218,11 +218,11 @@ fn scheme_mode() -> trezor_slh::SignMode {
     black_box(trezor_slh::SignMode::Fast)
 }
 
-/// Bonsai, EIP-8141, EIP-8504 (those the crate has): keygen, a signature,
+/// Bonsai, leanSPHINCS-160, leanSPHINCS-128 (those the crate has): keygen, a signature,
 /// verify.
 fn others(plat: &mut Plat, sig: &mut [u8]) {
     let _ = (&plat, &sig);
-    #[cfg(any(slh_bonsai, slh_eip8141, slh_eip8504))]
+    #[cfg(any(slh_bonsai, slh_leansphincs160, slh_leansphincs128))]
     let msg = black_box([3u8; 40]);
     #[cfg(slh_bonsai)]
     {
@@ -250,24 +250,24 @@ fn others(plat: &mut Plat, sig: &mut [u8]) {
             }
         }
     }
-    #[cfg(slh_eip8141)]
+    #[cfg(slh_leansphincs160)]
     {
-        use trezor_slh::eip8141;
-        if let Ok(k) = eip8141::keygen(&black_box([4; 32]), None) {
-            if let Ok(l) = eip8141::sign(plat, &k, &msg, None, scheme_mode(), sig) {
+        use trezor_slh::leansphincs160;
+        if let Ok(k) = leansphincs160::keygen(&black_box([4; 32]), None) {
+            if let Ok(l) = leansphincs160::sign(plat, &k, &msg, None, scheme_mode(), sig) {
                 #[cfg(slh_verify)]
-                black_box(eip8141::verify(&eip8141::pubkey(&k), &msg, &sig[..l]));
+                black_box(leansphincs160::verify(&leansphincs160::pubkey(&k), &msg, &sig[..l]));
                 black_box(l);
             }
         }
     }
-    #[cfg(slh_eip8504)]
+    #[cfg(slh_leansphincs128)]
     {
-        use trezor_slh::eip8504;
-        if let Ok(k) = eip8504::keygen(&black_box([6; 32]), None) {
-            if let Ok(l) = eip8504::sign(plat, &k, &msg[..32], None, scheme_mode(), sig) {
+        use trezor_slh::leansphincs128;
+        if let Ok(k) = leansphincs128::keygen(&black_box([6; 32]), None) {
+            if let Ok(l) = leansphincs128::sign(plat, &k, &msg[..32], None, scheme_mode(), sig) {
                 #[cfg(slh_verify)]
-                black_box(eip8504::verify(&eip8504::pubkey(&k), &msg[..32], &sig[..l]));
+                black_box(leansphincs128::verify(&leansphincs128::pubkey(&k), &msg[..32], &sig[..l]));
                 black_box(l);
             }
         }

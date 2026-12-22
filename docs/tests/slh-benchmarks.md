@@ -2,7 +2,7 @@
 
 Keygen, signing and verification on the device for FIPS 205 SLH-DSA-128s
 and the SPHINCS-family schemes (SHRINCS fallback, Bonsai on BLAKE2,
-leanSPHINCS as EIP-8141 and EIP-8504 on Keccak), on
+leanSPHINCS-160 and leanSPHINCS-128 on Keccak), on
 the signer in `core/embed/sec/slh` (see its
 [README](../../core/embed/sec/slh/README.md)).
 
@@ -11,7 +11,7 @@ the same work. After each timed operation the firmware compares the key and
 the signature with known answers, so a benchmark that returns a time also
 checked its output. `known-answers` also checks the official vectors where
 they exist: NIST ACVP for 128s, the SHRINCS BIP for SHRINCS, ZIP 274 for
-Bonsai, EIP-8141 and EIP-8504 for the two leanSPHINCS sets.
+Bonsai, leanSPHINCS-160 and leanSPHINCS-128 for the two leanSPHINCS sets.
 
 ## Build and run
 
@@ -30,7 +30,7 @@ SLH_HASH_SHA2_SMALL=1"` builds secmon with both software SHA-2 backends
 instead of the HASH peripheral, to time them on a Safe 7.
 
 Names are `slh/<params>/<backend>/<op>`: params `128s`, `shrincs`,
-`bonsai`, `eip8504`, `eip8141`; op `keygen`, `sign` (every tree rebuilt), `sign-cached`
+`bonsai`, `leansphincs128`, `leansphincs160`; op `keygen`, `sign` (every tree rebuilt), `sign-cached`
 (top tree from keygen's cache), `sign-redundant-progress`,
 `sign-cached-redundant-progress` (the default redundant computation, with
 the progress counter), `verify`, `known-answers`, and the signing variants
@@ -53,16 +53,16 @@ benchmark harness or trezor-crypto's hash code:
 | build | fast | small |
 |---|--:|--:|
 | secmon default: SLH-DSA-SHA2-128s (FIPS 205), SHRINCS (BIP 363) | 17,283 B | 15,360 B |
-| **CI default: those, Bonsai (ZIP 274), leanSPHINCS (EIP-8141)** | **26,463 B** | **23,292 B** |
-| every scheme: also EIP-8504, SLH-DSA-SHA2-128-24 (SP 800-230 draft) | 27,388 B | 24,213 B |
+| **CI default: those, Bonsai (ZIP 274), leanSPHINCS-160 (EIP-8141)** | **26,463 B** | **23,292 B** |
+| every scheme: also leanSPHINCS-128, SLH-DSA-SHA2-128-24 (SP 800-230 draft) | 27,388 B | 24,213 B |
 
 What each build switch adds to the secmon default:
 
 | switch | scheme | fast | small |
 |---|---|--:|--:|
-| `SLH_HAVE_EIP8141=1` | leanSPHINCS, EIP-8141 | +5,160 B | +5,172 B |
+| `SLH_HAVE_LEANSPHINCS160=1` | leanSPHINCS-160, EIP-8141 | +5,160 B | +5,172 B |
 | `SLH_HAVE_BONSAI=1` | Bonsai, ZIP 274; also trezor-crypto's BLAKE2b (2,464 B) | +5,964 B | +4,716 B |
-| `SLH_HAVE_EIP8504=1` | leanSPHINCS, EIP-8504 | +4,113 B | +4,117 B |
+| `SLH_HAVE_LEANSPHINCS128=1` | leanSPHINCS-128, EIP-8504 | +4,113 B | +4,117 B |
 | `SLH_HAVE_128_24=1` | SLH-DSA-SHA2-128-24 | +8 B | +8 B |
 
 With THP the benchmark firmware still fits on T3T1 and T3T2 (CI default
@@ -87,7 +87,7 @@ on the Keccak backend's sponge (ML-DSA's permutation): no SHA-3 is linked.
 Times of the CI default in secmon on the HASH peripheral, the progress bar
 drawn (animations on), USB on, mean of 3 runs (spread under 0.1%); every
 set passed its known answers in both builds (ACVP, BIP 363, ZIP 274,
-EIP-8141):
+leanSPHINCS-160):
 
 | set | operation | fast | small | small against fast |
 |---|---|--:|--:|--:|
@@ -100,11 +100,11 @@ EIP-8141):
 | SHRINCS | redundant, progress | 5,898.5 ms | 7,915.1 ms | +34.2% |
 | Bonsai (ZIP 274, BLAKE2) | sign, cached | 5,782.3 ms | 9,134.5 ms | +58.0% |
 | Bonsai (ZIP 274, BLAKE2) | redundant, cached | 11.73 s | 18.43 s | +57.1% |
-| leanSPHINCS (EIP-8141, Keccak) | sign, cached | 10.80 s | 10.96 s | +1.6% |
-| leanSPHINCS (EIP-8141, Keccak) | redundant, cached | 21.70 s | 22.02 s | +1.5% |
+| leanSPHINCS-160 (EIP-8141, Keccak) | sign, cached | 10.80 s | 10.96 s | +1.6% |
+| leanSPHINCS-160 (EIP-8141, Keccak) | redundant, cached | 21.70 s | 22.02 s | +1.5% |
 
-EIP-8504 (its switch on) signs in 31.77 s fast, 32.06 s small with the top
-tree cached: its trees are larger than EIP-8141's (2^8 bottom leaves
+leanSPHINCS-128 (its switch on) signs in 31.77 s fast, 32.06 s small with the top
+tree cached: its trees are larger than leanSPHINCS-160's (2^8 bottom leaves
 against 2^5, w 4 against 16), about 260,000 Keccak permutations against
 83,000. SLH-DSA-SHA2-128-24 matches the vendored sphincsplus with the
 draft's parameters byte for byte (`make test_128_24`); it is not timed on
@@ -128,10 +128,10 @@ Bonsai and leanSPHINCS sign the benchmark's one fixed message (they grind).
 | Keccak-256 on the backend's sponge instead of trezor-crypto's SHA-3 | -2,252 B | none | both |
 | each Keccak backend only with its EIP; the HASH driver's other-n code only in host tests | -120 to -310 B | none | both |
 | the HASH driver's WOTS frame sized for 68 chains with 128-24 (no generic WOTS code) | -760 B | 128-24 on the HASH driver | both |
-| Keccak-f[1600] bit-interleaved in C (32-bit words) | +4,067 B | EIP-8504 +7.9% | neither |
-| Keccak: one-block F absorbed by lanes, backend at -O2 | +683 B | EIP-8504 +0.3% | neither |
+| Keccak-f[1600] bit-interleaved in C (32-bit words) | +4,067 B | leanSPHINCS-128 +7.9% | neither |
+| Keccak: one-block F absorbed by lanes, backend at -O2 | +683 B | leanSPHINCS-128 +0.3% | neither |
 
-EIP-8504 spends 85% of its time in the permutation (about 250,000 per
+leanSPHINCS-128 spends 85% of its time in the permutation (about 250,000 per
 signature, 127 µs each on the ML-DSA one): only an assembly Keccak-f[1600]
 would make it faster.
 
@@ -162,7 +162,7 @@ device.
 Times of the CI default in the kernel on the HASH peripheral (`b23f292337`),
 the same conditions as on the Safe 7 (progress bar drawn, animations on, USB
 on, mean of 3 runs, spread under 0.2%); every set passed its known answers
-in both builds (ACVP, BIP 363, ZIP 274, EIP-8141):
+in both builds (ACVP, BIP 363, ZIP 274, leanSPHINCS-160):
 
 | set | operation | fast | small | small against fast |
 |---|---|--:|--:|--:|
@@ -175,8 +175,8 @@ in both builds (ACVP, BIP 363, ZIP 274, EIP-8141):
 | SHRINCS | redundant, progress | 5,417.4 ms | 7,309.3 ms | +34.9% |
 | Bonsai (ZIP 274, BLAKE2) | sign, cached | 5,416.9 ms | 8,586.0 ms | +58.5% |
 | Bonsai (ZIP 274, BLAKE2) | redundant, cached | 10.92 s | 17.27 s | +58.1% |
-| leanSPHINCS (EIP-8141, Keccak) | sign, cached | 15.74 s | 15.77 s | +0.1% |
-| leanSPHINCS (EIP-8141, Keccak) | redundant, cached | 31.50 s | 31.54 s | +0.1% |
+| leanSPHINCS-160 (EIP-8141, Keccak) | sign, cached | 15.74 s | 15.77 s | +0.1% |
+| leanSPHINCS-160 (EIP-8141, Keccak) | redundant, cached | 31.50 s | 31.54 s | +0.1% |
 
 The HASH peripheral against the coreapp's software SHA-2 on the same device
 (the coreapp at `6f57759090`):
@@ -219,7 +219,7 @@ software in either world, so their times did not move with the signer.
 ## Tests
 
 - Host: `make -C core/embed/sec/slh/tests test switches profiles`, and the
-  official vectors (`fetch_vectors.sh`, `make acvp bonsai eip8504 eip8141`);
+  official vectors (`fetch_vectors.sh`, `make acvp bonsai leansphincs128 leansphincs160`);
   `make test_128_24` (about half an hour).
 - Core unit test (emulator): `make -C core test TESTOPTS=test_apps.benchmark.slh.py`.
 - Device: `pytest tests/device_tests/test_benchmark_slh.py` (the sets are

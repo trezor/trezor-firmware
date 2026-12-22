@@ -1,6 +1,6 @@
 //! The schemes' official vectors: BIP 363 (SHRINCS, the vectors
-//! test_shrincs.c checks), ZIP 274 KATs (Bonsai), EthLib's EIP-8504 and
-//! lean-sphincs's EIP-8141 vectors. The last three read SLH_VECTORS
+//! test_shrincs.c checks), ZIP 274 KATs (Bonsai), EthLib's leanSPHINCS-128 and
+//! lean-sphincs's leanSPHINCS-160 vectors. The last three read SLH_VECTORS
 //! (fetch_vectors.sh) through the C tests' converters
 //! (core/embed/sec/slh/tests/*_vectors.py); without it, or without
 //! python3, they skip.
@@ -209,64 +209,71 @@ fn bonsai_kat() {
     assert!(cases > 10);
 }
 
-/// EIP-8504 (EthLib at c4474ed via eip8504_vectors.py).
-#[cfg(feature = "eip8504")]
+/// leanSPHINCS-128 (EthLib at c4474ed via leansphincs128_vectors.py).
+#[cfg(feature = "leansphincs128")]
 #[test]
-fn eip8504_vectors() {
-    use trezor_slh::eip8504;
-    let Some(text) = converted("eip8504_vectors.py", "eip8504") else {
+fn leansphincs128_vectors() {
+    use trezor_slh::leansphincs128;
+    let Some(text) = converted("leansphincs128_vectors.py", "leansphincs128") else {
         return;
     };
     let mut cases = 0;
-    let mut sig = vec![0u8; eip8504::SIG_BYTES];
+    let mut sig = vec![0u8; leansphincs128::SIG_BYTES];
     for line in text.lines() {
         let f: Vec<&str> = line.split_whitespace().collect();
         let ok = match f[0] {
-            "KEYGEN" => match eip8504::keygen(&h(f[2]), None) {
-                Ok(k) => f[3] != "null" && hex(&eip8504::pubkey(&k)) == f[3],
+            "KEYGEN" => match leansphincs128::keygen(&h(f[2]), None) {
+                Ok(k) => f[3] != "null" && hex(&leansphincs128::pubkey(&k)) == f[3],
                 Err(_) => f[3] == "null",
             },
             "SIGN" => {
-                let len = eip8504::keygen(&h(f[2]), None).and_then(|k| {
-                    eip8504::sign(&mut *Mock::new(), &k, &h(f[3]), None, modes()[0], &mut sig)
+                let len = leansphincs128::keygen(&h(f[2]), None).and_then(|k| {
+                    leansphincs128::sign(
+                        &mut *Mock::new(),
+                        &k,
+                        &h(f[3]),
+                        None,
+                        modes()[0],
+                        &mut sig,
+                    )
                 });
                 match len {
                     Ok(l) => f[4] != "null" && hex(&sig[..l]) == f[4],
                     Err(_) => f[4] == "null",
                 }
             }
-            _ => eip8504::verify(&h(f[2]), &h(f[3]), &h(f[4])) == (f[5] == "true"),
+            _ => leansphincs128::verify(&h(f[2]), &h(f[3]), &h(f[4])) == (f[5] == "true"),
         };
         assert!(ok, "{} {}", f[0], f[1]);
         cases += 1;
     }
-    eprintln!("EIP-8504: {cases} cases");
+    eprintln!("leanSPHINCS-128: {cases} cases");
     assert!(cases > 5);
 }
 
-/// EIP-8141 (lean-sphincs at 27c690a via eip8141_vectors.py), the
+/// leanSPHINCS-160 (lean-sphincs at 27c690a via leansphincs160_vectors.py), the
 /// redundant signature too; wrong lengths refused.
-#[cfg(feature = "eip8141")]
+#[cfg(feature = "leansphincs160")]
 #[test]
-fn eip8141_vectors() {
-    use trezor_slh::eip8141;
-    let Some(text) = converted("eip8141_vectors.py", "eip8141") else {
+fn leansphincs160_vectors() {
+    use trezor_slh::leansphincs160;
+    let Some(text) = converted("leansphincs160_vectors.py", "leansphincs160") else {
         return;
     };
     let mut cases = 0;
-    let mut sig = vec![0u8; eip8141::SIG_BYTES];
-    let mut cache = vec![0u8; trezor_slh::top_cache_bytes(&trezor_slh::PARAMS_EIP8141)];
+    let mut sig = vec![0u8; leansphincs160::SIG_BYTES];
+    let mut cache = vec![0u8; trezor_slh::top_cache_bytes(&trezor_slh::PARAMS_LEANSPHINCS160)];
     for line in text.lines() {
         let f: Vec<&str> = line.split_whitespace().collect();
         match f[0] {
             "KEYGEN" => {
-                let k = eip8141::keygen(&unhex(f[1]), None).unwrap();
-                assert_eq!(hex(&eip8141::pubkey(&k)), f[2]);
+                let k = leansphincs160::keygen(&unhex(f[1]), None).unwrap();
+                assert_eq!(hex(&leansphincs160::pubkey(&k)), f[2]);
             }
             "SIGN" => {
-                let k = eip8141::keygen(&unhex(f[1]), Some(&mut cache)).unwrap();
+                let k = leansphincs160::keygen(&unhex(f[1]), Some(&mut cache)).unwrap();
                 for mode in modes() {
-                    let l = eip8141::sign(
+                    let l = leansphincs160::sign(
                         &mut *Mock::new(),
                         &k,
                         &unhex(f[2]),
@@ -279,17 +286,22 @@ fn eip8141_vectors() {
                 }
             }
             "VERIFY" => {
-                let ok = eip8141::verify(&unhex(f[1]), &unhex(f[2]), &unhex(f[3]));
+                let ok = leansphincs160::verify(&unhex(f[1]), &unhex(f[2]), &unhex(f[3]));
                 assert_eq!(ok, f[4] == "1");
             }
             _ => continue,
         }
         cases += 1;
     }
-    assert!(eip8141::keygen(&[0; 31], None).is_err() && eip8141::keygen(&[0; 33], None).is_err());
-    let k = eip8141::keygen(&[0; 32], None).unwrap();
-    assert!(eip8141::sign(&mut *Mock::new(), &k, &[0; 39], None, modes()[0], &mut sig).is_err());
-    assert!(!eip8141::verify(&[0; 39], &[0; 40], &sig));
-    eprintln!("EIP-8141: {cases} cases");
+    assert!(
+        leansphincs160::keygen(&[0; 31], None).is_err()
+            && leansphincs160::keygen(&[0; 33], None).is_err()
+    );
+    let k = leansphincs160::keygen(&[0; 32], None).unwrap();
+    assert!(
+        leansphincs160::sign(&mut *Mock::new(), &k, &[0; 39], None, modes()[0], &mut sig).is_err()
+    );
+    assert!(!leansphincs160::verify(&[0; 39], &[0; 40], &sig));
+    eprintln!("leanSPHINCS-160: {cases} cases");
     assert!(cases > 5);
 }

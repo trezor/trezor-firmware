@@ -111,7 +111,7 @@ static void sponge_finish(slh_keccak_state *k, uint8_t *out, size_t n) {
 
 static void seed(slh_hash_ctx *hc) { (void)hc; }
 
-#if SLH_HAVE_EIP8504 || SLH_HAVE_EIP8141
+#if SLH_HAVE_LEANSPHINCS128 || SLH_HAVE_LEANSPHINCS160
 // Keccak-256 (pad 0x01) or SHAKE256 (pad 0x1f) of the parts, out_len bytes.
 static void sponge_parts(uint8_t pad, const uint8_t *const *parts,
                          const size_t *lens, size_t count, uint8_t *out,
@@ -280,11 +280,11 @@ VARIANT(shake, "shake", 0x1f, 136, 136, SLH_MSG_FAMILY_SHAKE, SLH_ADRS_FULL)
 #endif
 VARIANT(shake128, "shake128", 0x1f, 168, 168, SLH_MSG_FAMILY_SHAKE,
         SLH_ADRS_FULL)
-#if SLH_HAVE_EIP8504
+#if SLH_HAVE_LEANSPHINCS128
 VARIANT(keccak, "keccak", 0x01, 136, 136, SLH_MSG_FAMILY_T, SLH_ADRS_FULL)
 #endif
-#if SLH_HAVE_EIP8141
-// EIP-8141 leanSPHINCS: Keccak-256 over PK.seed || ADRSc || input.
+#if SLH_HAVE_LEANSPHINCS160
+// leanSPHINCS-160 (EIP-8141): Keccak-256 over PK.seed || ADRSc || input.
 VARIANT(keccak_c, "keccak-c", 0x01, 136, 136, SLH_MSG_FAMILY_T,
         SLH_ADRS_COMPRESSED)
 #endif

@@ -6,17 +6,17 @@
 #     as <dir>/keyGen.json, sigGen.json, sigVer.json (ACVP_DIR of `make acvp`)
 #   - ZIP 274 (Bonsai) reference vectors (valargroup/bonsai vectors/kat.json),
 #     saved as <dir>/bonsai_kat.json (BONSAI_KAT of `make bonsai`)
-#   - EIP-8504 (leanSPHINCS) vectors (ethereum/EthLib at the commit EIP-8504
-#     names, tests/cryptography/sphincs), saved under <dir>/eip8504
-#     (EIP8504_DIR of `make eip8504`); EthLib's SHA256SUMS, pinned here,
+#   - leanSPHINCS-128 (EIP-8504) vectors (ethereum/EthLib at the commit EIP-8504
+#     names, tests/cryptography/sphincs), saved under <dir>/leansphincs128
+#     (LEANSPHINCS128_DIR of `make leansphincs128`); EthLib's SHA256SUMS, pinned here,
 #     checks each file
-#   - EIP-8141 (leanSPHINCS) vectors (ethereum/lean-sphincs at the commit
+#   - leanSPHINCS-160 (EIP-8141) vectors (ethereum/lean-sphincs at the commit
 #     EIP-8141 pins: formal/Tests/Spec.lean, evm/test/LeanSphincs.t.sol),
-#     saved under <dir>/eip8141 (EIP8141_DIR of `make eip8141`)
+#     saved under <dir>/leansphincs160 (LEANSPHINCS160_DIR of `make leansphincs160`)
 #
 # Usage: fetch_vectors.sh <dir>
 #   make acvp ACVP_DIR=<dir>; make bonsai BONSAI_KAT=<dir>/bonsai_kat.json
-#   make eip8504 EIP8504_DIR=<dir>/eip8504; make eip8141 EIP8141_DIR=<dir>/eip8141
+#   make leansphincs128 LEANSPHINCS128_DIR=<dir>/leansphincs128; make leansphincs160 LEANSPHINCS160_DIR=<dir>/leansphincs160
 set -euo pipefail
 
 DIR=${1:?usage: fetch_vectors.sh <dir>}
@@ -44,8 +44,8 @@ fc63f0985992bad1e68d24a74b3eec2b82199b4a94b06ba7195b61c44ec092d0  sigVer.json
 fa06fb28292d49c3011a534a690dcce866311c1bcc60281a1870cebc550a0dbb  bonsai_kat.json
 EOF
 
-mkdir -p eip8504
-cd eip8504
+mkdir -p leansphincs128
+cd leansphincs128
 curl -sSfL --retry 3 -o SHA256SUMS "$ETHLIB_URL/SHA256SUMS"
 echo "3c19fed9db3c69960817550ad3efac63f67953d1264763258e388b37ad3c5a3e  SHA256SUMS" |
   sha256sum -c -
@@ -56,8 +56,8 @@ done
 sha256sum -c --quiet SHA256SUMS
 
 cd "$DIR"
-mkdir -p eip8141
-cd eip8141
+mkdir -p leansphincs160
+cd leansphincs160
 curl -sSfL --retry 3 -o Spec.lean "$LEAN_URL/formal/Tests/Spec.lean"
 curl -sSfL --retry 3 -o LeanSphincs.t.sol "$LEAN_URL/evm/test/LeanSphincs.t.sol"
 sha256sum -c - <<'EOF'

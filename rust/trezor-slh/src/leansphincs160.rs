@@ -1,18 +1,18 @@
-//! leanSPHINCS as EIP-8141 pins it (ethereum/lean-sphincs at 27c690a,
-//! formal/Scheme/Spec.lean; `slh_eip8141.c`) on the shared core with the
+//! leanSPHINCS-160 as EIP-8141 pins it (ethereum/lean-sphincs at 27c690a,
+//! formal/Scheme/Spec.lean; `slh_leansphincs160.c`) on the shared core with the
 //! [`KeccakC`] backend: key derivation from a 32-byte seed
 //! for the standard profile (2^10 kept top leaves), 40-byte public keys and
 //! messages, deterministic 6,772-byte signatures. Inputs of other lengths
 //! are refused.
 //!
 //! Stepped signing: a [`SignSession`](crate::SignSession) on
-//! [`PARAMS_EIP8141`] with the KeccakC backend and
+//! [`PARAMS_LEANSPHINCS160`] with the KeccakC backend and
 //! the raw 40-byte message.
 
 use crate::adrs::{Adrs, AdrsLayout};
 use crate::hash::KeccakC;
 use crate::hash::keccak::shake256;
-use crate::params::PARAMS_EIP8141;
+use crate::params::PARAMS_LEANSPHINCS160;
 use crate::steps::{SignMode, sign_checked};
 use crate::util::wipe;
 use crate::{Error, Key};
@@ -36,7 +36,7 @@ pub fn keygen(seed: &[u8], top_cache: Option<&mut [u8]>) -> Result<Key, Error> {
     if seed.len() != SEED_BYTES {
         return Err(Error::BadLength);
     }
-    let p = &PARAMS_EIP8141;
+    let p = &PARAMS_LEANSPHINCS160;
     // The profile b in PK.seed's place, so each profile has its own key.
     let mut pre = [0u8; 20];
     pre[..11].copy_from_slice(b"leanSPHINCS");
@@ -80,7 +80,7 @@ pub fn sign(
     // R0 comes from SK.prf, PK.seed and the framed M: no opt_rand.
     let b = fixed_backend!(KeccakC);
     sign_checked(
-        &PARAMS_EIP8141,
+        &PARAMS_LEANSPHINCS160,
         b,
         plat,
         mode,
@@ -99,5 +99,5 @@ pub fn verify(pk: &[u8], msg: &[u8], sig: &[u8]) -> bool {
         return false;
     }
     let b = fixed_backend!(KeccakC);
-    crate::core::verify(&PARAMS_EIP8141, b, &pk[..20], &pk[20..], msg, sig)
+    crate::core::verify(&PARAMS_LEANSPHINCS160, b, &pk[..20], &pk[20..], msg, sig)
 }

@@ -8,7 +8,7 @@ index cc0e9f3cab..99b1420c0c 100644
        SLH_RUST_MULTI_SET: ${{ inputs.rust_multi_set }}
 -      SLH_RUST_PKG_OPTS: "trezor-slh-ext=3 trezor-slh-smallft=z"
 +      SLH_RUST_PKG_OPTS: "trezor-slh-ext=3 trezor-slh-smallft=z trezor-slh-xxl=3"
-       SLH_DEFINES_SECURE: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1 SLH_SMALL=0"
+       SLH_DEFINES_SECURE: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1 SLH_SMALL=0"
      steps:
        - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
 diff --git a/core/embed/sec/Cargo.toml b/core/embed/sec/Cargo.toml
@@ -199,7 +199,7 @@ index 70653001fa..2082c671a8 100644
 +path = "../../src/lib.rs"
  
  [features]
- default = ["sha2", "verify", "redundant", "unit-check", "harden-infect", "harden-counts", "harden-copy", "harden-poison", "harden-lockout", "count-refusals", "shuffle-fors", "shuffle-wots", "shuffle-leaves", "shuffle-chains", "shrincs", "bonsai", "eip8141", "stm32-hash", "xxl", "hw-unroll"]
+ default = ["sha2", "verify", "redundant", "unit-check", "harden-infect", "harden-counts", "harden-copy", "harden-poison", "harden-lockout", "count-refusals", "shuffle-fors", "shuffle-wots", "shuffle-leaves", "shuffle-chains", "shrincs", "bonsai", "leansphincs160", "stm32-hash", "xxl", "hw-unroll"]
 @@ -113,4 +113,4 @@ test-hooks = []
  
  

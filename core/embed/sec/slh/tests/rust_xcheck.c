@@ -14,8 +14,8 @@
 #include <time.h>
 
 #include <sec/slh_bonsai.h>
-#include <sec/slh_eip8141.h>
-#include <sec/slh_eip8504.h>
+#include <sec/slh_leansphincs128.h>
+#include <sec/slh_leansphincs160.h>
 #include <sec/slh_shrincs.h>
 #include <sec/slh_sign.h>
 
@@ -59,9 +59,9 @@ static const slh_params sets[] = {
     P("tiny-zip", 20, 2, H(4, 6), H(4, 4), 53, 8, 0, 186, 1, 4, 5, 0,
       SLH_MSG_ZIP274),
     P("tiny-8141", 20, 2, H(3, 6), H(3, 4), 40, 16, 1, 300, 0, 4, 5, 32,
-      SLH_MSG_EIP8141),
+      SLH_MSG_LEANSPHINCS160),
     P("tiny-8504", 16, 2, H(3, 4), H(3, 4), 64, 4, 0, 96, 0, 4, 5, 32,
-      SLH_MSG_EIP8504),
+      SLH_MSG_LEANSPHINCS128),
 };
 // The families each small set runs on (bits of `families`).
 static const unsigned set_families[] = {7, 7, 7, 7, 7, 7, 7, 9, 34, 18};
@@ -115,10 +115,10 @@ static const slh_params checks[] = {
       SLH_MSG_DEFAULT),
     P("mode-zip274", 20, 3, H(8, 8, 16), H(7, 7, 9), 53, 8, 0, 232, 1, 18, 10,
       0, SLH_MSG_ZIP274),
-    P("mode-eip8504", 16, 3, H(8, 8, 10), H(8, 8, 10), 64, 4, 0, 128, 0, 24, 10,
-      32, SLH_MSG_EIP8504),
-    P("mode-eip8141", 20, 3, H(5, 5, 20), H(5, 5, 10), 40, 16, 1, 375, 0, 17,
-      10, 32, SLH_MSG_EIP8141),
+    P("mode-leansphincs128", 16, 3, H(8, 8, 10), H(8, 8, 10), 64, 4, 0, 128, 0,
+      24, 10, 32, SLH_MSG_LEANSPHINCS128),
+    P("mode-leansphincs160", 20, 3, H(5, 5, 20), H(5, 5, 10), 40, 16, 1, 375, 0,
+      17, 10, 32, SLH_MSG_LEANSPHINCS160),
 };
 
 static void hex(const uint8_t *b, size_t len) {
@@ -416,16 +416,17 @@ static void scheme_eip(bool e8141) {
     uint8_t seed[32], pk[40];
     seed_of(seed, 32, i);
     slh_key key;
-    const slh_params *p = e8141 ? &slh_params_eip8141 : &slh_params_eip8504;
+    const slh_params *p =
+        e8141 ? &slh_params_leansphincs160 : &slh_params_leansphincs128;
     const slh_hash_vt *vt = e8141 ? &slh_hash_keccak_c : &slh_hash_keccak;
-    bool ok = e8141 ? eip8141_keygen(seed, 32, &key, big_cache)
-                    : eip8504_keygen(seed, 32, &key, big_cache);
+    bool ok = e8141 ? leansphincs160_keygen(seed, 32, &key, big_cache)
+                    : leansphincs128_keygen(seed, 32, &key, big_cache);
     if (!ok) fail("eip keygen", p, vt->name);
     size_t pl = e8141 ? 40 : 32, ml = e8141 ? 40 : 32;
     if (e8141) {
-      eip8141_pubkey(&key, pk);
+      leansphincs160_pubkey(&key, pk);
     } else {
-      eip8504_pubkey(&key, pk);
+      leansphincs128_pubkey(&key, pk);
     }
     printf("%s %u ", e8141 ? "E8141" : "E8504", i);
     hex(pk, pl);
@@ -433,11 +434,11 @@ static void scheme_eip(bool e8141) {
     for (int m = 0; m < 2; m++) {
       pattern(msgbuf, ml, (uint8_t)(i + m));
       const uint8_t *tc = m == 0 ? big_cache : NULL;
-      size_t len = e8141
-                       ? eip8141_sign(&key, msgbuf, ml, tc, SLH_SIGN_FAST, sig)
-                       : eip8504_sign(&key, msgbuf, ml, tc, SLH_SIGN_FAST, sig);
-      bool v = e8141 ? eip8141_verify(pk, pl, msgbuf, ml, sig, len)
-                     : eip8504_verify(pk, pl, msgbuf, ml, sig, len);
+      size_t len =
+          e8141 ? leansphincs160_sign(&key, msgbuf, ml, tc, SLH_SIGN_FAST, sig)
+                : leansphincs128_sign(&key, msgbuf, ml, tc, SLH_SIGN_FAST, sig);
+      bool v = e8141 ? leansphincs160_verify(pk, pl, msgbuf, ml, sig, len)
+                     : leansphincs128_verify(pk, pl, msgbuf, ml, sig, len);
       if (len != slh_sig_bytes(p) || !v) fail("eip sign", p, vt->name);
       check_modes(p, vt, &key, msgbuf, ml, key.pk_seed, tc, sig, len);
       printf("%s %u %d ", e8141 ? "E8141SIG" : "E8504SIG", i, m);
@@ -557,27 +558,31 @@ static void bench_schemes(int iters) {
     t[0] = now();
     for (int i = 0; i < iters; i++) {
       if (e) {
-        eip8504_keygen(seed, 32, &key, big_cache);
+        leansphincs128_keygen(seed, 32, &key, big_cache);
       } else {
-        eip8141_keygen(seed, 32, &key, big_cache);
+        leansphincs160_keygen(seed, 32, &key, big_cache);
       }
     }
     t[1] = now();
     for (int i = 0; i < iters; i++) {
-      len = e ? eip8504_sign(&key, msgbuf, ml, big_cache, SLH_SIGN_FAST, sig)
-              : eip8141_sign(&key, msgbuf, ml, big_cache, SLH_SIGN_FAST, sig);
+      len = e ? leansphincs128_sign(&key, msgbuf, ml, big_cache, SLH_SIGN_FAST,
+                                    sig)
+              : leansphincs160_sign(&key, msgbuf, ml, big_cache, SLH_SIGN_FAST,
+                                    sig);
     }
     t[2] = now();
     for (int i = 0; i < iters; i++) {
       if (e) {
-        eip8504_sign(&key, msgbuf, ml, big_cache, SLH_SIGN_REDUNDANT, sig);
+        leansphincs128_sign(&key, msgbuf, ml, big_cache, SLH_SIGN_REDUNDANT,
+                            sig);
       } else {
-        eip8141_sign(&key, msgbuf, ml, big_cache, SLH_SIGN_REDUNDANT, sig);
+        leansphincs160_sign(&key, msgbuf, ml, big_cache, SLH_SIGN_REDUNDANT,
+                            sig);
       }
     }
     t[3] = now();
     printf("C %s keygen %8.2f ms  sign %8.2f ms  redundant %8.2f ms%s\n",
-           e ? "eip8504" : "eip8141", (t[1] - t[0]) * 1e3 / iters,
+           e ? "leansphincs128" : "leansphincs160", (t[1] - t[0]) * 1e3 / iters,
            (t[2] - t[1]) * 1e3 / iters, (t[3] - t[2]) * 1e3 / iters,
            len ? "" : "  FAILED");
   }
@@ -615,7 +620,7 @@ int main(int argc, char **argv) {
   printf("# VALID set 0|1 fits_sha2 fits_shake\n");
   // params_valid and backend_fits.
   const slh_params *named[] = {&slh_params_128s, &slh_params_shrincs,
-                               &slh_params_eip8141};
+                               &slh_params_leansphincs160};
   for (size_t i = 0; i < 3; i++) {
     printf("VALID %s %d %d %d\n", named[i]->name, slh_params_valid(named[i]),
            slh_backend_fits(named[i], &slh_hash_sha2),

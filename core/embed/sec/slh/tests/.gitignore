@@ -23,12 +23,12 @@ test_slh_sign_hash1
 test_slh_sign_per_step
 test_slh_sign_unitck
 test_steps_fuzz
-test_eip8504
-test_eip8141
+test_leansphincs128
+test_leansphincs160
 test_128_24
 ref_sign_128_24.o
-eip8504_vectors.txt
-eip8141_vectors.txt
+leansphincs128_vectors.txt
+leansphincs160_vectors.txt
 slip27_keygen
 slip28_vectors.json
 slip28_vectors.md

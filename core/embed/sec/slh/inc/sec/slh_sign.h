@@ -58,15 +58,16 @@ typedef struct {
 
 typedef enum {
   SLH_MSG_DEFAULT = 0,  // by hash family: FIPS 205 SHA-2 / SHAKE, else T
-  SLH_MSG_EIP8504 = 1,  // EIP-8504 leanSPHINCS framing (Keccak-256)
+  SLH_MSG_LEANSPHINCS128 =
+      1,  // leanSPHINCS-128 (EIP-8504) framing (Keccak-256)
   // ZIP 274 Bonsai: the randomizer, digest, positions, digit hash and
   // derived siblings of the ZIP, on BLAKE2 whatever the backend; msg is M'
   // (slh_bonsai.c frames it); opt_rand is ignored, signing is deterministic.
   SLH_MSG_ZIP274 = 2,
-  // EIP-8141 leanSPHINCS (ethereum/lean-sphincs): FIPS 205's framing of M
+  // leanSPHINCS-160 (EIP-8141; ethereum/lean-sphincs): FIPS 205's framing of M
   // under its context, R0 from SK.prf counted up until the top leaf is
   // kept, the digest Keccak-256 (Keccak backend with ADRSc).
-  SLH_MSG_EIP8141 = 3,
+  SLH_MSG_LEANSPHINCS160 = 3,
 } slh_msg_mode;
 
 // The sets built depend on the profile (slh_config.h).
@@ -85,16 +86,16 @@ extern const slh_params slh_params_bonsai;  // Bonsai (ZIP 274) regular key
 // Not in slh_params_all: its keygen builds 65,536 one-time keys.
 extern const slh_params slh_params_bonsai_custody;
 #endif
-#if SLH_HAVE_EIP8141
-// EIP-8141 leanSPHINCS (ethereum/lean-sphincs 27c690a), the standard
+#if SLH_HAVE_LEANSPHINCS160
+// leanSPHINCS-160 (EIP-8141; ethereum/lean-sphincs 27c690a), the standard
 // profile: the top tree keeps 2^10 of its 2^20 leaves.
-extern const slh_params slh_params_eip8141;
+extern const slh_params slh_params_leansphincs160;
 #endif
-#if SLH_HAVE_EIP8504
-// EIP-8504 leanSPHINCS (ethereum/EthLib c4474ed): the root key of
+#if SLH_HAVE_LEANSPHINCS128
+// leanSPHINCS-128 (EIP-8504; ethereum/EthLib c4474ed): the root key of
 // E-SHRINCS. Keccak backends only (32-byte SK.seed); not in
 // slh_params_all.
-extern const slh_params slh_params_eip8504;
+extern const slh_params slh_params_leansphincs128;
 #endif
 extern const slh_params *const slh_params_all[];
 extern const size_t slh_params_count;
@@ -109,14 +110,15 @@ extern const size_t slh_params_count;
 //   shrincs          2^40 signatures                BIP 363, stateless path
 //   bonsai           2^21 signatures                ZIP 274, regular key
 //   bonsai_custody   2^28 signatures                ZIP 274, high-volume key
-//   eip8141          130,687 signing requests       leanSPHINCS (EIP-8141),
+//   leansphincs160          130,687 signing requests       leanSPHINCS-160
+//   (EIP-8141),
 //                                                   standard profile
-//   eip8504          2^30 signatures                leanSPHINCS (EthLib)
+//   leansphincs128          2^30 signatures                leanSPHINCS (EthLib)
 //
 // (leanSPHINCS's automated profile, not built here: 33,981,680 requests.)
 //
 // What the specifications ask of the signer:
-// - leanSPHINCS, EIP-8141: every request counts, repeats and requests that
+// - leanSPHINCS-160, EIP-8141: every request counts, repeats and requests that
 //   return no signature included (130,687 is 36 requests a day for ten
 //   years). Signers must track the total across all devices and rotate the
 //   key before the limit.
@@ -165,7 +167,7 @@ size_t slh_top_cache_bytes(const slh_params *p);
 bool slh_params_valid(const slh_params *p);
 
 // Whether backend vt computes set p as specified: within the backend's n
-// and SK.seed length, ZIP 274 (Bonsai) on BLAKE2 alone and EIP-8504
+// and SK.seed length, ZIP 274 (Bonsai) on BLAKE2 alone and leanSPHINCS-128
 // (leanSPHINCS) on Keccak-256 alone, the hashes they specify; those two
 // backends compute no other set.
 bool slh_backend_fits(const slh_params *p, const slh_hash_vt *vt);

@@ -19,7 +19,7 @@ but they are in no catalogue, table, image or CI job of the main tree.
 ## What was refused, and why
 
 Flash is the signer and its primitives without the glue, in an image with
-four schemes (128s, SHRINCS, Bonsai, EIP-8141). Times are SLH-DSA-SHA2-128s
+four schemes (128s, SHRINCS, Bonsai, leanSPHINCS-160). Times are SLH-DSA-SHA2-128s
 on the HASH peripheral, in ms: `keygen` / `sign-cached-redundant-progress` /
 `verify`. The default variant is `smallft` at opt-level z. Until the HASH
 backend's WOTS key became one Rust routine it was `smallft-asm`, the same
@@ -28,7 +28,7 @@ package with the WOTS chains in assembly, refused since (the last two rows):
 
 | instance | package, opt-level | configuration | flash | times | why refused |
 |---|---|---|--:|---|---|
-| `lean` | `lean`, 3 | the crate's own primitives, `hw-unroll` | 60,863 B | 573 / 7,832 / 10.4 | bigger and slower than `ext-asm`; EIP-8141 2× slower (its own Keccak) |
+| `lean` | `lean`, 3 | the crate's own primitives, `hw-unroll` | 60,863 B | 573 / 7,832 / 10.4 | bigger and slower than `ext-asm`; leanSPHINCS-160 2× slower (its own Keccak) |
 | `o2` | `o2`, 2 | the image's SHA-256 and Keccak (`extern-*`), `hw-unroll` | 51,405 B | 571 / 7,841 / 10.3 | no faster than `lean` or `ext`, 20 KB over `smallft-asm` |
 | `xxl` | `xxl`, 3 | the core per backend (feature `xxl`), `hw-unroll` | 76,885 B, of which 16,392 B are the per-backend copies of the core in the glue | 569 / 7,760 / 10.4 | the largest, no speed gain |
 | `hotz` | `hotz`, z | as `ext` built for size, the hot paths at speed (`hot`) | 31,769 B | 504 / 7,103 / 10.3 | without the assembly slower than the default; with it (measured as `hotz-asm-cut`) about 2% faster than the default (458 / 6,555 / 10.3 against 468 / 6,682 / 11.0) for about 0.7 KB more: not worth a second variant |
@@ -77,7 +77,7 @@ C fast, C small and the Rust instances `lean`, `ext`, `ext-asm`, `hotz`,
 `smallft-stats`, not timed), one run of each benchmark, the USB interrupt not
 masked. All 244 benchmarks of the run passed: the hash-level known answers,
 the key and signature known answers and the official vectors (ACVP, BIP 363,
-ZIP 274, EIP-8141) on every instance.
+ZIP 274, leanSPHINCS-160) on every instance.
 
 SLH-DSA-SHA2-128s, on the HASH peripheral (`rust-<instance>-sha2-hw`,
 C: `sha2-hw-reseed`, `c-small-sha2-hw`):
@@ -110,10 +110,10 @@ SHRINCS (stateless path), on the HASH peripheral:
 | C fast | 2,878.9 | 2,416.9 | 5,026.3 | 5,952.6 |
 | C small | 3,859.2 | 3,359.5 | 6,915.7 | 7,920.5 |
 
-Bonsai on BLAKE2 and EIP-8141 on Keccak-256 (both in software):
+Bonsai on BLAKE2 and leanSPHINCS-160 on Keccak-256 (both in software):
 `sign-cached` and `sign-cached-redundant-progress`:
 
-| signer | Bonsai | Bonsai, redundant | EIP-8141 | EIP-8141, redundant |
+| signer | Bonsai | Bonsai, redundant | leanSPHINCS-160 | leanSPHINCS-160, redundant |
 |---|--:|--:|--:|--:|
 | **lean** | 5,515.7 | 11,166.8 | 21,247.9 | 42,298.8 |
 | **o2** | 5,520.4 | 11,208.1 | 10,762.2 | 21,545.4 |
@@ -126,7 +126,7 @@ Bonsai on BLAKE2 and EIP-8141 on Keccak-256 (both in software):
 | C fast | 5,654.6 | 11,458.1 | 10,983.3 | 21,917.8 |
 | C small | 8,996.3 | 18,122.4 | 10,994.6 | 21,987.1 |
 
-`lean` and `xxl` run EIP-8141 on the crate's own Keccak-f[1600]; the others
+`lean` and `xxl` run leanSPHINCS-160 on the crate's own Keccak-f[1600]; the others
 on the image's (`extern-keccak`).
 
 ### Second image
@@ -213,7 +213,7 @@ unless `SLH_RUST_MULTI_SET` names some):
 SLH_RUST_MULTI_SET=ext,lean make -C core/embed/sec/slh/tests test_secure_bench_rust_multi
 cd core/embed && SLH_RUST_MULTI=1 SLH_RUST_MULTI_SET=ext,lean \
   SLH_RUST_PKG_OPTS="trezor-slh-ext=3 trezor-slh-lean=3" \
-  SLH_DEFINES_SECURE="SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1 SLH_SMALL=0" \
+  SLH_DEFINES_SECURE="SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1 SLH_SMALL=0" \
   cargo xtask build firmware -m T3W1 --benchmark --bootloader-devel -p test
 ```
 

@@ -36,10 +36,10 @@ const slh_bench_variant slh_bench_variants[] = {
 #endif
 #if SLH_HASH_KECCAK
     {"shake", &slh_hash_shake, 16, {35, 16, 0, 0, 0}},
-#if SLH_HAVE_EIP8504
+#if SLH_HAVE_LEANSPHINCS128
     {"keccak", &slh_hash_keccak, 16, {35, 16, 0, 0, 0}},
 #endif
-#if SLH_HAVE_EIP8141
+#if SLH_HAVE_LEANSPHINCS160
     {"keccak-c", &slh_hash_keccak_c, 16, {35, 16, 0, 0, 0}},
 #endif
 #endif

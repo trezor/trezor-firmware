@@ -137,7 +137,8 @@ typedef struct {
   uint8_t n;
   uint8_t pk_seed[SLH_MAX_N];
   uint8_t sk_seed[SLH_MAX_SK];
-  uint8_t sk_len;  // bytes of SK.seed that PRF takes: n, or 32 (EIP-8504)
+  uint8_t
+      sk_len;  // bytes of SK.seed that PRF takes: n, or 32 (leanSPHINCS-128)
 #if SLH_HAVE_BONSAI
   uint8_t sk_prf[SLH_MAX_N];  // ZIP 274: keys the derived siblings
 #endif
@@ -308,10 +309,10 @@ extern uint32_t slh_keccak_permutations;
 void slh_keccak_f1600(uint64_t s[25]);
 
 // Keccak-256 (Ethereum's, padding 0x01) of the concatenated parts, on the
-// same permutation: EIP-8504's key derivation and message hashes.
+// same permutation: leanSPHINCS-128's key derivation and message hashes.
 void slh_keccak256(const uint8_t *const *parts, const size_t *lens,
                    size_t count, uint8_t out[32]);
-// SHAKE256 of the concatenated parts, out_len bytes: EIP-8141's key
+// SHAKE256 of the concatenated parts, out_len bytes: leanSPHINCS-160's key
 // derivation.
 void slh_shake256(const uint8_t *const *parts, const size_t *lens, size_t count,
                   uint8_t *out, size_t out_len);
@@ -362,11 +363,11 @@ extern const slh_hash_vt slh_hash_shake;
 extern const slh_hash_vt slh_hash_shake128;
 // SHAKE layout with Keccak-256 (0x01 padding), output truncated to n.
 // Placeholder for an Ethereum-oriented variant until a spec is chosen.
-#if SLH_HAVE_EIP8504
+#if SLH_HAVE_LEANSPHINCS128
 extern const slh_hash_vt slh_hash_keccak;
 #endif
-#if SLH_HAVE_EIP8141
-// The same over ADRSc, the 22-byte compressed address (EIP-8141).
+#if SLH_HAVE_LEANSPHINCS160
+// The same over ADRSc, the 22-byte compressed address (leanSPHINCS-160).
 extern const slh_hash_vt slh_hash_keccak_c;
 #endif
 #if SLH_HASH_BLAKE2

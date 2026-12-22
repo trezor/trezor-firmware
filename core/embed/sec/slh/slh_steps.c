@@ -226,8 +226,8 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
 #endif
     {
       memcpy(rc, r, n);
-      if (SLH_HAVE_EIP8141 && p->msg_mode == SLH_MSG_EIP8141) {
-        // EIP-8141: R0 + c, a big-endian number modulo 2^(8 n).
+      if (SLH_HAVE_LEANSPHINCS160 && p->msg_mode == SLH_MSG_LEANSPHINCS160) {
+        // leanSPHINCS-160: R0 + c, a big-endian number modulo 2^(8 n).
         uint32_t carry = c;
         for (unsigned i = n; i-- > 0 && carry;) {
           carry += rc[i];

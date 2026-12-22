@@ -36,9 +36,9 @@ on:
         description: parameter sets, comma-separated
         type: string
         required: true
-        default: "128s,shrincs,bonsai,eip8141"
+        default: "128s,shrincs,bonsai,leansphincs160"
       backend:
-        description: "SHA-2 backend; empty: sha2-hw-reseed on T3W1/T3T2/T3B1/T3T1, else sha2-opt (fast) and sha2-small (small). Bonsai runs on blake2 (ZIP 274), eip8504 on keccak, eip8141 on keccak-c"
+        description: "SHA-2 backend; empty: sha2-hw-reseed on T3W1/T3T2/T3B1/T3T1, else sha2-opt (fast) and sha2-small (small). Bonsai runs on blake2 (ZIP 274), leansphincs128 on keccak, leansphincs160 on keccak-c"
         type: string
         required: false
         default: ""
@@ -51,7 +51,7 @@ on:
         description: "SLH build switches for secmon (SLH_DEFINES_SECURE), e.g. the full framework with every scheme"
         type: string
         required: false
-        default: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1"
+        default: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1"
       rust_multi_set:
         description: "T3W1 combined Rust image (rust_multi job): its Rust instances (core/embed/sec/src/slh_rust_cfg.rs), e.g. smallft,ext; empty: no such job"
         type: string
@@ -92,16 +92,16 @@ jobs:
       - run: $NIX_RUN core/embed/sec/slh/tests/test_steps_fuzz
       # Reference vectors, pinned and checked by SHA-256: NIST ACVP SLH-DSA
       # (the 128s sets: keyGen, sigGen, sigVer), the ZIP 274 (Bonsai) KATs,
-      # EthLib's EIP-8504 vectors and lean-sphincs's EIP-8141 vectors.
+      # EthLib's leanSPHINCS-128 vectors and lean-sphincs's leanSPHINCS-160 vectors.
       - name: Fetch the reference vectors
         run: core/embed/sec/slh/tests/fetch_vectors.sh "$RUNNER_TEMP/slh-vectors"
-      - name: ACVP (FIPS 205), ZIP 274, EIP-8504 and EIP-8141 known answers
+      - name: ACVP (FIPS 205), ZIP 274, leanSPHINCS-128 and leanSPHINCS-160 known answers
         run: |
-          $NIX_RUN make -C core/embed/sec/slh/tests acvp bonsai eip8504 eip8141 \
+          $NIX_RUN make -C core/embed/sec/slh/tests acvp bonsai leansphincs128 leansphincs160 \
             ACVP_DIR="$RUNNER_TEMP/slh-vectors" \
             BONSAI_KAT="$RUNNER_TEMP/slh-vectors/bonsai_kat.json" \
-            EIP8504_DIR="$RUNNER_TEMP/slh-vectors/eip8504" \
-            EIP8141_DIR="$RUNNER_TEMP/slh-vectors/eip8141" \
+            LEANSPHINCS128_DIR="$RUNNER_TEMP/slh-vectors/leansphincs128" \
+            LEANSPHINCS160_DIR="$RUNNER_TEMP/slh-vectors/leansphincs160" \
             PYTHON="uv run python"
 
   # Instruction-level faults on the compiled signer, which the host tests
@@ -286,7 +286,7 @@ jobs:
 
   # SLIP 27 / SLIP 28 test vectors with keys by this framework, on the
   # summary page: SLH-DSA-*-128s (the SLIP 27 registry), ZIP 274 as
-  # satoshilabs/slips#2145 adds it, and BIP 363, EIP-8141 and EIP-8504 with
+  # satoshilabs/slips#2145 adds it, and BIP 363, leanSPHINCS-160 and leanSPHINCS-128 with
   # provisional labels; checked against SLIP 27's published vectors and
   # #2145's (pinned by commit and SHA-256). Every push, like fault_sim.
   slip_vectors:
@@ -331,7 +331,7 @@ jobs:
   # in each SHA-2 variant a model signs with (sha2-hw fast and small,
   # sha2-sw-opt, sha2-sw-small; the models' table says which): a build with
   # the default sets (FIPS 205 128s, BIP 363 SHRINCS), one per switch (ZIP
-  # 274, EIP-8141, EIP-8504, SP 800-230 128-24), one with all of them, one
+  # 274, leanSPHINCS-160, leanSPHINCS-128, SP 800-230 128-24), one with all of them, one
   # without each built-in feature. Measured in T3W1 secmon. Every push to an
   # SLH branch (no hardware, about 12 minutes).
   feature_footprint:
@@ -377,7 +377,7 @@ jobs:
         if: always()
 
   device_bench:
-    name: Benchmarks (${{ matrix.model }}, ${{ matrix.schemes == 'all' && 'FIPS 205 128s, BIP 363 SHRINCS, ZIP 274, EIP-8141, EIP-8504, SP 800-230 128-24' || 'FIPS 205 128s, BIP 363 SHRINCS, ZIP 274, EIP-8141' }})
+    name: Benchmarks (${{ matrix.model }}, ${{ matrix.schemes == 'all' && 'FIPS 205 128s, BIP 363 SHRINCS, ZIP 274, leanSPHINCS-160, leanSPHINCS-128, SP 800-230 128-24' || 'FIPS 205 128s, BIP 363 SHRINCS, ZIP 274, leanSPHINCS-160' }})
     # The feature job's leave-one-out builds split the signer's flash by
     # feature in the summary; the benchmarks run without them if it fails.
     needs: [host_tests, feature_footprint]
@@ -402,20 +402,20 @@ jobs:
       # each benchmark call has its own (SLH_BENCH_TIMEOUT, 2 h), the job 12 h.
       PYTEST_TIMEOUT: 0
       SLH_BENCH_TIMEOUT: 7200
-      SLH_DEFINES_SECURE: ${{ inputs.slh_defines_secure || 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1' }}
+      SLH_DEFINES_SECURE: ${{ inputs.slh_defines_secure || 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1' }}
       SLH_DEFINES: ${{ inputs.slh_defines }}
       SLH_RUST_OPT: ${{ inputs.slh_rust_opt }}
       BENCH_OPS: ${{ inputs.benchmarks || 'keygen,sign,sign-cached,sign-redundant-progress,sign-cached-redundant-progress,verify,known-answers' }}
-      BENCH_SETS: ${{ inputs.sets || '128s,shrincs,bonsai,eip8141' }}
+      BENCH_SETS: ${{ inputs.sets || '128s,shrincs,bonsai,leansphincs160' }}
       # Every model: SLH-DSA-SHA2-128s, SHRINCS (BIP 363), Bonsai (ZIP 274) and
-      # leanSPHINCS (EIP-8141). The extra T3W1 run (schemes: all) adds the
-      # sets behind the other flags (EIP-8504, SLH-DSA-*-128-24) and times
+      # leanSPHINCS-160 (EIP-8141). The extra T3W1 run (schemes: all) adds the
+      # sets behind the other flags (leanSPHINCS-128, SLH-DSA-*-128-24) and times
       # the ones a device can run: SLH-DSA-*-128-24 is in for its
       # flash, but its keygen takes about half an hour and its cache does
       # not fit, so it is not timed.
       SLH_SCHEMES: ${{ matrix.schemes }}
-      SLH_DEFINES_ALL: 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=24 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HAVE_EIP8504=1 SLH_HAVE_128_24=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1'
-      BENCH_SETS_ALL: '128s,shrincs,bonsai,eip8504,eip8141'
+      SLH_DEFINES_ALL: 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=24 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HAVE_LEANSPHINCS128=1 SLH_HAVE_128_24=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1'
+      BENCH_SETS_ALL: '128s,shrincs,bonsai,leansphincs128,leansphincs160'
       BENCH_BACKEND: ${{ inputs.backend }}
       SLH_BENCH_REPEAT: ${{ inputs.repeat || '3' }}
     timeout-minutes: 1440  # two or three firmwares (fast, small, small-sw)
@@ -496,8 +496,8 @@ jobs:
               # Bonsai is ZIP 274 on BLAKE2, the leanSPHINCS EIPs on Keccak.
               case "$s" in
                 bonsai) B=blake2 ;;
-                eip8504) B=keccak ;;
-                eip8141) B=keccak-c ;;
+                leansphincs128) B=keccak ;;
+                leansphincs160) B=keccak-c ;;
                 *) B="$BACKEND" ;;
               esac
               for o in ${BENCH_OPS//,/ }; do NAMES="$NAMES,$s/$B/$o"; done
@@ -558,15 +558,15 @@ jobs:
               echo "| \`128s\` | FIPS 205 SLH-DSA-SHA2-128s (NIST ACVP vectors) | SHA-256: the HASH peripheral on T3W1, T3T2, T3B1, T3T1, software elsewhere |"
               echo "| \`shrincs\` | SHRINCS stateless fallback (Bitcoin BIP 363 vectors) | SHA-256, as 128s |"
               echo "| \`bonsai\` | Bonsai, Zcash ZIP 274 (valargroup KATs) | \`blake2\`: BLAKE2s, BLAKE2b |"
-              echo "| \`eip8141\` | leanSPHINCS, Ethereum EIP-8141 (ethereum/lean-sphincs 27c690a vectors) | \`keccak-c\`: Keccak-256 over ADRSc |"
+              echo "| \`leansphincs160\` | leanSPHINCS-160, standard profile, as Ethereum EIP-8141 pins it (ethereum/lean-sphincs 27c690a vectors) | \`keccak-c\`: Keccak-256 over ADRSc |"
               if [ "$SLH_SCHEMES" = all ]; then
-                echo "| \`eip8504\` | leanSPHINCS, Ethereum EIP-8504 (EthLib c4474ed vectors) | \`keccak\`: Keccak-256 over ADRS |"
+                echo "| \`leansphincs128\` | leanSPHINCS-128, as Ethereum EIP-8504 drafts it (EthLib c4474ed vectors) | \`keccak\`: Keccak-256 over ADRS |"
                 echo "| (128-24) | NIST SP 800-230 draft SLH-DSA-SHA2-128-24: flash only, not timed | SHA-256 |"
               fi
               echo
             }
             if [ "$SLH_SCHEMES" != all ]; then
-              echo "## SLH benchmarks on $TREZOR_MODEL: FIPS 205, BIP 363, ZIP 274, EIP-8141 (fast and small)"
+              echo "## SLH benchmarks on $TREZOR_MODEL: FIPS 205, BIP 363, ZIP 274, leanSPHINCS-160 (fast and small)"
               legend
               # Small without the HASH peripheral, where it ran.
               SW="" SMALL_HW="small"
@@ -630,7 +630,7 @@ jobs:
                 echo '```'
               done
             else
-              echo "## SLH benchmarks on $TREZOR_MODEL: every scheme, adding EIP-8504 and SP 800-230 (fast and small)"
+              echo "## SLH benchmarks on $TREZOR_MODEL: every scheme, adding leanSPHINCS-128 and SP 800-230 (fast and small)"
               legend
               echo; echo "### Flash per part"; echo
               $UV_RUN core/tools/slh_footprint.py --summary \
@@ -678,7 +678,7 @@ jobs:
       SLH_RUST_MULTI: "1"
       SLH_RUST_MULTI_SET: ${{ inputs.rust_multi_set }}
       SLH_RUST_PKG_OPTS: "trezor-slh-ext=3 trezor-slh-smallft=z"
-      SLH_DEFINES_SECURE: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1 SLH_SMALL=0"
+      SLH_DEFINES_SECURE: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1 SLH_SMALL=0"
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:

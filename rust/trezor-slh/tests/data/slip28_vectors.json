@@ -230,17 +230,17 @@
     "provisional": true
   },
   {
-    "description": "leanSPHINCS-EIP-8504",
+    "description": "leanSPHINCS-128",
     "path": [
       "SLIP-9999",
       "0",
-      "leanSPHINCS-EIP-8504"
+      "leanSPHINCS-128"
     ],
-    "scheme": "leanSPHINCS-EIP-8504",
+    "scheme": "leanSPHINCS-128",
     "input_values": {
-      "seed": "96e788d740e73338ee74034169c3f96040a131a8e452f1526ab229ca14cd6683"
+      "seed": "fd3be510a5733ac03a0d6b5c1052e89ac08a3bbe9433229c79d84dfd81e89305"
     },
-    "public_key_hash": "4c74fe1989861ace790f96950a58fa14e3e9c31f5f5bf8ba28a5004893571bb4",
+    "public_key_hash": "ee07b0adecea8e39aedbbec6e2989213d69c62f7bfd2e7b2c1f07a1dec3033d2",
     "provisional": true
   },
   {
@@ -359,14 +359,14 @@
       "60",
       "0",
       "default",
-      "leanSPHINCS-EIP-8504",
+      "leanSPHINCS-128",
       "0"
     ],
-    "scheme": "leanSPHINCS-EIP-8504",
+    "scheme": "leanSPHINCS-128",
     "input_values": {
-      "seed": "ac12f037881d1b1d64eb210c0df62376fd8b0e3f3f15c849df670edc5d7faa21"
+      "seed": "362df8ec1c1e31c14cc75b48e0911bbf1927bc87a241ab7081e31cd33a80743e"
     },
-    "public_key_hash": "45730b538d0fe77bfd7f05b308c0fb82edc495dd060d509dc789dafef1cc0169",
+    "public_key_hash": "c1c8ab44f4216b6e424c497b4a040474e44cce49cd0ebdbbdf9d7f74f5528a8d",
     "provisional": true
   }
 ]

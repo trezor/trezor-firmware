@@ -3,7 +3,7 @@
 # VALID set 0|1 fits_sha2 fits_shake
 VALID 128s 1 1 1
 VALID shrincs 1 1 1
-VALID eip8141 1 0 0
+VALID leansphincs160 1 0 0
 VALID tiny-w4 1 1 1
 VALID tiny-wotsc-prune-bulk 1 1 1
 VALID tiny-wotsc-zero-sk32 1 0 1
@@ -40,8 +40,8 @@ VALID sk15 0 0 1
 VALID sk33 0 0 1
 VALID sk32 1 0 1
 VALID mode-zip274 1 0 0
-VALID mode-eip8504 1 0 0
-VALID mode-eip8141 1 0 0
+VALID mode-leansphincs128 1 0 0
+VALID mode-leansphincs160 1 0 0
 KEY 128s sha2 0 233445566778899aabbccddeef001122 757874b6200e8715299c559a7e0d5eda 9052f63318cf8d8063be6208539091eb2eee419a52a0d25ca860a904fad37689
 SIG 128s sha2 0 0 0 0 0 7856 5e605cd5d3a9dba44ecee9a4a8e060dd2220dd0e41257701cba15ba6f2555852
 SIG 128s sha2 0 3 1 1 1 7856 24efd7d47d623c50b75ea6a5ad6217bd91dc63076958ce31390d2674f5219f18

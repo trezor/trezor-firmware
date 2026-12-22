@@ -4,7 +4,7 @@
 #   small, fast-z      the firmware's (defines, the HASH backend, opt z)
 #   smallft, bare-smallft   small with hw-unroll and hw-fors-tree (the default)
 #   bare-small, bare-fast-z   the same without any countermeasure
-#   bonsai-small, bonsai-fast-z, eip8141-small   the same with the scheme
+#   bonsai-small, bonsai-fast-z, leansphincs160-small   the same with the scheme
 #   sw-small, sw-fast-z, sw-bare-small   the same on the software SHA-2
 #   feat-small, feat-fast     the crate's default features (opt z / 3)
 # EXTRA="SLH_...=..." adds defines. The ELF is kept as target/probes/<config>.elf.
@@ -22,7 +22,7 @@ OFF="SLH_HAVE_VERIFY=0 SLH_HAVE_REDUNDANT=0 SLH_FAULT_HARDENING=0 SLH_COUNT_REFU
 # A scheme on top (the HASH backend stays for SHA-2), its limits as the
 # firmware's matrix sets them.
 BONSAI="SLH_HAVE_BONSAI=1 SLH_MAX_N=20 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53"
-EIP8141="SLH_HAVE_EIP8141=1 SLH_HASH_KECCAK=1 SLH_MAX_N=20 SLH_MAX_K=17 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=40"
+LEANSPHINCS160="SLH_HAVE_LEANSPHINCS160=1 SLH_HASH_KECCAK=1 SLH_MAX_N=20 SLH_MAX_K=17 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=40"
 opt=z
 feats="--no-default-features --features defines,hw"
 case "$cfg" in
@@ -37,7 +37,7 @@ case "$cfg" in
   sw-bare-small) defs="$SMALL $OFF"; feats="--no-default-features --features defines" ;;
   bonsai-small) defs="$SMALL $BONSAI" ;;
   bonsai-fast-z) defs="$FAST $BONSAI" ;;
-  eip8141-small) defs="$SMALL $EIP8141" ;;
+  leansphincs160-small) defs="$SMALL $LEANSPHINCS160" ;;
   feat-small) defs=""; feats="--features small" ;;
   feat-fast) defs=""; feats=""; opt=3 ;;
   *) echo "unknown config $cfg" >&2; exit 2 ;;

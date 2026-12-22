@@ -30,7 +30,7 @@
 //                                                      structure in the label)
 //   ZPQ-B2SB-160-{REGULAR,HIGH-VOLUME}  K S            ZIP 274 (slips#2145)
 //   leanSPHINCS:160-v1          seed                   EIP-8141
-//   leanSPHINCS-EIP-8504        seed                   EIP-8504
+//   leanSPHINCS-128        seed                   leanSPHINCS-128
 //
 // The last three groups are not in the SLIP 27 registry: their labels are
 // provisional.
@@ -40,9 +40,9 @@
 #include <string.h>
 
 #include <sec/slh_bonsai.h>
-#include <sec/slh_eip8141.h>
-#include <sec/slh_eip8504.h>
 #include <sec/slh_hash.h>
+#include <sec/slh_leansphincs128.h>
+#include <sec/slh_leansphincs160.h>
 #include <sec/slh_shrincs.h>
 #include <sec/slh_sign.h>
 
@@ -127,24 +127,24 @@ static bool keygen(const char *label, uint8_t in[][MAX_INPUT],
     return true;
   }
 #endif
-#if SLH_HAVE_EIP8141 && SLH_HASH_KECCAK
+#if SLH_HAVE_LEANSPHINCS160 && SLH_HASH_KECCAK
   if (strcmp(label, "leanSPHINCS:160-v1") == 0) {
-    if (count != 1 || !eip8141_keygen(in[0], len[0], &key, NULL)) {
+    if (count != 1 || !leansphincs160_keygen(in[0], len[0], &key, NULL)) {
       return false;
     }
-    uint8_t pk[EIP8141_PK_BYTES];
-    eip8141_pubkey(&key, pk);
+    uint8_t pk[LEANSPHINCS160_PK_BYTES];
+    leansphincs160_pubkey(&key, pk);
     put_hex(pk, sizeof(pk));
     return true;
   }
 #endif
-#if SLH_HAVE_EIP8504 && SLH_HASH_KECCAK
-  if (strcmp(label, "leanSPHINCS-EIP-8504") == 0) {
-    if (count != 1 || !eip8504_keygen(in[0], len[0], &key, NULL)) {
+#if SLH_HAVE_LEANSPHINCS128 && SLH_HASH_KECCAK
+  if (strcmp(label, "leanSPHINCS-128") == 0) {
+    if (count != 1 || !leansphincs128_keygen(in[0], len[0], &key, NULL)) {
       return false;
     }
-    uint8_t pk[EIP8504_PK_BYTES];
-    eip8504_pubkey(&key, pk);
+    uint8_t pk[LEANSPHINCS128_PK_BYTES];
+    leansphincs128_pubkey(&key, pk);
     put_hex(pk, sizeof(pk));
     return true;
   }

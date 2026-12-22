@@ -1,17 +1,17 @@
-//! leanSPHINCS as EIP-8504 specifies it (ethereum/EIPs#12672:
-//! ethereum/EthLib at c4474ed, Cryptography/Sphincs; `slh_eip8504.c`) on
+//! leanSPHINCS-128 as EIP-8504 specifies it (ethereum/EIPs#12672:
+//! ethereum/EthLib at c4474ed, Cryptography/Sphincs; `slh_leansphincs128.c`) on
 //! the shared core with the [`Keccak`] backend: key
 //! derivation from a 32-byte seed, 32-byte public keys and messages,
 //! deterministic 7,740-byte signatures. Inputs of other lengths are
 //! refused.
 //!
 //! Stepped signing: a [`SignSession`](crate::SignSession) on
-//! [`PARAMS_EIP8504`] with the Keccak backend and
+//! [`PARAMS_LEANSPHINCS128`] with the Keccak backend and
 //! the raw 32-byte message.
 
 use crate::hash::Keccak;
 use crate::hash::keccak::keccak256;
-use crate::params::PARAMS_EIP8504;
+use crate::params::PARAMS_LEANSPHINCS128;
 use crate::steps::{SignMode, sign_checked};
 use crate::util::wipe;
 use crate::{Error, Key};
@@ -41,7 +41,7 @@ pub fn keygen(seed: &[u8], top_cache: Option<&mut [u8]>) -> Result<Key, Error> {
     keccak256(&[b"leanSPHINCS", seed, &[0]], &mut h);
     material[64..].copy_from_slice(&h[..16]);
     let r = crate::core::keygen(
-        &PARAMS_EIP8504,
+        &PARAMS_LEANSPHINCS128,
         fixed_backend!(Keccak),
         &material,
         top_cache,
@@ -76,7 +76,7 @@ pub fn sign(
     // R comes from SK.prf, PK.seed and M' (Digest.lean): no opt_rand.
     let b = fixed_backend!(Keccak);
     sign_checked(
-        &PARAMS_EIP8504,
+        &PARAMS_LEANSPHINCS128,
         b,
         plat,
         mode,
@@ -95,5 +95,5 @@ pub fn verify(pk: &[u8], msg: &[u8], sig: &[u8]) -> bool {
         return false;
     }
     let b = fixed_backend!(Keccak);
-    crate::core::verify(&PARAMS_EIP8504, b, &pk[..16], &pk[16..], msg, sig)
+    crate::core::verify(&PARAMS_LEANSPHINCS128, b, &pk[..16], &pk[16..], msg, sig)
 }

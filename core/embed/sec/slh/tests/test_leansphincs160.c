@@ -17,18 +17,18 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// EIP-8141 leanSPHINCS against ethereum/lean-sphincs's vectors
-// (eip8141_vectors.py): key generation, signing and verification through
-// slh_eip8141.h, inputs of the wrong length refused.
+// leanSPHINCS-160 (EIP-8141) against ethereum/lean-sphincs's vectors
+// (leansphincs160_vectors.py): key generation, signing and verification through
+// slh_leansphincs160.h, inputs of the wrong length refused.
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include <sec/slh_eip8141.h>
+#include <sec/slh_leansphincs160.h>
 
-static uint8_t g_cache[1 << 15], g_sig[EIP8141_SIG_BYTES + 16],
-    g_want[EIP8141_SIG_BYTES + 16];
+static uint8_t g_cache[1 << 15], g_sig[LEANSPHINCS160_SIG_BYTES + 16],
+    g_want[LEANSPHINCS160_SIG_BYTES + 16];
 
 // Hex into out (at most max bytes); its length, or SIZE_MAX if not hex.
 static size_t unhex(const char *s, uint8_t *out, size_t max) {
@@ -43,9 +43,9 @@ static size_t unhex(const char *s, uint8_t *out, size_t max) {
 }
 
 int main(int argc, char **argv) {
-  FILE *f = fopen(argc > 1 ? argv[1] : "eip8141_vectors.txt", "r");
+  FILE *f = fopen(argc > 1 ? argv[1] : "leansphincs160_vectors.txt", "r");
   if (f == NULL) {
-    perror("eip8141_vectors.txt");
+    perror("leansphincs160_vectors.txt");
     return 1;
   }
   char *line = NULL;
@@ -56,30 +56,32 @@ int main(int argc, char **argv) {
     char *b = strtok(NULL, " \n"), *c = strtok(NULL, " \n");
     char *d = strtok(NULL, " \n");
     if (kind == NULL) continue;
-    uint8_t x[64], y[64], pk[EIP8141_PK_BYTES];
+    uint8_t x[64], y[64], pk[LEANSPHINCS160_PK_BYTES];
     slh_key key;
     bool ok;
     if (strcmp(kind, "KEYGEN") == 0) {
       size_t sl = unhex(a, x, sizeof(x));
-      ok = unhex(b, y, sizeof(y)) == EIP8141_PK_BYTES &&
-           eip8141_keygen(x, sl, &key, NULL);
-      eip8141_pubkey(&key, pk);
+      ok = unhex(b, y, sizeof(y)) == LEANSPHINCS160_PK_BYTES &&
+           leansphincs160_keygen(x, sl, &key, NULL);
+      leansphincs160_pubkey(&key, pk);
       ok = ok && memcmp(pk, y, sizeof(pk)) == 0;
     } else if (strcmp(kind, "SIGN") == 0) {
       size_t sl = unhex(a, x, sizeof(x)), ml = unhex(b, y, sizeof(y));
       size_t wl = unhex(c, g_want, sizeof(g_want));
-      ok = eip8141_keygen(x, sl, &key, g_cache) &&
-           eip8141_sign(&key, y, ml, g_cache, SLH_SIGN_FAST, g_sig) == wl &&
+      ok = leansphincs160_keygen(x, sl, &key, g_cache) &&
+           leansphincs160_sign(&key, y, ml, g_cache, SLH_SIGN_FAST, g_sig) ==
+               wl &&
            memcmp(g_sig, g_want, wl) == 0;
       // The redundant computation gives the same bytes.
-      ok =
-          ok &&
-          eip8141_sign(&key, y, ml, g_cache, SLH_SIGN_REDUNDANT, g_sig) == wl &&
-          memcmp(g_sig, g_want, wl) == 0;
+      ok = ok &&
+           leansphincs160_sign(&key, y, ml, g_cache, SLH_SIGN_REDUNDANT,
+                               g_sig) == wl &&
+           memcmp(g_sig, g_want, wl) == 0;
     } else if (strcmp(kind, "VERIFY") == 0) {
       size_t kl = unhex(a, pk, sizeof(pk)), ml = unhex(b, y, sizeof(y));
       size_t gl = unhex(c, g_sig, sizeof(g_sig));
-      ok = eip8141_verify(pk, kl, y, ml, g_sig, gl) == (d && d[0] == '1');
+      ok =
+          leansphincs160_verify(pk, kl, y, ml, g_sig, gl) == (d && d[0] == '1');
     } else {
       continue;
     }
@@ -94,10 +96,11 @@ int main(int argc, char **argv) {
   // Wrong lengths are refused.
   uint8_t seed[33] = {0}, msg[41] = {0};
   slh_key key;
-  bool refused = !eip8141_keygen(seed, 31, &key, NULL) &&
-                 !eip8141_keygen(seed, 33, &key, NULL) &&
-                 eip8141_sign(&key, msg, 39, NULL, SLH_SIGN_FAST, g_sig) == 0 &&
-                 !eip8141_verify(msg, 39, msg, 40, g_sig, EIP8141_SIG_BYTES);
+  bool refused =
+      !leansphincs160_keygen(seed, 31, &key, NULL) &&
+      !leansphincs160_keygen(seed, 33, &key, NULL) &&
+      leansphincs160_sign(&key, msg, 39, NULL, SLH_SIGN_FAST, g_sig) == 0 &&
+      !leansphincs160_verify(msg, 39, msg, 40, g_sig, LEANSPHINCS160_SIG_BYTES);
   if (!refused) failed++;
   printf("%d cases: %s\n", cases, failed ? "FAILED" : "all ok");
   return failed != 0;

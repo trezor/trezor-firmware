@@ -67,8 +67,8 @@ PARTS = (
     ("hash interface", r"slh_hash"),
     ("SHRINCS (BIP 363)", r"slh_shrincs"),
     ("Bonsai (ZIP 274)", r"slh_bonsai"),
-    ("leanSPHINCS (EIP-8504)", r"slh_eip8504"),
-    ("leanSPHINCS (EIP-8141)", r"slh_eip8141"),
+    ("leanSPHINCS-128", r"slh_leansphincs128"),
+    ("leanSPHINCS-160 standard", r"slh_leansphincs160"),
     ("HASH peripheral driver", r"slh_hash_sha2_hw"),
     ("software SHA-2 (sha2-opt, sha2-small)", r"slh_bench_sha2(?:_small)?"),
     ("Keccak backend", r"slh_hash_keccak"),
@@ -101,9 +101,9 @@ CRYPTO = (
 # (label, standard, the switches with the limits the set needs).
 FEATURES = (
     (
-        "EIP-8141",
-        "leanSPHINCS (Ethereum EIP-8141)",
-        "SLH_HAVE_EIP8141=1 SLH_HASH_KECCAK=1 SLH_MAX_N=20 SLH_MAX_K=17 "
+        "leanSPHINCS-160",
+        "leanSPHINCS-160, standard profile (Ethereum EIP-8141)",
+        "SLH_HAVE_LEANSPHINCS160=1 SLH_HASH_KECCAK=1 SLH_MAX_N=20 SLH_MAX_K=17 "
         "SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=40",
     ),
     (
@@ -113,9 +113,9 @@ FEATURES = (
         "SLH_MAX_WOTS_LEN=53",
     ),
     (
-        "EIP-8504",
-        "leanSPHINCS (Ethereum EIP-8504)",
-        "SLH_HAVE_EIP8504=1 SLH_HASH_KECCAK=1 SLH_MAX_K=24 SLH_MAX_WOTS_LEN=64",
+        "leanSPHINCS-128",
+        "leanSPHINCS-128 (Ethereum EIP-8504 draft)",
+        "SLH_HAVE_LEANSPHINCS128=1 SLH_HASH_KECCAK=1 SLH_MAX_K=24 SLH_MAX_WOTS_LEN=64",
     ),
     (
         "SP 800-230",

@@ -15,7 +15,7 @@ REF_SRCS := ref_leaf.c $(REF)/address.c $(REF)/hash_sha2.c $(REF)/sha2.c \
 	$(REF)/wots.c $(REF)/wotsx1.c
 CFLAGS := -std=gnu11 -O2 -Wall -Wextra -Werror -DSLH_TEST_HOOKS -I../inc -I.. -I. \
 	-I$(CRYPTO) -DSLH_HASH_SHA2_HW=1 -DSLH_HW_MOCK -DSLH_HASH_SHA2_SMALL=1 \
-	-DSLH_HAVE_BONSAI=1 -DSLH_HAVE_EIP8504=1
+	-DSLH_HAVE_BONSAI=1 -DSLH_HAVE_LEANSPHINCS128=1
 REF_CFLAGS := -std=gnu11 -O2 -I$(REF) -DPARAMS=sphincs-sha2-128s
 SIGN_SRCS := $(filter-out test_slh_hash.c,$(SRCS)) ../slh_signer.c \
 	test_slh_sign.c $(CRYPTO)/hmac.c $(CRYPTO)/options.h
@@ -71,15 +71,15 @@ test_shrincs: $(SHRINCS_SRCS) ../inc/sec/slh_shrincs.h ../inc/sec/slh_sign.h
 
 # SHRINCS as the only set: SLH_MAX_SIG_BYTES is then one SHRINCS signature.
 test_shrincs_only: $(SHRINCS_SRCS) ../inc/sec/slh_shrincs.h ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) -DSLH_HAVE_128S=0 -USLH_HAVE_BONSAI -USLH_HAVE_EIP8504 \
-		-DSLH_HAVE_EIP8141=0 -o $@ $(SHRINCS_SRCS)
+	$(CC) $(CFLAGS) -DSLH_HAVE_128S=0 -USLH_HAVE_BONSAI -USLH_HAVE_LEANSPHINCS128 \
+		-DSLH_HAVE_LEANSPHINCS160=0 -o $@ $(SHRINCS_SRCS)
 
 # The benchmark app's secure entry point; `vectors` regenerates its known
 # answers (bench/slh_secure_bench_vectors.h). The tests build Bonsai and
-# EIP-8504 (CFLAGS), which builds leave out by default; the switches
+# leanSPHINCS-128 (CFLAGS), which builds leave out by default; the switches
 # include those defaults.
 SECURE_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
-	../slh_shrincs.c ../slh_bonsai.c ../slh_eip8504.c ../slh_eip8141.c \
+	../slh_shrincs.c ../slh_bonsai.c ../slh_leansphincs128.c ../slh_leansphincs160.c \
 	../bench/slh_secure_bench.c test_secure_bench.c
 
 test_secure_bench: $(SECURE_SRCS) ../inc/sec/slh_secure_bench.h \
@@ -148,15 +148,15 @@ acvp: test_slh_acvp
 	./test_slh_acvp acvp_vectors.txt
 
 # The device's official vectors (known-answers): ACVP, the SHRINCS BIP,
-# ZIP 274, EIP-8504 and EIP-8141 (ACVP_DIR, BONSAI_KAT, EIP8504_DIR,
-# EIP8141_DIR: fetch_vectors.sh).
+# ZIP 274, leanSPHINCS-128 and leanSPHINCS-160 (ACVP_DIR, BONSAI_KAT, LEANSPHINCS128_DIR,
+# LEANSPHINCS160_DIR: fetch_vectors.sh).
 official: test_shrincs
 	test -f acvp_vectors.txt || $(PYTHON) acvp_vectors.py $(ACVP_DIR) > acvp_vectors.txt
 	test -f bonsai_kat.txt || $(PYTHON) bonsai_vectors.py $(BONSAI_KAT) > bonsai_kat.txt
-	test -f eip8504_vectors.txt || $(PYTHON) eip8504_vectors.py $(EIP8504_DIR) > eip8504_vectors.txt
-	test -f eip8141_vectors.txt || $(PYTHON) eip8141_vectors.py $(EIP8141_DIR) > eip8141_vectors.txt
+	test -f leansphincs128_vectors.txt || $(PYTHON) leansphincs128_vectors.py $(LEANSPHINCS128_DIR) > leansphincs128_vectors.txt
+	test -f leansphincs160_vectors.txt || $(PYTHON) leansphincs160_vectors.py $(LEANSPHINCS160_DIR) > leansphincs160_vectors.txt
 	$(PYTHON) official_vectors.py acvp_vectors.txt "$$(./test_shrincs official)" \
-		bonsai_kat.txt eip8504_vectors.txt eip8141_vectors.txt > ../bench/slh_secure_bench_official.h
+		bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt > ../bench/slh_secure_bench_official.h
 	clang-format -i ../bench/slh_secure_bench_official.h
 
 # ZIP 274 (Bonsai) reference vectors: BONSAI_KAT is valargroup/bonsai's
@@ -171,17 +171,17 @@ bonsai: test_bonsai
 	$(PYTHON) bonsai_vectors.py $(BONSAI_KAT) > bonsai_kat.txt
 	./test_bonsai bonsai_kat.txt
 
-# EIP-8504 (leanSPHINCS) vectors: EIP8504_DIR is ethereum/EthLib's
+# leanSPHINCS-128 (EIP-8504) vectors: LEANSPHINCS128_DIR is ethereum/EthLib's
 # tests/cryptography/sphincs at the commit the EIP names (fetch_vectors.sh).
-EIP8504_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
-	../slh_eip8504.c test_eip8504.c
+LEANSPHINCS128_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
+	../slh_leansphincs128.c test_leansphincs128.c
 
-test_eip8504: $(EIP8504_SRCS) ../inc/sec/slh_eip8504.h ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) -o $@ $(EIP8504_SRCS)
+test_leansphincs128: $(LEANSPHINCS128_SRCS) ../inc/sec/slh_leansphincs128.h ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) -o $@ $(LEANSPHINCS128_SRCS)
 
-eip8504: test_eip8504
-	$(PYTHON) eip8504_vectors.py $(EIP8504_DIR) > eip8504_vectors.txt
-	./test_eip8504 eip8504_vectors.txt
+leansphincs128: test_leansphincs128
+	$(PYTHON) leansphincs128_vectors.py $(LEANSPHINCS128_DIR) > leansphincs128_vectors.txt
+	./test_leansphincs128 leansphincs128_vectors.txt
 
 # SLH-DSA-SHA2-128-24 (NIST SP 800-230 ipd) against the vendored
 # sphincsplus with the draft's parameters (ref_params/): long, about half
@@ -197,18 +197,18 @@ test_128_24: $(P128_24_SRCS) ref_sign_128_24.o ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -DSLH_HAVE_128_24=1 -DSLH_MAX_WOTS_LEN=68 -o $@ \
 		$(P128_24_SRCS) ref_sign_128_24.o
 
-# EIP-8141 (leanSPHINCS) vectors: EIP8141_DIR holds ethereum/lean-sphincs's
+# leanSPHINCS-160 (EIP-8141) vectors: LEANSPHINCS160_DIR holds ethereum/lean-sphincs's
 # formal/Tests/Spec.lean and evm/test/LeanSphincs.t.sol at the commit the
 # EIP pins (fetch_vectors.sh).
-EIP8141_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
-	../slh_eip8141.c test_eip8141.c
+LEANSPHINCS160_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
+	../slh_leansphincs160.c test_leansphincs160.c
 
-test_eip8141: $(EIP8141_SRCS) ../inc/sec/slh_eip8141.h ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) -o $@ $(EIP8141_SRCS)
+test_leansphincs160: $(LEANSPHINCS160_SRCS) ../inc/sec/slh_leansphincs160.h ../inc/sec/slh_sign.h
+	$(CC) $(CFLAGS) -o $@ $(LEANSPHINCS160_SRCS)
 
-eip8141: test_eip8141
-	$(PYTHON) eip8141_vectors.py $(EIP8141_DIR) > eip8141_vectors.txt
-	./test_eip8141 eip8141_vectors.txt
+leansphincs160: test_leansphincs160
+	$(PYTHON) leansphincs160_vectors.py $(LEANSPHINCS160_DIR) > leansphincs160_vectors.txt
+	./test_leansphincs160 leansphincs160_vectors.txt
 
 test_slh_acvp: $(ACVP_SRCS) ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -o $@ $(ACVP_SRCS)
@@ -222,7 +222,7 @@ RUST_XCHECK_OUT := $(ROOT)/rust/trezor-slh/tests/data/xcheck.txt
 
 rust_xcheck: $(RUST_XCHECK_SRCS) ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -DSLH_MAX_WOTS_LEN=68 -o $@ $(RUST_XCHECK_SRCS) \
-		../slh_shrincs.c ../slh_bonsai.c ../slh_eip8141.c ../slh_eip8504.c
+		../slh_shrincs.c ../slh_bonsai.c ../slh_leansphincs160.c ../slh_leansphincs128.c
 	./rust_xcheck > $(RUST_XCHECK_OUT)
 
 # The Rust signer's benchmark variants through the C dispatcher (SLH_RUST),
@@ -234,7 +234,7 @@ RUST_GLUE := rust_glue/target/release/libslh_rust_glue.a
 # The glue's trezor-slh selects by SLH_DEFINES_SECURE (its `defines`): the
 # schemes of this C build, then the caller's (SLH_SMALL=1, SLH_RUST_XXL=1,
 # SLH_HASH_SHA2_HW=0: rust-sha2 instead of rust-sha2-hw on the engine model).
-RUST_GLUE_DEFINES := SLH_HAVE_BONSAI=1 SLH_HAVE_EIP8141=1 SLH_HAVE_EIP8504=1 $(SLH_DEFINES_SECURE)
+RUST_GLUE_DEFINES := SLH_HAVE_BONSAI=1 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_LEANSPHINCS128=1 $(SLH_DEFINES_SECURE)
 rust_glue_lib:
 	cd rust_glue && SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_DEFINES)" cargo build --release -q --target-dir target
 
@@ -258,15 +258,15 @@ hw_wots_unicorn:
 	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I hw_wots_unicorn.py $(ELF)
 
 clean:
-	rm -f rust_xcheck test_secure_bench_rust test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_eip8504 test_eip8141 test_128_24 ref_sign_128_24.o bonsai_kat.txt eip8504_vectors.txt eip8141_vectors.txt acvp_vectors.txt ref.o ref_sign.o
+	rm -f rust_xcheck test_secure_bench_rust test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt ref.o ref_sign.o
 	rm -rf shuffle_fault_out
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
 # entry point: every combination must give the same known answers.
 # secmon's profile, without the schemes CFLAGS turns on for the tests.
-SECURE_PROFILE := -DSLH_PROFILE_128S_SHRINCS -USLH_HAVE_BONSAI -USLH_HAVE_EIP8504
+SECURE_PROFILE := -DSLH_PROFILE_128S_SHRINCS -USLH_HAVE_BONSAI -USLH_HAVE_LEANSPHINCS128
 SWITCHES := \
-	"-USLH_HAVE_BONSAI -USLH_HAVE_EIP8504" \
+	"-USLH_HAVE_BONSAI -USLH_HAVE_LEANSPHINCS128" \
 	"$(SECURE_PROFILE)" \
 	"$(SECURE_PROFILE) -DSLH_REDUNDANT_PER_STEP=1" \
 	"$(SECURE_PROFILE) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0" \
@@ -319,7 +319,7 @@ production: test_slh_production
 # framework's key generation, into slip28_vectors.json and .md;
 # SLIP27_VECTORS="<vectors.json> ..." also checks published SLIP 27 vectors.
 slip27_keygen: $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
-		../slh_shrincs.c ../slh_bonsai.c ../slh_eip8141.c ../slh_eip8504.c \
+		../slh_shrincs.c ../slh_bonsai.c ../slh_leansphincs160.c ../slh_leansphincs128.c \
 		slip27_keygen.c
 	$(CC) $(CFLAGS) -o $@ $(filter %.c,$^)
 
@@ -327,7 +327,7 @@ slip28: slip27_keygen
 	$(PYTHON) slip28_vectors.py --markdown slip28_vectors.md \
 		$(foreach v,$(SLIP27_VECTORS),--check-slip27 $(v)) > slip28_vectors.json
 
-.PHONY: hw_wots_unicorn test_secure_bench_rust_multi test slip28 acvp bonsai eip8504 eip8141 official vectors profiles switches clean rust_xcheck rust_glue_lib test_secure_bench_rust production
+.PHONY: hw_wots_unicorn test_secure_bench_rust_multi test slip28 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_glue_lib test_secure_bench_rust production
 
 # The shuffles against the same fault at the same pass-relative offset in
 # both redundant computations (test_slh_shuffle_fault.c): a binary per

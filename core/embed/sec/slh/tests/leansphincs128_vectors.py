@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Turn EthLib's EIP-8504 vectors (tests/cryptography/sphincs: key_gen, sign,
-verify, one data.yaml per case) into lines for test_eip8504.c, "-" for an
+"""Turn EthLib's leanSPHINCS-128 vectors (tests/cryptography/sphincs: key_gen, sign,
+verify, one data.yaml per case) into lines for test_leansphincs128.c, "-" for an
 empty field, "null" where the API refuses the input:
 
   KEYGEN <name> <seed> <public key|null>
   SIGN   <name> <seed> <message> <signature|null>
   VERIFY <name> <public key> <message> <signature> <true|false|null>
 
-Usage: eip8504_vectors.py <dir> > eip8504_vectors.txt
+Usage: leansphincs128_vectors.py <dir> > leansphincs128_vectors.txt
 """
 
 import sys

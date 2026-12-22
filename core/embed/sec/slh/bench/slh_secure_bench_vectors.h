@@ -20,8 +20,8 @@ static const known_answer
                   0x5f, 0x3a, 0x35, 0x2e, 0xcb, 0x98, 0xc1, 0x9d, 0x5b,
                   0xed, 0xe1, 0x62, 0x8a, 0xb9}},  // sha2-opt shrincs
                 {{0}, {0}},                        // sha2-opt bonsai: not built
-                {{0}, {0}},  // sha2-opt eip8504: not built
-                {{0}, {0}},  // sha2-opt eip8141: not built
+                {{0}, {0}},  // sha2-opt leansphincs128: not built
+                {{0}, {0}},  // sha2-opt leansphincs160: not built
             },
             {
                 {{0x62, 0x40, 0x14, 0xb8, 0x71, 0x76, 0x75, 0x7a, 0xe8, 0xf7,
@@ -37,8 +37,8 @@ static const known_answer
                   0x50, 0x7e, 0x51, 0xc7, 0xe9, 0x2e, 0xbc, 0x84, 0x9a,
                   0x76, 0x9b, 0xed, 0x24, 0x82}},  // shake shrincs
                 {{0}, {0}},                        // shake bonsai: not built
-                {{0}, {0}},                        // shake eip8504: not built
-                {{0}, {0}},                        // shake eip8141: not built
+                {{0}, {0}},  // shake leansphincs128: not built
+                {{0}, {0}},  // shake leansphincs160: not built
             },
             {
                 {{0}, {0}},  // blake2 128s: not built
@@ -49,8 +49,8 @@ static const known_answer
                   0x75, 0xc0, 0x21, 0x9d, 0x6d, 0xe7, 0x19, 0xb1, 0xa6,
                   0x36, 0x2c, 0xe4, 0x61, 0x81, 0x21, 0x36, 0x50, 0x3b,
                   0x8f, 0x97, 0xf6, 0x3c, 0xba}},  // blake2 bonsai
-                {{0}, {0}},                        // blake2 eip8504: not built
-                {{0}, {0}},                        // blake2 eip8141: not built
+                {{0}, {0}},  // blake2 leansphincs128: not built
+                {{0}, {0}},  // blake2 leansphincs160: not built
             },
             {
                 {{0}, {0}},  // keccak 128s: not built
@@ -61,19 +61,19 @@ static const known_answer
                  {0x6d, 0x57, 0x9f, 0xd9, 0x02, 0x77, 0x7f, 0xb5, 0xb4,
                   0xe1, 0x5e, 0x40, 0x12, 0xe9, 0x71, 0x33, 0xc1, 0xbd,
                   0xfc, 0xee, 0xc6, 0x0b, 0x24, 0xe3, 0xb3, 0xa8, 0x35,
-                  0xed, 0x88, 0xfd, 0x50, 0x4c}},  // keccak eip8504
-                {{0}, {0}},                        // keccak eip8141: not built
+                  0xed, 0x88, 0xfd, 0x50, 0x4c}},  // keccak leansphincs128
+                {{0}, {0}},  // keccak leansphincs160: not built
             },
             {
                 {{0}, {0}},  // keccak-c 128s: not built
                 {{0}, {0}},  // keccak-c shrincs: not built
                 {{0}, {0}},  // keccak-c bonsai: not built
-                {{0}, {0}},  // keccak-c eip8504: not built
+                {{0}, {0}},  // keccak-c leansphincs128: not built
                 {{0xcc, 0xa4, 0x44, 0xa9, 0x4d, 0x49, 0x2e, 0xd4, 0xe5, 0xa8,
                   0xdc, 0x3c, 0x11, 0x88, 0x60, 0xd4, 0x1c, 0x1b, 0x8c, 0xe3},
                  {0xd6, 0x24, 0x22, 0xd0, 0xc7, 0xe1, 0x93, 0xb2, 0x37,
                   0x06, 0xe7, 0xee, 0x8c, 0x6d, 0x27, 0x3e, 0x86, 0xf4,
                   0xa2, 0x05, 0xce, 0x46, 0xa6, 0xd3, 0x64, 0xfc, 0x9f,
-                  0xba, 0xa3, 0x26, 0x47, 0xd1}},  // keccak-c eip8141
+                  0xba, 0xa3, 0x26, 0x47, 0xd1}},  // keccak-c leansphincs160
             },
 };

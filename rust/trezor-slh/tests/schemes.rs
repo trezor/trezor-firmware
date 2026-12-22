@@ -279,7 +279,7 @@ fn bonsai_xcheck() {
 }
 
 /// One leanSPHINCS scheme's API.
-#[cfg(any(feature = "eip8141", feature = "eip8504"))]
+#[cfg(any(feature = "leansphincs160", feature = "leansphincs128"))]
 #[allow(clippy::type_complexity)]
 struct Eip {
     tag: &'static str,
@@ -299,7 +299,7 @@ struct Eip {
     verify: fn(&[u8], &[u8], &[u8]) -> bool,
 }
 
-#[cfg(any(feature = "eip8141", feature = "eip8504"))]
+#[cfg(any(feature = "leansphincs160", feature = "leansphincs128"))]
 fn eip_xcheck(e: Eip) {
     let keys = lines(e.tag);
     assert_eq!(keys.len(), 2);
@@ -331,13 +331,13 @@ fn eip_xcheck(e: Eip) {
     }
 }
 
-#[cfg(feature = "eip8141")]
+#[cfg(feature = "leansphincs160")]
 #[test]
-fn eip8141_xcheck() {
-    use trezor_slh::eip8141 as e;
+fn leansphincs160_xcheck() {
+    use trezor_slh::leansphincs160 as e;
     eip_xcheck(Eip {
         tag: "E8141",
-        p: &trezor_slh::PARAMS_EIP8141,
+        p: &trezor_slh::PARAMS_LEANSPHINCS160,
         b: &trezor_slh::KeccakC,
         ml: 40,
         keygen: e::keygen,
@@ -347,13 +347,13 @@ fn eip8141_xcheck() {
     });
 }
 
-#[cfg(feature = "eip8504")]
+#[cfg(feature = "leansphincs128")]
 #[test]
-fn eip8504_xcheck() {
-    use trezor_slh::eip8504 as e;
+fn leansphincs128_xcheck() {
+    use trezor_slh::leansphincs128 as e;
     eip_xcheck(Eip {
         tag: "E8504",
-        p: &trezor_slh::PARAMS_EIP8504,
+        p: &trezor_slh::PARAMS_LEANSPHINCS128,
         b: &trezor_slh::Keccak,
         ml: 32,
         keygen: e::keygen,
@@ -411,15 +411,15 @@ fn slip28() {
                 let key = bonsai::keygen(&k, &s, mode, None).unwrap();
                 Some(bonsai::pubkey(&key).to_vec())
             }
-            #[cfg(feature = "eip8141")]
+            #[cfg(feature = "leansphincs160")]
             "leanSPHINCS:160-v1" => {
-                let key = trezor_slh::eip8141::keygen(&input("seed"), None).unwrap();
-                Some(trezor_slh::eip8141::pubkey(&key).to_vec())
+                let key = trezor_slh::leansphincs160::keygen(&input("seed"), None).unwrap();
+                Some(trezor_slh::leansphincs160::pubkey(&key).to_vec())
             }
-            #[cfg(feature = "eip8504")]
-            "leanSPHINCS-EIP-8504" => {
-                let key = trezor_slh::eip8504::keygen(&input("seed"), None).unwrap();
-                Some(trezor_slh::eip8504::pubkey(&key).to_vec())
+            #[cfg(feature = "leansphincs128")]
+            "leanSPHINCS-128" => {
+                let key = trezor_slh::leansphincs128::keygen(&input("seed"), None).unwrap();
+                Some(trezor_slh::leansphincs128::pubkey(&key).to_vec())
             }
             _ => None,
         };
@@ -462,18 +462,18 @@ fn scheme_faults_caught() {
         let k = bonsai::keygen(&[7; 40], &[9; 20], Mode::Regular, Some(&mut c)).unwrap();
         cases.push((p, &trezor_slh::Blake2, k, c));
     }
-    #[cfg(feature = "eip8141")]
+    #[cfg(feature = "leansphincs160")]
     {
-        let p = &trezor_slh::PARAMS_EIP8141;
+        let p = &trezor_slh::PARAMS_LEANSPHINCS160;
         let mut c = vec![0u8; trezor_slh::top_cache_bytes(p)];
-        let k = trezor_slh::eip8141::keygen(&[5; 32], Some(&mut c)).unwrap();
+        let k = trezor_slh::leansphincs160::keygen(&[5; 32], Some(&mut c)).unwrap();
         cases.push((p, &trezor_slh::KeccakC, k, c));
     }
-    #[cfg(feature = "eip8504")]
+    #[cfg(feature = "leansphincs128")]
     {
-        let p = &trezor_slh::PARAMS_EIP8504;
+        let p = &trezor_slh::PARAMS_LEANSPHINCS128;
         let mut c = vec![0u8; trezor_slh::top_cache_bytes(p)];
-        let k = trezor_slh::eip8504::keygen(&[3; 32], Some(&mut c)).unwrap();
+        let k = trezor_slh::leansphincs128::keygen(&[3; 32], Some(&mut c)).unwrap();
         cases.push((p, &trezor_slh::Keccak, k, c));
     }
     let msg = [0x42u8; 32];

@@ -2,7 +2,7 @@
 """SLIP 27 / SLIP 28 test vectors for the schemes this framework implements,
 public keys by its key generation (slip27_keygen): SLH-DSA-SHA2-128s and
 SLH-DSA-SHAKE-128s (in the SLIP 27 registry), and BIP 363 (SHRINCS), ZIP 274
-(Bonsai), EIP-8141 and EIP-8504 (leanSPHINCS), which are not: their scheme
+(Bonsai), leanSPHINCS-160 and leanSPHINCS-128, which are not: their scheme
 labels are provisional (PROVISIONAL); ZIP 274's are those of
 satoshilabs/slips#2145, its 40-byte K the block numbers of #2138
 (K / "0", K / "1", concatenated and truncated).
@@ -54,10 +54,10 @@ SCHEMES = {
     # <block> (40 bytes: blocks "0" and "1") and S; the label names the mode.
     "ZPQ-B2SB-160-REGULAR": (["K", "S"], [40, 20]),
     "ZPQ-B2SB-160-HIGH-VOLUME": (["K", "S"], [40, 20]),
-    # EIP-8141 (lean-sphincs Spec.lean, standard profile b = 10) and
-    # EIP-8504 (EthLib): a 32-byte seed.
+    # leanSPHINCS-160 (lean-sphincs Spec.lean, standard profile b = 10) and
+    # leanSPHINCS-128 (EthLib): a 32-byte seed.
     "leanSPHINCS:160-v1": (["seed"], [32]),
-    "leanSPHINCS-EIP-8504": (["seed"], [32]),
+    "leanSPHINCS-128": (["seed"], [32]),
 }
 # Not in the SLIP 27 registry (ZPQ-B2SB-160 is proposed in
 # satoshilabs/slips#2145, on #2138's block numbers): not standardized.
@@ -193,7 +193,7 @@ SLIP28 = [
 # Ether 60), script types "p2mr" and "default".
 SHR_U, SHR_B = "SHRINCS-UXMSS-31", "SHRINCS-BXMSS-8"
 BON_R, BON_H = "ZPQ-B2SB-160-REGULAR", "ZPQ-B2SB-160-HIGH-VOLUME"
-EIP8141, EIP8504 = "leanSPHINCS:160-v1", "leanSPHINCS-EIP-8504"
+LEANSPHINCS160, LEANSPHINCS128 = "leanSPHINCS:160-v1", "leanSPHINCS-128"
 EXTRA = [(s, ["SLIP-9999", "0", s], s) for s in sorted(PROVISIONAL)] + [
     (
         "BIP 363: Bitcoin, account 0, P2MR, receiving address 0",
@@ -217,13 +217,13 @@ EXTRA = [(s, ["SLIP-9999", "0", s], s) for s in sorted(PROVISIONAL)] + [
     ),
     (
         "EIP-8141: Ether, account 0, default script type, key index 0",
-        ["SLIP-0028", "60", "0", "default", EIP8141, "0"],
-        EIP8141,
+        ["SLIP-0028", "60", "0", "default", LEANSPHINCS160, "0"],
+        LEANSPHINCS160,
     ),
     (
         "EIP-8504: Ether, account 0, default script type, key index 0",
-        ["SLIP-0028", "60", "0", "default", EIP8504, "0"],
-        EIP8504,
+        ["SLIP-0028", "60", "0", "default", LEANSPHINCS128, "0"],
+        LEANSPHINCS128,
     ),
 ]
 
@@ -260,7 +260,7 @@ def markdown(checks: list[tuple[str, list]], vecs: list[dict]) -> str:
         "the public key. Schemes marked provisional are not in the SLIP 27 "
         "registry: BIP 363 (SHRINCS, keys only: the stateful tree's root "
         "is part of the public key, stateful signing is not supported "
-        "here), EIP-8141 and EIP-8504 (leanSPHINCS) with labels proposed "
+        "here), leanSPHINCS-160 and leanSPHINCS-128 with labels proposed "
         "here, and ZIP 274 (ZPQ-B2SB-160) as satoshilabs/slips#2145 "
         "proposes it.",
         "",

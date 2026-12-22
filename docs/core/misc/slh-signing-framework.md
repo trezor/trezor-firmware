@@ -15,17 +15,17 @@ into `--benchmark` firmware only; the code-level guide is the
 |---|---|---|--:|---|---|---|---|--:|
 | **SLH-DSA-128s** | FIPS 205 (NIST ACVP vectors) | always | 16 | 7 × 9 | w 16, 35 chains | 14 × 2^12 | SHA-256, SHAKE256 | 7,856 B |
 | SHRINCS fallback | BIP (SHRINCS), stateless part | always | 16 | 5 × 9 | w 16, 35 chains | 10 × 2^13 | SHA-256 | 5,777 B |
-| leanSPHINCS | EIP-8141 (ethereum/lean-sphincs 27c690a: Lean and Solidity vectors) | `SLH_HAVE_EIP8141` | 20 | 5/5/20 (5/5/10) | WOTS+C, w 16, 40 chains | 17 × 2^10 | Keccak-256 over ADRSc | 6,772 B |
+| leanSPHINCS-160, standard profile | EIP-8141 (ethereum/lean-sphincs 27c690a: Lean and Solidity vectors) | `SLH_HAVE_LEANSPHINCS160` | 20 | 5/5/20 (5/5/10) | WOTS+C, w 16, 40 chains | 17 × 2^10 | Keccak-256 over ADRSc | 6,772 B |
 | Bonsai | ZIP 274 (valargroup KATs) | `SLH_HAVE_BONSAI` | 20 | 8/8/16 (7/7/9) | WOTS+C, 53 × 3 bits | 18 × 2^10 | BLAKE2s, BLAKE2b for T | 7,812 B |
-| leanSPHINCS | EIP-8504 (EthLib vectors) | `SLH_HAVE_EIP8504` | 16 | 8/8/10 | WOTS+C, w 4, 64 chains | 24 × 2^10 | Keccak-256 | 7,740 B |
+| leanSPHINCS-128 | EIP-8504 draft (EthLib vectors) | `SLH_HAVE_LEANSPHINCS128` | 16 | 8/8/10 | WOTS+C, w 4, 64 chains | 24 × 2^10 | Keccak-256 | 7,740 B |
 | SLH-DSA-SHA2-128-24 | NIST SP 800-230 draft (sphincsplus with its parameters) | `SLH_HAVE_128_24` | 16 | 1 × 22 | w 4, 68 chains | 6 × 2^24 | SHA-256 | 3,856 B |
 
 Each scheme passes its official vectors on the host and as a known-answer
 check on the device (128-24: on the host, against the reference).
-`slh_backend_fits` ties each scheme to its hash: ZIP 274 to BLAKE2, EIP-8141
-to Keccak over ADRSc, EIP-8504 to Keccak over ADRS, the rest to SHA-2 or
+`slh_backend_fits` ties each scheme to its hash: ZIP 274 to BLAKE2, leanSPHINCS-160
+to Keccak over ADRSc, leanSPHINCS-128 to Keccak over ADRS, the rest to SHA-2 or
 SHAKE. Builds leave out the schemes behind a switch (`slh_config.h`);
-secmon builds the FIPS 205 sets and SHRINCS, CI also ZIP 274 and EIP-8141.
+secmon builds the FIPS 205 sets and SHRINCS, CI also ZIP 274 and leanSPHINCS-160.
 
 ## Architecture
 
@@ -37,7 +37,7 @@ secmon builds the FIPS 205 sets and SHRINCS, CI also ZIP 274 and EIP-8141.
                      │
    entry             ▼  bench/slh_secure_bench.c: one operation per call,
                      │  busy word, known answers
-   schemes           ├─ slh_shrincs.c  slh_bonsai.c  slh_eip8141.c  slh_eip8504.c
+   schemes           ├─ slh_shrincs.c  slh_bonsai.c  slh_leansphincs160.c  slh_leansphincs128.c
                      ▼
    steps          slh_steps.c: keygen and signing in steps (progress bar),
                      │  the two passes, comparison and release
@@ -79,7 +79,7 @@ secmon builds the FIPS 205 sets and SHRINCS, CI also ZIP 274 and EIP-8141.
 | progress bar | by hash work | by steps |
 
 On a Safe 7 (secmon, HASH peripheral, the CI default: 128s, SHRINCS, ZIP
-274, EIP-8141; the progress bar drawn):
+274, leanSPHINCS-160; the progress bar drawn):
 
 | | fast | small |
 |---|--:|--:|
@@ -89,7 +89,7 @@ On a Safe 7 (secmon, HASH peripheral, the CI default: 128s, SHRINCS, ZIP
 | 128s sign | 3,629.1 ms | 4,472.9 ms |
 | SHRINCS sign | 2,855.4 ms | 3,861.6 ms |
 | Bonsai (ZIP 274) sign, top tree cached | 5,782.3 ms | 9,134.5 ms |
-| leanSPHINCS (EIP-8141) sign, top tree cached | 10.80 s | 10.96 s |
+| leanSPHINCS-160 (EIP-8141) sign, top tree cached | 10.80 s | 10.96 s |
 
 Redundant signing, the mode to ship, takes about twice these times. The
 full tables, the coreapp numbers and each optimization's measured cost are in
@@ -103,14 +103,14 @@ full tables, the coreapp numbers and each optimization's measured cost are in
   permutation in C was 7.9% slower than ML-DSA's, and unrolling the BLAKE2s
   rounds cost 4.8 KB for nothing.
 - **Shared code.** The signer reuses what the image already links:
-  ML-DSA's Keccak-f[1600], trezor-crypto's SHA-256 and BLAKE2s. EIP-8504's
+  ML-DSA's Keccak-f[1600], trezor-crypto's SHA-256 and BLAKE2s. leanSPHINCS-128's
   Keccak-256 runs on the Keccak backend's sponge, so no SHA-3 is linked.
 - **Software hashes stay slow.** The leanSPHINCS sets spend 85% of their
-  time in the Keccak permutation (EIP-8141 about 83,000 per signature,
-  EIP-8504 about 260,000); only an assembly permutation would speed them up.
+  time in the Keccak permutation (leanSPHINCS-160 about 83,000 per signature,
+  leanSPHINCS-128 about 260,000); only an assembly permutation would speed them up.
 - **Schemes behind switches.** A build pays only for the schemes it turns
-  on: ZIP 274 adds about 6 KB fast (5 KB small) plus BLAKE2b, EIP-8141 about
-  5 KB, EIP-8504 about 4 KB, 128-24 8 bytes.
+  on: ZIP 274 adds about 6 KB fast (5 KB small) plus BLAKE2b, leanSPHINCS-160 about
+  5 KB, leanSPHINCS-128 about 4 KB, 128-24 8 bytes.
 - **Security over speed.** Fault hardening costs about 1.7 KB of flash and
   about 1% of time on top of the second pass. Redundant signing doubles the
   time and is what BIP 363 requires.
@@ -126,7 +126,7 @@ full tables, the coreapp numbers and each optimization's measured cost are in
 - **Profile**: the default profile has every scheme; `SLH_PROFILE_128S_SHRINCS`
   (secmon, coreapp) limits n, layers, FORS trees and WOTS chains to those
   two schemes and sizes the state for them.
-- **Schemes**: `SLH_HAVE_EIP8141`, `SLH_HAVE_BONSAI`, `SLH_HAVE_EIP8504`,
+- **Schemes**: `SLH_HAVE_LEANSPHINCS160`, `SLH_HAVE_BONSAI`, `SLH_HAVE_LEANSPHINCS128`,
   `SLH_HAVE_128_24` (off in secmon's profile), with the hash they need
   (`SLH_HASH_KECCAK`; BLAKE2 follows Bonsai) and the limits `SLH_MAX_*`.
 - **Implementation**: `SLH_SMALL`.
@@ -138,8 +138,8 @@ full tables, the coreapp numbers and each optimization's measured cost are in
 - Host (`make -C core/embed/sec/slh/tests test switches profiles`): hash
   vectors for every backend, signing against the sphincsplus reference, every
   build switch and profile, fault injection, step fuzzing.
-- Official vectors (`fetch_vectors.sh`, `make acvp bonsai eip8504`): NIST
-  ACVP for 128s, the ZIP 274 KATs, the EIP-8504 EthLib vectors.
+- Official vectors (`fetch_vectors.sh`, `make acvp bonsai leansphincs128`): NIST
+  ACVP for 128s, the ZIP 274 KATs, the leanSPHINCS-128 EthLib vectors.
 - Device: `tests/device_tests/test_benchmark_slh.py`, and the CI workflow
   `.github/workflows/core-slh-bench.yml`, which builds, flashes and times fast
   and small on each model and prints the flash per part.

@@ -43,8 +43,8 @@ fn main() {
     };
     let shrincs = have("shrincs", "SLH_HAVE_SHRINCS", true);
     let bonsai = have("bonsai", "SLH_HAVE_BONSAI", false);
-    let eip8141 = have("eip8141", "SLH_HAVE_EIP8141", full);
-    let eip8504 = have("eip8504", "SLH_HAVE_EIP8504", false);
+    let leansphincs160 = have("leansphincs160", "SLH_HAVE_LEANSPHINCS160", full);
+    let leansphincs128 = have("leansphincs128", "SLH_HAVE_LEANSPHINCS128", false);
     let p128_24 = have("p128-24", "SLH_HAVE_128_24", false);
     let stm32_hash = have("stm32-hash", "SLH_HASH_SHA2_HW", true);
     // The image's primitives (ffi/): the feature, or SLH_RUST_EXTERN=1.
@@ -66,7 +66,7 @@ fn main() {
                     |v| v != "0",
                 ))
     };
-    let eip = eip8141 || eip8504;
+    let eip = leansphincs160 || leansphincs128;
     let sk = if eip && n < 32 { 32 } else { n };
     let out = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("limits.rs");
     std::fs::write(
@@ -75,7 +75,7 @@ fn main() {
             "/// Largest hash output n.\npub const MAX_N: usize = {n};\n\
              /// Largest SK.seed / SK.prf (leanSPHINCS: 32 bytes).\npub const MAX_SK: usize = {sk};\n\
              /// Most hypertree layers (128s: 7).\npub const MAX_D: usize = {};\n\
-             /// Most FORS trees (EIP-8504: 24).\npub const MAX_K: usize = {};\n\
+             /// Most FORS trees (leanSPHINCS-128: 24).\npub const MAX_K: usize = {};\n\
              /// Largest tree height, hypertree layer or FORS (SP 800-230 128-24: 24).\n\
              pub const MAX_TREE_H: usize = {};\n\
              /// Most WOTS chains (SP 800-230 128-24: 68).\npub const MAX_WOTS_LEN: usize = {};\n",
@@ -169,8 +169,8 @@ fn main() {
         ("slh_test_hooks", f("test-hooks")),
         ("slh_shrincs", shrincs),
         ("slh_bonsai", bonsai),
-        ("slh_eip8141", eip8141),
-        ("slh_eip8504", eip8504),
+        ("slh_leansphincs160", leansphincs160),
+        ("slh_leansphincs128", leansphincs128),
         ("slh_p128_24", p128_24),
         ("slh_stm32_hash", stm32_hash),
         // Per primitive: SLH_RUST_EXTERN=1 shares SHA-256 and Keccak (BLAKE2
@@ -192,9 +192,12 @@ fn main() {
         // The parameter-set features only the enabled schemes need, as the
         // C's SLH_HAVE_WOTSC / _PRUNING / _BULK: with `trim` (SLH_RUST_TRIM=1)
         // the rest is not compiled and is_valid refuses such sets.
-        ("slh_wotsc", !trim || bonsai || eip8141 || eip8504),
-        ("slh_pruning", !trim || bonsai || eip8141),
-        ("slh_bulk", !trim || eip8141),
+        (
+            "slh_wotsc",
+            !trim || bonsai || leansphincs160 || leansphincs128,
+        ),
+        ("slh_pruning", !trim || bonsai || leansphincs160),
+        ("slh_bulk", !trim || leansphincs160),
         // The HASH backend's register writes straight-line (SLH_RUST_HW_UNROLL=1).
         (
             "slh_hw_unroll",

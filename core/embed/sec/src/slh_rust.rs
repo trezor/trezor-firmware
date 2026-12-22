@@ -34,10 +34,10 @@ use trezor_slh::Sha2;
 // signing, keygen in steps, the schemes.
 #[cfg(all(slh_rust_bonsai, not(slh_rust_min)))]
 use trezor_slh::bonsai;
-#[cfg(all(slh_rust_eip8141, not(slh_rust_min)))]
-use trezor_slh::eip8141;
-#[cfg(all(slh_rust_eip8504, not(slh_rust_min)))]
-use trezor_slh::eip8504;
+#[cfg(all(slh_rust_leansphincs160, not(slh_rust_min)))]
+use trezor_slh::leansphincs160;
+#[cfg(all(slh_rust_leansphincs128, not(slh_rust_min)))]
+use trezor_slh::leansphincs128;
 #[cfg(all(slh_rust_shrincs, not(slh_rust_min)))]
 use trezor_slh::shrincs;
 use trezor_slh::{Backend, Key, PARAMS_128S, Params, Platform, SignSession, State, Steps};
@@ -45,10 +45,10 @@ use trezor_slh::{Backend, Key, PARAMS_128S, Params, Platform, SignSession, State
 use trezor_slh::{Blake2, PARAMS_BONSAI};
 #[cfg(not(slh_rust_min))]
 use trezor_slh::{HashCtx, KeygenSession, SignMode, WotsParams, adrs::types};
-#[cfg(slh_rust_eip8504)]
-use trezor_slh::{Keccak, PARAMS_EIP8504};
-#[cfg(slh_rust_eip8141)]
-use trezor_slh::{KeccakC, PARAMS_EIP8141};
+#[cfg(slh_rust_leansphincs128)]
+use trezor_slh::{Keccak, PARAMS_LEANSPHINCS128};
+#[cfg(slh_rust_leansphincs160)]
+use trezor_slh::{KeccakC, PARAMS_LEANSPHINCS160};
 
 unsafe extern "C" {
     // sys/rng.h (rng_get is an inline wrapper of it).
@@ -62,21 +62,21 @@ unsafe extern "C" {
 const RUST_SHA2: u32 = 8;
 #[cfg(slh_rust_bonsai)]
 const RUST_BLAKE2: u32 = 9;
-#[cfg(slh_rust_eip8141)]
+#[cfg(slh_rust_leansphincs160)]
 const RUST_KECCAK_C: u32 = 10;
 #[cfg(slh_rust_hw)]
 const RUST_SHA2_HW: u32 = 11;
-#[cfg(slh_rust_eip8504)]
+#[cfg(slh_rust_leansphincs128)]
 const RUST_KECCAK: u32 = 12;
 const P_128S: u32 = 0;
 #[cfg(slh_rust_shrincs)]
 const P_SHRINCS: u32 = 1;
 #[cfg(slh_rust_bonsai)]
 const P_BONSAI: u32 = 2;
-#[cfg(slh_rust_eip8504)]
-const P_EIP8504: u32 = 3;
-#[cfg(slh_rust_eip8141)]
-const P_EIP8141: u32 = 4;
+#[cfg(slh_rust_leansphincs128)]
+const P_LEANSPHINCS128: u32 = 3;
+#[cfg(slh_rust_leansphincs160)]
+const P_LEANSPHINCS160: u32 = 4;
 
 /// This build's SHA-2 variant.
 #[cfg(not(slh_rust_hw))]
@@ -107,10 +107,10 @@ static SETS: &[Set] = &[
     set(&PARAMS_SHRINCS, SHA2, P_SHRINCS),
     #[cfg(slh_rust_bonsai)]
     set(&PARAMS_BONSAI, RUST_BLAKE2, P_BONSAI),
-    #[cfg(slh_rust_eip8504)]
-    set(&PARAMS_EIP8504, RUST_KECCAK, P_EIP8504),
-    #[cfg(slh_rust_eip8141)]
-    set(&PARAMS_EIP8141, RUST_KECCAK_C, P_EIP8141),
+    #[cfg(slh_rust_leansphincs128)]
+    set(&PARAMS_LEANSPHINCS128, RUST_KECCAK, P_LEANSPHINCS128),
+    #[cfg(slh_rust_leansphincs160)]
+    set(&PARAMS_LEANSPHINCS160, RUST_KECCAK_C, P_LEANSPHINCS160),
 ];
 
 // ---------------------------------------------------------------------------
@@ -489,12 +489,12 @@ macro_rules! with_backend {
                 let $b = &Blake2;
                 $e
             }
-            #[cfg(slh_rust_eip8504)]
+            #[cfg(slh_rust_leansphincs128)]
             RUST_KECCAK => {
                 let $b = &Keccak;
                 $e
             }
-            #[cfg(slh_rust_eip8141)]
+            #[cfg(slh_rust_leansphincs160)]
             RUST_KECCAK_C => {
                 let $b = &KeccakC;
                 $e
@@ -519,9 +519,9 @@ impl Set {
         match u32::from(self.variant) {
             #[cfg(slh_rust_bonsai)]
             RUST_BLAKE2 => &Blake2,
-            #[cfg(slh_rust_eip8504)]
+            #[cfg(slh_rust_leansphincs128)]
             RUST_KECCAK => &Keccak,
-            #[cfg(slh_rust_eip8141)]
+            #[cfg(slh_rust_leansphincs160)]
             RUST_KECCAK_C => &KeccakC,
             #[cfg(not(slh_rust_hw))]
             _ => &Sha2,
@@ -584,9 +584,9 @@ mod xxl {
                 Hw($session<'static, hw::Hw>),
                 #[cfg(slh_rust_bonsai)]
                 Blake2($session<'static, Blake2>),
-                #[cfg(slh_rust_eip8504)]
+                #[cfg(slh_rust_leansphincs128)]
                 Keccak($session<'static, Keccak>),
-                #[cfg(slh_rust_eip8141)]
+                #[cfg(slh_rust_leansphincs160)]
                 KeccakC($session<'static, KeccakC>),
             }
 
@@ -600,9 +600,9 @@ mod xxl {
                         RUST_SHA2_HW => $name::Hw($session::new(p, hw::backend())),
                         #[cfg(slh_rust_bonsai)]
                         RUST_BLAKE2 => $name::Blake2($session::new(p, &Blake2)),
-                        #[cfg(slh_rust_eip8504)]
+                        #[cfg(slh_rust_leansphincs128)]
                         RUST_KECCAK => $name::Keccak($session::new(p, &Keccak)),
-                        #[cfg(slh_rust_eip8141)]
+                        #[cfg(slh_rust_leansphincs160)]
                         RUST_KECCAK_C => $name::KeccakC($session::new(p, &KeccakC)),
                         _ => return None,
                     })
@@ -620,9 +620,9 @@ mod xxl {
                 $name::Hw($x) => $e,
                 #[cfg(slh_rust_bonsai)]
                 $name::Blake2($x) => $e,
-                #[cfg(slh_rust_eip8504)]
+                #[cfg(slh_rust_leansphincs128)]
                 $name::Keccak($x) => $e,
-                #[cfg(slh_rust_eip8141)]
+                #[cfg(slh_rust_leansphincs160)]
                 $name::KeccakC($x) => $e,
             }
         };
@@ -1317,17 +1317,17 @@ pub unsafe extern "C" fn slh_rust_bonsai_verify(
     }
 }
 
-/// EIP-8141 keygen of the 32-byte seed into the key, the top cache filled.
-#[cfg(all(slh_rust_eip8141, not(slh_rust_min)))]
+/// leanSPHINCS-160 keygen of the 32-byte seed into the key, the top cache filled.
+#[cfg(all(slh_rust_leansphincs160, not(slh_rust_min)))]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn slh_rust_eip8141_keygen(
+pub unsafe extern "C" fn slh_rust_leansphincs160_keygen(
     seed: *const u8,
     key: *mut u8,
     cache: *mut u8,
     cache_len: usize,
 ) -> u32 {
     let (seed, cache) = unsafe { (sl(seed, 32), sl_mut(cache, cache_len)) };
-    match eip8141::keygen(seed, Some(cache)) {
+    match leansphincs160::keygen(seed, Some(cache)) {
         Ok(k) => {
             unsafe { key_out(k, key) };
             1
@@ -1336,17 +1336,17 @@ pub unsafe extern "C" fn slh_rust_eip8141_keygen(
     }
 }
 
-/// EIP-8504 keygen of the 32-byte seed into the key, the top cache filled.
-#[cfg(all(slh_rust_eip8504, not(slh_rust_min)))]
+/// leanSPHINCS-128 keygen of the 32-byte seed into the key, the top cache filled.
+#[cfg(all(slh_rust_leansphincs128, not(slh_rust_min)))]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn slh_rust_eip8504_keygen(
+pub unsafe extern "C" fn slh_rust_leansphincs128_keygen(
     seed: *const u8,
     key: *mut u8,
     cache: *mut u8,
     cache_len: usize,
 ) -> u32 {
     let (seed, cache) = unsafe { (sl(seed, 32), sl_mut(cache, cache_len)) };
-    match eip8504::keygen(seed, Some(cache)) {
+    match leansphincs128::keygen(seed, Some(cache)) {
         Ok(k) => {
             unsafe { key_out(k, key) };
             1
@@ -1417,15 +1417,15 @@ mod no_bonsai {
     }
 }
 
-#[cfg(not(any(slh_rust_eip8141, slh_rust_min)))]
+#[cfg(not(any(slh_rust_leansphincs160, slh_rust_min)))]
 #[unsafe(no_mangle)]
-pub extern "C" fn slh_rust_eip8141_keygen(_: *const u8, _: *mut u8, _: *mut u8, _: usize) -> u32 {
+pub extern "C" fn slh_rust_leansphincs160_keygen(_: *const u8, _: *mut u8, _: *mut u8, _: usize) -> u32 {
     0
 }
 
-#[cfg(not(any(slh_rust_eip8504, slh_rust_min)))]
+#[cfg(not(any(slh_rust_leansphincs128, slh_rust_min)))]
 #[unsafe(no_mangle)]
-pub extern "C" fn slh_rust_eip8504_keygen(_: *const u8, _: *mut u8, _: *mut u8, _: usize) -> u32 {
+pub extern "C" fn slh_rust_leansphincs128_keygen(_: *const u8, _: *mut u8, _: *mut u8, _: usize) -> u32 {
     0
 }
 
@@ -1511,8 +1511,8 @@ pub struct Vt {
         *const u8,
         usize,
     ) -> u32,
-    eip8141_keygen: unsafe extern "C" fn(*const u8, *mut u8, *mut u8, usize) -> u32,
-    eip8504_keygen: unsafe extern "C" fn(*const u8, *mut u8, *mut u8, usize) -> u32,
+    leansphincs160_keygen: unsafe extern "C" fn(*const u8, *mut u8, *mut u8, usize) -> u32,
+    leansphincs128_keygen: unsafe extern "C" fn(*const u8, *mut u8, *mut u8, usize) -> u32,
 }
 
 /// This instance's table (renamed per instance by the generator).
@@ -1541,6 +1541,6 @@ pub static SLH_RUST_VT_INSTANCE: Vt = Vt {
     bonsai_keygen: slh_rust_bonsai_keygen,
     bonsai_sign: slh_rust_bonsai_sign,
     bonsai_verify: slh_rust_bonsai_verify,
-    eip8141_keygen: slh_rust_eip8141_keygen,
-    eip8504_keygen: slh_rust_eip8504_keygen,
+    leansphincs160_keygen: slh_rust_leansphincs160_keygen,
+    leansphincs128_keygen: slh_rust_leansphincs128_keygen,
 };

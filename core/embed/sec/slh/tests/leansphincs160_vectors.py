@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Turn the EIP-8141 leanSPHINCS vectors (ethereum/lean-sphincs at 27c690a)
-into lines for test_eip8141.c:
+"""Turn the leanSPHINCS-160 (EIP-8141) vectors (ethereum/lean-sphincs at 27c690a)
+into lines for test_leansphincs160.c:
 
   KEYGEN <seed> <pk>
   SIGN   <seed> <msg> <sig>
@@ -15,7 +15,7 @@ evm/test/LeanSphincs.t.sol (gen.py): signatures of the keys of the seeds
 calls, the ones whose ABI words carry nonzero padding are left out: they
 test the EVM encoding, which this API does not have.
 
-Usage: eip8141_vectors.py <dir with Spec.lean and LeanSphincs.t.sol>
+Usage: leansphincs160_vectors.py <dir with Spec.lean and LeanSphincs.t.sol>
 """
 
 import re

@@ -21,8 +21,8 @@
 
 #include <sec/slh_bench.h>
 #include <sec/slh_bonsai.h>
-#include <sec/slh_eip8141.h>
-#include <sec/slh_eip8504.h>
+#include <sec/slh_leansphincs128.h>
+#include <sec/slh_leansphincs160.h>
 #include <sec/slh_secure_bench.h>
 #include <sec/slh_shrincs.h>
 #include <sec/slh_sign.h>
@@ -86,13 +86,13 @@ static const slh_params *const params_list[SLH_SECURE_PARAMS_COUNT] = {
 #else
     NULL,
 #endif
-#if SLH_HAVE_EIP8504
-    &slh_params_eip8504,
+#if SLH_HAVE_LEANSPHINCS128
+    &slh_params_leansphincs128,
 #else
     NULL,
 #endif
-#if SLH_HAVE_EIP8141
-    &slh_params_eip8141,
+#if SLH_HAVE_LEANSPHINCS160
+    &slh_params_leansphincs160,
 #else
     NULL,
 #endif
@@ -134,23 +134,23 @@ typedef struct {
   uint8_t sig_sha256[32];
 } shrincs_vector;
 
-// EIP-8504 (leanSPHINCS): the key of a 32-byte seed and its signature of a
+// leanSPHINCS-128 (EIP-8504): the key of a 32-byte seed and its signature of a
 // 32-byte message (EthLib's known answers).
 typedef struct {
   uint8_t seed[32];
   uint8_t pk[32];
   uint8_t msg[32];
   uint8_t sig_sha256[32];
-} eip8504_vector;
+} leansphincs128_vector;
 
-// EIP-8141 (leanSPHINCS): the standard-profile key of a 32-byte seed and
+// leanSPHINCS-160 (EIP-8141): the standard-profile key of a 32-byte seed and
 // its signature of a 40-byte message (lean-sphincs's Tests/Spec.lean).
 typedef struct {
   uint8_t seed[32];
   uint8_t pk[40];
   uint8_t msg[40];
   uint8_t sig_sha256[32];
-} eip8141_vector;
+} leansphincs160_vector;
 
 // ZIP 274 (Bonsai): the regular key of the secret K and PK.seed S, and its
 // (deterministic) signature of msg under ctx.
@@ -299,17 +299,19 @@ static bool bonsai_check(const void *arg, uint8_t *sig, size_t len) {
 }
 #endif
 
-#if SLH_HAVE_EIP8141 && SLH_HASH_KECCAK
-static bool eip8141_check(const void *arg, uint8_t *sig, size_t len) {
-  const eip8141_vector *v = arg;
-  return eip8141_verify(v->pk, sizeof(v->pk), v->msg, sizeof(v->msg), sig, len);
+#if SLH_HAVE_LEANSPHINCS160 && SLH_HASH_KECCAK
+static bool leansphincs160_check(const void *arg, uint8_t *sig, size_t len) {
+  const leansphincs160_vector *v = arg;
+  return leansphincs160_verify(v->pk, sizeof(v->pk), v->msg, sizeof(v->msg),
+                               sig, len);
 }
 #endif
 
-#if SLH_HAVE_EIP8504 && SLH_HASH_KECCAK
-static bool eip8504_check(const void *arg, uint8_t *sig, size_t len) {
-  const eip8504_vector *v = arg;
-  return eip8504_verify(v->pk, sizeof(v->pk), v->msg, sizeof(v->msg), sig, len);
+#if SLH_HAVE_LEANSPHINCS128 && SLH_HASH_KECCAK
+static bool leansphincs128_check(const void *arg, uint8_t *sig, size_t len) {
+  const leansphincs128_vector *v = arg;
+  return leansphincs128_verify(v->pk, sizeof(v->pk), v->msg, sizeof(v->msg),
+                               sig, len);
 }
 #endif
 
@@ -378,43 +380,45 @@ static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
          verifies_and_rejects(shrincs_check, &arg, work, len);
   }
 #endif
-#if SLH_HAVE_EIP8504 && SLH_HASH_KECCAK
-  else if (params == SLH_SECURE_EIP8504) {
-    const eip8504_vector *v = &eip8504_official;
-    if (variant_family[variant] != 3 || work_len < EIP8504_SIG_BYTES) return 0;
+#if SLH_HAVE_LEANSPHINCS128 && SLH_HASH_KECCAK
+  else if (params == SLH_SECURE_LEANSPHINCS128) {
+    const leansphincs128_vector *v = &leansphincs128_official;
+    if (variant_family[variant] != 3 || work_len < LEANSPHINCS128_SIG_BYTES)
+      return 0;
     slh_key key;
-    uint8_t pk[EIP8504_PK_BYTES];
-    ok = eip8504_keygen(v->seed, sizeof(v->seed), &key, NULL);
-    eip8504_pubkey(&key, pk);
+    uint8_t pk[LEANSPHINCS128_PK_BYTES];
+    ok = leansphincs128_keygen(v->seed, sizeof(v->seed), &key, NULL);
+    leansphincs128_pubkey(&key, pk);
     ok = ok && memcmp(pk, v->pk, sizeof(pk)) == 0;
-    size_t len =
-        eip8504_sign(&key, v->msg, sizeof(v->msg), NULL, SLH_SIGN_FAST, work);
+    size_t len = leansphincs128_sign(&key, v->msg, sizeof(v->msg), NULL,
+                                     SLH_SIGN_FAST, work);
     memzero(&key, sizeof(key));
     sha256_Raw(work, len, digest);
-    ok = ok && len == EIP8504_SIG_BYTES &&
+    ok = ok && len == LEANSPHINCS128_SIG_BYTES &&
          memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
-         verifies_and_rejects(eip8504_check, v, work, len);
+         verifies_and_rejects(leansphincs128_check, v, work, len);
   }
 #endif
-#if SLH_HAVE_EIP8141 && SLH_HASH_KECCAK
-  else if (params == SLH_SECURE_EIP8141) {
-    const eip8141_vector *v = &eip8141_official;
-    if (variant_family[variant] != 4 || work_len < EIP8141_SIG_BYTES) return 0;
+#if SLH_HAVE_LEANSPHINCS160 && SLH_HASH_KECCAK
+  else if (params == SLH_SECURE_LEANSPHINCS160) {
+    const leansphincs160_vector *v = &leansphincs160_official;
+    if (variant_family[variant] != 4 || work_len < LEANSPHINCS160_SIG_BYTES)
+      return 0;
     // The standard profile's keygen builds 2^10 one-time keys.
-    uint8_t *cache = work + EIP8141_SIG_BYTES;
-    if (work_len < EIP8141_SIG_BYTES + slh_top_cache_bytes(p)) return 0;
+    uint8_t *cache = work + LEANSPHINCS160_SIG_BYTES;
+    if (work_len < LEANSPHINCS160_SIG_BYTES + slh_top_cache_bytes(p)) return 0;
     slh_key key;
-    uint8_t pk[EIP8141_PK_BYTES];
-    ok = eip8141_keygen(v->seed, sizeof(v->seed), &key, cache);
-    eip8141_pubkey(&key, pk);
+    uint8_t pk[LEANSPHINCS160_PK_BYTES];
+    ok = leansphincs160_keygen(v->seed, sizeof(v->seed), &key, cache);
+    leansphincs160_pubkey(&key, pk);
     ok = ok && memcmp(pk, v->pk, sizeof(pk)) == 0;
-    size_t len =
-        eip8141_sign(&key, v->msg, sizeof(v->msg), cache, SLH_SIGN_FAST, work);
+    size_t len = leansphincs160_sign(&key, v->msg, sizeof(v->msg), cache,
+                                     SLH_SIGN_FAST, work);
     memzero(&key, sizeof(key));
     sha256_Raw(work, len, digest);
-    ok = ok && len == EIP8141_SIG_BYTES &&
+    ok = ok && len == LEANSPHINCS160_SIG_BYTES &&
          memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
-         verifies_and_rejects(eip8141_check, v, work, len);
+         verifies_and_rejects(leansphincs160_check, v, work, len);
   }
 #endif
 #if SLH_HAVE_BONSAI && SLH_HASH_BLAKE2
@@ -988,40 +992,42 @@ static uint32_t rust_official(const slh_params *p, const slh_rust_set *set,
          verifies_and_rejects(rust_shrincs_check, pk, work, len);
   }
 #endif
-#if SLH_HAVE_EIP8141 && SLH_HASH_KECCAK
-  else if (params == SLH_SECURE_EIP8141 && variant_family[variant] == 4) {
-    const eip8141_vector *v = &eip8141_official;
-    uint8_t *cache = work + EIP8141_SIG_BYTES;
+#if SLH_HAVE_LEANSPHINCS160 && SLH_HASH_KECCAK
+  else if (params == SLH_SECURE_LEANSPHINCS160 &&
+           variant_family[variant] == 4) {
+    const leansphincs160_vector *v = &leansphincs160_official;
+    uint8_t *cache = work + LEANSPHINCS160_SIG_BYTES;
     size_t cache_len = slh_top_cache_bytes(p);
-    if (work_len < EIP8141_SIG_BYTES + cache_len) return 0;
+    if (work_len < LEANSPHINCS160_SIG_BYTES + cache_len) return 0;
     // SK.seed and SK.prf of 32 bytes, PK.seed and PK.root of 20.
-    ok = RUST(eip8141_keygen)(v->seed, rkey, cache, cache_len);
+    ok = RUST(leansphincs160_keygen)(v->seed, rkey, cache, cache_len);
     rust_key_store(key, rkey, p);
     ok = ok && memcmp(key + 64, v->pk, 40) == 0;
     len = rust_len(RUST(sign)(set, rkey, v->msg, sizeof(v->msg), NULL, cache,
-                              cache_len, 0, work, EIP8141_SIG_BYTES));
+                              cache_len, 0, work, LEANSPHINCS160_SIG_BYTES));
     sha256_Raw(work, len, digest);
     rust_check_arg arg = {set, v->pk, v->msg, sizeof(v->msg)};
-    ok = ok && len == EIP8141_SIG_BYTES &&
+    ok = ok && len == LEANSPHINCS160_SIG_BYTES &&
          memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
          verifies_and_rejects(rust_check, &arg, work, len);
   }
 #endif
-#if SLH_HAVE_EIP8504 && SLH_HASH_KECCAK
-  else if (params == SLH_SECURE_EIP8504 && variant_family[variant] == 3) {
-    const eip8504_vector *v = &eip8504_official;
-    uint8_t *cache = work + EIP8504_SIG_BYTES;
+#if SLH_HAVE_LEANSPHINCS128 && SLH_HASH_KECCAK
+  else if (params == SLH_SECURE_LEANSPHINCS128 &&
+           variant_family[variant] == 3) {
+    const leansphincs128_vector *v = &leansphincs128_official;
+    uint8_t *cache = work + LEANSPHINCS128_SIG_BYTES;
     size_t cache_len = slh_top_cache_bytes(p);
-    if (work_len < EIP8504_SIG_BYTES + cache_len) return 0;
+    if (work_len < LEANSPHINCS128_SIG_BYTES + cache_len) return 0;
     // SK.seed and SK.prf of 32 bytes, PK.seed and PK.root of 16.
-    ok = RUST(eip8504_keygen)(v->seed, rkey, cache, cache_len);
+    ok = RUST(leansphincs128_keygen)(v->seed, rkey, cache, cache_len);
     rust_key_store(key, rkey, p);
     ok = ok && memcmp(key + 64, v->pk, 32) == 0;
     len = rust_len(RUST(sign)(set, rkey, v->msg, sizeof(v->msg), NULL, cache,
-                              cache_len, 0, work, EIP8504_SIG_BYTES));
+                              cache_len, 0, work, LEANSPHINCS128_SIG_BYTES));
     sha256_Raw(work, len, digest);
     rust_check_arg arg = {set, v->pk, v->msg, sizeof(v->msg)};
-    ok = ok && len == EIP8504_SIG_BYTES &&
+    ok = ok && len == LEANSPHINCS128_SIG_BYTES &&
          memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
          verifies_and_rejects(rust_check, &arg, work, len);
   }

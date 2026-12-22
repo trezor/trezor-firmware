@@ -72,8 +72,8 @@ TITLES = {
     "128s": "SLH-DSA-128s",
     "shrincs": "SHRINCS fallback",
     "bonsai": "Bonsai",
-    "eip8504": "leanSPHINCS (EIP-8504)",
-    "eip8141": "leanSPHINCS (EIP-8141)",
+    "leansphincs128": "leanSPHINCS-128",
+    "leansphincs160": "leanSPHINCS-160 standard",
 }
 # The parameters behind each set (core/embed/sec/slh/slh_params.c).
 PARAM_INFO = {
@@ -83,11 +83,11 @@ PARAM_INFO = {
         "n 20, layers 8/8/16 (kept 7/7/9), FORS k 18 a 10, "
         "WOTS+C w 8 (53 chains, sum 232), sig 7,812 B"
     ),
-    "eip8504": (
+    "leansphincs128": (
         "n 16, layers 8/8/10, FORS k 24 a 10, "
         "WOTS+C w 4 (64 chains, sum 128), Keccak-256, sig 7,740 B"
     ),
-    "eip8141": (
+    "leansphincs160": (
         "n 20, layers 5/5/20 (kept 5/5/10), FORS k 17 a 10, "
         "WOTS+C w 16 (40 chains, sum 375), Keccak-256 over ADRSc, sig 6,772 B"
     ),

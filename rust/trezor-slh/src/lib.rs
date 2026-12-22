@@ -34,7 +34,7 @@
 //!
 //! The schemes on top, each behind its feature (`shrincs` on by default):
 //! `shrincs` (BIP 363, stateless path), `bonsai` (ZIP 274, regular and
-//! custody keys, on BLAKE2), `eip8141` and `eip8504`
+//! custody keys, on BLAKE2), `leansphincs160` and `leansphincs128`
 //! (leanSPHINCS, on Keccak-256), and SP 800-230's 128-24 set (`p128-24`).
 //! Not ported: the STM32 HASH-peripheral backend.
 
@@ -98,19 +98,19 @@ mod util;
 
 #[cfg(slh_bonsai)]
 pub mod bonsai;
-#[cfg(slh_eip8141)]
-pub mod eip8141;
-#[cfg(slh_eip8504)]
-pub mod eip8504;
+#[cfg(slh_leansphincs128)]
+pub mod leansphincs128;
+#[cfg(slh_leansphincs160)]
+pub mod leansphincs160;
 #[cfg(slh_shrincs)]
 pub mod shrincs;
 
 pub use adrs::{Adrs, AdrsLayout};
 #[cfg(slh_bonsai)]
 pub use hash::Blake2;
-#[cfg(slh_eip8504)]
+#[cfg(slh_leansphincs128)]
 pub use hash::Keccak;
-#[cfg(slh_eip8141)]
+#[cfg(slh_leansphincs160)]
 pub use hash::KeccakC;
 #[cfg(feature = "sha2")]
 pub use hash::Sha2;
@@ -121,10 +121,10 @@ pub use hash::Shake128;
 pub use hash::{Backend, HashCtx, MsgFamily, Stream, TreeOut, WotsParams};
 #[cfg(slh_p128_24)]
 pub use params::PARAMS_128_24;
-#[cfg(slh_eip8141)]
-pub use params::PARAMS_EIP8141;
-#[cfg(slh_eip8504)]
-pub use params::PARAMS_EIP8504;
+#[cfg(slh_leansphincs128)]
+pub use params::PARAMS_LEANSPHINCS128;
+#[cfg(slh_leansphincs160)]
+pub use params::PARAMS_LEANSPHINCS160;
 #[cfg(slh_shrincs)]
 pub use params::PARAMS_SHRINCS;
 pub use params::{MsgMode, PARAMS_128S, PARAMS_ALL, Params};

@@ -40,8 +40,8 @@ cm = [
 small = ["trezor-slh/small"]
 xxl = ["trezor-slh/xxl"]
 trim = ["trezor-slh/trim"]
-# Every scheme: Bonsai, EIP-8141, EIP-8504 on top of 128s and SHRINCS.
-all = ["trezor-slh/bonsai", "trezor-slh/eip8141", "trezor-slh/eip8504"]
+# Every scheme: Bonsai, leanSPHINCS-160, leanSPHINCS-128 on top of 128s and SHRINCS.
+all = ["trezor-slh/bonsai", "trezor-slh/leansphincs160", "trezor-slh/leansphincs128"]
 # The firmware's selection: the switches from SLH_DEFINES_SECURE (without
 # `cm`), the image's primitives as stubs here.
 defines = ["trezor-slh/defines"]
