@@ -30,7 +30,7 @@ use crate::UNIT_MAX;
 use crate::adrs::{Adrs, types};
 use crate::config;
 use crate::core::{
-    Positions, R_MAX_TRIES, fors_sign_tree, in_kept, jitter, key_ctx, keygen_key, layer_root,
+    Positions, R_MAX_TRIES, fors_sign_tree, in_kept, jitter, keygen_key, layer_root,
     parse_positions, prune_up, tree_node, wots_adrs, wots_leaf, wots_sign,
 };
 use crate::hash::sha256::{Sha256, hmac_sha256};
@@ -438,7 +438,20 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if opt_rand.is_some_and(|r| r.len() != n) {
             return Err(Error::BadLength);
         }
-        self.d.hc = ManuallyDrop::new(key_ctx(p, self.b, key)?);
+        // The key's hash context, built in place: key_ctx's steps (core.rs),
+        // whose Result<HashCtx> would come back through two copies.
+        if !p.backend_fits(self.b) {
+            return Err(Error::BackendMismatch);
+        }
+        self.d.hc = ManuallyDrop::new(HashCtx::new(
+            self.b,
+            &key.pk_seed[..n],
+            &key.sk_seed[..p.sk_bytes()],
+        ));
+        #[cfg(slh_bonsai)]
+        if p.msg_mode == crate::MsgMode::Zip274 {
+            self.d.hc.set_sk_prf(&key.sk_prf[..n]);
+        }
         self.d.pk_root = key.pk_root;
         // R, the digest and the positions; pruned sets grind R until every
         // leaf is kept.
@@ -1069,11 +1082,12 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // The unit's identity, the same in both passes whatever their order,
         // and its place: a FORS tree at its tree's, a layer at the bytes
         // written so far.
+        let ub = unit_bytes(p, u); // what this unit's length must be
         let (mut id, mut place) = (u, self.d.off);
         if u < p.k() {
             id = self.fors_tree_of(u);
             if config::SHUFFLE_FORS {
-                place = p.n() + id * unit_bytes(p, u);
+                place = p.n() + id * ub;
             }
         }
         if (u < p.k() && id >= p.k()) || place > total {
@@ -1087,7 +1101,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let l;
         if second && test_skip(plat, 1) {
             // Host tests: the second pass's unit skipped, its count moved.
-            l = unit_bytes(p, u);
+            l = ub;
             self.d.a.unit += 1;
             self.d.unit_buf.fill(POISON);
         } else {
@@ -1118,7 +1132,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             // The pass moved by exactly one unit, of the unit's length.
             w = w
                 .wrapping_add(u32::from(d.a.unit ^ (u as u16 + 1)))
-                .wrapping_add((l ^ unit_bytes(p, u)) as u32);
+                .wrapping_add((l ^ ub) as u32);
         }
         if config::HARDEN_INFECT {
             infect(&d.hc, &d.nonce, sha, &h, buf);
