@@ -1134,7 +1134,9 @@ pub(crate) fn fors_sign_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
             sk_out,
         };
         let plat = Some(plat);
-        fors_tree_walk(b, hc, plat, root, a, offset, &prf_a, &leaf_a, slot_out, bulk);
+        fors_tree_walk(
+            b, hc, plat, root, a, offset, &prf_a, &leaf_a, slot_out, bulk,
+        );
         return;
     }
     let slot_out = TreeOut {
