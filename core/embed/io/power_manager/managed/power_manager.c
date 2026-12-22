@@ -582,17 +582,15 @@ pm_status_t pm_store_data_to_backup_ram() {
   return PM_OK;
 }
 
-// Returns true if a state read from backup RAM may be resumed into. HIBERNATE
-// and SUSPEND are left behind by an instance on its way out (and the HIBERNATE
-// enter handler powers the device off), CHARGING needs a charger.
+// Returns true if a state read from backup RAM may be resumed into. HIBERNATE,
+// SUSPEND and CHARGING are states of a device that is off or on its way off
+// (the HIBERNATE enter handler powers the device off); CHARGING is left only
+// through pm_turn_on() in the bootloader, before the firmware starts.
 static bool pm_state_inheritable(uint32_t state) {
   switch (state) {
     case PM_STATE_ACTIVE:
     case PM_STATE_POWER_SAVE:
     case PM_STATE_SHUTTING_DOWN:
-#ifdef USE_CHARGER
-    case PM_STATE_CHARGING:
-#endif
       return true;
     default:
       return false;
