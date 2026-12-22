@@ -17,7 +17,6 @@ package hw.trezor.tron;
 message TronGetAddress {
     repeated uint32 address_n = 1;  // BIP-32 path to derive the key from master node
     bool show_display = 2;          // Optionally show on display before sending the result
-    bool chunkify = 3;              // Display the address in chunks of 4 characters
 }
 
 /**
@@ -45,7 +44,6 @@ message TronSignTx {
                                     // not a Tron protocol limitation)
     uint64 timestamp = 6;           // Transaction timestamp, set as the transaction creation time
     uint64 fee_limit = 7;           // Not TRX. Maximum Energy cost. Only for deploying or triggering smart contracts.
-    bool chunkify = 8;              // Display the address in chunks of 4 characters
 }
 
 /**
