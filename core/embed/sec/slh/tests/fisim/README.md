@@ -26,7 +26,7 @@ every push to an SLH branch.
 - `summarize.py` reports every campaign by function+offset and gates: `run.sh`
   exits 1 if one glitch, register bit flip or register flood leaks the unit
   (unless `allowlist.txt` names it), or if a gated campaign did not finish.
-  Reported only: command bit flips (results vary from run to run), two glitches,
+  Reported only: command bit flips, two glitches,
   and silent refusals (the lockout's known gap).
 - `check_skips.py` replays the step with chosen instructions NOPed.
 
@@ -76,3 +76,32 @@ need `check_skips.py`.
 - Function names in the reports are demangled, without generic arguments.
   `glue::` is the generated instance module. A name that occurs twice gets
   `'2`, by address.
+
+## The simulator's nondeterminism, and the sweep
+
+Until December 2026 the simulator's results varied from run to run, glitches
+included: the same campaign found a leak in one run and not in the next, and
+`-t 1` reproducibly missed it. The cause:
+- secmon's flash segment is RWE in the ELF, so the simulator maps the code
+  writable;
+- a derailed run that writes into the code changes it;
+- the next run of the same worker thread gets the bytes back (`load_code`),
+  but not Unicorn's translated blocks, which are flushed only after a command
+  bit flip;
+- a stale block then decides that run, and which runs follow which depends
+  on thread scheduling.
+
+The prephases now give the simulator `sim.elf`, a copy whose executable
+segments are not writable. Such a write ends its own run, and the results are
+the same with any number of threads.
+
+`glitch_sweep.py` is the deterministic cross-check, gated in `run.sh` next to
+the simulator. It uses the same snapshot, stubs and leak property
+(`sweep.json` from the prephase). It skips 1–8 consecutive instructions at
+the first and the last execution of every address of the attacked step, one
+run each. It also tries pairs of single skips, the second among the
+`PAIRS` (16) instructions that run after the first (traced again with it).
+The pairs are reported only. Every run starts from
+the same memory and CPU context (`context_restore`), and the translated blocks
+are flushed after its hooks are added. 1–2 minutes for the glitches and as
+much for the pairs per target.

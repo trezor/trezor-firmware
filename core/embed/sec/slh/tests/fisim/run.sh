@@ -32,6 +32,9 @@ OUT=${OUT:-$HERE/out/$MODEL$SUFFIX}
 UV=${UV:-uv}
 J=${J:-3}  # pass-2 FORS unit whose step is attacked
 PY=("$UV" run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I)
+# A loaded machine can take longer than the simulator's default 120 s for one
+# result (the double glitch's longest runs).
+export FAULT_SIM_RESULT_TIMEOUT=${FAULT_SIM_RESULT_TIMEOUT:-900}
 
 python3 "$HERE/build_stubs.py" "$CC_JSON" "$OUT/stubs" "${STUBS_OPT[@]}"
 "${PY[@]}" "$HERE/$PRE" "$ELF" "$OUT/stubs" "$OUT" "$J"
@@ -42,9 +45,15 @@ for prop in "${PROPS[@]}"; do
   done
 done
 "$FS" -c leak.json5 --faults glitch_1 glitch_1 -r > leak_double_g1.log 2>&1
+# The deterministic sweep (glitch_sweep.py): 1-8 skipped instructions at the
+# first and last execution of every address of the step, and pairs of single
+# skips, the second within the PAIRS instructions after the first.
+PAIRS=${PAIRS:-16}
+"${PY[@]}" "$HERE/glitch_sweep.py" "$OUT" sweep_glitch.log --pairs "$PAIRS" sweep_pairs.log
 
-# Gated: one glitch, register bit flip or register flood. Reported only: command
-# bit flips (their results vary from run to run), two glitches, and refusals
+# Gated: one glitch, register bit flip or register flood (the simulator), and
+# the sweep's glitches. Reported only: the sweep's pairs, command
+# bit flips, two glitches, and refusals
 # that leave the fault count unchanged (a known gap of the lockout); for the
 # Rust signer also the faults that end in a trap.
 TRAPS=()
@@ -54,6 +63,7 @@ if [ "$SIGNER" = rust ]; then
 fi
 "${PY[@]}" "$HERE/summarize.py" "$ELF" meta.json \
   --gate leak_glitch.log --gate leak_regbf.log --gate leak_regfld.log \
+  --gate sweep_glitch.log --report sweep_pairs.log \
   --report leak_cmdbf.log --report leak_double_g1.log \
   --report silent_glitch.log --report silent_regbf.log \
   --report silent_regfld.log --report silent_cmdbf.log "${TRAPS[@]}" \
