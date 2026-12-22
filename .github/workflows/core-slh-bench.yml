@@ -52,6 +52,11 @@ on:
         type: string
         required: false
         default: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1"
+      rust_multi_set:
+        description: "T3W1 combined Rust image (rust_multi job): its Rust instances (core/embed/sec/src/slh_rust_cfg.rs), e.g. smallft-asm-cut,ext-asm-cut,hotz-asm-cut,smallft-asm,ext-asm; empty: no such job"
+        type: string
+        required: false
+        default: ""
       slh_defines:
         description: "SLH build switches for every world (SLH_DEFINES), e.g. SLH_REDUNDANT_PER_STEP=1"
         type: string
@@ -105,6 +110,62 @@ jobs:
   # step whose unit is corrupted (the attacker's data fault), no single
   # glitch, register bit flip or register flood may leave that unit in the
   # caller's buffer. Every push to an SLH branch, a few minutes.
+  rust_host:
+    # The Rust port of the signer (rust/trezor-slh), on every push: fmt,
+    # clippy, the countermeasure anchors (crate defaults, all on, all off,
+    # CI's set) in fast and small with the official vectors, the C against
+    # Rust byte-exact check (rust_xcheck) and the Rust variants through the
+    # C dispatcher (test_secure_bench_rust).
+    name: Host tests of the Rust signer
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/environment
+        with:
+          nix-dev-shell: default
+      - name: Fetch the reference vectors
+        run: core/embed/sec/slh/tests/fetch_vectors.sh "$RUNNER_TEMP/slh-vectors"
+      - name: fmt and clippy
+        run: |
+          set -o pipefail
+          $NIX_RUN bash -c 'cd rust/trezor-slh && cargo fmt --check' |& tee rust-fmt.log
+          for f in stm32-hash 'stm32-hash,small' 'stm32-hash,xxl' 'stm32-hash,extern-host,hot'; do
+            $NIX_RUN bash -c "cd rust/trezor-slh && cargo clippy --all-targets --features '$f' -- -D warnings"
+          done |& tee rust-clippy.log
+      - name: Countermeasure anchors, fast and small, with the official vectors
+        run: |
+          set -o pipefail
+          for c in defaults defaults-small all-on all-on-small all-off all-off-small ci ci-small; do
+            echo "== $c"
+            $NIX_RUN bash -c "cd rust/trezor-slh && ONLY=$c SLH_VECTORS=$RUNNER_TEMP/slh-vectors ./switches.sh test"
+          done |& tee rust-switches.log
+      - name: C against Rust (rust_xcheck) and the dispatcher (test_secure_bench_rust)
+        run: |
+          set -o pipefail
+          $NIX_RUN make -C core/embed/sec/slh/tests rust_xcheck |& tee rust-xcheck.log
+          git diff --exit-code rust/trezor-slh/tests/data/xcheck.txt |& tee -a rust-xcheck.log
+          $NIX_RUN make -C core/embed/sec/slh/tests test_secure_bench_rust |& tee rust-secure-bench.log
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Rust signer, host tests"
+            echo '```'
+            grep -E "^== |test result" rust-switches.log | head -200 || true
+            tail -2 rust-secure-bench.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
+        if: always()
+        with:
+          name: slh-rust-host
+          path: rust-*.log
+          retention-days: 30
+
   fault_sim:
     name: Fault simulation (${{ matrix.model }} ${{ matrix.world }}${{ matrix.variant && format(', {0}', matrix.variant) || '' }})
     runs-on: ubuntu-latest
@@ -129,6 +190,21 @@ jobs:
             variant: count-refusals-off
             defines: SLH_COUNT_REFUSALS=0
             build: secmon -m T3W1 --benchmark --bootloader-devel -p test
+          # The Rust signer (rust/trezor-slh in secmon) with the C's CI
+          # countermeasures, fast and small: software SHA-2 through the C
+          # shims (SLH_RUST_EXTERN=1), which the harness stubs.
+          - model: T3W1
+            world: secmon
+            variant: rust
+            signer: rust
+            defines: SLH_COUNT_REFUSALS=1 SLH_HASH_SHA2_HW=0 SLH_RUST_EXTERN=1
+            build: secmon -m T3W1 --benchmark --bootloader-devel -p test
+          - model: T3W1
+            world: secmon
+            variant: rust-small
+            signer: rust
+            defines: SLH_COUNT_REFUSALS=1 SLH_HASH_SHA2_HW=0 SLH_RUST_EXTERN=1 SLH_SMALL=1
+            build: secmon -m T3W1 --benchmark --bootloader-devel -p test
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
@@ -152,7 +228,9 @@ jobs:
         run: $UV_RUN xtask build ${{ matrix.build }}
       - name: Fault simulation
         run: |
-          MODEL=${{ matrix.model }} FAULT_SIM="$RUNNER_TEMP/fault-sim/bin/fault_simulator" \
+          MODEL=${{ matrix.model }} SIGNER=${{ matrix.signer || 'c' }} \
+            TITLE="${{ matrix.model }} ${{ matrix.world }}${{ matrix.variant && format(', {0}', matrix.variant) || '' }}" \
+            FAULT_SIM="$RUNNER_TEMP/fault-sim/bin/fault_simulator" \
             OUT="$RUNNER_TEMP/fisim" $NIX_RUN core/embed/sec/slh/tests/fisim/run.sh
       - name: Summary
         if: always()
@@ -332,6 +410,13 @@ jobs:
           # the software backend, no HASH driver): the smallest build.
           case "$TREZOR_MODEL" in T3W1|T3T2|T3B1|T3T1) IMPLS="fast small small-sw" ;; esac
           if [ "$SLH_SCHEMES" = all ]; then IMPLS="all-fast all-small"; fi
+          # T3W1 (secmon): the Rust signer (rust/trezor-slh) in the same
+          # images, in a matching configuration, timed next to the C under
+          # its own names (rust-sha2-hw, rust-blake2, rust-keccak-c, ...);
+          # fast-hotz: C fast with the Rust signer at opt z, hot paths fast.
+          if [ "$TREZOR_MODEL" = T3W1 ] && [ "$SLH_SCHEMES" != all ]; then
+            IMPLS="$IMPLS fast-hotz"
+          fi
           # The stock firmware first (no SLH, the same options): the
           # trezor-crypto code the image has without the signer.
           $UV_RUN xtask build ${ARGS/ --benchmark/}
@@ -340,10 +425,21 @@ jobs:
           for IMPL in $IMPLS; do
             case "${IMPL#all-}" in small*) SMALL=1 ;; *) SMALL=0 ;; esac
             DEFINES="$BASE_DEFINES" SETS="$BENCH_SETS"
+            # The Rust signer's configuration (T3W1): ext-asm with fast,
+            # smallft-asm with small, hotz-asm with fast-hotz.
+            RUST="" RUST_OPT=""
+            if [ "$TREZOR_MODEL" = T3W1 ]; then
+              case "${IMPL#all-}" in
+                fast) RUST="SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1 SLH_RUST_ASM_WOTS=1" RUST_OPT=3 ;;
+                small) RUST="SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1 SLH_RUST_HW_FORS_TREE=1 SLH_RUST_ASM_WOTS=1" RUST_OPT=z ;;
+                fast-hotz) RUST="SLH_RUST_HOT=1 SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1 SLH_RUST_ASM_WOTS=1" RUST_OPT=z ;;
+              esac
+            fi
+            export SLH_RUST_OPT="$RUST_OPT"
             if [ "${IMPL#all-}" != "$IMPL" ]; then
               DEFINES="$SLH_DEFINES_ALL" SETS="$BENCH_SETS_ALL"
             fi
-            export SLH_DEFINES_SECURE="$DEFINES SLH_SMALL=$SMALL"
+            export SLH_DEFINES_SECURE="$DEFINES SLH_SMALL=$SMALL $RUST"
             if [ "${IMPL%-sw}" != "$IMPL" ]; then
               export SLH_DEFINES_SECURE="$SLH_DEFINES_SECURE SLH_HASH_SHA2_HW=0"
             fi
@@ -367,9 +463,25 @@ jobs:
                 *) B="$BACKEND" ;;
               esac
               for o in ${BENCH_OPS//,/ }; do NAMES="$NAMES,$s/$B/$o"; done
+              # The Rust signer's backend of the set, where it runs.
+              if [ -n "$RUST" ]; then
+                case "$B" in
+                  sha2-hw-reseed) RB=rust-sha2-hw ;;
+                  *) RB="rust-$B" ;;
+                esac
+                for o in ${BENCH_OPS//,/ }; do NAMES="$NAMES,$s/$RB/$o"; done
+              fi
             done
-            echo "== $IMPL: $SLH_DEFINES_SECURE; $NAMES"
+            # fast-hotz times the Rust signer alone (its C is fast's).
+            if [ "$IMPL" = fast-hotz ]; then
+              NAMES=$(echo "$NAMES" | tr ',' '\n' | grep '/rust-' | paste -sd, -)
+            fi
+            echo "== $IMPL: $SLH_DEFINES_SECURE; opt ${SLH_RUST_OPT:-default}; $NAMES"
             $UV_RUN xtask build $ARGS
+            if [ -n "$RUST" ]; then
+              $UV_RUN core/tools/slh_rust_footprint.py \
+                --map core/build/artifacts/T3W1/secmon.map --out "slh-rust-footprint-$IMPL.json"
+            fi
             $UV_RUN core/tools/slh_footprint.py -m "$TREZOR_MODEL" \
               --json "slh-footprint-$IMPL.json" | tee "slh-footprint-$IMPL.txt"
             $UV_RUN ci/hardware_tests/bootstrap.py "$TREZOR_MODEL" \
@@ -438,6 +550,41 @@ jobs:
               fi
               echo; echo "### Fast"; echo
               $UV_RUN core/tools/slh_bench_summary.py slh-bench-fast.json || echo "(no timings)"
+              # The Rust signer (T3W1): its flash per part and its time
+              # against the C's in the same image.
+              if ls slh-rust-footprint-*.json >/dev/null 2>&1; then
+                echo; echo "### Rust against C"; echo
+                python3 - <<'PYEOF' || echo "(no Rust results)"
+          import glob, json, os, re
+          print("| configuration | Rust signer | primitives | glue | shim | C framework |")
+          print("|---|--:|--:|--:|--:|--:|")
+          for f in sorted(glob.glob("slh-rust-footprint-*.json")):
+              impl = f[len("slh-rust-footprint-"):-5]
+              j = json.load(open(f))
+              p = j["rust_parts"]
+              print(f"| {impl} | {p.get('signer', 0):,} B | {p.get('primitives', 0):,} B | "
+                    f"{p.get('glue', 0):,} B | {p.get('shim', 0):,} B | {j['c_framework']:,} B |")
+          print()
+          print("| configuration | set | operation | C ms | Rust ms | Rust/C |")
+          print("|---|---|---|--:|--:|--:|")
+          c_ms = {}
+          for impl in ("fast", "small"):
+              if os.path.exists(f"slh-bench-{impl}.json"):
+                  c_ms[impl] = json.load(open(f"slh-bench-{impl}.json")).get("ms", {})
+          for f in sorted(glob.glob("slh-bench-*.json")):
+              impl = f[len("slh-bench-"):-5]
+              ms = json.load(open(f)).get("ms", {})
+              base = c_ms.get("fast" if impl == "fast-hotz" else impl, ms)
+              for k, v in sorted(ms.items()):
+                  m = re.match(r"slh/([^/]+)/rust-([^/]+)/(.+)$", k)
+                  if not m:
+                      continue
+                  s, h, op = m.groups()
+                  c = base.get(f"slh/{s}/{'sha2-hw-reseed' if h == 'sha2-hw' else h}/{op}")
+                  r = f"{v / c:.2f}" if c else "-"
+                  print(f"| {impl} | {s} | {op} | {c or '-'} | {v} | {r} |")
+          PYEOF
+              fi
               for IMPL in fast small small-sw; do
                 [ -f "slh-footprint-$IMPL.txt" ] || continue
                 echo; echo "### Footprint, $IMPL"; echo; echo '```'
@@ -466,8 +613,88 @@ jobs:
             slh-bench-*.json
             slh-footprint-*.json
             slh-footprint-*.txt
+            slh-rust-footprint-*.json
             pytest-*.log
             trezor.log
             check-usb-permissions.log
           retention-days: 30
         if: always()
+
+  rust_multi:
+    # By hand only (T3W1): one image with C fast, the small C copy and
+    # several Rust configurations (SLH_RUST_MULTI; the instances of
+    # core/embed/sec/src/slh_rust_cfg.rs), flashed once and timed in one run.
+    name: Combined Rust image on T3W1
+    if: github.event_name == 'workflow_dispatch' && inputs.rust_multi_set != ''
+    needs: rust_host
+    runs-on:
+      - self-hosted
+      - hw-t3w1
+    timeout-minutes: 1440
+    env:
+      TREZOR_MODEL: T3W1
+      TT_UHUB_PORT: all
+      PYTEST_TIMEOUT: 0
+      SLH_BENCH_TIMEOUT: 7200
+      SLH_BENCH_REPEAT: ${{ inputs.repeat || '1' }}
+      SLH_RUST_MULTI: "1"
+      SLH_RUST_MULTI_SET: ${{ inputs.rust_multi_set }}
+      SLH_RUST_PKG_OPTS: "trezor-slh-lean=3 trezor-slh-ext=3 trezor-slh-hotz=z trezor-slh-o2=2 trezor-slh-smallft=z trezor-slh-xxl=3 trezor-slh-smallft-cut=z trezor-slh-ext-cut=3 trezor-slh-hotz-cut=z"
+      SLH_DEFINES_SECURE: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1 SLH_SMALL=0"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/environment
+        with:
+          nix-dev-shell: default
+      - name: uhubctl
+        run: |
+          $UV_RUN core/tools/check-usb-permissions.py |& tee check-usb-permissions.log
+          $NIX_RUN uhubctl
+      - name: Build, flash and run
+        run: |
+          set -o pipefail
+          $NIX_RUN bash -c "./tools/read-device-log.sh /dev/ttyTREZOR &> trezor.log" &
+          $UV_RUN xtask build firmware -m T3W1 --benchmark --bootloader-devel -p test |& tee build.log
+          mkdir -p image
+          cp core/build/artifacts/T3W1/{firmware.bin,secmon.map,secmon.elf} image/
+          # The names: known answers, then 128s and SHRINCS timings for C
+          # fast, C small and every instance's SHA-2 backend, then full sign.
+          NAMES=$(python3 - <<'PYEOF'
+          import os
+          inst = os.environ["SLH_RUST_MULTI_SET"].split(",")
+          sha = ["sha2-hw-reseed", "c-small-sha2-hw"] + [f"rust-{i}-sha2-hw" for i in inst]
+          n = [f"kat/{v}" for v in sha]
+          n += [f"{s}/{v}/known-answers" for s in ("128s", "shrincs") for v in sha]
+          n += [f"128s/{v}/{o}" for v in sha for o in ("keygen", "sign-cached", "sign-cached-redundant-progress", "verify")]
+          n += [f"shrincs/{v}/{o}" for v in sha for o in ("sign-cached", "sign-cached-redundant-progress")]
+          n += [f"{s}/{v}/{o}" for v in sha for s in ("128s", "shrincs") for o in ("sign", "sign-redundant-progress")]
+          print(",".join(n))
+          PYEOF
+          )
+          $UV_RUN ci/hardware_tests/bootstrap.py T3W1 image/firmware.bin
+          SLH_BENCH_NAMES="$NAMES" SLH_BENCH_JSON=slh-bench-rust-multi.json \
+            $UV_RUN pytest -v --verbose-log-file pytest-rust-multi.log \
+            tests/device_tests/test_benchmark_slh.py -k test_slh_names -o addopts=
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Combined Rust image ($SLH_RUST_MULTI_SET)"
+            echo '```'
+            python3 -c "import json;[print(k, v) for k, v in sorted(json.load(open('slh-bench-rust-multi.json')).get('ms', {}).items())]" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
+        if: always()
+        with:
+          name: slh-rust-multi
+          path: |
+            image/
+            slh-bench-rust-multi.json
+            pytest-rust-multi.log
+            build.log
+            trezor.log
+          retention-days: 30

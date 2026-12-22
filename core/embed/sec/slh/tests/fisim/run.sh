@@ -6,6 +6,9 @@
 # arm-none-eabi-gcc, uv, and FAULT_SIM pointing at a fault_simulator binary
 # (tigger1005/fault_simulator @ 54350a6). Exits 1 if one glitch, register bit
 # flip or register flood on top of the corrupted unit leaks it (summarize.py).
+# SIGNER=rust: the Rust signer in T3W1 secmon instead (built with
+# SLH_HASH_SHA2_HW=0 SLH_RUST_EXTERN=1; prephase_rust.py, rust_stubs.c), with
+# a third property, trap (the step ran into a udf), reported only.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../../../../.." && pwd)
@@ -18,15 +21,22 @@ esac
 ELF=${ELF:-$ROOT/core/build/artifacts/$MODEL/$WORLD.elf}
 CC_JSON=${CC_JSON:-$ROOT/core/build/artifacts/$MODEL/$WORLD.cc.json}
 FS=${FAULT_SIM:?set FAULT_SIM to the fault_simulator binary}
-OUT=${OUT:-$HERE/out/$MODEL}
+SIGNER=${SIGNER:-c}
+case "$SIGNER" in
+  c) PRE=prephase.py; STUBS_OPT=(); PROPS=(leak silent); SUFFIX= ;;
+  rust) [ "$MODEL" = T3W1 ] || { echo "SIGNER=rust: T3W1 secmon only" >&2; exit 2; }
+        PRE=prephase_rust.py; STUBS_OPT=(--rust); PROPS=(leak silent trap); SUFFIX=-rust ;;
+  *) echo "SIGNER: c or rust" >&2; exit 2 ;;
+esac
+OUT=${OUT:-$HERE/out/$MODEL$SUFFIX}
 UV=${UV:-uv}
 J=${J:-3}  # pass-2 FORS unit whose step is attacked
 PY=("$UV" run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I)
 
-python3 "$HERE/build_stubs.py" "$CC_JSON" "$OUT/stubs"
-"${PY[@]}" "$HERE/prephase.py" "$ELF" "$OUT/stubs" "$OUT" "$J"
+python3 "$HERE/build_stubs.py" "$CC_JSON" "$OUT/stubs" "${STUBS_OPT[@]}"
+"${PY[@]}" "$HERE/$PRE" "$ELF" "$OUT/stubs" "$OUT" "$J"
 cd "$OUT"
-for prop in leak silent; do
+for prop in "${PROPS[@]}"; do
   for cls in glitch regbf regfld cmdbf; do
     "$FS" -c "$prop.json5" --class single "$cls" -r > "${prop}_$cls.log" 2>&1
   done
@@ -35,10 +45,17 @@ done
 
 # Gated: one glitch, register bit flip or register flood. Reported only: command
 # bit flips (their results vary from run to run), two glitches, and refusals
-# that leave the fault count unchanged (a known gap of the lockout).
+# that leave the fault count unchanged (a known gap of the lockout); for the
+# Rust signer also the faults that end in a trap.
+TRAPS=()
+if [ "$SIGNER" = rust ]; then
+  TRAPS=(--report trap_glitch.log --report trap_regbf.log --report trap_regfld.log
+         --report trap_cmdbf.log)
+fi
 "${PY[@]}" "$HERE/summarize.py" "$ELF" meta.json \
   --gate leak_glitch.log --gate leak_regbf.log --gate leak_regfld.log \
   --report leak_cmdbf.log --report leak_double_g1.log \
   --report silent_glitch.log --report silent_regbf.log \
-  --report silent_regfld.log --report silent_cmdbf.log \
-  --allow "$HERE/allowlist.txt" --markdown summary.md --title "$MODEL $WORLD"
+  --report silent_regfld.log --report silent_cmdbf.log "${TRAPS[@]}" \
+  --allow "$HERE/allowlist.txt" --markdown summary.md \
+  --title "${TITLE:-$MODEL $WORLD${SUFFIX:+, Rust}}"

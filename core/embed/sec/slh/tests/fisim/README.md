@@ -47,3 +47,32 @@ Known limits: guards inside `unit()` and the hash backends are stubbed away.
 One FORS unit is attacked; the layer units share its release code. The
 simulator's glitch hits one execution of an instruction, so a loop branch may
 need `check_skips.py`.
+
+## The Rust signer (T3W1 secmon)
+
+`SIGNER=rust ./run.sh` runs the same campaigns on the Rust signer
+(`rust/trezor-slh` through `sec/src/slh_rust.rs`) in a T3W1 secmon built with
+`SLH_DEFINES_SECURE="SLH_COUNT_REFUSALS=1 SLH_HASH_SHA2_HW=0 SLH_RUST_EXTERN=1"`
+(add `SLH_SMALL=1` for the small build), then `xtask build secmon -m T3W1
+--benchmark --bootloader-devel -p test`. Results go to `out/T3W1-rust/`. CI: the
+`rust` and `rust-small` entries of `fault_sim`.
+
+- `prephase_rust.py` drives the glue's real entry points (`SLH_RUST_VT`'s
+  `sign_begin` and `sign_step`; FIPS 205 SHA2-128s, a step per unit,
+  redundant), with the same three baselines and J. The campaign starts at the
+  glue's `slh_rust_sign_step`, and the check is made where it returns. The
+  Rust layouts (the session, the pass, the platform `State`, `Params`) come from
+  the release profile's DWARF (`debug = 2`: the build CI uses, unchanged).
+- Stubs (`rust_stubs.c`, built by `build_stubs.py --rust`): `trezor_slh::steps::unit`
+  (`inline(never)`, Rust ABI: the result's slot in r0, the out slice on the
+  stack; the offsets it needs are in the harness's memory), and the C shims
+  behind the Rust signer: `slh_prim_sha256_compress` (the FNV fold, so
+  `unit_digest` runs as compiled), `slh_prim_hmac_sha256` and
+  `rng_fill_buffer`.
+- `leak` as for the C. `silent`: the step returned 0, `STATE.faults` did not
+  move and no detection is pending. `trap`: the step reached a `udf` (a Rust
+  bounds check, unwrap or abort). Traps are no leak. They are reported
+  separately.
+- Function names in the reports are demangled, without generic arguments.
+  `glue::` is the generated instance module. A name that occurs twice gets
+  `'2`, by address.

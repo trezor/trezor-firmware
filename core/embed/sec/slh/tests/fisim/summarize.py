@@ -32,10 +32,14 @@ ap.add_argument("--title", default="T3W1 secmon")
 args = ap.parse_args()
 
 meta = json.load(open(args.meta))
+# Rust functions by their demangled names without generic arguments
+# (prephase_rust.py; a repeated name gets 'N)
+names = {int(a, 16): v for a, v in meta.get("names", {}).items()}
 funcs = []
 for s in ELFFile(open(args.elf, "rb")).get_section_by_name(".symtab").iter_symbols():
     if s["st_info"]["type"] == "STT_FUNC" and s["st_size"]:
-        funcs.append((s["st_value"] & ~1, s["st_size"], s.name))
+        a = s["st_value"] & ~1
+        funcs.append((a, s["st_size"], names.get(a, s.name)))
 funcs.sort()
 starts = [f[0] for f in funcs]
 stub_ranges = [(a, a + n) for a, n in meta["stubs"].values()]

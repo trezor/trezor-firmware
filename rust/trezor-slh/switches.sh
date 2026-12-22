@@ -54,6 +54,7 @@ CONFIGS=(
   "all-off|sha2,shake,verify,shrincs,bonsai,eip8141,eip8504,stm32-hash"
   "all-off-small|sha2,shake,verify,shrincs,stm32-hash,small"
   "all-on|$BASE,count-refusals,fault-store,random-delays"
+  "all-on-small|$BASE,count-refusals,fault-store,random-delays,small"
   "all-on-xxl|$BASE,count-refusals,fault-store,random-delays,xxl"
   "ci|$BASE,count-refusals"
   "ci-small|$BASE,count-refusals,small"

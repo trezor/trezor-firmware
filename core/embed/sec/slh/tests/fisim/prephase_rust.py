@@ -1,0 +1,420 @@
+#!/usr/bin/env python3
+"""Snapshot of T3W1 secmon just before a pass-2 signing step of the Rust
+signer (rust/trezor-slh through sec/src/slh_rust.rs), plus baselines and
+simulator configs: prephase.py's counterpart for the Rust signer.
+
+The image is built with SLH_HASH_SHA2_HW=0 SLH_RUST_EXTERN=1, so the Rust
+signer's SHA-256, HMAC and RNG go through C functions (slh_rust_prims.c,
+rng_fill_buffer); those and trezor_slh::steps::unit (inline(never)) are
+patched with rust_stubs.c. Runs the glue's real entry points (SLH_RUST_VT's
+sign_begin and sign_step, FIPS 205 SHA2-128s, a step per unit, redundant) in
+Unicorn, stops before the step that releases pass-2 FORS unit J, and dumps
+RAM. The Rust layouts (the session, its pass, the platform state, the
+parameters) come from the ELF's DWARF. Then checks three baselines from
+that snapshot:
+  clean     the unit as pass 1 computed it: released, plain bytes in sig
+  fault     pass 2 corrupted (the attacker's data fault): refused, counted,
+            nothing of it in sig
+  positive  pass 1's digest set to the corrupted bytes too: released, the
+            corrupted bytes in sig (proves the leak oracle can fire)
+and writes simulator configs for the properties leak, silent and trap (the
+step ran into a udf: a Rust bounds check or abort).
+
+usage: prephase_rust.py <secmon.elf> <stubs_dir> <out_dir> [J]
+"""
+import json
+import os
+import pathlib
+import re
+import shutil
+import struct
+import subprocess
+import sys
+
+from elftools.elf.elffile import ELFFile
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_UNMAPPED, UC_MODE_MCLASS, UC_MODE_THUMB, UC_PROT_ALL, Uc
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
+
+elf_path, stubs_dir, out_dir = (pathlib.Path(a).resolve() for a in sys.argv[1:4])
+J = int(sys.argv[4]) if len(sys.argv) > 4 else 3
+out_dir.mkdir(parents=True, exist_ok=True)
+TOOLCHAIN = os.environ.get("ARM_TOOLCHAIN") or str(pathlib.Path(shutil.which("arm-none-eabi-gcc") or "").parent) + "/"
+
+HARN, HARN_SIZE = 0x60000000, 0x40000
+SIG = HARN                  # caller's signature buffer (7856 B for 128s)
+KEY = HARN + 0x4000         # the packed key, 64 B
+MSG = HARN + 0x4100         # message, 32 B
+CTL = HARN + 0x20000        # harness_ctl (rust_stubs.c)
+STACK_TOP = HARN + 0x30000
+SP0 = STACK_TOP - 0x100
+TRAP = HARN + 0x3F000       # return address for Python-driven calls
+NONE = 0xFFFFFFFF
+VARIANT, PARAMS, STEPS = 8, 0, 2  # SLH_SECURE_RUST_SHA2, 128s, SLH_STEPS_REDUNDANT
+MSG_LEN = 32
+VT_BEGIN, VT_STEP, VT_FINISH = 10, 11, 12  # slh_rust_vt (slh_rust.h)
+
+elf = ELFFile(open(elf_path, "rb"))
+syms, sizes = {}, {}
+for s in elf.get_section_by_name(".symtab").iter_symbols():
+    if s.name and s["st_info"]["type"] in ("STT_FUNC", "STT_OBJECT"):
+        v = s["st_value"] & ~1 if s["st_info"]["type"] == "STT_FUNC" else s["st_value"]
+        syms.setdefault(s.name, v)
+        sizes.setdefault(s.name, s["st_size"])
+
+
+def sym_like(pattern):
+    """The one symbol whose (mangled) name matches pattern."""
+    found = [n for n in syms if re.search(pattern, n)]
+    if len(found) != 1:
+        sys.exit(f"{pattern}: {len(found)} symbols ({found[:4]}); a single-instance build expected")
+    return found[0]
+
+
+UNIT = sym_like(r"10trezor_slh5steps4unit")  # trezor_slh::steps::unit (v0 mangling)
+STATE = syms[sym_like(r"slh_rust_single5STATE")]
+PATCHES = {  # signer-world function -> stub
+    UNIT: "unit_stub",
+    "slh_prim_sha256_compress": "sha256_stub",
+    "slh_prim_hmac_sha256": "hmac_stub",
+    "rng_fill_buffer": "rng_fill_stub",
+}
+
+
+def struct_layouts():
+    """Member offsets of the Rust structs the harness reads, from the DWARF."""
+    want = {  # name test, members it must have
+        "sess": (lambda n: n.startswith("SignSession<"), {"c", "a", "step", "pass_steps", "unit_sha", "unit_buf"}),
+        "common": (lambda n: n.startswith("Common<"), {"p", "fors_perm"}),
+        "pass": (lambda n: n == "Pass", {"unit", "fors_done"}),
+        "state": (lambda n: n == "State", {"faults", "pending", "counted"}),
+        "params": (lambda n: n == "Params", {"n", "d", "k", "a", "height", "wots", "wotsc_sum"}),
+        "wots": (lambda n: n == "WotsParams", {"len"}),
+    }
+    out = {}
+    for cu in elf.get_dwarf_info().iter_CUs():
+        for die in cu.iter_DIEs():
+            if die.tag != "DW_TAG_structure_type" or "DW_AT_name" not in die.attributes:
+                continue
+            name = die.attributes["DW_AT_name"].value.decode()
+            for key, (test, members) in want.items():
+                if key in out or not test(name):
+                    continue
+                off = {m.attributes["DW_AT_name"].value.decode(): m.attributes["DW_AT_data_member_location"].value
+                       for m in die.iter_children()
+                       if m.tag == "DW_TAG_member" and "DW_AT_data_member_location" in m.attributes}
+                if members <= off.keys():
+                    off["__size"] = die.attributes["DW_AT_byte_size"].value
+                    off["__name"] = name
+                    out[key] = off
+        if len(out) == len(want):
+            return out
+    sys.exit(f"DWARF: no {sorted(want.keys() - out.keys())}")
+
+
+L = struct_layouts()
+SESSION_SIZE = L["sess"]["__size"]
+segs = [(seg["p_vaddr"], seg["p_memsz"], seg.data(), seg["p_flags"]) for seg in elf.iter_segments()
+        if seg["p_type"] == "PT_LOAD"]
+
+
+def page_ranges(ranges):
+    out = []
+    for a, n in sorted(ranges):
+        lo, hi = a & ~0xFFF, (a + n + 0xFFF) & ~0xFFF
+        if out and lo <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], hi)
+        else:
+            out.append([lo, hi])
+    return out
+
+
+def u8(uc, a): return uc.mem_read(a, 1)[0]
+def u16(uc, a): return struct.unpack("<H", uc.mem_read(a, 2))[0]
+def u32(uc, a): return struct.unpack("<I", uc.mem_read(a, 4))[0]
+def w32(uc, a, v): uc.mem_write(a, struct.pack("<I", v & 0xFFFFFFFF))
+
+
+sess_addr = [0]
+
+
+def new_uc():
+    uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
+    for lo, hi in page_ranges([(a, n) for a, n, _, _ in segs]):
+        uc.mem_map(lo, hi - lo, UC_PROT_ALL)
+    for a, n, data, _ in segs:  # zero-fill first, then file bytes (as the simulator)
+        uc.mem_write(a + len(data), bytes(n - len(data)))
+    for a, n, data, _ in segs:
+        uc.mem_write(a, data)
+    uc.mem_map(HARN, HARN_SIZE, UC_PROT_ALL)
+
+    def unmapped(uc, access, addr, size, value, _):
+        print(f"unmapped access {access} at 0x{addr:08x} (pc 0x{uc.reg_read(UC_ARM_REG_PC):08x})")
+        return False
+    uc.hook_add(UC_HOOK_MEM_UNMAPPED, unmapped)
+    for fn, stub in PATCHES.items():
+        code = (stubs_dir / f"{stub}.bin").read_bytes()
+        assert len(code) <= sizes[fn], f"{stub} ({len(code)} B) larger than {fn} ({sizes[fn]} B)"
+        uc.mem_write(syms[fn], code)
+
+    def at_unit(uc, addr, size, _):  # the session's address, from unit's &Common
+        s = uc.reg_read(UC_ARM_REG_R1) - L["sess"]["c"]
+        if sess_addr[0] == 0:
+            sess_addr[0] = s
+            w32(uc, CTL + 24, s)
+        assert s == sess_addr[0], "the session moved"
+    uc.hook_add(UC_HOOK_CODE, at_unit, begin=syms[UNIT], end=syms[UNIT])
+    return uc
+
+
+def call(uc, fn, *args):
+    sp = SP0
+    for i, v in enumerate(args[4:]):
+        w32(uc, sp + 4 * i, v)
+    for reg, v in zip((UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3), list(args[:4]) + [0] * 4):
+        uc.reg_write(reg, v)
+    uc.reg_write(UC_ARM_REG_SP, sp)
+    uc.reg_write(UC_ARM_REG_LR, TRAP | 1)
+    uc.emu_start(fn | 1, TRAP, count=200_000_000)
+    assert uc.reg_read(UC_ARM_REG_PC) == TRAP, f"0x{fn:08x} did not return (pc 0x{uc.reg_read(UC_ARM_REG_PC):08x})"
+    return uc.reg_read(UC_ARM_REG_R0)
+
+
+# --- sha256_stub's SHA-256 in Python (unit_digest of the positive baseline) ---
+IV = [0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A, 0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19]
+
+
+def compress_stub(st, block):
+    h = 0x811C9DC5
+    for w in st:
+        for b in range(4):
+            h = ((h ^ ((w >> (8 * b)) & 0xFF)) * 0x01000193) & 0xFFFFFFFF
+    for b in block:
+        h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
+    out = []
+    for j in range(8):
+        h = ((h ^ j) * 0x01000193) & 0xFFFFFFFF
+        out.append(h)
+    return out
+
+
+def sha256_stubbed(data):
+    st = list(IV)
+    m = data + b"\x80" + bytes((55 - len(data)) % 64) + struct.pack(">Q", 8 * len(data))
+    for i in range(0, len(m), 64):
+        st = compress_stub(st, m[i:i + 64])
+    return b"".join(struct.pack(">I", w) for w in st)
+
+
+def unit_digest(uid, data):  # trezor_slh::steps::unit_digest(id, 0, data)
+    return sha256_stubbed(bytes([uid >> 8, uid & 0xFF, 0, 0]) + data)
+
+
+# --- run to the target step ---------------------------------------------------
+vt = syms["SLH_RUST_VT"]
+uc = new_uc()
+BEGIN, STEP, FINISH = ((u32(uc, vt + 4 * i) & ~1) for i in (VT_BEGIN, VT_STEP, VT_FINISH))
+uc.mem_write(KEY, bytes((i * 11 + 3) & 0xFF for i in range(64)))
+uc.mem_write(MSG, b"SLH fault simulation message 32.")
+ctl = [NONE, 0xA5, 0, 0, 0x12345678, 0, 0, L["sess"]["step"], L["sess"]["pass_steps"],
+       L["pass"]["unit"], L["pass"]["fors_done"], L["common"]["fors_perm"], 0, 0, 7]
+uc.mem_write(CTL, struct.pack(f"<{len(ctl)}I", *ctl))
+SIG_LEN = 7856  # SHA2-128s
+total = call(uc, BEGIN, VARIANT, PARAMS, KEY, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN, STEPS)
+assert total != 0, f"sign_begin refused (last error 0x{u32(uc, syms[sym_like(r'slh_rust_single10LAST_ERROR')]):08x})"
+
+# The parameters, from the session's Common.p: unit lengths for the stub.
+# The session's address is known once unit() runs: a first step, refused
+# with the table empty, then the platform state as it was and a new begin.
+state0 = bytes(uc.mem_read(STATE, L["state"]["__size"]))
+call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
+assert sess_addr[0], "the first step did not reach unit()"
+uc.mem_write(STATE, state0)
+S = sess_addr[0]
+P = u32(uc, S + L["sess"]["c"] + L["common"]["p"])
+po, wo = L["params"], L["wots"]
+n, d, k, a = (u8(uc, P + po[f]) for f in ("n", "d", "k", "a"))
+wots_len = u8(uc, P + po["wots"] + wo["len"])
+wotsc = struct.unpack("<H", uc.mem_read(P + po["wotsc_sum"], 2))[0] != 0
+lens = [(a + 1) * n] * k + [(wots_len + u8(uc, P + po["height"] + j)) * n + (4 if wotsc else 0) for j in range(d)]
+assert n + sum(lens) == SIG_LEN, f"unit lengths {lens} do not add up to {SIG_LEN}"
+w32(uc, CTL + 48, k)
+w32(uc, CTL + 52, k + d)
+uc.mem_write(CTL + 60, struct.pack(f"<{len(lens)}I", *lens))
+# The first step ran with an empty table: start again with it filled.
+sess_addr[0] = 0
+w32(uc, CTL + 20, 0)
+total = call(uc, BEGIN, VARIANT, PARAMS, KEY, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN, STEPS)
+assert total != 0
+SO = L["sess"]
+pass_steps, steps = u16(uc, S + SO["pass_steps"]), u16(uc, S + SO["steps"])
+print(f"128s: n={n} k={k} a={a} d={d} wots_len={wots_len}; pass_steps={pass_steps} steps={steps}; "
+      f"mode_w=0x{u32(uc, S + SO['mode_w']):08x}; session 0x{S:08x} ({SESSION_SIZE} B)")
+target_step = pass_steps + J
+while u16(uc, S + SO["step"]) < target_step:
+    r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
+    assert r != 0, f"step {u16(uc, S + SO['step'])} refused"
+assert sess_addr[0] == S
+ST = L["state"]
+g0 = u32(uc, STATE + ST["faults"])
+print(f"at step {u16(uc, S + SO['step'])} (pass 2, unit {J}); unit_stub calls {u32(uc, CTL + 20)}; "
+      f"faults {g0}, pending 0x{u32(uc, STATE + ST['pending']):x}")
+
+ram = [(lo, hi) for lo, hi in page_ranges([(a_, n_) for a_, n_, _, fl in segs if fl & 2 and not fl & 1])]
+snap_ram = {lo: bytes(uc.mem_read(lo, hi - lo)) for lo, hi in ram}
+for a_, n_, data, fl in segs:  # the simulator reloads .data from the ELF
+    if fl & 2 and not fl & 1 and data:
+        lo = max(p for p in snap_ram if p <= a_)
+        now = snap_ram[lo][a_ - lo:a_ - lo + len(data)]
+        if now != data:
+            diff = [hex(a_ + i) for i in range(len(data)) if now[i] != data[i]][:8]
+            print(f"WARNING: file-backed RAM changed at {diff}: the simulator will reset it")
+# The step's stack arguments (sig, sig_len) at SP0, as the campaign starts.
+w32(uc, SP0, SIG)
+w32(uc, SP0 + 4, SIG_LEN)
+snap_harn = bytes(uc.mem_read(HARN, HARN_SIZE))
+
+
+def restore(uc):
+    for lo, blob in snap_ram.items():
+        uc.mem_write(lo, blob)
+    uc.mem_write(HARN, snap_harn)
+
+
+def faults(uc):
+    return u32(uc, STATE + ST["faults"]) - g0
+
+
+# --- baselines ---------------------------------------------------------------
+res = {}
+restore(uc)
+r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
+uid = u32(uc, CTL + 12)
+place, ln = n + uid * (a + 1) * n, (a + 1) * n
+C = bytes(((i * 7 + uid * 31 + 1) & 0xFF) for i in range(ln))
+F = bytes(b ^ 0xA5 for b in C)
+res["clean"] = dict(ret=r, released=bytes(uc.mem_read(SIG + place, ln)) == C, faults=faults(uc))
+# the Python model of the stubbed digest against pass 1's
+restore(uc)
+pass1 = bytes(uc.mem_read(S + SO["unit_sha"] + 32 * uid, 32))
+assert pass1 == unit_digest(uid, C), "the Python unit_digest differs from the signer's (stub model)"
+
+restore(uc)
+w32(uc, CTL, J)
+r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
+got = bytes(uc.mem_read(SIG + place, ln))
+res["fault"] = dict(ret=r, leak=got == F, any_f_word=any(got[i:i + 4] == F[i:i + 4] for i in range(0, ln, 32)),
+                    faults=faults(uc), pending=u32(uc, STATE + ST["pending"]))
+
+restore(uc)
+w32(uc, CTL, J)
+uc.mem_write(S + SO["unit_sha"] + 32 * uid, unit_digest(uid, F))
+pos_ram_session = bytes(uc.mem_read(S, SESSION_SIZE))
+r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
+got = bytes(uc.mem_read(SIG + place, ln))
+res["positive"] = dict(ret=r, leak=got == F, faults=faults(uc))
+for kname, v in res.items():
+    print(f"baseline {kname:8s}: {v}")
+assert res["clean"]["ret"] != 0 and res["clean"]["released"] and res["clean"]["faults"] == 0
+assert res["fault"]["ret"] == 0 and not res["fault"]["any_f_word"] and res["fault"]["faults"] == 1
+assert res["positive"]["ret"] != 0 and res["positive"]["leak"]
+
+# --- names, udf addresses ------------------------------------------------------
+dis = subprocess.run([TOOLCHAIN + "arm-none-eabi-objdump", "-d", "--no-show-raw-insn", str(elf_path)],
+                     capture_output=True, text=True, check=True).stdout
+udfs = sorted({int(m.group(1), 16) for m in re.finditer(r"^\s*([0-9a-f]+):\s+udf", dis, re.M)})
+nm = subprocess.run([TOOLCHAIN + "arm-none-eabi-nm", "-C", str(elf_path)],
+                    capture_output=True, text=True, check=True).stdout
+
+
+def short(name):
+    """A demangled Rust name without its generic arguments."""
+    prev = None
+    while prev != name:
+        prev = name
+        name = re.sub(r"(::)?<[^<>]*>", lambda m: "" if m.group(1) or m.start() > 0 and (
+            name[m.start() - 1].isalnum() or name[m.start() - 1] == "_") else m.group(0)[1:-1], name)
+    return name.replace("trezor_slh::", "").replace("sec::slh_rust_single::", "glue::")
+
+
+names, seen = {}, {}
+rust_fns = sorted({(int(p_[0], 16) & ~1, short(p_[2])) for p_ in (x.split(" ", 2) for x in nm.splitlines())
+                   if len(p_) == 3 and p_[1] in "tTwW" and "::" in p_[2]})
+for addr, nme in rust_fns:  # a repeated name gets 'N, by address
+    seen[nme] = seen.get(nme, 0) + 1
+    names[addr] = nme if seen[nme] == 1 else f"{nme}'{seen[nme]}"
+
+# --- files for the simulator --------------------------------------------------
+snap = out_dir / "snap"
+snap.mkdir(exist_ok=True)
+regions = []
+for lo, blob in snap_ram.items():
+    (snap / f"ram_{lo:08x}.bin").write_bytes(blob)
+    regions.append((lo, len(blob), f"snap/ram_{lo:08x}.bin"))
+harn_fault = bytearray(snap_harn)
+harn_fault[CTL - HARN:CTL - HARN + 4] = struct.pack("<I", J)
+(snap / "harness_fault.bin").write_bytes(harn_fault)
+lo_s = max(p for p in snap_ram if p <= S)
+ram_pos = bytearray(snap_ram[lo_s])
+ram_pos[S - lo_s:S - lo_s + SESSION_SIZE] = pos_ram_session
+(snap / f"ram_{lo_s:08x}_pos.bin").write_bytes(ram_pos)
+
+meta = dict(elf=str(elf_path), signer="rust", session=S, sig=SIG, place=place, unit_len=ln, unit_id=uid, J=J,
+            target_step=target_step, state=STATE, faults_addr=STATE + ST["faults"],
+            pending_addr=STATE + ST["pending"], faults=g0, step_fn=STEP, finish_fn=FINISH,
+            stubs={fn: [syms[fn], (stubs_dir / f"{st}.bin").stat().st_size] for fn, st in PATCHES.items()},
+            udf=len(udfs), names={f"{a_:x}": v for a_, v in names.items()},
+            layouts={k_: {m: v for m, v in o.items() if not m.startswith("__")} for k_, o in L.items()},
+            F_words=[F[i:i + 4].hex() for i in range(0, ln, 32)])
+(out_dir / "meta.json").write_text(json.dumps(meta, indent=1))
+
+
+def config(name, success, failure, ram_override=None):
+    regs = []
+    for lo, size, path in regions:
+        if ram_override and lo == lo_s:
+            path = ram_override
+        regs.append(f'    {{ address: "0x{lo:08x}", size: "0x{size:x}", file: "{path}", force_overwrite: true }},')
+    regs.append(f'    {{ address: "0x{HARN:08x}", size: "0x{HARN_SIZE:x}", file: "snap/harness_fault.bin" }},')
+    patches = [f'    {{ address: "0x{syms[fn]:08x}", file: "{stubs_dir}/{st}.bin" }},' for fn, st in PATCHES.items()]
+    text = f"""// generated by prephase_rust.py: {name}
+{{
+  elf: "{elf_path}",
+  no_check: true,
+  max_instructions: 400000,
+  initial_registers: {{ PC: "0x{STEP:08x}", R0: "0x{MSG:08x}", R1: "0x{MSG_LEN:x}", R2: "0x0", R3: "0x0",
+                        SP: "0x{SP0:08x}", LR: "0x{FINISH | 1:08x}" }},
+  memory_regions: [
+{chr(10).join(regs)}
+  ],
+  memory_patches: [
+{chr(10).join(patches)}
+  ],
+  result_checks: {{
+    success_checks: [
+{chr(10).join(success)}
+    ],
+    failure_checks: [
+{chr(10).join(failure)}
+    ],
+  }},
+}}
+"""
+    (out_dir / f"{name}.json5").write_text(text)
+
+
+trap = f'"0x{FINISH:08x}"'
+leak = [f'      {{ address: {trap}, expected_memory: [ {{ address: "0x{SIG + place + 32 * b:08x}", data_u32: "0x{struct.unpack("<I", F[32 * b:32 * b + 4])[0]:08x}" }} ] }},'
+        for b in range((ln + 31) // 32)]
+fail = [f'      {{ address: {trap} }},']
+config("leak", leak, fail)
+config("leak_positive", leak, fail, ram_override=f"snap/ram_{lo_s:08x}_pos.bin")
+# Silent: refused (0), the count unchanged, and (count-refusals) no detection
+# left pending for the next sign_begin to count.
+silent = [f'      {{ address: {trap}, expected_registers: {{ R0: "0x00000000" }}, '
+          f'expected_memory: [ {{ address: "0x{STATE + ST["faults"]:08x}", data_u32: "0x{g0:08x}" }}, '
+          f'{{ address: "0x{STATE + ST["pending"]:08x}", data_u32: "0x00000000" }} ] }},']
+config("silent", silent, fail)
+# Trap: the step ran into a udf (a Rust bounds check, unwrap or abort): no
+# leak, reported on its own.
+config("trap", [f'      {{ address: "0x{u_:08x}" }},' for u_ in udfs], fail)
+print(f"unit id {uid}, place {place}, {ln} B; {len(udfs)} udf; configs in {out_dir}")
