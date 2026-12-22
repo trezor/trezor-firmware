@@ -220,6 +220,17 @@ impl ZipDigits {
 }
 
 /// R into `r` (n bytes).
+// (Without any backend's feature, every family's arm is left out.)
+#[cfg_attr(
+    not(any(
+        feature = "sha2",
+        feature = "shake",
+        slh_bonsai,
+        slh_eip8141,
+        slh_eip8504
+    )),
+    allow(unreachable_code)
+)]
 pub(crate) fn prf_msg<B: Backend + ?Sized>(
     p: &Params,
     b: &B,
@@ -300,6 +311,16 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
 }
 
 /// The digest H_msg(R, PK.seed, PK.root, M), `out.len()` bytes.
+#[cfg_attr(
+    not(any(
+        feature = "sha2",
+        feature = "shake",
+        slh_bonsai,
+        slh_eip8141,
+        slh_eip8504
+    )),
+    allow(unreachable_code)
+)]
 pub(crate) fn h_msg<B: Backend + ?Sized>(
     p: &Params,
     b: &B,
