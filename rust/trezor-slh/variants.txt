@@ -1,0 +1,34 @@
+# The Rust signer's variants and its per-model defaults, for the firmware's
+# build (trezor-slh's `defines`): build.rs expands them into the SLH_RUST_*
+# switches, xtask takes the crate's opt-level from them. The plain cargo
+# features (host tests, instances/) do not read this file.
+#
+# Which switches a build gets, the first that sets one:
+#   1. SLH_DEFINES_SECURE (e.g. "SLH_RUST_VARIANT=ext SLH_RUST_HW_UNROLL=0");
+#   2. the model's row below (the model xtask builds for, SLH_RUST_MODEL);
+#   3. the variant's row (SLH_RUST_VARIANT, else the model's, else smallft).
+# The opt-level: SLH_RUST_OPT, else the variant's ("-": s with SLH_SMALL=1,
+# else 3, as before variants).
+#
+# variant <name> <opt-level> <switches>
+#   smallft: the default; small core, the image's SHA-256, Keccak and
+#            HMAC, the HASH backend's register writes unrolled and its
+#            FORS-tree walk.
+#   ext:     the fast core with the same primitives.
+#   none:    no preset: only the switches given (SLH_SMALL selects small).
+variant smallft z SLH_RUST_SMALL=1 SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1 SLH_RUST_HW_FORS_TREE=1
+variant ext     3 SLH_RUST_SMALL=0 SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1
+variant none    -
+#
+# model <ID> <variant> [<switches>]: a model's variant and the switches it
+# sets on top of it. To change a model, edit its row, e.g.
+#   model T3W1 smallft SLH_RUST_HW_UNROLL=0
+model T2T1 smallft
+model T2B1 smallft
+model T3B1 smallft
+model T3T1 smallft
+model T3T2 smallft
+model T3W1 smallft
+model D001 smallft
+model D002 smallft
+model D003 smallft

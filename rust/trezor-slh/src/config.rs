@@ -42,7 +42,10 @@
 //! and `SLH_RUST_XXL` there select `small` and `xxl`. With `defines` the
 //! schemes and `stm32-hash` also follow those defines (the C's defaults),
 //! on top of the features: the firmware's Rust signer then has what the C
-//! one in the same image has.
+//! one in the same image has. Its own switches (SLH_RUST_*) come from a
+//! variant, `smallft` unless SLH_RUST_VARIANT names another, and the
+//! model's row (variants.txt); there `SLH_RUST_SMALL`, not the C's
+//! `SLH_SMALL`, selects `small`.
 //!
 //! The redundancy mode is one of three, by precedence: `redundant-per-step`,
 //! then `whole-pass1-hash`, then `unit-check`; with none of them the whole

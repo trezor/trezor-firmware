@@ -20,8 +20,28 @@ fn main() {
             .map(|(_, v)| v.to_string())
             .next_back()
     };
-    let small = f("small") || define("SLH_SMALL").as_deref() == Some("1");
-    let xxl = f("xxl") || define("SLH_RUST_XXL").as_deref() == Some("1");
+    // The firmware's Rust signer (with `defines`): a variant and the model's
+    // row of variants.txt fill in the SLH_RUST_* switches the defines leave
+    // unset (that file says how; default smallft, whatever the C's
+    // SLH_SMALL).
+    let preset = if f("defines") {
+        variant_preset(&define("SLH_RUST_VARIANT"))
+    } else {
+        Vec::new()
+    };
+    // A Rust switch: its define, else the model's or the variant's value.
+    let rdef = |name: &str| -> Option<String> {
+        define(name).or_else(|| {
+            preset
+                .iter()
+                .rev()
+                .find(|(n, _)| n == name)
+                .map(|(_, v)| v.clone())
+        })
+    };
+    let small = f("small")
+        || rdef("SLH_RUST_SMALL").map_or(define("SLH_SMALL").as_deref() == Some("1"), |v| v != "0");
+    let xxl = f("xxl") || rdef("SLH_RUST_XXL").as_deref() == Some("1");
     // `xxl` with `small`: lib.rs stops the build (compile_error!).
     // The limits (MAX_*): the defaults cover every ported set.
     let limit = |name: &str, default: usize| -> usize {
@@ -50,8 +70,8 @@ fn main() {
     // The image's primitives (ffi/): the feature, or SLH_RUST_EXTERN=1.
     // Hot paths at speed in a crate built for size (nightly's
     // optimize_attribute): the feature, or SLH_RUST_HOT=1.
-    let trim = f("trim") || (from_defines && define("SLH_RUST_TRIM").is_some_and(|v| v != "0"));
-    let hot = f("hot") || (from_defines && define("SLH_RUST_HOT").is_some_and(|v| v != "0"));
+    let trim = f("trim") || (from_defines && rdef("SLH_RUST_TRIM").is_some_and(|v| v != "0"));
+    let hot = f("hot") || (from_defines && rdef("SLH_RUST_HOT").is_some_and(|v| v != "0"));
     // The feature: every primitive (the host tests); the defines: as ext().
     let ext = |name: &str, default: bool| {
         let feat = name
@@ -61,8 +81,8 @@ fn main() {
         f("extern-primitives")
             || f(&feat)
             || (from_defines
-                && define(name).map_or(
-                    define("SLH_RUST_EXTERN").is_some_and(|v| v != "0") && default,
+                && rdef(name).map_or(
+                    rdef("SLH_RUST_EXTERN").is_some_and(|v| v != "0") && default,
                     |v| v != "0",
                 ))
     };
@@ -186,7 +206,7 @@ fn main() {
             "slh_hw_fors_tree",
             !small
                 || f("hw-fors-tree")
-                || (from_defines && define("SLH_RUST_HW_FORS_TREE").is_some_and(|v| v != "0")),
+                || (from_defines && rdef("SLH_RUST_HW_FORS_TREE").is_some_and(|v| v != "0")),
         ),
         ("slh_hot", hot),
         // The parameter-set features only the enabled schemes need, as the
@@ -202,7 +222,7 @@ fn main() {
         (
             "slh_hw_unroll",
             f("hw-unroll")
-                || (from_defines && define("SLH_RUST_HW_UNROLL").is_some_and(|v| v != "0")),
+                || (from_defines && rdef("SLH_RUST_HW_UNROLL").is_some_and(|v| v != "0")),
         ),
     ];
     for (name, on) in cfgs {
@@ -214,4 +234,58 @@ fn main() {
         println!("cargo::metadata={name}={}", u8::from(on));
     }
     println!("cargo::rerun-if-changed=build.rs");
+}
+
+/// The switches the variant and the model's row of variants.txt set, in
+/// order (later ones win): the variant's, then the model's. The variant:
+/// `named` (SLH_RUST_VARIANT), else the model's, else smallft. The model:
+/// SLH_RUST_MODEL (xtask sets it), none on the host.
+fn variant_preset(named: &Option<String>) -> Vec<(String, String)> {
+    println!("cargo::rerun-if-env-changed=SLH_RUST_MODEL");
+    println!("cargo::rerun-if-changed=variants.txt");
+    let table = include_str!("variants.txt");
+    let rows: Vec<Vec<&str>> = table
+        .lines()
+        .map(|l| {
+            l.split('#')
+                .next()
+                .unwrap()
+                .split_whitespace()
+                .collect::<Vec<_>>()
+        })
+        .filter(|w| !w.is_empty())
+        .collect();
+    let model = std::env::var("SLH_RUST_MODEL").ok();
+    let model_row = model.as_deref().and_then(|m| {
+        rows.iter()
+            .find(|w| w[0] == "model" && w.get(1) == Some(&m))
+    });
+    if let (Some(m), None) = (&model, model_row) {
+        panic!("variants.txt: no row for model {m}");
+    }
+    let variant = named
+        .clone()
+        .or_else(|| model_row.map(|w| w[2].to_string()))
+        .unwrap_or_else(|| "smallft".to_string());
+    let Some(var_row) = rows
+        .iter()
+        .find(|w| w[0] == "variant" && w.get(1) == Some(&variant.as_str()))
+    else {
+        panic!("SLH_RUST_VARIANT: no variant {variant} in variants.txt");
+    };
+    let pairs = |w: &[&str]| -> Vec<(String, String)> {
+        w.iter()
+            .map(|x| {
+                let (n, v) = x
+                    .split_once('=')
+                    .unwrap_or_else(|| panic!("variants.txt: {x}"));
+                (n.to_string(), v.to_string())
+            })
+            .collect()
+    };
+    let mut out = pairs(&var_row[3..]);
+    if let Some(w) = model_row {
+        out.extend(pairs(&w[3..]));
+    }
+    out
 }

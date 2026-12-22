@@ -21,7 +21,8 @@ but they are in no catalogue, table, image or CI job of the main tree.
 Flash is the signer and its primitives without the glue, in an image with
 four schemes (128s, SHRINCS, Bonsai, leanSPHINCS-160). Times are SLH-DSA-SHA2-128s
 on the HASH peripheral, in ms: `keygen` / `sign-cached-redundant-progress` /
-`verify`. The default variant is `smallft` at opt-level z. Until the HASH
+`verify`. The default variant is `smallft` at opt-level z (`variants.txt`:
+the firmware's build takes it unless SLH_RUST_VARIANT names another). Until the HASH
 backend's WOTS key became one Rust routine it was `smallft-asm`, the same
 package with the WOTS chains in assembly, refused since (the last two rows):
 "the default" in the reasons of the rows before them is that one.

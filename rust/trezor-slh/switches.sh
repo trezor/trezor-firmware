@@ -59,6 +59,10 @@ CONFIGS=(
   "all-on-xxl|$BASE,count-refusals,fault-store,random-delays,xxl"
   "ci|$BASE,count-refusals"
   "ci-small|$BASE,count-refusals,small"
+  # The firmware's default variant (smallft, variants.txt) with every
+  # scheme, on the host: small, the image's primitives (built from
+  # trezor-crypto), the HASH backend unrolled with its FORS-tree walk.
+  "default-variant|$BASE,count-refusals,small,extern-host,hw-unroll,hw-fors-tree"
   "ci-xxl|$BASE,count-refusals,xxl"
   "require-redundant|$BASE,require-redundant"
   "per-step-small|$BASE,redundant-per-step,small"

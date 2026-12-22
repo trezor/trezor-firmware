@@ -161,19 +161,57 @@ pub fn configure_cargo(args: &ResolvedBuildArgs, cmd: &mut process::Command) -> 
 
     // The Rust SLH signer (benchmark builds: rust/trezor-slh in secmon) is
     // optimized on its own, the rest of the image unchanged: SLH_RUST_OPT
-    // (0, 1, 2, 3, s, z), else 3 in a fast build and "s" in a small one
-    // (SLH_SMALL=1 in SLH_DEFINES_SECURE), as the C signer's -O2 hot paths
-    // and -Os.
+    // (0, 1, 2, 3, s, z), else its variant's opt-level
+    // (rust/trezor-slh/variants.txt: SLH_RUST_VARIANT in SLH_DEFINES_SECURE,
+    // else the model's row, else smallft at z); the variant `none`: 3 in a
+    // fast build and "s" in a small one (SLH_SMALL=1), as the C signer's -O2
+    // hot paths and -Os. Its build script reads the model's row too
+    // (SLH_RUST_MODEL).
     if args.benchmark {
         let defines = std::env::var("SLH_DEFINES_SECURE").unwrap_or_default();
-        let small = defines
-            .split_whitespace()
-            .filter_map(|d| d.split_once('='))
-            .filter(|(n, _)| *n == "SLH_SMALL")
-            .next_back()
-            .is_some_and(|(_, v)| v == "1");
+        let define = |name: &str| {
+            defines
+                .split_whitespace()
+                .filter_map(|d| d.split_once('='))
+                .filter(|(n, _)| *n == name)
+                .next_back()
+                .map(|(_, v)| v.to_string())
+        };
+        let model = args.model.model_id();
+        cmd.env("SLH_RUST_MODEL", model);
+        let table = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../rust/trezor-slh/variants.txt"),
+        )?;
+        let rows: Vec<Vec<&str>> = table
+            .lines()
+            .map(|l| {
+                l.split('#')
+                    .next()
+                    .unwrap_or("")
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+            })
+            .filter(|w| !w.is_empty())
+            .collect();
+        let variant = define("SLH_RUST_VARIANT")
+            .or_else(|| {
+                rows.iter()
+                    .find(|w| w[0] == "model" && w.get(1) == Some(&model))
+                    .and_then(|w| w.get(2).map(|v| v.to_string()))
+            })
+            .unwrap_or_else(|| "smallft".to_string());
+        let Some(variant_opt) = rows
+            .iter()
+            .find(|w| w[0] == "variant" && w.get(1) == Some(&variant.as_str()))
+            .and_then(|w| w.get(2).map(|o| o.to_string()))
+        else {
+            bail!("SLH_RUST_VARIANT: no variant {variant} in rust/trezor-slh/variants.txt");
+        };
+        let small = define("SLH_SMALL").is_some_and(|v| v == "1");
         let opt = match std::env::var("SLH_RUST_OPT") {
             Ok(o) if !o.is_empty() => o,
+            _ if variant_opt != "-" => variant_opt,
             _ => (if small { "s" } else { "3" }).to_string(),
         };
         let value = match opt.as_str() {

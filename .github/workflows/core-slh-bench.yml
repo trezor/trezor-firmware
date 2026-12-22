@@ -63,7 +63,7 @@ on:
         required: false
         default: ""
       slh_rust_opt:
-        description: "opt-level of the Rust SLH signer (rust/trezor-slh) in benchmark builds, the rest unchanged: 0-3, s, z; empty: 3 fast, s small (SLH_RUST_OPT)"
+        description: "opt-level of the Rust SLH signer (rust/trezor-slh) in benchmark builds, the rest unchanged: 0-3, s, z; empty: its variant's (rust/trezor-slh/variants.txt; smallft: z) (SLH_RUST_OPT)"
         type: string
         required: false
         default: ""
@@ -113,7 +113,8 @@ jobs:
   rust_host:
     # The Rust port of the signer (rust/trezor-slh), on every push: fmt,
     # clippy, the countermeasure anchors (crate defaults, all on, all off,
-    # CI's set) in fast and small with the official vectors, the C against
+    # CI's set) in fast and small and the firmware's default variant
+    # (smallft) with the official vectors, the C against
     # Rust byte-exact check (rust_xcheck) and the Rust variants through the
     # C dispatcher (test_secure_bench_rust).
     name: Host tests of the Rust signer
@@ -133,13 +134,15 @@ jobs:
         run: |
           set -o pipefail
           $NIX_RUN bash -c 'cd rust/trezor-slh && cargo fmt --check' |& tee rust-fmt.log
-          for f in stm32-hash 'stm32-hash,small' 'stm32-hash,xxl' 'stm32-hash,extern-host,hot'; do
+          for f in stm32-hash 'stm32-hash,small' 'stm32-hash,xxl' 'stm32-hash,extern-host,hot' \
+              'stm32-hash,small,extern-host,hw-unroll,hw-fors-tree'; do
             $NIX_RUN bash -c "cd rust/trezor-slh && cargo clippy --all-targets --features '$f' -- -D warnings"
           done |& tee rust-clippy.log
       - name: Countermeasure anchors, fast and small, with the official vectors
         run: |
           set -o pipefail
-          for c in defaults defaults-small all-on all-on-small all-off all-off-small ci ci-small; do
+          for c in defaults defaults-small all-on all-on-small all-off all-off-small ci ci-small \
+              default-variant; do
             echo "== $c"
             $NIX_RUN bash -c "cd rust/trezor-slh && ONLY=$c SLH_VECTORS=$RUNNER_TEMP/slh-vectors ./switches.sh test"
           done |& tee rust-switches.log
@@ -191,19 +194,21 @@ jobs:
             defines: SLH_COUNT_REFUSALS=0
             build: secmon -m T3W1 --benchmark --bootloader-devel -p test
           # The Rust signer (rust/trezor-slh in secmon) with the C's CI
-          # countermeasures, fast and small: software SHA-2 through the C
+          # countermeasures, its two variants named (variants.txt), so a
+          # change of the default does not change what they attack: ext
+          # (fast) and smallft (the default), software SHA-2 through the C
           # shims (SLH_RUST_EXTERN=1), which the harness stubs.
           - model: T3W1
             world: secmon
             variant: rust
             signer: rust
-            defines: SLH_COUNT_REFUSALS=1 SLH_HASH_SHA2_HW=0 SLH_RUST_EXTERN=1
+            defines: SLH_COUNT_REFUSALS=1 SLH_HASH_SHA2_HW=0 SLH_RUST_VARIANT=ext SLH_RUST_EXTERN=1
             build: secmon -m T3W1 --benchmark --bootloader-devel -p test
           - model: T3W1
             world: secmon
             variant: rust-small
             signer: rust
-            defines: SLH_COUNT_REFUSALS=1 SLH_HASH_SHA2_HW=0 SLH_RUST_EXTERN=1 SLH_SMALL=1
+            defines: SLH_COUNT_REFUSALS=1 SLH_HASH_SHA2_HW=0 SLH_RUST_VARIANT=smallft SLH_RUST_EXTERN=1 SLH_SMALL=1
             build: secmon -m T3W1 --benchmark --bootloader-devel -p test
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
@@ -495,12 +500,9 @@ jobs:
           case "$TREZOR_MODEL" in T3W1|T3T2|T3B1|T3T1) IMPLS="fast small small-sw" ;; esac
           if [ "$SLH_SCHEMES" = all ]; then IMPLS="all-fast all-small"; fi
           # T3W1 (secmon): the Rust signer (rust/trezor-slh) in the same
-          # images, in a matching configuration, timed next to the C under
-          # its own names (rust-sha2-hw, rust-blake2, rust-keccak-c, ...);
-          # fast-hotz: C fast with the Rust signer at opt z, hot paths fast.
-          if [ "$TREZOR_MODEL" = T3W1 ] && [ "$SLH_SCHEMES" != all ]; then
-            IMPLS="$IMPLS fast-hotz"
-          fi
+          # images, its default variant (rust/trezor-slh/variants.txt) in
+          # each, timed next to the C under its own names (rust-sha2-hw,
+          # rust-blake2, rust-keccak-c, ...).
           # The stock firmware first (no SLH, the same options): the
           # trezor-crypto code the image has without the signer.
           $UV_RUN xtask build ${ARGS/ --benchmark/}
@@ -509,21 +511,14 @@ jobs:
           for IMPL in $IMPLS; do
             case "${IMPL#all-}" in small*) SMALL=1 ;; *) SMALL=0 ;; esac
             DEFINES="$BASE_DEFINES" SETS="$BENCH_SETS"
-            # The Rust signer's configuration (T3W1): ext with fast,
-            # smallft with small, hotz with fast-hotz.
-            RUST="" RUST_OPT=""
-            if [ "$TREZOR_MODEL" = T3W1 ]; then
-              case "${IMPL#all-}" in
-                fast) RUST="SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1" RUST_OPT=3 ;;
-                small) RUST="SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1 SLH_RUST_HW_FORS_TREE=1" RUST_OPT=z ;;
-                fast-hotz) RUST="SLH_RUST_HOT=1 SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1" RUST_OPT=z ;;
-              esac
-            fi
-            export SLH_RUST_OPT="$RUST_OPT"
+            # The Rust signer (T3W1): its default variant, whatever the C's
+            # build (slh_rust_opt overrides its opt-level).
+            RUST=""
+            if [ "$TREZOR_MODEL" = T3W1 ]; then RUST=default; fi
             if [ "${IMPL#all-}" != "$IMPL" ]; then
               DEFINES="$SLH_DEFINES_ALL" SETS="$BENCH_SETS_ALL"
             fi
-            export SLH_DEFINES_SECURE="$DEFINES SLH_SMALL=$SMALL $RUST"
+            export SLH_DEFINES_SECURE="$DEFINES SLH_SMALL=$SMALL"
             if [ "${IMPL%-sw}" != "$IMPL" ]; then
               export SLH_DEFINES_SECURE="$SLH_DEFINES_SECURE SLH_HASH_SHA2_HW=0"
             fi
@@ -556,10 +551,6 @@ jobs:
                 for o in ${BENCH_OPS//,/ }; do NAMES="$NAMES,$s/$RB/$o"; done
               fi
             done
-            # fast-hotz times the Rust signer alone (its C is fast's).
-            if [ "$IMPL" = fast-hotz ]; then
-              NAMES=$(echo "$NAMES" | tr ',' '\n' | grep '/rust-' | paste -sd, -)
-            fi
             echo "== $IMPL: $SLH_DEFINES_SECURE; opt ${SLH_RUST_OPT:-default}; $NAMES"
             $UV_RUN xtask build $ARGS
             if [ -n "$RUST" ]; then
@@ -658,7 +649,7 @@ jobs:
           for f in sorted(glob.glob("slh-bench-*.json")):
               impl = f[len("slh-bench-"):-5]
               ms = json.load(open(f)).get("ms", {})
-              base = c_ms.get("fast" if impl == "fast-hotz" else impl, ms)
+              base = c_ms.get(impl, ms)
               for k, v in sorted(ms.items()):
                   m = re.match(r"slh/([^/]+)/rust-([^/]+)/(.+)$", k)
                   if not m:
