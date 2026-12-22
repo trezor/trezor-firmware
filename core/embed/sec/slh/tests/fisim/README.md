@@ -104,7 +104,13 @@ the simulator. It uses the same snapshot, stubs and leak property
 the first and the last execution of every address of the attacked step, one
 run each. It also tries pairs of single skips, the second among the
 `PAIRS` (32) instructions that run after the first (traced again with it).
-The pairs are reported only. Every run starts from
+The pairs are reported only. Both run a second time with
+`--zero-page` (reported only): the addresses below 1 MiB, unmapped in the
+image, read as zeros. Code reached by a skipped branch can use registers
+that hold a small number where the compiler kept a pointer for the
+intended path. Unmapped, such a load faults and the run counts as no leak,
+but the device may map or alias low memory, so this pass does not count
+that fault as protection. Every run starts from
 the same memory and CPU context (`context_restore`), and the translated blocks
 are flushed after its hooks are added. 1–2 minutes for the glitches and as
 much for the pairs per target.

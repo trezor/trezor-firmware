@@ -50,6 +50,10 @@ done
 # skips, the second within the PAIRS instructions after the first.
 PAIRS=${PAIRS:-32}
 "${PY[@]}" "$HERE/glitch_sweep.py" "$OUT" sweep_glitch.log --pairs "$PAIRS" sweep_pairs.log
+# The same with low memory readable as zeros (a load through a stale register
+# is no protection; reported only).
+"${PY[@]}" "$HERE/glitch_sweep.py" "$OUT" sweep_glitch_zero.log --pairs "$PAIRS" \
+  sweep_pairs_zero.log --zero-page
 
 # Gated: one glitch, register bit flip or register flood (the simulator), and
 # the sweep's glitches. Reported only: the sweep's pairs, command
@@ -64,6 +68,7 @@ fi
 "${PY[@]}" "$HERE/summarize.py" "$ELF" meta.json \
   --gate leak_glitch.log --gate leak_regbf.log --gate leak_regfld.log \
   --gate sweep_glitch.log --report sweep_pairs.log \
+  --report sweep_glitch_zero.log --report sweep_pairs_zero.log \
   --report leak_cmdbf.log --report leak_double_g1.log \
   --report silent_glitch.log --report silent_regbf.log \
   --report silent_regfld.log --report silent_cmdbf.log "${TRAPS[@]}" \

@@ -20,7 +20,14 @@ flash, udf), loops past the instruction limit or returns otherwise is no
 leak. Writes its findings in the simulator's log format (summarize.py reads
 it) and exits 0; summarize.py gates.
 
+--zero-page: the low addresses below ZERO_PAGE, unmapped in the image, read
+as zeros. A load through a register that holds a small number instead of a
+pointer (a stale register on a path a skipped branch opened) then returns
+instead of faulting, so such a fault does not count as protection: the
+device may map, or alias, low memory (README.md). Reported, not gated.
+
 usage: glitch_sweep.py <out_dir> <glitch.log> [--pairs D <pairs.log>] [--positive]
+                       [--zero-page]
 """
 
 import json
@@ -77,6 +84,8 @@ pairs_d, pairs_log = (
     else (0, None)
 )
 positive = "--positive" in args
+zero_page = "--zero-page" in args
+ZERO_PAGE = 0x100000  # 1 MiB: offsets, lengths, indices, small constants
 spec = json.loads((out_dir / "sweep.json").read_text())
 TOOLCHAIN = (
     os.environ.get("ARM_TOOLCHAIN")
@@ -109,6 +118,11 @@ for lo, hi, fl in page_ranges():
     # run that writes there faults instead of changing the code for the runs
     # after it (README.md, the simulator's nondeterminism).
     uc.mem_map(lo, hi - lo, UC_PROT_READ | UC_PROT_EXEC if fl & 1 else UC_PROT_ALL)
+if zero_page:
+    assert all(lo >= ZERO_PAGE for lo, _, _ in page_ranges()), (
+        "the image maps low memory"
+    )
+    uc.mem_map(0, ZERO_PAGE, UC_PROT_READ)  # zeros; a write there still faults
 for a, n, data, _ in segs:
     uc.mem_write(a + len(data), bytes(n - len(data)))
 for a, n, data, _ in segs:
