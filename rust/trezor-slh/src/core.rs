@@ -345,6 +345,14 @@ pub(crate) fn wots_adrs<B: Backend + ?Sized>(
     a
 }
 
+/// Whether a slot that declines gets the generic code (else zeros, never
+/// the input: a chain's is its secret). The backends' default slots are
+/// the generic code; the one that declines is the HASH backend's key slot,
+/// for a WOTS key longer than its frame of 35 chains. A build whose limits
+/// exclude such keys links no generic code for a backend that has the
+/// slots (the firmware's HASH-only image, as the C's `SLH_GENERIC_WOTS`).
+pub(crate) const DECLINED_GENERIC: bool = MAX_WOTS_LEN > 35;
+
 /// F^steps(x) along one WOTS chain, in place.
 #[inline]
 #[cfg_attr(slh_hot, optimize(speed))]
@@ -357,13 +365,17 @@ pub(crate) fn chain<B: Backend + ?Sized>(
     steps: u32,
 ) {
     if !b.chain(hc, x, adrs, start, steps) {
-        chain_generic(b, hc, x, adrs, start, steps);
+        if DECLINED_GENERIC {
+            chain_generic(b, hc, x, adrs, start, steps);
+        } else {
+            wipe(x);
+        }
     }
 }
 
 /// The generic chain: a loop over thash.
 #[cfg_attr(slh_hot, optimize(speed))]
-fn chain_generic<B: Backend + ?Sized>(
+pub(crate) fn chain_generic<B: Backend + ?Sized>(
     b: &B,
     hc: &HashCtx,
     x: &mut [u8],
@@ -395,7 +407,11 @@ pub(crate) fn wots_leaf<B: Backend + ?Sized>(
     keypair: u32,
 ) {
     if !b.wots_leaf(hc, out, p, layer, tree, keypair) {
-        wots_leaf_generic(b, hc, out, p, layer, tree, keypair);
+        if DECLINED_GENERIC {
+            wots_leaf_generic(b, hc, out, p, layer, tree, keypair);
+        } else {
+            wipe(out);
+        }
     }
 }
 

@@ -9,9 +9,12 @@
 //! - `t_*`: T_len and T_k, streamed, so the caller never buffers all chain
 //!   ends or FORS roots
 //!
-//! Optional slots (`chain`, `wots_leaf`, `fors_leaf`, `fors_tree`, the PRF
-//! stream) let a backend take over a whole loop; their default declines
-//! and the core runs its generic code, as a NULL slot in the C table.
+//! Optional slots let a backend take over a whole loop. The default
+//! `chain` and `wots_leaf` run the core's generic code (one copy, on the
+//! backend as a trait object): an image links that code only if it has a
+//! backend that keeps a default, as the C's `SLH_GENERIC_WOTS`. The default
+//! `fors_leaf`, `fors_tree` and PRF stream decline, and the core runs its
+//! generic code, as a NULL slot in the C table.
 
 #[cfg(slh_bonsai)]
 mod b2;
@@ -221,6 +224,7 @@ pub enum Stream {
     /// A SHA-256 stream.
     Sha256(sha256::Sha256),
     /// A Keccak sponge.
+    #[cfg(any(feature = "shake", slh_eip8141, slh_eip8504))]
     Keccak(keccak::Sponge),
     /// A BLAKE2b stream.
     #[cfg(slh_bonsai)]
@@ -236,6 +240,7 @@ impl Stream {
         match self {
             Stream::Empty => {}
             Stream::Sha256(s) => s.wipe(),
+            #[cfg(any(feature = "shake", slh_eip8141, slh_eip8504))]
             Stream::Keccak(s) => s.wipe(),
             #[cfg(slh_bonsai)]
             Stream::Blake2b(s) => s.wipe(),
@@ -256,10 +261,39 @@ pub struct TreeOut<'a> {
     pub sk_out: Option<&'a mut [u8]>,
 }
 
+/// A backend as a trait object, whatever its type: every backend has it
+/// (the default slots hand the backend to the core's generic code so).
+pub trait AsBackend {
+    /// The backend as a trait object.
+    fn as_backend(&self) -> &dyn Backend;
+}
+
+impl<T: Backend> AsBackend for T {
+    #[inline]
+    fn as_backend(&self) -> &dyn Backend {
+        self
+    }
+}
+
+// The backend a default slot runs the generic code on: the one copy for
+// trait objects, or (`xxl`) the backend's own.
+#[cfg(slh_dyn)]
+macro_rules! slot_backend {
+    ($b:expr) => {
+        $b.as_backend()
+    };
+}
+#[cfg(not(slh_dyn))]
+macro_rules! slot_backend {
+    ($b:expr) => {
+        $b
+    };
+}
+
 /// A tweakable hash backend (`slh_hash_vt`).
 ///
 /// Output lengths are the length of `out` (n bytes).
-pub trait Backend {
+pub trait Backend: AsBackend {
     /// Name, for reports.
     fn name(&self) -> &'static str;
     /// Address layout.
@@ -294,15 +328,17 @@ pub trait Backend {
     /// Finishes T into `out`.
     fn t_finish(&self, st: &mut Stream, out: &mut [u8]);
 
-    /// Optional: `x` = F applied `steps` times to `x`, with hash addresses
-    /// start .. start + steps - 1 in word 3; adrs holds the rest. False:
-    /// declined, the core loops over `thash`.
+    /// `x` = F applied `steps` times to `x`, with hash addresses start ..
+    /// start + steps - 1 in word 3; adrs holds the rest. The default: the
+    /// core's loop over `thash`. False: declined (the core's loop then, in
+    /// a build whose limits allow a WOTS key the HASH backend declines; see
+    /// `core::DECLINED_GENERIC`).
     fn chain(&self, hc: &HashCtx, x: &mut [u8], adrs: &Adrs, start: u32, steps: u32) -> bool {
-        let _ = (hc, x, adrs, start, steps);
-        false
+        crate::core::chain_generic(slot_backend!(self), hc, x, adrs, start, steps);
+        true
     }
-    /// Optional: a whole WOTS key of (layer, tree, keypair) as an XMSS leaf.
-    /// False: declined.
+    /// A whole WOTS key of (layer, tree, keypair) as an XMSS leaf. The
+    /// default: the core's generic key. False: declined, as `chain`.
     fn wots_leaf(
         &self,
         hc: &HashCtx,
@@ -312,8 +348,8 @@ pub trait Backend {
         tree: u64,
         keypair: u32,
     ) -> bool {
-        let _ = (hc, out, p, layer, tree, keypair);
-        false
+        crate::core::wots_leaf_generic(slot_backend!(self), hc, out, p, layer, tree, keypair);
+        true
     }
     /// Optional: the FORS leaf at idx, F(PRF(SK.seed)). `prf` and `leaf`
     /// hold the FORS_PRF and FORS_TREE addresses with layer, tree and key
