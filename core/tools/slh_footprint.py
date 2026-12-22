@@ -21,9 +21,12 @@ firmware build, per world.
 flash, ram: what the linker kept from the slh_*.o objects (<world>.map):
     .text/.rodata (flash), .data (flash and RAM), .bss (RAM).
 stack: the worst static stack from slh_bench_local, the entry of every
-    operation. The build's own compile commands (<world>.cc.json) are
-    replayed with -fstack-usage -fcallgraph-info=su; a call through a hash
-    backend slot (an indirect call) adds the deepest backend function.
+    operation, the scrub after it left out. The build's own compile commands
+    (<world>.cc.json) are replayed with -fstack-usage -fcallgraph-info=su; a
+    call through a hash backend slot (an indirect call) adds the deepest
+    backend function. A lower bound: a recursion counts once, and neither
+    trezor-crypto nor the Rust signer is in it; the measured worst stack is
+    sec/slh/tests/stack_scrub_unicorn.py's.
     Also the frames of the signing path (sign_steps, slh_tree_build,
     slh_wots_leaf), the one the backends spend their time in.
 
@@ -345,6 +348,9 @@ def stack(cis: list[Path]) -> dict:
         memo[f] = frame.get(f, 0)  # recursion guard
         deepest = 0
         for t in edges.get(f, ()):
+            # The scrub after an operation is not the signer's stack.
+            if t.split(":")[-1].startswith("stack_scrub"):
+                continue
             for r in resolve(t):
                 deepest = max(deepest, worst(r, slot, memo))
         if f in indirect:

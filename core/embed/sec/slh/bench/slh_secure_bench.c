@@ -475,16 +475,55 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
 
 // One operation at a time: a non-secure interrupt that calls in again while
 // an operation runs (and would replace the session under it) is refused.
-// The signer's deepest stack (slh_footprint.py: 4.2 KB) plus margin: what
-// its frames left of secrets (hash states, PRF outputs, chain values) is
-// overwritten after every operation.
-#ifndef SLH_STACK_SCRUB
-#define SLH_STACK_SCRUB 6144
+//
+// After every operation the stack below this entry is zeroed: the signers'
+// frames hold hash states, PRF outputs and chain values. In the worlds that
+// run on their own stack section (secmon, the kernel) all of it, from the
+// section's start up to the stack pointer (clear_unused_stack), so the
+// scrub does not depend on how deep a build goes. Measured in Unicorn
+// (tests/stack_scrub_unicorn.py, which also checks that nothing is left),
+// a single-pass signature in T3W1 secmon reaches 7.3 KB below this entry
+// with the default sets, 10.4 KB (Bonsai) in the CI's four-scheme build and
+// 8.7 KB (128s) in a build with 128f, the C and the Rust signer alike; a
+// redundant one 7.2 KB; a fixed 6 KB scrub left the deepest frames. Where
+// the stack is not ours to clear (the emulator, the host tests, a coreapp),
+// SLH_STACK_SCRUB bytes, over that worst case. (In secmon and the kernel
+// the fixed scrub runs only if the stack pointer is outside the section,
+// which their entries do not do; it keeps the old size there, as their
+// stacks are 32 KB and 8 KB.)
+#if (defined(SECMON) || defined(KERNEL_MODE)) && !defined(TREZOR_EMULATOR)
+#include <sys/linker_utils.h>
+#include <sys/stack_utils.h>
+#define SLH_SCRUB_STACK_SECTION 1
+#else
+#define SLH_SCRUB_STACK_SECTION 0
 #endif
 
-__attribute__((noinline)) static void stack_scrub(void) {
+#ifndef SLH_STACK_SCRUB
+#define SLH_STACK_SCRUB (SLH_SCRUB_STACK_SECTION ? 6144 : 12288)
+#endif
+
+// The fixed scrub: its own frame, so the section's scrub below does not
+// reserve it.
+__attribute__((noinline)) static void stack_scrub_fixed(void) {
   volatile uint8_t below[SLH_STACK_SCRUB];
   for (size_t i = 0; i < sizeof(below); i++) below[i] = 0;
+}
+
+__attribute__((noinline)) static void stack_scrub(void) {
+#if SLH_SCRUB_STACK_SECTION
+  // clear_unused_stack zeroes from the section's start to its stack
+  // pointer: only when that is inside the section (a call on another stack
+  // would run it off).
+  uintptr_t sp;
+  __asm__ volatile("mov %0, sp" : "=r"(sp));
+  if (sp > (uintptr_t)&_stack_section_start &&
+      sp <= (uintptr_t)&_stack_section_end) {
+    clear_unused_stack();
+    return;
+  }
+#endif
+  stack_scrub_fixed();
 }
 
 #define BUSY_W 0xB5A3C61Eu

@@ -90,11 +90,18 @@ On a Safe 7 (secmon, HASH peripheral, the CI default: 128s, SHRINCS, ZIP
 |---|--:|--:|
 | **framework flash** | **26,463 B** | **23,292 B** |
 | secmon default flash (128s and SHRINCS only) | 17,283 B | 15,360 B |
-| static RAM, worst stack | 1,574 B, 6.5 KB | 1,574 B, 6.5 KB |
+| static RAM, worst stack (measured) | 1,574 B, 10.4 KB | 1,574 B, 10.4 KB |
 | 128s sign | 3,629.1 ms | 4,472.9 ms |
 | SHRINCS sign | 2,855.4 ms | 3,861.6 ms |
 | Bonsai (ZIP 274) sign, top tree cached | 5,782.3 ms | 9,134.5 ms |
 | leanSPHINCS-160 (EIP-8141) sign, top tree cached | 10.80 s | 10.96 s |
+
+The worst stack is a single-pass Bonsai signature's, below the secure
+benchmark's entry (`tests/stack_scrub_unicorn.py`, in Unicorn: the C and
+the Rust signer within 0.3 KB of each other; 7.3 KB with the default sets,
+7.2 KB for a redundant signature). After every operation the entry zeroes
+the whole unused stack section (`clear_unused_stack`), so no build's depth
+outgrows the scrub; `slh_footprint.py`'s static figure is a lower bound.
 
 Redundant signing, the mode to ship, takes about twice these times. The
 full tables, the coreapp numbers and each optimization's measured cost are in
