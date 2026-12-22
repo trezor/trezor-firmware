@@ -128,7 +128,7 @@ impl ShrincsKey {
 }
 
 fn is_sha256<B: Backend + ?Sized>(b: &B) -> bool {
-    b.msg_family() == MsgFamily::Sha2
+    MsgFamily::of(b) == MsgFamily::Sha2
 }
 
 fn valid_structure(shape: u8, depth: u8) -> bool {

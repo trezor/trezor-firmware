@@ -11,6 +11,7 @@
 )]
 
 use crate::Error;
+#[cfg(any(slh_bonsai, slh_eip8141, slh_eip8504))]
 use crate::adrs::{Adrs, types};
 #[cfg(slh_bonsai)]
 use crate::hash::blake2::{Blake2b, Blake2s};
@@ -20,7 +21,9 @@ use crate::hash::keccak::Sponge;
 use crate::hash::keccak::keccak256;
 #[cfg(feature = "sha2")]
 use crate::hash::sha256::{Sha256, hmac_sha256};
-use crate::hash::{Backend, HashCtx, MsgFamily, Stream};
+#[cfg(any(slh_bonsai, slh_eip8141, slh_eip8504))]
+use crate::hash::Stream;
+use crate::hash::{Backend, HashCtx, MsgFamily};
 use crate::params::{MsgMode, Params};
 #[allow(unused_imports)]
 use crate::util::wipe;
@@ -226,6 +229,8 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
     msg: &[u8],
     r: &mut [u8],
 ) -> Result<(), Error> {
+    // The context is for the schemes' own hashes and the T family.
+    let _ = hc;
     let n = r.len();
     match p.msg_mode {
         MsgMode::Default => {}
@@ -252,7 +257,7 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
     }
     // FIPS 205 takes n bytes of SK.prf, also where it is longer (as the C).
     let sk_prf = &sk_prf[..n];
-    match b.msg_family() {
+    match MsgFamily::of(b) {
         #[cfg(feature = "sha2")]
         MsgFamily::Sha2 => {
             // HMAC-SHA-256(SK.prf, opt_rand || M); the key is n < 64 bytes.
@@ -271,6 +276,7 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
             k.squeeze(r);
             k.wipe(); // invertible: SK.prf would come back
         }
+        #[cfg(any(slh_bonsai, slh_eip8141, slh_eip8504))]
         MsgFamily::T => {
             let mut a = Adrs::of(b);
             a.set_type(types::MSG_RANDOM);
@@ -331,7 +337,7 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
         #[allow(unreachable_patterns)]
         _ => return Err(Error::Unsupported),
     }
-    match b.msg_family() {
+    match MsgFamily::of(b) {
         #[cfg(feature = "sha2")]
         MsgFamily::Sha2 => {
             // MGF1-SHA-256(R || PK.seed || SHA-256(R || PK.seed || PK.root || M))
@@ -360,6 +366,7 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
             k.finalize();
             k.squeeze(out);
         }
+        #[cfg(any(slh_bonsai, slh_eip8141, slh_eip8504))]
         MsgFamily::T => {
             for (i, chunk) in out.chunks_mut(n).enumerate() {
                 let mut a = Adrs::of(b);

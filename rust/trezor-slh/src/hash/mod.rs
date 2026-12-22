@@ -50,15 +50,33 @@ use crate::util::{wipe, wipe_words};
 use crate::{MAX_N, MAX_SK};
 
 /// How a backend hashes messages (H_msg, PRF_msg) in the default message
-/// mode.
+/// mode. A family exists in a build that has a backend of it: with SHA-2
+/// alone there is one, and the message hashing does not ask the backend.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MsgFamily {
-    /// With its own T (address types 10 and 11).
+    /// With its own T (address types 10 and 11): the schemes' backends.
+    #[cfg(any(slh_bonsai, slh_eip8141, slh_eip8504))]
     T,
     /// FIPS 205 SLH-DSA-SHA2 category 1: HMAC-SHA-256 and MGF1-SHA-256.
     Sha2,
     /// FIPS 205 SLH-DSA-SHAKE: SHAKE256.
+    #[cfg(feature = "shake")]
     Shake,
+}
+
+impl MsgFamily {
+    /// The family of `backend` (a build with one family does not call the
+    /// backend for it).
+    #[inline]
+    pub(crate) fn of<B: Backend + ?Sized>(backend: &B) -> Self {
+        #[cfg(any(feature = "shake", slh_bonsai, slh_eip8141, slh_eip8504))]
+        return backend.msg_family();
+        #[cfg(not(any(feature = "shake", slh_bonsai, slh_eip8141, slh_eip8504)))]
+        {
+            let _ = backend;
+            MsgFamily::Sha2
+        }
+    }
 }
 
 /// WOTS parameters as the backend's `wots_leaf` slot sees them.
