@@ -190,6 +190,11 @@ pub struct Sha256(trezor_slh_ffi::Sha256Ctx);
 
 #[cfg(slh_extern_sha256)]
 impl Sha256 {
+    /// All zero: a placeholder for constants (an inactive session), never
+    /// hashed with. `new` and `from_midstate` call the image here and are
+    /// not const.
+    pub const ZERO: Self = Sha256(trezor_slh_ffi::Sha256Ctx::ZERO);
+
     /// A fresh hash.
     #[inline]
     pub fn new() -> Self {
@@ -260,6 +265,10 @@ impl Sha256 {
     pub const fn new() -> Self {
         Self::from_midstate(IV, 0)
     }
+
+    /// All zero: a placeholder for constants (an inactive session), never
+    /// hashed with.
+    pub const ZERO: Self = Self::from_midstate([0; 8], 0);
 
     /// A hash whose first `bytes` bytes (a multiple of 64) are already
     /// compressed into `h`.

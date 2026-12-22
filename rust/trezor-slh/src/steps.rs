@@ -277,7 +277,7 @@ impl SessionData {
         first: [0; 32],
         msg_sha: [0; 32],
         #[cfg(slh_pass1_hash)]
-        run: Sha256::from_midstate([0; 8], 0),
+        run: Sha256::ZERO,
         #[cfg(slh_parts)]
         scratch: [0; PART_MAX],
         #[cfg(slh_unit_check)]

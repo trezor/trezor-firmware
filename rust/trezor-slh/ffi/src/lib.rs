@@ -50,6 +50,14 @@ unsafe extern "C" {
 }
 
 impl Sha256Ctx {
+    /// All zero: a placeholder that is never hashed with (the value of an
+    /// inactive session's field), available in constants.
+    pub const ZERO: Self = Self {
+        state: [0; 8],
+        bitcount: 0,
+        buffer: [0; 16],
+    };
+
     /// A fresh hash (sha256_Init).
     #[inline]
     #[allow(clippy::new_without_default)]
