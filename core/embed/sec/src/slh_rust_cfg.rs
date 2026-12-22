@@ -68,7 +68,6 @@ fn slh_rust_cfgs(hw: bool, model: bool) {
 const SLH_RUST_MULTI: &[(&str, &str, &str, bool, bool)] = &[
     ("ext", "trezor_slh_ext", "TREZOR_SLH_EXT", false, false),
     ("ext-asm", "trezor_slh_ext", "TREZOR_SLH_EXT", true, false),
-    ("hotz", "trezor_slh_hotz", "TREZOR_SLH_HOTZ", false, false),
     (
         "smallft",
         "trezor_slh_smallft",

@@ -16,8 +16,8 @@ cfg `slh_rust_xxl`. Removing it means: `slh_dyn` is always true, so every
 `#[cfg(not(slh_dyn))]` item goes; the same for `slh_rust_xxl` the other way
 round.
 
-Line numbers are those of the commit that added this file; find the sites
-again with
+Line numbers are those of the tree when this file was last changed; find the
+sites again with
 
 ```sh
 git grep -n -E 'xxl|XXL|slh_dyn' -- rust/trezor-slh core/embed/sec core/tools \
@@ -46,7 +46,7 @@ git grep -n -E 'xxl|XXL|slh_dyn' -- rust/trezor-slh core/embed/sec core/tools \
 | `src/config.rs:56-57` | `pub const XXL: bool = !cfg!(slh_dyn)` (no user in the repository) | drop |
 | `switches.sh:18-21, 43, 58, 61` | the configurations `defaults-xxl`, `xxl`, `xxl-per-step`, `xxl-whole`, `extern-xxl`, `all-on-xxl`, `ci-xxl` | drop the seven lines |
 | `size-probe/Cargo.toml:17` | `xxl = ["trezor-slh/xxl"]` | drop |
-| `instances/{ext,hotz,smallft}/Cargo.toml:19-27, 32` | each package's copy of the crate's feature table: the comment, `xxl = []`, `SLH_RUST_XXL` | as `Cargo.toml` |
+| `instances/{ext,smallft}/Cargo.toml:19-27, 32` | each package's copy of the crate's feature table: the comment, `xxl = []`, `SLH_RUST_XXL` | as `Cargo.toml` |
 
 The session types (`SignSession<'a, B>`, `KeygenSession<'a, B>`) and the
 core's functions stay generic over `B: Backend + ?Sized`: the fast and small
@@ -58,7 +58,7 @@ separate change.
 | site | what it does | on removal |
 |---|---|---|
 | `src/slh_rust_cfg.rs:11-14` | `slh_rust_cfgs`: the cfg `slh_rust_xxl` from `DEP_TREZOR_SLH_SLH_DYN == "0"` | drop the entry |
-| `src/slh_rust_cfg.rs:145-148` | `slh_rust_generate`: the same per instance, from `DEP_<links>_SLH_DYN`, substituted into the glue template | drop the entry |
+| `src/slh_rust_cfg.rs:144-147` | `slh_rust_generate`: the same per instance, from `DEP_<links>_SLH_DYN`, substituted into the glue template | drop the entry |
 | `src/slh_rust.rs:16` | docs: "fast, small or fast-xxl (SLH_SMALL, SLH_RUST_XXL)" | fast or small |
 | `src/slh_rust.rs:437-470` | `with_backend!`: runs an expression with the variant's concrete backend, so that an `xxl` build calls its monomorphized core (used at `:668`, `:745`, `:799`, `:838`) | stays as it is (the comment loses `xxl`); it can become a function returning `Option<&dyn Backend>` |
 | `src/slh_rust.rs:472-489` | `sign_ty!`, `keygen_ty!`: the session type per backend (`xxl`) or `SignSession<'static, dyn Backend>` / `KeygenSession<'static, dyn Backend>` | keep the `not(slh_rust_xxl)` arms, or write the two types out at their uses (`:494-502`, `:508-516`) |
@@ -82,7 +82,7 @@ all-off-small ci ci-small`, `:142`) has no `xxl` configuration.
 
 ## Here (`rust/trezor-slh/experiments`)
 
-- `instances/xxl/Cargo.toml` enables the feature (its `default`), and all six
+- `instances/xxl/Cargo.toml` enables the feature (its `default`), and all seven
   packages carry the copy of the feature table (`xxl = []`). They can stay
   as they are: without the crate's feature, `xxl` builds as `lean`.
 - `README.md` ends with the note that `xxl.patch` needs `xxl-feature.patch`

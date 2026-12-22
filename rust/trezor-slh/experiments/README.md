@@ -9,24 +9,30 @@ but they are in no catalogue, table, image or CI job of the main tree.
   build passes in `SLH_RUST_PKG_OPTS`).
 - `<package>.patch`: the lines that put the package back into the
   multi-variant benchmark image (see [Re-enabling](#re-enabling-an-instance)).
-- [`xxl-feature.md`](xxl-feature.md): the crate's `xxl` feature, refused as
-  well but not removed yet: what its removal has to touch.
+- [`xxl-feature.md`](xxl-feature.md), [`hot-feature.md`](hot-feature.md): the
+  crate's `xxl` and `hot` features, refused as well but not removed yet: what
+  their removal has to touch.
 
 ## What was refused, and why
 
 Flash is the signer and its primitives without the glue, in an image with
 four schemes (128s, SHRINCS, Bonsai, EIP-8141). Times are SLH-DSA-SHA2-128s
 on the HASH peripheral, in ms: `keygen` / `sign-cached-redundant-progress` /
-`verify`.
+`verify`. The default variant is `smallft-asm` at opt-level z.
 
 | instance | package, opt-level | configuration | flash | times | why refused |
 |---|---|---|--:|---|---|
 | `lean` | `lean`, 3 | the crate's own primitives, `hw-unroll` | 60,863 B | 573 / 7,832 / 10.4 | bigger and slower than `ext-asm`; EIP-8141 2× slower (its own Keccak) |
 | `o2` | `o2`, 2 | the image's SHA-256 and Keccak (`extern-*`), `hw-unroll` | 51,405 B | 571 / 7,841 / 10.3 | no faster than `lean` or `ext`, 20 KB over `smallft-asm` |
 | `xxl` | `xxl`, 3 | the core per backend (feature `xxl`), `hw-unroll` | 76,885 B, of which 16,392 B are the per-backend copies of the core in the glue | 569 / 7,760 / 10.4 | the largest, no speed gain |
-| `smallft-asm-cut` | `smallft-cut`, z | as `smallft-asm`, with `trim` and `extern-hmac`, 128s and SHRINCS only | not measured | not measured | the "cuts" these packages were made for were reverted: they are now the code of `smallft`, `ext` and `hotz` with two switches set (`trim`, `extern-hmac`), and the names mislead |
-| `ext-asm-cut` | `ext-cut`, 3 | as `ext-asm`, likewise | not measured | not measured | as above |
-| `hotz-asm-cut` | `hotz-cut`, z | as `hotz` with the WOTS chains in assembly, likewise | not measured | not measured | as above |
+| `hotz` | `hotz`, z | as `ext` built for size, the hot paths at speed (`hot`) | 31,769 B | 504 / 7,103 / 10.3 | without the assembly slower than the default; with it (measured as `hotz-asm-cut`) about 2% faster than the default (458 / 6,555 / 10.3 against 468 / 6,682 / 11.0) for about 0.7 KB more: not worth a second variant |
+| `smallft-asm-cut` | `smallft-cut`, z | as `smallft-asm`, with `trim` and `extern-hmac`, 128s and SHRINCS only | not measured | 467 / 6,682 / 10.7 | the "cuts" these packages were made for were reverted: they are now the code of `smallft`, `ext` and `hotz` with two switches set (`trim`, `extern-hmac`), and the names mislead |
+| `ext-asm-cut` | `ext-cut`, 3 | as `ext-asm`, likewise | not measured | 458 / 6,484 / 10.0 | as above |
+| `hotz-asm-cut` | `hotz-cut`, z | as `hotz` with the WOTS chains in assembly, likewise | not measured | 458 / 6,555 / 10.3 | as above |
+
+The times of the three `-cut` instances are from a second image (below),
+where the default measured 468 / 6,682 / 11.0 and `ext-asm` 458 / 6,466 /
+10.0; the others are from the first.
 
 What stays in the main tree, for comparison:
 
@@ -35,25 +41,29 @@ What stays in the main tree, for comparison:
 | C fast | 30,415 B | 468 / 6,662 / 7.6 |
 | C small | 27,228 B | 505 / 8,221 / 8.8 |
 | Rust `ext-asm` | 54,975 B | 457 / 6,465 / 10.9 |
-| Rust `smallft-asm` | 31,749 B | 467 / 6,663 / 10.8 |
-| Rust `hotz` | 31,769 B | 504 / 7,103 / 10.3 |
+| Rust `smallft-asm` (the default) | 31,749 B | 467 / 6,663 / 10.8 |
 
-The crate's switches stay (`extern-*`, `hot`, `hw-unroll`, `hw-fors-tree`,
-`trim`, `defines` ...): what is refused is these combinations of them, and
-the `xxl` feature ([`xxl-feature.md`](xxl-feature.md)).
+The crate's switches stay (`extern-*`, `hw-unroll`, `hw-fors-tree`, `trim`,
+`defines` ...): what is refused is these combinations of them, and the two
+features only refused variants use, `xxl` ([`xxl-feature.md`](xxl-feature.md))
+and `hot` ([`hot-feature.md`](hot-feature.md)).
 
 ## Raw results
 
-One T3W1 (Safe 7), 2026-12-22: one image with C fast, C small and the Rust
-instances `lean`, `ext`, `ext-asm`, `hotz`, `o2`, `smallft`, `smallft-asm`
-and `xxl` side by side (and `ext-stats` and `smallft-stats`, not timed),
-one run of each benchmark, the USB interrupt not masked. All 244 benchmarks
-of the run passed: the hash-level known answers, the key and signature
-known answers and the official vectors (ACVP, BIP 363, ZIP 274, EIP-8141)
-on every instance. The columns are the benchmark's operations, in ms; the
-device's JSON is not kept in the repository. The flash figures of the first
-table were measured separately and are recorded as reported: there is no raw
-data for them here.
+Two images, both measured on a T3W1 (Safe 7) on 2026-12-22, in ms; the
+columns are the benchmark's operations. The device's JSON is not kept in the
+repository. The flash figures of the first table were measured separately
+and are recorded as reported: there is no raw data for them here, and no
+flash figure for the `-cut` instances. Refused instances are in bold.
+
+### First image
+
+C fast, C small and the Rust instances `lean`, `ext`, `ext-asm`, `hotz`,
+`o2`, `smallft`, `smallft-asm` and `xxl` side by side (and `ext-stats` and
+`smallft-stats`, not timed), one run of each benchmark, the USB interrupt not
+masked. All 244 benchmarks of the run passed: the hash-level known answers,
+the key and signature known answers and the official vectors (ACVP, BIP 363,
+ZIP 274, EIP-8141) on every instance.
 
 SLH-DSA-SHA2-128s, on the HASH peripheral (`rust-<instance>-sha2-hw`,
 C: `sha2-hw-reseed`, `c-small-sha2-hw`):
@@ -65,7 +75,7 @@ C: `sha2-hw-reseed`, `c-small-sha2-hw`):
 | **xxl** | 569.0 | 4,331.9 | 3,774.6 | 7,759.8 | 8,878.9 | 10.4 |
 | ext | 572.6 | 4,374.8 | 3,811.6 | 7,872.2 | 9,003.9 | 10.3 |
 | ext-asm | 456.9 | 3,554.8 | 3,112.7 | 6,465.1 | 7,366.3 | 10.9 |
-| hotz | 504.5 | 3,914.0 | 3,419.6 | 7,102.9 | 8,089.1 | 10.3 |
+| **hotz** | 504.5 | 3,914.0 | 3,419.6 | 7,102.9 | 8,089.1 | 10.3 |
 | smallft | 544.7 | 4,202.4 | 3,674.8 | 7,590.0 | 8,673.4 | 10.8 |
 | smallft-asm | 466.6 | 3,653.8 | 3,204.1 | 6,663.3 | 7,579.0 | 10.8 |
 | C fast | 468.3 | 3,665.3 | 3,204.1 | 6,662.3 | 7,587.1 | 7.6 |
@@ -80,7 +90,7 @@ SHRINCS (stateless path), on the HASH peripheral:
 | **xxl** | 3,334.7 | 2,774.7 | 5,708.5 | 6,827.5 |
 | ext | 3,369.8 | 2,804.1 | 5,787.6 | 6,924.0 |
 | ext-asm | 2,786.7 | 2,342.1 | 4,859.3 | 5,758.7 |
-| hotz | 3,056.1 | 2,565.5 | 5,325.5 | 6,317.4 |
+| **hotz** | 3,056.1 | 2,565.5 | 5,325.5 | 6,317.4 |
 | smallft | 3,267.1 | 2,736.3 | 5,667.0 | 6,733.2 |
 | smallft-asm | 2,875.8 | 2,419.0 | 5,036.5 | 5,952.8 |
 | C fast | 2,878.9 | 2,416.9 | 5,026.3 | 5,952.6 |
@@ -96,7 +106,7 @@ Bonsai on BLAKE2 and EIP-8141 on Keccak-256 (both in software):
 | **xxl** | 5,594.2 | 11,322.0 | 21,377.1 | 42,533.4 |
 | ext | 5,520.5 | 11,201.0 | 10,898.4 | 21,791.7 |
 | ext-asm | 5,519.3 | 11,192.5 | 10,913.3 | 21,812.9 |
-| hotz | 5,869.4 | 11,900.7 | 11,271.0 | 22,528.9 |
+| **hotz** | 5,869.4 | 11,900.7 | 11,271.0 | 22,528.9 |
 | smallft | 6,116.7 | 12,388.7 | 11,256.1 | 22,532.1 |
 | smallft-asm | 6,111.0 | 12,394.2 | 11,256.5 | 22,534.4 |
 | C fast | 5,654.6 | 11,458.1 | 10,983.3 | 21,917.8 |
@@ -104,6 +114,22 @@ Bonsai on BLAKE2 and EIP-8141 on Keccak-256 (both in software):
 
 `lean` and `xxl` run EIP-8141 on the crate's own Keccak-f[1600]; the others
 on the image's (`extern-keccak`).
+
+### Second image
+
+C fast, C small, the default and `ext-asm`, and the three `-cut` instances.
+All 98 benchmarks of the run passed; the times are recorded as reported.
+SLH-DSA-SHA2-128s and SHRINCS on the HASH peripheral:
+
+| signer | 128s `keygen` | 128s `sign-cached` | 128s `sign-cached-redundant-progress` | 128s `sign-redundant-progress` | 128s `verify` | SHRINCS `sign-cached` | SHRINCS `sign-cached-redundant-progress` |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| **smallft-asm-cut** | 467 | 3,219 | 6,682 | 7,613 | 10.7 | 2,442 | 5,074 |
+| **ext-asm-cut** | 458 | 3,120 | 6,484 | 7,389 | 10.0 | 2,344 | 4,871 |
+| **hotz-asm-cut** | 458 | 3,153 | 6,555 | 7,445 | 10.3 | 2,388 | 4,967 |
+| smallft-asm | 468 | 3,219 | 6,682 | 7,607 | 11.0 | 2,443 | 5,082 |
+| ext-asm | 458 | 3,110 | 6,466 | 7,365 | 10.0 | 2,341 | 4,864 |
+| C fast | 468 | 3,201 | 6,645 | 7,577 | 7.6 | 2,415 | 5,025 |
+| C small | 505 | 3,982 | 8,214 | 9,212 | 8.8 | 3,362 | 6,917 |
 
 ## Building a package on its own
 
@@ -114,8 +140,8 @@ nightly toolchain, `nix-shell`: `hot` needs it):
 cd rust/trezor-slh/experiments/instances/lean && cargo check
 ```
 
-None of them needs the firmware to compile. `o2` and the three `-cut`
-packages only declare the image's primitives (`../ffi`), so anything that
+None of them needs the firmware to compile. `o2`, `hotz` and the three
+`-cut` packages only declare the image's primitives (`../ffi`), so anything that
 links them needs those functions: the firmware image, or the host glue test
 below, which builds them from trezor-crypto.
 
@@ -124,7 +150,7 @@ below, which builds them from trezor-crypto.
 Move the package back and apply its patch, from the repository root:
 
 ```sh
-P=lean  # or o2, xxl, smallft-cut, ext-cut, hotz-cut
+P=lean  # or o2, xxl, hotz, smallft-cut, ext-cut, hotz-cut
 git mv rust/trezor-slh/experiments/instances/$P rust/trezor-slh/instances/$P
 git apply rust/trezor-slh/experiments/$P.patch
 ```
@@ -155,9 +181,11 @@ tables are positional: the catalogue index is the instance's table
 (`SLH_RUST_VT_<n>`) and the place of its three names in C and Python. A
 second patch therefore does not apply on top of the first: use
 `git apply --3way` and resolve, or add its lines by hand after the first's
-(the next index, the next three names, the counts one higher). To bring all
-six back at once, revert the commit that moved them here
-(`git log --diff-filter=A -- rust/trezor-slh/experiments/README.md`).
+(the next index, the next three names, the counts one higher). To bring
+them all back at once, revert the commits that moved them here
+(`git log --oneline -- rust/trezor-slh/experiments/instances`).
 
-`xxl` also needs the crate's `xxl` feature: once that is removed
-([`xxl-feature.md`](xxl-feature.md)), apply `xxl-feature.patch` first.
+`xxl` also needs the crate's `xxl` feature, and `hotz` and `hotz-cut` its
+`hot` feature: once one is removed ([`xxl-feature.md`](xxl-feature.md),
+[`hot-feature.md`](hot-feature.md)), apply `xxl-feature.patch` or
+`hot-feature.patch` first.

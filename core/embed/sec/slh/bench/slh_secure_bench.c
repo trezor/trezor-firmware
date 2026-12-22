@@ -51,9 +51,6 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
     "rust-ext-asm-sha2-hw",
     "rust-ext-asm-blake2",
     "rust-ext-asm-keccak-c",
-    "rust-hotz-sha2-hw",
-    "rust-hotz-blake2",
-    "rust-hotz-keccak-c",
     "rust-smallft-sha2-hw",
     "rust-smallft-blake2",
     "rust-smallft-keccak-c",
@@ -74,8 +71,8 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
 // The hash family of each variant: 0 SHA-2, 1 SHAKE, 2 BLAKE2, 3 Keccak
 // over ADRS, 4 Keccak over ADRSc.
 static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
-    0, 0, 1, 0, 2, 0, 3, 4, 0, 2, 4, 0, 3, 0, 2, 4, 0, 2, 4,
-    0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4,
+    0, 0, 1, 0, 2, 0, 3, 4, 0, 2, 4, 0, 3, 0, 2, 4, 0,
+    2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4,
 };
 
 // By slh_secure_params; NULL where this world's profile leaves a set out.
@@ -752,7 +749,7 @@ static const slh_rust_vt *R;
 static const slh_rust_vt *g_rust_last;  // the one whose sessions may be open
 
 #if SLH_RUST_MULTI
-static const slh_rust_vt *const rust_instances[7] = {
+static const slh_rust_vt *const rust_instances[6] = {
 #if SLH_RUST_HAVE_0
     &SLH_RUST_VT_0,
 #else
@@ -780,11 +777,6 @@ static const slh_rust_vt *const rust_instances[7] = {
 #endif
 #if SLH_RUST_HAVE_5
     &SLH_RUST_VT_5,
-#else
-    NULL,
-#endif
-#if SLH_RUST_HAVE_6
-    &SLH_RUST_VT_6,
 #else
     NULL,
 #endif

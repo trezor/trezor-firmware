@@ -32,10 +32,6 @@ features = [
 path = "../../../rust/trezor-slh/instances/ext"
 optional = true
 
-[dependencies.trezor-slh-hotz]
-path = "../../../rust/trezor-slh/instances/hotz"
-optional = true
-
 [dependencies.trezor-slh-smallft]
 path = "../../../rust/trezor-slh/instances/smallft"
 optional = true
@@ -89,7 +85,7 @@ slh_rust = ["dep:trezor-slh"]
 # A multi-variant benchmark image: the Rust signer in several
 # configurations at once (rust/trezor-slh/instances, the glue instances of
 # src/slh_rust_cfg.rs; xtask: SLH_RUST_MULTI=1).
-slh_rust_multi = ["slh_rust", "dep:trezor-slh-ext", "dep:trezor-slh-hotz", "dep:trezor-slh-smallft"]
+slh_rust_multi = ["slh_rust", "dep:trezor-slh-ext", "dep:trezor-slh-smallft"]
 # The signer itself (sec/slh): only where it runs, secmon (or the coreapp of
 # a model without secmon); the kernel only forwards the calls to secmon.
 slh_signer = ["slh_bench"]

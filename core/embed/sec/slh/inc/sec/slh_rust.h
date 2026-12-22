@@ -117,9 +117,6 @@ extern const slh_rust_vt SLH_RUST_VT_4;
 #if SLH_RUST_HAVE_5
 extern const slh_rust_vt SLH_RUST_VT_5;
 #endif
-#if SLH_RUST_HAVE_6
-extern const slh_rust_vt SLH_RUST_VT_6;
-#endif
 #else
 extern const slh_rust_vt SLH_RUST_VT;
 #endif
