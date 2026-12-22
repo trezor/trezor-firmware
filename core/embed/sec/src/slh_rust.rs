@@ -19,9 +19,11 @@
     static_mut_refs,
     clippy::too_many_arguments,
     clippy::missing_safety_doc,
-    clippy::large_enum_variant
+    clippy::large_enum_variant,
+    improper_ctypes_definitions
 )]
 
+use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 
 use trezor_slh::adrs::types;
@@ -68,25 +70,40 @@ const P_EIP8504: u32 = 3;
 #[cfg(slh_rust_eip8141)]
 const P_EIP8141: u32 = 4;
 
-/// The set of a (variant, params) pair this signer computes.
-fn params_of(variant: u32, params: u32) -> Option<&'static Params> {
-    #[cfg(not(slh_rust_hw))]
-    let sha2 = variant == RUST_SHA2;
-    #[cfg(slh_rust_hw)]
-    let sha2 = variant == RUST_SHA2_HW;
-    match (variant, params) {
-        (_, P_128S) if sha2 => Some(&PARAMS_128S),
-        #[cfg(slh_rust_shrincs)]
-        (_, P_SHRINCS) if sha2 => Some(&PARAMS_SHRINCS),
-        #[cfg(slh_rust_bonsai)]
-        (RUST_BLAKE2, P_BONSAI) => Some(&PARAMS_BONSAI),
-        #[cfg(slh_rust_eip8504)]
-        (RUST_KECCAK, P_EIP8504) => Some(&PARAMS_EIP8504),
-        #[cfg(slh_rust_eip8141)]
-        (RUST_KECCAK_C, P_EIP8141) => Some(&PARAMS_EIP8141),
-        _ => None,
+/// This build's SHA-2 variant.
+#[cfg(not(slh_rust_hw))]
+const SHA2: u32 = RUST_SHA2;
+#[cfg(slh_rust_hw)]
+const SHA2: u32 = RUST_SHA2_HW;
+
+/// A parameter set on its hash backend, as this signer computes it: what
+/// the C caller holds (slh_rust.h: slh_rust_set) and hands to the entry
+/// points, as it hands the C signer its slh_params and slh_hash_vt.
+pub struct Set {
+    p: &'static Params,
+    variant: u8,
+    params: u8,
+}
+
+const fn set(p: &'static Params, variant: u32, params: u32) -> Set {
+    Set {
+        p,
+        variant: variant as u8,
+        params: params as u8,
     }
 }
+
+static SETS: &[Set] = &[
+    set(&PARAMS_128S, SHA2, P_128S),
+    #[cfg(slh_rust_shrincs)]
+    set(&PARAMS_SHRINCS, SHA2, P_SHRINCS),
+    #[cfg(slh_rust_bonsai)]
+    set(&PARAMS_BONSAI, RUST_BLAKE2, P_BONSAI),
+    #[cfg(slh_rust_eip8504)]
+    set(&PARAMS_EIP8504, RUST_KECCAK, P_EIP8504),
+    #[cfg(slh_rust_eip8141)]
+    set(&PARAMS_EIP8141, RUST_KECCAK_C, P_EIP8141),
+];
 
 // ---------------------------------------------------------------------------
 // The HASH peripheral (sha2-hw-reseed's registers, secure alias): volatile
@@ -396,28 +413,32 @@ fn sha2() -> &'static hw::Hw {
     hw::backend()
 }
 
-/// A slice of the caller's memory (empty for NULL).
+// The caller's memory as slices. The caller is this world's dispatcher,
+// trusted as the C signer's: a pointer is valid for its length and not
+// NULL, but where slh_rust.h says it may be.
 unsafe fn sl<'a>(p: *const u8, len: usize) -> &'a [u8] {
-    if p.is_null() {
-        &[]
-    } else {
-        unsafe { core::slice::from_raw_parts(p, len) }
-    }
+    unsafe { core::slice::from_raw_parts(p, len) }
 }
 
 unsafe fn sl_mut<'a>(p: *mut u8, len: usize) -> &'a mut [u8] {
-    if p.is_null() {
-        &mut []
-    } else {
-        unsafe { core::slice::from_raw_parts_mut(p, len) }
-    }
+    unsafe { core::slice::from_raw_parts_mut(p, len) }
 }
 
+/// None for NULL.
 unsafe fn opt<'a>(p: *const u8, len: usize) -> Option<&'a [u8]> {
     if p.is_null() {
         None
     } else {
         Some(unsafe { sl(p, len) })
+    }
+}
+
+/// None for NULL.
+unsafe fn opt_mut<'a>(p: *mut u8, len: usize) -> Option<&'a mut [u8]> {
+    if p.is_null() {
+        None
+    } else {
+        Some(unsafe { sl_mut(p, len) })
     }
 }
 
@@ -435,11 +456,13 @@ fn key_store(key: &Key, p: &Params, out: &mut [u8]) {
     out[2 * sk + n..2 * sk + 2 * n].copy_from_slice(&key.pk_root[..n]);
 }
 
-/// Runs `$e` with `$b` the variant's backend (concrete, so `xxl` builds use
-/// their monomorphized core).
+/// Runs `$e` with `$b` the set's backend: concrete in `xxl` builds (their
+/// monomorphized core), `&dyn Backend` otherwise (one copy of what runs on
+/// it).
+#[cfg(slh_rust_xxl)]
 macro_rules! with_backend {
-    ($variant:expr, $b:ident => $e:expr, $none:expr) => {
-        match $variant {
+    ($set:expr, $b:ident => $e:expr, $none:expr) => {
+        match u32::from($set.variant) {
             #[cfg(not(slh_rust_hw))]
             RUST_SHA2 => {
                 let $b = &Sha2;
@@ -469,110 +492,261 @@ macro_rules! with_backend {
         }
     };
 }
-
-// The session types: one copy of the core (fast, small), or per backend
-// (xxl).
-#[cfg(slh_rust_xxl)]
-macro_rules! sign_ty {
-    ($b:ty) => { SignSession<'static, $b> };
-}
 #[cfg(not(slh_rust_xxl))]
-macro_rules! sign_ty {
-    ($b:ty) => { SignSession<'static, dyn Backend> };
+macro_rules! with_backend {
+    ($set:expr, $b:ident => $e:expr, $none:expr) => {{
+        let $b = $set.backend();
+        $e
+    }};
 }
-#[cfg(slh_rust_xxl)]
-macro_rules! keygen_ty {
-    ($b:ty) => { KeygenSession<'static, $b> };
-}
+
 #[cfg(not(slh_rust_xxl))]
-macro_rules! keygen_ty {
-    ($b:ty) => { KeygenSession<'static, dyn Backend> };
-}
-
-enum Sess {
-    None,
-    #[cfg(not(slh_rust_hw))]
-    Sha2(sign_ty!(Sha2)),
-    #[cfg(slh_rust_hw)]
-    Hw(sign_ty!(hw::Hw)),
-    #[cfg(slh_rust_bonsai)]
-    Blake2(sign_ty!(Blake2)),
-    #[cfg(slh_rust_eip8504)]
-    Keccak(sign_ty!(Keccak)),
-    #[cfg(slh_rust_eip8141)]
-    KeccakC(sign_ty!(KeccakC)),
-}
-
-enum Kg {
-    None,
-    #[cfg(not(slh_rust_hw))]
-    Sha2(keygen_ty!(Sha2), &'static Params),
-    #[cfg(slh_rust_hw)]
-    Hw(keygen_ty!(hw::Hw), &'static Params),
-    #[cfg(slh_rust_bonsai)]
-    Blake2(keygen_ty!(Blake2), &'static Params),
-    #[cfg(slh_rust_eip8504)]
-    Keccak(keygen_ty!(Keccak), &'static Params),
-    #[cfg(slh_rust_eip8141)]
-    KeccakC(keygen_ty!(KeccakC), &'static Params),
-}
-
-macro_rules! with_sess {
-    ($s:expr, $x:ident => $e:expr, $none:expr) => {
-        match $s {
-            Sess::None => $none,
-            #[cfg(not(slh_rust_hw))]
-            Sess::Sha2($x) => $e,
-            #[cfg(slh_rust_hw)]
-            Sess::Hw($x) => $e,
+impl Set {
+    /// The set's backend (SHA-2 for a variant that is none of the others:
+    /// SETS has no such set).
+    fn backend(&self) -> &'static dyn Backend {
+        match u32::from(self.variant) {
             #[cfg(slh_rust_bonsai)]
-            Sess::Blake2($x) => $e,
+            RUST_BLAKE2 => &Blake2,
             #[cfg(slh_rust_eip8504)]
-            Sess::Keccak($x) => $e,
+            RUST_KECCAK => &Keccak,
             #[cfg(slh_rust_eip8141)]
-            Sess::KeccakC($x) => $e,
+            RUST_KECCAK_C => &KeccakC,
+            #[cfg(not(slh_rust_hw))]
+            _ => &Sha2,
+            #[cfg(slh_rust_hw)]
+            _ => hw::backend(),
         }
-    };
+    }
 }
 
-macro_rules! with_kg {
-    ($s:expr, $x:ident, $p:ident => $e:expr, $none:expr) => {
-        match $s {
-            Kg::None => $none,
-            #[cfg(not(slh_rust_hw))]
-            Kg::Sha2($x, $p) => $e,
-            #[cfg(slh_rust_hw)]
-            Kg::Hw($x, $p) => $e,
-            #[cfg(slh_rust_bonsai)]
-            Kg::Blake2($x, $p) => $e,
-            #[cfg(slh_rust_eip8504)]
-            Kg::Keccak($x, $p) => $e,
-            #[cfg(slh_rust_eip8141)]
-            Kg::KeccakC($x, $p) => $e,
+// ---------------------------------------------------------------------------
+// The sessions: one type whatever the backend (fast, small: the one copy of
+// the core behind `dyn Backend`), or a type per backend (xxl: the cores
+// monomorphized), then behind an enum with the sessions' methods.
+// ---------------------------------------------------------------------------
+
+#[cfg(not(slh_rust_xxl))]
+type Signing = SignSession<'static, dyn Backend>;
+#[cfg(not(any(slh_rust_xxl, slh_rust_min)))]
+type Keygen = KeygenSession<'static, dyn Backend>;
+
+/// A session of trezor-slh, made where the caller wants it: the session
+/// is large, and a call that is not inlined builds it in its place, not on
+/// the stack to be moved there.
+#[cfg(not(slh_rust_xxl))]
+#[inline(never)]
+fn sign_session(p: &'static Params, b: &'static dyn Backend) -> Signing {
+    SignSession::new(p, b)
+}
+
+#[cfg(not(any(slh_rust_xxl, slh_rust_min)))]
+#[inline(never)]
+fn keygen_session(p: &'static Params, b: &'static dyn Backend) -> Keygen {
+    KeygenSession::new(p, b)
+}
+
+/// An inactive signing session for `set`, in `slot`.
+#[cfg(not(slh_rust_xxl))]
+fn signing<'a>(slot: &'a mut MaybeUninit<Signing>, set: &'static Set) -> Option<&'a mut Signing> {
+    Some(slot.write(sign_session(set.p, set.backend())))
+}
+
+/// An inactive keygen session for `set`, in `slot`.
+#[cfg(not(any(slh_rust_xxl, slh_rust_min)))]
+fn keygen<'a>(
+    slot: &'a mut MaybeUninit<(Keygen, &'static Params)>,
+    set: &'static Set,
+) -> Option<&'a mut Keygen> {
+    Some(&mut slot.write((keygen_session(set.p, set.backend()), set.p)).0)
+}
+
+#[cfg(slh_rust_xxl)]
+mod xxl {
+    use super::*;
+    use trezor_slh::{Error, Step};
+
+    macro_rules! sessions {
+        ($name:ident, $session:ident) => {
+            pub(super) enum $name {
+                #[cfg(not(slh_rust_hw))]
+                Sha2($session<'static, Sha2>),
+                #[cfg(slh_rust_hw)]
+                Hw($session<'static, hw::Hw>),
+                #[cfg(slh_rust_bonsai)]
+                Blake2($session<'static, Blake2>),
+                #[cfg(slh_rust_eip8504)]
+                Keccak($session<'static, Keccak>),
+                #[cfg(slh_rust_eip8141)]
+                KeccakC($session<'static, KeccakC>),
+            }
+
+            impl $name {
+                /// An inactive session for `p` on the variant's backend.
+                pub(super) fn new(variant: u32, p: &'static Params) -> Option<Self> {
+                    Some(match variant {
+                        #[cfg(not(slh_rust_hw))]
+                        RUST_SHA2 => $name::Sha2($session::new(p, &Sha2)),
+                        #[cfg(slh_rust_hw)]
+                        RUST_SHA2_HW => $name::Hw($session::new(p, hw::backend())),
+                        #[cfg(slh_rust_bonsai)]
+                        RUST_BLAKE2 => $name::Blake2($session::new(p, &Blake2)),
+                        #[cfg(slh_rust_eip8504)]
+                        RUST_KECCAK => $name::Keccak($session::new(p, &Keccak)),
+                        #[cfg(slh_rust_eip8141)]
+                        RUST_KECCAK_C => $name::KeccakC($session::new(p, &KeccakC)),
+                        _ => return None,
+                    })
+                }
+            }
+        };
+    }
+
+    macro_rules! each {
+        ($name:ident, $s:expr, $x:ident => $e:expr) => {
+            match $s {
+                #[cfg(not(slh_rust_hw))]
+                $name::Sha2($x) => $e,
+                #[cfg(slh_rust_hw)]
+                $name::Hw($x) => $e,
+                #[cfg(slh_rust_bonsai)]
+                $name::Blake2($x) => $e,
+                #[cfg(slh_rust_eip8504)]
+                $name::Keccak($x) => $e,
+                #[cfg(slh_rust_eip8141)]
+                $name::KeccakC($x) => $e,
+            }
+        };
+    }
+
+    sessions!(Signing, SignSession);
+    #[cfg(not(slh_rust_min))]
+    sessions!(Keygen, KeygenSession);
+
+    // The sessions' methods, as trezor-slh's.
+    impl Signing {
+        pub(super) fn progress(&self) -> (u32, u32) {
+            each!(Signing, self, x => x.progress())
         }
-    };
+        pub(super) fn begin(
+            &mut self,
+            plat: &mut Plat,
+            key: &Key,
+            msg: &[u8],
+            opt_rand: Option<&[u8]>,
+            top_cache: Option<&'static [u8]>,
+            sig: &mut [u8],
+            steps: Steps,
+        ) -> Result<(), Error> {
+            each!(Signing, self, x => x.begin(plat, key, msg, opt_rand, top_cache, sig, steps))
+        }
+        pub(super) fn step(
+            &mut self,
+            plat: &mut Plat,
+            msg: &[u8],
+            sig: &mut [u8],
+        ) -> Result<Step, Error> {
+            each!(Signing, self, x => x.step(plat, msg, sig))
+        }
+        pub(super) fn finish(&mut self, plat: &mut Plat, sig: &mut [u8]) -> usize {
+            each!(Signing, self, x => x.finish(plat, sig))
+        }
+        pub(super) fn set_top_cache(&mut self, top_cache: &'static [u8]) {
+            each!(Signing, self, x => x.set_top_cache(top_cache))
+        }
+        pub(super) fn abort(&mut self, sig: &mut [u8]) {
+            each!(Signing, self, x => x.abort(sig))
+        }
+    }
+
+    #[cfg(not(slh_rust_min))]
+    impl Keygen {
+        pub(super) fn progress(&self) -> (u32, u32) {
+            each!(Keygen, self, x => x.progress())
+        }
+        pub(super) fn begin(&mut self, seed: &[u8]) -> Result<(), Error> {
+            each!(Keygen, self, x => x.begin(seed))
+        }
+        pub(super) fn step(&mut self, top_cache: &mut [u8]) -> Result<Step, Error> {
+            each!(Keygen, self, x => x.step(top_cache))
+        }
+        pub(super) fn finish(&mut self) -> Result<Key, Error> {
+            each!(Keygen, self, x => x.finish())
+        }
+        pub(super) fn abort(&mut self) {
+            each!(Keygen, self, x => x.abort())
+        }
+    }
+}
+#[cfg(all(slh_rust_xxl, not(slh_rust_min)))]
+use xxl::Keygen;
+#[cfg(slh_rust_xxl)]
+use xxl::Signing;
+
+#[cfg(slh_rust_xxl)]
+fn signing<'a>(slot: &'a mut MaybeUninit<Signing>, set: &'static Set) -> Option<&'a mut Signing> {
+    Some(slot.write(Signing::new(u32::from(set.variant), set.p)?))
+}
+#[cfg(all(slh_rust_xxl, not(slh_rust_min)))]
+fn keygen<'a>(
+    slot: &'a mut MaybeUninit<(Keygen, &'static Params)>,
+    set: &'static Set,
+) -> Option<&'a mut Keygen> {
+    Some(&mut slot.write((Keygen::new(u32::from(set.variant), set.p)?, set.p)).0)
 }
 
 /// This instance's id for the shared session storage (the generator sets
 /// it per instance).
+#[allow(dead_code)]
 const INSTANCE_ID: u32 = 1;
 
-// The sessions live in one buffer that every instance shares
-// (super::slh_rust_shared): one runs at a time, and the RAM is secmon's.
-const _: () = assert!(super::slh_rust_shared::fits::<(Sess, Kg)>());
-
-fn sessions() -> &'static mut (Sess, Kg) {
-    // SAFETY: one call at a time; the buffer holds this instance's pair
-    // once claimed (another instance's is wiped and replaced first).
-    unsafe { super::slh_rust_shared::claim(INSTANCE_ID, || (Sess::None, Kg::None)) }
+/// The sessions, in the buffer every instance shares
+/// (super::slh_rust_shared: one runs at a time, and the RAM is secmon's). A
+/// session is there while its mark is set; all zeros, as the buffer is
+/// when an instance takes it: none.
+#[repr(C)]
+struct Sessions {
+    signing: u32,
+    #[cfg(not(slh_rust_min))]
+    keygen: u32,
+    sign: MaybeUninit<Signing>,
+    #[cfg(not(slh_rust_min))]
+    kg: MaybeUninit<(Keygen, &'static Params)>,
 }
 
-fn sess() -> &'static mut Sess {
-    &mut sessions().0
+const _: () = assert!(super::slh_rust_shared::fits::<Sessions>());
+
+fn sessions() -> &'static mut Sessions {
+    // SAFETY: one call at a time. The buffer is aligned and large enough
+    // for Sessions (asserted above) and holds this instance's, or zeros
+    // (reset; another instance's is wiped first), which are a Sessions.
+    unsafe {
+        #[cfg(slh_rust_multi)]
+        let buf = super::slh_rust_shared::claim(INSTANCE_ID);
+        #[cfg(not(slh_rust_multi))]
+        let buf = super::slh_rust_shared::only();
+        &mut *(buf as *mut Sessions)
+    }
 }
 
-fn kg() -> &'static mut Kg {
-    &mut sessions().1
+/// Ends the signing session, if one is there: dropped, which zeroes it
+/// (again, after the signer's own refusal, finish or abort).
+fn sign_end(s: &mut Sessions) {
+    if s.signing != 0 {
+        // SAFETY: the mark says a session is there.
+        unsafe { s.sign.assume_init_drop() };
+        s.signing = 0;
+    }
+}
+
+/// Ends the keygen session, if one is there: dropped, which zeroes it.
+#[cfg(not(slh_rust_min))]
+fn keygen_end(s: &mut Sessions) {
+    if s.keygen != 0 {
+        // SAFETY: the mark says a session is there.
+        unsafe { s.kg.assume_init_drop() };
+        s.keygen = 0;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -650,26 +824,39 @@ pub extern "C" fn slh_rust_features() -> u32 {
         | (if c::REDUNDANT_PER_STEP { 0x20 } else { 0 })
 }
 
-/// Whether the signer computes (variant, params).
+/// The set of (variant, params) as this signer computes it, for the entry
+/// points below; NULL: none.
 #[unsafe(no_mangle)]
-pub extern "C" fn slh_rust_fits(variant: u32, params: u32) -> bool {
-    params_of(variant, params).is_some()
+pub extern "C" fn slh_rust_set(variant: u32, params: u32) -> Option<&'static Set> {
+    SETS.iter()
+        .find(|s| u32::from(s.variant) == variant && u32::from(s.params) == params)
 }
 
 /// The hash-level known answers' inputs (sec/slh/bench/slh_bench.c): F, H,
 /// PRF, T over 35 nodes in uneven pieces, a chain, a WOTS leaf, into
 /// out[op]; n, or 0.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn slh_rust_kat(variant: u32, out: *mut [u8; 20]) -> u32 {
+pub unsafe extern "C" fn slh_rust_kat(set: &'static Set, out: *mut [u8; 20]) -> u32 {
     if cfg!(slh_rust_min) {
         return 0; // production-shaped glue: not built
     }
     // SAFETY: the C caller's uint8_t out[6][20].
     let out = unsafe { core::slice::from_raw_parts_mut(out, 6) };
-    with_backend!(variant, b => kat(b, out), 0)
+    with_backend!(set, b => kat(b, out), 0)
 }
 
-fn kat<B: Backend>(b: &B, out: &mut [[u8; 20]]) -> u32 {
+// The backend as the known answers take it: any (xxl), or `dyn Backend`
+// (one copy for every backend).
+#[cfg(slh_rust_xxl)]
+macro_rules! backend_arg {
+    () => { impl Backend };
+}
+#[cfg(not(slh_rust_xxl))]
+macro_rules! backend_arg {
+    () => { dyn Backend };
+}
+
+fn kat(b: &backend_arg!(), out: &mut [[u8; 20]]) -> u32 {
     use trezor_slh::{Adrs, Stream};
     let blake = b.name() == "blake2";
     let (n, wots) = if blake { (20, (53, 8)) } else { (16, (35, 16)) };
@@ -726,24 +913,17 @@ fn kat<B: Backend>(b: &B, out: &mut [[u8; 20]]) -> u32 {
 /// none). 1, or 0.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_keygen(
-    variant: u32,
-    params: u32,
+    set: &'static Set,
     seed: *const u8,
     seed_len: usize,
     key: *mut u8,
     cache: *mut u8,
     cache_len: usize,
 ) -> u32 {
-    let Some(p) = params_of(variant, params) else {
-        return 0;
-    };
+    let p = set.p;
     let (seed, out) = unsafe { (sl(seed, seed_len), sl_mut(key, key_bytes(p))) };
-    let cache = if cache.is_null() {
-        None
-    } else {
-        Some(unsafe { sl_mut(cache, cache_len) })
-    };
-    let r = with_backend!(variant, b => trezor_slh::keygen(p, b, seed, cache), return 0);
+    let cache = unsafe { opt_mut(cache, cache_len) };
+    let r = with_backend!(set, b => trezor_slh::keygen(p, b, seed, cache), return 0);
     match r {
         Ok(k) => {
             key_store(&k, p, out);
@@ -760,8 +940,7 @@ pub unsafe extern "C" fn slh_rust_keygen(
 /// 2 verified; opt_rand NULL: deterministic); the length, or 0.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_sign(
-    variant: u32,
-    params: u32,
+    set: &'static Set,
     key: *const u8,
     msg: *const u8,
     msg_len: usize,
@@ -775,9 +954,7 @@ pub unsafe extern "C" fn slh_rust_sign(
     if cfg!(slh_rust_min) {
         return 0; // production-shaped glue: not built
     }
-    let Some(p) = params_of(variant, params) else {
-        return 0;
-    };
+    let p = set.p;
     let n = usize::from(p.n);
     let Ok(k) = Key::from_bytes(p, unsafe { sl(key, key_bytes(p)) }) else {
         note(E_OP_SIGN, E_ARGS, 0, (0, 0));
@@ -798,7 +975,7 @@ pub unsafe extern "C" fn slh_rust_sign(
     };
     let pl = plat();
     let r = with_backend!(
-        variant, b => trezor_slh::sign_checked(p, b, pl, m, &k, msg, rnd, tc, sig),
+        set, b => trezor_slh::sign_checked(p, b, pl, m, &k, msg, rnd, tc, sig),
         return 0
     );
     match r {
@@ -810,36 +987,32 @@ pub unsafe extern "C" fn slh_rust_sign(
     }
 }
 
-/// Verification; 1 if the signature verifies.
+/// Verification under pk (PK.seed || PK.root); 1 if the signature verifies.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_verify(
-    variant: u32,
-    params: u32,
-    pk_seed: *const u8,
-    pk_root: *const u8,
+    set: &'static Set,
+    pk: *const u8,
     msg: *const u8,
     msg_len: usize,
     sig: *const u8,
     sig_len: usize,
 ) -> u32 {
-    let Some(p) = params_of(variant, params) else {
-        return 0;
-    };
+    let p = set.p;
     let n = usize::from(p.n);
     let (s, r, m, g) = unsafe {
         (
-            sl(pk_seed, n),
-            sl(pk_root, n),
+            sl(pk, n),
+            sl(pk.add(n), n),
             sl(msg, msg_len),
             sl(sig, sig_len),
         )
     };
     // Without `verify` (SLH_HAVE_VERIFY=0) nothing verifies.
     #[cfg(slh_rust_have_verify)]
-    let ok = with_backend!(variant, b => trezor_slh::verify(p, b, s, r, m, g), false);
+    let ok = with_backend!(set, b => trezor_slh::verify(p, b, s, r, m, g), false);
     #[cfg(not(slh_rust_have_verify))]
     let ok = {
-        let _ = (variant, s, r, m, g);
+        let _ = (set, s, r, m, g);
         false
     };
     if !ok {
@@ -852,8 +1025,7 @@ pub unsafe extern "C" fn slh_rust_verify(
 /// key; the total progress, or 0.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_sign_begin(
-    variant: u32,
-    params: u32,
+    set: &'static Set,
     key: *const u8,
     msg: *const u8,
     msg_len: usize,
@@ -863,10 +1035,8 @@ pub unsafe extern "C" fn slh_rust_sign_begin(
     sig_len: usize,
     steps: u32,
 ) -> u32 {
-    slh_rust_sign_abort(sig, sig_len);
-    let Some(p) = params_of(variant, params) else {
-        return 0;
-    };
+    unsafe { slh_rust_sign_abort(sig, sig_len) };
+    let p = set.p;
     let Ok(k) = Key::from_bytes(p, unsafe { sl(key, key_bytes(p)) }) else {
         note(E_OP_SIGN_BEGIN, E_ARGS, 0, (0, 0));
         return 0;
@@ -881,34 +1051,16 @@ pub unsafe extern "C" fn slh_rust_sign_begin(
             sl_mut(sig, sig_len),
         )
     };
-    let pl = plat();
-    let st = Steps(steps as u8 & 3);
-    let s = sess();
-    macro_rules! begin {
-        ($v:ident, $b:expr) => {{
-            *s = Sess::$v(SignSession::new(p, $b));
-            if let Sess::$v(x) = s {
-                match x.begin(pl, &k, msg, None, tc, sig, st) {
-                    Ok(_) => return x.progress().1,
-                    Err(e) => note(E_OP_SIGN_BEGIN, err_code(e), 0, (0, 0)),
-                }
-            }
-        }};
+    let s = sessions();
+    let Some(x) = signing(&mut s.sign, set) else {
+        return 0;
+    };
+    s.signing = 1;
+    match x.begin(plat(), &k, msg, None, tc, sig, Steps(steps as u8 & 3)) {
+        Ok(_) => return x.progress().1,
+        Err(e) => note(E_OP_SIGN_BEGIN, err_code(e), 0, (0, 0)),
     }
-    match variant {
-        #[cfg(not(slh_rust_hw))]
-        RUST_SHA2 => begin!(Sha2, &Sha2),
-        #[cfg(slh_rust_hw)]
-        RUST_SHA2_HW => begin!(Hw, hw::backend()),
-        #[cfg(slh_rust_bonsai)]
-        RUST_BLAKE2 => begin!(Blake2, &Blake2),
-        #[cfg(slh_rust_eip8504)]
-        RUST_KECCAK => begin!(Keccak, &Keccak),
-        #[cfg(slh_rust_eip8141)]
-        RUST_KECCAK_C => begin!(KeccakC, &KeccakC),
-        _ => {}
-    }
-    *s = Sess::None;
+    sign_end(s);
     0
 }
 
@@ -924,27 +1076,33 @@ pub unsafe extern "C" fn slh_rust_sign_step(
 ) -> u32 {
     let (msg, sig) = unsafe { (sl(msg, msg_len), sl_mut(sig, sig_len)) };
     let tc: Option<&'static [u8]> = unsafe { opt(cache, cache_len) };
-    let pl = plat();
-    let s = sess();
-    let r = with_sess!(s, x => {
+    let s = sessions();
+    let r = if s.signing != 0 {
+        // SAFETY: the mark says a session is there.
+        let x = unsafe { s.sign.assume_init_mut() };
         if let Some(c) = tc {
             x.set_top_cache(c);
         }
         *steps_run() += 1;
         let at = x.progress();
-        match x.step(pl, msg, sig) {
+        match x.step(plat(), msg, sig) {
             Ok(_) => x.progress().0,
             Err(e) => {
                 note(E_OP_SIGN_STEP, err_code(e), *steps_run(), at);
                 0
             }
         }
-    }, {
-        note(E_OP_SIGN_STEP, err_code(trezor_slh::Error::Inactive), *steps_run(), (0, 0));
+    } else {
+        note(
+            E_OP_SIGN_STEP,
+            err_code(trezor_slh::Error::Inactive),
+            *steps_run(),
+            (0, 0),
+        );
         0
-    });
+    };
     if r == 0 {
-        *s = Sess::None;
+        sign_end(s);
     }
     r
 }
@@ -954,133 +1112,158 @@ pub unsafe extern "C" fn slh_rust_sign_step(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_sign_finish(sig: *mut u8, sig_len: usize) -> usize {
     let sig = unsafe { sl_mut(sig, sig_len) };
-    let pl = plat();
-    let s = sess();
-    let r = with_sess!(s, x => {
+    let s = sessions();
+    let r = if s.signing != 0 {
+        // SAFETY: the mark says a session is there.
+        let x = unsafe { s.sign.assume_init_mut() };
         let at = x.progress();
-        let r = x.finish(pl, sig);
+        let r = x.finish(plat(), sig);
         if r == 0 {
             note(E_OP_SIGN_FINISH, E_INCOMPLETE, *steps_run(), at);
         }
         r
-    }, {
-        note(E_OP_SIGN_FINISH, err_code(trezor_slh::Error::Inactive), *steps_run(), (0, 0));
+    } else {
+        note(
+            E_OP_SIGN_FINISH,
+            err_code(trezor_slh::Error::Inactive),
+            *steps_run(),
+            (0, 0),
+        );
         0
-    });
-    *s = Sess::None;
+    };
+    sign_end(s);
     r
 }
 
-/// Ends a session in progress.
+/// Ends a session in progress (sig NULL: no buffer to wipe).
 #[unsafe(no_mangle)]
-pub extern "C" fn slh_rust_sign_abort(sig: *mut u8, sig_len: usize) {
-    let sig = unsafe { sl_mut(sig, sig_len) };
-    let s = sess();
-    with_sess!(s, x => x.abort(sig), ());
-    *s = Sess::None;
+pub unsafe extern "C" fn slh_rust_sign_abort(sig: *mut u8, sig_len: usize) {
+    let s = sessions();
+    if s.signing != 0 {
+        let sig = unsafe { opt_mut(sig, sig_len) }.unwrap_or(&mut []);
+        // SAFETY: the mark says a session is there.
+        unsafe { s.sign.assume_init_mut() }.abort(sig);
+    }
+    sign_end(s);
 }
 
 /// Starts a stepped keygen from seed; the total progress, or 0.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_keygen_begin(
-    variant: u32,
-    params: u32,
+    set: &'static Set,
     seed: *const u8,
     seed_len: usize,
 ) -> u32 {
-    if cfg!(slh_rust_min) {
-        return 0; // production-shaped glue: not built
+    #[cfg(slh_rust_min)]
+    {
+        let _ = (set, seed, seed_len);
+        0 // production-shaped glue: not built
     }
-    slh_rust_keygen_abort();
-    let Some(p) = params_of(variant, params) else {
-        return 0;
-    };
-    let seed = unsafe { sl(seed, seed_len) };
-    let k = kg();
-    macro_rules! begin {
-        ($v:ident, $b:expr) => {{
-            *k = Kg::$v(KeygenSession::new(p, $b), p);
-            if let Kg::$v(x, _) = k {
-                match x.begin(seed) {
-                    Ok(_) => return x.progress().1,
-                    Err(e) => note(E_OP_KEYGEN_BEGIN, err_code(e), 0, (0, 0)),
-                }
-            }
-        }};
+    #[cfg(not(slh_rust_min))]
+    {
+        slh_rust_keygen_abort();
+        let seed = unsafe { sl(seed, seed_len) };
+        let s = sessions();
+        let Some(x) = keygen(&mut s.kg, set) else {
+            return 0;
+        };
+        s.keygen = 1;
+        match x.begin(seed) {
+            Ok(_) => return x.progress().1,
+            Err(e) => note(E_OP_KEYGEN_BEGIN, err_code(e), 0, (0, 0)),
+        }
+        keygen_end(s);
+        0
     }
-    match variant {
-        #[cfg(not(slh_rust_hw))]
-        RUST_SHA2 => begin!(Sha2, &Sha2),
-        #[cfg(slh_rust_hw)]
-        RUST_SHA2_HW => begin!(Hw, hw::backend()),
-        #[cfg(slh_rust_bonsai)]
-        RUST_BLAKE2 => begin!(Blake2, &Blake2),
-        #[cfg(slh_rust_eip8504)]
-        RUST_KECCAK => begin!(Keccak, &Keccak),
-        #[cfg(slh_rust_eip8141)]
-        RUST_KECCAK_C => begin!(KeccakC, &KeccakC),
-        _ => {}
-    }
-    *k = Kg::None;
-    0
 }
 
 /// The next slice of the top tree into the cache; the progress done, or 0.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_keygen_step(cache: *mut u8, cache_len: usize) -> u32 {
-    if cfg!(slh_rust_min) {
-        return 0; // production-shaped glue: not built
+    #[cfg(slh_rust_min)]
+    {
+        let _ = (cache, cache_len);
+        0 // production-shaped glue: not built
     }
-    let cache = unsafe { sl_mut(cache, cache_len) };
-    let k = kg();
-    let r = with_kg!(k, x, _p => {
-        let at = x.progress();
-        match x.step(cache) {
-            Ok(_) => x.progress().0,
-            Err(e) => {
-                note(E_OP_KEYGEN_STEP, err_code(e), 0, at);
-                0
+    #[cfg(not(slh_rust_min))]
+    {
+        let cache = unsafe { sl_mut(cache, cache_len) };
+        let s = sessions();
+        let r = if s.keygen != 0 {
+            // SAFETY: the mark says a session is there.
+            let (x, _) = unsafe { s.kg.assume_init_mut() };
+            let at = x.progress();
+            match x.step(cache) {
+                Ok(_) => x.progress().0,
+                Err(e) => {
+                    note(E_OP_KEYGEN_STEP, err_code(e), 0, at);
+                    0
+                }
             }
+        } else {
+            0
+        };
+        if r == 0 {
+            keygen_end(s);
         }
-    }, 0);
-    if r == 0 {
-        *k = Kg::None;
+        r
     }
-    r
 }
 
 /// The key into the packed buffer once every step is done: 1, else 0.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_keygen_finish(key: *mut u8, key_len: usize) -> u32 {
-    if cfg!(slh_rust_min) {
-        return 0; // production-shaped glue: not built
+    #[cfg(slh_rust_min)]
+    {
+        let _ = (key, key_len);
+        0 // production-shaped glue: not built
     }
-    let out = unsafe { sl_mut(key, key_len) };
-    let k = kg();
-    let r = with_kg!(k, x, p => match x.finish() {
-        Ok(key) if out.len() >= key_bytes(p) => {
-            key_store(&key, p, out);
-            1
-        }
-        Ok(_) => {
-            note(E_OP_KEYGEN_FINISH, err_code(trezor_slh::Error::BufferTooSmall), 0, (0, 0));
+    #[cfg(not(slh_rust_min))]
+    {
+        let out = unsafe { sl_mut(key, key_len) };
+        let s = sessions();
+        let r = if s.keygen != 0 {
+            // SAFETY: the mark says a session is there.
+            let (x, p) = unsafe { s.kg.assume_init_mut() };
+            match x.finish() {
+                Ok(key) if out.len() >= key_bytes(p) => {
+                    key_store(&key, p, out);
+                    1
+                }
+                Ok(_) => {
+                    note(
+                        E_OP_KEYGEN_FINISH,
+                        err_code(trezor_slh::Error::BufferTooSmall),
+                        0,
+                        (0, 0),
+                    );
+                    0
+                }
+                Err(e) => {
+                    note(E_OP_KEYGEN_FINISH, err_code(e), 0, (0, 0));
+                    0
+                }
+            }
+        } else {
             0
-        }
-        Err(e) => {
-            note(E_OP_KEYGEN_FINISH, err_code(e), 0, (0, 0));
-            0
-        }
-    }, 0);
-    *k = Kg::None;
-    r
+        };
+        keygen_end(s);
+        r
+    }
 }
 
 /// Ends a keygen in progress.
 #[unsafe(no_mangle)]
 pub extern "C" fn slh_rust_keygen_abort() {
-    let k = kg();
-    with_kg!(k, x, _p => x.abort(), ());
-    *k = Kg::None;
+    #[cfg(not(slh_rust_min))]
+    {
+        let s = sessions();
+        if s.keygen != 0 {
+            // SAFETY: the mark says a session is there.
+            unsafe { s.kg.assume_init_mut() }.0.abort();
+        }
+        keygen_end(s);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1435,12 +1618,11 @@ pub struct Vt {
     last_error: unsafe extern "C" fn() -> u32,
     note: unsafe extern "C" fn(u32, u32, u32),
     features: unsafe extern "C" fn() -> u32,
-    fits: unsafe extern "C" fn(u32, u32) -> bool,
-    kat: unsafe extern "C" fn(u32, *mut [u8; 20]) -> u32,
-    keygen: unsafe extern "C" fn(u32, u32, *const u8, usize, *mut u8, *mut u8, usize) -> u32,
+    set: unsafe extern "C" fn(u32, u32) -> Option<&'static Set>,
+    kat: unsafe extern "C" fn(&'static Set, *mut [u8; 20]) -> u32,
+    keygen: unsafe extern "C" fn(&'static Set, *const u8, usize, *mut u8, *mut u8, usize) -> u32,
     sign: unsafe extern "C" fn(
-        u32,
-        u32,
+        &'static Set,
         *const u8,
         *const u8,
         usize,
@@ -1451,19 +1633,9 @@ pub struct Vt {
         *mut u8,
         usize,
     ) -> usize,
-    verify: unsafe extern "C" fn(
-        u32,
-        u32,
-        *const u8,
-        *const u8,
-        *const u8,
-        usize,
-        *const u8,
-        usize,
-    ) -> u32,
+    verify: unsafe extern "C" fn(&'static Set, *const u8, *const u8, usize, *const u8, usize) -> u32,
     sign_begin: unsafe extern "C" fn(
-        u32,
-        u32,
+        &'static Set,
         *const u8,
         *const u8,
         usize,
@@ -1476,7 +1648,7 @@ pub struct Vt {
     sign_step: unsafe extern "C" fn(*const u8, usize, *const u8, usize, *mut u8, usize) -> u32,
     sign_finish: unsafe extern "C" fn(*mut u8, usize) -> usize,
     sign_abort: unsafe extern "C" fn(*mut u8, usize),
-    keygen_begin: unsafe extern "C" fn(u32, u32, *const u8, usize) -> u32,
+    keygen_begin: unsafe extern "C" fn(&'static Set, *const u8, usize) -> u32,
     keygen_step: unsafe extern "C" fn(*mut u8, usize) -> u32,
     keygen_finish: unsafe extern "C" fn(*mut u8, usize) -> u32,
     keygen_abort: unsafe extern "C" fn(),
@@ -1514,7 +1686,7 @@ pub static SLH_RUST_VT_INSTANCE: Vt = Vt {
     last_error: slh_rust_last_error,
     note: slh_rust_note,
     features: slh_rust_features,
-    fits: slh_rust_fits,
+    set: slh_rust_set,
     kat: slh_rust_kat,
     keygen: slh_rust_keygen,
     sign: slh_rust_sign,

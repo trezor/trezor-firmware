@@ -162,6 +162,8 @@ fn slh_rust_generate(template: &str, hw: bool, model: bool, multi: bool) {
                     && (asm || (!multi && (def("SLH_RUST_ASM_WOTS=1") || def("SLH_RUST_ASM=1")))),
             ),
             ("slh_rust_min", !multi && def("SLH_RUST_GLUE=min")),
+            // Several instances share the session storage.
+            ("slh_rust_multi", multi),
         ];
         let mut b = body.clone();
         for (c, v) in cfgs {

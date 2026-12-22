@@ -20,11 +20,13 @@
 #pragma once
 
 // The Rust SLH signer (rust/trezor-slh) in this world, for the benchmark's
-// Rust variants (SLH_RUST: sec/src/slh_rust.rs). Variants and sets are the
+// Rust variants (SLH_RUST: sec/src/slh_rust.rs). Its caller is trusted as
+// the C signer's is (slh_sign.h): a pointer is valid for its length and
+// not NULL, but where noted (a cache: none; opt_rand: deterministic; an
+// abort's signature: none to wipe). Variants and sets are the
 // slh_secure_variant and slh_secure_params ids; keys are packed as the work
-// buffer holds them: SK.seed || SK.prf || PK.seed || PK.root. Pointers may
-// be NULL where noted (a cache: none; opt_rand: deterministic). 0 on
-// failure.
+// buffer holds them: SK.seed || SK.prf || PK.seed || PK.root; pk is PK.seed
+// || PK.root. 0 on failure.
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -54,6 +56,10 @@
 // 6/7 chain slot, 8/9 WOTS leaf, 10/11 FORS leaf, 12/13 FORS tree, 14 SR
 // polls, 15 RNG cycles; 0xff resets.
 
+// A parameter set on its hash backend as an instance computes it
+// (slh_rust.rs, Set): from set() (NULL: none), for the calls that take it.
+typedef struct slh_rust_set slh_rust_set;
+
 // One Rust signer instance's entry points (sec/src/slh_rust.rs, Vt).
 typedef struct {
   uint32_t (*stat)(uint32_t);
@@ -61,23 +67,23 @@ typedef struct {
   uint32_t (*last_error)(void);
   void (*note)(uint32_t, uint32_t, uint32_t);
   uint32_t (*features)(void);
-  bool (*fits)(uint32_t, uint32_t);
-  uint32_t (*kat)(uint32_t, uint8_t (*)[20]);
-  uint32_t (*keygen)(uint32_t, uint32_t, const uint8_t *, size_t, uint8_t *,
+  const slh_rust_set *(*set)(uint32_t, uint32_t);
+  uint32_t (*kat)(const slh_rust_set *, uint8_t (*)[20]);
+  uint32_t (*keygen)(const slh_rust_set *, const uint8_t *, size_t, uint8_t *,
                      uint8_t *, size_t);
-  size_t (*sign)(uint32_t, uint32_t, const uint8_t *, const uint8_t *, size_t,
-                 const uint8_t *, const uint8_t *, size_t, uint32_t, uint8_t *,
-                 size_t);
-  uint32_t (*verify)(uint32_t, uint32_t, const uint8_t *, const uint8_t *,
-                     const uint8_t *, size_t, const uint8_t *, size_t);
-  uint32_t (*sign_begin)(uint32_t, uint32_t, const uint8_t *, const uint8_t *,
-                         size_t, const uint8_t *, size_t, uint8_t *, size_t,
-                         uint32_t);
+  size_t (*sign)(const slh_rust_set *, const uint8_t *, const uint8_t *,
+                 size_t, const uint8_t *, const uint8_t *, size_t, uint32_t,
+                 uint8_t *, size_t);
+  uint32_t (*verify)(const slh_rust_set *, const uint8_t *, const uint8_t *,
+                     size_t, const uint8_t *, size_t);
+  uint32_t (*sign_begin)(const slh_rust_set *, const uint8_t *,
+                         const uint8_t *, size_t, const uint8_t *, size_t,
+                         uint8_t *, size_t, uint32_t);
   uint32_t (*sign_step)(const uint8_t *, size_t, const uint8_t *, size_t,
                         uint8_t *, size_t);
   size_t (*sign_finish)(uint8_t *, size_t);
   void (*sign_abort)(uint8_t *, size_t);
-  uint32_t (*keygen_begin)(uint32_t, uint32_t, const uint8_t *, size_t);
+  uint32_t (*keygen_begin)(const slh_rust_set *, const uint8_t *, size_t);
   uint32_t (*keygen_step)(uint8_t *, size_t);
   uint32_t (*keygen_finish)(uint8_t *, size_t);
   void (*keygen_abort)(void);

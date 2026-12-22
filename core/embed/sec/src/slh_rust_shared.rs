@@ -3,6 +3,11 @@
 //! the instance whose sessions it holds. Only one instance runs at a time
 //! (the dispatcher's busy word), so secmon's RAM holds one pair of
 //! sessions, whatever the number of instances.
+//!
+//! The buffer is all zeros at reset and when an instance takes it from
+//! another: what an instance keeps there says "no session" in zeros.
+
+#![allow(dead_code)] // claim: several instances; only: one
 
 use core::ptr::{addr_of, addr_of_mut, write_bytes};
 
@@ -20,22 +25,26 @@ pub(crate) const fn fits<T>() -> bool {
     core::mem::size_of::<T>() <= BYTES && core::mem::align_of::<T>() <= 8
 }
 
-/// The buffer as instance `id`'s T: when another instance (or none) held
-/// it, it is wiped (volatile) and `init()` is written first.
+/// The buffer for instance `id` of several: when another instance (or
+/// none) held it, it is wiped first.
 ///
 /// # Safety
-/// One call at a time; T fits (`fits`), and every caller with this `id`
-/// uses the same T.
-pub(crate) unsafe fn claim<T>(id: u32, init: fn() -> T) -> &'static mut T {
-    // SAFETY: the caller's contract; BUF is aligned for T and large enough.
+/// One call at a time.
+#[inline(never)]
+pub(crate) unsafe fn claim(id: u32) -> *mut u8 {
+    // SAFETY: the caller's contract.
     unsafe {
-        let p = addr_of_mut!(BUF) as *mut T;
+        let p = addr_of_mut!(BUF) as *mut u8;
         if *addr_of!(OWNER) != id {
-            write_bytes(addr_of_mut!(BUF) as *mut u8, 0, BYTES);
+            write_bytes(p, 0, BYTES);
             core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
-            p.write(init());
             *addr_of_mut!(OWNER) = id;
         }
-        &mut *p
+        p
     }
+}
+
+/// The buffer of an image's only instance (zeros at reset).
+pub(crate) fn only() -> *mut u8 {
+    addr_of_mut!(BUF) as *mut u8
 }
