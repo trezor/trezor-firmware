@@ -65,6 +65,7 @@ What each build switch adds to the secmon default:
 | `SLH_HAVE_LEANSPHINCS128=1` | leanSPHINCS-128, EIP-8504 | +4,113 B | +4,117 B |
 | `SLH_HAVE_128_24=1` | SLH-DSA-SHA2-128-24 | +8 B | +8 B |
 | `SLH_HAVE_128F=1` with `SLH_MAX_D=22 SLH_MAX_K=33` | SLH-DSA-SHA2-128f; the limits alone are +320 B and +308 B, and 1,472 B of the session's RAM (2,080 to 3,552 B) | +384 B | +372 B |
+| `SLH_HASH_BLAKE2S=1` | SLH-BLAKE2s-128s (Starknet L1's BLAKE2s instantiation, not FIPS 205), and with `SLH_HAVE_128F` SLH-BLAKE2s-128f; next to Bonsai +1,368 B and +1,132 B; trezor-crypto's BLAKE2s is in secmon already, no BLAKE2b, no RAM | +3,216 B | +1,936 B |
 
 With THP the benchmark firmware still fits on T3T1 and T3T2 (CI default
 suite; T3T1 with `thp` added to its model features), the firmware flash
@@ -222,7 +223,9 @@ software in either world, so their times did not move with the signer.
 - Host: `make -C core/embed/sec/slh/tests test switches profiles`, and the
   official vectors (`fetch_vectors.sh`, `make acvp bonsai leansphincs128 leansphincs160`);
   `make test_128_24` (about half an hour); `make test128f` (SLH-DSA-128f:
-  sphincsplus, every mode, the fault tests in each redundancy mode).
+  sphincsplus, every mode, the fault tests in each redundancy mode);
+  `make testblake2s` (SLH-BLAKE2s-128s and -128f against
+  `slh_blake2s_ref.py`'s vectors, the same modes and fault tests).
 - Core unit test (emulator): `make -C core test TESTOPTS=test_apps.benchmark.slh.py`.
 - Device: `pytest tests/device_tests/test_benchmark_slh.py` (the sets are
   marked `slow`).
