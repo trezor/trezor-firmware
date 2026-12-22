@@ -375,6 +375,10 @@ pub(crate) fn wots_adrs<B: Backend + ?Sized>(
 /// slots (the firmware's HASH-only image, as the C's `SLH_GENERIC_WOTS`).
 pub(crate) const DECLINED_GENERIC: bool = MAX_WOTS_LEN > 35;
 
+/// The same for the whole-tree FORS slot: the HASH backend's declines a
+/// tree higher than its stack of 24 nodes.
+const FORS_DECLINED_GENERIC: bool = MAX_TREE_H > 24;
+
 /// F^steps(x) along one WOTS chain, in place.
 #[inline]
 #[cfg_attr(slh_hot, optimize(speed))]
@@ -970,10 +974,11 @@ pub(crate) fn prune_up<B: Backend + ?Sized>(
 // ---------------------------------------------------------------------------
 
 /// A FORS tree's leaves (`fts_leaf_ctx`): F of the secret at offset + idx.
+/// `plat`: for the random delays (the backend's slot has none).
 struct ForsLeaves<'a, B: ?Sized, P: ?Sized> {
     b: &'a B,
     hc: &'a HashCtx,
-    plat: &'a mut P,
+    plat: Option<&'a mut P>,
     offset: u32,
     /// The FORS_PRF and FORS_TREE addresses of the key pair.
     prf: Adrs,
@@ -993,8 +998,11 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Leaves for ForsLeaves<'_, B, P> 
         let li = self.offset + idx;
         let mut sk = [0u8; MAX_N];
         let sk = &mut sk[..n];
-        if config::RANDOM_DELAYS && idx & 15 == 0 {
-            jitter(b, hc, self.plat, config::JITTER_LEAF_BITS);
+        if config::RANDOM_DELAYS
+            && idx & 15 == 0
+            && let Some(plat) = self.plat.as_deref_mut()
+        {
+            jitter(b, hc, plat, config::JITTER_LEAF_BITS);
         }
         if cfg!(slh_bulk) && self.bulk {
             b.prf_next(&mut self.ps, sk);
@@ -1012,6 +1020,75 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Leaves for ForsLeaves<'_, B, P> 
         self.leaf.set_word(3, li);
         b.thash(hc, out, &self.leaf, sk);
         wipe(sk);
+    }
+}
+
+/// A whole FORS tree of 2^height leaves at offset by the core's walk: the
+/// root, and the nodes `out` asks for (the backends' default `fors_tree`
+/// slot). `prf` and `node`: the FORS_PRF and FORS_TREE addresses of the key
+/// pair.
+#[allow(clippy::too_many_arguments)]
+#[cfg_attr(not(slh_hw_fors_tree), allow(dead_code))]
+pub(crate) fn fors_tree_generic<B: Backend + ?Sized>(
+    b: &B,
+    hc: &HashCtx,
+    root: &mut [u8],
+    height: u32,
+    offset: u32,
+    prf: &Adrs,
+    node: &Adrs,
+    out: TreeOut<'_>,
+    bulk: bool,
+) {
+    let plat = None::<&mut NoPlatform>;
+    fors_tree_walk(b, hc, plat, root, height, offset, prf, node, out, bulk);
+}
+
+/// [`fors_tree_generic`], its leaves with the platform's random delays.
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn fors_tree_walk<B: Backend + ?Sized, P: Platform + ?Sized>(
+    b: &B,
+    hc: &HashCtx,
+    plat: Option<&mut P>,
+    root: &mut [u8],
+    height: u32,
+    offset: u32,
+    prf: &Adrs,
+    node: &Adrs,
+    out: TreeOut<'_>,
+    bulk: bool,
+) {
+    let mut f = ForsLeaves {
+        b,
+        hc,
+        plat,
+        offset,
+        prf: *prf,
+        leaf: *node,
+        bulk,
+        want: out.auth_leaf,
+        sk_out: out.sk_out,
+        ps: Stream::default(),
+    };
+    if cfg!(slh_bulk) && bulk {
+        f.prf.set_word(3, offset);
+        b.prf_begin(&mut f.ps, hc, &f.prf);
+    }
+    let mut node_a = *node;
+    tree_build(
+        b,
+        hc,
+        root,
+        height,
+        &mut node_a,
+        offset,
+        leaves!(&mut f),
+        out.auth,
+        out.auth_leaf,
+    );
+    if cfg!(slh_bulk) && bulk {
+        f.ps.wipe();
     }
 }
 
@@ -1036,57 +1113,48 @@ pub(crate) fn fors_sign_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
     let offset = (i as u32) << a;
     let bulk = p.bulk() && b.has_prf_stream();
     let (sk_part, auth) = out.split_at_mut(n);
-    let mut f = ForsLeaves {
-        b,
-        hc,
-        plat,
-        offset,
-        prf: wots_adrs(b, types::FORS_PRF, 0, t0, l0),
-        leaf: wots_adrs(b, types::FORS_TREE, 0, t0, l0),
-        bulk,
-        want,
-        sk_out: None,
-        ps: Stream::default(),
-    };
-    if bulk {
-        f.sk_out = Some(sk_part);
+    let mut prf_a = wots_adrs(b, types::FORS_PRF, 0, t0, l0);
+    let leaf_a = wots_adrs(b, types::FORS_TREE, 0, t0, l0);
+    let mut sk_out = if bulk {
+        Some(sk_part)
     } else {
         // The signed leaf's secret.
-        f.prf.set_word(3, offset + want);
-        prf(b, hc, sk_part, &f.prf);
-        f.prf.set_word(3, 0);
-    }
-    // The backend's whole-tree slot: only the HASH backend's (in a build
-    // that has it), and with random delays the core's walk, whose leaves
-    // have the hook.
-    if cfg!(slh_hw_fors_tree) && !config::RANDOM_DELAYS {
+        prf_a.set_word(3, offset + want);
+        prf(b, hc, sk_part, &prf_a);
+        prf_a.set_word(3, 0);
+        None
+    };
+    // The backend's slot (the core's walk by default) in a build that has
+    // the HASH backend's; without it, or with random delays (the platform's
+    // hook at the leaves), the core's walk.
+    if config::RANDOM_DELAYS || !cfg!(slh_hw_fors_tree) {
         let slot_out = TreeOut {
-            auth: Some(&mut *auth),
+            auth: Some(auth),
             auth_leaf: want,
-            sk_out: f.sk_out.as_deref_mut(),
+            sk_out,
         };
-        if b.fors_tree(hc, root, a, offset, &f.prf, &f.leaf, slot_out, bulk) {
-            return;
+        let plat = Some(plat);
+        fors_tree_walk(b, hc, plat, root, a, offset, &prf_a, &leaf_a, slot_out, bulk);
+        return;
+    }
+    let slot_out = TreeOut {
+        auth: Some(&mut *auth),
+        auth_leaf: want,
+        sk_out: sk_out.as_deref_mut(),
+    };
+    if !b.fors_tree(hc, root, a, offset, &prf_a, &leaf_a, slot_out, bulk) {
+        // Declined: the HASH backend's walk, for a tree higher than its
+        // stack of 24 nodes.
+        if FORS_DECLINED_GENERIC {
+            let slot_out = TreeOut {
+                auth: Some(auth),
+                auth_leaf: want,
+                sk_out,
+            };
+            fors_tree_generic(b, hc, root, a, offset, &prf_a, &leaf_a, slot_out, bulk);
+        } else {
+            wipe(root);
         }
-    }
-    if bulk {
-        f.prf.set_word(3, offset);
-        b.prf_begin(&mut f.ps, hc, &f.prf);
-    }
-    let mut node_a = f.leaf;
-    tree_build(
-        b,
-        hc,
-        root,
-        a,
-        &mut node_a,
-        offset,
-        leaves!(&mut f),
-        Some(auth),
-        want,
-    );
-    if bulk {
-        f.ps.wipe();
     }
 }
 

@@ -468,11 +468,13 @@ impl Params {
     /// SK.seed length, and a set with a scheme's own message mode only on
     /// that scheme's backend (which computes no other set).
     pub fn backend_fits<B: Backend + ?Sized>(&self, backend: &B) -> bool {
-        if self.sk_bytes() != self.n() && !backend.long_sk() {
+        // The stored lengths: the verdict is for any set, valid or not.
+        let n = usize::from(self.n);
+        if self.sk_len != 0 && usize::from(self.sk_len) != n && !backend.long_sk() {
             return false;
         }
         let max_n = backend.max_n();
-        if max_n != 0 && self.n() > max_n {
+        if max_n != 0 && n > max_n {
             return false;
         }
         match backend.dedicated_mode() {

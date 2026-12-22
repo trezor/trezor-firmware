@@ -343,9 +343,7 @@ fn only_n16() {
         p.is_valid(),
         trezor_slh::MAX_N >= 20 && trezor_slh::MAX_WOTS_LEN >= 43
     );
-    if p.is_valid() {
-        assert!(!p.backend_fits(&*hw));
-    }
+    assert!(!p.backend_fits(&*hw));
     let mut p = set("sk32", &[(3, 3), (3, 3)], 35, 16, 0, 4, 4);
     p.sk_len = 32;
     assert!(!p.backend_fits(&*hw));

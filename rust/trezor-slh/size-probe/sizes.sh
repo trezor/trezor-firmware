@@ -2,6 +2,7 @@
 # Builds a size-probe configuration and lists its flash by module and
 # function: `./sizes.sh <config> [modules|funcs|all]`. Configurations:
 #   small, fast-z      the firmware's (defines, the HASH backend, opt z)
+#   smallft, bare-smallft   small with hw-unroll and hw-fors-tree (the default)
 #   bare-small, bare-fast-z   the same without any countermeasure
 #   bonsai-small, bonsai-fast-z, eip8141-small   the same with the scheme
 #   sw-small, sw-fast-z, sw-bare-small   the same on the software SHA-2
@@ -14,6 +15,10 @@ what=${2:-modules}
 T=thumbv8m.main-none-eabihf
 SMALL="SLH_COUNT_REFUSALS=1 SLH_SMALL=1 SLH_RUST_EXTERN=1 SLH_RUST_TRIM=1"
 FAST="SLH_COUNT_REFUSALS=1 SLH_SMALL=0 SLH_RUST_EXTERN=1 SLH_RUST_TRIM=1 SLH_RUST_HOT=1 SLH_RUST_HW_UNROLL=1"
+# smallft: small with the HASH backend's unrolled register writes and its
+# FORS-tree walk (the firmware's default variant; its assembly WOTS routine
+# is the glue's).
+FT="SLH_RUST_HW_UNROLL=1 SLH_RUST_HW_FORS_TREE=1"
 OFF="SLH_HAVE_VERIFY=0 SLH_HAVE_REDUNDANT=0 SLH_FAULT_HARDENING=0 SLH_COUNT_REFUSALS=0 SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0 SLH_SHUFFLE_LEAVES=0 SLH_SHUFFLE_CHAINS=0 SLH_PROGRESS_BY_WORK=0"
 # A scheme on top (the HASH backend stays for SHA-2), its limits as the
 # firmware's matrix sets them.
@@ -24,6 +29,8 @@ feats="--no-default-features --features defines,hw"
 case "$cfg" in
   small) defs="$SMALL" ;;
   fast-z) defs="$FAST" ;;
+  smallft) defs="$SMALL $FT" ;;
+  bare-smallft) defs="$SMALL $FT $OFF" ;;
   bare-small) defs="$SMALL $OFF" ;;
   bare-fast-z) defs="$FAST $OFF" ;;
   sw-small) defs="$SMALL"; feats="--no-default-features --features defines" ;;

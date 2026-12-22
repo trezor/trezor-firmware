@@ -13,8 +13,10 @@
 //! `chain` and `wots_leaf` run the core's generic code (one copy, on the
 //! backend as a trait object): an image links that code only if it has a
 //! backend that keeps a default, as the C's `SLH_GENERIC_WOTS`. The default
-//! `fors_leaf`, `fors_tree` and PRF stream decline, and the core runs its
-//! generic code, as a NULL slot in the C table.
+//! `fors_tree` likewise runs the core's walk over a FORS tree's leaves, in
+//! a build where the core asks that slot. The default `fors_leaf` and PRF
+//! stream decline, and the core runs its generic code, as a NULL slot in
+//! the C table.
 
 #[cfg(slh_bonsai)]
 mod b2;
@@ -391,10 +393,14 @@ pub trait Backend: AsBackend {
         let _ = (hc, out, prf, leaf, idx);
         false
     }
-    /// Optional: a whole FORS tree of 2^height leaves at offset, built as
-    /// the core's treehash builds it: the root, and the nodes `out` asks
-    /// for. With `bulk`, the secrets come from one PRF stream per tree
-    /// (word 3 = offset), in leaf order. False: declined.
+    /// A whole FORS tree of 2^height leaves at offset, built as the core's
+    /// treehash builds it: the root, and the nodes `out` asks for. `prf` and
+    /// `node` hold the FORS_PRF and FORS_TREE addresses with layer, tree
+    /// and key pair. With `bulk`, the secrets come from one PRF stream per
+    /// tree (word 3 = offset), in leaf order. The slot is asked only in a
+    /// build that has the HASH backend's (`slh_hw_fors_tree`: the fast
+    /// builds, or SLH_RUST_HW_FORS_TREE=1); there the default is the core's
+    /// walk over the leaves. False: declined, as `chain`.
     #[allow(clippy::too_many_arguments)]
     fn fors_tree(
         &self,
@@ -407,8 +413,17 @@ pub trait Backend: AsBackend {
         out: TreeOut<'_>,
         bulk: bool,
     ) -> bool {
-        let _ = (hc, root, height, offset, prf, node, out, bulk);
-        false
+        #[cfg(slh_hw_fors_tree)]
+        {
+            let b = slot_backend!(self);
+            crate::core::fors_tree_generic(b, hc, root, height, offset, prf, node, out, bulk);
+            true
+        }
+        #[cfg(not(slh_hw_fors_tree))]
+        {
+            let _ = (hc, root, height, offset, prf, node, out, bulk);
+            false
+        }
     }
     /// Whether the backend has the bulk PRF stream (`prf_begin`,
     /// `prf_next`).
