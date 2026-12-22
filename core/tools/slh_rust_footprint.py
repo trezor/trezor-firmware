@@ -32,8 +32,8 @@ measured from secmon.map:
 Matrices (--matrix):
 - switches: every switch against the best fast and the best small
   baseline (one changed at a time), every build × opt-level;
-- schemes: minimal (128s, SHRINCS), default (128s, leanSPHINCS-128,
-  Bonsai), each scheme added to minimal, every scheme, at both baselines
+- schemes: minimal (128s, SHRINCS), default (minimal with leanSPHINCS-160
+  and Bonsai), each scheme added to minimal, every scheme, at both baselines
   and opt-levels 3 and z;
 - countermeasures: each countermeasure left out of minimal (and the
   off-by-default ones on), at both baselines, with the C's numbers from the
@@ -90,12 +90,12 @@ SWITCHES = {
     "xxl": "SLH_RUST_XXL=1 SLH_SMALL=0",
 }
 # minimal: the sets every build has (128s, SHRINCS). default: the sets a
-# wallet build is expected to carry, 128s with leanSPHINCS-128 and Bonsai.
+# wallet build is expected to carry: those two with leanSPHINCS-160 (the set
+# EIP-8141's frame transactions pin) and Bonsai.
 SCHEMES = {
     "minimal": "",
-    "default": "SLH_HAVE_SHRINCS=0 SLH_HAVE_LEANSPHINCS128=1 SLH_HAVE_BONSAI=1 "
-    "SLH_HASH_KECCAK=1 SLH_MAX_N=20 SLH_MAX_K=24 SLH_MAX_TREE_H=16 "
-    "SLH_MAX_WOTS_LEN=64",
+    "default": "SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 "
+    "SLH_MAX_N=20 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53",
     "+leansphincs160": "SLH_HAVE_LEANSPHINCS160=1 SLH_HASH_KECCAK=1 SLH_MAX_N=20 SLH_MAX_K=17 "
     "SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=40",
     "+bonsai": "SLH_HAVE_BONSAI=1 SLH_MAX_N=20 SLH_MAX_K=18 SLH_MAX_TREE_H=20 "

@@ -396,7 +396,7 @@ jobs:
   # the default variant (small, the image's primitives, HASH unrolled, FORS
   # tree slot, opt-level z) with the production-shaped glue: flash per scheme
   # and per countermeasure, next to the C's numbers of the same builds. Rows:
-  # minimal (128s, SHRINCS), default (128s, leanSPHINCS-128, Bonsai), each
+  # minimal (128s, SHRINCS), default (those with leanSPHINCS-160 and Bonsai), each
   # other row as its difference from minimal. Every variant is two secmon builds (with and without the
   # Rust signer), so a push measures the default variant's baseline only; the
   # fast baseline and the build switches: slh_rust_footprint.py --bases, --matrix.
