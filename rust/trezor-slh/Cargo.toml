@@ -65,6 +65,12 @@ hw-unroll = []
 # The HASH backend's FORS-tree walk in a small build (SLH_RUST_HW_FORS_TREE=1
 # with `defines`); fast builds always have it.
 hw-fors-tree = []
+# The HASH backend's WOTS key in one routine (SLH_RUST_HW_WOTS_ONE=1 with
+# `defines`): all chains of a key without a call, the value in registers,
+# the rest read from words patched in place while the engine hashes. What
+# the firmware assembly (SLH_RUST_ASM_WOTS) does, in safe Rust; built for
+# speed whatever the crate's opt-level (nightly's optimize attribute).
+hw-wots-one = []
 extern-host = ["extern-primitives", "trezor-slh-ffi/host-c"]
 # One primitive each (the firmware's multi-variant benchmark instances).
 extern-sha256 = ["dep:trezor-slh-ffi"]

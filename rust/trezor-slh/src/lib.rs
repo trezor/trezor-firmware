@@ -38,7 +38,7 @@
 //! (leanSPHINCS, on Keccak-256), and SP 800-230's 128-24 set (`p128-24`).
 //! Not ported: the STM32 HASH-peripheral backend.
 
-#![cfg_attr(slh_hot, feature(optimize_attribute))]
+#![cfg_attr(any(slh_hot, slh_hw_wots_one), feature(optimize_attribute))]
 #![no_std]
 #![forbid(unsafe_code)]
 

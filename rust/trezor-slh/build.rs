@@ -201,6 +201,12 @@ fn main() {
             f("hw-unroll")
                 || (from_defines && define("SLH_RUST_HW_UNROLL").is_some_and(|v| v != "0")),
         ),
+        // The HASH backend's WOTS key in one routine (SLH_RUST_HW_WOTS_ONE=1).
+        (
+            "slh_hw_wots_one",
+            f("hw-wots-one")
+                || (from_defines && define("SLH_RUST_HW_WOTS_ONE").is_some_and(|v| v != "0")),
+        ),
     ];
     for (name, on) in cfgs {
         println!("cargo::rustc-check-cfg=cfg({name})");

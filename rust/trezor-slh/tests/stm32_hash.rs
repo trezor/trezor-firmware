@@ -66,6 +66,98 @@ fn wots_chains_routine() {
     assert!(s1 == s2);
 }
 
+/// The WOTS key in one Rust routine (`hw-wots-one`, the register sequence
+/// on the engine model): the same keys and signatures as the software
+/// backend and as the assembly's specification, the chains in shuffled
+/// orders too (the signer's own, from the platform's randomness, and every
+/// start and stride here).
+#[cfg(slh_hw_wots_one)]
+#[test]
+fn wots_one_routine() {
+    let hw = hw();
+    let spec = Box::new(Stm32Hash::new(EngineModel::with_asm()));
+    let p = &PARAMS_128S;
+    let seed: Vec<u8> = (0..48).map(|i| (i * 29 + 11) as u8).collect();
+    let mut c1 = vec![0u8; p.top_cache_bytes()];
+    let (mut c2, mut c3) = (c1.clone(), c1.clone());
+    let k1 = trezor_slh::keygen(p, &Sha2, &seed, Some(&mut c1)).unwrap();
+    let before = hw.regs().digests();
+    let k2 = trezor_slh::keygen(p, &*hw, &seed, Some(&mut c2)).unwrap();
+    // 512 WOTS keys of 35 chains (a PRF and 15 F each) and T_len, 511 nodes.
+    assert_eq!(hw.regs().digests() - before, 512 * (35 * 16 + 1) + 511);
+    let k3 = trezor_slh::keygen(p, &*spec, &seed, Some(&mut c3)).unwrap();
+    assert_eq!(k1.pk_root, k2.pk_root);
+    assert_eq!(k1.pk_root, k3.pk_root);
+    assert!(c1 == c2 && c1 == c3);
+    let msg = pattern(57, 4);
+    let mut s1 = vec![0u8; p.sig_bytes()];
+    let mut s2 = s1.clone();
+    let mut modes = vec![];
+    if !config::REQUIRE_REDUNDANT {
+        modes.push(SignMode::Fast);
+    }
+    if config::HAVE_REDUNDANT {
+        modes.push(SignMode::Redundant);
+    }
+    for m in modes {
+        for tc in [None, Some(&c1[..])] {
+            let mut pl = Mock::new();
+            trezor_slh::sign_checked(p, &Sha2, &mut *pl, m, &k1, &msg, None, tc, &mut s1).unwrap();
+            let mut pl = Mock::new();
+            trezor_slh::sign_checked(p, &*hw, &mut *pl, m, &k1, &msg, None, tc, &mut s2).unwrap();
+            assert!(s1 == s2, "{m:?}");
+        }
+    }
+    let n = 16;
+    assert!(trezor_slh::verify(
+        p,
+        &*hw,
+        &k1.pk_seed[..n],
+        &k1.pk_root[..n],
+        &msg,
+        &s2
+    ));
+    // WOTS keys in the chain orders of a start and a stride (one that
+    // reaches every chain, as the shuffle's), and of fewer chains and
+    // other step counts.
+    fn gcd(a: u8, b: u8) -> u8 {
+        if b == 0 { a } else { gcd(b, a % b) }
+    }
+    let pk: Vec<u8> = (0..16).map(|i| 3 * i + 1).collect();
+    let sk: Vec<u8> = (0..16).map(|i| 0xf0 - 5 * i).collect();
+    let (hs, hh, ha) = (
+        HashCtx::new(&Sha2, &pk, &sk),
+        HashCtx::new(&*hw, &pk, &sk),
+        HashCtx::new(&*spec, &pk, &sk),
+    );
+    let (mut x, mut y, mut z) = ([0u8; 16], [0u8; 16], [0u8; 16]);
+    let mut orders = 0;
+    for (len, w) in [(35u8, 16u8), (32, 16), (1, 2), (20, 255), (35, 1)] {
+        for start in [0u8, 1, 17, 34, 99, 255] {
+            for stride in [0u8, 1, 2, 3, 12, 34, 35, 36, 250] {
+                if stride % len != 0 && gcd(stride % len, len) != 1 {
+                    continue;
+                }
+                orders += 1;
+                let wp = WotsParams {
+                    len,
+                    w,
+                    bulk: false,
+                    start,
+                    stride,
+                };
+                let (layer, tree, keypair) = (u32::from(start % 7), 0x1122334455667788, 300);
+                trezor_slh::wots_pk(&Sha2, &hs, &mut x, &wp, layer, tree, keypair);
+                trezor_slh::wots_pk(&*hw, &hh, &mut y, &wp, layer, tree, keypair);
+                trezor_slh::wots_pk(&*spec, &ha, &mut z, &wp, layer, tree, keypair);
+                assert_eq!(x, y, "WOTS key {len} {w} {start} {stride}");
+                assert_eq!(x, z, "WOTS key {len} {w} {start} {stride} (spec)");
+            }
+        }
+    }
+    assert_eq!(orders, 6 * (8 + 4 + 9 + 3 + 8));
+}
+
 /// Every hash-level operation: F, H, PRF, T in uneven pieces, chains,
 /// WOTS keys (in any chain order), FORS leaves; as the software backend.
 #[test]
