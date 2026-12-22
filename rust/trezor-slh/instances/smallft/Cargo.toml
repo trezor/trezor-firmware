@@ -15,7 +15,11 @@ name = "trezor_slh_smallft"
 path = "../../src/lib.rs"
 
 [features]
-default = ["sha2", "verify", "redundant", "unit-check", "harden-infect", "harden-counts", "harden-copy", "harden-poison", "harden-lockout", "count-refusals", "shuffle-fors", "shuffle-wots", "shuffle-leaves", "shuffle-chains", "shrincs", "bonsai", "leansphincs160", "stm32-hash", "small", "hw-unroll", "hw-fors-tree", "extern-sha256", "extern-keccak"]
+default = ["sha2", "verify", "redundant", "unit-check", "harden-infect", "harden-counts", "harden-copy", "harden-poison", "harden-lockout", "count-refusals", "shuffle-fors", "shuffle-wots", "shuffle-leaves", "shuffle-chains", "shrincs", "bonsai", "leansphincs160", "stm32-hash", "small", "hw-unroll", "hw-fors-tree", "extern-sha256", "extern-keccak", "blake2s-unroll"]
+# A production build (trezor-slh's `production`, sec's `production`).
+production = []
+blake2s-unroll = []
+blake2b-unroll = []
 # The three configurations (lib.rs), the same outputs:
 # - fast (neither feature): one copy of the core behind `&dyn Backend` and
 #   `&dyn Platform`, the fast primitives (unrolled SHA-256, sha2-opt slots);

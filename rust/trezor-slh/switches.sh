@@ -66,6 +66,8 @@ CONFIGS=(
   "ci-xxl|$BASE,count-refusals,xxl"
   "require-redundant|$BASE,require-redundant"
   "per-step-small|$BASE,redundant-per-step,small"
+  # A production build (sec's `production`): require-redundant on by itself.
+  "production|$BASE,count-refusals,production"
   # The firmware's 128s and SHRINCS profile: its limits (third field: the
   # defines), so n is a constant and the HASH backend's slots have no
   # generic WOTS behind them; the tests check the sets within the limits.

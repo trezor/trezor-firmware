@@ -73,7 +73,13 @@ mldsa44 = ["crypto/mldsa"]
 nrf_auth = []
 optiga = ["sys/i2c_bus", "time_estimate"]
 optiga_testing = []
-production = ["sys/production"]
+production = [
+    "sys/production",
+    # The Rust signer's half of the rule: redundant signing only.
+    "trezor-slh?/production",
+    "trezor-slh-ext?/production",
+    "trezor-slh-smallft?/production",
+]
 rdi = []
 secmon_verification = []
 secret = []

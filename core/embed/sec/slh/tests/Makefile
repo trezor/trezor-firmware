@@ -315,6 +315,21 @@ production: test_slh_production
 	  echo "PRODUCTION=1 $$sw: refused at build time, ok"; \
 	done
 
+# The Rust signer's half (trezor-slh's `production`, from sec's): a
+# production build with redundancy, or require-redundant, off does not
+# compile; its tests run in switches.sh (`production`).
+PROD_RUST := cargo check --quiet --no-default-features
+production_rust:
+	@cd $(ROOT)/rust/trezor-slh && $(PROD_RUST) --features sha2,redundant,production && \
+	  echo "production with redundant: builds, ok"
+	@cd $(ROOT)/rust/trezor-slh && $(PROD_RUST) --features sha2,production 2>&1 \
+	  | grep -q "sign redundantly only" || { echo "production without redundant: built"; exit 1; }
+	@echo "production without redundant: refused at build time, ok"
+	@cd $(ROOT)/rust/trezor-slh && SLH_DEFINES_SECURE="SLH_REQUIRE_REDUNDANT=0" $(PROD_RUST) \
+	  --features sha2,redundant,defines,production 2>&1 | grep -q "sign redundantly only" \
+	  || { echo "production with SLH_REQUIRE_REDUNDANT=0: built"; exit 1; }
+	@echo "production with SLH_REQUIRE_REDUNDANT=0: refused at build time, ok"
+
 # SLIP 27 / SLIP 28 test vectors (slip28_vectors.py), public keys by this
 # framework's key generation, into slip28_vectors.json and .md;
 # SLIP27_VECTORS="<vectors.json> ..." also checks published SLIP 27 vectors.
@@ -327,7 +342,7 @@ slip28: slip27_keygen
 	$(PYTHON) slip28_vectors.py --markdown slip28_vectors.md \
 		$(foreach v,$(SLIP27_VECTORS),--check-slip27 $(v)) > slip28_vectors.json
 
-.PHONY: hw_wots_unicorn test_secure_bench_rust_multi test slip28 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_glue_lib test_secure_bench_rust production
+.PHONY: hw_wots_unicorn test_secure_bench_rust_multi test slip28 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_glue_lib test_secure_bench_rust production production_rust
 
 # The shuffles against the same fault at the same pass-relative offset in
 # both redundant computations (test_slh_shuffle_fault.c): a binary per

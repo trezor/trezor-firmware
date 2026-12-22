@@ -50,6 +50,14 @@
 #[cfg(all(slh_small, not(slh_dyn)))]
 compile_error!("the features `xxl` and `small` exclude each other");
 
+// The rule of slh_config.h, for the Rust signer: a production build signs
+// redundantly only (`production` turns `require-redundant` on).
+#[cfg(all(slh_production, not(all(slh_redundant, slh_require_redundant))))]
+compile_error!(
+    "production builds sign redundantly only: `redundant` and `require-redundant` must be on \
+     (SLH_HAVE_REDUNDANT=1, SLH_REQUIRE_REDUNDANT=1)"
+);
+
 // The backend and platform types public functions take: any (fast), or
 // trait objects (small, one copy of the core).
 #[cfg(not(slh_dyn))]

@@ -110,11 +110,15 @@ fn main() {
     // (slh_config.h's names and defaults; SLH_FAULT_HARDENING=0 turns the
     // SLH_HARDEN_* defaults off), so a build selects them as the C's.
     let hardening = define("SLH_FAULT_HARDENING").is_none_or(|v| v != "0");
+    // A production build (the firmware's `production`) signs redundantly
+    // only: require-redundant defaults to on, and lib.rs stops a build that
+    // has it off or has no redundancy (slh_config.h's rule for the C).
+    let production = f("production");
     let cm = |feature: &str| -> bool {
         let (name, default) = match feature {
             "verify" => ("SLH_HAVE_VERIFY", true),
             "redundant" => ("SLH_HAVE_REDUNDANT", true),
-            "require-redundant" => ("SLH_REQUIRE_REDUNDANT", false),
+            "require-redundant" => ("SLH_REQUIRE_REDUNDANT", production),
             "redundant-per-step" => ("SLH_REDUNDANT_PER_STEP", false),
             "whole-pass1-hash" => ("SLH_WHOLE_PASS1_HASH", false),
             "unit-check" => ("SLH_WHOLE_UNIT_CHECK", true),
@@ -132,7 +136,13 @@ fn main() {
             "random-delays" => ("SLH_RANDOM_DELAYS", false),
             _ => unreachable!("{feature}"),
         };
-        f(feature) || (from_defines && define(name).map_or(default, |v| v != "0"))
+        f(feature)
+            || if from_defines {
+                define(name).map_or(default, |v| v != "0")
+            } else {
+                // Without `defines` only the default production adds.
+                feature == "require-redundant" && production
+            }
     };
     let redundant = cm("redundant");
     let per_step = redundant && cm("redundant-per-step");
@@ -156,6 +166,7 @@ fn main() {
         ("slh_verify", cm("verify")),
         ("slh_redundant", redundant),
         ("slh_require_redundant", cm("require-redundant")),
+        ("slh_production", production),
         ("slh_per_step", per_step),
         ("slh_pass1_hash", pass1_hash),
         ("slh_unit_check", unit_check),
@@ -218,6 +229,20 @@ fn main() {
         ),
         ("slh_pruning", !trim || bonsai || leansphincs160),
         ("slh_bulk", !trim || leansphincs160),
+        // The BLAKE2 compressions unrolled, each on its own: the features,
+        // or with `defines` SLH_RUST_BLAKE2S_UNROLL / _BLAKE2B_UNROLL (the
+        // variant's and the model's, variants.txt; the variant none: as
+        // `small` had them, rolled in a small build).
+        (
+            "slh_blake2s_unroll",
+            f("blake2s-unroll")
+                || (from_defines && rdef("SLH_RUST_BLAKE2S_UNROLL").map_or(!small, |v| v != "0")),
+        ),
+        (
+            "slh_blake2b_unroll",
+            f("blake2b-unroll")
+                || (from_defines && rdef("SLH_RUST_BLAKE2B_UNROLL").map_or(!small, |v| v != "0")),
+        ),
         // The HASH backend's register writes straight-line (SLH_RUST_HW_UNROLL=1).
         (
             "slh_hw_unroll",

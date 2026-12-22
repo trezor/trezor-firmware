@@ -139,6 +139,8 @@
 // SLH_REQUIRE_REDUNDANT defaults to 1, and a build that turns it or
 // SLH_HAVE_REDUNDANT off does not compile. Development builds (and the
 // benchmark's single-pass operations) may leave it off, the default there.
+// The Rust signer (rust/trezor-slh) has the same rule, through sec's
+// `production` feature.
 #if defined(PRODUCTION) && PRODUCTION
 #define SLH_PRODUCTION 1
 #else

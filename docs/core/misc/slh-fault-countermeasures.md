@@ -399,9 +399,12 @@ In `inc/sec/slh_config.h`; set per build with `SLH_DEFINES_SECURE`.
   production builds sign redundantly only** (BIP 363). With the firmware's
   `PRODUCTION=1` (the `production` feature) it defaults to on, and a
   production build that turns it or `SLH_HAVE_REDUNDANT` off does not
-  compile (`#error`). Development builds may leave it off; the benchmark
-  build does, as it times single passes too. Checked by `make production` in
-  `tests/`.
+  compile (`#error`). The Rust signer follows the same rule: sec's
+  `production` feature turns on trezor-slh's `production`, which turns
+  `require-redundant` on and stops a build with it or `redundant` off
+  (`compile_error!`). Development builds may leave it off; the benchmark
+  build does, as it times single passes too. Checked by `make production`
+  and `make production_rust` in `tests/`, and switches.sh's `production`.
 - `SLH_WHOLE_UNIT_CHECK`, `SLH_REDUNDANT_PER_STEP`, `SLH_WHOLE_PASS1_HASH`:
   the mode.
 - `SLH_FAULT_HARDENING`, `SLH_FAULT_LIMIT`: the comparison hardening and the

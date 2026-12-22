@@ -142,7 +142,7 @@ jobs:
         run: |
           set -o pipefail
           for c in defaults defaults-small all-on all-on-small all-off all-off-small ci ci-small \
-              default-variant; do
+              default-variant production; do
             echo "== $c"
             $NIX_RUN bash -c "cd rust/trezor-slh && ONLY=$c SLH_VECTORS=$RUNNER_TEMP/slh-vectors ./switches.sh test"
           done |& tee rust-switches.log
@@ -152,6 +152,7 @@ jobs:
           $NIX_RUN make -C core/embed/sec/slh/tests rust_xcheck |& tee rust-xcheck.log
           git diff --exit-code rust/trezor-slh/tests/data/xcheck.txt |& tee -a rust-xcheck.log
           $NIX_RUN make -C core/embed/sec/slh/tests test_secure_bench_rust |& tee rust-secure-bench.log
+          $NIX_RUN make -C core/embed/sec/slh/tests production_rust |& tee rust-production.log
       - name: Summary
         if: always()
         run: |

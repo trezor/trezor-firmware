@@ -28,6 +28,8 @@ default = [
     "shuffle-leaves",
     "shuffle-chains",
     "shrincs",
+    "blake2s-unroll",
+    "blake2b-unroll",
 ]
 # The three configurations (lib.rs), the same outputs:
 # - fast (neither feature): one copy of the core behind `&dyn Backend` and
@@ -66,6 +68,13 @@ hw-unroll = []
 # The HASH backend's FORS-tree walk in a small build (SLH_RUST_HW_FORS_TREE=1
 # with `defines`); fast builds always have it.
 hw-fors-tree = []
+# The BLAKE2s and BLAKE2b compressions' rounds written out (fast), else one
+# G over a table (small), each on its own, whatever `small`
+# (SLH_RUST_BLAKE2S_UNROLL / SLH_RUST_BLAKE2B_UNROLL with `defines`, the
+# variant's and the model's otherwise: variants.txt). Bonsai's F, H and PRF
+# are BLAKE2s, its T BLAKE2b.
+blake2s-unroll = []
+blake2b-unroll = []
 extern-host = ["extern-primitives", "trezor-slh-ffi/host-c"]
 # One primitive each (the firmware's multi-variant benchmark instances).
 extern-sha256 = ["dep:trezor-slh-ffi"]
@@ -87,6 +96,12 @@ verify = []
 redundant = []
 # SLH_REQUIRE_REDUNDANT: refuse single-pass signing.
 require-redundant = []
+# A production build of the firmware (sec's `production`): signs
+# redundantly only, as the C signer's PRODUCTION=1 (slh_config.h). It turns
+# `require-redundant` on, and a build that has it off (SLH_REQUIRE_REDUNDANT=0
+# with `defines`) or has no `redundant` stops (compile_error!). Development
+# builds may leave it off.
+production = []
 # SLH_REDUNDANT_PER_STEP: each part twice, back to back.
 redundant-per-step = []
 # SLH_WHOLE_PASS1_HASH: whole signature, the first pass only hashed.
