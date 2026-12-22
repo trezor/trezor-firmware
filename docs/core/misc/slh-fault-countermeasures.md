@@ -395,9 +395,13 @@ In `inc/sec/slh_config.h`; set per build with `SLH_DEFINES_SECURE`.
 
 - `SLH_HAVE_REDUNDANT`, `SLH_HAVE_VERIFY`: the redundant computation and
   the verification (on).
-- `SLH_REQUIRE_REDUNDANT`: refuse single-pass signing. Off in the benchmark
-  build, which times single passes too; **a shipped signer sets it** (BIP
-  363).
+- `SLH_REQUIRE_REDUNDANT`: refuse single-pass signing. **The rule:
+  production builds sign redundantly only** (BIP 363). With the firmware's
+  `PRODUCTION=1` (the `production` feature) it defaults to on, and a
+  production build that turns it or `SLH_HAVE_REDUNDANT` off does not
+  compile (`#error`). Development builds may leave it off; the benchmark
+  build does, as it times single passes too. Checked by `make production` in
+  `tests/`.
 - `SLH_WHOLE_UNIT_CHECK`, `SLH_REDUNDANT_PER_STEP`, `SLH_WHOLE_PASS1_HASH`:
   the mode.
 - `SLH_FAULT_HARDENING`, `SLH_FAULT_LIMIT`: the comparison hardening and the

@@ -27,7 +27,7 @@ PYTHON ?= python3
 
 test: test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_shrincs \
 		test_slh_sign_per_step test_slh_sign_hash1 test_slh_sign_unitck \
-		test_shrincs_only test_secure_bench profiles
+		test_shrincs_only test_secure_bench profiles production
 	./test_slh_hash | $(PYTHON) check_slh_hash.py
 	./test_slh_sign
 	./test_slh_sign_count fault
@@ -249,7 +249,7 @@ test_secure_bench_rust: $(SECURE_SRCS) rust_glue_lib
 	./test_secure_bench_rust
 
 clean:
-	rm -f rust_xcheck test_secure_bench_rust slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_eip8504 test_eip8141 test_128_24 ref_sign_128_24.o bonsai_kat.txt eip8504_vectors.txt eip8141_vectors.txt acvp_vectors.txt ref.o ref_sign.o
+	rm -f rust_xcheck test_secure_bench_rust test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_eip8504 test_eip8141 test_128_24 ref_sign_128_24.o bonsai_kat.txt eip8504_vectors.txt eip8141_vectors.txt acvp_vectors.txt ref.o ref_sign.o
 	rm -rf shuffle_fault_out
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
@@ -290,6 +290,22 @@ switches: $(SECURE_SRCS)
 	  echo ok; \
 	done; rm -f test_secure_bench_sw
 
+# A production build (PRODUCTION=1) signs redundantly only (slh_config.h):
+# single-pass signing is refused, and a production build that turns
+# SLH_REQUIRE_REDUNDANT or SLH_HAVE_REDUNDANT off does not compile.
+PROD_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
+	test_slh_production.c
+test_slh_production: $(PROD_SRCS) ../inc/sec/slh_config.h
+	$(CC) $(CFLAGS) -DPRODUCTION=1 -o $@ $(PROD_SRCS)
+
+production: test_slh_production
+	./test_slh_production
+	@for sw in -DSLH_REQUIRE_REDUNDANT=0 -DSLH_HAVE_REDUNDANT=0; do \
+	  $(CC) $(CFLAGS) -DPRODUCTION=1 $$sw -fsyntax-only ../slh_signer.c 2>&1 \
+	    | grep -q "sign redundantly only" || { echo "PRODUCTION=1 $$sw: built"; exit 1; }; \
+	  echo "PRODUCTION=1 $$sw: refused at build time, ok"; \
+	done
+
 # SLIP 27 / SLIP 28 test vectors (slip28_vectors.py), public keys by this
 # framework's key generation, into slip28_vectors.json and .md;
 # SLIP27_VECTORS="<vectors.json> ..." also checks published SLIP 27 vectors.
@@ -302,7 +318,7 @@ slip28: slip27_keygen
 	$(PYTHON) slip28_vectors.py --markdown slip28_vectors.md \
 		$(foreach v,$(SLIP27_VECTORS),--check-slip27 $(v)) > slip28_vectors.json
 
-.PHONY: test_secure_bench_rust_multi test slip28 acvp bonsai eip8504 eip8141 official vectors profiles switches clean rust_xcheck rust_glue_lib test_secure_bench_rust
+.PHONY: test_secure_bench_rust_multi test slip28 acvp bonsai eip8504 eip8141 official vectors profiles switches clean rust_xcheck rust_glue_lib test_secure_bench_rust production
 
 # The shuffles against the same fault at the same pass-relative offset in
 # both redundant computations (test_slh_shuffle_fault.c): a binary per
