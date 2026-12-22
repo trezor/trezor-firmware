@@ -149,8 +149,8 @@ pm_status_t pm_init(bool inherit_state) {
     // Inherit the state left in backup RAM, normally by the bootloader.
     // Without recovery data, or with a state that cannot be resumed into,
     // start in PM_STATE_POWER_SAVE, the lowest active state.
-    if (recovery_ok && pm_state_inheritable(recovery.bootloader_exit_state)) {
-      drv->state = recovery.bootloader_exit_state;
+    if (recovery_ok && pm_state_inheritable(recovery.last_state)) {
+      drv->state = recovery.last_state;
     } else {
       drv->state = PM_STATE_POWER_SAVE;
     }
@@ -554,7 +554,7 @@ pm_status_t pm_store_data_to_backup_ram() {
 
   // Power manager state
   recovery.bat_critical = drv->battery_critical;
-  recovery.bootloader_exit_state = drv->state;
+  recovery.last_state = drv->state;
 
 #ifdef USE_RTC
   if (!rtc_get_timestamp(&recovery.last_capture_timestamp)) {
