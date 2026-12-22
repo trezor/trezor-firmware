@@ -143,9 +143,11 @@ pub(crate) fn tree_build<B, L>(
     L: Leaves + ?Sized,
 {
     let n = hc.n();
-    let mut stack = [0u8; MAX_TREE_H * MAX_N];
-    let mut pair = [0u8; 2 * MAX_N];
-    let mut node = [0u8; MAX_N];
+    // The pending nodes, a pair to hash and the current node: one buffer,
+    // zeroed in one call.
+    let mut buf = [0u8; (MAX_TREE_H + 3) * MAX_N];
+    let (stack, rest) = buf.split_at_mut(MAX_TREE_H * MAX_N);
+    let (pair, node) = rest.split_at_mut(2 * MAX_N);
     let node = &mut node[..n];
     for i in 0..(1u32 << height) {
         leaves.leaf(i, node);
@@ -188,9 +190,10 @@ pub(crate) fn tree_build<B, L>(
 const CUT_BITS: u32 = 5;
 
 /// A fresh random order of 0 .. count in order; false on a faulted draw
-/// (counted).
+/// (counted), or without a platform (signing has one).
 #[cfg_attr(slh_small, inline(never))]
-fn fresh_order<P: Platform + ?Sized>(plat: &mut P, order: &mut [u8], count: usize) -> bool {
+fn fresh_order<P: Platform + ?Sized>(plat: Option<&mut P>, order: &mut [u8], count: usize) -> bool {
+    let Some(plat) = plat else { return false };
     let ok = order
         .get_mut(..count)
         .is_some_and(|order| shuffle(plat, order));
@@ -200,12 +203,11 @@ fn fresh_order<P: Platform + ?Sized>(plat: &mut P, order: &mut [u8], count: usiz
     ok
 }
 
-/// A layer tree built in the shuffled orders: its leaves, the platform,
-/// the tree address and the path wanted (`auth` empty: none).
+/// A layer tree built in the shuffled orders: its leaves (with the
+/// platform), the tree address and the path wanted (`auth` empty: none).
 struct Shuffled<'a, 'x, B: ?Sized, P: ?Sized> {
-    x: &'a mut Xmss<'x, B>,
-    plat: &'a mut P,
-    adrs: Adrs,
+    x: &'a mut Xmss<'x, B, P>,
+    adrs: &'a mut Adrs,
     auth: &'a mut [u8],
     auth_leaf: u32,
 }
@@ -221,9 +223,13 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
         let n = self.x.hc.n();
         let f = height.min(CUT_BITS);
         let sub = height - f;
-        let mut nodes = [0u8; (1 << CUT_BITS) * MAX_N];
-        let mut up = [0u8; (1 << (CUT_BITS - 1)) * MAX_N];
-        let mut order = [0u8; 1 << CUT_BITS];
+        // The cut's nodes, a level's parents and an order: one buffer,
+        // zeroed and wiped in one call each.
+        const NODES: usize = (1 << CUT_BITS) * MAX_N;
+        const UP: usize = (1 << (CUT_BITS - 1)) * MAX_N;
+        let mut buf = [0u8; NODES + UP + (1 << CUT_BITS)];
+        let (nodes, rest) = buf.split_at_mut(NODES);
+        let (up, order) = rest.split_at_mut(UP);
         // The path's leaf within this subtree, if it is here.
         let rel = self.auth_leaf.wrapping_sub(first);
         let path = rel >> height == 0;
@@ -242,25 +248,30 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
                 }
                 self.adrs.set_word(2, level);
             }
-            if !fresh_order(self.plat, &mut order, count) {
+            if !fresh_order(self.x.plat.as_deref_mut(), order, count) {
                 break false;
             }
-            if round == 0 {
-                test_order(self.plat, 3, &mut order[..count]);
+            #[cfg(slh_test_hooks)]
+            if round == 0
+                && let Some(plat) = self.x.plat.as_deref_mut()
+            {
+                test_order(plat, 3, &mut order[..count]);
             }
             let mut done = 0u32;
             for &o in order.iter().take(count) {
                 let k = usize::from(o);
                 // Each one once, and only this subtree's.
                 if k >= count || (done >> k) & 1 != 0 {
-                    fault_detected(self.plat);
+                    if let Some(plat) = self.x.plat.as_deref_mut() {
+                        fault_detected(plat);
+                    }
                     break;
                 }
                 if round == 0 {
                     let at = first + ((k as u32) << sub);
                     let node = &mut nodes[k * n..k * n + n];
                     if sub == 0 {
-                        self.x.leaf(Some(&mut *self.plat), at, node);
+                        self.x.leaf(at, node);
                     } else if !self.tree(node, sub, at) {
                         break;
                     }
@@ -268,7 +279,7 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
                     self.adrs.set_word(3, (first >> level) + k as u32);
                     let pair = &nodes[2 * k * n..2 * k * n + 2 * n];
                     let parent = &mut up[k * n..k * n + n];
-                    self.x.b.thash(self.x.hc, parent, &self.adrs, pair);
+                    self.x.b.thash(self.x.hc, parent, self.adrs, pair);
                 }
                 done |= 1 << k;
             }
@@ -288,8 +299,7 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
         if ok {
             root.copy_from_slice(&nodes[..n]);
         }
-        wipe(&mut nodes);
-        wipe(&mut up);
+        wipe(&mut buf);
         ok
     }
 }
@@ -337,7 +347,7 @@ fn take<'a>(input: &mut &'a [u8], len: usize) -> Option<&'a [u8]> {
 /// Another type for an address of the same layer, tree and key pair
 /// (words 2 and 3 cleared).
 #[inline(never)]
-fn retype(a: &mut Adrs, t: u32, keypair: u32) {
+pub(crate) fn retype(a: &mut Adrs, t: u32, keypair: u32) {
     a.set_type(t);
     a.set_word(1, keypair);
 }
@@ -559,17 +569,23 @@ pub(crate) fn wots_sign<B: Backend + ?Sized, P: Platform + ?Sized>(
     sig: &mut [u8],
 ) -> Result<(), Error> {
     let n = p.n();
-    let len = p.wots_len();
+    // A valid set's (bounded here for the indices below).
+    let len = p.wots_len().min(MAX_WOTS_LEN);
     let mut digits = [0u8; MAX_WOTS_LEN];
     let Some(ctr) = wots_digits(p, b, hc, layer, tree, keypair, msg, &mut digits) else {
         return Err(Error::Grinding);
     };
     let chains = if p.wotsc() {
-        let (c, rest) = sig.split_at_mut(4);
-        c.copy_from_slice(&ctr.to_be_bytes());
+        let Some((c, rest)) = sig.split_first_chunk_mut::<4>() else {
+            return Err(Error::BufferTooSmall);
+        };
+        *c = ctr.to_be_bytes();
         rest
     } else {
         sig
+    };
+    let Some(chains) = chains.get_mut(..len * n) else {
+        return Err(Error::BufferTooSmall);
     };
     let mut sk = wots_adrs(b, types::WOTS_PRF, layer, tree, keypair);
     let mut a = wots_adrs(b, types::WOTS_HASH, layer, tree, keypair);
@@ -585,8 +601,7 @@ pub(crate) fn wots_sign<B: Backend + ?Sized, P: Platform + ?Sized>(
     let mut order = [0u8; MAX_WOTS_LEN];
     let mut done = [0u32; MAX_WOTS_LEN.div_ceil(32)];
     if shuffled {
-        if !shuffle(plat, &mut order[..len]) {
-            fault_detected(plat);
+        if !fresh_order(Some(&mut *plat), &mut order, len) {
             return Err(Error::Fault);
         }
         test_order(plat, 2, &mut order[..len]);
@@ -594,6 +609,7 @@ pub(crate) fn wots_sign<B: Backend + ?Sized, P: Platform + ?Sized>(
     // Each chain from its secret in a local buffer: only the value at the
     // digit reaches sig.
     let mut v = [0u8; MAX_N];
+    let v = &mut v[..n];
     let mut r = Ok(());
     for (c, &o) in order[..len].iter().enumerate() {
         let mut i = c;
@@ -607,18 +623,20 @@ pub(crate) fn wots_sign<B: Backend + ?Sized, P: Platform + ?Sized>(
             done[i / 32] |= 1 << (i % 32);
         }
         if bulk {
-            b.prf_next(&mut ps, &mut v[..n]);
+            b.prf_next(&mut ps, v);
         } else {
             sk.set_word(2, i as u32);
-            prf(b, hc, &mut v[..n], &sk);
+            prf(b, hc, v, &sk);
         }
         a.set_word(2, i as u32);
         jitter(b, hc, plat, 1);
-        chain(b, hc, &mut v[..n], &a, 0, u32::from(digits[i]));
-        chains[i * n..i * n + n].copy_from_slice(&v[..n]);
+        chain(b, hc, v, &a, 0, u32::from(digits[i]));
+        chains[i * n..i * n + n].copy_from_slice(v);
     }
-    wipe(&mut v);
-    ps.wipe();
+    wipe(v);
+    if bulk {
+        ps.wipe();
+    }
     r
 }
 
@@ -663,7 +681,8 @@ pub(crate) fn wots_chain<B: Backend + ?Sized, P: Platform + ?Sized>(
 
 /// The leaf (WOTS public key) that sig commits the message in `node` to,
 /// into `node`; false for a WOTS+C counter whose encoding is not
-/// acceptable. sig: [counter], then the chain values.
+/// acceptable. sig: [counter], then the chain values. `a` is left as the
+/// address of the tree's nodes (TREE).
 #[allow(clippy::too_many_arguments)]
 fn wots_pk_from_sig<B: Backend + ?Sized>(
     p: &Params,
@@ -674,6 +693,7 @@ fn wots_pk_from_sig<B: Backend + ?Sized>(
     keypair: u32,
     node: &mut [u8],
     sig: &[u8],
+    a: &mut Adrs,
 ) -> bool {
     let n = p.n();
     let mut digits = [0u8; MAX_WOTS_LEN];
@@ -694,30 +714,31 @@ fn wots_pk_from_sig<B: Backend + ?Sized>(
                 crate::msg::ZipDigits::new(hc, layer, tree, keypair, node).hash(c, &mut enc);
             }
         } else {
-            let a = wots_adrs(b, types::WOTSC_ENCODE, layer, tree, keypair);
+            let e = wots_adrs(b, types::WOTSC_ENCODE, layer, tree, keypair);
             let mut input = [0u8; MAX_N + 4];
             input[..n].copy_from_slice(node);
             input[n..n + 4].copy_from_slice(ctr);
-            b.thash(hc, &mut enc[..n], &a, &input[..n + 4]);
+            b.thash(hc, &mut enc[..n], &e, &input[..n + 4]);
         }
         if !wotsc_encode(p, &enc, &mut digits) {
             return false;
         }
         chains
     };
-    let mut a = wots_adrs(b, types::WOTS_PK, layer, tree, keypair);
+    *a = wots_adrs(b, types::WOTS_PK, layer, tree, keypair);
     let mut st = Stream::default();
-    b.t_begin(&mut st, hc, &a);
-    retype(&mut a, types::WOTS_HASH, keypair);
+    b.t_begin(&mut st, hc, a);
+    retype(a, types::WOTS_HASH, keypair);
     let w1 = u32::from(p.wots.w) - 1;
     // A chain per value of sig (wots_len of them), each from its digit.
     for (i, (c, &d)) in chains.chunks_exact(n).zip(&digits).enumerate() {
         a.set_word(2, i as u32);
         node.copy_from_slice(c);
-        chain(b, hc, node, &a, u32::from(d), w1 - u32::from(d));
+        chain(b, hc, node, a, u32::from(d), w1 - u32::from(d));
         b.t_absorb(&mut st, node);
     }
     b.t_finish(&mut st, node);
+    retype(a, types::TREE, 0);
     true
 }
 
@@ -760,8 +781,10 @@ fn chain_order<P: Platform + ?Sized>(plat: &mut P, w: &mut WotsParams) {
 
 /// A layer tree's leaves, its WOTS public keys (`xmss_ctx`): the top
 /// layer's from cache_in, or recorded into cache_out. `sign`: each key's
-/// chains in a random cyclic order (`shuffle-chains`).
-struct Xmss<'a, B: ?Sized> {
+/// chains in a random cyclic order (`shuffle-chains`). `plat`: the platform
+/// (signing has one; key generation, in plain order and without delays,
+/// none).
+struct Xmss<'a, B: ?Sized, P: ?Sized> {
     p: &'a Params,
     b: &'a B,
     hc: &'a HashCtx,
@@ -770,15 +793,14 @@ struct Xmss<'a, B: ?Sized> {
     cache_out: Option<&'a mut [u8]>,
     cache_in: Option<&'a [u8]>,
     sign: bool,
+    plat: Option<&'a mut P>,
 }
 
-impl<B: Backend + ?Sized> Xmss<'_, B> {
-    /// The leaf at idx into out (n bytes). `plat`: the platform (signing
-    /// has one; key generation, in plain order and without delays, none).
-    fn leaf<P: Platform + ?Sized>(&mut self, mut plat: Option<&mut P>, idx: u32, out: &mut [u8]) {
+impl<B: Backend + ?Sized, P: Platform + ?Sized> Leaves for Xmss<'_, B, P> {
+    fn leaf(&mut self, idx: u32, out: &mut [u8]) {
         let n = self.hc.n();
         let mut w = self.p.wots;
-        if let Some(plat) = plat.as_deref_mut() {
+        if let Some(plat) = self.plat.as_deref_mut() {
             if config::SHUFFLE_CHAINS && self.sign && self.cache_in.is_none() {
                 chain_order(plat, &mut w);
             }
@@ -800,7 +822,7 @@ impl<B: Backend + ?Sized> Xmss<'_, B> {
             return;
         }
         if config::RANDOM_DELAYS
-            && let Some(plat) = plat
+            && let Some(plat) = self.plat.as_deref_mut()
         {
             jitter(self.b, self.hc, plat, config::JITTER_LEAF_BITS);
         }
@@ -817,6 +839,7 @@ impl<B: Backend + ?Sized> Xmss<'_, B> {
 /// from cache_in or are recorded into cache_out. `sign`: in the shuffled
 /// orders (`shuffle-leaves`, `shuffle-chains`). False on a faulted order
 /// (counted).
+#[inline(always)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn layer_root<B: Backend + ?Sized, P: Platform + ?Sized>(
     p: &Params,
@@ -832,65 +855,57 @@ pub(crate) fn layer_root<B: Backend + ?Sized, P: Platform + ?Sized>(
     cache_in: Option<&[u8]>,
     sign: bool,
 ) -> bool {
-    let x = Xmss {
+    let plat = Some(plat);
+    layer_tree(p, b, hc, plat, j, tree, leaf, auth, root, cache_out, cache_in, sign)
+}
+
+/// [`layer_root`], with a platform or (key generation) none.
+#[allow(clippy::too_many_arguments)]
+fn layer_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
+    p: &Params,
+    b: &B,
+    hc: &HashCtx,
+    plat: Option<&mut P>,
+    j: usize,
+    tree: u64,
+    leaf: u32,
+    mut auth: Option<&mut [u8]>,
+    root: &mut [u8],
+    cache_out: Option<&mut [u8]>,
+    cache_in: Option<&[u8]>,
+    sign: bool,
+) -> bool {
+    let layer = j as u32;
+    let mut a = wots_adrs(b, types::TREE, layer, tree, 0);
+    let mut x = Xmss {
         p,
         b,
         hc,
-        layer: j as u32,
+        layer,
         tree,
         cache_out,
         cache_in,
         sign,
+        plat,
     };
-    x.root(Some(plat), leaf, auth, root)
-}
-
-impl<B: Backend + ?Sized> Xmss<'_, B> {
-    /// The tree's root and, with auth, the path of leaf ([`layer_root`]).
-    fn root<P: Platform + ?Sized>(
-        mut self,
-        mut plat: Option<&mut P>,
-        leaf: u32,
-        mut auth: Option<&mut [u8]>,
-        root: &mut [u8],
-    ) -> bool {
-        let (p, b, hc, j, tree) = (self.p, self.b, self.hc, self.layer as usize, self.tree);
-        let mut a = wots_adrs(b, types::TREE, self.layer, tree, 0);
-        let live = u32::from(p.live(j));
-        if config::SHUFFLE_LEAVES
-            && self.sign
-            && let Some(plat) = plat.as_deref_mut()
-        {
-            let mut s = Shuffled {
-                x: &mut self,
-                plat,
-                adrs: a,
-                auth: auth.as_deref_mut().unwrap_or(&mut []),
-                auth_leaf: leaf,
-            };
-            if !s.tree(root, live, 0) {
-                return false;
-            }
-        } else {
-            let mut l = PlainLeaves { x: &mut self, plat };
-            let l = leaves!(&mut l);
-            tree_build(b, hc, root, live, &mut a, 0, l, auth.as_deref_mut(), leaf);
+    // The kept height of a valid set's layer.
+    let live = p.live.get(j).map_or(0, |_| u32::from(p.live(j)));
+    if config::SHUFFLE_LEAVES && sign {
+        let mut s = Shuffled {
+            x: &mut x,
+            adrs: &mut a,
+            auth: auth.as_deref_mut().unwrap_or(&mut []),
+            auth_leaf: leaf,
+        };
+        if !s.tree(root, live, 0) {
+            return false;
         }
-        prune_up(p, b, hc, j, tree, root, auth);
-        true
+    } else {
+        let l = leaves!(&mut x);
+        tree_build(b, hc, root, live, &mut a, 0, l, auth.as_deref_mut(), leaf);
     }
-}
-
-/// A layer tree's leaves in index order.
-struct PlainLeaves<'a, 'x, B: ?Sized, P: ?Sized> {
-    x: &'a mut Xmss<'x, B>,
-    plat: Option<&'a mut P>,
-}
-
-impl<B: Backend + ?Sized, P: Platform + ?Sized> Leaves for PlainLeaves<'_, '_, B, P> {
-    fn leaf(&mut self, idx: u32, out: &mut [u8]) {
-        self.x.leaf(self.plat.as_deref_mut(), idx, out);
-    }
+    prune_up(p, b, hc, j, tree, root, auth);
+    true
 }
 
 /// Above a pruned tree's kept subtree: root hashed with one sibling per
@@ -1240,18 +1255,9 @@ pub(crate) fn keygen<B: Backend + ?Sized>(
     let mut key = Key::zero();
     let mut hc = HashCtx::empty();
     keygen_key_into(p, b, seed, &mut key, &mut hc)?;
-    let n = p.n();
-    let x = Xmss {
-        p,
-        b,
-        hc: &hc,
-        layer: u32::from(p.d) - 1,
-        tree: 0,
-        cache_out: top_cache,
-        cache_in: None,
-        sign: false,
-    };
-    x.root(None::<&mut NoPlatform>, 0, None, &mut key.pk_root[..n]);
+    let (n, top) = (p.n(), p.d() - 1);
+    let (root, plat) = (&mut key.pk_root[..n], None::<&mut NoPlatform>);
+    layer_tree(p, b, &hc, plat, top, 0, 0, None, root, top_cache, None, false);
     Ok(key)
 }
 
@@ -1266,8 +1272,10 @@ pub(crate) fn verify<B: Backend + ?Sized>(
     sig: &[u8],
 ) -> bool {
     let n = p.n();
-    if !p.is_valid()
-        || sig.len() != p.sig_bytes()
+    // sig_bytes: 0 for an invalid set.
+    let len = p.sig_bytes();
+    if len == 0
+        || sig.len() != len
         || !p.backend_fits(b)
         || pk_seed.len() != n
         || pk_root.len() != n
@@ -1319,11 +1327,11 @@ fn verify_body<B: Backend + ?Sized>(
     for j in 0..p.d().min(MAX_D) {
         let (tree, leaf) = (pos.tree[j], pos.leaf[j]);
         let wots = take(&mut sig, p.wots_sig_bytes())?;
-        if !wots_pk_from_sig(p, b, hc, j as u32, tree, leaf, &mut node[..n], wots) {
+        let layer = j as u32;
+        if !wots_pk_from_sig(p, b, hc, layer, tree, leaf, &mut node[..n], wots, &mut adrs) {
             return None;
         }
         let auth = take(&mut sig, p.h(j) as usize * n)?;
-        adrs = wots_adrs(b, types::TREE, j as u32, tree, 0);
         climb(b, hc, &mut node[..n], leaf, auth, &mut adrs, 0);
     }
     (node[..n] == *pk_root).then_some(())

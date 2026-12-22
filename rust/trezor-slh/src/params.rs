@@ -342,8 +342,9 @@ impl Params {
     }
 
     pub(crate) fn total_height(&self) -> usize {
-        self.height[..self.d()]
+        self.height
             .iter()
+            .take(self.d())
             .map(|&h| usize::from(h))
             .sum()
     }
