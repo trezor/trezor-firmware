@@ -1,6 +1,7 @@
 # flake8: noqa: F403,F405
 from common import *  # isort:skip
 
+from trezor import TR
 from trezor.crypto import bip39
 from trezor.enums import AmountUnit, OutputScriptType
 from trezor.enums.RequestType import TXINPUT, TXMETA, TXOUTPUT
@@ -117,7 +118,12 @@ class TestSignTxFeeThreshold(unittest.TestCase):
             ui.confirm_output(out1, coin_bitcoin, AmountUnit.BITCOIN, 0, False, None),
             ui.confirm_multiple_accounts(),
             ui.confirm_total(
-                300000 + 90000, 90000, fee_rate, coin_bitcoin, AmountUnit.BITCOIN, None
+                300000 + 90000,
+                90000,
+                (TR.confirm_total__fee_rate, fee_rate),
+                coin_bitcoin,
+                AmountUnit.BITCOIN,
+                None,
             ),
             TxRequest(
                 request_type=TXINPUT,

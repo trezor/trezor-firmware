@@ -1,7 +1,7 @@
 # flake8: noqa: F403,F405
 from common import *  # isort:skip
 
-from trezor import wire
+from trezor import TR, wire
 from trezor.crypto import bip39
 from trezor.enums import AmountUnit, InputScriptType, OutputScriptType
 from trezor.enums.RequestType import TXFINISHED, TXINPUT, TXMETA, TXOUTPUT
@@ -130,7 +130,7 @@ class TestSignSegwitTxP2WPKHInP2SH(unittest.TestCase):
             ui.confirm_total(
                 123445789 + 11000,
                 11000,
-                fee_rate,
+                (TR.confirm_total__fee_rate, fee_rate),
                 coin,
                 AmountUnit.BITCOIN,
                 inp1.address_n[:3],
@@ -326,7 +326,7 @@ class TestSignSegwitTxP2WPKHInP2SH(unittest.TestCase):
             ui.confirm_total(
                 12300000 + 11000,
                 11000,
-                fee_rate,
+                (TR.confirm_total__fee_rate, fee_rate),
                 coin,
                 AmountUnit.BITCOIN,
                 inp1.address_n[:3],
@@ -533,7 +533,12 @@ class TestSignSegwitTxP2WPKHInP2SH(unittest.TestCase):
             ),
             TxAckOutput(tx=TxAckOutputWrapper(output=out2)),
             ui.confirm_total(
-                9 - 1, 9 - 8 - 1, fee_rate, coin, AmountUnit.BITCOIN, inp1.address_n[:3]
+                9 - 1,
+                9 - 8 - 1,
+                (TR.confirm_total__fee_rate, fee_rate),
+                coin,
+                AmountUnit.BITCOIN,
+                inp1.address_n[:3],
             ),
             # check prev tx
             TxRequest(
