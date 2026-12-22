@@ -110,6 +110,10 @@ extern const size_t slh_params_count;
 //   slh_params_      limit per key                  source
 //   128s             2^64 signatures                FIPS 205
 //   128f             2^64 signatures                FIPS 205
+//   128s, 128f on    2^64 signatures                the sets are FIPS 205's;
+//   slh_hash_blake2s                                SLH-BLAKE2s-128s and -128f
+//                                                   are Starknet L1's own
+//                                                   construction, not FIPS 205
 //   128_24           2^24 signatures ("strict")     SP 800-230 (draft)
 //   shrincs          2^40 signatures                BIP 363, stateless path
 //   bonsai           2^21 signatures                ZIP 274, regular key

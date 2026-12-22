@@ -49,10 +49,14 @@ static void seed(slh_hash_ctx *hc) {
   memcpy(hc->pre.blake2.b, b.h, sizeof(b.h));
 }
 
-#if !SLH_SMALL
+#endif  // SLH_HASH_BLAKE2
+
+#if (SLH_HASH_BLAKE2 || SLH_HASH_BLAKE2S) && !SLH_SMALL
 // Fast: ADRS || in fits the block after the seed (every F, H and PRF of
 // Bonsai), so the hash is one final compression from the midstate, here
 // (RFC 7693, section 3.2) instead of through trezor-crypto's buffered API.
+// (Starknet L1's BLAKE2s backend, slh_hash_blake2s.c below, runs its
+// one-block F and PRF on the same compression.)
 static const uint32_t IV[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
                                0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
 static const uint8_t SIGMA[10][16] = {
@@ -107,7 +111,10 @@ static void compress_last(uint32_t h[8], const uint32_t m[16], uint32_t t) {
   }
   for (int i = 0; i < 8; i++) h[i] ^= v[i] ^ v[i + 8];
 }
+#endif
 
+#if SLH_HASH_BLAKE2
+#if !SLH_SMALL
 static bool one_block(const slh_hash_ctx *hc, uint8_t *out,
                       const slh_adrs *adrs, const uint8_t *in, size_t inlen) {
   size_t len = adrs->len + inlen;
@@ -178,4 +185,10 @@ const slh_hash_vt slh_hash_blake2 = {
     .t_finish = t_finish,
 };
 
+#endif  // SLH_HASH_BLAKE2
+
+#if SLH_HASH_BLAKE2S
+// Starknet L1's BLAKE2s backend, in this translation unit for the
+// compression above.
+#include "slh_hash_blake2s.c"
 #endif

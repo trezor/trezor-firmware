@@ -39,6 +39,7 @@
 #define slh_fault_persisted slh_small_slh_fault_persisted
 #define slh_fault_reset slh_small_slh_fault_reset
 #define slh_hash_blake2 slh_small_slh_hash_blake2
+#define slh_hash_blake2s slh_small_slh_hash_blake2s
 #define slh_hash_init slh_small_slh_hash_init
 #define slh_hash_keccak_c slh_small_slh_hash_keccak_c
 #define slh_hash_set_sk slh_small_slh_hash_set_sk

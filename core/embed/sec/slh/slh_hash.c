@@ -36,7 +36,22 @@ void slh_adrs_init(slh_adrs *a, uint8_t layout) {
   a->len = layout;
 }
 
+#if SLH_HASH_BLAKE2S
+// The packed layout (slh_hash.h): little-endian fields at fixed offsets,
+// layer 0, type 2, tree 4, w1 12, w2 14 (16 bits each but the tree), w3 16.
+static void store16le(uint8_t *p, uint32_t v) {
+  p[0] = (uint8_t)v;
+  p[1] = (uint8_t)(v >> 8);
+}
+#endif
+
 void slh_adrs_set_layer(slh_adrs *a, uint32_t layer) {
+#if SLH_HASH_BLAKE2S
+  if (a->len == SLH_ADRS_PACKED) {
+    store16le(a->b, layer);
+    return;
+  }
+#endif
   if (a->len == SLH_ADRS_FULL) {
     slh_store32(a->b, layer);
   } else {
@@ -45,12 +60,25 @@ void slh_adrs_set_layer(slh_adrs *a, uint32_t layer) {
 }
 
 void slh_adrs_set_tree(slh_adrs *a, uint64_t tree) {
+#if SLH_HASH_BLAKE2S
+  if (a->len == SLH_ADRS_PACKED) {
+    for (unsigned i = 0; i < 8; i++) a->b[4 + i] = (uint8_t)(tree >> (8 * i));
+    return;
+  }
+#endif
   uint8_t *p = a->b + OFS(a, 8, 1);
   slh_store32(p, (uint32_t)(tree >> 32));
   slh_store32(p + 4, (uint32_t)tree);
 }
 
 void slh_adrs_set_type(slh_adrs *a, uint32_t type) {
+#if SLH_HASH_BLAKE2S
+  if (a->len == SLH_ADRS_PACKED) {
+    store16le(a->b + 2, type);
+    memset(a->b + 12, 0, 8);
+    return;
+  }
+#endif
   uint8_t *w = a->b + OFS(a, 20, 10);
   if (a->len == SLH_ADRS_FULL) {
     slh_store32(a->b + 16, type);
@@ -61,6 +89,17 @@ void slh_adrs_set_type(slh_adrs *a, uint32_t type) {
 }
 
 void slh_adrs_set_word(slh_adrs *a, unsigned word, uint32_t value) {
+#if SLH_HASH_BLAKE2S
+  if (a->len == SLH_ADRS_PACKED) {
+    if (word < 3) {
+      store16le(a->b + 10 + 2 * word, value);
+    } else {
+      store16le(a->b + 16, value);
+      store16le(a->b + 18, value >> 16);
+    }
+    return;
+  }
+#endif
   slh_store32(a->b + OFS(a, 20, 10) + 4 * (word - 1), value);
 }
 

@@ -75,6 +75,13 @@
 #ifndef SLH_HASH_BLAKE2
 #define SLH_HASH_BLAKE2 SLH_HAVE_BONSAI  // Bonsai's hash only
 #endif
+// Starknet L1's BLAKE2s instantiation of SLH-DSA's hash functions
+// (slh_hash_blake2s.c): SLH-BLAKE2s-128s, and SLH-BLAKE2s-128f in a build
+// with that parameter set (SLH_HAVE_128F). Not Bonsai's backend, and not a
+// FIPS 205 instantiation. Off in every profile.
+#ifndef SLH_HASH_BLAKE2S
+#define SLH_HASH_BLAKE2S 0
+#endif
 // Software SHA-2 in the benchmark tables: sha2-opt (fast) or sha2-small
 // (SLH_SMALL); both can be set, to compare them. The plain sha2 instance
 // is the host tests' reference.
@@ -93,17 +100,21 @@
 // slots (all but the HASH peripheral's) and WOTS keys longer than the HASH
 // driver's frame. A build with the HASH backend alone has none.
 #ifndef SLH_GENERIC_WOTS
-#define SLH_GENERIC_WOTS                                  \
-  (SLH_HASH_SHA2 || SLH_HASH_KECCAK || SLH_HASH_BLAKE2 || \
+#define SLH_GENERIC_WOTS                                                      \
+  (SLH_HASH_SHA2 || SLH_HASH_KECCAK || SLH_HASH_BLAKE2 || SLH_HASH_BLAKE2S || \
    SLH_MAX_WOTS_LEN > SLH_HW_WOTS_LEN)
 #endif
 
 // ADRS in the backend's byte layout, so setting a field is one store and
-// hashing it is one copy. FIPS 205 defines both layouts.
+// hashing it is one copy. FIPS 205 defines the first two layouts.
 //   compressed, 22 B (SHA-2, Bonsai): layer 1 | tree 8 | type 1 | w1 w2 w3 4
 //   full, 32 B (SHAKE, Keccak):       layer 4 | tree 12 | type 4 | w1 w2 w3 4
+//   packed, 20 B (Starknet L1's BLAKE2s, SLH_HASH_BLAKE2S): five
+//     little-endian words, layer | type << 16, the tree's low and high
+//     words, w1 | w2 << 16, w3 (layer, type, w1 and w2 in 16 bits each)
 #define SLH_ADRS_COMPRESSED 22
 #define SLH_ADRS_FULL 32
+#define SLH_ADRS_PACKED 20
 
 typedef struct {
   uint8_t b[SLH_ADRS_FULL];
@@ -168,6 +179,10 @@ typedef struct {
   uint8_t rate;      // 136 SHAKE256 and Keccak-256, 168 SHAKE128
 } slh_keccak_state;  // 208 B, absorbed in place
 
+#if SLH_HASH_BLAKE2S
+#include "blake2s.h"
+#endif
+
 #if SLH_HASH_BLAKE2
 #include "blake2b.h"
 // trezor-crypto's state, which buffers the last block for the final flag.
@@ -193,6 +208,9 @@ typedef struct {
 #endif
 #if SLH_HASH_BLAKE2
     slh_blake2b_state blake2b;
+#endif
+#if SLH_HASH_BLAKE2S
+    blake2s_state blake2s;  // trezor-crypto's (T of Starknet L1's BLAKE2s)
 #endif
 #if SLH_HASH_SHA2_HW
     slh_hw_state hw;
@@ -234,12 +252,14 @@ typedef struct {
 } slh_tree_out;
 
 // How a backend hashes messages (H_msg, PRF_msg): FIPS 205 SHA-2 or SHAKE,
-// else with its own T. Read from the table, so the signer refers to no
-// backend and a build links only the backends its callers use.
+// Starknet L1's BLAKE2s (tagged BLAKE2s-256, slh_msg.c), else with its own
+// T. Read from the table, so the signer refers to no backend and a build
+// links only the backends its callers use.
 enum {
   SLH_MSG_FAMILY_T = 0,
   SLH_MSG_FAMILY_SHA2 = 1,
   SLH_MSG_FAMILY_SHAKE = 2,
+  SLH_MSG_FAMILY_BLAKE2S = 3,
 };
 
 struct slh_hash_vt {
@@ -374,6 +394,13 @@ extern const slh_hash_vt slh_hash_keccak_c;
 // Bonsai (ZIP 274): BLAKE2s-256 for F/H/PRF, BLAKE2b-512 for T, both from
 // a midstate over the padded PK.seed block.
 extern const slh_hash_vt slh_hash_blake2;
+#endif
+#if SLH_HASH_BLAKE2S
+// Starknet L1's BLAKE2s instantiation (starkware-libs/starknet-l1,
+// crates/ledger_core/src/slh_blake2s.rs): every function is unkeyed
+// BLAKE2s-256 over a 12-byte tag frame, then its inputs concatenated, the
+// address packed in 20 bytes; n = 16. SLH-BLAKE2s-128s and -128f.
+extern const slh_hash_vt slh_hash_blake2s;
 #endif
 #if SLH_HASH_SHA2_HW
 // SHA-2 category 1 on the STM32U5 HASH peripheral (privileged code): the

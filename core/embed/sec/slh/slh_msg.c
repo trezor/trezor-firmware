@@ -25,12 +25,20 @@
 // Message hashing: FIPS 205 for SHA-2 and SHAKE, T-based elsewhere
 // ---------------------------------------------------------------------------
 
+#if SLH_HASH_BLAKE2S
+typedef enum { FAMILY_SHA2, FAMILY_SHAKE, FAMILY_T, FAMILY_BLAKE2S } msg_family;
+#else
 typedef enum { FAMILY_SHA2, FAMILY_SHAKE, FAMILY_T } msg_family;
+#endif
 
 static msg_family family(const slh_hash_vt *vt) {
   switch (vt->msg_family) {
     case SLH_MSG_FAMILY_SHA2:
       return FAMILY_SHA2;
+#if SLH_HASH_BLAKE2S
+    case SLH_MSG_FAMILY_BLAKE2S:
+      return FAMILY_BLAKE2S;
+#endif
 #if SLH_HASH_KECCAK
     case SLH_MSG_FAMILY_SHAKE:
       return FAMILY_SHAKE;
@@ -39,6 +47,27 @@ static msg_family family(const slh_hash_vt *vt) {
       return FAMILY_T;
   }
 }
+
+#if SLH_HASH_BLAKE2S
+// Starknet L1's BLAKE2s (slh_hash_blake2s.c): BLAKE2s-256 of a function's
+// frame, 08 00 00 00 "SLH-x/v0", then up to four inputs (NULL: none).
+static void b2s_msg_hash(uint8_t out[32], char function, const uint8_t *a,
+                         size_t alen, const uint8_t *b, size_t blen,
+                         const uint8_t *c, size_t clen, const uint8_t *d,
+                         size_t dlen) {
+  uint8_t frame[12] = {8, 0, 0, 0, 'S', 'L', 'H', '-', 0, '/', 'v', '0'};
+  frame[8] = (uint8_t)function;
+  blake2s_state s;
+  blake2s_Init(&s, 32);
+  blake2s_Update(&s, frame, sizeof(frame));
+  blake2s_Update(&s, a, alen);
+  blake2s_Update(&s, b, blen);
+  blake2s_Update(&s, c, clen);
+  if (d != NULL) blake2s_Update(&s, d, dlen);
+  blake2s_Final(&s, out, 32);
+  memzero(&s, sizeof(s));  // it buffered its inputs (SK.prf for PRF_msg)
+}
+#endif
 
 #if SLH_HASH_KECCAK && SLH_SHAKE_MLDSA
 // The message hashes on ML-DSA's SHAKE256: one sponge in the image.
@@ -246,6 +275,17 @@ static void prf_msg(const slh_params *p, const slh_hash_ctx *hc,
   }
 #endif
   switch (family(hc->vt)) {
+#if SLH_HASH_BLAKE2S
+    case FAMILY_BLAKE2S: {
+      // R = BLAKE2s-256(frame "SLH-R/v0" || SK.prf || opt_rand || M)[:n].
+      uint8_t out[32];
+      b2s_msg_hash(out, 'R', key->sk_prf, n, opt_rand, n, msg, msg_len, NULL,
+                   0);
+      memcpy(r, out, n);
+      memzero(out, sizeof(out));
+      break;
+    }
+#endif
     case FAMILY_SHA2: {
       HMAC_SHA256_CTX h;
       uint8_t out[32];
@@ -325,6 +365,29 @@ static void h_msg(const slh_params *p, const slh_hash_ctx *hc, const uint8_t *r,
   }
 #endif
   switch (family(hc->vt)) {
+#if SLH_HASH_BLAKE2S
+    case FAMILY_BLAKE2S: {
+      // D = BLAKE2s-256(frame "SLH-D/v0" || R || PK.seed || PK.root || M):
+      // its first m bytes for m <= 32 (128s); else (128f, m = 34) the
+      // blocks BLAKE2s-256(frame "SLH-M/v0" || R || PK.seed || D || BE32(i)),
+      // i = 0, 1, .., cut to m.
+      uint8_t d[32];
+      b2s_msg_hash(d, 'D', r, n, hc->pk_seed, n, pk_root, n, msg, msg_len);
+      if (m <= sizeof(d)) {
+        memcpy(out, d, m);
+        break;
+      }
+      for (uint32_t i = 0; i * 32 < m; i++) {
+        uint8_t block[32], ib[4];
+        slh_store32(ib, i);
+        b2s_msg_hash(block, 'M', r, n, hc->pk_seed, n, d, sizeof(d), ib,
+                     sizeof(ib));
+        size_t take = m - i * 32 < 32 ? m - i * 32 : 32;
+        memcpy(out + i * 32, block, take);
+      }
+      break;
+    }
+#endif
     case FAMILY_SHA2: {
       // MGF1-SHA-256(R || PK.seed || SHA-256(R || PK.seed || PK.root || M))
       uint8_t seed[SLH_MAX_N * 2 + 32 + 4];

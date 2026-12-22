@@ -202,8 +202,17 @@ static void tree_build(const slh_hash_ctx *hc, uint8_t *root, unsigned height,
         break;
       }
       ncpy_opt(pair, stack + level * n, n);
-      adrs_be32(w2, level + 1);
-      adrs_be32(w3, (offset >> (level + 1)) + (idx >> 1));
+#if SLH_HASH_BLAKE2S
+      // The packed layout has other offsets and byte order: its setters.
+      if (adrs->len == SLH_ADRS_PACKED) {
+        slh_adrs_set_word(adrs, 2, level + 1);
+        slh_adrs_set_word(adrs, 3, (offset >> (level + 1)) + (idx >> 1));
+      } else
+#endif
+      {
+        adrs_be32(w2, level + 1);
+        adrs_be32(w3, (offset >> (level + 1)) + (idx >> 1));
+      }
       vt->thash(hc, pair + n, adrs, pair, 2 * n);
     }
   }
