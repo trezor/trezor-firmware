@@ -5,7 +5,9 @@
 #![cfg_attr(slh_extern_sha256, allow(dead_code))]
 
 #[cfg(not(all(slh_extern_sha256, slh_extern_hmac)))]
-use crate::util::{wipe, wipe_words};
+use crate::util::wipe;
+#[cfg(not(slh_extern_sha256))]
+use crate::util::wipe_words;
 
 /// The SHA-256 initial hash value.
 pub const IV: [u32; 8] = [
