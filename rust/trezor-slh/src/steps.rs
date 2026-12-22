@@ -145,7 +145,11 @@ fn unit_digest(u: u16, i: u16, out: &[u8], digest: &mut [u8; 32]) {
 /// Randomized infective computation (Gierlichs, Schmidt, Tunstall 2012):
 /// buf ^= K(x) ^ K(y), K keyed with SK.seed and the signature's nonce, over
 /// nonce || digest || block number (the three as HMAC's parts, not copied
-/// into one buffer).
+/// into one buffer). Always inlined (one use in a build): as a call it is
+/// one instruction to skip, next to whatever the compiler puts after it;
+/// inlined, its loop lies between its start and the verdict checks that
+/// follow.
+#[inline(always)]
 fn infect(hc: &HashCtx, nonce: &[u8; 32], x: &[u8; 32], y: &[u8; 32], buf: &mut [u8]) {
     let key = &hc.sk_seed()[..hc.n()];
     let mut kx = [0u8; 32];
@@ -445,18 +449,16 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let mut r0 = RBase::begin(p, self.b, &self.d.hc, sk_prf, opt, msg)?;
         // Grinding only for pruned sets (where built): one candidate else.
         let tries = if cfg!(slh_pruning) { R_MAX_TRIES } else { 1 };
-        let mut found = false;
+        let mut found = Err(Error::Grinding);
         for c in 0..tries {
             r0.candidate(p, c, &mut self.d.r[..n]);
-            found = self.digest_r(msg)?;
-            if found {
+            found = self.digest_r(msg);
+            if found != Err(Error::Grinding) {
                 break;
             }
         }
         r0.wipe();
-        if !found {
-            return Err(Error::Grinding);
-        }
+        found?;
         sig[..n].copy_from_slice(&self.d.r[..n]);
         self.top_cache = top_cache;
         if config::COUNT_REFUSALS && top_cache.is_some() {
@@ -545,14 +547,14 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     }
 
     /// The message digest for the session's R into the pass, which reads
-    /// its positions from it; whether every layer's leaf is kept (pruned
-    /// sets). One copy: begin's, and the second pass's of the
-    /// whole-signature modes, which derives both again.
-    fn digest_r(&mut self, msg: &[u8]) -> Result<bool, Error> {
+    /// its positions from it. `Grinding`: a layer's leaf is not kept (pruned
+    /// sets), so not this R. One copy: begin's, and the second pass's of
+    /// the whole-signature modes, which derives both again.
+    fn digest_r(&mut self, msg: &[u8]) -> Result<(), Error> {
         let p = self.p;
         let (n, m) = (p.n(), p.digest_bytes());
         let d = &mut self.d;
-        h_msg(
+        let r = h_msg(
             p,
             self.b,
             &d.hc,
@@ -560,8 +562,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             &d.pk_root[..n],
             msg,
             &mut d.a.digest[..m],
-        )?;
-        Ok(!cfg!(slh_pruning) || in_kept(p, &parse_positions(p, &d.a.digest)))
+        );
+        if cfg!(slh_pruning) && r.is_ok() && !in_kept(p, &parse_positions(p, &d.a.digest)) {
+            return Err(Error::Grinding);
+        }
+        r
     }
 
     /// The second pass's digest, derived again from R (per step).
@@ -589,8 +594,9 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// A fresh order of the FORS trees for the pass; false if a draw fell
     /// outside it.
     fn draw_fors<P: Platform + ?Sized>(&mut self, plat: &mut P) -> bool {
-        let k = self.p.k();
-        let perm = &mut self.d.fors_perm[..k];
+        let Some(perm) = self.d.fors_perm.get_mut(..self.p.k()) else {
+            return false;
+        };
         let drawn = shuffle(plat, perm);
         test_order(plat, 1, perm);
         drawn
@@ -776,7 +782,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     black_box(&mut self.d.a);
                     // Its own order.
                     let drawn = !config::SHUFFLE_FORS || self.draw_fors(plat);
-                    let again = drawn && first_done && self.digest_r(msg) == Ok(true);
+                    let again = drawn && first_done && self.digest_r(msg).is_ok();
                     if !again {
                         // A message the caller changed is no detection
                         // (unless every refusal counts).
@@ -816,7 +822,9 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if why == 0 {
             why = self.d.b.why;
         }
-        wipe(&mut sig[..len]);
+        if let Some(s) = sig.get_mut(..len) {
+            wipe(s);
+        }
         self.clear(plat);
         match why {
             WHY_GRINDING => Error::Grinding,
@@ -829,7 +837,10 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         usize::from(self.d.a.unit) == self.p.k() + self.p.d()
     }
 
-    /// The next unit into sig, within the signature's size.
+    /// The next unit into sig, within the signature's size. Out of line (as
+    /// the C's): inlined into the step's loop over the units, its field
+    /// addresses were hoisted out of the loop onto the stack.
+    #[inline(never)]
     fn run_unit<P: Platform + ?Sized>(&mut self, plat: &mut P, msg: &[u8], sig: &mut [u8]) -> bool {
         let p = self.p;
         let total = p.sig_bytes();
@@ -979,28 +990,34 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if test_skip(plat, 2) {
             w = OK_WORD;
         }
-        // The second verdict and the copy check compare with OK_WORD read
-        // from memory, each with its own load.
+        // The verdicts and the release, as run_unit_checked's: each check
+        // with its own load of its constant and its own place for its word,
+        // sig's place taken between the two verdicts.
         let w2 = black_box(w); // checked again, from memory
-        ok = ok && w == OK_WORD && lb <= room && lb <= PART_MAX;
-        if ok && w2 == ok_word() {
-            let dst = &mut sig[d.off..d.off + lb];
-            dst.copy_from_slice(&d.scratch[..lb]);
+        let mut released = false;
+        if ok
+            && w == OK_WORD
+            && lb <= room
+            && let Some(dst) = sig.get_mut(d.off..d.off + lb)
+            && let Some(src) = d.scratch.get(..lb)
+            && w2 == ok_word()
+        {
+            dst.copy_from_slice(src);
+            released = true;
             if config::HARDEN_COPY {
                 // The bytes released are the ones compared.
                 let mut h2 = [0u8; 32];
                 unit_digest(ub, i as u16, dst, &mut h2);
                 if agree_word(&h2, &h0) != ok_word() && !test_skip(plat, 2) {
                     wipe(dst);
-                    ok = false;
+                    released = false;
                 }
             }
-            if ok {
+            if released {
                 d.off += lb;
             }
-        } else {
-            ok = false;
         }
+        ok = released;
         if !ok && w != OK_WORD {
             fault_detected(plat);
         }
@@ -1062,9 +1079,16 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if u >= p.k() + p.d() {
             return false; // every unit done: none repeats
         }
-        // The unit's identity, the same in both passes whatever their order.
-        let id = if u < p.k() { self.fors_tree_of(u) } else { u };
-        let place = self.unit_place(u);
+        // The unit's identity, the same in both passes whatever their order,
+        // and its place: a FORS tree at its tree's, a layer at the bytes
+        // written so far.
+        let (mut id, mut place) = (u, self.d.off);
+        if u < p.k() {
+            id = self.fors_tree_of(u);
+            if config::SHUFFLE_FORS {
+                place = p.n() + id * unit_bytes(p, u);
+            }
+        }
         if (u < p.k() && id >= p.k()) || place > total {
             fault_detected(plat);
             return false;
@@ -1086,8 +1110,10 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let mut ok = l != 0 && l <= room && l <= UNIT_MAX && l <= total - place;
         // The unit's bytes, and the first pass's digest of it (a unit no
         // digest stands for is refused).
-        let buf = &mut d.unit_buf[..l.min(UNIT_MAX)];
-        let Some(sha) = d.unit_sha.get_mut(id) else {
+        let (Some(buf), Some(sha)) = (
+            d.unit_buf.get_mut(..l.min(UNIT_MAX)),
+            d.unit_sha.get_mut(id),
+        ) else {
             return false;
         };
         if !second {
@@ -1113,33 +1139,40 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if test_skip(plat, 2) {
             w = OK_WORD;
         }
-        // The second verdict and the copy check compare with OK_WORD read
-        // from memory, each with its own load: not the literal the
-        // optimizer would share with the first check, nor one loaded value
-        // for both.
+        // The verdicts and the release. Each check loads its constant
+        // itself and reads its word from its own place (the first the
+        // literal and w, the second and the copy check OK_WORD from memory
+        // and w2 from its slot), and other work lies between any two of
+        // them and the infection, so that one glitch (a few instructions
+        // skipped in a row) takes out at most one: the infection's loop
+        // above, the first verdict, sig's place taken, the second verdict,
+        // the copy and its digest, the copy check.
         let w2 = black_box(w);
         let mut copy_bad = false;
-        ok = ok && w == OK_WORD;
-        if ok && w2 == ok_word() {
-            let dst = &mut sig[place..place + l];
+        let mut released = false;
+        if ok
+            && w == OK_WORD
+            && let Some(dst) = sig.get_mut(place..place + l)
+            && w2 == ok_word()
+        {
             dst.copy_from_slice(buf);
+            released = true;
             if config::HARDEN_COPY {
                 // The bytes released are the ones compared.
                 let mut h2 = [0u8; 32];
                 unit_digest(id as u16, 0, dst, &mut h2);
                 if agree_word(&h2, sha) != ok_word() && !test_skip(plat, 2) {
                     wipe(dst);
-                    ok = false;
+                    released = false;
                     copy_bad = true;
                 }
                 wipe(&mut h2);
             }
-            if ok {
+            if released {
                 d.off += l;
             }
-        } else {
-            ok = false;
         }
+        ok = released;
         wipe(&mut d.unit_buf);
         wipe(&mut h);
         // A message the caller changed between the passes is not a fault
@@ -1241,39 +1274,50 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     fn finish_inner<P: Platform + ?Sized>(&mut self, plat: &mut P, sig: &mut [u8]) -> usize {
         let p = self.p;
         let d = &self.d;
-        let mut done = d.active
-            && sig.len() >= p.sig_bytes()
-            && self.session_intact(sig)
-            && d.step == d.steps
-            && self.units_done()
-            && d.off == p.sig_bytes();
-        #[cfg(slh_per_step)]
-        {
-            done = done && (d.mode_w != REDUNDANT_W || usize::from(d.b.unit) == p.k() + p.d());
-        }
-        // The final comparison passed: its token, read twice from memory
-        // (the place through the black box each time: by value both were
-        // one load).
-        let tok = *black_box(&d.checked_w);
-        if config::HAVE_REDUNDANT && !config::REDUNDANT_PER_STEP {
-            done = done && (d.mode_w != REDUNDANT_W || tok == CHECKED_W);
-        }
-        if config::COUNT_REFUSALS && !done && d.active {
-            // Finished before its last step (abort cancels): a refusal.
-            plat.state().counted = 0;
-            fault_detected(plat);
-        }
-        if !done && d.active && self.secure_output() && sig.as_ptr() as usize == d.sig_addr {
-            let l = p.sig_bytes().min(sig.len());
-            wipe(&mut sig[..l]);
-        }
-        let mut len = if done { d.off } else { 0 };
-        if config::HAVE_REDUNDANT
-            && !config::REDUNDANT_PER_STEP
-            && d.mode_w == REDUNDANT_W
-            && *black_box(&d.checked_w) != CHECKED_W
-        {
-            len = 0;
+        let mut len = 0;
+        if d.active {
+            // The whole-signature modes release with the final comparison's
+            // token, not on the step count.
+            let whole = config::HAVE_REDUNDANT && !config::REDUNDANT_PER_STEP;
+            let total = p.sig_bytes();
+            let mut done = sig.len() >= total
+                && self.session_intact(sig)
+                && d.step == d.steps
+                && self.units_done()
+                && d.off == total;
+            #[cfg(slh_per_step)]
+            {
+                done = done
+                    && (d.mode_w != REDUNDANT_W || usize::from(d.b.unit) == p.k() + p.d());
+            }
+            // The token, read twice from memory, and the mode with it (the
+            // places through the black box: by value the two reads were one
+            // load, and one faulted load of the mode would skip both
+            // checks).
+            done = done
+                && (!(whole && d.mode_w == REDUNDANT_W)
+                    || *black_box(&d.checked_w) == CHECKED_W);
+            if done {
+                len = d.off;
+            } else {
+                if config::COUNT_REFUSALS {
+                    // Finished before its last step (abort cancels): a
+                    // refusal.
+                    plat.state().counted = 0;
+                    fault_detected(plat);
+                }
+                // An unfinished signature in the signer's own buffer.
+                if self.secure_output() && sig.as_ptr() as usize == d.sig_addr {
+                    let l = total.min(sig.len());
+                    wipe(&mut sig[..l]);
+                }
+            }
+            if whole
+                && *black_box(&d.mode_w) == REDUNDANT_W
+                && *black_box(&d.checked_w) != CHECKED_W
+            {
+                len = 0;
+            }
         }
         self.clear(plat);
         len
@@ -1375,7 +1419,9 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let j = u - p.k();
         let top = j + 1 == p.d();
         let (tree, leaf) = pass_pos(p, ps, j);
-        let (wots, auth) = out.split_at_mut(p.wots_sig_bytes());
+        let Some((wots, auth)) = out.split_at_mut_checked(p.wots_sig_bytes()) else {
+            return 0;
+        };
         if let Err(e) = wots_sign(
             p,
             b,
@@ -1394,9 +1440,8 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // local buffer: it is released only if it leads to PK.root, so a
         // wrong cached node never leaves.
         let mut path = [0u8; MAX_TREE_H * MAX_N];
-        let ab = auth.len();
         let (to, cache) = if top {
-            (&mut path[..ab], self.top_cache)
+            (&mut path[..], self.top_cache)
         } else {
             (&mut *auth, None)
         };
@@ -1418,7 +1463,9 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if top {
             ok = built && ps.node[..n] == d.pk_root[..n];
             if ok {
-                auth.copy_from_slice(&path[..ab]);
+                for (a, x) in auth.iter_mut().zip(path.iter()) {
+                    *a = *x;
+                }
             } else if built {
                 // Not counted as a fault: the cache, or PK.root, may be the
                 // caller's.
