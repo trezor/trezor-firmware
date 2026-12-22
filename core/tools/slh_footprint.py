@@ -130,6 +130,12 @@ FEATURES = (
         "SLH-DSA-SHA2-128f (FIPS 205; 22 layers, 33 FORS trees)",
         "SLH_HAVE_128F=1 SLH_MAX_D=22 SLH_MAX_K=33",
     ),
+    (
+        "SLH-BLAKE2s",
+        "SLH-BLAKE2s-128s (Starknet L1's BLAKE2s instantiation, not FIPS 205; "
+        "with SLH-DSA-128f also SLH-BLAKE2s-128f)",
+        "SLH_HASH_BLAKE2S=1",
+    ),
 )
 # (label, what it is, the switches that leave it out).
 BUILT_IN = (

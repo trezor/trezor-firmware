@@ -33,7 +33,9 @@ Matrices (--matrix):
 - switches: every switch against the best fast and the best small
   baseline (one changed at a time), every build × opt-level;
 - schemes: minimal (128s, SHRINCS), default (minimal with leanSPHINCS-160
-  and Bonsai), each scheme added to minimal, every scheme, and extra
+  and Bonsai), each scheme added to minimal (Starknet L1's BLAKE2s
+  instantiation as +blake2s-128s, and with the 128f set +blake2s-128f),
+  every scheme, and extra
   (default with SLH-DSA-SHAKE-128s, SLH-DSA-SHA2-128f and SLH-BLAKE2s-128f),
   at both baselines and opt-levels 3 and z. A row whose sets are not all in
   the tree (REQUIRES) is not built: the summary says what it needs;
@@ -106,9 +108,14 @@ SCHEMES = {
     "SLH_MAX_WOTS_LEN=64",
     "+128-24": "SLH_HAVE_128_24=1 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68",
     "+128f": "SLH_HAVE_128F=1 SLH_MAX_D=22 SLH_MAX_K=33",
+    # Starknet L1's BLAKE2s instantiation (not FIPS 205): the backend alone
+    # gives SLH-BLAKE2s-128s; with the 128f set (which also gives
+    # SLH-DSA-SHA2-128f: compare with +128f) SLH-BLAKE2s-128f too.
+    "+blake2s-128s": "SLH_HASH_BLAKE2S=1",
+    "+blake2s-128f": "SLH_HASH_BLAKE2S=1 SLH_HAVE_128F=1 SLH_MAX_D=22 SLH_MAX_K=33",
     "all": "SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HAVE_LEANSPHINCS128=1 "
-    "SLH_HAVE_128_24=1 SLH_HAVE_128F=1 SLH_HASH_KECCAK=1 SLH_MAX_N=20 "
-    "SLH_MAX_D=22 SLH_MAX_K=33 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68",
+    "SLH_HAVE_128_24=1 SLH_HAVE_128F=1 SLH_HASH_BLAKE2S=1 SLH_HASH_KECCAK=1 "
+    "SLH_MAX_N=20 SLH_MAX_D=22 SLH_MAX_K=33 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68",
     # extra: default with FIPS 205's SLH-DSA-SHAKE-128s (SHAKE256 for every
     # function: the C has it with SLH_HASH_KECCAK=1, the Rust firmware signer
     # with SLH_RUST_SHAKE=1; not the SHAKE128 comparison backend),
@@ -125,9 +132,13 @@ _CONFIG = (
     "core/embed/sec/slh/inc/sec/slh_hash.h",
 )
 _RUST_BUILD = ("rust/trezor-slh/build.rs",)
+_BLAKE2S = ((_CONFIG, "SLH_HASH_BLAKE2S"), (_RUST_BUILD, "SLH_HASH_BLAKE2S"))
 REQUIRES = {
     "+128f": ((_CONFIG, "SLH_HAVE_128F"), (_RUST_BUILD, "SLH_HAVE_128F")),
-    "all": ((_CONFIG, "SLH_HAVE_128F"), (_RUST_BUILD, "SLH_HAVE_128F")),
+    "+blake2s-128s": _BLAKE2S,
+    "+blake2s-128f": ((_CONFIG, "SLH_HAVE_128F"), (_RUST_BUILD, "SLH_HAVE_128F"))
+    + _BLAKE2S,
+    "all": ((_CONFIG, "SLH_HAVE_128F"), (_RUST_BUILD, "SLH_HAVE_128F")) + _BLAKE2S,
     "extra": (
         (_CONFIG, "SLH_HAVE_128F"),
         (_RUST_BUILD, "SLH_HAVE_128F"),
