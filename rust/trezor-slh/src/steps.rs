@@ -92,6 +92,16 @@ pub enum Step {
 // The redundant computation's helpers
 // ---------------------------------------------------------------------------
 
+/// OK_WORD read from memory (.rodata) where it is used: a second check
+/// must not share the first one's register, or one skipped load of the
+/// literal leaves both comparing the verdict with itself (the C's
+/// `static const volatile`). `black_box(OK_WORD)` is not enough: its input is
+/// that same register.
+#[inline(always)]
+fn ok_word() -> u32 {
+    *black_box(&OK_WORD)
+}
+
 /// The verdict on two digests as a word: OK_WORD only if they agree. A
 /// difference turns it into another value arithmetically, not by a branch.
 fn agree_word(x: &[u8; 32], y: &[u8; 32]) -> u32 {
@@ -974,13 +984,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         let w2 = black_box(w); // checked again, from memory
         ok = ok && w == OK_WORD && lb <= room && lb <= PART_MAX;
-        if ok && w2 == black_box(OK_WORD) {
+        if ok && w2 == ok_word() {
             let dst = &mut sig[self.off..self.off + lb];
             dst.copy_from_slice(&self.scratch[..lb]);
             if config::HARDEN_COPY {
                 // The bytes released are the ones compared.
                 let h2 = unit_digest(ub, i as u16, dst);
-                if agree_word(&h2, &h0) != OK_WORD && !test_skip(plat, 2) {
+                if agree_word(&h2, &h0) != ok_word() && !test_skip(plat, 2) {
                     wipe(dst);
                     ok = false;
                 }
@@ -1117,7 +1127,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // The second verdict and the copy check compare with OK_WORD read
         // from memory, not as a literal the optimizer would share with the
         // first check.
-        let ok_word = black_box(OK_WORD);
+        let ok_word = ok_word();
         let w2 = black_box(w);
         let mut copy_bad = false;
         ok = ok && w == OK_WORD;
@@ -1177,7 +1187,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 .wrapping_add(u32::from(self.a.unit ^ all))
                 .wrapping_add((self.off ^ p.sig_bytes()) as u32);
             let w2 = black_box(w);
-            let ok = w == OK_WORD && self.units_done() && w2 == OK_WORD;
+            let ok = w == OK_WORD && self.units_done() && w2 == ok_word();
             if ok {
                 self.checked_w = CHECKED_W ^ w2 ^ OK_WORD;
             }
@@ -1223,7 +1233,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 );
         }
         // Checked again: one skipped comparison does not release it.
-        ok = ok && self.units_done() && w2 == OK_WORD;
+        ok = ok && self.units_done() && w2 == ok_word();
         wipe(&mut second);
         // A message changed between the passes also differs: not counted
         // (unless every refusal counts: the step counts it).
