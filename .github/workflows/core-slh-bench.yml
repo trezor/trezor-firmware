@@ -246,6 +246,44 @@ jobs:
           retention-days: 30
         if: always()
 
+  # The Rust signer's WOTS-key routine on the HASH peripheral, as the
+  # default variant's secmon has it (rust/trezor-slh: Stm32Hash::wots_chains;
+  # built for size but for that routine), in Unicorn with a model of the
+  # engine (core/embed/sec/slh/tests/hw_wots_unicorn.py): its chain ends
+  # against the scheme, and no word of SK.seed or of a chain value left on
+  # the stack by it or below the backend's WOTS leaf slot. Every push, like
+  # fault_sim.
+  rust_hw_wots:
+    name: WOTS-key routine of the Rust signer as compiled (T3W1 secmon)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SLH_DEFINES_SECURE: SLH_COUNT_REFUSALS=1 SLH_SMALL=1 SLH_RUST_EXTERN=1 SLH_RUST_HW_UNROLL=1 SLH_RUST_HW_FORS_TREE=1
+      SLH_RUST_OPT: z
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/environment
+        with:
+          nix-dev-shell: default
+      - name: Build the T3W1 secmon
+        run: $UV_RUN xtask build secmon -m T3W1 --benchmark --bootloader-devel -p test
+      - name: The routine in Unicorn
+        run: |
+          set -o pipefail
+          $NIX_RUN make -C core/embed/sec/slh/tests hw_wots_unicorn |& tee hw-wots.log
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### WOTS-key routine of the Rust signer (T3W1 secmon)"
+            echo '```'
+            cat hw-wots.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # SLIP 27 / SLIP 28 test vectors with keys by this framework, on the
   # summary page: SLH-DSA-*-128s (the SLIP 27 registry), ZIP 274 as
   # satoshilabs/slips#2145 adds it, and BIP 363, EIP-8141 and EIP-8504 with
