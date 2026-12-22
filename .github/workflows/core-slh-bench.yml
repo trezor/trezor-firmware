@@ -53,7 +53,7 @@ on:
         required: false
         default: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1"
       rust_multi_set:
-        description: "T3W1 combined Rust image (rust_multi job): its Rust instances (core/embed/sec/src/slh_rust_cfg.rs), e.g. smallft-asm-cut,ext-asm-cut,hotz-asm-cut,smallft-asm,ext-asm; empty: no such job"
+        description: "T3W1 combined Rust image (rust_multi job): its Rust instances (core/embed/sec/src/slh_rust_cfg.rs), e.g. smallft-asm,ext-asm,hotz; empty: no such job"
         type: string
         required: false
         default: ""
@@ -639,7 +639,7 @@ jobs:
       SLH_BENCH_REPEAT: ${{ inputs.repeat || '1' }}
       SLH_RUST_MULTI: "1"
       SLH_RUST_MULTI_SET: ${{ inputs.rust_multi_set }}
-      SLH_RUST_PKG_OPTS: "trezor-slh-lean=3 trezor-slh-ext=3 trezor-slh-hotz=z trezor-slh-o2=2 trezor-slh-smallft=z trezor-slh-xxl=3 trezor-slh-smallft-cut=z trezor-slh-ext-cut=3 trezor-slh-hotz-cut=z"
+      SLH_RUST_PKG_OPTS: "trezor-slh-ext=3 trezor-slh-hotz=z trezor-slh-smallft=z"
       SLH_DEFINES_SECURE: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_EIP8141=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1 SLH_SMALL=0"
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2

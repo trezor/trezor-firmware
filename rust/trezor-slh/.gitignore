@@ -1,2 +1,4 @@
 /size-probe/target/
 /size-probe/Cargo.lock
+/experiments/instances/*/target/
+/experiments/instances/*/Cargo.lock

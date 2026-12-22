@@ -63,12 +63,12 @@ fn slh_rust_cfgs(hw: bool, model: bool) {
 // sec's slh_rust_multi): (name, trezor-slh package, its links key, asm,
 // stats). The C side lists the same names in this order
 // (slh_secure_bench.c, SLH_RUST_INSTANCES; core/src/apps/benchmark/slh.py).
+// The refused configurations are in rust/trezor-slh/experiments (its README
+// says how to bring one back).
 const SLH_RUST_MULTI: &[(&str, &str, &str, bool, bool)] = &[
-    ("lean", "trezor_slh_lean", "TREZOR_SLH_LEAN", false, false),
     ("ext", "trezor_slh_ext", "TREZOR_SLH_EXT", false, false),
     ("ext-asm", "trezor_slh_ext", "TREZOR_SLH_EXT", true, false),
     ("hotz", "trezor_slh_hotz", "TREZOR_SLH_HOTZ", false, false),
-    ("o2", "trezor_slh_o2", "TREZOR_SLH_O2", false, false),
     (
         "smallft",
         "trezor_slh_smallft",
@@ -83,7 +83,6 @@ const SLH_RUST_MULTI: &[(&str, &str, &str, bool, bool)] = &[
         true,
         false,
     ),
-    ("xxl", "trezor_slh_xxl", "TREZOR_SLH_XXL", false, false),
     ("ext-stats", "trezor_slh_ext", "TREZOR_SLH_EXT", false, true),
     (
         "smallft-stats",
@@ -92,31 +91,10 @@ const SLH_RUST_MULTI: &[(&str, &str, &str, bool, bool)] = &[
         false,
         true,
     ),
-    (
-        "smallft-asm-cut",
-        "trezor_slh_smallft_cut",
-        "TREZOR_SLH_SMALLFT_CUT",
-        true,
-        false,
-    ),
-    (
-        "ext-asm-cut",
-        "trezor_slh_ext_cut",
-        "TREZOR_SLH_EXT_CUT",
-        true,
-        false,
-    ),
-    (
-        "hotz-asm-cut",
-        "trezor_slh_hotz_cut",
-        "TREZOR_SLH_HOTZ_CUT",
-        true,
-        false,
-    ),
 ];
 
 /// The instances an image builds: SLH_RUST_MULTI_SET (names, comma
-/// separated), else the first ten (the rs9 set).
+/// separated), else all of them.
 fn slh_rust_multi_set() -> Vec<usize> {
     println!("cargo::rerun-if-env-changed=SLH_RUST_MULTI_SET");
     match std::env::var("SLH_RUST_MULTI_SET") {
@@ -129,7 +107,7 @@ fn slh_rust_multi_set() -> Vec<usize> {
                     .unwrap_or_else(|| panic!("SLH_RUST_MULTI_SET: no instance {n}"))
             })
             .collect(),
-        _ => (0..10).collect(),
+        _ => (0..SLH_RUST_MULTI.len()).collect(),
     }
 }
 

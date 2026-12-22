@@ -1107,14 +1107,8 @@ dependencies = [
  "sys",
  "trezor-slh",
  "trezor-slh-ext",
- "trezor-slh-ext-cut",
  "trezor-slh-hotz",
- "trezor-slh-hotz-cut",
- "trezor-slh-lean",
- "trezor-slh-o2",
  "trezor-slh-smallft",
- "trezor-slh-smallft-cut",
- "trezor-slh-xxl",
  "xbuild",
 ]
 
@@ -1466,13 +1460,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "trezor-slh-ext-cut"
-version = "0.1.0"
-dependencies = [
- "trezor-slh-ffi",
-]
-
-[[package]]
 name = "trezor-slh-ffi"
 version = "0.1.0"
 
@@ -1484,40 +1471,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "trezor-slh-hotz-cut"
-version = "0.1.0"
-dependencies = [
- "trezor-slh-ffi",
-]
-
-[[package]]
-name = "trezor-slh-lean"
-version = "0.1.0"
-
-[[package]]
-name = "trezor-slh-o2"
-version = "0.1.0"
-dependencies = [
- "trezor-slh-ffi",
-]
-
-[[package]]
 name = "trezor-slh-smallft"
 version = "0.1.0"
 dependencies = [
  "trezor-slh-ffi",
 ]
-
-[[package]]
-name = "trezor-slh-smallft-cut"
-version = "0.1.0"
-dependencies = [
- "trezor-slh-ffi",
-]
-
-[[package]]
-name = "trezor-slh-xxl"
-version = "0.1.0"
 
 [[package]]
 name = "trezor-stabby"

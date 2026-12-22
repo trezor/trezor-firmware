@@ -120,24 +120,6 @@ extern const slh_rust_vt SLH_RUST_VT_5;
 #if SLH_RUST_HAVE_6
 extern const slh_rust_vt SLH_RUST_VT_6;
 #endif
-#if SLH_RUST_HAVE_7
-extern const slh_rust_vt SLH_RUST_VT_7;
-#endif
-#if SLH_RUST_HAVE_8
-extern const slh_rust_vt SLH_RUST_VT_8;
-#endif
-#if SLH_RUST_HAVE_9
-extern const slh_rust_vt SLH_RUST_VT_9;
-#endif
-#if SLH_RUST_HAVE_10
-extern const slh_rust_vt SLH_RUST_VT_10;
-#endif
-#if SLH_RUST_HAVE_11
-extern const slh_rust_vt SLH_RUST_VT_11;
-#endif
-#if SLH_RUST_HAVE_12
-extern const slh_rust_vt SLH_RUST_VT_12;
-#endif
 #else
 extern const slh_rust_vt SLH_RUST_VT;
 #endif

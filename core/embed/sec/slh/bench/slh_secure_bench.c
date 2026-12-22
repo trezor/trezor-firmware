@@ -45,9 +45,6 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
     "rust-keccak-c",
     "rust-sha2-hw",
     "rust-keccak",
-    "rust-lean-sha2-hw",
-    "rust-lean-blake2",
-    "rust-lean-keccak-c",
     "rust-ext-sha2-hw",
     "rust-ext-blake2",
     "rust-ext-keccak-c",
@@ -57,33 +54,18 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
     "rust-hotz-sha2-hw",
     "rust-hotz-blake2",
     "rust-hotz-keccak-c",
-    "rust-o2-sha2-hw",
-    "rust-o2-blake2",
-    "rust-o2-keccak-c",
     "rust-smallft-sha2-hw",
     "rust-smallft-blake2",
     "rust-smallft-keccak-c",
     "rust-smallft-asm-sha2-hw",
     "rust-smallft-asm-blake2",
     "rust-smallft-asm-keccak-c",
-    "rust-xxl-sha2-hw",
-    "rust-xxl-blake2",
-    "rust-xxl-keccak-c",
     "rust-ext-stats-sha2-hw",
     "rust-ext-stats-blake2",
     "rust-ext-stats-keccak-c",
     "rust-smallft-stats-sha2-hw",
     "rust-smallft-stats-blake2",
     "rust-smallft-stats-keccak-c",
-    "rust-smallft-asm-cut-sha2-hw",
-    "rust-smallft-asm-cut-blake2",
-    "rust-smallft-asm-cut-keccak-c",
-    "rust-ext-asm-cut-sha2-hw",
-    "rust-ext-asm-cut-blake2",
-    "rust-ext-asm-cut-keccak-c",
-    "rust-hotz-asm-cut-sha2-hw",
-    "rust-hotz-asm-cut-blake2",
-    "rust-hotz-asm-cut-keccak-c",
     "c-small-sha2-hw",
     "c-small-blake2",
     "c-small-keccak-c",
@@ -93,8 +75,7 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
 // over ADRS, 4 Keccak over ADRSc.
 static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
     0, 0, 1, 0, 2, 0, 3, 4, 0, 2, 4, 0, 3, 0, 2, 4, 0, 2, 4,
-    0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0,
-    2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4,
+    0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4,
 };
 
 // By slh_secure_params; NULL where this world's profile leaves a set out.
@@ -771,7 +752,7 @@ static const slh_rust_vt *R;
 static const slh_rust_vt *g_rust_last;  // the one whose sessions may be open
 
 #if SLH_RUST_MULTI
-static const slh_rust_vt *const rust_instances[13] = {
+static const slh_rust_vt *const rust_instances[7] = {
 #if SLH_RUST_HAVE_0
     &SLH_RUST_VT_0,
 #else
@@ -804,36 +785,6 @@ static const slh_rust_vt *const rust_instances[13] = {
 #endif
 #if SLH_RUST_HAVE_6
     &SLH_RUST_VT_6,
-#else
-    NULL,
-#endif
-#if SLH_RUST_HAVE_7
-    &SLH_RUST_VT_7,
-#else
-    NULL,
-#endif
-#if SLH_RUST_HAVE_8
-    &SLH_RUST_VT_8,
-#else
-    NULL,
-#endif
-#if SLH_RUST_HAVE_9
-    &SLH_RUST_VT_9,
-#else
-    NULL,
-#endif
-#if SLH_RUST_HAVE_10
-    &SLH_RUST_VT_10,
-#else
-    NULL,
-#endif
-#if SLH_RUST_HAVE_11
-    &SLH_RUST_VT_11,
-#else
-    NULL,
-#endif
-#if SLH_RUST_HAVE_12
-    &SLH_RUST_VT_12,
 #else
     NULL,
 #endif

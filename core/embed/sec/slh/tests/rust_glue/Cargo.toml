@@ -23,11 +23,6 @@ features = [
     "hw-model",
 ]
 
-[dependencies.trezor-slh-lean]
-path = "../../../../../../rust/trezor-slh/instances/lean"
-features = ["hw-model"]
-optional = true
-
 [dependencies.trezor-slh-ext]
 path = "../../../../../../rust/trezor-slh/instances/ext"
 features = ["hw-model"]
@@ -38,39 +33,14 @@ path = "../../../../../../rust/trezor-slh/instances/hotz"
 features = ["hw-model"]
 optional = true
 
-[dependencies.trezor-slh-o2]
-path = "../../../../../../rust/trezor-slh/instances/o2"
-features = ["hw-model"]
-optional = true
-
 [dependencies.trezor-slh-smallft]
 path = "../../../../../../rust/trezor-slh/instances/smallft"
 features = ["hw-model"]
 optional = true
 
-[dependencies.trezor-slh-xxl]
-path = "../../../../../../rust/trezor-slh/instances/xxl"
-features = ["hw-model"]
-optional = true
-
-[dependencies.trezor-slh-smallft-cut]
-path = "../../../../../../rust/trezor-slh/instances/smallft-cut"
-features = ["hw-model"]
-optional = true
-
-[dependencies.trezor-slh-ext-cut]
-path = "../../../../../../rust/trezor-slh/instances/ext-cut"
-features = ["hw-model"]
-optional = true
-
-[dependencies.trezor-slh-hotz-cut]
-path = "../../../../../../rust/trezor-slh/instances/hotz-cut"
-features = ["hw-model"]
-optional = true
-
 [features]
 # The multi-variant glue (make test_secure_bench_rust_multi).
-multi = ["dep:trezor-slh-smallft-cut", "dep:trezor-slh-ext-cut", "dep:trezor-slh-hotz-cut", "dep:trezor-slh-lean", "dep:trezor-slh-ext", "dep:trezor-slh-hotz", "dep:trezor-slh-o2", "dep:trezor-slh-smallft", "dep:trezor-slh-xxl"]
+multi = ["dep:trezor-slh-ext", "dep:trezor-slh-hotz", "dep:trezor-slh-smallft"]
 
 [profile.release]
 panic = "abort"

@@ -2,3 +2,12 @@ Per-configuration packages of trezor-slh for the multi-variant benchmark
 image (SLH_RUST_MULTI=1): each builds ../../src with its own features (see
 its Cargo.toml) and its own opt-level (xtask: SLH_RUST_PKG_OPTS). The glue
 instances that use them are listed in core/embed/sec/src/slh_rust_cfg.rs.
+
+  package  opt  instances                            features on the common set
+  ext      3    ext, ext-asm, ext-stats              hw-unroll, extern-sha256, extern-keccak
+  hotz     z    hotz                                 ext's and hot
+  smallft  z    smallft, smallft-asm, smallft-stats  ext's, small and hw-fors-tree
+
+The refused configurations (lean, o2, xxl and the three -cut packages) are
+in ../experiments: its README has their measurements and how to bring one
+back.
