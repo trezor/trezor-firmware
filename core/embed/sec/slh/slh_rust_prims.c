@@ -18,13 +18,19 @@
  */
 
 // The hash primitives the Rust signer (rust/trezor-slh, `extern-primitives`,
-// SLH_RUST_EXTERN=1) takes from the image instead of its own: trezor-crypto's
-// SHA-256 compression and BLAKE2 (shared with the rest of the image), and
-// slh_keccak_f1600 (slh_hash_keccak.c: ML-DSA's Keccak-f[1600] where the
-// image links it). Declared in rust/trezor-slh/ffi/src/lib.rs.
+// SLH_RUST_EXTERN=1) takes from the image instead of its own, declared in
+// rust/trezor-slh/ffi/src/lib.rs:
+// - trezor-crypto's streaming SHA-256 (sha256_Init, _Init_ex, _Update,
+//   _Final, sha256_Raw), HMAC-SHA-256 (hmac_sha256_Init, _Update, _Final) and
+//   memzero, called as they are on contexts the Rust declares: nothing here
+//   but the check of their layout;
+// - the SHA-256 and BLAKE2 compressions below (trezor-crypto's, shared with
+//   the rest of the image), and slh_keccak_f1600 (slh_hash_keccak.c: ML-DSA's
+//   Keccak-f[1600] where the image links it).
 // SLH_PRIM_HOST: the host build of that crate's tests, Keccak from
 // trezor-crypto's sha3.c.
 
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -33,6 +39,16 @@
 #include "hmac.h"
 #include "memzero.h"
 #include "sha2.h"
+
+// The Rust's Sha256Ctx and HmacSha256Ctx are these.
+_Static_assert(sizeof(SHA256_CTX) == 104 && offsetof(SHA256_CTX, state) == 0 &&
+                   offsetof(SHA256_CTX, bitcount) == 32 &&
+                   offsetof(SHA256_CTX, buffer) == 40,
+               "rust/trezor-slh/ffi: Sha256Ctx");
+_Static_assert(sizeof(HMAC_SHA256_CTX) == 168 &&
+                   offsetof(HMAC_SHA256_CTX, o_key_pad) == 0 &&
+                   offsetof(HMAC_SHA256_CTX, ctx) == 64,
+               "rust/trezor-slh/ffi: HmacSha256Ctx");
 
 void slh_prim_sha256_compress(uint32_t state[8], const uint8_t block[64]) {
   uint32_t w[16];
@@ -104,20 +120,6 @@ void slh_prim_blake2s_compress(uint32_t h[8], const uint8_t block[64],
     memcpy(h, s.h, sizeof(s.h));
   }
   memzero(&s, sizeof(s));
-}
-
-// HMAC-SHA-256 of a || b || c under key (trezor-crypto's; the parts may be
-// empty).
-void slh_prim_hmac_sha256(const uint8_t *key, size_t key_len, const uint8_t *a,
-                          size_t a_len, const uint8_t *b, size_t b_len,
-                          const uint8_t *c, size_t c_len, uint8_t out[32]) {
-  HMAC_SHA256_CTX ctx;
-  hmac_sha256_Init(&ctx, key, (uint32_t)key_len);
-  if (a_len) hmac_sha256_Update(&ctx, a, (uint32_t)a_len);
-  if (b_len) hmac_sha256_Update(&ctx, b, (uint32_t)b_len);
-  if (c_len) hmac_sha256_Update(&ctx, c, (uint32_t)c_len);
-  hmac_sha256_Final(&ctx, out);
-  memzero(&ctx, sizeof(ctx));
 }
 
 #ifdef SLH_PRIM_HOST

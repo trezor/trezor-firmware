@@ -4,6 +4,7 @@
 // With `extern-primitives` the compression is the image's.
 #![cfg_attr(slh_extern_sha256, allow(dead_code))]
 
+#[cfg(not(all(slh_extern_sha256, slh_extern_hmac)))]
 use crate::util::{wipe, wipe_words};
 
 /// The SHA-256 initial hash value.
@@ -178,7 +179,63 @@ pub fn output(h: &[u32; 8], out: &mut [u8]) {
     }
 }
 
+/// A streaming SHA-256, possibly started from a midstate: the image's
+/// (`extern-primitives`: trezor-crypto's context and its sha256_Init,
+/// _Update and _Final, so no buffering or padding code here).
+#[cfg(slh_extern_sha256)]
+#[derive(Clone)]
+pub struct Sha256(trezor_slh_ffi::Sha256Ctx);
+
+#[cfg(slh_extern_sha256)]
+impl Sha256 {
+    /// A fresh hash.
+    #[inline]
+    pub fn new() -> Self {
+        Sha256(trezor_slh_ffi::Sha256Ctx::new())
+    }
+
+    /// A hash whose first `bytes` bytes (a multiple of 64) are already
+    /// compressed into `h`.
+    #[inline]
+    pub fn from_midstate(h: [u32; 8], bytes: u64) -> Self {
+        Sha256(trezor_slh_ffi::Sha256Ctx::from_midstate(&h, bytes))
+    }
+
+    /// Absorbs `data`.
+    #[inline]
+    pub fn update(&mut self, data: &[u8]) {
+        self.0.update(data);
+    }
+
+    /// Pads and writes the first `out.len()` (at most 32) digest bytes;
+    /// the state is zeroed.
+    #[inline]
+    pub fn finalize_into(&mut self, out: &mut [u8]) {
+        if let Ok(out) = <&mut [u8; 32]>::try_from(&mut *out) {
+            self.0.finalize(out);
+        } else {
+            let mut d = [0u8; 32];
+            self.0.finalize(&mut d);
+            let l = out.len().min(32);
+            out[..l].copy_from_slice(&d[..l]);
+        }
+    }
+
+    /// SHA-256 of `data`.
+    #[inline]
+    pub fn digest(data: &[u8]) -> [u8; 32] {
+        trezor_slh_ffi::Sha256Ctx::digest(data)
+    }
+
+    /// Zeroes the state.
+    #[inline]
+    pub fn wipe(&mut self) {
+        self.0.wipe();
+    }
+}
+
 /// A streaming SHA-256, possibly started from a midstate.
+#[cfg(not(slh_extern_sha256))]
 #[derive(Clone)]
 pub struct Sha256 {
     h: [u32; 8],
@@ -194,6 +251,7 @@ impl Default for Sha256 {
     }
 }
 
+#[cfg(not(slh_extern_sha256))]
 impl Sha256 {
     /// A fresh hash.
     #[inline]
@@ -266,13 +324,18 @@ impl Sha256 {
     }
 }
 
-/// HMAC-SHA-256 with a key of at most 64 bytes over the concatenated parts.
+/// HMAC-SHA-256 over the concatenated parts: the image's
+/// (SLH_RUST_EXTERN_HMAC; trezor-crypto's hmac_sha256_Init, _Update and
+/// _Final).
+#[cfg(slh_extern_hmac)]
+#[inline]
 pub fn hmac_sha256(key: &[u8], parts: &[&[u8]], out: &mut [u8; 32]) {
-    // The image's (SLH_RUST_EXTERN_HMAC).
-    #[cfg(slh_extern_hmac)]
-    if trezor_slh_ffi::hmac_sha256(key, parts, out) {
-        return;
-    }
+    trezor_slh_ffi::hmac_sha256(key, parts, out);
+}
+
+/// HMAC-SHA-256 with a key of at most 64 bytes over the concatenated parts.
+#[cfg(not(slh_extern_hmac))]
+pub fn hmac_sha256(key: &[u8], parts: &[&[u8]], out: &mut [u8; 32]) {
     let mut pad = [0x36u8; 64];
     for (x, k) in pad.iter_mut().zip(key) {
         *x ^= k;

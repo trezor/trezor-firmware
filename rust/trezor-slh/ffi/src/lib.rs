@@ -1,10 +1,151 @@
 //! The hash primitives of the firmware image, for trezor-slh's
-//! `extern-primitives` (see Cargo.toml): the C functions of
-//! core/embed/sec/slh/slh_rust_prims.c behind safe signatures. The arrays
-//! are passed as pointers to exactly their sizes, which the C reads and
-//! writes and keeps nothing of.
+//! `extern-primitives` (see Cargo.toml), behind safe signatures; the one
+//! place with `unsafe`. The image defines the functions:
+//! - trezor-crypto's streaming SHA-256 (sha256_Init, _Init_ex, _Update,
+//!   _Final, sha256_Raw), HMAC-SHA-256 (hmac_sha256_Init, _Update, _Final)
+//!   and memzero, called as they are: [`Sha256Ctx`] and [`HmacSha256Ctx`]
+//!   are its contexts (core/embed/sec/slh/slh_rust_prims.c asserts their
+//!   layout), so the crate keeps no buffering or padding code of its own;
+//! - the compressions of slh_rust_prims.c (SHA-256, BLAKE2) and the C
+//!   signer's Keccak-f\[1600\].
+//!
+//! The C reads and writes exactly the sizes passed and keeps nothing.
 
 #![no_std]
+
+use core::ffi::c_void;
+use core::mem::MaybeUninit;
+
+/// trezor-crypto's SHA256_CTX (sha2.h): the state, the bits hashed, the
+/// buffered block.
+#[repr(C)]
+#[derive(Clone)]
+pub struct Sha256Ctx {
+    state: [u32; 8],
+    bitcount: u64,
+    buffer: [u32; 16],
+}
+
+/// trezor-crypto's HMAC_SHA256_CTX (hmac.h).
+#[repr(C)]
+struct HmacSha256Ctx {
+    o_key_pad: [u8; 64],
+    ctx: Sha256Ctx,
+}
+
+// As slh_rust_prims.c asserts of the C's.
+const _: () = assert!(size_of::<Sha256Ctx>() == 104 && size_of::<HmacSha256Ctx>() == 168);
+
+unsafe extern "C" {
+    fn sha256_Init(ctx: *mut Sha256Ctx);
+    fn sha256_Init_ex(ctx: *mut Sha256Ctx, state: *const u32, bitcount: u64);
+    fn sha256_Update(ctx: *mut Sha256Ctx, data: *const u8, len: usize);
+    fn sha256_Final(ctx: *mut Sha256Ctx, digest: *mut u8);
+    fn sha256_Raw(data: *const u8, len: usize, digest: *mut u8);
+    fn hmac_sha256_Init(ctx: *mut HmacSha256Ctx, key: *const u8, key_len: u32);
+    fn hmac_sha256_Update(ctx: *mut HmacSha256Ctx, msg: *const u8, msg_len: u32);
+    fn hmac_sha256_Final(ctx: *mut HmacSha256Ctx, hmac: *mut u8);
+    #[link_name = "memzero"]
+    fn c_memzero(p: *mut c_void, len: usize);
+}
+
+impl Sha256Ctx {
+    /// A fresh hash (sha256_Init).
+    #[inline]
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
+        let mut c = MaybeUninit::<Self>::uninit();
+        // SAFETY: sha256_Init writes every field of the context (the
+        // state, the buffer, the bit count; the struct has no padding).
+        unsafe {
+            sha256_Init(c.as_mut_ptr());
+            c.assume_init()
+        }
+    }
+
+    /// A hash whose first `bytes` bytes (a multiple of 64) are already
+    /// compressed into `state` (sha256_Init_ex).
+    #[inline]
+    pub fn from_midstate(state: &[u32; 8], bytes: u64) -> Self {
+        let mut c = MaybeUninit::<Self>::uninit();
+        // SAFETY: sha256_Init_ex reads the 8 state words and writes every
+        // field of the context.
+        unsafe {
+            sha256_Init_ex(c.as_mut_ptr(), state.as_ptr(), bytes.wrapping_mul(8));
+            c.assume_init()
+        }
+    }
+
+    /// Absorbs `data` (sha256_Update).
+    #[inline]
+    pub fn update(&mut self, data: &[u8]) {
+        // SAFETY: the context is initialized; data with its length.
+        unsafe { sha256_Update(self, data.as_ptr(), data.len()) }
+    }
+
+    /// Pads and writes the digest (sha256_Final); the context is zeroed.
+    #[inline]
+    pub fn finalize(&mut self, out: &mut [u8; 32]) {
+        // SAFETY: the context is initialized; out is 32 bytes.
+        unsafe { sha256_Final(self, out.as_mut_ptr()) }
+    }
+
+    /// SHA-256 of `data` (sha256_Raw).
+    #[inline]
+    pub fn digest(data: &[u8]) -> [u8; 32] {
+        let mut out = MaybeUninit::<[u8; 32]>::uninit();
+        // SAFETY: data with its length; sha256_Raw writes the 32 bytes.
+        unsafe {
+            sha256_Raw(data.as_ptr(), data.len(), out.as_mut_ptr().cast());
+            out.assume_init()
+        }
+    }
+
+    /// Zeroes the context (memzero).
+    #[inline]
+    pub fn wipe(&mut self) {
+        // SAFETY: the context's own bytes; all-zero is a valid context.
+        unsafe { c_memzero((self as *mut Self).cast(), size_of::<Self>()) }
+    }
+}
+
+/// HMAC-SHA-256 of the concatenated parts under key (hmac_sha256_Init,
+/// _Update, _Final; the context is zeroed by the last).
+#[inline]
+pub fn hmac_sha256(key: &[u8], parts: &[&[u8]], out: &mut [u8; 32]) {
+    let mut c = MaybeUninit::<HmacSha256Ctx>::uninit();
+    // SAFETY: hmac_sha256_Init writes the whole context (the outer pad and
+    // the inner hash); each pointer with its slice's length; out is 32
+    // bytes.
+    unsafe {
+        hmac_sha256_Init(c.as_mut_ptr(), key.as_ptr(), key.len() as u32);
+        for p in parts {
+            hmac_sha256_Update(c.as_mut_ptr(), p.as_ptr(), p.len() as u32);
+        }
+        hmac_sha256_Final(c.as_mut_ptr(), out.as_mut_ptr());
+    }
+}
+
+/// Zeroes `b` in a way the optimizer keeps (memzero).
+#[inline]
+pub fn memzero(b: &mut [u8]) {
+    // SAFETY: the slice's own bytes.
+    unsafe { c_memzero(b.as_mut_ptr().cast(), b.len()) }
+}
+
+/// [`memzero`] for 32-bit words.
+#[inline]
+pub fn memzero32(b: &mut [u32]) {
+    // SAFETY: the slice's own bytes; zero is a valid u32.
+    unsafe { c_memzero(b.as_mut_ptr().cast(), size_of_val(b)) }
+}
+
+/// [`memzero`] for 64-bit words.
+#[inline]
+pub fn memzero64(b: &mut [u64]) {
+    // SAFETY: the slice's own bytes; zero is a valid u64.
+    unsafe { c_memzero(b.as_mut_ptr().cast(), size_of_val(b)) }
+}
 
 unsafe extern "C" {
     /// SHA-256 compression of `block` into `state` (trezor-crypto's
@@ -22,41 +163,4 @@ unsafe extern "C" {
     /// where the image links it).
     #[link_name = "slh_keccak_f1600"]
     pub safe fn keccak_f1600(state: &mut [u64; 25]);
-    fn slh_prim_hmac_sha256(
-        key: *const u8,
-        key_len: usize,
-        a: *const u8,
-        a_len: usize,
-        b: *const u8,
-        b_len: usize,
-        c: *const u8,
-        c_len: usize,
-        out: *mut u8,
-    );
-}
-
-/// HMAC-SHA-256 of the concatenated parts under key (trezor-crypto's);
-/// false for more than three parts (the caller's own then).
-pub fn hmac_sha256(key: &[u8], parts: &[&[u8]], out: &mut [u8; 32]) -> bool {
-    if parts.len() > 3 {
-        return false;
-    }
-    let part = |i: usize| parts.get(i).copied().unwrap_or(&[]);
-    let (a, b, c) = (part(0), part(1), part(2));
-    // SAFETY: each pointer with its slice's length; out is 32 bytes; the C
-    // reads them during the call only.
-    unsafe {
-        slh_prim_hmac_sha256(
-            key.as_ptr(),
-            key.len(),
-            a.as_ptr(),
-            a.len(),
-            b.as_ptr(),
-            b.len(),
-            c.as_ptr(),
-            c.len(),
-            out.as_mut_ptr(),
-        );
-    }
-    true
 }

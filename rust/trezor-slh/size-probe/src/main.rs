@@ -49,38 +49,74 @@ impl trezor_slh::hash::stm32_hash::HashRegs for Regs {
 
 /// The image's primitives (`defines` with SLH_RUST_EXTERN=1): stand-ins.
 #[cfg(feature = "defines")]
+#[allow(non_snake_case)]
 mod prims {
     use core::hint::black_box;
     #[unsafe(no_mangle)]
+    #[inline(never)]
     extern "C" fn slh_prim_sha256_compress(state: *mut u32, block: *const u8) {
         black_box((state, block));
     }
     #[unsafe(no_mangle)]
+    #[inline(never)]
     extern "C" fn slh_prim_blake2b_compress(h: *mut u64, block: *const u8, t: u64, last: u32) {
         black_box((h, block, t, last));
     }
     #[unsafe(no_mangle)]
+    #[inline(never)]
     extern "C" fn slh_prim_blake2s_compress(h: *mut u32, block: *const u8, t: u64, last: u32) {
         black_box((h, block, t, last));
     }
     #[unsafe(no_mangle)]
+    #[inline(never)]
     extern "C" fn slh_keccak_f1600(state: *mut u64) {
         black_box(state);
     }
+    // trezor-crypto's, called as they are.
     #[unsafe(no_mangle)]
-    #[allow(clippy::too_many_arguments)]
-    extern "C" fn slh_prim_hmac_sha256(
-        key: *const u8,
-        key_len: usize,
-        a: *const u8,
-        a_len: usize,
-        b: *const u8,
-        b_len: usize,
-        c: *const u8,
-        c_len: usize,
-        out: *mut u8,
-    ) {
-        black_box((key, key_len, a, a_len, b, b_len, c, c_len, out));
+    #[inline(never)]
+    extern "C" fn sha256_Init(ctx: *mut u32) {
+        black_box(ctx);
+    }
+    #[unsafe(no_mangle)]
+    #[inline(never)]
+    extern "C" fn sha256_Init_ex(ctx: *mut u32, state: *const u32, bitcount: u64) {
+        black_box((ctx, state, bitcount));
+    }
+    #[unsafe(no_mangle)]
+    #[inline(never)]
+    extern "C" fn sha256_Update(ctx: *mut u32, data: *const u8, len: usize) {
+        black_box((ctx, data, len));
+    }
+    #[unsafe(no_mangle)]
+    #[inline(never)]
+    extern "C" fn sha256_Final(ctx: *mut u32, digest: *mut u8) {
+        black_box((ctx, digest));
+    }
+    #[unsafe(no_mangle)]
+    #[inline(never)]
+    extern "C" fn sha256_Raw(data: *const u8, len: usize, digest: *mut u8) {
+        black_box((data, len, digest));
+    }
+    #[unsafe(no_mangle)]
+    #[inline(never)]
+    extern "C" fn hmac_sha256_Init(ctx: *mut u8, key: *const u8, key_len: u32) {
+        black_box((ctx, key, key_len));
+    }
+    #[unsafe(no_mangle)]
+    #[inline(never)]
+    extern "C" fn hmac_sha256_Update(ctx: *mut u8, msg: *const u8, msg_len: u32) {
+        black_box((ctx, msg, msg_len));
+    }
+    #[unsafe(no_mangle)]
+    #[inline(never)]
+    extern "C" fn hmac_sha256_Final(ctx: *mut u8, hmac: *mut u8) {
+        black_box((ctx, hmac));
+    }
+    #[unsafe(no_mangle)]
+    #[inline(never)]
+    extern "C" fn memzero(p: *mut u8, len: usize) {
+        black_box((p, len));
     }
 }
 
