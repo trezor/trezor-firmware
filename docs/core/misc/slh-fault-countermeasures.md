@@ -284,6 +284,19 @@ fault nor two one-instruction skips beyond the corruption leak it. A detected
 fault can still go uncounted: one glitch in `msg_unchanged`'s SHA-256 makes a
 mismatch look like a changed message (reported by the job, not gated).
 
+The Rust signer (`rust/trezor-slh` in T3W1 secmon) runs the same campaigns
+(`SIGNER=rust`, CI entries `rust` and `rust-small`). Its first run found the
+dispatch weakness again in Rust's form. `single_confirmed` re-checked
+`black_box(self.mode_w)`, but after run_unit's dispatch had compared
+`mode_w`, the optimizer passed in the constant it knew `mode_w` held. The
+re-check compared `SINGLE_W` with itself, so two one-instruction skips (or
+one instruction bit flip) released the unit unchecked. `black_box(value)`
+does not force a re-read after a dominating comparison on that value. Where
+the intent is to read memory again (the C's `volatile`), use
+`*black_box(&place)`: the pointer is opaque, so the load is real. This is
+fixed in `single_confirmed` and in finish's `checked_w` token, and the
+Rust campaigns now find no leak of any kind.
+
 Not covered: faults inside the unit computation and the hash backends
 (stubbed in the simulation), and the same fault repeated in both passes (the
 shuffles and the final verification are the answer to that one).

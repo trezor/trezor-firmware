@@ -657,11 +657,14 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     }
 
     /// Whether the session is single-pass, read again from memory: only
-    /// this lets run_unit take its unchecked path.
+    /// this lets run_unit take its unchecked path. The fields go through
+    /// black_box by reference: by value, after run_unit's dispatch compared
+    /// mode_w, the optimizer passes in the constant it knows mode_w holds
+    /// and the re-check compares that constant with itself.
     #[cfg(slh_unit_check)]
     fn single_confirmed(&self) -> bool {
         let single = black_box(SINGLE_W);
-        black_box(self.mode_w) == single && !black_box(self.redundant)
+        *black_box(&self.mode_w) == single && !*black_box(&self.redundant)
     }
 
     /// Whether the caller's message is still the one begin hashed.
@@ -1253,8 +1256,9 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             done =
                 done && (self.mode_w != REDUNDANT_W || usize::from(self.b.unit) == p.k() + p.d());
         }
-        // The final comparison passed: its token, read twice from memory.
-        let tok = black_box(self.checked_w);
+        // The final comparison passed: its token, read twice from memory
+        // (black_box by reference: a load each time).
+        let tok = *black_box(&self.checked_w);
         if config::HAVE_REDUNDANT && !config::REDUNDANT_PER_STEP {
             done = done && (self.mode_w != REDUNDANT_W || tok == CHECKED_W);
         }
@@ -1271,7 +1275,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if config::HAVE_REDUNDANT
             && !config::REDUNDANT_PER_STEP
             && self.mode_w == REDUNDANT_W
-            && black_box(self.checked_w) != CHECKED_W
+            && *black_box(&self.checked_w) != CHECKED_W
         {
             len = 0;
         }
