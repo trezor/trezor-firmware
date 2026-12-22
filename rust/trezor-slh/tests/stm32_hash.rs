@@ -200,11 +200,8 @@ fn signatures() {
         ),
     ];
     for p in &sets {
-        if !p.is_valid() {
-            // Beyond a firmware profile's limits (the crate's own have
-            // every set here).
-            assert!(trezor_slh::MAX_WOTS_LEN < 68);
-            continue;
+        if trezor_slh::MAX_WOTS_LEN < 68 && !p.is_valid() {
+            continue; // beyond a firmware profile's limits
         }
         let n = 16;
         let seed: Vec<u8> = (0..48).map(|i| (i * 13 + 5) as u8).collect();

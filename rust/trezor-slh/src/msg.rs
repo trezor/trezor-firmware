@@ -13,6 +13,8 @@
 use crate::Error;
 #[cfg(any(slh_bonsai, slh_eip8141, slh_eip8504))]
 use crate::adrs::{Adrs, types};
+#[cfg(any(slh_bonsai, slh_eip8141, slh_eip8504))]
+use crate::hash::Stream;
 #[cfg(slh_bonsai)]
 use crate::hash::blake2::{Blake2b, Blake2s};
 #[cfg(feature = "shake")]
@@ -21,8 +23,6 @@ use crate::hash::keccak::Sponge;
 use crate::hash::keccak::keccak256;
 #[cfg(feature = "sha2")]
 use crate::hash::sha256::{Sha256, hmac_sha256};
-#[cfg(any(slh_bonsai, slh_eip8141, slh_eip8504))]
-use crate::hash::Stream;
 use crate::hash::{Backend, HashCtx, MsgFamily};
 use crate::params::{MsgMode, Params};
 #[allow(unused_imports)]

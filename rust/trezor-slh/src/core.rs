@@ -800,6 +800,8 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Leaves for Xmss<'_, B, P> {
     fn leaf(&mut self, idx: u32, out: &mut [u8]) {
         let n = self.hc.n();
         let mut w = self.p.wots;
+        // (The test hooks are in the outer block.)
+        #[allow(clippy::collapsible_if)]
         if let Some(plat) = self.plat.as_deref_mut() {
             if config::SHUFFLE_CHAINS && self.sign && self.cache_in.is_none() {
                 chain_order(plat, &mut w);
@@ -827,7 +829,11 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Leaves for Xmss<'_, B, P> {
             jitter(self.b, self.hc, plat, config::JITTER_LEAF_BITS);
         }
         wots_leaf(self.b, self.hc, out, &w, self.layer, self.tree, idx);
-        if let Some(c) = self.cache_out.as_deref_mut().and_then(|c| c.get_mut(at..at + n)) {
+        if let Some(c) = self
+            .cache_out
+            .as_deref_mut()
+            .and_then(|c| c.get_mut(at..at + n))
+        {
             c.copy_from_slice(out);
         }
     }
@@ -856,7 +862,9 @@ pub(crate) fn layer_root<B: Backend + ?Sized, P: Platform + ?Sized>(
     sign: bool,
 ) -> bool {
     let plat = Some(plat);
-    layer_tree(p, b, hc, plat, j, tree, leaf, auth, root, cache_out, cache_in, sign)
+    layer_tree(
+        p, b, hc, plat, j, tree, leaf, auth, root, cache_out, cache_in, sign,
+    )
 }
 
 /// [`layer_root`], with a platform or (key generation) none.
@@ -1066,7 +1074,17 @@ pub(crate) fn fors_sign_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
         b.prf_begin(&mut f.ps, hc, &f.prf);
     }
     let mut node_a = f.leaf;
-    tree_build(b, hc, root, a, &mut node_a, offset, leaves!(&mut f), Some(auth), want);
+    tree_build(
+        b,
+        hc,
+        root,
+        a,
+        &mut node_a,
+        offset,
+        leaves!(&mut f),
+        Some(auth),
+        want,
+    );
     if bulk {
         f.ps.wipe();
     }
@@ -1257,7 +1275,9 @@ pub(crate) fn keygen<B: Backend + ?Sized>(
     keygen_key_into(p, b, seed, &mut key, &mut hc)?;
     let (n, top) = (p.n(), p.d() - 1);
     let (root, plat) = (&mut key.pk_root[..n], None::<&mut NoPlatform>);
-    layer_tree(p, b, &hc, plat, top, 0, 0, None, root, top_cache, None, false);
+    layer_tree(
+        p, b, &hc, plat, top, 0, 0, None, root, top_cache, None, false,
+    );
     Ok(key)
 }
 
@@ -1316,7 +1336,16 @@ fn verify_body<B: Backend + ?Sized>(
         let leaf = bits(&digest, i * a as usize, a as usize);
         let offset = (i as u32) << a;
         let secret = take(&mut sig, n)?;
-        tree_node(b, hc, &mut node[..n], secret, &mut adrs, 0, 0, offset + leaf);
+        tree_node(
+            b,
+            hc,
+            &mut node[..n],
+            secret,
+            &mut adrs,
+            0,
+            0,
+            offset + leaf,
+        );
         let auth = take(&mut sig, a as usize * n)?;
         climb(b, hc, &mut node[..n], leaf, auth, &mut adrs, offset);
         b.t_absorb(&mut st, &node[..n]);

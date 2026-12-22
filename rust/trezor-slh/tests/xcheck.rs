@@ -221,8 +221,7 @@ fn keys_and_signatures() {
             skipped += 1;
             continue;
         };
-        if !find(&f[0]).is_valid() {
-            assert!(!common::FULL_LIMITS);
+        if !common::FULL_LIMITS && !find(&f[0]).is_valid() {
             continue; // beyond a firmware profile's limits
         }
         #[cfg(slh_stm32_hash)]
@@ -321,8 +320,7 @@ fn stepped_signatures() {
     let mut jobs = vec![];
     for f in lines(&text, "KEY") {
         let Some(b) = backend(&f[1]) else { continue };
-        if !find(&f[0]).is_valid() {
-            assert!(!common::FULL_LIMITS);
+        if !common::FULL_LIMITS && !find(&f[0]).is_valid() {
             continue; // beyond a firmware profile's limits
         }
         #[cfg(slh_stm32_hash)]

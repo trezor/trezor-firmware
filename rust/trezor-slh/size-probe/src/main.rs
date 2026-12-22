@@ -193,9 +193,17 @@ fn shrincs(plat: &mut Plat, sig: &mut [u8]) {
         let mode = black_box(trezor_slh::SignMode::Redundant);
         #[cfg(not(slh_redundant))]
         let mode = black_box(trezor_slh::SignMode::Fast);
-        if let Ok(l) = shrincs::sign_stateless(backend(), plat, &k, &msg, b"", None, None, mode, sig) {
+        if let Ok(l) =
+            shrincs::sign_stateless(backend(), plat, &k, &msg, b"", None, None, mode, sig)
+        {
             #[cfg(slh_verify)]
-            black_box(shrincs::verify(backend(), &k.pubkey(), &msg, b"", &sig[..l]));
+            black_box(shrincs::verify(
+                backend(),
+                &k.pubkey(),
+                &msg,
+                b"",
+                &sig[..l],
+            ));
             black_box(l);
         }
     }

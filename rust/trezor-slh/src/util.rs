@@ -1,6 +1,11 @@
 //! Small helpers shared by the modules.
 
-#[cfg(not(any(slh_extern_sha256, slh_extern_hmac, slh_extern_keccak, slh_extern_blake2)))]
+#[cfg(not(any(
+    slh_extern_sha256,
+    slh_extern_hmac,
+    slh_extern_keccak,
+    slh_extern_blake2
+)))]
 use core::sync::atomic::{Ordering, compiler_fence};
 
 // The image's primitives are linked (any of them: `extern-primitives`).
