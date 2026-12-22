@@ -9,7 +9,7 @@ use crate::{
 use bitcoin::{
     bip32::{ChildNumber, DerivationPath, Fingerprint, KeySource, Xpub},
     psbt,
-    secp256k1::{PublicKey, Secp256k1},
+    secp256k1::{PublicKey, Secp256k1, VerifyOnly},
     CompressedPublicKey, Network, Script, ScriptBuf, TapLeafHash, Transaction, TxIn, TxOut,
 };
 use std::collections::BTreeMap;
@@ -28,9 +28,15 @@ pub(crate) struct ChangeAccount {
     path: DerivationPath,
     /// The extended public key of the device for the account.
     xpub: Xpub,
+    /// The context for deriving the keys of the outputs, created once for all of them.
+    secp: Secp256k1<VerifyOnly>,
 }
 
 impl ChangeAccount {
+    fn new(fingerprint: Fingerprint, path: DerivationPath, xpub: Xpub) -> Self {
+        Self { fingerprint, path, xpub, secp: Secp256k1::verification_only() }
+    }
+
     /// The path of the key of output `index` of `psbt` and the script type of the output, if it
     /// is change, i.e. the PSBT attributes its key in this account to the device, by the
     /// fingerprint of its root key.
@@ -51,9 +57,8 @@ impl ChangeAccount {
             debug!("Output {index} has a key of another wallet.");
             return Ok(None);
         }
-        let secp = Secp256k1::verification_only();
-        let key = self.xpub.derive_pub(&secp, &output.relative_path)?.public_key;
-        if device_script(&key, output.script_type).as_deref() != Some(output.script) {
+        let key = self.xpub.derive_pub(&self.secp, &output.relative_path)?.public_key;
+        if device_script(&self.secp, &key, output.script_type).as_deref() != Some(output.script) {
             return Err(Error::InvalidPsbt(format!(
                 "output {index} does not pay to the key of the device at {}",
                 output.path
@@ -90,7 +95,7 @@ pub(crate) fn change_account(
     let Some(xpub) = account_xpub(client, &path, network)? else {
         return Ok(None);
     };
-    let account = ChangeAccount { fingerprint, path, xpub };
+    let account = ChangeAccount::new(fingerprint, path, xpub);
     // Fail before the device shows anything to the user.
     for index in outputs {
         account.change_output(psbt, index)?;
@@ -183,7 +188,11 @@ fn account_xpub(
 /// The output script that the device creates from its `key` for `script_type`. For Taproot, the
 /// device only creates outputs without script leaves (BIP-86), so an output with script leaves that
 /// the PSBT attributes to the device is rejected as inconsistent.
-fn device_script(key: &PublicKey, script_type: OutputScriptType) -> Option<ScriptBuf> {
+fn device_script(
+    secp: &Secp256k1<VerifyOnly>,
+    key: &PublicKey,
+    script_type: OutputScriptType,
+) -> Option<ScriptBuf> {
     let p2wpkh = || ScriptBuf::new_p2wpkh(&CompressedPublicKey(*key).wpubkey_hash());
     match script_type {
         OutputScriptType::PAYTOADDRESS => {
@@ -192,8 +201,7 @@ fn device_script(key: &PublicKey, script_type: OutputScriptType) -> Option<Scrip
         OutputScriptType::PAYTOWITNESS => Some(p2wpkh()),
         OutputScriptType::PAYTOP2SHWITNESS => Some(ScriptBuf::new_p2sh(&p2wpkh().script_hash())),
         OutputScriptType::PAYTOTAPROOT => {
-            let secp = Secp256k1::verification_only();
-            Some(ScriptBuf::new_p2tr(&secp, key.x_only_public_key().0, None))
+            Some(ScriptBuf::new_p2tr(secp, key.x_only_public_key().0, None))
         }
         _ => None,
     }
@@ -536,7 +544,7 @@ mod tests {
         let other_wallet = Fingerprint::from([1, 2, 3, 4]);
         let path = DerivationPath::from_str("m/84h/0h/0h").unwrap();
         let xpub = Xpub::from_priv(&secp, &master.derive_priv(&secp, &path).unwrap());
-        let account = ChangeAccount { fingerprint, path, xpub };
+        let account = ChangeAccount::new(fingerprint, path, xpub);
         let key = |path: &DerivationPath| {
             CompressedPublicKey(
                 Xpub::from_priv(&secp, &master.derive_priv(&secp, path).unwrap()).public_key,
