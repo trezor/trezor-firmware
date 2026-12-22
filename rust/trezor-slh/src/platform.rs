@@ -183,7 +183,9 @@ pub(crate) const PENDING_W: u32 = 0xA53C_5AC3;
 const COUNTED_W: u32 = 0x3CA5_5AC3;
 
 /// A detection: counted (once per step with `count-refusals`), and the
-/// platform told.
+/// platform told. Out of line: inlined, every refusal path carried a copy
+/// of the counting.
+#[inline(never)]
 pub(crate) fn fault_detected<P: Platform + ?Sized>(plat: &mut P) {
     let st = plat.state();
     if config::COUNT_REFUSALS {
