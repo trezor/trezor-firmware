@@ -99,6 +99,49 @@ extern const slh_params slh_params_eip8504;
 extern const slh_params *const slh_params_all[];
 extern const size_t slh_params_count;
 
+// Signature limits. Every set but 128s is designed for a limited number of
+// signatures per key. The limit holds over every copy of the key (each
+// device restored from the same seed), and no verifier can enforce it:
+//
+//   slh_params_      limit per key                  source
+//   128s             2^64 signatures                FIPS 205
+//   128_24           2^24 signatures ("strict")     SP 800-230 (draft)
+//   shrincs          2^40 signatures                BIP 363, stateless path
+//   bonsai           2^21 signatures                ZIP 274, regular key
+//   bonsai_custody   2^28 signatures                ZIP 274, high-volume key
+//   eip8141          130,687 signing requests       leanSPHINCS (EIP-8141),
+//                                                   standard profile
+//   eip8504          2^30 signatures                leanSPHINCS (EthLib)
+//
+// (leanSPHINCS's automated profile, not built here: 33,981,680 requests.)
+//
+// What the specifications ask of the signer:
+// - leanSPHINCS, EIP-8141: every request counts, repeats and requests that
+//   return no signature included (130,687 is 36 requests a day for ten
+//   years). Signers must track the total across all devices and rotate the
+//   key before the limit.
+// - ZIP 274: a signer MUST NOT exceed the budget, counted across all copies
+//   of the key; one that could exceed the high-volume budget MUST count in
+//   storage that survives restarts and restores. The budget is not a cliff:
+//   a regular key at eight times its budget still holds about 141 bits.
+// - SP 800-230: users must ensure that the limit is never exceeded during
+//   the key's lifetime.
+// - EthLib: the signer does not count its signatures, so the caller must.
+//
+// Not covered: this signer counts nothing. No signing request is recorded
+// per key, none is refused at a limit, and a key restored from its seed (or
+// held by a second device) has no record of what it has signed already.
+//
+// TODO: before a limited set signs outside the benchmark
+// - a per-key counter in storage that survives power loss, advanced when a
+//   request starts (slh_sign_begin) and not when a signature is released: a
+//   refused or aborted request counts too;
+// - refusal at the set's limit, and the remaining budget reported to the
+//   caller, so the wallet can rotate the key in time;
+// - a rule for a key whose count is unknown, restored from the seed or
+//   shared by several devices: a fresh key per restore or per device, a
+//   count the host supplies and the user confirms, or the budget split
+//   between the copies.
 typedef struct {
   uint8_t sk_seed[SLH_MAX_SK];
   uint8_t sk_prf[SLH_MAX_SK];
@@ -150,6 +193,7 @@ size_t slh_sign(const slh_params *p, const slh_hash_vt *vt, const slh_key *key,
 // steps, a FORS leaf 2, a tree node 1), so it advances evenly in time.
 // Checked signing as SLH_STEPS_REDUNDANT (below). slh_sign and
 // slh_sign_checked run the same steps in one call.
+// Signing requests are not counted (Signature limits, above).
 //
 // The session holds the secret hash context and decides what the next
 // step signs: keep it where the caller of the signer cannot change it

@@ -1,5 +1,42 @@
 //! Parameter sets as run-time data (`slh_params.c`): per-layer tree heights
 //! with pruning, WOTS with a checksum or WOTS+C, FORS.
+//!
+//! # Signature limits
+//!
+//! Every set but 128s is designed for a limited number of signatures per
+//! key. The limit holds over every copy of the key (each device restored
+//! from the same seed), and no verifier can enforce it:
+//!
+//! | set | limit per key | source |
+//! |---|---|---|
+//! | `PARAMS_128S` | 2^64 signatures | FIPS 205 |
+//! | `PARAMS_128_24` | 2^24 signatures ("strict") | SP 800-230 (draft) |
+//! | `PARAMS_SHRINCS` | 2^40 signatures | BIP 363, stateless path |
+//! | `PARAMS_BONSAI` | 2^21 signatures | ZIP 274, regular key |
+//! | `PARAMS_BONSAI_CUSTODY` | 2^28 signatures | ZIP 274, high-volume key |
+//! | `PARAMS_EIP8141` | 130,687 signing requests | leanSPHINCS (EIP-8141), standard profile |
+//! | `PARAMS_EIP8504` | 2^30 signatures | leanSPHINCS (EthLib) |
+//!
+//! For leanSPHINCS every request counts, repeats and requests that return
+//! no signature included, and signers must track the total across all
+//! devices and rotate the key before the limit. ZIP 274 and SP 800-230 put
+//! the same duty on the signer or its user (the C's `slh_sign.h`,
+//! "Signature limits", has their wording).
+//!
+//! Not covered: this crate counts nothing. No signing request is recorded
+//! per key, none is refused at a limit, and a key restored from its seed
+//! (or held by a second device) has no record of what it has signed.
+//!
+//! TODO: before a limited set signs outside the benchmark
+//! - a per-key counter in storage that survives power loss, advanced when a
+//!   request starts (`SignSession::begin`) and not when a signature is
+//!   released: a refused or aborted request counts too;
+//! - refusal at the set's limit, and the remaining budget reported to the
+//!   caller, so the wallet can rotate the key in time;
+//! - a rule for a key whose count is unknown, restored from the seed or
+//!   shared by several devices: a fresh key per restore or per device, a
+//!   count the host supplies and the user confirms, or the budget split
+//!   between the copies.
 
 use crate::hash::{Backend, WotsParams};
 use crate::{MAX_D, MAX_DIGEST, MAX_K, MAX_N, MAX_SK, MAX_TREE_H, MAX_WOTS_LEN};
@@ -84,7 +121,7 @@ const BASE: Params = Params {
     msg_mode: MsgMode::Default,
 };
 
-/// FIPS 205 SLH-DSA-*-128s.
+/// FIPS 205 SLH-DSA-*-128s: up to 2^64 signatures per key.
 pub const PARAMS_128S: Params = Params {
     name: "128s",
     n: 16,
@@ -113,7 +150,8 @@ pub const PARAMS_128_24: Params = Params {
 };
 
 #[cfg(slh_shrincs)]
-/// SHRINCS (BIP 5a6878a) stateless fallback: h 45, d 5, k 10, a 13.
+/// SHRINCS (BIP 5a6878a) stateless fallback: h 45, d 5, k 10, a 13; a
+/// budget of 2^40 signatures per key.
 pub const PARAMS_SHRINCS: Params = Params {
     name: "shrincs",
     n: 16,
@@ -129,6 +167,7 @@ pub const PARAMS_SHRINCS: Params = Params {
 #[cfg(slh_bonsai)]
 /// Bonsai, ZIP 274 regular key: layers 8/8/16 keeping 7/7/9, WOTS+C with
 /// 53 3-bit digits after one zero bit, digit sum 232, FORS 18 x 2^10.
+/// Signing budget: 2^21 signatures per key.
 pub const PARAMS_BONSAI: Params = Params {
     name: "bonsai",
     n: 20,
@@ -145,7 +184,8 @@ pub const PARAMS_BONSAI: Params = Params {
 };
 
 #[cfg(slh_bonsai)]
-/// Bonsai high-volume ("custody") key: every tree in full.
+/// Bonsai high-volume ("custody") key: every tree in full. Signing budget:
+/// 2^28 signatures.
 pub const PARAMS_BONSAI_CUSTODY: Params = Params {
     name: "bonsai-custody",
     live: heights([8, 8, 16]),
@@ -156,7 +196,8 @@ pub const PARAMS_BONSAI_CUSTODY: Params = Params {
 /// EIP-8141 leanSPHINCS (ethereum/lean-sphincs 27c690a): layers 5/5/20
 /// keeping 5/5/10, WOTS+C with 40 4-bit digits summing to 375, bulk
 /// secrets, FORS 17 x 2^10, 32-byte SK.seed and SK.prf, on the Keccak-256
-/// ADRSc backend.
+/// ADRSc backend. At most 130,687 signing requests per key of the standard
+/// profile (the one built).
 pub const PARAMS_EIP8141: Params = Params {
     name: "eip8141",
     n: 20,
@@ -175,7 +216,7 @@ pub const PARAMS_EIP8141: Params = Params {
 #[cfg(slh_eip8504)]
 /// EIP-8504 leanSPHINCS (ethereum/EthLib c4474ed): layers 8/8/10, WOTS+C
 /// with 64 2-bit digits summing to 128, FORS 24 x 2^10, 32-byte SK.seed and
-/// SK.prf, on the Keccak-256 backend.
+/// SK.prf, on the Keccak-256 backend. At most 2^30 signatures per key.
 pub const PARAMS_EIP8504: Params = Params {
     name: "eip8504",
     n: 16,

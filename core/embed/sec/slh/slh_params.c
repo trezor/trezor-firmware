@@ -25,7 +25,11 @@
 // Parameter sets (layers bottom to top)
 // ---------------------------------------------------------------------------
 
+// The signature limit of each set, and what is missing to keep it:
+// slh_sign.h, "Signature limits".
+
 #if SLH_HAVE_128S
+// FIPS 205 SLH-DSA-*-128s: up to 2^64 signatures per key.
 const slh_params slh_params_128s = {
     .name = "128s",
     .n = 16,
@@ -53,7 +57,8 @@ const slh_params slh_params_128_24 = {
 };
 #endif
 
-// SHRINCS BIP 5a6878a stateless fallback: h 45, d 5, k 10, a 13.
+// SHRINCS BIP 5a6878a stateless fallback: h 45, d 5, k 10, a 13; a budget
+// of 2^40 signatures per key.
 #if SLH_HAVE_SHRINCS
 const slh_params slh_params_shrincs = {
     .name = "shrincs",
@@ -71,6 +76,7 @@ const slh_params slh_params_shrincs = {
 // Bonsai, ZIP 274 (zcash/zips, zip-0274.md; valargroup/bonsai 3ce1dfa,
 // ZPQ-B2SB-160): layers 8/8/16 of which a regular key keeps 7/7/9, WOTS+C
 // with 53 3-bit digits after one zero bit, digit sum 232, FORS 18 x 2^10.
+// Signing budget: 2^21 signatures per regular key.
 const slh_params slh_params_bonsai = {
     .name = "bonsai",
     .n = 20,
@@ -85,6 +91,7 @@ const slh_params slh_params_bonsai = {
     .msg_mode = SLH_MSG_ZIP274,
 };
 // The high-volume ("custody") key: the same trees, every one in full.
+// Signing budget: 2^28 signatures.
 const slh_params slh_params_bonsai_custody = {
     .name = "bonsai-custody",
     .n = 20,
@@ -104,7 +111,8 @@ const slh_params slh_params_bonsai_custody = {
 // EIP-8141 leanSPHINCS (ethereum/lean-sphincs 27c690a, Scheme/Spec.lean):
 // n 20, layers 5/5/20 of which the standard profile keeps 5/5/10, WOTS+C
 // with 40 4-bit digits summing to 375 and secrets in one SHAKE256 stream
-// per key, FORS 17 x 2^10, SK.seed and SK.prf of 32 bytes.
+// per key, FORS 17 x 2^10, SK.seed and SK.prf of 32 bytes. At most 130,687
+// signing requests per key of the standard profile.
 const slh_params slh_params_eip8141 = {
     .name = "eip8141",
     .n = 20,
@@ -124,7 +132,7 @@ const slh_params slh_params_eip8141 = {
 // EIP-8504 leanSPHINCS (ethereum/EthLib c4474ed, Constants.lean): layers
 // of 8, 8 and 10 from the bottom, WOTS+C with 64 2-bit digits summing to
 // 128, FORS 24 x 10, SK.seed and SK.prf of 32 bytes, its own framing of R
-// and the digest. 7,740-byte signatures.
+// and the digest. 7,740-byte signatures, at most 2^30 per key.
 const slh_params slh_params_eip8504 = {
     .name = "eip8504",
     .n = 16,
