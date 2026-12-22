@@ -51,7 +51,6 @@ TRAP = HARN + 0x3F000       # return address for Python-driven calls
 NONE = 0xFFFFFFFF
 VARIANT, PARAMS, STEPS = 8, 0, 2  # SLH_SECURE_RUST_SHA2, 128s, SLH_STEPS_REDUNDANT
 MSG_LEN = 32
-VT_BEGIN, VT_STEP, VT_FINISH = 10, 11, 12  # slh_rust_vt (slh_rust.h)
 
 elf = ELFFile(open(elf_path, "rb"))
 syms, sizes = {}, {}
@@ -70,12 +69,11 @@ def sym_like(pattern):
     return found[0]
 
 
-UNIT = sym_like(r"10trezor_slh5steps4unit")  # trezor_slh::steps::unit (v0 mangling)
-STATE = syms[sym_like(r"slh_rust_single5STATE")]
+UNIT = sym_like(r"11SignSession.*E4unit")  # SignSession::unit (v0 mangling)
+STATE = syms[sym_like(r"slh_rust_single4PLAT$")]  # Plat(State): the State
 PATCHES = {  # signer-world function -> stub
     UNIT: "unit_stub",
-    "slh_prim_sha256_compress": "sha256_stub",
-    "slh_prim_hmac_sha256": "hmac_stub",
+    "sha256_Transform": "sha256_stub",  # under SHA-256 and HMAC-SHA-256
     "rng_fill_buffer": "rng_fill_stub",
 }
 
@@ -83,8 +81,9 @@ PATCHES = {  # signer-world function -> stub
 def struct_layouts():
     """Member offsets of the Rust structs the harness reads, from the DWARF."""
     want = {  # name test, members it must have
-        "sess": (lambda n: n.startswith("SignSession<"), {"c", "a", "step", "pass_steps", "unit_sha", "unit_buf"}),
-        "common": (lambda n: n.startswith("Common<"), {"p", "fors_perm"}),
+        "sess": (lambda n: n.startswith("SignSession<"), {"p", "d"}),
+        "data": (lambda n: n == "SessionData",
+                 {"a", "step", "steps", "pass_steps", "mode_w", "fors_perm", "unit_sha", "unit_buf"}),
         "pass": (lambda n: n == "Pass", {"unit", "fors_done"}),
         "state": (lambda n: n == "State", {"faults", "pending", "counted"}),
         "params": (lambda n: n == "Params", {"n", "d", "k", "a", "height", "wots", "wotsc_sum"}),
@@ -113,6 +112,10 @@ def struct_layouts():
 
 L = struct_layouts()
 SESSION_SIZE = L["sess"]["__size"]
+# SessionData's members as offsets in the session (SignSession.d)
+SO = {m: L["sess"]["d"] + v for m, v in L["data"].items() if not m.startswith("__")}
+# the unit buffer, SessionData's last member (repr(C))
+BUF_LEN = L["data"]["__size"] - L["data"]["unit_buf"]
 segs = [(seg["p_vaddr"], seg["p_memsz"], seg.data(), seg["p_flags"]) for seg in elf.iter_segments()
         if seg["p_type"] == "PT_LOAD"]
 
@@ -156,11 +159,10 @@ def new_uc():
         assert len(code) <= sizes[fn], f"{stub} ({len(code)} B) larger than {fn} ({sizes[fn]} B)"
         uc.mem_write(syms[fn], code)
 
-    def at_unit(uc, addr, size, _):  # the session's address, from unit's &Common
-        s = uc.reg_read(UC_ARM_REG_R1) - L["sess"]["c"]
+    def at_unit(uc, addr, size, _):  # the session's address: unit's self
+        s = uc.reg_read(UC_ARM_REG_R0)
         if sess_addr[0] == 0:
             sess_addr[0] = s
-            w32(uc, CTL + 24, s)
         assert s == sess_addr[0], "the session moved"
     uc.hook_add(UC_HOOK_CODE, at_unit, begin=syms[UNIT], end=syms[UNIT])
     return uc
@@ -183,13 +185,11 @@ def call(uc, fn, *args):
 IV = [0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A, 0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19]
 
 
-def compress_stub(st, block):
+def compress_stub(st, block):  # sha256_Transform's stub, on the block's big-endian words
     h = 0x811C9DC5
-    for w in st:
+    for w in list(st) + list(struct.unpack(">16I", block)):
         for b in range(4):
             h = ((h ^ ((w >> (8 * b)) & 0xFF)) * 0x01000193) & 0xFFFFFFFF
-    for b in block:
-        h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
     out = []
     for j in range(8):
         h = ((h ^ j) * 0x01000193) & 0xFFFFFFFF
@@ -210,17 +210,23 @@ def unit_digest(uid, data):  # trezor_slh::steps::unit_digest(id, 0, data)
 
 
 # --- run to the target step ---------------------------------------------------
-vt = syms["SLH_RUST_VT"]
 uc = new_uc()
-BEGIN, STEP, FINISH = ((u32(uc, vt + 4 * i) & ~1) for i in (VT_BEGIN, VT_STEP, VT_FINISH))
+SET_OF, BEGIN, STEP, FINISH = (syms[f"slh_rust_{f}"] for f in ("set_of", "sign_begin", "sign_step", "sign_finish"))
+
+
+def s32(v):
+    return v - (1 << 32) if v & 0x80000000 else v
 uc.mem_write(KEY, bytes((i * 11 + 3) & 0xFF for i in range(64)))
 uc.mem_write(MSG, b"SLH fault simulation message 32.")
-ctl = [NONE, 0xA5, 0, 0, 0x12345678, 0, 0, L["sess"]["step"], L["sess"]["pass_steps"],
-       L["pass"]["unit"], L["pass"]["fors_done"], L["common"]["fors_perm"], 0, 0, 7]
+# harness_ctl (rust_stubs.c); k and units (at +52, +56) and len[] (+60) below
+ctl = [NONE, 0xA5, 0, 0, 0x12345678, 0, SO["a"] + L["pass"]["unit"], SO["a"] + L["pass"]["fors_done"],
+       SO["fors_perm"], SO["step"], SO["pass_steps"], SO["unit_buf"], BUF_LEN, 0, 0]
 uc.mem_write(CTL, struct.pack(f"<{len(ctl)}I", *ctl))
 SIG_LEN = 7856  # SHA2-128s
-total = call(uc, BEGIN, VARIANT, PARAMS, KEY, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN, STEPS)
-assert total != 0, f"sign_begin refused (last error 0x{u32(uc, syms[sym_like(r'slh_rust_single10LAST_ERROR')]):08x})"
+SET = call(uc, SET_OF, VARIANT, PARAMS)
+assert SET, "slh_rust_set_of: no SHA2-128s set"
+total = s32(call(uc, BEGIN, SET, KEY, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN, STEPS))
+assert total > 0, f"sign_begin refused ({total})"
 
 # The parameters, from the session's Common.p: unit lengths for the stub.
 # The session's address is known once unit() runs: a first step, refused
@@ -230,29 +236,28 @@ call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
 assert sess_addr[0], "the first step did not reach unit()"
 uc.mem_write(STATE, state0)
 S = sess_addr[0]
-P = u32(uc, S + L["sess"]["c"] + L["common"]["p"])
+P = u32(uc, S + L["sess"]["p"])
 po, wo = L["params"], L["wots"]
 n, d, k, a = (u8(uc, P + po[f]) for f in ("n", "d", "k", "a"))
 wots_len = u8(uc, P + po["wots"] + wo["len"])
 wotsc = struct.unpack("<H", uc.mem_read(P + po["wotsc_sum"], 2))[0] != 0
 lens = [(a + 1) * n] * k + [(wots_len + u8(uc, P + po["height"] + j)) * n + (4 if wotsc else 0) for j in range(d)]
 assert n + sum(lens) == SIG_LEN, f"unit lengths {lens} do not add up to {SIG_LEN}"
-w32(uc, CTL + 48, k)
-w32(uc, CTL + 52, k + d)
+w32(uc, CTL + 52, k)
+w32(uc, CTL + 56, k + d)
 uc.mem_write(CTL + 60, struct.pack(f"<{len(lens)}I", *lens))
 # The first step ran with an empty table: start again with it filled.
 sess_addr[0] = 0
 w32(uc, CTL + 20, 0)
-total = call(uc, BEGIN, VARIANT, PARAMS, KEY, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN, STEPS)
-assert total != 0
-SO = L["sess"]
+total = s32(call(uc, BEGIN, SET, KEY, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN, STEPS))
+assert total > 0
 pass_steps, steps = u16(uc, S + SO["pass_steps"]), u16(uc, S + SO["steps"])
 print(f"128s: n={n} k={k} a={a} d={d} wots_len={wots_len}; pass_steps={pass_steps} steps={steps}; "
       f"mode_w=0x{u32(uc, S + SO['mode_w']):08x}; session 0x{S:08x} ({SESSION_SIZE} B)")
 target_step = pass_steps + J
 while u16(uc, S + SO["step"]) < target_step:
     r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
-    assert r != 0, f"step {u16(uc, S + SO['step'])} refused"
+    assert s32(r) > 0, f"step {u16(uc, S + SO['step'])} refused ({s32(r)})"
 assert sess_addr[0] == S
 ST = L["state"]
 g0 = u32(uc, STATE + ST["faults"])
@@ -292,7 +297,7 @@ uid = u32(uc, CTL + 12)
 place, ln = n + uid * (a + 1) * n, (a + 1) * n
 C = bytes(((i * 7 + uid * 31 + 1) & 0xFF) for i in range(ln))
 F = bytes(b ^ 0xA5 for b in C)
-res["clean"] = dict(ret=r, released=bytes(uc.mem_read(SIG + place, ln)) == C, faults=faults(uc))
+res["clean"] = dict(ret=s32(r), released=bytes(uc.mem_read(SIG + place, ln)) == C, faults=faults(uc))
 # the Python model of the stubbed digest against pass 1's
 restore(uc)
 pass1 = bytes(uc.mem_read(S + SO["unit_sha"] + 32 * uid, 32))
@@ -302,7 +307,7 @@ restore(uc)
 w32(uc, CTL, J)
 r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
 got = bytes(uc.mem_read(SIG + place, ln))
-res["fault"] = dict(ret=r, leak=got == F, any_f_word=any(got[i:i + 4] == F[i:i + 4] for i in range(0, ln, 32)),
+res["fault"] = dict(ret=s32(r), leak=got == F, any_f_word=any(got[i:i + 4] == F[i:i + 4] for i in range(0, ln, 32)),
                     faults=faults(uc), pending=u32(uc, STATE + ST["pending"]))
 
 restore(uc)
@@ -311,12 +316,12 @@ uc.mem_write(S + SO["unit_sha"] + 32 * uid, unit_digest(uid, F))
 pos_ram_session = bytes(uc.mem_read(S, SESSION_SIZE))
 r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
 got = bytes(uc.mem_read(SIG + place, ln))
-res["positive"] = dict(ret=r, leak=got == F, faults=faults(uc))
+res["positive"] = dict(ret=s32(r), leak=got == F, faults=faults(uc))
 for kname, v in res.items():
     print(f"baseline {kname:8s}: {v}")
-assert res["clean"]["ret"] != 0 and res["clean"]["released"] and res["clean"]["faults"] == 0
-assert res["fault"]["ret"] == 0 and not res["fault"]["any_f_word"] and res["fault"]["faults"] == 1
-assert res["positive"]["ret"] != 0 and res["positive"]["leak"]
+assert res["clean"]["ret"] > 0 and res["clean"]["released"] and res["clean"]["faults"] == 0
+assert res["fault"]["ret"] < 0 and not res["fault"]["any_f_word"] and res["fault"]["faults"] == 1
+assert res["positive"]["ret"] > 0 and res["positive"]["leak"]
 
 # --- names, udf addresses ------------------------------------------------------
 dis = subprocess.run([TOOLCHAIN + "arm-none-eabi-objdump", "-d", "--no-show-raw-insn", str(elf_path)],
@@ -429,11 +434,12 @@ leak = [f'      {{ address: {trap}, expected_memory: [ {{ address: "0x{SIG + pla
 fail = [f'      {{ address: {trap} }},']
 config("leak", leak, fail)
 config("leak_positive", leak, fail, ram_override=f"snap/ram_{lo_s:08x}_pos.bin")
-# Silent: refused (0), the count unchanged, and (count-refusals) no detection
+# Silent: refused (< 0), the count unchanged, and (count-refusals) no detection
 # left pending for the next sign_begin to count.
-silent = [f'      {{ address: {trap}, expected_registers: {{ R0: "0x00000000" }}, '
+# A refusal is -(Error + 1) (the glue's refused(); Error has 11 variants).
+silent = [f'      {{ address: {trap}, expected_registers: {{ R0: "0x{(-(e + 1)) & 0xFFFFFFFF:08x}" }}, '
           f'expected_memory: [ {{ address: "0x{STATE + ST["faults"]:08x}", data_u32: "0x{g0:08x}" }}, '
-          f'{{ address: "0x{STATE + ST["pending"]:08x}", data_u32: "0x00000000" }} ] }},']
+          f'{{ address: "0x{STATE + ST["pending"]:08x}", data_u32: "0x00000000" }} ] }},' for e in range(11)]
 config("silent", silent, fail)
 # Trap: the step ran into a udf (a Rust bounds check, unwrap or abort): no
 # leak, reported on its own.

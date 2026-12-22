@@ -57,22 +57,25 @@ need `check_skips.py`.
 --benchmark --bootloader-devel -p test`. Results go to `out/T3W1-rust/`. CI: the
 `rust` and `rust-small` entries of `fault_sim`.
 
-- `prephase_rust.py` drives the glue's real entry points (`SLH_RUST_VT`'s
-  `sign_begin` and `sign_step`; FIPS 205 SHA2-128s, a step per unit,
-  redundant), with the same three baselines and J. The campaign starts at the
-  glue's `slh_rust_sign_step`, and the check is made where it returns. The
-  Rust layouts (the session, the pass, the platform `State`, `Params`) come from
-  the release profile's DWARF (`debug = 2`: the build CI uses, unchanged).
-- Stubs (`rust_stubs.c`, built by `build_stubs.py --rust`): `trezor_slh::steps::unit`
-  (`inline(never)`, Rust ABI: the result's slot in r0, the out slice on the
-  stack; the offsets it needs are in the harness's memory), and the C shims
-  behind the Rust signer: `slh_prim_sha256_compress` (the FNV fold, so
-  `unit_digest` runs as compiled), `slh_prim_hmac_sha256` and
-  `rng_fill_buffer`.
-- `leak` as for the C. `silent`: the step returned 0, `STATE.faults` did not
-  move and no detection is pending. `trap`: the step reached a `udf` (a Rust
-  bounds check, unwrap or abort). Traps are no leak. They are reported
-  separately.
+- `prephase_rust.py` drives the glue's real entry points by name
+  (`slh_rust_set_of`, `slh_rust_sign_begin`, `slh_rust_sign_step`; FIPS 205
+  SHA2-128s, a step per unit, redundant), with the same three baselines and
+  J. The campaign starts at `slh_rust_sign_step`, and the check is made where
+  it returns. The Rust layouts (`SignSession` and its `SessionData`, the
+  pass, the platform `State`, `Params`) come from the release profile's DWARF
+  (`debug = 2`: the build CI uses, unchanged).
+- Stubs (`rust_stubs.c`, built by `build_stubs.py --rust`):
+  `SignSession::unit` (`inline(never)`; as compiled, the platform argument
+  folded in: r0 the session, r1/r2 the out slice, NULL for the unit buffer;
+  it returns the unit's length; the offsets it needs are in the harness's
+  memory; the baselines fail if the ABI moved), trezor-crypto's
+  `sha256_Transform` under the image's SHA-256 and HMAC-SHA-256 that the
+  Rust signer calls (the FNV fold, so `unit_digest` and the infection run as
+  compiled), and `rng_fill_buffer`.
+- `leak` as for the C. `silent`: the step refused (`-(Error + 1)`),
+  `State.faults` did not move and no detection is pending. `trap`: the step
+  reached a `udf` (a Rust bounds check, unwrap or abort). Traps are no leak.
+  They are reported separately.
 - Function names in the reports are demangled, without generic arguments.
   `glue::` is the generated instance module. A name that occurs twice gets
   `'2`, by address.
@@ -100,7 +103,7 @@ the simulator. It uses the same snapshot, stubs and leak property
 (`sweep.json` from the prephase). It skips 1–8 consecutive instructions at
 the first and the last execution of every address of the attacked step, one
 run each. It also tries pairs of single skips, the second among the
-`PAIRS` (16) instructions that run after the first (traced again with it).
+`PAIRS` (32) instructions that run after the first (traced again with it).
 The pairs are reported only. Every run starts from
 the same memory and CPU context (`context_restore`), and the translated blocks
 are flushed after its hooks are added. 1–2 minutes for the glitches and as

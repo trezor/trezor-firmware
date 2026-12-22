@@ -48,7 +48,7 @@ done
 # The deterministic sweep (glitch_sweep.py): 1-8 skipped instructions at the
 # first and last execution of every address of the step, and pairs of single
 # skips, the second within the PAIRS instructions after the first.
-PAIRS=${PAIRS:-16}
+PAIRS=${PAIRS:-32}
 "${PY[@]}" "$HERE/glitch_sweep.py" "$OUT" sweep_glitch.log --pairs "$PAIRS" sweep_pairs.log
 
 # Gated: one glitch, register bit flip or register flood (the simulator), and

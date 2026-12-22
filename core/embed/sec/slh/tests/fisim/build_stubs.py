@@ -6,7 +6,7 @@ Writes <out_dir>/<name>.bin for unit_stub, digest_stub, hmac_stub, rng_fill_stub
 checks that none of them carries a relocation (they must be position
 independent, since they are copied over other functions). --rust: the Rust
 signer's stubs instead (rust_stubs.c with slh_rust_prims.c's flags):
-unit_stub, sha256_stub, hmac_stub, rng_fill_stub.
+unit_stub, sha256_stub (over sha256_Transform), rng_fill_stub.
 """
 import json
 import pathlib
@@ -19,7 +19,7 @@ import shutil
 # arm-none-eabi-* from PATH (nix-shell), or ARM_TOOLCHAIN=<dir with the binaries>/
 TOOLCHAIN = os.environ.get("ARM_TOOLCHAIN") or str(pathlib.Path(shutil.which("arm-none-eabi-gcc") or "").parent) + "/"
 RUST = "--rust" in sys.argv[3:]
-STUBS = ["unit_stub", "sha256_stub" if RUST else "digest_stub", "hmac_stub", "rng_fill_stub"]
+STUBS = ["unit_stub", "sha256_stub", "rng_fill_stub"] if RUST else ["unit_stub", "digest_stub", "hmac_stub", "rng_fill_stub"]
 SOURCE, FLAGS_OF = ("rust_stubs.c", "sec/slh/slh_rust_prims.c") if RUST else ("stubs.c", "sec/slh/slh_signer.c")
 
 cc_json, out_dir = sys.argv[1], pathlib.Path(sys.argv[2]).resolve()
