@@ -12,6 +12,9 @@ DEFAULTS="sha2,shake,verify,redundant,unit-check,harden-infect,harden-counts,har
 BASE="$DEFAULTS,bonsai,leansphincs160,leansphincs128,p128-24,stm32-hash"
 NOUNIT="${BASE/unit-check,/}"
 FW_LIMITS="SLH_MAX_N=16 SLH_MAX_K=14 SLH_MAX_TREE_H=13 SLH_MAX_WOTS_LEN=35"
+# SLH-DSA-*-128f in a firmware build: the profile's limits with the set's
+# 22 layers and 33 FORS trees (the later SLH_MAX_K replaces the profile's).
+FW_LIMITS_128F="$FW_LIMITS SLH_MAX_D=22 SLH_MAX_K=33"
 CONFIGS=(
   "defaults|$DEFAULTS"
   "defaults-small|$DEFAULTS,small"
@@ -87,6 +90,22 @@ CONFIGS=(
   # The firmware's default variant (the smallft package): small with the
   # HASH backend's unrolled register writes and its FORS-tree walk.
   "fw-limits-smallft|$DEFAULTS,stm32-hash,count-refusals,small,hw-unroll,hw-fors-tree,extern-host|$FW_LIMITS"
+  # SLH-DSA-*-128f (`p128f`: the crate's limits then cover its 22 layers and
+  # 33 FORS trees, and the set of FORS trees done is 64 bits; the fault and
+  # step tests sign that set): the crate's defaults, CI's set in fast and
+  # small, each redundancy mode, the image's primitives, the firmware's
+  # default variant, and the firmware's profile with the set's limits.
+  "defaults-128f|$DEFAULTS,p128f"
+  "ci-128f|$BASE,p128f,count-refusals"
+  "ci-128f-small|$BASE,p128f,count-refusals,small"
+  "per-step-128f|$BASE,p128f,redundant-per-step"
+  "whole-128f|$NOUNIT,p128f"
+  "pass1-hash-128f|$NOUNIT,p128f,whole-pass1-hash"
+  "extern-128f|$BASE,p128f,count-refusals,extern-host"
+  "extern-128f-small|$BASE,p128f,count-refusals,extern-host,small"
+  "default-variant-128f|$BASE,p128f,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll"
+  "fw-limits-128f|$DEFAULTS,stm32-hash,count-refusals,p128f|$FW_LIMITS_128F"
+  "fw-limits-128f-smallft|$DEFAULTS,stm32-hash,count-refusals,small,hw-unroll,hw-fors-tree,extern-host,p128f|$FW_LIMITS_128F"
 )
 for c in "${CONFIGS[@]}"; do
   IFS='|' read -r name feats defs <<<"$c"

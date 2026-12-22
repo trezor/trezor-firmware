@@ -90,9 +90,16 @@ jobs:
       # official ACVP and Bonsai known answers.
       - run: $NIX_RUN make -C core/embed/sec/slh/tests test test_steps_fuzz profiles PYTHON="uv run python"
       - run: $NIX_RUN core/embed/sec/slh/tests/test_steps_fuzz
+      # SLH-DSA-128f (SLH_HAVE_128F with its limits, off in every build):
+      # against the vendored sphincsplus, every backend and mode, the fault
+      # tests in each redundancy mode (33 FORS trees: the 64-bit set of
+      # trees done), the secure entry point. About three minutes.
+      - name: SLH-DSA-128f
+        run: $NIX_RUN make -C core/embed/sec/slh/tests test128f PYTHON="uv run python"
       # Reference vectors, pinned and checked by SHA-256: NIST ACVP SLH-DSA
-      # (the 128s sets: keyGen, sigGen, sigVer), the ZIP 274 (Bonsai) KATs,
-      # EthLib's leanSPHINCS-128 vectors and lean-sphincs's leanSPHINCS-160 vectors.
+      # (the 128s sets, and the 128f ones in a build with that set: keyGen,
+      # sigGen, sigVer), the ZIP 274 (Bonsai) KATs, EthLib's leanSPHINCS-128
+      # vectors and lean-sphincs's leanSPHINCS-160 vectors.
       - name: Fetch the reference vectors
         run: core/embed/sec/slh/tests/fetch_vectors.sh "$RUNNER_TEMP/slh-vectors"
       - name: ACVP (FIPS 205), ZIP 274, leanSPHINCS-128 and leanSPHINCS-160 known answers
@@ -137,14 +144,15 @@ jobs:
           for f in stm32-hash 'stm32-hash,small' 'stm32-hash,xxl' 'stm32-hash,extern-host,hot' \
               'stm32-hash,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll' \
               'stm32-hash,whole-pass1-hash,count-refusals,extern-host,small' \
-              'stm32-hash,redundant-per-step,count-refusals,extern-host,small'; do
+              'stm32-hash,redundant-per-step,count-refusals,extern-host,small' \
+              'stm32-hash,p128f'; do
             $NIX_RUN bash -c "cd rust/trezor-slh && cargo clippy --all-targets --features '$f' -- -D warnings"
           done |& tee rust-clippy.log
       - name: Countermeasure anchors, fast and small, with the official vectors
         run: |
           set -o pipefail
           for c in defaults defaults-small all-on all-on-small all-off all-off-small ci ci-small \
-              default-variant production pass1-hash-extern-small; do
+              default-variant production pass1-hash-extern-small ci-128f; do
             echo "== $c"
             $NIX_RUN bash -c "cd rust/trezor-slh && ONLY=$c SLH_VECTORS=$RUNNER_TEMP/slh-vectors ./switches.sh test"
           done |& tee rust-switches.log
@@ -161,7 +169,10 @@ jobs:
           set -o pipefail
           $NIX_RUN make -C core/embed/sec/slh/tests rust_xcheck |& tee rust-xcheck.log
           git diff --exit-code rust/trezor-slh/tests/data/xcheck.txt |& tee -a rust-xcheck.log
+          $NIX_RUN make -C core/embed/sec/slh/tests rust_xcheck_128f |& tee -a rust-xcheck.log
+          git diff --exit-code rust/trezor-slh/tests/data/xcheck_128f.txt |& tee -a rust-xcheck.log
           $NIX_RUN make -C core/embed/sec/slh/tests test_secure_bench_rust |& tee rust-secure-bench.log
+          $NIX_RUN make -C core/embed/sec/slh/tests test_secure_bench_rust_128f |& tee rust-secure-bench-128f.log
           $NIX_RUN make -C core/embed/sec/slh/tests production_rust |& tee rust-production.log
       - name: Summary
         if: always()
@@ -301,7 +312,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # SLIP 27 / SLIP 28 test vectors with keys by this framework, on the
-  # summary page: SLH-DSA-*-128s (the SLIP 27 registry), ZIP 274 as
+  # summary page (and, a group of its own, the Starknet L1 account keys of
+  # SLH-DSA-SHA2-128s and -128f, checked against starknet-l1's vectors):
+  # SLH-DSA-*-128s (the SLIP 27 registry), ZIP 274 as
   # satoshilabs/slips#2145 adds it, and BIP 363, leanSPHINCS-160 and leanSPHINCS-128 with
   # provisional labels; checked against SLIP 27's published vectors and
   # #2145's (pinned by commit and SHA-256). Every push, like fault_sim.
@@ -326,11 +339,16 @@ jobs:
             https://raw.githubusercontent.com/anchupin/slips/7ded855d82b239fe502d3e63ac188c286e1e4147/slip-0027/vectors.json
           echo "34bc44c04c256c28c6de7314795b9f60d38a745f4c25dfc56c179f00b944de4d  $D/slips/vectors.json" | sha256sum -c
           echo "9ec223ea849bdf9cd49612930ac969be97538fcaead72f5dee7cdef9959a290d  $D/slips-2145/vectors.json" | sha256sum -c
+      # starknet-l1's wallet key derivation vectors (with the other
+      # reference vectors, pinned and checked by SHA-256).
+      - name: Fetch the reference vectors
+        run: core/embed/sec/slh/tests/fetch_vectors.sh "$RUNNER_TEMP/slh-vectors"
       - name: Vectors
         run: |
           D="$RUNNER_TEMP/slip27"
           $NIX_RUN make -C core/embed/sec/slh/tests slip28 PYTHON="uv run python" \
-            SLIP27_VECTORS="$D/slips/vectors.json $D/slips-2145/vectors.json"
+            SLIP27_VECTORS="$D/slips/vectors.json $D/slips-2145/vectors.json" \
+            STARKNET_L1_VECTORS="$RUNNER_TEMP/slh-vectors/starknet_l1/wallet_key_derivation_vectors.json"
       - name: Summary
         if: always()
         run: cat core/embed/sec/slh/tests/slip28_vectors.md >> "$GITHUB_STEP_SUMMARY" || true
@@ -347,7 +365,8 @@ jobs:
   # in each SHA-2 variant a model signs with (sha2-hw fast and small,
   # sha2-sw-opt, sha2-sw-small; the models' table says which): a build with
   # the default sets (FIPS 205 128s, BIP 363 SHRINCS), one per switch (ZIP
-  # 274, leanSPHINCS-160, leanSPHINCS-128, SP 800-230 128-24), one with all of them, one
+  # 274, leanSPHINCS-160, leanSPHINCS-128, SP 800-230 128-24, FIPS 205
+  # 128f), one with all of them, one
   # without each built-in feature. Measured in T3W1 secmon. Every push to an
   # SLH branch (no hardware, about 12 minutes).
   feature_footprint:
