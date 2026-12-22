@@ -104,6 +104,8 @@ VARIANTS = (
     "c-small-sha2-hw",
     "c-small-blake2",
     "c-small-keccak-c",
+    # The Rust signer on FIPS 205 SHAKE256, where built (SLH_RUST_SHAKE=1).
+    "rust-shake",
 )
 # Backends of one set only: BLAKE2 is Bonsai's (ZIP 274), Keccak-256 over
 # ADRS leanSPHINCS's of leanSPHINCS-128, over ADRSc that of leanSPHINCS-160.
@@ -216,7 +218,7 @@ def _hash(variant: str) -> str:
     """The backend's hash, whichever signer runs it (rust-* the Rust one,
     rust-<instance>-* a multi-variant image's)."""
     if variant.startswith(("rust-", "c-small-")):
-        for h in ("sha2-hw", "blake2", "keccak-c", "keccak", "sha2"):
+        for h in ("sha2-hw", "blake2", "keccak-c", "keccak", "sha2", "shake"):
             if variant.endswith("-" + h):
                 return "sha2-hw-reseed" if h == "sha2-hw" else h
     return variant

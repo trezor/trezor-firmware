@@ -32,6 +32,8 @@ use trezor_slh::PARAMS_128F;
 use trezor_slh::PARAMS_SHRINCS;
 #[cfg(not(slh_rust_hw))]
 use trezor_slh::Sha2;
+#[cfg(all(slh_rust_shake, not(slh_rust_xxl)))]
+use trezor_slh::Shake;
 // What only the full benchmark glue has: the known answers, one-call
 // signing, keygen in steps, the schemes.
 #[cfg(all(slh_rust_bonsai, not(slh_rust_min)))]
@@ -70,6 +72,10 @@ const RUST_KECCAK_C: u32 = 10;
 const RUST_SHA2_HW: u32 = 11;
 #[cfg(slh_rust_leansphincs128)]
 const RUST_KECCAK: u32 = 12;
+// FIPS 205 SHAKE256 (rust-shake, SLH_RUST_SHAKE=1): after the instances'
+// and the small C signer's ids.
+#[cfg(all(slh_rust_shake, not(slh_rust_xxl)))]
+const RUST_SHAKE: u32 = 28;
 const P_128S: u32 = 0;
 #[cfg(slh_rust_shrincs)]
 const P_SHRINCS: u32 = 1;
@@ -118,6 +124,10 @@ static SETS: &[Set] = &[
     // SLH-DSA-SHA2-128f, on this build's SHA-2 as 128s.
     #[cfg(slh_rust_p128f)]
     set(&PARAMS_128F, SHA2, P_128F),
+    // SLH-DSA-SHAKE-128s: 128s on SHAKE256 (not in an `xxl` build, whose
+    // core is a copy per backend).
+    #[cfg(all(slh_rust_shake, not(slh_rust_xxl)))]
+    set(&PARAMS_128S, RUST_SHAKE, P_128S),
 ];
 
 // ---------------------------------------------------------------------------
@@ -530,6 +540,8 @@ impl Set {
             RUST_KECCAK => &Keccak,
             #[cfg(slh_rust_leansphincs160)]
             RUST_KECCAK_C => &KeccakC,
+            #[cfg(slh_rust_shake)]
+            RUST_SHAKE => &Shake,
             #[cfg(not(slh_rust_hw))]
             _ => &Sha2,
             #[cfg(slh_rust_hw)]

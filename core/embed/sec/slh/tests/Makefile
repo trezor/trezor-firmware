@@ -344,6 +344,13 @@ test_secure_bench_rust_multi_128f: $(SECURE_SRCS)
 	$(CC) $(CFLAGS) $(P128F) -DSLH_RUST=1 -DSLH_RUST_MULTI=1 -Irust_glue/target-multi-128f -o $@ $(SECURE_SRCS) ../slh_rust_prims.c $(wildcard ../small/*.c) rust_glue/target-multi-128f/release/libslh_rust_glue.a -lpthread -ldl -lm
 	./test_secure_bench_rust_multi_128f
 
+# SLH-DSA-SHAKE-128s on the Rust signer (SLH_RUST_SHAKE=1; the glue's
+# slh_rust_shake as sec's): the variant rust-shake through the dispatcher.
+test_secure_bench_rust_shake: $(SECURE_SRCS)
+	cd rust_glue && SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_DEFINES) SLH_RUST_SHAKE=1" cargo build --release -q --features slh_rust_shake --target-dir target-shake
+	$(CC) $(CFLAGS) -DSLH_RUST=1 -DSLH_RUST_SHAKE=1 -o $@ $(SECURE_SRCS) ../slh_rust_prims.c rust_glue/target-shake/release/libslh_rust_glue.a -lpthread -ldl -lm
+	./test_secure_bench_rust_shake
+
 # The Rust signer's WOTS-key routine on the HASH peripheral as a secmon has
 # it, in Unicorn (hw_wots_unicorn.py): its chain ends against the scheme, and
 # no secret word left on the stack. ELF: a T3W1 secmon with the Rust signer
@@ -354,7 +361,7 @@ hw_wots_unicorn:
 	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I hw_wots_unicorn.py $(ELF)
 
 clean:
-	rm -f rust_xcheck rust_xcheck_128f test_secure_bench_rust_128f test_secure_bench_rust_multi_128f test_secure_bench_rust test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_slh_acvp_128f test_128f ref_sign_128f.o test_slh_sign_128f test_slh_sign_128f_count test_slh_sign_128f_per_step test_slh_sign_128f_whole test_slh_sign_128f_hash1 test_secure_bench_128f test_secure_bench_128f_secmon test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt ref.o ref_sign.o
+	rm -f rust_xcheck rust_xcheck_128f test_secure_bench_rust_shake test_secure_bench_rust_128f test_secure_bench_rust_multi_128f test_secure_bench_rust test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_slh_acvp_128f test_128f ref_sign_128f.o test_slh_sign_128f test_slh_sign_128f_count test_slh_sign_128f_per_step test_slh_sign_128f_whole test_slh_sign_128f_hash1 test_secure_bench_128f test_secure_bench_128f_secmon test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt ref.o ref_sign.o
 	rm -rf shuffle_fault_out
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
@@ -444,7 +451,7 @@ slip28: slip27_keygen
 		$(foreach v,$(SLIP27_VECTORS),--check-slip27 $(v)) \
 		$(foreach v,$(STARKNET_L1_VECTORS),--check-starknet-l1 $(v)) > slip28_vectors.json
 
-.PHONY: hw_wots_unicorn test_secure_bench_rust_multi test_secure_bench_rust_128f test_secure_bench_rust_multi_128f test test128f slip28 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust production production_rust
+.PHONY: hw_wots_unicorn test_secure_bench_rust_multi test_secure_bench_rust_shake test_secure_bench_rust_128f test_secure_bench_rust_multi_128f test test128f slip28 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust production production_rust
 
 # The shuffles against the same fault at the same pass-relative offset in
 # both redundant computations (test_slh_shuffle_fault.c): a binary per

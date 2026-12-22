@@ -88,6 +88,11 @@ slh_bench = []
 # The Rust signer (rust/trezor-slh) next to the C one in the benchmark
 # (sec/src/slh_rust.rs): its variants rust-sha2, rust-blake2, rust-keccak-c.
 slh_rust = ["dep:trezor-slh"]
+# FIPS 205 SLH-DSA-SHAKE-128s on the Rust signer too (its SHAKE256 backend,
+# the benchmark's variant rust-shake): off by default, xtask turns it on
+# for SLH_RUST_SHAKE=1 in SLH_DEFINES_SECURE. (The C signer has the set
+# with SLH_HASH_KECCAK=1.)
+slh_rust_shake = ["slh_rust", "trezor-slh?/shake"]
 # A multi-variant benchmark image: the Rust signer in several
 # configurations at once (rust/trezor-slh/instances, the glue instances of
 # src/slh_rust_cfg.rs; xtask: SLH_RUST_MULTI=1).

@@ -223,6 +223,14 @@ pub fn configure_cargo(args: &ResolvedBuildArgs, cmd: &mut process::Command) -> 
             "--config",
             &format!("profile.release.package.trezor-slh.opt-level={value}"),
         ]);
+        // SLH_RUST_SHAKE=1 in SLH_DEFINES_SECURE: the Rust signer with its
+        // SHAKE256 backend, for SLH-DSA-SHAKE-128s (sec's slh_rust_shake;
+        // the C side reads the define).
+        if define("SLH_RUST_SHAKE").is_some_and(|v| v != "0")
+            && args.project.package_name() == "secmon"
+        {
+            cmd.args(["--features", "sec/slh_rust_shake"]);
+        }
         // A multi-variant image (SLH_RUST_MULTI=1): the Rust signer in
         // several configurations (sec's slh_rust_multi), each package at its
         // opt-level from SLH_RUST_PKG_OPTS ("<package>=<level> ...").

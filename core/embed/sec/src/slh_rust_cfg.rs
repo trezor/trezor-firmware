@@ -17,6 +17,9 @@ fn slh_rust_cfgs(hw: bool, model: bool) {
         ("slh_rust_leansphincs160", on("slh_leansphincs160")),
         ("slh_rust_leansphincs128", on("slh_leansphincs128")),
         ("slh_rust_p128f", on("slh_p128f")),
+        // SLH-DSA-SHAKE-128s (trezor-slh's `shake`, a cargo feature: this
+        // package's slh_rust_shake turns it on).
+        ("slh_rust_shake", cfg!(feature = "slh_rust_shake")),
         ("slh_rust_have_verify", on("slh_verify")),
         ("slh_rust_hw", (hw || model) && on("slh_stm32_hash")),
         ("slh_rust_hw_model", model && on("slh_stm32_hash")),
@@ -133,6 +136,12 @@ fn slh_rust_generate(template: &str, hw: bool, model: bool, multi: bool) {
             ("slh_rust_leansphincs160", on("slh_leansphincs160")),
             ("slh_rust_leansphincs128", on("slh_leansphincs128")),
             ("slh_rust_p128f", on("slh_p128f")),
+            // The image's one instance only: the instance packages of a
+            // multi-variant image have no SHAKE backend.
+            (
+                "slh_rust_shake",
+                !multi && cfg!(feature = "slh_rust_shake"),
+            ),
             ("slh_rust_have_verify", on("slh_verify")),
             ("slh_rust_hw_model", model && stm),
             (

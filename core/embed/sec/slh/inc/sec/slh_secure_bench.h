@@ -25,6 +25,13 @@
 
 #include <sec/slh_config.h>  // the sets this world builds (SLH_HAVE_128F)
 
+// SLH_RUST_SHAKE=1 (SLH_DEFINES_SECURE, with the Rust signer): FIPS 205
+// SLH-DSA-SHAKE-128s on the Rust signer too, the variant rust-shake (xtask
+// builds its SHAKE256 backend: sec's slh_rust_shake). Off by default.
+#ifndef SLH_RUST_SHAKE
+#define SLH_RUST_SHAKE 0
+#endif
+
 // SLH-DSA benchmark operations, run by the signer: secmon on models with
 // one, the coreapp on the others, the emulator process. Benchmark builds
 // only (USE_SLH_BENCH).
@@ -129,6 +136,10 @@ typedef enum {
   // HASH peripheral, BLAKE2, Keccak-c.
   SLH_SECURE_C_SMALL_FIRST = 25,
   SLH_SECURE_C_SMALL_LAST = 27,
+#if SLH_RUST_SHAKE
+  // The Rust signer on FIPS 205 SHAKE256 (an image with one instance).
+  SLH_SECURE_RUST_SHAKE = 28,
+#endif
   SLH_SECURE_VARIANT_COUNT,
 } slh_secure_variant;
 

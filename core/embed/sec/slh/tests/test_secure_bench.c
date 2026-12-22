@@ -61,11 +61,18 @@ static const char *const vnames[SLH_SECURE_VARIANT_COUNT] = {
     "rust-smallft-stats-keccak-c",
     "c-small-sha2-hw",
     "c-small-blake2",
-    "c-small-keccak-c"};
+    "c-small-keccak-c",
+#if SLH_RUST_SHAKE
+    "rust-shake",
+#endif
+};
 
 // A Rust variant (SLH_RUST) as the C variant of its hash, for what a
 // variant offers.
 static uint32_t base(uint32_t v) {
+#if SLH_RUST_SHAKE
+  if (v == SLH_SECURE_RUST_SHAKE) return SLH_SECURE_SHAKE;
+#endif
   if (v >= SLH_SECURE_C_SMALL_FIRST) {
     static const uint32_t c[3] = {SLH_SECURE_SHA2_HW_RESEED, SLH_SECURE_BLAKE2,
                                   SLH_SECURE_KECCAK_C};

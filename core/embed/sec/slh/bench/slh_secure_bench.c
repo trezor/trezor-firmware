@@ -60,6 +60,9 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
     "c-small-sha2-hw",
     "c-small-blake2",
     "c-small-keccak-c",
+#if SLH_RUST_SHAKE
+    "rust-shake",
+#endif
 };
 
 // The hash family of each variant: 0 SHA-2, 1 SHAKE, 2 BLAKE2, 3 Keccak
@@ -67,6 +70,9 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
 static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
     0, 0, 1, 0, 2, 0, 3, 4, 0, 2, 4, 0, 3, 0,
     2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4,
+#if SLH_RUST_SHAKE
+    1,
+#endif
 };
 
 // By slh_secure_params; NULL where this world's profile leaves a set out.
@@ -836,6 +842,9 @@ static bool rust_instance(uint32_t *variant) {
   g_rust_inst = k / 3;
   R = rust_instances[k / 3];
   return R != NULL;
+#elif SLH_RUST_SHAKE
+  return *variant < SLH_SECURE_RUST_MULTI_FIRST ||
+         *variant == SLH_SECURE_RUST_SHAKE;
 #else
   return *variant < SLH_SECURE_RUST_MULTI_FIRST;
 #endif
@@ -969,6 +978,29 @@ static uint32_t rust_official(const slh_params *p, const slh_rust_set *set,
   uint8_t digest[32], key[2 * 32 + 2 * 32], rkey[SLH_RUST_KEY_MAX] = {0};
   bool ok = false;
   size_t len = 0;
+#if SLH_RUST_SHAKE
+  // SLH-DSA-SHAKE-128s: the SHAKE family's ACVP vector, checked as the
+  // SHA-2 one below.
+  if (params == SLH_SECURE_128S && variant_family[variant] == 1) {
+    const acvp_vector *v = &acvp_vectors[1][0];
+    if (work_len < v->sig_len) return 0;
+    ok = RUST(keygen)(set, v->seed, 48, rkey, NULL, 0) > 0;
+    rust_key_store(key, rkey, p);
+    ok = ok && memcmp(key + 32, v->pk, 32) == 0;
+    len = rust_key_load(rkey, v->sk, p)
+              ? rust_len(RUST(sign)(set, rkey, v->msg, v->msg_len, v->opt_rand,
+                                    NULL, 0, 0, work, work_len))
+              : 0;
+    sha256_Raw(work, len, digest);
+    rust_check_arg arg = {set, v->sk + 32, v->msg, v->msg_len};
+    ok = ok && len == v->sig_len &&
+         memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
+         verifies_and_rejects(rust_check, &arg, work, len);
+    memzero(key, sizeof(key));
+    memzero(rkey, sizeof(rkey));
+    return ok;
+  }
+#endif
 #if SLH_HAVE_128F
   if ((params == SLH_SECURE_128S || params == SLH_SECURE_128F) &&
       variant_family[variant] == 0) {
