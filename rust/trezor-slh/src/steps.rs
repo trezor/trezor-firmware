@@ -438,8 +438,8 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if opt_rand.is_some_and(|r| r.len() != n) {
             return Err(Error::BadLength);
         }
-        // The key's hash context, built in place: key_ctx's steps (core.rs),
-        // whose Result<HashCtx> would come back through two copies.
+        // The key's hash context, built in the session's slot: the steps of
+        // core's key_ctx_into, without a HashCtx passing through a Result.
         if !p.backend_fits(self.b) {
             return Err(Error::BackendMismatch);
         }

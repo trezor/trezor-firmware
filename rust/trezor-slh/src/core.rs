@@ -1264,13 +1264,6 @@ fn key_ctx_into<B: Backend + ?Sized>(
     Ok(())
 }
 
-/// A hash context with the key's seeds.
-pub(crate) fn key_ctx<B: Backend + ?Sized>(p: &Params, b: &B, key: &Key) -> Result<HashCtx, Error> {
-    let mut hc = HashCtx::empty();
-    key_ctx_into(p, b, key, &mut hc)?;
-    Ok(hc)
-}
-
 /// The key but PK.root into key (zero before), its hash context into hc.
 fn keygen_key_into<B: Backend + ?Sized>(
     p: &Params,
