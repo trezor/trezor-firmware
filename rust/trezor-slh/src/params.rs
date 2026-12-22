@@ -10,11 +10,13 @@ pub enum MsgMode {
     /// By hash family: FIPS 205 SHA-2 / SHAKE (raw message, no context
     /// framing), else the backend's T.
     Default,
-    /// EIP-8504 leanSPHINCS framing (Keccak-256). Not implemented yet.
+    /// EIP-8504 leanSPHINCS framing (Keccak-256; feature `eip8504`).
     Eip8504,
-    /// ZIP 274 Bonsai (BLAKE2). Not implemented yet: such sets are invalid.
+    /// ZIP 274 Bonsai (BLAKE2; feature `bonsai`, else such sets are
+    /// invalid): the randomizer, digest, positions, digit hash and derived
+    /// siblings of the ZIP; opt_rand is ignored, signing is deterministic.
     Zip274,
-    /// EIP-8141 leanSPHINCS (Keccak-256 over ADRSc). Not implemented yet.
+    /// EIP-8141 leanSPHINCS (Keccak-256 over ADRSc; feature `eip8141`).
     Eip8141,
 }
 
@@ -95,6 +97,7 @@ pub const PARAMS_128S: Params = Params {
     ..BASE
 };
 
+#[cfg(slh_p128_24)]
 /// NIST SP 800-230 (initial public draft) SLH-DSA-*-128-24: one tree of
 /// height 22, FORS 6 x 2^24, w 4; at most 2^24 signatures per key.
 pub const PARAMS_128_24: Params = Params {
@@ -109,6 +112,7 @@ pub const PARAMS_128_24: Params = Params {
     ..BASE
 };
 
+#[cfg(slh_shrincs)]
 /// SHRINCS (BIP 5a6878a) stateless fallback: h 45, d 5, k 10, a 13.
 pub const PARAMS_SHRINCS: Params = Params {
     name: "shrincs",
@@ -122,9 +126,9 @@ pub const PARAMS_SHRINCS: Params = Params {
     ..BASE
 };
 
+#[cfg(slh_bonsai)]
 /// Bonsai, ZIP 274 regular key: layers 8/8/16 keeping 7/7/9, WOTS+C with
 /// 53 3-bit digits after one zero bit, digit sum 232, FORS 18 x 2^10.
-/// Invalid until ZIP 274 message hashing is ported.
 pub const PARAMS_BONSAI: Params = Params {
     name: "bonsai",
     n: 20,
@@ -140,6 +144,7 @@ pub const PARAMS_BONSAI: Params = Params {
     ..BASE
 };
 
+#[cfg(slh_bonsai)]
 /// Bonsai high-volume ("custody") key: every tree in full.
 pub const PARAMS_BONSAI_CUSTODY: Params = Params {
     name: "bonsai-custody",
@@ -147,10 +152,11 @@ pub const PARAMS_BONSAI_CUSTODY: Params = Params {
     ..PARAMS_BONSAI
 };
 
+#[cfg(slh_eip8141)]
 /// EIP-8141 leanSPHINCS (ethereum/lean-sphincs 27c690a): layers 5/5/20
 /// keeping 5/5/10, WOTS+C with 40 4-bit digits summing to 375, bulk
-/// secrets, FORS 17 x 2^10, 32-byte SK.seed and SK.prf. Needs the
-/// Keccak-256 ADRSc backend (not ported yet).
+/// secrets, FORS 17 x 2^10, 32-byte SK.seed and SK.prf, on the Keccak-256
+/// ADRSc backend.
 pub const PARAMS_EIP8141: Params = Params {
     name: "eip8141",
     n: 20,
@@ -166,9 +172,10 @@ pub const PARAMS_EIP8141: Params = Params {
     ..BASE
 };
 
+#[cfg(slh_eip8504)]
 /// EIP-8504 leanSPHINCS (ethereum/EthLib c4474ed): layers 8/8/10, WOTS+C
 /// with 64 2-bit digits summing to 128, FORS 24 x 2^10, 32-byte SK.seed and
-/// SK.prf. Needs the Keccak-256 backend (not ported yet).
+/// SK.prf, on the Keccak-256 backend.
 pub const PARAMS_EIP8504: Params = Params {
     name: "eip8504",
     n: 16,
@@ -184,13 +191,17 @@ pub const PARAMS_EIP8504: Params = Params {
     ..BASE
 };
 
-/// The sets of the C's `slh_params_all` (all profiles' sets but the
+/// The sets of the C's `slh_params_all` that the build has (all but the
 /// custody key and EIP-8504).
-pub const PARAMS_ALL: [&Params; 5] = [
+pub const PARAMS_ALL: &[&Params] = &[
     &PARAMS_128S,
+    #[cfg(slh_p128_24)]
     &PARAMS_128_24,
+    #[cfg(slh_shrincs)]
     &PARAMS_SHRINCS,
+    #[cfg(slh_bonsai)]
     &PARAMS_BONSAI,
+    #[cfg(slh_eip8141)]
     &PARAMS_EIP8141,
 ];
 
@@ -246,7 +257,24 @@ impl Params {
 
     #[inline]
     pub(crate) fn wotsc(&self) -> bool {
-        self.wotsc_sum != 0
+        cfg!(slh_wotsc) && self.wotsc_sum != 0
+    }
+
+    /// The kept height of layer j (the full height where pruning is not
+    /// built).
+    #[inline]
+    pub(crate) fn live(&self, j: usize) -> u8 {
+        if cfg!(slh_pruning) {
+            self.live[j]
+        } else {
+            self.height[j]
+        }
+    }
+
+    /// Bulk secrets (one PRF stream per tree), where built.
+    #[inline]
+    pub(crate) fn bulk(&self) -> bool {
+        cfg!(slh_bulk) && self.wots.bulk
     }
 
     #[inline]
@@ -297,6 +325,9 @@ impl Params {
             if h < 1 || usize::from(h) > MAX_TREE_H || l < 1 || l > h {
                 return false;
             }
+            if !cfg!(slh_pruning) && l != h {
+                return false;
+            }
         }
         if self.total_height() - usize::from(self.height[0]) > 64 {
             return false;
@@ -307,6 +338,9 @@ impl Params {
         }
         let lw = self.log2_w();
         if !(1..=MAX_WOTS_LEN).contains(&len) || len * n > MAX_WOTS_LEN * MAX_N {
+            return false;
+        }
+        if (!cfg!(slh_wotsc) && self.wotsc_sum != 0) || (!cfg!(slh_bulk) && self.wots.bulk) {
             return false;
         }
         if self.wotsc_sum == 0 {
@@ -338,9 +372,14 @@ impl Params {
         if self.sk_len != 0 && (usize::from(self.sk_len) < n || usize::from(self.sk_len) > MAX_SK) {
             return false;
         }
-        // ZIP 274 needs the Bonsai message hashing, not built (as the C
-        // without SLH_HAVE_BONSAI).
-        if self.msg_mode == MsgMode::Zip274 {
+        // ZIP 274 needs the Bonsai message hashing (as the C without
+        // SLH_HAVE_BONSAI), n = 20, its 64-byte digest and a 32-bit J.
+        if self.msg_mode == MsgMode::Zip274
+            && (!cfg!(slh_bonsai)
+                || n != 20
+                || self.digest_bytes() > 64
+                || self.total_height() > 32)
+        {
             return false;
         }
         self.digest_bytes() <= MAX_DIGEST

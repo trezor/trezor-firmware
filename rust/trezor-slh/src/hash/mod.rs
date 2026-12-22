@@ -13,13 +13,29 @@
 //! stream) let a backend take over a whole loop; their default declines
 //! and the core runs its generic code, as a NULL slot in the C table.
 
+#[cfg(slh_bonsai)]
+mod b2;
+#[cfg(slh_bonsai)]
+pub mod blake2;
 pub mod keccak;
+#[cfg(any(feature = "shake", slh_eip8141, slh_eip8504))]
+mod keccak_backends;
 #[cfg(feature = "sha2")]
 mod sha2;
 pub mod sha256;
 #[cfg(feature = "shake")]
 mod shake;
+#[cfg(slh_stm32_hash)]
+pub mod stm32_hash;
 
+#[cfg(slh_bonsai)]
+pub use b2::Blake2;
+#[cfg(slh_eip8504)]
+pub use keccak_backends::Keccak;
+#[cfg(slh_eip8141)]
+pub use keccak_backends::KeccakC;
+#[cfg(feature = "shake")]
+pub use keccak_backends::Shake128;
 #[cfg(feature = "sha2")]
 pub use sha2::Sha2;
 #[cfg(feature = "shake")]
@@ -88,8 +104,14 @@ pub struct HashCtx {
     sk_seed: [u8; MAX_SK],
     sk_len: usize,
     /// Backend precomputation over PK.seed (SHA-2: the SHA-256 state after
-    /// the padded seed block).
+    /// the padded seed block; BLAKE2: the BLAKE2s state).
     pub pre: [u32; 8],
+    /// BLAKE2: the BLAKE2b-512 state after the padded seed block.
+    #[cfg(slh_bonsai)]
+    pub pre_b: [u64; 8],
+    /// ZIP 274: SK.prf, which keys the derived siblings.
+    #[cfg(slh_bonsai)]
+    sk_prf: [u8; MAX_N],
 }
 
 impl HashCtx {
@@ -103,6 +125,10 @@ impl HashCtx {
             sk_seed: [0; MAX_SK],
             sk_len: n,
             pre: [0; 8],
+            #[cfg(slh_bonsai)]
+            pre_b: [0; 8],
+            #[cfg(slh_bonsai)]
+            sk_prf: [0; MAX_N],
         };
         hc.pk_seed[..n].copy_from_slice(pk_seed);
         if !sk_seed.is_empty() {
@@ -120,6 +146,10 @@ impl HashCtx {
             sk_seed: [0; MAX_SK],
             sk_len: 0,
             pre: [0; 8],
+            #[cfg(slh_bonsai)]
+            pre_b: [0; 8],
+            #[cfg(slh_bonsai)]
+            sk_prf: [0; MAX_N],
         }
     }
 
@@ -128,6 +158,11 @@ impl HashCtx {
         wipe(&mut self.sk_seed);
         wipe(&mut self.pk_seed);
         wipe_words(&mut self.pre);
+        #[cfg(slh_bonsai)]
+        {
+            wipe_words(&mut self.pre_b);
+            wipe(&mut self.sk_prf);
+        }
         self.n = 0;
         self.sk_len = 0;
     }
@@ -136,6 +171,18 @@ impl HashCtx {
     pub fn set_sk(&mut self, sk_seed: &[u8]) {
         self.sk_seed[..sk_seed.len()].copy_from_slice(sk_seed);
         self.sk_len = sk_seed.len();
+    }
+
+    /// ZIP 274: SK.prf (n bytes), which keys the derived siblings.
+    #[cfg(slh_bonsai)]
+    pub fn set_sk_prf(&mut self, sk_prf: &[u8]) {
+        self.sk_prf[..sk_prf.len()].copy_from_slice(sk_prf);
+    }
+
+    /// ZIP 274: SK.prf.
+    #[cfg(slh_bonsai)]
+    pub fn sk_prf(&self) -> &[u8] {
+        &self.sk_prf[..self.n]
     }
 
     /// The hash output length n.
@@ -159,8 +206,7 @@ impl HashCtx {
 
 impl Drop for HashCtx {
     fn drop(&mut self) {
-        wipe(&mut self.sk_seed);
-        wipe_words(&mut self.pre);
+        self.wipe();
     }
 }
 
@@ -175,6 +221,12 @@ pub enum Stream {
     Sha256(sha256::Sha256),
     /// A Keccak sponge.
     Keccak(keccak::Sponge),
+    /// A BLAKE2b stream.
+    #[cfg(slh_bonsai)]
+    Blake2b(blake2::Blake2b),
+    /// A suspended HASH peripheral stream.
+    #[cfg(slh_stm32_hash)]
+    Hw(stm32_hash::HwState),
 }
 
 impl Stream {
@@ -184,6 +236,10 @@ impl Stream {
             Stream::Empty => {}
             Stream::Sha256(s) => s.wipe(),
             Stream::Keccak(s) => s.wipe(),
+            #[cfg(slh_bonsai)]
+            Stream::Blake2b(s) => s.wipe(),
+            #[cfg(slh_stm32_hash)]
+            Stream::Hw(s) => s.wipe(),
         }
         *self = Stream::Empty;
     }
@@ -227,7 +283,7 @@ pub trait Backend {
     fn seed(&self, hc: &mut HashCtx) {
         let _ = hc;
     }
-    /// out = Hash(PK.seed || ADRS || input)[:n]; input at most 2n bytes
+    /// out = Hash(PK.seed || ADRS || input)\[:n\]; input at most 2n bytes
     /// (n + 4 for the WOTS+C encoding).
     fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]);
     /// Starts T over PK.seed || ADRS.

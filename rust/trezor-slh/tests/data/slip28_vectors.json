@@ -1,0 +1,372 @@
+[
+  {
+    "description": "UTXO-based: Bitcoin, account 0, P2MR, receiving address 0",
+    "path": [
+      "SLIP-0028",
+      "0",
+      "0",
+      "p2mr",
+      "SLH-DSA-SHA2-128s",
+      "0",
+      "0"
+    ],
+    "scheme": "SLH-DSA-SHA2-128s",
+    "input_values": {
+      "SK.seed": "48c479a870ff8019841321a87d5afc98",
+      "SK.prf": "68cd36ab17cc6263e93a79a24d9fd78f",
+      "PK.seed": "20944280d6b2b38846ea6b38fb5a06e4"
+    },
+    "public_key_hash": "e0645379a6c4a8e1da0be95d6153b7bbd3df30d62fda092195966233d6bddc47"
+  },
+  {
+    "description": "UTXO-based: Bitcoin, account 0, P2MR, receiving address 1",
+    "path": [
+      "SLIP-0028",
+      "0",
+      "0",
+      "p2mr",
+      "SLH-DSA-SHA2-128s",
+      "0",
+      "1"
+    ],
+    "scheme": "SLH-DSA-SHA2-128s",
+    "input_values": {
+      "SK.seed": "d021f8696f7ebab2edeacaad63df0431",
+      "SK.prf": "3b38de46c87b33e69b2591e910f2e06c",
+      "PK.seed": "1be6d7ed2eaea2c46b4f68625aa60d61"
+    },
+    "public_key_hash": "faff008eeead1240032f22f09acc6a713344296800b57a5bff3db76cc44fd2a9"
+  },
+  {
+    "description": "UTXO-based: Bitcoin, account 0, P2MR, change address 0",
+    "path": [
+      "SLIP-0028",
+      "0",
+      "0",
+      "p2mr",
+      "SLH-DSA-SHA2-128s",
+      "1",
+      "0"
+    ],
+    "scheme": "SLH-DSA-SHA2-128s",
+    "input_values": {
+      "SK.seed": "350d3b9fe27d04ef88badefc585f5916",
+      "SK.prf": "bf2a350dd50614caee86ba0b9bd8813e",
+      "PK.seed": "c6cf34612c236259f64eac508855801e"
+    },
+    "public_key_hash": "d073ea74b259505e41390b6b3ae8b0798b1d29096d8f803bd7e83fc11203b49c"
+  },
+  {
+    "description": "UTXO-based: Bitcoin, account 2, P2MR, change address 14",
+    "path": [
+      "SLIP-0028",
+      "0",
+      "2",
+      "p2mr",
+      "SLH-DSA-SHAKE-128s",
+      "1",
+      "14"
+    ],
+    "scheme": "SLH-DSA-SHAKE-128s",
+    "input_values": {
+      "SK.seed": "ee2d9b79e554b1e63e4a25a12f9bc8e8",
+      "SK.prf": "1e5ae954fed0a170b47b3f2c6852e97f",
+      "PK.seed": "a7a8c5f703a401849ec5eddf5610ff91"
+    },
+    "public_key_hash": "80a718c606bcc768e39e970feb41877c41dd203beb256e9bfd4c42e352b512ed"
+  },
+  {
+    "description": "UTXO-based: Bitcoin testnet, account 0, P2MR, receiving address 0",
+    "path": [
+      "SLIP-0028",
+      "1",
+      "0",
+      "p2mr",
+      "SLH-DSA-SHA2-128s",
+      "0",
+      "0"
+    ],
+    "scheme": "SLH-DSA-SHA2-128s",
+    "input_values": {
+      "SK.seed": "d468b1827d9fd8c700d93cb58122efe6",
+      "SK.prf": "3dea54c5fb73422c6691b9981a004a97",
+      "PK.seed": "62ed40e27a66c2e899b39234f9b9a6ee"
+    },
+    "public_key_hash": "d07f66b188535f6636a146c8e6cfc456e01a0270a6856ea10eeb07772d443f05"
+  },
+  {
+    "description": "Account-based: Ether, account 0, default script type, key index 0",
+    "path": [
+      "SLIP-0028",
+      "60",
+      "0",
+      "default",
+      "SLH-DSA-SHA2-128s",
+      "0"
+    ],
+    "scheme": "SLH-DSA-SHA2-128s",
+    "input_values": {
+      "SK.seed": "6e635de894f37d276b45cfa7ad2b9231",
+      "SK.prf": "ec1ca2abdad1265b7d1afcfb7e9f21d1",
+      "PK.seed": "498d6398c8f3201d912a46db585c9135"
+    },
+    "public_key_hash": "43cd8d8977d4012b93375c77441497b10e402d52e8e8e933105d85d818a4fbf3"
+  },
+  {
+    "description": "Account-based: Ether, account 0, default script type, key index 1",
+    "path": [
+      "SLIP-0028",
+      "60",
+      "0",
+      "default",
+      "SLH-DSA-SHA2-128s",
+      "1"
+    ],
+    "scheme": "SLH-DSA-SHA2-128s",
+    "input_values": {
+      "SK.seed": "1c7f7b0784d5c38e5fd581031b59f497",
+      "SK.prf": "5932750908fc08aa799b1cb5e8661cb4",
+      "PK.seed": "13b804ff0b83d959f89eb9002163fa2d"
+    },
+    "public_key_hash": "aa9eb2d57d2457f62d91080b077bb4e1612d9ec4ea82d7984b3a9bd8ac63b0c6"
+  },
+  {
+    "description": "Account-based: Ether, account 3, default script type, key index 0",
+    "path": [
+      "SLIP-0028",
+      "60",
+      "3",
+      "default",
+      "SLH-DSA-SHAKE-128s",
+      "0"
+    ],
+    "scheme": "SLH-DSA-SHAKE-128s",
+    "input_values": {
+      "SK.seed": "bcacb03b433818d6e3f51a9ca07cd49d",
+      "SK.prf": "513476180ef016b47088ada95b87e104",
+      "PK.seed": "6c506b608483d05c55ce9c3a4f506297"
+    },
+    "public_key_hash": "984dd80dd22f98c60d11994548893202c06df4b19e3a6df42a36f4a2e9efe38a"
+  },
+  {
+    "description": "Integer labels: account 2147483648, address index 2147483648",
+    "path": [
+      "SLIP-0028",
+      "0",
+      "2147483648",
+      "p2mr",
+      "SLH-DSA-SHA2-128s",
+      "0",
+      "2147483648"
+    ],
+    "scheme": "SLH-DSA-SHA2-128s",
+    "input_values": {
+      "SK.seed": "0a8f95da0d8f4391816f937f8cde1c47",
+      "SK.prf": "f527f029c507ecfe54ef33ec2178b073",
+      "PK.seed": "5f51e057302c001311680df4a4c6583c"
+    },
+    "public_key_hash": "4ac8c482191933e17d7aca4ab5651ab30e2960c725c65dbdb80ce405228cf662"
+  },
+  {
+    "description": "SHRINCS-BXMSS-8",
+    "path": [
+      "SLIP-9999",
+      "0",
+      "SHRINCS-BXMSS-8"
+    ],
+    "scheme": "SHRINCS-BXMSS-8",
+    "input_values": {
+      "sk_seed": "aa810470c4d40b24537c4f30b8a5e827",
+      "sk_prf": "8cbd77362b082ead893d9e26032a3a53",
+      "pk_seed": "83b0adf3fc546fa1079ad06627232e1c"
+    },
+    "public_key_hash": "8af42140895a57d428640002bd5529a2751985ee45a1263242470c267d3f3fe5",
+    "provisional": true
+  },
+  {
+    "description": "SHRINCS-UXMSS-31",
+    "path": [
+      "SLIP-9999",
+      "0",
+      "SHRINCS-UXMSS-31"
+    ],
+    "scheme": "SHRINCS-UXMSS-31",
+    "input_values": {
+      "sk_seed": "6fe1718a0dd57bda44d99c5bd4ed2bd0",
+      "sk_prf": "3f0d8ed77e5a0e663c2556c01c7fc145",
+      "pk_seed": "50b8e4f876ee1e0f1c5693fab2ceb91b"
+    },
+    "public_key_hash": "0034e92d3834de88c34185cea392dfab035047de76dc25e874bffb36b289a7b7",
+    "provisional": true
+  },
+  {
+    "description": "ZPQ-B2SB-160-HIGH-VOLUME",
+    "path": [
+      "SLIP-9999",
+      "0",
+      "ZPQ-B2SB-160-HIGH-VOLUME"
+    ],
+    "scheme": "ZPQ-B2SB-160-HIGH-VOLUME",
+    "input_values": {
+      "K": "bb985a631cafce5e8acde9ef312d3da026f1052c5926e10ca17b7e25babc13bb3c6bb1e91d9379d3",
+      "S": "432195fa0b1da587ae37dbbd0ac86d4295ecfe32"
+    },
+    "public_key_hash": "0b05305189da8cda28047af021c6598f8adca476e439b6f1ca9ca44e8a7e92e5",
+    "provisional": true
+  },
+  {
+    "description": "ZPQ-B2SB-160-REGULAR",
+    "path": [
+      "SLIP-9999",
+      "0",
+      "ZPQ-B2SB-160-REGULAR"
+    ],
+    "scheme": "ZPQ-B2SB-160-REGULAR",
+    "input_values": {
+      "K": "3bfba7ca6a149b11ef11b476265374db1d4cfeb6902e747206d2632dceb65c841d9e15dc6e5c699b",
+      "S": "c7cc0d23067c0d92d4a5e70aee1d9d09cf85103b"
+    },
+    "public_key_hash": "7f9ec8a79e69da4073f6b47541614404358117925106dab9aa6f471b6b8ed7a1",
+    "provisional": true
+  },
+  {
+    "description": "leanSPHINCS-EIP-8504",
+    "path": [
+      "SLIP-9999",
+      "0",
+      "leanSPHINCS-EIP-8504"
+    ],
+    "scheme": "leanSPHINCS-EIP-8504",
+    "input_values": {
+      "seed": "96e788d740e73338ee74034169c3f96040a131a8e452f1526ab229ca14cd6683"
+    },
+    "public_key_hash": "4c74fe1989861ace790f96950a58fa14e3e9c31f5f5bf8ba28a5004893571bb4",
+    "provisional": true
+  },
+  {
+    "description": "leanSPHINCS:160-v1",
+    "path": [
+      "SLIP-9999",
+      "0",
+      "leanSPHINCS:160-v1"
+    ],
+    "scheme": "leanSPHINCS:160-v1",
+    "input_values": {
+      "seed": "0ba96912ed17872dba9cab03f9072e1cfea8ff0aac1f7f9365d02f4f846c6933"
+    },
+    "public_key_hash": "6872ac48c667420548ca17916a1f8f26a7653549f1cb20d2010ea3d1a41787e5",
+    "provisional": true
+  },
+  {
+    "description": "BIP 363: Bitcoin, account 0, P2MR, receiving address 0",
+    "path": [
+      "SLIP-0028",
+      "0",
+      "0",
+      "p2mr",
+      "SHRINCS-UXMSS-31",
+      "0",
+      "0"
+    ],
+    "scheme": "SHRINCS-UXMSS-31",
+    "input_values": {
+      "sk_seed": "f062e1e5c25e99df6ba23d1e7235b398",
+      "sk_prf": "6a9d4a5120724723bacfed17d3bc8193",
+      "pk_seed": "080d2cdc9765e5d43b6aa74ace6f572f"
+    },
+    "public_key_hash": "2e514011405c20ae0ef2c5a2b11c29b9d76dcc57455e1445c8ae7942b2c581a9",
+    "provisional": true
+  },
+  {
+    "description": "BIP 363: Bitcoin, account 0, P2MR, change address 3",
+    "path": [
+      "SLIP-0028",
+      "0",
+      "0",
+      "p2mr",
+      "SHRINCS-BXMSS-8",
+      "1",
+      "3"
+    ],
+    "scheme": "SHRINCS-BXMSS-8",
+    "input_values": {
+      "sk_seed": "76134049256d274ce459b92160f2dae3",
+      "sk_prf": "128527a8336ce2116d6e2478c877bcf9",
+      "pk_seed": "bc2e0f4aadedc2b33765f9c61c3f5ba5"
+    },
+    "public_key_hash": "711c8e1915e8bd8b7299f23fcca5cea2c1c7677f232dda4d1237694950a871ba",
+    "provisional": true
+  },
+  {
+    "description": "ZIP 274: Zcash, account 0, default script type, receiving address 0",
+    "path": [
+      "SLIP-0028",
+      "133",
+      "0",
+      "default",
+      "ZPQ-B2SB-160-REGULAR",
+      "0",
+      "0"
+    ],
+    "scheme": "ZPQ-B2SB-160-REGULAR",
+    "input_values": {
+      "K": "aa9b05dfec45e28981b31ebd9d89a6272425b556429be80019d3594ed330a51b69537aade2420271",
+      "S": "2700d5d73795a6476dfab40fa8ccf0e89b0cd1ad"
+    },
+    "public_key_hash": "c6497a3427a5a12d1f8ca6766e5bb4d3c771982c71c553c187cdec23f94a8029",
+    "provisional": true
+  },
+  {
+    "description": "ZIP 274: Zcash, account 1, default script type, receiving address 0",
+    "path": [
+      "SLIP-0028",
+      "133",
+      "1",
+      "default",
+      "ZPQ-B2SB-160-HIGH-VOLUME",
+      "0",
+      "0"
+    ],
+    "scheme": "ZPQ-B2SB-160-HIGH-VOLUME",
+    "input_values": {
+      "K": "f39fd12331dc9983ad9b03263288c39085eca3a32b8e29887db06c621afa39c38b2a60c361a47447",
+      "S": "fa82ac87af2798c1079de526dbea0f456ed3f73a"
+    },
+    "public_key_hash": "370da409dbc5bccfb6921bc50ef6883f947007a3f21335de0e6f569901364aa9",
+    "provisional": true
+  },
+  {
+    "description": "EIP-8141: Ether, account 0, default script type, key index 0",
+    "path": [
+      "SLIP-0028",
+      "60",
+      "0",
+      "default",
+      "leanSPHINCS:160-v1",
+      "0"
+    ],
+    "scheme": "leanSPHINCS:160-v1",
+    "input_values": {
+      "seed": "0ded0f54a797dfefacbde97900618c2635b3a933065701dbff3f26228c3d4d77"
+    },
+    "public_key_hash": "ab86315150334ae0465d50b2a82d33253d214cd9358afade6554999491213617",
+    "provisional": true
+  },
+  {
+    "description": "EIP-8504: Ether, account 0, default script type, key index 0",
+    "path": [
+      "SLIP-0028",
+      "60",
+      "0",
+      "default",
+      "leanSPHINCS-EIP-8504",
+      "0"
+    ],
+    "scheme": "leanSPHINCS-EIP-8504",
+    "input_values": {
+      "seed": "ac12f037881d1b1d64eb210c0df62376fd8b0e3f3f15c849df670edc5d7faa21"
+    },
+    "public_key_hash": "45730b538d0fe77bfd7f05b308c0fb82edc495dd060d509dc789dafef1cc0169",
+    "provisional": true
+  }
+]

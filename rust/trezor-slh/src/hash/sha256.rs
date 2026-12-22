@@ -1,6 +1,9 @@
 //! SHA-256: the compression (unrolled in the fast build, a rolled loop with
 //! `small`) and a streaming hash that can start from a midstate.
 
+// With `extern-primitives` the compression is the image's.
+#![cfg_attr(slh_extern_sha256, allow(dead_code))]
+
 use crate::util::{wipe, wipe_words};
 
 /// The SHA-256 initial hash value.
@@ -20,7 +23,7 @@ const K: [u32; 64] = [
 ];
 
 /// K as four 16-word groups, one per pass of the unrolled rounds.
-#[cfg(not(feature = "small"))]
+#[cfg(not(slh_small))]
 const K4: [[u32; 16]; 4] = {
     let mut o = [[0; 16]; 4];
     let mut i = 0;
@@ -69,7 +72,8 @@ fn load_block(block: &[u8; 64]) -> [u32; 16] {
 ///
 /// Fast build: 16 rounds unrolled with a rolling 16-word schedule and a
 /// 3-pass loop for the rest (as sha2-opt).
-#[cfg(not(feature = "small"))]
+#[cfg(all(not(slh_small), not(slh_extern_sha256)))]
+#[cfg_attr(slh_hot, optimize(speed))]
 pub fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
     let mut w = load_block(block);
     let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
@@ -123,7 +127,8 @@ pub fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
 }
 
 /// One SHA-256 compression of `block` into `state`: the rolled loop.
-#[cfg(feature = "small")]
+#[cfg(all(slh_small, not(slh_extern_sha256)))]
+#[cfg_attr(slh_hot, optimize(speed))]
 pub fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
     let mut w = load_block(block);
     let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
@@ -153,6 +158,15 @@ pub fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
     for (x, v) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
         *x = x.wrapping_add(v);
     }
+}
+
+/// One SHA-256 compression of `block` into `state`: the image's
+/// (`extern-primitives`).
+#[cfg(slh_extern_sha256)]
+#[inline]
+#[cfg_attr(slh_hot, optimize(speed))]
+pub fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
+    trezor_slh_ffi::sha256_compress(state, block);
 }
 
 /// The first `out.len()` (at most 32) bytes of the big-endian state.
@@ -254,6 +268,11 @@ impl Sha256 {
 
 /// HMAC-SHA-256 with a key of at most 64 bytes over the concatenated parts.
 pub fn hmac_sha256(key: &[u8], parts: &[&[u8]], out: &mut [u8; 32]) {
+    // The image's (SLH_RUST_EXTERN_HMAC).
+    #[cfg(slh_extern_hmac)]
+    if trezor_slh_ffi::hmac_sha256(key, parts, out) {
+        return;
+    }
     let mut pad = [0x36u8; 64];
     for (x, k) in pad.iter_mut().zip(key) {
         *x ^= k;

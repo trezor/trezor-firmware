@@ -105,4 +105,143 @@ fn main() {
         .unwrap_or(5);
     bench(&Sha2, "sha2", iters);
     bench(&Shake, "shake", iters);
+    schemes(iters);
+}
+
+/// Times `f` per call, ms.
+fn per<T>(iters: u32, mut f: impl FnMut() -> T) -> f64 {
+    let t = Instant::now();
+    for _ in 0..iters {
+        black_box(f());
+    }
+    ms(t.elapsed(), iters)
+}
+
+/// The schemes: keygen (with the top cache), fast and redundant signing
+/// (from the cache), as rust_xcheck.c's bench.
+#[allow(unused_variables, unused_mut)]
+fn schemes(iters: u32) {
+    use trezor_slh::SignMode::{Fast, Redundant};
+    let seed: Vec<u8> = (0..48).map(|i| (i * 17 + 3) as u8).collect();
+    let msg = [0x42u8; 40];
+    let mut sig = vec![0u8; 8192];
+    let mut cache = vec![0u8; 1 << 21];
+    let mut plat = Rng(0x9E37_79B9, State::new());
+    let row = |name: &str, k: f64, s: f64, r: f64| {
+        println!("Rust {name:<8} keygen {k:8.2} ms  sign {s:8.2} ms  redundant {r:8.2} ms");
+    };
+    #[cfg(feature = "shrincs")]
+    {
+        use trezor_slh::shrincs;
+        let sd: [u8; 48] = seed[..48].try_into().unwrap();
+        let mut key = None;
+        let k = per(iters, || {
+            key = Some(shrincs::keygen(&Sha2, &sd, 0, 31, Some(&mut cache)).unwrap())
+        });
+        let key = key.unwrap();
+        let s = per(iters, || {
+            shrincs::sign_stateless(
+                &Sha2,
+                &mut plat,
+                &key,
+                &msg[..32],
+                b"",
+                None,
+                Some(&cache),
+                Fast,
+                &mut sig,
+            )
+        });
+        let r = per(iters, || {
+            shrincs::sign_stateless(
+                &Sha2,
+                &mut plat,
+                &key,
+                &msg[..32],
+                b"",
+                None,
+                Some(&cache),
+                Redundant,
+                &mut sig,
+            )
+        });
+        row("shrincs", k, s, r);
+    }
+    #[cfg(feature = "bonsai")]
+    {
+        use trezor_slh::bonsai::{self, Mode};
+        let (sec, s20): ([u8; 40], [u8; 20]) = (
+            seed[..40].try_into().unwrap(),
+            seed[20..40].try_into().unwrap(),
+        );
+        let mut key = None;
+        let k = per(iters, || {
+            key = Some(bonsai::keygen(&sec, &s20, Mode::Regular, Some(&mut cache)).unwrap())
+        });
+        let key = key.unwrap();
+        let s = per(iters, || {
+            bonsai::sign(
+                &mut plat,
+                Mode::Regular,
+                &key,
+                &msg[..32],
+                b"",
+                Some(&cache),
+                Fast,
+                &mut sig,
+            )
+        });
+        let r = per(iters, || {
+            bonsai::sign(
+                &mut plat,
+                Mode::Regular,
+                &key,
+                &msg[..32],
+                b"",
+                Some(&cache),
+                Redundant,
+                &mut sig,
+            )
+        });
+        row("bonsai", k, s, r);
+    }
+    #[cfg(feature = "eip8141")]
+    {
+        use trezor_slh::eip8141;
+        let mut key = None;
+        let k = per(iters, || {
+            key = Some(eip8141::keygen(&seed[..32], Some(&mut cache)).unwrap())
+        });
+        let key = key.unwrap();
+        let s = per(iters, || {
+            eip8141::sign(&mut plat, &key, &msg, Some(&cache), Fast, &mut sig)
+        });
+        let r = per(iters, || {
+            eip8141::sign(&mut plat, &key, &msg, Some(&cache), Redundant, &mut sig)
+        });
+        row("eip8141", k, s, r);
+    }
+    #[cfg(feature = "eip8504")]
+    {
+        use trezor_slh::eip8504;
+        let mut key = None;
+        let k = per(iters, || {
+            key = Some(eip8504::keygen(&seed[..32], Some(&mut cache)).unwrap())
+        });
+        let key = key.unwrap();
+        let s = per(iters, || {
+            eip8504::sign(&mut plat, &key, &msg[..32], Some(&cache), Fast, &mut sig)
+        });
+        let r = per(iters, || {
+            eip8504::sign(
+                &mut plat,
+                &key,
+                &msg[..32],
+                Some(&cache),
+                Redundant,
+                &mut sig,
+            )
+        });
+        row("eip8504", k, s, r);
+    }
 }

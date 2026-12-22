@@ -1,5 +1,8 @@
-//! Keccak-f[1600] and an in-place sponge (SHAKE256, SHAKE128, Keccak-256 by
+//! Keccak-f\[1600\] and an in-place sponge (SHAKE256, SHAKE128, Keccak-256 by
 //! rate and padding byte).
+
+// With `extern-primitives` the permutation is the image's.
+#![cfg_attr(slh_extern_keccak, allow(dead_code))]
 
 use crate::util::wipe_words;
 
@@ -38,7 +41,18 @@ const PI: [usize; 24] = [
     10, 7, 11, 17, 18, 3, 5, 16, 8, 21, 24, 4, 15, 23, 19, 13, 12, 2, 20, 14, 22, 9, 6, 1,
 ];
 
-/// Keccak-f[1600] on 25 little-endian lanes.
+/// Keccak-f\[1600\] on 25 little-endian lanes: the image's
+/// (`extern-primitives`).
+#[cfg(slh_extern_keccak)]
+#[inline]
+#[cfg_attr(slh_hot, optimize(speed))]
+pub fn f1600(a: &mut [u64; 25]) {
+    trezor_slh_ffi::keccak_f1600(a);
+}
+
+/// Keccak-f\[1600\] on 25 little-endian lanes.
+#[cfg(not(slh_extern_keccak))]
+#[cfg_attr(slh_hot, optimize(speed))]
 pub fn f1600(a: &mut [u64; 25]) {
     for rc in RC {
         // theta
@@ -162,4 +176,26 @@ impl Sponge {
         wipe_words(&mut self.s);
         self.pos = 0;
     }
+}
+
+/// Keccak-256 (padding 0x01) of the concatenated parts.
+pub fn keccak256(parts: &[&[u8]], out: &mut [u8; 32]) {
+    let mut k = Sponge::new(RATE_256, PAD_KECCAK);
+    for p in parts {
+        k.absorb(p);
+    }
+    k.finalize();
+    k.squeeze(out);
+    k.wipe();
+}
+
+/// SHAKE256 of the concatenated parts, `out.len()` bytes.
+pub fn shake256(parts: &[&[u8]], out: &mut [u8]) {
+    let mut k = Sponge::shake256();
+    for p in parts {
+        k.absorb(p);
+    }
+    k.finalize();
+    k.squeeze(out);
+    k.wipe();
 }

@@ -5,6 +5,7 @@
 //! | C define                  | C default                        | feature              | default |
 //! |---------------------------|----------------------------------|----------------------|---------|
 //! | `SLH_SMALL`               | 0                                | `small`              | off     |
+//! | (none)                    |                                  | `xxl`                | off     |
 //! | `SLH_HAVE_VERIFY`         | 1                                | `verify`             | on      |
 //! | `SLH_HAVE_REDUNDANT`      | 1                                | `redundant`          | on      |
 //! | `SLH_REQUIRE_REDUNDANT`   | 0                                | `require-redundant`  | off     |
@@ -26,6 +27,22 @@
 //! | `SLH_PROGRESS_BY_WORK`    | !SLH_SMALL                       | `progress-by-steps`  | off     |
 //! | `SLH_TEST_HOOKS`          | (host tests)                     | `test-hooks`         | off     |
 //! | `SLH_HASH_SHA2`, `_KECCAK`| 1                                | `sha2`, `shake`      | on      |
+//! | `SLH_HAVE_SHRINCS`        | 1                                | `shrincs`            | on      |
+//! | `SLH_HAVE_BONSAI`         | 0                                | `bonsai`             | off     |
+//! | `SLH_HAVE_EIP8141`        | 1 (0 in secmon's profile)        | `eip8141`            | off     |
+//! | `SLH_HAVE_EIP8504`        | 0                                | `eip8504`            | off     |
+//! | `SLH_HAVE_128_24`         | 0                                | `p128-24`            | off     |
+//! | `SLH_HASH_SHA2_HW`        | 1 in privileged STM32U5 code     | `stm32-hash`         | off     |
+//! | (`SLH_DEFINES_SECURE`)    |                                  | `defines`            | off     |
+//!
+//! The schemes bring their backends: `bonsai` the BLAKE2 one, `eip8141`
+//! Keccak-256 over ADRSc, `eip8504` Keccak-256; `shake` also SHAKE128. The
+//! crate's limits (`MAX_*`) cover every set whatever the features; the
+//! firmware's SLH_MAX_* in SLH_DEFINES_SECURE narrow them, as `SLH_SMALL`
+//! and `SLH_RUST_XXL` there select `small` and `xxl`. With `defines` the
+//! schemes and `stm32-hash` also follow those defines (the C's defaults),
+//! on top of the features: the firmware's Rust signer then has what the C
+//! one in the same image has.
 //!
 //! The redundancy mode is one of three, by precedence: `redundant-per-step`,
 //! then `whole-pass1-hash`, then `unit-check`; with none of them the whole
@@ -36,6 +53,8 @@
 
 /// `SLH_SMALL`: minimum flash.
 pub const SMALL: bool = cfg!(slh_small);
+/// `xxl`: the core monomorphized per backend (fast-xxl).
+pub const XXL: bool = !cfg!(slh_dyn);
 /// `SLH_HAVE_VERIFY`.
 pub const HAVE_VERIFY: bool = cfg!(slh_verify);
 /// `SLH_HAVE_REDUNDANT`.

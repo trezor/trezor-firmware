@@ -80,6 +80,13 @@ impl Adrs {
         &self.b[..self.len()]
     }
 
+    /// The address in its 32-byte buffer, zero past `len()` (word-wise
+    /// access, as the HASH peripheral backend writes it).
+    #[inline]
+    pub fn raw(&self) -> &[u8; 32] {
+        &self.b
+    }
+
     /// Sets the layer address.
     #[inline]
     pub fn set_layer(&mut self, layer: u32) {

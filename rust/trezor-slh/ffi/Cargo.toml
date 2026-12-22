@@ -1,0 +1,19 @@
+# The hash primitives the firmware image already has (trezor-crypto's
+# SHA-256 and BLAKE2, the C signer's Keccak-f[1600], which is ML-DSA's where
+# linked), for trezor-slh's `extern-primitives`: only the declarations, the
+# one place with `unsafe` (the image defines the functions,
+# core/embed/sec/slh/slh_rust_prims.c). `host-c` builds that file and
+# trezor-crypto for the host tests.
+[package]
+name = "trezor-slh-ffi"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+build = "build.rs"
+links = "trezor_slh_ffi"
+
+[features]
+host-c = []
+
+[dependencies]

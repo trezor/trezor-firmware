@@ -1,5 +1,5 @@
 # Flash size of keygen, stepped redundant signing and verify for
-# SLH-DSA-SHA2-128s on the Cortex-M33, the default countermeasures on (not
+# SLH-DSA-SHA2-128s and SHRINCS (and with `all` every scheme) on the Cortex-M33, the default countermeasures on (not
 # part of the crate's build):
 #   cargo build --release --target thumbv8m.main-none-eabihf [--features small]
 #   arm-none-eabi-size target/thumbv8m.main-none-eabihf/release/trezor-slh-size-probe
@@ -14,6 +14,10 @@ publish = false
 
 [features]
 small = ["trezor-slh/small"]
+xxl = ["trezor-slh/xxl"]
+trim = ["trezor-slh/trim"]
+# Every scheme: Bonsai, EIP-8141, EIP-8504 on top of 128s and SHRINCS.
+all = ["trezor-slh/bonsai", "trezor-slh/eip8141", "trezor-slh/eip8504"]
 
 [dependencies.trezor-slh]
 path = ".."
@@ -33,6 +37,7 @@ features = [
     "shuffle-wots",
     "shuffle-leaves",
     "shuffle-chains",
+    "shrincs",
 ]
 
 [profile.release]

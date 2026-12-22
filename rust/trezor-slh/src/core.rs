@@ -29,13 +29,13 @@ pub(crate) const R_MAX_TRIES: u32 = 1 << 16; // grinding R: pruned layers
 
 // A leaf callback as tree_build takes it: one copy of tree_build for all
 // callers in the small build.
-#[cfg(slh_small)]
+#[cfg(slh_dyn)]
 macro_rules! leaf_fn {
     ($e:expr) => {
         $e as &mut dyn FnMut(&mut P, u32, &mut [u8])
     };
 }
-#[cfg(not(slh_small))]
+#[cfg(not(slh_dyn))]
 macro_rules! leaf_fn {
     ($e:expr) => {
         $e
@@ -43,6 +43,7 @@ macro_rules! leaf_fn {
 }
 
 #[inline]
+#[cfg_attr(slh_hot, optimize(speed))]
 pub(crate) fn prf<B: Backend + ?Sized>(b: &B, hc: &HashCtx, out: &mut [u8], adrs: &Adrs) {
     b.thash(hc, out, adrs, hc.sk_seed());
 }
@@ -98,6 +99,7 @@ fn jitter_run<B: Backend + ?Sized, P: Platform + ?Sized>(
 /// tree, type and key pair; offset is FORS's index of the tree's first leaf.
 #[inline]
 #[allow(clippy::too_many_arguments)]
+#[cfg_attr(slh_hot, optimize(speed))]
 pub(crate) fn tree_node<B: Backend + ?Sized>(
     b: &B,
     hc: &HashCtx,
@@ -345,7 +347,8 @@ pub(crate) fn wots_adrs<B: Backend + ?Sized>(
 
 /// F^steps(x) along one WOTS chain, in place.
 #[inline]
-fn chain<B: Backend + ?Sized>(
+#[cfg_attr(slh_hot, optimize(speed))]
+pub(crate) fn chain<B: Backend + ?Sized>(
     b: &B,
     hc: &HashCtx,
     x: &mut [u8],
@@ -359,6 +362,7 @@ fn chain<B: Backend + ?Sized>(
 }
 
 /// The generic chain: a loop over thash.
+#[cfg_attr(slh_hot, optimize(speed))]
 fn chain_generic<B: Backend + ?Sized>(
     b: &B,
     hc: &HashCtx,
@@ -398,6 +402,7 @@ pub(crate) fn wots_leaf<B: Backend + ?Sized>(
 /// FIPS 205 wots_pkGen: PRF per chain, full chain, the chain ends into
 /// T_len. Chains run in p's order, the ends enter T in index order; bulk
 /// secrets come from one stream, all drawn first.
+#[cfg_attr(slh_hot, optimize(speed))]
 pub(crate) fn wots_leaf_generic<B: Backend + ?Sized>(
     b: &B,
     hc: &HashCtx,
@@ -477,7 +482,15 @@ pub(crate) fn wots_digits<B: Backend + ?Sized>(
     let mut input = [0u8; MAX_N + 4];
     input[..n].copy_from_slice(msg);
     let mut enc = [0u8; MAX_N];
+    #[cfg(slh_bonsai)]
+    let mut zip = (p.msg_mode == crate::MsgMode::Zip274)
+        .then(|| crate::msg::ZipDigits::new(hc, layer, tree, keypair, msg));
     (0..WOTSC_MAX_TRIES).find(|&c| {
+        #[cfg(slh_bonsai)]
+        if let Some(z) = zip.as_mut() {
+            z.hash(c, &mut enc);
+            return wotsc_encode(p, &enc, digits);
+        }
         input[n..n + 4].copy_from_slice(&c.to_be_bytes());
         b.thash(hc, &mut enc[..n], &a, &input[..n + 4]);
         wotsc_encode(p, &enc, digits)
@@ -529,7 +542,7 @@ pub(crate) fn wots_sign<B: Backend + ?Sized, P: Platform + ?Sized>(
     };
     let mut sk = wots_adrs(b, types::WOTS_PRF, layer, tree, keypair);
     let mut a = wots_adrs(b, types::WOTS_HASH, layer, tree, keypair);
-    let bulk = p.wots.bulk && b.has_prf_stream();
+    let bulk = p.bulk() && b.has_prf_stream();
     let mut ps = Stream::default();
     if bulk {
         b.prf_begin(&mut ps, hc, &sk);
@@ -598,7 +611,7 @@ pub(crate) fn wots_chain<B: Backend + ?Sized, P: Platform + ?Sized>(
     let mut sk = wots_adrs(b, types::WOTS_PRF, layer, tree, keypair);
     let mut a = wots_adrs(b, types::WOTS_HASH, layer, tree, keypair);
     let mut v = [0u8; MAX_N];
-    if p.wots.bulk && b.has_prf_stream() {
+    if p.bulk() && b.has_prf_stream() {
         // Bulk secrets come from one stream: chain i's is its output i.
         let mut ps = Stream::default();
         b.prf_begin(&mut ps, hc, &sk);
@@ -638,12 +651,21 @@ fn wots_pk_from_sig<B: Backend + ?Sized>(
         sig
     } else {
         // The encoding at the signed counter only.
-        let a = wots_adrs(b, types::WOTSC_ENCODE, layer, tree, keypair);
-        let mut input = [0u8; MAX_N + 4];
-        input[..n].copy_from_slice(msg);
-        input[n..n + 4].copy_from_slice(&sig[..4]);
         let mut enc = [0u8; MAX_N];
-        b.thash(hc, &mut enc[..n], &a, &input[..n + 4]);
+        let zip = cfg!(slh_bonsai) && p.msg_mode == crate::MsgMode::Zip274;
+        if zip {
+            #[cfg(slh_bonsai)]
+            {
+                let c = u32::from_be_bytes([sig[0], sig[1], sig[2], sig[3]]);
+                crate::msg::ZipDigits::new(hc, layer, tree, keypair, msg).hash(c, &mut enc);
+            }
+        } else {
+            let a = wots_adrs(b, types::WOTSC_ENCODE, layer, tree, keypair);
+            let mut input = [0u8; MAX_N + 4];
+            input[..n].copy_from_slice(msg);
+            input[n..n + 4].copy_from_slice(&sig[..4]);
+            b.thash(hc, &mut enc[..n], &a, &input[..n + 4]);
+        }
         if !wotsc_encode(p, &enc, &mut digits) {
             return false;
         }
@@ -754,7 +776,7 @@ pub(crate) fn layer_root<B: Backend + ?Sized, P: Platform + ?Sized>(
             c[at..at + n].copy_from_slice(out);
         }
     };
-    let live = u32::from(p.live[j]);
+    let live = u32::from(p.live(j));
     if config::SHUFFLE_LEAVES && sign {
         let l = leaf_fn!(&mut xmss_leaf);
         if !tree_shuffled(
@@ -802,7 +824,7 @@ pub(crate) fn prune_up<B: Backend + ?Sized>(
     root: &mut [u8],
     mut auth: Option<&mut [u8]>,
 ) {
-    if p.live[j] >= p.height[j] {
+    if p.live(j) >= p.height[j] {
         return;
     }
     let n = p.n();
@@ -813,16 +835,19 @@ pub(crate) fn prune_up<B: Backend + ?Sized>(
     let mut s = a;
     s.set_type(types::SURROGATE);
     // Bulk schemes draw all surrogates from one stream.
-    let bulk = p.wots.bulk && b.has_prf_stream();
+    let bulk = p.bulk() && b.has_prf_stream();
     let mut st = Stream::default();
     if bulk {
         b.prf_begin(&mut st, hc, &s);
     }
     let mut pair = [0u8; 2 * MAX_N];
-    for z in u32::from(p.live[j])..p.h(j) {
+    for z in u32::from(p.live(j))..p.h(j) {
         pair[..n].copy_from_slice(root);
         if bulk {
             b.prf_next(&mut st, &mut pair[n..2 * n]);
+        } else if cfg!(slh_bonsai) && p.msg_mode == crate::MsgMode::Zip274 {
+            #[cfg(slh_bonsai)]
+            crate::msg::zip_sibling(hc, j as u32, tree, z, &mut pair[n..2 * n]);
         } else {
             s.set_word(3, z);
             prf(b, hc, &mut pair[n..2 * n], &s);
@@ -859,7 +884,7 @@ pub(crate) fn fors_sign_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
     let a = p.a();
     let want = bits(digest, i * a as usize, a as usize) as u32;
     let offset = (i as u32) << a;
-    let bulk = p.wots.bulk && b.has_prf_stream();
+    let bulk = p.bulk() && b.has_prf_stream();
     let (sk_part, auth) = out.split_at_mut(n);
     let mut prf_a = wots_adrs(b, types::FORS_PRF, 0, t0, l0);
     let mut leaf_a = wots_adrs(b, types::FORS_TREE, 0, t0, l0);
@@ -928,6 +953,7 @@ pub(crate) fn fors_sign_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
 }
 
 /// A FORS leaf from a revealed secret.
+#[cfg_attr(slh_hot, optimize(speed))]
 fn fors_leaf_from_secret<B: Backend + ?Sized>(
     b: &B,
     hc: &HashCtx,
@@ -959,6 +985,18 @@ pub(crate) fn parse_positions(p: &Params, digest: &[u8]) -> Positions {
         tree: [0; MAX_D],
         leaf: [0; MAX_D],
     };
+    #[cfg(slh_bonsai)]
+    if p.msg_mode == crate::MsgMode::Zip274 {
+        // ZIP 274: J from bits [k a, k a + h) of D; each layer takes its
+        // leaf from J's low bits and hands the rest up as the tree.
+        let mut j = bits(digest, p.k() * p.a() as usize, p.total_height());
+        for l in 0..p.d() {
+            pos.leaf[l] = (j & ((1u64 << p.h(l)) - 1)) as u32;
+            j >>= p.h(l);
+            pos.tree[l] = j;
+        }
+        return pos;
+    }
     let h0 = p.h(0);
     let tree_bits = p.total_height() - h0 as usize;
     let t = &digest[p.fors_digest_bytes()..];
@@ -989,7 +1027,7 @@ pub(crate) fn parse_positions(p: &Params, digest: &[u8]) -> Positions {
 /// Whether every layer's leaf lies in its kept subtree (a pruned signer
 /// grinds R until it does).
 pub(crate) fn in_kept(p: &Params, pos: &Positions) -> bool {
-    (0..p.d()).all(|j| pos.leaf[j] >> p.live[j] == 0)
+    (0..p.d()).all(|j| pos.leaf[j] >> p.live(j) == 0)
 }
 
 // ---------------------------------------------------------------------------
@@ -1002,11 +1040,13 @@ pub(crate) fn key_ctx<B: Backend + ?Sized>(p: &Params, b: &B, key: &Key) -> Resu
         return Err(Error::BackendMismatch);
     }
     let n = p.n();
-    Ok(HashCtx::new(
-        b,
-        &key.pk_seed[..n],
-        &key.sk_seed[..p.sk_bytes()],
-    ))
+    #[allow(unused_mut)]
+    let mut hc = HashCtx::new(b, &key.pk_seed[..n], &key.sk_seed[..p.sk_bytes()]);
+    #[cfg(slh_bonsai)]
+    if p.msg_mode == crate::MsgMode::Zip274 {
+        hc.set_sk_prf(&key.sk_prf[..n]);
+    }
+    Ok(hc)
 }
 
 /// The key but PK.root, and its hash context (`keygen_key`).
@@ -1068,9 +1108,9 @@ pub(crate) fn keygen<B: Backend + ?Sized>(
     let n = p.n();
     let mut root = [0u8; MAX_N];
     let mut np = NoPlatform::new();
-    #[cfg(slh_small)]
+    #[cfg(slh_dyn)]
     let np: &mut dyn Platform = &mut np;
-    #[cfg(not(slh_small))]
+    #[cfg(not(slh_dyn))]
     let np = &mut np;
     let top = p.d() - 1;
     layer_root(

@@ -13,6 +13,10 @@
 #include <string.h>
 #include <time.h>
 
+#include <sec/slh_bonsai.h>
+#include <sec/slh_eip8141.h>
+#include <sec/slh_eip8504.h>
+#include <sec/slh_shrincs.h>
 #include <sec/slh_sign.h>
 
 #include "sha2.h"
@@ -51,7 +55,16 @@ static const slh_params sets[] = {
       SLH_MSG_DEFAULT),
     P("tiny-n32", 32, 2, H(2, 3), H(2, 3), 67, 16, 0, 0, 0, 3, 3, 0,
       SLH_MSG_DEFAULT),
+    // The schemes' message modes on small trees (their own backends).
+    P("tiny-zip", 20, 2, H(4, 6), H(4, 4), 53, 8, 0, 186, 1, 4, 5, 0,
+      SLH_MSG_ZIP274),
+    P("tiny-8141", 20, 2, H(3, 6), H(3, 4), 40, 16, 1, 300, 0, 4, 5, 32,
+      SLH_MSG_EIP8141),
+    P("tiny-8504", 16, 2, H(3, 4), H(3, 4), 64, 4, 0, 96, 0, 4, 5, 32,
+      SLH_MSG_EIP8504),
 };
+// The families each small set runs on (bits of `families`).
+static const unsigned set_families[] = {7, 7, 7, 7, 7, 7, 7, 9, 34, 18};
 
 // slh_params_valid / slh_backend_fits only (by name in the Rust test).
 static const slh_params checks[] = {
@@ -143,6 +156,10 @@ static const family families[] = {
      {&slh_hash_sha2, &slh_hash_sha2_opt, &slh_hash_sha2_small,
       &slh_hash_sha2_hw_reseed}},
     {"shake", {&slh_hash_shake, NULL, NULL, NULL}},
+    {"shake128", {&slh_hash_shake128, NULL, NULL, NULL}},
+    {"blake2", {&slh_hash_blake2, NULL, NULL, NULL}},
+    {"keccak", {&slh_hash_keccak, NULL, NULL, NULL}},
+    {"keccak-c", {&slh_hash_keccak_c, NULL, NULL, NULL}},
 };
 
 typedef struct {
@@ -191,8 +208,9 @@ static void check_modes(const slh_params *p, const slh_hash_vt *vt,
 }
 
 static void run_set(const slh_params *p, unsigned seeds, const msg_case *mc,
-                    size_t nmc, size_t modes_upto) {
+                    size_t nmc, size_t modes_upto, unsigned fams) {
   for (size_t f = 0; f < sizeof(families) / sizeof(families[0]); f++) {
+    if (!((fams >> f) & 1)) continue;
     const family *fm = &families[f];
     for (unsigned s = 0; s < seeds; s++) {
       uint8_t seed[3 * 32];
@@ -256,6 +274,190 @@ static void run_set(const slh_params *p, unsigned seeds, const msg_case *mc,
   }
 }
 
+// ---------------------------------------------------------------------------
+// The schemes through their own APIs: keys, and the signatures' SHA-256,
+// each checked against the redundant, verified and stepped modes and the
+// scheme's verify first.
+// ---------------------------------------------------------------------------
+
+static uint8_t big_cache[(1u << 16) * 20];  // Bonsai custody: 2^16 leaves
+static uint8_t framed[2 + 255 + 16 + 512];
+
+static void sig_line(const char *tag, const uint8_t *s, size_t len) {
+  uint8_t h[32];
+  sha256_Raw(s, len, h);
+  printf("%s %zu ", tag, len);
+  hex(h, 32);
+  printf("\n");
+}
+
+static void scheme_shrincs(void) {
+  static const struct {
+    uint8_t shape, depth;
+  } st[] = {{0, 5}, {1, 3}, {0, 31}};
+  const slh_hash_vt *vts[] = {&slh_hash_sha2, &slh_hash_sha2_opt,
+                              &slh_hash_sha2_small};
+  for (unsigned i = 0; i < 3; i++) {
+    uint8_t seed[48], sk[82], pk[48];
+    seed_of(seed, 48, i);
+    shrincs_key key, k2;
+    if (!shrincs_keygen(&slh_hash_sha2, seed, st[i].shape, st[i].depth, &key,
+                        big_cache)) {
+      fail("shrincs keygen", &slh_params_shrincs, "sha2");
+    }
+    for (int v = 1; v < 3; v++) {
+      if (!shrincs_keygen(vts[v], seed, st[i].shape, st[i].depth, &k2, NULL) ||
+          memcmp(&key, &k2, sizeof(key)) != 0) {
+        fail("shrincs keygen instances", &slh_params_shrincs, vts[v]->name);
+      }
+    }
+    shrincs_key_serialize(&key, sk);
+    shrincs_pubkey(&key, pk);
+    printf("SHRINCS %u %u %u ", i, st[i].shape, st[i].depth);
+    hex(sk, 82);
+    printf(" ");
+    hex(pk, 48);
+    printf("\n");
+    static const msg_case mc[] = {{0, 0, false, true}, {100, 1, true, false}};
+    for (int m = 0; m < 2; m++) {
+      uint8_t ctx[8], rnd[16];
+      size_t ctx_len = m ? 6 : 0;
+      pattern(ctx, ctx_len, 9);
+      pattern(msgbuf, mc[m].len, mc[m].salt);
+      rand_of(rnd, 16, i + mc[m].salt);
+      const uint8_t *tc = mc[m].cache ? big_cache : NULL;
+      const uint8_t *opt = mc[m].rand ? rnd : NULL;
+      size_t len =
+          shrincs_sign_stateless(&slh_hash_sha2, &key, msgbuf, mc[m].len, ctx,
+                                 ctx_len, opt, tc, SLH_SIGN_FAST, sig);
+      if (len != SHRINCS_SL_SIG_BYTES ||
+          !shrincs_verify(&slh_hash_sha2, pk, msgbuf, mc[m].len, ctx, ctx_len,
+                          sig, len)) {
+        fail("shrincs sign", &slh_params_shrincs, "sha2");
+      }
+      // The stateless path's message, as the steps sign it.
+      size_t fl = 0;
+      framed[fl++] = 0;
+      framed[fl++] = (uint8_t)ctx_len;
+      memcpy(framed + fl, ctx, ctx_len);
+      fl += ctx_len;
+      memcpy(framed + fl, key.sf_root, 16);
+      fl += 16;
+      memcpy(framed + fl, msgbuf, mc[m].len);
+      fl += mc[m].len;
+      slh_key sl;
+      memcpy(sl.sk_seed, key.sk_seed, 16);
+      memcpy(sl.sk_prf, key.sk_prf, 16);
+      memcpy(sl.pk_seed, key.pk_seed, 16);
+      memcpy(sl.pk_root, key.sl_root, 16);
+      static uint8_t inner[SLH_MAX_SIG_BYTES];
+      memcpy(inner, sig + 1, len - 1);
+      check_modes(&slh_params_shrincs, &slh_hash_sha2_opt, &sl, framed, fl,
+                  opt ? opt : key.pk_seed, tc, inner, len - 1);
+      printf("SHRSIG %u %d %zu ", i, m, ctx_len);
+      sig_line("", sig, len);
+    }
+  }
+}
+
+static void scheme_bonsai(void) {
+  static const struct {
+    bonsai_mode mode;
+    unsigned seed;
+  } ks[] = {{BONSAI_REGULAR, 0}, {BONSAI_REGULAR, 1}, {BONSAI_CUSTODY, 2}};
+  for (unsigned i = 0; i < 3; i++) {
+    uint8_t secret[40], s[20], pk[40];
+    seed_of(secret, 40, ks[i].seed);
+    seed_of(s, 20, ks[i].seed + 10);
+    slh_key key;
+    const slh_params *p = bonsai_params(ks[i].mode);
+    if (!bonsai_keygen(secret, s, ks[i].mode, &key, big_cache)) {
+      fail("bonsai keygen", p, "blake2");
+    }
+    bonsai_pubkey(&key, pk);
+    printf("BONSAI %u %u ", ks[i].seed, ks[i].mode);
+    hex(key.sk_seed, 20);
+    printf(" ");
+    hex(key.sk_prf, 20);
+    printf(" ");
+    hex(pk, 40);
+    printf("\n");
+    for (int m = 0; m < 2; m++) {
+      // Custody: the top tree (2^16 leaves) from the cache only.
+      bool cached = m == 0 || ks[i].mode == BONSAI_CUSTODY;
+      uint8_t ctx[8];
+      size_t ctx_len = m ? 5 : 0, ml = m ? 300 : 0;
+      pattern(ctx, ctx_len, 9);
+      pattern(msgbuf, ml, (uint8_t)(m + 2));
+      const uint8_t *tc = cached ? big_cache : NULL;
+      size_t len = bonsai_sign(ks[i].mode, &key, msgbuf, ml, ctx, ctx_len, tc,
+                               SLH_SIGN_FAST, sig);
+      if (len != BONSAI_SIG_BYTES ||
+          !bonsai_verify(pk, 40, msgbuf, ml, ctx, ctx_len, sig, len)) {
+        fail("bonsai sign", p, "blake2");
+      }
+      size_t fl = 0;
+      framed[fl++] = 0;
+      framed[fl++] = (uint8_t)ctx_len;
+      memcpy(framed + fl, ctx, ctx_len);
+      fl += ctx_len;
+      memcpy(framed + fl, msgbuf, ml);
+      fl += ml;
+      check_modes(p, &slh_hash_blake2, &key, framed, fl, key.pk_seed, tc, sig,
+                  len);
+      printf("BONSIG %u %u %d %d ", ks[i].seed, ks[i].mode, m, cached);
+      sig_line("", sig, len);
+    }
+  }
+}
+
+static void scheme_eip(bool e8141) {
+  for (unsigned i = 0; i < 2; i++) {
+    uint8_t seed[32], pk[40];
+    seed_of(seed, 32, i);
+    slh_key key;
+    const slh_params *p = e8141 ? &slh_params_eip8141 : &slh_params_eip8504;
+    const slh_hash_vt *vt = e8141 ? &slh_hash_keccak_c : &slh_hash_keccak;
+    bool ok = e8141 ? eip8141_keygen(seed, 32, &key, big_cache)
+                    : eip8504_keygen(seed, 32, &key, big_cache);
+    if (!ok) fail("eip keygen", p, vt->name);
+    size_t pl = e8141 ? 40 : 32, ml = e8141 ? 40 : 32;
+    if (e8141) {
+      eip8141_pubkey(&key, pk);
+    } else {
+      eip8504_pubkey(&key, pk);
+    }
+    printf("%s %u ", e8141 ? "E8141" : "E8504", i);
+    hex(pk, pl);
+    printf("\n");
+    for (int m = 0; m < 2; m++) {
+      pattern(msgbuf, ml, (uint8_t)(i + m));
+      const uint8_t *tc = m == 0 ? big_cache : NULL;
+      size_t len = e8141
+                       ? eip8141_sign(&key, msgbuf, ml, tc, SLH_SIGN_FAST, sig)
+                       : eip8504_sign(&key, msgbuf, ml, tc, SLH_SIGN_FAST, sig);
+      bool v = e8141 ? eip8141_verify(pk, pl, msgbuf, ml, sig, len)
+                     : eip8504_verify(pk, pl, msgbuf, ml, sig, len);
+      if (len != slh_sig_bytes(p) || !v) fail("eip sign", p, vt->name);
+      check_modes(p, vt, &key, msgbuf, ml, key.pk_seed, tc, sig, len);
+      printf("%s %u %d ", e8141 ? "E8141SIG" : "E8504SIG", i, m);
+      sig_line("", sig, len);
+    }
+  }
+}
+
+static void schemes(void) {
+  printf("# SHRINCS seed# shape depth sk pk\n");
+  printf("# SHRSIG seed# case ctx_len  sig_len sha256(sig)\n");
+  scheme_shrincs();
+  printf("# BONSAI seed# mode sk_seed sk_prf pk\n");
+  printf("# BONSIG seed# mode case cached  sig_len sha256(sig)\n");
+  scheme_bonsai();
+  printf("# E8141 / E8504 seed# pk; E8141SIG / E8504SIG seed# cached? ...\n");
+  scheme_eip(true);
+  scheme_eip(false);
+}
+
 static double now(void) {
   struct timespec t;
   clock_gettime(CLOCK_MONOTONIC, &t);
@@ -299,13 +501,111 @@ static void bench(const slh_hash_vt *vt, int iters) {
       ok ? "" : "  FAILED");
 }
 
+// The schemes: keygen (with the top cache), fast and redundant signing
+// (from the cache), verify; ms per operation.
+static void bench_schemes(int iters) {
+  uint8_t seed[48], pk[48];
+  seed_of(seed, 48, 0);
+  pattern(msgbuf, 40, 1);
+  double t[4];
+  shrincs_key sk;
+  t[0] = now();
+  for (int i = 0; i < iters; i++) {
+    shrincs_keygen(&slh_hash_sha2_opt, seed, 0, 31, &sk, big_cache);
+  }
+  t[1] = now();
+  size_t len = 0;
+  for (int i = 0; i < iters; i++) {
+    len = shrincs_sign_stateless(&slh_hash_sha2_opt, &sk, msgbuf, 32, NULL, 0,
+                                 NULL, big_cache, SLH_SIGN_FAST, sig);
+  }
+  t[2] = now();
+  for (int i = 0; i < iters; i++) {
+    shrincs_sign_stateless(&slh_hash_sha2_opt, &sk, msgbuf, 32, NULL, 0, NULL,
+                           big_cache, SLH_SIGN_REDUNDANT, sig);
+  }
+  t[3] = now();
+  shrincs_pubkey(&sk, pk);
+  bool ok =
+      shrincs_verify(&slh_hash_sha2_opt, pk, msgbuf, 32, NULL, 0, sig, len);
+  printf("C shrincs  keygen %8.2f ms  sign %8.2f ms  redundant %8.2f ms%s\n",
+         (t[1] - t[0]) * 1e3 / iters, (t[2] - t[1]) * 1e3 / iters,
+         (t[3] - t[2]) * 1e3 / iters, ok ? "" : "  FAILED");
+  slh_key key;
+  t[0] = now();
+  for (int i = 0; i < iters; i++) {
+    bonsai_keygen(seed, seed + 40 - 20, BONSAI_REGULAR, &key, big_cache);
+  }
+  t[1] = now();
+  for (int i = 0; i < iters; i++) {
+    len = bonsai_sign(BONSAI_REGULAR, &key, msgbuf, 32, NULL, 0, big_cache,
+                      SLH_SIGN_FAST, sig);
+  }
+  t[2] = now();
+  for (int i = 0; i < iters; i++) {
+    bonsai_sign(BONSAI_REGULAR, &key, msgbuf, 32, NULL, 0, big_cache,
+                SLH_SIGN_REDUNDANT, sig);
+  }
+  t[3] = now();
+  bonsai_pubkey(&key, pk);
+  ok = bonsai_verify(pk, 40, msgbuf, 32, NULL, 0, sig, len);
+  printf("C bonsai   keygen %8.2f ms  sign %8.2f ms  redundant %8.2f ms%s\n",
+         (t[1] - t[0]) * 1e3 / iters, (t[2] - t[1]) * 1e3 / iters,
+         (t[3] - t[2]) * 1e3 / iters, ok ? "" : "  FAILED");
+  for (int e = 0; e < 2; e++) {
+    size_t ml = e ? 32 : 40;
+    t[0] = now();
+    for (int i = 0; i < iters; i++) {
+      if (e) {
+        eip8504_keygen(seed, 32, &key, big_cache);
+      } else {
+        eip8141_keygen(seed, 32, &key, big_cache);
+      }
+    }
+    t[1] = now();
+    for (int i = 0; i < iters; i++) {
+      len = e ? eip8504_sign(&key, msgbuf, ml, big_cache, SLH_SIGN_FAST, sig)
+              : eip8141_sign(&key, msgbuf, ml, big_cache, SLH_SIGN_FAST, sig);
+    }
+    t[2] = now();
+    for (int i = 0; i < iters; i++) {
+      if (e) {
+        eip8504_sign(&key, msgbuf, ml, big_cache, SLH_SIGN_REDUNDANT, sig);
+      } else {
+        eip8141_sign(&key, msgbuf, ml, big_cache, SLH_SIGN_REDUNDANT, sig);
+      }
+    }
+    t[3] = now();
+    printf("C %s keygen %8.2f ms  sign %8.2f ms  redundant %8.2f ms%s\n",
+           e ? "eip8504" : "eip8141", (t[1] - t[0]) * 1e3 / iters,
+           (t[2] - t[1]) * 1e3 / iters, (t[3] - t[2]) * 1e3 / iters,
+           len ? "" : "  FAILED");
+  }
+}
+
 int main(int argc, char **argv) {
+  if (argc > 1 && strcmp(argv[1], "prof") == 0) {
+    // One keygen and one signature (instruction counts under callgrind).
+    uint8_t seed[48];
+    memset(seed, 3, sizeof(seed));
+    slh_key key;
+    slh_keygen(&slh_params_128s, &slh_hash_sha2_opt, &key, seed, NULL);
+    memset(msgbuf, 0x42, 32);
+    if (argc > 2) {  // redundant
+      return slh_sign_checked(&slh_params_128s, &slh_hash_sha2_opt,
+                              SLH_SIGN_REDUNDANT, &key, msgbuf, 32, key.pk_seed,
+                              NULL, sig) == 0;
+    }
+    return slh_sign(&slh_params_128s, &slh_hash_sha2_opt, &key, msgbuf, 32,
+                    key.pk_seed, NULL, sig) == 0;
+  }
   if (argc > 1 && strcmp(argv[1], "bench") == 0) {
     int iters = argc > 2 ? atoi(argv[2]) : 5;
     pattern(msgbuf, 32, 0);
     bench(&slh_hash_sha2_opt, iters);
     bench(&slh_hash_sha2_small, iters);
     bench(&slh_hash_sha2, iters);
+    bench_schemes(iters);
     return 0;
   }
   printf(
@@ -339,9 +639,9 @@ int main(int argc, char **argv) {
       {200, 2, false, true},
       {70000, 3, true, false},
   };
-  run_set(&slh_params_128s, 2, m128s, 4, 1);
+  run_set(&slh_params_128s, 2, m128s, 4, 1, 3);
   static const msg_case mshr[] = {{33, 4, false, true}, {0, 5, true, false}};
-  run_set(&slh_params_shrincs, 1, mshr, 2, 1);
+  run_set(&slh_params_shrincs, 1, mshr, 2, 1, 3);
   static const msg_case mtiny[] = {
       {0, 0, false, false},
       {1, 1, true, true},
@@ -349,7 +649,8 @@ int main(int argc, char **argv) {
       {1000, 3, true, false},
   };
   for (size_t i = 0; i < sizeof(sets) / sizeof(sets[0]); i++) {
-    run_set(&sets[i], 3, mtiny, 4, 4);
+    run_set(&sets[i], 3, mtiny, 4, 4, set_families[i]);
   }
+  schemes();
   return 0;
 }

@@ -2,10 +2,51 @@
 
 mod common;
 use trezor_slh::{
-    Backend, Error, MAX_D, MsgMode, PARAMS_128_24, PARAMS_128S, PARAMS_ALL, PARAMS_BONSAI,
-    PARAMS_BONSAI_CUSTODY, PARAMS_EIP8141, PARAMS_EIP8504, PARAMS_SHRINCS, Params, Sha2, Shake,
+    Backend, Error, MAX_D, MsgMode, PARAMS_128S, PARAMS_ALL, PARAMS_SHRINCS, Params, Sha2, Shake,
     WotsParams,
 };
+
+/// The leanSPHINCS sets (as the crate's, whatever the features).
+fn eip_sets() -> [Params; 2] {
+    let mut h = [0; MAX_D];
+    let mut l = [0; MAX_D];
+    h[..3].copy_from_slice(&[5, 5, 20]);
+    l[..3].copy_from_slice(&[5, 5, 10]);
+    let w = |len, w, bulk| WotsParams {
+        len,
+        w,
+        bulk,
+        start: 0,
+        stride: 0,
+    };
+    let e8141 = Params {
+        name: "eip8141",
+        n: 20,
+        d: 3,
+        height: h,
+        live: l,
+        wots: w(40, 16, true),
+        wotsc_sum: 375,
+        wotsc_zero: 0,
+        k: 17,
+        a: 10,
+        sk_len: 32,
+        msg_mode: MsgMode::Eip8141,
+    };
+    h[..3].copy_from_slice(&[8, 8, 10]);
+    let e8504 = Params {
+        name: "eip8504",
+        n: 16,
+        height: h,
+        live: h,
+        wots: w(64, 4, false),
+        wotsc_sum: 128,
+        k: 24,
+        msg_mode: MsgMode::Eip8504,
+        ..e8141
+    };
+    [e8141, e8504]
+}
 
 /// A small pruned WOTS+C set with bulk secrets (as rust_xcheck.c's).
 fn tiny() -> Params {
@@ -50,18 +91,29 @@ fn table_sizes() {
     // The C's sizes (slh_config.h, slh_params.c).
     assert_eq!(trezor_slh::sig_bytes(&PARAMS_128S), 7856);
     assert_eq!(trezor_slh::sig_bytes(&PARAMS_SHRINCS), 5776);
-    assert_eq!(trezor_slh::sig_bytes(&PARAMS_EIP8141), 6772);
-    assert_eq!(trezor_slh::sig_bytes(&PARAMS_EIP8504), 7740);
-    assert_eq!(trezor_slh::sig_bytes(&PARAMS_128_24), 3856);
+    let [e8141, e8504] = eip_sets();
+    assert_eq!(trezor_slh::sig_bytes(&e8141), 6772);
+    assert_eq!(trezor_slh::sig_bytes(&e8504), 7740);
+    #[cfg(feature = "eip8141")]
+    assert_eq!(e8141, trezor_slh::PARAMS_EIP8141);
+    #[cfg(feature = "eip8504")]
+    assert_eq!(e8504, trezor_slh::PARAMS_EIP8504);
+    #[cfg(feature = "p128-24")]
+    assert_eq!(trezor_slh::sig_bytes(&trezor_slh::PARAMS_128_24), 3856);
     assert_eq!(trezor_slh::top_cache_bytes(&PARAMS_128S), 512 * 16);
     assert!(
         PARAMS_ALL
             .iter()
             .all(|p| p.sig_bytes() <= trezor_slh::MAX_SIG_BYTES)
     );
-    // ZIP 274 is not ported: its sets are invalid, as the C without Bonsai.
-    assert!(!PARAMS_BONSAI.is_valid() && !PARAMS_BONSAI_CUSTODY.is_valid());
-    assert_eq!(trezor_slh::sig_bytes(&PARAMS_BONSAI), 0);
+    #[cfg(feature = "bonsai")]
+    {
+        assert_eq!(trezor_slh::sig_bytes(&trezor_slh::PARAMS_BONSAI), 7812);
+        assert_eq!(
+            trezor_slh::sig_bytes(&trezor_slh::PARAMS_BONSAI_CUSTODY),
+            7812
+        );
+    }
 }
 
 fn tamper(p: &Params, b: &dyn Backend, cache: bool) {
@@ -227,7 +279,6 @@ fn invalid_params_refused() {
             wotsc_sum: 0,
             ..base
         },
-        PARAMS_BONSAI,
     ];
     let mut sig = vec![0u8; 8192];
     let key = trezor_slh::keygen(&base, &Sha2, &seed(&base), None).unwrap();
@@ -267,9 +318,9 @@ fn invalid_params_refused() {
 }
 
 #[test]
-fn modes_not_ported_refused() {
-    // Valid sets whose message modes need backends not ported yet.
-    for p in [&PARAMS_EIP8141, &PARAMS_EIP8504] {
+fn scheme_modes_need_their_backends() {
+    // Valid sets whose message modes need their schemes' own backends.
+    for p in &eip_sets() {
         assert!(p.is_valid());
         for b in backends() {
             assert!(!p.backend_fits(b));

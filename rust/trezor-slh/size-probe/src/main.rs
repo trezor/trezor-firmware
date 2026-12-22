@@ -56,5 +56,51 @@ pub extern "C" fn _start() -> ! {
             ));
         }
     }
+    shrincs(&mut plat, &mut sig);
+    #[cfg(feature = "all")]
+    others(&mut plat, &mut sig, &mut cache);
     loop {}
+}
+
+/// SHRINCS: keygen, a redundant stateless signature, verify.
+fn shrincs(plat: &mut Plat, sig: &mut [u8]) {
+    use trezor_slh::shrincs;
+    let seed = black_box([5u8; 48]);
+    let (shape, depth) = black_box((0u8, 31u8));
+    if let Ok(k) = shrincs::keygen(&Sha2, &seed, shape, depth, None) {
+        let msg = black_box([2u8; 32]);
+        let mode = black_box(trezor_slh::SignMode::Redundant);
+        if let Ok(l) = shrincs::sign_stateless(&Sha2, plat, &k, &msg, b"", None, None, mode, sig) {
+            black_box(shrincs::verify(&Sha2, &k.pubkey(), &msg, b"", &sig[..l]));
+        }
+    }
+}
+
+/// Bonsai, EIP-8141, EIP-8504: keygen, a redundant signature, verify.
+#[cfg(feature = "all")]
+fn others(plat: &mut Plat, sig: &mut [u8], cache: &mut [u8]) {
+    use trezor_slh::{SignMode, bonsai, eip8141, eip8504};
+    let mode = black_box(SignMode::Redundant);
+    let msg = black_box([3u8; 40]);
+    if let Ok(k) = bonsai::keygen(
+        &black_box([1; 40]),
+        &black_box([2; 20]),
+        bonsai::Mode::Regular,
+        None,
+    ) {
+        if let Ok(l) = bonsai::sign(plat, bonsai::Mode::Regular, &k, &msg, b"", None, mode, sig) {
+            black_box(bonsai::verify(&bonsai::pubkey(&k), &msg, b"", &sig[..l]));
+        }
+    }
+    let _ = cache;
+    if let Ok(k) = eip8141::keygen(&black_box([4; 32]), None) {
+        if let Ok(l) = eip8141::sign(plat, &k, &msg, None, mode, sig) {
+            black_box(eip8141::verify(&eip8141::pubkey(&k), &msg, &sig[..l]));
+        }
+    }
+    if let Ok(k) = eip8504::keygen(&black_box([6; 32]), None) {
+        if let Ok(l) = eip8504::sign(plat, &k, &msg[..32], None, mode, sig) {
+            black_box(eip8504::verify(&eip8504::pubkey(&k), &msg[..32], &sig[..l]));
+        }
+    }
 }

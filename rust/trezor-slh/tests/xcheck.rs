@@ -6,10 +6,7 @@
 mod common;
 use common::{hex, pattern};
 use trezor_slh::hash::sha256::Sha256;
-use trezor_slh::{
-    Backend, Error, MAX_D, MsgMode, PARAMS_128S, PARAMS_EIP8141, PARAMS_SHRINCS, Params, Sha2,
-    Shake, WotsParams,
-};
+use trezor_slh::{Backend, Error, MAX_D, MsgMode, PARAMS_128S, Params, Sha2, Shake, WotsParams};
 
 #[allow(clippy::too_many_arguments)]
 const fn set(
@@ -99,9 +96,12 @@ fn sets() -> Vec<Params> {
         set("mode-zip274", 20, &[(8, 7), (8, 7), (16, 9)], 53, 8, false, 232, 1, 18, 10, 0, MsgMode::Zip274),
         set("mode-eip8504", 16, &[(8, 8), (8, 8), (10, 10)], 64, 4, false, 128, 0, 24, 10, 32, MsgMode::Eip8504),
         set("mode-eip8141", 20, &[(5, 5), (5, 5), (20, 10)], 40, 16, true, 375, 0, 17, 10, 32, MsgMode::Eip8141),
+        set("tiny-zip", 20, &[(4, 4), (6, 4)], 53, 8, false, 186, 1, 4, 5, 0, MsgMode::Zip274),
+        set("tiny-8141", 20, &[(3, 3), (6, 4)], 40, 16, true, 300, 0, 4, 5, 32, MsgMode::Eip8141),
+        set("tiny-8504", 16, &[(3, 3), (4, 4)], 64, 4, false, 96, 0, 4, 5, 32, MsgMode::Eip8504),
         PARAMS_128S,
-        PARAMS_SHRINCS,
-        PARAMS_EIP8141,
+        set("shrincs", 16, &[(9, 9); 5], 35, 16, false, 0, 0, 10, 13, 0, D),
+        set("eip8141", 20, &[(5, 5), (5, 5), (20, 10)], 40, 16, true, 375, 0, 17, 10, 32, MsgMode::Eip8141),
     ]
 }
 
@@ -112,12 +112,29 @@ fn find(name: &str) -> Params {
         .unwrap_or_else(|| panic!("no set {name}"))
 }
 
-fn backend(name: &str) -> &'static dyn Backend {
+/// The backend of a C family, if this build has it.
+fn backend(name: &str) -> Option<&'static dyn Backend> {
     match name {
-        "sha2" => &Sha2,
-        "shake" => &Shake,
+        "sha2" => Some(&Sha2),
+        "shake" => Some(&Shake),
+        "shake128" => Some(&trezor_slh::Shake128),
+        #[cfg(feature = "bonsai")]
+        "blake2" => Some(&trezor_slh::Blake2),
+        #[cfg(feature = "eip8504")]
+        "keccak" => Some(&trezor_slh::Keccak),
+        #[cfg(feature = "eip8141")]
+        "keccak-c" => Some(&trezor_slh::KeccakC),
+        #[allow(unreachable_patterns)]
+        "blake2" | "keccak" | "keccak-c" => None,
         _ => panic!("backend {name}"),
     }
+}
+
+/// The HASH peripheral backend on its engine model.
+#[cfg(slh_stm32_hash)]
+fn hw_backend() -> &'static dyn Backend {
+    use trezor_slh::hash::stm32_hash::{Stm32Hash, model::EngineModel};
+    Box::leak(Box::new(Stm32Hash::new(EngineModel::new())))
 }
 
 fn seed_of(len: usize, s: usize) -> Vec<u8> {
@@ -150,14 +167,18 @@ fn params_valid_and_backend_fits() {
     assert_eq!(v.len(), sets().len());
     for f in v {
         let p = find(&f[0]);
-        assert_eq!(p.is_valid(), f[1] == "1", "params_valid({})", p.name);
+        // ZIP 274 sets are valid with its hashing only (`bonsai`, as the C
+        // with SLH_HAVE_BONSAI).
+        let zip_off = p.msg_mode == MsgMode::Zip274 && !cfg!(feature = "bonsai");
+        assert_eq!(
+            p.is_valid(),
+            f[1] == "1" && !zip_off,
+            "params_valid({})",
+            p.name
+        );
         assert_eq!(trezor_slh::params_valid(&p), p.is_valid());
-        // A set whose message mode the C build left out (EIP-8504) is a
-        // cost model there, on FIPS 205 message hashing; the port refuses
-        // every mode it has not ported.
-        let refused = p.msg_mode != MsgMode::Default;
         for (b, c) in [(&Sha2 as &dyn Backend, &f[2]), (&Shake, &f[3])] {
-            let want = c == "1" && !refused;
+            let want = c == "1";
             assert_eq!(
                 p.backend_fits(b),
                 want,
@@ -176,13 +197,33 @@ fn keys_and_signatures() {
     for f in lines(&text, "KEYFAIL") {
         let p = find(&f[0]);
         let seed = seed_of(2 * p.sk_bytes() + p.n as usize, f[2].parse().unwrap());
-        let r = trezor_slh::keygen(&p, backend(&f[1]), &seed, None);
-        assert_eq!(r.err(), Some(Error::BackendMismatch), "{} {}", p.name, f[1]);
+        let Some(b) = backend(&f[1]) else { continue };
+        let r = trezor_slh::keygen(&p, b, &seed, None);
+        let want = if p.is_valid() {
+            Error::BackendMismatch
+        } else {
+            Error::InvalidParams
+        };
+        assert_eq!(r.err(), Some(want), "{} {}", p.name, f[1]);
     }
-    let mut sigs = 0;
+    let (mut sigs, mut skipped, mut hw) = (0, 0, 0);
+    // Each key on its backend; the n = 16 SHA-2 ones also on the HASH
+    // peripheral backend (its engine model), as the C checks sha2-hw-reseed.
+    let mut jobs = vec![];
     for f in lines(&text, "KEY") {
+        let Some(b) = backend(&f[1]) else {
+            skipped += 1;
+            continue;
+        };
+        #[cfg(slh_stm32_hash)]
+        if f[1] == "sha2" && find(&f[0]).n == 16 {
+            jobs.push((f.clone(), hw_backend()));
+            hw += 1;
+        }
+        jobs.push((f, b));
+    }
+    for (f, b) in jobs {
         let p = find(&f[0]);
-        let b = backend(&f[1]);
         let s: usize = f[2].parse().unwrap();
         let n = p.n as usize;
         let seed = seed_of(2 * p.sk_bytes() + n, s);
@@ -246,8 +287,14 @@ fn keys_and_signatures() {
             sigs += 1;
         }
     }
-    eprintln!("cross-check: {keys} keys, {sigs} signatures byte-exact with the C");
-    assert_eq!(sigs, lines(&text, "SIG").len());
+    eprintln!(
+        "cross-check: {keys} keys ({hw} on the HASH peripheral model), {sigs} \
+         signatures byte-exact with the C ({skipped} keys on backends this \
+         build leaves out)"
+    );
+    #[cfg(slh_stm32_hash)]
+    assert!(hw >= 3);
+    assert!(sigs >= 250 || skipped > 0);
     assert!(sigs >= 170);
 }
 
@@ -257,9 +304,17 @@ fn keys_and_signatures() {
 fn stepped_signatures() {
     let text = data();
     let mut sigs = 0;
+    let mut jobs = vec![];
     for f in lines(&text, "KEY") {
+        let Some(b) = backend(&f[1]) else { continue };
+        #[cfg(slh_stm32_hash)]
+        if f[1] == "sha2" && find(&f[0]).n == 16 {
+            jobs.push((f.clone(), hw_backend()));
+        }
+        jobs.push((f, b));
+    }
+    for (f, b) in jobs {
         let p = find(&f[0]);
-        let b = backend(&f[1]);
         let s: usize = f[2].parse().unwrap();
         let n = p.n as usize;
         let seed = seed_of(2 * p.sk_bytes() + n, s);

@@ -1,0 +1,102 @@
+//! The other Keccak backends (`slh_hash_keccak.c`): Keccak-256 over the
+//! full ADRS (EIP-8504), over ADRSc (EIP-8141), and SHAKE128 (not a FIPS
+//! 205 instance: F, H, T and PRF on SHAKE128, the message hashes SHAKE256,
+//! for comparing costs). Their PRF streams are SHAKE256 (SHAKE128 for
+//! SHAKE128) over PK.seed || ADRS || SK.seed.
+
+#![allow(dead_code, unused_imports)]
+
+use super::keccak::{PAD_KECCAK, PAD_SHAKE, RATE_128, RATE_256, Sponge};
+use super::{Backend, HashCtx, MsgFamily, Stream};
+use crate::adrs::{Adrs, AdrsLayout};
+use crate::params::MsgMode;
+
+fn begin(rate: usize, pad: u8, hc: &HashCtx, adrs: &Adrs) -> Sponge {
+    let mut k = Sponge::new(rate, pad);
+    k.absorb(hc.pk_seed());
+    k.absorb(adrs.bytes());
+    k
+}
+
+macro_rules! variant {
+    ($(#[$m:meta])* $name:ident, $str:expr, $pad:expr, $rate:expr, $family:expr, $layout:expr, $mode:expr) => {
+        $(#[$m])*
+        #[derive(Clone, Copy, Debug, Default)]
+        pub struct $name;
+
+        impl Backend for $name {
+            fn name(&self) -> &'static str {
+                $str
+            }
+            fn adrs_layout(&self) -> AdrsLayout {
+                $layout
+            }
+            fn msg_family(&self) -> MsgFamily {
+                $family
+            }
+            fn dedicated_mode(&self) -> Option<MsgMode> {
+                $mode
+            }
+            fn long_sk(&self) -> bool {
+                true
+            }
+            #[inline]
+            #[cfg_attr(slh_hot, optimize(speed))]
+            fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]) {
+                let mut k = begin($rate, $pad, hc, adrs);
+                k.absorb(input);
+                k.finalize();
+                k.squeeze(out);
+            }
+            fn t_begin(&self, st: &mut Stream, hc: &HashCtx, adrs: &Adrs) {
+                *st = Stream::Keccak(begin($rate, $pad, hc, adrs));
+            }
+            fn t_absorb(&self, st: &mut Stream, input: &[u8]) {
+                if let Stream::Keccak(k) = st {
+                    k.absorb(input);
+                }
+            }
+            fn t_finish(&self, st: &mut Stream, out: &mut [u8]) {
+                if let Stream::Keccak(k) = st {
+                    k.finalize();
+                    k.squeeze(out);
+                }
+            }
+            fn has_prf_stream(&self) -> bool {
+                true
+            }
+            fn prf_begin(&self, st: &mut Stream, hc: &HashCtx, adrs: &Adrs) {
+                let mut k = begin($rate, PAD_SHAKE, hc, adrs);
+                k.absorb(hc.sk_seed());
+                k.finalize();
+                *st = Stream::Keccak(k);
+            }
+            #[cfg_attr(slh_hot, optimize(speed))]
+            fn prf_next(&self, st: &mut Stream, out: &mut [u8]) {
+                if let Stream::Keccak(k) = st {
+                    k.squeeze(out);
+                }
+            }
+        }
+    };
+}
+
+#[cfg(slh_eip8504)]
+variant!(
+    /// EIP-8504: Keccak-256 (padding 0x01) over the full ADRS, output
+    /// truncated to n; computes the EIP-8504 sets only.
+    Keccak, "keccak", PAD_KECCAK, RATE_256, MsgFamily::T, AdrsLayout::Full,
+    Some(MsgMode::Eip8504)
+);
+#[cfg(slh_eip8141)]
+variant!(
+    /// EIP-8141: Keccak-256 over ADRSc; computes the EIP-8141 sets only.
+    KeccakC, "keccak-c", PAD_KECCAK, RATE_256, MsgFamily::T, AdrsLayout::Compressed,
+    Some(MsgMode::Eip8141)
+);
+#[cfg(feature = "shake")]
+variant!(
+    /// SHAKE128 for F, H, T and PRF, SHAKE256 for the message hashes.
+    Shake128, "shake128", PAD_SHAKE, RATE_128, MsgFamily::Shake, AdrsLayout::Full,
+    None
+);

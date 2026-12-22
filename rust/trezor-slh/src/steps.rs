@@ -27,7 +27,7 @@ use crate::core::{
 };
 use crate::hash::sha256::{Sha256, hmac_sha256};
 use crate::hash::{Backend, HashCtx, Stream};
-use crate::msg::{h_msg, prf_msg};
+use crate::msg::{RBase, h_msg};
 use crate::params::Params;
 use crate::platform::{Platform, fault_detected, shuffle, test_order, test_skip};
 use crate::util::wipe;
@@ -231,17 +231,6 @@ pub struct SignSession<'a, B: Backend + ?Sized> {
     active: bool,
 }
 
-// The platform type the public methods take: any (fast) or a trait object
-// (small, one copy of the engine).
-#[cfg(not(slh_small))]
-macro_rules! plat_ty {
-    () => { impl Platform + ?Sized };
-}
-#[cfg(slh_small)]
-macro_rules! plat_ty {
-    () => { dyn Platform };
-}
-
 /// Hash units of one WOTS leaf (secrets, chains, T) and of a tree.
 fn wots_leaf_units(p: &Params) -> u32 {
     u32::from(p.wots.len) * u32::from(p.wots.w) + 1
@@ -252,7 +241,7 @@ fn tree_units(live: u32, height: u32, leaf: u32) -> u32 {
     leaves * leaf + (leaves - 1) + 2 * (height - live)
 }
 
-#[cfg(not(slh_small))]
+#[cfg(not(slh_dyn))]
 impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// An inactive session for `params` on `backend`; [`Self::begin`]
     /// starts a signature.
@@ -261,7 +250,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     }
 }
 
-#[cfg(slh_small)]
+#[cfg(slh_dyn)]
 impl<'a> SignSession<'a, dyn Backend + 'a> {
     /// An inactive session for `params` on `backend` (one copy of the
     /// engine: through `dyn Backend`); [`Self::begin`] starts a signature.
@@ -442,25 +431,16 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         self.c.hc = key_ctx(p, self.c.b, key)?;
         // R, the digest and the positions; pruned sets grind R until every
         // leaf is kept.
-        let mut r0 = [0u8; MAX_N];
         let opt = opt_rand.unwrap_or(&key.pk_seed[..n]);
-        // n bytes of SK.prf, also where SK.prf is longer (as the C).
-        prf_msg(
-            p,
-            self.c.b,
-            &self.c.hc,
-            &key.sk_prf[..n],
-            opt,
-            msg,
-            &mut r0[..n],
-        )?;
+        let sk_prf = &key.sk_prf[..p.sk_bytes()];
+        let mut r0 = RBase::begin(p, self.c.b, &self.c.hc, sk_prf, opt, msg)?;
         let m = p.digest_bytes();
         let mut found = false;
-        for c in 0..R_MAX_TRIES {
-            let mut rc = r0;
-            for (i, x) in rc[..n].iter_mut().rev().take(4).enumerate() {
-                *x ^= (c >> (8 * i)) as u8;
-            }
+        // Grinding only for pruned sets (where built): one candidate else.
+        let tries = if cfg!(slh_pruning) { R_MAX_TRIES } else { 1 };
+        for c in 0..tries {
+            let mut rc = [0u8; MAX_N];
+            r0.candidate(p, c, &mut rc[..n]);
             h_msg(
                 p,
                 self.c.b,
@@ -470,14 +450,14 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 msg,
                 &mut self.a.digest[..m],
             )?;
-            if in_kept(p, &parse_positions(p, &self.a.digest[..m])) {
+            if !cfg!(slh_pruning) || in_kept(p, &parse_positions(p, &self.a.digest[..m])) {
                 sig[..n].copy_from_slice(&rc[..n]);
                 self.r = rc;
                 found = true;
                 break;
             }
         }
-        wipe(&mut r0);
+        r0.wipe();
         if !found {
             return Err(Error::Grinding);
         }
@@ -650,7 +630,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let cached = j + 1 == p.d() && self.c.top_cache.is_some();
         let sign = u32::from(p.wots.len) * (u32::from(p.wots.w) - 1) / 2;
         let leaf = if cached { 0 } else { wots_leaf_units(p) };
-        sign + tree_units(u32::from(p.live[j]), p.h(j), leaf)
+        sign + tree_units(u32::from(p.live(j)), p.h(j), leaf)
     }
 
     /// Whether the session writes to the signer's own buffer (the
@@ -1299,6 +1279,17 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         len
     }
 
+    /// Points a session that signs from a top cache at the caller's cache as
+    /// given now (the C's `g_steps.top_cache = cache` between steps: the
+    /// caller's memory may move). Ignored for a session without a cache, or
+    /// a cache too short. The top layer's path is still checked against
+    /// PK.root before release.
+    pub fn set_top_cache(&mut self, top_cache: &'a [u8]) {
+        if self.c.top_cache.is_some() && top_cache.len() >= self.c.p.top_cache_bytes() {
+            self.c.top_cache = Some(top_cache);
+        }
+    }
+
     /// Ends an unfinished session (`slh_sign_abort`): zeroed, and a
     /// signature in the signer's own buffer wiped.
     pub fn abort(&mut self, sig: &mut [u8]) {
@@ -1742,7 +1733,7 @@ pub struct KeygenSession<'a, B: Backend + ?Sized> {
     active: bool,
 }
 
-#[cfg(not(slh_small))]
+#[cfg(not(slh_dyn))]
 impl<'a, B: Backend + ?Sized> KeygenSession<'a, B> {
     /// An inactive session for `params` on `backend`.
     pub fn new(params: &'a Params, backend: &'a B) -> Self {
@@ -1750,7 +1741,7 @@ impl<'a, B: Backend + ?Sized> KeygenSession<'a, B> {
     }
 }
 
-#[cfg(slh_small)]
+#[cfg(slh_dyn)]
 impl<'a> KeygenSession<'a, dyn Backend + 'a> {
     /// An inactive session for `params` on `backend` (through
     /// `dyn Backend`).
@@ -1801,7 +1792,7 @@ impl<'a, B: Backend + ?Sized> KeygenSession<'a, B> {
 
     /// Leaves [.., end) of step i over the 2^live kept leaves.
     fn slice_end(&self, i: u32) -> u32 {
-        let leaves = 1u64 << self.p.live[self.p.d() - 1];
+        let leaves = 1u64 << self.p.live(self.p.d() - 1);
         ((leaves * u64::from(i + 1)) / u64::from(self.steps)) as u32
     }
 
@@ -1814,7 +1805,7 @@ impl<'a, B: Backend + ?Sized> KeygenSession<'a, B> {
         let mut u = (self.slice_end(i) - first) * wots_leaf_units(p);
         if i + 1 == self.steps {
             let top = p.d() - 1;
-            u += tree_units(u32::from(p.live[top]), p.h(top), 0);
+            u += tree_units(u32::from(p.live(top)), p.h(top), 0);
         }
         u
     }
@@ -1826,7 +1817,7 @@ impl<'a, B: Backend + ?Sized> KeygenSession<'a, B> {
         let (key, hc) = keygen_key(self.p, self.b, seed)?;
         self.key = key;
         self.hc = hc;
-        let leaves = 1u32 << self.p.live[self.p.d() - 1];
+        let leaves = 1u32 << self.p.live(self.p.d() - 1);
         self.steps = leaves.min(config::KEYGEN_STEPS);
         self.total = (0..self.steps).map(|i| self.step_units(i)).sum();
         self.active = true;
@@ -1885,7 +1876,7 @@ impl<'a, B: Backend + ?Sized> KeygenSession<'a, B> {
             self.th_sp += 1;
         }
         if self.step + 1 == self.steps {
-            if self.th_sp != 1 || self.th_h[0] != p.live[top] {
+            if self.th_sp != 1 || self.th_h[0] != p.live(top) {
                 self.clear();
                 return Err(Error::Fault);
             }

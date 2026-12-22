@@ -337,8 +337,20 @@ impl Backend for FaultBackend<'_> {
     fn long_sk(&self) -> bool {
         self.inner.long_sk()
     }
+    fn dedicated_mode(&self) -> Option<trezor_slh::MsgMode> {
+        self.inner.dedicated_mode()
+    }
     fn seed(&self, hc: &mut HashCtx) {
         self.inner.seed(hc);
+    }
+    fn has_prf_stream(&self) -> bool {
+        self.inner.has_prf_stream()
+    }
+    fn prf_begin(&self, st: &mut Stream, hc: &HashCtx, adrs: &Adrs) {
+        self.inner.prf_begin(st, hc, adrs);
+    }
+    fn prf_next(&self, st: &mut Stream, out: &mut [u8]) {
+        self.inner.prf_next(st, out);
     }
     fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]) {
         self.inner.thash(hc, out, adrs, input);

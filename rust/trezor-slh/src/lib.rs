@@ -7,12 +7,20 @@
 //! [`PARAMS_128S`] and the [`Sha2`] or [`Shake`] backend this is FIPS 205
 //! SLH-DSA (internal interface: the raw message, no context framing).
 //!
-//! Two configurations, the same keys and signatures:
-//! - default (fast): the core is generic over the backend, monomorphized
-//!   and inlined; the SHA-2 backend has an unrolled compression and the
-//!   chain, WOTS-key and FORS-leaf slots (as the C's sha2-opt);
-//! - feature `small`: one copy of the core behind `&dyn Backend`, a rolled
-//!   SHA-256 compression and no slots (as sha2-small).
+//! Three configurations, the same keys and signatures:
+//! - fast (the default): one copy of the core behind `&dyn Backend` and
+//!   `&dyn Platform`, with the fast primitives: the unrolled SHA-256 and the
+//!   SHA-2 backend's midstate and chain, WOTS-key and FORS-leaf slots (as
+//!   the C's sha2-opt), progress by hash work;
+//! - feature `xxl` (fast-xxl): the core generic over the backend and the
+//!   platform, monomorphized and inlined, otherwise as fast: the quickest,
+//!   at a copy of the core per backend;
+//! - feature `small`: the core as fast, a rolled SHA-256 compression, no
+//!   slots (as sha2-small), progress by steps: the least flash.
+//!
+//! `xxl` and `small` exclude each other. A firmware build selects them, and
+//! the limits (`MAX_*`), by the C signer's defines (SLH_DEFINES_SECURE:
+//! SLH_SMALL=1, SLH_RUST_XXL=1, SLH_MAX_*; build.rs).
 //!
 //! Signing runs in steps ([`SignSession`], `slh_steps.c`), with the fault
 //! countermeasures of the C behind the same switches (cargo features, see
@@ -24,12 +32,54 @@
 //! The platform (RNG, fault hooks, the signer's state) is a trait the caller
 //! implements ([`Platform`]).
 //!
-//! Not yet ported (later stages): the HASH peripheral backend, BLAKE2 and
-//! Keccak-256 backends, and the schemes on top (SHRINCS, Bonsai / ZIP 274,
-//! EIP-8141, EIP-8504, SP 800-230).
+//! The schemes on top, each behind its feature (`shrincs` on by default):
+//! `shrincs` (BIP 363, stateless path), `bonsai` (ZIP 274, regular and
+//! custody keys, on BLAKE2), `eip8141` and `eip8504`
+//! (leanSPHINCS, on Keccak-256), and SP 800-230's 128-24 set (`p128-24`).
+//! Not ported: the STM32 HASH-peripheral backend.
 
+#![cfg_attr(slh_hot, feature(optimize_attribute))]
 #![no_std]
 #![forbid(unsafe_code)]
+
+#[cfg(all(slh_small, not(slh_dyn)))]
+compile_error!("the features `xxl` and `small` exclude each other");
+
+// The backend and platform types public functions take: any (fast), or
+// trait objects (small, one copy of the core).
+#[cfg(not(slh_dyn))]
+macro_rules! plat_ty {
+    () => { impl $crate::Platform + ?Sized };
+}
+#[cfg(slh_dyn)]
+macro_rules! plat_ty {
+    () => { dyn $crate::Platform };
+}
+#[cfg(not(slh_dyn))]
+#[allow(unused_macros)]
+macro_rules! backend_ty {
+    () => { impl $crate::Backend + ?Sized };
+}
+#[cfg(slh_dyn)]
+#[allow(unused_macros)]
+macro_rules! backend_ty {
+    () => { dyn $crate::Backend };
+}
+// A scheme's own backend as the core takes it.
+#[cfg(not(slh_dyn))]
+#[allow(unused_macros)]
+macro_rules! fixed_backend {
+    ($b:expr) => {
+        &$b
+    };
+}
+#[cfg(slh_dyn)]
+#[allow(unused_macros)]
+macro_rules! fixed_backend {
+    ($b:expr) => {
+        &$b as &dyn $crate::Backend
+    };
+}
 
 pub mod adrs;
 pub mod config;
@@ -41,16 +91,40 @@ pub mod platform;
 mod steps;
 mod util;
 
+#[cfg(slh_bonsai)]
+pub mod bonsai;
+#[cfg(slh_eip8141)]
+pub mod eip8141;
+#[cfg(slh_eip8504)]
+pub mod eip8504;
+#[cfg(slh_shrincs)]
+pub mod shrincs;
+
 pub use adrs::{Adrs, AdrsLayout};
+#[cfg(slh_bonsai)]
+pub use hash::Blake2;
+#[cfg(slh_eip8504)]
+pub use hash::Keccak;
+#[cfg(slh_eip8141)]
+pub use hash::KeccakC;
 #[cfg(feature = "sha2")]
 pub use hash::Sha2;
 #[cfg(feature = "shake")]
 pub use hash::Shake;
+#[cfg(feature = "shake")]
+pub use hash::Shake128;
 pub use hash::{Backend, HashCtx, MsgFamily, Stream, TreeOut, WotsParams};
-pub use params::{
-    MsgMode, PARAMS_128_24, PARAMS_128S, PARAMS_ALL, PARAMS_BONSAI, PARAMS_BONSAI_CUSTODY,
-    PARAMS_EIP8141, PARAMS_EIP8504, PARAMS_SHRINCS, Params,
-};
+#[cfg(slh_p128_24)]
+pub use params::PARAMS_128_24;
+#[cfg(slh_eip8141)]
+pub use params::PARAMS_EIP8141;
+#[cfg(slh_eip8504)]
+pub use params::PARAMS_EIP8504;
+#[cfg(slh_shrincs)]
+pub use params::PARAMS_SHRINCS;
+pub use params::{MsgMode, PARAMS_128S, PARAMS_ALL, Params};
+#[cfg(slh_bonsai)]
+pub use params::{PARAMS_BONSAI, PARAMS_BONSAI_CUSTODY};
 pub use platform::{Platform, State};
 #[cfg(slh_test_hooks)]
 pub use platform::{TestHooks, TestPart};
@@ -58,18 +132,7 @@ pub use platform::{TestHooks, TestPart};
 pub use steps::SessionFault;
 pub use steps::{KeygenSession, SignMode, SignSession, Step, Steps};
 
-/// Largest hash output n.
-pub const MAX_N: usize = 32;
-/// Largest SK.seed / SK.prf (leanSPHINCS: 32 bytes).
-pub const MAX_SK: usize = 32;
-/// Most hypertree layers (128s: 7).
-pub const MAX_D: usize = 7;
-/// Most FORS trees (EIP-8504: 24).
-pub const MAX_K: usize = 24;
-/// Largest tree height, hypertree layer or FORS (SP 800-230 128-24: 24).
-pub const MAX_TREE_H: usize = 24;
-/// Most WOTS chains (SP 800-230 128-24: 68).
-pub const MAX_WOTS_LEN: usize = 68;
+include!(concat!(env!("OUT_DIR"), "/limits.rs"));
 /// The largest message digest the limits allow: the few-time indices, the
 /// tree index and the bottom leaf index (FIPS 205 layout).
 pub const MAX_DIGEST: usize =
@@ -163,7 +226,7 @@ impl Drop for Key {
 
 /// The backend and platform types the public functions take: any (fast),
 /// or trait objects (small, one copy of the core).
-#[cfg(not(slh_small))]
+#[cfg(not(slh_dyn))]
 macro_rules! api {
     ($(#[$m:meta])* pub fn $name:ident($($arg:ident: $t:ty),*) -> $ret:ty) => {
         $(#[$m])*
@@ -184,7 +247,7 @@ macro_rules! api {
         }
     };
 }
-#[cfg(slh_small)]
+#[cfg(slh_dyn)]
 macro_rules! api {
     ($(#[$m:meta])* pub fn $name:ident($($arg:ident: $t:ty),*) -> $ret:ty) => {
         $(#[$m])*
@@ -255,6 +318,34 @@ api! {
 api! {
     /// Verifies `sig` on `msg` under PK.seed and PK.root (n bytes each).
     pub fn verify(pk_seed: &[u8], pk_root: &[u8], msg: &[u8], sig: &[u8]) -> bool
+}
+
+/// F^steps(x) along one WOTS chain, in place: `x` n bytes, hash addresses
+/// start .. start + steps - 1 in word 3 of `adrs` (the backend's chain
+/// slot, or a loop over thash). For hash-level known answers.
+pub fn hash_chain(
+    backend: &backend_ty!(),
+    hc: &HashCtx,
+    x: &mut [u8],
+    adrs: &Adrs,
+    start: u32,
+    steps: u32,
+) {
+    core::chain(backend, hc, x, adrs, start, steps);
+}
+
+/// The WOTS public key of (layer, tree, keypair) as an XMSS leaf (the
+/// backend's slot, or the generic one). For hash-level known answers.
+pub fn wots_pk(
+    backend: &backend_ty!(),
+    hc: &HashCtx,
+    out: &mut [u8],
+    wots: &WotsParams,
+    layer: u32,
+    tree: u64,
+    keypair: u32,
+) {
+    core::wots_leaf(backend, hc, out, wots, layer, tree, keypair);
 }
 
 /// Signature bytes of `params` (0 for an invalid set).

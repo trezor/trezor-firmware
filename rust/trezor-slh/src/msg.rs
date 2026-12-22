@@ -1,6 +1,8 @@
 //! Message hashing (`slh_msg.c`): R = PRF_msg(SK.prf, opt_rand, M) and the
 //! digest H_msg(R, PK.seed, PK.root, M). FIPS 205 SHA-2 or SHAKE by the
-//! backend's family, else its T. Only the default message mode for now.
+//! backend's family, else its T; and the schemes' own message modes:
+//! ZIP 274 (randomizer, digest, digit hash, derived siblings on BLAKE2),
+//! EIP-8504 and EIP-8141 (Keccak-256).
 
 // Items some configurations leave unused (the default one uses them all).
 #![cfg_attr(
@@ -10,14 +12,209 @@
 
 use crate::Error;
 use crate::adrs::{Adrs, types};
+#[cfg(slh_bonsai)]
+use crate::hash::blake2::{Blake2b, Blake2s};
 #[cfg(feature = "shake")]
 use crate::hash::keccak::Sponge;
+#[cfg(any(slh_eip8141, slh_eip8504))]
+use crate::hash::keccak::keccak256;
 #[cfg(feature = "sha2")]
 use crate::hash::sha256::{Sha256, hmac_sha256};
 use crate::hash::{Backend, HashCtx, MsgFamily, Stream};
 use crate::params::{MsgMode, Params};
 #[allow(unused_imports)]
 use crate::util::wipe;
+
+/// EIP-8504: M' = 0x00 || 0x0b || "leanSPHINCS" || M (Digest.lean).
+#[cfg(slh_eip8504)]
+const EIP8504_TAG: [u8; 13] = *b"\x00\x0bleanSPHINCS";
+
+/// EIP-8141: FIPS 205's framing of M under the context "leanSPHINCS:160-v1".
+#[cfg(slh_eip8141)]
+const EIP8141_FRAME: [u8; 20] = *b"\x00\x12leanSPHINCS:160-v1";
+
+/// The randomizer R and its candidates while grinding (pruned sets).
+pub(crate) enum RBase {
+    /// R0, a candidate R0 with the counter folded in.
+    Plain([u8; crate::MAX_N]),
+    /// ZIP 274: the keyed BLAKE2b state after S || M'.
+    #[cfg(slh_bonsai)]
+    Zip(Blake2b),
+}
+
+impl RBase {
+    /// The state R's candidates come from (`prf_msg`, or ZIP 274's base).
+    pub(crate) fn begin<B: Backend + ?Sized>(
+        p: &Params,
+        b: &B,
+        hc: &HashCtx,
+        sk_prf: &[u8],
+        opt_rand: &[u8],
+        msg: &[u8],
+    ) -> Result<Self, Error> {
+        #[cfg(slh_bonsai)]
+        if p.msg_mode == MsgMode::Zip274 {
+            // Candidate c is its own keyed hash, no opt_rand.
+            return Ok(RBase::Zip(zip_rnd_begin(hc, &sk_prf[..hc.n()], msg)));
+        }
+        let mut r0 = [0u8; crate::MAX_N];
+        let n = hc.n();
+        prf_msg(p, b, hc, sk_prf, opt_rand, msg, &mut r0[..n])?;
+        Ok(RBase::Plain(r0))
+    }
+
+    /// Candidate c into r (n bytes): R0 with c XORed into its last bytes,
+    /// EIP-8141's R0 + c (big-endian, modulo 2^(8 n)), ZIP 274's own hash.
+    pub(crate) fn candidate(&self, p: &Params, c: u32, r: &mut [u8]) {
+        let n = r.len();
+        match self {
+            RBase::Plain(r0) => {
+                r.copy_from_slice(&r0[..n]);
+                if cfg!(slh_eip8141) && p.msg_mode == MsgMode::Eip8141 {
+                    let mut carry = c;
+                    for x in r.iter_mut().rev() {
+                        if carry == 0 {
+                            break;
+                        }
+                        carry += u32::from(*x);
+                        *x = carry as u8;
+                        carry >>= 8;
+                    }
+                } else {
+                    for (i, x) in r.iter_mut().rev().take(4).enumerate() {
+                        *x ^= (c >> (8 * i)) as u8;
+                    }
+                }
+            }
+            #[cfg(slh_bonsai)]
+            RBase::Zip(base) => zip_rnd(base, c, r),
+        }
+    }
+
+    /// Zeroes the state.
+    pub(crate) fn wipe(&mut self) {
+        match self {
+            RBase::Plain(r0) => wipe(r0),
+            #[cfg(slh_bonsai)]
+            RBase::Zip(b) => b.wipe(),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ZIP 274 (Bonsai): its own message digest, randomizer, digit hash and
+// derived siblings, on BLAKE2 (zip-0274.md, "Hash functions", "Signing").
+// ---------------------------------------------------------------------------
+
+#[cfg(slh_bonsai)]
+const ZIP_MSG: [u8; 16] = *b"ZPQMSGv1\0\0\0\0\0\0\0\0";
+#[cfg(slh_bonsai)]
+const ZIP_DGS: [u8; 16] = *b"ZPQDGSv1\0\0\0\0\0\0\0\0";
+#[cfg(slh_bonsai)]
+const ZIP_RND: [u8; 16] = *b"ZPQRNDv1\0\0\0\0\0\0\0\0";
+#[cfg(slh_bonsai)]
+const ZIP_PRN: [u8; 16] = *b"ZPQPRNv1\0\0\0\0\0\0\0\0";
+#[cfg(slh_bonsai)]
+const ZIP_WOT: [u8; 8] = *b"ZPQWOTv1";
+
+/// D = BLAKE2b^DGS(R || S || BLAKE2b^MSG(R || S || PK.root || M')).
+#[cfg(slh_bonsai)]
+fn zip_digest(hc: &HashCtx, r: &[u8], pk_root: &[u8], msg: &[u8], d: &mut [u8; 64]) {
+    let mut inner = [0u8; 64];
+    let mut b = Blake2b::new(64, &[], &ZIP_MSG);
+    b.update(r);
+    b.update(hc.pk_seed());
+    b.update(pk_root);
+    b.update(msg);
+    b.finalize_into(&mut inner);
+    let mut b = Blake2b::new(64, &[], &ZIP_DGS);
+    b.update(r);
+    b.update(hc.pk_seed());
+    b.update(&inner);
+    b.finalize_into(d);
+}
+
+/// Randomizer candidates: BLAKE2b^RND keyed with SK.prf over S || M' || c;
+/// the state after M'.
+#[cfg(slh_bonsai)]
+fn zip_rnd_begin(hc: &HashCtx, sk_prf: &[u8], msg: &[u8]) -> Blake2b {
+    let mut b = Blake2b::new(64, sk_prf, &ZIP_RND);
+    b.update(hc.pk_seed());
+    b.update(msg);
+    b
+}
+
+#[cfg(slh_bonsai)]
+fn zip_rnd(base: &Blake2b, c: u32, r: &mut [u8]) {
+    let mut b = base.clone();
+    let mut out = [0u8; 64];
+    b.update(&c.to_be_bytes());
+    b.finalize_into(&mut out);
+    r.copy_from_slice(&out[..r.len()]);
+    wipe(&mut out);
+    b.wipe();
+}
+
+/// The derived sibling at height z of a pruned tree: BLAKE2b^PRN keyed with
+/// SK.prf over S || A, A of type 2 at the layer and tree, words (0, z, 1).
+#[cfg(slh_bonsai)]
+pub(crate) fn zip_sibling(hc: &HashCtx, layer: u32, tree: u64, z: u32, out: &mut [u8]) {
+    let mut a = Adrs::new(crate::adrs::AdrsLayout::Compressed);
+    a.set_layer(layer);
+    a.set_tree(tree);
+    a.set_type(types::TREE);
+    a.set_word(2, z);
+    a.set_word(3, 1);
+    let mut b = Blake2b::new(64, hc.sk_prf(), &ZIP_PRN);
+    b.update(hc.pk_seed());
+    b.update(a.bytes());
+    let mut full = [0u8; 64];
+    b.finalize_into(&mut full);
+    out.copy_from_slice(&full[..out.len()]);
+    wipe(&mut full);
+    b.wipe();
+}
+
+/// The WOTS+C digit hash G = BLAKE2s^WOT(S || A || V || c), its first block
+/// kept between counters with the same upper 24 bits.
+#[cfg(slh_bonsai)]
+pub(crate) struct ZipDigits {
+    prefix: Blake2s,
+    base: Blake2s,
+    upper: u32,
+}
+
+#[cfg(slh_bonsai)]
+impl ZipDigits {
+    pub(crate) fn new(hc: &HashCtx, layer: u32, tree: u64, leaf: u32, v: &[u8]) -> Self {
+        let mut a = Adrs::new(crate::adrs::AdrsLayout::Compressed);
+        a.set_layer(layer);
+        a.set_tree(tree);
+        a.set_type(types::WOTS_HASH);
+        a.set_word(1, leaf);
+        let mut prefix = Blake2s::new(32, &[], &ZIP_WOT);
+        prefix.update(hc.pk_seed());
+        prefix.update(a.bytes());
+        prefix.update(&v[..hc.n()]);
+        ZipDigits {
+            base: prefix.clone(),
+            prefix,
+            upper: u32::MAX,
+        }
+    }
+
+    pub(crate) fn hash(&mut self, c: u32, g: &mut [u8]) {
+        let cb = c.to_be_bytes();
+        if self.upper != c >> 8 {
+            self.base = self.prefix.clone();
+            self.base.update(&cb[..3]);
+            self.upper = c >> 8;
+        }
+        let mut s = self.base.clone();
+        s.update(&cb[3..]);
+        s.finalize_into(g);
+    }
+}
 
 /// R into `r` (n bytes).
 pub(crate) fn prf_msg<B: Backend + ?Sized>(
@@ -29,9 +226,32 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
     msg: &[u8],
     r: &mut [u8],
 ) -> Result<(), Error> {
-    if p.msg_mode != MsgMode::Default {
-        return Err(Error::Unsupported);
+    let n = r.len();
+    match p.msg_mode {
+        MsgMode::Default => {}
+        #[cfg(slh_eip8141)]
+        MsgMode::Eip8141 => {
+            // R0 = Keccak-256(SK.prf[32] || PK.seed || FRAME || M)[:n].
+            let mut out = [0u8; 32];
+            keccak256(&[sk_prf, hc.pk_seed(), &EIP8141_FRAME, msg], &mut out);
+            r.copy_from_slice(&out[..n]);
+            wipe(&mut out);
+            return Ok(());
+        }
+        #[cfg(slh_eip8504)]
+        MsgMode::Eip8504 => {
+            // R = Keccak-256(SK.prf[32] || PK.seed || M')[:n], deterministic.
+            let mut out = [0u8; 32];
+            keccak256(&[sk_prf, hc.pk_seed(), &EIP8504_TAG, msg], &mut out);
+            r.copy_from_slice(&out[..n]);
+            wipe(&mut out);
+            return Ok(());
+        }
+        #[allow(unreachable_patterns)]
+        _ => return Err(Error::Unsupported),
     }
+    // FIPS 205 takes n bytes of SK.prf, also where it is longer (as the C).
+    let sk_prf = &sk_prf[..n];
     match b.msg_family() {
         #[cfg(feature = "sha2")]
         MsgFamily::Sha2 => {
@@ -78,10 +298,39 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
     msg: &[u8],
     out: &mut [u8],
 ) -> Result<(), Error> {
-    if p.msg_mode != MsgMode::Default {
-        return Err(Error::Unsupported);
-    }
     let n = r.len();
+    match p.msg_mode {
+        MsgMode::Default => {}
+        #[cfg(slh_eip8141)]
+        MsgMode::Eip8141 => {
+            // Keccak-256(R || PK.seed || PK.root || FRAME || M): the FORS
+            // indices, then the index as FIPS 205 lays it out (m <= 32).
+            let mut d = [0u8; 32];
+            keccak256(&[r, hc.pk_seed(), pk_root, &EIP8141_FRAME, msg], &mut d);
+            out.copy_from_slice(&d[..out.len()]);
+            return Ok(());
+        }
+        #[cfg(slh_bonsai)]
+        MsgMode::Zip274 => {
+            let mut d = [0u8; 64];
+            zip_digest(hc, r, pk_root, msg, &mut d);
+            out.copy_from_slice(&d[..out.len()]);
+            return Ok(());
+        }
+        #[cfg(slh_eip8504)]
+        MsgMode::Eip8504 => {
+            // Keccak-256(R || PK.seed || PK.root || M || BE32(i)), i = 0, ..
+            for (i, chunk) in out.chunks_mut(32).enumerate() {
+                let mut block = [0u8; 32];
+                let ib = (i as u32).to_be_bytes();
+                keccak256(&[r, hc.pk_seed(), pk_root, msg, &ib], &mut block);
+                chunk.copy_from_slice(&block[..chunk.len()]);
+            }
+            return Ok(());
+        }
+        #[allow(unreachable_patterns)]
+        _ => return Err(Error::Unsupported),
+    }
     match b.msg_family() {
         #[cfg(feature = "sha2")]
         MsgFamily::Sha2 => {
