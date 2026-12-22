@@ -68,6 +68,9 @@ CONFIGS=(
   "fw-limits|$DEFAULTS,stm32-hash,count-refusals|$FW_LIMITS"
   "fw-limits-small|$DEFAULTS,stm32-hash,count-refusals,small|$FW_LIMITS"
   "fw-limits-extern|$DEFAULTS,stm32-hash,count-refusals,small,extern-host|$FW_LIMITS"
+  # The firmware's default variant (the smallft package): small with the
+  # HASH backend's unrolled register writes and its FORS-tree walk.
+  "fw-limits-smallft|$DEFAULTS,stm32-hash,count-refusals,small,hw-unroll,hw-fors-tree,extern-host|$FW_LIMITS"
 )
 for c in "${CONFIGS[@]}"; do
   IFS='|' read -r name feats defs <<<"$c"
