@@ -34,6 +34,9 @@ OWN = {"bonsai": "blake2", "leansphincs128": "keccak", "leansphincs160": "keccak
 
 
 def fits(variant: str, params: str) -> bool:
+    if variant.endswith("blake2s"):
+        # Starknet L1's BLAKE2s: the two FIPS 205 sets.
+        return params in ("128s", "128f")
     if params in OWN:
         return OWN[params] == variant
     return variant not in OWN.values()
@@ -49,6 +52,8 @@ class TestSlhBenchmark(unittest.TestCase):
                     # The emulator has no HASH peripheral; plain sha2 is
                     # only the host tests' reference.
                     self.assertEqual(size, 0, variant)
+                elif variant.endswith("blake2s") and size == 0:
+                    pass  # a build without the backend (SLH_HASH_BLAKE2S)
                 elif size != 0 or params not in OPTIONAL:
                     want = WORK_BYTES[params] if fits(variant, params) else 0
                     self.assertEqual(size, want, (variant, params))

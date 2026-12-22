@@ -24,6 +24,7 @@
 #include <stdint.h>
 
 #include <sec/slh_config.h>  // the sets this world builds (SLH_HAVE_128F)
+#include <sec/slh_hash.h>    // and the backends (SLH_HASH_BLAKE2S)
 
 // SLH_RUST_SHAKE=1 (SLH_DEFINES_SECURE, with the Rust signer): FIPS 205
 // SLH-DSA-SHAKE-128s on the Rust signer too, the variant rust-shake (xtask
@@ -139,6 +140,17 @@ typedef enum {
 #if SLH_RUST_SHAKE
   // The Rust signer on FIPS 205 SHAKE256 (an image with one instance).
   SLH_SECURE_RUST_SHAKE = 28,
+#endif
+#if SLH_HASH_BLAKE2S
+  // Starknet L1's BLAKE2s instantiation (SLH_HASH_BLAKE2S): SLH-BLAKE2s-128s
+  // and, in a signer with that set, SLH-BLAKE2s-128f. The C signer; the
+  // Rust signer; a multi-variant image's Rust instances (instance i at
+  // FIRST + i) and its small C signer.
+  SLH_SECURE_BLAKE2S = 29,
+  SLH_SECURE_RUST_BLAKE2S = 30,
+  SLH_SECURE_RUST_MULTI_BLAKE2S_FIRST = 31,
+  SLH_SECURE_RUST_MULTI_BLAKE2S_LAST = 34,
+  SLH_SECURE_C_SMALL_BLAKE2S = 35,
 #endif
   SLH_SECURE_VARIANT_COUNT,
 } slh_secure_variant;

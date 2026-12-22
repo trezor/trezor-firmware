@@ -106,10 +106,22 @@ VARIANTS = (
     "c-small-keccak-c",
     # The Rust signer on FIPS 205 SHAKE256, where built (SLH_RUST_SHAKE=1).
     "rust-shake",
+    # Starknet L1's BLAKE2s instantiation, where built (SLH_HASH_BLAKE2S=1):
+    # SLH-BLAKE2s-128s and SLH-BLAKE2s-128f on the C signer, the Rust
+    # signer, a multi-variant image's instances and its small C signer.
+    "blake2s",
+    "rust-blake2s",
+    "rust-ext-blake2s",
+    "rust-smallft-blake2s",
+    "rust-ext-stats-blake2s",
+    "rust-smallft-stats-blake2s",
+    "c-small-blake2s",
 )
 # Backends of one set only: BLAKE2 is Bonsai's (ZIP 274), Keccak-256 over
-# ADRS leanSPHINCS's of leanSPHINCS-128, over ADRSc that of leanSPHINCS-160.
+# ADRS leanSPHINCS's of leanSPHINCS-128, over ADRSc that of leanSPHINCS-160;
+# Starknet L1's BLAKE2s is the two FIPS 205 sets'.
 _ONLY = {
+    "blake2s": ("128s", "128f"),
     "blake2": ("bonsai",),
     "keccak": ("leansphincs128",),
     "keccak-c": ("leansphincs160",),
@@ -218,7 +230,15 @@ def _hash(variant: str) -> str:
     """The backend's hash, whichever signer runs it (rust-* the Rust one,
     rust-<instance>-* a multi-variant image's)."""
     if variant.startswith(("rust-", "c-small-")):
-        for h in ("sha2-hw", "blake2", "keccak-c", "keccak", "sha2", "shake"):
+        for h in (
+            "sha2-hw",
+            "blake2s",
+            "blake2",
+            "keccak-c",
+            "keccak",
+            "sha2",
+            "shake",
+        ):
             if variant.endswith("-" + h):
                 return "sha2-hw-reseed" if h == "sha2-hw" else h
     return variant
@@ -249,13 +269,25 @@ _NETWORKS = {
     "128s": (
         ("sha2", "Solana, BNB Chain, Polygon, Sui", "SHA-2"),
         ("shake", "Polkadot", "SHAKE"),
+        ("blake2s", "Starknet L1", "BLAKE2s"),
     ),
     "shrincs": (("sha2", "Bitcoin, Lightning, XRPL, Chia", "SHA-256"),),
     "bonsai": (("blake2", "Zcash", "BLAKE2"),),
     "leansphincs128": (("keccak", "Ethereum", "Keccak-256"),),
     "leansphincs160": (("keccak-c", "Ethereum", "Keccak-256"),),
-    "128f": (("sha2", "Starknet L1", "SHA-2"),),
+    "128f": (
+        ("sha2", "Starknet L1", "SHA-2"),
+        ("blake2s", "Starknet L1", "BLAKE2s"),
+    ),
 }
+
+
+def _title(variant: str, params: int) -> str:
+    """The scheme's name: the set's, or SLH-BLAKE2s-128s / -128f on
+    Starknet L1's BLAKE2s (not an SLH-DSA instantiation of FIPS 205)."""
+    if _hash(variant) == "blake2s":
+        return "SLH-BLAKE2s-" + PARAMS[params]
+    return _TITLES[params]
 
 
 def _networks(variant: str, params: str) -> str:
@@ -464,7 +496,7 @@ class SlhDsaBenchmark:
         if self.op & PROGRESS:
             # The progress screen has room for two lines under the title.
             return (
-                _TITLES[self.params],
+                _title(VARIANTS[self.variant], self.params),
                 what + "\n" + VARIANTS[self.variant] + ", " + self.where,
             )
         lines = [
@@ -481,7 +513,7 @@ class SlhDsaBenchmark:
             lines.append("USB stopped")
         elif self.op & USB_MASKED:
             lines.append("USB IRQ masked")
-        return (_TITLES[self.params], "\n".join(lines))
+        return (_title(VARIANTS[self.variant], self.params), "\n".join(lines))
 
     def _why(self) -> str:
         return _why(self.variant, self.params, self.work)
@@ -627,7 +659,7 @@ class SlhDsaBenchmark:
 def _official(variant: str, params: str) -> str | None:
     """Source of the official vectors for a set and backend, if any."""
     variant = _hash(variant)
-    if params in _FIPS_PARAMS and variant != "blake2":
+    if params in _FIPS_PARAMS and variant not in ("blake2", "blake2s"):
         return "ACVP"
     if params == "shrincs" and variant.startswith("sha2"):
         return "BIP 363"
@@ -661,7 +693,7 @@ class SlhDsaKnownAnswers:
 
     def screen(self) -> tuple[str, str]:
         return (
-            _TITLES[self.params],
+            _title(VARIANTS[self.variant], self.params),
             VARIANTS[self.variant]
             + ", "
             + self.where

@@ -11,7 +11,10 @@ VARIANTS = (
     ("keccak", 16),
     ("keccak-c", 16),
     ("blake2", 20),
+    ("blake2s", 16),
 )
+# Rows only a build with the switch has (so other images are unchanged).
+ONLY_WITH = {"blake2s": "SLH_HASH_BLAKE2S"}
 KINDS = ("F", "H", "PRF", "T35", "CHAIN", "LEAF")
 
 out = [
@@ -30,12 +33,16 @@ out = [
     "static const slh_bench_vector slh_bench_vectors[] = {",
 ]
 for name, n in VARIANTS:
+    if name in ONLY_WITH:
+        out.append(f"#if {ONLY_WITH[name]}")
     out.append(f'    {{"{name}",')
     out.append("     {")
     for kind in KINDS:
         v = reference(name, n, kind)
         out.append("         {" + ", ".join(f"0x{b:02x}" for b in v) + "},")
     out.append("     }},")
+    if name in ONLY_WITH:
+        out.append("#endif")
 out.append("};")
 path = Path(__file__).parent.parent / "bench" / "slh_bench_vectors.h"
 path.write_text("\n".join(out) + "\n")

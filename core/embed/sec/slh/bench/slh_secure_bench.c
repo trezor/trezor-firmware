@@ -63,17 +63,83 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
 #if SLH_RUST_SHAKE
     "rust-shake",
 #endif
+#if SLH_HASH_BLAKE2S
+    [SLH_SECURE_BLAKE2S] = "blake2s",
+    [SLH_SECURE_RUST_BLAKE2S] = "rust-blake2s",
+    [SLH_SECURE_RUST_MULTI_BLAKE2S_FIRST] = "rust-ext-blake2s",
+    "rust-smallft-blake2s",
+    "rust-ext-stats-blake2s",
+    "rust-smallft-stats-blake2s",
+    [SLH_SECURE_C_SMALL_BLAKE2S] = "c-small-blake2s",
+#endif
 };
 
 // The hash family of each variant: 0 SHA-2, 1 SHAKE, 2 BLAKE2, 3 Keccak
-// over ADRS, 4 Keccak over ADRSc.
+// over ADRS, 4 Keccak over ADRSc; 5 Starknet L1's BLAKE2s (a build with it).
 static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
-    0, 0, 1, 0, 2, 0, 3, 4, 0, 2, 4, 0, 3, 0,
-    2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4, 0, 2, 4,
+    0,
+    0,
+    1,
+    0,
+    2,
+    0,
+    3,
+    4,
+    0,
+    2,
+    4,
+    0,
+    3,
+    0,
+    2,
+    4,
+    0,
+    2,
+    4,
+    0,
+    2,
+    4,
+    0,
+    2,
+    4,
+    0,
+    2,
+    4,
 #if SLH_RUST_SHAKE
     1,
 #endif
+#if SLH_HASH_BLAKE2S
+    [SLH_SECURE_BLAKE2S] = 5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+#endif
 };
+
+// The Rust signer's variants: the ids from rust-sha2 on (the C signer's
+// BLAKE2s variant, added later, has an id after them).
+#if SLH_HASH_BLAKE2S
+#define IS_RUST_VARIANT(v)                                          \
+  ((v) >= SLH_SECURE_RUST_SHA2 && (v) < SLH_SECURE_VARIANT_COUNT && \
+   (v) != SLH_SECURE_BLAKE2S)
+#else
+#define IS_RUST_VARIANT(v) \
+  ((v) >= SLH_SECURE_RUST_SHA2 && (v) < SLH_SECURE_VARIANT_COUNT)
+#endif
+
+#if SLH_HASH_BLAKE2S
+// SLH-BLAKE2s is the two FIPS 205 sets (the backend would compute any set
+// of n = 16 with FIPS 205's message hashing; none of those is a scheme).
+static bool blake2s_set(uint32_t params) {
+#if SLH_HAVE_128F
+  if (params == SLH_SECURE_128F) return true;
+#endif
+  return params == SLH_SECURE_128S;
+}
+#endif
 
 // By slh_secure_params; NULL where this world's profile leaves a set out.
 static const slh_params *const params_list[SLH_SECURE_PARAMS_COUNT] = {
@@ -225,6 +291,9 @@ static void fixed_seed(uint8_t *seed, size_t len) {
 
 static const slh_hash_vt *find_vt(uint32_t variant) {
   if (variant >= SLH_SECURE_VARIANT_COUNT) return NULL;
+#if SLH_HASH_BLAKE2S
+  if (variant_names[variant] == NULL) return NULL;  // an id not built
+#endif
   for (size_t i = 0; i < slh_bench_variant_count; i++) {
     if (strcmp(slh_bench_variants[i].name, variant_names[variant]) == 0) {
       return slh_bench_variants[i].vt;
@@ -589,7 +658,15 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
         op, local[variant - SLH_SECURE_C_SMALL_FIRST], params, work, work_len);
   }
 #endif
-  if (variant >= SLH_SECURE_RUST_SHA2 && variant < SLH_SECURE_VARIANT_COUNT) {
+#if SLH_HASH_BLAKE2S
+#if SLH_RUST_MULTI
+  if (variant == SLH_SECURE_C_SMALL_BLAKE2S) {
+    return slh_small_slh_bench_local(op, SLH_SECURE_BLAKE2S, params, work,
+                                     work_len);
+  }
+#endif
+#endif
+  if (IS_RUST_VARIANT(variant)) {
 #if SLH_RUST
     return rust_local(op, variant, params, work, work_len);
 #else
@@ -617,6 +694,9 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
       !slh_backend_fits(params_list[params], vt)) {
     return 0;
   }
+#if SLH_HASH_BLAKE2S
+  if (vt == &slh_hash_blake2s && !blake2s_set(params)) return 0;
+#endif
   const slh_params *p = params_list[params];
   size_t need = work_bytes(p);
   if (op == SLH_SECURE_OP_WORK_BYTES) {
@@ -868,6 +948,21 @@ static const slh_rust_vt *const rust_instances[4] = {
 // instance becomes R, and the variant the one within it (SHA-2 on the HASH
 // peripheral, BLAKE2, Keccak-c).
 static bool rust_instance(uint32_t *variant) {
+#if SLH_HASH_BLAKE2S
+#if SLH_RUST_MULTI
+  // Instance i's BLAKE2s (Starknet L1's) at FIRST + i.
+  if (*variant >= SLH_SECURE_RUST_MULTI_BLAKE2S_FIRST &&
+      *variant <= SLH_SECURE_RUST_MULTI_BLAKE2S_LAST) {
+    uint32_t k = *variant - SLH_SECURE_RUST_MULTI_BLAKE2S_FIRST;
+    *variant = SLH_SECURE_RUST_BLAKE2S;
+    g_rust_inst = k;
+    R = rust_instances[k];
+    return R != NULL;
+  }
+#else
+  if (*variant == SLH_SECURE_RUST_BLAKE2S) return true;
+#endif
+#endif
 #if SLH_RUST_MULTI
   if (*variant < SLH_SECURE_RUST_MULTI_FIRST ||
       *variant > SLH_SECURE_RUST_MULTI_LAST) {
@@ -938,8 +1033,12 @@ static void end_rust_sessions(void) {
 
 // The C hash-level known answers (slh_bench_vectors.h) of the family.
 static uint32_t rust_kat(const slh_rust_set *set, uint32_t variant) {
-  static const char *const family[] = {"sha2", "shake", "blake2", "keccak",
-                                       "keccak-c"};
+  static const char *const family[] = {
+      "sha2",    "shake", "blake2", "keccak", "keccak-c",
+#if SLH_HASH_BLAKE2S
+      "blake2s",
+#endif
+  };
   const char *name = family[variant_family[variant]];
   uint8_t out[6][20];
   uint32_t n = 0;

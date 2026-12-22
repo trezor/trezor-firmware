@@ -17,6 +17,8 @@ fn slh_rust_cfgs(hw: bool, model: bool) {
         ("slh_rust_leansphincs160", on("slh_leansphincs160")),
         ("slh_rust_leansphincs128", on("slh_leansphincs128")),
         ("slh_rust_p128f", on("slh_p128f")),
+        // Starknet L1's BLAKE2s (SLH_HASH_BLAKE2S=1 in the defines).
+        ("slh_rust_blake2s", on("slh_hash_blake2s")),
         // SLH-DSA-SHAKE-128s (trezor-slh's `shake`, a cargo feature: this
         // package's slh_rust_shake turns it on).
         ("slh_rust_shake", cfg!(feature = "slh_rust_shake")),
@@ -136,6 +138,7 @@ fn slh_rust_generate(template: &str, hw: bool, model: bool, multi: bool) {
             ("slh_rust_leansphincs160", on("slh_leansphincs160")),
             ("slh_rust_leansphincs128", on("slh_leansphincs128")),
             ("slh_rust_p128f", on("slh_p128f")),
+            ("slh_rust_blake2s", on("slh_hash_blake2s")),
             // The image's one instance only: the instance packages of a
             // multi-variant image have no SHAKE backend.
             (

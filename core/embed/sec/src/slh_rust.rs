@@ -34,6 +34,8 @@ use trezor_slh::PARAMS_SHRINCS;
 use trezor_slh::Sha2;
 #[cfg(all(slh_rust_shake, not(slh_rust_xxl)))]
 use trezor_slh::Shake;
+#[cfg(all(slh_rust_blake2s, not(slh_rust_xxl)))]
+use trezor_slh::SlhBlake2s;
 // What only the full benchmark glue has: the known answers, one-call
 // signing, keygen in steps, the schemes.
 #[cfg(all(slh_rust_bonsai, not(slh_rust_min)))]
@@ -76,6 +78,9 @@ const RUST_KECCAK: u32 = 12;
 // and the small C signer's ids.
 #[cfg(all(slh_rust_shake, not(slh_rust_xxl)))]
 const RUST_SHAKE: u32 = 28;
+// Starknet L1's BLAKE2s instantiation (rust-blake2s, SLH_HASH_BLAKE2S=1).
+#[cfg(all(slh_rust_blake2s, not(slh_rust_xxl)))]
+const RUST_BLAKE2S: u32 = 30;
 const P_128S: u32 = 0;
 #[cfg(slh_rust_shrincs)]
 const P_SHRINCS: u32 = 1;
@@ -128,6 +133,12 @@ static SETS: &[Set] = &[
     // core is a copy per backend).
     #[cfg(all(slh_rust_shake, not(slh_rust_xxl)))]
     set(&PARAMS_128S, RUST_SHAKE, P_128S),
+    // SLH-BLAKE2s-128s and SLH-BLAKE2s-128f: the two FIPS 205 sets on
+    // Starknet L1's BLAKE2s (not in an `xxl` build, as SHAKE).
+    #[cfg(all(slh_rust_blake2s, not(slh_rust_xxl)))]
+    set(&PARAMS_128S, RUST_BLAKE2S, P_128S),
+    #[cfg(all(slh_rust_blake2s, slh_rust_p128f, not(slh_rust_xxl)))]
+    set(&PARAMS_128F, RUST_BLAKE2S, P_128F),
 ];
 
 // ---------------------------------------------------------------------------
@@ -542,6 +553,8 @@ impl Set {
             RUST_KECCAK_C => &KeccakC,
             #[cfg(slh_rust_shake)]
             RUST_SHAKE => &Shake,
+            #[cfg(slh_rust_blake2s)]
+            RUST_BLAKE2S => &SlhBlake2s,
             #[cfg(not(slh_rust_hw))]
             _ => &Sha2,
             #[cfg(slh_rust_hw)]

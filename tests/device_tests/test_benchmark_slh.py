@@ -211,7 +211,9 @@ def run_params(session: Session, params: str) -> None:
             session, result = run_one(session, name)
             # "ACVP ok" / "BIP 363 ok": also the official vectors.
             assert result.value.endswith("ok"), name
-            if params in FIPS_PARAMS or (
+            # (None for Starknet L1's BLAKE2s: its known answers are the
+            # host tests' reference, slh_blake2s_ref.py.)
+            if (params in FIPS_PARAMS and not backend.endswith("blake2s")) or (
                 params == "shrincs" and backend.startswith("sha2")
             ):
                 assert result.value != "ok", f"{name}: no official vectors"

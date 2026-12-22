@@ -65,7 +65,23 @@ static const char *const vnames[SLH_SECURE_VARIANT_COUNT] = {
 #if SLH_RUST_SHAKE
     "rust-shake",
 #endif
+#if SLH_HASH_BLAKE2S
+    [SLH_SECURE_BLAKE2S] = "blake2s",
+    [SLH_SECURE_RUST_BLAKE2S] = "rust-blake2s",
+    [SLH_SECURE_RUST_MULTI_BLAKE2S_FIRST] = "rust-ext-blake2s",
+    "rust-smallft-blake2s",
+    "rust-ext-stats-blake2s",
+    "rust-smallft-stats-blake2s",
+    [SLH_SECURE_C_SMALL_BLAKE2S] = "c-small-blake2s",
+#endif
 };
+
+// The C backend of Starknet L1's BLAKE2s, or an id no build has.
+#if SLH_HASH_BLAKE2S
+#define B_BLAKE2S SLH_SECURE_BLAKE2S
+#else
+#define B_BLAKE2S 0xffffu
+#endif
 
 // A Rust variant (SLH_RUST) as the C variant of its hash, for what a
 // variant offers.
@@ -73,6 +89,10 @@ static uint32_t base(uint32_t v) {
 #if SLH_RUST_SHAKE
   if (v == SLH_SECURE_RUST_SHAKE) return SLH_SECURE_SHAKE;
 #endif
+#if SLH_HASH_BLAKE2S
+  if (v >= SLH_SECURE_BLAKE2S) return SLH_SECURE_BLAKE2S;
+#endif
+  if (v >= SLH_SECURE_VARIANT_COUNT || vnames[v] == NULL) return v;
   if (v >= SLH_SECURE_C_SMALL_FIRST) {
     static const uint32_t c[3] = {SLH_SECURE_SHA2_HW_RESEED, SLH_SECURE_BLAKE2,
                                   SLH_SECURE_KECCAK_C};
@@ -100,6 +120,16 @@ static uint32_t base(uint32_t v) {
 }
 
 #if SLH_RUST
+// Whether a variant is the Rust signer's.
+static bool is_rust(uint32_t v) {
+#if SLH_HASH_BLAKE2S
+  if (v >= SLH_SECURE_RUST_BLAKE2S && v <= SLH_SECURE_RUST_MULTI_BLAKE2S_LAST) {
+    return true;
+  }
+#endif
+  return v >= SLH_SECURE_RUST_SHA2 && v < SLH_SECURE_C_SMALL_FIRST;
+}
+
 // The Rust signer's RNG (shuffles, nonces): any sequence will do here.
 void rng_fill_buffer(void *buf, size_t len) {
   static uint32_t x = 0x2545F491u;
@@ -148,17 +178,20 @@ int main(int argc, char **argv) {
   int failed = 0;
   if (gen) {
     printf(
-        "static const known_answer known_answers[5][SLH_SECURE_PARAMS_COUNT] = "
-        "{\n");
+        "static const known_answer known_answers[5 + SLH_HASH_BLAKE2S]"
+        "[SLH_SECURE_PARAMS_COUNT] = {\n");
   }
   for (uint32_t v = 0; v < SLH_SECURE_VARIANT_COUNT; v++) {
     // One backend per family: the SHA-2 ones all agree (the plain sha2 is
     // not in the benchmark list).
     if (gen && v != SLH_SECURE_SHA2_OPT && v != SLH_SECURE_SHAKE &&
         v != SLH_SECURE_BLAKE2 && v != SLH_SECURE_KECCAK &&
-        v != SLH_SECURE_KECCAK_C) {
+        v != SLH_SECURE_KECCAK_C && v != B_BLAKE2S) {
       continue;
     }
+    if (vnames[v] == NULL) continue;  // an id this build has no variant at
+    // Starknet L1's BLAKE2s: the row of the builds that have the backend.
+    if (gen && v == B_BLAKE2S) printf("#if SLH_HASH_BLAKE2S\n");
     if (gen) printf("    {\n");
     for (uint32_t p = 0; p < SLH_SECURE_PARAMS_COUNT; p++) {
       uint32_t need = slh_bench_local(SLH_SECURE_OP_WORK_BYTES, v, p, NULL, 0);
@@ -170,7 +203,8 @@ int main(int argc, char **argv) {
         bool unfit =
             (p == SLH_SECURE_BONSAI) != (b == SLH_SECURE_BLAKE2) ||
             (p == SLH_SECURE_LEANSPHINCS128) != (b == SLH_SECURE_KECCAK) ||
-            (p == SLH_SECURE_LEANSPHINCS160) != (b == SLH_SECURE_KECCAK_C);
+            (p == SLH_SECURE_LEANSPHINCS160) != (b == SLH_SECURE_KECCAK_C) ||
+            (b == B_BLAKE2S && p != SLH_SECURE_128S && p != P_128F);
         bool absent = plist[p] == NULL || unfit ||
                       slh_bench_local(SLH_SECURE_OP_KAT, v, p, NULL, 0) == 0;
         if (gen) {
@@ -307,7 +341,7 @@ int main(int argc, char **argv) {
         ok &= slh_bench_local(SLH_SECURE_OP_VERIFY, v, p, w, need) == 0;
 #if SLH_RUST
         // The Rust variants say why: verify rejected, check's signature.
-        if (v >= SLH_SECURE_RUST_SHA2 && v < SLH_SECURE_C_SMALL_FIRST) {
+        if (is_rust(v)) {
           ok &=
               slh_bench_local(SLH_SECURE_OP_LAST_ERROR, v, p, w, need) >> 24 ==
               (3u << 4 | 15u);
@@ -315,7 +349,7 @@ int main(int argc, char **argv) {
 #endif
         ok &= slh_bench_local(SLH_SECURE_OP_CHECK, v, p, w, need) == 0;
 #if SLH_RUST
-        if (v >= SLH_SECURE_RUST_SHA2 && v < SLH_SECURE_C_SMALL_FIRST) {
+        if (is_rust(v)) {
           ok &=
               slh_bench_local(SLH_SECURE_OP_LAST_ERROR, v, p, w, need) >> 24 ==
               (10u << 4 | 13u);
@@ -337,13 +371,14 @@ int main(int argc, char **argv) {
         // for SHRINCS (SHA-2); none for the drafts' cost models.
         uint32_t b = base(v);
         bool sha2 = b != SLH_SECURE_SHAKE && b != SLH_SECURE_BLAKE2 &&
-                    b != SLH_SECURE_KECCAK && b != SLH_SECURE_KECCAK_C;
-        bool has =
-            ((p == SLH_SECURE_128S || p == P_128F) && b != SLH_SECURE_BLAKE2) ||
-            (p == SLH_SECURE_SHRINCS && sha2) ||
-            (p == SLH_SECURE_BONSAI && b == SLH_SECURE_BLAKE2) ||
-            (p == SLH_SECURE_LEANSPHINCS128 && b == SLH_SECURE_KECCAK) ||
-            (p == SLH_SECURE_LEANSPHINCS160 && b == SLH_SECURE_KECCAK_C);
+                    b != SLH_SECURE_KECCAK && b != SLH_SECURE_KECCAK_C &&
+                    b != B_BLAKE2S;
+        bool has = ((p == SLH_SECURE_128S || p == P_128F) &&
+                    b != SLH_SECURE_BLAKE2 && b != B_BLAKE2S) ||
+                   (p == SLH_SECURE_SHRINCS && sha2) ||
+                   (p == SLH_SECURE_BONSAI && b == SLH_SECURE_BLAKE2) ||
+                   (p == SLH_SECURE_LEANSPHINCS128 && b == SLH_SECURE_KECCAK) ||
+                   (p == SLH_SECURE_LEANSPHINCS160 && b == SLH_SECURE_KECCAK_C);
         bool official =
             slh_bench_local(SLH_SECURE_OP_OFFICIAL, v, p, w, need) == 1;
         ok &= official == has;
@@ -357,6 +392,7 @@ int main(int argc, char **argv) {
       free(w);
     }
     if (gen) printf("    },\n");
+    if (gen && v == B_BLAKE2S) printf("#endif\n");
   }
   bool bad = slh_bench_local(SLH_SECURE_OP_WORK_BYTES, 99, 0, NULL, 0) == 0 &&
              slh_bench_local(SLH_SECURE_OP_WORK_BYTES, 0, 9, NULL, 0) == 0;

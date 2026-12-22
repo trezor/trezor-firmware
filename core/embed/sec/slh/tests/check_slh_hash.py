@@ -14,6 +14,18 @@ def adrs(
     typ: int = 3,
     words: tuple[int, int, int] = (7, 9, 0x1234),
 ) -> bytes:
+    if layout == "packed":
+        # Starknet L1's BLAKE2s: five little-endian words.
+        return b"".join(
+            x.to_bytes(4, "little")
+            for x in (
+                layer | typ << 16,
+                tree & 0xFFFFFFFF,
+                tree >> 32,
+                words[0] | words[1] << 16,
+                words[2],
+            )
+        )
     w = b"".join(x.to_bytes(4, "big") for x in words)
     if layout == "full":
         return (
@@ -36,6 +48,7 @@ LAYOUT = {
     "keccak": "full",
     "keccak-c": "c",
     "blake2": "c",
+    "blake2s": "packed",
 }
 # Other implementations of the same constructions.
 SAME = {"sha2-opt": "sha2", "sha2-small": "sha2", "sha2-hw-reseed": "sha2"}
@@ -54,6 +67,15 @@ def thash(name: str, pk: bytes, a: bytes, msg: bytes, n: int, t: bool = False) -
         if t:
             return hashlib.blake2b(pk.ljust(128, b"\0") + a + msg).digest()[:n]
         return hashlib.blake2s(pk.ljust(64, b"\0") + a + msg).digest()[:n]
+    if name == "blake2s":
+        # Starknet L1's BLAKE2s instantiation (starknet-l1 slh_blake2s.rs):
+        # BLAKE2s-256 of 08 00 00 00 || tag || PK.seed || ADRS || M, the tag
+        # by function: T_l, PRF (the address types WOTS_PRF 5 and FORS_PRF
+        # 6), F (n bytes) or H (2n bytes).
+        typ = int.from_bytes(a[2:4], "little")
+        function = "T" if t else "P" if typ in (5, 6) else "F" if len(msg) <= n else "H"
+        frame = (8).to_bytes(4, "little") + f"SLH-{function}/v0".encode()
+        return hashlib.blake2s(frame + pk + a + msg).digest()[:n]
     raise ValueError(name)
 
 

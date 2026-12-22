@@ -222,6 +222,8 @@ def main(
 
     click.echo(f"\n{model}, firmware {version}, median of {repeat} runs")
     for params in params_list:
+        # (On the *blake2s backends the two FIPS 205 sets are Starknet L1's
+        # SLH-BLAKE2s-128s and SLH-BLAKE2s-128f, in the same table.)
         click.echo(f"\n{TITLES.get(params, params)} ({PARAM_INFO.get(params, '')})\n")
         click.echo(f"| {TITLES.get(params, params)} | " + " | ".join(OPS) + " |")
         click.echo("|---" * (len(OPS) + 1) + "|")
