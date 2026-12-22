@@ -154,8 +154,7 @@ fn infect(hc: &HashCtx, nonce: &[u8; 32], x: &[u8; 32], y: &[u8; 32], buf: &mut 
     let key = &hc.sk_seed()[..hc.n()];
     let mut kx = [0u8; 32];
     let mut ky = [0u8; 32];
-    let mut blk = 0u32;
-    for chunk in buf.chunks_mut(32) {
+    for (blk, chunk) in (0u32..).zip(buf.chunks_mut(32)) {
         let ctr = blk.to_be_bytes();
         let mut parts: [&[u8]; 3] = [nonce, x, &ctr];
         hmac_sha256(key, &parts, &mut kx);
@@ -164,7 +163,6 @@ fn infect(hc: &HashCtx, nonce: &[u8; 32], x: &[u8; 32], y: &[u8; 32], buf: &mut 
         for (b, (p, q)) in chunk.iter_mut().zip(kx.iter().zip(ky.iter())) {
             *b ^= p ^ q;
         }
-        blk += 1;
     }
     wipe(&mut kx);
     wipe(&mut ky);
@@ -452,7 +450,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let mut found = Err(Error::Grinding);
         for c in 0..tries {
             r0.candidate(p, c, &mut self.d.r[..n]);
-            found = self.digest_r(msg);
+            found = self.digest_r(false, msg);
             if found != Err(Error::Grinding) {
                 break;
             }
@@ -501,7 +499,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 // The second pass's digest and positions, derived again from
                 // R: both must agree now, and each pass then keeps its own.
                 let before = Sha256::digest(msg);
-                let again = self.redigest_b(msg);
+                let again = self.digest_r(true, msg).is_ok();
                 let differ = !again || self.d.a != self.d.b;
                 let after = Sha256::digest(msg);
                 if differ {
@@ -546,14 +544,18 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         Ok(())
     }
 
-    /// The message digest for the session's R into the pass, which reads
-    /// its positions from it. `Grinding`: a layer's leaf is not kept (pruned
-    /// sets), so not this R. One copy: begin's, and the second pass's of
-    /// the whole-signature modes, which derives both again.
-    fn digest_r(&mut self, msg: &[u8]) -> Result<(), Error> {
+    /// The message digest for the session's R into a pass (`second`: per
+    /// step's pass b), which reads its positions from it. `Grinding`: a
+    /// layer's leaf is not kept (pruned sets), so not this R. One copy:
+    /// begin's, and that of every pass that derives both again.
+    fn digest_r(&mut self, second: bool, msg: &[u8]) -> Result<(), Error> {
         let p = self.p;
         let (n, m) = (p.n(), p.digest_bytes());
         let d = &mut self.d;
+        #[cfg(slh_per_step)]
+        let ps = if second { &mut d.b } else { &mut d.a };
+        #[cfg(not(slh_per_step))]
+        let (ps, _) = (&mut d.a, second);
         let r = h_msg(
             p,
             self.b,
@@ -561,34 +563,12 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             &d.r[..n],
             &d.pk_root[..n],
             msg,
-            &mut d.a.digest[..m],
+            &mut ps.digest[..m],
         );
-        if cfg!(slh_pruning) && r.is_ok() && !in_kept(p, &parse_positions(p, &d.a.digest)) {
+        if cfg!(slh_pruning) && r.is_ok() && !in_kept(p, &parse_positions(p, &ps.digest)) {
             return Err(Error::Grinding);
         }
         r
-    }
-
-    /// The second pass's digest, derived again from R (per step).
-    #[cfg(slh_per_step)]
-    fn redigest_b(&mut self, msg: &[u8]) -> bool {
-        let p = self.p;
-        let (n, m) = (p.n(), p.digest_bytes());
-        let d = &mut self.d;
-        if h_msg(
-            p,
-            self.b,
-            &d.hc,
-            &d.r[..n],
-            &d.pk_root[..n],
-            msg,
-            &mut d.b.digest[..m],
-        )
-        .is_err()
-        {
-            return false;
-        }
-        in_kept(p, &parse_positions(p, &d.b.digest))
     }
 
     /// A fresh order of the FORS trees for the pass; false if a draw fell
@@ -631,6 +611,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let sign = u32::from(p.wots.len) * (u32::from(p.wots.w) - 1) / 2;
         let leaf = if cached { 0 } else { wots_leaf_units(p) };
         sign + tree_units(u32::from(p.live(j)), p.h(j), leaf)
+    }
+
+    /// A random pause (`random-delays`: dummy hash calls; nothing
+    /// otherwise). One copy of the call's arguments.
+    #[cfg_attr(slh_random_delays, inline(never))]
+    fn pause<P: Platform + ?Sized>(&self, plat: &mut P, bits: u32) {
+        jitter(self.b, &self.d.hc, plat, bits);
     }
 
     /// Whether the session writes to the signer's own buffer (the
@@ -775,14 +762,14 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                         d.r[..n].copy_from_slice(&sig[..n]); // R as sig holds it
                     }
                     // A random pause: the second pass starts at no fixed offset.
-                    jitter(self.b, &self.d.hc, plat, config::JITTER_PASS_BITS);
+                    self.pause(plat, config::JITTER_PASS_BITS);
                     // Nothing of the first pass carries over: its roots, node
                     // and counts (and the digest, derived again below).
                     self.d.a = Pass::ZERO;
                     black_box(&mut self.d.a);
                     // Its own order.
                     let drawn = !config::SHUFFLE_FORS || self.draw_fors(plat);
-                    let again = drawn && first_done && self.digest_r(msg).is_ok();
+                    let again = drawn && first_done && self.digest_r(false, msg).is_ok();
                     if !again {
                         // A message the caller changed is no detection
                         // (unless every refusal counts).
@@ -896,7 +883,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             return true;
         }
         if self.d.redundant {
-            jitter(self.b, &self.d.hc, plat, config::JITTER_UNIT_BITS);
+            self.pause(plat, config::JITTER_UNIT_BITS);
         }
         // A shuffled FORS tree goes to its place: the room counted from it.
         let place = self.unit_place(u);
@@ -929,7 +916,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let room = total - self.d.off;
         let (ua, ub) = (self.d.a.unit, self.d.b.unit);
         if i == 0 {
-            jitter(self.b, &self.d.hc, plat, config::JITTER_UNIT_BITS);
+            self.pause(plat, config::JITTER_UNIT_BITS);
         }
         let ra = self.part(false, plat, i, da);
         let mut ok = ra.is_some();
@@ -945,7 +932,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let lb;
         if !test_skip(plat, 1) {
             if i == 0 {
-                jitter(self.b, &self.d.hc, plat, config::JITTER_UNIT_BITS);
+                self.pause(plat, config::JITTER_UNIT_BITS);
             }
             let rb = self.part(true, plat, i, db);
             ok = rb.is_some() && ok;
@@ -1038,7 +1025,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let mut digits = [0u8; MAX_WOTS_LEN];
         let mut total = 0;
         let mut ok = true;
-        jitter(self.b, &self.d.hc, plat, config::JITTER_UNIT_BITS);
+        self.pause(plat, config::JITTER_UNIT_BITS);
         for i in 0..parts {
             if !ok {
                 break;
@@ -1095,7 +1082,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         let faults = plat.state().faults; // one fault, counted once
         let room = total - self.d.off;
-        jitter(self.b, &self.d.hc, plat, config::JITTER_UNIT_BITS);
+        self.pause(plat, config::JITTER_UNIT_BITS);
         // The unit's length; 0: it failed.
         let l;
         if second && test_skip(plat, 1) {
@@ -1287,16 +1274,14 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 && d.off == total;
             #[cfg(slh_per_step)]
             {
-                done = done
-                    && (d.mode_w != REDUNDANT_W || usize::from(d.b.unit) == p.k() + p.d());
+                done = done && (d.mode_w != REDUNDANT_W || usize::from(d.b.unit) == p.k() + p.d());
             }
             // The token, read twice from memory, and the mode with it (the
             // places through the black box: by value the two reads were one
             // load, and one faulted load of the mode would skip both
             // checks).
             done = done
-                && (!(whole && d.mode_w == REDUNDANT_W)
-                    || *black_box(&d.checked_w) == CHECKED_W);
+                && (!(whole && d.mode_w == REDUNDANT_W) || *black_box(&d.checked_w) == CHECKED_W);
             if done {
                 len = d.off;
             } else {
@@ -1422,18 +1407,12 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let Some((wots, auth)) = out.split_at_mut_checked(p.wots_sig_bytes()) else {
             return 0;
         };
-        if let Err(e) = wots_sign(
-            p,
-            b,
-            &d.hc,
-            plat,
-            j as u32,
-            tree,
-            leaf,
-            &ps.node[..n],
-            wots,
-        ) {
-            ps.why = if e == Error::Grinding { WHY_GRINDING } else { 0 };
+        if let Err(e) = wots_sign(p, b, &d.hc, plat, j as u32, tree, leaf, &ps.node[..n], wots) {
+            ps.why = if e == Error::Grinding {
+                WHY_GRINDING
+            } else {
+                0
+            };
             return 0;
         }
         // The top layer's path (from the cache, or rebuilt) goes through a
@@ -1624,18 +1603,7 @@ fn fors_unit<B: Backend + ?Sized, P: Platform + ?Sized>(
     let n = p.n();
     let (t0, l0) = pass_pos(p, ps, 0);
     let mut root = [0u8; MAX_N];
-    fors_sign_tree(
-        p,
-        b,
-        hc,
-        plat,
-        t0,
-        l0,
-        i,
-        &ps.digest,
-        out,
-        &mut root[..n],
-    );
+    fors_sign_tree(p, b, hc, plat, t0, l0, i, &ps.digest, out, &mut root[..n]);
     ps.roots[i] = root;
     if last {
         // The pass's last tree, whichever it is: every root is in.
