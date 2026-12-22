@@ -156,8 +156,6 @@ pub fn recover_device(
         req.set_type(protos::RecoveryType::NormalRecovery);
     }
     req.set_input_method(protos::recovery_device::RecoveryDeviceInputMethod::ScrambledWords);
-    //TODO(stevenroose) support languages
-    req.set_language("english".to_owned());
     req
 }
 
