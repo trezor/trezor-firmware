@@ -1,5 +1,7 @@
 //! BLAKE2s-256 and BLAKE2b-512 (RFC 7693): keys, personalization, and
-//! states that start from a midstate (ZIP 274's seed block).
+//! states that start from a midstate (ZIP 274's seed block). BLAKE2b only
+//! in a build with Bonsai; BLAKE2s also for Starknet L1's instantiation
+//! (`slh_blake2s`).
 
 // With `extern-primitives` the compression is the image's.
 #![cfg_attr(slh_extern_blake2, allow(dead_code))]
@@ -10,6 +12,16 @@ const IV32: [u32; 8] = [
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
 ];
 
+/// The state an unkeyed BLAKE2s-256 starts from: the IV, the parameter
+/// block's first word (32 bytes out, fanout and depth 1) in its first.
+#[cfg(slh_hash_blake2s)]
+pub const BLAKE2S_256_START: [u32; 8] = {
+    let mut h = IV32;
+    h[0] ^= 0x0101_0020;
+    h
+};
+
+#[cfg(slh_bonsai)]
 const IV64: [u64; 8] = [
     0x6a09e667f3bcc908,
     0xbb67ae8584caa73b,
@@ -36,7 +48,7 @@ const SIGMA: [[u8; 16]; 10] = [
 
 /// G's positions in a round: the columns, then the diagonals (a rolled
 /// compression).
-#[cfg(not(all(slh_blake2s_unroll, slh_blake2b_unroll)))]
+#[cfg(any(not(slh_blake2s_unroll), all(slh_bonsai, not(slh_blake2b_unroll))))]
 const QUADS: [[u8; 4]; 8] = [
     [0, 4, 8, 12],
     [1, 5, 9, 13],
@@ -236,6 +248,7 @@ blake2!(
     "BLAKE2s.",
     slh_blake2s_unroll
 );
+#[cfg(slh_bonsai)]
 blake2!(
     Blake2b,
     u64,

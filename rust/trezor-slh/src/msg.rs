@@ -23,6 +23,8 @@ use crate::hash::keccak::Sponge;
 use crate::hash::keccak::keccak256;
 #[cfg(feature = "sha2")]
 use crate::hash::sha256::{Sha256, hmac_sha256};
+#[cfg(slh_hash_blake2s)]
+use crate::hash::slh_blake2s;
 use crate::hash::{Backend, HashCtx, MsgFamily};
 use crate::params::{MsgMode, Params};
 #[allow(unused_imports)]
@@ -295,6 +297,11 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
             k.squeeze(r);
             k.wipe(); // invertible: SK.prf would come back
         }
+        #[cfg(slh_hash_blake2s)]
+        MsgFamily::Blake2s => {
+            // R = BLAKE2s-256(frame "SLH-R/v0" || SK.prf || opt_rand || M)[:n].
+            slh_blake2s::hash(b'R', &[sk_prf, opt_rand, msg], r);
+        }
         #[cfg(any(slh_bonsai, slh_leansphincs160, slh_leansphincs128))]
         MsgFamily::T => {
             let mut a = Adrs::of(b);
@@ -407,6 +414,25 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
             k.absorb(msg);
             k.finalize();
             k.squeeze(out);
+        }
+        #[cfg(slh_hash_blake2s)]
+        MsgFamily::Blake2s => {
+            // D = BLAKE2s-256(frame "SLH-D/v0" || R || PK.seed || PK.root || M):
+            // its first m bytes for m <= 32 (128s); else (128f, m = 34) the
+            // blocks BLAKE2s-256(frame "SLH-M/v0" || R || PK.seed || D ||
+            // BE32(i)), i = 0, 1, .., cut to m.
+            let mut d = [0u8; 32];
+            slh_blake2s::hash(b'D', &[r, hc.pk_seed(), pk_root, msg], &mut d);
+            if let Some(first) = d.get(..out.len()) {
+                out.copy_from_slice(first);
+            } else {
+                for (i, chunk) in out.chunks_mut(32).enumerate() {
+                    let mut block = [0u8; 32];
+                    let ib = (i as u32).to_be_bytes();
+                    slh_blake2s::hash(b'M', &[r, hc.pk_seed(), &d, &ib], &mut block);
+                    chunk.copy_from_slice(&block[..chunk.len()]);
+                }
+            }
         }
         #[cfg(any(slh_bonsai, slh_leansphincs160, slh_leansphincs128))]
         MsgFamily::T => {

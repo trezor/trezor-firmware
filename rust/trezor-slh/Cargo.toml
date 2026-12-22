@@ -84,6 +84,12 @@ extern-hmac = ["dep:trezor-slh-ffi"]
 # Backends (and their FIPS 205 message hashes).
 sha2 = []
 shake = []
+# Starknet L1's BLAKE2s instantiation of SLH-DSA's hash functions
+# (hash::SlhBlake2s, the C's SLH_HASH_BLAKE2S; with `defines` that switch):
+# SLH-BLAKE2s-128s, and with `p128f` SLH-BLAKE2s-128f. Starknet's own
+# construction, not FIPS 205. Its compression is the crate's BLAKE2s, rolled
+# or unrolled by `blake2s-unroll`; no BLAKE2b without `bonsai`.
+blake2s = []
 # SLH-DSA-SHA2 on the STM32U5 HASH peripheral (hash::stm32_hash, the C's
 # sha2-hw-reseed), over a register-access trait the firmware implements.
 stm32-hash = []

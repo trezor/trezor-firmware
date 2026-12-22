@@ -67,6 +67,10 @@ fn main() {
     let p128f = f("p128f")
         || ((f("defines") || instance) && define("SLH_HAVE_128F").is_some_and(|v| v != "0"));
     let own_128f = f("p128f") && !f("defines");
+    // Starknet L1's BLAKE2s instantiation (hash::SlhBlake2s): the feature,
+    // or SLH_HASH_BLAKE2S=1 as the C signer reads it (off in every profile).
+    let hash_blake2s = f("blake2s")
+        || ((f("defines") || instance) && define("SLH_HASH_BLAKE2S").is_some_and(|v| v != "0"));
     let max_d = limit("SLH_MAX_D", if own_128f { 22 } else { 7 });
     let max_k = limit("SLH_MAX_K", pick(if own_128f { 33 } else { 24 }, 14));
     // The schemes and the HASH peripheral backend: the features, or with
@@ -219,6 +223,7 @@ fn main() {
         ("slh_leansphincs128", leansphincs128),
         ("slh_p128_24", p128_24),
         ("slh_p128f", p128f),
+        ("slh_hash_blake2s", hash_blake2s),
         // The set of FORS trees a pass has done: 64 bits where the limit
         // allows more than 32 trees (steps.rs).
         ("slh_fors64", max_k > 32),

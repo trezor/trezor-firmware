@@ -20,7 +20,7 @@
 
 #[cfg(slh_bonsai)]
 mod b2;
-#[cfg(slh_bonsai)]
+#[cfg(any(slh_bonsai, slh_hash_blake2s))]
 pub mod blake2;
 pub mod keccak;
 #[cfg(any(feature = "shake", slh_leansphincs160, slh_leansphincs128))]
@@ -30,6 +30,8 @@ mod sha2;
 pub mod sha256;
 #[cfg(feature = "shake")]
 mod shake;
+#[cfg(slh_hash_blake2s)]
+pub(crate) mod slh_blake2s;
 #[cfg(slh_stm32_hash)]
 pub mod stm32_hash;
 
@@ -45,6 +47,8 @@ pub use keccak_backends::Shake128;
 pub use sha2::Sha2;
 #[cfg(feature = "shake")]
 pub use shake::Shake;
+#[cfg(slh_hash_blake2s)]
+pub use slh_blake2s::SlhBlake2s;
 
 use crate::adrs::{Adrs, AdrsLayout};
 use crate::params::MsgMode;
@@ -64,6 +68,9 @@ pub enum MsgFamily {
     /// FIPS 205 SLH-DSA-SHAKE: SHAKE256.
     #[cfg(feature = "shake")]
     Shake,
+    /// Starknet L1's BLAKE2s instantiation: tagged BLAKE2s-256.
+    #[cfg(slh_hash_blake2s)]
+    Blake2s,
 }
 
 impl MsgFamily {
@@ -71,9 +78,21 @@ impl MsgFamily {
     /// backend for it).
     #[inline]
     pub(crate) fn of<B: Backend + ?Sized>(backend: &B) -> Self {
-        #[cfg(any(feature = "shake", slh_bonsai, slh_leansphincs160, slh_leansphincs128))]
+        #[cfg(any(
+            feature = "shake",
+            slh_bonsai,
+            slh_leansphincs160,
+            slh_leansphincs128,
+            slh_hash_blake2s
+        ))]
         return backend.msg_family();
-        #[cfg(not(any(feature = "shake", slh_bonsai, slh_leansphincs160, slh_leansphincs128)))]
+        #[cfg(not(any(
+            feature = "shake",
+            slh_bonsai,
+            slh_leansphincs160,
+            slh_leansphincs128,
+            slh_hash_blake2s
+        )))]
         {
             let _ = backend;
             MsgFamily::Sha2
@@ -257,6 +276,9 @@ pub enum Stream {
     /// A BLAKE2b stream.
     #[cfg(slh_bonsai)]
     Blake2b(blake2::Blake2b),
+    /// A BLAKE2s stream (T of Starknet L1's BLAKE2s).
+    #[cfg(slh_hash_blake2s)]
+    Blake2s(blake2::Blake2s),
     /// A suspended HASH peripheral stream.
     #[cfg(slh_stm32_hash)]
     Hw(stm32_hash::HwState),
@@ -272,6 +294,8 @@ impl Stream {
             Stream::Keccak(s) => s.wipe(),
             #[cfg(slh_bonsai)]
             Stream::Blake2b(s) => s.wipe(),
+            #[cfg(slh_hash_blake2s)]
+            Stream::Blake2s(s) => s.wipe(),
             #[cfg(slh_stm32_hash)]
             Stream::Hw(s) => s.wipe(),
         }

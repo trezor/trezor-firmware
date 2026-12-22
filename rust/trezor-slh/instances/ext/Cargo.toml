@@ -114,6 +114,7 @@ leansphincs160 = []
 leansphincs128 = []
 p128-24 = []
 p128f = []
+blake2s = []
 # SLH_TEST_HOOKS: fault injection for host tests; never in a release.
 test-hooks = []
 

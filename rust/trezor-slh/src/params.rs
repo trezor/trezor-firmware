@@ -11,6 +11,7 @@
 //! |---|---|---|
 //! | `PARAMS_128S` | 2^64 signatures | FIPS 205 |
 //! | `PARAMS_128F` | 2^64 signatures | FIPS 205 |
+//! | `PARAMS_128S`, `PARAMS_128F` on `SlhBlake2s` | 2^64 signatures | the sets are FIPS 205's; SLH-BLAKE2s-128s and -128f are Starknet L1's own construction, not FIPS 205 |
 //! | `PARAMS_128_24` | 2^24 signatures ("strict") | SP 800-230 (draft) |
 //! | `PARAMS_SHRINCS` | 2^40 signatures | BIP 363, stateless path |
 //! | `PARAMS_BONSAI` | 2^21 signatures | ZIP 274, regular key |

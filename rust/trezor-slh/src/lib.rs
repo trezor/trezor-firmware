@@ -36,7 +36,10 @@
 //! `shrincs` (BIP 363, stateless path), `bonsai` (ZIP 274, regular and
 //! custody keys, on BLAKE2), `leansphincs160` and `leansphincs128`
 //! (leanSPHINCS, on Keccak-256), SP 800-230's 128-24 set (`p128-24`) and
-//! FIPS 205's SLH-DSA-*-128f (`p128f`).
+//! FIPS 205's SLH-DSA-*-128f (`p128f`). With `blake2s`, the `SlhBlake2s`
+//! backend: Starknet L1's BLAKE2s instantiation of the hash functions,
+//! which makes [`PARAMS_128S`] SLH-BLAKE2s-128s and `PARAMS_128F`
+//! SLH-BLAKE2s-128f (Starknet's own construction, not FIPS 205).
 //! Not ported: the STM32 HASH-peripheral backend.
 
 // Nightly's optimize attribute: `hot`, and the HASH backend's WOTS-key routine
@@ -127,6 +130,8 @@ pub use hash::Sha2;
 pub use hash::Shake;
 #[cfg(feature = "shake")]
 pub use hash::Shake128;
+#[cfg(slh_hash_blake2s)]
+pub use hash::SlhBlake2s;
 pub use hash::{Backend, HashCtx, MsgFamily, Stream, TreeOut, WotsParams};
 #[cfg(slh_p128_24)]
 pub use params::PARAMS_128_24;
