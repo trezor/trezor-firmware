@@ -15,6 +15,9 @@
 # If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.
 
 import pytest
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 
 from trezorlib import messages, misc
 from trezorlib.debuglink import DebugSession as Session
@@ -144,3 +147,42 @@ def test_sign(session: Session):
         sig.signature.hex()
         == "009bb30a7a894e6cdd86e2b75803745e93bd5294b979f9e00ce9dc870642c7f6ad7322af4c54d401ea793494e8a5fdf2bf8b88c6e875094512bd67b94f9188000d"
     )
+
+
+@pytest.mark.models("legacy")
+@pytest.mark.setup_client(mnemonic=MNEMONIC12)
+def test_sign_nistp521_ssh(session: Session):
+    # P-521 (ecdsa-sha2-nistp521) is legacy-only: 66-byte keys have no
+    # BIP32 path, so the device derives them from the seed and the
+    # identity hash. Signature must verify as ECDSA/SHA-512 on SECP521R1.
+    hidden = bytes.fromhex(
+        "cd8552569d6e4509266ef137584d1e62c7579b5b8ed69bbafa4b864c6521e7c2"
+    )
+    visual = "2015-03-23 17:39:22"
+    identity = messages.IdentityType(
+        proto="ssh", user="satoshi", host="bitcoin.org", port="", path="", index=47
+    )
+    sig = misc.sign_identity(
+        session, identity, hidden, visual, ecdsa_curve_name="nistp521"
+    )
+    assert sig.address is None
+    assert len(sig.public_key) == 133
+    assert sig.public_key[0] == 0x04
+    assert len(sig.signature) == 132
+
+    curve = ec.SECP521R1()
+    pub = ec.EllipticCurvePublicKey.from_encoded_point(curve, bytes(sig.public_key))
+    r = int.from_bytes(sig.signature[:66], "big")
+    s = int.from_bytes(sig.signature[66:], "big")
+    assert 0 < r < curve.group_order
+    assert 0 < s <= curve.group_order // 2  # low-s
+    pub.verify(
+        encode_dss_signature(r, s), hidden, ec.ECDSA(hashes.SHA512())
+    )
+
+    # Derivation and RFC 6979 signing are deterministic.
+    again = misc.sign_identity(
+        session, identity, hidden, visual, ecdsa_curve_name="nistp521"
+    )
+    assert again.public_key == sig.public_key
+    assert again.signature == sig.signature

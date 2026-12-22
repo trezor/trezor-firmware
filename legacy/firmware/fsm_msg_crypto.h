@@ -99,6 +99,41 @@ void fsm_msgSignIdentity(const SignIdentity *msg) {
     return;
   }
 
+  // P-521 has no HDNode/BIP32 path (66-byte keys). Derive directly
+  // from the seed and identity hash, SSH only.
+  if (msg->has_ecdsa_curve_name &&
+      strcmp(msg->ecdsa_curve_name, "nistp521") == 0) {
+    if (!(msg->identity.has_proto && strcmp(msg->identity.proto, "ssh") == 0)) {
+      fsm_sendFailure(FailureType_Failure_DataError,
+                      _("P-521 is only supported for SSH"));
+      layoutHome();
+      return;
+    }
+    const uint8_t *seed = config_getSeed();
+    if (!seed) {
+      layoutHome();
+      return;
+    }
+    uint8_t pub[133];
+    uint8_t sig[132];
+    layoutProgressSwipe(_("Signing"), 0);
+    if (p521_ssh_sign(seed, 64, hash, msg->challenge_hidden.bytes,
+                      msg->challenge_hidden.size, pub, sig) != 0) {
+      fsm_sendFailure(FailureType_Failure_ProcessError,
+                      _("Error signing identity"));
+      layoutHome();
+      return;
+    }
+    resp->has_address = false;
+    memcpy(resp->public_key.bytes, pub, sizeof(pub));
+    resp->public_key.size = sizeof(pub);
+    memcpy(resp->signature.bytes, sig, sizeof(sig));
+    resp->signature.size = sizeof(sig);
+    msg_write(MessageType_MessageType_SignedIdentity, resp);
+    layoutHome();
+    return;
+  }
+
   uint32_t address_n[5];
   address_n[0] = PATH_HARDENED | 13;
   address_n[1] = PATH_HARDENED | hash[0] | (hash[1] << 8) | (hash[2] << 16) |
