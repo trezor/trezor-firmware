@@ -49,6 +49,9 @@ class RegisteredPolicies:
 
         raise DataError("Invalid policy index")
 
+    def __bool__(self) -> bool:
+        return bool(self.registered_policies)
+
 
 NO_POLICIES = RegisteredPolicies(())  # always raises on access
 
