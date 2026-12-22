@@ -122,6 +122,11 @@ FEATURES = (
         "SLH-DSA-SHA2-128-24 (NIST SP 800-230 draft)",
         "SLH_HAVE_128_24=1 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68",
     ),
+    (
+        "SLH-DSA-128f",
+        "SLH-DSA-SHA2-128f (FIPS 205; 22 layers, 33 FORS trees)",
+        "SLH_HAVE_128F=1 SLH_MAX_D=22 SLH_MAX_K=33",
+    ),
 )
 # (label, what it is, the switches that leave it out).
 BUILT_IN = (

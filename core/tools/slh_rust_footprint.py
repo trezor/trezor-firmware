@@ -33,8 +33,10 @@ Matrices (--matrix):
 - switches: every switch against the best fast and the best small
   baseline (one changed at a time), every build × opt-level;
 - schemes: minimal (128s, SHRINCS), default (minimal with leanSPHINCS-160
-  and Bonsai), each scheme added to minimal, every scheme, at both baselines
-  and opt-levels 3 and z;
+  and Bonsai), each scheme added to minimal, every scheme, and extra
+  (default with SLH-DSA-SHAKE-128s, SLH-DSA-SHA2-128f and SLH-BLAKE2s-128f),
+  at both baselines and opt-levels 3 and z. A row whose sets are not all in
+  the tree (REQUIRES) is not built: the summary says what it needs;
 - countermeasures: each countermeasure left out of minimal (and the
   off-by-default ones on), at both baselines, with the C's numbers from the
   same builds.
@@ -103,10 +105,52 @@ SCHEMES = {
     "+leansphincs128": "SLH_HAVE_LEANSPHINCS128=1 SLH_HASH_KECCAK=1 SLH_MAX_K=24 "
     "SLH_MAX_WOTS_LEN=64",
     "+128-24": "SLH_HAVE_128_24=1 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68",
+    "+128f": "SLH_HAVE_128F=1 SLH_MAX_D=22 SLH_MAX_K=33",
     "all": "SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HAVE_LEANSPHINCS128=1 "
-    "SLH_HAVE_128_24=1 SLH_HASH_KECCAK=1 SLH_MAX_N=20 SLH_MAX_K=24 "
-    "SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68",
+    "SLH_HAVE_128_24=1 SLH_HAVE_128F=1 SLH_HASH_KECCAK=1 SLH_MAX_N=20 "
+    "SLH_MAX_D=22 SLH_MAX_K=33 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68",
+    # extra: default with FIPS 205's SLH-DSA-SHAKE-128s (SHAKE256 for every
+    # function: the C has it with SLH_HASH_KECCAK=1, the Rust firmware signer
+    # with SLH_RUST_SHAKE=1; not the SHAKE128 comparison backend),
+    # SLH-DSA-SHA2-128f and SLH-BLAKE2s-128f (128f on the BLAKE2s backend).
+    "extra": "SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 "
+    "SLH_RUST_SHAKE=1 SLH_HAVE_128F=1 SLH_HASH_BLAKE2S=1 SLH_MAX_N=20 "
+    "SLH_MAX_D=22 SLH_MAX_K=33 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53",
 }
+# What a row's sets need in the tree: (the files one of which names it, the
+# switch). A row with a switch the tree does not have yet would build
+# without that set: it is not built, and the summary says what it needs.
+_CONFIG = (
+    "core/embed/sec/slh/inc/sec/slh_config.h",
+    "core/embed/sec/slh/inc/sec/slh_hash.h",
+)
+_RUST_BUILD = ("rust/trezor-slh/build.rs",)
+REQUIRES = {
+    "+128f": ((_CONFIG, "SLH_HAVE_128F"), (_RUST_BUILD, "SLH_HAVE_128F")),
+    "all": ((_CONFIG, "SLH_HAVE_128F"), (_RUST_BUILD, "SLH_HAVE_128F")),
+    "extra": (
+        (_CONFIG, "SLH_HAVE_128F"),
+        (_RUST_BUILD, "SLH_HAVE_128F"),
+        # SLH-DSA-SHAKE-128s in the Rust firmware signer.
+        (("core/embed/xtask/src/features.rs",), "SLH_RUST_SHAKE"),
+        # SLH-BLAKE2s-128f: the BLAKE2s backend (Rust: the feature blake2s).
+        (_CONFIG, "SLH_HASH_BLAKE2S"),
+        (_RUST_BUILD, "SLH_HASH_BLAKE2S"),
+    ),
+}
+
+
+def missing(scheme: str) -> list[str]:
+    """The switches of a scheme row that the tree does not have, as
+    "<switch> (<file>)"; empty: the row can be built."""
+    root = CORE.parent
+    out = []
+    for files, token in REQUIRES.get(scheme, ()):
+        if not any(token in (root / f).read_text() for f in files):
+            out.append(f"{token} ({', '.join(Path(f).name for f in files)})")
+    return out
+
+
 COUNTERMEASURES = {
     "minimal": "",
     "verify-off": "SLH_HAVE_VERIFY=0",
@@ -288,6 +332,12 @@ def cli(
     for name, (defines, opt) in variants.items():
         safe = name.replace("/", "__")
         js = out / f"{safe}.json"
+        # A scheme row with a set the tree does not have: not built.
+        needs = missing(name.rsplit("/", 1)[1]) if name.startswith("schemes/") else []
+        if needs:
+            results[name] = {"not_built": "needs " + ", ".join(needs), "opt": opt}
+            click.echo(f"{name}: not built: {results[name]['not_built']}", err=True)
+            continue
         if js.exists():
             results[name] = json.loads(js.read_text())
             continue
@@ -324,7 +374,7 @@ def tables(res: dict) -> str:
         "|---|---|--:|--:|--:|--:|--:|--:|",
     ]
     for name, r in res.items():
-        if name.startswith(("cm/", "schemes/")):
+        if name.startswith(("cm/", "schemes/")) or "not_built" in r:
             continue
         p = r["rust_parts"]
         rows.append(
@@ -347,6 +397,9 @@ def tables(res: dict) -> str:
             "|---|--:|--:|--:|--:|",
         ]
         for name, r in sub.items():
+            if "not_built" in r:
+                rows.append(f"| {name} | not built: {r['not_built']} | | | |")
+                continue
             base = res.get(name.rsplit("/", 1)[0] + "/minimal")
             dr = r["rust_total"] - base["rust_total"] if base else 0
             dc = r["c_framework"] - base["c_framework"] if base else 0
