@@ -147,8 +147,14 @@ was what found it then.
 
 | world (default sets, small; a redundant signature) | stack | C deepest | Rust deepest | left |
 |---|--:|--:|--:|--:|
-| T2B1 coreapp, software SHA-2 | 16,384 B | 7,128 B | 7,104 B | 5,160 B |
+| T3W1 secmon, HASH peripheral | 32,768 B | 5,832 B | 5,752 B | 26,872 B |
+| T3B1 kernel, HASH peripheral | 16,384 B | 5,832 B | 5,752 B | 10,296 B |
 | T3T1 kernel, HASH peripheral | 13,312 B | 5,832 B | 5,752 B | 7,224 B |
+| T2T1 coreapp, software SHA-2 | 16,384 B | 7,128 B | 7,104 B | 5,160 B |
+| T2B1 coreapp, software SHA-2 | 16,384 B | 7,128 B | 7,104 B | 5,160 B |
+
+No overflow, no residue after the scrub, every operation succeeds, in all
+five (CI run 51353209620).
 
 ### 3. The countermeasures removed one at a time
 
@@ -159,7 +165,23 @@ a pattern zeroed. It then runs the signer's fault tests on 128f. A change
 the tests fail on is killed; one they pass on survived: no host test
 depends on that line. A survivor is not a bug by itself (the line may
 answer a fault only the instruction-level campaigns make), it is what the
-host tests do not hold in place.
+host tests do not hold in place. Each survivor is then run again with a
+trap in front of its line: if the tests still pass, they never execute it
+(another mode's path, an error path), and it is counted as not reached.
+
+| signer (128f, the fault tests) | changes | killed | survived | not reached | no effect | did not build |
+|---|--:|--:|--:|--:|--:|--:|
+| C (`slh_steps.c`) | 74 | 23 | 27 | 3 | 10 | 11 |
+| Rust (`steps.rs`) | 126 | 42 | 55 | 26 | 0 | 3 |
+
+What the survivors say, first: the patterns of the uncomputed digests
+(`UNSET_*`) survive being set to zero in both signers. The host tests that
+were added with them fail without them on 128s (checked by hand), not on
+128f, which this check runs: they do not hold the fix in place in every
+configuration. Most of the others are the second of two checks of one
+verdict (by design: one skipped instruction must not pass both), wipes of
+buffers no test reads afterwards, and the counting of a detection on some
+paths.
 
 ## The simulator's nondeterminism, and the sweep
 

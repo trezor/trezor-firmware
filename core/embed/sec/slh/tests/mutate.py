@@ -35,11 +35,13 @@ the unchanged sources fail their own tests (2).
 """
 
 import concurrent.futures
+import hashlib
 import json
 import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -120,7 +122,9 @@ def mutants_of(text):
         out.append((i + 1, kind, "\n".join(new_lines)))
 
     def without(a, b):
-        return lines[:a] + lines[b + 1 :]
+        # Blank, not gone: the lines after keep their numbers, so a change
+        # in code the build does not compile leaves the binary as it was.
+        return lines[:a] + [""] * (b - a + 1) + lines[b + 1 :]
 
     for name in C_FUNCS if SIGNER == "c" else RUST_FUNCS:
         rng = function_lines(lines, name)
@@ -240,22 +244,42 @@ def scratch_tree(parent, n):
 
 
 def run(cmd, cwd, timeout, env=None):
+    """(exit code, output); (None, "timeout") when it ran too long: a mutant
+    can make a loop endless, so the whole process group goes."""
+    p = subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        env={**os.environ, **(env or {})},
+        start_new_session=True,
+    )
     try:
-        p = subprocess.run(
-            cmd,
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            env={**os.environ, **(env or {})},
-        )
-        return p.returncode, p.stdout + p.stderr
+        out, _ = p.communicate(timeout=timeout)
+        return p.returncode, out
     except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        p.communicate()
         return None, "timeout"
 
 
-def judge(top):
-    """("killed" | "survived" | "invalid", what decided)."""
+def digest(*files):
+    h = hashlib.sha256()
+    for f in files:
+        h.update(pathlib.Path(f).read_bytes())
+    return h.hexdigest()
+
+
+def judge(top, unchanged=None):
+    """("killed" | "survived" | "no effect" | "invalid", what decided, the
+    test binaries' digest). unchanged: the digest of the unchanged sources'
+    binaries in this tree; the same digest again is a change the build does
+    not see (code not compiled in it, or the same code out of the compiler):
+    no effect, not a survivor."""
     if SIGNER == "c":
         tests = top / "core/embed/sec/slh/tests"
         names = ["test_slh_sign_128f", "test_slh_sign_128f_count"]
@@ -265,34 +289,47 @@ def judge(top):
             (tests / t).unlink(missing_ok=True)
         rc, out = run(["make", *names], tests, 600)
         if rc != 0:
-            return "invalid", "does not build: " + " | ".join(out.splitlines()[-4:])[
-                :300
-            ]
+            return (
+                "invalid",
+                "does not build: " + " | ".join(out.splitlines()[-4:])[:300],
+                None,
+            )
+        built = digest(*(tests / t for t in names))
+        if built == unchanged:
+            return "no effect", "the same binary", built
         for t in names:
-            rc, out = run([f"./{t}", "fault"], tests, 300)
+            rc, out = run([f"./{t}", "fault"], tests, 150)
             if rc is None:
-                return "killed", f"{t}: timeout"
+                return "killed", f"{t}: timeout", built
             if rc != 0 or "FAIL" in out:
                 why = next((x for x in out.splitlines() if "FAIL" in x), f"exit {rc}")
-                return "killed", f"{t}: {why.strip()[:110]}"
-        return "survived", ""
+                return "killed", f"{t}: {why.strip()[:110]}", built
+        return "survived", "", built
     crate = top / "rust/trezor-slh"
     env = {"ONLY": "ci-128f"}
     rc, out = run(
         ["./switches.sh", "test", "--test", "faults", "--no-run"], crate, 900, env
     )
     if rc != 0:
-        return "invalid", "does not build: " + " | ".join(out.splitlines()[-4:])[:300]
-    rc, out = run(["./switches.sh", "test", "--test", "faults"], crate, 600, env)
+        return (
+            "invalid",
+            "does not build: " + " | ".join(out.splitlines()[-4:])[:300],
+            None,
+        )
+    exe = re.search(r"Executable tests/faults\.rs \((\S+)\)", out)
+    built = digest(crate / exe.group(1)) if exe else None
+    if built is not None and built == unchanged:
+        return "no effect", "the same binary", built
+    rc, out = run(["./switches.sh", "test", "--test", "faults"], crate, 150, env)
     if rc is None:
-        return "killed", "faults: timeout"
+        return "killed", "faults: timeout", built
     if rc != 0:
         why = next(
             (x for x in out.splitlines() if "panicked" in x or "FAILED" in x),
             f"exit {rc}",
         )
-        return "killed", f"faults: {why.strip()[:110]}"
-    return "survived", ""
+        return "killed", f"faults: {why.strip()[:110]}", built
+    return "survived", "", built
 
 
 def main():
@@ -314,13 +351,15 @@ def main():
         trees = [
             scratch_tree(parent, n) for n in range(max(1, min(JOBS, len(mutants))))
         ]
-        base, why = judge(trees[0])
-        if base != "survived":
+        # Every copy built and tested unchanged first: its binaries' digest,
+        # and a mutant's build is incremental.
+        with concurrent.futures.ThreadPoolExecutor(len(trees)) as pool:
+            firsts = list(pool.map(judge, trees))
+        base, why, _ = firsts[0]
+        if any(f[0] != "survived" for f in firsts):
             print(f"the unchanged sources do not pass their tests ({base}: {why})")
             return 2
-        # The other copies built once too, so a mutant's build is incremental.
-        with concurrent.futures.ThreadPoolExecutor(len(trees)) as pool:
-            list(pool.map(judge, trees[1:]))
+        unchanged = {top: f[2] for top, f in zip(trees, firsts)}
         print(
             f"{REL}: {len(mutants)} mutants, {len(trees)} at a time; the unchanged "
             f"sources pass ({time.time() - t0:.0f} s)",
@@ -335,7 +374,7 @@ def main():
                     return
                 n, (line, kind, text) = todo.pop(0)
                 (top / REL).write_text(text)
-                verdict, why = judge(top)
+                verdict, why, _ = judge(top, unchanged[top])
                 results[n] = (verdict, why)
                 print(
                     f"  {verdict:8s} {REL}:{line}: {kind}: {src[line - 1].strip()[:70]}",
@@ -345,6 +384,42 @@ def main():
 
         with concurrent.futures.ThreadPoolExecutor(len(trees)) as pool:
             list(pool.map(worker, trees))
+
+        # A survivor's line, reached by the tests at all? A trap put in
+        # front of it: tests that still pass never execute it (another
+        # mode's path, an error path), which is another thing than a line
+        # they execute and do not hold in place.
+        trap = "__builtin_trap(); " if SIGNER == "c" else 'panic!("mutation probe"); '
+        probes = []
+        for n, ((line, kind, _), res) in enumerate(zip(mutants, results)):
+            text = src[line - 1]
+            head = text.strip()
+            if (
+                res is None
+                or res[0] != "survived"
+                or kind.startswith(("constant", "conjunct"))
+                or head.startswith(("}", "&&", "||", "#"))
+            ):
+                continue
+            indent = text[: len(text) - len(text.lstrip())]
+            probed = src[: line - 1] + [indent + trap + head] + src[line:]
+            probes.append((n, "\n".join(probed)))
+
+        def prober(top):
+            while probes:
+                if MAX_MINUTES and time.time() - t0 > MAX_MINUTES * 60:
+                    break
+                n, text = probes.pop(0)
+                (top / REL).write_text(text)
+                verdict, _, _ = judge(top, unchanged[top])
+                if verdict in ("survived", "no effect"):
+                    results[n] = ("not reached", "the tests never execute the line")
+            (top / REL).write_text(original)
+
+        if probes:
+            print(f"{len(probes)} survivors probed: reached by the tests?", flush=True)
+            with concurrent.futures.ThreadPoolExecutor(len(trees)) as pool:
+                list(pool.map(prober, trees))
     rows = []
     for (line, kind, _), res in zip(mutants, results):
         verdict, why = res if res else ("not run", "time limit")
@@ -359,7 +434,14 @@ def main():
         )
     count = {
         v: sum(r["verdict"] == v for r in rows)
-        for v in ("killed", "survived", "invalid", "not run")
+        for v in (
+            "killed",
+            "survived",
+            "not reached",
+            "no effect",
+            "invalid",
+            "not run",
+        )
     }
     judged = count["killed"] + count["survived"]
     title = "C" if SIGNER == "c" else "Rust"
@@ -367,11 +449,14 @@ def main():
         f"### Countermeasures removed one at a time: the {title} signer (`{REL}`)",
         "",
         f"{len(rows)} mutants in the release path's functions: **{count['killed']} killed** "
-        f"(the host fault tests fail), **{count['survived']} survived** (they pass), "
-        f"{count['invalid']} did not build"
+        f"(the host fault tests fail), **{count['survived']} survived** (the tests execute "
+        f"the line and pass without it), {count['not reached']} are in code the tests never "
+        f"execute (another mode's path, an error path), "
+        f"{count['no effect']} changed nothing in this build (code it does not compile, or "
+        f"the same code from the compiler), {count['invalid']} did not build"
         + (f", {count['not run']} not run (time limit)" if count["not run"] else "")
         + (
-            f"; {100 * count['killed'] // judged}% of those that built were killed."
+            f"; {100 * count['killed'] // judged}% of the changes the tests reach are noticed."
             if judged
             else "."
         ),
@@ -397,8 +482,10 @@ def main():
         )
     )
     print(
-        f"{title}: {count['killed']} killed, {count['survived']} survived, {count['invalid']} "
-        f"did not build, {count['not run']} not run; {time.time() - t0:.0f} s"
+        f"{title}: {count['killed']} killed, {count['survived']} survived, "
+        f"{count['not reached']} not reached, "
+        f"{count['no effect']} no effect, {count['invalid']} did not build, "
+        f"{count['not run']} not run; {time.time() - t0:.0f} s"
     )
     return 0
 
