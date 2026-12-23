@@ -3,6 +3,11 @@
 # switches, xtask takes the crate's opt-level from them. The plain cargo
 # features (host tests, instances/) do not read this file.
 #
+# The signer is built into the world that runs the C one: secmon (T3W1,
+# T3T2), the kernel (T3B1, T3T1), both on the HASH peripheral, or the
+# coreapp (T2T1, T2B1) on the image's software SHA-256; the HASH switches
+# of a variant mean nothing there.
+#
 # Which switches a build gets, the first that sets one:
 #   1. SLH_DEFINES_SECURE (e.g. "SLH_RUST_VARIANT=ext SLH_RUST_HW_UNROLL=0");
 #   2. the model's row below (the model xtask builds for, SLH_RUST_MODEL);

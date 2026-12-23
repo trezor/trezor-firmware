@@ -565,10 +565,13 @@ jobs:
           # the software backend, no HASH driver): the smallest build.
           case "$TREZOR_MODEL" in T3W1|T3T2|T3B1|T3T1) IMPLS="fast small small-sw" ;; esac
           if [ "$SLH_SCHEMES" = all ]; then IMPLS="all-fast all-small"; fi
-          # T3W1 (secmon): the Rust signer (rust/trezor-slh) in the same
-          # images, its default variant (rust/trezor-slh/variants.txt) in
-          # each, timed next to the C under its own names (rust-sha2-hw,
-          # rust-blake2, rust-keccak-c, ...).
+          # Every model: the Rust signer (rust/trezor-slh) in the same
+          # images, in the world that runs the C one (secmon, the kernel of
+          # T3B1 and T3T1, the coreapp elsewhere), its default variant
+          # (rust/trezor-slh/variants.txt: smallft, the smallest) in each,
+          # timed next to the C under its own names: rust-sha2-hw on the
+          # HASH peripheral, rust-sha2 in software (where there is none, and
+          # in the sha2-sw image), rust-blake2, rust-keccak-c, ...
           # The stock firmware first (no SLH, the same options): the
           # trezor-crypto code the image has without the signer.
           $UV_RUN xtask build ${ARGS/ --benchmark/}
@@ -577,10 +580,9 @@ jobs:
           for IMPL in $IMPLS; do
             case "${IMPL#all-}" in small*) SMALL=1 ;; *) SMALL=0 ;; esac
             DEFINES="$BASE_DEFINES" SETS="$BENCH_SETS"
-            # The Rust signer (T3W1): its default variant, whatever the C's
-            # build (slh_rust_opt overrides its opt-level).
-            RUST=""
-            if [ "$TREZOR_MODEL" = T3W1 ]; then RUST=default; fi
+            # The Rust signer: its default variant, whatever the C's build
+            # (slh_rust_opt overrides its opt-level).
+            RUST=default
             if [ "${IMPL#all-}" != "$IMPL" ]; then
               DEFINES="$SLH_DEFINES_ALL" SETS="$BENCH_SETS_ALL"
             fi
@@ -612,6 +614,7 @@ jobs:
               if [ -n "$RUST" ]; then
                 case "$B" in
                   sha2-hw-reseed) RB=rust-sha2-hw ;;
+                  sha2|sha2-opt|sha2-small) RB=rust-sha2 ;;
                   *) RB="rust-$B" ;;
                 esac
                 for o in ${BENCH_OPS//,/ }; do NAMES="$NAMES,$s/$RB/$o"; done
@@ -620,8 +623,14 @@ jobs:
             echo "== $IMPL: $SLH_DEFINES_SECURE; opt ${SLH_RUST_OPT:-default}; $NAMES"
             $UV_RUN xtask build $ARGS
             if [ -n "$RUST" ]; then
+              # The map of the world that runs the signer.
+              case "$TREZOR_MODEL" in
+                T3W1|T3T2) MAP=secmon ;;
+                T3B1|T3T1) MAP=kernel ;;
+                *) MAP=firmware ;;
+              esac
               $UV_RUN core/tools/slh_rust_footprint.py \
-                --map core/build/artifacts/T3W1/secmon.map --out "slh-rust-footprint-$IMPL.json"
+                --map "core/build/artifacts/$TREZOR_MODEL/$MAP.map" --out "slh-rust-footprint-$IMPL.json"
             fi
             $UV_RUN core/tools/slh_footprint.py -m "$TREZOR_MODEL" \
               --json "slh-footprint-$IMPL.json" | tee "slh-footprint-$IMPL.txt"

@@ -93,7 +93,7 @@ fn slh_rust_multi_set() -> Vec<usize> {
 /// names (slh_rust_*); of several, each exports only its table,
 /// SLH_RUST_VT_<n>. hw: the HASH peripheral is there; model: the engine
 /// model stands in.
-fn slh_rust_generate(template: &str, hw: bool, model: bool, multi: bool) {
+fn slh_rust_generate(template: &str, hw: bool, model: bool, multi: bool, room: bool) {
     println!("cargo::rerun-if-changed={template}");
     let src = std::fs::read_to_string(template).unwrap();
     let defines = std::env::var("SLH_DEFINES_SECURE").unwrap_or_default();
@@ -147,6 +147,9 @@ fn slh_rust_generate(template: &str, hw: bool, model: bool, multi: bool) {
             ("slh_rust_min", !multi && def("SLH_RUST_GLUE=min")),
             // Several instances share the session storage.
             ("slh_rust_multi", multi),
+            // The image's one instance shares the C signer's session room
+            // (sec/slh/build.rs: SLH_SHARED_SESSIONS; never the host glue).
+            ("slh_rust_room", room && !multi),
         ];
         let mut b = body.clone();
         for (c, v) in cfgs {

@@ -26,7 +26,10 @@ api = {workspace = true, optional = true}
 # --------------------------------------------------------------------------
 
 asan = ["models/asan"]
-benchmark = ["upymod/benchmark", "crypto/aes_gcm", "sec/slh_bench"]
+# (sec/slh_rust: the Rust SLH signer next to the C one where the coreapp
+# runs the signer, a model with neither secmon nor a kernel signer;
+# elsewhere sec's build leaves its glue out.)
+benchmark = ["upymod/benchmark", "crypto/aes_gcm", "sec/slh_bench", "sec/slh_rust"]
 block_on_vcp = ["sys/block_on_vcp"]
 bootloader_devel = ["sec/bootloader_devel"]
 clippy = ["trezor_lib/clippy"]

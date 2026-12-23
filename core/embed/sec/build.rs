@@ -69,12 +69,20 @@ fn main() -> Result<()> {
         && cfg!(feature = "mcu_stm32u5")
         && cfg!(not(feature = "emulator"));
     slh_rust_cfgs(hw, false);
-    if std::env::var_os("CARGO_FEATURE_SLH_RUST").is_some() {
+    // Every benchmark build has the feature; a world that does not run the
+    // signer (a secmon or kernel-signer model's coreapp, a secmon model's
+    // kernel) and the emulator build no glue, as with SLH_RUST=0.
+    let rust_feature = std::env::var_os("CARGO_FEATURE_SLH_RUST").is_some();
+    if rust_feature && !slh::rust_here() {
+        println!("cargo::rustc-cfg=slh_rust_off");
+    }
+    if rust_feature && slh::rust_here() {
         slh_rust_generate(
             "src/slh_rust.rs",
             hw,
             false,
             std::env::var_os("CARGO_FEATURE_SLH_RUST_MULTI").is_some(),
+            slh::rust_room(),
         );
     }
     xbuild::build(|lib| {

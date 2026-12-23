@@ -159,7 +159,8 @@ pub fn configure_cargo(args: &ResolvedBuildArgs, cmd: &mut process::Command) -> 
         rebuild_std = true;
     }
 
-    // The Rust SLH signer (benchmark builds: rust/trezor-slh in secmon) is
+    // The Rust SLH signer (benchmark builds: rust/trezor-slh in the world
+    // that runs the signer, secmon, a kernel signer or the coreapp) is
     // optimized on its own, the rest of the image unchanged: SLH_RUST_OPT
     // (0, 1, 2, 3, s, z), else its variant's opt-level
     // (rust/trezor-slh/variants.txt: SLH_RUST_VARIANT in SLH_DEFINES_SECURE,
@@ -227,7 +228,10 @@ pub fn configure_cargo(args: &ResolvedBuildArgs, cmd: &mut process::Command) -> 
         // SHAKE256 backend, for SLH-DSA-SHAKE-128s (sec's slh_rust_shake;
         // the C side reads the define).
         if define("SLH_RUST_SHAKE").is_some_and(|v| v != "0")
-            && args.project.package_name() == "secmon"
+            && matches!(
+                args.project.package_name(),
+                "secmon" | "kernel" | "firmware"
+            )
         {
             cmd.args(["--features", "sec/slh_rust_shake"]);
         }

@@ -443,7 +443,7 @@ fault nor two one-instruction skips beyond the corruption leak it. A detected
 fault can still go uncounted: one glitch in `msg_unchanged`'s SHA-256 makes a
 mismatch look like a changed message (reported by the job, not gated).
 
-The Rust signer (`rust/trezor-slh` in T3W1 secmon) runs the same campaigns
+The Rust signer (`rust/trezor-slh`; simulated in T3W1 secmon) runs the same campaigns
 (`SIGNER=rust`, CI entries `rust` and `rust-small`). Its first run found the
 dispatch weakness again in Rust's form. `single_confirmed` re-checked
 `black_box(self.mode_w)`, but after run_unit's dispatch had compared

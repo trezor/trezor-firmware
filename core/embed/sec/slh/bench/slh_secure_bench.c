@@ -266,10 +266,23 @@ static uint8_t g_checked_sig[SLH_MAX_SIG_BYTES];
 // world's RAM: the caller can start, continue or end it, not change it.
 // The stepped key generation in progress shares its memory: one session
 // at a time, the ID saying which (starting either ends the other).
+#if SLH_SHARED_SESSIONS
+// With the Rust signer in the image, its sessions share the room too: the
+// glue defines it, of the larger's size (sec/src/slh_rust.rs, which has
+// slh_c_sessions' size from this header), and reads it only while it owns
+// it. The owner word, outside the room: 0 here (none, or this signer's),
+// the glue's mark while its sessions are there; whoever takes the room
+// finds it zeroed.
+#include "slh_secure_sessions.h"
+extern slh_c_sessions slh_session_room;
+extern uint32_t slh_session_room_owner;
+#define g_session slh_session_room
+#else
 static union {
   slh_sign_session sign;
   slh_keygen_session keygen;
 } g_session;
+#endif
 #define g_steps g_session.sign
 #define g_keygen g_session.keygen
 static uint32_t g_steps_id;  // variant and parameter set + 1; 0: none
@@ -283,6 +296,12 @@ static void end_sessions(void) {
   g_steps_id = 0;
   g_keygen_id = 0;
   memzero(&g_session, sizeof(g_session));
+#if SLH_SHARED_SESSIONS
+  // The room is this signer's (or nobody's) from here: the Rust glue
+  // zeroes all of it before it reads it again. Its own sessions were ended
+  // before (end_rust_sessions comes first wherever both are called).
+  slh_session_room_owner = 0;
+#endif
 }
 
 static void fixed_seed(uint8_t *seed, size_t len) {
@@ -1285,8 +1304,11 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
   volatile size_t checked_len = work_len;
   if (checked_len < need) return 0;
   if (op == SLH_SECURE_OP_SIGN_BEGIN || op == SLH_SECURE_OP_KEYGEN_BEGIN) {
-    end_sessions();  // a C session ends with a Rust one starting
+    // The Rust signer's own first (its sessions dropped while the room is
+    // still its own), then the C's: a C session ends with a Rust one
+    // starting.
     end_rust_sessions();
+    end_sessions();
   }
 
   uint8_t *cache = work + key_bytes(p);

@@ -86,7 +86,11 @@ secret = []
 secure_aes = []
 slh_bench = []
 # The Rust signer (rust/trezor-slh) next to the C one in the benchmark
-# (sec/src/slh_rust.rs): its variants rust-sha2, rust-blake2, rust-keccak-c.
+# (sec/src/slh_rust.rs): its variants rust-sha2-hw (the HASH peripheral) or
+# rust-sha2 (software), rust-blake2, rust-keccak-c. Every benchmark build of
+# every project has the feature; the glue is built only in the world that
+# runs the signer (secmon, the kernel of a slh_kernel_signer model, else the
+# coreapp: slh/build.rs, rust_here), where it shares the C sessions' room.
 slh_rust = ["dep:trezor-slh"]
 # FIPS 205 SLH-DSA-SHAKE-128s on the Rust signer too (its SHAKE256 backend,
 # the benchmark's variant rust-shake): off by default, xtask turns it on

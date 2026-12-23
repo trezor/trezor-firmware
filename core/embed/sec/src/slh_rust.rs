@@ -142,7 +142,8 @@ static SETS: &[Set] = &[
 
 // ---------------------------------------------------------------------------
 // The HASH peripheral (sha2-hw-reseed's registers, secure alias): volatile
-// MMIO in secmon; the engine model in the host tests.
+// MMIO in secmon or a kernel that runs the signer; the engine model in the
+// host tests.
 // ---------------------------------------------------------------------------
 
 #[cfg(all(slh_rust_hw, not(slh_rust_hw_model)))]
@@ -565,10 +566,11 @@ fn keygen<'a>(slot: &'a mut MaybeUninit<Keygen>, set: &'static Set) -> Option<&'
 #[allow(dead_code)]
 const INSTANCE_ID: u32 = 1;
 
-/// The sessions, in the buffer every instance shares
-/// (super::slh_rust_shared: one runs at a time, and the RAM is secmon's). A
-/// session is there while its mark is set; all zeros, as the buffer is
-/// when an instance takes it: none.
+/// The sessions: an image's one instance has its own, of their size (the
+/// signer's world may be a kernel with little RAM); several instances share
+/// a buffer (super::slh_rust_shared: one runs at a time). A session is
+/// there while its mark is set; all zeros, as at reset and as the buffer
+/// is when an instance takes it: none.
 #[repr(C)]
 struct Sessions {
     signing: u32,
@@ -579,18 +581,74 @@ struct Sessions {
     kg: MaybeUninit<Keygen>,
 }
 
+#[cfg(slh_rust_multi)]
 const _: () = assert!(super::slh_rust_shared::fits::<Sessions>());
 
+#[cfg(slh_rust_multi)]
 fn sessions() -> &'static mut Sessions {
     // SAFETY: one call at a time. The buffer is aligned and large enough
     // for Sessions (asserted above) and holds this instance's, or zeros
     // (reset; another instance's is wiped first), which are a Sessions.
+    unsafe { &mut *(super::slh_rust_shared::claim(INSTANCE_ID) as *mut Sessions) }
+}
+
+#[cfg(all(not(slh_rust_multi), not(slh_rust_room)))]
+fn sessions() -> &'static mut Sessions {
+    static mut SESSIONS: MaybeUninit<Sessions> = MaybeUninit::zeroed();
+    // SAFETY: one call at a time. Zeros (reset) are a Sessions: no marks
+    // set, the sessions' bytes not read until a mark is.
+    unsafe { (*addr_of_mut!(SESSIONS)).assume_init_mut() }
+}
+
+/// The C dispatcher's sessions (slh/bench/slh_secure_sessions.h), by their
+/// size and alignment.
+#[cfg(slh_rust_room)]
+#[allow(non_camel_case_types, dead_code)]
+mod c_sessions {
+    include!(concat!(env!("OUT_DIR"), "/slh_sessions.rs"));
+}
+
+/// One room for this signer's sessions and the C dispatcher's
+/// (SLH_SHARED_SESSIONS): one session at a time, whoever's, and the larger
+/// of the two decides the size. A kernel that runs the signer has no RAM
+/// for both (T3T1: 28 KB, its stack in it).
+#[cfg(slh_rust_room)]
+#[repr(C)]
+pub union SessionRoom {
+    rust: core::mem::ManuallyDrop<MaybeUninit<Sessions>>,
+    c: core::mem::ManuallyDrop<MaybeUninit<c_sessions::slh_c_sessions>>,
+}
+
+/// The room, under the name the C dispatcher has for it.
+#[cfg(slh_rust_room)]
+#[allow(non_upper_case_globals)]
+#[unsafe(no_mangle)]
+pub static mut slh_session_room: MaybeUninit<SessionRoom> = MaybeUninit::zeroed();
+
+/// Whose sessions the room holds: ROOM_RUST while this signer's, 0 when
+/// the C dispatcher ended its own or takes it (its end_sessions). Outside
+/// the room, so neither reads the other's bytes as its own.
+#[cfg(slh_rust_room)]
+#[allow(non_upper_case_globals)]
+#[unsafe(no_mangle)]
+pub static mut slh_session_room_owner: u32 = 0;
+#[cfg(slh_rust_room)]
+const ROOM_RUST: u32 = 0x5253_4C48;
+
+#[cfg(slh_rust_room)]
+fn sessions() -> &'static mut Sessions {
+    // SAFETY: one call at a time (the dispatcher's busy word). The room is
+    // aligned and large enough for Sessions (a member of the union). Not
+    // this signer's: zeroed first, all of it, and zeros are a Sessions (no
+    // marks set, the sessions' bytes not read until a mark is).
     unsafe {
-        #[cfg(slh_rust_multi)]
-        let buf = super::slh_rust_shared::claim(INSTANCE_ID);
-        #[cfg(not(slh_rust_multi))]
-        let buf = super::slh_rust_shared::only();
-        &mut *(buf as *mut Sessions)
+        let room = addr_of_mut!(slh_session_room);
+        if *addr_of_mut!(slh_session_room_owner) != ROOM_RUST {
+            core::ptr::write_bytes(room, 0, 1);
+            core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
+            *addr_of_mut!(slh_session_room_owner) = ROOM_RUST;
+        }
+        &mut *(room as *mut Sessions)
     }
 }
 

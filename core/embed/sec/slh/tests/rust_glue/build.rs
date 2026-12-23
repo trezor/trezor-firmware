@@ -9,5 +9,6 @@ fn main() {
         false,
         true,
         std::env::var_os("CARGO_FEATURE_MULTI").is_some(),
+        false,
     );
 }

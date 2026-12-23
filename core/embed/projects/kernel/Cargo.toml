@@ -35,7 +35,9 @@ debuglink = ["io/usb_iface_debug"]
 force_bootloader_upgrade = []
 optiga_testing = ["sec/optiga_testing"]
 production = ["io/production"]
-slh_bench = ["sec/slh_bench"]
+# (sec/slh_rust: the Rust signer next to the C one where this kernel runs the
+# signer, slh_kernel_signer; elsewhere sec's build leaves its glue out.)
+slh_bench = ["sec/slh_bench", "sec/slh_rust"]
 slh_kernel_signer = ["sec/slh_kernel_signer"]
 storage_insecure_testing_mode = ["sec/storage_insecure_testing_mode"]
 universal_fw = ["io/usb_iface_webauthn"]
