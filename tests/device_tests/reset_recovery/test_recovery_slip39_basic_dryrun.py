@@ -81,11 +81,11 @@ def test_2of3_invalid_seed_dryrun(
         )
 
 
+@pytest.mark.capabilities(messages.Capability.K1N1)
+@pytest.mark.emulator
 @pytest.mark.setup_client(mnemonic=SHARES_20_2of3[0:2])
-def test_2of3_partial_dryrun(session: Session, backup_method: messages.BackupMethod):
+def test_2of3_partial_dryrun(session: Session):
     # The check is stopped after one card. A card rejected before it is not counted.
-    if backup_method is not messages.BackupMethod.K1N1:
-        pytest.skip("K1N1 only")
 
     # valid words, invalid checksum
     invalid_share = SHARES_20_2of3[1].split(" ")[:-1] + ["academic"]
@@ -94,9 +94,11 @@ def test_2of3_partial_dryrun(session: Session, backup_method: messages.BackupMet
     def input_flow():
         nonlocal done_text
         yield from REC.confirm_dry_run()
-        yield from REC.input_mnemonic(invalid_share, backup_method)
+        yield from REC.input_mnemonic(invalid_share, messages.BackupMethod.K1N1)
         yield from REC.warning_invalid_recovery_share()
-        yield from REC.input_mnemonic(SHARES_20_2of3[1].split(" "), backup_method)
+        yield from REC.input_mnemonic(
+            SHARES_20_2of3[1].split(" "), messages.BackupMethod.K1N1
+        )
         assert (yield).name == "check_continue"
         session.debug.press_no()
         # The result closes by itself, immediately in test builds (no animations).
@@ -116,7 +118,7 @@ def test_2of3_partial_dryrun(session: Session, backup_method: messages.BackupMet
             pin_protection=False,
             label="label",
             type=messages.RecoveryType.DryRun,
-            backup_method=backup_method,
+            backup_method=messages.BackupMethod.K1N1,
         )
 
     assert done_text is not None
@@ -128,13 +130,11 @@ def test_2of3_partial_dryrun(session: Session, backup_method: messages.BackupMet
     assert expected in done_text
 
 
+@pytest.mark.capabilities(messages.Capability.K1N1)
+@pytest.mark.emulator
 @pytest.mark.setup_client(mnemonic=SHARES_20_2of3[0:2])
-def test_2of3_dryrun_card_problems(
-    session: Session, backup_method: messages.BackupMethod
-):
+def test_2of3_dryrun_card_problems(session: Session):
     # An empty, a repeated and a corrupted card are rejected, the check goes on.
-    if backup_method is not messages.BackupMethod.K1N1:
-        pytest.skip("K1N1 only")
     debug = session.debug
 
     def card_rejected(message: str):
@@ -170,5 +170,5 @@ def test_2of3_dryrun_card_problems(
             pin_protection=False,
             label="label",
             type=messages.RecoveryType.DryRun,
-            backup_method=backup_method,
+            backup_method=messages.BackupMethod.K1N1,
         )

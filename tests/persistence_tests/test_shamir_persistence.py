@@ -40,7 +40,9 @@ def _choose_wordlist(debug: DebugLink, k1n1: bool) -> None:
     """K1N1 builds ask for the backup type whenever a recovery starts or resumes
     without one."""
     if k1n1:
-        common.wait_for_text(debug, TR.backup__type_have)
+        debug.synchronize_at(
+            lambda layout: TR.backup__type_have in layout.text_content()
+        )
         debug.click(debug.screen_buttons.word_check_words()[1])
 
 
@@ -331,14 +333,18 @@ def test_k1n1_partial_check_after_restart(core_emulator: Emulator):
     recovery.confirm_recovery(debug, "reset__check_wallet_backup_title")
 
     # two of the three needed cards
-    common.wait_for_text(debug, TR.k1n1__recovery_start)
+    debug.synchronize_at(
+        lambda layout: TR.k1n1__recovery_start in layout.text_content()
+    )
     k1n1_handle_read(debug, MNEMONIC_SLIP39_BASIC_20_3of6[0].encode())
-    common.wait_for_text(debug, TR.k1n1__continue_checking)
+    debug.synchronize_at(
+        lambda layout: TR.k1n1__continue_checking in layout.text_content()
+    )
     debug.press_yes()
-    common.wait_for_text(debug, TR.k1n1__check_next)
+    debug.synchronize_at(lambda layout: TR.k1n1__check_next in layout.text_content())
     k1n1_handle_read(debug, MNEMONIC_SLIP39_BASIC_20_3of6[1].encode())
     # the second card is stored once the next card is asked for
-    common.wait_for_text(debug, TR.k1n1__check_next)
+    debug.synchronize_at(lambda layout: TR.k1n1__check_next in layout.text_content())
 
     # Restart without `device_handler`, the new client handles the rest with an
     # input flow like in device tests.

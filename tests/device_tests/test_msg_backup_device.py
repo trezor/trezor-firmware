@@ -83,13 +83,11 @@ SLIP39_BASIC_IDS = [
 
 
 @pytest.mark.models("eckhart")
+@pytest.mark.capabilities(messages.Capability.K1N1)
+@pytest.mark.emulator
 @pytest.mark.setup_client(needs_backup=True, mnemonic=MNEMONIC12)
-def test_backup_k1n1_card_problems(
-    session: Session, backup_method: messages.BackupMethod
-):
+def test_backup_k1n1_card_problems(session: Session):
     # A corrupted card and a card that already holds a share are not written to.
-    if backup_method is not messages.BackupMethod.K1N1:
-        pytest.skip("K1N1 only")
     debug = session.debug
     written = None
 
@@ -113,9 +111,84 @@ def test_backup_k1n1_card_problems(
 
     with session.test_ctx as client:
         client.set_input_flow(input_flow)
-        device.backup(session, backup_method=backup_method)
+        device.backup(session, backup_method=messages.BackupMethod.K1N1)
 
     assert written == MNEMONIC12
+
+
+def _k1n1_cancel_from_menu(session: Session, confirm: bool) -> None:
+    """On the screen waiting for a card, choose Cancel in the menu and answer the
+    confirmation."""
+    debug = session.debug
+    debug.click(debug.screen_buttons.menu())
+    debug.button_actions.navigate_to_menu_item(0)
+    layout = debug.read_layout()
+    assert TR.k1n1__cancel_backup_title in layout.title()
+    assert TR.k1n1__cancel_backup_confirm in layout.text_content()
+    if confirm:
+        debug.click(debug.screen_buttons.ok())
+    else:
+        debug.click(debug.screen_buttons.cancel())
+
+
+@pytest.mark.models("eckhart")
+@pytest.mark.capabilities(messages.Capability.K1N1)
+@pytest.mark.emulator
+@pytest.mark.setup_client(needs_backup=True, mnemonic=MNEMONIC12)
+def test_backup_k1n1_cancel_declined(session: Session):
+    # Declining the confirmation goes back to the menu, and the backup goes on.
+    debug = session.debug
+    written = None
+
+    def input_flow():
+        nonlocal written
+        assert (yield).name == "backup_nfc_before"
+        debug.press_yes()
+
+        assert (yield).name == "backup_write"
+        _k1n1_cancel_from_menu(session, confirm=False)
+        # close the menu
+        debug.click(debug.screen_buttons.menu())
+        assert TR.k1n1__title_backup in debug.read_layout().title()
+
+        written = k1n1_handle_write(debug).decode()
+
+    with session.test_ctx as client:
+        client.set_input_flow(input_flow)
+        device.backup(session, backup_method=messages.BackupMethod.K1N1)
+
+    assert written == MNEMONIC12
+    session.refresh_features()
+    assert session.features.unfinished_backup is False
+    assert (
+        session.features.backup_availability == messages.BackupAvailability.NotAvailable
+    )
+
+
+@pytest.mark.models("eckhart")
+@pytest.mark.capabilities(messages.Capability.K1N1)
+@pytest.mark.emulator
+@pytest.mark.setup_client(needs_backup=True, mnemonic=MNEMONIC12)
+def test_backup_k1n1_cancel(session: Session):
+    # A cancelled backup counts as interrupted: it can't be started again.
+    debug = session.debug
+
+    def input_flow():
+        assert (yield).name == "backup_nfc_before"
+        debug.press_yes()
+
+        assert (yield).name == "backup_write"
+        _k1n1_cancel_from_menu(session, confirm=True)
+
+    with session.test_ctx as client, pytest.raises(Cancelled):
+        client.set_input_flow(input_flow)
+        device.backup(session, backup_method=messages.BackupMethod.K1N1)
+
+    session.refresh_features()
+    assert session.features.unfinished_backup is True
+    assert (
+        session.features.backup_availability == messages.BackupAvailability.NotAvailable
+    )
 
 
 @pytest.mark.models("core")

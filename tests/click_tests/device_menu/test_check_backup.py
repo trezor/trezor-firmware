@@ -23,7 +23,6 @@ from trezorlib.testing import translations as TR
 
 from ...common import MNEMONIC12, MNEMONIC_SLIP39_BASIC_EXT_20_2of3
 from ...input_flows_helpers import k1n1_handle_read
-from ..common import wait_for_text
 from .common import (
     Menu,
     MenuItemNotFound,
@@ -119,30 +118,40 @@ def test_backup_check_cancel(device_handler: "BackgroundDeviceHandler"):
     close_device_menu(debug)
 
 
+@pytest.mark.capabilities(messages.Capability.K1N1)
+@pytest.mark.emulator
 @pytest.mark.setup_client(pin=None, mnemonic=MNEMONIC_SLIP39_BASIC_EXT_20_2of3)
 def test_backup_check_k1n1_twice(device_handler: "BackgroundDeviceHandler"):
     debug = device_handler.debuglink()
     features = device_handler.features()
-    if messages.Capability.K1N1 not in features.capabilities:
-        pytest.skip("K1N1 only")
 
     # Both checks run in the device menu workflow, without restarting the event loop
     # in between. Each of them asks "Continue with checking?" after the first card.
     for _ in range(2):
         prepare_check_backup(debug, features)
-        wait_for_text(debug, TR.recovery__check_dry_run)
+        debug.synchronize_at(
+            lambda layout: TR.recovery__check_dry_run in layout.text_content()
+        )
         debug.press_yes()
 
         # choose K1N1s as the backup type
-        wait_for_text(debug, TR.backup__type_have)
+        debug.synchronize_at(
+            lambda layout: TR.backup__type_have in layout.text_content()
+        )
         debug.click(debug.screen_buttons.word_check_words()[0])
 
-        wait_for_text(debug, TR.k1n1__recovery_start)
+        debug.synchronize_at(
+            lambda layout: TR.k1n1__recovery_start in layout.text_content()
+        )
         k1n1_handle_read(debug, MNEMONIC_SLIP39_BASIC_EXT_20_2of3[0].encode())
-        wait_for_text(debug, TR.k1n1__continue_checking)
+        debug.synchronize_at(
+            lambda layout: TR.k1n1__continue_checking in layout.text_content()
+        )
         debug.press_yes()
 
-        wait_for_text(debug, TR.k1n1__check_next)
+        debug.synchronize_at(
+            lambda layout: TR.k1n1__check_next in layout.text_content()
+        )
         k1n1_handle_read(debug, MNEMONIC_SLIP39_BASIC_EXT_20_2of3[1].encode())
 
         # back in the device menu (a mismatch would stop at a warning)
