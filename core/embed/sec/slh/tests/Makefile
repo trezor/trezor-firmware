@@ -16,6 +16,9 @@ REF_SRCS := ref_leaf.c $(REF)/address.c $(REF)/hash_sha2.c $(REF)/sha2.c \
 CFLAGS := -std=gnu11 -O2 -Wall -Wextra -Werror -DSLH_TEST_HOOKS -I../inc -I.. -I. \
 	-I$(CRYPTO) -DSLH_HASH_SHA2_HW=1 -DSLH_HW_MOCK -DSLH_HASH_SHA2_SMALL=1 \
 	-DSLH_HAVE_BONSAI=1 -DSLH_HAVE_LEANSPHINCS128=1
+# The removal check's builds (mutate.py): warnings not errors there.
+MUTATE_CFLAGS ?=
+CFLAGS += $(MUTATE_CFLAGS)
 REF_CFLAGS := -std=gnu11 -O2 -I$(REF) -DPARAMS=sphincs-sha2-128s
 SIGN_SRCS := $(filter-out test_slh_hash.c,$(SRCS)) ../slh_signer.c \
 	test_slh_sign.c $(CRYPTO)/hmac.c $(CRYPTO)/options.h

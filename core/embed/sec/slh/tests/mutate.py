@@ -89,6 +89,9 @@ LIST = bool(opt("--list", False, flag=True))
 ONLY = opt("--only")
 OUT = pathlib.Path(str(opt("--out", "mutants"))).resolve()
 REL = C_FILE if SIGNER == "c" else RUST_FILE
+# The parameter sets whose fault tests judge a change: a hole in the tests
+# of one set shows only when the other's do not cover it.
+SETS = str(opt("--sets", "128f,128s")).split(",")
 
 
 def function_lines(lines, name):
@@ -118,8 +121,10 @@ def mutants_of(text):
     lines = text.split("\n")
     out = []
 
-    def add(i, kind, new_lines):
-        out.append((i + 1, kind, "\n".join(new_lines)))
+    def add(i, kind, new_lines, fallback=None):
+        out.append(
+            (i + 1, kind, "\n".join(new_lines), fallback and "\n".join(fallback))
+        )
 
     def without(a, b):
         # Blank, not gone: the lines after keep their numbers, so a change
@@ -157,7 +162,18 @@ def mutants_of(text):
             elif is_stmt and re.match(
                 r"^[\*A-Za-z_][\w.\->\[\]]*\s*(?:[-+|^&]?=)(?!=)\s*.*;$", stmt
             ):
-                add(i, "update removed", without(i, end))
+                # Rust: where removing it leaves a variable uninitialized,
+                # its value is the type's default instead.
+                fb = None
+                ma = re.match(r"^(\s*[A-Za-z_]\w*\s*=)(?!=)", line)
+                if SIGNER == "rust" and ma:
+                    fb = (
+                        lines[:i]
+                        + [f"{ma.group(1)} Default::default();"]
+                        + [""] * (end - i)
+                        + lines[end + 1 :]
+                    )
+                add(i, "update removed", without(i, end), fb)
             # An `if` on one line: always, never.
             if SIGNER == "c":
                 m = re.match(r"^(\s*(?:\}\s*else\s+)?if\s*)\((.*)\)(\s*\{?\s*)$", code)
@@ -182,7 +198,15 @@ def mutants_of(text):
                             + lines[i + 1 :],
                         )
                 if re.match(r"^\s*&& (?!let )", code):
-                    add(i, "conjunct removed", without(i, i))
+                    # The whole conjunct: to where its parentheses close.
+                    depth, e = 0, i
+                    while e < last:
+                        c_ = lines[e].split("//")[0]
+                        depth += c_.count("(") - c_.count(")")
+                        if depth <= 0:
+                            break
+                        e += 1
+                    add(i, "conjunct removed", without(i, e))
             # A verdict word compared: == and != swapped.
             for m in re.finditer(r"[!=]=", code):
                 around = code[max(0, m.start() - 40) : m.end() + 40]
@@ -196,7 +220,11 @@ def mutants_of(text):
                         + lines[i + 1 :],
                     )
             i = end + 1
-    # The marks' and patterns' values (defined outside the functions).
+    # The marks' and patterns' values (defined outside the functions): each
+    # alone, and the digests' patterns all together (one alone is covered
+    # by the other comparisons, by design).
+    group = list(lines)
+    grouped = 0
     for i, line in enumerate(lines):
         m = re.match(
             r"^(\s*(?:#define\s+|(?:pub\s+)?(?:const|static)\s+)"
@@ -209,6 +237,11 @@ def mutants_of(text):
                 f"constant {m.group(2)} zeroed",
                 lines[:i] + [f"{m.group(1)}0x00{m.group(4)}"] + lines[i + 1 :],
             )
+            if m.group(2).startswith("UNSET_"):
+                group[i] = f"{m.group(1)}0x00{m.group(4)}"
+                grouped = grouped or i
+    if grouped:
+        add(grouped, "constants UNSET_* all zeroed", group)
     return out
 
 
@@ -274,6 +307,36 @@ def digest(*files):
     return h.hexdigest()
 
 
+def stripped_digest(*files):
+    """The binaries' digest without their debug information: a change that
+    moves no code but a line table is no effect."""
+    h = hashlib.sha256()
+    for f in files:
+        with tempfile.NamedTemporaryFile() as t:
+            subprocess.run(
+                ["strip", "--strip-debug", "-o", t.name, str(f)],
+                check=True,
+                capture_output=True,
+            )
+            h.update(pathlib.Path(t.name).read_bytes())
+    return h.hexdigest()
+
+
+C_TESTS = {
+    "128f": ["test_slh_sign_128f", "test_slh_sign_128f_count"],
+    "128s": ["test_slh_sign", "test_slh_sign_count"],
+}
+RUST_CONFIGS = {"128f": "ci-128f", "128s": "ci"}
+
+
+def invalid(out):
+    return (
+        "invalid",
+        "does not build: " + " | ".join(out.splitlines()[-4:])[:300],
+        None,
+    )
+
+
 def judge(top, unchanged=None):
     """("killed" | "survived" | "no effect" | "invalid", what decided, the
     test binaries' digest). unchanged: the digest of the unchanged sources'
@@ -282,19 +345,16 @@ def judge(top, unchanged=None):
     no effect, not a survivor."""
     if SIGNER == "c":
         tests = top / "core/embed/sec/slh/tests"
-        names = ["test_slh_sign_128f", "test_slh_sign_128f_count"]
+        names = [t for s_ in SETS for t in C_TESTS[s_]]
         # The test binaries anew: the Makefile knows slh_signer.c, which
-        # includes slh_steps.c, not slh_steps.c itself.
+        # includes slh_steps.c, not slh_steps.c itself. Warnings are not
+        # errors here: a change that leaves a variable unused still builds.
         for t in names:
             (tests / t).unlink(missing_ok=True)
-        rc, out = run(["make", *names], tests, 600)
+        rc, out = run(["make", "MUTATE_CFLAGS=-Wno-error", *names], tests, 900)
         if rc != 0:
-            return (
-                "invalid",
-                "does not build: " + " | ".join(out.splitlines()[-4:])[:300],
-                None,
-            )
-        built = digest(*(tests / t for t in names))
+            return invalid(out)
+        built = stripped_digest(*(tests / t for t in names))
         if built == unchanged:
             return "no effect", "the same binary", built
         for t in names:
@@ -306,29 +366,31 @@ def judge(top, unchanged=None):
                 return "killed", f"{t}: {why.strip()[:110]}", built
         return "survived", "", built
     crate = top / "rust/trezor-slh"
-    env = {"ONLY": "ci-128f"}
-    rc, out = run(
-        ["./switches.sh", "test", "--test", "faults", "--no-run"], crate, 900, env
-    )
-    if rc != 0:
-        return (
-            "invalid",
-            "does not build: " + " | ".join(out.splitlines()[-4:])[:300],
-            None,
+    exes = []
+    for s_ in SETS:
+        env = {"ONLY": RUST_CONFIGS[s_]}
+        rc, out = run(
+            ["./switches.sh", "test", "--test", "faults", "--no-run"], crate, 900, env
         )
-    exe = re.search(r"Executable tests/faults\.rs \((\S+)\)", out)
-    built = digest(crate / exe.group(1)) if exe else None
+        if rc != 0:
+            return invalid(out)
+        exe = re.search(r"Executable tests/faults\.rs \((\S+)\)", out)
+        if exe:
+            exes.append(crate / exe.group(1))
+    built = stripped_digest(*exes) if len(exes) == len(SETS) else None
     if built is not None and built == unchanged:
         return "no effect", "the same binary", built
-    rc, out = run(["./switches.sh", "test", "--test", "faults"], crate, 150, env)
-    if rc is None:
-        return "killed", "faults: timeout", built
-    if rc != 0:
-        why = next(
-            (x for x in out.splitlines() if "panicked" in x or "FAILED" in x),
-            f"exit {rc}",
-        )
-        return "killed", f"faults: {why.strip()[:110]}", built
+    for s_ in SETS:
+        env = {"ONLY": RUST_CONFIGS[s_]}
+        rc, out = run(["./switches.sh", "test", "--test", "faults"], crate, 150, env)
+        if rc is None:
+            return "killed", f"faults ({s_}): timeout", built
+        if rc != 0:
+            why = next(
+                (x for x in out.splitlines() if "panicked" in x or "FAILED" in x),
+                f"exit {rc}",
+            )
+            return "killed", f"faults ({s_}): {why.strip()[:110]}", built
     return "survived", "", built
 
 
@@ -341,7 +403,7 @@ def main():
         ]
     src = original.split("\n")
     if LIST:
-        for line, kind, _ in mutants:
+        for line, kind, _, _ in mutants:
             print(f"{REL}:{line}: {kind}: {src[line - 1].strip()[:90]}")
         print(f"{len(mutants)} mutants")
         return 0
@@ -366,15 +428,20 @@ def main():
             flush=True,
         )
         results: list = [None] * len(mutants)
+        kind_note: dict = {}
         todo = list(enumerate(mutants))
 
         def worker(top):
             while todo:
                 if MAX_MINUTES and time.time() - t0 > MAX_MINUTES * 60:
                     return
-                n, (line, kind, text) = todo.pop(0)
+                n, (line, kind, text, fallback) = todo.pop(0)
                 (top / REL).write_text(text)
                 verdict, why, _ = judge(top, unchanged[top])
+                if verdict == "invalid" and fallback:
+                    (top / REL).write_text(fallback)
+                    verdict, why, _ = judge(top, unchanged[top])
+                    kind_note[n] = " (the value defaulted)"
                 results[n] = (verdict, why)
                 print(
                     f"  {verdict:8s} {REL}:{line}: {kind}: {src[line - 1].strip()[:70]}",
@@ -391,7 +458,7 @@ def main():
         # they execute and do not hold in place.
         trap = "__builtin_trap(); " if SIGNER == "c" else 'panic!("mutation probe"); '
         probes = []
-        for n, ((line, kind, _), res) in enumerate(zip(mutants, results)):
+        for n, ((line, kind, _, _), res) in enumerate(zip(mutants, results)):
             text = src[line - 1]
             head = text.strip()
             if (
@@ -421,7 +488,8 @@ def main():
             with concurrent.futures.ThreadPoolExecutor(len(trees)) as pool:
                 list(pool.map(prober, trees))
     rows = []
-    for (line, kind, _), res in zip(mutants, results):
+    for n, ((line, kind, _, _), res) in enumerate(zip(mutants, results)):
+        kind += kind_note.get(n, "")
         verdict, why = res if res else ("not run", "time limit")
         rows.append(
             dict(
