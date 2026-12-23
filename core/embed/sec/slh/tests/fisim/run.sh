@@ -55,6 +55,18 @@ PAIRS=${PAIRS:-32}
 "${PY[@]}" "$HERE/glitch_sweep.py" "$OUT" sweep_glitch_zero.log --pairs "$PAIRS" \
   sweep_pairs_zero.log --zero-page
 
+# Skipped calls over the whole signature (call_skips.py; the C signer): up
+# to CALL_SKIPS calls not made, in the first pass or the second, on top of
+# the corrupted unit; then with the image's own unit_digest, the calls inside
+# it too. What the single-step campaigns cannot see: a check passed by not
+# running what it compares. Reported only.
+if [ "$SIGNER" = c ]; then
+  "${PY[@]}" "$HERE/call_skips.py" "$ELF" "$OUT/stubs" --k "${CALL_SKIPS:-3}" \
+    --json call_skips.json > call_skips.log 2>&1 || true
+  "${PY[@]}" "$HERE/call_skips.py" "$ELF" "$OUT/stubs" --k "${CALL_SKIPS:-3}" \
+    --real-digest --json call_skips_digest.json > call_skips_digest.log 2>&1 || true
+fi
+
 # Gated: one glitch, register bit flip or register flood (the simulator), and
 # the sweep's glitches. Reported only: the sweep's pairs, command
 # bit flips, two glitches, and refusals
@@ -65,6 +77,7 @@ if [ "$SIGNER" = rust ]; then
   TRAPS=(--report trap_glitch.log --report trap_regbf.log --report trap_regfld.log
          --report trap_cmdbf.log)
 fi
+set +e
 "${PY[@]}" "$HERE/summarize.py" "$ELF" meta.json \
   --gate leak_glitch.log --gate leak_regbf.log --gate leak_regfld.log \
   --gate sweep_glitch.log --report sweep_pairs.log \
@@ -74,3 +87,16 @@ fi
   --report silent_regfld.log --report silent_cmdbf.log "${TRAPS[@]}" \
   --allow "$HERE/allowlist.txt" --markdown summary.md \
   --title "${TITLE:-$MODEL $WORLD${SUFFIX:+, Rust}}"
+gate=$?
+set -e
+if [ -f call_skips.log ]; then
+  {
+    echo
+    echo "### Skipped calls over the whole signature (reported)"
+    echo
+    echo '```'
+    cat call_skips.log call_skips_digest.log
+    echo '```'
+  } >> summary.md
+fi
+exit "$gate"

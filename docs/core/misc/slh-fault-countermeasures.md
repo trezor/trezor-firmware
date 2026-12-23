@@ -388,6 +388,13 @@ equal. The answers are the absorbed length in the verdict, or a
 verification of the finished signature, which the per-root recomputation
 does not run (see Not done).
 
+Both routes are found by a campaign, not only by reading: `call_skips.py`
+(`tests/fisim/README.md`) skips up to three calls anywhere in the two
+passes of the compiled signer on top of the corrupted unit. On the code
+before the patterns it finds the first route (1 of 17,344 subsets), with
+them none (24,858), and with the image's own digest the second (1 of
+193,026).
+
 The digests that are not per unit (the message's, the signature
 recomputation's) stay 32 bytes: 64 B a session, and the message is the
 caller's choice, where 8 bytes of a digest can be made to collide (2^32
