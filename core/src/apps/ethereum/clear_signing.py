@@ -616,7 +616,13 @@ class TokenAmountFormatter(FieldFormatter):
                         token = received_definitions.get_token(token_address)
 
         if self.threshold is not None and amount >= self.threshold:
-            formatted = AboveThreshold(self.threshold_message or TR.words__unlimited)
+            message = self.threshold_message or TR.words__unlimited
+            # the symbol of the currency follows the message, if it is known
+            if token is None:
+                message = f"{message} {token_defs.network.symbol}"
+            elif token is not UNKNOWN_TOKEN:
+                message = f"{message} {token.symbol}"
+            formatted = AboveThreshold(message)
         else:
             formatted = format_ethereum_amount(amount, token, token_defs.network)
         return FormattedValue(

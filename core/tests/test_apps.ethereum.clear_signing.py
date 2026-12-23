@@ -1539,6 +1539,36 @@ class TestEthereumClearSigning(unittest.TestCase):
         self.assertTrue(fv.is_unknown_token())
         self.assertIsNone(fv.token_address)
 
+    def test_token_amount_threshold_message_has_symbol(self):
+        # the symbol of the currency follows the threshold message
+        token = make_eth_token(symbol="TST", decimals=6, address=b"\x01" * 20)
+
+        class _Defs:
+            network = make_eth_network(symbol="ETH")
+
+            def get_token(self, address):
+                return token if address == token.address else UNKNOWN_TOKEN
+
+        def threshold_text(token_address):
+            fmt = TokenAmountFormatter(
+                token=PathOrConst(const=token_address),
+                native_currency_address=[self.NATIVE_SENTINEL],
+                threshold=1000,
+                threshold_message="Unlimited",
+            )
+            fv = await_result(fmt.format(1000, None, _Defs(), lambda _p: None))
+            return fv.text()
+
+        # a known token: its symbol
+        self.assertEqual(threshold_text(token.address), "Unlimited TST")
+        # the native currency: the symbol of the network
+        self.assertEqual(threshold_text(self.NATIVE_SENTINEL), "Unlimited ETH")
+
+        # an unknown token: no symbol
+        fmt = TokenAmountFormatter(threshold=1000, threshold_message="Unlimited")
+        fv = await_result(fmt.format(1000, None, self._eth_defs(), None))
+        self.assertEqual(fv.text(), "Unlimited")
+
     def test_token_amount_without_token_threshold(self):
         # `threshold` is compared against the raw amount, independent of
         # decimals: above it the message is shown, below it the raw value.
