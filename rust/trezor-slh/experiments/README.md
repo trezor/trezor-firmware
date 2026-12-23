@@ -12,9 +12,9 @@ but they are in no catalogue, table, image or CI job of the main tree.
 - `asm-wots.patch`: the HASH backend's WOTS chains in assembly, a switch of
   the firmware glue and not a package, with its two instances (see
   [The WOTS chains in assembly](#the-wots-chains-in-assembly)).
-- [`xxl-feature.md`](xxl-feature.md), [`hot-feature.md`](hot-feature.md): the
-  crate's `xxl` and `hot` features, refused as well but not removed yet: what
-  their removal has to touch.
+- `xxl-feature.patch`, `hot-feature.patch`: the crate's `xxl` and `hot`
+  features, which only refused variants used and which are no longer in the
+  crate (see [The crate's `xxl` and `hot` features](#the-crates-xxl-and-hot-features)).
 
 ## What was refused, and why
 
@@ -60,8 +60,9 @@ with the loop over the chains that both replaced.
 
 The crate's switches stay (`extern-*`, `hw-unroll`, `hw-fors-tree`, `trim`,
 `defines` ...): what is refused is these combinations of them, and the two
-features only refused variants use, `xxl` ([`xxl-feature.md`](xxl-feature.md))
-and `hot` ([`hot-feature.md`](hot-feature.md)).
+features only refused variants used, `xxl` and `hot`, which were removed
+from the crate and are kept here as patches
+([below](#the-crates-xxl-and-hot-features)).
 
 ## Raw results
 
@@ -172,11 +173,18 @@ routine 67,238,316 cycles and 3,489,321 polls.
 ## Building a package on its own
 
 Each package builds from here with the features it declares (the repository's
-nightly toolchain, `nix-shell`: `hot` needs it):
+toolchain, `nix-shell`):
 
 ```sh
 cd rust/trezor-slh/experiments/instances/lean && cargo check
 ```
+
+The packages `xxl`, `hotz` and `hotz-cut` still name the crate's `xxl` and
+`hot` features in their tables, but the crate no longer reads them: as the
+tree is, `xxl` builds as `lean`, and `hotz` and `hotz-cut` as `ext` at
+opt-level z. To build what was measured, apply `xxl-feature.patch` or
+`hot-feature.patch` first
+([below](#the-crates-xxl-and-hot-features)).
 
 None of them needs the firmware to compile. `o2`, `hotz` and the three
 `-cut` packages only declare the image's primitives (`../ffi`), so anything that
@@ -229,9 +237,17 @@ them all back at once, revert the commits that moved them here
 (`git log --oneline -- rust/trezor-slh/experiments/instances`).
 
 `xxl` also needs the crate's `xxl` feature, and `hotz` and `hotz-cut` its
-`hot` feature: once one is removed ([`xxl-feature.md`](xxl-feature.md),
-[`hot-feature.md`](hot-feature.md)), apply `xxl-feature.patch` or
-`hot-feature.patch` first.
+`hot` feature: apply `xxl-feature.patch` or `hot-feature.patch` first
+([below](#the-crates-xxl-and-hot-features)).
+
+The instance patches were made before the variants `rust-shake` and
+`*-blake2s` (ids 28 to 35) were appended to the C tables and the benchmark
+app, and `asm-wots.patch` before a later change of the workflow: on the
+tree as it is they no longer apply as they are. `git apply --3way` leaves
+conflicts in `slh_secure_bench.c`, `slh_secure_bench.h`, the host glue's
+`Cargo.toml` and the workflow, to resolve by hand as described above for a
+second patch (the next index, the next three names before the later
+variants' lines, the counts one higher).
 
 ## The WOTS chains in assembly
 
@@ -303,3 +319,127 @@ its own in the tree: it was checked in Unicorn against the specification
 that `make -C core/embed/sec/slh/tests hw_wots_unicorn` now checks the Rust
 routine against (`hw_wots_unicorn.py`: `chains_spec`), with the same
 calling convention but for the lengths (`ctx`, `order`, `tops`).
+
+## The crate's `xxl` and `hot` features
+
+Two cargo features of `trezor-slh` that only refused variants used. Both
+were removed from the crate, its build script, the instance packages, the
+firmware glue, `switches.sh`, the footprint tool and the workflow; each is
+kept as a patch that puts it back on the tree of the commit that added the
+patch. With both off the code was already what it is now: the supported
+images (the default, the C-only, the production-shaped small one, the stock
+one and `ext`) are byte for byte the same before and after the removal.
+
+### `xxl`: the core per backend
+
+`xxl` (the C side's name: fast-xxl, `SLH_RUST_XXL=1`; in the crate the cfg
+`not(slh_dyn)`, in the glue `slh_rust_xxl`) compiled the core generic over
+the backend and the platform, one monomorphized copy per backend, instead
+of one copy behind `&dyn Backend` and `&dyn Platform`. It was the `xxl`
+instance's configuration: the largest build (76,885 B, of which 16,392 B
+are the per-backend copies of the core in the glue) with no speed gain
+(569 / 7,760 / 10.4 ms against `ext`'s 573 / 7,872 / 10.3; the tables
+above). The shared core is the only shape now.
+
+What the removal kept: every `slh_dyn` arm, without its cfg (the macros
+`plat_ty!`, `backend_ty!`, `fixed_backend!`, `api!`, `leaves!`,
+`slot_backend!` have one arm each; the glue's `with_backend!` and
+`backend_arg!` likewise). The session types (`SignSession<'a, B>`,
+`KeygenSession<'a, B>`) and the core's functions are still generic over
+`B: Backend + ?Sized`; every build instantiates them with `dyn Backend`
+only. Making them non-generic would be a separate change, and would make
+this patch stale.
+
+`xxl-feature.patch` puts back: the feature and `SLH_RUST_XXL` (`Cargo.toml`,
+`build.rs`: the cfg `slh_dyn`, also `DEP_<links>_SLH_DYN` for the glue; the
+instance packages' and size-probe's copies), the generic arms of those
+macros and of `SignSession::new` / `KeygenSession::new`, keygen's `Never`
+platform, `config::XXL` and the `compile_error!` for `xxl` with `small`
+(`src/lib.rs`, `core.rs`, `steps.rs`, `hash/mod.rs`, `config.rs`); in the
+glue the cfg `slh_rust_xxl` (`sec/src/slh_rust_cfg.rs`) and the per-backend
+session enums of `mod xxl` with the concrete arm of `with_backend!`
+(`sec/src/slh_rust.rs`; SHAKE and Starknet L1's BLAKE2s are left out of an
+`xxl` glue, as before); the `switches.sh` configurations `defaults-xxl`,
+`xxl`, `xxl-per-step`, `xxl-whole`, `extern-xxl`, `all-on-xxl` and
+`ci-xxl`; the footprint tool's switch `xxl` and build `build-xxl`; the
+workflow's clippy entry `'stm32-hash,xxl'`. From the repository root:
+
+```sh
+git apply rust/trezor-slh/experiments/xxl-feature.patch
+(cd rust/trezor-slh && ONLY=ci-xxl ./switches.sh test)
+SLH_DEFINES_SECURE="SLH_RUST_XXL=1 SLH_RUST_VARIANT=none" \
+  make -C core/embed/sec/slh/tests test_secure_bench_rust
+```
+
+(`SLH_RUST_VARIANT=none`, or `SLH_RUST_SMALL=0`: with `defines` the default
+variant, `smallft`, is a small build, and `xxl` with `small` stops the
+build.) Both commands were run with the patch on the commit that added it:
+`ci-xxl` passes, and the dispatcher's known answers and official vectors
+pass on the per-backend sessions.
+
+### `hot`: speed attributes in a crate built for size
+
+`hot` (`SLH_RUST_HOT=1` with `defines`; the cfg `slh_hot`) was for a crate
+built at opt-level z: `#[optimize(speed)]` (nightly's `optimize_attribute`)
+on the hash compressions, the backends' `thash` and chain slots and the
+core's chain, leaf and node loops. That was the `hotz` configuration:
+31,769 B and 504 / 7,103 / 10.3 ms, slower than the default of then
+(`smallft-asm`, 468 / 6,682 / 11.0) without the WOTS chains in assembly,
+and with them (`hotz-asm-cut`, 458 / 6,555 / 10.3) about 2% faster for
+about 0.7 KB more: not worth a second variant. The default is now `smallft`
+with the WOTS key in one Rust routine (409 / 5,962 / 10.6); `hotz` has not
+been measured with it.
+
+What the removal kept: the functions, as they are (only attribute lines
+went), and the crate's one other use of the optimize attribute, which is
+why the default is fast: the HASH backend's WOTS-key routine
+(`Stm32Hash::wots_chains_run`, `#[cfg_attr(target_os = "none",
+optimize(speed))]` in `src/hash/stm32_hash.rs`) and the crate-root gate
+for it, `#![cfg_attr(all(slh_stm32_hash, target_os = "none"),
+feature(optimize_attribute))]`. A host build, and a firmware build without
+the HASH backend, use no nightly feature of the crate.
+
+`hot-feature.patch` puts back: the feature and `SLH_RUST_HOT` (`Cargo.toml`,
+`build.rs`: the cfg `slh_hot`; the instance packages' copies), `slh_hot` in
+the crate-root gate, and the 26 lines `#[cfg_attr(slh_hot,
+optimize(speed))]` in nine files (`src/core.rs`: `prf`, `tree_node`,
+`chain`, `chain_generic`, `wots_leaf_generic`; `hash/sha256.rs`: the three
+`compress`; `hash/sha2.rs`: `thash`, `chain`, `wots_leaf`, `fors_leaf`,
+`block_hash`; `hash/stm32_hash.rs`: `digest`, `chain_n`, `fors_leaf_n`,
+`h_n`, `hash_long`, `thash`; `hash/keccak.rs`: the two `f1600`;
+`hash/keccak_backends.rs`: `thash`, `prf_next`; `hash/blake2.rs`: the
+compressions; `hash/b2.rs` and `hash/slh_blake2s.rs`: `thash`); the
+`switches.sh` configurations `hot` and `hot-extern`, and `hot` in
+`hw-unroll-small-extern` (under its old name, `hw-unroll-small-extern-hot`);
+`SLH_RUST_HOT=1` in size-probe's fast configuration; the footprint tool's
+switch `hot`; the workflow's clippy entry `'stm32-hash,extern-host,hot'`.
+The firmware glue and xtask have no site: the opt-levels come from
+`SLH_RUST_OPT` and `SLH_RUST_PKG_OPTS`. From the repository root (nightly:
+the repository's toolchain):
+
+```sh
+git apply rust/trezor-slh/experiments/hot-feature.patch
+(cd rust/trezor-slh && ONLY=hot ./switches.sh test)
+```
+
+Run with the patch on the commit that added it: `hot`, `hot-extern` and
+`hw-unroll-small-extern-hot` pass.
+
+### Both, and the instances
+
+Each patch is made against the tree without the other feature, and both
+change the workflow's clippy line: the second does not apply after the
+first as it is. Apply the first to the index too and the second three-way;
+the one conflict is that line of `.github/workflows/core-slh-bench.yml`,
+which takes both entries (`'stm32-hash,xxl' 'stm32-hash,extern-host,hot'`):
+
+```sh
+git apply --index rust/trezor-slh/experiments/hot-feature.patch
+git apply --3way rust/trezor-slh/experiments/xxl-feature.patch
+```
+
+Or revert the two commits that removed them, the later one first
+(`git log --oneline --grep 'retire the .* feature' -- rust/trezor-slh/Cargo.toml`).
+
+Then the instance (`xxl`, or `hotz` / `hotz-cut`) as in
+[Re-enabling an instance](#re-enabling-an-instance).

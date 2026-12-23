@@ -1,0 +1,383 @@
+diff --git a/.github/workflows/core-slh-bench.yml b/.github/workflows/core-slh-bench.yml
+index 0b6b7f017d..8ab08db4c0 100644
+--- a/.github/workflows/core-slh-bench.yml
++++ b/.github/workflows/core-slh-bench.yml
+@@ -154,7 +154,7 @@ jobs:
+         run: |
+           set -o pipefail
+           $NIX_RUN bash -c 'cd rust/trezor-slh && cargo fmt --check' |& tee rust-fmt.log
+-          for f in stm32-hash 'stm32-hash,small' 'stm32-hash,extern-host' \
++          for f in stm32-hash 'stm32-hash,small' 'stm32-hash,extern-host,hot' \
+               'stm32-hash,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll' \
+               'stm32-hash,whole-pass1-hash,count-refusals,extern-host,small' \
+               'stm32-hash,redundant-per-step,count-refusals,extern-host,small' \
+diff --git a/core/tools/slh_rust_footprint.py b/core/tools/slh_rust_footprint.py
+index 71f440fbf3..117cdfbefd 100644
+--- a/core/tools/slh_rust_footprint.py
++++ b/core/tools/slh_rust_footprint.py
+@@ -89,6 +89,7 @@ SWITCHES = {
+     "hw-unroll-off": "SLH_RUST_HW_UNROLL=0",
+     "hw-fors-tree": "SLH_RUST_HW_FORS_TREE=1",
+     "trim": "SLH_RUST_TRIM=1",
++    "hot": "SLH_RUST_HOT=1",
+     "glue-min": "SLH_RUST_GLUE=min",
+ }
+ # minimal: the sets every build has (128s, SHRINCS). default: the sets a
+diff --git a/rust/trezor-slh/Cargo.toml b/rust/trezor-slh/Cargo.toml
+index 5182d287e2..5d3ea5837a 100644
+--- a/rust/trezor-slh/Cargo.toml
++++ b/rust/trezor-slh/Cargo.toml
+@@ -50,6 +50,10 @@ defines = ["dep:trezor-slh-ffi"]
+ # is core/embed/sec/slh/slh_rust_prims.c). `extern-host`: the same in the
+ # host tests, the C built from trezor-crypto.
+ extern-primitives = ["dep:trezor-slh-ffi"]
++# The hash compressions, backends' thash and chain slots, and the core's
++# chain, leaf and node loops at speed (#[optimize(speed)], nightly) in a
++# crate built for size: SLH_RUST_HOT=1 with `defines`, SLH_RUST_OPT=z.
++hot = []
+ # Only the parameter-set features the enabled schemes use (WOTS+C, pruned
+ # trees, bulk secrets), as the C's SLH_HAVE_WOTSC/_PRUNING/_BULK:
+ # SLH_RUST_TRIM=1 with `defines`.
+diff --git a/rust/trezor-slh/build.rs b/rust/trezor-slh/build.rs
+index defe18b544..903a99be29 100644
+--- a/rust/trezor-slh/build.rs
++++ b/rust/trezor-slh/build.rs
+@@ -86,7 +86,10 @@ fn main() {
+     let p128_24 = have("p128-24", "SLH_HAVE_128_24", false);
+     let stm32_hash = have("stm32-hash", "SLH_HASH_SHA2_HW", true);
+     // The image's primitives (ffi/): the feature, or SLH_RUST_EXTERN=1.
++    // Hot paths at speed in a crate built for size (nightly's
++    // optimize_attribute): the feature, or SLH_RUST_HOT=1.
+     let trim = f("trim") || (from_defines && rdef("SLH_RUST_TRIM").is_some_and(|v| v != "0"));
++    let hot = f("hot") || (from_defines && rdef("SLH_RUST_HOT").is_some_and(|v| v != "0"));
+     // The feature: every primitive (the host tests); the defines: as ext().
+     let ext = |name: &str, default: bool| {
+         let feat = name
+@@ -236,6 +239,7 @@ fn main() {
+                 || f("hw-fors-tree")
+                 || (from_defines && rdef("SLH_RUST_HW_FORS_TREE").is_some_and(|v| v != "0")),
+         ),
++        ("slh_hot", hot),
+         // The parameter-set features only the enabled schemes need, as the
+         // C's SLH_HAVE_WOTSC / _PRUNING / _BULK: with `trim` (SLH_RUST_TRIM=1)
+         // the rest is not compiled and is_valid refuses such sets.
+diff --git a/rust/trezor-slh/instances/ext/Cargo.toml b/rust/trezor-slh/instances/ext/Cargo.toml
+index 51fe5dbe29..ccab444015 100644
+--- a/rust/trezor-slh/instances/ext/Cargo.toml
++++ b/rust/trezor-slh/instances/ext/Cargo.toml
+@@ -39,6 +39,10 @@ defines = ["dep:trezor-slh-ffi"]
+ # is core/embed/sec/slh/slh_rust_prims.c). `extern-host`: the same in the
+ # host tests, the C built from trezor-crypto.
+ extern-primitives = ["dep:trezor-slh-ffi"]
++# The hash compressions, backends' thash and chain slots, and the core's
++# chain, leaf and node loops at speed (#[optimize(speed)], nightly) in a
++# crate built for size: SLH_RUST_HOT=1 with `defines`, SLH_RUST_OPT=z.
++hot = []
+ # Only the parameter-set features the enabled schemes use (WOTS+C, pruned
+ # trees, bulk secrets), as the C's SLH_HAVE_WOTSC/_PRUNING/_BULK:
+ # SLH_RUST_TRIM=1 with `defines`.
+diff --git a/rust/trezor-slh/instances/smallft/Cargo.toml b/rust/trezor-slh/instances/smallft/Cargo.toml
+index 556e97d3e8..4b9a71a016 100644
+--- a/rust/trezor-slh/instances/smallft/Cargo.toml
++++ b/rust/trezor-slh/instances/smallft/Cargo.toml
+@@ -39,6 +39,10 @@ defines = ["dep:trezor-slh-ffi"]
+ # is core/embed/sec/slh/slh_rust_prims.c). `extern-host`: the same in the
+ # host tests, the C built from trezor-crypto.
+ extern-primitives = ["dep:trezor-slh-ffi"]
++# The hash compressions, backends' thash and chain slots, and the core's
++# chain, leaf and node loops at speed (#[optimize(speed)], nightly) in a
++# crate built for size: SLH_RUST_HOT=1 with `defines`, SLH_RUST_OPT=z.
++hot = []
+ # Only the parameter-set features the enabled schemes use (WOTS+C, pruned
+ # trees, bulk secrets), as the C's SLH_HAVE_WOTSC/_PRUNING/_BULK:
+ # SLH_RUST_TRIM=1 with `defines`.
+diff --git a/rust/trezor-slh/size-probe/sizes.sh b/rust/trezor-slh/size-probe/sizes.sh
+index 540eec1fb7..4ac8a2f9dc 100755
+--- a/rust/trezor-slh/size-probe/sizes.sh
++++ b/rust/trezor-slh/size-probe/sizes.sh
+@@ -14,7 +14,7 @@ cfg=${1:?config}
+ what=${2:-modules}
+ T=thumbv8m.main-none-eabihf
+ SMALL="SLH_COUNT_REFUSALS=1 SLH_SMALL=1 SLH_RUST_EXTERN=1 SLH_RUST_TRIM=1"
+-FAST="SLH_COUNT_REFUSALS=1 SLH_SMALL=0 SLH_RUST_EXTERN=1 SLH_RUST_TRIM=1 SLH_RUST_HW_UNROLL=1"
++FAST="SLH_COUNT_REFUSALS=1 SLH_SMALL=0 SLH_RUST_EXTERN=1 SLH_RUST_TRIM=1 SLH_RUST_HOT=1 SLH_RUST_HW_UNROLL=1"
+ # smallft: small with the HASH backend's unrolled register writes and its
+ # FORS-tree walk (the firmware's default variant).
+ FT="SLH_RUST_HW_UNROLL=1 SLH_RUST_HW_FORS_TREE=1"
+diff --git a/rust/trezor-slh/src/core.rs b/rust/trezor-slh/src/core.rs
+index 7c0ad225f9..aec4cc19c7 100644
+--- a/rust/trezor-slh/src/core.rs
++++ b/rust/trezor-slh/src/core.rs
+@@ -45,6 +45,7 @@ macro_rules! leaves {
+ }
+ 
+ #[inline]
++#[cfg_attr(slh_hot, optimize(speed))]
+ pub(crate) fn prf<B: Backend + ?Sized>(b: &B, hc: &HashCtx, out: &mut [u8], adrs: &Adrs) {
+     b.thash(hc, out, adrs, hc.sk_seed());
+ }
+@@ -100,6 +101,7 @@ fn jitter_run<B: Backend + ?Sized, P: Platform + ?Sized>(
+ /// tree, type and key pair; offset is FORS's index of the tree's first leaf.
+ #[inline]
+ #[allow(clippy::too_many_arguments)]
++#[cfg_attr(slh_hot, optimize(speed))]
+ pub(crate) fn tree_node<B: Backend + ?Sized>(
+     b: &B,
+     hc: &HashCtx,
+@@ -371,6 +373,7 @@ const FORS_DECLINED_GENERIC: bool = MAX_TREE_H > 24;
+ 
+ /// F^steps(x) along one WOTS chain, in place.
+ #[inline]
++#[cfg_attr(slh_hot, optimize(speed))]
+ pub(crate) fn chain<B: Backend + ?Sized>(
+     b: &B,
+     hc: &HashCtx,
+@@ -389,6 +392,7 @@ pub(crate) fn chain<B: Backend + ?Sized>(
+ }
+ 
+ /// The generic chain: a loop over thash.
++#[cfg_attr(slh_hot, optimize(speed))]
+ pub(crate) fn chain_generic<B: Backend + ?Sized>(
+     b: &B,
+     hc: &HashCtx,
+@@ -432,6 +436,7 @@ pub(crate) fn wots_leaf<B: Backend + ?Sized>(
+ /// FIPS 205 wots_pkGen: PRF per chain, full chain, the chain ends into
+ /// T_len. Chains run in p's order, the ends enter T in index order; bulk
+ /// secrets come from one stream, all drawn first.
++#[cfg_attr(slh_hot, optimize(speed))]
+ pub(crate) fn wots_leaf_generic<B: Backend + ?Sized>(
+     b: &B,
+     hc: &HashCtx,
+diff --git a/rust/trezor-slh/src/hash/b2.rs b/rust/trezor-slh/src/hash/b2.rs
+index f19317fda1..c6091dc3f7 100644
+--- a/rust/trezor-slh/src/hash/b2.rs
++++ b/rust/trezor-slh/src/hash/b2.rs
+@@ -42,6 +42,7 @@ impl Backend for Blake2 {
+     }
+ 
+     #[inline]
++    #[cfg_attr(slh_hot, optimize(speed))]
+     fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]) {
+         let mut s = Blake2s::from_midstate(hc.pre, 64, 32);
+         s.update(adrs.bytes());
+diff --git a/rust/trezor-slh/src/hash/blake2.rs b/rust/trezor-slh/src/hash/blake2.rs
+index 0132cebda8..3e48bcf6f5 100644
+--- a/rust/trezor-slh/src/hash/blake2.rs
++++ b/rust/trezor-slh/src/hash/blake2.rs
+@@ -72,6 +72,7 @@ macro_rules! blake2 {
+ 
+         /// One compression: `t` bytes in all, `last` for the final block.
+         #[cfg(not(slh_extern_blake2))]
++        #[cfg_attr(slh_hot, optimize(speed))]
+         pub fn $compress(h: &mut [$word; 8], block: &[u8; $block], t: u128, last: bool) {
+             const W: usize = core::mem::size_of::<$word>();
+             let mut m = [0 as $word; 16];
+diff --git a/rust/trezor-slh/src/hash/keccak.rs b/rust/trezor-slh/src/hash/keccak.rs
+index 4bff2e1c39..e0352dc620 100644
+--- a/rust/trezor-slh/src/hash/keccak.rs
++++ b/rust/trezor-slh/src/hash/keccak.rs
+@@ -45,12 +45,14 @@ const PI: [usize; 24] = [
+ /// (`extern-primitives`).
+ #[cfg(slh_extern_keccak)]
+ #[inline]
++#[cfg_attr(slh_hot, optimize(speed))]
+ pub fn f1600(a: &mut [u64; 25]) {
+     trezor_slh_ffi::keccak_f1600(a);
+ }
+ 
+ /// Keccak-f\[1600\] on 25 little-endian lanes.
+ #[cfg(not(slh_extern_keccak))]
++#[cfg_attr(slh_hot, optimize(speed))]
+ pub fn f1600(a: &mut [u64; 25]) {
+     for rc in RC {
+         // theta
+diff --git a/rust/trezor-slh/src/hash/keccak_backends.rs b/rust/trezor-slh/src/hash/keccak_backends.rs
+index 1b36aec3d5..3873ba0ada 100644
+--- a/rust/trezor-slh/src/hash/keccak_backends.rs
++++ b/rust/trezor-slh/src/hash/keccak_backends.rs
+@@ -41,6 +41,7 @@ macro_rules! variant {
+                 true
+             }
+             #[inline]
++            #[cfg_attr(slh_hot, optimize(speed))]
+             fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]) {
+                 let mut k = begin($rate, $pad, hc, adrs);
+                 k.absorb(input);
+@@ -70,6 +71,7 @@ macro_rules! variant {
+                 k.finalize();
+                 *st = Stream::Keccak(k);
+             }
++            #[cfg_attr(slh_hot, optimize(speed))]
+             fn prf_next(&self, st: &mut Stream, out: &mut [u8]) {
+                 if let Stream::Keccak(k) = st {
+                     k.squeeze(out);
+diff --git a/rust/trezor-slh/src/hash/sha2.rs b/rust/trezor-slh/src/hash/sha2.rs
+index fee91bc3b4..60d5a828ff 100644
+--- a/rust/trezor-slh/src/hash/sha2.rs
++++ b/rust/trezor-slh/src/hash/sha2.rs
+@@ -66,6 +66,7 @@ impl Backend for Sha2 {
+     }
+ 
+     #[inline]
++    #[cfg_attr(slh_hot, optimize(speed))]
+     fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]) {
+         if adrs.len() + input.len() > 55 {
+             let mut s = sha_begin(hc, adrs);
+@@ -99,11 +100,13 @@ impl Backend for Sha2 {
+     }
+ 
+     #[cfg(not(slh_small))]
++    #[cfg_attr(slh_hot, optimize(speed))]
+     fn chain(&self, hc: &HashCtx, x: &mut [u8], adrs: &Adrs, start: u32, steps: u32) -> bool {
+         opt::chain(hc, x, adrs, start, steps)
+     }
+ 
+     #[cfg(not(slh_small))]
++    #[cfg_attr(slh_hot, optimize(speed))]
+     fn wots_leaf(
+         &self,
+         hc: &HashCtx,
+@@ -117,6 +120,7 @@ impl Backend for Sha2 {
+     }
+ 
+     #[cfg(not(slh_small))]
++    #[cfg_attr(slh_hot, optimize(speed))]
+     fn fors_leaf(
+         &self,
+         hc: &HashCtx,
+@@ -148,6 +152,7 @@ mod opt {
+     /// One compression of block from the midstate, the value replaced by
+     /// the output.
+     #[inline(always)]
++    #[cfg_attr(slh_hot, optimize(speed))]
+     fn block_hash(hc: &HashCtx, block: &mut [u8; 64], al: usize) {
+         let mut h = hc.pre;
+         compress(&mut h, block);
+diff --git a/rust/trezor-slh/src/hash/sha256.rs b/rust/trezor-slh/src/hash/sha256.rs
+index cb138a829a..3ac52ab14e 100644
+--- a/rust/trezor-slh/src/hash/sha256.rs
++++ b/rust/trezor-slh/src/hash/sha256.rs
+@@ -76,6 +76,7 @@ fn load_block(block: &[u8; 64]) -> [u32; 16] {
+ /// Fast build: 16 rounds unrolled with a rolling 16-word schedule and a
+ /// 3-pass loop for the rest (as sha2-opt).
+ #[cfg(all(not(slh_small), not(slh_extern_sha256)))]
++#[cfg_attr(slh_hot, optimize(speed))]
+ pub fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
+     let mut w = load_block(block);
+     let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
+@@ -130,6 +131,7 @@ pub fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
+ 
+ /// One SHA-256 compression of `block` into `state`: the rolled loop.
+ #[cfg(all(slh_small, not(slh_extern_sha256)))]
++#[cfg_attr(slh_hot, optimize(speed))]
+ pub fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
+     let mut w = load_block(block);
+     let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
+@@ -165,6 +167,7 @@ pub fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
+ /// (`extern-primitives`).
+ #[cfg(slh_extern_sha256)]
+ #[inline]
++#[cfg_attr(slh_hot, optimize(speed))]
+ pub fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
+     trezor_slh_ffi::sha256_compress(state, block);
+ }
+diff --git a/rust/trezor-slh/src/hash/slh_blake2s.rs b/rust/trezor-slh/src/hash/slh_blake2s.rs
+index 42238d75be..544bb6d8e7 100644
+--- a/rust/trezor-slh/src/hash/slh_blake2s.rs
++++ b/rust/trezor-slh/src/hash/slh_blake2s.rs
+@@ -78,6 +78,7 @@ impl Backend for SlhBlake2s {
+     }
+ 
+     #[inline]
++    #[cfg_attr(slh_hot, optimize(speed))]
+     fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]) {
+         let pk_seed = hc.pk_seed();
+         let a = adrs.bytes();
+diff --git a/rust/trezor-slh/src/hash/stm32_hash.rs b/rust/trezor-slh/src/hash/stm32_hash.rs
+index 91820da84a..9658e6f8f0 100644
+--- a/rust/trezor-slh/src/hash/stm32_hash.rs
++++ b/rust/trezor-slh/src/hash/stm32_hash.rs
+@@ -265,6 +265,7 @@ impl<R: HashRegs> Stm32Hash<R> {
+ 
+     /// F or PRF of v, in place, at hash address h.
+     #[inline(always)]
++    #[cfg_attr(slh_hot, optimize(speed))]
+     fn digest(&self, seed: &[u32; NW], aw: &[u32; 6], h: u32, v: &mut [u32; NW]) {
+         let carry = self.begin_adrs(seed, aw, h);
+         let carry = self.value_words(carry, v);
+@@ -281,6 +282,7 @@ impl<R: HashRegs> Stm32Hash<R> {
+     }
+ 
+     #[inline(never)]
++    #[cfg_attr(slh_hot, optimize(speed))]
+     fn chain_n(&self, seed: &[u32; NW], d: &mut [u32; NW], aw: &[u32; 6], start: u32, steps: u32) {
+         // v ends as *d: no copy left to wipe (the C keeps it in registers).
+         let mut v = *d;
+@@ -471,6 +473,7 @@ impl<R: HashRegs> Stm32Hash<R> {
+ 
+     /// F(PRF(SK.seed)) at FORS index idx.
+     #[inline(never)]
++    #[cfg_attr(slh_hot, optimize(speed))]
+     fn fors_leaf_n(
+         &self,
+         seed: &[u32; NW],
+@@ -490,6 +493,7 @@ impl<R: HashRegs> Stm32Hash<R> {
+     /// H of left || right.
+     #[cfg(slh_hw_fors_tree)]
+     #[inline(never)]
++    #[cfg_attr(slh_hot, optimize(speed))]
+     fn h_n(
+         &self,
+         seed: &[u32; NW],
+@@ -510,6 +514,7 @@ impl<R: HashRegs> Stm32Hash<R> {
+ 
+     /// SHA-256 of the seed block || ADRSc || the words x, of any length:
+     /// waits for room after the first data word and after every 16 more.
++    #[cfg_attr(slh_hot, optimize(speed))]
+     fn hash_long(&self, seed: &[u32; NW], aw: &[u32; 6], x: &[u32], d: &mut [u32]) {
+         self.begin(seed, aw[0]);
+         let mut k = 1u32; // the first word, taken by begin()
+@@ -660,6 +665,7 @@ impl<R: HashRegs> Backend for Stm32Hash<R> {
+ 
+     /// ADRSc || input of whole words straight to the engine (every F, H and
+     /// PRF of the sets); anything else through the stream.
++    #[cfg_attr(slh_hot, optimize(speed))]
+     fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]) {
+         if adrs.len() != AL || !input.len().is_multiple_of(4) || input.len() > 2 * N || hc.n() != N
+         {
+diff --git a/rust/trezor-slh/src/lib.rs b/rust/trezor-slh/src/lib.rs
+index 10332c4cd5..d5a331a1b4 100644
+--- a/rust/trezor-slh/src/lib.rs
++++ b/rust/trezor-slh/src/lib.rs
+@@ -38,9 +38,12 @@
+ //! SLH-BLAKE2s-128f (Starknet's own construction, not FIPS 205).
+ //! Not ported: the STM32 HASH-peripheral backend.
+ 
+-// Nightly's optimize attribute: the HASH backend's WOTS-key routine on a
+-// bare-metal target (the firmware; a host build compiles on stable).
+-#![cfg_attr(all(slh_stm32_hash, target_os = "none"), feature(optimize_attribute))]
++// Nightly's optimize attribute: `hot`, and the HASH backend's WOTS-key routine
++// on a bare-metal target (the firmware; a host build compiles on stable).
++#![cfg_attr(
++    any(slh_hot, all(slh_stm32_hash, target_os = "none")),
++    feature(optimize_attribute)
++)]
+ #![no_std]
+ #![forbid(unsafe_code)]
+ 
+diff --git a/rust/trezor-slh/switches.sh b/rust/trezor-slh/switches.sh
+index d5665863e7..cb65ad0f54 100755
+--- a/rust/trezor-slh/switches.sh
++++ b/rust/trezor-slh/switches.sh
+@@ -44,8 +44,10 @@ CONFIGS=(
+   # session data must build with the image's SHA-256 too).
+   "pass1-hash-extern-small|$NOUNIT,whole-pass1-hash,count-refusals,extern-host,small"
+   "per-step-extern-small|$BASE,redundant-per-step,count-refusals,extern-host,small"
++  "hot|$BASE,count-refusals,hot"
++  "hot-extern|$BASE,count-refusals,hot,extern-host"
+   "hw-unroll|$BASE,count-refusals,hw-unroll"
+-  "hw-unroll-small-extern|$BASE,count-refusals,hw-unroll,small,extern-host"
++  "hw-unroll-small-extern-hot|$BASE,count-refusals,hw-unroll,small,extern-host,hot"
+   "no-verify|${BASE/verify,/}"
+   "no-shuffle-fors|${BASE/shuffle-fors,/}"
+   "no-shuffle-wots|${BASE/shuffle-wots,/}"
