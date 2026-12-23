@@ -969,7 +969,7 @@ impl FirmwareUI for UIBolt {
         hint: Option<TString<'static>>,
         cancel: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
-        if external_menu || hint.is_some || cancel {
+        if external_menu || hint.is_some() || cancel {
             return Err(Error::NotImplementedError);
         }
         let buttons = match (button, time_ms) {
