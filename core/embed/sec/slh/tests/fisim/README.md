@@ -174,14 +174,15 @@ trap in front of its line: if the tests still pass, they never execute it
 | C (`slh_steps.c`) | 74 | 23 | 27 | 3 | 10 | 11 |
 | Rust (`steps.rs`) | 126 | 42 | 55 | 26 | 0 | 3 |
 
-What the survivors say, first: the patterns of the uncomputed digests
-(`UNSET_*`) survive being set to zero in both signers. The host tests that
-were added with them fail without them on 128s (checked by hand), not on
-128f, which this check runs: they do not hold the fix in place in every
-configuration. Most of the others are the second of two checks of one
-verdict (by design: one skipped instruction must not pass both), wipes of
-buffers no test reads afterwards, and the counting of a detection on some
-paths.
+What the survivors say: the patterns of the uncomputed digests (`UNSET_*`)
+survive being set to zero one at a time, by design: each comparison needs
+only its two sides to differ, and the copy check catches what one zeroed
+pattern lets through. All three zeroed together fail the host tests (skip
+4) in both signers, on 128s and on 128f. Most of the others are the second
+of two checks of one verdict (one skipped instruction must not pass both),
+wipes of buffers no test reads afterwards, the infection (no host test
+releases a faulty second pass with the verdict skipped), and the counting
+of a detection on some paths.
 
 ## The simulator's nondeterminism, and the sweep
 
