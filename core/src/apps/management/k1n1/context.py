@@ -40,14 +40,50 @@ def _decode_share(val: bytes) -> str:
     return val.rstrip(b"\x00").decode("utf-8")
 
 
+class _Progress:
+    """Progress layout shown during a K1N1 exchange, deallocated on exit.
+
+    The card does not report progress, so it is estimated from the expected
+    duration of the exchange."""
+
+    def __init__(self, title: str, duration_ms: int) -> None:
+        self.title = title
+        self.duration_ms = duration_ms
+        self.layout: ProgressLayout | None = None
+        self.task: loop.spawn | None = None
+
+    def __enter__(self) -> None:
+        from trezor.ui.layouts.progress import progress
+
+        self.layout = progress(title=self.title, description=TR.k1n1__wait)
+        self.layout.start()
+        self.task = loop.spawn(self._report(self.layout, utime.ticks_ms()))
+
+    def __exit__(self, exc_type: Any, exc_val: Any, tb: Any) -> None:
+        assert self.layout is not None and self.task is not None
+        self.task.close()
+        self.layout.stop()
+        self.layout.layout.__exit__(exc_type, exc_val, tb)
+        self.layout = None
+        self.task = None
+
+    async def _report(self, layout: ProgressLayout, started: int) -> None:
+        s = loop.sleep(40)
+        while True:
+            await s
+            elapsed = utime.ticks_diff(utime.ticks_ms(), started)
+            value = elapsed * 1000 // self.duration_ms
+            layout.report(min(value, 1000), TR.k1n1__wait)
+            if value >= 1000:
+                break
+
+
 class K1N1Context:
     def __enter__(self) -> Self:
         self._uid: bytes | None = None
         self.pin: str | None = None
         self.secure_channel = False
         self.conn: nfc.TagConnection | None = None
-        self.progress_obj: ProgressLayout | None = None
-        self.progress_task: loop.spawn | None = None
         log.debug(__name__, "K1N1 exchange start")
         nfc.start_discovery()
         return self
@@ -60,13 +96,6 @@ class K1N1Context:
             self.conn = None
         self._uid = None
         self.pin = None
-
-        if self.progress_task:
-            self.progress_task.close()
-            self.progress_task = None
-        if self.progress_obj:
-            self.progress_obj.stop()
-            self.progress_obj = None
 
         if exc_type is None:
             io.haptic.haptic_play(nfc.HAPTIC_SUCCESS)
@@ -225,28 +254,13 @@ class K1N1Context:
         io.haptic.haptic_play(nfc.HAPTIC_FOUND)
         return await self.uid()
 
-    def show_progress(self, title: str, handshake: bool = True, n_ops: int = 1) -> None:
-        from trezor.ui.layouts.progress import progress
-
+    def show_progress(
+        self, title: str, handshake: bool = True, n_ops: int = 1
+    ) -> _Progress:
+        """Context manager showing progress while the exchange runs."""
         # upper bound estimate of the duration of N operations in ms
         duration_ms = int(handshake) * 1800 + (n_ops * 130)
-
-        self.progress_obj = progress(title=title, description=TR.k1n1__wait)
-        self.progress_obj.start()
-        started = utime.ticks_ms()
-
-        async def nfc_progress_task() -> None:
-            s = loop.sleep(40)
-            while True:
-                await s
-                elapsed = utime.ticks_diff(utime.ticks_ms(), started)
-                value = elapsed * 1000 // duration_ms
-                assert self.progress_obj is not None
-                self.progress_obj.report(min(value, 1000), TR.k1n1__wait)
-                if value >= 1000:
-                    break
-
-        self.progress_task = loop.spawn(nfc_progress_task())
+        return _Progress(title, duration_ms)
 
 
 ctx = K1N1Context()

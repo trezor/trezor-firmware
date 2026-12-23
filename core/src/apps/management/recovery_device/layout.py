@@ -391,8 +391,8 @@ else:
         # continue K1N1 communication (the tag is connected)
 
         try:
-            ctx.show_progress(title=TR.k1n1__reading)
-            share = await ctx.read_share()
+            with ctx.show_progress(title=TR.k1n1__reading):
+                share = await ctx.read_share()
             if share is None:
                 raise RetryRead(TR.k1n1__err_empty)
         except ValueError:
