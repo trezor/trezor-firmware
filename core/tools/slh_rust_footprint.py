@@ -98,6 +98,16 @@ SCHEMES = {
     "minimal": "",
     "default": "SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 "
     "SLH_MAX_N=20 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53",
+    # default with one more set: the two a flash-constrained model is
+    # evaluated with (SLH-DSA-SHA2-128f; FIPS 205's SLH-DSA-SHAKE-128s, which
+    # the C has with SLH_HASH_KECCAK=1 and the Rust firmware signer with
+    # SLH_RUST_SHAKE=1).
+    "default+128f": "SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 "
+    "SLH_HAVE_128F=1 SLH_MAX_N=20 SLH_MAX_D=22 SLH_MAX_K=33 SLH_MAX_TREE_H=20 "
+    "SLH_MAX_WOTS_LEN=53",
+    "default+shake-128s": "SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 "
+    "SLH_HASH_KECCAK=1 SLH_RUST_SHAKE=1 SLH_MAX_N=20 SLH_MAX_K=18 SLH_MAX_TREE_H=20 "
+    "SLH_MAX_WOTS_LEN=53",
     "+leansphincs160": "SLH_HAVE_LEANSPHINCS160=1 SLH_HASH_KECCAK=1 SLH_MAX_N=20 SLH_MAX_K=17 "
     "SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=40",
     "+bonsai": "SLH_HAVE_BONSAI=1 SLH_MAX_N=20 SLH_MAX_K=18 SLH_MAX_TREE_H=20 "
@@ -133,6 +143,7 @@ _RUST_BUILD = ("rust/trezor-slh/build.rs",)
 _BLAKE2S = ((_CONFIG, "SLH_HASH_BLAKE2S"), (_RUST_BUILD, "SLH_HASH_BLAKE2S"))
 REQUIRES = {
     "+128f": ((_CONFIG, "SLH_HAVE_128F"), (_RUST_BUILD, "SLH_HAVE_128F")),
+    "default+128f": ((_CONFIG, "SLH_HAVE_128F"), (_RUST_BUILD, "SLH_HAVE_128F")),
     "+blake2s-128s": _BLAKE2S,
     "+blake2s-128f": ((_CONFIG, "SLH_HAVE_128F"), (_RUST_BUILD, "SLH_HAVE_128F"))
     + _BLAKE2S,
