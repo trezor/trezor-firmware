@@ -32,15 +32,6 @@ def _decode_share(val: bytes) -> bytes:
     return val.rstrip(b"\x00")
 
 
-async def progress_task(progress_cb: ProgressCallback | None) -> None:
-    if not progress_cb:
-        return
-    s = loop.sleep(40)
-    while True:
-        await s
-        progress_cb()
-
-
 class K1N1Context:
     def __enter__(self) -> Self:
         self.pin: str | None = None
@@ -58,24 +49,16 @@ class K1N1Context:
             self.conn = None
         self.pin = None
 
-    async def _wait_for_event(
-        self, awaited_event: int, progress_cb: ProgressCallback | None = None
-    ) -> None:
+    async def _wait_for_event(self, awaited_event: int) -> None:
         nfc = loop.wait(io.NFC_EVENT)
-        pt = loop.spawn(progress_task(progress_cb))
-        try:
-            while True:
-                event = await nfc
-                if __debug__:
-                    log.debug(__name__, "NFC event: %s", event)
-                if event == awaited_event:
-                    return
-        finally:
-            pt.close()
+        while True:
+            event = await nfc
+            if __debug__:
+                log.debug(__name__, "NFC event: %s", event)
+            if event == awaited_event:
+                return
 
-    async def _ensure_secure_channel(
-        self, progress_cb: ProgressCallback | None = None
-    ) -> None:
+    async def _ensure_secure_channel(self) -> None:
         assert self.conn is not None
         if self.secure_channel:
             return
@@ -93,18 +76,17 @@ class K1N1Context:
         while not self.conn.setup(
             static_private_key, static_public_key, self.pin, verify_cert
         ):
-            await self._wait_for_event(io.NFC_TRANSCEIVE_DONE, progress_cb)
+            await self._wait_for_event(io.NFC_TRANSCEIVE_DONE)
         self.secure_channel = True
 
     async def _command(
         self,
         ins: int,
         data: AnyBytes | None,
-        progress_cb: ProgressCallback | None = None,
     ) -> bytes | None:
         assert self.conn is not None
         self.conn.send_command(ins, data)
-        await self._wait_for_event(io.NFC_TRANSCEIVE_DONE, progress_cb)
+        await self._wait_for_event(io.NFC_TRANSCEIVE_DONE)
         return self.conn.recv_response()
 
     async def connect(self) -> None:
@@ -114,12 +96,10 @@ class K1N1Context:
         self.conn = nfc.connect()
         log.debug(__name__, "Connected to %s", utils.hexlify_if_bytes(self.conn.uid()))
 
-    async def read_share(
-        self, progress_cb: ProgressCallback | None = None
-    ) -> bytes | None:
-        await self._ensure_secure_channel(progress_cb)
+    async def read_share(self) -> bytes | None:
+        await self._ensure_secure_channel()
         try:
-            val = await self._command(nfc.READ_SEED, data=None, progress_cb=progress_cb)
+            val = await self._command(nfc.READ_SEED, data=None)
             if val is not None:
                 return _decode_share(val)
             return None
@@ -129,16 +109,14 @@ class K1N1Context:
                 return None
             raise
 
-    async def write_share(
-        self, value: AnyBytes, progress_cb: ProgressCallback | None = None
-    ) -> None:
-        await self._ensure_secure_channel(progress_cb)
+    async def write_share(self, value: AnyBytes) -> None:
+        await self._ensure_secure_channel()
         value = _encode_share(value)
-        await self._command(nfc.WRITE_SEED, data=value, progress_cb=progress_cb)
+        await self._command(nfc.WRITE_SEED, data=value)
 
-    async def uid(self, progress_cb: ProgressCallback | None = None) -> bytes:
+    async def uid(self) -> bytes:
         """Read card UID as bytes."""
-        val = await self._command(nfc.GET_UID, data=None, progress_cb=progress_cb)
+        val = await self._command(nfc.GET_UID, data=None)
         if val is None or len(val) == 0:
             raise ValueError("Card has no UID")
         return val
