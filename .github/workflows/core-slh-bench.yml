@@ -700,8 +700,8 @@ jobs:
               fi
               echo; echo "### Fast"; echo
               $UV_RUN core/tools/slh_bench_summary.py slh-bench-fast.json || echo "(no timings)"
-              # The Rust signer (T3W1): its flash per part and its time
-              # against the C's in the same image.
+              # The Rust signer: its flash per part and its time against
+              # the C's in the same image.
               if ls slh-rust-footprint-*.json >/dev/null 2>&1; then
                 echo; echo "### Rust against C"; echo
                 python3 - <<'PYEOF' || echo "(no Rust results)"

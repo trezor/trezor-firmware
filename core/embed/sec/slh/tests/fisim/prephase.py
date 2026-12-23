@@ -177,7 +177,10 @@ def fnv_digest(uid, data):  # digest_stub in Python (its first ULEN bytes are ke
 
 # --- run to the target step -------------------------------------------------
 uc = new_uc()
-S = syms["g_session"]
+# The dispatcher's session: its own, or with the Rust signer in the image
+# the room the two share (SLH_SHARED_SESSIONS, the glue's symbol).
+S = syms.get("slh_session_room", syms.get("g_session"))
+assert S, "no g_session or slh_session_room in the ELF"
 P = syms["slh_params_128s"]
 uc.mem_write(KEY, bytes((i * 11 + 3) & 0xFF for i in range(64)))
 uc.mem_write(MSG, b"SLH fault simulation message 32.")

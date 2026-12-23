@@ -383,6 +383,18 @@ def stack(cis: list[Path]) -> dict:
     }
 
 
+def shared_room(map_path: Path) -> int:
+    """Bytes of the session room the C signer shares with the Rust one
+    (SLH_SHARED_SESSIONS): the Rust glue's object defines it, so it is not
+    in the slh_*.o objects' .bss; 0 where the C signer has its own."""
+    m = re.search(
+        r"^ \.bss\.slh_session_room\s*\n?\s+0x[0-9a-f]+\s+0x([0-9a-f]+)\s",
+        map_path.read_text(),
+        re.M,
+    )
+    return int(m.group(1), 16) if m else 0
+
+
 def footprint(model: str) -> dict:
     art = CORE / "build" / "artifacts" / model.upper()
     res = {}
@@ -390,6 +402,11 @@ def footprint(model: str) -> dict:
         if not (art / f"{world}.map").exists():
             continue
         r = linked(art / f"{world}.map")
+        room = shared_room(art / f"{world}.map")
+        if room:
+            # The C sessions live there: RAM of the signer as before.
+            r["ram"] += room
+            r["shared_room"] = room
         with tempfile.TemporaryDirectory() as tmp:
             cis = replay(art / f"{world}.cc.json", Path(tmp))
             if cis:
