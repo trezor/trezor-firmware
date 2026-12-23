@@ -30,7 +30,7 @@ what the host tests do not hold in place.
 
 usage: mutate.py [--signer c|rust] [--jobs N] [--max-minutes M] [--list]
                  [--only SUBSTRING] [--since GIT-REF] [--sets 128f,128s,...]
-                 [--out DIR]
+                 [--gate] [--out DIR]
 Writes <out>/mutants-<signer>.{md,json} (default: ./mutants). Exits 0 unless
 the unchanged sources fail their own tests (2).
 """
@@ -96,6 +96,10 @@ SETS = str(opt("--sets", "128f,128s")).split(",")
 # Only the lines changed since a git ref (a quick run on a change; the full
 # run in CI covers the rest).
 SINCE = opt("--since")
+# Exit 1 unless every change is killed, allowed, of no effect or did not
+# build: a survivor or a change the tests never reach that the allowlist does
+# not explain, or one the time limit left unjudged, fails.
+GATE = bool(opt("--gate", False, flag=True))
 
 
 def changed_lines(ref):
@@ -562,8 +566,27 @@ def main():
     }
     judged = count["killed"] + count["survived"] + count["allowed"]
     title = "C" if SIGNER == "c" else "Rust"
+    open_ = count["survived"] + count["not reached"]
+    failed = GATE and (open_ > 0 or count["not run"] > 0)
+    if open_:
+        verdict_line = (
+            f"**Result: {'FAIL' if GATE else 'report'}.** {open_} change(s) no host test "
+            "notices and the allowlist does not explain (listed below): protect the line "
+            "with a test, or explain it in `mutants_allow.txt`."
+        )
+    elif count["not run"]:
+        verdict_line = (
+            f"**Result: {'FAIL, no verdict' if GATE else 'report'}.** {count['not run']} "
+            "change(s) not judged before the time limit: rerun."
+        )
+    else:
+        verdict_line = (
+            "**Result: pass.** Every change is noticed by a test or explained."
+        )
     md = [
         f"### Countermeasures removed one at a time: the {title} signer (`{REL}`)",
+        "",
+        verdict_line,
         "",
         f"{len(rows)} mutants in the release path's functions: **{count['killed']} killed** "
         f"(the host fault tests fail), **{count['survived']} survived** (the tests execute "
@@ -609,7 +632,7 @@ def main():
         f"{count['no effect']} no effect, {count['invalid']} did not build, "
         f"{count['not run']} not run; {time.time() - t0:.0f} s"
     )
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

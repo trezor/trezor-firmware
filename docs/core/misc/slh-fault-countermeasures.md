@@ -438,7 +438,7 @@ work).
 Beyond the host tests and the instruction-level simulation below, three
 layers look for what those cannot see, for the C and the Rust signer
 (`core/embed/sec/slh/tests/fisim/README.md`, The fault tests in layers; CI
-reports all three, none gates):
+runs all three; layers 1 and 3 gate, layer 2 reports):
 
 1. calls skipped anywhere in the two passes of a signature
    (`call_skips.py`): a check passed by not running what it compares;

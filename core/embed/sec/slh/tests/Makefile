@@ -495,7 +495,8 @@ stack_scrub_unicorn:
 
 # The countermeasures removed one at a time, on a scratch copy of the
 # sources: which removals the host fault tests notice (mutate.py;
-# SIGNER=c or rust, MUTATE_ARGS e.g. --max-minutes 60). Reported.
+# SIGNER=c or rust, MUTATE_ARGS e.g. --max-minutes 60, --since <ref>, --gate:
+# CI gates on it).
 SIGNER ?= c
 mutants:
 	$(PYTHON) mutate.py --signer $(SIGNER) $(MUTATE_ARGS)

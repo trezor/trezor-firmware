@@ -114,3 +114,10 @@ rust | wipe(&mut second); | call removed | the whole-signature mode (--sets whol
 rust | if !config::COUNT_REFUSALS && faulty && self.msg_unchanged(msg) { | condition forced | the whole-signature mode (--sets whole)
 rust | self.d.checked_w = CHECKED_W ^ w2 ^ OK_WORD; | update removed | the whole-signature mode (--sets whole)
 rust | if ok { | condition forced false | the whole-signature mode's token (--sets whole)
+#
+# Kept visible: a refusal already counted in its step (by an earlier check)
+# is not counted twice; no host test makes a step that refuses twice.
+rust | && same | conjunct removed | TEST GAP: no host test makes a step refuse twice
+# The whole-signature mode's verdict hook (the same text as the per-root
+# mode's, whose change is killed).
+rust | if test_skip(plat, 2) { | condition forced false | the whole-signature mode (--sets whole)

@@ -91,17 +91,24 @@ STEP="the deterministic sweep (glitch_sweep.py)"
 # cannot see: a check passed by not running what it compares. The C signer
 # with the stubs, then with the image's own unit_digest (the calls inside it
 # too); the Rust signer with its digests as in the image, without the calls
-# the hash library makes itself. Reported only; each run ends at
-# CALL_SKIPS_SECONDS and says how far it came.
+# the hash library makes itself. Gated: a leak fails the job, and so does a
+# run the time limit (CALL_SKIPS_SECONDS) stopped before every subset was
+# tried. (--partial, the route still open, is not run here: README.md.)
 STEP="the skipped calls (call_skips.py)"
 CS=("${PY[@]}" "$HERE/call_skips.py" "$ELF" "$OUT/stubs" --k "${CALL_SKIPS:-3}"
-    --max-seconds "${CALL_SKIPS_SECONDS:-900}")
+    --max-seconds "${CALL_SKIPS_SECONDS:-1800}")
+cs_status=0
+cs_run() {  # the worst exit code of the runs: 0 pass, 1 leak, 3 no verdict
+  local rc=0
+  "$@" || rc=$?
+  if [ "$rc" = 1 ] || { [ "$rc" != 0 ] && [ "$cs_status" = 0 ]; }; then cs_status=$rc; fi
+}
 if [ "$SIGNER" = c ]; then
-  "${CS[@]}" --json call_skips.json > call_skips.log 2>&1 || true
-  "${CS[@]}" --real-digest --json call_skips_digest.json > call_skips_digest.log 2>&1 || true
+  cs_run "${CS[@]}" --json call_skips.json > call_skips.log 2>&1
+  cs_run "${CS[@]}" --real-digest --json call_skips_digest.json > call_skips_digest.log 2>&1
 else
-  "${CS[@]}" --rust --not-in '^(sha256_|hmac_sha256_)' --json call_skips.json \
-    > call_skips.log 2>&1 || true
+  cs_run "${CS[@]}" --rust --not-in '^(sha256_|hmac_sha256_)' --json call_skips.json \
+    > call_skips.log 2>&1
 fi
 
 STEP="the summary (summarize.py)"
@@ -127,10 +134,19 @@ set +e
   --title "${TITLE:-$MODEL $WORLD${SUFFIX:+, Rust}}"
 gate=$?
 set -e
+case "$cs_status" in
+  0) cs_result="pass: no subset leaks" ;;
+  1) cs_result="FAIL, a finding: a subset leaks (below)"; gate=1 ;;
+  *) cs_result="FAIL, no verdict: stopped at the time limit or did not run (rerun)"; gate=1 ;;
+esac
+if [ "$cs_status" != 0 ]; then
+  # The summary's first line says it too: the job's result is this one.
+  sed -i "0,/^\*\*Result: pass\.\*\*.*/s//**Result: FAIL.** The skipped-calls campaign: $cs_result./" summary.md
+fi
 if [ -f call_skips.log ]; then
   {
     echo
-    echo "### Skipped calls over the whole signature (reported, not gated)"
+    echo "### Skipped calls over the whole signature (gated): $cs_result"
     echo
     echo "Up to ${CALL_SKIPS:-3} calls not made anywhere in the two passes, on top of the"
     echo "corrupted unit: every subset. A subset that leaks is a route by which the"

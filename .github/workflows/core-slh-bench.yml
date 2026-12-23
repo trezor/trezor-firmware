@@ -215,7 +215,7 @@ jobs:
   fault_sim:
     name: Fault simulation (${{ matrix.model }} ${{ matrix.world }}${{ matrix.variant && format(', {0}', matrix.variant) || '' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 100  # with the skipped calls' campaigns (15 min each at most)
+    timeout-minutes: 130  # with the skipped calls' campaigns (30 min each at most)
     strategy:
       fail-fast: false
       matrix:
@@ -396,13 +396,13 @@ jobs:
 
   # Layer 3: the countermeasures removed one at a time, on a scratch copy of
   # the sources (mutate.py): which removals the host fault tests notice.
-  # A survivor is a line those tests do not hold in place. Reported, not
-  # gated.
+  # A survivor is a line those tests do not hold in place. Gated: a survivor
+  # or an unreached change that tests/mutants_allow.txt does not explain, or
+  # a change left unjudged by the time limit, fails the job.
   mutants:
     name: Countermeasures removed one at a time (${{ matrix.signer }})
     runs-on: ubuntu-latest
-    timeout-minutes: 150
-    continue-on-error: true
+    timeout-minutes: 170
     strategy:
       fail-fast: false
       matrix:
@@ -418,7 +418,7 @@ jobs:
       - name: The removals
         run: |
           $NIX_RUN make -C core/embed/sec/slh/tests mutants PYTHON="uv run python" \
-            SIGNER=${{ matrix.signer }} MUTATE_ARGS="--jobs 4 --max-minutes 110 --out $PWD/mutants"
+            SIGNER=${{ matrix.signer }} MUTATE_ARGS="--jobs 4 --max-minutes 150 --gate --out $PWD/mutants"
       - name: Summary
         if: always()
         run: cat "mutants/mutants-${{ matrix.signer }}.md" >> "$GITHUB_STEP_SUMMARY" || true

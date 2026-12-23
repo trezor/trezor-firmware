@@ -44,7 +44,8 @@ it tried of how many (the larger subsets come last).
 usage: call_skips.py <secmon.elf|kernel.elf> <stubs_dir> [--rust] [--layer J]
                      [--k K] [--real-digest] [--not-in REGEX]
                      [--max-seconds N] [--json out.json] [--debug]
-Exits 1 if a subset leaks.
+Exits 1 if a subset leaks, 3 if the time limit stopped it before every subset
+was tried (no verdict), else 0.
 """
 
 import itertools
@@ -727,4 +728,5 @@ if isinstance(JSON, str):
             indent=1,
         )
     )
-sys.exit(1 if leaks else 0)
+# 1: a leak; 3: stopped at the time limit with none found (no verdict).
+sys.exit(1 if leaks else 3 if stopped is not None else 0)

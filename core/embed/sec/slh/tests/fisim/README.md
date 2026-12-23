@@ -84,7 +84,7 @@ need `check_skips.py`.
 
 The simulator's campaigns and the sweep above fault one step of the second
 pass. Three more layers look at what they cannot, for the C and the Rust
-signer; CI runs all three and reports them, none gates
+signer; CI runs all three: layers 1 and 3 gate, layer 2 reports
 (`.github/workflows/core-slh-bench.yml`).
 
 | layer | what it finds | tool | CI |
@@ -192,7 +192,9 @@ reached: the whole-signature mode's final check (`--sets whole`).
 What each stage needs and how long it takes on one machine (T3W1 builds;
 nix-shell, the repo's venv). Each stage is independent; CI runs all of them
 on every push to an SLH branch (`.github/workflows/core-slh-bench.yml`),
-reported, none gated but the simulator's single faults and the sweep.
+gated: the simulator's single faults, the sweep, the skipped calls (layer 1,
+not `--partial`) and the removal check (layer 3, survivors the allowlist does
+not explain); reported: the rest.
 
 | stage | finds | command | time |
 |---|---|---|---|
