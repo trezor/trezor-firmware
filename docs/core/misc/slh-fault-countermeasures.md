@@ -305,12 +305,93 @@ The verdict word read twice and the release token are always on.
 
 | mode | how | RAM | when |
 |---|---|---|---|
-| **recomputation with per-root comparison** (default) | pass 1 keeps a SHA-256 per unit; pass 2 compares each unit before release | 32 B per unit: 672 B for 128s and SHRINCS | ships |
+| **recomputation with per-root comparison** (default) | pass 1 keeps 8 bytes of a SHA-256 per unit; pass 2 compares each unit before release | 8 B per unit: 168 B for 128s and SHRINCS | ships |
 | signature recomputation (`SLH_WHOLE_UNIT_CHECK=0`) | the whole signature twice in the signer's buffer, compared at the end (Genêt; RFC 9814 §5) | a signature buffer (7.9 KB for 128s) | comparison |
 | interleaved subtree recomputation (`SLH_REDUNDANT_PER_STEP=1`) | each part twice, back to back (Castelnovi, Martinelli, Prest; BIP 363) | a part buffer | comparison |
 
 The default keeps the two computations a whole pass apart in time, checks
 every unit before it leaves and needs no signature buffer.
+
+## The per-unit digest: 8 bytes
+
+Pass 1 keeps the first 8 bytes of each unit's SHA-256
+(`SLH_UNIT_SHA_LEN`), not all 32. The table has k + d entries, 55 with
+128f's limits, and with every byte kept SLH-DSA-SHA2-128f beside the
+20-byte sets did not fit the T3T1 kernel's RAM (116 B over).
+
+| session, C signer (`sizeof`, Cortex-M33) | 32 B kept | 8 B kept |
+|---|--:|--:|
+| 128s and SHRINCS | 2,080 B | 1,576 B |
+| with leanSPHINCS-160 and Bonsai (CI's default) | 3,120 B | 2,520 B |
+| with those and 128f | 4,472 B | 3,152 B |
+| 128s, SHRINCS and 128f | 3,552 B | 2,232 B |
+
+What the length decides, and what it does not:
+
+- A unit that a fault changed in the second pass only is released if its
+  digest agrees with the first pass's in the bytes kept: 2^-64 a try.
+- A try is a fault injected into a signature on the device, never a
+  computation. The unit worth releasing (a one-time key's second
+  signature, another FORS secret) holds values the attacker does not have,
+  so its digest cannot be worked out ahead, and no fault or message chosen
+  for it. A miss is a refusal, which the lockout counts.
+- It is no collision search: the stored digest is one given value, not one
+  of a pair to be found.
+- A fault in the first pass only releases nothing faulty: what leaves is
+  the second pass's unit.
+- The same fault in both passes agrees at any length. The shuffles and the
+  delays are there for that, not the digest.
+- The infection takes the same bytes as the comparison, so its mask is
+  nothing exactly where the comparison agrees. The comparison's bound is a
+  constant in the code (one mode and one length a build), not a count in a
+  register that a fault could shorten.
+
+| bytes kept | a try | a year of nothing but faulted signatures on one device (128f, a second each) | with the persistent count (10 tries a wipe) |
+|--:|--:|--:|--:|
+| 32 | 2^-256 | none | none |
+| **8** | 2^-64 | 2^-39 | 5 × 10^-19 |
+| 4 | 2^-32 | 0.7% | 2 × 10^-9 |
+
+4 bytes is possible (`SLH_UNIT_SHA_LEN=4`): a try is still a fault on the
+device, one release in about 136 years of them. It is not recommended:
+that is near 1% a year against one device from single faults; the lockout
+does not close the gap, as it counts a boot's refusals and a reset starts
+it again (the persistent count would); and it saves only 4 more bytes an
+entry (220 B of the 1,760). A production build does not compile with
+fewer than 8. `SLH_UNIT_SHA_LEN=32` keeps every byte, as before the
+switch. At 8 bytes the digest is far from the weakest part: the same fault
+in both passes succeeds for about 0.5% of effective fault pairs (the
+shuffles' section).
+
+An independent review of the change (2026-12-23) found no route on which
+8 bytes give more than 2^-64 a try, and set the conditions it follows: one
+length a build, a constant in the code; the comparison, the copy check and
+the infection on the same bytes; and a digest left uncomputed never equal
+to an entry left unwritten (below).
+
+### A digest left uncomputed
+
+A unit's digest is taken in three places: for the table, for the verdict
+and for the copy check. Each starts from its own pattern (`0xA5`, `0x5A`,
+`0xC3`), and a table entry never written is zero. Before, all four were
+zero: with the three calls skipped (and the unit faulted, four faults in
+all) everything agreed, the mask was nothing and the faulty unit left
+uncounted. Now a skipped call, a skipped last step of the hash or a
+skipped store leaves values that agree with none of the others. The host
+tests check it (`two_fault_test`, skip 4; `faults.rs`), and fail with the
+patterns set to zero.
+
+Not covered, and independent of the length: the same step skipped inside
+all three hash computations so that none covers the unit's bytes (the
+update skipped: three skips and the fault). The digests are then real and
+equal. The answers are the absorbed length in the verdict, or a
+verification of the finished signature, which the per-root recomputation
+does not run (see Not done).
+
+The digests that are not per unit (the message's, the signature
+recomputation's) stay 32 bytes: 64 B a session, and the message is the
+caller's choice, where 8 bytes of a digest can be made to collide (2^32
+work).
 
 ## Cost
 
@@ -411,6 +492,8 @@ In `inc/sec/slh_config.h`; set per build with `SLH_DEFINES_SECURE`.
   and `make production_rust` in `tests/`, and switches.sh's `production`.
 - `SLH_WHOLE_UNIT_CHECK`, `SLH_REDUNDANT_PER_STEP`, `SLH_WHOLE_PASS1_HASH`:
   the mode.
+- `SLH_UNIT_SHA_LEN`: the bytes kept of each unit's SHA-256 (8; 4 to 32,
+  production 8 or more), for both signers.
 - `SLH_FAULT_HARDENING`, `SLH_FAULT_LIMIT`: the comparison hardening and the
   lockout.
 - `SLH_SHUFFLE_FORS`, `SLH_SHUFFLE_WOTS`: the shuffles.
@@ -484,5 +567,14 @@ In `inc/sec/slh_config.h`; set per build with `SLH_DEFINES_SECURE`.
   message or top cache the coreapp or the kernel changes during a
   signature then counts as a detection. Both hold the inputs (the
   coreapp's work buffer, between steps), and both are trusted for this.
-- **Smaller per-unit state.** 16-byte unit digests would halve the unit
-  digests' RAM (336 B saved for 128s and SHRINCS) at the same security.
+- **No verification of the finished signature in the default mode.** The
+  per-root recomputation compares each unit before it is written to the
+  caller's buffer and reads nothing back, so the step that completes the
+  second pass checks only that every unit was done once, to the length
+  (the signature recomputation verifies as well). A verification at the
+  end would have to read the signature from the caller's buffer, which the
+  callers' trust allows. It would catch what the per-unit comparison
+  cannot: the same step skipped inside every digest of a unit (A digest
+  left uncomputed, above). It would not catch a fault whose signature
+  verifies, the grafting attack's own. Found by the review of the 8-byte
+  digests (2026-12-23); open.

@@ -62,11 +62,28 @@ def layout(typedef):
             t = die.get_DIE_from_attribute("DW_AT_type")
             off = {m.attributes["DW_AT_name"].value.decode(): m.attributes["DW_AT_data_member_location"].value
                    for m in t.iter_children() if m.tag == "DW_TAG_member"}
+            DIMS.update({(typedef, m.attributes["DW_AT_name"].value.decode()): array_dims(m)
+                         for m in t.iter_children() if m.tag == "DW_TAG_member"})
             return off, t.attributes["DW_AT_byte_size"].value
     sys.exit(f"no {typedef} in the DWARF of slh_signer.c")
 
 
+def array_dims(member):
+    """An array member's dimensions, outermost first ([] for no array)."""
+    dims, t = [], member.get_DIE_from_attribute("DW_AT_type")
+    while t.tag == "DW_TAG_array_type":
+        for c in t.iter_children():
+            if c.tag == "DW_TAG_subrange_type":
+                a = c.attributes
+                dims.append(a["DW_AT_count"].value if "DW_AT_count" in a else a["DW_AT_upper_bound"].value + 1)
+        t = t.get_DIE_from_attribute("DW_AT_type")
+    return dims
+
+
+DIMS = {}
 OFF, SESSION_SIZE = layout("slh_sign_session")
+# the bytes the signer keeps of a unit's digest (SLH_UNIT_SHA_LEN): unit_sha[k + d][ULEN]
+ULEN = DIMS[("slh_sign_session", "unit_sha")][-1]
 # slh_params' layout moves with the limits (height[SLH_MAX_D], live[SLH_MAX_D])
 PARAMS_OFF, _ = layout("slh_params")
 syms, sizes = {}, {}
@@ -147,7 +164,7 @@ def call(uc, fn, *args):
     return uc.reg_read(UC_ARM_REG_R0)
 
 
-def fnv_digest(uid, data):  # digest_stub in Python
+def fnv_digest(uid, data):  # digest_stub in Python (its first ULEN bytes are kept)
     h = (0x811C9DC5 ^ uid) & 0xFFFFFFFF
     for b in data:
         h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
@@ -227,7 +244,7 @@ res["fault"] = dict(ret=r, leak=got == F, any_f_word=any(got[i:i + 4] == F[i:i +
 
 restore(uc)
 w32(uc, CTL, J)
-uc.mem_write(S + OFF["unit_sha"] + 32 * uid, fnv_digest(uid, F))
+uc.mem_write(S + OFF["unit_sha"] + ULEN * uid, fnv_digest(uid, F)[:ULEN])
 pos_ram_session = bytes(uc.mem_read(S, SESSION_SIZE))
 r = call(uc, syms["slh_sign_step"], S)
 got = bytes(uc.mem_read(SIG + place, ln))

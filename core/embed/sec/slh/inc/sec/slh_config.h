@@ -175,10 +175,11 @@
 
 // Redundant computation, three modes:
 //   per-root recomputation (default, SLH_WHOLE_UNIT_CHECK): two passes a
-//     pass apart; pass 1 keeps a SHA-256 per unit (FORS tree, layer), pass 2
-//     recomputes each unit and releases it only if it matches. Genet (TCHES
-//     2023) with the per-root comparison of Castelnovi, Martinelli, Prest
-//     (PQCrypto 2018) and BIP 363.
+//     pass apart; pass 1 keeps a digest per unit (FORS tree, layer: bytes of
+//     its SHA-256, SLH_UNIT_SHA_LEN below), pass 2 recomputes each unit and
+//     releases it only if it matches. Genet (TCHES 2023) with the per-root
+//     comparison of Castelnovi, Martinelli, Prest (PQCrypto 2018) and
+//     BIP 363.
 //   signature recomputation (SLH_WHOLE_UNIT_CHECK=0): the whole signature
 //     twice in a buffer of the signer's world, compared at the end (Genet;
 //     RFC 9814, section 5); SLH_WHOLE_PASS1_HASH: pass 1 only hashed.
@@ -195,6 +196,47 @@
 #endif
 #if SLH_WHOLE_UNIT_CHECK && SLH_WHOLE_PASS1_HASH
 #error "SLH_WHOLE_UNIT_CHECK and SLH_WHOLE_PASS1_HASH exclude each other"
+#endif
+
+// How many bytes of each unit's SHA-256 the per-root recomputation keeps
+// from pass 1 and compares in pass 2: 8. The table has k + d entries (55
+// with 128f's limits: 1,760 B of the session at 32 bytes, 440 B at 8), and
+// with every byte kept 128f beside the 20-byte sets did not fit the T3T1
+// kernel's RAM.
+//   What the length decides: a unit that a fault changed in the second pass
+//   only is released if its digest happens to agree with the first pass's
+//   in these bytes, 2^-64 a try at 8. A try is a fault injected into a
+//   signature on the device, never a computation: the unit worth releasing
+//   (a one-time key's second signature, another FORS secret) holds values
+//   the attacker does not have, so its digest cannot be worked out ahead
+//   and no fault or message chosen for it; and a miss is a refusal, which
+//   the lockout counts (SLH_FAULT_LIMIT a boot). It is no collision search
+//   either: the stored digest is one given value, not one of a pair to be
+//   found. The same fault in both passes agrees at any length: the shuffles
+//   and the delays are there for that, not the digest. Reviewed
+//   independently (2026-12-23): no route found on which 8 bytes give more
+//   than 2^-64 a try.
+//   4 bytes is possible, and the range below takes it: a try is still a
+//   fault on the device, and 2^-32 a try is one release in about 136 years
+//   of nothing but faulted 128f signatures (a second each; 128s takes
+//   seven). Not recommended: that is near 1% a year against one device
+//   from single faults, where 8 bytes leave 2^-39; the lockout does not
+//   close the gap, as it counts a boot's refusals and a reset starts it
+//   again (the persistent count, SLH_FAULT_STORE, would: 10 tries a wipe);
+//   and it saves only 4 more bytes an entry (220 B of the 1,760). No
+//   production build compiles with fewer than 8.
+//   32 keeps every byte (the signer before this switch).
+// The digests that are not per unit (msg_sha, the signature recomputation's
+// first) stay 32 bytes: 64 B a session, and the message is the caller's
+// choice, where 8 bytes of a digest can be made to collide (2^32 work).
+#ifndef SLH_UNIT_SHA_LEN
+#define SLH_UNIT_SHA_LEN 8
+#endif
+#if SLH_UNIT_SHA_LEN < 4 || SLH_UNIT_SHA_LEN > 32
+#error "SLH_UNIT_SHA_LEN: 4 to 32 bytes of each unit's SHA-256"
+#endif
+#if SLH_PRODUCTION && SLH_UNIT_SHA_LEN < 8
+#error "production builds keep 8 bytes or more of each unit's SHA-256"
 #endif
 
 // Comparison hardening against a second fault that skips a computation or

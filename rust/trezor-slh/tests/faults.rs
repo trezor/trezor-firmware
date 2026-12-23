@@ -320,14 +320,19 @@ fn two_faults_and_lockout() {
     let s = seed();
     let mode = Steps::FORS_TREES | Steps::REDUNDANT;
     let hardened = config::HARDEN_POISON && config::HARDEN_COUNTS && config::HARDEN_INFECT;
-    // Bit 1 skips the second computation, bit 2 the verdict, 3 both.
-    for skip in 1..=3u32 {
+    // Bit 1 skips the second computation, bit 2 the verdict, 3 both. Bit 4
+    // (the per-root recomputation): no digest of a unit computed, the fault
+    // in the second pass; the digests keep their patterns, which agree with
+    // nothing, so the second pass is refused whatever it computed.
+    let last = if config::WHOLE_UNIT_CHECK { 4 } else { 3 };
+    for skip in 1..=last {
         let mut worst = 0;
         for permille in [50u64, 300, 700, 950] {
             let mut sig = vec![0u8; len];
             let mut plat = Mock::new();
             plat.state.hooks.skip = skip;
-            fb.arm(calls * permille / 1000);
+            let pass = if skip == 4 { calls } else { 0 };
+            fb.arm(pass + calls * permille / 1000);
             let mut seen = 0;
             let mut steps_seen = vec![];
             let r = stepped(
@@ -353,8 +358,10 @@ fn two_faults_and_lockout() {
             if r.len != 0 {
                 seen = seen.max(classify(p, &sig, &good, &plat));
             }
+            assert!(skip != 4 || r.len == 0, "uncomputed unit digests agree");
             worst = worst.max(seen);
         }
+        assert!(skip != 4 || worst == 0, "uncomputed unit digests release");
         assert!(
             !hardened || worst < 2,
             "two faults (skip {skip}): a faulty output leaks"

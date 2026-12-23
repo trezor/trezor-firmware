@@ -114,9 +114,13 @@ fn main() {
              pub const MAX_K: usize = {max_k};\n\
              /// Largest tree height, hypertree layer or FORS (SP 800-230 128-24: 24).\n\
              pub const MAX_TREE_H: usize = {};\n\
-             /// Most WOTS chains (SP 800-230 128-24: 68).\npub const MAX_WOTS_LEN: usize = {};\n",
+             /// Most WOTS chains (SP 800-230 128-24: 68).\npub const MAX_WOTS_LEN: usize = {};\n\
+             /// Bytes of each unit's SHA-256 the per-root recomputation keeps\n\
+             /// (SLH_UNIT_SHA_LEN; lib.rs says why 8).\n\
+             pub const UNIT_SHA_LEN: usize = {};\n",
             limit("SLH_MAX_TREE_H", pick(24, 13)),
             limit("SLH_MAX_WOTS_LEN", pick(68, 35)),
+            limit("SLH_UNIT_SHA_LEN", 8),
         ),
     )
     .unwrap();

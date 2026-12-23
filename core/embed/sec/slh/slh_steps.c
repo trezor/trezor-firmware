@@ -130,7 +130,8 @@ static void fault_detected(void) {
 }
 
 // Host tests: a second fault on top of the one the hash wrapper injects,
-// bit 1 skipping the second computation, bit 2 the comparison's verdict.
+// bit 1 skipping the second computation, bit 2 the comparison's verdict,
+// bit 4 every digest of a unit (the per-root recomputation's).
 #ifdef SLH_TEST_HOOKS
 uint32_t slh_test_skip;
 #if SLH_HAVE_REDUNDANT && SLH_REDUNDANT_PER_STEP
@@ -156,11 +157,18 @@ uint32_t slh_test_nparts;
 // and a compare loop cut short does too, so one skipped instruction or
 // flipped flag does not make "differ" read as "agree".
 #define OK_WORD 0x5AC3A53Cu
-static uint32_t agree_word(const uint8_t x[32], const uint8_t y[32]) {
+// The bytes of a digest the passes are compared by, its first: all 32, or
+// in the per-root recomputation as many as its table keeps of a unit's
+// (SLH_UNIT_SHA_LEN, slh_config.h). A build has one mode and so one length:
+// the comparison's bound and the infection's input are constants in the
+// code, not a count in a register that a fault could shorten.
+#define DIGEST_LEN (WHOLE_UNITCK ? SLH_UNIT_SHA_LEN : 32)
+static uint32_t agree_word(const uint8_t x[DIGEST_LEN],
+                           const uint8_t y[DIGEST_LEN]) {
   uint32_t d = 0;
   volatile uint32_t i;
-  for (i = 0; i < 32; i++) d |= (uint32_t)(x[i] ^ y[i]);
-  d |= i ^ 32u;  // the loop ran to its end
+  for (i = 0; i < DIGEST_LEN; i++) d |= (uint32_t)(x[i] ^ y[i]);
+  d |= i ^ (uint32_t)DIGEST_LEN;  // the loop ran to its end
   return OK_WORD + d * 0x01000193u;
 }
 
@@ -172,17 +180,18 @@ static uint32_t agree_word(const uint8_t x[32], const uint8_t y[32]) {
 // K keyed with SK.seed and the signature's nonce. Agreeing digests leave
 // buf as it is; differing ones turn it into noise nobody without the key can
 // remove, so a release that skips the comparison releases nothing of a faulty
-// computation.
+// computation. Of the digests it takes the bytes the comparison does: the
+// mask is nothing exactly where the comparison agrees.
 static void infect(const slh_hash_ctx *hc, const uint8_t nonce[32],
-                   const uint8_t x[32], const uint8_t y[32], uint8_t *buf,
-                   size_t len) {
+                   const uint8_t x[DIGEST_LEN], const uint8_t y[DIGEST_LEN],
+                   uint8_t *buf, size_t len) {
   for (uint32_t blk = 0; blk * 32 < len; blk++) {
-    uint8_t in[68], kx[32], ky[32];
+    uint8_t in[32 + DIGEST_LEN + 4], kx[32], ky[32];
     memcpy(in, nonce, 32);
-    slh_store32(in + 64, blk);
-    memcpy(in + 32, x, 32);
+    slh_store32(in + 32 + DIGEST_LEN, blk);
+    memcpy(in + 32, x, DIGEST_LEN);
     hmac_sha256(hc->sk_seed, hc->n, in, sizeof(in), kx);
-    memcpy(in + 32, y, 32);
+    memcpy(in + 32, y, DIGEST_LEN);
     hmac_sha256(hc->sk_seed, hc->n, in, sizeof(in), ky);
     size_t take = len - blk * 32 < 32 ? len - blk * 32 : 32;
     for (size_t j = 0; j < take; j++) buf[blk * 32 + j] ^= kx[j] ^ ky[j];
@@ -536,6 +545,11 @@ static bool units_done(const slh_sign_session *s, const slh_sign_pass *ps) {
 // different parts differ even where the bytes would not.
 static void unit_digest(uint16_t u, uint16_t i, const uint8_t *out, size_t len,
                         uint8_t digest[32]) {
+#if WHOLE_UNITCK
+  // Host tests: a fault left the digest uncomputed, here and wherever else
+  // it is taken.
+  if (TEST_SKIP(4)) return;
+#endif
   SHA256_CTX c;
   uint8_t ub[4] = {(uint8_t)(u >> 8), (uint8_t)u, (uint8_t)(i >> 8),
                    (uint8_t)i};
@@ -746,6 +760,11 @@ static bool run_unit_hashed(slh_sign_session *s, size_t room) {
 #endif
 
 #if WHOLE_UNITCK
+// What a unit's digest holds before it is computed, per place it is taken.
+#define UNSET_PASS1 0xA5
+#define UNSET_PASS2 0x5A
+#define UNSET_COPY 0xC3
+
 // Recomputation with per-root comparison: Genet's two passes (TCHES 2023),
 // each unit's root compared before release (Castelnovi, Martinelli, Prest
 // 2018; BIP 363).
@@ -786,15 +805,24 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
     ok = unit(s, &s->a, s->unit_buf, sizeof(s->unit_buf), &l);
   }
   ok = ok && l <= room && l <= sizeof(s->unit_buf) && l <= total - place;
+  // A unit's digest is taken in three places: for the table, for the
+  // verdict and for the copy check. Each starts from its own pattern, and a
+  // table entry never written is zero: a digest that a fault left
+  // uncomputed (its call skipped, or the hash's last step) agrees with none
+  // of the others left so, where zeros everywhere would all agree.
+  uint8_t h[32];
   if (!second) {
     if (ok) {
-      unit_digest(id, 0, s->unit_buf, l, s->unit_sha[id]);
+      memset(h, UNSET_PASS1, sizeof(h));
+      unit_digest(id, 0, s->unit_buf, l, h);
+      memcpy(s->unit_sha[id], h, DIGEST_LEN);  // its first bytes are kept
+      memzero(h, sizeof(h));
       s->off += l;
     }
     memzero(s->unit_buf, sizeof(s->unit_buf));
     return ok;
   }
-  uint8_t h[32];
+  memset(h, UNSET_PASS2, sizeof(h));
   unit_digest(id, 0, s->unit_buf, l, h);
   uint32_t w = agree_word(h, s->unit_sha[id]);
 #if SLH_HARDEN_COUNTS
@@ -820,6 +848,7 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
 #if SLH_HARDEN_COPY
     // The bytes released are the ones compared.
     uint8_t hc2[32];
+    memset(hc2, UNSET_COPY, sizeof(hc2));
     unit_digest(id, 0, dst, l, hc2);
     if (agree_word(hc2, s->unit_sha[id]) != ok_word && !TEST_SKIP(2)) {
       memzero(dst, l);

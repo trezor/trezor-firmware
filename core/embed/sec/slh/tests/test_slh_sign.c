@@ -347,10 +347,14 @@ static int two_fault_test(void) {
   slh_fault_reset();
   size_t len = slh_sign(p, &fault_vt, &key, msg, sizeof(msg), seed, NULL, good);
   uint64_t calls = g_calls;
-  static const char *what[] = {"", "skip the second computation",
-                               "skip the verdict", "skip both"};
+  static const char *what[] = {
+      "", "skip the second computation", "skip the verdict", "skip both",
+      "no digest of a unit computed, the fault in the second pass"};
   static const unsigned permille[] = {50, 300, 700, 950};
-  for (uint32_t skip = 1; skip <= 3; skip++) {
+  // Skip 4 (the per-root recomputation): the three digests of a unit left
+  // uncomputed keep their patterns, which agree with nothing, so the second
+  // pass is refused whatever it computed.
+  for (uint32_t skip = 1; skip <= (SLH_WHOLE_UNIT_CHECK ? 4 : 3); skip++) {
     int worst = 0, caught = 0;
     for (size_t i = 0; i < sizeof(permille) / sizeof(*permille); i++) {
       slh_fault_reset();
@@ -359,7 +363,7 @@ static int two_fault_test(void) {
       g_calls = 0;
       // In the first computation: per step, half the run's calls are A's
       // (B skipped or not); whole signature, the first pass's.
-      g_fault_at = calls * permille[i] / 1000;
+      g_fault_at = (skip == 4 ? calls : 0) + calls * permille[i] / 1000;
       slh_test_skip = skip;
 #if SLH_REDUNDANT_PER_STEP
       slh_test_nparts = 0;
@@ -389,6 +393,7 @@ static int two_fault_test(void) {
     }
     bool ok = !(SLH_HARDEN_POISON && SLH_HARDEN_COUNTS && SLH_HARDEN_INFECT) ||
               worst < 2;
+    if (skip == 4) ok = worst == 0 && caught == 4;
     printf("two faults (%s, %s): %s; %d of 4 caught  %s\n",
            SLH_REDUNDANT_PER_STEP ? "per step"
            : SLH_WHOLE_UNIT_CHECK ? "whole signature, per unit"

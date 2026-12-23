@@ -25,8 +25,6 @@ use core::mem::ManuallyDrop;
 use core::ops::BitOr;
 use core::sync::atomic::{Ordering, compiler_fence};
 
-#[cfg(slh_unit_check)]
-use crate::UNIT_MAX;
 use crate::adrs::{Adrs, types};
 use crate::config;
 use crate::core::{
@@ -42,6 +40,8 @@ use crate::util::wipe;
 use crate::{Error, Key, MAX_D, MAX_DIGEST, MAX_K, MAX_N, MAX_TREE_H};
 #[cfg(slh_parts)]
 use crate::{MAX_WOTS_LEN, PART_MAX};
+#[cfg(slh_unit_check)]
+use crate::{UNIT_MAX, UNIT_SHA_LEN};
 
 // The session's mode and release token as words: a flipped bit makes none
 // of them.
@@ -98,7 +98,9 @@ impl BitOr for Steps {
 /// Checks of a one-call signature (`slh_sign_mode`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SignMode {
-    /// Two passes compared, then verified (with `verify`): the mode to ship.
+    /// Two passes compared: the mode to ship. The signature recomputation
+    /// (no `unit-check`) then verifies (with `verify`); the default
+    /// per-root recomputation does not.
     Redundant,
     /// One pass, verified against PK.root before release; not a fault
     /// countermeasure.
@@ -122,14 +124,17 @@ pub enum Step {
 
 /// The verdict on two digests as a word: OK_WORD only if they agree. A
 /// difference turns it into another value arithmetically, not by a branch.
-fn agree_word(x: &[u8; 32], y: &[u8; 32]) -> u32 {
+/// N is the digests' length as a mode compares them (32, or UNIT_SHA_LEN of
+/// a unit's in the per-root recomputation): a constant of the code, not a
+/// count in a register that a fault could shorten.
+fn agree_word<const N: usize>(x: &[u8; N], y: &[u8; N]) -> u32 {
     let mut d = 0u32;
     let mut i = 0usize;
-    while black_box(i) < 32 {
+    while black_box(i) < N {
         d |= u32::from(x[i] ^ y[i]);
         i += 1;
     }
-    d |= (black_box(i) ^ 32) as u32; // the loop ran to its end
+    d |= (black_box(i) ^ N) as u32; // the loop ran to its end
     OK_WORD.wrapping_add(d.wrapping_mul(0x0100_0193))
 }
 
@@ -142,15 +147,34 @@ fn unit_digest(u: u16, i: u16, out: &[u8], digest: &mut [u8; 32]) {
     c.finalize_into(digest);
 }
 
+// What a unit's digest holds before it is computed, per place the per-root
+// recomputation takes it (for the table, for the verdict, for the copy
+// check); a table entry never written is zero. A digest that a fault left
+// uncomputed (its call skipped, or the hash's last step) agrees with none
+// of the others left so, where zeros everywhere would all agree.
+#[cfg(slh_unit_check)]
+const UNSET_PASS1: u8 = 0xA5;
+#[cfg(slh_unit_check)]
+const UNSET_PASS2: u8 = 0x5A;
+#[cfg(slh_unit_check)]
+const UNSET_COPY: u8 = 0xC3;
+
 /// Randomized infective computation (Gierlichs, Schmidt, Tunstall 2012):
 /// buf ^= K(x) ^ K(y), K keyed with SK.seed and the signature's nonce, over
 /// nonce || digest || block number (the three as HMAC's parts, not copied
 /// into one buffer). Always inlined (one use in a build): as a call it is
 /// one instruction to skip, next to whatever the compiler puts after it;
 /// inlined, its loop lies between its start and the verdict checks that
-/// follow.
+/// follow. Of the digests it takes the bytes the comparison does (N): the
+/// mask is nothing exactly where the comparison agrees.
 #[inline(always)]
-fn infect(hc: &HashCtx, nonce: &[u8; 32], x: &[u8; 32], y: &[u8; 32], buf: &mut [u8]) {
+fn infect<const N: usize>(
+    hc: &HashCtx,
+    nonce: &[u8; 32],
+    x: &[u8; N],
+    y: &[u8; N],
+    buf: &mut [u8],
+) {
     let key = &hc.sk_seed()[..hc.n()];
     let mut kx = [0u8; 32];
     let mut ky = [0u8; 32];
@@ -254,7 +278,9 @@ pub struct SessionData {
     #[cfg(slh_parts)]
     scratch: [u8; PART_MAX], // a part, until compared or hashed
     #[cfg(slh_unit_check)]
-    unit_sha: [[u8; 32]; MAX_K + MAX_D], // the first pass, per unit
+    // The first pass, per unit: the first bytes of its SHA-256 (lib.rs says
+    // why not all of them).
+    unit_sha: [[u8; UNIT_SHA_LEN]; MAX_K + MAX_D],
     #[cfg(slh_unit_check)]
     unit_buf: [u8; UNIT_MAX], // a unit, until compared
 }
@@ -290,7 +316,7 @@ impl SessionData {
         #[cfg(slh_parts)]
         scratch: [0; PART_MAX],
         #[cfg(slh_unit_check)]
-        unit_sha: [[0; 32]; MAX_K + MAX_D],
+        unit_sha: [[0; UNIT_SHA_LEN]; MAX_K + MAX_D],
         #[cfg(slh_unit_check)]
         unit_buf: [0; UNIT_MAX],
     };
@@ -1144,7 +1170,14 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         };
         if !second {
             if ok {
-                unit_digest(id as u16, 0, buf, sha);
+                let mut h1 = [UNSET_PASS1; 32];
+                // (Host tests, bit 4: no digest of a unit computed.)
+                if !test_skip(plat, 4) {
+                    unit_digest(id as u16, 0, buf, &mut h1);
+                }
+                // Its first bytes are kept.
+                sha.copy_from_slice(&h1[..UNIT_SHA_LEN]);
+                wipe(&mut h1);
                 d.off += l;
             }
             wipe(&mut d.unit_buf);
@@ -1158,9 +1191,16 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // (read again through black_box: the compiler may not assume it
         // unchanged); a context on the copy instead fails the same check.
         let mut pass1 = *sha;
-        let mut h = [0u8; 32];
-        unit_digest(id as u16, 0, buf, &mut h);
-        let mut w = agree_word(&h, sha)
+        let mut h = [UNSET_PASS2; 32];
+        if !test_skip(plat, 4) {
+            unit_digest(id as u16, 0, buf, &mut h);
+        }
+        // The digest's first bytes, as the table keeps them (UNIT_SHA_LEN
+        // is at most 32: never the else).
+        let Some(hk) = h.first_chunk::<UNIT_SHA_LEN>() else {
+            return false;
+        };
+        let mut w = agree_word(hk, sha)
             .wrapping_add(agree_word(black_box(&*sha), black_box(&pass1)))
             .wrapping_sub(OK_WORD);
         wipe(&mut pass1);
@@ -1171,7 +1211,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 .wrapping_add((l ^ ub) as u32);
         }
         if config::HARDEN_INFECT {
-            infect(&d.hc, &d.nonce, sha, &h, buf);
+            infect(&d.hc, &d.nonce, sha, hk, buf);
         }
         if test_skip(plat, 2) {
             w = OK_WORD;
@@ -1196,9 +1236,15 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             released = true;
             if config::HARDEN_COPY {
                 // The bytes released are the ones compared.
-                let mut h2 = [0u8; 32];
-                unit_digest(id as u16, 0, dst, &mut h2);
-                if agree_word(&h2, sha) != ok_word() && !test_skip(plat, 2) {
+                let mut h2 = [UNSET_COPY; 32];
+                if !test_skip(plat, 4) {
+                    unit_digest(id as u16, 0, dst, &mut h2);
+                }
+                // (No first bytes: no agreement.)
+                let agree = h2
+                    .first_chunk::<UNIT_SHA_LEN>()
+                    .map_or(0, |k| agree_word(k, sha));
+                if agree != ok_word() && !test_skip(plat, 2) {
                     wipe(dst);
                     released = false;
                     copy_bad = true;

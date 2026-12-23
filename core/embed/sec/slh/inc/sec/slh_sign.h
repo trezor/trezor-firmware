@@ -234,6 +234,10 @@ size_t slh_sign(const slh_params *p, const slh_hash_vt *vt, const slh_key *key,
 //    and signed node, compared, and only then written to sig, which may be
 //    the caller's buffer; k + d or 1 + d steps, each twice the work; no
 //    verification.
+// The default is neither: the per-root recomputation (SLH_WHOLE_UNIT_CHECK,
+// slh_config.h), two passes of k + d or 1 + d steps each, every unit of the
+// second compared with the first's digest before it is written to sig,
+// which may be the caller's buffer; no verification either.
 // A failed comparison or verification zeroes the signature (step -1).
 typedef enum {
   SLH_STEPS_FORS_TREES = 0,  // a step per FORS tree, then per layer: k + d
@@ -328,15 +332,19 @@ typedef struct {
   uint8_t msg_sha[32];  // SHA-256 of the message, to tell it changed
   // SLH_STEPS_REDUNDANT: the second pass derives the message digest and
   // the positions again from R (in sig), the message and pk_root, so the
-  // passes share none of them; the last step verifies against pk_root.
+  // passes share none of them; the signature recomputation's last step
+  // verifies against pk_root (the per-root recomputation verifies nothing
+  // at the end: only the top layer's root is compared with pk_root).
   const uint8_t *msg;  // the caller's message, until the session ends
   size_t msg_len;
 #if SLH_WHOLE_PASS1_HASH
   SHA256_CTX run;  // the first pass: R and its parts so far
 #endif
 #if SLH_WHOLE_UNIT_CHECK
-  uint8_t unit_sha[SLH_MAX_K + SLH_MAX_D][32];  // the first pass, per unit
-  uint8_t unit_buf[SLH_SIGN_UNIT_MAX];          // a unit, until compared
+  // The first pass, per unit: the first bytes of its SHA-256 (slh_config.h
+  // says why not all of them).
+  uint8_t unit_sha[SLH_MAX_K + SLH_MAX_D][SLH_UNIT_SHA_LEN];
+  uint8_t unit_buf[SLH_SIGN_UNIT_MAX];  // a unit, until compared
   uint8_t r[SLH_MAX_N];  // R, kept: the caller's buffer is theirs
 #endif
 #endif
@@ -422,8 +430,10 @@ void slh_keygen_abort(slh_keygen_session *s);
 // concern: SLH_SIGN_REDUNDANT is the default (0) and the mode to ship;
 // the others are for benchmarks.
 typedef enum {
-  SLH_SIGN_REDUNDANT,  // two passes compared, then verified when
-                       // SLH_HAVE_VERIFY (SLH_HAVE_REDUNDANT)
+  SLH_SIGN_REDUNDANT,  // two passes compared (SLH_HAVE_REDUNDANT); the
+                       // signature recomputation (SLH_WHOLE_UNIT_CHECK=0)
+                       // then verifies when SLH_HAVE_VERIFY, the default
+                       // per-root recomputation does not
   SLH_SIGN_VERIFIED,   // one pass, verified against PK.root before release
                        // (SLH_HAVE_VERIFY); not a fault countermeasure
   SLH_SIGN_FAST,       // one pass, no check: slh_sign

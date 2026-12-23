@@ -78,6 +78,21 @@ PATCHES = {  # signer-world function -> stub
 }
 
 
+def array_dims(member):
+    """An array member's dimensions, outermost first ([] for no array)."""
+    dims, t = [], member.get_DIE_from_attribute("DW_AT_type")
+    while t.tag == "DW_TAG_array_type":
+        for c in t.iter_children():
+            if c.tag == "DW_TAG_subrange_type":
+                a = c.attributes
+                dims.append(a["DW_AT_count"].value if "DW_AT_count" in a else a["DW_AT_upper_bound"].value + 1)
+        t = t.get_DIE_from_attribute("DW_AT_type")
+    return dims
+
+
+DIMS = {}
+
+
 def struct_layouts():
     """Member offsets of the Rust structs the harness reads, from the DWARF."""
     want = {  # name test, members it must have
@@ -105,6 +120,9 @@ def struct_layouts():
                     off["__size"] = die.attributes["DW_AT_byte_size"].value
                     off["__name"] = name
                     out[key] = off
+                    DIMS.update({(key, m.attributes["DW_AT_name"].value.decode()): array_dims(m)
+                                 for m in die.iter_children()
+                                 if m.tag == "DW_TAG_member" and "DW_AT_name" in m.attributes})
         if len(out) == len(want):
             return out
     sys.exit(f"DWARF: no {sorted(want.keys() - out.keys())}")
@@ -112,6 +130,8 @@ def struct_layouts():
 
 L = struct_layouts()
 SESSION_SIZE = L["sess"]["__size"]
+# the bytes the signer keeps of a unit's digest (UNIT_SHA_LEN): unit_sha: [[u8; ULEN]; k + d]
+ULEN = DIMS[("data", "unit_sha")][-1]
 # SessionData's members as offsets in the session (SignSession.d)
 SO = {m: L["sess"]["d"] + v for m, v in L["data"].items() if not m.startswith("__")}
 # the unit buffer, SessionData's last member (repr(C))
@@ -300,8 +320,8 @@ F = bytes(b ^ 0xA5 for b in C)
 res["clean"] = dict(ret=s32(r), released=bytes(uc.mem_read(SIG + place, ln)) == C, faults=faults(uc))
 # the Python model of the stubbed digest against pass 1's
 restore(uc)
-pass1 = bytes(uc.mem_read(S + SO["unit_sha"] + 32 * uid, 32))
-assert pass1 == unit_digest(uid, C), "the Python unit_digest differs from the signer's (stub model)"
+pass1 = bytes(uc.mem_read(S + SO["unit_sha"] + ULEN * uid, ULEN))
+assert pass1 == unit_digest(uid, C)[:ULEN], "the Python unit_digest differs from the signer's (stub model)"
 
 restore(uc)
 w32(uc, CTL, J)
@@ -312,7 +332,7 @@ res["fault"] = dict(ret=s32(r), leak=got == F, any_f_word=any(got[i:i + 4] == F[
 
 restore(uc)
 w32(uc, CTL, J)
-uc.mem_write(S + SO["unit_sha"] + 32 * uid, unit_digest(uid, F))
+uc.mem_write(S + SO["unit_sha"] + ULEN * uid, unit_digest(uid, F)[:ULEN])
 pos_ram_session = bytes(uc.mem_read(S, SESSION_SIZE))
 r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
 got = bytes(uc.mem_read(SIG + place, ln))

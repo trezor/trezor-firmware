@@ -72,6 +72,11 @@ CONFIGS=(
   "per-step-small|$BASE,redundant-per-step,small"
   # A production build (sec's `production`): require-redundant on by itself.
   "production|$BASE,count-refusals,production"
+  # The per-root recomputation's digest length (SLH_UNIT_SHA_LEN, default
+  # 8 bytes of each unit's SHA-256): every byte as before the switch, and
+  # the shortest the range takes (lib.rs: possible, not recommended).
+  "unit-sha32|$BASE,count-refusals|SLH_UNIT_SHA_LEN=32"
+  "unit-sha4|$BASE,count-refusals,small|SLH_UNIT_SHA_LEN=4"
   # The firmware's 128s and SHRINCS profile: its limits (third field: the
   # defines), so n is a constant and the HASH backend's slots have no
   # generic WOTS behind them; the tests check the sets within the limits.
