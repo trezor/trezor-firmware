@@ -53,17 +53,25 @@
     "field_definitions": [
       {
         "path": {
-          "path": [
-            5,
-            4
+          "steps": [
+            {
+              "field": 5
+            },
+            {
+              "field": 4
+            }
           ]
         },
         "label": "Amount to Send",
         "formatter": "FORMATTER_TOKEN_AMOUNT",
         "token_path": {
-          "path": [
-            5,
-            2
+          "steps": [
+            {
+              "field": 5
+            },
+            {
+              "field": 2
+            }
           ]
         },
         "native_currency_address": [
@@ -75,8 +83,10 @@
       },
       {
         "path": {
-          "path": [
-            4
+          "steps": [
+            {
+              "field": 4
+            }
           ]
         },
         "label": "Minimum to Receive",
@@ -87,8 +97,10 @@
       },
       {
         "path": {
-          "path": [
-            3
+          "steps": [
+            {
+              "field": 3
+            }
           ]
         },
         "label": "Recipient",

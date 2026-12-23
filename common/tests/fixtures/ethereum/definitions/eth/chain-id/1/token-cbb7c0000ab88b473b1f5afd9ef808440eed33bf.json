@@ -1,0 +1,10 @@
+{
+  "data_type": "ETHEREUM_TOKEN",
+  "message": {
+    "address": "cbb7c0000ab88b473b1f5afd9ef808440eed33bf",
+    "chain_id": 1,
+    "symbol": "CBBTC",
+    "decimals": 8,
+    "name": "Coinbase Wrapped BTC"
+  }
+}

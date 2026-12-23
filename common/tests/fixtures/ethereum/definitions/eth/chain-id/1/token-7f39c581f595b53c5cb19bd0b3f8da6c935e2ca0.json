@@ -1,0 +1,10 @@
+{
+  "data_type": "ETHEREUM_TOKEN",
+  "message": {
+    "address": "7f39c581f595b53c5cb19bd0b3f8da6c935e2ca0",
+    "chain_id": 1,
+    "symbol": "WSTETH",
+    "decimals": 18,
+    "name": "Wrapped stETH"
+  }
+}

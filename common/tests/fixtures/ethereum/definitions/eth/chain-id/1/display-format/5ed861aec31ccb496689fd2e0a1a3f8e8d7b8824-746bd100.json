@@ -45,10 +45,14 @@
     "field_definitions": [
       {
         "path": {
-          "path": [
-            0
-          ],
-          "slice_start": -20
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "slice_start": -20
+            }
+          ]
         },
         "label": "Withdrawal address",
         "formatter": "FORMATTER_ADDRESS_NAME",
@@ -58,10 +62,14 @@
       },
       {
         "path": {
-          "path": [
-            0
-          ],
-          "slice_end": 1
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "slice_end": 1
+            }
+          ]
         },
         "label": "Credential type",
         "formatter": "FORMATTER_RAW",
@@ -71,8 +79,10 @@
       },
       {
         "path": {
-          "path": [
-            1
+          "steps": [
+            {
+              "field": 1
+            }
           ]
         },
         "label": "ETH per validator",
@@ -93,9 +103,13 @@
       },
       {
         "path": {
-          "path": [
-            2,
-            0
+          "steps": [
+            {
+              "field": 2
+            },
+            {
+              "field": 0
+            }
           ]
         },
         "label": "Client share (bps)",
@@ -108,9 +122,13 @@
       },
       {
         "path": {
-          "path": [
-            2,
-            1
+          "steps": [
+            {
+              "field": 2
+            },
+            {
+              "field": 1
+            }
           ]
         },
         "label": "Client recipient",

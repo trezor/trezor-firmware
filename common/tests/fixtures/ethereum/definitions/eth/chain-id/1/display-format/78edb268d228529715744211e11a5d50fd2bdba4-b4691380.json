@@ -1,0 +1,533 @@
+{
+  "data_type": "ETHEREUM_DISPLAY_FORMAT",
+  "message": {
+    "chain_id": 1,
+    "address": "78edb268d228529715744211e11a5d50fd2bdba4",
+    "func_sig": "b4691380",
+    "intent": "Authorize ratifier and manage offers",
+    "parameter_definitions": [
+      {
+        "tuple": {
+          "fields": [
+            {
+              "atomic": "ABI_ADDRESS"
+            },
+            {
+              "atomic": "ABI_ADDRESS"
+            },
+            {
+              "atomic": "ABI_ADDRESS"
+            },
+            {
+              "atomic": "ABI_ADDRESS"
+            },
+            {
+              "atomic": "ABI_UINT256"
+            }
+          ],
+          "is_dynamic": false
+        }
+      },
+      {
+        "atomic": "ABI_UINT256"
+      },
+      {
+        "atomic": "ABI_BYTES32"
+      },
+      {
+        "tuple": {
+          "fields": [
+            {
+              "atomic": "ABI_UINT256"
+            },
+            {
+              "atomic": "ABI_ADDRESS"
+            },
+            {
+              "atomic": "ABI_ADDRESS"
+            },
+            {
+              "array": {
+                "tuple": {
+                  "fields": [
+                    {
+                      "atomic": "ABI_ADDRESS"
+                    },
+                    {
+                      "atomic": "ABI_UINT256"
+                    },
+                    {
+                      "atomic": "ABI_UINT256"
+                    },
+                    {
+                      "atomic": "ABI_ADDRESS"
+                    }
+                  ],
+                  "is_dynamic": false
+                }
+              }
+            },
+            {
+              "atomic": "ABI_UINT256"
+            },
+            {
+              "atomic": "ABI_UINT256"
+            },
+            {
+              "atomic": "ABI_ADDRESS"
+            },
+            {
+              "atomic": "ABI_ADDRESS"
+            }
+          ],
+          "is_dynamic": true
+        }
+      },
+      {
+        "array": {
+          "tuple": {
+            "fields": [
+              {
+                "atomic": "ABI_UINT256"
+              },
+              {
+                "atomic": "ABI_UINT256"
+              }
+            ],
+            "is_dynamic": false
+          }
+        }
+      },
+      {
+        "atomic": "ABI_ADDRESS"
+      },
+      {
+        "atomic": "ABI_BYTES32"
+      },
+      {
+        "atomic": "ABI_UINT256"
+      },
+      {
+        "atomic": "ABI_UINT128"
+      },
+      {
+        "atomic": "ABI_UINT256"
+      },
+      {
+        "atomic": "ABI_UINT8"
+      },
+      {
+        "atomic": "ABI_BYTES32"
+      },
+      {
+        "atomic": "ABI_BYTES32"
+      },
+      {
+        "array": {
+          "tuple": {
+            "fields": [
+              {
+                "atomic": "ABI_BYTES32"
+              },
+              {
+                "atomic": "ABI_UINT128"
+              }
+            ],
+            "is_dynamic": false
+          }
+        }
+      },
+      {
+        "dynamic": "ABI_BYTES"
+      },
+      {
+        "atomic": "ABI_UINT256"
+      },
+      {
+        "atomic": "ABI_ADDRESS"
+      }
+    ],
+    "field_definitions": [
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 0
+            }
+          ]
+        },
+        "label": "Blue loan token",
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 1
+            }
+          ]
+        },
+        "label": "Blue collateral",
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 2
+            }
+          ]
+        },
+        "label": "Oracle",
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 3
+            }
+          ]
+        },
+        "label": "Irm",
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 4
+            }
+          ]
+        },
+        "label": "Liquidation LTV",
+        "formatter": "FORMATTER_UNIT",
+        "decimals": 16,
+        "base": "%",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 1
+            }
+          ]
+        },
+        "label": "Assets to park",
+        "formatter": "FORMATTER_TOKEN_AMOUNT",
+        "token_path": {
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 0
+            }
+          ]
+        },
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 3
+            },
+            {
+              "field": 2
+            }
+          ]
+        },
+        "label": "Loan token",
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 3
+            },
+            {
+              "field": 4
+            }
+          ]
+        },
+        "label": "Maturity",
+        "formatter": "FORMATTER_DATE",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 3
+            },
+            {
+              "field": 3
+            },
+            {
+              "each": true
+            },
+            {
+              "field": 0
+            }
+          ]
+        },
+        "label": "Collateral token",
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false,
+        "bundle_id": 1
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 3
+            },
+            {
+              "field": 3
+            },
+            {
+              "each": true
+            },
+            {
+              "field": 1
+            }
+          ]
+        },
+        "label": "LLTV",
+        "formatter": "FORMATTER_UNIT",
+        "decimals": 16,
+        "base": "%",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false,
+        "bundle_id": 1
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 3
+            },
+            {
+              "field": 3
+            },
+            {
+              "each": true
+            },
+            {
+              "field": 3
+            }
+          ]
+        },
+        "label": "Oracle",
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false,
+        "bundle_id": 1
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 4
+            },
+            {
+              "each": true
+            },
+            {
+              "field": 0
+            }
+          ]
+        },
+        "label": "Collateral index",
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 4
+            },
+            {
+              "each": true
+            },
+            {
+              "field": 1
+            }
+          ]
+        },
+        "label": "Collateral amount (base units of the token at the index)",
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 5
+            }
+          ]
+        },
+        "label": "Ratifier (full account access when a new root is set)",
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 6
+            }
+          ]
+        },
+        "label": "New root",
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 9
+            }
+          ]
+        },
+        "label": "Signature deadline",
+        "formatter": "FORMATTER_DATE",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 13
+            },
+            {
+              "each": true
+            },
+            {
+              "field": 0
+            }
+          ]
+        },
+        "label": "Cancel group",
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 13
+            },
+            {
+              "each": true
+            },
+            {
+              "field": 1
+            }
+          ]
+        },
+        "label": "Max consumed",
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 15
+            }
+          ]
+        },
+        "label": "Deadline",
+        "formatter": "FORMATTER_DATE",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 16
+            }
+          ]
+        },
+        "label": "Wrapped native",
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "container_path": "VALUE"
+        },
+        "label": "Native amount to wrap",
+        "formatter": "FORMATTER_AMOUNT",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
+      }
+    ],
+    "provider_name": "Morpho DAO: MidnightBundlesV2"
+  }
+}

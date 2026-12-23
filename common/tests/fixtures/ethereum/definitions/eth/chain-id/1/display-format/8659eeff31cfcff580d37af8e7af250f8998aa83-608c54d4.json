@@ -22,8 +22,10 @@
     "field_definitions": [
       {
         "path": {
-          "path": [
-            0
+          "steps": [
+            {
+              "field": 0
+            }
           ]
         },
         "label": "Operator",
@@ -34,8 +36,10 @@
       },
       {
         "path": {
-          "path": [
-            1
+          "steps": [
+            {
+              "field": 1
+            }
           ]
         },
         "label": "Salt",
@@ -46,8 +50,10 @@
       },
       {
         "path": {
-          "path": [
-            2
+          "steps": [
+            {
+              "field": 2
+            }
           ]
         },
         "label": "Call Address",
@@ -58,16 +64,23 @@
       },
       {
         "path": {
-          "path": [
-            3
+          "steps": [
+            {
+              "field": 3
+            }
           ]
         },
         "label": "Transaction",
         "formatter": "FORMATTER_CALLDATA",
         "callee_path": {
-          "path": [
-            2
+          "steps": [
+            {
+              "field": 2
+            }
           ]
+        },
+        "amount_path": {
+          "container_path": "VALUE"
         },
         "lookup_address": false,
         "lookup_token": false,

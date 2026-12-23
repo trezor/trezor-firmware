@@ -45,8 +45,10 @@
       },
       {
         "path": {
-          "path": [
-            1
+          "steps": [
+            {
+              "field": 1
+            }
           ]
         },
         "label": "ETH Sent on L2",
@@ -57,8 +59,10 @@
       },
       {
         "path": {
-          "path": [
-            0
+          "steps": [
+            {
+              "field": 0
+            }
           ]
         },
         "label": "L2 Recipient",
@@ -69,8 +73,10 @@
       },
       {
         "path": {
-          "path": [
-            2
+          "steps": [
+            {
+              "field": 2
+            }
           ]
         },
         "label": "L2 Gas Limit",
@@ -82,8 +88,10 @@
       },
       {
         "path": {
-          "path": [
-            3
+          "steps": [
+            {
+              "field": 3
+            }
           ]
         },
         "label": "Contract Creation",
@@ -97,20 +105,26 @@
       },
       {
         "path": {
-          "path": [
-            4
+          "steps": [
+            {
+              "field": 4
+            }
           ]
         },
         "label": "L2 Call",
         "formatter": "FORMATTER_CALLDATA",
         "callee_path": {
-          "path": [
-            0
+          "steps": [
+            {
+              "field": 0
+            }
           ]
         },
         "amount_path": {
-          "path": [
-            1
+          "steps": [
+            {
+              "field": 1
+            }
           ]
         },
         "spender_path": {

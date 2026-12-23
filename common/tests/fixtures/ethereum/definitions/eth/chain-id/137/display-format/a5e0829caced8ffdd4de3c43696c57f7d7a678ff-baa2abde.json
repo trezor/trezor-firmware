@@ -31,15 +31,19 @@
     "field_definitions": [
       {
         "path": {
-          "path": [
-            3
+          "steps": [
+            {
+              "field": 3
+            }
           ]
         },
         "label": "Minimum amount",
         "formatter": "FORMATTER_TOKEN_AMOUNT",
         "token_path": {
-          "path": [
-            0
+          "steps": [
+            {
+              "field": 0
+            }
           ]
         },
         "lookup_address": false,
@@ -48,15 +52,19 @@
       },
       {
         "path": {
-          "path": [
-            4
+          "steps": [
+            {
+              "field": 4
+            }
           ]
         },
         "label": "Minimum amount",
         "formatter": "FORMATTER_TOKEN_AMOUNT",
         "token_path": {
-          "path": [
-            1
+          "steps": [
+            {
+              "field": 1
+            }
           ]
         },
         "lookup_address": false,
@@ -65,8 +73,10 @@
       },
       {
         "path": {
-          "path": [
-            5
+          "steps": [
+            {
+              "field": 5
+            }
           ]
         },
         "label": "Beneficiary",
@@ -77,8 +87,10 @@
       },
       {
         "path": {
-          "path": [
-            6
+          "steps": [
+            {
+              "field": 6
+            }
           ]
         },
         "label": "Deadline",
