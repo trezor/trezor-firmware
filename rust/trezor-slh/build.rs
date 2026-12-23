@@ -140,6 +140,7 @@ fn main() {
             "redundant-per-step" => ("SLH_REDUNDANT_PER_STEP", false),
             "whole-pass1-hash" => ("SLH_WHOLE_PASS1_HASH", false),
             "unit-check" => ("SLH_WHOLE_UNIT_CHECK", true),
+            "final-verify" => ("SLH_FINAL_VERIFY", true),
             "harden-infect" => ("SLH_HARDEN_INFECT", hardening),
             "harden-counts" => ("SLH_HARDEN_COUNTS", hardening),
             "harden-copy" => ("SLH_HARDEN_COPY", hardening),
@@ -186,6 +187,11 @@ fn main() {
         ("slh_per_step", per_step),
         ("slh_pass1_hash", pass1_hash),
         ("slh_unit_check", unit_check),
+        // The finished signature verified (needs the verifier).
+        (
+            "slh_final_verify",
+            unit_check && cm("verify") && cm("final-verify"),
+        ),
         ("slh_whole", whole),
         // The parts staged through the scratch (per step, pass-1 hash).
         ("slh_parts", per_step || pass1_hash),

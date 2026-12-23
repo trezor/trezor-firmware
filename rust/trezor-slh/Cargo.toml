@@ -18,6 +18,7 @@ default = [
     "verify",
     "redundant",
     "unit-check",
+    "final-verify",
     "harden-infect",
     "harden-counts",
     "harden-copy",
@@ -108,6 +109,9 @@ whole-pass1-hash = []
 # SLH_WHOLE_UNIT_CHECK: whole signature, compared per unit (the default
 # mode; without it and the two above, the whole signature is compared).
 unit-check = []
+# SLH_FINAL_VERIFY: the per-root recomputation's last step verifies the
+# finished signature (slh_config.h says why).
+final-verify = []
 # SLH_HARDEN_*: the hardening of the comparisons.
 harden-infect = []
 harden-counts = []

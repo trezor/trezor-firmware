@@ -416,10 +416,31 @@ three digests leaves the count right and the digests equal (three skips and
 the fault). `call_skips.py --partial 60` (only the unit's first 64-byte block
 corrupted) finds it in both signers: 2 of 182,415 subsets (C) and 2 of
 135,650 (Rust), the block's copy into the hash's buffer (`memcpy`) or its
-compression (`sha256_Transform`) skipped in all three digests. Open: its
-answer would be a digest the faulted block cannot be left out of (a second,
-different hash of the unit, or a verification of the finished signature,
-see Not done).
+compression (`sha256_Transform`) skipped in all three digests.
+
+### The finished signature verified
+
+`SLH_FINAL_VERIFY` (Rust `final-verify`; on by default with the verifier
+and the per-root recomputation) answers that route: the last step verifies
+the finished signature against PK.root before the session may release it,
+reading it from the caller's buffer (trusted: the units are there until the
+session ends, and a refusal wipes them). A unit with a corrupted block does
+not verify. The verdict is a word (`verify_word`, not inlined: a skipped call
+leaves whatever the return register held, never the word) added to the
+final check's, and a failure is counted as a fault. It does not catch a
+signature that still verifies (a grafted tree: the same fault in both
+passes), which the comparisons are for.
+
+Tested by the host tests (hook 32: a released unit changed after every
+check of it; refused at the end, counted, nothing released, in both
+signers; with the word forced to "verified" they fail). The skipped-calls
+campaign cannot judge it: its stubbed units are no signature, so the
+verification refuses even the clean runs, and a run without the stubs is
+far too slow for its subsets.
+
+Cost: one verification a signature (T3W1, HASH peripheral: about 7 ms for
+128s, 16 ms for 128f, C; Rust about 10 and 23 ms; software SHA-2 on T2B1:
+about 90 ms for 128s); flash in the CI footprint tables.
 
 The digests that are not per unit (the message's, the signature
 recomputation's) stay 32 bytes: 64 B a session, and the message is the

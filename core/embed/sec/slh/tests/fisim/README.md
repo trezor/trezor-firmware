@@ -128,7 +128,9 @@ hours).
 
 The two routes of a skipped update are closed by the count of bytes each
 digest absorbed (docs/core/misc/slh-fault-countermeasures.md, The bytes a
-digest absorbed). The last two rows are the route that remains: open.
+digest absorbed). The last two rows are the route the final verification
+answers (SLH_FINAL_VERIFY, the same doc); this campaign cannot judge that
+check, as its stubbed units are no signature.
 
 What it does not do: FORS units (their place differs per pass); the C
 signer's HMAC from inside. `--partial N` corrupts only the unit's first N

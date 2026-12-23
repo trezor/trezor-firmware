@@ -133,8 +133,10 @@ static void fault_detected(void) {
 // bit 1 skipping the second computation, bit 2 the comparison's verdict,
 // bit 4 every digest of a unit, bit 16 the update of the unit's bytes in
 // every digest of it (both the per-root recomputation's), bit 8 one byte of
-// the released copy changed after it was made. slh_test_hits: the bits whose
-// hooks acted (a test checks its fault was injected).
+// the released copy changed after it was made, bit 32 one byte of a
+// released unit changed after every check of it passed (what the block
+// route leaves: the final verification's to refuse). slh_test_hits: the bits
+// whose hooks acted (a test checks its fault was injected).
 #ifdef SLH_TEST_HOOKS
 uint32_t slh_test_skip, slh_test_hits;
 #if SLH_HAVE_REDUNDANT && SLH_REDUNDANT_PER_STEP
@@ -922,6 +924,12 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
     }
     memzero(hc2, sizeof(hc2));
 #endif
+#ifdef SLH_TEST_HOOKS
+    if (ok && TEST_SKIP(32) && l != 0) {  // changed past its checks
+      dst[l / 2] ^= 1;
+      TEST_HIT(32);
+    }
+#endif
     if (ok) s->off += l;
   } else {
     ok = false;
@@ -1020,16 +1028,40 @@ static bool msg_unchanged(const slh_sign_session *s) {
 // The final comparison, run by the step that completes the second pass (no
 // step of its own a caller could leave out): both passes equal and (with
 // SLH_HAVE_VERIFY) the signature verifies. Sets the token finish needs.
+#if WHOLE_UNITCK && SLH_FINAL_VERIFY
+// The verification of the finished signature as a word: VERIFY_OK_W only if
+// it verifies. A call skipped leaves whatever the return register held (here
+// the session's address), never the word; not inlined, so it stays a call
+// that returns it.
+#define VERIFY_OK_W 0x3CA55AC3u
+__attribute__((noinline)) static uint32_t verify_word(slh_sign_session *s) {
+  return verify_body(s->p, s->hc.vt, s->hc.pk_seed, s->pk_root, s->msg,
+                     s->msg_len, s->sig, s->off)
+             ? VERIFY_OK_W
+             : 0;
+}
+#endif
+
 static bool final_check(slh_sign_session *s) {
   const slh_params *p = s->p;
   (void)p;
 #if WHOLE_UNITCK
   // Every unit was compared before it left; what remains is that the second
-  // pass did them all, once each, to the signature's length.
+  // pass did them all, once each, to the signature's length, and (with
+  // SLH_FINAL_VERIFY) that the signature verifies.
   uint32_t w = OK_WORD + (uint32_t)(s->a.unit ^ (uint16_t)(p->k + p->d)) +
                (uint32_t)(s->off ^ slh_sig_bytes(p));
+#if SLH_FINAL_VERIFY
+  uint32_t vw = verify_word(s);
+  w += vw ^ VERIFY_OK_W;
+#endif
   volatile uint32_t w2 = w;
   bool ok = w == OK_WORD && units_done(s, &s->a) && w2 == OK_WORD;
+#if SLH_FINAL_VERIFY && !SLH_COUNT_REFUSALS
+  // Every unit agreed with its first pass and the signature does not
+  // verify: a fault (with SLH_COUNT_REFUSALS the step counts it).
+  if (vw != VERIFY_OK_W) fault_detected();
+#endif
   if (ok) s->checked_w = CHECKED_W ^ w2 ^ OK_WORD;
   return ok;
 #else

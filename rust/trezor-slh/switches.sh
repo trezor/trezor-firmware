@@ -8,7 +8,7 @@ what=${1:-test}
 shift || true
 # The crate's defaults (128s and SHRINCS), then every scheme on top for the
 # switch combinations.
-DEFAULTS="sha2,shake,verify,redundant,unit-check,harden-infect,harden-counts,harden-copy,harden-poison,harden-lockout,shuffle-fors,shuffle-wots,shuffle-leaves,shuffle-chains,shrincs"
+DEFAULTS="sha2,shake,verify,redundant,unit-check,final-verify,harden-infect,harden-counts,harden-copy,harden-poison,harden-lockout,shuffle-fors,shuffle-wots,shuffle-leaves,shuffle-chains,shrincs"
 BASE="$DEFAULTS,bonsai,leansphincs160,leansphincs128,p128-24,stm32-hash"
 NOUNIT="${BASE/unit-check,/}"
 FW_LIMITS="SLH_MAX_N=16 SLH_MAX_K=14 SLH_MAX_TREE_H=13 SLH_MAX_WOTS_LEN=35"
