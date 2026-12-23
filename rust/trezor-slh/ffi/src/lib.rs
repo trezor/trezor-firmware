@@ -91,6 +91,12 @@ impl Sha256Ctx {
         unsafe { sha256_Update(self, data.as_ptr(), data.len()) }
     }
 
+    /// Bytes absorbed so far (the context's bit count, in bytes).
+    #[inline]
+    pub fn absorbed(&self) -> u64 {
+        self.bitcount / 8
+    }
+
     /// Pads and writes the digest (sha256_Final); the context is zeroed.
     #[inline]
     pub fn finalize(&mut self, out: &mut [u8; 32]) {

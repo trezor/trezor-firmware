@@ -32,16 +32,17 @@ typedef struct {
   uint32_t rng_state;    // xorshift32 state
   uint32_t calls;        // unit_stub calls
   // Offsets in the session (SignSession, its SessionData d inside)
-  uint32_t off_unit;  // d.a.unit (u16)
-  uint32_t off_done;  // d.a.fors_done (u32)
-  uint32_t off_perm;  // d.fors_perm (u8[])
-  uint32_t off_step;  // d.step (u16)
-  uint32_t off_pass;  // d.pass_steps (u16)
-  uint32_t off_buf;   // d.unit_buf
-  uint32_t buf_len;   // its size
-  uint32_t k;         // FORS trees
-  uint32_t units;     // k + d
-  uint32_t len[32];   // unit bytes, per unit
+  uint32_t off_unit;   // d.a.unit (u16)
+  uint32_t off_done;   // d.a.fors_done (u32)
+  uint32_t off_perm;   // d.fors_perm (u8[])
+  uint32_t off_step;   // d.step (u16)
+  uint32_t off_pass;   // d.pass_steps (u16)
+  uint32_t off_buf;    // d.unit_buf
+  uint32_t buf_len;    // its size
+  uint32_t k;          // FORS trees
+  uint32_t units;      // k + d
+  uint32_t len[32];    // unit bytes, per unit
+  uint32_t fault_len;  // 0: fault_xor on every byte; else on the first ones
 } harness_ctl;
 
 #define CTL ((volatile harness_ctl *)0x60020000u)
@@ -67,7 +68,9 @@ __attribute__((section(".text.unit_stub"),
   uint8_t x = 0;
   if ((second || CTL->both_passes) && u == CTL->fault_u)
     x = (uint8_t)CTL->fault_xor;
-  for (size_t i = 0; i < l; i++) out[i] = (uint8_t)(i * 7u + id * 31u + 1u) ^ x;
+  uint32_t fl = CTL->fault_len;
+  for (size_t i = 0; i < l; i++)
+    out[i] = (uint8_t)(i * 7u + id * 31u + 1u) ^ (fl == 0 || i < fl ? x : 0);
   CTL->last_id = id;
   CTL->calls++;
   return l;

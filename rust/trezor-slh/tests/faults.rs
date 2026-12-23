@@ -323,15 +323,35 @@ fn two_faults_and_lockout() {
     // Bit 1 skips the second computation, bit 2 the verdict, 3 both. Bit 4
     // (the per-root recomputation): no digest of a unit computed, the fault
     // in the second pass; the digests keep their patterns, which agree with
-    // nothing, so the second pass is refused whatever it computed.
-    let last = if config::WHOLE_UNIT_CHECK { 4 } else { 3 };
-    for skip in 1..=last {
+    // nothing, so the second pass is refused whatever it computed. Bit 16
+    // (the same): the update of the unit's bytes skipped in all three
+    // digests, so each is over the unit's index alone and they agree; the
+    // count of bytes absorbed does not.
+    // With `true`, the hash fault is in the second pass (the per-root
+    // recomputation): its unit is the one released, so a faulty one with
+    // the verdict (and the copy check) skipped must leave as noise: the
+    // infection.
+    let modes: &[(u32, bool)] = if config::WHOLE_UNIT_CHECK {
+        &[
+            (1, false),
+            (2, false),
+            (3, false),
+            (2, true),
+            (3, true),
+            (4, true),
+            (16, true),
+        ]
+    } else {
+        &[(1, false), (2, false), (3, false)]
+    };
+    for &(skip, second) in modes {
+        let mut hits = 0;
         let mut worst = 0;
         for permille in [50u64, 300, 700, 950] {
             let mut sig = vec![0u8; len];
             let mut plat = Mock::new();
             plat.state.hooks.skip = skip;
-            let pass = if skip == 4 { calls } else { 0 };
+            let pass = if second { calls } else { 0 };
             fb.arm(pass + calls * permille / 1000);
             let mut seen = 0;
             let mut steps_seen = vec![];
@@ -358,10 +378,12 @@ fn two_faults_and_lockout() {
             if r.len != 0 {
                 seen = seen.max(classify(p, &sig, &good, &plat));
             }
-            assert!(skip != 4 || r.len == 0, "uncomputed unit digests agree");
+            assert!(skip <= 3 || r.len == 0, "skip {skip}: unit digests agree");
             worst = worst.max(seen);
+            hits |= plat.state.hooks.hits;
         }
-        assert!(skip != 4 || worst == 0, "uncomputed unit digests release");
+        assert!(skip <= 3 || worst == 0, "skip {skip}: unit digests release");
+        assert_eq!(hits & skip, skip, "skip {skip}: the hook did not act");
         assert!(
             !hardened || worst < 2,
             "two faults (skip {skip}): a faulty output leaks"
@@ -698,5 +720,80 @@ fn order_faults() {
         }
         assert!(plat.state.fault_count() >= 1, "{what}: not counted");
         assert!(guard, "{what}: written past the signature");
+    }
+}
+
+/// The release path's refusals, each by its own cause, and how each is
+/// counted (test_slh_sign.c's release_checks_test): a copy that differs
+/// from what was compared (hook 8), a unit of the second pass that differs
+/// from the first's, a first-pass digest over fewer bytes than the unit's
+/// (hook 16), and (the per-root mode, without `count-refusals`) a message
+/// changed between the passes, refused and not counted.
+#[test]
+fn release_checks() {
+    if !config::HAVE_REDUNDANT || !(config::WHOLE_UNIT_CHECK || config::REDUNDANT_PER_STEP) {
+        return;
+    }
+    let fb = FaultBackend::new(FAULT_INNER);
+    let p = FAULT_SET;
+    let (key, good, calls) = setup(&fb);
+    let s = seed();
+    let mode = Steps::FORS_TREES | Steps::REDUNDANT;
+    // (what, hook, a hash fault in the second pass, the message changed,
+    // detections counted)
+    let mut cases = vec![
+        ("the released copy differs", 8, false, false, 1),
+        ("the second pass's unit differs", 0, true, false, 1),
+    ];
+    if config::WHOLE_UNIT_CHECK {
+        cases.push(("a digest over fewer bytes", 16, false, false, 1));
+        if !config::COUNT_REFUSALS {
+            cases.push(("the message changed between the passes", 0, false, true, 0));
+        }
+    }
+    for (what, skip, fault2, change, want) in cases {
+        let mut sig = vec![0u8; good.len()];
+        let mut plat = Mock::new();
+        plat.state.hooks.skip = skip;
+        // (Per step the passes interleave: halfway is in either.)
+        fb.arm(if !fault2 {
+            u64::MAX
+        } else if config::REDUNDANT_PER_STEP {
+            calls
+        } else {
+            calls + calls / 2
+        });
+        let mut msg = MSG.to_vec();
+        let mut seen = 0;
+        let mut last = None;
+        let mut s_ = trezor_slh::SignSession::new(p, &fb);
+        let begun = s_.begin(&mut *plat, &key, &msg, Some(&s[..16]), None, &mut sig, mode);
+        // A pass: a step per FORS tree, then per layer.
+        let pass_steps = usize::from(p.k) + usize::from(p.d);
+        let mut n = 0;
+        if begun.is_ok() {
+            loop {
+                n += 1;
+                // Before the first pass's last step, which derives the
+                // second pass's digest from the message it is given.
+                if change && n == pass_steps {
+                    msg[0] ^= 1;
+                }
+                let r = s_.step(&mut *plat, &msg, &mut sig);
+                seen = seen.max(classify(p, &sig, &good, &plat));
+                if r != Ok(Step::More) {
+                    last = Some(r);
+                    break;
+                }
+            }
+        }
+        let len = s_.finish(&mut *plat, &mut sig);
+        fb.disarm();
+        let refused = matches!(last, Some(Err(_))) && len == 0;
+        let hit = skip == 0 || plat.state.hooks.hits & skip != 0;
+        assert!(hit, "{what}: the hook did not act");
+        assert!(refused, "{what}: not refused ({last:?}, {len})");
+        assert_eq!(seen, 0, "{what}: faulty bytes released");
+        assert_eq!(plat.state.fault_count(), want, "{what}: counted");
     }
 }

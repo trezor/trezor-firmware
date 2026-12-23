@@ -379,21 +379,47 @@ all) everything agreed, the mask was nothing and the faulty unit left
 uncounted. Now a skipped call, a skipped last step of the hash or a
 skipped store leaves values that agree with none of the others. The host
 tests check it (`two_fault_test`, skip 4; `faults.rs`), and fail with the
-patterns set to zero.
+patterns set to zero. The campaign `call_skips.py` (up to three calls skipped
+anywhere in the two passes of the compiled signer, `tests/fisim/README.md`)
+finds this route on the code before the patterns (1 of 17,344 subsets) and
+none with them (24,858).
 
-Not covered, and independent of the length: the same step skipped inside
-all three hash computations so that none covers the unit's bytes (the
-update skipped: three skips and the fault). The digests are then real and
-equal. The answers are the absorbed length in the verdict, or a
-verification of the finished signature, which the per-root recomputation
-does not run (see Not done).
+### The bytes a digest absorbed
 
-Both routes are found by a campaign, not only by reading: `call_skips.py`
-(`tests/fisim/README.md`) skips up to three calls anywhere in the two
-passes of the compiled signer on top of the corrupted unit. On the code
-before the patterns it finds the first route (1 of 17,344 subsets), with
-them none (24,858), and with the image's own digest the second (1 of
-193,026).
+The same three digests can also all be computed and still agree on a
+faulty unit: with the update of the unit's bytes skipped in each (three
+skipped calls and the fault), each is the digest of the unit's index alone.
+Every digest of a unit now also reports how many bytes its hash absorbed
+(`unit_digest`'s `miss`: the hash's own byte count against the index's 4 and
+the unit's length, 0 when they match), in both signers and in both modes
+that take such digests:
+
+- the first pass refuses to keep a digest over fewer bytes, and counts it
+  as a fault;
+- the second pass adds the count to its verdict word, and the copy check
+  to its own; per step, both computations' counts go into the verdict.
+
+`miss` starts at a nonzero value that a skipped call leaves in place, and is
+read before the hash's last step, which wipes the context. The host tests
+skip the update in every digest of a unit (hook 16, `two_fault_test` and
+`release_checks_test`; `faults.rs`): refused and counted; with the count
+forced to 0 they release the faulty unit.
+
+| campaign (`call_skips.py`, up to 3 skipped calls) | before | after |
+|---|--:|--:|
+| C, the image's `unit_digest` (T3W1 secmon) | 1 of 193,026 subsets | 0 of 182,415 |
+| Rust (smallft), calls outside the hash library | 1 of 71,288 | 0 of 66,090 |
+
+What remains: the count says how many bytes went in, not which. A fault that
+corrupts one block of a unit and skips that block's compression in all
+three digests leaves the count right and the digests equal (three skips and
+the fault). `call_skips.py --partial 60` (only the unit's first 64-byte block
+corrupted) finds it in both signers: 2 of 182,415 subsets (C) and 2 of
+135,650 (Rust), the block's copy into the hash's buffer (`memcpy`) or its
+compression (`sha256_Transform`) skipped in all three digests. Open: its
+answer would be a digest the faulted block cannot be left out of (a second,
+different hash of the unit, or a verification of the finished signature,
+see Not done).
 
 The digests that are not per unit (the message's, the signature
 recomputation's) stay 32 bytes: 64 B a session, and the message is the

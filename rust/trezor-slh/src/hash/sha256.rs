@@ -211,6 +211,12 @@ impl Sha256 {
         self.0.update(data);
     }
 
+    /// Bytes absorbed so far, a starting midstate's included.
+    #[inline]
+    pub fn absorbed(&self) -> u64 {
+        self.0.absorbed()
+    }
+
     /// Pads and writes the first `out.len()` (at most 32) digest bytes;
     /// the state is zeroed.
     #[inline]
@@ -296,6 +302,12 @@ impl Sha256 {
             data = rest;
         }
         self.buf[..data.len()].copy_from_slice(data);
+    }
+
+    /// Bytes absorbed so far, a starting midstate's included.
+    #[inline]
+    pub fn absorbed(&self) -> u64 {
+        self.len
     }
 
     /// Pads and writes the first `out.len()` (at most 32) digest bytes.

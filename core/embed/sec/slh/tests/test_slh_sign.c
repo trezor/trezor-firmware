@@ -269,7 +269,7 @@ static int fault_test(void) {
 // (few bytes differ: a faulty computation's structured output, what an
 // attacker wants). With the hardening's poison, counts and infection no
 // leak may occur; without them the test reports what leaks.
-extern uint32_t slh_test_skip;
+extern uint32_t slh_test_skip, slh_test_hits;
 
 #if !SLH_REDUNDANT_PER_STEP
 // Units of a signature in order: R, k FORS trees, d layers.
@@ -347,15 +347,35 @@ static int two_fault_test(void) {
   slh_fault_reset();
   size_t len = slh_sign(p, &fault_vt, &key, msg, sizeof(msg), seed, NULL, good);
   uint64_t calls = g_calls;
-  static const char *what[] = {
-      "", "skip the second computation", "skip the verdict", "skip both",
-      "no digest of a unit computed, the fault in the second pass"};
+  static const struct {
+    uint32_t skip;
+    const char *what;
+    bool second;  // the hash fault in the second pass, not the first
+  } modes[] = {
+      {1, "skip the second computation", false},
+      {2, "skip the verdict", false},
+      {3, "skip both", false},
+      // The per-root recomputation: the second pass's unit is the one
+      // released, so a faulty one with the verdict (and the copy check)
+      // skipped must leave as noise: the infection.
+      {2, "skip the verdict, the fault in the second pass", true},
+      {3, "skip both, the fault in the second pass", true},
+      // The per-root recomputation, the fault in the second pass. Skip 4:
+      // the three digests of a unit left uncomputed keep their patterns,
+      // which agree with nothing. Skip 16: the update of the unit's bytes
+      // skipped in all three, so each is over the unit's index alone and
+      // they agree; the count of bytes absorbed does not. Either way the
+      // second pass is refused whatever it computed.
+      {4, "no digest of a unit computed, the fault in the second pass", true},
+      {16, "the unit's bytes hashed in no digest, the fault in the second pass",
+       true},
+  };
   static const unsigned permille[] = {50, 300, 700, 950};
-  // Skip 4 (the per-root recomputation): the three digests of a unit left
-  // uncomputed keep their patterns, which agree with nothing, so the second
-  // pass is refused whatever it computed.
-  for (uint32_t skip = 1; skip <= (SLH_WHOLE_UNIT_CHECK ? 4 : 3); skip++) {
+  for (size_t mi = 0; mi < sizeof(modes) / sizeof(*modes); mi++) {
+    uint32_t skip = modes[mi].skip;
+    if (modes[mi].second && !SLH_WHOLE_UNIT_CHECK) continue;
     int worst = 0, caught = 0;
+    slh_test_hits = 0;
     for (size_t i = 0; i < sizeof(permille) / sizeof(*permille); i++) {
       slh_fault_reset();
       slh_sign_session st;
@@ -363,7 +383,7 @@ static int two_fault_test(void) {
       g_calls = 0;
       // In the first computation: per step, half the run's calls are A's
       // (B skipped or not); whole signature, the first pass's.
-      g_fault_at = (skip == 4 ? calls : 0) + calls * permille[i] / 1000;
+      g_fault_at = (modes[mi].second ? calls : 0) + calls * permille[i] / 1000;
       slh_test_skip = skip;
 #if SLH_REDUNDANT_PER_STEP
       slh_test_nparts = 0;
@@ -393,15 +413,18 @@ static int two_fault_test(void) {
     }
     bool ok = !(SLH_HARDEN_POISON && SLH_HARDEN_COUNTS && SLH_HARDEN_INFECT) ||
               worst < 2;
-    if (skip == 4) ok = worst == 0 && caught == 4;
+    if (skip > 3) ok = worst == 0 && caught == 4;
+    // The hooks acted: the second fault was injected.
+    bool hit = (slh_test_hits & skip) == skip;
+    ok = ok && hit;
     printf("two faults (%s, %s): %s; %d of 4 caught  %s\n",
            SLH_REDUNDANT_PER_STEP ? "per step"
            : SLH_WHOLE_UNIT_CHECK ? "whole signature, per unit"
                                   : "whole signature",
-           what[skip],
+           modes[mi].what,
            worst == 2 ? "LEAKS a faulty output"
                       : (worst == 1 ? "noise released" : "nothing released"),
-           caught, ok ? "ok" : "FAIL");
+           caught, hit ? (ok ? "ok" : "FAIL") : "FAIL (hook did not act)");
     failed += !ok;
   }
   // The detections count, and the limit stops signing.
@@ -434,6 +457,87 @@ static int two_fault_test(void) {
   failed += !ok;
   return failed;
 }
+
+#if SLH_HAVE_REDUNDANT && (SLH_WHOLE_UNIT_CHECK || SLH_REDUNDANT_PER_STEP)
+// The release path's refusals, each by its own cause, and how each is
+// counted: a copy that differs from what was compared (hook 8), a unit of
+// the second pass that differs from the first's, a first-pass digest over
+// fewer bytes than the unit's (hook 16), and (the per-root mode, without
+// SLH_COUNT_REFUSALS) a message changed between the passes, which is
+// refused and not counted.
+static int release_checks_test(void) {
+  int failed = 0;
+  const slh_params *p = &FAULT_SET;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
+  uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t good[17408], sig[17408];
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, NULL);
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  slh_fault_reset();
+  size_t len = slh_sign(p, &fault_vt, &key, msg, sizeof(msg), seed, NULL, good);
+  uint64_t calls = g_calls;
+  static const struct {
+    const char *what;
+    uint32_t skip;
+    bool fault2;    // a hash fault in the second pass
+    bool change;    // the message changed after the first pass
+    unsigned want;  // detections counted
+  } cases[] = {
+      {"the released copy differs", 8, false, false, 1},
+      {"the second pass's unit differs", 0, true, false, 1},
+#if SLH_WHOLE_UNIT_CHECK
+      {"a digest over fewer bytes", 16, false, false, 1},
+#if !SLH_COUNT_REFUSALS
+      {"the message changed between the passes", 0, false, true, 0},
+#endif
+#endif
+  };
+  for (size_t c = 0; c < sizeof(cases) / sizeof(*cases); c++) {
+    slh_fault_reset();
+    slh_test_hits = 0;
+    memset(sig, 0, len);
+    g_calls = 0;
+    // (Per step the passes interleave: halfway is in either.)
+    g_fault_at = cases[c].fault2
+                     ? (SLH_REDUNDANT_PER_STEP ? calls : calls + calls / 2)
+                     : UINT64_MAX;
+    slh_test_skip = cases[c].skip;
+    slh_sign_session st;
+    int r =
+        slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
+                       sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
+            ? 1
+            : -1;
+    int seen = 0;
+    unsigned n = 0;
+    while (r == 1) {
+      if (cases[c].change && ++n == st.pass_steps) msg[0] ^= 1;
+      r = slh_sign_step(&st);
+      int k = classify(p, sig, good);
+      if (k > seen) seen = k;
+    }
+    size_t l = slh_sign_finish(&st);
+    slh_test_skip = 0;
+    g_fault_at = UINT64_MAX;
+    if (cases[c].change) msg[0] ^= 1;
+    unsigned counted = slh_fault_count();
+    bool hit = cases[c].skip == 0 || (slh_test_hits & cases[c].skip) != 0;
+    bool ok = r == -1 && l == 0 && seen == 0 && counted == cases[c].want && hit;
+    printf("release check (%s): %s, %s, %u counted  %s\n", cases[c].what,
+           r == -1 && l == 0 ? "refused" : "NOT REFUSED",
+           seen == 0 ? "nothing faulty released" : "FAULTY BYTES RELEASED",
+           counted, ok ? "ok" : (hit ? "FAIL" : "FAIL (hook did not act)"));
+    failed += !ok;
+  }
+  slh_fault_reset();
+  return failed;
+}
+#endif
 
 #if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
     SLH_SHUFFLE_CHAINS
@@ -1106,6 +1210,9 @@ int main(int argc, char **argv) {
   if (only == NULL || strcmp(only, "fault") == 0) {
     failed += fault_test();
     failed += two_fault_test();
+#if SLH_HAVE_REDUNDANT && (SLH_WHOLE_UNIT_CHECK || SLH_REDUNDANT_PER_STEP)
+    failed += release_checks_test();
+#endif
 #if SLH_COUNT_REFUSALS && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
     failed += count_refusals_test();
 #endif
