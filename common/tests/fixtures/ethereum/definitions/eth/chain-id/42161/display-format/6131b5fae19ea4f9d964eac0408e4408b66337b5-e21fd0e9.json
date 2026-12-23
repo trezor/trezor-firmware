@@ -77,19 +77,31 @@
     "field_definitions": [
       {
         "path": {
-          "path": [
-            0,
-            3,
-            7
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 3
+            },
+            {
+              "field": 7
+            }
           ]
         },
         "label": "Amount to Send",
         "formatter": "FORMATTER_TOKEN_AMOUNT",
         "token_path": {
-          "path": [
-            0,
-            3,
-            0
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 3
+            },
+            {
+              "field": 0
+            }
           ]
         },
         "native_currency_address": [
@@ -101,19 +113,41 @@
       },
       {
         "path": {
-          "path": [
-            0,
-            3,
-            8
+          "container_path": "VALUE"
+        },
+        "label": "Native Value Sent",
+        "formatter": "FORMATTER_AMOUNT",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 3
+            },
+            {
+              "field": 8
+            }
           ]
         },
         "label": "Minimum to Receive",
         "formatter": "FORMATTER_TOKEN_AMOUNT",
         "token_path": {
-          "path": [
-            0,
-            3,
-            1
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 3
+            },
+            {
+              "field": 1
+            }
           ]
         },
         "native_currency_address": [
@@ -125,10 +159,16 @@
       },
       {
         "path": {
-          "path": [
-            0,
-            3,
-            6
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 3
+            },
+            {
+              "field": 6
+            }
           ]
         },
         "label": "Beneficiary",

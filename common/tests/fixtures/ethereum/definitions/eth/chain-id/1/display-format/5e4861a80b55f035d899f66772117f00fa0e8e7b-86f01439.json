@@ -57,9 +57,13 @@
     "field_definitions": [
       {
         "path": {
-          "path": [
-            1,
-            0
+          "steps": [
+            {
+              "field": 1
+            },
+            {
+              "field": 0
+            }
           ]
         },
         "label": "Funding output",
@@ -70,9 +74,13 @@
       },
       {
         "path": {
-          "path": [
-            1,
-            2
+          "steps": [
+            {
+              "field": 1
+            },
+            {
+              "field": 2
+            }
           ]
         },
         "label": "Wallet pubkey hash",
@@ -83,9 +91,13 @@
       },
       {
         "path": {
-          "path": [
-            1,
-            3
+          "steps": [
+            {
+              "field": 1
+            },
+            {
+              "field": 3
+            }
           ]
         },
         "label": "Refund pubkey hash",
@@ -96,9 +108,13 @@
       },
       {
         "path": {
-          "path": [
-            1,
-            4
+          "steps": [
+            {
+              "field": 1
+            },
+            {
+              "field": 4
+            }
           ]
         },
         "label": "Refund locktime",
@@ -109,9 +125,13 @@
       },
       {
         "path": {
-          "path": [
-            1,
-            5
+          "steps": [
+            {
+              "field": 1
+            },
+            {
+              "field": 5
+            }
           ]
         },
         "label": "Vault",
@@ -122,8 +142,10 @@
       },
       {
         "path": {
-          "path": [
-            2
+          "steps": [
+            {
+              "field": 2
+            }
           ]
         },
         "label": "Deposit owner data",

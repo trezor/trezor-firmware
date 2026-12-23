@@ -54,9 +54,13 @@
     "field_definitions": [
       {
         "path": {
-          "path": [
-            0,
-            2
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 2
+            }
           ]
         },
         "label": "Amount to send",
@@ -68,9 +72,13 @@
       },
       {
         "path": {
-          "path": [
-            0,
-            3
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 3
+            }
           ]
         },
         "label": "Minimum to receive",
@@ -82,9 +90,13 @@
       },
       {
         "path": {
-          "path": [
-            0,
-            0
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 0
+            }
           ]
         },
         "label": "Destination",
@@ -113,9 +125,13 @@
       },
       {
         "path": {
-          "path": [
-            0,
-            1
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 1
+            }
           ]
         },
         "label": "Recipient",
@@ -126,9 +142,13 @@
       },
       {
         "path": {
-          "path": [
-            1,
-            0
+          "steps": [
+            {
+              "field": 1
+            },
+            {
+              "field": 0
+            }
           ]
         },
         "label": "Bridge fee",
@@ -139,8 +159,10 @@
       },
       {
         "path": {
-          "path": [
-            2
+          "steps": [
+            {
+              "field": 2
+            }
           ]
         },
         "label": "Refund to",
@@ -151,9 +173,13 @@
       },
       {
         "path": {
-          "path": [
-            1,
-            1
+          "steps": [
+            {
+              "field": 1
+            },
+            {
+              "field": 1
+            }
           ]
         },
         "label": "LZ token fee",

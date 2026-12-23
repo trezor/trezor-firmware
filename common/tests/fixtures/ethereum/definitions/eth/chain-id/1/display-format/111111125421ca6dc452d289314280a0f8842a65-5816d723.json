@@ -16,8 +16,10 @@
     "field_definitions": [
       {
         "path": {
-          "path": [
-            1
+          "steps": [
+            {
+              "field": 1
+            }
           ]
         },
         "label": "Swap",

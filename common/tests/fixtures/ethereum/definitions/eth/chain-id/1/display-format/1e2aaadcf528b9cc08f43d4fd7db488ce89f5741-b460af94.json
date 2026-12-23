@@ -19,8 +19,10 @@
     "field_definitions": [
       {
         "path": {
-          "path": [
-            0
+          "steps": [
+            {
+              "field": 0
+            }
           ]
         },
         "label": "Withdraw exactly",
@@ -32,8 +34,10 @@
       },
       {
         "path": {
-          "path": [
-            1
+          "steps": [
+            {
+              "field": 1
+            }
           ]
         },
         "label": "To",
@@ -44,8 +48,10 @@
       },
       {
         "path": {
-          "path": [
-            2
+          "steps": [
+            {
+              "field": 2
+            }
           ]
         },
         "label": "Owner",

@@ -1,0 +1,10 @@
+{
+  "data_type": "ETHEREUM_DISPLAY_FORMAT",
+  "message": {
+    "chain_id": 1,
+    "address": "78edb268d228529715744211e11a5d50fd2bdba4",
+    "func_sig": "0000000000000000",
+    "intent": "",
+    "provider_name": "Morpho DAO: MidnightBundlesV2"
+  }
+}
