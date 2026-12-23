@@ -578,3 +578,23 @@ In `inc/sec/slh_config.h`; set per build with `SLH_DEFINES_SECURE`.
   left uncomputed, above). It would not catch a fault whose signature
   verifies, the grafting attack's own. Found by the review of the 8-byte
   digests (2026-12-23); open.
+- **Step boundaries are a trigger.** Stepped signing returns to the caller
+  after every unit (a FORS tree or all of FORS, a layer) with the progress
+  count, and the caller redraws the screen: from outside, each unit's
+  start is marked in both passes, with which pass and which layer it is.
+  The marks do not help the same fault land on the same work twice: the
+  orders inside a unit and of the FORS trees are drawn per pass, and the
+  caller sees a FORS tree's place only once it is released. They do help
+  with the end of a step: the unit's digest, verdict, copy and copy check
+  run a fixed time after its start (a unit's work does not vary), and no
+  shuffle moves them. That path must therefore withstand a fault timed
+  exactly, which is what the fault simulation's glitches and pairs and the
+  patterns of uncomputed digests are for. Not counted on: hiding the
+  boundary, since a power trace shows it too. Possible, by cost:
+  - one call for the signature (`slh_sign_checked`) and progress drawn by
+    the caller from elapsed time (a signature's duration is known): no
+    boundary but the call's start; nothing changes in the signer;
+  - `SLH_STEPS_FORS_ONCE`: 1 + d marks a pass instead of k + d;
+  - a random pause between a unit and its release (the dummy work is a
+    pattern of its own: see the random delays).
+  Open.

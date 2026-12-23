@@ -43,7 +43,9 @@
 //! done 32 bits); the firmware's SLH_MAX_* in SLH_DEFINES_SECURE set them,
 //! as `SLH_SMALL` there selects `small`, and a
 //! firmware build with SLH_HAVE_128F=1 states SLH_MAX_D=22 SLH_MAX_K=33
-//! (it does not compile otherwise, as the C). With `defines` the
+//! (it does not compile otherwise, as the C). `SLH_UNIT_SHA_LEN` there (8;
+//! 4 to 32) is `UNIT_SHA_LEN`, the bytes kept of each unit's SHA-256
+//! (lib.rs). With `defines` the
 //! schemes and `stm32-hash` also follow those defines (the C's defaults),
 //! on top of the features: the firmware's Rust signer then has what the C
 //! one in the same image has. Its own switches (SLH_RUST_*) come from a
