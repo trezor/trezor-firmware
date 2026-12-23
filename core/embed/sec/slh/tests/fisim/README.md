@@ -80,6 +80,39 @@ need `check_skips.py`.
   `glue::` is the generated instance module. A name that occurs twice gets
   `'2`, by address.
 
+## Skipped calls over the whole signature
+
+The campaigns above fault one step of the second pass, the first pass
+intact. A check that compares what two computations left can also be passed
+by not running them, and one of the skips is then in the first pass: no
+single-step campaign sees it. `call_skips.py` does (the C signer; `run.sh`
+runs it and reports):
+
+- the unit of a hypertree layer is corrupted in the second pass, as
+  everywhere;
+- up to K calls (3) are not made: any `bl` or `blx` that unit's step
+  executes, in the first pass or in the second, at its first or its last
+  execution in the step; every subset of them, across both passes;
+- the property: the corrupted unit is not in the caller's buffer when the
+  second pass's step returns.
+
+It runs the image's code from `slh_sign_begin` on in Unicorn, with the
+stubs. `--real-digest` keeps the image's `unit_digest`, so the calls
+inside it are skipped too.
+
+| T3W1 secmon, layer 0, up to 3 skips | subsets | leak |
+|---|--:|---|
+| before the digests' patterns (2f9f176dbf) | 17,344 | 1: `unit_digest` not called in pass 1, nor twice in pass 2 |
+| with them | 24,858 | 0 |
+| with them, `--real-digest` | 193,026 | 1: `sha256_Update` of the unit's bytes skipped in all three digests |
+
+The last is the route the patterns do not cover (the digests are computed,
+over nothing of the unit): open, see the countermeasures' Not done.
+
+What it does not do: the Rust signer; FORS units (their place differs per
+pass); a fault that corrupts part of a unit (it corrupts every byte, so a
+hash block skipped in every digest hides nothing); skips inside the HMAC.
+
 ## The simulator's nondeterminism, and the sweep
 
 Until December 2026 the simulator's results varied from run to run, glitches
