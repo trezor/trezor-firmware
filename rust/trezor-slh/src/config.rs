@@ -5,7 +5,6 @@
 //! | C define                  | C default                        | feature              | default |
 //! |---------------------------|----------------------------------|----------------------|---------|
 //! | `SLH_SMALL`               | 0                                | `small`              | off     |
-//! | (none)                    |                                  | `xxl`                | off     |
 //! | `SLH_HAVE_VERIFY`         | 1                                | `verify`             | on      |
 //! | `SLH_HAVE_REDUNDANT`      | 1                                | `redundant`          | on      |
 //! | `SLH_REQUIRE_REDUNDANT`   | 0                                | `require-redundant`  | off     |
@@ -42,7 +41,7 @@
 //! SLH-DSA-*-128f's 22 layers and 33 FORS trees, which come with `p128f`
 //! (without it the limits stay 7 and 24, and a pass's set of FORS trees
 //! done 32 bits); the firmware's SLH_MAX_* in SLH_DEFINES_SECURE set them,
-//! as `SLH_SMALL` and `SLH_RUST_XXL` there select `small` and `xxl`, and a
+//! as `SLH_SMALL` there selects `small`, and a
 //! firmware build with SLH_HAVE_128F=1 states SLH_MAX_D=22 SLH_MAX_K=33
 //! (it does not compile otherwise, as the C). With `defines` the
 //! schemes and `stm32-hash` also follow those defines (the C's defaults),
@@ -61,8 +60,6 @@
 
 /// `SLH_SMALL`: minimum flash.
 pub const SMALL: bool = cfg!(slh_small);
-/// `xxl`: the core monomorphized per backend (fast-xxl).
-pub const XXL: bool = !cfg!(slh_dyn);
 /// `SLH_HAVE_VERIFY`.
 pub const HAVE_VERIFY: bool = cfg!(slh_verify);
 /// `SLH_HAVE_REDUNDANT`.

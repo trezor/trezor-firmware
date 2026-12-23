@@ -13,7 +13,7 @@
 //! switches on as `slh_rust_*` cfgs; trezor-slh's `defines` feature takes
 //! them from SLH_DEFINES_SECURE, as the C signer in the same image): the
 //! schemes (SLH_HAVE_*), the HASH peripheral backend (SLH_HASH_SHA2_HW),
-//! fast, small or fast-xxl (SLH_SMALL, SLH_RUST_XXL).
+//! fast or small (SLH_SMALL).
 
 #![allow(
     static_mut_refs,
@@ -32,9 +32,9 @@ use trezor_slh::PARAMS_128F;
 use trezor_slh::PARAMS_SHRINCS;
 #[cfg(not(slh_rust_hw))]
 use trezor_slh::Sha2;
-#[cfg(all(slh_rust_shake, not(slh_rust_xxl)))]
+#[cfg(slh_rust_shake)]
 use trezor_slh::Shake;
-#[cfg(all(slh_rust_blake2s, not(slh_rust_xxl)))]
+#[cfg(slh_rust_blake2s)]
 use trezor_slh::SlhBlake2s;
 // What only the full benchmark glue has: the known answers, one-call
 // signing, keygen in steps, the schemes.
@@ -76,10 +76,10 @@ const RUST_SHA2_HW: u32 = 11;
 const RUST_KECCAK: u32 = 12;
 // FIPS 205 SHAKE256 (rust-shake, SLH_RUST_SHAKE=1): after the instances'
 // and the small C signer's ids.
-#[cfg(all(slh_rust_shake, not(slh_rust_xxl)))]
+#[cfg(slh_rust_shake)]
 const RUST_SHAKE: u32 = 28;
 // Starknet L1's BLAKE2s instantiation (rust-blake2s, SLH_HASH_BLAKE2S=1).
-#[cfg(all(slh_rust_blake2s, not(slh_rust_xxl)))]
+#[cfg(slh_rust_blake2s)]
 const RUST_BLAKE2S: u32 = 30;
 const P_128S: u32 = 0;
 #[cfg(slh_rust_shrincs)]
@@ -129,15 +129,14 @@ static SETS: &[Set] = &[
     // SLH-DSA-SHA2-128f, on this build's SHA-2 as 128s.
     #[cfg(slh_rust_p128f)]
     set(&PARAMS_128F, SHA2, P_128F),
-    // SLH-DSA-SHAKE-128s: 128s on SHAKE256 (not in an `xxl` build, whose
-    // core is a copy per backend).
-    #[cfg(all(slh_rust_shake, not(slh_rust_xxl)))]
+    // SLH-DSA-SHAKE-128s: 128s on SHAKE256.
+    #[cfg(slh_rust_shake)]
     set(&PARAMS_128S, RUST_SHAKE, P_128S),
     // SLH-BLAKE2s-128s and SLH-BLAKE2s-128f: the two FIPS 205 sets on
-    // Starknet L1's BLAKE2s (not in an `xxl` build, as SHAKE).
-    #[cfg(all(slh_rust_blake2s, not(slh_rust_xxl)))]
+    // Starknet L1's BLAKE2s.
+    #[cfg(slh_rust_blake2s)]
     set(&PARAMS_128S, RUST_BLAKE2S, P_128S),
-    #[cfg(all(slh_rust_blake2s, slh_rust_p128f, not(slh_rust_xxl)))]
+    #[cfg(all(slh_rust_blake2s, slh_rust_p128f))]
     set(&PARAMS_128F, RUST_BLAKE2S, P_128F),
 ];
 
@@ -495,43 +494,8 @@ unsafe fn key_out(k: Key, out: *mut u8) {
     };
 }
 
-/// Runs `$e` with `$b` the set's backend: concrete in `xxl` builds (their
-/// monomorphized core), `&dyn Backend` otherwise (one copy of what runs on
-/// it).
-#[cfg(slh_rust_xxl)]
-macro_rules! with_backend {
-    ($set:expr, $b:ident => $e:expr, $none:expr) => {
-        match u32::from($set.variant) {
-            #[cfg(not(slh_rust_hw))]
-            RUST_SHA2 => {
-                let $b = &Sha2;
-                $e
-            }
-            #[cfg(slh_rust_hw)]
-            RUST_SHA2_HW => {
-                let $b = hw::backend();
-                $e
-            }
-            #[cfg(slh_rust_bonsai)]
-            RUST_BLAKE2 => {
-                let $b = &Blake2;
-                $e
-            }
-            #[cfg(slh_rust_leansphincs128)]
-            RUST_KECCAK => {
-                let $b = &Keccak;
-                $e
-            }
-            #[cfg(slh_rust_leansphincs160)]
-            RUST_KECCAK_C => {
-                let $b = &KeccakC;
-                $e
-            }
-            _ => $none,
-        }
-    };
-}
-#[cfg(not(slh_rust_xxl))]
+/// Runs `$e` with `$b` the set's backend, a `&dyn Backend` (one copy of what
+/// runs on it).
 macro_rules! with_backend {
     ($set:expr, $b:ident => $e:expr, $none:expr) => {{
         let $b = $set.backend();
@@ -539,7 +503,6 @@ macro_rules! with_backend {
     }};
 }
 
-#[cfg(not(slh_rust_xxl))]
 impl Set {
     /// The set's backend (SHA-2 for a variant that is none of the others:
     /// SETS has no such set).
@@ -564,173 +527,37 @@ impl Set {
 }
 
 // ---------------------------------------------------------------------------
-// The sessions: one type whatever the backend (fast, small: the one copy of
-// the core behind `dyn Backend`), or a type per backend (xxl: the cores
-// monomorphized), then behind an enum with the sessions' methods.
+// The sessions: one type whatever the backend (the one copy of the core
+// behind `dyn Backend`).
 // ---------------------------------------------------------------------------
 
-#[cfg(not(slh_rust_xxl))]
 type Signing = SignSession<'static, dyn Backend>;
-#[cfg(not(any(slh_rust_xxl, slh_rust_min)))]
+#[cfg(not(slh_rust_min))]
 type Keygen = KeygenSession<'static, dyn Backend>;
 
 /// A session of trezor-slh, made where the caller wants it: the session
 /// is large, and a call that is not inlined builds it in its place, not on
 /// the stack to be moved there.
-#[cfg(not(slh_rust_xxl))]
 #[inline(never)]
 fn sign_session(p: &'static Params, b: &'static dyn Backend) -> Signing {
     SignSession::new(p, b)
 }
 
-#[cfg(not(any(slh_rust_xxl, slh_rust_min)))]
+#[cfg(not(slh_rust_min))]
 #[inline(never)]
 fn keygen_session(p: &'static Params, b: &'static dyn Backend) -> Keygen {
     KeygenSession::new(p, b)
 }
 
 /// An inactive signing session for `set`, in `slot`.
-#[cfg(not(slh_rust_xxl))]
 fn signing<'a>(slot: &'a mut MaybeUninit<Signing>, set: &'static Set) -> Option<&'a mut Signing> {
     Some(slot.write(sign_session(set.p, set.backend())))
 }
 
 /// An inactive keygen session for `set`, in `slot`.
-#[cfg(not(any(slh_rust_xxl, slh_rust_min)))]
+#[cfg(not(slh_rust_min))]
 fn keygen<'a>(slot: &'a mut MaybeUninit<Keygen>, set: &'static Set) -> Option<&'a mut Keygen> {
     Some(slot.write(keygen_session(set.p, set.backend())))
-}
-
-#[cfg(slh_rust_xxl)]
-mod xxl {
-    use trezor_slh::{Error, Step};
-
-    use super::*;
-
-    macro_rules! sessions {
-        ($name:ident, $session:ident) => {
-            pub(super) enum $name {
-                #[cfg(not(slh_rust_hw))]
-                Sha2($session<'static, Sha2>),
-                #[cfg(slh_rust_hw)]
-                Hw($session<'static, hw::Hw>),
-                #[cfg(slh_rust_bonsai)]
-                Blake2($session<'static, Blake2>),
-                #[cfg(slh_rust_leansphincs128)]
-                Keccak($session<'static, Keccak>),
-                #[cfg(slh_rust_leansphincs160)]
-                KeccakC($session<'static, KeccakC>),
-            }
-
-            impl $name {
-                /// An inactive session for `p` on the variant's backend.
-                pub(super) fn new(variant: u32, p: &'static Params) -> Option<Self> {
-                    Some(match variant {
-                        #[cfg(not(slh_rust_hw))]
-                        RUST_SHA2 => $name::Sha2($session::new(p, &Sha2)),
-                        #[cfg(slh_rust_hw)]
-                        RUST_SHA2_HW => $name::Hw($session::new(p, hw::backend())),
-                        #[cfg(slh_rust_bonsai)]
-                        RUST_BLAKE2 => $name::Blake2($session::new(p, &Blake2)),
-                        #[cfg(slh_rust_leansphincs128)]
-                        RUST_KECCAK => $name::Keccak($session::new(p, &Keccak)),
-                        #[cfg(slh_rust_leansphincs160)]
-                        RUST_KECCAK_C => $name::KeccakC($session::new(p, &KeccakC)),
-                        _ => return None,
-                    })
-                }
-            }
-        };
-    }
-
-    macro_rules! each {
-        ($name:ident, $s:expr, $x:ident => $e:expr) => {
-            match $s {
-                #[cfg(not(slh_rust_hw))]
-                $name::Sha2($x) => $e,
-                #[cfg(slh_rust_hw)]
-                $name::Hw($x) => $e,
-                #[cfg(slh_rust_bonsai)]
-                $name::Blake2($x) => $e,
-                #[cfg(slh_rust_leansphincs128)]
-                $name::Keccak($x) => $e,
-                #[cfg(slh_rust_leansphincs160)]
-                $name::KeccakC($x) => $e,
-            }
-        };
-    }
-
-    sessions!(Signing, SignSession);
-    #[cfg(not(slh_rust_min))]
-    sessions!(Keygen, KeygenSession);
-
-    // The sessions' methods, as trezor-slh's.
-    impl Signing {
-        pub(super) fn progress(&self) -> (u32, u32) {
-            each!(Signing, self, x => x.progress())
-        }
-        pub(super) fn begin(
-            &mut self,
-            plat: &mut Plat,
-            key: &Key,
-            msg: &[u8],
-            opt_rand: Option<&[u8]>,
-            top_cache: Option<&'static [u8]>,
-            sig: &mut [u8],
-            steps: Steps,
-        ) -> Result<(), Error> {
-            each!(Signing, self, x => x.begin(plat, key, msg, opt_rand, top_cache, sig, steps))
-        }
-        pub(super) fn step(
-            &mut self,
-            plat: &mut Plat,
-            msg: &[u8],
-            sig: &mut [u8],
-        ) -> Result<Step, Error> {
-            each!(Signing, self, x => x.step(plat, msg, sig))
-        }
-        pub(super) fn finish(&mut self, plat: &mut Plat, sig: &mut [u8]) -> usize {
-            each!(Signing, self, x => x.finish(plat, sig))
-        }
-        pub(super) fn set_top_cache(&mut self, top_cache: &'static [u8]) {
-            each!(Signing, self, x => x.set_top_cache(top_cache))
-        }
-        pub(super) fn abort(&mut self, sig: &mut [u8]) {
-            each!(Signing, self, x => x.abort(sig))
-        }
-    }
-
-    #[cfg(not(slh_rust_min))]
-    impl Keygen {
-        pub(super) fn progress(&self) -> (u32, u32) {
-            each!(Keygen, self, x => x.progress())
-        }
-        pub(super) fn begin(&mut self, seed: &[u8]) -> Result<(), Error> {
-            each!(Keygen, self, x => x.begin(seed))
-        }
-        pub(super) fn step(&mut self, top_cache: &mut [u8]) -> Result<Step, Error> {
-            each!(Keygen, self, x => x.step(top_cache))
-        }
-        pub(super) fn finish(&mut self) -> Result<Key, Error> {
-            each!(Keygen, self, x => x.finish())
-        }
-        pub(super) fn abort(&mut self) {
-            each!(Keygen, self, x => x.abort())
-        }
-    }
-}
-#[cfg(all(slh_rust_xxl, not(slh_rust_min)))]
-use xxl::Keygen;
-#[cfg(slh_rust_xxl)]
-use xxl::Signing;
-
-#[cfg(slh_rust_xxl)]
-fn signing<'a>(slot: &'a mut MaybeUninit<Signing>, set: &'static Set) -> Option<&'a mut Signing> {
-    Some(slot.write(Signing::new(u32::from(set.variant), set.p)?))
-}
-#[cfg(all(slh_rust_xxl, not(slh_rust_min)))]
-fn keygen<'a>(slot: &'a mut MaybeUninit<Keygen>, set: &'static Set) -> Option<&'a mut Keygen> {
-    Some(slot.write(Keygen::new(u32::from(set.variant), set.p)?))
 }
 
 /// This instance's id for the shared session storage (the generator sets
@@ -844,13 +671,9 @@ pub unsafe extern "C" fn slh_rust_kat(set: &'static Set, out: *mut [u8; 20]) -> 
     with_backend!(set, b => kat(b, blake, out), 0)
 }
 
-// The backend as the known answers take it: any (xxl), or `dyn Backend`
-// (one copy for every backend).
-#[cfg(all(slh_rust_xxl, not(slh_rust_min)))]
-macro_rules! backend_arg {
-    () => { impl Backend };
-}
-#[cfg(not(any(slh_rust_xxl, slh_rust_min)))]
+// The backend as the known answers take it: `dyn Backend` (one copy for
+// every backend).
+#[cfg(not(slh_rust_min))]
 macro_rules! backend_arg {
     () => { dyn Backend };
 }

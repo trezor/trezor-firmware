@@ -16,7 +16,7 @@ sys.workspace = true
 
 # The Rust SLH signer next to the C one in benchmark builds (slh_rust),
 # configured as the C signer in the same image: the countermeasures, the
-# schemes, the HASH peripheral backend and fast / small / fast-xxl from the
+# schemes, the HASH peripheral backend and fast / small from the
 # C's defines (SLH_DEFINES_SECURE, trezor-slh's `defines`; unset, the C's
 # defaults).
 [dependencies.trezor-slh]

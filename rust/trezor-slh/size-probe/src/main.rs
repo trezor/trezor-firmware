@@ -17,18 +17,9 @@ static SHA2: trezor_slh::hash::stm32_hash::Stm32Hash<Regs> =
     trezor_slh::hash::stm32_hash::Stm32Hash::new(Regs);
 
 /// The backend as the firmware's sessions hold it: a trait object the
-/// optimizer cannot resolve (`xxl`: the type itself).
-#[cfg(not(feature = "xxl"))]
+/// optimizer cannot resolve.
 fn backend() -> &'static dyn trezor_slh::Backend {
     black_box(&SHA2)
-}
-#[cfg(all(feature = "xxl", not(feature = "hw")))]
-fn backend() -> &'static trezor_slh::Sha2 {
-    &SHA2
-}
-#[cfg(all(feature = "xxl", feature = "hw"))]
-fn backend() -> &'static trezor_slh::hash::stm32_hash::Stm32Hash<Regs> {
-    &SHA2
 }
 
 /// Registers the optimizer cannot see through.

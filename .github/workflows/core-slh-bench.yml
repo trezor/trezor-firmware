@@ -154,7 +154,7 @@ jobs:
         run: |
           set -o pipefail
           $NIX_RUN bash -c 'cd rust/trezor-slh && cargo fmt --check' |& tee rust-fmt.log
-          for f in stm32-hash 'stm32-hash,small' 'stm32-hash,xxl' 'stm32-hash,extern-host,hot' \
+          for f in stm32-hash 'stm32-hash,small' 'stm32-hash,extern-host,hot' \
               'stm32-hash,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll' \
               'stm32-hash,whole-pass1-hash,count-refusals,extern-host,small' \
               'stm32-hash,redundant-per-step,count-refusals,extern-host,small' \

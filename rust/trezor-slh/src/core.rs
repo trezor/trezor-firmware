@@ -37,18 +37,10 @@ pub(crate) trait Leaves {
     fn leaf(&mut self, idx: u32, out: &mut [u8]);
 }
 
-// Leaves as tree_build takes them: one copy of tree_build for all callers
-// where the engine is built once.
-#[cfg(slh_dyn)]
+// Leaves as tree_build takes them: one copy of tree_build for all callers.
 macro_rules! leaves {
     ($e:expr) => {
         $e as &mut dyn Leaves
-    };
-}
-#[cfg(not(slh_dyn))]
-macro_rules! leaves {
-    ($e:expr) => {
-        $e
     };
 }
 
@@ -1301,26 +1293,9 @@ pub(crate) fn keygen_key<B: Backend + ?Sized>(
     Ok(r)
 }
 
-/// The platform type of a path that has none (key generation): any, as
-/// none is made; the engine's own where it is built once.
-#[cfg(slh_dyn)]
+/// The platform type of a path that has none (key generation): the
+/// engine's own, as none is made.
 type NoPlatform = dyn Platform;
-#[cfg(not(slh_dyn))]
-type NoPlatform = Never;
-
-/// Never made.
-#[cfg(not(slh_dyn))]
-enum Never {}
-
-#[cfg(not(slh_dyn))]
-impl Platform for Never {
-    fn rand32(&mut self) -> u32 {
-        match *self {}
-    }
-    fn state(&mut self) -> &mut crate::platform::State {
-        match *self {}
-    }
-}
 
 pub(crate) fn keygen<B: Backend + ?Sized>(
     p: &Params,

@@ -328,17 +328,10 @@ impl<T: Backend> AsBackend for T {
 }
 
 // The backend a default slot runs the generic code on: the one copy for
-// trait objects, or (`xxl`) the backend's own.
-#[cfg(slh_dyn)]
+// trait objects.
 macro_rules! slot_backend {
     ($b:expr) => {
         $b.as_backend()
-    };
-}
-#[cfg(not(slh_dyn))]
-macro_rules! slot_backend {
-    ($b:expr) => {
-        $b
     };
 }
 

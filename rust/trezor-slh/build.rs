@@ -8,8 +8,8 @@ fn main() {
     };
     // The firmware's benchmark build selects the C signer by its defines
     // (SLH_DEFINES_SECURE, core/embed/sec/slh/build.rs); the Rust one in the
-    // same image follows them: SLH_SMALL=1 is `small`, SLH_RUST_XXL=1 is
-    // `xxl`, SLH_MAX_* set the limits (SLH-DSA-*-128f's too: below).
+    // same image follows them: SLH_SMALL=1 is `small`, SLH_MAX_* set the
+    // limits (SLH-DSA-*-128f's too: below).
     println!("cargo::rerun-if-env-changed=SLH_DEFINES_SECURE");
     let defines = std::env::var("SLH_DEFINES_SECURE").unwrap_or_default();
     let define = |name: &str| -> Option<String> {
@@ -41,8 +41,6 @@ fn main() {
     };
     let small = f("small")
         || rdef("SLH_RUST_SMALL").map_or(define("SLH_SMALL").as_deref() == Some("1"), |v| v != "0");
-    let xxl = f("xxl") || rdef("SLH_RUST_XXL").as_deref() == Some("1");
-    // `xxl` with `small`: lib.rs stops the build (compile_error!).
     // The limits (MAX_*): the defaults cover every ported set.
     let limit = |name: &str, default: usize| -> usize {
         define(name).map_or(default, |v| v.parse().expect(name))
@@ -180,8 +178,6 @@ fn main() {
     let infect = cm("harden-infect");
     let cfgs = [
         ("slh_small", small),
-        // The core through `dyn Backend` and `dyn Platform` (all but `xxl`).
-        ("slh_dyn", !xxl),
         ("slh_verify", cm("verify")),
         ("slh_redundant", redundant),
         ("slh_require_redundant", cm("require-redundant")),

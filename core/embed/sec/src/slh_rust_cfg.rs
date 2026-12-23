@@ -8,10 +8,6 @@ fn slh_rust_cfgs(hw: bool, model: bool) {
         std::env::var(format!("DEP_TREZOR_SLH_{}", name.to_uppercase())).is_ok_and(|v| v == "1")
     };
     let cfgs = [
-        (
-            "slh_rust_xxl",
-            std::env::var("DEP_TREZOR_SLH_SLH_DYN").is_ok_and(|v| v == "0"),
-        ),
         ("slh_rust_shrincs", on("slh_shrincs")),
         ("slh_rust_bonsai", on("slh_bonsai")),
         ("slh_rust_leansphincs160", on("slh_leansphincs160")),
@@ -129,10 +125,6 @@ fn slh_rust_generate(template: &str, hw: bool, model: bool, multi: bool) {
         };
         let stm = on("slh_stm32_hash");
         let cfgs = [
-            (
-                "slh_rust_xxl",
-                std::env::var(format!("DEP_{links}_SLH_DYN")).is_ok_and(|v| v == "0"),
-            ),
             ("slh_rust_shrincs", on("slh_shrincs")),
             ("slh_rust_bonsai", on("slh_bonsai")),
             ("slh_rust_leansphincs160", on("slh_leansphincs160")),

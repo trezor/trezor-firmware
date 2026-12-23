@@ -38,7 +38,6 @@ cm = [
     "trezor-slh/shrincs",
 ]
 small = ["trezor-slh/small"]
-xxl = ["trezor-slh/xxl"]
 trim = ["trezor-slh/trim"]
 # Every scheme: Bonsai, leanSPHINCS-160, leanSPHINCS-128 on top of 128s and SHRINCS.
 all = ["trezor-slh/bonsai", "trezor-slh/leansphincs160", "trezor-slh/leansphincs128"]

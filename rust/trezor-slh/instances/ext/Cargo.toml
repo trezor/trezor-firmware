@@ -20,20 +20,17 @@ default = ["sha2", "verify", "redundant", "unit-check", "harden-infect", "harden
 production = []
 blake2s-unroll = []
 blake2b-unroll = []
-# The three configurations (lib.rs), the same outputs:
-# - fast (neither feature): one copy of the core behind `&dyn Backend` and
+# The two configurations (lib.rs), the same outputs:
+# - fast (the default): one copy of the core behind `&dyn Backend` and
 #   `&dyn Platform`, the fast primitives (unrolled SHA-256, sha2-opt slots);
-# - `xxl`: the core monomorphized per backend and platform (fastest, a copy
-#   of the core per backend);
 # - `small` (SLH_SMALL): the core as fast, a rolled SHA-256 compression, no
 #   backend slots, progress by steps.
 small = []
-xxl = []
 # The firmware's selection (SLH_DEFINES_SECURE, as the C signer reads it in
 # the same image), on top of the features: SLH_HAVE_SHRINCS (default 1),
 # SLH_HAVE_BONSAI, SLH_HAVE_LEANSPHINCS160, SLH_HAVE_LEANSPHINCS128, SLH_HAVE_128_24
 # (default 0; leanSPHINCS-160 1 in SLH_PROFILE_SECURE=full), SLH_HASH_SHA2_HW
-# (stm32-hash, default 1). SLH_SMALL, SLH_RUST_XXL and SLH_MAX_* apply
+# (stm32-hash, default 1). SLH_SMALL and SLH_MAX_* apply
 # without it, and SLH_HAVE_128F=1 adds SLH-DSA-*-128f to this package (with
 # SLH_MAX_D=22 SLH_MAX_K=33; build.rs).
 defines = ["dep:trezor-slh-ffi"]

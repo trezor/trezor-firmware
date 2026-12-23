@@ -7,20 +7,16 @@
 //! [`PARAMS_128S`] and the [`Sha2`] or [`Shake`] backend this is FIPS 205
 //! SLH-DSA (internal interface: the raw message, no context framing).
 //!
-//! Three configurations, the same keys and signatures:
+//! Two configurations, the same keys and signatures:
 //! - fast (the default): one copy of the core behind `&dyn Backend` and
 //!   `&dyn Platform`, with the fast primitives: the unrolled SHA-256 and the
 //!   SHA-2 backend's midstate and chain, WOTS-key and FORS-leaf slots (as
 //!   the C's sha2-opt), progress by hash work;
-//! - feature `xxl` (fast-xxl): the core generic over the backend and the
-//!   platform, monomorphized and inlined, otherwise as fast: the quickest,
-//!   at a copy of the core per backend;
 //! - feature `small`: the core as fast, a rolled SHA-256 compression, no
 //!   slots (as sha2-small), progress by steps: the least flash.
 //!
-//! `xxl` and `small` exclude each other. A firmware build selects them, and
-//! the limits (`MAX_*`), by the C signer's defines (SLH_DEFINES_SECURE:
-//! SLH_SMALL=1, SLH_RUST_XXL=1, SLH_MAX_*; build.rs).
+//! A firmware build selects `small`, and the limits (`MAX_*`), by the C
+//! signer's defines (SLH_DEFINES_SECURE: SLH_SMALL=1, SLH_MAX_*; build.rs).
 //!
 //! Signing runs in steps ([`SignSession`], `slh_steps.c`), with the fault
 //! countermeasures of the C behind the same switches (cargo features, see
@@ -51,9 +47,6 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
-#[cfg(all(slh_small, not(slh_dyn)))]
-compile_error!("the features `xxl` and `small` exclude each other");
-
 // The rule of slh_config.h, for the Rust signer: a production build signs
 // redundantly only (`production` turns `require-redundant` on).
 #[cfg(all(slh_production, not(all(slh_redundant, slh_require_redundant))))]
@@ -62,35 +55,16 @@ compile_error!(
      (SLH_HAVE_REDUNDANT=1, SLH_REQUIRE_REDUNDANT=1)"
 );
 
-// The backend and platform types public functions take: any (fast), or
-// trait objects (small, one copy of the core).
-#[cfg(not(slh_dyn))]
-macro_rules! plat_ty {
-    () => { impl $crate::Platform + ?Sized };
-}
-#[cfg(slh_dyn)]
+// The backend and platform types public functions take: trait objects (one
+// copy of the core).
 macro_rules! plat_ty {
     () => { dyn $crate::Platform };
 }
-#[cfg(not(slh_dyn))]
-#[allow(unused_macros)]
-macro_rules! backend_ty {
-    () => { impl $crate::Backend + ?Sized };
-}
-#[cfg(slh_dyn)]
 #[allow(unused_macros)]
 macro_rules! backend_ty {
     () => { dyn $crate::Backend };
 }
 // A scheme's own backend as the core takes it.
-#[cfg(not(slh_dyn))]
-#[allow(unused_macros)]
-macro_rules! fixed_backend {
-    ($b:expr) => {
-        &$b
-    };
-}
-#[cfg(slh_dyn)]
 #[allow(unused_macros)]
 macro_rules! fixed_backend {
     ($b:expr) => {
@@ -254,30 +228,8 @@ impl Drop for Key {
     }
 }
 
-/// The backend and platform types the public functions take: any (fast),
-/// or trait objects (small, one copy of the core).
-#[cfg(not(slh_dyn))]
-macro_rules! api {
-    ($(#[$m:meta])* pub fn $name:ident($($arg:ident: $t:ty),*) -> $ret:ty) => {
-        $(#[$m])*
-        pub fn $name<B: Backend + ?Sized>(params: &Params, backend: &B, $($arg: $t),*) -> $ret {
-            core::$name(params, backend, $($arg),*)
-        }
-    };
-    ($(#[$m:meta])* pub fn $name:ident(plat; $($arg:ident: $t:ty),*) -> $ret:ty = $($path:ident)::+) => {
-        $(#[$m])*
-        #[allow(clippy::too_many_arguments)]
-        pub fn $name<B: Backend + ?Sized, P: Platform + ?Sized>(
-            params: &Params,
-            backend: &B,
-            platform: &mut P,
-            $($arg: $t),*
-        ) -> $ret {
-            $($path)::+(params, backend, platform, $($arg),*)
-        }
-    };
-}
-#[cfg(slh_dyn)]
+/// The backend and platform types the public functions take: trait objects
+/// (one copy of the core).
 macro_rules! api {
     ($(#[$m:meta])* pub fn $name:ident($($arg:ident: $t:ty),*) -> $ret:ty) => {
         $(#[$m])*

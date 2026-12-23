@@ -91,7 +91,6 @@ SWITCHES = {
     "trim": "SLH_RUST_TRIM=1",
     "hot": "SLH_RUST_HOT=1",
     "glue-min": "SLH_RUST_GLUE=min",
-    "xxl": "SLH_RUST_XXL=1 SLH_SMALL=0",
 }
 # minimal: the sets every build has (128s, SHRINCS). default: the sets a
 # wallet build is expected to carry: those two with leanSPHINCS-160 (the set
@@ -206,9 +205,8 @@ def matrix(kinds: list[str], which: list[str]) -> dict[str, tuple[str, str]]:
         for build, d in (
             ("build-fast", "SLH_SMALL=0"),
             ("build-small", "SLH_SMALL=1"),
-            ("build-xxl", "SLH_SMALL=0 SLH_RUST_XXL=1"),
         ):
-            if build.split("-")[1] not in which and build != "build-xxl":
+            if build.split("-")[1] not in which:
                 continue
             for o in ("3", "2", "s", "z"):
                 out[f"{build}/opt-{o}"] = (f"{BASE} {d}", o)

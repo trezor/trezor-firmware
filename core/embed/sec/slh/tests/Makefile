@@ -415,11 +415,11 @@ rust_xcheck_blake2s: $(RUST_XCHECK_SRCS) ref_sign_128f.o ../slh_hash_blake2s.c \
 # The Rust signer's benchmark variants through the C dispatcher (SLH_RUST),
 # as secmon runs them: the glue (../../src/slh_rust.rs) built for the host
 # (rust_glue/); SLH_DEFINES_SECURE picks its configuration as in firmware
-# (SLH_SMALL=1: small, SLH_RUST_XXL=1: fast-xxl).
+# (SLH_SMALL=1: small).
 RUST_GLUE := rust_glue/target/release/libslh_rust_glue.a
 
 # The glue's trezor-slh selects by SLH_DEFINES_SECURE (its `defines`): the
-# schemes of this C build, then the caller's (SLH_SMALL=1, SLH_RUST_XXL=1,
+# schemes of this C build, then the caller's (SLH_SMALL=1,
 # SLH_HASH_SHA2_HW=0: rust-sha2 instead of rust-sha2-hw on the engine model).
 RUST_GLUE_DEFINES := SLH_HAVE_BONSAI=1 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_LEANSPHINCS128=1 $(SLH_DEFINES_SECURE)
 rust_glue_lib:

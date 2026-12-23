@@ -19,10 +19,6 @@ CONFIGS=(
   "defaults|$DEFAULTS"
   "defaults-small|$DEFAULTS,small"
   "all-schemes|$BASE"
-  "defaults-xxl|$DEFAULTS,xxl"
-  "xxl|$BASE,xxl"
-  "xxl-per-step|$BASE,xxl,redundant-per-step"
-  "xxl-whole|$NOUNIT,xxl"
   "small|$BASE,small"
   "per-step|$BASE,redundant-per-step"
   "whole|$NOUNIT"
@@ -44,7 +40,6 @@ CONFIGS=(
   "no-redundant|sha2,shake,verify,shuffle-wots,shuffle-leaves,shuffle-chains,shrincs,bonsai,leansphincs160,leansphincs128,stm32-hash"
   "extern|$BASE,count-refusals,extern-host"
   "extern-small|$BASE,count-refusals,extern-host,small"
-  "extern-xxl|$BASE,count-refusals,extern-host,xxl"
   # The other redundancy modes with the image's primitives (a mode's
   # session data must build with the image's SHA-256 too).
   "pass1-hash-extern-small|$NOUNIT,whole-pass1-hash,count-refusals,extern-host,small"
@@ -63,7 +58,6 @@ CONFIGS=(
   "all-off-small|sha2,shake,verify,shrincs,stm32-hash,small"
   "all-on|$BASE,count-refusals,fault-store,random-delays"
   "all-on-small|$BASE,count-refusals,fault-store,random-delays,small"
-  "all-on-xxl|$BASE,count-refusals,fault-store,random-delays,xxl"
   "ci|$BASE,count-refusals"
   "ci-small|$BASE,count-refusals,small"
   # The firmware's default variant (smallft, variants.txt) with every
@@ -76,7 +70,6 @@ CONFIGS=(
   "blake2-s|$BASE,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll"
   "blake2-b|$BASE,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2b-unroll"
   "blake2-both|$BASE,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll,blake2b-unroll"
-  "ci-xxl|$BASE,count-refusals,xxl"
   "require-redundant|$BASE,require-redundant"
   "per-step-small|$BASE,redundant-per-step,small"
   # A production build (sec's `production`): require-redundant on by itself.

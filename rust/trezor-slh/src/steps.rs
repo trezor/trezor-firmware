@@ -326,16 +326,6 @@ fn tree_units(live: u32, height: u32, leaf: u32) -> u32 {
     leaves * leaf + (leaves - 1) + 2 * (height - live)
 }
 
-#[cfg(not(slh_dyn))]
-impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
-    /// An inactive session for `params` on `backend`; [`Self::begin`]
-    /// starts a signature.
-    pub fn new(params: &'a Params, backend: &'a B) -> Self {
-        Self::inactive(params, backend)
-    }
-}
-
-#[cfg(slh_dyn)]
 impl<'a> SignSession<'a, dyn Backend + 'a> {
     /// An inactive session for `params` on `backend` (one copy of the
     /// engine: through `dyn Backend`); [`Self::begin`] starts a signature.
@@ -1840,15 +1830,6 @@ pub struct KeygenSession<'a, B: Backend + ?Sized> {
     d: KeygenData,
 }
 
-#[cfg(not(slh_dyn))]
-impl<'a, B: Backend + ?Sized> KeygenSession<'a, B> {
-    /// An inactive session for `params` on `backend`.
-    pub fn new(params: &'a Params, backend: &'a B) -> Self {
-        Self::inactive(params, backend)
-    }
-}
-
-#[cfg(slh_dyn)]
 impl<'a> KeygenSession<'a, dyn Backend + 'a> {
     /// An inactive session for `params` on `backend` (through
     /// `dyn Backend`).
