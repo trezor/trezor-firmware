@@ -55,29 +55,66 @@
     "field_definitions": [
       {
         "path": {
-          "path": [
-            5,
-            0,
-            4
+          "steps": [
+            {
+              "field": 5
+            },
+            {
+              "each": true
+            },
+            {
+              "field": 4
+            }
           ]
         },
-        "label": "Amount to Send",
+        "label": "Swap Step Input",
         "formatter": "FORMATTER_TOKEN_AMOUNT",
         "token_path": {
-          "path": [
-            5,
-            0,
-            2
+          "steps": [
+            {
+              "field": 5
+            },
+            {
+              "each": true
+            },
+            {
+              "field": 2
+            }
           ]
         },
+        "native_currency_address": [
+          "0000000000000000000000000000000000000000"
+        ],
         "lookup_address": false,
         "lookup_token": false,
         "lookup_contract": false
       },
       {
         "path": {
-          "path": [
-            4
+          "steps": [
+            {
+              "field": 5
+            },
+            {
+              "each": true
+            },
+            {
+              "field": 6
+            }
+          ]
+        },
+        "label": "Swap Step Taken From Wallet",
+        "formatter": "FORMATTER_RAW",
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 4
+            }
           ]
         },
         "label": "Minimum to Receive",
@@ -88,11 +125,13 @@
       },
       {
         "path": {
-          "path": [
-            3
+          "steps": [
+            {
+              "field": 3
+            }
           ]
         },
-        "label": "Receiver",
+        "label": "Recipient",
         "formatter": "FORMATTER_ADDRESS_NAME",
         "lookup_address": true,
         "lookup_token": false,

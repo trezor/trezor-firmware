@@ -63,16 +63,22 @@
       },
       {
         "path": {
-          "path": [
-            4
+          "steps": [
+            {
+              "field": 4
+            }
           ]
         },
         "label": "Minimum to Receive",
         "formatter": "FORMATTER_TOKEN_AMOUNT",
         "token_path": {
-          "path": [
-            5,
-            3
+          "steps": [
+            {
+              "field": 5
+            },
+            {
+              "field": 3
+            }
           ]
         },
         "native_currency_address": [
@@ -84,8 +90,10 @@
       },
       {
         "path": {
-          "path": [
-            3
+          "steps": [
+            {
+              "field": 3
+            }
           ]
         },
         "label": "Recipient",

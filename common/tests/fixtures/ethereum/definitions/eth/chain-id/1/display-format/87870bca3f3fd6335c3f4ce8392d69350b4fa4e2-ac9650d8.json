@@ -15,8 +15,13 @@
     "field_definitions": [
       {
         "path": {
-          "path": [
-            0
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "each": true
+            }
           ]
         },
         "label": "Call",

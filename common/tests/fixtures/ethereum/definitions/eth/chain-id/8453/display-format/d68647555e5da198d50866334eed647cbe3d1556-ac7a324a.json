@@ -64,9 +64,13 @@
     "field_definitions": [
       {
         "path": {
-          "path": [
-            0,
-            2
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 2
+            }
           ]
         },
         "label": "Cover asset",
@@ -103,9 +107,13 @@
       },
       {
         "path": {
-          "path": [
-            0,
-            3
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 3
+            }
           ]
         },
         "label": "Cover amount",
@@ -116,9 +124,13 @@
       },
       {
         "path": {
-          "path": [
-            0,
-            7
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 7
+            }
           ]
         },
         "label": "Cover duration",
@@ -130,9 +142,13 @@
       },
       {
         "path": {
-          "path": [
-            0,
-            4
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 4
+            }
           ]
         },
         "label": "Payment asset",
@@ -169,9 +185,13 @@
       },
       {
         "path": {
-          "path": [
-            0,
-            5
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 5
+            }
           ]
         },
         "label": "Premium amount",
@@ -182,9 +202,13 @@
       },
       {
         "path": {
-          "path": [
-            0,
-            6
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 6
+            }
           ]
         },
         "label": "Fee amount",
@@ -195,8 +219,10 @@
       },
       {
         "path": {
-          "path": [
-            3
+          "steps": [
+            {
+              "field": 3
+            }
           ]
         },
         "label": "Recipient",
