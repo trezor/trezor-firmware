@@ -324,9 +324,18 @@ def stripped_digest(*files):
 
 C_TESTS = {
     "128f": ["test_slh_sign_128f", "test_slh_sign_128f_count"],
-    "128s": ["test_slh_sign", "test_slh_sign_count"],
+    # The other modes, for the code the default one does not run.
+    "whole": ["test_slh_sign_128f_whole"],
+    "per-step": ["test_slh_sign_128f_per_step"],
+    # (128s's run is ten times 128f's: one build of it.)
+    "128s": ["test_slh_sign"],
 }
-RUST_CONFIGS = {"128f": "ci-128f", "128s": "ci"}
+RUST_CONFIGS = {
+    "128f": "ci-128f",
+    "128s": "ci",
+    "whole": "whole",
+    "per-step": "per-step",
+}
 
 
 def invalid(out):
@@ -358,7 +367,7 @@ def judge(top, unchanged=None):
         if built == unchanged:
             return "no effect", "the same binary", built
         for t in names:
-            rc, out = run([f"./{t}", "fault"], tests, 150)
+            rc, out = run([f"./{t}", "fault"], tests, 900)
             if rc is None:
                 return "killed", f"{t}: timeout", built
             if rc != 0 or "FAIL" in out:
@@ -382,7 +391,7 @@ def judge(top, unchanged=None):
         return "no effect", "the same binary", built
     for s_ in SETS:
         env = {"ONLY": RUST_CONFIGS[s_]}
-        rc, out = run(["./switches.sh", "test", "--test", "faults"], crate, 150, env)
+        rc, out = run(["./switches.sh", "test", "--test", "faults"], crate, 600, env)
         if rc is None:
             return "killed", f"faults ({s_}): timeout", built
         if rc != 0:
@@ -487,10 +496,22 @@ def main():
             print(f"{len(probes)} survivors probed: reached by the tests?", flush=True)
             with concurrent.futures.ThreadPoolExecutor(len(trees)) as pool:
                 list(pool.map(prober, trees))
+    # Survivors the allowlist explains (mutants_allow.txt).
+    allow = []
+    for ln in (HERE / "mutants_allow.txt").read_text().splitlines():
+        if ln.strip() and not ln.startswith("#"):
+            sg, text, kind_, reason = ln.split("|", 3)
+            if sg == SIGNER:
+                allow.append((text, kind_, reason))
     rows = []
     for n, ((line, kind, _, _), res) in enumerate(zip(mutants, results)):
         kind += kind_note.get(n, "")
         verdict, why = res if res else ("not run", "time limit")
+        if verdict in ("survived", "not reached"):
+            for text, kind_, reason in allow:
+                if text in src[line - 1] and kind.startswith(kind_):
+                    verdict, why = "allowed", reason
+                    break
         rows.append(
             dict(
                 line=line,
@@ -505,20 +526,22 @@ def main():
         for v in (
             "killed",
             "survived",
+            "allowed",
             "not reached",
             "no effect",
             "invalid",
             "not run",
         )
     }
-    judged = count["killed"] + count["survived"]
+    judged = count["killed"] + count["survived"] + count["allowed"]
     title = "C" if SIGNER == "c" else "Rust"
     md = [
         f"### Countermeasures removed one at a time: the {title} signer (`{REL}`)",
         "",
         f"{len(rows)} mutants in the release path's functions: **{count['killed']} killed** "
         f"(the host fault tests fail), **{count['survived']} survived** (the tests execute "
-        f"the line and pass without it), {count['not reached']} are in code the tests never "
+        f"the line and pass without it), {count['allowed']} allowed (deliberate: "
+        f"`mutants_allow.txt` says why), {count['not reached']} are in code the tests never "
         f"execute (another mode's path, an error path), "
         f"{count['no effect']} changed nothing in this build (code it does not compile, or "
         f"the same code from the compiler), {count['invalid']} did not build"
@@ -537,11 +560,15 @@ def main():
         "|--:|---|---|---|",
     ]
     for r in rows:
-        if r["verdict"] == "survived":
+        if r["verdict"] in ("survived", "not reached"):
             md.append(
-                f"| {r['line']} | {r['kind']} | `{r['source'][:80]}` | survived |"
+                f"| {r['line']} | {r['kind']} | `{r['source'][:80]}` | {r['verdict']} |"
             )
-    md.append("")
+    md += ["", "<details><summary>allowed</summary>", ""]
+    for r in rows:
+        if r["verdict"] == "allowed":
+            md.append(f"- {r['line']} {r['kind']}: `{r['source'][:70]}`: {r['why']}")
+    md += ["", "</details>", ""]
     (OUT / f"mutants-{SIGNER}.md").write_text("\n".join(md))
     (OUT / f"mutants-{SIGNER}.json").write_text(
         json.dumps(
@@ -551,7 +578,7 @@ def main():
     )
     print(
         f"{title}: {count['killed']} killed, {count['survived']} survived, "
-        f"{count['not reached']} not reached, "
+        f"{count['allowed']} allowed, {count['not reached']} not reached, "
         f"{count['no effect']} no effect, {count['invalid']} did not build, "
         f"{count['not run']} not run; {time.time() - t0:.0f} s"
     )
