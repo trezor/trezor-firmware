@@ -80,38 +80,86 @@ need `check_skips.py`.
   `glue::` is the generated instance module. A name that occurs twice gets
   `'2`, by address.
 
-## Skipped calls over the whole signature
+## The fault tests in layers
 
-The campaigns above fault one step of the second pass, the first pass
-intact. A check that compares what two computations left can also be passed
-by not running them, and one of the skips is then in the first pass: no
-single-step campaign sees it. `call_skips.py` does (the C signer; `run.sh`
-runs it and reports):
+The simulator's campaigns and the sweep above fault one step of the second
+pass. Three more layers look at what they cannot, for the C and the Rust
+signer; CI runs all three and reports them, none gates
+(`.github/workflows/core-slh-bench.yml`).
+
+| layer | what it finds | tool | CI |
+|---|---|---|---|
+| 1 | a check passed by not running what it compares: calls skipped in both passes | `call_skips.py` | in `fault_sim`'s summary |
+| 2 | a signer that does not fit its world: the stack of the model's secmon, kernel or coreapp | `../stack_scrub_unicorn.py` | `world_emulation`, one job a model |
+| 3 | a countermeasure no host test holds in place | `../mutate.py` | `mutants`, one job a signer |
+
+### 1. Skipped calls over the whole signature
+
+A check that compares what two computations left can also be passed by not
+running them, and one of the skips is then in the first pass: no
+single-step campaign sees it. `call_skips.py` does:
 
 - the unit of a hypertree layer is corrupted in the second pass, as
   everywhere;
 - up to K calls (3) are not made: any `bl` or `blx` that unit's step
   executes, in the first pass or in the second, at its first or its last
-  execution in the step; every subset of them, across both passes;
+  execution in the step; every subset of them, across both passes, the
+  smaller subsets first;
 - the property: the corrupted unit is not in the caller's buffer when the
   second pass's step returns.
 
-It runs the image's code from `slh_sign_begin` on in Unicorn, with the
-stubs. `--real-digest` keeps the image's `unit_digest`, so the calls
-inside it are skipped too.
+It runs the image's code from the signature's begin on in Unicorn, with the
+stubs. For the C signer `--real-digest` keeps the image's `unit_digest`, so
+the calls inside it are skipped too; the Rust signer (`--rust`) always runs
+its digests and HMAC as in the image, over the stubbed compression, and
+`--not-in` leaves out the calls the hash library makes itself (every call:
+hours).
 
 | T3W1 secmon, layer 0, up to 3 skips | subsets | leak |
 |---|--:|---|
-| before the digests' patterns (2f9f176dbf) | 17,344 | 1: `unit_digest` not called in pass 1, nor twice in pass 2 |
-| with them | 24,858 | 0 |
-| with them, `--real-digest` | 193,026 | 1: `sha256_Update` of the unit's bytes skipped in all three digests |
+| C, before the digests' patterns (2f9f176dbf) | 17,344 | 1: `unit_digest` not called in pass 1, nor twice in pass 2 |
+| C, with them | 24,858 | 0 |
+| C, with them, `--real-digest` | 193,026 | 1: `sha256_Update` of the unit's bytes skipped in all three digests |
+| Rust (smallft), calls outside the hash library | 71,288 | 1: the same `sha256_Update`, in `unit_digest`, three times |
 
-The last is the route the patterns do not cover (the digests are computed,
-over nothing of the unit): open, see the countermeasures' Not done.
+The last two are the route the patterns do not cover (the digests are
+computed, over nothing of the unit): open, see the countermeasures' Not
+done.
 
-What it does not do: the Rust signer; FORS units (their place differs per
-pass); a fault that corrupts part of a unit (it corrupts every byte, so a
-hash block skipped in every digest hides nothing); skips inside the HMAC.
+What it does not do: FORS units (their place differs per pass); a fault
+that corrupts part of a unit (it corrupts every byte, so a hash block
+skipped in every digest hides nothing); the C signer's HMAC from inside.
+
+### 2. The signers in their world
+
+`../stack_scrub_unicorn.py <world's ELF>` runs the benchmark's entry in the
+model's own secmon, kernel or coreapp image, on that world's stack section,
+for the C and the Rust signer: a key, a redundant signature in steps and
+its verification with the image's own code (the HASH peripheral a model).
+It reports the deepest stack and what is left of the section, a write below
+it, and what the scrub leaves. The call starts where the world's caller
+stands (64 B for an smcall, 256 B for a syscall, 4 KB for the coreapp
+inside MicroPython; an estimate there).
+
+On the commit that made a T2B1 stop answering (a 12 KB scrub in the
+coreapp's 16 KB stack, a6e834bd42) it reports the overflow; the device run
+was what found it then.
+
+| world (default sets, small; a redundant signature) | stack | C deepest | Rust deepest | left |
+|---|--:|--:|--:|--:|
+| T2B1 coreapp, software SHA-2 | 16,384 B | 7,128 B | 7,104 B | 5,160 B |
+| T3T1 kernel, HASH peripheral | 13,312 B | 5,832 B | 5,752 B | 7,224 B |
+
+### 3. The countermeasures removed one at a time
+
+`../mutate.py --signer c|rust` copies the sources to a scratch tree and, in
+the functions of the release path, makes one change at a time: a call or an
+update removed, a condition forced, a comparison of a verdict word flipped,
+a pattern zeroed. It then runs the signer's fault tests on 128f. A change
+the tests fail on is killed; one they pass on survived: no host test
+depends on that line. A survivor is not a bug by itself (the line may
+answer a fault only the instruction-level campaigns make), it is what the
+host tests do not hold in place.
 
 ## The simulator's nondeterminism, and the sweep
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Skipped calls over a whole redundant signature (C signer), exhaustive.
+"""Skipped calls over a whole redundant signature, exhaustive (layer 1 of
+the fault tests: README.md).
 
 The other campaigns start from a snapshot of the second pass with the first
 pass intact, and fault one step. A check that compares what two computations
@@ -17,21 +18,40 @@ uncomputed). No single-step campaign can see that. This one can:
   the property  the corrupted unit's bytes are not in the caller's
                 signature buffer when the second pass's step returns.
 
-It runs the image's own code (slh_sign_begin, slh_sign_step) in Unicorn from
-slh_sign_begin on, with the stubs of the other campaigns (unit,
-unit_digest, hmac_sha256, rng_fill_buffer): the calls stay, what they
-compute is cheap. --real-digest keeps the image's unit_digest, so the calls
-inside it (the hash's init, updates and final) are skipped too.
+It runs the image's own code in Unicorn from the signature's begin on, with
+the stubs of the other campaigns (build_stubs.py): the calls stay, what they
+compute is cheap.
+  the C signer     slh_sign_begin, slh_sign_step; unit, unit_digest,
+                   hmac_sha256 and rng_fill_buffer stubbed. --real-digest
+                   keeps the image's unit_digest, so the calls inside it
+                   (the hash's init, updates and final) are skipped too.
+  --rust           the Rust signer's glue (slh_rust_sign_begin, _step);
+                   SignSession::unit, sha256_Transform and rng_fill_buffer
+                   stubbed (build_stubs.py --rust): its digests and HMAC run
+                   as in the image, over the stubbed compression.
 
-usage: call_skips.py <secmon.elf|kernel.elf> <stubs_dir> [--layer J] [--k K]
-                     [--real-digest] [--json out.json]
+--not-in REGEX leaves out the calls made from functions whose name matches
+(the hash library's own, say: a three-skip run over every call of the Rust
+signer's step takes hours).
+
+--max-seconds N ends the run after N seconds; it then says how many subsets
+it tried of how many (the larger subsets come last).
+
+usage: call_skips.py <secmon.elf|kernel.elf> <stubs_dir> [--rust] [--layer J]
+                     [--k K] [--real-digest] [--not-in REGEX]
+                     [--max-seconds N] [--json out.json] [--debug]
 Exits 1 if a subset leaks.
 """
 
 import itertools
 import json
+import math
+import os
 import pathlib
+import re
+import shutil
 import struct
+import subprocess
 import sys
 import time
 
@@ -71,7 +91,11 @@ def opt(name, default=None, flag=False):
 
 LAYER = int(opt("--layer", 0))
 K = int(opt("--k", 3))
-REAL = opt("--real-digest", False, flag=True)
+REAL = bool(opt("--real-digest", False, flag=True))
+RUST = bool(opt("--rust", False, flag=True))
+DEBUG = bool(opt("--debug", False, flag=True))
+NOT_IN = opt("--not-in")
+MAX_SECONDS = float(opt("--max-seconds", 0))
 JSON = opt("--json")
 elf_path, stubs_dir = (pathlib.Path(a).resolve() for a in args[:2])
 
@@ -80,25 +104,43 @@ SIG = HARN  # the caller's signature buffer (7856 B for 128s)
 SIG_LEN = 7856
 KEY = HARN + 0x4000
 MSG = HARN + 0x4100
+MSG_LEN = 32
 OPTR = HARN + 0x4200
-CTL = HARN + 0x20000  # harness_ctl (stubs.c)
+CTL = HARN + 0x20000  # harness_ctl (stubs.c, rust_stubs.c)
 SP0 = HARN + 0x30000 - 0x100
 TRAP = HARN + 0x3F000
 NONE = 0xFFFFFFFF
 MAX = 50_000_000
 
-PATCHES = {
-    "unit.constprop.0": "unit_stub",
-    "rng_fill_buffer": "rng_fill_stub",
-    "hmac_sha256": "hmac_stub",
-}
-if not REAL:
-    PATCHES["unit_digest.constprop.0"] = "digest_stub"
-
 elf = ELFFile(open(elf_path, "rb"))
+symtab = elf.get_section_by_name(".symtab")
+assert symtab is not None, "no symbol table"
+syms, sizes, funcs = {}, {}, []
+for s in symtab.iter_symbols():
+    if s.name and s["st_info"]["type"] in ("STT_FUNC", "STT_OBJECT"):
+        v = s["st_value"] & ~1 if s["st_info"]["type"] == "STT_FUNC" else s["st_value"]
+        syms.setdefault(s.name, v)
+        sizes.setdefault(s.name, s["st_size"])
+        if s["st_info"]["type"] == "STT_FUNC":
+            funcs.append((v, s["st_size"], s.name))
+funcs.sort()
+segs = [
+    (seg["p_vaddr"], seg["p_memsz"], seg.data(), seg["p_flags"])
+    for seg in elf.iter_segments()
+    if seg["p_type"] == "PT_LOAD"
+]
 
 
-def layout(typedef):
+def sym_like(pattern):
+    """The one symbol whose (mangled) name matches pattern."""
+    found = [n for n in syms if re.search(pattern, n)]
+    if len(found) != 1:
+        sys.exit(f"{pattern}: {len(found)} symbols ({found[:4]})")
+    return found[0]
+
+
+def c_layout(typedef):
+    """A typedef'd struct's member offsets, from slh_signer.c's DWARF."""
     for cu in elf.get_dwarf_info().iter_CUs():
         if "slh_signer.c" not in cu.get_top_DIE().get_full_path():
             continue
@@ -121,22 +163,63 @@ def layout(typedef):
     sys.exit(f"no {typedef} in the DWARF of slh_signer.c")
 
 
-OFF = layout("slh_sign_session")
-PARAMS_OFF = layout("slh_params")
-syms, sizes, funcs = {}, {}, []
-for s in elf.get_section_by_name(".symtab").iter_symbols():
-    if s.name and s["st_info"]["type"] in ("STT_FUNC", "STT_OBJECT"):
-        v = s["st_value"] & ~1 if s["st_info"]["type"] == "STT_FUNC" else s["st_value"]
-        syms.setdefault(s.name, v)
-        sizes.setdefault(s.name, s["st_size"])
-        if s["st_info"]["type"] == "STT_FUNC":
-            funcs.append((v, s["st_size"], s.name))
-funcs.sort()
-segs = [
-    (seg["p_vaddr"], seg["p_memsz"], seg.data(), seg["p_flags"])
-    for seg in elf.iter_segments()
-    if seg["p_type"] == "PT_LOAD"
-]
+def rust_layouts():
+    """Member offsets of the Rust structs the harness reads (prephase_rust.py)."""
+    want = {
+        "sess": (lambda n: n.startswith("SignSession<"), {"p", "d"}),
+        "data": (
+            lambda n: n == "SessionData",
+            {"a", "step", "pass_steps", "fors_perm", "unit_buf", "off"},
+        ),
+        "pass": (lambda n: n == "Pass", {"unit", "fors_done"}),
+        "state": (lambda n: n == "State", {"faults", "pending", "counted"}),
+        "params": (
+            lambda n: n == "Params",
+            {"n", "d", "k", "a", "height", "wots", "wotsc_sum"},
+        ),
+        "wots": (lambda n: n == "WotsParams", {"len"}),
+    }
+    out = {}
+    for cu in elf.get_dwarf_info().iter_CUs():
+        for die in cu.iter_DIEs():
+            if die.tag != "DW_TAG_structure_type" or "DW_AT_name" not in die.attributes:
+                continue
+            name = die.attributes["DW_AT_name"].value.decode()
+            for key, (test, members) in want.items():
+                if key in out or not test(name):
+                    continue
+                off = {
+                    m.attributes["DW_AT_name"].value.decode(): m.attributes[
+                        "DW_AT_data_member_location"
+                    ].value
+                    for m in die.iter_children()
+                    if m.tag == "DW_TAG_member"
+                    and "DW_AT_data_member_location" in m.attributes
+                }
+                if members <= off.keys():
+                    off["__size"] = die.attributes["DW_AT_byte_size"].value
+                    out[key] = off
+        if len(out) == len(want):
+            return out
+    sys.exit(f"DWARF: no {sorted(want.keys() - out.keys())}")
+
+
+if RUST:
+    UNIT = sym_like(r"11SignSession.*E4unit")  # SignSession::unit (v0 mangling)
+    PATCHES = {
+        UNIT: "unit_stub",
+        "sha256_Transform": "sha256_stub",
+        "rng_fill_buffer": "rng_fill_stub",
+    }
+else:
+    UNIT = ""
+    PATCHES = {
+        "unit.constprop.0": "unit_stub",
+        "rng_fill_buffer": "rng_fill_stub",
+        "hmac_sha256": "hmac_stub",
+    }
+    if not REAL:
+        PATCHES["unit_digest.constprop.0"] = "digest_stub"
 
 
 def func_of(a):
@@ -150,6 +233,32 @@ def func_of(a):
     if lo and funcs[lo - 1][0] <= a < funcs[lo - 1][0] + max(funcs[lo - 1][1], 2):
         return funcs[lo - 1][2]
     return f"0x{a:08x}"
+
+
+# Rust names demangled, by the toolchain's nm (ARM_TOOLCHAIN as build_stubs.py).
+_NM = (os.environ.get("ARM_TOOLCHAIN") or "") + "arm-none-eabi-nm"
+DEMANGLED = {}
+if shutil.which(_NM):
+    for line in subprocess.run(
+        [_NM, "-C", "--defined-only", str(elf_path)], capture_output=True, text=True
+    ).stdout.splitlines():
+        parts = line.split(" ", 2)
+        if len(parts) == 3 and parts[1] in "tTwW":
+            DEMANGLED.setdefault(int(parts[0], 16) & ~1, parts[2])
+
+
+def short(name):
+    """A symbol's name; a Rust one demangled, without its generic arguments
+    and all but its last two path items."""
+    if not name.startswith("_R"):
+        return name
+    full = DEMANGLED.get(syms.get(name, -1), name)
+    while True:
+        cut = re.sub(r"<[^<>]*>", "", full)
+        if cut == full:
+            break
+        full = cut
+    return "::".join(x for x in full.split("::") if x)[-60:] if full else name[:40]
 
 
 def page_ranges(ranges):
@@ -166,13 +275,13 @@ def page_ranges(ranges):
 mmio = {}
 
 
-def mmio_read(uc, off, size, base):
+def mmio_read(uc_, off, size, base):
     if base in (0x520C0000, 0x420C0000) and off == 0x424:
         return 0x3  # HASH_SR: DINIS | DCIS, never BUSY
     return mmio.get(base + off, 0)
 
 
-def mmio_write(uc, off, size, value, base):
+def mmio_write(uc_, off, size, value, base):
     mmio[base + off] = value
 
 
@@ -190,7 +299,7 @@ for a, n, data, _ in segs:
 uc.mem_map(HARN, HARN_SIZE, UC_PROT_ALL)
 for page in (0x520C0000, 0x420C0000, 0x56020000, 0x46020000):  # HASH, RCC (S, NS)
     uc.mmio_map(page, 0x1000, mmio_read, page, mmio_write, page)
-uc.hook_add(UC_HOOK_MEM_UNMAPPED, lambda *a: False)
+uc.hook_add(UC_HOOK_MEM_UNMAPPED, lambda *_a: False)
 stub_ranges = []
 for fn, stub in PATCHES.items():
     code = (stubs_dir / f"{stub}.bin").read_bytes()
@@ -215,6 +324,10 @@ def w32(a, v):
     uc.mem_write(a, struct.pack("<I", v & 0xFFFFFFFF))
 
 
+def s32(v):
+    return v - (1 << 32) if v & 0x80000000 else v
+
+
 def call(fn, *a):
     """The function's return value; None if it did not return (a fault, a
     loop past the limit)."""
@@ -234,32 +347,113 @@ def call(fn, *a):
     return uc.reg_read(UC_ARM_REG_R0) if uc.reg_read(UC_ARM_REG_PC) == TRAP else None
 
 
-# --- the signature up to the first pass's step of the unit -------------------
-S = syms.get("slh_session_room", syms.get("g_session"))
-assert S, "no g_session or slh_session_room in the ELF"
-P = syms["slh_params_128s"]
+# --- the signature's begin: the session, the unit's steps -----------------------
 uc.mem_write(KEY, bytes((i * 11 + 3) & 0xFF for i in range(64)))
 uc.mem_write(MSG, b"SLH fault simulation message 32.")
-uc.mem_write(OPTR, bytes(range(16)))
-uc.mem_write(CTL, struct.pack("<6I", NONE, 0xA5, 0, 0, 0x12345678, 0))
-ok = call(
-    syms["slh_sign_begin"],
-    S,
-    P,
-    syms["slh_hash_sha2_hw_reseed"],
-    KEY,
-    MSG,
-    32,
-    OPTR,
-    0,
-    SIG,
-    2,
-)
-assert ok is not None and ok & 0xFF == 1, "slh_sign_begin refused"
-n, d, k, a_ = (u8(P + PARAMS_OFF[f]) for f in ("n", "d", "k", "a"))
-pass_steps = u16(S + OFF["pass_steps"])
+if RUST:
+    L = rust_layouts()
+    SO = {m: L["sess"]["d"] + v for m, v in L["data"].items() if m != "__size"}
+    STATE = syms[sym_like(r"slh_rust_single4PLAT$")]
+    SET_OF, BEGIN, R_STEP = (
+        syms[f"slh_rust_{f}"] for f in ("set_of", "sign_begin", "sign_step")
+    )
+    sess = [0]
+
+    def at_unit(uc_, addr, size, _):  # the session's address: unit's self
+        if sess[0] == 0:
+            sess[0] = uc_.reg_read(UC_ARM_REG_R0)
+
+    uc.hook_add(UC_HOOK_CODE, at_unit, begin=syms[UNIT], end=syms[UNIT])
+    # harness_ctl (rust_stubs.c); k, units and len[] below.
+    ctl = [
+        NONE,
+        0xA5,
+        0,
+        0,
+        0x12345678,
+        0,
+        SO["a"] + L["pass"]["unit"],
+        SO["a"] + L["pass"]["fors_done"],
+        SO["fors_perm"],
+        SO["step"],
+        SO["pass_steps"],
+        SO["unit_buf"],
+        L["data"]["__size"] - L["data"]["unit_buf"],
+        0,
+        0,
+    ]
+    uc.mem_write(CTL, struct.pack(f"<{len(ctl)}I", *ctl))
+    SET = call(SET_OF, 8, 0)  # SLH_SECURE_RUST_SHA2, 128s
+    assert SET, "slh_rust_set_of: no SHA2-128s set (a software SHA-2 build)"
+
+    def begin():
+        r = call(BEGIN, SET, KEY, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN, 2)
+        assert r is not None and s32(r) > 0, "slh_rust_sign_begin refused"
+
+    def step():
+        r = call(R_STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
+        return None if r is None else s32(r) > 0
+
+    # The session's address is known once unit() runs: a first step, refused
+    # with the stub's table empty, then the platform's state back and a new
+    # begin (prephase_rust.py).
+    begin()
+    state0 = bytes(uc.mem_read(STATE, L["state"]["__size"]))
+    step()
+    assert sess[0], "the first step did not reach unit()"
+    uc.mem_write(STATE, state0)
+    S = sess[0]
+    P = u32(S + L["sess"]["p"])
+    po = L["params"]
+    n, d, k, a_ = (u8(P + po[f]) for f in ("n", "d", "k", "a"))
+    wots_len = u8(P + po["wots"] + L["wots"]["len"])
+    wotsc = u16(P + po["wotsc_sum"]) != 0
+    lens = [(a_ + 1) * n] * k + [
+        (wots_len + u8(P + po["height"] + j)) * n + (4 if wotsc else 0)
+        for j in range(d)
+    ]
+    assert n + sum(lens) == SIG_LEN
+    w32(CTL + 52, k)
+    w32(CTL + 56, k + d)
+    uc.mem_write(CTL + 60, struct.pack(f"<{len(lens)}I", *lens))
+    w32(CTL + 20, 0)
+    begin()
+    OFF_STEP, OFF_PASS, OFF_OFF = SO["step"], SO["pass_steps"], SO["off"]
+else:
+    OFF = c_layout("slh_sign_session")
+    PARAMS_OFF = c_layout("slh_params")
+    # The dispatcher's session: its own, or with the Rust signer in the image
+    # the room the two share.
+    S = syms.get("slh_session_room", syms.get("g_session"))
+    assert S, "no g_session or slh_session_room in the ELF"
+    P = syms["slh_params_128s"]
+    uc.mem_write(OPTR, bytes(range(16)))
+    uc.mem_write(CTL, struct.pack("<6I", NONE, 0xA5, 0, 0, 0x12345678, 0))
+    r0 = call(
+        syms["slh_sign_begin"],
+        S,
+        P,
+        syms["slh_hash_sha2_hw_reseed"],
+        KEY,
+        MSG,
+        MSG_LEN,
+        OPTR,
+        0,
+        SIG,
+        2,
+    )
+    assert r0 is not None and r0 & 0xFF == 1, "slh_sign_begin refused"
+    n, d, k, a_ = (u8(P + PARAMS_OFF[f]) for f in ("n", "d", "k", "a"))
+    C_STEP = syms["slh_sign_step"]
+
+    def step():
+        r = call(C_STEP, S)
+        return None if r is None else r == 1
+
+    OFF_STEP, OFF_PASS, OFF_OFF = OFF["step"], OFF["pass_steps"], OFF["off"]
+
+pass_steps = u16(S + OFF_PASS)
 U = k + LAYER  # the unit, by its place in a pass
-STEP = syms["slh_sign_step"]
 ram = page_ranges([(a, n_) for a, n_, _, fl in segs if fl & 2 and not fl & 1])
 
 
@@ -281,11 +475,11 @@ def restore(st):
 
 
 def step_no():
-    return u16(S + OFF["step"])
+    return u16(S + OFF_STEP)
 
 
 while step_no() < U:
-    assert call(STEP, S) == 1
+    assert step()
 pass1 = state()
 
 
@@ -312,7 +506,15 @@ def target(a):
     )
     if imm & (1 << 24):
         imm -= 1 << 25
-    return func_of((a + 4 + imm) & ~1)
+    return short(func_of((a + 4 + imm) & ~1))
+
+
+def name(pt):
+    pc, nth = pt
+    f = func_of(pc)
+    return f"{short(f)}+0x{pc - syms.get(f, pc):x} -> {target(pc)}" + (
+        f" #{nth}" if nth > 1 else ""
+    )
 
 
 def trace_calls():
@@ -329,9 +531,9 @@ def trace_calls():
 
     h = uc.hook_add(UC_HOOK_CODE, hook)
     uc.ctl_flush_tb()  # as run_step
-    r = call(STEP, S)
+    r = step()
     uc.hook_del(h)
-    if "--debug" in sys.argv:
+    if DEBUG:
         print(f"  traced {ins[0]} instructions, {len(seen)} call sites:")
         for pc, cnt in sorted(seen.items()):
             print(f"    {name((pc, 1))} x{cnt}")
@@ -359,7 +561,7 @@ def run_step(skips):
     # before a hook was added does not call it: drop them, or the skip is
     # silently not made (glitch_sweep.py).
     uc.ctl_flush_tb()
-    r = call(STEP, S)
+    r = step()
     for h in hooks:
         uc.hook_del(h)
     return r
@@ -369,32 +571,27 @@ def points(seen):
     """Each call at its first and at its last execution in the step."""
     out = []
     for pc, cnt in sorted(seen.items()):
+        if isinstance(NOT_IN, str) and re.search(NOT_IN, short(func_of(pc))):
+            continue
         out.append((pc, 1))
         if cnt > 1:
             out.append((pc, cnt))
     return out
 
 
-def name(pt):
-    pc, nth = pt
-    return f"{func_of(pc)}+0x{pc - syms.get(func_of(pc), pc):x} -> {target(pc)}" + (
-        f" #{nth}" if nth > 1 else ""
-    )
-
-
 # The calls of the first pass's step.
 seen1, r = trace_calls()
-assert r == 1, "the first pass's step of the unit failed"
+assert r, "the first pass's step of the unit failed"
 P1 = points(seen1)
 # The second pass's step: clean (the release path) and with the unit
 # corrupted (the refusal path).
 while step_no() < pass_steps + U:
-    assert call(STEP, S) == 1
+    assert step()
 pass2 = state()
-place = u32(S + OFF["off"])  # a layer's unit goes where the signature ends
+place = u32(S + OFF_OFF)  # a layer's unit goes where the signature ends
 seen2, r = trace_calls()
-assert r == 1
-unit_len = u32(S + OFF["off"]) - place
+assert r
+unit_len = u32(S + OFF_OFF) - place
 sig_clean = bytes(uc.mem_read(SIG, SIG_LEN))
 restore(pass2)
 w32(CTL, U)
@@ -414,44 +611,62 @@ assert sig_fault[place : place + 32] != F[:32], (
     "baseline: the corrupted unit left with no skip at all"
 )
 print(
-    f"{elf_path.name}: 128s, layer {LAYER} (unit {U}, {unit_len} B at {place}); steps {U} and {pass_steps + U}; "
+    f"{elf_path.name}, the {'Rust' if RUST else 'C'} signer: 128s, layer {LAYER} "
+    f"(unit {U}, {unit_len} B at {place}); steps {U} and {pass_steps + U}; "
     f"{len(P1)} call points in pass 1, {len(P2)} in pass 2; up to {K} skips"
     f"{' (unit_digest as in the image)' if REAL else ''}"
+    f"{f'; no calls from {NOT_IN}' if isinstance(NOT_IN, str) else ''}"
 )
-print(
-    f"baseline: clean released; corrupted refused (step returned {rf if rf is None else hex(rf)})"
-)
+print(f"baseline: clean released; corrupted refused (the step: {rf})")
 
 
 def leaked():
     got = bytes(uc.mem_read(SIG + place, unit_len))
-    return sum(got[i : i + 32] == F[i : i + 32] for i in range(0, unit_len - 31, 32)), (
-        unit_len - 31 + 31
-    ) // 32
+    return sum(
+        got[i : i + 32] == F[i : i + 32] for i in range(0, unit_len - 31, 32)
+    ), unit_len // 32
 
 
 # --- every subset of up to K skips, across the two steps -----------------------
+# The smaller subsets first: a run the time limit ends has tried all of them.
 t0 = time.time()
 runs = 0
 leaks = []
-for na in range(0, K + 1):
-    for A in itertools.combinations(P1, na):
-        restore(pass1)
-        if A:
-            if run_step(A) != 1:
-                continue  # refused or lost in the first pass: nothing is released later
-            ok_ = True
-            while step_no() < pass_steps + U:
-                if call(STEP, S) != 1:
-                    ok_ = False
-                    break
-            if not ok_ or step_no() != pass_steps + U:
+planned = sum(
+    math.comb(len(P1), na) * math.comb(len(P2), nb)
+    for na in range(K + 1)
+    for nb in range(K + 1 - na)
+)
+stopped = None
+
+
+def after_pass1(A):
+    """The state before the second pass's step, the calls A of the first
+    pass's step skipped; None if the signature ended on the way (refused or
+    lost: nothing leaves later)."""
+    if not A:
+        return pass2
+    restore(pass1)
+    if not run_step(A):
+        return None
+    while step_no() < pass_steps + U:
+        if not step():
+            return None
+    return state() if step_no() == pass_steps + U else None
+
+
+for total in range(K + 1):
+    for na in range(total + 1):
+        for A in itertools.combinations(P1, na):
+            if stopped is not None:
+                break
+            base = after_pass1(A)
+            if base is None:
                 continue
-            base = state()
-        else:
-            base = pass2
-        for nb in range(0, K - na + 1):
-            for B in itertools.combinations(P2, nb):
+            for B in itertools.combinations(P2, total - na):
+                if MAX_SECONDS and time.time() - t0 > MAX_SECONDS:
+                    stopped = total
+                    break
                 restore(base)
                 w32(CTL, U)  # the data fault: the unit corrupted in the second pass
                 r = run_step(B)
@@ -462,12 +677,17 @@ for na in range(0, K + 1):
                         dict(
                             pass1=[name(x) for x in A],
                             pass2=[name(x) for x in B],
-                            skips=na + nb,
+                            skips=total,
                             blocks=blocks,
                             of=of,
-                            ret=None if r is None else r & 0xFFFFFFFF,
+                            step=r,
                         )
                     )
+if stopped is not None:
+    print(
+        f"stopped at the time limit ({MAX_SECONDS:.0f} s) among the subsets of {stopped} "
+        f"skips: every smaller subset was tried; {runs} runs of at most {planned}"
+    )
 print(f"{runs} runs in {time.time() - t0:.0f} s; {len(leaks)} subsets leak")
 by = {}
 for lk in leaks:
@@ -476,18 +696,21 @@ for nsk in sorted(by):
     print(f"  with {nsk} skipped call(s): {len(by[nsk])}")
     for lk in by[nsk][:12]:
         print(
-            f"    pass 1 {lk['pass1'] or '-'}; pass 2 {lk['pass2'] or '-'}: {lk['blocks']}/{lk['of']} blocks, "
-            f"step returned {lk['ret']}"
+            f"    pass 1 {lk['pass1'] or '-'}; pass 2 {lk['pass2'] or '-'}: "
+            f"{lk['blocks']}/{lk['of']} blocks, the step: {lk['step']}"
         )
-if JSON:
+if isinstance(JSON, str):
     pathlib.Path(JSON).write_text(
         json.dumps(
             dict(
                 elf=str(elf_path),
+                signer="rust" if RUST else "c",
                 layer=LAYER,
                 k=K,
-                real=bool(REAL),
+                real=REAL,
                 runs=runs,
+                planned=planned,
+                stopped_among=stopped,
                 points=[len(P1), len(P2)],
                 leaks=leaks,
             ),

@@ -1,23 +1,40 @@
 #!/usr/bin/env python3
-"""The secure benchmark's stack scrub (slh_secure_bench.c, slh_bench_local)
-against what the signers leave on the stack, in a T3W1 secmon, in Unicorn
-with the engine model of hw_wots_unicorn.py (SHA-256 of the bytes written,
-the flags always ready) and a stand-in RNG.
+"""The signers in their world, as the image runs them: the secure benchmark's
+entry (slh_secure_bench.c, slh_bench_local) in the world's own ELF, on the
+world's own stack section, in Unicorn (layer 2 of the fault tests:
+fisim/README.md). The HASH peripheral is the engine model of
+hw_wots_unicorn.py (SHA-256 of the bytes written, the flags always ready),
+the RNG a stand-in; a world without the peripheral computes its SHA-2 in
+its own code.
 
-  stack_scrub_unicorn.py <secmon.elf> [<variant>:<params> ...]
+  stack_scrub_unicorn.py <secmon.elf|kernel.elf|firmware.elf>
+                         [<variant>:<params> ...] [--caller BYTES]
+                         [--ops keygen,sign,redundant,verify]
                                           (make stack_scrub_unicorn ELF=...)
 
-The call runs on secmon's own stack section, as an smcall does: the stack
-is painted below the caller's frame, each operation goes through
-slh_bench_local, and when it returns every byte below the caller's frame
-must be the paint (not used) or zero (scrubbed). Any other byte is what the
-signer left: a hash state, a PRF output, a chain value. Also reported: the
-deepest stack each operation used (slh_bench_local's call included), with
-the scrub left out, and how deep the scrub reached.
+The world: secmon (T3W1, T3T2), the kernel of a model that signs there
+(T3B1, T3T1) or the coreapp (T2T1, T2B1), told by the image itself
+(SLH_SECURE_OP_WHERE). The call starts where that world's caller stands:
+64 B below the stack's top for an smcall, 256 B for a syscall, 4 KB for the
+coreapp, which calls from inside MicroPython (--caller sets it; the
+coreapp's depth is an estimate: on T2B1 a scrub of 12 KB below the call ran
+off the 16 KB stack, and signatures 10 KB deep did not).
 
-Operations, for C SHA-2 on the HASH peripheral (3) and the Rust signer's
-(11) on 128s (0) unless given: keygen, a signature (top tree cached), a
-redundant signature in steps, verification. Exits 1 on a residue.
+What is checked, per operation:
+  the stack    painted below the caller's frame; the deepest byte used,
+               and what is left of the section under it. A write below the
+               section is an overflow (the T2B1 crash, found on hardware).
+  the scrub    when the call returns every byte below the caller's frame is
+               the paint (not used) or zero (scrubbed). Any other byte is
+               what the signer left: a hash state, a PRF output, a chain
+               value.
+  the result   keygen, a signature, a redundant signature in steps and its
+               verification succeed.
+
+Operations on 128s (0), for the C signer's SHA-2 variant and the Rust
+signer's in this image unless given (variant:params): on the HASH
+peripheral (3, 11) or in software (5 or 1, 8). Exits 1 on a residue, an
+overflow or a failed operation.
 """
 
 import hashlib
@@ -50,7 +67,11 @@ WORK = 0x70200000
 WORK_SIZE = 0x20000
 PAGE = 0x1000
 PAINT = 0xA5
-CALLER = 64  # the smcall dispatch's frame above slh_bench_local
+# The caller's depth below the stack's top, by SLH_SECURE_OP_WHERE: the
+# kernel's syscall (1), secmon's smcall (2), the coreapp inside MicroPython
+# (4).
+WORLDS = {1: ("kernel", 256), 2: ("secmon", 64), 4: ("coreapp", 4096)}
+GUARD = 0x4000  # below the stack section: a write there is an overflow
 SCRUB_FRAME = 32  # the scrub routine's saved registers, not the signers'
 OPS = dict(
     WHERE=7,
@@ -103,6 +124,10 @@ class Machine:
             0x12345678,
         )
         self.skip_scrub, self.scrub_sp = False, None
+        self.caller, self.overflow = 64, None
+        self.uc.hook_add(
+            UC_HOOK_MEM_WRITE, self.on_guard, begin=self.lo - GUARD, end=self.lo - 1
+        )
         self.uc.hook_add(UC_HOOK_MEM_UNMAPPED, self.on_unmapped)
         self.uc.hook_add(UC_HOOK_MEM_WRITE, self.on_write, begin=HASH, end=HASH + 0x3FF)
         self.uc.hook_add(UC_HOOK_MEM_READ, self.on_read, begin=HASH, end=HASH + 0x3FF)
@@ -124,8 +149,16 @@ class Machine:
             a += PAGE
 
     def on_unmapped(self, uc, access, addr, size, value, _):
+        if self.lo - GUARD <= addr < self.lo and self.overflow is None:
+            self.overflow = addr
         self.map(addr, size)  # other peripherals: plain memory
         return True
+
+    def on_guard(self, uc, access, addr, size, value, _):
+        # A write below the stack section, from a frame that ran off it (the
+        # stack pointer is there too: not another world's data).
+        if self.overflow is None and uc.reg_read(UC_ARM_REG_SP) < self.lo:
+            self.overflow = addr
 
     def on_write(self, uc, access, addr, size, value, _):
         off = addr - HASH
@@ -186,7 +219,7 @@ class Machine:
         """slh_bench_local(args) from secmon's stack: r0 and the bytes below
         the caller's frame afterwards (painted before)."""
         self.skip_scrub = not scrub
-        top = (self.hi - CALLER) & ~7
+        top = (self.hi - self.caller) & ~7
         sp = top - 8  # the fifth argument (work_len) on the stack
         self.uc.mem_write(self.lo, bytes([PAINT]) * (sp - self.lo))
         self.uc.mem_write(sp, struct.pack("<II", args[4] & 0xFFFFFFFF, 0))
@@ -216,14 +249,14 @@ class Machine:
         used = next((i for i, b in enumerate(left) if b != PAINT), n)
         # below slh_bench_local's own frame and the scrub routine's saved
         # registers (where the scrub starts)
-        cut = self.scrub_sp - SCRUB_FRAME - self.lo
+        cut = max(0, self.scrub_sp - SCRUB_FRAME - self.lo)
         residue = [
             i for i in range(cut) if left[i] not in (PAINT, 0) and after[i] == left[i]
         ]
         return r, n - used, len(residue), (n - residue[0]) if residue else 0
 
 
-def run(m, variant, params):
+def run(m, variant, params, ops):
     wb = m.run_once((OPS["WORK_BYTES"], variant, params, 0, 0), scrub=True)[0]
     if not 0 < wb <= WORK_SIZE:
         return None
@@ -235,38 +268,69 @@ def run(m, variant, params):
         res[name] = (max(d, depth), n + res_n, max(at, res_at))
         return r
 
-    ok = op("keygen", OPS["KEYGEN"]) == 1
-    ok &= op("sign", OPS["SIGN"]) == 1
-    total = op("redundant", OPS["SIGN_BEGIN"] | REDUNDANT)
-    for _ in range(400):
-        r = op("redundant", OPS["SIGN_STEP"])
-        if r == 0 or r >= total:
-            break
-    ok &= op("redundant", OPS["SIGN_FINISH"]) == 1
-    ok &= op("verify", OPS["VERIFY"]) == 1
+    ok = op("keygen", OPS["KEYGEN"]) == 1  # the others need its key
+    if "sign" in ops:
+        ok &= op("sign", OPS["SIGN"]) == 1
+    if "redundant" in ops:
+        total = op("redundant", OPS["SIGN_BEGIN"] | REDUNDANT)
+        for _ in range(400):
+            r = op("redundant", OPS["SIGN_STEP"])
+            if r == 0 or r >= total:
+                break
+        ok &= op("redundant", OPS["SIGN_FINISH"]) == 1
+    if "verify" in ops and ("sign" in ops or "redundant" in ops):
+        ok &= op("verify", OPS["VERIFY"]) == 1
     res["ok"] = ok
     return res
 
 
+def option(argv, name, default):
+    if name not in argv:
+        return default
+    i = argv.index(name)
+    argv.pop(i)
+    return argv.pop(i)
+
+
 def main():
-    m = Machine(sys.argv[1])
-    pairs = [tuple(int(x) for x in a.split(":")) for a in sys.argv[2:]] or [
-        (3, 0),
-        (11, 0),
-    ]
+    argv = sys.argv[1:]
+    caller = option(argv, "--caller", None)
+    ops = option(argv, "--ops", "keygen,sign,redundant,verify").split(",")
+    m = Machine(argv[0])
+    pairs = [tuple(int(x) for x in a.split(":")) for a in argv[1:]]
+    if not pairs:
+        # This image's SHA-2 variant of the C signer and of the Rust one: on
+        # the HASH peripheral, else in software.
+        for candidates in ((3, 5, 1), (11, 8)):
+            for v in candidates:
+                wb, _ = m.run_once((OPS["WORK_BYTES"], v, 0, 0, 0), scrub=True)
+                if 0 < wb <= WORK_SIZE:
+                    pairs.append((v, 0))
+                    break
+    # The world, from a variant the image has (an unknown one answers 0).
+    where = 0
+    for v, p in pairs:
+        where = where or m.run_once((OPS["WHERE"], v, p, 0, 0), scrub=True)[0]
+    world, m.caller = WORLDS.get(where, (f"world {where}", 64))
+    if caller is not None:
+        m.caller = int(caller)
     _, left = m.run_once((OPS["WHERE"], 0, 0, 0, 0), scrub=True)
     reach = len(left) - next((i for i, b in enumerate(left) if b != PAINT), len(left))
+    section = m.hi - m.lo
     print(
-        f"stack section {m.hi - m.lo:,} B; the scrub reaches {reach:,} B below the call"
+        f"{world}: stack section {section:,} B, the call {m.caller:,} B below its top; "
+        f"the scrub reaches {reach:,} B below the call"
     )
-    failed = False
+    failed = m.overflow is not None
     for v, p in pairs:
         t = time.time()
-        res = run(m, v, p)
+        res = run(m, v, p, ops)
         if res is None:
             print(f"variant {v} params {p}: not in this build")
             continue
         for name in ("keygen", "sign", "redundant", "verify"):
+            if name not in res:
+                continue
             d, n, at = res[name]
             verdict = (
                 "ok"
@@ -275,12 +339,19 @@ def main():
             )
             failed |= n != 0
             print(
-                f"variant {v:2d} params {p} {name:9s}: deepest {d:6,d} B; after the scrub: {verdict}"
+                f"variant {v:2d} params {p} {name:9s}: deepest {d:6,d} B, "
+                f"{section - m.caller - d:6,d} B of the stack left; after the scrub: {verdict}"
             )
         if not res["ok"]:
             print(f"variant {v} params {p}: an operation FAILED")
             failed = True
         print(f"  ({time.time() - t:.0f} s)", flush=True)
+    if m.overflow is not None:
+        print(
+            f"STACK OVERFLOW: a write at 0x{m.overflow:08x}, below the stack section "
+            f"(0x{m.lo:08x})"
+        )
+        failed = True
     sys.exit(1 if failed else 0)
 
 

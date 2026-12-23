@@ -91,6 +91,7 @@ def read(log):
 
 
 failed = False
+unfinished, findings = [], 0
 md = ["| campaign | tests | attacks | gate |", "|---|--:|--:|---|"]
 details = []
 for log in args.gate + args.report:
@@ -105,6 +106,9 @@ for log in args.gate + args.report:
     else:
         status = "FAIL" if bad else "pass"
     failed |= status.startswith("FAIL")
+    if gated and not done:
+        unfinished.append(log)
+    findings += sum(groups[g] for g in bad)
     n = sum(groups.values())
     print(f"== {log}: {n} attacks ({artefacts} inside stubs), {tests} tests: {status}")
     md.append(f"| {log} | {tests} | {n} | {status} |")
@@ -118,8 +122,26 @@ for log in args.gate + args.report:
 if args.markdown:
     with open(args.markdown, "w") as f:
         f.write(f"## SLH fault simulation ({args.title})\n\n")
+        # What the job's colour means, first: a finding, a campaign that did
+        # not finish, or a pass.
+        if findings:
+            f.write(f"**Result: FAIL, a finding.** {findings} gated fault(s) release the "
+                    "corrupted unit to the caller: a weakness of the signer as compiled "
+                    "(listed under attacks, marked NEW), not a problem of CI. Reproduce "
+                    "with `tests/fisim/run.sh` (README.md).\n\n")
+        elif unfinished:
+            f.write("**Result: FAIL, no verdict.** A gated campaign did not finish "
+                    f"({', '.join(unfinished)}): the simulator stopped or ran out of time. "
+                    "Not a finding; run the job again.\n\n")
+        else:
+            f.write("**Result: pass.** No gated fault releases the corrupted unit.\n\n")
         f.write("A pass-2 unit is corrupted (the attacker's data fault); one more "
                 "fault of a gated kind must not leak it to the caller.\n\n")
+        f.write("Rows marked `report` do not decide the result. `leak_*` and `sweep_*` "
+                "rows count faults that release the corrupted unit (0 expected); "
+                "`silent_*` rows count faults after which the signer refuses without "
+                "counting the refusal, a known gap of the lockout and not a leak; "
+                "`trap_*` rows (Rust) count faults that end in a trap.\n\n")
         f.write("\n".join(md) + "\n\n")
         if details:
             f.write("<details><summary>attacks</summary>\n\n" + "\n".join(details) + "\n\n</details>\n")

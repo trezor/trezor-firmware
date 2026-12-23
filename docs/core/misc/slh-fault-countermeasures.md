@@ -409,6 +409,18 @@ work).
 
 ## Tests
 
+Beyond the host tests and the instruction-level simulation below, three
+layers look for what those cannot see, for the C and the Rust signer
+(`core/embed/sec/slh/tests/fisim/README.md`, The fault tests in layers; CI
+reports all three, none gates):
+
+1. calls skipped anywhere in the two passes of a signature
+   (`call_skips.py`): a check passed by not running what it compares;
+2. each model's signer world in emulation on its own stack
+   (`stack_scrub_unicorn.py`): a signer that does not fit where it runs;
+3. the countermeasures removed one at a time (`mutate.py`): a check no host
+   test holds in place.
+
 On the host, against the real signing code with the HASH peripheral mocked
 (`core/embed/sec/slh/tests`):
 

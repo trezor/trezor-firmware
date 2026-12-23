@@ -32,13 +32,42 @@ OUT=${OUT:-$HERE/out/$MODEL$SUFFIX}
 UV=${UV:-uv}
 J=${J:-3}  # pass-2 FORS unit whose step is attacked
 PY=("$UV" run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I)
+# The job's summary says which kind of failure a red job is. When a step of
+# this script fails before the campaigns report (the build's layout changed
+# under the harness, a tool is missing), it is none of the signer's: say so,
+# with the step and the end of its output.
+mkdir -p "$OUT"
+exec > >(tee "$OUT/run.log") 2>&1
+STEP="start"
+explain() {
+  rc=$?
+  if [ "$rc" != 0 ] && [ ! -f "$OUT/summary.md" ]; then
+    {
+      echo "## SLH fault simulation (${TITLE:-$MODEL $WORLD${SUFFIX:+, Rust}})"
+      echo
+      echo "**Result: NOT RUN, the harness failed (not a finding).** The step \"$STEP\""
+      echo "ended with exit code $rc before any campaign reported: the simulation's own"
+      echo "scripts could not prepare or run the image. Nothing was learned about the"
+      echo "signer. The end of the output:"
+      echo
+      echo '```'
+      tail -n 15 "$OUT/run.log"
+      echo '```'
+    } > "$OUT/summary.md"
+  fi
+}
+trap explain EXIT
+
 # A loaded machine can take longer than the simulator's default 120 s for one
 # result (the double glitch's longest runs).
 export FAULT_SIM_RESULT_TIMEOUT=${FAULT_SIM_RESULT_TIMEOUT:-900}
 
+STEP="the stubs (build_stubs.py)"
 python3 "$HERE/build_stubs.py" "$CC_JSON" "$OUT/stubs" "${STUBS_OPT[@]}"
+STEP="the snapshot and its baselines ($PRE)"
 "${PY[@]}" "$HERE/$PRE" "$ELF" "$OUT/stubs" "$OUT" "$J"
 cd "$OUT"
+STEP="the simulator's campaigns"
 for prop in "${PROPS[@]}"; do
   for cls in glitch regbf regfld cmdbf; do
     "$FS" -c "$prop.json5" --class single "$cls" -r > "${prop}_$cls.log" 2>&1
@@ -49,24 +78,33 @@ done
 # first and last execution of every address of the step, and pairs of single
 # skips, the second within the PAIRS instructions after the first.
 PAIRS=${PAIRS:-32}
+STEP="the deterministic sweep (glitch_sweep.py)"
 "${PY[@]}" "$HERE/glitch_sweep.py" "$OUT" sweep_glitch.log --pairs "$PAIRS" sweep_pairs.log
 # The same with low memory readable as zeros (a load through a stale register
 # is no protection; reported only).
 "${PY[@]}" "$HERE/glitch_sweep.py" "$OUT" sweep_glitch_zero.log --pairs "$PAIRS" \
   sweep_pairs_zero.log --zero-page
 
-# Skipped calls over the whole signature (call_skips.py; the C signer): up
-# to CALL_SKIPS calls not made, in the first pass or the second, on top of
-# the corrupted unit; then with the image's own unit_digest, the calls inside
-# it too. What the single-step campaigns cannot see: a check passed by not
-# running what it compares. Reported only.
+# Skipped calls over the whole signature (call_skips.py, layer 1 of the
+# fault tests): up to CALL_SKIPS calls not made, in the first pass or the
+# second, on top of the corrupted unit. What the single-step campaigns
+# cannot see: a check passed by not running what it compares. The C signer
+# with the stubs, then with the image's own unit_digest (the calls inside it
+# too); the Rust signer with its digests as in the image, without the calls
+# the hash library makes itself. Reported only; each run ends at
+# CALL_SKIPS_SECONDS and says how far it came.
+STEP="the skipped calls (call_skips.py)"
+CS=("${PY[@]}" "$HERE/call_skips.py" "$ELF" "$OUT/stubs" --k "${CALL_SKIPS:-3}"
+    --max-seconds "${CALL_SKIPS_SECONDS:-900}")
 if [ "$SIGNER" = c ]; then
-  "${PY[@]}" "$HERE/call_skips.py" "$ELF" "$OUT/stubs" --k "${CALL_SKIPS:-3}" \
-    --json call_skips.json > call_skips.log 2>&1 || true
-  "${PY[@]}" "$HERE/call_skips.py" "$ELF" "$OUT/stubs" --k "${CALL_SKIPS:-3}" \
-    --real-digest --json call_skips_digest.json > call_skips_digest.log 2>&1 || true
+  "${CS[@]}" --json call_skips.json > call_skips.log 2>&1 || true
+  "${CS[@]}" --real-digest --json call_skips_digest.json > call_skips_digest.log 2>&1 || true
+else
+  "${CS[@]}" --rust --not-in '^(sha256_|hmac_sha256_)' --json call_skips.json \
+    > call_skips.log 2>&1 || true
 fi
 
+STEP="the summary (summarize.py)"
 # Gated: one glitch, register bit flip or register flood (the simulator), and
 # the sweep's glitches. Reported only: the sweep's pairs, command
 # bit flips, two glitches, and refusals
@@ -92,10 +130,15 @@ set -e
 if [ -f call_skips.log ]; then
   {
     echo
-    echo "### Skipped calls over the whole signature (reported)"
+    echo "### Skipped calls over the whole signature (reported, not gated)"
+    echo
+    echo "Up to ${CALL_SKIPS:-3} calls not made anywhere in the two passes, on top of the"
+    echo "corrupted unit: every subset. A subset that leaks is a route by which the"
+    echo "corrupted unit reaches the caller."
     echo
     echo '```'
-    cat call_skips.log call_skips_digest.log
+    cat call_skips.log
+    if [ -f call_skips_digest.log ]; then cat call_skips_digest.log; fi
     echo '```'
   } >> summary.md
 fi

@@ -215,7 +215,7 @@ jobs:
   fault_sim:
     name: Fault simulation (${{ matrix.model }} ${{ matrix.world }}${{ matrix.variant && format(', {0}', matrix.variant) || '' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100  # with the skipped calls' campaigns (15 min each at most)
     strategy:
       fail-fast: false
       matrix:
@@ -341,6 +341,93 @@ jobs:
             cat stack-scrub.log || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Layer 2 of the fault tests (core/embed/sec/slh/tests/fisim/README.md):
+  # every model's signer world in emulation, as its image runs it. The
+  # benchmark firmware of the model, then the world that signs (secmon, the
+  # kernel of T3B1 and T3T1, the coreapp of T2T1 and T2B1) in Unicorn on its
+  # own stack section, the C and the Rust signer: a key, a redundant
+  # signature in steps, its verification; the deepest stack, what is left of
+  # the section, a write below it (the crash a 12 KB scrub made on T2B1,
+  # found on hardware), and what the scrub leaves. Reported, not gated.
+  world_emulation:
+    name: Signer world in emulation (${{ matrix.model }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {model: T2B1, world: firmware, args: "--bootloader-devel"}
+          - {model: T2T1, world: firmware, args: ""}
+          - {model: T3B1, world: kernel, args: "--bootloader-devel"}
+          - {model: T3T1, world: kernel, args: "--bootloader-devel"}
+          - {model: T3W1, world: secmon, args: "--bootloader-devel"}
+    env:
+      SLH_DEFINES_SECURE: SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1 SLH_SMALL=1
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/environment
+        with:
+          nix-dev-shell: default
+      - name: Build the ${{ matrix.model }} benchmark firmware
+        run: $UV_RUN xtask build firmware -m ${{ matrix.model }} --benchmark -p test ${{ matrix.args }}
+      - name: The signers in their world
+        run: |
+          set -o pipefail
+          $NIX_RUN make -C core/embed/sec/slh/tests stack_scrub_unicorn \
+            ELF="$PWD/core/build/artifacts/${{ matrix.model }}/${{ matrix.world }}.elf" \
+            SCRUB_ARGS="--ops keygen,redundant,verify" |& tee world.log
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### The signers in their world: ${{ matrix.model }} ${{ matrix.world }} (reported, not gated)"
+            echo
+            echo "Variants 3 and 5: the C signer on the HASH peripheral and in software; 11 and 8: the Rust signer."
+            echo '```'
+            cat world.log || echo "(did not run: see the build step)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Layer 3: the countermeasures removed one at a time, on a scratch copy of
+  # the sources (mutate.py): which removals the host fault tests notice.
+  # A survivor is a line those tests do not hold in place. Reported, not
+  # gated.
+  mutants:
+    name: Countermeasures removed one at a time (${{ matrix.signer }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        signer: [c, rust]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/environment
+        with:
+          nix-dev-shell: default
+      - name: The removals
+        run: |
+          $NIX_RUN make -C core/embed/sec/slh/tests mutants PYTHON="uv run python" \
+            SIGNER=${{ matrix.signer }} MUTATE_ARGS="--jobs 4 --max-minutes 110 --out $PWD/mutants"
+      - name: Summary
+        if: always()
+        run: cat "mutants/mutants-${{ matrix.signer }}.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
+        if: always()
+        with:
+          name: slh-mutants-${{ matrix.signer }}
+          path: mutants/
+          retention-days: 30
 
   # SLIP 27 / SLIP 28 test vectors with keys by this framework, on the
   # summary page (and, a group of its own, the Starknet L1 account keys of

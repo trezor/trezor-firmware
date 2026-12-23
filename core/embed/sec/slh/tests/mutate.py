@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""The countermeasures, one removed at a time: do the host tests notice?
+(Layer 3 of the fault tests: fisim/README.md.)
+
+A fix that a later change quietly undoes, or a check no test exercises, is
+not seen by a test suite that still passes. This copies the signer's sources
+to a scratch tree, and in the functions of the redundant computation's
+release path makes one small change at a time (a mutant):
+
+  call removed       a statement that is one call (a digest, a wipe, the
+                     infection) does not happen
+  update removed     an assignment to a variable that exists (the verdict
+                     word, a flag) does not happen
+  condition forced   an `if` taken always, or never
+  compare flipped    == and != swapped where a verdict word is compared
+  conjunct removed   (Rust) one `&& ...` line of a condition dropped
+  constant changed   a pattern or mark set to zero
+
+then builds and runs the fault tests of that signer on SLH-DSA-SHA2-128f
+(the fast set). A mutant the tests fail on is killed; one they pass on
+survived: nothing in the host tests depends on that line. A survivor is not
+a bug by itself: the line may answer a fault only the instruction-level
+simulation makes (fisim/), or be redundant with another. It is the list of
+what the host tests do not hold in place.
+
+  the C signer     slh_steps.c; make test_slh_sign_128f
+                   test_slh_sign_128f_count, each run with `fault`
+  the Rust signer  rust/trezor-slh/src/steps.rs; switches.sh's ci-128f,
+                   `--test faults`
+
+usage: mutate.py [--signer c|rust] [--jobs N] [--max-minutes M] [--list]
+                 [--only SUBSTRING] [--out DIR]
+Writes <out>/mutants-<signer>.{md,json} (default: ./mutants). Exits 0 unless
+the unchanged sources fail their own tests (2).
+"""
+
+import concurrent.futures
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parents[4]
+C_FILE = "core/embed/sec/slh/slh_steps.c"
+RUST_FILE = "rust/trezor-slh/src/steps.rs"
+C_FUNCS = (
+    "agree_word",
+    "infect",
+    "unit_digest",
+    "session_intact",
+    "single_confirmed",
+    "run_unit_checked",
+    "final_check",
+)
+RUST_FUNCS = (
+    "agree_word",
+    "unit_digest",
+    "infect",
+    "run_unit_single",
+    "run_unit_checked",
+    "final_check",
+)
+# The verdict words and marks: what a comparison or a constant mutant looks at.
+WORDS = r"OK_WORD|ok_word|CHECKED_W|REDUNDANT_W|SINGLE_W|UNSET_\w+|POISON"
+
+argv = sys.argv[1:]
+
+
+def opt(name, default=None, flag=False):
+    if name not in argv:
+        return default
+    i = argv.index(name)
+    argv.pop(i)
+    return True if flag else argv.pop(i)
+
+
+SIGNER = opt("--signer", "c")
+JOBS = int(opt("--jobs", min(4, os.cpu_count() or 1)))
+MAX_MINUTES = float(opt("--max-minutes", 0))
+LIST = bool(opt("--list", False, flag=True))
+ONLY = opt("--only")
+OUT = pathlib.Path(str(opt("--out", "mutants"))).resolve()
+REL = C_FILE if SIGNER == "c" else RUST_FILE
+
+
+def function_lines(lines, name):
+    """The body's line range (first, last) of the function `name`."""
+    if SIGNER == "c":
+        head = re.compile(rf"^(?:static\s+)?[\w\s\*]*\b{name}\(")
+    else:
+        head = re.compile(rf"^\s*(?:pub(?:\(crate\))?\s+)?fn {name}\b")
+    for i, line in enumerate(lines):
+        if not head.match(line) or line.rstrip().endswith(";"):
+            continue
+        indent = len(line) - len(line.lstrip())
+        j = i
+        while not lines[j].rstrip().endswith("{"):
+            j += 1
+        for e in range(j + 1, len(lines)):
+            if lines[e].rstrip() == " " * indent + "}":
+                return j + 1, e
+    return None
+
+
+CONTROL = r"(?:return|if|else|for|while|switch|match|let|case|break|continue)\b"
+
+
+def mutants_of(text):
+    """[(line number, kind, new text of the file)], one change each."""
+    lines = text.split("\n")
+    out = []
+
+    def add(i, kind, new_lines):
+        out.append((i + 1, kind, "\n".join(new_lines)))
+
+    def without(a, b):
+        return lines[:a] + lines[b + 1 :]
+
+    for name in C_FUNCS if SIGNER == "c" else RUST_FUNCS:
+        rng = function_lines(lines, name)
+        if rng is None:
+            continue
+        first, last = rng
+        i = first
+        while i < last:
+            line = lines[i]
+            code = line.split("//")[0].rstrip()
+            stripped = code.strip()
+            # A statement on up to four lines: from here to its `;`.
+            end = i
+            if (
+                stripped
+                and not stripped.startswith(("#", "//", "}", "{"))
+                and not re.match(CONTROL, stripped)
+                and not stripped.endswith((";", "{", "}"))
+            ):
+                while end < min(i + 3, last - 1) and not lines[end].split("//")[
+                    0
+                ].rstrip().endswith((";", "{")):
+                    end += 1
+                if not lines[end].split("//")[0].rstrip().endswith(";"):
+                    end = i
+            stmt = " ".join(x.split("//")[0].strip() for x in lines[i : end + 1])
+            is_stmt = stmt.endswith(";") and not re.match(CONTROL, stmt)
+            if is_stmt and re.match(r"^[A-Za-z_][\w:.\->\[\]]*\(.*\);$", stmt):
+                add(i, "call removed", without(i, end))
+            elif is_stmt and re.match(
+                r"^[\*A-Za-z_][\w.\->\[\]]*\s*(?:[-+|^&]?=)(?!=)\s*.*;$", stmt
+            ):
+                add(i, "update removed", without(i, end))
+            # An `if` on one line: always, never.
+            if SIGNER == "c":
+                m = re.match(r"^(\s*(?:\}\s*else\s+)?if\s*)\((.*)\)(\s*\{?\s*)$", code)
+                if m and m.group(2).count("(") == m.group(2).count(")"):
+                    for forced in ("1", "0"):
+                        add(
+                            i,
+                            f"condition forced {forced}",
+                            lines[:i]
+                            + [f"{m.group(1)}({forced}){m.group(3)}"]
+                            + lines[i + 1 :],
+                        )
+            else:
+                m = re.match(r"^(\s*(?:\}\s*else\s+)?if\s+)(.*\S)(\s*\{\s*)$", code)
+                if m and "let " not in m.group(2):
+                    for forced in ("true", "false"):
+                        add(
+                            i,
+                            f"condition forced {forced}",
+                            lines[:i]
+                            + [f"{m.group(1)}{forced}{m.group(3)}"]
+                            + lines[i + 1 :],
+                        )
+                if re.match(r"^\s*&& (?!let )", code):
+                    add(i, "conjunct removed", without(i, i))
+            # A verdict word compared: == and != swapped.
+            for m in re.finditer(r"[!=]=", code):
+                around = code[max(0, m.start() - 40) : m.end() + 40]
+                if re.search(WORDS, around):
+                    flipped = "!=" if m.group(0) == "==" else "=="
+                    add(
+                        i,
+                        f"compare flipped to {flipped}",
+                        lines[:i]
+                        + [line[: m.start()] + flipped + line[m.end() :]]
+                        + lines[i + 1 :],
+                    )
+            i = end + 1
+    # The marks' and patterns' values (defined outside the functions).
+    for i, line in enumerate(lines):
+        m = re.match(
+            r"^(\s*(?:#define\s+|(?:pub\s+)?(?:const|static)\s+)"
+            r"(UNSET_\w+|POISON)\b[^=\n]*?(?:=\s*|\s+))(0x[0-9A-Fa-f_]+)(.*)$",
+            line,
+        )
+        if m:
+            add(
+                i,
+                f"constant {m.group(2)} zeroed",
+                lines[:i] + [f"{m.group(1)}0x00{m.group(4)}"] + lines[i + 1 :],
+            )
+    return out
+
+
+IGNORE = shutil.ignore_patterns(
+    "target",
+    "*.o",
+    "out",
+    "shuffle_fault_out",
+    "wycheproof",
+    "fuzzer",
+    ".git",
+    "__pycache__",
+)
+
+
+def scratch_tree(parent, n):
+    """A copy of the signer's sources (the repository's layout kept)."""
+    top = pathlib.Path(parent) / f"tree{n}"
+    # (vendor/sphincsplus: the reference the C tests are compared with.)
+    for rel in (
+        "core/embed/sec/slh",
+        "crypto",
+        "rust/trezor-slh",
+        "vendor/sphincsplus",
+    ):
+        shutil.copytree(ROOT / rel, top / rel, ignore=IGNORE, symlinks=True)
+    # The host tests' binaries are rebuilt in the copy.
+    tests = top / "core/embed/sec/slh/tests"
+    for f in tests.iterdir():
+        if f.is_file() and os.access(f, os.X_OK) and f.suffix == "":
+            f.unlink()
+    return top
+
+
+def run(cmd, cwd, timeout, env=None):
+    try:
+        p = subprocess.run(
+            cmd,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env={**os.environ, **(env or {})},
+        )
+        return p.returncode, p.stdout + p.stderr
+    except subprocess.TimeoutExpired:
+        return None, "timeout"
+
+
+def judge(top):
+    """("killed" | "survived" | "invalid", what decided)."""
+    if SIGNER == "c":
+        tests = top / "core/embed/sec/slh/tests"
+        names = ["test_slh_sign_128f", "test_slh_sign_128f_count"]
+        # The test binaries anew: the Makefile knows slh_signer.c, which
+        # includes slh_steps.c, not slh_steps.c itself.
+        for t in names:
+            (tests / t).unlink(missing_ok=True)
+        rc, out = run(["make", *names], tests, 600)
+        if rc != 0:
+            return "invalid", "does not build: " + " | ".join(out.splitlines()[-4:])[
+                :300
+            ]
+        for t in names:
+            rc, out = run([f"./{t}", "fault"], tests, 300)
+            if rc is None:
+                return "killed", f"{t}: timeout"
+            if rc != 0 or "FAIL" in out:
+                why = next((x for x in out.splitlines() if "FAIL" in x), f"exit {rc}")
+                return "killed", f"{t}: {why.strip()[:110]}"
+        return "survived", ""
+    crate = top / "rust/trezor-slh"
+    env = {"ONLY": "ci-128f"}
+    rc, out = run(
+        ["./switches.sh", "test", "--test", "faults", "--no-run"], crate, 900, env
+    )
+    if rc != 0:
+        return "invalid", "does not build: " + " | ".join(out.splitlines()[-4:])[:300]
+    rc, out = run(["./switches.sh", "test", "--test", "faults"], crate, 600, env)
+    if rc is None:
+        return "killed", "faults: timeout"
+    if rc != 0:
+        why = next(
+            (x for x in out.splitlines() if "panicked" in x or "FAILED" in x),
+            f"exit {rc}",
+        )
+        return "killed", f"faults: {why.strip()[:110]}"
+    return "survived", ""
+
+
+def main():
+    original = (ROOT / REL).read_text()
+    mutants = mutants_of(original)
+    if isinstance(ONLY, str):
+        mutants = [
+            m for m in mutants if ONLY in m[1] or ONLY in original.split("\n")[m[0] - 1]
+        ]
+    src = original.split("\n")
+    if LIST:
+        for line, kind, _ in mutants:
+            print(f"{REL}:{line}: {kind}: {src[line - 1].strip()[:90]}")
+        print(f"{len(mutants)} mutants")
+        return 0
+    OUT.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+    with tempfile.TemporaryDirectory(prefix="slh-mutate-") as parent:
+        trees = [
+            scratch_tree(parent, n) for n in range(max(1, min(JOBS, len(mutants))))
+        ]
+        base, why = judge(trees[0])
+        if base != "survived":
+            print(f"the unchanged sources do not pass their tests ({base}: {why})")
+            return 2
+        # The other copies built once too, so a mutant's build is incremental.
+        with concurrent.futures.ThreadPoolExecutor(len(trees)) as pool:
+            list(pool.map(judge, trees[1:]))
+        print(
+            f"{REL}: {len(mutants)} mutants, {len(trees)} at a time; the unchanged "
+            f"sources pass ({time.time() - t0:.0f} s)",
+            flush=True,
+        )
+        results: list = [None] * len(mutants)
+        todo = list(enumerate(mutants))
+
+        def worker(top):
+            while todo:
+                if MAX_MINUTES and time.time() - t0 > MAX_MINUTES * 60:
+                    return
+                n, (line, kind, text) = todo.pop(0)
+                (top / REL).write_text(text)
+                verdict, why = judge(top)
+                results[n] = (verdict, why)
+                print(
+                    f"  {verdict:8s} {REL}:{line}: {kind}: {src[line - 1].strip()[:70]}",
+                    flush=True,
+                )
+            (top / REL).write_text(original)
+
+        with concurrent.futures.ThreadPoolExecutor(len(trees)) as pool:
+            list(pool.map(worker, trees))
+    rows = []
+    for (line, kind, _), res in zip(mutants, results):
+        verdict, why = res if res else ("not run", "time limit")
+        rows.append(
+            dict(
+                line=line,
+                kind=kind,
+                source=src[line - 1].strip(),
+                verdict=verdict,
+                why=why,
+            )
+        )
+    count = {
+        v: sum(r["verdict"] == v for r in rows)
+        for v in ("killed", "survived", "invalid", "not run")
+    }
+    judged = count["killed"] + count["survived"]
+    title = "C" if SIGNER == "c" else "Rust"
+    md = [
+        f"### Countermeasures removed one at a time: the {title} signer (`{REL}`)",
+        "",
+        f"{len(rows)} mutants in the release path's functions: **{count['killed']} killed** "
+        f"(the host fault tests fail), **{count['survived']} survived** (they pass), "
+        f"{count['invalid']} did not build"
+        + (f", {count['not run']} not run (time limit)" if count["not run"] else "")
+        + (
+            f"; {100 * count['killed'] // judged}% of those that built were killed."
+            if judged
+            else "."
+        ),
+        "",
+        "A survivor is a line the host tests do not hold in place: it may answer a fault only "
+        "the instruction-level simulation makes, or be redundant with another check. Reported, "
+        "not gated.",
+        "",
+        "| line | change | source | |",
+        "|--:|---|---|---|",
+    ]
+    for r in rows:
+        if r["verdict"] == "survived":
+            md.append(
+                f"| {r['line']} | {r['kind']} | `{r['source'][:80]}` | survived |"
+            )
+    md.append("")
+    (OUT / f"mutants-{SIGNER}.md").write_text("\n".join(md))
+    (OUT / f"mutants-{SIGNER}.json").write_text(
+        json.dumps(
+            dict(file=REL, counts=count, seconds=round(time.time() - t0), mutants=rows),
+            indent=1,
+        )
+    )
+    print(
+        f"{title}: {count['killed']} killed, {count['survived']} survived, {count['invalid']} "
+        f"did not build, {count['not run']} not run; {time.time() - t0:.0f} s"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

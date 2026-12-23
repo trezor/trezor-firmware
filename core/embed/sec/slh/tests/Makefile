@@ -484,8 +484,18 @@ hw_wots_unicorn:
 # leave on secmon's stack (stack_scrub_unicorn.py): keygen, a signature, a
 # redundant one in steps and verification, the deepest stack of each, and
 # no byte of theirs left below the entry afterwards. ELF as above.
+# Any model's signer world (ELF=<its secmon.elf, kernel.elf or firmware.elf>):
+# both signers on that world's stack, an overflow of it reported
+# (SCRUB_ARGS, e.g. --ops keygen,redundant,verify).
 stack_scrub_unicorn:
-	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I stack_scrub_unicorn.py $(ELF)
+	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I stack_scrub_unicorn.py $(ELF) $(SCRUB_ARGS)
+
+# The countermeasures removed one at a time, on a scratch copy of the
+# sources: which removals the host fault tests notice (mutate.py;
+# SIGNER=c or rust, MUTATE_ARGS e.g. --max-minutes 60). Reported.
+SIGNER ?= c
+mutants:
+	$(PYTHON) mutate.py --signer $(SIGNER) $(MUTATE_ARGS)
 
 clean:
 	rm -f test_slh_hash_blake2s test_slh_hash_blake2s_small test_blake2s_128s test_blake2s test_blake2s_small test_slh_sign_blake2s test_slh_sign_blake2s_128f test_slh_sign_blake2s_count test_slh_sign_blake2s_per_step test_slh_sign_blake2s_whole test_slh_sign_blake2s_hash1 test_slh_sign_blake2s_small test_secure_bench_blake2s test_secure_bench_blake2s_secmon test_secure_bench_blake2s_small rust_xcheck_blake2s test_secure_bench_rust_blake2s test_secure_bench_rust_multi_blake2s
@@ -589,7 +599,7 @@ starknet_l1: test_slh_acvp_128f
 	./test_slh_acvp_128f starknet_l1_vectors.txt
 
 .PHONY: starknet_l1 testblake2s blake2s_ref rust_xcheck_blake2s test_secure_bench_rust_blake2s test_secure_bench_rust_multi_blake2s
-.PHONY: hw_wots_unicorn stack_scrub_unicorn test_secure_bench_rust_multi test_secure_bench_rust_shake test_secure_bench_rust_128f test_secure_bench_rust_multi_128f test test128f slip28 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust production production_rust
+.PHONY: mutants hw_wots_unicorn stack_scrub_unicorn test_secure_bench_rust_multi test_secure_bench_rust_shake test_secure_bench_rust_128f test_secure_bench_rust_multi_128f test test128f slip28 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust production production_rust
 
 # The shuffles against the same fault at the same pass-relative offset in
 # both redundant computations (test_slh_shuffle_fault.c): a binary per
