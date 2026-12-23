@@ -1184,6 +1184,7 @@ int p521_derive_private_key(const uint8_t *seed, size_t seed_len,
     fe521 d;
     fe_from_be66(priv, &d);
     if (!fe_is_zero(&d) && fe_cmp(&d, &P521_N) < 0) {
+      memzero(&d, sizeof(d));
       memzero(out0, sizeof(out0));
       memzero(out1, sizeof(out1));
       return 0;
@@ -1195,6 +1196,7 @@ int p521_derive_private_key(const uint8_t *seed, size_t seed_len,
 int p521_public_key(const uint8_t priv[66], uint8_t pub[133]) {
   fe521 d;
   if (parse_priv(priv, &d)) {
+    memzero(&d, sizeof(d));
     return 1;
   }
   uint32_t blinded[18];
@@ -1203,11 +1205,15 @@ int p521_public_key(const uint8_t priv[66], uint8_t pub[133]) {
   pt_mul_g(&pt, blinded);
   fe521 x, y;
   if (pt_to_affine(&pt, &x, &y)) {
+    memzero(&d, sizeof(d));
+    memzero(blinded, sizeof(blinded));
     return 1;
   }
   pub[0] = 0x04;
   fe_to_be66(&x, pub + 1);
   fe_to_be66(&y, pub + 67);
+  memzero(&d, sizeof(d));
+  memzero(blinded, sizeof(blinded));
   return 0;
 }
 
@@ -1294,6 +1300,8 @@ int p521_sign_digest(const uint8_t priv[66], const uint8_t digest[64],
     rfc6979_next(v, k, kbytes);
     fe521 kk;
     fe_from_be66(kbytes, &kk);
+    // bits2int: keep the leftmost 521 bits of the 528-bit prefix.
+    shift_right(kk.v, FE_LIMBS, 7);
     if (!fe_is_zero(&kk) && fe_cmp(&kk, &P521_N) < 0) {
       uint32_t blinded[18];
       blind_scalar(blinded, &kk, random32());
@@ -1328,6 +1336,12 @@ int p521_sign_digest(const uint8_t priv[66], const uint8_t digest[64],
             fe_to_be66(&s, sig + 66);
             memzero(v, sizeof(v));
             memzero(k, sizeof(k));
+	    memzero(&d, sizeof(d));
+            memzero(kbytes, sizeof(kbytes));
+            memzero(&kk, sizeof(kk));
+            memzero(blinded, sizeof(blinded));
+            memzero(&t, sizeof(t));
+            memzero(&invk, sizeof(invk));
             return 0;
           }
         }
