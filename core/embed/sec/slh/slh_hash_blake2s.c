@@ -37,6 +37,33 @@
 // The core has one slot for F, H and PRF (thash): PRF is the call whose
 // address type is WOTS_PRF or FORS_PRF, as in every address FIPS 205
 // builds; of the others, n bytes are F and 2n bytes H.
+//
+// Speed, and where more can be had. A signature with the top tree cached,
+// on a Safe 7 (T3W1 secmon, 160 MHz, measured 2026-12-23, one run each):
+//
+//   signer                  SLH-BLAKE2s-128f   SLH-BLAKE2s-128s
+//   C fast                        3.5 s              62 s
+//   C small                       5.9 s             105 s
+//   Rust ext (opt 3)              3.6 s              65 s
+//   Rust smallft (opt z)          4.0 s              71 s
+//
+// The same sets on the HASH peripheral's SHA-256 take 0.19 s and 3.2 s. The
+// fast build spends about 5,300 cycles per BLAKE2s block (a 128f signature
+// is about 104,000 of them); the compression alone is expected to need well
+// under half of that. Nothing below is done or measured, and no profile was
+// taken:
+// - A chain and WOTS-key slot (slh_hash_vt's chain and wots_leaf, as
+//   stm32u5/slh_hash_sha2_hw.c fills them). F's block is 64 bytes of
+//   message words and nothing else, so a chain can keep the 16 words and
+//   change only the hash-address word and the four value words per step.
+//   Today every step builds the block from bytes, serializes the output,
+//   wipes, and goes through thash's indirect call. Estimate: 15 to 25% of
+//   the chain time for 200 to 300 B in the fast build.
+// - The compression itself: eth/blake2s_thumb2.S, the assembly BLAKE2s the
+//   software-hash comparisons use, in place of the C compression. Not tried
+//   under this backend.
+// The Rust backend (rust/trezor-slh/src/hash/slh_blake2s.rs) has the same
+// shape and the same two openings.
 
 #define B2S_FRAME 12
 

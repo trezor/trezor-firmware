@@ -18,6 +18,34 @@
 //! The core has one slot for F, H and PRF (`thash`): PRF is the call whose
 //! address type is WOTS_PRF or FORS_PRF, as in every address FIPS 205
 //! builds; of the others, n bytes are F and 2n bytes H.
+//!
+//! # Speed, and where more can be had
+//!
+//! A signature with the top tree cached, on a Safe 7 (T3W1 secmon, 160 MHz,
+//! measured 2026-12-23, one run each):
+//!
+//! | signer | SLH-BLAKE2s-128f | SLH-BLAKE2s-128s |
+//! |---|---|---|
+//! | C fast | 3.5 s | 62 s |
+//! | C small | 5.9 s | 105 s |
+//! | this backend, `ext` (opt 3) | 3.6 s | 65 s |
+//! | this backend, `smallft` (opt z) | 4.0 s | 71 s |
+//!
+//! The same sets on the HASH peripheral's SHA-256 take 0.17 s and 2.8 s
+//! here. Unlike there, this backend has no chain routine, which is why the C
+//! is ahead on BLAKE2s. Nothing below is done or measured, and no profile
+//! was taken:
+//! - The `chain` and `wots_leaf` slots of [`Backend`], as `stm32_hash`
+//!   fills them. F's block is 64 bytes of message words and nothing else, so
+//!   a chain can keep the 16 words and change only the hash-address word and
+//!   the four value words per step, where today every step builds the block
+//!   from bytes, serializes the output and wipes. The C's estimate for the
+//!   same change: 15 to 25% of the chain time for 200 to 300 B.
+//! - The compression: `compress_s` is rolled or unrolled by the
+//!   `blake2s-unroll` feature (unrolled in both variants; on Bonsai that
+//!   alone was a factor of 2.2). An assembly compression (the C tree has
+//!   `eth/blake2s_thumb2.S`) would have to come through the `ffi` shim like
+//!   the image's other primitives: this crate forbids unsafe code.
 
 use super::blake2::{BLAKE2S_256_START, Blake2s, compress_s};
 use super::{Backend, HashCtx, MsgFamily, Stream};
