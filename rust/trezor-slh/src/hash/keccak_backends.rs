@@ -41,7 +41,6 @@ macro_rules! variant {
                 true
             }
             #[inline]
-            #[cfg_attr(slh_hot, optimize(speed))]
             fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]) {
                 let mut k = begin($rate, $pad, hc, adrs);
                 k.absorb(input);
@@ -71,7 +70,6 @@ macro_rules! variant {
                 k.finalize();
                 *st = Stream::Keccak(k);
             }
-            #[cfg_attr(slh_hot, optimize(speed))]
             fn prf_next(&self, st: &mut Stream, out: &mut [u8]) {
                 if let Stream::Keccak(k) = st {
                     k.squeeze(out);

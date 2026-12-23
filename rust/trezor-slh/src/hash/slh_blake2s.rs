@@ -106,7 +106,6 @@ impl Backend for SlhBlake2s {
     }
 
     #[inline]
-    #[cfg_attr(slh_hot, optimize(speed))]
     fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]) {
         let pk_seed = hc.pk_seed();
         let a = adrs.bytes();

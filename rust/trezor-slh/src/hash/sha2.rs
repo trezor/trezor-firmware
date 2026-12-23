@@ -66,7 +66,6 @@ impl Backend for Sha2 {
     }
 
     #[inline]
-    #[cfg_attr(slh_hot, optimize(speed))]
     fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]) {
         if adrs.len() + input.len() > 55 {
             let mut s = sha_begin(hc, adrs);
@@ -100,13 +99,11 @@ impl Backend for Sha2 {
     }
 
     #[cfg(not(slh_small))]
-    #[cfg_attr(slh_hot, optimize(speed))]
     fn chain(&self, hc: &HashCtx, x: &mut [u8], adrs: &Adrs, start: u32, steps: u32) -> bool {
         opt::chain(hc, x, adrs, start, steps)
     }
 
     #[cfg(not(slh_small))]
-    #[cfg_attr(slh_hot, optimize(speed))]
     fn wots_leaf(
         &self,
         hc: &HashCtx,
@@ -120,7 +117,6 @@ impl Backend for Sha2 {
     }
 
     #[cfg(not(slh_small))]
-    #[cfg_attr(slh_hot, optimize(speed))]
     fn fors_leaf(
         &self,
         hc: &HashCtx,
@@ -152,7 +148,6 @@ mod opt {
     /// One compression of block from the midstate, the value replaced by
     /// the output.
     #[inline(always)]
-    #[cfg_attr(slh_hot, optimize(speed))]
     fn block_hash(hc: &HashCtx, block: &mut [u8; 64], al: usize) {
         let mut h = hc.pre;
         compress(&mut h, block);

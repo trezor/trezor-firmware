@@ -76,7 +76,6 @@ fn load_block(block: &[u8; 64]) -> [u32; 16] {
 /// Fast build: 16 rounds unrolled with a rolling 16-word schedule and a
 /// 3-pass loop for the rest (as sha2-opt).
 #[cfg(all(not(slh_small), not(slh_extern_sha256)))]
-#[cfg_attr(slh_hot, optimize(speed))]
 pub fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
     let mut w = load_block(block);
     let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
@@ -131,7 +130,6 @@ pub fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
 
 /// One SHA-256 compression of `block` into `state`: the rolled loop.
 #[cfg(all(slh_small, not(slh_extern_sha256)))]
-#[cfg_attr(slh_hot, optimize(speed))]
 pub fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
     let mut w = load_block(block);
     let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
@@ -167,7 +165,6 @@ pub fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
 /// (`extern-primitives`).
 #[cfg(slh_extern_sha256)]
 #[inline]
-#[cfg_attr(slh_hot, optimize(speed))]
 pub fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
     trezor_slh_ffi::sha256_compress(state, block);
 }

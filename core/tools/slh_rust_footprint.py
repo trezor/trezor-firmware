@@ -89,7 +89,6 @@ SWITCHES = {
     "hw-unroll-off": "SLH_RUST_HW_UNROLL=0",
     "hw-fors-tree": "SLH_RUST_HW_FORS_TREE=1",
     "trim": "SLH_RUST_TRIM=1",
-    "hot": "SLH_RUST_HOT=1",
     "glue-min": "SLH_RUST_GLUE=min",
 }
 # minimal: the sets every build has (128s, SHRINCS). default: the sets a

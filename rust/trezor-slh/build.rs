@@ -86,10 +86,7 @@ fn main() {
     let p128_24 = have("p128-24", "SLH_HAVE_128_24", false);
     let stm32_hash = have("stm32-hash", "SLH_HASH_SHA2_HW", true);
     // The image's primitives (ffi/): the feature, or SLH_RUST_EXTERN=1.
-    // Hot paths at speed in a crate built for size (nightly's
-    // optimize_attribute): the feature, or SLH_RUST_HOT=1.
     let trim = f("trim") || (from_defines && rdef("SLH_RUST_TRIM").is_some_and(|v| v != "0"));
-    let hot = f("hot") || (from_defines && rdef("SLH_RUST_HOT").is_some_and(|v| v != "0"));
     // The feature: every primitive (the host tests); the defines: as ext().
     let ext = |name: &str, default: bool| {
         let feat = name
@@ -239,7 +236,6 @@ fn main() {
                 || f("hw-fors-tree")
                 || (from_defines && rdef("SLH_RUST_HW_FORS_TREE").is_some_and(|v| v != "0")),
         ),
-        ("slh_hot", hot),
         // The parameter-set features only the enabled schemes need, as the
         // C's SLH_HAVE_WOTSC / _PRUNING / _BULK: with `trim` (SLH_RUST_TRIM=1)
         // the rest is not compiled and is_valid refuses such sets.

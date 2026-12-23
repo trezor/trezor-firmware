@@ -45,7 +45,6 @@ macro_rules! leaves {
 }
 
 #[inline]
-#[cfg_attr(slh_hot, optimize(speed))]
 pub(crate) fn prf<B: Backend + ?Sized>(b: &B, hc: &HashCtx, out: &mut [u8], adrs: &Adrs) {
     b.thash(hc, out, adrs, hc.sk_seed());
 }
@@ -101,7 +100,6 @@ fn jitter_run<B: Backend + ?Sized, P: Platform + ?Sized>(
 /// tree, type and key pair; offset is FORS's index of the tree's first leaf.
 #[inline]
 #[allow(clippy::too_many_arguments)]
-#[cfg_attr(slh_hot, optimize(speed))]
 pub(crate) fn tree_node<B: Backend + ?Sized>(
     b: &B,
     hc: &HashCtx,
@@ -373,7 +371,6 @@ const FORS_DECLINED_GENERIC: bool = MAX_TREE_H > 24;
 
 /// F^steps(x) along one WOTS chain, in place.
 #[inline]
-#[cfg_attr(slh_hot, optimize(speed))]
 pub(crate) fn chain<B: Backend + ?Sized>(
     b: &B,
     hc: &HashCtx,
@@ -392,7 +389,6 @@ pub(crate) fn chain<B: Backend + ?Sized>(
 }
 
 /// The generic chain: a loop over thash.
-#[cfg_attr(slh_hot, optimize(speed))]
 pub(crate) fn chain_generic<B: Backend + ?Sized>(
     b: &B,
     hc: &HashCtx,
@@ -436,7 +432,6 @@ pub(crate) fn wots_leaf<B: Backend + ?Sized>(
 /// FIPS 205 wots_pkGen: PRF per chain, full chain, the chain ends into
 /// T_len. Chains run in p's order, the ends enter T in index order; bulk
 /// secrets come from one stream, all drawn first.
-#[cfg_attr(slh_hot, optimize(speed))]
 pub(crate) fn wots_leaf_generic<B: Backend + ?Sized>(
     b: &B,
     hc: &HashCtx,

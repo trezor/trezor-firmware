@@ -44,10 +44,8 @@ CONFIGS=(
   # session data must build with the image's SHA-256 too).
   "pass1-hash-extern-small|$NOUNIT,whole-pass1-hash,count-refusals,extern-host,small"
   "per-step-extern-small|$BASE,redundant-per-step,count-refusals,extern-host,small"
-  "hot|$BASE,count-refusals,hot"
-  "hot-extern|$BASE,count-refusals,hot,extern-host"
   "hw-unroll|$BASE,count-refusals,hw-unroll"
-  "hw-unroll-small-extern-hot|$BASE,count-refusals,hw-unroll,small,extern-host,hot"
+  "hw-unroll-small-extern|$BASE,count-refusals,hw-unroll,small,extern-host"
   "no-verify|${BASE/verify,/}"
   "no-shuffle-fors|${BASE/shuffle-fors,/}"
   "no-shuffle-wots|${BASE/shuffle-wots,/}"

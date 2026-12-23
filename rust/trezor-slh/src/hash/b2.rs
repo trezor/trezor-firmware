@@ -42,7 +42,6 @@ impl Backend for Blake2 {
     }
 
     #[inline]
-    #[cfg_attr(slh_hot, optimize(speed))]
     fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]) {
         let mut s = Blake2s::from_midstate(hc.pre, 64, 32);
         s.update(adrs.bytes());

@@ -38,12 +38,9 @@
 //! SLH-BLAKE2s-128f (Starknet's own construction, not FIPS 205).
 //! Not ported: the STM32 HASH-peripheral backend.
 
-// Nightly's optimize attribute: `hot`, and the HASH backend's WOTS-key routine
-// on a bare-metal target (the firmware; a host build compiles on stable).
-#![cfg_attr(
-    any(slh_hot, all(slh_stm32_hash, target_os = "none")),
-    feature(optimize_attribute)
-)]
+// Nightly's optimize attribute: the HASH backend's WOTS-key routine on a
+// bare-metal target (the firmware; a host build compiles on stable).
+#![cfg_attr(all(slh_stm32_hash, target_os = "none"), feature(optimize_attribute))]
 #![no_std]
 #![forbid(unsafe_code)]
 

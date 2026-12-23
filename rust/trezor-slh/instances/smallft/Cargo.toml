@@ -39,10 +39,6 @@ defines = ["dep:trezor-slh-ffi"]
 # is core/embed/sec/slh/slh_rust_prims.c). `extern-host`: the same in the
 # host tests, the C built from trezor-crypto.
 extern-primitives = ["dep:trezor-slh-ffi"]
-# The hash compressions, backends' thash and chain slots, and the core's
-# chain, leaf and node loops at speed (#[optimize(speed)], nightly) in a
-# crate built for size: SLH_RUST_HOT=1 with `defines`, SLH_RUST_OPT=z.
-hot = []
 # Only the parameter-set features the enabled schemes use (WOTS+C, pruned
 # trees, bulk secrets), as the C's SLH_HAVE_WOTSC/_PRUNING/_BULK:
 # SLH_RUST_TRIM=1 with `defines`.

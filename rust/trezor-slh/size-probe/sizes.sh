@@ -14,7 +14,7 @@ cfg=${1:?config}
 what=${2:-modules}
 T=thumbv8m.main-none-eabihf
 SMALL="SLH_COUNT_REFUSALS=1 SLH_SMALL=1 SLH_RUST_EXTERN=1 SLH_RUST_TRIM=1"
-FAST="SLH_COUNT_REFUSALS=1 SLH_SMALL=0 SLH_RUST_EXTERN=1 SLH_RUST_TRIM=1 SLH_RUST_HOT=1 SLH_RUST_HW_UNROLL=1"
+FAST="SLH_COUNT_REFUSALS=1 SLH_SMALL=0 SLH_RUST_EXTERN=1 SLH_RUST_TRIM=1 SLH_RUST_HW_UNROLL=1"
 # smallft: small with the HASH backend's unrolled register writes and its
 # FORS-tree walk (the firmware's default variant).
 FT="SLH_RUST_HW_UNROLL=1 SLH_RUST_HW_FORS_TREE=1"

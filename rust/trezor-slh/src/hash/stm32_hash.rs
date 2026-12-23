@@ -265,7 +265,6 @@ impl<R: HashRegs> Stm32Hash<R> {
 
     /// F or PRF of v, in place, at hash address h.
     #[inline(always)]
-    #[cfg_attr(slh_hot, optimize(speed))]
     fn digest(&self, seed: &[u32; NW], aw: &[u32; 6], h: u32, v: &mut [u32; NW]) {
         let carry = self.begin_adrs(seed, aw, h);
         let carry = self.value_words(carry, v);
@@ -282,7 +281,6 @@ impl<R: HashRegs> Stm32Hash<R> {
     }
 
     #[inline(never)]
-    #[cfg_attr(slh_hot, optimize(speed))]
     fn chain_n(&self, seed: &[u32; NW], d: &mut [u32; NW], aw: &[u32; 6], start: u32, steps: u32) {
         // v ends as *d: no copy left to wipe (the C keeps it in registers).
         let mut v = *d;
@@ -473,7 +471,6 @@ impl<R: HashRegs> Stm32Hash<R> {
 
     /// F(PRF(SK.seed)) at FORS index idx.
     #[inline(never)]
-    #[cfg_attr(slh_hot, optimize(speed))]
     fn fors_leaf_n(
         &self,
         seed: &[u32; NW],
@@ -493,7 +490,6 @@ impl<R: HashRegs> Stm32Hash<R> {
     /// H of left || right.
     #[cfg(slh_hw_fors_tree)]
     #[inline(never)]
-    #[cfg_attr(slh_hot, optimize(speed))]
     fn h_n(
         &self,
         seed: &[u32; NW],
@@ -514,7 +510,6 @@ impl<R: HashRegs> Stm32Hash<R> {
 
     /// SHA-256 of the seed block || ADRSc || the words x, of any length:
     /// waits for room after the first data word and after every 16 more.
-    #[cfg_attr(slh_hot, optimize(speed))]
     fn hash_long(&self, seed: &[u32; NW], aw: &[u32; 6], x: &[u32], d: &mut [u32]) {
         self.begin(seed, aw[0]);
         let mut k = 1u32; // the first word, taken by begin()
@@ -665,7 +660,6 @@ impl<R: HashRegs> Backend for Stm32Hash<R> {
 
     /// ADRSc || input of whole words straight to the engine (every F, H and
     /// PRF of the sets); anything else through the stream.
-    #[cfg_attr(slh_hot, optimize(speed))]
     fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]) {
         if adrs.len() != AL || !input.len().is_multiple_of(4) || input.len() > 2 * N || hc.n() != N
         {

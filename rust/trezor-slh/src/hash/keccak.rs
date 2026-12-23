@@ -45,14 +45,12 @@ const PI: [usize; 24] = [
 /// (`extern-primitives`).
 #[cfg(slh_extern_keccak)]
 #[inline]
-#[cfg_attr(slh_hot, optimize(speed))]
 pub fn f1600(a: &mut [u64; 25]) {
     trezor_slh_ffi::keccak_f1600(a);
 }
 
 /// Keccak-f\[1600\] on 25 little-endian lanes.
 #[cfg(not(slh_extern_keccak))]
-#[cfg_attr(slh_hot, optimize(speed))]
 pub fn f1600(a: &mut [u64; 25]) {
     for rc in RC {
         // theta

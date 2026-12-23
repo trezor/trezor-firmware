@@ -72,7 +72,6 @@ macro_rules! blake2 {
 
         /// One compression: `t` bytes in all, `last` for the final block.
         #[cfg(not(slh_extern_blake2))]
-        #[cfg_attr(slh_hot, optimize(speed))]
         pub fn $compress(h: &mut [$word; 8], block: &[u8; $block], t: u128, last: bool) {
             const W: usize = core::mem::size_of::<$word>();
             let mut m = [0 as $word; 16];
