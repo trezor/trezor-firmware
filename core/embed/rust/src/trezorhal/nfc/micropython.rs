@@ -175,7 +175,8 @@ extern "C" fn nfc_conn_setup(n_args: usize, args: *const Obj) -> Obj {
 
         let mut cert_error = None;
         let inner_fn = |static_public_key: &[u8; DHLEN], cert: &[u8]| {
-            let static_public_key = static_public_key.as_ref().try_into()?;
+            let static_public_key: &[u8] = static_public_key.as_ref();
+            let static_public_key: Obj = static_public_key.try_into()?;
             let cert = cert.try_into()?;
             let cert_ok = verify_fn.call_with_n_args(&[static_public_key, cert])?;
             bool::try_from(cert_ok)
