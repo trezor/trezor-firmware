@@ -26,8 +26,10 @@
       },
       {
         "path": {
-          "path": [
-            0
+          "steps": [
+            {
+              "field": 0
+            }
           ]
         },
         "label": "Minimum to Receive",
@@ -52,10 +54,14 @@
       },
       {
         "path": {
-          "path": [
-            1
-          ],
-          "slice_start": -20
+          "steps": [
+            {
+              "field": 1
+            },
+            {
+              "slice_start": -20
+            }
+          ]
         },
         "label": "Last pool",
         "formatter": "FORMATTER_ADDRESS_NAME",

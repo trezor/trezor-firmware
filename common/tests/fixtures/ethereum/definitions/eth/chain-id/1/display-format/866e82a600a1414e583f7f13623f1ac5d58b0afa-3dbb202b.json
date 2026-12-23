@@ -29,8 +29,10 @@
       },
       {
         "path": {
-          "path": [
-            0
+          "steps": [
+            {
+              "field": 0
+            }
           ]
         },
         "label": "L2 Target",
@@ -41,15 +43,19 @@
       },
       {
         "path": {
-          "path": [
-            1
+          "steps": [
+            {
+              "field": 1
+            }
           ]
         },
         "label": "L2 Call",
         "formatter": "FORMATTER_CALLDATA",
         "callee_path": {
-          "path": [
-            0
+          "steps": [
+            {
+              "field": 0
+            }
           ]
         },
         "amount_path": {

@@ -19,15 +19,19 @@
     "field_definitions": [
       {
         "path": {
-          "path": [
-            1
+          "steps": [
+            {
+              "field": 1
+            }
           ]
         },
         "label": "Amount to deposit",
         "formatter": "FORMATTER_TOKEN_AMOUNT",
         "token_path": {
-          "path": [
-            0
+          "steps": [
+            {
+              "field": 0
+            }
           ]
         },
         "lookup_address": false,
@@ -36,8 +40,10 @@
       },
       {
         "path": {
-          "path": [
-            2
+          "steps": [
+            {
+              "field": 2
+            }
           ]
         },
         "label": "Recipient",

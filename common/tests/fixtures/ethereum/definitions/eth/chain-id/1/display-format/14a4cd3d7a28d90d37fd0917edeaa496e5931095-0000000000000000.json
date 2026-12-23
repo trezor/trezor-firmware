@@ -1,0 +1,10 @@
+{
+  "data_type": "ETHEREUM_DISPLAY_FORMAT",
+  "message": {
+    "chain_id": 1,
+    "address": "14a4cd3d7a28d90d37fd0917edeaa496e5931095",
+    "func_sig": "0000000000000000",
+    "intent": "",
+    "provider_name": "Morpho DAO: RateRatifierV1"
+  }
+}
