@@ -58,6 +58,11 @@ SCHEMES = {
     # SLIP 27 registry.
     "SLH-DSA-SHA2-128s": (["SK.seed", "SK.prf", "PK.seed"], [16] * 3),
     "SLH-DSA-SHAKE-128s": (["SK.seed", "SK.prf", "PK.seed"], [16] * 3),
+    "SLH-DSA-SHA2-128f": (["SK.seed", "SK.prf", "PK.seed"], [16] * 3),
+    "SLH-DSA-SHAKE-128f": (["SK.seed", "SK.prf", "PK.seed"], [16] * 3),
+    # Starknet L1's BLAKE2s instantiation with the 128f parameters, as
+    # satoshilabs/slips#2147 adds it to the registry: the same three inputs.
+    "SLH-BLAKE2s-128f": (["SK.seed", "SK.prf", "PK.seed"], [16] * 3),
     # BIP 363 ("Key Generation Inputs"): the FXMSS structure (shape, depth)
     # selects the key, so it is part of the scheme label.
     "SHRINCS-UXMSS-31": (["sk_seed", "sk_prf", "pk_seed"], [16] * 3),
@@ -72,7 +77,8 @@ SCHEMES = {
     "leanSPHINCS-128": (["seed"], [32]),
 }
 # Not in the SLIP 27 registry (ZPQ-B2SB-160 is proposed in
-# satoshilabs/slips#2145, on #2138's block numbers): not standardized.
+# satoshilabs/slips#2145, on #2138's block numbers, SLH-BLAKE2s-128f in
+# #2147): not standardized.
 PROVISIONAL = {s for s in SCHEMES if not s.startswith("SLH-DSA-")}
 
 

@@ -386,6 +386,22 @@ fn slip28() {
                 let k = trezor_slh::keygen(&trezor_slh::PARAMS_128S, b, &seed, None).unwrap();
                 Some([&k.pk_seed[..16], &k.pk_root[..16]].concat())
             }
+            // Starknet L1's BLAKE2s instantiation with the 128f parameters,
+            // as satoshilabs/slips#2147 adds it to SLIP 27's registry.
+            #[cfg(all(slh_hash_blake2s, feature = "p128f"))]
+            "SLH-BLAKE2s-128f" => {
+                let mut seed = input("SK.seed");
+                seed.extend(input("SK.prf"));
+                seed.extend(input("PK.seed"));
+                let k = trezor_slh::keygen(
+                    &trezor_slh::PARAMS_128F,
+                    &trezor_slh::SlhBlake2s,
+                    &seed,
+                    None,
+                )
+                .unwrap();
+                Some([&k.pk_seed[..16], &k.pk_root[..16]].concat())
+            }
             #[cfg(feature = "shrincs")]
             s if s.starts_with("SHRINCS-") => {
                 let shape = if s.contains("BXMSS") { 1 } else { 0 };
@@ -432,7 +448,7 @@ fn slip28() {
         }
     }
     eprintln!("SLIP-0028: {checked} vectors reproduced, {skipped} of schemes not built");
-    assert_eq!(checked + skipped, 21);
+    assert_eq!(checked + skipped, 22);
 }
 
 /// One fault in a redundant signature of each scheme's set (on its own

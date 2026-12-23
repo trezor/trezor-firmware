@@ -364,13 +364,16 @@ jobs:
           nix-dev-shell: default
       - name: Fetch the published SLIP 27 vectors
         run: |
-          D="$RUNNER_TEMP/slip27"; mkdir -p "$D/slips" "$D/slips-2145"
+          D="$RUNNER_TEMP/slip27"; mkdir -p "$D/slips" "$D/slips-2145" "$D/slips-2147"
           curl -sSfL --retry 3 -o "$D/slips/vectors.json" \
             https://raw.githubusercontent.com/satoshilabs/slips/151c75c6389cad2ec5649fa6ff9a174ad7da7472/slip-0027/vectors.json
           curl -sSfL --retry 3 -o "$D/slips-2145/vectors.json" \
             https://raw.githubusercontent.com/anchupin/slips/7ded855d82b239fe502d3e63ac188c286e1e4147/slip-0027/vectors.json
+          curl -sSfL --retry 3 -o "$D/slips-2147/vectors.json" \
+            https://raw.githubusercontent.com/adrienlacombe/slips/ca12f4625164b8e0a201842730b6c3bcfff8f989/slip-0027/vectors.json
           echo "34bc44c04c256c28c6de7314795b9f60d38a745f4c25dfc56c179f00b944de4d  $D/slips/vectors.json" | sha256sum -c
           echo "9ec223ea849bdf9cd49612930ac969be97538fcaead72f5dee7cdef9959a290d  $D/slips-2145/vectors.json" | sha256sum -c
+          echo "c598ae971bcd745ed954ed4023d8975c63ba34f9a91d345e469c118a5817d64e  $D/slips-2147/vectors.json" | sha256sum -c
       # starknet-l1's wallet key derivation vectors (with the other
       # reference vectors, pinned and checked by SHA-256).
       - name: Fetch the reference vectors
@@ -379,7 +382,7 @@ jobs:
         run: |
           D="$RUNNER_TEMP/slip27"
           $NIX_RUN make -C core/embed/sec/slh/tests slip28 PYTHON="uv run python" \
-            SLIP27_VECTORS="$D/slips/vectors.json $D/slips-2145/vectors.json" \
+            SLIP27_VECTORS="$D/slips/vectors.json $D/slips-2145/vectors.json $D/slips-2147/vectors.json" \
             STARKNET_L1_VECTORS="$RUNNER_TEMP/slh-vectors/starknet_l1/wallet_key_derivation_vectors.json"
       - name: Summary
         if: always()
