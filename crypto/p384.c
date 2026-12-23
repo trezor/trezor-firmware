@@ -5,9 +5,9 @@
  * a copy of this software and associated documentation files (the
  * "Software"), to deal in the Software without restriction, including
  * without limitation the rights to use, copy, modify, merge, publish,
- * distribute, sublicense, or sell copies of the Software, and to permit
- * persons to whom the Software is furnished to do so, subject to the
- * following conditions:
+ * distribute, sublicense, and/or sell copies of the Software, and to
+ * permit persons to whom the Software is furnished to do so, subject to
+ * the following conditions:
  *
  * The above copyright notice and this permission notice shall be included
  * in all copies or substantial documentation files.
@@ -21,6 +21,14 @@
  * SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
 
+// Speed-optimized for Trezor Model One (STM32F205, Cortex-M3 @ 120 MHz).
+// The M3 has no divider: the old Knuth-D reduction cost a software
+// __aeabi_uldivmod call 13 times per field multiply. This version uses
+// Solinas reduction mod p, delta-fold reduction mod n, Comba multiply,
+// a generator wNAF table in flash, interleaved (Shamir) verification and
+// word-wise BE conversion. Representation, point formulas, wNAF width,
+// RFC 6979 (HMAC-SHA512), blinding and the public API are unchanged.
+
 #include "p384.h"
 
 #include <string.h>
@@ -30,8 +38,6 @@
 #include "rand.h"
 #include "sha2.h"
 
-// 12 little-endian 32-bit limbs hold 384 bits, enough for 384-bit
-// field elements and scalars.
 #define FE_LIMBS 12
 
 typedef struct {
@@ -52,6 +58,17 @@ static const fe384 P384_N = {{
     0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu
 }};
 
+// delta = 2^384 - n (190 bits): x*2^384 == x*delta (mod n).
+static const uint32_t P384_DELTA[6] = {
+    0x333ad68du, 0x1313e695u, 0xb74f5885u,
+    0xa7e5f24du, 0x0bc8d220u, 0x389cb27eu
+};
+
+// eps = 2^128 + 2^96 - 2^32 + 1 == 2^384 (mod p).
+static const uint32_t P384_EPS[5] = {
+    0x00000001u, 0xffffffffu, 0xffffffffu, 0x00000000u, 0x00000001u
+};
+
 // P-384 curve coefficient b
 static const fe384 P384_B = {{
     0xd3ec2aefu, 0x2a85c8edu, 0x8a2ed19du, 0xc656398du,
@@ -60,48 +77,41 @@ static const fe384 P384_B = {{
 }};
 
 // ---------------------------------------------------------------------
-// Field/scalar arithmetic (generic modulus)
+// Basic limb helpers
 
 static int fe_is_zero(const fe384 *x) {
   uint32_t acc = 0;
-  for (int i = 0; i < FE_LIMBS; i++) {
-    acc |= x->v[i];
-  }
+  for (int i = 0; i < FE_LIMBS; i++) acc |= x->v[i];
   return acc == 0;
 }
 
 static int fe_cmp(const fe384 *a, const fe384 *b) {
   for (int i = FE_LIMBS - 1; i >= 0; i--) {
-    if (a->v[i] != b->v[i]) {
-      return a->v[i] < b->v[i] ? -1 : 1;
-    }
+    if (a->v[i] != b->v[i]) return a->v[i] < b->v[i] ? -1 : 1;
   }
   return 0;
 }
 
 static void fe_copy(fe384 *out, const fe384 *x) { *out = *x; }
-
 static void fe_zero(fe384 *x) { memset(x, 0, sizeof(*x)); }
+static void fe_one(fe384 *x) { memset(x, 0, sizeof(*x)); x->v[0] = 1; }
 
-static void fe_one(fe384 *x) {
-  memset(x, 0, sizeof(*x));
-  x->v[0] = 1;
-}
-
+// Word-wise big-endian conversion (12 word ops instead of 48 byte ops).
 static void fe_from_be48(const uint8_t in[48], fe384 *out) {
-  memset(out, 0, sizeof(*out));
-  for (int i = 0; i < 48; i++) {
-    int limb = (47 - i) / 4;
-    int shift = ((47 - i) % 4) * 8;
-    out->v[limb] |= (uint32_t)in[i] << shift;
+  for (int i = 0; i < FE_LIMBS; i++) {
+    const uint8_t *q = in + 4 * (FE_LIMBS - 1 - i);
+    out->v[i] = ((uint32_t)q[0] << 24) | ((uint32_t)q[1] << 16) |
+                ((uint32_t)q[2] << 8) | (uint32_t)q[3];
   }
 }
 
 static void fe_to_be48(const fe384 *x, uint8_t out[48]) {
-  for (int i = 0; i < 48; i++) {
-    int limb = (47 - i) / 4;
-    int shift = ((47 - i) % 4) * 8;
-    out[i] = (uint8_t)(x->v[limb] >> shift);
+  for (int i = 0; i < FE_LIMBS; i++) {
+    uint32_t w = x->v[FE_LIMBS - 1 - i];
+    out[4 * i + 0] = (uint8_t)(w >> 24);
+    out[4 * i + 1] = (uint8_t)(w >> 16);
+    out[4 * i + 2] = (uint8_t)(w >> 8);
+    out[4 * i + 3] = (uint8_t)w;
   }
 }
 
@@ -122,16 +132,11 @@ static void fe_addmod(fe384 *out, const fe384 *a, const fe384 *b,
     out->v[i] = (uint32_t)sum;
     carry = sum >> 32;
   }
-  // out < 2*mod, so one conditional subtraction suffices.
-  if (carry || fe_cmp(out, mod) >= 0) {
-    fe_sub_inplace(out, mod);
-  }
+  if (carry || fe_cmp(out, mod) >= 0) fe_sub_inplace(out, mod);
 }
 
 static void fe_submod(fe384 *out, const fe384 *a, const fe384 *b,
                       const fe384 *mod) {
-  // Subtract first, then add the modulus only when a borrow was produced.
-  // This avoids the preliminary comparison and full-width copies.
   uint64_t borrow = 0;
   for (int i = 0; i < FE_LIMBS; i++) {
     uint64_t diff = (uint64_t)a->v[i] - b->v[i] - borrow;
@@ -148,234 +153,236 @@ static void fe_submod(fe384 *out, const fe384 *a, const fe384 *b,
   }
 }
 
+// out = -a mod mod. Branchless; safe when out aliases a.
 static void fe_negmod(fe384 *out, const fe384 *a, const fe384 *mod) {
-  // Copy first: out may alias a (the low-s path passes &s for both).
-  fe384 tmp;
-  fe_copy(&tmp, a);
-  fe_zero(out);
-  if (!fe_is_zero(&tmp)) {
-    fe_copy(out, mod);
-    fe_sub_inplace(out, &tmp);
-  }
-}
-
-static int fe_clz32(uint32_t x) {
-  int n = 0;
-  for (int i = 31; i >= 0; i--) {
-    if (x & (1u << i)) {
-      break;
-    }
-    n++;
-  }
-  return n;
-}
-
-static void shift_left(uint32_t *a, int len, int shift) {
-  if (shift == 0) {
-    return;
-  }
-  int word_shift = shift / 32;
-  int bit_shift = shift % 32;
-  for (int i = len - 1; i >= 0; i--) {
-    uint32_t val = 0;
-    if (i - word_shift >= 0) {
-      val = a[i - word_shift] << bit_shift;
-      if (bit_shift && i - word_shift - 1 >= 0) {
-        val |= a[i - word_shift - 1] >> (32 - bit_shift);
-      }
-    }
-    a[i] = val;
-  }
-}
-
-static void shift_right(uint32_t *a, int len, int shift) {
-  if (shift == 0) {
-    return;
-  }
-  int word_shift = shift / 32;
-  int bit_shift = shift % 32;
-  for (int i = 0; i < len; i++) {
-    uint32_t val = 0;
-    if (i + word_shift < len) {
-      val = a[i + word_shift] >> bit_shift;
-      if (bit_shift && i + word_shift + 1 < len) {
-        val |= a[i + word_shift + 1] << (32 - bit_shift);
-      }
-    }
-    a[i] = val;
-  }
-}
-
-// Knuth Algorithm D division. Returns the remainder of u (24 limbs)
-// divided by mod (FE_LIMBS limbs).
-static void fe_divmod_remainder(const uint32_t *u_in, const fe384 *mod,
-                                fe384 *rem) {
-  uint32_t u[FE_LIMBS * 2 + 1] = {0};
-  uint32_t v[FE_LIMBS] = {0};
-  for (int i = 0; i < FE_LIMBS * 2; i++) {
-    u[i] = u_in[i];
-  }
+  uint32_t nz = 0;
+  for (int i = 0; i < FE_LIMBS; i++) nz |= a->v[i];
+  uint32_t mask = 0u - (uint32_t)(nz != 0);
+  uint64_t borrow = 0;
   for (int i = 0; i < FE_LIMBS; i++) {
-    v[i] = mod->v[i];
+    uint64_t cur = (uint64_t)(mod->v[i] & mask) - a->v[i] - borrow;
+    out->v[i] = (uint32_t)cur;
+    borrow = (cur >> 32) & 1u;
   }
-  int shift = fe_clz32(v[FE_LIMBS - 1]);
-  shift_left(u, FE_LIMBS * 2 + 1, shift);
-  shift_left(v, FE_LIMBS, shift);
+}
 
-  for (int j = FE_LIMBS; j >= 0; j--) {
-    uint64_t qhat;
-    uint64_t rhat;
-    if (u[j + FE_LIMBS] == v[FE_LIMBS - 1]) {
-      qhat = 0xFFFFFFFFull;
-      rhat = (uint64_t)u[j + FE_LIMBS - 1] + v[FE_LIMBS - 1];
-    } else {
-      qhat = ((uint64_t)u[j + FE_LIMBS] << 32) | u[j + FE_LIMBS - 1];
-      qhat /= v[FE_LIMBS - 1];
-      rhat = ((uint64_t)u[j + FE_LIMBS] << 32) | u[j + FE_LIMBS - 1];
-      rhat %= v[FE_LIMBS - 1];
+// dst[0..dstlen) += src[0..srclen) * 2^(32*off); carry ripples to the top.
+static uint32_t add_words(uint32_t *dst, int dstlen, const uint32_t *src,
+                          int srclen, int off) {
+  uint64_t carry = 0;
+  for (int i = 0; i < srclen; i++) {
+    uint64_t cur = (uint64_t)dst[off + i] + src[i] + carry;
+    dst[off + i] = (uint32_t)cur;
+    carry = cur >> 32;
+  }
+  for (int j = off + srclen; carry && j < dstlen; j++) {
+    uint64_t cur = (uint64_t)dst[j] + carry;
+    dst[j] = (uint32_t)cur;
+    carry = cur >> 32;
+  }
+  return (uint32_t)carry;
+}
+
+// dst[0..dstlen) -= src[0..srclen) * 2^(32*off).
+static uint32_t sub_words(uint32_t *dst, int dstlen, const uint32_t *src,
+                          int srclen, int off) {
+  uint64_t borrow = 0;
+  for (int i = 0; i < srclen; i++) {
+    uint64_t cur = (uint64_t)dst[off + i] - src[i] - borrow;
+    dst[off + i] = (uint32_t)cur;
+    borrow = (cur >> 32) & 1u;
+  }
+  for (int j = off + srclen; borrow && j < dstlen; j++) {
+    uint64_t cur = (uint64_t)dst[j] - borrow;
+    dst[j] = (uint32_t)cur;
+    borrow = (cur >> 32) & 1u;
+  }
+  return (uint32_t)borrow;
+}
+
+// out = r - mod if r >= mod, else r. Branchless.
+static void fe_cond_sub(fe384 *out, const uint32_t r[FE_LIMBS],
+                        const fe384 *mod) {
+  uint32_t diff[FE_LIMBS];
+  uint64_t borrow = 0;
+  for (int i = 0; i < FE_LIMBS; i++) {
+    uint64_t cur = (uint64_t)r[i] - mod->v[i] - borrow;
+    diff[i] = (uint32_t)cur;
+    borrow = (cur >> 32) & 1u;
+  }
+  uint32_t keep = 0u - (uint32_t)borrow;
+  for (int i = 0; i < FE_LIMBS; i++)
+    out->v[i] = (r[i] & keep) | (diff[i] & ~keep);
+}
+
+// ---------------------------------------------------------------------
+// Multiplication and fast reduction (no division anywhere)
+
+// Comba multiplication: 144 32x32->64 products, three 32-bit accumulators.
+static void comba_mul(uint32_t prod[FE_LIMBS * 2], const uint32_t a[FE_LIMBS],
+                      const uint32_t b[FE_LIMBS]) {
+  uint32_t c0 = 0, c1 = 0, c2 = 0;
+  for (int k = 0; k < FE_LIMBS * 2; k++) {
+    int first = k >= FE_LIMBS ? k - (FE_LIMBS - 1) : 0;
+    int last = k < FE_LIMBS ? k : FE_LIMBS - 1;
+    for (int i = first; i <= last; i++) {
+      uint64_t product = (uint64_t)a[i] * b[k - i];
+      uint64_t sum = (uint64_t)c0 + (uint32_t)product;
+      c0 = (uint32_t)sum;
+      sum = (uint64_t)c1 + (uint32_t)(product >> 32) + (sum >> 32);
+      c1 = (uint32_t)sum;
+      c2 += (uint32_t)(sum >> 32);
     }
-    // A 33-bit remainder already makes the estimate acceptable.
-    while (rhat < 0x100000000ull &&
-           qhat * v[FE_LIMBS - 2] > ((rhat << 32) | u[j + FE_LIMBS - 2])) {
-      qhat--;
-      rhat += v[FE_LIMBS - 1];
-      if (rhat >= 0x100000000ull) {
-        break;
-      }
-    }
-    // u[j..j+FE_LIMBS] -= qhat * v
+    prod[k] = c0;
+    c0 = c1;
+    c1 = c2;
+    c2 = 0;
+  }
+}
+
+// Reduce a 768-bit product mod p via 2^384 == 2^128 + 2^96 - 2^32 + 1.
+static void fe_reduce_p(const uint32_t prod[FE_LIMBS * 2], fe384 *out) {
+  const uint32_t *h = prod + FE_LIMBS;
+  uint32_t s[17];
+  memcpy(s, prod, FE_LIMBS * sizeof(uint32_t));
+  memset(s + FE_LIMBS, 0, 5 * sizeof(uint32_t));
+  // S = L + H + H*2^96 + H*2^128 - H*2^32   (< 2^513, >= 0)
+  add_words(s, 17, h, 12, 0);
+  add_words(s, 17, h, 12, 3);
+  add_words(s, 17, h, 12, 4);
+  sub_words(s, 17, h, 12, 1);
+  // R = S_lo + H2 + H2*2^96 + H2*2^128 - H2*2^32   (< 2^385, >= 0)
+  const uint32_t *h2 = s + FE_LIMBS;
+  uint32_t r[13];
+  memcpy(r, s, FE_LIMBS * sizeof(uint32_t));
+  r[12] = 0;
+  add_words(r, 13, h2, 5, 0);
+  add_words(r, 13, h2, 5, 3);
+  add_words(r, 13, h2, 5, 4);
+  sub_words(r, 13, h2, 5, 1);
+  // r[12] in {0,1}; fold the carry with eps twice (branchless). The new
+  // carry (if any) ripples into r[12]; after two passes r < 2^384.
+  for (int i = 0; i < 2; i++) {
+    uint32_t mask = 0u - r[12];
+    r[12] = 0;
+    uint32_t e[5];
+    for (int j = 0; j < 5; j++) e[j] = P384_EPS[j] & mask;
+    add_words(r, 13, e, 5, 0);
+  }
+  fe_cond_sub(out, r, &P384_P);
+}
+
+// Reduce a 768-bit product mod n via 2^384 == delta (mod n), delta < 2^190.
+static void fe_reduce_n(const uint32_t prod[FE_LIMBS * 2], fe384 *out) {
+  const uint32_t *h = prod + FE_LIMBS;
+  uint32_t acc[19];
+  memcpy(acc, prod, FE_LIMBS * sizeof(uint32_t));
+  memset(acc + FE_LIMBS, 0, 7 * sizeof(uint32_t));
+  // acc = L + delta*H   (< 2^384 + 2^574)
+  for (int i = 0; i < 6; i++) {
     uint64_t carry = 0;
-    int64_t borrow = 0;
-    for (int i = 0; i < FE_LIMBS; i++) {
-      uint64_t p = qhat * v[i] + carry;
-      carry = p >> 32;
-      int64_t cur = (int64_t)u[j + i] - (int64_t)(uint32_t)p - borrow;
-      u[j + i] = (uint32_t)cur;
-      borrow = cur < 0 ? 1 : 0;
-    }
-    int64_t cur = (int64_t)u[j + FE_LIMBS] - (int64_t)(uint32_t)carry - borrow;
-    u[j + FE_LIMBS] = (uint32_t)cur;
-    if (cur < 0) {
-      // qhat was one too large: add v back.
-      qhat--;
-      uint64_t c = 0;
-      for (int i = 0; i < FE_LIMBS; i++) {
-        uint64_t sum = (uint64_t)u[j + i] + v[i] + c;
-        u[j + i] = (uint32_t)sum;
-        c = sum >> 32;
-      }
-      u[j + FE_LIMBS] = (uint32_t)((uint64_t)u[j + FE_LIMBS] + c);
-    }
-  }
-  for (int i = 0; i < FE_LIMBS; i++) {
-    rem->v[i] = u[i];
-  }
-  shift_right(rem->v, FE_LIMBS, shift);
-}
-
-// Let B = 2^32. In the field, B^12 = 1 - B + B^3 + B^4.
-// Fold high coefficients in descending order before propagating carries.
-// Each high slot receives at most four contributions from original high
-// slots (the maximum offset is 4), so its magnitude is below 5B.
-// Low slots stay below 21B in magnitude. GCC/Clang use arithmetic
-// right shift for negative signed values on ARM.
-static void reduce_p(fe384 *out, const uint32_t prod[24]) {
-  int64_t t[24];
-  for (int i = 0; i < 24; ++i) t[i] = prod[i];
-  for (int i = 11; i >= 0; --i) {
-    int64_t h = t[i + 12];
-    t[i] += h;
-    t[i + 1] -= h;
-    t[i + 3] += h;
-    t[i + 4] += h;
-  }
-  int64_t carry = 0;
-  for (int i = 0; i < 12; ++i) {
-    carry += t[i];
-    out->v[i] = (uint32_t)carry;
-    carry >>= 32;
-  }
-  // The first correction adds carry*(B^12-p), leaving carry in
-  // {-1,0,1}. An overflow leaves a small low part and a borrow
-  // leaves one near B^12, so the second correction always fits.
-  for (int pass = 0; pass < 2; ++pass) {
-    int64_t h = carry;
-    carry = 0;
-    for (int i = 0; i < 12; ++i) {
-      carry += out->v[i];
-      if (i == 0 || i == 3 || i == 4) carry += h;
-      if (i == 1) carry -= h;
-      out->v[i] = (uint32_t)carry;
-      carry >>= 32;
-    }
-  }
-  if (fe_cmp(out, &P384_P) >= 0) fe_sub_inplace(out, &P384_P);
-}
-
-static void fe_mulmod(fe384 *out, const fe384 *a, const fe384 *b,
-                      const fe384 *mod) {
-  uint32_t prod[FE_LIMBS * 2] = {0};
-  for (int i = 0; i < FE_LIMBS; i++) {
-    uint64_t carry = 0;
-    for (int j = 0; j < FE_LIMBS; j++) {
-      uint64_t cur = (uint64_t)a->v[i] * b->v[j] + prod[i + j] + carry;
-      prod[i + j] = (uint32_t)cur;
+    for (int j = 0; j < 12; j++) {
+      uint64_t cur = (uint64_t)P384_DELTA[i] * h[j] + acc[i + j] + carry;
+      acc[i + j] = (uint32_t)cur;
       carry = cur >> 32;
     }
-    prod[i + FE_LIMBS] = (uint32_t)carry;
+    for (int k = i + 12; carry; k++) {
+      uint64_t cur = (uint64_t)acc[k] + carry;
+      acc[k] = (uint32_t)cur;
+      carry = cur >> 32;
+    }
   }
-  if (mod == &P384_P) reduce_p(out, prod);
-  else fe_divmod_remainder(prod, mod, out);
+  // H2 = acc >> 384 <= delta < 2^190: 6 words suffice.
+  const uint32_t *h2 = acc + FE_LIMBS;
+  uint32_t r[13];
+  memcpy(r, acc, FE_LIMBS * sizeof(uint32_t));
+  r[12] = 0;
+  // r = acc_lo + delta*H2   (< 2^384 + 2^380)
+  for (int i = 0; i < 6; i++) {
+    uint64_t carry = 0;
+    for (int j = 0; j < 6; j++) {
+      uint64_t cur = (uint64_t)P384_DELTA[i] * h2[j] + r[i + j] + carry;
+      r[i + j] = (uint32_t)cur;
+      carry = cur >> 32;
+    }
+    for (int k = i + 6; carry; k++) {
+      uint64_t cur = (uint64_t)r[k] + carry;
+      r[k] = (uint32_t)cur;
+      carry = cur >> 32;
+    }
+  }
+  for (int i = 0; i < 2; i++) {
+    uint32_t mask = 0u - r[12];
+    r[12] = 0;
+    uint32_t d[6];
+    for (int j = 0; j < 6; j++) d[j] = P384_DELTA[j] & mask;
+    add_words(r, 13, d, 6, 0);
+  }
+  fe_cond_sub(out, r, &P384_N);
 }
 
-// Sum each off-diagonal term once. Each inner step fits in 64 bits:
-// (B-1)^2 + 2*(B-1) = B^2-1. Double the sum and add the diagonal.
-static void fe_sqr(fe384 *out, const fe384 *a) {
-  uint32_t prod[24] = {0};
-  for (int i = 0; i < 11; ++i) {
-    uint64_t carry = 0;
-    for (int j = i + 1; j < 12; ++j) {
-      uint64_t v = (uint64_t)a->v[i] * a->v[j] + prod[i+j] + carry;
-      prod[i+j] = (uint32_t)v;
-      carry = v >> 32;
+static void fe_mul_p(fe384 *out, const fe384 *a, const fe384 *b) {
+  uint32_t prod[FE_LIMBS * 2];
+  comba_mul(prod, a->v, b->v);
+  fe_reduce_p(prod, out);
+}
+
+static void fe_mul_n(fe384 *out, const fe384 *a, const fe384 *b) {
+  uint32_t prod[FE_LIMBS * 2];
+  comba_mul(prod, a->v, b->v);
+  fe_reduce_n(prod, out);
+}
+
+// Comba squaring: off-diagonal products computed once and doubled
+// (78 instead of 144 multiplications).
+static void fe_sqr_p(fe384 *out, const fe384 *a) {
+  uint32_t prod[FE_LIMBS * 2];
+  uint32_t c0 = 0, c1 = 0, c2 = 0;
+  for (int k = 0; k < FE_LIMBS * 2; k++) {
+    int first = k >= FE_LIMBS ? k - (FE_LIMBS - 1) : 0;
+    for (int i = first; i <= k - i; i++) {
+      int j = k - i;
+      uint64_t product = (uint64_t)a->v[i] * a->v[j];
+      uint32_t lo = (uint32_t)product;
+      uint32_t hi = (uint32_t)(product >> 32);
+      uint64_t sum;
+      if (i == j) {
+        sum = (uint64_t)c0 + lo;
+        c0 = (uint32_t)sum;
+        sum = (uint64_t)c1 + hi + (sum >> 32);
+        c1 = (uint32_t)sum;
+        c2 += (uint32_t)(sum >> 32);
+      } else {
+        uint32_t d0 = lo << 1;
+        uint32_t d1 = (hi << 1) | (lo >> 31);
+        sum = (uint64_t)c0 + d0;
+        c0 = (uint32_t)sum;
+        sum = (uint64_t)c1 + d1 + (sum >> 32);
+        c1 = (uint32_t)sum;
+        c2 += (hi >> 31) + (uint32_t)(sum >> 32);
+      }
     }
-    prod[i+12] = (uint32_t)carry;
+    prod[k] = c0;
+    c0 = c1;
+    c1 = c2;
+    c2 = 0;
   }
-  uint64_t carry = 0;
-  for (int i = 0; i < 12; ++i) {
-    uint64_t d = (uint64_t)a->v[i] * a->v[i];
-    carry += 2ull * prod[2*i] + (uint32_t)d;
-    prod[2*i] = (uint32_t)carry;
-    carry = (carry >> 32) + 2ull * prod[2*i+1] + (d >> 32);
-    prod[2*i+1] = (uint32_t)carry;
-    carry >>= 32;
-  }
-  reduce_p(out, prod);
+  fe_reduce_p(prod, out);
 }
 
 static int fe_is_one(const fe384 *x) {
-  if (x->v[0] != 1) {
-    return 0;
-  }
-  for (int i = 1; i < FE_LIMBS; i++) {
-    if (x->v[i] != 0) {
-      return 0;
-    }
-  }
+  if (x->v[0] != 1) return 0;
+  for (int i = 1; i < FE_LIMBS; i++)
+    if (x->v[i] != 0) return 0;
   return 1;
 }
 
 static void fe_shr1(fe384 *x) {
-  for (int i = 0; i < FE_LIMBS - 1; i++) {
+  for (int i = 0; i < FE_LIMBS - 1; i++)
     x->v[i] = (x->v[i] >> 1) | (x->v[i + 1] << 31);
-  }
   x->v[FE_LIMBS - 1] >>= 1;
 }
 
-// x = (x + mod) / 2. Requires x odd and mod odd, so x + mod is even
-// and the result stays below mod. x + mod can reach 2^384, one bit
-// wider than FE_LIMBS: a carry out of the top limb contributes
-// 2^383 after the halving.
 static void fe_add_and_half(fe384 *x, const fe384 *mod) {
   uint64_t carry = 0;
   for (int i = 0; i < FE_LIMBS; i++) {
@@ -384,13 +391,10 @@ static void fe_add_and_half(fe384 *x, const fe384 *mod) {
     carry = sum >> 32;
   }
   fe_shr1(x);
-  if (carry) {
-    x->v[FE_LIMBS - 1] |= 0x80000000u;
-  }
+  if (carry) x->v[FE_LIMBS - 1] |= 0x80000000u;
 }
 
-// Binary extended GCD (mod odd). Replaces Fermat inversion: only
-// shifts, adds and subtracts, no multiplications.
+// Binary extended GCD (mod odd): shifts, adds, subtracts only.
 static void fe_invmod(fe384 *out, const fe384 *a, const fe384 *mod) {
   if (fe_is_zero(a)) {
     fe_zero(out);
@@ -404,24 +408,15 @@ static void fe_invmod(fe384 *out, const fe384 *a, const fe384 *mod) {
   while (!fe_is_one(&u)) {
     while (!(u.v[0] & 1u)) {
       fe_shr1(&u);
-      if (x1.v[0] & 1u) {
-        fe_add_and_half(&x1, mod);
-      } else {
-        fe_shr1(&x1);
-      }
+      if (x1.v[0] & 1u) fe_add_and_half(&x1, mod);
+      else fe_shr1(&x1);
     }
     while (!(v.v[0] & 1u)) {
       fe_shr1(&v);
-      if (x2.v[0] & 1u) {
-        fe_add_and_half(&x2, mod);
-      } else {
-        fe_shr1(&x2);
-      }
+      if (x2.v[0] & 1u) fe_add_and_half(&x2, mod);
+      else fe_shr1(&x2);
     }
-    if (fe_is_one(&u)) {
-      // u became 1 by halving (a power of two); do not subtract.
-      break;
-    }
+    if (fe_is_one(&u)) break;
     if (fe_cmp(&u, &v) >= 0) {
       fe_sub_inplace(&u, &v);
       fe_submod(&x1, &x1, &x2, mod);
@@ -452,9 +447,7 @@ static void fe_mul_small(fe384 *out, const fe384 *a, uint32_t k,
   } else {
     fe_zero(out);
     for (int i = 0; i < 32; i++) {
-      if (k & (1u << i)) {
-        fe_addmod(out, out, &tmp, mod);
-      }
+      if (k & (1u << i)) fe_addmod(out, out, &tmp, mod);
       fe_addmod(&tmp, &tmp, &tmp, mod);
     }
   }
@@ -474,6 +467,34 @@ typedef struct {
   fe384 y;
 } p384_affine;
 
+// {G, 3G, ..., 15G}, affine, little-endian 32-bit limbs (768 bytes of flash).
+static const p384_affine p384_g_odd[8] = {
+    {// 1G
+     {{0x72760ab7u, 0x3a545e38u, 0xbf55296cu, 0x5502f25du, 0x82542a38u, 0x59f741e0u, 0x8ba79b98u, 0x6e1d3b62u, 0xf320ad74u, 0x8eb1c71eu, 0xbe8b0537u, 0xaa87ca22u}},
+     {{0x90ea0e5fu, 0x7a431d7cu, 0x1d7e819du, 0x0a60b1ceu, 0xb5f0b8c0u, 0xe9da3113u, 0x289a147cu, 0xf8f41dbdu, 0x9292dc29u, 0x5d9e98bfu, 0x96262c6fu, 0x3617de4au}}},
+    {// 3G
+     {{0x0500c831u, 0x02d7e5c7u, 0x5026580du, 0xb408bbaeu, 0xd3566da6u, 0xbea4f240u, 0x202dcd06u, 0xcb9d3910u, 0x5fdc7d98u, 0x64793c7eu, 0x606ffa14u, 0x077a41d4u}},
+     {{0x0a2f1df1u, 0xb65f2860u, 0xe4b5d298u, 0xc24abd6bu, 0xdc111eacu, 0xf7684c0eu, 0x85115aa5u, 0x8520b41cu, 0x02a9fc99u, 0x7d0bbe96u, 0x0b0c4283u, 0xc995f7cau}}},
+    {// 5G
+     {{0x836d84bcu, 0x0abcdbc3u, 0x1ca297e6u, 0x37882f4au, 0xe56583b0u, 0x4f6661cbu, 0xbff98fc5u, 0xf208e51du, 0xa025e467u, 0x573cac5eu, 0xc251c777u, 0x11de24a2u}},
+     {{0xe6c1713au, 0x184414abu, 0x0ae8fb33u, 0x3177686du, 0xb6901aebu, 0x8c986533u, 0x54d5dee8u, 0x284b4477u, 0x0a00e7c5u, 0x0f5837e9u, 0x7440f92du, 0x8fa696c7u}}},
+    {// 7G
+     {{0x8fb6d0e1u, 0x040f05b4u, 0x55b9ebb2u, 0x8b05526fu, 0xfa7b1c50u, 0x2d58cc9du, 0xfbea5ffau, 0xad6fe997u, 0x234edffeu, 0xf29f8ebfu, 0x65ce4788u, 0x283c1d73u}},
+     {{0xc512ef8cu, 0x64664cdau, 0x32a78f9eu, 0x30d84edeu, 0x1dbd2256u, 0xd9c92cd0u, 0xed799729u, 0x1a61d867u, 0x8c169047u, 0xba52efdbu, 0x61e41b88u, 0x9475c990u}}},
+    {// 9G
+     {{0x1079118bu, 0x5c55e446u, 0xfee2b953u, 0xc388528bu, 0x85fb6e21u, 0xc6cb1ee2u, 0x1e6fd3bau, 0x2216f729u, 0xb025b78fu, 0xf1bf29b8u, 0x049bcb3eu, 0x8f0a39a4u}},
+     {{0xac664af8u, 0x262da4f9u, 0xdfd51b68u, 0x9e743efeu, 0xaed9b302u, 0xb7678854u, 0xa3c400c6u, 0x9a9b3d7cu, 0x22c3a979u, 0x452c4a53u, 0x38b601d6u, 0x62c77e14u}}},
+    {// 11G
+     {{0x55b4ddd8u, 0x26356f3bu, 0x3afb81d6u, 0x4749b66eu, 0x892d3f8cu, 0x56c9fd14u, 0x5837c374u, 0x7fe935edu, 0x904816c5u, 0xda1eeec2u, 0x7da7b998u, 0x099056e2u}},
+     {{0x38c5e0bbu, 0x7d5dba81u, 0x63aaff35u, 0x5466d512u, 0x1b52a325u, 0x43ff93f4u, 0xdfc363fdu, 0x6fc4eed8u, 0x4ac5e039u, 0x68850554u, 0x4e30ab96u, 0x2e4c0c23u}}},
+    {// 13G
+     {{0x3b5cbce7u, 0xaaf1ca1eu, 0xabd99f1bu, 0x9ee5f441u, 0xf0f11c13u, 0x6267bcd1u, 0xf01f873fu, 0x9632bff9u, 0x2ffcc6abu, 0xafdaf500u, 0xb67aea5bu, 0xa567ba97u}},
+     {{0x36f429ccu, 0x6423a127u, 0x72218a7du, 0x776bcb82u, 0x57857d66u, 0x86329be0u, 0x46932ec0u, 0x51855950u, 0xaf164eccu, 0x644e4147u, 0x989f3318u, 0xde1b38b3u}}},
+    {// 15G
+     {{0x9606860bu, 0x4b88701au, 0x10b6383bu, 0xa849557au, 0xda7c4e9cu, 0x5b21f9f7u, 0xfff01c20u, 0x22a94156u, 0xd8135255u, 0x8cc15c11u, 0xb32b0105u, 0xb3d13fc8u}},
+     {{0x33f7bd62u, 0x985d588du, 0xb284af50u, 0x838d24f8u, 0x73dfbfd9u, 0x84d11143u, 0x1d749af4u, 0xeebac4a1u, 0x36164b1bu, 0x1b049b25u, 0xdf9162a6u, 0x152919e7u}}},
+};
+
 static void pt_infinity(p384_point *pt) {
   fe_zero(&pt->x);
   fe_zero(&pt->y);
@@ -488,28 +509,25 @@ static void pt_double(p384_point *out, const p384_point *pt) {
     return;
   }
   fe384 delta, gamma, beta, alpha, x3, z3, y3;
-  fe_sqr(&delta, &pt->z);
-  fe_sqr(&gamma, &pt->y);
-  fe_mulmod(&beta, &pt->x, &gamma, &P384_P);
-  // alpha = 3*(X - delta)*(X + delta)   (a = -3)
+  fe_sqr_p(&delta, &pt->z);
+  fe_sqr_p(&gamma, &pt->y);
+  fe_mul_p(&beta, &pt->x, &gamma);
   fe384 xm, xp, t;
   fe_submod(&xm, &pt->x, &delta, &P384_P);
   fe_addmod(&xp, &pt->x, &delta, &P384_P);
-  fe_mulmod(&t, &xm, &xp, &P384_P);
+  fe_mul_p(&t, &xm, &xp);
   fe_mul_small(&alpha, &t, 3, &P384_P);
-  fe_sqr(&x3, &alpha);
-  fe_mul_small(&beta, &beta, 4, &P384_P);
-  fe_addmod(&t, &beta, &beta, &P384_P);
+  fe_sqr_p(&x3, &alpha);
+  fe_mul_small(&t, &beta, 8, &P384_P);
   fe_submod(&x3, &x3, &t, &P384_P);
-  // z3 = (Y + Z)^2 - gamma - delta
   fe_addmod(&t, &pt->y, &pt->z, &P384_P);
-  fe_sqr(&z3, &t);
+  fe_sqr_p(&z3, &t);
   fe_submod(&z3, &z3, &gamma, &P384_P);
   fe_submod(&z3, &z3, &delta, &P384_P);
-  // y3 = alpha*(4*beta - x3) - 8*gamma^2
-  fe_submod(&t, &beta, &x3, &P384_P);
-  fe_mulmod(&y3, &alpha, &t, &P384_P);
-  fe_sqr(&t, &gamma);
+  fe_mul_small(&t, &beta, 4, &P384_P);
+  fe_submod(&t, &t, &x3, &P384_P);
+  fe_mul_p(&y3, &alpha, &t);
+  fe_sqr_p(&t, &gamma);
   fe_mul_small(&t, &t, 8, &P384_P);
   fe_submod(&y3, &y3, &t, &P384_P);
   fe_copy(&out->x, &x3);
@@ -519,61 +537,51 @@ static void pt_double(p384_point *out, const p384_point *pt) {
 
 static void pt_add(p384_point *out, const p384_point *p1,
                    const p384_point *p2) {
-  if (pt_is_infinity(p1)) {
-    *out = *p2;
-    return;
-  }
-  if (pt_is_infinity(p2)) {
-    *out = *p1;
-    return;
-  }
+  if (pt_is_infinity(p1)) { *out = *p2; return; }
+  if (pt_is_infinity(p2)) { *out = *p1; return; }
   fe384 z1z1, z2z2, u1, u2, s1, s2;
-  fe_sqr(&z1z1, &p1->z);
-  fe_sqr(&z2z2, &p2->z);
-  fe_mulmod(&u1, &p1->x, &z2z2, &P384_P);
-  fe_mulmod(&u2, &p2->x, &z1z1, &P384_P);
+  fe_sqr_p(&z1z1, &p1->z);
+  fe_sqr_p(&z2z2, &p2->z);
+  fe_mul_p(&u1, &p1->x, &z2z2);
+  fe_mul_p(&u2, &p2->x, &z1z1);
   fe384 t;
-  fe_mulmod(&t, &p2->z, &z2z2, &P384_P);
-  fe_mulmod(&s1, &p1->y, &t, &P384_P);
-  fe_mulmod(&t, &p1->z, &z1z1, &P384_P);
-  fe_mulmod(&s2, &p2->y, &t, &P384_P);
+  fe_mul_p(&t, &p2->z, &z2z2);
+  fe_mul_p(&s1, &p1->y, &t);
+  fe_mul_p(&t, &p1->z, &z1z1);
+  fe_mul_p(&s2, &p2->y, &t);
   if (fe_cmp(&u1, &u2) == 0) {
-    if (fe_cmp(&s1, &s2) != 0) {
-      pt_infinity(out);
-    } else {
-      pt_double(out, p1);
-    }
+    if (fe_cmp(&s1, &s2) != 0) pt_infinity(out);
+    else pt_double(out, p1);
     return;
   }
   fe384 h, i2, j, r, v, x3, y3, z3;
   fe_submod(&h, &u2, &u1, &P384_P);
   fe_addmod(&t, &h, &h, &P384_P);
-  fe_sqr(&i2, &t);
-  fe_mulmod(&j, &h, &i2, &P384_P);
+  fe_sqr_p(&i2, &t);
+  fe_mul_p(&j, &h, &i2);
   fe_submod(&t, &s2, &s1, &P384_P);
   fe_addmod(&r, &t, &t, &P384_P);
-  fe_mulmod(&v, &u1, &i2, &P384_P);
-  fe_sqr(&x3, &r);
+  fe_mul_p(&v, &u1, &i2);
+  fe_sqr_p(&x3, &r);
   fe_submod(&x3, &x3, &j, &P384_P);
   fe_submod(&x3, &x3, &v, &P384_P);
   fe_submod(&x3, &x3, &v, &P384_P);
   fe_submod(&t, &v, &x3, &P384_P);
-  fe_mulmod(&y3, &r, &t, &P384_P);
+  fe_mul_p(&y3, &r, &t);
   fe_mul_small(&t, &j, 2, &P384_P);
-  fe_mulmod(&t, &t, &s1, &P384_P);
+  fe_mul_p(&t, &t, &s1);
   fe_submod(&y3, &y3, &t, &P384_P);
   fe_addmod(&t, &p1->z, &p2->z, &P384_P);
-  fe_sqr(&z3, &t);
+  fe_sqr_p(&z3, &t);
   fe_submod(&z3, &z3, &z1z1, &P384_P);
   fe_submod(&z3, &z3, &z2z2, &P384_P);
-  fe_mulmod(&z3, &z3, &h, &P384_P);
+  fe_mul_p(&z3, &z3, &h);
   fe_copy(&out->x, &x3);
   fe_copy(&out->y, &y3);
   fe_copy(&out->z, &z3);
 }
 
-// Add an affine point (x2, y2) to a Jacobian point. Cheaper than
-// pt_add: no inversion-like Z handling for the affine operand.
+// Add an affine point (Z2 = 1) to a Jacobian point.
 static void pt_add_mixed(p384_point *out, const p384_point *p1,
                          const fe384 *x2, const fe384 *y2) {
   if (pt_is_infinity(p1)) {
@@ -583,233 +591,67 @@ static void pt_add_mixed(p384_point *out, const p384_point *p1,
     return;
   }
   fe384 z1z1, u2, s2, h, i2, j, r, v, x3, y3, z3, t;
-  fe_sqr(&z1z1, &p1->z);
-  fe_mulmod(&u2, x2, &z1z1, &P384_P);
-  fe_mulmod(&t, y2, &p1->z, &P384_P);
-  fe_mulmod(&s2, &t, &z1z1, &P384_P);
+  fe_sqr_p(&z1z1, &p1->z);
+  fe_mul_p(&u2, x2, &z1z1);
+  fe_mul_p(&t, y2, &p1->z);
+  fe_mul_p(&s2, &t, &z1z1);
   fe_submod(&h, &u2, &p1->x, &P384_P);
   if (fe_is_zero(&h)) {
-    if (fe_cmp(&s2, &p1->y) == 0) {
-      pt_double(out, p1);
-    } else {
-      pt_infinity(out);
-    }
+    if (fe_cmp(&s2, &p1->y) == 0) pt_double(out, p1);
+    else pt_infinity(out);
     return;
   }
   fe_mul_small(&t, &h, 2, &P384_P);
-  fe_sqr(&i2, &t);
-  fe_mulmod(&j, &h, &i2, &P384_P);
+  fe_sqr_p(&i2, &t);
+  fe_mul_p(&j, &h, &i2);
   fe_submod(&t, &s2, &p1->y, &P384_P);
   fe_mul_small(&r, &t, 2, &P384_P);
-  fe_mulmod(&v, &p1->x, &i2, &P384_P);
-  fe_sqr(&x3, &r);
+  fe_mul_p(&v, &p1->x, &i2);
+  fe_sqr_p(&x3, &r);
   fe_submod(&x3, &x3, &j, &P384_P);
   fe_submod(&x3, &x3, &v, &P384_P);
   fe_submod(&x3, &x3, &v, &P384_P);
   fe_submod(&t, &v, &x3, &P384_P);
-  fe_mulmod(&y3, &r, &t, &P384_P);
+  fe_mul_p(&y3, &r, &t);
   fe_mul_small(&t, &j, 2, &P384_P);
-  fe_mulmod(&t, &t, &p1->y, &P384_P);
+  fe_mul_p(&t, &t, &p1->y);
   fe_submod(&y3, &y3, &t, &P384_P);
-  // With Z2 = 1, ((Z1 + 1)^2 - Z1^2 - 1) * H = 2*Z1*H.
-  // One multiply plus an addition replaces a square, a multiply and two
-  // modular subtractions.
-  fe_mulmod(&z3, &p1->z, &h, &P384_P);
+  fe_mul_p(&z3, &p1->z, &h);
   fe_addmod(&z3, &z3, &z3, &P384_P);
   fe_copy(&out->x, &x3);
   fe_copy(&out->y, &y3);
   fe_copy(&out->z, &z3);
 }
 
-// Signed comb with four teeth spaced 105 bits apart. For index i,
-// table[i] = (2^315 + sum_j (2*bit(i,j)-1)*2^(105*j)) G, j=0..2.
-// Coordinates are little-endian 32-bit words. 768 bytes of flash.
-static const p384_affine generator[8] = {
-  {
-    {{
-      0x69c84a59u, 0x5bde7288u, 0xf3b4f37cu, 0x7193a8bfu,
-      0x318743feu, 0xc1009371u, 0x48c69458u, 0x8aed2c37u,
-      0x161972fcu, 0x71a60ec6u, 0x4664ef56u, 0x426095e3u,
-    }},
-    {{
-      0x7348abe3u, 0x519b3ad4u, 0x9ab92cf4u, 0xb44268d7u,
-      0x07be2e0fu, 0x0dbe2e9fu, 0x14c799a7u, 0x5da826c3u,
-      0xa838e75du, 0x15658b17u, 0xcbe34172u, 0x3bb439c7u,
-    }},
-  },
-  {
-    {{
-      0x2b4aa497u, 0x44f4b0bcu, 0xf420f2b4u, 0x9ca5d5bcu,
-      0x4017e77fu, 0x39cef0fdu, 0x8326cd58u, 0x49e62e7du,
-      0xee1f06c1u, 0xfa1bfb80u, 0xed917f2eu, 0x9276f04bu,
-    }},
-    {{
-      0x9da30314u, 0x568c315au, 0x10b995d4u, 0x813d824fu,
-      0xe9abbf0fu, 0x95326bfdu, 0xe957cc25u, 0x37c6de7cu,
-      0xd6d5b28du, 0x6daea337u, 0x2441d386u, 0xc50c90f0u,
-    }},
-  },
-  {
-    {{
-      0x123aae75u, 0x8e1e032fu, 0xd458bddbu, 0x49d4fae9u,
-      0x4d6cda05u, 0x4241ed0cu, 0x1e7bcd5bu, 0xc19ec2e9u,
-      0x4833622cu, 0xdd21d8d0u, 0xa9a3fed4u, 0x9be24c7bu,
-    }},
-    {{
-      0xafb0dc53u, 0x76ebabd4u, 0xf99567aau, 0x20adbbd6u,
-      0xf0248692u, 0xa2d0d7c7u, 0x7621e600u, 0x63e3691au,
-      0x9c59d1edu, 0xd78c2d04u, 0xae5c234du, 0x1b13ddeau,
-    }},
-  },
-  {
-    {{
-      0xfdaebf58u, 0x4cf58526u, 0x181b302fu, 0xf82f8469u,
-      0x27304c64u, 0xcd257f78u, 0x1c821b40u, 0x4983d8a4u,
-      0xaf480b52u, 0xf34ca798u, 0xcf449b72u, 0x3209c431u,
-    }},
-    {{
-      0x524c259bu, 0xff90f0b5u, 0x6e5c3d48u, 0xda1d4a9fu,
-      0x0ce1ec38u, 0xac8c7ef1u, 0x8e424715u, 0x65f09bc6u,
-      0xddd76480u, 0x58c218d2u, 0x44a1a269u, 0xf4430665u,
-    }},
-  },
-  {
-    {{
-      0xa83ac27bu, 0x09586cb5u, 0x6cfc0916u, 0x6b20d6aau,
-      0x274bb434u, 0x0ed7548du, 0x921ef148u, 0x69c69429u,
-      0x6d5ec727u, 0x82cad4bbu, 0xa266e147u, 0x555e5f65u,
-    }},
-    {{
-      0x123c98c9u, 0xa573838cu, 0xe420254au, 0x505fbe08u,
-      0xecde4f35u, 0xbb6b64dcu, 0x9c5a37d8u, 0x2afa803au,
-      0x1613f701u, 0x6b45e43bu, 0x40b564f8u, 0x14fef2a9u,
-    }},
-  },
-  {
-    {{
-      0x6c608dbfu, 0xb5a70c05u, 0xf0e86355u, 0x1866eff0u,
-      0x25ee389cu, 0x2f8ece3cu, 0xfb5a37e8u, 0x503ab478u,
-      0x70479313u, 0x6fd32f63u, 0x474109ffu, 0xe829da7cu,
-    }},
-    {{
-      0xb192bdb5u, 0x2e928eafu, 0x7d100a5eu, 0x84d14088u,
-      0x8adbfe99u, 0xfeec548fu, 0xb70d168du, 0x0e0a4688u,
-      0x1b1842bbu, 0xa0acb3e0u, 0xe4956b5eu, 0x5f16d357u,
-    }},
-  },
-  {
-    {{
-      0x079c4e80u, 0x13417f2eu, 0xa5142d1eu, 0x12f2798du,
-      0xa72b1c1bu, 0x2a7c2c54u, 0x1b3f3b8cu, 0x9d17807bu,
-      0x78d9bba6u, 0x4983860du, 0x99c21765u, 0xb5822effu,
-    }},
-    {{
-      0xe0e33ab2u, 0x7a2e7834u, 0xcd7c41eeu, 0x2384a853u,
-      0x40a8da54u, 0x9a88b454u, 0x8b6850e9u, 0xdc070b38u,
-      0x9a285138u, 0x79a10b96u, 0xcb02d169u, 0x59c105ffu,
-    }},
-  },
-  {
-    {{
-      0x73a6e78cu, 0xe0f26f6cu, 0x5e12ae81u, 0xd3994b1fu,
-      0xc14094ddu, 0xb39d8c8eu, 0x85b514e7u, 0xa84f03ebu,
-      0x04af8b47u, 0x8a080f23u, 0x6b7944b9u, 0x91250ac9u,
-    }},
-    {{
-      0xc81cea38u, 0x45cfd5e3u, 0xf5caf321u, 0xcba421e1u,
-      0xf8a1d3c1u, 0x335bdf55u, 0xe584a826u, 0xf06a4e20u,
-      0x5c1963ccu, 0xdfbd7167u, 0xbe796f68u, 0x606941b0u,
-    }},
-  },
-};
-
-// Encode a blinded 416-bit k as 420 signed bits. Make k odd by
-// adding n if needed, then m = floor(k/2) + 2^419. Replacing each
-// bit b of m by 2b-1 gives 2m-(2^420-1) = k (mod n).
-static void pt_mul_g(p384_point *out, const uint32_t scalar[13]) {
-  uint32_t m[14];
-  uint32_t mask = (scalar[0] & 1u) - 1u;
-  uint64_t carry = 0;
-  for (int i = 0; i < 12; ++i) {
-    carry += (uint64_t)scalar[i] + (P384_N.v[i] & mask);
-    m[i] = (uint32_t)carry;
-    carry >>= 32;
-  }
-  carry += scalar[12];
-  m[12] = (uint32_t)carry;
-  m[13] = (uint32_t)(carry >> 32);
-  for (int i = 0; i < 13; ++i)
-    m[i] = (m[i] >> 1) | (m[i+1] << 31);
-  m[13] = 8u;
-
-  p384_affine q;
-  fe384 neg;
-  pt_infinity(out);
-  for (int i = 104; i >= 0; --i) {
-    uint32_t col = 0;
-    for (int j = 0; j < 4; ++j) {
-      int bit = i + 105*j;
-      col |= ((m[bit/32] >> (bit%32)) & 1u) << j;
-    }
-    // Complementing all four bits negates the point. Scan all
-    // entries to avoid secret-dependent addresses in the table.
-    uint32_t flip = (col >> 3) - 1u;
-    uint32_t index = (col ^ flip) & 7u;
-    memset(&q, 0, sizeof(q));
-    for (uint32_t j = 0; j < 8; ++j) {
-      uint32_t select = ((j ^ index) - 1u) >> 31;
-      const volatile p384_affine *p = &generator[j];
-      for (int l = 0; l < 12; ++l) {
-        q.x.v[l] |= p->x.v[l] & (0u - select);
-        q.y.v[l] |= p->y.v[l] & (0u - select);
-      }
-    }
-    neg = P384_P;
-    fe_sub_inplace(&neg, &q.y);
-    for (int l = 0; l < 12; ++l)
-      q.y.v[l] ^= flip & (q.y.v[l] ^ neg.v[l]);
-    if (i != 104) pt_double(out, out);
-    pt_add_mixed(out, out, &q.x, &q.y);
-  }
-  memzero(m, sizeof(m));
-  memzero(&q, sizeof(q));
-  memzero(&neg, sizeof(neg));
-}
-
 static void scalar_to_13(const fe384 *d, uint32_t out[13]) {
   memset(out, 0, sizeof(uint32_t) * 13);
-  for (int i = 0; i < FE_LIMBS; i++) {
-    out[i] = d->v[i];
-  }
+  for (int i = 0; i < FE_LIMBS; i++) out[i] = d->v[i];
 }
 
-// Normalize eight Jacobian points with one field inversion. The prefix
-// products avoid one inversion per precomputed point.
+// Normalize eight Jacobian points with one field inversion.
 static void pt_normalize_batch(p384_affine out[8],
                                const p384_point points[8]) {
   fe384 products[8];
   fe_copy(&products[0], &points[0].z);
-  for (int i = 1; i < 8; i++) {
-    fe_mulmod(&products[i], &products[i - 1], &points[i].z, &P384_P);
-  }
+  for (int i = 1; i < 8; i++)
+    fe_mul_p(&products[i], &products[i - 1], &points[i].z);
   fe384 inverse, zinv, zinv2, zinv3;
   fe_invmod(&inverse, &products[7], &P384_P);
   for (int i = 7; i >= 0; i--) {
     if (i == 0) {
       fe_copy(&zinv, &inverse);
     } else {
-      fe_mulmod(&zinv, &inverse, &products[i - 1], &P384_P);
-      fe_mulmod(&inverse, &inverse, &points[i].z, &P384_P);
+      fe_mul_p(&zinv, &inverse, &products[i - 1]);
+      fe_mul_p(&inverse, &inverse, &points[i].z);
     }
-    fe_sqr(&zinv2, &zinv);
-    fe_mulmod(&zinv3, &zinv2, &zinv, &P384_P);
-    fe_mulmod(&out[i].x, &points[i].x, &zinv2, &P384_P);
-    fe_mulmod(&out[i].y, &points[i].y, &zinv3, &P384_P);
+    fe_sqr_p(&zinv2, &zinv);
+    fe_mul_p(&zinv3, &zinv2, &zinv);
+    fe_mul_p(&out[i].x, &points[i].x, &zinv2);
+    fe_mul_p(&out[i].y, &points[i].y, &zinv3);
   }
 }
 
-// Build {P, 3P, ..., 15P} for width-5 wNAF. Only the variable public
-// point needs runtime precomputation; generator multiples are in ROM.
+// Build {P, 3P, ..., 15P} for width-5 wNAF (variable public point only).
 static void pt_make_wnaf_table(p384_affine table[8], const fe384 *x,
                                const fe384 *y) {
   p384_point odd[8], two;
@@ -817,9 +659,7 @@ static void pt_make_wnaf_table(p384_affine table[8], const fe384 *x,
   fe_copy(&odd[0].y, y);
   fe_one(&odd[0].z);
   pt_double(&two, &odd[0]);
-  for (int i = 1; i < 8; i++) {
-    pt_add(&odd[i], &odd[i - 1], &two);
-  }
+  for (int i = 1; i < 8; i++) pt_add(&odd[i], &odd[i - 1], &two);
   pt_normalize_batch(table, odd);
 }
 
@@ -832,12 +672,8 @@ static int scalar_wnaf(int8_t digits[WNAF_DIGITS],
   int pos = 0;
   for (;;) {
     uint32_t nonzero = 0;
-    for (int i = 0; i < 13; i++) {
-      nonzero |= k[i];
-    }
-    if (!nonzero) {
-      break;
-    }
+    for (int i = 0; i < 13; i++) nonzero |= k[i];
+    if (!nonzero) break;
     int digit = 0;
     if (k[0] & 1u) {
       uint32_t residue = k[0] & 31u;
@@ -845,7 +681,6 @@ static int scalar_wnaf(int8_t digits[WNAF_DIGITS],
       if (digit > 0) {
         k[0] -= (uint32_t)digit;
       } else {
-        // Add with carry: k[0] may be near 0xffffffff (e.g. for n).
         uint32_t add = (uint32_t)-digit;
         for (int i = 0; i < 13 && add; i++) {
           uint64_t cur = (uint64_t)k[i] + add;
@@ -855,9 +690,7 @@ static int scalar_wnaf(int8_t digits[WNAF_DIGITS],
       }
     }
     digits[pos++] = (int8_t)digit;
-    for (int i = 0; i < 12; i++) {
-      k[i] = (k[i] >> 1) | (k[i + 1] << 31);
-    }
+    for (int i = 0; i < 12; i++) k[i] = (k[i] >> 1) | (k[i + 1] << 31);
     k[12] >>= 1;
   }
   return pos;
@@ -874,26 +707,48 @@ static void pt_add_signed(p384_point *acc, const p384_affine *point,
   }
 }
 
-// Scalar multiplication of an affine base point, width-5 wNAF.
-// scalar is 13 little-endian limbs; the value may exceed the group
-// order. This variable-time path is only for public verification data.
-static void pt_mul(p384_point *out, const fe384 *bx, const fe384 *by,
-                   const uint32_t scalar[13]) {
-  p384_affine table[8];
-  pt_make_wnaf_table(table, bx, by);
+static void pt_add_digit(p384_point *acc, const p384_affine table[8],
+                         int digit) {
+  if (digit)
+    pt_add_signed(acc, &table[((digit < 0 ? -digit : digit) - 1) / 2], digit);
+}
+
+// Width-5 wNAF scalar mul with a ready-made table (scalar may exceed n).
+static void pt_mul_table(p384_point *out, const p384_affine table[8],
+                         const uint32_t scalar[13]) {
   int8_t digits[WNAF_DIGITS];
   int len = scalar_wnaf(digits, scalar);
   p384_point acc;
   pt_infinity(&acc);
   for (int i = len - 1; i >= 0; i--) {
-    if (i != len - 1) {
-      pt_double(&acc, &acc);
-    }
-    if (digits[i]) {
-      int digit = digits[i];
-      pt_add_signed(&acc, &table[((digit < 0 ? -digit : digit) - 1) / 2],
-                    digit);
-    }
+    if (i != len - 1) pt_double(&acc, &acc);
+    pt_add_digit(&acc, table, digits[i]);
+  }
+  *out = acc;
+}
+
+// Fixed-base mul: table in flash, no runtime precomputation/inversion.
+static void pt_mul_g(p384_point *out, const uint32_t scalar[13]) {
+  pt_mul_table(out, p384_g_odd, scalar);
+}
+
+// out = u1*G + u2*(qx,qy) in one interleaved wNAF ladder (Shamir's trick):
+// ~385 doublings total instead of ~770 for two separate scalar muls.
+static void pt_shamir_g(p384_point *out, const uint32_t u1[13],
+                        const fe384 *qx, const fe384 *qy,
+                        const uint32_t u2[13]) {
+  p384_affine qtable[8];
+  pt_make_wnaf_table(qtable, qx, qy);
+  int8_t d1[WNAF_DIGITS], d2[WNAF_DIGITS];
+  int len1 = scalar_wnaf(d1, u1);
+  int len2 = scalar_wnaf(d2, u2);
+  int top = len1 > len2 ? len1 : len2;
+  p384_point acc;
+  pt_infinity(&acc);
+  for (int i = top - 1; i >= 0; i--) {
+    if (i != top - 1) pt_double(&acc, &acc);
+    if (i < len1) pt_add_digit(&acc, p384_g_odd, d1[i]);
+    if (i < len2) pt_add_digit(&acc, qtable, d2[i]);
   }
   *out = acc;
 }
@@ -918,15 +773,13 @@ static void blind_scalar(uint32_t out[13], const fe384 *d, uint32_t r) {
 }
 
 static int pt_to_affine(const p384_point *pt, fe384 *x, fe384 *y) {
-  if (pt_is_infinity(pt)) {
-    return 1;
-  }
+  if (pt_is_infinity(pt)) return 1;
   fe384 zinv, zinv2, zinv3;
   fe_invmod(&zinv, &pt->z, &P384_P);
-  fe_sqr(&zinv2, &zinv);
-  fe_mulmod(&zinv3, &zinv2, &zinv, &P384_P);
-  fe_mulmod(x, &pt->x, &zinv2, &P384_P);
-  fe_mulmod(y, &pt->y, &zinv3, &P384_P);
+  fe_sqr_p(&zinv2, &zinv);
+  fe_mul_p(&zinv3, &zinv2, &zinv);
+  fe_mul_p(x, &pt->x, &zinv2);
+  fe_mul_p(y, &pt->y, &zinv3);
   return 0;
 }
 
@@ -935,9 +788,7 @@ static int pt_to_affine(const p384_point *pt, fe384 *x, fe384 *y) {
 
 static int parse_priv(const uint8_t priv[48], fe384 *d) {
   fe_from_be48(priv, d);
-  if (fe_is_zero(d) || fe_cmp(d, &P384_N) >= 0) {
-    return 1;
-  }
+  if (fe_is_zero(d) || fe_cmp(d, &P384_N) >= 0) return 1;
   return 0;
 }
 
@@ -967,34 +818,26 @@ int p384_derive_private_key(const uint8_t *seed, size_t seed_len,
 
 int p384_public_key(const uint8_t priv[48], uint8_t pub[97]) {
   fe384 d;
-  if (parse_priv(priv, &d)) {
-    return 1;
-  }
+  if (parse_priv(priv, &d)) return 1;
   uint32_t blinded[13];
   blind_scalar(blinded, &d, random32());
   p384_point pt;
   pt_mul_g(&pt, blinded);
   fe384 x, y;
-  if (pt_to_affine(&pt, &x, &y)) {
-    return 1;
-  }
+  if (pt_to_affine(&pt, &x, &y)) return 1;
   pub[0] = 0x04;
   fe_to_be48(&x, pub + 1);
   fe_to_be48(&y, pub + 49);
   return 0;
 }
 
-// RFC 6979 nonce generation with HMAC-SHA512.
+// RFC 6979 nonce generation with HMAC-SHA512 (bit-for-bit compatible).
 static void rfc6979_init(const uint8_t priv[48], const uint8_t digest[48],
                          uint8_t v[64], uint8_t k[64]) {
-  // h1 = bits2octets(digest) = digest mod n
+  // h1 = digest mod n (at most one subtraction: digest < 2^384 < 2n).
   fe384 h1;
-  uint8_t padded[48] = {0};
-  memcpy(padded, digest, 48);
-  fe_from_be48(padded, &h1);
-  while (fe_cmp(&h1, &P384_N) >= 0) {
-    fe_sub_inplace(&h1, &P384_N);
-  }
+  fe_from_be48(digest, &h1);
+  while (fe_cmp(&h1, &P384_N) >= 0) fe_sub_inplace(&h1, &P384_N);
   uint8_t h1be[48];
   fe_to_be48(&h1, h1be);
 
@@ -1052,13 +895,9 @@ static void rfc6979_retry(uint8_t v[64], uint8_t k[64]) {
 int p384_sign_digest(const uint8_t priv[48], const uint8_t digest[48],
                      uint8_t sig[96]) {
   fe384 d;
-  if (parse_priv(priv, &d)) {
-    return 1;
-  }
+  if (parse_priv(priv, &d)) return 1;
   fe384 z;
-  uint8_t padded[48] = {0};
-  memcpy(padded, digest, 48);
-  fe_from_be48(padded, &z);
+  fe_from_be48(digest, &z);
 
   uint8_t v[64], k[64];
   rfc6979_init(priv, digest, v, k);
@@ -1072,31 +911,23 @@ int p384_sign_digest(const uint8_t priv[48], const uint8_t digest[48],
       blind_scalar(blinded, &kk, random32());
       p384_point pt;
       pt_mul_g(&pt, blinded);
-      fe384 x;
-      fe384 y;
+      fe384 x, y;
       if (!pt_to_affine(&pt, &x, &y) && !fe_is_zero(&x)) {
         fe384 r, s, t, invk;
-        // r = x mod n
         fe_copy(&r, &x);
-        while (fe_cmp(&r, &P384_N) >= 0) {
-          fe_sub_inplace(&r, &P384_N);
-        }
+        while (fe_cmp(&r, &P384_N) >= 0) fe_sub_inplace(&r, &P384_N);
         if (!fe_is_zero(&r)) {
           fe_invmod(&invk, &kk, &P384_N);
-          fe_mulmod(&t, &r, &d, &P384_N);
+          fe_mul_n(&t, &r, &d);
           fe_addmod(&t, &t, &z, &P384_N);
-          fe_mulmod(&s, &invk, &t, &P384_N);
+          fe_mul_n(&s, &invk, &t);
           if (!fe_is_zero(&s)) {
-            // low-s: if s > floor(n/2), replace with n - s
             fe384 half_n;
             fe_copy(&half_n, &P384_N);
-            for (int i = 0; i < FE_LIMBS - 1; i++) {
+            for (int i = 0; i < FE_LIMBS - 1; i++)
               half_n.v[i] = (half_n.v[i] >> 1) | (half_n.v[i + 1] << 31);
-            }
             half_n.v[FE_LIMBS - 1] >>= 1;
-            if (fe_cmp(&s, &half_n) > 0) {
-              fe_negmod(&s, &s, &P384_N);
-            }
+            if (fe_cmp(&s, &half_n) > 0) fe_negmod(&s, &s, &P384_N);
             fe_to_be48(&r, sig);
             fe_to_be48(&s, sig + 48);
             memzero(v, sizeof(v));
@@ -1121,59 +952,39 @@ int p384_sign_message(const uint8_t priv[48], const uint8_t *msg,
 
 int p384_verify_digest(const uint8_t pub[97], const uint8_t sig[96],
                        const uint8_t digest[48]) {
-  if (pub[0] != 0x04) {
-    return 1;
-  }
+  if (pub[0] != 0x04) return 1;
   fe384 x, y, r, s;
   fe_from_be48(pub + 1, &x);
   fe_from_be48(pub + 49, &y);
   fe_from_be48(sig, &r);
   fe_from_be48(sig + 48, &s);
-  if (fe_cmp(&x, &P384_P) >= 0 || fe_cmp(&y, &P384_P) >= 0) {
-    return 1;
-  }
-  if (fe_is_zero(&r) || fe_cmp(&r, &P384_N) >= 0) {
-    return 1;
-  }
-  if (fe_is_zero(&s) || fe_cmp(&s, &P384_N) >= 0) {
-    return 1;
-  }
-  // Check point is on curve: y^2 == x^3 - 3x + b
+  if (fe_cmp(&x, &P384_P) >= 0 || fe_cmp(&y, &P384_P) >= 0) return 1;
+  if (fe_is_zero(&r) || fe_cmp(&r, &P384_N) >= 0) return 1;
+  if (fe_is_zero(&s) || fe_cmp(&s, &P384_N) >= 0) return 1;
+  // y^2 == x^3 - 3x + b
   fe384 lhs, rhs, x2, x3, three_x;
-  fe_sqr(&lhs, &y);
-  fe_sqr(&x2, &x);
-  fe_mulmod(&x3, &x2, &x, &P384_P);
+  fe_sqr_p(&lhs, &y);
+  fe_sqr_p(&x2, &x);
+  fe_mul_p(&x3, &x2, &x);
   fe_mul_small(&three_x, &x, 3, &P384_P);
   fe_submod(&rhs, &x3, &three_x, &P384_P);
   fe_addmod(&rhs, &rhs, &P384_B, &P384_P);
-  if (fe_cmp(&lhs, &rhs) != 0) {
-    return 1;
-  }
+  if (fe_cmp(&lhs, &rhs) != 0) return 1;
   fe384 z;
-  uint8_t padded[48] = {0};
-  memcpy(padded, digest, 48);
-  fe_from_be48(padded, &z);
+  fe_from_be48(digest, &z);
   fe384 w, u1, u2;
   fe_invmod(&w, &s, &P384_N);
-  fe_mulmod(&u1, &z, &w, &P384_N);
-  fe_mulmod(&u2, &r, &w, &P384_N);
+  fe_mul_n(&u1, &z, &w);
+  fe_mul_n(&u2, &r, &w);
   uint32_t u1s[13], u2s[13];
   scalar_to_13(&u1, u1s);
   scalar_to_13(&u2, u2s);
-  p384_point p1, p2, pt;
-  pt_mul_g(&p1, u1s);
-  pt_mul(&p2, &x, &y, u2s);
-  pt_add(&pt, &p1, &p2);
-  if (pt_is_infinity(&pt)) {
-    return 1;
-  }
+  p384_point pt;
+  pt_shamir_g(&pt, u1s, &x, &y, u2s);
+  if (pt_is_infinity(&pt)) return 1;
   fe384 px, py;
-  if (pt_to_affine(&pt, &px, &py)) {
-    return 1;
-  }
-  while (fe_cmp(&px, &P384_N) >= 0) {
-    fe_sub_inplace(&px, &P384_N);
-  }
+  if (pt_to_affine(&pt, &px, &py)) return 1;
+  while (fe_cmp(&px, &P384_N) >= 0) fe_sub_inplace(&px, &P384_N);
   return fe_cmp(&px, &r) == 0 ? 0 : 1;
 }
 
@@ -1181,16 +992,12 @@ int p384_ssh_sign(const uint8_t *seed, size_t seed_len,
                   const uint8_t *identity_hash, const uint8_t *msg,
                   size_t msg_len, uint8_t pub[97], uint8_t sig[96]) {
   uint8_t priv[48];
-  if (p384_derive_private_key(seed, seed_len, identity_hash, priv)) {
-    return 1;
-  }
+  if (p384_derive_private_key(seed, seed_len, identity_hash, priv)) return 1;
   if (p384_public_key(priv, pub)) {
     memzero(priv, sizeof(priv));
     return 1;
   }
   if (msg_len == 0) {
-    // Pubkey export only: the host ignores the signature. Skip the
-    // (expensive) signature computation.
     memzero(sig, 96);
     memzero(priv, sizeof(priv));
     return 0;
@@ -1202,4 +1009,3 @@ int p384_ssh_sign(const uint8_t *seed, size_t seed_len,
   memzero(digest, sizeof(digest));
   return ret;
 }
-
