@@ -1150,9 +1150,20 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             wipe(&mut d.unit_buf);
             return ok;
         }
+        // The first pass's digest, kept apart while the second is computed:
+        // one skipped instruction can leave the SHA-256 context of the
+        // second at a stale address, and where that is the stored digest,
+        // the computation overwrites it with the second's and the two agree
+        // (fault simulation). The digest must still equal its copy then
+        // (read again through black_box: the compiler may not assume it
+        // unchanged); a context on the copy instead fails the same check.
+        let mut pass1 = *sha;
         let mut h = [0u8; 32];
         unit_digest(id as u16, 0, buf, &mut h);
-        let mut w = agree_word(&h, sha);
+        let mut w = agree_word(&h, sha)
+            .wrapping_add(agree_word(black_box(&*sha), black_box(&pass1)))
+            .wrapping_sub(OK_WORD);
+        wipe(&mut pass1);
         if config::HARDEN_COUNTS {
             // The pass moved by exactly one unit, of the unit's length.
             w = w
