@@ -174,20 +174,53 @@ host tests do not hold in place. Each survivor is then run again with a
 trap in front of its line: if the tests still pass, they never execute it
 (another mode's path, an error path), and it is counted as not reached.
 
-| signer (128f, the fault tests) | changes | killed | survived | not reached | no effect | did not build |
-|---|--:|--:|--:|--:|--:|--:|
-| C (`slh_steps.c`) | 74 | 23 | 27 | 3 | 10 | 11 |
-| Rust (`steps.rs`) | 126 | 42 | 55 | 26 | 0 | 3 |
+| signer (fault tests of 128f and 128s) | changes | killed | allowed | survived | not reached | no effect | did not build |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| C (`slh_steps.c`) | 97 | 49 | 33 | 0 | 0 | 14 | 1 |
+| Rust (`steps.rs`) | 138 | 69 | 67 | 1 | 1 | 0 | 0 |
 
-What the survivors say: the patterns of the uncomputed digests (`UNSET_*`)
-survive being set to zero one at a time, by design: each comparison needs
-only its two sides to differ, and the copy check catches what one zeroed
-pattern lets through. All three zeroed together fail the host tests (skip
-4) in both signers, on 128s and on 128f. Most of the others are the second
-of two checks of one verdict (one skipped instruction must not pass both),
-wipes of buffers no test reads afterwards, the infection (no host test
-releases a faulty second pass with the verdict skipped), and the counting
-of a detection on some paths.
+(After the bytes-absorbed check and the tests that came with it; before
+them, on 128f alone: C 23 killed of 50 reached, Rust 42 of 97.) `allowed`:
+the survivors `../mutants_allow.txt` explains, each with its reason; two of
+them are marked TEST GAP (the infection's nonce and block counter: no host
+test sees a mask repeat). The Rust survivor: `&& same`, a refusal already
+counted in its step is not counted twice; no test makes such a step. Not
+reached: the whole-signature mode's final check (`--sets whole`).
+
+## Redoing it
+
+What each stage needs and how long it takes on one machine (T3W1 builds;
+nix-shell, the repo's venv). Each stage is independent; CI runs all of them
+on every push to an SLH branch (`.github/workflows/core-slh-bench.yml`),
+reported, none gated but the simulator's single faults and the sweep.
+
+| stage | finds | command | time |
+|---|---|---|---|
+| 0. host tests | wrong signatures, a check a fault defeats in the C model of faults | `make -C core/embed/sec/slh/tests test test128f`; `cd rust/trezor-slh && ONLY=<config> ./switches.sh test` (ci, ci-128f, all-schemes, per-step, whole, production, ...) | 25 min; 40 min all Rust configs |
+| 1a. single-step simulation | one instruction-level fault in the release step of the compiled signer | `MODEL=T3W1 FAULT_SIM=<bin> fisim/run.sh` (SIGNER=rust for the Rust one) after `xtask build secmon -m T3W1 --benchmark --bootloader-devel -p test` | 15-40 min |
+| 1b. skipped calls | a check passed by not running what it compares, over both passes | `call_skips.py <secmon.elf> <stubs> --k 3` (`--real-digest`; `--rust`; `--partial 60`); in run.sh | 1-30 min |
+| 2. signers in their world | a signer that does not fit its secmon, kernel or coreapp (stack, residue) | `make -C core/embed/sec/slh/tests stack_scrub_unicorn ELF=<world.elf> SCRUB_ARGS="--ops keygen,redundant,verify"` after the model's benchmark build | 5-10 min a model |
+| 3. removal check | a countermeasure no host test holds in place | `make -C core/embed/sec/slh/tests mutants SIGNER=c MUTATE_ARGS="--jobs 4"` | C 40 min, Rust 20 min |
+
+Reading the results: a leak in 1a or 1b is a finding (the summary says
+which subset of faults); a survivor in 3 is a line to protect with a test or
+to explain in `mutants_allow.txt`; an overflow or residue in 2 is a finding.
+
+## On a change, without the full runs
+
+The full runs are for CI. On a change to the signer's release path:
+
+1. the host tests of the touched signer's default configurations
+   (`make ... test128f`; `ONLY=ci-128f` and `ONLY=all-schemes`), and a
+   host test for what the change protects against, failing without it;
+2. the removal check of the changed lines only:
+   `python3 core/embed/sec/slh/tests/mutate.py --signer c --since <base>`
+   (minutes: only the changes on lines the diff touched); every survivor is
+   killed by a new test or explained in `mutants_allow.txt`;
+3. `call_skips.py --k 2` on the change's build (seconds) when the change
+   touches a check or what it compares;
+4. push: CI runs every stage in full and reports; read the summaries
+   (a red fault-simulation job says first whether it is a finding).
 
 ## The simulator's nondeterminism, and the sweep
 

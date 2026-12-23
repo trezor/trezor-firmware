@@ -29,7 +29,8 @@ what the host tests do not hold in place.
                    `--test faults`
 
 usage: mutate.py [--signer c|rust] [--jobs N] [--max-minutes M] [--list]
-                 [--only SUBSTRING] [--out DIR]
+                 [--only SUBSTRING] [--since GIT-REF] [--sets 128f,128s,...]
+                 [--out DIR]
 Writes <out>/mutants-<signer>.{md,json} (default: ./mutants). Exits 0 unless
 the unchanged sources fail their own tests (2).
 """
@@ -92,6 +93,25 @@ REL = C_FILE if SIGNER == "c" else RUST_FILE
 # The parameter sets whose fault tests judge a change: a hole in the tests
 # of one set shows only when the other's do not cover it.
 SETS = str(opt("--sets", "128f,128s")).split(",")
+# Only the lines changed since a git ref (a quick run on a change; the full
+# run in CI covers the rest).
+SINCE = opt("--since")
+
+
+def changed_lines(ref):
+    """The line numbers of REL that differ from `ref` (added or changed)."""
+    out = subprocess.run(
+        ["git", "diff", "-U0", ref, "--", REL],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    lines = set()
+    for m in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", out, re.M):
+        start, count = int(m.group(1)), int(m.group(2) or 1)
+        lines.update(range(start, start + count))
+    return lines
 
 
 def function_lines(lines, name):
@@ -332,7 +352,8 @@ C_TESTS = {
 }
 RUST_CONFIGS = {
     "128f": "ci-128f",
-    "128s": "ci",
+    # (Without count-refusals: the counting of the other build.)
+    "128s": "all-schemes",
     "whole": "whole",
     "per-step": "per-step",
 }
@@ -410,6 +431,12 @@ def main():
         mutants = [
             m for m in mutants if ONLY in m[1] or ONLY in original.split("\n")[m[0] - 1]
         ]
+    if isinstance(SINCE, str):
+        changed = changed_lines(SINCE)
+        mutants = [m for m in mutants if m[0] in changed]
+        print(f"{len(mutants)} mutants on lines changed since {SINCE}", flush=True)
+        if not mutants:
+            return 0
     src = original.split("\n")
     if LIST:
         for line, kind, _, _ in mutants:
@@ -500,7 +527,7 @@ def main():
     allow = []
     for ln in (HERE / "mutants_allow.txt").read_text().splitlines():
         if ln.strip() and not ln.startswith("#"):
-            sg, text, kind_, reason = ln.split("|", 3)
+            sg, text, kind_, reason = ln.split(" | ", 3)
             if sg == SIGNER:
                 allow.append((text, kind_, reason))
     rows = []

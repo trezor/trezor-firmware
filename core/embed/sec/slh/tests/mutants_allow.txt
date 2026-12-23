@@ -1,60 +1,116 @@
 # Changes the removal check (mutate.py) may leave alive, each with why:
-# <signer>|<text the source line contains>|<kind the change starts with>|<reason>
+# <signer> | <text the source line contains> | <kind the change starts with> | <reason>
 # A survivor that matches is reported as "allowed", apart from the others.
 #
 # Two checks of one thing, by design: one skipped instruction must not pass
 # both, so either alone holds in the host tests (the instruction-level
 # campaigns, fisim/, test the pair).
-c|ok = ok && w == OK_WORD;|update removed|the first of two verdict checks; the second (w2, from memory) holds alone
-rust|&& w == OK_WORD|conjunct removed|the first of two verdict checks; the second (w2, from memory) holds alone
-rust|&& w2 == ok_word()|conjunct removed|the second of two verdict checks; the first holds alone
-c|d |= i ^ (uint32_t)DIGEST_LEN|update removed|the loop-end check: a compare loop cut short needs an instruction fault (fisim)
-rust|d |= (black_box(i) ^ N) as u32|update removed|the loop-end check: a compare loop cut short needs an instruction fault (fisim)
-c|w += (uint32_t)(s->a.unit ^|update removed|the counts in the verdict move only under an instruction fault (fisim)
-rust|w = w|update removed|the counts in the verdict move only under an instruction fault (fisim)
-rust|if config::HARDEN_COUNTS {|condition forced|the counts in the verdict move only under an instruction fault (fisim)
-c|ok = miss == 0;|update removed|the first-pass refusal of a short digest; the second pass's verdict adds the same count
-rust|ok = miss == 0;|update removed|the first-pass refusal of a short digest; the second pass's verdict adds the same count
-c|if ((u < p->k && id >= p->k) || place > total) {|condition forced 0|a faulted FORS order is also refused by the set of trees done (order_fault_test)
-rust|if (u < p.k() && id >= p.k()) || place > total {|condition forced false|a faulted FORS order is also refused by the set of trees done (order faults in faults.rs)
-rust|if !self.single_confirmed() {|condition forced false|the single-pass confirmation answers an instruction fault on the dispatch (fisim)
-rust|if place > total {|condition forced false|a place past the signature needs a faulted count (fisim); the slice bounds refuse it too
+c | ok = ok && w == OK_WORD; | update removed | the first of two verdict checks; the second (w2, from memory) holds alone
+rust | && w == OK_WORD | conjunct removed | the first of two verdict checks; the second (w2, from memory) holds alone
+rust | && w2 == ok_word() | conjunct removed | the second of two verdict checks; the first holds alone
+c | d |= i ^ (uint32_t)DIGEST_LEN | update removed | the loop-end check: a compare loop cut short needs an instruction fault (fisim)
+rust | d |= (black_box(i) ^ N) as u32 | update removed | the loop-end check: a compare loop cut short needs an instruction fault (fisim)
+c | w += (uint32_t)(s->a.unit ^ | update removed | the counts in the verdict move only under an instruction fault (fisim)
+rust | w = w | update removed | the counts in the verdict move only under an instruction fault (fisim)
+rust | if config::HARDEN_COUNTS { | condition forced | the counts in the verdict move only under an instruction fault (fisim)
+c | ok = ok && miss == 0; | update removed | the first-pass refusal of a short digest; the second pass's verdict adds the same count
+rust | ok = ok && miss == 0; | update removed | the first-pass refusal of a short digest; the second pass's verdict adds the same count
+c | if ((u < p->k && id >= p->k) || place > total) { | condition forced 0 | a faulted FORS order is also refused by the set of trees done (order_fault_test)
+rust | if (u < p.k() && id >= p.k()) || place > total { | condition forced false | a faulted FORS order is also refused by the set of trees done (order faults in faults.rs)
+rust | if !self.single_confirmed() { | condition forced false | the single-pass confirmation answers an instruction fault on the dispatch (fisim)
+rust | if place > total { | condition forced false | a place past the signature needs a faulted count (fisim); the slice bounds refuse it too
 #
 # One of the digests' patterns alone: each comparison needs only its two
 # sides to differ; the three zeroed together are killed (the group change).
-c|UNSET_PASS1|constant|one pattern alone is covered by the other comparisons
-c|UNSET_PASS2|constant|one pattern alone is covered by the other comparisons
-c|UNSET_COPY|constant|one pattern alone is covered by the other comparisons
-c|memset(h, UNSET_PASS1|call removed|one pattern alone is covered by the other comparisons
-c|memset(h, UNSET_PASS2|call removed|one pattern alone is covered by the other comparisons
-c|memset(hc2, UNSET_COPY|call removed|one pattern alone is covered by the other comparisons
-rust|const UNSET_|constant|one pattern alone is covered by the other comparisons
+c | UNSET_PASS1 | constant | one pattern alone is covered by the other comparisons
+c | UNSET_PASS2 | constant | one pattern alone is covered by the other comparisons
+c | UNSET_COPY | constant | one pattern alone is covered by the other comparisons
+c | memset(h, UNSET_PASS1 | call removed | one pattern alone is covered by the other comparisons
+c | memset(h, UNSET_PASS2 | call removed | one pattern alone is covered by the other comparisons
+c | memset(hc2, UNSET_COPY | call removed | one pattern alone is covered by the other comparisons
+rust | const UNSET_ | constant | one pattern alone is covered by the other comparisons
 #
 # Wipes: what a step leaves on the stack is checked by the signers-in-their-
 # world emulation (layer 2: stack_scrub_unicorn.py, no residue after the
 # entry's scrub); the session is zeroed when it ends.
-c|memzero(kx, sizeof(kx));|call removed|a stack local: layer 2 checks the residue
-c|memzero(ky, sizeof(ky));|call removed|a stack local: layer 2 checks the residue
-c|memzero(h, sizeof(h));|call removed|a stack local: layer 2 checks the residue
-c|memzero(hc2, sizeof(hc2));|call removed|a stack local: layer 2 checks the residue
-c|memzero(s->unit_buf, sizeof(s->unit_buf));|call removed|the session's buffer, zeroed when the session ends; the next unit overwrites it
-rust|wipe(&mut kx);|call removed|a stack local: layer 2 checks the residue
-rust|wipe(&mut ky);|call removed|a stack local: layer 2 checks the residue
-rust|wipe(&mut h1);|call removed|a stack local: layer 2 checks the residue
-rust|wipe(&mut h2);|call removed|a stack local: layer 2 checks the residue
-rust|wipe(&mut h);|call removed|a stack local: layer 2 checks the residue
-rust|wipe(&mut pass1);|call removed|a stack local: layer 2 checks the residue
-rust|wipe(&mut d.unit_buf);|call removed|the session's buffer, zeroed when the session ends; the next unit overwrites it
-rust|wipe(&mut self.d.unit_buf);|call removed|the session's buffer, zeroed when the session ends; the next unit overwrites it
+c | memzero(kx, sizeof(kx)); | call removed | a stack local: layer 2 checks the residue
+c | memzero(ky, sizeof(ky)); | call removed | a stack local: layer 2 checks the residue
+c | memzero(h, sizeof(h)); | call removed | a stack local: layer 2 checks the residue
+c | memzero(hc2, sizeof(hc2)); | call removed | a stack local: layer 2 checks the residue
+c | memzero(s->unit_buf, sizeof(s->unit_buf)); | call removed | the session's buffer, zeroed when the session ends; the next unit overwrites it
+rust | wipe(&mut kx); | call removed | a stack local: layer 2 checks the residue
+rust | wipe(&mut ky); | call removed | a stack local: layer 2 checks the residue
+rust | wipe(&mut h1); | call removed | a stack local: layer 2 checks the residue
+rust | wipe(&mut h2); | call removed | a stack local: layer 2 checks the residue
+rust | wipe(&mut h); | call removed | a stack local: layer 2 checks the residue
+rust | wipe(&mut pass1); | call removed | a stack local: layer 2 checks the residue
+rust | wipe(&mut d.unit_buf); | call removed | the session's buffer, zeroed when the session ends; the next unit overwrites it
+rust | wipe(&mut self.d.unit_buf); | call removed | the session's buffer, zeroed when the session ends; the next unit overwrites it
 #
 # Bookkeeping the second pass resets.
-c|s->off += l;|update removed|the first pass's count of bytes; the second pass starts it again (slh_sign_step)
-rust|d.off += l;|update removed|the first pass's count of bytes; the second pass starts it again (step)
+c | s->off += l; | update removed | the first pass's count of bytes; the second pass starts it again (slh_sign_step)
+rust | d.off += l; | update removed | the first pass's count of bytes; the second pass starts it again (step)
 #
 # The host tests' hooks themselves (their action is checked: slh_test_hits).
-c|l = unit_bytes(p, u);|update removed|inside the test hook that skips the second computation
-c|memset(s->unit_buf, 0x5C, sizeof(s->unit_buf));|call removed|inside the test hook that skips the second computation
-rust|self.d.a.unit += 1;|update removed|inside the test hook that skips the second computation
-rust|self.d.unit_buf.fill(POISON);|call removed|inside the test hook that skips the second computation
-c|JITTER(|call removed|random delays are off in the tested builds
-rust|self.pause(plat|call removed|random delays are off in the tested builds
+c | l = unit_bytes(p, u); | update removed | inside the test hook that skips the second computation
+c | memset(s->unit_buf, 0x5C, sizeof(s->unit_buf)); | call removed | inside the test hook that skips the second computation
+rust | self.d.a.unit += 1; | update removed | inside the test hook that skips the second computation
+rust | self.d.unit_buf.fill(POISON); | call removed | inside the test hook that skips the second computation
+c | JITTER( | call removed | random delays are off in the tested builds
+rust | self.pause(plat | call removed | random delays are off in the tested builds
+#
+# Build switches forced to the value the tested builds have: the same code
+# (forced to the other value, the switch's own configurations test it).
+c | if (config:: | condition forced | a build switch forced to its own value
+rust | if config:: | condition forced | a build switch forced to its own value: the same code
+#
+# One site of a hook: the hook's other sites act (its hit is recorded).
+rust | if !test_skip(plat, 4) { | condition forced true | one of the three sites of hook 4; the others act
+rust | if test_skip(plat, 2) { | condition forced true | the verdict forced by the hook; the copy check refuses the same units
+rust | w = OK_WORD; | update removed | inside the test hook that forces the verdict
+c | w = OK_WORD; | update removed | inside the test hook that forces the verdict
+rust | l = ub; | update removed | inside the test hook that skips the second computation
+#
+# Further refusals of a step already refused.
+rust | wipe(dst); | call removed | the refusal wipes the whole signature as well
+c | memzero(dst, l); | call removed | the refusal wipes the whole signature as well
+c | memzero(dst, lb); | call removed | the refusal wipes the whole signature as well
+rust | if released { | condition forced true | the count of bytes of a refused step: the session ends with it
+rust | if ok { | condition forced true | the token of a refused final check: the session ends with it, the token is never read
+rust | if !ok && same && copy_bad { | condition forced false | with count-refusals the step counts this refusal too
+rust | fault_detected(plat); | call removed | a refusal the step counts again with count-refusals, or an instruction-fault path (fisim)
+c | fault_detected(); | call removed | a refusal the step counts again with count-refusals, or an instruction-fault path (fisim)
+rust | const POISON | constant | the poison shows only with the second computation skipped and its verdict and copy check too: refused by either
+c | POISON | constant | the poison shows only with the second computation skipped and its verdict and copy check too: refused by either
+#
+# The whole-signature mode's final check: not in the default sets (run
+# mutate.py --sets whole for it).
+rust | && crate::core::verify( | conjunct removed | the whole-signature mode's verification (--sets whole)
+#
+# The infection's inputs that make masks differ: the nonce (across
+# signatures) and the block counter (across 32-byte blocks). Without them
+# the mask still hides the faulty bytes, so the host tests' leak check
+# passes; that masks never repeat is not something they observe. A gap of
+# the tests, kept visible here.
+c | memcpy(in, nonce, 32); | call removed | TEST GAP: no host test sees a repeated mask (nonce)
+c | slh_store32(in + 32 + DIGEST_LEN, blk); | call removed | TEST GAP: no host test sees a repeated mask (block counter)
+rust | let ctr = blk.to_be_bytes(); | update removed | TEST GAP: no host test sees a repeated mask (block counter)
+#
+# Hook bodies, bounds an instruction fault reaches, and one verdict in two
+# words.
+c | ok = true; | update removed | inside the test hook that skips the second computation
+c | ok = ok && l <= room && l <= sizeof(s->unit_buf) && l <= total - place; | update removed | the bounds of a unit's length: only a faulted length exceeds them (fisim)
+c | if (ok) { | condition forced 1 | a unit refused by ok is refused whatever is computed for it
+c | ok = false; | update removed | the refusal when only w2 differs: an instruction fault (fisim)
+c | (copy_bad || ((w != OK_WORD || w2 != ok_word) && msg_unchanged(s)))) { | compare flipped | w and w2 hold one verdict: either decides the count
+rust | && (copy_bad || ((w != OK_WORD || w2 != ok_word()) && self.msg_unchanged(msg))) | compare flipped | w and w2 hold one verdict: either decides the count
+#
+# The whole-signature mode's final check (mutate.py --sets whole).
+rust | infect(&d.hc, &d.nonce, &d.first, &second | call removed | the whole-signature mode (--sets whole)
+rust | let mut ok = w == OK_WORD; | compare flipped | the whole-signature mode (--sets whole)
+rust | ok = ok && self.units_done() && w2 == ok_word(); | update removed | the whole-signature mode (--sets whole)
+rust | ok = ok && self.units_done() && w2 == ok_word(); | compare flipped | the whole-signature mode (--sets whole)
+rust | wipe(&mut second); | call removed | the whole-signature mode (--sets whole)
+rust | if !config::COUNT_REFUSALS && faulty && self.msg_unchanged(msg) { | condition forced | the whole-signature mode (--sets whole)
+rust | self.d.checked_w = CHECKED_W ^ w2 ^ OK_WORD; | update removed | the whole-signature mode (--sets whole)
+rust | if ok { | condition forced false | the whole-signature mode's token (--sets whole)

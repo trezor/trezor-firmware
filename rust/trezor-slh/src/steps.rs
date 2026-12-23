@@ -1228,7 +1228,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 }
                 // A digest over fewer bytes than the unit's is not kept: the
                 // unit is refused, and as a fault.
-                ok = miss == 0;
+                ok = ok && miss == 0;
                 if ok {
                     // Its first bytes are kept.
                     sha.copy_from_slice(&h1[..UNIT_SHA_LEN]);

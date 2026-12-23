@@ -862,7 +862,7 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
       unit_digest(id, 0, s->unit_buf, l, h, &miss);
       // A digest over fewer bytes than the unit's is not kept: the unit is
       // refused, and as a fault.
-      ok = miss == 0;
+      ok = ok && miss == 0;
       if (ok) {
         memcpy(s->unit_sha[id], h, DIGEST_LEN);  // its first bytes are kept
         s->off += l;
