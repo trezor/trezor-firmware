@@ -2611,6 +2611,59 @@ class TestEthereumClearSigning(unittest.TestCase):
             (1, None, 2),
         )
 
+    def test_from_proto_steps_win_over_legacy(self):
+        # The legacy form may be set next to `steps`, as a fallback for older
+        # firmware. It is ignored, even where it differs.
+        S = EthereumERC7730PathStep
+        for legacy, steps, expected in (
+            # `.[]` with a fixed index as its fallback
+            (
+                {"path": [5, 0, 6]},
+                [S(field=5), S(each=True), S(field=6)],
+                (5, None, 6),
+            ),
+            # nothing in common
+            (
+                {"path": [5, 0, 6]},
+                [S(field=1), S(index=2), S(field=3)],
+                (1, 2, 3),
+            ),
+            # legacy longer / shorter than `steps`
+            ({"path": [5, 0, 6]}, [S(field=1)], (1,)),
+            ({"path": [5]}, [S(field=1), S(index=-1), S(field=3)], (1, -1, 3)),
+            # different slices
+            (
+                {"path": [0], "slice_start": 0, "slice_end": 4},
+                [S(field=1), S(slice_start=-20)],
+                (1, (-20,)),
+            ),
+            # a legacy slice is not appended to `steps` without one
+            ({"path": [0], "slice_start": -20}, [S(field=1)], (1,)),
+            ({"path": [0], "slice_end": 4}, [S(field=1)], (1,)),
+            ({"slice_start": 0, "slice_end": 4}, [S(field=1)], (1,)),
+            # a slice only in `steps`
+            (
+                {"path": [5, 0, 6]},
+                [S(field=1), S(slice_start=0, slice_end=20)],
+                (1, (0, 20)),
+            ),
+            # empty `steps` are the same as none: the legacy form is used
+            ({"path": [5, 0, 6]}, [], (5, 0, 6)),
+        ):
+            self.assertEqual(self._decode_path(steps=steps, **legacy), expected)
+
+    def test_from_proto_invalid_steps_no_legacy_fallback(self):
+        # Invalid `steps` are rejected even next to a valid legacy form.
+        S = EthereumERC7730PathStep
+        for steps in (
+            [S()],  # no kind set
+            [S(each=True), S(field=6)],  # `.[]` first
+            [S(field=5), S(each=True), S(each=True)],  # too many `.[]`
+            [S(field=5), S(slice_start=-20), S(field=6)],  # slice not last
+        ):
+            with self.assertRaises(InvalidFormatDefinition):
+                self._decode_path(path=[5, 0, 6], steps=steps)
+
     @staticmethod
     def _encode_dynamic_array(elements):
         # ABI body of an array of dynamic (already encoded) elements: element
