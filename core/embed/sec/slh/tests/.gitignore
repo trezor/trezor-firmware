@@ -32,6 +32,9 @@ leansphincs160_vectors.txt
 slip27_keygen
 slip28_vectors.json
 slip28_vectors.md
+tip899_sign
+tip899_vectors.json
+tip899_vectors.md
 rust_xcheck
 test_secure_bench_rust
 rust_glue/target/
