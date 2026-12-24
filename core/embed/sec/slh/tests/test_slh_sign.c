@@ -489,7 +489,11 @@ static int release_checks_test(void) {
     unsigned want;  // detections counted
     bool at_end;    // what is released is looked at when the session ends
   } cases[] = {
-      {"the released copy differs", 8, false, false, 1, false},
+#if SLH_HARDEN_COPY || SLH_FINAL_VERIFY
+      // Refused at once by the copy check; without it (SLH_HARDEN_COPY=0)
+      // only by the final verification, when the session ends.
+      {"the released copy differs", 8, false, false, 1, !SLH_HARDEN_COPY},
+#endif
       {"the second pass's unit differs", 0, true, false, 1, false},
 #if SLH_WHOLE_UNIT_CHECK
       {"a digest over fewer bytes", 16, false, false, 1, false},

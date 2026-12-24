@@ -741,10 +741,13 @@ fn release_checks() {
     let mode = Steps::FORS_TREES | Steps::REDUNDANT;
     // (what, hook, a hash fault in the second pass, the message changed,
     // detections counted)
-    let mut cases = vec![
-        ("the released copy differs", 8, false, false, 1),
-        ("the second pass's unit differs", 0, true, false, 1),
-    ];
+    let mut cases = vec![("the second pass's unit differs", 0, true, false, 1)];
+    // The copy check refuses a copy changed after it was made at once;
+    // without it (harden-copy off) only the final verification does, when
+    // the session ends.
+    if config::HARDEN_COPY || config::FINAL_VERIFY {
+        cases.push(("the released copy differs", 8, false, false, 1));
+    }
     if config::WHOLE_UNIT_CHECK {
         cases.push(("a digest over fewer bytes", 16, false, false, 1));
         if !config::COUNT_REFUSALS {
@@ -764,7 +767,7 @@ fn release_checks() {
         ));
     }
     for (what, skip, fault2, change, want) in cases {
-        let at_end = skip == 32;
+        let at_end = skip == 32 || (skip == 8 && !config::HARDEN_COPY);
         let mut sig = vec![0u8; good.len()];
         let mut plat = Mock::new();
         plat.state.hooks.skip = skip;
