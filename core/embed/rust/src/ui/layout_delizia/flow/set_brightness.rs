@@ -29,7 +29,7 @@ impl FlowController for SetBrightness {
     fn handle_swipe(&'static self, direction: Direction) -> Decision {
         match (self, direction) {
             (Self::Slider, Direction::Up) => {
-                unwrap!(storage::set_brightness(BRIGHTNESS.load(Ordering::Relaxed)));
+                storage::set_brightness(BRIGHTNESS.load(Ordering::Relaxed));
                 self.return_msg(FlowMsg::Confirmed)
             }
             _ => self.do_nothing(),
