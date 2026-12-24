@@ -204,7 +204,7 @@ impl Parser<'_> {
     }
 }
 
-use trezor_slh::{Backend, Error, Key, Params, Platform, SignMode, State, config};
+use trezor_slh::{Backend, Error, Key, Params, Platform, State};
 
 /// A test platform: an xorshift RNG (any sequence will do), the signer's
 /// state, and a simulated persistent store counting every detection.
@@ -262,21 +262,7 @@ pub fn sign1(
     top_cache: Option<&[u8]>,
     sig: &mut [u8],
 ) -> Result<usize, Error> {
-    if config::REQUIRE_REDUNDANT {
-        trezor_slh::sign_checked(
-            p,
-            b,
-            plat,
-            SignMode::Redundant,
-            key,
-            msg,
-            opt_rand,
-            top_cache,
-            sig,
-        )
-    } else {
-        trezor_slh::sign(p, b, plat, key, msg, opt_rand, top_cache, sig)
-    }
+    trezor_slh::sign(p, b, plat, key, msg, opt_rand, top_cache, sig)
 }
 
 use std::cell::Cell;

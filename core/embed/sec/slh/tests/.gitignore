@@ -39,7 +39,6 @@ rust_glue/Cargo.lock
 rust_glue/target-multi/
 test_secure_bench_rust_multi
 shuffle_fault_out/
-test_slh_production
 test_128f
 ref_sign_128f.o
 test_slh_acvp_128f

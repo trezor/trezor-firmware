@@ -16,9 +16,7 @@ use trezor_slh::{SignMode, config};
 
 fn modes() -> Vec<SignMode> {
     let mut m = vec![];
-    if !config::REQUIRE_REDUNDANT {
-        m.push(SignMode::Fast);
-    }
+    m.push(SignMode::Fast);
     if config::HAVE_REDUNDANT {
         m.push(SignMode::Redundant);
     }

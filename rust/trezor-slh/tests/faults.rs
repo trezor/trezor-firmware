@@ -22,37 +22,19 @@ fn setup(fb: &FaultBackend<'_>) -> (Key, Vec<u8>, u64) {
     let mut good = vec![0u8; p.sig_bytes()];
     fb.arm(u64::MAX);
     let mut plat = Mock::new();
-    // The plain signature: the one-call `sign` (or, where only redundant
-    // signing is built, the redundant one; its calls halved below).
-    let r = if config::REQUIRE_REDUNDANT {
-        trezor_slh::sign_checked(
-            p,
-            fb,
-            &mut *plat,
-            SignMode::Redundant,
-            &key,
-            MSG,
-            Some(&s[..16]),
-            None,
-            &mut good,
-        )
-    } else {
-        trezor_slh::sign(
-            p,
-            fb,
-            &mut *plat,
-            &key,
-            MSG,
-            Some(&s[..16]),
-            None,
-            &mut good,
-        )
-    };
+    // The plain signature: the one-call `sign`.
+    let r = trezor_slh::sign(
+        p,
+        fb,
+        &mut *plat,
+        &key,
+        MSG,
+        Some(&s[..16]),
+        None,
+        &mut good,
+    );
     assert_eq!(r, Ok(good.len()));
-    let mut calls = fb.calls.get();
-    if config::REQUIRE_REDUNDANT {
-        calls /= 2;
-    }
+    let calls = fb.calls.get();
     (key, good, calls)
 }
 
@@ -125,8 +107,7 @@ fn one_fault() {
     assert!(!released && r.last == Ok(Step::Done) && r.steps == want && sig == good);
     assert!(rcalls + 1 >= 2 * calls, "{rcalls} {calls}"); // R once
     for permille in [1u64, 20, 120, 300, 450, 500, 550, 700, 860, 950, 999] {
-        let mut differs = true;
-        if !config::REQUIRE_REDUNDANT {
+        let differs = {
             fb.arm(calls * permille / 1000);
             let mut plat = Mock::new();
             let l = trezor_slh::sign(
@@ -140,8 +121,8 @@ fn one_fault() {
                 &mut sig,
             );
             fb.disarm();
-            differs = l != Ok(len) || sig != good;
-        }
+            l != Ok(len) || sig != good
+        };
         // The same fraction of the redundant run: the fault in either pass.
         let rat = rcalls * permille / 1000;
         let (rel, r) = stepped_released(&fb, &key, &good, rat, &mut sig);
@@ -657,8 +638,7 @@ fn order_faults() {
             || (kind == 2 && !plain && config::REDUNDANT_PER_STEP)
             || (kind == 3 && !config::SHUFFLE_LEAVES)
             || (kind == 4 && !config::SHUFFLE_CHAINS)
-            || (!plain && !config::HAVE_REDUNDANT)
-            || (plain && config::REQUIRE_REDUNDANT);
+            || (!plain && !config::HAVE_REDUNDANT);
         if off {
             continue;
         }

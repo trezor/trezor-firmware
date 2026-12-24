@@ -7,7 +7,6 @@
 //! | `SLH_SMALL`               | 0                                | `small`              | off     |
 //! | `SLH_HAVE_VERIFY`         | 1                                | `verify`             | on      |
 //! | `SLH_HAVE_REDUNDANT`      | 1                                | `redundant`          | on      |
-//! | `SLH_REQUIRE_REDUNDANT`   | 0                                | `require-redundant`  | off     |
 //! | `SLH_REDUNDANCY`          | `SLH_REDUNDANCY_PER_ROOT`        | `redundancy-*`       | per-root |
 //! | `SLH_FINAL_VERIFY`        | VERIFY && WHOLE_UNIT_CHECK       | `final-verify`       | on      |
 //! | `SLH_HARDEN_INFECT`       | SLH_FAULT_HARDENING (1)          | `harden-infect`      | on      |
@@ -65,8 +64,6 @@ pub const SMALL: bool = cfg!(slh_small);
 pub const HAVE_VERIFY: bool = cfg!(slh_verify);
 /// `SLH_HAVE_REDUNDANT`.
 pub const HAVE_REDUNDANT: bool = cfg!(slh_redundant);
-/// `SLH_REQUIRE_REDUNDANT`.
-pub const REQUIRE_REDUNDANT: bool = cfg!(slh_require_redundant);
 /// `SLH_REDUNDANT_PER_STEP` (effective: with the redundant computation).
 pub const REDUNDANT_PER_STEP: bool = cfg!(slh_per_step);
 /// `SLH_WHOLE_PASS1_HASH` (effective).

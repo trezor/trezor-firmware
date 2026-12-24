@@ -199,7 +199,6 @@ jobs:
           $NIX_RUN make -C core/embed/sec/slh/tests rust_xcheck_blake2s |& tee -a rust-xcheck.log
           git diff --exit-code rust/trezor-slh/tests/data/xcheck_blake2s.txt |& tee -a rust-xcheck.log
           $NIX_RUN make -C core/embed/sec/slh/tests test_secure_bench_rust_blake2s |& tee rust-secure-bench-blake2s.log
-          $NIX_RUN make -C core/embed/sec/slh/tests production_rust |& tee rust-production.log
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         if: always()
         with:

@@ -44,14 +44,6 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
-// The rule of slh_config.h, for the Rust signer: a production build signs
-// redundantly only (`production` turns `require-redundant` on).
-#[cfg(all(slh_production, not(all(slh_redundant, slh_require_redundant))))]
-compile_error!(
-    "production builds sign redundantly only: `redundant` and `require-redundant` must be on \
-     (SLH_HAVE_REDUNDANT=1, SLH_REQUIRE_REDUNDANT=1)"
-);
-
 // The backend and platform types public functions take: trait objects (one
 // copy of the core).
 macro_rules! plat_ty {

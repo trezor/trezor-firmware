@@ -51,7 +51,6 @@ CONFIGS=(
   "no-shuffle-wots|${BASE/shuffle-wots,/}"
   "no-shuffles|${BASE/shuffle-fors,shuffle-wots,shuffle-leaves,shuffle-chains,/}"
   "no-hardening|${BASE/harden-infect,harden-counts,harden-copy,harden-poison,harden-lockout,/}"
-  "require-redundant|$BASE,require-redundant"
   "all-off|sha2,shake,verify,shrincs,bonsai,leansphincs160,leansphincs128,stm32-hash"
   "all-off-small|sha2,shake,verify,shrincs,stm32-hash,small"
   "all-on|$BASE,count-refusals,fault-store,random-delays"
@@ -68,9 +67,8 @@ CONFIGS=(
   "blake2-s|$BASE,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll"
   "blake2-b|$BASE,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2b-unroll"
   "blake2-both|$BASE,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll,blake2b-unroll"
-  "require-redundant|$BASE,require-redundant"
   "per-step-small|$BASE,redundancy-interleaved,small"
-  # A production build (sec's `production`): require-redundant on by itself.
+  # A production build (sec's `production`).
   "production|$BASE,count-refusals,production"
   # The per-root recomputation's digest length (SLH_UNIT_SHA_LEN, default
   # 8 bytes of each unit's SHA-256): every byte as before the switch, and

@@ -124,15 +124,12 @@ fn main() {
     // (slh_config.h's names and defaults; SLH_FAULT_HARDENING=0 turns the
     // SLH_HARDEN_* defaults off), so a build selects them as the C's.
     let hardening = define("SLH_FAULT_HARDENING").is_none_or(|v| v != "0");
-    // A production build (the firmware's `production`) signs redundantly
-    // only: require-redundant defaults to on, and lib.rs stops a build that
-    // has it off or has no redundancy (slh_config.h's rule for the C).
+    // A production build (the firmware's `production`).
     let production = f("production");
     let cm = |feature: &str| -> bool {
         let (name, default) = match feature {
             "verify" => ("SLH_HAVE_VERIFY", true),
             "redundant" => ("SLH_HAVE_REDUNDANT", true),
-            "require-redundant" => ("SLH_REQUIRE_REDUNDANT", production),
             "final-verify" => ("SLH_FINAL_VERIFY", true),
             "harden-infect" => ("SLH_HARDEN_INFECT", hardening),
             "harden-counts" => ("SLH_HARDEN_COUNTS", hardening),
@@ -148,13 +145,7 @@ fn main() {
             "random-delays" => ("SLH_RANDOM_DELAYS", false),
             _ => unreachable!("{feature}"),
         };
-        f(feature)
-            || if from_defines {
-                define(name).map_or(default, |v| v != "0")
-            } else {
-                // Without `defines` only the default production adds.
-                feature == "require-redundant" && production
-            }
+        f(feature) || (from_defines && define(name).map_or(default, |v| v != "0"))
     };
     let redundant = cm("redundant");
     // The redundancy mode by its name (Cargo.toml): a feature other than
@@ -207,7 +198,6 @@ fn main() {
         ("slh_small", small),
         ("slh_verify", cm("verify")),
         ("slh_redundant", redundant),
-        ("slh_require_redundant", cm("require-redundant")),
         ("slh_production", production),
         ("slh_per_step", per_step),
         ("slh_pass1_hash", pass1_hash),

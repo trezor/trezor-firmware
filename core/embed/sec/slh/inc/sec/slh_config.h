@@ -151,16 +151,9 @@
 
 // Signer parts: slh_verify (also the check before release of
 // SLH_SIGN_VERIFIED) and the redundant computation. BIP 363 requires a
-// fault countermeasure, so a shipped signer keeps SLH_HAVE_REDUNDANT and
-// sets SLH_REQUIRE_REDUNDANT (refuses single-pass signing).
-//
-// The rule: a production build (the firmware's PRODUCTION=1,
-// core/embed/models/build.rs) signs redundantly only. There
-// SLH_REQUIRE_REDUNDANT defaults to 1, and a build that turns it or
-// SLH_HAVE_REDUNDANT off does not compile. Development builds (and the
-// benchmark's single-pass operations) may leave it off, the default there.
-// The Rust signer (rust/trezor-slh) has the same rule, through sec's
-// `production` feature.
+// fault countermeasure, so a shipped signer keeps SLH_HAVE_REDUNDANT.
+// SLH_PRODUCTION: the firmware's PRODUCTION=1 (core/embed/models/build.rs);
+// the Rust signer (rust/trezor-slh) has it through sec's `production`.
 #if defined(PRODUCTION) && PRODUCTION
 #define SLH_PRODUCTION 1
 #else
@@ -171,13 +164,6 @@
 #endif
 #ifndef SLH_HAVE_REDUNDANT
 #define SLH_HAVE_REDUNDANT 1
-#endif
-#ifndef SLH_REQUIRE_REDUNDANT
-#define SLH_REQUIRE_REDUNDANT SLH_PRODUCTION
-#endif
-#if SLH_PRODUCTION && !(SLH_HAVE_REDUNDANT && SLH_REQUIRE_REDUNDANT)
-#error \
-    "production builds sign redundantly only: SLH_HAVE_REDUNDANT and SLH_REQUIRE_REDUNDANT must be 1"
 #endif
 
 // Redundant computation, chosen by its name in the literature

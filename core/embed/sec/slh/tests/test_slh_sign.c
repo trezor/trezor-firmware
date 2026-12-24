@@ -610,8 +610,7 @@ static int order_fault_test(void) {
     uint32_t kind = cases[c].kind;
     if ((kind == 1 && !SLH_SHUFFLE_FORS) || (kind == 2 && !SLH_SHUFFLE_WOTS) ||
         (kind == 3 && !SLH_SHUFFLE_LEAVES) ||
-        (kind == 4 && !SLH_SHUFFLE_CHAINS) ||
-        (cases[c].plain && SLH_REQUIRE_REDUNDANT)) {
+        (kind == 4 && !SLH_SHUFFLE_CHAINS)) {
       continue;
     }
     // Redundant passes that sign the WOTS chains part by part, in index

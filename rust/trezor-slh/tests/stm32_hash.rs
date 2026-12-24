@@ -42,9 +42,7 @@ fn wots_key_routine() {
     let mut s1 = vec![0u8; p.sig_bytes()];
     let mut s2 = s1.clone();
     let mut modes = vec![];
-    if !config::REQUIRE_REDUNDANT {
-        modes.push(SignMode::Fast);
-    }
+    modes.push(SignMode::Fast);
     if config::HAVE_REDUNDANT {
         modes.push(SignMode::Redundant);
     }
@@ -250,9 +248,7 @@ fn signatures() {
         let mut s1 = vec![0u8; p.sig_bytes()];
         let mut s2 = s1.clone();
         let mut modes = vec![];
-        if !config::REQUIRE_REDUNDANT {
-            modes.push(SignMode::Fast);
-        }
+        modes.push(SignMode::Fast);
         if config::HAVE_REDUNDANT {
             modes.push(SignMode::Redundant);
         }
@@ -343,11 +339,7 @@ fn c_known_answers() {
             let tc = (g[7] == "1").then_some(&cache[..]);
             let mut sig = vec![0u8; PARAMS_128S.sig_bytes()];
             let mut pl = Mock::new();
-            let m = if config::REQUIRE_REDUNDANT {
-                SignMode::Redundant
-            } else {
-                SignMode::Fast
-            };
+            let m = SignMode::Fast;
             trezor_slh::sign_checked(
                 &PARAMS_128S,
                 &*hw,

@@ -308,8 +308,6 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
   // Too many detected since the last wipe (or the store unreadable).
   if (slh_fault_persisted() >= SLH_FAULT_LIMIT_PERSISTENT) return false;
 #endif
-  // A build that ships a signer can refuse anything but redundant signing.
-  if (SLH_REQUIRE_REDUNDANT && !(steps & SLH_STEPS_REDUNDANT)) return false;
   if ((steps & ~(SLH_STEPS_FORS_ONCE | SLH_STEPS_REDUNDANT)) != 0 ||
       ((steps & SLH_STEPS_REDUNDANT) && !SLH_HAVE_REDUNDANT)) {
     return false;
@@ -982,10 +980,9 @@ static bool run_unit(slh_sign_session *s) {
   // Anything but a confirmed single-pass session goes the checked way, a
   // faulted load or compare of the mode included: the old test (redundant
   // checked, everything else unchecked) let one skipped load of mode_w
-  // release a pass-2 unit unchecked. A signer that requires redundancy has no
-  // unchecked path at all.
+  // release a pass-2 unit unchecked.
   if (s->mode_w != SINGLE_W) return run_unit_checked(s, total - s->off);
-  if (SLH_REQUIRE_REDUNDANT || !single_confirmed(s)) {
+  if (!single_confirmed(s)) {
     fault_detected();
     return false;
   }

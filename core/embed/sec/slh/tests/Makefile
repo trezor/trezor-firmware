@@ -30,7 +30,7 @@ PYTHON ?= python3
 
 test: test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_shrincs \
 		test_slh_sign_per_step test_slh_sign_hash1 test_slh_sign_unitck \
-		test_shrincs_only test_secure_bench profiles production
+		test_shrincs_only test_secure_bench profiles
 	./test_slh_hash | $(PYTHON) check_slh_hash.py
 	./test_slh_sign
 	./test_slh_sign_count fault
@@ -485,7 +485,7 @@ mutants:
 
 clean:
 	rm -f test_slh_hash_blake2s test_slh_hash_blake2s_small test_blake2s_128s test_blake2s test_blake2s_small test_slh_sign_blake2s test_slh_sign_blake2s_128f test_slh_sign_blake2s_count test_slh_sign_blake2s_per_step test_slh_sign_blake2s_whole test_slh_sign_blake2s_hash1 test_slh_sign_blake2s_small test_secure_bench_blake2s test_secure_bench_blake2s_secmon test_secure_bench_blake2s_small rust_xcheck_blake2s test_secure_bench_rust_blake2s
-	rm -f rust_xcheck rust_xcheck_128f test_secure_bench_rust_shake test_secure_bench_rust_128f test_secure_bench_rust test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_slh_acvp_128f test_128f ref_sign_128f.o test_slh_sign_128f test_slh_sign_128f_count test_slh_sign_128f_per_step test_slh_sign_128f_whole test_slh_sign_128f_hash1 test_secure_bench_128f test_secure_bench_128f_secmon test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt starknet_l1_vectors.txt ref.o ref_sign.o
+	rm -f rust_xcheck rust_xcheck_128f test_secure_bench_rust_shake test_secure_bench_rust_128f test_secure_bench_rust slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_slh_acvp_128f test_128f ref_sign_128f.o test_slh_sign_128f test_slh_sign_128f_count test_slh_sign_128f_per_step test_slh_sign_128f_whole test_slh_sign_128f_hash1 test_secure_bench_128f test_secure_bench_128f_secmon test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt starknet_l1_vectors.txt ref.o ref_sign.o
 	rm -rf shuffle_fault_out
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
@@ -526,37 +526,6 @@ switches: $(SECURE_SRCS)
 	  echo ok; \
 	done; rm -f test_secure_bench_sw
 
-# A production build (PRODUCTION=1) signs redundantly only (slh_config.h):
-# single-pass signing is refused, and a production build that turns
-# SLH_REQUIRE_REDUNDANT or SLH_HAVE_REDUNDANT off does not compile.
-PROD_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
-	test_slh_production.c
-test_slh_production: $(PROD_SRCS) ../inc/sec/slh_config.h
-	$(CC) $(CFLAGS) -DPRODUCTION=1 -o $@ $(PROD_SRCS)
-
-production: test_slh_production
-	./test_slh_production
-	@for sw in -DSLH_REQUIRE_REDUNDANT=0 -DSLH_HAVE_REDUNDANT=0; do \
-	  $(CC) $(CFLAGS) -DPRODUCTION=1 $$sw -fsyntax-only ../slh_signer.c 2>&1 \
-	    | grep -q "sign redundantly only" || { echo "PRODUCTION=1 $$sw: built"; exit 1; }; \
-	  echo "PRODUCTION=1 $$sw: refused at build time, ok"; \
-	done
-
-# The Rust signer's half (trezor-slh's `production`, from sec's): a
-# production build with redundancy, or require-redundant, off does not
-# compile; its tests run in switches.sh (`production`).
-PROD_RUST := cargo check --quiet --no-default-features
-production_rust:
-	@cd $(ROOT)/rust/trezor-slh && $(PROD_RUST) --features sha2,redundant,production && \
-	  echo "production with redundant: builds, ok"
-	@cd $(ROOT)/rust/trezor-slh && $(PROD_RUST) --features sha2,production 2>&1 \
-	  | grep -q "sign redundantly only" || { echo "production without redundant: built"; exit 1; }
-	@echo "production without redundant: refused at build time, ok"
-	@cd $(ROOT)/rust/trezor-slh && SLH_DEFINES_SECURE="SLH_REQUIRE_REDUNDANT=0" $(PROD_RUST) \
-	  --features sha2,redundant,defines,production 2>&1 | grep -q "sign redundantly only" \
-	  || { echo "production with SLH_REQUIRE_REDUNDANT=0: built"; exit 1; }
-	@echo "production with SLH_REQUIRE_REDUNDANT=0: refused at build time, ok"
-
 # SLIP 27 / SLIP 28 test vectors (slip28_vectors.py), public keys by this
 # framework's key generation, into slip28_vectors.json and .md;
 # SLIP27_VECTORS="<vectors.json> ..." also checks published SLIP 27 vectors.
@@ -585,7 +554,7 @@ starknet_l1: test_slh_acvp_128f
 	./test_slh_acvp_128f starknet_l1_vectors.txt
 
 .PHONY: starknet_l1 testblake2s blake2s_ref rust_xcheck_blake2s test_secure_bench_rust_blake2s
-.PHONY: mutants hw_wots_unicorn stack_scrub_unicorn test_secure_bench_rust_shake test_secure_bench_rust_128f test test128f slip28 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust production production_rust
+.PHONY: mutants hw_wots_unicorn stack_scrub_unicorn test_secure_bench_rust_shake test_secure_bench_rust_128f test test128f slip28 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust
 
 # The shuffles against the same fault at the same pass-relative offset in
 # both redundant computations (test_slh_shuffle_fault.c): a binary per

@@ -89,10 +89,6 @@ fn modes(p: &Params, b: &dyn Backend, with_cache: bool) {
             mode,
             |_, _, _| {},
         );
-        if config::REQUIRE_REDUNDANT && mode.0 & Steps::REDUNDANT.0 == 0 {
-            assert_eq!(r.last, Err(Error::NotRedundant));
-            continue;
-        }
         assert_eq!(r.last, Ok(Step::Done), "{} {} {mode:?}", p.name, b.name());
         assert_eq!(r.steps, want, "{} {mode:?}", p.name);
         assert!(r.progress_ok, "progress {} {mode:?}", p.name);
@@ -111,8 +107,6 @@ fn modes(p: &Params, b: &dyn Backend, with_cache: bool) {
             || (m == SignMode::Verified && !config::HAVE_VERIFY);
         if refused {
             assert_eq!(r, Err(Error::Unsupported));
-        } else if config::REQUIRE_REDUNDANT && m != SignMode::Redundant {
-            assert_eq!(r, Err(Error::NotRedundant));
         } else {
             assert_eq!(r, Ok(len), "{} {m:?}", p.name);
             assert!(sig == good, "{} {m:?}", p.name);
@@ -230,24 +224,14 @@ fn session_refusals() {
     let mut sig = vec![0u8; p.sig_bytes()];
     let mut plat = Mock::new();
     let mut s = SignSession::new(p, b);
-    // An unknown mode is refused (first as not redundant where only
-    // redundant signing is built, as the C checks in that order).
-    let want = if config::REQUIRE_REDUNDANT {
-        Error::NotRedundant
-    } else {
-        Error::Unsupported
-    };
+    // An unknown mode is refused.
     assert_eq!(
         s.begin(&mut *plat, &key, msg, None, None, &mut sig, Steps(4)),
-        Err(want)
+        Err(Error::Unsupported)
     );
     assert!(!s.is_active());
     // An aborted session refuses to continue.
-    let mode = if config::REQUIRE_REDUNDANT {
-        Steps::REDUNDANT
-    } else {
-        Steps::FORS_TREES
-    };
+    let mode = Steps::FORS_TREES;
     s.begin(&mut *plat, &key, msg, None, None, &mut sig, mode)
         .unwrap();
     assert_eq!(s.step(&mut *plat, msg, &mut sig), Ok(Step::More));

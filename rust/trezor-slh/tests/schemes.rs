@@ -59,9 +59,7 @@ fn sha(sig: &[u8]) -> String {
 
 fn modes() -> Vec<SignMode> {
     let mut m = vec![];
-    if !config::REQUIRE_REDUNDANT {
-        m.push(SignMode::Fast);
-    }
+    m.push(SignMode::Fast);
     if config::HAVE_REDUNDANT {
         m.push(SignMode::Redundant);
     }

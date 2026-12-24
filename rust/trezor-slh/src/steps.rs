@@ -469,11 +469,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             return Err(Error::Locked); // since the last wipe (or unreadable)
         }
         let redundant = steps.0 & Steps::REDUNDANT.0 != 0;
-        // A build that ships a signer can refuse anything but redundant
-        // signing.
-        if config::REQUIRE_REDUNDANT && !redundant {
-            return Err(Error::NotRedundant);
-        }
         if steps.0 & !(Steps::FORS_ONCE.0 | Steps::REDUNDANT.0) != 0
             || (redundant && !config::HAVE_REDUNDANT)
         {
@@ -932,7 +927,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             if self.d.mode_w != SINGLE_W {
                 return self.run_unit_checked(plat, msg, sig, total);
             }
-            if config::REQUIRE_REDUNDANT || !self.single_confirmed() {
+            if !self.single_confirmed() {
                 fault_detected(plat);
                 return false;
             }

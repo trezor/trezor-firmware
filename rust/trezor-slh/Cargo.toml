@@ -94,13 +94,8 @@ hw-model = []
 verify = []
 # SLH_HAVE_REDUNDANT: the redundant computation (Steps::REDUNDANT).
 redundant = []
-# SLH_REQUIRE_REDUNDANT: refuse single-pass signing.
-require-redundant = []
-# A production build of the firmware (sec's `production`): signs
-# redundantly only, as the C signer's PRODUCTION=1 (slh_config.h). It turns
-# `require-redundant` on, and a build that has it off (SLH_REQUIRE_REDUNDANT=0
-# with `defines`) or has no `redundant` stops (compile_error!). Development
-# builds may leave it off.
+# A production build of the firmware (sec's `production`), as the C
+# signer's PRODUCTION=1 (slh_config.h).
 production = []
 # The redundancy mode by its name in the literature (SLH_REDUNDANCY with
 # `defines`), one of: per-root recomputation (the default: each unit
