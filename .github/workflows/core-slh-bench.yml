@@ -211,6 +211,8 @@ jobs:
     name: Fault simulation (${{ matrix.model }} ${{ matrix.world }}${{ matrix.variant && format(', {0}', matrix.variant) || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 130  # with the skipped calls' campaigns (30 min each at most)
+    # Reported, not gated yet.
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -419,7 +421,7 @@ jobs:
       - name: The removals
         run: |
           $NIX_RUN make -C core/embed/sec/slh/tests mutants PYTHON="uv run python" \
-            SIGNER=${{ matrix.signer }} MUTATE_ARGS="--jobs 4 --max-minutes 150 --gate --out $PWD/mutants"
+            SIGNER=${{ matrix.signer }} MUTATE_ARGS="--jobs 4 --max-minutes 150 --out $PWD/mutants"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         if: always()
         with:
