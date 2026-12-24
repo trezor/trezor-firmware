@@ -35,7 +35,9 @@
 #define MSG_IN_DECODED_SIZE (16 * 1024)
 
 // Buffer size for outgoing USB packets with headers.
-#define MSG_OUT_BUFFER_SIZE (3 * 1024)
+// 8 KB to fit the ML-DSA-87/P-384 composite public key and signature
+// (2717 + 4757 bytes) in a single SignedIdentity response.
+#define MSG_OUT_BUFFER_SIZE (7744)
 
 // Maximum size of an outgoing protobuf-encoded message without headers.
 // (Continuation packets have a one byte "?" header.)
@@ -44,7 +46,7 @@
    ((MSG_OUT_BUFFER_SIZE / USB_PACKET_SIZE) - 1))
 
 // Maximum size of a C struct containing a decoded outgoing message.
-#define MSG_OUT_DECODED_SIZE (3 * 1024)
+#define MSG_OUT_DECODED_SIZE (7616)
 
 #define msg_read(buf, len) msg_read_common('n', (buf), (len))
 #define msg_write(id, ptr) msg_write_common('n', (id), (ptr))
