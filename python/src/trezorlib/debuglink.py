@@ -764,17 +764,33 @@ class DebugLink:
                 self.press_right()
 
     def synchronize_at(
-        self, layout_text: str | list[str], timeout: float = 5
+        self,
+        layout_text: str | list[str] | t.Callable[[LayoutContent], bool],
+        timeout: float = 5,
     ) -> LayoutContent:
-        if not isinstance(layout_text, list):
-            layout_text = [layout_text]
+        """Wait until the expected layout is shown, and return it.
+
+        `layout_text` is a string to look for anywhere in the layout's JSON trace,
+        such as a component name, or a list of strings of which any one will do. It
+        can also be a predicate that gets the layout.
+        """
+
+        def matches(layout: LayoutContent) -> bool:
+            if callable(layout_text):
+                return layout_text(layout)
+            texts = layout_text if isinstance(layout_text, list) else [layout_text]
+            return any(text in layout.json_str for text in texts)
+
         now = time.monotonic()
         while True:
             layout = self.read_layout()
-            if any(t in layout.json_str for t in layout_text):
+            if matches(layout):
                 return layout
             if time.monotonic() - now > timeout:
-                raise RuntimeError("Timeout waiting for layout")
+                shown = layout.title() + " " + layout.text_content()
+                raise RuntimeError(
+                    f"Timeout waiting for layout, shown {layout.main_component()}: {shown!r}"
+                )
             time.sleep(0.1)
 
     def encode_pin(self, pin: str, matrix: str | None = None) -> str:

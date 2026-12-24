@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 
 import storage.device as storage_device
 import storage.recovery as storage_recovery
-from trezor import TR, utils, wire
+from trezor import utils, wire
 from trezor.messages import Success
 from trezor.wire import message_handler
 
@@ -12,7 +12,9 @@ from apps.common.lock_manager import with_prolonged_suspend_time
 from . import layout, recover
 
 if TYPE_CHECKING:
-    from trezor.enums import BackupMethod, BackupType, RecoveryType
+    from trezor.enums import BackupMethod, BackupType
+
+    from .layout import RecoveryHandler
 
 
 async def recovery_homescreen() -> None:
@@ -88,17 +90,13 @@ async def _continue_repeated_backup() -> None:
         backup.deactivate_repeated_backup()
 
 
-async def _recover_secret(
-    recovery_type: RecoveryType, method: BackupMethod | None
-) -> tuple[bytes, BackupType]:
-    handler_type = await layout.choose_handler(method)
-
+async def _recover_secret(handler: RecoveryHandler) -> tuple[bytes, BackupType]:
     # Show recovery state in the beginning, on some failures, and after a successful share entry.
     is_retry = False
 
     while True:
         # Load existing recovery state (persisted by _process_words below).
-        handler = await handler_type.load(recovery_type)
+        await handler.load()
         await handler.show_state(is_retry)
         is_retry = False
 
@@ -121,16 +119,37 @@ async def _continue_recovery_process(method: BackupMethod | None) -> Success:
     recovery_type = storage_recovery.get_type()
 
     # run recovery process - may raise RecoveryAborted
-    secret, backup_type = await _recover_secret(recovery_type, method)
+    handler = await layout.choose_handler(recovery_type, method)
+    try:
+        secret, backup_type = await _recover_secret(handler)
+    except layout.PartialCheck as exc:
+        return await _finish_partial_check(handler, exc.backup_type)
 
     # finish recovery
     if recovery_type == RecoveryType.DryRun:
-        result = await _finish_recovery_dry_run(secret, backup_type)
+        result = await _finish_recovery_dry_run(secret, backup_type, handler)
     elif recovery_type == RecoveryType.UnlockRepeatedBackup:
         result = await _finish_recovery_unlock_repeated_backup(secret, backup_type)
     else:
-        result = await _finish_recovery(secret, backup_type)
+        result = await _finish_recovery(secret, backup_type, handler)
 
+    return result
+
+
+def _check_slip39_params(backup_type: BackupType) -> bool:
+    result = True
+    if not backup_types.is_extendable_backup_type(backup_type):
+        result &= (
+            storage_device.get_slip39_identifier()
+            == storage_recovery.get_slip39_identifier()
+        )
+    result &= backup_types.is_extendable_backup_type(
+        storage_device.get_backup_type()
+    ) == backup_types.is_extendable_backup_type(backup_type)
+    result &= (
+        storage_device.get_slip39_iteration_exponent()
+        == storage_recovery.get_slip39_iteration_exponent()
+    )
     return result
 
 
@@ -150,23 +169,14 @@ def _check_secret_against_stored_secret(
     is_slip39 = backup_types.is_slip39_backup_type(backup_type)
     # Check that the identifier, extendable backup flag and iteration exponent match as well
     if is_slip39:
-        if not backup_types.is_extendable_backup_type(backup_type):
-            result &= (
-                storage_device.get_slip39_identifier()
-                == storage_recovery.get_slip39_identifier()
-            )
-        result &= backup_types.is_extendable_backup_type(
-            storage_device.get_backup_type()
-        ) == backup_types.is_extendable_backup_type(backup_type)
-        result &= (
-            storage_device.get_slip39_iteration_exponent()
-            == storage_recovery.get_slip39_iteration_exponent()
-        )
+        result &= _check_slip39_params(backup_type)
 
     return result
 
 
-async def _finish_recovery_dry_run(secret: bytes, backup_type: BackupType) -> Success:
+async def _finish_recovery_dry_run(
+    secret: bytes, backup_type: BackupType, handler: RecoveryHandler
+) -> Success:
     if backup_type is None:
         raise RuntimeError
 
@@ -176,10 +186,28 @@ async def _finish_recovery_dry_run(secret: bytes, backup_type: BackupType) -> Su
 
     storage_recovery.end_progress()
 
-    await layout.show_dry_run_result(result, is_slip39)
+    await handler.show_check_result(result, is_slip39)
 
     if result:
         return Success(message="The seed is valid and matches the one in the device")
+    else:
+        raise wire.ProcessError("The seed does not match the one in the device")
+
+
+async def _finish_partial_check(
+    handler: RecoveryHandler, backup_type: BackupType
+) -> Success:
+    # The secret is unknown, but a share from another backup still fails,
+    # like a full check would.
+    # FIXME: share from another backup does not necessarily fail though?
+    result = _check_slip39_params(backup_type)
+
+    storage_recovery.end_progress()
+
+    await handler.show_check_result(result, is_slip39=True, partial=True)
+
+    if result:
+        return Success(message="Backup partially checked")
     else:
         raise wire.ProcessError("The seed does not match the one in the device")
 
@@ -205,9 +233,9 @@ async def _finish_recovery_unlock_repeated_backup(
         raise wire.ProcessError("The seed does not match the one in the device")
 
 
-async def _finish_recovery(secret: bytes, backup_type: BackupType) -> Success:
-    from trezor.ui.layouts import show_success
-
+async def _finish_recovery(
+    secret: bytes, backup_type: BackupType, handler: RecoveryHandler
+) -> Success:
     if backup_type is None:
         raise RuntimeError
 
@@ -233,7 +261,7 @@ async def _finish_recovery(secret: bytes, backup_type: BackupType) -> Success:
 
     storage_recovery.end_progress()
 
-    await show_success("success_recovery", TR.recovery__wallet_recovered)
+    await handler.show_recovered()
     return Success(message="Device recovered")
 
 

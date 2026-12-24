@@ -20,9 +20,11 @@ import pytest
 import shamir_mnemonic as shamir
 
 from trezorlib import device, messages, models
+from trezorlib._internal.k1n1 import SEED_LEN, K1N1Tag, tap_over_debuglink
 from trezorlib.debuglink import DebugSession as Session
 from trezorlib.debuglink import LayoutType
 from trezorlib.exceptions import Cancelled, TrezorFailure
+from trezorlib.testing import translations as TR
 
 from ..common import (
     MNEMONIC12,
@@ -44,6 +46,7 @@ from ..input_flows import (
     normal,
     try_to_cancel,
 )
+from ..input_flows_helpers import k1n1_handle_read, k1n1_handle_write
 
 FLOW_ADAPTERS = [normal, try_to_cancel()]
 
@@ -77,6 +80,115 @@ SLIP39_BASIC_IDS = [
     f"{['no_click_info', 'click_info'][click_info]}_{adapt_flow.__name__}"
     for click_info, adapt_flow in SLIP39_BASIC_PARAMS
 ]
+
+
+@pytest.mark.models("eckhart")
+@pytest.mark.capabilities(messages.Capability.K1N1)
+@pytest.mark.emulator
+@pytest.mark.setup_client(needs_backup=True, mnemonic=MNEMONIC12)
+def test_backup_k1n1_card_problems(session: Session):
+    # A corrupted card and a card that already holds a share are not written to.
+    debug = session.debug
+    written = None
+
+    def input_flow():
+        nonlocal written
+        assert (yield).name == "backup_nfc_before"
+        debug.press_yes()
+
+        assert (yield).name == "backup_write"
+        tap_over_debuglink(debug, K1N1Tag(seed=b"\xff" * SEED_LEN))
+        assert (yield).name == "backup_retry"
+        assert TR.k1n1__err_damaged in debug.read_layout().text_content()
+        debug.press_yes()
+
+        assert (yield).name == "backup_write"
+        k1n1_handle_read(debug, b"another share")
+        assert (yield).name == "backup_write"
+        assert TR.k1n1__card_used_title in debug.read_layout().title()
+
+        written = k1n1_handle_write(debug).decode()
+
+    with session.test_ctx as client:
+        client.set_input_flow(input_flow)
+        device.backup(session, backup_method=messages.BackupMethod.K1N1)
+
+    assert written == MNEMONIC12
+
+
+def _k1n1_cancel_from_menu(session: Session, confirm: bool) -> None:
+    """On the screen waiting for a card, choose Cancel in the menu and answer the
+    confirmation."""
+    debug = session.debug
+    debug.click(debug.screen_buttons.menu())
+    debug.button_actions.navigate_to_menu_item(0)
+    layout = debug.read_layout()
+    assert TR.k1n1__cancel_backup_title in layout.title()
+    assert TR.k1n1__cancel_backup_confirm in layout.text_content()
+    if confirm:
+        debug.click(debug.screen_buttons.ok())
+    else:
+        debug.click(debug.screen_buttons.cancel())
+
+
+@pytest.mark.models("eckhart")
+@pytest.mark.capabilities(messages.Capability.K1N1)
+@pytest.mark.emulator
+@pytest.mark.setup_client(needs_backup=True, mnemonic=MNEMONIC12)
+def test_backup_k1n1_cancel_declined(session: Session):
+    # Declining the confirmation goes back to the menu, and the backup goes on.
+    debug = session.debug
+    written = None
+
+    def input_flow():
+        nonlocal written
+        assert (yield).name == "backup_nfc_before"
+        debug.press_yes()
+
+        assert (yield).name == "backup_write"
+        _k1n1_cancel_from_menu(session, confirm=False)
+        # close the menu
+        debug.click(debug.screen_buttons.menu())
+        assert TR.k1n1__title_backup in debug.read_layout().title()
+
+        written = k1n1_handle_write(debug).decode()
+
+    with session.test_ctx as client:
+        client.set_input_flow(input_flow)
+        device.backup(session, backup_method=messages.BackupMethod.K1N1)
+
+    assert written == MNEMONIC12
+    session.refresh_features()
+    assert session.features.unfinished_backup is False
+    assert (
+        session.features.backup_availability == messages.BackupAvailability.NotAvailable
+    )
+
+
+@pytest.mark.models("eckhart")
+@pytest.mark.capabilities(messages.Capability.K1N1)
+@pytest.mark.emulator
+@pytest.mark.setup_client(needs_backup=True, mnemonic=MNEMONIC12)
+def test_backup_k1n1_cancel(session: Session):
+    # A cancelled backup counts as interrupted: it can't be started again.
+    debug = session.debug
+
+    def input_flow():
+        assert (yield).name == "backup_nfc_before"
+        debug.press_yes()
+
+        assert (yield).name == "backup_write"
+        _k1n1_cancel_from_menu(session, confirm=True)
+
+    with session.test_ctx as client, pytest.raises(Cancelled):
+        client.set_input_flow(input_flow)
+        device.backup(session, backup_method=messages.BackupMethod.K1N1)
+
+    session.refresh_features()
+    assert session.features.unfinished_backup is True
+    assert (
+        session.features.backup_availability == messages.BackupAvailability.NotAvailable
+    )
 
 
 @pytest.mark.models("core")

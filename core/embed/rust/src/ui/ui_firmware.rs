@@ -433,6 +433,7 @@ pub trait FirmwareUI {
         description: TString<'static>,
         allow_cancel: bool,
         time_ms: u32,
+        hint: Option<TString<'static>>, // Eckhart only
     ) -> Result<Gc<LayoutObj>, Error>; // TODO: return LayoutMaybeTrace
 
     fn show_group_share_success(
@@ -479,7 +480,18 @@ pub trait FirmwareUI {
         button: Option<(TString<'static>, bool)>,
         time_ms: u32,
         external_menu: bool, // TODO: will eventually replace the internal menu
+        hint: Option<TString<'static>>, // Eckhart only
+        cancel: bool,        // Eckhart only
     ) -> Result<Gc<LayoutObj>, Error>; // TODO: return LayoutMaybeTrace
+
+    /// Ask to hold an NFC card to the back of the device, with the NFC graphic
+    /// and the menu button. Only Eckhart implements it.
+    fn show_nfc_tap(
+        title: TString<'static>,
+        description: TString<'static>,
+        warning: bool,
+        highlight: bool,
+    ) -> Result<Gc<LayoutObj>, Error>;
 
     fn show_info_with_cancel(
         title: TString<'static>,
@@ -549,6 +561,8 @@ pub trait FirmwareUI {
         description: TString<'static>,
         allow_cancel: bool,
         time_ms: u32,
+        subtext: Option<TString<'static>>, // Eckhart only
+        muted: bool,                       // Eckhart only
     ) -> Result<Gc<LayoutObj>, Error>; // TODO: return LayoutMaybeTrace
 
     fn show_warning(

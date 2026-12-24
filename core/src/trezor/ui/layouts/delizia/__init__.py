@@ -482,11 +482,16 @@ async def show_success(
         )
 
 
-def show_continue_in_app(content: str) -> None:
+def show_continue_in_app(
+    content: str,
+    time_ms: int = 3200,
+    *args: Any,
+    **kwargs: Any,
+) -> None:
     task = show_success(
         content=content,
         button=TR.instructions__continue_in_app,
-        time_ms=3200,
+        time_ms=time_ms,
         br_name=None,
     )
     workflow.spawn(task)

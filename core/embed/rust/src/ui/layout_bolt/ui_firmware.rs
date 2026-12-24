@@ -863,7 +863,11 @@ impl FirmwareUI for UIBolt {
         description: TString<'static>,
         allow_cancel: bool,
         time_ms: u32,
+        hint: Option<TString<'static>>,
     ) -> Result<Gc<LayoutObj>, Error> {
+        if hint.is_some() {
+            return Err(Error::NotImplementedError);
+        }
         let icon = BlendedImage::new(
             theme::IMAGE_BG_CIRCLE,
             theme::IMAGE_FG_ERROR,
@@ -962,8 +966,10 @@ impl FirmwareUI for UIBolt {
         button: Option<(TString<'static>, bool)>,
         time_ms: u32,
         external_menu: bool, // TODO: will eventually replace the internal menu
+        hint: Option<TString<'static>>,
+        cancel: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
-        if external_menu {
+        if external_menu || hint.is_some() || cancel {
             return Err(Error::NotImplementedError);
         }
         let buttons = match (button, time_ms) {
@@ -990,6 +996,15 @@ impl FirmwareUI for UIBolt {
             icon,
             theme::button_info(),
         )
+    }
+
+    fn show_nfc_tap(
+        _title: TString<'static>,
+        _description: TString<'static>,
+        _warning: bool,
+        _highlight: bool,
+    ) -> Result<Gc<LayoutObj>, Error> {
+        Err::<Gc<LayoutObj>, Error>(Error::NotImplementedError)
     }
 
     fn show_info_with_cancel(
@@ -1210,7 +1225,12 @@ impl FirmwareUI for UIBolt {
         description: TString<'static>,
         allow_cancel: bool,
         time_ms: u32,
+        subtext: Option<TString<'static>>,
+        muted: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
+        if subtext.is_some() || muted {
+            return Err(Error::NotImplementedError);
+        }
         let icon = BlendedImage::new(
             theme::IMAGE_BG_CIRCLE,
             theme::IMAGE_FG_SUCCESS,
