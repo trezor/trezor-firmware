@@ -42,6 +42,7 @@
 #include "mldsa87_p384.h"
 #include "oled.h"
 #include "p384.h"
+#include "p521.h"
 #include "pinmatrix.h"
 #include "protect.h"
 #include "recovery.h"

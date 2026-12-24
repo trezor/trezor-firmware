@@ -191,6 +191,45 @@ def test_sign_nistp384_ssh(session: Session):
     assert again.signature == sig.signature
 
 
+@pytest.mark.models("legacy")
+@pytest.mark.setup_client(mnemonic=MNEMONIC12)
+def test_sign_nistp521_ssh(session: Session):
+    # P-521 (ecdsa-sha2-nistp521) is legacy-only: 66-byte keys have no
+    # BIP32 path, so the device derives them from the seed and the
+    # identity hash. Signature must verify as ECDSA/SHA-512 on SECP521R1.
+    hidden = bytes.fromhex(
+        "cd8552569d6e4509266ef137584d1e62c7579b5b8ed69bbafa4b864c6521e7c2"
+    )
+    visual = "2015-03-23 17:39:22"
+    identity = messages.IdentityType(
+        proto="ssh", user="satoshi", host="bitcoin.org", port="", path="", index=47
+    )
+    sig = misc.sign_identity(
+        session, identity, hidden, visual, ecdsa_curve_name="nistp521"
+    )
+    assert sig.address is None
+    assert len(sig.public_key) == 133
+    assert sig.public_key[0] == 0x04
+    assert len(sig.signature) == 132
+
+    curve = ec.SECP521R1()
+    pub = ec.EllipticCurvePublicKey.from_encoded_point(curve, bytes(sig.public_key))
+    r = int.from_bytes(sig.signature[:66], "big")
+    s = int.from_bytes(sig.signature[66:], "big")
+    assert 0 < r < curve.group_order
+    assert 0 < s <= curve.group_order // 2  # low-s
+    pub.verify(
+        encode_dss_signature(r, s), hidden, ec.ECDSA(hashes.SHA512())
+    )
+
+    # Derivation and RFC 6979 signing are deterministic.
+    again = misc.sign_identity(
+        session, identity, hidden, visual, ecdsa_curve_name="nistp521"
+    )
+    assert again.public_key == sig.public_key
+    assert again.signature == sig.signature
+
+
 def _ssh_frame(data: bytes):
     (size,) = struct.unpack(">I", data[:4])
     return data[4 : 4 + size], data[4 + size :]
@@ -313,7 +352,7 @@ def test_sign_mldsa87_p384_ssh_large_challenge(session: Session):
 @pytest.mark.setup_client(mnemonic=MNEMONIC12)
 @pytest.mark.parametrize(
     "curve_name,pub_len,sig_len",
-    [("nistp384", 97, 96)],
+    [("nistp384", 97, 96), ("nistp521", 133, 132)],
 )
 def test_sign_nistp_empty_challenge_exports_pubkey_only(
     session: Session, curve_name: str, pub_len: int, sig_len: int
@@ -342,7 +381,7 @@ def test_sign_nistp_empty_challenge_exports_pubkey_only(
 @pytest.mark.models("legacy")
 @pytest.mark.setup_client(mnemonic=MNEMONIC12)
 @pytest.mark.parametrize(
-    "curve_name", ["nistp384", "mldsa87-p384"]
+    "curve_name", ["nistp384", "nistp521", "mldsa87-p384"]
 )
 def test_sign_new_curves_ssh_only(session: Session, curve_name: str):
     # New curves are SSH-only: other protocols are rejected.

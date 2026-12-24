@@ -1,0 +1,1 @@
+Add SSH signing with the P-521 curve (ecdsa-sha2-nistp521).
