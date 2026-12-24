@@ -436,7 +436,7 @@ jobs:
   # provisional labels; checked against SLIP 27's published vectors and
   # #2145's (pinned by commit and SHA-256). Every push, like fault_sim.
   slip_vectors:
-    name: SLIP 27 / SLIP 28 and TRON TIP-899 test vectors
+    name: SLIP 27 / SLIP 28 test vectors
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -469,39 +469,9 @@ jobs:
           $NIX_RUN make -C core/embed/sec/slh/tests slip28 PYTHON="uv run python" \
             SLIP27_VECTORS="$D/slips/vectors.json $D/slips-2145/vectors.json $D/slips-2147/vectors.json" \
             STARKNET_L1_VECTORS="$RUNNER_TEMP/slh-vectors/starknet_l1/wallet_key_derivation_vectors.json"
-      # TRON TIP-899 (tronprotocol/tips#899): SLH-DSA-SHA2-128s, the set it
-      # gives to transactions (wallets), pure FIPS 205 with an empty
-      # context; keys, TRON addresses and signatures, checked against the
-      # vendored sphincsplus and java-tron's ACVP keygen test.
-      - name: TIP-899 vectors
-        run: $NIX_RUN make -C core/embed/sec/slh/tests tip899 PYTHON="uv run python"
-      # The same vectors against TRON's own implementation: BouncyCastle's
-      # SLH-DSA as java-tron's SLHDSA.java calls it (PR 7150), the version
-      # and jar SHA-256 java-tron pins (gradle/verification-metadata.xml).
-      # The runner's Java; nothing of it in the repository's environment.
-      - name: TIP-899 vectors against BouncyCastle (java-tron)
-        run: |
-          set -o pipefail
-          J="$RUNNER_TEMP/bcprov-jdk18on-1.86.jar"
-          curl -sSfL --retry 3 -o "$J" \
-            https://repo1.maven.org/maven2/org/bouncycastle/bcprov-jdk18on/1.86/bcprov-jdk18on-1.86.jar
-          echo "2af190b300cbb0b35e248ccf5f4a06b6072030aeb3da7a98ec73abe5b4cb371f  $J" | sha256sum -c
-          java -version
-          java -cp "$J" core/embed/sec/slh/tests/Tip899Check.java \
-            core/embed/sec/slh/tests/tip899_vectors.txt | tee tip899-bouncycastle.md
       - name: Summary
         if: always()
-        run: |
-          cat core/embed/sec/slh/tests/slip28_vectors.md >> "$GITHUB_STEP_SUMMARY" || true
-          cat core/embed/sec/slh/tests/tip899_vectors.md >> "$GITHUB_STEP_SUMMARY" || true
-          if [ -f tip899-bouncycastle.md ]; then
-            {
-              echo
-              echo "### TIP-899 vectors against BouncyCastle 1.86 (java-tron's implementation)"
-              echo
-              cat tip899-bouncycastle.md
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+        run: cat core/embed/sec/slh/tests/slip28_vectors.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         if: always()
         with:
@@ -509,9 +479,6 @@ jobs:
           path: |
             core/embed/sec/slh/tests/slip28_vectors.json
             core/embed/sec/slh/tests/slip28_vectors.md
-            core/embed/sec/slh/tests/tip899_vectors.json
-            core/embed/sec/slh/tests/tip899_vectors.md
-            tip899-bouncycastle.md
           retention-days: 30
 
   # What each scheme switch and built-in feature adds to the signer's flash,
@@ -785,7 +752,7 @@ jobs:
               echo
               echo "| set | standard | hash backend |"
               echo "|---|---|---|"
-              echo "| \`128s\` | FIPS 205 SLH-DSA-SHA2-128s (NIST ACVP vectors); TRON TIP-899 transactions (wallets) | SHA-256: the HASH peripheral on T3W1, T3T2, T3B1, T3T1, software elsewhere |"
+              echo "| \`128s\` | FIPS 205 SLH-DSA-SHA2-128s (NIST ACVP vectors) | SHA-256: the HASH peripheral on T3W1, T3T2, T3B1, T3T1, software elsewhere |"
               echo "| \`shrincs\` | SHRINCS stateless fallback (Bitcoin BIP 363 vectors) | SHA-256, as 128s |"
               echo "| \`bonsai\` | Bonsai, Zcash ZIP 274 (valargroup KATs) | \`blake2\`: BLAKE2s, BLAKE2b |"
               echo "| \`leansphincs160\` | leanSPHINCS-160, standard profile, as Ethereum EIP-8141 pins it (ethereum/lean-sphincs 27c690a vectors) | \`keccak-c\`: Keccak-256 over ADRSc |"
