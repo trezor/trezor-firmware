@@ -17,7 +17,11 @@ checked byte for byte against the vendored sphincsplus reference and
 verified); addresses here, with pycryptodome's Keccak-256. Checked against
 java-tron's own test (PR 7150, SLHDSATest: NIST ACVP SLH-DSA keyGen tcId 1).
 
-Usage: tip899_vectors.py [--sign ./tip899_sign] [--markdown out.md] > tip899_vectors.json
+Usage: tip899_vectors.py [--sign ./tip899_sign] [--markdown out.md]
+         [--lines out.txt] > tip899_vectors.json
+
+--lines writes the input of Tip899Check.java, which CI runs against
+BouncyCastle as java-tron calls it (TRON's own implementation).
 """
 
 import argparse
@@ -75,6 +79,9 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--sign", default="./tip899_sign")
     ap.add_argument("--markdown")
+    # For Tip899Check.java (CI: BouncyCastle, java-tron's implementation):
+    # seed, message, private key, public key, signature per line.
+    ap.add_argument("--lines")
     args = ap.parse_args()
 
     lines = "".join(f"{seed.hex()} {msg.hex()}\n" for _, seed, msg in VECTORS)
@@ -117,6 +124,22 @@ def main() -> int:
     ]
     json.dump({"tip": TIP, "scheme": SCHEME, "vectors": out}, sys.stdout, indent=2)
     print()
+    if args.lines:
+        with open(args.lines, "w") as f:
+            for v in out:
+                f.write(
+                    " ".join(
+                        v[k]
+                        for k in (
+                            "seed",
+                            "message",
+                            "private_key",
+                            "public_key",
+                            "signature",
+                        )
+                    )
+                    + "\n"
+                )
     if args.markdown:
         with open(args.markdown, "w") as f:
             f.write(
