@@ -2799,12 +2799,12 @@ class TestEthereumClearSigning(unittest.TestCase):
         self.assertEqual(_row(fields[5]), ("(Subcall #2) Value", "2 FAKE"))
 
     def test_each_step_empty_array(self):
-        # `.[]` over an empty array walks to an empty list: an empty value
-        # (like any empty array, see test_multi_value_empty_and_single), and
-        # no subcall rows for an empty bundle.
+        # `.[]` over an empty array walks to an empty list, which renders as an
+        # empty string (see test_multi_value_empty_and_single): the field is
+        # skipped. No subcall rows for an empty bundle either.
         parameters, fields = self._parse_offer_fills([])
         self.assertEqual(parameters, [7, []])
-        self.assertEqual(_row(fields[0]), ("Units", ""))
+        self.assertEqual(fields, [])
 
         self.assertEqual(self._expand_bundle([]), [])
 

@@ -1590,6 +1590,10 @@ class DisplayFormat:
                     )
                 raise
 
+            if not formatted.text():
+                # nothing to show (e.g. an empty array): skip the field entirely
+                continue
+
             fields.append((field_definition.label, formatted))
 
         return parameters, fields
