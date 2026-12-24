@@ -1,0 +1,1 @@
+Add `contact_attestation` to `cardano.get_authenticated_address`, contact fields to Cardano outputs, `show_display` to `nostr.get_pubkey` and `nostr.authorize_contact` (also in trezorctl).

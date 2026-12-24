@@ -786,6 +786,8 @@ class MessageType(IntEnum):
     NostrPubkey = 2002
     NostrSignEvent = 2003
     NostrEventSignature = 2004
+    NostrAuthorizeContact = 2005
+    NostrContactAuthorization = 2006
     EvoluGetNode = 2100
     EvoluNode = 2101
     EvoluSignRegistrationRequest = 2102
@@ -1032,6 +1034,29 @@ class PaymentRequest(protobuf.MessageType):
         self.signature = signature
         self.nonce = nonce
         self.amount = amount
+
+
+class ContactInfo(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("pubkey", "bytes", repeated=False, required=True),
+        2: protobuf.Field("signature", "bytes", repeated=False, required=True),
+        3: protobuf.Field("name", "string", repeated=False, required=False, default=None),
+        4: protobuf.Field("mac", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        pubkey: bytes,
+        signature: bytes,
+        name: str | None = None,
+        mac: bytes | None = None,
+    ) -> None:
+        self.pubkey = pubkey
+        self.signature = signature
+        self.name = name
+        self.mac = mac
 
 
 class Version(protobuf.MessageType):
@@ -2444,6 +2469,7 @@ class CardanoGetAddress(protobuf.MessageType):
         5: protobuf.Field("address_parameters", "CardanoAddressParametersType", repeated=False, required=True),
         6: protobuf.Field("derivation_type", "CardanoDerivationType", repeated=False, required=True),
         7: protobuf.Field("chunkify", "bool", repeated=False, required=False, default=None),
+        8: protobuf.Field("contact_attestation", "bool", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -2455,6 +2481,7 @@ class CardanoGetAddress(protobuf.MessageType):
         derivation_type: CardanoDerivationType,
         show_display: bool | None = False,
         chunkify: bool | None = None,
+        contact_attestation: bool | None = None,
     ) -> None:
         self.protocol_magic = protocol_magic
         self.network_id = network_id
@@ -2462,6 +2489,7 @@ class CardanoGetAddress(protobuf.MessageType):
         self.derivation_type = derivation_type
         self.show_display = show_display
         self.chunkify = chunkify
+        self.contact_attestation = contact_attestation
 
 
 class CardanoAddress(protobuf.MessageType):
@@ -2469,6 +2497,7 @@ class CardanoAddress(protobuf.MessageType):
     FIELDS = {
         1: protobuf.Field("address", "string", repeated=False, required=True),
         2: protobuf.Field("mac", "bytes", repeated=False, required=False, default=None),
+        3: protobuf.Field("contact", "ContactInfo", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -2476,9 +2505,11 @@ class CardanoAddress(protobuf.MessageType):
         *,
         address: str,
         mac: bytes | None = None,
+        contact: ContactInfo | None = None,
     ) -> None:
         self.address = address
         self.mac = mac
+        self.contact = contact
 
 
 class CardanoGetPublicKey(protobuf.MessageType):
@@ -2629,6 +2660,7 @@ class CardanoTxOutput(protobuf.MessageType):
         6: protobuf.Field("format", "CardanoTxOutputSerializationFormat", repeated=False, required=False, default=CardanoTxOutputSerializationFormat.ARRAY_LEGACY),
         7: protobuf.Field("inline_datum_size", "uint32", repeated=False, required=False, default=0),
         8: protobuf.Field("reference_script_size", "uint32", repeated=False, required=False, default=0),
+        9: protobuf.Field("contact", "ContactInfo", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -2642,6 +2674,7 @@ class CardanoTxOutput(protobuf.MessageType):
         format: CardanoTxOutputSerializationFormat | None = CardanoTxOutputSerializationFormat.ARRAY_LEGACY,
         inline_datum_size: int | None = 0,
         reference_script_size: int | None = 0,
+        contact: ContactInfo | None = None,
     ) -> None:
         self.amount = amount
         self.asset_groups_count = asset_groups_count
@@ -2651,6 +2684,7 @@ class CardanoTxOutput(protobuf.MessageType):
         self.format = format
         self.inline_datum_size = inline_datum_size
         self.reference_script_size = reference_script_size
+        self.contact = contact
 
 
 class CardanoAssetGroup(protobuf.MessageType):
@@ -6931,14 +6965,17 @@ class NostrGetPubkey(protobuf.MessageType):
     MESSAGE_WIRE_TYPE = 2001
     FIELDS = {
         1: protobuf.Field("address_n", "uint32", repeated=True, required=False, default=None),
+        2: protobuf.Field("show_display", "bool", repeated=False, required=False, default=None),
     }
 
     def __init__(
         self,
         *,
         address_n: Sequence[int] | None = None,
+        show_display: bool | None = None,
     ) -> None:
         self.address_n: Sequence[int] = address_n if address_n is not None else []
+        self.show_display = show_display
 
 
 class NostrPubkey(protobuf.MessageType):
@@ -7019,6 +7056,37 @@ class NostrEventSignature(protobuf.MessageType):
         self.pubkey = pubkey
         self.id = id
         self.signature = signature
+
+
+class NostrAuthorizeContact(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2005
+    FIELDS = {
+        1: protobuf.Field("pubkey", "bytes", repeated=False, required=True),
+        2: protobuf.Field("name", "string", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        pubkey: bytes,
+        name: str,
+    ) -> None:
+        self.pubkey = pubkey
+        self.name = name
+
+
+class NostrContactAuthorization(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2006
+    FIELDS = {
+        1: protobuf.Field("mac", "bytes", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        mac: bytes,
+    ) -> None:
+        self.mac = mac
 
 
 class RippleGetAddress(protobuf.MessageType):

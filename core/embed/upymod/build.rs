@@ -1145,6 +1145,8 @@ impl<'a> MpyBuilder<'a> {
         files.add(src, "apps/common/*.py")?;
 
         files.remove(src, "apps/common/definitions.py");
+        // pay-to-contact is not in Bitcoin-only firmware
+        files.remove(src, "apps/common/contacts.py");
 
         if cfg!(not(feature = "sd_card")) {
             files.remove(src, "apps/common/sdcard.py");
@@ -1231,6 +1233,8 @@ impl<'a> MpyBuilder<'a> {
             files.add(src, "apps/common/definitions.py")?;
             files.add(src, "trezor/enums/DefinitionType.py")?;
 
+            files.add(src, "apps/common/contacts.py")?;
+
             files.add(src, "apps/cardano/*.py")?;
             files.add(src, "apps/cardano/*/*.py")?;
             files.add(src, "trezor/enums/Cardano*.py")?;
@@ -1244,11 +1248,9 @@ impl<'a> MpyBuilder<'a> {
             files.add(src, "trezor/enums/DebugMonero*.py")?;
             files.add(src, "trezor/enums/Monero*.py")?;
 
-            if cfg!(not(feature = "pyopt")) {
-                files.add(src, "apps/nostr/*.py")?;
-                files.add(src, "apps/nostr/*/*.py")?;
-                files.add(src, "trezor/enums/Nostr*.py")?;
-            }
+            files.add(src, "apps/nostr/*.py")?;
+            files.add(src, "apps/nostr/*/*.py")?;
+            files.add(src, "trezor/enums/Nostr*.py")?;
 
             files.add(src, "apps/tron/*.py")?;
             files.add(src, "trezor/enums/Tron*.py")?;
