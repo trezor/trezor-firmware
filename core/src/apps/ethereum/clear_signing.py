@@ -49,9 +49,6 @@ if TYPE_CHECKING:
     # constant value (str, resolved by the parser — not walked from calldata).
     Path = tuple[PathStep, ...] | int | str
     PathWalker = Callable[[Path], AnyValue]
-    # A PathWalker that can pin a `.[]` path to a single array element:
-    # `bounds` is (index, expected array length); None yields the whole array.
-    BoundedPathWalker = Callable[[Path, tuple[int, int] | None], AnyValue]
 
     # Parses a Value from a slice of the calldata.
     # Assumes that the memoryview contains just that value.
@@ -952,7 +949,8 @@ async def _format_field_value(
     value: AnyValue,
     msg: MsgInSignTx,
     defs: Definitions,
-    path_walker: BoundedPathWalker,
+    # (path, bounds), see `get_value_for_path`
+    path_walker: Callable[[Path, tuple[int, int] | None], AnyValue],
 ) -> FormattedValue:
     """Format a field value.
 
