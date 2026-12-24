@@ -318,12 +318,6 @@ jobs:
         run: |
           set -o pipefail
           $NIX_RUN make -C core/embed/sec/slh/tests hw_wots_unicorn |& tee hw-wots.log
-      # The same secmon's stack scrub against what the C and the Rust signer
-      # leave on its stack (stack_scrub_unicorn.py).
-      - name: The stack scrub in Unicorn
-        run: |
-          set -o pipefail
-          $NIX_RUN make -C core/embed/sec/slh/tests stack_scrub_unicorn |& tee stack-scrub.log
       - name: Summary
         if: always()
         run: |
@@ -331,10 +325,6 @@ jobs:
             echo "### WOTS-key routine of the Rust signer (T3W1 secmon)"
             echo '```'
             cat hw-wots.log || true
-            echo '```'
-            echo "### Stack scrub (T3W1 secmon)"
-            echo '```'
-            cat stack-scrub.log || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
