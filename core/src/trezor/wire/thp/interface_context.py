@@ -184,7 +184,15 @@ class InterfaceContext:
             packet_len = yield self._read
             assert packet_len == self._iface.RX_PACKET_LEN
 
-            self._iface.read(packet_buffer, 0)
+            try:
+                self._iface.read(packet_buffer, 0)
+            except RuntimeError:
+                # No full packet to read: it was shorter than a THP packet,
+                # or the interface was reset (SET_CONFIGURATION, bus reset)
+                # between the read event and the read and the packet went
+                # with it. Drop it and wait for the next one instead of
+                # ending the loop.
+                continue
             if __debug__ and _TRACE:
                 log.debug(
                     __name__,
