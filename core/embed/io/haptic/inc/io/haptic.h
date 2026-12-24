@@ -30,6 +30,10 @@ typedef enum {
   HAPTIC_BOOTLOADER_ENTRY = 2,
   // Power on
   HAPTIC_POWER_ON = 3,
+  // NFC tag found
+  HAPTIC_NFC_FOUND = 4,
+  // NFC write finished
+  HAPTIC_NFC_SUCCESS = 5,
 } haptic_effect_t;
 
 #ifdef KERNEL_MODE
