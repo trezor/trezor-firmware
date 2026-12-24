@@ -57,6 +57,11 @@ on:
         type: string
         required: false
         default: ""
+      world_emulation:
+        description: "run the signers in their world in Unicorn (stack depth and scrub per model; layer 2 of the fault tests)"
+        type: boolean
+        required: false
+        default: false
       slh_rust_opt:
         description: "opt-level of the Rust SLH signer (rust/trezor-slh) in benchmark builds, the rest unchanged: 0-3, s, z; empty: its variant's (rust/trezor-slh/variants.txt; smallft: z) (SLH_RUST_OPT)"
         type: string
@@ -190,16 +195,6 @@ jobs:
           git diff --exit-code rust/trezor-slh/tests/data/xcheck_blake2s.txt |& tee -a rust-xcheck.log
           $NIX_RUN make -C core/embed/sec/slh/tests test_secure_bench_rust_blake2s |& tee rust-secure-bench-blake2s.log
           $NIX_RUN make -C core/embed/sec/slh/tests production_rust |& tee rust-production.log
-      - name: Summary
-        if: always()
-        run: |
-          {
-            echo "### Rust signer, host tests"
-            echo '```'
-            grep -E "^== |test result" rust-switches.log | head -200 || true
-            tail -2 rust-secure-bench.log || true
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         if: always()
         with:
@@ -347,6 +342,9 @@ jobs:
   # found on hardware), and what the scrub leaves. Reported, not gated.
   world_emulation:
     name: Signer world in emulation (${{ matrix.model }})
+    # By hand only (the input world_emulation): the stack and scrub checks
+    # of a change to the stack's use, not every push.
+    if: github.event_name == 'workflow_dispatch' && inputs.world_emulation
     runs-on: ubuntu-latest
     timeout-minutes: 120
     continue-on-error: true
@@ -414,9 +412,6 @@ jobs:
         run: |
           $NIX_RUN make -C core/embed/sec/slh/tests mutants PYTHON="uv run python" \
             SIGNER=${{ matrix.signer }} MUTATE_ARGS="--jobs 4 --max-minutes 150 --gate --out $PWD/mutants"
-      - name: Summary
-        if: always()
-        run: cat "mutants/mutants-${{ matrix.signer }}.md" >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         if: always()
         with:
