@@ -80,6 +80,7 @@ void fsm_msgCipherKeyValue(const CipherKeyValue *msg) {
 }
 
 #include "ssh_login.h"
+#include "ssh_sig.h"
 
 // Scope this profile to unambiguous ASCII identities that fit the display.
 // The host is a local key label. The device does not authenticate a server.
@@ -88,9 +89,17 @@ static bool ssh_label_valid(const char *s) {
                          "0123456789._-") == strlen(s);
 }
 
-static bool ssh_login_prompt(const SignIdentity *msg, SshView *claimed) {
+// Dispatch between export, SSH login, and SSHSIG. A payload starting
+// with "SSHSIG" goes only to the SSHSIG parser. Anything else goes only
+// to the login parser. *claimed is set for login, *sig for SSHSIG.
+static bool ssh_request_prompt(const SignIdentity *msg, SshView *claimed,
+                               SshSig *sig) {
   const IdentityType *id = &msg->identity;
-  bool login = msg->challenge_hidden.size != 0;
+  *claimed = (SshView){NULL, 0};
+  *sig = (SshSig){SSH_SIG_GIT, {NULL, 0}};
+  bool export_only = msg->challenge_hidden.size == 0;
+  bool is_sig = !export_only && msg->challenge_hidden.size >= 6 &&
+                memcmp(msg->challenge_hidden.bytes, "SSHSIG", 6) == 0;
   if (!id->has_proto || strcmp(id->proto, "ssh") != 0 ||
       !id->has_host || !ssh_label_valid(id->host) ||
       !id->has_user || !ssh_label_valid(id->user) ||
@@ -98,21 +107,38 @@ static bool ssh_login_prompt(const SignIdentity *msg, SshView *claimed) {
   const char *port = id->has_port ? id->port : "";
   if (strlen(port) > 5 || strspn(port, "0123456789") != strlen(port))
     return false;
-  if (login && !ssh_login_parse(msg->challenge_hidden.bytes,
-                                msg->challenge_hidden.size, id->user,
-                                msg->ecdsa_curve_name, claimed)) return false;
-  char account[sizeof(id->user) + sizeof(id->host) + 8], index[20];
+  char account[sizeof(id->user) + sizeof(id->host) + 8], index[20],
+      label[24];
+  const char *heading, *detail_line = NULL;
+  if (is_sig) {
+    if (!ssh_sig_parse(msg->challenge_hidden.bytes,
+                       msg->challenge_hidden.size, sig) ||
+        !ssh_sig_label(sig, label, sizeof(label))) return false;
+    // The host label is a cross-check only. The device derives the label
+    // from the parsed digest. A non-empty mismatch rejects the request.
+    if (msg->has_challenge_visual && msg->challenge_visual[0] &&
+        strcmp(msg->challenge_visual, label) != 0) return false;
+    heading = sig->kind == SSH_SIG_GIT ? _("Sign Git data?")
+                                       : _("Sign message?");
+    detail_line = label;
+  } else if (!export_only) {
+    if (!ssh_login_parse(msg->challenge_hidden.bytes,
+                         msg->challenge_hidden.size, id->user,
+                         msg->ecdsa_curve_name, claimed)) return false;
+    heading = _("Sign SSH login?");
+    if (id->index) {
+      snprintf(index, sizeof(index), "Index %lu", (unsigned long)id->index);
+      detail_line = index;
+    }
+  } else {
+    heading = _("Export SSH key?");
+  }
   snprintf(account, sizeof(account), "%s@%s%s%s", id->user, id->host,
            *port ? ":" : "", port);
-  const char *index_line = NULL;
-  if (id->index) {
-    snprintf(index, sizeof(index), "Index %lu", (unsigned long)id->index);
-    index_line = index;
-  }
   if (oledStringWidth(account, FONT_STANDARD) > OLED_WIDTH) return false;
-  layoutDialogSwipe(NULL, _("Cancel"), login ? _("Sign") : _("Export"), NULL,
-                    login ? _("Sign SSH login?") : _("Export SSH key?"),
-                    msg->ecdsa_curve_name, account, index_line, NULL, NULL);
+  layoutDialogSwipe(NULL, _("Cancel"), export_only ? _("Export") : _("Sign"),
+                    NULL, heading, msg->ecdsa_curve_name, NULL, account,
+                    detail_line, NULL);
   return true;
 }
 
@@ -144,8 +170,9 @@ void fsm_msgSignIdentity(const SignIdentity *msg) {
   CHECK_PIN
 
   SshView claimed = {NULL, 0};
+  SshSig sshsig = {SSH_SIG_GIT, {NULL, 0}};
   if (msg->has_ecdsa_curve_name && ssh_login_algorithm(msg->ecdsa_curve_name)) {
-    if (!ssh_login_prompt(msg, &claimed)) {
+    if (!ssh_request_prompt(msg, &claimed, &sshsig)) {
       fsm_sendFailure(FailureType_Failure_DataError, _("Invalid SSH request"));
       layoutHome();
       return;
@@ -192,7 +219,9 @@ void fsm_msgSignIdentity(const SignIdentity *msg) {
       layoutHome();
       return;
     }
-    layoutProgressSwipe(claimed.n ? _("Signing") : _("Exporting"), 0);
+    layoutProgressSwipe(claimed.n || sshsig.digest.n ? _("Signing")
+                                                  : _("Exporting"),
+                        0);
     // Sign directly into the response: separate public key / signature
     // buffers would overflow the device RAM.
     if (mldsa87_p384_ssh_sign(&ws, seed, 64, hash, msg->challenge_hidden.bytes,
@@ -233,7 +262,9 @@ void fsm_msgSignIdentity(const SignIdentity *msg) {
       layoutHome();
       return;
     }
-    layoutProgressSwipe(claimed.n ? _("Signing") : _("Exporting"), 0);
+    layoutProgressSwipe(claimed.n || sshsig.digest.n ? _("Signing")
+                                                  : _("Exporting"),
+                        0);
     uint8_t pub[97];
     uint8_t sig[96];
     size_t siglen = 0;

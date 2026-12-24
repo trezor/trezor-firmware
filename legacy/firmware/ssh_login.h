@@ -1,6 +1,7 @@
 // Strict RFC 4252 section 7 profile for the two new SSH identity keys.
 // Input is the agent's exact data to sign, without an outer SSH string.
-// No certificate, hostbound, SSHSIG or arbitrary-data fallback.
+// No certificate, hostbound, or arbitrary-data fallback. SSHSIG lives in
+// ssh_sig.h.
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
