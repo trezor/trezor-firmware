@@ -95,8 +95,11 @@ __attribute__((unused)) static void perm_eth(uint64_t s[25]) {
 
 #if SLH_KECCAK_RUNTIME
 static void (*g_perm)(uint64_t s[25]) = PERM_DEFAULT;
+// No permutation selected explicitly: the build's own path (with
+// SLH_KECCAK_NATIVE_THASH, its one-block hashes).
+static bool g_default = true;
 
-bool slh_keccak_select(slh_keccak_impl impl) {
+static bool select_perm(slh_keccak_impl impl) {
   switch (impl) {
     case SLH_KECCAK_IMPL_DEFAULT:
       g_perm = PERM_DEFAULT;
@@ -124,6 +127,12 @@ bool slh_keccak_select(slh_keccak_impl impl) {
   }
 }
 
+bool slh_keccak_select(slh_keccak_impl impl) {
+  if (!select_perm(impl)) return false;
+  g_default = impl == SLH_KECCAK_IMPL_DEFAULT;
+  return true;
+}
+
 static inline void permute(uint64_t *s) {
   slh_keccak_permutations++;
   g_perm(s);
@@ -133,6 +142,31 @@ static inline void permute(uint64_t *s) {
   slh_keccak_permutations++;
   PERM_DEFAULT(s);
 }
+#endif
+
+#if SLH_KECCAK_NATIVE_THASH && SLH_KECCAK_HAVE_BI
+void slh_keccak_bi_thash_20(uint8_t *out, const uint8_t *seed,
+                            const uint8_t *adrs, const uint8_t *in,
+                            size_t inlen);
+
+static bool native_thash(const slh_hash_ctx *hc, uint8_t *out,
+                         const slh_adrs *adrs, const uint8_t *in,
+                         size_t inlen) {
+#if SLH_KECCAK_RUNTIME
+  // A permutation selected explicitly (benchmark controls, the default's
+  // included): the generic sponge on it.
+  if (!g_default) return false;
+#endif
+  if (hc->n != 20 || adrs->len != SLH_ADRS_COMPRESSED ||
+      (inlen != 20 && inlen != 24 && inlen != 40)) {
+    return false;
+  }
+  slh_keccak_permutations++;
+  slh_keccak_bi_thash_20(out, hc->pk_seed, adrs->b, in, inlen);
+  return true;
+}
+#else
+#define native_thash(hc, out, adrs, in, inlen) false
 #endif
 
 void slh_keccak_f1600(uint64_t s[25]) { permute(s); }
@@ -298,6 +332,10 @@ static void prf_next(slh_stream *st, uint8_t *out) {
   static void NAME##_thash(const slh_hash_ctx *hc, uint8_t *out,       \
                            const slh_adrs *adrs, const uint8_t *in,    \
                            size_t inlen) {                             \
+    if (LAYOUT == SLH_ADRS_COMPRESSED &&                               \
+        native_thash(hc, out, adrs, in, inlen)) {                      \
+      return;                                                          \
+    }                                                                  \
     /* sponge_begin sets every field: no zeroing before it. */         \
     SLH_UNINIT slh_keccak_state k;                                     \
     sponge_begin(&k, PAD, RATE, hc, adrs);                             \

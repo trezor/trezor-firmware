@@ -187,9 +187,9 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
     let runtime = define_is("SLH_KECCAK_RUNTIME", "1");
     let device = cfg!(not(feature = "emulator"));
     let mldsa_linked = cfg!(feature = "mldsa44") || cfg!(feature = "mcu_attestation");
-    let chosen = defines.iter().any(|(n, _)| {
-        n == "SLH_KECCAK_MLDSA" || n == "SLH_KECCAK_XKCP" || n == "SLH_KECCAK_ETH"
-    });
+    let chosen = defines
+        .iter()
+        .any(|(n, _)| n == "SLH_KECCAK_MLDSA" || n == "SLH_KECCAK_XKCP" || n == "SLH_KECCAK_ETH");
     if mldsa_linked && !chosen {
         lib.add_define("SLH_KECCAK_MLDSA", Some("1"));
     }
@@ -225,13 +225,35 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         lib.add_define("SLH_KECCAK_HAVE_MLDSA", Some("1"));
     }
     // XKCP's ARMv7-M assembly (xkcp/, public domain), on the device only.
-    if device && (define_is("SLH_KECCAK_XKCP", "1") || runtime) {
+    let xkcp = device && (define_is("SLH_KECCAK_XKCP", "1") || runtime);
+    // leanSPHINCS-160's one-block F, H and WOTS+C hashes on a bit-interleaved
+    // Thumb-2 Keccak (slh_keccak_bi_thumb2.S), on the device unless
+    // SLH_KECCAK_NATIVE_THASH=0; the signer takes them where the build has
+    // leanSPHINCS-160 (slh_config.h), the linker drops them elsewhere.
+    let native_thash = device && !define_is("SLH_KECCAK_NATIVE_THASH", "0");
+    if xkcp || native_thash {
+        // The lane interleaving both use (XKCP's, CC0).
         lib.add_sources_in_dir_with_attrs(
             "slh",
-            ["slh_keccak_xkcp.c", "xkcp/KeccakP-1600-armv7m-24rounds.s"],
+            ["slh_keccak_xkcp.c"],
+            Some(attrs.clone().with_flag(opt)),
+        );
+    }
+    if xkcp {
+        lib.add_sources_in_dir_with_attrs(
+            "slh",
+            ["xkcp/KeccakP-1600-armv7m-24rounds.s"],
             Some(attrs.clone().with_flag(opt)),
         );
         lib.add_define("SLH_KECCAK_HAVE_XKCP", Some("1"));
+    }
+    if native_thash {
+        lib.add_sources_in_dir_with_attrs(
+            "slh",
+            ["slh_keccak_bi_thumb2.S"],
+            Some(attrs.clone().with_flag(opt)),
+        );
+        lib.add_define("SLH_KECCAK_HAVE_BI", Some("1"));
     }
     // hardware-wallet-benchmark's Thumb-2 Keccak (eth/: no licence, not in
     // the repository; eth/fetch.sh downloads it), on the device only.

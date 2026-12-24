@@ -22,7 +22,9 @@
 // of a lane in one word, the odd bits in the next), the permutation, and
 // back. The conversions are XKCP's (KeccakP-1600-inplace32BI.c, CC0).
 
-#include <stdint.h>
+#include <string.h>
+
+#include <sec/slh_hash.h>
 
 void KeccakP1600_Permute_24rounds(uint32_t state[50]);
 
@@ -54,14 +56,65 @@ static inline uint32_t zip(uint32_t x) {
   return x;
 }
 
+static inline void interleave_lane(uint32_t w[2]) {
+  uint32_t lo = unzip(w[0]), hi = unzip(w[1]);
+  w[0] = (lo & 0x0000FFFFu) | (hi << 16);
+  w[1] = (lo >> 16) | (hi & 0xFFFF0000u);
+}
+
+#if SLH_KECCAK_HAVE_BI
+void slh_keccak_bi_f1600(uint32_t state[50]);  // slh_keccak_bi_thumb2.S
+
+// Short leanSPHINCS-160 hashes: 20-byte seed, 22-byte address and a
+// 20-byte F, 24-byte WOTS+C encoding or 40-byte H input. Read the input
+// before writing the digest, since a chain can use the same buffer for both.
+void slh_keccak_bi_thash_20(uint8_t *out, const uint8_t *seed,
+                            const uint8_t *adrs, const uint8_t *in,
+                            size_t inlen) {
+  uint32_t s[50] SLH_UNINIT;
+  uint8_t *block = (uint8_t *)s;
+  const size_t prefix = 20 + SLH_ADRS_COMPRESSED;
+  const size_t len = prefix + inlen;
+  const size_t lanes = len / 8 + 1;
+  __builtin_memcpy(block, seed, 20);
+  __builtin_memcpy(block + 20, adrs, SLH_ADRS_COMPRESSED);
+  if (inlen == 40) {
+    __builtin_memcpy(block + prefix, in, 40);
+  } else {
+    __builtin_memcpy(block + prefix, in, 20);
+    if (inlen == 24) {
+      __builtin_memcpy(block + prefix + 20, in + 20, 4);
+    }
+  }
+  block[len] = 0x01;
+  memset(block + len + 1, 0, 8 * lanes - len - 1);
+
+  for (size_t i = 0; i < lanes; i++) {
+    interleave_lane(s + 2 * i);
+  }
+  memset(s + 2 * lanes, 0, sizeof(s) - 8 * lanes);
+  s[33] = 0x80000000u;  // bit 63 of rate lane 16, in the odd word
+  slh_keccak_bi_f1600(s);
+
+  for (size_t i = 0; i < 2; i++) {
+    uint32_t even = s[2 * i], odd = s[2 * i + 1];
+    uint32_t lo = zip((even & 0xFFFFu) | (odd << 16));
+    uint32_t hi = zip((even >> 16) | (odd & 0xFFFF0000u));
+    __builtin_memcpy(out + 8 * i, &lo, sizeof(lo));
+    __builtin_memcpy(out + 8 * i + sizeof(lo), &hi, sizeof(hi));
+  }
+  uint32_t tail = zip((s[4] & 0xFFFFu) | (s[5] << 16));
+  __builtin_memcpy(out + 16, &tail, sizeof(tail));
+}
+#endif
+
+#if SLH_KECCAK_HAVE_XKCP
 // In place: the lanes' words become the interleaved state and back, so no
 // copy of the state is left anywhere else.
 void slh_keccak_xkcp_f1600(uint64_t s[25]) {
   uint32_t *w = (uint32_t *)s;
   for (int i = 0; i < 25; i++) {
-    uint32_t lo = unzip(w[2 * i]), hi = unzip(w[2 * i + 1]);
-    w[2 * i] = (lo & 0x0000FFFFu) | (hi << 16);
-    w[2 * i + 1] = (lo >> 16) | (hi & 0xFFFF0000u);
+    interleave_lane(w + 2 * i);
   }
   KeccakP1600_Permute_24rounds(w);
   for (int i = 0; i < 25; i++) {
@@ -70,3 +123,4 @@ void slh_keccak_xkcp_f1600(uint64_t s[25]) {
     w[2 * i + 1] = zip((e >> 16) | (o & 0xFFFF0000u));
   }
 }
+#endif
