@@ -59,13 +59,12 @@ fn main() {
     // Only the crate's own builds (the feature, no `defines`) take them as
     // defaults; without the feature the limits stay 7 and 24, and the set
     // of FORS trees done 32 bits wide.
-    let p128f = f("p128f")
-        || (f("defines") && define("SLH_HAVE_128F").is_some_and(|v| v != "0"));
+    let p128f = f("p128f") || (f("defines") && define("SLH_HAVE_128F").is_some_and(|v| v != "0"));
     let own_128f = f("p128f") && !f("defines");
     // Starknet L1's BLAKE2s instantiation (hash::SlhBlake2s): the feature,
     // or SLH_HASH_BLAKE2S=1 as the C signer reads it (off in every profile).
-    let hash_blake2s = f("blake2s")
-        || (f("defines") && define("SLH_HASH_BLAKE2S").is_some_and(|v| v != "0"));
+    let hash_blake2s =
+        f("blake2s") || (f("defines") && define("SLH_HASH_BLAKE2S").is_some_and(|v| v != "0"));
     let max_d = limit("SLH_MAX_D", if own_128f { 22 } else { 7 });
     let max_k = limit("SLH_MAX_K", pick(if own_128f { 33 } else { 24 }, 14));
     // The schemes and the HASH peripheral backend: the features, or with
