@@ -12,13 +12,7 @@ fn eip_sets() -> [Params; 2] {
     let mut l = [0; MAX_D];
     h[..3].copy_from_slice(&[5, 5, 20]);
     l[..3].copy_from_slice(&[5, 5, 10]);
-    let w = |len, w, bulk| WotsParams {
-        len,
-        w,
-        bulk,
-        start: 0,
-        stride: 0,
-    };
+    let w = |len, w, bulk| WotsParams { len, w, bulk };
     let e8141 = Params {
         name: "leansphincs160",
         n: 20,
@@ -64,8 +58,6 @@ fn tiny() -> Params {
             len: 32,
             w: 16,
             bulk: true,
-            start: 0,
-            stride: 0,
         },
         wotsc_sum: 240,
         wotsc_zero: 0,

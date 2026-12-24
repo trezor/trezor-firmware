@@ -757,13 +757,8 @@ impl<R: HashRegs> Backend for Stm32Hash<R> {
         a.set_word(1, keypair);
         let seed = seed_words(hc);
         let mut tops = [0u32; TOPS_LEN * NW];
-        // The chains in p's order, each end at its index.
-        let mut order = [0u8; TOPS_LEN];
-        let mut i = p.first();
-        for o in order[..len].iter_mut() {
-            *o = i as u8;
-            i = p.next(i);
-        }
+        // The chains in index order.
+        let order: [u8; TOPS_LEN] = core::array::from_fn(|i| i as u8);
         let mut ctx = [0u32; 22];
         ctx[..4].copy_from_slice(&seed);
         sk_words_to(hc, &mut ctx[4..8]);

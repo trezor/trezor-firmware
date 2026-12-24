@@ -435,14 +435,13 @@ static int two_fault_test(void) {
   return failed;
 }
 
-#if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
-    SLH_SHUFFLE_CHAINS
+#if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES
 // A fault on a shuffled order: the draw's reduction skipped, or an index
 // out of range or repeated, in either pass, for FORS trees and WOTS
 // chains. Each must be refused and counted, with nothing written past the
 // signature.
 extern uint32_t slh_test_draw_raw, slh_test_order, slh_test_order_at,
-    slh_test_order_fault, slh_test_stride_at;
+    slh_test_order_fault;
 extern uint32_t slh_test_leaf_log[1024], slh_test_leaf_n;
 
 // Part orders drawn for a tree of 2^h leaves (cut 2^5 at a time).
@@ -465,7 +464,7 @@ static int order_fault_test(void) {
   enum { GUARD = 4096 };
   static uint8_t sig[17408 + GUARD];
   // kind 0: the first draw unreduced; 1 a FORS order, 2 a WOTS order, 3 a
-  // layer tree's part order, 4 a leaf's chain stride (not a permutation).
+  // layer tree's part order.
   // fault 1: an index out of range; 2: one repeated; 3 (FORS): the last
   // tree, k - 1, first and second in the order, so the pass's second unit
   // must be the refused one: the tree's own bit of the set of trees done
@@ -480,19 +479,16 @@ static int order_fault_test(void) {
       {2, 2, false, false}, {2, 2, true, false},  {2, 1, false, true},
       {2, 2, false, true},  {3, 1, false, false}, {3, 1, true, false},
       {3, 2, false, false}, {3, 2, true, false},  {3, 1, false, true},
-      {4, 0, false, false}, {4, 0, true, false},
   };
   // What one pass draws: d layer trees, each of 2^h leaves.
-  uint32_t frames = 0, leaves = 0;
+  uint32_t frames = 0;
   for (unsigned j = 0; j < p->d; j++) {
     frames += tree_frames(p->live[j]);
-    leaves += 1u << p->live[j];
   }
   for (size_t c = 0; c < sizeof(cases) / sizeof(*cases); c++) {
     uint32_t kind = cases[c].kind;
     if ((kind == 1 && !SLH_SHUFFLE_FORS) || (kind == 2 && !SLH_SHUFFLE_WOTS) ||
-        (kind == 3 && !SLH_SHUFFLE_LEAVES) ||
-        (kind == 4 && !SLH_SHUFFLE_CHAINS)) {
+        (kind == 3 && !SLH_SHUFFLE_LEAVES)) {
       continue;
     }
     // Redundant passes that sign the WOTS chains part by part, in index
@@ -507,7 +503,7 @@ static int order_fault_test(void) {
     memset(sig, 0, len);
     memset(sig + len, 0xA5, GUARD);
     slh_test_draw_raw = kind == 0;
-    slh_test_order = kind == 4 ? 0 : kind;
+    slh_test_order = kind;
     // The second pass's first order: FORS the second drawn, WOTS the one
     // after the first pass's d layers (the first, where the first pass
     // draws none: SLH_WHOLE_PASS1_HASH), a tree's the one after the first
@@ -517,8 +513,6 @@ static int order_fault_test(void) {
                         : kind == 1      ? 2
                         : kind == 2 ? (SLH_WHOLE_PASS1_HASH ? 1 : p->d + 1u)
                                     : frames + 1;
-    slh_test_stride_at = kind != 4 ? 0 : !cases[c].second ? 1 : leaves + 1;
-    if (kind == 4) slh_test_order_at = 0;
     slh_test_order_fault = cases[c].fault;
     slh_sign_steps steps = SLH_STEPS_FORS_TREES;
     if (!cases[c].plain) steps |= SLH_STEPS_REDUNDANT;
@@ -537,11 +531,8 @@ static int order_fault_test(void) {
     // (the pass's second), not an earlier or a later one.
     bool at_unit = cases[c].fault != 3 ||
                    steps_run == (cases[c].second ? p->k + p->d + 2u : 2u);
-    bool fired = kind == 0   ? slh_test_draw_raw == 0
-                 : kind == 4 ? slh_test_stride_at == 0
-                             : slh_test_order_at == 0;
+    bool fired = kind == 0 ? slh_test_draw_raw == 0 : slh_test_order_at == 0;
     slh_test_draw_raw = slh_test_order = slh_test_order_at = 0;
-    slh_test_stride_at = 0;
     bool guard = true;
     for (size_t i = 0; i < GUARD; i++) guard &= sig[len + i] == 0xA5;
     uint32_t counted = slh_fault_count();
@@ -550,14 +541,12 @@ static int order_fault_test(void) {
            kind == 0   ? "the first draw unreduced"
            : kind == 1 ? "FORS order"
            : kind == 2 ? "WOTS order"
-           : kind == 3 ? "layer-tree part order"
-                       : "leaf chain order",
+                       : "layer-tree part order",
            kind == 0         ? ""
            : cases[c].second ? ", second pass"
                              : ", first pass",
            cases[c].plain ? ", single" : "",
            kind == 0             ? "-"
-           : kind == 4           ? "stride sharing a factor with len"
            : cases[c].fault == 1 ? "index out of range"
            : cases[c].fault == 2 ? "index repeated"
                                  : "the last tree twice, refused at its unit",
@@ -571,12 +560,10 @@ static int order_fault_test(void) {
 }
 #endif
 
-#if SLH_SHUFFLE_LEAVES || SLH_SHUFFLE_CHAINS
+#if SLH_SHUFFLE_LEAVES
 // The layer trees as signing builds them: the first tree's leaves a
 // permutation of all of them, not in index order, and in another order
-// for the next signature; each leaf's chains in a cyclic order with a
-// stride coprime to len, not all in index order; and every backend's WOTS
-// key the same in any chain order.
+// for the next signature.
 static int layer_order_test(void) {
   int failed = 0;
   const slh_params *p = &slh_params_128s;
@@ -586,7 +573,7 @@ static int layer_order_test(void) {
   slh_key key;
   slh_keygen(p, &slh_hash_sha2, &key, seed, NULL);
   static uint8_t sig[17408];
-  unsigned leaves = 1u << p->live[0], len = p->wots.len;
+  unsigned leaves = 1u << p->live[0];
   uint16_t first[2][512];
   bool ok = leaves <= 512;
   for (int run = 0; run < 2 && ok; run++) {
@@ -595,85 +582,19 @@ static int layer_order_test(void) {
                            sizeof(msg), seed, NULL, sig) != 0;
     ok &= slh_test_leaf_n >= leaves;
     uint8_t seen[512] = {0};
-    unsigned in_place = 0, plain_chains = 0;
+    unsigned in_place = 0;
     for (unsigned i = 0; i < leaves && ok; i++) {
-      uint32_t e = slh_test_leaf_log[i];
-      unsigned idx = e & 0xffff, start = (e >> 16) & 0xff, stride = e >> 24;
+      unsigned idx = slh_test_leaf_log[i];
       ok &= idx < leaves && !seen[idx];
       if (!ok) break;
       seen[idx] = 1;
       first[run][i] = (uint16_t)idx;
       in_place += idx == i;
-      if (SLH_SHUFFLE_CHAINS) {
-        unsigned a = stride, b = len;
-        while (b != 0) {
-          unsigned t = a % b;
-          a = b;
-          b = t;
-        }
-        ok &= start < len && stride >= 1 && stride < len && a == 1;
-        plain_chains += start == 0 && stride == 1;
-      }
     }
-    if (SLH_SHUFFLE_LEAVES) ok &= in_place < leaves / 8;
-    if (SLH_SHUFFLE_CHAINS) ok &= plain_chains < leaves / 8;
+    ok &= in_place < leaves / 8;
   }
-  if (SLH_SHUFFLE_LEAVES) {
-    ok &= memcmp(first[0], first[1], leaves * sizeof(uint16_t)) != 0;
-  }
-  printf(
-      "layer-tree orders (leaves a fresh permutation, chains cyclic and "
-      "coprime): %s\n",
-      ok ? "ok" : "FAIL");
-  failed += !ok;
-
-  // Every backend: the same key in any chain order.
-  struct {
-    const slh_hash_vt *vt;
-    uint8_t n;
-    slh_wots_params w;
-  } keys[] = {
-      {&slh_hash_sha2, 16, {35, 16, 0, 0, 0}},
-#if SLH_HASH_SHA2_HW
-      {&slh_hash_sha2_hw_reseed, 16, {35, 16, 0, 0, 0}},
-#endif
-#if SLH_HAVE_LEANSPHINCS128
-      {&slh_hash_keccak, 16, {35, 16, 0, 0, 0}},
-#endif
-#if SLH_HASH_BLAKE2
-      {&slh_hash_blake2, 20, {53, 8, 0, 0, 0}},
-#endif
-#if SLH_HAVE_LEANSPHINCS160
-      {&slh_hash_keccak_c, 20, {40, 16, 1, 0, 0}},
-#endif
-#if SLH_HASH_BLAKE2S
-      {&slh_hash_blake2s, 16, {35, 16, 0, 0, 0}},
-#endif
-  };
-  ok = true;
-  for (size_t b = 0; b < sizeof(keys) / sizeof(*keys); b++) {
-    slh_hash_ctx hc;
-    slh_hash_init(&hc, keys[b].vt, keys[b].n, seed, seed + keys[b].n);
-    uint8_t plain[SLH_MAX_N], again[SLH_MAX_N];
-    slh_wots_leaf(&hc, plain, &keys[b].w, 3, 0x0102030405ull, 9);
-    static const uint8_t orders[][2] = {{11, 4}, {0, 2}, {34, 1}, {200, 77}};
-    for (size_t o = 0; o < sizeof(orders) / sizeof(*orders); o++) {
-      slh_wots_params w = keys[b].w;
-      w.start = orders[o][0];
-      w.stride = orders[o][1];
-      // Strides sharing a factor with len are not orders: skip them.
-      unsigned a = w.stride % w.len, m = w.len;
-      while (m != 0) {
-        unsigned t = a % m;
-        a = m;
-        m = t;
-      }
-      if (w.stride % w.len != 0 && a != 1) continue;
-      slh_wots_leaf(&hc, again, &w, 3, 0x0102030405ull, 9);
-      ok &= memcmp(plain, again, keys[b].n) == 0;
-    }
-  }
-  printf("WOTS keys in any chain order, every backend: %s\n",
+  ok &= memcmp(first[0], first[1], leaves * sizeof(uint16_t)) != 0;
+  printf("layer-tree leaf orders (a fresh permutation): %s\n",
          ok ? "ok" : "FAIL");
   failed += !ok;
   return failed;
@@ -1108,11 +1029,10 @@ int main(int argc, char **argv) {
 #if SLH_COUNT_REFUSALS && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
     failed += count_refusals_test();
 #endif
-#if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
-    SLH_SHUFFLE_CHAINS
+#if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES
     failed += order_fault_test();
 #endif
-#if SLH_SHUFFLE_LEAVES || SLH_SHUFFLE_CHAINS
+#if SLH_SHUFFLE_LEAVES
     failed += layer_order_test();
 #endif
   }

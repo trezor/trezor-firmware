@@ -20,7 +20,7 @@ use crate::config;
 use crate::hash::{Backend, HashCtx, Stream, TreeOut, WotsParams};
 use crate::msg::h_msg;
 use crate::params::Params;
-use crate::platform::{Platform, fault_detected, rand_bits, shuffle, test_order};
+use crate::platform::{Platform, fault_detected, shuffle, test_order};
 use crate::util::{bits, wipe};
 use crate::{Error, Key, MAX_D, MAX_DIGEST, MAX_N, MAX_TREE_H, MAX_WOTS_LEN};
 
@@ -413,8 +413,7 @@ pub(crate) fn wots_leaf_generic<B: Backend + ?Sized>(
             b.prf_next(&mut ps, t);
         }
     }
-    let mut i = p.first();
-    for _ in 0..len {
+    for i in 0..len {
         let node = &mut tops[i * n..i * n + n];
         if !bulk {
             sk.set_word(2, i as u32);
@@ -422,7 +421,6 @@ pub(crate) fn wots_leaf_generic<B: Backend + ?Sized>(
         }
         a.set_word(2, i as u32);
         chain(b, hc, node, &a, 0, u32::from(p.w) - 1);
-        i = p.next(i);
     }
     let mut st = Stream::default();
     b.t_begin(&mut st, hc, &pk);
@@ -701,44 +699,10 @@ fn wots_pk_from_sig<B: Backend + ?Sized>(
 // Hypertree layers
 // ---------------------------------------------------------------------------
 
-/// A random cyclic order of a key's chains (Prest, Thillard): a uniform
-/// start and a stride coprime to len. One RNG word per leaf.
-fn chain_order<P: Platform + ?Sized>(plat: &mut P, w: &mut WotsParams) {
-    let len = u32::from(w.len);
-    if len < 2 {
-        return;
-    }
-    let gcd = |mut a: u32, mut b: u32| {
-        while b != 0 {
-            (a, b) = (b, a % b);
-        }
-        a
-    };
-    let r = rand_bits(plat, 16);
-    let q = rand_bits(plat, 16);
-    let mut stride = 1 + ((q * (len - 1)) >> 16);
-    while gcd(stride, len) != 1 {
-        stride = if stride + 1 < len { stride + 1 } else { 1 };
-    }
-    w.start = ((r * len) >> 16) as u8;
-    w.stride = stride as u8;
-    #[cfg(slh_test_hooks)]
-    {
-        let h = &mut plat.state().hooks;
-        if h.stride_at != 0 {
-            h.stride_at -= 1;
-            if h.stride_at == 0 {
-                w.stride = (2..len).find(|&s| gcd(s, len) != 1).unwrap_or(0) as u8;
-            }
-        }
-    }
-}
-
 /// A layer tree's leaves, its WOTS public keys (`xmss_ctx`): the top
-/// layer's from cache_in, or recorded into cache_out. `sign`: each key's
-/// chains in a random cyclic order (`shuffle-chains`). `plat`: the platform
-/// (signing has one; key generation, in plain order and without delays,
-/// none).
+/// layer's from cache_in, or recorded into cache_out. `sign`: the shuffled
+/// order. `plat`: the platform (signing has one; key generation, in plain
+/// order, none).
 struct Xmss<'a, B: ?Sized, P: ?Sized> {
     p: &'a Params,
     b: &'a B,
@@ -754,21 +718,16 @@ struct Xmss<'a, B: ?Sized, P: ?Sized> {
 impl<B: Backend + ?Sized, P: Platform + ?Sized> Leaves for Xmss<'_, B, P> {
     fn leaf(&mut self, idx: u32, out: &mut [u8]) {
         let n = self.hc.n();
-        let mut w = self.p.wots;
-        // (The test hooks are in the outer block.)
-        #[allow(clippy::collapsible_if)]
-        if let Some(plat) = self.plat.as_deref_mut() {
-            if config::SHUFFLE_CHAINS && self.sign && self.cache_in.is_none() {
-                chain_order(plat, &mut w);
-            }
-            #[cfg(slh_test_hooks)]
-            if self.sign && cfg!(slh_shuffle_any) {
-                let h = &mut plat.state().hooks;
-                if h.leaf_n < h.leaf_log.len() {
-                    h.leaf_log[h.leaf_n] =
-                        idx | u32::from(w.start) << 16 | u32::from(w.stride) << 24;
-                    h.leaf_n += 1;
-                }
+        let w = self.p.wots;
+        #[cfg(slh_test_hooks)]
+        if self.sign
+            && cfg!(slh_shuffle_any)
+            && let Some(plat) = self.plat.as_deref_mut()
+        {
+            let h = &mut plat.state().hooks;
+            if h.leaf_n < h.leaf_log.len() {
+                h.leaf_log[h.leaf_n] = idx;
+                h.leaf_n += 1;
             }
         }
         // A cache holds the leaf at its index (one too short for it: as
@@ -793,7 +752,7 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Leaves for Xmss<'_, B, P> {
 /// subtree (2^live leaves, the first ones) is built; above it the root is
 /// hashed with one surrogate per pruned level. The top layer's leaves come
 /// from cache_in or are recorded into cache_out. `sign`: in the shuffled
-/// orders (`shuffle-leaves`, `shuffle-chains`). False on a faulted order
+/// order (`shuffle-leaves`). False on a faulted order
 /// (counted).
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]

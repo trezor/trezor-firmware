@@ -766,8 +766,6 @@ fn kat(b: &backend_arg!(), blake: bool, out: &mut [[u8; 20]]) -> u32 {
         len: wots.0,
         w: wots.1,
         bulk: false,
-        start: 0,
-        stride: 0,
     };
     trezor_slh::wots_pk(b, &hc, &mut out[5][..n], &w, 4, 0x0a0b0c0d0e, 77);
     n as u32

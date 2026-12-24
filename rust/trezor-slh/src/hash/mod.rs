@@ -110,32 +110,6 @@ pub struct WotsParams {
     /// Secrets from one PRF stream per key and FORS tree, if the backend
     /// has one (leanSPHINCS).
     pub bulk: bool,
-    /// A key's chains in a cyclic order: chain (start + c * stride) mod len
-    /// at step c (0 and 0: index order). The chain ends still enter T_len in
-    /// index order, so the key is the same.
-    pub start: u8,
-    /// See `start`.
-    pub stride: u8,
-}
-
-impl WotsParams {
-    /// The order's first chain.
-    #[inline]
-    pub fn first(&self) -> usize {
-        usize::from(self.start) % usize::from(self.len)
-    }
-
-    /// The chain after `i` in the order.
-    #[inline]
-    pub fn next(&self, i: usize) -> usize {
-        let s = usize::from(self.stride) % usize::from(self.len);
-        let i = i + if s != 0 { s } else { 1 };
-        if i >= usize::from(self.len) {
-            i - usize::from(self.len)
-        } else {
-            i
-        }
-    }
 }
 
 /// Per-key hash context: the seeds plus what the backend precomputes from

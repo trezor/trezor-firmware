@@ -99,13 +99,7 @@ const fn heights<const L: usize>(h: [u8; L]) -> [u8; MAX_D] {
 }
 
 const fn wots(len: u8, w: u8, bulk: bool) -> WotsParams {
-    WotsParams {
-        len,
-        w,
-        bulk,
-        start: 0,
-        stride: 0,
-    }
+    WotsParams { len, w, bulk }
 }
 
 const BASE: Params = Params {

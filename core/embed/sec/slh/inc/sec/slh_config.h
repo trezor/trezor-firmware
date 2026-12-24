@@ -340,14 +340,10 @@
 // The layer trees as signing builds them: the leaves in a random two-level
 // order (the tree cut into 2^5 subtrees built in a random order, each the
 // same way; every slot of the build then holds a uniformly random leaf, for
-// 2^5 nodes per cut level instead of a whole level), and the chains of each
-// leaf's WOTS key in a random cyclic order (a random start and a stride
-// coprime to len, one RNG word per leaf). Keygen keeps the plain order.
+// 2^5 nodes per cut level instead of a whole level). Keygen keeps the plain
+// order.
 #ifndef SLH_SHUFFLE_LEAVES
 #define SLH_SHUFFLE_LEAVES 1
-#endif
-#ifndef SLH_SHUFFLE_CHAINS
-#define SLH_SHUFFLE_CHAINS 1
 #endif
 #if SLH_SHUFFLE_FORS && (SLH_REDUNDANT_PER_STEP || SLH_WHOLE_PASS1_HASH)
 #error "SLH_SHUFFLE_FORS needs a mode that releases FORS trees by place"

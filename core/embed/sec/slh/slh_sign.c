@@ -105,11 +105,9 @@ static uint32_t rand_bits(unsigned k) {
 // index out of range (slh_test_order_fault 1) or equal to its first (2),
 // or starts with its highest index twice (3: the last bit of a set of
 // indices done, refused at the order's second entry).
-// The slh_test_stride_at-th shuffled leaf (from 1) gets a stride sharing a
-// factor with len. slh_test_leaf_log records the first leaves signing
-// builds, index and chain order.
+// slh_test_leaf_log records the first leaves signing builds.
 uint32_t slh_test_draw_raw, slh_test_order, slh_test_order_at,
-    slh_test_order_fault, slh_test_stride_at;
+    slh_test_order_fault;
 uint32_t slh_test_leaf_log[1024], slh_test_leaf_n;
 static void test_order(uint32_t kind, uint8_t *perm, unsigned n) {
   if (slh_test_order != kind || slh_test_order_at == 0 ||
@@ -458,52 +456,13 @@ typedef struct {
   bool sign;                // the shuffled orders
 } xmss_ctx;
 
-#if SLH_SHUFFLE_CHAINS
-static unsigned gcd(unsigned a, unsigned b) {
-  while (b != 0) {
-    unsigned t = a % b;
-    a = b;
-    b = t;
-  }
-  return a;
-}
-
-// A random cyclic order of a key's chains (Prest, Thillard: the chains are
-// independent): a uniform start and a stride coprime to len, so each chain
-// once. One RNG word per leaf, not one per chain.
-static void chain_order(slh_wots_params *w) {
-  unsigned len = w->len;
-  if (len < 2) return;
-  uint32_t r = rand_bits(16), q = rand_bits(16);
-  unsigned stride = 1 + ((q * (len - 1u)) >> 16);
-  while (gcd(stride, len) != 1) stride = stride + 1 < len ? stride + 1 : 1;
-  w->start = (uint8_t)((r * len) >> 16);
-  w->stride = (uint8_t)stride;
-#ifdef SLH_TEST_HOOKS
-  if (slh_test_stride_at != 0 && --slh_test_stride_at == 0) {
-    for (unsigned s = 2; s < len; s++) {
-      if (gcd(s, len) != 1) {
-        w->stride = (uint8_t)s;
-        break;
-      }
-    }
-  }
-#endif
-}
-#endif
-
 static void xmss_leaf(void *ctx, uint32_t idx, uint8_t *out) {
   xmss_ctx *x = ctx;
   size_t n = x->p->n;
   slh_wots_params w = x->p->wots;
-#if SLH_SHUFFLE_CHAINS
-  if (x->sign && x->cache_in == NULL) chain_order(&w);
-#endif
 #if defined(SLH_TEST_HOOKS) && SLH_SHUFFLE_ANY
-  if (x->sign && slh_test_leaf_n < 1024) {
-    slh_test_leaf_log[slh_test_leaf_n++] =
-        idx | (uint32_t)w.start << 16 | (uint32_t)w.stride << 24;
-  }
+  if (x->sign && slh_test_leaf_n < 1024)
+    slh_test_leaf_log[slh_test_leaf_n++] = idx;
 #endif
   if (x->cache_in != NULL) {
     memcpy(out, x->cache_in + idx * n, n);

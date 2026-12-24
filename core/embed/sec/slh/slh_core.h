@@ -173,9 +173,8 @@ static void zip_digit_hash(zip_digits *z, uint32_t c, uint8_t g[32]);
 // ---------------------------------------------------------------------------
 
 // The hardware RNG for nonces and shuffles.
-#define SLH_SHUFFLE_ANY                                          \
-  (SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
-   SLH_SHUFFLE_CHAINS)
+#define SLH_SHUFFLE_ANY \
+  (SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES)
 #if (SLH_HAVE_REDUNDANT && SLH_HARDEN_INFECT) || SLH_SHUFFLE_ANY
 #define SLH_NEED_RNG 1
 static uint32_t slh_rand32(void);
@@ -196,7 +195,7 @@ static void tree_build(const slh_hash_ctx *hc, uint8_t *root, unsigned height,
                        void *lctx, uint8_t *auth, uint32_t auth_leaf);
 // Layer j's root over the kept leaves (pruned levels on top), its auth path
 // of leaf; the top layer's leaves from or into the cache. sign: in the
-// shuffled orders (SLH_SHUFFLE_LEAVES, SLH_SHUFFLE_CHAINS). False on a
+// shuffled order (SLH_SHUFFLE_LEAVES). False on a
 // faulted order (counted).
 static bool layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
                        uint64_t tree, uint32_t leaf, uint8_t *auth,

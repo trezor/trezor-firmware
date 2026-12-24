@@ -8,7 +8,7 @@ what=${1:-test}
 shift || true
 # The crate's defaults (128s and SHRINCS), then every scheme on top for the
 # switch combinations.
-DEFAULTS="sha2,shake,verify,redundant,redundancy-per-root,harden-infect,harden-counts,harden-copy,harden-poison,harden-lockout,shuffle-fors,shuffle-wots,shuffle-leaves,shuffle-chains,shrincs"
+DEFAULTS="sha2,shake,verify,redundant,redundancy-per-root,harden-infect,harden-counts,harden-copy,harden-poison,harden-lockout,shuffle-fors,shuffle-wots,shuffle-leaves,shrincs"
 BASE="$DEFAULTS,bonsai,leansphincs160,leansphincs128,p128-24,stm32-hash"
 NOUNIT="${BASE/redundancy-per-root,/},redundancy-signature"
 FW_LIMITS="SLH_MAX_N=16 SLH_MAX_K=14 SLH_MAX_TREE_H=13 SLH_MAX_WOTS_LEN=35"
@@ -27,7 +27,6 @@ CONFIGS=(
   "fault-store|$BASE,fault-store"
   "count-refusals-store-small|$BASE,count-refusals,fault-store,small"
   "no-shuffle-leaves|${BASE/shuffle-leaves,/}"
-  "no-shuffle-chains|${BASE/,shuffle-chains/}"
   "no-verify-whole|${NOUNIT/verify,/}"
   "progress-by-steps|$BASE,progress-by-steps"
   "no-infect|${BASE/harden-infect,/}"
@@ -35,7 +34,7 @@ CONFIGS=(
   "no-copy|${BASE/harden-copy,/}"
   "no-poison|${BASE/harden-poison,/}"
   "no-lockout|${BASE/harden-lockout,/}"
-  "no-redundant|sha2,shake,verify,shuffle-wots,shuffle-leaves,shuffle-chains,shrincs,bonsai,leansphincs160,leansphincs128,stm32-hash"
+  "no-redundant|sha2,shake,verify,shuffle-wots,shuffle-leaves,shrincs,bonsai,leansphincs160,leansphincs128,stm32-hash"
   "extern|$BASE,count-refusals,extern-host"
   "extern-small|$BASE,count-refusals,extern-host,small"
   # The other redundancy modes with the image's primitives (a mode's
@@ -47,7 +46,7 @@ CONFIGS=(
   "no-verify|${BASE/verify,/}"
   "no-shuffle-fors|${BASE/shuffle-fors,/}"
   "no-shuffle-wots|${BASE/shuffle-wots,/}"
-  "no-shuffles|${BASE/shuffle-fors,shuffle-wots,shuffle-leaves,shuffle-chains,/}"
+  "no-shuffles|${BASE/shuffle-fors,shuffle-wots,shuffle-leaves,/}"
   "no-hardening|${BASE/harden-infect,harden-counts,harden-copy,harden-poison,harden-lockout,/}"
   "all-off|sha2,shake,verify,shrincs,bonsai,leansphincs160,leansphincs128,stm32-hash"
   "all-off-small|sha2,shake,verify,shrincs,stm32-hash,small"

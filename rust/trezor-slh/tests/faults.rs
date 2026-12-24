@@ -545,14 +545,11 @@ fn tree_frames(h: u32) -> u32 {
 
 /// A fault on a shuffled order: the draw's reduction skipped, or an index
 /// out of range or repeated, in either pass, for FORS trees, WOTS chains
-/// and layer trees, or a chain stride sharing a factor with len. Each must
-/// be refused and counted, with nothing written past the signature.
+/// and layer trees. Each must be refused and counted, with nothing written
+/// past the signature.
 #[test]
 fn order_faults() {
-    let any = config::SHUFFLE_FORS
-        || config::SHUFFLE_WOTS
-        || config::SHUFFLE_LEAVES
-        || config::SHUFFLE_CHAINS;
+    let any = config::SHUFFLE_FORS || config::SHUFFLE_WOTS || config::SHUFFLE_LEAVES;
     if !any {
         return;
     }
@@ -563,12 +560,12 @@ fn order_faults() {
     let len = p.sig_bytes();
     const GUARD: usize = 4096;
     // kind 0: the first draw unreduced; 1 a FORS order, 2 a WOTS order, 3 a
-    // layer tree's part order, 4 a leaf's chain stride. fault 1: an index
+    // layer tree's part order. fault 1: an index
     // out of range; 2: one repeated; 3 (FORS): the last tree, k - 1, first
     // and second in the order, so the pass's second unit must be the
     // refused one: the tree's own bit of the set of trees done (bit 32 of
     // SLH-DSA-*-128f's), not another tree's.
-    let cases: [(u32, u32, bool, bool); 20] = [
+    let cases: [(u32, u32, bool, bool); 18] = [
         (0, 0, false, false),
         (1, 1, false, false),
         (1, 1, true, false),
@@ -587,14 +584,11 @@ fn order_faults() {
         (3, 2, false, false),
         (3, 2, true, false),
         (3, 1, false, true),
-        (4, 0, false, false),
-        (4, 0, true, false),
     ];
     let d = u32::from(p.d);
     let frames: u32 = (0..p.d as usize)
         .map(|j| tree_frames(u32::from(p.live[j])))
         .sum();
-    let leaves: u32 = (0..p.d as usize).map(|j| 1u32 << p.live[j]).sum();
     for (kind, fault, second, plain) in cases {
         let off = (kind == 1 && !config::SHUFFLE_FORS)
             || (kind == 2 && !config::SHUFFLE_WOTS)
@@ -602,7 +596,6 @@ fn order_faults() {
             // WOTS order is drawn (the C's case list fails here).
             || (kind == 2 && !plain && config::REDUNDANT_PER_STEP)
             || (kind == 3 && !config::SHUFFLE_LEAVES)
-            || (kind == 4 && !config::SHUFFLE_CHAINS)
             || (!plain && !config::HAVE_REDUNDANT);
         if off {
             continue;
@@ -610,7 +603,7 @@ fn order_faults() {
         let mut plat = Mock::new();
         let h = &mut plat.state.hooks;
         h.draw_raw = kind == 0;
-        h.order = if kind == 4 { 0 } else { kind };
+        h.order = kind;
         h.order_at = match (second, kind) {
             (false, _) => 1,
             (true, 1) => 2,
@@ -620,14 +613,6 @@ fn order_faults() {
             (true, 2) => d + 1,
             _ => frames + 1,
         };
-        h.stride_at = match (kind, second) {
-            (4, false) => 1,
-            (4, true) => leaves + 1,
-            _ => 0,
-        };
-        if kind == 4 {
-            h.order_at = 0;
-        }
         h.order_fault = fault;
         let mut sig = vec![0u8; len + GUARD];
         sig[len..].fill(0xa5);
@@ -649,10 +634,10 @@ fn order_faults() {
             |_, _, _| {},
         );
         let h = &plat.state.hooks;
-        let fired = match kind {
-            0 => !h.draw_raw,
-            4 => h.stride_at == 0,
-            _ => h.order_at == 0,
+        let fired = if kind == 0 {
+            !h.draw_raw
+        } else {
+            h.order_at == 0
         };
         let guard = sig[len..].iter().all(|&x| x == 0xa5);
         let what = format!("kind {kind} fault {fault} second {second} plain {plain}");

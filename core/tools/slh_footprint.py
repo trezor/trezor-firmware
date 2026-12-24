@@ -173,8 +173,7 @@ BUILT_IN = (
     (
         "shuffles",
         "shuffles per pass, all of them",
-        "SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0 SLH_SHUFFLE_LEAVES=0 "
-        "SLH_SHUFFLE_CHAINS=0",
+        "SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0 SLH_SHUFFLE_LEAVES=0",
     ),
     (
         "shuffle_fors_wots",
@@ -185,11 +184,6 @@ BUILT_IN = (
         "shuffle_leaves",
         "  layer-tree leaf order (two-level)",
         "SLH_SHUFFLE_LEAVES=0",
-    ),
-    (
-        "shuffle_chains",
-        "  chain order in each layer-tree leaf",
-        "SLH_SHUFFLE_CHAINS=0",
     ),
     (
         "verify",

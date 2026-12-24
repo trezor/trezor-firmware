@@ -42,7 +42,7 @@ def parse(path):
         if line.startswith("# build"):
             ws = line.split()
             run["mode"] = ws[2]
-            for key in ("verify", "fors", "wots", "leaves", "chains"):
+            for key in ("verify", "fors", "wots", "leaves"):
                 run["flags"][key] = int(ws[ws.index(key) + 1])
         elif line.startswith("# pass 1 calls by place:"):
             w = line.split(":", 1)[1].split()
@@ -74,7 +74,7 @@ def analytic_same(place, run):
     if place == "wots_sig":
         return 1 / LEN if f["wots"] and not step else 1.0
     if place == "leaf":
-        return (1 / LEAVES if f["leaves"] else 1.0) * (1 / LEN if f["chains"] else 1.0)
+        return 1 / LEAVES if f["leaves"] else 1.0
     if place == "T_len":
         return 1 / LEAVES if f["leaves"] else 1.0
     if place == "node":
@@ -107,7 +107,7 @@ def main():
 
     pr("## Outcomes (uniform offsets over a pass)\n")
     pr(
-        "| build | mode | verify | shuffles F/W/L/C | model | n | refused | "
+        "| build | mode | verify | shuffles F/W/L | model | n | refused | "
         "clean | leak [95% CI] | valid | invalid | partial | one-time key exposed |"
     )
     pr("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
@@ -119,7 +119,7 @@ def main():
         f = r["flags"]
         pr(
             f"| {b} | {r['mode']} | {f['verify']} | {f['fors']}{f['wots']}"
-            f"{f['leaves']}{f['chains']} | {m} | {n} | "
+            f"{f['leaves']} | {m} | {n} | "
             f"{c['refused']} | {c['clean']} | {pct(leak, n)} | "
             f"{c['leak_valid']} | {c['leak_invalid']} | {c['leak_partial']} | "
             f"{sum(exposes(x) for x in t)} |"
@@ -194,12 +194,7 @@ def main():
     for (b, m), r in runs.items():
         if m == "chain":
             continue
-        base = (
-            b.replace("_nofors", "")
-            .replace("_nowots", "")
-            .replace("_noleaves", "")
-            .replace("_nochains", "")
-        )
+        base = b.replace("_nofors", "").replace("_nowots", "").replace("_noleaves", "")
         base = base if base.endswith("_noshuf") else base + "_noshuf"
         ref = runs.get((base, m))
         t = r["trials"]

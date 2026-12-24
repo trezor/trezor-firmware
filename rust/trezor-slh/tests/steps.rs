@@ -25,8 +25,6 @@ fn tiny(bulk: bool) -> Params {
             len: 32,
             w: 16,
             bulk,
-            start: 0,
-            stride: 0,
         },
         wotsc_sum: 240,
         wotsc_zero: 0,
@@ -285,18 +283,16 @@ fn secure_output_buffer() {
 }
 
 /// The layer trees as signing builds them: the first tree's leaves a fresh
-/// permutation, not in index order, another for the next signature; each
-/// leaf's chains in a cyclic order with a stride coprime to len.
+/// permutation, not in index order, another for the next signature.
 #[test]
 fn layer_orders() {
-    if !config::SHUFFLE_LEAVES && !config::SHUFFLE_CHAINS {
+    if !config::SHUFFLE_LEAVES {
         return;
     }
     let p = &PARAMS_128S;
     let key = trezor_slh::keygen(p, &Sha2, &seed(p), None).unwrap();
     let mut sig = vec![0u8; p.sig_bytes()];
     let leaves = 1usize << p.live[0];
-    let len = u32::from(p.wots.len);
     let mut plat = Mock::new();
     let mut first = [vec![], vec![]];
     for run in &mut first {
@@ -314,31 +310,15 @@ fn layer_orders() {
         .unwrap();
         assert!(plat.state.hooks.leaf_n >= leaves);
         let mut seen = vec![false; leaves];
-        let (mut in_place, mut plain_chains) = (0, 0);
+        let mut in_place = 0;
         for i in 0..leaves {
-            let e = plat.state.hooks.leaf_log[i];
-            let (idx, start, stride) = ((e & 0xffff) as usize, (e >> 16) & 0xff, e >> 24);
+            let idx = plat.state.hooks.leaf_log[i] as usize;
             assert!(idx < leaves && !seen[idx]);
             seen[idx] = true;
             run.push(idx);
             in_place += usize::from(idx == i);
-            if config::SHUFFLE_CHAINS {
-                let (mut a, mut b) = (stride, len);
-                while b != 0 {
-                    (a, b) = (b, a % b);
-                }
-                assert!(start < len && (1..len).contains(&stride) && a == 1);
-                plain_chains += usize::from(start == 0 && stride == 1);
-            }
         }
-        if config::SHUFFLE_LEAVES {
-            assert!(in_place < leaves / 8);
-        }
-        if config::SHUFFLE_CHAINS {
-            assert!(plain_chains < leaves / 8);
-        }
+        assert!(in_place < leaves / 8);
     }
-    if config::SHUFFLE_LEAVES {
-        assert_ne!(first[0], first[1]);
-    }
+    assert_ne!(first[0], first[1]);
 }

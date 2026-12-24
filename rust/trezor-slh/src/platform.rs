@@ -8,8 +8,8 @@
     allow(dead_code, unused_imports, unused_variables, unused_mut)
 )]
 
-pub use crate::steps::SessionData;
 use crate::config;
+pub use crate::steps::SessionData;
 
 /// The signer's state that the C keeps in globals: the detections since
 /// boot, the refusal-counting marks and the RNG pool. The platform owns it
@@ -105,9 +105,7 @@ pub struct TestHooks {
     /// order starts with its highest index twice (the last bit of a set
     /// of indices done: refused at the order's second entry).
     pub order_fault: u32,
-    /// The shuffled leaf (from 1) that gets a stride sharing a factor.
-    pub stride_at: u32,
-    /// The first leaves signing builds: index | start << 16 | stride << 24.
+    /// The first leaves signing builds, their indices.
     pub leaf_log: [u32; 1024],
     /// Entries in `leaf_log`.
     pub leaf_n: usize,
@@ -140,7 +138,6 @@ impl TestHooks {
             order: 0,
             order_at: 0,
             order_fault: 0,
-            stride_at: 0,
             leaf_log: [0; 1024],
             leaf_n: 0,
             parts: [TestPart {
