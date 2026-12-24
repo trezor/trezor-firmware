@@ -152,19 +152,39 @@ def test_sign(session: Session):
     )
 
 
+def _field(data: bytes) -> bytes:
+    return struct.pack(">I", len(data)) + data
+
+
+def _login_request(session, identity, curve: str) -> bytes:
+    exported = misc.sign_identity(
+        session, identity, b"", "", ecdsa_curve_name=curve
+    )
+    assert not exported.signature
+    key = bytes(exported.public_key)
+    if curve == "mldsa87-p384":
+        algorithm = b"ssh-mldsa87-p384"
+    else:
+        algorithm = b"ecdsa-sha2-" + curve.encode()
+        key = _field(algorithm) + _field(curve.encode()) + _field(key)
+    return (
+        _field(bytes(range(32))) + b"\x32" + _field(identity.user.encode())
+        + _field(b"ssh-connection") + _field(b"publickey") + b"\x01"
+        + _field(algorithm) + _field(key)
+    )
+
+
 @pytest.mark.models("legacy")
 @pytest.mark.setup_client(mnemonic=MNEMONIC12)
 def test_sign_nistp384_ssh(session: Session):
     # P-384 (ecdsa-sha2-nistp384) is legacy-only: 48-byte keys have no
     # BIP32 path, so the device derives them from the seed and the
     # identity hash. Signature must verify as ECDSA/SHA-384 on SECP384R1.
-    hidden = bytes.fromhex(
-        "cd8552569d6e4509266ef137584d1e62c7579b5b8ed69bbafa4b864c6521e7c2"
-    )
     visual = "2015-03-23 17:39:22"
     identity = messages.IdentityType(
         proto="ssh", user="satoshi", host="bitcoin.org", port="", path="", index=47
     )
+    hidden = _login_request(session, identity, "nistp384")
     sig = misc.sign_identity(
         session, identity, hidden, visual, ecdsa_curve_name="nistp384"
     )
@@ -241,13 +261,11 @@ def test_sign_mldsa87_p384_ssh(session: Session):
     # ML-DSA-87 + P-384 composite (ssh-mldsa87-p384) is legacy-only:
     # the device derives both components from the seed and the identity
     # hash. The public key and signature are complete SSH blobs.
-    hidden = bytes.fromhex(
-        "cd8552569d6e4509266ef137584d1e62c7579b5b8ed69bbafa4b864c6521e7c2"
-    )
     visual = "2015-03-23 17:39:22"
     identity = messages.IdentityType(
         proto="ssh", user="satoshi", host="bitcoin.org", port="", path="", index=47
     )
+    hidden = _login_request(session, identity, "mldsa87-p384")
     sig = misc.sign_identity(
         session, identity, hidden, visual, ecdsa_curve_name="mldsa87-p384"
     )
@@ -277,18 +295,28 @@ def test_sign_mldsa87_p384_ssh(session: Session):
 @pytest.mark.setup_client(mnemonic=MNEMONIC12)
 @pytest.mark.parametrize("hidden", [b"x", b"hello world"])
 def test_sign_mldsa87_p384_ssh_short_challenge(session: Session, hidden: bytes):
-    # Minimal and human-readable challenges: the device must sign any
-    # hidden length, not only the SSH-sized ones.
-    visual = "2015-03-23 17:39:22"
-    identity = messages.IdentityType(
-        proto="ssh", user="kant", host="breza.k", port="", path="", index=47
-    )
-    sig = misc.sign_identity(
-        session, identity, hidden, visual, ecdsa_curve_name="mldsa87-p384"
-    )
-    assert len(sig.public_key) == 2717
-    assert 0 < len(sig.signature) <= 4757
-    _verify_mldsa87_p384(bytes(sig.public_key), bytes(sig.signature), hidden)
+    # Non-login challenges are rejected for the new SSH keys.
+    identity = messages.IdentityType(proto="ssh", user="kant", host="breza.k")
+    with pytest.raises(exceptions.TrezorFailure, match="DataError"):
+        misc.sign_identity(
+            session, identity, hidden, "Login", ecdsa_curve_name="mldsa87-p384"
+        )
+
+
+@pytest.mark.models("legacy")
+@pytest.mark.setup_client(mnemonic=MNEMONIC12)
+@pytest.mark.parametrize("curve", ["nistp384", "mldsa87-p384"])
+def test_login_binding(session: Session, curve: str):
+    identity = messages.IdentityType(proto="ssh", user="kant", host="breza.k")
+    req = _login_request(session, identity, curve)
+    for invalid in (
+        req[:-1], req + b"x", req.replace(b"kant", b"alex", 1),
+        req[:-1] + bytes([req[-1] ^ 1]),
+    ):
+        with pytest.raises(exceptions.TrezorFailure, match="DataError"):
+            misc.sign_identity(
+                session, identity, invalid, "Login", ecdsa_curve_name=curve
+            )
 
 
 @pytest.mark.models("legacy")
@@ -296,11 +324,11 @@ def test_sign_mldsa87_p384_ssh_short_challenge(session: Session, hidden: bytes):
 def test_sign_mldsa87_p384_ssh_large_challenge(session: Session):
     # The SSH agent signs the USERAUTH_REQUEST packet, which embeds the
     # 2717-byte public key blob, so the hidden challenge is ~2.9 KB.
-    hidden = bytes((i * 7 + 1) % 256 for i in range(2900))
     visual = "2015-03-23 17:39:22"
     identity = messages.IdentityType(
         proto="ssh", user="kant", host="breza.k", port="", path="", index=47
     )
+    hidden = _login_request(session, identity, "mldsa87-p384")
     sig = misc.sign_identity(
         session, identity, hidden, visual, ecdsa_curve_name="mldsa87-p384"
     )
@@ -323,9 +351,7 @@ def test_sign_nistp_empty_challenge_exports_pubkey_only(
     identity = messages.IdentityType(
         proto="ssh", user="satoshi", host="bitcoin.org", port="", path="", index=47
     )
-    hidden = bytes.fromhex(
-        "cd8552569d6e4509266ef137584d1e62c7579b5b8ed69bbafa4b864c6521e7c2"
-    )
+    hidden = _login_request(session, identity, curve_name)
     signed = misc.sign_identity(
         session, identity, hidden, visual, ecdsa_curve_name=curve_name
     )
