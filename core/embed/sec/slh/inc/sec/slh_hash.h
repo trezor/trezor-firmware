@@ -93,8 +93,9 @@
 #endif
 
 // The HASH driver's WOTS frame: 35 chains (SLH-DSA-128s, SHRINCS), 68 with
-// SLH-DSA-*-128-24 (w 4).
-#define SLH_HW_WOTS_LEN (SLH_HAVE_128_24 ? 68 : 35)
+// SLH-DSA-*-128-24 (w 4), 53 with the SHA-256 versions of Bonsai and
+// leanSPHINCS-160 (SLH_HAVE_SHA2HW_SETS: Bonsai's 53, w 8).
+#define SLH_HW_WOTS_LEN (SLH_HAVE_128_24 ? 68 : SLH_HAVE_SHA2HW_SETS ? 53 : 35)
 
 // The core's generic chain and WOTS key: for the backends without those
 // slots (all but the HASH peripheral's) and WOTS keys longer than the HASH

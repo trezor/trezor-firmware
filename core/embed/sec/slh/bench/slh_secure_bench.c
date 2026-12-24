@@ -92,8 +92,22 @@ static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
     5,
 #endif
 #if SLH_KECCAK_RUNTIME
-    [SLH_SECURE_KECCAK_IMPL_FIRST] = 3, 4, 3, 4, 3, 4, 3, 4,
-    3, 4, 3, 4, 3, 4, 3, 4,
+    [SLH_SECURE_KECCAK_IMPL_FIRST] = 3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
 #endif
 };
 
@@ -148,6 +162,10 @@ static const slh_params *const params_list[SLH_SECURE_PARAMS_COUNT] = {
 #endif
 #if SLH_HAVE_128F
     &slh_params_128f,
+#endif
+#if SLH_HAVE_SHA2HW_SETS
+    [SLH_SECURE_BONSAI_SHA2HW] = &slh_params_bonsai_sha2hw,
+    &slh_params_leansphincs160_sha2hw,
 #endif
 };
 
@@ -599,7 +617,7 @@ static volatile uint32_t g_busy;  // BUSY_W while an operation runs
 // defines say so (SLH_RUST_EXTERN_KECCAK=0, or SLH_RUST_EXTERN=0 alone; a
 // variant preset that leaves the image's out is not seen here).
 #if (defined(SLH_RUST_EXTERN_KECCAK) && !SLH_RUST_EXTERN_KECCAK) || \
-    (defined(SLH_RUST_EXTERN) && !SLH_RUST_EXTERN &&             \
+    (defined(SLH_RUST_EXTERN) && !SLH_RUST_EXTERN &&                \
      !defined(SLH_RUST_EXTERN_KECCAK))
 #define RUST_OWN_KECCAK 1
 #else
@@ -916,7 +934,6 @@ static void rust_note(uint32_t op, uint32_t why, uint32_t step, uint32_t done,
   g_rust_diag[g_rust_inst].error =
       op << 28 | (why & 0xf) << 24 | (step & 0xfff) << 12 | permille;
 }
-
 
 // Whether the image has the Rust variant.
 static bool rust_instance(uint32_t *variant) {

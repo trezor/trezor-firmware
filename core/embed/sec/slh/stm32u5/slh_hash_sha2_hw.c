@@ -107,6 +107,7 @@ static void write_words(const uint8_t *in, size_t len) {
   "]\n"                              \
   "str %[a], [%[din]]\n"             \
   "str %[b], [%[din]]\n"
+#define ZERO1 "str %[a], [%[din]]\n"
 #define ZERO4            \
   "str %[a], [%[din]]\n" \
   "str %[a], [%[din]]\n" \
@@ -125,19 +126,31 @@ INLINE void begin(const slh_hash_ctx *hc, uint32_t w0) {
 
 // The same for the hot digests (chains, FORS leaves, tree nodes), the seed
 // block as inline assembly: in C, GCC reloads the loop-invariant block word
-// by word from a stack copy. PK.seed is four words, the rest zeros,
-// written from a register.
+// by word from a stack copy. PK.seed is four words (five with
+// SLH_HAVE_SHA2HW_SETS, n = 20; the block's fifth word is zero where
+// n = 16), the rest zeros, written from a register.
+#define SEED_WORDS (SLH_HAVE_SHA2HW_SETS ? 5 : 4)
 INLINE void begin_hot(const uint32_t block[16], uint32_t w0) {
   hw_init();
 #ifdef SLH_HW_MOCK
-  for (unsigned i = 0; i < 16; i++) hw_din(i < 4 ? block[i] : 0);
+  for (unsigned i = 0; i < 16; i++) hw_din(i < SEED_WORDS ? block[i] : 0);
 #else
   volatile uint32_t *din = &HASH->DIN;
   uint32_t a, b;
+#if SLH_HAVE_SHA2HW_SETS
+  __asm volatile(SEED_PAIR(0) SEED_PAIR(8)
+                 "ldr %[a], [%[src], #16]\n"
+                 "str %[a], [%[din]]\n"
+                 "mov %[a], #0\n" ZERO4 ZERO4 ZERO1 ZERO1 ZERO1
+                 : [a] "=&r"(a), [b] "=&r"(b)
+                 : [src] "r"(block), [din] "r"(din)
+                 : "memory");
+#else
   __asm volatile(SEED_PAIR(0) SEED_PAIR(8) "mov %[a], #0\n" ZERO4 ZERO4 ZERO4
                  : [a] "=&r"(a), [b] "=&r"(b)
                  : [src] "r"(block), [din] "r"(din)
                  : "memory");
+#endif
 #endif
   hw_din(w0);
   wait_flag(HASH_FLAG_DINIS);
@@ -351,24 +364,63 @@ static void hash_long(const slh_hash_ctx *hc, const uint32_t aw[6],
 // ---------------------------------------------------------------------------
 
 #define WORDS(n) (((n) + 3) / 4)  // n % 4 = 2: the last word half used
-#define MAX_WORDS 4
 #define FOR_EACH_N(X) X(16)
+// n = 16 (the SHA-2 sets). With SLH_HAVE_SHA2HW_SETS (the SHA-256 versions
+// of Bonsai and leanSPHINCS-160, benchmark builds) also 20, by the same
+// routines: their four value words unrolled as for 16, a fifth after them
+// where the call is for n = 20 (g_wide, set by each slot): 16 + 4, the last
+// four bytes the slower part, and no second build of each routine. NV(n):
+// the call's n (a constant without the switch).
+#if SLH_HAVE_SHA2HW_SETS
+#define MAX_WORDS 5
+// The value-word buffers start zeroed: the fifth word is read and written
+// only where WIDE(), which a slot sets once before its routines run, but
+// GCC cannot see that the flag holds across the engine's volatile accesses.
+#define VW_ZERO = {0}
+static uint32_t g_wide;
+#define WIDE() (g_wide != 0)
+#define SET_WIDE(hc) (g_wide = (hc)->n == 20)
+#define WIDE_CASE case 20:
+#define NV(k) (hc->n)
+#else
+#define MAX_WORDS 4
+#define VW_ZERO
+#define WIDE() 0
+#define SET_WIDE(hc) ((void)0)
+#define WIDE_CASE
+#define NV(k) (k)
+#endif
+// A statement over the value words i of n, then the fifth (i = 4) where
+// WIDE().
+#define VALUE_WORDS(i, n, ...)                                        \
+  do {                                                                \
+    _Pragma("GCC unroll 5") for (unsigned i = 0; i < WORDS(n); i++) { \
+      __VA_ARGS__;                                                    \
+    }                                                                 \
+    if (WIDE()) {                                                     \
+      const unsigned i = WORDS(n);                                    \
+      __VA_ARGS__;                                                    \
+    }                                                                 \
+  } while (0)
 
 // The n-byte value v as data after ADRSc, which is 22 bytes: each value
 // word is split across two writes, after carry (the hash address's bottom
 // half). Then the digest back into v.
 INLINE void value_digest(unsigned n, uint32_t carry, uint32_t v[MAX_WORDS]) {
+  if (n % 4 == 0) {
+    VALUE_WORDS(i, n, hw_din(carry | v[i] << 16); carry = v[i] >> 16);
+  } else {
 #pragma GCC unroll 5
-  for (unsigned i = 0; i < n / 4; i++) {
-    hw_din(carry | v[i] << 16);
-    carry = v[i] >> 16;
+    for (unsigned i = 0; i < n / 4; i++) {
+      hw_din(carry | v[i] << 16);
+      carry = v[i] >> 16;
+    }
   }
   // n % 4 = 2: the half word ends the message on a whole word.
   hw_din(n % 4 != 0 ? carry | v[n / 4] << 16 : carry);
   hw_dcal(8 * ((SLH_ADRS_COMPRESSED + n) % 4));
   wait_flag(HASH_FLAG_DCIS);
-#pragma GCC unroll 5
-  for (unsigned i = 0; i < WORDS(n); i++) v[i] = __REV(hw_hr(i));
+  VALUE_WORDS(i, n, v[i] = __REV(hw_hr(i)));
 }
 
 // Seed block and ADRSc words 0..4, the hash address rh (big-endian) in the
@@ -392,12 +444,10 @@ INLINE void digest(const uint32_t seed[16], unsigned n, const uint32_t aw[6],
 
 INLINE void chain_tmpl(const uint32_t seed[16], unsigned n, uint32_t d[],
                        const uint32_t aw[6], uint32_t h, uint32_t steps) {
-  uint32_t v[MAX_WORDS];
-#pragma GCC unroll 5
-  for (unsigned i = 0; i < WORDS(n); i++) v[i] = d[i];
+  uint32_t v[MAX_WORDS] VW_ZERO;
+  VALUE_WORDS(i, n, v[i] = d[i]);
   for (uint32_t end = h + steps; h != end; h++) digest(seed, n, aw, h, v);
-#pragma GCC unroll 5
-  for (unsigned i = 0; i < WORDS(n); i++) d[i] = v[i];
+  VALUE_WORDS(i, n, d[i] = v[i]);
 }
 
 // The PRF and FORS-leaf digests: inline (fast) or one shared copy (small:
@@ -417,25 +467,21 @@ __attribute__((noinline)) static void digest_leaf(const uint32_t seed[16],
 // A WOTS chain's secret, PRF(SK.seed) at prf_aw.
 INLINE void prf_tmpl(const uint32_t seed[16], unsigned n, uint32_t d[],
                      const uint32_t sk[], const uint32_t prf_aw[6]) {
-  uint32_t v[MAX_WORDS];
-#pragma GCC unroll 5
-  for (unsigned i = 0; i < WORDS(n); i++) v[i] = sk[i];
+  uint32_t v[MAX_WORDS] VW_ZERO;
+  VALUE_WORDS(i, n, v[i] = sk[i]);
   digest_leaf(seed, n, prf_aw, 0, v);
-#pragma GCC unroll 5
-  for (unsigned i = 0; i < WORDS(n); i++) d[i] = v[i];
+  VALUE_WORDS(i, n, d[i] = v[i]);
 }
 
 // F(PRF(SK.seed)) at FORS index idx.
 INLINE void fors_leaf_tmpl(const uint32_t seed[16], unsigned n, uint32_t d[],
                            const uint32_t sk[], const uint32_t prf_aw[6],
                            const uint32_t leaf_aw[6], uint32_t idx) {
-  uint32_t v[MAX_WORDS];
-#pragma GCC unroll 5
-  for (unsigned i = 0; i < WORDS(n); i++) v[i] = sk[i];
+  uint32_t v[MAX_WORDS] VW_ZERO;
+  VALUE_WORDS(i, n, v[i] = sk[i]);
   digest_leaf(seed, n, prf_aw, idx, v);
   digest_leaf(seed, n, leaf_aw, idx, v);
-#pragma GCC unroll 5
-  for (unsigned i = 0; i < WORDS(n); i++) d[i] = v[i];
+  VALUE_WORDS(i, n, d[i] = v[i]);
 }
 
 // H of the nodes left || right (2n bytes, a whole number of words).
@@ -444,16 +490,8 @@ INLINE void h_tmpl(const uint32_t seed[16], unsigned n, uint32_t d[],
                    const uint32_t right[], uint32_t h) {
   uint32_t carry = begin_adrs(seed, aw, h);
   if (n % 4 == 0) {
-#pragma GCC unroll 5
-    for (unsigned i = 0; i < n / 4; i++) {
-      hw_din(carry | left[i] << 16);
-      carry = left[i] >> 16;
-    }
-#pragma GCC unroll 5
-    for (unsigned i = 0; i < n / 4; i++) {
-      hw_din(carry | right[i] << 16);
-      carry = right[i] >> 16;
-    }
+    VALUE_WORDS(i, n, hw_din(carry | left[i] << 16); carry = left[i] >> 16);
+    VALUE_WORDS(i, n, hw_din(carry | right[i] << 16); carry = right[i] >> 16);
   } else {  // right starts in the middle of a word
     uint32_t x[2 * MAX_WORDS];
 #pragma GCC unroll 5
@@ -472,8 +510,7 @@ INLINE void h_tmpl(const uint32_t seed[16], unsigned n, uint32_t d[],
   hw_din(carry);
   hw_dcal(16);  // 22 + 2n bytes end on a half word
   wait_flag(HASH_FLAG_DCIS);
-#pragma GCC unroll 5
-  for (unsigned i = 0; i < WORDS(n); i++) d[i] = __REV(hw_hr(i));
+  VALUE_WORDS(i, n, d[i] = __REV(hw_hr(i)));
 }
 
 // One build of each routine per n, not inlined: the slots share them.
@@ -522,7 +559,7 @@ INLINE void chain_slot(const slh_hash_ctx *hc, unsigned n, uint8_t *out,
                        uint32_t start_idx, uint32_t steps,
                        void (*chain_n)(const uint32_t *, uint32_t *,
                                        const uint32_t *, uint32_t, uint32_t)) {
-  uint32_t d[MAX_WORDS];
+  uint32_t d[MAX_WORDS] VW_ZERO;
   load_n(d, in, n);
   count(steps, SLH_ADRS_COMPRESSED + n);
   chain_n(hc->pre.hw_block, d, aw, start_idx, steps);
@@ -534,10 +571,12 @@ static void chain(const slh_hash_ctx *hc, uint8_t *out, const uint8_t *in,
                   const slh_adrs *adrs, uint32_t start_idx, uint32_t steps) {
   uint32_t aw[6];
   adrs_words(adrs, aw);
+  SET_WIDE(hc);
   switch (hc->n) {
-#define CASE(n)                                                  \
-  case n:                                                        \
-    chain_slot(hc, n, out, in, aw, start_idx, steps, chain_##n); \
+    WIDE_CASE
+#define CASE(n)                                                      \
+  case n:                                                            \
+    chain_slot(hc, NV(n), out, in, aw, start_idx, steps, chain_##n); \
     return;
     FOR_EACH_N(CASE)
 #undef CASE
@@ -580,7 +619,8 @@ INLINE bool wots_leaf_tmpl(
   if (len > TOPS_LEN || len * n % 4 != 0) return false;
   slh_adrs a, sk, pk;
   wots_adrs(layer, tree, keypair, &a, &sk, &pk);
-  uint32_t prf_aw[6], chain_aw[6], pk_aw[6], x[MAX_WORDS], d[MAX_WORDS];
+  uint32_t prf_aw[6], chain_aw[6], pk_aw[6];
+  uint32_t x[MAX_WORDS] VW_ZERO, d[MAX_WORDS] VW_ZERO;
   load_n(x, hc->sk_seed, n);
   count(len * p->w, SLH_ADRS_COMPRESSED + n);
   // The chains in p's order, each end at its index.
@@ -605,20 +645,22 @@ INLINE bool wots_leaf_tmpl(
   return true;
 }
 
-#define DEFINE_WOTS(n)                                                \
-  __attribute__((noinline)) static bool wots_leaf_##n(                \
-      const slh_hash_ctx *hc, uint8_t *out, const slh_wots_params *p, \
-      uint32_t layer, uint64_t tree, uint32_t keypair) {              \
-    SLH_UNINIT uint32_t tops[TOPS_WORDS(n)];                          \
-    return wots_leaf_tmpl(hc, n, out, p, layer, tree, keypair, tops,  \
-                          prf_chain_##n);                             \
+#define DEFINE_WOTS(n)                                                   \
+  __attribute__((noinline)) static bool wots_leaf_##n(                   \
+      const slh_hash_ctx *hc, uint8_t *out, const slh_wots_params *p,    \
+      uint32_t layer, uint64_t tree, uint32_t keypair) {                 \
+    SLH_UNINIT uint32_t tops[TOPS_WORDS(4 * MAX_WORDS)];                 \
+    return wots_leaf_tmpl(hc, NV(n), out, p, layer, tree, keypair, tops, \
+                          prf_chain_##n);                                \
   }
 FOR_EACH_N(DEFINE_WOTS)
 
 static void wots_leaf(const slh_hash_ctx *hc, uint8_t *out,
                       const slh_wots_params *p, uint32_t layer, uint64_t tree,
                       uint32_t keypair) {
+  SET_WIDE(hc);
   switch (hc->n) {
+    WIDE_CASE
 #define CASE(n)                                                  \
   case n:                                                        \
     if (wots_leaf_##n(hc, out, p, layer, tree, keypair)) return; \
@@ -637,7 +679,7 @@ INLINE void fors_leaf_slot(const slh_hash_ctx *hc, unsigned n, uint8_t *out,
                            void (*leaf_n)(const uint32_t *, uint32_t *,
                                           const uint32_t *, const uint32_t *,
                                           const uint32_t *, uint32_t)) {
-  uint32_t sk[MAX_WORDS], d[MAX_WORDS];
+  uint32_t sk[MAX_WORDS] VW_ZERO, d[MAX_WORDS] VW_ZERO;
   load_n(sk, hc->sk_seed, n);
   count(2, SLH_ADRS_COMPRESSED + n);
   leaf_n(hc->pre.hw_block, d, sk, prf_aw, leaf_aw, idx);
@@ -652,10 +694,12 @@ static void fors_leaf(const slh_hash_ctx *hc, uint8_t *out, slh_adrs *prf,
   uint32_t prf_aw[6], leaf_aw[6];
   adrs_words(prf, prf_aw);
   adrs_words(leaf, leaf_aw);
+  SET_WIDE(hc);
   switch (hc->n) {
-#define CASE(n)                                                      \
-  case n:                                                            \
-    fors_leaf_slot(hc, n, out, prf_aw, leaf_aw, idx, fors_leaf_##n); \
+    WIDE_CASE
+#define CASE(n)                                                          \
+  case n:                                                                \
+    fors_leaf_slot(hc, NV(n), out, prf_aw, leaf_aw, idx, fors_leaf_##n); \
     return;
     FOR_EACH_N(CASE)
 #undef CASE
@@ -685,7 +729,12 @@ INLINE void fors_tree_tmpl(
   adrs_words(node, node_aw);
   adrs_words_height(node_aw, 0);
   memcpy(leaf_aw, node_aw, sizeof(leaf_aw));
+#if SLH_HAVE_SHA2HW_SETS
+  uint32_t sk[MAX_WORDS] = {0}, cur[MAX_WORDS] = {0};
+  uint32_t stack[24][MAX_WORDS] = {0};
+#else
   SLH_UNINIT uint32_t sk[MAX_WORDS], cur[MAX_WORDS], stack[24][MAX_WORDS];
+#endif
   load_n(sk, hc->sk_seed, n);
   uint32_t leaves = 1u << height;
   count(2 * leaves, SLH_ADRS_COMPRESSED + n);
@@ -719,11 +768,13 @@ static bool fors_tree(const slh_hash_ctx *hc, uint8_t *root, unsigned height,
                       const slh_adrs *node, const slh_tree_out *out,
                       bool bulk) {
   if (bulk || prf->len != SLH_ADRS_COMPRESSED || height > 24) return false;
+  SET_WIDE(hc);
   switch (hc->n) {
-#define CASE(n)                                                                \
-  case n:                                                                      \
-    fors_tree_tmpl(hc, n, root, height, offset, prf, node, out, fors_leaf_##n, \
-                   h_##n);                                                     \
+    WIDE_CASE
+#define CASE(n)                                                     \
+  case n:                                                           \
+    fors_tree_tmpl(hc, NV(n), root, height, offset, prf, node, out, \
+                   fors_leaf_##n, h_##n);                           \
     return true;
     FOR_EACH_N(CASE)
 #undef CASE
@@ -735,7 +786,7 @@ static bool fors_tree(const slh_hash_ctx *hc, uint8_t *root, unsigned height,
 const slh_hash_vt slh_hash_sha2_hw_reseed = {
     .msg_family = SLH_MSG_FAMILY_SHA2,
     .name = "sha2-hw-reseed",
-    .max_n = 16,
+    .max_n = SLH_HAVE_SHA2HW_SETS ? 20 : 16,
     .adrs_layout = SLH_ADRS_COMPRESSED,
     .seed = seed,
     .thash = thash,

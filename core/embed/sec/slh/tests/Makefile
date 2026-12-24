@@ -315,7 +315,16 @@ test_slh_sign_blake2s_small: $(SIGN_SRCS) ref_sign.o ../slh_hash_blake2s.c
 
 test_secure_bench_blake2s: $(SECURE_SRCS) ../slh_hash_blake2s.c \
 		../inc/sec/slh_secure_bench.h ../bench/slh_secure_bench_vectors.h
-	$(CC) $(CFLAGS) $(B2S) $(P128F) -o $@ $(SECURE_SRCS)
+	$(CC) $(CFLAGS) $(B2S) $(P128F) $(SHA2HW) -o $@ $(SECURE_SRCS)
+
+# The SHA-256 versions of Bonsai and leanSPHINCS-160 (SLH_HAVE_SHA2HW_SETS,
+# benchmark builds): every SHA-2 backend, the HASH driver's n = 20 routines
+# on the engine mock, against the known answers.
+SHA2HW := -DSLH_HAVE_SHA2HW_SETS=1
+test_secure_bench_sha2hw: $(SECURE_SRCS) ../inc/sec/slh_secure_bench.h \
+		../bench/slh_secure_bench_vectors.h
+	$(CC) $(CFLAGS) $(SHA2HW) -o $@ $(SECURE_SRCS)
+	./test_secure_bench_sha2hw
 
 # secmon's profile with the backend, as a firmware build turns it on, and
 # the same small and without the 128f set.
@@ -332,7 +341,7 @@ testblake2s: test_slh_hash_blake2s test_slh_hash_blake2s_small \
 		test_slh_sign_blake2s test_slh_sign_blake2s_128f \
 		test_slh_sign_blake2s_count test_slh_sign_blake2s_per_step \
 		test_slh_sign_blake2s_whole test_slh_sign_blake2s_hash1 \
-		test_slh_sign_blake2s_small test_secure_bench_blake2s \
+		test_slh_sign_blake2s_small test_secure_bench_blake2s test_secure_bench_sha2hw \
 		test_secure_bench_blake2s_secmon test_secure_bench_blake2s_small
 	./test_slh_hash_blake2s | $(PYTHON) check_slh_hash.py
 	./test_slh_hash_blake2s_small | $(PYTHON) check_slh_hash.py

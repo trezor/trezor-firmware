@@ -144,6 +144,39 @@ const slh_params slh_params_leansphincs160 = {
 };
 #endif
 
+#if SLH_HAVE_SHA2HW_SETS
+// The trees of Bonsai and of leanSPHINCS-160 on SHA-256 (benchmark builds,
+// slh_config.h): the same layers, kept heights, WOTS+C and FORS, in FIPS
+// 205's SHA-2 instantiation (SLH_MSG_DEFAULT; SK.seed and SK.prf of n bytes;
+// a pruned level's sibling from the backend's PRF). For the HASH
+// peripheral's backend, which computes no BLAKE2 or Keccak.
+const slh_params slh_params_bonsai_sha2hw = {
+    .name = "bonsai-sha2hw",
+    .n = 20,
+    .d = 3,
+    .height = {8, 8, 16},
+    .live = {7, 7, 9},
+    .wots = {53, 8, 0},
+    .wotsc_sum = 232,
+    .wotsc_zero = 1,
+    .k = 18,
+    .a = 10,
+    .msg_mode = SLH_MSG_DEFAULT,
+};
+const slh_params slh_params_leansphincs160_sha2hw = {
+    .name = "leansphincs160-sha2hw",
+    .n = 20,
+    .d = 3,
+    .height = {5, 5, 20},
+    .live = {5, 5, 10},
+    .wots = {40, 16, 1},
+    .wotsc_sum = 375,
+    .k = 17,
+    .a = 10,
+    .msg_mode = SLH_MSG_DEFAULT,
+};
+#endif
+
 #if SLH_HAVE_LEANSPHINCS128
 // leanSPHINCS-128 (EIP-8504; ethereum/EthLib c4474ed, Constants.lean): layers
 // of 8, 8 and 10 from the bottom, WOTS+C with 64 2-bit digits summing to
@@ -183,6 +216,9 @@ const slh_params *const slh_params_all[] = {
 #if SLH_HAVE_LEANSPHINCS160
     &slh_params_leansphincs160,
 #endif
+#if SLH_HAVE_SHA2HW_SETS
+    &slh_params_bonsai_sha2hw,  &slh_params_leansphincs160_sha2hw,
+#endif
 };
 const size_t slh_params_count =
     sizeof(slh_params_all) / sizeof(slh_params_all[0]);
@@ -206,6 +242,14 @@ size_t slh_top_cache_bytes(const slh_params *p) {
 bool slh_backend_fits(const slh_params *p, const slh_hash_vt *vt) {
   if (sk_len(p) != p->n && !vt->long_sk) return false;
   if (vt->max_n != 0 && p->n > vt->max_n) return false;
+#if SLH_HAVE_SHA2HW_SETS
+  // The SHA-256 versions of Bonsai and leanSPHINCS-160: SHA-2 backends only.
+  if ((p == &slh_params_bonsai_sha2hw ||
+       p == &slh_params_leansphincs160_sha2hw) &&
+      vt->msg_family != SLH_MSG_FAMILY_SHA2) {
+    return false;
+  }
+#endif
 #if SLH_HASH_BLAKE2
   if (zip274(p) != (vt == &slh_hash_blake2)) return false;
 #else
