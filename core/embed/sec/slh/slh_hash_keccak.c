@@ -137,8 +137,58 @@ static inline void permute(uint64_t *s) {
 
 void slh_keccak_f1600(uint64_t s[25]) { permute(s); }
 
+// The state is 25 little-endian lanes, so on a little-endian core its bytes
+// are the rate block's bytes in order: absorbing XORs 8 bytes at a time into
+// them, squeezing copies them out. __builtin_memcpy: plain (unaligned) loads
+// and stores, also in the freestanding firmware build, where memcpy stays a
+// call. Elsewhere, a byte at a time into its lane.
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#define LANE_BYTES 1
+#else
+#define LANE_BYTES 0
+#endif
+
+#if LANE_BYTES
+static inline uint8_t *state_bytes(slh_keccak_state *k) {
+  return (uint8_t *)k->s;
+}
+
+static inline uint64_t load64(const uint8_t *p) {
+  uint64_t v;
+  __builtin_memcpy(&v, p, 8);
+  return v;
+}
+
+static inline void store64(uint8_t *p, uint64_t v) {
+  __builtin_memcpy(p, &v, 8);
+}
+
+static void xor_bytes(uint8_t *d, const uint8_t *in, size_t n) {
+  for (; n >= 8; n -= 8, d += 8, in += 8) {
+    store64(d, load64(d) ^ load64(in));
+  }
+  for (; n > 0; n--) *d++ ^= *in++;
+}
+#endif
+
 static void sponge_absorb(slh_keccak_state *k, const uint8_t *in,
                           size_t inlen) {
+#if LANE_BYTES
+  size_t pos = k->pos;
+  while (inlen > 0) {
+    size_t take = k->rate - pos;
+    if (take > inlen) take = inlen;
+    xor_bytes(state_bytes(k) + pos, in, take);
+    pos += take;
+    in += take;
+    inlen -= take;
+    if (pos == k->rate) {
+      permute(k->s);
+      pos = 0;
+    }
+  }
+  k->pos = (uint32_t)pos;
+#else
   for (size_t i = 0; i < inlen; i++) {
     k->s[k->pos / 8] ^= (uint64_t)in[i] << (8 * (k->pos % 8));
     if (++k->pos == k->rate) {
@@ -146,6 +196,19 @@ static void sponge_absorb(slh_keccak_state *k, const uint8_t *in,
       k->pos = 0;
     }
   }
+#endif
+}
+
+// len bytes of the state from byte pos (pos + len <= rate).
+static void squeeze_bytes(slh_keccak_state *k, size_t pos, uint8_t *out,
+                          size_t len) {
+#if LANE_BYTES
+  memcpy(out, state_bytes(k) + pos, len);
+#else
+  for (size_t i = 0; i < len; i++, pos++) {
+    out[i] = (uint8_t)(k->s[pos / 8] >> (8 * (pos % 8)));
+  }
+#endif
 }
 
 static void sponge_begin(slh_keccak_state *k, uint8_t pad, uint8_t rate,
@@ -167,9 +230,7 @@ static void sponge_pad(slh_keccak_state *k) {
 // n <= rate, so one squeeze block suffices.
 static void sponge_finish(slh_keccak_state *k, uint8_t *out, size_t n) {
   sponge_pad(k);
-  for (size_t i = 0; i < n; i++) {
-    out[i] = (uint8_t)(k->s[i / 8] >> (8 * (i % 8)));
-  }
+  squeeze_bytes(k, 0, out, n);
 }
 
 static void seed(slh_hash_ctx *hc) { (void)hc; }
@@ -185,12 +246,11 @@ static void sponge_parts(uint8_t pad, const uint8_t *const *parts,
   k.rate = 136;
   for (size_t i = 0; i < count; i++) sponge_absorb(&k, parts[i], lens[i]);
   sponge_pad(&k);
-  for (size_t i = 0, pos = 0; i < out_len; i++, pos++) {
-    if (pos == k.rate) {
-      permute(k.s);
-      pos = 0;
-    }
-    out[i] = (uint8_t)(k.s[pos / 8] >> (8 * (pos % 8)));
+  for (size_t done = 0; done < out_len;) {
+    if (done != 0) permute(k.s);
+    size_t take = out_len - done < k.rate ? out_len - done : k.rate;
+    squeeze_bytes(&k, 0, out + done, take);
+    done += take;
   }
   memzero(&k, sizeof(k));
 }
@@ -220,13 +280,17 @@ static void prf_start(slh_stream *st, uint8_t rate, const slh_hash_ctx *hc,
 
 static void prf_next(slh_stream *st, uint8_t *out) {
   slh_keccak_state *k = &st->u.keccak;
-  for (size_t i = 0; i < st->hc->n; i++) {
+  for (size_t left = st->hc->n; left > 0;) {
     if (k->pos == k->rate) {
       permute(k->s);
       k->pos = 0;
     }
-    out[i] = (uint8_t)(k->s[k->pos / 8] >> (8 * (k->pos % 8)));
-    k->pos++;
+    size_t take = k->rate - k->pos;
+    if (take > left) take = left;
+    squeeze_bytes(k, k->pos, out, take);
+    k->pos += (uint32_t)take;
+    out += take;
+    left -= take;
   }
 }
 
@@ -234,7 +298,8 @@ static void prf_next(slh_stream *st, uint8_t *out) {
   static void NAME##_thash(const slh_hash_ctx *hc, uint8_t *out,       \
                            const slh_adrs *adrs, const uint8_t *in,    \
                            size_t inlen) {                             \
-    slh_keccak_state k;                                                \
+    /* sponge_begin sets every field: no zeroing before it. */         \
+    SLH_UNINIT slh_keccak_state k;                                     \
     sponge_begin(&k, PAD, RATE, hc, adrs);                             \
     sponge_absorb(&k, in, inlen);                                      \
     sponge_finish(&k, out, hc->n);                                     \
