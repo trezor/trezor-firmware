@@ -8,7 +8,6 @@
 //! | `SLH_HAVE_VERIFY`         | 1                                | `verify`             | on      |
 //! | `SLH_HAVE_REDUNDANT`      | 1                                | `redundant`          | on      |
 //! | `SLH_REDUNDANCY`          | `SLH_REDUNDANCY_PER_ROOT`        | `redundancy-*`       | per-root |
-//! | `SLH_FINAL_VERIFY`        | VERIFY && WHOLE_UNIT_CHECK       | `final-verify`       | on      |
 //! | `SLH_HARDEN_INFECT`       | SLH_FAULT_HARDENING (1)          | `harden-infect`      | on      |
 //! | `SLH_HARDEN_COUNTS`       | 1                                | `harden-counts`      | on      |
 //! | `SLH_HARDEN_COPY`         | 1                                | `harden-copy`        | on      |
@@ -70,8 +69,6 @@ pub const REDUNDANT_PER_STEP: bool = cfg!(slh_per_step);
 pub const WHOLE_PASS1_HASH: bool = cfg!(slh_pass1_hash);
 /// `SLH_WHOLE_UNIT_CHECK` (effective).
 pub const WHOLE_UNIT_CHECK: bool = cfg!(slh_unit_check);
-/// `SLH_FINAL_VERIFY` (effective: the per-root recomputation, the verifier).
-pub const FINAL_VERIFY: bool = cfg!(slh_final_verify);
 /// `SLH_HARDEN_INFECT`.
 pub const HARDEN_INFECT: bool = cfg!(slh_harden_infect);
 /// `SLH_HARDEN_COUNTS`.

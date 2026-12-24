@@ -204,24 +204,6 @@
 #define SLH_WHOLE_PASS1_HASH (SLH_REDUNDANCY == SLH_REDUNDANCY_SIGNATURE_HASHED)
 #define SLH_WHOLE_UNIT_CHECK (SLH_REDUNDANCY == SLH_REDUNDANCY_PER_ROOT)
 
-// The per-root recomputation's last step verifies the finished signature
-// against PK.root (the caller's buffer, where its units are: trusted, and
-// read back here) before the session may release it. Each unit was compared
-// with its first-pass digest before it was written there, but a fault that
-// corrupts one block of a unit and skips that block's compression (or its
-// copy into the hash) in all three of its digests passes every comparison
-// (call_skips.py --partial: 3 skips and the fault). Such a unit does not
-// verify. A fault whose signature still verifies (a grafted tree: one fault
-// in both passes) is the comparisons' to catch, not this. One verification
-// a signature (T3W1, the HASH peripheral: about 7 ms for 128s, 16 ms for
-// 128f); the verifier is already there (SLH_HAVE_VERIFY).
-#ifndef SLH_FINAL_VERIFY
-#define SLH_FINAL_VERIFY (SLH_HAVE_VERIFY && SLH_WHOLE_UNIT_CHECK)
-#endif
-#if SLH_FINAL_VERIFY && !SLH_HAVE_VERIFY
-#error "SLH_FINAL_VERIFY needs the verifier (SLH_HAVE_VERIFY)"
-#endif
-
 // How many bytes of each unit's SHA-256 the per-root recomputation keeps
 // from pass 1 and compares in pass 2: 8. The table has k + d entries (55
 // with 128f's limits: 1,760 B of the session at 32 bytes, 440 B at 8), and

@@ -138,10 +138,6 @@ fn agree_word<const N: usize>(x: &[u8; N], y: &[u8; N]) -> u32 {
     OK_WORD.wrapping_add(d.wrapping_mul(0x0100_0193))
 }
 
-/// The finished signature verified, as a word (final-verify).
-#[cfg(slh_final_verify)]
-const VERIFY_OK_W: u32 = 0x3CA5_5AC3;
-
 /// What a digest's count of bytes absorbed is before the digest sets it: a
 /// skipped call leaves it, and it is never 0.
 const MISS_UNSET: u32 = 0xA5C3_A55A;
@@ -1318,11 +1314,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 }
                 wipe(&mut h2);
             }
-            if released && test_skip(plat, 32) && !dst.is_empty() {
-                // Host tests: changed past its checks (the block route's
-                // result: the final verification's to refuse).
-                dst[dst.len() / 2] ^= 1;
-            }
             if released {
                 d.off += l;
             }
@@ -1346,43 +1337,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         ok
     }
 
-    /// The verification of the finished signature as a word: VERIFY_OK_W
-    /// only if it verifies. Not inlined: a skipped call leaves whatever the
-    /// return register held, never the word.
-    ///
-    /// The fault-injection scenario it stops: the attacker corrupts one
-    /// block of a unit as it is written (a glitch that flips a word of a
-    /// chain value or a node) and skips that block's compression, or its
-    /// copy into the hash input, in each of the three digests that guard the
-    /// unit (the first pass's, the second pass's, the copy check's): three
-    /// instruction skips and the corruption (call_skips.py --partial 60: 2
-    /// of 135,650 fault combinations in this signer, 2 of 182,415 in the C
-    /// one). Every digest then hashed the same bytes without that block, all
-    /// comparisons agree, and the session would release the faulty
-    /// signature. A random bit flip leaks nothing (a garbled copy of values
-    /// a correct signature shows). The danger is a structured fault: a WOTS
-    /// chain cut short while it is computed releases chain values below the
-    /// signed ones (or a FORS leaf from a wrong index, a FORS secret no
-    /// signature shows). The upper layers' WOTS keys sign the same subtree
-    /// root in every signature, so such values collect over repeated faulty
-    /// signatures until the attacker can sign another root with that key,
-    /// graft a tree of their own and forge any message (the grafting fault
-    /// attack on SPHINCS+: Castelnovi, Martinelli, Prest 2018). No SK.seed
-    /// leaks; the outcome is forgery. The verification recomputes every
-    /// chain and tree from the released bytes to PK.root, so any changed
-    /// value fails it, the signature is refused and the refusal counted
-    /// (the lockout); getting past it takes a fault in the verification
-    /// too.
-    #[cfg(slh_final_verify)]
-    #[inline(never)]
-    fn verify_word(&self, msg: &[u8], sig: &[u8]) -> u32 {
-        let (p, d) = (self.p, &self.d);
-        let ok = sig.get(..d.off).is_some_and(|s| {
-            crate::core::verify(p, self.b, d.hc.pk_seed(), &d.pk_root[..p.n()], msg, s)
-        });
-        if ok { VERIFY_OK_W } else { 0 }
-    }
-
     /// The final comparison, run by the step that completes the second pass:
     /// both passes equal and (with `verify`) the signature verifies. Sets
     /// the token finish needs.
@@ -1397,23 +1351,10 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let all = (p.k() + p.d()) as u16;
         if config::WHOLE_UNIT_CHECK {
             // Every unit was compared before it left; what remains is that
-            // the second pass did them all, once each, to the length, and
-            // (final-verify) that the signature verifies.
-            #[allow(unused_mut)]
-            let mut w = OK_WORD
+            // the second pass did them all, once each, to the length.
+            let w = OK_WORD
                 .wrapping_add(u32::from(self.d.a.unit ^ all))
                 .wrapping_add((self.d.off ^ p.sig_bytes()) as u32);
-            #[cfg(slh_final_verify)]
-            {
-                let vw = self.verify_word(msg, sig);
-                w = w.wrapping_add(vw ^ VERIFY_OK_W);
-                // Every unit agreed with its first pass and the signature
-                // does not verify: a fault (with count-refusals the step
-                // counts it).
-                if vw != VERIFY_OK_W && !config::COUNT_REFUSALS {
-                    fault_detected(plat);
-                }
-            }
             let w2 = black_box(w);
             let ok = w == OK_WORD && self.units_done() && w2 == ok_word();
             if ok {

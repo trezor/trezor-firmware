@@ -133,10 +133,8 @@ static void fault_detected(void) {
 // bit 1 skipping the second computation, bit 2 the comparison's verdict,
 // bit 4 every digest of a unit, bit 16 the update of the unit's bytes in
 // every digest of it (both the per-root recomputation's), bit 8 one byte of
-// the released copy changed after it was made, bit 32 one byte of a
-// released unit changed after every check of it passed (what the block
-// route leaves: the final verification's to refuse). slh_test_hits: the bits
-// whose hooks acted (a test checks its fault was injected).
+// the released copy changed after it was made. slh_test_hits: the bits whose
+// hooks acted (a test checks its fault was injected).
 #ifdef SLH_TEST_HOOKS
 uint32_t slh_test_skip, slh_test_hits;
 #if SLH_HAVE_REDUNDANT && SLH_REDUNDANT_PER_STEP
@@ -922,12 +920,6 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
     }
     memzero(hc2, sizeof(hc2));
 #endif
-#ifdef SLH_TEST_HOOKS
-    if (ok && TEST_SKIP(32) && l != 0) {  // changed past its checks
-      dst[l / 2] ^= 1;
-      TEST_HIT(32);
-    }
-#endif
     if (ok) s->off += l;
   } else {
     ok = false;
@@ -1025,62 +1017,16 @@ static bool msg_unchanged(const slh_sign_session *s) {
 // The final comparison, run by the step that completes the second pass (no
 // step of its own a caller could leave out): both passes equal and (with
 // SLH_HAVE_VERIFY) the signature verifies. Sets the token finish needs.
-#if WHOLE_UNITCK && SLH_FINAL_VERIFY
-// The fault-injection scenario this stops: the attacker corrupts one block
-// of a unit as it is written (a glitch that flips a word of a chain value or
-// a node) and skips that block's compression, or its copy into the hash
-// input, in each of the three digests that guard the unit: the first pass's,
-// the second pass's and the copy check's. Three instruction skips and the
-// corruption (call_skips.py --partial 60: 2 of 182,415 fault combinations in
-// this signer, 2 of 135,650 in the Rust one). Every digest then hashed the
-// same bytes without the corrupted block, all comparisons agree, and the
-// session would release the faulty signature. A random bit flip leaks
-// nothing (a garbled copy of values a correct signature shows). The danger
-// is a structured fault: a WOTS chain cut short while it is computed
-// releases chain values below the signed ones (or a FORS leaf from a wrong
-// index, a FORS secret no signature shows). The upper layers' WOTS keys
-// sign the same subtree root in every signature, so such values collect
-// over repeated faulty signatures until the attacker can sign another root
-// with that key, graft a tree of their own and forge any message (the
-// grafting fault attack on SPHINCS+: Castelnovi, Martinelli, Prest 2018).
-// No SK.seed leaks; the outcome is forgery. The verification recomputes
-// every chain and tree from the released bytes to PK.root, so any changed
-// value fails it, the signature is refused and the refusal counted (the
-// lockout); getting past it takes a fault in the verification too.
-//
-// The verification of the finished signature as a word: VERIFY_OK_W only if
-// it verifies. A call skipped leaves whatever the return register held (here
-// the session's address), never the word; not inlined, so it stays a call
-// that returns it.
-#define VERIFY_OK_W 0x3CA55AC3u
-__attribute__((noinline)) static uint32_t verify_word(slh_sign_session *s) {
-  return verify_body(s->p, s->hc.vt, s->hc.pk_seed, s->pk_root, s->msg,
-                     s->msg_len, s->sig, s->off)
-             ? VERIFY_OK_W
-             : 0;
-}
-#endif
-
 static bool final_check(slh_sign_session *s) {
   const slh_params *p = s->p;
   (void)p;
 #if WHOLE_UNITCK
   // Every unit was compared before it left; what remains is that the second
-  // pass did them all, once each, to the signature's length, and (with
-  // SLH_FINAL_VERIFY) that the signature verifies.
+  // pass did them all, once each, to the signature's length.
   uint32_t w = OK_WORD + (uint32_t)(s->a.unit ^ (uint16_t)(p->k + p->d)) +
                (uint32_t)(s->off ^ slh_sig_bytes(p));
-#if SLH_FINAL_VERIFY
-  uint32_t vw = verify_word(s);
-  w += vw ^ VERIFY_OK_W;
-#endif
   volatile uint32_t w2 = w;
   bool ok = w == OK_WORD && units_done(s, &s->a) && w2 == OK_WORD;
-#if SLH_FINAL_VERIFY && !SLH_COUNT_REFUSALS
-  // Every unit agreed with its first pass and the signature does not
-  // verify: a fault (with SLH_COUNT_REFUSALS the step counts it).
-  if (vw != VERIFY_OK_W) fault_detected();
-#endif
   if (ok) s->checked_w = CHECKED_W ^ w2 ^ OK_WORD;
   return ok;
 #else

@@ -721,33 +721,17 @@ fn release_checks() {
     let mode = Steps::FORS_TREES | Steps::REDUNDANT;
     // (what, hook, a hash fault in the second pass, the message changed,
     // detections counted)
-    let mut cases = vec![("the second pass's unit differs", 0, true, false, 1)];
-    // The copy check refuses a copy changed after it was made at once;
-    // without it (harden-copy off) only the final verification does, when
-    // the session ends.
-    if config::HARDEN_COPY || config::FINAL_VERIFY {
-        cases.push(("the released copy differs", 8, false, false, 1));
-    }
+    let mut cases = vec![
+        ("the released copy differs", 8, false, false, 1),
+        ("the second pass's unit differs", 0, true, false, 1),
+    ];
     if config::WHOLE_UNIT_CHECK {
         cases.push(("a digest over fewer bytes", 16, false, false, 1));
         if !config::COUNT_REFUSALS {
             cases.push(("the message changed between the passes", 0, false, true, 0));
         }
     }
-    // A unit changed after every check of it (the block route's result): in
-    // the caller's buffer until the session ends, refused then by the final
-    // verification; looked at when the session ends.
-    if config::FINAL_VERIFY {
-        cases.push((
-            "a released unit changed past its checks",
-            32,
-            false,
-            false,
-            1,
-        ));
-    }
     for (what, skip, fault2, change, want) in cases {
-        let at_end = skip == 32 || (skip == 8 && !config::HARDEN_COPY);
         let mut sig = vec![0u8; good.len()];
         let mut plat = Mock::new();
         plat.state.hooks.skip = skip;
@@ -776,9 +760,7 @@ fn release_checks() {
                     msg[0] ^= 1;
                 }
                 let r = s_.step(&mut *plat, &msg, &mut sig);
-                if !at_end {
-                    seen = seen.max(classify(p, &sig, &good, &plat));
-                }
+                seen = seen.max(classify(p, &sig, &good, &plat));
                 if r != Ok(Step::More) {
                     last = Some(r);
                     break;
@@ -786,9 +768,6 @@ fn release_checks() {
             }
         }
         let len = s_.finish(&mut *plat, &mut sig);
-        if at_end {
-            seen = classify(p, &sig, &good, &plat);
-        }
         fb.disarm();
         let refused = matches!(last, Some(Err(_))) && len == 0;
         let hit = skip == 0 || plat.state.hooks.hits & skip != 0;

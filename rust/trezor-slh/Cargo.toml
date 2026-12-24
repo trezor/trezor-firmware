@@ -18,7 +18,6 @@ default = [
     "verify",
     "redundant",
     "redundancy-per-root",
-    "final-verify",
     "harden-infect",
     "harden-counts",
     "harden-copy",
@@ -108,9 +107,6 @@ redundancy-per-root = []
 redundancy-signature = []
 redundancy-signature-hashed = []
 redundancy-interleaved = []
-# SLH_FINAL_VERIFY: the per-root recomputation's last step verifies the
-# finished signature (slh_config.h says why).
-final-verify = []
 # SLH_HARDEN_*: the hardening of the comparisons.
 harden-infect = []
 harden-counts = []

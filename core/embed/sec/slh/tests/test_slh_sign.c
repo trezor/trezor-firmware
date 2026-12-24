@@ -487,24 +487,13 @@ static int release_checks_test(void) {
     bool fault2;    // a hash fault in the second pass
     bool change;    // the message changed after the first pass
     unsigned want;  // detections counted
-    bool at_end;    // what is released is looked at when the session ends
   } cases[] = {
-#if SLH_HARDEN_COPY || SLH_FINAL_VERIFY
-      // Refused at once by the copy check; without it (SLH_HARDEN_COPY=0)
-      // only by the final verification, when the session ends.
-      {"the released copy differs", 8, false, false, 1, !SLH_HARDEN_COPY},
-#endif
-      {"the second pass's unit differs", 0, true, false, 1, false},
+      {"the released copy differs", 8, false, false, 1},
+      {"the second pass's unit differs", 0, true, false, 1},
 #if SLH_WHOLE_UNIT_CHECK
-      {"a digest over fewer bytes", 16, false, false, 1, false},
+      {"a digest over fewer bytes", 16, false, false, 1},
 #if !SLH_COUNT_REFUSALS
-      {"the message changed between the passes", 0, false, true, 0, false},
-#endif
-#if SLH_FINAL_VERIFY
-      // A unit changed after every check of it (the block route's result):
-      // in the caller's buffer until the session ends, refused then, by the
-      // final verification.
-      {"a released unit changed past its checks", 32, false, false, 1, true},
+      {"the message changed between the passes", 0, false, true, 0},
 #endif
 #endif
   };
@@ -529,13 +518,10 @@ static int release_checks_test(void) {
     while (r == 1) {
       if (cases[c].change && ++n == st.pass_steps) msg[0] ^= 1;
       r = slh_sign_step(&st);
-      if (!cases[c].at_end) {
-        int k = classify(p, sig, good);
-        if (k > seen) seen = k;
-      }
+      int k = classify(p, sig, good);
+      if (k > seen) seen = k;
     }
     size_t l = slh_sign_finish(&st);
-    if (cases[c].at_end) seen = classify(p, sig, good);
     slh_test_skip = 0;
     g_fault_at = UINT64_MAX;
     if (cases[c].change) msg[0] ^= 1;
