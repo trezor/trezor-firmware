@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     ListValue = list[TupleValue]
     AnyValue = Value | TupleValue | list["AnyValue"]
 
+    # A field or index (int), a slice (tuple), or `.[]` (None).
     PathStep = int | tuple[int] | tuple[int, int] | None
     # A data path (tuple of steps), a container path (int enum), or a literal
     # constant value (str, resolved by the parser — not walked from calldata).
@@ -944,13 +945,30 @@ class EnumFormatter(FieldFormatter):
         return FormattedValue(formatted)
 
 
+def _element_walker(path_walker: PathWalker, index: int, count: int) -> PathWalker:
+    """Path walker for element `index` of a `count`-long array field.
+
+    A `.[]` path (eg. `tokenPath: tokens.[]` next to `amounts.[]`) yields its
+    own element at `index`, and its array must also be `count` long. Any other
+    path is shared by all elements."""
+
+    def walk(path: Path) -> AnyValue:
+        value = path_walker(path)
+        if not (isinstance(path, tuple) and None in path):
+            return value
+        if not isinstance(value, list) or len(value) != count:
+            raise InvalidFormatDefinition
+        return value[index]
+
+    return walk
+
+
 async def _format_field_value(
     formatter: FieldFormatter,
     value: AnyValue,
     msg: MsgInSignTx,
     defs: Definitions,
-    # (path, bounds), see `get_value_for_path`
-    path_walker: Callable[[Path, tuple[int, int] | None], AnyValue],
+    path_walker: PathWalker,
 ) -> FormattedValue:
     """Format a field value.
 
@@ -961,33 +979,18 @@ async def _format_field_value(
     at an array (amount, address, raw, ...). A non-list value is formatted
     directly.
 
-    For an array, a formatter param given by a `.[]` path (eg. `tokenPath:
-    tokens.[]` next to `amounts.[]`) resolves to the element at the same index;
-    that array must be as long as the value's. Any other param (a plain path,
-    a container path or a constant) is shared by all elements.
-
     No token is returned for an array: an unknown token is flagged only by its
     raw "Wei UNKN" amount line, without the address and chain rows that
     `_handle_generic_ui` adds for a single value.
 
     Only flat arrays of formattable leaves are handled."""
     if not isinstance(value, list):
-        return await formatter.format(
-            value, msg, defs, lambda path: path_walker(path, None)
-        )
+        return await formatter.format(value, msg, defs, path_walker)
 
     lines: list[str] = []
-
-    # Hardening. Just making sure the lengths are constant everywhere.
-    number_of_values = len(value)
-
-    for i, single_value in enumerate(value):
-
-        def single_value_path_walker(path: Path, index: int = i) -> AnyValue:
-            return path_walker(path, (index, number_of_values))
-
+    for i, element in enumerate(value):
         result = await formatter.format(
-            single_value, msg, defs, single_value_path_walker
+            element, msg, defs, _element_walker(path_walker, i, len(value))
         )
         line = result.text()
         if line is None:
@@ -1483,14 +1486,7 @@ class DisplayFormat:
             parameters.append(value)
             offset += consumed
 
-        def get_value_for_path(
-            path: Path, bounds: tuple[int, int] | None = None
-        ) -> AnyValue:
-            """Resolve a path to a value.
-
-            `bounds` is `(index, length)`: a `.[]` path yields just the element
-            at `index`, and the array must have `length` elements. With None,
-            a `.[]` path yields the whole array."""
+        def get_value_for_path(path: Path) -> AnyValue:
             if isinstance(path, str):
                 # a literal constant value, not walked from calldata
                 return path
@@ -1543,13 +1539,7 @@ class DisplayFormat:
                     # only ABI arrays, not structs (tuple) or bytes
                     raise InvalidFormatDefinition
                 rest = path[each + 1 :]
-                if bounds is None:
-                    return [_walk(element, rest) for element in array]
-
-                index, number_of_values = bounds
-                if len(array) != number_of_values:
-                    raise InvalidFormatDefinition
-                return _walk(array[index], rest)
+                return [_walk(element, rest) for element in array]
 
         fields: list[RenderedField] = []
         for field_definition in self.field_definitions:
