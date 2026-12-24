@@ -297,9 +297,19 @@ static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
     }
     if (WOTSC_ZERO(p) && bits(enc, 0, WOTSC_ZERO(p)) != 0) continue;
     unsigned sum = 0;
-    for (unsigned i = 0; i < len; i++) {
-      digits[i] = (uint8_t)bits(enc, WOTSC_ZERO(p) + i * lw, lw);
-      sum += digits[i];
+    if (lw == 4 && WOTSC_ZERO(p) == 0 && (len & 1u) == 0) {
+      // Each byte holds two base-16 digits, most significant nibble first.
+      for (unsigned i = 0; i < len; i += 2) {
+        uint8_t b = enc[i / 2];
+        digits[i] = b >> 4;
+        digits[i + 1] = b & 15u;
+        sum += digits[i] + digits[i + 1];
+      }
+    } else {
+      for (unsigned i = 0; i < len; i++) {
+        digits[i] = (uint8_t)bits(enc, WOTSC_ZERO(p) + i * lw, lw);
+        sum += digits[i];
+      }
     }
     if (sum == WOTSC_SUM(p)) {
       memcpy(ctr, in + p->n, 4);

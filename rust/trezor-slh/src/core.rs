@@ -536,9 +536,19 @@ fn wotsc_encode(p: &Params, enc: &[u8], digits: &mut [u8; MAX_WOTS_LEN]) -> bool
         return false;
     }
     let mut sum = 0u32;
-    for (i, d) in digits[..p.wots_len()].iter_mut().enumerate() {
-        *d = bits(enc, zero + i * lw, lw) as u8;
-        sum += u32::from(*d);
+    let len = p.wots_len();
+    if lw == 4 && zero == 0 && len.is_multiple_of(2) {
+        // Each byte holds two base-16 digits, the high nibble first.
+        for (pair, &byte) in digits[..len].chunks_exact_mut(2).zip(enc) {
+            pair[0] = byte >> 4;
+            pair[1] = byte & 15;
+            sum += u32::from(pair[0]) + u32::from(pair[1]);
+        }
+    } else {
+        for (i, d) in digits[..len].iter_mut().enumerate() {
+            *d = bits(enc, zero + i * lw, lw) as u8;
+            sum += u32::from(*d);
+        }
     }
     sum == u32::from(p.wotsc_sum)
 }
