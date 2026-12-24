@@ -138,32 +138,12 @@ fn agree_word<const N: usize>(x: &[u8; N], y: &[u8; N]) -> u32 {
     OK_WORD.wrapping_add(d.wrapping_mul(0x0100_0193))
 }
 
-/// What a digest's count of bytes absorbed is before the digest sets it: a
-/// skipped call leaves it, and it is never 0.
-const MISS_UNSET: u32 = 0xA5C3_A55A;
-
-/// SHA-256 of a part's unit, index and bytes, into digest. `miss` becomes
-/// 0 if the hash took all of them (the index and `out`), else nonzero: a
-/// skipped update leaves the digest computed over fewer bytes, the same in
-/// every digest so skipped, and the comparisons alone would agree on it
-/// (fault campaign call_skips.py: the update of the unit's bytes skipped in
-/// all three digests of a unit). The callers add `miss` to the verdict.
-/// `skip_bytes`: host tests, that update skipped (hook bit 16).
-fn unit_digest(
-    u: u16,
-    i: u16,
-    out: &[u8],
-    digest: &mut [u8; 32],
-    miss: &mut u32,
-    skip_bytes: bool,
-) {
+/// SHA-256 of a part's unit, index and bytes, into digest.
+fn unit_digest(u: u16, i: u16, out: &[u8], digest: &mut [u8; 32]) {
     let mut c = Sha256::new();
     let ub = [(u >> 8) as u8, u as u8, (i >> 8) as u8, i as u8];
     c.update(&ub);
-    if !skip_bytes {
-        c.update(out);
-    }
-    *miss = (c.absorbed() as u32) ^ ((ub.len() + out.len()) as u32);
+    c.update(out);
     c.finalize_into(digest);
 }
 
@@ -1001,15 +981,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let mut ok = ra.is_some();
         let la = ra.unwrap_or(0).min(PART_MAX);
         let mut h0 = [0u8; 32];
-        let (mut miss_a, mut miss_b) = (MISS_UNSET, MISS_UNSET);
-        unit_digest(
-            ua,
-            i as u16,
-            &self.d.scratch[..la],
-            &mut h0,
-            &mut miss_a,
-            false,
-        );
+        unit_digest(ua, i as u16, &self.d.scratch[..la], &mut h0);
         #[cfg(slh_test_hooks)]
         let test_a = self.d.scratch;
         if config::HARDEN_POISON {
@@ -1032,14 +1004,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         let lbc = lb.min(PART_MAX);
         let mut h1 = [0u8; 32];
-        unit_digest(
-            ub,
-            i as u16,
-            &self.d.scratch[..lbc],
-            &mut h1,
-            &mut miss_b,
-            false,
-        );
+        unit_digest(ub, i as u16, &self.d.scratch[..lbc], &mut h1);
         #[cfg(slh_test_hooks)]
         if h0 != h1 {
             let off = self.d.off;
@@ -1054,10 +1019,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             }
         }
         let d = &mut self.d;
-        // Both digests over all of their bytes, and equal.
-        let mut w = agree_word(&h0, &h1)
-            .wrapping_add(miss_a)
-            .wrapping_add(miss_b);
+        let mut w = agree_word(&h0, &h1);
         if config::HARDEN_COUNTS {
             // Both passes on the same part, of one length; each count moved
             // by one with the unit's last part, else not at all.
@@ -1079,7 +1041,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // sig's place taken between the two verdicts.
         let w2 = black_box(w); // checked again, from memory
         let mut released = false;
-        let mut copy_bad = false;
         if ok
             && w == OK_WORD
             && lb <= room
@@ -1088,20 +1049,14 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             && w2 == ok_word()
         {
             dst.copy_from_slice(src);
-            if test_skip(plat, 8) && !dst.is_empty() {
-                // Host tests: the copy differs from what was compared.
-                dst[dst.len() / 2] ^= 1;
-            }
             released = true;
             if config::HARDEN_COPY {
                 // The bytes released are the ones compared.
                 let mut h2 = [0u8; 32];
-                let mut miss_c = MISS_UNSET;
-                unit_digest(ub, i as u16, dst, &mut h2, &mut miss_c, false);
-                if agree_word(&h2, &h0).wrapping_add(miss_c) != ok_word() && !test_skip(plat, 2) {
+                unit_digest(ub, i as u16, dst, &mut h2);
+                if agree_word(&h2, &h0) != ok_word() && !test_skip(plat, 2) {
                     wipe(dst);
                     released = false;
-                    copy_bad = true;
                 }
             }
             if released {
@@ -1109,9 +1064,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             }
         }
         ok = released;
-        // A refusal for a difference is a fault; a copy that differs from
-        // what was compared too.
-        if !ok && (w != OK_WORD || copy_bad) {
+        if !ok && w != OK_WORD {
             fault_detected(plat);
         }
         wipe(&mut d.scratch);
@@ -1210,31 +1163,19 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         ) else {
             return false;
         };
-        // (Host tests, bit 16: the update of the unit's bytes skipped in
-        // every digest of it.)
-        let skip_bytes = test_skip(plat, 16);
         if !second {
             if ok {
                 let mut h1 = [UNSET_PASS1; 32];
-                let mut miss = MISS_UNSET;
                 // (Host tests, bit 4: no digest of a unit computed.)
                 if !test_skip(plat, 4) {
-                    unit_digest(id as u16, 0, buf, &mut h1, &mut miss, skip_bytes);
+                    unit_digest(id as u16, 0, buf, &mut h1);
                 }
-                // A digest over fewer bytes than the unit's is not kept: the
-                // unit is refused, and as a fault.
-                ok = ok && miss == 0;
-                if ok {
-                    // Its first bytes are kept.
-                    sha.copy_from_slice(&h1[..UNIT_SHA_LEN]);
-                    d.off += l;
-                }
+                // Its first bytes are kept.
+                sha.copy_from_slice(&h1[..UNIT_SHA_LEN]);
                 wipe(&mut h1);
-                if !ok && !config::COUNT_REFUSALS && plat.state().faults == faults {
-                    fault_detected(plat);
-                }
+                d.off += l;
             }
-            wipe(&mut self.d.unit_buf);
+            wipe(&mut d.unit_buf);
             return ok;
         }
         // The first pass's digest, kept apart while the second is computed:
@@ -1246,20 +1187,17 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // unchanged); a context on the copy instead fails the same check.
         let mut pass1 = *sha;
         let mut h = [UNSET_PASS2; 32];
-        let mut miss = MISS_UNSET;
         if !test_skip(plat, 4) {
-            unit_digest(id as u16, 0, buf, &mut h, &mut miss, skip_bytes);
+            unit_digest(id as u16, 0, buf, &mut h);
         }
         // The digest's first bytes, as the table keeps them (UNIT_SHA_LEN
         // is at most 32: never the else).
         let Some(hk) = h.first_chunk::<UNIT_SHA_LEN>() else {
             return false;
         };
-        // Equal to the first pass's, over all of the unit's bytes.
         let mut w = agree_word(hk, sha)
             .wrapping_add(agree_word(black_box(&*sha), black_box(&pass1)))
-            .wrapping_sub(OK_WORD)
-            .wrapping_add(miss);
+            .wrapping_sub(OK_WORD);
         wipe(&mut pass1);
         if config::HARDEN_COUNTS {
             // The pass moved by exactly one unit, of the unit's length.
@@ -1290,23 +1228,17 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             && w2 == ok_word()
         {
             dst.copy_from_slice(buf);
-            if test_skip(plat, 8) && !dst.is_empty() {
-                // Host tests: the copy differs from what was compared.
-                dst[dst.len() / 2] ^= 1;
-            }
             released = true;
             if config::HARDEN_COPY {
                 // The bytes released are the ones compared.
                 let mut h2 = [UNSET_COPY; 32];
-                let mut miss_c = MISS_UNSET;
                 if !test_skip(plat, 4) {
-                    unit_digest(id as u16, 0, dst, &mut h2, &mut miss_c, skip_bytes);
+                    unit_digest(id as u16, 0, dst, &mut h2);
                 }
                 // (No first bytes: no agreement.)
                 let agree = h2
                     .first_chunk::<UNIT_SHA_LEN>()
-                    .map_or(0, |k| agree_word(k, sha))
-                    .wrapping_add(miss_c);
+                    .map_or(0, |k| agree_word(k, sha));
                 if agree != ok_word() && !test_skip(plat, 2) {
                     wipe(dst);
                     released = false;

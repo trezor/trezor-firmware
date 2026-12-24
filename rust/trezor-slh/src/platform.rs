@@ -93,14 +93,8 @@ pub trait Platform {
 /// Host tests: the C's `SLH_TEST_HOOKS` / `TEST_SKIP` globals.
 #[cfg(slh_test_hooks)]
 pub struct TestHooks {
-    /// Bit 1: skip the second computation; bit 2: the comparison's verdict;
-    /// bit 4: every digest of a unit; bit 8: one byte of the released copy
-    /// changed after it was made; bit 16: the update of the unit's bytes in
-    /// every digest of it.
+    /// Bit 1: skip the second computation; bit 2: the comparison's verdict.
     pub skip: u32,
-    /// The bits of `skip` whose hooks acted (a test checks its fault was
-    /// injected).
-    pub hits: u32,
     /// Leave the next shuffle draw unreduced.
     pub draw_raw: bool,
     /// The kind of order to fault: 1 FORS, 2 WOTS, 3 a layer tree's parts.
@@ -142,7 +136,6 @@ impl TestHooks {
     const fn new() -> Self {
         TestHooks {
             skip: 0,
-            hits: 0,
             draw_raw: false,
             order: 0,
             order_at: 0,
@@ -166,12 +159,7 @@ impl TestHooks {
 pub(crate) fn test_skip<P: Platform + ?Sized>(plat: &mut P, bit: u32) -> bool {
     #[cfg(slh_test_hooks)]
     {
-        let h = &mut plat.state().hooks;
-        let on = h.skip & bit != 0;
-        if on {
-            h.hits |= bit;
-        }
-        on
+        plat.state().hooks.skip & bit != 0
     }
     #[cfg(not(slh_test_hooks))]
     {

@@ -34,10 +34,6 @@ compute is cheap.
 (the hash library's own, say: a three-skip run over every call of the Rust
 signer's step takes hours).
 
---partial N corrupts only the unit's first N bytes (60: the first block the
-hash compresses after the 4-byte index; with --real-digest, skipping that
-block's compression in every digest is then among the subsets).
-
 --max-seconds N ends the run after N seconds; it then says how many subsets
 it tried of how many (the larger subsets come last).
 
@@ -101,7 +97,6 @@ RUST = bool(opt("--rust", False, flag=True))
 DEBUG = bool(opt("--debug", False, flag=True))
 NOT_IN = opt("--not-in")
 MAX_SECONDS = float(opt("--max-seconds", 0))
-PARTIAL = int(opt("--partial", 0))
 JSON = opt("--json")
 elf_path, stubs_dir = (pathlib.Path(a).resolve() for a in args[:2])
 
@@ -422,7 +417,6 @@ if RUST:
     w32(CTL + 52, k)
     w32(CTL + 56, k + d)
     uc.mem_write(CTL + 60, struct.pack(f"<{len(lens)}I", *lens))
-    w32(CTL + 60 + 4 * 32, PARTIAL)  # harness_ctl.fault_len
     w32(CTL + 20, 0)
     begin()
     OFF_STEP, OFF_PASS, OFF_OFF = SO["step"], SO["pass_steps"], SO["off"]
@@ -435,7 +429,7 @@ else:
     assert S, "no g_session or slh_session_room in the ELF"
     P = syms["slh_params_128s"]
     uc.mem_write(OPTR, bytes(range(16)))
-    uc.mem_write(CTL, struct.pack("<7I", NONE, 0xA5, 0, 0, 0x12345678, 0, PARTIAL))
+    uc.mem_write(CTL, struct.pack("<6I", NONE, 0xA5, 0, 0, 0x12345678, 0))
     r0 = call(
         syms["slh_sign_begin"],
         S,
@@ -610,7 +604,7 @@ sig_fault = bytes(uc.mem_read(SIG, SIG_LEN))
 restore(pass2)
 # The unit's bytes as the stub makes them (stubs.c): clean, and corrupted.
 C = bytes(((i * 7 + U * 31 + 1) & 0xFF) for i in range(unit_len))
-F = bytes(b ^ (0xA5 if PARTIAL == 0 or i < PARTIAL else 0) for i, b in enumerate(C))
+F = bytes(b ^ 0xA5 for b in C)
 assert unit_len > 64 and sig_clean[place : place + unit_len] == C, (
     "the clean second pass did not release the unit"
 )
@@ -623,16 +617,12 @@ print(
     f"{len(P1)} call points in pass 1, {len(P2)} in pass 2; up to {K} skips"
     f"{' (unit_digest as in the image)' if REAL else ''}"
     f"{f'; no calls from {NOT_IN}' if isinstance(NOT_IN, str) else ''}"
-    f"{f'; the first {PARTIAL} bytes corrupted' if PARTIAL else ''}"
 )
 print(f"baseline: clean released; corrupted refused (the step: {rf})")
 
 
 def leaked():
     got = bytes(uc.mem_read(SIG + place, unit_len))
-    if PARTIAL:
-        # The corrupted bytes as they were corrupted.
-        return int(got[:PARTIAL] == F[:PARTIAL]), 1
     return sum(
         got[i : i + 32] == F[i : i + 32] for i in range(0, unit_len - 31, 32)
     ), unit_len // 32

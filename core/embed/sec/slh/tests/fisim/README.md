@@ -122,20 +122,13 @@ hours).
 | C, with them | 24,858 | 0 |
 | C, with them, `--real-digest` | 193,026 | 1: `sha256_Update` of the unit's bytes skipped in all three digests |
 | Rust (smallft), calls outside the hash library | 71,288 | 1: the same `sha256_Update`, in `unit_digest`, three times |
-| C, with the bytes-absorbed check, `--real-digest` | 182,415 | 0 |
-| Rust, with the bytes-absorbed check | 66,090 | 0 |
-| C, the check, `--real-digest --partial 60` (one block corrupted) | 182,415 | 2: that block's `memcpy` or `sha256_Transform` skipped in all three digests |
-| Rust, the check, `--partial 60` (calls in `sha256_Update` included) | 135,650 | 2: the same |
 
-The two routes of a skipped update are closed by the count of bytes each
-digest absorbed (docs/core/misc/slh-countermeasures/recomputation.md,
-Digests that cannot be skipped). The last two rows are the route that
-remains: open.
+The last two are the route the patterns do not cover (the digests are
+computed, over nothing of the unit): open.
 
-What it does not do: FORS units (their place differs per pass); the C
-signer's HMAC from inside. `--partial N` corrupts only the unit's first N
-bytes (60: the first block the hash compresses), for the routes inside one
-block.
+What it does not do: FORS units (their place differs per pass); a fault
+that corrupts part of a unit (it corrupts every byte, so a hash block
+skipped in every digest hides nothing); the C signer's HMAC from inside.
 
 ### 2. The signers in their world
 

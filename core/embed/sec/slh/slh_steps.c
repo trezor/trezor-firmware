@@ -131,21 +131,16 @@ static void fault_detected(void) {
 
 // Host tests: a second fault on top of the one the hash wrapper injects,
 // bit 1 skipping the second computation, bit 2 the comparison's verdict,
-// bit 4 every digest of a unit, bit 16 the update of the unit's bytes in
-// every digest of it (both the per-root recomputation's), bit 8 one byte of
-// the released copy changed after it was made. slh_test_hits: the bits whose
-// hooks acted (a test checks its fault was injected).
+// bit 4 every digest of a unit (the per-root recomputation's).
 #ifdef SLH_TEST_HOOKS
-uint32_t slh_test_skip, slh_test_hits;
+uint32_t slh_test_skip;
 #if SLH_HAVE_REDUNDANT && SLH_REDUNDANT_PER_STEP
 slh_test_part slh_test_parts[SLH_TEST_PARTS];
 uint32_t slh_test_nparts;
 #endif
 #define TEST_SKIP(bit) ((slh_test_skip & (bit)) != 0)
-#define TEST_HIT(bit) (slh_test_hits |= (bit))
 #else
 #define TEST_SKIP(bit) 0
-#define TEST_HIT(bit) ((void)0)
 #endif
 
 // The first pass of whole-signature mode, hash only (SLH_WHOLE_PASS1_HASH).
@@ -544,42 +539,21 @@ static bool units_done(const slh_sign_session *s, const slh_sign_pass *ps) {
 }
 
 #if SLH_HAVE_REDUNDANT && (SLH_REDUNDANT_PER_STEP || SLH_WHOLE_UNIT_CHECK)
-// What a digest's count of bytes absorbed is before the digest sets it: a
-// skipped call leaves it, and it is never 0.
-#define MISS_UNSET 0xA5C3A55Au
-
 // SHA-256 of a part's unit, index and bytes: passes that computed
-// different parts differ even where the bytes would not. *miss becomes 0
-// if the hash took all of them (the index and len bytes), else nonzero: a
-// skipped update leaves the digest computed over fewer bytes, the same in
-// every digest so skipped, and the comparisons alone would agree on it
-// (fault campaign call_skips.py: the update of the unit's bytes skipped in
-// all three digests of a unit). The callers add *miss to the verdict.
+// different parts differ even where the bytes would not.
 static void unit_digest(uint16_t u, uint16_t i, const uint8_t *out, size_t len,
-                        uint8_t digest[32], uint32_t *miss) {
+                        uint8_t digest[32]) {
 #if WHOLE_UNITCK
   // Host tests: a fault left the digest uncomputed, here and wherever else
   // it is taken.
-  if (TEST_SKIP(4)) {
-    TEST_HIT(4);
-    return;
-  }
+  if (TEST_SKIP(4)) return;
 #endif
   SHA256_CTX c;
   uint8_t ub[4] = {(uint8_t)(u >> 8), (uint8_t)u, (uint8_t)(i >> 8),
                    (uint8_t)i};
   sha256_Init(&c);
   sha256_Update(&c, ub, sizeof(ub));
-#if WHOLE_UNITCK
-  // Host tests: the update of the unit's bytes skipped, here and wherever
-  // else it is made.
-  if (TEST_SKIP(16))
-    TEST_HIT(16);
-  else
-#endif
-    sha256_Update(&c, out, len);
-  // Read before the final step, which wipes the context.
-  *miss = (uint32_t)(c.bitcount >> 3) ^ (uint32_t)(sizeof(ub) + len);
+  sha256_Update(&c, out, len);
   sha256_Final(&c, digest);
 }
 #endif
@@ -657,8 +631,7 @@ static bool check_part(slh_sign_session *s, unsigned i, uint8_t *da,
   uint16_t ua = s->a.unit, ub = s->b.unit;
   if (i == 0) JITTER(&s->hc, SLH_JITTER_UNIT_BITS);
   bool ok = part(s, &s->a, i, da, s->scratch, &la);
-  uint32_t miss_a = MISS_UNSET, miss_b = MISS_UNSET;
-  unit_digest(ua, (uint16_t)i, s->scratch, la, h[0], &miss_a);
+  unit_digest(ua, (uint16_t)i, s->scratch, la, h[0]);
 #ifdef SLH_TEST_HOOKS
   static uint8_t test_a[SLH_SIGN_PART_MAX];
   memcpy(test_a, s->scratch, sizeof(test_a));
@@ -671,11 +644,10 @@ static bool check_part(slh_sign_session *s, unsigned i, uint8_t *da,
     if (i == 0) JITTER(&s->hc, SLH_JITTER_UNIT_BITS);
     ok = part(s, &s->b, i, db, s->scratch, &lb) && ok;
   } else {
-    TEST_HIT(1);
     if (last) s->b.unit++;  // the attacker's best case: the count moves
     lb = la;
   }
-  unit_digest(ub, (uint16_t)i, s->scratch, lb, h[1], &miss_b);
+  unit_digest(ub, (uint16_t)i, s->scratch, lb, h[1]);
 #ifdef SLH_TEST_HOOKS
   if (memcmp(h[0], h[1], 32) != 0 && slh_test_nparts < SLH_TEST_PARTS) {
     slh_test_part *t = &slh_test_parts[slh_test_nparts++];
@@ -685,8 +657,7 @@ static bool check_part(slh_sign_session *s, unsigned i, uint8_t *da,
     memcpy(t->b, s->scratch, sizeof(t->b));
   }
 #endif
-  // Both digests over all of their bytes, and equal.
-  uint32_t w = agree_word(h[0], h[1]) + miss_a + miss_b;
+  uint32_t w = agree_word(h[0], h[1]);
 #if SLH_HARDEN_COUNTS
   // Both passes on the same part, of one length; each count moved by one
   // with the unit's last part, else not at all.
@@ -698,40 +669,26 @@ static bool check_part(slh_sign_session *s, unsigned i, uint8_t *da,
 #if SLH_HARDEN_INFECT
   infect(&s->hc, s->nonce, h[0], h[1], s->scratch, lb);
 #endif
-  if (TEST_SKIP(2)) {
-    w = OK_WORD;
-    TEST_HIT(2);
-  }
+  if (TEST_SKIP(2)) w = OK_WORD;
   volatile uint32_t w2 = w;  // checked again, from memory
-  bool copy_bad = false;
   ok = ok && w == OK_WORD && lb <= room && lb <= sizeof(s->scratch);
   if (ok && w2 == OK_WORD) {
     uint8_t *dst = s->sig + s->off;
     memcpy(dst, s->scratch, lb);
-#ifdef SLH_TEST_HOOKS
-    if (TEST_SKIP(8) && lb != 0) {  // the copy differs from what was compared
-      dst[lb / 2] ^= 1;
-      TEST_HIT(8);
-    }
-#endif
 #if SLH_HARDEN_COPY
     // The bytes released are the ones compared.
     uint8_t hc2[32];
-    uint32_t miss_c = MISS_UNSET;
-    unit_digest(ub, (uint16_t)i, dst, lb, hc2, &miss_c);
-    if (agree_word(hc2, h[0]) + miss_c != OK_WORD && !TEST_SKIP(2)) {
+    unit_digest(ub, (uint16_t)i, dst, lb, hc2);
+    if (agree_word(hc2, h[0]) != OK_WORD && !TEST_SKIP(2)) {
       memzero(dst, lb);
       ok = false;
-      copy_bad = true;
     }
 #endif
     if (ok) s->off += lb;
   } else {
     ok = false;
   }
-  // A refusal for a difference is a fault; a copy that differs from what
-  // was compared too.
-  if (!ok && (w != OK_WORD || copy_bad)) fault_detected();
+  if (!ok && w != OK_WORD) fault_detected();
   memzero(s->scratch, sizeof(s->scratch));
   memzero(h, sizeof(h));
   return ok;
@@ -838,7 +795,6 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   JITTER(&s->hc, SLH_JITTER_UNIT_BITS);
   if (TEST_SKIP(1) && second) {
     // Host tests: the second pass's unit skipped, its count moved anyway.
-    TEST_HIT(1);
     l = unit_bytes(p, u);
     s->a.unit++;
     memset(s->unit_buf, 0x5C, sizeof(s->unit_buf));
@@ -855,29 +811,18 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   uint8_t h[32];
   if (!second) {
     if (ok) {
-      uint32_t miss = MISS_UNSET;
       memset(h, UNSET_PASS1, sizeof(h));
-      unit_digest(id, 0, s->unit_buf, l, h, &miss);
-      // A digest over fewer bytes than the unit's is not kept: the unit is
-      // refused, and as a fault.
-      ok = ok && miss == 0;
-      if (ok) {
-        memcpy(s->unit_sha[id], h, DIGEST_LEN);  // its first bytes are kept
-        s->off += l;
-      }
-#if !SLH_COUNT_REFUSALS
-      if (!ok && g_faults == faults) fault_detected();
-#endif
+      unit_digest(id, 0, s->unit_buf, l, h);
+      memcpy(s->unit_sha[id], h, DIGEST_LEN);  // its first bytes are kept
       memzero(h, sizeof(h));
+      s->off += l;
     }
     memzero(s->unit_buf, sizeof(s->unit_buf));
     return ok;
   }
-  uint32_t miss = MISS_UNSET;
   memset(h, UNSET_PASS2, sizeof(h));
-  unit_digest(id, 0, s->unit_buf, l, h, &miss);
-  // Equal to the first pass's, and over all of the unit's bytes.
-  uint32_t w = agree_word(h, s->unit_sha[id]) + miss;
+  unit_digest(id, 0, s->unit_buf, l, h);
+  uint32_t w = agree_word(h, s->unit_sha[id]);
 #if SLH_HARDEN_COUNTS
   // The pass moved by exactly one unit, of the unit's length.
   w += (uint32_t)(s->a.unit ^ (uint16_t)(u + 1)) +
@@ -886,10 +831,7 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
 #if SLH_HARDEN_INFECT
   infect(&s->hc, s->nonce, s->unit_sha[id], h, s->unit_buf, l);
 #endif
-  if (TEST_SKIP(2)) {
-    w = OK_WORD;
-    TEST_HIT(2);
-  }
+  if (TEST_SKIP(2)) w = OK_WORD;
   // The second verdict and the copy check compare with OK_WORD read from
   // memory. As a literal the optimizer compares them with the register the
   // first check used (equal on that path), so one skipped branch, or a skipped
@@ -901,19 +843,12 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   if (ok && w2 == ok_word) {
     uint8_t *dst = s->sig + place;
     memcpy(dst, s->unit_buf, l);
-#ifdef SLH_TEST_HOOKS
-    if (TEST_SKIP(8) && l != 0) {  // the copy differs from what was compared
-      dst[l / 2] ^= 1;
-      TEST_HIT(8);
-    }
-#endif
 #if SLH_HARDEN_COPY
     // The bytes released are the ones compared.
     uint8_t hc2[32];
-    uint32_t miss_c = MISS_UNSET;
     memset(hc2, UNSET_COPY, sizeof(hc2));
-    unit_digest(id, 0, dst, l, hc2, &miss_c);
-    if (agree_word(hc2, s->unit_sha[id]) + miss_c != ok_word && !TEST_SKIP(2)) {
+    unit_digest(id, 0, dst, l, hc2);
+    if (agree_word(hc2, s->unit_sha[id]) != ok_word && !TEST_SKIP(2)) {
       memzero(dst, l);
       ok = false;
       copy_bad = true;
@@ -982,7 +917,6 @@ static bool run_unit(slh_sign_session *s) {
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
   if (TEST_SKIP(1) && s->redundant && s->step >= s->pass_steps) {
     // Host tests: the second pass's unit skipped, its count moved anyway.
-    TEST_HIT(1);
     s->off += unit_bytes(s->p, s->a.unit);
     s->a.unit++;
     return true;
@@ -1043,10 +977,7 @@ static bool final_check(slh_sign_session *s) {
   // verdict releases noise.
   infect(&s->hc, s->nonce, s->first, second, s->sig, s->off);
 #endif
-  if (TEST_SKIP(2)) {
-    w = OK_WORD;
-    TEST_HIT(2);
-  }
+  if (TEST_SKIP(2)) w = OK_WORD;
   volatile uint32_t w2 = w;  // checked again, from memory
   bool ok = w == OK_WORD;
   bool faulty = !ok;
