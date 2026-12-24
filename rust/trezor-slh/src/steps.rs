@@ -1354,6 +1354,30 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// The verification of the finished signature as a word: VERIFY_OK_W
     /// only if it verifies. Not inlined: a skipped call leaves whatever the
     /// return register held, never the word.
+    ///
+    /// The fault-injection scenario it stops: the attacker corrupts one
+    /// block of a unit as it is written (a glitch that flips a word of a
+    /// chain value or a node) and skips that block's compression, or its
+    /// copy into the hash input, in each of the three digests that guard the
+    /// unit (the first pass's, the second pass's, the copy check's): three
+    /// instruction skips and the corruption (call_skips.py --partial 60: 2
+    /// of 135,650 fault combinations in this signer, 2 of 182,415 in the C
+    /// one). Every digest then hashed the same bytes without that block, all
+    /// comparisons agree, and the session would release the faulty
+    /// signature. A random bit flip leaks nothing (a garbled copy of values
+    /// a correct signature shows). The danger is a structured fault: a WOTS
+    /// chain cut short while it is computed releases chain values below the
+    /// signed ones (or a FORS leaf from a wrong index, a FORS secret no
+    /// signature shows). The upper layers' WOTS keys sign the same subtree
+    /// root in every signature, so such values collect over repeated faulty
+    /// signatures until the attacker can sign another root with that key,
+    /// graft a tree of their own and forge any message (the grafting fault
+    /// attack on SPHINCS+: Castelnovi, Martinelli, Prest 2018). No SK.seed
+    /// leaks; the outcome is forgery. The verification recomputes every
+    /// chain and tree from the released bytes to PK.root, so any changed
+    /// value fails it, the signature is refused and the refusal counted
+    /// (the lockout); getting past it takes a fault in the verification
+    /// too.
     #[cfg(slh_final_verify)]
     #[inline(never)]
     fn verify_word(&self, msg: &[u8], sig: &[u8]) -> u32 {
