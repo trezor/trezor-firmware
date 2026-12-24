@@ -69,7 +69,7 @@ public class Tip899Check {
       }
       System.out.printf(
           "| %d | %s | %s | %s | %s |%n",
-          ++i, mark(skOk), mark(pkOk), mark(sigOk), mark(verifies));
+          ++i, mark(skOk), mark(pkOk), mark(sigOk), verifies ? "yes" : "**NO**");
     }
     System.out.println();
     System.out.println(
