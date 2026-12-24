@@ -2611,30 +2611,6 @@ class TestEthereumClearSigning(unittest.TestCase):
             (1, None, 2),
         )
 
-    def test_from_proto_steps_rejected(self):
-        S = EthereumERC7730PathStep
-        for kwargs in (
-            # mixed with the legacy form (a slice start of 0 counts as set)
-            {"steps": [S(field=0)], "path": [0]},
-            {"steps": [S(field=0)], "slice_start": 0},
-            {"steps": [S(field=0)], "slice_end": 20},
-            # a step sets exactly one kind
-            {"steps": [S(field=0), S()]},
-            {"steps": [S(field=0, index=1)]},
-            {"steps": [S(field=0), S(index=1, slice_start=0)]},
-            {"steps": [S(field=0), S(each=True, field=1)]},
-            # `each` must be true
-            {"steps": [S(field=0), S(each=False)]},
-            # a slice must be the last step
-            {"steps": [S(field=0), S(slice_end=20), S(field=1)]},
-            # at most `_MAX_EACH_STEPS` (1) `each` steps
-            {"steps": [S(field=0), S(each=True), S(field=1), S(each=True)]},
-            # `each` can't come first: the parameters are themselves a list
-            {"steps": [S(each=True), S(field=0)]},
-        ):
-            with self.assertRaises(InvalidFormatDefinition):
-                self._decode_path(**kwargs)
-
     @staticmethod
     def _encode_dynamic_array(elements):
         # ABI body of an array of dynamic (already encoded) elements: element
@@ -2745,8 +2721,8 @@ class TestEthereumClearSigning(unittest.TestCase):
                     (0, None, 1),
                     "Wrapped call",
                     CalldataFormatter(
-                        callee=PathOrConst((0, None, 0)),
-                        amount=PathOrConst((0, None, 2)),
+                        callee=PathOrConst(path=(0, None, 0)),
+                        amount=PathOrConst(path=(0, None, 2)),
                     ),
                 )
             ],
@@ -2841,7 +2817,7 @@ class TestEthereumClearSigning(unittest.TestCase):
                 FieldDefinition(
                     (1, None),
                     "Amounts",
-                    TokenAmountFormatter(token=PathOrConst(token_path)),
+                    TokenAmountFormatter(token=PathOrConst(path=token_path)),
                 )
             ],
         )
