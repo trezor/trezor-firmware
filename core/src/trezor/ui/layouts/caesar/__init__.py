@@ -666,8 +666,7 @@ async def confirm_output(
     address_label: str | None = None,
     output_index: int | None = None,
     chunkify: bool = False,
-    source_account: str | None = None,
-    source_account_path: str | None = None,
+    account_items: list[StrPropertyType] | None = None,
 ) -> None:
     from trezor.ui.layouts.menu import interact_with_menu
 
@@ -680,15 +679,6 @@ async def confirm_output(
     if output_index is not None:
         amount_title += f" #{output_index + 1}"
 
-    account_items: list[StrPropertyType] = []
-    if source_account:
-        account_items.append((TR.words__wallet, source_account, None))
-    if source_account_path and source_account_path != source_account:
-        # the reason for this check is account_label in bitcoin/sign_tx/layout.py
-        # which can return the derivation path instead of the account
-        account_items.append(
-            (TR.address_details__derivation_path, source_account_path, None)
-        )
     menu_items = []
     if account_items:
         menu_items.append(
