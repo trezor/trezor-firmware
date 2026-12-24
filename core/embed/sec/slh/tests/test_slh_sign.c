@@ -435,11 +435,10 @@ static int two_fault_test(void) {
   return failed;
 }
 
-#if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS
-// A fault on a shuffled order: the draw's reduction skipped, or an index
-// out of range or repeated, in either pass, for FORS trees and WOTS
-// chains. Each must be refused and counted, with nothing written past the
-// signature.
+#if SLH_SHUFFLE_FORS
+// A fault on the shuffled FORS order: the draw's reduction skipped, or an
+// index out of range or repeated, in either pass. Each must be refused and
+// counted, with nothing written past the signature.
 extern uint32_t slh_test_draw_raw, slh_test_order, slh_test_order_at,
     slh_test_order_fault;
 
@@ -457,7 +456,7 @@ static int order_fault_test(void) {
   size_t len = slh_sig_bytes(p);
   enum { GUARD = 4096 };
   static uint8_t sig[17408 + GUARD];
-  // kind 0: the first draw unreduced; 1 a FORS order, 2 a WOTS order.
+  // kind 0: the first draw unreduced; 1 a FORS order.
   // fault 1: an index out of range; 2: one repeated; 3 (FORS): the last
   // tree, k - 1, first and second in the order, so the pass's second unit
   // must be the refused one: the tree's own bit of the set of trees done
@@ -468,37 +467,17 @@ static int order_fault_test(void) {
   } cases[] = {
       {0, 0, false, false}, {1, 1, false, false}, {1, 1, true, false},
       {1, 2, false, false}, {1, 2, true, false},  {1, 3, false, false},
-      {1, 3, true, false},  {2, 1, false, false}, {2, 1, true, false},
-      {2, 2, false, false}, {2, 2, true, false},  {2, 1, false, true},
-      {2, 2, false, true},
+      {1, 3, true, false},
   };
   for (size_t c = 0; c < sizeof(cases) / sizeof(*cases); c++) {
     uint32_t kind = cases[c].kind;
-    if ((kind == 1 && !SLH_SHUFFLE_FORS) || (kind == 2 && !SLH_SHUFFLE_WOTS)) {
-      continue;
-    }
-    // A redundant signature per step draws nothing (no FORS shuffle there,
-    // its WOTS chains part by part): no first draw to fault.
-    if (kind == 0 && SLH_REDUNDANT_PER_STEP) continue;
-    // Redundant passes that sign the WOTS chains part by part, in index
-    // order, draw no WOTS order: both passes in the per-step mode, the
-    // first with SLH_WHOLE_PASS1_HASH.
-    if (kind == 2 && !cases[c].plain &&
-        (SLH_REDUNDANT_PER_STEP ||
-         (SLH_WHOLE_PASS1_HASH && !cases[c].second))) {
-      continue;
-    }
     slh_fault_reset();
     memset(sig, 0, len);
     memset(sig + len, 0xA5, GUARD);
     slh_test_draw_raw = kind == 0;
     slh_test_order = kind;
-    // The second pass's first order: FORS the second drawn, WOTS the one
-    // after the first pass's d layers (the first, where the first pass
-    // draws none: SLH_WHOLE_PASS1_HASH).
-    slh_test_order_at = !cases[c].second ? 1
-                        : kind == 1      ? 2
-                                    : (SLH_WHOLE_PASS1_HASH ? 1 : p->d + 1u);
+    // The second pass's order: the second drawn.
+    slh_test_order_at = !cases[c].second ? 1 : 2;
     slh_test_order_fault = cases[c].fault;
     slh_sign_steps steps = SLH_STEPS_FORS_TREES;
     if (!cases[c].plain) steps |= SLH_STEPS_REDUNDANT;
@@ -524,9 +503,7 @@ static int order_fault_test(void) {
     uint32_t counted = slh_fault_count();
     bool ok = fired && r == -1 && l == 0 && counted >= 1 && guard && at_unit;
     printf("shuffle fault (%s%s%s, %s): refused %s, counted %u, %s  %s\n",
-           kind == 0   ? "the first draw unreduced"
-           : kind == 1 ? "FORS order"
-                       : "WOTS order",
+           kind == 0 ? "the first draw unreduced" : "FORS order",
            kind == 0         ? ""
            : cases[c].second ? ", second pass"
                              : ", first pass",
@@ -973,7 +950,7 @@ int main(int argc, char **argv) {
 #if SLH_COUNT_REFUSALS && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
     failed += count_refusals_test();
 #endif
-#if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS
+#if SLH_SHUFFLE_FORS
     failed += order_fault_test();
 #endif
   }

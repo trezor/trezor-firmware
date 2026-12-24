@@ -24,7 +24,6 @@ default = [
     "harden-poison",
     "harden-lockout",
     "shuffle-fors",
-    "shuffle-wots",
     "shrincs",
     "blake2s-unroll",
     "blake2b-unroll",
@@ -117,7 +116,6 @@ count-refusals = []
 fault-store = []
 # SLH_SHUFFLE_*: random orders.
 shuffle-fors = []
-shuffle-wots = []
 # SLH_PROGRESS_BY_WORK=0 in a fast build: progress by steps.
 progress-by-steps = []
 # Schemes (SLH_HAVE_*): SHRINCS (BIP 363, its stateless path, on SHA-2),

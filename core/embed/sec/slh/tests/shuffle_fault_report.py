@@ -13,8 +13,8 @@ from pathlib import Path
 
 PLACES = ["digest", "fors", "fors_T", "wots_sig", "leaf", "T_len", "node"]
 LEAKS = ("leak_valid", "leak_invalid", "leak_partial")
-# 128s: k FORS trees, len WOTS chains.
-K, LEN = 14, 35
+# 128s: k FORS trees.
+K = 14
 
 
 def wilson(x, n, z=1.96):
@@ -40,7 +40,7 @@ def parse(path):
         if line.startswith("# build"):
             ws = line.split()
             run["mode"] = ws[2]
-            for key in ("verify", "fors", "wots"):
+            for key in ("verify", "fors"):
                 run["flags"][key] = int(ws[ws.index(key) + 1])
         elif line.startswith("# pass 1 calls by place:"):
             w = line.split(":", 1)[1].split()
@@ -69,8 +69,6 @@ def analytic_same(place, run):
     step = mode == "per-step"
     if place == "fors":
         return 1 / K if f["fors"] and not step else 1.0
-    if place == "wots_sig":
-        return 1 / LEN if f["wots"] and not step else 1.0
     return 1.0  # digest, fors_T, the layer trees: never moved
 
 
@@ -99,7 +97,7 @@ def main():
 
     pr("## Outcomes (uniform offsets over a pass)\n")
     pr(
-        "| build | mode | verify | shuffles F/W | model | n | refused | "
+        "| build | mode | verify | FORS shuffle | model | n | refused | "
         "clean | leak [95% CI] | valid | invalid | partial | one-time key exposed |"
     )
     pr("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
@@ -110,7 +108,7 @@ def main():
         leak = sum(c[o] for o in LEAKS)
         f = r["flags"]
         pr(
-            f"| {b} | {r['mode']} | {f['verify']} | {f['fors']}{f['wots']} | "
+            f"| {b} | {r['mode']} | {f['verify']} | {f['fors']} | "
             f"{m} | {n} | "
             f"{c['refused']} | {c['clean']} | {pct(leak, n)} | "
             f"{c['leak_valid']} | {c['leak_invalid']} | {c['leak_partial']} | "
@@ -186,7 +184,7 @@ def main():
     for (b, m), r in runs.items():
         if m == "chain":
             continue
-        base = b.replace("_nofors", "").replace("_nowots", "")
+        base = b.replace("_nofors", "")
         base = base if base.endswith("_noshuf") else base + "_noshuf"
         ref = runs.get((base, m))
         t = r["trials"]

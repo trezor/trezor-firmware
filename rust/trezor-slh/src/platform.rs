@@ -97,7 +97,7 @@ pub struct TestHooks {
     pub skip: u32,
     /// Leave the next shuffle draw unreduced.
     pub draw_raw: bool,
-    /// The kind of order to fault: 1 FORS, 2 WOTS.
+    /// The kind of order to fault: 1 FORS.
     pub order: u32,
     /// The order (from 1) of that kind that gets the fault.
     pub order_at: u32,

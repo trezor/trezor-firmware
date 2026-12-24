@@ -172,8 +172,8 @@ BUILT_IN = (
     ),
     (
         "shuffles",
-        "shuffles per pass, all of them",
-        "SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0",
+        "FORS-tree order shuffle",
+        "SLH_SHUFFLE_FORS=0",
     ),
     (
         "verify",

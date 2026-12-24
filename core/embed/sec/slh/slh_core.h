@@ -173,7 +173,7 @@ static void zip_digit_hash(zip_digits *z, uint32_t c, uint8_t g[32]);
 // ---------------------------------------------------------------------------
 
 // The hardware RNG for nonces and shuffles.
-#define SLH_SHUFFLE_ANY (SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS)
+#define SLH_SHUFFLE_ANY SLH_SHUFFLE_FORS
 #if (SLH_HAVE_REDUNDANT && SLH_HARDEN_INFECT) || SLH_SHUFFLE_ANY
 #define SLH_NEED_RNG 1
 static uint32_t slh_rand32(void);

@@ -534,14 +534,12 @@ fn fault_store() {
     assert_eq!(r, Ok(good.len()));
 }
 
-/// A fault on a shuffled order: the draw's reduction skipped, or an index
-/// out of range or repeated, in either pass, for FORS trees and WOTS
-/// chains. Each must be refused and counted, with nothing written past the
-/// signature.
+/// A fault on the shuffled FORS order: the draw's reduction skipped, or an
+/// index out of range or repeated, in either pass. Each must be refused and
+/// counted, with nothing written past the signature.
 #[test]
 fn order_faults() {
-    let any = config::SHUFFLE_FORS || config::SHUFFLE_WOTS;
-    if !any {
+    if !config::SHUFFLE_FORS {
         return;
     }
     let fb = FaultBackend::new(FAULT_INNER);
@@ -550,13 +548,12 @@ fn order_faults() {
     let key = trezor_slh::keygen(p, &fb, &s, None).unwrap();
     let len = p.sig_bytes();
     const GUARD: usize = 4096;
-    // kind 0: the first draw unreduced; 1 a FORS order, 2 a WOTS order.
-    // fault 1: an index
-    // out of range; 2: one repeated; 3 (FORS): the last tree, k - 1, first
-    // and second in the order, so the pass's second unit must be the
-    // refused one: the tree's own bit of the set of trees done (bit 32 of
+    // kind 0: the first draw unreduced; 1 a FORS order. fault 1: an index
+    // out of range; 2: one repeated; 3: the last tree, k - 1, first and
+    // second in the order, so the pass's second unit must be the refused
+    // one: the tree's own bit of the set of trees done (bit 32 of
     // SLH-DSA-*-128f's), not another tree's.
-    let cases: [(u32, u32, bool, bool); 13] = [
+    let cases: [(u32, u32, bool, bool); 7] = [
         (0, 0, false, false),
         (1, 1, false, false),
         (1, 1, true, false),
@@ -564,38 +561,17 @@ fn order_faults() {
         (1, 2, true, false),
         (1, 3, false, false),
         (1, 3, true, false),
-        (2, 1, false, false),
-        (2, 1, true, false),
-        (2, 2, false, false),
-        (2, 2, true, false),
-        (2, 1, false, true),
-        (2, 2, false, true),
     ];
-    let d = u32::from(p.d);
     for (kind, fault, second, plain) in cases {
-        let off = (kind == 1 && !config::SHUFFLE_FORS)
-            || (kind == 2 && !config::SHUFFLE_WOTS)
-            // Per step, a redundant layer's chains run one per part: no
-            // WOTS order is drawn (the C's case list fails here).
-            || (kind == 2 && !plain && config::REDUNDANT_PER_STEP)
-            // Per step, a redundant signature draws nothing: no first draw.
-            || (kind == 0 && config::REDUNDANT_PER_STEP)
-            || (!plain && !config::HAVE_REDUNDANT);
-        if off {
+        if !plain && !config::HAVE_REDUNDANT {
             continue;
         }
         let mut plat = Mock::new();
         let h = &mut plat.state.hooks;
         h.draw_raw = kind == 0;
         h.order = kind;
-        h.order_at = match (second, kind) {
-            (false, _) => 1,
-            (true, 1) => 2,
-            // Pass-1 hash: the first pass signs its chains part by part,
-            // so the second pass draws the first WOTS order.
-            (true, 2) if config::WHOLE_PASS1_HASH => 1,
-            _ => d + 1,
-        };
+        // The second pass's order: the second drawn.
+        h.order_at = if second { 2 } else { 1 };
         h.order_fault = fault;
         let mut sig = vec![0u8; len + GUARD];
         sig[len..].fill(0xa5);
@@ -628,7 +604,11 @@ fn order_faults() {
         assert!(r.last.is_err() && r.len == 0, "{what}: not refused");
         if fault == 3 {
             // The step that draws the last tree again, no other.
-            let at = if second { u32::from(p.k) + d + 2 } else { 2 };
+            let at = if second {
+                u32::from(p.k) + u32::from(p.d) + 2
+            } else {
+                2
+            };
             assert_eq!(r.steps, at, "{what}: refused at another unit");
         }
         assert!(plat.state.fault_count() >= 1, "{what}: not counted");

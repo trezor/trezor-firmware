@@ -16,7 +16,6 @@
 //! | `SLH_COUNT_REFUSALS`      | 0 (forced 0 without the lockout) | `count-refusals`     | off     |
 //! | `SLH_FAULT_STORE`         | 0 (needs the lockout)            | `fault-store`        | off     |
 //! | `SLH_SHUFFLE_FORS`        | REDUNDANT && whole && !PASS1     | `shuffle-fors`       | on      |
-//! | `SLH_SHUFFLE_WOTS`        | 1                                | `shuffle-wots`       | on      |
 //! | `SLH_PROGRESS_BY_WORK`    | !SLH_SMALL                       | `progress-by-steps`  | off     |
 //! | `SLH_TEST_HOOKS`          | (host tests)                     | `test-hooks`         | off     |
 //! | `SLH_HASH_SHA2`, `_KECCAK`| 1                                | `sha2`, `shake`      | on      |
@@ -82,8 +81,6 @@ pub const COUNT_REFUSALS: bool = cfg!(slh_count_refusals);
 pub const FAULT_STORE: bool = cfg!(slh_fault_store);
 /// `SLH_SHUFFLE_FORS` (effective).
 pub const SHUFFLE_FORS: bool = cfg!(slh_shuffle_fors);
-/// `SLH_SHUFFLE_WOTS`.
-pub const SHUFFLE_WOTS: bool = cfg!(slh_shuffle_wots);
 /// `SLH_PROGRESS_BY_WORK`.
 pub const PROGRESS_BY_WORK: bool = cfg!(slh_progress_by_work);
 

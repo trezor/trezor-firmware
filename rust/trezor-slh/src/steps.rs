@@ -1477,7 +1477,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let Some((wots, auth)) = out.split_at_mut_checked(p.wots_sig_bytes()) else {
             return 0;
         };
-        if let Err(e) = wots_sign(p, b, &d.hc, plat, j as u32, tree, leaf, &ps.node[..n], wots) {
+        if let Err(e) = wots_sign(p, b, &d.hc, j as u32, tree, leaf, &ps.node[..n], wots) {
             ps.why = if e == Error::Grinding {
                 WHY_GRINDING
             } else {

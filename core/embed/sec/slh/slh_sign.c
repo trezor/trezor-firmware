@@ -101,7 +101,7 @@ static uint32_t rand_bits(unsigned k) {
 #ifdef SLH_TEST_HOOKS
 // Host tests: faults on the orders. slh_test_draw_raw leaves the next
 // draw unreduced. The slh_test_order_at-th order (from 1) of the kind in
-// slh_test_order (1 FORS, 2 WOTS) gets its last
+// slh_test_order (1: FORS) gets its last
 // index out of range (slh_test_order_fault 1) or equal to its first (2),
 // or starts with its highest index twice (3: the last bit of a set of
 // indices done, refused at the order's second entry).
@@ -297,10 +297,6 @@ static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
   return false;
 }
 
-#if SLH_SHUFFLE_WOTS
-static void fault_detected(void);  // with the steps
-#endif
-
 // Signs msg with key pair (layer, tree, keypair); sig gets [counter] and
 // the chain values.
 static bool wots_sign(const slh_params *p, const slh_hash_ctx *hc,
@@ -321,34 +317,7 @@ static bool wots_sign(const slh_params *p, const slh_hash_ctx *hc,
   // caller's, and only the value at the digit may reach it, never the
   // secret or a step below the digit.
   uint8_t v[SLH_MAX_N];
-#if SLH_SHUFFLE_WOTS
-  // The chains in a fresh order (bulk secrets come from one stream: in
-  // order). Each chain is checked at use, in range and not yet done: a
-  // faulted order fails before it reads a digit or writes a chain outside
-  // the signature, and cannot leave a chain unwritten.
-  uint8_t order[WOTS_MAX_LEN];
-  uint32_t done[(WOTS_MAX_LEN + 31) / 32] = {0};
-  if (!bulk) {
-    if (!shuffle(order, p->wots.len)) {
-      fault_detected();
-      return false;
-    }
-    TEST_ORDER(2, order, p->wots.len);
-  }
-#endif
-  for (unsigned c = 0; c < p->wots.len; c++) {
-    unsigned i = c;
-#if SLH_SHUFFLE_WOTS
-    if (!bulk) {
-      i = order[c];
-      if (i >= p->wots.len || ((done[i / 32] >> (i % 32)) & 1u)) {
-        fault_detected();
-        memzero(v, sizeof(v));
-        return false;
-      }
-      done[i / 32] |= 1u << (i % 32);
-    }
-#endif
+  for (unsigned i = 0; i < p->wots.len; i++) {
     if (bulk) {
       hc->vt->prf_next(&ps, v);
     } else {

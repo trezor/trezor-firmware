@@ -1,13 +1,11 @@
-//! The signer's core (`slh_sign.c`, `slh_wots.c`): trees (plain and
-//! shuffled), WOTS and WOTS+C, FORS, positions, key generation and
-//! verification, randomness for shuffles. Signing runs
-//! through the steps (`steps.rs`).
+//! The signer's core (`slh_sign.c`, `slh_wots.c`): trees, WOTS and WOTS+C,
+//! FORS, positions, key generation and verification. Signing runs through
+//! the steps (`steps.rs`), which hold the platform.
 //!
-//! Every function is generic over `B: Backend + ?Sized` and
-//! `P: Platform + ?Sized`: the fast build monomorphizes it (slots inlined),
-//! the `small` build instantiates it once, for `dyn Backend` and
-//! `dyn Platform`. Leaf callbacks are likewise closures (fast) or `dyn FnMut`
-//! (small).
+//! Every function is generic over `B: Backend + ?Sized`: the fast build
+//! monomorphizes it (slots inlined), the `small` build instantiates it once,
+//! for `dyn Backend`. Leaf callbacks are likewise closures (fast) or
+//! `dyn FnMut` (small).
 
 // Items some configurations leave unused (the default one uses them all).
 #![cfg_attr(
@@ -16,11 +14,9 @@
 )]
 
 use crate::adrs::{Adrs, types};
-use crate::config;
 use crate::hash::{Backend, HashCtx, Stream, TreeOut, WotsParams};
 use crate::msg::h_msg;
 use crate::params::Params;
-use crate::platform::{Platform, fault_detected, shuffle, test_order};
 use crate::util::{bits, wipe};
 use crate::{Error, Key, MAX_D, MAX_DIGEST, MAX_N, MAX_TREE_H, MAX_WOTS_LEN};
 
@@ -131,20 +127,6 @@ pub(crate) fn tree_build<B, L>(
             b.thash(hc, node, adrs, &pair[..2 * n]);
         }
     }
-}
-
-/// A fresh random order of 0 .. count in order; false on a faulted draw
-/// (counted), or without a platform (signing has one).
-#[cfg_attr(slh_small, inline(never))]
-fn fresh_order<P: Platform + ?Sized>(plat: Option<&mut P>, order: &mut [u8], count: usize) -> bool {
-    let Some(plat) = plat else { return false };
-    let ok = order
-        .get_mut(..count)
-        .is_some_and(|order| shuffle(plat, order));
-    if !ok {
-        fault_detected(plat);
-    }
-    ok
 }
 
 /// Root from a node at leaf, climbing the path's levels (auth: a node per
@@ -405,15 +387,12 @@ fn wotsc_encode(p: &Params, enc: &[u8], digits: &mut [u8; MAX_WOTS_LEN]) -> bool
 }
 
 /// Signs msg with key pair (layer, tree, keypair); sig gets [counter] and
-/// the chain values, the chains in a fresh order (`shuffle-wots`; bulk
-/// secrets come from one stream: in order). Err: grinding gave up, or a
-/// faulted order (counted).
+/// the chain values. Err: grinding gave up.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn wots_sign<B: Backend + ?Sized, P: Platform + ?Sized>(
+pub(crate) fn wots_sign<B: Backend + ?Sized>(
     p: &Params,
     b: &B,
     hc: &HashCtx,
-    plat: &mut P,
     layer: u32,
     tree: u64,
     keypair: u32,
@@ -446,34 +425,11 @@ pub(crate) fn wots_sign<B: Backend + ?Sized, P: Platform + ?Sized>(
     if bulk {
         b.prf_begin(&mut ps, hc, &sk);
     }
-    // The chains in a fresh order, each checked at use (in range, not yet
-    // done): a faulted order fails before it reads a digit or writes a chain
-    // outside the signature, and cannot leave a chain unwritten.
-    let shuffled = config::SHUFFLE_WOTS && !bulk;
-    let mut order = [0u8; MAX_WOTS_LEN];
-    let mut done = [0u32; MAX_WOTS_LEN.div_ceil(32)];
-    if shuffled {
-        if !fresh_order(Some(&mut *plat), &mut order, len) {
-            return Err(Error::Fault);
-        }
-        test_order(plat, 2, &mut order[..len]);
-    }
     // Each chain from its secret in a local buffer: only the value at the
     // digit reaches sig.
     let mut v = [0u8; MAX_N];
     let v = &mut v[..n];
-    let mut r = Ok(());
-    for (c, &o) in order[..len].iter().enumerate() {
-        let mut i = c;
-        if shuffled {
-            i = usize::from(o);
-            if i >= len || (done[i / 32] >> (i % 32)) & 1 != 0 {
-                fault_detected(plat);
-                r = Err(Error::Fault);
-                break;
-            }
-            done[i / 32] |= 1 << (i % 32);
-        }
+    for i in 0..len {
         if bulk {
             b.prf_next(&mut ps, v);
         } else {
@@ -488,7 +444,7 @@ pub(crate) fn wots_sign<B: Backend + ?Sized, P: Platform + ?Sized>(
     if bulk {
         ps.wipe();
     }
-    r
+    Ok(())
 }
 
 /// WOTS chain i's value at its digit, as wots_sign computes each, from its
