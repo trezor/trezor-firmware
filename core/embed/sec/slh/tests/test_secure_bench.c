@@ -47,32 +47,10 @@ static const char *const vnames[SLH_SECURE_VARIANT_COUNT] = {
     "rust-keccak-c",
     "rust-sha2-hw",
     "rust-keccak",
-    "rust-ext-sha2-hw",
-    "rust-ext-blake2",
-    "rust-ext-keccak-c",
-    "rust-smallft-sha2-hw",
-    "rust-smallft-blake2",
-    "rust-smallft-keccak-c",
-    "rust-ext-stats-sha2-hw",
-    "rust-ext-stats-blake2",
-    "rust-ext-stats-keccak-c",
-    "rust-smallft-stats-sha2-hw",
-    "rust-smallft-stats-blake2",
-    "rust-smallft-stats-keccak-c",
-    "c-small-sha2-hw",
-    "c-small-blake2",
-    "c-small-keccak-c",
-#if SLH_RUST_SHAKE
     "rust-shake",
-#endif
 #if SLH_HASH_BLAKE2S
     [SLH_SECURE_BLAKE2S] = "blake2s",
     [SLH_SECURE_RUST_BLAKE2S] = "rust-blake2s",
-    [SLH_SECURE_RUST_MULTI_BLAKE2S_FIRST] = "rust-ext-blake2s",
-    "rust-smallft-blake2s",
-    "rust-ext-stats-blake2s",
-    "rust-smallft-stats-blake2s",
-    [SLH_SECURE_C_SMALL_BLAKE2S] = "c-small-blake2s",
 #endif
 };
 
@@ -93,16 +71,6 @@ static uint32_t base(uint32_t v) {
   if (v >= SLH_SECURE_BLAKE2S) return SLH_SECURE_BLAKE2S;
 #endif
   if (v >= SLH_SECURE_VARIANT_COUNT || vnames[v] == NULL) return v;
-  if (v >= SLH_SECURE_C_SMALL_FIRST) {
-    static const uint32_t c[3] = {SLH_SECURE_SHA2_HW_RESEED, SLH_SECURE_BLAKE2,
-                                  SLH_SECURE_KECCAK_C};
-    return c[v - SLH_SECURE_C_SMALL_FIRST];
-  }
-  if (v >= SLH_SECURE_RUST_MULTI_FIRST) {
-    static const uint32_t b[3] = {SLH_SECURE_SHA2_HW_RESEED, SLH_SECURE_BLAKE2,
-                                  SLH_SECURE_KECCAK_C};
-    return b[(v - SLH_SECURE_RUST_MULTI_FIRST) % 3];
-  }
   switch (v) {
     case SLH_SECURE_RUST_SHA2:
       return SLH_SECURE_SHA2_OPT;
@@ -123,11 +91,9 @@ static uint32_t base(uint32_t v) {
 // Whether a variant is the Rust signer's.
 static bool is_rust(uint32_t v) {
 #if SLH_HASH_BLAKE2S
-  if (v >= SLH_SECURE_RUST_BLAKE2S && v <= SLH_SECURE_RUST_MULTI_BLAKE2S_LAST) {
-    return true;
-  }
+  if (v == SLH_SECURE_RUST_BLAKE2S) return true;
 #endif
-  return v >= SLH_SECURE_RUST_SHA2 && v < SLH_SECURE_C_SMALL_FIRST;
+  return v >= SLH_SECURE_RUST_SHA2 && v <= SLH_SECURE_RUST_SHAKE;
 }
 
 // The Rust signer's RNG (shuffles, nonces): any sequence will do here.

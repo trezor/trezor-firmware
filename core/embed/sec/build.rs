@@ -77,13 +77,7 @@ fn main() -> Result<()> {
         println!("cargo::rustc-cfg=slh_rust_off");
     }
     if rust_feature && slh::rust_here() {
-        slh_rust_generate(
-            "src/slh_rust.rs",
-            hw,
-            false,
-            std::env::var_os("CARGO_FEATURE_SLH_RUST_MULTI").is_some(),
-            slh::rust_room(),
-        );
+        slh_rust_generate("src/slh_rust.rs", hw, false, slh::rust_room());
     }
     xbuild::build(|lib| {
         lib.import_lib("sys")?;

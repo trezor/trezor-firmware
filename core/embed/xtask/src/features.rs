@@ -235,26 +235,6 @@ pub fn configure_cargo(args: &ResolvedBuildArgs, cmd: &mut process::Command) -> 
         {
             cmd.args(["--features", "sec/slh_rust_shake"]);
         }
-        // A multi-variant image (SLH_RUST_MULTI=1): the Rust signer in
-        // several configurations (sec's slh_rust_multi), each package at its
-        // opt-level from SLH_RUST_PKG_OPTS ("<package>=<level> ...").
-        if std::env::var("SLH_RUST_MULTI").is_ok_and(|v| v == "1") {
-            if args.project.package_name() == "secmon" {
-                cmd.args(["--features", "sec/slh_rust_multi"]);
-            }
-            let opts = std::env::var("SLH_RUST_PKG_OPTS").unwrap_or_default();
-            for (pkg, level) in opts.split_whitespace().filter_map(|x| x.split_once('=')) {
-                let level = match level {
-                    "0" | "1" | "2" | "3" => level.to_string(),
-                    "s" | "z" => format!("\"{level}\""),
-                    _ => bail!("SLH_RUST_PKG_OPTS: unknown opt-level {level:?}"),
-                };
-                cmd.args([
-                    "--config",
-                    &format!("profile.release.package.{pkg}.opt-level={level}"),
-                ]);
-            }
-        }
     }
 
     if args.timings {

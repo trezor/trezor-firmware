@@ -51,54 +51,16 @@ fn slh_rust_cfgs(hw: bool, model: bool) {
     }
 }
 
-// The glue instances of a multi-variant benchmark image (SLH_RUST_MULTI=1:
-// sec's slh_rust_multi): (name, trezor-slh package, its links key, stats).
-// The C side lists the same names in this order (slh_secure_bench.c,
-// SLH_RUST_INSTANCES; core/src/apps/benchmark/slh.py). The refused
-// configurations are in rust/trezor-slh/experiments (its README says how to
-// bring one back).
-const SLH_RUST_MULTI: &[(&str, &str, &str, bool)] = &[
-    ("ext", "trezor_slh_ext", "TREZOR_SLH_EXT", false),
-    ("smallft", "trezor_slh_smallft", "TREZOR_SLH_SMALLFT", false),
-    ("ext-stats", "trezor_slh_ext", "TREZOR_SLH_EXT", true),
-    (
-        "smallft-stats",
-        "trezor_slh_smallft",
-        "TREZOR_SLH_SMALLFT",
-        true,
-    ),
-];
-
-/// The instances an image builds: SLH_RUST_MULTI_SET (names, comma
-/// separated), else all of them.
-fn slh_rust_multi_set() -> Vec<usize> {
-    println!("cargo::rerun-if-env-changed=SLH_RUST_MULTI_SET");
-    match std::env::var("SLH_RUST_MULTI_SET") {
-        Ok(set) if !set.is_empty() => set
-            .split(',')
-            .map(|n| {
-                SLH_RUST_MULTI
-                    .iter()
-                    .position(|i| i.0 == n.trim())
-                    .unwrap_or_else(|| panic!("SLH_RUST_MULTI_SET: no instance {n}"))
-            })
-            .collect(),
-        _ => (0..SLH_RUST_MULTI.len()).collect(),
-    }
-}
-
 /// Writes OUT_DIR/slh_rust_gen.rs: the glue (template: sec/src/slh_rust.rs)
-/// as one module per instance, its cfgs resolved from the instance's
-/// trezor-slh switches (DEP_<links>_*). One instance keeps its entry points'
-/// names (slh_rust_*); of several, each exports only its table,
-/// SLH_RUST_VT_<n>. hw: the HASH peripheral is there; model: the engine
-/// model stands in.
-fn slh_rust_generate(template: &str, hw: bool, model: bool, multi: bool, room: bool) {
+/// as a module, its cfgs resolved from trezor-slh's switches
+/// (DEP_TREZOR_SLH_*). hw: the HASH peripheral is there; model: the engine
+/// model stands in; room: the C signer's session room is shared.
+fn slh_rust_generate(template: &str, hw: bool, model: bool, room: bool) {
     println!("cargo::rerun-if-changed={template}");
     let src = std::fs::read_to_string(template).unwrap();
     let defines = std::env::var("SLH_DEFINES_SECURE").unwrap_or_default();
     let def = |x: &str| defines.split_whitespace().any(|d| d == x);
-    // The template's inner attributes go on each module.
+    // The template's inner attributes go on the module.
     let (attrs, body) = {
         let start = src.find("#![allow(").unwrap();
         let end = start + src[start..].find(")]").unwrap() + 2;
@@ -107,100 +69,55 @@ fn slh_rust_generate(template: &str, hw: bool, model: bool, multi: bool, room: b
             format!("{}{}", &src[..start], &src[end..]),
         )
     };
-    // One of several instances has no global names: its table is its
-    // interface.
-    let body = if multi {
-        body.replace("#[unsafe(no_mangle)]\n", "")
-    } else {
-        body
-    };
-    let body: String = body
+    let mut b: String = body
         .lines()
         .filter(|l| !l.starts_with("//!"))
         .map(|l| format!("{l}\n"))
         .collect();
-    let one = |n: usize, name: &str, krate: &str, links: &str, stats: bool| {
-        let on = |c: &str| {
-            std::env::var(format!("DEP_{links}_{}", c.to_uppercase())).is_ok_and(|v| v == "1")
-        };
-        let stm = on("slh_stm32_hash");
-        let cfgs = [
-            ("slh_rust_shrincs", on("slh_shrincs")),
-            ("slh_rust_bonsai", on("slh_bonsai")),
-            ("slh_rust_leansphincs160", on("slh_leansphincs160")),
-            ("slh_rust_leansphincs128", on("slh_leansphincs128")),
-            ("slh_rust_p128f", on("slh_p128f")),
-            ("slh_rust_blake2s", on("slh_hash_blake2s")),
-            // The image's one instance only: the instance packages of a
-            // multi-variant image have no SHAKE backend.
-            (
-                "slh_rust_shake",
-                !multi && cfg!(feature = "slh_rust_shake"),
-            ),
-            ("slh_rust_have_verify", on("slh_verify")),
-            ("slh_rust_hw_model", model && stm),
-            (
-                "slh_rust_hw_stats",
-                hw && stm && (stats || (!multi && def("SLH_RUST_HW_STATS=1"))),
-            ),
-            ("slh_rust_hw", (hw || model) && stm),
-            ("slh_rust_min", !multi && def("SLH_RUST_GLUE=min")),
-            // Several instances share the session storage.
-            ("slh_rust_multi", multi),
-            // The image's one instance shares the C signer's session room
-            // (sec/slh/build.rs: SLH_SHARED_SESSIONS; never the host glue).
-            ("slh_rust_room", room && !multi),
-        ];
-        let mut b = body.clone();
-        for (c, v) in cfgs {
-            // Word-bounded: slh_rust_hw is a prefix of slh_rust_hw_model.
-            let mut out = String::new();
-            let mut rest = b.as_str();
-            while let Some(i) = rest.find(c) {
-                let after = rest[i + c.len()..].chars().next();
-                let before = rest[..i].chars().last();
-                let word =
-                    |ch: Option<char>| ch.is_some_and(|ch| ch.is_alphanumeric() || ch == '_');
-                out.push_str(&rest[..i]);
-                if word(after) || word(before) {
-                    out.push_str(c);
-                } else {
-                    out.push_str(if v { "all()" } else { "any()" });
-                }
-                rest = &rest[i + c.len()..];
-            }
-            out.push_str(rest);
-            b = out;
-        }
-        b = b.replace("SLH_RUST_VT_INSTANCE", &format!("SLH_RUST_VT_{}", n)).replace(
-            "const INSTANCE_ID: u32 = 1;",
-            &format!("const INSTANCE_ID: u32 = {};", n + 1),
-        );
-        // The instance's package for every path (nested modules included).
-        let alias = String::new();
-        if krate != "trezor_slh" {
-            b = b.replace("trezor_slh::", &format!("{krate}::"));
-        }
-        format!("/// The Rust signer instance {name}.\n#{attrs}\npub mod slh_rust_{} {{\n{alias}{b}\n}}\n", name.replace('-', "_"))
+    let on = |c: &str| {
+        std::env::var(format!("DEP_TREZOR_SLH_{}", c.to_uppercase())).is_ok_and(|v| v == "1")
     };
-    let mut out = String::new();
-    // The C side's list of the instances built (slh_rust_instances.h).
-    let mut have = String::from("// Generated by sec/build.rs (slh_rust_cfg.rs).\n");
-    if multi {
-        for n in slh_rust_multi_set() {
-            let (name, krate, links, stats) = SLH_RUST_MULTI[n];
-            out.push_str(&one(n, name, krate, links, stats));
-            have.push_str(&format!("#define SLH_RUST_HAVE_{n} 1\n"));
+    let stm = on("slh_stm32_hash");
+    let cfgs = [
+        ("slh_rust_shrincs", on("slh_shrincs")),
+        ("slh_rust_bonsai", on("slh_bonsai")),
+        ("slh_rust_leansphincs160", on("slh_leansphincs160")),
+        ("slh_rust_leansphincs128", on("slh_leansphincs128")),
+        ("slh_rust_p128f", on("slh_p128f")),
+        ("slh_rust_blake2s", on("slh_hash_blake2s")),
+        ("slh_rust_shake", cfg!(feature = "slh_rust_shake")),
+        ("slh_rust_have_verify", on("slh_verify")),
+        ("slh_rust_hw_model", model && stm),
+        (
+            "slh_rust_hw_stats",
+            hw && stm && def("SLH_RUST_HW_STATS=1"),
+        ),
+        ("slh_rust_hw", (hw || model) && stm),
+        ("slh_rust_min", def("SLH_RUST_GLUE=min")),
+        // The C signer's session room, shared (sec/slh/build.rs:
+        // SLH_SHARED_SESSIONS; never the host glue).
+        ("slh_rust_room", room),
+    ];
+    for (c, v) in cfgs {
+        // Word-bounded: slh_rust_hw is a prefix of slh_rust_hw_model.
+        let mut out = String::new();
+        let mut rest = b.as_str();
+        while let Some(i) = rest.find(c) {
+            let after = rest[i + c.len()..].chars().next();
+            let before = rest[..i].chars().last();
+            let word = |ch: Option<char>| ch.is_some_and(|ch| ch.is_alphanumeric() || ch == '_');
+            out.push_str(&rest[..i]);
+            if word(after) || word(before) {
+                out.push_str(c);
+            } else {
+                out.push_str(if v { "all()" } else { "any()" });
+            }
+            rest = &rest[i + c.len()..];
         }
-    } else {
-        out.push_str(&one(0, "single", "trezor_slh", "TREZOR_SLH", false));
+        out.push_str(rest);
+        b = out;
     }
+    let out = format!("/// The Rust signer's glue.\n#{attrs}\npub mod slh_rust_single {{\n{b}\n}}\n");
     let dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
     std::fs::write(dir.join("slh_rust_gen.rs"), out).unwrap();
-    std::fs::write(dir.join("slh_rust_instances.h"), &have).unwrap();
-    // The host tests' copy at a fixed place (their C compile includes it).
-    println!("cargo::rerun-if-env-changed=SLH_RUST_INSTANCES_COPY");
-    if let Ok(copy) = std::env::var("SLH_RUST_INSTANCES_COPY") {
-        std::fs::write(copy, &have).unwrap();
-    }
 }

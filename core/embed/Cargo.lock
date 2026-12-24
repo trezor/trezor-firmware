@@ -1106,8 +1106,6 @@ dependencies = [
  "rtl",
  "sys",
  "trezor-slh",
- "trezor-slh-ext",
- "trezor-slh-smallft",
  "xbuild",
 ]
 
@@ -1452,22 +1450,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "trezor-slh-ext"
-version = "0.1.0"
-dependencies = [
- "trezor-slh-ffi",
-]
-
-[[package]]
 name = "trezor-slh-ffi"
 version = "0.1.0"
-
-[[package]]
-name = "trezor-slh-smallft"
-version = "0.1.0"
-dependencies = [
- "trezor-slh-ffi",
-]
 
 [[package]]
 name = "trezor-stabby"

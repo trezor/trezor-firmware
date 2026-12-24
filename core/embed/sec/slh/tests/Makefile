@@ -428,18 +428,12 @@ RUST_GLUE_DEFINES := SLH_HAVE_BONSAI=1 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_LEANSP
 rust_glue_lib:
 	cd rust_glue && SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_DEFINES)" cargo build --release -q --target-dir target
 
-# Every instance of a multi-variant image (SLH_RUST_MULTI), as secmon's.
-test_secure_bench_rust_multi: $(SECURE_SRCS)
-	mkdir -p rust_glue/target-multi && cd rust_glue && SLH_RUST_INSTANCES_COPY=$(CURDIR)/rust_glue/target-multi/slh_rust_instances.h SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_DEFINES)" cargo build --release -q --features multi --target-dir target-multi
-	$(CC) $(CFLAGS) -DSLH_RUST=1 -DSLH_RUST_MULTI=1 -Irust_glue/target-multi -o $@ $(SECURE_SRCS) ../slh_rust_prims.c $(wildcard ../small/*.c) rust_glue/target-multi/release/libslh_rust_glue.a -lpthread -ldl -lm
-	./test_secure_bench_rust_multi
-
 test_secure_bench_rust: $(SECURE_SRCS) rust_glue_lib
 	$(CC) $(CFLAGS) -DSLH_RUST=1 -o $@ $(SECURE_SRCS) ../slh_rust_prims.c $(RUST_GLUE) -lpthread -ldl -lm
 	./test_secure_bench_rust
 
 # The same with SLH-DSA-*-128f in both signers (the defines a firmware build
-# gives: the switch and the limits), the one glue and every instance.
+# gives: the switch and the limits).
 RUST_GLUE_128F := $(RUST_GLUE_DEFINES) SLH_HAVE_128F=1 SLH_MAX_D=22 SLH_MAX_K=33
 
 test_secure_bench_rust_128f: $(SECURE_SRCS)
@@ -447,25 +441,14 @@ test_secure_bench_rust_128f: $(SECURE_SRCS)
 	$(CC) $(CFLAGS) $(P128F) -DSLH_RUST=1 -o $@ $(SECURE_SRCS) ../slh_rust_prims.c rust_glue/target-128f/release/libslh_rust_glue.a -lpthread -ldl -lm
 	./test_secure_bench_rust_128f
 
-test_secure_bench_rust_multi_128f: $(SECURE_SRCS)
-	mkdir -p rust_glue/target-multi-128f && cd rust_glue && SLH_RUST_INSTANCES_COPY=$(CURDIR)/rust_glue/target-multi-128f/slh_rust_instances.h SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_128F)" cargo build --release -q --features multi --target-dir target-multi-128f
-	$(CC) $(CFLAGS) $(P128F) -DSLH_RUST=1 -DSLH_RUST_MULTI=1 -Irust_glue/target-multi-128f -o $@ $(SECURE_SRCS) ../slh_rust_prims.c $(wildcard ../small/*.c) rust_glue/target-multi-128f/release/libslh_rust_glue.a -lpthread -ldl -lm
-	./test_secure_bench_rust_multi_128f
-
 # Starknet L1's BLAKE2s in both signers through the dispatcher (the define a
-# firmware build gives, with SLH-DSA-*-128f): the one glue, and every
-# instance with the small C signer.
+# firmware build gives, with SLH-DSA-*-128f).
 RUST_GLUE_BLAKE2S := $(RUST_GLUE_128F) SLH_HASH_BLAKE2S=1
 
 test_secure_bench_rust_blake2s: $(SECURE_SRCS)
 	cd rust_glue && SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_BLAKE2S)" cargo build --release -q --target-dir target-blake2s
 	$(CC) $(CFLAGS) $(P128F) $(B2S) -DSLH_RUST=1 -o $@ $(SECURE_SRCS) ../slh_rust_prims.c rust_glue/target-blake2s/release/libslh_rust_glue.a -lpthread -ldl -lm
 	./test_secure_bench_rust_blake2s
-
-test_secure_bench_rust_multi_blake2s: $(SECURE_SRCS)
-	mkdir -p rust_glue/target-multi-blake2s && cd rust_glue && SLH_RUST_INSTANCES_COPY=$(CURDIR)/rust_glue/target-multi-blake2s/slh_rust_instances.h SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_BLAKE2S)" cargo build --release -q --features multi --target-dir target-multi-blake2s
-	$(CC) $(CFLAGS) $(P128F) $(B2S) -DSLH_RUST=1 -DSLH_RUST_MULTI=1 -Irust_glue/target-multi-blake2s -o $@ $(SECURE_SRCS) ../slh_rust_prims.c $(wildcard ../small/*.c) rust_glue/target-multi-blake2s/release/libslh_rust_glue.a -lpthread -ldl -lm
-	./test_secure_bench_rust_multi_blake2s
 
 # SLH-DSA-SHAKE-128s on the Rust signer (SLH_RUST_SHAKE=1; the glue's
 # slh_rust_shake as sec's): the variant rust-shake through the dispatcher.
@@ -502,8 +485,8 @@ mutants:
 	$(PYTHON) mutate.py --signer $(SIGNER) $(MUTATE_ARGS)
 
 clean:
-	rm -f test_slh_hash_blake2s test_slh_hash_blake2s_small test_blake2s_128s test_blake2s test_blake2s_small test_slh_sign_blake2s test_slh_sign_blake2s_128f test_slh_sign_blake2s_count test_slh_sign_blake2s_per_step test_slh_sign_blake2s_whole test_slh_sign_blake2s_hash1 test_slh_sign_blake2s_small test_secure_bench_blake2s test_secure_bench_blake2s_secmon test_secure_bench_blake2s_small rust_xcheck_blake2s test_secure_bench_rust_blake2s test_secure_bench_rust_multi_blake2s
-	rm -f rust_xcheck rust_xcheck_128f test_secure_bench_rust_shake test_secure_bench_rust_128f test_secure_bench_rust_multi_128f test_secure_bench_rust test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_slh_acvp_128f test_128f ref_sign_128f.o test_slh_sign_128f test_slh_sign_128f_count test_slh_sign_128f_per_step test_slh_sign_128f_whole test_slh_sign_128f_hash1 test_secure_bench_128f test_secure_bench_128f_secmon test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt starknet_l1_vectors.txt ref.o ref_sign.o
+	rm -f test_slh_hash_blake2s test_slh_hash_blake2s_small test_blake2s_128s test_blake2s test_blake2s_small test_slh_sign_blake2s test_slh_sign_blake2s_128f test_slh_sign_blake2s_count test_slh_sign_blake2s_per_step test_slh_sign_blake2s_whole test_slh_sign_blake2s_hash1 test_slh_sign_blake2s_small test_secure_bench_blake2s test_secure_bench_blake2s_secmon test_secure_bench_blake2s_small rust_xcheck_blake2s test_secure_bench_rust_blake2s
+	rm -f rust_xcheck rust_xcheck_128f test_secure_bench_rust_shake test_secure_bench_rust_128f test_secure_bench_rust test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_slh_acvp_128f test_128f ref_sign_128f.o test_slh_sign_128f test_slh_sign_128f_count test_slh_sign_128f_per_step test_slh_sign_128f_whole test_slh_sign_128f_hash1 test_secure_bench_128f test_secure_bench_128f_secmon test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt starknet_l1_vectors.txt ref.o ref_sign.o
 	rm -rf shuffle_fault_out
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
@@ -602,8 +585,8 @@ starknet_l1: test_slh_acvp_128f
 	$(PYTHON) starknet_l1_vectors.py $(STARKNET_L1_DIR) > starknet_l1_vectors.txt
 	./test_slh_acvp_128f starknet_l1_vectors.txt
 
-.PHONY: starknet_l1 testblake2s blake2s_ref rust_xcheck_blake2s test_secure_bench_rust_blake2s test_secure_bench_rust_multi_blake2s
-.PHONY: mutants hw_wots_unicorn stack_scrub_unicorn test_secure_bench_rust_multi test_secure_bench_rust_shake test_secure_bench_rust_128f test_secure_bench_rust_multi_128f test test128f slip28 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust production production_rust
+.PHONY: starknet_l1 testblake2s blake2s_ref rust_xcheck_blake2s test_secure_bench_rust_blake2s
+.PHONY: mutants hw_wots_unicorn stack_scrub_unicorn test_secure_bench_rust_shake test_secure_bench_rust_128f test test128f slip28 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust production production_rust
 
 # The shuffles against the same fault at the same pass-relative offset in
 # both redundant computations (test_slh_shuffle_fault.c): a binary per

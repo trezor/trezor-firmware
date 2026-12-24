@@ -43,9 +43,9 @@
 //!   same change: 15 to 25% of the chain time for 200 to 300 B.
 //! - The compression: `compress_s` is rolled or unrolled by the
 //!   `blake2s-unroll` feature (unrolled in both variants; on Bonsai that
-//!   alone was a factor of 2.2). An assembly compression (the C tree has
-//!   `eth/blake2s_thumb2.S`) would have to come through the `ffi` shim like
-//!   the image's other primitives: this crate forbids unsafe code.
+//!   alone was a factor of 2.2). An assembly compression would have to come
+//!   through the `ffi` shim like the image's other primitives: this crate
+//!   forbids unsafe code.
 
 use super::blake2::{BLAKE2S_256_START, Blake2s, compress_s};
 use super::{Backend, HashCtx, MsgFamily, Stream};

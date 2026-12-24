@@ -87,35 +87,13 @@ VARIANTS = (
     "rust-keccak-c",
     "rust-sha2-hw",
     "rust-keccak",
-    # A multi-variant image's instances (SLH_RUST_MULTI; sec/src/slh_rust_cfg.rs).
-    "rust-ext-sha2-hw",
-    "rust-ext-blake2",
-    "rust-ext-keccak-c",
-    "rust-smallft-sha2-hw",
-    "rust-smallft-blake2",
-    "rust-smallft-keccak-c",
-    "rust-ext-stats-sha2-hw",
-    "rust-ext-stats-blake2",
-    "rust-ext-stats-keccak-c",
-    "rust-smallft-stats-sha2-hw",
-    "rust-smallft-stats-blake2",
-    "rust-smallft-stats-keccak-c",
-    # The multi-variant image's small C signer (sec/slh/small/).
-    "c-small-sha2-hw",
-    "c-small-blake2",
-    "c-small-keccak-c",
     # The Rust signer on FIPS 205 SHAKE256, where built (SLH_RUST_SHAKE=1).
     "rust-shake",
     # Starknet L1's BLAKE2s instantiation, where built (SLH_HASH_BLAKE2S=1):
-    # SLH-BLAKE2s-128s and SLH-BLAKE2s-128f on the C signer, the Rust
-    # signer, a multi-variant image's instances and its small C signer.
+    # SLH-BLAKE2s-128s and SLH-BLAKE2s-128f on the C signer and the Rust
+    # signer.
     "blake2s",
     "rust-blake2s",
-    "rust-ext-blake2s",
-    "rust-smallft-blake2s",
-    "rust-ext-stats-blake2s",
-    "rust-smallft-stats-blake2s",
-    "c-small-blake2s",
 )
 # Backends of one set only: BLAKE2 is Bonsai's (ZIP 274), Keccak-256 over
 # ADRS leanSPHINCS's of leanSPHINCS-128, over ADRSc that of leanSPHINCS-160;
@@ -227,9 +205,8 @@ def _stats(op: int, variant: int, params: int, work: bytearray) -> str:
 
 
 def _hash(variant: str) -> str:
-    """The backend's hash, whichever signer runs it (rust-* the Rust one,
-    rust-<instance>-* a multi-variant image's)."""
-    if variant.startswith(("rust-", "c-small-")):
+    """The backend's hash, whichever signer runs it (rust-*: the Rust one)."""
+    if variant.startswith("rust-"):
         for h in (
             "sha2-hw",
             "blake2s",
@@ -246,7 +223,7 @@ def _hash(variant: str) -> str:
 
 def _only(variant: str) -> tuple:
     """The sets a backend computes (BLAKE2: Bonsai's, Keccak: leanSPHINCS's)."""
-    if variant.startswith(("rust-", "c-small-")):
+    if variant.startswith("rust-"):
         return _ONLY.get(_hash(variant), PARAMS)
     return _ONLY.get(variant, PARAMS)
 

@@ -8,7 +8,6 @@ fn main() {
         "../../../src/slh_rust.rs",
         false,
         true,
-        std::env::var_os("CARGO_FEATURE_MULTI").is_some(),
         false,
     );
 }

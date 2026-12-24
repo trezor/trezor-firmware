@@ -128,29 +128,15 @@ typedef enum {
   SLH_SECURE_RUST_KECCAK_C = 10,
   SLH_SECURE_RUST_SHA2_HW = 11,
   SLH_SECURE_RUST_KECCAK = 12,
-  // A multi-variant image (SLH_RUST_MULTI): instance i's SHA-2 on the HASH
-  // peripheral, BLAKE2 and Keccak-c at FIRST + 3 i + 0, 1, 2 (the instances
-  // of sec/src/slh_rust_cfg.rs, in order).
-  SLH_SECURE_RUST_MULTI_FIRST = 13,
-  SLH_SECURE_RUST_MULTI_LAST = 13 + 3 * 4 - 1,
-  // The multi-variant image's small C signer (slh/small/): SHA-2 on the
-  // HASH peripheral, BLAKE2, Keccak-c.
-  SLH_SECURE_C_SMALL_FIRST = 25,
-  SLH_SECURE_C_SMALL_LAST = 27,
-#if SLH_RUST_SHAKE
-  // The Rust signer on FIPS 205 SHAKE256 (an image with one instance).
-  SLH_SECURE_RUST_SHAKE = 28,
-#endif
+  // The Rust signer on FIPS 205 SHAKE256 (an id of its own: SLH_RUST_SHAKE
+  // builds).
+  SLH_SECURE_RUST_SHAKE = 13,
 #if SLH_HASH_BLAKE2S
   // Starknet L1's BLAKE2s instantiation (SLH_HASH_BLAKE2S): SLH-BLAKE2s-128s
   // and, in a signer with that set, SLH-BLAKE2s-128f. The C signer; the
-  // Rust signer; a multi-variant image's Rust instances (instance i at
-  // FIRST + i) and its small C signer.
-  SLH_SECURE_BLAKE2S = 29,
-  SLH_SECURE_RUST_BLAKE2S = 30,
-  SLH_SECURE_RUST_MULTI_BLAKE2S_FIRST = 31,
-  SLH_SECURE_RUST_MULTI_BLAKE2S_LAST = 34,
-  SLH_SECURE_C_SMALL_BLAKE2S = 35,
+  // Rust signer.
+  SLH_SECURE_BLAKE2S = 14,
+  SLH_SECURE_RUST_BLAKE2S = 15,
 #endif
   SLH_SECURE_VARIANT_COUNT,
 } slh_secure_variant;

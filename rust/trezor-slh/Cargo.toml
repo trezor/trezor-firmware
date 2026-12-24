@@ -69,7 +69,7 @@ hw-fors-tree = []
 blake2s-unroll = []
 blake2b-unroll = []
 extern-host = ["extern-primitives", "trezor-slh-ffi/host-c"]
-# One primitive each (the firmware's multi-variant benchmark instances).
+# One primitive each.
 extern-sha256 = ["dep:trezor-slh-ffi"]
 extern-keccak = ["dep:trezor-slh-ffi"]
 extern-blake2 = ["dep:trezor-slh-ffi"]

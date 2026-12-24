@@ -45,32 +45,10 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
     "rust-keccak-c",
     "rust-sha2-hw",
     "rust-keccak",
-    "rust-ext-sha2-hw",
-    "rust-ext-blake2",
-    "rust-ext-keccak-c",
-    "rust-smallft-sha2-hw",
-    "rust-smallft-blake2",
-    "rust-smallft-keccak-c",
-    "rust-ext-stats-sha2-hw",
-    "rust-ext-stats-blake2",
-    "rust-ext-stats-keccak-c",
-    "rust-smallft-stats-sha2-hw",
-    "rust-smallft-stats-blake2",
-    "rust-smallft-stats-keccak-c",
-    "c-small-sha2-hw",
-    "c-small-blake2",
-    "c-small-keccak-c",
-#if SLH_RUST_SHAKE
     "rust-shake",
-#endif
 #if SLH_HASH_BLAKE2S
     [SLH_SECURE_BLAKE2S] = "blake2s",
     [SLH_SECURE_RUST_BLAKE2S] = "rust-blake2s",
-    [SLH_SECURE_RUST_MULTI_BLAKE2S_FIRST] = "rust-ext-blake2s",
-    "rust-smallft-blake2s",
-    "rust-ext-stats-blake2s",
-    "rust-smallft-stats-blake2s",
-    [SLH_SECURE_C_SMALL_BLAKE2S] = "c-small-blake2s",
 #endif
 };
 
@@ -90,31 +68,9 @@ static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
     4,
     0,
     3,
-    0,
-    2,
-    4,
-    0,
-    2,
-    4,
-    0,
-    2,
-    4,
-    0,
-    2,
-    4,
-    0,
-    2,
-    4,
-#if SLH_RUST_SHAKE
     1,
-#endif
 #if SLH_HASH_BLAKE2S
     [SLH_SECURE_BLAKE2S] = 5,
-    5,
-    5,
-    5,
-    5,
-    5,
     5,
 #endif
 };
@@ -658,33 +614,12 @@ static uint32_t check_answers(uint32_t variant, uint32_t params,
 #if SLH_RUST
 static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
                            uint8_t *work, size_t work_len);
-#if SLH_RUST_MULTI
-uint32_t slh_small_slh_bench_local(uint32_t op, uint32_t variant,
-                                   uint32_t params, uint8_t *work,
-                                   size_t work_len);
-#endif
 static void end_rust_sessions(void);
 #endif
 
 static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
                             uint8_t *work, size_t work_len) {
-#if SLH_RUST_MULTI
-  if (variant >= SLH_SECURE_C_SMALL_FIRST &&
-      variant <= SLH_SECURE_C_SMALL_LAST) {
-    // The small C signer's own dispatcher (slh/small/).
-    static const uint8_t local[3] = {SLH_SECURE_SHA2_HW_RESEED,
-                                     SLH_SECURE_BLAKE2, SLH_SECURE_KECCAK_C};
-    return slh_small_slh_bench_local(
-        op, local[variant - SLH_SECURE_C_SMALL_FIRST], params, work, work_len);
-  }
-#endif
 #if SLH_HASH_BLAKE2S
-#if SLH_RUST_MULTI
-  if (variant == SLH_SECURE_C_SMALL_BLAKE2S) {
-    return slh_small_slh_bench_local(op, SLH_SECURE_BLAKE2S, params, work,
-                                     work_len);
-  }
-#endif
 #endif
   if (IS_RUST_VARIANT(variant)) {
 #if SLH_RUST
@@ -900,29 +835,15 @@ _Static_assert(HASH_BASE == 0x520C0400UL, "slh_rust.rs: HASH_BASE");
 void slh_rust_hash_clock_enable(void) { __HAL_RCC_HASH_CLK_ENABLE(); }
 #endif
 
-#if SLH_RUST_MULTI
-// The instance of the Rust variant being run (rust_local), called through
-// its table.
-static const slh_rust_vt *R;
-static const slh_rust_vt *g_rust_last;  // the one whose sessions may be open
-#define RUST(f) (R->f)
-#define RUST_LAST(f) (g_rust_last->f)
-#define RUST_INFO (R->info)
-#else
 // The image's one instance, called by its names.
 #define RUST(f) slh_rust_##f
 #define RUST_LAST(f) slh_rust_##f
 #define RUST_INFO SLH_RUST_INFO
-#endif
 
 // Per instance, by its place (0 in an image of one): why its last operation
 // failed (SLH_SECURE_OP_LAST_ERROR, the code of slh_rust.h; 0: none) and
 // the steps its signing session ran.
-#if SLH_RUST_MULTI
-#define RUST_INSTANCES 13
-#else
 #define RUST_INSTANCES 1
-#endif
 static struct {
   uint32_t error, steps;
 } g_rust_diag[RUST_INSTANCES];
@@ -939,69 +860,16 @@ static void rust_note(uint32_t op, uint32_t why, uint32_t step, uint32_t done,
       op << 28 | (why & 0xf) << 24 | (step & 0xfff) << 12 | permille;
 }
 
-#if SLH_RUST_MULTI
-static const slh_rust_vt *const rust_instances[4] = {
-#if SLH_RUST_HAVE_0
-    &SLH_RUST_VT_0,
-#else
-    NULL,
-#endif
-#if SLH_RUST_HAVE_1
-    &SLH_RUST_VT_1,
-#else
-    NULL,
-#endif
-#if SLH_RUST_HAVE_2
-    &SLH_RUST_VT_2,
-#else
-    NULL,
-#endif
-#if SLH_RUST_HAVE_3
-    &SLH_RUST_VT_3,
-#else
-    NULL,
-#endif
-};
-#endif
 
-// Whether the image has the Rust variant. With several instances: its
-// instance becomes R, and the variant the one within it (SHA-2 on the HASH
-// peripheral, BLAKE2, Keccak-c).
+// Whether the image has the Rust variant.
 static bool rust_instance(uint32_t *variant) {
 #if SLH_HASH_BLAKE2S
-#if SLH_RUST_MULTI
-  // Instance i's BLAKE2s (Starknet L1's) at FIRST + i.
-  if (*variant >= SLH_SECURE_RUST_MULTI_BLAKE2S_FIRST &&
-      *variant <= SLH_SECURE_RUST_MULTI_BLAKE2S_LAST) {
-    uint32_t k = *variant - SLH_SECURE_RUST_MULTI_BLAKE2S_FIRST;
-    *variant = SLH_SECURE_RUST_BLAKE2S;
-    g_rust_inst = k;
-    R = rust_instances[k];
-    return R != NULL;
-  }
-#else
   if (*variant == SLH_SECURE_RUST_BLAKE2S) return true;
 #endif
+#if SLH_RUST_SHAKE
+  if (*variant == SLH_SECURE_RUST_SHAKE) return true;
 #endif
-#if SLH_RUST_MULTI
-  if (*variant < SLH_SECURE_RUST_MULTI_FIRST ||
-      *variant > SLH_SECURE_RUST_MULTI_LAST) {
-    return false;
-  }
-  uint32_t k = *variant - SLH_SECURE_RUST_MULTI_FIRST;
-  static const uint8_t local[3] = {SLH_SECURE_RUST_SHA2_HW,
-                                   SLH_SECURE_RUST_BLAKE2,
-                                   SLH_SECURE_RUST_KECCAK_C};
-  *variant = local[k % 3];
-  g_rust_inst = k / 3;
-  R = rust_instances[k / 3];
-  return R != NULL;
-#elif SLH_RUST_SHAKE
-  return *variant < SLH_SECURE_RUST_MULTI_FIRST ||
-         *variant == SLH_SECURE_RUST_SHAKE;
-#else
-  return *variant < SLH_SECURE_RUST_MULTI_FIRST;
-#endif
+  return *variant <= SLH_SECURE_RUST_KECCAK;
 }
 
 // The Rust signer's key (slh_rust.h): the instance's own layout, from and to
@@ -1038,9 +906,6 @@ static uint32_t g_rust_kg_done, g_rust_kg_total;
 #endif
 
 static void end_rust_sessions(void) {
-#if SLH_RUST_MULTI
-  if (g_rust_last != NULL)
-#endif
   {
     if (g_rust_steps_id != 0) RUST_LAST(sign_abort)(NULL, 0);
 #if !SLH_RUST_MIN
@@ -1272,7 +1137,7 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
   uint32_t id = (variant << 8 | params) + 1;
   if (!rust_instance(&variant)) return 0;
   if ((op & 0xFF) == SLH_SECURE_OP_RUST_STATS) {
-#if SLH_RUST_MULTI || SLH_RUST_HW_STATS
+#if SLH_RUST_HW_STATS
     return RUST(stat)(op >> 24);
 #else
     return 0;  // no counters
@@ -1321,11 +1186,6 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
   uint8_t key[SLH_RUST_KEY_MAX] = {0};  // the Rust signer's own layout
   uint32_t ok = 0;
   int32_t r = 0;  // the signer's result: above 0, or minus why not
-#if SLH_RUST_MULTI
-  if (op == SLH_SECURE_OP_SIGN_BEGIN || op == SLH_SECURE_OP_KEYGEN_BEGIN) {
-    g_rust_last = R;
-  }
-#endif
 #if SLH_RUST_HW_STATS && SLH_HASH_SHA2_HW && !defined(SLH_HW_MOCK)
   uint32_t t0 = DWT->CYCCNT;
 #endif

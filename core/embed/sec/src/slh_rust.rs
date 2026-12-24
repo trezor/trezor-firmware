@@ -561,16 +561,9 @@ fn keygen<'a>(slot: &'a mut MaybeUninit<Keygen>, set: &'static Set) -> Option<&'
     Some(slot.write(keygen_session(set.p, set.backend())))
 }
 
-/// This instance's id for the shared session storage (the generator sets
-/// it per instance).
-#[allow(dead_code)]
-const INSTANCE_ID: u32 = 1;
-
-/// The sessions: an image's one instance has its own, of their size (the
-/// signer's world may be a kernel with little RAM); several instances share
-/// a buffer (super::slh_rust_shared: one runs at a time). A session is
-/// there while its mark is set; all zeros, as at reset and as the buffer
-/// is when an instance takes it: none.
+/// The sessions, of their size (the signer's world may be a kernel with
+/// little RAM). A session is there while its mark is set; all zeros, as at
+/// reset: none.
 #[repr(C)]
 struct Sessions {
     signing: u32,
@@ -581,18 +574,9 @@ struct Sessions {
     kg: MaybeUninit<Keygen>,
 }
 
-#[cfg(slh_rust_multi)]
-const _: () = assert!(super::slh_rust_shared::fits::<Sessions>());
 
-#[cfg(slh_rust_multi)]
-fn sessions() -> &'static mut Sessions {
-    // SAFETY: one call at a time. The buffer is aligned and large enough
-    // for Sessions (asserted above) and holds this instance's, or zeros
-    // (reset; another instance's is wiped first), which are a Sessions.
-    unsafe { &mut *(super::slh_rust_shared::claim(INSTANCE_ID) as *mut Sessions) }
-}
 
-#[cfg(all(not(slh_rust_multi), not(slh_rust_room)))]
+#[cfg(not(slh_rust_room))]
 fn sessions() -> &'static mut Sessions {
     static mut SESSIONS: MaybeUninit<Sessions> = MaybeUninit::zeroed();
     // SAFETY: one call at a time. Zeros (reset) are a Sessions: no marks
@@ -1350,110 +1334,8 @@ pub extern "C" fn slh_rust_leansphincs128_keygen(_: *const u8, _: *mut u8, _: *m
 // ---------------------------------------------------------------------------
 
 /// What this instance is built with.
-#[cfg(not(slh_rust_multi))]
 #[unsafe(no_mangle)]
 pub static SLH_RUST_INFO: Info = INFO;
 
-#[cfg(all(slh_rust_multi, not(slh_rust_bonsai)))]
-use no_bonsai::*;
-#[cfg(all(slh_rust_multi, not(slh_rust_shrincs)))]
-use no_shrincs::*;
 
-/// The entry points, in slh_rust_vt's order (slh_rust.h:
-/// SLH_RUST_ENTRIES_MIN, then SLH_RUST_ENTRIES_FULL).
-#[cfg(slh_rust_multi)]
-#[repr(C)]
-pub struct Vt {
-    info: Info,
-    set_of: unsafe extern "C" fn(u32, u32) -> Option<&'static Set>,
-    keygen: unsafe extern "C" fn(&'static Set, *const u8, usize, *mut u8, *mut u8, usize) -> i32,
-    verify:
-        unsafe extern "C" fn(&'static Set, *const u8, *const u8, usize, *const u8, usize) -> u32,
-    sign_begin: unsafe extern "C" fn(
-        &'static Set,
-        *const u8,
-        *const u8,
-        usize,
-        *const u8,
-        usize,
-        *mut u8,
-        usize,
-        u32,
-    ) -> i32,
-    sign_step: unsafe extern "C" fn(*const u8, usize, *const u8, usize, *mut u8, usize) -> i32,
-    sign_finish: unsafe extern "C" fn(*mut u8, usize) -> i32,
-    sign_abort: unsafe extern "C" fn(*mut u8, usize),
-    stat: unsafe extern "C" fn(u32) -> u32,
-    stat_add: unsafe extern "C" fn(u32, u32),
-    kat: unsafe extern "C" fn(&'static Set, *mut [u8; 20]) -> u32,
-    sign: unsafe extern "C" fn(
-        &'static Set,
-        *const u8,
-        *const u8,
-        usize,
-        *const u8,
-        *const u8,
-        usize,
-        u32,
-        *mut u8,
-        usize,
-    ) -> i32,
-    keygen_begin: unsafe extern "C" fn(&'static Set, *const u8, usize) -> i32,
-    keygen_step: unsafe extern "C" fn(*mut u8, usize) -> i32,
-    keygen_finish: unsafe extern "C" fn(*mut u8) -> i32,
-    keygen_abort: unsafe extern "C" fn(),
-    shrincs_keygen: unsafe extern "C" fn(*const u8, u8, u8, *mut u8) -> u32,
-    shrincs_sign: unsafe extern "C" fn(*const u8, *const u8, usize, *mut u8, usize) -> usize,
-    shrincs_verify: unsafe extern "C" fn(*const u8, *const u8, usize, *const u8, usize) -> u32,
-    bonsai_keygen: unsafe extern "C" fn(*const u8, *const u8, *mut u8) -> u32,
-    bonsai_sign: unsafe extern "C" fn(
-        *const u8,
-        *const u8,
-        usize,
-        *const u8,
-        usize,
-        *mut u8,
-        usize,
-    ) -> usize,
-    bonsai_verify: unsafe extern "C" fn(
-        *const u8,
-        *const u8,
-        usize,
-        *const u8,
-        usize,
-        *const u8,
-        usize,
-    ) -> u32,
-    leansphincs160_keygen: unsafe extern "C" fn(*const u8, *mut u8, *mut u8, usize) -> u32,
-    leansphincs128_keygen: unsafe extern "C" fn(*const u8, *mut u8, *mut u8, usize) -> u32,
-}
 
-/// This instance's table (renamed per instance by the generator).
-#[cfg(slh_rust_multi)]
-#[unsafe(export_name = "SLH_RUST_VT_INSTANCE")]
-pub static SLH_RUST_VT_INSTANCE: Vt = Vt {
-    info: INFO,
-    set_of: slh_rust_set_of,
-    keygen: slh_rust_keygen,
-    verify: slh_rust_verify,
-    sign_begin: slh_rust_sign_begin,
-    sign_step: slh_rust_sign_step,
-    sign_finish: slh_rust_sign_finish,
-    sign_abort: slh_rust_sign_abort,
-    stat: slh_rust_stat,
-    stat_add: slh_rust_stat_add,
-    kat: slh_rust_kat,
-    sign: slh_rust_sign,
-    keygen_begin: slh_rust_keygen_begin,
-    keygen_step: slh_rust_keygen_step,
-    keygen_finish: slh_rust_keygen_finish,
-    keygen_abort: slh_rust_keygen_abort,
-    shrincs_keygen: slh_rust_shrincs_keygen,
-    shrincs_sign: slh_rust_shrincs_sign,
-    shrincs_verify: slh_rust_shrincs_verify,
-    bonsai_keygen: slh_rust_bonsai_keygen,
-    bonsai_sign: slh_rust_bonsai_sign,
-    bonsai_verify: slh_rust_bonsai_verify,
-    leansphincs160_keygen: slh_rust_leansphincs160_keygen,
-    leansphincs128_keygen: slh_rust_leansphincs128_keygen,
-};

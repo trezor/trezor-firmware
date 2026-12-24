@@ -52,11 +52,6 @@ on:
         type: string
         required: false
         default: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1"
-      rust_multi_set:
-        description: "T3W1 combined Rust image (rust_multi job): its Rust instances (core/embed/sec/src/slh_rust_cfg.rs), e.g. smallft,ext; empty: no such job"
-        type: string
-        required: false
-        default: ""
       slh_defines:
         description: "SLH build switches for every world (SLH_DEFINES), e.g. SLH_REDUNDANT_PER_STEP=1"
         type: string
@@ -856,82 +851,3 @@ jobs:
             check-usb-permissions.log
           retention-days: 30
         if: always()
-
-  rust_multi:
-    # By hand only (T3W1): one image with C fast, the small C copy and
-    # several Rust configurations (SLH_RUST_MULTI; the instances of
-    # core/embed/sec/src/slh_rust_cfg.rs), flashed once and timed in one run.
-    name: Combined Rust image on T3W1
-    if: github.event_name == 'workflow_dispatch' && inputs.rust_multi_set != ''
-    needs: rust_host
-    runs-on:
-      - self-hosted
-      - hw-t3w1
-    timeout-minutes: 1440
-    env:
-      TREZOR_MODEL: T3W1
-      TT_UHUB_PORT: all
-      PYTEST_TIMEOUT: 0
-      SLH_BENCH_TIMEOUT: 7200
-      SLH_BENCH_REPEAT: ${{ inputs.repeat || '1' }}
-      SLH_RUST_MULTI: "1"
-      SLH_RUST_MULTI_SET: ${{ inputs.rust_multi_set }}
-      SLH_RUST_PKG_OPTS: "trezor-slh-ext=3 trezor-slh-smallft=z"
-      SLH_DEFINES_SECURE: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1 SLH_SMALL=0"
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
-        with:
-          submodules: recursive
-          persist-credentials: false
-      - uses: ./.github/actions/environment
-        with:
-          nix-dev-shell: default
-      - name: uhubctl
-        run: |
-          $UV_RUN core/tools/check-usb-permissions.py |& tee check-usb-permissions.log
-          $NIX_RUN uhubctl
-      - name: Build, flash and run
-        run: |
-          set -o pipefail
-          $NIX_RUN bash -c "./tools/read-device-log.sh /dev/ttyTREZOR &> trezor.log" &
-          $UV_RUN xtask build firmware -m T3W1 --benchmark --bootloader-devel -p test |& tee build.log
-          mkdir -p image
-          cp core/build/artifacts/T3W1/{firmware.bin,secmon.map,secmon.elf} image/
-          # The names: known answers, then 128s and SHRINCS timings for C
-          # fast, C small and every instance's SHA-2 backend, then full sign.
-          NAMES=$(python3 - <<'PYEOF'
-          import os
-          inst = os.environ["SLH_RUST_MULTI_SET"].split(",")
-          sha = ["sha2-hw-reseed", "c-small-sha2-hw"] + [f"rust-{i}-sha2-hw" for i in inst]
-          n = [f"kat/{v}" for v in sha]
-          n += [f"{s}/{v}/known-answers" for s in ("128s", "shrincs") for v in sha]
-          n += [f"128s/{v}/{o}" for v in sha for o in ("keygen", "sign-cached", "sign-cached-redundant-progress", "verify")]
-          n += [f"shrincs/{v}/{o}" for v in sha for o in ("sign-cached", "sign-cached-redundant-progress")]
-          n += [f"{s}/{v}/{o}" for v in sha for s in ("128s", "shrincs") for o in ("sign", "sign-redundant-progress")]
-          print(",".join(n))
-          PYEOF
-          )
-          $UV_RUN ci/hardware_tests/bootstrap.py T3W1 image/firmware.bin
-          SLH_BENCH_NAMES="$NAMES" SLH_BENCH_JSON=slh-bench-rust-multi.json \
-            $UV_RUN pytest -v --verbose-log-file pytest-rust-multi.log \
-            tests/device_tests/test_benchmark_slh.py -k test_slh_names -o addopts=
-      - name: Summary
-        if: always()
-        run: |
-          {
-            echo "### Combined Rust image ($SLH_RUST_MULTI_SET)"
-            echo '```'
-            python3 -c "import json;[print(k, v) for k, v in sorted(json.load(open('slh-bench-rust-multi.json')).get('ms', {}).items())]" || true
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
-        if: always()
-        with:
-          name: slh-rust-multi
-          path: |
-            image/
-            slh-bench-rust-multi.json
-            pytest-rust-multi.log
-            build.log
-            trezor.log
-          retention-days: 30

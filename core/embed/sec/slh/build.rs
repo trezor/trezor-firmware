@@ -37,10 +37,9 @@ pub fn rust_here() -> bool {
 }
 
 /// Whether the C sessions and the Rust signer's share one room
-/// (SLH_SHARED_SESSIONS): an image with the Rust signer in one instance. (A
-/// multi-variant image's instances share a buffer of their own.)
+/// (SLH_SHARED_SESSIONS): an image with the Rust signer.
 pub fn rust_room() -> bool {
-    rust_here() && !cfg!(feature = "slh_rust_multi")
+    rust_here()
 }
 
 pub fn def_module(lib: &mut CLibrary) -> Result<()> {
@@ -52,12 +51,6 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
     lib.add_define("USE_SLH_BENCH", Some("1"));
     if rust_here() {
         // The Rust signer's variants in this world's dispatcher.
-        if cfg!(feature = "slh_rust_multi") {
-            // Several instances (SLH_RUST_MULTI=1, sec/src/slh_rust_cfg.rs).
-            lib.add_define("SLH_RUST_MULTI", Some("1"));
-            // slh_rust_instances.h: the instances built (sec/build.rs).
-            lib.add_include(std::env::var("OUT_DIR").unwrap());
-        }
         lib.add_define("SLH_RUST", Some("1"));
         if rust_room() {
             // One room for the C sessions and the Rust signer's, defined by
@@ -182,26 +175,11 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         Some(attrs.clone().with_flag(opt)),
     );
 
-    // Local benchmarking only (eth/ORIGIN.md, not in the repository):
-    // SLH_KECCAK_ETH=1 runs the SHAKE and Keccak permutation on the vendored
-    // Thumb-2 Keccak-f[1600].
-    if defines
-        .iter()
-        .any(|(n, v)| n == "SLH_KECCAK_ETH" && v.as_deref() != Some("0"))
-    {
-        lib.add_sources_in_dir_with_attrs("slh", ["eth/eth_keccak.c"], Some(attrs.clone()));
-        if cfg!(not(feature = "emulator")) {
-            lib.add_sources_in_dir("slh", ["eth/keccak_thumb2.S"]);
-        }
-    }
-
     // Where ML-DSA is linked (mldsa-native), SHAKE reuses its Keccak-f[1600]
     // instead of a second one; SLH_KECCAK_MLDSA=0 in the defines keeps
     // trezor-crypto's.
     if (cfg!(feature = "mldsa44") || cfg!(feature = "mcu_attestation"))
-        && !defines
-            .iter()
-            .any(|(n, _)| n == "SLH_KECCAK_MLDSA" || n == "SLH_KECCAK_ETH")
+        && !defines.iter().any(|(n, _)| n == "SLH_KECCAK_MLDSA")
     {
         lib.add_define("SLH_KECCAK_MLDSA", Some("1"));
     }
@@ -233,35 +211,6 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
             ["stm32u5/slh_hash_sha2_hw.c"],
             Some(attrs.with_flag(opt)),
         );
-        if cfg!(feature = "slh_rust_multi") {
-            // The small C signer next to the image's own, every global
-            // renamed slh_small_* (slh/small/, SLH_SMALL=1, -Os).
-            lib.add_sources_in_dir_with_attrs(
-                "slh",
-                [
-                    "small/slh_hash.c",
-                    "small/slh_bench_sha2.c",
-                    "small/slh_bench_sha2_small.c",
-                    "small/slh_hash_keccak.c",
-                    "small/slh_wots.c",
-                    "small/slh_signer.c",
-                    "small/slh_shrincs.c",
-                    "small/slh_bonsai.c",
-                    "small/slh_leansphincs128.c",
-                    "small/slh_leansphincs160.c",
-                    "small/slh_bench.c",
-                    "small/slh_secure_bench.c",
-                    "small/slh_hash_blake2.c",
-                    "small/slh_hash_sha2_hw.c",
-                ],
-                Some(
-                    CompileAttrs::new()
-                        .with_flag("-ftrivial-auto-var-init=zero")
-                        .with_flag("-ffreestanding")
-                        .with_flag("-Os"),
-                ),
-            );
-        }
     }
 
     Ok(())

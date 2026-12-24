@@ -323,8 +323,8 @@ struct slh_hash_vt {
 extern uint32_t slh_keccak_permutations;
 #if SLH_HASH_KECCAK
 // The Keccak-f[1600] of the SHAKE and Keccak backends (trezor-crypto's,
-// ML-DSA's with SLH_KECCAK_MLDSA, set by build.rs where ML-DSA is linked, or
-// the vendored Thumb-2 one with SLH_KECCAK_ETH), also for the message
+// ML-DSA's with SLH_KECCAK_MLDSA, set by build.rs where ML-DSA is linked),
+// also for the message
 // hashes in slh_msg.c, so one permutation serves all of them.
 void slh_keccak_f1600(uint64_t s[25]);
 

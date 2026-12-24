@@ -59,9 +59,8 @@
 //   Today every step builds the block from bytes, serializes the output,
 //   wipes, and goes through thash's indirect call. Estimate: 15 to 25% of
 //   the chain time for 200 to 300 B in the fast build.
-// - The compression itself: eth/blake2s_thumb2.S, the assembly BLAKE2s the
-//   software-hash comparisons use, in place of the C compression. Not tried
-//   under this backend.
+// - The compression itself: an assembly BLAKE2s in place of the C
+//   compression. Not tried under this backend.
 // The Rust backend (rust/trezor-slh/src/hash/slh_blake2s.rs) has the same
 // shape and the same two openings.
 

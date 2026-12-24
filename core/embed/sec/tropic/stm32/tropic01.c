@@ -37,16 +37,6 @@ static tropic01_hal_driver_t g_tropic01_hal_driver = {.initialized = false};
 
 static tropic_ui_progress_t ui_progress = NULL;
 
-#ifdef TREZOR_PRODTEST
-// Bus accounting for prodtest's tropic-ping-bench: microseconds in SPI
-// transfers, bytes and transfers, microseconds and count of the delays
-// between status polls.
-uint64_t g_tropic01_bus[5];
-// Nonzero: wait this many microseconds instead of the 1 ms between status
-// polls, so short chip latencies are not rounded up to whole milliseconds.
-uint32_t g_tropic01_poll_us;
-#endif
-
 void tropic_set_ui_progress(tropic_ui_progress_t f) { ui_progress = f; }
 
 lt_ret_t lt_port_init(lt_l2_state_t *s2) {
@@ -193,16 +183,8 @@ lt_ret_t lt_port_spi_transfer(lt_l2_state_t *s2, uint8_t offset,
   if (offset + tx_len > TR01_L1_LEN_MAX) {
     return LT_L1_DATA_LEN_ERROR;
   }
-#ifdef TREZOR_PRODTEST
-  uint64_t t0 = systick_us();
-#endif
   int ret = HAL_SPI_TransmitReceive(&drv->spi, s2->buff + offset,
                                     s2->buff + offset, tx_len, timeout_ms);
-#ifdef TREZOR_PRODTEST
-  g_tropic01_bus[0] += systick_us() - t0;
-  g_tropic01_bus[1] += tx_len;
-  g_tropic01_bus[2] += 1;
-#endif
   if (ret != HAL_OK) {
     return LT_FAIL;
   }
@@ -213,20 +195,7 @@ lt_ret_t lt_port_spi_transfer(lt_l2_state_t *s2, uint8_t offset,
 lt_ret_t lt_port_delay(lt_l2_state_t *s2, uint32_t ms) {
   UNUSED(s2);
 
-#ifdef TREZOR_PRODTEST
-  uint64_t t0 = systick_us();
-  if (g_tropic01_poll_us != 0 && ms == 1) {
-    systick_delay_us(g_tropic01_poll_us);
-  } else {
-    systick_delay_ms(ms);
-  }
-#else
   systick_delay_ms(ms);
-#endif
-#ifdef TREZOR_PRODTEST
-  g_tropic01_bus[3] += systick_us() - t0;
-  g_tropic01_bus[4] += 1;
-#endif
 
   if (ui_progress != NULL) {
     ui_progress();

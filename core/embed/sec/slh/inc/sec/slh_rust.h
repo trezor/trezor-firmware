@@ -47,7 +47,7 @@
 #define SLH_RUST_GLUE_min 1
 #define SLH_RUST_GLUE_IS_(x) SLH_RUST_GLUE_##x
 #define SLH_RUST_GLUE_IS(x) SLH_RUST_GLUE_IS_(x)
-#if defined(SLH_RUST_GLUE) && !SLH_RUST_MULTI && SLH_RUST_GLUE_IS(SLH_RUST_GLUE)
+#if defined(SLH_RUST_GLUE) && SLH_RUST_GLUE_IS(SLH_RUST_GLUE)
 #define SLH_RUST_MIN 1
 #else
 #define SLH_RUST_MIN 0
@@ -147,31 +147,6 @@ typedef struct {
 // differs), 12..23 the step (stepped: steps run; known answers: the
 // operation), 0..11 the progress then, per mille. 0: none.
 
-#if SLH_RUST_MULTI
-// One of the instances of a multi-variant image (slh_rust_cfg.rs's
-// catalogue; the image builds those slh_rust_instances.h names): its entry
-// points in a table (sec/src/slh_rust.rs, Vt).
-typedef struct {
-  slh_rust_info info;
-#define SLH_RUST_F(result, name, parameters) result(*name) parameters;
-  SLH_RUST_ENTRIES_MIN(SLH_RUST_F) SLH_RUST_ENTRIES_FULL(SLH_RUST_F)
-#undef SLH_RUST_F
-} slh_rust_vt;
-
-#include "slh_rust_instances.h"
-#if SLH_RUST_HAVE_0
-extern const slh_rust_vt SLH_RUST_VT_0;
-#endif
-#if SLH_RUST_HAVE_1
-extern const slh_rust_vt SLH_RUST_VT_1;
-#endif
-#if SLH_RUST_HAVE_2
-extern const slh_rust_vt SLH_RUST_VT_2;
-#endif
-#if SLH_RUST_HAVE_3
-extern const slh_rust_vt SLH_RUST_VT_3;
-#endif
-#else
 // The image's one instance: its entry points by name.
 extern const slh_rust_info SLH_RUST_INFO;
 #define SLH_RUST_F(result, name, parameters) result slh_rust_##name parameters;
@@ -180,7 +155,6 @@ SLH_RUST_ENTRIES_MIN(SLH_RUST_F)
 SLH_RUST_ENTRIES_FULL(SLH_RUST_F)
 #endif
 #undef SLH_RUST_F
-#endif
 
 // The HASH peripheral's clock (slh_secure_bench.c), for the Rust backend.
 void slh_rust_hash_clock_enable(void);

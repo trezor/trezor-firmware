@@ -1040,8 +1040,7 @@ mod tests {
     }
 
     /// The specification of [`super::Stm32Hash::wots_chains`], straight
-    /// from the scheme (it was the specification of the assembly routine
-    /// this one replaced, experiments/README.md): for each i of `order`, the
+    /// from the scheme: for each i of `order`, the
     /// SHA-256 chain of PRF(SK.seed) at the PRF ADRSc with word 2 = i and
     /// hash address 0, then ctx\[21\] F steps at the chain ADRSc with word 2
     /// = i and hash address 0, 1, ..; its end into tops\[4i..4i + 4\].

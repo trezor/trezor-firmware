@@ -23,19 +23,7 @@ features = [
     "hw-model",
 ]
 
-[dependencies.trezor-slh-ext]
-path = "../../../../../../rust/trezor-slh/instances/ext"
-features = ["hw-model"]
-optional = true
-
-[dependencies.trezor-slh-smallft]
-path = "../../../../../../rust/trezor-slh/instances/smallft"
-features = ["hw-model"]
-optional = true
-
 [features]
-# The multi-variant glue (make test_secure_bench_rust_multi).
-multi = ["dep:trezor-slh-ext", "dep:trezor-slh-smallft"]
 # As sec's: SLH-DSA-SHAKE-128s on the Rust signer (make
 # test_secure_bench_rust_shake).
 slh_rust_shake = ["trezor-slh/shake"]
