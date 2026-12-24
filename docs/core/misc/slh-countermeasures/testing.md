@@ -39,7 +39,7 @@ flowchart LR
 | fault simulation (`tests/fisim`, fault_simulator on Unicorn, plus a deterministic sweep) | one compiled instruction where one fault is enough | every push: T3W1 secmon (C, Rust default and small builds), T3B1 kernel (C) | yes |
 | skipped calls (`fisim/call_skips.py`) | a check passed by not running what it compares, across both passes | every push | yes |
 | signer in its world (`stack_scrub_unicorn.py`) | a signer that does not fit its stack, secrets left on it | T3W1 every push; every model by hand | no (reported) |
-| removal check (`mutate.py`) | a countermeasure no test holds in place | every push | yes |
+| removal check (`mutate.py`) | a countermeasure no test holds in place | by hand, before landing a countermeasure change (workflow input `mutants`) | yes, when run |
 | shuffle model (`make shuffle_fault`) | how often the same fault in both passes gets through | by hand | no |
 
 What none of them covers: faults inside the unit computation and the hash
@@ -119,7 +119,7 @@ coreapp's 16 KB stack) and the 729 B a fixed-size scrub left behind (see
 `mutate.py` removes each countermeasure line in turn (a check, a count, a
 pattern, an infection call) from a scratch copy of the sources and runs the
 host tests. Every removal must make a test fail. A removal no test notices
-is a survivor; it fails CI unless `tests/mutants_allow.txt` explains it (a
+is a survivor; it fails the job unless `tests/mutants_allow.txt` explains it (a
 line that only another countermeasure duplicates, a host-only hook). A
 change the tests never execute is reported as not reached; one that leaves
 the test binaries identical, as no effect.

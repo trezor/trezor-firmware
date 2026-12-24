@@ -84,14 +84,15 @@ need `check_skips.py`.
 
 The simulator's campaigns and the sweep above fault one step of the second
 pass. Three more layers look at what they cannot, for the C and the Rust
-signer; CI runs all three: layers 1 and 3 gate, layer 2 reports
-(`.github/workflows/core-slh-bench.yml`).
+signer; CI runs layer 1 on every push and gates on it; layers 2 and 3 run
+by hand (the workflow inputs `world_emulation` and `mutants`), layer 3
+gating when it runs (`.github/workflows/core-slh-bench.yml`).
 
 | layer | what it finds | tool | CI |
 |---|---|---|---|
 | 1 | a check passed by not running what it compares: calls skipped in both passes | `call_skips.py` | in `fault_sim`'s summary |
 | 2 | a signer that does not fit its world: the stack of the model's secmon, kernel or coreapp | `../stack_scrub_unicorn.py` | `world_emulation`, one job a model, by hand (the workflow input `world_emulation`) |
-| 3 | a countermeasure no host test holds in place | `../mutate.py` | `mutants`, one job a signer |
+| 3 | a countermeasure no host test holds in place | `../mutate.py` | `mutants`, one job a signer, by hand (the workflow input `mutants`) |
 
 ### 1. Skipped calls over the whole signature
 

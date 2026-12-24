@@ -57,6 +57,11 @@ on:
         type: string
         required: false
         default: ""
+      mutants:
+        description: "run the removal check: each countermeasure removed in turn must make a host test fail (layer 3 of the fault tests, up to 150 minutes a signer); gates when run"
+        type: boolean
+        required: false
+        default: false
       world_emulation:
         description: "run the signers in their world in Unicorn (stack depth and scrub per model; layer 2 of the fault tests)"
         type: boolean
@@ -394,6 +399,9 @@ jobs:
   # a change left unjudged by the time limit, fails the job.
   mutants:
     name: Countermeasures removed one at a time (${{ matrix.signer }})
+    # By hand only (the input mutants): before landing a change to a
+    # countermeasure, not every push.
+    if: github.event_name == 'workflow_dispatch' && inputs.mutants
     runs-on: ubuntu-latest
     timeout-minutes: 170
     strategy:
