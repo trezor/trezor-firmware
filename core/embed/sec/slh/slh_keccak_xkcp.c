@@ -63,7 +63,8 @@ static inline void interleave_lane(uint32_t w[2]) {
 }
 
 #if SLH_KECCAK_HAVE_BI
-void slh_keccak_bi_f1600(uint32_t state[50]);  // slh_keccak_bi_thumb2.S
+// Only words 0..21 of the caller's 50-word workspace are read on entry.
+void slh_keccak_bi_short_20(uint32_t state[50]);  // slh_keccak_bi_thumb2.S
 
 // Short leanSPHINCS-160 hashes: 20-byte seed, 22-byte address and a
 // 20-byte F, 24-byte WOTS+C encoding or 40-byte H input. Read the input
@@ -76,6 +77,9 @@ void slh_keccak_bi_thash_20(uint8_t *out, const uint8_t *seed,
   const size_t prefix = 20 + SLH_ADRS_COMPRESSED;
   const size_t len = prefix + inlen;
   const size_t lanes = len / 8 + 1;
+  // For all three lengths the first 11 lanes contain the whole padded
+  // prefix. Initialize the possible tail words before copying the input.
+  for (size_t i = 15; i < 22; i++) s[i] = 0;
   __builtin_memcpy(block, seed, 20);
   __builtin_memcpy(block + 20, adrs, SLH_ADRS_COMPRESSED);
   if (inlen == 40) {
@@ -87,14 +91,11 @@ void slh_keccak_bi_thash_20(uint8_t *out, const uint8_t *seed,
     }
   }
   block[len] = 0x01;
-  memset(block + len + 1, 0, 8 * lanes - len - 1);
 
   for (size_t i = 0; i < lanes; i++) {
     interleave_lane(s + 2 * i);
   }
-  memset(s + 2 * lanes, 0, sizeof(s) - 8 * lanes);
-  s[33] = 0x80000000u;  // bit 63 of rate lane 16, in the odd word
-  slh_keccak_bi_f1600(s);
+  slh_keccak_bi_short_20(s);
 
   for (size_t i = 0; i < 2; i++) {
     uint32_t even = s[2 * i], odd = s[2 * i + 1];

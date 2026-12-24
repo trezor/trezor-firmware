@@ -111,7 +111,7 @@
 #endif
 // leanSPHINCS-160's one-block F, H and WOTS+C hashes on the Thumb-2 Keccak
 // (slh_keccak_bi_thumb2.S, device builds): the same outputs, about a third
-// fewer cycles per permutation on the Safe 7 (sign 10.9 s -> 7.8 s with the
+// fewer cycles per permutation on the Safe 7 (sign 10.9 s -> 7.4 s with the
 // lane-wise sponge). 0: the generic sponge for every hash.
 #ifndef SLH_KECCAK_NATIVE_THASH
 #define SLH_KECCAK_NATIVE_THASH SLH_HAVE_LEANSPHINCS160
