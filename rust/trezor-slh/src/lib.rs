@@ -117,6 +117,8 @@ pub use params::PARAMS_SHRINCS;
 pub use params::{MsgMode, PARAMS_128S, PARAMS_ALL, Params};
 #[cfg(slh_bonsai)]
 pub use params::{PARAMS_BONSAI, PARAMS_BONSAI_CUSTODY};
+#[cfg(slh_sha2hw_sets)]
+pub use params::{PARAMS_BONSAI_SHA2HW, PARAMS_LEANSPHINCS160_SHA2HW};
 pub use platform::{Platform, State};
 #[cfg(slh_test_hooks)]
 pub use platform::{TestHooks, TestPart};

@@ -49,6 +49,8 @@ use trezor_slh::shrincs;
 use trezor_slh::{Backend, Key, PARAMS_128S, Params, Platform, SignSession, State, Steps};
 #[cfg(slh_rust_bonsai)]
 use trezor_slh::{Blake2, PARAMS_BONSAI};
+#[cfg(slh_rust_sha2hw_sets)]
+use trezor_slh::{PARAMS_BONSAI_SHA2HW, PARAMS_LEANSPHINCS160_SHA2HW};
 #[cfg(not(slh_rust_min))]
 use trezor_slh::{HashCtx, KeygenSession, SignMode, WotsParams, adrs::types};
 #[cfg(slh_rust_leansphincs128)]
@@ -92,6 +94,10 @@ const P_LEANSPHINCS128: u32 = 3;
 const P_LEANSPHINCS160: u32 = 4;
 #[cfg(slh_rust_p128f)]
 const P_128F: u32 = 5;
+#[cfg(slh_rust_sha2hw_sets)]
+const P_BONSAI_SHA2HW: u32 = 6;
+#[cfg(slh_rust_sha2hw_sets)]
+const P_LEANSPHINCS160_SHA2HW: u32 = 7;
 
 /// This build's SHA-2 variant.
 #[cfg(not(slh_rust_hw))]
@@ -138,6 +144,11 @@ static SETS: &[Set] = &[
     set(&PARAMS_128S, RUST_BLAKE2S, P_128S),
     #[cfg(all(slh_rust_blake2s, slh_rust_p128f))]
     set(&PARAMS_128F, RUST_BLAKE2S, P_128F),
+    // Bonsai's and leanSPHINCS-160's trees on this build's SHA-2.
+    #[cfg(slh_rust_sha2hw_sets)]
+    set(&PARAMS_BONSAI_SHA2HW, SHA2, P_BONSAI_SHA2HW),
+    #[cfg(slh_rust_sha2hw_sets)]
+    set(&PARAMS_LEANSPHINCS160_SHA2HW, SHA2, P_LEANSPHINCS160_SHA2HW),
 ];
 
 // ---------------------------------------------------------------------------
