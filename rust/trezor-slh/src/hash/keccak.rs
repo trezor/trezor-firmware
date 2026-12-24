@@ -127,13 +127,21 @@ impl Sponge {
 
     /// Absorbs `data`.
     pub fn absorb(&mut self, mut data: &[u8]) {
-        // Byte by byte up to a lane boundary, then whole lanes.
+        // 8 bytes at a time at any offset in the block (a lane's worth over
+        // the two lanes it straddles: leanSPHINCS-160's 20-byte PK.seed
+        // leaves everything after it unaligned), the rest byte by byte.
         while !data.is_empty() {
-            if self.pos.is_multiple_of(8) && data.len() >= 8 && self.pos + 8 <= self.rate {
+            if data.len() >= 8 && self.pos + 8 <= self.rate {
                 let (lane, rest) = data.split_at(8);
                 let mut b = [0u8; 8];
                 b.copy_from_slice(lane);
-                self.s[self.pos / 8] ^= u64::from_le_bytes(b);
+                let v = u64::from_le_bytes(b);
+                let (l, sh) = (self.pos / 8, 8 * (self.pos % 8));
+                self.s[l] ^= v << sh;
+                if sh != 0 {
+                    // pos + 8 <= rate, so lane l + 1 is in the block.
+                    self.s[l + 1] ^= v >> (64 - sh);
+                }
                 self.pos += 8;
                 data = rest;
             } else {
@@ -157,15 +165,30 @@ impl Sponge {
         self.pos = 0;
     }
 
-    /// Squeezes `out.len()` bytes (after [`Sponge::finalize`]).
+    /// Squeezes `out.len()` bytes (after [`Sponge::finalize`]), 8 at a time
+    /// at any offset, as [`Sponge::absorb`].
     pub fn squeeze(&mut self, out: &mut [u8]) {
-        for o in out {
+        let mut i = 0;
+        while i < out.len() {
             if self.pos == self.rate {
                 f1600(&mut self.s);
                 self.pos = 0;
             }
-            *o = (self.s[self.pos / 8] >> (8 * (self.pos % 8))) as u8;
-            self.pos += 1;
+            if out.len() - i >= 8 && self.pos + 8 <= self.rate {
+                let (l, sh) = (self.pos / 8, 8 * (self.pos % 8));
+                let v = if sh == 0 {
+                    self.s[l]
+                } else {
+                    (self.s[l] >> sh) | (self.s[l + 1] << (64 - sh))
+                };
+                out[i..i + 8].copy_from_slice(&v.to_le_bytes());
+                self.pos += 8;
+                i += 8;
+            } else {
+                out[i] = (self.s[self.pos / 8] >> (8 * (self.pos % 8))) as u8;
+                self.pos += 1;
+                i += 1;
+            }
         }
     }
 

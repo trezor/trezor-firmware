@@ -241,6 +241,16 @@ fn main() {
         // is slower); SLH_RUST_EXTERN_SHA256/_KECCAK/_BLAKE2 set each.
         ("slh_extern_sha256", ext("SLH_RUST_EXTERN_SHA256", true)),
         ("slh_extern_keccak", ext("SLH_RUST_EXTERN_KECCAK", true)),
+        // leanSPHINCS-160's one-block hashes on the C's Thumb-2 Keccak, as the
+        // C signer takes them (slh_config.h: SLH_KECCAK_NATIVE_THASH): the
+        // image's Keccak, on the device, unless SLH_KECCAK_NATIVE_THASH=0.
+        (
+            "slh_keccak_bi",
+            ext("SLH_RUST_EXTERN_KECCAK", true)
+                && leansphincs160
+                && std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "none")
+                && define("SLH_KECCAK_NATIVE_THASH").is_none_or(|v| v != "0"),
+        ),
         ("slh_extern_blake2", ext("SLH_RUST_EXTERN_BLAKE2", false)),
         ("slh_extern_hmac", ext("SLH_RUST_EXTERN_HMAC", true)),
         // The HASH backend's FORS-tree walk: fast builds, or small with

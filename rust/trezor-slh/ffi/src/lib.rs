@@ -177,4 +177,40 @@ unsafe extern "C" {
     /// where the image links it).
     #[link_name = "slh_keccak_f1600"]
     pub safe fn keccak_f1600(state: &mut [u64; 25]);
+    /// Keccak-256 of PK.seed (20 bytes) || ADRSc (22) || `inlen` (20, 24 or
+    /// 40) bytes of `input`, its first 20 bytes into `out`: leanSPHINCS-160's
+    /// one-block F, H and WOTS+C hashes on the C's Thumb-2 Keccak
+    /// (slh_keccak_xkcp.c; device builds unless SLH_KECCAK_NATIVE_THASH=0).
+    #[link_name = "slh_keccak_bi_thash_20"]
+    fn c_keccak_bi_thash_20(
+        out: *mut u8,
+        seed: *const u8,
+        adrs: *const u8,
+        input: *const u8,
+        inlen: usize,
+    );
+}
+
+/// [`c_keccak_bi_thash_20`] on checked lengths: false (nothing written)
+/// for any other.
+pub fn keccak_bi_thash_20(out: &mut [u8], seed: &[u8], adrs: &[u8], input: &[u8]) -> bool {
+    if out.len() != 20
+        || seed.len() != 20
+        || adrs.len() != 22
+        || !matches!(input.len(), 20 | 24 | 40)
+    {
+        return false;
+    }
+    // SAFETY: the lengths the C reads and writes, checked above; out is a
+    // distinct, exclusive borrow.
+    unsafe {
+        c_keccak_bi_thash_20(
+            out.as_mut_ptr(),
+            seed.as_ptr(),
+            adrs.as_ptr(),
+            input.as_ptr(),
+            input.len(),
+        )
+    };
+    true
 }

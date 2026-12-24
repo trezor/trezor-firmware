@@ -42,6 +42,15 @@ macro_rules! variant {
             }
             #[inline]
             fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]) {
+                // leanSPHINCS-160's one-block hashes on the C's Thumb-2
+                // Keccak (the C signer's path, slh_hash_keccak.c).
+                #[cfg(slh_keccak_bi)]
+                if $layout == AdrsLayout::Compressed
+                    && $pad == PAD_KECCAK
+                    && trezor_slh_ffi::keccak_bi_thash_20(out, hc.pk_seed(), adrs.bytes(), input)
+                {
+                    return;
+                }
                 let mut k = begin($rate, $pad, hc, adrs);
                 k.absorb(input);
                 k.finalize();
