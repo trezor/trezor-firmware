@@ -321,9 +321,8 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
   // is refused here, uncounted, and a mismatch later counts.
   if (top_cache != NULL) {
     uint8_t root[SLH_MAX_N];
-    bool good = layer_root(p, &s->hc, p->d - 1, 0, 0, NULL, root, NULL,
-                           top_cache, false) &&
-                memcmp(root, key->pk_root, n) == 0;
+    layer_root(p, &s->hc, p->d - 1, 0, 0, NULL, root, NULL, top_cache);
+    bool good = memcmp(root, key->pk_root, n) == 0;
     memzero(root, sizeof(root));
     if (!good) {
       memzero(s, sizeof(*s));
@@ -517,15 +516,15 @@ __attribute__((noinline)) static bool unit(slh_sign_session *s,
     return false;
   }
   uint8_t *auth = out + wots_sig_bytes(p);
-  if (!top)
-    return layer_root(p, &s->hc, j, tree, leaf, auth, ps->node, NULL, NULL,
-                      true);
+  if (!top) {
+    layer_root(p, &s->hc, j, tree, leaf, auth, ps->node, NULL, NULL);
+    return true;
+  }
   // The top layer: its path (from the cache, or rebuilt) is released only
   // if it leads to PK.root, so a wrong cached node never leaves.
   uint8_t path[SLH_MAX_TREE_H * SLH_MAX_N];
-  bool ok = layer_root(p, &s->hc, j, tree, leaf, path, ps->node, NULL,
-                       s->top_cache, true) &&
-            memcmp(ps->node, s->pk_root, p->n) == 0;
+  layer_root(p, &s->hc, j, tree, leaf, path, ps->node, NULL, s->top_cache);
+  bool ok = memcmp(ps->node, s->pk_root, p->n) == 0;
   if (ok) memcpy(auth, path, (size_t)p->height[j] * p->n);
   // Not counted as a fault: the cache, or PK.root itself, may be the
   // caller's.
@@ -598,11 +597,8 @@ __attribute__((noinline)) static bool part(slh_sign_session *s,
     return true;
   }
   *len = (size_t)p->height[j] * n;
-  if (!layer_root(p, &s->hc, j, tree, leaf, out, ps->node, NULL,
-                  top ? s->top_cache : NULL, true)) {
-    memzero(out, *len);
-    return false;
-  }
+  layer_root(p, &s->hc, j, tree, leaf, out, ps->node, NULL,
+             top ? s->top_cache : NULL);
   ps->unit = (uint16_t)(u + 1);
   // The top layer's path is released only if it leads to PK.root, so a
   // wrong cached node never leaves (not counted as a fault: the cache, or

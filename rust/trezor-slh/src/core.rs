@@ -133,9 +133,6 @@ pub(crate) fn tree_build<B, L>(
     }
 }
 
-/// Parts per level of the shuffled build's cut.
-const CUT_BITS: u32 = 5;
-
 /// A fresh random order of 0 .. count in order; false on a faulted draw
 /// (counted), or without a platform (signing has one).
 #[cfg_attr(slh_small, inline(never))]
@@ -148,107 +145,6 @@ fn fresh_order<P: Platform + ?Sized>(plat: Option<&mut P>, order: &mut [u8], cou
         fault_detected(plat);
     }
     ok
-}
-
-/// A layer tree built in the shuffled orders: its leaves (with the
-/// platform), the tree address and the path wanted (`auth` empty: none).
-struct Shuffled<'a, 'x, B: ?Sized, P: ?Sized> {
-    x: &'a mut Xmss<'x, B, P>,
-    adrs: &'a mut Adrs,
-    auth: &'a mut [u8],
-    auth_leaf: u32,
-}
-
-impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
-    /// Root of the subtree of 2^height leaves from `first` (a multiple of
-    /// 2^height), with auth's nodes inside it, in a random two-level order
-    /// (Prest, Thillard): the subtree cut into 2^f parts (f <= 5) built in
-    /// a random order, each the same way down to the leaves; then the cut's
-    /// levels, each level's H calls in a random order too. False on a
-    /// faulted order (counted).
-    fn tree(&mut self, root: &mut [u8], height: u32, first: u32) -> bool {
-        let n = self.x.hc.n();
-        let f = height.min(CUT_BITS);
-        let sub = height - f;
-        // The cut's nodes, a level's parents and an order: one buffer,
-        // zeroed and wiped in one call each.
-        const NODES: usize = (1 << CUT_BITS) * MAX_N;
-        const UP: usize = (1 << (CUT_BITS - 1)) * MAX_N;
-        let mut buf = [0u8; NODES + UP + (1 << CUT_BITS)];
-        let (nodes, rest) = buf.split_at_mut(NODES);
-        let (up, order) = rest.split_at_mut(UP);
-        // The path's leaf within this subtree, if it is here.
-        let rel = self.auth_leaf.wrapping_sub(first);
-        let path = rel >> height == 0;
-        // Round 0: the parts, each into its node of the cut. Round l + 1:
-        // level l of the cut, each pair of nodes into its parent in `up`.
-        let mut round = 0;
-        let mut count = 1usize << f;
-        let ok = loop {
-            let level = sub + round;
-            if round != 0 {
-                // The path's sibling among this level's 2 count nodes.
-                let sib = ((rel >> (level - 1)) ^ 1) as usize % (1 << CUT_BITS) * n;
-                let at = (level as usize - 1) * n;
-                if path && let Some(a) = self.auth.get_mut(at..at + n) {
-                    a.copy_from_slice(&nodes[sib..sib + n]);
-                }
-                self.adrs.set_word(2, level);
-            }
-            if !fresh_order(self.x.plat.as_deref_mut(), order, count) {
-                break false;
-            }
-            #[cfg(slh_test_hooks)]
-            if round == 0
-                && let Some(plat) = self.x.plat.as_deref_mut()
-            {
-                test_order(plat, 3, &mut order[..count]);
-            }
-            let mut done = 0u32;
-            for &o in order.iter().take(count) {
-                let k = usize::from(o);
-                // Each one once, and only this subtree's.
-                if k >= count || (done >> k) & 1 != 0 {
-                    if let Some(plat) = self.x.plat.as_deref_mut() {
-                        fault_detected(plat);
-                    }
-                    break;
-                }
-                if round == 0 {
-                    let at = first + ((k as u32) << sub);
-                    let node = &mut nodes[k * n..k * n + n];
-                    if sub == 0 {
-                        self.x.leaf(at, node);
-                    } else if !self.tree(node, sub, at) {
-                        break;
-                    }
-                } else {
-                    self.adrs.set_word(3, (first >> level) + k as u32);
-                    let pair = &nodes[2 * k * n..2 * k * n + 2 * n];
-                    let parent = &mut up[k * n..k * n + n];
-                    self.x.b.thash(self.x.hc, parent, self.adrs, pair);
-                }
-                done |= 1 << k;
-            }
-            // Every one done (count >= 1): no fault above, none skipped.
-            if done != u32::MAX >> (32 - count as u32) {
-                break false;
-            }
-            if round != 0 {
-                nodes[..count * n].copy_from_slice(&up[..count * n]);
-            }
-            if round == f {
-                break true;
-            }
-            round += 1;
-            count >>= 1;
-        };
-        if ok {
-            root.copy_from_slice(&nodes[..n]);
-        }
-        wipe(&mut buf);
-        ok
-    }
 }
 
 /// Root from a node at leaf, climbing the path's levels (auth: a node per
@@ -700,10 +596,8 @@ fn wots_pk_from_sig<B: Backend + ?Sized>(
 // ---------------------------------------------------------------------------
 
 /// A layer tree's leaves, its WOTS public keys (`xmss_ctx`): the top
-/// layer's from cache_in, or recorded into cache_out. `sign`: the shuffled
-/// order. `plat`: the platform (signing has one; key generation, in plain
-/// order, none).
-struct Xmss<'a, B: ?Sized, P: ?Sized> {
+/// layer's from cache_in, or recorded into cache_out.
+struct Xmss<'a, B: ?Sized> {
     p: &'a Params,
     b: &'a B,
     hc: &'a HashCtx,
@@ -711,25 +605,12 @@ struct Xmss<'a, B: ?Sized, P: ?Sized> {
     tree: u64,
     cache_out: Option<&'a mut [u8]>,
     cache_in: Option<&'a [u8]>,
-    sign: bool,
-    plat: Option<&'a mut P>,
 }
 
-impl<B: Backend + ?Sized, P: Platform + ?Sized> Leaves for Xmss<'_, B, P> {
+impl<B: Backend + ?Sized> Leaves for Xmss<'_, B> {
     fn leaf(&mut self, idx: u32, out: &mut [u8]) {
         let n = self.hc.n();
         let w = self.p.wots;
-        #[cfg(slh_test_hooks)]
-        if self.sign
-            && cfg!(slh_shuffle_any)
-            && let Some(plat) = self.plat.as_deref_mut()
-        {
-            let h = &mut plat.state().hooks;
-            if h.leaf_n < h.leaf_log.len() {
-                h.leaf_log[h.leaf_n] = idx;
-                h.leaf_n += 1;
-            }
-        }
         // A cache holds the leaf at its index (one too short for it: as
         // none).
         let at = idx as usize * n;
@@ -751,38 +632,12 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Leaves for Xmss<'_, B, P> {
 /// Root of layer j's tree and, with auth, the path of leaf. The kept
 /// subtree (2^live leaves, the first ones) is built; above it the root is
 /// hashed with one surrogate per pruned level. The top layer's leaves come
-/// from cache_in or are recorded into cache_out. `sign`: in the shuffled
-/// order (`shuffle-leaves`). False on a faulted order
-/// (counted).
-#[inline(always)]
+/// from cache_in or are recorded into cache_out.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn layer_root<B: Backend + ?Sized, P: Platform + ?Sized>(
+pub(crate) fn layer_root<B: Backend + ?Sized>(
     p: &Params,
     b: &B,
     hc: &HashCtx,
-    plat: &mut P,
-    j: usize,
-    tree: u64,
-    leaf: u32,
-    auth: Option<&mut [u8]>,
-    root: &mut [u8],
-    cache_out: Option<&mut [u8]>,
-    cache_in: Option<&[u8]>,
-    sign: bool,
-) -> bool {
-    let plat = Some(plat);
-    layer_tree(
-        p, b, hc, plat, j, tree, leaf, auth, root, cache_out, cache_in, sign,
-    )
-}
-
-/// [`layer_root`], with a platform or (key generation) none.
-#[allow(clippy::too_many_arguments)]
-fn layer_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
-    p: &Params,
-    b: &B,
-    hc: &HashCtx,
-    plat: Option<&mut P>,
     j: usize,
     tree: u64,
     leaf: u32,
@@ -790,8 +645,7 @@ fn layer_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
     root: &mut [u8],
     cache_out: Option<&mut [u8]>,
     cache_in: Option<&[u8]>,
-    sign: bool,
-) -> bool {
+) {
     let layer = j as u32;
     let mut a = wots_adrs(b, types::TREE, layer, tree, 0);
     let mut x = Xmss {
@@ -802,27 +656,12 @@ fn layer_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
         tree,
         cache_out,
         cache_in,
-        sign,
-        plat,
     };
     // The kept height of a valid set's layer.
     let live = p.live.get(j).map_or(0, |_| u32::from(p.live(j)));
-    if config::SHUFFLE_LEAVES && sign {
-        let mut s = Shuffled {
-            x: &mut x,
-            adrs: &mut a,
-            auth: auth.as_deref_mut().unwrap_or(&mut []),
-            auth_leaf: leaf,
-        };
-        if !s.tree(root, live, 0) {
-            return false;
-        }
-    } else {
-        let l = leaves!(&mut x);
-        tree_build(b, hc, root, live, &mut a, 0, l, auth.as_deref_mut(), leaf);
-    }
+    let l = leaves!(&mut x);
+    tree_build(b, hc, root, live, &mut a, 0, l, auth.as_deref_mut(), leaf);
     prune_up(p, b, hc, j, tree, root, auth);
-    true
 }
 
 /// Above a pruned tree's kept subtree: root hashed with one sibling per
@@ -1173,10 +1012,6 @@ pub(crate) fn keygen_key<B: Backend + ?Sized>(
     Ok(r)
 }
 
-/// The platform type of a path that has none (key generation): the
-/// engine's own, as none is made.
-type NoPlatform = dyn Platform;
-
 pub(crate) fn keygen<B: Backend + ?Sized>(
     p: &Params,
     b: &B,
@@ -1199,10 +1034,8 @@ pub(crate) fn keygen<B: Backend + ?Sized>(
     let mut hc = HashCtx::empty();
     keygen_key_into(p, b, seed, &mut key, &mut hc)?;
     let (n, top) = (p.n(), p.d() - 1);
-    let (root, plat) = (&mut key.pk_root[..n], None::<&mut NoPlatform>);
-    layer_tree(
-        p, b, &hc, plat, top, 0, 0, None, root, top_cache, None, false,
-    );
+    let root = &mut key.pk_root[..n];
+    layer_root(p, b, &hc, top, 0, 0, None, root, top_cache, None);
     Ok(key)
 }
 

@@ -97,7 +97,7 @@ pub struct TestHooks {
     pub skip: u32,
     /// Leave the next shuffle draw unreduced.
     pub draw_raw: bool,
-    /// The kind of order to fault: 1 FORS, 2 WOTS, 3 a layer tree's parts.
+    /// The kind of order to fault: 1 FORS, 2 WOTS.
     pub order: u32,
     /// The order (from 1) of that kind that gets the fault.
     pub order_at: u32,
@@ -105,10 +105,6 @@ pub struct TestHooks {
     /// order starts with its highest index twice (the last bit of a set
     /// of indices done: refused at the order's second entry).
     pub order_fault: u32,
-    /// The first leaves signing builds, their indices.
-    pub leaf_log: [u32; 1024],
-    /// Entries in `leaf_log`.
-    pub leaf_n: usize,
     /// Per step: the parts where the two computations differed.
     pub parts: [TestPart; 16],
     /// Entries in `parts`.
@@ -138,8 +134,6 @@ impl TestHooks {
             order: 0,
             order_at: 0,
             order_fault: 0,
-            leaf_log: [0; 1024],
-            leaf_n: 0,
             parts: [TestPart {
                 off: 0,
                 len: 0,

@@ -139,7 +139,6 @@ fn main() {
             "fault-store" => ("SLH_FAULT_STORE", false),
             "shuffle-fors" => ("SLH_SHUFFLE_FORS", true),
             "shuffle-wots" => ("SLH_SHUFFLE_WOTS", true),
-            "shuffle-leaves" => ("SLH_SHUFFLE_LEAVES", true),
             _ => unreachable!("{feature}"),
         };
         f(feature) || (from_defines && define(name).map_or(default, |v| v != "0"))
@@ -188,7 +187,7 @@ fn main() {
         "fault-store keeps the lockout's count (harden-lockout)"
     );
     let shuffle_fors = cm("shuffle-fors") && whole && !pass1_hash;
-    let shuffle_any = shuffle_fors || cm("shuffle-wots") || cm("shuffle-leaves");
+    let shuffle_any = shuffle_fors || cm("shuffle-wots");
     let infect = cm("harden-infect");
     let cfgs = [
         ("slh_small", small),
@@ -211,7 +210,6 @@ fn main() {
         ("slh_fault_store", fault_store),
         ("slh_shuffle_fors", shuffle_fors),
         ("slh_shuffle_wots", cm("shuffle-wots")),
-        ("slh_shuffle_leaves", cm("shuffle-leaves")),
         ("slh_shuffle_any", shuffle_any),
         ("slh_need_rng", (redundant && infect) || shuffle_any),
         (

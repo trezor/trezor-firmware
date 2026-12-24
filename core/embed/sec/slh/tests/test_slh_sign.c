@@ -435,19 +435,13 @@ static int two_fault_test(void) {
   return failed;
 }
 
-#if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES
+#if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS
 // A fault on a shuffled order: the draw's reduction skipped, or an index
 // out of range or repeated, in either pass, for FORS trees and WOTS
 // chains. Each must be refused and counted, with nothing written past the
 // signature.
 extern uint32_t slh_test_draw_raw, slh_test_order, slh_test_order_at,
     slh_test_order_fault;
-extern uint32_t slh_test_leaf_log[1024], slh_test_leaf_n;
-
-// Part orders drawn for a tree of 2^h leaves (cut 2^5 at a time).
-static uint32_t tree_frames(unsigned h) {
-  return h <= 5 ? 1 : 1 + 32 * tree_frames(h - 5);
-}
 
 static int order_fault_test(void) {
   int failed = 0;
@@ -463,8 +457,7 @@ static int order_fault_test(void) {
   size_t len = slh_sig_bytes(p);
   enum { GUARD = 4096 };
   static uint8_t sig[17408 + GUARD];
-  // kind 0: the first draw unreduced; 1 a FORS order, 2 a WOTS order, 3 a
-  // layer tree's part order.
+  // kind 0: the first draw unreduced; 1 a FORS order, 2 a WOTS order.
   // fault 1: an index out of range; 2: one repeated; 3 (FORS): the last
   // tree, k - 1, first and second in the order, so the pass's second unit
   // must be the refused one: the tree's own bit of the set of trees done
@@ -477,20 +470,16 @@ static int order_fault_test(void) {
       {1, 2, false, false}, {1, 2, true, false},  {1, 3, false, false},
       {1, 3, true, false},  {2, 1, false, false}, {2, 1, true, false},
       {2, 2, false, false}, {2, 2, true, false},  {2, 1, false, true},
-      {2, 2, false, true},  {3, 1, false, false}, {3, 1, true, false},
-      {3, 2, false, false}, {3, 2, true, false},  {3, 1, false, true},
+      {2, 2, false, true},
   };
-  // What one pass draws: d layer trees, each of 2^h leaves.
-  uint32_t frames = 0;
-  for (unsigned j = 0; j < p->d; j++) {
-    frames += tree_frames(p->live[j]);
-  }
   for (size_t c = 0; c < sizeof(cases) / sizeof(*cases); c++) {
     uint32_t kind = cases[c].kind;
-    if ((kind == 1 && !SLH_SHUFFLE_FORS) || (kind == 2 && !SLH_SHUFFLE_WOTS) ||
-        (kind == 3 && !SLH_SHUFFLE_LEAVES)) {
+    if ((kind == 1 && !SLH_SHUFFLE_FORS) || (kind == 2 && !SLH_SHUFFLE_WOTS)) {
       continue;
     }
+    // A redundant signature per step draws nothing (no FORS shuffle there,
+    // its WOTS chains part by part): no first draw to fault.
+    if (kind == 0 && SLH_REDUNDANT_PER_STEP) continue;
     // Redundant passes that sign the WOTS chains part by part, in index
     // order, draw no WOTS order: both passes in the per-step mode, the
     // first with SLH_WHOLE_PASS1_HASH.
@@ -506,13 +495,10 @@ static int order_fault_test(void) {
     slh_test_order = kind;
     // The second pass's first order: FORS the second drawn, WOTS the one
     // after the first pass's d layers (the first, where the first pass
-    // draws none: SLH_WHOLE_PASS1_HASH), a tree's the one after the first
-    // pass's trees (the per-step mode interleaves the passes: some order
-    // of either).
+    // draws none: SLH_WHOLE_PASS1_HASH).
     slh_test_order_at = !cases[c].second ? 1
                         : kind == 1      ? 2
-                        : kind == 2 ? (SLH_WHOLE_PASS1_HASH ? 1 : p->d + 1u)
-                                    : frames + 1;
+                                    : (SLH_WHOLE_PASS1_HASH ? 1 : p->d + 1u);
     slh_test_order_fault = cases[c].fault;
     slh_sign_steps steps = SLH_STEPS_FORS_TREES;
     if (!cases[c].plain) steps |= SLH_STEPS_REDUNDANT;
@@ -540,8 +526,7 @@ static int order_fault_test(void) {
     printf("shuffle fault (%s%s%s, %s): refused %s, counted %u, %s  %s\n",
            kind == 0   ? "the first draw unreduced"
            : kind == 1 ? "FORS order"
-           : kind == 2 ? "WOTS order"
-                       : "layer-tree part order",
+                       : "WOTS order",
            kind == 0         ? ""
            : cases[c].second ? ", second pass"
                              : ", first pass",
@@ -556,47 +541,6 @@ static int order_fault_test(void) {
     failed += !ok;
   }
   slh_fault_reset();
-  return failed;
-}
-#endif
-
-#if SLH_SHUFFLE_LEAVES
-// The layer trees as signing builds them: the first tree's leaves a
-// permutation of all of them, not in index order, and in another order
-// for the next signature.
-static int layer_order_test(void) {
-  int failed = 0;
-  const slh_params *p = &slh_params_128s;
-  uint8_t seed[3 * SLH_MAX_N];
-  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 7 + 1);
-  const uint8_t msg[] = "layer order";
-  slh_key key;
-  slh_keygen(p, &slh_hash_sha2, &key, seed, NULL);
-  static uint8_t sig[17408];
-  unsigned leaves = 1u << p->live[0];
-  uint16_t first[2][512];
-  bool ok = leaves <= 512;
-  for (int run = 0; run < 2 && ok; run++) {
-    slh_test_leaf_n = 0;
-    ok &= slh_sign_checked(p, &slh_hash_sha2, SLH_SIGN_REDUNDANT, &key, msg,
-                           sizeof(msg), seed, NULL, sig) != 0;
-    ok &= slh_test_leaf_n >= leaves;
-    uint8_t seen[512] = {0};
-    unsigned in_place = 0;
-    for (unsigned i = 0; i < leaves && ok; i++) {
-      unsigned idx = slh_test_leaf_log[i];
-      ok &= idx < leaves && !seen[idx];
-      if (!ok) break;
-      seen[idx] = 1;
-      first[run][i] = (uint16_t)idx;
-      in_place += idx == i;
-    }
-    ok &= in_place < leaves / 8;
-  }
-  ok &= memcmp(first[0], first[1], leaves * sizeof(uint16_t)) != 0;
-  printf("layer-tree leaf orders (a fresh permutation): %s\n",
-         ok ? "ok" : "FAIL");
-  failed += !ok;
   return failed;
 }
 #endif
@@ -1029,11 +973,8 @@ int main(int argc, char **argv) {
 #if SLH_COUNT_REFUSALS && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
     failed += count_refusals_test();
 #endif
-#if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES
+#if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS
     failed += order_fault_test();
-#endif
-#if SLH_SHUFFLE_LEAVES
-    failed += layer_order_test();
 #endif
   }
   printf("%s\n", failed ? "FAILED" : "all ok");

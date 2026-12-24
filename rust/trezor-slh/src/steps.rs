@@ -497,11 +497,10 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             // wrong one is refused here, uncounted, and a mismatch later
             // counts.
             let mut root = [0u8; MAX_N];
-            let good = layer_root(
+            layer_root(
                 p,
                 self.b,
                 &self.d.hc,
-                plat,
                 p.d() - 1,
                 0,
                 0,
@@ -509,8 +508,8 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 &mut root[..n],
                 None,
                 top_cache,
-                false,
-            ) && root[..n] == self.d.pk_root[..n];
+            );
+            let good = root[..n] == self.d.pk_root[..n];
             wipe(&mut root);
             if !good {
                 wipe(&mut sig[..n]); // R: nothing of a refused signature
@@ -1495,11 +1494,10 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         } else {
             (&mut *auth, None)
         };
-        let built = layer_root(
+        layer_root(
             p,
             b,
             &d.hc,
-            plat,
             j,
             tree,
             leaf,
@@ -1507,16 +1505,15 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             &mut ps.node[..n],
             None,
             cache,
-            true,
         );
-        let mut ok = built;
+        let mut ok = true;
         if top {
-            ok = built && ps.node[..n] == d.pk_root[..n];
+            ok = ps.node[..n] == d.pk_root[..n];
             if ok {
                 for (a, x) in auth.iter_mut().zip(path.iter()) {
                     *a = *x;
                 }
-            } else if built {
+            } else {
                 // Not counted as a fault: the cache, or PK.root, may be the
                 // caller's.
                 ps.why = WHY_ROOT;
@@ -1599,11 +1596,10 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         let l = p.h(j) as usize * n;
         let cache = if top { self.top_cache } else { None };
-        if !layer_root(
+        layer_root(
             p,
             b,
             &d.hc,
-            plat,
             j,
             tree,
             leaf,
@@ -1611,11 +1607,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             &mut ps.node[..n],
             None,
             cache,
-            true,
-        ) {
-            wipe(&mut out[..l]);
-            return None;
-        }
+        );
         ps.unit = u as u16 + 1;
         // The top layer's path is released only if it leads to PK.root.
         if top && ps.node[..n] != d.pk_root[..n] {

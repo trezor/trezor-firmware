@@ -534,22 +534,13 @@ fn fault_store() {
     assert_eq!(r, Ok(good.len()));
 }
 
-/// Part orders drawn for a tree of 2^h leaves (cut 2^5 at a time).
-fn tree_frames(h: u32) -> u32 {
-    if h <= 5 {
-        1
-    } else {
-        1 + 32 * tree_frames(h - 5)
-    }
-}
-
 /// A fault on a shuffled order: the draw's reduction skipped, or an index
-/// out of range or repeated, in either pass, for FORS trees, WOTS chains
-/// and layer trees. Each must be refused and counted, with nothing written
-/// past the signature.
+/// out of range or repeated, in either pass, for FORS trees and WOTS
+/// chains. Each must be refused and counted, with nothing written past the
+/// signature.
 #[test]
 fn order_faults() {
-    let any = config::SHUFFLE_FORS || config::SHUFFLE_WOTS || config::SHUFFLE_LEAVES;
+    let any = config::SHUFFLE_FORS || config::SHUFFLE_WOTS;
     if !any {
         return;
     }
@@ -559,13 +550,13 @@ fn order_faults() {
     let key = trezor_slh::keygen(p, &fb, &s, None).unwrap();
     let len = p.sig_bytes();
     const GUARD: usize = 4096;
-    // kind 0: the first draw unreduced; 1 a FORS order, 2 a WOTS order, 3 a
-    // layer tree's part order. fault 1: an index
+    // kind 0: the first draw unreduced; 1 a FORS order, 2 a WOTS order.
+    // fault 1: an index
     // out of range; 2: one repeated; 3 (FORS): the last tree, k - 1, first
     // and second in the order, so the pass's second unit must be the
     // refused one: the tree's own bit of the set of trees done (bit 32 of
     // SLH-DSA-*-128f's), not another tree's.
-    let cases: [(u32, u32, bool, bool); 18] = [
+    let cases: [(u32, u32, bool, bool); 13] = [
         (0, 0, false, false),
         (1, 1, false, false),
         (1, 1, true, false),
@@ -579,23 +570,16 @@ fn order_faults() {
         (2, 2, true, false),
         (2, 1, false, true),
         (2, 2, false, true),
-        (3, 1, false, false),
-        (3, 1, true, false),
-        (3, 2, false, false),
-        (3, 2, true, false),
-        (3, 1, false, true),
     ];
     let d = u32::from(p.d);
-    let frames: u32 = (0..p.d as usize)
-        .map(|j| tree_frames(u32::from(p.live[j])))
-        .sum();
     for (kind, fault, second, plain) in cases {
         let off = (kind == 1 && !config::SHUFFLE_FORS)
             || (kind == 2 && !config::SHUFFLE_WOTS)
             // Per step, a redundant layer's chains run one per part: no
             // WOTS order is drawn (the C's case list fails here).
             || (kind == 2 && !plain && config::REDUNDANT_PER_STEP)
-            || (kind == 3 && !config::SHUFFLE_LEAVES)
+            // Per step, a redundant signature draws nothing: no first draw.
+            || (kind == 0 && config::REDUNDANT_PER_STEP)
             || (!plain && !config::HAVE_REDUNDANT);
         if off {
             continue;
@@ -610,8 +594,7 @@ fn order_faults() {
             // Pass-1 hash: the first pass signs its chains part by part,
             // so the second pass draws the first WOTS order.
             (true, 2) if config::WHOLE_PASS1_HASH => 1,
-            (true, 2) => d + 1,
-            _ => frames + 1,
+            _ => d + 1,
         };
         h.order_fault = fault;
         let mut sig = vec![0u8; len + GUARD];

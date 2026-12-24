@@ -101,14 +101,12 @@ static uint32_t rand_bits(unsigned k) {
 #ifdef SLH_TEST_HOOKS
 // Host tests: faults on the orders. slh_test_draw_raw leaves the next
 // draw unreduced. The slh_test_order_at-th order (from 1) of the kind in
-// slh_test_order (1 FORS, 2 WOTS, 3 a layer tree's parts) gets its last
+// slh_test_order (1 FORS, 2 WOTS) gets its last
 // index out of range (slh_test_order_fault 1) or equal to its first (2),
 // or starts with its highest index twice (3: the last bit of a set of
 // indices done, refused at the order's second entry).
-// slh_test_leaf_log records the first leaves signing builds.
 uint32_t slh_test_draw_raw, slh_test_order, slh_test_order_at,
     slh_test_order_fault;
-uint32_t slh_test_leaf_log[1024], slh_test_leaf_n;
 static void test_order(uint32_t kind, uint8_t *perm, unsigned n) {
   if (slh_test_order != kind || slh_test_order_at == 0 ||
       --slh_test_order_at != 0) {
@@ -299,7 +297,7 @@ static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
   return false;
 }
 
-#if SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES
+#if SLH_SHUFFLE_WOTS
 static void fault_detected(void);  // with the steps
 #endif
 
@@ -453,17 +451,12 @@ typedef struct {
   uint64_t tree;
   uint8_t *cache_out;       // keygen: record the top leaves
   const uint8_t *cache_in;  // signing: read the top leaves
-  bool sign;                // the shuffled orders
 } xmss_ctx;
 
 static void xmss_leaf(void *ctx, uint32_t idx, uint8_t *out) {
   xmss_ctx *x = ctx;
   size_t n = x->p->n;
   slh_wots_params w = x->p->wots;
-#if defined(SLH_TEST_HOOKS) && SLH_SHUFFLE_ANY
-  if (x->sign && slh_test_leaf_n < 1024)
-    slh_test_leaf_log[slh_test_leaf_n++] = idx;
-#endif
   if (x->cache_in != NULL) {
     memcpy(out, x->cache_in + idx * n, n);
     return;
@@ -472,108 +465,24 @@ static void xmss_leaf(void *ctx, uint32_t idx, uint8_t *out) {
   if (x->cache_out != NULL) memcpy(x->cache_out + idx * n, out, n);
 }
 
-#if SLH_SHUFFLE_LEAVES
-// Parts per level of the cut: 2^CUT_BITS nodes are kept, not the 2^h
-// leaves a whole random order would keep.
-#define CUT_BITS 5
-
-// Root of the subtree of 2^height leaves from first (a multiple of
-// 2^height), with auth's nodes inside it (Prest, Thillard: a fault at a
-// fixed point of the build should hit random work). The subtree is cut
-// into 2^f parts (f <= CUT_BITS), built in a random order, each the same
-// way down to the leaves; then the cut's levels, each level's H calls in a
-// random order too. Every slot of the build holds a uniformly random leaf.
-// False on a faulted order (counted).
-static bool tree_shuffled(const slh_hash_ctx *hc, uint8_t *root,
-                          unsigned height, uint32_t first, slh_adrs *adrs,
-                          leaf_fn leaf, void *lctx, uint8_t *auth,
-                          uint32_t auth_leaf) {
-  size_t n = hc->n;
-  unsigned f = height < CUT_BITS ? height : CUT_BITS, sub = height - f;
-  unsigned count = 1u << f;
-  uint8_t nodes[(1u << CUT_BITS) * SLH_MAX_N];
-  uint8_t up[(1u << (CUT_BITS - 1)) * SLH_MAX_N];
-  uint8_t order[1u << CUT_BITS];
-  bool ok = shuffle(order, count);
-  if (!ok) fault_detected();
-  TEST_ORDER(3, order, count);
-  uint32_t done = 0;
-  for (unsigned c = 0; c < count && ok; c++) {
-    unsigned part = order[c];
-    // Each part once, and only this subtree's.
-    if (part >= count || ((done >> part) & 1u)) {
-      fault_detected();
-      ok = false;
-      break;
-    }
-    done |= 1u << part;
-    uint32_t at = first + ((uint32_t)part << sub);
-    if (sub == 0) {
-      leaf(lctx, at, nodes + part * n);
-    } else {
-      ok = tree_shuffled(hc, nodes + part * n, sub, at, adrs, leaf, lctx, auth,
-                         auth_leaf);
-    }
-  }
-  bool path = auth != NULL && (auth_leaf >> height) == (first >> height);
-  for (unsigned l = 0; l < f && ok; l++) {
-    unsigned level = sub + l, pairs = count >> (l + 1);
-    if (path) {
-      unsigned sib = (((auth_leaf - first) >> level) ^ 1u) & (2 * pairs - 1);
-      memcpy(auth + level * n, nodes + sib * n, n);
-    }
-    ok = shuffle(order, pairs);
-    if (!ok) fault_detected();
-    done = 0;
-    for (unsigned c = 0; c < pairs && ok; c++) {
-      unsigned k = order[c];
-      if (k >= pairs || ((done >> k) & 1u)) {
-        fault_detected();
-        ok = false;
-        break;
-      }
-      done |= 1u << k;
-      tree_node(hc, up + k * n, nodes + 2 * k * n, adrs, level + 1, 0,
-                (first >> (level + 1)) + k);
-    }
-    memcpy(nodes, up, pairs * n);
-  }
-  if (ok) memcpy(root, nodes, n);
-  memzero(nodes, sizeof(nodes));
-  memzero(up, sizeof(up));
-  return ok;
-}
-#endif
-
 // Root of layer j's tree and, with auth, the path of leaf. The kept
 // subtree (2^live leaves, the first ones) is built; above it the root is
 // hashed with one surrogate per pruned level, a pseudorandom value derived
 // from SK.seed, as leanSPHINCS does: the authentication path carries the
 // surrogates like any node, so a verifier cannot tell a pruned tree.
 
-static bool layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
+static void layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
                        uint64_t tree, uint32_t leaf, uint8_t *auth,
                        uint8_t *root, uint8_t *cache_out,
-                       const uint8_t *cache_in, bool sign) {
-  xmss_ctx x = {p, hc, j, tree, cache_out, cache_in, sign};
+                       const uint8_t *cache_in) {
+  xmss_ctx x = {p, hc, j, tree, cache_out, cache_in};
   slh_adrs a;
   slh_adrs_init(&a, hc->vt->adrs_layout);
   slh_adrs_set_layer(&a, j);
   slh_adrs_set_tree(&a, tree);
   slh_adrs_set_type(&a, SLH_ADRS_TREE);
-#if SLH_SHUFFLE_LEAVES
-  if (sign) {
-    if (!tree_shuffled(hc, root, p->live[j], 0, &a, xmss_leaf, &x, auth,
-                       leaf)) {
-      return false;
-    }
-  } else
-#endif
-  {
-    tree_build(hc, root, p->live[j], &a, 0, xmss_leaf, &x, auth, leaf);
-  }
+  tree_build(hc, root, p->live[j], &a, 0, xmss_leaf, &x, auth, leaf);
   prune_up(p, hc, j, tree, root, auth);
-  return true;
 }
 
 // Above a pruned tree's kept subtree: root hashed with one sibling per
@@ -788,8 +697,7 @@ static bool keygen_body(const slh_params *p, const slh_hash_vt *vt,
                         slh_key *key, const uint8_t *seed, uint8_t *top_cache) {
   slh_hash_ctx hc;
   if (!keygen_key(p, vt, key, &hc, seed)) return false;
-  layer_root(p, &hc, p->d - 1, 0, 0, NULL, key->pk_root, top_cache, NULL,
-             false);
+  layer_root(p, &hc, p->d - 1, 0, 0, NULL, key->pk_root, top_cache, NULL);
   memzero(&hc, sizeof(hc));
   return true;
 }

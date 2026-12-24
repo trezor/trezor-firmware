@@ -503,10 +503,10 @@ int main(int argc, char **argv) {
                            sizeof(g_msg), g_good, g_len) &&
             one_time_keys();
   printf(
-      "# build %s verify %d shuffles fors %d wots %d leaves %d model %s "
-      "trials %u seed %s\n",
+      "# build %s verify %d shuffles fors %d wots %d model %s trials %u "
+      "seed %s\n",
       build_name(), SLH_HAVE_VERIFY, SLH_SHUFFLE_FORS, SLH_SHUFFLE_WOTS,
-      SLH_SHUFFLE_LEAVES, argv[1], trials, argv[3]);
+      argv[1], trials, argv[3]);
   printf("# calibration: pass 1 %llu calls, pass 2 %llu, parts %u: %s\n",
          (unsigned long long)pass1, (unsigned long long)pass2, g_part,
          ok ? "ok" : "FAIL");

@@ -500,7 +500,6 @@ SWITCHES := \
 	"-DSLH_COUNT_REFUSALS=1" \
 	"$(SECURE_PROFILE) -DSLH_COUNT_REFUSALS=1" \
 	"$(SECURE_PROFILE) -DSLH_FAULT_STORE=1" \
-	"-DSLH_SHUFFLE_LEAVES=0" \
 	"-DSLH_HAVE_VERIFY=0 -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE" \
 	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE_HASHED" \
 	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_PER_ROOT" \
@@ -563,7 +562,7 @@ SF_TRIALS ?= 1000
 SF_SEED ?= 1
 SF_MODELS ?= flip skip chain
 SF_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) test_slh_shuffle_fault.c
-SF_NOSHUF := -DSLH_SHUFFLE_FORS=0 -DSLH_SHUFFLE_WOTS=0 -DSLH_SHUFFLE_LEAVES=0
+SF_NOSHUF := -DSLH_SHUFFLE_FORS=0 -DSLH_SHUFFLE_WOTS=0
 SF_U := -DSLH_REDUNDANCY=SLH_REDUNDANCY_PER_ROOT
 SF_W := -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE
 SF_P := -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED
@@ -572,7 +571,6 @@ SF_unit := $(SF_U)
 SF_unit_noshuf := $(SF_U) $(SF_NOSHUF)
 SF_unit_nofors := $(SF_U) -DSLH_SHUFFLE_FORS=0
 SF_unit_nowots := $(SF_U) -DSLH_SHUFFLE_WOTS=0
-SF_unit_noleaves := $(SF_U) -DSLH_SHUFFLE_LEAVES=0
 SF_unit_nover := $(SF_U) $(SF_NOVER)
 SF_unit_nover_noshuf := $(SF_U) $(SF_NOVER) $(SF_NOSHUF)
 SF_whole := $(SF_W)
@@ -583,7 +581,7 @@ SF_step := $(SF_P)
 SF_step_noshuf := $(SF_P) $(SF_NOSHUF)
 SF_step_nover := $(SF_P) $(SF_NOVER)
 SF_step_nover_noshuf := $(SF_P) $(SF_NOVER) $(SF_NOSHUF)
-SF_BUILDS ?= unit unit_noshuf unit_nofors unit_nowots unit_noleaves \
+SF_BUILDS ?= unit unit_noshuf unit_nofors unit_nowots \
 	unit_nover unit_nover_noshuf whole whole_noshuf whole_nover \
 	whole_nover_noshuf step step_noshuf step_nover step_nover_noshuf
 
