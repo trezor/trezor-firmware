@@ -121,3 +121,7 @@ rust | && same | conjunct removed | TEST GAP: no host test makes a step refuse t
 # The whole-signature mode's verdict hook (the same text as the per-root
 # mode's, whose change is killed).
 rust | if test_skip(plat, 2) { | condition forced false | the whole-signature mode (--sets whole)
+#
+# The final verification (SLH_FINAL_VERIFY) refuses at the end what a check
+# of a unit refuses first: either holds alone in the host tests.
+rust | released = false; | update removed | the copy check's refusal: the final verification refuses the wiped unit as well
