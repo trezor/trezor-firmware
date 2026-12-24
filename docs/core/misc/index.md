@@ -11,4 +11,3 @@ Topics that do not fit elsewhere:
 - [Optiga configuration](optiga.md)
 - [Tropic configurations](tropic_configs.md)
 - [SLH signing framework](slh-signing-framework.md)
-- [SLH fault countermeasures](slh-countermeasures/index.md)

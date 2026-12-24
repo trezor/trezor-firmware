@@ -3,8 +3,7 @@
 One signer for FIPS 205 SLH-DSA and the SPHINCS-family schemes built on it,
 in `core/embed/sec/slh`. A parameter set is a table entry and a hash is a
 backend behind one interface, so every scheme shares the same trees, WOTS,
-FORS, stepped signing and fault countermeasures
-([SLH fault countermeasures](slh-countermeasures/index.md)). It is built
+FORS, stepped signing and fault countermeasures. It is built
 into `--benchmark` firmware only; the code-level guide is the
 [README](../../../core/embed/sec/slh/README.md), the measurements are in
 [SLH-DSA benchmarks](../../tests/slh-benchmarks.md).
@@ -173,8 +172,7 @@ full tables, the coreapp numbers and each optimization's measured cost are in
   `SLH_MAX_*`. A scheme's switch raises no limit: a build names the limits
   its schemes need, and does not compile if one is too small.
 - **Implementation**: `SLH_SMALL`.
-- **Countermeasures**: see
-  [SLH fault countermeasures](slh-countermeasures/index.md#configuration).
+- **Countermeasures**: see `inc/sec/slh_config.h`.
 
 ## Tests
 
