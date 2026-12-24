@@ -1246,8 +1246,6 @@ class FieldDefinition:
 
             steps: list[PathStep]
             if p.steps:
-                if p.path or p.slice_start is not None or p.slice_end is not None:
-                    raise InvalidFormatDefinition  # mixed with the legacy form
                 steps = []
                 each_step_count = 0
                 for s in p.steps:
