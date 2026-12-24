@@ -138,6 +138,16 @@ typedef enum {
   SLH_SECURE_BLAKE2S = 14,
   SLH_SECURE_RUST_BLAKE2S = 15,
 #endif
+#if SLH_KECCAK_RUNTIME
+  // Benchmark builds that compare the Keccak-f[1600] implementations
+  // (SLH_KECCAK_RUNTIME=1): keccak, keccak-c, rust-keccak and rust-keccak-c
+  // on each, FIRST + 4 * i + those four, i: trezor-crypto (-tc),
+  // mldsa-native (-mldsa), XKCP (-xkcp), hardware-wallet-benchmark (-eth).
+  // Each where the build has the implementation (and, for the Rust signer,
+  // where it runs on the image's permutation).
+  SLH_SECURE_KECCAK_IMPL_FIRST = 16,
+  SLH_SECURE_KECCAK_IMPL_LAST = 31,
+#endif
   SLH_SECURE_VARIANT_COUNT,
 } slh_secure_variant;
 

@@ -94,7 +94,37 @@ VARIANTS = (
     # signer.
     "blake2s",
     "rust-blake2s",
+    # Benchmark builds that compare the Keccak-f[1600] implementations
+    # (SLH_KECCAK_RUNTIME=1): each Keccak variant on trezor-crypto's (-tc),
+    # mldsa-native's (-mldsa), XKCP's (-xkcp) and hardware-wallet-benchmark's
+    # (-eth) permutation, where the build has it.
+    "keccak-tc",
+    "keccak-c-tc",
+    "rust-keccak-tc",
+    "rust-keccak-c-tc",
+    "keccak-mldsa",
+    "keccak-c-mldsa",
+    "rust-keccak-mldsa",
+    "rust-keccak-c-mldsa",
+    "keccak-xkcp",
+    "keccak-c-xkcp",
+    "rust-keccak-xkcp",
+    "rust-keccak-c-xkcp",
+    "keccak-eth",
+    "keccak-c-eth",
+    "rust-keccak-eth",
+    "rust-keccak-c-eth",
 )
+# A Keccak implementation's suffix: the variant computes as its base.
+_IMPLS = ("-tc", "-mldsa", "-xkcp", "-eth")
+
+
+def _base(variant: str) -> str:
+    """The variant without a Keccak implementation's suffix."""
+    for s in _IMPLS:
+        if variant.endswith(s) and "keccak" in variant:
+            return variant[: -len(s)]
+    return variant
 # Backends of one set only: BLAKE2 is Bonsai's (ZIP 274), Keccak-256 over
 # ADRS leanSPHINCS's of leanSPHINCS-128, over ADRSc that of leanSPHINCS-160;
 # Starknet L1's BLAKE2s is the two FIPS 205 sets'.
@@ -205,7 +235,9 @@ def _stats(op: int, variant: int, params: int, work: bytearray) -> str:
 
 
 def _hash(variant: str) -> str:
-    """The backend's hash, whichever signer runs it (rust-*: the Rust one)."""
+    """The backend's hash, whichever signer runs it (rust-*: the Rust one)
+    and on whichever Keccak implementation (-tc, -mldsa, ...)."""
+    variant = _base(variant)
     if variant.startswith("rust-"):
         for h in (
             "sha2-hw",
@@ -223,9 +255,7 @@ def _hash(variant: str) -> str:
 
 def _only(variant: str) -> tuple:
     """The sets a backend computes (BLAKE2: Bonsai's, Keccak: leanSPHINCS's)."""
-    if variant.startswith("rust-"):
-        return _ONLY.get(_hash(variant), PARAMS)
-    return _ONLY.get(variant, PARAMS)
+    return _ONLY.get(_hash(variant), PARAMS)
 
 
 # By slh_secure_params; a signer offers the sets it is built with (128f:
@@ -286,7 +316,14 @@ def _networks(variant: str, params: str) -> str:
 # models on the same signer) signing with the top tree cached, as their
 # signers keep it, and the SHRINCS fallback also signing without it.
 _FIPS_PARAMS = ("128s", "128f")
-_DRAFT_OPS = {"shrincs": (SIGN, SIGN_FULL)}
+# Verify too for the sets signed with the top tree cached: the operation an
+# instruction-counting emulator runs whole, to compare with the device.
+_DRAFT_OPS = {
+    "shrincs": (SIGN, SIGN_FULL),
+    "bonsai": (SIGN, VERIFY),
+    "leansphincs128": (SIGN, VERIFY),
+    "leansphincs160": (SIGN, VERIFY),
+}
 
 # Benchmark name suffix of each timed operation.
 OPS = (

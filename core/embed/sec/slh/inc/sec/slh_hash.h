@@ -322,11 +322,26 @@ struct slh_hash_vt {
 // with permutation-count cost models.
 extern uint32_t slh_keccak_permutations;
 #if SLH_HASH_KECCAK
-// The Keccak-f[1600] of the SHAKE and Keccak backends (trezor-crypto's,
-// ML-DSA's with SLH_KECCAK_MLDSA, set by build.rs where ML-DSA is linked),
-// also for the message
-// hashes in slh_msg.c, so one permutation serves all of them.
+// The Keccak-f[1600] of the SHAKE and Keccak backends (trezor-crypto's;
+// ML-DSA's with SLH_KECCAK_MLDSA, set by build.rs where ML-DSA is linked;
+// XKCP's assembly with SLH_KECCAK_XKCP; hardware-wallet-benchmark's with
+// SLH_KECCAK_ETH), also for the message hashes in slh_msg.c and the Rust
+// signer's Keccak, so one permutation serves all of them.
 void slh_keccak_f1600(uint64_t s[25]);
+
+#if SLH_KECCAK_RUNTIME
+// Benchmark builds that compare the permutations: the one the Keccak
+// backends run from now on (DEFAULT: the build's). False where the build
+// does not have it.
+typedef enum {
+  SLH_KECCAK_IMPL_DEFAULT = 0,
+  SLH_KECCAK_IMPL_TC = 1,     // trezor-crypto
+  SLH_KECCAK_IMPL_MLDSA = 2,  // mldsa-native's C
+  SLH_KECCAK_IMPL_XKCP = 3,   // XKCP's ARMv7-M assembly
+  SLH_KECCAK_IMPL_ETH = 4,    // hardware-wallet-benchmark's Thumb-2
+} slh_keccak_impl;
+bool slh_keccak_select(slh_keccak_impl impl);
+#endif
 
 // Keccak-256 (Ethereum's, padding 0x01) of the concatenated parts, on the
 // same permutation: leanSPHINCS-128's key derivation and message hashes.

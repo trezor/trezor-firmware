@@ -175,13 +175,80 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         Some(attrs.clone().with_flag(opt)),
     );
 
-    // Where ML-DSA is linked (mldsa-native), SHAKE reuses its Keccak-f[1600]
-    // instead of a second one; SLH_KECCAK_MLDSA=0 in the defines keeps
-    // trezor-crypto's.
-    if (cfg!(feature = "mldsa44") || cfg!(feature = "mcu_attestation"))
-        && !defines.iter().any(|(n, _)| n == "SLH_KECCAK_MLDSA")
-    {
+    // The Keccak-f[1600] implementations (slh_hash_keccak.c): the build's
+    // choice, and with SLH_KECCAK_RUNTIME=1 (benchmark builds) every one
+    // available, selectable by variant. The default is mldsa-native's
+    // permutation, the fastest measured (Safe 7, leanSPHINCS-160 signing:
+    // 10.9 s, against 12.3 s for the XKCP and hardware-wallet-benchmark
+    // assembly and 16.9 s for trezor-crypto's): where ML-DSA is linked,
+    // SHAKE and Keccak reuse ML-DSA's (SLH_KECCAK_MLDSA=1, SHAKE through
+    // its sponge too); elsewhere its permutation is compiled alone (3.5 KB).
+    // A define names another (SLH_KECCAK_MLDSA=0: trezor-crypto's).
+    let runtime = define_is("SLH_KECCAK_RUNTIME", "1");
+    let device = cfg!(not(feature = "emulator"));
+    let mldsa_linked = cfg!(feature = "mldsa44") || cfg!(feature = "mcu_attestation");
+    let chosen = defines.iter().any(|(n, _)| {
+        n == "SLH_KECCAK_MLDSA" || n == "SLH_KECCAK_XKCP" || n == "SLH_KECCAK_ETH"
+    });
+    if mldsa_linked && !chosen {
         lib.add_define("SLH_KECCAK_MLDSA", Some("1"));
+    }
+    let perm_mldsa = !chosen || define_is("SLH_KECCAK_MLDSA", "1");
+    if perm_mldsa {
+        lib.add_define("SLH_KECCAK_PERM_MLDSA", Some("1"));
+    }
+    // mldsa-native's permutation where ML-DSA is not linked: compiled alone
+    // under ML-DSA's names, with its SHAKE when the SHAKE backend is to use
+    // it (SLH_KECCAK_MLDSA=1).
+    let mldsa_alone = !mldsa_linked && (perm_mldsa || runtime);
+    if mldsa_alone {
+        const MLDSA: &str = "../../vendor/mldsa-native/mldsa";
+        let mut srcs = vec!["src/fips202/keccakf1600.c"];
+        if define_is("SLH_KECCAK_MLDSA", "1") {
+            srcs.push("src/fips202/fips202.c");
+        }
+        lib.add_sources_in_dir_with_attrs(
+            MLDSA,
+            srcs,
+            Some(
+                attrs
+                    .clone()
+                    .with_include(MLDSA)
+                    .with_flag("-DMLD_CONFIG_NAMESPACE_PREFIX=mldsa")
+                    .with_flag("-DMLD_CONFIG_NO_RANDOMIZED_API=1")
+                    .with_flag("-DMLD_CONFIG_REDUCE_RAM=1")
+                    .with_flag("-O2"),
+            ),
+        );
+    }
+    if mldsa_linked || mldsa_alone {
+        lib.add_define("SLH_KECCAK_HAVE_MLDSA", Some("1"));
+    }
+    // XKCP's ARMv7-M assembly (xkcp/, public domain), on the device only.
+    if device && (define_is("SLH_KECCAK_XKCP", "1") || runtime) {
+        lib.add_sources_in_dir_with_attrs(
+            "slh",
+            ["slh_keccak_xkcp.c", "xkcp/KeccakP-1600-armv7m-24rounds.s"],
+            Some(attrs.clone().with_flag(opt)),
+        );
+        lib.add_define("SLH_KECCAK_HAVE_XKCP", Some("1"));
+    }
+    // hardware-wallet-benchmark's Thumb-2 Keccak (eth/: no licence, not in
+    // the repository; eth/fetch.sh downloads it), on the device only.
+    if device && (define_is("SLH_KECCAK_ETH", "1") || runtime) {
+        println!("cargo::rerun-if-changed=slh/eth/keccak.c");
+        if std::path::Path::new("slh/eth/keccak.c").exists() {
+            lib.add_sources_in_dir_with_attrs(
+                "slh",
+                ["eth/eth_keccak.c", "eth/keccak_thumb2.S"],
+                Some(attrs.clone().with_flag(opt).with_flag("-w")),
+            );
+            lib.add_define("SLH_KECCAK_HAVE_ETH", Some("1"));
+        } else if define_is("SLH_KECCAK_ETH", "1") {
+            panic!("SLH_KECCAK_ETH=1: run core/embed/sec/slh/eth/fetch.sh first");
+        } else {
+            println!("cargo::warning=SLH_KECCAK_RUNTIME: no eth/ Keccak (eth/fetch.sh)");
+        }
     }
 
     // SLH_FAULT_STORE=1: the detection count in the Optiga's monotonic

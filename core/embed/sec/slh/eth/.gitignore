@@ -1,0 +1,5 @@
+# Fetched by fetch.sh (ORIGIN.md: no licence, never committed).
+keccak.c
+keccak.h
+keccak_thumb2.S
+*.part

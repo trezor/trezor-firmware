@@ -50,6 +50,24 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
     [SLH_SECURE_BLAKE2S] = "blake2s",
     [SLH_SECURE_RUST_BLAKE2S] = "rust-blake2s",
 #endif
+#if SLH_KECCAK_RUNTIME
+    [SLH_SECURE_KECCAK_IMPL_FIRST] = "keccak-tc",
+    "keccak-c-tc",
+    "rust-keccak-tc",
+    "rust-keccak-c-tc",
+    "keccak-mldsa",
+    "keccak-c-mldsa",
+    "rust-keccak-mldsa",
+    "rust-keccak-c-mldsa",
+    "keccak-xkcp",
+    "keccak-c-xkcp",
+    "rust-keccak-xkcp",
+    "rust-keccak-c-xkcp",
+    "keccak-eth",
+    "keccak-c-eth",
+    "rust-keccak-eth",
+    "rust-keccak-c-eth",
+#endif
 };
 
 // The hash family of each variant: 0 SHA-2, 1 SHAKE, 2 BLAKE2, 3 Keccak
@@ -72,6 +90,10 @@ static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
 #if SLH_HASH_BLAKE2S
     [SLH_SECURE_BLAKE2S] = 5,
     5,
+#endif
+#if SLH_KECCAK_RUNTIME
+    [SLH_SECURE_KECCAK_IMPL_FIRST] = 3, 4, 3, 4, 3, 4, 3, 4,
+    3, 4, 3, 4, 3, 4, 3, 4,
 #endif
 };
 
@@ -266,9 +288,7 @@ static void fixed_seed(uint8_t *seed, size_t len) {
 
 static const slh_hash_vt *find_vt(uint32_t variant) {
   if (variant >= SLH_SECURE_VARIANT_COUNT) return NULL;
-#if SLH_HASH_BLAKE2S
   if (variant_names[variant] == NULL) return NULL;  // an id not built
-#endif
   for (size_t i = 0; i < slh_bench_variant_count; i++) {
     if (strcmp(slh_bench_variants[i].name, variant_names[variant]) == 0) {
       return slh_bench_variants[i].vt;
@@ -574,6 +594,43 @@ __attribute__((noinline)) static void stack_scrub(void) {
 #define BUSY_W 0xB5A3C61Eu
 static volatile uint32_t g_busy;  // BUSY_W while an operation runs
 
+#if SLH_KECCAK_RUNTIME
+// The Rust signer runs on its own Keccak, not the image's, where the
+// defines say so (SLH_RUST_EXTERN_KECCAK=0, or SLH_RUST_EXTERN=0 alone; a
+// variant preset that leaves the image's out is not seen here).
+#if (defined(SLH_RUST_EXTERN_KECCAK) && !SLH_RUST_EXTERN_KECCAK) || \
+    (defined(SLH_RUST_EXTERN) && !SLH_RUST_EXTERN &&             \
+     !defined(SLH_RUST_EXTERN_KECCAK))
+#define RUST_OWN_KECCAK 1
+#else
+#define RUST_OWN_KECCAK 0
+#endif
+
+// A Keccak implementation's variant (SLH_SECURE_KECCAK_IMPL_*): its base
+// variant on that permutation, which the call selects and restores after.
+static uint32_t keccak_impl_local(uint32_t op, uint32_t variant,
+                                  uint32_t params, uint8_t *work,
+                                  size_t work_len) {
+  if (variant < SLH_SECURE_KECCAK_IMPL_FIRST ||
+      variant > SLH_SECURE_KECCAK_IMPL_LAST) {
+    return bench_local(op, variant, params, work, work_len);
+  }
+  static const uint8_t base[4] = {SLH_SECURE_KECCAK, SLH_SECURE_KECCAK_C,
+                                  SLH_SECURE_RUST_KECCAK,
+                                  SLH_SECURE_RUST_KECCAK_C};
+  uint32_t k = variant - SLH_SECURE_KECCAK_IMPL_FIRST;
+  if (RUST_OWN_KECCAK && k % 4 >= 2) return 0;
+  if (!slh_keccak_select((slh_keccak_impl)(SLH_KECCAK_IMPL_TC + k / 4))) {
+    return 0;
+  }
+  uint32_t r = bench_local(op, base[k % 4], params, work, work_len);
+  slh_keccak_select(SLH_KECCAK_IMPL_DEFAULT);
+  return r;
+}
+#else
+#define keccak_impl_local bench_local
+#endif
+
 bool slh_bench_active(void) { return g_busy != 0; }
 
 uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
@@ -581,7 +638,7 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
   if (g_busy != 0) return 0;
   if (g_busy != 0) return 0;  // checked twice: one skip does not enter
   g_busy = BUSY_W;
-  uint32_t r = bench_local(op, variant, params, work, work_len);
+  uint32_t r = keccak_impl_local(op, variant, params, work, work_len);
   stack_scrub();
   g_busy = 0;
   return r;
