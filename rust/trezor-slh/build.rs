@@ -141,7 +141,6 @@ fn main() {
             "shuffle-wots" => ("SLH_SHUFFLE_WOTS", true),
             "shuffle-leaves" => ("SLH_SHUFFLE_LEAVES", true),
             "shuffle-chains" => ("SLH_SHUFFLE_CHAINS", true),
-            "random-delays" => ("SLH_RANDOM_DELAYS", false),
             _ => unreachable!("{feature}"),
         };
         f(feature) || (from_defines && define(name).map_or(default, |v| v != "0"))
@@ -217,11 +216,7 @@ fn main() {
         ("slh_shuffle_leaves", cm("shuffle-leaves")),
         ("slh_shuffle_chains", cm("shuffle-chains")),
         ("slh_shuffle_any", shuffle_any),
-        ("slh_random_delays", cm("random-delays")),
-        (
-            "slh_need_rng",
-            cm("random-delays") || (redundant && infect) || shuffle_any,
-        ),
+        ("slh_need_rng", (redundant && infect) || shuffle_any),
         (
             "slh_progress_by_work",
             !(small

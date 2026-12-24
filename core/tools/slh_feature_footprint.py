@@ -25,7 +25,7 @@ SHRINCS, every countermeasure, progress), then
 - each scheme switch on its own, and all of them: what each scheme adds,
   with the trezor-crypto hash code it pulls in;
 - the default without each built-in feature (progress by hash work, the
-  countermeasures): what each costs; random delays (off) turned on.
+  countermeasures): what each costs; the optional ones turned on.
 Prints which variant each model's signer uses (from its model.toml), then
 the features as Markdown tables, as differences from the default build.
 

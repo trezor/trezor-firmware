@@ -11,7 +11,7 @@ import math
 import sys
 from pathlib import Path
 
-PLACES = ["digest", "fors", "fors_T", "wots_sig", "leaf", "T_len", "node", "jitter"]
+PLACES = ["digest", "fors", "fors_T", "wots_sig", "leaf", "T_len", "node"]
 LEAKS = ("leak_valid", "leak_invalid", "leak_partial")
 # 128s: k FORS trees, len WOTS chains, layer trees of 2^9 leaves cut 2^5 at
 # a time (the two-level order: a node slot of level l holds one of the
@@ -42,7 +42,7 @@ def parse(path):
         if line.startswith("# build"):
             ws = line.split()
             run["mode"] = ws[2]
-            for key in ("verify", "fors", "wots", "leaves", "chains", "delays"):
+            for key in ("verify", "fors", "wots", "leaves", "chains"):
                 run["flags"][key] = int(ws[ws.index(key) + 1])
         elif line.startswith("# pass 1 calls by place:"):
             w = line.split(":", 1)[1].split()
@@ -68,8 +68,6 @@ def parse(path):
 def analytic_same(place, run):
     """The chance the shuffles put the same work at an offset of `place`."""
     f, mode = run["flags"], run["mode"]
-    if f["delays"]:
-        return None
     step = mode == "per-step"
     if place == "fors":
         return 1 / K if f["fors"] and not step else 1.0
@@ -109,10 +107,10 @@ def main():
 
     pr("## Outcomes (uniform offsets over a pass)\n")
     pr(
-        "| build | mode | verify | shuffles F/W/L/C | delays | model | n | refused | "
+        "| build | mode | verify | shuffles F/W/L/C | model | n | refused | "
         "clean | leak [95% CI] | valid | invalid | partial | one-time key exposed |"
     )
-    pr("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    pr("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for (b, m), r in runs.items():
         t = r["trials"]
         n = len(t)
@@ -121,7 +119,7 @@ def main():
         f = r["flags"]
         pr(
             f"| {b} | {r['mode']} | {f['verify']} | {f['fors']}{f['wots']}"
-            f"{f['leaves']}{f['chains']} | {f['delays']} | {m} | {n} | "
+            f"{f['leaves']}{f['chains']} | {m} | {n} | "
             f"{c['refused']} | {c['clean']} | {pct(leak, n)} | "
             f"{c['leak_valid']} | {c['leak_invalid']} | {c['leak_partial']} | "
             f"{sum(exposes(x) for x in t)} |"
@@ -194,7 +192,7 @@ def main():
     )
     pr("|---|---|---|---|---|---|---|")
     for (b, m), r in runs.items():
-        if r["flags"]["delays"] or m == "chain":
+        if m == "chain":
             continue
         base = (
             b.replace("_nofors", "")

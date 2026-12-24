@@ -78,8 +78,7 @@ Every SHA-2 backend gives the same keys and signatures.
   [docs/tests/slh-benchmarks.md](../../../../docs/tests/slh-benchmarks.md).
 - **Redundancy**: per-root recomputation by default; signature
   recomputation and interleaved subtree recomputation as options.
-- **Hardening**: comparison hardening, FORS and WOTS shuffles (on);
-  random delays (off).
+- **Hardening**: comparison hardening, FORS and WOTS shuffles (on).
 
 Set any of these for a build with `SLH_DEFINES` (every world) or
 `SLH_DEFINES_SECURE` (the signer's world), e.g.

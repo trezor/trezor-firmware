@@ -629,7 +629,6 @@ static bool check_part(slh_sign_session *s, unsigned i, uint8_t *da,
   uint8_t h[2][32];
   size_t la = 0, lb = 0;
   uint16_t ua = s->a.unit, ub = s->b.unit;
-  if (i == 0) JITTER(&s->hc, SLH_JITTER_UNIT_BITS);
   bool ok = part(s, &s->a, i, da, s->scratch, &la);
   unit_digest(ua, (uint16_t)i, s->scratch, la, h[0]);
 #ifdef SLH_TEST_HOOKS
@@ -641,7 +640,6 @@ static bool check_part(slh_sign_session *s, unsigned i, uint8_t *da,
   memset(s->scratch, POISON, sizeof(s->scratch));
 #endif
   if (!TEST_SKIP(1)) {
-    if (i == 0) JITTER(&s->hc, SLH_JITTER_UNIT_BITS);
     ok = part(s, &s->b, i, db, s->scratch, &lb) && ok;
   } else {
     if (last) s->b.unit++;  // the attacker's best case: the count moves
@@ -742,7 +740,6 @@ static bool run_unit_hashed(slh_sign_session *s, size_t room) {
   uint8_t digits[WOTS_MAX_LEN];
   size_t total = 0;
   bool ok = true;
-  JITTER(&s->hc, SLH_JITTER_UNIT_BITS);
   for (unsigned i = 0; i < parts && ok; i++) {
     size_t l = 0;
     ok = part(s, &s->a, i, digits, s->scratch, &l);
@@ -792,7 +789,6 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   uint32_t faults = g_faults;  // one fault, counted once
   size_t l = 0;
   bool ok;
-  JITTER(&s->hc, SLH_JITTER_UNIT_BITS);
   if (TEST_SKIP(1) && second) {
     // Host tests: the second pass's unit skipped, its count moved anyway.
     l = unit_bytes(p, u);
@@ -922,7 +918,6 @@ static bool run_unit(slh_sign_session *s) {
     return true;
   }
 #endif
-  if (s->redundant) JITTER(&s->hc, SLH_JITTER_UNIT_BITS);
   // A shuffled FORS tree goes to its place: the room is counted from there.
   size_t place = unit_place(s, s->a.unit);
   if (place > total) {
@@ -1071,9 +1066,6 @@ int slh_sign_step(slh_sign_session *s) {
 #endif
     const uint8_t *r = s->sig;
 #endif
-    // A random pause: the second pass starts at no fixed offset from the
-    // first.
-    JITTER(&s->hc, SLH_JITTER_PASS_BITS);
     // Nothing of the first pass carries over: roots and node too.
     memzero(s->a.roots, sizeof(s->a.roots));
     memzero(s->a.node, sizeof(s->a.node));

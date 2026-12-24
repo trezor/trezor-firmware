@@ -62,7 +62,7 @@ static inline void adrs_be32(uint8_t *p, uint32_t v) {
 }
 
 // ---------------------------------------------------------------------------
-// Randomness: shuffles and random delays
+// Randomness: shuffles
 // ---------------------------------------------------------------------------
 
 #ifdef SLH_NEED_RNG
@@ -81,7 +81,7 @@ static uint32_t slh_rand32(void) { return rng_get(); }
 #endif
 #endif
 
-#if SLH_SHUFFLE_ANY || SLH_RANDOM_DELAYS
+#if SLH_SHUFFLE_ANY
 // Random bits from the hardware RNG, k <= 16 at a time from 32-bit words
 // (the RNG waits for every word).
 static uint32_t g_pool, g_pool_bits;
@@ -156,24 +156,6 @@ static bool shuffle(uint8_t *perm, unsigned n) {
 }
 #endif
 
-#if SLH_RANDOM_DELAYS
-
-// 0 .. 2^k - 1 dummy F calls on random input, the output dropped.
-__attribute__((noinline)) static void jitter(const slh_hash_ctx *hc,
-                                             unsigned k) {
-  uint32_t r = rand_bits(k);
-  if (r == 0) return;
-  slh_adrs a;
-  slh_adrs_init(&a, hc->vt->adrs_layout);
-  slh_adrs_set_type(&a, 7);  // no FIPS 205 address type
-  uint8_t in[SLH_MAX_N], out[SLH_MAX_N];
-  for (size_t i = 0; i < hc->n; i++) in[i] = (uint8_t)rand_bits(8);
-  while (r-- != 0) {
-    slh_adrs_set_word(&a, 3, r);
-    slh_thash(hc, out, &a, in, hc->n);
-  }
-}
-#endif
 // Root of 2^height leaves, keeping one pending node per level, and with
 // auth the authentication path of auth_leaf. The height and index words of
 // adrs (its last 8 bytes in both layouts) are patched in place and H is
@@ -378,7 +360,6 @@ static bool wots_sign(const slh_params *p, const slh_hash_ctx *hc,
       slh_prf(hc, v, &sk);
     }
     slh_adrs_set_word(&a, 2, i);
-    JITTER(hc, 1);
     slh_chain(hc, v, v, &a, 0, digits[i]);
     memcpy(chains + i * p->n, v, p->n);
   }
@@ -408,7 +389,6 @@ static void wots_chain(const slh_params *p, const slh_hash_ctx *hc,
     slh_prf(hc, v, &sk);
   }
   slh_adrs_set_word(&a, 2, i);
-  JITTER(hc, 1);
   slh_chain(hc, v, v, &a, 0, digit);
   memcpy(out, v, p->n);
   memzero(v, sizeof(v));
@@ -529,7 +509,6 @@ static void xmss_leaf(void *ctx, uint32_t idx, uint8_t *out) {
     memcpy(out, x->cache_in + idx * n, n);
     return;
   }
-  JITTER(x->hc, SLH_JITTER_LEAF_BITS);
   slh_wots_leaf(x->hc, out, &w, x->layer, x->tree, idx);
   if (x->cache_out != NULL) memcpy(x->cache_out + idx * n, out, n);
 }
@@ -731,7 +710,6 @@ static void fts_leaf(void *ctx, uint32_t idx, uint8_t *out) {
   const slh_hash_vt *vt = f->hc->vt;
   uint32_t i = f->offset + idx;
   uint8_t sk[SLH_MAX_N];
-  if ((idx & 15) == 0) JITTER(f->hc, SLH_JITTER_LEAF_BITS);
   if (f->bulk) {
     vt->prf_next(&f->ps, sk);
     if (f->sk_out != NULL && idx == f->want) ncpy(f->sk_out, sk, f->hc->n);
@@ -815,8 +793,7 @@ static bool fts_tree_slot(const slh_hash_ctx *hc, uint8_t *root,
                           uint32_t offset, bool bulk, uint8_t *auth,
                           uint32_t auth_leaf, uint8_t *sk_out) {
   const slh_hash_vt *vt = hc->vt;
-  // With jitter, the core's walk, whose leaves have the hook.
-  if (SLH_RANDOM_DELAYS || vt->fors_tree == NULL) return false;
+  if (vt->fors_tree == NULL) return false;
   slh_adrs prf, node;
   fts_adrs(hc, &prf, SLH_ADRS_FORS_PRF, tree, keypair);
   fts_adrs(hc, &node, SLH_ADRS_FORS_TREE, tree, keypair);

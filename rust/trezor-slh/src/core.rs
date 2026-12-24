@@ -1,6 +1,6 @@
 //! The signer's core (`slh_sign.c`, `slh_wots.c`): trees (plain and
 //! shuffled), WOTS and WOTS+C, FORS, positions, key generation and
-//! verification, randomness for shuffles and random delays. Signing runs
+//! verification, randomness for shuffles. Signing runs
 //! through the steps (`steps.rs`).
 //!
 //! Every function is generic over `B: Backend + ?Sized` and
@@ -20,7 +20,7 @@ use crate::config;
 use crate::hash::{Backend, HashCtx, Stream, TreeOut, WotsParams};
 use crate::msg::h_msg;
 use crate::params::Params;
-use crate::platform::{Platform, fault_detected, rand_bits, rand_fill, shuffle, test_order};
+use crate::platform::{Platform, fault_detected, rand_bits, shuffle, test_order};
 use crate::util::{bits, wipe};
 use crate::{Error, Key, MAX_D, MAX_DIGEST, MAX_N, MAX_TREE_H, MAX_WOTS_LEN};
 
@@ -47,49 +47,6 @@ macro_rules! leaves {
 #[inline]
 pub(crate) fn prf<B: Backend + ?Sized>(b: &B, hc: &HashCtx, out: &mut [u8], adrs: &Adrs) {
     b.thash(hc, out, adrs, hc.sk_seed());
-}
-
-// ---------------------------------------------------------------------------
-// Random delays
-// ---------------------------------------------------------------------------
-
-/// 0 .. 2^k - 1 dummy F calls on random input, the output dropped
-/// (`random-delays`; nothing otherwise).
-#[inline]
-pub(crate) fn jitter<B: Backend + ?Sized, P: Platform + ?Sized>(
-    b: &B,
-    hc: &HashCtx,
-    plat: &mut P,
-    k: u32,
-) {
-    if config::RANDOM_DELAYS {
-        jitter_run(b, hc, plat, k);
-    }
-}
-
-#[inline(never)]
-fn jitter_run<B: Backend + ?Sized, P: Platform + ?Sized>(
-    b: &B,
-    hc: &HashCtx,
-    plat: &mut P,
-    k: u32,
-) {
-    let mut r = rand_bits(plat, k);
-    if r == 0 {
-        return;
-    }
-    let n = hc.n();
-    let mut a = Adrs::of(b);
-    a.set_type(types::WOTSC_ENCODE); // no FIPS 205 address type
-    let mut input = [0u8; MAX_N];
-    let mut out = [0u8; MAX_N];
-    rand_fill(plat, &mut input, n);
-    while r != 0 {
-        r -= 1;
-        a.set_word(3, r);
-        b.thash(hc, &mut out[..n], &a, &input[..n]);
-        core::hint::black_box(&out);
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -630,7 +587,6 @@ pub(crate) fn wots_sign<B: Backend + ?Sized, P: Platform + ?Sized>(
             prf(b, hc, v, &sk);
         }
         a.set_word(2, i as u32);
-        jitter(b, hc, plat, 1);
         chain(b, hc, v, &a, 0, u32::from(digits[i]));
         chains[i * n..i * n + n].copy_from_slice(v);
     }
@@ -645,11 +601,10 @@ pub(crate) fn wots_sign<B: Backend + ?Sized, P: Platform + ?Sized>(
 /// secret in a local buffer (the part-by-part modes).
 #[cfg(slh_parts)]
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn wots_chain<B: Backend + ?Sized, P: Platform + ?Sized>(
+pub(crate) fn wots_chain<B: Backend + ?Sized>(
     p: &Params,
     b: &B,
     hc: &HashCtx,
-    plat: &mut P,
     layer: u32,
     tree: u64,
     keypair: u32,
@@ -674,7 +629,6 @@ pub(crate) fn wots_chain<B: Backend + ?Sized, P: Platform + ?Sized>(
         prf(b, hc, &mut v[..n], &sk);
     }
     a.set_word(2, i as u32);
-    jitter(b, hc, plat, 1);
     chain(b, hc, &mut v[..n], &a, 0, u32::from(digit));
     out[..n].copy_from_slice(&v[..n]);
     wipe(&mut v);
@@ -824,11 +778,6 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Leaves for Xmss<'_, B, P> {
             out.copy_from_slice(c);
             return;
         }
-        if config::RANDOM_DELAYS
-            && let Some(plat) = self.plat.as_deref_mut()
-        {
-            jitter(self.b, self.hc, plat, config::JITTER_LEAF_BITS);
-        }
         wots_leaf(self.b, self.hc, out, &w, self.layer, self.tree, idx);
         if let Some(c) = self
             .cache_out
@@ -971,11 +920,9 @@ pub(crate) fn prune_up<B: Backend + ?Sized>(
 // ---------------------------------------------------------------------------
 
 /// A FORS tree's leaves (`fts_leaf_ctx`): F of the secret at offset + idx.
-/// `plat`: for the random delays (the backend's slot has none).
-struct ForsLeaves<'a, B: ?Sized, P: ?Sized> {
+struct ForsLeaves<'a, B: ?Sized> {
     b: &'a B,
     hc: &'a HashCtx,
-    plat: Option<&'a mut P>,
     offset: u32,
     /// The FORS_PRF and FORS_TREE addresses of the key pair.
     prf: Adrs,
@@ -988,19 +935,13 @@ struct ForsLeaves<'a, B: ?Sized, P: ?Sized> {
     ps: Stream,
 }
 
-impl<B: Backend + ?Sized, P: Platform + ?Sized> Leaves for ForsLeaves<'_, B, P> {
+impl<B: Backend + ?Sized> Leaves for ForsLeaves<'_, B> {
     fn leaf(&mut self, idx: u32, out: &mut [u8]) {
         let (b, hc) = (self.b, self.hc);
         let n = hc.n();
         let li = self.offset + idx;
         let mut sk = [0u8; MAX_N];
         let sk = &mut sk[..n];
-        if config::RANDOM_DELAYS
-            && idx & 15 == 0
-            && let Some(plat) = self.plat.as_deref_mut()
-        {
-            jitter(b, hc, plat, config::JITTER_LEAF_BITS);
-        }
         if cfg!(slh_bulk) && self.bulk {
             b.prf_next(&mut self.ps, sk);
             if idx == self.want
@@ -1037,29 +978,9 @@ pub(crate) fn fors_tree_generic<B: Backend + ?Sized>(
     out: TreeOut<'_>,
     bulk: bool,
 ) {
-    let plat = None::<&mut NoPlatform>;
-    fors_tree_walk(b, hc, plat, root, height, offset, prf, node, out, bulk);
-}
-
-/// [`fors_tree_generic`], its leaves with the platform's random delays.
-#[inline]
-#[allow(clippy::too_many_arguments)]
-fn fors_tree_walk<B: Backend + ?Sized, P: Platform + ?Sized>(
-    b: &B,
-    hc: &HashCtx,
-    plat: Option<&mut P>,
-    root: &mut [u8],
-    height: u32,
-    offset: u32,
-    prf: &Adrs,
-    node: &Adrs,
-    out: TreeOut<'_>,
-    bulk: bool,
-) {
     let mut f = ForsLeaves {
         b,
         hc,
-        plat,
         offset,
         prf: *prf,
         leaf: *node,
@@ -1092,11 +1013,10 @@ fn fors_tree_walk<B: Backend + ?Sized, P: Platform + ?Sized>(
 /// FORS tree i of the key pair (tree t0, leaf l0): its secret leaf and auth
 /// path into out ((a + 1) n bytes), its root into root.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn fors_sign_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
+pub(crate) fn fors_sign_tree<B: Backend + ?Sized>(
     p: &Params,
     b: &B,
     hc: &HashCtx,
-    plat: &mut P,
     t0: u64,
     l0: u32,
     i: usize,
@@ -1122,18 +1042,14 @@ pub(crate) fn fors_sign_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
         None
     };
     // The backend's slot (the core's walk by default) in a build that has
-    // the HASH backend's; without it, or with random delays (the platform's
-    // hook at the leaves), the core's walk.
-    if config::RANDOM_DELAYS || !cfg!(slh_hw_fors_tree) {
+    // the HASH backend's; without it, the core's walk.
+    if !cfg!(slh_hw_fors_tree) {
         let slot_out = TreeOut {
             auth: Some(auth),
             auth_leaf: want,
             sk_out,
         };
-        let plat = Some(plat);
-        fors_tree_walk(
-            b, hc, plat, root, a, offset, &prf_a, &leaf_a, slot_out, bulk,
-        );
+        fors_tree_generic(b, hc, root, a, offset, &prf_a, &leaf_a, slot_out, bulk);
         return;
     }
     let slot_out = TreeOut {

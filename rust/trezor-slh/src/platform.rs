@@ -9,7 +9,7 @@
 )]
 
 pub use crate::steps::SessionData;
-use crate::{MAX_N, config};
+use crate::config;
 
 /// The signer's state that the C keeps in globals: the detections since
 /// boot, the refusal-counting marks and the RNG pool. The platform owns it
@@ -65,7 +65,7 @@ impl State {
 
 /// The platform hooks.
 pub trait Platform {
-    /// A word from the hardware RNG (shuffles, nonces, random delays).
+    /// A word from the hardware RNG (shuffles, nonces).
     fn rand32(&mut self) -> u32;
     /// The signer's state (see [`State`]).
     fn state(&mut self) -> &mut State;
@@ -264,11 +264,4 @@ pub(crate) fn shuffle<P: Platform + ?Sized>(plat: &mut P, perm: &mut [u8]) -> bo
         i -= 1;
     }
     true
-}
-
-/// n random bytes.
-pub(crate) fn rand_fill<P: Platform + ?Sized>(plat: &mut P, out: &mut [u8; MAX_N], n: usize) {
-    for x in out[..n].iter_mut() {
-        *x = rand_bits(plat, 8) as u8;
-    }
 }

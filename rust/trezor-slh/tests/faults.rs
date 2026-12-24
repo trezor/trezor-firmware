@@ -143,23 +143,13 @@ fn one_fault() {
         );
         fb.disarm();
         let crel = (c.is_ok() && sig != good) || (c.is_err() && !zero_or(&sig, &good));
-        // With random delays the fault may land on a dummy call: then
-        // nothing changes, and the plain signature is released.
-        let jit = config::RANDOM_DELAYS;
         assert!(
-            differs || jit,
+            differs,
             "fault at {permille}/1000: the plain signature unchanged"
         );
         let caught = r.last.is_err() && r.len == 0;
-        let untouched = r.len == len && sig == good;
-        assert!(
-            !rel && (caught || (jit && untouched)),
-            "fault at {permille}/1000: stepped"
-        );
-        assert!(
-            !crel && (c.is_err() || jit),
-            "fault at {permille}/1000: one call"
-        );
+        assert!(!rel && caught, "fault at {permille}/1000: stepped");
+        assert!(!crel && c.is_err(), "fault at {permille}/1000: one call");
     }
 }
 
@@ -351,8 +341,6 @@ fn two_faults_and_lockout() {
     // The detections count, and the limit stops signing.
     let mut plat = Mock::new();
     let mut sig = vec![0u8; len];
-    // (With random delays a fault may land on a dummy call: tries until
-    // the limit.)
     for _ in 0..4 * config::FAULT_LIMIT {
         if plat.state.fault_count() >= config::FAULT_LIMIT {
             break;
@@ -370,7 +358,7 @@ fn two_faults_and_lockout() {
             &mut sig,
         );
         fb.arm(u64::MAX);
-        assert!(r.is_err() || config::RANDOM_DELAYS);
+        assert!(r.is_err());
     }
     assert!(plat.state.fault_count() >= config::FAULT_LIMIT);
     let r = trezor_slh::sign_checked(
@@ -512,13 +500,12 @@ fn fault_store() {
             &mut sig,
         );
         fb.arm(u64::MAX);
-        assert!(r.is_err() || config::RANDOM_DELAYS);
+        assert!(r.is_err());
         boots += 1;
     }
     plat.state.reset();
     assert!(
-        plat.store >= config::FAULT_LIMIT_PERSISTENT
-            && (boots <= config::FAULT_LIMIT_PERSISTENT || config::RANDOM_DELAYS)
+        plat.store >= config::FAULT_LIMIT_PERSISTENT && boots <= config::FAULT_LIMIT_PERSISTENT
     );
     let r = trezor_slh::sign_checked(
         p,

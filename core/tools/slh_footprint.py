@@ -204,7 +204,6 @@ BUILT_IN = (
 )
 # Off by default: what turning it on adds.
 OPTIONAL = (
-    ("delays", "random delays (dummy hash calls)", "SLH_RANDOM_DELAYS=1"),
     (
         "fault_store",
         "detections kept in the Optiga, refused at 10 until a wipe",

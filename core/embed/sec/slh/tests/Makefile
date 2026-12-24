@@ -497,13 +497,11 @@ SWITCHES := \
 	"$(SECURE_PROFILE)" \
 	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED" \
 	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE" \
-	"-DSLH_RANDOM_DELAYS=1" \
 	"-DSLH_COUNT_REFUSALS=1" \
 	"$(SECURE_PROFILE) -DSLH_COUNT_REFUSALS=1" \
 	"$(SECURE_PROFILE) -DSLH_FAULT_STORE=1" \
 	"-DSLH_SHUFFLE_LEAVES=0" \
 	"-DSLH_SHUFFLE_CHAINS=0" \
-	"-DSLH_RANDOM_DELAYS=1 -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED" \
 	"-DSLH_HAVE_VERIFY=0 -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE" \
 	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE_HASHED" \
 	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_PER_ROOT" \
@@ -571,7 +569,6 @@ SF_U := -DSLH_REDUNDANCY=SLH_REDUNDANCY_PER_ROOT
 SF_W := -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE
 SF_P := -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED
 SF_NOVER := -DSLH_HAVE_VERIFY=0
-SF_DELAYS := -DSLH_RANDOM_DELAYS=1
 SF_unit := $(SF_U)
 SF_unit_noshuf := $(SF_U) $(SF_NOSHUF)
 SF_unit_nofors := $(SF_U) -DSLH_SHUFFLE_FORS=0
@@ -588,13 +585,9 @@ SF_step := $(SF_P)
 SF_step_noshuf := $(SF_P) $(SF_NOSHUF)
 SF_step_nover := $(SF_P) $(SF_NOVER)
 SF_step_nover_noshuf := $(SF_P) $(SF_NOVER) $(SF_NOSHUF)
-SF_unit_delays := $(SF_U) $(SF_NOSHUF) $(SF_DELAYS)
-SF_whole_nover_delays := $(SF_W) $(SF_NOVER) $(SF_NOSHUF) $(SF_DELAYS)
-SF_step_delays := $(SF_P) $(SF_NOSHUF) $(SF_DELAYS)
 SF_BUILDS ?= unit unit_noshuf unit_nofors unit_nowots unit_noleaves \
 	unit_nochains unit_nover unit_nover_noshuf whole whole_noshuf whole_nover \
-	whole_nover_noshuf step step_noshuf step_nover step_nover_noshuf \
-	unit_delays whole_nover_delays step_delays
+	whole_nover_noshuf step step_noshuf step_nover step_nover_noshuf
 
 # slh_verify of the default build, renamed: the check for builds without it.
 $(SF_OUT)/bin/sf_ref_verify.o: $(filter %.c,$(SF_SRCS))
@@ -613,7 +606,7 @@ endef
 $(foreach b,$(SF_BUILDS),$(foreach m,$(SF_MODELS),$(eval $(call SF_RUN,$(b),$(m)))))
 
 # Stratified: offsets drawn only in one place of the pass (the rare ones a
-# uniform draw seldom hits), builds without random delays.
+# uniform draw seldom hits).
 SF_STRAT_TRIALS ?= 300
 SF_STRAT_BUILDS ?= unit unit_noshuf whole whole_noshuf whole_nover \
 	whole_nover_noshuf step step_noshuf

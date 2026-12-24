@@ -24,7 +24,7 @@
 //! compared per unit by default, or whole, or with its first pass hashed, or
 //! per step), its hardening (infection, verdict words, counts, poison, copy
 //! check), the lockout after [`config::FAULT_LIMIT`] detections, refusal
-//! counting and the persistent store, shuffled orders and random delays.
+//! counting and the persistent store, and shuffled orders.
 //! The platform (RNG, fault hooks, the signer's state) is a trait the caller
 //! implements ([`Platform`]).
 //!

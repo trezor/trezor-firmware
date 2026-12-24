@@ -19,7 +19,6 @@
 //! | `SLH_SHUFFLE_WOTS`        | 1                                | `shuffle-wots`       | on      |
 //! | `SLH_SHUFFLE_LEAVES`      | 1                                | `shuffle-leaves`     | on      |
 //! | `SLH_SHUFFLE_CHAINS`      | 1                                | `shuffle-chains`     | on      |
-//! | `SLH_RANDOM_DELAYS`       | 0                                | `random-delays`      | off     |
 //! | `SLH_PROGRESS_BY_WORK`    | !SLH_SMALL                       | `progress-by-steps`  | off     |
 //! | `SLH_TEST_HOOKS`          | (host tests)                     | `test-hooks`         | off     |
 //! | `SLH_HASH_SHA2`, `_KECCAK`| 1                                | `sha2`, `shake`      | on      |
@@ -91,8 +90,6 @@ pub const SHUFFLE_WOTS: bool = cfg!(slh_shuffle_wots);
 pub const SHUFFLE_LEAVES: bool = cfg!(slh_shuffle_leaves);
 /// `SLH_SHUFFLE_CHAINS`.
 pub const SHUFFLE_CHAINS: bool = cfg!(slh_shuffle_chains);
-/// `SLH_RANDOM_DELAYS`.
-pub const RANDOM_DELAYS: bool = cfg!(slh_random_delays);
 /// `SLH_PROGRESS_BY_WORK`.
 pub const PROGRESS_BY_WORK: bool = cfg!(slh_progress_by_work);
 
@@ -101,11 +98,5 @@ pub const FAULT_LIMIT: u32 = 3;
 /// `SLH_FAULT_LIMIT_PERSISTENT`: detections in the persistent store after
 /// which signing is refused (`fault-store`).
 pub const FAULT_LIMIT_PERSISTENT: u32 = 10;
-/// `SLH_JITTER_LEAF_BITS`: dummy F calls per WOTS leaf and 16th FORS leaf.
-pub const JITTER_LEAF_BITS: u32 = 2;
-/// `SLH_JITTER_UNIT_BITS`: per unit.
-pub const JITTER_UNIT_BITS: u32 = 8;
-/// `SLH_JITTER_PASS_BITS`: between the passes.
-pub const JITTER_PASS_BITS: u32 = 15;
 /// Steps of a stepped key generation (`KEYGEN_STEPS`).
 pub const KEYGEN_STEPS: u32 = 8;

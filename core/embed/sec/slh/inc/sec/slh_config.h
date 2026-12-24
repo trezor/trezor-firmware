@@ -333,8 +333,7 @@
 // SLH_SHUFFLE_WOTS shuffles a WOTS signature signed whole: not in the
 // per-step mode (each chain a part of its own, computed twice back to
 // back, where the order would not move the second computation) nor the
-// first pass of SLH_WHOLE_PASS1_HASH; random delays cover those
-// (docs/core/misc/slh-countermeasures/shuffles.md).
+// first pass of SLH_WHOLE_PASS1_HASH.
 #ifndef SLH_SHUFFLE_WOTS
 #define SLH_SHUFFLE_WOTS 1
 #endif
@@ -352,22 +351,6 @@
 #endif
 #if SLH_SHUFFLE_FORS && (SLH_REDUNDANT_PER_STEP || SLH_WHOLE_PASS1_HASH)
 #error "SLH_SHUFFLE_FORS needs a mode that releases FORS trees by place"
-#endif
-
-// Random delays, off by default: 0 .. 2^bits - 1 dummy F calls (random input,
-// an address type FIPS 205 does not use) per WOTS leaf and every 16th FORS
-// leaf, per unit, and between passes.
-#ifndef SLH_RANDOM_DELAYS
-#define SLH_RANDOM_DELAYS 0
-#endif
-#ifndef SLH_JITTER_LEAF_BITS
-#define SLH_JITTER_LEAF_BITS 2
-#endif
-#ifndef SLH_JITTER_UNIT_BITS
-#define SLH_JITTER_UNIT_BITS 8
-#endif
-#ifndef SLH_JITTER_PASS_BITS
-#define SLH_JITTER_PASS_BITS 15  // up to about 50 ms
 #endif
 
 // The largest signature of the sets built (slh_sig_bytes). SHRINCS counts

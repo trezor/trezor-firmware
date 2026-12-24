@@ -12,10 +12,9 @@
 //
 // Hash calls (F, H, PRF, T) are counted from the start of each pass: the
 // first message-digest call of pass 1 (slh_sign_begin; PRF_msg, computed
-// once, is outside both passes) and the first call of pass 2 after the
-// random pause between the passes (SLH_RANDOM_DELAYS). Per step
+// once, is outside both passes) and the first call of pass 2. Per step
 // (SLH_REDUNDANT_PER_STEP), offsets count from the start of each of a part's
-// two computations (A, B), the unit delays included. The pass is read from
+// two computations (A, B). The pass is read from
 // the signer's session (whole signature: the step; per step: the scratch,
 // poisoned only for the second computation). One offset N is drawn
 // uniformly over pass 1 (over all A computations); the call at N in pass 1
@@ -45,7 +44,6 @@ bool ref_slh_verify(const slh_params *p, const slh_hash_vt *vt,
 #error "the per-step pass tracking reads the scratch poison"
 #endif
 
-#define T_JITTER 7  // random delays' dummy F (slh_sign.c)
 #define T_MSG_DIGEST 10
 #define T_MSG_RANDOM 11
 #define POISON 0x5C
@@ -63,11 +61,10 @@ enum {
   C_LEAF,      // a layer tree's leaves: WOTS key PRF and chain steps
   C_TLEN,      // T_len compressing a leaf's chain ends
   C_NODE,      // a layer tree's H nodes
-  C_JITTER,    // a random delay's dummy F
   C_COUNT,
 };
 static const char *cat_name[C_COUNT] = {"digest", "fors",  "fors_T", "wots_sig",
-                                        "leaf",   "T_len", "node",   "jitter"};
+                                        "leaf",   "T_len", "node"};
 
 static const slh_hash_vt *const g_base = &slh_hash_sha2;
 static const slh_params *g_p;
@@ -84,8 +81,8 @@ static uint16_t g_unit[3];
 static unsigned g_prfs[3];
 static uint64_t g_cat_calls[C_COUNT];  // pass 1 / A, the calibration run
 // The place of every pass-1 (A) offset in the calibration run: stratified
-// draws (the places sit at the same offsets in every run of a build without
-// random delays, whatever the orders).
+// draws (the places sit at the same offsets in every run, whatever the
+// orders).
 static uint8_t *g_catmap;
 static uint64_t g_catmap_len;
 
@@ -116,9 +113,7 @@ static int computation(uint32_t type) {
 #else
   if (g_comp == 0) return type == T_MSG_DIGEST ? 1 : 0;
   if (g_comp == 2) return 2;
-  if (g_s->active && g_s->step >= g_s->pass_steps) {
-    return type == T_JITTER ? 0 : 2;  // the pause between the passes: neither
-  }
+  if (g_s->active && g_s->step >= g_s->pass_steps) return 2;
   return 1;
 #endif
 }
@@ -145,8 +140,6 @@ static int category(int comp, uint32_t type) {
       return C_TLEN;
     case SLH_ADRS_TREE:
       return C_NODE;
-    case T_JITTER:
-      return C_JITTER;
     default:
       return g_prfs[comp] <= g_p->wots.len ? C_WOTS_SIG : C_LEAF;
   }
@@ -511,10 +504,9 @@ int main(int argc, char **argv) {
             one_time_keys();
   printf(
       "# build %s verify %d shuffles fors %d wots %d leaves %d chains %d "
-      "delays %d model %s trials %u seed %s\n",
+      "model %s trials %u seed %s\n",
       build_name(), SLH_HAVE_VERIFY, SLH_SHUFFLE_FORS, SLH_SHUFFLE_WOTS,
-      SLH_SHUFFLE_LEAVES, SLH_SHUFFLE_CHAINS, SLH_RANDOM_DELAYS, argv[1],
-      trials, argv[3]);
+      SLH_SHUFFLE_LEAVES, SLH_SHUFFLE_CHAINS, argv[1], trials, argv[3]);
   printf("# calibration: pass 1 %llu calls, pass 2 %llu, parts %u: %s\n",
          (unsigned long long)pass1, (unsigned long long)pass2, g_part,
          ok ? "ok" : "FAIL");
@@ -533,7 +525,7 @@ int main(int argc, char **argv) {
     for (int c = 0; c < C_COUNT; c++) {
       if (strcmp(argv[4], cat_name[c]) == 0) strat = c;
     }
-    if (strat < 0 || SLH_RANDOM_DELAYS || pass1 > g_catmap_len) return 2;
+    if (strat < 0 || pass1 > g_catmap_len) return 2;
     offs = malloc(g_cat_calls[strat] * sizeof(*offs));
     for (uint64_t o = 0; o < pass1; o++) {
       if (g_catmap[o] == strat) offs[noffs++] = o;

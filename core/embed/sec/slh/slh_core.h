@@ -172,25 +172,17 @@ static void zip_digit_hash(zip_digits *z, uint32_t c, uint8_t g[32]);
 // slh_sign.c: randomness, trees, WOTS, FORS, positions, keygen, verify
 // ---------------------------------------------------------------------------
 
-// The hardware RNG for nonces, shuffles and random delays.
+// The hardware RNG for nonces and shuffles.
 #define SLH_SHUFFLE_ANY                                          \
   (SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
    SLH_SHUFFLE_CHAINS)
-#if SLH_RANDOM_DELAYS || (SLH_HAVE_REDUNDANT && SLH_HARDEN_INFECT) || \
-    SLH_SHUFFLE_ANY
+#if (SLH_HAVE_REDUNDANT && SLH_HARDEN_INFECT) || SLH_SHUFFLE_ANY
 #define SLH_NEED_RNG 1
 static uint32_t slh_rand32(void);
 #endif
 #if SLH_SHUFFLE_ANY
 // A fresh random order of 0 .. n - 1; false on a faulted draw.
 static bool shuffle(uint8_t *perm, unsigned n);
-#endif
-#if SLH_RANDOM_DELAYS
-// 0 .. 2^k - 1 dummy F calls.
-static void jitter(const slh_hash_ctx *hc, unsigned k);
-#define JITTER(hc, k) jitter(hc, k)
-#else
-#define JITTER(hc, k) ((void)0)
 #endif
 
 // Trees: the leaf at idx into out; H of a pair; the root of 2^height

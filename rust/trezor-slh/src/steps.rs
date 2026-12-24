@@ -28,8 +28,8 @@ use core::sync::atomic::{Ordering, compiler_fence};
 use crate::adrs::{Adrs, types};
 use crate::config;
 use crate::core::{
-    Positions, R_MAX_TRIES, fors_sign_tree, in_kept, jitter, keygen_key, layer_root,
-    parse_positions, prune_up, tree_node, wots_adrs, wots_leaf, wots_sign,
+    Positions, R_MAX_TRIES, fors_sign_tree, in_kept, keygen_key, layer_root, parse_positions,
+    prune_up, tree_node, wots_adrs, wots_leaf, wots_sign,
 };
 use crate::hash::sha256::{Sha256, hmac_sha256};
 use crate::hash::{Backend, HashCtx, Stream};
@@ -646,13 +646,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         sign + tree_units(u32::from(p.live(j)), p.h(j), leaf)
     }
 
-    /// A random pause (`random-delays`: dummy hash calls; nothing
-    /// otherwise). One copy of the call's arguments.
-    #[cfg_attr(slh_random_delays, inline(never))]
-    fn pause<P: Platform + ?Sized>(&self, plat: &mut P, bits: u32) {
-        jitter(self.b, &self.d.hc, plat, bits);
-    }
-
     /// Whether the session writes to the signer's own buffer (the
     /// whole-signature redundant mode without unit checks).
     fn secure_output(&self) -> bool {
@@ -799,8 +792,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                         }
                         d.r[..n].copy_from_slice(&sig[..n]); // R as sig holds it
                     }
-                    // A random pause: the second pass starts at no fixed offset.
-                    self.pause(plat, config::JITTER_PASS_BITS);
                     // Nothing of the first pass carries over: its roots, node
                     // and counts (and the digest, derived again below).
                     self.d.a = Pass::ZERO;
@@ -920,9 +911,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             self.d.a.unit += 1;
             return true;
         }
-        if self.d.redundant {
-            self.pause(plat, config::JITTER_UNIT_BITS);
-        }
         self.run_unit_single(plat, sig, total)
     }
 
@@ -974,9 +962,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         let room = total - self.d.off;
         let (ua, ub) = (self.d.a.unit, self.d.b.unit);
-        if i == 0 {
-            self.pause(plat, config::JITTER_UNIT_BITS);
-        }
         let ra = self.part(false, plat, i, da);
         let mut ok = ra.is_some();
         let la = ra.unwrap_or(0).min(PART_MAX);
@@ -990,9 +975,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         let lb;
         if !test_skip(plat, 1) {
-            if i == 0 {
-                self.pause(plat, config::JITTER_UNIT_BITS);
-            }
             let rb = self.part(true, plat, i, db);
             ok = rb.is_some() && ok;
             lb = rb.unwrap_or(0);
@@ -1084,7 +1066,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let mut digits = [0u8; MAX_WOTS_LEN];
         let mut total = 0;
         let mut ok = true;
-        self.pause(plat, config::JITTER_UNIT_BITS);
         for i in 0..parts {
             if !ok {
                 break;
@@ -1142,7 +1123,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         let faults = plat.state().faults; // one fault, counted once
         let room = total - self.d.off;
-        self.pause(plat, config::JITTER_UNIT_BITS);
         // The unit's length; 0: it failed.
         let l;
         if second && test_skip(plat, 1) {
@@ -1489,7 +1469,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 }
                 ps.fors_done |= 1 << t;
             }
-            fors_unit(p, b, &d.hc, ps, plat, t, out, u + 1 == p.k());
+            fors_unit(p, b, &d.hc, ps, t, out, u + 1 == p.k());
             return l;
         }
         let j = u - p.k();
@@ -1574,7 +1554,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         if u < p.k() {
             let l = unit_bytes(p, u);
-            fors_unit(p, b, &d.hc, ps, plat, u, &mut out[..l], u + 1 == p.k());
+            fors_unit(p, b, &d.hc, ps, u, &mut out[..l], u + 1 == p.k());
             ps.unit = u as u16 + 1;
             return Some(l);
         }
@@ -1608,7 +1588,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 p,
                 b,
                 &d.hc,
-                plat,
                 j as u32,
                 tree,
                 leaf,
@@ -1681,12 +1660,11 @@ fn pass_pos(p: &Params, ps: &Pass, j: usize) -> (u64, u32) {
 /// the pass; the pass's last tree also hashes the roots into the FORS
 /// public key.
 #[allow(clippy::too_many_arguments)]
-fn fors_unit<B: Backend + ?Sized, P: Platform + ?Sized>(
+fn fors_unit<B: Backend + ?Sized>(
     p: &Params,
     b: &B,
     hc: &HashCtx,
     ps: &mut Pass,
-    plat: &mut P,
     i: usize,
     out: &mut [u8],
     last: bool,
@@ -1694,7 +1672,7 @@ fn fors_unit<B: Backend + ?Sized, P: Platform + ?Sized>(
     let n = p.n();
     let (t0, l0) = pass_pos(p, ps, 0);
     let mut root = [0u8; MAX_N];
-    fors_sign_tree(p, b, hc, plat, t0, l0, i, &ps.digest, out, &mut root[..n]);
+    fors_sign_tree(p, b, hc, t0, l0, i, &ps.digest, out, &mut root[..n]);
     ps.roots[i] = root;
     if last {
         // The pass's last tree, whichever it is: every root is in.
