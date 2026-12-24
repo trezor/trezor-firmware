@@ -303,7 +303,7 @@
 // signature: that counts too. The top cache is checked against PK.root in
 // slh_sign_begin (a wrong one refused there, not counted). +108 B (T3W1
 // secmon, CI's default schemes), 8 B of RAM. Off by default: a decision
-// for production (docs/core/misc/slh-fault-countermeasures.md).
+// for production (docs/core/misc/slh-countermeasures/lockout.md).
 #ifndef SLH_COUNT_REFUSALS
 #define SLH_COUNT_REFUSALS 0
 #endif
@@ -346,7 +346,7 @@
 // per-step mode (each chain a part of its own, computed twice back to
 // back, where the order would not move the second computation) nor the
 // first pass of SLH_WHOLE_PASS1_HASH; random delays cover those
-// (docs/core/misc/slh-fault-countermeasures.md, Shuffles).
+// (docs/core/misc/slh-countermeasures/shuffles.md).
 #ifndef SLH_SHUFFLE_WOTS
 #define SLH_SHUFFLE_WOTS 1
 #endif

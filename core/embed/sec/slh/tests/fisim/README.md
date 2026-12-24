@@ -127,9 +127,9 @@ hours).
 | Rust, the check, `--partial 60` (calls in `sha256_Update` included) | 135,650 | 2: the same |
 
 The two routes of a skipped update are closed by the count of bytes each
-digest absorbed (docs/core/misc/slh-fault-countermeasures.md, The bytes a
-digest absorbed). The last two rows are the route the final verification
-answers (SLH_FINAL_VERIFY, the same doc); this campaign cannot judge that
+digest absorbed (docs/core/misc/slh-countermeasures/recomputation.md,
+Digests that cannot be skipped). The last two rows are the route the final
+verification answers (SLH_FINAL_VERIFY, the same page); this campaign cannot judge that
 check, as its stubbed units are no signature.
 
 What it does not do: FORS units (their place differs per pass); the C

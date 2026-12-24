@@ -6,8 +6,8 @@ The other campaigns start from a snapshot of the second pass with the first
 pass intact, and fault one step. A check that compares what two computations
 left behind can also be defeated by not running them: three skipped calls,
 one of them in the first pass, made every digest of a unit zero and the
-faulty unit left (docs/core/misc/slh-fault-countermeasures.md, A digest left
-uncomputed). No single-step campaign can see that. This one can:
+faulty unit left (docs/core/misc/slh-countermeasures/recomputation.md,
+Digests that cannot be skipped). No single-step campaign can see that. This one can:
 
   the fault     the unit of layer J is corrupted in the second pass (the
                 attacker's data fault, as everywhere), and
