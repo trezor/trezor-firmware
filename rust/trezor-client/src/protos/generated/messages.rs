@@ -547,6 +547,14 @@ pub enum MessageType {
     MessageType_EvoluIndexManagement = 2106,
     // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_EvoluIndexManagementResponse)
     MessageType_EvoluIndexManagementResponse = 2107,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_ContactGetIdentity)
+    MessageType_ContactGetIdentity = 2300,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_ContactIdentity)
+    MessageType_ContactIdentity = 2301,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_ContactAuthorize)
+    MessageType_ContactAuthorize = 2302,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_ContactAuthorization)
+    MessageType_ContactAuthorization = 2303,
     // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_TronGetAddress)
     MessageType_TronGetAddress = 2200,
     // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_TronAddress)
@@ -878,6 +886,10 @@ impl ::protobuf::Enum for MessageType {
             2105 => ::std::option::Option::Some(MessageType::MessageType_EvoluDelegatedIdentityKey),
             2106 => ::std::option::Option::Some(MessageType::MessageType_EvoluIndexManagement),
             2107 => ::std::option::Option::Some(MessageType::MessageType_EvoluIndexManagementResponse),
+            2300 => ::std::option::Option::Some(MessageType::MessageType_ContactGetIdentity),
+            2301 => ::std::option::Option::Some(MessageType::MessageType_ContactIdentity),
+            2302 => ::std::option::Option::Some(MessageType::MessageType_ContactAuthorize),
+            2303 => ::std::option::Option::Some(MessageType::MessageType_ContactAuthorization),
             2200 => ::std::option::Option::Some(MessageType::MessageType_TronGetAddress),
             2201 => ::std::option::Option::Some(MessageType::MessageType_TronAddress),
             2202 => ::std::option::Option::Some(MessageType::MessageType_TronSignTx),
@@ -1174,6 +1186,10 @@ impl ::protobuf::Enum for MessageType {
             "MessageType_EvoluDelegatedIdentityKey" => ::std::option::Option::Some(MessageType::MessageType_EvoluDelegatedIdentityKey),
             "MessageType_EvoluIndexManagement" => ::std::option::Option::Some(MessageType::MessageType_EvoluIndexManagement),
             "MessageType_EvoluIndexManagementResponse" => ::std::option::Option::Some(MessageType::MessageType_EvoluIndexManagementResponse),
+            "MessageType_ContactGetIdentity" => ::std::option::Option::Some(MessageType::MessageType_ContactGetIdentity),
+            "MessageType_ContactIdentity" => ::std::option::Option::Some(MessageType::MessageType_ContactIdentity),
+            "MessageType_ContactAuthorize" => ::std::option::Option::Some(MessageType::MessageType_ContactAuthorize),
+            "MessageType_ContactAuthorization" => ::std::option::Option::Some(MessageType::MessageType_ContactAuthorization),
             "MessageType_TronGetAddress" => ::std::option::Option::Some(MessageType::MessageType_TronGetAddress),
             "MessageType_TronAddress" => ::std::option::Option::Some(MessageType::MessageType_TronAddress),
             "MessageType_TronSignTx" => ::std::option::Option::Some(MessageType::MessageType_TronSignTx),
@@ -1469,6 +1485,10 @@ impl ::protobuf::Enum for MessageType {
         MessageType::MessageType_EvoluDelegatedIdentityKey,
         MessageType::MessageType_EvoluIndexManagement,
         MessageType::MessageType_EvoluIndexManagementResponse,
+        MessageType::MessageType_ContactGetIdentity,
+        MessageType::MessageType_ContactIdentity,
+        MessageType::MessageType_ContactAuthorize,
+        MessageType::MessageType_ContactAuthorization,
         MessageType::MessageType_TronGetAddress,
         MessageType::MessageType_TronAddress,
         MessageType::MessageType_TronSignTx,
@@ -1770,36 +1790,40 @@ impl ::protobuf::EnumFull for MessageType {
             MessageType::MessageType_EvoluDelegatedIdentityKey => 257,
             MessageType::MessageType_EvoluIndexManagement => 258,
             MessageType::MessageType_EvoluIndexManagementResponse => 259,
-            MessageType::MessageType_TronGetAddress => 260,
-            MessageType::MessageType_TronAddress => 261,
-            MessageType::MessageType_TronSignTx => 262,
-            MessageType::MessageType_TronSignature => 263,
-            MessageType::MessageType_TronContractRequest => 264,
-            MessageType::MessageType_TronTransferContract => 265,
-            MessageType::MessageType_TronTriggerSmartContract => 266,
-            MessageType::MessageType_TronFreezeBalanceV2Contract => 267,
-            MessageType::MessageType_TronUnfreezeBalanceV2Contract => 268,
-            MessageType::MessageType_TronWithdrawUnfreeze => 269,
-            MessageType::MessageType_TronVoteWitnessContract => 270,
-            MessageType::MessageType_TronDelegateResourceContract => 271,
-            MessageType::MessageType_TronUnDelegateResourceContract => 272,
-            MessageType::MessageType_TronWithdrawBalance => 273,
-            MessageType::MessageType_BenchmarkListNames => 274,
-            MessageType::MessageType_BenchmarkNames => 275,
-            MessageType::MessageType_BenchmarkRun => 276,
-            MessageType::MessageType_BenchmarkResult => 277,
-            MessageType::MessageType_TelemetryGet => 278,
-            MessageType::MessageType_Telemetry => 279,
-            MessageType::MessageType_ExtAppLoad => 280,
-            MessageType::MessageType_ExtAppLoaded => 281,
-            MessageType::MessageType_ExtAppHeaderRequest => 282,
-            MessageType::MessageType_ExtAppHeaderAck => 283,
-            MessageType::MessageType_ExtAppRootPacketRequest => 284,
-            MessageType::MessageType_ExtAppRootPacketAck => 285,
-            MessageType::MessageType_ExtAppDataChunkRequest => 286,
-            MessageType::MessageType_ExtAppDataChunkAck => 287,
-            MessageType::MessageType_ExtAppMessage => 288,
-            MessageType::MessageType_ExtAppResponse => 289,
+            MessageType::MessageType_ContactGetIdentity => 260,
+            MessageType::MessageType_ContactIdentity => 261,
+            MessageType::MessageType_ContactAuthorize => 262,
+            MessageType::MessageType_ContactAuthorization => 263,
+            MessageType::MessageType_TronGetAddress => 264,
+            MessageType::MessageType_TronAddress => 265,
+            MessageType::MessageType_TronSignTx => 266,
+            MessageType::MessageType_TronSignature => 267,
+            MessageType::MessageType_TronContractRequest => 268,
+            MessageType::MessageType_TronTransferContract => 269,
+            MessageType::MessageType_TronTriggerSmartContract => 270,
+            MessageType::MessageType_TronFreezeBalanceV2Contract => 271,
+            MessageType::MessageType_TronUnfreezeBalanceV2Contract => 272,
+            MessageType::MessageType_TronWithdrawUnfreeze => 273,
+            MessageType::MessageType_TronVoteWitnessContract => 274,
+            MessageType::MessageType_TronDelegateResourceContract => 275,
+            MessageType::MessageType_TronUnDelegateResourceContract => 276,
+            MessageType::MessageType_TronWithdrawBalance => 277,
+            MessageType::MessageType_BenchmarkListNames => 278,
+            MessageType::MessageType_BenchmarkNames => 279,
+            MessageType::MessageType_BenchmarkRun => 280,
+            MessageType::MessageType_BenchmarkResult => 281,
+            MessageType::MessageType_TelemetryGet => 282,
+            MessageType::MessageType_Telemetry => 283,
+            MessageType::MessageType_ExtAppLoad => 284,
+            MessageType::MessageType_ExtAppLoaded => 285,
+            MessageType::MessageType_ExtAppHeaderRequest => 286,
+            MessageType::MessageType_ExtAppHeaderAck => 287,
+            MessageType::MessageType_ExtAppRootPacketRequest => 288,
+            MessageType::MessageType_ExtAppRootPacketAck => 289,
+            MessageType::MessageType_ExtAppDataChunkRequest => 290,
+            MessageType::MessageType_ExtAppDataChunkAck => 291,
+            MessageType::MessageType_ExtAppMessage => 292,
+            MessageType::MessageType_ExtAppResponse => 293,
         };
         Self::enum_descriptor().value_by_index(index)
     }
@@ -1818,7 +1842,7 @@ impl MessageType {
 }
 
 static file_descriptor_proto_data: &'static [u8] = b"\
-    \n\x0emessages.proto\x12\x12hw.trezor.messages\x1a\roptions.proto*\xf3g\
+    \n\x0emessages.proto\x12\x12hw.trezor.messages\x1a\roptions.proto*\xaci\
     \n\x0bMessageType\x12(\n\x16MessageType_Initialize\x10\0\x1a\x0c\xb0\xb5\
     \x18\x01\x80\xa6\x1d\x01\x90\xb5\x18\x01\x12\x1e\n\x10MessageType_Ping\
     \x10\x01\x1a\x08\x80\xa6\x1d\x01\x90\xb5\x18\x01\x12%\n\x13MessageType_S\
@@ -2121,51 +2145,56 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     y\x10\xb9\x10\x1a\x08\x80\xa6\x1d\x01\x98\xb5\x18\x01\x12/\n\x20MessageT\
     ype_EvoluIndexManagement\x10\xba\x10\x1a\x08\x80\xa6\x1d\x01\x90\xb5\x18\
     \x01\x127\n(MessageType_EvoluIndexManagementResponse\x10\xbb\x10\x1a\x08\
-    \x80\xa6\x1d\x01\x98\xb5\x18\x01\x12%\n\x1aMessageType_TronGetAddress\
-    \x10\x98\x11\x1a\x04\x90\xb5\x18\x01\x12\"\n\x17MessageType_TronAddress\
-    \x10\x99\x11\x1a\x04\x98\xb5\x18\x01\x12!\n\x16MessageType_TronSignTx\
-    \x10\x9a\x11\x1a\x04\x90\xb5\x18\x01\x12$\n\x19MessageType_TronSignature\
-    \x10\x9b\x11\x1a\x04\x98\xb5\x18\x01\x12*\n\x1fMessageType_TronContractR\
-    equest\x10\x9c\x11\x1a\x04\x98\xb5\x18\x01\x12+\n\x20MessageType_TronTra\
-    nsferContract\x10\x9d\x11\x1a\x04\x90\xb5\x18\x01\x12/\n$MessageType_Tro\
-    nTriggerSmartContract\x10\x9e\x11\x1a\x04\x90\xb5\x18\x01\x122\n'Message\
-    Type_TronFreezeBalanceV2Contract\x10\x9f\x11\x1a\x04\x90\xb5\x18\x01\x12\
-    4\n)MessageType_TronUnfreezeBalanceV2Contract\x10\xa0\x11\x1a\x04\x90\
-    \xb5\x18\x01\x12+\n\x20MessageType_TronWithdrawUnfreeze\x10\xa1\x11\x1a\
-    \x04\x90\xb5\x18\x01\x12.\n#MessageType_TronVoteWitnessContract\x10\xa2\
-    \x11\x1a\x04\x90\xb5\x18\x01\x123\n(MessageType_TronDelegateResourceCont\
-    ract\x10\xa3\x11\x1a\x04\x90\xb5\x18\x01\x125\n*MessageType_TronUnDelega\
-    teResourceContract\x10\xa4\x11\x1a\x04\x90\xb5\x18\x01\x12*\n\x1fMessage\
-    Type_TronWithdrawBalance\x10\xa5\x11\x1a\x04\x90\xb5\x18\x01\x12)\n\x1eM\
-    essageType_BenchmarkListNames\x10\x8cG\x1a\x04\x80\xa6\x1d\x01\x12%\n\
-    \x1aMessageType_BenchmarkNames\x10\x8dG\x1a\x04\x80\xa6\x1d\x01\x12#\n\
-    \x18MessageType_BenchmarkRun\x10\x8eG\x1a\x04\x80\xa6\x1d\x01\x12&\n\x1b\
-    MessageType_BenchmarkResult\x10\x8fG\x1a\x04\x80\xa6\x1d\x01\x12'\n\x18M\
-    essageType_TelemetryGet\x10\xcc\x08\x1a\x08\x80\xa6\x1d\x01\x90\xb5\x18\
-    \x01\x12$\n\x15MessageType_Telemetry\x10\xcd\x08\x1a\x08\x80\xa6\x1d\x01\
-    \x98\xb5\x18\x01\x12!\n\x16MessageType_ExtAppLoad\x10\xf0G\x1a\x04\x90\
-    \xb5\x18\x01\x12#\n\x18MessageType_ExtAppLoaded\x10\xf1G\x1a\x04\x98\xb5\
-    \x18\x01\x12*\n\x1fMessageType_ExtAppHeaderRequest\x10\xf2G\x1a\x04\x98\
-    \xb5\x18\x01\x12&\n\x1bMessageType_ExtAppHeaderAck\x10\xf3G\x1a\x04\x90\
-    \xb5\x18\x01\x12.\n#MessageType_ExtAppRootPacketRequest\x10\xf4G\x1a\x04\
-    \x98\xb5\x18\x01\x12*\n\x1fMessageType_ExtAppRootPacketAck\x10\xf5G\x1a\
-    \x04\x90\xb5\x18\x01\x12-\n\"MessageType_ExtAppDataChunkRequest\x10\xf6G\
-    \x1a\x04\x98\xb5\x18\x01\x12)\n\x1eMessageType_ExtAppDataChunkAck\x10\
-    \xf7G\x1a\x04\x90\xb5\x18\x01\x12$\n\x19MessageType_ExtAppMessage\x10\
-    \xf8G\x1a\x04\x90\xb5\x18\x01\x12%\n\x1aMessageType_ExtAppResponse\x10\
-    \xf9G\x1a\x04\x98\xb5\x18\x01\x1a\x08\xc8\xf3\x18\x01\xd0\xf3\x18\x01\"\
-    \x04\x08Z\x10\\\"\x04\x08M\x10N\"\x04\x08G\x10J\"\x06\x08\xd9\x03\x10\
-    \xda\x03\"\x04\x08C\x10F\"\x04\x08K\x10L\"\x04\x08r\x10z\"\x05\x08{\x10\
-    \x95\x01\"\x06\x08\x96\x01\x10\x9b\x01\"\x06\x08\xdb\x01\x10\xdb\x01\"\
-    \x06\x08\xe0\x01\x10\xe0\x01\"\x06\x08\xe2\x01\x10\xe2\x01\"\x06\x08\xe3\
-    \x01\x10\xe3\x01\"\x06\x08\xe4\x01\x10\xe4\x01\"\x06\x08\xe5\x01\x10\xe5\
-    \x01\"\x06\x08\xe7\x01\x10\xe7\x01\"\x06\x08\xe8\x01\x10\xe8\x01\"\x06\
-    \x08\xe9\x01\x10\xe9\x01\"\x06\x08\xea\x01\x10\xea\x01\"\x06\x08\xec\x01\
-    \x10\xec\x01\"\x06\x08\xed\x01\x10\xed\x01\"\x06\x08\xac\x02\x10\xb0\x02\
-    \"\x06\x08\xb5\x02\x10\xb8\x02\"\x06\x08\xd8\x04\x10\xdd\x04\"\x06\x08\
-    \xbc\x05\x10\xc5\x05\"\x06\x08\xe9\x07\x10\xf7\x07\"\x06\x08\xfa\x07\x10\
-    \xcb\x08B8\n#com.satoshilabs.trezor.lib.protobufB\rTrezorMessage\x80\xa6\
-    \x1d\x01\
+    \x80\xa6\x1d\x01\x98\xb5\x18\x01\x12-\n\x1eMessageType_ContactGetIdentit\
+    y\x10\xfc\x11\x1a\x08\x80\xa6\x1d\x01\x90\xb5\x18\x01\x12*\n\x1bMessageT\
+    ype_ContactIdentity\x10\xfd\x11\x1a\x08\x80\xa6\x1d\x01\x98\xb5\x18\x01\
+    \x12+\n\x1cMessageType_ContactAuthorize\x10\xfe\x11\x1a\x08\x80\xa6\x1d\
+    \x01\x90\xb5\x18\x01\x12/\n\x20MessageType_ContactAuthorization\x10\xff\
+    \x11\x1a\x08\x80\xa6\x1d\x01\x98\xb5\x18\x01\x12%\n\x1aMessageType_TronG\
+    etAddress\x10\x98\x11\x1a\x04\x90\xb5\x18\x01\x12\"\n\x17MessageType_Tro\
+    nAddress\x10\x99\x11\x1a\x04\x98\xb5\x18\x01\x12!\n\x16MessageType_TronS\
+    ignTx\x10\x9a\x11\x1a\x04\x90\xb5\x18\x01\x12$\n\x19MessageType_TronSign\
+    ature\x10\x9b\x11\x1a\x04\x98\xb5\x18\x01\x12*\n\x1fMessageType_TronCont\
+    ractRequest\x10\x9c\x11\x1a\x04\x98\xb5\x18\x01\x12+\n\x20MessageType_Tr\
+    onTransferContract\x10\x9d\x11\x1a\x04\x90\xb5\x18\x01\x12/\n$MessageTyp\
+    e_TronTriggerSmartContract\x10\x9e\x11\x1a\x04\x90\xb5\x18\x01\x122\n'Me\
+    ssageType_TronFreezeBalanceV2Contract\x10\x9f\x11\x1a\x04\x90\xb5\x18\
+    \x01\x124\n)MessageType_TronUnfreezeBalanceV2Contract\x10\xa0\x11\x1a\
+    \x04\x90\xb5\x18\x01\x12+\n\x20MessageType_TronWithdrawUnfreeze\x10\xa1\
+    \x11\x1a\x04\x90\xb5\x18\x01\x12.\n#MessageType_TronVoteWitnessContract\
+    \x10\xa2\x11\x1a\x04\x90\xb5\x18\x01\x123\n(MessageType_TronDelegateReso\
+    urceContract\x10\xa3\x11\x1a\x04\x90\xb5\x18\x01\x125\n*MessageType_Tron\
+    UnDelegateResourceContract\x10\xa4\x11\x1a\x04\x90\xb5\x18\x01\x12*\n\
+    \x1fMessageType_TronWithdrawBalance\x10\xa5\x11\x1a\x04\x90\xb5\x18\x01\
+    \x12)\n\x1eMessageType_BenchmarkListNames\x10\x8cG\x1a\x04\x80\xa6\x1d\
+    \x01\x12%\n\x1aMessageType_BenchmarkNames\x10\x8dG\x1a\x04\x80\xa6\x1d\
+    \x01\x12#\n\x18MessageType_BenchmarkRun\x10\x8eG\x1a\x04\x80\xa6\x1d\x01\
+    \x12&\n\x1bMessageType_BenchmarkResult\x10\x8fG\x1a\x04\x80\xa6\x1d\x01\
+    \x12'\n\x18MessageType_TelemetryGet\x10\xcc\x08\x1a\x08\x80\xa6\x1d\x01\
+    \x90\xb5\x18\x01\x12$\n\x15MessageType_Telemetry\x10\xcd\x08\x1a\x08\x80\
+    \xa6\x1d\x01\x98\xb5\x18\x01\x12!\n\x16MessageType_ExtAppLoad\x10\xf0G\
+    \x1a\x04\x90\xb5\x18\x01\x12#\n\x18MessageType_ExtAppLoaded\x10\xf1G\x1a\
+    \x04\x98\xb5\x18\x01\x12*\n\x1fMessageType_ExtAppHeaderRequest\x10\xf2G\
+    \x1a\x04\x98\xb5\x18\x01\x12&\n\x1bMessageType_ExtAppHeaderAck\x10\xf3G\
+    \x1a\x04\x90\xb5\x18\x01\x12.\n#MessageType_ExtAppRootPacketRequest\x10\
+    \xf4G\x1a\x04\x98\xb5\x18\x01\x12*\n\x1fMessageType_ExtAppRootPacketAck\
+    \x10\xf5G\x1a\x04\x90\xb5\x18\x01\x12-\n\"MessageType_ExtAppDataChunkReq\
+    uest\x10\xf6G\x1a\x04\x98\xb5\x18\x01\x12)\n\x1eMessageType_ExtAppDataCh\
+    unkAck\x10\xf7G\x1a\x04\x90\xb5\x18\x01\x12$\n\x19MessageType_ExtAppMess\
+    age\x10\xf8G\x1a\x04\x90\xb5\x18\x01\x12%\n\x1aMessageType_ExtAppRespons\
+    e\x10\xf9G\x1a\x04\x98\xb5\x18\x01\x1a\x08\xc8\xf3\x18\x01\xd0\xf3\x18\
+    \x01\"\x04\x08Z\x10\\\"\x04\x08M\x10N\"\x04\x08G\x10J\"\x06\x08\xd9\x03\
+    \x10\xda\x03\"\x04\x08C\x10F\"\x04\x08K\x10L\"\x04\x08r\x10z\"\x05\x08{\
+    \x10\x95\x01\"\x06\x08\x96\x01\x10\x9b\x01\"\x06\x08\xdb\x01\x10\xdb\x01\
+    \"\x06\x08\xe0\x01\x10\xe0\x01\"\x06\x08\xe2\x01\x10\xe2\x01\"\x06\x08\
+    \xe3\x01\x10\xe3\x01\"\x06\x08\xe4\x01\x10\xe4\x01\"\x06\x08\xe5\x01\x10\
+    \xe5\x01\"\x06\x08\xe7\x01\x10\xe7\x01\"\x06\x08\xe8\x01\x10\xe8\x01\"\
+    \x06\x08\xe9\x01\x10\xe9\x01\"\x06\x08\xea\x01\x10\xea\x01\"\x06\x08\xec\
+    \x01\x10\xec\x01\"\x06\x08\xed\x01\x10\xed\x01\"\x06\x08\xac\x02\x10\xb0\
+    \x02\"\x06\x08\xb5\x02\x10\xb8\x02\"\x06\x08\xd8\x04\x10\xdd\x04\"\x06\
+    \x08\xbc\x05\x10\xc5\x05\"\x06\x08\xe9\x07\x10\xf7\x07\"\x06\x08\xfa\x07\
+    \x10\xcb\x08B8\n#com.satoshilabs.trezor.lib.protobufB\rTrezorMessage\x80\
+    \xa6\x1d\x01\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file

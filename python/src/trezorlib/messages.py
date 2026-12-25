@@ -794,6 +794,10 @@ class MessageType(IntEnum):
     EvoluDelegatedIdentityKey = 2105
     EvoluIndexManagement = 2106
     EvoluIndexManagementResponse = 2107
+    ContactGetIdentity = 2300
+    ContactIdentity = 2301
+    ContactAuthorize = 2302
+    ContactAuthorization = 2303
     TronGetAddress = 2200
     TronAddress = 2201
     TronSignTx = 2202
@@ -1032,6 +1036,29 @@ class PaymentRequest(protobuf.MessageType):
         self.signature = signature
         self.nonce = nonce
         self.amount = amount
+
+
+class ContactInfo(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("pubkey", "bytes", repeated=False, required=True),
+        2: protobuf.Field("signature", "bytes", repeated=False, required=True),
+        3: protobuf.Field("name", "string", repeated=False, required=False, default=None),
+        4: protobuf.Field("mac", "bytes", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        pubkey: bytes,
+        signature: bytes,
+        name: str | None = None,
+        mac: bytes | None = None,
+    ) -> None:
+        self.pubkey = pubkey
+        self.signature = signature
+        self.name = name
+        self.mac = mac
 
 
 class Version(protobuf.MessageType):
@@ -3195,6 +3222,65 @@ class CardanoMessageSignature(protobuf.MessageType):
         self.signature = signature
         self.address = address
         self.pub_key = pub_key
+
+
+class ContactGetIdentity(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2300
+    FIELDS = {
+        1: protobuf.Field("show_display", "bool", repeated=False, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        show_display: bool | None = None,
+    ) -> None:
+        self.show_display = show_display
+
+
+class ContactIdentity(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2301
+    FIELDS = {
+        1: protobuf.Field("pubkey", "bytes", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        pubkey: bytes,
+    ) -> None:
+        self.pubkey = pubkey
+
+
+class ContactAuthorize(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2302
+    FIELDS = {
+        1: protobuf.Field("pubkey", "bytes", repeated=False, required=True),
+        2: protobuf.Field("name", "string", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        pubkey: bytes,
+        name: str,
+    ) -> None:
+        self.pubkey = pubkey
+        self.name = name
+
+
+class ContactAuthorization(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 2303
+    FIELDS = {
+        1: protobuf.Field("mac", "bytes", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        mac: bytes,
+    ) -> None:
+        self.mac = mac
 
 
 class CipherKeyValue(protobuf.MessageType):
