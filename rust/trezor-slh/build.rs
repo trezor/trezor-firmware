@@ -80,14 +80,6 @@ fn main() {
     let leansphincs160 = have("leansphincs160", "SLH_HAVE_LEANSPHINCS160", full);
     let leansphincs128 = have("leansphincs128", "SLH_HAVE_LEANSPHINCS128", false);
     let p128_24 = have("p128-24", "SLH_HAVE_128_24", false);
-    // Bonsai's and leanSPHINCS-160's trees on SHA-256 (benchmark builds,
-    // as the C's SLH_HAVE_SHA2HW_SETS): their building blocks come with
-    // the two schemes.
-    let sha2hw_sets = have("sha2hw-sets", "SLH_HAVE_SHA2HW_SETS", false);
-    assert!(
-        !sha2hw_sets || (bonsai && leansphincs160),
-        "SLH_HAVE_SHA2HW_SETS needs SLH_HAVE_BONSAI and SLH_HAVE_LEANSPHINCS160"
-    );
     let stm32_hash = have("stm32-hash", "SLH_HASH_SHA2_HW", true);
     // The image's primitives (ffi/): the feature, or SLH_RUST_EXTERN=1.
     let trim = f("trim") || (from_defines && rdef("SLH_RUST_TRIM").is_some_and(|v| v != "0"));
@@ -258,7 +250,6 @@ fn main() {
         ("slh_leansphincs160", leansphincs160),
         ("slh_leansphincs128", leansphincs128),
         ("slh_p128_24", p128_24),
-        ("slh_sha2hw_sets", sha2hw_sets),
         ("slh_p128f", p128f),
         ("slh_hash_blake2s", hash_blake2s),
         // The set of FORS trees a pass has done: 64 bits where the limit

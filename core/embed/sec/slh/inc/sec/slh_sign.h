@@ -94,11 +94,6 @@ extern const slh_params slh_params_bonsai_custody;
 // profile: the top tree keeps 2^10 of its 2^20 leaves.
 extern const slh_params slh_params_leansphincs160;
 #endif
-#if SLH_HAVE_SHA2HW_SETS
-// The trees of Bonsai and of leanSPHINCS-160 on SHA-256 (benchmark builds).
-extern const slh_params slh_params_bonsai_sha2hw;
-extern const slh_params slh_params_leansphincs160_sha2hw;
-#endif
 #if SLH_HAVE_LEANSPHINCS128
 // leanSPHINCS-128 (EIP-8504; ethereum/EthLib c4474ed): the root key of
 // E-SHRINCS. Keccak backends only (32-byte SK.seed); not in

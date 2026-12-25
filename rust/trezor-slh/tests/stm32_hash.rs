@@ -367,8 +367,7 @@ fn c_known_answers() {
     assert_eq!(checked, 4);
 }
 
-/// Refused: n other than 16 (and 20 with the n = 20 sets), a longer
-/// SK.seed.
+/// Refused: n other than 16, a longer SK.seed.
 #[test]
 fn only_n16() {
     let hw = hw();
@@ -379,99 +378,8 @@ fn only_n16() {
         p.is_valid(),
         trezor_slh::MAX_N >= 20 && trezor_slh::MAX_WOTS_LEN >= 43
     );
-    assert_eq!(p.backend_fits(&*hw), cfg!(slh_sha2hw_sets));
-    p.n = 24;
     assert!(!p.backend_fits(&*hw));
     let mut p = set("sk32", &[(3, 3), (3, 3)], 35, 16, 0, 4, 4);
     p.sk_len = 32;
     assert!(!p.backend_fits(&*hw));
-}
-
-/// Bonsai's and leanSPHINCS-160's trees on SHA-256 (n = 20, the backend's
-/// 16 + 4): keys and signatures as the software backend's, one-call and
-/// in steps; the hash-level operations at n = 20 likewise.
-#[cfg(slh_sha2hw_sets)]
-#[test]
-fn sha2hw_sets() {
-    use trezor_slh::{PARAMS_BONSAI_SHA2HW, PARAMS_LEANSPHINCS160_SHA2HW};
-    let hw = hw();
-    let pk: Vec<u8> = (0..20).collect();
-    let sk: Vec<u8> = (0x80..0x94).collect();
-    let data: Vec<u8> = (0..200).map(|i| (7 * i + 1) as u8).collect();
-    let (hs, hh) = (HashCtx::new(&Sha2, &pk, &sk), HashCtx::new(&*hw, &pk, &sk));
-    let mut a = Adrs::new(AdrsLayout::Compressed);
-    a.set_type(types::WOTS_HASH);
-    a.set_word(1, 5);
-    a.set_word(2, 6);
-    let (mut x, mut y) = ([0u8; 20], [0u8; 20]);
-    for len in [20, 40, 24, 4, 0, 33, 100] {
-        Sha2.thash(&hs, &mut x, &a, &data[..len]);
-        hw.thash(&hh, &mut y, &a, &data[..len]);
-        assert_eq!(x, y, "thash {len}");
-    }
-    for (start, steps) in [(3, 4), (0, 0), (0, 15)] {
-        x.copy_from_slice(&data[..20]);
-        y.copy_from_slice(&data[..20]);
-        trezor_slh::hash_chain(&Sha2, &hs, &mut x, &a, start, steps);
-        trezor_slh::hash_chain(&*hw, &hh, &mut y, &a, start, steps);
-        assert_eq!(x, y);
-    }
-    for (len, w) in [(53, 8), (40, 16)] {
-        let w = WotsParams {
-            len,
-            w,
-            bulk: false,
-            start: 0,
-            stride: 0,
-        };
-        trezor_slh::wots_pk(&Sha2, &hs, &mut x, &w, 2, 0x0a0b0c, 9);
-        trezor_slh::wots_pk(&*hw, &hh, &mut y, &w, 2, 0x0a0b0c, 9);
-        assert_eq!(x, y, "WOTS key of {len}");
-    }
-    for p in [&PARAMS_BONSAI_SHA2HW, &PARAMS_LEANSPHINCS160_SHA2HW] {
-        assert!(p.is_valid() && p.backend_fits(&*hw), "{}", p.name);
-        let seed: Vec<u8> = (0..60).map(|i| (i * 13 + 5) as u8).collect();
-        let mut c1 = vec![0u8; p.top_cache_bytes()];
-        let mut c2 = c1.clone();
-        let k1 = trezor_slh::keygen(p, &Sha2, &seed, Some(&mut c1)).unwrap();
-        let k2 = trezor_slh::keygen(p, &*hw, &seed, Some(&mut c2)).unwrap();
-        assert_eq!(k1.pk_root, k2.pk_root, "{}", p.name);
-        assert_eq!(c1, c2);
-        let msg = pattern(100, 3);
-        let mut s1 = vec![0u8; p.sig_bytes()];
-        let mut s2 = s1.clone();
-        let m = if config::REQUIRE_REDUNDANT {
-            SignMode::Redundant
-        } else {
-            SignMode::Fast
-        };
-        let mut pl = Mock::new();
-        trezor_slh::sign_checked(p, &Sha2, &mut *pl, m, &k1, &msg, None, Some(&c1), &mut s1)
-            .unwrap();
-        let mut pl = Mock::new();
-        trezor_slh::sign_checked(p, &*hw, &mut *pl, m, &k1, &msg, None, Some(&c1), &mut s2)
-            .unwrap();
-        assert!(s1 == s2, "{}", p.name);
-        let (seed, root) = (&k1.pk_seed[..20], &k1.pk_root[..20]);
-        assert!(trezor_slh::verify(p, &*hw, seed, root, &msg, &s1));
-        let mut bad = s1.clone();
-        bad[50] ^= 1;
-        assert!(!trezor_slh::verify(p, &*hw, seed, root, &msg, &bad));
-        let mut pl = Mock::new();
-        let b: &dyn Backend = &*hw;
-        let r = common::stepped(
-            p,
-            b,
-            &mut pl,
-            &k1,
-            &msg,
-            None,
-            Some(&c1),
-            &mut s2,
-            Steps::FORS_TREES,
-            |_, _, _| {},
-        );
-        assert_eq!(r.last, Ok(Step::Done));
-        assert!(s1 == s2, "{} stepped", p.name);
-    }
 }

@@ -314,16 +314,7 @@ test_slh_sign_blake2s_small: $(SIGN_SRCS) ref_sign.o ../slh_hash_blake2s.c
 
 test_secure_bench_blake2s: $(SECURE_SRCS) ../slh_hash_blake2s.c \
 		../inc/sec/slh_secure_bench.h ../bench/slh_secure_bench_vectors.h
-	$(CC) $(CFLAGS) $(B2S) $(P128F) $(SHA2HW) -o $@ $(SECURE_SRCS)
-
-# The SHA-256 versions of Bonsai and leanSPHINCS-160 (SLH_HAVE_SHA2HW_SETS,
-# benchmark builds): every SHA-2 backend, the HASH driver's n = 20 routines
-# on the engine mock, against the known answers.
-SHA2HW := -DSLH_HAVE_SHA2HW_SETS=1
-test_secure_bench_sha2hw: $(SECURE_SRCS) ../inc/sec/slh_secure_bench.h \
-		../bench/slh_secure_bench_vectors.h
-	$(CC) $(CFLAGS) $(SHA2HW) -o $@ $(SECURE_SRCS)
-	./test_secure_bench_sha2hw
+	$(CC) $(CFLAGS) $(B2S) $(P128F) -o $@ $(SECURE_SRCS)
 
 # secmon's profile with the backend, as a firmware build turns it on, and
 # the same small and without the 128f set.
@@ -340,7 +331,7 @@ testblake2s: test_slh_hash_blake2s test_slh_hash_blake2s_small \
 		test_slh_sign_blake2s test_slh_sign_blake2s_128f \
 		test_slh_sign_blake2s_count test_slh_sign_blake2s_per_step \
 		test_slh_sign_blake2s_whole test_slh_sign_blake2s_hash1 \
-		test_slh_sign_blake2s_small test_secure_bench_blake2s test_secure_bench_sha2hw \
+		test_slh_sign_blake2s_small test_secure_bench_blake2s \
 		test_secure_bench_blake2s_secmon test_secure_bench_blake2s_small
 	./test_slh_hash_blake2s | $(PYTHON) check_slh_hash.py
 	./test_slh_hash_blake2s_small | $(PYTHON) check_slh_hash.py
@@ -458,13 +449,6 @@ test_secure_bench_rust_blake2s: $(SECURE_SRCS)
 	$(CC) $(CFLAGS) $(P128F) $(B2S) -DSLH_RUST=1 -o $@ $(SECURE_SRCS) ../slh_rust_prims.c rust_glue/target-blake2s/release/libslh_rust_glue.a -lpthread -ldl -lm
 	./test_secure_bench_rust_blake2s
 
-# Bonsai's and leanSPHINCS-160's trees on SHA-256 in both signers
-# (SLH_HAVE_SHA2HW_SETS): the Rust sets' known answers as the C's.
-test_secure_bench_rust_sha2hw: $(SECURE_SRCS)
-	cd rust_glue && SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_DEFINES) SLH_HAVE_SHA2HW_SETS=1" cargo build --release -q --target-dir target-sha2hw
-	$(CC) $(CFLAGS) $(SHA2HW) -DSLH_RUST=1 -o $@ $(SECURE_SRCS) ../slh_rust_prims.c rust_glue/target-sha2hw/release/libslh_rust_glue.a -lpthread -ldl -lm
-	./test_secure_bench_rust_sha2hw
-
 # SLH-DSA-SHAKE-128s on the Rust signer (SLH_RUST_SHAKE=1; the glue's
 # slh_rust_shake as sec's): the variant rust-shake through the dispatcher.
 test_secure_bench_rust_shake: $(SECURE_SRCS)
@@ -500,7 +484,7 @@ mutants:
 	$(PYTHON) mutate.py --signer $(SIGNER) $(MUTATE_ARGS)
 
 clean:
-	rm -f test_slh_hash_blake2s test_slh_hash_blake2s_small test_blake2s_128s test_blake2s test_blake2s_small test_slh_sign_blake2s test_slh_sign_blake2s_128f test_slh_sign_blake2s_count test_slh_sign_blake2s_per_step test_slh_sign_blake2s_whole test_slh_sign_blake2s_hash1 test_slh_sign_blake2s_small test_secure_bench_blake2s test_secure_bench_blake2s_secmon test_secure_bench_blake2s_small rust_xcheck_blake2s test_secure_bench_rust_blake2s test_secure_bench_rust_sha2hw
+	rm -f test_slh_hash_blake2s test_slh_hash_blake2s_small test_blake2s_128s test_blake2s test_blake2s_small test_slh_sign_blake2s test_slh_sign_blake2s_128f test_slh_sign_blake2s_count test_slh_sign_blake2s_per_step test_slh_sign_blake2s_whole test_slh_sign_blake2s_hash1 test_slh_sign_blake2s_small test_secure_bench_blake2s test_secure_bench_blake2s_secmon test_secure_bench_blake2s_small rust_xcheck_blake2s test_secure_bench_rust_blake2s
 	rm -f rust_xcheck rust_xcheck_128f test_secure_bench_rust_shake test_secure_bench_rust_128f test_secure_bench_rust test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md tip899_sign tip899_vectors.json tip899_vectors.md tip899_vectors.txt test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_slh_acvp_128f test_128f ref_sign_128f.o test_slh_sign_128f test_slh_sign_128f_count test_slh_sign_128f_per_step test_slh_sign_128f_whole test_slh_sign_128f_hash1 test_secure_bench_128f test_secure_bench_128f_secmon test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt starknet_l1_vectors.txt ref.o ref_sign.o
 	rm -rf shuffle_fault_out
 
@@ -609,8 +593,7 @@ starknet_l1: test_slh_acvp_128f
 	$(PYTHON) starknet_l1_vectors.py $(STARKNET_L1_DIR) > starknet_l1_vectors.txt
 	./test_slh_acvp_128f starknet_l1_vectors.txt
 
-.PHONY: starknet_l1 testblake2s blake2s_ref rust_xcheck_blake2s test_secure_bench_rust_blake2s \
-	test_secure_bench_rust_sha2hw
+.PHONY: starknet_l1 testblake2s blake2s_ref rust_xcheck_blake2s test_secure_bench_rust_blake2s
 .PHONY: mutants hw_wots_unicorn stack_scrub_unicorn test_secure_bench_rust_shake test_secure_bench_rust_128f test test128f slip28 tip899 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust production production_rust
 
 # The shuffles against the same fault at the same pass-relative offset in

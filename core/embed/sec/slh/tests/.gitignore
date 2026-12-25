@@ -78,6 +78,5 @@ test_secure_bench_blake2s_secmon
 test_secure_bench_blake2s_small
 rust_xcheck_blake2s
 test_secure_bench_rust_blake2s
-test_secure_bench_rust_sha2hw
 test_secure_bench_rust_multi_blake2s
 starknet_l1_vectors.txt

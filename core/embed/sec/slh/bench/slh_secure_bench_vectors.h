@@ -32,23 +32,6 @@ static const known_answer
                   0x68, 0x4e, 0xed, 0x1c, 0x40, 0xba, 0x13, 0xb2, 0xd5,
                   0x74, 0x80, 0x77, 0xca, 0xb1}},  // sha2-opt 128f
 #endif
-#if SLH_HAVE_SHA2HW_SETS
-                [SLH_SECURE_BONSAI_SHA2HW] =
-                    {{0x68, 0x11, 0xa3, 0x63, 0xd5, 0x89, 0xf6,
-                      0xe6, 0x08, 0xbf, 0x56, 0xee, 0x7f, 0x10,
-                      0x24, 0x6e, 0xf3, 0xcf, 0x2e, 0x06},
-                     {0x1e, 0xe4, 0x73, 0x89, 0xb8, 0x1f, 0x46, 0x5a, 0xfe,
-                      0xe4, 0xdf, 0xd6, 0xb4, 0x40, 0x26, 0xfa, 0xc1, 0x05,
-                      0xf6, 0xda, 0xa0, 0x0f, 0x91, 0x74, 0x36, 0x61, 0x9d,
-                      0x77, 0xfe, 0x5f, 0x78, 0x7a}},  // sha2-opt bonsai-sha2hw
-                {{0x9e, 0x38, 0xe6, 0x59, 0x90, 0xd2, 0xb3, 0x61, 0x3a, 0xd5,
-                  0xfc, 0xe0, 0x50, 0xe3, 0x83, 0xdc, 0x42, 0x85, 0xdd, 0xba},
-                 {0xfc, 0xf9, 0x77, 0xc8, 0x06, 0xed, 0xcd, 0xea, 0x61,
-                  0x61, 0xaa, 0x4a, 0xc2, 0x73, 0x22, 0xb2, 0x50, 0x38,
-                  0x59, 0x9d, 0x74, 0x43, 0x36, 0x54, 0x87, 0xf4, 0x37,
-                  0x90, 0x23, 0xa2, 0x96, 0x33}},  // sha2-opt
-                                                   // leansphincs160-sha2hw
-#endif
             },
             {
                 {{0x62, 0x40, 0x14, 0xb8, 0x71, 0x76, 0x75, 0x7a, 0xe8, 0xf7,
@@ -74,11 +57,6 @@ static const known_answer
                   0xda, 0xa1, 0xd5, 0x20, 0xb1, 0x4f, 0x41, 0xcd, 0xbc,
                   0x0c, 0x21, 0x7a, 0xcd, 0xb7}},  // shake 128f
 #endif
-#if SLH_HAVE_SHA2HW_SETS
-                [SLH_SECURE_BONSAI_SHA2HW] =
-                    {{0}, {0}},  // shake bonsai-sha2hw: not built
-                {{0}, {0}},      // shake leansphincs160-sha2hw: not built
-#endif
             },
             {
                 {{0}, {0}},  // blake2 128s: not built
@@ -93,11 +71,6 @@ static const known_answer
                 {{0}, {0}},  // blake2 leansphincs160: not built
 #if SLH_HAVE_128F
                 {{0}, {0}},  // blake2 128f: not built
-#endif
-#if SLH_HAVE_SHA2HW_SETS
-                [SLH_SECURE_BONSAI_SHA2HW] =
-                    {{0}, {0}},  // blake2 bonsai-sha2hw: not built
-                {{0}, {0}},      // blake2 leansphincs160-sha2hw: not built
 #endif
             },
             {
@@ -114,11 +87,6 @@ static const known_answer
 #if SLH_HAVE_128F
                 {{0}, {0}},  // keccak 128f: not built
 #endif
-#if SLH_HAVE_SHA2HW_SETS
-                [SLH_SECURE_BONSAI_SHA2HW] =
-                    {{0}, {0}},  // keccak bonsai-sha2hw: not built
-                {{0}, {0}},      // keccak leansphincs160-sha2hw: not built
-#endif
             },
             {
                 {{0}, {0}},  // keccak-c 128s: not built
@@ -133,11 +101,6 @@ static const known_answer
                   0xba, 0xa3, 0x26, 0x47, 0xd1}},  // keccak-c leansphincs160
 #if SLH_HAVE_128F
                 {{0}, {0}},  // keccak-c 128f: not built
-#endif
-#if SLH_HAVE_SHA2HW_SETS
-                [SLH_SECURE_BONSAI_SHA2HW] =
-                    {{0}, {0}},  // keccak-c bonsai-sha2hw: not built
-                {{0}, {0}},      // keccak-c leansphincs160-sha2hw: not built
 #endif
             },
 #if SLH_HASH_BLAKE2S
@@ -159,11 +122,6 @@ static const known_answer
                   0x82, 0x60, 0xd6, 0x22, 0x6e, 0x04, 0xcf, 0xf1, 0x6e,
                   0xe1, 0xc7, 0x34, 0x3d, 0xb3, 0x07, 0x1b, 0x95, 0xcf,
                   0xce, 0x3c, 0x80, 0x66, 0x3c}},  // blake2s 128f
-#endif
-#if SLH_HAVE_SHA2HW_SETS
-                [SLH_SECURE_BONSAI_SHA2HW] =
-                    {{0}, {0}},  // blake2s bonsai-sha2hw: not built
-                {{0}, {0}},      // blake2s leansphincs160-sha2hw: not built
 #endif
             },
 #endif

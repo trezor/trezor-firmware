@@ -116,18 +116,6 @@
 #ifndef SLH_KECCAK_NATIVE_THASH
 #define SLH_KECCAK_NATIVE_THASH SLH_HAVE_LEANSPHINCS160
 #endif
-// Benchmark builds that compare the hashes (the CI's SHA-256 page): the
-// trees of Bonsai and of leanSPHINCS-160 (EIP-8141, standard profile) on
-// SHA-256 in FIPS 205's SHA-2 instantiation (n = 20, SK.seed and SK.prf of
-// n bytes, FIPS 205's SHA-2 message hashing), on the HASH peripheral or in
-// software. Not the schemes: ZIP 274 and EIP-8141 verify neither.
-#ifndef SLH_HAVE_SHA2HW_SETS
-#define SLH_HAVE_SHA2HW_SETS 0
-#endif
-#if SLH_HAVE_SHA2HW_SETS && \
-    !(SLH_HAVE_BONSAI && SLH_HAVE_LEANSPHINCS160 && SLH_MAX_N >= 20)
-#error "SLH_HAVE_SHA2HW_SETS needs Bonsai's and leanSPHINCS-160's trees"
-#endif
 // SK.seed and SK.prf: n bytes, 32 in both leanSPHINCS sets.
 #define SLH_MAX_SK                                                        \
   ((SLH_HAVE_LEANSPHINCS128 || SLH_HAVE_LEANSPHINCS160) && SLH_MAX_N < 32 \

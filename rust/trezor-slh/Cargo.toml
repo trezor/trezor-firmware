@@ -55,9 +55,6 @@ extern-primitives = ["dep:trezor-slh-ffi"]
 # trees, bulk secrets), as the C's SLH_HAVE_WOTSC/_PRUNING/_BULK:
 # SLH_RUST_TRIM=1 with `defines`.
 trim = []
-# Bonsai's and leanSPHINCS-160's trees on SHA-256, benchmark sets
-# (SLH_HAVE_SHA2HW_SETS=1 with `defines`).
-sha2hw-sets = ["bonsai", "leansphincs160"]
 # The HASH backend's per-digest register writes straight-line, not loops
 # (SLH_RUST_HW_UNROLL=1 with `defines`): the firmware's size-optimized LTO
 # keeps the loops rolled.

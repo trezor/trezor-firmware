@@ -165,12 +165,6 @@ typedef enum {
 #if SLH_HAVE_128F
   SLH_SECURE_128F = 5,  // SLH-DSA-*-128f
 #endif
-#if SLH_HAVE_SHA2HW_SETS
-  // The trees of Bonsai and of leanSPHINCS-160 (EIP-8141) on SHA-256
-  // (benchmark builds; the SHA-2 backends only).
-  SLH_SECURE_BONSAI_SHA2HW = 6,
-  SLH_SECURE_LEANSPHINCS160_SHA2HW = 7,
-#endif
   SLH_SECURE_PARAMS_COUNT,
 } slh_secure_params;
 

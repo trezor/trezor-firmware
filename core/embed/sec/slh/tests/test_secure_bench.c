@@ -109,26 +109,10 @@ void rng_fill_buffer(void *buf, size_t len) {
 #endif
 // By slh_secure_params; a profile may leave sets out (slh_config.h).
 static const char *const pnames[] = {
-    "128s",           "shrincs", "bonsai",        "leansphincs128",
-    "leansphincs160", "128f",    "bonsai-sha2hw", "leansphincs160-sha2hw"};
+    "128s", "shrincs", "bonsai", "leansphincs128", "leansphincs160", "128f"};
 static const slh_params *plist[SLH_SECURE_PARAMS_COUNT];
-// SLH_SECURE_128F, the id of SLH-DSA-128f in the builds that have it; the
-// SHA-256 versions of Bonsai and leanSPHINCS-160 (SLH_HAVE_SHA2HW_SETS).
+// SLH_SECURE_128F, the id of SLH-DSA-128f in the builds that have it.
 #define P_128F 5
-#define P_SHA2HW 6
-#define P_SHA2HW_LAST 7
-
-// The SHA-256 versions of Bonsai and leanSPHINCS-160: their columns of the
-// known answers only in the builds with them, by designator (the 128f
-// column before them may be absent).
-static void sha2hw_open(uint32_t p) {
-  if (p == P_SHA2HW) {
-    printf("#if SLH_HAVE_SHA2HW_SETS\n        [SLH_SECURE_BONSAI_SHA2HW] =\n");
-  }
-}
-static void sha2hw_close(uint32_t p) {
-  if (p == P_SHA2HW_LAST) printf("#endif\n");
-}
 
 static void find_params(void) {
   for (size_t i = 0; i < SLH_SECURE_PARAMS_COUNT; i++) {
@@ -186,20 +170,15 @@ int main(int argc, char **argv) {
             (p == SLH_SECURE_BONSAI) != (b == SLH_SECURE_BLAKE2) ||
             (p == SLH_SECURE_LEANSPHINCS128) != (b == SLH_SECURE_KECCAK) ||
             (p == SLH_SECURE_LEANSPHINCS160) != (b == SLH_SECURE_KECCAK_C) ||
-            (b == B_BLAKE2S && p != SLH_SECURE_128S && p != P_128F) ||
-            (p >= P_SHA2HW && b != SLH_SECURE_SHA2 &&
-             b != SLH_SECURE_SHA2_OPT && b != SLH_SECURE_SHA2_SMALL &&
-             b != SLH_SECURE_SHA2_HW_RESEED);
+            (b == B_BLAKE2S && p != SLH_SECURE_128S && p != P_128F);
         bool absent = plist[p] == NULL || unfit ||
                       slh_bench_local(SLH_SECURE_OP_KAT, v, p, NULL, 0) == 0;
         if (gen) {
           // SLH-DSA-128f's column: only in the builds that have the set.
           if (p == P_128F) printf("#if SLH_HAVE_128F\n");
-          sha2hw_open(p);
           printf("        {{0}, {0}},  // %s %s: not built\n", vnames[v],
                  pnames[p]);
           if (p == P_128F) printf("#endif\n");
-          sha2hw_close(p);
           continue;
         }
         if (!gen) {
@@ -314,7 +293,6 @@ int main(int argc, char **argv) {
         uint8_t digest[32];
         sha256_Raw(w + sig_off, need - sig_off, digest);
         if (p == P_128F) printf("#if SLH_HAVE_128F\n");
-        sha2hw_open(p);
         printf("        {");
         // PK.root after SK.seed, SK.prf and PK.seed (slh_secure_bench.c).
         size_t sk = plist[p]->sk_len ? plist[p]->sk_len : plist[p]->n;
@@ -323,7 +301,6 @@ int main(int argc, char **argv) {
         hexline(digest, 32);
         printf("},  // %s %s\n", vnames[v], pnames[p]);
         if (p == P_128F) printf("#endif\n");
-        sha2hw_close(p);
       } else {
         ok &= slh_bench_local(SLH_SECURE_OP_CHECK, v, p, w, need) == 1;
         w[sig_off + 100] ^= 1;

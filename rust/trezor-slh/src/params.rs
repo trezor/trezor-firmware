@@ -249,28 +249,6 @@ pub const PARAMS_LEANSPHINCS128: Params = Params {
     ..BASE
 };
 
-#[cfg(slh_sha2hw_sets)]
-/// Bonsai's trees on SHA-256 (benchmark only, as the C's
-/// slh_params_bonsai_sha2hw): FIPS 205's SHA-2 instantiation at n 20,
-/// SK.seed and SK.prf of n bytes, a pruned level's sibling from the PRF.
-/// Not ZIP 274: its verifiers take none of it.
-pub const PARAMS_BONSAI_SHA2HW: Params = Params {
-    name: "bonsai-sha2hw",
-    msg_mode: MsgMode::Default,
-    ..PARAMS_BONSAI
-};
-
-#[cfg(slh_sha2hw_sets)]
-/// leanSPHINCS-160's trees on SHA-256 (benchmark only, as the C's
-/// slh_params_leansphincs160_sha2hw): as [`PARAMS_BONSAI_SHA2HW`]; its
-/// secrets one PRF each (the SHA-2 backends have no stream). Not EIP-8141.
-pub const PARAMS_LEANSPHINCS160_SHA2HW: Params = Params {
-    name: "leansphincs160-sha2hw",
-    sk_len: 0,
-    msg_mode: MsgMode::Default,
-    ..PARAMS_LEANSPHINCS160
-};
-
 /// The sets of the C's `slh_params_all` that the build has (all but the
 /// custody key and leanSPHINCS-128).
 pub const PARAMS_ALL: &[&Params] = &[
@@ -285,10 +263,6 @@ pub const PARAMS_ALL: &[&Params] = &[
     &PARAMS_BONSAI,
     #[cfg(slh_leansphincs160)]
     &PARAMS_LEANSPHINCS160,
-    #[cfg(slh_sha2hw_sets)]
-    &PARAMS_BONSAI_SHA2HW,
-    #[cfg(slh_sha2hw_sets)]
-    &PARAMS_LEANSPHINCS160_SHA2HW,
 ];
 
 /// The hash bytes of a stored n: every valid set has n in 16..=MAX_N, so a
@@ -520,14 +494,6 @@ impl Params {
         }
         let max_n = backend.max_n();
         if max_n != 0 && n > max_n {
-            return false;
-        }
-        // The SHA-256 sets: their trees are measured on the SHA-2 backends
-        // only (as the C's slh_backend_fits).
-        #[cfg(slh_sha2hw_sets)]
-        if (*self == PARAMS_BONSAI_SHA2HW || *self == PARAMS_LEANSPHINCS160_SHA2HW)
-            && backend.msg_family() != crate::hash::MsgFamily::Sha2
-        {
             return false;
         }
         match backend.dedicated_mode() {

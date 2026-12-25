@@ -125,8 +125,6 @@ def _base(variant: str) -> str:
         if variant.endswith(s) and "keccak" in variant:
             return variant[: -len(s)]
     return variant
-
-
 # Backends of one set only: BLAKE2 is Bonsai's (ZIP 274), Keccak-256 over
 # ADRS leanSPHINCS's of leanSPHINCS-128, over ADRSc that of leanSPHINCS-160;
 # Starknet L1's BLAKE2s is the two FIPS 205 sets'.
@@ -262,18 +260,7 @@ def _only(variant: str) -> tuple:
 
 # By slh_secure_params; a signer offers the sets it is built with (128f:
 # SLH_HAVE_128F).
-PARAMS = (
-    "128s",
-    "shrincs",
-    "bonsai",
-    "leansphincs128",
-    "leansphincs160",
-    "128f",
-    # The trees of Bonsai and of leanSPHINCS-160 (EIP-8141) on SHA-256, in
-    # builds with SLH_HAVE_SHA2HW_SETS: the SHA-2 backends only.
-    "bonsai-sha2hw",
-    "leansphincs160-sha2hw",
-)
+PARAMS = ("128s", "shrincs", "bonsai", "leansphincs128", "leansphincs160", "128f")
 _TITLES = (
     "SLH-DSA-128s",
     "SHRINCS fallback",
@@ -281,8 +268,6 @@ _TITLES = (
     "leanSPHINCS-128",
     "leanSPHINCS-160 standard",
     "SLH-DSA-128f",
-    "Bonsai on SHA-256",
-    "leanSPHINCS-160 on SHA-256",
 )
 # Networks using each scheme, by parameter set and the hash family they
 # use it with, and that hash's name ("draft of SLH-DSA variants": which
@@ -338,8 +323,6 @@ _DRAFT_OPS = {
     "bonsai": (SIGN, VERIFY),
     "leansphincs128": (SIGN, VERIFY),
     "leansphincs160": (SIGN, VERIFY),
-    "bonsai-sha2hw": (SIGN, VERIFY),
-    "leansphincs160-sha2hw": (SIGN, VERIFY),
 }
 
 # Benchmark name suffix of each timed operation.
@@ -433,8 +416,6 @@ _STEPS = {
     "leansphincs128": (24, 3),
     "leansphincs160": (17, 3),
     "128f": (33, 22),
-    "bonsai-sha2hw": (18, 3),
-    "leansphincs160-sha2hw": (17, 3),
 }
 # The world's SHA-2 backend: the HASH one, or where there is none (the
 # coreapp, the emulator) the software one of the build (SLH_SMALL).
