@@ -28,6 +28,8 @@ default = [
     "shuffle-wots",
     "shuffle-leaves",
     "shuffle-chains",
+    "decode-twice",
+    "memory-check",
     "shrincs",
     "blake2s-unroll",
     "blake2b-unroll",
@@ -125,6 +127,12 @@ harden-counts = []
 harden-copy = []
 harden-poison = []
 harden-lockout = []
+# SLH_DECODE_TWICE: the WOTS digits and leaf positions decoded a second
+# way in the signer and the verifier (slh_config.h says why).
+decode-twice = []
+# SLH_MEMORY_CHECK: the platform's memory-error flags read over each
+# redundant signature (Platform::memory_errors).
+memory-check = []
 # SLH_COUNT_REFUSALS: every refusal of a started session counts.
 count-refusals = []
 # SLH_FAULT_STORE: signing refused at the persistent store's limit.

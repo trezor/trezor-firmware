@@ -18,7 +18,7 @@ const MSG: &[u8] = b"SPHINCS-family benchmark message\0";
 
 #[test]
 fn repeated_faults() {
-    if !config::HAVE_REDUNDANT || !config::WHOLE_UNIT_CHECK {
+    if !config::HAVE_REDUNDANT || !config::WHOLE_UNIT_CHECK || !config::DECODE_TWICE {
         return;
     }
     let fb = FaultBackend::new(FAULT_INNER);

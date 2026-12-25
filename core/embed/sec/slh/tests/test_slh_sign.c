@@ -553,7 +553,7 @@ static int release_checks_test(void) {
 }
 #endif
 
-#if SLH_HAVE_REDUNDANT && SLH_WHOLE_UNIT_CHECK
+#if SLH_HAVE_REDUNDANT && SLH_WHOLE_UNIT_CHECK && SLH_DECODE_TWICE
 // The same fault in every computation of a signature (both passes and the
 // final verification), as a fault whose result depends only on its inputs
 // repeats (docs/core/misc/slh-countermeasures/attacks.md): the checksum's
@@ -1289,7 +1289,7 @@ int main(int argc, char **argv) {
     failed += two_fault_test();
 #if SLH_HAVE_REDUNDANT && (SLH_WHOLE_UNIT_CHECK || SLH_REDUNDANT_PER_STEP)
     failed += release_checks_test();
-#if SLH_HAVE_REDUNDANT && SLH_WHOLE_UNIT_CHECK
+#if SLH_HAVE_REDUNDANT && SLH_WHOLE_UNIT_CHECK && SLH_DECODE_TWICE
     failed += repeat_fault_test();
 #endif
 #endif

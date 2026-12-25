@@ -115,3 +115,5 @@ features, in `rust/trezor-slh/Cargo.toml`).
 | `SLH_FAULT_STORE`, `SLH_FAULT_LIMIT_PERSISTENT` | off, 10 | [persistent lockout](lockout.md#persistent-lockout) |
 | `SLH_SHUFFLE_FORS`, `_WOTS`, `_LEAVES`, `_CHAINS` | on | [shuffles](shuffles.md) |
 | `SLH_RANDOM_DELAYS` (`SLH_JITTER_*_BITS`) | off | [random delays](shuffles.md#random-delays) |
+| `SLH_DECODE_TWICE` | on | the WOTS digits and leaf positions decoded a second way ([attacks](attacks.md#deterministic-faults-in-every-computation)) |
+| `SLH_MEMORY_CHECK` | on | SRAM2's ECC flags read over each signature ([memory errors](surroundings.md#memory-errors)) |

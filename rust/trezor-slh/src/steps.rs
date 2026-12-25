@@ -447,7 +447,9 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     ) -> Result<(), Error> {
         self.clear(plat);
         // Memory errors are counted from here (the final check reads them).
-        plat.memory_begin();
+        if config::MEMORY_CHECK {
+            plat.memory_begin();
+        }
         if config::COUNT_REFUSALS {
             // A refusal whose count a fault skipped.
             plat.state().counted = 0;
@@ -1412,7 +1414,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             // (final-verify) that the signature verifies.
             // No memory error during the signature (read again for the
             // token).
-            let me = plat.memory_errors();
+            let me = memory_errors(plat);
             #[allow(unused_mut)]
             let mut w = OK_WORD
                 .wrapping_add(u32::from(self.d.a.unit ^ all))
@@ -1441,14 +1443,14 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             let w2 = black_box(w);
             let ok = w == OK_WORD && self.units_done() && w2 == ok_word() && agree == 0;
             if ok {
-                self.d.checked_w = CHECKED_W ^ w2 ^ ok_word() ^ agree ^ plat.memory_errors();
+                self.d.checked_w = CHECKED_W ^ w2 ^ ok_word() ^ agree ^ memory_errors(plat);
             }
             return ok;
         }
         let off = self.d.off;
         let mut second = Sha256::digest(&sig[..off]);
         // No memory error during the signature (read again for the token).
-        let mut w = agree_word(&second, &self.d.first).wrapping_add(plat.memory_errors());
+        let mut w = agree_word(&second, &self.d.first).wrapping_add(memory_errors(plat));
         if config::HARDEN_COUNTS {
             // The second pass did every unit once.
             w = w
@@ -1487,7 +1489,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             fault_detected(plat);
         }
         if ok {
-            self.d.checked_w = CHECKED_W ^ w2 ^ ok_word() ^ agree ^ plat.memory_errors();
+            self.d.checked_w = CHECKED_W ^ w2 ^ ok_word() ^ agree ^ memory_errors(plat);
         }
         ok
     }
@@ -1837,12 +1839,23 @@ fn unit_bytes(p: &Params, u: usize) -> usize {
     }
 }
 
+/// The platform's memory-error flags (`memory-check`), 0 without the
+/// check.
+fn memory_errors<P: Platform + ?Sized>(plat: &mut P) -> u32 {
+    if config::MEMORY_CHECK {
+        plat.memory_errors()
+    } else {
+        0
+    }
+}
+
 /// Layer j's tree and leaf, read from the pass's own digest each time, and
 /// read a second way ([`crate::core::positions_diff`]); None: they differ,
 /// a fault (the caller counts it).
 fn pass_pos(p: &Params, ps: &Pass, j: usize) -> Option<(u64, u32)> {
     let pos: Positions = parse_positions(p, &ps.digest);
-    (crate::core::positions_diff(p, &ps.digest, &pos) == 0).then_some((pos.tree[j], pos.leaf[j]))
+    (!config::DECODE_TWICE || crate::core::positions_diff(p, &ps.digest, &pos) == 0)
+        .then_some((pos.tree[j], pos.leaf[j]))
 }
 
 /// FORS tree i: its secret leaf and auth path into out, its root kept in

@@ -62,6 +62,11 @@ on:
         type: boolean
         required: false
         default: false
+      countermeasures:
+        description: "the fault simulation with each countermeasure off in turn (T3W1 secmon, C): what each one stops; report only"
+        type: boolean
+        required: false
+        default: false
       world_emulation:
         description: "run the signers in their world in Unicorn (stack depth and scrub per model; layer 2 of the fault tests)"
         type: boolean
@@ -313,6 +318,66 @@ jobs:
             ${{ runner.temp }}/fisim/*.log
             ${{ runner.temp }}/fisim/*.json5
             ${{ runner.temp }}/fisim/meta.json
+            ${{ runner.temp }}/fisim/summary.md
+          retention-days: 30
+        if: always()
+
+  # The fault simulation with one countermeasure off at a time (by hand: the
+  # input countermeasures): what gets through without it, next to the
+  # fault_sim job's result with all of them. Report only: a hole here is
+  # what the countermeasure is for.
+  countermeasure_sim:
+    name: Without a countermeasure (${{ matrix.switch }})
+    if: github.event_name == 'workflow_dispatch' && inputs.countermeasures
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        # The ones the campaigns exercise. Not here: refusal counting (the
+        # fault_sim job's count-refusals-off entry), the lockout (no
+        # campaign signs twice), SLH_DECODE_TWICE and SLH_MEMORY_CHECK (the
+        # campaigns stub the digits and see no ECC flags: the host tests'
+        # repeated faults hold the first in place).
+        switch:
+          - SLH_FINAL_VERIFY
+          - SLH_HARDEN_INFECT
+          - SLH_HARDEN_COPY
+          - SLH_HARDEN_COUNTS
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/environment
+        with:
+          nix-dev-shell: default
+      - name: Build the fault simulator
+        run: |
+          BINDGEN_EXTRA_CLANG_ARGS="-I$(gcc -print-file-name=include)" \
+            cargo install --git https://github.com/tigger1005/fault_simulator \
+            --rev 54350a62e7cbe44a37a5dc409a50d340c39fcc5b \
+            --root "$RUNNER_TEMP/fault-sim" --bin fault_simulator
+      - name: Build the T3W1 secmon without ${{ matrix.switch }}
+        env:
+          # SLH_COUNT_REFUSALS=1 as the fault_sim job's first entry.
+          SLH_DEFINES_SECURE: SLH_COUNT_REFUSALS=1 ${{ matrix.switch }}=0
+        run: $UV_RUN xtask build secmon -m T3W1 --benchmark --bootloader-devel -p test
+      - name: Fault simulation
+        run: |
+          MODEL=T3W1 SIGNER=c TITLE="T3W1 secmon without ${{ matrix.switch }}" \
+            FAULT_SIM="$RUNNER_TEMP/fault-sim/bin/fault_simulator" \
+            OUT="$RUNNER_TEMP/fisim" $NIX_RUN core/embed/sec/slh/tests/fisim/run.sh || true
+      - name: Summary
+        if: always()
+        run: cat "$RUNNER_TEMP/fisim/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
+        with:
+          name: slh-fault-sim-without-${{ matrix.switch }}
+          path: |
+            ${{ runner.temp }}/fisim/*.log
+            ${{ runner.temp }}/fisim/final/*.log
             ${{ runner.temp }}/fisim/summary.md
           retention-days: 30
         if: always()

@@ -290,6 +290,7 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         && cfg!(feature = "kernel_mode")
         && cfg!(feature = "mcu_stm32u5")
         && cfg!(not(feature = "emulator"))
+        && !define_is("SLH_MEMORY_CHECK", "0")
     {
         lib.add_sources_in_dir_with_attrs("slh", ["stm32u5/slh_memory_ecc.c"], Some(attrs.clone()));
     }

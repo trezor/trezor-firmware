@@ -90,6 +90,13 @@ __attribute__((weak)) void slh_memory_begin(void) {}
 
 __attribute__((weak)) uint32_t slh_memory_errors(void) { return 0; }
 
+// The memory-error flags (SLH_MEMORY_CHECK), 0 without the check.
+#if SLH_MEMORY_CHECK
+#define MEMORY_ERRORS() slh_memory_errors()
+#else
+#define MEMORY_ERRORS() 0u
+#endif
+
 #if SLH_COUNT_REFUSALS
 // A detection marked at the start of every step, cleared by a step that
 // completes or by the detection counted.
@@ -298,8 +305,10 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
                     const uint8_t *top_cache, uint8_t *sig,
                     slh_sign_steps steps) {
   memzero(s, sizeof(*s));
+#if SLH_MEMORY_CHECK
   // Memory errors are counted from here (the final check reads them).
   slh_memory_begin();
+#endif
 #if SLH_COUNT_REFUSALS
   // A refusal whose count a fault skipped.
   g_counted = 0;
@@ -424,10 +433,12 @@ static bool pass_pos(const slh_params *p, const slh_sign_pass *ps, unsigned j,
   parse_positions(p, ps->digest, &pos);
   *tree = pos.tree[j];
   *leaf = pos.leaf[j];
+#if SLH_DECODE_TWICE
   if (positions_diff(p, ps->digest, &pos) != 0) {
     fault_detected();
     return false;
   }
+#endif
   return true;
 }
 
@@ -1115,7 +1126,7 @@ static bool final_check(slh_sign_session *s) {
   uint32_t w = OK_WORD + (uint32_t)(s->a.unit ^ (uint16_t)(p->k + p->d)) +
                (uint32_t)(s->off ^ slh_sig_bytes(p));
   // No memory error during the signature (read again for the token).
-  uint32_t me = slh_memory_errors();
+  uint32_t me = MEMORY_ERRORS();
   w += me;
 #if SLH_FINAL_VERIFY
   uint32_t vr = ~fold_root(s->pk_root, p->n);
@@ -1143,10 +1154,9 @@ static bool final_check(slh_sign_session *s) {
 #endif
 #endif
 #if SLH_FINAL_VERIFY
-  if (ok)
-    s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ vw2 ^ vr2 ^ slh_memory_errors();
+  if (ok) s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ vw2 ^ vr2 ^ MEMORY_ERRORS();
 #else
-  if (ok) s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ slh_memory_errors();
+  if (ok) s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ MEMORY_ERRORS();
 #endif
   return ok;
 #else
@@ -1168,7 +1178,7 @@ static bool final_check(slh_sign_session *s) {
     TEST_HIT(2);
   }
   // No memory error during the signature (read again for the token).
-  uint32_t me = slh_memory_errors();
+  uint32_t me = MEMORY_ERRORS();
   w += me;
   static const volatile uint32_t ok_word = OK_WORD;
   volatile uint32_t w2 = w;  // checked again, from memory
@@ -1195,10 +1205,9 @@ static bool final_check(slh_sign_session *s) {
   if (faulty && msg_unchanged(s)) fault_detected();
 #endif
 #if SLH_HAVE_VERIFY
-  if (ok)
-    s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ vw2 ^ vr2 ^ slh_memory_errors();
+  if (ok) s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ vw2 ^ vr2 ^ MEMORY_ERRORS();
 #else
-  if (ok) s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ slh_memory_errors();
+  if (ok) s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ MEMORY_ERRORS();
 #endif
   return ok;
 #endif

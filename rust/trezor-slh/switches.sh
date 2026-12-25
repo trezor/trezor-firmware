@@ -8,7 +8,7 @@ what=${1:-test}
 shift || true
 # The crate's defaults (128s and SHRINCS), then every scheme on top for the
 # switch combinations.
-DEFAULTS="sha2,shake,verify,redundant,redundancy-per-root,final-verify,harden-infect,harden-counts,harden-copy,harden-poison,harden-lockout,shuffle-fors,shuffle-wots,shuffle-leaves,shuffle-chains,shrincs"
+DEFAULTS="sha2,shake,verify,redundant,redundancy-per-root,final-verify,harden-infect,harden-counts,harden-copy,harden-poison,harden-lockout,shuffle-fors,shuffle-wots,shuffle-leaves,shuffle-chains,decode-twice,memory-check,shrincs"
 BASE="$DEFAULTS,bonsai,leansphincs160,leansphincs128,p128-24,stm32-hash"
 NOUNIT="${BASE/redundancy-per-root,/},redundancy-signature"
 FW_LIMITS="SLH_MAX_N=16 SLH_MAX_K=14 SLH_MAX_TREE_H=13 SLH_MAX_WOTS_LEN=35"
@@ -35,6 +35,8 @@ CONFIGS=(
   "no-infect|${BASE/harden-infect,/}"
   "no-counts|${BASE/harden-counts,/}"
   "no-copy|${BASE/harden-copy,/}"
+  "no-decode-twice|${BASE/decode-twice,/}"
+  "no-memory-check|${BASE/memory-check,/}"
   "no-poison|${BASE/harden-poison,/}"
   "no-lockout|${BASE/harden-lockout,/}"
   "no-redundant|sha2,shake,verify,shuffle-wots,shuffle-leaves,shuffle-chains,shrincs,bonsai,leansphincs160,leansphincs128,stm32-hash"

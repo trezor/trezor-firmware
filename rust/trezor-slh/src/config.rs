@@ -13,6 +13,8 @@
 //! | `SLH_HARDEN_INFECT`       | SLH_FAULT_HARDENING (1)          | `harden-infect`      | on      |
 //! | `SLH_HARDEN_COUNTS`       | 1                                | `harden-counts`      | on      |
 //! | `SLH_HARDEN_COPY`         | 1                                | `harden-copy`        | on      |
+//! | `SLH_DECODE_TWICE`        | 1                                | `decode-twice`       | on      |
+//! | `SLH_MEMORY_CHECK`        | 1                                | `memory-check`       | on      |
 //! | `SLH_HARDEN_POISON`       | 1                                | `harden-poison`      | on      |
 //! | `SLH_HARDEN_LOCKOUT`      | 1                                | `harden-lockout`     | on      |
 //! | `SLH_COUNT_REFUSALS`      | 0 (forced 0 without the lockout) | `count-refusals`     | off     |
@@ -81,6 +83,10 @@ pub const HARDEN_INFECT: bool = cfg!(slh_harden_infect);
 pub const HARDEN_COUNTS: bool = cfg!(slh_harden_counts);
 /// `SLH_HARDEN_COPY`.
 pub const HARDEN_COPY: bool = cfg!(slh_harden_copy);
+/// `SLH_DECODE_TWICE`.
+pub const DECODE_TWICE: bool = cfg!(slh_decode_twice);
+/// `SLH_MEMORY_CHECK`.
+pub const MEMORY_CHECK: bool = cfg!(slh_memory_check);
 /// `SLH_HARDEN_POISON`.
 pub const HARDEN_POISON: bool = cfg!(slh_harden_poison);
 /// `SLH_HARDEN_LOCKOUT`.

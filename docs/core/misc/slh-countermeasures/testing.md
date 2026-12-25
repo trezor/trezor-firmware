@@ -103,6 +103,17 @@ positive control) or of one whose verification returned early (the root
 left at PK.root's complement; a stub returning 0 made a skipped XOR look
 like a release, an artefact).
 
+### Without a countermeasure
+
+By hand (workflow input `countermeasures`, report only): the T3W1 secmon
+built with one countermeasure off at a time (`SLH_FINAL_VERIFY`,
+`SLH_HARDEN_INFECT`, `SLH_HARDEN_COPY`, `SLH_HARDEN_COUNTS`) through the
+same campaigns, the final step and the skipped calls included: what each
+one stops. The others are not simulated: refusal counting has its own
+`fault_sim` entry, the lockout needs more than one signature, and the
+campaigns stub the digits and see no ECC flags (`SLH_DECODE_TWICE` is held
+by the repeated-fault tests below).
+
 ### Repeated deterministic faults
 
 The fault simulation starts from one corrupted unit; a fault whose result

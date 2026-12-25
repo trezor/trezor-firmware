@@ -262,6 +262,7 @@ static void fault_detected(void);  // with the steps (slh_steps.c)
 uint32_t slh_test_repeat, slh_test_repeat_hits;
 #endif
 
+#if SLH_DECODE_TWICE
 // The digits decoded a second, different way: one bit at a time from src
 // (msg for WOTS, the encoding for WOTS+C, from bit off), the checksum
 // digits straight from the sum, without the shift wots_digits applies
@@ -298,6 +299,7 @@ static uint32_t digits_diff(const slh_params *p, const uint8_t *src,
   }
   return d | (i ^ len2);
 }
+#endif
 
 // Chain lengths for msg. WOTS: base w digits and checksum, as FIPS 205.
 // WOTS+C: grinds a 4-byte counter (written to ctr) until the encoding's
@@ -330,10 +332,12 @@ static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
     for (unsigned i = 0; i < len2; i++) {
       digits[len1 + i] = (uint8_t)bits(cb + 4 - cbytes, i * lw, lw);
     }
+#if SLH_DECODE_TWICE
     if (digits_diff(p, msg, 0, digits) != 0) {
       fault_detected();
       return false;
     }
+#endif
     return true;
   }
   slh_adrs a;
@@ -372,10 +376,12 @@ static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
       }
     }
     if (sum == WOTSC_SUM(p)) {
+#if SLH_DECODE_TWICE
       if (digits_diff(p, enc, WOTSC_ZERO(p), digits) != 0) {
         fault_detected();
         return false;
       }
+#endif
       memcpy(ctr, in + p->n, 4);
       return true;
     }
@@ -512,10 +518,12 @@ static bool wots_pk_from_sig(const slh_params *p, const slh_hash_ctx *hc,
       sum += digits[i];
     }
     if (sum != WOTSC_SUM(p)) return false;
+#if SLH_DECODE_TWICE
     if (digits_diff(p, enc, WOTSC_ZERO(p), digits) != 0) {
       fault_detected();
       return false;
     }
+#endif
   }
   slh_adrs a, pk;
   wots_adrs(hc, &a, SLH_ADRS_WOTS_HASH, layer, tree, keypair);
@@ -870,6 +878,7 @@ static void parse_positions(const slh_params *p, const uint8_t *digest,
   }
 }
 
+#if SLH_DECODE_TWICE
 // nbits of digest from bit at, one bit at a time (positions_diff).
 static uint64_t bits_slow(const uint8_t *digest, size_t at, unsigned nbits) {
   uint64_t v = 0;
@@ -917,6 +926,7 @@ static uint32_t positions_diff(const slh_params *p, const uint8_t *digest,
   }
   return d | (l ^ p->d);
 }
+#endif
 
 // Whether every layer's leaf lies in its kept subtree. A pruned signer
 // grinds R until it does; the verifier reads full indices and never knows.
@@ -1049,10 +1059,12 @@ static bool verify_root(const slh_params *p, const slh_hash_vt *vt,
   const uint8_t *in = sig + n;
   positions pos;
   parse_positions(p, digest, &pos);
+#if SLH_DECODE_TWICE
   if (positions_diff(p, digest, &pos) != 0) {
     fault_detected();
     return false;
   }
+#endif
   uint8_t node[SLH_MAX_N];
 
   slh_adrs roots;

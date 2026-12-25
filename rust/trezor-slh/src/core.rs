@@ -592,7 +592,7 @@ pub(crate) fn wots_digits<B: Backend + ?Sized>(
         {
             *c = 0;
         }
-        return (digits_diff(p, msg, 0, digits) == 0).then_some(0);
+        return (!config::DECODE_TWICE || digits_diff(p, msg, 0, digits) == 0).then_some(0);
     }
     let a = wots_adrs(b, types::WOTSC_ENCODE, layer, tree, keypair);
     let mut input = [0u8; MAX_N + 4];
@@ -634,7 +634,8 @@ fn wotsc_encode(p: &Params, enc: &[u8], digits: &mut [u8; MAX_WOTS_LEN]) -> bool
             sum += u32::from(*d);
         }
     }
-    sum == u32::from(p.wotsc_sum) && digits_diff(p, enc, zero, digits) == 0
+    sum == u32::from(p.wotsc_sum)
+        && (!config::DECODE_TWICE || digits_diff(p, enc, zero, digits) == 0)
 }
 
 /// Signs msg with key pair (layer, tree, keypair); sig gets [counter] and
@@ -1582,7 +1583,7 @@ fn verify_root<B: Backend + ?Sized>(
     let d = digest.get_mut(..p.digest_bytes())?;
     h_msg(p, b, hc, take(&mut sig, n)?, pk_root, msg, d).ok()?;
     let pos = parse_positions(p, d);
-    if positions_diff(p, d, &pos) != 0 {
+    if config::DECODE_TWICE && positions_diff(p, d, &pos) != 0 {
         return None;
     }
 

@@ -154,6 +154,8 @@ fn main() {
             "shuffle-leaves" => ("SLH_SHUFFLE_LEAVES", true),
             "shuffle-chains" => ("SLH_SHUFFLE_CHAINS", true),
             "random-delays" => ("SLH_RANDOM_DELAYS", false),
+            "decode-twice" => ("SLH_DECODE_TWICE", true),
+            "memory-check" => ("SLH_MEMORY_CHECK", true),
             _ => unreachable!("{feature}"),
         };
         f(feature)
@@ -242,6 +244,8 @@ fn main() {
         ("slh_shuffle_chains", cm("shuffle-chains")),
         ("slh_shuffle_any", shuffle_any),
         ("slh_random_delays", cm("random-delays")),
+        ("slh_decode_twice", cm("decode-twice")),
+        ("slh_memory_check", cm("memory-check")),
         (
             "slh_need_rng",
             cm("random-delays") || (redundant && infect) || shuffle_any,

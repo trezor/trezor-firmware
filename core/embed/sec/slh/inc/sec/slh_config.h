@@ -322,6 +322,24 @@
 #ifndef SLH_FAULT_LIMIT
 #define SLH_FAULT_LIMIT 3
 #endif
+// The WOTS digits and the leaf positions decoded a second, different way,
+// in the signer and in the verifier (digits_diff, positions_diff, in
+// slh_sign.c); a difference refuses and counts. They are derived at a fixed
+// point of each unit in both passes and again by the final verification, so
+// a fault whose result depends only on its inputs (a skipped shift, a
+// skipped store) repeats in all three and the comparisons agree; with this
+// each of the three needs a second fault
+// (docs/core/misc/slh-countermeasures/attacks.md).
+#ifndef SLH_DECODE_TWICE
+#define SLH_DECODE_TWICE 1
+#endif
+// The platform's memory-error flags read over each redundant signature
+// (slh_memory_begin, slh_memory_errors: SRAM2's ECC on the STM32U5); an
+// error refuses and counts. A double-bit laser flip that ECC detects but
+// nothing reported went into the signature.
+#ifndef SLH_MEMORY_CHECK
+#define SLH_MEMORY_CHECK 1
+#endif
 // Every refusal of a started signing session counts toward the lockout,
 // fail-closed. Each step first marks a detection pending, cleared only by
 // a step that completes; a refusal counts it at once, and one whose count

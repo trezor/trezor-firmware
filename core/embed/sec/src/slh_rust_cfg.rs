@@ -64,6 +64,8 @@ fn slh_rust_ecc() -> bool {
         && cfg!(feature = "kernel_mode")
         && cfg!(feature = "mcu_stm32u5")
         && cfg!(not(feature = "emulator"))
+        && !std::env::var("SLH_DEFINES_SECURE")
+            .is_ok_and(|d| d.split_whitespace().any(|x| x == "SLH_MEMORY_CHECK=0"))
 }
 
 /// Writes OUT_DIR/slh_rust_gen.rs: the glue (template: sec/src/slh_rust.rs)
