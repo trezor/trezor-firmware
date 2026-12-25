@@ -1,6 +1,7 @@
 from micropython import const
 from typing import TYPE_CHECKING
 
+from trezor import utils
 from trezor.enums import OutputScriptType
 from trezor.wire import DataError, ProcessError
 
@@ -8,7 +9,7 @@ from apps.common import safety_checks
 
 from ..common import CHANGE_OUTPUT_TO_INPUT_SCRIPT_TYPES, input_is_external_unverified
 from ..keychain import validate_path_against_script_type
-from . import layout, tx_weight
+from . import NO_POLICIES, layout, tx_weight
 from .tx_info import OriginalTxInfo
 
 if TYPE_CHECKING:
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from apps.common.payment_request import PaymentRequestVerifier
 
     from ..authorization import CoinJoinAuthorization
+    from . import RegisteredPolicies
     from .bitcoin import Bitcoin
     from .tx_info import TxInfo
 
@@ -31,9 +33,15 @@ if TYPE_CHECKING:
 # an Authorization object to verify that the user authorized a transaction with
 # these parameters to be executed.
 class Approver:
-    def __init__(self, tx: SignTx, coin: CoinInfo) -> None:
+    def __init__(
+        self,
+        tx: SignTx,
+        coin: CoinInfo,
+        registered_policies: RegisteredPolicies = NO_POLICIES,
+    ) -> None:
         self.coin = coin
-        self.weight = tx_weight.TxWeightCalculator()
+        self.registered_policies = registered_policies
+        self.weight = tx_weight.TxWeightCalculator(registered_policies)
         self.payment_req_verifier: PaymentRequestVerifier | None = None
 
         # amounts in the current transaction
@@ -153,8 +161,13 @@ class BasicApprover(Approver):
     # the maximum number of change-outputs allowed without user confirmation
     MAX_SILENT_CHANGE_COUNT = 2
 
-    def __init__(self, tx: SignTx, coin: CoinInfo) -> None:
-        super().__init__(tx, coin)
+    def __init__(
+        self,
+        tx: SignTx,
+        coin: CoinInfo,
+        registered_policies: RegisteredPolicies = NO_POLICIES,
+    ) -> None:
+        super().__init__(tx, coin, registered_policies)
         self.change_count = 0  # the number of change-outputs
         self.foreign_address_confirmed = False
         self.chunkify = bool(tx.chunkify)
@@ -178,13 +191,22 @@ class BasicApprover(Approver):
             raise ProcessError("Transaction has changed during signing")
 
     async def _add_output(self, txo: TxOutput, script_pubkey: AnyBytes) -> None:
-        if txo.address_n and not validate_path_against_script_type(
-            self.coin,
-            address_n=txo.address_n,
-            script_type=CHANGE_OUTPUT_TO_INPUT_SCRIPT_TYPES[txo.script_type],
-            multisig=bool(txo.multisig),
-        ):
-            await layout.confirm_foreign_address(txo.address_n)
+        paths = []
+        if txo.address_n:
+            paths.append(txo.address_n)
+        elif utils.USE_MINISCRIPT and txo.miniscript:
+            policy = self.registered_policies[txo.miniscript.policy_index]
+            paths.extend(policy.own_paths(txo.miniscript.derivation))
+
+        for path in paths:
+            if not validate_path_against_script_type(
+                self.coin,
+                address_n=path,
+                script_type=CHANGE_OUTPUT_TO_INPUT_SCRIPT_TYPES[txo.script_type],
+                multisig=bool(txo.multisig),
+                miniscript=bool(txo.miniscript),
+            ):
+                await layout.confirm_foreign_address(path)
 
         await super()._add_output(txo, script_pubkey)
 
@@ -328,6 +350,7 @@ class BasicApprover(Approver):
         orig_txs: list[OriginalTxInfo],
         signer: Bitcoin | None,
     ) -> None:
+        from trezor import TR
         from trezor.wire import NotEnoughFunds
 
         coin = self.coin  # local_cache_attribute
@@ -349,8 +372,14 @@ class BasicApprover(Approver):
 
         total = self.total_in - self.change_out
         spending = total - self.external_in
+        # tx size can be over-estimated in Miniscript
         tx_size_vB = self.weight.get_virtual_size()
         fee_rate = fee / tx_size_vB
+        fee_rate_label = (
+            TR.confirm_total__min_fee_rate
+            if self.registered_policies
+            else TR.confirm_total__fee_rate
+        )
         # fee_threshold = (coin.maxfee per byte * tx size)
         fee_threshold = (coin.maxfee_kb / 1000) * tx_size_vB
 
@@ -431,7 +460,7 @@ class BasicApprover(Approver):
                 await layout.confirm_total(
                     total,
                     fee,
-                    fee_rate,
+                    (fee_rate_label, fee_rate),
                     coin,
                     amount_unit,
                     tx_info.change_detector.wallet_path.get_path(),
@@ -467,6 +496,7 @@ class CoinJoinApprover(Approver):
         self.coordination_fee_base = 0
 
         # Upper bound on the user's contribution to the weight of the transaction.
+        # Doesn't support Miniscript.
         self.our_weight = tx_weight.TxWeightCalculator()
 
     async def add_internal_input(self, txi: TxInput, node: bip32.HDNode) -> None:

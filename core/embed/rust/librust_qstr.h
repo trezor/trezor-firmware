@@ -371,6 +371,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_confirm_summary;
   MP_QSTR_confirm_thp_pairing;
   MP_QSTR_confirm_total__fee_rate;
+  MP_QSTR_confirm_total__min_fee_rate;
   MP_QSTR_confirm_total__title_fee;
   MP_QSTR_confirm_total__title_sending_from;
   MP_QSTR_confirm_trade;
@@ -563,6 +564,7 @@ static void _librust_qstrs(void) {
   MP_QSTR_max_len;
   MP_QSTR_max_ms;
   MP_QSTR_max_rounds;
+  MP_QSTR_max_weight_to_satisfy;
   MP_QSTR_menu__turn_off;
   MP_QSTR_menu_title;
   MP_QSTR_message_in;

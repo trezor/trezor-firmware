@@ -300,6 +300,7 @@ class TR:
     coinjoin__title_progress: str = "Coinjoin in progress..."
     coinjoin__waiting_for_others: str = "Waiting for others..."
     confirm_total__fee_rate: str = "Fee rate"
+    confirm_total__min_fee_rate: str = "Min. fee rate"
     confirm_total__title_fee: str = "Fee info"
     confirm_total__title_sending_from: str = "Sending from"
     debug__loading_seed: str = "Loading seed"
