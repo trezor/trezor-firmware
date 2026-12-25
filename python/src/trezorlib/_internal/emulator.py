@@ -29,7 +29,6 @@ from pathlib import Path
 from typing import Any, TextIO, cast
 
 from ..debuglink import DebugLinkNotFound, TrezorTestContext
-from ..transport import Transport
 from ..transport.udp import UdpTransport
 
 LOG = logging.getLogger(__name__)
@@ -238,7 +237,7 @@ class Emulator:
             self.logfile = self.profile_dir / "trezor.log"
 
         # Using `client` property instead to assert `not None`
-        self._client: TrezorTestContext | None = None
+        self._test_ctx: TrezorTestContext | None = None
         self.process: subprocess.Popen | None = None
 
         self.port = 21324
@@ -256,9 +255,9 @@ class Emulator:
 
         (it is not None between `start()` and `stop()` calls)
         """
-        if self._client is None:
+        if self._test_ctx is None:
             raise RuntimeError
-        return self._client
+        return self._test_ctx
 
     def make_args(self) -> list[str]:
         return []
@@ -321,11 +320,7 @@ class Emulator:
             env=env,
         )
 
-    def start(
-        self,
-        transport: UdpTransport | None = None,
-        debug_transport: Transport | None = None,
-    ) -> None:
+    def start(self, *, _live_test_ctx: TrezorTestContext | None = None) -> None:
         if self.process:
             if self.process.poll() is not None:
                 # process has died, stop and start again
@@ -335,7 +330,7 @@ class Emulator:
                 # process is running, no need to start again
                 return
 
-        self.transport = transport or self._get_transport()
+        self.transport = self._get_transport()
         self.process = self._launch_process()
         _RUNNING_PIDS.add(self.process)
         try:
@@ -350,19 +345,22 @@ class Emulator:
         (self.profile_dir / "trezor.port").write_text(str(self.port) + "\n")
 
         try:
-            self._client = TrezorTestContext(
-                transport=self.transport,
-                auto_interact=self.auto_interact,
-                debug_transport=debug_transport,
-            )
+            if _live_test_ctx is not None:
+                _live_test_ctx.reset_instance()
+                self._test_ctx = _live_test_ctx
+            else:
+                self._test_ctx = TrezorTestContext(
+                    transport=self.transport,
+                    auto_interact=self.auto_interact,
+                )
         except DebugLinkNotFound as e:
             # Don't fail `start()` to allow non-debug emulator sanity test.
             LOG.warning("DebugLink not found: %s", e)
 
     def stop(self) -> None:
-        if self._client:
-            self._client.transport.close()
-        self._client = None
+        if self._test_ctx:
+            self._test_ctx.transport.close()
+        self._test_ctx = None
 
         if self.process:
             LOG.info("Terminating emulator...")
@@ -385,9 +383,9 @@ class Emulator:
         # preserving the recording directory between restarts
         self.restart_amount += 1
         prev_screenshot_dir = self.client.debug.screenshot_recording_dir
-        debug_transport = self.client.debug.transport
+        _live_test_ctx = self.client
         self.stop()
-        self.start(transport=self.transport, debug_transport=debug_transport)
+        self.start(_live_test_ctx=_live_test_ctx)
         if prev_screenshot_dir:
             self.client.debug.start_recording(
                 prev_screenshot_dir, refresh_index=self.restart_amount

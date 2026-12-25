@@ -126,8 +126,7 @@ def test_authenticate_device_tropic(
     )
 
 
-@pytest.fixture(scope="function")
-def proof_sizes(session: Session) -> messages.AuthenticityProofSizes:
+def get_proof_sizes(session: Session) -> messages.AuthenticityProofSizes:
     """Fetch AuthenticityProof sizes, for testing invalid subsequent requests."""
     if not session.features.bootloader_locked:
         pytest.xfail("unlocked bootloader")
@@ -140,9 +139,8 @@ def proof_sizes(session: Session) -> messages.AuthenticityProofSizes:
 
 
 @pytest.mark.models(["safe3", "safe5"], reason="No tropic signature")
-def test_authenticate_device_no_signature(
-    session: Session, proof_sizes: messages.AuthenticityProofSizes
-) -> None:
+def test_authenticate_device_no_signature(session: Session) -> None:
+    proof_sizes = get_proof_sizes(session)
     assert proof_sizes.tropic_signature is None
     assert proof_sizes.tropic_certificates == []
 
@@ -158,9 +156,8 @@ def test_authenticate_device_no_signature(
         )
 
 
-def test_authenticate_device_no_certificate(
-    session: Session, proof_sizes: messages.AuthenticityProofSizes
-) -> None:
+def test_authenticate_device_no_certificate(session: Session) -> None:
+    proof_sizes = get_proof_sizes(session)
     # use wrong index when requesting a certificate
     with pytest.raises(exceptions.TrezorFailure, match="DataError: No certificate"):
         session.call(
@@ -173,9 +170,8 @@ def test_authenticate_device_no_certificate(
         )
 
 
-def test_authenticate_device_invalid_range_size(
-    session: Session, proof_sizes: messages.AuthenticityProofSizes
-) -> None:
+def test_authenticate_device_invalid_range_size(session: Session) -> None:
+    proof_sizes = get_proof_sizes(session)
     # use wrong chunk range size
     with pytest.raises(
         exceptions.TrezorFailure, match="DataError: Invalid chunk range"
@@ -190,9 +186,8 @@ def test_authenticate_device_invalid_range_size(
         )
 
 
-def test_authenticate_device_invalid_range_offset(
-    session: Session, proof_sizes: messages.AuthenticityProofSizes
-) -> None:
+def test_authenticate_device_invalid_range_offset(session: Session) -> None:
+    proof_sizes = get_proof_sizes(session)
     # use wrong chunk range offset
     with pytest.raises(
         exceptions.TrezorFailure, match="DataError: Invalid chunk range"
@@ -229,9 +224,8 @@ def test_certificate_subject_serial_numbers_match(
     assert optiga_sn == tropic_sn == mcu_sn
 
 
-def test_authenticate_device_unexpected(
-    session: Session, proof_sizes: messages.AuthenticityProofSizes
-) -> None:
+def test_authenticate_device_unexpected(session: Session) -> None:
+    _ = get_proof_sizes(session)
     session.client.ping("Should stop AuthenticityProof streaming")
 
     with pytest.raises(
