@@ -3,7 +3,7 @@ use super::super::firmware::{
     ActionBar, Header, Hint, ShortMenuVec, TextScreen, TextScreenMsg, VerticalMenu,
     VerticalMenuScreen, VerticalMenuScreenMsg,
 };
-use super::super::theme;
+use super::super::theme::{self, Gradient};
 use super::util::single_page;
 use crate::micropython::{Error, Obj};
 use crate::strutil::TString;
@@ -64,7 +64,10 @@ pub fn new_confirm_value_intro(
         confirm_button_label.unwrap_or(TR::sign_message__confirm_without_review.into()),
     );
     if hold {
-        confirm_button = confirm_button.with_long_press(theme::CONFIRM_HOLD_DURATION);
+        confirm_button = confirm_button
+            .with_long_press(theme::CONFIRM_HOLD_DURATION)
+            .styled(theme::button_confirm())
+            .with_gradient(Gradient::SignGreen);
     }
 
     let value = if value != Obj::const_none() {

@@ -511,6 +511,7 @@ impl FirmwareUI for UIEckhart {
             Button::with_text(verb)
                 .with_long_press(theme::CONFIRM_HOLD_DURATION)
                 .styled(button_confirm())
+                .with_gradient(Gradient::SignGreen)
         } else if let Some(verb) = verb {
             Button::with_text(verb)
         } else {

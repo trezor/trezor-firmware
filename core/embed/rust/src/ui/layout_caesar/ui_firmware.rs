@@ -177,7 +177,11 @@ impl FirmwareUI for UICaesar {
         content_in_button_page(
             title,
             paragraphs,
-            verb.unwrap_or(TR::buttons__confirm.into()),
+            verb.unwrap_or(if hold {
+                TR::buttons__hold_to_confirm.into()
+            } else {
+                TR::buttons__confirm.into()
+            }),
             verb_cancel,
             hold,
             // `info` is a menu with choices how to continue the flow
