@@ -1,5 +1,5 @@
 use crate::io::BinaryData;
-use crate::ui::component::{Component, Event, EventCtx, Never};
+use crate::ui::component::{Component, Event, EventCtx};
 use crate::ui::geometry::{Alignment2D, Rect};
 use crate::ui::shape;
 use crate::ui::shape::Renderer;
@@ -21,7 +21,7 @@ impl Jpeg {
 }
 
 impl Component for Jpeg {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.area = bounds;

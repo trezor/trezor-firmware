@@ -1,10 +1,12 @@
+use core::fmt::NumBuffer;
+
 use sys::time::Duration;
 
 use super::super::super::constant::SCREEN;
 use super::super::component::{Button, ButtonMsg};
 use super::super::{fonts, theme};
 use super::{ActionBar, ActionBarMsg, Header, HeaderMsg};
-use crate::strutil::{self, plural_form, ShortString, TString};
+use crate::strutil::{plural_form, ShortString, TString};
 use crate::translations::TR;
 use crate::ui::component::swipe_detect::SwipeConfig;
 use crate::ui::component::{Component, Event, EventCtx, Label, Maybe, Timer};
@@ -277,39 +279,37 @@ impl<T: ValueInput> ValueInputDialog<T> {
     }
 
     fn render_number<'s>(&'s self, target: &mut impl Renderer<'s>) {
-        let mut buf = [0u8; 3];
-
         let (num, label) = self.value_input.repr();
+        let mut buf = NumBuffer::new();
+        let num_str = num.format_into(&mut buf);
 
-        if let Some(num_str) = strutil::format_i64(i64::from(num), &mut buf) {
-            let num_font = fonts::FONT_SATOSHI_EXTRALIGHT_72;
-            let label_font = fonts::FONT_SATOSHI_REGULAR_22;
+        let num_font = fonts::FONT_SATOSHI_EXTRALIGHT_72;
+        let label_font = fonts::FONT_SATOSHI_REGULAR_22;
 
-            let mut num_offset = Offset::y(num_font.allcase_text_height() / 2);
-            if label.is_some() {
-                num_offset = num_offset.sub(Offset::y(
-                    label_font.allcase_text_height() / 2 + Self::LABEL_OFFSET,
-                ));
-            }
-            shape::Text::new(self.area.center().ofs(num_offset), num_str, num_font)
-                .with_align(Alignment::Center)
-                .with_fg(theme::GREY)
-                .render(target);
+        let mut num_offset = Offset::y(num_font.allcase_text_height() / 2);
+        if label.is_some() {
+            num_offset = num_offset.sub(Offset::y(
+                label_font.allcase_text_height() / 2 + Self::LABEL_OFFSET,
+            ));
+        }
+        shape::Text::new(self.area.center().ofs(num_offset), num_str, num_font)
+            .with_align(Alignment::Center)
+            .with_fg(theme::GREY)
+            .render(target);
 
-            if let Some(label) = label {
-                let label_offset = num_offset.add(Offset::y(
-                    label_font.allcase_text_height() + Self::LABEL_OFFSET,
-                ));
+        if let Some(label) = label {
+            let label_offset = num_offset.add(Offset::y(
+                label_font.allcase_text_height() + Self::LABEL_OFFSET,
+            ));
 
-                shape::Text::new(
-                    self.area.center().ofs(label_offset),
-                    label.as_str(),
-                    label_font,
-                )
-                .with_align(Alignment::Center)
-                .with_fg(theme::GREY)
-                .render(target);
-            }
+            shape::Text::new(
+                self.area.center().ofs(label_offset),
+                label.as_str(),
+                label_font,
+            )
+            .with_align(Alignment::Center)
+            .with_fg(theme::GREY)
+            .render(target);
         }
     }
 }

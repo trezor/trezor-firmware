@@ -4,7 +4,7 @@ use ufmt::uwrite;
 
 use super::super::{fonts, theme};
 use crate::strutil::TString;
-use crate::ui::component::{Component, Event, EventCtx, Never, Paginate};
+use crate::ui::component::{Component, Event, EventCtx, Paginate};
 use crate::ui::display::Font;
 use crate::ui::geometry::{Offset, Rect};
 use crate::ui::shape::{self, Renderer};
@@ -35,7 +35,7 @@ impl<'a> ShareWords<'a> {
 }
 
 impl<'a> Component for ShareWords<'a> {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.area = bounds;

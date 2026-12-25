@@ -1,7 +1,7 @@
 use super::text::TextStyle;
 use super::TextLayout;
 use crate::strutil::TString;
-use crate::ui::component::{Component, Event, EventCtx, Never};
+use crate::ui::component::{Component, Event, EventCtx};
 use crate::ui::display::Font;
 use crate::ui::geometry::{Alignment, Insets, Offset, Point, Rect};
 use crate::ui::shape::Renderer;
@@ -112,7 +112,7 @@ impl<'a> Label<'a> {
 }
 
 impl Component for Label<'_> {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         let height = self

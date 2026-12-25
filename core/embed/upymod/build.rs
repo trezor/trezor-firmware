@@ -826,8 +826,8 @@ impl<'a> MpyBuilder<'a> {
         let mut cmd = std::process::Command::new("make");
         cmd.args(["-j", &parallel_job_count.to_string()])
             .args(["-C", &source_dir.to_string_lossy()])
-            .arg(format!("BUILD={}", &build_dir.to_string_lossy()))
-            .env("INC", format!("-I{}", &mpycross_include.to_string_lossy()));
+            .arg(format!("BUILD={}", build_dir.to_string_lossy()))
+            .env("INC", format!("-I{}", mpycross_include.to_string_lossy()));
 
         let cmd_output = cmd
             .output()

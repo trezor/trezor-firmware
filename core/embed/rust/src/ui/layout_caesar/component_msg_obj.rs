@@ -11,7 +11,7 @@ use crate::ui::component::paginated::{PageMsg, Paginate};
 use crate::ui::component::text::paragraphs::{
     Checklist, ParagraphSource, ParagraphVecLong, Paragraphs,
 };
-use crate::ui::component::{FlowMsg, MsgMap, Never, Timeout};
+use crate::ui::component::{FlowMsg, MsgMap, Timeout};
 use crate::ui::layout::obj::ComponentMsgObj;
 use crate::ui::layout::result::{BACK, CANCELLED, CONFIRMED, INFO};
 
@@ -121,7 +121,7 @@ impl ComponentMsgObj for NumberInput {
 /// Layout returned by `show_checklist`: the checklist of backup steps with an
 /// optional back button (up arrow) in place of the cancel button.
 pub type ChecklistScreen =
-    MsgMap<ButtonPage<Checklist<ParagraphVecLong<'static>>>, fn(PageMsg<Never>) -> Option<FlowMsg>>;
+    MsgMap<ButtonPage<Checklist<ParagraphVecLong<'static>>>, fn(PageMsg<!>) -> Option<FlowMsg>>;
 
 impl ComponentMsgObj for ChecklistScreen {
     fn msg_try_into_obj(&self, msg: Self::Msg) -> Result<Obj, Error> {

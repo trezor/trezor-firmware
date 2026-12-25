@@ -1,3 +1,5 @@
+use core::fmt::NumBuffer;
+
 use heapless::String;
 
 #[cfg(feature = "micropython")]
@@ -20,43 +22,12 @@ pub fn hexlify(data: &[u8], buffer: &mut [u8]) {
     }
 }
 
-pub fn format_i64(num: i64, buffer: &mut [u8]) -> Option<&str> {
-    let mut i = 0;
-    let mut num = num;
-    let negative = if num < 0 {
-        num = -num;
-        true
-    } else {
-        false
-    };
-
-    while num > 0 && i < buffer.len() {
-        buffer[i] = b'0' + ((num % 10) as u8);
-        num /= 10;
-        i += 1;
-    }
-    match i {
-        0 => Some("0"),
-        _ if num > 0 => None,
-        _ if negative && i == buffer.len() => None,
-        _ => {
-            if negative {
-                buffer[i] = b'-';
-                i += 1;
-            }
-            let result = &mut buffer[..i];
-            result.reverse();
-            Some(unsafe { core::str::from_utf8_unchecked(result) })
-        }
-    }
-}
-
 /// Formats a BLE pairing code as a zero-padded string with spaces between
 /// digits. Adds an extra space after the 3rd digit for improved readability.
 /// Example: code=123, width=6 produces "0 0 0   1 2 3"
 pub fn format_pairing_code(code: u32, width: usize) -> ShortString {
-    let mut buf = [0; 20];
-    let code_str = unwrap!(format_i64(code.into(), &mut buf));
+    let mut buf = NumBuffer::new();
+    let code_str = code.format_into(&mut buf);
 
     let mut formatted_code = ShortString::new();
     let padding = width.saturating_sub(code_str.len());

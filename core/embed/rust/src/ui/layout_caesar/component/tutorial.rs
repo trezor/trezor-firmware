@@ -9,7 +9,7 @@ use crate::strutil::TString;
 use crate::translations::TR;
 use crate::ui::component::base::AttachType;
 use crate::ui::component::text::op::OpTextLayout;
-use crate::ui::component::{Component, Event, EventCtx, FormattedText, Never, Pad, PageMsg};
+use crate::ui::component::{Component, Event, EventCtx, FormattedText, Pad, PageMsg};
 use crate::ui::event::{ButtonEvent, PhysicalButton};
 use crate::ui::geometry::Rect;
 use crate::ui::shape::Renderer;
@@ -54,7 +54,7 @@ enum Content {
 }
 
 enum ContentMsg {
-    Page(PageMsg<Never>),
+    Page(PageMsg<!>),
     Menu(ChoiceMsg<usize>),
 }
 
@@ -160,73 +160,73 @@ impl Tutorial {
     }
 
     fn content(screen: Screen) -> Content {
-        let page = match screen {
-            Screen::Welcome => framed(
+        // Only `PageSpec` is chosen per screen, the page is built once. Building
+        // a whole page in each arm made rustc nightly-2026-12-18 reserve stack
+        // for every arm, 13 KB of the 16 KB stack of T2B1.
+        let spec = match screen {
+            Screen::Welcome => PageSpec::new(
                 Some(TR::tutorial__title_welcome),
-                text(&[TR::tutorial__lets_begin])
-                    .with_menu_nav(MenuNav::Close)
-                    .with_confirm_btn(Some(ButtonDetails::scroll_down_wide())),
-            ),
-            Screen::Skip => framed(
+                &[TR::tutorial__lets_begin],
+            )
+            .with_menu_nav(MenuNav::Close)
+            .with_confirm_btn(Some(ButtonDetails::scroll_down_wide())),
+            Screen::Skip => PageSpec::new(
                 Some(TR::tutorial__title_skip),
-                text(&[TR::tutorial__sure_you_want_skip])
-                    .with_cancel_btn(Some(ButtonDetails::left_arrow_icon()))
-                    .with_confirm_btn(Some(button_text(TR::buttons__skip))),
-            ),
-            Screen::Buttons => framed(
-                None,
-                text(&[TR::tutorial__use_trezor])
-                    .with_menu_nav(MenuNav::ChoiceMenu)
-                    .with_confirm_btn(Some(button_text(TR::buttons__continue))),
-            ),
-            Screen::HoldToConfirm => framed(
+                &[TR::tutorial__sure_you_want_skip],
+            )
+            .with_cancel_btn(Some(ButtonDetails::left_arrow_icon()))
+            .with_confirm_btn(Some(button_text(TR::buttons__skip))),
+            Screen::Buttons => PageSpec::new(None, &[TR::tutorial__use_trezor])
+                .with_menu_nav(MenuNav::ChoiceMenu)
+                .with_confirm_btn(Some(button_text(TR::buttons__continue))),
+            Screen::HoldToConfirm => PageSpec::new(
                 Some(TR::instructions__hold_to_confirm),
-                text(&[TR::tutorial__press_and_hold])
-                    .with_menu_nav(MenuNav::ChoiceMenu)
-                    .with_confirm_btn(Some(
-                        button_text(TR::buttons__hold_to_confirm).with_default_duration(),
-                    )),
-            ),
-            Screen::MiddleButton { hint } => framed(
+                &[TR::tutorial__press_and_hold],
+            )
+            .with_menu_nav(MenuNav::ChoiceMenu)
+            .with_confirm_btn(Some(
+                button_text(TR::buttons__hold_to_confirm).with_default_duration(),
+            )),
+            Screen::MiddleButton { hint } => PageSpec::new(
                 Some(TR::tutorial__title_middle_button),
-                text(&[if hint.is_some() {
-                    TR::tutorial__press_both
+                if hint.is_some() {
+                    &[TR::tutorial__press_both]
                 } else {
-                    TR::tutorial__middle_click
-                }])
-                .with_cancel_btn(None)
-                .with_confirm_btn(None)
-                .with_middle_btn(Some(
-                    ButtonDetails::armed_text(TR::buttons__view.into()).with_pressed_arm(hint),
-                )),
-            ),
-            Screen::Scroll => framed(
+                    &[TR::tutorial__middle_click]
+                },
+            )
+            .with_cancel_btn(None)
+            .with_confirm_btn(None)
+            .with_middle_btn(Some(
+                ButtonDetails::armed_text(TR::buttons__view.into()).with_pressed_arm(hint),
+            )),
+            Screen::Scroll => PageSpec::new(
                 Some(TR::tutorial__title_screen_scroll),
-                text(&[TR::tutorial__scroll_down])
-                    .with_menu_nav(MenuNav::ChoiceMenu)
-                    .with_confirm_btn(Some(ButtonDetails::scroll_down_wide())),
-            ),
-            Screen::GoBack => framed(
+                &[TR::tutorial__scroll_down],
+            )
+            .with_menu_nav(MenuNav::ChoiceMenu)
+            .with_confirm_btn(Some(ButtonDetails::scroll_down_wide())),
+            Screen::GoBack => PageSpec::new(
                 Some(TR::tutorial__title_go_back),
-                text(&[TR::tutorial__hold_left_press_right])
-                    .with_menu_nav(MenuNav::ChoiceMenu)
-                    .with_back_on_first_page()
-                    .with_confirm_btn(Some(ButtonDetails::ghost())),
-            ),
-            Screen::Remember => framed(
+                &[TR::tutorial__hold_left_press_right],
+            )
+            .with_menu_nav(MenuNav::ChoiceMenu)
+            .with_back_on_first_page()
+            .with_confirm_btn(Some(ButtonDetails::ghost())),
+            Screen::Remember => PageSpec::new(
                 Some(TR::tutorial__title_remember),
-                text(&[TR::tutorial__scroll_up])
-                    .with_menu_nav(MenuNav::ChoiceMenu)
-                    .with_back_on_first_page()
-                    .with_confirm_btn(Some(button_text(TR::buttons__continue))),
-            ),
-            Screen::MenuIntro => framed(
+                &[TR::tutorial__scroll_up],
+            )
+            .with_menu_nav(MenuNav::ChoiceMenu)
+            .with_back_on_first_page()
+            .with_confirm_btn(Some(button_text(TR::buttons__continue))),
+            Screen::MenuIntro => PageSpec::new(
                 Some(TR::tutorial__title_handy_menu),
-                text(&[TR::tutorial__menu, TR::tutorial__press_left])
-                    .with_menu_nav(MenuNav::ChoiceMenu)
-                    .with_back_on_first_page()
-                    .with_confirm_btn(None),
-            ),
+                &[TR::tutorial__menu, TR::tutorial__press_left],
+            )
+            .with_menu_nav(MenuNav::ChoiceMenu)
+            .with_back_on_first_page()
+            .with_confirm_btn(None),
             Screen::Menu => {
                 let labels = Vec::from_iter([
                     TR::tutorial__complete.into(),
@@ -235,40 +235,101 @@ impl Tutorial {
                 let danger_items = Vec::from_iter([false, false]);
                 return Content::Menu(SimpleChoice::menu(labels, danger_items, 0));
             }
-            Screen::Complete => framed(
+            Screen::Complete => PageSpec::new(
                 Some(TR::tutorial__title_tutorial_complete),
-                text(&[TR::tutorial__ready_to_use])
-                    .with_cancel_btn(Some(button_text(TR::buttons__again)))
-                    .with_confirm_btn(Some(button_text(TR::buttons__continue))),
-            ),
-            Screen::MenuInfo => framed(
+                &[TR::tutorial__ready_to_use],
+            )
+            .with_cancel_btn(Some(button_text(TR::buttons__again)))
+            .with_confirm_btn(Some(button_text(TR::buttons__continue))),
+            Screen::MenuInfo => PageSpec::new(
                 Some(TR::tutorial__title_handy_menu),
-                text(&[TR::tutorial__menu_later])
-                    .with_menu_nav(MenuNav::Close)
-                    .with_confirm_btn(None),
-            ),
+                &[TR::tutorial__menu_later],
+            )
+            .with_menu_nav(MenuNav::Close)
+            .with_confirm_btn(None),
         };
-        Content::Page(page)
+        Content::Page(spec.build())
     }
 }
 
-/// Paragraphs vertically centered on the screen.
-fn text(texts: &[TR]) -> ButtonPage<FormattedText> {
-    let mut ops = OpTextLayout::new(theme::TEXT_NORMAL);
-    for (i, &text) in texts.iter().enumerate() {
-        if i > 0 {
-            ops.add_newline();
+/// A tutorial page to build, with the `ButtonPage` builders. Buttons that are
+/// not set keep the `ButtonPage` defaults.
+struct PageSpec {
+    title: Option<TR>,
+    /// Paragraphs vertically centered on the screen
+    texts: &'static [TR],
+    cancel_btn: Option<Option<ButtonDetails>>,
+    confirm_btn: Option<Option<ButtonDetails>>,
+    middle_btn: Option<ButtonDetails>,
+    menu_nav: Option<MenuNav>,
+    back_on_first_page: bool,
+}
+
+impl PageSpec {
+    fn new(title: Option<TR>, texts: &'static [TR]) -> Self {
+        Self {
+            title,
+            texts,
+            cancel_btn: None,
+            confirm_btn: None,
+            middle_btn: None,
+            menu_nav: None,
+            back_on_first_page: false,
         }
-        ops.add_text_with_font(text, fonts::FONT_NORMAL);
     }
-    ButtonPage::new(FormattedText::new(ops).vertically_centered(), theme::BG)
-}
 
-fn framed(title: Option<TR>, page: ButtonPage<FormattedText>) -> TutorialPage {
-    let frame = ScrollableFrame::new(page);
-    match title {
-        Some(title) => frame.with_title(title.into()),
-        None => frame,
+    fn with_cancel_btn(mut self, btn_details: Option<ButtonDetails>) -> Self {
+        self.cancel_btn = Some(btn_details);
+        self
+    }
+
+    fn with_confirm_btn(mut self, btn_details: Option<ButtonDetails>) -> Self {
+        self.confirm_btn = Some(btn_details);
+        self
+    }
+
+    fn with_middle_btn(mut self, btn_details: Option<ButtonDetails>) -> Self {
+        self.middle_btn = btn_details;
+        self
+    }
+
+    fn with_menu_nav(mut self, menu_nav: MenuNav) -> Self {
+        self.menu_nav = Some(menu_nav);
+        self
+    }
+
+    fn with_back_on_first_page(mut self) -> Self {
+        self.back_on_first_page = true;
+        self
+    }
+
+    fn build(self) -> TutorialPage {
+        let mut ops = OpTextLayout::new(theme::TEXT_NORMAL);
+        for (i, &text) in self.texts.iter().enumerate() {
+            if i > 0 {
+                ops.add_newline();
+            }
+            ops.add_text_with_font(text, fonts::FONT_NORMAL);
+        }
+        let mut page = ButtonPage::new(FormattedText::new(ops).vertically_centered(), theme::BG)
+            .with_middle_btn(self.middle_btn);
+        if let Some(btn_details) = self.cancel_btn {
+            page = page.with_cancel_btn(btn_details);
+        }
+        if let Some(btn_details) = self.confirm_btn {
+            page = page.with_confirm_btn(btn_details);
+        }
+        if let Some(menu_nav) = self.menu_nav {
+            page = page.with_menu_nav(menu_nav);
+        }
+        if self.back_on_first_page {
+            page = page.with_back_on_first_page();
+        }
+        let mut frame = ScrollableFrame::new(page);
+        if let Some(title) = self.title {
+            frame = frame.with_title(title.into());
+        }
+        frame
     }
 }
 

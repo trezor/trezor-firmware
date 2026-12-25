@@ -8,7 +8,7 @@ use super::super::theme;
 use super::helpers::{render_pill_shaped_background, SHADOW_HEIGHT};
 use crate::strutil::TString;
 use crate::time::Stopwatch;
-use crate::ui::component::{Component, Event, EventCtx, Label, Never, Timer};
+use crate::ui::component::{Component, Event, EventCtx, Label, Timer};
 use crate::ui::event::TouchEvent;
 use crate::ui::geometry::{Alignment2D, Offset, Point, Rect};
 use crate::ui::lerp::Lerp;
@@ -72,7 +72,7 @@ impl HomescreenHeader {
 }
 
 impl Component for HomescreenHeader {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         if self.show_indicators {

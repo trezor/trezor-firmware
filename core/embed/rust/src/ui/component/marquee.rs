@@ -2,7 +2,7 @@ use sys::time::{Duration, Instant};
 
 use crate::strutil::TString;
 use crate::ui::animation::Animation;
-use crate::ui::component::{Component, Event, EventCtx, Never, Timer};
+use crate::ui::component::{Component, Event, EventCtx, Timer};
 use crate::ui::display::{Color, Font};
 use crate::ui::geometry::{Alignment, Offset, Rect};
 use crate::ui::shape::{self, Renderer};
@@ -165,7 +165,7 @@ impl Marquee {
 }
 
 impl Component for Marquee {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.area = bounds;

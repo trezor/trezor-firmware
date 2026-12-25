@@ -3,7 +3,6 @@ use core::mem;
 use super::super::{cshape, fonts, theme};
 use crate::strutil::TString;
 use crate::translations::TR;
-use crate::ui::component::base::Never;
 use crate::ui::component::text::util::{text_multiline, text_multiline_bottom};
 use crate::ui::component::{Component, Event, EventCtx};
 use crate::ui::geometry::{Alignment, Alignment2D, Insets, Offset, Rect};
@@ -36,7 +35,7 @@ impl CoinJoinProgress {
 }
 
 impl Component for CoinJoinProgress {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.area = bounds;

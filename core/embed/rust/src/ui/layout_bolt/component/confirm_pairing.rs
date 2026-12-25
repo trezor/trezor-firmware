@@ -1,3 +1,5 @@
+use core::fmt::NumBuffer;
+
 use super::super::constant::WIDTH;
 use super::super::fonts;
 use super::super::theme::bootloader::{
@@ -6,7 +8,6 @@ use super::super::theme::bootloader::{
 use super::theme::WHITE;
 use super::Button;
 use super::ButtonMsg::Clicked;
-use crate::strutil::format_i64;
 use crate::ui::component::{Child, Component, Event, EventCtx, Label, Pad};
 use crate::ui::display::Color;
 use crate::ui::event::BLEEvent;
@@ -107,8 +108,8 @@ impl Component for ConfirmPairing<'_> {
         self.right_button.render(target);
         self.title.render(target);
 
-        let mut buf = [0; 20];
-        let text = unwrap!(format_i64(self.code.into(), &mut buf));
+        let mut buf = NumBuffer::new();
+        let text = self.code.format_into(&mut buf);
 
         shape::Text::new(CONTENT_AREA.left_center(), text, fonts::FONT_BOLD_UPPER)
             .with_fg(WHITE)

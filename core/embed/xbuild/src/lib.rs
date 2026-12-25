@@ -34,7 +34,7 @@ pub use trezor::{build, build_and_link, current_model_id, model_ids, vendor_head
 #[macro_export]
 macro_rules! bail_unsupported {
     () => {
-        ::color_eyre::eyre::bail!("Unsupported configuration");
+        ::color_eyre::eyre::bail!("Unsupported configuration")
     };
 }
 

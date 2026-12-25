@@ -3,7 +3,7 @@ use heapless::Vec;
 use super::layout::{LayoutFit, TextLayout, TextStyle};
 use crate::strutil::TString;
 use crate::ui::component::paginated::SinglePage;
-use crate::ui::component::{Component, Event, EventCtx, Never, Paginate};
+use crate::ui::component::{Component, Event, EventCtx, Paginate};
 use crate::ui::display::font::Font;
 use crate::ui::display::toif::Icon;
 use crate::ui::display::Color;
@@ -214,7 +214,7 @@ impl<'a, T> Component for Paragraphs<T>
 where
     T: ParagraphSource<'a>,
 {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         let recalc = self.area != bounds;
@@ -428,10 +428,10 @@ impl PageOffset {
     /// Given a `PageOffset` and a `Rect` area, returns:
     ///
     /// - The next offset.
-    /// - Part of `area` that remains free after the current offset is rendered
-    ///   into it, or `None` if we've reached the end of the page.
-    /// - The `TextLayout` for the current offset, or `None` if `area` is too
-    ///   small to render any text.
+    /// - Part of `area` that remains free after the current offset is rendered into it, or `None`
+    ///   if we've reached the end of the page.
+    /// - The `TextLayout` for the current offset, or `None` if `area` is too small to render any
+    ///   text.
     ///
     /// If the returned remaining area is not None then it holds that
     /// `next_offset.par == self.par + 1`.
@@ -729,7 +729,7 @@ impl<'a, T> Component for Checklist<T>
 where
     T: ParagraphSource<'a>,
 {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.area = bounds;

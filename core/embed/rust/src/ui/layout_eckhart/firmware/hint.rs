@@ -2,7 +2,7 @@ use super::super::fonts;
 use super::theme;
 use crate::strutil::{ShortString, TString};
 use crate::ui::component::text::TextStyle;
-use crate::ui::component::{Component, Event, EventCtx, Label, Never};
+use crate::ui::component::{Component, Event, EventCtx, Label};
 use crate::ui::constant::screen;
 use crate::ui::display::{Color, Font, Icon};
 use crate::ui::geometry::{Alignment, Alignment2D, Insets, Point, Rect};
@@ -10,8 +10,7 @@ use crate::ui::shape::{self, Renderer, Text};
 use crate::ui::util::Pager;
 
 /// Component rendered above ActionBar, showing one of these:
-///     - a task instruction/hint with optional icon, e.g. "Confirm
-///       transaction",
+///     - a task instruction/hint with optional icon, e.g. "Confirm transaction",
 ///     - a page counter e.g. "1 / 3", meaning the first screen of three total.
 ///
 /// The instruction has adaptive height, depending on the text length. The
@@ -119,7 +118,7 @@ impl<'a> Hint<'a> {
 }
 
 impl<'a> Component for Hint<'a> {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         debug_assert!(bounds.width() == screen().width());
