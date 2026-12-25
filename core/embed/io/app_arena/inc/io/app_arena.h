@@ -67,6 +67,8 @@ typedef struct {
    * Each entry is a null-terminated string, and the list
    * is zero-padded to the maximum length */
   char paths[APP_HEADER_PATHS_MAX_LEN];
+  /** SLIP-44 coin type of the application (unhardened). */
+  uint32_t slip44;
 
 } app_image_info_t;
 

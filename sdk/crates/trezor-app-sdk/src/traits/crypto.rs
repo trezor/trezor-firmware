@@ -172,11 +172,11 @@ pub trait CryptoV1: Send + Sync {
     /// `slip44`, so a cached `address` can later be re-authenticated via
     /// [`Self::check_address_mac`] without a full re-derivation.
     ///
-    /// `address_n` is validated against app manifest. `slip44` is not validated,
-    /// and neither is the address string itself (there is really no way to do that).
+    /// `address_n` and `slip44` are validated against app manifest (`paths` and
+    /// `slip44`). The address string itself is not (there is really no way to do that).
     ///
-    /// Review MUST check that the app is only passing (a) addresses that match
-    /// the `address_n`, and (b) valid SLIP44 id belonging to the app.
+    /// Review MUST check that the app is only passing addresses that match the
+    /// `address_n`.
     extern "C" fn get_address_mac<'a>(
         &self,
         address_n: Slice<'a, u32>,

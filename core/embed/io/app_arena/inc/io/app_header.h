@@ -30,7 +30,7 @@
 #define APP_TARGET_ARCH_MACOS_AARCH64 2
 
 // App header ABI version this firmware accepts
-#define APP_ABI_VERSION 1
+#define APP_ABI_VERSION 2
 
 #define APP_HEADER_MAX_ID_LEN 32U
 #define APP_HEADER_MAX_NAME_LEN 32U
@@ -84,11 +84,13 @@ typedef struct {
   char paths[APP_HEADER_PATHS_MAX_LEN];
   /** Size of the app's IPC inbox in bytes (allocated from its heap) */
   uint32_t ipc_buffer_size;
+  /** SLIP-44 coin type of the app (unhardened) */
+  uint32_t slip44;
 
 } app_header_t;
 
 _Static_assert(
-    sizeof(app_header_t) == 488,
+    sizeof(app_header_t) == 492,
     "app_header_t layout changed; the image format is not compatible");
 
 _Static_assert(sizeof(app_header_t) <= APP_HEADER_MAX_SIZE,
