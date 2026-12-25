@@ -153,6 +153,19 @@ class TestStartApp(unittest.TestCase):
         self.assertFalse(self.image.running)
         self.assertEqual(self.cleanups, 1)
 
+    def test_blacklisted_slip44_not_started(self):
+        for slip44 in (0, 60):
+            self.image = FakeImage(slip44=slip44)
+            with self.assertRaises(DataError):
+                self.start()
+            self.assertFalse(self.image.running)
+
+    def test_blacklisted_path_not_started(self):
+        self.image = FakeImage(paths=["m/44'/[1,60]'/account'"])
+        with self.assertRaises(DataError):
+            self.start()
+        self.assertFalse(self.image.running)
+
     def test_invalid_path_not_started(self):
         self.image = FakeImage(paths=["44'/195'/0'"])
         with self.assertRaises(DataError):
@@ -204,6 +217,47 @@ class TestCheckSchema(unittest.TestCase):
             "m/44'/195'/0-101'",
             # an inverted range allows no values
             "m/44'/9-0'/0'",
+        ):
+            with self.assertRaises(ValueError):
+                self.check(pattern)
+
+
+@unittest.skipUnless(utils.USE_APP_LOADING, "built without app loading")
+class TestCheckBlacklist(unittest.TestCase):
+    def check(self, pattern):
+        run._check_blacklist(PathSchema.parse(pattern, 1))
+
+    def test_allowed(self):
+        for pattern in (
+            "m/44'/195'/account'/0/address_index",
+            "m/44'/coin_type'/0'",
+            # Bitcoin's purposes with another coin, other purposes with Bitcoin
+            "m/84'/1'/0'",
+            "m/[49,84,86]'/2'/0'",
+            "m/48'/1'/0'/2'",
+            "m/43'/0'/0'",
+            "m/10024'/0'/0'",
+        ):
+            self.check(pattern)
+
+    def test_blacklisted(self):
+        for pattern in (
+            "m/44'/0'/account'/0/0",
+            "m/44'/60'/0'",
+            "m/45'/0'/0'",
+            "m/45'/1'/0'",
+            "m/48'/0'/0'/2'",
+            "m/49'/0'/0'",
+            "m/84'/0'/0'",
+            "m/86'/0'/0'",
+            "m/10025'/1'/0'",
+            "m/3'/1'/0'",
+            # a set or a range that includes a blacklisted value
+            "m/44'/[1,60]'/0'",
+            "m/[43,44,45]'/2'/0'",
+            "m/[1,2,3]'/1'/0'",
+            "m/80-89'/0-9'/0'",
+            "m/44'/55-64'/0'",
         ):
             with self.assertRaises(ValueError):
                 self.check(pattern)
