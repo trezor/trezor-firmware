@@ -110,8 +110,7 @@ def confirm_output(
             address_label=address_label,
             output_index=output_index,
             chunkify=chunkify,
-            source_account=account_label(coin, address_n),
-            source_account_path=address_n_to_str(address_n) if address_n else None,
+            account_items=_account_items(coin, address_n),
         )
 
     return layout
@@ -194,21 +193,13 @@ def show_payment_request_details(
         else:
             raise wire.DataError("Unrecognized memo type in payment request memo.")
 
-    account = account_label(coin, address_n)
-    account_path = address_n_to_str(address_n) if address_n else None
-    account_items: list[StrPropertyType] = []
-    if account:
-        account_items.append((TR.words__account, account, True))
-    if account_path:
-        account_items.append((TR.address_details__derivation_path, account_path, True))
-
     return layouts.confirm_payment_request(
         payment_request.recipient_name,
         provider_address,
         texts,
         refunds,
         trades,
-        account_items,
+        _account_items(coin, address_n),
         None,
         None,
     )
@@ -272,16 +263,10 @@ def confirm_total(
     amount_unit: AmountUnit,
     address_n: Bip32Path | None,
 ) -> Awaitable[Any]:
-    account = account_label(coin, address_n)
-    account_path = address_n_to_str(address_n) if address_n else None
-    account_items: list[StrPropertyType] = [(TR.words__account, account, None)]
-    if account_path and account_path != account:
-        account_items.append((TR.address_details__derivation_path, account_path, None))
-
     return layouts.confirm_total(
         format_coin_amount(spending, coin, amount_unit),
         format_coin_amount(fee, coin, amount_unit),
-        account_items=account_items,
+        account_items=_account_items(coin, address_n),
         fee_items=(
             [(TR.confirm_total__fee_rate, format_fee_rate(fee_rate, coin), None)]
             if fee_rate >= 0
@@ -356,3 +341,16 @@ def confirm_foreign_address(address_n: list) -> Awaitable[None]:
     from apps.common import paths
 
     return paths.show_path_warning(address_n)
+
+
+def _account_items(
+    coin: CoinInfo, address_n: Bip32Path | None
+) -> list[StrPropertyType]:
+    source_account = account_label(coin, address_n)
+    source_account_path = address_n_to_str(address_n) if address_n else None
+    items = []
+    if source_account:
+        items.append((TR.words__account, source_account, None))
+    if source_account_path and source_account_path != source_account:
+        items.append((TR.address_details__derivation_path, source_account_path, None))
+    return items
