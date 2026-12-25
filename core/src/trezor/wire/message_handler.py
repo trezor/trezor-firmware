@@ -28,13 +28,6 @@ def wrap_protobuf_load(
     expected_type: type[LoadedMessageType],
     is_message: bool = True,
 ) -> LoadedMessageType:
-    if __debug__ and utils.EMULATOR and utils.USE_THP:
-        log.debug(
-            __name__,
-            "Buffer to be parsed to a LoadedMessage: %s",
-            utils.hexlify_if_bytes(buffer),
-        )
-
     try:
         msg = protobuf.decode(buffer, expected_type, EXPERIMENTAL_ENABLED)
     except Exception as e:
