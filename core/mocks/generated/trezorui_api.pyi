@@ -539,7 +539,9 @@ def select_menu(
     current: int,
 ) -> LayoutContext[int | UiResult]:
     """Select an item from a menu. Each item is its label and its
-    `MenuItemIntent`. Returns index in range `0..len(items)`."""
+    `MenuItemIntent`. Returns index in range `0..len(items)`.
+    At most 32 items (`MAX_MENU_ITEMS`), more raise `OverflowError`;
+    Bolt shows at most 3 and raises `NotImplementedError` above that."""
 
 
 # rust/src/ui/api/firmware_micropython.rs

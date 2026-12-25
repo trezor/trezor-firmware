@@ -1115,10 +1115,17 @@ class DebugUI:
         )
         if gen:
             next(gen)
-        for menu_button, item_button in zip(menu_buttons, item_buttons):
+        for idx, menu_button in enumerate(menu_buttons):
             if menu_button.get("skip_test_visit"):
                 continue  # visit only idempotent entries (e.g. for showing more information)
-            self.debuglink.click(item_button)
+            if idx < len(item_buttons):
+                self.debuglink.click(item_buttons[idx])
+            elif self.debuglink.layout_type is LayoutType.Eckhart:
+                # The menu scrolls and reopens at the top: reach the entries
+                # below the visible slots by swiping, as the device menu tests do.
+                self.debuglink.button_actions.navigate_to_menu_item(idx)
+            else:
+                break  # Delizia: a non-scrolled menu shows at most these entries
             gen = _step(gen)
             layout = self.debuglink.read_layout()
             for _ in range(layout.page_count() - 1):
