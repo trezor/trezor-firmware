@@ -37,7 +37,7 @@ from trezorlib.tools import parse_path
 from ...contacts import NAME, attestation_digest, bip340_verify, shows
 from ...tx_cache import TxCache
 
-pytestmark = [pytest.mark.altcoin, pytest.mark.models("core")]
+pytestmark = [pytest.mark.models("core")]
 
 TX_API_TESTNET = TxCache("Testnet")
 TXHASH_b36780 = bytes.fromhex(
@@ -190,7 +190,7 @@ def test_attestation_on_bitcoin_testnets(session: Session, coin: str):
     [
         ("Bitcoin", "m/84h/0h/0h/0/3"),
         # a testnet, but not a bitcoin one
-        ("Litecoin Testnet", "m/84h/1h/0h/0/3"),
+        pytest.param("Litecoin Testnet", "m/84h/1h/0h/0/3", marks=pytest.mark.altcoin),
     ],
 )
 def test_no_attestation_outside_bitcoin_testnets(
