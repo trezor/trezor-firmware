@@ -122,8 +122,13 @@ for s in elf.get_section_by_name(".symtab").iter_symbols():
         sizes.setdefault(s.name, s["st_size"])
 if FINAL:
     # the verifier's body: verify_root (it computes the root verify_word
-    # folds)
-    VFN = next(n_ for n_ in sorted(syms) if n_ == "verify_root" or n_.startswith("verify_root."))
+    # folds); an image without the final verification (SLH_FINAL_VERIFY=0)
+    # has no final step to attack: say so and leave the campaigns out.
+    VFN = next((n_ for n_ in sorted(syms) if n_ == "verify_root" or n_.startswith("verify_root.")), None)
+    if VFN is None or "verify_word" not in syms:
+        (out_dir / "none").write_text("no final verification in this image\n")
+        print("no final verification in this image: no final step campaign")
+        sys.exit(0)
     PATCHES[VFN] = "reject_stub"
 segs = [(seg["p_vaddr"], seg["p_memsz"], seg.data(), seg["p_flags"]) for seg in elf.iter_segments()
         if seg["p_type"] == "PT_LOAD"]

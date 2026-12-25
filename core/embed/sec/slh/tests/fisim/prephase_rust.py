@@ -97,7 +97,13 @@ def thumb_return(value):
 
 if FINAL:
     # The final step: verify_word (inline(never)) rejects, without the
-    # verification's thousands of hashes.
+    # verification's thousands of hashes. An image without the final
+    # verification has no final step to attack.
+    if not any(re.search(r"11verify_word", n_) for n_ in syms):
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "none").write_text("no final verification in this image\n")
+        print("no final verification in this image: no final step campaign")
+        sys.exit(0)
     VW = sym_like(r"11verify_word")
     (stubs_dir / "rust_reject.bin").write_bytes(thumb_return(0))
     PATCHES[VW] = "rust_reject"

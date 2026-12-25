@@ -131,7 +131,7 @@ FOUT="$OUT/final"
 STEP="the final step's snapshot ($PRE --final)"
 "${PY[@]}" "$HERE/$PRE" "$ELF" "$OUT/stubs" "$FOUT" --final "${SET_ARGS[@]}"
 STEP="the final step's campaigns"
-(
+[ -f "$FOUT/none" ] || (
   cd "$FOUT"
   for prop in "${PROPS[@]}"; do
     for cls in glitch regbf regfld cmdbf; do

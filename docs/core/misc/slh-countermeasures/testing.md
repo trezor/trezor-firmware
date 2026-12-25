@@ -114,6 +114,29 @@ one stops. The others are not simulated: refusal counting has its own
 campaigns stub the digits and see no ECC flags (`SLH_DECODE_TWICE` is held
 by the repeated-fault tests below).
 
+Run locally on 2026-12-25 (T3W1 secmon, C, 128s, `SLH_COUNT_REFUSALS=1`;
+faults that release the corrupted unit at the pass-2 step; the final step
+released nothing in any build):
+
+| off | single glitch (gated) | pairs of skips | double glitch | skipped calls |
+|---|--:|--:|--:|--:|
+| none (all on) | 0 | 0 | 0 | 0 |
+| copy check (`SLH_HARDEN_COPY`) | **7** | 5 | 5 | 1, 3 with the real digest |
+| infection (`SLH_HARDEN_INFECT`) | 0 | 2 | 1 | 0 |
+| counts (`SLH_HARDEN_COUNTS`) | 0 | 0 | 0 | 0 |
+| final verification (`SLH_FINAL_VERIFY`) | 0 | 0 | 0 | 0 |
+
+- The copy check stops single faults: without it, a glitch of 2-8
+  instructions that skips the second pass's digest of the unit (or its
+  loop) releases the unit.
+- The infection stops part of the two-fault routes.
+- The counts show no route of their own here.
+- The final verification acts when the session ends, after these
+  campaigns: the block route (three skipped digest updates and a corrupted
+  block, `call_skips.py --partial 60 --real-digest`) puts the unit in the
+  caller's buffer at the step in both builds (2 of 182,415), and only the
+  final verification refuses it then (the host tests' hook 32).
+
 ### Repeated deterministic faults
 
 The fault simulation starts from one corrupted unit; a fault whose result

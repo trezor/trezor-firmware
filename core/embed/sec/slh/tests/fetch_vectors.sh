@@ -36,6 +36,9 @@
 set -euo pipefail
 
 DIR=${1:?usage: fetch_vectors.sh <dir>}
+# raw.githubusercontent.com answers CI runners with 503 at times (rate
+# limits): retry for minutes, not seconds.
+CURL=(curl -sSfL --retry 8 --retry-delay 20 --retry-all-errors --connect-timeout 30)
 ACVP_COMMIT=c719d09ba78c58c8a2083f0967c23fafb2e088bc
 BONSAI_COMMIT=d3d4d433e81c008ceb383270b7be3a92a6582aac
 ETHLIB_COMMIT=c4474ed422d83b6b735ef802ee43960abe1b788f
@@ -51,9 +54,9 @@ STARKNET_L1_URL=https://raw.githubusercontent.com/starkware-libs/starknet-l1/$ST
 mkdir -p "$DIR"
 cd "$DIR"
 for k in keyGen sigGen sigVer; do
-  curl -sSfL --retry 3 -o "$k.json" "$ACVP_URL/SLH-DSA-$k-FIPS205/internalProjection.json"
+  "${CURL[@]}" -o "$k.json" "$ACVP_URL/SLH-DSA-$k-FIPS205/internalProjection.json"
 done
-curl -sSfL --retry 3 -o bonsai_kat.json "$BONSAI_URL/kat.json"
+"${CURL[@]}" -o bonsai_kat.json "$BONSAI_URL/kat.json"
 
 sha256sum -c - <<'EOF'
 37e3005b8c9592ea602157e46eb7d9cd17d95455b9c5fc0c1a1a4726609c8592  keyGen.json
@@ -64,20 +67,20 @@ EOF
 
 mkdir -p leansphincs128
 cd leansphincs128
-curl -sSfL --retry 3 -o SHA256SUMS "$ETHLIB_URL/SHA256SUMS"
+"${CURL[@]}" -o SHA256SUMS "$ETHLIB_URL/SHA256SUMS"
 echo "3c19fed9db3c69960817550ad3efac63f67953d1264763258e388b37ad3c5a3e  SHA256SUMS" |
   sha256sum -c -
 grep -v '^#' SHA256SUMS | while read -r _ f; do
   mkdir -p "$(dirname "$f")"
-  curl -sSfL --retry 3 -o "$f" "$ETHLIB_URL/$f"
+  "${CURL[@]}" -o "$f" "$ETHLIB_URL/$f"
 done
 sha256sum -c --quiet SHA256SUMS
 
 cd "$DIR"
 mkdir -p leansphincs160
 cd leansphincs160
-curl -sSfL --retry 3 -o Spec.lean "$LEAN_URL/formal/Tests/Spec.lean"
-curl -sSfL --retry 3 -o LeanSphincs.t.sol "$LEAN_URL/evm/test/LeanSphincs.t.sol"
+"${CURL[@]}" -o Spec.lean "$LEAN_URL/formal/Tests/Spec.lean"
+"${CURL[@]}" -o LeanSphincs.t.sol "$LEAN_URL/evm/test/LeanSphincs.t.sol"
 sha256sum -c - <<'EOF'
 3d3938965e5c052a1d9aa66d55d1e87500d3311381b67447d70e0ded9b8b9c2c  Spec.lean
 b2164bb9356582df576a12c7a04f98b29e17da8577120bf967eeec28b377abc5  LeanSphincs.t.sol
@@ -86,13 +89,13 @@ EOF
 cd "$DIR"
 mkdir -p starknet_l1
 cd starknet_l1
-curl -sSfL --retry 3 -o wallet_key_derivation_vectors.json \
+"${CURL[@]}" -o wallet_key_derivation_vectors.json \
   "$STARKNET_L1_URL/wallet_key_derivation_vectors.json"
 STARKNET_L1_CORE=https://raw.githubusercontent.com/starkware-libs/starknet-l1/$STARKNET_L1_COMMIT/crates/ledger_core
 for f in vectors/slh_dsa_shake_128s.txt vectors/slh_dsa_shake_128f.txt \
   src/slh_blake2s.rs src/slh_dsa.rs src/hash.rs src/slh_blake2s_test.rs \
   src/slh_dsa_test.rs; do
-  curl -sSfL --retry 3 -o "$(basename "$f")" "$STARKNET_L1_CORE/$f"
+  "${CURL[@]}" -o "$(basename "$f")" "$STARKNET_L1_CORE/$f"
 done
 sha256sum -c - <<'EOF'
 5632e9162af3e43cb5a681fc048e601e7ca160dab2db41370101cff1f8438fc2  wallet_key_derivation_vectors.json
