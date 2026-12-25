@@ -31,10 +31,18 @@ if __debug__:
     from trezor import log
 
 if TYPE_CHECKING:
+    from collections.abc import Container
     from trezorio import IpcMessage
     from typing import Any
 
     from trezor.messages import ExtAppResponse
+
+# Limits of the path patterns in an app's manifest:
+# - at least 3 components, all 3 hardened, and no trailing wildcard
+# - the first two allow at most 10 values each, the third an account range
+_PATTERN_MIN_LENGTH = const(3)
+_PREFIX_MAX_VALUES = const(10)
+_ACCOUNT_MAX_VALUES = const(101)  # `account` in `PathSchema`, 0-100
 
 # how long the error screen stays up before the app's failure is reported
 _ERROR_POPUP_TIMEOUT_MS = const(2000)
@@ -124,9 +132,8 @@ async def _start_app(request: ExtAppMessage) -> Session:
         if __debug__:
             log.error(__name__, f"SLIP-44 ID {slip44} is hardened")
         raise DataError("Invalid app manifest")
-    schemas = [paths.PathSchema.parse(p, slip44) for p in patterns]
-    # allocate the schemas in a contiguous block of memory
-    schemas = [s.copy() for s in schemas]
+    # an app with a manifest that isn't allowed doesn't start
+    schemas = _parse_schemas(patterns, slip44)
 
     try:
         image.run()
@@ -140,6 +147,51 @@ async def _start_app(request: ExtAppMessage) -> Session:
         image.stop()
         _ipc_cleanup()
         raise AppError()
+
+
+def _component_values(component: Container[int]) -> tuple[int, bool]:
+    """How many values a schema component allows, and whether all of them are
+    hardened."""
+    if isinstance(component, paths.Interval):
+        low, high = component.min, component.max
+        return max(high - low + 1, 0), bool(low & high & paths.HARDENED)
+    if isinstance(component, (tuple, set)):
+        return len(component), all(value & paths.HARDENED for value in component)
+    raise ValueError("Unsupported path component")
+
+
+def _check_schema(schema: paths.PathSchema) -> None:
+    """Raise unless `schema` keeps the app within its own key space, see the
+    limits above."""
+    components = schema.schema
+    if len(components) < _PATTERN_MIN_LENGTH:
+        raise ValueError("Path pattern too short")
+    if schema.trailing_components:
+        raise ValueError("Path pattern ends with a wildcard")
+    for i in range(_PATTERN_MIN_LENGTH):
+        count, hardened = _component_values(components[i])
+        max_count = _PREFIX_MAX_VALUES if i < 2 else _ACCOUNT_MAX_VALUES
+        if not hardened:
+            raise ValueError("Path pattern prefix not hardened")
+        if not 0 < count <= max_count:
+            raise ValueError("Path pattern prefix too broad")
+
+
+def _parse_schemas(patterns: list[str], slip44: int) -> list[paths.PathSchema]:
+    """Schemas of the app's path patterns, `coin_type` being `slip44`; raises
+    `DataError` if any of them is invalid or not allowed."""
+    schemas = []
+    for pattern in patterns:
+        try:
+            schema = paths.PathSchema.parse(pattern, slip44)
+            _check_schema(schema)
+        except Exception as e:
+            if __debug__:
+                log.error(__name__, f"Path pattern {pattern}: {describe(e)}")
+            raise DataError("Invalid app manifest")
+        schemas.append(schema)
+    # allocate the schemas in a contiguous block of memory
+    return [s.copy() for s in schemas]
 
 
 async def _poll_message() -> IpcMessage | None:
