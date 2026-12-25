@@ -22,7 +22,7 @@ from ..helpers.hash_builder_collection import (
     HashBuilderList,
     HashBuilderSet,
 )
-from ..helpers.paths import SCHEMA_STAKING
+from ..helpers.paths import SCHEMA_STAKING, SLIP44_ID
 from ..helpers.utils import derive_public_key
 
 if TYPE_CHECKING:
@@ -387,6 +387,18 @@ class Signer:
         else:
             raise ProcessError("Invalid output")
 
+        if output.contact is not None:
+            from apps.common import contacts
+
+            # A contact attestation names the owner of an external address only,
+            # and a payment request screen would not show the name.
+            if (
+                output.address is None
+                or self.payment_req_verifier is not None
+                or not contacts.check_fields(output.contact)
+            ):
+                raise ProcessError("Invalid contact attestation")
+
         # datum hash
         if output.datum_hash is not None:
             if len(output.datum_hash) != OUTPUT_DATUM_HASH_SIZE:
@@ -456,6 +468,7 @@ class Signer:
         if output.asset_groups_count > 0:
             await layout.warn_tx_output_contains_tokens()
 
+        address_label = None
         if output.address_parameters is not None:
             address = addresses.derive_human_readable(
                 self.keychain,
@@ -467,6 +480,12 @@ class Signer:
         else:
             assert output.address is not None  # _validate_output
             address = output.address
+            if output.contact is not None:
+                from apps.common import contacts
+
+                address_label = await contacts.contact_label(
+                    output.contact, SLIP44_ID, address
+                )
 
         await layout.confirm_sending(
             output.amount,
@@ -475,6 +494,7 @@ class Signer:
             output_index if self.suite_tx_type is SuiteTxType.SIMPLE_SEND else None,
             self.msg.network_id,
             chunkify=bool(self.msg.chunkify),
+            address_label=address_label,
         )
 
     async def _show_output_credentials(
@@ -1107,6 +1127,9 @@ class Signer:
 
     def _validate_collateral_return(self, output: CardanoTxOutput) -> None:
         self._validate_output(output)
+
+        if output.contact is not None:
+            raise ProcessError("Invalid collateral return")
 
         address_type = self._get_output_address_type(output)
         if address_type not in addresses.ADDRESS_TYPES_PAYMENT_KEY:

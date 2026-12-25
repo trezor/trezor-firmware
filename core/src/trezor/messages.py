@@ -1310,6 +1310,7 @@ if TYPE_CHECKING:
         address_parameters: "CardanoAddressParametersType"
         derivation_type: "CardanoDerivationType"
         chunkify: "bool | None"
+        contact_attestation: "bool | None"
 
         def __init__(
             self,
@@ -1320,6 +1321,7 @@ if TYPE_CHECKING:
             derivation_type: "CardanoDerivationType",
             show_display: "bool | None" = None,
             chunkify: "bool | None" = None,
+            contact_attestation: "bool | None" = None,
         ) -> None:
             pass
 
@@ -1330,12 +1332,14 @@ if TYPE_CHECKING:
     class CardanoAddress(protobuf.MessageType):
         address: "str"
         mac: "AnyBytes | None"
+        contact: "ContactInfo | None"
 
         def __init__(
             self,
             *,
             address: "str",
             mac: "AnyBytes | None" = None,
+            contact: "ContactInfo | None" = None,
         ) -> None:
             pass
 
@@ -1462,6 +1466,7 @@ if TYPE_CHECKING:
         format: "CardanoTxOutputSerializationFormat"
         inline_datum_size: "int"
         reference_script_size: "int"
+        contact: "ContactInfo | None"
 
         def __init__(
             self,
@@ -1474,6 +1479,7 @@ if TYPE_CHECKING:
             format: "CardanoTxOutputSerializationFormat | None" = None,
             inline_datum_size: "int | None" = None,
             reference_script_size: "int | None" = None,
+            contact: "ContactInfo | None" = None,
         ) -> None:
             pass
 

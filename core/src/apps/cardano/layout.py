@@ -238,6 +238,7 @@ async def confirm_sending(
     output_index: int | None,
     network_id: int,
     chunkify: bool,
+    address_label: str | None = None,
 ) -> None:
     output_index_shown = None
     if output_type == "address":
@@ -258,6 +259,7 @@ async def confirm_sending(
         format_coin_amount(ada_amount, network_id),
         title,
         br_code=ButtonRequestType.Other,
+        address_label=address_label,
         chunkify=chunkify,
         output_index=output_index_shown,
     )
