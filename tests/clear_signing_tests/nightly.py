@@ -21,6 +21,7 @@
 See docs/tests/clear-signing-tests.md.
 
 - `resolve-inputs`: find the trezor/definitions and registry commits to test.
+- `chain-ids`: print the chain IDs whose test cases run, to download their definitions.
 - `check-definitions`: check that a copy of the dev definitions is usable.
 - `fetch-baseline`: get the UI fixtures to compare with, the screens of the last nightly run.
 - `summarize`: write the results as Markdown (summary.md.mako), for $GITHUB_STEP_SUMMARY,
@@ -42,6 +43,7 @@ import click
 import requests
 from mako.template import Template
 from registry import (
+    CHAIN_IDS,
     VAULT_FLOW_BR_PREFIX,
     RegistryCase,
     definitions_source,
@@ -172,57 +174,75 @@ def _utc(timestamp: int) -> str:
     return datetime.fromtimestamp(timestamp, timezone.utc).isoformat()
 
 
+@cli.command("chain-ids")
+def print_chain_ids() -> None:
+    """Print the chain IDs whose test cases run, separated by spaces."""
+    click.echo(" ".join(str(chain_id) for chain_id in CHAIN_IDS))
+
+
 @cli.command()
 @click.argument(
     "definitions_dir",
     type=click.Path(exists=True, file_okay=False, path_type=Path),
 )
-@click.option("--chain-id", type=int, default=1, show_default=True)
-def check_definitions(definitions_dir: Path, chain_id: int) -> None:
+@click.option(
+    "--chain-id",
+    "chain_ids",
+    type=int,
+    multiple=True,
+    default=CHAIN_IDS,
+    show_default=True,
+    help="Chain to check, repeatable.",
+)
+def check_definitions(definitions_dir: Path, chain_ids: tuple[int, ...]) -> None:
     """Check DEFINITIONS_DIR, a copy of `<deploy>/v2/definitions/`.
+
+    Every chain must have its network definition: not all of them are built into the
+    firmware, and a chain without one points to a failed download.
 
     The firmware rejects definitions older than its minimum data version, which comes
     from common/defs/ethereum/released-definitions-timestamp.json. Since the dev
     definitions are only deployed on demand, they go stale whenever that timestamp
     moves past them.
     """
-    chain_dir = definitions_dir / "eth" / "chain-id" / str(chain_id)
-    files = sorted(chain_dir.rglob("*.dat"))
-    if not files:
-        raise click.ClickException(
-            f"No definitions in {chain_dir}. Did the download from S3 fail?"
-        )
-    if not (chain_dir / "network.dat").exists():
-        raise click.ClickException(f"No network definition in {chain_dir}.")
-
     min_timestamp = int(
         datetime.fromisoformat(
             json.loads(TIMESTAMPS_FILE.read_text())[FORMAT_VERSION]
         ).timestamp()
     )
-    kinds: Counter[str] = Counter()
+    files: list[Path] = []
     stale: list[Path] = []
     timestamps: list[int] = []
-    for path in files:
-        payload = definitions.Definition.parse(path.read_bytes()).payload
-        if payload.version.decode() != FORMAT_VERSION:
+    for chain_id in chain_ids:
+        chain_dir = definitions_dir / "eth" / "chain-id" / str(chain_id)
+        if not (chain_dir / "network.dat").exists():
             raise click.ClickException(
-                f"{path}: format version {payload.version!r}, expected {FORMAT_VERSION}"
+                f"No network definition in {chain_dir}. Did the download from S3 fail?"
             )
-        kinds[payload.data_type.name] += 1
-        timestamps.append(payload.timestamp)
-        if payload.timestamp < min_timestamp:
-            stale.append(path)
+        kinds: Counter[str] = Counter()
+        for path in sorted(chain_dir.rglob("*.dat")):
+            payload = definitions.Definition.parse(path.read_bytes()).payload
+            if payload.version.decode() != FORMAT_VERSION:
+                raise click.ClickException(
+                    f"{path}: format version {payload.version!r}, "
+                    f"expected {FORMAT_VERSION}"
+                )
+            files.append(path)
+            kinds[payload.data_type.name] += 1
+            timestamps.append(payload.timestamp)
+            if payload.timestamp < min_timestamp:
+                stale.append(path)
+        counts = ", ".join(f"{kind}: {count}" for kind, count in sorted(kinds.items()))
+        click.echo(f"Chain {chain_id}: {counts}")
 
-    for kind, count in sorted(kinds.items()):
-        click.echo(f"{kind}: {count}")
     click.echo(f"Timestamps: {_utc(min(timestamps))} .. {_utc(max(timestamps))}")
     click.echo(f"Firmware minimum: {_utc(min_timestamp)}")
 
     if stale:
         raise click.ClickException(
             f"{len(stale)} of {len(files)} dev definitions are older than the minimum "
-            f"that the firmware accepts ({_utc(min_timestamp)}), e.g. {stale[0].name}. "
+            f"that the firmware accepts ({_utc(min_timestamp)}), e.g. "
+            f"{stale[0].relative_to(definitions_dir)}. "
             "Re-run '[Deploy] unsigned dev firmware definitions' in trezor/definitions."
         )
 
