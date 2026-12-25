@@ -1346,6 +1346,7 @@ class GetAddress(protobuf.MessageType):
         5: protobuf.Field("script_type", "InputScriptType", repeated=False, required=False, default=InputScriptType.SPENDADDRESS),
         6: protobuf.Field("ignore_xpub_magic", "bool", repeated=False, required=False, default=None),
         7: protobuf.Field("chunkify", "bool", repeated=False, required=False, default=None),
+        11: protobuf.Field("contact_attestation", "bool", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -1358,6 +1359,7 @@ class GetAddress(protobuf.MessageType):
         script_type: InputScriptType | None = InputScriptType.SPENDADDRESS,
         ignore_xpub_magic: bool | None = None,
         chunkify: bool | None = None,
+        contact_attestation: bool | None = None,
     ) -> None:
         self.address_n: Sequence[int] = address_n if address_n is not None else []
         self.coin_name = coin_name
@@ -1366,6 +1368,7 @@ class GetAddress(protobuf.MessageType):
         self.script_type = script_type
         self.ignore_xpub_magic = ignore_xpub_magic
         self.chunkify = chunkify
+        self.contact_attestation = contact_attestation
 
 
 class Address(protobuf.MessageType):
@@ -1373,6 +1376,7 @@ class Address(protobuf.MessageType):
     FIELDS = {
         1: protobuf.Field("address", "string", repeated=False, required=True),
         2: protobuf.Field("mac", "bytes", repeated=False, required=False, default=None),
+        3: protobuf.Field("contact", "ContactInfo", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -1380,9 +1384,11 @@ class Address(protobuf.MessageType):
         *,
         address: str,
         mac: bytes | None = None,
+        contact: ContactInfo | None = None,
     ) -> None:
         self.address = address
         self.mac = mac
+        self.contact = contact
 
 
 class GetOwnershipId(protobuf.MessageType):
@@ -1658,6 +1664,7 @@ class TxOutput(protobuf.MessageType):
         10: protobuf.Field("orig_hash", "bytes", repeated=False, required=False, default=None),
         11: protobuf.Field("orig_index", "uint32", repeated=False, required=False, default=None),
         12: protobuf.Field("payment_req_index", "uint32", repeated=False, required=False, default=None),
+        14: protobuf.Field("contact", "ContactInfo", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -1672,6 +1679,7 @@ class TxOutput(protobuf.MessageType):
         orig_hash: bytes | None = None,
         orig_index: int | None = None,
         payment_req_index: int | None = None,
+        contact: ContactInfo | None = None,
     ) -> None:
         self.address_n: Sequence[int] = address_n if address_n is not None else []
         self.amount = amount
@@ -1682,6 +1690,7 @@ class TxOutput(protobuf.MessageType):
         self.orig_hash = orig_hash
         self.orig_index = orig_index
         self.payment_req_index = payment_req_index
+        self.contact = contact
 
 
 class PrevTx(protobuf.MessageType):
@@ -2169,6 +2178,7 @@ class TxOutputType(protobuf.MessageType):
         10: protobuf.Field("orig_hash", "bytes", repeated=False, required=False, default=None),
         11: protobuf.Field("orig_index", "uint32", repeated=False, required=False, default=None),
         12: protobuf.Field("payment_req_index", "uint32", repeated=False, required=False, default=None),
+        14: protobuf.Field("contact", "ContactInfo", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -2183,6 +2193,7 @@ class TxOutputType(protobuf.MessageType):
         orig_hash: bytes | None = None,
         orig_index: int | None = None,
         payment_req_index: int | None = None,
+        contact: ContactInfo | None = None,
     ) -> None:
         self.address_n: Sequence[int] = address_n if address_n is not None else []
         self.amount = amount
@@ -2193,6 +2204,7 @@ class TxOutputType(protobuf.MessageType):
         self.orig_hash = orig_hash
         self.orig_index = orig_index
         self.payment_req_index = payment_req_index
+        self.contact = contact
 
 
 class TxAckInputWrapper(protobuf.MessageType):
