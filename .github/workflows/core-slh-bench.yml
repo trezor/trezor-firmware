@@ -615,7 +615,7 @@ jobs:
         if: always()
 
   device_bench:
-    name: Benchmarks (${{ matrix.model }}, ${{ matrix.schemes == 'all' && 'FIPS 205 128s, BIP 363 SHRINCS, ZIP 274, leanSPHINCS-160, leanSPHINCS-128, SP 800-230 128-24' || 'FIPS 205 128s, BIP 363 SHRINCS, ZIP 274, leanSPHINCS-160' }})
+    name: Benchmarks (${{ matrix.model }}, ${{ matrix.schemes == 'all' && 'FIPS 205 128s, BIP 363 SHRINCS, ZIP 274, leanSPHINCS-160, leanSPHINCS-128, SP 800-230 128-24, SHA-256 sets' || 'FIPS 205 128s, BIP 363 SHRINCS, ZIP 274, leanSPHINCS-160' }})
     # The feature job's leave-one-out builds split the signer's flash by
     # feature in the summary; the benchmarks run without them if it fails.
     needs: [host_tests, feature_footprint]
@@ -652,8 +652,8 @@ jobs:
       # flash, but its keygen takes about half an hour and its cache does
       # not fit, so it is not timed.
       SLH_SCHEMES: ${{ matrix.schemes }}
-      SLH_DEFINES_ALL: 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=24 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HAVE_LEANSPHINCS128=1 SLH_HAVE_128_24=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1'
-      BENCH_SETS_ALL: '128s,shrincs,bonsai,leansphincs128,leansphincs160'
+      SLH_DEFINES_ALL: 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=24 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HAVE_LEANSPHINCS128=1 SLH_HAVE_128_24=1 SLH_HAVE_SHA2HW_SETS=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1'
+      BENCH_SETS_ALL: '128s,shrincs,bonsai,leansphincs128,leansphincs160,bonsai-sha2hw,leansphincs160-sha2hw'
       BENCH_BACKEND: ${{ inputs.backend }}
       SLH_BENCH_REPEAT: ${{ inputs.repeat || '3' }}
     timeout-minutes: 1440  # two or three firmwares (fast, small, small-sw)
@@ -730,7 +730,11 @@ jobs:
                 leansphincs160) B=keccak-c ;;
                 *) B="$BACKEND" ;;
               esac
-              for o in ${BENCH_OPS//,/ }; do NAMES="$NAMES,$s/$B/$o"; done
+              # The SHA-256 sets (SLH_HAVE_SHA2HW_SETS, benchmark only): signing
+              # and verification, no known answers.
+              OPS="$BENCH_OPS"
+              case "$s" in *-sha2hw) OPS=sign,verify ;; esac
+              for o in ${OPS//,/ }; do NAMES="$NAMES,$s/$B/$o"; done
               # The Rust signer's backend of the set, where it runs.
               if [ -n "$RUST" ]; then
                 case "$B" in
@@ -738,7 +742,7 @@ jobs:
                   sha2|sha2-opt|sha2-small) RB=rust-sha2 ;;
                   *) RB="rust-$B" ;;
                 esac
-                for o in ${BENCH_OPS//,/ }; do NAMES="$NAMES,$s/$RB/$o"; done
+                for o in ${OPS//,/ }; do NAMES="$NAMES,$s/$RB/$o"; done
               fi
             done
             echo "== $IMPL: $SLH_DEFINES_SECURE; opt ${SLH_RUST_OPT:-default}; $NAMES"
