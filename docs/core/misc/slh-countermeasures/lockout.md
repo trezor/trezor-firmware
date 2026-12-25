@@ -1,6 +1,6 @@
 # Counting faults
 
-[Overview](index.md) · [Recomputation](recomputation.md) · [Hardening the comparison](comparison.md) ·
+[Overview](index.md) · [Attacks](attacks.md) · [Recomputation](recomputation.md) · [Hardening the comparison](comparison.md) ·
 [Shuffles and delays](shuffles.md) · **Counting faults** ·
 [Around the signer](surroundings.md) · [Testing](testing.md)
 

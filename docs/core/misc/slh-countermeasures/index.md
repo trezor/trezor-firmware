@@ -7,6 +7,7 @@ countermeasures has its own page, easy part first, details after.
 
 | page | what it covers |
 |---|---|
+| [Attacks and their cost](attacks.md) | who the attacker is, what the published fault attacks achieve, what they cost against an unprotected signer and against ours, what they still ask of us |
 | [Recomputation](recomputation.md) | every signature computed twice, each piece compared before it leaves, the finished signature verified |
 | [Hardening the comparison](comparison.md) | the comparison itself withstanding a skipped instruction: verdict words, infective release, copy check, counts, release token |
 | [Shuffles and delays](shuffles.md) | the same fault in both computations: random orders, random delays |
@@ -89,6 +90,8 @@ it in the table.
 | item | why it matters | state |
 |---|---|---|
 | [Step boundaries as a trigger](surroundings.md#step-boundaries-are-a-trigger) | stepped signing marks each piece's start for the attacker | open; options listed |
+| [Deterministic faults at the roots](attacks.md#deterministic-faults-at-the-roots) | the same skip in pass 1, pass 2 and the verifier on a layer's root hash releases a WOTS key signing a wrong root | open; analysis pending review; options listed |
+| [SRAM ECC on every world](attacks.md#laser-bit-flips-in-stored-values) | laser bit flips in stored digits; SRAM2 ECC on T3W1 secmon, other worlds unchecked | open |
 | [Persistent lockout provisioning](lockout.md#persistent-lockout) | the Optiga counter's access conditions must be locked before production | open |
 | [Count every refusal in production](lockout.md#count-every-refusal) | without it a second fault can hide a detection from the lockout | recommended, production decision |
 | [Shuffling inside FORS trees, dummies near roots](shuffles.md#what-remains) | the few hashes near each root run in a fixed order | open |

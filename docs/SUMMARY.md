@@ -32,6 +32,7 @@
     - [Logging for debugging purposes](core/misc/logging.md)
     - [SLH signing framework](core/misc/slh-signing-framework.md)
     - [SLH fault countermeasures](core/misc/slh-countermeasures/index.md)
+        - [Attacks and their cost](core/misc/slh-countermeasures/attacks.md)
         - [Recomputation](core/misc/slh-countermeasures/recomputation.md)
         - [Hardening the comparison](core/misc/slh-countermeasures/comparison.md)
         - [Shuffles and delays](core/misc/slh-countermeasures/shuffles.md)

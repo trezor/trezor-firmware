@@ -1,6 +1,6 @@
 # Recomputation
 
-[Overview](index.md) · **Recomputation** · [Hardening the comparison](comparison.md) ·
+[Overview](index.md) · [Attacks](attacks.md) · **Recomputation** · [Hardening the comparison](comparison.md) ·
 [Shuffles and delays](shuffles.md) · [Counting faults](lockout.md) ·
 [Around the signer](surroundings.md) · [Testing](testing.md)
 
