@@ -92,19 +92,23 @@ so:
 | one blind glitch (Li et al.) | [recomputation](recomputation.md) | nothing gets out: a single faulty computation never matches its recomputation | closed |
 | skip the comparison (Bozzato, μ-Glitch) | [verdict words, infective release, copy check, release token](comparison.md) | no single glitch of 1-8 instructions and no pair of one-instruction skips releases (simulated); a third skip still has to beat the [final verification](recomputation.md#the-finished-signature-verified) | closed for 1-2 skips; 3 skips: [3 skips plus a corrupted block](#three-faults-and-a-corrupted-block) |
 | the same random fault in both passes | [shuffles](shuffles.md) | 0.5% of fault pairs land on the same work instead of 88.6%; misses are counted | reduced 175× |
-| **a deterministic fault on a root hash in pass 1, pass 2 and the verifier** | the lockout, and timing jitter | three one-instruction faults at fixed offsets; see [below](#deterministic-faults-at-the-roots) | **open** |
-| a laser bit flip in a WOTS digit, both passes and the verifier (Wagner) | SRAM2 ECC on T3W1; on other worlds, the lockout | three laser shots: 0.5³-0.8³ = 13-51% an attempt if a bit can be set at all | ECC: closed on T3W1 secmon if confirmed; **open** elsewhere |
-| calibrate on the device | [lockout](lockout.md): 3 detected faults a boot; persistent 10 a wipe (off) | without the persistent count: a reset every 3 detections, unlimited tries | **open in production** until the persistent count is provisioned |
+| skip the final verification | [the verification's verdict as two folds](recomputation.md#the-finished-signature-verified) | was **one** skipped instruction (found by the final step's simulation, now fixed): now no glitch of 1-8 instructions and no pair of one-instruction skips sets the release token on a signature that does not verify (simulated) | closed for 1-2 skips |
+| the same deterministic fault in pass 1, pass 2 and the verifier on the WOTS digits or the leaf positions | [both decoded a second way](#deterministic-faults-in-every-computation), a difference counted | six coordinated faults (the fault and a skipped check, in each of the three) | reduced: 3 → 6 faults |
+| **the same deterministic fault in pass 1, pass 2 and the verifier on a root hash** | the lockout, and timing jitter | three one-instruction faults at fixed offsets; see [below](#deterministic-faults-in-every-computation) | **open** |
+| a laser bit flip in a WOTS digit, both passes and the verifier (Wagner) | [SRAM2 ECC, its flags read over the signature](surroundings.md#memory-errors) | a single flip is corrected, a double one refuses the signature and counts a fault; three or more bits in one word, or registers | closed on T3W1, T3B1, T3T1; **open** on T3T2 (its secmon RAM is SRAM3) and T2T1/T2B1 (no SRAM ECC) |
+| calibrate on the device | [lockout](lockout.md): 3 detected faults a boot; persistent 10 a wipe (off) | without the persistent count: a reset every 3 detections, unlimited tries; a missed shot is not even detected if the attacker cuts the power before the comparison | **open in production** until the persistent count is provisioned and an attempt is counted when it starts |
 | skip the message digest (Wang Attack 3) | nothing needed | it signs a different digest: random or fixed, as if another message had been signed; a stateless scheme allows that | harmless |
 
 ### What the papers ask of us
 
-In order of value (none implemented yet; each needs its security
-evaluation first):
+In order of value (each needs its security evaluation first):
 
-1. **Persistent lockout on in production.** Every row above that is open
-   becomes a bounded number of tries per device. It needs the Optiga
-   counter provisioned ([Pending](index.md#pending)).
+1. **Persistent lockout on in production, counting attempts.** Every row
+   above that is open becomes a bounded number of tries per device. It
+   needs the Optiga counter provisioned ([Pending](index.md#pending)), and
+   an attempt recorded when a signature begins and cleared when it ends
+   cleanly (as the PIN counter does), or cutting the power before a
+   comparison keeps a missed shot uncounted.
 2. **A verifier that a deterministic fault cannot follow.** The final
    verification runs the same hash code on the same inputs as the signer,
    so the same skip gives the same wrong node. Ways to break that, cheapest
@@ -121,18 +125,42 @@ evaluation first):
    off against an attacker who triggers on patterns, so the decision
    needs another look against attackers who fire several faults at fixed
    offsets.
-4. **Check where the session and stack live on every world.** ECC turns
-   a laser bit flip into a corrected or detected error.
+
+Done: the [verification's verdict](recomputation.md#the-finished-signature-verified)
+no longer falls to one skipped instruction; the signer reads
+[SRAM2's ECC flags](surroundings.md#memory-errors) over every signature; the
+WOTS digits and the leaf positions are decoded a second, different way in
+the signer and in the verifier ([below](#deterministic-faults-in-every-computation)).
 
 ## In depth
 
-### Deterministic faults at the roots
+### Deterministic faults in every computation
 
-The last hash of each layer's tree, the one that makes the root, runs at
-the end of the layer's unit in both passes. Shuffling changes the order of
-the leaves, not that one hash, and the unit takes the same time in any
-order. The final verification recomputes that root from the signature with
-the same hash function on the same two children. The route:
+Three computations of a layer run unshuffled at a fixed point of its unit
+in both passes, and the final verification repeats each of them with the
+same code on the same inputs (found by an independent review of the code):
+
+- **The WOTS digits** (`wots_digits`, C `slh_sign.c`, Rust `core.rs`): pure
+  arithmetic on the root below, at the start of the unit, before any
+  shuffle or random draw. One skipped shift of the checksum (for 128s
+  `csum <<= 4`) moves a checksum digit down: a chain value below the
+  honest one is released, the leak one signature suffices for. One early
+  exit from a digit loop lowers a message digit.
+- **The leaf positions** (`pass_pos`, the verifier's `parse_positions`):
+  one skipped store leaves a position 0 and the key signs a foreign root.
+- **The root hash**: the last hash of each layer's tree, at the end of the
+  unit; shuffling changes the order of the leaves, not that hash, and the
+  unit takes the same time in any order.
+
+The digits and positions are now decoded a second, different way in both
+signers and the verifier, and a difference is counted as a fault and
+refuses (`digits_diff`, `positions_diff`): one bit at a time from the
+message or the encoding, the checksum digits straight from the sum without
+the shift (WOTS) or the sum checked (WOTS+C), the whole index read again
+and walked layer by layer. A repeated fault there now needs a second fault
+in each of the three computations, six in all. Cost: about 0.15 ms per
+signature (estimate), about 300-400 B per signer. The route through the
+root hash stays open:
 
 1. Skip the permutation, or the loop that absorbs the children, in the
    root hash of layer L in pass 1. The root comes out wrong but
@@ -171,9 +199,19 @@ outcomes are detections at p = 0.5, and nearly all at p = 0.2. The
 attacker likely succeeds before 10 detections at p ≥ 0.5, and has about a
 20% chance at p = 0.2.
 
-This route is the analysis of this page; an independent review is pending.
-The [fault simulation](testing.md) does not cover it: it starts from one
-corrupted unit in pass 2, not from the same fault in every pass. A 2026
+The routes through the digits and positions cost the same three faults
+with less jitter. Abort before detection lowers the count further: a digit
+fault changes the number of chain steps, which a power trace shows, so an
+attacker who sees that the pass-2 shot missed cuts the power before the
+comparison, and no detection is counted (the count goes up only when a
+comparison fails). Only misses in the verifier are then likely to be
+counted: with the persistent count of 10, the chance of success before it
+locks is 1 - (1 - p)^10, about 72% at p = 0.12 and 89% at p = 0.2.
+
+An independent review of the code confirmed these routes; the
+[fault simulation](testing.md) does not cover them yet: its campaigns start
+from one corrupted unit in pass 2 or from the final step, not from the
+same fault in every pass. A 2026
 paper on matched-fault replay in SHAKE-based SPHINCS+ (Internet of
 Things, doi:10.1016/j.iot.2026.102099) is likely on this topic; not yet read.
 
@@ -200,14 +238,17 @@ below the signed one: the same leak as a wrong root. Against our signer:
 - the verifier computes its own digits: a third shot;
 - shuffles do not move the array.
 
-On T3W1 the secmon RAM (`0x300C0000`, 64 KB) is SRAM2. The option bytes
-(`option_bytes.c`) set only `FLASH_OPTR_SRAM3_ECC`. These bits disable ECC
-when set, so SRAM2's ECC stays on. The polarity was checked against ST's
-H5 HAL header; it still needs confirming in RM0456 for the U5. With ECC,
-a single flipped bit is corrected and a double flip is detected. The
-kernel worlds (T3B1, T3T1) and the coreapp have not been checked.
-Registers are not covered by ECC, but a laser cannot place a flip in a
-register file as easily as in an SRAM array.
+The signer's session and stack are in SRAM2 on T3W1 and D002 (secmon,
+`0x300C0000`) and in the T3B1, T3T1 and D003 kernels. The option bytes
+(`option_bytes.c`) set only `FLASH_OPTR_SRAM3_ECC`, and these bits disable
+ECC when set (the U5 HAL: `OB_SRAM2_ECC_ENABLE` is 0), so SRAM2's ECC is on;
+the boardloader checks the option bytes on every boot. ECC corrects a
+single flipped bit; a double flip it only flags, and nothing read the flag
+until the signer did ([memory errors](surroundings.md#memory-errors)).
+Not covered: T3T2 (its secmon RAM, `0x300A8000`, is SRAM3, ECC off),
+T2T1 and T2B1 (the STM32F4 has no SRAM ECC), three or more bits in one
+word, and registers (a laser cannot place a flip in a register file as
+easily as in an SRAM array).
 
 ### Bus faults on constants
 

@@ -269,6 +269,10 @@ static bool in_kept(const slh_params *p, const positions *pos);
 static bool keygen_key(const slh_params *p, const slh_hash_vt *vt, slh_key *key,
                        slh_hash_ctx *ctx, const uint8_t *seed);
 #if SLH_HAVE_VERIFY
+static bool verify_root(const slh_params *p, const slh_hash_vt *vt,
+                        const uint8_t *pk_seed, const uint8_t *pk_root,
+                        const uint8_t *msg, size_t msg_len, const uint8_t *sig,
+                        size_t sig_len, uint8_t root[SLH_MAX_N]);
 static bool verify_body(const slh_params *p, const slh_hash_vt *vt,
                         const uint8_t *pk_seed, const uint8_t *pk_root,
                         const uint8_t *msg, size_t msg_len, const uint8_t *sig,

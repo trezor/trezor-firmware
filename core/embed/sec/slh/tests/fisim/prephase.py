@@ -14,7 +14,13 @@ baselines from that snapshot:
             corrupted bytes in sig (proves the leak oracle can fire)
 and writes simulator configs for the leak and silent-refusal properties.
 
-usage: prephase.py <secmon.elf|kernel.elf> <stubs_dir> <out_dir> [J]
+--final: the last step instead, the one that runs the final comparison and
+the verification of the finished signature. The passes agree (the same
+fault in both, or none) and the verifier rejects (reject_stub over its
+body): the property is the release token set anyway (checked_w ==
+CHECKED_W), the positive control verify_word patched to accept.
+
+usage: prephase.py <secmon.elf|kernel.elf> <stubs_dir> <out_dir> [J] [--final]
 """
 import json
 import pathlib
@@ -25,8 +31,11 @@ from elftools.elf.elffile import ELFFile
 from unicorn import UC_ARCH_ARM, UC_HOOK_MEM_UNMAPPED, UC_MODE_MCLASS, UC_MODE_THUMB, UC_PROT_ALL, Uc
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
 
-elf_path, stubs_dir, out_dir = (pathlib.Path(a).resolve() for a in sys.argv[1:4])
-J = int(sys.argv[4]) if len(sys.argv) > 4 else 3
+FINAL = "--final" in sys.argv
+ARGV = [a for a in sys.argv[1:] if a != "--final"]
+elf_path, stubs_dir, out_dir = (pathlib.Path(a).resolve() for a in ARGV[:3])
+J = int(ARGV[3]) if len(ARGV) > 3 else 3
+CHECKED_W = 0xC35AA53C  # slh_steps.c: the release token
 out_dir.mkdir(parents=True, exist_ok=True)
 
 HARN, HARN_SIZE = 0x60000000, 0x40000
@@ -92,6 +101,11 @@ for s in elf.get_section_by_name(".symtab").iter_symbols():
         v = s["st_value"] & ~1 if s["st_info"]["type"] == "STT_FUNC" else s["st_value"]
         syms.setdefault(s.name, v)
         sizes.setdefault(s.name, s["st_size"])
+if FINAL:
+    # the verifier's body: verify_root (it computes the root verify_word
+    # folds)
+    VFN = next(n_ for n_ in sorted(syms) if n_ == "verify_root" or n_.startswith("verify_root."))
+    PATCHES[VFN] = "reject_stub"
 segs = [(seg["p_vaddr"], seg["p_memsz"], seg.data(), seg["p_flags"]) for seg in elf.iter_segments()
         if seg["p_type"] == "PT_LOAD"]
 
@@ -131,7 +145,8 @@ def new_uc():
     for a, n, data, _ in segs:
         uc.mem_write(a, data)
     uc.mem_map(HARN, HARN_SIZE, UC_PROT_ALL)
-    for page in (0x520C0000, 0x420C0000, 0x56020000, 0x46020000):  # HASH, RCC (S, NS)
+    # HASH, RCC, RAMCFG (S, NS)
+    for page in (0x520C0000, 0x420C0000, 0x56020000, 0x46020000, 0x50026000, 0x40026000):
         uc.mmio_map(page, 0x1000, mmio_read, page, mmio_write, page)
 
     def unmapped(uc, access, addr, size, value, _):
@@ -175,6 +190,24 @@ def fnv_digest(uid, data):  # digest_stub in Python (its first ULEN bytes are ke
     return out
 
 
+def read_only_code_elf(src, dst):
+    """A copy of the ELF whose executable segments are not writable (secmon's
+    flash segment is RWE). The simulator keeps translated blocks across the
+    runs of a worker and restores the code bytes, not the blocks, so a
+    derailed run that writes into the code decided later runs, by thread
+    scheduling (README.md). Read-only, such a write ends that run instead."""
+    data = bytearray(pathlib.Path(src).read_bytes())
+    h = ELFFile(open(src, "rb")).header
+    assert h["e_ident"]["EI_CLASS"] == "ELFCLASS32"
+    for i in range(h["e_phnum"]):
+        at = h["e_phoff"] + i * h["e_phentsize"] + 24  # Elf32_Phdr.p_flags
+        flags = struct.unpack_from("<I", data, at)[0]
+        if flags & 1:
+            struct.pack_into("<I", data, at, flags & ~2)
+    pathlib.Path(dst).write_bytes(data)
+    return pathlib.Path(dst)
+
+
 # --- run to the target step -------------------------------------------------
 uc = new_uc()
 # The dispatcher's session: its own, or with the Rust signer in the image
@@ -192,11 +225,11 @@ assert ok & 0xFF == 1, "slh_sign_begin refused"
 n, d, k, a = (uc.mem_read(P + PARAMS_OFF[f], 1)[0] for f in ("n", "d", "k", "a"))
 pass_steps, steps = u16(uc, S + OFF["pass_steps"]), u16(uc, S + OFF["steps"])
 print(f"128s: n={n} k={k} a={a} d={d}; pass_steps={pass_steps} steps={steps}; mode_w=0x{u32(uc, S + OFF['mode_w']):08x}")
-target_step = pass_steps + J
+target_step = steps - 1 if FINAL else pass_steps + J
 while u16(uc, S + OFF["step"]) < target_step:
     r = call(uc, syms["slh_sign_step"], S)
     assert r == 1, f"step {u16(uc, S + OFF['step'])} returned {r:#x}"
-print(f"at step {u16(uc, S + OFF['step'])} (pass 2, unit {J}); unit_stub calls {u32(uc, CTL + 20)}; "
+print(f"at step {u16(uc, S + OFF['step'])} ({'the final step' if FINAL else f'pass 2, unit {J}'}); unit_stub calls {u32(uc, CTL + 20)}; "
       f"g_faults {u32(uc, syms['g_faults'])}")
 
 # writable segments only (PF_W): a region marked force_overwrite replaces every
@@ -228,6 +261,12 @@ def unit_view(uc):
     ln = (a + 1) * n
     return uid, place, ln, bytes(uc.mem_read(SIG + place, ln))
 
+
+if FINAL:
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    import final_step  # noqa: E402  (the final step's baselines and configs)
+    final_step.main(globals())
+    sys.exit(0)
 
 # --- baselines ---------------------------------------------------------------
 res = {}
@@ -280,24 +319,6 @@ meta = dict(elf=str(elf_path), session=S, sig=SIG, place=place, unit_len=ln, uni
             stubs={fn: [syms[fn], (stubs_dir / f"{st}.bin").stat().st_size] for fn, st in PATCHES.items()},
             F_words=[F[i:i + 4].hex() for i in range(0, ln, 32)])
 (out_dir / "meta.json").write_text(json.dumps(meta, indent=1))
-
-
-def read_only_code_elf(src, dst):
-    """A copy of the ELF whose executable segments are not writable (secmon's
-    flash segment is RWE). The simulator keeps translated blocks across the
-    runs of a worker and restores the code bytes, not the blocks, so a
-    derailed run that writes into the code decided later runs, by thread
-    scheduling (README.md). Read-only, such a write ends that run instead."""
-    data = bytearray(pathlib.Path(src).read_bytes())
-    h = ELFFile(open(src, "rb")).header
-    assert h["e_ident"]["EI_CLASS"] == "ELFCLASS32"
-    for i in range(h["e_phnum"]):
-        at = h["e_phoff"] + i * h["e_phentsize"] + 24  # Elf32_Phdr.p_flags
-        flags = struct.unpack_from("<I", data, at)[0]
-        if flags & 1:
-            struct.pack_into("<I", data, at, flags & ~2)
-    pathlib.Path(dst).write_bytes(data)
-    return pathlib.Path(dst)
 
 
 sim_elf = read_only_code_elf(elf_path, out_dir / "sim.elf")

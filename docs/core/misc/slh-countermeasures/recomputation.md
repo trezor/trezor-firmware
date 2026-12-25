@@ -195,9 +195,23 @@ route, closed by the final verification.
 `SLH_FINAL_VERIFY` (Rust: `final-verify`; on by default with the verifier
 and the per-unit mode): the last step verifies the finished signature
 against PK.root before the session may release it, reading it from the
-caller's buffer. The verdict is a word (`verify_word`, not inlined: a
-skipped call leaves whatever the return register held, never the word)
-added to the final check's, and a failure is counted as a fault.
+caller's buffer. A failure is counted as a fault.
+
+The verdict has no constant that means "verified". `verify_word` (not
+inlined) folds the root the signature leads to (FNV-1a, byte 0 before the
+loop) and returns the fold's complement; the caller folds PK.root on its
+own and the two must agree three times: in the final check's word, from
+memory, and in the release token. The root starts as PK.root's complement,
+so a skipped call or an early return leaves a fold that is not PK.root's.
+Before, the verdict was `VERIFY_OK_W` or 0, and the final step's fault
+simulation (`prephase.py --final`) found two single skipped instructions
+that released a signature that does not verify: the call to the verifier
+(r0 kept a pointer, read as true) and the load of `VERIFY_OK_W` in the
+caller. Then, step by step, two consecutive skips (a register left from
+the other fold), and pairs (both folds cut short, the volatile copy's check
+skipped with the XOR) closed by the complement, by byte 0 before the loop
+and by the folds in the token. Now no glitch of 1-8 instructions and no
+pair of one-instruction skips sets the token (C, T3W1 secmon, simulated).
 
 The scenario it stops (the comment at `verify_word` in both signers): the
 attacker corrupts one 64-byte block of a unit as it is written and skips

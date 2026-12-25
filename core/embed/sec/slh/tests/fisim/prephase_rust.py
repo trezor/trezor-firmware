@@ -169,6 +169,11 @@ def new_uc():
     for a, n, data, _ in segs:
         uc.mem_write(a, data)
     uc.mem_map(HARN, HARN_SIZE, UC_PROT_ALL)
+    # RCC and RAMCFG (S, NS): the glue reads SRAM2's ECC flags over a
+    # signature (Platform::memory_begin / memory_errors); as zero pages the
+    # flags read clear.
+    for page in (0x56020000, 0x46020000, 0x50026000, 0x40026000):
+        uc.mem_map(page, 0x1000, UC_PROT_ALL)
 
     def unmapped(uc, access, addr, size, value, _):
         print(f"unmapped access {access} at 0x{addr:08x} (pc 0x{uc.reg_read(UC_ARM_REG_PC):08x})")

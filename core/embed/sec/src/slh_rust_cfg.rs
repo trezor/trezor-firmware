@@ -21,6 +21,9 @@ fn slh_rust_cfgs(hw: bool, model: bool) {
         // package's slh_rust_shake turns it on).
         ("slh_rust_shake", cfg!(feature = "slh_rust_shake")),
         ("slh_rust_have_verify", on("slh_verify")),
+        // SRAM2's ECC flags (sec/slh/stm32u5/slh_memory_ecc.c, built where
+        // this is set: slh/build.rs).
+        ("slh_rust_ecc", slh_rust_ecc()),
         ("slh_rust_hw", (hw || model) && on("slh_stm32_hash")),
         ("slh_rust_hw_model", model && on("slh_stm32_hash")),
         // SLH_RUST_HW_STATS=1: the HASH backend timed per slot (DWT).
@@ -51,6 +54,16 @@ fn slh_rust_cfgs(hw: bool, model: bool) {
             println!("cargo::rustc-cfg={name}");
         }
     }
+}
+
+/// The glue reads SRAM2's ECC flags where slh/build.rs builds
+/// stm32u5/slh_memory_ecc.c: the STM32U5's secure worlds on hardware (the
+/// host glue's crate has none of these features).
+fn slh_rust_ecc() -> bool {
+    cfg!(feature = "secure_mode")
+        && cfg!(feature = "kernel_mode")
+        && cfg!(feature = "mcu_stm32u5")
+        && cfg!(not(feature = "emulator"))
 }
 
 /// Writes OUT_DIR/slh_rust_gen.rs: the glue (template: sec/src/slh_rust.rs)
@@ -91,6 +104,7 @@ fn slh_rust_generate(template: &str, hw: bool, model: bool, room: bool) {
         ("slh_rust_blake2s", on("slh_hash_blake2s")),
         ("slh_rust_shake", cfg!(feature = "slh_rust_shake")),
         ("slh_rust_have_verify", on("slh_verify")),
+        ("slh_rust_ecc", slh_rust_ecc()),
         ("slh_rust_hw_model", model && stm),
         (
             "slh_rust_hw_stats",

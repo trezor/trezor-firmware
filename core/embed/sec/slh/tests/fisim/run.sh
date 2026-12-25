@@ -111,6 +111,32 @@ else
     > call_skips.log 2>&1
 fi
 
+# The final step (prephase.py --final, C signer): the step that runs the
+# final comparison and the verification of the finished signature, with the
+# passes in agreement (the same fault in both, or none) and the verifier
+# rejecting. Success for the attacker: the release token set anyway. The
+# same classes as above, gated the same way (one glitch, register bit flip
+# or flood, the sweep's glitches); its own summary below the first.
+final_gate=0
+if [ "$SIGNER" = c ]; then
+  STEP="the final step's snapshot (prephase.py --final)"
+  FOUT="$OUT/final"
+  "${PY[@]}" "$HERE/$PRE" "$ELF" "$OUT/stubs" "$FOUT" --final
+  STEP="the final step's campaigns"
+  (
+    cd "$FOUT"
+    for prop in leak silent; do
+      for cls in glitch regbf regfld cmdbf; do
+        "$FS" -c "$prop.json5" --class single "$cls" -r > "${prop}_$cls.log" 2>&1
+      done
+    done
+    "$FS" -c leak.json5 --faults glitch_1 glitch_1 -r > leak_double_g1.log 2>&1
+    "${PY[@]}" "$HERE/glitch_sweep.py" "$FOUT" sweep_glitch.log --pairs "$PAIRS" sweep_pairs.log
+    "${PY[@]}" "$HERE/glitch_sweep.py" "$FOUT" sweep_glitch_zero.log --pairs "$PAIRS" \
+      sweep_pairs_zero.log --zero-page
+  )
+fi
+
 STEP="the summary (summarize.py)"
 # Gated: one glitch, register bit flip or register flood (the simulator), and
 # the sweep's glitches. Reported only: the sweep's pairs, command
@@ -133,6 +159,25 @@ set +e
   --allow "$HERE/allowlist.txt" --markdown summary.md \
   --title "${TITLE:-$MODEL $WORLD${SUFFIX:+, Rust}}"
 gate=$?
+if [ "$SIGNER" = c ]; then
+  (
+    cd "$FOUT"
+    "${PY[@]}" "$HERE/summarize.py" "$ELF" meta.json \
+      --gate leak_glitch.log --gate leak_regbf.log --gate leak_regfld.log \
+      --gate sweep_glitch.log --report sweep_pairs.log \
+      --report sweep_glitch_zero.log --report sweep_pairs_zero.log \
+      --report leak_cmdbf.log --report leak_double_g1.log \
+      --report silent_glitch.log --report silent_regbf.log \
+      --report silent_regfld.log --report silent_cmdbf.log \
+      --allow "$HERE/allowlist.txt" --markdown summary_final.md \
+      --title "${TITLE:-$MODEL $WORLD}: the final step"
+  )
+  final_gate=$?
+  if [ "$final_gate" != 0 ]; then
+    gate=1
+    sed -i "0,/^\*\*Result: pass\.\*\*.*/s//**Result: FAIL.** The final step: a gated fault sets the release token on a signature that does not verify (below)./" summary.md
+  fi
+fi
 set -e
 case "$cs_status" in
   0) cs_result="pass: no subset leaks" ;;
@@ -156,6 +201,12 @@ if [ -f call_skips.log ]; then
     cat call_skips.log
     if [ -f call_skips_digest.log ]; then cat call_skips_digest.log; fi
     echo '```'
+  } >> summary.md
+fi
+if [ -f "$OUT/final/summary_final.md" ]; then
+  {
+    echo
+    sed 's/^## /### /' "$OUT/final/summary_final.md"
   } >> summary.md
 fi
 exit "$gate"

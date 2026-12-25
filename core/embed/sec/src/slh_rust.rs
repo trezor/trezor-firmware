@@ -429,6 +429,24 @@ impl Platform for Plat {
     fn state(&mut self) -> &mut State {
         &mut self.0
     }
+    // SRAM2's ECC flags over a signature, as the C signer's
+    // (sec/slh/stm32u5/slh_memory_ecc.c).
+    #[cfg(slh_rust_ecc)]
+    fn memory_begin(&mut self) {
+        // SAFETY: no arguments; RAMCFG is this world's (secure, privileged).
+        unsafe { slh_memory_begin() }
+    }
+    #[cfg(slh_rust_ecc)]
+    fn memory_errors(&mut self) -> u32 {
+        // SAFETY: as above.
+        unsafe { slh_memory_errors() }
+    }
+}
+
+#[cfg(slh_rust_ecc)]
+unsafe extern "C" {
+    fn slh_memory_begin();
+    fn slh_memory_errors() -> u32;
 }
 
 fn plat() -> &'static mut Plat {

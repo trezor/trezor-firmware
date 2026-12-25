@@ -90,8 +90,9 @@ it in the table.
 | item | why it matters | state |
 |---|---|---|
 | [Step boundaries as a trigger](surroundings.md#step-boundaries-are-a-trigger) | stepped signing marks each piece's start for the attacker | open; options listed |
-| [Deterministic faults at the roots](attacks.md#deterministic-faults-at-the-roots) | the same skip in pass 1, pass 2 and the verifier on a layer's root hash releases a WOTS key signing a wrong root | open; analysis pending review; options listed |
-| [SRAM ECC on every world](attacks.md#laser-bit-flips-in-stored-values) | laser bit flips in stored digits; SRAM2 ECC on T3W1 secmon, other worlds unchecked | open |
+| [Deterministic faults at the roots](attacks.md#deterministic-faults-in-every-computation) | the same skip in pass 1, pass 2 and the verifier on a layer's root hash releases a WOTS key signing a wrong root (the digits and positions: closed to six faults) | open; options listed |
+| [Counting attempts](attacks.md#what-the-papers-ask-of-us) | cutting the power before a comparison keeps a missed shot uncounted | open; with the persistent lockout |
+| [SRAM ECC on T3T2](attacks.md#laser-bit-flips-in-stored-values) | its secmon RAM is SRAM3, ECC off | open |
 | [Persistent lockout provisioning](lockout.md#persistent-lockout) | the Optiga counter's access conditions must be locked before production | open |
 | [Count every refusal in production](lockout.md#count-every-refusal) | without it a second fault can hide a detection from the lockout | recommended, production decision |
 | [Shuffling inside FORS trees, dummies near roots](shuffles.md#what-remains) | the few hashes near each root run in a fixed order | open |

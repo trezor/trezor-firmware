@@ -86,6 +86,10 @@ __attribute__((weak)) void slh_fault_detected(uint32_t count) { (void)count; }
 
 __attribute__((weak)) uint32_t slh_fault_persisted(void) { return 0; }
 
+__attribute__((weak)) void slh_memory_begin(void) {}
+
+__attribute__((weak)) uint32_t slh_memory_errors(void) { return 0; }
+
 #if SLH_COUNT_REFUSALS
 // A detection marked at the start of every step, cleared by a step that
 // completes or by the detection counted.
@@ -294,6 +298,8 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
                     const uint8_t *top_cache, uint8_t *sig,
                     slh_sign_steps steps) {
   memzero(s, sizeof(*s));
+  // Memory errors are counted from here (the final check reads them).
+  slh_memory_begin();
 #if SLH_COUNT_REFUSALS
   // A refusal whose count a fault skipped.
   g_counted = 0;
@@ -410,25 +416,31 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
 }
 
 // Layer j's tree and leaf, read from the pass's own digest each time (not
-// kept: a fault on the digest changes them in that pass alone).
-static void pass_pos(const slh_params *p, const slh_sign_pass *ps, unsigned j,
+// kept: a fault on the digest changes them in that pass alone), and read a
+// second way (positions_diff): a difference is counted and refuses.
+static bool pass_pos(const slh_params *p, const slh_sign_pass *ps, unsigned j,
                      uint64_t *tree, uint32_t *leaf) {
   positions pos;
   parse_positions(p, ps->digest, &pos);
   *tree = pos.tree[j];
   *leaf = pos.leaf[j];
+  if (positions_diff(p, ps->digest, &pos) != 0) {
+    fault_detected();
+    return false;
+  }
+  return true;
 }
 
 // FORS tree i: its secret leaf and auth path into out, its root kept in
 // the pass; the pass's last tree also hashes the roots into the FORS
 // public key.
-static void fors_unit(slh_sign_session *s, slh_sign_pass *ps, unsigned i,
+static bool fors_unit(slh_sign_session *s, slh_sign_pass *ps, unsigned i,
                       uint8_t *out, bool last) {
   const slh_params *p = s->p;
   size_t n = p->n;
   uint64_t t0;
   uint32_t l0;
-  pass_pos(p, ps, 0, &t0, &l0);
+  if (!pass_pos(p, ps, 0, &t0, &l0)) return false;
   uint32_t leaf = (uint32_t)bits(ps->digest, i * p->a, p->a);
   uint32_t offset = i << p->a;
   bool bulk = fts_bulk(p, &s->hc);
@@ -453,6 +465,7 @@ static void fors_unit(slh_sign_session *s, slh_sign_pass *ps, unsigned i,
     for (unsigned t = 0; t < p->k; t++) slh_t_absorb(&st, ps->roots[t], n);
     slh_t_finish(&st, ps->node);
   }
+  return true;
 }
 
 #if SLH_SHUFFLE_FORS
@@ -514,14 +527,13 @@ __attribute__((noinline)) static bool unit(slh_sign_session *s,
     }
     ps->fors_done |= (slh_fors_set)1 << t;
 #endif
-    fors_unit(s, ps, t, out, u + 1u == p->k);
-    return true;
+    return fors_unit(s, ps, t, out, u + 1u == p->k);
   }
   unsigned j = u - p->k;
   bool top = j + 1u == p->d;
   uint64_t tree;
   uint32_t leaf;
-  pass_pos(p, ps, j, &tree, &leaf);
+  if (!pass_pos(p, ps, j, &tree, &leaf)) return false;
   if (!wots_sign(p, &s->hc, j, tree, leaf, ps->node, out)) {
     return false;
   }
@@ -609,7 +621,7 @@ __attribute__((noinline)) static bool part(slh_sign_session *s,
   if (u >= p->k + p->d || i >= unit_parts(p, u)) return false;
   if (u < p->k) {
     *len = unit_bytes(p, u);
-    fors_unit(s, ps, u, out, u + 1u == p->k);
+    if (!fors_unit(s, ps, u, out, u + 1u == p->k)) return false;
     ps->unit = (uint16_t)(u + 1);
     return true;
   }
@@ -617,7 +629,7 @@ __attribute__((noinline)) static bool part(slh_sign_session *s,
   bool top = j + 1u == p->d;
   uint64_t tree;
   uint32_t leaf;
-  pass_pos(p, ps, j, &tree, &leaf);
+  if (!pass_pos(p, ps, j, &tree, &leaf)) return false;
   if (i == 0) {
     *len = WOTSC_SUM(p) ? 4 : 0;
     return wots_digits(p, &s->hc, j, tree, leaf, ps->node, out, digits);
@@ -1050,17 +1062,46 @@ static bool msg_unchanged(const slh_sign_session *s) {
 // every chain and tree from the released bytes to PK.root, so any changed
 // value fails it, the signature is refused and the refusal counted (the
 // lockout); getting past it takes a fault in the verification too.
-//
-// The verification of the finished signature as a word: VERIFY_OK_W only if
-// it verifies. A call skipped leaves whatever the return register held (here
-// the session's address), never the word; not inlined, so it stays a call
-// that returns it.
-#define VERIFY_OK_W 0x3CA55AC3u
+#endif
+
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && \
+    ((WHOLE_UNITCK && SLH_FINAL_VERIFY) || (!WHOLE_UNITCK && SLH_HAVE_VERIFY))
+// The verdict of the final verification without a constant that means
+// "verified". It was a word, VERIFY_OK_W if verify_body returned true and 0
+// otherwise; the fault simulation of the final step (fisim, prephase.py
+// --final) found two single skipped instructions that released a signature
+// that does not verify: the call to verify_body (r0 kept a pointer, read as
+// true) and the load of VERIFY_OK_W in the caller (the register kept a value
+// that made the sum come out right). Now both sides are folds of data: the
+// root the verifier computed and PK.root, each folded on its own (FNV-1a),
+// and they must agree three times: in the final word, from memory, and in
+// the release token (a failed verification leaves a token finish refuses).
+// verify_word returns its fold's complement and the caller compares it with the
+// complement of PK.root's: a register left over from the other fold (the two
+// consecutive skips of a call and its argument the simulation found next) never
+// matches. A skipped call or early return leaves the root at PK.root's
+// complement; a cut-short loop, a skipped load or a skipped step of either fold
+// leaves two different words (byte 0 is folded before the loop, so even a loop
+// that never runs depends on the data; the loop's count is not folded, as a
+// skipped fold of it left a word of the count alone, the same in both); a wrong
+// root folds to PK.root's fold with probability 2^-32.
+static uint32_t fold_root(const uint8_t *x, size_t n) {
+  uint32_t h = (0x811C9DC5u ^ x[0]) * 0x01000193u;
+  volatile uint32_t i;
+  for (i = 1; i < n; i++) h = (h ^ x[i]) * 0x01000193u;
+  return h;
+}
+
+// The complement of the fold of the root the finished signature leads to
+// (fold_root), computed from the bytes in the caller's buffer. Not inlined: a
+// skipped call returns whatever r0 held, which is not that word.
 __attribute__((noinline)) static uint32_t verify_word(slh_sign_session *s) {
-  return verify_body(s->p, s->hc.vt, s->hc.pk_seed, s->pk_root, s->msg,
-                     s->msg_len, s->sig, s->off)
-             ? VERIFY_OK_W
-             : 0;
+  const size_t n = s->p->n;
+  uint8_t root[SLH_MAX_N];
+  for (size_t i = 0; i < sizeof(root); i++) root[i] = (uint8_t)~s->pk_root[i];
+  (void)verify_root(s->p, s->hc.vt, s->hc.pk_seed, s->pk_root, s->msg,
+                    s->msg_len, s->sig, s->off, root);
+  return ~fold_root(root, n);
 }
 #endif
 
@@ -1073,18 +1114,40 @@ static bool final_check(slh_sign_session *s) {
   // SLH_FINAL_VERIFY) that the signature verifies.
   uint32_t w = OK_WORD + (uint32_t)(s->a.unit ^ (uint16_t)(p->k + p->d)) +
                (uint32_t)(s->off ^ slh_sig_bytes(p));
+  // No memory error during the signature (read again for the token).
+  uint32_t me = slh_memory_errors();
+  w += me;
 #if SLH_FINAL_VERIFY
+  uint32_t vr = ~fold_root(s->pk_root, p->n);
   uint32_t vw = verify_word(s);
-  w += vw ^ VERIFY_OK_W;
+  w += vw ^ vr;
+  volatile uint32_t vw2 = vw, vr2 = vr;  // checked again, from memory
 #endif
+  // The second check compares with OK_WORD read from memory (as in
+  // run_unit_checked: as a literal the optimizer compared it with the
+  // register of the first check).
+  static const volatile uint32_t ok_word = OK_WORD;
   volatile uint32_t w2 = w;
-  bool ok = w == OK_WORD && units_done(s, &s->a) && w2 == OK_WORD;
-#if SLH_FINAL_VERIFY && !SLH_COUNT_REFUSALS
-  // Every unit agreed with its first pass and the signature does not
-  // verify: a fault (with SLH_COUNT_REFUSALS the step counts it).
-  if (vw != VERIFY_OK_W) fault_detected();
+  bool ok = w == OK_WORD && units_done(s, &s->a) && w2 == ok_word;
+#if SLH_FINAL_VERIFY
+  ok = ok && vw2 == vr2;
 #endif
-  if (ok) s->checked_w = CHECKED_W ^ w2 ^ OK_WORD;
+#if !SLH_COUNT_REFUSALS
+  // Every unit agreed with its first pass and the signature does not
+  // verify, or memory flipped under it: a fault (with SLH_COUNT_REFUSALS
+  // the step counts it).
+#if SLH_FINAL_VERIFY
+  if (vw != vr || me != 0) fault_detected();
+#else
+  if (me != 0) fault_detected();
+#endif
+#endif
+#if SLH_FINAL_VERIFY
+  if (ok)
+    s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ vw2 ^ vr2 ^ slh_memory_errors();
+#else
+  if (ok) s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ slh_memory_errors();
+#endif
   return ok;
 #else
   uint8_t second[32];
@@ -1104,15 +1167,25 @@ static bool final_check(slh_sign_session *s) {
     w = OK_WORD;
     TEST_HIT(2);
   }
+  // No memory error during the signature (read again for the token).
+  uint32_t me = slh_memory_errors();
+  w += me;
+  static const volatile uint32_t ok_word = OK_WORD;
   volatile uint32_t w2 = w;  // checked again, from memory
   bool ok = w == OK_WORD;
   bool faulty = !ok;
 #if SLH_HAVE_VERIFY
-  ok = ok && verify_body(p, s->hc.vt, s->hc.pk_seed, s->pk_root, s->msg,
-                         s->msg_len, s->sig, s->off);
+  // The verification's verdict as two folds that must agree (verify_word).
+  uint32_t vr = ~fold_root(s->pk_root, p->n);
+  uint32_t vw = verify_word(s);
+  volatile uint32_t vw2 = vw, vr2 = vr;
+  ok = ok && vw == vr;
 #endif
   // Checked again: one skipped comparison does not release it.
-  ok = ok && units_done(s, &s->a) && w2 == OK_WORD;
+  ok = ok && units_done(s, &s->a) && w2 == ok_word;
+#if SLH_HAVE_VERIFY
+  ok = ok && vw2 == vr2;
+#endif
   memzero(second, sizeof(second));
 #if SLH_COUNT_REFUSALS
   (void)faulty;  // the step counts the refusal
@@ -1121,7 +1194,12 @@ static bool final_check(slh_sign_session *s) {
   // not counted as a fault.
   if (faulty && msg_unchanged(s)) fault_detected();
 #endif
-  if (ok) s->checked_w = CHECKED_W ^ w2 ^ OK_WORD;
+#if SLH_HAVE_VERIFY
+  if (ok)
+    s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ vw2 ^ vr2 ^ slh_memory_errors();
+#else
+  if (ok) s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ slh_memory_errors();
+#endif
   return ok;
 #endif
 }

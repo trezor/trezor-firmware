@@ -39,6 +39,7 @@ flowchart TD
 | HASH guard (busy word, smcall check, driver check) | on where the signer drives HASH (T3W1 secmon, T3B1/T3T1 kernels) | small | a misuse stops the device (denial of service by the caller) |
 | message checked between the passes | on | one SHA-256 of the message per pass | with count-every-refusal, a caller who changes the message counts as an attacker |
 | stack scrub | on | 92 B, about 0.2 ms per operation | none |
+| [memory errors](#memory-errors): SRAM2's ECC flags read over the signature | on where the signer runs on the STM32U5 (T3W1, T3B1, T3T1; not T3T2) | about 170 B, no time | a real memory error during a signature refuses it |
 | step boundaries | **open** | - | they mark each unit's start for an attacker |
 
 ## In depth
@@ -80,6 +81,29 @@ KB scrub left 729 B of a single-pass signature's frames below it (the
 deepest signature reaches 7.3 KB with the default sets, 10.4 KB with
 Bonsai), found by running every operation in Unicorn on the world's real
 stack (`stack_scrub_unicorn.py`).
+
+### Memory errors
+
+The signer's session and stack live in SRAM2 on the STM32U5 worlds that
+sign (T3W1 and D002 secmon, the T3B1, T3T1 and D003 kernels), and the
+option bytes keep SRAM2's ECC on (SECDED per 32-bit word). The hardware
+corrects one flipped bit and only flags two: nothing in the firmware
+enabled RAMCFG's interrupt or NMI for SRAM2, so a two-bit laser flip in a
+WOTS digit, a position or a chain value (Wagner et al.) went into the
+signature unnoticed.
+
+`slh_sign_begin` clears the flags (`slh_memory_begin`), the final check
+reads them (`slh_memory_errors`) into its verdict and again into the
+release token, and a flag refuses the signature and counts a fault: a
+double error, and a corrected single one too (its natural rate is far
+below one in a signing window, and otherwise it is a free probe of the
+attacker's aim). The STM32U5 implementation is
+`stm32u5/slh_memory_ecc.c`; elsewhere weak no-ops (the C signer) or the
+`Platform` defaults (Rust). Polled, it writes no RAMCFG setting, and
+nothing outlives the signature. Not covered: T3T2 (its secmon RAM is
+SRAM3, ECC off), T2T1 and T2B1 (no SRAM ECC), three or more bits in one
+word, registers. The system-wide alternative, the double-error NMI made
+fatal in `NMI_Handler` next to the flash ECC case, is for the platform.
 
 ### Step boundaries are a trigger
 

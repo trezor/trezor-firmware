@@ -43,6 +43,16 @@ https://github.com/tigger1005/fault_simulator --rev 54350a6 --bin
 fault_simulator`; where libclang lacks its builtin headers add
 `BINDGEN_EXTRA_CLANG_ARGS=-I$(gcc -print-file-name=include)`.
 
+The final step (`prephase.py --final`, `final_step.py`; C signer): the snapshot
+before the last step, which runs the final comparison and the verification of
+the finished signature. The passes agree (the same fault in both, or none) and
+the verifier's body rejects (`reject_stub` over `verify_root`; RCC and RAMCFG
+as zero pages, the ECC flags read clear). Baselines: refused and counted;
+positive, `accept_stub` (the root is PK.root): the token set. Success for the
+attacker: the release token set anyway (`checked_w == CHECKED_W`). `run.sh`
+runs the same classes, the double glitch and the sweeps in `out/<model>/final`
+and appends its summary; gated the same way.
+
 Known limits: guards inside `unit()` and the hash backends are stubbed away.
 One FORS unit is attacked; the layer units share its release code. The
 simulator's glitch hits one execution of an instruction, so a loop branch may

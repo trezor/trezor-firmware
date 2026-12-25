@@ -79,6 +79,16 @@ pub trait Platform {
     fn fault_persisted(&mut self) -> u32 {
         0
     }
+    /// Memory errors during a signature (the C's `slh_memory_begin` and
+    /// `slh_memory_errors`): `memory_begin` when it begins, `memory_errors`
+    /// read twice by the final check (into its verdict and into the
+    /// release token); anything but 0 refuses the signature and counts a
+    /// fault. The firmware's: SRAM2's ECC flags on the STM32U5.
+    fn memory_begin(&mut self) {}
+    /// The memory errors since `memory_begin` (0: none).
+    fn memory_errors(&mut self) -> u32 {
+        0
+    }
     /// Zeroes a signing session's data: at the session's end, and on every
     /// refusal. The default zeroes it in one call the optimizer keeps
     /// ([`SessionData::zero`]). A platform with a hardened memzero may zero

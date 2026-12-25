@@ -138,10 +138,6 @@ fn agree_word<const N: usize>(x: &[u8; N], y: &[u8; N]) -> u32 {
     OK_WORD.wrapping_add(d.wrapping_mul(0x0100_0193))
 }
 
-/// The finished signature verified, as a word (final-verify).
-#[cfg(slh_final_verify)]
-const VERIFY_OK_W: u32 = 0x3CA5_5AC3;
-
 /// What a digest's count of bytes absorbed is before the digest sets it: a
 /// skipped call leaves it, and it is never 0.
 const MISS_UNSET: u32 = 0xA5C3_A55A;
@@ -450,6 +446,8 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         steps: Steps,
     ) -> Result<(), Error> {
         self.clear(plat);
+        // Memory errors are counted from here (the final check reads them).
+        plat.memory_begin();
         if config::COUNT_REFUSALS {
             // A refusal whose count a fault skipped.
             plat.state().counted = 0;
@@ -1351,9 +1349,16 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         ok
     }
 
-    /// The verification of the finished signature as a word: VERIFY_OK_W
-    /// only if it verifies. Not inlined: a skipped call leaves whatever the
-    /// return register held, never the word.
+    /// The verification of the finished signature as a word: the
+    /// complement of the fold of the root it leads to
+    /// ([`crate::core::verify_fold`]), which the caller compares with the
+    /// complement of PK.root's fold, in the final word, from memory and in
+    /// the release token. No constant means "verified": the word this
+    /// returned before, `VERIFY_OK_W` or 0, lost to one skipped instruction
+    /// in the C signer (the fault simulation of the final step: the call to
+    /// the verifier skipped, r0 kept a pointer read as true; the load of the
+    /// constant skipped in the caller). Not inlined: a skipped call returns
+    /// whatever r0 held, which is not that word.
     ///
     /// The fault-injection scenario it stops: the attacker corrupts one
     /// block of a unit as it is written (a glitch that flips a word of a
@@ -1378,14 +1383,15 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// value fails it, the signature is refused and the refusal counted
     /// (the lockout); getting past it takes a fault in the verification
     /// too.
-    #[cfg(slh_final_verify)]
+    #[cfg(slh_verify)]
     #[inline(never)]
     fn verify_word(&self, msg: &[u8], sig: &[u8]) -> u32 {
         let (p, d) = (self.p, &self.d);
-        let ok = sig.get(..d.off).is_some_and(|s| {
-            crate::core::verify(p, self.b, d.hc.pk_seed(), &d.pk_root[..p.n()], msg, s)
-        });
-        if ok { VERIFY_OK_W } else { 0 }
+        let n = p.n();
+        // A buffer shorter than the signature: the fold of nothing, not
+        // PK.root's.
+        let s = sig.get(..d.off).unwrap_or(&[]);
+        crate::core::verify_fold(p, self.b, d.hc.pk_seed(), &d.pk_root[..n], msg, s)
     }
 
     /// The final comparison, run by the step that completes the second pass:
@@ -1404,31 +1410,45 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             // Every unit was compared before it left; what remains is that
             // the second pass did them all, once each, to the length, and
             // (final-verify) that the signature verifies.
+            // No memory error during the signature (read again for the
+            // token).
+            let me = plat.memory_errors();
             #[allow(unused_mut)]
             let mut w = OK_WORD
                 .wrapping_add(u32::from(self.d.a.unit ^ all))
-                .wrapping_add((self.d.off ^ p.sig_bytes()) as u32);
+                .wrapping_add((self.d.off ^ p.sig_bytes()) as u32)
+                .wrapping_add(me);
+            if me != 0 && !config::COUNT_REFUSALS {
+                fault_detected(plat);
+            }
+            // vw2 ^ vr2 of the verification's folds: 0 when they agree.
             #[cfg(slh_final_verify)]
-            {
+            let agree = {
+                let vr = !crate::core::fold_root(&self.d.pk_root[..p.n()]);
                 let vw = self.verify_word(msg, sig);
-                w = w.wrapping_add(vw ^ VERIFY_OK_W);
+                w = w.wrapping_add(vw ^ vr);
                 // Every unit agreed with its first pass and the signature
                 // does not verify: a fault (with count-refusals the step
                 // counts it).
-                if vw != VERIFY_OK_W && !config::COUNT_REFUSALS {
+                if vw != vr && !config::COUNT_REFUSALS {
                     fault_detected(plat);
                 }
-            }
+                // Checked again, from memory, and in the release token.
+                *black_box(&vw) ^ *black_box(&vr)
+            };
+            #[cfg(not(slh_final_verify))]
+            let agree = 0u32;
             let w2 = black_box(w);
-            let ok = w == OK_WORD && self.units_done() && w2 == ok_word();
+            let ok = w == OK_WORD && self.units_done() && w2 == ok_word() && agree == 0;
             if ok {
-                self.d.checked_w = CHECKED_W ^ w2 ^ OK_WORD;
+                self.d.checked_w = CHECKED_W ^ w2 ^ ok_word() ^ agree ^ plat.memory_errors();
             }
             return ok;
         }
         let off = self.d.off;
         let mut second = Sha256::digest(&sig[..off]);
-        let mut w = agree_word(&second, &self.d.first);
+        // No memory error during the signature (read again for the token).
+        let mut w = agree_word(&second, &self.d.first).wrapping_add(plat.memory_errors());
         if config::HARDEN_COUNTS {
             // The second pass did every unit once.
             w = w
@@ -1446,20 +1466,18 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let w2 = black_box(w); // checked again, from memory
         let mut ok = w == OK_WORD;
         let faulty = !ok;
+        // The verification's verdict as two folds that must agree
+        // (verify_word); 0 when they do.
         #[cfg(slh_verify)]
-        {
-            let n = p.n();
-            let d = &self.d;
-            ok = ok
-                && crate::core::verify(
-                    p,
-                    self.b,
-                    d.hc.pk_seed(),
-                    &d.pk_root[..n],
-                    msg,
-                    &sig[..off],
-                );
-        }
+        let agree = {
+            let vr = !crate::core::fold_root(&self.d.pk_root[..p.n()]);
+            let vw = self.verify_word(msg, sig);
+            ok = ok && vw == vr;
+            *black_box(&vw) ^ *black_box(&vr)
+        };
+        #[cfg(not(slh_verify))]
+        let agree = 0u32;
+        ok = ok && agree == 0;
         // Checked again: one skipped comparison does not release it.
         ok = ok && self.units_done() && w2 == ok_word();
         wipe(&mut second);
@@ -1469,7 +1487,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             fault_detected(plat);
         }
         if ok {
-            self.d.checked_w = CHECKED_W ^ w2 ^ OK_WORD;
+            self.d.checked_w = CHECKED_W ^ w2 ^ ok_word() ^ agree ^ plat.memory_errors();
         }
         ok
     }
@@ -1621,12 +1639,17 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 }
                 ps.fors_done |= 1 << t;
             }
-            fors_unit(p, b, &d.hc, ps, plat, t, out, u + 1 == p.k());
+            if !fors_unit(p, b, &d.hc, ps, plat, t, out, u + 1 == p.k()) {
+                return 0;
+            }
             return l;
         }
         let j = u - p.k();
         let top = j + 1 == p.d();
-        let (tree, leaf) = pass_pos(p, ps, j);
+        let Some((tree, leaf)) = pass_pos(p, ps, j) else {
+            fault_detected(plat);
+            return 0;
+        };
         let Some((wots, auth)) = out.split_at_mut_checked(p.wots_sig_bytes()) else {
             return 0;
         };
@@ -1706,13 +1729,18 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         if u < p.k() {
             let l = unit_bytes(p, u);
-            fors_unit(p, b, &d.hc, ps, plat, u, &mut out[..l], u + 1 == p.k());
+            if !fors_unit(p, b, &d.hc, ps, plat, u, &mut out[..l], u + 1 == p.k()) {
+                return None;
+            }
             ps.unit = u as u16 + 1;
             return Some(l);
         }
         let j = u - p.k();
         let top = j + 1 == p.d();
-        let (tree, leaf) = pass_pos(p, ps, j);
+        let Some((tree, leaf)) = pass_pos(p, ps, j) else {
+            fault_detected(plat);
+            return None;
+        };
         if i == 0 {
             return match crate::core::wots_digits(
                 p,
@@ -1729,6 +1757,12 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     Some(4)
                 }
                 Some(_) => Some(0),
+                // WOTS: the digits read a second way differ, a fault;
+                // WOTS+C: grinding gave up.
+                None if !p.wotsc() => {
+                    fault_detected(plat);
+                    None
+                }
                 None => {
                     ps.why = WHY_GRINDING;
                     None
@@ -1803,10 +1837,12 @@ fn unit_bytes(p: &Params, u: usize) -> usize {
     }
 }
 
-/// Layer j's tree and leaf, read from the pass's own digest each time.
-fn pass_pos(p: &Params, ps: &Pass, j: usize) -> (u64, u32) {
+/// Layer j's tree and leaf, read from the pass's own digest each time, and
+/// read a second way ([`crate::core::positions_diff`]); None: they differ,
+/// a fault (the caller counts it).
+fn pass_pos(p: &Params, ps: &Pass, j: usize) -> Option<(u64, u32)> {
     let pos: Positions = parse_positions(p, &ps.digest);
-    (pos.tree[j], pos.leaf[j])
+    (crate::core::positions_diff(p, &ps.digest, &pos) == 0).then_some((pos.tree[j], pos.leaf[j]))
 }
 
 /// FORS tree i: its secret leaf and auth path into out, its root kept in
@@ -1822,9 +1858,12 @@ fn fors_unit<B: Backend + ?Sized, P: Platform + ?Sized>(
     i: usize,
     out: &mut [u8],
     last: bool,
-) {
+) -> bool {
     let n = p.n();
-    let (t0, l0) = pass_pos(p, ps, 0);
+    let Some((t0, l0)) = pass_pos(p, ps, 0) else {
+        fault_detected(plat);
+        return false;
+    };
     let mut root = [0u8; MAX_N];
     fors_sign_tree(p, b, hc, plat, t0, l0, i, &ps.digest, out, &mut root[..n]);
     ps.roots[i] = root;
@@ -1838,6 +1877,7 @@ fn fors_unit<B: Backend + ?Sized, P: Platform + ?Sized>(
         }
         b.t_finish(&mut st, &mut ps.node[..n]);
     }
+    true
 }
 
 /// Parts of unit u, each staged on its own: a FORS tree is one; a layer is

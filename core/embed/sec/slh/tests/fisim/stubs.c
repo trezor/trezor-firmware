@@ -105,3 +105,21 @@ __attribute__((section(".text.rng_fill_stub"), used)) void rng_fill_stub(
   }
   CTL->rng_state = x;
 }
+
+// The final step's campaign (prephase.py --final): reject_stub replaces the
+// verifier's body (verify_root), a signature that does not verify, without
+// its thousands of hashes (it leaves the root as the caller set it);
+// accept_stub replaces it for the positive control, a signature that
+// verifies (the root it leads to is PK.root).
+__attribute__((section(".text.reject_stub"), used)) bool reject_stub(void) {
+  return false;
+}
+
+__attribute__((section(".text.accept_stub"), used)) bool accept_stub(
+    const slh_params *p, const void *vt, const uint8_t *pk_seed,
+    const uint8_t *pk_root, const uint8_t *msg, size_t msg_len,
+    const uint8_t *sig, size_t sig_len, uint8_t *root) {
+  (void)vt, (void)pk_seed, (void)msg, (void)msg_len, (void)sig, (void)sig_len;
+  for (size_t i = 0; i < p->n; i++) root[i] = pk_root[i];
+  return true;
+}

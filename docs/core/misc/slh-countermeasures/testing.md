@@ -43,7 +43,9 @@ flowchart LR
 | shuffle model (`make shuffle_fault`) | how often the same fault in both passes gets through | by hand | no |
 
 What none of them covers: faults inside the unit computation and the hash
-backends in the compiled firmware (stubbed in the simulation), an attacker
+backends in the compiled firmware (stubbed in the simulation), the same
+deterministic fault in both passes and the verifier
+([attacks](attacks.md#deterministic-faults-in-every-computation)), an attacker
 who sees the shuffled order, and the device's real fault behavior (a glitch
 on hardware does more than skip or flip).
 
@@ -79,6 +81,16 @@ corrupted unit in the caller's buffer. A deterministic sweep
 (`glitch_sweep.py`) runs every glitch of 1 to 8 instructions at every
 address of the step (gated) and pairs of single skips (reported), on a copy
 of the ELF with read-only code.
+
+The same campaigns run on the final step (`prephase.py --final`, C signer;
+`final_step.py`): the passes agree, the verifier's body rejects
+(`reject_stub`), and the attacker wins if the release token is set anyway;
+the positive control lets the verifier accept (`accept_stub`). Gated the
+same way, its summary below the first. It found the final verification
+falling to one skipped instruction
+([recomputation](recomputation.md#the-finished-signature-verified)); with
+the fix, no glitch of 1-8 instructions, register bit flip or flood, double
+glitch, or pair of single skips sets the token.
 
 It found, and the code now fixes:
 

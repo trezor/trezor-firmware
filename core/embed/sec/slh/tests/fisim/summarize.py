@@ -120,13 +120,18 @@ for log in args.gate + args.report:
             details.append(f"- {log}: {c}x {key}{mark}")
 
 if args.markdown:
+    # What is released: the corrupted unit (the pass-2 step), or on the
+    # final step (prephase.py --final) a signature that does not verify.
+    final = meta.get("final", False)
+    what = ("a signature that does not verify (the release token set)" if final
+            else "the corrupted unit")
     with open(args.markdown, "w") as f:
         f.write(f"## SLH fault simulation ({args.title})\n\n")
         # What the job's colour means, first: a finding, a campaign that did
         # not finish, or a pass.
         if findings:
-            f.write(f"**Result: FAIL, a finding.** {findings} gated fault(s) release the "
-                    "corrupted unit to the caller: a weakness of the signer as compiled "
+            f.write(f"**Result: FAIL, a finding.** {findings} gated fault(s) release "
+                    f"{what} to the caller: a weakness of the signer as compiled "
                     "(listed under attacks, marked NEW), not a problem of CI. Reproduce "
                     "with `tests/fisim/run.sh` (README.md).\n\n")
         elif unfinished:
@@ -134,11 +139,17 @@ if args.markdown:
                     f"({', '.join(unfinished)}): the simulator stopped or ran out of time. "
                     "Not a finding; run the job again.\n\n")
         else:
-            f.write("**Result: pass.** No gated fault releases the corrupted unit.\n\n")
-        f.write("A pass-2 unit is corrupted (the attacker's data fault); one more "
-                "fault of a gated kind must not leak it to the caller.\n\n")
+            f.write(f"**Result: pass.** No gated fault releases {what}.\n\n")
+        if final:
+            f.write("The last step, with both passes in agreement and the verifier "
+                    "rejecting (the same fault in both passes, or a signature that "
+                    "does not verify); one fault of a gated kind must not set the "
+                    "release token.\n\n")
+        else:
+            f.write("A pass-2 unit is corrupted (the attacker's data fault); one more "
+                    "fault of a gated kind must not leak it to the caller.\n\n")
         f.write("Rows marked `report` do not decide the result. `leak_*` and `sweep_*` "
-                "rows count faults that release the corrupted unit (0 expected); "
+                f"rows count faults that release {what} (0 expected); "
                 "`silent_*` rows count faults after which the signer refuses without "
                 "counting the refusal, a known gap of the lockout and not a leak; "
                 "`trap_*` rows (Rust) count faults that end in a trap.\n\n")

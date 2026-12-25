@@ -15,6 +15,8 @@
     allow(dead_code, unused_imports, unused_variables, unused_mut)
 )]
 
+use core::hint::black_box;
+
 use crate::adrs::{Adrs, types};
 use crate::config;
 use crate::hash::{Backend, HashCtx, Stream, TreeOut, WotsParams};
@@ -475,10 +477,62 @@ pub(crate) fn wots_leaf_generic<B: Backend + ?Sized>(
     ps.wipe();
 }
 
+/// `nbits` of `x` from bit `at`, one bit at a time: the second readers of
+/// [`digits_diff`] and [`positions_diff`], unlike [`bits`]. A slice cut
+/// short reads as zeros.
+fn bits_slow(x: &[u8], mut at: usize, nbits: usize) -> u64 {
+    let mut v = 0u64;
+    for _ in 0..nbits {
+        let byte = x.get(at >> 3).copied().unwrap_or(0);
+        v = v << 1 | u64::from(byte >> (7 - (at & 7)) & 1);
+        at += 1;
+    }
+    v
+}
+
+/// The digits decoded a second, different way: one bit at a time from src
+/// (msg for WOTS, the encoding for WOTS+C, from bit off), the checksum's
+/// digits from the sum (WOTS) or the sum checked (WOTS+C). 0 when they
+/// agree with digits. As the C signer's `digits_diff`: the digits are
+/// derived at a fixed point of each layer unit in both passes and again by
+/// the verifier, so a fault whose result depends only on its inputs (a loop
+/// cut short) repeats in all three; with this check each needs a second
+/// fault.
+pub(crate) fn digits_diff(p: &Params, src: &[u8], off: usize, digits: &[u8; MAX_WOTS_LEN]) -> u32 {
+    let (lw, len) = (p.log2_w(), p.wots_len().min(MAX_WOTS_LEN));
+    let w1 = u32::from(p.wots.w) - 1;
+    let m = if p.wotsc() {
+        len
+    } else {
+        (8 * p.n() / lw).min(len)
+    };
+    let (mut d, mut sum) = (0u32, 0u32);
+    let mut i = 0;
+    while black_box(i) < m {
+        let v = bits_slow(src, off + i * lw, lw) as u32;
+        d |= v ^ u32::from(digits[i]);
+        sum = sum.wrapping_add(if p.wotsc() { v } else { w1 - v });
+        i += 1;
+    }
+    d |= (i ^ m) as u32; // the loop ran to its end
+    if p.wotsc() {
+        return d | (sum ^ u32::from(p.wotsc_sum));
+    }
+    let len2 = len - m;
+    let mut k = 0;
+    while black_box(k) < len2 {
+        d |= ((sum >> ((len2 - 1 - k) * lw)) & w1) ^ u32::from(digits[m + k]);
+        k += 1;
+    }
+    d | (k ^ len2) as u32
+}
+
 /// Chain lengths for msg. WOTS: base-w digits and checksum, as FIPS 205.
 /// WOTS+C: grinds a counter until the encoding's leading bits are zero and
 /// its digits sum to the target. The counter (0 for plain WOTS), or None if
-/// grinding gave up.
+/// grinding gave up or (WOTS) the digits read a second way differ
+/// ([`digits_diff`]: the caller counts it). A WOTS+C encoding whose digits
+/// differ is not accepted (the next counter is tried).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn wots_digits<B: Backend + ?Sized>(
     p: &Params,
@@ -508,7 +562,7 @@ pub(crate) fn wots_digits<B: Backend + ?Sized>(
             *d = (csum & w1) as u8;
             csum >>= lw;
         }
-        return Some(0);
+        return (digits_diff(p, msg, 0, digits) == 0).then_some(0);
     }
     let a = wots_adrs(b, types::WOTSC_ENCODE, layer, tree, keypair);
     let mut input = [0u8; MAX_N + 4];
@@ -550,7 +604,7 @@ fn wotsc_encode(p: &Params, enc: &[u8], digits: &mut [u8; MAX_WOTS_LEN]) -> bool
             sum += u32::from(*d);
         }
     }
-    sum == u32::from(p.wotsc_sum)
+    sum == u32::from(p.wotsc_sum) && digits_diff(p, enc, zero, digits) == 0
 }
 
 /// Signs msg with key pair (layer, tree, keypair); sig gets [counter] and
@@ -574,6 +628,11 @@ pub(crate) fn wots_sign<B: Backend + ?Sized, P: Platform + ?Sized>(
     let len = p.wots_len().min(MAX_WOTS_LEN);
     let mut digits = [0u8; MAX_WOTS_LEN];
     let Some(ctr) = wots_digits(p, b, hc, layer, tree, keypair, msg, &mut digits) else {
+        if !p.wotsc() {
+            // The digits read a second way differ: a fault.
+            fault_detected(plat);
+            return Err(Error::Fault);
+        }
         return Err(Error::Grinding);
     };
     let chains = if p.wotsc() {
@@ -699,7 +758,9 @@ fn wots_pk_from_sig<B: Backend + ?Sized>(
     let n = p.n();
     let mut digits = [0u8; MAX_WOTS_LEN];
     let chains = if !p.wotsc() {
-        wots_digits(p, b, hc, layer, tree, keypair, node, &mut digits);
+        if wots_digits(p, b, hc, layer, tree, keypair, node, &mut digits).is_none() {
+            return false;
+        }
         sig
     } else {
         // The encoding at the signed counter only.
@@ -1168,6 +1229,54 @@ pub(crate) struct Positions {
     pub(crate) leaf: [u32; MAX_D],
 }
 
+/// The positions read a second, different way: the bottom leaf and the
+/// tree index above it from the digest one bit at a time, then each layer's
+/// leaf the low bits of the tree below and its tree the rest. 0 when they
+/// agree with pos (the C signer's `positions_diff`: one skipped store, a
+/// leaf left 0, repeats in both passes and the verifier).
+pub(crate) fn positions_diff(p: &Params, digest: &[u8], pos: &Positions) -> u32 {
+    let (mut it, il): (u64, u32);
+    #[cfg(slh_bonsai)]
+    if p.msg_mode == crate::MsgMode::Zip274 {
+        let h0 = p.h(0) as usize;
+        let j = bits_slow(digest, p.k() * p.a() as usize, p.total_height());
+        il = (j & ((1u64 << h0) - 1)) as u32;
+        it = j >> h0;
+    } else {
+        (it, il) = fips_index(p, digest);
+    }
+    #[cfg(not(slh_bonsai))]
+    {
+        (it, il) = fips_index(p, digest);
+    }
+    let dd = |a: u64, b: u64| (a ^ b) as u32 | ((a ^ b) >> 32) as u32;
+    let mut d = (pos.leaf[0] ^ il) | dd(pos.tree[0], it);
+    let layers = p.d().min(MAX_D);
+    let mut l = 1;
+    while black_box(l) < layers {
+        let h = p.h(l) as usize;
+        let t = it >> h;
+        d |= pos.leaf[l] ^ (it & ((1u64 << h) - 1)) as u32;
+        d |= dd(pos.tree[l], t);
+        it = t;
+        l += 1;
+    }
+    d | (l ^ layers.max(1)) as u32
+}
+
+/// The FIPS 205 tree index (its low tree bits) and bottom leaf, read one
+/// bit at a time ([`positions_diff`]).
+fn fips_index(p: &Params, digest: &[u8]) -> (u64, u32) {
+    let h0 = p.h(0) as usize;
+    let tree_bits = p.total_height() - h0;
+    let (tb, lb) = (tree_bits.div_ceil(8), h0.div_ceil(8));
+    let t = 8 * p.fors_digest_bytes();
+    (
+        bits_slow(digest, t + 8 * tb - tree_bits, tree_bits),
+        bits_slow(digest, t + 8 * tb + 8 * lb - h0, h0) as u32,
+    )
+}
+
 /// FIPS 205 tree and leaf index from the digest, then each layer's leaf.
 pub(crate) fn parse_positions(p: &Params, digest: &[u8]) -> Positions {
     let mut pos = Positions {
@@ -1366,13 +1475,82 @@ fn verify_body<B: Backend + ?Sized>(
     hc: &HashCtx,
     pk_root: &[u8],
     msg: &[u8],
+    sig: &[u8],
+) -> Option<()> {
+    let mut root = [0u8; MAX_N];
+    verify_root(p, b, hc, pk_root, msg, sig, &mut root)?;
+    let n = p.n();
+    (root[..n] == *pk_root).then_some(())
+}
+
+/// FNV-1a fold of a root, byte 0 before the loop (a loop that never runs
+/// still depends on the data). The signer's final verification compares
+/// the fold of the root a signature leads to with PK.root's (`verify_fold`,
+/// steps.rs `final_check`); the C signer's `fold_root`, for the reasons
+/// there.
+#[cfg_attr(not(slh_verify), allow(dead_code))]
+pub(crate) fn fold_root(x: &[u8]) -> u32 {
+    const P: u32 = 0x0100_0193;
+    let mut h = (0x811C_9DC5 ^ u32::from(x.first().copied().unwrap_or(0))).wrapping_mul(P);
+    let mut i = 1;
+    while core::hint::black_box(i) < x.len() {
+        h = (h ^ u32::from(x[i])).wrapping_mul(P);
+        i += 1;
+    }
+    h
+}
+
+/// The complement of the fold of the root sig leads to (`fold_root`). The
+/// root starts as PK.root's complement, so a signature of the wrong length
+/// or set, an early return or a skipped call leaves a fold that is not
+/// PK.root's.
+#[cfg_attr(not(slh_verify), allow(dead_code))]
+pub(crate) fn verify_fold<B: Backend + ?Sized>(
+    p: &Params,
+    b: &B,
+    pk_seed: &[u8],
+    pk_root: &[u8],
+    msg: &[u8],
+    sig: &[u8],
+) -> u32 {
+    let n = p.n();
+    let mut root = [0u8; MAX_N];
+    for (r, k) in root.iter_mut().zip(pk_root.iter()) {
+        *r = !*k;
+    }
+    let well_formed = p.sig_bytes() != 0
+        && sig.len() == p.sig_bytes()
+        && p.backend_fits(b)
+        && pk_seed.len() == n
+        && pk_root.len() == n;
+    if well_formed {
+        let hc = HashCtx::new(b, pk_seed, &[]);
+        let _ = verify_root(p, b, &hc, pk_root, msg, sig, &mut root);
+    }
+    !fold_root(&root[..n.min(MAX_N)])
+}
+
+/// The root sig leads to, written to root only when the whole path was
+/// computed (an early return leaves it as the caller set it). The
+/// comparison with PK.root is the caller's; pk_root is an input of H_msg.
+#[cfg_attr(not(slh_verify), allow(dead_code))]
+fn verify_root<B: Backend + ?Sized>(
+    p: &Params,
+    b: &B,
+    hc: &HashCtx,
+    pk_root: &[u8],
+    msg: &[u8],
     mut sig: &[u8],
+    root: &mut [u8; MAX_N],
 ) -> Option<()> {
     let n = p.n();
     let mut digest = [0u8; MAX_DIGEST];
     let d = digest.get_mut(..p.digest_bytes())?;
     h_msg(p, b, hc, take(&mut sig, n)?, pk_root, msg, d).ok()?;
     let pos = parse_positions(p, d);
+    if positions_diff(p, d, &pos) != 0 {
+        return None;
+    }
 
     // FORS: each tree's root from its secret and path, the roots into T_k.
     let a = p.a();
@@ -1413,5 +1591,6 @@ fn verify_body<B: Backend + ?Sized>(
         let auth = take(&mut sig, p.h(j) as usize * n)?;
         climb(b, hc, &mut node[..n], leaf, auth, &mut adrs, 0);
     }
-    (node[..n] == *pk_root).then_some(())
+    root[..n].copy_from_slice(&node[..n]);
+    Some(())
 }

@@ -283,6 +283,17 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         lib.add_sources_in_dir_with_attrs("slh", ["slh_fault_store_optiga.c"], Some(attrs.clone()));
     }
 
+    // SRAM2's ECC flags over a signature (slh_memory_begin and
+    // slh_memory_errors; weak no-ops elsewhere): the secure worlds on the
+    // STM32U5, where RAMCFG is reachable.
+    if cfg!(feature = "secure_mode")
+        && cfg!(feature = "kernel_mode")
+        && cfg!(feature = "mcu_stm32u5")
+        && cfg!(not(feature = "emulator"))
+    {
+        lib.add_sources_in_dir_with_attrs("slh", ["stm32u5/slh_memory_ecc.c"], Some(attrs.clone()));
+    }
+
     // SHA-2 on the STM32U5 HASH peripheral (privileged code only), unless
     // the defines turn it off (SLH_HASH_SHA2_HW=0: the software backends,
     // to measure them). At -Os the driver keeps loop state on the stack and

@@ -303,7 +303,8 @@ for a, n, data, _ in segs:
 for a, n, data, _ in segs:
     uc.mem_write(a, data)
 uc.mem_map(HARN, HARN_SIZE, UC_PROT_ALL)
-for page in (0x520C0000, 0x420C0000, 0x56020000, 0x46020000):  # HASH, RCC (S, NS)
+# HASH, RCC, RAMCFG (S, NS)
+for page in (0x520C0000, 0x420C0000, 0x56020000, 0x46020000, 0x50026000, 0x40026000):
     uc.mmio_map(page, 0x1000, mmio_read, page, mmio_write, page)
 uc.hook_add(UC_HOOK_MEM_UNMAPPED, lambda *_a: False)
 stub_ranges = []

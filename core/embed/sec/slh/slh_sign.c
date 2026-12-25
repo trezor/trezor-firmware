@@ -251,9 +251,49 @@ static void wots_adrs(const slh_hash_ctx *hc, slh_adrs *a, uint32_t type,
   slh_adrs_set_word(a, 1, keypair);
 }
 
+static void fault_detected(void);  // with the steps (slh_steps.c)
+
+// The digits decoded a second, different way: one bit at a time from src
+// (msg for WOTS, the encoding for WOTS+C, from bit off), the checksum
+// digits straight from the sum, without the shift wots_digits applies
+// (WOTS), or the sum checked (WOTS+C). 0 when they agree with digits.
+//
+// Why: wots_digits runs unshuffled at a fixed point of each layer unit in
+// both passes, and the final verification runs it again on the same root,
+// so a fault whose result depends only on its inputs repeats in all three:
+// a skipped `csum <<= shift` moves a checksum digit down and releases a
+// chain value below the signed one (the leak one signature is enough for),
+// an early exit from the digit loop lowers a message digit (an independent
+// review of the code, docs/core/misc/slh-countermeasures/attacks.md). With
+// this check each of the three computations needs a second fault, here.
+static uint32_t digits_diff(const slh_params *p, const uint8_t *src,
+                            unsigned off, const uint8_t *digits) {
+  unsigned lw = log2_w(p), w = p->wots.w, len = p->wots.len;
+  unsigned m = WOTSC_SUM(p) ? len : 8 * p->n / lw;  // digits from src
+  uint32_t d = 0, sum = 0;
+  size_t at = off;
+  volatile unsigned i;
+  for (i = 0; i < m; i++) {
+    uint32_t v = 0;
+    for (unsigned b = 0; b < lw; b++, at++) {
+      v = (v << 1) | ((src[at >> 3] >> (7 - (at & 7))) & 1u);
+    }
+    d |= v ^ digits[i];
+    sum += WOTSC_SUM(p) ? v : w - 1 - v;
+  }
+  d |= i ^ m;  // the loop ran to its end
+  if (WOTSC_SUM(p)) return d | (sum ^ (uint32_t)WOTSC_SUM(p));
+  unsigned len2 = len - m;
+  for (i = 0; i < len2; i++) {
+    d |= ((sum >> ((len2 - 1 - i) * lw)) & (w - 1)) ^ digits[m + i];
+  }
+  return d | (i ^ len2);
+}
+
 // Chain lengths for msg. WOTS: base w digits and checksum, as FIPS 205.
 // WOTS+C: grinds a 4-byte counter (written to ctr) until the encoding's
-// leading bits are zero and its digits sum to the target.
+// leading bits are zero and its digits sum to the target. Both checked by
+// digits_diff: a difference is counted as a fault and refuses.
 static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
                         unsigned layer, uint64_t tree, uint32_t keypair,
                         const uint8_t *msg, uint8_t *ctr, uint8_t *digits) {
@@ -273,6 +313,10 @@ static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
     unsigned cbytes = (len2 * lw + 7) / 8;
     for (unsigned i = 0; i < len2; i++) {
       digits[len1 + i] = (uint8_t)bits(cb + 4 - cbytes, i * lw, lw);
+    }
+    if (digits_diff(p, msg, 0, digits) != 0) {
+      fault_detected();
+      return false;
     }
     return true;
   }
@@ -312,16 +356,16 @@ static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
       }
     }
     if (sum == WOTSC_SUM(p)) {
+      if (digits_diff(p, enc, WOTSC_ZERO(p), digits) != 0) {
+        fault_detected();
+        return false;
+      }
       memcpy(ctr, in + p->n, 4);
       return true;
     }
   }
   return false;
 }
-
-#if SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES
-static void fault_detected(void);  // with the steps
-#endif
 
 // Signs msg with key pair (layer, tree, keypair); sig gets [counter] and
 // the chain values.
@@ -424,7 +468,9 @@ static bool wots_pk_from_sig(const slh_params *p, const slh_hash_ctx *hc,
   uint8_t digits[WOTS_MAX_LEN];
   const uint8_t *chains = sig + (WOTSC_SUM(p) ? 4 : 0);
   if (WOTSC_SUM(p) == 0) {
-    wots_digits(p, hc, layer, tree, keypair, msg, NULL, digits);
+    if (!wots_digits(p, hc, layer, tree, keypair, msg, NULL, digits)) {
+      return false;
+    }
   } else {
     // Recompute the encoding at the signed counter only.
     uint8_t enc[32];
@@ -450,6 +496,10 @@ static bool wots_pk_from_sig(const slh_params *p, const slh_hash_ctx *hc,
       sum += digits[i];
     }
     if (sum != WOTSC_SUM(p)) return false;
+    if (digits_diff(p, enc, WOTSC_ZERO(p), digits) != 0) {
+      fault_detected();
+      return false;
+    }
   }
   slh_adrs a, pk;
   wots_adrs(hc, &a, SLH_ADRS_WOTS_HASH, layer, tree, keypair);
@@ -798,6 +848,54 @@ static void parse_positions(const slh_params *p, const uint8_t *digest,
   }
 }
 
+// nbits of digest from bit at, one bit at a time (positions_diff).
+static uint64_t bits_slow(const uint8_t *digest, size_t at, unsigned nbits) {
+  uint64_t v = 0;
+  for (unsigned b = 0; b < nbits; b++, at++) {
+    v = (v << 1) | ((digest[at >> 3] >> (7 - (at & 7))) & 1u);
+  }
+  return v;
+}
+
+// The positions read a second, different way: the whole index from the
+// digest one bit at a time, then each layer's leaf its low bits and its
+// tree the rest. 0 when they agree with pos. Why: as with digits_diff, the
+// positions are derived at a fixed point of each unit in both passes and
+// again by the verifier, so one skipped store (a leaf left 0: the key signs
+// a foreign root, and the signature still verifies) repeats in all three.
+static uint32_t positions_diff(const slh_params *p, const uint8_t *digest,
+                               const positions *pos) {
+  // The bottom layer's leaf and the tree index above it (at most 63 bits:
+  // the whole index of 128f, 66 bits, does not fit a word).
+  uint64_t it;
+  uint32_t il;
+#if SLH_HAVE_BONSAI
+  if (zip274(p)) {
+    uint64_t j = bits_slow(digest, (size_t)p->k * p->a, total_height(p));
+    il = (uint32_t)(j & ((1u << p->height[0]) - 1));
+    it = j >> p->height[0];
+  } else
+#endif
+  {
+    unsigned tree_bits = total_height(p) - p->height[0];
+    unsigned tb = (tree_bits + 7) / 8, lb = (p->height[0] + 7u) / 8;
+    size_t t = 8 * fts_digest_bytes(p);
+    it = bits_slow(digest, t + 8 * tb - tree_bits, tree_bits);
+    il = (uint32_t)bits_slow(digest, t + 8 * tb + 8 * lb - p->height[0],
+                             p->height[0]);
+  }
+  uint32_t d = pos->leaf[0] ^ il;
+  d |= (uint32_t)(pos->tree[0] ^ it) | (uint32_t)((pos->tree[0] ^ it) >> 32);
+  volatile unsigned l;
+  for (l = 1; l < p->d; l++) {
+    uint64_t t = it >> p->height[l];
+    d |= pos->leaf[l] ^ (uint32_t)(it & ((1u << p->height[l]) - 1));
+    d |= (uint32_t)(pos->tree[l] ^ t) | (uint32_t)((pos->tree[l] ^ t) >> 32);
+    it = t;
+  }
+  return d | (l ^ p->d);
+}
+
 // Whether every layer's leaf lies in its kept subtree. A pruned signer
 // grinds R until it does; the verifier reads full indices and never knows.
 static bool in_kept(const slh_params *p, const positions *pos) {
@@ -909,10 +1007,16 @@ static size_t sign_checked_body(const slh_params *p, const slh_hash_vt *vt,
 }
 
 #if SLH_HAVE_VERIFY
-static bool verify_body(const slh_params *p, const slh_hash_vt *vt,
+// The root the signature leads to, written to root only when the signature
+// is well formed (its length, the parameters, every WOTS key) and the whole
+// path was computed: an early return leaves root as the caller set it. The
+// comparison with PK.root is the caller's (verify_body; the signer's final
+// verification compares folds of both, slh_steps.c verify_word). pk_root is
+// still an input: H_msg takes it.
+static bool verify_root(const slh_params *p, const slh_hash_vt *vt,
                         const uint8_t *pk_seed, const uint8_t *pk_root,
                         const uint8_t *msg, size_t msg_len, const uint8_t *sig,
-                        size_t sig_len) {
+                        size_t sig_len, uint8_t root[SLH_MAX_N]) {
   size_t n = p->n;
   if (!slh_params_valid(p) || sig_len != slh_sig_bytes(p)) return false;
   if (!slh_backend_fits(p, vt)) return false;
@@ -923,6 +1027,10 @@ static bool verify_body(const slh_params *p, const slh_hash_vt *vt,
   const uint8_t *in = sig + n;
   positions pos;
   parse_positions(p, digest, &pos);
+  if (positions_diff(p, digest, &pos) != 0) {
+    fault_detected();
+    return false;
+  }
   uint8_t node[SLH_MAX_N];
 
   slh_adrs roots;
@@ -959,7 +1067,18 @@ static bool verify_body(const slh_params *p, const slh_hash_vt *vt,
     memcpy(node, leaf_node, n);
     in += (size_t)p->height[j] * n;
   }
-  return memcmp(node, pk_root, n) == 0;
+  memcpy(root, node, n);
+  return true;
+}
+
+static bool verify_body(const slh_params *p, const slh_hash_vt *vt,
+                        const uint8_t *pk_seed, const uint8_t *pk_root,
+                        const uint8_t *msg, size_t msg_len, const uint8_t *sig,
+                        size_t sig_len) {
+  uint8_t root[SLH_MAX_N];
+  return verify_root(p, vt, pk_seed, pk_root, msg, msg_len, sig, sig_len,
+                     root) &&
+         memcmp(root, pk_root, p->n) == 0;
 }
 #endif  // SLH_HAVE_VERIFY
 
