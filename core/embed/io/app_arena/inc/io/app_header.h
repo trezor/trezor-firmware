@@ -29,6 +29,9 @@
 #define APP_TARGET_ARCH_X86_64 1
 #define APP_TARGET_ARCH_MACOS_AARCH64 2
 
+// App header ABI version this firmware accepts
+#define APP_ABI_VERSION 1
+
 #define APP_HEADER_MAX_ID_LEN 32U
 #define APP_HEADER_MAX_NAME_LEN 32U
 #define APP_HEADER_MAX_VENDOR_LEN 32U

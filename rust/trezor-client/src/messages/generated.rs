@@ -117,6 +117,8 @@ trezor_message_impl! {
     ExtAppDataChunkAck => MessageType_ExtAppDataChunkAck,
     ExtAppMessage => MessageType_ExtAppMessage,
     ExtAppResponse => MessageType_ExtAppResponse,
+    ExtAppGetEnvInfo => MessageType_ExtAppGetEnvInfo,
+    ExtAppEnvInfo => MessageType_ExtAppEnvInfo,
 }
 
 #[cfg(feature = "bitcoin")]

@@ -1,0 +1,1 @@
+Added `trezorctl extapp env-info` to show the environment external apps run in.

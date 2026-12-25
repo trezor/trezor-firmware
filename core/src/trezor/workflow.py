@@ -41,6 +41,9 @@ else:
         MessageType.Ping,
     )
 
+if utils.USE_APP_LOADING and not utils.BITCOIN_ONLY:
+    ALLOW_WHILE_LOCKED += (MessageType.ExtAppGetEnvInfo,)
+
 
 # Set of workflow tasks.  Multiple workflows can be running at the same time.
 tasks: set[loop.spawn] = set()
