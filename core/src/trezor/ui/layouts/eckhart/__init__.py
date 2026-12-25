@@ -824,7 +824,7 @@ def confirm_address(
 
     qr_items = [qr_leaf(title, qr_address or address, qr_case_sensitive)] if qr else []
     return confirm_value(
-        title,
+        TR.words__send,
         address,
         description or "",
         br_name or "confirm_address",
