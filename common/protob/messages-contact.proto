@@ -55,3 +55,27 @@ message ContactAuthorization {
 
     required bytes mac = 1;  // HMAC-SHA256 under this wallet's contact name MAC key
 }
+
+/**
+ * Request: Attest a messaging key with the contact identity, once the user confirms (experimental).
+ * The host keeps the messaging key; other wallets use it to send this wallet messages.
+ * @start
+ * @next ContactMessagingKeyAttestation
+ * @next Failure
+ */
+message ContactAttestMessagingKey {
+    option (experimental_message) = true;
+
+    required bytes messaging_pubkey = 1;  // x-only public key of the messaging key
+}
+
+/**
+ * Response: Attestation of the messaging key
+ * @end
+ */
+message ContactMessagingKeyAttestation {
+    option (experimental_message) = true;
+
+    required bytes pubkey = 1;     // x-only public key of the contact identity
+    required bytes signature = 2;  // BIP-340 signature of the messaging key attestation digest
+}

@@ -735,6 +735,8 @@ if TYPE_CHECKING:
         ContactIdentity = 2301
         ContactAuthorize = 2302
         ContactAuthorization = 2303
+        ContactAttestMessagingKey = 2304
+        ContactMessagingKeyAttestation = 2305
         TronGetAddress = 2200
         TronAddress = 2201
         TronSignTx = 2202

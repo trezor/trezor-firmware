@@ -105,6 +105,8 @@ trezor_message_impl! {
     ContactIdentity => MessageType_ContactIdentity,
     ContactAuthorize => MessageType_ContactAuthorize,
     ContactAuthorization => MessageType_ContactAuthorization,
+    ContactAttestMessagingKey => MessageType_ContactAttestMessagingKey,
+    ContactMessagingKeyAttestation => MessageType_ContactMessagingKeyAttestation,
     BenchmarkListNames => MessageType_BenchmarkListNames,
     BenchmarkNames => MessageType_BenchmarkNames,
     BenchmarkRun => MessageType_BenchmarkRun,

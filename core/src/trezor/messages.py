@@ -2033,6 +2033,36 @@ if TYPE_CHECKING:
         def is_type_of(cls, msg: Any) -> TypeGuard["ContactAuthorization"]:
             return isinstance(msg, cls)
 
+    class ContactAttestMessagingKey(protobuf.MessageType):
+        messaging_pubkey: "AnyBytes"
+
+        def __init__(
+            self,
+            *,
+            messaging_pubkey: "AnyBytes",
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["ContactAttestMessagingKey"]:
+            return isinstance(msg, cls)
+
+    class ContactMessagingKeyAttestation(protobuf.MessageType):
+        pubkey: "AnyBytes"
+        signature: "AnyBytes"
+
+        def __init__(
+            self,
+            *,
+            pubkey: "AnyBytes",
+            signature: "AnyBytes",
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["ContactMessagingKeyAttestation"]:
+            return isinstance(msg, cls)
+
     class CipherKeyValue(protobuf.MessageType):
         address_n: "list[int]"
         key: "str"

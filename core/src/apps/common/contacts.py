@@ -20,6 +20,10 @@ freshness: a MAC never expires, so the host can keep showing a removed or
 renamed contact under its old name. `contact_label` is the only place that a
 roster lookup would replace.
 
+The identity also attests a messaging key that the host keeps
+(ContactAttestMessagingKey), so that other wallets know where to send this
+wallet messages. The host chooses the messaging protocol.
+
 Nothing here is specific to a coin: the attestation commits to the SLIP-44
 coin type, and a coin app passes a ContactInfo (messages-common.proto) in and
 out.
@@ -43,6 +47,7 @@ _NAME_MAC_KEY_PATH = [b"TREZOR", b"Contact name MAC key"]
 _KEYCHAIN_CURVE = "secp256k1"
 
 _ATTESTATION_TAG = b"trezor/contact-address/v1"
+_MESSAGING_KEY_TAG = b"trezor/contact-messaging-key/v1"
 # A Cardano testnet base address has 108 characters.
 _MAX_ADDRESS_LEN = const(128)
 # Only the first receive addresses of an account can be attested, so that an
@@ -144,6 +149,15 @@ def attestation_digest(slip44: int, address: str) -> bytes:
     return _tagged_hash(_ATTESTATION_TAG, slip44.to_bytes(4, "big"), address.encode())
 
 
+def messaging_key_digest(messaging_pubkey: AnyBytes) -> bytes:
+    """SHA256(SHA256(tag) || SHA256(tag) || messaging_pubkey).
+
+    Its own tag, so that no messaging key attestation can pass as an address
+    attestation, nor the other way round.
+    """
+    return _tagged_hash(_MESSAGING_KEY_TAG, messaging_pubkey)
+
+
 def display_name(name: str) -> str | None:
     """`name` if a trusted screen may show it as-is, otherwise None.
 
@@ -224,6 +238,18 @@ async def attest_address(slip44: int, address: str) -> ContactInfo:
         pubkey=bip340.publickey(secret),
         signature=bip340.sign(secret, attestation_digest(slip44, address)),
     )
+
+
+async def attest_messaging_key(messaging_pubkey: AnyBytes) -> tuple[bytes, bytes]:
+    """Sign an attestation of `messaging_pubkey` with the identity key.
+
+    Returns the x-only identity pubkey and the signature.
+    """
+    from trezor.crypto.curve import bip340
+
+    secret = await identity_secret()
+    signature = bip340.sign(secret, messaging_key_digest(messaging_pubkey))
+    return bip340.publickey(secret), signature
 
 
 async def name_mac(pubkey: AnyBytes, name: str) -> bytes:

@@ -705,6 +705,385 @@ impl ::protobuf::reflect::ProtobufValue for ContactAuthorization {
     type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
 }
 
+// @@protoc_insertion_point(message:hw.trezor.messages.contact.ContactAttestMessagingKey)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct ContactAttestMessagingKey {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.contact.ContactAttestMessagingKey.messaging_pubkey)
+    pub messaging_pubkey: ::std::option::Option<::std::vec::Vec<u8>>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.contact.ContactAttestMessagingKey.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a ContactAttestMessagingKey {
+    fn default() -> &'a ContactAttestMessagingKey {
+        <ContactAttestMessagingKey as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl ContactAttestMessagingKey {
+    pub fn new() -> ContactAttestMessagingKey {
+        ::std::default::Default::default()
+    }
+
+    // required bytes messaging_pubkey = 1;
+
+    pub fn messaging_pubkey(&self) -> &[u8] {
+        match self.messaging_pubkey.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_messaging_pubkey(&mut self) {
+        self.messaging_pubkey = ::std::option::Option::None;
+    }
+
+    pub fn has_messaging_pubkey(&self) -> bool {
+        self.messaging_pubkey.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_messaging_pubkey(&mut self, v: ::std::vec::Vec<u8>) {
+        self.messaging_pubkey = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_messaging_pubkey(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.messaging_pubkey.is_none() {
+            self.messaging_pubkey = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.messaging_pubkey.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_messaging_pubkey(&mut self) -> ::std::vec::Vec<u8> {
+        self.messaging_pubkey.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(1);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "messaging_pubkey",
+            |m: &ContactAttestMessagingKey| { &m.messaging_pubkey },
+            |m: &mut ContactAttestMessagingKey| { &mut m.messaging_pubkey },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<ContactAttestMessagingKey>(
+            "ContactAttestMessagingKey",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for ContactAttestMessagingKey {
+    const NAME: &'static str = "ContactAttestMessagingKey";
+
+    fn is_initialized(&self) -> bool {
+        if self.messaging_pubkey.is_none() {
+            return false;
+        }
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                10 => {
+                    self.messaging_pubkey = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.messaging_pubkey.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(1, &v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.messaging_pubkey.as_ref() {
+            os.write_bytes(1, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> ContactAttestMessagingKey {
+        ContactAttestMessagingKey::new()
+    }
+
+    fn clear(&mut self) {
+        self.messaging_pubkey = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static ContactAttestMessagingKey {
+        static instance: ContactAttestMessagingKey = ContactAttestMessagingKey {
+            messaging_pubkey: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for ContactAttestMessagingKey {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("ContactAttestMessagingKey").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for ContactAttestMessagingKey {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for ContactAttestMessagingKey {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.contact.ContactMessagingKeyAttestation)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct ContactMessagingKeyAttestation {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.contact.ContactMessagingKeyAttestation.pubkey)
+    pub pubkey: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.contact.ContactMessagingKeyAttestation.signature)
+    pub signature: ::std::option::Option<::std::vec::Vec<u8>>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.contact.ContactMessagingKeyAttestation.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a ContactMessagingKeyAttestation {
+    fn default() -> &'a ContactMessagingKeyAttestation {
+        <ContactMessagingKeyAttestation as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl ContactMessagingKeyAttestation {
+    pub fn new() -> ContactMessagingKeyAttestation {
+        ::std::default::Default::default()
+    }
+
+    // required bytes pubkey = 1;
+
+    pub fn pubkey(&self) -> &[u8] {
+        match self.pubkey.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_pubkey(&mut self) {
+        self.pubkey = ::std::option::Option::None;
+    }
+
+    pub fn has_pubkey(&self) -> bool {
+        self.pubkey.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_pubkey(&mut self, v: ::std::vec::Vec<u8>) {
+        self.pubkey = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_pubkey(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.pubkey.is_none() {
+            self.pubkey = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.pubkey.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_pubkey(&mut self) -> ::std::vec::Vec<u8> {
+        self.pubkey.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    // required bytes signature = 2;
+
+    pub fn signature(&self) -> &[u8] {
+        match self.signature.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_signature(&mut self) {
+        self.signature = ::std::option::Option::None;
+    }
+
+    pub fn has_signature(&self) -> bool {
+        self.signature.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_signature(&mut self, v: ::std::vec::Vec<u8>) {
+        self.signature = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_signature(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.signature.is_none() {
+            self.signature = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.signature.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_signature(&mut self) -> ::std::vec::Vec<u8> {
+        self.signature.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(2);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "pubkey",
+            |m: &ContactMessagingKeyAttestation| { &m.pubkey },
+            |m: &mut ContactMessagingKeyAttestation| { &mut m.pubkey },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "signature",
+            |m: &ContactMessagingKeyAttestation| { &m.signature },
+            |m: &mut ContactMessagingKeyAttestation| { &mut m.signature },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<ContactMessagingKeyAttestation>(
+            "ContactMessagingKeyAttestation",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for ContactMessagingKeyAttestation {
+    const NAME: &'static str = "ContactMessagingKeyAttestation";
+
+    fn is_initialized(&self) -> bool {
+        if self.pubkey.is_none() {
+            return false;
+        }
+        if self.signature.is_none() {
+            return false;
+        }
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                10 => {
+                    self.pubkey = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                18 => {
+                    self.signature = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.pubkey.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(1, &v);
+        }
+        if let Some(v) = self.signature.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(2, &v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.pubkey.as_ref() {
+            os.write_bytes(1, v)?;
+        }
+        if let Some(v) = self.signature.as_ref() {
+            os.write_bytes(2, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> ContactMessagingKeyAttestation {
+        ContactMessagingKeyAttestation::new()
+    }
+
+    fn clear(&mut self) {
+        self.pubkey = ::std::option::Option::None;
+        self.signature = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static ContactMessagingKeyAttestation {
+        static instance: ContactMessagingKeyAttestation = ContactMessagingKeyAttestation {
+            pubkey: ::std::option::Option::None,
+            signature: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for ContactMessagingKeyAttestation {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("ContactMessagingKeyAttestation").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for ContactMessagingKeyAttestation {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for ContactMessagingKeyAttestation {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
 static file_descriptor_proto_data: &'static [u8] = b"\
     \n\x16messages-contact.proto\x12\x1ahw.trezor.messages.contact\x1a\ropti\
     ons.proto\"=\n\x12ContactGetIdentity\x12!\n\x0cshow_display\x18\x01\x20\
@@ -713,8 +1092,12 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     \x01\"D\n\x10ContactAuthorize\x12\x16\n\x06pubkey\x18\x01\x20\x02(\x0cR\
     \x06pubkey\x12\x12\n\x04name\x18\x02\x20\x02(\tR\x04name:\x04\x88\xb2\
     \x19\x01\".\n\x14ContactAuthorization\x12\x10\n\x03mac\x18\x01\x20\x02(\
-    \x0cR\x03mac:\x04\x88\xb2\x19\x01B?\n#com.satoshilabs.trezor.lib.protobu\
-    fB\x14TrezorMessageContact\x80\xa6\x1d\x01\
+    \x0cR\x03mac:\x04\x88\xb2\x19\x01\"L\n\x19ContactAttestMessagingKey\x12)\
+    \n\x10messaging_pubkey\x18\x01\x20\x02(\x0cR\x0fmessagingPubkey:\x04\x88\
+    \xb2\x19\x01\"\\\n\x1eContactMessagingKeyAttestation\x12\x16\n\x06pubkey\
+    \x18\x01\x20\x02(\x0cR\x06pubkey\x12\x1c\n\tsignature\x18\x02\x20\x02(\
+    \x0cR\tsignature:\x04\x88\xb2\x19\x01B?\n#com.satoshilabs.trezor.lib.pro\
+    tobufB\x14TrezorMessageContact\x80\xa6\x1d\x01\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file
@@ -733,11 +1116,13 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
         let generated_file_descriptor = generated_file_descriptor_lazy.get(|| {
             let mut deps = ::std::vec::Vec::with_capacity(1);
             deps.push(super::options::file_descriptor().clone());
-            let mut messages = ::std::vec::Vec::with_capacity(4);
+            let mut messages = ::std::vec::Vec::with_capacity(6);
             messages.push(ContactGetIdentity::generated_message_descriptor_data());
             messages.push(ContactIdentity::generated_message_descriptor_data());
             messages.push(ContactAuthorize::generated_message_descriptor_data());
             messages.push(ContactAuthorization::generated_message_descriptor_data());
+            messages.push(ContactAttestMessagingKey::generated_message_descriptor_data());
+            messages.push(ContactMessagingKeyAttestation::generated_message_descriptor_data());
             let mut enums = ::std::vec::Vec::with_capacity(0);
             ::protobuf::reflect::GeneratedFileDescriptor::new_generated(
                 file_descriptor_proto(),
