@@ -49,7 +49,7 @@ _C_FORS_ONCE = 0x200
 _C_NO_CACHE = 0x800
 # With STEPPED: as SLH_SIGN_REDUNDANT (SLH_SECURE_FLAG_REDUNDANT), checked
 # as the signer is built: the whole signature twice, compared and verified,
-# or each FORS tree and layer twice (SLH_REDUNDANT_PER_STEP).
+# or each FORS tree and layer twice (SLH_REDUNDANCY_INTERLEAVED).
 REDUNDANT = 0x20000
 _C_REDUNDANT = 0x10000
 # Not passed down: with STEPPED, time every call apart too. The result is

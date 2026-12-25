@@ -436,7 +436,7 @@ void slh_keygen_abort(slh_keygen_session *s);
 // the others are for benchmarks.
 typedef enum {
   SLH_SIGN_REDUNDANT,  // two passes compared (SLH_HAVE_REDUNDANT); the
-                       // signature recomputation (SLH_WHOLE_UNIT_CHECK=0)
+                       // signature recomputation (SLH_REDUNDANCY_SIGNATURE)
                        // then verifies when SLH_HAVE_VERIFY, the default
                        // per-root recomputation does not
   SLH_SIGN_VERIFIED,   // one pass, verified against PK.root before release

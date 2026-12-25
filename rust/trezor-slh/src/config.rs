@@ -8,9 +8,7 @@
 //! | `SLH_HAVE_VERIFY`         | 1                                | `verify`             | on      |
 //! | `SLH_HAVE_REDUNDANT`      | 1                                | `redundant`          | on      |
 //! | `SLH_REQUIRE_REDUNDANT`   | 0                                | `require-redundant`  | off     |
-//! | `SLH_REDUNDANT_PER_STEP`  | 0                                | `redundant-per-step` | off     |
-//! | `SLH_WHOLE_PASS1_HASH`    | 0                                | `whole-pass1-hash`   | off     |
-//! | `SLH_WHOLE_UNIT_CHECK`    | !PER_STEP && !PASS1_HASH         | `unit-check`         | on      |
+//! | `SLH_REDUNDANCY`          | `SLH_REDUNDANCY_PER_ROOT`        | `redundancy-*`       | per-root |
 //! | `SLH_FINAL_VERIFY`        | VERIFY && WHOLE_UNIT_CHECK       | `final-verify`       | on      |
 //! | `SLH_HARDEN_INFECT`       | SLH_FAULT_HARDENING (1)          | `harden-infect`      | on      |
 //! | `SLH_HARDEN_COUNTS`       | 1                                | `harden-counts`      | on      |
@@ -54,9 +52,9 @@
 //! model's row (variants.txt); there `SLH_RUST_SMALL`, not the C's
 //! `SLH_SMALL`, selects `small`.
 //!
-//! The redundancy mode is one of three, by precedence: `redundant-per-step`,
-//! then `whole-pass1-hash`, then `unit-check`; with none of them the whole
-//! signature is compared. Where the C stops the build with `#error`
+//! The redundancy mode is chosen by its name in the literature
+//! (`redundancy-per-root`, the default, `-signature`, `-signature-hashed`,
+//! `-interleaved`: Cargo.toml says which wins). Where the C stops the build with `#error`
 //! (`SLH_SHUFFLE_FORS` with a mode that does not release FORS trees by
 //! place), the feature is ignored; `fault-store` without `harden-lockout`
 //! stops the build, as in the C.

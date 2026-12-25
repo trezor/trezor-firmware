@@ -218,13 +218,13 @@ IN_MODE = (
     (
         "poison_whole",
         "  poison before the second computation, signature recomputation",
-        "SLH_WHOLE_UNIT_CHECK=0",
+        "SLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE",
         "SLH_HARDEN_POISON=0",
     ),
     (
         "poison_step",
         "  poison before the second computation, per-step recomputation",
-        "SLH_REDUNDANT_PER_STEP=1",
+        "SLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED",
         "SLH_HARDEN_POISON=0",
     ),
 )

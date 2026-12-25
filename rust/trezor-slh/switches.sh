@@ -8,9 +8,9 @@ what=${1:-test}
 shift || true
 # The crate's defaults (128s and SHRINCS), then every scheme on top for the
 # switch combinations.
-DEFAULTS="sha2,shake,verify,redundant,unit-check,final-verify,harden-infect,harden-counts,harden-copy,harden-poison,harden-lockout,shuffle-fors,shuffle-wots,shuffle-leaves,shuffle-chains,shrincs"
+DEFAULTS="sha2,shake,verify,redundant,redundancy-per-root,final-verify,harden-infect,harden-counts,harden-copy,harden-poison,harden-lockout,shuffle-fors,shuffle-wots,shuffle-leaves,shuffle-chains,shrincs"
 BASE="$DEFAULTS,bonsai,leansphincs160,leansphincs128,p128-24,stm32-hash"
-NOUNIT="${BASE/unit-check,/}"
+NOUNIT="${BASE/redundancy-per-root,/},redundancy-signature"
 FW_LIMITS="SLH_MAX_N=16 SLH_MAX_K=14 SLH_MAX_TREE_H=13 SLH_MAX_WOTS_LEN=35"
 # SLH-DSA-*-128f in a firmware build: the profile's limits with the set's
 # 22 layers and 33 FORS trees (the later SLH_MAX_K replaces the profile's).
@@ -20,11 +20,11 @@ CONFIGS=(
   "defaults-small|$DEFAULTS,small"
   "all-schemes|$BASE"
   "small|$BASE,small"
-  "per-step|$BASE,redundant-per-step"
+  "per-step|$BASE,redundancy-interleaved"
   "whole|$NOUNIT"
-  "pass1-hash|$NOUNIT,whole-pass1-hash"
+  "pass1-hash|$NOUNIT,redundancy-signature-hashed"
   "random-delays|$BASE,random-delays"
-  "random-delays-per-step|$BASE,random-delays,redundant-per-step"
+  "random-delays-per-step|$BASE,random-delays,redundancy-interleaved"
   "count-refusals|$BASE,count-refusals"
   "fault-store|$BASE,fault-store"
   "count-refusals-store-small|$BASE,count-refusals,fault-store,small"
@@ -42,8 +42,8 @@ CONFIGS=(
   "extern-small|$BASE,count-refusals,extern-host,small"
   # The other redundancy modes with the image's primitives (a mode's
   # session data must build with the image's SHA-256 too).
-  "pass1-hash-extern-small|$NOUNIT,whole-pass1-hash,count-refusals,extern-host,small"
-  "per-step-extern-small|$BASE,redundant-per-step,count-refusals,extern-host,small"
+  "pass1-hash-extern-small|$NOUNIT,redundancy-signature-hashed,count-refusals,extern-host,small"
+  "per-step-extern-small|$BASE,redundancy-interleaved,count-refusals,extern-host,small"
   "hw-unroll|$BASE,count-refusals,hw-unroll"
   "hw-unroll-small-extern|$BASE,count-refusals,hw-unroll,small,extern-host"
   "no-verify|${BASE/verify,/}"
@@ -69,7 +69,7 @@ CONFIGS=(
   "blake2-b|$BASE,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2b-unroll"
   "blake2-both|$BASE,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll,blake2b-unroll"
   "require-redundant|$BASE,require-redundant"
-  "per-step-small|$BASE,redundant-per-step,small"
+  "per-step-small|$BASE,redundancy-interleaved,small"
   # A production build (sec's `production`): require-redundant on by itself.
   "production|$BASE,count-refusals,production"
   # The per-root recomputation's digest length (SLH_UNIT_SHA_LEN, default
@@ -94,9 +94,9 @@ CONFIGS=(
   "defaults-128f|$DEFAULTS,p128f"
   "ci-128f|$BASE,p128f,count-refusals"
   "ci-128f-small|$BASE,p128f,count-refusals,small"
-  "per-step-128f|$BASE,p128f,redundant-per-step"
+  "per-step-128f|$BASE,p128f,redundancy-interleaved"
   "whole-128f|$NOUNIT,p128f"
-  "pass1-hash-128f|$NOUNIT,p128f,whole-pass1-hash"
+  "pass1-hash-128f|$NOUNIT,p128f,redundancy-signature-hashed"
   "extern-128f|$BASE,p128f,count-refusals,extern-host"
   "extern-128f-small|$BASE,p128f,count-refusals,extern-host,small"
   "default-variant-128f|$BASE,p128f,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll"
@@ -112,9 +112,9 @@ CONFIGS=(
   "blake2s-128f|$DEFAULTS,stm32-hash,blake2s,p128f"
   "ci-blake2s|$BASE,blake2s,p128f,count-refusals"
   "ci-blake2s-small|$BASE,blake2s,p128f,count-refusals,small"
-  "per-step-blake2s|$BASE,blake2s,p128f,redundant-per-step"
+  "per-step-blake2s|$BASE,blake2s,p128f,redundancy-interleaved"
   "whole-blake2s|$NOUNIT,blake2s,p128f"
-  "pass1-hash-blake2s|$NOUNIT,blake2s,p128f,whole-pass1-hash"
+  "pass1-hash-blake2s|$NOUNIT,blake2s,p128f,redundancy-signature-hashed"
   "extern-blake2s|$BASE,blake2s,p128f,count-refusals,extern-host"
   "blake2s-unroll|$DEFAULTS,stm32-hash,blake2s,p128f,blake2s-unroll"
   "default-variant-blake2s|$BASE,blake2s,p128f,count-refusals,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll"

@@ -99,7 +99,7 @@ impl BitOr for Steps {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SignMode {
     /// Two passes compared: the mode to ship. The signature recomputation
-    /// (no `unit-check`) then verifies (with `verify`); the default
+    /// (`redundancy-signature`) then verifies (with `verify`); the default
     /// per-root recomputation does not.
     Redundant,
     /// One pass, verified against PK.root before release; not a fault

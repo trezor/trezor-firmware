@@ -116,7 +116,7 @@ counted; it can neither write outside the signature nor repeat a unit and
 leave another unwritten. Skipping the shuffle only returns the signer to
 plain redundancy.
 
-In the per-step mode (`SLH_REDUNDANT_PER_STEP`) every part is computed
+In the interleaved mode (`SLH_REDUNDANCY_INTERLEAVED`) every part is computed
 twice back to back, so a second glitch at a fixed offset hits the same part
 whichever it is: the FORS and WOTS orders do not help there (the layer-tree
 orders still do). That mode relies on random delays; the default mode keeps

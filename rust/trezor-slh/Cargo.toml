@@ -17,7 +17,7 @@ default = [
     "shake",
     "verify",
     "redundant",
-    "unit-check",
+    "redundancy-per-root",
     "final-verify",
     "harden-infect",
     "harden-counts",
@@ -105,13 +105,17 @@ require-redundant = []
 # with `defines`) or has no `redundant` stops (compile_error!). Development
 # builds may leave it off.
 production = []
-# SLH_REDUNDANT_PER_STEP: each part twice, back to back.
-redundant-per-step = []
-# SLH_WHOLE_PASS1_HASH: whole signature, the first pass only hashed.
-whole-pass1-hash = []
-# SLH_WHOLE_UNIT_CHECK: whole signature, compared per unit (the default
-# mode; without it and the two above, the whole signature is compared).
-unit-check = []
+# The redundancy mode by its name in the literature (SLH_REDUNDANCY with
+# `defines`), one of: per-root recomputation (the default: each unit
+# compared with pass 1's digest before release), signature recomputation
+# (the whole signature twice, compared at the end), the same with pass 1
+# only hashed, interleaved subtree recomputation (each part twice, back to
+# back). Several: the first of interleaved, signature-hashed, signature,
+# per-root; none: signature.
+redundancy-per-root = []
+redundancy-signature = []
+redundancy-signature-hashed = []
+redundancy-interleaved = []
 # SLH_FINAL_VERIFY: the per-root recomputation's last step verifies the
 # finished signature (slh_config.h says why).
 final-verify = []

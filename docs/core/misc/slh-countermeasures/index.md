@@ -102,7 +102,7 @@ features, in `rust/trezor-slh/Cargo.toml`).
 | switch | default | what |
 |---|---|---|
 | `SLH_HAVE_REDUNDANT`, `SLH_REQUIRE_REDUNDANT` | on; required in production | [recomputation](recomputation.md); [production signs redundantly](comparison.md#production-signs-redundantly) |
-| `SLH_WHOLE_UNIT_CHECK`, `SLH_REDUNDANT_PER_STEP`, `SLH_WHOLE_PASS1_HASH` | per-unit check | the [mode](recomputation.md#modes) |
+| `SLH_REDUNDANCY` | `SLH_REDUNDANCY_PER_ROOT` | the [mode](recomputation.md#modes) |
 | `SLH_UNIT_SHA_LEN` | 8 | bytes kept of each unit's digest (4 to 32; 8 or more in production) |
 | `SLH_HAVE_VERIFY`, `SLH_FINAL_VERIFY` | on | the verifier; [final verification](recomputation.md#the-finished-signature-verified) |
 | `SLH_FAULT_HARDENING` (`SLH_HARDEN_INFECT`, `_COPY`, `_COUNTS`, `_POISON`, `_LOCKOUT`) | on | [hardening the comparison](comparison.md#switches) |

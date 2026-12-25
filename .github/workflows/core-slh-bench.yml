@@ -53,7 +53,7 @@ on:
         required: false
         default: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1"
       slh_defines:
-        description: "SLH build switches for every world (SLH_DEFINES), e.g. SLH_REDUNDANT_PER_STEP=1"
+        description: "SLH build switches for every world (SLH_DEFINES), e.g. SLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED"
         type: string
         required: false
         default: ""
@@ -161,8 +161,8 @@ jobs:
           $NIX_RUN bash -c 'cd rust/trezor-slh && cargo fmt --check' |& tee rust-fmt.log
           for f in stm32-hash 'stm32-hash,small' 'stm32-hash,extern-host' \
               'stm32-hash,small,extern-host,hw-unroll,hw-fors-tree,blake2s-unroll' \
-              'stm32-hash,whole-pass1-hash,count-refusals,extern-host,small' \
-              'stm32-hash,redundant-per-step,count-refusals,extern-host,small' \
+              'stm32-hash,redundancy-signature-hashed,count-refusals,extern-host,small' \
+              'stm32-hash,redundancy-interleaved,count-refusals,extern-host,small' \
               'stm32-hash,p128f' 'stm32-hash,blake2s,p128f'; do
             $NIX_RUN bash -c "cd rust/trezor-slh && cargo clippy --all-targets --features '$f' -- -D warnings"
           done |& tee rust-clippy.log

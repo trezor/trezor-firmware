@@ -102,34 +102,35 @@ test_secure_bench_128s_shrincs: $(SECURE_SRCS)
 	$(CC) $(CFLAGS) $(SECURE_PROFILE) \
 		-o $@ $(filter-out ../slh_hash_keccak.c ../slh_hash_blake2.c,$(SECURE_SRCS))
 
-# The redundant computation of the whole signature, buffered.
+# The signature recomputation (SLH_REDUNDANCY_SIGNATURE), buffered.
 test_secure_bench_whole: $(SECURE_SRCS)
-	$(CC) $(CFLAGS) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0 -o $@ $(SECURE_SRCS)
+	$(CC) $(CFLAGS) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE -o $@ $(SECURE_SRCS)
 
-# The redundant computation per step (SLH_REDUNDANT_PER_STEP=1).
+# The interleaved subtree recomputation (SLH_REDUNDANCY_INTERLEAVED).
 test_secure_bench_per_step: $(SECURE_SRCS)
-	$(CC) $(CFLAGS) -DSLH_REDUNDANT_PER_STEP=1 -o $@ $(SECURE_SRCS)
+	$(CC) $(CFLAGS) -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED -o $@ $(SECURE_SRCS)
 
 test_slh_sign_per_step: $(SIGN_SRCS) ref_sign.o
-	$(CC) $(CFLAGS) -DSLH_REDUNDANT_PER_STEP=1 -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
+	$(CC) $(CFLAGS) -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
 
-# The whole signature, its first pass hashed only (SLH_WHOLE_PASS1_HASH).
+# The signature recomputation, its first pass hashed only
+# (SLH_REDUNDANCY_SIGNATURE_HASHED).
 test_secure_bench_hash1: $(SECURE_SRCS)
-	$(CC) $(CFLAGS) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_PASS1_HASH=1 -o $@ $(SECURE_SRCS)
+	$(CC) $(CFLAGS) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE_HASHED -o $@ $(SECURE_SRCS)
 
 test_slh_sign_hash1: $(SIGN_SRCS) ref_sign.o
-	$(CC) $(CFLAGS) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_PASS1_HASH=1 -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
+	$(CC) $(CFLAGS) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE_HASHED -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
 
-# The whole signature, checked per unit (SLH_WHOLE_UNIT_CHECK).
+# The per-root recomputation (SLH_REDUNDANCY_PER_ROOT, the default).
 test_secure_bench_unitck: $(SECURE_SRCS)
-	$(CC) $(CFLAGS) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=1 -o $@ $(SECURE_SRCS)
+	$(CC) $(CFLAGS) -DSLH_REDUNDANCY=SLH_REDUNDANCY_PER_ROOT -o $@ $(SECURE_SRCS)
 
 test_slh_sign_unitck: $(SIGN_SRCS) ref_sign.o
-	$(CC) $(CFLAGS) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=1 -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
+	$(CC) $(CFLAGS) -DSLH_REDUNDANCY=SLH_REDUNDANCY_PER_ROOT -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
 
-# The whole signature without verify: the passes compared only.
+# The signature recomputation without verify: the passes compared only.
 test_secure_bench_no_verify: $(SECURE_SRCS)
-	$(CC) $(CFLAGS) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0 -DSLH_HAVE_VERIFY=0 -o $@ $(SECURE_SRCS)
+	$(CC) $(CFLAGS) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE -DSLH_HAVE_VERIFY=0 -o $@ $(SECURE_SRCS)
 
 profiles: test_secure_bench_128s_shrincs test_secure_bench_whole \
 		test_secure_bench_hash1 test_secure_bench_unitck test_secure_bench_per_step \
@@ -233,15 +234,15 @@ test_slh_sign_128f_count: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
 		$(filter %.c,$(SIGN_SRCS)) ref_sign.o
 
 test_slh_sign_128f_per_step: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) $(P128F) -DSLH_REDUNDANT_PER_STEP=1 -o $@ \
+	$(CC) $(CFLAGS) $(P128F) -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED -o $@ \
 		$(filter %.c,$(SIGN_SRCS)) ref_sign.o
 
 test_slh_sign_128f_whole: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) $(P128F) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0 \
+	$(CC) $(CFLAGS) $(P128F) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE \
 		-o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
 
 test_slh_sign_128f_hash1: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) $(P128F) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_PASS1_HASH=1 \
+	$(CC) $(CFLAGS) $(P128F) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE_HASHED \
 		-o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
 
 test_secure_bench_128f: $(SECURE_SRCS) ../inc/sec/slh_secure_bench.h \
@@ -298,16 +299,14 @@ test_slh_sign_blake2s_count: $(SIGN_SRCS) ref_sign.o ../slh_hash_blake2s.c
 		$(filter %.c,$(SIGN_SRCS)) ref_sign.o
 
 test_slh_sign_blake2s_per_step: $(SIGN_SRCS) ref_sign.o ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(B2S) $(P128F) -DSLH_REDUNDANT_PER_STEP=1 -o $@ \
+	$(CC) $(CFLAGS) $(B2S) $(P128F) -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED -o $@ \
 		$(filter %.c,$(SIGN_SRCS)) ref_sign.o
 
 test_slh_sign_blake2s_whole: $(SIGN_SRCS) ref_sign.o ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(B2S) $(P128F) -DSLH_REDUNDANT_PER_STEP=0 \
-		-DSLH_WHOLE_UNIT_CHECK=0 -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
+	$(CC) $(CFLAGS) $(B2S) $(P128F) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
 
 test_slh_sign_blake2s_hash1: $(SIGN_SRCS) ref_sign.o ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(B2S) $(P128F) -DSLH_REDUNDANT_PER_STEP=0 \
-		-DSLH_WHOLE_PASS1_HASH=1 -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
+	$(CC) $(CFLAGS) $(B2S) $(P128F) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE_HASHED -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
 
 test_slh_sign_blake2s_small: $(SIGN_SRCS) ref_sign.o ../slh_hash_blake2s.c
 	$(CC) $(CFLAGS) $(B2S) -DSLH_SMALL=1 -o $@ $(filter %.c,$(SIGN_SRCS)) \
@@ -512,18 +511,18 @@ SECURE_PROFILE := -DSLH_PROFILE_128S_SHRINCS -USLH_HAVE_BONSAI -USLH_HAVE_LEANSP
 SWITCHES := \
 	"-USLH_HAVE_BONSAI -USLH_HAVE_LEANSPHINCS128" \
 	"$(SECURE_PROFILE)" \
-	"$(SECURE_PROFILE) -DSLH_REDUNDANT_PER_STEP=1" \
-	"$(SECURE_PROFILE) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0" \
+	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED" \
+	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE" \
 	"-DSLH_RANDOM_DELAYS=1" \
 	"-DSLH_COUNT_REFUSALS=1" \
 	"$(SECURE_PROFILE) -DSLH_COUNT_REFUSALS=1" \
 	"$(SECURE_PROFILE) -DSLH_FAULT_STORE=1" \
 	"-DSLH_SHUFFLE_LEAVES=0" \
 	"-DSLH_SHUFFLE_CHAINS=0" \
-	"-DSLH_RANDOM_DELAYS=1 -DSLH_REDUNDANT_PER_STEP=1" \
-	"-DSLH_HAVE_VERIFY=0 -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0" \
-	"$(SECURE_PROFILE) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_PASS1_HASH=1" \
-	"$(SECURE_PROFILE) -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=1" \
+	"-DSLH_RANDOM_DELAYS=1 -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED" \
+	"-DSLH_HAVE_VERIFY=0 -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE" \
+	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE_HASHED" \
+	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_PER_ROOT" \
 	"$(SECURE_PROFILE) -DSLH_MAX_N=20 -DSLH_MAX_K=18 -DSLH_MAX_TREE_H=18 -DSLH_MAX_WOTS_LEN=53 -DSLH_HAVE_BONSAI=1" \
 	"-DSLH_SMALL=1" \
 	"-DSLH_PROGRESS_BY_WORK=0" \
@@ -625,9 +624,9 @@ SF_SEED ?= 1
 SF_MODELS ?= flip skip chain
 SF_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) test_slh_shuffle_fault.c
 SF_NOSHUF := -DSLH_SHUFFLE_FORS=0 -DSLH_SHUFFLE_WOTS=0 -DSLH_SHUFFLE_LEAVES=0 -DSLH_SHUFFLE_CHAINS=0
-SF_U := -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=1
-SF_W := -DSLH_REDUNDANT_PER_STEP=0 -DSLH_WHOLE_UNIT_CHECK=0
-SF_P := -DSLH_REDUNDANT_PER_STEP=1
+SF_U := -DSLH_REDUNDANCY=SLH_REDUNDANCY_PER_ROOT
+SF_W := -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE
+SF_P := -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED
 SF_NOVER := -DSLH_HAVE_VERIFY=0
 SF_DELAYS := -DSLH_RANDOM_DELAYS=1
 SF_unit := $(SF_U)

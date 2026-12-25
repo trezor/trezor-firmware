@@ -192,30 +192,43 @@
     "production builds sign redundantly only: SLH_HAVE_REDUNDANT and SLH_REQUIRE_REDUNDANT must be 1"
 #endif
 
-// Redundant computation, three modes:
-//   per-root recomputation (default, SLH_WHOLE_UNIT_CHECK): two passes a
+// Redundant computation, chosen by its name in the literature
+// (SLH_REDUNDANCY; with SLH_HAVE_REDUNDANT):
+//   SLH_REDUNDANCY_PER_ROOT (default): per-root recomputation. Two passes a
 //     pass apart; pass 1 keeps a digest per unit (FORS tree, layer: bytes of
 //     its SHA-256, SLH_UNIT_SHA_LEN below), pass 2 recomputes each unit and
 //     releases it only if it matches. Genet (TCHES 2023) with the per-root
 //     comparison of Castelnovi, Martinelli, Prest (PQCrypto 2018) and
 //     BIP 363.
-//   signature recomputation (SLH_WHOLE_UNIT_CHECK=0): the whole signature
+//   SLH_REDUNDANCY_SIGNATURE: signature recomputation. The whole signature
 //     twice in a buffer of the signer's world, compared at the end (Genet;
-//     RFC 9814, section 5); SLH_WHOLE_PASS1_HASH: pass 1 only hashed.
-//   interleaved subtree recomputation (SLH_REDUNDANT_PER_STEP=1): each part
-//     twice, back to back (Castelnovi, Martinelli, Prest; BIP 363).
-#ifndef SLH_REDUNDANT_PER_STEP
-#define SLH_REDUNDANT_PER_STEP 0
+//     RFC 9814, section 5).
+//   SLH_REDUNDANCY_SIGNATURE_HASHED: signature recomputation with pass 1
+//     only hashed (no first signature buffer).
+//   SLH_REDUNDANCY_INTERLEAVED: interleaved subtree recomputation. Each
+//     part twice, back to back (Castelnovi, Martinelli, Prest; BIP 363).
+// The code's own switches follow from it and are not set directly:
+// SLH_WHOLE_UNIT_CHECK (per root), SLH_WHOLE_PASS1_HASH (hashed),
+// SLH_REDUNDANT_PER_STEP (interleaved).
+#define SLH_REDUNDANCY_PER_ROOT 1
+#define SLH_REDUNDANCY_SIGNATURE 2
+#define SLH_REDUNDANCY_SIGNATURE_HASHED 3
+#define SLH_REDUNDANCY_INTERLEAVED 4
+#ifndef SLH_REDUNDANCY
+#define SLH_REDUNDANCY SLH_REDUNDANCY_PER_ROOT
 #endif
-#ifndef SLH_WHOLE_PASS1_HASH
-#define SLH_WHOLE_PASS1_HASH 0
+#if SLH_REDUNDANCY < SLH_REDUNDANCY_PER_ROOT || \
+    SLH_REDUNDANCY > SLH_REDUNDANCY_INTERLEAVED
+#error \
+    "SLH_REDUNDANCY: SLH_REDUNDANCY_PER_ROOT, _SIGNATURE, _SIGNATURE_HASHED or _INTERLEAVED"
 #endif
-#ifndef SLH_WHOLE_UNIT_CHECK
-#define SLH_WHOLE_UNIT_CHECK (!SLH_REDUNDANT_PER_STEP && !SLH_WHOLE_PASS1_HASH)
+#if defined(SLH_REDUNDANT_PER_STEP) || defined(SLH_WHOLE_PASS1_HASH) || \
+    defined(SLH_WHOLE_UNIT_CHECK)
+#error "the redundancy mode is chosen by SLH_REDUNDANCY (SLH_REDUNDANCY_*)"
 #endif
-#if SLH_WHOLE_UNIT_CHECK && SLH_WHOLE_PASS1_HASH
-#error "SLH_WHOLE_UNIT_CHECK and SLH_WHOLE_PASS1_HASH exclude each other"
-#endif
+#define SLH_REDUNDANT_PER_STEP (SLH_REDUNDANCY == SLH_REDUNDANCY_INTERLEAVED)
+#define SLH_WHOLE_PASS1_HASH (SLH_REDUNDANCY == SLH_REDUNDANCY_SIGNATURE_HASHED)
+#define SLH_WHOLE_UNIT_CHECK (SLH_REDUNDANCY == SLH_REDUNDANCY_PER_ROOT)
 
 // The per-root recomputation's last step verifies the finished signature
 // against PK.root (the caller's buffer, where its units are: trusted, and

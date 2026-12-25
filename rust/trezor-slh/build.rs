@@ -141,9 +141,6 @@ fn main() {
             "verify" => ("SLH_HAVE_VERIFY", true),
             "redundant" => ("SLH_HAVE_REDUNDANT", true),
             "require-redundant" => ("SLH_REQUIRE_REDUNDANT", production),
-            "redundant-per-step" => ("SLH_REDUNDANT_PER_STEP", false),
-            "whole-pass1-hash" => ("SLH_WHOLE_PASS1_HASH", false),
-            "unit-check" => ("SLH_WHOLE_UNIT_CHECK", true),
             "final-verify" => ("SLH_FINAL_VERIFY", true),
             "harden-infect" => ("SLH_HARDEN_INFECT", hardening),
             "harden-counts" => ("SLH_HARDEN_COUNTS", hardening),
@@ -168,9 +165,41 @@ fn main() {
             }
     };
     let redundant = cm("redundant");
-    let per_step = redundant && cm("redundant-per-step");
-    let pass1_hash = redundant && !per_step && cm("whole-pass1-hash");
-    let unit_check = redundant && !per_step && !pass1_hash && cm("unit-check");
+    // The redundancy mode by its name (Cargo.toml): a feature other than
+    // the default, else with `defines` SLH_REDUNDANCY as the C reads it,
+    // else the default per-root recomputation (none: signature).
+    for old in [
+        "SLH_REDUNDANT_PER_STEP",
+        "SLH_WHOLE_PASS1_HASH",
+        "SLH_WHOLE_UNIT_CHECK",
+    ] {
+        assert!(
+            !(from_defines && define(old).is_some()),
+            "{old}: the redundancy mode is chosen by SLH_REDUNDANCY"
+        );
+    }
+    let mode = if f("redundancy-interleaved") {
+        "interleaved"
+    } else if f("redundancy-signature-hashed") {
+        "signature-hashed"
+    } else if f("redundancy-signature") {
+        "signature"
+    } else if from_defines {
+        match define("SLH_REDUNDANCY").as_deref() {
+            None | Some("SLH_REDUNDANCY_PER_ROOT") => "per-root",
+            Some("SLH_REDUNDANCY_SIGNATURE") => "signature",
+            Some("SLH_REDUNDANCY_SIGNATURE_HASHED") => "signature-hashed",
+            Some("SLH_REDUNDANCY_INTERLEAVED") => "interleaved",
+            Some(v) => panic!("SLH_REDUNDANCY={v}: unknown mode"),
+        }
+    } else if f("redundancy-per-root") {
+        "per-root"
+    } else {
+        "signature"
+    };
+    let per_step = redundant && mode == "interleaved";
+    let pass1_hash = redundant && mode == "signature-hashed";
+    let unit_check = redundant && mode == "per-root";
     let whole = redundant && !per_step;
     let lockout = cm("harden-lockout");
     let fault_store = cm("fault-store");

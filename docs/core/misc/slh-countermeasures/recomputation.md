@@ -94,9 +94,9 @@ tree](surroundings.md#the-cached-top-tree)).
 
 | mode | how | RAM | when |
 |---|---|---|---|
-| **recomputation with per-unit comparison** (default) | pass 1 keeps 8 bytes of a SHA-256 per unit; pass 2 compares each unit before release | 8 B per unit | ships |
-| signature recomputation (`SLH_WHOLE_UNIT_CHECK=0`) | the whole signature twice in the signer's buffer, compared and verified at the end (Genêt; RFC 9814 §5) | a signature buffer (7.9 KB for 128s) | comparison builds |
-| interleaved subtree recomputation (`SLH_REDUNDANT_PER_STEP=1`) | each part twice, back to back (Castelnovi, Martinelli, Prest; BIP 363) | a part buffer | comparison builds |
+| **per-root recomputation** (`SLH_REDUNDANCY_PER_ROOT`, default) | pass 1 keeps 8 bytes of a SHA-256 per unit; pass 2 compares each unit before release | 8 B per unit | ships |
+| signature recomputation (`SLH_REDUNDANCY_SIGNATURE`; pass 1 only hashed: `SLH_REDUNDANCY_SIGNATURE_HASHED`) | the whole signature twice in the signer's buffer, compared and verified at the end (Genêt; RFC 9814 §5) | a signature buffer (7.9 KB for 128s) | comparison builds |
+| interleaved subtree recomputation (`SLH_REDUNDANCY_INTERLEAVED`) | each part twice, back to back (Castelnovi, Martinelli, Prest; BIP 363) | a part buffer | comparison builds |
 
 The default keeps the two computations a whole pass apart in time, checks
 every unit before it leaves and needs no signature buffer. Back-to-back
