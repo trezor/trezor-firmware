@@ -137,7 +137,6 @@ fn main() {
             "harden-lockout" => ("SLH_HARDEN_LOCKOUT", hardening),
             "count-refusals" => ("SLH_COUNT_REFUSALS", false),
             "fault-store" => ("SLH_FAULT_STORE", false),
-            "shuffle-fors" => ("SLH_SHUFFLE_FORS", true),
             _ => unreachable!("{feature}"),
         };
         f(feature) || (from_defines && define(name).map_or(default, |v| v != "0"))
@@ -185,8 +184,6 @@ fn main() {
         !fault_store || lockout,
         "fault-store keeps the lockout's count (harden-lockout)"
     );
-    let shuffle_fors = cm("shuffle-fors") && whole && !pass1_hash;
-    let shuffle_any = shuffle_fors;
     let infect = cm("harden-infect");
     let cfgs = [
         ("slh_small", small),
@@ -207,9 +204,7 @@ fn main() {
         // Counting is for the lockout: without it there is nothing to count.
         ("slh_count_refusals", cm("count-refusals") && lockout),
         ("slh_fault_store", fault_store),
-        ("slh_shuffle_fors", shuffle_fors),
-        ("slh_shuffle_any", shuffle_any),
-        ("slh_need_rng", (redundant && infect) || shuffle_any),
+        ("slh_need_rng", redundant && infect),
         (
             "slh_progress_by_work",
             !(small
@@ -224,9 +219,6 @@ fn main() {
         ("slh_p128_24", p128_24),
         ("slh_p128f", p128f),
         ("slh_hash_blake2s", hash_blake2s),
-        // The set of FORS trees a pass has done: 64 bits where the limit
-        // allows more than 32 trees (steps.rs).
-        ("slh_fors64", max_k > 32),
         ("slh_stm32_hash", stm32_hash),
         // Per primitive: SLH_RUST_EXTERN=1 shares SHA-256 and Keccak (BLAKE2
         // stays the crate's: the shim through trezor-crypto's streaming API

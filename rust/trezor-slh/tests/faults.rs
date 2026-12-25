@@ -1,7 +1,7 @@
 //! The fault tests of test_slh_sign.c: one fault per signature (caught,
 //! never released), faults on a step's state and on the control, two
 //! faults against the hardening, the lockout, refusal counting, the
-//! persistent store, and faults on the shuffled orders.
+//! persistent store.
 
 mod common;
 use common::{FAULT_INNER, FAULT_SET, FaultBackend, Mock, stepped};
@@ -532,86 +532,4 @@ fn fault_store() {
         &mut sig,
     );
     assert_eq!(r, Ok(good.len()));
-}
-
-/// A fault on the shuffled FORS order: the draw's reduction skipped, or an
-/// index out of range or repeated, in either pass. Each must be refused and
-/// counted, with nothing written past the signature.
-#[test]
-fn order_faults() {
-    if !config::SHUFFLE_FORS {
-        return;
-    }
-    let fb = FaultBackend::new(FAULT_INNER);
-    let p = FAULT_SET;
-    let s = seed();
-    let key = trezor_slh::keygen(p, &fb, &s, None).unwrap();
-    let len = p.sig_bytes();
-    const GUARD: usize = 4096;
-    // kind 0: the first draw unreduced; 1 a FORS order. fault 1: an index
-    // out of range; 2: one repeated; 3: the last tree, k - 1, first and
-    // second in the order, so the pass's second unit must be the refused
-    // one: the tree's own bit of the set of trees done (bit 32 of
-    // SLH-DSA-*-128f's), not another tree's.
-    let cases: [(u32, u32, bool, bool); 7] = [
-        (0, 0, false, false),
-        (1, 1, false, false),
-        (1, 1, true, false),
-        (1, 2, false, false),
-        (1, 2, true, false),
-        (1, 3, false, false),
-        (1, 3, true, false),
-    ];
-    for (kind, fault, second, plain) in cases {
-        if !plain && !config::HAVE_REDUNDANT {
-            continue;
-        }
-        let mut plat = Mock::new();
-        let h = &mut plat.state.hooks;
-        h.draw_raw = kind == 0;
-        h.order = kind;
-        // The second pass's order: the second drawn.
-        h.order_at = if second { 2 } else { 1 };
-        h.order_fault = fault;
-        let mut sig = vec![0u8; len + GUARD];
-        sig[len..].fill(0xa5);
-        let mode = if plain {
-            Steps::FORS_TREES
-        } else {
-            Steps::FORS_TREES | Steps::REDUNDANT
-        };
-        let r = stepped(
-            p,
-            &fb,
-            &mut plat,
-            &key,
-            MSG,
-            Some(&s[..16]),
-            None,
-            &mut sig,
-            mode,
-            |_, _, _| {},
-        );
-        let h = &plat.state.hooks;
-        let fired = if kind == 0 {
-            !h.draw_raw
-        } else {
-            h.order_at == 0
-        };
-        let guard = sig[len..].iter().all(|&x| x == 0xa5);
-        let what = format!("kind {kind} fault {fault} second {second} plain {plain}");
-        assert!(fired, "{what}: fault not injected");
-        assert!(r.last.is_err() && r.len == 0, "{what}: not refused");
-        if fault == 3 {
-            // The step that draws the last tree again, no other.
-            let at = if second {
-                u32::from(p.k) + u32::from(p.d) + 2
-            } else {
-                2
-            };
-            assert_eq!(r.steps, at, "{what}: refused at another unit");
-        }
-        assert!(plat.state.fault_count() >= 1, "{what}: not counted");
-        assert!(guard, "{what}: written past the signature");
-    }
 }

@@ -245,14 +245,6 @@ typedef enum {
   SLH_STEPS_REDUNDANT = 2,
 } slh_sign_steps;
 
-// A bit per FORS tree: 32, or 64 in a build whose limit allows more trees
-// (SLH-DSA-*-128f has 33).
-#if SLH_MAX_K > 32
-typedef uint64_t slh_fors_set;
-#else
-typedef uint32_t slh_fors_set;
-#endif
-
 // What one pass of a signature carries from step to step.
 typedef struct {
   uint8_t digest[SLH_SIGN_MAX_DIGEST];  // the positions are read from it
@@ -262,9 +254,6 @@ typedef struct {
   // own count says what it computes, not the session's step, so one fault
   // on the step cannot make both passes repeat or skip a unit.
   uint16_t unit;
-  // The FORS trees this pass computed (bit t: tree t), so a faulted order
-  // can neither repeat a tree nor leave one out.
-  slh_fors_set fors_done;
 } slh_sign_pass;
 
 // The largest part a redundant step stages: a FORS tree's secret leaf and
@@ -318,9 +307,6 @@ typedef struct {
   // The top layer's root must equal it before its auth path is released
   // (cached nodes are checked: ZIP 274, "Signing").
   uint8_t pk_root[SLH_MAX_N];
-#if SLH_SHUFFLE_FORS
-  uint8_t fors_perm[SLH_MAX_K];  // the pass's order of the FORS trees
-#endif
 #if SLH_HAVE_REDUNDANT && SLH_HARDEN_INFECT
   // Fresh from the RNG per signature, in every infection mask and
   // keystream, never released: no mask repeats across signatures, so two

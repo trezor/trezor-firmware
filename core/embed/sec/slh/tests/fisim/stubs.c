@@ -22,19 +22,20 @@
 #include "slh/slh_core.h"
 
 typedef struct {
-  uint32_t fault_u;     // pass-2 unit index to corrupt (0xFFFFFFFF: none)
-  uint32_t fault_xor;   // byte XORed into every byte of that unit
-  uint32_t both_passes; // 1: corrupt the unit in both passes (positive baseline)
-  uint32_t last_id;     // id of the last unit produced (FORS tree or k + j)
-  uint32_t rng_state;   // xorshift32 state
-  uint32_t calls;       // unit_stub calls
+  uint32_t fault_u;    // pass-2 unit index to corrupt (0xFFFFFFFF: none)
+  uint32_t fault_xor;  // byte XORed into every byte of that unit
+  uint32_t
+      both_passes;     // 1: corrupt the unit in both passes (positive baseline)
+  uint32_t last_id;    // id of the last unit produced (FORS tree or k + j)
+  uint32_t rng_state;  // xorshift32 state
+  uint32_t calls;      // unit_stub calls
 } harness_ctl;
 
 #define CTL ((volatile harness_ctl *)0x60020000u)
 
-__attribute__((section(".text.unit_stub"), used)) bool unit_stub(
-    slh_sign_session *s, slh_sign_pass *ps, uint8_t *out, size_t room,
-    size_t *len) {
+__attribute__((section(".text.unit_stub"),
+               used)) bool unit_stub(slh_sign_session *s, slh_sign_pass *ps,
+                                     uint8_t *out, size_t room, size_t *len) {
   const slh_params *p = s->p;
   unsigned u = ps->unit;
   if (u >= (unsigned)(p->k + p->d)) return false;
@@ -44,13 +45,10 @@ __attribute__((section(".text.unit_stub"), used)) bool unit_stub(
   ps->unit = (uint16_t)(u + 1);
   *len = l;
   unsigned id = u;
-  if (u < p->k) {
-    id = s->fors_perm[u];
-    ps->fors_done |= 1u << id;
-  }
   bool second = s->step >= s->pass_steps;
   uint8_t x = 0;
-  if ((second || CTL->both_passes) && u == CTL->fault_u) x = (uint8_t)CTL->fault_xor;
+  if ((second || CTL->both_passes) && u == CTL->fault_u)
+    x = (uint8_t)CTL->fault_xor;
   for (size_t i = 0; i < l; i++) out[i] = (uint8_t)(i * 7u + id * 31u + 1u) ^ x;
   CTL->last_id = id;
   CTL->calls++;

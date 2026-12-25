@@ -9,7 +9,7 @@
 
 // Items some configurations leave unused (the default one uses them all).
 #![cfg_attr(
-    not(all(slh_unit_check, slh_harden_infect, slh_shuffle_fors)),
+    not(all(slh_unit_check, slh_harden_infect)),
     allow(dead_code, unused_imports, unused_variables, unused_mut)
 )]
 

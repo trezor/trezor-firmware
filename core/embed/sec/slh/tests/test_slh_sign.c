@@ -435,93 +435,6 @@ static int two_fault_test(void) {
   return failed;
 }
 
-#if SLH_SHUFFLE_FORS
-// A fault on the shuffled FORS order: the draw's reduction skipped, or an
-// index out of range or repeated, in either pass. Each must be refused and
-// counted, with nothing written past the signature.
-extern uint32_t slh_test_draw_raw, slh_test_order, slh_test_order_at,
-    slh_test_order_fault;
-
-static int order_fault_test(void) {
-  int failed = 0;
-  const slh_params *p = &FAULT_SET;
-  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
-  fault_vt.msg_family = FAULT_BACKEND.msg_family;
-  g_fault_at = UINT64_MAX;
-  uint8_t seed[3 * SLH_MAX_N];
-  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
-  const uint8_t msg[] = "SPHINCS-family benchmark message";
-  slh_key key;
-  slh_keygen(p, &fault_vt, &key, seed, NULL);
-  size_t len = slh_sig_bytes(p);
-  enum { GUARD = 4096 };
-  static uint8_t sig[17408 + GUARD];
-  // kind 0: the first draw unreduced; 1 a FORS order.
-  // fault 1: an index out of range; 2: one repeated; 3 (FORS): the last
-  // tree, k - 1, first and second in the order, so the pass's second unit
-  // must be the refused one: the tree's own bit of the set of trees done
-  // (bit 32 of SLH-DSA-*-128f's), not another tree's.
-  static const struct {
-    uint32_t kind, fault;
-    bool second, plain;
-  } cases[] = {
-      {0, 0, false, false}, {1, 1, false, false}, {1, 1, true, false},
-      {1, 2, false, false}, {1, 2, true, false},  {1, 3, false, false},
-      {1, 3, true, false},
-  };
-  for (size_t c = 0; c < sizeof(cases) / sizeof(*cases); c++) {
-    uint32_t kind = cases[c].kind;
-    slh_fault_reset();
-    memset(sig, 0, len);
-    memset(sig + len, 0xA5, GUARD);
-    slh_test_draw_raw = kind == 0;
-    slh_test_order = kind;
-    // The second pass's order: the second drawn.
-    slh_test_order_at = !cases[c].second ? 1 : 2;
-    slh_test_order_fault = cases[c].fault;
-    slh_sign_steps steps = SLH_STEPS_FORS_TREES;
-    if (!cases[c].plain) steps |= SLH_STEPS_REDUNDANT;
-    slh_sign_session st;
-    int r = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed,
-                           NULL, sig, steps)
-                ? 1
-                : -1;
-    unsigned steps_run = 0;
-    while (r == 1) {
-      r = slh_sign_step(&st);
-      steps_run++;
-    }
-    size_t l = r == -1 ? slh_sign_finish(&st) : 0;
-    // The last tree twice: the step that draws it again is the refused one
-    // (the pass's second), not an earlier or a later one.
-    bool at_unit = cases[c].fault != 3 ||
-                   steps_run == (cases[c].second ? p->k + p->d + 2u : 2u);
-    bool fired = kind == 0 ? slh_test_draw_raw == 0 : slh_test_order_at == 0;
-    slh_test_draw_raw = slh_test_order = slh_test_order_at = 0;
-    bool guard = true;
-    for (size_t i = 0; i < GUARD; i++) guard &= sig[len + i] == 0xA5;
-    uint32_t counted = slh_fault_count();
-    bool ok = fired && r == -1 && l == 0 && counted >= 1 && guard && at_unit;
-    printf("shuffle fault (%s%s%s, %s): refused %s, counted %u, %s  %s\n",
-           kind == 0 ? "the first draw unreduced" : "FORS order",
-           kind == 0         ? ""
-           : cases[c].second ? ", second pass"
-                             : ", first pass",
-           cases[c].plain ? ", single" : "",
-           kind == 0             ? "-"
-           : cases[c].fault == 1 ? "index out of range"
-           : cases[c].fault == 2 ? "index repeated"
-                                 : "the last tree twice, refused at its unit",
-           r == -1 && l == 0 ? "yes" : "NO", (unsigned)counted,
-           guard ? "nothing past the signature" : "WRITTEN PAST THE SIGNATURE",
-           ok ? "ok" : (fired ? "FAIL" : "FAIL (fault not injected)"));
-    failed += !ok;
-  }
-  slh_fault_reset();
-  return failed;
-}
-#endif
-
 #if SLH_COUNT_REFUSALS && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
 // SLH_COUNT_REFUSALS: a refusal counts whatever its cause, the caller's
 // changed message too; a wrong top cache is refused at begin, uncounted; a
@@ -949,9 +862,6 @@ int main(int argc, char **argv) {
     failed += two_fault_test();
 #if SLH_COUNT_REFUSALS && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
     failed += count_refusals_test();
-#endif
-#if SLH_SHUFFLE_FORS
-    failed += order_fault_test();
 #endif
   }
   printf("%s\n", failed ? "FAILED" : "all ok");

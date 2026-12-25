@@ -273,7 +273,6 @@ IGNORE = shutil.ignore_patterns(
     "target",
     "*.o",
     "out",
-    "shuffle_fault_out",
     "wycheproof",
     "fuzzer",
     ".git",

@@ -171,11 +171,6 @@ BUILT_IN = (
         "SLH_COUNT_REFUSALS=0",
     ),
     (
-        "shuffles",
-        "FORS-tree order shuffle",
-        "SLH_SHUFFLE_FORS=0",
-    ),
-    (
         "verify",
         "verification (slh_verify, and before release)",
         "SLH_HAVE_VERIFY=0",
@@ -593,7 +588,7 @@ def parts_table(
             "The signer's sub-rows come from builds of T3W1 secmon that leave "
             "each feature out (or, for a scheme, add it alone): what that "
             "feature adds to the signer. They overlap (the redundant "
-            "computation's includes part of the hardening and shuffles), so "
+            "computation's includes part of the hardening), so "
             "the rest is approximate."
         )
     return "\n".join(rows)

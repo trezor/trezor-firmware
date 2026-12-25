@@ -95,8 +95,7 @@
 // SLH-DSA-*-128f (FIPS 205): 22 layers of height 3, FORS 33 x 2^6, w 16,
 // on the hash backends of 128s; 17,088-byte signatures, up to 2^64 per key.
 // Off in every profile; SLH_HAVE_128F=1 with SLH_MAX_D=22 and SLH_MAX_K=33
-// builds it. With more than 32 FORS trees a pass's set of trees done is 64
-// bits wide (slh_fors_set, slh_sign.h).
+// builds it.
 #ifndef SLH_HAVE_128F
 #define SLH_HAVE_128F 0
 #endif
@@ -218,8 +217,8 @@
 //   and no fault or message chosen for it; and a miss is a refusal, which
 //   the lockout counts (SLH_FAULT_LIMIT a boot). It is no collision search
 //   either: the stored digest is one given value, not one of a pair to be
-//   found. The same fault in both passes agrees at any length: the shuffles
-//   and the delays are there for that, not the digest. Reviewed
+//   found. The same fault in both passes agrees at any length: the digest
+//   is not there for that. Reviewed
 //   independently (2026-12-23): no route found on which 8 bytes give more
 //   than 2^-64 a try.
 //   4 bytes is possible, and the range below takes it: a try is still a
@@ -317,21 +316,6 @@
 // Counting is for the lockout: without it, there is nothing to count for.
 #undef SLH_COUNT_REFUSALS
 #define SLH_COUNT_REFUSALS 0
-#endif
-
-// Shuffling: a fresh random order every pass, so the same fault at the same
-// moment lands on different work. After T. Prest and A. Thillard
-// (PQShield), "Attacking and Protecting SLH-DSA against Fault Injections",
-// IHP talk, Oct. 2024 (slides only:
-// https://tprest.github.io/pdf/slides/fault-ihp-2024.pdf), who shuffle every
-// independent operation; this is coarser: the FORS trees (modes that
-// release a tree by its place) and the chains of each WOTS signature.
-#ifndef SLH_SHUFFLE_FORS
-#define SLH_SHUFFLE_FORS \
-  (SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && !SLH_WHOLE_PASS1_HASH)
-#endif
-#if SLH_SHUFFLE_FORS && (SLH_REDUNDANT_PER_STEP || SLH_WHOLE_PASS1_HASH)
-#error "SLH_SHUFFLE_FORS needs a mode that releases FORS trees by place"
 #endif
 
 // The largest signature of the sets built (slh_sig_bytes). SHRINCS counts

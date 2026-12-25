@@ -33,8 +33,6 @@ typedef struct {
   uint32_t calls;        // unit_stub calls
   // Offsets in the session (SignSession, its SessionData d inside)
   uint32_t off_unit;  // d.a.unit (u16)
-  uint32_t off_done;  // d.a.fors_done (u32)
-  uint32_t off_perm;  // d.fors_perm (u8[])
   uint32_t off_step;  // d.step (u16)
   uint32_t off_pass;  // d.pass_steps (u16)
   uint32_t off_buf;   // d.unit_buf
@@ -58,10 +56,6 @@ __attribute__((section(".text.unit_stub"),
   if (u >= CTL->units || l > room) return 0;
   *unit = (uint16_t)(u + 1);
   unsigned id = u;
-  if (u < CTL->k) {
-    id = s[CTL->off_perm + u];
-    *(volatile uint32_t *)(s + CTL->off_done) |= 1u << id;
-  }
   unsigned second = *(const uint16_t *)(s + CTL->off_step) >=
                     *(const uint16_t *)(s + CTL->off_pass);
   uint8_t x = 0;

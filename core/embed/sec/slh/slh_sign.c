@@ -62,7 +62,7 @@ static inline void adrs_be32(uint8_t *p, uint32_t v) {
 }
 
 // ---------------------------------------------------------------------------
-// Randomness: shuffles
+// Randomness
 // ---------------------------------------------------------------------------
 
 #ifdef SLH_NEED_RNG
@@ -79,77 +79,6 @@ static uint32_t slh_rand32(void) {
 #include <sys/rng.h>
 static uint32_t slh_rand32(void) { return rng_get(); }
 #endif
-#endif
-
-#if SLH_SHUFFLE_ANY
-// Random bits from the hardware RNG, k <= 16 at a time from 32-bit words
-// (the RNG waits for every word).
-static uint32_t g_pool, g_pool_bits;
-static uint32_t rand_bits(unsigned k) {
-  if (g_pool_bits < k) {
-    g_pool = slh_rand32();
-    g_pool_bits = 32;
-  }
-  uint32_t r = g_pool & ((1u << k) - 1u);
-  g_pool = k < 32 ? g_pool >> k : 0;
-  g_pool_bits -= k;
-  return r;
-}
-#endif
-
-#if SLH_SHUFFLE_ANY
-#ifdef SLH_TEST_HOOKS
-// Host tests: faults on the orders. slh_test_draw_raw leaves the next
-// draw unreduced. The slh_test_order_at-th order (from 1) of the kind in
-// slh_test_order (1: FORS) gets its last
-// index out of range (slh_test_order_fault 1) or equal to its first (2),
-// or starts with its highest index twice (3: the last bit of a set of
-// indices done, refused at the order's second entry).
-uint32_t slh_test_draw_raw, slh_test_order, slh_test_order_at,
-    slh_test_order_fault;
-static void test_order(uint32_t kind, uint8_t *perm, unsigned n) {
-  if (slh_test_order != kind || slh_test_order_at == 0 ||
-      --slh_test_order_at != 0) {
-    return;
-  }
-  if (slh_test_order_fault == 3 && n >= 2) {
-    unsigned at = 0;
-    while (perm[at] != n - 1) at++;
-    perm[at] = perm[0];
-    perm[0] = perm[1] = (uint8_t)(n - 1);
-    return;
-  }
-  perm[n - 1] = slh_test_order_fault == 1 ? 200 : perm[0];
-}
-#define TEST_ORDER(kind, perm, n) test_order(kind, perm, n)
-#else
-#define TEST_ORDER(kind, perm, n) ((void)0)
-#endif
-
-// A fresh random order of 0 .. n - 1 (Fisher-Yates, hardware RNG, 16 bits
-// a draw: a bias below 2^-10 for n <= 64). False if a draw falls outside
-// the order: a fault that skips the reduction would otherwise swap with a
-// byte anywhere in memory.
-static bool shuffle(uint8_t *perm, unsigned n) {
-  for (unsigned i = 0; i < n; i++) perm[i] = (uint8_t)i;
-  for (unsigned i = n - 1; i > 0 && i < n; i--) {
-    uint32_t r = rand_bits(16);
-    // Checked as stored, not as derived.
-    volatile unsigned j = (r * (i + 1u)) >> 16;
-#ifdef SLH_TEST_HOOKS
-    if (slh_test_draw_raw) {
-      j = r | 0x100u;
-      slh_test_draw_raw = 0;
-    }
-#endif
-    unsigned jj = j;
-    if (jj > i) return false;
-    uint8_t t = perm[i];
-    perm[i] = perm[jj];
-    perm[jj] = t;
-  }
-  return true;
-}
 #endif
 
 // Root of 2^height leaves, keeping one pending node per level, and with

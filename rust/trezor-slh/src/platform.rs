@@ -4,7 +4,7 @@
 
 // Items some configurations leave unused (the default one uses them all).
 #![cfg_attr(
-    not(all(slh_unit_check, slh_harden_infect, slh_shuffle_fors)),
+    not(all(slh_unit_check, slh_harden_infect)),
     allow(dead_code, unused_imports, unused_variables, unused_mut)
 )]
 
@@ -12,14 +12,12 @@ use crate::config;
 pub use crate::steps::SessionData;
 
 /// The signer's state that the C keeps in globals: the detections since
-/// boot, the refusal-counting marks and the RNG pool. The platform owns it
+/// boot and the refusal-counting marks. The platform owns it
 /// (in RAM of the signer's world) and hands it out by [`Platform::state`].
 pub struct State {
     pub(crate) faults: u32,
     pub(crate) pending: u32,
     pub(crate) counted: u32,
-    pool: u32,
-    pool_bits: u32,
     /// Fault injection for host tests.
     #[cfg(slh_test_hooks)]
     pub hooks: TestHooks,
@@ -38,8 +36,6 @@ impl State {
             faults: 0,
             pending: 0,
             counted: 0,
-            pool: 0,
-            pool_bits: 0,
             #[cfg(slh_test_hooks)]
             hooks: TestHooks::new(),
         }
@@ -65,7 +61,7 @@ impl State {
 
 /// The platform hooks.
 pub trait Platform {
-    /// A word from the hardware RNG (shuffles, nonces).
+    /// A word from the hardware RNG (nonces).
     fn rand32(&mut self) -> u32;
     /// The signer's state (see [`State`]).
     fn state(&mut self) -> &mut State;
@@ -95,16 +91,6 @@ pub trait Platform {
 pub struct TestHooks {
     /// Bit 1: skip the second computation; bit 2: the comparison's verdict.
     pub skip: u32,
-    /// Leave the next shuffle draw unreduced.
-    pub draw_raw: bool,
-    /// The kind of order to fault: 1 FORS.
-    pub order: u32,
-    /// The order (from 1) of that kind that gets the fault.
-    pub order_at: u32,
-    /// 1: its last index out of range; 2: equal to its first; 3: the
-    /// order starts with its highest index twice (the last bit of a set
-    /// of indices done: refused at the order's second entry).
-    pub order_fault: u32,
     /// Per step: the parts where the two computations differed.
     pub parts: [TestPart; 16],
     /// Entries in `parts`.
@@ -130,10 +116,6 @@ impl TestHooks {
     const fn new() -> Self {
         TestHooks {
             skip: 0,
-            draw_raw: false,
-            order: 0,
-            order_at: 0,
-            order_fault: 0,
             parts: [TestPart {
                 off: 0,
                 len: 0,
@@ -159,37 +141,6 @@ pub(crate) fn test_skip<P: Platform + ?Sized>(plat: &mut P, bit: u32) -> bool {
     }
 }
 
-/// `TEST_ORDER(kind, perm, n)`.
-#[inline(always)]
-pub(crate) fn test_order<P: Platform + ?Sized>(plat: &mut P, kind: u32, perm: &mut [u8]) {
-    #[cfg(slh_test_hooks)]
-    {
-        let h = &mut plat.state().hooks;
-        if h.order != kind || h.order_at == 0 {
-            return;
-        }
-        h.order_at -= 1;
-        if h.order_at != 0 {
-            return;
-        }
-        let n = perm.len();
-        if h.order_fault == 3 && n >= 2 {
-            let last = (n - 1) as u8;
-            if let Some(at) = perm.iter().position(|&x| x == last) {
-                perm[at] = perm[0];
-            }
-            perm[0] = last;
-            perm[1] = last;
-            return;
-        }
-        perm[n - 1] = if h.order_fault == 1 { 200 } else { perm[0] };
-    }
-    #[cfg(not(slh_test_hooks))]
-    {
-        let _ = (plat, kind, perm);
-    }
-}
-
 // The session's detection marks.
 pub(crate) const PENDING_W: u32 = 0xA53C_5AC3;
 const COUNTED_W: u32 = 0x3CA5_5AC3;
@@ -210,49 +161,4 @@ pub(crate) fn fault_detected<P: Platform + ?Sized>(plat: &mut P) {
     st.faults += 1;
     let c = st.faults;
     plat.fault_detected(c);
-}
-
-/// Random bits from the RNG, k <= 16 at a time from 32-bit words.
-pub(crate) fn rand_bits<P: Platform + ?Sized>(plat: &mut P, k: u32) -> u32 {
-    if plat.state().pool_bits < k {
-        let r = plat.rand32();
-        let st = plat.state();
-        st.pool = r;
-        st.pool_bits = 32;
-    }
-    let st = plat.state();
-    let r = st.pool & ((1u32 << k) - 1);
-    st.pool = if k < 32 { st.pool >> k } else { 0 };
-    st.pool_bits -= k;
-    r
-}
-
-/// A fresh random order of 0 .. perm.len() (Fisher-Yates, 16 bits a draw).
-/// False if a draw falls outside the order (a skipped reduction).
-pub(crate) fn shuffle<P: Platform + ?Sized>(plat: &mut P, perm: &mut [u8]) -> bool {
-    let n = perm.len();
-    for (i, x) in perm.iter_mut().enumerate() {
-        *x = i as u8;
-    }
-    let mut i = n.wrapping_sub(1);
-    while i > 0 && i < n {
-        let r = rand_bits(plat, 16);
-        // Checked as stored, not as derived.
-        #[allow(unused_mut)]
-        let mut j = core::hint::black_box(((r as usize) * (i + 1)) >> 16);
-        #[cfg(slh_test_hooks)]
-        {
-            let h = &mut plat.state().hooks;
-            if h.draw_raw {
-                j = r as usize | 0x100;
-                h.draw_raw = false;
-            }
-        }
-        if j > i {
-            return false;
-        }
-        perm.swap(i, j);
-        i -= 1;
-    }
-    true
 }

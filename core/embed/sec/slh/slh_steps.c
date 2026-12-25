@@ -383,14 +383,6 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
   }
 #endif
 #endif
-#if SLH_SHUFFLE_FORS
-  if (!shuffle(s->fors_perm, p->k)) {  // the first pass's order
-    fault_detected();
-    memzero(s, sizeof(*s));
-    return false;
-  }
-  TEST_ORDER(1, s->fors_perm, p->k);
-#endif
   s->mode_w = s->redundant ? REDUNDANT_W : SINGLE_W;
   s->p_inv = ~(uintptr_t)p;
   s->sig_inv = ~(uintptr_t)sig;
@@ -445,39 +437,12 @@ static void fors_unit(slh_sign_session *s, slh_sign_pass *ps, unsigned i,
   }
 }
 
-#if SLH_SHUFFLE_FORS
-_Static_assert(SLH_MAX_K <= 8 * sizeof(slh_fors_set),
-               "fors_done has a bit per tree");
-#endif
-
-// The FORS tree a pass computes as its unit u (u < k): the pass's
-// shuffled order with SLH_SHUFFLE_FORS, else u. Not range checked: each
-// use checks it.
-static unsigned fors_tree_of(const slh_sign_session *s, unsigned u) {
-#if SLH_SHUFFLE_FORS
-  return s->fors_perm[u];
-#else
-  (void)s;
-  return u;
-#endif
-}
-
 // Unit u of a pass: FORS tree u (u < k), else layer u - k (its WOTS
 // signature of the pass's node, its auth path, and the node replaced by
 // the layer's root).
 static size_t unit_bytes(const slh_params *p, unsigned u) {
   if (u < p->k) return (size_t)(p->a + 1) * p->n;
   return wots_sig_bytes(p) + (size_t)p->height[u - p->k] * p->n;
-}
-
-// Where unit u goes in the signature: a FORS tree at its tree's place (the
-// trees may run in any order), a layer at the bytes written so far.
-static size_t unit_place(const slh_sign_session *s, unsigned u) {
-  const slh_params *p = s->p;
-  if (SLH_SHUFFLE_FORS && u < p->k) {
-    return p->n + (size_t)fors_tree_of(s, u) * (p->a + 1) * p->n;
-  }
-  return s->off;
 }
 
 // The pass's next unit into out (at most room bytes), its length in *len.
@@ -494,17 +459,7 @@ __attribute__((noinline)) static bool unit(slh_sign_session *s,
   ps->unit = (uint16_t)(u + 1);
   *len = l;
   if (u < p->k) {
-    unsigned t = fors_tree_of(s, u);
-#if SLH_SHUFFLE_FORS
-    // Each tree once per pass, and only the signature's: a faulted order
-    // fails before it computes or writes anything.
-    if (t >= p->k || ((ps->fors_done >> t) & 1u)) {
-      fault_detected();
-      return false;
-    }
-    ps->fors_done |= (slh_fors_set)1 << t;
-#endif
-    fors_unit(s, ps, t, out, u + 1u == p->k);
+    fors_unit(s, ps, u, out, u + 1u == p->k);
     return true;
   }
   unsigned j = u - p->k;
@@ -772,13 +727,9 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   bool second = s->step >= s->pass_steps;
   uint16_t u = s->a.unit;
   if (u >= p->k + p->d) return false;  // every unit done: none repeats
-  // The unit's identity, the same in both passes whatever their order: a
-  // FORS tree's index, else the unit's.
-  uint16_t id = u < p->k ? (uint16_t)fors_tree_of(s, u) : u;
-  size_t place = unit_place(s, u), total = slh_sig_bytes(p);
-  // A faulted FORS order indexes no digest and places no byte outside the
-  // signature.
-  if ((u < p->k && id >= p->k) || place > total) {
+  uint16_t id = u;  // the unit's identity, the same in both passes
+  size_t place = s->off, total = slh_sig_bytes(p);
+  if (place > total) {  // no byte placed outside the signature
     fault_detected();
     return false;
   }
@@ -914,8 +865,7 @@ static bool run_unit(slh_sign_session *s) {
     return true;
   }
 #endif
-  // A shuffled FORS tree goes to its place: the room is counted from there.
-  size_t place = unit_place(s, s->a.unit);
+  size_t place = s->off;
   if (place > total) {
     fault_detected();
     return false;
@@ -1066,13 +1016,7 @@ int slh_sign_step(slh_sign_session *s) {
     memzero(s->a.roots, sizeof(s->a.roots));
     memzero(s->a.node, sizeof(s->a.node));
     s->a.unit = 0;
-    s->a.fors_done = 0;
-    bool drawn = true;
-#if SLH_SHUFFLE_FORS
-    drawn = shuffle(s->fors_perm, p->k);  // the second pass's own order
-    TEST_ORDER(1, s->fors_perm, p->k);
-#endif
-    bool again = drawn && first_done &&
+    bool again = first_done &&
                  steps_redigest(s, &s->a, r, s->pk_root, s->msg, s->msg_len);
     if (!again) {
 #if SLH_COUNT_REFUSALS

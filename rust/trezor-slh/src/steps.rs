@@ -16,7 +16,7 @@
 
 // Items some configurations leave unused (the default one uses them all).
 #![cfg_attr(
-    not(all(slh_unit_check, slh_harden_infect, slh_shuffle_fors)),
+    not(all(slh_unit_check, slh_harden_infect)),
     allow(dead_code, unused_imports, unused_variables, unused_mut)
 )]
 
@@ -35,7 +35,7 @@ use crate::hash::sha256::{Sha256, hmac_sha256};
 use crate::hash::{Backend, HashCtx, Stream};
 use crate::msg::{RBase, h_msg};
 use crate::params::Params;
-use crate::platform::{PENDING_W, Platform, fault_detected, shuffle, test_order, test_skip};
+use crate::platform::{PENDING_W, Platform, fault_detected, test_skip};
 use crate::util::wipe;
 use crate::{Error, Key, MAX_D, MAX_DIGEST, MAX_K, MAX_N, MAX_TREE_H};
 #[cfg(slh_parts)]
@@ -196,21 +196,10 @@ fn infect<const N: usize>(
 // The session
 // ---------------------------------------------------------------------------
 
-/// A bit per FORS tree (the C's `slh_fors_set`): 32, or 64 in a build whose
-/// limit allows more trees (SLH-DSA-*-128f has 33).
-#[cfg(not(slh_fors64))]
-type ForsSet = u32;
-#[cfg(slh_fors64)]
-type ForsSet = u64;
-// fors_done has a bit per tree.
-const _: () = assert!(MAX_K <= ForsSet::BITS as usize);
-
 /// What one pass of a signature carries from step to step: plain data.
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
 struct Pass {
-    // The FORS trees this pass computed (bit t: tree t).
-    fors_done: ForsSet,
     // The pass's next unit (FORS tree u < k, else layer u - k): the pass's
     // own count says what it computes, not the session's step.
     unit: u16,
@@ -224,7 +213,6 @@ struct Pass {
 
 impl Pass {
     const ZERO: Pass = Pass {
-        fors_done: 0,
         unit: 0,
         why: 0,
         digest: [0; MAX_DIGEST],
@@ -268,11 +256,10 @@ pub struct SessionData {
     hc: ManuallyDrop<HashCtx>,
     // The top layer's root must equal it before its auth path is released.
     pk_root: [u8; MAX_N],
-    fors_perm: [u8; MAX_K], // the pass's order of the FORS trees
-    r: [u8; MAX_N],         // R, kept
-    nonce: [u8; 32],        // per signature, in every infection
-    first: [u8; 32],        // SHA-256 of the first pass's signature
-    msg_sha: [u8; 32],      // SHA-256 of the message, to tell it changed
+    r: [u8; MAX_N],    // R, kept
+    nonce: [u8; 32],   // per signature, in every infection
+    first: [u8; 32],   // SHA-256 of the first pass's signature
+    msg_sha: [u8; 32], // SHA-256 of the message, to tell it changed
     #[cfg(slh_pass1_hash)]
     run: Sha256, // the first pass: R and its parts so far
     #[cfg(slh_parts)]
@@ -306,7 +293,6 @@ impl SessionData {
         b: Pass::ZERO,
         hc: ManuallyDrop::new(HashCtx::empty()),
         pk_root: [0; MAX_N],
-        fors_perm: [0; MAX_K],
         r: [0; MAX_N],
         nonce: [0; 32],
         first: [0; 32],
@@ -563,10 +549,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 }
             }
         }
-        if config::SHUFFLE_FORS && !self.draw_fors(plat) {
-            fault_detected(plat);
-            return Err(Error::Fault);
-        }
         self.d.mode_w = if redundant { REDUNDANT_W } else { SINGLE_W };
         self.d.p_inv = !(p as *const Params as usize);
         self.d.sig_addr = sig.as_ptr() as usize;
@@ -601,17 +583,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             return Err(Error::Grinding);
         }
         r
-    }
-
-    /// A fresh order of the FORS trees for the pass; false if a draw fell
-    /// outside it.
-    fn draw_fors<P: Platform + ?Sized>(&mut self, plat: &mut P) -> bool {
-        let Some(perm) = self.d.fors_perm.get_mut(..self.p.k()) else {
-            return false;
-        };
-        let drawn = shuffle(plat, perm);
-        test_order(plat, 1, perm);
-        drawn
     }
 
     fn step_units(&self, step: u16) -> u32 {
@@ -795,9 +766,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     // and counts (and the digest, derived again below).
                     self.d.a = Pass::ZERO;
                     black_box(&mut self.d.a);
-                    // Its own order.
-                    let drawn = !config::SHUFFLE_FORS || self.draw_fors(plat);
-                    let again = drawn && first_done && self.digest_r(false, msg).is_ok();
+                    let again = first_done && self.digest_r(false, msg).is_ok();
                     if !again {
                         // A message the caller changed is no detection
                         // (unless every refusal counts).
@@ -931,13 +900,12 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             fault_detected(plat);
             return false;
         }
-        // A shuffled FORS tree goes to its place: the room counted from it.
-        let place = self.unit_place(usize::from(self.d.a.unit));
+        let place = self.d.off;
         if place > total {
             fault_detected(plat);
             return false;
         }
-        let l = self.unit(plat, Some(&mut sig[place..total]));
+        let l = self.unit(Some(&mut sig[place..total]));
         self.d.off += l;
         l != 0
     }
@@ -1105,18 +1073,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if u >= p.k() + p.d() {
             return false; // every unit done: none repeats
         }
-        // The unit's identity, the same in both passes whatever their order,
-        // and its place: a FORS tree at its tree's, a layer at the bytes
-        // written so far.
+        // The unit's identity, the same in both passes, and its place: the
+        // bytes written so far.
         let ub = unit_bytes(p, u); // what this unit's length must be
-        let (mut id, mut place) = (u, self.d.off);
-        if u < p.k() {
-            id = self.fors_tree_of(u);
-            if config::SHUFFLE_FORS {
-                place = p.n() + id * ub;
-            }
-        }
-        if (u < p.k() && id >= p.k()) || place > total {
+        let (id, place) = (u, self.d.off);
+        if place > total {
             fault_detected(plat);
             return false;
         }
@@ -1130,7 +1091,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             self.d.a.unit += 1;
             self.d.unit_buf.fill(POISON);
         } else {
-            l = self.unit(plat, None);
+            l = self.unit(None);
         }
         let d = &mut self.d;
         let mut ok = l != 0 && l <= room && l <= UNIT_MAX && l <= total - place;
@@ -1412,31 +1373,12 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
     }
 
-    /// The FORS tree the pass computes as its unit u (u < k).
-    fn fors_tree_of(&self, u: usize) -> usize {
-        if config::SHUFFLE_FORS {
-            usize::from(self.d.fors_perm[u])
-        } else {
-            u
-        }
-    }
-
-    /// Where unit u goes in the signature: a FORS tree at its tree's place,
-    /// a layer at the bytes written so far.
-    fn unit_place(&self, u: usize) -> usize {
-        let p = self.p;
-        if config::SHUFFLE_FORS && u < p.k() {
-            return p.n() + self.fors_tree_of(u) * (p.a() as usize + 1) * p.n();
-        }
-        self.d.off
-    }
-
     /// The pass's next unit into out (None: the unit buffer); its length,
     /// 0 if it failed (the pass's `why` says if not for a fault). Not
     /// inlined: each pass loads the parameters and its count itself, so one
     /// faulted load or register cannot steer both passes alike.
     #[inline(never)]
-    fn unit<P: Platform + ?Sized>(&mut self, plat: &mut P, out: Option<&mut [u8]>) -> usize {
+    fn unit(&mut self, out: Option<&mut [u8]>) -> usize {
         let p = self.p;
         let b = self.b;
         let n = p.n();
@@ -1445,7 +1387,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             return 0; // every unit done: none repeats
         }
         let l = unit_bytes(p, u);
-        let t = if u < p.k() { self.fors_tree_of(u) } else { 0 };
         let d = &mut self.d;
         let out = match out {
             Some(o) => o,
@@ -1460,15 +1401,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let ps = &mut d.a;
         ps.unit = u as u16 + 1;
         if u < p.k() {
-            if config::SHUFFLE_FORS {
-                // Each tree once per pass, and only the signature's.
-                if t >= p.k() || (ps.fors_done >> t) & 1 != 0 {
-                    fault_detected(plat);
-                    return 0;
-                }
-                ps.fors_done |= 1 << t;
-            }
-            fors_unit(p, b, &d.hc, ps, t, out, u + 1 == p.k());
+            fors_unit(p, b, &d.hc, ps, u, out, u + 1 == p.k());
             return l;
         }
         let j = u - p.k();

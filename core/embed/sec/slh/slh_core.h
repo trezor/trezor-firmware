@@ -172,15 +172,10 @@ static void zip_digit_hash(zip_digits *z, uint32_t c, uint8_t g[32]);
 // slh_sign.c: randomness, trees, WOTS, FORS, positions, keygen, verify
 // ---------------------------------------------------------------------------
 
-// The hardware RNG for nonces and shuffles.
-#define SLH_SHUFFLE_ANY SLH_SHUFFLE_FORS
-#if (SLH_HAVE_REDUNDANT && SLH_HARDEN_INFECT) || SLH_SHUFFLE_ANY
+// The hardware RNG for nonces.
+#if SLH_HAVE_REDUNDANT && SLH_HARDEN_INFECT
 #define SLH_NEED_RNG 1
 static uint32_t slh_rand32(void);
-#endif
-#if SLH_SHUFFLE_ANY
-// A fresh random order of 0 .. n - 1; false on a faulted draw.
-static bool shuffle(uint8_t *perm, unsigned n);
 #endif
 
 // Trees: the leaf at idx into out; H of a pair; the root of 2^height

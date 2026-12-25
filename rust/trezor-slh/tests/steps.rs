@@ -1,6 +1,6 @@
 //! Signing in steps: every mode releases the one-call signature (and so
 //! the C's, tests/xcheck.rs), progress grows to its total, stepped keygen
-//! is keygen, sessions refuse what they must; the shuffled layer orders.
+//! is keygen, sessions refuse what they must.
 
 mod common;
 use common::{Mock, sign1, stepped};

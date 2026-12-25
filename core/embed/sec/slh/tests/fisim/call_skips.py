@@ -170,9 +170,9 @@ def rust_layouts():
         "sess": (lambda n: n.startswith("SignSession<"), {"p", "d"}),
         "data": (
             lambda n: n == "SessionData",
-            {"a", "step", "pass_steps", "fors_perm", "unit_buf", "off"},
+            {"a", "step", "pass_steps", "unit_buf", "off"},
         ),
-        "pass": (lambda n: n == "Pass", {"unit", "fors_done"}),
+        "pass": (lambda n: n == "Pass", {"unit"}),
         "state": (lambda n: n == "State", {"faults", "pending", "counted"}),
         "params": (
             lambda n: n == "Params",
@@ -374,8 +374,6 @@ if RUST:
         0x12345678,
         0,
         SO["a"] + L["pass"]["unit"],
-        SO["a"] + L["pass"]["fors_done"],
-        SO["fors_perm"],
         SO["step"],
         SO["pass_steps"],
         SO["unit_buf"],
@@ -414,9 +412,9 @@ if RUST:
         for j in range(d)
     ]
     assert n + sum(lens) == SIG_LEN
-    w32(CTL + 52, k)
-    w32(CTL + 56, k + d)
-    uc.mem_write(CTL + 60, struct.pack(f"<{len(lens)}I", *lens))
+    w32(CTL + 44, k)
+    w32(CTL + 48, k + d)
+    uc.mem_write(CTL + 52, struct.pack(f"<{len(lens)}I", *lens))
     w32(CTL + 20, 0)
     begin()
     OFF_STEP, OFF_PASS, OFF_OFF = SO["step"], SO["pass_steps"], SO["off"]

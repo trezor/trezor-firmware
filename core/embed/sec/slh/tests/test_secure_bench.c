@@ -96,7 +96,7 @@ static bool is_rust(uint32_t v) {
   return v >= SLH_SECURE_RUST_SHA2 && v <= SLH_SECURE_RUST_SHAKE;
 }
 
-// The Rust signer's RNG (shuffles, nonces): any sequence will do here.
+// The Rust signer's RNG (nonces): any sequence will do here.
 void rng_fill_buffer(void *buf, size_t len) {
   static uint32_t x = 0x2545F491u;
   for (size_t i = 0; i < len; i++) {

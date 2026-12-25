@@ -24,7 +24,7 @@
 //! compared per unit by default, or whole, or with its first pass hashed, or
 //! per step), its hardening (infection, verdict words, counts, poison, copy
 //! check), the lockout after [`config::FAULT_LIMIT`] detections, refusal
-//! counting and the persistent store, and shuffled orders.
+//! counting and the persistent store.
 //! The platform (RNG, fault hooks, the signer's state) is a trait the caller
 //! implements ([`Platform`]).
 //!
@@ -142,8 +142,7 @@ const _: () = assert!(
 //   and no fault or message chosen for it; and a miss is a refusal, which
 //   the lockout counts. It is no collision search either: the stored digest
 //   is one given value, not one of a pair to be found. The same fault in
-//   both passes agrees at any length: the shuffles and the delays are there
-//   for that, not the digest.
+//   both passes agrees at any length: the digest is not there for that.
 //   4 bytes is possible, and the range below takes it: a try is still a
 //   fault on the device, and 2^-32 a try is one release in about 136 years
 //   of nothing but faulted 128f signatures (a second each; 128s takes

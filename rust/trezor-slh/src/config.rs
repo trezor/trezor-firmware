@@ -15,7 +15,6 @@
 //! | `SLH_HARDEN_LOCKOUT`      | 1                                | `harden-lockout`     | on      |
 //! | `SLH_COUNT_REFUSALS`      | 0 (forced 0 without the lockout) | `count-refusals`     | off     |
 //! | `SLH_FAULT_STORE`         | 0 (needs the lockout)            | `fault-store`        | off     |
-//! | `SLH_SHUFFLE_FORS`        | REDUNDANT && whole && !PASS1     | `shuffle-fors`       | on      |
 //! | `SLH_PROGRESS_BY_WORK`    | !SLH_SMALL                       | `progress-by-steps`  | off     |
 //! | `SLH_TEST_HOOKS`          | (host tests)                     | `test-hooks`         | off     |
 //! | `SLH_HASH_SHA2`, `_KECCAK`| 1                                | `sha2`, `shake`      | on      |
@@ -48,10 +47,8 @@
 //!
 //! The redundancy mode is chosen by its name in the literature
 //! (`redundancy-per-root`, the default, `-signature`, `-signature-hashed`,
-//! `-interleaved`: Cargo.toml says which wins). Where the C stops the build with `#error`
-//! (`SLH_SHUFFLE_FORS` with a mode that does not release FORS trees by
-//! place), the feature is ignored; `fault-store` without `harden-lockout`
-//! stops the build, as in the C.
+//! `-interleaved`: Cargo.toml says which wins). `fault-store` without
+//! `harden-lockout` stops the build, as in the C.
 
 /// `SLH_SMALL`: minimum flash.
 pub const SMALL: bool = cfg!(slh_small);
@@ -79,8 +76,6 @@ pub const HARDEN_LOCKOUT: bool = cfg!(slh_harden_lockout);
 pub const COUNT_REFUSALS: bool = cfg!(slh_count_refusals);
 /// `SLH_FAULT_STORE`.
 pub const FAULT_STORE: bool = cfg!(slh_fault_store);
-/// `SLH_SHUFFLE_FORS` (effective).
-pub const SHUFFLE_FORS: bool = cfg!(slh_shuffle_fors);
 /// `SLH_PROGRESS_BY_WORK`.
 pub const PROGRESS_BY_WORK: bool = cfg!(slh_progress_by_work);
 

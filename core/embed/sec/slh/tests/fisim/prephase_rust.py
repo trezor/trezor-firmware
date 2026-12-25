@@ -98,8 +98,8 @@ def struct_layouts():
     want = {  # name test, members it must have
         "sess": (lambda n: n.startswith("SignSession<"), {"p", "d"}),
         "data": (lambda n: n == "SessionData",
-                 {"a", "step", "steps", "pass_steps", "mode_w", "fors_perm", "unit_sha", "unit_buf"}),
-        "pass": (lambda n: n == "Pass", {"unit", "fors_done"}),
+                 {"a", "step", "steps", "pass_steps", "mode_w", "unit_sha", "unit_buf"}),
+        "pass": (lambda n: n == "Pass", {"unit"}),
         "state": (lambda n: n == "State", {"faults", "pending", "counted"}),
         "params": (lambda n: n == "Params", {"n", "d", "k", "a", "height", "wots", "wotsc_sum"}),
         "wots": (lambda n: n == "WotsParams", {"len"}),
@@ -238,9 +238,9 @@ def s32(v):
     return v - (1 << 32) if v & 0x80000000 else v
 uc.mem_write(KEY, bytes((i * 11 + 3) & 0xFF for i in range(64)))
 uc.mem_write(MSG, b"SLH fault simulation message 32.")
-# harness_ctl (rust_stubs.c); k and units (at +52, +56) and len[] (+60) below
-ctl = [NONE, 0xA5, 0, 0, 0x12345678, 0, SO["a"] + L["pass"]["unit"], SO["a"] + L["pass"]["fors_done"],
-       SO["fors_perm"], SO["step"], SO["pass_steps"], SO["unit_buf"], BUF_LEN, 0, 0]
+# harness_ctl (rust_stubs.c); k and units (at +44, +48) and len[] (+52) below
+ctl = [NONE, 0xA5, 0, 0, 0x12345678, 0, SO["a"] + L["pass"]["unit"], SO["step"],
+       SO["pass_steps"], SO["unit_buf"], BUF_LEN, 0, 0]
 uc.mem_write(CTL, struct.pack(f"<{len(ctl)}I", *ctl))
 SIG_LEN = 7856  # SHA2-128s
 SET = call(uc, SET_OF, VARIANT, PARAMS)
@@ -263,9 +263,9 @@ wots_len = u8(uc, P + po["wots"] + wo["len"])
 wotsc = struct.unpack("<H", uc.mem_read(P + po["wotsc_sum"], 2))[0] != 0
 lens = [(a + 1) * n] * k + [(wots_len + u8(uc, P + po["height"] + j)) * n + (4 if wotsc else 0) for j in range(d)]
 assert n + sum(lens) == SIG_LEN, f"unit lengths {lens} do not add up to {SIG_LEN}"
-w32(uc, CTL + 52, k)
-w32(uc, CTL + 56, k + d)
-uc.mem_write(CTL + 60, struct.pack(f"<{len(lens)}I", *lens))
+w32(uc, CTL + 44, k)
+w32(uc, CTL + 48, k + d)
+uc.mem_write(CTL + 52, struct.pack(f"<{len(lens)}I", *lens))
 # The first step ran with an empty table: start again with it filled.
 sess_addr[0] = 0
 w32(uc, CTL + 20, 0)
