@@ -129,9 +129,8 @@ typedef struct {
   bool bat_critical;
   /** RTC time at which SOC was captured */
   uint32_t last_capture_timestamp;
-  /** Power manager state at bootloader exit so it could be correctly
-  restored in the firwmare. */
-  uint32_t bootloader_exit_state;
+  /** Power manager state when this record was stored. */
+  uint32_t last_state;
 } pm_recovery_data_t;
 
 /**
