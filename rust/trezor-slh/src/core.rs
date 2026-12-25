@@ -477,6 +477,30 @@ pub(crate) fn wots_leaf_generic<B: Backend + ?Sized>(
     ps.wipe();
 }
 
+/// Host tests: the same fault in every computation of a signature (both
+/// passes and the verifier), as a fault whose result depends only on its
+/// inputs repeats (tests/repeat.rs; test_slh_sign.c's slh_test_repeat):
+/// bit 1 the first nonzero checksum digit left 0 (wots_digits), bit 2
+/// layer 1's leaf left 0 (parse_positions, a skipped store).
+/// [`TEST_REPEAT_HITS`]: the bits whose hooks changed something. Global:
+/// a test binary that sets it runs nothing else alongside.
+#[cfg(slh_test_hooks)]
+pub static TEST_REPEAT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+/// The bits of [`TEST_REPEAT`] whose hooks acted.
+#[cfg(slh_test_hooks)]
+pub static TEST_REPEAT_HITS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// Whether the repeated-fault hook `bit` is on; marks it as having acted.
+#[cfg(slh_test_hooks)]
+fn test_repeat(bit: u32) -> bool {
+    use core::sync::atomic::Ordering::Relaxed;
+    let on = TEST_REPEAT.load(Relaxed) & bit != 0;
+    if on {
+        TEST_REPEAT_HITS.fetch_or(bit, Relaxed);
+    }
+    on
+}
+
 /// `nbits` of `x` from bit `at`, one bit at a time: the second readers of
 /// [`digits_diff`] and [`positions_diff`], unlike [`bits`]. A slice cut
 /// short reads as zeros.
@@ -561,6 +585,12 @@ pub(crate) fn wots_digits<B: Backend + ?Sized>(
         for d in cd.iter_mut().rev() {
             *d = (csum & w1) as u8;
             csum >>= lw;
+        }
+        #[cfg(slh_test_hooks)]
+        if let Some(c) = cd.iter_mut().find(|c| **c != 0)
+            && test_repeat(1)
+        {
+            *c = 0;
         }
         return (digits_diff(p, msg, 0, digits) == 0).then_some(0);
     }
@@ -1329,6 +1359,10 @@ pub(crate) fn parse_positions(p: &Params, digest: &[u8]) -> Positions {
             hi >>= h;
         }
         pos.tree[j] = u64::from(hi) << 32 | u64::from(lo);
+    }
+    #[cfg(slh_test_hooks)]
+    if d > 1 && pos.leaf[1] != 0 && test_repeat(2) {
+        pos.leaf[1] = 0;
     }
     pos
 }

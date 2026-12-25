@@ -82,15 +82,39 @@ corrupted unit in the caller's buffer. A deterministic sweep
 address of the step (gated) and pairs of single skips (reported), on a copy
 of the ELF with read-only code.
 
-The same campaigns run on the final step (`prephase.py --final`, C signer;
-`final_step.py`): the passes agree, the verifier's body rejects
+The campaigns take the parameter set (`prephase.py --set`, `SET=` in
+`run.sh`): CI runs 128s in the first T3W1 entry and SHRINCS, Bonsai and
+leanSPHINCS-160 in three more, on a secmon with every scheme (the skipped
+calls, which sign 128s, only in the first). All four, the pass-2 step and
+the final step: no glitch of 1-8 instructions and no pair of single skips
+releases anything.
+
+The same campaigns run on the final step (`prephase.py --final`,
+`prephase_rust.py --final`; `final_step.py`): the passes agree, the verifier's body rejects
 (`reject_stub`), and the attacker wins if the release token is set anyway;
 the positive control lets the verifier accept (`accept_stub`). Gated the
 same way, its summary below the first. It found the final verification
 falling to one skipped instruction
 ([recomputation](recomputation.md#the-finished-signature-verified)); with
 the fix, no glitch of 1-8 instructions, register bit flip or flood, double
-glitch, or pair of single skips sets the token.
+glitch, or pair of single skips sets the token. In Rust, `verify_word` is patched instead of the
+verifier's body: to return the word of a signature that verifies (the
+positive control) or of one whose verification returned early (the root
+left at PK.root's complement; a stub returning 0 made a skipped XOR look
+like a release, an artefact).
+
+### Repeated deterministic faults
+
+The fault simulation starts from one corrupted unit; a fault whose result
+depends only on its inputs repeats in both passes and the verifier instead
+([attacks](attacks.md#deterministic-faults-in-every-computation)). Host
+tests inject that, in every computation of a signature: a checksum digit
+lowered (C: the checksum's shift skipped) and layer 1's leaf left 0
+(`repeat_fault_test` in `test_slh_sign.c`, `tests/repeat.rs`: its own test
+binary, as its hook is a global). Both must be refused and counted. With
+`digits_diff` and `positions_diff` removed, both are released and nothing
+is counted, in both signers: the route the review found, reproduced. The
+root hash route is not modelled (still open).
 
 It found, and the code now fixes:
 

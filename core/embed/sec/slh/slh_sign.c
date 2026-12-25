@@ -253,6 +253,15 @@ static void wots_adrs(const slh_hash_ctx *hc, slh_adrs *a, uint32_t type,
 
 static void fault_detected(void);  // with the steps (slh_steps.c)
 
+#ifdef SLH_TEST_HOOKS
+// Host tests: the same fault in every computation of a signature (both
+// passes and the verifier), as a fault whose result depends only on its
+// inputs repeats: bit 1 the checksum's shift skipped (wots_digits), bit 2
+// layer 1's leaf left 0 (parse_positions, a skipped store).
+// slh_test_repeat_hits: the bits whose hooks changed something.
+uint32_t slh_test_repeat, slh_test_repeat_hits;
+#endif
+
 // The digits decoded a second, different way: one bit at a time from src
 // (msg for WOTS, the encoding for WOTS+C, from bit off), the checksum
 // digits straight from the sum, without the shift wots_digits applies
@@ -307,7 +316,14 @@ static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
       digits[i] = (uint8_t)bits(msg, i * lw, lw);
       csum += p->wots.w - 1 - digits[i];
     }
-    csum <<= (8 - (len2 * lw) % 8) % 8;
+    unsigned shift = (8 - (len2 * lw) % 8) % 8;
+#ifdef SLH_TEST_HOOKS
+    if ((slh_test_repeat & 1) && shift != 0) {
+      shift = 0;
+      slh_test_repeat_hits |= 1;
+    }
+#endif
+    csum <<= shift;
     uint8_t cb[4];
     slh_store32(cb, csum);
     unsigned cbytes = (len2 * lw + 7) / 8;
@@ -844,6 +860,12 @@ static void parse_positions(const slh_params *p, const uint8_t *digest,
   for (int j = p->d - 1; j >= 0; j--) {
     pos->tree[j] = tree;
     pos->leaf[j] = leaf[j];
+#ifdef SLH_TEST_HOOKS
+    if ((slh_test_repeat & 2) && j == 1 && leaf[j] != 0) {
+      pos->leaf[j] = 0;
+      slh_test_repeat_hits |= 2;
+    }
+#endif
     tree = (tree << p->height[j]) | leaf[j];
   }
 }

@@ -31,6 +31,11 @@ esac
 OUT=${OUT:-$HERE/out/$MODEL$SUFFIX}
 UV=${UV:-uv}
 J=${J:-3}  # pass-2 FORS unit whose step is attacked
+# The parameter set (C signer; prephase.py --set): 128s, shrincs, bonsai,
+# leansphincs160 (the image must have it).
+SET=${SET:-128s}
+SET_ARGS=()
+if [ "$SIGNER" = c ]; then SET_ARGS=(--set "$SET"); fi
 PY=("$UV" run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I)
 # The job's summary says which kind of failure a red job is. When a step of
 # this script fails before the campaigns report (the build's layout changed
@@ -65,7 +70,7 @@ export FAULT_SIM_RESULT_TIMEOUT=${FAULT_SIM_RESULT_TIMEOUT:-900}
 STEP="the stubs (build_stubs.py)"
 python3 "$HERE/build_stubs.py" "$CC_JSON" "$OUT/stubs" "${STUBS_OPT[@]}"
 STEP="the snapshot and its baselines ($PRE)"
-"${PY[@]}" "$HERE/$PRE" "$ELF" "$OUT/stubs" "$OUT" "$J"
+"${PY[@]}" "$HERE/$PRE" "$ELF" "$OUT/stubs" "$OUT" "$J" "${SET_ARGS[@]}"
 cd "$OUT"
 STEP="the simulator's campaigns"
 for prop in "${PROPS[@]}"; do
@@ -98,12 +103,16 @@ STEP="the skipped calls (call_skips.py)"
 CS=("${PY[@]}" "$HERE/call_skips.py" "$ELF" "$OUT/stubs" --k "${CALL_SKIPS:-3}"
     --max-seconds "${CALL_SKIPS_SECONDS:-1800}")
 cs_status=0
+# CALL_SKIPS=0: not run (the entries for the other schemes: the campaign
+# signs 128s and runs the longest).
 cs_run() {  # the worst exit code of the runs: 0 pass, 1 leak, 3 no verdict
   local rc=0
   "$@" || rc=$?
   if [ "$rc" = 1 ] || { [ "$rc" != 0 ] && [ "$cs_status" = 0 ]; }; then cs_status=$rc; fi
 }
-if [ "$SIGNER" = c ]; then
+if [ "${CALL_SKIPS:-3}" = 0 ]; then
+  :
+elif [ "$SIGNER" = c ]; then
   cs_run "${CS[@]}" --json call_skips.json > call_skips.log 2>&1
   cs_run "${CS[@]}" --real-digest --json call_skips_digest.json > call_skips_digest.log 2>&1
 else
@@ -111,31 +120,29 @@ else
     > call_skips.log 2>&1
 fi
 
-# The final step (prephase.py --final, C signer): the step that runs the
+# The final step (prephase.py --final; prephase_rust.py --final): the step that runs the
 # final comparison and the verification of the finished signature, with the
 # passes in agreement (the same fault in both, or none) and the verifier
 # rejecting. Success for the attacker: the release token set anyway. The
 # same classes as above, gated the same way (one glitch, register bit flip
 # or flood, the sweep's glitches); its own summary below the first.
 final_gate=0
-if [ "$SIGNER" = c ]; then
-  STEP="the final step's snapshot (prephase.py --final)"
-  FOUT="$OUT/final"
-  "${PY[@]}" "$HERE/$PRE" "$ELF" "$OUT/stubs" "$FOUT" --final
-  STEP="the final step's campaigns"
-  (
-    cd "$FOUT"
-    for prop in leak silent; do
-      for cls in glitch regbf regfld cmdbf; do
-        "$FS" -c "$prop.json5" --class single "$cls" -r > "${prop}_$cls.log" 2>&1
-      done
+FOUT="$OUT/final"
+STEP="the final step's snapshot ($PRE --final)"
+"${PY[@]}" "$HERE/$PRE" "$ELF" "$OUT/stubs" "$FOUT" --final "${SET_ARGS[@]}"
+STEP="the final step's campaigns"
+(
+  cd "$FOUT"
+  for prop in "${PROPS[@]}"; do
+    for cls in glitch regbf regfld cmdbf; do
+      "$FS" -c "$prop.json5" --class single "$cls" -r > "${prop}_$cls.log" 2>&1
     done
-    "$FS" -c leak.json5 --faults glitch_1 glitch_1 -r > leak_double_g1.log 2>&1
-    "${PY[@]}" "$HERE/glitch_sweep.py" "$FOUT" sweep_glitch.log --pairs "$PAIRS" sweep_pairs.log
-    "${PY[@]}" "$HERE/glitch_sweep.py" "$FOUT" sweep_glitch_zero.log --pairs "$PAIRS" \
-      sweep_pairs_zero.log --zero-page
-  )
-fi
+  done
+  "$FS" -c leak.json5 --faults glitch_1 glitch_1 -r > leak_double_g1.log 2>&1
+  "${PY[@]}" "$HERE/glitch_sweep.py" "$FOUT" sweep_glitch.log --pairs "$PAIRS" sweep_pairs.log
+  "${PY[@]}" "$HERE/glitch_sweep.py" "$FOUT" sweep_glitch_zero.log --pairs "$PAIRS" \
+    sweep_pairs_zero.log --zero-page
+)
 
 STEP="the summary (summarize.py)"
 # Gated: one glitch, register bit flip or register flood (the simulator), and
@@ -159,10 +166,10 @@ set +e
   --allow "$HERE/allowlist.txt" --markdown summary.md \
   --title "${TITLE:-$MODEL $WORLD${SUFFIX:+, Rust}}"
 gate=$?
-if [ "$SIGNER" = c ]; then
+if [ -f "$FOUT/meta.json" ]; then
   (
     cd "$FOUT"
-    "${PY[@]}" "$HERE/summarize.py" "$ELF" meta.json \
+    "${PY[@]}" "$HERE/summarize.py" "$ELF" meta.json "${TRAPS[@]}" \
       --gate leak_glitch.log --gate leak_regbf.log --gate leak_regfld.log \
       --gate sweep_glitch.log --report sweep_pairs.log \
       --report sweep_glitch_zero.log --report sweep_pairs_zero.log \
@@ -170,7 +177,7 @@ if [ "$SIGNER" = c ]; then
       --report silent_glitch.log --report silent_regbf.log \
       --report silent_regfld.log --report silent_cmdbf.log \
       --allow "$HERE/allowlist.txt" --markdown summary_final.md \
-      --title "${TITLE:-$MODEL $WORLD}: the final step"
+      --title "${TITLE:-$MODEL $WORLD${SUFFIX:+, Rust}}: the final step"
   )
   final_gate=$?
   if [ "$final_gate" != 0 ]; then

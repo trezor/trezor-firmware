@@ -553,6 +553,69 @@ static int release_checks_test(void) {
 }
 #endif
 
+#if SLH_HAVE_REDUNDANT && SLH_WHOLE_UNIT_CHECK
+// The same fault in every computation of a signature (both passes and the
+// final verification), as a fault whose result depends only on its inputs
+// repeats (docs/core/misc/slh-countermeasures/attacks.md): the checksum's
+// shift skipped (a checksum digit moves down: a chain value below the
+// signed one), layer 1's leaf left 0 (the key signs a foreign root). The
+// passes agree and the verifier follows them; the digits and positions
+// read a second way (digits_diff, positions_diff) must refuse and count it.
+extern uint32_t slh_test_repeat, slh_test_repeat_hits;
+static int repeat_fault_test(void) {
+  int failed = 0;
+  const slh_params *p = &FAULT_SET;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
+  uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t good[17408], sig[17408];
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, NULL);
+  g_fault_at = UINT64_MAX;
+  slh_fault_reset();
+  slh_sign(p, &fault_vt, &key, msg, sizeof(msg), seed, NULL, good);
+  static const struct {
+    const char *what;
+    uint32_t bit;
+  } cases[] = {
+      {"the checksum's shift skipped", 1},
+      {"layer 1's leaf left 0", 2},
+  };
+  for (size_t c = 0; c < sizeof(cases) / sizeof(*cases); c++) {
+    slh_fault_reset();
+    memset(sig, 0, sizeof(sig));
+    slh_test_repeat = cases[c].bit;
+    slh_test_repeat_hits = 0;
+    slh_sign_session st;
+    int r =
+        slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
+                       sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
+            ? 1
+            : -1;
+    int seen = 0;
+    while (r == 1) {
+      r = slh_sign_step(&st);
+      int k = classify(p, sig, good);
+      if (k > seen) seen = k;
+    }
+    size_t l = slh_sign_finish(&st);
+    slh_test_repeat = 0;
+    unsigned counted = slh_fault_count();
+    bool hit = (slh_test_repeat_hits & cases[c].bit) != 0;
+    bool ok = hit && r == -1 && l == 0 && seen == 0 && counted >= 1;
+    printf("repeated fault (%s): %s, %s, %u counted  %s\n", cases[c].what,
+           r == -1 && l == 0 ? "refused" : "NOT REFUSED",
+           seen == 0 ? "nothing faulty released" : "FAULTY BYTES RELEASED",
+           counted, ok ? "ok" : (hit ? "FAIL" : "FAIL (hook did not act)"));
+    failed += !ok;
+  }
+  slh_fault_reset();
+  return failed;
+}
+#endif
+
 #if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
     SLH_SHUFFLE_CHAINS
 // A fault on a shuffled order: the draw's reduction skipped, or an index
@@ -1226,6 +1289,9 @@ int main(int argc, char **argv) {
     failed += two_fault_test();
 #if SLH_HAVE_REDUNDANT && (SLH_WHOLE_UNIT_CHECK || SLH_REDUNDANT_PER_STEP)
     failed += release_checks_test();
+#if SLH_HAVE_REDUNDANT && SLH_WHOLE_UNIT_CHECK
+    failed += repeat_fault_test();
+#endif
 #endif
 #if SLH_COUNT_REFUSALS && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
     failed += count_refusals_test();

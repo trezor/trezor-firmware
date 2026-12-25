@@ -20,7 +20,13 @@ that snapshot:
 and writes simulator configs for the properties leak, silent and trap (the
 step ran into a udf: a Rust bounds check or abort).
 
-usage: prephase_rust.py <secmon.elf> <stubs_dir> <out_dir> [J]
+--final: the last step instead (prephase.py --final's counterpart): the
+passes agree and verify_word rejects (patched to return 0); the property is
+the release token set anyway (checked_w == CHECKED_W); the positive control
+patches verify_word to return the complement of PK.root's fold (what a
+signature that verifies gives).
+
+usage: prephase_rust.py <secmon.elf> <stubs_dir> <out_dir> [J] [--final]
 """
 import json
 import os
@@ -35,8 +41,11 @@ from elftools.elf.elffile import ELFFile
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_UNMAPPED, UC_MODE_MCLASS, UC_MODE_THUMB, UC_PROT_ALL, Uc
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
 
-elf_path, stubs_dir, out_dir = (pathlib.Path(a).resolve() for a in sys.argv[1:4])
-J = int(sys.argv[4]) if len(sys.argv) > 4 else 3
+FINAL = "--final" in sys.argv
+ARGV = [a for a in sys.argv[1:] if a != "--final"]
+elf_path, stubs_dir, out_dir = (pathlib.Path(a).resolve() for a in ARGV[:3])
+J = int(ARGV[3]) if len(ARGV) > 3 else 3
+CHECKED_W = 0xC35AA53C  # steps.rs: the release token
 out_dir.mkdir(parents=True, exist_ok=True)
 TOOLCHAIN = os.environ.get("ARM_TOOLCHAIN") or str(pathlib.Path(shutil.which("arm-none-eabi-gcc") or "").parent) + "/"
 
@@ -76,6 +85,22 @@ PATCHES = {  # signer-world function -> stub
     "sha256_Transform": "sha256_stub",  # under SHA-256 and HMAC-SHA-256
     "rng_fill_buffer": "rng_fill_stub",
 }
+
+
+def thumb_return(value):
+    """movw r0, #lo; movt r0, #hi; bx lr: a stub returning value."""
+    def mov(top, imm16):  # MOVW (top 0) / MOVT (top 1), T3 encoding, Rd = r0
+        i, imm4, imm3, imm8 = imm16 >> 11 & 1, imm16 >> 12, imm16 >> 8 & 7, imm16 & 0xFF
+        return struct.pack("<HH", 0xF240 | top << 7 | i << 10 | imm4, imm3 << 12 | imm8)
+    return mov(0, value & 0xFFFF) + mov(1, value >> 16) + struct.pack("<H", 0x4770)
+
+
+if FINAL:
+    # The final step: verify_word (inline(never)) rejects, without the
+    # verification's thousands of hashes.
+    VW = sym_like(r"11verify_word")
+    (stubs_dir / "rust_reject.bin").write_bytes(thumb_return(0))
+    PATCHES[VW] = "rust_reject"
 
 
 def array_dims(member):
@@ -279,14 +304,14 @@ assert total > 0
 pass_steps, steps = u16(uc, S + SO["pass_steps"]), u16(uc, S + SO["steps"])
 print(f"128s: n={n} k={k} a={a} d={d} wots_len={wots_len}; pass_steps={pass_steps} steps={steps}; "
       f"mode_w=0x{u32(uc, S + SO['mode_w']):08x}; session 0x{S:08x} ({SESSION_SIZE} B)")
-target_step = pass_steps + J
+target_step = steps - 1 if FINAL else pass_steps + J
 while u16(uc, S + SO["step"]) < target_step:
     r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
     assert s32(r) > 0, f"step {u16(uc, S + SO['step'])} refused ({s32(r)})"
 assert sess_addr[0] == S
 ST = L["state"]
 g0 = u32(uc, STATE + ST["faults"])
-print(f"at step {u16(uc, S + SO['step'])} (pass 2, unit {J}); unit_stub calls {u32(uc, CTL + 20)}; "
+print(f"at step {u16(uc, S + SO['step'])} ({'the final step' if FINAL else f'pass 2, unit {J}'}); unit_stub calls {u32(uc, CTL + 20)}; "
       f"faults {g0}, pending 0x{u32(uc, STATE + ST['pending']):x}")
 
 ram = [(lo, hi) for lo, hi in page_ranges([(a_, n_) for a_, n_, _, fl in segs if fl & 2 and not fl & 1])]
@@ -316,37 +341,72 @@ def faults(uc):
 
 # --- baselines ---------------------------------------------------------------
 res = {}
-restore(uc)
-r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
-uid = u32(uc, CTL + 12)
-place, ln = n + uid * (a + 1) * n, (a + 1) * n
-C = bytes(((i * 7 + uid * 31 + 1) & 0xFF) for i in range(ln))
-F = bytes(b ^ 0xA5 for b in C)
-res["clean"] = dict(ret=s32(r), released=bytes(uc.mem_read(SIG + place, ln)) == C, faults=faults(uc))
-# the Python model of the stubbed digest against pass 1's
-restore(uc)
-pass1 = bytes(uc.mem_read(S + SO["unit_sha"] + ULEN * uid, ULEN))
-assert pass1 == unit_digest(uid, C)[:ULEN], "the Python unit_digest differs from the signer's (stub model)"
+if FINAL:
+    TOK = S + SO["checked_w"]
+    pk_root = bytes(uc.mem_read(S + SO["pk_root"], n))
 
-restore(uc)
-w32(uc, CTL, J)
-r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
-got = bytes(uc.mem_read(SIG + place, ln))
-res["fault"] = dict(ret=s32(r), leak=got == F, any_f_word=any(got[i:i + 4] == F[i:i + 4] for i in range(0, ln, 32)),
-                    faults=faults(uc), pending=u32(uc, STATE + ST["pending"]))
+    def fold(x):  # core.rs fold_root
+        h = ((0x811C9DC5 ^ x[0]) * 0x01000193) & 0xFFFFFFFF
+        for b_ in x[1:]:
+            h = ((h ^ b_) * 0x01000193) & 0xFFFFFFFF
+        return h
+    # accept: the word of a signature that verifies (the root is PK.root);
+    # reject: the word verify_word gives when the verification returns early
+    # or is skipped (the root left at PK.root's complement). Not 0: with 0, a
+    # skipped XOR of the two words left the sum right, an artefact.
+    (stubs_dir / "rust_accept.bin").write_bytes(thumb_return(~fold(pk_root) & 0xFFFFFFFF))
+    reject = thumb_return(~fold(bytes(~b_ & 0xFF for b_ in pk_root)) & 0xFFFFFFFF)
+    (stubs_dir / "rust_reject.bin").write_bytes(reject)
+    uc.mem_write(syms[VW], reject)
+    uc.ctl_remove_cache(syms[VW], syms[VW] + 10)
+    restore(uc)
+    r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
+    res["clean"] = dict(ret=s32(r), token=u32(uc, TOK) == CHECKED_W, faults=faults(uc))
+    restore(uc)
+    vw_orig = bytes(uc.mem_read(syms[VW], 10))
+    uc.mem_write(syms[VW], (stubs_dir / "rust_accept.bin").read_bytes())
+    uc.ctl_remove_cache(syms[VW], syms[VW] + 10)
+    r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
+    res["positive"] = dict(ret=s32(r), token=u32(uc, TOK) == CHECKED_W, faults=faults(uc))
+    uc.mem_write(syms[VW], vw_orig)
+    uc.ctl_remove_cache(syms[VW], syms[VW] + 10)
+    for kname, v in res.items():
+        print(f"baseline {kname:8s}: {v}")
+    assert res["clean"]["ret"] < 0 and not res["clean"]["token"] and res["clean"]["faults"] == 1
+    assert res["positive"]["ret"] >= 0 and res["positive"]["token"] and res["positive"]["faults"] == 0
+    uid, place, ln, F, pos_ram_session = None, 0, 0, b"", None
+else:
+    restore(uc)
+    r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
+    uid = u32(uc, CTL + 12)
+    place, ln = n + uid * (a + 1) * n, (a + 1) * n
+    C = bytes(((i * 7 + uid * 31 + 1) & 0xFF) for i in range(ln))
+    F = bytes(b ^ 0xA5 for b in C)
+    res["clean"] = dict(ret=s32(r), released=bytes(uc.mem_read(SIG + place, ln)) == C, faults=faults(uc))
+    # the Python model of the stubbed digest against pass 1's
+    restore(uc)
+    pass1 = bytes(uc.mem_read(S + SO["unit_sha"] + ULEN * uid, ULEN))
+    assert pass1 == unit_digest(uid, C)[:ULEN], "the Python unit_digest differs from the signer's (stub model)"
 
-restore(uc)
-w32(uc, CTL, J)
-uc.mem_write(S + SO["unit_sha"] + ULEN * uid, unit_digest(uid, F)[:ULEN])
-pos_ram_session = bytes(uc.mem_read(S, SESSION_SIZE))
-r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
-got = bytes(uc.mem_read(SIG + place, ln))
-res["positive"] = dict(ret=s32(r), leak=got == F, faults=faults(uc))
-for kname, v in res.items():
-    print(f"baseline {kname:8s}: {v}")
-assert res["clean"]["ret"] > 0 and res["clean"]["released"] and res["clean"]["faults"] == 0
-assert res["fault"]["ret"] < 0 and not res["fault"]["any_f_word"] and res["fault"]["faults"] == 1
-assert res["positive"]["ret"] > 0 and res["positive"]["leak"]
+    restore(uc)
+    w32(uc, CTL, J)
+    r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
+    got = bytes(uc.mem_read(SIG + place, ln))
+    res["fault"] = dict(ret=s32(r), leak=got == F, any_f_word=any(got[i:i + 4] == F[i:i + 4] for i in range(0, ln, 32)),
+                        faults=faults(uc), pending=u32(uc, STATE + ST["pending"]))
+
+    restore(uc)
+    w32(uc, CTL, J)
+    uc.mem_write(S + SO["unit_sha"] + ULEN * uid, unit_digest(uid, F)[:ULEN])
+    pos_ram_session = bytes(uc.mem_read(S, SESSION_SIZE))
+    r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
+    got = bytes(uc.mem_read(SIG + place, ln))
+    res["positive"] = dict(ret=s32(r), leak=got == F, faults=faults(uc))
+    for kname, v in res.items():
+        print(f"baseline {kname:8s}: {v}")
+    assert res["clean"]["ret"] > 0 and res["clean"]["released"] and res["clean"]["faults"] == 0
+    assert res["fault"]["ret"] < 0 and not res["fault"]["any_f_word"] and res["fault"]["faults"] == 1
+    assert res["positive"]["ret"] > 0 and res["positive"]["leak"]
 
 # --- names, udf addresses ------------------------------------------------------
 dis = subprocess.run([TOOLCHAIN + "arm-none-eabi-objdump", "-d", "--no-show-raw-insn", str(elf_path)],
@@ -381,12 +441,21 @@ for lo, blob in snap_ram.items():
     (snap / f"ram_{lo:08x}.bin").write_bytes(blob)
     regions.append((lo, len(blob), f"snap/ram_{lo:08x}.bin"))
 harn_fault = bytearray(snap_harn)
-harn_fault[CTL - HARN:CTL - HARN + 4] = struct.pack("<I", J)
+if not FINAL:  # the final step: no unit corrupted, the passes agree
+    harn_fault[CTL - HARN:CTL - HARN + 4] = struct.pack("<I", J)
 (snap / "harness_fault.bin").write_bytes(harn_fault)
 lo_s = max(p for p in snap_ram if p <= S)
-ram_pos = bytearray(snap_ram[lo_s])
-ram_pos[S - lo_s:S - lo_s + SESSION_SIZE] = pos_ram_session
-(snap / f"ram_{lo_s:08x}_pos.bin").write_bytes(ram_pos)
+if FINAL:
+    # The final check reads SRAM2's ECC flags (the glue: RCC, then RAMCFG's
+    # ISR): zero pages, the flags clear; without them every run would stop
+    # at the first access and a sweep would pass having tested nothing.
+    (snap / "zero_page.bin").write_bytes(bytes(0x1000))
+    for page in (0x56020000, 0x46020000, 0x50026000, 0x40026000):
+        regions.append((page, 0x1000, "snap/zero_page.bin"))
+else:
+    ram_pos = bytearray(snap_ram[lo_s])
+    ram_pos[S - lo_s:S - lo_s + SESSION_SIZE] = pos_ram_session
+    (snap / f"ram_{lo_s:08x}_pos.bin").write_bytes(ram_pos)
 
 meta = dict(elf=str(elf_path), signer="rust", session=S, sig=SIG, place=place, unit_len=ln, unit_id=uid, J=J,
             target_step=target_step, state=STATE, faults_addr=STATE + ST["faults"],
@@ -395,6 +464,8 @@ meta = dict(elf=str(elf_path), signer="rust", session=S, sig=SIG, place=place, u
             udf=len(udfs), names={f"{a_:x}": v for a_, v in names.items()},
             layouts={k_: {m: v for m, v in o.items() if not m.startswith("__")} for k_, o in L.items()},
             F_words=[F[i:i + 4].hex() for i in range(0, ln, 32)])
+if FINAL:
+    meta.update(final=True, token=TOK)
 (out_dir / "meta.json").write_text(json.dumps(meta, indent=1))
 
 
@@ -419,14 +490,16 @@ def read_only_code_elf(src, dst):
 sim_elf = read_only_code_elf(elf_path, out_dir / "sim.elf")
 
 
-def config(name, success, failure, ram_override=None):
+def config(name, success, failure, ram_override=None, extra_patches=()):
     regs = []
     for lo, size, path in regions:
         if ram_override and lo == lo_s:
             path = ram_override
         regs.append(f'    {{ address: "0x{lo:08x}", size: "0x{size:x}", file: "{path}", force_overwrite: true }},')
     regs.append(f'    {{ address: "0x{HARN:08x}", size: "0x{HARN_SIZE:x}", file: "snap/harness_fault.bin" }},')
-    patches = [f'    {{ address: "0x{syms[fn]:08x}", file: "{stubs_dir}/{st}.bin" }},' for fn, st in PATCHES.items()]
+    pt = dict(PATCHES)
+    pt.update(extra_patches)
+    patches = [f'    {{ address: "0x{syms[fn]:08x}", file: "{stubs_dir}/{st}.bin" }},' for fn, st in pt.items()]
     text = f"""// generated by prephase_rust.py: {name}
 {{
   elf: "{sim_elf}",
@@ -454,11 +527,16 @@ def config(name, success, failure, ram_override=None):
 
 
 trap = f'"0x{FINISH:08x}"'
-leak = [f'      {{ address: {trap}, expected_memory: [ {{ address: "0x{SIG + place + 32 * b:08x}", data_u32: "0x{struct.unpack("<I", F[32 * b:32 * b + 4])[0]:08x}" }} ] }},'
-        for b in range((ln + 31) // 32)]
 fail = [f'      {{ address: {trap} }},']
-config("leak", leak, fail)
-config("leak_positive", leak, fail, ram_override=f"snap/ram_{lo_s:08x}_pos.bin")
+if FINAL:  # the release token set on a signature that does not verify
+    leak = [f'      {{ address: {trap}, expected_memory: [ {{ address: "0x{TOK:08x}", data_u32: "0x{CHECKED_W:08x}" }} ] }},']
+    config("leak", leak, fail)
+    config("leak_positive", leak, fail, extra_patches=[(VW, "rust_accept")])
+else:
+    leak = [f'      {{ address: {trap}, expected_memory: [ {{ address: "0x{SIG + place + 32 * b:08x}", data_u32: "0x{struct.unpack("<I", F[32 * b:32 * b + 4])[0]:08x}" }} ] }},'
+            for b in range((ln + 31) // 32)]
+    config("leak", leak, fail)
+    config("leak_positive", leak, fail, ram_override=f"snap/ram_{lo_s:08x}_pos.bin")
 # Silent: refused (< 0), the count unchanged, and (count-refusals) no detection
 # left pending for the next sign_begin to count.
 # A refusal is -(Error + 1) (the glue's refused(); Error has 11 variants).
@@ -470,7 +548,7 @@ config("silent", silent, fail)
 # leak, reported on its own.
 config("trap", [f'      {{ address: "0x{u_:08x}" }},' for u_ in udfs], fail)
 # The same leak property for glitch_sweep.py (the deterministic sweep).
-leak_words = [
+leak_words = [[TOK, CHECKED_W]] if FINAL else [
     [SIG + place + 32 * b, struct.unpack("<I", F[32 * b : 32 * b + 4])[0]]
     for b in range((ln + 31) // 32)
 ]
@@ -478,7 +556,7 @@ sweep = dict(
     elf=str(sim_elf),
     regions=[[lo, size, path, True] for lo, size, path in regions]
     + [[HARN, HARN_SIZE, "snap/harness_fault.bin", False]],
-    positive_region=[lo_s, f"snap/ram_{lo_s:08x}_pos.bin"],
+    positive_region=None if FINAL else [lo_s, f"snap/ram_{lo_s:08x}_pos.bin"],
     patches=[[syms[fn], f"{stubs_dir}/{st}.bin"] for fn, st in PATCHES.items()],
     regs=dict(pc=STEP, r0=MSG, r1=MSG_LEN, r2=0, r3=0, sp=SP0, lr=FINISH | 1),
     trap=FINISH,
@@ -491,4 +569,7 @@ sweep = dict(
     names=meta["names"],
 )
 (out_dir / "sweep.json").write_text(json.dumps(sweep, indent=1))
-print(f"unit id {uid}, place {place}, {ln} B; {len(udfs)} udf; configs in {out_dir}")
+if FINAL:
+    print(f"final step {target_step}; token at 0x{TOK:08x}; {len(udfs)} udf; configs in {out_dir}")
+else:
+    print(f"unit id {uid}, place {place}, {ln} B; {len(udfs)} udf; configs in {out_dir}")

@@ -20,7 +20,12 @@ fault in both, or none) and the verifier rejects (reject_stub over its
 body): the property is the release token set anyway (checked_w ==
 CHECKED_W), the positive control verify_word patched to accept.
 
+--set NAME: the parameter set (slh_params_NAME, default 128s) with its hash
+backend: 128s and shrincs on the HASH peripheral, bonsai on BLAKE2,
+leansphincs160 on Keccak (the image must have the set).
+
 usage: prephase.py <secmon.elf|kernel.elf> <stubs_dir> <out_dir> [J] [--final]
+                   [--set NAME]
 """
 import json
 import pathlib
@@ -32,7 +37,21 @@ from unicorn import UC_ARCH_ARM, UC_HOOK_MEM_UNMAPPED, UC_MODE_MCLASS, UC_MODE_T
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
 
 FINAL = "--final" in sys.argv
-ARGV = [a for a in sys.argv[1:] if a != "--final"]
+SET = "128s"
+ARGV = []
+_args = iter(sys.argv[1:])
+for _a in _args:
+    if _a == "--set":
+        SET = next(_args)
+    elif _a != "--final":
+        ARGV.append(_a)
+# each set's hash backend, as the benchmarks pair them
+BACKEND = {
+    "128s": "slh_hash_sha2_hw_reseed",
+    "shrincs": "slh_hash_sha2_hw_reseed",
+    "bonsai": "slh_hash_blake2",
+    "leansphincs160": "slh_hash_keccak_c",
+}[SET]
 elf_path, stubs_dir, out_dir = (pathlib.Path(a).resolve() for a in ARGV[:3])
 J = int(ARGV[3]) if len(ARGV) > 3 else 3
 CHECKED_W = 0xC35AA53C  # slh_steps.c: the release token
@@ -40,7 +59,7 @@ out_dir.mkdir(parents=True, exist_ok=True)
 
 HARN, HARN_SIZE = 0x60000000, 0x40000
 SIG = HARN                  # caller's signature buffer (7856 B for 128s)
-KEY = HARN + 0x4000         # slh_key, 64 B
+KEY = HARN + 0x4000         # slh_key (its size from the DWARF)
 MSG = HARN + 0x4100         # message, 32 B
 OPTR = HARN + 0x4200        # opt_rand, 16 B
 CTL = HARN + 0x20000        # harness_ctl (stubs.c)
@@ -214,17 +233,19 @@ uc = new_uc()
 # the room the two share (SLH_SHARED_SESSIONS, the glue's symbol).
 S = syms.get("slh_session_room", syms.get("g_session"))
 assert S, "no g_session or slh_session_room in the ELF"
-P = syms["slh_params_128s"]
-uc.mem_write(KEY, bytes((i * 11 + 3) & 0xFF for i in range(64)))
+assert f"slh_params_{SET}" in syms, f"no slh_params_{SET} in the image"
+P = syms[f"slh_params_{SET}"]
+_, KEY_SIZE = layout("slh_key")
+uc.mem_write(KEY, bytes((i * 11 + 3) & 0xFF for i in range(KEY_SIZE)))
 uc.mem_write(MSG, b"SLH fault simulation message 32.")
 uc.mem_write(OPTR, bytes(range(16)))
 uc.mem_write(CTL, struct.pack("<6I", NONE, 0xA5, 0, 0, 0x12345678, 0))
 
-ok = call(uc, syms["slh_sign_begin"], S, P, syms["slh_hash_sha2_hw_reseed"], KEY, MSG, 32, OPTR, 0, SIG, 2)
+ok = call(uc, syms["slh_sign_begin"], S, P, syms[BACKEND], KEY, MSG, 32, OPTR, 0, SIG, 2)
 assert ok & 0xFF == 1, "slh_sign_begin refused"
 n, d, k, a = (uc.mem_read(P + PARAMS_OFF[f], 1)[0] for f in ("n", "d", "k", "a"))
 pass_steps, steps = u16(uc, S + OFF["pass_steps"]), u16(uc, S + OFF["steps"])
-print(f"128s: n={n} k={k} a={a} d={d}; pass_steps={pass_steps} steps={steps}; mode_w=0x{u32(uc, S + OFF['mode_w']):08x}")
+print(f"{SET}: n={n} k={k} a={a} d={d}; pass_steps={pass_steps} steps={steps}; mode_w=0x{u32(uc, S + OFF['mode_w']):08x}")
 target_step = steps - 1 if FINAL else pass_steps + J
 while u16(uc, S + OFF["step"]) < target_step:
     r = call(uc, syms["slh_sign_step"], S)

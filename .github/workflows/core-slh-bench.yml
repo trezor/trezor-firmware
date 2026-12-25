@@ -251,6 +251,30 @@ jobs:
             signer: rust
             defines: SLH_COUNT_REFUSALS=1 SLH_HASH_SHA2_HW=0 SLH_RUST_VARIANT=smallft SLH_RUST_EXTERN=1 SLH_SMALL=1
             build: secmon -m T3W1 --benchmark --bootloader-devel -p test
+          # The other schemes (C signer): a secmon with every one, the
+          # pass-2 step and the final step of each; the skipped calls, which
+          # sign 128s, stay with the first entry.
+          - model: T3W1
+            world: secmon
+            variant: SHRINCS
+            set: shrincs
+            call_skips: 0
+            defines: &all_schemes SLH_COUNT_REFUSALS=1 SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1
+            build: secmon -m T3W1 --benchmark --bootloader-devel -p test
+          - model: T3W1
+            world: secmon
+            variant: Bonsai
+            set: bonsai
+            call_skips: 0
+            defines: *all_schemes
+            build: secmon -m T3W1 --benchmark --bootloader-devel -p test
+          - model: T3W1
+            world: secmon
+            variant: leanSPHINCS-160
+            set: leansphincs160
+            call_skips: 0
+            defines: *all_schemes
+            build: secmon -m T3W1 --benchmark --bootloader-devel -p test
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
@@ -275,6 +299,7 @@ jobs:
       - name: Fault simulation
         run: |
           MODEL=${{ matrix.model }} SIGNER=${{ matrix.signer || 'c' }} \
+            SET=${{ matrix.set || '128s' }} CALL_SKIPS=${{ matrix.call_skips || 3 }} \
             TITLE="${{ matrix.model }} ${{ matrix.world }}${{ matrix.variant && format(', {0}', matrix.variant) || '' }}" \
             FAULT_SIM="$RUNNER_TEMP/fault-sim/bin/fault_simulator" \
             OUT="$RUNNER_TEMP/fisim" $NIX_RUN core/embed/sec/slh/tests/fisim/run.sh

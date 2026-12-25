@@ -88,6 +88,8 @@ pub mod leansphincs160;
 #[cfg(slh_shrincs)]
 pub mod shrincs;
 
+#[cfg(slh_test_hooks)]
+pub use crate::core::{TEST_REPEAT, TEST_REPEAT_HITS};
 pub use adrs::{Adrs, AdrsLayout};
 #[cfg(slh_bonsai)]
 pub use hash::Blake2;

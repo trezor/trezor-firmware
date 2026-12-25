@@ -60,6 +60,9 @@ C_FUNCS = (
     "single_confirmed",
     "run_unit_checked",
     "final_check",
+    "verify_word",
+    "fold_root",
+    "pass_pos",
 )
 RUST_FUNCS = (
     "agree_word",
@@ -68,6 +71,8 @@ RUST_FUNCS = (
     "run_unit_single",
     "run_unit_checked",
     "final_check",
+    "verify_word",
+    "pass_pos",
 )
 # The verdict words and marks: what a comparison or a constant mutant looks at.
 WORDS = r"OK_WORD|ok_word|CHECKED_W|REDUNDANT_W|SINGLE_W|UNSET_\w+|POISON"
