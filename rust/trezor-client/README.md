@@ -17,9 +17,9 @@ See the [Trezor guide](https://trezor.io/learn/a/os-requirements-for-trezor) on 
 
 ```rust
 use bitcoin::{bip32::DerivationPath, Network};
-use trezor_client::{client::common::handle_interaction, Config, InputScriptType, Passphrase};
+use trezor_client::{Config, InputScriptType, Passphrase};
 
-let mut trezor = trezor_client::unique(false, &Config::new("My App"))?;
+let mut trezor = trezor_client::unique(&Config::new("My App"))?;
 if trezor.needs_pairing() {
     // Trezor Safe 7: the user confirms the pairing and rewrites the code shown on the device.
     let mut pairing = trezor.pair_code_entry()?;
@@ -27,16 +27,13 @@ if trezor.needs_pairing() {
 }
 // Only the Trezor One asks for the PIN on the host.
 trezor.set_pin_callback(|_| Some(read_pin()));
+// Tell the user when they need to confirm something on the device.
+trezor.set_button_callback(|_| println!("Confirm on the device."));
 // Open the standard wallet, or ask for the passphrase on the device if it is enabled.
 trezor.new_session(Passphrase::Auto)?;
 
 let path: DerivationPath = "m/84h/0h/0h/0/0".parse()?;
-let address = handle_interaction(trezor.get_address(
-    &path,
-    InputScriptType::SPENDWITNESS,
-    Network::Bitcoin,
-    false,
-)?)?;
+let address = trezor.get_address(&path, InputScriptType::SPENDWITNESS, Network::Bitcoin, false)?;
 println!("{address}");
 ```
 
@@ -54,8 +51,15 @@ paired with it, see the documentation of the `thp` module. The examples pair whe
 
 ## Features
 
--   `bitcoin` and `ethereum`: client implementation and full support;
+-   `client` (default): blocking client communicating with the devices;
+-   `webusb` (default): connecting to devices over USB, requires libusb;
+-   `bitcoin`, `ethereum` and `solana` (default): client implementation and full support;
 -   `cardano`, `monero`, `ripple`, `stellar` and `tron`: only protobuf bindings.
+
+Applications that handle the communication with the device themselves can disable the default
+features, e.g. `default-features = false, features = ["bitcoin"]`. The crate then provides the
+protobuf messages, the protocol v1 codec in `protocol::v1` and the Bitcoin helpers, and can be
+built for `wasm32-unknown-unknown`.
 
 ## Credits
 

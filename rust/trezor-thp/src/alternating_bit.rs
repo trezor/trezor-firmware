@@ -226,14 +226,14 @@ mod test {
         // request
         assert!(host_sync.can_send());
         let sb = host_sync.send_start().unwrap();
-        assert_eq!(sb.seq_bit(), false);
+        assert!(!sb.seq_bit());
         host_sync.send_finish();
         assert!(!host_sync.can_send());
         // H->T
         let ok = trezor_sync.receive_start(sb);
         assert!(ok);
         let sb = trezor_sync.receive_acknowledge();
-        assert_eq!(sb.ack_bit(), false);
+        assert!(!sb.ack_bit());
         // T->H ACK
         host_sync.send_mark_delivered(sb);
         assert!(host_sync.can_send());
@@ -241,21 +241,21 @@ mod test {
         // reply
         assert!(trezor_sync.can_send());
         let sb = trezor_sync.send_start().unwrap();
-        assert_eq!(sb.seq_bit(), false);
+        assert!(!sb.seq_bit());
         trezor_sync.send_finish();
         assert!(!trezor_sync.can_send());
         // T->H
         let ok = host_sync.receive_start(sb);
         assert!(ok);
         let sb = host_sync.receive_acknowledge();
-        assert_eq!(sb.ack_bit(), false);
+        assert!(!sb.ack_bit());
         // H->T ACK
         trezor_sync.send_mark_delivered(sb);
         assert!(trezor_sync.can_send());
 
         // confirm alternation
-        assert_eq!(host_sync.send_start().unwrap().seq_bit(), true);
-        assert_eq!(trezor_sync.send_start().unwrap().seq_bit(), true);
+        assert!(host_sync.send_start().unwrap().seq_bit());
+        assert!(trezor_sync.send_start().unwrap().seq_bit());
     }
 
     #[test]
