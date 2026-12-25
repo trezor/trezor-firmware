@@ -23,9 +23,10 @@
 
 /**
  * System handles of the BLE driver, shared by its platform implementations:
- * SYSHANDLE_BLE (driver events) and SYSHANDLE_BLE_IFACE_0 (wire protocol).
- * They are built on the driver's public API plus ble_event_pending(), so each
- * platform only provides the I/O.
+ * SYSHANDLE_BLE (driver events), SYSHANDLE_BLE_IFACE_0 (wire protocol) and,
+ * with USE_BLE_CONSOLE, SYSHANDLE_BLE_CONSOLE. They are built on the driver's
+ * public API plus ble_event_pending(), so each platform only provides the
+ * I/O.
  */
 
 /**
@@ -52,3 +53,23 @@ void ble_poll_deinit(void);
  * @return true if ble_get_event() would return an event, false otherwise
  */
 bool ble_event_pending(void);
+
+#ifdef USE_BLE_CONSOLE
+
+/**
+ * @brief Registers SYSHANDLE_BLE_CONSOLE
+ *
+ * Called by ble_console_init().
+ *
+ * @return true on success, false otherwise
+ */
+bool ble_console_poll_init(void);
+
+/**
+ * @brief Unregisters SYSHANDLE_BLE_CONSOLE
+ *
+ * Called by ble_console_deinit().
+ */
+void ble_console_poll_deinit(void);
+
+#endif  // USE_BLE_CONSOLE
