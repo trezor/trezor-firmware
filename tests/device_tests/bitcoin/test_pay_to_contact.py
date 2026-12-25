@@ -52,6 +52,8 @@ COIN = "Testnet"
 SLIP44 = 1
 CONTACT_PATH = parse_path("m/84h/1h/0h/0/3")
 OTHER_PATH = parse_path("m/84h/1h/0h/0/4")
+# as long as a contact name can be, in the widest letter
+LONGEST_NAME = "W" * 32
 
 
 def attest(
@@ -243,6 +245,32 @@ def test_pay_contact_shows_name(session: Session):
 
     assert serialized_tx
     assert shows(reviewed, NAME)
+
+
+@pytest.mark.experimental
+@pytest.mark.parametrize(
+    "path, script_type",
+    [
+        ("m/44h/1h/0h/0/3", messages.InputScriptType.SPENDADDRESS),
+        ("m/49h/1h/0h/0/3", messages.InputScriptType.SPENDP2SHWITNESS),
+        ("m/86h/1h/0h/0/3", messages.InputScriptType.SPENDTAPROOT),
+    ],
+    ids=["legacy", "p2sh_segwit", "taproot"],
+)
+def test_pay_contact_address_types(
+    session: Session, path: str, script_type: messages.InputScriptType
+):
+    address = attest(session, parse_path(path), script_type)
+    mac = contacts.authorize(session, attested(address).pubkey, LONGEST_NAME)
+
+    serialized_tx, reviewed = pay(session, contact_output(address, LONGEST_NAME, mac))
+
+    assert serialized_tx
+    # Safe 3 wraps the name above the address, the other models have it in the subtitle
+    assert any(
+        LONGEST_NAME in page.text_content() or LONGEST_NAME in page.subtitle()
+        for page in reviewed
+    )
 
 
 @pytest.mark.experimental
