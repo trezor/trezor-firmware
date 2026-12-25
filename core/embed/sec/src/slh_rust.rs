@@ -408,6 +408,10 @@ mod hw {
 /// (the C's globals: the detections, the refusal marks, the RNG pool).
 struct Plat(State);
 
+// Kept whole (`used`): where nothing passes the state out of line, LLVM
+// would split it into a global per field (PLAT.0, PLAT.1, ...), and the
+// fault simulation (tests/fisim/prephase_rust.py) finds it by this symbol.
+#[used]
 static mut PLAT: Plat = Plat(State::new());
 
 impl Platform for Plat {
