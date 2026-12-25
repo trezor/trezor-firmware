@@ -5,11 +5,23 @@ license = "MIT OR Apache-2.0"
 description = "Low-level Trezor-Host protocol implementation"
 edition = "2024"
 
+[package.metadata.docs.rs]
+all-features = true
+
 [features]
 use_std = []
+# Host side of the code entry pairing method.
+pairing_code = []
+# Implementation of Elligator2 for the code entry pairing method.
+pairing_code_elligator2 = ["pairing_code", "dep:crypto-bigint"]
 
 [dependencies]
 log = "0.4.29"
+
+[dependencies.crypto-bigint]
+version = "0.7.6"
+default-features = false
+optional = true
 
 [dependencies.heapless]
 version = "0.9.4"
@@ -29,7 +41,7 @@ protobuf = "=3.7.2"
 protobuf-codegen = "=3.7.2"
 
 [dev-dependencies.trezor-thp]
-features = ["use_std"]
+features = ["use_std", "pairing_code", "pairing_code_elligator2"]
 path = "."
 
 [dev-dependencies.trezor-noise-rust-crypto]
