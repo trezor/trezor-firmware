@@ -164,6 +164,17 @@ typedef struct {
   uint8_t pk_root[SLH_MAX_N];
 } slh_key;
 
+// A message as two parts hashed one after the other: a prefix (a scheme's
+// framing, as BIP 363's 0 || len(ctx) || ctx || sf_root) and the caller's
+// bytes, so that a message of any length is never copied to be framed.
+// pre may be NULL when pre_len is 0.
+typedef struct {
+  const uint8_t *pre;
+  size_t pre_len;
+  const uint8_t *msg;
+  size_t msg_len;
+} slh_msgv;
+
 size_t slh_sig_bytes(const slh_params *p);
 // Bytes of the top-layer cache: the 2^live leaves of the top tree.
 size_t slh_top_cache_bytes(const slh_params *p);
@@ -344,8 +355,7 @@ typedef struct {
   // passes share none of them; the signature recomputation's last step
   // verifies against pk_root (the per-root recomputation verifies nothing
   // at the end: only the top layer's root is compared with pk_root).
-  const uint8_t *msg;  // the caller's message, until the session ends
-  size_t msg_len;
+  slh_msgv mv;  // the caller's message and prefix, until the session ends
 #if SLH_WHOLE_PASS1_HASH
   SHA256_CTX run;  // the first pass: R and its parts so far
 #endif
@@ -366,6 +376,14 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
                     const uint8_t *msg, size_t msg_len, const uint8_t *opt_rand,
                     const uint8_t *top_cache, uint8_t *sig,
                     slh_sign_steps steps);
+// The same with the message as a prefix and the caller's bytes (slh_msgv):
+// both stay the caller's, unchanged, until the session ends.
+bool slh_sign_begin_pre(slh_sign_session *s, const slh_params *p,
+                        const slh_hash_vt *vt, const slh_key *key,
+                        const uint8_t *pre, size_t pre_len, const uint8_t *msg,
+                        size_t msg_len, const uint8_t *opt_rand,
+                        const uint8_t *top_cache, uint8_t *sig,
+                        slh_sign_steps steps);
 
 // 1: more steps, 0: the last one done, -1: no session or the step failed
 // (the session is zeroed).
@@ -473,10 +491,20 @@ size_t slh_sign_checked(const slh_params *p, const slh_hash_vt *vt,
                         const uint8_t *msg, size_t msg_len,
                         const uint8_t *opt_rand, const uint8_t *top_cache,
                         uint8_t *sig);
+size_t slh_sign_checked_pre(const slh_params *p, const slh_hash_vt *vt,
+                            slh_sign_mode mode, const slh_key *key,
+                            const uint8_t *pre, size_t pre_len,
+                            const uint8_t *msg, size_t msg_len,
+                            const uint8_t *opt_rand, const uint8_t *top_cache,
+                            uint8_t *sig);
 
 #if SLH_HAVE_VERIFY
 bool slh_verify(const slh_params *p, const slh_hash_vt *vt,
                 const uint8_t *pk_seed, const uint8_t *pk_root,
                 const uint8_t *msg, size_t msg_len, const uint8_t *sig,
                 size_t sig_len);
+bool slh_verify_pre(const slh_params *p, const slh_hash_vt *vt,
+                    const uint8_t *pk_seed, const uint8_t *pk_root,
+                    const uint8_t *pre, size_t pre_len, const uint8_t *msg,
+                    size_t msg_len, const uint8_t *sig, size_t sig_len);
 #endif

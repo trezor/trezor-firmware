@@ -82,7 +82,8 @@ bool shrincs_keygen(const slh_hash_vt *vt, const uint8_t seed[48],
                     uint8_t *sl_top_cache);
 
 // Stateless signature through slh_sign_checked: opt_rand NULL for the
-// deterministic variant; top_cache and mode as there.
+// deterministic variant; top_cache and mode as there. msg of any length up
+// to BIP 363's cap (2^61 - 384 bytes), hashed in place; ctx at most 255.
 size_t shrincs_sign_stateless(const slh_hash_vt *vt, const shrincs_key *key,
                               const uint8_t *msg, size_t msg_len,
                               const uint8_t *ctx, size_t ctx_len,

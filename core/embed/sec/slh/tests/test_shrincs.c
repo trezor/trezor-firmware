@@ -201,11 +201,39 @@ static int behaviour(const slh_hash_vt *vt) {
   bad |= shrincs_verify(vt, pk, msg, sizeof(msg), ctx, 6, s1, l1);
   s1[0] = SHRINCS_FXMSS_HEIGHT;
   bad |= shrincs_verify(vt, pk, msg, sizeof(msg), ctx, 6, s1, l1 - 1);
-  // A message longer than the framing buffer: neither signed nor verified.
-  static uint8_t big[513];
-  bad |= shrincs_sign_stateless(vt, &a, big, sizeof(big), NULL, 0, NULL, NULL,
-                                SLH_SIGN_FAST, s2) != 0;
-  bad |= shrincs_verify(vt, pk, big, sizeof(big), NULL, 0, s1, l1);
+  // Messages longer than 512 bytes (BIP 363 caps them at 2^61 - 384): the
+  // framing is a prefix and the message is hashed in place, so the
+  // signature equals the plain signer's over the framed message laid out in
+  // one buffer, 0 || len(ctx) || ctx || sf_root || msg.
+  static uint8_t big[2000], framed[2 + 6 + 16 + sizeof(big)];
+  for (size_t i = 0; i < sizeof(big); i++) big[i] = (uint8_t)(i * 7 + 3);
+  const size_t longs[] = {513, sizeof(big)};
+  for (size_t t = 0; t < 2; t++) {
+    size_t ml = longs[t];
+    size_t lb = shrincs_sign_stateless(vt, &a, big, ml, ctx, 6, NULL, NULL,
+                                       SLH_SIGN_FAST, s2);
+    bad |= lb != SHRINCS_SL_SIG_BYTES;
+    bad |= !shrincs_verify(vt, pk, big, ml, ctx, 6, s2, lb);
+    bad |= shrincs_verify(vt, pk, big, ml - 1, ctx, 6, s2, lb);
+    size_t m = 0;
+    framed[m++] = 0;
+    framed[m++] = 6;
+    memcpy(framed + m, ctx, 6);
+    m += 6;
+    memcpy(framed + m, a.sf_root, 16);
+    m += 16;
+    memcpy(framed + m, big, ml);
+    m += ml;
+    slh_key sl;
+    memcpy(sl.sk_seed, a.sk_seed, 16);
+    memcpy(sl.sk_prf, a.sk_prf, 16);
+    memcpy(sl.pk_seed, a.pk_seed, 16);
+    memcpy(sl.pk_root, a.sl_root, 16);
+    static uint8_t plain[SLH_MAX_SIG_BYTES];
+    size_t lp = slh_sign_checked(&slh_params_shrincs, vt, SLH_SIGN_FAST, &sl,
+                                 framed, m, a.pk_seed, NULL, plain);
+    bad |= lp + 1 != lb || memcmp(plain, s2 + 1, lp) != 0;
+  }
   // A buffer of SLH_MAX_SIG_BYTES holds a SHRINCS signature, indicator
   // included: tight where SHRINCS is the only set (test_shrincs_only).
   static struct {

@@ -42,8 +42,18 @@
 #define SF_FXMSS_TREE 18
 #define SF_WOTS_C_PRF 21
 
-// Longest message the stateless path frames in one buffer.
-#define SHRINCS_MAX_MSG 512
+// BIP 363's cap on a message (Maximum Message Length): 2^61 - 384 bytes,
+// what SHA-256 accepts behind the longest prefix. Only a 64-bit build can be
+// handed more.
+#if SIZE_MAX > 0xFFFFFFFFu
+#define SHRINCS_MAX_MSG ((((uint64_t)1) << 61) - 384u)
+static bool msg_fits(size_t len) { return (uint64_t)len <= SHRINCS_MAX_MSG; }
+#else
+static bool msg_fits(size_t len) {
+  (void)len;  // 32-bit: every length fits
+  return true;
+}
+#endif
 
 static bool is_sha256(const slh_hash_vt *vt) {
   return vt->msg_family == SLH_MSG_FAMILY_SHA2;
@@ -206,33 +216,38 @@ bool shrincs_keygen(const slh_hash_vt *vt, const uint8_t seed[48],
 // The stateless path
 // ---------------------------------------------------------------------------
 
-static uint8_t g_framed[2 + 255 + 16 + SHRINCS_MAX_MSG];
+// The stateless path signs 0 || len(ctx) || ctx || sf_root || msg (binding
+// the stateful key): the framing is the message's prefix (slh_msgv), msg is
+// hashed where the caller has it, so it has no length of the buffer's.
+static uint8_t g_frame[2 + 255 + 16];
+
+static size_t frame(const uint8_t sf_root[16], const uint8_t *ctx,
+                    size_t ctx_len) {
+  size_t m = 0;
+  g_frame[m++] = 0;
+  g_frame[m++] = (uint8_t)ctx_len;
+  if (ctx_len) memcpy(g_frame + m, ctx, ctx_len);
+  m += ctx_len;
+  memcpy(g_frame + m, sf_root, 16);
+  return m + 16;
+}
 
 size_t shrincs_sign_stateless(const slh_hash_vt *vt, const shrincs_key *key,
                               const uint8_t *msg, size_t msg_len,
                               const uint8_t *ctx, size_t ctx_len,
                               const uint8_t *opt_rand, const uint8_t *top_cache,
                               slh_sign_mode mode, uint8_t *sig) {
-  if (!is_sha256(vt) || ctx_len > 255 || msg_len > SHRINCS_MAX_MSG) return 0;
-  // 0 || len(ctx) || ctx || sf_root || msg, binding the stateful key.
-  size_t m = 0;
-  g_framed[m++] = 0;
-  g_framed[m++] = (uint8_t)ctx_len;
-  if (ctx_len) memcpy(g_framed + m, ctx, ctx_len);
-  m += ctx_len;
-  memcpy(g_framed + m, key->sf_root, 16);
-  m += 16;
-  if (msg_len) memcpy(g_framed + m, msg, msg_len);
-  m += msg_len;
+  if (!is_sha256(vt) || ctx_len > 255 || !msg_fits(msg_len)) return 0;
+  size_t m = frame(key->sf_root, ctx, ctx_len);
   slh_key sl;
   memcpy(sl.sk_seed, key->sk_seed, 16);
   memcpy(sl.sk_prf, key->sk_prf, 16);
   memcpy(sl.pk_seed, key->pk_seed, 16);
   memcpy(sl.pk_root, key->sl_root, 16);
   sig[0] = FX_H;
-  size_t len = slh_sign_checked(&slh_params_shrincs, vt, mode, &sl, g_framed, m,
-                                opt_rand != NULL ? opt_rand : key->pk_seed,
-                                top_cache, sig + 1);
+  size_t len = slh_sign_checked_pre(
+      &slh_params_shrincs, vt, mode, &sl, g_frame, m, msg, msg_len,
+      opt_rand != NULL ? opt_rand : key->pk_seed, top_cache, sig + 1);
   memzero(&sl, sizeof(sl));
   return len == 0 ? 0 : len + 1;
 }
@@ -243,21 +258,13 @@ bool shrincs_verify(const slh_hash_vt *vt, const uint8_t pk[48],
                     size_t ctx_len, const uint8_t *sig, size_t sig_len) {
   // A stateless signature only: its indicator is the stateful tree's
   // height; any other first byte is a stateful signature, refused.
-  if (!is_sha256(vt) || ctx_len > 255 || msg_len > SHRINCS_MAX_MSG ||
+  if (!is_sha256(vt) || ctx_len > 255 || !msg_fits(msg_len) ||
       sig_len != SHRINCS_SL_SIG_BYTES || sig[0] != FX_H) {
     return false;
   }
-  size_t m = 0;
-  g_framed[m++] = 0;
-  g_framed[m++] = (uint8_t)ctx_len;
-  if (ctx_len) memcpy(g_framed + m, ctx, ctx_len);
-  m += ctx_len;
-  memcpy(g_framed + m, pk + 32, 16);  // sf_root
-  m += 16;
-  if (msg_len) memcpy(g_framed + m, msg, msg_len);
-  m += msg_len;
-  return slh_verify(&slh_params_shrincs, vt, pk, pk + 16, g_framed, m, sig + 1,
-                    sig_len - 1);
+  size_t m = frame(pk + 32, ctx, ctx_len);  // sf_root
+  return slh_verify_pre(&slh_params_shrincs, vt, pk, pk + 16, g_frame, m, msg,
+                        msg_len, sig + 1, sig_len - 1);
 }
 #endif  // SLH_HAVE_VERIFY
 

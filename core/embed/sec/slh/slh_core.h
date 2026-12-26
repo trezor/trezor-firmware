@@ -132,13 +132,14 @@ static bool key_ctx(slh_hash_ctx *hc, const slh_params *p,
 // slh_msg.c: message hashing
 // ---------------------------------------------------------------------------
 
-// R = PRF_msg(SK.prf, opt_rand, M) and the digest H_msg(R, PK, M), m bytes.
+// R = PRF_msg(SK.prf, opt_rand, M) and the digest H_msg(R, PK, M), m bytes;
+// M is the prefix and then the message of mv.
 static void prf_msg(const slh_params *p, const slh_hash_ctx *hc,
                     const slh_key *key, const uint8_t *opt_rand,
-                    const uint8_t *msg, size_t msg_len, uint8_t *r);
+                    const slh_msgv *mv, uint8_t *r);
 static void h_msg(const slh_params *p, const slh_hash_ctx *hc, const uint8_t *r,
-                  const uint8_t *pk_root, const uint8_t *msg, size_t msg_len,
-                  uint8_t *out, size_t m);
+                  const uint8_t *pk_root, const slh_msgv *mv, uint8_t *out,
+                  size_t m);
 
 static inline bool zip274(const slh_params *p) {
   return SLH_HAVE_BONSAI && p->msg_mode == SLH_MSG_ZIP274;
@@ -156,8 +157,7 @@ typedef struct {
 } zip_digits;
 
 static void zip_rnd_begin(blake2b_state *b, const slh_hash_ctx *hc,
-                          const uint8_t *sk_prf, const uint8_t *msg,
-                          size_t msg_len);
+                          const uint8_t *sk_prf, const slh_msgv *mv);
 static void zip_rnd(const blake2b_state *base, uint32_t c, uint8_t *r,
                     size_t n);
 static void zip_sibling(const slh_hash_ctx *hc, unsigned layer, uint64_t tree,
@@ -271,10 +271,9 @@ static bool keygen_key(const slh_params *p, const slh_hash_vt *vt, slh_key *key,
 #if SLH_HAVE_VERIFY
 static bool verify_root(const slh_params *p, const slh_hash_vt *vt,
                         const uint8_t *pk_seed, const uint8_t *pk_root,
-                        const uint8_t *msg, size_t msg_len, const uint8_t *sig,
-                        size_t sig_len, uint8_t root[SLH_MAX_N]);
+                        const slh_msgv *mv, const uint8_t *sig, size_t sig_len,
+                        uint8_t root[SLH_MAX_N]);
 static bool verify_body(const slh_params *p, const slh_hash_vt *vt,
                         const uint8_t *pk_seed, const uint8_t *pk_root,
-                        const uint8_t *msg, size_t msg_len, const uint8_t *sig,
-                        size_t sig_len);
+                        const slh_msgv *mv, const uint8_t *sig, size_t sig_len);
 #endif

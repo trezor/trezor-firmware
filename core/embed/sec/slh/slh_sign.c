@@ -991,12 +991,13 @@ static bool keygen_body(const slh_params *p, const slh_hash_vt *vt,
 // A signature in one call: the steps (below) in a loop, all of FORS in the
 // first.
 static size_t sign_steps(const slh_params *p, const slh_hash_vt *vt,
-                         const slh_key *key, const uint8_t *msg, size_t msg_len,
+                         const slh_key *key, const slh_msgv *mv,
                          const uint8_t *opt_rand, const uint8_t *top_cache,
                          uint8_t *sig, slh_sign_steps steps) {
   slh_sign_session s;
-  if (!slh_sign_begin(&s, p, vt, key, msg, msg_len, opt_rand, top_cache, sig,
-                      steps | SLH_STEPS_FORS_ONCE)) {
+  if (!slh_sign_begin_pre(&s, p, vt, key, mv->pre, mv->pre_len, mv->msg,
+                          mv->msg_len, opt_rand, top_cache, sig,
+                          steps | SLH_STEPS_FORS_ONCE)) {
     return 0;
   }
   int r;
@@ -1011,8 +1012,7 @@ static size_t sign_steps(const slh_params *p, const slh_hash_vt *vt,
 
 static size_t sign_checked_body(const slh_params *p, const slh_hash_vt *vt,
                                 slh_sign_mode mode, const slh_key *key,
-                                const uint8_t *msg, size_t msg_len,
-                                const uint8_t *opt_rand,
+                                const slh_msgv *mv, const uint8_t *opt_rand,
                                 const uint8_t *top_cache, uint8_t *sig) {
   // An invalid set has no defined signature size to wipe on failure.
   if (!slh_params_valid(p)) return 0;
@@ -1026,11 +1026,11 @@ static size_t sign_checked_body(const slh_params *p, const slh_hash_vt *vt,
   // compared (whole, then verified with SLH_HAVE_VERIFY; or per unit with
   // SLH_REDUNDANT_PER_STEP).
   size_t len = sign_steps(
-      p, vt, key, msg, msg_len, opt_rand, top_cache, sig,
+      p, vt, key, mv, opt_rand, top_cache, sig,
       mode == SLH_SIGN_REDUNDANT ? SLH_STEPS_REDUNDANT : SLH_STEPS_FORS_TREES);
 #if SLH_HAVE_VERIFY
   if (len != 0 && mode == SLH_SIGN_VERIFIED &&
-      !verify_body(p, vt, key->pk_seed, key->pk_root, msg, msg_len, sig, len)) {
+      !verify_body(p, vt, key->pk_seed, key->pk_root, mv, sig, len)) {
     len = 0;
   }
 #endif
@@ -1047,15 +1047,15 @@ static size_t sign_checked_body(const slh_params *p, const slh_hash_vt *vt,
 // still an input: H_msg takes it.
 static bool verify_root(const slh_params *p, const slh_hash_vt *vt,
                         const uint8_t *pk_seed, const uint8_t *pk_root,
-                        const uint8_t *msg, size_t msg_len, const uint8_t *sig,
-                        size_t sig_len, uint8_t root[SLH_MAX_N]) {
+                        const slh_msgv *mv, const uint8_t *sig, size_t sig_len,
+                        uint8_t root[SLH_MAX_N]) {
   size_t n = p->n;
   if (!slh_params_valid(p) || sig_len != slh_sig_bytes(p)) return false;
   if (!slh_backend_fits(p, vt)) return false;
   slh_hash_ctx hc;
   slh_hash_init(&hc, vt, p->n, pk_seed, NULL);
   uint8_t digest[MAX_DIGEST];
-  h_msg(p, &hc, sig, pk_root, msg, msg_len, digest, digest_bytes(p));
+  h_msg(p, &hc, sig, pk_root, mv, digest, digest_bytes(p));
   const uint8_t *in = sig + n;
   positions pos;
   parse_positions(p, digest, &pos);
@@ -1107,11 +1107,10 @@ static bool verify_root(const slh_params *p, const slh_hash_vt *vt,
 
 static bool verify_body(const slh_params *p, const slh_hash_vt *vt,
                         const uint8_t *pk_seed, const uint8_t *pk_root,
-                        const uint8_t *msg, size_t msg_len, const uint8_t *sig,
+                        const slh_msgv *mv, const uint8_t *sig,
                         size_t sig_len) {
   uint8_t root[SLH_MAX_N];
-  return verify_root(p, vt, pk_seed, pk_root, msg, msg_len, sig, sig_len,
-                     root) &&
+  return verify_root(p, vt, pk_seed, pk_root, mv, sig, sig_len, root) &&
          memcmp(root, pk_root, p->n) == 0;
 }
 #endif  // SLH_HAVE_VERIFY
@@ -1121,10 +1120,21 @@ bool slh_keygen(const slh_params *p, const slh_hash_vt *vt, slh_key *key,
   return keygen_body(p, vt, key, seed, top_cache);
 }
 
+// A message without a prefix (an empty one: no NULL pointer to the hashes).
+static const uint8_t NO_PRE[1] = {0};
+
+static slh_msgv msgv(const uint8_t *pre, size_t pre_len, const uint8_t *msg,
+                     size_t msg_len) {
+  slh_msgv mv = {pre != NULL ? pre : NO_PRE, pre != NULL ? pre_len : 0, msg,
+                 msg_len};
+  return mv;
+}
+
 size_t slh_sign(const slh_params *p, const slh_hash_vt *vt, const slh_key *key,
                 const uint8_t *msg, size_t msg_len, const uint8_t *opt_rand,
                 const uint8_t *top_cache, uint8_t *sig) {
-  return sign_steps(p, vt, key, msg, msg_len, opt_rand, top_cache, sig,
+  const slh_msgv mv = msgv(NULL, 0, msg, msg_len);
+  return sign_steps(p, vt, key, &mv, opt_rand, top_cache, sig,
                     SLH_STEPS_FORS_TREES);
 }
 
@@ -1133,8 +1143,18 @@ size_t slh_sign_checked(const slh_params *p, const slh_hash_vt *vt,
                         const uint8_t *msg, size_t msg_len,
                         const uint8_t *opt_rand, const uint8_t *top_cache,
                         uint8_t *sig) {
-  return sign_checked_body(p, vt, mode, key, msg, msg_len, opt_rand, top_cache,
-                           sig);
+  return slh_sign_checked_pre(p, vt, mode, key, NULL, 0, msg, msg_len, opt_rand,
+                              top_cache, sig);
+}
+
+size_t slh_sign_checked_pre(const slh_params *p, const slh_hash_vt *vt,
+                            slh_sign_mode mode, const slh_key *key,
+                            const uint8_t *pre, size_t pre_len,
+                            const uint8_t *msg, size_t msg_len,
+                            const uint8_t *opt_rand, const uint8_t *top_cache,
+                            uint8_t *sig) {
+  const slh_msgv mv = msgv(pre, pre_len, msg, msg_len);
+  return sign_checked_body(p, vt, mode, key, &mv, opt_rand, top_cache, sig);
 }
 
 #if SLH_HAVE_VERIFY
@@ -1142,6 +1162,15 @@ bool slh_verify(const slh_params *p, const slh_hash_vt *vt,
                 const uint8_t *pk_seed, const uint8_t *pk_root,
                 const uint8_t *msg, size_t msg_len, const uint8_t *sig,
                 size_t sig_len) {
-  return verify_body(p, vt, pk_seed, pk_root, msg, msg_len, sig, sig_len);
+  return slh_verify_pre(p, vt, pk_seed, pk_root, NULL, 0, msg, msg_len, sig,
+                        sig_len);
+}
+
+bool slh_verify_pre(const slh_params *p, const slh_hash_vt *vt,
+                    const uint8_t *pk_seed, const uint8_t *pk_root,
+                    const uint8_t *pre, size_t pre_len, const uint8_t *msg,
+                    size_t msg_len, const uint8_t *sig, size_t sig_len) {
+  const slh_msgv mv = msgv(pre, pre_len, msg, msg_len);
+  return verify_body(p, vt, pk_seed, pk_root, &mv, sig, sig_len);
 }
 #endif  // SLH_HAVE_VERIFY

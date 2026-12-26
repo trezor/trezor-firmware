@@ -227,7 +227,7 @@ static void infect(const slh_hash_ctx *hc, const uint8_t nonce[32],
 
 // R, the message digest and the positions into the session, R into sig.
 static bool steps_digest(slh_sign_session *s, const slh_params *p,
-                         const slh_key *key, const uint8_t *msg, size_t msg_len,
+                         const slh_key *key, const slh_msgv *mv,
                          const uint8_t *opt_rand, uint8_t *sig,
                          uint8_t *r_out) {
   size_t n = p->n, m = digest_bytes(p);
@@ -238,11 +238,11 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
   // ZIP 274: candidate c is its own keyed hash, no opt_rand.
   blake2b_state rnd;
   if (zip274(p)) {
-    zip_rnd_begin(&rnd, &s->hc, key->sk_prf, msg, msg_len);
+    zip_rnd_begin(&rnd, &s->hc, key->sk_prf, mv);
   } else
 #endif
   {
-    prf_msg(p, &s->hc, key, opt_rand, msg, msg_len, r);
+    prf_msg(p, &s->hc, key, opt_rand, mv, r);
   }
   for (uint32_t c = 0; c < R_MAX_TRIES; c++) {
     uint8_t rc[SLH_MAX_N];
@@ -266,7 +266,7 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
           rc[n - 1 - i] ^= (uint8_t)(c >> (8 * i));
       }
     }
-    h_msg(p, &s->hc, rc, key->pk_root, msg, msg_len, s->a.digest, m);
+    h_msg(p, &s->hc, rc, key->pk_root, mv, s->a.digest, m);
     parse_positions(p, s->a.digest, &pos);
     if (in_kept(p, &pos)) {
       memcpy(sig, rc, n);
@@ -290,12 +290,23 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
 // randomizer, after it a digest that verify rejects.)
 static bool steps_redigest(slh_sign_session *s, slh_sign_pass *ps,
                            const uint8_t *r, const uint8_t *pk_root,
-                           const uint8_t *msg, size_t msg_len) {
+                           const slh_msgv *mv) {
   const slh_params *p = s->p;
   positions pos;
-  h_msg(p, &s->hc, r, pk_root, msg, msg_len, ps->digest, digest_bytes(p));
+  h_msg(p, &s->hc, r, pk_root, mv, ps->digest, digest_bytes(p));
   parse_positions(p, ps->digest, &pos);
   return in_kept(p, &pos);
+}
+
+// SHA-256 of a message's prefix and bytes: to tell that the caller changed
+// it between the passes.
+__attribute__((unused)) static void msgv_sha(const slh_msgv *mv,
+                                             uint8_t out[32]) {
+  SHA256_CTX c;
+  sha256_Init(&c);
+  sha256_Update(&c, mv->pre, mv->pre_len);
+  sha256_Update(&c, mv->msg, mv->msg_len);
+  sha256_Final(&c, out);
 }
 #endif
 
@@ -304,7 +315,18 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
                     const uint8_t *msg, size_t msg_len, const uint8_t *opt_rand,
                     const uint8_t *top_cache, uint8_t *sig,
                     slh_sign_steps steps) {
+  return slh_sign_begin_pre(s, p, vt, key, NULL, 0, msg, msg_len, opt_rand,
+                            top_cache, sig, steps);
+}
+
+bool slh_sign_begin_pre(slh_sign_session *s, const slh_params *p,
+                        const slh_hash_vt *vt, const slh_key *key,
+                        const uint8_t *pre, size_t pre_len, const uint8_t *msg,
+                        size_t msg_len, const uint8_t *opt_rand,
+                        const uint8_t *top_cache, uint8_t *sig,
+                        slh_sign_steps steps) {
   memzero(s, sizeof(*s));
+  const slh_msgv mv = msgv(pre, pre_len, msg, msg_len);
 #if SLH_MEMORY_CHECK
   // Memory errors are counted from here (the final check reads them).
   slh_memory_begin();
@@ -332,7 +354,7 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
   if (!key_ctx(&s->hc, p, vt, key)) return false;
   size_t n = p->n;
   uint8_t r[SLH_MAX_N];  // R as derived, not as read back from sig
-  bool found = steps_digest(s, p, key, msg, msg_len, opt_rand, sig, r);
+  bool found = steps_digest(s, p, key, &mv, opt_rand, sig, r);
   if (!found) {
     memzero(s, sizeof(*s));
     return false;
@@ -366,10 +388,10 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
     // sig): both must agree now, and each pass then keeps its own.
     s->redundant = true;
     uint8_t before[32], after[32];
-    sha256_Raw(msg, msg_len, before);
-    bool differ = !steps_redigest(s, &s->b, r, key->pk_root, msg, msg_len) ||
+    msgv_sha(&mv, before);
+    bool differ = !steps_redigest(s, &s->b, r, key->pk_root, &mv) ||
                   memcmp(&s->a, &s->b, sizeof(s->a)) != 0;
-    sha256_Raw(msg, msg_len, after);
+    msgv_sha(&mv, after);
     if (differ) {
       memzero(s, sizeof(*s));
       // A message the caller changed meanwhile is not a fault.
@@ -381,10 +403,9 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
   if (steps & SLH_STEPS_REDUNDANT) {
     s->redundant = true;
     s->steps = (uint16_t)(2 * s->pass_steps);
-    s->msg = msg;
-    s->msg_len = msg_len;
+    s->mv = mv;
 #if !SLH_COUNT_REFUSALS
-    sha256_Raw(msg, msg_len, s->msg_sha);  // to tell a changed message
+    msgv_sha(&mv, s->msg_sha);  // to tell a changed message
 #endif
 #if SLH_WHOLE_UNIT_CHECK
     memcpy(s->r, r, n);
@@ -1041,7 +1062,7 @@ static bool run_unit(slh_sign_session *s) {
 // Whether the caller's message is still the one begin hashed.
 static bool msg_unchanged(const slh_sign_session *s) {
   uint8_t d[32];
-  sha256_Raw(s->msg, s->msg_len, d);
+  msgv_sha(&s->mv, d);
   bool same = memcmp(d, s->msg_sha, sizeof(d)) == 0;
   memzero(d, sizeof(d));
   return same;
@@ -1110,8 +1131,8 @@ __attribute__((noinline)) static uint32_t verify_word(slh_sign_session *s) {
   const size_t n = s->p->n;
   uint8_t root[SLH_MAX_N];
   for (size_t i = 0; i < sizeof(root); i++) root[i] = (uint8_t)~s->pk_root[i];
-  (void)verify_root(s->p, s->hc.vt, s->hc.pk_seed, s->pk_root, s->msg,
-                    s->msg_len, s->sig, s->off, root);
+  (void)verify_root(s->p, s->hc.vt, s->hc.pk_seed, s->pk_root, &s->mv, s->sig,
+                    s->off, root);
   return ~fold_root(root, n);
 }
 #endif
@@ -1297,8 +1318,8 @@ int slh_sign_step(slh_sign_session *s) {
     drawn = shuffle(s->fors_perm, p->k);  // the second pass's own order
     TEST_ORDER(1, s->fors_perm, p->k);
 #endif
-    bool again = drawn && first_done &&
-                 steps_redigest(s, &s->a, r, s->pk_root, s->msg, s->msg_len);
+    bool again =
+        drawn && first_done && steps_redigest(s, &s->a, r, s->pk_root, &s->mv);
     if (!again) {
 #if SLH_COUNT_REFUSALS
       REFUSED();
