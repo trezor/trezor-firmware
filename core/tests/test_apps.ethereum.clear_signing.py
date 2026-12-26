@@ -2922,7 +2922,7 @@ class TestEthereumClearSigning(unittest.TestCase):
     # known tokens: address -> (symbol, decimals)
     KNOWN_TOKENS = {TST1: ("TST1", 6), TST2: ("TST2", 2)}
 
-    def _parse_token_amounts(self, tokens, amounts, token_path):
+    def _parse_token_amounts(self, tokens, amounts, token_path, bundle_id=None):
         """Parse `fn(address[] tokens, uint256[] amounts)` displaying
         `amounts.[]` as token amounts, with the token at `token_path`. Only
         `KNOWN_TOKENS` are known, any other token is unknown."""
@@ -2950,6 +2950,7 @@ class TestEthereumClearSigning(unittest.TestCase):
                     (1, None),
                     "Amounts",
                     TokenAmountFormatter(token=PathOrConst(path=token_path)),
+                    bundle_id=bundle_id,
                 )
             ],
         )
@@ -3027,6 +3028,162 @@ class TestEthereumClearSigning(unittest.TestCase):
             [self.TST1, self.TST2], [1_000_000, 2_000_000, 3_000_000], (0, 0)
         )
         self.assertEqual(fields[0].value.text(), "1 TST1\n2 TST1\n3 TST1")
+
+    # --- bundled fields ---
+
+    def test_bundle_end_to_end(self):
+        # fn(uint256[] ids, uint256[] amounts), both fields in the same bundle
+        display_format = DisplayFormat(
+            binding_context=None,
+            func_sig=b"\x00\x00\x00\x00",
+            intent="Test",
+            parameter_definitions=[
+                Array(Atomic(parse_uint256)),
+                Array(Atomic(parse_uint256)),
+            ],
+            field_definitions=[
+                FieldDefinition((0, None), "Id", RawFormatter, bundle_id=1),
+                FieldDefinition((1, None), "Amount", RawFormatter, bundle_id=1),
+            ],
+        )
+        calldata = (
+            to_bytes(64)  # pointer to `ids`
+            + to_bytes(160)  # pointer to `amounts`
+            + to_bytes(2)  # ids: 2 elements
+            + to_bytes(7)
+            + to_bytes(8)
+            + to_bytes(2)  # amounts: 2 elements
+            + to_bytes(100)
+            + to_bytes(200)
+        )
+        _, fields = await_result(
+            display_format.parse_calldata(memoryview(calldata), None, None)
+        )
+        self.assertEqual(
+            [_row(field) for field in fields],
+            [("Id", "7"), ("Amount", "100"), ("Id", "8"), ("Amount", "200")],
+        )
+
+    def _show(self, *columns):
+        """Parse a call with one `string[]` parameter per column and return the
+        displayed rows. A column is `(label, bundle_id, values)`."""
+        display_format = DisplayFormat(
+            binding_context=None,
+            func_sig=b"\x00\x00\x00\x00",
+            intent="Test",
+            parameter_definitions=[Array(DynamicLeaf(parse_string)) for _ in columns],
+            field_definitions=[
+                FieldDefinition((i, None), label, RawFormatter, bundle_id=bundle_id)
+                for i, (label, bundle_id, _) in enumerate(columns)
+            ],
+        )
+        parameters = [
+            self._encode_dynamic_array(
+                [to_bytes(len(v)) + pad_right(v.encode()) for v in values]
+            )
+            for _, _, values in columns
+        ]
+        # parameters are encoded like array elements, just without their count
+        calldata = self._encode_dynamic_array(parameters)[_EVM_WORD_SIZE:]
+        _, fields = await_result(
+            display_format.parse_calldata(memoryview(calldata), None, None)
+        )
+        return [_row(field) for field in fields]
+
+    def test_bundle_unbundled_array_not_split(self):
+        self.assertEqual(
+            self._show(
+                ("To", 1, ["Alice", "Bob"]),
+                ("Memo", 1, ["hi", "yo"]),
+                ("Tags", None, ["x", "y"]),
+            ),
+            [
+                ("To", "Alice"),
+                ("Memo", "hi"),
+                ("To", "Bob"),
+                ("Memo", "yo"),
+                ("Tags", "x\ny"),
+            ],
+        )
+
+    def test_bundle_scattered(self):
+        # Each bundle is shown at the place of its first field. The bundles may
+        # have different lengths, and 0 is a bundle like any other.
+        self.assertEqual(
+            self._show(
+                ("First", None, ["start"]),
+                ("To", 0, ["Alice", "Bob"]),
+                ("Pet", 5, ["cat", "dog", "fish"]),
+                ("Middle", None, ["middle"]),
+                ("Memo", 0, ["hi", "yo"]),
+                ("Name", 5, ["Tom", "Rex", "Nemo"]),
+                ("Last", None, ["end"]),
+            ),
+            [
+                ("First", "start"),
+                ("To", "Alice"),
+                ("Memo", "hi"),
+                ("To", "Bob"),
+                ("Memo", "yo"),
+                ("Pet", "cat"),
+                ("Name", "Tom"),
+                ("Pet", "dog"),
+                ("Name", "Rex"),
+                ("Pet", "fish"),
+                ("Name", "Nemo"),
+                ("Middle", "middle"),
+                ("Last", "end"),
+            ],
+        )
+
+    def test_bundle_empty_item_shown(self):
+        self.assertEqual(
+            self._show(("To", 1, ["Alice", "Bob"]), ("Memo", 1, ["", "yo"])),
+            [("To", "Alice"), ("Memo", ""), ("To", "Bob"), ("Memo", "yo")],
+        )
+
+    def test_bundle_all_empty_shown(self):
+        # unlike the unbundled empty array, which is skipped
+        self.assertEqual(
+            self._show(("To", 1, []), ("Tags", None, []), ("Memo", 1, [])),
+            [("To", ""), ("Memo", "")],
+        )
+
+    def test_bundle_length_mismatch(self):
+        # must be rejected: no value may be silently dropped
+        for memos in ([], ["hi"], ["hi", "yo", "hey"]):
+            with self.assertRaises(InvalidFormatDefinition):
+                self._show(("To", 1, ["Alice", "Bob"]), ("Memo", 1, memos))
+
+    def test_bundle_keeps_token_of_each_amount(self):
+        fields = self._parse_token_amounts(
+            [self.TST1, self.UNKNOWN], [1_500_000, 5], (0, None), bundle_id=1
+        )
+        network = make_eth_network()
+        self.assertEqual(
+            [field.value.to_properties(field.label, network) for field in fields],
+            [
+                [("Amounts", "1.5 TST1", None)],
+                [
+                    ("Amounts", "5 Wei UNKN", None),
+                    (
+                        f"{TR.words__address} ({TR.ethereum__unknown_token})",
+                        address_from_bytes(self.UNKNOWN, network),
+                        None,
+                    ),
+                ],
+            ],
+        )
+
+    def test_bundle_id_from_proto(self):
+        for bundle_id in (None, 0, 5):
+            info = EthereumERC7730FieldInfo(
+                path=EthereumERC7730Path(path=[0]),
+                label="To",
+                formatter=FT.FORMATTER_RAW,
+                bundle_id=bundle_id,
+            )
+            self.assertEqual(FieldDefinition.from_proto(info).bundle_id, bundle_id)
 
 
 @unittest.skipUnless(not utils.BITCOIN_ONLY, "altcoin")

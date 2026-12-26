@@ -380,6 +380,15 @@ class FormattedValue:
         merged.other_chains = [c for e in elements for c in e.other_chains]
         return merged
 
+    def split(self) -> list["FormattedValue"]:
+        """The inverse of `merge`: one `FormattedValue` per value, in order."""
+        return [
+            FormattedValue(value, token, token_address, other_chain)
+            for value, token, token_address, other_chain in zip(
+                self.values, self.tokens, self.token_addresses, self.other_chains
+            )
+        ]
+
     def is_unknown_token(self, index: int) -> bool:
         from .tokens import UNKNOWN_TOKEN
 
@@ -1597,8 +1606,9 @@ class DisplayFormat:
                     )
                 raise
 
-            if not formatted.text():
-                # nothing to show (e.g. an empty array): skip the field entirely
+            if field_definition.bundle_id is None and not formatted.text():
+                # nothing to show (e.g. an empty array): skip the field entirely.
+                # Bundled fields are shown even if empty.
                 continue
 
             fields.append(
@@ -1707,9 +1717,37 @@ def reorder_bundled_fields(fields: list[RenderedField]) -> list[RenderedField]:
 
     We assume the bundles can be very scattered. (Shouldn't be true for our
     definitions though) They are all ordered at the first occurrence of the bundle.
+
+    E.g. "To" = [A, B] and "Amount" = [1, 2] in the same bundle are shown as
+    To: A, Amount: 1, To: B, Amount: 2.
     """
-    # TODO: not implemented yet, the fields are returned in their original order
-    return fields
+    final_fields: list[RenderedField] = []
+    visited_bundles: set[int] = set()
+    for field in fields:
+        bundle_id = field.bundle_id
+        if bundle_id is None:
+            final_fields.append(field)
+            continue
+        if bundle_id in visited_bundles:
+            continue
+        visited_bundles.add(bundle_id)
+
+        bundled_fields = [f for f in fields if f.bundle_id == bundle_id]
+        columns = [f.value.split() for f in bundled_fields]
+        if any(len(column) != len(columns[0]) for column in columns):
+            raise InvalidFormatDefinition
+
+        if not columns[0]:
+            # all arrays are empty: show each field once, with an empty value
+            final_fields.extend(bundled_fields)
+            continue
+
+        for row in zip(*columns):
+            for bundled_field, value in zip(bundled_fields, row):
+                final_fields.append(
+                    RenderedField(bundled_field.label, value, bundle_id)
+                )
+    return final_fields
 
 
 async def _expand_calldata_field(
