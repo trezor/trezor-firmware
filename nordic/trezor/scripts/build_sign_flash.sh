@@ -6,12 +6,13 @@
 # This charade serves to differentiate commands run under uv shell and ncs shell since their pythons are not compatible
 
 # Update the OPTSTRING to include 'a:'
-OPTSTRING=":b:a:pdsfc"
+OPTSTRING=":b:a:r:pdsfc"
 
 APP_DIR="trezor-ble"
 BOARD=
 SIGN=0
 FLASH=0
+RUNNER=
 PRISTINE=
 DEBUG=
 PRODUCTION=
@@ -71,7 +72,7 @@ run_native() {
 }
 
 usage() {
-    echo "$0 [-b board_name] [-a app_dir] [-p] [-d] [-r] [-s] [-f]"
+    echo "$0 [-b board_name] [-a app_dir] [-p] [-d] [-c] [-s] [-f] [-r runner]"
     cat <<END
     Parameters:
     -b board: full board target (e.g. t3t2_dk/nrf54ls05b/cpuapp) or a model
@@ -82,6 +83,7 @@ usage() {
     -c: clean build (pristine)
     -s: sign result
     -f: flash board
+    -r runner: west flash runner instead of the board default (e.g. jlink, pyocd)
 
     Each of build/sign/flash can be done in one run or separately, but the sequence must follow to make sense.
 END
@@ -230,6 +232,9 @@ while getopts ${OPTSTRING} opt; do
     p)
       PRODUCTION="-DOVERLAY_CONFIG=prod.conf -Dmcuboot_EXTRA_CONF_FILE=\"$PWD/$APP_DIR/sysbuild/mcuboot.conf;$PWD/$APP_DIR/sysbuild/mcuboot_prod.conf\""
       ;;
+    r)
+      RUNNER="-r $OPTARG"
+      ;;
     s)
       SIGN=1
       ;;
@@ -321,5 +326,5 @@ fi
 
 if [ "$FLASH" -eq 1 ]; then
     run_under_ncs_subshell \
-        "west flash --domain \"$APP_DIR\" --hex-file ./build/zephyr.merged.signed_trz.hex"
+        "west flash --domain \"$APP_DIR\" $RUNNER --hex-file ./build/zephyr.merged.signed_trz.hex"
 fi
