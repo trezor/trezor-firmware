@@ -149,7 +149,7 @@ all: tools tests
 %.o: %.c %.h options.h
 	$(CC) $(CFLAGS) -o $@ -c $<
 
-tests: tests/test_check tests/test_openssl tests/test_speed tests/libtrezor-crypto.so tests/aestst
+tests: tests/test_check tests/test_openssl tests/test_speed tests/libtrezor-crypto.so tests/aestst tests/test_p384_mldsa87
 
 tests/aestst: aes/aestst.o aes/aescrypt.o aes/aeskey.o aes/aestab.o
 	$(CC) $(CFLAGS) $^ -o $@
@@ -161,6 +161,9 @@ tests/test_check: tests/test_check.o $(OBJS)
 
 tests/test_speed: tests/test_speed.o $(OBJS)
 	$(CC) $(CFLAGS) tests/test_speed.o $(OBJS) -o tests/test_speed
+
+tests/test_p384_mldsa87: tests/test_p384_mldsa87.o p384.o mldsa87_p384.o hmac.o memzero.o sha2.o rand.o rand_insecure.o
+	$(CC) $(CFLAGS) $^ -o $@
 
 tests/test_openssl: tests/test_openssl.o $(OBJS)
 	$(CC) $(CFLAGS) tests/test_openssl.o $(OBJS) $(TESTSSLLIBS) -o tests/test_openssl

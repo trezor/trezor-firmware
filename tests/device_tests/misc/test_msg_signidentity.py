@@ -14,9 +14,15 @@
 # You should have received a copy of the License along with this library.
 # If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.
 
-import pytest
+import hashlib
+import struct
 
-from trezorlib import messages, misc
+import pytest
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec, mldsa
+from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
+from trezorlib import exceptions, messages, misc
 from trezorlib.debuglink import DebugSession as Session
 
 from ...common import MNEMONIC12
@@ -144,3 +150,351 @@ def test_sign(session: Session):
         sig.signature.hex()
         == "009bb30a7a894e6cdd86e2b75803745e93bd5294b979f9e00ce9dc870642c7f6ad7322af4c54d401ea793494e8a5fdf2bf8b88c6e875094512bd67b94f9188000d"
     )
+
+
+def _field(data: bytes) -> bytes:
+    return struct.pack(">I", len(data)) + data
+
+
+def _login_request(session, identity, curve: str) -> bytes:
+    exported = misc.sign_identity(
+        session, identity, b"", "", ecdsa_curve_name=curve
+    )
+    assert not exported.signature
+    key = bytes(exported.public_key)
+    if curve == "mldsa87-p384":
+        algorithm = b"ssh-mldsa87-p384"
+    else:
+        algorithm = b"ecdsa-sha2-" + curve.encode()
+        key = _field(algorithm) + _field(curve.encode()) + _field(key)
+    return (
+        _field(bytes(range(32))) + b"\x32" + _field(identity.user.encode())
+        + _field(b"ssh-connection") + _field(b"publickey") + b"\x01"
+        + _field(algorithm) + _field(key)
+    )
+
+
+def _sshsig_payload(
+    namespace: str,
+    data: bytes,
+    hash_name: str = "sha512",
+    digest: bytes | None = None,
+    reserved: bytes = b"",
+) -> bytes:
+    # RFC 9987 signed_data: "SSHSIG" || namespace || reserved || hash || digest.
+    if digest is None:
+        digest = (
+            hashlib.sha512(data).digest()
+            if hash_name == "sha512"
+            else hashlib.sha256(data).digest()
+        )
+    return (
+        b"SSHSIG"
+        + _field(namespace.encode())
+        + _field(reserved)
+        + _field(hash_name.encode())
+        + _field(digest)
+    )
+
+
+def _sshsig_label(namespace: str, data: bytes) -> str:
+    # The device derives this from the first 8 digest bytes.
+    prefix = "GIT" if namespace == "git" else "MSG"
+    return f"{prefix} {hashlib.sha512(data).digest()[:8].hex()}"
+
+
+@pytest.mark.models("legacy")
+@pytest.mark.setup_client(mnemonic=MNEMONIC12)
+def test_sign_nistp384_ssh(session: Session):
+    # P-384 (ecdsa-sha2-nistp384) is legacy-only: 48-byte keys have no
+    # BIP32 path, so the device derives them from the seed and the
+    # identity hash. Signature must verify as ECDSA/SHA-384 on SECP384R1.
+    visual = "2015-03-23 17:39:22"
+    identity = messages.IdentityType(
+        proto="ssh", user="satoshi", host="bitcoin.org", port="", path="", index=47
+    )
+    hidden = _login_request(session, identity, "nistp384")
+    sig = misc.sign_identity(
+        session, identity, hidden, visual, ecdsa_curve_name="nistp384"
+    )
+    assert sig.address is None
+    assert len(sig.public_key) == 97
+    assert sig.public_key[0] == 0x04
+    assert len(sig.signature) == 96
+
+    curve = ec.SECP384R1()
+    pub = ec.EllipticCurvePublicKey.from_encoded_point(curve, bytes(sig.public_key))
+    r = int.from_bytes(sig.signature[:48], "big")
+    s = int.from_bytes(sig.signature[48:], "big")
+    assert 0 < r < curve.group_order
+    assert 0 < s <= curve.group_order // 2  # low-s
+    pub.verify(
+        encode_dss_signature(r, s), hidden, ec.ECDSA(hashes.SHA384())
+    )
+
+    # Derivation and RFC 6979 signing are deterministic.
+    again = misc.sign_identity(
+        session, identity, hidden, visual, ecdsa_curve_name="nistp384"
+    )
+    assert again.public_key == sig.public_key
+    assert again.signature == sig.signature
+
+
+def _ssh_frame(data: bytes):
+    (size,) = struct.unpack(">I", data[:4])
+    return data[4 : 4 + size], data[4 + size :]
+
+
+def _verify_mldsa87_p384(public_key: bytes, signature: bytes, hidden: bytes):
+    # Blobs are frame(name) || frame(ML pk || frame(point)) and
+    # frame(name) || frame(ML signature || mpint r || mpint s).
+    name, rest = _ssh_frame(public_key)
+    assert name == b"ssh-mldsa87-p384"
+    inner, rest = _ssh_frame(rest)
+    assert rest == b""
+    ml_pk, point_frame = inner[:2592], inner[2592:]
+    assert len(ml_pk) == 2592
+    point, rest = _ssh_frame(point_frame)
+    assert rest == b""
+    assert len(point) == 97 and point[0] == 0x04
+
+    name, rest = _ssh_frame(signature)
+    assert name == b"ssh-mldsa87-p384"
+    raw, rest = _ssh_frame(rest)
+    assert rest == b""
+    ml_sig, raw = raw[:4627], raw[4627:]
+    r_bytes, raw = _ssh_frame(raw)
+    s_bytes, raw = _ssh_frame(raw)
+    assert raw == b""
+    r = int.from_bytes(r_bytes, "big")
+    s = int.from_bytes(s_bytes, "big")
+
+    label = b"COMPSIG-MLDSA87-ECDSA-P384-SHA512"
+    rep = b"CompositeAlgorithmSignatures2025" + label + b"\x00" + _sha512(hidden)
+    mldsa.MLDSA87PublicKey.from_public_bytes(ml_pk).verify(ml_sig, rep, label)
+
+    curve = ec.SECP384R1()
+    assert 0 < r < curve.group_order
+    assert 0 < s < curve.group_order
+    pub = ec.EllipticCurvePublicKey.from_encoded_point(curve, point)
+    pub.verify(encode_dss_signature(r, s), rep, ec.ECDSA(hashes.SHA384()))
+
+
+def _sha512(data: bytes) -> bytes:
+    return hashlib.sha512(data).digest()
+
+
+@pytest.mark.models("legacy")
+@pytest.mark.setup_client(mnemonic=MNEMONIC12)
+def test_sign_mldsa87_p384_ssh(session: Session):
+    # ML-DSA-87 + P-384 composite (ssh-mldsa87-p384) is legacy-only:
+    # the device derives both components from the seed and the identity
+    # hash. The public key and signature are complete SSH blobs.
+    visual = "2015-03-23 17:39:22"
+    identity = messages.IdentityType(
+        proto="ssh", user="satoshi", host="bitcoin.org", port="", path="", index=47
+    )
+    hidden = _login_request(session, identity, "mldsa87-p384")
+    sig = misc.sign_identity(
+        session, identity, hidden, visual, ecdsa_curve_name="mldsa87-p384"
+    )
+    assert sig.address is None
+    assert len(sig.public_key) == 2717
+    assert 0 < len(sig.signature) <= 4757
+    _verify_mldsa87_p384(bytes(sig.public_key), bytes(sig.signature), hidden)
+
+    # Signing is hedged (FIPS 204, rnd from the RNG): the public
+    # key matches, the signature differs and still verifies.
+    again = misc.sign_identity(
+        session, identity, hidden, visual, ecdsa_curve_name="mldsa87-p384"
+    )
+    assert again.public_key == sig.public_key
+    assert again.signature != sig.signature
+    _verify_mldsa87_p384(bytes(again.public_key), bytes(again.signature), hidden)
+
+    # Empty challenge exports the public key only.
+    exported = misc.sign_identity(
+        session, identity, b"", visual, ecdsa_curve_name="mldsa87-p384"
+    )
+    assert exported.public_key == sig.public_key
+    assert len(exported.signature) == 0
+
+
+@pytest.mark.models("legacy")
+@pytest.mark.setup_client(mnemonic=MNEMONIC12)
+@pytest.mark.parametrize("hidden", [b"x", b"hello world"])
+def test_sign_mldsa87_p384_ssh_short_challenge(session: Session, hidden: bytes):
+    # Arbitrary challenges are rejected for the new SSH keys.
+    # Only SSH login, SSHSIG, and empty export sign.
+    identity = messages.IdentityType(proto="ssh", user="kant", host="breza.k")
+    with pytest.raises(exceptions.TrezorFailure, match="DataError"):
+        misc.sign_identity(
+            session, identity, hidden, "Login", ecdsa_curve_name="mldsa87-p384"
+        )
+
+
+@pytest.mark.models("legacy")
+@pytest.mark.setup_client(mnemonic=MNEMONIC12)
+@pytest.mark.parametrize("curve", ["nistp384", "mldsa87-p384"])
+def test_login_binding(session: Session, curve: str):
+    identity = messages.IdentityType(proto="ssh", user="kant", host="breza.k")
+    req = _login_request(session, identity, curve)
+    for invalid in (
+        req[:-1], req + b"x", req.replace(b"kant", b"alex", 1),
+        req[:-1] + bytes([req[-1] ^ 1]),
+    ):
+        with pytest.raises(exceptions.TrezorFailure, match="DataError"):
+            misc.sign_identity(
+                session, identity, invalid, "Login", ecdsa_curve_name=curve
+            )
+
+
+@pytest.mark.models("legacy")
+@pytest.mark.setup_client(mnemonic=MNEMONIC12)
+def test_sign_mldsa87_p384_ssh_large_challenge(session: Session):
+    # The SSH agent signs the USERAUTH_REQUEST packet, which embeds the
+    # 2717-byte public key blob, so the hidden challenge is ~2.9 KB.
+    visual = "2015-03-23 17:39:22"
+    identity = messages.IdentityType(
+        proto="ssh", user="kant", host="breza.k", port="", path="", index=47
+    )
+    hidden = _login_request(session, identity, "mldsa87-p384")
+    sig = misc.sign_identity(
+        session, identity, hidden, visual, ecdsa_curve_name="mldsa87-p384"
+    )
+    assert len(sig.public_key) == 2717
+    assert 0 < len(sig.signature) <= 4757
+    _verify_mldsa87_p384(bytes(sig.public_key), bytes(sig.signature), hidden)
+
+
+@pytest.mark.models("legacy")
+@pytest.mark.setup_client(mnemonic=MNEMONIC12)
+@pytest.mark.parametrize(
+    "curve_name,pub_len,sig_len",
+    [("nistp384", 97, 96)],
+)
+def test_sign_nistp_empty_challenge_exports_pubkey_only(
+    session: Session, curve_name: str, pub_len: int, sig_len: int
+):
+    # Empty challenge exports the public key only, with no signature.
+    visual = "2015-03-23 17:39:22"
+    identity = messages.IdentityType(
+        proto="ssh", user="satoshi", host="bitcoin.org", port="", path="", index=47
+    )
+    hidden = _login_request(session, identity, curve_name)
+    signed = misc.sign_identity(
+        session, identity, hidden, visual, ecdsa_curve_name=curve_name
+    )
+    assert len(signed.public_key) == pub_len
+    assert len(signed.signature) == sig_len
+
+    exported = misc.sign_identity(
+        session, identity, b"", visual, ecdsa_curve_name=curve_name
+    )
+    assert exported.public_key == signed.public_key
+    assert len(exported.signature) == 0
+
+
+def _verify_nistp384(public_key: bytes, signature: bytes, hidden: bytes):
+    assert len(public_key) == 97 and public_key[0] == 0x04
+    assert len(signature) == 96
+    curve = ec.SECP384R1()
+    pub = ec.EllipticCurvePublicKey.from_encoded_point(curve, public_key)
+    r = int.from_bytes(signature[:48], "big")
+    s = int.from_bytes(signature[48:], "big")
+    assert 0 < r < curve.group_order
+    assert 0 < s <= curve.group_order // 2  # low-s
+    pub.verify(encode_dss_signature(r, s), hidden, ec.ECDSA(hashes.SHA384()))
+
+
+@pytest.mark.models("legacy")
+@pytest.mark.setup_client(mnemonic=MNEMONIC12)
+@pytest.mark.parametrize("curve", ["nistp384", "mldsa87-p384"])
+@pytest.mark.parametrize(
+    "namespace,data",
+    [
+        ("git", b"git commit fixture"),
+        ("git", b"git tag fixture"),
+        ("trezor-pq-message", b"hello world"),
+    ],
+)
+def test_sign_sshsig(session: Session, curve: str, namespace: str, data: bytes):
+    # SSHSIG payloads sign the SSHSIG bytes, not the original text.
+    # Git commits and tags share the "git" namespace.
+    identity = messages.IdentityType(
+        proto="ssh", user="satoshi", host="bitcoin.org", port="", path="", index=47
+    )
+    hidden = _sshsig_payload(namespace, data)
+    sig = misc.sign_identity(
+        session, identity, hidden, _sshsig_label(namespace, data),
+        ecdsa_curve_name=curve,
+    )
+    assert sig.address is None
+    if curve == "mldsa87-p384":
+        assert len(sig.public_key) == 2717
+        _verify_mldsa87_p384(bytes(sig.public_key), bytes(sig.signature), hidden)
+    else:
+        _verify_nistp384(bytes(sig.public_key), bytes(sig.signature), hidden)
+
+
+@pytest.mark.models("legacy")
+@pytest.mark.setup_client(mnemonic=MNEMONIC12)
+@pytest.mark.parametrize("curve", ["nistp384", "mldsa87-p384"])
+def test_sshsig_visual(session: Session, curve: str):
+    # The device derives the label from the digest. A mismatched
+    # host label rejects, an empty label passes.
+    identity = messages.IdentityType(proto="ssh", user="kant", host="breza.k")
+    hidden = _sshsig_payload("git", b"git commit fixture")
+    good = _sshsig_label("git", b"git commit fixture")
+    bad = good[:-1] + ("0" if good[-1] != "0" else "1")
+    with pytest.raises(exceptions.TrezorFailure, match="DataError"):
+        misc.sign_identity(session, identity, hidden, bad, ecdsa_curve_name=curve)
+    for visual in (good, ""):
+        sig = misc.sign_identity(
+            session, identity, hidden, visual, ecdsa_curve_name=curve
+        )
+        assert sig.signature
+
+
+@pytest.mark.models("legacy")
+@pytest.mark.setup_client(mnemonic=MNEMONIC12)
+@pytest.mark.parametrize("curve", ["nistp384", "mldsa87-p384"])
+def test_sshsig_malformed(session: Session, curve: str):
+    identity = messages.IdentityType(proto="ssh", user="kant", host="breza.k")
+    base = _sshsig_payload("git", b"git test")
+    for invalid in (
+        base[:-1],
+        base + b"x",
+        b"SSHSIG",
+        b"hello world",
+        _sshsig_payload("file", b"git test"),
+        _sshsig_payload("git", b"git test", hash_name="sha256"),
+        _sshsig_payload("git", b"git test", digest=b"\x00" * 63),
+        _sshsig_payload("git", b"git test", digest=b"\x00" * 65),
+        _sshsig_payload("git", b"git test", reserved=b"x"),
+    ):
+        with pytest.raises(exceptions.TrezorFailure, match="DataError"):
+            misc.sign_identity(
+                session, identity, invalid, "", ecdsa_curve_name=curve
+            )
+
+
+@pytest.mark.models("legacy")
+@pytest.mark.setup_client(mnemonic=MNEMONIC12)
+@pytest.mark.parametrize(
+    "curve_name", ["nistp384", "mldsa87-p384"]
+)
+def test_sign_new_curves_ssh_only(session: Session, curve_name: str):
+    # New curves are SSH-only: other protocols are rejected.
+    visual = "2015-03-23 17:39:22"
+    identity = messages.IdentityType(
+        proto="gpg", user="satoshi", host="bitcoin.org", port="", path="", index=47
+    )
+    with pytest.raises(exceptions.TrezorFailure, match="DataError"):
+        misc.sign_identity(
+            session,
+            identity,
+            b"challenge",
+            visual,
+            ecdsa_curve_name=curve_name,
+        )

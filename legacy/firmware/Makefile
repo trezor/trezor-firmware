@@ -75,6 +75,8 @@ OBJS += ../vendor/trezor-crypto/ecdsa.o
 OBJS += ../vendor/trezor-crypto/curves.o
 OBJS += ../vendor/trezor-crypto/secp256k1.o
 OBJS += ../vendor/trezor-crypto/nist256p1.o
+OBJS += ../vendor/trezor-crypto/p384.o
+OBJS += ../vendor/trezor-crypto/mldsa87_p384.o
 OBJS += ../vendor/trezor-crypto/hmac_drbg.o
 OBJS += ../vendor/trezor-crypto/rfc6979.o
 OBJS += ../vendor/trezor-crypto/rand.o
@@ -154,6 +156,8 @@ OPTFLAGS ?= -Os
 ../vendor/trezor-crypto/ecdsa.o: OPTFLAGS = -O3
 ../vendor/trezor-crypto/sha2.o: OPTFLAGS = -O3
 ../vendor/trezor-crypto/secp256k1.o: OPTFLAGS = -O3
+../vendor/trezor-crypto/p384.o: OPTFLAGS = -O3 -flto -ffunction-sections -fdata-sections
+../vendor/trezor-crypto/mldsa87_p384.o: OPTFLAGS = -O3 -flto -ffunction-sections -fdata-sections
 
 include ../Makefile.include
 
