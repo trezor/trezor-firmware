@@ -212,9 +212,11 @@ size_t slh_sign(const slh_params *p, const slh_hash_vt *vt, const slh_key *key,
 //
 // The session holds the secret hash context and decides what the next
 // step signs: keep it where the caller of the signer cannot change it
-// (secmon's RAM), sig may be the caller's buffer (written, never read
-// back). One session per signature; slh_sign_abort zeroes an unfinished
-// one.
+// (secmon's RAM), sig may be the caller's buffer. It is written, and read
+// back once: with SLH_FINAL_VERIFY (the default per-root mode) the last
+// step verifies the finished signature from sig, so sig must hold every
+// byte written to it until then. One session per signature;
+// slh_sign_abort zeroes an unfinished one.
 // The largest message digest the build's limits allow: the few-time
 // indices, the tree index and the bottom leaf index (FIPS 205 layout).
 #define SLH_SIGN_MAX_DIGEST               \
@@ -242,7 +244,9 @@ size_t slh_sign(const slh_params *p, const slh_hash_vt *vt, const slh_key *key,
 // The default is neither: the per-root recomputation (SLH_WHOLE_UNIT_CHECK,
 // slh_config.h), two passes of k + d or 1 + d steps each, every unit of the
 // second compared with the first's digest before it is written to sig,
-// which may be the caller's buffer; no verification either.
+// which may be the caller's buffer; with SLH_FINAL_VERIFY (on by default)
+// the step that completes the second pass verifies the finished signature,
+// read back from sig, before the session may release it.
 // A failed comparison or verification zeroes the signature (step -1).
 typedef enum {
   SLH_STEPS_FORS_TREES = 0,  // a step per FORS tree, then per layer: k + d
@@ -396,7 +400,11 @@ void slh_sign_abort(slh_sign_session *s);
 // Points the session's output at the caller's buffer as given for this
 // step (single, per-step and per-unit modes, whose output is the
 // caller's). Refused (false) for a whole-signature redundant session,
-// which writes only to the signer's own buffer.
+// which writes only to the signer's own buffer. The buffer is the whole
+// signature, the same bytes every step (at whatever address the caller
+// passes it): nothing is copied over, and with SLH_FINAL_VERIFY the last
+// step reads the finished signature back from it, so a buffer that lost
+// what earlier steps wrote gets the signature refused.
 bool slh_sign_set_output(slh_sign_session *s, uint8_t *sig);
 
 // Key generation in steps, for progress as above: slh_keygen_begin
