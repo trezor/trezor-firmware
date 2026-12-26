@@ -545,11 +545,11 @@ jobs:
       - name: Fetch the published SLIP 27 vectors
         run: |
           D="$RUNNER_TEMP/slip27"; mkdir -p "$D/slips" "$D/slips-2145" "$D/slips-2147"
-          curl -sSfL --retry 3 -o "$D/slips/vectors.json" \
+          curl -sSfL --retry 8 --retry-delay 20 --retry-all-errors -o "$D/slips/vectors.json" \
             https://raw.githubusercontent.com/satoshilabs/slips/151c75c6389cad2ec5649fa6ff9a174ad7da7472/slip-0027/vectors.json
-          curl -sSfL --retry 3 -o "$D/slips-2145/vectors.json" \
+          curl -sSfL --retry 8 --retry-delay 20 --retry-all-errors -o "$D/slips-2145/vectors.json" \
             https://raw.githubusercontent.com/anchupin/slips/7ded855d82b239fe502d3e63ac188c286e1e4147/slip-0027/vectors.json
-          curl -sSfL --retry 3 -o "$D/slips-2147/vectors.json" \
+          curl -sSfL --retry 8 --retry-delay 20 --retry-all-errors -o "$D/slips-2147/vectors.json" \
             https://raw.githubusercontent.com/adrienlacombe/slips/ca12f4625164b8e0a201842730b6c3bcfff8f989/slip-0027/vectors.json
           echo "34bc44c04c256c28c6de7314795b9f60d38a745f4c25dfc56c179f00b944de4d  $D/slips/vectors.json" | sha256sum -c
           echo "9ec223ea849bdf9cd49612930ac969be97538fcaead72f5dee7cdef9959a290d  $D/slips-2145/vectors.json" | sha256sum -c
@@ -578,7 +578,7 @@ jobs:
         run: |
           set -o pipefail
           J="$RUNNER_TEMP/bcprov-jdk18on-1.86.jar"
-          curl -sSfL --retry 3 -o "$J" \
+          curl -sSfL --retry 8 --retry-delay 20 --retry-all-errors -o "$J" \
             https://repo1.maven.org/maven2/org/bouncycastle/bcprov-jdk18on/1.86/bcprov-jdk18on-1.86.jar
           echo "2af190b300cbb0b35e248ccf5f4a06b6072030aeb3da7a98ec73abe5b4cb371f  $J" | sha256sum -c
           java -version
