@@ -227,7 +227,11 @@ const size_t slh_params_count =
 // Sizes and validation
 // ---------------------------------------------------------------------------
 
+// Both sizes are 0 for a set whose layer count is out of range (0, or more
+// than the build's SLH_MAX_D): they index the per-layer arrays by it, and a
+// caller may size a buffer before validating the set (slh_params_valid).
 size_t slh_sig_bytes(const slh_params *p) {
+  if (p->d == 0 || p->d > SLH_MAX_D) return 0;
   size_t len = p->n + fts_sig_bytes(p);
   for (unsigned j = 0; j < p->d; j++) {
     len += wots_sig_bytes(p) + (size_t)p->height[j] * p->n;
@@ -236,6 +240,7 @@ size_t slh_sig_bytes(const slh_params *p) {
 }
 
 size_t slh_top_cache_bytes(const slh_params *p) {
+  if (p->d == 0 || p->d > SLH_MAX_D) return 0;
   return ((size_t)1 << p->live[p->d - 1]) * p->n;
 }
 
