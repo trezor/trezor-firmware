@@ -27,6 +27,8 @@ from ..common import MNEMONIC_SLIP39_ADVANCED_20, MNEMONIC_SLIP39_BASIC_20_3of6
 from ..emulators import Emulator
 from ..upgrade_tests import core_only
 
+pytestmark = pytest.mark.setup_client(uninitialized=True)
+
 
 def _restart(
     device_handler: BackgroundDeviceHandler, core_emulator: Emulator

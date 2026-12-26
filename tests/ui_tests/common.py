@@ -31,6 +31,7 @@ from itertools import zip_longest
 from pathlib import Path
 
 import pytest
+from _pytest.nodes import Node
 from PIL import Image
 from typing_extensions import Self
 
@@ -171,13 +172,13 @@ def hash_files(path: Path) -> str:
     return hasher.digest().hex()
 
 
-def get_last_call_test_result(request: pytest.FixtureRequest) -> bool | None:
+def get_last_call_test_result(item: Node) -> bool | None:
     # if test did not finish, e.g. interrupted by Ctrl+C, the pytest_runtest_makereport
     # did not create the attribute we need
-    if not hasattr(request.node, "rep_call"):
+    if not hasattr(item, "rep_call"):
         return None
 
-    return request.node.rep_call.passed  # type: ignore
+    return item.rep_call.passed  # type: ignore
 
 
 MAX_PATH_LENGTH = 128
@@ -255,8 +256,8 @@ class TestCase:
     language: str
 
     @classmethod
-    def build(cls, client: Client, request: pytest.FixtureRequest) -> Self:
-        name, group = _get_test_name_and_group(request.node.nodeid)
+    def build(cls, client: Client, item: pytest.Item) -> Self:
+        name, group = _get_test_name_and_group(item.nodeid)
         full_language = client.features.language
         assert full_language
         language = full_language[:2]
@@ -309,11 +310,11 @@ class TestCase:
     def recorded_screens(self) -> tuple[list[Path], list[str]]:
         return screens_and_hashes(self.recorded_dir)
 
-    def build_result(self, request: pytest.FixtureRequest) -> TestResult:
+    def build_result(self, item: Node) -> TestResult:
         _rename_records(self.actual_dir)
         result = TestResult(
             test=self,
-            passed=get_last_call_test_result(request),
+            passed=get_last_call_test_result(item),
             actual_hash=hash_files(self.actual_dir),
             images=self.actual_screens[1],
         )

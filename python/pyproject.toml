@@ -51,6 +51,7 @@ ble = [
     "bleak>=3.0.2; python_version >= '3.10' and sys_platform != 'win32'",
 ]
 full = ["trezor[ble,ethereum,extra,hidapi,qt-widgets,stellar]"]
+testing = ["pytest", "pytest-xdist"]
 
 [project.urls]
 Homepage = "https://github.com/trezor/trezor-firmware/tree/main/python"

@@ -14,6 +14,8 @@
 # You should have received a copy of the License along with this library.
 # If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.
 
+import pytest
+
 from trezorlib import debuglink, device, messages
 from trezorlib.debuglink import TrezorTestContext as Client
 from trezorlib.debuglink import message_filters
@@ -43,27 +45,14 @@ def setup_device_legacy(client: Client, pin: str, wipe_code: str) -> None:
         device.change_wipe_code(client.get_seedless_session())
 
 
-def setup_device_core(client: Client, pin: str, wipe_code: str) -> None:
-    session = client.get_seedless_session()
-    device.wipe(session)
-    session = client.get_seedless_session()
-    debuglink.load_device(
-        session,
-        MNEMONIC12,
-        pin,
-        passphrase_protection=False,
-        label="WIPECODE",
-    )
-
-    with session.test_ctx as client:
-        client.use_pin_sequence([pin, wipe_code, wipe_code])
+@core_only
+@pytest.mark.setup_client(mnemonic=MNEMONIC12, pin=PIN, label="WIPECODE")
+def test_wipe_code_activate_core(core_emulator: Emulator):
+    # set up wipe code
+    with core_emulator.client as client:
+        client.use_pin_sequence([PIN, WIPE_CODE, WIPE_CODE])
         device.change_wipe_code(client.get_seedless_session())
 
-
-@core_only
-def test_wipe_code_activate_core(core_emulator: Emulator):
-    # set up device
-    setup_device_core(core_emulator.client, PIN, WIPE_CODE)
     with core_emulator.client.get_session() as session:
         device_id = core_emulator.client.features.device_id
 

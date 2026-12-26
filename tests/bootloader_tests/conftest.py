@@ -191,7 +191,7 @@ class BootloaderRunner:
             self._finish_run()
         self.emulator = None
         if self._testcase is not None:
-            ui_tests.record_result(self._testcase, self.request)
+            ui_tests.record_result(self._testcase, self.request.node)
 
 
 @pytest.fixture

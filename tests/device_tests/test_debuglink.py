@@ -108,8 +108,9 @@ def test_softlock_instability(session: Session):
 
 @pytest.mark.models("core")
 def test_gc_info(client: Client):
-    client.debug.check_gc_info()
-    gc_info = client.debug.prev_gc_info
-    assert gc_info["free"] + gc_info["used"] == gc_info["total"]
-    assert gc_info["free"] >= 0.5 * gc_info["total"]
-    assert gc_info["max_free"] >= 0.5 * gc_info["total"]
+    gc_info = client.debug.get_gc_info()
+    assert gc_info is not None
+    assert gc_info.used is not None and gc_info.max_free is not None
+    assert gc_info.free + gc_info.used == gc_info.total
+    assert gc_info.free >= 0.5 * gc_info.total
+    assert gc_info.max_free >= 0.5 * gc_info.total
