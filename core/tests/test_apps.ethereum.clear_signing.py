@@ -50,6 +50,7 @@ if not utils.BITCOIN_ONLY:
         OutOfBounds,
         PathOrConst,
         RawFormatter,
+        RenderedField,
         TokenAmountFormatter,
         Tuple,
         ValueOverflow,
@@ -124,12 +125,9 @@ def make_msg(**kwargs: "Any") -> "EthereumSignTxEIP1559":
     return EthereumSignTxEIP1559(**fields)
 
 
-def _row(
-    field: "tuple[str, FormattedValue]",
-) -> "tuple[str, str | AboveThreshold | None]":
+def _row(field: "RenderedField") -> "tuple[str, str | AboveThreshold | None]":
     """(label, text) of a rendered field."""
-    label, value = field
-    return label, value.formatted_value
+    return field.label, field.value.formatted_value
 
 
 def p_atomic(abi_type: "EthereumABIType") -> "EthereumABIValueInfo":
@@ -1164,7 +1162,7 @@ class TestEthereumClearSigning(unittest.TestCase):
             make_display_format().parse_calldata(memoryview(to_bytes(2)), None, None)
         )
         self.assertEqual(parameters, [2])
-        label, fv = fields[0]
+        label, fv = fields[0].label, fields[0].value
         formatted = fv.formatted_value
         self.assertEqual(label, "Rate mode")
         self.assertEqual(formatted, "variable")
@@ -1312,7 +1310,7 @@ class TestEthereumClearSigning(unittest.TestCase):
 
         self.assertEqual(parameters, [[10, 20, 30]])
         self.assertEqual(len(fields), 1)
-        label, fv = fields[0]
+        label, fv = fields[0].label, fields[0].value
         formatted = fv.formatted_value
         self.assertEqual(label, "Values")
         self.assertEqual(formatted, "10\n20\n30")
@@ -1353,7 +1351,7 @@ class TestEthereumClearSigning(unittest.TestCase):
 
         self.assertEqual(parameters, [])
         self.assertEqual(len(fields), 1)
-        label, fv = fields[0]
+        label, fv = fields[0].label, fields[0].value
         formatted = fv.formatted_value
         self.assertEqual(label, "Share ticker")
         self.assertEqual(formatted, "kmgcEURC")
@@ -1428,7 +1426,7 @@ class TestEthereumClearSigning(unittest.TestCase):
             _, fields = await_result(
                 display_format.parse_calldata(calldata, None, None)
             )
-            return [label for label, _ in fields]
+            return [field.label for field in fields]
 
         self.assertEqual(labels(3, 7), ["Fee"])
         self.assertEqual(labels(0, 7), [])
@@ -1809,9 +1807,9 @@ class TestEthereumClearSigning(unittest.TestCase):
         self.assertEqual(len(fields), 2)
         self.assertEqual(_row(fields[0]), ("Subcall to", callee_str))
         self.assertEqual(_row(fields[1]), ("Wrapped call", blob.hex()))
-        for _, fv in fields:
-            self.assertIsNone(fv.token)
-            self.assertIsNone(fv.token_address)
+        for field in fields:
+            self.assertIsNone(field.value.token)
+            self.assertIsNone(field.value.token_address)
 
     def test_from_proto_calldata_formatter(self):
         info = EthereumERC7730FieldInfo(
@@ -1934,7 +1932,7 @@ class TestEthereumClearSigning(unittest.TestCase):
         label, formatted = _row(fields[2])
         self.assertEqual(label, "(Subcall) To")
         self.assertEqual(formatted.lower(), "0x" + self.RECIPIENT.hex())
-        label, fv = fields[3]
+        label, fv = fields[3].label, fields[3].value
         formatted = fv.formatted_value
         self.assertEqual(label, "(Subcall) Amount")
         self.assertEqual(formatted, "2 TST")
@@ -2001,11 +1999,11 @@ class TestEthereumClearSigning(unittest.TestCase):
             ("(Subcall) Raw Bytes", "0102"),
         ]
         self.assertEqual(len(fields), len(expected))
-        for (label, value), (got_label, got) in zip(expected, fields):
-            self.assertEqual(got_label, label)
+        for (label, value), got in zip(expected, fields):
+            self.assertEqual(got.label, label)
             if value is not None:
-                self.assertEqual(got.formatted_value, value)
-        recipient_value = fields[2][1].formatted_value
+                self.assertEqual(got.value.formatted_value, value)
+        recipient_value = fields[2].value.formatted_value
         self.assertEqual(recipient_value.lower(), "0x" + self.RECIPIENT.hex())
 
     def test_calldata_no_inner_format_raw_fallback(self):
@@ -2069,7 +2067,7 @@ class TestEthereumClearSigning(unittest.TestCase):
             ("(Subcall) Inner call", innermost_blob.hex()),
         )
         # the transfer was never resolved: no third-level formatting happened
-        self.assertFalse(any("Send" == f[1].formatted_value for f in fields))
+        self.assertFalse(any("Send" == f.value.formatted_value for f in fields))
 
     def test_calldata_invalid_values_rejected(self):
         msg, defs = self._msg(), self._defs()
@@ -2116,7 +2114,7 @@ class TestEthereumClearSigning(unittest.TestCase):
                 memoryview(b""), self._msg(), self._defs(), container
             )
         )
-        self.assertEqual(fields[0][1].formatted_value, self.CALLEE.hex())
+        self.assertEqual(fields[0].value.formatted_value, self.CALLEE.hex())
 
         for path in (ContainerPath.From, ContainerPath.Value):
             with self.assertRaises(InvalidFormatDefinition):
@@ -2226,7 +2224,7 @@ class TestEthereumClearSigning(unittest.TestCase):
             clear_signing_definitions.all_display_formats = original
 
         self.assertEqual(len(fields), 3)
-        label, fv = fields[2]
+        label, fv = fields[2].label, fields[2].value
         formatted = fv.formatted_value
         self.assertEqual(label, "(Subcall) Minimum to Receive")
         self.assertEqual(formatted, "995 Wei UNKN")
@@ -2414,7 +2412,7 @@ class TestEthereumClearSigning(unittest.TestCase):
         self.assertEqual(_row(fields[1]), ("(Subcall) Intent", "Inner"))
         self.assertEqual(_row(fields[2]), ("(Subcall) Network", "Polygon"))
         self.assertEqual(_row(fields[3]), ("(Subcall) Chain", str(self.POLYGON)))
-        label, fv = fields[4]
+        label, fv = fields[4].label, fields[4].value
         formatted = fv.formatted_value
         self.assertEqual(label, "(Subcall) Amount")
         self.assertEqual(formatted, "995 Wei UNKN")
@@ -2555,7 +2553,7 @@ class TestEthereumClearSigning(unittest.TestCase):
             label, formatted = _row(group[2])
             self.assertEqual(label, prefix + "To")
             self.assertEqual(formatted.lower(), "0x" + self.RECIPIENT.hex())
-            label, fv = group[3]
+            label, fv = group[3].label, group[3].value
             formatted = fv.formatted_value
             self.assertEqual(label, prefix + "Amount")
             self.assertEqual(formatted, "2 TST")
@@ -2994,7 +2992,7 @@ class TestEthereumClearSigning(unittest.TestCase):
             [5_000_000, 1_000_000, 7],
             (0, None),
         )
-        label, fv = fields[0]
+        label, fv = fields[0].label, fields[0].value
         self.assertEqual(label, "Amounts")
         self.assertEqual(fv.formatted_value, "5,000,000 Wei UNKN\n1 TST1\n7 Wei UNKN")
         self.assertIsNone(fv.token)
@@ -3006,7 +3004,7 @@ class TestEthereumClearSigning(unittest.TestCase):
         fields = self._parse_token_amounts(
             [self.TST1, self.TST2], [1_500_000, 250], (0, None)
         )
-        _, fv = fields[0]
+        fv = fields[0].value
         self.assertEqual(fv.formatted_value, "1.5 TST1\n2.5 TST2")
         self.assertIsNone(fv.token)
         self.assertIsNone(fv.token_address)
@@ -3016,7 +3014,7 @@ class TestEthereumClearSigning(unittest.TestCase):
         fields = self._parse_token_amounts(
             [self.TST2, self.TST1], [250, 1_500_000], (0, None)
         )
-        self.assertEqual(fields[0][1].formatted_value, "2.5 TST2\n1.5 TST1")
+        self.assertEqual(fields[0].value.formatted_value, "2.5 TST2\n1.5 TST1")
 
     def test_each_token_path_known_and_unknown(self):
         # one known token (TST1) and one unknown: the unknown amount is raw,
@@ -3025,7 +3023,7 @@ class TestEthereumClearSigning(unittest.TestCase):
         fields = self._parse_token_amounts(
             [self.TST1, self.UNKNOWN], [1_000_000, 1_000_000], (0, None)
         )
-        _, fv = fields[0]
+        fv = fields[0].value
         self.assertEqual(fv.formatted_value, "1 TST1\n1,000,000 Wei UNKN")
         self.assertIsNone(fv.token)
         self.assertIsNone(fv.token_address)
@@ -3042,7 +3040,7 @@ class TestEthereumClearSigning(unittest.TestCase):
         fields = self._parse_token_amounts(
             [self.TST1, self.TST2], [1_000_000, 2_000_000, 3_000_000], (0, 0)
         )
-        self.assertEqual(fields[0][1].formatted_value, "1 TST1\n2 TST1\n3 TST1")
+        self.assertEqual(fields[0].value.formatted_value, "1 TST1\n2 TST1\n3 TST1")
 
 
 @unittest.skipUnless(not utils.BITCOIN_ONLY, "altcoin")
@@ -3449,7 +3447,7 @@ class TestABIValueFromProto(unittest.TestCase):
         self.assertEqual(parameters[0][3][7], amount)
         self.assertEqual(parameters[0][3][2], [])  # empty srcReceivers
 
-        label, fv = fields[0]
+        label, fv = fields[0].label, fields[0].value
 
         formatted = fv.formatted_value
         self.assertEqual(label, "Amount to Send")

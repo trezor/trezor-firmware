@@ -55,9 +55,6 @@ if TYPE_CHECKING:
     # Assumes that the memoryview contains just that value.
     Parser = Callable[[memoryview], Value]
 
-    # A field ready to be displayed: (label, formatted value)
-    RenderedField = tuple[str, "FormattedValue"]
-
 
 SC_FUNC_SIG_BYTES = const(4)
 _EVM_WORD_SIZE = const(32)  # in bytes
@@ -417,6 +414,17 @@ class FormattedValue:
             properties.append((chain_label, self.other_chain, None))
 
         return properties
+
+
+class RenderedField:
+    """A field ready to be displayed."""
+
+    def __init__(
+        self, label: str, value: FormattedValue, bundle_id: int | None = None
+    ) -> None:
+        self.label = label
+        self.value = value
+        self.bundle_id = bundle_id
 
 
 class FieldFormatter:
@@ -1221,12 +1229,14 @@ class FieldDefinition:
         formatter: FieldFormatter | type[FieldFormatter],
         if_not_in: list[bytes] | None = None,
         must_match: list[bytes] | None = None,
+        bundle_id: int | None = None,
     ) -> None:
         self.path = path
         self.label = label
         self.formatter = formatter
         self.if_not_in = if_not_in
         self.must_match = must_match
+        self.bundle_id = bundle_id
 
     def is_hidden(self, value: AnyValue) -> bool:
         """Raise if mustMatch is violated, return True if ifNotIn suggests hiding"""
@@ -1421,6 +1431,7 @@ class FieldDefinition:
             formatter=formatter,
             if_not_in=[bytes(b) for b in info.if_not_in],
             must_match=[bytes(b) for b in info.must_match],
+            bundle_id=info.bundle_id,
         )
 
     def get_formatter(self) -> FieldFormatter:
@@ -1600,7 +1611,11 @@ class DisplayFormat:
                 # nothing to show (e.g. an empty array): skip the field entirely
                 continue
 
-            fields.append((field_definition.label, formatted))
+            fields.append(
+                RenderedField(
+                    field_definition.label, formatted, field_definition.bundle_id
+                )
+            )
 
         return parameters, fields
 
@@ -1809,7 +1824,7 @@ async def _expand_one_subcall(
         if not other_chain:
             return []
         return [
-            (
+            RenderedField(
                 f"({subcall}) {TR.words__network}",
                 FormattedValue(_chain_label(inner_defs.network, chain_id)),
             )
@@ -1822,9 +1837,11 @@ async def _expand_one_subcall(
         if index is not None:
             to_label = f"({subcall}) {TR.ethereum__to}"
             blob_label = f"({subcall}) {blob_label}"
-        rows: list[RenderedField] = [(to_label, FormattedValue(await callee_str()))]
+        rows: list[RenderedField] = [
+            RenderedField(to_label, FormattedValue(await callee_str()))
+        ]
         rows.extend(chain_rows())
-        rows.append((blob_label, FormattedValue(blob.hex())))
+        rows.append(RenderedField(blob_label, FormattedValue(blob.hex())))
         return rows
 
     if nested:
@@ -1854,14 +1871,17 @@ async def _expand_one_subcall(
         return await raw_rows()
 
     rows: list[RenderedField] = [
-        (
+        RenderedField(
             f"({subcall}) {TR.words__provider}",
             FormattedValue(inner_format.provider_name or await callee_str()),
         ),
-        (f"({subcall}) {TR.words__intent}", FormattedValue(inner_format.intent)),
+        RenderedField(
+            f"({subcall}) {TR.words__intent}", FormattedValue(inner_format.intent)
+        ),
     ]
     rows.extend(chain_rows())
-    for inner_label, value in inner_fields:
+    for inner_field in inner_fields:
+        value = inner_field.value
         if (
             value.is_unknown_token()
             and value.other_chain is None
@@ -1869,7 +1889,8 @@ async def _expand_one_subcall(
         ):
             # name the chain, so that it can be shown next to the token
             value.other_chain = _chain_label(inner_defs.network, chain_id)
-        rows.append((f"({subcall}) {inner_label}", value))
+        # Ignoring inner bundling for now. TODO
+        rows.append(RenderedField(f"({subcall}) {inner_field.label}", value))
     return rows
 
 
@@ -1967,17 +1988,16 @@ async def _handle_approve(
         raise InvalidFormatDefinition
 
     arg0_raw_value = args[0]
-    field0_name, spender = fields[0]
-    recipient_addr = spender.formatted_value
-    if field0_name != "Spender":
+    recipient_addr = fields[0].value.formatted_value
+    if fields[0].label != "Spender":
         raise InvalidFormatDefinition
 
     assert isinstance(arg0_raw_value, bytes)
     assert isinstance(recipient_addr, str)
 
     arg1_raw_value = args[1]
-    field1_name, amount = fields[1]
-    if field1_name != "Amount":
+    amount = fields[1].value
+    if fields[1].label != "Amount":
         raise InvalidFormatDefinition
 
     assert isinstance(arg1_raw_value, int)
@@ -2032,17 +2052,16 @@ async def _handle_transfer(
     if len(args) != 2 or len(fields) != 2:
         raise InvalidFormatDefinition
 
-    field0_name, recipient = fields[0]
-    recipient_addr = recipient.formatted_value
-    if field0_name != "To":
+    recipient_addr = fields[0].value.formatted_value
+    if fields[0].label != "To":
         raise InvalidFormatDefinition
 
     assert isinstance(recipient_addr, str)
 
     arg1_raw_value = args[1]
-    field1_name, amount = fields[1]
+    amount = fields[1].value
     value = amount.formatted_value
-    if field1_name != "Amount":
+    if fields[1].label != "Amount":
         raise InvalidFormatDefinition
 
     assert isinstance(arg1_raw_value, int)
@@ -2103,8 +2122,10 @@ async def _handle_generic_ui(
 
     properties_to_confirm: list[StrPropertyType] = []
 
-    for label, value in fields:
-        properties_to_confirm.extend(value.to_properties(label, defs.network))
+    for field in fields:
+        properties_to_confirm.extend(
+            field.value.to_properties(field.label, defs.network)
+        )
 
     contract_name = (
         (
