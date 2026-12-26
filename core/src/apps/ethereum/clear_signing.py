@@ -495,7 +495,7 @@ async def _definitions_for_another_chain(
 
 def _chain_label(network: EthereumNetworkInfo, chain_id: int) -> str:
     """Name the chain: the network's name if it is known, otherwise
-    "Unknown (<chain_id>)"""
+    "Unknown (<chain_id>)"."""
     from .networks import UNKNOWN_NETWORK
 
     if network is UNKNOWN_NETWORK:
