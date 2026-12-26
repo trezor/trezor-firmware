@@ -33,7 +33,7 @@ use crate::core::{
 };
 use crate::hash::sha256::{Sha256, hmac_sha256};
 use crate::hash::{Backend, HashCtx, Stream};
-use crate::msg::{RBase, h_msg};
+use crate::msg::{Msg, RBase, h_msg};
 use crate::params::Params;
 use crate::platform::{PENDING_W, Platform, fault_detected, shuffle, test_order, test_skip};
 use crate::util::wipe;
@@ -427,6 +427,46 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         sig: &mut [u8],
         steps: Steps,
     ) -> Result<(), Error> {
+        self.begin_msg(plat, key, Msg::plain(msg), opt_rand, top_cache, sig, steps)
+    }
+
+    /// [`begin`](Self::begin) for the message `pre || msg`, hashed in place
+    /// (a scheme's framing as `pre`); every step then takes the same two
+    /// ([`step_framed`](Self::step_framed)).
+    #[allow(clippy::too_many_arguments)]
+    pub fn begin_framed(
+        &mut self,
+        plat: &mut plat_ty!(),
+        key: &Key,
+        pre: &[u8],
+        msg: &[u8],
+        opt_rand: Option<&[u8]>,
+        top_cache: Option<&'a [u8]>,
+        sig: &mut [u8],
+        steps: Steps,
+    ) -> Result<(), Error> {
+        self.begin_msg(
+            plat,
+            key,
+            Msg { pre, body: msg },
+            opt_rand,
+            top_cache,
+            sig,
+            steps,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn begin_msg(
+        &mut self,
+        plat: &mut plat_ty!(),
+        key: &Key,
+        msg: Msg<'_>,
+        opt_rand: Option<&[u8]>,
+        top_cache: Option<&'a [u8]>,
+        sig: &mut [u8],
+        steps: Steps,
+    ) -> Result<(), Error> {
         let r = self.begin_inner(plat, key, msg, opt_rand, top_cache, sig, steps);
         if r.is_err() {
             self.clear(plat);
@@ -439,7 +479,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         &mut self,
         plat: &mut P,
         key: &Key,
-        msg: &[u8],
+        msg: Msg<'_>,
         opt_rand: Option<&[u8]>,
         top_cache: Option<&'a [u8]>,
         sig: &mut [u8],
@@ -560,10 +600,10 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             {
                 // The second pass's digest and positions, derived again from
                 // R: both must agree now, and each pass then keeps its own.
-                let before = Sha256::digest(msg);
+                let before = msg.sha256();
                 let again = self.digest_r(true, msg).is_ok();
                 let differ = !again || self.d.a != self.d.b;
-                let after = Sha256::digest(msg);
+                let after = msg.sha256();
                 if differ {
                     // A message the caller changed meanwhile is not a fault.
                     if before == after {
@@ -576,7 +616,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             {
                 self.d.steps = 2 * self.d.pass_steps;
                 if !config::COUNT_REFUSALS {
-                    self.d.msg_sha = Sha256::digest(msg); // to tell a changed message
+                    self.d.msg_sha = msg.sha256(); // to tell a changed message
                 }
                 #[cfg(slh_pass1_hash)]
                 {
@@ -610,7 +650,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// step's pass b), which reads its positions from it. `Grinding`: a
     /// layer's leaf is not kept (pruned sets), so not this R. One copy:
     /// begin's, and that of every pass that derives both again.
-    fn digest_r(&mut self, second: bool, msg: &[u8]) -> Result<(), Error> {
+    fn digest_r(&mut self, second: bool, msg: Msg<'_>) -> Result<(), Error> {
         let p = self.p;
         let (n, m) = (p.n(), p.digest_bytes());
         let d = &mut self.d;
@@ -728,8 +768,8 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
 
     /// Whether the caller's message is still the one begin hashed.
     #[cfg(slh_whole)]
-    fn msg_unchanged(&self, msg: &[u8]) -> bool {
-        let mut d = Sha256::digest(msg);
+    fn msg_unchanged(&self, msg: Msg<'_>) -> bool {
+        let mut d = msg.sha256();
         let same = d == self.d.msg_sha;
         wipe(&mut d);
         same
@@ -743,13 +783,25 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         msg: &[u8],
         sig: &mut [u8],
     ) -> Result<Step, Error> {
-        self.step_inner(plat, msg, sig)
+        self.step_inner(plat, Msg::plain(msg), sig)
+    }
+
+    /// [`step`](Self::step) of a session begun with
+    /// [`begin_framed`](Self::begin_framed): the same `pre` and `msg`.
+    pub fn step_framed(
+        &mut self,
+        plat: &mut plat_ty!(),
+        pre: &[u8],
+        msg: &[u8],
+        sig: &mut [u8],
+    ) -> Result<Step, Error> {
+        self.step_inner(plat, Msg { pre, body: msg }, sig)
     }
 
     fn step_inner<P: Platform + ?Sized>(
         &mut self,
         plat: &mut P,
-        msg: &[u8],
+        msg: Msg<'_>,
         sig: &mut [u8],
     ) -> Result<Step, Error> {
         if !self.d.active {
@@ -895,7 +947,12 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// the C's): inlined into the step's loop over the units, its field
     /// addresses were hoisted out of the loop onto the stack.
     #[inline(never)]
-    fn run_unit<P: Platform + ?Sized>(&mut self, plat: &mut P, msg: &[u8], sig: &mut [u8]) -> bool {
+    fn run_unit<P: Platform + ?Sized>(
+        &mut self,
+        plat: &mut P,
+        msg: Msg<'_>,
+        sig: &mut [u8],
+    ) -> bool {
         let p = self.p;
         let total = p.sig_bytes();
         if self.d.off > total {
@@ -1171,7 +1228,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     fn run_unit_checked<P: Platform + ?Sized>(
         &mut self,
         plat: &mut P,
-        msg: &[u8],
+        msg: Msg<'_>,
         sig: &mut [u8],
         total: usize,
     ) -> bool {
@@ -1387,7 +1444,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// too.
     #[cfg(slh_verify)]
     #[inline(never)]
-    fn verify_word(&self, msg: &[u8], sig: &[u8]) -> u32 {
+    fn verify_word(&self, msg: Msg<'_>, sig: &[u8]) -> u32 {
         let (p, d) = (self.p, &self.d);
         let n = p.n();
         // A buffer shorter than the signature: the fold of nothing, not
@@ -1403,7 +1460,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     fn final_check<P: Platform + ?Sized>(
         &mut self,
         plat: &mut P,
-        msg: &[u8],
+        msg: Msg<'_>,
         sig: &mut [u8],
     ) -> bool {
         let p = self.p;
@@ -1908,7 +1965,7 @@ pub(crate) fn sign_steps<B: Backend + ?Sized, P: Platform + ?Sized>(
     b: &B,
     plat: &mut P,
     key: &Key,
-    msg: &[u8],
+    msg: Msg<'_>,
     opt_rand: Option<&[u8]>,
     top_cache: Option<&[u8]>,
     sig: &mut [u8],
@@ -1947,7 +2004,7 @@ pub(crate) fn sign<B: Backend + ?Sized, P: Platform + ?Sized>(
         b,
         plat,
         key,
-        msg,
+        Msg::plain(msg),
         opt_rand,
         top_cache,
         sig,
@@ -1965,6 +2022,59 @@ pub(crate) fn sign_checked<B: Backend + ?Sized, P: Platform + ?Sized>(
     mode: SignMode,
     key: &Key,
     msg: &[u8],
+    opt_rand: Option<&[u8]>,
+    top_cache: Option<&[u8]>,
+    sig: &mut [u8],
+) -> Result<usize, Error> {
+    sign_checked_msg(
+        p,
+        b,
+        plat,
+        mode,
+        key,
+        Msg::plain(msg),
+        opt_rand,
+        top_cache,
+        sig,
+    )
+}
+
+/// [`sign_checked`] of the message `pre || msg`, hashed in place (a
+/// scheme's framing as `pre`: BIP 363's stateless path).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sign_checked_framed<B: Backend + ?Sized, P: Platform + ?Sized>(
+    p: &Params,
+    b: &B,
+    plat: &mut P,
+    mode: SignMode,
+    key: &Key,
+    pre: &[u8],
+    msg: &[u8],
+    opt_rand: Option<&[u8]>,
+    top_cache: Option<&[u8]>,
+    sig: &mut [u8],
+) -> Result<usize, Error> {
+    sign_checked_msg(
+        p,
+        b,
+        plat,
+        mode,
+        key,
+        Msg { pre, body: msg },
+        opt_rand,
+        top_cache,
+        sig,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn sign_checked_msg<B: Backend + ?Sized, P: Platform + ?Sized>(
+    p: &Params,
+    b: &B,
+    plat: &mut P,
+    mode: SignMode,
+    key: &Key,
+    msg: Msg<'_>,
     opt_rand: Option<&[u8]>,
     top_cache: Option<&[u8]>,
     sig: &mut [u8],
@@ -1990,7 +2100,7 @@ pub(crate) fn sign_checked<B: Backend + ?Sized, P: Platform + ?Sized>(
         && mode == SignMode::Verified
     {
         let n = p.n();
-        if !crate::core::verify(p, b, &key.pk_seed[..n], &key.pk_root[..n], msg, &sig[..len]) {
+        if !crate::core::verify_msg(p, b, &key.pk_seed[..n], &key.pk_root[..n], msg, &sig[..len]) {
             r = Err(Error::Fault);
         }
     }

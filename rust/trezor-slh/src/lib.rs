@@ -332,12 +332,34 @@ api! {
     ) -> Result<usize, Error> = steps::sign_checked
 }
 
+api! {
+    /// [`sign_checked`] of the message `pre || msg`, hashed in place: a
+    /// scheme's framing as `pre` (BIP 363's stateless path), a message of
+    /// any length as `msg`.
+    pub fn sign_checked_framed(
+        plat;
+        mode: SignMode,
+        key: &Key,
+        pre: &[u8],
+        msg: &[u8],
+        opt_rand: Option<&[u8]>,
+        top_cache: Option<&[u8]>,
+        sig: &mut [u8]
+    ) -> Result<usize, Error> = steps::sign_checked_framed
+}
+
 // Without `verify` the signer has no verifier (`SLH_HAVE_VERIFY=0`); host
 // tests (`test-hooks`) keep it to check what the signer makes.
 #[cfg(any(slh_verify, slh_test_hooks))]
 api! {
     /// Verifies `sig` on `msg` under PK.seed and PK.root (n bytes each).
     pub fn verify(pk_seed: &[u8], pk_root: &[u8], msg: &[u8], sig: &[u8]) -> bool
+}
+
+#[cfg(any(slh_verify, slh_test_hooks))]
+api! {
+    /// [`verify`] of the message `pre || msg`, hashed in place.
+    pub fn verify_framed(pk_seed: &[u8], pk_root: &[u8], pre: &[u8], msg: &[u8], sig: &[u8]) -> bool
 }
 
 /// F^steps(x) along one WOTS chain, in place: `x` n bytes, hash addresses

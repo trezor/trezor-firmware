@@ -20,7 +20,7 @@ use core::hint::black_box;
 use crate::adrs::{Adrs, types};
 use crate::config;
 use crate::hash::{Backend, HashCtx, Stream, TreeOut, WotsParams};
-use crate::msg::h_msg;
+use crate::msg::{Msg, h_msg};
 use crate::params::Params;
 use crate::platform::{Platform, fault_detected, rand_bits, rand_fill, shuffle, test_order};
 use crate::util::{bits, wipe};
@@ -1485,6 +1485,33 @@ pub(crate) fn verify<B: Backend + ?Sized>(
     msg: &[u8],
     sig: &[u8],
 ) -> bool {
+    verify_msg(p, b, pk_seed, pk_root, Msg::plain(msg), sig)
+}
+
+/// [`verify`] of the message `pre || msg`, hashed in place (a scheme's
+/// framing as `pre`: BIP 363's stateless path).
+#[cfg_attr(not(any(slh_verify, slh_test_hooks)), allow(dead_code))]
+pub(crate) fn verify_framed<B: Backend + ?Sized>(
+    p: &Params,
+    b: &B,
+    pk_seed: &[u8],
+    pk_root: &[u8],
+    pre: &[u8],
+    msg: &[u8],
+    sig: &[u8],
+) -> bool {
+    verify_msg(p, b, pk_seed, pk_root, Msg { pre, body: msg }, sig)
+}
+
+#[cfg_attr(not(any(slh_verify, slh_test_hooks)), allow(dead_code))]
+pub(crate) fn verify_msg<B: Backend + ?Sized>(
+    p: &Params,
+    b: &B,
+    pk_seed: &[u8],
+    pk_root: &[u8],
+    msg: Msg<'_>,
+    sig: &[u8],
+) -> bool {
     let n = p.n();
     // sig_bytes: 0 for an invalid set.
     let len = p.sig_bytes();
@@ -1509,7 +1536,7 @@ fn verify_body<B: Backend + ?Sized>(
     b: &B,
     hc: &HashCtx,
     pk_root: &[u8],
-    msg: &[u8],
+    msg: Msg<'_>,
     sig: &[u8],
 ) -> Option<()> {
     let mut root = [0u8; MAX_N];
@@ -1545,7 +1572,7 @@ pub(crate) fn verify_fold<B: Backend + ?Sized>(
     b: &B,
     pk_seed: &[u8],
     pk_root: &[u8],
-    msg: &[u8],
+    msg: Msg<'_>,
     sig: &[u8],
 ) -> u32 {
     let n = p.n();
@@ -1574,7 +1601,7 @@ fn verify_root<B: Backend + ?Sized>(
     b: &B,
     hc: &HashCtx,
     pk_root: &[u8],
-    msg: &[u8],
+    msg: Msg<'_>,
     mut sig: &[u8],
     root: &mut [u8; MAX_N],
 ) -> Option<()> {

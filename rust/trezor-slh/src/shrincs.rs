@@ -14,7 +14,7 @@ use crate::adrs::{Adrs, AdrsLayout};
 use crate::core::{chain, prf, retype};
 use crate::hash::{Backend, HashCtx, MsgFamily, Stream};
 use crate::params::PARAMS_SHRINCS;
-use crate::steps::{SignMode, sign_checked};
+use crate::steps::SignMode;
 use crate::util::wipe;
 use crate::{Error, Key};
 
@@ -38,10 +38,12 @@ pub const PUBKEY_BYTES: usize = 48;
 pub const WOTS_C_CHAINS: u32 = 32;
 /// A stateless signature: the indicator and the SLH-DSA signature.
 pub const SL_SIG_BYTES: usize = 1 + 16 + 16 * 10 * 14 + 5 * (35 + 9) * 16;
-/// The longest message the stateless path frames.
-pub const MAX_MSG: usize = 512;
-/// The framed message's largest size.
-pub const FRAME_MAX: usize = 2 + 255 + 16 + MAX_MSG;
+/// BIP 363's cap on a message (Maximum Message Length): 2^61 - 384
+/// bytes, what SHA-256 accepts behind the longest prefix; only a 64-bit
+/// build can be handed more.
+pub const MAX_MSG: u64 = (1 << 61) - 384;
+/// The stateless path's prefix: 0 || len(ctx) || ctx || sf_root.
+pub const PREFIX_MAX: usize = 2 + 255 + 16;
 
 // Stateful address types (bip-0363.md, "ADRS Types").
 const SF_WOTS_C_HASH: u32 = 16;
@@ -268,26 +270,28 @@ pub fn keygen(
     Ok(key)
 }
 
-/// The stateless path's message: 0 || len(ctx) || ctx || sf_root || msg,
-/// binding the stateful key.
-pub fn frame<'f>(
+/// The stateless path signs 0 || len(ctx) || ctx || sf_root || msg,
+/// binding the stateful key: this is its prefix, msg is hashed where the
+/// caller has it ([`crate::sign_checked_framed`]), so its length is the
+/// BIP's, not a buffer's.
+pub fn prefix<'f>(
     sf_root: &[u8],
     msg: &[u8],
     ctx: &[u8],
-    buf: &'f mut [u8; FRAME_MAX],
+    buf: &'f mut [u8; PREFIX_MAX],
 ) -> Result<&'f [u8], Error> {
-    if ctx.len() > 255 || msg.len() > MAX_MSG || sf_root.len() != N {
+    if ctx.len() > 255 || msg.len() as u64 > MAX_MSG || sf_root.len() != N {
         return Err(Error::BadLength);
     }
     let mut m = 0;
-    for part in [&[0, ctx.len() as u8][..], ctx, sf_root, msg] {
+    for part in [&[0, ctx.len() as u8][..], ctx, sf_root] {
         buf[m..m + part.len()].copy_from_slice(part);
         m += part.len();
     }
     Ok(&buf[..m])
 }
 
-/// A stateless signature through [`sign_checked`](crate::sign_checked)
+/// A stateless signature through [`sign_checked_framed`](crate::sign_checked_framed)
 /// (`opt_rand` None for the deterministic variant; `top_cache` and `mode`
 /// as there) into `sig` (at least [`SL_SIG_BYTES`]).
 #[allow(clippy::too_many_arguments)]
@@ -308,17 +312,18 @@ pub fn sign_stateless(
     if sig.len() < SL_SIG_BYTES {
         return Err(Error::BufferTooSmall);
     }
-    let mut buf = [0u8; FRAME_MAX];
-    let framed = frame(&key.sf_root, msg, ctx, &mut buf)?;
+    let mut buf = [0u8; PREFIX_MAX];
+    let pre = prefix(&key.sf_root, msg, ctx, &mut buf)?;
     let sl = key.slh_key();
     sig[0] = FXMSS_HEIGHT;
-    let r = sign_checked(
+    let r = crate::steps::sign_checked_framed(
         &PARAMS_SHRINCS,
         backend,
         plat,
         mode,
         &sl,
-        framed,
+        pre,
+        msg,
         opt_rand,
         top_cache,
         &mut sig[1..],
@@ -337,16 +342,17 @@ pub fn verify(backend: &backend_ty!(), pk: &[u8], msg: &[u8], ctx: &[u8], sig: &
     {
         return false;
     }
-    let mut buf = [0u8; FRAME_MAX];
-    let Ok(framed) = frame(&pk[32..], msg, ctx, &mut buf) else {
+    let mut buf = [0u8; PREFIX_MAX];
+    let Ok(pre) = prefix(&pk[32..], msg, ctx, &mut buf) else {
         return false;
     };
-    crate::core::verify(
+    crate::core::verify_framed(
         &PARAMS_SHRINCS,
         backend,
         &pk[..16],
         &pk[16..32],
-        framed,
+        pre,
+        msg,
         &sig[1..],
     )
 }

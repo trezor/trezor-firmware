@@ -127,8 +127,9 @@ fn shrincs_xcheck() {
                 ) || ctx.is_empty()
             );
             // In steps: the framed message, the indicator first.
-            let mut buf = [0u8; shrincs::FRAME_MAX];
-            let framed = shrincs::frame(&key.sf_root, &msg, &ctx, &mut buf).unwrap();
+            let mut buf = [0u8; shrincs::PREFIX_MAX];
+            let pre = shrincs::prefix(&key.sf_root, &msg, &ctx, &mut buf).unwrap();
+            let framed: Vec<u8> = [pre, &msg[..]].concat();
             let mut s2 = vec![0u8; shrincs::SL_SIG_BYTES];
             s2[0] = shrincs::FXMSS_HEIGHT;
             let p = &trezor_slh::PARAMS_SHRINCS;
@@ -136,7 +137,7 @@ fn shrincs_xcheck() {
                 p,
                 &trezor_slh::Sha2,
                 &key.slh_key(),
-                framed,
+                &framed,
                 rnd.as_deref(),
                 tc,
                 &mut s2[1..],
@@ -144,6 +145,57 @@ fn shrincs_xcheck() {
             assert_eq!(l + 1, shrincs::SL_SIG_BYTES);
             assert_eq!(s2, sig);
         }
+    }
+}
+
+/// Messages longer than 512 bytes (BIP 363 caps them at 2^61 - 384): the
+/// framing is a prefix and the message is hashed in place, so the signature
+/// equals the plain signer's over 0 || len(ctx) || ctx || sf_root || msg in
+/// one buffer, and verifies.
+#[cfg(feature = "shrincs")]
+#[test]
+fn shrincs_long_messages() {
+    use trezor_slh::{Sha2, shrincs};
+    let seed: [u8; 48] = core::array::from_fn(|i| (i * 7 + 1) as u8);
+    let b = &Sha2;
+    let key = shrincs::keygen(b, &seed, shrincs::SHAPE_UNBALANCED, 4, None).unwrap();
+    let ctx = pattern(6, 9);
+    let mode = modes()[0];
+    for len in [513, 2000] {
+        let msg = pattern(len, 3);
+        let mut sig = vec![0u8; shrincs::SL_SIG_BYTES];
+        let mut plat = Mock::new();
+        let l =
+            shrincs::sign_stateless(b, &mut *plat, &key, &msg, &ctx, None, None, mode, &mut sig)
+                .unwrap();
+        assert_eq!(l, shrincs::SL_SIG_BYTES);
+        assert!(shrincs::verify(b, &key.pubkey(), &msg, &ctx, &sig));
+        assert!(!shrincs::verify(
+            b,
+            &key.pubkey(),
+            &msg[..len - 1],
+            &ctx,
+            &sig
+        ));
+        let mut buf = [0u8; shrincs::PREFIX_MAX];
+        let pre = shrincs::prefix(&key.sf_root, &msg, &ctx, &mut buf).unwrap();
+        let framed: Vec<u8> = [pre, &msg[..]].concat();
+        let mut plain = vec![0u8; shrincs::SL_SIG_BYTES - 1];
+        let mut plat = Mock::new();
+        let lp = trezor_slh::sign_checked(
+            &trezor_slh::PARAMS_SHRINCS,
+            b,
+            &mut *plat,
+            mode,
+            &key.slh_key(),
+            &framed,
+            Some(&key.pk_seed[..]),
+            None,
+            &mut plain,
+        )
+        .unwrap();
+        assert_eq!(lp + 1, l);
+        assert_eq!(&plain[..], &sig[1..]);
     }
 }
 
@@ -199,25 +251,7 @@ fn shrincs_behaviour() {
     assert!(!shrincs::verify(b, &pk, msg, b"trezor", sig));
     sig[0] = shrincs::FXMSS_HEIGHT;
     assert!(!shrincs::verify(b, &pk, msg, b"trezor", &sig[..l - 1]));
-    // A message longer than the framing buffer: neither signed nor verified.
-    let big = [0u8; 513];
-    let mut s2 = vec![0u8; shrincs::SL_SIG_BYTES];
-    assert_eq!(
-        shrincs::sign_stateless(
-            b,
-            &mut *Mock::new(),
-            &a,
-            &big,
-            b"",
-            None,
-            None,
-            mode,
-            &mut s2
-        )
-        .err(),
-        Some(Error::BadLength)
-    );
-    assert!(!shrincs::verify(b, &pk, &big, b"", sig));
+    // Messages longer than 512 bytes: shrincs_long_messages.
 }
 
 #[cfg(feature = "bonsai")]

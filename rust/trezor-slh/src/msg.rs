@@ -38,6 +38,31 @@ const LEANSPHINCS128_TAG: [u8; 13] = *b"\x00\x0bleanSPHINCS";
 #[cfg(slh_leansphincs160)]
 const LEANSPHINCS160_FRAME: [u8; 20] = *b"\x00\x12leanSPHINCS:160-v1";
 
+/// A message as two parts hashed one after the other (the C's `slh_msgv`):
+/// a prefix (a scheme's framing, BIP 363's 0 || len(ctx) || ctx || sf_root)
+/// and the caller's bytes, so a message of any length is hashed in place.
+#[derive(Clone, Copy)]
+pub(crate) struct Msg<'a> {
+    pub(crate) pre: &'a [u8],
+    pub(crate) body: &'a [u8],
+}
+
+impl<'a> Msg<'a> {
+    /// The message without a prefix.
+    pub(crate) fn plain(body: &'a [u8]) -> Self {
+        Msg { pre: &[], body }
+    }
+    /// SHA-256 of the prefix and the bytes (to tell a changed message).
+    pub(crate) fn sha256(&self) -> [u8; 32] {
+        let mut h = crate::hash::sha256::Sha256::new();
+        h.update(self.pre);
+        h.update(self.body);
+        let mut d = [0u8; 32];
+        h.finalize_into(&mut d);
+        d
+    }
+}
+
 /// The randomizer R and its candidates while grinding (pruned sets).
 pub(crate) enum RBase {
     /// R0, a candidate R0 with the counter folded in.
@@ -55,7 +80,7 @@ impl RBase {
         hc: &HashCtx,
         sk_prf: &[u8],
         opt_rand: &[u8],
-        msg: &[u8],
+        msg: Msg<'_>,
     ) -> Result<Self, Error> {
         #[cfg(slh_bonsai)]
         if p.msg_mode == MsgMode::Zip274 {
@@ -124,13 +149,14 @@ const ZIP_WOT: [u8; 8] = *b"ZPQWOTv1";
 
 /// D = BLAKE2b^DGS(R || S || BLAKE2b^MSG(R || S || PK.root || M')).
 #[cfg(slh_bonsai)]
-fn zip_digest(hc: &HashCtx, r: &[u8], pk_root: &[u8], msg: &[u8], d: &mut [u8; 64]) {
+fn zip_digest(hc: &HashCtx, r: &[u8], pk_root: &[u8], msg: Msg<'_>, d: &mut [u8; 64]) {
     let mut inner = [0u8; 64];
     let mut b = Blake2b::new(64, &[], &ZIP_MSG);
     b.update(r);
     b.update(hc.pk_seed());
     b.update(pk_root);
-    b.update(msg);
+    b.update(msg.pre);
+    b.update(msg.body);
     b.finalize_into(&mut inner);
     let mut b = Blake2b::new(64, &[], &ZIP_DGS);
     b.update(r);
@@ -142,10 +168,11 @@ fn zip_digest(hc: &HashCtx, r: &[u8], pk_root: &[u8], msg: &[u8], d: &mut [u8; 6
 /// Randomizer candidates: BLAKE2b^RND keyed with SK.prf over S || M' || c;
 /// the state after M'.
 #[cfg(slh_bonsai)]
-fn zip_rnd_begin(hc: &HashCtx, sk_prf: &[u8], msg: &[u8]) -> Blake2b {
+fn zip_rnd_begin(hc: &HashCtx, sk_prf: &[u8], msg: Msg<'_>) -> Blake2b {
     let mut b = Blake2b::new(64, sk_prf, &ZIP_RND);
     b.update(hc.pk_seed());
-    b.update(msg);
+    b.update(msg.pre);
+    b.update(msg.body);
     b
 }
 
@@ -239,7 +266,7 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
     hc: &HashCtx,
     sk_prf: &[u8],
     opt_rand: &[u8],
-    msg: &[u8],
+    msg: Msg<'_>,
     r: &mut [u8],
 ) -> Result<(), Error> {
     // The context is for the schemes' own hashes and the T family.
@@ -252,7 +279,13 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
             // R0 = Keccak-256(SK.prf[32] || PK.seed || FRAME || M)[:n].
             let mut out = [0u8; 32];
             keccak256(
-                &[sk_prf, hc.pk_seed(), &LEANSPHINCS160_FRAME, msg],
+                &[
+                    sk_prf,
+                    hc.pk_seed(),
+                    &LEANSPHINCS160_FRAME,
+                    msg.pre,
+                    msg.body,
+                ],
                 &mut out,
             );
             r.copy_from_slice(&out[..n]);
@@ -263,7 +296,10 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
         MsgMode::LeanSphincs128 => {
             // R = Keccak-256(SK.prf[32] || PK.seed || M')[:n], deterministic.
             let mut out = [0u8; 32];
-            keccak256(&[sk_prf, hc.pk_seed(), &LEANSPHINCS128_TAG, msg], &mut out);
+            keccak256(
+                &[sk_prf, hc.pk_seed(), &LEANSPHINCS128_TAG, msg.pre, msg.body],
+                &mut out,
+            );
             r.copy_from_slice(&out[..n]);
             wipe(&mut out);
             return Ok(());
@@ -280,7 +316,7 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
         MsgFamily::Sha2 => {
             // HMAC-SHA-256(SK.prf, opt_rand || M); the key is n < 64 bytes.
             let mut out = [0u8; 32];
-            hmac_sha256(sk_prf, &[opt_rand, msg], &mut out);
+            hmac_sha256(sk_prf, &[opt_rand, msg.pre, msg.body], &mut out);
             let Some(r0) = out.get(..n) else {
                 return Err(Error::BadLength);
             };
@@ -292,7 +328,8 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
             let mut k = Sponge::shake256();
             k.absorb(sk_prf);
             k.absorb(opt_rand);
-            k.absorb(msg);
+            k.absorb(msg.pre);
+            k.absorb(msg.body);
             k.finalize();
             k.squeeze(r);
             k.wipe(); // invertible: SK.prf would come back
@@ -300,7 +337,7 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
         #[cfg(slh_hash_blake2s)]
         MsgFamily::Blake2s => {
             // R = BLAKE2s-256(frame "SLH-R/v0" || SK.prf || opt_rand || M)[:n].
-            slh_blake2s::hash(b'R', &[sk_prf, opt_rand, msg], r);
+            slh_blake2s::hash(b'R', &[sk_prf, opt_rand, msg.pre, msg.body], r);
         }
         #[cfg(any(slh_bonsai, slh_leansphincs160, slh_leansphincs128))]
         MsgFamily::T => {
@@ -310,7 +347,8 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
             b.t_begin(&mut st, hc, &a);
             b.t_absorb(&mut st, sk_prf);
             b.t_absorb(&mut st, opt_rand);
-            b.t_absorb(&mut st, msg);
+            b.t_absorb(&mut st, msg.pre);
+            b.t_absorb(&mut st, msg.body);
             b.t_finish(&mut st, r);
             st.wipe();
         }
@@ -337,7 +375,7 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
     hc: &HashCtx,
     r: &[u8],
     pk_root: &[u8],
-    msg: &[u8],
+    msg: Msg<'_>,
     out: &mut [u8],
 ) -> Result<(), Error> {
     match p.msg_mode {
@@ -348,7 +386,14 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
             // indices, then the index as FIPS 205 lays it out (m <= 32).
             let mut d = [0u8; 32];
             keccak256(
-                &[r, hc.pk_seed(), pk_root, &LEANSPHINCS160_FRAME, msg],
+                &[
+                    r,
+                    hc.pk_seed(),
+                    pk_root,
+                    &LEANSPHINCS160_FRAME,
+                    msg.pre,
+                    msg.body,
+                ],
                 &mut d,
             );
             out.copy_from_slice(&d[..out.len()]);
@@ -367,7 +412,10 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
             for (i, chunk) in out.chunks_mut(32).enumerate() {
                 let mut block = [0u8; 32];
                 let ib = (i as u32).to_be_bytes();
-                keccak256(&[r, hc.pk_seed(), pk_root, msg, &ib], &mut block);
+                keccak256(
+                    &[r, hc.pk_seed(), pk_root, msg.pre, msg.body, &ib],
+                    &mut block,
+                );
                 chunk.copy_from_slice(&block[..chunk.len()]);
             }
             return Ok(());
@@ -389,7 +437,8 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
             h.update(r);
             h.update(pk_seed);
             h.update(pk_root);
-            h.update(msg);
+            h.update(msg.pre);
+            h.update(msg.body);
             seed[..n].copy_from_slice(r);
             seed[n..2 * n].copy_from_slice(pk_seed);
             h.finalize_into(&mut seed[2 * n..2 * n + 32]);
@@ -411,7 +460,8 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
             k.absorb(r);
             k.absorb(hc.pk_seed());
             k.absorb(pk_root);
-            k.absorb(msg);
+            k.absorb(msg.pre);
+            k.absorb(msg.body);
             k.finalize();
             k.squeeze(out);
         }
@@ -422,7 +472,7 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
             // blocks BLAKE2s-256(frame "SLH-M/v0" || R || PK.seed || D ||
             // BE32(i)), i = 0, 1, .., cut to m.
             let mut d = [0u8; 32];
-            slh_blake2s::hash(b'D', &[r, hc.pk_seed(), pk_root, msg], &mut d);
+            slh_blake2s::hash(b'D', &[r, hc.pk_seed(), pk_root, msg.pre, msg.body], &mut d);
             if let Some(first) = d.get(..out.len()) {
                 out.copy_from_slice(first);
             } else {
@@ -446,7 +496,8 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
                 b.t_begin(&mut st, hc, &a);
                 b.t_absorb(&mut st, r);
                 b.t_absorb(&mut st, pk_root);
-                b.t_absorb(&mut st, msg);
+                b.t_absorb(&mut st, msg.pre);
+                b.t_absorb(&mut st, msg.body);
                 b.t_finish(&mut st, &mut block[..n]);
                 chunk.copy_from_slice(&block[..chunk.len()]);
             }
