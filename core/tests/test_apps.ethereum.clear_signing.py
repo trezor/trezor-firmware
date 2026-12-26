@@ -56,6 +56,7 @@ if not utils.BITCOIN_ONLY:
         _expand_calldata_field,
         _format_field_value,
         _to_bytes,
+        _walk,
         find_display_format,
         make_fixed_bytes_parser,
         make_int_parser,
@@ -1516,6 +1517,42 @@ class TestEthereumClearSigning(unittest.TestCase):
             await_result(
                 display_format.parse_calldata(memoryview(minus_one), None, None)
             )
+
+    def test_walk_slice_range(self):
+        data = b"\x01\x02\x03\x04"
+        for step, expected in (
+            ((0,), data),
+            ((-4,), data),
+            ((1,), data[1:]),
+            ((-2,), data[2:]),
+            ((0, 4), data),
+            ((1, 3), data[1:3]),
+            ((-3, -1), data[1:3]),
+            ((0, -1), data[:3]),
+            # empty, but within range
+            ((4,), b""),
+            ((2, 2), b""),
+        ):
+            self.assertEqual(_walk([data], (0, step)), expected)
+            # arrays are sliced the same way
+            self.assertEqual(_walk([list(data)], (0, step)), list(expected))
+
+        for step in (
+            (5,),  # start past the end
+            (-5,),  # start before the beginning
+            (0, 5),  # end past the end
+            (0, -5),  # end before the beginning
+            (3, 1),  # start after end
+            (-1, -2),
+        ):
+            for value in (data, list(data)):
+                with self.assertRaises(InvalidFormatDefinition):
+                    _walk([value], (0, step))
+
+        # integers are sliced as 32-byte words
+        self.assertEqual(_walk([1], (0, (-32,))), to_bytes(1))
+        with self.assertRaises(InvalidFormatDefinition):
+            _walk([1], (0, (-33,)))
 
     # --- tokenAmount with a constant (literal) token address ---
 
