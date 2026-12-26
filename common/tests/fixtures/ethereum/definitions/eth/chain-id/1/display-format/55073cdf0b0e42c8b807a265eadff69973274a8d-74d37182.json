@@ -29,8 +29,10 @@
       },
       {
         "path": {
-          "path": [
-            0
+          "steps": [
+            {
+              "field": 0
+            }
           ]
         },
         "label": "Initial deposit",
@@ -42,8 +44,10 @@
       },
       {
         "path": {
-          "path": [
-            1
+          "steps": [
+            {
+              "field": 1
+            }
           ]
         },
         "label": "Max management fee",
@@ -56,8 +60,10 @@
       },
       {
         "path": {
-          "path": [
-            2
+          "steps": [
+            {
+              "field": 2
+            }
           ]
         },
         "label": "Max performance fee",

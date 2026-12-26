@@ -1,0 +1,10 @@
+{
+  "data_type": "ETHEREUM_TOKEN",
+  "message": {
+    "address": "19ebb35279a16207ec4ba82799cc64715065f7f6",
+    "chain_id": 1,
+    "symbol": "PRIME",
+    "decimals": 6,
+    "name": "Hastra PRIME"
+  }
+}

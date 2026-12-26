@@ -28,8 +28,10 @@
     "field_definitions": [
       {
         "path": {
-          "path": [
-            0
+          "steps": [
+            {
+              "field": 0
+            }
           ]
         },
         "label": "Amount",
@@ -41,8 +43,10 @@
       },
       {
         "path": {
-          "path": [
-            1
+          "steps": [
+            {
+              "field": 1
+            }
           ]
         },
         "label": "Destination Chain",
@@ -87,8 +91,10 @@
       },
       {
         "path": {
-          "path": [
-            2
+          "steps": [
+            {
+              "field": 2
+            }
           ]
         },
         "label": "Destination Address",
@@ -99,8 +105,10 @@
       },
       {
         "path": {
-          "path": [
-            3
+          "steps": [
+            {
+              "field": 3
+            }
           ]
         },
         "label": "Refund Address",
@@ -111,8 +119,10 @@
       },
       {
         "path": {
-          "path": [
-            4
+          "steps": [
+            {
+              "field": 4
+            }
           ]
         },
         "label": "Should Queue",
@@ -123,8 +133,10 @@
       },
       {
         "path": {
-          "path": [
-            5
+          "steps": [
+            {
+              "field": 5
+            }
           ]
         },
         "label": "Instructions",

@@ -53,17 +53,25 @@
     "field_definitions": [
       {
         "path": {
-          "path": [
-            0,
-            6
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 6
+            }
           ]
         },
         "label": "Order selling amount",
         "formatter": "FORMATTER_TOKEN_AMOUNT",
         "token_path": {
-          "path": [
-            0,
-            4
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 4
+            }
           ]
         },
         "native_currency_address": [
@@ -76,17 +84,25 @@
       },
       {
         "path": {
-          "path": [
-            0,
-            5
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 5
+            }
           ]
         },
         "label": "Order purchasing amt",
         "formatter": "FORMATTER_TOKEN_AMOUNT",
         "token_path": {
-          "path": [
-            0,
-            3
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 3
+            }
           ]
         },
         "native_currency_address": [
@@ -99,16 +115,22 @@
       },
       {
         "path": {
-          "path": [
-            2
+          "steps": [
+            {
+              "field": 2
+            }
           ]
         },
         "label": "Amount to sell",
         "formatter": "FORMATTER_TOKEN_AMOUNT",
         "token_path": {
-          "path": [
-            0,
-            4
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "field": 4
+            }
           ]
         },
         "native_currency_address": [
@@ -121,10 +143,14 @@
       },
       {
         "path": {
-          "path": [
-            3
-          ],
-          "slice_end": 1
+          "steps": [
+            {
+              "field": 3
+            },
+            {
+              "slice_end": 1
+            }
+          ]
         },
         "label": "Additional action",
         "formatter": "FORMATTER_ENUM",

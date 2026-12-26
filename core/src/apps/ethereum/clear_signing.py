@@ -44,9 +44,11 @@ if TYPE_CHECKING:
     ListValue = list[TupleValue]
     AnyValue = Value | TupleValue | list["AnyValue"]
 
+    # A field or index (int), a slice (tuple), or `.[]` (None).
+    PathStep = int | tuple[int] | tuple[int, int] | None
     # A data path (tuple of steps), a container path (int enum), or a literal
     # constant value (str, resolved by the parser — not walked from calldata).
-    Path = tuple[int | tuple[int] | tuple[int, int], ...] | int | str
+    Path = tuple[PathStep, ...] | int | str
     PathWalker = Callable[[Path], AnyValue]
 
     # Parses a Value from a slice of the calldata.
@@ -70,6 +72,8 @@ _MAX_NESTED_ARRAYS = const(2)
 # EthereumERC7730EnumEntry.key reserved for "the real key is in wide_key"
 # (definitions/ethereum/erc7730/params.py)
 _ENUM_WIDE_KEY = const(0xFFFF_FFFF)
+# Max `each` (`.[]`) steps within one path (EthereumERC7730PathStep.each).
+_MAX_EACH_STEPS = const(1)
 
 
 class ClearSigningFailed(Exception):
@@ -193,6 +197,40 @@ def _word_bytes(value: AnyValue) -> AnyValue:
             raise InvalidFormatDefinition
         return value.to_bytes(_EVM_WORD_SIZE, "big")
     return value
+
+
+def _walk(start: AnyValue, steps: tuple[PathStep, ...]) -> AnyValue:
+    """Walk `steps` (field, index and slice steps; no `each`) down from `start`."""
+    p = start
+    for step in steps:
+        if p is None:
+            p = None
+            break
+        if isinstance(step, tuple):
+            # slices view numeric values as bytes (see _word_bytes)
+            p = _word_bytes(p)
+        if isinstance(p, (list, tuple, bytes)):
+            # walk inside Arrays or Tuples
+            try:
+                if isinstance(step, int):
+                    p = p[step]
+                elif isinstance(step, tuple) and len(step) in (1, 2):
+                    # steps encoded as tuples represent slices... [a:b] or [a:]
+                    if len(step) == 1:
+                        p = p[step[0] :]
+                    else:
+                        p = p[step[0] : step[1]]
+                else:
+                    raise InvalidFormatDefinition
+            except (IndexError, TypeError):
+                raise InvalidFormatDefinition
+        else:
+            # can't walk inside basic types
+            raise InvalidFormatDefinition
+    if isinstance(p, tuple):
+        # Array/list makes sense. Not expecting tuples here.
+        raise InvalidFormatDefinition
+    return p
 
 
 def _to_bytes(value: AnyValue) -> bytes:
@@ -907,6 +945,24 @@ class EnumFormatter(FieldFormatter):
         return FormattedValue(formatted)
 
 
+def _element_walker(path_walker: PathWalker, index: int, count: int) -> PathWalker:
+    """Path walker for element `index` of a `count`-long array field.
+
+    A `.[]` path (eg. `tokenPath: tokens.[]` next to `amounts.[]`) yields its
+    own element at `index`, and its array must also be `count` long. Any other
+    path is shared by all elements."""
+
+    def walk(path: Path) -> AnyValue:
+        value = path_walker(path)
+        if not (isinstance(path, tuple) and None in path):
+            return value
+        if not isinstance(value, list) or len(value) != count:
+            raise InvalidFormatDefinition
+        return value[index]
+
+    return walk
+
+
 async def _format_field_value(
     formatter: FieldFormatter,
     value: AnyValue,
@@ -923,25 +979,25 @@ async def _format_field_value(
     at an array (amount, address, raw, ...). A non-list value is formatted
     directly.
 
+    No token is returned for an array: an unknown token is flagged only by its
+    raw "Wei UNKN" amount line, without the address and chain rows that
+    `_handle_generic_ui` adds for a single value.
+
     Only flat arrays of formattable leaves are handled."""
     if not isinstance(value, list):
         return await formatter.format(value, msg, defs, path_walker)
 
     lines: list[str] = []
-    # The same formatter instance is reused for every element, so a
-    # `tokenAmount`'s single `token_path` resolves to the same token on each
-    # iteration: the token is shared across the array, so the last element's
-    # result stands for all of them.
-    result = FormattedValue(None)
-    for element in value:
-        result = await formatter.format(element, msg, defs, path_walker)
+    for i, element in enumerate(value):
+        result = await formatter.format(
+            element, msg, defs, _element_walker(path_walker, i, len(value))
+        )
         line = result.text()
         if line is None:
             # Raise if any member returns None.
             raise InvalidFormatDefinition
         lines.append(line)
-    result.formatted_value = "\n".join(lines)
-    return result
+    return FormattedValue("\n".join(lines))
 
 
 # https://eips.ethereum.org/EIPS/eip-7730#context-section
@@ -1187,7 +1243,39 @@ class FieldDefinition:
                 # A literal constant value, resolved by the parser — not walked
                 # from calldata. Rendered as-is (typically by the raw formatter).
                 return p.const_value
-            steps: list[int | tuple[int] | tuple[int, int]] = list(p.path)
+
+            steps: list[PathStep]
+            if p.steps:
+                steps = []
+                each_step_count = 0
+                for s in p.steps:
+                    if steps and isinstance(
+                        steps[-1], tuple
+                    ):  # tuple = slice. see below.
+                        raise InvalidFormatDefinition  # a slice must be last
+                    if s.slice_end is not None:
+                        # `data.[0:20]` or `takerTraits.[:1]` (start defaults to 0)
+                        slice_ = (s.slice_start or 0, s.slice_end)
+                    elif s.slice_start is not None:
+                        slice_ = (s.slice_start,)  # `token.[-20:]`
+                    else:
+                        slice_ = None
+                    if slice_ is not None:
+                        steps.append(slice_)
+                    elif s.field is not None:
+                        steps.append(s.field)
+                    elif s.index is not None:
+                        steps.append(s.index)
+                    else:
+                        each_step_count += 1
+                        # `.[]` can't come first: the parameters are themselves a list
+                        if not s.each or not steps or each_step_count > _MAX_EACH_STEPS:
+                            raise InvalidFormatDefinition
+                        steps.append(None)
+                return tuple(steps)
+
+            # legacy form
+            steps = list(p.path)
             if p.slice_end is not None:
                 # `data.[0:20]` or `takerTraits.[:1]` (start defaults to 0)
                 steps.append((p.slice_start or 0, p.slice_end))
@@ -1428,49 +1516,32 @@ class DisplayFormat:
                     return bytes_from_address(msg.to)
                 if path == ContainerPath.From:
                     # Conditional visibility check not required.
-                    # Sending account label is fine.
-                    account, _ = get_account_and_path(msg.address_n)
-                    return account
+                    # Sending account label is fine. Non-standard paths have no
+                    # label: show the path instead.
+                    account, account_path = get_account_and_path(msg.address_n)
+                    sender = account or account_path
+                    if sender is None:
+                        raise InvalidFormatDefinition
+                    return sender
                 elif path == ContainerPath.Value:
                     return int.from_bytes(msg.value, "big")
                 else:
-                    raise InvalidFormatDefinition  # TODO
+                    raise InvalidFormatDefinition
             else:
                 if len(path) == 0:
                     # can't get anywhere by walking an inexisting path!
                     raise InvalidFormatDefinition
+                if None not in path:
+                    return _walk(parameters, path)
 
-                # walk the path
-                p = parameters
-                for step in path:
-                    if p is None:
-                        p = None
-                        break
-                    if isinstance(step, tuple):
-                        # slices view numeric values as bytes (see _word_bytes)
-                        p = _word_bytes(p)
-                    if isinstance(p, (list, tuple, bytes)):
-                        # walk inside Arrays or Tuples
-                        try:
-                            if isinstance(step, int):
-                                p = p[step]
-                            elif isinstance(step, tuple) and len(step) in (1, 2):
-                                # steps encoded as tuples represent slices... [a:b] or [a:]
-                                if len(step) == 1:
-                                    p = p[step[0] :]
-                                else:
-                                    p = p[step[0] : step[1]]
-                            else:
-                                raise InvalidFormatDefinition
-                        except (IndexError, TypeError):
-                            raise InvalidFormatDefinition
-                    else:
-                        # can't walk inside basic types
-                        raise InvalidFormatDefinition
-                if isinstance(p, tuple):
-                    # Array/list makes sense. Not expecting tuples here.
+                # `.[]`: walk to the array, then the rest of the path on each element
+                each = path.index(None)
+                array = _walk(parameters, path[:each])
+                if not isinstance(array, list):
+                    # only ABI arrays, not structs (tuple) or bytes
                     raise InvalidFormatDefinition
-                return p
+                rest = path[each + 1 :]
+                return [_walk(element, rest) for element in array]
 
         fields: list[RenderedField] = []
         for field_definition in self.field_definitions:
@@ -1497,6 +1568,10 @@ class DisplayFormat:
                 formatted = await _format_field_value(
                     formatter, value, msg, defs, get_value_for_path
                 )
+                text = formatted.text()
+                if text is None:
+                    # unresolved value: must not be silently skipped as empty
+                    raise InvalidFormatDefinition
             except Exception as e:
                 if __debug__:
                     from trezor import log
@@ -1508,6 +1583,10 @@ class DisplayFormat:
                         type(e).__name__,
                     )
                 raise
+
+            if not text:
+                # nothing to show (e.g. an empty array): skip the field entirely
+                continue
 
             fields.append((field_definition.label, formatted))
 

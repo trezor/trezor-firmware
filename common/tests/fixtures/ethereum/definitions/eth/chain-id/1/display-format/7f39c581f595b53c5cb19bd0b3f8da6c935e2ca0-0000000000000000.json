@@ -1,0 +1,10 @@
+{
+  "data_type": "ETHEREUM_DISPLAY_FORMAT",
+  "message": {
+    "chain_id": 1,
+    "address": "7f39c581f595b53c5cb19bd0b3f8da6c935e2ca0",
+    "func_sig": "0000000000000000",
+    "intent": "",
+    "provider_name": "Lido DAO: wstETH"
+  }
+}
