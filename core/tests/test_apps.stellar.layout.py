@@ -174,9 +174,9 @@ class TestStellarFormatScVal(unittest.TestCase):
 
     def test_format_timepoint(self):
         TESTS = [
-            (0, "1970-01-01 00:00:00"),
-            (1735689600, "2025-01-01 00:00:00"),
-            (253402300799, "9999-12-31 23:59:59"),
+            (0, "1970-01-01 00:00:00Z"),
+            (1735689600, "2025-01-01 00:00:00Z"),
+            (253402300799, "9999-12-31 23:59:59Z"),
             # out of the date range: a note and the number, on one line
             (253402300800, "After year 9999: 253 402 300 800"),
             (2069909121600, "After year 9999: 2 069 909 121 600"),
