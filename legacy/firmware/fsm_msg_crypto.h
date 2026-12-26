@@ -81,6 +81,7 @@ void fsm_msgCipherKeyValue(const CipherKeyValue *msg) {
 
 #include "ssh_login.h"
 #include "ssh_sig.h"
+#include "ssh_cert.h"
 
 // Scope this profile to unambiguous ASCII identities that fit the display.
 // The host is a local key label. The device does not authenticate a server.
@@ -89,14 +90,17 @@ static bool ssh_label_valid(const char *s) {
                          "0123456789._-") == strlen(s);
 }
 
-// Dispatch between export, SSH login, and SSHSIG. A payload starting
-// with "SSHSIG" goes only to the SSHSIG parser. Anything else goes only
-// to the login parser. *claimed is set for login, *sig for SSHSIG.
+// Dispatch between export, SSH login, SSHSIG, and CA certificate
+// signing. A payload starting with "SSHSIG" goes only to the SSHSIG
+// parser. A certificate payload goes only to the cert parser. Anything
+// else goes only to the login parser. *claimed is set for login, *sig
+// for SSHSIG, *cert and *is_cert for CA signing.
 static bool ssh_request_prompt(const SignIdentity *msg, SshView *claimed,
-                               SshSig *sig) {
+                               SshSig *sig, SshCert *cert, bool *is_cert) {
   const IdentityType *id = &msg->identity;
   *claimed = (SshView){NULL, 0};
   *sig = (SshSig){SSH_SIG_GIT, {NULL, 0}};
+  *is_cert = false;
   bool export_only = msg->challenge_hidden.size == 0;
   bool is_sig = !export_only && msg->challenge_hidden.size >= 6 &&
                 memcmp(msg->challenge_hidden.bytes, "SSHSIG", 6) == 0;
@@ -108,7 +112,7 @@ static bool ssh_request_prompt(const SignIdentity *msg, SshView *claimed,
   if (strlen(port) > 5 || strspn(port, "0123456789") != strlen(port))
     return false;
   char account[sizeof(id->user) + sizeof(id->host) + 8], index[20],
-      label[24];
+      label[24], keyid[257];
   const char *heading, *detail_line = NULL;
   if (is_sig) {
     if (!ssh_sig_parse(msg->challenge_hidden.bytes,
@@ -121,6 +125,18 @@ static bool ssh_request_prompt(const SignIdentity *msg, SshView *claimed,
     heading = sig->kind == SSH_SIG_GIT ? _("Sign Git data?")
                                        : _("Sign message?");
     detail_line = label;
+  } else if (!export_only && ssh_cert_parse(msg->challenge_hidden.bytes,
+                                            msg->challenge_hidden.size,
+                                            cert)) {
+    *is_cert = true;
+    if (cert->key_id.n >= sizeof(keyid))
+      return false;
+    memcpy(keyid, cert->key_id.p, cert->key_id.n);
+    keyid[cert->key_id.n] = 0;
+    if (oledStringWidth(keyid, FONT_STANDARD) > OLED_WIDTH)
+      return false;
+    heading = _("Sign certificate?");
+    detail_line = keyid;
   } else if (!export_only) {
     if (!ssh_login_parse(msg->challenge_hidden.bytes,
                          msg->challenge_hidden.size, id->user,
@@ -171,8 +187,10 @@ void fsm_msgSignIdentity(const SignIdentity *msg) {
 
   SshView claimed = {NULL, 0};
   SshSig sshsig = {SSH_SIG_GIT, {NULL, 0}};
+  SshCert sshcert = {0};
+  bool is_cert = false;
   if (msg->has_ecdsa_curve_name && ssh_login_algorithm(msg->ecdsa_curve_name)) {
-    if (!ssh_request_prompt(msg, &claimed, &sshsig)) {
+    if (!ssh_request_prompt(msg, &claimed, &sshsig, &sshcert, &is_cert)) {
       fsm_sendFailure(FailureType_Failure_DataError, _("Invalid SSH request"));
       layoutHome();
       return;
@@ -219,8 +237,23 @@ void fsm_msgSignIdentity(const SignIdentity *msg) {
       layoutHome();
       return;
     }
-    layoutProgressSwipe(claimed.n || sshsig.digest.n ? _("Signing")
-                                                  : _("Exporting"),
+    if (is_cert) {
+      // Derive this device's public key, then require the certificate
+      // to name it as its signing CA.
+      SshView none = {NULL, 0};
+      if (!ssh_login_key_matches(seed, hash, msg->ecdsa_curve_name, &ws, resp,
+                                 none) ||
+          sizeof(resp->public_key.bytes) != sshcert.signature_key.n ||
+          memcmp(resp->public_key.bytes, sshcert.signature_key.p,
+                 sshcert.signature_key.n) != 0) {
+        fsm_sendFailure(FailureType_Failure_DataError, _("CA key mismatch"));
+        layoutHome();
+        return;
+      }
+    }
+    layoutProgressSwipe(claimed.n || sshsig.digest.n || is_cert
+                            ? _("Signing")
+                            : _("Exporting"),
                         0);
     // Sign directly into the response: separate public key / signature
     // buffers would overflow the device RAM.
