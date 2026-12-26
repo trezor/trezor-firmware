@@ -66,6 +66,15 @@ trap explain EXIT
 # A loaded machine can take longer than the simulator's default 120 s for one
 # result (the double glitch's longest runs).
 export FAULT_SIM_RESULT_TIMEOUT=${FAULT_SIM_RESULT_TIMEOUT:-900}
+# One simulator campaign into its log. A campaign that stops (a result
+# timeout on a slow runner) is noted in its log and does not end the
+# script: its log then has no "Successful attacks" line, and summarize.py
+# reports it (a gated one: FAIL, no verdict).
+campaign() {
+  local log=$1
+  shift
+  "$FS" "$@" > "$log" 2>&1 || echo "fault_simulator exited with $?" >> "$log"
+}
 
 STEP="the stubs (build_stubs.py)"
 python3 "$HERE/build_stubs.py" "$CC_JSON" "$OUT/stubs" "${STUBS_OPT[@]}"
@@ -75,10 +84,10 @@ cd "$OUT"
 STEP="the simulator's campaigns"
 for prop in "${PROPS[@]}"; do
   for cls in glitch regbf regfld cmdbf; do
-    "$FS" -c "$prop.json5" --class single "$cls" -r > "${prop}_$cls.log" 2>&1
+    campaign "${prop}_$cls.log" -c "$prop.json5" --class single "$cls" -r
   done
 done
-"$FS" -c leak.json5 --faults glitch_1 glitch_1 -r > leak_double_g1.log 2>&1
+campaign leak_double_g1.log -c leak.json5 --faults glitch_1 glitch_1 -r
 # The deterministic sweep (glitch_sweep.py): 1-8 skipped instructions at the
 # first and last execution of every address of the step, and pairs of single
 # skips, the second within the PAIRS instructions after the first.
@@ -135,10 +144,10 @@ STEP="the final step's campaigns"
   cd "$FOUT"
   for prop in "${PROPS[@]}"; do
     for cls in glitch regbf regfld cmdbf; do
-      "$FS" -c "$prop.json5" --class single "$cls" -r > "${prop}_$cls.log" 2>&1
+      campaign "${prop}_$cls.log" -c "$prop.json5" --class single "$cls" -r
     done
   done
-  "$FS" -c leak.json5 --faults glitch_1 glitch_1 -r > leak_double_g1.log 2>&1
+  campaign leak_double_g1.log -c leak.json5 --faults glitch_1 glitch_1 -r
   "${PY[@]}" "$HERE/glitch_sweep.py" "$FOUT" sweep_glitch.log --pairs "$PAIRS" sweep_pairs.log
   "${PY[@]}" "$HERE/glitch_sweep.py" "$FOUT" sweep_glitch_zero.log --pairs "$PAIRS" \
     sweep_pairs_zero.log --zero-page

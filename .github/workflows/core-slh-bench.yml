@@ -319,6 +319,8 @@ jobs:
             ${{ runner.temp }}/fisim/*.json5
             ${{ runner.temp }}/fisim/meta.json
             ${{ runner.temp }}/fisim/summary.md
+            ${{ runner.temp }}/fisim/final/*.log
+            ${{ runner.temp }}/fisim/final/summary_final.md
           retention-days: 30
         if: always()
 
