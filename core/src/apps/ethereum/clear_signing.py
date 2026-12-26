@@ -352,34 +352,47 @@ class FormattedValue:
 
     def __init__(
         self,
-        formatted_value: str | AboveThreshold | None,
+        value: str | AboveThreshold,
         token: EthereumTokenInfo | None = None,
         token_address: AnyBytes | None = None,
         other_chain: str | None = None,
     ) -> None:
-        self.formatted_value = formatted_value
+        if value is None:
+            # Handling all unresolved values here.
+            raise InvalidFormatDefinition
+        self.values = [value]
         # `UNKNOWN_TOKEN` if the token is not known. None for the native
         # currency, and when the value is not a token amount.
-        self.token = token
+        self.tokens = [token]
         # The address of the token, so only set when there is a token:
         # `token is None` implies `token_address is None`.
         assert token is not None or token_address is None
-        self.token_address = token_address
-        self.other_chain = other_chain  # None = same chain as transaction
+        self.token_addresses = [token_address]
+        self.other_chains = [other_chain]  # None = same chain as transaction
 
-    def is_unknown_token(self) -> bool:
+    @staticmethod
+    def merge(elements: list["FormattedValue"]) -> "FormattedValue":
+        """Merge the formatted elements of an array, in order."""
+        merged = FormattedValue("")
+        merged.values = [v for e in elements for v in e.values]
+        merged.tokens = [t for e in elements for t in e.tokens]
+        merged.token_addresses = [a for e in elements for a in e.token_addresses]
+        merged.other_chains = [c for e in elements for c in e.other_chains]
+        return merged
+
+    def is_unknown_token(self, index: int) -> bool:
         from .tokens import UNKNOWN_TOKEN
 
-        return self.token is UNKNOWN_TOKEN
+        return self.tokens[index] is UNKNOWN_TOKEN
 
-    def text(self) -> str | None:
-        """The value to display. An amount above the threshold is shown as
-        its message."""
+    def text(self) -> str:
+        """The values to display, one per line. An amount above the threshold is
+        shown as its message."""
         from trezor.ui.layouts.properties import AboveThreshold
 
-        if isinstance(self.formatted_value, AboveThreshold):
-            return self.formatted_value.message
-        return self.formatted_value
+        return "\n".join(
+            [v.message if isinstance(v, AboveThreshold) else v for v in self.values]
+        )
 
     def to_properties(
         self, label: str, network: EthereumNetworkInfo
@@ -387,31 +400,41 @@ class FormattedValue:
         """The properties to confirm for this value, as the field `label`:
         the value itself and the details that a token amount needs to be
         safely confirmed, ie. the address of an unknown token and the chain of
-        a token on another chain (`network` is the transaction's)."""
+        a token on another chain (`network` is the transaction's).
+
+        The details are only added to a single value for now TODO. Among several values, an
+        unknown token is flagged only by its raw "Wei UNKN" amount line."""
         properties: list[StrPropertyType] = [(label, self.text(), None)]
+
+        if len(self.values) != 1:
+            return properties
+
+        token = self.tokens[0]
+        token_address = self.token_addresses[0]
+        other_chain = self.other_chains[0]
 
         # TODO: This extra "unknown token" property can be moved to the menu, when this field is being displayed.
         # That would need to call `confirm_properties` separately. Also a tiny design issue that the user is not prompted to know that they can know more info about this unknown token.
         # The spec does ask (rightly so) to warn for unknown tokens. We can consider chaning the colour to yellow for whenever we have an unknown token.
 
         # Unknown token, show its address
-        if self.is_unknown_token() and self.token_address is not None:
+        if self.is_unknown_token(0) and token_address is not None:
             properties.append(
                 (
                     f"{TR.words__address} ({TR.ethereum__unknown_token})",
-                    address_from_bytes(self.token_address, network),
+                    address_from_bytes(token_address, network),
                     None,
                 )
             )
 
         # Token on another chain, show chain name (or id)
-        if self.other_chain is not None:
+        if other_chain is not None:
             chain_label = TR.words__chain
-            if self.is_unknown_token():
+            if self.is_unknown_token(0):
                 chain_label = f"{chain_label} ({TR.ethereum__unknown_token})"
-            elif self.token is not None:
-                chain_label = f"{chain_label} ({self.token.symbol})"
-            properties.append((chain_label, self.other_chain, None))
+            elif token is not None:
+                chain_label = f"{chain_label} ({token.symbol})"
+            properties.append((chain_label, other_chain, None))
 
         return properties
 
@@ -532,9 +555,7 @@ class AddressNameFormatter(FieldFormatter):
         defs: Definitions,
         path_walker: PathWalker,
     ) -> FormattedValue:
-        if address is None:
-            return FormattedValue(None)
-        elif isinstance(address, str):
+        if isinstance(address, str):
             return FormattedValue(address)
         else:
             if not isinstance(address, bytes):
@@ -569,16 +590,13 @@ class AmountFormatter(FieldFormatter):
         defs: Definitions,
         _path_walker: PathWalker,
     ) -> FormattedValue:
-        if amount is None:
-            return FormattedValue(None)
-        else:
-            if not isinstance(amount, int):
-                raise InvalidFormatDefinition
+        if not isinstance(amount, int):
+            raise InvalidFormatDefinition
 
-            # Note: we are passing None rather than `_token`
-            # to `format_ethereum_amount` because this formatter
-            # is meant to be used with native ETH amounts
-            return FormattedValue(format_ethereum_amount(amount, None, defs.network))
+        # Note: we are passing None rather than `_token`
+        # to `format_ethereum_amount` because this formatter
+        # is meant to be used with native ETH amounts
+        return FormattedValue(format_ethereum_amount(amount, None, defs.network))
 
 
 class TokenAmountFormatter(FieldFormatter):
@@ -606,9 +624,6 @@ class TokenAmountFormatter(FieldFormatter):
         from trezor.ui.layouts.properties import AboveThreshold
 
         from .tokens import UNKNOWN_TOKEN
-
-        if amount is None:
-            return FormattedValue(None)
 
         if not isinstance(amount, int):
             raise InvalidFormatDefinition
@@ -706,34 +721,31 @@ class UnitFormatter(FieldFormatter):
         _definitions: Definitions,
         _path_walker: PathWalker,
     ) -> FormattedValue:
-        if value is None:
-            return FormattedValue(None)
+        if not isinstance(value, int):
+            raise InvalidFormatDefinition
+
+        scaled_value = value / (10**self.decimals)
+
+        if not self.prefix or scaled_value == 0:
+            return FormattedValue(f"{scaled_value:g}{self.base}")
+
+        si_prefixes = {12: "T", 9: "G", 6: "M", 3: "k", 0: "", -3: "m"}
+
+        temp_val = abs(scaled_value)
+        exponent = 0
+        if temp_val >= 1:
+            while temp_val >= 1000 and exponent < 12:
+                temp_val /= 1000
+                exponent += 3
         else:
-            if not isinstance(value, int):
-                raise InvalidFormatDefinition
+            while temp_val < 1 and exponent > -3:
+                temp_val *= 1000
+                exponent -= 3
 
-            scaled_value = value / (10**self.decimals)
+        significand = scaled_value / (10**exponent)
+        prefix_symbol = si_prefixes.get(exponent, "")
 
-            if not self.prefix or scaled_value == 0:
-                return FormattedValue(f"{scaled_value:g}{self.base}")
-
-            si_prefixes = {12: "T", 9: "G", 6: "M", 3: "k", 0: "", -3: "m"}
-
-            temp_val = abs(scaled_value)
-            exponent = 0
-            if temp_val >= 1:
-                while temp_val >= 1000 and exponent < 12:
-                    temp_val /= 1000
-                    exponent += 3
-            else:
-                while temp_val < 1 and exponent > -3:
-                    temp_val *= 1000
-                    exponent -= 3
-
-            significand = scaled_value / (10**exponent)
-            prefix_symbol = si_prefixes.get(exponent, "")
-
-            return FormattedValue(f"{significand:g}{prefix_symbol}{self.base}")
+        return FormattedValue(f"{significand:g}{prefix_symbol}{self.base}")
 
 
 class RawFormatter(FieldFormatter):
@@ -752,9 +764,7 @@ class RawFormatter(FieldFormatter):
         _definitions: Definitions,
         _path_walker: PathWalker,
     ) -> FormattedValue:
-        if value is None:
-            return FormattedValue(None)
-        elif isinstance(value, str):
+        if isinstance(value, str):
             return FormattedValue(value)
         elif isinstance(value, (bytes, bytearray)):
             return FormattedValue(value.hex())
@@ -780,8 +790,6 @@ class DateFormatter(FieldFormatter):
     ) -> FormattedValue:
         from trezor.strings import format_timestamp
 
-        if value is None:
-            return FormattedValue(None)
         if isinstance(value, (bytes, bytearray)):
             # a sliced word, e.g. `goodUntil.[-4:]`: big-endian seconds
             value = int.from_bytes(value, "big")
@@ -800,8 +808,6 @@ class DurationFormatter(FieldFormatter):
         _definitions: Definitions,
         _path_walker: PathWalker,
     ) -> FormattedValue:
-        if value is None:
-            return FormattedValue(None)
         if isinstance(value, bytes):
             # a sliced word, e.g. `deadline.[-4:]`: big-endian seconds
             value = int.from_bytes(value, "big")
@@ -823,8 +829,6 @@ class ChainIdFormatter(FieldFormatter):
         defs: Definitions,
         path_walker: PathWalker,
     ) -> FormattedValue:
-        if value is None:
-            return FormattedValue(None)
         # only (u)int values; rejects bytes slices, bools, 0, > uint64
         chain_id = _validate_chain_id(value)
         if chain_id == _validate_chain_id(path_walker(ContainerPath.ChainId)):
@@ -945,8 +949,6 @@ class EnumFormatter(FieldFormatter):
         _definitions: Definitions,
         _path_walker: PathWalker,
     ) -> FormattedValue:
-        if value is None:
-            return FormattedValue(None)
         if isinstance(value, (bytes, bytearray)):
             # byte sliced to be read as an int
             value = int.from_bytes(value, "big")
@@ -988,31 +990,23 @@ async def _format_field_value(
     """Format a field value.
 
     When the field's path resolves to an array (a `list`), the formatter is
-    applied to each element and the rendered values are joined with newlines,
-    so the field is shown as one value per line - eg. an `amount.[]` field over
-    `[1, 2]` renders as "1 token\n2 token". This works for any formatter pointed
-    at an array (amount, address, raw, ...). A non-list value is formatted
-    directly.
-
-    No token is returned for an array: an unknown token is flagged only by its
-    raw "Wei UNKN" amount line, without the address and chain rows that
-    `_handle_generic_ui` adds for a single value.
+    applied to each element and the result has one value per element, shown as
+    one value per line - eg. an `amount.[]` field over `[1, 2]` renders as
+    "1 TOKEN\n2 TOKEN". This works for any formatter pointed at an array (amount,
+    address, raw, ...). A non-list value is formatted directly.
 
     Only flat arrays of formattable leaves are handled."""
     if not isinstance(value, list):
         return await formatter.format(value, msg, defs, path_walker)
 
-    lines: list[str] = []
+    elements: list[FormattedValue] = []
     for i, element in enumerate(value):
-        result = await formatter.format(
-            element, msg, defs, _element_walker(path_walker, i, len(value))
+        elements.append(
+            await formatter.format(
+                element, msg, defs, _element_walker(path_walker, i, len(value))
+            )
         )
-        line = result.text()
-        if line is None:
-            # Raise if any member returns None.
-            raise InvalidFormatDefinition
-        lines.append(line)
-    return FormattedValue("\n".join(lines))
+    return FormattedValue.merge(elements)
 
 
 # https://eips.ethereum.org/EIPS/eip-7730#context-section
@@ -1591,10 +1585,6 @@ class DisplayFormat:
                 formatted = await _format_field_value(
                     formatter, value, msg, defs, get_value_for_path
                 )
-                text = formatted.text()
-                if text is None:
-                    # unresolved value: must not be silently skipped as empty
-                    raise InvalidFormatDefinition
             except Exception as e:
                 if __debug__:
                     from trezor import log
@@ -1607,7 +1597,7 @@ class DisplayFormat:
                     )
                 raise
 
-            if not text:
+            if not formatted.text():
                 # nothing to show (e.g. an empty array): skip the field entirely
                 continue
 
@@ -1900,13 +1890,14 @@ async def _expand_one_subcall(
     rows.extend(chain_rows())
     for inner_field in inner_fields:
         value = inner_field.value
-        if (
-            value.is_unknown_token()
-            and value.other_chain is None
-            and chain_id != msg.chain_id
-        ):
-            # name the chain, so that it can be shown next to the token
-            value.other_chain = _chain_label(inner_defs.network, chain_id)
+        for i, inner_chain in enumerate(value.other_chains):
+            if (
+                value.is_unknown_token(i)
+                and inner_chain is None
+                and chain_id != msg.chain_id
+            ):
+                # name the chain, so that it can be shown next to the token
+                value.other_chains[i] = _chain_label(inner_defs.network, chain_id)
         # Ignoring inner bundling for now. TODO
         rows.append(RenderedField(f"({subcall}) {inner_field.label}", value))
     return rows
@@ -2006,16 +1997,17 @@ async def _handle_approve(
         raise InvalidFormatDefinition
 
     arg0_raw_value = args[0]
-    recipient_addr = fields[0].value.formatted_value
-    if fields[0].label != "Spender":
+    spender = fields[0].value
+    if fields[0].label != "Spender" or len(spender.values) != 1:
         raise InvalidFormatDefinition
+    recipient_addr = spender.values[0]
 
     assert isinstance(arg0_raw_value, bytes)
     assert isinstance(recipient_addr, str)
 
     arg1_raw_value = args[1]
     amount = fields[1].value
-    if fields[1].label != "Amount":
+    if fields[1].label != "Amount" or len(amount.values) != 1:
         raise InvalidFormatDefinition
 
     assert isinstance(arg1_raw_value, int)
@@ -2030,14 +2022,14 @@ async def _handle_approve(
 
     await require_confirm_approve(
         recipient_addr,
-        amount.formatted_value,
+        amount.values[0],
         recipient_str,
         msg.address_n,
         maximum_fee,
         fee_items,
         msg.chain_id,
         defs.network,
-        amount.token or defs.get_token(contract_address),
+        amount.tokens[0] or defs.get_token(contract_address),
         contract_address,
         is_revoke,
         bool(msg.chunkify),
@@ -2070,17 +2062,18 @@ async def _handle_transfer(
     if len(args) != 2 or len(fields) != 2:
         raise InvalidFormatDefinition
 
-    recipient_addr = fields[0].value.formatted_value
-    if fields[0].label != "To":
+    recipient = fields[0].value
+    if fields[0].label != "To" or len(recipient.values) != 1:
         raise InvalidFormatDefinition
+    recipient_addr = recipient.values[0]
 
     assert isinstance(recipient_addr, str)
 
     arg1_raw_value = args[1]
     amount = fields[1].value
-    value = amount.formatted_value
-    if fields[1].label != "Amount":
+    if fields[1].label != "Amount" or len(amount.values) != 1:
         raise InvalidFormatDefinition
+    value = amount.values[0]
 
     assert isinstance(arg1_raw_value, int)
     assert isinstance(value, str)
@@ -2102,7 +2095,7 @@ async def _handle_transfer(
             fee_items,
             msg.chain_id,
             defs.network,
-            amount.token or defs.get_token(contract_address),
+            amount.tokens[0] or defs.get_token(contract_address),
             address_from_bytes(contract_address, defs.network),
         )
     else:
@@ -2113,7 +2106,7 @@ async def _handle_transfer(
             msg.address_n,
             maximum_fee,
             fee_items,
-            amount.token or defs.get_token(contract_address),
+            amount.tokens[0] or defs.get_token(contract_address),
             is_send=True,
             chunkify=bool(msg.chunkify),
             native_amount=native_amount,
