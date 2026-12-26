@@ -1617,7 +1617,7 @@ class DisplayFormat:
                 )
             )
 
-        return parameters, fields
+        return parameters, reorder_bundled_fields(fields)
 
     @classmethod
     def from_encoded(cls, encoded: AnyBytes) -> Self:
@@ -1702,6 +1702,24 @@ async def find_display_format(
             return display_format
 
     return None
+
+
+def reorder_bundled_fields(fields: list[RenderedField]) -> list[RenderedField]:
+    """Assuming no calldata formatter fields for now.
+    i.e. all fields in a bundle should have the same number of values.
+
+    Assumption holds true today in the registry but it may not in future.
+
+    TODO: With subcall fields, their index will be used to make each subcall
+    into one atomic field bundle.
+    NOTE: Unknown token/chain fields are added in UI so they are not affected by
+    bundling. They will be added in-place, as expected.
+
+    We assume the bundles can be very scattered. (Shouldn't be true for our
+    definitions though) They are all ordered at the first occurrence of the bundle.
+    """
+    # TODO: not implemented yet, the fields are returned in their original order
+    return fields
 
 
 async def _expand_calldata_field(
