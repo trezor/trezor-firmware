@@ -216,10 +216,17 @@ def _walk(start: AnyValue, steps: tuple[PathStep, ...]) -> AnyValue:
                     p = p[step]
                 elif isinstance(step, tuple) and len(step) in (1, 2):
                     # steps encoded as tuples represent slices... [a:b] or [a:]
-                    if len(step) == 1:
-                        p = p[step[0] :]
-                    else:
-                        p = p[step[0] : step[1]]
+                    size = len(p)
+                    low = step[0]
+                    high = step[1] if len(step) == 2 else size
+                    if low < 0:
+                        low += size
+                    if high < 0:
+                        high += size
+                    # Python clips an out-of-range slice instead of raising
+                    if not 0 <= low <= high <= size:
+                        raise InvalidFormatDefinition
+                    p = p[low:high]
                 else:
                     raise InvalidFormatDefinition
             except (IndexError, TypeError):
