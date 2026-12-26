@@ -514,12 +514,11 @@ __attribute__((cmse_nonsecure_entry)) void smcall_invoke(
   // A signer operation owns the HASH engine and the signer's state until it
   // returns. A non-secure interrupt may call in meanwhile (the USB
   // interrupt refreshes the random delays on every packet): calls that do
-  // not touch the HASH engine run; one that would (image hashing) is
+  // not touch the HASH engine run; one that would (boot image hashing) is
   // refused, and the signer's own entry refuses itself (its busy word).
+  // The firmware hash (fwutils.c) is BLAKE2s in software: it runs.
   if (slh_bench_active() && (smcall == SMCALL_BOOT_IMAGE_CHECK ||
-                             smcall == SMCALL_BOOT_IMAGE_REPLACE ||
-                             smcall == SMCALL_FIRMWARE_HASH_START ||
-                             smcall == SMCALL_FIRMWARE_HASH_CONTINUE)) {
+                             smcall == SMCALL_BOOT_IMAGE_REPLACE)) {
     system_exit_fatal("HASH call during signing", __FILE__, __LINE__);
   }
 #endif
