@@ -2089,6 +2089,60 @@ class TestEthereumClearSigning(unittest.TestCase):
                     )
                 )
 
+    def _parse_from_field(self, address_n, formatter):
+        """Rows of a display format whose only field shows `@.from`."""
+        display_format = DisplayFormat(
+            binding_context=None,
+            func_sig=b"\x00\x00\x00\x00",
+            intent="Test",
+            parameter_definitions=[],
+            field_definitions=[
+                FieldDefinition(ContainerPath.From, "Sender", formatter)
+            ],
+        )
+        _, fields = await_result(
+            display_format.parse_calldata(
+                memoryview(b""), self._msg(address_n=address_n), self._defs()
+            )
+        )
+        return [_row(field) for field in fields]
+
+    def test_container_from_standard_path(self):
+        # `@.from` is shown as the account label
+        self.assertEqual(
+            self._parse_from_field([H_(44), H_(60), H_(0), 0, 1], AddressNameFormatter),
+            [("Sender", "ETH #2")],
+        )
+
+    def test_container_from_non_standard_path(self):
+        # No account label (possible with safety checks disabled): the path is
+        # shown, the field must not be skipped as empty.
+        for address_n, expected in (
+            ([H_(44), H_(60), H_(5), 0, 7, 1], "m/44'/60'/5'/0/7/1"),
+            # account out of range
+            ([H_(44), H_(60), H_(101), 0, 0], "m/44'/60'/101'/0/0"),
+        ):
+            for formatter in (AddressNameFormatter, RawFormatter):
+                self.assertEqual(
+                    self._parse_from_field(address_n, formatter),
+                    [("Sender", expected)],
+                )
+
+    def test_container_from_too_short_path(self):
+        # neither a label nor a path to show: not clear-signable
+        for address_n in ([], [H_(44)]):
+            with self.assertRaises(InvalidFormatDefinition):
+                self._parse_from_field(address_n, AddressNameFormatter)
+
+    def test_unresolved_value_not_skipped(self):
+        # Only an empty string is skipped, a value formatted as None is an error.
+        class NoneFormatter(RawFormatter):
+            async def format(self, value, msg, defs, path_walker):
+                return FormattedValue(None)
+
+        with self.assertRaises(InvalidFormatDefinition):
+            self._parse_from_field([H_(44), H_(60), H_(0), 0, 0], NoneFormatter)
+
     def test_calldata_inner_failure_degrades_to_raw(self):
         # An inner display format exists but cannot be rendered (it references
         # `@.value`, unresolvable in a subcall) -> the subcall degrades to the

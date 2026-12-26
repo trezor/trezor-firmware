@@ -1516,9 +1516,13 @@ class DisplayFormat:
                     return bytes_from_address(msg.to)
                 if path == ContainerPath.From:
                     # Conditional visibility check not required.
-                    # Sending account label is fine.
-                    account, _ = get_account_and_path(msg.address_n)
-                    return account
+                    # Sending account label is fine. Non-standard paths have no
+                    # label: show the path instead.
+                    account, account_path = get_account_and_path(msg.address_n)
+                    sender = account or account_path
+                    if sender is None:
+                        raise InvalidFormatDefinition
+                    return sender
                 elif path == ContainerPath.Value:
                     return int.from_bytes(msg.value, "big")
                 else:
@@ -1564,6 +1568,10 @@ class DisplayFormat:
                 formatted = await _format_field_value(
                     formatter, value, msg, defs, get_value_for_path
                 )
+                text = formatted.text()
+                if text is None:
+                    # unresolved value: must not be silently skipped as empty
+                    raise InvalidFormatDefinition
             except Exception as e:
                 if __debug__:
                     from trezor import log
@@ -1576,7 +1584,7 @@ class DisplayFormat:
                     )
                 raise
 
-            if not formatted.text():
+            if not text:
                 # nothing to show (e.g. an empty array): skip the field entirely
                 continue
 
