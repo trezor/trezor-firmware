@@ -85,6 +85,64 @@ it in the table.
 | [HASH peripheral guard](surroundings.md#the-hash-peripheral) | another user of the engine mid-signature | on | small | none | none | a misuse stops the device |
 | [Stack scrub](surroundings.md#the-stack-scrub) | secrets left on the stack | on | small | small | none | none |
 
+## Evidence and cost per countermeasure
+
+Who recommends each countermeasure, what shows it is needed, and what it
+costs. Time: Safe 7 (T3W1), interrupts on, 128s, both passes; flash: T3W1
+secmon images built with each switch changed alone (2026-12-26,
+`slh_rust_footprint.py --map`: the C framework parts and the Rust signer
+with its glue, primitives and builtins).
+
+| countermeasure | recommended by | evidence that it is needed | time | flash C / Rust | switch (default) |
+|---|---|---|--:|--:|---|
+| redundancy (two passes, per-root comparison) | BIP 363 (MUST), RFC 9814 (MAY), Genêt 2018 and 2023, Castelnovi et al. 2018 | without: 16.2% of blind glitches give an exploitable signature, about 2^9 signing requests then a forgery (Li et al. 2026); with: no single faulty computation is released (host tests, fault simulation) | ×2 (128s C: 3.2 → 6.5 s) | 2,148 / 2,768 | `SLH_REDUNDANCY` (per-root) |
+| digests that cannot be skipped (bytes absorbed) | this work | without: three skipped `sha256_Update` calls release the unit (`call_skips.py --real-digest`) | ~0 | 60 / 78 | always on |
+| copy check | this work (fault simulation) | without: 7 single glitches release the unit, the only single-fault route found ([testing](testing.md#without-a-countermeasure)) | < 0.2% | 124 / 112 | `SLH_HARDEN_COPY` (on) |
+| verdict words, reads from memory, release token | this work (fault simulation) | the simulation found three single-skip holes while they were built, all fixed | < 0.2% | base | always on |
+| final verification (the verdict as folds) | RFC 9814 and Genêt 2023: verification alone is not enough for SLH-DSA (here it is a further layer) | closes the block route (three skipped digests and a corrupted block reach the caller's buffer, refused only at the end); the fold verdict leaves no route of one or two skips ([recomputation](recomputation.md#the-finished-signature-verified)) | ≤ 0.7% (measured 47 ms C, 4 ms Rust: at the noise) | 292 / 562 | `SLH_FINAL_VERIFY` (on) |
+| infective release | Gierlichs, Schmidt, Tunstall 2012 | without: 2 pairs of single skips and 1 double glitch release the unit | 1.2% | 276 / 258 | `SLH_HARDEN_INFECT` (on) |
+| unit counts in the verdict | this work | no route found without them | ~0 | 88 / 60 | `SLH_HARDEN_COUNTS` (on): a candidate to drop |
+| poison | this work | acts in the signature-recomputation modes only | 0 | 0 (default mode) | `SLH_HARDEN_POISON` |
+| shuffles: FORS order, WOTS order, leaf order, chain order | Prest and Thillard 2024 | the same fault in both passes: 88.6% → 0.5% of fault pairs; without each one: 7.8%, 1.1%, 2.8%, 0.8% ([shuffles](shuffles.md)) | 0.6% (all four) | 176/278, 96/168, 588/654, 116/156 | `SLH_SHUFFLE_*` (on) |
+| random delays | Saß, Mitev, Sadeghi 2023 (random delays: two-fault success 100× lower); smartcard practice (Coron, Kizhvatov 2009/2010; Tunstall, Benoit 2007) | the platform's RDI already randomises distant timing (below); the shuffles cover the same fault twice | up to ~50 ms a pass (estimate) | +104 / +494 | `SLH_RANDOM_DELAYS` (off) |
+| WOTS digits and positions decoded twice | this work (independent review) | without: the same fault in both passes and the verifier is released and not counted (host tests, C and Rust); with: six faults instead of three ([attacks](attacks.md#deterministic-faults-in-every-computation)) | ~0.1 ms (estimate) | 812 / 768 | `SLH_DECODE_TWICE` (on) |
+| SRAM2 ECC flags read | Wagner et al. 2024 (laser bit flips, 50-80% a shot) | before: a two-bit flip went unnoticed; now refused and counted ([memory errors](surroundings.md#memory-errors)) | ~0 | 24 + 168 (STM32U5 file) / 96 | `SLH_MEMORY_CHECK` (on) |
+| lockout per boot (3) | Li et al. (the attacks repeat glitches) | bounds the tries of one boot; a reset clears it | 0 | 52 / 110 | `SLH_HARDEN_LOCKOUT` (on) |
+| count every refusal | this work (fault simulation) | without: 1,405 of 7,864 glitches end in a refusal that is not counted (T3B1 kernel); with it: 20 of 4,992 (T3W1 secmon; not the same world) | 0 | 36 / 84 | `SLH_COUNT_REFUSALS` (off; recommended for production) |
+| persistent lockout (10 a wipe) | this work; the review | the only bound across resets; without counting attempts an attacker still succeeds before it locks 72-89% of the time at 12-20% a shot ([attacks](attacks.md#deterministic-faults-in-every-computation)) | one counter write a detection | 48 / not wired in Rust | `SLH_FAULT_STORE` (off; needs the Optiga) |
+| stack scrub | this work (Unicorn) | without: 729 B of the signer's frames were left below the scrub | 0.2 ms | 92 | always on |
+| cached top tree checked, HASH guard, message checked | this work | a wrong cache never leaves; no other HASH user mid-signature; a changed message is refused | ~0 | small | always on |
+
+### Random delays and the platform's RDI
+
+Neither FIPS 205, RFC 9814 nor BIP 363 asks for random delays; BIP 363
+asks for redundancy ("MUST use fault countermeasures, such as computing
+intermediate XMSS roots twice"), RFC 9814 allows it. Saß, Mitev and Sadeghi
+(USENIX Security 2023) measured random delays of 0-9 cycles before
+security-critical assignments making a two-fault voltage attack 100×
+less likely; in smartcards random delays are a standard countermeasure,
+mostly against side channels.
+
+Trezor already has them below the signer: RDI (`sec/random_delays`, on by
+default in secmon and the kernel, so also while secmon signs, and in every
+benchmark here) waits 30 + s + r cycles in an interrupt every 1 ms, s
+drawn per session (0-255), r per tick (0-255); `wait_random()` is a
+self-checking random delay (the USB code). What that leaves for the
+signer's own delays (analysis of the code, not measured):
+
+| attacker | RDI alone | with `SLH_RANDOM_DELAYS` |
+|---|---|---|
+| shot timed from a step boundary, target 0.1-0.6 s later (a layer's root hash) | 100-600 ticks: spread σ ≈ 74·√N cycles (about 4.6 µs at N = 100) against a window of about one cycle (6 ns): roughly 1 in 2,000 a shot | up to 2^15 dummy hashes a pass more |
+| shot timed from a step boundary, target a few µs later (the WOTS digits) | a tick falls in between under 1% of the time: the timing is fixed | up to 2^8 dummy hashes before the unit: about 1 in 256 |
+| triggered on the power or EM pattern of the target | no help | no help (the dummy-hash burst is a pattern of its own) |
+
+The shuffle model agrees for the same fault in both passes: no shuffles
+88.6%, the four shuffles 0.5%, no shuffles with random delays 0.0% (95%:
+0 to 0.4). With RDI against distant triggers, the shuffles against the
+same fault twice, and decode-twice for the digits and positions (the
+targets with fixed timing), leaving `SLH_RANDOM_DELAYS` off is defensible;
+the case rests on this analysis, not on a measurement.
+
 ## Pending
 
 | item | why it matters | state |
