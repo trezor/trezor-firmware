@@ -110,7 +110,9 @@ static void hash_processor_sha256_calc_dma(const uint8_t *data, uint32_t len,
 void hash_processor_sha256_calc(const uint8_t *data, uint32_t len,
                                 uint8_t *hash) {
   HASH_NOT_SIGNING();
-  if (((uint32_t)data & 0x3) == 0) {
+  // The DMA path writes the digest with its last chunk: an empty input has
+  // none, and would leave hash untouched. It goes the polled way.
+  if (((uint32_t)data & 0x3) == 0 && len > 0) {
     hash_processor_sha256_calc_dma(data, len, hash);
   } else {
     HAL_HASHEx_SHA256_Start(&hhash, (uint8_t *)data, len, hash, 1000);
