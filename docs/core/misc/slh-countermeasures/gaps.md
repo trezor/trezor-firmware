@@ -174,21 +174,36 @@ a = 10, 2^20-2^23 kept leaves) need about 2,000 glitched signatures and
 aiming every signature at one instance costs 2^45-2^66 hashes a query:
 nothing in practice.
 
-**Fix: R derived again (`SLH_R_TWICE`).** At the switch to pass 2 the
-signer derives R again from SK.prf, opt_rand (kept in the session) and the
-message, through its own call, and compares it with the R pass 1 used and
-with the R in the signature; the difference is folded into the verdict and
-the release token, so one skipped comparison does not release. The stack
-buffer starts poisoned and an R equal to the poison refuses. A fault must
-now hit both derivations alike: the same code twice, minutes apart in a
-stepped signature, with the random delays between.
+**Fix: R derived again (`SLH_R_TWICE`, Rust `r-twice`; on in the
+whole-signature redundant modes).** At the switch to pass 2 the signer
+derives R again from scratch, through its own calls: SK.prf and opt_rand
+are kept in the session for it, the base (PRF_msg, or ZIP 274's keyed
+state) is rebuilt, and the candidate pass 1 found (grinding) applied
+again. The result is compared with the R pass 1 used and with the R the
+signature holds (read through the mask, G1); the difference, as a word
+that is 0 only when all three agree, enters the final check's verdict and
+the release token and counts as a fault. Both derivations write into
+buffers poisoned with different values, so a skipped derivation or copy
+on either side does not repeat on the other. A fault must now hit both
+derivations alike: the same code twice, minutes apart in a stepped
+signature, with the random delays between.
+
+- **Tests:** the first derivation skipped (host-test bit 128) is refused
+  and counted; with the check off (`SLH_R_TWICE=0`, `no-r-twice`) the same
+  skip releases a valid signature under the poison's R: the gap
+  (`test_slh_sign` `r_twice_test`, `tests/faults.rs` `r_twice`).
+- **Not covered:** the interleaved mode (its two passes' digests are
+  derived back to back at begin and it has no final check to fold into);
+  SK.prf faulted where the caller loads the key, which both derivations
+  read (a check value over the key at load is a production interface
+  requirement, G15). Drawing opt_rand in the signer (hedged signing)
+  would also cover the variant where only SK.prf's absorption is skipped.
 
 Cost: one more PRF_msg: for the SHA-2 sets an HMAC-SHA-256 over
 opt_rand ‖ message, 4 compressions for a 32-byte message plus one per 64
 bytes more (BLAKE2b and Keccak alike for Bonsai and leanSPHINCS); with
-grinding (pruned sets) the base is derived again, not the candidates. Next
-to a signature of millions of compressions: nothing measurable in time;
-the flash is the comparison and its fold. Measured: [cost](#cost).
+grinding the base is derived again, not every candidate. SK.prf, opt_rand,
+the candidate and the difference in the session. Measured: [cost](#cost).
 
 ### G3: the lockout is one branch
 

@@ -143,6 +143,7 @@ fn main() {
             "require-redundant" => ("SLH_REQUIRE_REDUNDANT", production),
             "final-verify" => ("SLH_FINAL_VERIFY", true),
             "mask-output" => ("SLH_MASK_OUTPUT", true),
+            "r-twice" => ("SLH_R_TWICE", true),
             "harden-infect" => ("SLH_HARDEN_INFECT", hardening),
             "harden-counts" => ("SLH_HARDEN_COUNTS", hardening),
             "harden-copy" => ("SLH_HARDEN_COPY", hardening),
@@ -228,6 +229,8 @@ fn main() {
             "slh_final_verify",
             unit_check && cm("verify") && cm("final-verify"),
         ),
+        // R derived again in pass 2 (a whole-signature mode).
+        ("slh_r_twice", redundant && !per_step && cm("r-twice")),
         // The masked release (needs the final verification).
         (
             "slh_mask_output",

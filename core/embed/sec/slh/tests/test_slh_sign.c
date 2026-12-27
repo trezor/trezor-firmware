@@ -1104,6 +1104,44 @@ static int mask_test(void) {
 }
 #endif
 
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_HAVE_VERIFY
+// gaps.md G2: the first derivation of R skipped (R a constant, the
+// poison's). With SLH_R_TWICE pass 2's derivation differs: refused and
+// counted. Without it the signature is valid and released: the gap.
+static int r_twice_test(void) {
+  const slh_params *p = &FAULT_SET;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 5 + 9);
+  const uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t sig[17408];
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, NULL);
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  slh_fault_reset();
+  slh_test_skip = 128;
+  slh_test_hits = 0;
+  size_t len = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
+                                sizeof(msg), seed, NULL, sig);
+  bool hit = (slh_test_hits & 128) != 0;
+  slh_test_skip = 0;
+  bool verifies = len != 0 && slh_verify(p, &fault_vt, key.pk_seed, key.pk_root,
+                                         msg, sizeof(msg), sig, len);
+  unsigned counted = slh_fault_count();
+  bool ok = hit && (SLH_R_TWICE ? len == 0 && counted == 1
+                                : len != 0 && verifies && counted == 0);
+  printf("R derived once and skipped: %s  %s\n",
+         len == 0 ? (counted ? "refused, counted" : "refused, NOT COUNTED")
+                  : (verifies ? "a valid signature released (no SLH_R_TWICE)"
+                              : "an invalid signature released"),
+         ok ? "ok" : "FAIL");
+  slh_fault_reset();
+  return !ok;
+}
+#endif
+
 #if SLH_FAULT_STORE
 // A simulated persistent store: what the Optiga counter would hold.
 static uint32_t g_store;
@@ -1477,6 +1515,9 @@ int main(int argc, char **argv) {
 #endif
 #if SLH_MASK_OUTPUT
     failed += mask_test();
+#endif
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_HAVE_VERIFY
+    failed += r_twice_test();
 #endif
 #if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
     SLH_SHUFFLE_CHAINS

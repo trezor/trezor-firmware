@@ -79,6 +79,8 @@ pub const WHOLE_UNIT_CHECK: bool = cfg!(slh_unit_check);
 pub const FINAL_VERIFY: bool = cfg!(slh_final_verify);
 /// `SLH_MASK_OUTPUT` (effective).
 pub const MASK_OUTPUT: bool = cfg!(slh_mask_output);
+/// `SLH_R_TWICE` (effective).
+pub const R_TWICE: bool = cfg!(slh_r_twice);
 /// `SLH_HARDEN_INFECT`.
 pub const HARDEN_INFECT: bool = cfg!(slh_harden_infect);
 /// `SLH_HARDEN_COUNTS`.

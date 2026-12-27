@@ -20,6 +20,7 @@ default = [
     "redundancy-per-root",
     "final-verify",
     "mask-output",
+    "r-twice",
     "harden-infect",
     "harden-counts",
     "harden-copy",
@@ -125,6 +126,8 @@ final-verify = []
 # SLH_MASK_OUTPUT: the per-root mode's units masked until the final
 # verification releases them (slh_config.h; gaps.md G1).
 mask-output = []
+# SLH_R_TWICE: R derived again in pass 2 (slh_config.h; gaps.md G2).
+r-twice = []
 # SLH_HARDEN_*: the hardening of the comparisons.
 harden-infect = []
 harden-counts = []

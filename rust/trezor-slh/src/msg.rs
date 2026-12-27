@@ -81,13 +81,16 @@ impl RBase {
         sk_prf: &[u8],
         opt_rand: &[u8],
         msg: Msg<'_>,
+        poison: u8,
     ) -> Result<Self, Error> {
         #[cfg(slh_bonsai)]
         if p.msg_mode == MsgMode::Zip274 {
             // Candidate c is its own keyed hash, no opt_rand.
             return Ok(RBase::Zip(zip_rnd_begin(hc, &sk_prf[..hc.n()], msg)));
         }
-        let mut r0 = [0u8; crate::MAX_N];
+        // Poisoned, each derivation its own value (`r-twice`): a skipped
+        // derivation gives a value the other does not repeat.
+        let mut r0 = [poison; crate::MAX_N];
         let n = hc.n();
         prf_msg(p, b, hc, sk_prf, opt_rand, msg, &mut r0[..n])?;
         Ok(RBase::Plain(r0))

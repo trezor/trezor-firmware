@@ -900,3 +900,50 @@ fn masked_release() {
         }
     }
 }
+
+/// gaps.md G2: the first derivation of R skipped (R a constant, the
+/// poison's). With `r-twice` pass 2's derivation differs: refused and
+/// counted. Without it the signature is valid and released: the gap.
+#[test]
+fn r_twice() {
+    if !config::HAVE_REDUNDANT || config::REDUNDANT_PER_STEP || !config::HAVE_VERIFY {
+        return;
+    }
+    let p = &FAULT_SET;
+    let b: &dyn Backend = &Sha2;
+    let key = trezor_slh::keygen(p, b, &seed(), None).unwrap();
+    let s = seed();
+    let mut sig = vec![0u8; p.sig_bytes()];
+    let mut plat = Mock::new();
+    plat.state.hooks.skip = 128;
+    let r = trezor_slh::sign_checked(
+        p,
+        b,
+        &mut *plat,
+        SignMode::Redundant,
+        &key,
+        MSG,
+        Some(&s[..16]),
+        None,
+        &mut sig,
+    );
+    assert_ne!(
+        plat.state.hooks.hits & 128,
+        0,
+        "the derivation was not skipped"
+    );
+    if config::R_TWICE {
+        assert!(r.is_err(), "a skipped derivation of R released");
+        assert_eq!(plat.state.fault_count(), 1, "not counted");
+    } else {
+        let len = r.expect("released");
+        assert!(trezor_slh::verify(
+            p,
+            b,
+            &key.pk_seed[..usize::from(p.n)],
+            &key.pk_root[..usize::from(p.n)],
+            MSG,
+            &sig[..len]
+        ));
+    }
+}

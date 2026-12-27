@@ -367,6 +367,14 @@ typedef struct {
   uint8_t unit_buf[SLH_SIGN_UNIT_MAX];  // a unit, until compared
   uint8_t r[SLH_MAX_N];  // R, kept: the caller's buffer is theirs
 #endif
+#if SLH_R_TWICE
+  // R derived again in pass 2 (slh_config.h): what it takes, the candidate
+  // pass 1 found (grinding), and the difference, 0 when they agree.
+  uint8_t r_sk_prf[SLH_MAX_SK];
+  uint8_t r_opt[SLH_MAX_N];
+  uint32_t r_cand;
+  uint32_t r_diff;
+#endif
 #if SLH_MASK_OUTPUT
   // The masked release (slh_config.h): K, from the RNG, SK.prf and a count;
   // K_m = SHA-256(K || PK.root), the keystream every byte written to sig is

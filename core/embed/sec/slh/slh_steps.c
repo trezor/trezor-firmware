@@ -229,6 +229,55 @@ static void infect(const slh_hash_ctx *hc, const uint8_t nonce[32],
 
 #endif  // SLH_HAVE_REDUNDANT
 
+// R for candidate c (grinding: the pruned sets try candidates until the
+// digest's leaves are kept), from SK.prf, opt_rand and the message: the
+// base once per grind (r_base: PRF_msg, or ZIP 274's keyed state), then
+// each candidate (r_candidate: ZIP 274's own keyed hash; leanSPHINCS-160's
+// R0 + c, big-endian modulo 2^(8 n); else c XORed into the last bytes).
+static void r_base(const slh_params *p, const slh_hash_ctx *hc,
+                   const slh_key *key, const uint8_t *opt_rand,
+                   const slh_msgv *mv, uint8_t r[SLH_MAX_N], void *rnd) {
+#if SLH_HAVE_BONSAI
+  if (zip274(p)) {
+    zip_rnd_begin((blake2b_state *)rnd, hc, key->sk_prf, mv);
+    return;
+  }
+#endif
+  (void)rnd;
+  prf_msg(p, hc, key, opt_rand, mv, r);
+}
+
+static void r_candidate(const slh_params *p, const uint8_t r[SLH_MAX_N],
+                        const void *rnd, uint32_t c, uint8_t rc[SLH_MAX_N]) {
+  size_t n = p->n;
+#if SLH_HAVE_BONSAI
+  if (zip274(p)) {
+    zip_rnd((const blake2b_state *)rnd, c, rc, n);
+    return;
+  }
+#endif
+  (void)rnd;
+  memcpy(rc, r, n);
+  if (SLH_HAVE_LEANSPHINCS160 && p->msg_mode == SLH_MSG_LEANSPHINCS160) {
+    uint32_t carry = c;
+    for (unsigned i = n; i-- > 0 && carry;) {
+      carry += rc[i];
+      rc[i] = (uint8_t)carry;
+      carry >>= 8;
+    }
+  } else {
+    for (unsigned i = 0; i < 4 && c; i++) {
+      rc[n - 1 - i] ^= (uint8_t)(c >> (8 * i));
+    }
+  }
+}
+
+#if SLH_HAVE_BONSAI
+typedef blake2b_state r_state;
+#else
+typedef uint8_t r_state;
+#endif
+
 // R, the message digest and the positions into the session, R into sig.
 static bool steps_digest(slh_sign_session *s, const slh_params *p,
                          const slh_key *key, const slh_msgv *mv,
@@ -237,54 +286,66 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
   size_t n = p->n, m = digest_bytes(p);
   positions pos;
   uint8_t r[SLH_MAX_N];
+  // Poisoned, not left to the stack: a skipped derivation or copy gives a
+  // value pass 2's derivation (another poison) does not repeat.
+  memset(r, 0xA6, sizeof(r));
   bool found = false;
-#if SLH_HAVE_BONSAI
-  // ZIP 274: candidate c is its own keyed hash, no opt_rand.
-  blake2b_state rnd;
-  if (zip274(p)) {
-    zip_rnd_begin(&rnd, &s->hc, key->sk_prf, mv);
-  } else
-#endif
-  {
-    prf_msg(p, &s->hc, key, opt_rand, mv, r);
+  r_state rnd;
+  if (!TEST_SKIP(128)) {
+    r_base(p, &s->hc, key, opt_rand, mv, r, &rnd);
+  } else {  // host tests: the first derivation skipped
+    TEST_HIT(128);
+    memset(&rnd, 0, sizeof(rnd));
   }
   for (uint32_t c = 0; c < R_MAX_TRIES; c++) {
     uint8_t rc[SLH_MAX_N];
-#if SLH_HAVE_BONSAI
-    if (zip274(p)) {
-      zip_rnd(&rnd, c, rc, n);
-    } else
-#endif
-    {
-      memcpy(rc, r, n);
-      if (SLH_HAVE_LEANSPHINCS160 && p->msg_mode == SLH_MSG_LEANSPHINCS160) {
-        // leanSPHINCS-160: R0 + c, a big-endian number modulo 2^(8 n).
-        uint32_t carry = c;
-        for (unsigned i = n; i-- > 0 && carry;) {
-          carry += rc[i];
-          rc[i] = (uint8_t)carry;
-          carry >>= 8;
-        }
-      } else {
-        for (unsigned i = 0; i < 4 && c; i++)
-          rc[n - 1 - i] ^= (uint8_t)(c >> (8 * i));
-      }
-    }
+    memset(rc, 0x3A, sizeof(rc));
+    r_candidate(p, r, &rnd, c, rc);
     h_msg(p, &s->hc, rc, key->pk_root, mv, s->a.digest, m);
     parse_positions(p, s->a.digest, &pos);
     if (in_kept(p, &pos)) {
       memcpy(sig, rc, n);
       memcpy(r_out, rc, n);
+#if SLH_R_TWICE
+      s->r_cand = c;
+#endif
       found = true;
       break;
     }
   }
   memzero(r, sizeof(r));
-#if SLH_HAVE_BONSAI
-  if (zip274(p)) memzero(&rnd, sizeof(rnd));
-#endif
+  memzero(&rnd, sizeof(rnd));
   return found;
 }
+
+#if SLH_R_TWICE
+// R derived again, from scratch, through its own calls (SLH_R_TWICE): its
+// difference from `r1` (the R pass 1 used) and from `r_sig` (the R the
+// signature holds) as a word, 0 only when all three agree.
+static uint32_t r_again(const slh_sign_session *s, const uint8_t *r1,
+                        const uint8_t *r_sig) {
+  const slh_params *p = s->p;
+  size_t n = p->n;
+  slh_key k;
+  memzero(&k, sizeof(k));
+  memcpy(k.sk_prf, s->r_sk_prf, sizeof(k.sk_prf));
+  uint8_t r[SLH_MAX_N], r2[SLH_MAX_N];
+  memset(r, 0x59, sizeof(r));
+  memset(r2, 0xC3, sizeof(r2));
+  r_state rnd;
+  r_base(p, &s->hc, &k, s->r_opt, &s->mv, r, &rnd);
+  r_candidate(p, r, &rnd, s->r_cand, r2);
+  uint32_t d = 0;
+  for (size_t i = 0; i < n; i++) {
+    d |= (uint32_t)((r2[i] ^ r1[i]) | (r2[i] ^ r_sig[i]));
+  }
+  memzero(&k, sizeof(k));
+  memzero(r, sizeof(r));
+  memzero(r2, sizeof(r2));
+  memzero(&rnd, sizeof(rnd));
+  return d * 0x01010101u;  // nonzero for any difference
+}
+#endif
 
 #if SLH_HAVE_REDUNDANT
 // The message digest and the positions derived again from R in sig, for a
@@ -436,6 +497,11 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
     s->mv = mv;
 #if !SLH_COUNT_REFUSALS
     msgv_sha(&mv, s->msg_sha);  // to tell a changed message
+#endif
+#if SLH_R_TWICE
+    // What pass 2 derives R again from.
+    memcpy(s->r_sk_prf, key->sk_prf, sizeof(s->r_sk_prf));
+    if (opt_rand != NULL) memcpy(s->r_opt, opt_rand, n);
 #endif
 #if SLH_WHOLE_UNIT_CHECK
     memcpy(s->r, r, n);
@@ -1226,6 +1292,9 @@ static bool final_check(slh_sign_session *s) {
   // No memory error during the signature (read again for the token).
   uint32_t me = MEMORY_ERRORS(s);
   w += me;
+#if SLH_R_TWICE
+  w += s->r_diff;  // R as derived twice and as the signature holds it
+#endif
 #if SLH_FINAL_VERIFY
   uint32_t vr = ~fold_root(s->pk_root, p->n);
   uint32_t vw = verify_word(s);
@@ -1245,10 +1314,15 @@ static bool final_check(slh_sign_session *s) {
   // Every unit agreed with its first pass and the signature does not
   // verify, or memory flipped under it: a fault (with SLH_COUNT_REFUSALS
   // the step counts it).
-#if SLH_FINAL_VERIFY
-  if (vw != vr || me != 0) fault_detected();
+#if SLH_R_TWICE
+  uint32_t rd = s->r_diff;
 #else
-  if (me != 0) fault_detected();
+  uint32_t rd = 0;
+#endif
+#if SLH_FINAL_VERIFY
+  if (vw != vr || me != 0 || rd != 0) fault_detected();
+#else
+  if (me != 0 || rd != 0) fault_detected();
 #endif
 #endif
 #if SLH_FINAL_VERIFY
@@ -1279,6 +1353,9 @@ static bool final_check(slh_sign_session *s) {
   // No memory error during the signature (read again for the token).
   uint32_t me = MEMORY_ERRORS(s);
   w += me;
+#if SLH_R_TWICE
+  w += s->r_diff;  // R as derived twice and as the signature holds it
+#endif
   static const volatile uint32_t ok_word = OK_WORD;
   volatile uint32_t w2 = w;  // checked again, from memory
   bool ok = w == OK_WORD;
@@ -1444,6 +1521,20 @@ static int step_body(slh_sign_session *s) {
       memzero(s, sizeof(*s));
       return -1;
     }
+#if SLH_R_TWICE
+    {
+      // R derived again (SLH_R_TWICE), against pass 1's and the
+      // signature's (masked: read through the keystream).
+      uint8_t r_sig[SLH_MAX_N];
+#if SLH_MASK_OUTPUT
+      mask_xor(s->mask_key, 0, r_sig, s->sig, p->n, 0x71);
+#else
+      memcpy(r_sig, s->sig, p->n);
+#endif
+      s->r_diff = r_again(s, r, r_sig);
+      memzero(r_sig, sizeof(r_sig));
+    }
+#endif
     s->off = p->n;
   }
 #endif

@@ -37,7 +37,7 @@ use crate::msg::{Msg, RBase, h_msg};
 use crate::params::Params;
 use crate::platform::{PENDING_W, Platform, fault_detected, shuffle, test_order, test_skip};
 use crate::util::wipe;
-use crate::{Error, Key, MAX_D, MAX_DIGEST, MAX_K, MAX_N, MAX_TREE_H};
+use crate::{Error, Key, MAX_D, MAX_DIGEST, MAX_K, MAX_N, MAX_SK, MAX_TREE_H};
 #[cfg(slh_parts)]
 use crate::{MAX_WOTS_LEN, PART_MAX};
 #[cfg(slh_unit_check)]
@@ -314,6 +314,16 @@ pub struct SessionData {
     mask_key: [u8; 32],
     #[cfg(slh_mask_output)]
     vroot: [u8; MAX_N],
+    // R derived again in pass 2 (`r-twice`): what it takes, the candidate
+    // pass 1 found (grinding), and the difference, 0 when they agree.
+    #[cfg(slh_r_twice)]
+    r_sk_prf: [u8; MAX_SK],
+    #[cfg(slh_r_twice)]
+    r_opt: [u8; MAX_N],
+    #[cfg(slh_r_twice)]
+    r_cand: u32,
+    #[cfg(slh_r_twice)]
+    r_diff: u32,
 }
 
 impl SessionData {
@@ -357,6 +367,14 @@ impl SessionData {
         mask_key: [0; 32],
         #[cfg(slh_mask_output)]
         vroot: [0; MAX_N],
+        #[cfg(slh_r_twice)]
+        r_sk_prf: [0; MAX_SK],
+        #[cfg(slh_r_twice)]
+        r_opt: [0; MAX_N],
+        #[cfg(slh_r_twice)]
+        r_cand: 0,
+        #[cfg(slh_r_twice)]
+        r_diff: 0,
     };
 
     /// Zeroes the data, in one call the optimizer keeps (`memzero(s,
@@ -587,7 +605,12 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // leaf is kept.
         let opt = opt_rand.unwrap_or(&key.pk_seed[..n]);
         let sk_prf = &key.sk_prf[..p.sk_bytes()];
-        let mut r0 = RBase::begin(p, self.b, &self.d.hc, sk_prf, opt, msg)?;
+        let mut r0 = if test_skip(plat, 128) {
+            // Host tests: the first derivation skipped (R the poison's).
+            RBase::Plain([0xA6; MAX_N])
+        } else {
+            RBase::begin(p, self.b, &self.d.hc, sk_prf, opt, msg, 0xA6)?
+        };
         // Grinding only for pruned sets (where built): one candidate else.
         let tries = if cfg!(slh_pruning) { R_MAX_TRIES } else { 1 };
         let mut found = Err(Error::Grinding);
@@ -595,11 +618,21 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             r0.candidate(p, c, &mut self.d.r[..n]);
             found = self.digest_r(false, msg);
             if found != Err(Error::Grinding) {
+                #[cfg(slh_r_twice)]
+                {
+                    self.d.r_cand = c;
+                }
                 break;
             }
         }
         r0.wipe();
         found?;
+        #[cfg(slh_r_twice)]
+        {
+            // What pass 2 derives R again from.
+            self.d.r_sk_prf[..sk_prf.len()].copy_from_slice(sk_prf);
+            self.d.r_opt[..n].copy_from_slice(opt);
+        }
         sig[..n].copy_from_slice(&self.d.r[..n]);
         self.top_cache = top_cache;
         if config::COUNT_REFUSALS && top_cache.is_some() {
@@ -999,6 +1032,18 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                         // A message the caller changed is no detection
                         // (unless every refusal counts).
                         break 'refused (len, config::COUNT_REFUSALS || self.msg_unchanged(msg));
+                    }
+                    #[cfg(slh_r_twice)]
+                    {
+                        // R derived again (`r-twice`), against pass 1's and
+                        // the signature's (masked: read through the
+                        // keystream).
+                        let mut r_sig = [0u8; MAX_N];
+                        r_sig[..n].copy_from_slice(&sig[..n]);
+                        #[cfg(slh_mask_output)]
+                        crate::core::mask_apply(&self.d.mask_key, 0, n, 0x71, |i, k| r_sig[i] ^= k);
+                        self.d.r_diff = self.r_again(msg, &r_sig[..n]);
+                        wipe(&mut r_sig);
                     }
                     self.d.off = n;
                 }
@@ -1528,6 +1573,35 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         ok
     }
 
+    /// R derived again, from scratch, through its own calls (`r-twice`):
+    /// its difference from the R pass 1 used and from `r_sig` (the R the
+    /// signature holds) as a word, 0 only when all three agree.
+    #[cfg(slh_r_twice)]
+    fn r_again(&self, msg: Msg<'_>, r_sig: &[u8]) -> u32 {
+        let (p, d) = (self.p, &self.d);
+        let n = p.n();
+        let mut r2 = [0xC3u8; MAX_N];
+        let Ok(mut base) = RBase::begin(
+            p,
+            self.b,
+            &d.hc,
+            &d.r_sk_prf[..p.sk_bytes()],
+            &d.r_opt[..n],
+            msg,
+            0x59,
+        ) else {
+            return u32::MAX;
+        };
+        base.candidate(p, d.r_cand, &mut r2[..n]);
+        base.wipe();
+        let mut x = 0u32;
+        for i in 0..n {
+            x |= u32::from((r2[i] ^ d.r[i]) | (r2[i] ^ r_sig[i]));
+        }
+        wipe(&mut r2);
+        x.wrapping_mul(0x0101_0101) // nonzero for any difference
+    }
+
     /// The verification of the finished signature as a word: the
     /// complement of the fold of the root it leads to
     /// ([`crate::core::verify_fold`]), which the caller compares with the
@@ -1616,12 +1690,18 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             // No memory error during the signature (read again for the
             // token).
             let me = memory_errors(plat, self.d.mem_err);
+            // R as derived twice and as the signature holds it.
+            #[cfg(slh_r_twice)]
+            let rd = self.d.r_diff;
+            #[cfg(not(slh_r_twice))]
+            let rd = 0u32;
             #[allow(unused_mut)]
             let mut w = OK_WORD
                 .wrapping_add(u32::from(self.d.a.unit ^ all))
                 .wrapping_add((self.d.off ^ p.sig_bytes()) as u32)
-                .wrapping_add(me);
-            if me != 0 && !config::COUNT_REFUSALS {
+                .wrapping_add(me)
+                .wrapping_add(rd);
+            if (me != 0 || rd != 0) && !config::COUNT_REFUSALS {
                 fault_detected(plat);
             }
             // vw2 ^ vr2 of the verification's folds: 0 when they agree.
@@ -1633,8 +1713,8 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 // Every unit agreed with its first pass and the signature
                 // does not verify: a fault (with count-refusals the step
                 // counts it).
-                if vw != vr && !config::COUNT_REFUSALS {
-                    fault_detected(plat);
+                if vw != vr && me == 0 && rd == 0 && !config::COUNT_REFUSALS {
+                    fault_detected(plat); // once a signature
                 }
                 // Checked again, from memory, and in the release token.
                 *black_box(&vw) ^ *black_box(&vr)
@@ -1654,6 +1734,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // No memory error during the signature (read again for the token).
         let mut w =
             agree_word(&second, &self.d.first).wrapping_add(memory_errors(plat, self.d.mem_err));
+        // R as derived twice and as the signature holds it.
+        #[cfg(slh_r_twice)]
+        {
+            w = w.wrapping_add(self.d.r_diff);
+        }
         if config::HARDEN_COUNTS {
             // The second pass did every unit once.
             w = w

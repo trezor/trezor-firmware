@@ -264,6 +264,25 @@
   (SLH_FINAL_VERIFY && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && \
    SLH_WHOLE_UNIT_CHECK)
 #endif
+// R derived again (gaps.md, G2). R = PRF_msg(SK.prf, opt_rand, M) was
+// derived once; pass 2 and the verifier reuse it, so one fault that makes
+// it a constant (a skipped PRF, its copy, the absorption of SK.prf or of
+// the message) gives a fully valid signature with an R the attacker knows:
+// it computes the digest of any message before it is signed, grinds
+// messages offline and steers every signature onto one FORS instance (a
+// forgery for leanSPHINCS-160 and Bonsai, about 2,000 glitched
+// signatures). Pass 2 derives R again from SK.prf, opt_rand and the
+// message, through its own call, and the difference from the R pass 1 used
+// and from the R in the signature enters the final check's verdict and the
+// release token. Cost: one PRF_msg (4 SHA-256 compressions for a 32-byte
+// message), SK.prf and opt_rand kept in the session.
+#ifndef SLH_R_TWICE
+#define SLH_R_TWICE (SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP)
+#endif
+#if SLH_R_TWICE && !(SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP)
+#error "SLH_R_TWICE needs a whole-signature redundant mode (its final check)"
+#endif
+
 #if SLH_MASK_OUTPUT && !(SLH_FINAL_VERIFY && SLH_HAVE_REDUNDANT && \
                          !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK)
 #error "SLH_MASK_OUTPUT needs the per-root mode and its final verification"
