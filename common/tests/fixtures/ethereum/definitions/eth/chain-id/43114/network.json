@@ -1,0 +1,9 @@
+{
+  "data_type": "ETHEREUM_NETWORK",
+  "message": {
+    "chain_id": 43114,
+    "symbol": "AVAX",
+    "slip44": 9005,
+    "name": "Avalanche"
+  }
+}
