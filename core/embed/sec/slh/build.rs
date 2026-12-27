@@ -136,16 +136,10 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         lib.add_define(name, value.as_deref());
     }
 
-    // Same flags as the crypto library; on the device no FP registers: with
-    // FPCCR.TS clear a non-secure interrupt that preempts a step sees S0-S31
-    // unchanged, and GCC otherwise uses d8 as a 64-bit temporary (gaps.md,
-    // G20: only the public tree index today, nothing tomorrow).
-    let mut attrs = CompileAttrs::new()
+    // Same flags as the crypto library.
+    let attrs = CompileAttrs::new()
         .with_flag("-ftrivial-auto-var-init=zero")
         .with_flag("-ffreestanding");
-    if !cfg!(feature = "emulator") {
-        attrs = attrs.with_flag("-mgeneral-regs-only");
-    }
 
     const SOURCES: [&str; 12] = [
         "slh_hash.c",

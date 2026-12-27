@@ -54,7 +54,7 @@ counting it.
 | [G17](#g17-tamp-is-non-secure) | TAMP left non-secure: the kernel can switch tamper detection off | kernel + physical | medium | TAMPSEC, TAMPPRIV | fixed on the branch (upstream code) |
 | [G18](#g18-secure-systick-can-be-masked) | the kernel can mask secure SysTick: no random delays, no idle timeout during a step | kernel + physical | medium | secure SysTick above every non-secure priority | fixed on the branch (upstream code) |
 | [G19](#g19-the-rng-under-non-secure-re-entry) | a non-secure interrupt can drain the RNG under the signer | kernel | low-medium | RNG smcalls refused during an operation | fixed on the branch |
-| [G20](#g20-secure-fp-registers) | secure FP registers visible to a non-secure interrupt (FPCCR.TS = 0) | kernel | low | the signer's code checked to use no FP registers | checked |
+| [G20](#g20-secure-fp-registers) | secure FP registers visible to a non-secure interrupt (FPCCR.TS = 0) | kernel | low | checked: only the public tree index passes through d8; FPCCR.TS = 1 is the platform's fix | checked |
 | [G21](#g21-minor-platform-items) | CRS non-secure; MPCBB, flash SECBB, GPDMA attribution not locked | kernel | low | defence in depth | open |
 | [G22](#g22-integration-items) | syscall numbers moved in every build; SLH defines leak to every library; benchmark-only items | - | low | appended; private defines | fixed on the branch |
 | [G24](#g24-the-final-verification-compares-32-bits) | the final verification compares the root through a 32-bit fold, not all n bytes | physical | low | none: 2^-32 a faulty signature, against the attack's cost | documented |
@@ -467,9 +467,14 @@ while a signer operation runs (as the boot-image hash already is).
 ### G20: secure FP registers
 
 `tz_init.c` leaves FPCCR.TS = 0: S0-S31 are not cleared when a non-secure
-interrupt preempts secure code. The signer has no floating point; checked:
-the signer's code in the secmon image has no VFP instructions (the
-`countermeasure` checks keep it so).
+interrupt preempts secure code. The signer has no floating point, but GCC
+uses `d8` as a 64-bit temporary in `unit`, `verify_root` and
+`slh_keygen_step` (the T3W1 secmon, objdump): it holds the hypertree's tree
+index, which the message digest gives and every signature publishes.
+Checked, nothing secret. `-mgeneral-regs-only` would keep it so, but the
+signer includes the RNG's header, and with it `rtl/conversion.h`'s float
+functions; FPCCR.TS = 1 (secure FP state saved and cleared on a non-secure
+exception) is the platform's fix.
 
 ### G21: minor platform items
 
