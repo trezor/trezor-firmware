@@ -72,7 +72,6 @@ typedef enum {
   SYSCALL_DISPLAY_SET_ORIENTATION,
   SYSCALL_DISPLAY_GET_ORIENTATION,
   SYSCALL_DISPLAY_GET_FB_INFO,
-  SYSCALL_DISPLAY_FB_READY,
   SYSCALL_DISPLAY_WAIT_FOR_SYNC,
   SYSCALL_DISPLAY_REFRESH,
   SYSCALL_DISPLAY_FILL,
@@ -245,6 +244,10 @@ typedef enum {
   SYSCALL_STORAGE_SET_COUNTER,
   SYSCALL_STORAGE_NEXT_COUNTER,
 
+  // Added by the SLH benchmark, after every upstream number so that none
+  // moves: the frame buffer's readiness (its progress screen), the secure
+  // benchmark's entry.
+  SYSCALL_DISPLAY_FB_READY,
   SYSCALL_SLH_SECURE_BENCH,
 
 } syscall_number_t;
