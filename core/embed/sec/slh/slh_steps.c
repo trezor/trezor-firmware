@@ -489,6 +489,11 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   s->p = p;
   s->top_cache = top_cache;
   memcpy(s->pk_root, key->pk_root, n);
+  // The cache as given now: one changed later is the caller's (refused
+  // before the top unit, uncounted), not a fault.
+  if (top_cache != NULL) {
+    sha256_Raw(top_cache, slh_top_cache_bytes(p), s->cache_sha);
+  }
 #if SLH_COUNT_REFUSALS
   // The top cache leads to PK.root before anything is signed: a wrong one
   // is refused here, uncounted, and a mismatch later counts.
@@ -515,16 +520,15 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
     // The second pass's digest and positions, derived again from R (in
     // sig): both must agree now, and each pass then keeps its own.
     s->redundant = true;
-    uint8_t before[32], after[32];
-    msgv_sha(&mv, before);
+    // The message cannot change within this call: a difference is a fault
+    // (no hash of the message taken after the fact to excuse it: one fault
+    // there would uncount a detection).
     bool differ = !steps_redigest(s, &s->b, r, key->pk_root, &mv) ||
                   memcmp(&s->a, &s->b, sizeof(s->a)) != 0;
-    msgv_sha(&mv, after);
     if (differ) {
       memzero(s, sizeof(*s));
       memzero(sig, n);  // R, written by steps_digest
-      // A message the caller changed meanwhile is not a fault.
-      if (memcmp(before, after, sizeof(before)) == 0) fault_detected();
+      fault_detected();
       return false;
     }
   }
@@ -694,6 +698,19 @@ static size_t unit_place(const slh_sign_session *s, unsigned u) {
   return s->off;
 }
 
+// Whether the top cache is the one begin hashed; a different one marks the
+// session changed by its caller (its refusal uncounted). Checked before the
+// top layer's unit is computed, never after a mismatch.
+static bool cache_unchanged(slh_sign_session *s) {
+  if (s->top_cache == NULL) return true;
+  uint8_t d[32];
+  sha256_Raw(s->top_cache, slh_top_cache_bytes(s->p), d);
+  bool same = memcmp(d, s->cache_sha, sizeof(d)) == 0;
+  memzero(d, sizeof(d));
+  if (!same) s->changed = true;
+  return same;
+}
+
 // The pass's next unit into out (at most room bytes), its length in *len.
 // Not inlined: each pass loads the parameters and its count itself, so
 // one faulted load or register cannot steer both passes alike.
@@ -734,6 +751,7 @@ __attribute__((noinline)) static bool unit(slh_sign_session *s,
                       true);
   // The top layer: its path (from the cache, or rebuilt) is released only
   // if it leads to PK.root, so a wrong cached node never leaves.
+  if (!cache_unchanged(s)) return false;
   uint8_t path[SLH_MAX_TREE_H * SLH_MAX_N];
   bool ok = layer_root(p, &s->hc, j, tree, leaf, path, ps->node, NULL,
                        s->top_cache, true) &&
@@ -831,6 +849,10 @@ __attribute__((noinline)) static bool part(slh_sign_session *s,
     return true;
   }
   *len = (size_t)p->height[j] * n;
+  if (top && !cache_unchanged(s)) {
+    memzero(out, *len);
+    return false;
+  }
   if (!layer_root(p, &s->hc, j, tree, leaf, out, ps->node, NULL,
                   top ? s->top_cache : NULL, true)) {
     memzero(out, *len);
@@ -1156,8 +1178,12 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   // counts.
   if (!ok && g_faults == faults && copy_bad) fault_detected();
 #else
+  // Every mismatch counts but where the caller changed what the unit reads
+  // (its top cache), told before the unit was computed; pass 2 does not
+  // read the message (its digest was derived at the switch, after the
+  // message was checked).
   if (!ok && g_faults == faults &&
-      (copy_bad || ((w != OK_WORD || w2 != ok_word) && msg_unchanged(s)))) {
+      (copy_bad || ((w != OK_WORD || w2 != ok_word) && !s->changed))) {
     fault_detected();
   }
 #endif
@@ -1318,10 +1344,55 @@ __attribute__((noinline)) static uint32_t verify_word(slh_sign_session *s) {
 }
 #endif
 
+#if WHOLE_UNITCK && !SLH_COUNT_REFUSALS
+// Whether the caller changed what it was given or holds (gaps.md G8): the
+// message, R or a released unit in its buffer (read through the mask)
+// against pass 1's digests. Taken before the final verification, so that a
+// fault on it cannot uncount the verification's detection: a refusal it
+// causes releases nothing, and getting a release and evading the count
+// need conflicting faults in one attempt.
+static bool caller_changed(slh_sign_session *s) {
+  const slh_params *p = s->p;
+  size_t n = p->n;
+  bool changed = !msg_unchanged(s);
+  uint8_t r[SLH_MAX_N];
+#if SLH_MASK_OUTPUT
+  mask_xor(s->mask_key, 0, r, s->sig, n, 0x2E);
+#else
+  memcpy(r, s->sig, n);
+#endif
+  changed |= memcmp(r, s->r, n) != 0;
+  memzero(r, sizeof(r));
+  size_t place = n;
+  for (unsigned id = 0; id < p->k + p->d; id++) {
+    size_t l = unit_bytes(p, id);
+#if SLH_MASK_OUTPUT
+    mask_xor(s->mask_key, place, s->unit_buf, s->sig + place, l, 0xE1);
+#else
+    memcpy(s->unit_buf, s->sig + place, l);
+#endif
+    uint8_t h[32];
+    uint32_t miss = MISS_UNSET;
+    memset(h, UNSET_COPY, sizeof(h));
+    unit_digest(id, 0, s->unit_buf, l, h, &miss);
+    changed |= agree_word(h, s->unit_sha[id]) + miss != OK_WORD;
+    memzero(h, sizeof(h));
+    place += l;
+  }
+  memzero(s->unit_buf, sizeof(s->unit_buf));
+  if (changed) s->changed = true;
+  return changed;
+}
+#endif
+
 static bool final_check(slh_sign_session *s) {
   const slh_params *p = s->p;
   (void)p;
 #if WHOLE_UNITCK
+#if !SLH_COUNT_REFUSALS
+  // The caller's changes, told first: refused, uncounted.
+  if (caller_changed(s)) return false;
+#endif
   // Every unit was compared before it left; what remains is that the second
   // pass did them all, once each, to the signature's length, and (with
   // SLH_FINAL_VERIFY) that the signature verifies.
@@ -1374,6 +1445,10 @@ static bool final_check(slh_sign_session *s) {
 #endif
   return ok;
 #else
+#if !SLH_COUNT_REFUSALS
+  // The message, told first (gaps.md G6): changed, refused uncounted.
+  if (!msg_unchanged(s)) return false;
+#endif
   uint8_t second[32];
   sha256_Raw(s->sig, s->off, second);
   uint32_t w = agree_word(second, s->first);
@@ -1420,9 +1495,9 @@ static bool final_check(slh_sign_session *s) {
 #if SLH_COUNT_REFUSALS
   (void)faulty;  // the step counts the refusal
 #else
-  // A message the caller changed between the passes also differs: that is
-  // not counted as a fault.
-  if (faulty && msg_unchanged(s)) fault_detected();
+  // The message was checked before the comparison (above): a difference
+  // now is a fault.
+  if (faulty) fault_detected();
 #endif
 #if SLH_HAVE_VERIFY
   if (ok)
@@ -1565,13 +1640,23 @@ static int step_body(slh_sign_session *s) {
     drawn = shuffle(s->fors_perm, p->k);  // the second pass's own order
     TEST_ORDER(1, s->fors_perm, p->k);
 #endif
+#if !SLH_COUNT_REFUSALS
+    // The message checked before pass 2 derives anything from it (gaps.md
+    // G6): changed, the caller's doing, refused uncounted; unchanged, every
+    // difference after this is a fault.
+    if (!msg_unchanged(s)) {
+      memzero(s->sig, slh_sig_bytes(p));
+      memzero(s, sizeof(*s));
+      return -1;
+    }
+#endif
     bool again =
         drawn && first_done && steps_redigest(s, &s->a, r, s->pk_root, &s->mv);
     if (!again) {
 #if SLH_COUNT_REFUSALS
       REFUSED();
 #else
-      if (msg_unchanged(s)) fault_detected();
+      fault_detected();
 #endif
       memzero(s->sig, slh_sig_bytes(p));
       memzero(s, sizeof(*s));

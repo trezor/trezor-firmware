@@ -274,6 +274,12 @@ pub struct SessionData {
     mode_w: u32,
     checked_w: u32,
     mem_err: u32, // memory errors in the operations so far
+    // The top cache as begin found it (SHA-256), and whether the caller has
+    // changed what it gave (the cache, the message, the released units): a
+    // refusal then is no detection (gaps.md G8, G9), decided before the
+    // work that could be faulted, never after a detection.
+    cache_sha: [u8; 32],
+    changed: bool,
     p_inv: usize,
     // The whole-signature redundant mode writes to one buffer, the
     // signer's own: its address.
@@ -338,6 +344,8 @@ impl SessionData {
         mode_w: 0,
         checked_w: 0,
         mem_err: 0,
+        cache_sha: [0; 32],
+        changed: false,
         p_inv: 0,
         sig_addr: 0,
         sig_inv: 0,
@@ -644,6 +652,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         sig[..n].copy_from_slice(&self.d.r[..n]);
         self.top_cache = top_cache;
+        // The cache as given now: one changed later is the caller's
+        // (refused before the top unit, uncounted), not a fault.
+        if let Some(c) = top_cache {
+            self.d.cache_sha = Sha256::digest(&c[..p.top_cache_bytes()]);
+        }
         if config::COUNT_REFUSALS && top_cache.is_some() {
             // The top cache leads to PK.root before anything is signed: a
             // wrong one is refused here, uncounted, and a mismatch later
@@ -683,15 +696,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             {
                 // The second pass's digest and positions, derived again from
                 // R: both must agree now, and each pass then keeps its own.
-                let before = msg.sha256();
+                // The message cannot change within this call: a difference
+                // is a fault (no hash of the message after the fact to
+                // excuse it: one fault there would uncount a detection).
                 let again = self.digest_r(true, msg).is_ok();
                 let differ = !again || self.d.a != self.d.b;
-                let after = msg.sha256();
                 if differ {
-                    // A message the caller changed meanwhile is not a fault.
-                    if before == after {
-                        fault_detected(plat);
-                    }
+                    fault_detected(plat);
                     return Err(Error::Fault);
                 }
             }
@@ -1041,11 +1052,16 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     black_box(&mut self.d.a);
                     // Its own order.
                     let drawn = !config::SHUFFLE_FORS || self.draw_fors(plat);
+                    // The message checked before pass 2 derives anything
+                    // from it (gaps.md G6): changed, the caller's doing,
+                    // refused uncounted; unchanged, every difference after
+                    // this is a fault.
+                    if !config::COUNT_REFUSALS && !self.msg_unchanged(msg) {
+                        break 'refused (len, false);
+                    }
                     let again = drawn && first_done && self.digest_r(false, msg).is_ok();
                     if !again {
-                        // A message the caller changed is no detection
-                        // (unless every refusal counts).
-                        break 'refused (len, config::COUNT_REFUSALS || self.msg_unchanged(msg));
+                        break 'refused (len, true);
                     }
                     #[cfg(slh_r_twice)]
                     {
@@ -1393,7 +1409,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     fn run_unit_checked<P: Platform + ?Sized>(
         &mut self,
         plat: &mut P,
-        msg: Msg<'_>,
+        _msg: Msg<'_>, // pass 2 reads no message: its digest was derived at the switch
         sig: &mut [u8],
         total: usize,
     ) -> bool {
@@ -1580,11 +1596,72 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             }
         } else if !ok
             && same
-            && (copy_bad || ((w != OK_WORD || w2 != ok_word()) && self.msg_unchanged(msg)))
+            && (copy_bad || ((w != OK_WORD || w2 != ok_word()) && !self.d.changed))
         {
             fault_detected(plat);
         }
         ok
+    }
+
+    /// Whether the top cache is the one begin hashed; a different one marks
+    /// the session changed by its caller (its refusal uncounted). Checked
+    /// before the top layer's unit is computed, never after a mismatch.
+    fn cache_unchanged(&mut self) -> bool {
+        let Some(c) = self.top_cache else {
+            return true;
+        };
+        let mut h = Sha256::digest(&c[..self.p.top_cache_bytes().min(c.len())]);
+        let same = h == self.d.cache_sha;
+        wipe(&mut h);
+        if !same {
+            self.d.changed = true;
+        }
+        same
+    }
+
+    /// Whether the caller changed what it was given or holds (gaps.md G8):
+    /// the message, R or a released unit in its buffer (read through the
+    /// mask) against pass 1's digests. Taken before the final verification,
+    /// so that a fault on it cannot uncount the verification's detection: a
+    /// refusal it causes releases nothing.
+    #[cfg(slh_unit_check)]
+    fn caller_changed(&mut self, msg: Msg<'_>, sig: &[u8]) -> bool {
+        let p = self.p;
+        let n = p.n();
+        let mut changed = !self.msg_unchanged(msg);
+        let d = &mut self.d;
+        let mut r = [0u8; MAX_N];
+        r[..n].copy_from_slice(&sig[..n]);
+        #[cfg(slh_mask_output)]
+        crate::core::mask_apply(&d.mask_key, 0, n, 0x2E, |i, k| r[i] ^= k);
+        changed |= r[..n] != d.r[..n];
+        wipe(&mut r);
+        let mut place = n;
+        for id in 0..p.k() + p.d() {
+            let l = unit_bytes(p, id);
+            let (Some(src), Some(buf)) = (sig.get(place..place + l), d.unit_buf.get_mut(..l))
+            else {
+                return true;
+            };
+            buf.copy_from_slice(src);
+            #[cfg(slh_mask_output)]
+            crate::core::mask_apply(&d.mask_key, place, l, 0xE1, |i, k| buf[i] ^= k);
+            let mut h = [UNSET_COPY; 32];
+            let mut miss = MISS_UNSET;
+            unit_digest(id as u16, 0, buf, &mut h, &mut miss, false);
+            let agree = h
+                .first_chunk::<UNIT_SHA_LEN>()
+                .map_or(0, |k| agree_word(k, &d.unit_sha[id]))
+                .wrapping_add(miss);
+            changed |= agree != OK_WORD;
+            wipe(&mut h);
+            place += l;
+        }
+        wipe(&mut d.unit_buf);
+        if changed {
+            d.changed = true;
+        }
+        changed
     }
 
     /// R derived again, from scratch, through its own calls (`r-twice`):
@@ -1697,6 +1774,15 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     ) -> bool {
         let p = self.p;
         let all = (p.k() + p.d()) as u16;
+        // The caller's changes, told first: refused, uncounted.
+        #[cfg(slh_unit_check)]
+        if !config::COUNT_REFUSALS && self.caller_changed(msg, sig) {
+            return false;
+        }
+        #[cfg(not(slh_unit_check))]
+        if !config::COUNT_REFUSALS && !self.msg_unchanged(msg) {
+            return false;
+        }
         if config::WHOLE_UNIT_CHECK {
             // Every unit was compared before it left; what remains is that
             // the second pass did them all, once each, to the length, and
@@ -1795,9 +1881,9 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // Checked again: one skipped comparison does not release it.
         ok = ok && self.units_done() && w2 == ok_word();
         wipe(&mut second);
-        // A message changed between the passes also differs: not counted
-        // (unless every refusal counts: the step counts it).
-        if !config::COUNT_REFUSALS && faulty && self.msg_unchanged(msg) {
+        // The message was checked before the comparison (above): a
+        // difference now is a fault (with count-refusals the step counts).
+        if !config::COUNT_REFUSALS && faulty {
             fault_detected(plat);
         }
         if ok {
@@ -1931,6 +2017,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             return 0; // every unit done: none repeats
         }
         let l = unit_bytes(p, u);
+        // The top layer reads the cache: checked first (a changed one is the
+        // caller's, the unit refused before it is computed).
+        if u + 1 == p.k() + p.d() && !self.cache_unchanged() {
+            return 0;
+        }
         let t = if u < p.k() { self.fors_tree_of(u) } else { 0 };
         let d = &mut self.d;
         let out = match out {
@@ -2032,6 +2123,16 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let p = self.p;
         let b = self.b;
         let n = p.n();
+        // The top layer's first part: its cache checked first.
+        {
+            #[cfg(slh_per_step)]
+            let u = usize::from(if second { self.d.b.unit } else { self.d.a.unit });
+            #[cfg(not(slh_per_step))]
+            let u = usize::from(self.d.a.unit);
+            if i == 0 && u + 1 == p.k() + p.d() && !self.cache_unchanged() {
+                return None;
+            }
+        }
         let d = &mut self.d;
         #[cfg(slh_per_step)]
         let ps = if second { &mut d.b } else { &mut d.a };

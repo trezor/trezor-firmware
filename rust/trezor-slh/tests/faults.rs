@@ -760,12 +760,16 @@ fn release_checks() {
     // the caller's buffer until the session ends, refused then by the final
     // verification; looked at when the session ends.
     if config::FINAL_VERIFY {
+        // Changed after every check (the block route's result, or the
+        // caller changing its buffer: the signer cannot tell them apart):
+        // refused before the final verification, uncounted (gaps.md G8),
+        // nothing released; counted where every refusal counts.
         cases.push((
             "a released unit changed past its checks",
             32,
             false,
             false,
-            1,
+            u32::from(config::COUNT_REFUSALS),
         ));
     }
     for (what, skip, fault2, change, want) in cases {
@@ -1024,4 +1028,81 @@ fn lockout_read_again() {
         "the begin branch skipped: unlocked"
     );
     assert_ne!(plat.state.hooks.hits & 256, 0, "the branch was not skipped");
+}
+
+/// gaps.md G6, G8, G9: what the caller changes is told before the work that
+/// could be faulted, and refused uncounted; a mismatch after that counts. A
+/// message changed after the pass switch does not excuse a pass-2 fault; a
+/// buffer swapped between steps and a top cache swapped between the passes
+/// are refused uncounted.
+#[test]
+fn caller_changes() {
+    if !config::HAVE_REDUNDANT
+        || !config::WHOLE_UNIT_CHECK
+        || config::REDUNDANT_PER_STEP
+        || config::COUNT_REFUSALS
+    {
+        return;
+    }
+    let fb = FaultBackend::new(FAULT_INNER);
+    let (_, good, calls) = setup(&fb);
+    let p = FAULT_SET;
+    let s = seed();
+    let mut cache = vec![0u8; p.top_cache_bytes()];
+    let key = trezor_slh::keygen(p, &fb, &s, Some(&mut cache)).unwrap();
+    let mut cache2 = cache.clone();
+    cache2[0] ^= 1;
+    let pass_steps = usize::from(p.k) + usize::from(p.d);
+    for how in 0..3 {
+        let mut plat = Mock::new();
+        let mut sig = vec![0u8; good.len()];
+        let mut sig2 = vec![0u8; good.len()];
+        let mut msg = MSG.to_vec();
+        fb.arm(if how == 0 {
+            calls + calls / 2
+        } else {
+            u64::MAX
+        });
+        let mut st = trezor_slh::SignSession::new(p, &fb);
+        let tc = if how == 2 { Some(&cache[..]) } else { None };
+        st.begin(
+            &mut *plat,
+            &key,
+            &msg,
+            Some(&s[..16]),
+            tc,
+            &mut sig,
+            Steps::REDUNDANT,
+        )
+        .unwrap();
+        let mut k = 0;
+        let mut swapped = false;
+        let last = loop {
+            if how == 0 && k == pass_steps + 1 {
+                msg[0] ^= 1; // after the switch
+            }
+            if how == 1 && k == pass_steps + 2 {
+                sig2.copy_from_slice(&sig);
+                sig2[2] ^= 1; // the new buffer differs in what was released (R)
+                swapped = true;
+            }
+            if how == 2 && k == pass_steps {
+                st.set_top_cache(&cache2);
+            }
+            let r = if swapped {
+                st.step(&mut *plat, &msg, &mut sig2)
+            } else {
+                st.step(&mut *plat, &msg, &mut sig)
+            };
+            k += 1;
+            if r != Ok(Step::More) {
+                break r;
+            }
+        };
+        fb.disarm();
+        let len = st.finish(&mut *plat, &mut sig);
+        assert!(last.is_err() && len == 0, "case {how}: not refused");
+        let want = u32::from(how == 0);
+        assert_eq!(plat.state.fault_count(), want, "case {how}: counted");
+    }
 }

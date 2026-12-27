@@ -501,10 +501,13 @@ static int release_checks_test(void) {
       {"the message changed between the passes", 0, false, true, 0, false},
 #endif
 #if SLH_FINAL_VERIFY
-      // A unit changed after every check of it (the block route's result):
-      // in the caller's buffer until the session ends, refused then, by the
-      // final verification.
-      {"a released unit changed past its checks", 32, false, false, 1, true},
+      // A unit changed after every check of it (the block route's result,
+      // or the caller changing its buffer: the signer cannot tell them
+      // apart): refused when the session ends, before the final
+      // verification, uncounted (gaps.md G8), nothing released; counted
+      // only where every refusal counts.
+      {"a released unit changed past its checks", 32, false, false,
+       SLH_COUNT_REFUSALS, true},
 #endif
 #endif
   };
@@ -1208,6 +1211,78 @@ static int lockout_test(void) {
 }
 #endif
 
+#if SLH_HAVE_REDUNDANT && SLH_WHOLE_UNIT_CHECK && !SLH_REDUNDANT_PER_STEP && \
+    !SLH_COUNT_REFUSALS
+// gaps.md G6, G8, G9: what the caller changes is told before the work that
+// could be faulted, and refused uncounted; a mismatch after that counts. A
+// message changed after the pass switch does not excuse a pass-2 fault; a
+// buffer swapped between steps and a top cache swapped between the passes
+// are refused uncounted.
+static int caller_changes_test(void) {
+  const slh_params *p = &FAULT_SET;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 9 + 2);
+  uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t sig[17408], sig2[17408];
+  static uint8_t cache[1u << 16], cache2[1u << 16];
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, cache);
+  memcpy(cache2, cache, sizeof(cache));
+  cache2[0] ^= 1;
+  slh_fault_reset();
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  (void)slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
+                         sizeof(msg), seed, NULL, sig);
+  uint64_t calls = g_calls / 2;  // one pass
+  bool counted_fault = false, swap_buf = false, swap_cache = false;
+  for (int how = 0; how < 3; how++) {
+    slh_fault_reset();
+    slh_sign_session st;
+    g_calls = 0;
+    // how 0: a fault in pass 2 (three quarters in).
+    g_fault_at = how == 0 ? calls + calls / 2 : UINT64_MAX;
+    int r = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed,
+                           how == 2 ? cache : NULL, sig,
+                           SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
+                ? 1
+                : -1;
+    unsigned k = 0;
+    while (r == 1) {
+      if (how == 0 && k == st.pass_steps + 1u) msg[0] ^= 1;  // after the switch
+      if (how == 1 && k == st.pass_steps + 2u) {
+        memcpy(sig2, sig, sizeof(sig2));
+        sig2[2] ^= 1;  // the new buffer differs in what was released (R)
+        slh_sign_set_output(&st, sig2);
+      }
+      if (how == 2 && k == st.pass_steps) st.top_cache = cache2;
+      r = slh_sign_step(&st);
+      k++;
+    }
+    size_t l = slh_sign_finish(&st);
+    g_fault_at = UINT64_MAX;
+    unsigned c = slh_fault_count();
+    if (how == 0) {
+      msg[0] ^= 1;
+      counted_fault = r == -1 && l == 0 && c == 1;
+    }
+    if (how == 1) swap_buf = r == -1 && l == 0 && c == 0;
+    if (how == 2) swap_cache = r == -1 && l == 0 && c == 0;
+  }
+  bool ok = counted_fault && swap_buf && swap_cache;
+  printf(
+      "caller changes told first: a pass-2 fault with the message changed "
+      "%s; a swapped buffer %s; a swapped top cache %s  %s\n",
+      counted_fault ? "counted" : "NOT COUNTED",
+      swap_buf ? "refused, uncounted" : "MISCOUNTED",
+      swap_cache ? "refused, uncounted" : "MISCOUNTED", ok ? "ok" : "FAIL");
+  slh_fault_reset();
+  return !ok;
+}
+#endif
+
 #if SLH_FAULT_STORE
 // A simulated persistent store: what the Optiga counter would hold.
 static uint32_t g_store;
@@ -1587,6 +1662,10 @@ int main(int argc, char **argv) {
 #endif
 #if SLH_HARDEN_LOCKOUT && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
     failed += lockout_test();
+#endif
+#if SLH_HAVE_REDUNDANT && SLH_WHOLE_UNIT_CHECK && !SLH_REDUNDANT_PER_STEP && \
+    !SLH_COUNT_REFUSALS
+    failed += caller_changes_test();
 #endif
 #if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
     SLH_SHUFFLE_CHAINS

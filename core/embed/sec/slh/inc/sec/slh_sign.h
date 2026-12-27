@@ -334,8 +334,14 @@ typedef struct {
   uint32_t mode_w;     // REDUNDANT_W or SINGLE_W
   uint32_t checked_w;  // CHECKED_W once the final comparison passed
   uint32_t mem_err;    // memory errors in the operations so far
-  uintptr_t p_inv;     // ~(uintptr_t)p
-  uintptr_t sig_inv;   // ~(uintptr_t)sig
+  // The top cache as begin found it (SHA-256), and whether the caller has
+  // changed what it gave (the cache, the message, the released units): a
+  // refusal then is no detection (gaps.md G8, G9), decided before the work
+  // that could be faulted, never after a detection.
+  uint8_t cache_sha[32];
+  bool changed;
+  uintptr_t p_inv;    // ~(uintptr_t)p
+  uintptr_t sig_inv;  // ~(uintptr_t)sig
   // The top layer's root must equal it before its auth path is released
   // (cached nodes are checked: ZIP 274, "Signing").
   uint8_t pk_root[SLH_MAX_N];

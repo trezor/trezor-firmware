@@ -276,11 +276,19 @@ stored digest) and turns every glitch-made mismatch into an uncounted
 refusal: unlimited retries. The benchmark's message is a constant; any
 production interface that takes the message with every step is exposed.
 
-**Fix.** The message is checked at the start of every step that computes a
-unit: a changed message refuses there, uncounted, before anything is
-computed; a mismatch in a step whose message was unchanged at its start is
-counted. Cost: one hash of the message a step (for a long SHRINCS message,
-its length times the number of steps; a 32-byte message: nothing).
+**Fix (the independent evaluation's).** Decide "the caller changed it"
+before the work that could be faulted, never after a detection: a hash
+of the message taken after a mismatch to excuse it is itself a place where
+one fault uncounts a detection. The message is checked against its hash
+before the switch to pass 2 derives anything from it (refused there,
+uncounted, if it changed) and before the final verification; the
+after-the-fact exemptions are gone (`run_unit_checked`, the pass switch,
+the interleaved mode's begin, the whole-signature final check), so every
+mismatch after a check counts. In the per-root mode pass 2 does not read
+the message at all (its digest was derived at the switch). Test: a
+message changed after the switch and a pass-2 fault: counted
+(`caller_changes_test`, `caller_changes`). Cost: one hash of the message at
+the switch (as before) and one at the final check.
 
 ## Counting
 
@@ -344,12 +352,18 @@ the final verification and is counted: 3 such calls lock signing for the
 boot, 10 with the store until a wipe. With `SLH_COUNT_REFUSALS` a user's
 cancel counts too.
 
-**Fix.** Before counting a failed final verification the signer tells a
-change from a fault: the message checked against its hash, and every
-released unit (read back through the mask) hashed against its first-pass
-digest. Either differing: the caller changed it, refused uncounted. Both
-equal: the fault the final verification is for, counted. The check runs
-only on the failure path.
+**Fix.** Told first: before the final verification the signer checks the
+message against its hash and every released unit and R (read back through
+the mask) against pass 1's digests (`caller_changed`); a difference is the
+caller's change (or a fault the signer cannot tell from one: the block
+route's changed unit), refused there, uncounted, nothing released. A
+failed verification after that counts. A fault on the check can only
+refuse, and an attempt that evades the count releases nothing: getting a
+release and evading the count need conflicting faults in one attempt.
+Tests: a buffer swapped between steps is refused uncounted; a unit
+changed after its checks is refused, uncounted, nothing released.
+Cost: SHA-256 over the signature and one keystream pass at the final step
+(about 500 compressions for 128s).
 
 ### G9: a swapped top cache is counted
 
@@ -360,9 +374,12 @@ begin; a pass-2 top unit that differs from its pass-1 digest is counted.
 before the pass-2 top unit makes that unit differ: counted (the message is
 unchanged). 3 calls lock signing, 10 with the store force a wipe.
 
-**Fix.** Before counting a top-layer mismatch the cache's path is checked
-against PK.root again; a cache that no longer leads to PK.root was changed
-by the caller: refused uncounted.
+**Fix.** The cache is hashed at begin (`cache_sha`) and checked before the
+top layer's unit is computed, in either pass; a changed cache marks the
+session changed by its caller and the unit is refused before it is
+computed, uncounted; a mismatch after an unchanged check counts. Test: a
+cache swapped between the passes is refused uncounted. Cost: SHA-256 over
+the cache (8 KB for 128s's top layer) at begin and before each top unit.
 
 ### G10: the Rust signer and the fault counts
 
