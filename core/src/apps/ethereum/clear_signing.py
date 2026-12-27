@@ -1712,13 +1712,11 @@ async def find_display_format(
 
 
 def reorder_bundled_fields(fields: list[RenderedField]) -> list[RenderedField]:
-    """Assuming no calldata formatter fields for now.
-    i.e. all fields in a bundle should have the same number of values.
+    """Interleave the fields of each bundle, item by item.
 
-    Assumption holds true today in the registry but it may not in future.
+    An item is one value of a field or, for a `calldata` field, one subcall with
+    all of its rows. All fields in a bundle must have the same number of items.
 
-    TODO: With subcall fields, their index will be used to make each subcall
-    into one atomic field bundle.
     NOTE: Unknown token/chain fields are added in UI so they are not affected by
     bundling. They will be added in-place, as expected.
 
@@ -1727,6 +1725,8 @@ def reorder_bundled_fields(fields: list[RenderedField]) -> list[RenderedField]:
 
     E.g. "To" = [A, B] and "Amount" = [1, 2] in the same bundle are shown as
     To: A, Amount: 1, To: B, Amount: 2.
+    With a `calldata` field instead of "Amount":
+    To: A, <all rows of subcall #1>, To: B, <all rows of subcall #2>.
     """
     final_fields: list[RenderedField] = []
     visited_bundles: set[int] = set()
@@ -1740,21 +1740,33 @@ def reorder_bundled_fields(fields: list[RenderedField]) -> list[RenderedField]:
         visited_bundles.add(bundle_id)
 
         bundled_fields = [f for f in fields if f.bundle_id == bundle_id]
-        values = [f.value.split() for f in bundled_fields]
-        count = len(values[0])
-        if any(len(field_values) != count for field_values in values):
+        lengths = {
+            len(f.value.values) for f in bundled_fields if f.subcall_index is None
+        }
+        subcalls = {
+            f.subcall_index for f in bundled_fields if f.subcall_index is not None
+        }
+        if subcalls:
+            lengths.add(len(subcalls))
+        if len(lengths) != 1:
             raise InvalidFormatDefinition
+        count = lengths.pop()
 
         if count == 0:
             # all arrays are empty: show each field once, with an empty value
             final_fields.extend(bundled_fields)
             continue
 
+        values = [f.value.split() for f in bundled_fields]
         for i in range(count):
             for single_field, single_value in zip(bundled_fields, values):
-                final_fields.append(
-                    RenderedField(single_field.label, single_value[i], bundle_id)
-                )
+                if single_field.subcall_index is None:
+                    final_fields.append(
+                        RenderedField(single_field.label, single_value[i], bundle_id)
+                    )
+                elif single_field.subcall_index == i + 1:
+                    # never split, even if it has several values
+                    final_fields.append(single_field)
     return final_fields
 
 

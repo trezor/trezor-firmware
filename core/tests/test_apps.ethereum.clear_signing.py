@@ -2636,6 +2636,99 @@ class TestEthereumClearSigning(unittest.TestCase):
         self.assertEqual(fields, [])
         self.assertEqual(defs.token_requests, [])
 
+    # --- bundled subcalls ---
+
+    def _show_bundle(self, ids, blobs, call_path=(1, None)):
+        """Parse `wrapper(uint256[] ids, bytes[] data)`, both fields in the same
+        bundle, and return the displayed rows. All subcalls are to `CALLEE`."""
+        display_format = DisplayFormat(
+            binding_context=None,
+            func_sig=b"\x00\x00\x00\x00",
+            intent="Test",
+            parameter_definitions=[
+                Array(Atomic(parse_uint256)),
+                Array(DynamicLeaf(parse_bytes)),
+            ],
+            field_definitions=[
+                FieldDefinition((0, None), "Id", RawFormatter, bundle_id=1),
+                FieldDefinition(
+                    call_path,
+                    "Call",
+                    CalldataFormatter(callee=PathOrConst(const=self.CALLEE)),
+                    bundle_id=1,
+                ),
+            ],
+        )
+        ids_body = to_bytes(len(ids)) + b"".join(to_bytes(i) for i in ids)
+        calldata = (
+            to_bytes(64)  # pointer to `ids`
+            + to_bytes(64 + len(ids_body))  # pointer to `data`
+            + ids_body
+            + self._encode_bytes_array(blobs)
+        )
+        # inner(uint256[] tags), not bundled
+        inner_format = DisplayFormat(
+            binding_context=None,
+            func_sig=self.INNER_SIG,
+            intent="Inner",
+            parameter_definitions=[Array(Atomic(parse_uint256))],
+            field_definitions=[FieldDefinition((0, None), "Tags", RawFormatter)],
+        )
+        with patch(
+            clear_signing_definitions,
+            "all_display_formats",
+            lambda: iter([inner_format]),
+        ):
+            _, fields = await_result(
+                display_format.parse_calldata(
+                    memoryview(calldata), self._msg(), self._defs()
+                )
+            )
+        return [_row(field) for field in fields]
+
+    def _inner_blob(self, *tags):
+        return (
+            self.INNER_SIG
+            + to_bytes(32)  # pointer to `tags`
+            + to_bytes(len(tags))
+            + b"".join(to_bytes(t) for t in tags)
+        )
+
+    def test_calldata_bundle(self):
+        # Each id is followed by all the rows of its subcall, however many. There
+        # are as many tags as subcalls, but they must not be split.
+        self.assertEqual(
+            self._show_bundle([7, 8], [self._inner_blob(5, 6), b"\xde\xad\xbe\xef"]),
+            [
+                ("Id", "7"),
+                ("(Subcall #1) Provider", self.CALLEE_STR),
+                ("(Subcall #1) Intent", "Inner"),
+                ("(Subcall #1) Tags", "5\n6"),
+                ("Id", "8"),
+                ("(Subcall #2) To", self.CALLEE_STR),
+                ("(Subcall #2) Call", "deadbeef"),
+            ],
+        )
+
+    def test_calldata_bundle_single_subcall(self):
+        # `data.[0]`: not an array, so the labels have no number
+        self.assertEqual(
+            self._show_bundle([7], [self._inner_blob(5, 6)], call_path=(1, 0)),
+            [
+                ("Id", "7"),
+                ("(Subcall) Provider", self.CALLEE_STR),
+                ("(Subcall) Intent", "Inner"),
+                ("(Subcall) Tags", "5\n6"),
+            ],
+        )
+
+    def test_calldata_bundle_length_mismatch(self):
+        # must be rejected: no subcall may be silently dropped
+        blob = self._inner_blob(5)
+        for blobs in ([blob], [blob] * 3):
+            with self.assertRaises(InvalidFormatDefinition):
+                self._show_bundle([7, 8], blobs)
+
     # --- `steps` paths and `each` (`.[]`) ---
 
     @staticmethod
