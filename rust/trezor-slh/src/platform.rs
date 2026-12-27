@@ -59,6 +59,12 @@ impl State {
         }
     }
 
+    /// Sets the detections since boot to a count the platform keeps (the
+    /// firmware's: the C signer's, so that one count locks both signers).
+    pub fn set_faults(&mut self, n: u32) {
+        self.faults = n;
+    }
+
     /// Clears the detections (`slh_fault_reset`, a reboot in tests).
     pub fn reset(&mut self) {
         self.faults = 0;

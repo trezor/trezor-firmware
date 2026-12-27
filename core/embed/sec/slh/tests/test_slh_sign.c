@@ -29,6 +29,14 @@ void ref_slh_sign(unsigned char *pk, unsigned char *sig,
 #define FAULT_NAME "keccak-fault"
 #endif
 static uint64_t g_calls, g_fault_at = UINT64_MAX, g_fired;
+#if SLH_FAULT_STORE
+// The simulated persistent store (fault_store_test): what the Optiga
+// counter would hold; cases that are not about it start from a wipe.
+static uint32_t g_store;
+#define STORE_WIPE() (g_store = 0)
+#else
+#define STORE_WIPE() ((void)0)
+#endif
 static void fault(uint8_t *out) {
   if (g_calls++ == g_fault_at) {
     out[0] ^= 1;
@@ -91,6 +99,7 @@ static bool stepped_released(const slh_params *p, const slh_key *key,
   g_fault_at = at;
   bool released = false;
   slh_fault_reset();
+  STORE_WIPE();
   int r = slh_sign_begin(&st, p, &fault_vt, key, msg, msg_len, opt, NULL, sig,
                          SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
               ? 1
@@ -136,6 +145,7 @@ static int fault_test(void) {
   g_calls = 0;
   g_fault_at = UINT64_MAX;
   slh_fault_reset();
+  STORE_WIPE();
   size_t len = slh_sign(p, &fault_vt, &key, msg, sizeof(msg), seed, NULL, good);
   uint64_t calls = g_calls;
   // A redundant signature without faults: the plain one, in the steps
@@ -160,6 +170,7 @@ static int fault_test(void) {
     g_calls = 0;
     g_fault_at = at;
     slh_fault_reset();
+    STORE_WIPE();
     size_t l = slh_sign(p, &fault_vt, &key, msg, sizeof(msg), seed, NULL, sig);
     bool differs = l != len || memcmp(sig, good, len) != 0;
     g_fault_at = UINT64_MAX;
@@ -175,6 +186,7 @@ static int fault_test(void) {
     g_fault_at = rat;
     memset(sig, 0xaa, len);
     slh_fault_reset();
+    STORE_WIPE();
     size_t c = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
                                 sizeof(msg), seed, NULL, sig);
     g_fault_at = UINT64_MAX;
@@ -200,6 +212,7 @@ static int fault_test(void) {
     memset(sig, 0, len);
     g_fault_at = UINT64_MAX;
     slh_fault_reset();
+    STORE_WIPE();
     r = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
                        sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
             ? 1
@@ -231,6 +244,7 @@ static int fault_test(void) {
       memset(sig, 0, len + 1024);
       g_fault_at = UINT64_MAX;
       slh_fault_reset();
+      STORE_WIPE();
       r = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
                          sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
               ? 1
@@ -345,6 +359,7 @@ static int two_fault_test(void) {
   g_calls = 0;
   g_fault_at = UINT64_MAX;
   slh_fault_reset();
+  STORE_WIPE();
   size_t len = slh_sign(p, &fault_vt, &key, msg, sizeof(msg), seed, NULL, good);
   uint64_t calls = g_calls;
   static const struct {
@@ -378,6 +393,7 @@ static int two_fault_test(void) {
     slh_test_hits = 0;
     for (size_t i = 0; i < sizeof(permille) / sizeof(*permille); i++) {
       slh_fault_reset();
+      STORE_WIPE();
       slh_sign_session st;
       memset(sig, 0, len);
       g_calls = 0;
@@ -429,6 +445,7 @@ static int two_fault_test(void) {
   }
   // The detections count, and the limit stops signing.
   slh_fault_reset();
+  STORE_WIPE();
   bool ok = true;
   for (unsigned i = 0; i < SLH_FAULT_LIMIT; i++) {
     g_calls = 0;
@@ -450,6 +467,7 @@ static int two_fault_test(void) {
                               sizeof(msg), seed, NULL, sig);
   ok &= SLH_HARDEN_LOCKOUT ? l == 0 : l == len;
   slh_fault_reset();
+  STORE_WIPE();
   printf("fault count %u after %u faulted signatures, then signing %s  %s\n",
          (unsigned)counted, (unsigned)SLH_FAULT_LIMIT,
          SLH_HARDEN_LOCKOUT ? "refused" : "allowed (no lockout)",
@@ -479,6 +497,7 @@ static int release_checks_test(void) {
   g_calls = 0;
   g_fault_at = UINT64_MAX;
   slh_fault_reset();
+  STORE_WIPE();
   size_t len = slh_sign(p, &fault_vt, &key, msg, sizeof(msg), seed, NULL, good);
   uint64_t calls = g_calls;
   static const struct {
@@ -513,6 +532,7 @@ static int release_checks_test(void) {
   };
   for (size_t c = 0; c < sizeof(cases) / sizeof(*cases); c++) {
     slh_fault_reset();
+    STORE_WIPE();
     slh_test_hits = 0;
     memset(sig, 0, len);
     g_calls = 0;
@@ -554,6 +574,7 @@ static int release_checks_test(void) {
     failed += !ok;
   }
   slh_fault_reset();
+  STORE_WIPE();
   return failed;
 }
 #endif
@@ -580,6 +601,7 @@ static int repeat_fault_test(void) {
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   g_fault_at = UINT64_MAX;
   slh_fault_reset();
+  STORE_WIPE();
   slh_sign(p, &fault_vt, &key, msg, sizeof(msg), seed, NULL, good);
   static const struct {
     const char *what;
@@ -590,6 +612,7 @@ static int repeat_fault_test(void) {
   };
   for (size_t c = 0; c < sizeof(cases) / sizeof(*cases); c++) {
     slh_fault_reset();
+    STORE_WIPE();
     memset(sig, 0, sizeof(sig));
     slh_test_repeat = cases[c].bit;
     slh_test_repeat_hits = 0;
@@ -618,6 +641,7 @@ static int repeat_fault_test(void) {
     failed += !ok;
   }
   slh_fault_reset();
+  STORE_WIPE();
   return failed;
 }
 #endif
@@ -692,6 +716,7 @@ static int order_fault_test(void) {
       continue;
     }
     slh_fault_reset();
+    STORE_WIPE();
     memset(sig, 0, len);
     memset(sig + len, 0xA5, GUARD);
     slh_test_draw_raw = kind == 0;
@@ -755,6 +780,7 @@ static int order_fault_test(void) {
     failed += !ok;
   }
   slh_fault_reset();
+  STORE_WIPE();
   return failed;
 }
 #endif
@@ -888,12 +914,14 @@ static int count_refusals_test(void) {
 
   // Completed: nothing counted.
   slh_fault_reset();
+  STORE_WIPE();
   bool clean = slh_sign_checked(p, &slh_hash_sha2, SLH_SIGN_REDUNDANT, &key,
                                 msg, sizeof(msg), seed, cache, sig) != 0 &&
                slh_fault_count() == 0;
 
   // The message changed after the first pass: refused, counted.
   slh_fault_reset();
+  STORE_WIPE();
   int r = slh_sign_begin(&st, p, &slh_hash_sha2, &key, msg, sizeof(msg), seed,
                          cache, sig, steps)
               ? 1
@@ -909,6 +937,7 @@ static int count_refusals_test(void) {
 
   // A wrong top cache: refused at begin, not counted.
   slh_fault_reset();
+  STORE_WIPE();
   cache[7] ^= 1;
   bool bad_cache = !slh_sign_begin(&st, p, &slh_hash_sha2, &key, msg,
                                    sizeof(msg), seed, cache, sig, steps) &&
@@ -917,11 +946,13 @@ static int count_refusals_test(void) {
 
   // Finished before the last step: counted.
   slh_fault_reset();
+  STORE_WIPE();
   bool early = slh_sign_begin(&st, p, &slh_hash_sha2, &key, msg, sizeof(msg),
                               seed, cache, sig, steps) &&
                slh_sign_step(&st) == 1 && slh_sign_finish(&st) == 0 &&
                slh_fault_count() == 1;
   slh_fault_reset();
+  STORE_WIPE();
 
   ok = ok && clean && changed && bad_cache && early;
   printf(
@@ -1005,6 +1036,7 @@ static int memory_window_test(void) {
   g_calls = 0;
   g_fault_at = UINT64_MAX;
   slh_fault_reset();
+  STORE_WIPE();
   size_t len = windowed(p, &key, msg, sizeof(msg), seed, sig, other, UINT32_MAX,
                         false, false);
   bool clean = len == slh_sig_bytes(p) && slh_fault_count() == 0;
@@ -1013,10 +1045,12 @@ static int memory_window_test(void) {
                          false) == 0 &&
                 slh_fault_count() == 1;
   slh_fault_reset();
+  STORE_WIPE();
   bool kept = windowed(p, &key, msg, sizeof(msg), seed, sig, other, 2, false,
                        true) == 0 &&
               slh_fault_count() == 1;
   slh_fault_reset();
+  STORE_WIPE();
   bool outside = windowed(p, &key, msg, sizeof(msg), seed, sig, other,
                           UINT32_MAX, true, false) == len &&
                  slh_fault_count() == 0;
@@ -1028,6 +1062,7 @@ static int memory_window_test(void) {
       kept ? "still caught" : "LOST", outside ? "ignored" : "REFUSED",
       ok ? "ok" : "FAIL");
   slh_fault_reset();
+  STORE_WIPE();
   return !ok;
 }
 #endif
@@ -1059,6 +1094,7 @@ static int mask_test(void) {
   g_calls = 0;
   g_fault_at = UINT64_MAX;
   slh_fault_reset();
+  STORE_WIPE();
   size_t len = slh_sign(p, &fault_vt, &key, msg, sizeof(msg), seed, NULL, good);
   // At most 4 % of the bytes agree by chance (1/256 expected).
   size_t chance = len / 25;
@@ -1103,6 +1139,7 @@ static int mask_test(void) {
       noise ? "noise" : "RELEASED", whole ? "released" : "NOT RELEASED",
       ok ? "ok" : "FAIL");
   slh_fault_reset();
+  STORE_WIPE();
   return !ok;
 }
 #endif
@@ -1124,6 +1161,7 @@ static int r_twice_test(void) {
   g_calls = 0;
   g_fault_at = UINT64_MAX;
   slh_fault_reset();
+  STORE_WIPE();
   slh_test_skip = 128;
   slh_test_hits = 0;
   size_t len = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
@@ -1141,6 +1179,7 @@ static int r_twice_test(void) {
                               : "an invalid signature released"),
          ok ? "ok" : "FAIL");
   slh_fault_reset();
+  STORE_WIPE();
   return !ok;
 }
 #endif
@@ -1161,6 +1200,7 @@ static int lockout_test(void) {
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   slh_fault_reset();
+  STORE_WIPE();
   g_calls = 0;
   g_fault_at = UINT64_MAX;
   (void)slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
@@ -1207,6 +1247,7 @@ static int lockout_test(void) {
       ended ? "uncounted" : "NOT", refused ? "still refused" : "UNLOCKED",
       ok ? "ok" : "FAIL");
   slh_fault_reset();
+  STORE_WIPE();
   return !ok;
 }
 #endif
@@ -1232,6 +1273,7 @@ static int caller_changes_test(void) {
   memcpy(cache2, cache, sizeof(cache));
   cache2[0] ^= 1;
   slh_fault_reset();
+  STORE_WIPE();
   g_calls = 0;
   g_fault_at = UINT64_MAX;
   (void)slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
@@ -1240,6 +1282,7 @@ static int caller_changes_test(void) {
   bool counted_fault = false, swap_buf = false, swap_cache = false;
   for (int how = 0; how < 3; how++) {
     slh_fault_reset();
+    STORE_WIPE();
     slh_sign_session st;
     g_calls = 0;
     // how 0: a fault in pass 2 (three quarters in).
@@ -1279,13 +1322,35 @@ static int caller_changes_test(void) {
       swap_buf ? "refused, uncounted" : "MISCOUNTED",
       swap_cache ? "refused, uncounted" : "MISCOUNTED", ok ? "ok" : "FAIL");
   slh_fault_reset();
+  STORE_WIPE();
   return !ok;
 }
 #endif
 
+// gaps.md G10: the Rust signer's detections go through slh_fault_note: the
+// one count in RAM (its lockout reads slh_fault_detections) and the store.
+static int fault_note_test(void) {
+  slh_fault_reset();
+  STORE_WIPE();
+#if SLH_FAULT_STORE
+  uint32_t stored = g_store;
+#endif
+  slh_fault_note();
+  slh_fault_note();
+  bool ok = slh_fault_detections() == 2 && slh_fault_count() >= 2;
+#if SLH_FAULT_STORE
+  ok = ok && g_store == stored + 2;
+  g_store = stored;
+#endif
+  printf("the other signer's detections: counted%s  %s\n",
+         SLH_FAULT_STORE ? " and stored" : "", ok ? "ok" : "FAIL");
+  slh_fault_reset();
+  STORE_WIPE();
+  return !ok;
+}
+
 #if SLH_FAULT_STORE
 // A simulated persistent store: what the Optiga counter would hold.
-static uint32_t g_store;
 void slh_fault_detected(uint32_t count) {
   (void)count;
   g_store++;
@@ -1640,6 +1705,7 @@ int main(int argc, char **argv) {
   }
 #endif
   if (only == NULL || strcmp(only, "fault") == 0) {
+    failed += fault_note_test();
     failed += fault_test();
     failed += two_fault_test();
 #if SLH_HAVE_REDUNDANT && (SLH_WHOLE_UNIT_CHECK || SLH_REDUNDANT_PER_STEP)

@@ -390,9 +390,14 @@ and `fault_persisted` at their defaults), `rust/trezor-slh/src/platform.rs`.
 ignores a persistent lockout reached by C detections; the two signers keep
 separate counts in RAM, so an image with both allows 3 + 3 a boot.
 
-**Fix.** The glue's platform calls the C counters: one count in RAM
-(`slh_fault_note`, the C's `fault_detected`), the store through
-`slh_fault_persisted`, the lockout read from the shared count.
+**Fix.** One count, one store: the glue's platform reports a Rust
+detection to the C counter (`slh_fault_note`: the RAM count and, with
+`SLH_FAULT_STORE`, the store), reads the persistent count through
+`slh_fault_persisted`, and sets the Rust count from the C's at every entry
+(`slh_fault_detections`, `State::set_faults`), so both lockouts read the
+same number. The Rust detection's own once-per-step logic stays (the C's
+`g_counted` no longer drops it). Test: the other signer's detections are
+counted and stored (`test_slh_sign` `fault_note_test`, both builds).
 
 ### G11: the persistent fault store
 

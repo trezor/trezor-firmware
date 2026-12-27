@@ -443,6 +443,17 @@ impl Platform for Plat {
     fn state(&mut self) -> &mut State {
         &mut self.0
     }
+    // One count of detections for both signers, one persistent store
+    // (gaps.md G10): a Rust detection is counted and persisted by the C's
+    // counter, and the lockout reads the store through it.
+    fn fault_detected(&mut self, _count: u32) {
+        // SAFETY: no arguments; the C counter is this world's.
+        unsafe { slh_fault_note() }
+    }
+    fn fault_persisted(&mut self) -> u32 {
+        // SAFETY: as above.
+        unsafe { slh_fault_persisted() }
+    }
     // SRAM2's ECC flags over each operation of a signature, as the C
     // signer's (sec/slh/stm32u5/slh_memory_ecc.c).
     #[cfg(slh_rust_ecc)]
@@ -469,9 +480,20 @@ unsafe extern "C" {
     fn slh_memory_end() -> u32;
 }
 
+unsafe extern "C" {
+    fn slh_fault_note();
+    fn slh_fault_detections() -> u32;
+    fn slh_fault_persisted() -> u32;
+}
+
 fn plat() -> &'static mut Plat {
     // SAFETY: one call at a time (the dispatcher's busy word).
-    unsafe { &mut *addr_of_mut!(PLAT) }
+    let p = unsafe { &mut *addr_of_mut!(PLAT) };
+    // The count the C keeps (its detections and this signer's, noted
+    // there): what the Rust lockout reads.
+    // SAFETY: no arguments; the C counter is this world's.
+    p.0.set_faults(unsafe { slh_fault_detections() });
+    p
 }
 
 /// The build's SHA-2 backend (SHRINCS's official vectors).

@@ -146,6 +146,13 @@ uint32_t slh_fault_count(void) {
 #endif
 }
 
+uint32_t slh_fault_detections(void) { return g_faults; }
+
+void slh_fault_note(void) {
+  g_faults++;
+  slh_fault_detected(g_faults);
+}
+
 void slh_fault_reset(void) {
   g_faults = 0;
 #if SLH_COUNT_REFUSALS
