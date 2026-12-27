@@ -25,6 +25,17 @@
 #include <sys/systimer.h>
 #include "systick_internal.h"
 
+#ifdef SECMON
+// Secmon's SysTick (the secure one) runs the random delays and its timers.
+// With AIRCR.PRIS set the non-secure priorities lie in 0x80..0xFF, so at
+// IRQ_PRI_NORMAL (0x80) a non-secure PRIMASK, BASEPRI or handler held it
+// off: a kernel could step secure code with no random delays at all. Above
+// every non-secure priority it cannot.
+#define SYSTICK_PRIORITY NVIC_EncodePriority(NVIC_PRIORITYGROUP_4, 4, 0)
+#else
+#define SYSTICK_PRIORITY IRQ_PRI_NORMAL
+#endif
+
 #ifdef KERNEL_MODE
 
 // SysTick driver state
@@ -65,7 +76,7 @@ void systick_init(void) {
   // We need to ensure that SysTick has the expected priority.
   // The SysTick priority is configured in the boardloader,
   // and some early versions didn't set this properly.
-  NVIC_SetPriority(SysTick_IRQn, IRQ_PRI_NORMAL);
+  NVIC_SetPriority(SysTick_IRQn, SYSTICK_PRIORITY);
 
   drv->initialized = true;
 }
@@ -99,7 +110,7 @@ void systick_update_freq(void) {
   // We need to ensure that SysTick has the expected priority.
   // The SysTick priority is configured in the boardloader,
   // and some early versions didn't set this properly.
-  NVIC_SetPriority(SysTick_IRQn, IRQ_PRI_NORMAL);
+  NVIC_SetPriority(SysTick_IRQn, SYSTICK_PRIORITY);
 }
 
 uint64_t systick_cycles(void) {
