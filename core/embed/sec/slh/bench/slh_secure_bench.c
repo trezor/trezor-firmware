@@ -644,6 +644,11 @@ static volatile uint32_t g_busy;  // BUSY_W while an operation runs
 static volatile uint32_t g_end_pending;
 static void idle_rearm(void);
 static void end_all(void);
+static bool sessions_open(void);
+// A signature the persistent store's marker stands for (SLH_FAULT_STORE,
+// slh_fault_store_begin): set from before it computes anything until it
+// ends, however it ends.
+static bool g_store_open;
 
 #if SLH_KECCAK_RUNTIME
 // The Rust signer runs on its own Keccak, not the image's, where the
@@ -689,7 +694,25 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
   if (g_busy != 0) return 0;
   if (g_busy != 0) return 0;  // checked twice: one skip does not enter
   g_busy = BUSY_W;
-  uint32_t r = keccak_impl_local(op, variant, params, work, work_len);
+  // A signature the store's marker stands for: begun (an earlier session,
+  // which this one's begin ends, ended first), then ended when no session
+  // is left (SLH_FAULT_STORE; weak no-ops without it).
+  uint32_t base = op & ~(SLH_SECURE_FLAG_USB_MASKED | SLH_SECURE_FLAG_FORS_ONCE |
+                         SLH_SECURE_FLAG_NO_CACHE | SLH_SECURE_FLAG_REDUNDANT);
+  bool signs = base == SLH_SECURE_OP_SIGN_BEGIN || base == SLH_SECURE_OP_SIGN ||
+               base == SLH_SECURE_OP_SIGN_FULL;
+  uint32_t r = 0;
+  if (g_store_open && (signs || !sessions_open())) {
+    slh_fault_store_end();
+    g_store_open = false;
+  }
+  if (!signs || (g_store_open = slh_fault_store_begin())) {
+    r = keccak_impl_local(op, variant, params, work, work_len);
+  }
+  if (g_store_open && !sessions_open()) {
+    slh_fault_store_end();
+    g_store_open = false;
+  }
   // Before the scrub, so that nothing of these frames is left either.
   if (g_end_pending != 0) end_all();
   idle_rearm();
@@ -1489,6 +1512,9 @@ static void end_all(void) {
 #endif
   g_end_pending = 0;
   idle_rearm();  // none open: the timer stops
+  // The store's marker is not cleared here (the timer's interrupt, a lock,
+  // a suspend: no Optiga traffic there): the next operation clears it as it
+  // enters; none before a power-off, the next begin counts it.
 }
 
 // end_all, unless an operation runs (an interrupt came into it): then

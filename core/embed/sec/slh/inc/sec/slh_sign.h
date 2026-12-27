@@ -429,6 +429,12 @@ void slh_fault_detected(uint32_t count);
 // pending refusal.
 void slh_fault_note(void);
 uint32_t slh_fault_detections(void);
+// SLH_FAULT_STORE's pending marker (weak: none; slh_fault_store_optiga.c):
+// slh_fault_store_begin before a signature computes anything (false: the
+// store refuses, signing refused), slh_fault_store_end when it ends, however
+// it ends; a marker found set at the next begin counts (gaps.md G11).
+bool slh_fault_store_begin(void);
+void slh_fault_store_end(void);
 // Memory errors during a signature (weak: none). Each operation of a
 // session (slh_sign_begin, every slh_sign_step) is a window:
 // slh_memory_begin opens it, slh_memory_end closes it and returns what it

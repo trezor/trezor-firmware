@@ -28,13 +28,14 @@ SIGN_REF_SRCS := ref_sign.c $(REF)/address.c $(REF)/fors.c \
 	$(REF)/wots.c $(REF)/wotsx1.c
 PYTHON ?= python3
 
-test: test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_shrincs \
+test: test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_fault_store test_shrincs \
 		test_slh_sign_per_step test_slh_sign_hash1 test_slh_sign_unitck \
 		test_shrincs_only test_secure_bench profiles production
 	./test_slh_hash | $(PYTHON) check_slh_hash.py
 	./test_slh_sign
 	./test_slh_sign_count fault
 	./test_slh_sign_store store
+	./test_fault_store
 	./test_slh_sign_per_step fault
 	./test_slh_sign_hash1 fault
 	./test_slh_sign_unitck fault
@@ -47,6 +48,11 @@ ref_sign.o: $(SIGN_REF_SRCS)
 
 test_slh_sign: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
+
+# The Optiga store itself (slh_fault_store_optiga.c) against a model of the
+# Optiga's counter and data object (fake_inc/: its runtime and commands).
+test_fault_store: ../slh_fault_store_optiga.c test_fault_store.c fake_inc/sec/optiga_commands.h
+	$(CC) $(CFLAGS) -DSLH_FAULT_STORE=1 -Ifake_inc -o $@ ../slh_fault_store_optiga.c test_fault_store.c
 
 # SLH_FAULT_STORE=1: the count kept across reboots (a simulated store).
 test_slh_sign_store: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
@@ -501,7 +507,7 @@ mutants:
 
 clean:
 	rm -f test_slh_hash_blake2s test_slh_hash_blake2s_small test_blake2s_128s test_blake2s test_blake2s_small test_slh_sign_blake2s test_slh_sign_blake2s_128f test_slh_sign_blake2s_count test_slh_sign_blake2s_per_step test_slh_sign_blake2s_whole test_slh_sign_blake2s_hash1 test_slh_sign_blake2s_small test_secure_bench_blake2s test_secure_bench_blake2s_secmon test_secure_bench_blake2s_small rust_xcheck_blake2s test_secure_bench_rust_blake2s test_secure_bench_rust_sha2hw
-	rm -f rust_xcheck rust_xcheck_128f test_secure_bench_rust_shake test_secure_bench_rust_128f test_secure_bench_rust test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md tip899_sign tip899_vectors.json tip899_vectors.md tip899_vectors.txt test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_slh_acvp_128f test_128f ref_sign_128f.o test_slh_sign_128f test_slh_sign_128f_count test_slh_sign_128f_per_step test_slh_sign_128f_whole test_slh_sign_128f_hash1 test_secure_bench_128f test_secure_bench_128f_secmon test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt starknet_l1_vectors.txt ref.o ref_sign.o
+	rm -f test_fault_store rust_xcheck rust_xcheck_128f test_secure_bench_rust_shake test_secure_bench_rust_128f test_secure_bench_rust test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md tip899_sign tip899_vectors.json tip899_vectors.md tip899_vectors.txt test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_slh_acvp_128f test_128f ref_sign_128f.o test_slh_sign_128f test_slh_sign_128f_count test_slh_sign_128f_per_step test_slh_sign_128f_whole test_slh_sign_128f_hash1 test_secure_bench_128f test_secure_bench_128f_secmon test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt starknet_l1_vectors.txt ref.o ref_sign.o
 	rm -rf shuffle_fault_out
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
@@ -615,7 +621,7 @@ starknet_l1: test_slh_acvp_128f
 
 .PHONY: starknet_l1 testblake2s blake2s_ref rust_xcheck_blake2s test_secure_bench_rust_blake2s \
 	test_secure_bench_rust_sha2hw
-.PHONY: mutants hw_wots_unicorn stack_scrub_unicorn test_secure_bench_rust_shake test_secure_bench_rust_128f test test128f slip28 tip899 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust production production_rust
+.PHONY: test_fault_store_run mutants hw_wots_unicorn stack_scrub_unicorn test_secure_bench_rust_shake test_secure_bench_rust_128f test test128f slip28 tip899 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust production production_rust
 
 # The shuffles against the same fault at the same pass-relative offset in
 # both redundant computations (test_slh_shuffle_fault.c): a binary per

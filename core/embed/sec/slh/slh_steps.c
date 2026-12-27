@@ -86,6 +86,10 @@ __attribute__((weak)) void slh_fault_detected(uint32_t count) { (void)count; }
 
 __attribute__((weak)) uint32_t slh_fault_persisted(void) { return 0; }
 
+__attribute__((weak)) bool slh_fault_store_begin(void) { return true; }
+
+__attribute__((weak)) void slh_fault_store_end(void) {}
+
 __attribute__((weak)) void slh_memory_begin(void) {}
 
 __attribute__((weak)) uint32_t slh_memory_errors(void) { return 0; }

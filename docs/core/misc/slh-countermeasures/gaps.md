@@ -419,20 +419,53 @@ access conditions left at the defaults.
   locks it.
 - **Cancels count** where `SLH_COUNT_REFUSALS` is on.
 
-**Fix (the store stays optional hardening, `SLH_FAULT_STORE`).**
+**Fix (the store stays optional hardening, `SLH_FAULT_STORE`).** The
+independent evaluation rejected the first design (two counters, "begun"
+and "clean"): clean can be incremented without a clean signature (a
+glitch on an abort's check, which costs nothing when it misses), and each
+increment erases a past detection. The marker only charges:
 
-- Counted before, cleared after: two monotonic counters, *begun* (0xE123)
-  incremented when a signature begins, before any unit, and *clean* (in the
-  store's data object) when it ends without a detection (a finish, an
-  uncounted refusal, an abort: with G1's masked release an aborted session
-  leaks nothing). The lockout is begun − clean. A power cut during a
-  signature leaves it counted.
-- The reset is checked and retried; a failed one refuses signing until it
-  succeeds.
-- The access conditions are written once, as the PIN counters' are
-  (`optiga_pin_init_metadata`): change only by the reset path's secret,
-  metadata locked.
-- Cost: two Optiga writes a signature; measured: [cost](#cost).
+- **The pending marker.** Data object 0xF1E0 (unused by the firmware)
+  holds a marker written before a signature computes anything, confirmed
+  by reading it back, and cleared when it ends, however it ends
+  (`slh_fault_store_begin` / `_end`, around every signing operation in
+  the dispatcher, for both signers). A marker the next begin finds set is
+  a signature that never ended (the power cut when the counter's write
+  started, a crash, a reset mid-signature): counted once, then cleared. A
+  glitched clear affects only the session it ends, never a count taken; a
+  power cut after a counted detection but before the clear counts it
+  twice (conservative). A session ended in an interrupt (the idle timer)
+  or by a lock or suspend is cleared at the next operation's entry (no
+  Optiga traffic there); with none before a power-off the next begin
+  counts it.
+- **The reset** on a wipe is retried three times; one that does not happen
+  refuses signing (the store failed) until a wipe that works.
+- **Fails closed:** an unreadable or unwritable marker or counter refuses
+  signing.
+- **Tests:** a signature that ends leaves nothing; one that never ends is
+  counted at the next begin; a detection counts; a marker no signer wrote
+  counts; failed writes, counts and reads refuse; a wipe retries
+  (`test_fault_store`, the store file against a model of the Optiga's
+  counter and data object).
+- **Not done:** the access conditions of 0xE123 and 0xF1E0. Writing Optiga
+  metadata can be irreversible: production provisioning sets them as for
+  the PIN counters (change only from the secure world, metadata locked),
+  after review, not code that runs on a development device. The Optiga's
+  replies need response protection (the paired, shielded channel) against
+  someone on the I2C bus answering 0. Cancels count only where
+  `SLH_COUNT_REFUSALS` is on: keep it off with the store (an aborted
+  session leaks nothing under G1's mask).
+- **Where it builds:** where the signer's world drives the Optiga: the
+  T3W1 secmon and the T3B1/T3T1 kernels (both checked: the store's
+  functions link). The `test` preset disables the Optiga on a device
+  build (`disable-optiga`), and with it the store: measure it on a build
+  without the preset.
+- **Cost:** about 550 B of flash (T3W1 secmon; the Optiga driver is there
+  anyway) and 1 B of RAM; about 115 ms a signature from the driver's estimates (begin
+  reads, writes and reads back the marker: 23 + 35 + 23 ms; end writes
+  it: 35 ms), two writes of the marker's NVM a signature (endurance in
+  the hundreds of thousands of signatures), and the counter's write on a
+  detection.
 
 ### G12: waits without a timeout
 
