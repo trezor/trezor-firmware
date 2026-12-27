@@ -120,6 +120,13 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
                     Some((n, v)) => (n.to_string(), Some(v.to_string())),
                     None => (def.to_string(), None),
                 };
+                // Only the signer's own switches: the defines are public (the
+                // headers' sizes follow them in every library that includes
+                // them), so anything else would reach every downstream C
+                // library (PRODUCTION=0, say).
+                if !name.starts_with("SLH_") {
+                    color_eyre::eyre::bail!("{var}: {name} is not an SLH_ define");
+                }
                 defines.retain(|(n, _)| *n != name);
                 defines.push((name, value));
             }
@@ -129,10 +136,16 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         lib.add_define(name, value.as_deref());
     }
 
-    // Same flags as the crypto library.
-    let attrs = CompileAttrs::new()
+    // Same flags as the crypto library; on the device no FP registers: with
+    // FPCCR.TS clear a non-secure interrupt that preempts a step sees S0-S31
+    // unchanged, and GCC otherwise uses d8 as a 64-bit temporary (gaps.md,
+    // G20: only the public tree index today, nothing tomorrow).
+    let mut attrs = CompileAttrs::new()
         .with_flag("-ftrivial-auto-var-init=zero")
         .with_flag("-ffreestanding");
+    if !cfg!(feature = "emulator") {
+        attrs = attrs.with_flag("-mgeneral-regs-only");
+    }
 
     const SOURCES: [&str; 12] = [
         "slh_hash.c",
