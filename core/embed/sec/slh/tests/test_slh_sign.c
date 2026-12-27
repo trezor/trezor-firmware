@@ -928,6 +928,105 @@ static int count_refusals_test(void) {
 }
 #endif
 
+#if SLH_MEMORY_CHECK
+// Simulated memory-error flags (stm32u5/slh_memory_ecc.c): a window per
+// operation of a session; g_ecc_in: the window, counted from the first,
+// whose flags rise (UINT32_MAX: none).
+static uint32_t g_ecc, g_windows, g_ecc_in = UINT32_MAX;
+static bool g_ecc_open;
+void slh_memory_begin(void) {
+  g_ecc = 0;
+  g_ecc_open = true;
+  if (g_windows++ == g_ecc_in) g_ecc = 2;  // as RAMCFG's DED
+}
+uint32_t slh_memory_errors(void) { return g_ecc; }
+uint32_t slh_memory_end(void) {
+  uint32_t e = g_ecc;
+  g_ecc = 0;
+  g_ecc_open = false;
+  return e;
+}
+
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+// A stepped redundant signature of `at` windows' error (UINT32_MAX: none),
+// optionally with flags raised between its steps or a one-shot signature
+// run between them; the length finish returned.
+static size_t windowed(const slh_params *p, const slh_key *key,
+                       const uint8_t *msg, size_t msg_len, const uint8_t *opt,
+                       uint8_t *sig, uint8_t *other, uint32_t at, bool between,
+                       bool one_shot) {
+  static slh_sign_session st;
+  g_windows = 0;
+  g_ecc_in = at;
+  int r = slh_sign_begin(&st, p, &fault_vt, key, msg, msg_len, opt, NULL, sig,
+                         SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
+              ? 1
+              : -1;
+  unsigned k = 0;
+  while (r == 1) {
+    if (between && k == 2) g_ecc = 2;  // outside every window
+    if (one_shot && k == 3) {
+      // Its windows clear the flags: not the open session's record.
+      uint32_t w = g_windows, in = g_ecc_in;
+      g_ecc_in = UINT32_MAX;
+      (void)slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, key, msg,
+                             msg_len, opt, NULL, other);
+      g_windows = w;
+      g_ecc_in = in;
+    }
+    r = slh_sign_step(&st);
+    k++;
+  }
+  g_ecc_in = UINT32_MAX;
+  return slh_sign_finish(&st);
+}
+
+// SLH_MEMORY_CHECK: each operation is a window, its errors kept by the
+// session: an error in a middle step's window refuses the signature and
+// counts, even with a one-shot signature (whose windows clear the flags)
+// run between the steps; flags raised between the operations are not the
+// signer's and change nothing; no window is left open.
+static int memory_window_test(void) {
+  const slh_params *p = &FAULT_SET;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 7 + 3);
+  const uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t sig[17408], other[17408];
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, NULL);
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  slh_fault_reset();
+  size_t len = windowed(p, &key, msg, sizeof(msg), seed, sig, other, UINT32_MAX,
+                        false, false);
+  bool clean = len == slh_sig_bytes(p) && slh_fault_count() == 0;
+  // Window 5: a step of the first pass (the begin is window 0).
+  bool caught = windowed(p, &key, msg, sizeof(msg), seed, sig, other, 5, false,
+                         false) == 0 &&
+                slh_fault_count() == 1;
+  slh_fault_reset();
+  bool kept = windowed(p, &key, msg, sizeof(msg), seed, sig, other, 2, false,
+                       true) == 0 &&
+              slh_fault_count() == 1;
+  slh_fault_reset();
+  bool outside = windowed(p, &key, msg, sizeof(msg), seed, sig, other,
+                          UINT32_MAX, true, false) == len &&
+                 slh_fault_count() == 0;
+  bool ok = clean && caught && kept && outside && !g_ecc_open;
+  printf(
+      "memory windows: an error in a step %s, %s across a one-shot "
+      "signature; flags between the steps %s  %s\n",
+      caught ? "refused, counted" : "NOT CAUGHT",
+      kept ? "still caught" : "LOST", outside ? "ignored" : "REFUSED",
+      ok ? "ok" : "FAIL");
+  slh_fault_reset();
+  return !ok;
+}
+#endif
+#endif
+
 #if SLH_FAULT_STORE
 // A simulated persistent store: what the Optiga counter would hold.
 static uint32_t g_store;
@@ -1295,6 +1394,9 @@ int main(int argc, char **argv) {
 #endif
 #if SLH_COUNT_REFUSALS && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
     failed += count_refusals_test();
+#endif
+#if SLH_MEMORY_CHECK && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+    failed += memory_window_test();
 #endif
 #if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
     SLH_SHUFFLE_CHAINS

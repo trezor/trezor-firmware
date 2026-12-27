@@ -90,11 +90,15 @@ __attribute__((weak)) void slh_memory_begin(void) {}
 
 __attribute__((weak)) uint32_t slh_memory_errors(void) { return 0; }
 
-// The memory-error flags (SLH_MEMORY_CHECK), 0 without the check.
+__attribute__((weak)) uint32_t slh_memory_end(void) { return 0; }
+
+// The memory errors of the signature so far (SLH_MEMORY_CHECK), 0 without
+// the check: the windows of its earlier operations (begin, the steps),
+// which the session keeps, and the current one's.
 #if SLH_MEMORY_CHECK
-#define MEMORY_ERRORS() slh_memory_errors()
+#define MEMORY_ERRORS(s) ((s)->mem_err | slh_memory_errors())
 #else
-#define MEMORY_ERRORS() 0u
+#define MEMORY_ERRORS(s) 0u
 #endif
 
 #if SLH_COUNT_REFUSALS
@@ -319,18 +323,42 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
                             top_cache, sig, steps);
 }
 
+static bool begin_body(slh_sign_session *s, const slh_params *p,
+                       const slh_hash_vt *vt, const slh_key *key,
+                       const uint8_t *pre, size_t pre_len, const uint8_t *msg,
+                       size_t msg_len, const uint8_t *opt_rand,
+                       const uint8_t *top_cache, uint8_t *sig,
+                       slh_sign_steps steps);
+
+// Each operation of a session is a window of the memory check (slh_sign.h,
+// slh_memory_begin): what it saw goes into the session, which the final
+// check reads; nothing between the operations is seen.
 bool slh_sign_begin_pre(slh_sign_session *s, const slh_params *p,
                         const slh_hash_vt *vt, const slh_key *key,
                         const uint8_t *pre, size_t pre_len, const uint8_t *msg,
                         size_t msg_len, const uint8_t *opt_rand,
                         const uint8_t *top_cache, uint8_t *sig,
                         slh_sign_steps steps) {
-  memzero(s, sizeof(*s));
-  const slh_msgv mv = msgv(pre, pre_len, msg, msg_len);
 #if SLH_MEMORY_CHECK
-  // Memory errors are counted from here (the final check reads them).
   slh_memory_begin();
 #endif
+  bool ok = begin_body(s, p, vt, key, pre, pre_len, msg, msg_len, opt_rand,
+                       top_cache, sig, steps);
+#if SLH_MEMORY_CHECK
+  uint32_t e = slh_memory_end();
+  if (ok) s->mem_err |= e;
+#endif
+  return ok;
+}
+
+static bool begin_body(slh_sign_session *s, const slh_params *p,
+                       const slh_hash_vt *vt, const slh_key *key,
+                       const uint8_t *pre, size_t pre_len, const uint8_t *msg,
+                       size_t msg_len, const uint8_t *opt_rand,
+                       const uint8_t *top_cache, uint8_t *sig,
+                       slh_sign_steps steps) {
+  memzero(s, sizeof(*s));
+  const slh_msgv mv = msgv(pre, pre_len, msg, msg_len);
 #if SLH_COUNT_REFUSALS
   // A refusal whose count a fault skipped.
   g_counted = 0;
@@ -1149,7 +1177,7 @@ static bool final_check(slh_sign_session *s) {
   uint32_t w = OK_WORD + (uint32_t)(s->a.unit ^ (uint16_t)(p->k + p->d)) +
                (uint32_t)(s->off ^ slh_sig_bytes(p));
   // No memory error during the signature (read again for the token).
-  uint32_t me = MEMORY_ERRORS();
+  uint32_t me = MEMORY_ERRORS(s);
   w += me;
 #if SLH_FINAL_VERIFY
   uint32_t vr = ~fold_root(s->pk_root, p->n);
@@ -1177,9 +1205,10 @@ static bool final_check(slh_sign_session *s) {
 #endif
 #endif
 #if SLH_FINAL_VERIFY
-  if (ok) s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ vw2 ^ vr2 ^ MEMORY_ERRORS();
+  if (ok)
+    s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ vw2 ^ vr2 ^ MEMORY_ERRORS(s);
 #else
-  if (ok) s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ MEMORY_ERRORS();
+  if (ok) s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ MEMORY_ERRORS(s);
 #endif
   return ok;
 #else
@@ -1201,7 +1230,7 @@ static bool final_check(slh_sign_session *s) {
     TEST_HIT(2);
   }
   // No memory error during the signature (read again for the token).
-  uint32_t me = MEMORY_ERRORS();
+  uint32_t me = MEMORY_ERRORS(s);
   w += me;
   static const volatile uint32_t ok_word = OK_WORD;
   volatile uint32_t w2 = w;  // checked again, from memory
@@ -1228,9 +1257,10 @@ static bool final_check(slh_sign_session *s) {
   if (faulty && msg_unchanged(s)) fault_detected();
 #endif
 #if SLH_HAVE_VERIFY
-  if (ok) s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ vw2 ^ vr2 ^ MEMORY_ERRORS();
+  if (ok)
+    s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ vw2 ^ vr2 ^ MEMORY_ERRORS(s);
 #else
-  if (ok) s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ MEMORY_ERRORS();
+  if (ok) s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ MEMORY_ERRORS(s);
 #endif
   return ok;
 #endif
@@ -1244,7 +1274,21 @@ static bool final_check(slh_sign_session *s) {
 #define REFUSED() ((void)0)
 #endif
 
+static int step_body(slh_sign_session *s);
+
 int slh_sign_step(slh_sign_session *s) {
+#if SLH_MEMORY_CHECK
+  slh_memory_begin();
+#endif
+  int r = step_body(s);
+#if SLH_MEMORY_CHECK
+  uint32_t e = slh_memory_end();
+  if (s->active) s->mem_err |= e;
+#endif
+  return r;
+}
+
+static int step_body(slh_sign_session *s) {
   if (!s->active) return -1;
   if (!session_intact(s)) {
     fault_detected();

@@ -213,6 +213,13 @@ pub struct Mock {
     x: u32,
     /// What the persistent store (the Optiga counter) would hold.
     pub store: u32,
+    /// Simulated memory-error flags: a window per operation of a session
+    /// (`memory_begin` .. `memory_end`); `ecc_in`: the window, counted from
+    /// 0, whose flags rise.
+    pub ecc: u32,
+    pub windows: u32,
+    pub ecc_in: Option<u32>,
+    pub ecc_open: bool,
 }
 
 impl Mock {
@@ -221,6 +228,10 @@ impl Mock {
             state: State::new(),
             x: 0x9E37_79B9,
             store: 0,
+            ecc: 0,
+            windows: 0,
+            ecc_in: None,
+            ecc_open: false,
         })
     }
 
@@ -246,6 +257,23 @@ impl Platform for Mock {
     }
     fn fault_persisted(&mut self) -> u32 {
         self.store
+    }
+    fn memory_begin(&mut self) {
+        self.ecc = 0;
+        self.ecc_open = true;
+        if self.ecc_in == Some(self.windows) {
+            self.ecc = 2; // as RAMCFG's DED
+        }
+        self.windows += 1;
+    }
+    fn memory_errors(&mut self) -> u32 {
+        self.ecc
+    }
+    fn memory_end(&mut self) -> u32 {
+        let e = self.ecc;
+        self.ecc = 0;
+        self.ecc_open = false;
+        e
     }
 }
 

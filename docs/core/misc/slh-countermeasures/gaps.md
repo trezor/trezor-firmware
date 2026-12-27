@@ -41,7 +41,7 @@ counting it.
 | [G4](#g4-the-fors-public-key-compression) | FORS public key compression: the root-hash route at layer 0 | physical, 3 faults | low | none yet (with the root-hash route) | open |
 | [G5](#g5-fors-indices-decoded-once) | FORS indices decoded once | physical, 3 faults | low | none: three faults and a 1/k alignment for what another digest's signature reveals | documented |
 | [G6](#g6-a-message-changed-at-every-step) | a message changed at every pass-2 step keeps mismatches uncounted | physical + coreapp | medium | the message checked at every step | fixed on the branch |
-| [G7](#g7-the-ecc-window) | **the ECC flags are never set on the STM32U5 without their interrupt enables (erratum)**: the memory check sees nothing; the flags also cover all of SRAM2 for the whole session, others clear them, any corrected bit counts | physical; any code; natural | high | SEIE/DEIE set during each window (vector off); the flags read per window; a corrected bit counts only in the signer's memory | fixed on the branch |
+| [G7](#g7-the-ecc-window) | **the ECC flags are never set on the STM32U5 without their interrupt enables (erratum)**: the memory check sees nothing; the flags also cover all of SRAM2 for the whole session, others clear them, any corrected bit counts | physical; any code; natural | high | SEIE/DEIE set during each operation's window (vector off), what it saw kept by the session | fixed on the branch |
 | [G8](#g8-caller-changes-counted-as-faults) | a caller who changes the message or the released units is counted as an attacker | coreapp (denial of service) | medium | changes told apart from faults, refused uncounted | fixed on the branch |
 | [G9](#g9-a-swapped-top-cache-is-counted) | a top cache swapped between the passes is counted | coreapp (denial of service) | medium | the cache's path checked again before counting | fixed on the branch |
 | [G10](#g10-the-rust-signer-and-the-fault-counts) | the Rust signer neither persists nor shares the fault count | physical | medium | the glue's platform calls the C counters | fixed on the branch |
@@ -266,16 +266,24 @@ stepped session keeps the window open across every call between its steps.
   wiped from the record.
 - The RAMCFG clock is left on.
 
-**Fix.** SEIE and DEIE set for the window and restored after it (the RAMCFG
-vector stays disabled: nothing is taken, nothing is changed for good;
-ECCNMI is not used, it holds until reset). The flags are read in windows: cleared when an operation of the
-signer starts, read when it ends, ORed into the session's word; nothing
-between the signer's operations is seen and nothing between them can clear
-what a window saw. A double error counts wherever it is (an attack on any
-of secmon's memory during the signer's run); a single corrected error
-counts only when its address (RAMCFG's SEAR) is in the signer's own memory
-(the session room, the checked signature buffer, the stack), and otherwise
-refuses uncounted. The clock is restored as found.
+**Fix.** Each operation of the signer (a begin, every step) is a window:
+`slh_memory_begin` sets SEIE and DEIE (the RAMCFG vector stays disabled in
+the NVIC: nothing is taken; ECCNMI is not used, it holds until reset) and
+clears the flags, `slh_memory_end` reads them and puts IER, the vector's
+pending bit and RAMCFG's clock back as it found them; the session ORs what
+each window saw into its word (`mem_err`), and the final check reads that
+word and the current window into its verdict and the token. Nothing between
+the signer's operations is seen, and nothing there (a one-shot signature,
+`backup_ram_init`) can clear what a window saw. Inside a window only the
+signer and secure code run on SRAM2 (the non-secure world cannot reach it),
+so both a double and a corrected single error refuse and count: the
+single one's natural rate is far below one in a window, and an uncounted
+refusal would be a free probe of a laser's aim (the evaluation's point; an
+address filter on SEAR was dropped: a second shot elsewhere steers it).
+Rust: `Platform::memory_end`, the same windows in `SignSession`. Tests: an
+error in a middle step's window refuses and counts, also with a one-shot
+signature between the steps; flags raised between operations are ignored
+(`test_slh_sign`, `tests/steps.rs` `memory_windows`).
 
 ### G8: caller changes counted as faults
 

@@ -273,6 +273,7 @@ pub struct SessionData {
     // cannot turn the checks off or skip the final comparison.
     mode_w: u32,
     checked_w: u32,
+    mem_err: u32, // memory errors in the operations so far
     p_inv: usize,
     // The whole-signature redundant mode writes to one buffer, the
     // signer's own: its address.
@@ -316,6 +317,7 @@ impl SessionData {
         off: 0,
         mode_w: 0,
         checked_w: 0,
+        mem_err: 0,
         p_inv: 0,
         sig_addr: 0,
         sig_inv: 0,
@@ -474,6 +476,9 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         r
     }
 
+    /// Each operation of a session is a window of the memory check
+    /// ([`Platform::memory_begin`]): what it saw goes into the session,
+    /// which the final check reads; nothing between operations is seen.
     #[allow(clippy::too_many_arguments)]
     fn begin_inner<P: Platform + ?Sized>(
         &mut self,
@@ -485,11 +490,31 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         sig: &mut [u8],
         steps: Steps,
     ) -> Result<(), Error> {
-        self.clear(plat);
-        // Memory errors are counted from here (the final check reads them).
         if config::MEMORY_CHECK {
             plat.memory_begin();
         }
+        let r = self.begin_body(plat, key, msg, opt_rand, top_cache, sig, steps);
+        if config::MEMORY_CHECK {
+            let e = plat.memory_end();
+            if r.is_ok() {
+                self.d.mem_err |= e;
+            }
+        }
+        r
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn begin_body<P: Platform + ?Sized>(
+        &mut self,
+        plat: &mut P,
+        key: &Key,
+        msg: Msg<'_>,
+        opt_rand: Option<&[u8]>,
+        top_cache: Option<&'a [u8]>,
+        sig: &mut [u8],
+        steps: Steps,
+    ) -> Result<(), Error> {
+        self.clear(plat);
         if config::COUNT_REFUSALS {
             // A refusal whose count a fault skipped.
             plat.state().counted = 0;
@@ -799,6 +824,25 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     }
 
     fn step_inner<P: Platform + ?Sized>(
+        &mut self,
+        plat: &mut P,
+        msg: Msg<'_>,
+        sig: &mut [u8],
+    ) -> Result<Step, Error> {
+        if config::MEMORY_CHECK {
+            plat.memory_begin();
+        }
+        let r = self.step_body(plat, msg, sig);
+        if config::MEMORY_CHECK {
+            let e = plat.memory_end();
+            if self.d.active {
+                self.d.mem_err |= e;
+            }
+        }
+        r
+    }
+
+    fn step_body<P: Platform + ?Sized>(
         &mut self,
         plat: &mut P,
         msg: Msg<'_>,
@@ -1471,7 +1515,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             // (final-verify) that the signature verifies.
             // No memory error during the signature (read again for the
             // token).
-            let me = memory_errors(plat);
+            let me = memory_errors(plat, self.d.mem_err);
             #[allow(unused_mut)]
             let mut w = OK_WORD
                 .wrapping_add(u32::from(self.d.a.unit ^ all))
@@ -1500,14 +1544,16 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             let w2 = black_box(w);
             let ok = w == OK_WORD && self.units_done() && w2 == ok_word() && agree == 0;
             if ok {
-                self.d.checked_w = CHECKED_W ^ w2 ^ ok_word() ^ agree ^ memory_errors(plat);
+                self.d.checked_w =
+                    CHECKED_W ^ w2 ^ ok_word() ^ agree ^ memory_errors(plat, self.d.mem_err);
             }
             return ok;
         }
         let off = self.d.off;
         let mut second = Sha256::digest(&sig[..off]);
         // No memory error during the signature (read again for the token).
-        let mut w = agree_word(&second, &self.d.first).wrapping_add(memory_errors(plat));
+        let mut w =
+            agree_word(&second, &self.d.first).wrapping_add(memory_errors(plat, self.d.mem_err));
         if config::HARDEN_COUNTS {
             // The second pass did every unit once.
             w = w
@@ -1546,7 +1592,8 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             fault_detected(plat);
         }
         if ok {
-            self.d.checked_w = CHECKED_W ^ w2 ^ ok_word() ^ agree ^ memory_errors(plat);
+            self.d.checked_w =
+                CHECKED_W ^ w2 ^ ok_word() ^ agree ^ memory_errors(plat, self.d.mem_err);
         }
         ok
     }
@@ -1898,9 +1945,11 @@ fn unit_bytes(p: &Params, u: usize) -> usize {
 
 /// The platform's memory-error flags (`memory-check`), 0 without the
 /// check.
-fn memory_errors<P: Platform + ?Sized>(plat: &mut P) -> u32 {
+/// The memory errors of the signature so far: the windows of its earlier
+/// operations (`acc`, the session's) and the current one's.
+fn memory_errors<P: Platform + ?Sized>(plat: &mut P, acc: u32) -> u32 {
     if config::MEMORY_CHECK {
-        plat.memory_errors()
+        acc | plat.memory_errors()
     } else {
         0
     }

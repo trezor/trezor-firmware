@@ -358,3 +358,71 @@ fn layer_orders() {
         assert_ne!(first[0], first[1]);
     }
 }
+
+/// The memory check (gaps.md, G7): each operation of a session is a window
+/// whose errors the session keeps. An error in a middle step's window
+/// refuses the signature and counts, even with a one-shot signature (whose
+/// windows clear the flags) run between the steps; flags raised between
+/// the operations are not the signer's and change nothing; no window is
+/// left open.
+#[test]
+fn memory_windows() {
+    if !config::MEMORY_CHECK || !config::HAVE_REDUNDANT || config::REDUNDANT_PER_STEP {
+        return;
+    }
+    let p = &tiny(false);
+    let b: &dyn Backend = &Sha2;
+    let key = trezor_slh::keygen(p, b, &seed(p), None).unwrap();
+    let msg = b"m";
+    let run = |at: Option<u32>, between: bool, one_shot: bool| -> (usize, u32, bool) {
+        let mut plat = Mock::new();
+        let mut sig = vec![0u8; p.sig_bytes()];
+        let mut other = vec![0u8; p.sig_bytes()];
+        let mut s = SignSession::new(p, b);
+        plat.ecc_in = at;
+        s.begin(
+            &mut *plat,
+            &key,
+            msg,
+            None,
+            None,
+            &mut sig,
+            Steps::REDUNDANT,
+        )
+        .unwrap();
+        let mut k = 0;
+        loop {
+            if between && k == 2 {
+                plat.ecc = 2; // outside every window
+            }
+            if one_shot && k == 3 {
+                let (w, at) = (plat.windows, plat.ecc_in.take());
+                let _ = trezor_slh::sign_checked(
+                    p,
+                    b,
+                    &mut *plat,
+                    SignMode::Redundant,
+                    &key,
+                    msg,
+                    None,
+                    None,
+                    &mut other,
+                );
+                plat.windows = w;
+                plat.ecc_in = at;
+            }
+            let r = s.step(&mut *plat, msg, &mut sig);
+            k += 1;
+            if r != Ok(Step::More) {
+                break;
+            }
+        }
+        let len = s.finish(&mut *plat, &mut sig);
+        (len, plat.state.fault_count(), plat.ecc_open)
+    };
+    assert_eq!(run(None, false, false), (p.sig_bytes(), 0, false));
+    // Window 5: a step of the first pass (the begin is window 0).
+    assert_eq!(run(Some(5), false, false), (0, 1, false));
+    assert_eq!(run(Some(2), false, true), (0, 1, false));
+    assert_eq!(run(None, true, false), (p.sig_bytes(), 0, false));
+}

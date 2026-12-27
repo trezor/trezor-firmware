@@ -54,23 +54,23 @@ use trezor_slh::SlhBlake2s;
 // signing, keygen in steps, the schemes.
 #[cfg(all(slh_rust_bonsai, not(slh_rust_min)))]
 use trezor_slh::bonsai;
-#[cfg(all(slh_rust_leansphincs160, not(slh_rust_min)))]
-use trezor_slh::leansphincs160;
 #[cfg(all(slh_rust_leansphincs128, not(slh_rust_min)))]
 use trezor_slh::leansphincs128;
+#[cfg(all(slh_rust_leansphincs160, not(slh_rust_min)))]
+use trezor_slh::leansphincs160;
 #[cfg(all(slh_rust_shrincs, not(slh_rust_min)))]
 use trezor_slh::shrincs;
 use trezor_slh::{Backend, Key, PARAMS_128S, Params, Platform, SignSession, State, Steps};
 #[cfg(slh_rust_bonsai)]
 use trezor_slh::{Blake2, PARAMS_BONSAI};
-#[cfg(slh_rust_sha2hw_sets)]
-use trezor_slh::{PARAMS_BONSAI_SHA2HW, PARAMS_LEANSPHINCS160_SHA2HW};
 #[cfg(not(slh_rust_min))]
 use trezor_slh::{HashCtx, KeygenSession, SignMode, WotsParams, adrs::types};
 #[cfg(slh_rust_leansphincs128)]
 use trezor_slh::{Keccak, PARAMS_LEANSPHINCS128};
 #[cfg(slh_rust_leansphincs160)]
 use trezor_slh::{KeccakC, PARAMS_LEANSPHINCS160};
+#[cfg(slh_rust_sha2hw_sets)]
+use trezor_slh::{PARAMS_BONSAI_SHA2HW, PARAMS_LEANSPHINCS160_SHA2HW};
 
 unsafe extern "C" {
     // sys/rng.h (rng_get is an inline wrapper of it).
@@ -443,8 +443,8 @@ impl Platform for Plat {
     fn state(&mut self) -> &mut State {
         &mut self.0
     }
-    // SRAM2's ECC flags over a signature, as the C signer's
-    // (sec/slh/stm32u5/slh_memory_ecc.c).
+    // SRAM2's ECC flags over each operation of a signature, as the C
+    // signer's (sec/slh/stm32u5/slh_memory_ecc.c).
     #[cfg(slh_rust_ecc)]
     fn memory_begin(&mut self) {
         // SAFETY: no arguments; RAMCFG is this world's (secure, privileged).
@@ -455,12 +455,18 @@ impl Platform for Plat {
         // SAFETY: as above.
         unsafe { slh_memory_errors() }
     }
+    #[cfg(slh_rust_ecc)]
+    fn memory_end(&mut self) -> u32 {
+        // SAFETY: as above.
+        unsafe { slh_memory_end() }
+    }
 }
 
 #[cfg(slh_rust_ecc)]
 unsafe extern "C" {
     fn slh_memory_begin();
     fn slh_memory_errors() -> u32;
+    fn slh_memory_end() -> u32;
 }
 
 fn plat() -> &'static mut Plat {
@@ -620,8 +626,6 @@ struct Sessions {
     #[cfg(not(slh_rust_min))]
     kg: MaybeUninit<Keygen>,
 }
-
-
 
 #[cfg(not(slh_rust_room))]
 fn sessions() -> &'static mut Sessions {
@@ -1261,7 +1265,8 @@ pub unsafe extern "C" fn slh_rust_bonsai_verify(
     }
 }
 
-/// leanSPHINCS-160 keygen of the 32-byte seed into the key, the top cache filled.
+/// leanSPHINCS-160 keygen of the 32-byte seed into the key, the top cache
+/// filled.
 #[cfg(all(slh_rust_leansphincs160, not(slh_rust_min)))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_leansphincs160_keygen(
@@ -1280,7 +1285,8 @@ pub unsafe extern "C" fn slh_rust_leansphincs160_keygen(
     }
 }
 
-/// leanSPHINCS-128 keygen of the 32-byte seed into the key, the top cache filled.
+/// leanSPHINCS-128 keygen of the 32-byte seed into the key, the top cache
+/// filled.
 #[cfg(all(slh_rust_leansphincs128, not(slh_rust_min)))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_leansphincs128_keygen(
@@ -1363,13 +1369,23 @@ mod no_bonsai {
 
 #[cfg(not(any(slh_rust_leansphincs160, slh_rust_min)))]
 #[unsafe(no_mangle)]
-pub extern "C" fn slh_rust_leansphincs160_keygen(_: *const u8, _: *mut u8, _: *mut u8, _: usize) -> u32 {
+pub extern "C" fn slh_rust_leansphincs160_keygen(
+    _: *const u8,
+    _: *mut u8,
+    _: *mut u8,
+    _: usize,
+) -> u32 {
     0
 }
 
 #[cfg(not(any(slh_rust_leansphincs128, slh_rust_min)))]
 #[unsafe(no_mangle)]
-pub extern "C" fn slh_rust_leansphincs128_keygen(_: *const u8, _: *mut u8, _: *mut u8, _: usize) -> u32 {
+pub extern "C" fn slh_rust_leansphincs128_keygen(
+    _: *const u8,
+    _: *mut u8,
+    _: *mut u8,
+    _: usize,
+) -> u32 {
     0
 }
 
@@ -1383,6 +1399,3 @@ pub extern "C" fn slh_rust_leansphincs128_keygen(_: *const u8, _: *mut u8, _: *m
 /// What this instance is built with.
 #[unsafe(no_mangle)]
 pub static SLH_RUST_INFO: Info = INFO;
-
-
-

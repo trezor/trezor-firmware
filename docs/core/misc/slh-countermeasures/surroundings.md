@@ -131,18 +131,25 @@ enabled RAMCFG's interrupt or NMI for SRAM2, so a two-bit laser flip in a
 WOTS digit, a position or a chain value (Wagner et al.) went into the
 signature unnoticed.
 
-`slh_sign_begin` clears the flags (`slh_memory_begin`), the final check
-reads them (`slh_memory_errors`) into its verdict and again into the
-release token, and a flag refuses the signature and counts a fault: a
-double error, and a corrected single one too (its natural rate is far
-below one in a signing window, and otherwise it is a free probe of the
-attacker's aim). The STM32U5 implementation is
+The flags update only while their interrupt enables are set (ST's errata,
+ES0595 2.2.10 for the Safe 7's STM32U5Fx/5Gx): polling ISR alone, as the
+first version did, sees nothing ([gaps](gaps.md#g7-the-ecc-window)). Each
+operation of the signer (a begin, every step) is a window:
+`slh_memory_begin` sets SEIE and DEIE with the RAMCFG vector disabled and
+clears the flags, `slh_memory_end` reads them and restores IER, the
+vector's pending bit and RAMCFG's clock; the session keeps what each window
+saw, and the final check reads it and the current window into its verdict
+and again into the release token. A flag refuses the signature and counts a
+fault: a double error, and a corrected single one too (inside a window only
+the signer and secure code run on SRAM2; its natural rate is far below one
+in a window, and otherwise it is a free probe of the attacker's aim).
+Nothing between the signer's operations is seen or can clear a window's
+record, and nothing outlives an operation. The STM32U5 implementation is
 `stm32u5/slh_memory_ecc.c`; elsewhere weak no-ops (the C signer) or the
-`Platform` defaults (Rust). Polled, it writes no RAMCFG setting, and
-nothing outlives the signature. Not covered: T3T2 (its secmon RAM is
-SRAM3, ECC off), T2T1 and T2B1 (no SRAM ECC), three or more bits in one
-word, registers. The system-wide alternative, the double-error NMI made
-fatal in `NMI_Handler` next to the flash ECC case, is for the platform.
+`Platform` defaults (Rust). Not covered: T3T2 (its secmon RAM is SRAM3, ECC
+off), T2T1 and T2B1 (no SRAM ECC), three or more bits in one word,
+registers. The system-wide alternative, the double-error NMI made fatal in
+`NMI_Handler` next to the flash ECC case, is for the platform.
 
 ### Step boundaries are a trigger
 

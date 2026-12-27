@@ -333,6 +333,7 @@ typedef struct {
   // cannot turn the checks off or skip the final comparison.
   uint32_t mode_w;     // REDUNDANT_W or SINGLE_W
   uint32_t checked_w;  // CHECKED_W once the final comparison passed
+  uint32_t mem_err;    // memory errors in the operations so far
   uintptr_t p_inv;     // ~(uintptr_t)p
   uintptr_t sig_inv;   // ~(uintptr_t)sig
   // The top layer's root must equal it before its auth path is released
@@ -398,13 +399,17 @@ size_t slh_sign_finish(slh_sign_session *s);
 // (a count kept only in RAM restarts at every reset).
 uint32_t slh_fault_count(void);
 void slh_fault_detected(uint32_t count);
-// Memory errors during a signature (weak: none). slh_sign_begin calls
-// slh_memory_begin; the final check (a redundant session) reads
-// slh_memory_errors twice, into its verdict and into the release token, and
-// anything but 0 refuses the signature and counts a fault. On the STM32U5:
-// SRAM2's ECC flags (stm32u5/slh_memory_ecc.c).
+// Memory errors during a signature (weak: none). Each operation of a
+// session (slh_sign_begin, every slh_sign_step) is a window:
+// slh_memory_begin opens it, slh_memory_end closes it and returns what it
+// saw, which the session keeps; the final check (a redundant session) reads
+// the session's and the current window's (slh_memory_errors) twice, into
+// its verdict and into the release token, and anything but 0 refuses the
+// signature and counts a fault. On the STM32U5: SRAM2's ECC flags
+// (stm32u5/slh_memory_ecc.c).
 void slh_memory_begin(void);
 uint32_t slh_memory_errors(void);
+uint32_t slh_memory_end(void);
 // SLH_FAULT_STORE: the detections the persistent store holds (weak, 0 by
 // default; the Optiga counter's value where the signer runs with one;
 // UINT32_MAX when it cannot be read). slh_sign_begin refuses at

@@ -89,6 +89,12 @@ pub trait Platform {
     fn memory_errors(&mut self) -> u32 {
         0
     }
+    /// Closes the window `memory_begin` opened (each operation of a session
+    /// is one: begin, every step) and returns what it saw, which the session
+    /// keeps; whatever `memory_begin` changed is put back.
+    fn memory_end(&mut self) -> u32 {
+        0
+    }
     /// Zeroes a signing session's data: at the session's end, and on every
     /// refusal. The default zeroes it in one call the optimizer keeps
     /// ([`SessionData::zero`]). A platform with a hardened memzero may zero
