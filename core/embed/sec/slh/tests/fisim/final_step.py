@@ -74,7 +74,7 @@ def main(g):
 {{
   elf: "{sim_elf}",
   no_check: true,
-  max_instructions: 400000,
+  max_instructions: 4000000,
   initial_registers: {{ PC: "slh_sign_step", R0: "0x{S:08x}", SP: "0x{SP0:08x}", LR: "slh_sign_finish+1" }},
   memory_regions: [
 {nl.join(regs)}
@@ -112,7 +112,7 @@ def main(g):
         regs=dict(pc=syms["slh_sign_step"], r0=S, sp=SP0, lr=syms["slh_sign_finish"] | 1),
         trap=syms["slh_sign_finish"],
         leak=[[tok, CHECKED_W]],
-        max_instructions=400000,
+        max_instructions=4000000,
         stubs=[[syms[fn], syms[fn] + (stubs_dir / f"{st}.bin").stat().st_size] for fn, st in PATCHES.items()],
     )
     (out_dir / "sweep.json").write_text(json.dumps(sweep, indent=1))

@@ -75,6 +75,21 @@ campaign() {
   shift
   "$FS" "$@" > "$log" 2>&1 || echo "fault_simulator exited with $?" >> "$log"
 }
+# A report-only campaign with a time budget (seconds): the final step is
+# long (the caller check and the masked release re-hash the signature), and
+# its double glitch, quadratic in the injection points, would outrun the
+# job; what it covered by then is reported, the budget's end said so.
+campaign_budget() {
+  local budget=$1 log=$2
+  shift 2
+  timeout "$budget" "$FS" "$@" > "$log" 2>&1
+  local rc=$?
+  if [ "$rc" = 124 ]; then
+    echo "time budget of ${budget} s reached (report only)" >> "$log"
+  elif [ "$rc" != 0 ]; then
+    echo "fault_simulator exited with $rc" >> "$log"
+  fi
+}
 
 STEP="the stubs (build_stubs.py)"
 python3 "$HERE/build_stubs.py" "$CC_JSON" "$OUT/stubs" "${STUBS_OPT[@]}"
@@ -147,7 +162,7 @@ STEP="the final step's campaigns"
       campaign "${prop}_$cls.log" -c "$prop.json5" --class single "$cls" -r
     done
   done
-  campaign leak_double_g1.log -c leak.json5 --faults glitch_1 glitch_1 -r
+  campaign_budget 1500 leak_double_g1.log -c leak.json5 --faults glitch_1 glitch_1 -r
   "${PY[@]}" "$HERE/glitch_sweep.py" "$FOUT" sweep_glitch.log --pairs "$PAIRS" sweep_pairs.log
   "${PY[@]}" "$HERE/glitch_sweep.py" "$FOUT" sweep_glitch_zero.log --pairs "$PAIRS" \
     sweep_pairs_zero.log --zero-page

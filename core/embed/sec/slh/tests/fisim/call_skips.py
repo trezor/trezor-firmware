@@ -170,6 +170,30 @@ def c_layout(typedef):
     sys.exit(f"no {typedef} in the DWARF of slh_signer.c")
 
 
+# sha256_stub's SHA-256 in Python (the Rust signer's keystream here).
+_IV = [0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A, 0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19]
+
+
+def _compress_stub(st, block):  # sha256_Transform's stub (stubs.c)
+    h = 0x811C9DC5
+    for w in list(st) + list(struct.unpack(">16I", block)):
+        for b in range(4):
+            h = ((h ^ ((w >> (8 * b)) & 0xFF)) * 0x01000193) & 0xFFFFFFFF
+    out = []
+    for j in range(8):
+        h = ((h ^ j) * 0x01000193) & 0xFFFFFFFF
+        out.append(h)
+    return out
+
+
+def sha256_stubbed(data):
+    st = list(_IV)
+    m = data + b"\x80" + bytes((55 - len(data)) % 64) + struct.pack(">Q", 8 * len(data))
+    for i in range(0, len(m), 64):
+        st = _compress_stub(st, m[i:i + 64])
+    return b"".join(struct.pack(">I", w) for w in st)
+
+
 def rust_layouts():
     """Member offsets of the Rust structs the harness reads (prephase_rust.py)."""
     want = {
@@ -388,7 +412,10 @@ if RUST:
         SO["step"],
         SO["pass_steps"],
         SO["unit_buf"],
-        L["data"]["__size"] - L["data"]["unit_buf"],
+        # the unit buffer's extent: up to the next member (others may
+        # follow it, in the order Rust chose), or the struct's end
+        min([v for m, v in L["data"].items() if v > L["data"]["unit_buf"] and m != "__size"]
+            + [L["data"]["__size"]]) - L["data"]["unit_buf"],
         0,
         0,
     ]
@@ -620,7 +647,9 @@ F = bytes(b ^ (0xA5 if PARTIAL == 0 or i < PARTIAL else 0) for i, b in enumerate
 MASK_OFF = SO.get("mask_key") if RUST else OFF.get("mask_key")
 if MASK_OFF is not None:
     mkey = bytes(uc.mem_read(S + MASK_OFF, 32))
-    ks = b"".join(hashlib.sha256(mkey + struct.pack(">I", blk)).digest()
+    # The Rust signer's SHA-256 runs on sha256_stub here (PATCHES): its model.
+    ks_block = sha256_stubbed if RUST else (lambda d: hashlib.sha256(d).digest())
+    ks = b"".join(ks_block(mkey + struct.pack(">I", blk))
                   for blk in range(place // 32, (place + unit_len + 31) // 32 + 1))
     ks = ks[place % 32:place % 32 + unit_len]
     C = bytes(x ^ k for x, k in zip(C, ks))

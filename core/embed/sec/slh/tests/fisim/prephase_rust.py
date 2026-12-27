@@ -28,7 +28,6 @@ signature that verifies gives).
 
 usage: prephase_rust.py <secmon.elf> <stubs_dir> <out_dir> [J] [--final]
 """
-import hashlib
 import json
 import os
 import pathlib
@@ -167,7 +166,9 @@ ULEN = DIMS[("data", "unit_sha")][-1]
 # SessionData's members as offsets in the session (SignSession.d)
 SO = {m: L["sess"]["d"] + v for m, v in L["data"].items() if not m.startswith("__")}
 # the unit buffer, SessionData's last member (repr(C))
-BUF_LEN = L["data"]["__size"] - L["data"]["unit_buf"]
+# The unit buffer's length, from its type (not up to the struct's end: other
+# members may follow it, and Rust orders them as it likes).
+BUF_LEN = DIMS[("data", "unit_buf")][-1]
 segs = [(seg["p_vaddr"], seg["p_memsz"], seg.data(), seg["p_flags"]) for seg in elf.iter_segments()
         if seg["p_type"] == "PT_LOAD"]
 
@@ -397,7 +398,8 @@ else:
     # still the property, the final verification and the release behind it).
     if "mask_key" in SO:
         mkey = bytes(uc.mem_read(S + SO["mask_key"], 32))
-        ks = b"".join(hashlib.sha256(mkey + struct.pack(">I", blk)).digest()
+        # The image's SHA-256 runs on sha256_stub here (PATCHES): its model.
+        ks = b"".join(sha256_stubbed(mkey + struct.pack(">I", blk))
                       for blk in range(place // 32, (place + ln + 31) // 32 + 1))
         ks = ks[place % 32:place % 32 + ln]
         Cm = bytes(x ^ k for x, k in zip(C, ks))
@@ -454,6 +456,10 @@ rust_fns = sorted({(int(p_[0], 16) & ~1, short(p_[2])) for p_ in (x.split(" ", 2
 for addr, nme in rust_fns:  # a repeated name gets 'N, by address
     seen[nme] = seen.get(nme, 0) + 1
     names[addr] = nme if seen[nme] == 1 else f"{nme}'{seen[nme]}"
+
+# The final step re-hashes and unmasks the signature (the caller check,
+# the masked release): far longer than a pass-2 step.
+MAX_INSN = 4_000_000 if FINAL else 400_000
 
 # --- files for the simulator --------------------------------------------------
 snap = out_dir / "snap"
@@ -525,7 +531,7 @@ def config(name, success, failure, ram_override=None, extra_patches=()):
 {{
   elf: "{sim_elf}",
   no_check: true,
-  max_instructions: 400000,
+  max_instructions: {MAX_INSN},
   initial_registers: {{ PC: "0x{STEP:08x}", R0: "0x{MSG:08x}", R1: "0x{MSG_LEN:x}", R2: "0x0", R3: "0x0",
                         SP: "0x{SP0:08x}", LR: "0x{FINISH | 1:08x}" }},
   memory_regions: [
@@ -582,7 +588,7 @@ sweep = dict(
     regs=dict(pc=STEP, r0=MSG, r1=MSG_LEN, r2=0, r3=0, sp=SP0, lr=FINISH | 1),
     trap=FINISH,
     leak=leak_words,
-    max_instructions=400000,
+    max_instructions=MAX_INSN,
     stubs=[
         [syms[fn], syms[fn] + (stubs_dir / f"{st}.bin").stat().st_size]
         for fn, st in PATCHES.items()
