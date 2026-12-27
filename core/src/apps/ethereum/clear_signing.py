@@ -1733,19 +1733,20 @@ def reorder_bundled_fields(fields: list[RenderedField]) -> list[RenderedField]:
         visited_bundles.add(bundle_id)
 
         bundled_fields = [f for f in fields if f.bundle_id == bundle_id]
-        columns = [f.value.split() for f in bundled_fields]
-        if any(len(column) != len(columns[0]) for column in columns):
+        values = [f.value.split() for f in bundled_fields]
+        count = len(values[0])
+        if any(len(field_values) != count for field_values in values):
             raise InvalidFormatDefinition
 
-        if not columns[0]:
+        if count == 0:
             # all arrays are empty: show each field once, with an empty value
             final_fields.extend(bundled_fields)
             continue
 
-        for row in zip(*columns):
-            for bundled_field, value in zip(bundled_fields, row):
+        for i in range(count):
+            for single_field, single_value in zip(bundled_fields, values):
                 final_fields.append(
-                    RenderedField(bundled_field.label, value, bundle_id)
+                    RenderedField(single_field.label, single_value[i], bundle_id)
                 )
     return final_fields
 
