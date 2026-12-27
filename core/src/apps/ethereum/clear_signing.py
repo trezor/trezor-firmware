@@ -1843,6 +1843,7 @@ async def _expand_one_subcall(
     subcalls, reflected in the label prefix: "(Subcall #<index>)"."""
     callee = container.to
     chain_id = container.chain_id
+    bundle_id = field_definition.bundle_id
     other_chain = chain_id != current_chain_id
 
     if not other_chain:
@@ -1873,6 +1874,7 @@ async def _expand_one_subcall(
             RenderedField(
                 f"({subcall}) {TR.words__network}",
                 FormattedValue(_chain_label(inner_defs.network, chain_id)),
+                bundle_id,
             )
         ]
 
@@ -1884,10 +1886,10 @@ async def _expand_one_subcall(
             to_label = f"({subcall}) {TR.ethereum__to}"
             blob_label = f"({subcall}) {blob_label}"
         rows: list[RenderedField] = [
-            RenderedField(to_label, FormattedValue(await callee_str()))
+            RenderedField(to_label, FormattedValue(await callee_str()), bundle_id)
         ]
         rows.extend(chain_rows())
-        rows.append(RenderedField(blob_label, FormattedValue(blob.hex())))
+        rows.append(RenderedField(blob_label, FormattedValue(blob.hex()), bundle_id))
         return rows
 
     if nested:
@@ -1920,9 +1922,12 @@ async def _expand_one_subcall(
         RenderedField(
             f"({subcall}) {TR.words__provider}",
             FormattedValue(inner_format.provider_name or await callee_str()),
+            bundle_id,
         ),
         RenderedField(
-            f"({subcall}) {TR.words__intent}", FormattedValue(inner_format.intent)
+            f"({subcall}) {TR.words__intent}",
+            FormattedValue(inner_format.intent),
+            bundle_id,
         ),
     ]
     rows.extend(chain_rows())
@@ -1936,8 +1941,7 @@ async def _expand_one_subcall(
             ):
                 # name the chain, so that it can be shown next to the token
                 value.other_chains[i] = _chain_label(inner_defs.network, chain_id)
-        # Ignoring inner bundling for now. TODO
-        rows.append(RenderedField(f"({subcall}) {inner_field.label}", value))
+        rows.append(RenderedField(f"({subcall}) {inner_field.label}", value, bundle_id))
     return rows
 
 
