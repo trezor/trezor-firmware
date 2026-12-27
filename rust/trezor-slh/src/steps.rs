@@ -37,7 +37,7 @@ use crate::msg::{Msg, RBase, h_msg};
 use crate::params::Params;
 use crate::platform::{PENDING_W, Platform, fault_detected, shuffle, test_order, test_skip};
 use crate::util::wipe;
-use crate::{Error, Key, MAX_D, MAX_DIGEST, MAX_K, MAX_N, MAX_SK, MAX_TREE_H};
+use crate::{Error, Key, MAX_D, MAX_DIGEST, MAX_K, MAX_N, MAX_TREE_H};
 #[cfg(slh_parts)]
 use crate::{MAX_WOTS_LEN, PART_MAX};
 #[cfg(slh_unit_check)]
@@ -323,7 +323,7 @@ pub struct SessionData {
     // R derived again in pass 2 (`r-twice`): what it takes, the candidate
     // pass 1 found (grinding), and the difference, 0 when they agree.
     #[cfg(slh_r_twice)]
-    r_sk_prf: [u8; MAX_SK],
+    r_sk_prf: [u8; crate::MAX_SK],
     #[cfg(slh_r_twice)]
     r_opt: [u8; MAX_N],
     #[cfg(slh_r_twice)]
@@ -376,7 +376,7 @@ impl SessionData {
         #[cfg(slh_mask_output)]
         vroot: [0; MAX_N],
         #[cfg(slh_r_twice)]
-        r_sk_prf: [0; MAX_SK],
+        r_sk_prf: [0; crate::MAX_SK],
         #[cfg(slh_r_twice)]
         r_opt: [0; MAX_N],
         #[cfg(slh_r_twice)]
