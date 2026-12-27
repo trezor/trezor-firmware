@@ -452,11 +452,18 @@ class RenderedField:
     """A field ready to be displayed."""
 
     def __init__(
-        self, label: str, value: FormattedValue, bundle_id: int | None = None
+        self,
+        label: str,
+        value: FormattedValue,
+        bundle_id: int | None = None,
+        subcall_index: int | None = None,
     ) -> None:
         self.label = label
         self.value = value
         self.bundle_id = bundle_id
+        # 1-based position of the subcall this row belongs to, None if it is not
+        # a part of any.
+        self.subcall_index = subcall_index
 
 
 class FieldFormatter:
@@ -1845,6 +1852,7 @@ async def _expand_one_subcall(
     callee = container.to
     chain_id = container.chain_id
     bundle_id = field_definition.bundle_id
+    subcall_index = 1 if index is None else index
     other_chain = chain_id != current_chain_id
 
     if not other_chain:
@@ -1876,6 +1884,7 @@ async def _expand_one_subcall(
                 f"({subcall}) {TR.words__network}",
                 FormattedValue(_chain_label(inner_defs.network, chain_id)),
                 bundle_id,
+                subcall_index,
             )
         ]
 
@@ -1887,10 +1896,16 @@ async def _expand_one_subcall(
             to_label = f"({subcall}) {TR.ethereum__to}"
             blob_label = f"({subcall}) {blob_label}"
         rows: list[RenderedField] = [
-            RenderedField(to_label, FormattedValue(await callee_str()), bundle_id)
+            RenderedField(
+                to_label, FormattedValue(await callee_str()), bundle_id, subcall_index
+            )
         ]
         rows.extend(chain_rows())
-        rows.append(RenderedField(blob_label, FormattedValue(blob.hex()), bundle_id))
+        rows.append(
+            RenderedField(
+                blob_label, FormattedValue(blob.hex()), bundle_id, subcall_index
+            )
+        )
         return rows
 
     if nested:
@@ -1924,11 +1939,13 @@ async def _expand_one_subcall(
             f"({subcall}) {TR.words__provider}",
             FormattedValue(inner_format.provider_name or await callee_str()),
             bundle_id,
+            subcall_index,
         ),
         RenderedField(
             f"({subcall}) {TR.words__intent}",
             FormattedValue(inner_format.intent),
             bundle_id,
+            subcall_index,
         ),
     ]
     rows.extend(chain_rows())
@@ -1942,7 +1959,11 @@ async def _expand_one_subcall(
             ):
                 # name the chain, so that it can be shown next to the token
                 value.other_chains[i] = _chain_label(inner_defs.network, chain_id)
-        rows.append(RenderedField(f"({subcall}) {inner_field.label}", value, bundle_id))
+        rows.append(
+            RenderedField(
+                f"({subcall}) {inner_field.label}", value, bundle_id, subcall_index
+            )
+        )
     return rows
 
 
