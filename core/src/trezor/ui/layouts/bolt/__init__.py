@@ -6,7 +6,13 @@ from trezor import TR, ui, utils
 from trezor.enums import ButtonRequestType, RecoveryType
 from trezor.wire import ActionCancelled
 
-from ..common import interact, interact_simple, raise_if_not_confirmed, with_info
+from ..common import (
+    emphasize_args,
+    interact,
+    interact_simple,
+    raise_if_not_confirmed,
+    with_info,
+)
 from ..properties import with_colon
 
 if TYPE_CHECKING:
@@ -1304,7 +1310,7 @@ if not utils.BITCOIN_ONLY:
         properties: list[StrPropertyType],
         maximum_fee: str,
         contract_address: str,
-        chain_info: StrPropertyType,
+        chain: str,
         amount: str | None = None,
         account: str | None = None,
         account_path: str | None = None,
@@ -1319,8 +1325,13 @@ if not utils.BITCOIN_ONLY:
             info_items.append((TR.words__account, account, None))
             info_items.append((TR.address_details__derivation_path, account_path, None))
         info_items.append((TR.ethereum__contract_address, contract_address, None))
-        info_items.append(chain_info)
         info_items = with_colon(info_items)
+
+        intro_properties: list[StrPropertyType] = [
+            (TR.ethereum__clear_signing_action, intent, None),
+            (TR.ethereum__clear_signing_via, contract_name, None),
+            (TR.ethereum__clear_signing_on, chain, None),
+        ]
 
         def _info_ctx() -> trezorui_api.LayoutContext[ui.UiResult]:
             return trezorui_api.show_info_with_cancel(
@@ -1328,10 +1339,30 @@ if not utils.BITCOIN_ONLY:
                 items=info_items,
             )
 
-        await confirm_action(
-            f"{br_name}/provider", TR.ethereum__contract_address, contract_name
+        with trezorui_api.confirm_emphasized(
+            title=TR.words__review,
+            items=emphasize_args(
+                TR.ethereum__clear_signing_intro_template, intent, contract_name, chain
+            ),
+        ) as intro_layout:
+            await raise_if_not_confirmed(
+                intro_layout, f"{br_name}/intro", BR_CODE_OTHER
+            )
+
+        intro_ctx = trezorui_api.confirm_properties(
+            title=TR.words__review,
+            items=with_colon(intro_properties),
+            hold=False,
+            external_menu=True,
         )
-        await confirm_action(f"{br_name}/intent", TR.words__intent, intent)
+        with intro_ctx as intro_props_layout, _info_ctx() as info_layout:
+            await with_info(
+                intro_props_layout,
+                info_layout,
+                f"{br_name}/intro_properties",
+                BR_CODE_OTHER,
+            )
+
         if properties:
             props_ctx = trezorui_api.confirm_properties(
                 title=TR.ethereum__confirm_contract,

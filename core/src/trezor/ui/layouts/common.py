@@ -170,3 +170,30 @@ async def interact_simple(layout_ctx: trezorui_api.LayoutContext[T]) -> T:
         # avoiding interference with the existing layout.
         assert layout.button_request_handler is None
         return await layout.get_result()
+
+
+def emphasize_args(template: str, *args: str) -> list[str | tuple[bool, str]]:
+    """
+    Fill in the `{0}`-style placeholders of a (translated) template, emphasizing
+    the arguments. The result is to be passed to `trezorui_api.confirm_emphasized`.
+
+    Each item is line-wrapped on its own, so a space in front of an argument is moved
+    into the argument's item. Otherwise an argument not fitting on the current line
+    would be hyphenated, instead of continuing on the next line.
+    """
+    items: list[str | tuple[bool, str]] = []
+    parts = template.split("{")
+    text = parts[0]
+    for part in parts[1:]:
+        index, next_text = part.split("}", 1)
+        arg = args[int(index)]
+        if text.endswith(" "):
+            text = text[:-1]
+            arg = " " + arg
+        if text:
+            items.append(text)
+        items.append((True, arg))
+        text = next_text
+    if text:
+        items.append(text)
+    return items
