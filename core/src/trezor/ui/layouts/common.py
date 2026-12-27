@@ -177,23 +177,22 @@ def emphasize_args(template: str, *args: str) -> list[str | tuple[bool, str]]:
     Fill in the `{0}`-style placeholders of a (translated) template, emphasizing
     the arguments. The result is to be passed to `trezorui_api.confirm_emphasized`.
 
-    Each item is line-wrapped on its own, so a space in front of an argument is moved
-    into the argument's item. Otherwise an argument not fitting on the current line
-    would be hyphenated, instead of continuing on the next line.
+    The arguments and the texts between them are each put on a separate line,
+    replacing the spaces around them.
     """
-    items: list[str | tuple[bool, str]] = []
+    pieces: list[str | tuple[bool, str]] = []
     parts = template.split("{")
-    text = parts[0]
+    pieces.append(parts[0].strip())
     for part in parts[1:]:
-        index, next_text = part.split("}", 1)
-        arg = args[int(index)]
-        if text.endswith(" "):
-            text = text[:-1]
-            arg = " " + arg
-        if text:
-            items.append(text)
-        items.append((True, arg))
-        text = next_text
-    if text:
-        items.append(text)
+        index, text = part.split("}", 1)
+        pieces.append((True, args[int(index)]))
+        pieces.append(text.strip())
+
+    items: list[str | tuple[bool, str]] = []
+    for piece in pieces:
+        if not piece:
+            continue  # no text around the argument
+        if items:
+            items.append("\n")
+        items.append(piece)
     return items
