@@ -373,6 +373,7 @@ bool slh_sign_begin_pre(slh_sign_session *s, const slh_params *p,
     memzero(root, sizeof(root));
     if (!good) {
       memzero(s, sizeof(*s));
+      memzero(sig, n);  // R, written by steps_digest
       return false;
     }
   }
@@ -394,6 +395,7 @@ bool slh_sign_begin_pre(slh_sign_session *s, const slh_params *p,
     msgv_sha(&mv, after);
     if (differ) {
       memzero(s, sizeof(*s));
+      memzero(sig, n);  // R, written by steps_digest
       // A message the caller changed meanwhile is not a fault.
       if (memcmp(before, after, sizeof(before)) == 0) fault_detected();
       return false;
