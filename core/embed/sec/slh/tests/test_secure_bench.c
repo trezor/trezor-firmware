@@ -33,6 +33,10 @@
 
 #include "sha2.h"
 
+// fake_systimer.c: the idle timeout's timer.
+uint32_t fake_systimer_pending(void);
+void fake_systimer_fire(void);
+
 static const char *const vnames[SLH_SECURE_VARIANT_COUNT] = {
     "sha2",
     "sha2-opt",
@@ -310,6 +314,28 @@ int main(int argc, char **argv) {
           ok &= memcmp(full, w + sig_off, need - sig_off) == 0;
         }
       }
+      // An open session ends with the storage's lock (or wipe, or suspend:
+      // slh_sessions_end), and when nobody steps it within the idle timeout:
+      // the timer runs while a session is open, the next step and the
+      // finish are refused, uncounted; a new session signs again.
+      for (int how = 0; how < 2; how++) {
+        uint32_t faults = slh_fault_count();
+        ok &= fake_systimer_pending() == 0;
+        ok &= slh_bench_local(SLH_SECURE_OP_SIGN_BEGIN, v, p, w, need) != 0;
+        ok &= slh_bench_local(SLH_SECURE_OP_SIGN_STEP, v, p, w, need) != 0;
+        ok &= fake_systimer_pending() != 0;
+        if (how == 0) {
+          ok &= slh_sessions_end();
+        } else {
+          fake_systimer_fire();
+        }
+        ok &= fake_systimer_pending() == 0;
+        ok &= slh_bench_local(SLH_SECURE_OP_SIGN_STEP, v, p, w, need) == 0;
+        ok &= slh_bench_local(SLH_SECURE_OP_SIGN_FINISH, v, p, w, need) == 0;
+        ok &= slh_fault_count() == faults;
+      }
+      ok &= slh_bench_local(SLH_SECURE_OP_SIGN, v, p, w, need) == 1;
+      ok &= fake_systimer_pending() == 0;
       if (gen) {
         uint8_t digest[32];
         sha256_Raw(w + sig_off, need - sig_off, digest);

@@ -574,6 +574,34 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
 // section, and keeps the old 6 KB there: a coreapp's stack is 16 KB on the
 // F4 models, and a 12 KB scrub below the signer's entry ran off it (the
 // benchmark crashed on T2B1).
+// A session nobody stepped for this long ends (milliseconds; 0: no
+// timeout), where the world has the system timer: secmon and a kernel
+// signer, not the coreapp signer nor the emulator; host tests with a fake.
+#ifndef SLH_IDLE_MS
+#define SLH_IDLE_MS 5000
+#endif
+#ifndef SLH_IDLE_TIMER
+#if SLH_IDLE_MS > 0 && !defined(SLH_IN_APP) &&          \
+    ((defined(__arm__) && !defined(TREZOR_EMULATOR)) || \
+     defined(SLH_TEST_HOOKS))
+#define SLH_IDLE_TIMER 1
+#else
+#define SLH_IDLE_TIMER 0
+#endif
+#endif
+#if SLH_IDLE_TIMER
+#if defined(SLH_TEST_HOOKS) && !defined(__arm__)
+// Host tests: tests/fake_systimer.c.
+typedef struct systimer systimer_t;
+typedef void (*systimer_callback_t)(void *context);
+systimer_t *systimer_create(systimer_callback_t callback, void *context);
+void systimer_set(systimer_t *timer, uint32_t delay_ms);
+bool systimer_unset(systimer_t *timer);
+#else
+#include <sys/systimer.h>
+#endif
+#endif
+
 #if defined(__arm__) && !defined(TREZOR_EMULATOR)
 #include <sys/linker_utils.h>
 #include <sys/stack_utils.h>
@@ -611,6 +639,10 @@ __attribute__((noinline)) static void stack_scrub(void) {
 
 #define BUSY_W 0xB5A3C61Eu
 static volatile uint32_t g_busy;  // BUSY_W while an operation runs
+// A storage lock or a suspend that came while an operation ran (an
+// interrupt into it): the operation ends the sessions as it leaves.
+static volatile uint32_t g_end_pending;
+static void idle_rearm(void);
 
 #if SLH_KECCAK_RUNTIME
 // The Rust signer runs on its own Keccak, not the image's, where the
@@ -658,7 +690,9 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
   g_busy = BUSY_W;
   uint32_t r = keccak_impl_local(op, variant, params, work, work_len);
   stack_scrub();
+  idle_rearm();
   g_busy = 0;
+  if (g_end_pending != 0) (void)slh_sessions_end();
   return r;
 }
 
@@ -1423,6 +1457,83 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
   return ok;
 }
 #endif  // SLH_RUST
+
+// An open session keeps SK.seed (in its hash context; SK.prf too for
+// Bonsai), R, the nonce and the checked signature so far in this world's
+// RAM until the next begin or finish. Nothing else in the firmware keeps a
+// key past the storage's lock (storage_lock wipes its cached keys), so the
+// sessions end with it: on the storage's lock and wipe, on suspend, and
+// when nobody stepped them for SLH_IDLE_MS. Each is a refusal of the next
+// step, not counted: the caller stopped, nothing was attacked.
+static bool sessions_open(void) {
+  bool open = g_steps_id != 0 || g_keygen_id != 0;
+#if SLH_RUST
+  open = open || g_rust_steps_id != 0 || g_rust_keygen_id != 0;
+#endif
+  return open;
+}
+
+// Ends the sessions and wipes what they kept, unless an operation runs (an
+// interrupt came into it): then nothing, false.
+static bool end_if_idle(void) {
+  if (g_busy != 0) return false;
+  g_busy = BUSY_W;
+#if SLH_RUST
+  end_rust_sessions();  // before end_sessions, which zeroes the shared room
+#endif
+  end_sessions();
+#if CHECKED_SIG
+  memzero(g_checked_sig, sizeof(g_checked_sig));
+#endif
+  g_end_pending = 0;
+  idle_rearm();  // none open: the timer stops
+  g_busy = 0;
+  return true;
+}
+
+bool slh_sessions_end(void) {
+  if (end_if_idle()) return true;
+  g_end_pending = 1;  // the running operation ends them as it leaves
+  return false;
+}
+
+#if !defined(SLH_IN_APP)
+// The storage's lock and wipe (storage.c) and suspend (suspend_io.c) in the
+// world that runs both them and the signer: secmon, a kernel signer, the
+// emulator. The coreapp signer (T2T1, T2B1) sees neither.
+void storage_lock_hook(void) { (void)slh_sessions_end(); }
+void suspend_secure_drivers_hook(void) { (void)slh_sessions_end(); }
+#endif
+
+#if SLH_IDLE_TIMER
+// The idle timeout: a one-shot timer, set again as every operation leaves
+// a session open, stopped when none is. It fires in the timer interrupt and
+// ends nothing while an operation runs (that operation sets it again as it
+// leaves), so a caller stepping on ends no session of its own.
+static systimer_t *g_idle;
+
+static void idle_expired(void *context) {
+  (void)context;
+  (void)end_if_idle();
+}
+
+static void idle_rearm(void) {
+  if (!sessions_open()) {
+    if (g_idle != NULL) (void)systimer_unset(g_idle);
+    return;
+  }
+  if (g_idle == NULL) g_idle = systimer_create(idle_expired, NULL);
+  if (g_idle == NULL) {
+    // No timer to end it: the session ends as the operation leaves (fails
+    // closed, the next step is refused).
+    g_end_pending = 1;
+    return;
+  }
+  systimer_set(g_idle, SLH_IDLE_MS);
+}
+#else
+static void idle_rearm(void) {}
+#endif
 
 #if defined(TREZOR_EMULATOR) || defined(SLH_IN_APP)
 // The emulator, and a model without secmon: the coreapp runs the signer and

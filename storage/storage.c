@@ -923,6 +923,12 @@ void set_pin_time(uint32_t *time_ms, uint8_t *optiga_sec,
 // persistent fault count, SLH_FAULT_STORE). Weak: nothing by default.
 __attribute__((weak)) void storage_wiped_hook(void) {}
 
+// Called whenever the cached keys are wiped: storage_lock() and
+// storage_wipe(). Secrets kept outside the storage that must not outlive
+// the unlocked storage are dropped here (the SLH signer's open sessions,
+// which hold its key). Weak: nothing by default.
+__attribute__((weak)) void storage_lock_hook(void) {}
+
 static void init_wiped_storage(void) {
   if (sectrue != initialized) {
     // We cannot initialize the storage contents if the hardware_salt is not
@@ -1008,6 +1014,7 @@ void storage_lock(void) {
   unlocked = secfalse;
   memzero(cached_keys, sizeof(cached_keys));
   memzero(authentication_sum, sizeof(authentication_sum));
+  storage_lock_hook();
 }
 
 // Returns the storage version that was used to lock the storage.
@@ -1812,6 +1819,7 @@ void storage_wipe(void) {
   norcow_active_version = NORCOW_VERSION;
   memzero(authentication_sum, sizeof(authentication_sum));
   memzero(cached_keys, sizeof(cached_keys));
+  storage_lock_hook();
   init_wiped_storage();
   mpu_restore(mpu_mode);
 }

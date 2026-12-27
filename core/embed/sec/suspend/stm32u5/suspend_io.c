@@ -58,7 +58,12 @@ void suspend_cpu(void) {
   irq_unlock(irq_key);
 }
 
+// Called first on suspend: secure state that must not outlive it is
+// dropped (the SLH signer's open sessions). Weak: nothing by default.
+__attribute__((weak)) void suspend_secure_drivers_hook(void) {}
+
 void suspend_secure_drivers() {
+  suspend_secure_drivers_hook();
 #ifdef USE_STORAGE_HWKEY
   secure_aes_deinit();
 #endif

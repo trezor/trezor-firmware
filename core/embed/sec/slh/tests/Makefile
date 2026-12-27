@@ -83,7 +83,7 @@ test_shrincs_only: $(SHRINCS_SRCS) ../inc/sec/slh_shrincs.h ../inc/sec/slh_sign.
 # which builds leave out by default; the switches include those defaults.
 SECURE_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
 	../slh_shrincs.c ../slh_bonsai.c ../slh_leansphincs128.c ../slh_leansphincs160.c \
-	../bench/slh_secure_bench.c test_secure_bench.c
+	../bench/slh_secure_bench.c fake_systimer.c test_secure_bench.c
 
 test_secure_bench: $(SECURE_SRCS) ../inc/sec/slh_secure_bench.h \
 		../bench/slh_secure_bench_vectors.h \

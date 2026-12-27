@@ -190,6 +190,12 @@ uint32_t slh_secure_bench(uint32_t op, uint32_t variant, uint32_t params,
 // reach the HASH engine or the signer's state mid-signature).
 bool slh_bench_active(void);
 
+// Ends any stepped session, C or Rust, and wipes what it kept (SK.seed, R,
+// the signature so far). The storage's lock and wipe, suspend and the idle
+// timeout (SLH_IDLE_MS) call it. While an operation runs (an interrupt into
+// it) it ends them as that operation leaves and returns false.
+bool slh_sessions_end(void);
+
 // The signer of this world (bench/slh_secure_bench.c).
 uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
                          uint8_t *work, size_t work_len);
