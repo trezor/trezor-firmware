@@ -139,6 +139,13 @@ class Machine:
         if "stack_scrub" in self.syms:
             a = self.syms["stack_scrub"]
             self.uc.hook_add(UC_HOOK_CODE, self.on_scrub, begin=a, end=a)
+        # The system timer as the world's init leaves it: slh_bench_local
+        # sets the idle timeout on it, and without one it ends a session as
+        # the operation leaves (fails closed), so no stepped signature.
+        if "systimer_init" in self.syms:
+            self.uc.reg_write(UC_ARM_REG_SP, (self.hi - self.caller) & ~7)
+            self.uc.reg_write(UC_ARM_REG_LR, RET | 1)
+            self.uc.emu_start(self.syms["systimer_init"] | 1, RET, count=100_000)
 
     def map(self, addr, size):
         a = addr & ~(PAGE - 1)
