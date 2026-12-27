@@ -2725,9 +2725,12 @@ class TestEthereumClearSigning(unittest.TestCase):
     def test_calldata_bundle_length_mismatch(self):
         # must be rejected: no subcall may be silently dropped
         blob = self._inner_blob(5)
-        for blobs in ([blob], [blob] * 3):
+        for blobs in ([], [blob], [blob] * 3):
             with self.assertRaises(InvalidFormatDefinition):
                 self._show_bundle([7, 8], blobs)
+
+    def test_calldata_bundle_all_empty_shown(self):
+        self.assertEqual(self._show_bundle([], []), [("Id", ""), ("Call", "")])
 
     # --- `steps` paths and `each` (`.[]`) ---
 

@@ -1587,16 +1587,25 @@ class DisplayFormat:
                     # Expands into multiple rows (the subcall's provider and
                     # intent, then its own fields), so it bypasses the
                     # single-value formatting below.
-                    fields.extend(
-                        await _expand_calldata_field(
-                            field_definition,
-                            formatter,
-                            get_value_for_path,
-                            msg,
-                            defs,
-                            container is not None,  # nested
-                        )
+                    subcall_rows = await _expand_calldata_field(
+                        field_definition,
+                        formatter,
+                        get_value_for_path,
+                        msg,
+                        defs,
+                        container is not None,  # nested
                     )
+                    if not subcall_rows and field_definition.bundle_id is not None:
+                        # No subcalls: keep an empty field, so that the definition
+                        # is rejected if the bundle's other fields are not empty.
+                        subcall_rows.append(
+                            RenderedField(
+                                field_definition.label,
+                                FormattedValue.merge([]),
+                                field_definition.bundle_id,
+                            )
+                        )
+                    fields.extend(subcall_rows)
                     continue
                 formatted = await _format_field_value(
                     formatter, value, msg, defs, get_value_for_path
