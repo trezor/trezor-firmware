@@ -638,16 +638,26 @@ side channels (no evaluation yet).
 
 ## Cost
 
-Flash of each fix on its switch, C and Rust, T3W1 secmon; time where it
-is more than a few compressions. Filled from the branch's builds.
+Flash of each switch: the T3W1 secmon image (`--benchmark -p test`, every
+scheme: 128s, SHRINCS, Bonsai, leanSPHINCS-160), the bytes of code and
+read-only data its symbols hold, with each switch off against all on; C
+measured without the Rust signer (`SLH_RUST=0`), Rust the rest. The
+image's flash sections are padded: their size does not move, the
+symbols' does. A switch's row is the whole countermeasure (the lockout and
+the memory check existed before; what the branch adds to them is less).
+Time: SHA-256 compressions against a 128s signature's ~4 million with
+redundancy (T3W1, about 10 to 15 us a compression in software).
 
 | fix | switch | C flash | Rust flash | time |
 |---|---|--:|--:|---|
-| G1 masked release | `SLH_MASK_OUTPUT` | | | |
-| G2 R twice | `SLH_R_TWICE` | | | |
-| G3 lockout | `SLH_HARDEN_LOCKOUT` | | | |
-| G5 FORS indices | `SLH_DECODE_TWICE` | | | |
-| G6 message per step | (with G8) | | | |
-| G7 ECC window | `SLH_MEMORY_CHECK` | | | |
-| G8, G9 caller changes | (always) | | | |
-| G11 store | `SLH_FAULT_STORE` | | | |
+| G1 masked release | `SLH_MASK_OUTPUT` / `mask-output` | 1,030 B | 1,246 B | ~740 compressions (three keystream passes over 7,856 B): ~10 ms |
+| G2 R derived twice | `SLH_R_TWICE` / `r-twice` (on where leanSPHINCS or Bonsai is built) | 784 B | 524 B | one PRF_msg: 4 compressions for a 32-byte message |
+| G3 lockout (whole) | `SLH_HARDEN_LOCKOUT` | 72 B | 60 B | a few words a step; with the store one more Optiga read (23 ms) |
+| G7 memory check (whole) | `SLH_MEMORY_CHECK` | 508 B | 90 B | a few register writes an operation |
+| G16 idle timeout | `SLH_IDLE_MS` (0: off) | 436 B | (the C's) | a timer set an operation |
+| G6, G8, G9 caller changes | always | inlined, not separable | inlined | a message hash at the switch and at the final check; SHA-256 and a keystream pass over the signature (~500 compressions, ~6 ms); with a cache, its hash at begin and before each top unit (8 KB, ~130 compressions each) |
+| G11 store | `SLH_FAULT_STORE` (optional) | ~550 B | (the C's) | ~115 ms a signature (Optiga: read, write, read back, write) |
+
+The other fixes (G12-G14, G17-G19, G22) are a few instructions each or
+none in the signer.
+
