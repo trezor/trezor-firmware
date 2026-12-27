@@ -229,8 +229,13 @@ fn main() {
             "slh_final_verify",
             unit_check && cm("verify") && cm("final-verify"),
         ),
-        // R derived again in pass 2 (a whole-signature mode).
-        ("slh_r_twice", redundant && !per_step && cm("r-twice")),
+        // R derived again in pass 2 (a whole-signature mode), where a set
+        // it matters for is built (slh_config.h's default: a small
+        // hypertree, Bonsai and leanSPHINCS).
+        (
+            "slh_r_twice",
+            redundant && !per_step && cm("r-twice") && (bonsai || leansphincs160 || leansphincs128),
+        ),
         // The masked release (needs the final verification).
         (
             "slh_mask_output",

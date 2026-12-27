@@ -36,7 +36,7 @@ counting it.
 | id | gap | attacker | severity | fix (switch) | status |
 |---|---|---|---|---|---|
 | [G1](#g1-units-released-before-the-final-verification) | units released to the caller before the final verification; abort counts nothing | physical + coreapp | high | masked release (`SLH_MASK_OUTPUT`) | fixed on the branch |
-| [G2](#g2-r-derived-once) | R derived once: one fault gives a valid signature with a predictable R | physical (+ chosen messages) | high (leanSPHINCS-160, Bonsai), low (FIPS sets, SHRINCS) | R derived again in pass 2 (`SLH_R_TWICE`) | fixed on the branch |
+| [G2](#g2-r-derived-once) | R derived once: one fault gives a valid signature with a predictable R | physical (+ chosen messages) | high (leanSPHINCS, Bonsai), low (FIPS sets, SHRINCS) | R derived again in pass 2 (`SLH_R_TWICE`), on where leanSPHINCS or Bonsai is built | fixed on the branch |
 | [G3](#g3-the-lockout-is-one-branch) | the lockout is one branch at begin | physical | medium-high | lockout read at every step and folded into the token (`SLH_HARDEN_LOCKOUT`) | fixed on the branch |
 | [G4](#g4-the-fors-public-key-compression) | FORS public key compression: the root-hash route at layer 0 | physical, 3 faults | low | none yet (with the root-hash route) | open |
 | [G5](#g5-fors-indices-decoded-once) | FORS indices decoded once | physical, 3 faults | low | none: three faults and a 1/k alignment for what another digest's signature reveals | documented |
@@ -174,8 +174,11 @@ a = 10, 2^20-2^23 kept leaves) need about 2,000 glitched signatures and
 aiming every signature at one instance costs 2^45-2^66 hashes a query:
 nothing in practice.
 
-**Fix: R derived again (`SLH_R_TWICE`, Rust `r-twice`; on in the
-whole-signature redundant modes).** At the switch to pass 2 the signer
+**Fix: R derived again (`SLH_R_TWICE`, Rust `r-twice`; on by default in
+the whole-signature redundant modes where a set it matters for is built:
+Bonsai, leanSPHINCS-160 or leanSPHINCS-128, whose small hypertrees make
+steering practical (leanSPHINCS-128: 2^26 leaves, about 2^26 hashes a
+query); a build of 128s, 128f and SHRINCS alone leaves it off).** At the switch to pass 2 the signer
 derives R again from scratch, through its own calls: SK.prf and opt_rand
 are kept in the session for it, the base (PRF_msg, or ZIP 274's keyed
 state) is rebuilt, and the candidate pass 1 found (grinding) applied

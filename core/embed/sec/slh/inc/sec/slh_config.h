@@ -275,9 +275,15 @@
 // message, through its own call, and the difference from the R pass 1 used
 // and from the R in the signature enters the final check's verdict and the
 // release token. Cost: one PRF_msg (4 SHA-256 compressions for a 32-byte
-// message), SK.prf and opt_rand kept in the session.
+// message), SK.prf and opt_rand kept in the session. On by default only
+// where a set it matters for is built: steering a signature onto a chosen
+// FORS instance is practical only for a small hypertree (Bonsai and
+// leanSPHINCS-160, 2^20-2^23 kept leaves; leanSPHINCS-128, 2^26 leaves:
+// about 2^26 hashes a query); 128s, 128f and SHRINCS take 2^45 to 2^66.
 #ifndef SLH_R_TWICE
-#define SLH_R_TWICE (SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP)
+#define SLH_R_TWICE                                 \
+  (SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && \
+   (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS160 || SLH_HAVE_LEANSPHINCS128))
 #endif
 #if SLH_R_TWICE && !(SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP)
 #error "SLH_R_TWICE needs a whole-signature redundant mode (its final check)"
