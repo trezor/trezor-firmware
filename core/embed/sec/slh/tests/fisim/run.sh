@@ -82,8 +82,10 @@ campaign() {
 campaign_budget() {
   local budget=$1 log=$2
   shift 2
-  timeout "$budget" "$FS" "$@" > "$log" 2>&1
-  local rc=$?
+  # Guarded: under set -e an unguarded non-zero exit (the budget's 124, or
+  # the simulator's own result timeout) would end the campaigns here.
+  local rc=0
+  timeout "$budget" "$FS" "$@" > "$log" 2>&1 || rc=$?
   if [ "$rc" = 124 ]; then
     echo "time budget of ${budget} s reached (report only)" >> "$log"
   elif [ "$rc" != 0 ]; then
