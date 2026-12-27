@@ -71,6 +71,15 @@ INLINE void hw_csr_write(int i, uint32_t w) { HASH->CSR[i] = w; }
 INLINE void hw_clock_enable(void) { __HAL_RCC_HASH_CLK_ENABLE(); }
 #endif
 
+#ifdef SLH_HW_MOCK
+// Host tests: the model's flags are always set.
+static void wait_stuck(void) {}
+#else
+__attribute__((noinline, noreturn)) static void wait_stuck(void) {
+  error_shutdown("HASH engine stopped");
+}
+#endif
+
 // Crypto code builds with -ffreestanding: a constant-size __builtin_memcpy
 // is one load or store, plain memcpy an out-of-line call.
 INLINE uint32_t load_le32(const uint8_t *p) {
@@ -81,8 +90,16 @@ INLINE uint32_t load_le32(const uint8_t *p) {
 
 INLINE void store_le32(uint8_t *p, uint32_t w) { __builtin_memcpy(p, &w, 4); }
 
+// A digest takes tens of cycles; a flag not set within this many polls is
+// an engine that stopped (a clock or a fault), and the device stops as on
+// any fatal error instead of hanging in the signer (gaps.md, G12). Not a
+// refusal: the step's digests would be garbage, compared and counted.
+#define WAIT_POLLS 1000000u
+
 INLINE void wait_flag(uint32_t flag) {
+  uint32_t polls = 0;
   while (!hw_flag(flag)) {
+    if (++polls == WAIT_POLLS) wait_stuck();
   }
 }
 
