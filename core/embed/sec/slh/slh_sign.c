@@ -81,6 +81,65 @@ static uint32_t slh_rand32(void) { return rng_get(); }
 #endif
 #endif
 
+#if SLH_MASK_OUTPUT
+// The masked release's keystream (slh_config.h, SLH_MASK_OUTPUT): block b
+// of a key is SHA-256(key || b), 32 bytes, b the block of the byte's offset
+// in the signature (not its address or the order of writing: the FORS
+// units are shuffled and the caller may move its buffer between steps).
+// dst = src XOR keystream over [off, off + len); in place if dst == src.
+// The block buffer starts as `poison`, a value each caller picks apart from
+// the others', so a skipped block computation in two calls does not agree.
+static void mask_xor(const uint8_t key[32], size_t off, uint8_t *dst,
+                     const uint8_t *src, size_t len, uint8_t poison) {
+  uint8_t ks[32];
+  memset(ks, poison, sizeof(ks));
+  size_t blk = SIZE_MAX;
+  for (size_t i = 0; i < len; i++) {
+    size_t o = off + i;
+    if (o / 32 != blk) {
+      blk = o / 32;
+      uint8_t ctr[4];
+      slh_store32(ctr, (uint32_t)blk);
+      SHA256_CTX c;
+      sha256_Init(&c);
+      sha256_Update(&c, key, 32);
+      sha256_Update(&c, ctr, sizeof(ctr));
+      sha256_Final(&c, ks);
+    }
+    dst[i] = src[i] ^ ks[o % 32];
+  }
+  memzero(ks, sizeof(ks));
+}
+
+// A key from a base key and a value: SHA-256(base || x).
+static void mask_key(uint8_t out[32], const uint8_t base[32], const uint8_t *x,
+                     size_t xlen) {
+  SHA256_CTX c;
+  sha256_Init(&c);
+  sha256_Update(&c, base, 32);
+  sha256_Update(&c, x, xlen);
+  sha256_Final(&c, out);
+}
+#endif
+
+#if SLH_HAVE_VERIFY
+// A part of the signature as the verifier reads it: in place, or (a masked
+// release's final verification) unmasked into um->buf, which holds one part
+// at a time: each is used before the next is read.
+static const uint8_t *sig_part(const slh_unmask *um, const uint8_t *sig,
+                               size_t off, size_t len) {
+#if SLH_MASK_OUTPUT
+  if (um != NULL) {
+    mask_xor(um->key, off, um->buf, sig + off, len, 0xA3);
+    return um->buf;
+  }
+#else
+  (void)um, (void)len;
+#endif
+  return sig + off;
+}
+#endif
+
 #if SLH_SHUFFLE_ANY || SLH_RANDOM_DELAYS
 // Random bits from the hardware RNG, k <= 16 at a time from 32-bit words
 // (the RNG waits for every word).
@@ -1048,15 +1107,16 @@ static size_t sign_checked_body(const slh_params *p, const slh_hash_vt *vt,
 static bool verify_root(const slh_params *p, const slh_hash_vt *vt,
                         const uint8_t *pk_seed, const uint8_t *pk_root,
                         const slh_msgv *mv, const uint8_t *sig, size_t sig_len,
-                        uint8_t root[SLH_MAX_N]) {
+                        uint8_t root[SLH_MAX_N], const slh_unmask *um) {
   size_t n = p->n;
   if (!slh_params_valid(p) || sig_len != slh_sig_bytes(p)) return false;
   if (!slh_backend_fits(p, vt)) return false;
   slh_hash_ctx hc;
   slh_hash_init(&hc, vt, p->n, pk_seed, NULL);
   uint8_t digest[MAX_DIGEST];
-  h_msg(p, &hc, sig, pk_root, mv, digest, digest_bytes(p));
-  const uint8_t *in = sig + n;
+  h_msg(p, &hc, sig_part(um, sig, 0, n), pk_root, mv, digest, digest_bytes(p));
+  size_t off = n;
+  const uint8_t *in;
   positions pos;
   parse_positions(p, digest, &pos);
 #if SLH_DECODE_TWICE
@@ -1075,31 +1135,34 @@ static bool verify_root(const slh_params *p, const slh_hash_vt *vt,
     uint32_t leaf = (uint32_t)bits(digest, i * p->a, p->a);
     uint32_t offset = i << p->a;
     uint8_t root[SLH_MAX_N];
+    in = sig_part(um, sig, off, (p->a + 1) * n);
     fts_leaf_from_secret(&hc, pos.tree[0], pos.leaf[0], offset + leaf, in,
                          root);
     slh_adrs a;
     fts_adrs(&hc, &a, SLH_ADRS_FORS_TREE, pos.tree[0], pos.leaf[0]);
     climb(&hc, root, leaf, in + n, p->a, &a, offset);
     slh_t_absorb(&st, root, n);
-    in += (p->a + 1) * n;
+    off += (p->a + 1) * n;
   }
   slh_t_finish(&st, node);
 
   for (unsigned j = 0; j < p->d; j++) {
     uint8_t leaf_node[SLH_MAX_N];
+    in = sig_part(um, sig, off, wots_sig_bytes(p));
     if (!wots_pk_from_sig(p, &hc, j, pos.tree[j], pos.leaf[j], node, in,
                           leaf_node)) {
       return false;
     }
-    in += wots_sig_bytes(p);
+    off += wots_sig_bytes(p);
     slh_adrs a;
     slh_adrs_init(&a, vt->adrs_layout);
     slh_adrs_set_layer(&a, j);
     slh_adrs_set_tree(&a, pos.tree[j]);
     slh_adrs_set_type(&a, SLH_ADRS_TREE);
+    in = sig_part(um, sig, off, (size_t)p->height[j] * n);
     climb(&hc, leaf_node, pos.leaf[j], in, p->height[j], &a, 0);
     memcpy(node, leaf_node, n);
-    in += (size_t)p->height[j] * n;
+    off += (size_t)p->height[j] * n;
   }
   memcpy(root, node, n);
   return true;
@@ -1110,7 +1173,7 @@ static bool verify_body(const slh_params *p, const slh_hash_vt *vt,
                         const slh_msgv *mv, const uint8_t *sig,
                         size_t sig_len) {
   uint8_t root[SLH_MAX_N];
-  return verify_root(p, vt, pk_seed, pk_root, mv, sig, sig_len, root) &&
+  return verify_root(p, vt, pk_seed, pk_root, mv, sig, sig_len, root, NULL) &&
          memcmp(root, pk_root, p->n) == 0;
 }
 #endif  // SLH_HAVE_VERIFY

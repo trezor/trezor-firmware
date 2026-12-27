@@ -529,13 +529,15 @@ static int release_checks_test(void) {
     while (r == 1) {
       if (cases[c].change && ++n == st.pass_steps) msg[0] ^= 1;
       r = slh_sign_step(&st);
-      if (!cases[c].at_end) {
+      // Masked (SLH_MASK_OUTPUT), the buffer is a one-time pad until the
+      // release: what the caller holds when the session ends is what counts.
+      if (!cases[c].at_end && !SLH_MASK_OUTPUT) {
         int k = classify(p, sig, good);
         if (k > seen) seen = k;
       }
     }
     size_t l = slh_sign_finish(&st);
-    if (cases[c].at_end) seen = classify(p, sig, good);
+    if (cases[c].at_end || SLH_MASK_OUTPUT) seen = classify(p, sig, good);
     slh_test_skip = 0;
     g_fault_at = UINT64_MAX;
     if (cases[c].change) msg[0] ^= 1;
@@ -597,10 +599,11 @@ static int repeat_fault_test(void) {
     int seen = 0;
     while (r == 1) {
       r = slh_sign_step(&st);
-      int k = classify(p, sig, good);
+      int k = SLH_MASK_OUTPUT ? 0 : classify(p, sig, good);
       if (k > seen) seen = k;
     }
     size_t l = slh_sign_finish(&st);
+    if (SLH_MASK_OUTPUT) seen = classify(p, sig, good);
     slh_test_repeat = 0;
     unsigned counted = slh_fault_count();
     bool hit = (slh_test_repeat_hits & cases[c].bit) != 0;
@@ -1027,6 +1030,80 @@ static int memory_window_test(void) {
 #endif
 #endif
 
+#if SLH_MASK_OUTPUT
+// Bytes of a and b that agree, of len.
+static size_t agreeing(const uint8_t *a, const uint8_t *b, size_t len) {
+  size_t same = 0;
+  for (size_t j = 0; j < len; j++) same += a[j] == b[j];
+  return same;
+}
+
+// SLH_MASK_OUTPUT (gaps.md G1): until the last step the caller's buffer is
+// a one-time pad (no more bytes agree with the signature than chance); an
+// aborted session leaves it so; a faulty signature whose refusal is skipped
+// is released as noise, not as the faulty signature; a signature that
+// verifies is released whole.
+static int mask_test(void) {
+  const slh_params *p = &FAULT_SET;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 11 + 1);
+  const uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t good[17408], sig[17408];
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, NULL);
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  slh_fault_reset();
+  size_t len = slh_sign(p, &fault_vt, &key, msg, sizeof(msg), seed, NULL, good);
+  // At most 4 % of the bytes agree by chance (1/256 expected).
+  size_t chance = len / 25;
+  bool padded = true, whole = false, aborted = false, noise = false;
+  for (int how = 0; how < 3; how++) {
+    slh_sign_session st;
+    memset(sig, 0, len);
+    slh_test_skip = how == 2 ? 32 | 64 : 0;  // a unit changed, refusal skipped
+    slh_test_hits = 0;
+    int r =
+        slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
+                       sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
+            ? 1
+            : -1;
+    unsigned k = 0;
+    while (r == 1) {
+      if (how == 1 && k == st.steps / 2) break;
+      if (k + 1 < st.steps) {
+        padded &= agreeing(sig, good, len) <= chance;
+      }
+      r = slh_sign_step(&st);
+      k++;
+    }
+    if (how == 1) {
+      slh_sign_abort(&st);
+      aborted = agreeing(sig, good, len) <= chance;
+    } else {
+      size_t l = slh_sign_finish(&st);
+      if (how == 0) whole = l == len && memcmp(sig, good, len) == 0;
+      if (how == 2) {
+        noise = l == 0 && (slh_test_hits & 64) != 0 &&
+                agreeing(sig, good, len) <= chance;
+      }
+    }
+    slh_test_skip = 0;
+  }
+  bool ok = padded && whole && aborted && noise;
+  printf(
+      "masked release: the buffer between steps %s, after an abort %s; a "
+      "faulty signature past a skipped refusal %s; a good one %s  %s\n",
+      padded ? "a pad" : "READABLE", aborted ? "a pad" : "READABLE",
+      noise ? "noise" : "RELEASED", whole ? "released" : "NOT RELEASED",
+      ok ? "ok" : "FAIL");
+  slh_fault_reset();
+  return !ok;
+}
+#endif
+
 #if SLH_FAULT_STORE
 // A simulated persistent store: what the Optiga counter would hold.
 static uint32_t g_store;
@@ -1397,6 +1474,9 @@ int main(int argc, char **argv) {
 #endif
 #if SLH_MEMORY_CHECK && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
     failed += memory_window_test();
+#endif
+#if SLH_MASK_OUTPUT
+    failed += mask_test();
 #endif
 #if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
     SLH_SHUFFLE_CHAINS

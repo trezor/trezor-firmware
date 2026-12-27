@@ -102,32 +102,53 @@ included) with the persistent store bounds the attacker to the limit (10
 faulty units before a wipe), but counts a user's cancel as an attack and
 still hands out the first faulty units.
 
-**Fix: masked release (`SLH_MASK_OUTPUT`).** Every byte the signer writes to
-the caller's buffer is XORed with a keystream; the keystream's key is drawn
-from the RNG when the session begins and lives only in the session (secure
-RAM). The final check reads the buffer through the keystream (each part of
-the signature unmasked into the session's unit buffer, as the verifier
-needs it); only when the release token is set does the last step unmask
-the buffer in place. Abort, refusal, timeout or a crash leave the caller a
-one-time-padded buffer and wipe the key with the session.
+**Fix: masked release (`SLH_MASK_OUTPUT`, Rust `mask-output`; on by
+default in the per-root mode).**
 
-- Each byte of the buffer is written once per session (pass 2, or the
-  interleaved mode's single write) and the key is fresh for every session,
-  so the masked bytes are a one-time pad: nothing of the units, and nothing
-  of the difference between a faulty and a correct unit, shows.
-- The copy check (`SLH_HARDEN_COPY`) unmasks what it wrote, back into the
-  unit buffer, and hashes that: it still compares the released bytes.
-- The release is the unmasking, after the token: a fault that skips the
-  final check must also make the unmasking run, which the token gates; a
-  fault on the unmasking itself yields keystream garbage, not a faulty
-  signature.
-- Keystream: SHA-256(key ‖ block counter), 32 bytes a compression, from a
-  midstate. The final check also reads R through it.
+- **The mask.** Every byte the signer writes to the caller's buffer, R and
+  each unit, is XORed with a keystream: block b of a key is SHA-256(key ‖
+  b), b the block of the byte's offset in the signature (not its address
+  or the order of writing: the FORS units are shuffled and the caller may
+  move its buffer between steps). The key K_m = SHA-256(K ‖ PK.root), and
+  K = SHA-256(32 RNG bytes ‖ a count of sessions since boot ‖ SK.prf): never
+  a value the caller knows (a skipped draw still leaves SK.prf and the
+  count; the seed buffer starts as poison, not zeros) and never the same
+  twice in a boot. Each offset is written once per session, so the buffer
+  is a one-time pad: nothing of a unit, nor of the difference between a
+  faulty and a correct one, shows.
+- **The copy check** (`SLH_HARDEN_COPY`) unmasks what it wrote back into the
+  unit buffer, generating the keystream again with another poison, and
+  hashes that: a skipped generation on either side does not agree with
+  the other.
+- **The final verification** reads the buffer through the keystream: each
+  part (R, a FORS tree's secret and path, a layer's WOTS signature, its
+  path) unmasked into the session's unit buffer just before the verifier
+  uses it (`verify_root`'s `slh_unmask`, Rust `SigReader`); it keeps the
+  root it computed.
+- **The release**, in the last step (finish is a call the caller times):
+  the buffer unmasked with SHA-256(K ‖ the root the verification
+  computed). That key equals K_m only if the root is PK.root, so a skipped
+  check (the root stays at ~PK.root) or a signature that does not verify
+  comes out as keystream noise, not as a faulty signature: the release is
+  gated by value, not by a branch. K is wiped with it.
+- An abort, a refusal, the idle timeout or a crash leave the caller a
+  one-time pad and wipe K with the session.
+- **Not covered:** the interleaved mode has no final verification, so the
+  mask would gate nothing (`SLH_MASK_OUTPUT` needs the per-root mode); the
+  whole-signature modes stage the signature in RAM in the C benchmark and
+  are refused on a device by the Rust glue (G13).
+- **Tests:** the buffer between steps and after an abort is a pad (no more
+  bytes agree with the signature than chance), a faulty signature past a
+  skipped refusal comes out as noise, a good one whole
+  (`test_slh_sign` `mask_test`, `tests/faults.rs` `masked_release`); with
+  the release keyed by K_m instead of the root's key the noise case fails.
+  The fault simulation compares the masked unit.
 
 Cost: three passes of the keystream over the signature (masking as units
-are written, unmasking for the final check, the release): about 740
-SHA-256 compressions for 128s (7,856 B), against the signature's ~4 million
-with redundancy; no RAM but the 32-byte key. Measured: [cost](#cost).
+are written, unmasking for the final verification, the release): about
+740 SHA-256 compressions for 128s (7,856 B), against the signature's ~4
+million with redundancy; 64 bytes of session (K, K_m) and the root. Measured:
+[cost](#cost).
 
 ### G2: R derived once
 

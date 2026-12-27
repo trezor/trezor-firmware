@@ -440,6 +440,31 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
 #if SLH_WHOLE_UNIT_CHECK
     memcpy(s->r, r, n);
 #endif
+#if SLH_MASK_OUTPUT
+    {
+      // K: never a value the caller knows (a skipped draw leaves SK.prf and
+      // the count, the seed buffer starts as poison, not zeros) and never
+      // the same twice in a boot (the count), so the masked bytes are a
+      // one-time pad: each offset is written once per session.
+      static uint32_t mask_count;
+      uint8_t seed[36];
+      memset(seed, 0x6D, sizeof(seed));
+      for (size_t i = 0; i < 32; i += 4) slh_store32(seed + i, slh_rand32());
+      slh_store32(seed + 32, ++mask_count);
+      SHA256_CTX c;
+      sha256_Init(&c);
+      sha256_Update(&c, seed, sizeof(seed));
+      sha256_Update(&c, key->sk_prf, sizeof(key->sk_prf));
+      sha256_Final(&c, s->mask_base);
+      memzero(seed, sizeof(seed));
+      memzero(&c, sizeof(c));
+      mask_key(s->mask_key, s->mask_base, key->pk_root, n);
+      // Until the final verification computes one: no root's key.
+      for (size_t i = 0; i < n; i++) s->vroot[i] = (uint8_t)~key->pk_root[i];
+      // R, the first bytes the caller's buffer holds.
+      mask_xor(s->mask_key, 0, sig, sig, n, 0x5A);
+    }
+#endif
 #if SLH_WHOLE_PASS1_HASH
     // The first pass writes nothing: whatever the buffer held before (an
     // earlier signature of this message, say) could stand in for a skipped
@@ -978,7 +1003,11 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   ok = ok && w == OK_WORD;
   if (ok && w2 == ok_word) {
     uint8_t *dst = s->sig + place;
+#if SLH_MASK_OUTPUT
+    mask_xor(s->mask_key, place, dst, s->unit_buf, l, 0x3C);
+#else
     memcpy(dst, s->unit_buf, l);
+#endif
 #ifdef SLH_TEST_HOOKS
     if (TEST_SKIP(8) && l != 0) {  // the copy differs from what was compared
       dst[l / 2] ^= 1;
@@ -990,7 +1019,15 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
     uint8_t hc2[32];
     uint32_t miss_c = MISS_UNSET;
     memset(hc2, UNSET_COPY, sizeof(hc2));
+#if SLH_MASK_OUTPUT
+    // The bytes as the release will unmask them: the keystream generated
+    // again, apart from the write's (another poison), so a skipped
+    // generation on either side does not agree with the other.
+    mask_xor(s->mask_key, place, s->unit_buf, dst, l, 0xC5);
+    unit_digest(id, 0, s->unit_buf, l, hc2, &miss_c);
+#else
     unit_digest(id, 0, dst, l, hc2, &miss_c);
+#endif
     if (agree_word(hc2, s->unit_sha[id]) + miss_c != ok_word && !TEST_SKIP(2)) {
       memzero(dst, l);
       ok = false;
@@ -1161,8 +1198,18 @@ __attribute__((noinline)) static uint32_t verify_word(slh_sign_session *s) {
   const size_t n = s->p->n;
   uint8_t root[SLH_MAX_N];
   for (size_t i = 0; i < sizeof(root); i++) root[i] = (uint8_t)~s->pk_root[i];
+#if SLH_MASK_OUTPUT
+  // The caller's buffer read through the keystream; the root kept for the
+  // release's key.
+  const slh_unmask um = {s->mask_key, s->unit_buf};
   (void)verify_root(s->p, s->hc.vt, s->hc.pk_seed, s->pk_root, &s->mv, s->sig,
-                    s->off, root);
+                    s->off, root, &um);
+  memcpy(s->vroot, root, n);
+  memzero(s->unit_buf, sizeof(s->unit_buf));
+#else
+  (void)verify_root(s->p, s->hc.vt, s->hc.pk_seed, s->pk_root, &s->mv, s->sig,
+                    s->off, root, NULL);
+#endif
   return ~fold_root(root, n);
 }
 #endif
@@ -1326,11 +1373,32 @@ static int step_body(slh_sign_session *s) {
   s->step++;
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
   if (s->mode_w == REDUNDANT_W && s->step == s->steps && !final_check(s)) {
-    REFUSED();
-    memzero(s->sig, slh_sig_bytes(p));
-    memzero(s, sizeof(*s));
-    return -1;
+#ifdef SLH_TEST_HOOKS
+    if (TEST_SKIP(64)) {  // the refusal skipped: what is released then
+      TEST_HIT(64);
+    } else
+#endif
+    {
+      REFUSED();
+      memzero(s->sig, slh_sig_bytes(p));
+      memzero(s, sizeof(*s));
+      return -1;
+    }
   }
+#if SLH_MASK_OUTPUT
+  if (s->mode_w == REDUNDANT_W && s->step == s->steps) {
+    // The release, in this step (finish is a call the caller times): the
+    // buffer unmasked with the key of the root the final verification
+    // computed. It equals the mask's only if that root is PK.root, so a
+    // skipped check (its root left at ~PK.root) or a signature that does
+    // not verify comes out as keystream noise, not as a faulty signature.
+    uint8_t rk[32];
+    mask_key(rk, s->mask_base, s->vroot, p->n);
+    mask_xor(rk, 0, s->sig, s->sig, s->off, 0x96);
+    memzero(rk, sizeof(rk));
+    memzero(s->mask_base, sizeof(s->mask_base));
+  }
+#endif
   if (s->mode_w == REDUNDANT_W && s->step == s->pass_steps) {
     // First pass done: keep its digest, sign again into the same buffer,
     // from the message digest and the positions derived again (a message

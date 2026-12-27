@@ -326,6 +326,81 @@ fn climb<B: Backend + ?Sized>(
 
 /// The first len bytes of input, taken off it; None if it is shorter.
 #[inline]
+/// The masked release's keystream (`mask-output`, the C's
+/// `SLH_MASK_OUTPUT`): block b of a key is SHA-256(key || b), b the block of
+/// the byte's offset in the signature (not its address or the order of
+/// writing: the FORS units are shuffled and the caller may move its buffer
+/// between steps). `f(i, k)` gets byte i's keystream byte k for the offsets
+/// off..off + len. The block buffer starts as `poison`, a value each caller
+/// picks apart from the others', so that a skipped block computation in two
+/// calls does not agree.
+#[cfg_attr(not(slh_mask_output), allow(dead_code))]
+pub(crate) fn mask_apply(
+    key: &[u8; 32],
+    off: usize,
+    len: usize,
+    poison: u8,
+    mut f: impl FnMut(usize, u8),
+) {
+    let mut ks = [poison; 32];
+    let mut blk = usize::MAX;
+    for i in 0..len {
+        let o = off + i;
+        if o / 32 != blk {
+            blk = o / 32;
+            let mut h = crate::hash::sha256::Sha256::new();
+            h.update(key);
+            h.update(&(blk as u32).to_be_bytes());
+            h.finalize_into(&mut ks);
+        }
+        f(i, ks[o % 32]);
+    }
+    wipe(&mut ks);
+}
+
+/// A key from a base key and a value: SHA-256(base || x).
+#[cfg_attr(not(slh_mask_output), allow(dead_code))]
+pub(crate) fn mask_key(base: &[u8; 32], x: &[u8]) -> [u8; 32] {
+    let mut h = crate::hash::sha256::Sha256::new();
+    h.update(base);
+    h.update(x);
+    let mut k = [0u8; 32];
+    h.finalize_into(&mut k);
+    k
+}
+
+/// A masked release's final verification reads the signature through the
+/// keystream: its key, and a buffer for one part at a time.
+pub(crate) struct Unmask<'u> {
+    pub(crate) key: &'u [u8; 32],
+    pub(crate) buf: &'u mut [u8],
+}
+
+/// The signature as the verifier reads it, part by part: in place, or
+/// unmasked into the buffer, each part used before the next is read.
+struct SigReader<'s, 'u> {
+    sig: &'s [u8],
+    off: usize,
+    um: Option<Unmask<'u>>,
+}
+
+impl SigReader<'_, '_> {
+    fn take(&mut self, len: usize) -> Option<&[u8]> {
+        let off = self.off;
+        let part = self.sig.get(off..off.checked_add(len)?)?;
+        self.off = off + len;
+        match &mut self.um {
+            None => Some(part),
+            Some(u) => {
+                let buf = u.buf.get_mut(..len)?;
+                mask_apply(u.key, off, len, 0xA3, |i, k| buf[i] = part[i] ^ k);
+                Some(buf)
+            }
+        }
+    }
+}
+
+#[allow(dead_code)]
 fn take<'a>(input: &mut &'a [u8], len: usize) -> Option<&'a [u8]> {
     let (head, rest) = input.split_at_checked(len)?;
     *input = rest;
@@ -1540,7 +1615,12 @@ fn verify_body<B: Backend + ?Sized>(
     sig: &[u8],
 ) -> Option<()> {
     let mut root = [0u8; MAX_N];
-    verify_root(p, b, hc, pk_root, msg, sig, &mut root)?;
+    let mut rd = SigReader {
+        sig,
+        off: 0,
+        um: None,
+    };
+    verify_root(p, b, hc, pk_root, msg, &mut rd, &mut root)?;
     let n = p.n();
     (root[..n] == *pk_root).then_some(())
 }
@@ -1567,6 +1647,7 @@ pub(crate) fn fold_root(x: &[u8]) -> u32 {
 /// or set, an early return or a skipped call leaves a fold that is not
 /// PK.root's.
 #[cfg_attr(not(slh_verify), allow(dead_code))]
+#[cfg_attr(slh_mask_output, allow(dead_code))]
 pub(crate) fn verify_fold<B: Backend + ?Sized>(
     p: &Params,
     b: &B,
@@ -1575,8 +1656,26 @@ pub(crate) fn verify_fold<B: Backend + ?Sized>(
     msg: Msg<'_>,
     sig: &[u8],
 ) -> u32 {
-    let n = p.n();
     let mut root = [0u8; MAX_N];
+    verify_fold_um(p, b, pk_seed, pk_root, msg, sig, None, &mut root)
+}
+
+/// [`verify_fold`] of a signature read through `um` (a masked release),
+/// leaving the root it computed in `root` (`!PK.root` if none).
+#[allow(clippy::too_many_arguments)]
+#[cfg_attr(not(slh_verify), allow(dead_code))]
+pub(crate) fn verify_fold_um<B: Backend + ?Sized>(
+    p: &Params,
+    b: &B,
+    pk_seed: &[u8],
+    pk_root: &[u8],
+    msg: Msg<'_>,
+    sig: &[u8],
+    um: Option<Unmask<'_>>,
+    root: &mut [u8; MAX_N],
+) -> u32 {
+    let n = p.n();
+    root.fill(0);
     for (r, k) in root.iter_mut().zip(pk_root.iter()) {
         *r = !*k;
     }
@@ -1587,7 +1686,8 @@ pub(crate) fn verify_fold<B: Backend + ?Sized>(
         && pk_root.len() == n;
     if well_formed {
         let hc = HashCtx::new(b, pk_seed, &[]);
-        let _ = verify_root(p, b, &hc, pk_root, msg, sig, &mut root);
+        let mut rd = SigReader { sig, off: 0, um };
+        let _ = verify_root(p, b, &hc, pk_root, msg, &mut rd, root);
     }
     !fold_root(&root[..n.min(MAX_N)])
 }
@@ -1602,13 +1702,13 @@ fn verify_root<B: Backend + ?Sized>(
     hc: &HashCtx,
     pk_root: &[u8],
     msg: Msg<'_>,
-    mut sig: &[u8],
+    sig: &mut SigReader<'_, '_>,
     root: &mut [u8; MAX_N],
 ) -> Option<()> {
     let n = p.n();
     let mut digest = [0u8; MAX_DIGEST];
     let d = digest.get_mut(..p.digest_bytes())?;
-    h_msg(p, b, hc, take(&mut sig, n)?, pk_root, msg, d).ok()?;
+    h_msg(p, b, hc, sig.take(n)?, pk_root, msg, d).ok()?;
     let pos = parse_positions(p, d);
     if config::DECODE_TWICE && positions_diff(p, d, &pos) != 0 {
         return None;
@@ -1625,7 +1725,7 @@ fn verify_root<B: Backend + ?Sized>(
     for i in 0..p.k() {
         let leaf = bits(&digest, i * a as usize, a as usize);
         let offset = (i as u32) << a;
-        let secret = take(&mut sig, n)?;
+        let secret = sig.take(n)?;
         tree_node(
             b,
             hc,
@@ -1636,7 +1736,7 @@ fn verify_root<B: Backend + ?Sized>(
             0,
             offset + leaf,
         );
-        let auth = take(&mut sig, a as usize * n)?;
+        let auth = sig.take(a as usize * n)?;
         climb(b, hc, &mut node[..n], leaf, auth, &mut adrs, offset);
         b.t_absorb(&mut st, &node[..n]);
     }
@@ -1645,12 +1745,12 @@ fn verify_root<B: Backend + ?Sized>(
     // The hypertree: each layer's WOTS key from its signature, then up.
     for j in 0..p.d().min(MAX_D) {
         let (tree, leaf) = (pos.tree[j], pos.leaf[j]);
-        let wots = take(&mut sig, p.wots_sig_bytes())?;
+        let wots = sig.take(p.wots_sig_bytes())?;
         let layer = j as u32;
         if !wots_pk_from_sig(p, b, hc, layer, tree, leaf, &mut node[..n], wots, &mut adrs) {
             return None;
         }
-        let auth = take(&mut sig, p.h(j) as usize * n)?;
+        let auth = sig.take(p.h(j) as usize * n)?;
         climb(b, hc, &mut node[..n], leaf, auth, &mut adrs, 0);
     }
     root[..n].copy_from_slice(&node[..n]);

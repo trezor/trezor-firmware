@@ -370,7 +370,9 @@ fn two_faults_and_lockout() {
                 },
             );
             fb.disarm();
-            if config::REDUNDANT_PER_STEP || config::WHOLE_UNIT_CHECK {
+            // Masked, the buffer is a one-time pad until the release: what
+            // the caller holds at the end is what counts.
+            if (config::REDUNDANT_PER_STEP || config::WHOLE_UNIT_CHECK) && !config::MASK_OUTPUT {
                 for g in &steps_seen {
                     seen = seen.max(classify(p, g, &good, &plat));
                 }
@@ -767,7 +769,8 @@ fn release_checks() {
         ));
     }
     for (what, skip, fault2, change, want) in cases {
-        let at_end = skip == 32 || (skip == 8 && !config::HARDEN_COPY);
+        // Masked, the buffer is a one-time pad until the release.
+        let at_end = skip == 32 || (skip == 8 && !config::HARDEN_COPY) || config::MASK_OUTPUT;
         let mut sig = vec![0u8; good.len()];
         let mut plat = Mock::new();
         plat.state.hooks.skip = skip;
@@ -816,5 +819,84 @@ fn release_checks() {
         assert!(refused, "{what}: not refused ({last:?}, {len})");
         assert_eq!(seen, 0, "{what}: faulty bytes released");
         assert_eq!(plat.state.fault_count(), want, "{what}: counted");
+    }
+}
+
+/// The masked release (`mask-output`, gaps.md G1): until the last step the
+/// caller's buffer is a one-time pad (no more bytes agree with the
+/// signature than chance); an aborted session leaves it so; a faulty
+/// signature whose refusal is skipped is released as noise, not as the
+/// faulty signature; a signature that verifies is released whole.
+#[test]
+fn masked_release() {
+    if !config::MASK_OUTPUT {
+        return;
+    }
+    let p = &FAULT_SET;
+    let b: &dyn Backend = &Sha2;
+    let key = trezor_slh::keygen(p, b, &seed(), None).unwrap();
+    let s = seed();
+    let mut good = vec![0u8; p.sig_bytes()];
+    let len = common::sign1(
+        p,
+        b,
+        &mut Mock::new(),
+        &key,
+        MSG,
+        Some(&s[..16]),
+        None,
+        &mut good,
+    )
+    .unwrap();
+    let agreeing = |a: &[u8]| a.iter().zip(good.iter()).filter(|(x, y)| x == y).count();
+    // At most 4 % of the bytes agree by chance (1/256 expected).
+    let chance = len / 25;
+    for how in 0..3 {
+        let mut sig = vec![0u8; len];
+        let mut plat = Mock::new();
+        if how == 2 {
+            plat.state.hooks.skip = 32 | 64; // a unit changed, refusal skipped
+        }
+        let mut st = trezor_slh::SignSession::new(p, b);
+        st.begin(
+            &mut *plat,
+            &key,
+            MSG,
+            Some(&s[..16]),
+            None,
+            &mut sig,
+            Steps::REDUNDANT,
+        )
+        .unwrap();
+        let steps = 2 * (usize::from(p.k) + usize::from(p.d));
+        let mut k = 0;
+        loop {
+            if how == 1 && k == steps / 2 {
+                break;
+            }
+            if k + 1 < steps {
+                assert!(agreeing(&sig) <= chance, "step {k}: the buffer is readable");
+            }
+            let r = st.step(&mut *plat, MSG, &mut sig);
+            k += 1;
+            if r != Ok(Step::More) {
+                break;
+            }
+        }
+        match how {
+            0 => {
+                assert_eq!(st.finish(&mut *plat, &mut sig), len);
+                assert_eq!(sig, good, "a good signature released whole");
+            }
+            1 => {
+                st.abort(&mut sig);
+                assert!(agreeing(&sig) <= chance, "readable after an abort");
+            }
+            _ => {
+                assert_eq!(st.finish(&mut *plat, &mut sig), 0);
+                assert_ne!(plat.state.hooks.hits & 64, 0, "the refusal was not skipped");
+                assert!(agreeing(&sig) <= chance, "a faulty signature released");
+            }
+        }
     }
 }

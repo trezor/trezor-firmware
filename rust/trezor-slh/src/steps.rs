@@ -304,6 +304,16 @@ pub struct SessionData {
     unit_sha: [[u8; UNIT_SHA_LEN]; MAX_K + MAX_D],
     #[cfg(slh_unit_check)]
     unit_buf: [u8; UNIT_MAX], // a unit, until compared
+    // The masked release (`mask-output`): K, from the RNG, SK.prf and a
+    // count; K_m = SHA-256(K || PK.root), the keystream every byte written
+    // to sig is XORed with; the root the final verification computed, whose
+    // key unmasks the release.
+    #[cfg(slh_mask_output)]
+    mask_base: [u8; 32],
+    #[cfg(slh_mask_output)]
+    mask_key: [u8; 32],
+    #[cfg(slh_mask_output)]
+    vroot: [u8; MAX_N],
 }
 
 impl SessionData {
@@ -341,6 +351,12 @@ impl SessionData {
         unit_sha: [[0; UNIT_SHA_LEN]; MAX_K + MAX_D],
         #[cfg(slh_unit_check)]
         unit_buf: [0; UNIT_MAX],
+        #[cfg(slh_mask_output)]
+        mask_base: [0; 32],
+        #[cfg(slh_mask_output)]
+        mask_key: [0; 32],
+        #[cfg(slh_mask_output)]
+        vroot: [0; MAX_N],
     };
 
     /// Zeroes the data, in one call the optimizer keeps (`memzero(s,
@@ -657,6 +673,34 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     *c = plat.rand32().to_le_bytes();
                 }
             }
+            #[cfg(slh_mask_output)]
+            {
+                // K: never a value the caller knows (a skipped draw leaves
+                // SK.prf and the count, the seed starts as poison, not
+                // zeros) and never the same twice in a boot (the count), so
+                // the masked bytes are a one-time pad: each offset is
+                // written once per session.
+                let mut seed = [0x6Du8; 36];
+                for c in seed[..32].as_chunks_mut::<4>().0 {
+                    *c = plat.rand32().to_le_bytes();
+                }
+                let st = plat.state();
+                st.mask_count = st.mask_count.wrapping_add(1);
+                seed[32..].copy_from_slice(&st.mask_count.to_be_bytes());
+                let mut h = Sha256::new();
+                h.update(&seed);
+                h.update(&key.sk_prf);
+                h.finalize_into(&mut self.d.mask_base);
+                wipe(&mut seed);
+                self.d.mask_key = crate::core::mask_key(&self.d.mask_base, &key.pk_root[..n]);
+                // Until the final verification computes one: no root's key.
+                for (v, k) in self.d.vroot.iter_mut().zip(key.pk_root.iter()) {
+                    *v = !*k;
+                }
+                // R, the first bytes the caller's buffer holds.
+                let r = &mut sig[..n];
+                crate::core::mask_apply(&self.d.mask_key, 0, n, 0x5A, |i, k| r[i] ^= k);
+            }
         }
         if config::SHUFFLE_FORS && !self.draw_fors(plat) {
             fault_detected(plat);
@@ -898,8 +942,26 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 if self.d.mode_w == REDUNDANT_W
                     && self.d.step == self.d.steps
                     && !self.final_check(plat, msg, sig)
+                    // Host tests: the refusal skipped, what is released then.
+                    && !test_skip(plat, 64)
                 {
                     break 'refused (len, config::COUNT_REFUSALS);
+                }
+                #[cfg(slh_mask_output)]
+                if self.d.mode_w == REDUNDANT_W && self.d.step == self.d.steps {
+                    // The release, in this step (finish is a call the caller
+                    // times): the buffer unmasked with the key of the root
+                    // the final verification computed. It equals the mask's
+                    // only if that root is PK.root, so a skipped check (its
+                    // root left at !PK.root) or a signature that does not
+                    // verify comes out as keystream noise.
+                    let mut rk = crate::core::mask_key(&self.d.mask_base, &self.d.vroot[..p.n()]);
+                    let off = self.d.off;
+                    if let Some(b) = sig.get_mut(..off) {
+                        crate::core::mask_apply(&rk, 0, off, 0x96, |i, k| b[i] ^= k);
+                    }
+                    wipe(&mut rk);
+                    wipe(&mut self.d.mask_base);
                 }
                 if self.d.mode_w == REDUNDANT_W && self.d.step == self.d.pass_steps {
                     // First pass done: keep its digest, sign again into the
@@ -1399,6 +1461,9 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             && let Some(dst) = sig.get_mut(place..place + l)
             && w2 == ok_word()
         {
+            #[cfg(slh_mask_output)]
+            crate::core::mask_apply(&d.mask_key, place, l, 0x3C, |i, k| dst[i] = buf[i] ^ k);
+            #[cfg(not(slh_mask_output))]
             dst.copy_from_slice(buf);
             if test_skip(plat, 8) && !dst.is_empty() {
                 // Host tests: the copy differs from what was compared.
@@ -1410,6 +1475,17 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 let mut h2 = [UNSET_COPY; 32];
                 let mut miss_c = MISS_UNSET;
                 if !test_skip(plat, 4) {
+                    // Masked: the bytes as the release will unmask them, the
+                    // keystream generated again apart from the write's
+                    // (another poison), into the unit's buffer.
+                    #[cfg(slh_mask_output)]
+                    {
+                        crate::core::mask_apply(&d.mask_key, place, l, 0xC5, |i, k| {
+                            buf[i] = dst[i] ^ k
+                        });
+                        unit_digest(id as u16, 0, buf, &mut h2, &mut miss_c, skip_bytes);
+                    }
+                    #[cfg(not(slh_mask_output))]
                     unit_digest(id as u16, 0, dst, &mut h2, &mut miss_c, skip_bytes);
                 }
                 // (No first bytes: no agreement.)
@@ -1488,12 +1564,36 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// too.
     #[cfg(slh_verify)]
     #[inline(never)]
-    fn verify_word(&self, msg: Msg<'_>, sig: &[u8]) -> u32 {
-        let (p, d) = (self.p, &self.d);
+    fn verify_word(&mut self, msg: Msg<'_>, sig: &[u8]) -> u32 {
+        let (p, d) = (self.p, &mut self.d);
         let n = p.n();
         // A buffer shorter than the signature: the fold of nothing, not
         // PK.root's.
         let s = sig.get(..d.off).unwrap_or(&[]);
+        #[cfg(slh_mask_output)]
+        {
+            // The caller's buffer read through the keystream; the root kept
+            // for the release's key.
+            let mut root = [0u8; MAX_N];
+            let um = crate::core::Unmask {
+                key: &d.mask_key,
+                buf: &mut d.unit_buf[..],
+            };
+            let w = crate::core::verify_fold_um(
+                p,
+                self.b,
+                d.hc.pk_seed(),
+                &d.pk_root[..n],
+                msg,
+                s,
+                Some(um),
+                &mut root,
+            );
+            d.vroot = root;
+            wipe(&mut d.unit_buf);
+            w
+        }
+        #[cfg(not(slh_mask_output))]
         crate::core::verify_fold(p, self.b, d.hc.pk_seed(), &d.pk_root[..n], msg, s)
     }
 

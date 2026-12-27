@@ -77,6 +77,8 @@ pub const WHOLE_PASS1_HASH: bool = cfg!(slh_pass1_hash);
 pub const WHOLE_UNIT_CHECK: bool = cfg!(slh_unit_check);
 /// `SLH_FINAL_VERIFY` (effective: the per-root recomputation, the verifier).
 pub const FINAL_VERIFY: bool = cfg!(slh_final_verify);
+/// `SLH_MASK_OUTPUT` (effective).
+pub const MASK_OUTPUT: bool = cfg!(slh_mask_output);
 /// `SLH_HARDEN_INFECT`.
 pub const HARDEN_INFECT: bool = cfg!(slh_harden_infect);
 /// `SLH_HARDEN_COUNTS`.

@@ -248,6 +248,27 @@
 #error "SLH_FINAL_VERIFY needs the verifier (SLH_HAVE_VERIFY)"
 #endif
 
+// Masked release (docs/core/misc/slh-countermeasures/gaps.md, G1). The
+// per-root mode writes every checked unit to the caller's buffer at once,
+// and the final verification runs only at the last step: a caller who
+// reads a faulty unit and then aborts never meets it, and nothing counts.
+// With the mask every byte written there (R and the units) is XORed with a
+// keystream whose key only the session holds; the final verification reads
+// the buffer through it, and the last step unmasks the buffer with a key
+// derived from the root the verifier computed, so only a signature that
+// verifies comes out readable (a skipped check, an abort or a refusal leave
+// a one-time pad). Cost: three keystream passes over the signature (about
+// 740 SHA-256 compressions for 128s), 64 bytes of session.
+#ifndef SLH_MASK_OUTPUT
+#define SLH_MASK_OUTPUT                                                 \
+  (SLH_FINAL_VERIFY && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && \
+   SLH_WHOLE_UNIT_CHECK)
+#endif
+#if SLH_MASK_OUTPUT && !(SLH_FINAL_VERIFY && SLH_HAVE_REDUNDANT && \
+                         !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK)
+#error "SLH_MASK_OUTPUT needs the per-root mode and its final verification"
+#endif
+
 // How many bytes of each unit's SHA-256 the per-root recomputation keeps
 // from pass 1 and compares in pass 2: 8. The table has k + d entries (55
 // with 128f's limits: 1,760 B of the session at 32 bytes, 440 B at 8), and

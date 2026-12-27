@@ -48,6 +48,7 @@ Exits 1 if a subset leaks, 3 if the time limit stopped it before every subset
 was tried (no verdict), else 0.
 """
 
+import hashlib
 import itertools
 import json
 import math
@@ -612,6 +613,16 @@ restore(pass2)
 # The unit's bytes as the stub makes them (stubs.c): clean, and corrupted.
 C = bytes(((i * 7 + U * 31 + 1) & 0xFF) for i in range(unit_len))
 F = bytes(b ^ (0xA5 if PARTIAL == 0 or i < PARTIAL else 0) for i, b in enumerate(C))
+# A masked release (the C's SLH_MASK_OUTPUT) writes the unit XORed with the
+# session's keystream, SHA-256(K_m || block) by offset: compared masked.
+MASK_OFF = SO.get("mask_key") if RUST else OFF.get("mask_key")
+if MASK_OFF is not None:
+    mkey = bytes(uc.mem_read(S + MASK_OFF, 32))
+    ks = b"".join(hashlib.sha256(mkey + struct.pack(">I", blk)).digest()
+                  for blk in range(place // 32, (place + unit_len + 31) // 32 + 1))
+    ks = ks[place % 32:place % 32 + unit_len]
+    C = bytes(x ^ k for x, k in zip(C, ks))
+    F = bytes(x ^ k for x, k in zip(F, ks))
 assert unit_len > 64 and sig_clean[place : place + unit_len] == C, (
     "the clean second pass did not release the unit"
 )

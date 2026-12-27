@@ -20,6 +20,9 @@ pub struct State {
     pub(crate) counted: u32,
     pool: u32,
     pool_bits: u32,
+    /// Masked releases begun since boot (`mask-output`: in each key, so no
+    /// two sessions' keys repeat).
+    pub(crate) mask_count: u32,
     /// Fault injection for host tests.
     #[cfg(slh_test_hooks)]
     pub hooks: TestHooks,
@@ -40,6 +43,7 @@ impl State {
             counted: 0,
             pool: 0,
             pool_bits: 0,
+            mask_count: 0,
             #[cfg(slh_test_hooks)]
             hooks: TestHooks::new(),
         }

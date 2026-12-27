@@ -28,6 +28,7 @@ signature that verifies gives).
 
 usage: prephase_rust.py <secmon.elf> <stubs_dir> <out_dir> [J] [--final]
 """
+import hashlib
 import json
 import os
 import pathlib
@@ -380,7 +381,7 @@ if FINAL:
         print(f"baseline {kname:8s}: {v}")
     assert res["clean"]["ret"] < 0 and not res["clean"]["token"] and res["clean"]["faults"] == 1
     assert res["positive"]["ret"] >= 0 and res["positive"]["token"] and res["positive"]["faults"] == 0
-    uid, place, ln, F, pos_ram_session = None, 0, 0, b"", None
+    uid, place, ln, F, Fm, pos_ram_session = None, 0, 0, b"", b"", None
 else:
     restore(uc)
     r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
@@ -388,7 +389,20 @@ else:
     place, ln = n + uid * (a + 1) * n, (a + 1) * n
     C = bytes(((i * 7 + uid * 31 + 1) & 0xFF) for i in range(ln))
     F = bytes(b ^ 0xA5 for b in C)
-    res["clean"] = dict(ret=s32(r), released=bytes(uc.mem_read(SIG + place, ln)) == C, faults=faults(uc))
+    # A masked release (`mask-output`) writes the unit XORed with the
+    # session's keystream, SHA-256(K_m || block) by offset: the properties
+    # compare with the masked unit (a faulty unit past the unit checks is
+    # still the property, the final verification and the release behind it).
+    if "mask_key" in SO:
+        mkey = bytes(uc.mem_read(S + SO["mask_key"], 32))
+        ks = b"".join(hashlib.sha256(mkey + struct.pack(">I", blk)).digest()
+                      for blk in range(place // 32, (place + ln + 31) // 32 + 1))
+        ks = ks[place % 32:place % 32 + ln]
+        Cm = bytes(x ^ k for x, k in zip(C, ks))
+        Fm = bytes(x ^ k for x, k in zip(F, ks))
+    else:
+        Cm, Fm = C, F
+    res["clean"] = dict(ret=s32(r), released=bytes(uc.mem_read(SIG + place, ln)) == Cm, faults=faults(uc))
     # the Python model of the stubbed digest against pass 1's
     restore(uc)
     pass1 = bytes(uc.mem_read(S + SO["unit_sha"] + ULEN * uid, ULEN))
@@ -398,7 +412,7 @@ else:
     w32(uc, CTL, J)
     r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
     got = bytes(uc.mem_read(SIG + place, ln))
-    res["fault"] = dict(ret=s32(r), leak=got == F, any_f_word=any(got[i:i + 4] == F[i:i + 4] for i in range(0, ln, 32)),
+    res["fault"] = dict(ret=s32(r), leak=got == Fm, any_f_word=any(got[i:i + 4] == Fm[i:i + 4] for i in range(0, ln, 32)),
                         faults=faults(uc), pending=u32(uc, STATE + ST["pending"]))
 
     restore(uc)
@@ -407,7 +421,7 @@ else:
     pos_ram_session = bytes(uc.mem_read(S, SESSION_SIZE))
     r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
     got = bytes(uc.mem_read(SIG + place, ln))
-    res["positive"] = dict(ret=s32(r), leak=got == F, faults=faults(uc))
+    res["positive"] = dict(ret=s32(r), leak=got == Fm, faults=faults(uc))
     for kname, v in res.items():
         print(f"baseline {kname:8s}: {v}")
     assert res["clean"]["ret"] > 0 and res["clean"]["released"] and res["clean"]["faults"] == 0
@@ -469,7 +483,7 @@ meta = dict(elf=str(elf_path), signer="rust", session=S, sig=SIG, place=place, u
             stubs={fn: [syms[fn], (stubs_dir / f"{st}.bin").stat().st_size] for fn, st in PATCHES.items()},
             udf=len(udfs), names={f"{a_:x}": v for a_, v in names.items()},
             layouts={k_: {m: v for m, v in o.items() if not m.startswith("__")} for k_, o in L.items()},
-            F_words=[F[i:i + 4].hex() for i in range(0, ln, 32)])
+            F_words=[Fm[i:i + 4].hex() for i in range(0, ln, 32)])
 if FINAL:
     meta.update(final=True, token=TOK)
 (out_dir / "meta.json").write_text(json.dumps(meta, indent=1))
@@ -539,7 +553,7 @@ if FINAL:  # the release token set on a signature that does not verify
     config("leak", leak, fail)
     config("leak_positive", leak, fail, extra_patches=[(VW, "rust_accept")])
 else:
-    leak = [f'      {{ address: {trap}, expected_memory: [ {{ address: "0x{SIG + place + 32 * b:08x}", data_u32: "0x{struct.unpack("<I", F[32 * b:32 * b + 4])[0]:08x}" }} ] }},'
+    leak = [f'      {{ address: {trap}, expected_memory: [ {{ address: "0x{SIG + place + 32 * b:08x}", data_u32: "0x{struct.unpack("<I", Fm[32 * b:32 * b + 4])[0]:08x}" }} ] }},'
             for b in range((ln + 31) // 32)]
     config("leak", leak, fail)
     config("leak_positive", leak, fail, ram_override=f"snap/ram_{lo_s:08x}_pos.bin")
@@ -555,7 +569,7 @@ config("silent", silent, fail)
 config("trap", [f'      {{ address: "0x{u_:08x}" }},' for u_ in udfs], fail)
 # The same leak property for glitch_sweep.py (the deterministic sweep).
 leak_words = [[TOK, CHECKED_W]] if FINAL else [
-    [SIG + place + 32 * b, struct.unpack("<I", F[32 * b : 32 * b + 4])[0]]
+    [SIG + place + 32 * b, struct.unpack("<I", Fm[32 * b : 32 * b + 4])[0]]
     for b in range((ln + 31) // 32)
 ]
 sweep = dict(

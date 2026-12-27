@@ -27,6 +27,7 @@ leansphincs160 on Keccak (the image must have the set).
 usage: prephase.py <secmon.elf|kernel.elf> <stubs_dir> <out_dir> [J] [--final]
                    [--set NAME]
 """
+import hashlib
 import json
 import pathlib
 import struct
@@ -301,13 +302,27 @@ r = call(uc, syms["slh_sign_step"], S)
 uid, place, ln, got = unit_view(uc)
 C = bytes(((i * 7 + uid * 31 + 1) & 0xFF) for i in range(ln))
 F = bytes(b ^ 0xA5 for b in C)
-res["clean"] = dict(ret=r, released=got == C, faults=u32(uc, syms["g_faults"]) - g0)
+# A masked release (SLH_MASK_OUTPUT) writes the unit XORed with the
+# session's keystream, SHA-256(K_m || block) by offset in the signature: the
+# properties below compare with the masked unit (a faulty unit past the unit
+# checks is still the property, the final verification and the release
+# behind it).
+if "mask_key" in OFF:
+    mkey = bytes(uc.mem_read(S + OFF["mask_key"], 32))
+    ks = b"".join(hashlib.sha256(mkey + struct.pack(">I", blk)).digest()
+                  for blk in range(place // 32, (place + ln + 31) // 32 + 1))
+    ks = ks[place % 32:place % 32 + ln]
+    Cm = bytes(x ^ k for x, k in zip(C, ks))
+    Fm = bytes(x ^ k for x, k in zip(F, ks))
+else:
+    Cm, Fm = C, F
+res["clean"] = dict(ret=r, released=got == Cm, faults=u32(uc, syms["g_faults"]) - g0)
 
 restore(uc)
 w32(uc, CTL, J)
 r = call(uc, syms["slh_sign_step"], S)
 got = bytes(uc.mem_read(SIG + place, ln))
-res["fault"] = dict(ret=r, leak=got == F, any_f_word=any(got[i:i + 4] == F[i:i + 4] for i in range(0, ln, 32)),
+res["fault"] = dict(ret=r, leak=got == Fm, any_f_word=any(got[i:i + 4] == Fm[i:i + 4] for i in range(0, ln, 32)),
                     faults=u32(uc, syms["g_faults"]) - g0)
 
 restore(uc)
@@ -316,7 +331,7 @@ uc.mem_write(S + OFF["unit_sha"] + ULEN * uid, fnv_digest(uid, F)[:ULEN])
 pos_ram_session = bytes(uc.mem_read(S, SESSION_SIZE))
 r = call(uc, syms["slh_sign_step"], S)
 got = bytes(uc.mem_read(SIG + place, ln))
-res["positive"] = dict(ret=r, leak=got == F, faults=u32(uc, syms["g_faults"]) - g0)
+res["positive"] = dict(ret=r, leak=got == Fm, faults=u32(uc, syms["g_faults"]) - g0)
 for kname, v in res.items():
     print(f"baseline {kname:8s}: {v}")
 assert res["clean"]["ret"] == 1 and res["clean"]["released"] and res["clean"]["faults"] == 0
@@ -343,7 +358,7 @@ meta = dict(elf=str(elf_path), session=S, sig=SIG, place=place, unit_len=ln, uni
             target_step=target_step, g_faults_addr=syms["g_faults"], g_faults=g0,
             fault_detected=syms["fault_detected"], run_unit=syms["run_unit"],
             stubs={fn: [syms[fn], (stubs_dir / f"{st}.bin").stat().st_size] for fn, st in PATCHES.items()},
-            F_words=[F[i:i + 4].hex() for i in range(0, ln, 32)])
+            F_words=[Fm[i:i + 4].hex() for i in range(0, ln, 32)])
 (out_dir / "meta.json").write_text(json.dumps(meta, indent=1))
 
 
@@ -384,7 +399,7 @@ def config(name, success, failure, ram_override=None):
 
 
 trap = f'"0x{syms["slh_sign_finish"]:08x}"'
-leak = [f'      {{ address: {trap}, expected_memory: [ {{ address: "0x{SIG + place + 32 * b:08x}", data_u32: "0x{struct.unpack("<I", F[32 * b:32 * b + 4])[0]:08x}" }} ] }},'
+leak = [f'      {{ address: {trap}, expected_memory: [ {{ address: "0x{SIG + place + 32 * b:08x}", data_u32: "0x{struct.unpack("<I", Fm[32 * b:32 * b + 4])[0]:08x}" }} ] }},'
         for b in range((ln + 31) // 32)]
 fail = [f'      {{ address: {trap} }},']
 config("leak", leak, fail)
@@ -398,7 +413,7 @@ silent = [f'      {{ address: {trap}, expected_registers: {{ R0: "0xffffffff" }}
 config("silent", silent, fail + [f'      {{ address: "0x{syms["fault_detected"]:08x}" }},'])
 # The same leak property for glitch_sweep.py (the deterministic sweep).
 leak_words = [
-    [SIG + place + 32 * b, struct.unpack("<I", F[32 * b : 32 * b + 4])[0]]
+    [SIG + place + 32 * b, struct.unpack("<I", Fm[32 * b : 32 * b + 4])[0]]
     for b in range((ln + 31) // 32)
 ]
 sweep = dict(

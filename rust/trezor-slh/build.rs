@@ -142,6 +142,7 @@ fn main() {
             "redundant" => ("SLH_HAVE_REDUNDANT", true),
             "require-redundant" => ("SLH_REQUIRE_REDUNDANT", production),
             "final-verify" => ("SLH_FINAL_VERIFY", true),
+            "mask-output" => ("SLH_MASK_OUTPUT", true),
             "harden-infect" => ("SLH_HARDEN_INFECT", hardening),
             "harden-counts" => ("SLH_HARDEN_COUNTS", hardening),
             "harden-copy" => ("SLH_HARDEN_COPY", hardening),
@@ -226,6 +227,11 @@ fn main() {
         (
             "slh_final_verify",
             unit_check && cm("verify") && cm("final-verify"),
+        ),
+        // The masked release (needs the final verification).
+        (
+            "slh_mask_output",
+            unit_check && cm("verify") && cm("final-verify") && cm("mask-output"),
         ),
         ("slh_whole", whole),
         // The parts staged through the scratch (per step, pass-1 hash).

@@ -367,6 +367,15 @@ typedef struct {
   uint8_t unit_buf[SLH_SIGN_UNIT_MAX];  // a unit, until compared
   uint8_t r[SLH_MAX_N];  // R, kept: the caller's buffer is theirs
 #endif
+#if SLH_MASK_OUTPUT
+  // The masked release (slh_config.h): K, from the RNG, SK.prf and a count;
+  // K_m = SHA-256(K || PK.root), the keystream every byte written to sig is
+  // XORed with; the root the final verification computed, whose key
+  // unmasks the release.
+  uint8_t mask_base[32];
+  uint8_t mask_key[32];
+  uint8_t vroot[SLH_MAX_N];
+#endif
 #endif
   uint32_t done, total;  // progress, hash units
   bool active;
