@@ -218,10 +218,21 @@ lockout is what bounds the open root-hash route ([G23](#g23-known-open-routes))
 and the attempts of G1. The fault simulator covers the second pass and the
 final step, not begin.
 
-**Fix (`SLH_HARDEN_LOCKOUT`).** The count is read again at every step and
-in the final check, and `count < limit` is folded into the verdict word and
-the release token; the persistent count is read twice at begin, through
-two calls.
+**Fix (`SLH_HARDEN_LOCKOUT`).** The limits read as a word without a
+branch (`lockout_word`: 0 while signing is allowed, all ones once the RAM
+count reaches `SLH_FAULT_LIMIT` or the store's its limit), read again at
+begin after the two branches, at the start of every step (a session whose
+step finds the limit reached, by another signature's detections between
+its steps, ends there, uncounted: those detections were counted) and in
+the final check's verdict and release token, the persistent count read
+again there. Tests: a locked signer whose begin branch is skipped
+(host-test bit 256) still refuses; a session ends at the limit, uncounted
+(`test_slh_sign` `lockout_test`, `tests/faults.rs` `lockout_read_again`).
+
+**Not covered.** A skipped count itself (the increment of `g_faults`, or
+the call that counts) leaves nothing for a later read to see; the
+Optiga's reads would need response protection (a shielded connection)
+against someone on the I2C bus who answers 0.
 
 ### G4: the FORS public key compression
 

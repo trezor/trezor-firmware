@@ -561,11 +561,20 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if !p.is_valid() {
             return Err(Error::InvalidParams);
         }
-        if config::HARDEN_LOCKOUT && plat.state().faults >= config::FAULT_LIMIT {
+        // (Host tests, bit 256: this branch skipped.)
+        if config::HARDEN_LOCKOUT
+            && plat.state().faults >= config::FAULT_LIMIT
+            && !test_skip(plat, 256)
+        {
             return Err(Error::Locked); // too many detected
         }
         if config::FAULT_STORE && plat.fault_persisted() >= config::FAULT_LIMIT_PERSISTENT {
             return Err(Error::Locked); // since the last wipe (or unreadable)
+        }
+        // Read again, as a word: one skipped branch above does not let a
+        // locked signer begin (gaps.md G3).
+        if config::HARDEN_LOCKOUT && lockout_word(plat, true) != 0 {
+            return Err(Error::Locked);
         }
         let redundant = steps.0 & Steps::REDUNDANT.0 != 0;
         // A build that ships a signer can refuse anything but redundant
@@ -939,6 +948,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // Every other refusal leaves here: (bytes of sig to zero, whether
         // it counts as a detection).
         let (wiped, count) = 'refused: {
+            // The lockout read at every step too (gaps.md G3): reached since
+            // begin, the session ends, uncounted (the detections were).
+            if config::HARDEN_LOCKOUT && lockout_word(plat, false) != 0 {
+                break 'refused (if self.params_intact() { len } else { 0 }, false);
+            }
             if !self.session_intact(sig) {
                 // Always a detection; sig zeroed if the parameters still say
                 // how long it is.
@@ -1700,7 +1714,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 .wrapping_add(u32::from(self.d.a.unit ^ all))
                 .wrapping_add((self.d.off ^ p.sig_bytes()) as u32)
                 .wrapping_add(me)
-                .wrapping_add(rd);
+                .wrapping_add(rd)
+                // Still under the limits (the store read again).
+                .wrapping_add(if config::HARDEN_LOCKOUT {
+                    lockout_word(plat, true)
+                } else {
+                    0
+                });
             if (me != 0 || rd != 0) && !config::COUNT_REFUSALS {
                 fault_detected(plat);
             }
@@ -1738,6 +1758,10 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         #[cfg(slh_r_twice)]
         {
             w = w.wrapping_add(self.d.r_diff);
+        }
+        if config::HARDEN_LOCKOUT {
+            // Still under the limits (the store read again).
+            w = w.wrapping_add(lockout_word(plat, true));
         }
         if config::HARDEN_COUNTS {
             // The second pass did every unit once.
@@ -2130,6 +2154,21 @@ fn unit_bytes(p: &Params, u: usize) -> usize {
 
 /// The platform's memory-error flags (`memory-check`), 0 without the
 /// check.
+/// 0 while signing is allowed, all ones once a limit is reached: the RAM
+/// count against `FAULT_LIMIT` and (`store`, `fault-store`) the persistent
+/// count against its limit, without a branch (gaps.md G3; the C's
+/// `lockout_word`). Read at begin, at every step and in the final check's
+/// verdict and token; what no check can see is a skipped count itself.
+fn lockout_word<P: Platform + ?Sized>(plat: &mut P, store: bool) -> u32 {
+    let f = i64::from(plat.state().faults);
+    let mut w = ((i64::from(config::FAULT_LIMIT) - 1 - f) >> 63) as u32;
+    if config::FAULT_STORE && store {
+        let c = i64::from(plat.fault_persisted());
+        w |= ((i64::from(config::FAULT_LIMIT_PERSISTENT) - 1 - c) >> 63) as u32;
+    }
+    w
+}
+
 /// The memory errors of the signature so far: the windows of its earlier
 /// operations (`acc`, the session's) and the current one's.
 fn memory_errors<P: Platform + ?Sized>(plat: &mut P, acc: u32) -> u32 {

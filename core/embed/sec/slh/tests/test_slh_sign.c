@@ -1142,6 +1142,72 @@ static int r_twice_test(void) {
 }
 #endif
 
+#if SLH_HARDEN_LOCKOUT && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+// gaps.md G3: the lockout is read again as a word at begin and at every
+// step. A locked signer whose begin branch is skipped still refuses; a
+// session whose step finds the lockout reached (another signature's
+// detections between its steps) ends, uncounted.
+static int lockout_test(void) {
+  const slh_params *p = &FAULT_SET;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 3 + 7);
+  const uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t sig[17408], other[17408];
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, NULL);
+  slh_fault_reset();
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  (void)slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
+                         sizeof(msg), seed, NULL, sig);
+  uint64_t calls = g_calls;
+  // A detection per faulted signature (a quarter in: pass 1's FORS trees).
+  unsigned guard = 0;
+  while (slh_fault_count() < SLH_FAULT_LIMIT - 1 && guard++ < 16) {
+    g_calls = 0;
+    g_fault_at = calls / 4;
+    (void)slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
+                           sizeof(msg), seed, NULL, other);
+    g_fault_at = UINT64_MAX;
+  }
+  // One under the limit: a session begins; between its steps another
+  // signature's detection reaches the limit.
+  slh_sign_session st;
+  bool begun =
+      slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL, sig,
+                     SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT);
+  int r = begun ? slh_sign_step(&st) : -1;
+  g_calls = 0;
+  g_fault_at = calls / 4;
+  (void)slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
+                         sizeof(msg), seed, NULL, other);
+  g_fault_at = UINT64_MAX;
+  unsigned at_limit = slh_fault_count();
+  int r2 = slh_sign_step(&st);
+  bool ended = begun && r == 1 && r2 == -1 && slh_fault_count() == at_limit &&
+               at_limit >= SLH_FAULT_LIMIT;
+  (void)slh_sign_finish(&st);
+  // Locked: the begin branch skipped, the word still refuses.
+  slh_test_skip = 256;
+  slh_test_hits = 0;
+  bool refused =
+      !slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
+                      sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT) &&
+      (slh_test_hits & 256) != 0;
+  slh_test_skip = 0;
+  bool ok = ended && refused;
+  printf(
+      "lockout read again: a session ends at the limit %s; the begin "
+      "branch skipped %s  %s\n",
+      ended ? "uncounted" : "NOT", refused ? "still refused" : "UNLOCKED",
+      ok ? "ok" : "FAIL");
+  slh_fault_reset();
+  return !ok;
+}
+#endif
+
 #if SLH_FAULT_STORE
 // A simulated persistent store: what the Optiga counter would hold.
 static uint32_t g_store;
@@ -1518,6 +1584,9 @@ int main(int argc, char **argv) {
 #endif
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_HAVE_VERIFY
     failed += r_twice_test();
+#endif
+#if SLH_HARDEN_LOCKOUT && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+    failed += lockout_test();
 #endif
 #if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
     SLH_SHUFFLE_CHAINS

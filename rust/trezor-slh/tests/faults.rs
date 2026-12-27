@@ -947,3 +947,81 @@ fn r_twice() {
         ));
     }
 }
+
+/// gaps.md G3: the lockout is read again as a word at begin and at every
+/// step. A locked signer whose begin branch is skipped still refuses; a
+/// session whose step finds the lockout reached (another signature's
+/// detections between its steps) ends, uncounted.
+#[test]
+fn lockout_read_again() {
+    if !config::HARDEN_LOCKOUT || !config::HAVE_REDUNDANT || config::REDUNDANT_PER_STEP {
+        return;
+    }
+    let fb = FaultBackend::new(FAULT_INNER);
+    let (key, good, calls) = setup(&fb);
+    let p = FAULT_SET;
+    let s = seed();
+    let mut plat = Mock::new();
+    let mut other = vec![0u8; good.len()];
+    let mut faulted = |plat: &mut Mock| {
+        fb.arm(calls / 4);
+        let _ = trezor_slh::sign_checked(
+            p,
+            &fb,
+            &mut *plat,
+            SignMode::Redundant,
+            &key,
+            MSG,
+            Some(&s[..16]),
+            None,
+            &mut other,
+        );
+        fb.disarm();
+    };
+    for _ in 0..16 {
+        if plat.state.fault_count() >= config::FAULT_LIMIT - 1 {
+            break;
+        }
+        faulted(&mut plat);
+    }
+    let mut sig = vec![0u8; good.len()];
+    let mut st = trezor_slh::SignSession::new(p, &fb);
+    st.begin(
+        &mut *plat,
+        &key,
+        MSG,
+        Some(&s[..16]),
+        None,
+        &mut sig,
+        Steps::REDUNDANT,
+    )
+    .unwrap();
+    assert_eq!(st.step(&mut *plat, MSG, &mut sig), Ok(Step::More));
+    faulted(&mut plat);
+    let at_limit = plat.state.fault_count();
+    assert!(at_limit >= config::FAULT_LIMIT);
+    assert!(
+        st.step(&mut *plat, MSG, &mut sig).is_err(),
+        "a locked session continued"
+    );
+    assert_eq!(
+        plat.state.fault_count(),
+        at_limit,
+        "the lockout's refusal counted"
+    );
+    plat.state.hooks.skip = 256;
+    assert!(
+        st.begin(
+            &mut *plat,
+            &key,
+            MSG,
+            Some(&s[..16]),
+            None,
+            &mut sig,
+            Steps::REDUNDANT
+        )
+        .is_err(),
+        "the begin branch skipped: unlocked"
+    );
+    assert_ne!(plat.state.hooks.hits & 256, 0, "the branch was not skipped");
+}

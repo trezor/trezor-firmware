@@ -92,6 +92,31 @@ __attribute__((weak)) uint32_t slh_memory_errors(void) { return 0; }
 
 __attribute__((weak)) uint32_t slh_memory_end(void) { return 0; }
 
+#if SLH_HARDEN_LOCKOUT
+// 0 while signing is allowed, all ones once a limit is reached: the RAM
+// count against SLH_FAULT_LIMIT and (`store`, SLH_FAULT_STORE) the
+// persistent count against its limit, without a branch (gaps.md G3). Read
+// at begin, at every step and in the final check's verdict and token, so a
+// skipped branch at begin does not unlock the signer; what no check can see
+// is a skipped count itself.
+static uint32_t lockout_word(bool store) {
+  uint32_t w = (uint32_t)((int32_t)((uint32_t)SLH_FAULT_LIMIT - 1u -
+                                    (uint32_t)g_faults) >>
+                          31);
+#if SLH_FAULT_STORE
+  if (store) {
+    uint32_t c = slh_fault_persisted();
+    w |= (uint32_t)((int64_t)((int64_t)SLH_FAULT_LIMIT_PERSISTENT - 1 -
+                              (int64_t)c) >>
+                    63);
+  }
+#else
+  (void)store;
+#endif
+  return w;
+}
+#endif
+
 // The memory errors of the signature so far (SLH_MEMORY_CHECK), 0 without
 // the check: the windows of its earlier operations (begin, the steps),
 // which the session keeps, and the current one's.
@@ -428,11 +453,24 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
 #endif
   if (!slh_params_valid(p)) return false;
 #if SLH_HARDEN_LOCKOUT
-  if (g_faults >= SLH_FAULT_LIMIT) return false;  // too many detected
+  if (g_faults >= SLH_FAULT_LIMIT) {  // too many detected
+#ifdef SLH_TEST_HOOKS
+    if (TEST_SKIP(256)) {  // host tests: this branch skipped
+      TEST_HIT(256);
+    } else
+#endif
+      return false;
+  }
 #endif
 #if SLH_FAULT_STORE
-  // Too many detected since the last wipe (or the store unreadable).
+  // Too many detected since the last wipe (or the store unreadable): read
+  // twice, through two calls, apart from the RAM count's check.
   if (slh_fault_persisted() >= SLH_FAULT_LIMIT_PERSISTENT) return false;
+#endif
+#if SLH_HARDEN_LOCKOUT
+  // Read again, as a word: one skipped branch above does not let a locked
+  // signer begin (gaps.md G3).
+  if (lockout_word(true) != 0) return false;
 #endif
   // A build that ships a signer can refuse anything but redundant signing.
   if (SLH_REQUIRE_REDUNDANT && !(steps & SLH_STEPS_REDUNDANT)) return false;
@@ -1295,6 +1333,9 @@ static bool final_check(slh_sign_session *s) {
 #if SLH_R_TWICE
   w += s->r_diff;  // R as derived twice and as the signature holds it
 #endif
+#if SLH_HARDEN_LOCKOUT
+  w += lockout_word(true);  // still under the limits, the store read again
+#endif
 #if SLH_FINAL_VERIFY
   uint32_t vr = ~fold_root(s->pk_root, p->n);
   uint32_t vw = verify_word(s);
@@ -1356,6 +1397,9 @@ static bool final_check(slh_sign_session *s) {
 #if SLH_R_TWICE
   w += s->r_diff;  // R as derived twice and as the signature holds it
 #endif
+#if SLH_HARDEN_LOCKOUT
+  w += lockout_word(true);  // still under the limits, the store read again
+#endif
   static const volatile uint32_t ok_word = OK_WORD;
   volatile uint32_t w2 = w;  // checked again, from memory
   bool ok = w == OK_WORD;
@@ -1414,6 +1458,18 @@ int slh_sign_step(slh_sign_session *s) {
 
 static int step_body(slh_sign_session *s) {
   if (!s->active) return -1;
+#if SLH_HARDEN_LOCKOUT
+  // The lockout read at every step too (gaps.md G3): reached since begin
+  // (by this session's or another's detection), the session ends,
+  // uncounted (the detections were counted).
+  if (lockout_word(false) != 0) {
+    if (s->sig != NULL && session_intact(s)) {
+      memzero(s->sig, slh_sig_bytes(s->p));
+    }
+    memzero(s, sizeof(*s));
+    return -1;
+  }
+#endif
   if (!session_intact(s)) {
     fault_detected();
     if (s->sig != NULL && ((uintptr_t)s->p ^ s->p_inv) == UINTPTR_MAX) {
