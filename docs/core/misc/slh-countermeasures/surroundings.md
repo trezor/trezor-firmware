@@ -8,7 +8,8 @@
 
 The signer runs inside a larger system: it keeps a cached top tree between
 signatures, drives the HASH peripheral, reads a message from its caller,
-uses a stack, and returns to its caller after every step. Each of these is
+uses a stack, keeps an open session between steps, and returns to its
+caller after every step. Each of these is
 a way in, and each has a guard (the step boundaries are still open).
 
 ```mermaid
@@ -25,6 +26,9 @@ flowchart TD
     subgraph D["Stack"]
         D1["Secrets left in the<br/>signer's stack frames"]:::fault --> D2["The whole unused stack<br/>zeroed after every operation"] --> D3["Nothing left"]:::guard
     end
+    subgraph F["Open session"]
+        F1["Signing flow stops:<br/>key left in the session"]:::fault --> F2["Ended on storage lock<br/>and wipe, suspend,<br/>5 s without a step"] --> F3["Wiped"]:::guard
+    end
     subgraph E["Step boundaries (open)"]
         E1["Each step's return marks<br/>where a unit starts"]:::fault --> E2["Orders drawn per pass;<br/>end-of-step checks must<br/>withstand an exactly<br/>timed fault"] --> E3["Partly covered"]:::pending
     end
@@ -39,6 +43,7 @@ flowchart TD
 | HASH guard (busy word, smcall check, driver check) | on where the signer drives HASH (T3W1 secmon, T3B1/T3T1 kernels) | small | a misuse stops the device (denial of service by the caller) |
 | message checked between the passes | on | one SHA-256 of the message per pass | with count-every-refusal, a caller who changes the message counts as an attacker |
 | stack scrub | on | 92 B, about 0.2 ms per operation | none |
+| [session lifetime](#the-open-session): ended on storage lock and wipe, suspend, and after `SLH_IDLE_MS` (5 s) without a step | on in secmon and kernel signers; the coreapp signer (T2T1, T2B1) has none of the three | one system timer; about 430 B flash and 8 B RAM (T3W1 secmon) | a caller pausing longer than the timeout loses the session (refused, not counted) |
 | [memory errors](#memory-errors): SRAM2's ECC flags read over the signature | on where the signer runs on the STM32U5 (T3W1, T3B1, T3T1; not T3T2) | about 170 B, no time | a real memory error during a signature refuses it |
 | step boundaries | **open** | - | they mark each unit's start for an attacker |
 
@@ -81,6 +86,40 @@ KB scrub left 729 B of a single-pass signature's frames below it (the
 deepest signature reaches 7.3 KB with the default sets, 10.4 KB with
 Bonsai), found by running every operation in Unicorn on the world's real
 stack (`stack_scrub_unicorn.py`).
+
+### The open session
+
+A stepped signature's session holds SK.seed (in its hash context; SK.prf
+too for Bonsai), R, the shuffle nonce and, in the checked modes, the
+signature so far, in the signer's world RAM until the next begin or
+finish. A flow that stops stepping (the user walks away, the coreapp
+restarts, an error screen) used to leave the key there until the next
+reboot. Nothing else in the firmware keeps a key past the storage's lock:
+`storage_lock` wipes the storage's cached keys. `slh_sessions_end`
+(`bench/slh_secure_bench.c`) ends the C and Rust sessions and wipes the
+checked signature buffer; it is called by
+
+- the storage's lock and wipe (`storage_lock_hook`, storage.c), so a session
+  ends with the cached keys;
+- suspend (`suspend_secure_drivers_hook`, suspend_io.c);
+- the idle timeout: a one-shot system timer, set again as every operation
+  leaves a session open and stopped when none is; after `SLH_IDLE_MS`
+  (5000 ms, 0 for none) without an operation it ends the session.
+
+Each ending is a refusal of the next step, not counted as a fault: the
+caller stopped, nothing was attacked. Nothing is ended while an operation
+runs: the timer, which fires in an interrupt, leaves the session to the
+running operation (which sets the timer again as it leaves); a lock or a
+suspend that comes in an interrupt during an operation is ended as that
+operation leaves. With no timer to be had the session ends as the
+operation leaves (fails closed). A reboot or halt zeroes all of RAM
+anyway. The coreapp signer (T2T1, T2B1) sees neither the lock (the
+storage is the kernel's) nor a timer: its sessions end only with a new
+begin, a finish or a reboot.
+
+Not yet: re-deriving SK.seed at every step from the unlocked storage,
+so that an open session holds no key at all (with the production key
+derivation).
 
 ### Memory errors
 
