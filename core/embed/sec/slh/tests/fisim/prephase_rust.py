@@ -204,7 +204,9 @@ def new_uc():
     # RCC and RAMCFG (S, NS): the glue reads SRAM2's ECC flags over a
     # signature (Platform::memory_begin / memory_errors); as zero pages the
     # flags read clear.
-    for page in (0x56020000, 0x46020000, 0x50026000, 0x40026000):
+    # The system control space too: each operation's window disables the
+    # RAMCFG vector in the NVIC.
+    for page in (0x56020000, 0x46020000, 0x50026000, 0x40026000, 0xE000E000):
         uc.mem_map(page, 0x1000, UC_PROT_ALL)
 
     def unmapped(uc, access, addr, size, value, _):
@@ -465,14 +467,13 @@ if not FINAL:  # the final step: no unit corrupted, the passes agree
     harn_fault[CTL - HARN:CTL - HARN + 4] = struct.pack("<I", J)
 (snap / "harness_fault.bin").write_bytes(harn_fault)
 lo_s = max(p for p in snap_ram if p <= S)
-if FINAL:
-    # The final check reads SRAM2's ECC flags (the glue: RCC, then RAMCFG's
-    # ISR): zero pages, the flags clear; without them every run would stop
-    # at the first access and a sweep would pass having tested nothing.
-    (snap / "zero_page.bin").write_bytes(bytes(0x1000))
-    for page in (0x56020000, 0x46020000, 0x50026000, 0x40026000):
-        regions.append((page, 0x1000, "snap/zero_page.bin"))
-else:
+# Every step is a window of the memory check (the glue: RCC, RAMCFG's ISR,
+# the NVIC): zero pages, the flags clear; without them every run would stop
+# at the first access and a sweep would pass having tested nothing.
+(snap / "zero_page.bin").write_bytes(bytes(0x1000))
+for page in (0x56020000, 0x46020000, 0x50026000, 0x40026000, 0xE000E000):
+    regions.append((page, 0x1000, "snap/zero_page.bin"))
+if not FINAL:
     ram_pos = bytearray(snap_ram[lo_s])
     ram_pos[S - lo_s:S - lo_s + SESSION_SIZE] = pos_ram_session
     (snap / f"ram_{lo_s:08x}_pos.bin").write_bytes(ram_pos)

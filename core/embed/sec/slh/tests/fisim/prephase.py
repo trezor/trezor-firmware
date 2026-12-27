@@ -170,8 +170,10 @@ def new_uc():
     for a, n, data, _ in segs:
         uc.mem_write(a, data)
     uc.mem_map(HARN, HARN_SIZE, UC_PROT_ALL)
-    # HASH, RCC, RAMCFG (S, NS)
-    for page in (0x520C0000, 0x420C0000, 0x56020000, 0x46020000, 0x50026000, 0x40026000):
+    # HASH, RCC, RAMCFG (S, NS), the system control space (the NVIC: each
+    # operation's memory window disables the RAMCFG vector)
+    for page in (0x520C0000, 0x420C0000, 0x56020000, 0x46020000, 0x50026000, 0x40026000,
+                 0xE000E000):
         uc.mmio_map(page, 0x1000, mmio_read, page, mmio_write, page)
 
     def unmapped(uc, access, addr, size, value, _):
@@ -345,6 +347,13 @@ regions = []
 for lo, blob in snap_ram.items():
     (snap / f"ram_{lo:08x}.bin").write_bytes(blob)
     regions.append((lo, len(blob), f"snap/ram_{lo:08x}.bin"))
+# Every step is a window of the memory check (slh_memory_begin / _end: RCC,
+# RAMCFG, the NVIC): zero pages, the flags clear; without them every run
+# would stop at the first access and a sweep would pass having tested
+# nothing.
+(snap / "zero_page.bin").write_bytes(bytes(0x1000))
+for page in (0x56020000, 0x46020000, 0x50026000, 0x40026000, 0xE000E000):
+    regions.append((page, 0x1000, "snap/zero_page.bin"))
 harn_fault = bytearray(snap_harn)
 harn_fault[CTL - HARN:CTL - HARN + 4] = struct.pack("<I", J)
 (snap / "harness_fault.bin").write_bytes(harn_fault)

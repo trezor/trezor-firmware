@@ -56,7 +56,8 @@ def main(g):
     # Without them every run of the step would stop at the first access, the
     # baselines included, and a sweep would pass having tested nothing.
     (snap / "zero_page.bin").write_bytes(bytes(0x1000))
-    for page in (0x56020000, 0x46020000, 0x50026000, 0x40026000):  # RCC, RAMCFG (S, NS)
+    # RCC, RAMCFG (S, NS), the NVIC (the memory window disables RAMCFG's vector)
+    for page in (0x56020000, 0x46020000, 0x50026000, 0x40026000, 0xE000E000):
         regions.append((page, 0x1000, "snap/zero_page.bin"))
     sim_elf = g["read_only_code_elf"](g["elf_path"], out_dir / "sim.elf")
 
