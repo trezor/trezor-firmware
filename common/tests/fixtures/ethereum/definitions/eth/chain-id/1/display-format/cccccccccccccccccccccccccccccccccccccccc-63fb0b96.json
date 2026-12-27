@@ -1,0 +1,70 @@
+{
+  "data_type": "ETHEREUM_DISPLAY_FORMAT",
+  "message": {
+    "chain_id": 1,
+    "address": "cccccccccccccccccccccccccccccccccccccccc",
+    "func_sig": "63fb0b96",
+    "intent": "Bundled multicall",
+    "parameter_definitions": [
+      {
+        "array": {
+          "atomic": "ABI_ADDRESS"
+        }
+      },
+      {
+        "array": {
+          "dynamic": "ABI_BYTES"
+        }
+      }
+    ],
+    "field_definitions": [
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "each": true
+            }
+          ]
+        },
+        "label": "Token",
+        "formatter": "FORMATTER_ADDRESS_NAME",
+        "lookup_address": true,
+        "lookup_token": false,
+        "lookup_contract": false,
+        "bundle_id": 1
+      },
+      {
+        "path": {
+          "steps": [
+            {
+              "field": 1
+            },
+            {
+              "each": true
+            }
+          ]
+        },
+        "label": "Call",
+        "formatter": "FORMATTER_CALLDATA",
+        "callee_path": {
+          "steps": [
+            {
+              "field": 0
+            },
+            {
+              "each": true
+            }
+          ]
+        },
+        "lookup_address": false,
+        "lookup_token": false,
+        "lookup_contract": false,
+        "bundle_id": 1
+      }
+    ],
+    "provider_name": "Trezor Test: Bundled calls"
+  }
+}
