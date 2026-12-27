@@ -115,11 +115,13 @@ __attribute__((section(".text.reject_stub"), used)) bool reject_stub(void) {
   return false;
 }
 
+// Its arguments are verify_root's (slh_core.h): the message is one pointer
+// (slh_msgv), the root the eighth argument, on the stack.
 __attribute__((section(".text.accept_stub"), used)) bool accept_stub(
     const slh_params *p, const void *vt, const uint8_t *pk_seed,
-    const uint8_t *pk_root, const uint8_t *msg, size_t msg_len,
-    const uint8_t *sig, size_t sig_len, uint8_t *root) {
-  (void)vt, (void)pk_seed, (void)msg, (void)msg_len, (void)sig, (void)sig_len;
+    const uint8_t *pk_root, const void *mv, const uint8_t *sig, size_t sig_len,
+    uint8_t *root) {
+  (void)vt, (void)pk_seed, (void)mv, (void)sig, (void)sig_len;
   for (size_t i = 0; i < p->n; i++) root[i] = pk_root[i];
   return true;
 }
