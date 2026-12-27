@@ -13,6 +13,7 @@ countermeasures has its own page, easy part first, details after.
 | [Shuffles and delays](shuffles.md) | the same fault in both computations: random orders, random delays |
 | [Counting faults](lockout.md) | the lockout after detected faults, counting every refusal, the persistent count |
 | [Around the signer](surroundings.md) | the cached top tree, the HASH peripheral, the message, the stack, the step boundaries |
+| [Gaps](gaps.md) | every way found to tamper with a signature in progress (three reviews, December 2026): attacker, route, fix, cost, status |
 | [Testing](testing.md) | how each countermeasure is checked: host tests, fault simulation, removal check |
 
 ## The attack in one picture
