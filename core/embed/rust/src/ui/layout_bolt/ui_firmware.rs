@@ -200,6 +200,7 @@ impl FirmwareUI for UIBolt {
         title: TString<'static>,
         items: Obj,
         verb: Option<TString<'static>>,
+        _external_menu: bool, // TODO: will eventually replace the internal menu
     ) -> Result<impl LayoutMaybeTrace, Error> {
         let mut ops = OpTextLayout::new(theme::TEXT_NORMAL);
         for item in IterBuf::new().try_iterate(items)? {

@@ -258,23 +258,37 @@ impl FirmwareUI for UIDelizia {
         title: TString<'static>,
         items: Obj,
         _verb: Option<TString<'static>>,
+        external_menu: bool, // TODO: will eventually replace the internal menu
     ) -> Result<impl LayoutMaybeTrace, Error> {
         let mut ops = OpTextLayout::new(theme::TEXT_NORMAL);
         for item in IterBuf::new().try_iterate(items)? {
             if item.is_str() {
                 ops.add_text_with_font(TString::try_from(item)?, fonts::FONT_DEMIBOLD);
             } else {
-                let [_emphasis, text]: [Obj; 2] = util::iter_into_array(item)?;
+                let [emphasis, text]: [Obj; 2] = util::iter_into_array(item)?;
                 let text: TString = text.try_into()?;
-                // emphasis not implemented on Delizia
-                ops.add_text_with_font(text, fonts::FONT_DEMIBOLD);
+                let font = if emphasis.try_into()? {
+                    fonts::FONT_MONO
+                } else {
+                    fonts::FONT_DEMIBOLD
+                };
+                ops.add_text_with_font(text, font);
             }
         }
 
+        // The external menu is not supported in tandem with the prompt screen.
+        let (extra, prompt_screen) = if external_menu {
+            (ConfirmActionExtra::ExternalMenu, None)
+        } else {
+            (
+                ConfirmActionExtra::Menu(ConfirmActionMenuStrings::new()),
+                Some(title),
+            )
+        };
         let flow = flow::new_confirm_action_simple(
             FormattedText::new(ops).vertically_centered(),
-            ConfirmActionExtra::Menu(ConfirmActionMenuStrings::new()),
-            ConfirmActionStrings::new(title, None, None, Some(title)),
+            extra,
+            ConfirmActionStrings::new(title, None, None, prompt_screen),
             ConfirmActionOptions::new(),
         )?;
         Ok(flow)

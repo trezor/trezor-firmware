@@ -227,6 +227,7 @@ impl FirmwareUI for UICaesar {
         _title: TString<'static>,
         _items: Obj,
         _verb: Option<TString<'static>>,
+        _external_menu: bool, // TODO: will eventually replace the internal menu
     ) -> Result<impl LayoutMaybeTrace, Error> {
         Err::<RootComponent<Empty, ModelUI>, Error>(Error::NotImplementedError)
     }
