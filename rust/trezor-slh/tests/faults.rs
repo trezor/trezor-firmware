@@ -748,7 +748,10 @@ fn release_checks() {
     // without it (harden-copy off) only the final verification does, when
     // the session ends.
     if config::HARDEN_COPY || config::FINAL_VERIFY {
-        cases.push(("the released copy differs", 8, false, false, 1));
+        // Without the copy check the final check's caller test finds the
+        // released unit changed (gaps.md G8): refused, uncounted.
+        let want = u32::from(config::HARDEN_COPY || config::COUNT_REFUSALS);
+        cases.push(("the released copy differs", 8, false, false, want));
     }
     if config::WHOLE_UNIT_CHECK {
         cases.push(("a digest over fewer bytes", 16, false, false, 1));

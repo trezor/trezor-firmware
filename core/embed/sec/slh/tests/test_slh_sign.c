@@ -511,7 +511,10 @@ static int release_checks_test(void) {
 #if SLH_HARDEN_COPY || SLH_FINAL_VERIFY
       // Refused at once by the copy check; without it (SLH_HARDEN_COPY=0)
       // only by the final verification, when the session ends.
-      {"the released copy differs", 8, false, false, 1, !SLH_HARDEN_COPY},
+      // Without the copy check the final check's caller test finds the
+      // released unit changed (gaps.md G8): refused, uncounted.
+      {"the released copy differs", 8, false, false,
+       SLH_HARDEN_COPY || SLH_COUNT_REFUSALS, !SLH_HARDEN_COPY},
 #endif
       {"the second pass's unit differs", 0, true, false, 1, false},
 #if SLH_WHOLE_UNIT_CHECK
