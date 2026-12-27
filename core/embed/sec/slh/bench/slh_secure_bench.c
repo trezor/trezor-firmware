@@ -643,6 +643,7 @@ static volatile uint32_t g_busy;  // BUSY_W while an operation runs
 // interrupt into it): the operation ends the sessions as it leaves.
 static volatile uint32_t g_end_pending;
 static void idle_rearm(void);
+static void end_all(void);
 
 #if SLH_KECCAK_RUNTIME
 // The Rust signer runs on its own Keccak, not the image's, where the
@@ -689,9 +690,12 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
   if (g_busy != 0) return 0;  // checked twice: one skip does not enter
   g_busy = BUSY_W;
   uint32_t r = keccak_impl_local(op, variant, params, work, work_len);
-  stack_scrub();
+  // Before the scrub, so that nothing of these frames is left either.
+  if (g_end_pending != 0) end_all();
   idle_rearm();
+  stack_scrub();
   g_busy = 0;
+  // A lock that came in an interrupt after the check above.
   if (g_end_pending != 0) (void)slh_sessions_end();
   return r;
 }
@@ -1473,11 +1477,9 @@ static bool sessions_open(void) {
   return open;
 }
 
-// Ends the sessions and wipes what they kept, unless an operation runs (an
-// interrupt came into it): then nothing, false.
-static bool end_if_idle(void) {
-  if (g_busy != 0) return false;
-  g_busy = BUSY_W;
+// Ends the sessions and wipes what they kept (the caller holds the busy
+// word).
+static void end_all(void) {
 #if SLH_RUST
   end_rust_sessions();  // before end_sessions, which zeroes the shared room
 #endif
@@ -1487,6 +1489,14 @@ static bool end_if_idle(void) {
 #endif
   g_end_pending = 0;
   idle_rearm();  // none open: the timer stops
+}
+
+// end_all, unless an operation runs (an interrupt came into it): then
+// nothing, false.
+static bool end_if_idle(void) {
+  if (g_busy != 0) return false;
+  g_busy = BUSY_W;
+  end_all();
   g_busy = 0;
   return true;
 }
