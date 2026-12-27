@@ -47,7 +47,7 @@ counting it.
 | [G10](#g10-the-rust-signer-and-the-fault-counts) | the Rust signer neither persists nor shares the fault count | physical | medium | the glue's platform calls the C counters | fixed on the branch |
 | [G11](#g11-the-persistent-fault-store) | the persistent store: a power cut evades it, a failed reset is ignored, its counter is not protected, cancels count | physical + coreapp | medium | counted before the signature, cleared after (two counters); reset checked; access conditions set | fixed on the branch (optional hardening) |
 | [G12](#g12-waits-without-a-timeout) | HASH and RNG waits without a timeout | physical, kernel | low (hang) | bounded waits, an uncounted refusal | fixed on the branch (HASH); RNG upstream |
-| [G13](#g13-rust-whole-signature-modes-write-to-the-caller) | the Rust signer's whole-signature modes write unchecked output to the caller | physical + coreapp | medium (non-default modes) | refused on a device build | fixed on the branch |
+| [G13](#g13-rust-whole-signature-modes-write-to-the-caller) | the Rust signer's whole-signature modes write unchecked output to the caller | physical + coreapp | medium (non-default modes) | refused in a production build | fixed on the branch |
 | [G14](#g14-r-left-after-a-refused-begin) | a refused C begin leaves R in the caller's buffer | - | informational | wiped | fixed on the branch |
 | [G15](#g15-the-benchmark-interface-is-not-a-production-interface) | the benchmark takes the key, PK.root and the cache from the caller | coreapp | high, if it shipped | a production interface | requirement |
 | [G16](#g16-abandoned-sessions) | an abandoned session keeps SK.seed in RAM | physical, kernel | medium | ended on lock, wipe, suspend, 5 s idle | fixed on slh-suite |
@@ -492,7 +492,9 @@ unchecked; in the hashed mode pass 2 is, before the comparison; the caller
 can also overwrite R before the last pass-1 step and have pass 2 sign under
 an R of its choice.
 
-**Fix.** A device build of the glue refuses those modes (compile error);
+**Fix.** A production build of the glue refuses those modes (compile
+error; a benchmark build may still measure them, and the footprint CI
+does);
 the per-root and interleaved modes, with G1's masked release, are the ones
 for a caller's buffer.
 

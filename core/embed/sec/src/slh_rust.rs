@@ -28,10 +28,11 @@ use core::mem::MaybeUninit;
 // The whole-signature redundancy modes write the unchecked first pass
 // (signature mode) or the second pass before its comparison (the hashed
 // mode) into `sig`, which they take for the signer's own buffer; this glue
-// passes the caller's (the coreapp's, on T3W1), so a device build takes the
-// per-root or the interleaved mode (docs/core/misc/slh-countermeasures/
-// gaps.md, G13). The C staged them in its own buffer (g_checked_sig).
-#[cfg(target_os = "none")]
+// passes the caller's (the coreapp's, on T3W1), so a production build takes
+// the per-root or the interleaved mode (docs/core/misc/slh-countermeasures/
+// gaps.md, G13); a benchmark build may still measure them. The C stages
+// them in its own buffer (g_checked_sig).
+#[cfg(all(target_os = "none", feature = "production"))]
 const _: () = assert!(
     !(trezor_slh::config::HAVE_REDUNDANT
         && !trezor_slh::config::REDUNDANT_PER_STEP
