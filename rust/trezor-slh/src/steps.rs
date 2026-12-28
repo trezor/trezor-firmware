@@ -2168,18 +2168,18 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 &ps.node[..n],
                 digits,
             ) {
-                Some(ctr) if p.wotsc() => {
+                Ok(ctr) if p.wotsc() => {
                     out[..4].copy_from_slice(&ctr.to_be_bytes());
                     Some(4)
                 }
-                Some(_) => Some(0),
-                // WOTS: the digits read a second way differ, a fault;
-                // WOTS+C: grinding gave up.
-                None if !p.wotsc() => {
+                Ok(_) => Some(0),
+                // The digits read a second way differ: a fault.
+                Err(Error::Fault) => {
                     fault_detected(plat);
                     None
                 }
-                None => {
+                // WOTS+C: grinding gave up.
+                Err(_) => {
                     ps.why = WHY_GRINDING;
                     None
                 }

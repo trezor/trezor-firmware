@@ -628,10 +628,11 @@ pub(crate) fn digits_diff(p: &Params, src: &[u8], off: usize, digits: &[u8; MAX_
 
 /// Chain lengths for msg. WOTS: base-w digits and checksum, as FIPS 205.
 /// WOTS+C: grinds a counter until the encoding's leading bits are zero and
-/// its digits sum to the target. The counter (0 for plain WOTS), or None if
-/// grinding gave up or (WOTS) the digits read a second way differ
-/// ([`digits_diff`]: the caller counts it). A WOTS+C encoding whose digits
-/// differ is not accepted (the next counter is tried).
+/// its digits sum to the target. The counter (0 for plain WOTS);
+/// `Error::Grinding` if grinding gave up; `Error::Fault` if the digits read
+/// a second way differ ([`digits_diff`]: the caller counts it), for WOTS+C
+/// too, as the C refuses: trying the next counter instead turned a fault in
+/// either decoding into a signature at another counter, uncounted.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn wots_digits<B: Backend + ?Sized>(
     p: &Params,
@@ -642,12 +643,15 @@ pub(crate) fn wots_digits<B: Backend + ?Sized>(
     keypair: u32,
     msg: &[u8],
     digits: &mut [u8; MAX_WOTS_LEN],
-) -> Option<u32> {
+) -> Result<u32, Error> {
     let (n, lw, len) = (p.n(), p.log2_w(), p.wots_len());
     if !p.wotsc() {
-        // len1 digits of the message, then the checksum's (None: not a
+        // len1 digits of the message, then the checksum's (a fault: not a
         // valid set's lengths).
-        let (md, cd) = digits.get_mut(..len)?.split_at_mut_checked(8 * n / lw)?;
+        let (md, cd) = digits
+            .get_mut(..len)
+            .and_then(|d| d.split_at_mut_checked(8 * n / lw))
+            .ok_or(Error::Fault)?;
         let w1 = u32::from(p.wots.w) - 1;
         let mut csum = 0u32;
         for (i, d) in md.iter_mut().enumerate() {
@@ -667,7 +671,11 @@ pub(crate) fn wots_digits<B: Backend + ?Sized>(
         {
             *c = 0;
         }
-        return (!config::DECODE_TWICE || digits_diff(p, msg, 0, digits) == 0).then_some(0);
+        return if !config::DECODE_TWICE || digits_diff(p, msg, 0, digits) == 0 {
+            Ok(0)
+        } else {
+            Err(Error::Fault)
+        };
     }
     let a = wots_adrs(b, types::WOTSC_ENCODE, layer, tree, keypair);
     let mut input = [0u8; MAX_N + 4];
@@ -676,23 +684,35 @@ pub(crate) fn wots_digits<B: Backend + ?Sized>(
     #[cfg(slh_bonsai)]
     let mut zip = (p.msg_mode == crate::MsgMode::Zip274)
         .then(|| crate::msg::ZipDigits::new(hc, layer, tree, keypair, msg));
-    (0..WOTSC_MAX_TRIES).find(|&c| {
+    for c in 0..WOTSC_MAX_TRIES {
         #[cfg(slh_bonsai)]
-        if let Some(z) = zip.as_mut() {
+        let zipped = if let Some(z) = zip.as_mut() {
             z.hash(c, &mut enc);
-            return wotsc_encode(p, &enc, digits);
+            true
+        } else {
+            false
+        };
+        #[cfg(not(slh_bonsai))]
+        let zipped = false;
+        if !zipped {
+            input[n..n + 4].copy_from_slice(&c.to_be_bytes());
+            b.thash(hc, &mut enc[..n], &a, &input[..n + 4]);
         }
-        input[n..n + 4].copy_from_slice(&c.to_be_bytes());
-        b.thash(hc, &mut enc[..n], &a, &input[..n + 4]);
-        wotsc_encode(p, &enc, digits)
-    })
+        match wotsc_encode(p, &enc, digits) {
+            Some(true) => return Ok(c),
+            Some(false) => {}
+            None => return Err(Error::Fault),
+        }
+    }
+    Err(Error::Grinding)
 }
 
-/// WOTS+C digits from the encoding; whether it is acceptable.
-fn wotsc_encode(p: &Params, enc: &[u8], digits: &mut [u8; MAX_WOTS_LEN]) -> bool {
+/// WOTS+C digits from the encoding: whether it is acceptable, or None if
+/// its digits sum to the target but read a second way differ (a fault).
+fn wotsc_encode(p: &Params, enc: &[u8], digits: &mut [u8; MAX_WOTS_LEN]) -> Option<bool> {
     let (lw, zero) = (p.log2_w(), usize::from(p.wotsc_zero));
     if zero != 0 && bits(enc, 0, zero) != 0 {
-        return false;
+        return Some(false);
     }
     let mut sum = 0u32;
     let len = p.wots_len();
@@ -709,8 +729,16 @@ fn wotsc_encode(p: &Params, enc: &[u8], digits: &mut [u8; MAX_WOTS_LEN]) -> bool
             sum += u32::from(*d);
         }
     }
-    sum == u32::from(p.wotsc_sum)
-        && (!config::DECODE_TWICE || digits_diff(p, enc, zero, digits) == 0)
+    if sum != u32::from(p.wotsc_sum) {
+        return Some(false);
+    }
+    // Host tests (repeat bit 4): a decoded digit changed after the sum, in
+    // every computation; the second decoding must refuse it.
+    #[cfg(slh_test_hooks)]
+    if test_repeat(4) {
+        digits[0] ^= 1;
+    }
+    (!config::DECODE_TWICE || digits_diff(p, enc, zero, digits) == 0).then_some(true)
 }
 
 /// Signs msg with key pair (layer, tree, keypair); sig gets [counter] and
@@ -733,13 +761,14 @@ pub(crate) fn wots_sign<B: Backend + ?Sized, P: Platform + ?Sized>(
     // A valid set's (bounded here for the indices below).
     let len = p.wots_len().min(MAX_WOTS_LEN);
     let mut digits = [0u8; MAX_WOTS_LEN];
-    let Some(ctr) = wots_digits(p, b, hc, layer, tree, keypair, msg, &mut digits) else {
-        if !p.wotsc() {
+    let ctr = match wots_digits(p, b, hc, layer, tree, keypair, msg, &mut digits) {
+        Ok(c) => c,
+        Err(Error::Fault) => {
             // The digits read a second way differ: a fault.
             fault_detected(plat);
             return Err(Error::Fault);
         }
-        return Err(Error::Grinding);
+        Err(e) => return Err(e),
     };
     let chains = if p.wotsc() {
         let Some((c, rest)) = sig.split_first_chunk_mut::<4>() else {
@@ -864,7 +893,7 @@ fn wots_pk_from_sig<B: Backend + ?Sized>(
     let n = p.n();
     let mut digits = [0u8; MAX_WOTS_LEN];
     let chains = if !p.wotsc() {
-        if wots_digits(p, b, hc, layer, tree, keypair, node, &mut digits).is_none() {
+        if wots_digits(p, b, hc, layer, tree, keypair, node, &mut digits).is_err() {
             return false;
         }
         sig
@@ -888,7 +917,9 @@ fn wots_pk_from_sig<B: Backend + ?Sized>(
             input[n..n + 4].copy_from_slice(ctr);
             b.thash(hc, &mut enc[..n], &e, &input[..n + 4]);
         }
-        if !wotsc_encode(p, &enc, &mut digits) {
+        // Not acceptable, or its digits read a second way differ: rejected
+        // (the final check counts a verification that fails).
+        if wotsc_encode(p, &enc, &mut digits) != Some(true) {
             return false;
         }
         chains

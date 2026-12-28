@@ -59,4 +59,65 @@ fn repeated_faults() {
         );
         assert!(counted >= 1, "{what}: not counted");
     }
+    // WOTS+C (a small pruned set): an accepted encoding whose digits read a
+    // second way differ is a fault, refused and counted, as in the C; the
+    // next counter was tried instead, so the fault ended as a signature at
+    // another counter or, here, as grinding that gave up, uncounted. In
+    // this test, not a test of its own: the hook is a global.
+    let mut height = [0; trezor_slh::MAX_D];
+    let mut live = [0; trezor_slh::MAX_D];
+    height[..3].copy_from_slice(&[3, 4, 5]);
+    live[..3].copy_from_slice(&[3, 3, 3]);
+    let p = trezor_slh::Params {
+        name: "tiny",
+        n: 16,
+        d: 3,
+        height,
+        live,
+        wots: trezor_slh::WotsParams {
+            len: 32,
+            w: 16,
+            bulk: false,
+            start: 0,
+            stride: 0,
+        },
+        wotsc_sum: 240,
+        wotsc_zero: 0,
+        k: 5,
+        a: 4,
+        sk_len: 0,
+        msg_mode: trezor_slh::MsgMode::Default,
+    };
+    if !p.is_valid() {
+        return; // no WOTS+C or pruning in this build
+    }
+    let b = &trezor_slh::Sha2;
+    let key = trezor_slh::keygen(&p, b, &s[..48], None).unwrap();
+    TEST_REPEAT.store(4, Relaxed);
+    TEST_REPEAT_HITS.store(0, Relaxed);
+    let mut sig = vec![0u8; p.sig_bytes()];
+    let mut plat = Mock::new();
+    let r = trezor_slh::sign_checked(
+        &p,
+        b,
+        &mut *plat,
+        trezor_slh::SignMode::Redundant,
+        &key,
+        MSG,
+        Some(&s[..16]),
+        None,
+        &mut sig,
+    );
+    TEST_REPEAT.store(0, Relaxed);
+    assert_ne!(
+        TEST_REPEAT_HITS.load(Relaxed) & 4,
+        0,
+        "WOTS+C: the hook did not act"
+    );
+    assert_eq!(
+        r,
+        Err(trezor_slh::Error::Fault),
+        "WOTS+C: a decode difference not refused as a fault"
+    );
+    assert!(plat.state.fault_count() >= 1, "WOTS+C: not counted");
 }
