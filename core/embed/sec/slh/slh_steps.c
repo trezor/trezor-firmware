@@ -1558,7 +1558,10 @@ static int step_body(slh_sign_session *s) {
 #endif
   if (!session_intact(s)) {
     fault_detected();
-    if (s->sig != NULL && ((uintptr_t)s->p ^ s->p_inv) == UINTPTR_MAX) {
+    // Wiped only through pointers that are still the ones begin set: a
+    // flipped sig would zero memory elsewhere.
+    if (s->sig != NULL && ((uintptr_t)s->p ^ s->p_inv) == UINTPTR_MAX &&
+        ((uintptr_t)s->sig ^ s->sig_inv) == UINTPTR_MAX) {
       memzero(s->sig, slh_sig_bytes(s->p));
     }
     memzero(s, sizeof(*s));
@@ -1644,6 +1647,9 @@ static int step_body(slh_sign_session *s) {
     // Nothing of the first pass carries over: roots and node too.
     memzero(s->a.roots, sizeof(s->a.roots));
     memzero(s->a.node, sizeof(s->a.node));
+    // The digest too: a skipped redigest must not leave pass 1's, which
+    // would pass in_kept and give pass 2 the same positions unchecked.
+    memzero(s->a.digest, sizeof(s->a.digest));
     s->a.unit = 0;
     s->a.fors_done = 0;
     bool drawn = true;
