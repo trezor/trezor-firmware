@@ -985,11 +985,13 @@ jobs:
               echo; echo "### Speed: small against fast"; echo
               $UV_RUN core/tools/slh_bench_summary.py slh-bench-all-small.json \
                 --baseline slh-bench-all-fast.json --any-backend || echo "(no timings)"
-              echo; echo "### leanSPHINCS-160: standard (Keccak-256) against SHA-256 (sha2hw)"; echo
+              echo; echo "### leanSPHINCS-160 / Keccak against leanSPHINCS-160 / SHA-2 HW Peripheral"; echo
               echo "The same trees and signature size; only the hash differs. Fast build,"
               echo "the fastest backend of each signer per set."; echo
               $UV_RUN core/tools/slh_bench_summary.py slh-bench-all-fast.json \
-                --compare leansphincs160,leansphincs160-sha2hw || echo "(no timings)"
+                --compare leansphincs160,leansphincs160-sha2hw \
+                --labels "leanSPHINCS-160 / Keccak;leanSPHINCS-160 / SHA-2 HW Peripheral" \
+                || echo "(no timings)"
               echo; echo "### Fast"; echo
               $UV_RUN core/tools/slh_bench_summary.py slh-bench-all-fast.json \
                 || echo "(no timings)"

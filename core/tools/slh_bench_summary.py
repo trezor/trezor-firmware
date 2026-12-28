@@ -21,8 +21,8 @@ slowest and spread of the runs, and the known-answer check of each set.
 
 With --compare A,B, two parameter sets of the same run instead (say
 leanSPHINCS-160 standard against its SHA-256 variant): per operation both
-have, the fastest C backend and the fastest Rust backend of each, and B's
-time against A's.
+have, the fastest C backend and the fastest Rust backend of each, and the
+speed-up (A's time over B's).
 
 With --baseline, a second run (an earlier run, or the other implementation)
 is compared operation by operation; --any-backend matches the operations by
@@ -60,9 +60,12 @@ def fmt_ms(ms: float, scale: float | None = None) -> str:
     return f"{ms / 1000:,.3f} s" if (scale or ms) >= 10_000 else f"{ms:,.1f} ms"
 
 
-def compare_sets(ms: dict, a: str, b: str) -> None:
+def compare_sets(
+    ms: dict, a: str, b: str, la: str | None = None, lb: str | None = None
+) -> None:
     """Set b against set a: the fastest C and Rust backend of each, per
-    operation both have."""
+    operation both have (la, lb: their column names; default the sets)."""
+    la, lb = la or a, lb or b
     best: dict = {}  # (set, op, signer) -> (ms, backend)
     for name, v in ms.items():
         parts = name.split("/")
@@ -73,7 +76,7 @@ def compare_sets(ms: dict, a: str, b: str) -> None:
         k = (params, op, signer)
         if k not in best or v < best[k][0]:
             best[k] = (v, backend)
-    print(f"| operation | signer | {a} | {b} | {b} / {a} |")
+    print(f"| operation | signer | {la} | {lb} | speed-up |")
     print("| --- | --- | ---: | ---: | ---: |")
     rows = 0
     for op in sorted({k[1] for k in best}):
@@ -84,7 +87,7 @@ def compare_sets(ms: dict, a: str, b: str) -> None:
             u = max(x[0], y[0])
             print(
                 f"| {op} | {signer} | {fmt_ms(x[0], u)} ({x[1]}) | "
-                f"{fmt_ms(y[0], u)} ({y[1]}) | {y[0] / x[0]:.2f}× |"
+                f"{fmt_ms(y[0], u)} ({y[1]}) | {x[0] / y[0]:.1f}× |"
             )
             rows += 1
     if not rows:
@@ -97,17 +100,20 @@ def compare_sets(ms: dict, a: str, b: str) -> None:
 @click.option("--any-backend", is_flag=True, help="Match by set and operation.")
 @click.option("--max-slowdown", type=float, help="Fail above this many percent.")
 @click.option("--compare", help="Two sets of this run, A,B: B against A.")
+@click.option("--labels", help="With --compare: the two columns' names, A;B.")
 def cli(
     results: Path,
     baseline: Path | None,
     any_backend: bool,
     max_slowdown: float | None,
     compare: str | None,
+    labels: str | None,
 ) -> None:
     res = load(results)
     if compare:
         a, b = compare.split(",")
-        compare_sets(res.get("ms", {}), a, b)
+        la, lb = labels.split(";") if labels else (None, None)
+        compare_sets(res.get("ms", {}), a, b, la, lb)
         return
     key = op_key if any_backend else (lambda name: name)
     base = {key(k): (k, v) for k, v in load(baseline)["ms"].items()} if baseline else {}
