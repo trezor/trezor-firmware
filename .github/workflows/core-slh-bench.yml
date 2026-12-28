@@ -837,11 +837,12 @@ jobs:
                 leansphincs160) B=keccak-c ;;
                 *) B="$BACKEND" ;;
               esac
-              # The SHA-256 sets (SLH_HAVE_SHA2HW_SETS, benchmark only): signing,
-              # the production path (redundant, cached, progress drawn) and
-              # verification, no known answers.
+              # The SHA-256 sets (SLH_HAVE_SHA2HW_SETS, benchmark only): signing
+              # with the top tree cached (as the drafts sign: plain "sign" is not
+              # run for them), the production path (redundant, cached, progress
+              # drawn) and verification, no known answers.
               OPS="$BENCH_OPS"
-              case "$s" in *-sha2hw) OPS=sign,sign-cached-redundant-progress,verify ;; esac
+              case "$s" in *-sha2hw) OPS=sign-cached,sign-cached-redundant-progress,verify ;; esac
               for o in ${OPS//,/ }; do NAMES="$NAMES,$s/$B/$o"; done
               # The Rust signer's backend of the set, where it runs.
               if [ -n "$RUST" ]; then
