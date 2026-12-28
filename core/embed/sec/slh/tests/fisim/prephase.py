@@ -367,7 +367,12 @@ meta = dict(elf=str(elf_path), session=S, sig=SIG, place=place, unit_len=ln, uni
             target_step=target_step, g_faults_addr=syms["g_faults"], g_faults=g0,
             fault_detected=syms["fault_detected"], run_unit=syms["run_unit"],
             stubs={fn: [syms[fn], (stubs_dir / f"{st}.bin").stat().st_size] for fn, st in PATCHES.items()},
-            F_words=[Fm[i:i + 4].hex() for i in range(0, ln, 32)])
+            F_words=[Fm[i:i + 4].hex() for i in range(0, ln, 32)],
+            # The unit's bytes for glitch_sweep.py --replay: as pass 1
+            # computed it (C) and corrupted (F), plain and as written to sig
+            # (masked where the release is).
+            unit_clean=C.hex(), unit_corrupted=F.hex(),
+            unit_clean_written=Cm.hex(), unit_corrupted_written=Fm.hex())
 (out_dir / "meta.json").write_text(json.dumps(meta, indent=1))
 
 

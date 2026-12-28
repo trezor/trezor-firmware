@@ -28,6 +28,12 @@ device may map, or alias, low memory (README.md). Reported, not gated.
 
 usage: glitch_sweep.py <out_dir> <glitch.log> [--pairs D <pairs.log>] [--positive]
                        [--zero-page]
+       glitch_sweep.py <out_dir> - --replay ADDR:N[:K] [...]
+--replay: no sweep; the step once without a fault and once per ADDR:N[:K]
+(N instructions skipped at the K-th execution of ADDR, default the first),
+printing what each leaves in the caller's buffer at the attacked unit, next
+to the unit as pass 1 computed it and as corrupted (prephase.py's
+meta.json): the demonstration of a finding.
 """
 
 import json
@@ -85,6 +91,11 @@ pairs_d, pairs_log = (
 )
 positive = "--positive" in args
 zero_page = "--zero-page" in args
+replays = [
+    tuple(int(x, 0) for x in args[i + 1].split(":"))
+    for i, x in enumerate(args)
+    if x == "--replay"
+]
 ZERO_PAGE = 0x100000  # 1 MiB: offsets, lengths, indices, small constants
 spec = json.loads((out_dir / "sweep.json").read_text())
 TOOLCHAIN = (
@@ -293,6 +304,51 @@ def entry(no, done):
             off += size_at(a + off)
     return "\n".join(lines) + "\n------------------------\n"
 
+
+if replays:
+    meta = json.loads((out_dir / "meta.json").read_text())
+    sig, place, ln = meta["sig"], meta["place"], meta["unit_len"]
+    C, F = bytes.fromhex(meta["unit_clean"]), bytes.fromhex(meta["unit_corrupted"])
+    Cw = bytes.fromhex(meta["unit_clean_written"])
+    Fw = bytes.fromhex(meta["unit_corrupted_written"])
+    masked = Cw != C
+
+    def show(label, got):
+        what = (
+            "the corrupted unit, as written"
+            if got == Fw
+            else "the honest unit, as written"
+            if got == Cw
+            else "zeros: nothing released"
+            if not any(got)
+            else "other bytes"
+        )
+        print(f"  {label:34s} {got[:16].hex(' ')} ...  {what}")
+
+    print(
+        f"unit {meta['unit_id']}, {ln} B at sig+{place}; the release "
+        f"{'masked' if masked else 'plain'}"
+    )
+    print(f"  {'pass 1 computed (honest)':34s} {C[:16].hex(' ')} ...")
+    print(f"  {'pass 2 computed (corrupted)':34s} {F[:16].hex(' ')} ...")
+    if masked:
+        print(f"  {'  honest, as written (masked)':34s} {Cw[:16].hex(' ')} ...")
+        print(f"  {'  corrupted, as written (masked)':34s} {Fw[:16].hex(' ')} ...")
+    reset()
+    run()
+    show(
+        f"no glitch (r0 {uc.reg_read(UC_ARM_REG_R0):#x})",
+        bytes(uc.mem_read(sig + place, ln)),
+    )
+    for rp in replays:
+        a, n = rp[0], rp[1]
+        k = rp[2] if len(rp) > 2 else 1
+        leak, done = attack((a, k, n))
+        got = bytes(uc.mem_read(sig + place, ln))
+        show(f"glitch_{n} at 0x{a:X} (r0 {uc.reg_read(UC_ARM_REG_R0):#x})", got)
+        if masked and got == Fw:
+            print("  (unmasked with the session's key: the corrupted unit)")
+    sys.exit(0)
 
 t0 = time.time()
 found, tests = [], 0

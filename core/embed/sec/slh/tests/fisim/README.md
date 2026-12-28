@@ -216,6 +216,7 @@ not explain); reported: the rest.
 | 1b. skipped calls | a check passed by not running what it compares, over both passes | `call_skips.py <secmon.elf> <stubs> --k 3` (`--real-digest`; `--rust`; `--partial 60`); in run.sh | 1-60 min |
 | 2. signers in their world | a signer that does not fit its secmon, kernel or coreapp (stack, residue) | `make -C core/embed/sec/slh/tests stack_scrub_unicorn ELF=<world.elf> SCRUB_ARGS="--ops keygen,redundant,verify"` after the model's benchmark build | 5-10 min a model |
 | 3. removal check | a countermeasure no host test holds in place | `make -C core/embed/sec/slh/tests mutants SIGNER=c MUTATE_ARGS="--jobs 4"` | C 40 min, Rust 20 min |
+| demo (optional) | the single-glitch attack on the per-unit check, replayed: one glitch skips the second pass's digest of a corrupted unit; what the caller's buffer holds with every countermeasure on, without the copy check (the unit masked) and without the copy check and the masked release (the unit in plain bytes) | `make -C core/embed/sec/slh/tests demo_glitch_release DEMO_ARGS=--build` (or `--elf control=... --elf copy-off=... --elf copy-mask-off=...`; `--sweep` replays every releasing glitch of the full sweep) | 15 min with the builds, seconds without |
 
 Reading the results: a leak in 1a or 1b is a finding (the summary says
 which subset of faults); a survivor in 3 is a line to protect with a test or
